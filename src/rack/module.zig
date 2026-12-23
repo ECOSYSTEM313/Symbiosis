@@ -1,0 +1,648 @@
+//! The modules of the rack. The main thread creates and destroys them. While a
+//! plan is in use, only the audio thread touches anything but `params` and `level`.
+const std = @import("std");
+const grain = @import("grain");
+const synth = @import("synth");
+const sig = @import("signal.zig");
+const Track = @import("track.zig");
+const Voices = @import("voices.zig");
+const Signal = sig.Signal;
+const Pair = sig.Pair;
+const both = sig.both;
+const Module = @This();
+
+pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, filter, adsr, amp, mix, delay, grain, out };
+pub const Port = struct { name: []const u8, type: sig.Type };
+pub const Param = struct {
+    name: []const u8,
+    min: i32 = 0,
+    max: i32 = 100,
+    initial: i32,
+    /// What each value is called, if it is a choice.
+    labels: ?[]const []const u8 = null,
+    /// Equal ratios take equal turns of the knob.
+    log: bool = false,
+    /// Has no place on the panel.
+    hidden: bool = false,
+};
+pub const Descriptor = struct { name: []const u8, in: []const Port, out: []const Port, params: []const Param };
+pub const max_in = 4;
+pub const max_out = Track.phase + 1;
+
+fn cv(name: []const u8) Port {
+    return .{ .name = name, .type = .cv };
+}
+fn audio(name: []const u8) Port {
+    return .{ .name = name, .type = .audio };
+}
+fn notes(name: []const u8) Port {
+    return .{ .name = name, .type = .notes };
+}
+fn knob(name: []const u8, initial: i32) Param {
+    return .{ .name = name, .initial = initial };
+}
+fn range(name: []const u8, min: i32, max: i32, initial: i32) Param {
+    return .{ .name = name, .min = min, .max = max, .initial = initial };
+}
+fn curved(name: []const u8, min: i32, max: i32, initial: i32) Param {
+    return .{ .name = name, .min = min, .max = max, .initial = initial, .log = true };
+}
+fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) Param {
+    return .{ .name = name, .max = labels.len - 1, .initial = initial, .labels = labels };
+}
+/// Every oscillator begins with these.
+const pitch_params = [_]Param{ range("OCTAVE", -4, 4, 0), range("TUNE", -12, 12, 0), range("FINE", -100, 100, 0), knob("FM AMT", 0), range("MOD AMT", -100, 100, 50) };
+const own = pitch_params.len;
+/// The last jack is named after what it moves.
+fn oscillator(comptime name: []const u8, comptime target: []const u8, comptime params: []const Param) Descriptor {
+    return .{ .name = name, .in = &.{ cv("Pitch"), cv("Gate"), cv("FM"), cv(target) }, .out = &.{audio("Out")}, .params = &(pitch_params ++ params[0..params.len].*) };
+}
+const fm_first_ratio = own + 9;
+const fm_first_level = fm_first_ratio + synth.Fm.operators;
+const fm_params = blk: {
+    const ops = synth.Fm.operators;
+    var a: [9 + 2 * ops]Param = undefined;
+    a[0] = range("ALGO", 1, synth.Fm.algorithms, 4);
+    a[1] = choice("WAVE", &.{ "Sine", "Triangle", "Saw", "Square", "Pulse", "Noise", "All wide", "All narrow", "Odd wide", "Odd narrow", "Res wide", "Res narrow" }, 0);
+    a[2] = knob("MORPH", 0);
+    a[3] = range("INDEX", 0, 200, 60);
+    a[4] = knob("FEEDBACK", 0);
+    a[5] = curved("DECAY MS", 1, 10000, 600);
+    a[6] = knob("SUSTAIN", 40);
+    a[7] = knob("SKIRT", 35);
+    a[8] = knob("PEAK", 25);
+    for (0..ops) |i| {
+        // Half steps, so that 2 is the pitch of the note itself.
+        a[9 + i] = range(std.fmt.comptimePrint("RATIO {d}", .{i + 1}), 1, 32, if (i % 2 == 0) 2 else 4);
+        a[9 + ops + i] = knob(std.fmt.comptimePrint("LEVEL {d}", .{i + 1}), if (i < 4) 80 else 0);
+    }
+    break :blk a;
+};
+const grain_params = blk: {
+    const shown = [_]grain.controls.Id{ .source, .position, .spray, .size, .density, .scan, .reverse, .width, .transpose, .cutoff, .drive, .reverb, .level, .drums };
+    var a: [grain.controls.specs.len]Param = undefined;
+    for (&a, grain.controls.specs) |*p, s| p.* = .{ .name = s.name, .min = s.min, .max = s.max, .initial = s.initial, .labels = s.labels, .hidden = true };
+    for (shown, [_][]const u8{ "SOURCE", "POSITION", "SPRAY", "SIZE", "DENSITY", "SCAN", "REVERSE", "WIDTH", "TUNE", "LOWPASS", "DRIVE", "REVERB", "CLOUD", "DRUMS" }) |id, name| {
+        a[@backingInt(id)].name = name;
+        a[@backingInt(id)].hidden = false;
+    }
+    break :blk a;
+};
+const table = std.enums.EnumArray(Kind, Descriptor).init(.{
+    .track = .{ .name = "MIDI track", .in = &.{}, .out = &.{ notes("All"), notes("Melody"), notes("Bass"), notes("Chords"), notes("Drums"), cv("Phase") }, .params = &.{} },
+    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0) } },
+    .analog = oscillator("Analog osc", "Shape", &.{
+        choice("MODEL", &.{ "Native", "Moog", "Roland", "Oberheim", "Sequential" }, 0), range("SHAPE", 0, 500, 100), range("WIDTH", 5, 95, 50), knob("DETUNE", 12), range("UNISON", 1, synth.Analog.copies, 2), knob("SPREAD", 50), knob("RING", 0), knob("FOLD", 0),
+    }),
+    .fm = oscillator("FM osc", "Index", &fm_params),
+    .space = oscillator("3D osc", "Morph", &.{
+        choice("FIELD", &.{ "Sines", "Product", "Ripple", "Torus", "Vortex", "Turbulence", "Lorenz", "Dipole", "Folded", "Chebyshev", "Lattice", "Chord", "Shells", "Gravity", "Vowel", "Metallic", "Tension", "Body edge" }, 0),
+        choice("PATH", &.{ "Circle", "Spiral", "Lissajous", "Walk", "Orbit" }, 0),
+        range("RADIUS", 0, 400, 100),
+        range("DEPTH", 0, 400, 100),
+        knob("WARP", 25),
+        knob("ROTATE", 0),
+        knob("CHAOS", 0),
+        knob("MORPH", 0),
+        range("DENSITY", 25, 1600, 100),
+        range("Z RATIO", 25, 400, 100),
+        knob("FOLD", 0),
+        range("DRIVE", 25, 400, 100),
+    }),
+    .wavetable = oscillator("Wavetable osc", "Scan", &.{
+        choice("TABLE", &synth.Wavetable.names, 2),
+        choice("WARP", &.{ "Off", "Bend +", "Bend -", "Bend +/-", "Mirror", "Sync", "Win sync", "Quantize", "Fold", "Formant", "PD saw", "PD square", "PD pulse", "PD reso", "PD formant" }, 0),
+        knob("POSITION", 0),
+        knob("AMOUNT", 0),
+        range("UNISON", 1, synth.Wavetable.copies, 1),
+        knob("DETUNE", 12),
+        knob("SPREAD", 50),
+        knob("SCATTER", 0),
+        knob("PHASE", 0),
+        knob("RANDOM", 0),
+        knob("BREAK", 75),
+    }),
+    .terrain = oscillator("Terrain osc", "Morph", &.{
+        choice("PATH", &.{ "Circle", "Ellipse", "Lissajous", "Spiral", "Line", "Drift" }, 0),
+        choice("QUALITY", &.{ "Raw", "Auto", "Soft" }, 1),
+        knob("X", 50),
+        knob("Y", 50),
+        range("RADIUS X", 0, 50, 35),
+        range("RADIUS Y", 0, 50, 35),
+        range("ZOOM", 100, 1600, 100),
+        knob("ROTATE", 0),
+        range("SIZE", 0, 200, 100),
+        range("RATIO X", 1, 32, 4),
+        range("RATIO Y", 1, 32, 6),
+        knob("SPIRAL", 0),
+        range("DRIVE", 10, 800, 150),
+        range("OFFSET", -100, 100, 0),
+        knob("SMOOTH", 0),
+        knob("MORPH", 0),
+    }),
+    .granular = oscillator("Granular osc", "Position", &.{
+        choice("TRIGGER", &.{ "Cloud", "Burst", "Audio rate" }, 0),
+        choice("WINDOW", &.{ "Hann", "Triangle", "Gauss", "Tukey", "Square", "Swell", "Decay" }, 0),
+        choice("BODY", &.{ "Off", "Glass", "Metal", "Wood", "Plate", "String", "Drum", "Pipe", "Alien" }, 0),
+        knob("POSITION", 50),
+        curved("SIZE MS", 5, 1000, 120),
+        curved("DENSITY", 1, 1200, 35),
+        range("CLOUD", 0, 24, 0),
+        knob("SPRAY", 18),
+        knob("JITTER", 4),
+        knob("WIDTH", 70),
+        knob("REVERSE", 0),
+        range("SCAN", -100, 100, 0),
+        knob("FREEZE", 0),
+        knob("BODY MIX", 50),
+        knob("BODY SZ", 50),
+        knob("RING", 50),
+        knob("DAMP", 35),
+        knob("BRIGHT", 60),
+    }),
+    .string = oscillator("String osc", "Bright", &.{ knob("DECAY", 60), knob("BRIGHT", 50), knob("STIFF", 0), knob("BURST", 0), range("PLUCK AT", 5, 95, 30) }),
+    .filter = .{ .name = "Filter", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), audio("Side") }, .out = &.{audio("Out")}, .params = &.{
+        choice("MODEL", &synth.Filter.names, 14), choice("QUALITY", &.{ "1x", "2x", "4x" }, 1), curved("CUTOFF", 20, 20000, 700), knob("RESO", 30), range("CV AMT", -100, 100, 50), knob("KEY", 30), knob("DRIVE", 10), knob("MORPH", 50), knob("SATURATE", 35), knob("BASS", 20), knob("MIX", 100),
+    } },
+    .adsr = .{ .name = "ADSR", .in = &.{cv("Gate")}, .out = &.{cv("Env")}, .params = &.{ curved("ATTACK", 1, 10000, 5), curved("DECAY", 1, 10000, 300), knob("SUSTAIN", 50), curved("RELEASE", 1, 10000, 250) } },
+    .amp = .{ .name = "Amp", .in = &.{ audio("In"), cv("CV"), cv("Velo") }, .out = &.{audio("Out")}, .params = &.{ knob("LEVEL", 100), knob("CV AMT", 100), knob("VELO", 60) } },
+    .mix = .{ .name = "Mix", .in = &.{ audio("A"), audio("B"), audio("C"), audio("Return") }, .out = &.{audio("Out")}, .params = &.{ knob("A", 100), knob("B", 100), knob("C", 100), range("RETURN", 0, 95, 35) } },
+    .delay = .{ .name = "Delay", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{range("TIME MS", 1, 1000, 330)} },
+    .grain = .{ .name = "Grain", .in = &.{ notes("Notes"), cv("Position") }, .out = &.{audio("Out")}, .params = &grain_params },
+    .out = .{ .name = "Output", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{knob("LEVEL", 80)} },
+});
+pub fn describe(kind: Kind) *const Descriptor {
+    return table.getPtrConst(kind);
+}
+/// Runs once per voice of what is plugged in. The others add all voices up.
+pub fn poly(kind: Kind) bool {
+    return switch (kind) {
+        .track, .voices, .mix, .delay, .grain, .out => false,
+        else => true,
+    };
+}
+
+/// A value that glides, so that turning a knob does not click.
+const Glide = struct {
+    value: f32 = -1,
+    fn next(g: *Glide, target: f32, rate: f32) f32 {
+        if (g.value < 0) g.value = target;
+        if (g.value == target) return target;
+        g.value += (target - g.value) * (1 - @exp(-1 / (0.01 * rate)));
+        if (@abs(target - g.value) <= 0.00001 * @max(1, target)) g.value = target;
+        return g.value;
+    }
+};
+const Delay = struct { line: []Pair, head: usize = 0, time: Glide = .{} };
+const Grain = struct {
+    engine: grain.Engine = .{},
+    snapshot: grain.project.Snapshot = .{},
+};
+fn Bank(comptime Voice: type, comptime Setup: type) type {
+    return struct { voices: [sig.voices]Voice = @splat(.{}), setup: Setup = undefined };
+}
+const Fm = struct {
+    voices: [sig.voices]synth.Fm = @splat(.{}),
+    /// The envelope of the modulators.
+    index: [sig.voices]f32 = @splat(1),
+    setup: synth.Fm.Setup = .{},
+};
+/// Two channels per voice. The right one only runs once it differs.
+const Filter = struct {
+    channels: [sig.voices][2]synth.Filter = @splat(@splat(.{})),
+    stereo: [sig.voices]bool = @splat(false),
+    params: synth.Filter.Params = .{},
+};
+const State = union(Kind) {
+    track: *Track,
+    voices: Voices,
+    analog: *Bank(synth.Analog, synth.Analog.Setup),
+    fm: *Fm,
+    space: *Bank(synth.Space, synth.Space.Setup),
+    wavetable: *Bank(synth.Wavetable, synth.Wavetable.Setup),
+    terrain: *Bank(synth.Terrain, synth.Terrain.Params),
+    granular: *Bank(synth.Granular, synth.Granular.Params),
+    string: *Bank(synth.String, synth.String.Params),
+    filter: *Filter,
+    adsr: struct { voices: [sig.voices]synth.Envelope = @splat(.{}), setup: synth.Envelope.Setup = undefined },
+    amp: [3]Glide,
+    mix: [4]Glide,
+    delay: Delay,
+    grain: *Grain,
+    out: Glide,
+};
+
+/// What arrives at a module. The plan fills it in before each call.
+pub const Inputs = struct {
+    values: [max_in][sig.voices][sig.block]Pair,
+    /// Voices that arrive at each jack: none, one for all, or `voices`.
+    count: [max_in]usize,
+    voices: usize,
+    notes: [max_notes]*const sig.Notes,
+    note_count: usize,
+    /// A notes cable came or went, so held notes may never hear their end.
+    rewired: bool,
+    pub const max_notes = 16;
+
+    pub fn get(in: *const Inputs, jack: usize, voice: usize, i: usize) Pair {
+        return switch (in.count[jack]) {
+            0 => both(0),
+            1 => in.values[jack][0][i],
+            else => in.values[jack][voice][i],
+        };
+    }
+    fn cvAt(in: *const Inputs, jack: usize, voice: usize, i: usize) f32 {
+        return in.get(jack, voice, i)[0];
+    }
+    /// All voices together.
+    pub fn sum(in: *const Inputs, jack: usize, i: usize) Pair {
+        var x = both(0);
+        for (0..in.count[jack]) |v| x += in.values[jack][v][i];
+        return x;
+    }
+};
+
+alloc: std.mem.Allocator,
+id: u32,
+kind: Kind,
+rate: f32,
+/// Main thread: the patch and every plan that contains this module.
+refs: usize = 1,
+state: State,
+params: []std.atomic.Value(i32),
+/// The parameters on their way to where the knobs point. Curved ones as octaves.
+smooth: []f32,
+/// The gates of the last frame.
+gates: [sig.voices]bool = @splat(false),
+/// What the modulators of an FM voice keep of their envelope from frame to frame.
+fall: f32 = 0,
+/// Where a filter's cutoff begins in this block, and its way per frame, in octaves.
+start: f32 = 0,
+slope: f32 = 0,
+/// Which notes cables led here, as a sum of their numbers.
+wiring: u64 = 0,
+out: [max_out]Signal,
+/// The last frame of the block before, for cables that run backwards.
+tail: [max_out][sig.voices]Pair = @splat(@splat(both(0))),
+/// Recent peak for the editor, as float bits.
+level: std.atomic.Value(u32) = .init(0),
+
+fn make(alloc: std.mem.Allocator, comptime T: type) !*T {
+    const x = try alloc.create(T);
+    x.* = .{};
+    return x;
+}
+pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module {
+    const d = describe(kind);
+    const m = try alloc.create(Module);
+    errdefer alloc.destroy(m);
+    const params = try alloc.alloc(std.atomic.Value(i32), d.params.len);
+    errdefer alloc.free(params);
+    for (params, d.params) |*p, spec| p.* = .init(spec.initial);
+    const smooth = try alloc.alloc(f32, d.params.len);
+    errdefer alloc.free(smooth);
+    @memset(smooth, std.math.nan(f32));
+    m.* = .{ .alloc = alloc, .id = id, .kind = kind, .rate = rate, .params = params, .smooth = smooth, .out = undefined, .state = undefined };
+    for (&m.out, 0..) |*o, i| o.* = .silent(if (i < d.out.len) d.out[i].type else .cv);
+    m.state = switch (kind) {
+        .track => .{ .track = try make(alloc, Track) },
+        .voices => .{ .voices = .{} },
+        .analog => .{ .analog = try make(alloc, @TypeOf(m.state.analog.*)) },
+        .fm => .{ .fm = try make(alloc, Fm) },
+        .space => .{ .space = try make(alloc, @TypeOf(m.state.space.*)) },
+        .wavetable => blk: {
+            synth.Wavetable.prepare();
+            break :blk .{ .wavetable = try make(alloc, @TypeOf(m.state.wavetable.*)) };
+        },
+        .terrain => blk: {
+            synth.Terrain.prepare();
+            break :blk .{ .terrain = try make(alloc, @TypeOf(m.state.terrain.*)) };
+        },
+        .granular => blk: {
+            synth.Granular.prepare();
+            break :blk .{ .granular = try make(alloc, @TypeOf(m.state.granular.*)) };
+        },
+        .string => .{ .string = try make(alloc, @TypeOf(m.state.string.*)) },
+        .filter => .{ .filter = try make(alloc, Filter) },
+        .adsr => .{ .adsr = .{} },
+        .amp => .{ .amp = @splat(.{}) },
+        .mix => .{ .mix = @splat(.{}) },
+        .delay => blk: {
+            const line = try alloc.alloc(Pair, @as(usize, @intFromFloat(rate)) + 2);
+            @memset(line, both(0));
+            break :blk .{ .delay = .{ .line = line } };
+        },
+        .grain => blk: {
+            const g = try make(alloc, Grain);
+            errdefer alloc.destroy(g);
+            try g.engine.init(rate);
+            break :blk .{ .grain = g };
+        },
+        .out => .{ .out = .{} },
+    };
+    return m;
+}
+pub fn release(m: *Module) void {
+    m.refs -= 1;
+    if (m.refs > 0) return;
+    switch (m.state) {
+        .grain => |g| {
+            g.engine.fx.deinit();
+            m.alloc.destroy(g);
+        },
+        .delay => |d| m.alloc.free(d.line),
+        .voices, .adsr, .amp, .mix, .out => {},
+        inline else => |p| m.alloc.destroy(p),
+    }
+    m.alloc.free(m.params);
+    m.alloc.free(m.smooth);
+    m.alloc.destroy(m);
+}
+/// Main thread.
+pub fn set(m: *Module, i: usize, v: i32) void {
+    const spec = &describe(m.kind).params[i];
+    m.params[i].store(std.math.clamp(v, spec.min, spec.max), .monotonic);
+}
+pub fn get(m: *const Module, i: usize) i32 {
+    return m.params[i].load(.monotonic);
+}
+fn percent(m: *const Module, i: usize) f32 {
+    return @as(f32, @floatFromInt(m.get(i))) * 0.01;
+}
+/// The setting of an oscillator, counted after the ones they all have.
+fn setting(m: *const Module, i: usize) f32 {
+    return m.smooth[own + i];
+}
+fn part(m: *const Module, i: usize) f32 {
+    return m.setting(i) * 0.01;
+}
+fn pick(m: *const Module, comptime E: type, i: usize) E {
+    return @fromBackingInt(@intCast(m.get(i)));
+}
+/// Moves the smoothed settings along by one block. True if any has moved.
+fn follow(m: *Module, frames: usize) bool {
+    const reach = 1 - @exp(-@as(f32, @floatFromInt(frames)) / (0.008 * m.rate));
+    var moved = false;
+    for (m.smooth, m.params, describe(m.kind).params) |*s, *p, *spec| {
+        const raw: f32 = @floatFromInt(p.load(.monotonic));
+        const target = if (spec.log) @log2(raw) else raw;
+        if (s.* == target) continue;
+        moved = true;
+        const near: f32 = if (spec.log) 0.001 else 0.01;
+        if (spec.labels != null or !(@abs(target - s.*) > near)) s.* = target else s.* += (target - s.*) * reach;
+    }
+    return moved;
+}
+
+/// Audio thread: compute the frames from `from` up to `to`. A module inside a
+/// loop is asked for one frame at a time, any other for the whole block.
+pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
+    if (poly(m.kind)) switch (m.out[0]) {
+        .notes => {},
+        inline else => |*o| o.voices = in.voices,
+    };
+    switch (m.state) {
+        .track => |t| if (from == 0) t.process(&m.out, ctx),
+        .voices => |*v| if (from == 0) {
+            if (in.rewired) v.clear();
+            const glide = @as(f32, @floatFromInt(m.get(1))) / 1000;
+            v.process(@intCast(m.get(0)), if (glide == 0) 1 else 1 - @exp(-3 / (glide * m.rate)), in.notes[0..in.note_count], &m.out, ctx.frames);
+        },
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string => m.oscillate(in, ctx, from, to),
+        .filter => m.filter(in, ctx, from, to),
+        .adsr => |*e| {
+            if (from == 0 and m.follow(ctx.frames)) e.setup = .init(@exp2(m.smooth[0]) / 1000, @exp2(m.smooth[1]) / 1000, m.smooth[2] / 100, @exp2(m.smooth[3]) / 1000, m.rate);
+            for (0..in.voices) |v| for (from..to) |i| {
+                const edge = m.gate(in, 0, v, i);
+                if (edge == .rise) e.voices[v].on();
+                if (edge == .fall) e.voices[v].off();
+                m.out[0].cv.data[v][i] = e.voices[v].tick(&e.setup);
+            };
+        },
+        .amp => |*g| for (from..to) |i| {
+            const level = g[0].next(m.percent(0), m.rate);
+            // Without a cable there is nothing to close it.
+            const depth = if (in.count[1] == 0) 0 else g[1].next(m.percent(1), m.rate);
+            const touch = if (in.count[2] == 0) 0 else g[2].next(m.percent(2), m.rate);
+            for (0..in.voices) |v| {
+                const gain = level * (1 - depth + depth * unit(in.cvAt(1, v, i))) * (1 - touch + touch * unit(in.cvAt(2, v, i)));
+                m.out[0].audio.data[v][i] = in.get(0, v, i) * both(gain);
+            }
+        },
+        .mix => |*g| for (from..to) |i| {
+            var x = both(0);
+            for (g, 0..) |*level, k| x += in.sum(k, i) * both(level.next(m.percent(k), m.rate));
+            m.out[0].audio.data[0][i] = x;
+        },
+        .delay => |*d| for (from..to) |i| {
+            d.line[d.head] = finite(in.sum(0, i));
+            const time = @max(1, d.time.next(@as(f32, @floatFromInt(m.get(0))) * m.rate / 1000, m.rate));
+            const whole: usize = @intFromFloat(time);
+            const n = d.line.len;
+            const a = d.line[(d.head + n - @min(whole, n - 1)) % n];
+            const b = d.line[(d.head + n - @min(whole + 1, n - 1)) % n];
+            m.out[0].audio.data[0][i] = a + (b - a) * both(time - @floor(time));
+            d.head = (d.head + 1) % n;
+        },
+        .grain => |g| {
+            const e = &g.engine;
+            if (from == 0) {
+                if (in.rewired) e.release(-1, -1, -1, false);
+                var values: grain.controls.Values = undefined;
+                for (&values, m.params) |*v, *p| v.* = p.load(.monotonic);
+                e.begin(&g.snapshot, values);
+                e.transport(ctx.playing, @floatCast(ctx.tempo), if (ctx.playing) ctx.position / 960 else null);
+            }
+            for (from..to) |i| {
+                notesAt(e, in, i);
+                e.jack_position = in.cvAt(1, 0, i);
+                m.out[0].audio.data[0][i] = e.tick();
+            }
+        },
+        .out => |*g| for (from..to) |i| {
+            const x = finite(in.sum(0, i) * both(g.next(m.percent(0), m.rate)));
+            m.out[0].audio.data[0][i] = @max(both(-1), @min(both(1), x));
+        },
+    }
+}
+fn unit(x: f32) f32 {
+    return std.math.clamp(x, 0, 1);
+}
+/// One bad sample would otherwise circle in a feedback loop for good.
+fn finite(x: Pair) Pair {
+    return if (std.math.isFinite(x[0]) and std.math.isFinite(x[1])) x else both(0);
+}
+const Edge = enum { none, rise, fall };
+fn gate(m: *Module, in: *const Inputs, jack: usize, voice: usize, i: usize) Edge {
+    const now = in.cvAt(jack, voice, i) >= 0.5;
+    if (now == m.gates[voice]) return .none;
+    m.gates[voice] = now;
+    return if (now) .rise else .fall;
+}
+
+fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
+    const turned = from == 0 and m.follow(ctx.frames);
+    if (turned) m.adjust();
+    const s = m.smooth;
+    const tune = s[0] + s[1] / 12 + s[2] / 1200;
+    const bend = s[3] * 0.02;
+    const amount = s[4] * 0.01;
+    // Without FM most frames repeat the last pitch, and powers are slow.
+    var known: f32 = std.math.nan(f32);
+    var hz: f32 = 0;
+    const out = &m.out[0].audio.data;
+    for (0..in.voices) |v| for (from..to) |i| {
+        const octaves = std.math.clamp(tune + in.cvAt(0, v, i) + in.cvAt(2, v, i) * bend, -12, 7);
+        if (octaves != known) {
+            known = octaves;
+            hz = 261.625565 * @exp2(octaves);
+        }
+        const edge = m.gate(in, 1, v, i);
+        const mod = in.cvAt(3, v, i) * amount;
+        out[v][i] = switch (m.state) {
+            .analog => |b| b.voices[v].tick(&b.setup, hz, mod * 5, m.rate),
+            .fm => |b| blk: {
+                if (edge == .rise) {
+                    b.voices[v].restart();
+                    b.index[v] = 1;
+                }
+                // Without a gate the modulators stay open.
+                if (in.count[1] == 0) b.index[v] = 1 else {
+                    const floor = m.part(6);
+                    b.index[v] = floor + (b.index[v] - floor) * m.fall;
+                }
+                break :blk both(b.voices[v].tick(&b.setup, hz, b.index[v] * @max(0, 1 + mod * 2), m.rate));
+            },
+            .space => |b| both(b.voices[v].tick(&b.setup, hz, unit(b.setup.p.morph + mod), m.rate)),
+            .wavetable => |b| blk: {
+                if (edge == .rise) b.voices[v].restart(&b.setup);
+                break :blk b.voices[v].tick(&b.setup, hz, mod * 4, m.rate);
+            },
+            .terrain => |b| both(b.voices[v].tick(&b.setup, hz, unit(b.setup.morph + mod), m.rate)),
+            .granular => |b| blk: {
+                const g = &b.voices[v];
+                // Resonators and the playhead follow once per block.
+                if (i == 0 or edge == .rise) {
+                    var p = b.setup;
+                    p.position = unit(p.position + mod);
+                    g.tune(&p, hz, m.rate);
+                    if (edge == .rise) g.restart(&p, @intFromFloat(@round(60 + 12 * octaves)), 1, hz, m.rate);
+                }
+                if (edge == .fall) g.release();
+                var p = b.setup;
+                p.position = g.known;
+                break :blk g.tick(&p, hz, m.rate);
+            },
+            .string => |b| blk: {
+                if (edge == .rise) b.voices[v].pluck(&b.setup, hz, 1, m.rate);
+                var p = b.setup;
+                p.brightness = unit(p.brightness + mod);
+                break :blk both(b.voices[v].tick(&p, hz, m.rate));
+            },
+            else => unreachable,
+        };
+    };
+}
+/// Settings that all voices share, after a knob has moved.
+fn adjust(m: *Module) void {
+    switch (m.state) {
+        .analog => |b| b.setup = .init(.{ .model = m.pick(synth.Analog.Model, own), .shape = m.part(1), .width = m.part(2), .detune = m.part(3), .copies = @intCast(m.get(own + 4)), .spread = m.part(5), .ring = m.part(6), .fold = m.part(7) }),
+        .fm => |b| {
+            var p = synth.Fm.Params{ .algorithm = @intCast(m.get(own) - 1), .wave = m.pick(synth.Fm.Wave, own + 1), .morph = m.part(2), .index = m.part(3), .skirt = m.part(7), .peak = m.part(8) };
+            for (&p.ratio, &p.level, 0..) |*r, *l, i| {
+                // A ratio snaps. Gliding through the ones between is a siren.
+                r.* = @as(f32, @floatFromInt(m.get(fm_first_ratio + i))) * 0.5;
+                l.* = m.smooth[fm_first_level + i] * 0.01;
+            }
+            b.setup.set(p);
+            for (&b.setup.p.feedback, 0..) |*f, i| f.* = if (b.setup.tops >> @intCast(i) & 1 != 0) m.part(4) else 0;
+            m.fall = @exp(-3 / (@exp2(m.setting(5)) * 0.001 * m.rate));
+        },
+        .space => |b| b.setup = .init(.{ .field = m.pick(synth.Space.Field, own), .path = m.pick(synth.Space.Path, own + 1), .radius = m.part(2), .depth = m.part(3), .warp = m.part(4), .rotation = m.part(5), .chaos = m.part(6), .morph = m.part(7), .density = m.part(8), .z_ratio = m.part(9), .fold = m.part(10), .drive = m.part(11) }),
+        .wavetable => |b| b.setup = .init(.{ .table = @intCast(m.get(own)), .warp = m.pick(synth.Wavetable.Warp, own + 1), .position = m.part(2), .amount = m.part(3), .copies = @intCast(m.get(own + 4)), .detune = m.part(5), .spread = m.part(6), .scatter = m.part(7), .phase = m.part(8), .random = m.part(9), .breakpoint = m.part(10) }),
+        .terrain => |b| b.setup = .{ .path = m.pick(synth.Terrain.Path, own), .quality = m.pick(synth.Terrain.Quality, own + 1), .x = m.part(2), .y = m.part(3), .radius_x = m.part(4), .radius_y = m.part(5), .zoom = m.part(6), .rotation = m.part(7), .size = m.part(8), .ratio_x = m.setting(9) / 4, .ratio_y = m.setting(10) / 4, .spiral = m.part(11), .drive = m.part(12), .offset = m.part(13), .smooth = m.part(14), .morph = m.part(15) },
+        .granular => |b| b.setup = .{ .trigger = m.pick(synth.Granular.Trigger, own), .window = m.pick(synth.Granular.Window, own + 1), .body = m.pick(synth.Granular.Body, own + 2), .position = m.part(3), .size_ms = @exp2(m.setting(4)), .density = @exp2(m.setting(5)), .cloud = m.setting(6), .spray = m.part(7), .jitter = m.part(8), .width = m.part(9), .reverse = m.part(10), .scan = m.part(11), .freeze = m.part(12), .body_mix = m.part(13), .body_size = m.part(14), .body_decay = m.part(15), .body_damping = m.part(16), .body_bright = m.part(17) },
+        .string => |b| b.setup = .{ .decay = 0.99 + 0.0099 * m.part(0), .brightness = m.part(1), .stiffness = m.part(2) * 0.95, .morph = m.part(3), .position = m.part(4) },
+        else => unreachable,
+    }
+}
+fn filter(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
+    const f = m.state.filter;
+    const s = m.smooth;
+    if (from == 0) {
+        const before = s[2];
+        if (m.follow(ctx.frames)) f.params = .{ .mode = m.pick(synth.Filter.Mode, 0), .over = @as(u32, 1) << @intCast(m.get(1)), .resonance = s[3] / 100, .drive = s[6] / 100, .morph = s[7] / 100, .saturation = s[8] / 100, .bass = s[9] / 100, .mix = s[10] / 100 };
+        // The cutoff also moves within the block, where steps are easy to hear.
+        m.start = if (std.math.isNan(before)) s[2] else before;
+        m.slope = (s[2] - m.start) / @as(f32, @floatFromInt(ctx.frames));
+    }
+    var known: f32 = std.math.nan(f32);
+    var hz: f32 = 0;
+    for (0..in.voices) |v| for (from..to) |i| {
+        const octaves = m.start + m.slope * @as(f32, @floatFromInt(i + 1)) + in.cvAt(1, v, i) * s[4] * 0.04 + in.cvAt(2, v, i) * s[5] * 0.01;
+        if (octaves != known) {
+            known = octaves;
+            hz = @exp2(std.math.clamp(octaves, 4, 15));
+        }
+        const x = finite(in.get(0, v, i));
+        const side = finite(in.get(3, v, i));
+        const c = &f.channels[v];
+        if (!f.stereo[v] and (x[0] != x[1] or side[0] != side[1])) {
+            f.stereo[v] = true;
+            c[1] = c[0];
+        }
+        const left = c[0].tick(&f.params, x[0], hz, side[0], m.rate);
+        m.out[0].audio.data[v][i] = .{ left, if (f.stereo[v]) c[1].tick(&f.params, x[1], hz, side[1], m.rate) else left };
+    };
+}
+
+/// Audio thread, after the whole block.
+pub fn finish(m: *Module, frames: usize) void {
+    var peak: f32 = 0;
+    for (&m.tail, &m.out) |*t, *o| for (0..o.count()) |v| {
+        t[v] = o.at(v, frames - 1);
+    };
+    switch (m.out[0]) {
+        .notes => |*n| for (n.slice()) |x| if (x.on) {
+            peak = @max(peak, @as(f32, @floatFromInt(x.velocity)) / 127);
+        },
+        else => for (0..m.out[0].count()) |v| for (0..frames) |i| {
+            peak = @max(peak, @reduce(.Max, @abs(m.out[0].at(v, i))));
+        },
+    }
+    const old: f32 = @bitCast(m.level.load(.monotonic));
+    const fade = @exp(-@as(f32, @floatFromInt(frames)) / (0.15 * m.rate));
+    m.level.store(@bitCast(@max(peak, old * fade)), .monotonic);
+}
+/// Releases come before attacks when several cables deliver on one frame.
+fn notesAt(e: *grain.Engine, in: *const Inputs, frame: usize) void {
+    for ([_]bool{ false, true }) |on| for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
+        if (n.frame != frame or n.on != on) continue;
+        if (n.drum) {
+            if (on) e.note(9, 36 + pad(n.pitch), velocity(n), -1);
+        } else if (on) e.note(n.lane, n.pitch, velocity(n), -1) else e.release(n.lane, n.pitch, -1, false);
+    };
+}
+fn velocity(n: sig.Note) f32 {
+    return @as(f32, @floatFromInt(n.velocity)) / 127;
+}
+/// The sequencer writes General MIDI drums. Grain's pads have their own order.
+pub fn pad(key: u7) usize {
+    return switch (key) {
+        35, 36 => 0, // kick
+        38, 40 => 1, // snare
+        39 => 2, // clap
+        37 => 3, // rim
+        42, 44 => 4, // closed hat
+        46 => 5, // open hat
+        69, 70, 82 => 6, // shakers
+        49, 51, 52, 53, 55, 57, 59 => 7, // cymbals
+        41, 43, 45 => 8, // low toms
+        47, 48 => 9, // mid tom
+        50 => 10, // high tom
+        54, 56 => 11, // tambourine, cowbell
+        61, 64, 66 => 12, // low drums
+        60, 62, 63, 65 => 13, // high drums
+        else => 14, // claves
+    };
+}

@@ -1,0 +1,64 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const module = struct {
+        fn f(owner: *std.Build, path: []const u8, t: std.Build.ResolvedTarget, o: std.builtin.OptimizeMode) *std.Build.Module {
+            return owner.createModule(.{ .root_source_file = owner.path(path), .target = t, .optimize = o });
+        }
+    }.f;
+    const engines = module(b, "src/chrono/engines/root.zig", target, optimize);
+    const music = module(b, "src/chrono/composition.zig", target, optimize);
+    music.addImport("engines", engines);
+    const clip = module(b, "src/chrono/root.zig", target, optimize);
+    clip.addImport("chrono", music);
+    const grain = module(b, "src/grain/root.zig", target, optimize);
+    const synth = module(b, "src/synth/root.zig", target, optimize);
+    synth.addAnonymousImport("gliese", .{ .root_source_file = b.path("tests/gliese-710.txt") });
+    const app = module(b, "src/main.zig", target, optimize);
+    app.addImport("clip", clip);
+    app.addImport("grain", grain);
+    app.addImport("synth", synth);
+    app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
+    for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation" }) |name| app.linkFramework(name, .{});
+    app.linkSystemLibrary("objc", .{});
+
+    const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
+    const install = b.addInstallFile(exe.getEmittedBin(), "Symbiosis.app/Contents/MacOS/Symbiosis");
+    for ([_][2][]const u8{
+        .{ "Info.plist", "Info.plist" },
+        .{ "LICENSE", "Resources/LICENSE.txt" },
+        .{ "src/grain/LICENSE", "Resources/GRAIN-LICENSE.txt" },
+        .{ "src/app/assets/FONT-LICENSE.txt", "Resources/FONT-LICENSE.txt" },
+    }) |file| install.step.dependOn(&b.addInstallFile(b.path(file[0]), b.fmt("Symbiosis.app/Contents/{s}", .{file[1]})).step);
+    const sign = b.addSystemCommand(&.{ "/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none" });
+    sign.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = "Symbiosis.app" } });
+    sign.step.dependOn(&install.step);
+    b.getInstallStep().dependOn(&sign.step);
+
+    const run = b.addRunArtifact(exe);
+    run.addPassthruArgs();
+    b.step("run", "Run without installing. Add -- help to list the commands").dependOn(&run.step);
+
+    const all = b.step("test", "Run every test");
+    const quick = b.step("test-app", "Test the rack, the clip player and the interface");
+    const sound = b.step("test-synth", "Compare the oscillators and filters with GLIESE_710");
+    // Four processes share the tests of a module.
+    const share = struct {
+        fn f(owner: *std.Build, step: *std.Build.Step, m: *std.Build.Module) void {
+            const t = owner.addTest(.{ .root_module = m, .test_runner = .{ .path = owner.path("tests/runner.zig"), .mode = .simple } });
+            for (0..4) |i| {
+                const part = owner.addRunArtifact(t);
+                part.addArgs(&.{ owner.fmt("{d}", .{i}), "4" });
+                part.expectExitCode(0);
+                step.dependOn(&part.step);
+            }
+        }
+    }.f;
+    share(b, sound, synth);
+    share(b, quick, app);
+    all.dependOn(sound);
+    all.dependOn(quick);
+    for ([_]*std.Build.Module{ engines, music, clip, grain }) |m| share(b, all, m);
+}

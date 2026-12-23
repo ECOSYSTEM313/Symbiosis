@@ -1,0 +1,153 @@
+//! Connects the main thread and the MIDI threads to the audio thread.
+//! `render` never waits, allocates or frees.
+const std = @import("std");
+const sig = @import("signal.zig");
+const Patch = @import("patch.zig");
+const Track = @import("track.zig");
+const Ring = @import("ring.zig").Ring;
+const Plan = Patch.Plan;
+const Engine = @This();
+const Atomic = std.atomic.Value;
+
+/// A message from a MIDI device. Times are the computer's own clock.
+pub const Played = struct { time: u64, on: bool, pitch: u7, velocity: u7 };
+pub const Sent = struct { time: u64, message: [3]u8 };
+/// When a buffer was asked for, when it will be heard, and the length of a frame.
+pub const Clock = struct { now: u64, heard: u64, frame: f64 };
+
+alloc: std.mem.Allocator,
+rate: f64,
+// Main thread.
+plans: std.ArrayList(*Plan) = .empty,
+serial: u64 = 0,
+// Shared.
+next: Atomic(?*Plan) = .init(null),
+/// The plan in use. Older ones are no longer touched.
+seen: Atomic(u64) = .init(0),
+playing: Atomic(bool) = .init(false),
+tempo: Atomic(u32) = .init(138),
+/// Song position in ticks, as float bits, and -1 while stopped.
+clock: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
+frames: Atomic(u64) = .init(0),
+/// From the thread that reads the MIDI devices, and to the one that writes to them.
+inbox: Ring(Played, 1024) = .{},
+outbox: Ring(Sent, 1024) = .{},
+sending: Atomic(bool) = .init(false),
+/// The outbox was full, so what sounds outside is no longer known.
+lost: Atomic(bool) = .init(false),
+// Audio thread.
+plan: ?*Plan = null,
+running: bool = false,
+position: f64 = 0,
+time: ?Clock = null,
+live: [128]sig.Live = undefined,
+/// Seconds of silence while stopped, and the settings at that time.
+quiet: f64 = 0,
+settings: u64 = 0,
+/// Oscillators run even when nobody hears them. After this many seconds of
+/// silence the whole rack rests until a key, a knob, a cable or Play wakes it.
+const patience = 10;
+
+pub fn deinit(e: *Engine) void {
+    for (e.plans.items) |p| p.destroy();
+    e.plans.deinit(e.alloc);
+}
+/// Main thread: the audio thread changes over at its next block.
+pub fn publish(e: *Engine, patch: *const Patch) !void {
+    try e.plans.ensureUnusedCapacity(e.alloc, 1);
+    const plan = try patch.compile();
+    e.serial += 1;
+    plan.serial = e.serial;
+    e.plans.appendAssumeCapacity(plan);
+    e.next.store(plan, .release);
+    e.collect();
+}
+/// Main thread: free the plans that playback has left behind.
+pub fn collect(e: *Engine) void {
+    const seen = e.seen.load(.acquire);
+    while (e.plans.items.len > 0 and e.plans.items[0].serial < seen) e.plans.orderedRemove(0).destroy();
+}
+/// Main thread: the position in ticks, or null while stopped.
+pub fn where(e: *const Engine) ?f64 {
+    const at: f64 = @bitCast(e.clock.load(.monotonic));
+    return if (at < 0) null else at;
+}
+
+pub fn render(e: *Engine, out: []sig.Pair) void {
+    if (e.next.swap(null, .acq_rel)) |plan| {
+        e.plan = plan;
+        e.seen.store(plan.serial, .release);
+        e.quiet = 0;
+    }
+    @memset(out, sig.both(0));
+    const playing = e.playing.load(.acquire);
+    const tempo: f64 = @floatFromInt(e.tempo.load(.monotonic));
+    var jump = playing and !e.running;
+    if (jump) e.position = 0;
+    e.running = playing;
+    const live = e.listen(out.len);
+    if (playing or live.len > 0 or e.turned()) e.quiet = 0;
+    defer _ = e.frames.fetchAdd(out.len, .monotonic);
+    if (e.quiet > patience) {
+        if (e.plan) |p| p.rest();
+        return;
+    }
+    var heard: usize = 0;
+    var ctx = sig.Context{ .rate = e.rate, .tempo = tempo, .playing = playing, .jump = jump, .position = 0, .increment = tempo * 960 / (60 * e.rate), .frames = 0 };
+    var done: usize = 0;
+    while (done < out.len) : (done += ctx.frames) {
+        ctx.frames = @min(sig.block, out.len - done);
+        ctx.position = e.position;
+        ctx.jump = jump;
+        jump = false;
+        const first = heard;
+        while (heard < live.len and live[heard].frame < done + ctx.frames) : (heard += 1) live[heard].frame -= @intCast(done);
+        ctx.live = live[first..heard];
+        if (e.plan) |p| {
+            p.run(&ctx, out[done..]);
+            if (e.sending.load(.acquire)) for (p.tracks) |t| for (t.out[Track.all].notes.slice()) |n| e.send(n, done);
+        }
+        if (playing) e.position += @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
+    }
+    e.clock.store(@bitCast(if (playing) e.position else -1), .monotonic);
+    for (out) |x| if (@reduce(.Max, @abs(x)) > 0.00001) {
+        e.quiet = 0;
+        return;
+    };
+    e.quiet += @as(f64, @floatFromInt(out.len)) / e.rate;
+}
+/// Whether any setting changed since the last buffer.
+fn turned(e: *Engine) bool {
+    const p = e.plan orelse return false;
+    var sum: u64 = 0;
+    for (p.groups) |g| for (g.nodes) |n| for (n.module.params) |*v| {
+        sum = (sum ^ @as(u32, @bitCast(v.load(.monotonic)))) *% 0x100000001b3;
+    };
+    defer e.settings = sum;
+    return sum != e.settings;
+}
+/// Everything played since the last buffer keeps its rhythm, one buffer late.
+fn listen(e: *Engine, frames: usize) []sig.Live {
+    var n: usize = 0;
+    var last: u32 = 0;
+    while (n < e.live.len) : (n += 1) {
+        const p = e.inbox.pop() orelse break;
+        var l = sig.Live{ .frame = last, .on = p.on, .pitch = p.pitch, .velocity = p.velocity };
+        if (e.time) |t| {
+            const ago = @as(f64, @floatFromInt(t.now -| p.time)) / t.frame;
+            const at = @as(f64, @floatFromInt(frames)) - ago;
+            l.frame = @max(last, @as(u32, @intFromFloat(std.math.clamp(at, 0, @as(f64, @floatFromInt(frames - 1))))));
+            l.late = @floatCast(@as(f64, @floatFromInt(t.heard -| p.time)) / t.frame + @as(f64, @floatFromInt(l.frame)));
+        }
+        last = l.frame;
+        e.live[n] = l;
+    }
+    return e.live[0..n];
+}
+/// Melody, bass and chords use channels 1 to 3 and drums channel 10.
+fn send(e: *Engine, n: sig.Note, done: usize) void {
+    const channel: u8 = if (n.drum) 9 else n.lane;
+    const time = if (e.time) |t| t.heard + @as(u64, @intFromFloat(@as(f64, @floatFromInt(done + n.frame)) * t.frame)) else 0;
+    const message = [3]u8{ (if (n.on) @as(u8, 0x90) else 0x80) | channel, n.pitch, if (n.on) n.velocity else 64 };
+    if (!e.outbox.push(.{ .time = time, .message = message })) e.lost.store(true, .release);
+}

@@ -1,0 +1,8 @@
+.{
+    .fingerprint = 0xef86367979937aec,
+    .name = .symbiosis,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "Info.plist", "README.md", "LICENSE" },
+}
