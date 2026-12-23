@@ -4,6 +4,7 @@ const std = @import("std");
 const sig = @import("signal.zig");
 const Patch = @import("patch.zig");
 const Track = @import("track.zig");
+const Module = @import("module.zig");
 const Ring = @import("ring.zig").Ring;
 const Plan = Patch.Plan;
 const Engine = @This();
@@ -41,6 +42,8 @@ running: bool = false,
 position: f64 = 0,
 time: ?Clock = null,
 live: [128]sig.Live = undefined,
+/// How many tracks hold each note on each MIDI channel.
+outside: [16][128]u8 = @splat(@splat(0)),
 /// Seconds of silence while stopped, and the settings at that time.
 quiet: f64 = 0,
 settings: u64 = 0,
@@ -75,6 +78,9 @@ pub fn where(e: *const Engine) ?f64 {
 
 pub fn render(e: *Engine, out: []sig.Pair) void {
     if (e.next.swap(null, .acq_rel)) |plan| {
+        if (e.plan) |old| for (old.tracks) |t| {
+            if (std.mem.findScalar(*Module, plan.tracks, t) == null) e.forget(t.state.track);
+        };
         e.plan = plan;
         e.seen.store(plan.serial, .release);
         e.quiet = 0;
@@ -105,7 +111,7 @@ pub fn render(e: *Engine, out: []sig.Pair) void {
         ctx.live = live[first..heard];
         if (e.plan) |p| {
             p.run(&ctx, out[done..]);
-            if (e.sending.load(.acquire)) for (p.tracks) |t| for (t.out[Track.all].notes.slice()) |n| e.send(n, done);
+            for (p.tracks) |t| for (t.out[Track.all].notes.slice()) |n| e.send(t.state.track, n, done);
         }
         if (playing) e.position += @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
     }
@@ -116,15 +122,17 @@ pub fn render(e: *Engine, out: []sig.Pair) void {
     };
     e.quiet += @as(f64, @floatFromInt(out.len)) / e.rate;
 }
-/// Whether any setting changed since the last buffer.
+/// Whether a pad was hit or any setting changed since the last buffer.
 fn turned(e: *Engine) bool {
     const p = e.plan orelse return false;
     var sum: u64 = 0;
-    for (p.groups) |g| for (g.nodes) |n| for (n.module.params) |*v| {
-        sum = (sum ^ @as(u32, @bitCast(v.load(.monotonic)))) *% 0x100000001b3;
+    var poked = false;
+    for (p.groups) |g| for (g.nodes) |n| {
+        poked = poked or n.module.poked.load(.monotonic) != 0;
+        for (n.module.params) |*v| sum = (sum ^ @as(u32, @bitCast(v.load(.monotonic)))) *% 0x100000001b3;
     };
     defer e.settings = sum;
-    return sum != e.settings;
+    return poked or sum != e.settings;
 }
 /// Everything played since the last buffer keeps its rhythm, one buffer late.
 fn listen(e: *Engine, frames: usize) []sig.Live {
@@ -144,10 +152,35 @@ fn listen(e: *Engine, frames: usize) []sig.Live {
     }
     return e.live[0..n];
 }
-/// Melody, bass and chords use channels 1 to 3 and drums channel 10.
-fn send(e: *Engine, n: sig.Note, done: usize) void {
-    const channel: u8 = if (n.drum) 9 else n.lane;
+/// A track was removed. What it still plays elsewhere has to end.
+fn forget(e: *Engine, t: *const Track) void {
+    for (t.sounding, 0..) |lane, i| for (lane, 0..) |n, pitch| if (n > 0) {
+        e.send(t, .{ .frame = 0, .on = false, .lane = @intCast(i), .pitch = @intCast(pitch), .velocity = 0, .drum = i == Track.drum_lane }, 0);
+    };
+}
+/// Each track has three channels of its own, and all drums share channel 10.
+/// After five tracks the channels start over.
+fn channelOf(t: *const Track, n: sig.Note) u8 {
+    if (n.drum) return 9;
+    const c: u8 = @intCast((t.number.load(.monotonic) * 3 + n.lane) % 15);
+    return if (c >= 9) c + 1 else c;
+}
+fn send(e: *Engine, t: *const Track, n: sig.Note, done: usize) void {
+    const channel = channelOf(t, n);
+    const held = &e.outside[channel][n.pitch];
+    if (n.on) {
+        // Another track holds this note, so it has to begin anew.
+        if (held.* > 0) e.deliver(channel, n, false, done);
+        held.* += 1;
+    } else {
+        held.* -|= 1;
+        if (held.* > 0) return;
+    }
+    e.deliver(channel, n, n.on, done);
+}
+fn deliver(e: *Engine, channel: u8, n: sig.Note, on: bool, done: usize) void {
+    if (!e.sending.load(.acquire)) return;
     const time = if (e.time) |t| t.heard + @as(u64, @intFromFloat(@as(f64, @floatFromInt(done + n.frame)) * t.frame)) else 0;
-    const message = [3]u8{ (if (n.on) @as(u8, 0x90) else 0x80) | channel, n.pitch, if (n.on) n.velocity else 64 };
+    const message = [3]u8{ (if (on) @as(u8, 0x90) else 0x80) | channel, n.pitch, if (on) n.velocity else 64 };
     if (!e.outbox.push(.{ .time = time, .message = message })) e.lost.store(true, .release);
 }

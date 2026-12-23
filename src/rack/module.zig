@@ -6,12 +6,14 @@ const synth = @import("synth");
 const sig = @import("signal.zig");
 const Track = @import("track.zig");
 const Voices = @import("voices.zig");
+const drums = @import("drums");
+const Drum = @import("drum.zig");
 const Signal = sig.Signal;
 const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, filter, adsr, amp, mix, delay, grain, out };
+pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = struct {
     name: []const u8,
@@ -22,6 +24,8 @@ pub const Param = struct {
     labels: ?[]const []const u8 = null,
     /// Equal ratios take equal turns of the knob.
     log: bool = false,
+    /// Decimals to show. The value 123 with one of them is 12.3.
+    digits: u2 = 0,
     /// Has no place on the panel.
     hidden: bool = false,
 };
@@ -88,7 +92,7 @@ const grain_params = blk: {
     }
     break :blk a;
 };
-const table = std.enums.EnumArray(Kind, Descriptor).init(.{
+const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .in = &.{}, .out = &.{}, .params = &.{} }, .{
     .track = .{ .name = "MIDI track", .in = &.{}, .out = &.{ notes("All"), notes("Melody"), notes("Bass"), notes("Chords"), notes("Drums"), cv("Phase") }, .params = &.{} },
     .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0) } },
     .analog = oscillator("Analog osc", "Shape", &.{
@@ -169,23 +173,47 @@ const table = std.enums.EnumArray(Kind, Descriptor).init(.{
     .mix = .{ .name = "Mix", .in = &.{ audio("A"), audio("B"), audio("C"), audio("Return") }, .out = &.{audio("Out")}, .params = &.{ knob("A", 100), knob("B", 100), knob("C", 100), range("RETURN", 0, 95, 35) } },
     .delay = .{ .name = "Delay", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{range("TIME MS", 1, 1000, 330)} },
     .grain = .{ .name = "Grain", .in = &.{ notes("Notes"), cv("Position") }, .out = &.{audio("Out")}, .params = &grain_params },
+    // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
+    .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{ range("LEVEL", 0, 125, 100), range("PAN", -100, 100, 0), choice("MUTE", &.{ "Off", "On" }, 0), choice("SOLO", &.{ "Off", "On" }, 0), .{ .name = "CUT", .max = 1, .initial = 0, .hidden = true } } },
     .out = .{ .name = "Output", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{knob("LEVEL", 80)} },
+    .drums = .{ .name = "Drum rack", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
 });
+const drum_table = blk: {
+    @setEvalBranchQuota(10000);
+    var a: [drums.count]Descriptor = undefined;
+    for (&a, std.enums.values(drums.Kind)) |*d, kind| d.* = .{ .name = drums.name(kind), .in = &.{ notes("Notes"), cv("Gate"), cv("Velo") }, .out = &.{audio("Out")}, .params = Drum.params(kind) };
+    break :blk a;
+};
 pub fn describe(kind: Kind) *const Descriptor {
-    return table.getPtrConst(kind);
+    return if (synthOf(kind)) |k| &drum_table[@intCast(@backingInt(k))] else table.getPtrConst(kind);
+}
+/// The synth of a drum module.
+pub fn synthOf(kind: Kind) ?drums.Kind {
+    return std.meta.stringToEnum(drums.Kind, @tagName(kind));
+}
+pub fn drum(kind: drums.Kind) Kind {
+    return std.meta.stringToEnum(Kind, @tagName(kind)).?;
 }
 /// Runs once per voice of what is plugged in. The others add all voices up.
 pub fn poly(kind: Kind) bool {
     return switch (kind) {
-        .track, .voices, .mix, .delay, .grain, .out => false,
-        else => true,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .filter, .adsr, .amp => true,
+        else => false,
+    };
+}
+
+/// Worth skipping when nobody listens.
+pub fn heavy(kind: Kind) bool {
+    return switch (kind) {
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .filter => true,
+        else => false,
     };
 }
 
 /// A value that glides, so that turning a knob does not click.
-const Glide = struct {
+pub const Glide = struct {
     value: f32 = -1,
-    fn next(g: *Glide, target: f32, rate: f32) f32 {
+    pub fn next(g: *Glide, target: f32, rate: f32) f32 {
         if (g.value < 0) g.value = target;
         if (g.value == target) return target;
         g.value += (target - g.value) * (1 - @exp(-1 / (0.01 * rate)));
@@ -213,7 +241,7 @@ const Filter = struct {
     stereo: [sig.voices]bool = @splat(false),
     params: synth.Filter.Params = .{},
 };
-const State = union(Kind) {
+const State = union(enum) {
     track: *Track,
     voices: Voices,
     analog: *Bank(synth.Analog, synth.Analog.Setup),
@@ -229,7 +257,10 @@ const State = union(Kind) {
     mix: [4]Glide,
     delay: Delay,
     grain: *Grain,
+    channel: [2]Glide,
     out: Glide,
+    drums: *Drum.Kit,
+    drum: *Drum,
 };
 
 /// What arrives at a module. The plan fills it in before each call.
@@ -242,6 +273,10 @@ pub const Inputs = struct {
     note_count: usize,
     /// A notes cable came or went, so held notes may never hear their end.
     rewired: bool,
+    /// Voices that nobody hears in this block, one bit each.
+    asleep: u8 = 0,
+    /// What stands on the pads of a drum rack.
+    pads: *const [Drum.pads]?*Module = &@splat(null),
     pub const max_notes = 16;
 
     pub fn get(in: *const Inputs, jack: usize, voice: usize, i: usize) Pair {
@@ -284,6 +319,13 @@ wiring: u64 = 0,
 out: [max_out]Signal,
 /// The last frame of the block before, for cables that run backwards.
 tail: [max_out][sig.voices]Pair = @splat(@splat(both(0))),
+/// Main thread: the drum rack that this stands in, or 0, and on which pad.
+parent: u32 = 0,
+pad: u8 = 0,
+/// Main thread: the pad that the panel shows.
+chosen: u8 = 0,
+/// Pads that were hit with the mouse, one bit each.
+poked: std.atomic.Value(u32) = .init(0),
 /// Recent peak for the editor, as float bits.
 level: std.atomic.Value(u32) = .init(0),
 
@@ -338,7 +380,16 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             try g.engine.init(rate);
             break :blk .{ .grain = g };
         },
+        .channel => .{ .channel = @splat(.{}) },
         .out => .{ .out = .{} },
+        .drums => .{ .drums = try make(alloc, Drum.Kit) },
+        else => blk: {
+            const x = try alloc.create(Drum);
+            errdefer alloc.destroy(x);
+            x.* = .{ .synth = try .create(alloc, synthOf(kind).?, rate) };
+            @memset(&x.values, std.math.minInt(i32));
+            break :blk .{ .drum = x };
+        },
     };
     return m;
 }
@@ -351,7 +402,11 @@ pub fn release(m: *Module) void {
             m.alloc.destroy(g);
         },
         .delay => |d| m.alloc.free(d.line),
-        .voices, .adsr, .amp, .mix, .out => {},
+        .drum => |d| {
+            d.synth.destroy(m.alloc);
+            m.alloc.destroy(d);
+        },
+        .voices, .adsr, .amp, .mix, .channel, .out => {},
         inline else => |p| m.alloc.destroy(p),
     }
     m.alloc.free(m.params);
@@ -362,6 +417,14 @@ pub fn release(m: *Module) void {
 pub fn set(m: *Module, i: usize, v: i32) void {
     const spec = &describe(m.kind).params[i];
     m.params[i].store(std.math.clamp(v, spec.min, spec.max), .monotonic);
+}
+/// By name, for settings that are written down somewhere.
+pub fn setNamed(m: *Module, name: []const u8, v: i32) bool {
+    for (describe(m.kind).params, 0..) |spec, i| if (std.mem.eql(u8, spec.name, name)) {
+        m.set(i, v);
+        return true;
+    };
+    return false;
 }
 pub fn get(m: *const Module, i: usize) i32 {
     return m.params[i].load(.monotonic);
@@ -459,10 +522,18 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 m.out[0].audio.data[0][i] = e.tick();
             }
         },
+        .channel => |*g| for (from..to) |i| {
+            const level = if (m.get(2) + m.get(4) > 0) 0 else m.percent(0);
+            const pan = m.percent(1);
+            const gain = Pair{ g[0].next(level * @min(1, 1 - pan), m.rate), g[1].next(level * @min(1, 1 + pan), m.rate) };
+            m.out[0].audio.data[0][i] = in.sum(0, i) * gain;
+        },
         .out => |*g| for (from..to) |i| {
             const x = finite(in.sum(0, i) * both(g.next(m.percent(0), m.rate)));
             m.out[0].audio.data[0][i] = @max(both(-1), @min(both(1), x));
         },
+        .drums => |k| k.process(m, in, from, to),
+        .drum => |d| d.process(m, in, from, to),
     }
 }
 fn unit(x: f32) f32 {
@@ -473,13 +544,36 @@ fn finite(x: Pair) Pair {
     return if (std.math.isFinite(x[0]) and std.math.isFinite(x[1])) x else both(0);
 }
 const Edge = enum { none, rise, fall };
-fn gate(m: *Module, in: *const Inputs, jack: usize, voice: usize, i: usize) Edge {
+pub fn gate(m: *Module, in: *const Inputs, jack: usize, voice: usize, i: usize) Edge {
     const now = in.cvAt(jack, voice, i) >= 0.5;
     if (now == m.gates[voice]) return .none;
     m.gates[voice] = now;
     return if (now) .rise else .fall;
 }
 
+/// A voice that nobody hears can stand still, unless a gate arrives. That may
+/// start something which is only heard later.
+fn skips(m: *const Module, in: *const Inputs, voice: usize, from: usize, to: usize) bool {
+    if (in.asleep >> @intCast(voice) & 1 == 0 or m.gates[voice]) return false;
+    for (from..to) |i| if (in.cvAt(1, voice, i) >= 0.5) return false;
+    return true;
+}
+/// The voices that an amp lets through in this block, given its CV.
+pub fn opens(m: *const Module, sources: []const *const Signal) u8 {
+    const depth = &m.state.amp[1];
+    if (sources.len == 0 or depth.value != 1 or m.get(1) != 100) return 0xff;
+    var mask: u8 = 0;
+    for (sources) |s| switch (s.*) {
+        .cv => |*c| for (0..c.voices) |v| {
+            const loud = for (c.data[v]) |x| {
+                if (x > 0) break true;
+            } else false;
+            if (loud) mask |= if (c.voices == 1) 0xff else @as(u8, 1) << @intCast(v);
+        },
+        else => return 0xff,
+    };
+    return mask;
+}
 fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     const turned = from == 0 and m.follow(ctx.frames);
     if (turned) m.adjust();
@@ -491,7 +585,7 @@ fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize
     var known: f32 = std.math.nan(f32);
     var hz: f32 = 0;
     const out = &m.out[0].audio.data;
-    for (0..in.voices) |v| for (from..to) |i| {
+    for (0..in.voices) |v| if (m.skips(in, v, from, to)) @memset(out[v][from..to], both(0)) else for (from..to) |i| {
         const octaves = std.math.clamp(tune + in.cvAt(0, v, i) + in.cvAt(2, v, i) * bend, -12, 7);
         if (octaves != known) {
             known = octaves;
@@ -578,7 +672,7 @@ fn filter(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, t
     }
     var known: f32 = std.math.nan(f32);
     var hz: f32 = 0;
-    for (0..in.voices) |v| for (from..to) |i| {
+    for (0..in.voices) |v| if (in.asleep >> @intCast(v) & 1 != 0) @memset(m.out[0].audio.data[v][from..to], both(0)) else for (from..to) |i| {
         const octaves = m.start + m.slope * @as(f32, @floatFromInt(i + 1)) + in.cvAt(1, v, i) * s[4] * 0.04 + in.cvAt(2, v, i) * s[5] * 0.01;
         if (octaves != known) {
             known = octaves;
@@ -619,7 +713,7 @@ fn notesAt(e: *grain.Engine, in: *const Inputs, frame: usize) void {
     for ([_]bool{ false, true }) |on| for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
         if (n.frame != frame or n.on != on) continue;
         if (n.drum) {
-            if (on) e.note(9, 36 + pad(n.pitch), velocity(n), -1);
+            if (on) e.note(9, 36 + grainPad(n.pitch), velocity(n), -1);
         } else if (on) e.note(n.lane, n.pitch, velocity(n), -1) else e.release(n.lane, n.pitch, -1, false);
     };
 }
@@ -627,7 +721,7 @@ fn velocity(n: sig.Note) f32 {
     return @as(f32, @floatFromInt(n.velocity)) / 127;
 }
 /// The sequencer writes General MIDI drums. Grain's pads have their own order.
-pub fn pad(key: u7) usize {
+pub fn grainPad(key: u7) usize {
     return switch (key) {
         35, 36 => 0, // kick
         38, 40 => 1, // snare

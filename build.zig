@@ -16,10 +16,13 @@ pub fn build(b: *std.Build) void {
     const grain = module(b, "src/grain/root.zig", target, optimize);
     const synth = module(b, "src/synth/root.zig", target, optimize);
     synth.addAnonymousImport("gliese", .{ .root_source_file = b.path("tests/gliese-710.txt") });
+    const drums = module(b, "src/drums/root.zig", target, optimize);
+    drums.addAnonymousImport("reference", .{ .root_source_file = b.path("tests/drums.txt") });
     const app = module(b, "src/main.zig", target, optimize);
     app.addImport("clip", clip);
     app.addImport("grain", grain);
     app.addImport("synth", synth);
+    app.addImport("drums", drums);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
     for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation" }) |name| app.linkFramework(name, .{});
     app.linkSystemLibrary("objc", .{});
@@ -43,7 +46,7 @@ pub fn build(b: *std.Build) void {
 
     const all = b.step("test", "Run every test");
     const quick = b.step("test-app", "Test the rack, the clip player and the interface");
-    const sound = b.step("test-synth", "Compare the oscillators and filters with GLIESE_710");
+    const sound = b.step("test-synth", "Compare the oscillators, filters and drums with their originals");
     // Four processes share the tests of a module.
     const share = struct {
         fn f(owner: *std.Build, step: *std.Build.Step, m: *std.Build.Module) void {
@@ -57,6 +60,7 @@ pub fn build(b: *std.Build) void {
         }
     }.f;
     share(b, sound, synth);
+    share(b, sound, drums);
     share(b, quick, app);
     all.dependOn(sound);
     all.dependOn(quick);

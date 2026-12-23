@@ -242,7 +242,7 @@ test "a cable moves Grain's playhead" {
     for (&results, 0..) |*result, wired| {
         const s = try Session.create(alloc, 48000);
         defer s.destroy();
-        if (wired == 1) try s.patch.connect(s.track, Track.phase, first(s, .grain), 1);
+        if (wired == 1) try s.patch.connect(s.strip().module, Track.phase, first(s, .grain), 1);
         try s.engine.publish(&s.patch);
         s.toggle();
         const buf = try alloc.alloc(Pair, 96000);
@@ -256,7 +256,7 @@ test "a cable moves Grain's playhead" {
 test "a full patch with nuance renders on the small stack of an audio thread" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
-    const pattern = &s.slot().clip.pattern;
+    const pattern = &s.slot().?.clip.pattern;
     for (pattern.nuance[0..4]) |*n| n.edit(.{ .set = .{ .tool = .groove, .value = 60 } });
     try expect(pattern.nuance[0].active());
     s.commit();
@@ -296,10 +296,12 @@ test "patch and clip edits during playback never disturb the audio thread" {
     const t = try std.Thread.spawn(.{}, run, .{ &s.engine, &stop, &bad });
     for (0..300) |i| {
         if (i % 7 == 0) s.setLength(@intCast(1 + i % 40));
-        if (i % 50 == 0) s.newClip() catch unreachable;
-        if (i % 13 == 0) s.launch(i % s.clips.items.len);
+        if (i % 50 == 0) s.newClip(.{ .strip = 0, .scene = i / 50 }) catch unreachable;
+        if (i % 13 == 0) s.launch(.{ .strip = 0, .scene = i % Session.scenes });
+        if (i % 40 == 5) s.addStrip(.synth) catch unreachable;
+        if (i % 40 == 25) s.removeStrip(1) catch unreachable;
         const extra = s.patch.add(if (i % 2 == 0) .grain else .voices) catch unreachable;
-        s.patch.connect(s.track, @intCast(i % 5), extra, 0) catch unreachable;
+        s.patch.connect(s.strip().module, @intCast(i % 5), extra, 0) catch unreachable;
         s.patch.connect(extra, 0, first(s, .mix), 0) catch unreachable;
         s.engine.publish(&s.patch) catch unreachable;
         if (i % 10 == 0) s.newSeed();
@@ -319,6 +321,8 @@ const Hand = struct {
         h.in.voices = voices;
         h.in.note_count = 0;
         h.in.rewired = false;
+        h.in.asleep = 0;
+        h.in.pads = &@splat(null);
         m.process(&h.in, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = frames }, 0, frames);
     }
     fn hold(h: *Hand, jack: usize, voice: usize, v: f32) void {
@@ -638,34 +642,37 @@ test "another clip takes over on the bar, and an edit at once" {
     s.toggle();
     var buf: [1000]Pair = undefined;
     for (0..50) |_| s.engine.render(&buf);
-    try s.newClip();
-    s.slot().clip.steps = 5;
+    try s.newClip(.{ .strip = 0, .scene = 1 });
+    s.slot().?.clip.steps = 5;
+    // An open clip does not play by itself.
     s.commit();
-    try expect(s.waits(1));
+    try expect(!s.waits(0));
+    s.launch(s.open);
+    try expect(s.waits(0));
     try expect(s.where() == null);
     for (0..45) |_| s.engine.render(&buf);
-    try expect(s.waits(1));
+    try expect(s.waits(0));
     for (0..2) |_| s.engine.render(&buf);
-    try expect(!s.waits(1));
+    try expect(!s.waits(0));
     try std.testing.expectApproxEqAbs(1000 * 0.04, s.where().?, 0.01);
-    try equal(3840, s.track.state.track.began.load(.monotonic));
+    try equal(3840, s.strip().module.state.track.began.load(.monotonic));
     // The empty clip plays a note that is added ahead of the playhead.
-    try expect(s.slot().clip.add(.{ .start = 60, .length = 240, .lane = 0, .pitch = 70, .velocity = 100 }));
+    try expect(s.slot().?.clip.add(.{ .start = 60, .length = 240, .lane = 0, .pitch = 70, .velocity = 100 }));
     s.commit();
     s.engine.render(&buf);
-    try equal(1, s.track.state.track.total);
+    try equal(1, s.strip().module.state.track.total);
 }
 
 test "keys are recorded where the player heard them" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     s.engine.tempo.store(120, .monotonic); // 25 frames are one tick
-    s.slot().clip.sequencer = false;
-    s.slot().clip.steps = 32;
+    s.slot().?.clip.sequencer = false;
+    s.slot().?.clip.steps = 32;
     s.commit();
     s.snap = false;
     s.nextLane();
-    s.record();
+    try s.record();
     var buf: [500]Pair = undefined;
     // One unit of the clock is one frame. Sound leaves 700 frames after it was asked for.
     const played = [_]struct { u64, bool }{ .{ 12_000 + 700, true }, .{ 24_000 + 700, false } };
@@ -678,8 +685,8 @@ test "keys are recorded where the player heard them" {
         s.engine.render(&buf);
     }
     try expect(s.collect());
-    const n = s.slot().clip.notes()[0];
-    try equal(1, s.slot().clip.count);
+    const n = s.slot().?.clip.notes()[0];
+    try equal(1, s.slot().?.clip.count);
     try std.testing.expectApproxEqAbs(480, @as(f64, @floatFromInt(n.start)), 1);
     try std.testing.expectApproxEqAbs(480, @as(f64, @floatFromInt(n.length)), 1);
     try equal(1, n.lane);
@@ -687,9 +694,9 @@ test "keys are recorded where the player heard them" {
     try equal(77, n.velocity);
     // It plays the next time around, and is gone once cleared.
     while (s.where().? < 32 * 240 + 600) s.engine.render(&buf);
-    try equal(1, s.track.state.track.total);
+    try equal(1, s.strip().module.state.track.total);
     s.clearPlayed();
-    try equal(0, s.slot().clip.count);
+    try equal(0, s.slot().?.clip.count);
 }
 
 test "the track sends what it plays to MIDI, and each note ends" {
@@ -730,16 +737,19 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
     s.toggle();
     var at: usize = 0;
     for (0..60000) |_| {
-        const m = s.track;
+        const m = s.strips.items[0].module;
         const e = &s.engine;
         switch (r.uintLessThan(u32, 200)) {
             0 => s.setLength(r.intRangeAtMost(i32, 1, 70)),
             1 => s.newSeed(),
             2 => s.nextStyle(1),
-            3 => s.launch(r.uintLessThan(usize, s.clips.items.len)),
-            4 => if (s.clips.items.len < Session.max_clips) try s.newClip(),
+            3 => s.launch(.{ .strip = 0, .scene = r.uintLessThan(usize, Session.scenes) }),
+            4 => try s.newClip(.{ .strip = 0, .scene = r.uintLessThan(usize, Session.scenes) }),
+            41 => s.removeClip(),
+            42 => s.copyClip() catch {},
+            43 => s.moveClip(s.open, .{ .strip = 0, .scene = r.uintLessThan(usize, Session.scenes) }),
             5 => s.toggleSequencer(),
-            6 => s.record(),
+            6 => try s.record(),
             7 => s.nextLane(),
             8 => if (r.uintLessThan(u32, 4) == 0) s.toggle(),
             9 => e.tempo.store(r.intRangeAtMost(u32, 40, 240), .monotonic),
@@ -769,8 +779,8 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
     // Keys up and Stop.
     var live: [11]sig.Live = undefined;
     for (&live, 50..) |*x, p| x.* = .{ .frame = 0, .on = false, .pitch = @intCast(p), .velocity = 0 };
-    s.track.state.track.process(&s.track.out, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 1, .frames = 64, .live = &live });
-    try l.hear(s.track, at, 64);
+    s.strip().module.state.track.process(&s.strip().module.out, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 1, .frames = 64, .live = &live });
+    try l.hear(s.strip().module, at, 64);
     _ = try l.end();
 }
 
@@ -831,4 +841,446 @@ test "a silent rack rests, and a key, a knob, a clip or Play wakes it" {
     e.playing.store(true, .release);
     e.render(&buf);
     try expect(awake(osc));
+}
+
+/// Both ends of the MIDI port agree on what sounds.
+const Outside = struct {
+    on: [16][128]bool = @splat(@splat(false)),
+    fn read(o: *Outside, e: *Engine) !void {
+        while (e.outbox.pop()) |m| {
+            const slot = &o.on[m.message[0] & 15][m.message[1]];
+            const down = m.message[0] & 0xf0 == 0x90;
+            try expect(slot.* != down);
+            slot.* = down;
+        }
+    }
+    fn count(o: *const Outside, channel: usize) usize {
+        var n: usize = 0;
+        for (o.on[channel]) |x| n += @intFromBool(x);
+        return n;
+    }
+};
+test "tracks have their own MIDI channels, and a removed one ends its notes" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.engine.sending.store(true, .release);
+    try s.addStrip(.synth);
+    s.stop(0);
+    var o = Outside{};
+    var buf: [512]Pair = undefined;
+    // The keys play the track that is selected, and only that one.
+    _ = s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 60, .velocity = 100 });
+    s.engine.render(&buf);
+    try o.read(&s.engine);
+    try equal(1, o.count(3));
+    s.show(.{ .strip = 0, .scene = 0 });
+    _ = s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 62, .velocity = 100 });
+    s.engine.render(&buf);
+    try o.read(&s.engine);
+    try equal(1, o.count(0));
+    try equal(1, o.count(3));
+    // Its key is still down.
+    try s.removeStrip(1);
+    s.engine.render(&buf);
+    try o.read(&s.engine);
+    try equal(0, o.count(3));
+    try equal(1, o.count(0));
+}
+test "two tracks that share a drum key do not cut each other off" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.engine.sending.store(true, .release);
+    try s.addStrip(.synth);
+    for (0..2) |i| {
+        try s.newClip(.{ .strip = i, .scene = 1 });
+        const long: u32 = if (i == 0) 2000 else 400;
+        try expect(s.slot().?.clip.add(.{ .start = 0, .length = long, .lane = 3, .pitch = 36, .velocity = 100 }));
+    }
+    s.launchScene(1);
+    var o = Outside{};
+    var buf: [500]Pair = undefined;
+    while ((s.engine.where() orelse 0) < 1000) s.engine.render(&buf);
+    try o.read(&s.engine);
+    try equal(1, o.count(9));
+    while (s.engine.where().? < 2200) s.engine.render(&buf);
+    try o.read(&s.engine);
+    try equal(0, o.count(9));
+}
+test "a channel sets level and side, and solo silences the others" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const buf = try alloc.alloc(Pair, 24000);
+    defer alloc.free(buf);
+    s.toggle();
+    const channel = s.strip().channel;
+    channel.set(1, 100);
+    s.engine.render(buf);
+    var sides = sig.both(0);
+    for (buf) |x| sides += x * x;
+    try equal(0, sides[0]);
+    try expect(sides[1] > 1);
+    try s.addStrip(.synth);
+    s.strips.items[1].channel.set(3, 1);
+    s.balance();
+    for (0..2) |_| s.engine.render(buf);
+    try expect(energy(buf) < 0.0001);
+    s.strips.items[1].channel.set(3, 0);
+    s.balance();
+    s.engine.render(buf);
+    try expect(energy(buf) > 1);
+}
+
+const Project = @import("../app/project.zig");
+/// The drum rack of a track.
+fn drumsOf(s: *const Session, strip: usize) *Module {
+    for (s.patch.modules.items) |m| if (m.kind == .drums and s.stripOf(m.id) == strip) return m;
+    unreachable;
+}
+test "the keys play the drums of a drum track, and the melody of a synth" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    try equal(0, s.lane());
+    try s.addStrip(.drums);
+    try equal(Track.drum_lane, s.lane());
+    // Only the drums of its clips sound.
+    try s.newClip(s.open);
+    try equal(0b0111, s.slot().?.clip.silent);
+    try s.addStrip(.synth);
+    try equal(0, s.lane());
+    try s.newClip(s.open);
+    try equal(0b1000, s.slot().?.clip.silent);
+    s.nextLane();
+    s.show(.{ .strip = 0, .scene = 0 });
+    try equal(1, s.lane());
+}
+test "a saved project comes back the same, and sounds the same" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    for (0..7) |_| try s.addStrip(.synth);
+    try s.removeStrip(2);
+    try s.addStrip(.drums);
+    const rack_id = drumsOf(s, 7).id;
+    try s.setPad(rack_id, 4, null);
+    try s.setPad(rack_id, 9, .ton618);
+    try expect(s.patch.onPad(rack_id, 9).?.setNamed("RATIO", 777));
+    try s.newClip(.{ .strip = 3, .scene = 4 });
+    s.nextStyle(5);
+    s.toggleSequencer();
+    s.toggleLane(2);
+    s.setLength(37);
+    s.nextLane();
+    try expect(s.slot().?.clip.add(.{ .start = 77, .length = 300, .lane = 2, .pitch = 61, .velocity = 99 }));
+    s.launch(s.open);
+    s.toggle();
+    s.engine.tempo.store(97, .monotonic);
+    first(s, .filter).set(0, 20);
+    s.moveModule(first(s, .amp).id, 7, null);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const t = try Project.read(alloc, 48000, text);
+    defer t.destroy();
+    // Modules are numbered anew, so the second copy has to match the third.
+    const second = try Project.write(alloc, t);
+    defer alloc.free(second);
+    const u = try Project.read(alloc, 48000, second);
+    defer u.destroy();
+    const third = try Project.write(alloc, u);
+    defer alloc.free(third);
+    try std.testing.expectEqualStrings(second, third);
+    try equal(s.patch.modules.items.len, t.patch.modules.items.len);
+    try equal(s.patch.cables.items.len, t.patch.cables.items.len);
+    try equal(s.open, t.open);
+    try equal(37, t.slot().?.clip.steps);
+    try expect(t.patch.onPad(drumsOf(t, 7).id, 4) == null);
+    try equal(777, t.patch.onPad(drumsOf(t, 7).id, 9).?.get(19));
+    try equal(s.slot().?.clip.silent, t.slot().?.clip.silent);
+    try equal(s.slot().?.clip.notes()[0], t.slot().?.clip.notes()[0]);
+    var a: [4096]Pair = undefined;
+    var b: [4096]Pair = undefined;
+    s.toggle();
+    t.toggle();
+    for (0..12) |_| {
+        s.engine.render(&a);
+        t.engine.render(&b);
+        for (a, b) |x, y| try std.testing.expectApproxEqAbs(x[0], y[0], 0.0001);
+    }
+}
+test "opening a project while another one plays" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.engine.sending.store(true, .release);
+    try s.addStrip(.synth);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    s.toggle();
+    var o = Outside{};
+    var buf: [512]Pair = undefined;
+    for (0..60) |_| s.engine.render(&buf);
+    try o.read(&s.engine);
+    try s.become(try Project.read(alloc, 48000, text));
+    for (0..3) |_| s.engine.render(&buf);
+    try o.read(&s.engine);
+    for (0..16) |c| try equal(0, o.count(c));
+    try expect(s.engine.where() == null);
+    s.toggle();
+    for (0..60) |_| s.engine.render(&buf);
+    try expect(energy(&buf) > 0.01);
+    s.engine.collect();
+    try equal(1, s.engine.plans.items.len);
+}
+test "a damaged file is refused and nothing leaks" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    try s.addStrip(.synth);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, ""));
+    try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, text[0 .. text.len / 2]));
+    var random = std.Random.DefaultPrng.init(5);
+    const r = random.random();
+    const copy = try alloc.dupe(u8, text);
+    defer alloc.free(copy);
+    var opened: usize = 0;
+    var buf: [256]Pair = undefined;
+    for (0..150) |_| {
+        @memcpy(copy, text);
+        // Another digit is still valid JSON, which gets further than noise.
+        for (0..r.intRangeAtMost(usize, 1, 6)) |_| {
+            const i = r.uintLessThan(usize, copy.len);
+            const from = std.mem.findAnyPos(u8, copy, i, "0123456789") orelse continue;
+            copy[from] = r.intRangeAtMost(u8, '0', '9');
+        }
+        const t = Project.read(alloc, 48000, copy) catch |e| {
+            try expect(e == error.NotAProject or e == error.NewerVersion);
+            continue;
+        };
+        defer t.destroy();
+        opened += 1;
+        t.toggle();
+        for (0..3) |_| t.engine.render(&buf);
+        for (buf) |x| try expect(@reduce(.Max, @abs(x)) <= 1);
+    }
+    try expect(opened > 10);
+}
+test "every setting of a module has a name of its own, because files use it" {
+    for (std.enums.values(Module.Kind)) |kind| {
+        const params = Module.describe(kind).params;
+        for (params, 0..) |a, i| for (params[i + 1 ..]) |b| {
+            errdefer std.debug.print("{t}: {s}\n", .{ kind, a.name });
+            try expect(!std.mem.eql(u8, a.name, b.name));
+        };
+    }
+}
+
+test "a track that joins late starts with the current bar and not with the past" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.engine.tempo.store(120, .monotonic);
+    s.toggle();
+    var buf: [1000]Pair = undefined;
+    for (0..310) |_| s.engine.render(&buf); // bars are 96 buffers long
+    try s.addStrip(.synth);
+    s.engine.render(&buf);
+    const t = s.strip().module.state.track;
+    try equal(3 * Track.bar, t.began.load(.monotonic));
+    try equal(0, t.current.load(.monotonic));
+    try equal(0, t.total);
+    try expect(t.next > 3);
+}
+
+test "skipping voices that nobody hears does not change what is heard" {
+    // The second rack listens to every oscillator and filter all the time,
+    // through a mix whose output is turned down.
+    const kinds = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string };
+    for (kinds) |kind| {
+        var outs: [2][]Pair = undefined;
+        for (&outs) |*o| o.* = try alloc.alloc(Pair, 24000);
+        defer for (outs) |o| alloc.free(o);
+        for (&outs, 0..) |*o, watched| {
+            var r = Rig.init(48000);
+            defer r.deinit();
+            const track = try r.patch.add(.track);
+            const voices = try r.patch.add(.voices);
+            const osc = try r.patch.add(kind);
+            const filter = try r.patch.add(.filter);
+            const amp = try r.patch.add(.amp);
+            const adsr = try r.patch.add(.adsr);
+            const out = try r.patch.add(.out);
+            const spy = try r.patch.add(.mix);
+            spy.set(0, 0);
+            adsr.set(3, 30);
+            try r.patch.connect(track, 0, voices, 0);
+            for ([_]u8{ 0, 1 }) |j| try r.patch.connect(voices, j, osc, j);
+            try r.patch.connect(voices, 1, adsr, 0);
+            try r.patch.connect(osc, 0, filter, 0);
+            try r.patch.connect(filter, 0, amp, 0);
+            try r.patch.connect(adsr, 0, amp, 1);
+            try r.patch.connect(amp, 0, out, 0);
+            if (watched == 1) {
+                try r.patch.connect(osc, 0, spy, 0);
+                try r.patch.connect(filter, 0, spy, 0);
+                try r.patch.connect(spy, 0, out, 0);
+            }
+            try r.engine.publish(&r.patch);
+            // Each voice is new, so nothing runs before its first note but
+            // the oscillator's own phase.
+            _ = r.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 57, .velocity = 100 });
+            _ = r.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 64, .velocity = 100 });
+            r.engine.render(o.*[0..8000]);
+            _ = r.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57, .velocity = 0 });
+            r.engine.render(o.*[8000..]);
+            const idle = osc.out[0].audio.data[7][0];
+            if (watched == 0) try equal(sig.both(0), idle);
+        }
+        try expect(energy(outs[0]) > 0.1);
+        for (outs[0], outs[1]) |x, y| {
+            errdefer std.debug.print("{t}\n", .{kind});
+            try expect(@reduce(.Max, @abs(x - y)) < 0.00001);
+        }
+    }
+}
+
+/// A drum rack that is fed by hand.
+const Drums = struct {
+    rig: Rig,
+    rack: *Module,
+    in: *Module.Inputs,
+    notes: *sig.Notes,
+    pads: [16]?*Module = @splat(null),
+    fn init() !Drums {
+        var rig = Rig.init(48000);
+        const rack = try rig.patch.add(.drums);
+        const in = try alloc.create(Module.Inputs);
+        const notes = try alloc.create(sig.Notes);
+        notes.* = .{};
+        in.count = @splat(0);
+        in.voices = 1;
+        in.rewired = false;
+        in.asleep = 0;
+        in.notes[0] = notes;
+        in.note_count = 1;
+        return .{ .rig = rig, .rack = rack, .in = in, .notes = notes };
+    }
+    fn deinit(d: *Drums) void {
+        alloc.destroy(d.in);
+        alloc.destroy(d.notes);
+        d.rig.deinit();
+    }
+    fn put(d: *Drums, pad: u8, kind: Module.Kind) !*Module {
+        d.pads[pad] = (try d.rig.patch.setPad(d.rack, pad, kind)).?;
+        return d.pads[pad].?;
+    }
+    /// One block, with these notes on its first frame.
+    fn run(d: *Drums, keys: []const u7) f32 {
+        d.notes.count = 0;
+        for (keys) |k| _ = d.notes.push(.{ .frame = 0, .on = true, .lane = Track.drum_lane, .pitch = k, .velocity = 100, .drum = true });
+        d.in.pads = &d.pads;
+        d.rack.process(d.in, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = 64 }, 0, 64);
+        return energy(d.rack.out[0].audio.data[0][0..64]);
+    }
+};
+test "every drum synth sounds on a pad and falls silent by itself" {
+    for (std.enums.values(Module.Kind)) |kind| {
+        if (Module.synthOf(kind) == null) continue;
+        var d = try Drums.init();
+        defer d.deinit();
+        const m = try d.put(3, kind);
+        errdefer std.debug.print("{t}\n", .{kind});
+        // Other keys leave it alone.
+        for (0..20) |_| try equal(0, d.run(&.{38}));
+        var sum = d.run(&.{39});
+        for (0..300) |_| sum += d.run(&.{});
+        try expect(sum > 1);
+        for (0..48000 * 20 / 64) |_| {
+            _ = d.run(&.{});
+            if (!m.state.drum.awake) break;
+        } else return error.NeverSilent;
+        try equal(0, d.run(&.{}));
+        // And again, as loud as before.
+        var second = d.run(&.{39});
+        for (0..300) |_| second += d.run(&.{});
+        try expect(second > sum * 0.3);
+    }
+}
+test "a hit silences the other pads of its choke group" {
+    for ([_]i32{ 0, 2 }) |group| {
+        var d = try Drums.init();
+        defer d.deinit();
+        const open = try d.put(10, .monster_hat);
+        const closed = try d.put(6, .monster_hat);
+        d.rack.set(32 + 10, group);
+        d.rack.set(32 + 6, group);
+        _ = d.run(&.{46});
+        for (0..60) |_| _ = d.run(&.{});
+        try expect(open.state.drum.awake);
+        _ = d.run(&.{42});
+        for (0..12) |_| _ = d.run(&.{});
+        try equal(group == 0, open.state.drum.awake);
+        try expect(closed.state.drum.awake);
+        // The choked pad plays again.
+        try expect(d.run(&.{46}) > 0.001);
+        try expect(open.state.drum.awake);
+    }
+}
+test "level and side of a pad, and a pad that is hit with the mouse" {
+    var d = try Drums.init();
+    defer d.deinit();
+    _ = try d.put(0, .butterfly_fm);
+    d.rack.set(16, -100);
+    _ = d.rack.poked.fetchOr(1, .monotonic);
+    var side = Pair{ 0, 0 };
+    for (0..100) |_| {
+        _ = d.run(&.{});
+        for (d.rack.out[0].audio.data[0]) |x| side += @abs(x);
+    }
+    try expect(side[0] > 1 and side[1] == 0);
+    d.rack.set(0, 0);
+    for (0..50) |_| _ = d.run(&.{});
+    try expect(d.run(&.{36}) < 0.0001);
+}
+test "a drum synth on its own takes notes of its key, and a gate" {
+    const m = try Module.create(alloc, .mutant_snare, 1, 48000);
+    defer m.release();
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    h.in.count = @splat(0);
+    h.in.count[1] = 1;
+    h.hold(1, 0, 0);
+    h.run(m, 1, 64);
+    try equal(0, energy(m.out[0].audio.data[0][0..64]));
+    h.hold(1, 0, 1);
+    h.run(m, 1, 64);
+    try expect(energy(m.out[0].audio.data[0][0..64]) > 0);
+    try expect(m.state.drum.awake);
+}
+test "a drum rack takes its pads along, and swapping one during playback is safe" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const rack = first(s, .drums);
+    const count = s.patch.modules.items.len;
+    s.toggle();
+    var buf: [512]Pair = undefined;
+    var random = std.Random.DefaultPrng.init(9);
+    for (0..300) |i| {
+        s.engine.render(&buf);
+        for (buf) |x| try expect(@reduce(.Max, @abs(x)) <= 1);
+        const r = random.random();
+        if (i % 5 == 0) try s.setPad(rack.id, r.uintLessThan(u8, 16), if (r.boolean()) r.enumValue(@import("drums").Kind) else null);
+        if (i % 7 == 0) _ = rack.poked.fetchOr(r.int(u16), .monotonic);
+    }
+    for (0..16) |i| try s.setPad(rack.id, @intCast(i), .vampyre);
+    try equal(count, s.patch.modules.items.len);
+    try s.removeModule(rack.id);
+    try equal(count - 17, s.patch.modules.items.len);
+    for (0..3) |_| s.engine.render(&buf);
+}
+test "a pad that is hit wakes a rack that rests" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var buf: [4096]Pair = undefined;
+    for (0..150) |_| s.engine.render(&buf);
+    try expect(s.engine.quiet > 10);
+    _ = first(s, .drums).poked.fetchOr(1, .monotonic);
+    s.engine.render(&buf);
+    try expect(energy(&buf) > 0.01);
 }

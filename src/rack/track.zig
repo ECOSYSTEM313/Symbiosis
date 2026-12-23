@@ -34,6 +34,8 @@ pub const Clip = struct {
     pattern: Pattern = .{},
     settings: chrono.music.Settings = .{},
     sequencer: bool = true,
+    /// Lanes that the sequencer leaves out, one bit each.
+    silent: u4 = 0,
     /// Sixteenths. The sequencer repeats or stops short to fit.
     steps: u16 = 16,
     /// Notes played by hand, in order of their start.
@@ -83,20 +85,26 @@ pub const Clip = struct {
         return .{ .index = index, .shift = (k - index) * ticks_per_step, .first = s == 0, .last = s == steps - 1, .end = (pass + 1) * steps * ticks_per_step };
     }
 };
+/// Plays while no clip does.
+pub const nothing = Clip{ .sequencer = false, .id = 0 };
 /// A finished recording on its way to the main thread. Ticks since the clip began.
 pub const Take = struct { clip: u32, lane: u2, pitch: u7, velocity: u7, start: f64, end: f64 };
 
-exchange: @import("exchange.zig").Exchange(Clip) = .{ .slots = @splat(.{}) },
+exchange: @import("exchange.zig").Exchange(Clip) = .{ .slots = @splat(nothing) },
 takes: @import("ring.zig").Ring(Take, 256) = .{},
+/// Which track this is, for its MIDI channels.
+number: Atomic(u32) = .init(0),
 /// Set by the main thread: the clip that `exchange` holds, the lane that the
-/// keys play, and whether they are recorded.
-queued: Atomic(u32) = .init(1),
+/// keys play or `unarmed`, and whether they are recorded.
+queued: Atomic(u32) = .init(nothing.id),
 armed: Atomic(u32) = .init(0),
 recording: Atomic(bool) = .init(false),
 /// Read by the main thread: the clip that plays and the tick where it began.
-current: Atomic(u32) = .init(1),
+current: Atomic(u32) = .init(nothing.id),
 began: Atomic(i64) = .init(0),
 
+/// Not asked yet. A track that joins a song begins at the current bar.
+fresh: bool = true,
 work: Stage.Workspace = undefined,
 pending: Pattern.Attacks = .{},
 group: Pattern.Attacks = .{},
@@ -118,6 +126,7 @@ keys: [128]?Key = @splat(null),
 /// How many sources hold each note. Only the last one lets go.
 sounding: [lanes][128]u8 = @splat(@splat(0)),
 total: usize = 0,
+pub const unarmed = lanes;
 const Key = struct { lane: u2, velocity: u7, start: ?f64 };
 
 /// All notes that begin in one step, in order and before `place.shift`.
@@ -125,6 +134,7 @@ fn list(c: *const Clip, work: *Stage.Workspace, place: Clip.Place, opening: bool
     out.count = 0;
     if (!c.sequencer) return;
     for (0..@min(lanes, c.pattern.count)) |lane| {
+        if (c.silent >> @intCast(lane) & 1 != 0) continue;
         const stage = Stage{ .p = &c.pattern, .s = c.settings, .lane = lane, .base = 0, .opening = opening or place.first, .more = !place.last, .workspace = work };
         stage.play(place.index, out);
     }
@@ -158,7 +168,8 @@ pub fn process(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
         for (ctx.live) |l| t.key(out, ctx, l);
         return;
     }
-    if (ctx.jump) {
+    if (ctx.jump or t.fresh) {
+        t.fresh = false;
         t.receive();
         t.silence(out, 0);
         t.begin(@intFromFloat(@floor((ctx.position + epsilon) / bar) * bar), ctx.position);
@@ -353,7 +364,9 @@ fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: sig.Live) void 
     if (l.on) {
         // A second press without a release is an echo of our own output.
         if (k.* != null) return;
-        const lane: u2 = @intCast(t.armed.load(.monotonic));
+        const armed = t.armed.load(.monotonic);
+        if (armed >= lanes) return;
+        const lane: u2 = @intCast(armed);
         if (!t.press(out, frame, lane, l.pitch, l.velocity)) return;
         k.* = .{ .lane = lane, .velocity = l.velocity, .start = if (ctx.playing and t.recording.load(.acquire)) at else null };
     } else if (k.*) |down| {

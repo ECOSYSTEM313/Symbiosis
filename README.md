@@ -2,14 +2,26 @@
 
 A clip-based music workstation in which every track is a modular rack. Written in Zig for macOS.
 
-It has one MIDI track with a built-in sequencer, clips of any length, MIDI in and out, and a rack of modules that you patch with cables. The clip grid, more tracks, audio clips, the timeline and saving come next.
+It has up to eight MIDI tracks with a built-in sequencer, a grid of clips of any length, a mixer, MIDI in and out, and a rack of modules that you patch with cables: oscillators, filters, and a drum rack with thirteen drum synths. Audio clips, the timeline and undo come next.
 
 ```sh
 zig build -Doptimize=ReleaseSafe   # zig-out/Symbiosis.app, needs Zig 0.17.1
 zig build run                      # open the window
 zig build test                     # every test
 zig build run -- render out.wav 8 house
+zig build run -- render out.wav 8 song.symbiosis
 ```
+
+**Tab** switches between the grid and the rack. The clip editor below them stays. Projects are saved from the **File** menu.
+
+## The grid
+
+Each column is a track, each row a scene, and below every track are the level, side, mute, solo and meter of its channel.
+
+- **▶** on a clip launches it on the next bar, **▶** in the SCENES column launches a whole row, and **■ STOP** ends a track.
+- Click a place to open it below, and double-click an empty one for a new clip. Drag a clip to move it.
+- **+ SYNTH** adds a track with an oscillator, a filter and an envelope. **+ DRUMS** adds one with a drum rack.
+- Double-click the head of a track to see its modules.
 
 ## The rack
 
@@ -25,23 +37,44 @@ zig build run -- render out.wav 8 house
 | Filter | GLIESE_710's 31 filter models |
 | ADSR, Amp, Mix, Delay | Envelope, level, sum and echo |
 | Grain | A granular instrument with drums |
+| Channel | What the mixer of the grid turns |
+| Drum rack | 16 pads for the keys 36 to 51, each with a drum synth |
+| The drum synths | See below. Each also works on its own, with jacks for notes, gate and velocity |
 
 One cable carries up to 8 voices. Pitch is one unit per octave with 0 at middle C, and gates run from 0 to 1.
 
+## Drums
+
+A click on a pad plays it and shows its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. Drum keys outside the 16 go to a pad like them.
+
+All thirteen synths are ports of plug-ins by the same author:
+
+| Synth | Sound |
+| --- | --- |
+| [Vampyre](https://github.com/deastrobooking/VAMPYRE) | Kick on a low-pass gate |
+| [Mutant Snare](https://github.com/deastrobooking/Snare), [Dark Wizard](https://github.com/deastrobooking/DARK_WIZARD) | Snares |
+| [Monster Clap](https://github.com/deastrobooking/Monster_Clap) | Clap of up to twelve layers |
+| [Monster Hat](https://github.com/deastrobooking/MONSTER_HAT) | Closed and open hi-hat in seven flavours |
+| [Butterfly Snare](https://github.com/deastrobooking/BUTTERFLY-SNARE), [Butterfly FM](https://github.com/deastrobooking/BUTTERFLY_FM), [Butterfly FX](https://github.com/deastrobooking/BUTTERFLY-FX) | Sound chips: whole kits, four-operator FM, arcade effects |
+| [TON 618](https://github.com/deastrobooking/TON_618), [Neutron Death](https://github.com/deastrobooking/Neutron_Death) | Impacts |
+| [Tree of Life](https://github.com/deastrobooking/TREEOFLIFE) | Animal voices |
+| [Water Temple](https://github.com/deastrobooking/Water_Temple), [Stone Temple](https://github.com/deastrobooking/STONE_TEMPLE) | Water and struck stone |
+
 ## The clip
 
-The panel below the rack edits the open clip. The sequencer writes the coloured notes, and the notes that you record are white.
+The panel at the bottom edits the open clip. The sequencer writes the coloured notes, and the notes that you record are white.
 
-- **1 2 … +** starts a clip on the next bar, or creates one.
+- **▶** launches the clip, **COPY** puts a copy in the next empty place, and **DELETE** removes it.
+- **Lanes:** click a lane's name to leave it out of the sequence.
 - **← →** changes the style, **NEW SEED** writes a new pattern, and **SEQUENCER** turns the pattern off so that only your notes play.
 - **Length:** drag the handle in the ruler, or use the buttons. It goes from one sixteenth to 64 bars. A length that is no multiple of the pattern starts the pattern again each time around.
 - **● REC** records what you play into the clip, over what is there. **SNAP 16** moves the starts to sixteenths.
 
-**Space** plays and stops, **R** records, **N** writes a new seed, and **Left** and **Right** change the style.
+**Space** plays and stops, **Return** launches the open clip, **R** records, **N** writes a new seed, and **Left** and **Right** change the style.
 
 ## MIDI
 
-**IN** steps through all devices, each device alone, and none. **KEYS →** chooses the lane that your keys play. **OUT** steps through the port "Symbiosis", which other programs can listen to, each device, and none. Melody, bass and chords go to channels 1 to 3 and drums to channel 10.
+**IN** steps through all devices, each device alone, and none. **KEYS →** chooses the lane that your keys play. **OUT** steps through the port "Symbiosis", which other programs can listen to, each device, and none. The first track sends melody, bass and chords to channels 1 to 3, the next one to 4 to 6, and so on. All drums go to channel 10.
 
 ## How it works
 
@@ -49,7 +82,8 @@ The panel below the rack edits the open clip. The sequencer writes the coloured 
 | --- | --- |
 | [src/rack](src/rack) | Signals, modules, the MIDI track, the patch and its compiled plan, and the engine shared with the audio thread |
 | [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710 |
-| [src/app](src/app) | The project, Core Audio, CoreMIDI, the interface and the Mac window |
+| [src/drums](src/drums) | The drum synths, ported from their plug-ins |
+| [src/app](src/app) | The project and its files, Core Audio, CoreMIDI, the interface and the Mac window |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
 | [src/grain](src/grain) | Grain's voice engine |
 
@@ -57,11 +91,13 @@ The panel below the rack edits the open clip. The sequencer writes the coloured 
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them.
-- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp).
+- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp).
+- **Voices that nobody hears are skipped**, and a pad only costs time while it sounds.
 
 ## Limits
 
-- Projects cannot be saved.
+- There is no undo.
+- The drum synths are heavier than the rest. One that sounds takes 0.2 to 4 percent of a processor core on an M-series Mac.
 - Recorded notes can be cleared, but not edited one by one.
 - Pitch bend and the modulation wheel are ignored. There is no MIDI clock.
 - The Granular osc plays its built-in sound and cannot load a sample. The FM osc has one wave and one envelope for all ten operators.

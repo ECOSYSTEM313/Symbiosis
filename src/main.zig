@@ -3,13 +3,15 @@ const chrono = @import("clip");
 const Audio = @import("app/audio.zig");
 const Midi = @import("app/midi.zig");
 const Session = @import("app/session.zig");
+const Project = @import("app/project.zig");
 const Screen = @import("app/screen.zig");
 const Ui = @import("app/ui.zig");
 const Pair = @import("rack/signal.zig").Pair;
 
 const usage =
-    \\Symbiosis                          open the window
+    \\Symbiosis [PROJECT.symbiosis]      open the window
     \\Symbiosis render FILE.wav [BARS] [STYLE] [SEED]
+    \\Symbiosis render FILE.wav [BARS] PROJECT.symbiosis
     \\Symbiosis picture FILE.bmp [BEAT]  draw the window without opening it
     \\Symbiosis device [SECONDS]         run the audio device without sound
     \\
@@ -18,20 +20,25 @@ pub fn main(init: std.process.Init) !void {
     const alloc = std.heap.smp_allocator;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     // Finder may add an argument of its own.
-    if (args.len < 2 or args[1][0] == '-' and !std.mem.eql(u8, args[1], "--help")) return window(alloc);
+    if (args.len < 2 or args[1][0] == '-' and !std.mem.eql(u8, args[1], "--help")) return window(init, alloc, null);
+    if (isProject(args[1])) return window(init, alloc, args[1]);
     const is = struct {
         fn f(a: []const u8, b: []const u8) bool {
             return std.mem.eql(u8, a, b);
         }
     }.f;
     if (is(args[1], "render") and args.len > 2) {
-        const s = try Session.create(alloc, 48000);
-        defer s.destroy();
         const bars = if (args.len > 3) try std.fmt.parseInt(u32, args[3], 10) else 8;
-        if (args.len > 4) s.slot().style = std.meta.stringToEnum(chrono.Flavor.Id, args[4]) orelse return error.UnknownStyle;
-        if (args.len > 5) s.slot().seed = try std.fmt.parseInt(u16, args[5], 10);
-        s.dress();
-        s.setLength(s.slot().clip.settings.steps());
+        const project = args.len > 4 and isProject(args[4]);
+        const s = if (project) try Project.load(init.io, alloc, 48000, args[4]) else try Session.create(alloc, 48000);
+        defer s.destroy();
+        if (!project) {
+            const slot = s.slot().?;
+            if (args.len > 4) slot.style = std.meta.stringToEnum(chrono.Flavor.Id, args[4]) orelse return error.UnknownStyle;
+            if (args.len > 5) slot.seed = try std.fmt.parseInt(u16, args[5], 10);
+            s.dress();
+            s.setLength(slot.clip.settings.steps());
+        }
         try render(init, alloc, s, args[2], bars);
     } else if (is(args[1], "picture") and args.len > 2) {
         const s = try Session.create(alloc, 48000);
@@ -42,7 +49,10 @@ pub fn main(init: std.process.Init) !void {
         try device(init, alloc, if (args.len > 2) try std.fmt.parseInt(u32, args[2], 10) else 3);
     } else std.debug.print("{s}", .{usage});
 }
-fn window(alloc: std.mem.Allocator) !void {
+fn isProject(name: []const u8) bool {
+    return std.mem.endsWith(u8, name, "." ++ Project.extension);
+}
+fn window(init: std.process.Init, alloc: std.mem.Allocator, path: ?[]const u8) !void {
     // Without a device the editor still opens, and says what is wrong.
     var audio: ?*Audio = Audio.open(alloc) catch null;
     const s = try Session.create(alloc, if (audio) |a| a.rate else 48000);
@@ -56,7 +66,7 @@ fn window(alloc: std.mem.Allocator) !void {
         a.close(alloc);
         audio = null;
     };
-    try @import("app/window.zig").run(alloc, s, audio, midi);
+    try @import("app/window.zig").run(init.io, alloc, s, audio, midi, path);
 }
 fn render(init: std.process.Init, alloc: std.mem.Allocator, s: *Session, path: []const u8, bars: u32) !void {
     const tempo: f64 = @floatFromInt(s.engine.tempo.load(.monotonic));
@@ -115,6 +125,8 @@ fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32) !void 
 test {
     _ = Ui;
     _ = Session;
+    _ = Project;
+    _ = @import("app/window.zig");
     _ = Midi;
     _ = @import("rack/exchange.zig");
     _ = @import("rack/ring.zig");
