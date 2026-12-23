@@ -9,6 +9,7 @@ const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const Drum = @import("../rack/drum.zig");
+const Plugin = Module.Plugin;
 const drums = @import("drums");
 const Clip = Track.Clip;
 const Session = @This();
@@ -195,6 +196,14 @@ pub fn addModule(s: *Session, kind: Module.Kind, row: u8) !*Module {
     const owner = s.strip().module.id;
     const m = if (kind == .drums) try s.putKit(row, owner) else try s.put(kind, row, owner);
     errdefer s.drop(m.id);
+    try s.engine.publish(&s.patch);
+    return m;
+}
+/// Loads an Audio Unit into a new module of the open track.
+pub fn addPlugin(s: *Session, id: Plugin.Id, row: u8) !*Module {
+    const m = try s.put(.plugin, row, s.strip().module.id);
+    errdefer s.drop(m.id);
+    try m.state.plugin.load(m, id);
     try s.engine.publish(&s.patch);
     return m;
 }
@@ -511,6 +520,9 @@ pub fn record(s: *Session) !void {
 /// Files what was recorded since the last call. True if there was anything.
 pub fn collect(s: *Session) bool {
     var changed = false;
+    for (s.patch.modules.items) |m| if (m.kind == .plugin) {
+        changed = m.state.plugin.watch(m) or changed;
+    };
     for (s.strips.items, 0..) |*x, i| while (x.module.state.track.takes.pop()) |take| {
         for (s.strips.items) |*y| for (y.clips) |entry| {
             const c = entry orelse continue;

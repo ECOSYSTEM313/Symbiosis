@@ -8,12 +8,13 @@ const Track = @import("track.zig");
 const Voices = @import("voices.zig");
 const drums = @import("drums");
 const Drum = @import("drum.zig");
+pub const Plugin = @import("plugin.zig");
 const Signal = sig.Signal;
 const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest };
+pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, lfo, color, transient, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = struct {
     name: []const u8,
@@ -176,6 +177,17 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
     // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
     .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{ range("LEVEL", 0, 125, 100), range("PAN", -100, 100, 0), choice("MUTE", &.{ "Off", "On" }, 0), choice("SOLO", &.{ "Off", "On" }, 0), .{ .name = "CUT", .max = 1, .initial = 0, .hidden = true } } },
     .out = .{ .name = "Output", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{knob("LEVEL", 80)} },
+    .lfo = .{ .name = "LFO", .in = &.{ cv("Reset"), cv("Rate") }, .out = &.{cv("Out")}, .params = &.{
+        choice("SHAPE", &synth.lfo.names, 0),                                                    choice("SYNC", &([_][]const u8{"Off"} ++ synth.lfo.division_names), 0),
+        .{ .name = "RATE HZ", .min = 1, .max = 5000, .initial = 100, .log = true, .digits = 2 }, range("CV AMT", -100, 100, 50),
+        range("AMOUNT", -100, 100, 100),                                                         knob("PHASE", 0),
+        choice("RANGE", &.{ "-1 to 1", "0 to 1" }, 0),
+    } },
+    .color = .{ .name = "Color", .in = &.{ audio("In"), cv("Drive") }, .out = &.{audio("Out")}, .params = &.{
+        choice("MODEL", &synth.Color.names, 0), .{ .name = "DRIVE DB", .max = 300, .initial = 60, .digits = 1 }, range("CV AMT", -100, 100, 50), range("TONE", -100, 100, 0), knob("CHAR", 50), knob("MIX", 100),
+    } },
+    .transient = .{ .name = "Transient", .in = &.{ audio("In"), cv("Amount") }, .out = &.{ audio("Out"), cv("Hit") }, .params = &.{ range("AMOUNT", -100, 100, 50), range("CV AMT", -100, 100, 50) } },
+    .plugin = .{ .name = "Plugin", .in = &.{ audio("In"), notes("Notes"), cv("CV 1"), cv("CV 2") }, .out = &.{audio("Out")}, .params = &Plugin.params },
     .drums = .{ .name = "Drum rack", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
 });
 const drum_table = blk: {
@@ -187,6 +199,13 @@ const drum_table = blk: {
 pub fn describe(kind: Kind) *const Descriptor {
     return if (synthOf(kind)) |k| &drum_table[@intCast(@backingInt(k))] else table.getPtrConst(kind);
 }
+/// What it says on the panel.
+pub fn title(m: *const Module) []const u8 {
+    return switch (m.state) {
+        .plugin => |p| if (p.id == null) describe(m.kind).name else p.name.text(),
+        else => describe(m.kind).name,
+    };
+}
 /// The synth of a drum module.
 pub fn synthOf(kind: Kind) ?drums.Kind {
     return std.meta.stringToEnum(drums.Kind, @tagName(kind));
@@ -197,7 +216,7 @@ pub fn drum(kind: drums.Kind) Kind {
 /// Runs once per voice of what is plugged in. The others add all voices up.
 pub fn poly(kind: Kind) bool {
     return switch (kind) {
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .filter, .adsr, .amp => true,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .filter, .adsr, .amp, .lfo => true,
         else => false,
     };
 }
@@ -261,6 +280,10 @@ const State = union(enum) {
     out: Glide,
     drums: *Drum.Kit,
     drum: *Drum,
+    plugin: *Plugin,
+    lfo: [sig.voices]f32,
+    color: struct { channels: [2]synth.Color = @splat(.{}), setup: synth.Color.Setup = undefined },
+    transient: struct { stage: synth.Transient = .{}, setup: synth.Transient.Setup },
 };
 
 /// What arrives at a module. The plan fills it in before each call.
@@ -273,6 +296,8 @@ pub const Inputs = struct {
     note_count: usize,
     /// A notes cable came or went, so held notes may never hear their end.
     rewired: bool,
+    /// The module stands in a loop, and is asked for one frame at a time.
+    loop: bool = false,
     /// Voices that nobody hears in this block, one bit each.
     asleep: u8 = 0,
     /// What stands on the pads of a drum rack.
@@ -383,6 +408,15 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .channel => .{ .channel = @splat(.{}) },
         .out => .{ .out = .{} },
         .drums => .{ .drums = try make(alloc, Drum.Kit) },
+        .lfo => .{ .lfo = @splat(0) },
+        .color => .{ .color = .{} },
+        .transient => .{ .transient = .{ .setup = .init(rate) } },
+        // Empty until somebody loads a unit.
+        .plugin => blk: {
+            const p = try alloc.create(Plugin);
+            p.* = .{ .alloc = alloc };
+            break :blk .{ .plugin = p };
+        },
         else => blk: {
             const x = try alloc.create(Drum);
             errdefer alloc.destroy(x);
@@ -406,7 +440,11 @@ pub fn release(m: *Module) void {
             d.synth.destroy(m.alloc);
             m.alloc.destroy(d);
         },
-        .voices, .adsr, .amp, .mix, .channel, .out => {},
+        .plugin => |p| {
+            p.deinit();
+            m.alloc.destroy(p);
+        },
+        .voices, .adsr, .amp, .mix, .channel, .out, .lfo, .color, .transient => {},
         inline else => |p| m.alloc.destroy(p),
     }
     m.alloc.free(m.params);
@@ -534,7 +572,51 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         },
         .drums => |k| k.process(m, in, from, to),
         .drum => |d| d.process(m, in, from, to),
+        .plugin => |p| p.process(m, in, ctx, from, to),
+        .lfo => |*phases| m.wave(phases, in, ctx, from, to),
+        .color => |*c| {
+            const s = m.smooth;
+            if (from == 0 and m.follow(ctx.frames)) c.setup = .init(m.pick(synth.Color.Model, 0), s[1] / 10, s[3] / 100, s[4] / 100, s[5] / 100, m.rate);
+            for (from..to) |i| {
+                // Decibels are slow to work out, and rarely move.
+                if (in.count[1] > 0 and i % 8 == 0) c.setup.push(s[1] / 10 + finite(in.sum(1, i))[0] * s[2] * 0.3);
+                if (in.count[1] == 0 and i == 0) c.setup.push(s[1] / 10);
+                const x = in.sum(0, i);
+                m.out[0].audio.data[0][i] = .{ c.channels[0].tick(&c.setup, x[0]), c.channels[1].tick(&c.setup, x[1]) };
+            }
+        },
+        .transient => |*t| {
+            if (from == 0) _ = m.follow(ctx.frames);
+            for (from..to) |i| {
+                const amount = std.math.clamp(m.smooth[0] * 0.01 + finite(in.sum(1, i))[0] * m.smooth[1] * 0.01, -1, 1);
+                m.out[0].audio.data[0][i] = t.stage.tick(&t.setup, finite(in.sum(0, i)), amount);
+                m.out[1].cv.data[0][i] = @max(0, t.stage.contrast);
+            }
+        },
     }
+}
+/// A phase for each voice, that a gate sets back to its start. In time with
+/// the song, all of them follow the song itself instead.
+fn wave(m: *Module, phases: *[sig.voices]f32, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
+    if (from == 0) _ = m.follow(ctx.frames);
+    const s = m.smooth;
+    const shape: usize = @intCast(m.get(0));
+    const sync: usize = @intCast(m.get(1));
+    const hz = if (sync == 0) @exp2(s[2]) * 0.01 else @as(f32, @floatCast(ctx.tempo)) / 60 / synth.lfo.divisions[sync - 1];
+    const locked = sync > 0 and ctx.playing;
+    const cycle = if (sync > 0) 960 * @as(f64, synth.lfo.divisions[sync - 1]) else 1;
+    const amount = s[4] * 0.01;
+    for (0..in.voices) |v| for (from..to) |i| {
+        const edge = m.gate(in, 0, v, i);
+        const p = &phases[v];
+        if (locked) p.* = @floatCast(@mod((ctx.position + ctx.increment * @as(f64, @floatFromInt(i))) / cycle, 1)) else if (edge == .rise) p.* = 0;
+        const x = synth.lfo.value(shape, @min(0.9999999, @mod(p.* + s[5] * 0.01, 1)));
+        m.out[0].cv.data[v][i] = amount * if (m.get(6) == 0) x else (x + 1) * 0.5;
+        if (locked) continue;
+        // One unit is an octave, as for pitch, and the knob goes up to four.
+        const bend = if (in.count[1] == 0 or sync > 0) 1 else @exp2(std.math.clamp(in.cvAt(1, v, i) * s[3] * 0.04, -8, 8));
+        p.* = @mod(p.* + @min(0.5, hz * bend / m.rate), 1);
+    };
 }
 fn unit(x: f32) f32 {
     return std.math.clamp(x, 0, 1);

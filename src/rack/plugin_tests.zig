@@ -1,0 +1,336 @@
+//! Tests with the units that come with every Mac.
+const std = @import("std");
+const sig = @import("signal.zig");
+const Module = @import("module.zig");
+const Plugin = @import("plugin.zig");
+const Patch = @import("patch.zig");
+const Engine = @import("engine.zig");
+const Session = @import("../app/session.zig");
+const Project = @import("../app/project.zig");
+const Pair = sig.Pair;
+const alloc = std.testing.allocator;
+const expect = std.testing.expect;
+const equal = std.testing.expectEqual;
+const near = std.testing.expectApproxEqAbs;
+const code = Plugin.code;
+const lowpass = Plugin.Id{ .type = code("aufx"), .subtype = code("lpas"), .maker = code("appl") };
+const echo = Plugin.Id{ .type = code("aufx"), .subtype = code("dely"), .maker = code("appl") };
+const piano = Plugin.Id{ .type = code("aumu"), .subtype = code("dls "), .maker = code("appl") };
+const nobody = Plugin.Id{ .type = code("aufx"), .subtype = code("none"), .maker = code("none") };
+const knob = Plugin.first_knob;
+
+fn energy(buf: []const Pair) f32 {
+    var sum: f32 = 0;
+    for (buf) |x| sum += @reduce(.Add, x * x);
+    return sum;
+}
+fn value(m: *const Module, k: usize) f32 {
+    return m.state.plugin.shown(k, m.get(knob + k)).?;
+}
+/// Noise into a unit, and what comes out.
+const Rig = struct {
+    engine: Engine,
+    patch: Patch,
+    source: *Module = undefined,
+    unit: *Module = undefined,
+    out: *Module = undefined,
+    fn init(r: *Rig, id: Plugin.Id) !void {
+        r.* = .{ .engine = .{ .alloc = alloc, .rate = 48000 }, .patch = .{ .alloc = alloc, .rate = 48000 } };
+        errdefer r.deinit();
+        r.source = try r.patch.add(.delay);
+        r.unit = try r.patch.add(.plugin);
+        r.out = try r.patch.add(.out);
+        r.source.set(0, 1000);
+        r.out.set(0, 100);
+        try r.unit.state.plugin.load(r.unit, id);
+        try r.patch.connect(r.source, 0, r.unit, 0);
+        try r.patch.connect(r.unit, 0, r.out, 0);
+        try r.engine.publish(&r.patch);
+    }
+    fn deinit(r: *Rig) void {
+        r.engine.deinit();
+        r.patch.deinit();
+    }
+    /// The delay module's line is a second of input.
+    fn noise(r: *Rig) void {
+        var random = std.Random.DefaultPrng.init(3);
+        for (r.source.state.delay.line) |*x| x.* = sig.both(random.random().float(f32) * 0.5 - 0.25);
+    }
+};
+
+test "the installed plugins are listed with maker and name, and can be searched" {
+    const all = try Plugin.list(alloc);
+    defer alloc.free(all);
+    var found: usize = 0;
+    for (all) |*e| {
+        try expect(e.name.len > 0);
+        try expect(e.matches(""));
+        if (!std.meta.eql(e.id, lowpass)) continue;
+        found += 1;
+        try std.testing.expectEqualStrings("Apple", e.maker.text());
+        try expect(e.matches("lowpass"));
+        try expect(e.matches("APPLE low"));
+        try expect(!e.matches("lowpass waves"));
+    }
+    try equal(1, found);
+}
+test "a plugin filters what runs through it, and its knob turns the filter" {
+    var r: Rig = undefined;
+    try r.init(lowpass);
+    defer r.deinit();
+    const m = r.unit;
+    try std.testing.expectEqualStrings("AULowpass", m.title());
+    var buf: [4800]Pair = undefined;
+    var loud: [2]f32 = undefined;
+    for (&loud, [_]i32{ 1000, 300 }) |*l, position| {
+        m.set(knob, position);
+        r.noise();
+        r.engine.render(&buf);
+        r.engine.render(&buf);
+        l.* = energy(&buf);
+    }
+    try expect(loud[0] > 100);
+    try expect(loud[1] < loud[0] * 0.3);
+    // Without any of the effect, the input comes out as it was.
+    m.set(0, 0);
+    for (0..10) |_| r.engine.render(&buf);
+    r.noise();
+    const head = r.source.state.delay.head;
+    // Playback writes over the line behind itself.
+    const line = try alloc.dupe(Pair, r.source.state.delay.line);
+    defer alloc.free(line);
+    r.engine.render(&buf);
+    for (buf, 0..) |x, i| try near(line[(head + line.len - 48000 + i) % line.len][0], x[0], 0.0001);
+}
+test "a plugin in a loop adds one block, at any buffer size" {
+    for ([_]usize{ 1, 7, 64, 100, 512 }) |size| {
+        var r = Rig{ .engine = .{ .alloc = alloc, .rate = 48000 }, .patch = .{ .alloc = alloc, .rate = 48000 } };
+        defer r.deinit();
+        const source = try r.patch.add(.delay);
+        const mix = try r.patch.add(.mix);
+        const unit = try r.patch.add(.plugin);
+        const out = try r.patch.add(.out);
+        try unit.state.plugin.load(unit, lowpass);
+        unit.set(0, 0);
+        source.set(0, 1);
+        mix.set(3, 50);
+        out.set(0, 100);
+        try r.patch.connect(source, 0, mix, 0);
+        try r.patch.connect(mix, 0, unit, 0);
+        try r.patch.connect(unit, 0, mix, 3);
+        try r.patch.connect(mix, 0, out, 0);
+        try r.engine.publish(&r.patch);
+        // It leaves the line with the first frame.
+        const d = &source.state.delay;
+        d.line[d.line.len - 48] = sig.both(1);
+        var buf: [600]Pair = undefined;
+        var i: usize = 0;
+        while (i < buf.len) : (i += size) r.engine.render(buf[i..@min(buf.len, i + size)]);
+        for (buf, 0..) |x, k| {
+            const want: f32 = if (k % 65 == 0) std.math.pow(f32, 0.5, @floatFromInt(k / 65)) else 0;
+            try near(want, x[0], 0.00001);
+        }
+    }
+}
+test "a cable moves a parameter, and pulling it out puts the parameter back" {
+    var r: Rig = undefined;
+    try r.init(lowpass);
+    defer r.deinit();
+    const m = r.unit;
+    const p = m.state.plugin;
+    m.set(knob, 500);
+    var buf: [512]Pair = undefined;
+    r.engine.render(&buf);
+    try equal(500, p.parameters[0].knob(try current(p, 0)));
+    // The delay sends a steady one.
+    for (r.source.state.delay.line) |*x| x.* = sig.both(1);
+    m.set(2, 40);
+    try r.patch.connect(r.source, 0, m, 2);
+    try r.engine.publish(&r.patch);
+    r.engine.render(&buf);
+    try equal(900, p.parameters[0].knob(try current(p, 0)));
+    // The knob stays where the player left it.
+    _ = p.watch(m);
+    try equal(500, m.get(knob));
+    r.patch.disconnect(r.patch.cables.items[r.patch.cables.items.len - 1]);
+    try r.engine.publish(&r.patch);
+    r.engine.render(&buf);
+    try equal(500, p.parameters[0].knob(try current(p, 0)));
+    try expect(!p.watch(m));
+}
+extern fn AudioUnitGetParameter(u: Plugin.Unit, id: u32, scope: u32, element: u32, value: *f32) i32;
+extern fn AudioUnitSetParameter(u: Plugin.Unit, id: u32, scope: u32, element: u32, value: f32, offset: u32) i32;
+fn current(p: *const Plugin, i: usize) !f32 {
+    var v: f32 = undefined;
+    try equal(0, AudioUnitGetParameter(p.unit.?, p.parameters[i].id, 0, 0, &v));
+    return v;
+}
+/// As a mouse does in the unit's own window.
+fn drag(p: *const Plugin, i: usize, v: f32) !void {
+    try equal(0, AudioUnitSetParameter(p.unit.?, p.parameters[i].id, 0, 0, v, 0));
+}
+test "knobs follow the plugin's window, and learn another parameter from it" {
+    var r: Rig = undefined;
+    try r.init(echo);
+    defer r.deinit();
+    const m = r.unit;
+    const p = m.state.plugin;
+    try expect(p.parameters.len >= 3);
+    var buf: [256]Pair = undefined;
+    r.engine.render(&buf);
+    const x = &p.parameters[1];
+    const target = x.min + (x.max - x.min) * 0.12345;
+    try drag(p, 1, target);
+    try expect(p.watch(m));
+    try equal(x.knob(target), m.get(knob + 1));
+    // Hearing it back must not round what the window set.
+    r.engine.render(&buf);
+    try equal(target, try current(p, 1));
+    try expect(!p.watch(m));
+    p.learn(5);
+    try expect(!p.watch(m));
+    // A knob of the panel is not what it waits for.
+    m.set(knob, 10);
+    try expect(!p.watch(m));
+    r.engine.render(&buf);
+    p.learn(5);
+    p.learn(5);
+    try drag(p, 1, x.min);
+    try expect(p.watch(m));
+    try expect(p.learning == null);
+    try equal(1, p.aims[5].load(.monotonic));
+    try equal(0, m.get(knob + 5));
+    r.engine.render(&buf);
+    try equal(x.min, try current(p, 1));
+}
+test "an instrument plays the track, and a pulled cable ends its notes" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try s.addPlugin(piano, 2);
+    while (true) {
+        for (s.patch.cables.items) |c| {
+            if (c.to != s.out.id) continue;
+            try s.disconnect(c);
+            break;
+        } else break;
+    }
+    try s.connect(.{ .from = m.id, .output = 0, .to = s.out.id, .input = 0 });
+    const notes = Patch.Cable{ .from = s.strip().module.id, .output = 0, .to = m.id, .input = 1 };
+    try s.connect(notes);
+    var buf: [512]Pair = undefined;
+    s.engine.render(&buf);
+    try equal(0, energy(&buf));
+    s.toggle();
+    var heard: f32 = 0;
+    for (0..200) |_| {
+        s.engine.render(&buf);
+        heard += energy(&buf);
+    }
+    try expect(heard > 1);
+    // Pull it out while something is held.
+    var tries: usize = 0;
+    while (std.mem.allEqual(u8, &m.state.plugin.held, 0)) : (tries += 1) {
+        try expect(tries < 2000);
+        s.engine.render(&buf);
+    }
+    try s.disconnect(notes);
+    s.engine.render(&buf);
+    try expect(std.mem.allEqual(u8, &m.state.plugin.held, 0));
+    for (0..800) |_| s.engine.render(&buf);
+    try expect(energy(&buf) < 0.0001);
+}
+test "a plugin comes back from a file with its state, its knobs and its sound" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try s.addPlugin(echo, 2);
+    const p = m.state.plugin;
+    // Something that no knob points at, so only the state knows it.
+    p.point(m, 1, null);
+    p.point(m, 7, 2);
+    const x = &p.parameters[1];
+    const target = x.min + (x.max - x.min) * 0.37;
+    try drag(p, 1, target);
+    m.set(knob, 250);
+    m.set(1, 150);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const t = try Project.read(alloc, 48000, text);
+    defer t.destroy();
+    const n = for (t.patch.modules.items) |y| {
+        if (y.kind == .plugin) break y;
+    } else unreachable;
+    const q = n.state.plugin;
+    try equal(p.id, q.id);
+    try near(target, try current(q, 1), 0.001);
+    try equal(p.targets(), q.targets());
+    for (0..n.params.len) |i| if (i != knob + 1) try equal(m.get(i), n.get(i));
+    // The knob was never sent before the file was written, but is now.
+    var buf: [256]Pair = undefined;
+    t.toggle();
+    t.engine.render(&buf);
+    try equal(250, q.parameters[0].knob(try current(q, 0)));
+}
+test "a plugin that is missing keeps its place, its cables and its state" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const before = s.patch.modules.items.len;
+    try std.testing.expectError(error.PluginMissing, s.addPlugin(nobody, 2));
+    try equal(before, s.patch.modules.items.len);
+    const m = try s.addModule(.plugin, 2);
+    var aims: [Plugin.knobs]?u32 = @splat(null);
+    aims[3] = 77;
+    try m.state.plugin.restore(m, nobody, "Gone \"Reverb\"", &aims, "\x00\xffanything");
+    m.set(knob + 3, 640);
+    const source = for (s.patch.modules.items) |x| {
+        if (x.kind == .grain) break x;
+    } else unreachable;
+    try s.connect(.{ .from = source.id, .output = 0, .to = m.id, .input = 0 });
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const t = try Project.read(alloc, 48000, text);
+    defer t.destroy();
+    const again = try Project.write(alloc, t);
+    defer alloc.free(again);
+    const n = for (t.patch.modules.items) |x| {
+        if (x.kind == .plugin) break x;
+    } else unreachable;
+    const q = n.state.plugin;
+    try std.testing.expectEqualStrings("Gone \"Reverb\"", n.title());
+    try std.testing.expectEqualStrings("\x00\xffanything", q.kept);
+    try equal(aims, q.targets());
+    try equal(640, n.get(knob + 3));
+    try equal(s.patch.cables.items.len, t.patch.cables.items.len);
+    // An effect lets the sound through meanwhile.
+    var buf: [4096]Pair = undefined;
+    t.toggle();
+    var loud: f32 = 0;
+    for (0..24) |_| {
+        t.engine.render(&buf);
+        loud += energy(n.out[0].audio.data[0][0..64]);
+    }
+    try expect(loud > 0);
+}
+test "a damaged state or a strange file does not stop a plugin" {
+    var random = std.Random.DefaultPrng.init(9);
+    const r = random.random();
+    var rig: Rig = undefined;
+    try rig.init(echo);
+    defer rig.deinit();
+    const good = try rig.unit.state.plugin.save(alloc);
+    defer alloc.free(good);
+    try expect(good.len > 50);
+    var buf: [256]Pair = undefined;
+    for (0..40) |_| {
+        const bad = try alloc.dupe(u8, good);
+        defer alloc.free(bad);
+        for (0..4) |_| bad[r.uintLessThan(usize, bad.len)] = r.int(u8);
+        const m = try rig.patch.add(.plugin);
+        try m.state.plugin.restore(m, echo, "", &.{ 0, null, 999 }, bad);
+        try rig.patch.connect(rig.source, 0, m, 0);
+        try rig.patch.connect(m, 0, rig.out, 0);
+        try rig.engine.publish(&rig.patch);
+        rig.engine.render(&buf);
+        for (buf) |x| try expect(@reduce(.Max, @abs(x)) <= 1);
+        rig.patch.remove(m.id);
+    }
+}

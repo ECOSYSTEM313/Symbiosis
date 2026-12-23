@@ -22,9 +22,11 @@ const File = struct {
     cables: []const [4]u32,
     tracks: []const Column,
     const Setting = struct { name: []const u8, value: i32 };
-    const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, settings: []const Setting, pads: []const Pad = &.{} };
+    const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null };
     /// What stands on the pad of a drum rack.
     const Pad = struct { pad: u32, kind: []const u8, settings: []const Setting };
+    /// An Audio Unit, the parameters behind the knobs, and its state in base 64.
+    const Unit = struct { type: u32, subtype: u32, maker: u32, name: []const u8, knobs: []const ?u32, state: []const u8 };
     const Column = struct { module: u32, channel: u32, number: u32, launched: ?u32 = null, clips: []const Clip };
     const Clip = struct {
         scene: u32,
@@ -43,6 +45,14 @@ fn settingsOf(a: std.mem.Allocator, m: *const Module) ![]File.Setting {
     for (settings, Module.describe(m.kind).params, 0..) |*x, spec, i| x.* = .{ .name = spec.name, .value = m.get(i) };
     return settings;
 }
+fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
+    if (m.kind != .plugin) return null;
+    const p = m.state.plugin;
+    const id = p.id orelse return null;
+    const state = try p.save(a);
+    const text = try a.alloc(u8, std.base64.standard.Encoder.calcSize(state.len));
+    return .{ .type = id.type, .subtype = id.subtype, .maker = id.maker, .name = p.name.text(), .knobs = try a.dupe(?u32, &p.targets()), .state = std.base64.standard.Encoder.encode(text, state) };
+}
 /// The caller frees the text.
 pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(alloc);
@@ -55,7 +65,7 @@ pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
         if (m.kind == .drums) for (0..Drum.pads) |i| if (s.patch.onPad(m.id, @intCast(i))) |x| {
             try pads.append(a, .{ .pad = @intCast(i), .kind = @tagName(x.kind), .settings = try settingsOf(a, x) });
         };
-        e.* = .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .settings = try settingsOf(a, m), .pads = pads.items };
+        e.* = .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .settings = try settingsOf(a, m), .pads = pads.items, .plugin = try unitOf(a, m) };
     }
     const cables = try a.alloc([4]u32, s.patch.cables.items.len);
     for (cables, s.patch.cables.items) |*x, c| x.* = .{ c.from, c.output, c.to, c.input };
@@ -102,6 +112,14 @@ pub fn read(alloc: std.mem.Allocator, rate: f64, text: []const u8) !*Session {
         const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
         const m = try s.put(kind, @min(e.row, Session.rows - 1), 0);
         if (try ids.fetchPut(alloc, e.id, m) != null) return error.NotAProject;
+        if (e.plugin) |u| {
+            if (kind != .plugin) return error.NotAProject;
+            const decoder = std.base64.standard.Decoder;
+            const state = try alloc.alloc(u8, decoder.calcSizeForSlice(u.state) catch return error.NotAProject);
+            defer alloc.free(state);
+            decoder.decode(state, u.state) catch return error.NotAProject;
+            try m.state.plugin.restore(m, .{ .type = u.type, .subtype = u.subtype, .maker = u.maker }, u.name, u.knobs, state);
+        }
         for (e.settings) |x| _ = m.setNamed(x.name, x.value);
         for (e.pads) |x| {
             const what = std.meta.stringToEnum(Module.Kind, x.kind) orelse return error.NewerVersion;

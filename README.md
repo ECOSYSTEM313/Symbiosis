@@ -2,7 +2,7 @@
 
 A clip-based music workstation in which every track is a modular rack. Written in Zig for macOS.
 
-It has up to eight MIDI tracks with a built-in sequencer, a grid of clips of any length, a mixer, MIDI in and out, and a rack of modules that you patch with cables: oscillators, filters, and a drum rack with fourteen drum synths. Audio clips, the timeline and undo come next.
+It has up to eight MIDI tracks with a built-in sequencer, a grid of clips of any length, a mixer, MIDI in and out, and a rack of modules that you patch with cables: oscillators, filters, a drum rack with fourteen drum synths, and the Audio Unit plugins on your Mac. Audio clips, the timeline and undo come next.
 
 ```sh
 zig build -Doptimize=ReleaseSafe   # zig-out/Symbiosis.app, needs Zig 0.17.1
@@ -36,12 +36,29 @@ Each column is a track, each row a scene, and below every track are the level, s
 | Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
 | Filter | GLIESE_710's 31 filter models |
 | ADSR, Amp, Mix, Delay | Envelope, level, sum and echo |
+| LFO | 36 slow shapes, free or in time with the song. A gate on **Reset** starts them again, for each voice on its own |
+| Color | Tubes, transistors and transformer iron, in eight models |
+| Transient | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
+| Plugin | An Audio Unit. See below |
 | Grain | A granular instrument with drums |
 | Channel | What the mixer of the grid turns |
 | Drum rack | 16 pads for the keys 36 to 51, each with a drum synth |
 | The drum synths | See below. Each also works on its own, with jacks for notes, gate and velocity |
 
 One cable carries up to 8 voices. Pitch is one unit per octave with 0 at middle C, and gates run from 0 to 1.
+
+LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobooking/Spectre-Filter).
+
+## Plugins
+
+**+ MODULE** and then **PLUGINS →** lists the Audio Unit effects (blue) and instruments (orange) that are installed. Type to search, and click one to load it as a module.
+
+- **WINDOW** opens the plugin's own window.
+- **Knobs:** the last eight knobs turn parameters of the plugin, at first its first eight. Click the name of a knob and move a control in the plugin's window to give the knob that parameter. Click the name again to cancel.
+- **CV 1** and **CV 2** move the first two of those knobs, as far as **CV 1 AMT** and **CV 2 AMT** say.
+- **Notes** plays instruments, and effects that listen to MIDI.
+- A project keeps the state of its plugins. If one is not installed, its module says **MISSING** and keeps its settings, its state and its cables until it is.
+- A plugin in a feedback loop adds 64 frames to the loop.
 
 ## Drums
 
@@ -82,7 +99,7 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 | Folder | Contents |
 | --- | --- |
 | [src/rack](src/rack) | Signals, modules, the MIDI track, the patch and its compiled plan, and the engine shared with the audio thread |
-| [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710 |
+| [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710, and the parts of Spectre-Filter |
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/app](src/app) | The project and its files, Core Audio, CoreMIDI, the interface and the Mac window |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
@@ -92,12 +109,15 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them.
-- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp).
+- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs).
 - **Voices that nobody hears are skipped**, and a pad only costs time while it sounds.
 
 ## Limits
 
 - There is no undo.
+- Plugins are Audio Units only. VST3 and CLAP are not supported, and neither are Audio Units that can only load in the background. They use their first stereo or mono output and have no sidechain.
+- The delay that some plugins add is not made up for on the other tracks.
+- Plugins run inside Symbiosis, so one that crashes takes it along.
 - The drum synths are heavier than the rest. One that sounds takes 0.2 to 4 percent of a processor core on an M-series Mac.
 - Recorded notes can be cleared, but not edited one by one.
 - Pitch bend and the modulation wheel are ignored. There is no MIDI clock.

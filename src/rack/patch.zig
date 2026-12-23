@@ -177,6 +177,7 @@ pub const Plan = struct {
         in.rewired = n.module.wiring != n.wiring;
         n.module.wiring = n.wiring;
         in.asleep = 0;
+        in.loop = n.loop;
         in.pads = n.pads;
         if (Module.heavy(n.module.kind)) {
             const wanted = p.wants(n, n.order);

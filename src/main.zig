@@ -131,4 +131,5 @@ test {
     _ = @import("rack/exchange.zig");
     _ = @import("rack/ring.zig");
     _ = @import("rack/tests.zig");
+    _ = @import("rack/plugin_tests.zig");
 }

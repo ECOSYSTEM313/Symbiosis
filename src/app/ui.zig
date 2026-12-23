@@ -10,6 +10,7 @@ const Track = @import("../rack/track.zig");
 const Module = @import("../rack/module.zig");
 const Patch = @import("../rack/patch.zig");
 const Drum = @import("../rack/drum.zig");
+const Plugin = Module.Plugin;
 const drums = @import("drums");
 const Ui = @This();
 
@@ -37,6 +38,12 @@ const Action = union(enum) {
     midi_out,
     palette,
     add: Module.Kind,
+    /// From the menu's modules to its plugins, and back.
+    plugins,
+    palette_back,
+    load: usize,
+    edit: u32,
+    learn: Setting,
     rack,
     title: u32,
     remove: u32,
@@ -98,6 +105,15 @@ drag: Drag = .none,
 scroll_x: i32 = 0,
 scroll_y: i32 = 0,
 palette: bool = false,
+/// The menu shows plugins instead of modules, from this line on.
+browsing: bool = false,
+top: usize = 0,
+search: [24]u8 = undefined,
+search_len: usize = 0,
+/// Looked up when the menu first shows them.
+plugins: ?[]Plugin.Entry = null,
+/// The plugin whose own window should open, until the window system asks.
+asked: ?u32 = null,
 view: enum { rack, grid } = .rack,
 midi: ?*Midi = null,
 work: Track.Lister = .{},
@@ -106,6 +122,10 @@ status: []const u8 = "",
 /// The share of time that audio takes.
 load: f32 = 0,
 
+pub fn deinit(ui: *Ui, alloc: std.mem.Allocator) void {
+    ui.screen.deinit();
+    if (ui.plugins) |p| alloc.free(p);
+}
 fn hit(ui: *Ui, x: i32, y: i32, w: i32, h: i32, action: Action) void {
     if (ui.count == ui.hits.len) return;
     ui.hits[ui.count] = .{ .x = x, .y = y, .w = w, .h = h, .action = action };
@@ -247,6 +267,8 @@ fn say(ui: *Ui, result: anyerror!void) void {
             error.TooManyClips => "The track is full.",
             error.TooManyTracks => "There is no room for another track.",
             error.TooManyCables => "No more notes cables fit into this jack.",
+            error.PluginMissing => "This plugin is not installed any more.",
+            error.Plugin => "This plugin did not start.",
             else => "Out of memory.",
         };
     };
@@ -257,7 +279,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         ui.palette = false;
         return;
     };
-    if (action != .palette) ui.palette = false;
+    if (action != .palette and action != .plugins and action != .palette_back) ui.palette = false;
     switch (action) {
         .play => s.toggle(),
         .record => ui.say(s.record()),
@@ -266,7 +288,21 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .midi_in => if (ui.midi) |m| m.nextInput(),
         .midi_out => if (ui.midi) |m| m.nextOutput(),
         .palette => ui.palette = !ui.palette,
-        .add => |kind| ui.add(s, kind),
+        .palette_back => {},
+        .plugins => {
+            ui.browsing = !ui.browsing;
+            ui.top = 0;
+            ui.search_len = 0;
+            if (ui.plugins == null) ui.plugins = Plugin.list(s.engine.alloc) catch |e| return ui.say(e);
+        },
+        .add => |kind| ui.show(s, s.addModule(kind, ui.free(s))),
+        .load => |i| ui.show(s, s.addPlugin(ui.plugins.?[i].id, ui.free(s))),
+        .edit => |id| ui.asked = id,
+        .learn => |k| if (s.patch.find(k.id)) |m| {
+            const p = m.state.plugin;
+            p.learn(k.index - Plugin.first_knob);
+            if (p.learning != null) ui.status = "Now move a control in the plugin's own window.";
+        },
         .rack => ui.drag = .{ .rack = .{ .x = x, .y = y } },
         .title => |id| ui.drag = .{ .module = .{ .id = id, .x = x, .y = y, .moved = false } },
         .remove => |id| ui.say(s.removeModule(id)),
@@ -338,14 +374,16 @@ fn flip(ui: *Ui, s: *const Session) void {
     };
     ui.scroll(s, 0, 0);
 }
-fn add(ui: *Ui, s: *Session, kind: Module.Kind) void {
-    // The shorter of the two rows in sight takes it.
+/// The shorter of the two rows in sight, for a new module.
+fn free(ui: *Ui, s: *const Session) u8 {
     var ends: [Session.rows]i32 = @splat(0);
     ui.place(s);
     for (ui.boxes[0..ui.box_count]) |b| ends[b.row] = b.x + b.w + ui.scroll_x;
     const top: usize = @intCast(std.math.clamp(@divTrunc(ui.scroll_y + row_h / 2, row_h + 4), 0, Session.rows - 2));
-    const row = if (ends[top + 1] < ends[top]) top + 1 else top;
-    const m = s.addModule(kind, @intCast(row)) catch |e| return ui.say(e);
+    return @intCast(if (ends[top + 1] < ends[top]) top + 1 else top);
+}
+fn show(ui: *Ui, s: *const Session, added: anyerror!*Module) void {
+    const m = added catch |e| return ui.say(e);
     ui.place(s);
     const b = ui.box(m.id).?;
     ui.scroll_x += @max(0, b.x + b.w + 8 - Screen.width);
@@ -436,10 +474,31 @@ pub fn scroll(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
 }
 /// The wheel only moves the rack while the mouse is over it.
 pub fn wheel(ui: *Ui, s: *const Session, y: i32, dx: i32, dy: i32) void {
+    if (ui.palette and ui.view == .rack and ui.browsing) {
+        const lines = std.math.clamp(@divTrunc(dy + 5 * @as(i32, std.math.sign(dy)), 6), -40, 40);
+        // Drawing brings it back if it went too far.
+        ui.top = @intCast(@max(0, @as(i32, @intCast(ui.top)) + lines));
+        return;
+    }
     if (ui.view == .rack and y >= rack.y and y < rack.y + rack.h) ui.scroll(s, dx, dy);
 }
 pub fn key(ui: *Ui, s: *Session, ch: u16) bool {
     ui.status = "";
+    if (ui.palette and ui.view == .rack) {
+        if (ch == 0x1b) {
+            ui.palette = false;
+            return true;
+        }
+        // The plugins take the letters as a search.
+        if (ui.browsing) {
+            if (ch == 0x7f) ui.search_len -|= 1 else if (ch >= ' ' and ch < 0x7f and ui.search_len < ui.search.len) {
+                ui.search[ui.search_len] = @intCast(ch);
+                ui.search_len += 1;
+            } else return false;
+            ui.top = 0;
+            return true;
+        }
+    }
     switch (ch) {
         '\t' => ui.flip(s),
         '\r' => s.launch(s.open),
@@ -461,7 +520,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (ui.view == .rack) ui.drawRack(s) else ui.drawGrid(s);
     ui.drawTransport(s);
     ui.drawClip(s);
-    if (ui.palette and ui.view == .rack) ui.drawPalette();
+    if (ui.palette and ui.view == .rack) if (ui.browsing) ui.drawPlugins() else ui.drawPalette();
 }
 fn drawTransport(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
@@ -486,6 +545,52 @@ fn drawTransport(ui: *Ui, s: *const Session) void {
     ui.button(864, 14, 120, if (ui.view == .rack) "RACK → GRID" else "GRID → RACK", bright, false, .view);
     if (ui.view == .rack) ui.button(994, 14, 110, "+ MODULE", audio_color, ui.palette, .palette) else for ([_][]const u8{ "+ SYNTH", "+ DRUMS" }, [_]u32{ audio_color, lane_colors[Track.drum_lane] }, std.enums.values(Session.Sort), 0..) |label, color, sort, i| {
         ui.button(994 + @as(i32, @intCast(i)) * 57, 14, 53, label, color, false, .{ .add_track = sort });
+    }
+}
+const browser = struct {
+    const w = 640;
+    const x = Screen.width - 16 - w;
+    const lines = 22;
+    const h = 44 + lines * 26 + 8;
+};
+fn drawPlugins(ui: *Ui) void {
+    const g = &ui.screen;
+    const x = browser.x;
+    var buf: [64]u8 = undefined;
+    g.rect(x, 44, browser.w, browser.h, deep);
+    g.frame(x, 44, browser.w, browser.h, edge);
+    // Clicks between the names must not close it or reach the rack.
+    ui.hit(x, 44, browser.w, browser.h, .palette_back);
+    ui.button(x + 10, 52, 120, "← MODULES", audio_color, false, .plugins);
+    const search = ui.search[0..ui.search_len];
+    const all = ui.plugins orelse &.{};
+    var fits: usize = 0;
+    for (all) |*e| fits += @intFromBool(e.matches(search));
+    const lines = (fits + 1) / 2;
+    ui.top = @min(ui.top, lines -| browser.lines);
+    g.text(.body, x + 144, 58, if (search.len > 0) bright else dim, if (search.len > 0) std.fmt.bufPrint(&buf, "{s}_", .{search}) catch "" else "Type to search");
+    const total = std.fmt.bufPrint(&buf, "{d} PLUGINS", .{fits}) catch "";
+    g.text(.small, x + browser.w - 12 - Screen.measure(.small, total, 0), 60, dim, total);
+    var n: usize = 0;
+    for (all, 0..) |*e, i| {
+        if (!e.matches(search)) continue;
+        defer n += 1;
+        if (n < ui.top * 2 or n >= (ui.top + browser.lines) * 2) continue;
+        const k: i32 = @intCast(n - ui.top * 2);
+        const left = x + 10 + @mod(k, 2) * 312;
+        const y = 86 + @divTrunc(k, 2) * 26;
+        g.rect(left, y, 308, 23, panel);
+        g.rect(left, y, 3, 23, if (e.id.instrument()) lane_colors[1] else audio_color);
+        const maker = fit(e.maker.text(), 16);
+        const room = 308 - 24 - Screen.measure(.small, maker, 0);
+        g.text(.small, left + 300 - Screen.measure(.small, maker, 0), y + 5, dim, maker);
+        g.text(.body, left + 10, y + 4, bright, fit(e.name.text(), @intCast(@divTrunc(room * 2, 13))));
+        ui.hit(left, y, 308, 23, .{ .load = i });
+    }
+    if (lines > browser.lines) {
+        const track = browser.lines * 26 - 3;
+        const long = @divTrunc(track * browser.lines, @as(i32, @intCast(lines)));
+        g.rect(x + browser.w - 6, 86 + @divTrunc(track * @as(i32, @intCast(ui.top)), @as(i32, @intCast(lines))), 3, long, dim);
     }
 }
 fn drawPalette(ui: *Ui) void {
@@ -513,7 +618,9 @@ fn drawPalette(ui: *Ui) void {
                 // These come with a track.
                 if (kind == .track or kind == .channel or kind == .out) continue;
                 if ((kind == .drums or Module.synthOf(kind) != null) != percussion) continue;
-                if (real) ui.button(x + 10 + @mod(n, columns) * step, 68 + @divTrunc(n, columns) * 32 + @as(i32, @intCast(part)) * 24, step - 6, Module.describe(kind).name, if (percussion) lane_colors[Track.drum_lane] else bright, false, .{ .add = kind });
+                // The plugins have a page of their own.
+                const label, const color, const action = if (kind == .plugin) .{ "PLUGINS →", teal, Action.plugins } else .{ Module.describe(kind).name, if (percussion) lane_colors[Track.drum_lane] else bright, Action{ .add = kind } };
+                if (real) ui.button(x + 10 + @mod(n, columns) * step, 68 + @divTrunc(n, columns) * 32 + @as(i32, @intCast(part)) * 24, step - 6, label, color, false, action);
                 n += 1;
             }
         }
@@ -550,7 +657,7 @@ fn drawRack(ui: *Ui, s: *const Session) void {
         .module => |d| if (d.moved) {
             const m = s.patch.find(d.id) orelse return;
             g.rect(d.x - 60, d.y - 10, 120, 20, edge);
-            g.center(.body, d.x, d.y, bright, Module.describe(m.kind).name, 0);
+            g.center(.body, d.x, d.y, bright, fit(m.title(), 18), 0);
         },
         else => {},
     }
@@ -573,7 +680,7 @@ fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
     if (b.kind == .track) {
         var buf: [32]u8 = undefined;
         g.text(.body, b.x + 8, b.y + 4, own, std.fmt.bufPrint(&buf, "{s} {d}", .{ d.name, (s.stripOf(b.id) orelse 0) + 1 }) catch "");
-    } else g.text(.body, b.x + 8, b.y + 4, bright, d.name);
+    } else g.text(.body, b.x + 8, b.y + 4, bright, fit(m.title(), 24));
     const loud: f32 = @bitCast(m.level.load(.monotonic));
     g.rect(b.x + 1, b.y + 20, @intFromFloat(@min(1, @max(0, loud)) * @as(f32, @floatFromInt(b.w - 2))), 2, own);
     // Clicks on a panel's bare parts must not pan the rack.
@@ -582,6 +689,10 @@ fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
         g.center(.body, b.x + b.w - 12, b.y + 11, dim, "×", 0);
         ui.rackHit(b.x + b.w - 22, b.y, 22, 20, .{ .remove = b.id });
     }
+    if (b.kind == .plugin and m.state.plugin.id != null) if (m.state.plugin.unit != null) {
+        g.center(.small, b.x + b.w - 46, b.y + 11, teal, "WINDOW", 0);
+        ui.rackHit(b.x + b.w - 70, b.y, 46, 20, .{ .edit = b.id });
+    } else g.center(.small, b.x + b.w - 46, b.y + 11, red, "MISSING", 0);
     if (b.kind == .drums) ui.drawPads(s, b, m) else ui.drawSettings(m, d.params, b.x + 4, b.y + 24);
     for ([_]bool{ false, true }) |output| for (if (output) d.out else d.in, 0..) |port, i| {
         const j = Jack{ .id = b.id, .output = output, .index = @intCast(i) };
@@ -626,10 +737,15 @@ fn drawSetting(ui: *Ui, m: *const Module, index: usize, x: i32, y: i32) void {
     };
     // While a knob turns, its value takes the place of its name.
     var buf: [16]u8 = undefined;
-    const name = if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
-    g.center(.small, x + unit / 2, y + 7, if (turning) bright else dim, if (turning) shown(p, v, &buf) else name, 0);
+    const own: ?usize = if (m.kind == .plugin and index >= Plugin.first_knob) index - Plugin.first_knob else null;
+    const learning = own != null and m.state.plugin.learning == own;
+    const name = if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.unit == null) p.name else "-" else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
+    const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin.shown(k, v), &buf) else shown(p, v, &buf);
+    g.center(.small, x + unit / 2, y + 7, if (learning) cv_color else if (turning) bright else dim, fit(says, 8), 0);
     g.knob(x + unit / 2, y + 31, true, if (p.min < 0) share(p, 0) else 0, share(p, v), edge, if (m.kind == .grain) lane_colors[1] else if (m.kind == .drums or Module.synthOf(m.kind) != null) lane_colors[Track.drum_lane] else audio_color);
     ui.rackHit(x, y, unit, 50, .{ .knob = setting });
+    // Its name asks for another parameter.
+    if (own != null and m.state.plugin.unit != null) ui.rackHit(x, y, unit, 14, .{ .learn = setting });
 }
 /// A name above a word between two arrows. The caller says what they do.
 fn drawChoice(ui: *Ui, x: i32, y: i32, name: []const u8, word: []const u8) void {
@@ -645,6 +761,12 @@ fn shown(p: *const Module.Param, v: i32, buf: *[16]u8) []const u8 {
     if (p.digits == 0) return std.fmt.bufPrint(buf, "{d}", .{v}) catch "";
     const x = @as(f32, @floatFromInt(v)) / std.math.pow(f32, 10, @floatFromInt(p.digits));
     return std.fmt.bufPrint(buf, "{d:.[1]}", .{ x, @as(usize, p.digits) }) catch "";
+}
+/// A parameter in the plugin's own units.
+fn actual(value: ?f32, buf: *[16]u8) []const u8 {
+    const v = value orelse return "";
+    const digits: usize = if (@abs(v) >= 1000) 0 else if (@abs(v) >= 100) 1 else 2;
+    return std.fmt.bufPrint(buf, "{d:.[1]}", .{ v, digits }) catch "";
 }
 fn drawPads(ui: *Ui, s: *const Session, b: *const Box, m: *const Module) void {
     const g = &ui.screen;
@@ -918,7 +1040,7 @@ const Test = struct {
         return .{ .s = s, .ui = ui };
     }
     fn deinit(t: Test) void {
-        t.ui.screen.deinit();
+        t.ui.deinit(std.testing.allocator);
         std.testing.allocator.destroy(t.ui);
         t.s.destroy();
     }
@@ -980,6 +1102,45 @@ test "every knob in sight reaches both ends, and every choice comes around" {
         }
         if (kind != .track) try t.s.removeModule(m.id);
     }
+}
+test "a plugin is found by its name, loaded, and shows its own knobs" {
+    const t = try Test.init();
+    defer t.deinit();
+    try t.click(.palette);
+    try t.click(.plugins);
+    const all = t.ui.plugins.?;
+    const i = for (all, 0..) |*e, i| {
+        if (std.mem.eql(u8, e.name.text(), "AULowpass")) break i;
+    } else return error.NotInstalled;
+    for ("Lowpaxx") |ch| try expect(t.ui.key(t.s, ch));
+    try std.testing.expectError(error.NotOnScreen, t.spot(.{ .load = i }));
+    for (0..2) |_| try expect(t.ui.key(t.s, 0x7f));
+    // Between the names it stays open. A space does not start playback.
+    try t.click(.palette_back);
+    try expect(t.ui.palette);
+    try expect(t.ui.key(t.s, ' '));
+    try expect(!t.s.engine.playing.load(.monotonic));
+    // The wheel cannot leave the list.
+    t.ui.wheel(t.s, 200, 0, 5000);
+    t.ui.wheel(t.s, 200, 0, -5000);
+    t.ui.wheel(t.s, 200, 0, 5000);
+    const count = t.s.patch.modules.items.len;
+    try t.click(.{ .load = i });
+    try expect(!t.ui.palette);
+    try equal(count + 1, t.s.patch.modules.items.len);
+    const m = t.s.patch.modules.items[count];
+    const p = m.state.plugin;
+    const setting = Setting{ .id = m.id, .index = Plugin.first_knob + 1 };
+    try t.click(.{ .learn = setting });
+    try equal(1, p.learning);
+    try t.click(.{ .learn = setting });
+    try equal(null, p.learning);
+    try t.click(.{ .edit = m.id });
+    try equal(m.id, t.ui.asked);
+    // Escape closes the menu.
+    try t.click(.palette);
+    try expect(t.ui.key(t.s, 0x1b));
+    try expect(!t.ui.palette);
 }
 test "pads are chosen, played, and get another synth" {
     const t = try Test.init();

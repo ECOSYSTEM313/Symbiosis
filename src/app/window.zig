@@ -6,15 +6,18 @@ const Session = @import("session.zig");
 const Audio = @import("audio.zig");
 const Midi = @import("midi.zig");
 const Project = @import("project.zig");
-const Obj = *anyopaque;
-const Text = [*:0]const u8;
-const Point = extern struct { x: f64, y: f64 };
-const Size = extern struct { w: f64, h: f64 };
-const Rect = extern struct { origin: Point, size: Size };
+const Editor = @import("editor.zig");
+const cocoa = @import("cocoa.zig");
+const Obj = cocoa.Obj;
+const Text = cocoa.Text;
+const Point = cocoa.Point;
+const Size = cocoa.Size;
+const Rect = cocoa.Rect;
+const call = cocoa.call;
+const string = cocoa.string;
+const objc_getClass = cocoa.objc_getClass;
+const sel_registerName = cocoa.sel_registerName;
 
-extern fn objc_getClass(name: Text) Obj;
-extern fn sel_registerName(name: Text) Obj;
-extern fn objc_msgSend() void;
 extern fn objc_allocateClassPair(base: Obj, name: Text, extra: usize) ?Obj;
 extern fn objc_registerClassPair(cls: Obj) void;
 extern fn class_addMethod(cls: Obj, sel: Obj, imp: *const anyopaque, encoding: Text) bool;
@@ -28,24 +31,6 @@ extern fn CGContextTranslateCTM(ctx: Obj, x: f64, y: f64) void;
 extern fn CGContextScaleCTM(ctx: Obj, x: f64, y: f64) void;
 extern fn CGContextSetInterpolationQuality(ctx: Obj, quality: i32) void;
 extern fn CGImageRelease(image: Obj) void;
-
-/// Calls a method whose arguments and result have exactly these types.
-fn call(comptime R: type, obj: Obj, name: Text, args: anytype) R {
-    const s = sel_registerName(name);
-    const f = &objc_msgSend;
-    return switch (args.len) {
-        0 => @as(*const fn (Obj, Obj) callconv(.c) R, @ptrCast(f))(obj, s),
-        1 => @as(*const fn (Obj, Obj, @TypeOf(args[0])) callconv(.c) R, @ptrCast(f))(obj, s, args[0]),
-        2 => @as(*const fn (Obj, Obj, @TypeOf(args[0]), @TypeOf(args[1])) callconv(.c) R, @ptrCast(f))(obj, s, args[0], args[1]),
-        3 => @as(*const fn (Obj, Obj, @TypeOf(args[0]), @TypeOf(args[1]), @TypeOf(args[2])) callconv(.c) R, @ptrCast(f))(obj, s, args[0], args[1], args[2]),
-        4 => @as(*const fn (Obj, Obj, @TypeOf(args[0]), @TypeOf(args[1]), @TypeOf(args[2]), @TypeOf(args[3])) callconv(.c) R, @ptrCast(f))(obj, s, args[0], args[1], args[2], args[3]),
-        5 => @as(*const fn (Obj, Obj, @TypeOf(args[0]), @TypeOf(args[1]), @TypeOf(args[2]), @TypeOf(args[3]), @TypeOf(args[4])) callconv(.c) R, @ptrCast(f))(obj, s, args[0], args[1], args[2], args[3], args[4]),
-        else => comptime unreachable,
-    };
-}
-fn string(s: Text) Obj {
-    return call(Obj, objc_getClass("NSString"), "stringWithUTF8String:", .{s});
-}
 
 // One window, so its state can live here.
 var ui: *Ui = undefined;
@@ -74,7 +59,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     ui = try alloc.create(Ui);
     ui.* = .{ .midi = midi };
     defer {
-        ui.screen.deinit();
+        ui.deinit(alloc);
         alloc.destroy(ui);
     }
     if (device == null) ui.status = "No audio output. Connect one and open Symbiosis again.";
@@ -110,6 +95,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     const timer = call(Obj, objc_getClass("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", .{ @as(f64, 1.0 / 30.0), view, sel_registerName("refresh:"), @as(?Obj, null), true });
     // Keep drawing while the window is resized or a menu is open.
     call(void, call(Obj, objc_getClass("NSRunLoop"), "currentRunLoop", .{}), "addTimer:forMode:", .{ timer, string("NSEventTrackingRunLoopMode") });
+    defer Editor.closeAll();
     ui.draw(session);
     call(void, window, "makeKeyAndOrderFront:", .{@as(?Obj, null)});
     call(void, app, "activateIgnoringOtherApps:", .{true});
@@ -318,6 +304,14 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         ui.load = @max(now, ui.load * 0.97);
     }
     if (session.collect()) awake = 3;
+    Editor.refresh(session);
+    if (ui.asked) |id| {
+        ui.asked = null;
+        awake = 3;
+        if (session.patch.find(id)) |m| Editor.open(m, session.engine.alloc) catch {
+            ui.status = "This plugin has no window.";
+        };
+    }
     if (ui.midi) |m| if (m.stale) {
         m.scan();
         awake = 3;

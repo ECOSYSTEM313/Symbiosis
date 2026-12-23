@@ -1300,3 +1300,58 @@ test "a pad that is hit wakes a rack that rests" {
     s.engine.render(&buf);
     try expect(energy(&buf) > 0.01);
 }
+test "an LFO keeps its rate, starts again with a gate, and follows the song when it is in time with it" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const m = try r.patch.add(.lfo);
+    const gate = try r.patch.add(.delay);
+    const out = try r.patch.add(.out);
+    out.set(0, 100);
+    m.set(0, 2); // a ramp from -1 to 1
+    m.set(2, 400);
+    try r.patch.connect(m, 0, out, 0);
+    try r.patch.connect(gate, 0, m, 0);
+    // The gate opens after half a second. A cycle is a quarter of one.
+    gate.set(0, 1000);
+    const line = gate.state.delay.line;
+    @memset(line[line.len - 48000 + 25000 ..][0..1000], sig.both(1));
+    try r.engine.publish(&r.patch);
+    const buf = try alloc.alloc(Pair, 48000);
+    defer alloc.free(buf);
+    r.engine.render(buf);
+    for ([_][2]usize{ .{ 3000, 3000 }, .{ 15000, 3000 }, .{ 25000, 0 }, .{ 31000, 6000 }, .{ 40000, 3000 } }) |x| {
+        try std.testing.expectApproxEqAbs(@as(f32, @floatFromInt(x[1])) / 6000 - 1, buf[x[0]][0], 0.002);
+    }
+    // One bar in four beats, whatever happened before.
+    m.set(1, 7);
+    r.engine.tempo.store(120, .monotonic);
+    r.engine.playing.store(true, .release);
+    r.engine.render(buf[0..500]);
+    r.engine.render(buf);
+    for ([_]usize{ 0, 12000, 47000 }) |i| try std.testing.expectApproxEqAbs(@as(f32, @floatFromInt(i + 500)) / 48000 - 1, buf[i][0], 0.0005);
+}
+test "a transient stage lifts the start of a sound, and says when it was hit" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const source = try r.patch.add(.delay);
+    const m = try r.patch.add(.transient);
+    const out = try r.patch.add(.out);
+    out.set(0, 100);
+    m.set(0, 100);
+    source.set(0, 1000);
+    const line = source.state.delay.line;
+    @memset(line[line.len - 48000 + 10000 ..], sig.both(0.2));
+    try r.patch.connect(source, 0, m, 0);
+    try r.patch.connect(m, 0, out, 0);
+    try r.engine.publish(&r.patch);
+    const buf = try alloc.alloc(Pair, 47000);
+    defer alloc.free(buf);
+    r.engine.render(buf[0..10000]);
+    try equal(0, energy(buf[0..10000]));
+    r.engine.render(buf[0..128]);
+    try expect(buf[127][0] > 0.5);
+    try expect(m.out[1].cv.data[0][63] > 0.6);
+    r.engine.render(buf[0..36000]);
+    try std.testing.expectApproxEqAbs(0.2, buf[35999][0], 0.002);
+    try expect(m.out[1].cv.data[0][0] < 0.05);
+}
