@@ -13,7 +13,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death };
+pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = struct {
     name: []const u8,

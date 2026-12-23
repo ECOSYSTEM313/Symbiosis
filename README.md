@@ -2,7 +2,7 @@
 
 A clip-based music workstation in which every track is a modular rack. Written in Zig for macOS.
 
-It has up to eight MIDI tracks with a built-in sequencer, a grid of clips of any length, a mixer, MIDI in and out, and a rack of modules that you patch with cables: oscillators, filters, and a drum rack with thirteen drum synths. Audio clips, the timeline and undo come next.
+It has up to eight MIDI tracks with a built-in sequencer, a grid of clips of any length, a mixer, MIDI in and out, and a rack of modules that you patch with cables: oscillators, filters, and a drum rack with fourteen drum synths. Audio clips, the timeline and undo come next.
 
 ```sh
 zig build -Doptimize=ReleaseSafe   # zig-out/Symbiosis.app, needs Zig 0.17.1
@@ -47,7 +47,7 @@ One cable carries up to 8 voices. Pitch is one unit per octave with 0 at middle 
 
 A click on a pad plays it and shows its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. Drum keys outside the 16 go to a pad like them.
 
-All thirteen synths are ports of plug-ins by the same author:
+All fourteen synths are ports of plug-ins by the same author:
 
 | Synth | Sound |
 | --- | --- |
@@ -59,6 +59,7 @@ All thirteen synths are ports of plug-ins by the same author:
 | [TON 618](https://github.com/deastrobooking/TON_618), [Neutron Death](https://github.com/deastrobooking/Neutron_Death) | Impacts |
 | [Tree of Life](https://github.com/deastrobooking/TREEOFLIFE) | Animal voices |
 | [Water Temple](https://github.com/deastrobooking/Water_Temple), [Stone Temple](https://github.com/deastrobooking/STONE_TEMPLE) | Water and struck stone |
+| [Butterfly Nest](https://github.com/deastrobooking/BUTTERFLY_NEST) | 28 drums in one, chosen with **MODEL**: struck objects, a plucked string, a bongo, and kits after classic analog machines, the 606 and others. Without its output filter |
 
 ## The clip
 
@@ -91,7 +92,7 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them.
-- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp).
+- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp).
 - **Voices that nobody hears are skipped**, and a pad only costs time while it sounds.
 
 ## Limits

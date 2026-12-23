@@ -1202,6 +1202,22 @@ test "every drum synth sounds on a pad and falls silent by itself" {
         try expect(second > sum * 0.3);
     }
 }
+test "every model of Butterfly Nest sounds on a pad and falls silent by itself" {
+    for (0..28) |model| {
+        var d = try Drums.init();
+        defer d.deinit();
+        const m = try d.put(3, .butterfly_nest);
+        m.set(0, @intCast(model));
+        errdefer std.debug.print("{d}\n", .{model});
+        var sum = d.run(&.{39});
+        for (0..300) |_| sum += d.run(&.{});
+        try expect(sum > 1);
+        for (0..48000 * 20 / 64) |_| {
+            _ = d.run(&.{});
+            if (!m.state.drum.awake) break;
+        } else return error.NeverSilent;
+    }
+}
 test "a hit silences the other pads of its choke group" {
     for ([_]i32{ 0, 2 }) |group| {
         var d = try Drums.init();

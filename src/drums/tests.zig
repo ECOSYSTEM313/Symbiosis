@@ -10,7 +10,9 @@ fn configure(s: anytype, words: anytype) !void {
     inline for (@TypeOf(s.*).controls) |c| {
         const word = words.next().?;
         const field = &@field(p, c.field);
-        if (c.index) |k| {
+        if (@typeInfo(@TypeOf(field.*)) == .@"enum") {
+            field.* = @fromBackingInt(try std.fmt.parseInt(i32, word, 10));
+        } else if (c.index) |k| {
             field[k] = try std.fmt.parseFloat(f32, word);
         } else if (@TypeOf(field.*) == i32) {
             field.* = try std.fmt.parseInt(i32, word, 10);
@@ -70,6 +72,50 @@ test "the drum synths sound like the originals" {
             std.debug.print("{t} {d}: off by {e} at {d}\n", .{ kind, turn % 7, worst, at });
         }
     }
-    try testing.expectEqual(drums.count * 7, turn);
+    try testing.expectEqual((drums.count - 1) * 7, turn);
+    try testing.expect(!bad);
+}
+
+test "Butterfly Nest sounds like the original" {
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("nest"), '\n');
+    var turn: usize = 0;
+    var bad = false;
+    while (lines.next()) |line| : (turn += 1) {
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        const synth = try Synth.create(alloc, .butterfly_nest, try std.fmt.parseFloat(f64, words.next().?));
+        defer synth.destroy(alloc);
+        const s = synth.butterfly_nest;
+        try configure(s, &words);
+        try testing.expectEqualStrings("|", words.next().?);
+        var worst: f64 = 0;
+        var loudest: f64 = 0;
+        var at: usize = 0;
+        for (0..20000) |frame| {
+            switch (frame) {
+                0 => s.trigger(1),
+                3000 => s.trigger(0.5),
+                3100 => s.trigger(0.75),
+                14000 => s.trigger(0.25),
+                else => {},
+            }
+            const x = synth.next();
+            if (frame % 397 != 5) continue;
+            for (x[0..if (s.parameters.model == .physical) 2 else 1]) |y| {
+                const right = try std.fmt.parseFloat(f64, words.next().?);
+                loudest = @max(loudest, @abs(right));
+                const off = @abs(y - right);
+                if (!(off <= worst)) {
+                    worst = off;
+                    at = frame;
+                }
+            }
+        }
+        try testing.expectEqual(null, words.next());
+        if (!(worst < 1e-5)) {
+            bad = true;
+            std.debug.print("{t} {d}: off by {e} of {d} at {d}\n", .{ s.parameters.model, turn % 3, worst, loudest, at });
+        }
+    }
+    try testing.expectEqual(28 * 3, turn);
     try testing.expect(!bad);
 }

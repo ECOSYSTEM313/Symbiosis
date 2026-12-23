@@ -1,4 +1,4 @@
-//! Thirteen drum synths behind one front.
+//! Fourteen drum synths behind one front.
 const std = @import("std");
 pub const Control = @import("control.zig");
 pub const Vampyre = @import("vampyre.zig");
@@ -14,8 +14,9 @@ pub const TreeOfLife = @import("tree_of_life.zig");
 pub const WaterTemple = @import("water_temple.zig");
 pub const StoneTemple = @import("stone_temple.zig");
 pub const NeutronDeath = @import("neutron_death.zig");
+pub const ButterflyNest = @import("butterfly_nest.zig");
 
-pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death };
+pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest };
 pub const count = std.enums.values(Kind).len;
 
 pub fn name(kind: Kind) []const u8 {
@@ -33,6 +34,7 @@ pub fn name(kind: Kind) []const u8 {
         .water_temple => "Water Temple",
         .stone_temple => "Stone Temple",
         .neutron_death => "Neutron Death",
+        .butterfly_nest => "Butterfly Nest",
     };
 }
 /// For a pad.
@@ -51,12 +53,14 @@ pub fn short(kind: Kind) []const u8 {
         .water_temple => "WATER",
         .stone_temple => "STONE",
         .neutron_death => "NEUTRON",
+        .butterfly_nest => "NEST",
     };
 }
 /// Brings the synths to about the same peak with the settings they start with.
-/// The originals range from 0.14 to 1.
-pub fn trim(kind: Kind) f32 {
-    return switch (kind) {
+/// The originals range from 0.14 to 1, and the models of Butterfly Nest from
+/// 0.02 to 1.8.
+pub fn trim(synth: Synth) f32 {
+    return switch (synth) {
         .vampyre => 5,
         .mutant_snare => 3.6,
         .dark_wizard => 2.2,
@@ -68,6 +72,19 @@ pub fn trim(kind: Kind) f32 {
         .water_temple => 0.9,
         .stone_temple => 0.7,
         .neutron_death => 2,
+        .butterfly_nest => |s| switch (s.parameters.model) {
+            .physical => 0.4,
+            .analog_kick, .analog_snare, .analog_clap => 1.3,
+            .karplus_strong, .analog_hi_hat, .analog_cymbal => 1.5,
+            .electro_bass => 1.8,
+            .electro_snare => 2.4,
+            .electro_hi_hat, .electro_cymbal, .buchla_vactrol_bongo => 2.8,
+            .la_bass => 3.5,
+            .la_snare => 6,
+            .la_hi_hat, .la_cymbal => 11,
+            .detroit_kick, .detroit_snare, .detroit_hat, .detroit_clap, .detroit_tom, .detroit_ride => 2,
+            else => 2.6,
+        },
     };
 }
 pub fn controls(kind: Kind) []const Control {
@@ -93,6 +110,7 @@ pub const Synth = union(Kind) {
     water_temple: *WaterTemple,
     stone_temple: *StoneTemple,
     neutron_death: *NeutronDeath,
+    butterfly_nest: *ButterflyNest,
 
     pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f64) !Synth {
         switch (kind) {
@@ -116,11 +134,13 @@ pub const Synth = union(Kind) {
                 var p = s.parameters;
                 inline for (@TypeOf(s.*).controls, 0..) |c, i| {
                     const field = &@field(p, c.field);
-                    if (c.index) |k| {
+                    if (@typeInfo(@TypeOf(field.*)) == .@"enum") {
+                        field.* = @fromBackingInt(values[i]);
+                    } else if (c.index) |k| {
                         field[k] = scaled(values[i], c.per);
                     } else if (@TypeOf(field.*) == i32) {
                         field.* = values[i];
-                    } else field.* = scaled(values[i], c.per);
+                    } else field.* = @floatCast(scaled(values[i], c.per));
                 }
                 s.setParameters(p);
             },
@@ -133,6 +153,7 @@ pub const Synth = union(Kind) {
             .monster_hat => |s| s.trigger(open, velocity),
             inline .butterfly_snare, .butterfly_fm => |s| s.trigger(note, velocity),
             inline .water_temple, .stone_temple, .neutron_death => |s| s.trigger(velocity, note),
+            .butterfly_nest => |s| s.trigger(@floatCast(velocity)),
             inline else => |s| s.trigger(velocity),
         }
     }
@@ -149,7 +170,7 @@ pub const Synth = union(Kind) {
     }
     pub fn next(synth: Synth) [2]f64 {
         return switch (synth) {
-            .monster_clap => |s| blk: {
+            inline .monster_clap, .butterfly_nest => |s| blk: {
                 const x = s.next();
                 break :blk .{ x.left, x.right };
             },
