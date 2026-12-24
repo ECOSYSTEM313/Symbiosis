@@ -13,10 +13,47 @@ pub const Note = struct {
     velocity: u7,
     drum: bool,
 };
-/// One block of notes in the order they happen.
+/// A wheel, a lever or a knob of a keyboard that moved. It is meant for the
+/// notes of one lane. Up to 127 the numbers are those of MIDI's controllers.
+pub const Turn = struct {
+    frame: u16,
+    lane: u4,
+    number: u8,
+    /// From 0 to 1, and for the pitch bend from -1 to 1.
+    value: f32,
+    /// Only this key, on keyboards that feel how hard each one is held.
+    pitch: ?u7 = null,
+    /// As a device sends it. The last byte of a pressure does not count.
+    pub fn message(t: *const Turn, channel: u4) [3]u8 {
+        const v = std.math.clamp(t.value, -1, 1);
+        const seven: u8 = @intFromFloat(@round(@max(0, v) * 127));
+        return switch (t.number) {
+            pressure => if (t.pitch) |k| .{ 0xa0 | @as(u8, channel), k, seven } else .{ 0xd0 | @as(u8, channel), seven, 0 },
+            bend => blk: {
+                // From 0 to 16383, with 8192 in the middle.
+                const wide: u14 = @intFromFloat(@round(8192 + v * @as(f32, if (v < 0) 8192 else 8191)));
+                break :blk .{ 0xe0 | @as(u8, channel), @truncate(wide & 127), @truncate(wide >> 7) };
+            },
+            else => .{ 0xb0 | @as(u8, channel), t.number, seven },
+        };
+    }
+};
+pub const modulation = 1;
+pub const pedal = 64;
+pub const pressure = 128;
+pub const bend = 129;
+/// How many numbers there are.
+pub const numbers = 130;
+/// One block of notes in the order they happen, and of what bends them.
 pub const Notes = struct {
     items: [256]Note = undefined,
     count: usize = 0,
+    turned: [64]Turn = undefined,
+    turns: usize = 0,
+    pub fn clear(n: *Notes) void {
+        n.count = 0;
+        n.turns = 0;
+    }
     pub fn push(n: *Notes, note: Note) bool {
         if (n.count == n.items.len) return false;
         n.items[n.count] = note;
@@ -25,6 +62,35 @@ pub const Notes = struct {
     }
     pub fn slice(n: *const Notes) []const Note {
         return n.items[0..n.count];
+    }
+    /// Without room, what is on its way already takes the new value, for the
+    /// place where a wheel comes to rest matters most. False if nobody learns it.
+    pub fn turn(n: *Notes, t: Turn) bool {
+        if (n.turns < n.turned.len) {
+            n.turned[n.turns] = t;
+            n.turns += 1;
+            return true;
+        }
+        var i = n.turns;
+        while (i > 0) {
+            i -= 1;
+            const old = &n.turned[i];
+            if (old.lane != t.lane or old.number != t.number or old.pitch != t.pitch) continue;
+            old.value = t.value;
+            return true;
+        }
+        return false;
+    }
+    /// Puts the wheels in the order of time.
+    pub fn order(n: *Notes) void {
+        std.sort.insertion(Turn, n.turned[0..n.turns], {}, struct {
+            fn before(_: void, a: Turn, b: Turn) bool {
+                return a.frame < b.frame;
+            }
+        }.before);
+    }
+    pub fn moves(n: *const Notes) []const Turn {
+        return n.turned[0..n.turns];
     }
 };
 pub const Param = struct {

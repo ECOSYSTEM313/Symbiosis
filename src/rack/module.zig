@@ -116,7 +116,7 @@ const grain_params = blk: {
 const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .in = &.{}, .out = &.{}, .params = &.{} }, .{
     .track = .{ .name = "MIDI track", .in = &.{}, .out = &.{ notes("All"), notes("Melody"), notes("Bass"), notes("Chords"), notes("Drums"), cv("Phase") }, .params = &.{} },
     .tape = .{ .name = "Audio track", .in = &.{audio("In")}, .out = &.{ audio("Out"), cv("Phase") }, .params = &.{choice("MONITOR", &.{ "Off", "On", "Auto" }, 1)} },
-    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0) } },
+    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2) } },
     .analog = oscillator("Analog osc", "Shape", &.{
         choice("MODEL", &.{ "Native", "Moog", "Roland", "Oberheim", "Sequential" }, 0), range("SHAPE", 0, 500, 100), range("WIDTH", 5, 95, 50), knob("DETUNE", 12), range("UNISON", 1, synth.Analog.copies, 2), knob("SPREAD", 50), knob("RING", 0), knob("FOLD", 0),
     }),
@@ -721,7 +721,13 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .voices => |*v| if (from == 0) {
             if (in.rewired) v.clear();
             const glide = @as(f32, @floatFromInt(m.get(1))) / 1000;
-            v.process(@intCast(m.get(0)), if (glide == 0) 1 else 1 - @exp(-3 / (glide * m.rate)), m.get(2) == 1, in.notes[0..in.note_count], &m.out, ctx.frames);
+            v.process(&.{
+                .used = @intCast(m.get(0)),
+                .glide = if (glide == 0) 1 else 1 - @exp(-3 / (glide * m.rate)),
+                .legato = m.get(2) == 1,
+                .bend = @as(f32, @floatFromInt(m.get(3))) / 12,
+                .reach = 1 - @exp(-1 / (0.004 * m.rate)),
+            }, in.notes[0..in.note_count], &m.out, ctx.frames);
         },
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => m.oscillate(in, ctx, from, to),
         .z1_filter => m.z1Filter(in, ctx, from, to),
@@ -770,7 +776,10 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .grain => |g| {
             const e = &g.engine;
             if (from == 0) {
-                if (in.rewired) e.release(-1, -1, -1, false);
+                if (in.rewired) {
+                    e.release(-1, -1, -1, false);
+                    e.bend = 0;
+                }
                 var values: grain.controls.Values = undefined;
                 for (&values, m.params) |*v, *p| v.* = p.load(.monotonic);
                 e.begin(&g.snapshot, values);
@@ -1153,6 +1162,9 @@ pub fn finish(m: *Module, frames: usize) void {
 }
 /// Releases come before attacks when several cables deliver on one frame.
 fn notesAt(e: *grain.Engine, in: *const Inputs, frame: usize) void {
+    for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == frame and t.number == midi.bend and t.lane != Track.drum_lane) {
+        e.bend = t.value * 2;
+    };
     for ([_]bool{ false, true }) |on| for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
         if (n.frame != frame or n.on != on) continue;
         if (n.drum) {

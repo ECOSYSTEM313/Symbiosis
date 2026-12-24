@@ -214,7 +214,11 @@ fn build(s: *Session, item: Item, row: u8, owner: u32) !struct { *Module, *Modul
     for (recipe.filters, 1..) |x, i| {
         const f = try at.put(x, under);
         try at.wire(last, "Out", f, "In");
-        if (i == recipe.filters.len) try at.wire(envelope, "Env", f, "Cutoff");
+        if (i == recipe.filters.len) {
+            try at.wire(envelope, "Env", f, "Cutoff");
+            // The wheel of a keyboard opens it.
+            try at.wire(voices, "Mod", f, "Cutoff");
+        }
         try at.wire(voices, "Pitch", f, "Pitch");
         last = f;
     }

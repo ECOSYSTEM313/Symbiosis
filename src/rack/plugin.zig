@@ -6,6 +6,7 @@
 //! module keeps its place and everything that was saved with it. What differs
 //! between Audio Units, CLAP and VST3 is in a file for each of them.
 const std = @import("std");
+const midi = @import("midi");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const common = @import("plugin/common.zig");
@@ -155,6 +156,11 @@ pub const Core = union(Format) {
             inline else => |x| x.note(on, @intCast(pitch), velocity, @intCast(offset)),
         }
     }
+    fn bend(c: Core, t: *const sig.Turn, offset: usize) void {
+        switch (c) {
+            inline else => |x| x.bend(t, @intCast(offset)),
+        }
+    }
     fn close(c: Core) void {
         switch (c) {
             inline else => |x| x.close(),
@@ -206,6 +212,8 @@ held: [128]u8 = @splat(0),
 struck: [128]u7 = @splat(0),
 /// What goes to the plug-in with its next block.
 keys: sig.Notes = .{},
+/// Where the wheels are that are not at rest.
+wheels: [midi.numbers]f32 = @splat(0),
 /// Keys that the plug-in itself holds down, and those of them that come up
 /// with the next block.
 plays: std.StaticBitSet(128) = .empty,
@@ -463,8 +471,12 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
     const notes = &m.out[1].notes;
     const d = &p.desk;
     if (from == 0) {
-        notes.count = 0;
+        notes.clear();
         const past = p.sort() == .player and (p.core == null or m.off.load(.monotonic));
+        // Whoever stands behind hears the wheels in any case.
+        if (p.sort() == .player) for (in.notes[0..in.note_count]) |list| for (list.moves()) |t| {
+            _ = notes.turn(t);
+        };
         if (in.rewired or past != p.past) p.quiet();
         // Whoever began the notes behind it will not end them.
         if (past != p.past or past and in.rewired) p.late = p.plays;
@@ -506,7 +518,7 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
         p.fill += 1;
         if (p.fill < sig.block) continue;
         p.render(m, in, i, sig.block);
-        d.notes.count = 0;
+        d.notes.clear();
         p.fill = 0;
     }
 }
@@ -517,12 +529,17 @@ fn gather(p: *Plugin, i: usize, in: *const Module.Inputs, frame: usize) void {
 }
 /// Notes that come in go out again.
 fn skip(p: *Plugin, in: *const Module.Inputs, to: *sig.Notes, frames: usize) void {
-    p.desk.notes.count = 0;
+    p.desk.notes.clear();
     if (in.note_count > 0) for (0..frames) |i| p.play(in, i, i);
     p.pass(to, frames);
 }
 /// Releases come before attacks when several cables deliver on one frame.
 fn play(p: *Plugin, in: *const Module.Inputs, frame: usize, offset: usize) void {
+    if (!p.past) for (in.notes[0..in.note_count]) |notes| for (notes.moves()) |*t| {
+        if (t.frame != frame) continue;
+        if (t.pitch == null) p.wheels[t.number] = t.value;
+        if (p.awake) _ = p.keys.turn(.{ .frame = @intCast(offset), .lane = 0, .number = t.number, .value = t.value, .pitch = t.pitch });
+    };
     for ([_]bool{ false, true }) |on| for (in.notes[0..in.note_count]) |notes| for (notes.slice()) |n| {
         if (n.frame != frame or n.on != on) continue;
         const h = &p.held[n.pitch];
@@ -547,6 +564,9 @@ fn key(p: *Plugin, on: bool, pitch: usize, velocity: u7, offset: usize) void {
 fn wake(p: *Plugin) void {
     p.awake = true;
     if (p.past) return;
+    for (p.wheels, 0..) |v, i| if (v != 0) {
+        _ = p.keys.turn(.{ .frame = 0, .lane = 0, .number = @intCast(i), .value = v });
+    };
     for (p.held, p.struck, 0..) |h, v, k| if (h > 0) p.key(true, k, v, 0);
 }
 /// Lets go of all keys, because nobody else may do so any more.
@@ -555,13 +575,17 @@ fn quiet(p: *Plugin) void {
         h.* = 0;
         if (!p.past) p.key(false, k, 0, 0);
     };
+    for (&p.wheels, 0..) |*w, i| if (w.* != 0) {
+        w.* = 0;
+        if (!p.past and p.awake) _ = p.keys.turn(.{ .frame = 0, .lane = 0, .number = @intCast(i), .value = 0 });
+    };
 }
 /// Hands on the notes that the plug-in has played, in the way that the rack is
 /// used to: in the order of time, releases first, and no key ends on the frame
 /// on which it begins.
 fn pass(p: *Plugin, to: *sig.Notes, frames: usize) void {
     const all = &p.desk.notes;
-    defer all.count = 0;
+    defer all.clear();
     var waiting = p.late;
     p.late = .empty;
     var it = waiting.iterator(.{});
@@ -626,8 +650,8 @@ fn steer(p: *Plugin, m: *const Module, in: *const Module.Inputs, at: usize) void
 fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: usize) void {
     const d = &p.desk;
     const out = &d.output;
-    d.notes.count = 0;
-    defer p.keys.count = 0;
+    d.notes.clear();
+    defer p.keys.clear();
     if (!p.awake or p.turn.load(.acquire) != .runs) {
         if (p.turn.load(.monotonic) == .waits) {
             switch (p.core.?) {
@@ -643,9 +667,19 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
     p.steer(m, in, at);
     // Those from a loop that is gone may lie behind the end of this block.
     var last: usize = 0;
+    var turns = p.keys.moves();
     for (p.keys.slice()) |n| {
+        // A wheel that moves with a key moves first.
+        while (turns.len > 0 and turns[0].frame <= n.frame) : (turns = turns[1..]) {
+            last = @max(last, @min(turns[0].frame, frames - 1));
+            p.core.?.bend(&turns[0], last);
+        }
         last = @max(last, @min(n.frame, frames - 1));
         p.core.?.note(n.on, n.pitch, n.velocity, last);
+    }
+    for (turns) |*t| {
+        last = @max(last, @min(t.frame, frames - 1));
+        p.core.?.bend(t, last);
     }
     const done = switch (p.core.?) {
         inline else => |x| x.run(frames),

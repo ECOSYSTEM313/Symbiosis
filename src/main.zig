@@ -15,7 +15,7 @@ const usage =
     \\Symbiosis [PROJECT.symbiosis]      open the window
     \\Symbiosis render FILE.wav [BARS] [STYLE] [SEED]
     \\Symbiosis render FILE.wav [BARS] PROJECT.symbiosis
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|rack] [clip|devices] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|rack] [clip|notes|devices|midi] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -157,9 +157,14 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         if (isProject(x)) break try Project.load(init.io, alloc, 48000, x);
     } else try Greeting.demo(alloc, 48000);
     defer s.destroy();
+    // As if nothing were plugged in. This opens no MIDI device.
+    const midi = try alloc.create(Midi);
+    defer alloc.destroy(midi);
+    midi.init(&s.engine);
+    for (std.enums.values(Midi.Side)) |side| midi.slots.getPtr(side).items[Midi.own].endpoint = 1;
     const ui = try alloc.create(Ui);
     defer alloc.destroy(ui);
-    ui.* = .{ .io = init.io };
+    ui.* = .{ .io = init.io, .midi = midi };
     defer ui.deinit(s);
     var beat: f64 = 0;
     for (how) |x| if (!isProject(x)) {
@@ -209,8 +214,12 @@ test {
     _ = Plugins;
     _ = @import("app/session_tests.zig");
     _ = @import("app/recorder_tests.zig");
+    _ = @import("app/ears_tests.zig");
+    _ = @import("app/scribe_tests.zig");
     _ = @import("rack/exchange.zig");
     _ = @import("rack/ring.zig");
+    _ = @import("rack/sync.zig");
+    _ = @import("rack/sync_tests.zig");
     _ = @import("rack/tests.zig");
     _ = @import("rack/plugin_tests.zig");
     _ = @import("rack/plugin/tests.zig");
@@ -218,5 +227,7 @@ test {
     _ = @import("rack/tape_tests.zig");
     _ = @import("rack/vintage_tests.zig");
     _ = @import("rack/late_tests.zig");
+    _ = @import("rack/curves.zig");
+    _ = @import("rack/wheel_tests.zig");
     _ = @import("rack/label.zig");
 }

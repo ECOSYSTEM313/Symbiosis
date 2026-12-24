@@ -1,6 +1,7 @@
 //! The drum synths as modules: on their own, or on the pads of a drum rack.
 const std = @import("std");
 const drums = @import("drums");
+const midi = @import("midi");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const Pair = sig.Pair;
@@ -86,6 +87,10 @@ fn stop(d: *Drum) void {
     d.synth.reset();
     d.awake = false;
 }
+/// A sampler follows the wheel of a keyboard. The other synths are drums.
+fn bend(d: *Drum, to: f32) void {
+    if (d.synth == .wolf16) d.synth.wolf16.bend = 2 * to;
+}
 fn strength(n: sig.Note) f32 {
     return @as(f32, @floatFromInt(n.velocity)) / 127;
 }
@@ -98,10 +103,14 @@ pub fn process(d: *Drum, m: *Module, in: *const Inputs, from: usize, to: usize) 
     const key = m.get(m.params.len - 1);
     if (from == 0) {
         if (d.awake) d.refresh(m);
-        if (in.rewired) d.synth.release();
+        if (in.rewired) {
+            d.synth.release();
+            d.bend(0);
+        }
         if (m.poked.swap(0, .monotonic) != 0) d.hit(m, click, if (key > 0) key else first_key);
     }
     for (from..to) |i| {
+        for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == i and t.number == midi.bend) d.bend(t.value);
         for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
             if (n.frame != i or key > 0 and n.pitch != key) continue;
             if (n.on) d.hit(m, strength(n), n.pitch) else d.synth.release();

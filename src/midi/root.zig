@@ -6,6 +6,13 @@ const std = @import("std");
 const flow = @import("flow.zig");
 pub const Note = flow.Note;
 pub const Notes = flow.Notes;
+pub const Turn = flow.Turn;
+pub const modulation = flow.modulation;
+pub const pedal = flow.pedal;
+pub const pressure = flow.pressure;
+pub const bend = flow.bend;
+pub const numbers = flow.numbers;
+pub const Pedal = @import("pedal.zig");
 pub const Clock = flow.Clock;
 pub const Param = flow.Param;
 pub const lanes = flow.lanes;
@@ -48,7 +55,12 @@ pub fn Device(comptime kind: Kind) type {
         }
         fn run(d: *Self, values: []const i32, in: []const *const Notes, clock: *const Clock, rewired: bool, off: bool, out: *const Out) void {
             const f = &d.flow;
-            for (out) |o| o.count = 0;
+            for (out) |o| o.clear();
+            // Wheels go straight through, for they belong to no single note.
+            for (in) |list| for (list.moves()) |t| {
+                _ = out[0].turn(t);
+                _ = out[1 + @as(usize, @min(t.lane, lanes - 1))].turn(t);
+            };
             f.out = out;
             f.frame = 0;
             defer f.now += clock.frames;
@@ -117,4 +129,5 @@ pub fn params(kind: Kind) []const Param {
 }
 test {
     _ = @import("tests.zig");
+    _ = Pedal;
 }

@@ -67,7 +67,11 @@ const Rig = struct {
         r.m.process(r.in, &ctx, 0, frames);
         r.frames += frames;
         r.in.rewired = false;
-        r.notes.count = 0;
+        r.notes.clear();
+    }
+    fn turn(r: *Rig, frame: usize, number: u8, value: f32, pitch: ?u7) void {
+        r.in.note_count = 1;
+        _ = r.notes.turn(.{ .frame = @intCast(frame), .lane = 0, .number = number, .value = value, .pitch = pitch });
     }
     fn key(r: *Rig, frame: usize, on: bool, pitch: u7) void {
         r.in.note_count = 1;
@@ -263,6 +267,73 @@ test "notes reach a plug-in on their frames, and leave it the same way" {
         try law.check(r.played(), 64);
         if (r.p().core.? != .unit) try law.silent();
         try fair(r.b);
+    };
+}
+test "wheels reach a plug-in in the way of its format, and rest when nobody holds them" {
+    for (formats) |f| for ([_]fake.Kind{ .instrument, .player }) |kind| if (fake.exists(f, kind)) {
+        fake.reset();
+        var r = try Rig.init(f, kind);
+        {
+            defer r.deinit();
+            const b = r.b;
+            b.mute = true;
+            r.turn(0, 129, -0.5, null);
+            r.turn(3, 1, 1, null);
+            r.key(3, true, 60);
+            r.turn(9, 128, 0.25, 60);
+            r.turn(20, 129, 1, null);
+            r.key(30, false, 60);
+            r.turn(40, 74, 0.5, null);
+            r.run(64);
+            // A VST3 has settings instead, and they count from the start of the
+            // block. MODE has three steps, and it is no wheel for the fake.
+            const Seen = struct { u64, u8, f64, ?u8 };
+            const all: []const Seen = switch (f) {
+                .vst3 => &.{ .{ 0, 129, 1, null }, .{ 9, 128, 0.25, 60 } },
+                .unit => &.{ .{ 0, 129, -0.5, null }, .{ 3, 1, 1, null }, .{ 9, 128, 0.25, 60 }, .{ 20, 129, 1, null }, .{ 40, 74, 0.5, null } },
+                .clap => if (kind == .player) &.{ .{ 0, 129, -0.5, null }, .{ 3, 1, 1, null }, .{ 9, 128, 0.25, 60 }, .{ 20, 129, 1, null } } else &.{ .{ 0, 129, -0.5, null }, .{ 3, 1, 1, null }, .{ 9, 128, 0.25, 60 }, .{ 20, 129, 1, null }, .{ 40, 74, 0.5, null } },
+            };
+            try equal(all.len, b.turns);
+            for (all, b.wheels[0..b.turns]) |want, got| {
+                try expect(want[0] == got.at and want[1] == got.number and std.meta.eql(want[3], got.pitch));
+                try near(want[2], got.value, 0.005);
+            }
+            if (f == .vst3) {
+                try equal(3, b.mode);
+                // The knob and the window follow.
+                _ = r.p().watch(r.m);
+                try equal(1000, r.m.get(knob + 1));
+            }
+            // It rests for a while and has forgotten everything.
+            b.turns = 0;
+            b.ask(.restart);
+            for (0..4) |_| {
+                _ = r.p().watch(r.m);
+                r.run(64);
+            }
+            if (f != .unit) for (b.wheels[0..b.turns]) |w| {
+                if (w.number == 129 and w.value == 1) break;
+            } else return error.Forgotten;
+            // The cable is gone, and with it whoever holds the wheels.
+            b.turns = 0;
+            r.in.note_count = 0;
+            r.in.rewired = true;
+            r.run(64);
+            var bent = false;
+            for (b.wheels[0..b.turns]) |w| {
+                try equal(0, w.value);
+                bent = bent or w.number == 129;
+            }
+            try expect(bent and b.turns == @as(usize, if (f == .vst3) 1 else if (kind == .player) 2 else 3));
+            try fair(b);
+            // Whoever stands behind a player hears them too.
+            if (kind != .player) continue;
+            r.turn(7, 129, 0.75, null);
+            r.run(64);
+            const passed = r.played().moves();
+            try expect(passed.len == 1 and passed[0].frame == 7 and passed[0].value == 0.75);
+        }
+        try over();
     };
 }
 test "whatever a plug-in plays, no key ends on its first frame or stays" {

@@ -2,17 +2,21 @@
 //! names, so that it survives new modules and new knobs. Files can come from
 //! anywhere, so nothing in them is trusted.
 const std = @import("std");
+const midi = @import("midi");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
+const Curves = Track.Curves;
 const Tape = Module.Tape;
 const Plugin = Module.Plugin;
 const Sound = @import("sound.zig");
+const Remote = Session.Remote;
 const Drum = @import("../rack/drum.zig");
 const Own = @import("drums").Wolf16.Own;
 pub const extension = "symbiosis";
-/// Audio tracks and returns came with the second one.
-const version = 2;
+/// Audio tracks and returns came with the second one, the jacks and curves of
+/// the wheels with the third.
+const version = 3;
 /// Enough for a sample of full length in every module.
 const max_size = 320 * 1024 * 1024;
 
@@ -20,6 +24,7 @@ const File = struct {
     symbiosis: u32,
     tempo: u32,
     snap: bool = true,
+    /// What the keys play on the open track. Now each track has one of its own.
     keys: u32 = 0,
     open: [2]u32 = .{ 0, 0 },
     output: u32,
@@ -27,6 +32,7 @@ const File = struct {
     /// From, output, to, input.
     cables: []const [4]u32,
     tracks: []const Column,
+    remote: []const Control = &.{},
     const Setting = struct { name: []const u8, value: i32 };
     const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, off: bool = false, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null, sample: ?Sample = null };
     /// What stands on the pad of a drum rack.
@@ -55,7 +61,9 @@ const File = struct {
             return e;
         }
     };
-    const Column = struct { module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", launched: ?u32 = null, clips: []const Clip };
+    const Column = struct { module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, clips: []const Clip };
+    /// The MIDI device that plays a track, or all of them, on one channel or on all.
+    const From = struct { device: ?[]const u8 = null, always: bool = true, channel: u32 = 0 };
     const Clip = struct {
         scene: u32,
         name: []const u8 = "",
@@ -69,9 +77,17 @@ const File = struct {
         silent: u4 = 0,
         /// Start and length in ticks, lane, pitch, velocity.
         notes: []const [5]u32 = &.{},
+        wheels: []const Wheel = &.{},
         /// On an audio track.
         sound: ?Take = null,
     };
+    /// How a wheel moves, by its number in MIDI. After those come the pressure and
+    /// the pitch bend, and the pressure may be that of a single key. Its corners
+    /// have a tick and a value, from 0 to 8192 or from -8192.
+    const Wheel = struct { lane: u2, number: u8, key: ?u7 = null, corners: []const [2]i32 };
+    /// A control of a MIDI device, and what it turns. What stands on a pad goes by
+    /// its rack, and `index` is a scene or a lane.
+    const Control = struct { device: []const u8 = "", kind: []const u8, channel: u32, number: u32 = 0, to: []const u8, module: u32 = 0, pad: ?u32 = null, setting: []const u8 = "", index: u32 = 0, low: f32 = 0, high: f32 = 1, way: []const u8 = "absolute" };
     /// A part of a sound file.
     const Take = struct { path: []const u8, from: u32, warp: []const u8, tempo: u32, gain: i32 = 0, transpose: i32 = 0, cents: i32 = 0, reverse: bool = false, loop: bool = true };
 };
@@ -180,12 +196,56 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
         try s.patch.connect(ids.get(c.from) orelse s.patch.find(c.from).?, c.output, y, c.input);
     }
     to.name = from.name;
+    to.keys = from.keys;
+    to.source = from.source;
     for (from.clips, 0..) |entry, scene| if (entry) |x| if (!x.recording()) {
         to.clips[scene] = try s.twin(x);
     };
     s.show(s.open);
     s.balance();
     try s.engine.publish(&s.patch);
+}
+
+fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?File.Control {
+    var x = File.Control{ .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
+    const id = switch (l.to) {
+        .setting => |t| t.id,
+        .clip => |t| t.id,
+        .power, .stop, .arm => |t| t,
+        else => 0,
+    };
+    if (id != 0) {
+        const m = s.patch.find(id) orelse return null;
+        x.module = if (m.parent != 0) m.parent else m.id;
+        if (m.parent != 0) x.pad = m.pad;
+        if (l.to == .setting) x.setting = Module.describe(m.kind).params[l.to.setting.index].name;
+    }
+    switch (l.to) {
+        .clip => |t| x.index = t.scene,
+        inline .scene, .lane => |i| x.index = i,
+        else => {},
+    }
+    return x;
+}
+/// Null for what this version does not know, or what is not there.
+fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), x: *const File.Control) ?Remote.Link {
+    const from = Remote.Source{ .device = .from(x.device), .channel = std.math.cast(u4, x.channel -% 1) orelse return null, .kind = std.meta.stringToEnum(Remote.Kind, x.kind) orelse return null, .number = std.math.cast(u7, x.number) orelse return null };
+    const rack = ids.get(x.module);
+    const m = if (x.pad) |p| s.patch.onPad((rack orelse return null).id, std.math.cast(u8, p) orelse return null) else rack;
+    const id = if (m) |y| y.id else 0;
+    const to: Remote.Target = switch (std.meta.stringToEnum(std.meta.Tag(Remote.Target), x.to) orelse return null) {
+        .setting => blk: {
+            for (Module.describe((m orelse return null).kind).params, 0..) |*p, i| if (std.mem.eql(u8, p.name, x.setting)) break :blk .{ .setting = .{ .id = id, .index = @intCast(i) } };
+            return null;
+        },
+        .clip => .{ .clip = .{ .id = id, .scene = std.math.cast(u8, x.index) orelse return null } },
+        .scene => .{ .scene = std.math.cast(u8, x.index) orelse return null },
+        .lane => .{ .lane = std.math.cast(u2, x.index) orelse return null },
+        inline .power, .stop, .arm => |t| @unionInit(Remote.Target, @tagName(t), id),
+        inline else => |t| @unionInit(Remote.Target, @tagName(t), {}),
+    };
+    if (Remote.sortOf(s, to) == null or s.remote.find(to) != null) return null;
+    return .{ .from = from, .to = to, .low = std.math.clamp(x.low, 0, 1), .high = std.math.clamp(x.high, 0, 1), .way = std.meta.stringToEnum(Remote.Way, x.way) orelse return null };
 }
 
 /// The caller frees the text.
@@ -216,23 +276,39 @@ pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
                     e.sequencer = c.sequencer;
                     e.silent = c.silent;
                     e.notes = notes;
+                    var wheels: std.ArrayList(File.Wheel) = .empty;
+                    var i: usize = 0;
+                    while (c.curves.from(i)) |curve| : (i += curve.len) {
+                        const corners = try a.alloc([2]i32, curve.len);
+                        for (corners, curve) |*y, p| y.* = .{ @intCast(p.at), p.value };
+                        const w = curve[0].wheel;
+                        try wheels.append(a, .{ .lane = w.lane, .number = w.number(), .key = w.key(), .corners = corners });
+                    }
+                    e.wheels = wheels.items;
                 },
                 .sound => |*c| e.sound = .{ .path = if (c.sound) |y| y.path else "", .from = c.from, .warp = @tagName(c.warp), .tempo = c.tempo, .gain = c.gain, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop },
             }
             try clips.append(a, e);
         }
         x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .clips = clips.items };
+        if (strip.sort() != .midi) continue;
+        x.keys = strip.keys;
+        const from = &strip.source;
+        if (from.from != .open or from.channel != 0) x.from = .{ .device = if (from.from == .one) try a.dupe(u8, from.device.text()) else null, .always = from.from != .open, .channel = from.channel };
     }
+    var links: std.ArrayList(File.Control) = .empty;
+    for (s.remote.links.items) |*l| if (try controlOf(a, s, l)) |x| try links.append(a, x);
     return std.json.Stringify.valueAlloc(alloc, File{
         .symbiosis = version,
         .tempo = s.engine.tempo.load(.monotonic),
         .snap = s.snap,
-        .keys = s.keys,
+        .keys = s.strip().keys,
         .open = .{ @intCast(s.open.strip), @intCast(s.open.scene) },
         .output = s.out.id,
         .modules = modules,
         .cables = cables,
         .tracks = tracks,
+        .remote = links.items,
     }, .{});
 }
 
@@ -247,6 +323,17 @@ fn soundAt(alloc: std.mem.Allocator, path: []const u8, folder: []const u8) !*Tap
     defer alloc.free(beside);
     return Sound.open(alloc, beside) catch |e| if (e == error.OutOfMemory) e else Tape.Sound.missing(alloc, path);
 }
+fn takeWheel(c: *Curves, w: *const File.Wheel) bool {
+    if (w.number >= midi.numbers or w.key != null and w.number != midi.pressure or w.corners.len > Curves.most) return false;
+    const wheel = Curves.Wheel.of(w.lane, w.number, w.key);
+    if (c.of(wheel).len > 0) return false;
+    var points: [Curves.most]Curves.Point = undefined;
+    for (points[0..w.corners.len], w.corners, 0..) |*p, x, i| {
+        if (x[0] < 0 or x[0] >= Track.Clip.max_steps * Track.ticks_per_step or i > 0 and x[0] <= w.corners[i - 1][0]) return false;
+        p.* = .{ .at = @intCast(x[0]), .value = @intCast(std.math.clamp(x[1], wheel.least(), Curves.full)), .wheel = wheel };
+    }
+    return c.put(wheel, points[0..w.corners.len]);
+}
 fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, folder: []const u8) !*Session {
     const parsed = std.json.parseFromSlice(File, alloc, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     defer parsed.deinit();
@@ -256,7 +343,6 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, folder: []const 
     errdefer s.destroy();
     s.engine.tempo.store(std.math.clamp(f.tempo, Session.slowest, Session.fastest), .monotonic);
     s.snap = f.snap;
-    s.keys = @min(f.keys, Track.lanes - 1);
 
     var ids: std.AutoHashMapUnmanaged(u32, *Module) = .empty;
     defer ids.deinit(alloc);
@@ -288,7 +374,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, folder: []const 
         const module = ids.get(t.module) orelse return error.NotAProject;
         const channel = ids.get(t.channel) orelse return error.NotAProject;
         if (channel.kind != .channel or s.fixed(module.id) or s.fixed(channel.id)) return error.NotAProject;
-        const x = Session.Strip{ .module = module, .channel = channel, .number = std.math.cast(u8, t.number) orelse return error.NotAProject, .send = std.math.cast(u8, t.send) orelse return error.NotAProject, .name = .from(t.name) };
+        const x = Session.Strip{ .module = module, .channel = channel, .number = std.math.cast(u8, t.number) orelse return error.NotAProject, .send = std.math.cast(u8, t.send) orelse return error.NotAProject, .name = .from(t.name), .keys = @intCast(@min(t.keys orelse f.keys, Track.lanes - 1)), .source = if (t.from) |y| .{ .from = if (!y.always) .open else if (y.device == null) .all else .one, .device = .from(y.device orelse ""), .channel = @intCast(@min(y.channel, 16)) } else .{} };
         if (module != channel and module.kind != .track and module.kind != .tape) return error.NotAProject;
         if (x.number >= Session.max_strips or numbers >> @intCast(x.number) & 1 != 0) return error.NotAProject;
         numbers |= @as(u32, 1) << @intCast(x.number);
@@ -346,11 +432,13 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, folder: []const 
                 if (n[2] >= Track.lanes or n[3] > 127 or n[4] > 127 or n[0] >= Track.Clip.max_steps * Track.ticks_per_step) return error.NotAProject;
                 _ = slot.clip.add(.{ .start = n[0], .length = std.math.clamp(n[1], 1, Track.Clip.max_steps * Track.ticks_per_step), .lane = @intCast(n[2]), .pitch = @intCast(n[3]), .velocity = @intCast(@max(1, n[4])) });
             }
+            for (c.wheels) |w| if (!takeWheel(&slot.clip.curves, &w)) return error.NotAProject;
         }
         const launched = if (t.launched) |l| l < Session.scenes and s.at(.{ .strip = i, .scene = l }) != null else false;
         if (launched) s.launch(.{ .strip = i, .scene = t.launched.? }) else s.stop(i);
     }
     for (s.patch.modules.items) |m| if ((m.kind == .track or m.kind == .tape or m.kind == .channel) and !s.fixed(m.id)) return error.NotAProject;
+    for (f.remote) |*x| if (s.remote.links.items.len < Remote.most) if (linkOf(s, &ids, x)) |l| try s.remote.links.append(alloc, l);
     s.engine.playing.store(false, .release);
     s.show(.{ .strip = @min(f.open[0], s.strips.items.len - 1), .scene = @min(f.open[1], Session.scenes - 1) });
     s.balance();

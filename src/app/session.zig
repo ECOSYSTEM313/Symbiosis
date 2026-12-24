@@ -4,6 +4,7 @@
 const std = @import("std");
 const chrono = @import("clip");
 const library = @import("grain");
+const sig = @import("../rack/signal.zig");
 const Engine = @import("../rack/engine.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
@@ -12,6 +13,9 @@ const Label = @import("../rack/label.zig");
 const Tape = Module.Tape;
 const Drum = @import("../rack/drum.zig");
 const Recorder = @import("recorder.zig");
+const Scribe = @import("scribe.zig");
+pub const Ears = @import("ears.zig");
+pub const Remote = @import("remote.zig");
 const Plugin = Module.Plugin;
 const drums = @import("drums");
 const Clip = Track.Clip;
@@ -73,6 +77,9 @@ pub const Strip = struct {
     send: u8 = 0,
     /// An audio track: a click on an empty place records there.
     armed: bool = false,
+    /// A MIDI track: the lane that keys play, and the device that plays them.
+    keys: u2 = 0,
+    source: Ears.Source = .{},
     /// Given by hand.
     name: Label = .{},
     pub fn sort(x: *const Strip) Kind {
@@ -100,16 +107,22 @@ strips: std.ArrayList(Strip) = .empty,
 /// What the clip editor shows. The keys play this track.
 open: Spot = .{ .strip = 0, .scene = 0 },
 last_clip: u32 = 0,
-/// The lane that the keys play.
-keys: u32 = 0,
 capture: bool = false,
+/// The names of the MIDI inputs, by their ports. Where none is plugged in, it is
+/// empty. They belong to the computer and not to the project.
+ports: [sig.devices]Label = @splat(.{}),
+/// What MIDI devices turn on the screen.
+remote: Remote = .{},
 /// What can be taken back.
 history: @import("history.zig") = .{},
 recorder: Recorder = .{},
+scribe: Scribe = .{},
 /// How many channels the audio input has, if there is one.
 inputs: usize = 0,
 /// Recorded notes move to the nearest sixteenth.
 snap: bool = true,
+/// The last beats that somebody tapped, in seconds.
+taps: struct { at: [8]f64 = undefined, count: usize = 0 } = .{},
 out: *Module = undefined,
 
 const Chain = @import("chain.zig");
@@ -212,6 +225,7 @@ pub fn wire(s: *Session, voices: *Module, osc: *Module, adsr: *Module, filter: *
     try p.connect(voices, 1, adsr, 0);
     try p.connect(osc, 0, filter, 0);
     try p.connect(adsr, 0, filter, 1);
+    try p.connect(voices, 3, filter, 1);
     try p.connect(voices, 0, filter, 2);
     try p.connect(filter, 0, amp, 0);
     try p.connect(adsr, 0, amp, 1);
@@ -222,7 +236,9 @@ pub fn destroy(s: *Session) void {
     const alloc = s.engine.alloc;
     s.engine.deinit();
     s.recorder.deinit(alloc);
+    s.scribe.deinit(alloc);
     s.history.deinit(alloc);
+    s.remote.deinit(alloc);
     s.patch.deinit();
     for (s.strips.items) |x| for (x.clips) |c| if (c) |y| s.discard(y);
     s.strips.deinit(alloc);
@@ -241,8 +257,9 @@ pub fn become(s: *Session, other: *Session) !void {
     // Playback may still write what it records.
     s.recorder.leave();
     s.engine.tempo.store(other.engine.tempo.load(.monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "open", "last_clip", "keys", "capture", "snap", "out", "history" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "open", "last_clip", "capture", "snap", "out", "remote", "history", "scribe" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     other.destroy();
+    s.arm();
 }
 
 /// Adds a module at the end of a row. The caller publishes.
@@ -314,6 +331,7 @@ pub fn renew(s: *Session, id: u32) !*Module {
     for (s.places.items) |*p| if (p.id == id) {
         p.id = m.id;
     };
+    s.remote.rename(id, m.id);
     s.patch.remove(id);
     try s.engine.publish(&s.patch);
     return m;
@@ -548,24 +566,22 @@ pub fn show(s: *Session, spot: Spot) void {
         if (silent != 0xf) off = silent;
     }
     if (off == 0xf) return s.arm();
-    if (off >> @intCast(s.keys) & 1 != 0) s.keys = @ctz(~off);
+    const x = s.strip();
+    if (off >> x.keys & 1 != 0) x.keys = @intCast(@ctz(~off));
     s.arm();
 }
+/// After every change of what the tracks hear.
 pub fn arm(s: *Session) void {
-    for (s.strips.items, 0..) |x, i| switch (x.sort()) {
-        .midi => {
-            const t = x.module.state.track;
-            const mine = i == s.open.strip;
-            t.armed.store(if (mine) s.keys else Track.unarmed, .monotonic);
-            t.recording.store(mine and s.capture, .release);
-        },
-        .audio => x.module.state.tape.armed.store(x.armed, .monotonic),
-        .back => {},
-    };
+    Ears.arm(s);
+    for (s.strips.items) |*x| if (x.sort() == .audio) x.module.state.tape.armed.store(x.armed, .monotonic);
 }
 /// An empty bar, for the keys or the sequencer to fill.
 pub fn newClip(s: *Session, spot: Spot) !void {
-    if (s.at(spot) != null) return s.show(spot);
+    if (s.at(spot) == null) try s.blankClip(spot);
+    s.show(spot);
+}
+/// The same without going there. The place has to be empty.
+pub fn blankClip(s: *Session, spot: Spot) !void {
     switch (s.strips.items[spot.strip].sort()) {
         .midi => {},
         .audio => return error.NeedsSound,
@@ -582,7 +598,6 @@ pub fn newClip(s: *Session, spot: Spot) !void {
     n.id = s.last_clip;
     n.silent = s.unheard(spot.strip);
     s.strips.items[spot.strip].clips[spot.scene] = c;
-    s.show(spot);
 }
 /// A clip for a sound, which it takes over. Whatever was there before goes.
 pub fn addSound(s: *Session, spot: Spot, from: *Tape.Sound) !void {
@@ -596,7 +611,7 @@ pub fn addSound(s: *Session, spot: Spot, from: *Tape.Sound) !void {
     const hit = from.time() < 1.2;
     x.warp = if (hit) .off else .beats;
     x.loop = !hit and from.time() < 60;
-    const long = x.whole(@floatFromInt(s.engine.tempo.load(.monotonic)));
+    const long = x.whole(s.engine.speed());
     x.steps = @intFromFloat(std.math.clamp(if (hit) @ceil(long / 4) * 4 else @round(long), 1, Tape.Clip.max_steps));
     const place = &s.strips.items[spot.strip].clips[spot.scene];
     if (place.*) |old| s.discard(old);
@@ -613,6 +628,10 @@ pub fn unheard(s: *const Session, i: usize) u4 {
     s.listeners(s.strips.items[i].module.id, 0, &heard);
     if (!heard.pads) return drums_lane;
     return if (heard.rest) 0 else ~drums_lane;
+}
+/// Something in the rack plays the drums of this track.
+pub fn drummed(s: *const Session, i: usize) bool {
+    return s.unheard(i) >> Track.drum_lane & 1 == 0;
 }
 const Heard = struct { pads: bool = false, rest: bool = false };
 fn listeners(s: *const Session, from: u32, depth: usize, out: *Heard) void {
@@ -710,6 +729,9 @@ pub fn stop(s: *Session, i: usize) void {
     s.strips.items[i].launched = null;
     s.hand(i, null);
 }
+pub fn stopAll(s: *Session) void {
+    for (0..s.strips.items.len) |i| s.stop(i);
+}
 /// The whole row. A track without a clip there falls silent.
 pub fn launchScene(s: *Session, scene: usize) void {
     for (0..s.strips.items.len) |i| s.launch(.{ .strip = i, .scene = scene });
@@ -777,18 +799,21 @@ pub fn toggleLane(s: *Session, i: usize) void {
     c.version +%= 1;
     s.commit();
 }
+/// Takes away what was played by hand, the wheels as well.
 pub fn clearPlayed(s: *Session) void {
-    (s.slot() orelse return).clip.count = 0;
+    const c = &(s.slot() orelse return).clip;
+    c.count = 0;
+    c.curves.count = 0;
     s.commit();
 }
 pub fn lane(s: *const Session) usize {
-    return s.keys;
+    return s.strip().keys;
 }
 pub fn nextLane(s: *Session) void {
-    s.pickLane((s.keys + 1) % Track.lanes);
+    s.pickLane((s.lane() + 1) % Track.lanes);
 }
 pub fn pickLane(s: *Session, i: usize) void {
-    s.keys = @intCast(i);
+    s.strip().keys = @intCast(i);
     s.arm();
 }
 /// Something in the rack listens to the audio input, so the device has to run.
@@ -819,33 +844,46 @@ pub fn record(s: *Session) !void {
     s.capture = !s.capture;
     s.arm();
 }
+/// One beat at this second. From the second one on they make the tempo.
+pub fn tap(s: *Session, at_second: f64) void {
+    if (s.engine.follow.load(.monotonic)) return;
+    const x = &s.taps;
+    if (x.count > 0) {
+        const last = at_second - x.at[x.count - 1];
+        // A finger that shakes.
+        if (last >= 0 and last < 0.12) return;
+        const mean = if (x.count > 1) (x.at[x.count - 1] - x.at[0]) / @as(f64, @floatFromInt(x.count - 1)) else last;
+        if (last < 0 or last > 2) x.count = 0 else if (@abs(last - mean) > mean / 3) {
+            // This is another beat. It began with the tap before.
+            x.at[0] = x.at[x.count - 1];
+            x.count = 1;
+        } else if (x.count == x.at.len) {
+            std.mem.copyForwards(f64, x.at[0 .. x.at.len - 1], x.at[1..]);
+            x.count -= 1;
+        }
+    }
+    x.at[x.count] = at_second;
+    x.count += 1;
+    if (x.count < 2) return;
+    const tempo = 60 * @as(f64, @floatFromInt(x.count - 1)) / (x.at[x.count - 1] - x.at[0]);
+    s.engine.tempo.store(@intFromFloat(@round(std.math.clamp(tempo, slowest, fastest))), .monotonic);
+}
 /// Files what was recorded since the last call. True if there was anything.
 pub fn collect(s: *Session) bool {
     var changed = false;
+    // The one that leads has stopped the song.
+    if (s.capture and !s.engine.playing.load(.monotonic)) {
+        s.capture = false;
+        s.arm();
+        changed = true;
+    }
     for (s.patch.modules.items) |m| if (m.kind == .plugin) {
         changed = m.state.plugin.watch(m) or changed;
     };
     // Something looks further ahead than before. Without memory, it stays as it
     // was until the next change.
     if (s.patch.lateness() != s.engine.lateness) s.engine.publish(&s.patch) catch {};
-    for (s.strips.items, 0..) |*x, i| if (x.sort() == .midi) while (x.module.state.track.takes.pop()) |take| {
-        for (s.strips.items) |*y| for (y.clips) |entry| {
-            const c = entry orelse continue;
-            if (c.body != .notes or c.id() != take.clip) continue;
-            const step: f64 = Track.ticks_per_step;
-            const length: f64 = @floatFromInt(c.length());
-            const start = if (s.snap) @round(take.start / step) * step else @round(take.start);
-            changed = c.body.notes.clip.add(.{
-                .start = @intFromFloat(@mod(start, length)),
-                .length = @intFromFloat(std.math.clamp(@round(take.end - take.start), 30, length)),
-                .lane = take.lane,
-                .pitch = take.pitch,
-                .velocity = take.velocity,
-            }) or changed;
-            if (x == y and x.launched != null and x.clips[x.launched.?] == c) s.hand(i, c);
-        };
-    };
-    return changed;
+    return Scribe.collect(s) or changed;
 }
 /// Ticks since a clip began, or null while it does not play.
 pub fn progress(s: *const Session, spot: Spot) ?f64 {

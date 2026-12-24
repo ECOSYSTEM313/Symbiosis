@@ -12,6 +12,7 @@ const Module = @import("../../rack/module.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
 const clip = @import("clip.zig");
+const wheels = @import("wheels.zig");
 const Area = style.Area;
 const Note = Track.Clip.Played;
 const most = Track.Clip.max_played;
@@ -19,7 +20,6 @@ const most = Track.Clip.max_played;
 /// Room for the piano keys at the left.
 pub const keys_w = 48;
 pub const row = 11;
-const strip_h = 38;
 const beat = 4 * Track.ticks_per_step;
 /// What notes stick to, in ticks. The last one lets them go anywhere.
 const steps = [_]struct { []const u8, u32 }{ .{ "1/16", beat / 4 }, .{ "1/32", beat / 8 }, .{ "1/4", beat }, .{ "1/8", beat / 2 }, .{ "1/8 T", beat / 3 }, .{ "1/16 T", beat / 6 }, .{ "OFF", 1 } };
@@ -44,7 +44,7 @@ pub const State = struct {
 };
 pub const How = enum { move, stretch, velocity, band };
 /// Where the mouse took hold, and where it is.
-pub const Grip = struct { how: How, grabbed: usize = 0, x: i32, y: i32, to_x: i32, to_y: i32, tick: f64, low: i32 };
+pub const Grip = struct { clip: u32, how: How, grabbed: usize = 0, x: i32, y: i32, to_x: i32, to_y: i32, tick: f64, low: i32 };
 
 pub fn stepName(ui: *const Ui) []const u8 {
     return steps[ui.roll.step][0];
@@ -52,21 +52,26 @@ pub fn stepName(ui: *const Ui) []const u8 {
 pub fn nextStep(ui: *Ui) void {
     ui.roll.step = (ui.roll.step + 1) % steps.len;
 }
+pub fn gridOf(ui: *const Ui) u32 {
+    return steps[ui.roll.step][1];
+}
 /// The lines behind the notes, in ticks.
-fn stepOf(ui: *const Ui) u32 {
-    const by = steps[ui.roll.step][1];
+pub fn stepOf(ui: *const Ui) u32 {
+    const by = gridOf(ui);
     return if (by > 1) by else beat / 4;
 }
 fn snap(ui: *const Ui, tick: f64) f64 {
     const by: f64 = @floatFromInt(steps[ui.roll.step][1]);
     return @round(tick / by) * by;
 }
-/// The rows of keys, and the velocities below them if there is room.
+/// The rows of keys, and if there is room, a strip below them for the velocities
+/// or for a wheel.
 const Shape = struct { field: Area, strip: ?Area };
-fn shape(ui: *const Ui, s: *const Session) Shape {
+pub fn shape(ui: *const Ui, s: *const Session) Shape {
     const r = clip.roll(ui, s);
-    const with: i32 = if (r.h >= 130) strip_h + 4 else 0;
-    return .{ .field = .{ .x = r.x, .y = r.y, .w = r.w, .h = r.h - with }, .strip = if (with > 0) .{ .x = r.x, .y = r.y + r.h - strip_h, .w = r.w, .h = strip_h } else null };
+    if (r.h < 130) return .{ .field = r, .strip = null };
+    const h = std.math.clamp(@divTrunc(r.h, 4), 38, 96);
+    return .{ .field = .{ .x = r.x, .y = r.y, .w = r.w, .h = r.h - h - 4 }, .strip = .{ .x = r.x, .y = r.y + r.h - h, .w = r.w, .h = h } };
 }
 fn yOf(f: Area, low: i32, pitch: i32) i32 {
     return f.y + f.h - (pitch - low + 1) * row;
@@ -123,7 +128,7 @@ fn begin(ui: *Ui, s: *const Session, c: *const Track.Clip, how: How, grabbed: us
     @memcpy(n.base[0..c.count], c.notes());
     n.base_count = c.count;
     const tick = clip.scale(ui, s).tickAt(x);
-    ui.drag = .{ .notes = .{ .how = how, .grabbed = grabbed, .x = x, .y = y, .to_x = x, .to_y = y, .tick = tick, .low = n.low } };
+    ui.drag = .{ .notes = .{ .clip = c.id, .how = how, .grabbed = grabbed, .x = x, .y = y, .to_x = x, .to_y = y, .tick = tick, .low = n.low } };
 }
 /// On a note, on its end, or on its velocity.
 pub fn grab(ui: *Ui, s: *Session, index: usize, how: How, x: i32, y: i32, twice: bool) void {
@@ -212,6 +217,8 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     const c = clipOf(s) orelse return;
     const n = &ui.roll;
     const g = &ui.drag.notes;
+    // Somebody may open another clip meanwhile.
+    if (c.id != g.clip) return;
     g.to_x = x;
     g.to_y = y;
     // The rows and the time may have moved under the mouse.
@@ -279,9 +286,12 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
                 m.length = @intFromFloat(@round(std.math.clamp(fl(m.length) + by, @min(least, fl(m.length)), Track.Clip.max_steps * Track.ticks_per_step)));
             };
         },
-        .velocity => for (list[0..base.len]) |*m| if (on(s, m.*)) {
-            const v = @as(f64, @floatFromInt(m.velocity)) + @as(f64, @floatFromInt((g.y - y) * 127)) / strip_h;
-            m.velocity = @intFromFloat(@round(std.math.clamp(v, 1, 127)));
+        .velocity => {
+            const z = shape(ui, s).strip orelse return;
+            for (list[0..base.len]) |*m| if (on(s, m.*)) {
+                const v = @as(f64, @floatFromInt(m.velocity)) + @as(f64, @floatFromInt((g.y - y) * 127)) / @as(f64, @floatFromInt(z.h));
+                m.velocity = @intFromFloat(@round(std.math.clamp(v, 1, 127)));
+            };
         },
     }
     if (count > most) {
@@ -437,7 +447,7 @@ pub fn freeze(ui: *Ui, s: *Session) void {
     s.commit();
 }
 
-const names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+pub const names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 fn dark(pitch: i32) bool {
     return switch (@mod(pitch, 12)) {
         1, 3, 6, 8, 10 => true,
@@ -509,7 +519,7 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
         }
     } else if (ui.focus == .notes) g.fine(k.x(fl(n.at)), f.y * 2, 2, f.h * 2, style.cv);
     clip.drawHead(ui, s, f);
-    if (p.strip) |z| {
+    if (p.strip) |z| if (ui.curve.shows != null) wheels.draw(ui, s, c, z) else {
         ui.within(z);
         g.rect(z.x, z.y, z.w, z.h, style.deep);
         clip.lines(ui, s, z, stepOf(ui));
@@ -522,8 +532,10 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
             ui.hit(@divFloor(x, 2) - 3, z.y, 8, z.h, .{ .velocity = i });
         };
         ui.whole();
-        g.text(.small, z.x - keys_w, z.y + 2, style.dim, "VELOCITY");
-    }
+        var buf: [8]u8 = undefined;
+        const held = if (ui.drag == .notes and ui.drag.notes.how == .velocity and ui.drag.notes.grabbed < c.count) &c.played[ui.drag.notes.grabbed] else null;
+        wheels.drawName(ui, s, c, z, if (held) |m| style.print(&buf, "{d}", .{m.velocity}) else null);
+    };
     ui.whole();
 }
 /// The keys at the side. On the lane of the drums they say what is on the pad.

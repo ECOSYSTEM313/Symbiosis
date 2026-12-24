@@ -255,6 +255,10 @@ pub fn says(x: *const Unit, i: usize, v: f32) Label {
 pub fn note(x: *Unit, on: bool, pitch: u7, velocity: u7, time: u32) void {
     _ = MusicDeviceMIDIEvent(x.handle, if (on) 0x90 else 0x80, pitch, if (on) @max(1, velocity) else 0, time);
 }
+pub fn bend(x: *Unit, t: *const sig.Turn, time: u32) void {
+    const m = t.message(0);
+    _ = MusicDeviceMIDIEvent(x.handle, m[0], m[1], m[2], time);
+}
 /// Audio thread. False if nothing came out.
 pub fn run(x: *Unit, frames: usize) bool {
     const d = x.desk;

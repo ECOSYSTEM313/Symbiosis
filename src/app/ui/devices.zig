@@ -41,7 +41,11 @@ pub fn place(ui: *Ui, s: *const Session) void {
         }
     }.f;
     var room: [Session.longest]u32 = undefined;
-    if (i < s.strips.items.len and s.strips.items[i].sort() == .audio) put(ui, s.strips.items[i].module.id, .part, &x, 116);
+    if (i < s.strips.items.len) switch (s.strips.items[i].sort()) {
+        .midi => put(ui, s.strips.items[i].module.id, .part, &x, panel.ears_w + 16),
+        .audio => put(ui, s.strips.items[i].module.id, .part, &x, 116),
+        .back => {},
+    };
     for (s.devices(i, &room)) |id| put(ui, id, .device, &x, width(s.patch.find(id).?, true));
     const made = s.instrument(i, &room);
     if (made.len > 1) {
@@ -126,7 +130,11 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         g.frame(x.x, y, x.w, h, if (ui.focus == .device and ui.focus.device == x.id) style.bright else style.edge);
         ui.hit(x.x, y, x.w, h, .{ .title = x.id });
         rack.drawHead(ui, s, m, x.x, y, x.w, if (x.role == .part) style.dim else style.colorFor(m), !s.fixed(x.id) and !(x.role == .instrument and made > 1));
-        if (m.kind == .tape) panel.input(ui, s, i, x.x + 8, y + 25) else panel.draw(ui, s, m, x.x + 4, y + 25, lines(m.kind));
+        switch (m.kind) {
+            .tape => panel.input(ui, s, i, x.x + 8, y + 25),
+            .track => panel.ears(ui, s, i, x.x + 8, y + 25),
+            else => panel.draw(ui, s, m, x.x + 4, y + 25, lines(m.kind)),
+        }
         if (m.kind == .wolf16) panel.drawSample(ui, m, x.x + 4, y + 25 + 2 * panel.line + 6);
     }
     if (ui.shown_count == 0 or ui.shown[ui.shown_count - 1].role != .effect) g.text(.small, ui.device_end + 10, y + @divTrunc(h, 2) - 6, style.dim, "Drop effects here");

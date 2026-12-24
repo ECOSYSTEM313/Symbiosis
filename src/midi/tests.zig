@@ -588,3 +588,39 @@ test "too many notes at once are dropped, not stuck" {
     try b.run(&.{}, b.now + 48000 * 10);
     try expect(b.silent());
 }
+test "every device hands the wheels on, whether it is on or off" {
+    for (std.enums.values(midi.Kind)) |kind| for ([_]bool{ false, true }) |off| {
+        const d = try midi.create(alloc, kind);
+        defer midi.destroy(d, alloc);
+        var values: [32]i32 = undefined;
+        for (midi.params(kind), values[0..midi.params(kind).len]) |p, *v| v.* = p.initial;
+        var lists: [5]midi.Notes = @splat(.{});
+        var out: midi.Out = undefined;
+        for (&out, &lists) |*o, *l| o.* = l;
+        var in: [2]midi.Notes = @splat(.{});
+        const clock = midi.Clock{ .rate = rate, .step = 0.04, .frames = 64 };
+        for (0..3) |round| {
+            for (&in) |*x| x.clear();
+            const turn = midi.Turn{ .frame = 9, .lane = 2, .number = midi.bend, .value = 0.5 };
+            if (round == 1) try expect(in[1].turn(turn));
+            midi.run(d, values[0..midi.params(kind).len], &.{ &in[0], &in[1] }, &clock, round == 0, off, &out);
+            for (&lists, 0..) |*l, i| {
+                try expectEqual(@as(usize, if (round == 1 and (i == 0 or i == 3)) 1 else 0), l.moves().len);
+                for (l.moves()) |t| try expectEqual(turn, t);
+            }
+        }
+    };
+}
+test "a wheel as a device sends it" {
+    const Turn = midi.Turn;
+    for ([_]struct { Turn, [3]u8 }{
+        .{ .{ .frame = 0, .lane = 0, .number = midi.bend, .value = 0 }, .{ 0xe3, 0, 64 } },
+        .{ .{ .frame = 0, .lane = 0, .number = midi.bend, .value = 1 }, .{ 0xe3, 127, 127 } },
+        .{ .{ .frame = 0, .lane = 0, .number = midi.bend, .value = -1 }, .{ 0xe3, 0, 0 } },
+        .{ .{ .frame = 0, .lane = 0, .number = midi.bend, .value = 9 }, .{ 0xe3, 127, 127 } },
+        .{ .{ .frame = 0, .lane = 0, .number = 74, .value = 0.5 }, .{ 0xb3, 74, 64 } },
+        .{ .{ .frame = 0, .lane = 0, .number = 0, .value = -4 }, .{ 0xb3, 0, 0 } },
+        .{ .{ .frame = 0, .lane = 0, .number = midi.pressure, .value = 1 }, .{ 0xd3, 127, 0 } },
+        .{ .{ .frame = 0, .lane = 0, .number = midi.pressure, .value = 1, .pitch = 5 }, .{ 0xa3, 5, 127 } },
+    }) |x| try expectEqual(x[1], x[0].message(3));
+}

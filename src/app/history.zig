@@ -7,6 +7,7 @@ const std = @import("std");
 const Session = @import("session.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
+const Curves = @import("../rack/curves.zig");
 const History = @This();
 /// Gestures.
 const most = 200;
@@ -24,6 +25,7 @@ const State = struct {
     /// Their clips are in `clips`.
     strips: []Session.Strip,
     clips: [][Session.scenes]?*Kept,
+    links: []Session.Remote.Link,
     tempo: u32,
     open: Session.Spot,
 };
@@ -58,6 +60,15 @@ pub fn mark(h: *History, s: *const Session) !void {
     if (h.states.items.len == most) forget(alloc, h.states.orderedRemove(0));
     h.states.appendAssumeCapacity(x);
     h.now = h.states.items.len - 1;
+}
+/// What still came in after the end of a recording belongs to it. There is no
+/// way forward from here either.
+pub fn amend(h: *History, s: *const Session) !void {
+    if (h.states.items.len == 0 or same(h.states.items[h.now], s)) return;
+    const alloc = s.engine.alloc;
+    const x = try h.keep(s);
+    while (h.states.items.len > h.now) forget(alloc, h.states.pop().?);
+    h.states.appendAssumeCapacity(x);
 }
 fn keep(h: *const History, s: *const Session) !*State {
     const alloc = s.engine.alloc;
@@ -96,6 +107,7 @@ fn keep(h: *const History, s: *const Session) !*State {
         k.* = .{ .refs = 1, .slot = slot.* };
         to.* = k;
     };
+    x.links = try a.dupe(Session.Remote.Link, s.remote.links.items);
     x.tempo = s.engine.tempo.load(.monotonic);
     x.open = s.open;
     // Nothing can fail from here on.
@@ -131,13 +143,13 @@ fn alike(a: *const Session.Slot, b: *const Session.Slot) bool {
                 twin.marked = m.marked;
                 if (!std.meta.eql(m, twin)) return false;
             }
-            return true;
+            return Curves.same(p.curves.all(), q.curves.all());
         },
     }
 }
 fn same(x: *const State, s: *const Session) bool {
     if (x.tempo != s.engine.tempo.load(.monotonic)) return false;
-    if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len) return false;
+    if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
     for (x.modules, s.patch.modules.items) |e, m| {
         if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic)) return false;
@@ -146,8 +158,9 @@ fn same(x: *const State, s: *const Session) bool {
     }
     for (x.cables, s.patch.cables.items) |a, b| if (!std.meta.eql(a, b)) return false;
     for (x.places, s.places.items) |a, b| if (!std.meta.eql(a, b)) return false;
+    for (x.links, s.remote.links.items) |*a, *b| if (!a.same(b)) return false;
     for (x.strips, x.clips, s.strips.items) |*a, *row, *b| {
-        if (a.module != b.module or a.number != b.number or a.send != b.send or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
+        if (a.module != b.module or a.number != b.number or a.send != b.send or !std.mem.eql(u8, a.name.text(), b.name.text()) or !a.source.same(&b.source)) return false;
         for (row, b.clips) |p, entry| {
             const q = if (entry) |c| (if (c.recording()) null else c) else null;
             if ((p == null) != (q == null)) return false;
@@ -175,6 +188,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     try s.patch.cables.ensureTotalCapacity(alloc, x.cables.len);
     try s.places.ensureTotalCapacity(alloc, x.places.len);
     try s.strips.ensureTotalCapacity(alloc, x.strips.len);
+    try s.remote.links.ensureTotalCapacity(alloc, x.links.len);
     // Clips that differ get new places in memory, the others stay.
     var fresh: std.ArrayList(*Session.Slot) = .empty;
     defer fresh.deinit(alloc);
@@ -240,6 +254,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         strip.armed = false;
         for (old[0..had], 0..) |*o, a| if (o.module == strip.module) {
             strip.armed = o.armed;
+            strip.keys = o.keys;
             // What is recorded goes on, if its place is free.
             for (o.clips, &strip.clips, 0..) |c, *place, b| if (c) |slot| if (slot.recording() and place.* == null) {
                 used.set(a * Session.scenes + b);
@@ -252,6 +267,8 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     for (old[0..had], 0..) |*o, a| for (o.clips, 0..) |c, b| if (c) |slot| {
         if (!used.isSet(a * Session.scenes + b)) s.discard(slot);
     };
+    s.remote.links.clearRetainingCapacity();
+    for (x.links) |*l| s.remote.links.appendAssumeCapacity(l.fresh());
     s.engine.tempo.store(x.tempo, .monotonic);
     s.open = .{ .strip = @min(s.open.strip, s.strips.items.len - 1), .scene = s.open.scene };
     h.now = to;

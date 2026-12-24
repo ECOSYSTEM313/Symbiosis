@@ -1,6 +1,7 @@
 //! A plug-in in the CLAP format, https://github.com/free-audio/clap
 const std = @import("std");
 const sig = @import("../signal.zig");
+const midi = @import("midi");
 const abi = @import("clip").clap;
 const common = @import("common.zig");
 const Label = @import("../label.zig");
@@ -28,10 +29,24 @@ pub const Timers = extern struct { ring: *const fn (*const abi.Plugin, u32) call
 pub const Latency = extern struct { get: *const fn (*const abi.Plugin) callconv(.c) u32 };
 pub const HostLatency = extern struct { changed: *const fn (*const abi.Host) callconv(.c) void };
 const Log = extern struct { log: *const fn (*const abi.Host, i32, abi.String) callconv(.c) void };
-const Event = extern union { header: abi.Header, value: abi.ParamValue, note: abi.Note, midi: abi.Midi };
+/// Something about notes that sound. Without a number it is about all of them.
+pub const Expression = extern struct {
+    pub const tuning = 2;
+    pub const vibrato = 3;
+    pub const pressure = 6;
+    header: abi.Header,
+    what: i32,
+    id: i32 = -1,
+    port: i16 = 0,
+    channel: i16 = 0,
+    key: i16 = -1,
+    value: f64,
+};
+const Event = extern union { header: abi.Header, value: abi.ParamValue, note: abi.Note, midi: abi.Midi, expression: Expression };
 const kind = struct {
     const on = 0;
     const off = 1;
+    const expression = 4;
     const value = 5;
     const midi = 10;
 };
@@ -79,6 +94,8 @@ hears: bool = false,
 ins: u32 = 0,
 /// Notes go in as MIDI, because the plug-in does not know the format's own.
 plain: bool = false,
+/// It understands MIDI as well.
+bilingual: bool = false,
 params: ?*const abi.Params = null,
 values: common.Values = .{},
 /// What the plug-in wants to have back with each value.
@@ -173,7 +190,10 @@ fn wire(x: *Clap) !void {
     if (x.get(abi.NotePorts, "clap.note-ports")) |ports| {
         x.hears = ports.count(p, true) > 0;
         var info: abi.PortInfo = undefined;
-        if (x.hears and ports.get(p, 0, true, &info)) x.plain = info.supported & 1 == 0;
+        if (x.hears and ports.get(p, 0, true, &info)) {
+            x.plain = info.supported & 1 == 0;
+            x.bilingual = info.supported & 2 != 0;
+        }
     }
     const ports = x.get(Ports, "clap.audio-ports") orelse return;
     var info: Port = undefined;
@@ -305,6 +325,25 @@ pub fn note(x: *Clap, on: bool, pitch: u7, velocity: u7, time: u32) void {
         .header = .{ .size = @sizeOf(abi.Note), .kind = if (on) kind.on else kind.off, .time = time },
         .key = pitch,
         .velocity = if (on) @as(f64, @floatFromInt(@max(1, velocity))) / 127 else 0,
+    } };
+    x.key_count += 1;
+}
+/// Wheels only exist in MIDI. A plug-in without it gets what they are for.
+pub fn bend(x: *Clap, t: *const sig.Turn, time: u32) void {
+    if (x.key_count == x.keys.len) return;
+    x.keys[x.key_count] = if (x.bilingual) .{ .midi = .{
+        .header = .{ .size = @sizeOf(abi.Midi), .kind = kind.midi, .time = time },
+        .data = t.message(0),
+    } } else .{ .expression = .{
+        .header = .{ .size = @sizeOf(Expression), .kind = kind.expression, .time = time },
+        .what = switch (t.number) {
+            midi.bend => Expression.tuning,
+            midi.modulation => Expression.vibrato,
+            midi.pressure => Expression.pressure,
+            else => return,
+        },
+        .key = if (t.pitch) |k| k else -1,
+        .value = if (t.number == midi.bend) t.value * 2 else t.value,
     } };
     x.key_count += 1;
 }

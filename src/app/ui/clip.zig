@@ -12,6 +12,7 @@ const style = @import("style.zig");
 const panel = @import("panel.zig");
 const grid = @import("grid.zig");
 const notes = @import("notes.zig");
+const wheels = @import("wheels.zig");
 const Tape = Module.Tape;
 const Area = style.Area;
 
@@ -82,7 +83,7 @@ pub fn slip(s: *Session, to: i64) void {
     s.commit();
 }
 fn tempoOf(s: *const Session) f64 {
-    return @floatFromInt(s.engine.tempo.load(.monotonic));
+    return s.engine.speed();
 }
 pub fn steps(s: *const Session) i32 {
     return if (s.at(s.open)) |x| x.steps() else 16;
@@ -242,7 +243,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
             ui.button(x + 454, y, 72, "NEW SEED", seq, false, .seed);
             ui.button(x + 532, y, 84, "SEQUENCER", style.teal, c.sequencer, .sequencer);
             ui.button(x + 622, y, 66, "SNAP 16", style.dim, s.snap, .snap);
-            if (c.count > 0) ui.button(x + 694, y, 56, "CLEAR", style.red, false, .clear);
+            if (c.count > 0 or c.curves.count > 0) ui.button(x + 694, y, 56, "CLEAR", style.red, false, .clear);
             drawNotes(ui, s, own, r);
         },
         .sound => |*c| {
@@ -399,6 +400,13 @@ fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area) voi
         const y: i32 = r.y + @as(i32, @intCast(lane)) * lane_h;
         if (lane > 0) g.fine(r.x * 2, y * 2, r.w * 2, 1, style.edge);
         ui.hit(r.x, y, r.w, lane_h, .{ .notes_of = lane });
+        // How the wheels of the lane move, behind its notes. Those of single
+        // keys are only seen in the piano roll.
+        var i: usize = 0;
+        while (c.curves.from(i)) |curve| : (i += curve.len) {
+            const w = curve[0].wheel;
+            if (w.lane == lane and w.key() == null) wheels.trace(ui, curve, line.scale, .{ .x = r.x, .y = y + 2, .w = r.w, .h = lane_h - 4 }, Screen.mix(style.panel, style.lanes[lane], 3, 8), 2);
+        }
         line.top = y;
         line.lo = 127;
         line.hi = 0;

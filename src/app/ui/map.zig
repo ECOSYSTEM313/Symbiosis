@@ -1,0 +1,507 @@
+//! Map mode: everything that a MIDI device can turn or press is blue. A click
+//! chooses one of them, and the next control that somebody moves belongs to it.
+//! What is joined stands at the left, instead of the browser. This also does
+//! what the controls ask for, in this mode and outside of it.
+const std = @import("std");
+const chrono = @import("clip");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Midi = @import("../midi.zig");
+const Label = @import("../../rack/label.zig");
+const Module = @import("../../rack/module.zig");
+const Remote = Session.Remote;
+const Target = Remote.Target;
+const Link = Remote.Link;
+const Call = Remote.Call;
+const Screen = @import("../screen.zig");
+const style = @import("style.zig");
+const panel = @import("panel.zig");
+const grid = @import("grid.zig");
+const devices = @import("devices.zig");
+const Plugin = Module.Plugin;
+const Area = style.Area;
+const Map = @This();
+
+/// Where the list begins, and how tall its lines are. The chosen one has more.
+const head = 78;
+const line = 34;
+const more = 36;
+/// Commands that have no place on the screen.
+const extra = [_]Target{ .left, .right, .up, .down, .launch };
+
+on: bool = false,
+chosen: ?Target = null,
+/// How far the list is scrolled, how long it is, and whether it should go to
+/// the chosen one.
+under: i32 = 0,
+tall: i32 = 0,
+seek: bool = false,
+/// When a control moved something last. The history keeps it once it rests.
+moved: ?u64 = null,
+/// What the message before was, to tell the second half of a message from a
+/// control of its own.
+ear: struct { last: ?Call = null, key: ?Call = null, key_time: u64 = 0, number: ?Call = null } = .{},
+/// Whose lamps are lit by us.
+lights: u32 = 0,
+
+/// What a click would turn or press, if a device can do the same.
+pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
+    const all = s.strips.items;
+    const to: Target = switch (action) {
+        .play => .play,
+        .record => .record,
+        .tempo => .tempo,
+        .tap => .tap,
+        .follow => .follow,
+        .knob, .learn => |k| .{ .setting = .{ .id = k.id, .index = @intCast(k.index) } },
+        .choice => |c| .{ .setting = .{ .id = c.setting.id, .index = @intCast(c.setting.index) } },
+        .fader => |id| .{ .setting = .{ .id = id, .index = 0 } },
+        .power => |id| .{ .power = id },
+        .cell, .launch => |spot| .{ .clip = .{ .id = all[spot.strip].module.id, .scene = @intCast(spot.scene) } },
+        .stop => |i| .{ .stop = all[i].module.id },
+        .arm => |i| .{ .arm = all[i].module.id },
+        .scene => |i| .{ .scene = @intCast(i) },
+        .stop_all => .stop_all,
+        .seed => .seed,
+        .part => .part,
+        .style => |by| if (by < 0) .earlier else .later,
+        .voice => |i| .{ .lane = @intCast(i) },
+        else => return null,
+    };
+    return if (Remote.sortOf(s, to) == null) null else to;
+}
+pub fn choose(ui: *Ui, to: Target) void {
+    ui.map.chosen = to;
+    ui.map.seek = true;
+    ui.map.ear = .{};
+}
+pub fn flip(ui: *Ui) void {
+    ui.map.on = !ui.map.on;
+    ui.map.chosen = null;
+    ui.map.ear = .{};
+}
+/// Takes the control away from what is chosen. True if it had one.
+pub fn unlink(ui: *Ui, s: *Session) bool {
+    const to = ui.map.chosen orelse return false;
+    if (s.remote.find(to) == null) return false;
+    s.remote.remove(to);
+    return true;
+}
+/// Goes to where a target is.
+pub fn visit(ui: *Ui, s: *Session, to: Target) void {
+    switch (to) {
+        .setting => |x| open(ui, s, x.id),
+        .power => |id| open(ui, s, id),
+        .clip => |x| if (stripOf(s, x.id)) |i| {
+            ui.master = false;
+            s.show(.{ .strip = i, .scene = x.scene });
+            if (ui.view == .grid) grid.reveal(ui, s);
+        },
+        .stop, .arm => |id| if (stripOf(s, id)) |i| ui.select(s, i),
+        .scene => |i| {
+            s.show(.{ .strip = s.open.strip, .scene = i });
+            if (ui.view == .grid) grid.reveal(ui, s);
+        },
+        .seed, .part, .earlier, .later, .lane => ui.tab = .clip,
+        else => {},
+    }
+}
+/// Opens the track of a module, and shows its panel. The mixer has its own.
+fn open(ui: *Ui, s: *Session, id: u32) void {
+    const m = s.patch.find(id) orelse return;
+    const home = if (m.parent != 0) m.parent else id;
+    const i = s.stripOf(home) orelse s.strips.items.len;
+    if (i != devices.strip(ui, s)) ui.select(s, i);
+    if (m.kind == .channel or m.kind == .out) return;
+    ui.low = true;
+    ui.show(s, home);
+    const pads = s.patch.find(home).?;
+    if (pads != m) pads.chosen = m.pad;
+}
+fn stripOf(s: *const Session, id: u32) ?usize {
+    for (s.strips.items, 0..) |*x, i| if (x.module.id == id) return i;
+    return null;
+}
+
+/// Which way comes next, of those that make sense for this kind of control.
+pub fn nextWay(s: *const Session, l: *Link) void {
+    const sort = Remote.sortOf(s, l.to) orelse return;
+    const all: []const Remote.Way = switch (l.from.kind) {
+        .control => if (sort == .onoff) &.{ .toggle, .absolute } else &.{ .absolute, .toggle, .relative },
+        .note => &.{ .toggle, .absolute },
+        .program => &.{.toggle},
+        .bend, .pressure => &.{ .absolute, .toggle },
+    };
+    const now = std.mem.findScalar(Remote.Way, all, l.way) orelse all.len - 1;
+    l.way = all[(now + 1) % all.len];
+}
+fn wayName(l: *const Link, sort: Remote.Sort) []const u8 {
+    if (sort == .onoff) return if (l.way == .absolute) "HOLD" else if (l.way == .toggle) "SWITCH" else "ENDLESS";
+    return switch (l.way) {
+        .absolute => if (l.from.kind == .note) "HOW HARD" else "KNOB",
+        .toggle => if (sort == .choice) "NEXT ONE" else "SWITCH",
+        .relative => "ENDLESS",
+    };
+}
+
+/// Whether a message is meant for a link. While its own device is not there,
+/// any other one will do.
+fn fits(m: *const Midi, l: *const Link, c: *const Call) bool {
+    const f = &l.from;
+    if (f.kind != c.kind or f.channel != c.channel or f.number != c.number) return false;
+    return (m.find(.in, &f.device) orelse c.port) == c.port;
+}
+/// Does what devices ask for. True if there was anything.
+pub fn hear(ui: *Ui, s: *Session) bool {
+    const m = ui.midi orelse return false;
+    var any = false;
+    while (m.calls.pop()) |c| {
+        any = true;
+        if (ui.map.on and ui.map.chosen != null) learn(ui, s, m, &c) else obey(ui, s, m, &c);
+    }
+    return any;
+}
+fn learn(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
+    const to = ui.map.chosen.?;
+    const sort = Remote.sortOf(s, to) orelse return;
+    if (ui.map.passes(c)) return;
+    const l = s.remote.join(s.engine.alloc, .{ .device = m.slots.getPtr(.in).items[c.port].name, .channel = c.channel, .kind = c.kind, .number = c.number }, to, sort) catch |e| return ui.say(e);
+    l.sense(c);
+    ui.map.seek = true;
+    ui.map.moved = Midi.now();
+}
+/// Whether a message is only part of another one, or the end of one.
+fn passes(x: *Map, c: *const Call) bool {
+    const ear = &x.ear;
+    const since = struct {
+        fn f(then: u64, now: *const Call) f64 {
+            return @as(f64, @floatFromInt(now.time -| then)) / Midi.second();
+        }
+    }.f;
+    const near = struct {
+        fn f(a: ?Call, b: *const Call, within: f64) bool {
+            const y = a orelse return false;
+            return y.port == b.port and y.channel == b.channel and since(y.time, b) < within;
+        }
+    }.f;
+    defer ear.last = c.*;
+    switch (c.kind) {
+        .note => {
+            ear.key_time = c.time;
+            ear.key = if (c.value > 0) c.* else null;
+        },
+        // A key that is held is also pressed.
+        .pressure => if (ear.key != null or since(ear.key_time, c) < 0.3) return true,
+        .control => {
+            // The finer half of a knob that speaks twice.
+            if (c.number >= 32 and c.number < 64 and near(ear.last, c, 0.01) and ear.last.?.kind == .control and ear.last.?.number == c.number - 32) return true;
+            // First the number of a knob, and then where it is.
+            if (c.number >= 98 and c.number <= 101) {
+                ear.number = c.*;
+                return true;
+            }
+            if ((c.number == 6 or c.number == 38) and near(ear.number, c, 0.05)) return true;
+        },
+        else => {},
+    }
+    // Something was let go of.
+    return c.value == 0;
+}
+fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
+    for (0..s.remote.links.items.len) |i| {
+        const l = &s.remote.links.items[i];
+        if (!fits(m, l, c)) continue;
+        const sort = Remote.sortOf(s, l.to) orelse continue;
+        ui.map.moved = Midi.now();
+        const deed = Remote.read(l, c, sort, Remote.current(s, l.to), m.takeover);
+        // The control shows this by itself, or it has switched off its lamp.
+        l.lit = if (sort == .knob and l.way == .absolute and c.kind != .note) @intCast(c.value >> @as(u3, if (c.kind == .bend) 7 else 0)) else null;
+        l.turned = c.time;
+        switch (deed) {
+            .nothing => {},
+            .press => press(ui, s, l.to, c),
+            .on => |to| turn(ui, s, l.to, to),
+            .set => |v| Remote.place(s, l, v),
+            .by => |n| Remote.turn(s, l, n),
+        }
+    }
+}
+fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
+    switch (to) {
+        .clip => |x| if (stripOf(s, x.id)) |i| ui.say(s.press(.{ .strip = i, .scene = x.scene })),
+        .stop => |id| if (stripOf(s, id)) |i| s.stop(i),
+        .stop_all => s.stopAll(),
+        .scene => |i| ui.fire(s, i),
+        .tap => s.tap(@as(f64, @floatFromInt(c.time)) / Midi.second()),
+        .seed => s.newSeed(),
+        .part => s.nextPart(),
+        .earlier => s.nextStyle(-1),
+        .later => s.nextStyle(1),
+        .left => ui.step(s, -1, 0),
+        .right => ui.step(s, 1, 0),
+        .up => ui.step(s, 0, -1),
+        .down => ui.step(s, 0, 1),
+        .launch => ui.say(s.press(s.open)),
+        else => {},
+    }
+}
+fn turn(ui: *Ui, s: *Session, to: Target, want: bool) void {
+    if ((Remote.current(s, to) >= 0.5) == want) return;
+    switch (to) {
+        .play => s.toggle(),
+        .record => ui.say(s.record()),
+        .follow => ui.follow(s),
+        .lane => |i| s.toggleLane(i),
+        .arm => |id| if (stripOf(s, id)) |i| ui.arm(s, i),
+        .power => |id| if (s.patch.find(id)) |m| m.off.store(!want, .monotonic),
+        .setting => Remote.put(s, to, @floatFromInt(@intFromBool(want))),
+        else => {},
+    }
+}
+
+/// Called again and again: tells the MIDI thread which messages belong here, and
+/// lights the lamps of the devices.
+pub fn tick(ui: *Ui, s: *Session, m: *Midi) void {
+    m.learning.store(ui.map.on and ui.map.chosen != null, .monotonic);
+    var taken: [Midi.most][16][Remote.words]u64 = @splat(@splat(@splat(0)));
+    for (s.remote.links.items) |*l| {
+        const k = (Call{ .kind = l.from.kind, .number = l.from.number, .value = 0 }).key();
+        const own = m.find(.in, &l.from.device);
+        for (m.slots.getPtr(.in).slice(), 0..) |*x, port| {
+            if (x.endpoint == 0 or !x.use.remote or own != null and own.? != port) continue;
+            taken[port][l.from.channel][k / 64] |= @as(u64, 1) << @intCast(k % 64);
+        }
+    }
+    for (&taken, &m.taken) |*from, *to| for (from, to) |*a, *b| for (a, b) |v, *x| if (x.load(.monotonic) != v) x.store(v, .monotonic);
+    shine(ui, s, m);
+    const rests = if (ui.map.moved) |t| @as(f64, @floatFromInt(Midi.now() -| t)) > 0.5 * Midi.second() else false;
+    if (!rests or ui.drag != .none) return;
+    ui.map.moved = null;
+    ui.mark(s);
+}
+fn shine(ui: *Ui, s: *Session, m: *Midi) void {
+    var there: u32 = 0;
+    for (m.slots.getPtr(.out).slice(), 0..) |*x, i| if (x.endpoint != 0 and x.use.remote) {
+        there |= @as(u32, 1) << @intCast(i);
+    };
+    // One that was away does not know anything any more.
+    if (there & ~ui.map.lights != 0) for (s.remote.links.items) |*l| {
+        l.lit = null;
+    };
+    ui.map.lights = there;
+    if (there == 0) return;
+    for (s.remote.links.items) |*l| {
+        const out = m.find(.out, &l.from.device) orelse continue;
+        // Nothing pulls at a fader that somebody holds.
+        if (l.lit != null and @as(f64, @floatFromInt(Midi.now() -| l.turned)) < 0.4 * Midi.second()) continue;
+        const v = Remote.lamp(s, l, ui.beats);
+        if (l.lit == v) continue;
+        // What does not fit into the queue comes the next time.
+        if (m.light(out, Remote.message(&l.from, v))) l.lit = v;
+    }
+}
+
+/// What a target is called.
+pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
+    return switch (to) {
+        .setting => |x| blk: {
+            const m = s.patch.find(x.id) orelse break :blk "";
+            if (m.kind == .plugin and x.index >= Plugin.first_knob) if (m.state.plugin.knobName(x.index - Plugin.first_knob)) |name| break :blk style.print(buf, "{s}", .{style.fit(name, 30)});
+            break :blk Module.describe(m.kind).params[x.index].name;
+        },
+        .power => "On and off",
+        .clip => |x| style.print(buf, "Clip in scene {d}", .{@as(u32, x.scene) + 1}),
+        .stop => "Stop",
+        .arm => "Arm",
+        .scene => |i| style.print(buf, "Scene {d}", .{@as(u32, i) + 1}),
+        .stop_all => "Stop all",
+        .play => "Play",
+        .record => "Record",
+        .tempo => "Tempo",
+        .tap => "Tap",
+        .follow => "External clock",
+        .seed => "New seed",
+        .part => "Next part",
+        .earlier => "Style before",
+        .later => "Next style",
+        .lane => |i| style.print(buf, "{s} on and off", .{chrono.Pattern.names[i]}),
+        .left => "Track to the left",
+        .right => "Track to the right",
+        .up => "Scene above",
+        .down => "Scene below",
+        .launch => "Launch",
+    };
+}
+/// And where it is.
+pub fn placeOf(s: *const Session, to: Target, buf: *[96]u8) []const u8 {
+    var room: [Label.room + 8]u8 = undefined;
+    return switch (to) {
+        .setting => |x| moduleName(s, x.id, buf),
+        .power => |id| moduleName(s, id, buf),
+        .clip => |x| if (stripOf(s, x.id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
+        .stop, .arm => |id| if (stripOf(s, id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
+        .seed, .part, .earlier, .later, .lane, .launch => "The open clip",
+        .scene, .stop_all, .left, .right, .up, .down => "The grid",
+        else => "The song",
+    };
+}
+fn moduleName(s: *const Session, id: u32, buf: *[96]u8) []const u8 {
+    const m = s.patch.find(id) orelse return "";
+    var room: [Label.room + 8]u8 = undefined;
+    const track = if (s.stripOf(if (m.parent != 0) m.parent else id)) |i| s.title(i, &room) else "Master";
+    if (m.parent != 0) return style.print(buf, "{s} · pad {d} · {s}", .{ style.fit(track, 14), @as(u32, m.pad) + 1, style.fit(panel.padName(m), 12) });
+    if (m.kind == .channel) return style.print(buf, "{s}", .{style.fit(track, 24)});
+    return style.print(buf, "{s} · {s}", .{ style.fit(track, 16), style.fit(m.title(), 16) });
+}
+/// A share of the way, in the words of the target.
+fn valueOf(s: *const Session, to: Target, share: f32, buf: *[16]u8) []const u8 {
+    switch (to) {
+        .setting => |x| {
+            const m = s.patch.find(x.id) orelse return "";
+            const p = &Module.describe(m.kind).params[x.index];
+            const v = Remote.valueAt(m, x.index, share);
+            if (p.labels) |all| return all[@intCast(v)];
+            if (m.kind == .plugin and x.index >= Plugin.first_knob) return panel.actual(m.state.plugin, x.index - Plugin.first_knob, v, buf);
+            return if (Remote.fades(m, x.index)) style.decibels(v, buf) else panel.shown(p, v, buf);
+        },
+        .tempo => return style.print(buf, "{d}", .{Remote.tempoAt(share)}),
+        else => return "",
+    }
+}
+
+/// The list of everything that is joined.
+pub fn list(ui: *Ui, s: *const Session) void {
+    const g = &ui.screen;
+    const x = &ui.map;
+    const a = ui.areas().side;
+    const w = a.w - 1;
+    g.rect(a.x, a.y, a.w, a.h, style.deep);
+    g.rect(a.x + w, a.y, 1, a.h, style.edge);
+    g.text(.body, a.x + 10, a.y + 9, style.audio, "MIDI MAP");
+    ui.small(a.x + w - 52, a.y + 6, 44, 22, "DONE", style.audio, false, .map);
+    // What to do next.
+    var buf: [64]u8 = undefined;
+    const joined = if (x.chosen) |to| s.remote.find(to) != null else false;
+    const says: [2][]const u8 = if (x.chosen) |to| .{ nameOf(s, to, &buf), if (joined) "Another control takes its place." else "Now move a knob or press a key." } else .{ "Click something blue,", "then move a knob or press a key." };
+    g.rect(a.x + 8, a.y + 34, w - 16, 38, style.panel);
+    if (x.chosen != null) g.frame(a.x + 8, a.y + 34, w - 16, 38, style.audio);
+    g.text(.body, a.x + 15, a.y + 38, style.bright, style.fit(says[0], style.body(w - 30)));
+    g.text(.small, a.x + 15, a.y + 55, style.dim, says[1]);
+    const area = Area{ .x = a.x, .y = a.y + head, .w = w, .h = a.h - head };
+    x.under = std.math.clamp(x.under, 0, @max(0, x.tall - area.h));
+    ui.within(area);
+    defer ui.whole();
+    var y = area.y - x.under;
+    for (s.remote.links.items) |*l| {
+        const this = x.chosen != null and std.meta.eql(l.to, x.chosen.?);
+        const long: i32 = if (this and settles(s, l) != null) line + more else line;
+        if (this and x.seek) {
+            const at = y + x.under - area.y;
+            if (at < x.under) x.under = at else if (at + long > x.under + area.h) x.under = at + long - area.h;
+        }
+        if (y + long > area.y and y < area.y + area.h) row(ui, s, l, .{ .x = area.x, .y = y, .w = w, .h = long }, this);
+        y += long + 2;
+    }
+    x.seek = false;
+    if (s.remote.links.items.len > 0) y += 8;
+    g.text(.small, area.x + 10, y, style.dim, "NOT ON THE SCREEN");
+    y += 18;
+    for (extra) |to| if (s.remote.find(to) == null) {
+        const this = x.chosen != null and std.meta.eql(to, x.chosen.?);
+        g.rect(area.x + 8, y, w - 16, 18, if (this) style.raised else style.panel);
+        if (this) g.frame(area.x + 8, y, w - 16, 18, style.audio);
+        g.text(.body, area.x + 15, y + 2, if (this) style.bright else style.dim, nameOf(s, to, &buf));
+        ui.hit(area.x + 8, y, w - 16, 18, .{ .link = to });
+        y += 20;
+    };
+    x.tall = y + x.under - area.y + 4;
+    if (x.tall > area.h) {
+        const long = @max(20, @divTrunc(area.h * area.h, x.tall));
+        g.rect(area.x + w - 4, area.y + @divTrunc((area.h - long) * x.under, x.tall - area.h), 3, long, style.edge);
+    }
+}
+/// What can be set about a link, if anything can.
+fn settles(s: *const Session, l: *const Link) ?Remote.Sort {
+    const sort = Remote.sortOf(s, l.to) orelse return null;
+    return if (sort == .button) null else sort;
+}
+fn row(ui: *Ui, s: *const Session, l: *const Link, a: Area, chosen: bool) void {
+    const g = &ui.screen;
+    var buf: [96]u8 = undefined;
+    var name: [64]u8 = undefined;
+    var little: [16]u8 = undefined;
+    g.rect(a.x + 8, a.y, a.w - 16, a.h, if (chosen) style.raised else style.panel);
+    if (chosen) g.frame(a.x + 8, a.y, a.w - 16, a.h, style.audio);
+    ui.hit(a.x + 8, a.y, a.w - 16, a.h, .{ .link = l.to });
+    const right = a.x + a.w - 14;
+    g.center(.body, right - 6, a.y + 10, style.dim, "×", 0);
+    ui.hit(right - 16, a.y, 22, 20, .{ .unlink = l.to });
+    const from = l.from.text(&little);
+    const wide = Screen.measure(.small, from, 0);
+    g.text(.small, right - 20 - wide, a.y + 4, style.cv, from);
+    g.text(.body, a.x + 15, a.y + 3, style.bright, style.fit(nameOf(s, l.to, &name), style.body(right - 26 - wide - a.x - 15)));
+    const there = if (ui.midi) |m| m.find(.in, &l.from.device) != null else false;
+    const channel = style.print(&little, "ch {d}", .{@as(u32, l.from.channel) + 1});
+    g.text(.small, right - Screen.measure(.small, channel, 0), a.y + 19, if (there) style.dim else style.red, channel);
+    g.text(.small, a.x + 15, a.y + 19, style.dim, style.fit(placeOf(s, l.to, &buf), style.small(right - 40 - a.x - 15)));
+    if (!chosen) return;
+    const sort = settles(s, l) orelse return;
+    const y = a.y + line;
+    if ((sort == .knob or sort == .choice and l.way != .toggle)) for ([_]bool{ false, true }, [_][]const u8{ "MIN", "MAX" }, [_]i32{ 0, 70 }) |high, label, dx| {
+        const v = if (high) l.high else l.low;
+        const held = ui.drag == .knob and ui.drag.knob.what == .bound and ui.drag.knob.what.bound.high == high;
+        g.text(.small, a.x + 15 + dx, y - 1, style.dim, label);
+        g.rect(a.x + 15 + dx, y + 11, 64, 18, style.deep);
+        g.rect(a.x + 15 + dx, y + 27, @intFromFloat(64 * v), 2, style.audio);
+        g.center(.small, a.x + 47 + dx, y + 19, if (held) 0xffffff else style.bright, style.fit(valueOf(s, l.to, v, &little), 10), 0);
+        ui.hit(a.x + 15 + dx, y, 64, 30, .{ .bound = .{ .to = l.to, .high = high } });
+    };
+    ui.small(a.x + 155, y + 11, 62, 18, wayName(l, sort), style.audio, false, .{ .way = l.to });
+}
+
+/// Everything that can be joined is blue, and says with what it is.
+pub fn draw(ui: *Ui, s: *const Session) void {
+    const g = &ui.screen;
+    const Spot = struct { at: Area, to: Target };
+    var spots: [1500]Spot = undefined;
+    var n: usize = 0;
+    for (ui.hits[0..ui.count]) |*h| {
+        const to = targetOf(s, h.action) orelse continue;
+        // Its parts lie side by side, or one on the other.
+        const old = for (0..@min(n, 3)) |k| {
+            const x = &spots[n - 1 - k];
+            if (std.meta.eql(x.to, to) and h.at.x <= x.at.x + x.at.w and h.at.y <= x.at.y + x.at.h and x.at.x <= h.at.x + h.at.w and x.at.y <= h.at.y + h.at.h) break x;
+        } else null;
+        if (old) |x| {
+            const right = @max(x.at.x + x.at.w, h.at.x + h.at.w);
+            const bottom = @max(x.at.y + x.at.h, h.at.y + h.at.h);
+            x.at.x = @min(x.at.x, h.at.x);
+            x.at.y = @min(x.at.y, h.at.y);
+            x.at.w = right - x.at.x;
+            x.at.h = bottom - x.at.y;
+        } else if (n < spots.len) {
+            spots[n] = .{ .at = h.at, .to = to };
+            n += 1;
+        }
+    }
+    for (spots[0..n]) |*x| {
+        const a = x.at;
+        const l = s.remote.find(x.to);
+        g.tint(a.x + 1, a.y + 1, a.w - 2, a.h - 2, style.audio, if (l == null) 60 else 110);
+        if (ui.map.chosen != null and std.meta.eql(x.to, ui.map.chosen.?)) for (0..2) |k| {
+            const i: i32 = @intCast(k);
+            g.frame(a.x + i, a.y + i, a.w - 2 * i, a.h - 2 * i, style.bright);
+        };
+        const from = if (l) |y| &y.from else continue;
+        var buf: [16]u8 = undefined;
+        const text = from.text(&buf);
+        // On a small button the number has to do.
+        const says = if (from.kind == .control and Screen.measure(.small, text, 0) > a.w + 2) text[2..] else text;
+        const w = Screen.measure(.small, says, 0) + 6;
+        // Where there is a name as well, both can be read.
+        const x0 = if (a.w > 80) a.x + a.w - w - 4 else a.x + @divTrunc(a.w - w, 2);
+        const y0 = a.y + @divTrunc(a.h - 13, 2);
+        g.rect(x0, y0, w, 13, style.back);
+        g.text(.small, x0 + 3, y0, style.cv, says);
+    }
+}

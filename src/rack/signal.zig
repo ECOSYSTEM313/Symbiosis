@@ -23,6 +23,7 @@ pub const Type = enum {
 };
 pub const Note = midi.Note;
 pub const Notes = midi.Notes;
+pub const Turn = midi.Turn;
 pub fn Poly(comptime T: type) type {
     return struct { voices: usize = 1, data: [voices][block]T };
 }
@@ -53,16 +54,28 @@ pub const Signal = union(Type) {
         };
     }
 };
+/// So many devices can play at once. After them comes the computer itself, with
+/// its keyboard and its mouse.
+pub const devices = 32;
+pub const computer = devices;
+pub const ports = devices + 1;
+/// A wheel, a lever or a knob of a device, and where it is now.
+pub const Move = struct { number: u8, value: f32, pitch: ?u7 = null };
 /// A key played on a MIDI device.
 pub const Live = struct {
     frame: u32,
-    on: bool,
-    pitch: u7,
-    velocity: u7,
+    on: bool = false,
+    pitch: u7 = 0,
+    velocity: u7 = 0,
     /// Frames from the moment it was played to the moment it is heard.
     late: f32 = 0,
     /// Only to be heard. Nobody records it.
     trial: bool = false,
+    /// Where it came from.
+    port: u8 = computer,
+    channel: u4 = 0,
+    /// If it was no key at all.
+    move: ?Move = null,
 };
 /// Channels of the audio input. A device may have more, but nobody hears them.
 pub const inputs = 4;

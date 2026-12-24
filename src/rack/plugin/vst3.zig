@@ -3,6 +3,7 @@
 //! the sound, and the other one knows the settings and draws the window.
 const std = @import("std");
 const sig = @import("../signal.zig");
+const midi = @import("midi");
 const abi = @import("vst3_abi.zig");
 const common = @import("common.zig");
 const Label = @import("../label.zig");
@@ -72,6 +73,8 @@ name: Label = .{},
 hears: bool = false,
 ins: u32 = 0,
 values: common.Values = .{},
+/// The setting that each wheel moves, or `nobody`. The format has no other way.
+wheels: [midi.numbers]Atomic(u32) = @splat(.init(nobody)),
 parameters: []const Parameter = &.{},
 inputs: []abi.Audio = &.{},
 outputs: []abi.Audio = &.{},
@@ -101,6 +104,7 @@ editing: Atomic(bool) = .init(false),
 reports: Ring(Move, 1024) = .{},
 wants_restart: Atomic(bool) = .init(false),
 wants_values: Atomic(bool) = .init(false),
+wants_wheels: Atomic(bool) = .init(false),
 // Main thread.
 main: std.Thread.Id,
 /// It is being activated, so what it asks for on the way just happens.
@@ -112,6 +116,7 @@ view: ?*Object = null,
 frame: ?common.Frame = null,
 
 const Move = struct { id: u32, value: f64 };
+const nobody = 0xffffffff;
 
 /// Main thread, like everything here that does not say otherwise.
 pub fn open(alloc: std.mem.Allocator, id: Id, path: []const u8, desk: *Desk) !*Vst3 {
@@ -292,7 +297,19 @@ pub fn survey(x: *Vst3) ![]Parameter {
     const all = try out.toOwnedSlice(x.alloc);
     x.parameters = all;
     x.refresh();
+    x.assign();
     return all;
+}
+/// Asks which wheel moves what.
+fn assign(x: *Vst3) void {
+    const c = x.controller orelse return;
+    const map = c.query(abi.mapping);
+    defer if (map) |m| m.release();
+    for (&x.wheels, 0..) |*w, i| {
+        var id: u32 = nobody;
+        const found = if (map) |m| m.call(3, fn (*Object, i32, i16, i16, *u32) callconv(.c) Result)(m, 0, 0, @intCast(i), &id) == ok else false;
+        w.store(if (found) id else nobody, .monotonic);
+    }
 }
 fn labelOf(w: *const abi.Wide) Label {
     var buf: [512]u8 = undefined;
@@ -332,6 +349,22 @@ pub fn note(x: *Vst3, on: bool, pitch: u7, velocity: u7, time: u32) void {
     if (k.count == k.all.len) return;
     k.all[k.count] = .{ .offset = @intCast(time), .kind = @intFromBool(!on), .data = if (on) .{ .on = .{ .pitch = pitch, .velocity = @as(f32, @floatFromInt(@max(1, velocity))) / 127 } } else .{ .off = .{ .pitch = pitch } } };
     k.count += 1;
+}
+pub fn bend(x: *Vst3, t: *const sig.Turn, time: u32) void {
+    if (t.pitch) |pitch| {
+        const k = &x.keys;
+        if (k.count == k.all.len) return;
+        k.all[k.count] = .{ .offset = @intCast(time), .kind = 3, .data = .{ .pressure = .{ .pitch = pitch, .value = t.value } } };
+        k.count += 1;
+        return;
+    }
+    const id = x.wheels[t.number].load(.monotonic);
+    if (id == nobody) return;
+    const v: f64 = if (t.number == midi.bend) (@as(f64, t.value) + 1) / 2 else t.value;
+    if (!x.moves.put(id, v)) return;
+    x.values.hear(id, v);
+    // The other half hears about it too.
+    _ = x.reports.push(.{ .id = id, .value = v });
 }
 /// Audio thread. False if nothing came out.
 pub fn run(x: *Vst3, frames: usize) bool {
@@ -404,6 +437,7 @@ pub fn sided(x: *const Vst3) bool {
 pub fn tick(x: *Vst3) bool {
     while (x.reports.pop()) |r| x.show(r.id, r.value);
     if (x.wants_values.swap(false, .acq_rel)) x.refresh();
+    if (x.wants_wheels.swap(false, .acq_rel)) x.assign();
     return x.wants_restart.load(.acquire);
 }
 /// Both halves: how long the first one is, and then one after the other.
@@ -858,6 +892,7 @@ fn restartAs(o: *Object, flags: i32) callconv(.c) Result {
     // Other busses, another latency, or everything.
     if (!now and flags & (1 << 0 | 1 << 1 | 1 << 3) != 0) x.wants_restart.store(true, .release);
     if (flags & (1 << 0 | 1 << 2) != 0) x.wants_values.store(true, .release);
+    if (flags & (1 << 0 | 1 << 5) != 0) x.wants_wheels.store(true, .release);
     return ok;
 }
 const frame_table = abi.table(.{ asks(&.{abi.frame}), one, one, resize });

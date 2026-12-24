@@ -196,7 +196,7 @@ pub fn start(s: *Session, spot: Session.Spot) !void {
     errdefer sound.release();
     const c = try alloc.create(Session.Slot);
     s.last_clip += 1;
-    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .sound = sound, .record = true, .warp = .beats, .tempo = 100 * s.engine.tempo.load(.monotonic) } } };
+    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .sound = sound, .record = true, .warp = .beats, .tempo = @intFromFloat(@round(100 * s.engine.speed())) } } };
     sound.refs += 1;
     x.module.refs += 1;
     r.takes.appendAssumeCapacity(.{ .module = x.module, .id = s.last_clip, .sound = sound, .file = file });

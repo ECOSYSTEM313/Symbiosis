@@ -341,8 +341,11 @@ fn open(t: *Tape, ctx: *const sig.Context, this: i64, frame: usize) void {
 fn tune(t: *Tape, ctx: *const sig.Context) void {
     const c = t.exchange.current();
     const s = c.sound orelse return;
-    t.drift = c.pace(ctx.tempo) * ctx.increment;
-    t.speed = if (c.warp == .off or c.warp == .repitch) t.drift else s.rate / ctx.rate * c.pitch();
+    const own = s.rate / ctx.rate * c.pitch();
+    // Without warping, a sound does not care about the song, not even while that
+    // catches up with another device.
+    t.drift = if (c.warp == .off) own else c.pace(ctx.tempo) * ctx.increment;
+    t.speed = if (c.warp == .repitch) t.drift else own;
     // Rounding must not keep a sound from passing through as it is.
     if (@abs(t.speed - 1) < 1e-9) t.speed = 1;
     if (@abs(t.drift - 1) < 1e-9) t.drift = 1;

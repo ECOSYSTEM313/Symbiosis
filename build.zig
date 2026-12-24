@@ -78,7 +78,7 @@ pub fn build(b: *std.Build) void {
     }.f;
     share(b, sound, synth, 4);
     share(b, sound, drums, 4);
-    share(b, quick, app, 8);
+    share(b, quick, app, 10);
     const effects = b.step("test-fx", "Test the effects");
     share(b, effects, fx, 4);
     const circuits = b.step("test-analog", "Test the circuit models");

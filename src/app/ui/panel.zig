@@ -6,6 +6,7 @@ const Session = @import("../session.zig");
 const Recorder = @import("../recorder.zig");
 const Module = @import("../../rack/module.zig");
 const Drum = @import("../../rack/drum.zig");
+const chrono = @import("clip");
 const drums = @import("drums");
 const style = @import("style.zig");
 const Plugin = Module.Plugin;
@@ -81,6 +82,24 @@ pub fn input(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
     g.rect(x + 52, y + 2 * line + 16, 44, 6, style.back);
     g.rect(x + 52, y + 2 * line + 16, lit, 6, if (loud > 0.98) style.red else style.teal);
 }
+/// Which MIDI device plays a track, on which channel, and the lane that it plays.
+pub const ears_w = 3 * unit;
+pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
+    const strip = &s.strips.items[i];
+    const from = &strip.source;
+    var buf: [8]u8 = undefined;
+    var upper: [16]u8 = undefined;
+    // A device that is not there is still remembered.
+    pick(ui, x, y, ears_w, "FROM", Session.Ears.name(from), if (Session.Ears.there(s, from)) style.bright else style.red);
+    pick(ui, x, y + line, ears_w, "CHANNEL", if (from.channel == 0) "All" else style.print(&buf, "{d}", .{from.channel}), style.bright);
+    pick(ui, x, y + 2 * line, ears_w, "PLAYS", std.ascii.upperString(&upper, chrono.Pattern.names[strip.keys]), style.lanes[strip.keys]);
+    const half = ears_w / 2;
+    for ([_]i32{ -1, 1 }, [_]i32{ x, x + half }) |by, left| {
+        ui.hit(left, y, half, 48, .{ .ear = .{ .strip = i, .by = by } });
+        ui.hit(left, y + line, half, 48, .{ .channel = .{ .strip = i, .by = by } });
+        ui.hit(left, y + 2 * line, half, 48, .{ .keys = by });
+    }
+}
 /// Everything that can be turned on a module, from the top left corner.
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
@@ -118,13 +137,17 @@ pub fn knob(ui: *Ui, x: i32, y: i32, name: []const u8, ink: u32, from: f32, valu
 }
 /// A name above a word between two arrows. The caller says what they do.
 pub fn choice(ui: *Ui, x: i32, y: i32, name: []const u8, word: []const u8) void {
+    pick(ui, x, y, 2 * unit, name, word, style.bright);
+}
+fn pick(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, word: []const u8, ink: u32) void {
     const g = &ui.screen;
-    g.center(.small, x + unit, y + 7, style.dim, name, 0);
-    g.rect(x + 4, y + 17, 2 * unit - 8, 22, style.deep);
-    g.frame(x + 4, y + 17, 2 * unit - 8, 22, style.edge);
-    g.center(.small, x + unit, y + 28, style.bright, fit(word, 11), 0);
+    const mid = x + @divTrunc(w, 2);
+    g.center(.small, mid, y + 7, style.dim, name, 0);
+    g.rect(x + 4, y + 17, w - 8, 22, style.deep);
+    g.frame(x + 4, y + 17, w - 8, 22, style.edge);
+    g.center(.small, mid, y + 28, ink, fit(word, style.small(w - 34)), 0);
     g.center(.small, x + 10, y + 28, style.dim, "←", 0);
-    g.center(.small, x + 2 * unit - 10, y + 28, style.dim, "→", 0);
+    g.center(.small, x + w - 10, y + 28, style.dim, "→", 0);
 }
 pub fn shown(p: *const Module.Param, v: i32, buf: *[16]u8) []const u8 {
     if (p.digits == 0) return style.print(buf, "{d}", .{v});
@@ -132,7 +155,7 @@ pub fn shown(p: *const Module.Param, v: i32, buf: *[16]u8) []const u8 {
     return style.print(buf, "{d:.[1]}", .{ x, @as(usize, p.digits) });
 }
 /// A setting of a plug-in in its own words, or else in its own numbers.
-fn actual(p: *const Plugin, k: usize, position: i32, buf: *[16]u8) []const u8 {
+pub fn actual(p: *const Plugin, k: usize, position: i32, buf: *[16]u8) []const u8 {
     const words = p.says(k, position);
     if (words.len > 0) return style.print(buf, "{s}", .{fit(words.text(), 8)});
     const v = p.shown(k, position) orelse return "";

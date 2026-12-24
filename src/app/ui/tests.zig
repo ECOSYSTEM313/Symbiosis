@@ -14,6 +14,8 @@ const Track = @import("../../rack/track.zig");
 const Patch = @import("../../rack/patch.zig");
 const Drum = @import("../../rack/drum.zig");
 const Pair = @import("../../rack/signal.zig").Pair;
+const Desk = @import("map_tests.zig").Desk;
+const Midi = @import("../midi.zig");
 const Browser = Ui.Browser;
 const Plugin = Module.Plugin;
 const Action = Ui.Action;
@@ -24,10 +26,10 @@ const equal = std.testing.expectEqual;
 const expect = std.testing.expect;
 const same = std.testing.expectEqualStrings;
 
-const Test = struct {
+pub const Test = struct {
     s: *Session,
     ui: *Ui,
-    fn init() !Test {
+    pub fn init() !Test {
         const s = try Session.create(std.testing.allocator, 48000);
         errdefer s.destroy();
         const ui = try std.testing.allocator.create(Ui);
@@ -36,13 +38,13 @@ const Test = struct {
         try s.history.mark(s);
         return .{ .s = s, .ui = ui };
     }
-    fn deinit(t: Test) void {
+    pub fn deinit(t: Test) void {
         t.ui.deinit(t.s);
         std.testing.allocator.destroy(t.ui);
         t.s.destroy();
     }
     /// A place where an action answers.
-    fn spot(t: Test, action: Action) ![2]i32 {
+    pub fn spot(t: Test, action: Action) ![2]i32 {
         t.ui.draw(t.s);
         for (t.ui.hits[0..t.ui.count]) |*h| if (std.meta.eql(h.action, action)) {
             const x = h.at.x + @divTrunc(h.at.w, 2);
@@ -53,20 +55,20 @@ const Test = struct {
         };
         return error.NotOnScreen;
     }
-    fn gone(t: Test, action: Action) !void {
+    pub fn gone(t: Test, action: Action) !void {
         try std.testing.expectError(error.NotOnScreen, t.spot(action));
     }
-    fn press(t: Test, action: Action, clicks: usize) !void {
+    pub fn press(t: Test, action: Action, clicks: usize) !void {
         const p = try t.spot(action);
         for (1..clicks + 1) |n| {
             t.ui.down(t.s, p[0], p[1], n);
             t.ui.up(t.s, p[0], p[1]);
         }
     }
-    fn click(t: Test, action: Action) !void {
+    pub fn click(t: Test, action: Action) !void {
         try t.press(action, 1);
     }
-    fn drag(t: Test, a: [2]i32, b: [2]i32) void {
+    pub fn drag(t: Test, a: [2]i32, b: [2]i32) void {
         t.ui.down(t.s, a[0], a[1], 1);
         t.ui.move(t.s, b[0], b[1]);
         t.ui.draw(t.s);
@@ -703,14 +705,14 @@ test "clips are created and get any length by button and by ruler" {
     t.ui.command(s, .undo);
     try equal(1, s.slot().?.clip.steps);
 }
-const Roll = struct {
+pub const Roll = struct {
     t: Test,
     /// Undo puts another one in its place.
-    fn clip(r: Roll) *Track.Clip {
+    pub fn clip(r: Roll) *Track.Clip {
         return &r.t.s.slot().?.clip;
     }
     /// An empty clip of two bars, and the lane of the bass.
-    fn init() !Roll {
+    pub fn init() !Roll {
         const t = try Test.init();
         errdefer t.deinit();
         try t.s.newClip(.{ .strip = 0, .scene = 3 });
@@ -724,8 +726,8 @@ const Roll = struct {
     fn at(r: Roll, tick: f64, pitch: i32) [2]i32 {
         const ui = r.t.ui;
         ui.draw(r.t.s);
-        const a = Ui.clip.roll(ui, r.t.s);
-        const bottom = a.y + a.h - 42;
+        const a = Ui.notes.shape(ui, r.t.s).field;
+        const bottom = a.y + a.h;
         return .{ @divFloor(Ui.clip.scale(ui, r.t.s).x(tick), 2) + 1, bottom - (pitch - ui.roll.low) * Ui.notes.row - Ui.notes.row / 2 - 1 };
     }
     fn press(r: Roll, p: [2]i32, clicks: usize) void {
@@ -1445,16 +1447,31 @@ test "the window takes any size, and its parts can be put away" {
     try expect(!t.ui.side and !t.ui.low);
 }
 test "whatever is clicked, dragged and typed, the project stays whole" {
+    try gestures(101);
+}
+test "whatever is clicked, dragged and typed, from a second start" {
+    try gestures(102);
+}
+test "whatever is clicked, dragged and typed, from a third start" {
+    try gestures(103);
+}
+test "whatever is clicked, dragged and typed, from a fourth start" {
+    try gestures(104);
+}
+fn gestures(seed: u64) !void {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
-    var prng = std.Random.DefaultPrng.init(101);
+    var prng = std.Random.DefaultPrng.init(seed);
     const r = prng.random();
+    // With two devices, on which somebody plays and turns knobs all the time.
+    const desk = try Desk.init(t);
+    defer desk.deinit();
     t.ui.browser.open = .full;
     t.ui.browser.open.remove(.plugins);
     t.ui.browser.hear = false;
     var n: usize = 0;
-    while (n < 1500) : (n += 1) {
+    while (n < 600) : (n += 1) {
         t.ui.draw(s);
         t.ui.wants = null;
         t.ui.asked = null;
@@ -1497,6 +1514,11 @@ test "whatever is clicked, dragged and typed, the project stays whole" {
             },
         }
         if (t.ui.typing == .search) t.ui.typing = .none;
+        for (0..r.uintLessThan(usize, 4)) |_| {
+            const byte = r.intRangeAtMost(u8, 0x80, 0xff);
+            desk.m.parse(r.uintLessThan(u8, 3), Midi.now(), &.{ if (byte >= 0xf0) byte else byte & 0xf1, r.uintLessThan(u8, 128), r.uintLessThan(u8, 128) });
+        }
+        _ = t.ui.tick(s);
         try expect(s.strips.items.len > 0 and s.open.strip < s.strips.items.len);
         if (n % 60 == 0) {
             var buf: [256]Pair = undefined;

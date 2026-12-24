@@ -16,6 +16,8 @@ const Atomic = std.atomic.Value;
 pub const Kind = enum { effect, instrument, player, small };
 pub const Stage = enum { none, made, active, running, gone };
 pub const Note = struct { at: u64, on: bool, pitch: u8, velocity: f32 = 0 };
+/// What a wheel said, from 0 to 1, or from -1 for the bend.
+pub const Wheel = struct { at: u64, number: u8, value: f64, pitch: ?u8 = null };
 pub const words = [_][]const u8{ "One", "Two", "Three", "Four" };
 pub const size = common.Size{ .w = 300, .h = 200 };
 
@@ -40,6 +42,8 @@ pub const Body = struct {
     moves: usize = 0,
     heard: [4096]Note = undefined,
     count: usize = 0,
+    wheels: [1024]Wheel = undefined,
+    turns: usize = 0,
     last: u64 = 0,
     /// Where GAIN goes by itself in the next block.
     own: ?f32 = null,
@@ -132,6 +136,29 @@ pub const Body = struct {
         if (b.count == b.heard.len) return;
         b.heard[b.count] = .{ .at = at, .on = on, .pitch = @intCast(pitch), .velocity = @floatCast(velocity) };
         b.count += 1;
+    }
+    fn wheel(b: *Body, n: usize, offset: usize, number: u8, value: f64, pitch: ?u8) void {
+        const at = b.frames + offset;
+        b.want(offset < n and at >= b.last, "a wheel out of order");
+        b.want(value <= 1 and value >= @as(f64, if (number == 129) -1 else 0), "a wheel beyond its end");
+        b.last = at;
+        if (b.turns == b.wheels.len) return;
+        b.wheels[b.turns] = .{ .at = at, .number = number, .value = value, .pitch = pitch };
+        b.turns += 1;
+    }
+    fn raw(b: *Body, n: usize, offset: usize, m: [3]u8) void {
+        const v = @as(f64, @floatFromInt(m[2])) / 127;
+        b.want((m[0] | m[1] | m[2]) != 0 and m[0] & 15 == 0 and m[1] < 128 and m[2] < 128, "strange MIDI");
+        switch (m[0]) {
+            0xa0 => b.wheel(n, offset, 128, v, m[1]),
+            0xb0 => b.wheel(n, offset, m[1], v, null),
+            0xd0 => b.wheel(n, offset, 128, @as(f64, @floatFromInt(m[1])) / 127, null),
+            0xe0 => {
+                const wide = @as(f64, @floatFromInt(@as(u16, m[2]) << 7 | m[1])) - 8192;
+                b.wheel(n, offset, 129, if (wide < 0) wide / 8192 else wide / 8191, null);
+            },
+            else => b.wrong("strange MIDI"),
+        }
     }
     const Sound = struct { in: []const [*]const f32 = &.{}, side: []const [*]const f32 = &.{}, out: []const [*]f32 = &.{}, other: []const [*]f32 = &.{} };
     fn end(b: *Body, n: usize, s: Sound) void {
@@ -395,9 +422,25 @@ const Clap = struct {
                 10 => {
                     const m: *const clap.Midi = @alignCast(@fieldParentPtr("header", h));
                     const on = m.data[0] == 0x90;
-                    b.want(b.kind == .small and (on or m.data[0] == 0x80), "MIDI for somebody who knows more");
+                    b.want(b.kind != .player, "MIDI for somebody who does not know it");
+                    if (!on and m.data[0] != 0x80) {
+                        b.raw(n, h.time, m.data);
+                        continue;
+                    }
+                    b.want(b.kind == .small, "MIDI for somebody who knows more");
                     b.note(n, h.time, on, m.data[1], @as(f64, @floatFromInt(m.data[2])) / 127);
                     if (!b.mute) _ = x.out_events.push(x.out_events, &(clap.Midi{ .header = .{ .size = @sizeOf(clap.Midi), .kind = 10, .time = h.time }, .data = .{ m.data[0], m.data[1] + 12, m.data[2] } }).header);
+                },
+                4 => {
+                    const e: *const Host.Expression = @alignCast(@fieldParentPtr("header", h));
+                    b.want(b.kind == .player and h.size == 40 and e.id == -1 and e.port == 0 and e.channel == 0, "a strange expression");
+                    const number: u8 = switch (e.what) {
+                        2 => 129,
+                        3 => 1,
+                        6 => 128,
+                        else => 0,
+                    };
+                    b.wheel(n, h.time, number, if (e.what == 2) e.value / 2 else e.value, if (e.key < 0) null else @intCast(e.key));
                 },
                 else => b.wrong("a strange event"),
             }
@@ -469,7 +512,11 @@ const Clap = struct {
         return @intFromBool(of(p).body.kind != .effect and (input or of(p).body.kind != .small));
     }
     fn noteInfo(p: *const clap.Plugin, _: u32, _: bool, out: *clap.PortInfo) callconv(.c) bool {
-        const dialects: u32 = if (of(p).body.kind == .small) 2 else 3;
+        const dialects: u32 = switch (of(p).body.kind) {
+            .small => 2,
+            .player => 1,
+            else => 3,
+        };
         out.* = .{ .id = 0, .supported = dialects, .preferred = dialects };
         return true;
     }
@@ -581,6 +628,7 @@ const Vst = struct {
     controller: vst.Object = .{ .vt = &controller_table },
     point: vst.Object = .{ .vt = &point_table },
     view: vst.Object = .{ .vt = &view_table },
+    map: vst.Object = .{ .vt = &map_table },
     role: enum { whole, sound, settings },
     refs: Atomic(i32) = .init(1),
     body: ?*Body = null,
@@ -594,6 +642,7 @@ const Vst = struct {
     /// As the half with the window knows them, from 0 to 1.
     gain: f64 = 0.5,
     mode: f64 = 0,
+    bend: f64 = 0.5,
 
     const Result = vst.Result;
     const Object = vst.Object;
@@ -669,7 +718,22 @@ const Vst = struct {
         if (plays and vst.matches(id, vst.processor)) return &v.processor;
         if (sets and (vst.matches(id, vst.controller) or vst.matches(id, vst.unknown))) return &v.controller;
         if (v.role != .whole and vst.matches(id, vst.connection)) return &v.point;
+        if (sets and v.body != null and v.body.?.kind == .instrument and vst.matches(id, vst.mapping)) return &v.map;
         return null;
+    }
+    const map_table = blk: {
+        const F = Face("map");
+        break :blk vst.table(.{ F.query, F.keep, F.drop, assigned });
+    };
+    /// The bend has a setting that nobody sees, and the first wheel turns MODE.
+    fn assigned(_: *Object, bus: i32, channel: i16, number: i16, out: *u32) callconv(.c) Result {
+        if (bus != 0 or channel != 0) return vst.no;
+        out.* = switch (number) {
+            1 => 101,
+            129 => 102,
+            else => return vst.no,
+        };
+        return vst.ok;
     }
     /// The half with the settings of a body.
     fn half(b: *Body) *Vst {
@@ -904,6 +968,11 @@ const Vst = struct {
             var at: i32 = -1;
             var to: f64 = -1;
             _ = q.call(5, fn (*Object, i32, *i32, *f64) callconv(.c) Result)(q, 0, &at, &to);
+            if (id == 102) {
+                b.want(b.kind == .instrument and at == 0, "a strange setting");
+                b.wheel(n, 0, 129, to * 2 - 1, null);
+                continue;
+            }
             b.want(at == 0 and (id == 100 or id == 101), "a strange setting");
             b.turn(id == 100, to * @as(f64, if (id == 100) 2 else 3));
         }
@@ -912,7 +981,12 @@ const Vst = struct {
             var e: vst.Event = undefined;
             _ = keys.call(4, fn (*Object, i32, *vst.Event) callconv(.c) Result)(keys, @intCast(i), &e);
             const on = e.kind == 0;
-            b.want(e.kind < 2 and e.bus == 0, "a strange event");
+            b.want((e.kind < 2 or e.kind == 3) and e.bus == 0, "a strange event");
+            if (e.kind == 3) {
+                b.want(e.data.pressure.id == -1, "a strange key");
+                b.wheel(n, @intCast(e.offset), 128, e.data.pressure.value, @intCast(e.data.pressure.pitch));
+                continue;
+            }
             const pitch = if (on) e.data.on.pitch else e.data.off.pitch;
             b.note(n, @intCast(e.offset), on, pitch, if (on) e.data.on.velocity else 0);
             if (!b.mute and b.kind == .instrument) v.play(x, e.offset, on, pitch + 12, if (on) e.data.on.velocity else 0);
@@ -994,7 +1068,7 @@ const Vst = struct {
     }
     fn setParam(o: *Object, id: u32, to: f64) callconv(.c) Result {
         const v = Face("controller").of(o);
-        if (id == 100) v.gain = to else if (id == 101) v.mode = to else v.body.?.wrong("a strange setting");
+        if (id == 100) v.gain = to else if (id == 101) v.mode = to else if (id == 102) v.bend = to else v.body.?.wrong("a strange setting");
         return vst.ok;
     }
     fn setHandler(o: *Object, h: ?*Object) callconv(.c) Result {
@@ -1302,8 +1376,12 @@ const Unit = extern struct {
         b.want(!b.busy.swap(true, .acquire), "two calls at the same time");
         defer b.busy.store(false, .release);
         b.want(b.stage == .running, "a note before it was started");
-        b.want(b.kind != .effect and (status == 0x90 or status == 0x80), "strange MIDI");
+        b.want(b.kind != .effect, "strange MIDI");
         b.last = @max(b.last, b.frames);
+        if (status != 0x90 and status != 0x80) {
+            b.raw(sig.block, offset, .{ @intCast(status), @intCast(a), @intCast(v) });
+            return 0;
+        }
         b.note(sig.block, offset, status == 0x90, @intCast(a), @as(f64, @floatFromInt(v)) / 127);
         return 0;
     }

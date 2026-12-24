@@ -29,6 +29,14 @@ extern fn class_addMethod(cls: Obj, sel: Obj, imp: *const anyopaque, encoding: T
 extern const kCGColorSpaceSRGB: Obj;
 extern const kIOSurfaceColorSpace: Obj;
 extern fn NSHomeDirectory() Obj;
+extern fn CFRunLoopGetMain() Obj;
+extern fn CFRunLoopAddSource(loop: Obj, source: Obj, mode: Obj) void;
+extern fn CFRunLoopRemoveSource(loop: Obj, source: Obj, mode: Obj) void;
+extern fn CFRunLoopSourceCreate(alloc: ?Obj, order: isize, context: *SourceContext) ?Obj;
+extern fn CFRunLoopSourceSignal(source: Obj) void;
+extern fn CFRunLoopWakeUp(loop: Obj) void;
+extern const kCFRunLoopCommonModes: Obj;
+const SourceContext = extern struct { version: isize = 0, info: ?*anyopaque = null, unused: [7]?*const anyopaque = @splat(null), perform: *const fn (?*anyopaque) callconv(.c) void };
 
 // One window, so its state can live here.
 var ui: *Ui = undefined;
@@ -49,6 +57,8 @@ var sheets: [3]?Sheet = @splat(null);
 const Sheet = struct { surface: Obj, w: usize, h: usize };
 /// The first of the files that are dragged in from the Finder.
 var guest: @import("ui/files.zig").File = .{ .path = "", .name = "" };
+/// Rings when a MIDI device turns something.
+var bell: ?Obj = null;
 /// Where the folders of the browser are remembered.
 const folders_key = "SoundFolders";
 
@@ -121,6 +131,21 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     defer arena.deinit();
     defer ui.browser.plugins.deinit();
     ui.browser.plugins.setup = plugins(system, arena.allocator()) catch null;
+    if (midi) |m| {
+        // What each device is there for.
+        const place_of = call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string("Library/Application Support/Symbiosis/midi.json")});
+        m.remember(system, alloc, try arena.allocator().dupe(u8, std.mem.span(call(Text, place_of, "UTF8String", .{}))));
+        var context = SourceContext{ .perform = &rung };
+        bell = CFRunLoopSourceCreate(null, 0, &context);
+        if (bell) |b| CFRunLoopAddSource(CFRunLoopGetMain(), b, kCFRunLoopCommonModes);
+        m.bell.store(&ring, .release);
+    }
+    defer if (midi) |m| {
+        m.bell.store(null, .release);
+        // The name of the file goes with this function.
+        m.io = null;
+        if (bell) |b| CFRunLoopRemoveSource(CFRunLoopGetMain(), b, kCFRunLoopCommonModes);
+    };
     fit();
     if (file) |f| open(f);
     try session.history.mark(session);
@@ -133,6 +158,14 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     call(void, app, "activateIgnoringOtherApps:", .{true});
     call(void, app, "run", .{});
     call(void, timer, "invalidate", .{});
+}
+/// CoreMIDI's thread. A knob on a device should not wait for the next picture.
+fn ring() void {
+    CFRunLoopSourceSignal(bell orelse return);
+    CFRunLoopWakeUp(CFRunLoopGetMain());
+}
+fn rung(_: ?*anyopaque) callconv(.c) void {
+    if (Ui.Map.hear(ui, session)) awake = @max(awake, 1);
 }
 /// Where to look for plug-ins, the user's own before those for everyone.
 fn plugins(system: std.Io, a: std.mem.Allocator) !@import("plugins.zig").Setup {
@@ -166,8 +199,8 @@ fn menu(app: Obj) void {
         &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift } },
         &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All Notes", .key = "a", .what = .all }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
         &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip } },
-        &.{ .{ .title = "Grid or Rack", .key = "1", .what = .page }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
-        &.{ .{ .title = "Minimize", .action = "performMiniaturize:", .key = "m" }, .{ .title = "Zoom", .action = "performZoom:" } },
+        &.{ .{ .title = "Grid or Rack", .key = "1", .what = .page }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
+        &.{ .{ .title = "Minimize", .action = "performMiniaturize:" }, .{ .title = "Zoom", .action = "performZoom:" } },
     }) |title, items| {
         const slot = new("NSMenuItem");
         const list = call(Obj, call(Obj, objc_getClass("NSMenu"), "alloc", .{}), "initWithTitle:", .{string(title)});
@@ -464,10 +497,6 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             session.history.mark(session) catch {};
         }
     }
-    if (ui.midi) |m| if (m.stale) {
-        m.scan();
-        awake = 3;
-    };
     if (session.busy()) awake = 3;
     if (awake == 0) return;
     awake -= 1;

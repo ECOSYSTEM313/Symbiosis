@@ -423,7 +423,7 @@ test "each setting of each module stays finite at both ends" {
 test "voices hand each note a pitch, a gate and a velocity, and take the oldest when they run out" {
     const Voices = @import("voices.zig");
     var v = Voices{};
-    var out: [3]sig.Signal = @splat(.silent(.cv));
+    var out: [5]sig.Signal = @splat(.silent(.cv));
     const on = struct {
         fn f(frame: u16, down: bool, pitch: u7) sig.Note {
             return .{ .frame = frame, .on = down, .lane = 0, .pitch = pitch, .velocity = 127, .drum = false };
@@ -431,9 +431,9 @@ test "voices hand each note a pitch, a gate and a velocity, and take the oldest 
     }.f;
     var notes = sig.Notes{};
     const run = struct {
-        fn f(x: *Voices, n: *sig.Notes, o: *[3]sig.Signal) void {
-            x.process(2, 1, false, &.{n}, o, 16);
-            n.count = 0;
+        fn f(x: *Voices, n: *sig.Notes, o: *[5]sig.Signal) void {
+            x.process(&.{ .used = 2, .glide = 1, .legato = false }, &.{n}, o, 16);
+            n.clear();
         }
     }.f;
     for ([_]sig.Note{ on(0, true, 60), on(4, true, 72), on(8, true, 48) }) |n| _ = notes.push(n);
@@ -758,7 +758,12 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
             8 => if (r.uintLessThan(u32, 4) == 0) s.toggle(),
             9 => e.tempo.store(r.intRangeAtMost(u32, 40, 240), .monotonic),
             10 => s.clearPlayed(),
-            11...40 => _ = e.inbox.push(.{ .time = 0, .on = r.boolean(), .pitch = r.intRangeAtMost(u7, 50, 60), .velocity = 90 }),
+            11...40 => _ = e.inbox.push(.{ .time = 0, .on = r.boolean(), .pitch = r.intRangeAtMost(u7, 50, 60), .velocity = 90, .port = if (r.boolean()) 0 else sig.computer, .channel = if (r.boolean()) 0 else 9 }),
+            44 => {
+                s.ports[0] = if (r.boolean()) .from("Keys") else .{};
+                s.strip().source.from = r.enumValue(Session.Ears.Source.From);
+                s.arm();
+            },
             else => {},
         }
         _ = s.collect();
@@ -770,7 +775,7 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
         while (n < live.len) : (n += 1) {
             const p = e.inbox.pop() orelse break;
             // Now and then several arrive on one frame.
-            live[n] = .{ .frame = @intCast(n / 3 * 12), .on = p.on, .pitch = p.pitch, .velocity = p.velocity, .late = 300 };
+            live[n] = .{ .frame = @intCast(n / 3 * 12), .on = p.on, .pitch = p.pitch, .velocity = p.velocity, .late = 300, .port = p.port, .channel = p.channel };
         }
         const jump = playing and !e.running;
         if (jump) e.position = 0;
@@ -782,8 +787,8 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
     }
     try expect(l.notes.items.len > 1000);
     // Keys up and Stop.
-    var live: [11]sig.Live = undefined;
-    for (&live, 50..) |*x, p| x.* = .{ .frame = 0, .on = false, .pitch = @intCast(p), .velocity = 0 };
+    var live: [44]sig.Live = undefined;
+    for (&live, 0..) |*x, p| x.* = .{ .frame = 0, .on = false, .pitch = @intCast(50 + p / 4), .velocity = 0, .port = if (p % 2 == 0) 0 else sig.computer, .channel = if (p % 4 < 2) 0 else 9 };
     for ([_][]const sig.Live{ &live, &.{} }) |keys| {
         s.strip().module.state.track.process(&s.strip().module.out, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 1, .frames = 64, .live = keys });
         try l.hear(s.strip().module, at, 64);
@@ -957,8 +962,11 @@ test "the keys play the drums of a drum track, and the melody of a synth" {
     try equal(0, s.lane());
     try s.newClip(s.open);
     try equal(0b1000, s.slot().?.clip.silent);
+    // Every track remembers its own.
     s.nextLane();
     s.show(.{ .strip = 0, .scene = 0 });
+    try equal(0, s.lane());
+    s.show(.{ .strip = 2, .scene = 0 });
     try equal(1, s.lane());
 }
 test "a saved project comes back the same, and sounds the same" {

@@ -188,12 +188,12 @@ test "filters of old synthesizers follow the cutoff and its jacks by octaves" {
 test "with LEGATO a voice slides between keys that overlap, and otherwise starts afresh" {
     const Run = struct {
         v: Voices = .{},
-        out: [3]sig.Signal = @splat(.silent(.cv)),
+        out: [5]sig.Signal = @splat(.silent(.cv)),
         /// One block of 64 frames with keys that go down or up on their frame.
         fn block(x: *@This(), used: usize, legato: bool, keys: []const struct { u16, bool, u7 }) void {
             var notes = sig.Notes{};
             for (keys) |k| _ = notes.push(.{ .frame = k[0], .on = k[1], .lane = 0, .pitch = k[2], .velocity = 100, .drum = false });
-            x.v.process(used, 0.02, legato, &.{&notes}, &x.out, 64);
+            x.v.process(&.{ .used = used, .glide = 0.02, .legato = legato }, &.{&notes}, &x.out, 64);
         }
         fn pitch(x: *const @This(), i: usize) f32 {
             return x.out[0].cv.data[0][i];
@@ -254,10 +254,19 @@ test "the ladders of GLIESE_710 whistle at the end of the knob, wherever the cut
 }
 
 test "every ready-made voice plays in tune, falls silent, rests, and comes back from a file" {
+    try voicesFrom(0);
+}
+test "so does every other one of them" {
+    try voicesFrom(1);
+}
+fn voicesFrom(first: usize) !void {
     const rate = 24000;
     const heard = try alloc.alloc(Pair, rate / 2);
     defer alloc.free(heard);
+    var i: usize = 0;
     for (std.enums.values(Module.Kind)) |kind| if (Module.oscillates(kind)) {
+        defer i += 1;
+        if (i % 2 != first) continue;
         errdefer std.debug.print("{t}\n", .{kind});
         const s = try Session.create(alloc, rate);
         defer s.destroy();
@@ -285,8 +294,8 @@ test "every ready-made voice plays in tune, falls silent, rests, and comes back 
         const period = @as(f32, rate) / 110.0;
         var best: f32 = 0;
         var cents: f32 = 0;
-        for (0..21) |i| {
-            const c = @as(f32, @floatFromInt(i)) - 10;
+        for (0..21) |k| {
+            const c = @as(f32, @floatFromInt(k)) - 10;
             const y = again(x, period * @exp2(-c / 1200));
             if (y > best) {
                 best = y;

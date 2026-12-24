@@ -7,13 +7,25 @@ const Track = @import("track.zig");
 const Module = @import("module.zig");
 const Ring = @import("ring.zig").Ring;
 const Inlet = @import("inlet.zig");
+const Transport = @import("transport.zig");
+const Follower = @import("sync.zig");
 const Plan = Patch.Plan;
 const Engine = @This();
 const Atomic = std.atomic.Value;
 
 /// A message from a MIDI device. Times are the computer's own clock.
-pub const Played = struct { time: u64, on: bool, pitch: u7, velocity: u7, trial: bool = false };
-pub const Sent = struct { time: u64, message: [3]u8 };
+pub const Played = struct {
+    time: u64,
+    on: bool = false,
+    pitch: u7 = 0,
+    velocity: u7 = 0,
+    trial: bool = false,
+    port: u8 = sig.computer,
+    channel: u4 = 0,
+    move: ?sig.Move = null,
+};
+/// `late` is only for devices that follow the song since a moment ago.
+pub const Sent = struct { time: u64, message: [3]u8, late: bool = false };
 pub const Clock = Inlet.Clock;
 
 alloc: std.mem.Allocator,
@@ -36,6 +48,17 @@ frames: Atomic(u64) = .init(0),
 inbox: Ring(Played, 1024) = .{},
 outbox: Ring(Sent, 1024) = .{},
 sending: Atomic(bool) = .init(false),
+/// The clock of another device, and whether the song follows it. In milliseconds,
+/// how much later than the leader.
+pulses: Ring(Follower.Pulse, 1024) = .{},
+follow: Atomic(bool) = .init(false),
+nudge: Atomic(i32) = .init(0),
+/// Its tempo as float bits, below zero while it is silent, and zero while the
+/// song goes its own way.
+measured: Atomic(u32) = .init(0),
+/// Others follow our clock, and somebody has just begun to.
+ticking: Atomic(bool) = .init(false),
+recall: Atomic(bool) = .init(false),
 /// Keys of the computer and of the piano roll, from the main thread.
 typed: Ring(Played, 256) = .{},
 /// What the browser plays, past the rack.
@@ -49,6 +72,7 @@ lost: Atomic(bool) = .init(false),
 plan: ?*Plan = null,
 running: bool = false,
 position: f64 = 0,
+transport: Transport = .{},
 time: ?Clock = null,
 live: [128]sig.Live = undefined,
 input: [sig.inputs][sig.block]f32 = undefined,
@@ -107,6 +131,12 @@ pub fn where(e: *const Engine) ?f64 {
     return if (at < 0) null else at;
 }
 
+/// Main thread: the beats in a minute that the song goes by now.
+pub fn speed(e: *const Engine) f64 {
+    const v: f32 = @bitCast(e.measured.load(.monotonic));
+    return if (v == 0) @floatFromInt(e.tempo.load(.monotonic)) else @abs(v);
+}
+
 pub fn render(e: *Engine, out: []sig.Pair) void {
     e.play(out);
     e.preview.mix(@floatCast(e.rate), out);
@@ -122,38 +152,32 @@ fn play(e: *Engine, out: []sig.Pair) void {
         e.quiet = 0;
     }
     @memset(out, sig.both(0));
-    const playing = e.playing.load(.acquire);
-    const tempo: f64 = @floatFromInt(e.tempo.load(.monotonic));
-    var jump = playing and !e.running;
-    if (jump) e.position = 0;
-    e.running = playing;
+    const playing = e.transport.begin(e);
     const live = e.listen(out.len);
     const open = if (e.inlet) |x| x.begin(e.time, out.len) else false;
     if (playing or live.len > 0 or open or e.turned()) e.quiet = 0;
+    const rests = e.quiet > patience;
+    if (rests) if (e.plan) |p| p.rest();
     defer _ = e.frames.fetchAdd(out.len, .monotonic);
-    if (e.quiet > patience) {
-        if (e.plan) |p| p.rest();
-        return;
-    }
     var heard: usize = 0;
-    var ctx = sig.Context{ .rate = e.rate, .tempo = tempo, .playing = playing, .jump = jump, .position = 0, .increment = tempo * 960 / (60 * e.rate), .frames = 0 };
+    var ctx = sig.Context{ .rate = e.rate, .tempo = 0, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = 0 };
     var done: usize = 0;
     while (done < out.len) : (done += ctx.frames) {
         ctx.frames = @min(sig.block, out.len - done);
-        ctx.position = e.position;
-        ctx.jump = jump;
-        jump = false;
+        e.transport.block(e, &ctx, done, playing);
+        if (rests) continue;
         const first = heard;
         while (heard < live.len and live[heard].frame < done + ctx.frames) : (heard += 1) live[heard].frame -= @intCast(done);
         ctx.live = live[first..heard];
         ctx.input = if (e.inlet) |x| x.read(&e.input, ctx.frames) else null;
         if (e.plan) |p| {
             p.run(&ctx, out[done..]);
-            for (p.tracks) |t| for (t.out[Track.all].notes.slice()) |n| e.send(t.state.track, n, done);
+            e.share(p, done);
         }
-        if (playing) e.position += @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
+        if (ctx.playing) e.position += @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
     }
-    e.clock.store(@bitCast(if (playing) e.position else -1), .monotonic);
+    e.clock.store(@bitCast(if (e.running) e.position else -1), .monotonic);
+    if (rests) return;
     for (out) |x| if (@reduce(.Max, @abs(x)) > 0.00001) {
         e.quiet = 0;
         return;
@@ -178,7 +202,7 @@ fn listen(e: *Engine, frames: usize) []sig.Live {
     var last: u32 = 0;
     while (n < e.live.len) : (n += 1) {
         const p = e.inbox.pop() orelse e.typed.pop() orelse break;
-        var l = sig.Live{ .frame = last, .on = p.on, .pitch = p.pitch, .velocity = p.velocity, .trial = p.trial };
+        var l = sig.Live{ .frame = last, .on = p.on, .pitch = p.pitch, .velocity = p.velocity, .trial = p.trial, .port = p.port, .channel = p.channel, .move = p.move };
         if (e.time) |t| {
             const ago = @as(f64, @floatFromInt(t.now -| p.time)) / t.frame;
             const at = @as(f64, @floatFromInt(frames)) - ago;
@@ -191,39 +215,80 @@ fn listen(e: *Engine, frames: usize) []sig.Live {
     return e.live[0..n];
 }
 /// A track was removed. What it still plays elsewhere has to end.
-fn forget(e: *Engine, t: *const Track) void {
-    for (t.sounding, 0..) |lane, i| for (lane, 0..) |n, pitch| if (n > 0) {
+fn forget(e: *Engine, t: *Track) void {
+    for (t.sounding, 0..) |lane, i| for (lane, 0..) |n, pitch| if (n > 0 or t.pedals[Track.all].keeps(i, pitch)) {
         e.send(t, .{ .frame = 0, .on = false, .lane = @intCast(i), .pitch = @intCast(pitch), .velocity = 0, .drum = i == Track.drum_lane }, 0);
+    };
+    for (&t.wheels, 0..) |*codes, lane| for (codes, 0..) |*x, code| {
+        const w = Track.Curves.Wheel{ .code = @intCast(code), .lane = @intCast(lane) };
+        const rest = w.rest() orelse continue;
+        if (x.given == rest) continue;
+        x.given = rest;
+        e.turn(t, &w.turn(0, rest), 0);
     };
 }
 /// Each track has three channels of its own, and all drums share channel 10.
 /// After five tracks the channels start over.
-fn channelOf(t: *const Track, n: sig.Note) u8 {
-    if (n.drum) return 9;
-    const c: u8 = @intCast((t.number.load(.monotonic) * 3 + n.lane) % 15);
+fn channelOf(t: *const Track, lane: u4) u8 {
+    if (lane == Track.drum_lane) return 9;
+    const c: u8 = @intCast((t.number.load(.monotonic) * 3 + lane) % 15);
     return if (c >= 9) c + 1 else c;
 }
+/// Sends out what the tracks play in one block, in the order of time.
+fn share(e: *Engine, p: *const Plan, done: usize) void {
+    if (!e.sending.load(.acquire)) return e.count(p);
+    var from: u16 = 0;
+    while (true) {
+        var next: u16 = sig.block;
+        for (p.tracks) |t| {
+            const all = &t.out[Track.all].notes;
+            for (all.slice()) |n| if (n.frame >= from) {
+                next = @min(next, n.frame);
+            };
+            for (all.moves()) |x| if (x.frame >= from) {
+                next = @min(next, x.frame);
+            };
+        }
+        if (next == sig.block) return;
+        for (p.tracks) |t| {
+            const all = &t.out[Track.all].notes;
+            for (all.moves()) |*x| if (x.frame == next) e.turn(t.state.track, x, done);
+            for (all.slice()) |n| if (n.frame == next) e.send(t.state.track, n, done);
+        }
+        from = next + 1;
+    }
+}
+/// Nobody listens, but what is held has to be known once somebody does.
+fn count(e: *Engine, p: *const Plan) void {
+    for (p.tracks) |t| for (t.out[Track.all].notes.slice()) |n| {
+        const held = &e.outside[channelOf(t.state.track, n.lane)][n.pitch];
+        if (n.on) held.* +|= 1 else held.* -|= 1;
+    };
+}
 fn send(e: *Engine, t: *const Track, n: sig.Note, done: usize) void {
-    const channel = channelOf(t, n);
+    const channel = channelOf(t, n.lane);
     const held = &e.outside[channel][n.pitch];
+    const off = [3]u8{ 0x80 | channel, n.pitch, 64 };
     if (n.on) {
         // Another track holds this note, so it has to begin anew.
-        if (held.* > 0) e.deliver(channel, n, false, done);
-        held.* += 1;
+        if (held.* > 0) e.deliver(off, n.frame, done);
+        held.* +|= 1;
+        e.deliver(.{ 0x90 | channel, n.pitch, n.velocity }, n.frame, done);
     } else {
         held.* -|= 1;
-        if (held.* > 0) return;
+        if (held.* == 0) e.deliver(off, n.frame, done);
     }
-    e.deliver(channel, n, n.on, done);
+}
+fn turn(e: *Engine, t: *const Track, x: *const sig.Turn, done: usize) void {
+    e.deliver(x.message(@intCast(channelOf(t, x.lane))), x.frame, done);
 }
 /// How many frames after the song the rack is heard.
-fn behind(e: *const Engine) u32 {
+pub fn behind(e: *const Engine) u32 {
     return if (e.plan) |p| p.late else 0;
 }
-fn deliver(e: *Engine, channel: u8, n: sig.Note, on: bool, done: usize) void {
+fn deliver(e: *Engine, message: [3]u8, frame: usize, done: usize) void {
     if (!e.sending.load(.acquire)) return;
-    const time = if (e.time) |t| @max(e.due, t.heard + @as(u64, @intFromFloat(@as(f64, @floatFromInt(done + n.frame + e.behind())) * t.frame))) else 0;
+    const time = if (e.time) |t| @max(e.due, t.heard + @as(u64, @intFromFloat(@as(f64, @floatFromInt(done + frame + e.behind())) * t.frame))) else 0;
     e.due = time;
-    const message = [3]u8{ (if (on) @as(u8, 0x90) else 0x80) | channel, n.pitch, if (on) n.velocity else 64 };
     if (!e.outbox.push(.{ .time = time, .message = message })) e.lost.store(true, .release);
 }

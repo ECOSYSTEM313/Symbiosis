@@ -1,5 +1,7 @@
-//! Turns notes into pitch, gate and velocity cables, one voice per note.
+//! Turns notes into pitch, gate and velocity cables, one voice per note, and
+//! what the wheels of a keyboard do to them.
 const std = @import("std");
+const midi = @import("midi");
 const sig = @import("signal.zig");
 const Voices = @This();
 const Voice = struct {
@@ -11,6 +13,27 @@ const Voice = struct {
     low: bool = false,
     /// When it last began or ended.
     since: u64 = 0,
+    /// Whose wheels move it, also after its end.
+    lane: usize = 0,
+    /// How hard its own key is held, on keyboards that know.
+    press: f32 = 0,
+    pressed: f32 = 0,
+};
+/// One value for each lane.
+const Lanes = @Vector(midi.lanes, f32);
+const Wheel = struct {
+    goal: Lanes = @splat(0),
+    now: Lanes = @splat(0),
+    fn set(w: *Wheel, lane: usize, value: f32) void {
+        var all: [midi.lanes]f32 = w.goal;
+        all[lane] = value;
+        w.goal = all;
+    }
+    /// Its steps are coarse, so it only follows.
+    fn next(w: *Wheel, reach: f32) [midi.lanes]f32 {
+        w.now += (w.goal - w.now) * @as(Lanes, @splat(reach));
+        return w.now;
+    }
 };
 const Id = struct { lane: u4, pitch: u7 };
 const Key = struct { id: Id, velocity: f32 };
@@ -20,10 +43,31 @@ list: [sig.voices]Voice = @splat(.{}),
 down: [64]Key = undefined,
 count: usize = 0,
 now: u64 = 0,
+bend: Wheel = .{},
+modulation: Wheel = .{},
+pressure: Wheel = .{},
 
 pub fn clear(v: *Voices) void {
     v.count = 0;
-    for (&v.list) |*x| x.note = null;
+    for (&v.list) |*x| {
+        x.note = null;
+        x.press = 0;
+    }
+    for ([_]*Wheel{ &v.bend, &v.modulation, &v.pressure }) |w| w.goal = @splat(0);
+}
+fn turn(v: *Voices, t: *const sig.Turn) void {
+    const lane = @min(t.lane, midi.lanes - 1);
+    switch (t.number) {
+        midi.bend => v.bend.set(lane, t.value),
+        midi.modulation => v.modulation.set(lane, t.value),
+        midi.pressure => {
+            const k = t.pitch orelse return v.pressure.set(lane, t.value);
+            for (&v.list) |*x| if (x.note) |n| {
+                if (n.pitch == k and n.lane == t.lane) x.press = t.value;
+            };
+        },
+        else => {},
+    }
 }
 fn start(v: *Voices, x: *Voice, k: Key, fresh: bool) void {
     v.now += 1;
@@ -32,6 +76,8 @@ fn start(v: *Voices, x: *Voice, k: Key, fresh: bool) void {
     x.target = (@as(f32, @floatFromInt(k.id.pitch)) - 60) / 12;
     x.velocity = k.velocity;
     x.since = v.now;
+    x.lane = @min(k.id.lane, midi.lanes - 1);
+    x.press = 0;
 }
 /// With `legato`, a key only slides from another one that is still down, and
 /// then a single voice goes on without a new start.
@@ -67,6 +113,7 @@ fn off(v: *Voices, used: usize, id: Id) void {
         v.now += 1;
         x.since = v.now;
         x.note = null;
+        x.press = 0;
     }
 }
 fn forget(v: *Voices, id: Id) void {
@@ -76,22 +123,40 @@ fn forget(v: *Voices, id: Id) void {
         return;
     };
 }
-/// `glide` is the share of the way to the new pitch that one frame covers.
-pub fn process(v: *Voices, used: usize, glide: f32, legato: bool, inputs: []const *const sig.Notes, out: []sig.Signal, frames: usize) void {
+/// How the notes are to be played. `glide` and `reach` are the share of the way
+/// that one frame covers, to a new pitch and to where a wheel stands.
+pub const Manner = struct {
+    used: usize,
+    glide: f32,
+    legato: bool,
+    /// Octaves at the end of the pitch wheel.
+    bend: f32 = 0,
+    reach: f32 = 1,
+};
+pub fn process(v: *Voices, how: *const Manner, inputs: []const *const sig.Notes, out: []sig.Signal, frames: usize) void {
+    const used = how.used;
+    const legato = how.legato;
     for (v.list[used..]) |*x| x.note = null;
-    for (out[0..3]) |*o| o.cv.voices = used;
+    for (out[0..5]) |*o| o.cv.voices = used;
     for (0..frames) |i| {
+        for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i) v.turn(t);
         // Releases come before attacks when several cables deliver on one frame.
         for ([_]bool{ false, true }) |attack| for (inputs) |notes| for (notes.slice()) |n| {
             if (n.frame != i or n.on != attack or n.drum) continue;
             const id = Id{ .lane = n.lane, .pitch = n.pitch };
             if (attack) v.on(used, legato, .{ .id = id, .velocity = @as(f32, @floatFromInt(n.velocity)) / 127 }) else v.off(used, id);
         };
+        const bend = v.bend.next(how.reach);
+        const modulation = v.modulation.next(how.reach);
+        const pressure = v.pressure.next(how.reach);
         for (v.list[0..used], 0..) |*x, k| {
-            x.pitch += (x.target - x.pitch) * glide;
-            out[0].cv.data[k][i] = x.pitch;
+            x.pitch += (x.target - x.pitch) * how.glide;
+            x.pressed += (x.press - x.pressed) * how.reach;
+            out[0].cv.data[k][i] = x.pitch + bend[x.lane] * how.bend;
             out[1].cv.data[k][i] = if (x.note != null and !x.low) 1 else 0;
             out[2].cv.data[k][i] = x.velocity;
+            out[3].cv.data[k][i] = modulation[x.lane];
+            out[4].cv.data[k][i] = @max(pressure[x.lane], x.pressed);
             x.low = false;
         }
     }

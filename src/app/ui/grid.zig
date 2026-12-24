@@ -186,7 +186,7 @@ pub fn clipName(x: *const Session.Slot, buf: *[32]u8) []const u8 {
     if (x.name.len > 0) return x.name.text();
     return switch (x.body) {
         .sound => |*c| if (c.sound) |y| y.name.text() else "Nothing",
-        .notes => |*n| if (!n.clip.sequencer) (if (n.clip.count > 0) "Notes" else "Empty") else if (n.part == .main) styleName(n.style, buf) else blk: {
+        .notes => |*n| if (!n.clip.sequencer) (if (n.clip.count > 0 or n.clip.curves.count > 0) "Notes" else "Empty") else if (n.part == .main) styleName(n.style, buf) else blk: {
             var name: [32]u8 = undefined;
             const part = chrono.Flavor.part_names[@backingInt(n.part)];
             const said = styleName(n.style, &name);
@@ -339,8 +339,8 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
     ui.small(x + 4, foot, 24, 21, label, colorAt(s, i), on, .{ .choice = .{ .setting = .{ .id = m.id, .index = 2 }, .by = 1 } });
     ui.small(x + 30, foot, 21, 21, "S", style.audio, m.get(3) == 1, .{ .choice = .{ .setting = .{ .id = m.id, .index = 3 }, .by = 1 } });
     if (strip.sort() == .audio) ui.small(x + 53, foot, 21, 21, "●", style.red, strip.armed, .{ .arm = i });
-    // The keys play the open track.
-    if (strip.sort() == .midi) ui.small(x + 53, foot, 21, 21, "●", style.red, i == s.open.strip, .{ .header = i });
+    // The keys play the open track, and those that have a device of their own.
+    if (strip.sort() == .midi) ui.small(x + 53, foot, 21, 21, "●", style.red, i == s.open.strip or strip.source.from != .open, .{ .header = i });
 }
 fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape) void {
     const g = &ui.screen;

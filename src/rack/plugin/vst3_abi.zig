@@ -25,6 +25,7 @@ pub const factory3 = "4555A2ABC1234E579B12291036878931";
 pub const component = "E831FF31F2D54301928EBBEE25697802";
 pub const processor = "42043F99B7DA453CA569E79D9AAEC33D";
 pub const controller = "DCD7BBE37742448DA874AACC979C759E";
+pub const mapping = "DF0FF9F749B74669B63AB7327ADBF5E5";
 pub const connection = "70A4156F6E6E4026989148BFAA60D8D1";
 pub const handler = "93A0BEA30BD045DB8E890B0CC1E46AC6";
 pub const handler2 = "F040B4B3A36045ECABCDC045B4D5A2CC";
@@ -108,13 +109,14 @@ pub const Context = extern struct {
 };
 pub const NoteOn = extern struct { channel: i16 = 0, pitch: i16, tuning: f32 = 0, velocity: f32, length: i32 = 0, id: i32 = -1 };
 pub const NoteOff = extern struct { channel: i16 = 0, pitch: i16, velocity: f32 = 0, id: i32 = -1, tuning: f32 = 0 };
+pub const Pressure = extern struct { channel: i16 = 0, pitch: i16, value: f32, id: i32 = -1 };
 pub const Event = extern struct {
     bus: i32 = 0,
     offset: i32,
     beat: f64 = 0,
     flags: u16 = 0,
     kind: u16,
-    data: extern union { on: NoteOn, off: NoteOff, storage: [3]u64 },
+    data: extern union { on: NoteOn, off: NoteOff, pressure: Pressure, storage: [3]u64 },
 };
 comptime {
     std.debug.assert(@sizeOf(Event) == 48 and @sizeOf(Parameter) == 792 and @sizeOf(Context) == 112);

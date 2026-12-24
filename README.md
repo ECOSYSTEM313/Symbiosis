@@ -5,6 +5,7 @@ A music workstation for macOS in which every track is a modular rack. In the gri
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
 - **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments such as a circuit model of the SH-101
+- **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Audio tracks** that follow the tempo, and that record from other tracks or from outside
 - **32 audio effects**, return tracks, and a drum rack with fifteen drum synths
 - **Plug-ins** as Audio Units, CLAP and VST3
@@ -24,8 +25,8 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | --- | --- |
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
-| Below | The open **clip**, or the **devices** of the open track |
-| Top | Play, record, tempo, and which notes come in and go out |
+| Below | The open **clip**, the **devices** of the open track, or the **MIDI** devices |
+| Top | Play, record, the tempo and whose clock it follows, the lane that you play into, and the map mode. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
 
@@ -57,6 +58,7 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 | **⌘D**, **⌘R**, **Delete** | Duplicate, rename or delete what you touched last: a clip, a track, a device or notes |
 | **⌘T**, **⇧⌘T**, **⌥⌘T**, **⇧⌘M** | A new audio track, MIDI track, return or clip |
 | **⌘F** | Search the browser |
+| **⌘3**, **⌘M** | The MIDI devices. Map mode |
 
 ## MIDI clips
 
@@ -65,11 +67,13 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 - **← →** changes the style, **NEW SEED** writes another pattern, and the button beside it chooses a part of the song: **MAIN**, **LIFT**, **BREAK** or **PEAK**. All clips with the same style and seed fit together. Click the word beside a lane's name for another way to play it.
 - Click a lane's name to leave it out. A new clip only plays the lanes that its track can use.
 - **SEQUENCER** turns the pattern off, so that only your notes play. **TO NOTES** in the piano roll writes the pattern down, so that you can change every note.
-- **● REC** records what you play over what is there. **SNAP 16** moves the starts to sixteenths.
+- **● REC** records what you play over what is there, together with the wheels and pedals. **SNAP 16** moves the starts of the notes to sixteenths.
 - **Length:** drag the end in the ruler, or use the buttons, from one sixteenth to 64 bars.
 - **Zoom:** pinch, turn the wheel with **⌘**, or drag the ruler up and down. Double-click the ruler to see everything.
 
 **NOTES** opens the piano roll. Double-click to write or delete a note, drag to move it, drag its end to change its length, and drag its line at the bottom for its velocity. Drag a frame or hold **Shift** to mark several. The arrows move marked notes, with **Shift** by octaves. On the drum lane, the keys show what is on the pads.
+
+**← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve.
 
 ## Audio clips
 
@@ -102,7 +106,7 @@ Recordings are 32-bit WAV files in `~/Music/Symbiosis/Recordings`, up to twelve 
 | --- | --- |
 | SH-101 | A model of the circuits of the Roland SH-101: the CEM3340 oscillator, the mixer, the IR3109 filter, the envelope, the BA662 amplifier and the keys, in volts. **AGE** sets how far the parts have drifted |
 | Grain | A granular instrument with drums |
-| Wolf 16 | A 16-bit sampler |
+| Wolf 16 | A 16-bit sampler for one-shots. All keys play its sound at the same pitch, which **TUNE** sets |
 | Voices | Thirteen patches of single modules, one for each oscillator, for up to eight notes at a time. **CABLES** shows how they are made, and you can change everything |
 | Drum rack | 16 pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
@@ -190,7 +194,7 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 | Module | What it does |
 | --- | --- |
 | Clips | The clip's notes and the keys you play, on one jack for each lane and one for all. On an audio track, its sound |
-| Voices | Turns notes into pitch, gate and velocity, for up to eight voices with glide |
+| Voices | Turns notes into pitch, gate and velocity, for up to eight voices with glide, and the wheels of a keyboard into **Mod** and **Press** |
 | Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
 | Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
 | Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
@@ -219,9 +223,48 @@ These follow what happens in the circuit instead of imitating its sound. The fil
 
 They are models of the circuits as published, not measurements of single instruments. The sources are Roland's service notes for the SH-101, Tim Stinchcombe's studies of the [diode ladder](https://www.timstinchcombe.co.uk/index.php?pge=diode) and of the [MS-20 filter](http://www.timstinchcombe.co.uk/synth/MS20_study.pdf), Thea Flowers on the [Juno's oscillator](https://blog.thea.codes/the-design-of-the-juno-dco/), and measurements of the [Juno-60's chorus](https://github.com/pendragon-andyh/Juno60).
 
-## MIDI
+## MIDI devices
 
-**IN** steps through all devices, each device alone, and none. **OUT** steps through the port "Symbiosis", which other programs can listen to, each device, and none. The first track sends melody, bass and chords to channels 1 to 3, the next one to 4 to 6, and so on. After five tracks the channels start over. All drums go to channel 10.
+Plug in a keyboard and play: it plays the open track, with its wheels and pedals. Devices can come and go at any time. **MIDI** in the lower part lists them and says what each of them is there for. Symbiosis remembers that in `~/Library/Application Support/Symbiosis/midi.json`.
+
+| | From a device | To a device |
+| --- | --- | --- |
+| **NOTES** | Its keys, wheels and pedals play the tracks | It plays what the MIDI tracks play |
+| **SYNC**, **CLOCK** | The song can follow its clock | It follows the song |
+| **MAP**, **LIGHTS** | Its knobs and keys can turn what is on the screen | Its lamps and motor faders show where that is |
+
+- At first, every device may do all three. Nothing is sent to it until you switch it on here.
+- **Other programs** is Symbiosis itself. They see it as a device called "Symbiosis", which they can play and listen to.
+- **LATER BY** makes up for devices that sound too early or too late. It delays what a device gets by up to 300 ms, or the song behind the clock of a device. Negative values make it earlier, by up to 50 ms.
+- The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10.
+
+### Several players
+
+A MIDI track says in its devices who plays it: **FROM** which device, on which **CHANNEL**, and which lane that **PLAYS**. A track with a device of its own hears it at all times. The open track hears everything that no other track has claimed. Channel 10 plays the drums, if the track has any.
+
+Everybody records at the same time. Each track writes into the clip that it plays, and a track with a device of its own gets a new clip if none is playing.
+
+### Wheels and pedals
+
+- **Pitch bend** moves the SH-101, Grain, Wolf 16 and Voices by two half steps. **BEND VCO** and **BEND** change that for the SH-101 and for Voices. **BEND VCF** also moves the filter of the SH-101.
+- **Modulation** is vibrato on the SH-101, as much as **MOD LFO** says. In the rack, Voices has it on the jack **Mod**, and the pressure of the keys on **Press**.
+- **The pedal** holds the notes of every instrument.
+- Plug-ins and MIDI devices get all wheels, pedals and other controllers.
+
+### In time with other devices
+
+- **EXT** follows the clock of another device: its tempo, its start and stop, and where it goes in the song. The first one that ticks **LEADS**. If its clock breaks off, the song goes on as fast as before.
+- **CLOCK** makes a device follow the song, also while the song itself follows another one.
+- **TAP** sets the tempo from the second tap on. You can also map it to a key or a pedal.
+
+### Map mode
+
+**MAP** shows everything that a device can turn or press in blue. Click something, then move a knob, a fader or a wheel, or press a key. The song plays on in the meantime, and the project keeps the map.
+
+- The list at the left shows the whole map. At its end are commands that have no button, such as going through the grid and launching the clip there. **×** or **Delete** takes a control away.
+- Click an entry of the list to set it up. **MIN** and **MAX** are the ends of the way, and a control turns the other way round if **MIN** is the larger one. The button beside them says how the control works: a **KNOB** or **ENDLESS**, a **SWITCH**, or only as long as you **HOLD** it. Symbiosis usually recognises endless knobs by itself.
+- **TAKEOVER**, above the list of devices, is for knobs that are not where the screen says. **JUMP** goes there at once, **PICK UP** waits until the knob comes past, and **SCALE** brings both together on the way.
+- A key that is mapped no longer plays. While a device is not there, the same knob or key of another one does its work.
 
 ## From the command line
 
@@ -231,7 +274,7 @@ They are models of the circuits as published, not measurements of single instrum
 | --- | --- |
 | `Symbiosis song.symbiosis` | Opens a project |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it. Instead of the devices it can show the `clip`, its `notes` or the `midi` devices |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
@@ -257,6 +300,7 @@ They are models of the circuits as published, not measurements of single instrum
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample. A plug-in in a loop adds 64 frames.
 - **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Recordings, MIDI out and rendered files stay in time with what you hear.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
+- **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them. Voices that nobody hears are skipped, and a pad only costs time while it sounds.
 - **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp), and [tests/z1-chain.txt](tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](tests/z1-chain.cpp). [tests/caves.txt](tests/caves.txt), [tests/elder.txt](tests/elder.txt), [tests/wolf-space.txt](tests/wolf-space.txt), [tests/wolf-brr.txt](tests/wolf-brr.txt) and [tests/wolf.txt](tests/wolf.txt) cover Crystal Caves, Box Elder and Wolf 16, with 120 settings and 128 blocks of samples from the C++ files beside them. The other effects, the MIDI effects and the vintage circuits are not ports. Their tests measure what they do.
 
@@ -269,9 +313,11 @@ They are models of the circuits as published, not measurements of single instrum
 
 ## Limits
 
-- There is no arrangement along a timeline, no automation, no track groups and no warp markers. The song always starts from the beginning.
-- Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only, and pitch bend and controllers do not reach them. VST2 is not supported, and neither are Audio Units that can only load in the background.
-- The pitch bend and modulation wheels of a keyboard are ignored. There is no MIDI clock.
+- There is no arrangement along a timeline, no track groups and no warp markers. Only the wheels, pedals and controllers of a MIDI clip can be automated, not the knobs. The song always starts from the beginning, unless it follows another device.
+- Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.
+- The song follows a MIDI clock, but neither Ableton Link nor MIDI time code. Its own tempo is a whole number.
+- MIDI tracks cannot choose where they send their notes. Every device with **NOTES** gets all of them.
+- Keyboards that bend each key by itself (MPE) bend all of them at once.
 - Effects work on all voices together, not on each alone.
 - The effects in the mixer begin after the last place where sounds meet, or after another kind of module.
 - The drum synths are heavier than the rest. One that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro.

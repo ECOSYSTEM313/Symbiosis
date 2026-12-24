@@ -274,6 +274,8 @@ fn make(source: Source, out: *[room]f32) struct { []const f32, f32 } {
 }
 
 parameters: Parameters = .{},
+/// In half steps, from the wheel of a keyboard.
+bend: f32 = 0,
 sample_rate: f32 = 44100,
 samples: [sources]Sample = undefined,
 store: [sources][room]i16 = undefined,
@@ -454,7 +456,7 @@ fn voice(self: *Self) [2]f32 {
     }
     const s = self.sound();
     const x = s.read(self.position) * self.window * level * self.velocity;
-    const octaves = @as(f64, p.tune) / 12 + @as(f64, p.drop) * 2.25 * @exp(-@as(f64, self.elapsed) / 0.042);
+    const octaves = (@as(f64, p.tune) + self.bend) / 12 + @as(f64, p.drop) * 2.25 * @exp(-@as(f64, self.elapsed) / 0.042);
     const speed = @as(f64, s.rate) / self.sample_rate * @exp2(octaves);
     self.position += if (self.backwards) -speed else speed;
     self.elapsed += 1 / self.sample_rate;

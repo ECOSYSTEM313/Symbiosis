@@ -562,3 +562,43 @@ test "a synth that comes back while its track plays holds no old notes" {
     try equal(module, s.strips.items[i].module);
     try expect(t.current.load(.monotonic) == 0 and t.total == 0);
 }
+test "taps make a tempo, whatever happened before them" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const tempo = &s.engine.tempo;
+    const before = tempo.load(.monotonic);
+    var at: f64 = 5000;
+    s.tap(at);
+    try equal(before, tempo.load(.monotonic));
+    // Fingers are not exact, but on the whole they are.
+    for ([_]f64{ 0.51, 0.49, 0.505, 0.495, 0.51, 0.49, 0.5, 0.5, 0.5, 0.5 }) |x| {
+        at += x;
+        s.tap(at);
+    }
+    try equal(120, tempo.load(.monotonic));
+    // Struck twice by accident.
+    s.tap(at + 0.05);
+    try equal(120, tempo.load(.monotonic));
+    // Another beat, without a break.
+    for (0..3) |_| {
+        at += 0.8;
+        s.tap(at);
+    }
+    try equal(75, tempo.load(.monotonic));
+    // After a break, one tap says nothing.
+    at += 7;
+    s.tap(at);
+    try equal(75, tempo.load(.monotonic));
+    at += 1.9;
+    s.tap(at);
+    try equal(Session.slowest, tempo.load(.monotonic));
+    for (0..4) |_| {
+        at += 0.13;
+        s.tap(at);
+    }
+    try equal(Session.fastest, tempo.load(.monotonic));
+    // The clock went backwards.
+    s.tap(3);
+    s.tap(3.5);
+    try equal(120, tempo.load(.monotonic));
+}

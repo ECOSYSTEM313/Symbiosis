@@ -1,0 +1,141 @@
+//! The MIDI devices: what each of them is there for, and whose clock leads.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Midi = @import("../midi.zig");
+const Remote = @import("../remote.zig");
+const Screen = @import("../screen.zig");
+const style = @import("style.zig");
+const Area = style.Area;
+const Ports = @This();
+
+const top = 26;
+const head = 26;
+const line = 25;
+/// A device, on the side where it speaks or where it listens.
+pub const Port = struct { side: Midi.Side, index: u8 };
+
+/// Each lamp is lit for a moment after a message.
+lamps: std.enums.EnumArray(Midi.Side, [Midi.most]Lamp) = .initFill(@splat(.{})),
+clock: Lamp = .{},
+/// How far the list is scrolled.
+under: i32 = 0,
+const Lamp = struct {
+    count: u32 = 0,
+    left: u8 = 0,
+    /// True if it has to be drawn again.
+    fn see(x: *Lamp, count: u32) bool {
+        const was = x.left > 0;
+        if (count != x.count) x.left = 4 else x.left -|= 1;
+        x.count = count;
+        return was != (x.left > 0);
+    }
+};
+
+pub fn tick(ui: *Ui, m: *const Midi) bool {
+    var changed = ui.ports.clock.see(m.ticks.load(.monotonic));
+    for (std.enums.values(Midi.Side)) |side| for (ui.ports.lamps.getPtr(side), 0..) |*x, i| {
+        if (x.see(m.seen(side, i))) changed = true;
+    };
+    return changed;
+}
+/// Something comes in or goes out.
+pub fn lit(ui: *const Ui, side: Midi.Side) bool {
+    for (ui.ports.lamps.getPtrConst(side)) |*x| if (x.left > 0) return true;
+    return false;
+}
+/// The device whose clock comes in, if there is one.
+pub fn leader(ui: *const Ui) ?u8 {
+    const m = ui.midi orelse return null;
+    const i = m.lead.load(.monotonic);
+    return if (i == Midi.nobody or ui.ports.clock.left == 0) null else i;
+}
+pub fn dot(g: *Screen, x: i32, y: i32, on: bool, color: u32) void {
+    g.disc(@floatFromInt(x * 2), @floatFromInt(y * 2), 6, if (on) color else style.edge, 1);
+}
+
+/// What a device is there for, by the side it is on.
+fn word(side: Midi.Side, what: Midi.What) []const u8 {
+    return switch (what) {
+        .notes => "NOTES",
+        .sync => if (side == .in) "SYNC" else "CLOCK",
+        .remote => if (side == .in) "MAP" else "LIGHTS",
+    };
+}
+pub fn draw(ui: *Ui) void {
+    const g = &ui.screen;
+    const d = ui.areas().detail;
+    const a = Area{ .x = d.x, .y = d.y + top, .w = d.w, .h = d.h - top };
+    g.rect(a.x, a.y, a.w, a.h, style.deep);
+    const m = ui.midi orelse return g.center(.body, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), style.dim, "macOS gives no access to MIDI devices.", 0);
+    const list = Area{ .x = a.x, .y = a.y + head, .w = a.w, .h = a.h - head };
+    const w = @divTrunc(a.w - 48, 2);
+    var tall: i32 = 0;
+    for (std.enums.values(Midi.Side)) |side| {
+        var n: i32 = 0;
+        for (m.slots.getPtr(side).slice()) |*s| n += @intFromBool(s.endpoint != 0);
+        tall = @max(tall, n * line);
+    }
+    ui.ports.under = std.math.clamp(ui.ports.under, 0, @max(0, tall - list.h + 4));
+    for (std.enums.values(Midi.Side), 0..) |side, k| {
+        const x = a.x + 16 + @as(i32, @intCast(k)) * (w + 16);
+        g.text(.small, x + 22, a.y + 9, style.dim, if (side == .in) "FROM THESE DEVICES" else "TO THESE DEVICES");
+        g.text(.small, x + w - 52, a.y + 9, style.dim, "LATER BY");
+        ui.within(list);
+        defer ui.whole();
+        var y = list.y - ui.ports.under;
+        for (m.slots.getPtr(side).slice(), 0..) |*s, i| if (s.endpoint != 0) {
+            row(ui, m, .{ .side = side, .index = @intCast(i) }, x, y, w);
+            y += line;
+        };
+        if (y == list.y + line - ui.ports.under or y == list.y) g.text(.small, x + 22, y + 8, style.dim, if (side == .in) "Plug in a keyboard or a controller. It plays the open track at once." else "What is plugged in here can play along, follow the song and show its lamps.");
+    }
+    if (tall > list.h) {
+        const long = @divTrunc(list.h * list.h, tall);
+        g.rect(a.x + a.w - 5, list.y + @divTrunc((list.h - long) * ui.ports.under, tall - list.h + 4), 3, long, style.edge);
+    }
+}
+fn row(ui: *Ui, m: *const Midi, p: Port, x: i32, y: i32, w: i32) void {
+    const g = &ui.screen;
+    const s = &m.slots.getPtrConst(p.side).items[p.index];
+    g.rect(x, y, w, line - 3, style.panel);
+    dot(g, x + 11, y + 11, ui.ports.lamps.getPtrConst(p.side)[p.index].left > 0, style.teal);
+    var at = x + w - 58;
+    var buf: [16]u8 = undefined;
+    const held = ui.drag == .knob and ui.drag.knob.what == .offset and std.meta.eql(ui.drag.knob.what.offset, p);
+    g.rect(at, y + 2, 56, line - 7, style.deep);
+    g.center(.small, at + 28, y + 11, if (held) 0xffffff else if (s.offset == 0) style.dim else style.bright, style.print(&buf, "{d} ms", .{s.offset}), 0);
+    ui.hit(at, y, 58, line - 3, .{ .offset = p });
+    var i: usize = 3;
+    while (i > 0) {
+        i -= 1;
+        const what: Midi.What = @fromBackingInt(@intCast(i));
+        const on, const color: u32 = switch (what) {
+            .notes => .{ s.use.notes, style.teal },
+            .sync => .{ s.use.sync, style.cv },
+            .remote => .{ s.use.remote, style.audio },
+        };
+        // The one who leads says so.
+        const leads = what == .sync and p.side == .in and leader(ui) == p.index;
+        at -= 52;
+        ui.small(at, y + 2, 48, line - 7, if (leads) "LEADS" else word(p.side, what), if (on) color else style.dim, on, .{ .use = .{ .port = p, .what = what } });
+    }
+    g.text(.body, x + 22, y + 4, style.bright, style.fit(s.name.text(), style.body(at - x - 28)));
+}
+/// How a knob takes over what stands elsewhere, beside the title.
+pub fn takeover(ui: *Ui) void {
+    const m = ui.midi orelse return;
+    const d = ui.areas().detail;
+    var x = d.x + d.w - 40;
+    const all = std.enums.values(Remote.Takeover);
+    var i = all.len;
+    while (i > 0) {
+        i -= 1;
+        x -= 58;
+        ui.small(x, d.y + 4, 54, 18, switch (all[i]) {
+            .jump => "JUMP",
+            .pickup => "PICK UP",
+            .scale => "SCALE",
+        }, style.audio, m.takeover == all[i], .{ .takeover = all[i] });
+    }
+    ui.screen.text(.small, x - 62, d.y + 7, style.dim, "TAKEOVER");
+}
