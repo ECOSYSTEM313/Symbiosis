@@ -329,7 +329,7 @@ const Hand = struct {
         for (&h.in.values[jack][voice]) |*x| x.* = sig.both(v);
     }
 };
-const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string };
+const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade };
 
 test "every oscillator is a module that plays the pitch it is given, on each voice" {
     const h = try alloc.create(Hand);
@@ -1354,4 +1354,103 @@ test "a transient stage lifts the start of a sound, and says when it was hit" {
     r.engine.render(buf[0..36000]);
     try std.testing.expectApproxEqAbs(0.2, buf[35999][0], 0.002);
     try expect(m.out[1].cv.data[0][0] < 0.05);
+}
+test "a chip plays its chord step by step, and starts it again with each gate" {
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    const m = try Module.create(alloc, .chip, 1, 48000);
+    defer m.release();
+    try expect(m.setNamed("CHORD", 3)); // an octave up on every other step
+    try expect(m.setNamed("SEQ HZ", 10));
+    h.in.count = @splat(0);
+    h.in.count[0] = 1;
+    h.in.count[1] = 1;
+    h.hold(0, 0, 0);
+    for (0..2) |_| {
+        h.hold(1, 0, 0);
+        h.run(m, 1, 64);
+        h.hold(1, 0, 1);
+        // How often the wave rises in each step of 4800 frames.
+        var rises: [2]f32 = @splat(0);
+        var last: f32 = 0;
+        for (0..150) |block| {
+            h.run(m, 1, 64);
+            for (m.out[0].audio.data[0]) |x| {
+                if (last <= 0 and x[0] > 0) rises[block / 75] += 1;
+                last = x[0];
+            }
+        }
+        try std.testing.expectApproxEqAbs(26, rises[0], 2);
+        try std.testing.expectApproxEqAbs(52, rises[1], 2);
+        // Off the start of the sequence, so that the next gate has to go back.
+        for (0..40) |_| h.run(m, 1, 64);
+    }
+}
+test "each operator of the arcade FM fades by itself, and all of them end with the gate" {
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    const m = try Module.create(alloc, .arcade, 1, 48000);
+    defer m.release();
+    try expect(m.setNamed("ALGO", 7)); // all four side by side
+    try expect(m.setNamed("RELEASE", 20));
+    for (1..5) |i| {
+        var name: [8]u8 = undefined;
+        try expect(m.setNamed(try std.fmt.bufPrint(&name, "SUS {d}", .{i}), if (i == 4) 100 else 0));
+        try expect(m.setNamed(try std.fmt.bufPrint(&name, "DEC MS {d}", .{i}), 50));
+    }
+    const loud = struct {
+        fn f(hand: *Hand, x: *Module, blocks: usize) f32 {
+            var sum: f32 = 0;
+            for (0..blocks) |_| {
+                hand.run(x, 1, 64);
+                sum += energy(&x.out[0].audio.data[0]);
+            }
+            return sum / @as(f32, @floatFromInt(blocks));
+        }
+    }.f;
+    h.in.count = @splat(0);
+    h.hold(0, 0, 0);
+    // Without a gate it sounds all the time.
+    h.in.count[0] = 1;
+    _ = loud(h, m, 100);
+    try expect(loud(h, m, 50) > 0.1);
+    h.in.count[1] = 1;
+    h.hold(1, 0, 0);
+    h.run(m, 1, 64);
+    h.hold(1, 0, 1);
+    const start = loud(h, m, 20);
+    _ = loud(h, m, 60);
+    const later = loud(h, m, 50);
+    try expect(later > 0.1 and later < start * 0.6);
+    h.hold(1, 0, 0);
+    _ = loud(h, m, 30);
+    try equal(0, loud(h, m, 20));
+}
+test "the filters of Z1 follow the cutoff, and are silent soon after their input" {
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    for (0..20) |model| {
+        const m = try Module.create(alloc, .z1_filter, 1, 48000);
+        defer m.release();
+        m.set(0, @intCast(model));
+        m.set(2, 18000);
+        m.set(3, 100);
+        h.in.count = @splat(0);
+        h.in.count[0] = 1;
+        var random = std.Random.DefaultPrng.init(4);
+        for (0..200) |_| {
+            for (&h.in.values[0][0]) |*x| x.* = sig.both(random.random().float(f32) - 0.5);
+            h.run(m, 1, 64);
+            for (m.out[0].audio.data[0]) |x| try expect(@reduce(.Max, @abs(x)) < 1.6);
+        }
+        h.hold(0, 0, 0);
+        for (0..400) |_| h.run(m, 1, 64);
+        try equal(0, energy(&m.out[0].audio.data[0]));
+        // Sound comes through again.
+        for (0..20) |_| {
+            for (&h.in.values[0][0]) |*x| x.* = sig.both(random.random().float(f32) - 0.5);
+            h.run(m, 1, 64);
+        }
+        try expect(energy(&m.out[0].audio.data[0]) > 0.01);
+    }
 }

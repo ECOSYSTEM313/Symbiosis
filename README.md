@@ -34,7 +34,10 @@ Each column is a track, each row a scene, and below every track are the level, s
 | MIDI track | The clip's notes and the keys you play, on one jack for each lane and one for all |
 | Voices | Turns notes into pitch, gate and velocity, for up to 8 voices with glide |
 | Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
+| Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
+| Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
 | Filter | GLIESE_710's 31 filter models |
+| Z1 filter | 20 more: both SID chips, ladders after the Junos, Jupiters and Prophets, acid, formant and comb |
 | ADSR, Amp, Mix, Delay | Envelope, level, sum and echo |
 | LFO | 36 slow shapes, free or in time with the song. A gate on **Reset** starts them again, for each voice on its own |
 | Color | Tubes, transistors and transformer iron, in eight models |
@@ -47,7 +50,7 @@ Each column is a track, each row a scene, and below every track are the level, s
 
 One cable carries up to 8 voices. Pitch is one unit per octave with 0 at middle C, and gates run from 0 to 1.
 
-LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobooking/Spectre-Filter).
+LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobooking/Spectre-Filter). Chip osc, Arcade FM osc and Z1 filter come from [Z1](https://github.com/deastrobooking/Z1).
 
 ## Plugins
 
@@ -99,7 +102,7 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 | Folder | Contents |
 | --- | --- |
 | [src/rack](src/rack) | Signals, modules, the MIDI track, the patch and its compiled plan, and the engine shared with the audio thread |
-| [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710, and the parts of Spectre-Filter |
+| [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710, and the parts of Spectre-Filter and Z1 |
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/app](src/app) | The project and its files, Core Audio, CoreMIDI, the interface and the Mac window |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
@@ -109,7 +112,7 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them.
-- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs).
+- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp).
 - **Voices that nobody hears are skipped**, and a pad only costs time while it sounds.
 
 ## Limits
@@ -119,6 +122,7 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 - The delay that some plugins add is not made up for on the other tracks.
 - Plugins run inside Symbiosis, so one that crashes takes it along.
 - The drum synths are heavier than the rest. One that sounds takes 0.2 to 4 percent of a processor core on an M-series Mac.
+- The SEM and Formant models of the Z1 filter differ from Z1 at high cutoffs, where the original howls. The Arcade FM osc has no fixed pitches, key scaling or pitch envelope.
 - Recorded notes can be cleared, but not edited one by one.
 - Pitch bend and the modulation wheel are ignored. There is no MIDI clock.
 - The Granular osc plays its built-in sound and cannot load a sample. The FM osc has one wave and one envelope for all ten operators.

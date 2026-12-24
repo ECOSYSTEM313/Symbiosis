@@ -1,5 +1,5 @@
 //! The sound engines of GLIESE_710, ported from C++ one voice at a time, and
-//! three parts of Spectre-Filter, ported from Rust.
+//! parts of Spectre-Filter and Z1.
 //! Polyphony, cables and panels belong to the rack.
 pub const math = @import("math.zig");
 pub const Analog = @import("analog.zig");
@@ -14,8 +14,12 @@ pub const Envelope = @import("envelope.zig");
 pub const lfo = @import("lfo.zig");
 pub const Color = @import("color.zig");
 pub const Transient = @import("transient.zig");
+pub const Chip = @import("chip.zig");
+pub const Arcade = @import("arcade.zig");
+pub const Z1Filter = @import("z1_filter.zig");
 test {
     _ = math;
     _ = @import("tests.zig");
     _ = @import("spectre_tests.zig");
+    _ = @import("z1_tests.zig");
 }

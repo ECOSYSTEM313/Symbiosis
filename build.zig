@@ -17,6 +17,7 @@ pub fn build(b: *std.Build) void {
     const synth = module(b, "src/synth/root.zig", target, optimize);
     synth.addAnonymousImport("gliese", .{ .root_source_file = b.path("tests/gliese-710.txt") });
     synth.addAnonymousImport("spectre", .{ .root_source_file = b.path("tests/spectre.txt") });
+    synth.addAnonymousImport("z1", .{ .root_source_file = b.path("tests/z1.txt") });
     const drums = module(b, "src/drums/root.zig", target, optimize);
     drums.addAnonymousImport("reference", .{ .root_source_file = b.path("tests/drums.txt") });
     drums.addAnonymousImport("nest", .{ .root_source_file = b.path("tests/nest.txt") });

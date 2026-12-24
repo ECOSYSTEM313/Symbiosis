@@ -14,7 +14,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, lfo, color, transient, plugin };
+pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, filter, z1_filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, lfo, color, transient, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = struct {
     name: []const u8,
@@ -80,6 +80,31 @@ const fm_params = blk: {
         // Half steps, so that 2 is the pitch of the note itself.
         a[9 + i] = range(std.fmt.comptimePrint("RATIO {d}", .{i + 1}), 1, 32, if (i % 2 == 0) 2 else 4);
         a[9 + ops + i] = knob(std.fmt.comptimePrint("LEVEL {d}", .{i + 1}), if (i < 4) 80 else 0);
+    }
+    break :blk a;
+};
+const arcade_first = 8;
+const arcade_params = blk: {
+    const ops = synth.Arcade.operators;
+    var a: [arcade_first + 4 * ops]Param = undefined;
+    a[0..arcade_first].* = .{
+        choice("MODEL", &synth.Arcade.names, 0),
+        choice("ALGO", &.{ "Chain", "Twin", "Stack", "Slots", "Branch", "Root", "Hybrid", "Wide" }, 1),
+        .{ .name = "INDEX", .max = 140, .initial = 40, .digits = 1 },
+        knob("FEEDBACK", 0),
+        knob("COLOR", 35),
+        range("SPREAD", -100, 100, 0),
+        curved("ATTACK", 4, 10000, 4),
+        curved("RELEASE", 4, 10000, 300),
+    };
+    for (0..ops) |i| {
+        const o = a[arcade_first + 4 * i ..][0..4];
+        const n = i + 1;
+        // Zero is half the pitch of the note.
+        o[0] = range(std.fmt.comptimePrint("RATIO {d}", .{n}), 0, 31, if (i == 2) 3 else 1);
+        o[1] = knob(std.fmt.comptimePrint("LEVEL {d}", .{n}), 85);
+        o[2] = curved(std.fmt.comptimePrint("DEC MS {d}", .{n}), 4, 10000, if (i % 2 == 0) 400 else 1500);
+        o[3] = knob(std.fmt.comptimePrint("SUS {d}", .{n}), if (i % 2 == 0) 30 else 70);
     }
     break :blk a;
 };
@@ -166,6 +191,28 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         knob("BRIGHT", 60),
     }),
     .string = oscillator("String osc", "Bright", &.{ knob("DECAY", 60), knob("BRIGHT", 50), knob("STIFF", 0), knob("BURST", 0), range("PLUCK AT", 5, 95, 30) }),
+    .chip = oscillator("Chip osc", "Color", &.{
+        choice("MODEL", &synth.Chip.models, 0),
+        choice("WAVE", &synth.Chip.waves, 0),
+        choice("DUTY", &.{ "12.5 %", "25 %", "50 %", "75 %" }, 2),
+        choice("CHORD", &synth.Chip.chord_names, 0),
+        choice("VOLUME", &synth.Chip.volume_names, 0),
+        choice("DUTY SEQ", &synth.Chip.duty_names, 0),
+        choice("BEND", &synth.Chip.bend_names, 0),
+        range("SEQ HZ", 1, 60, 15),
+        curved("CLOCK", 1000, 96000, 22000),
+        knob("COLOR", 35),
+        knob("FOLD", 0),
+        range("HEAT", -100, 100, 0),
+        knob("AGE", 0),
+        knob("MORPH", 0),
+        range("SCULPT", -100, 100, 0),
+        range("BITS", 4, 12, 7),
+    }),
+    .arcade = oscillator("Arcade FM osc", "Index", &arcade_params),
+    .z1_filter = .{ .name = "Z1 filter", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch") }, .out = &.{audio("Out")}, .params = &.{
+        choice("MODEL", &synth.Z1Filter.names, 0), choice("MODE", &synth.Z1Filter.mode_names, 0), curved("CUTOFF", 20, 18000, 1200), knob("RESO", 28), range("CV AMT", -100, 100, 50), knob("KEY", 0), knob("DRIVE", 20), knob("MIX", 100),
+    } },
     .filter = .{ .name = "Filter", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), audio("Side") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &synth.Filter.names, 14), choice("QUALITY", &.{ "1x", "2x", "4x" }, 1), curved("CUTOFF", 20, 20000, 700), knob("RESO", 30), range("CV AMT", -100, 100, 50), knob("KEY", 30), knob("DRIVE", 10), knob("MORPH", 50), knob("SATURATE", 35), knob("BASS", 20), knob("MIX", 100),
     } },
@@ -216,7 +263,7 @@ pub fn drum(kind: drums.Kind) Kind {
 /// Runs once per voice of what is plugged in. The others add all voices up.
 pub fn poly(kind: Kind) bool {
     return switch (kind) {
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .filter, .adsr, .amp, .lfo => true,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .filter, .z1_filter, .adsr, .amp, .lfo => true,
         else => false,
     };
 }
@@ -224,7 +271,7 @@ pub fn poly(kind: Kind) bool {
 /// Worth skipping when nobody listens.
 pub fn heavy(kind: Kind) bool {
     return switch (kind) {
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .filter => true,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .filter, .z1_filter => true,
         else => false,
     };
 }
@@ -260,6 +307,11 @@ const Filter = struct {
     stereo: [sig.voices]bool = @splat(false),
     params: synth.Filter.Params = .{},
 };
+const Z1Filter = struct {
+    channels: [sig.voices][2]synth.Z1Filter = @splat(@splat(.{})),
+    stereo: [sig.voices]bool = @splat(false),
+    setup: synth.Z1Filter.Setup = undefined,
+};
 const State = union(enum) {
     track: *Track,
     voices: Voices,
@@ -270,6 +322,9 @@ const State = union(enum) {
     terrain: *Bank(synth.Terrain, synth.Terrain.Params),
     granular: *Bank(synth.Granular, synth.Granular.Params),
     string: *Bank(synth.String, synth.String.Params),
+    chip: *Bank(synth.Chip, synth.Chip.Setup),
+    arcade: *Bank(synth.Arcade, synth.Arcade.Setup),
+    z1_filter: *Z1Filter,
     filter: *Filter,
     adsr: struct { voices: [sig.voices]synth.Envelope = @splat(.{}), setup: synth.Envelope.Setup = undefined },
     amp: [3]Glide,
@@ -390,6 +445,9 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             break :blk .{ .granular = try make(alloc, @TypeOf(m.state.granular.*)) };
         },
         .string => .{ .string = try make(alloc, @TypeOf(m.state.string.*)) },
+        .chip => .{ .chip = try make(alloc, @TypeOf(m.state.chip.*)) },
+        .arcade => .{ .arcade = try make(alloc, @TypeOf(m.state.arcade.*)) },
+        .z1_filter => .{ .z1_filter = try make(alloc, Z1Filter) },
         .filter => .{ .filter = try make(alloc, Filter) },
         .adsr => .{ .adsr = .{} },
         .amp => .{ .amp = @splat(.{}) },
@@ -509,7 +567,8 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             const glide = @as(f32, @floatFromInt(m.get(1))) / 1000;
             v.process(@intCast(m.get(0)), if (glide == 0) 1 else 1 - @exp(-3 / (glide * m.rate)), in.notes[0..in.note_count], &m.out, ctx.frames);
         },
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string => m.oscillate(in, ctx, from, to),
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => m.oscillate(in, ctx, from, to),
+        .z1_filter => m.z1Filter(in, ctx, from, to),
         .filter => m.filter(in, ctx, from, to),
         .adsr => |*e| {
             if (from == 0 and m.follow(ctx.frames)) e.setup = .init(@exp2(m.smooth[0]) / 1000, @exp2(m.smooth[1]) / 1000, m.smooth[2] / 100, @exp2(m.smooth[3]) / 1000, m.rate);
@@ -715,6 +774,17 @@ fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize
                 p.brightness = unit(p.brightness + mod);
                 break :blk both(b.voices[v].tick(&p, hz, m.rate));
             },
+            .chip => |b| blk: {
+                if (edge == .rise) b.voices[v].restart();
+                break :blk both(b.voices[v].tick(&b.setup, hz, b.setup.color + mod, m.rate));
+            },
+            .arcade => |b| blk: {
+                const a = &b.voices[v];
+                // Without a gate a note sounds all the time.
+                if (edge == .rise or in.count[1] == 0 and !a.open) a.on();
+                if (edge == .fall) a.off();
+                break :blk both(a.tick(&b.setup, hz, 60 + 12 * octaves, b.setup.p.index * @max(0, 1 + mod * 2), m.rate));
+            },
             else => unreachable,
         };
     };
@@ -738,9 +808,54 @@ fn adjust(m: *Module) void {
         .wavetable => |b| b.setup = .init(.{ .table = @intCast(m.get(own)), .warp = m.pick(synth.Wavetable.Warp, own + 1), .position = m.part(2), .amount = m.part(3), .copies = @intCast(m.get(own + 4)), .detune = m.part(5), .spread = m.part(6), .scatter = m.part(7), .phase = m.part(8), .random = m.part(9), .breakpoint = m.part(10) }),
         .terrain => |b| b.setup = .{ .path = m.pick(synth.Terrain.Path, own), .quality = m.pick(synth.Terrain.Quality, own + 1), .x = m.part(2), .y = m.part(3), .radius_x = m.part(4), .radius_y = m.part(5), .zoom = m.part(6), .rotation = m.part(7), .size = m.part(8), .ratio_x = m.setting(9) / 4, .ratio_y = m.setting(10) / 4, .spiral = m.part(11), .drive = m.part(12), .offset = m.part(13), .smooth = m.part(14), .morph = m.part(15) },
         .granular => |b| b.setup = .{ .trigger = m.pick(synth.Granular.Trigger, own), .window = m.pick(synth.Granular.Window, own + 1), .body = m.pick(synth.Granular.Body, own + 2), .position = m.part(3), .size_ms = @exp2(m.setting(4)), .density = @exp2(m.setting(5)), .cloud = m.setting(6), .spray = m.part(7), .jitter = m.part(8), .width = m.part(9), .reverse = m.part(10), .scan = m.part(11), .freeze = m.part(12), .body_mix = m.part(13), .body_size = m.part(14), .body_decay = m.part(15), .body_damping = m.part(16), .body_bright = m.part(17) },
+        .chip => |b| b.setup = .{ .model = m.pick(synth.Chip.Model, own), .wave = m.pick(synth.Chip.Wave, own + 1), .duty = @intCast(m.get(own + 2)), .chords = @intCast(m.get(own + 3)), .volumes = @intCast(m.get(own + 4)), .duties = @intCast(m.get(own + 5)), .bends = @intCast(m.get(own + 6)), .speed = m.setting(7), .clock = @exp2(m.setting(8)), .color = m.part(9), .fold = m.part(10), .heat = m.part(11), .age = m.part(12), .morph = m.part(13), .sculpt = m.part(14), .bits = @intCast(m.get(own + 15)) },
+        .arcade => |b| {
+            var p = synth.Arcade.Params{ .model = @intCast(m.get(own)), .algorithm = @intCast(m.get(own + 1)), .index = m.setting(2) / 10, .feedback = m.part(3), .color = m.part(4), .spread = m.part(5) };
+            const attack = pace(m.setting(6));
+            const fade = pace(m.setting(7));
+            for (&p.ops, 0..) |*o, i| {
+                const at = arcade_first + 4 * i;
+                const sustain = m.part(at + 3);
+                // A ratio snaps, as it does in the FM osc.
+                o.* = .{ .ratio = @max(0.5, @as(f32, @floatFromInt(m.get(own + at)))), .level = m.part(at + 1), .rates = .{ attack, pace(m.setting(at + 2)), 99, fade }, .levels = .{ 1, sustain, sustain, 0 } };
+            }
+            b.setup = .init(p, m.rate);
+        },
         .string => |b| b.setup = .{ .decay = 0.99 + 0.0099 * m.part(0), .brightness = m.part(1), .stiffness = m.part(2) * 0.95, .morph = m.part(3), .position = m.part(4) },
         else => unreachable,
     }
+}
+/// The rate of a chip's envelope that takes this long, given in octaves above
+/// a millisecond.
+fn pace(octaves: f32) f32 {
+    return std.math.clamp(99 * (10 - @exp2(octaves) / 1000) / (10 - 0.004), 0, 99);
+}
+fn z1Filter(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
+    const f = m.state.z1_filter;
+    const s = m.smooth;
+    if (from == 0) {
+        const before = s[2];
+        if (m.follow(ctx.frames)) f.setup = .init(.{ .model = m.pick(synth.Z1Filter.Model, 0), .mode = m.pick(synth.Z1Filter.Mode, 1), .resonance = s[3] / 100, .drive = s[6] / 100, .mix = s[7] / 100 }, m.rate);
+        m.start = if (std.math.isNan(before)) s[2] else before;
+        m.slope = (s[2] - m.start) / @as(f32, @floatFromInt(ctx.frames));
+    }
+    var known: f32 = std.math.nan(f32);
+    var hz: f32 = 0;
+    for (0..in.voices) |v| if (in.asleep >> @intCast(v) & 1 != 0) @memset(m.out[0].audio.data[v][from..to], both(0)) else for (from..to) |i| {
+        const octaves = m.start + m.slope * @as(f32, @floatFromInt(i + 1)) + in.cvAt(1, v, i) * s[4] * 0.04 + in.cvAt(2, v, i) * s[5] * 0.01;
+        if (octaves != known) {
+            known = octaves;
+            hz = @exp2(std.math.clamp(octaves, 4, 15));
+        }
+        const x = finite(in.get(0, v, i));
+        const c = &f.channels[v];
+        if (!f.stereo[v] and x[0] != x[1]) {
+            f.stereo[v] = true;
+            c[1] = c[0];
+        }
+        const left = c[0].tick(&f.setup, x[0], hz);
+        m.out[0].audio.data[v][i] = .{ left, if (f.stereo[v]) c[1].tick(&f.setup, x[1], hz) else left };
+    };
 }
 fn filter(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     const f = m.state.filter;
