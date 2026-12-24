@@ -69,7 +69,7 @@ fn modules(init: std.process.Init) !void {
     const w = &file.interface;
     for (std.enums.values(Module.Kind)) |k| {
         const d = Module.describe(k);
-        try w.print("{s} ({t})\n", .{ d.name, k });
+        try w.print("{s}{s}{s} ({t})\n", .{ d.name, if (d.what.len > 0) ", " else "", d.what, k });
         for ([_][]const u8{ "in", "out" }, [_][]const Module.Port{ d.in, d.out }) |name, ports| if (ports.len > 0) {
             try w.print("  {s}:", .{name});
             for (ports, 0..) |p, i| try w.print("{s} {s} ({t})", .{ if (i > 0) "," else "", p.name, p.type });

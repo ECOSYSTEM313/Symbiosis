@@ -27,7 +27,7 @@ pub const Eq8 = struct {
         a[4 * count] = d.tenths("OUT DB", -240, 240, 0);
         break :blk a;
     };
-    pub const info = Info{ .name = "EQ 8", .params = &own };
+    pub const info = Info{ .name = "Eight Peaks", .what = "8-band EQ", .words = "eq8 eq eight equalizer", .params = &own };
     pub fn begin(s: *Eq8, p: Reader(info.params), c: *const Clock) void {
         s.out = p.gain("OUT DB");
         inline for (0..count) |i| {
@@ -71,7 +71,7 @@ pub const Eq3 = struct {
     split: d.Split = .{},
     setup: d.Split.Setup = .{},
     gains: [3]f32 = @splat(1),
-    pub const info = Info{ .name = "EQ 3", .params = &.{
+    pub const info = Info{ .name = "Three Rivers", .what = "3-band EQ", .words = "eq3 eq three equalizer kill", .params = &.{
         d.range("LOW", 0, 200, 100),       d.range("MID", 0, 200, 100),            d.range("HIGH", 0, 200, 100),
         d.toggle("CUT LOW", false),        d.toggle("CUT MID", false),             d.toggle("CUT HIGH", false),
         d.curved("LOW HZ", 50, 1000, 250), d.curved("HIGH HZ", 1000, 18000, 2500),
@@ -109,7 +109,7 @@ pub const AutoFilter = struct {
     release: f32 = 1,
     sided: bool = false,
     env: f32 = 0,
-    pub const info = Info{ .name = "Auto filter", .side = "Side", .cv = "Cutoff", .env = "Env", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Moon Tide", .what = "Moving filter", .words = "auto filter wah envelope lfo", .side = "Side", .cv = "Cutoff", .env = "Env", .mix = 100, .params = &.{
         d.choice("MODE", &.{ "Low", "Band", "High", "Notch" }, 0),                                   d.choice("SLOPE", &.{ "12 dB", "24 dB" }, 1), d.curved("CUTOFF", 20, 20000, 800),
         d.knob("RESO", 30),                                                                          d.knob("DRIVE", 0),                           d.range("ENV AMT", -100, 100, 30),
         d.fine("ATTACK", 1, 5000, 60),                                                               d.curved("RELEASE", 1, 3000, 200),            d.range("LFO AMT", -100, 100, 0),
@@ -175,7 +175,7 @@ pub const Saturator = struct {
     after: d.Svf = .{},
     before_setup: d.Svf.Setup = .{},
     after_setup: d.Svf.Setup = .{},
-    pub const info = Info{ .name = "Saturator", .cv = "Drive", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Hearth", .what = "Saturation", .words = "saturator warm waveshaper drive", .cv = "Drive", .mix = 100, .params = &.{
         d.choice("CURVE", &.{ "Warm", "Tube", "Medium", "Hard", "Sine fold", "Fold", "Rectify", "Clip" }, 0), d.tenths("DRIVE DB", 0, 360, 60),      d.range("BIAS", -100, 100, 0),
         d.tenths("COLOR DB", -120, 120, 0),                                                                   d.curved("COLOR HZ", 100, 8000, 1500), d.toggle("SOFT CLIP", true),
         d.tenths("OUT DB", -360, 120, -30),
@@ -252,7 +252,7 @@ pub const Pedal = struct {
     steady: Pair = both(0),
     creep: f32 = 0,
     out: f32 = 1,
-    pub const info = Info{ .name = "Pedal", .cv = "Gain", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Rust Dragon", .what = "Drive and fuzz", .words = "pedal overdrive distortion", .cv = "Gain", .mix = 100, .params = &.{
         d.choice("TYPE", &.{ "Overdrive", "Distortion", "Fuzz" }, 0), d.knob("GAIN", 40),                 d.tenths("BASS", -150, 150, 0),
         d.tenths("MID", -150, 150, 0),                                d.curved("MID HZ", 200, 4000, 800), d.tenths("TREBLE", -150, 150, 0),
         d.toggle("SUB", false),                                       d.tenths("OUT DB", -360, 120, -60),
@@ -316,7 +316,7 @@ pub const Crusher = struct {
     round: bool = false,
     setup: d.Svf.Setup = .{},
     rate: f32 = 48000,
-    pub const info = Info{ .name = "Crusher", .cv = "Rate", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Crusher", .what = "Fewer bits", .words = "bitcrusher samples lo-fi redux", .cv = "Rate", .mix = 100, .params = &.{
         d.curved("RATE HZ", 100, 48000, 11000), d.tenths("BITS", 10, 160, 80), d.knob("JITTER", 0),
         d.toggle("U-LAW", false),               d.toggle("PRE CUT", false),    d.toggle("POST CUT", false),
     } };
@@ -370,7 +370,7 @@ pub const Erosion = struct {
     lift: f32 = 1,
     /// Frames back that it moves around.
     const middle = 10;
-    pub const info = Info{ .name = "Erosion", .cv = "Amount", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Dust Devil", .what = "Noise and grit", .words = "erosion rough", .cv = "Amount", .mix = 100, .params = &.{
         d.choice("TYPE", &.{ "Noise", "Wide noise", "Sine" }, 0), d.curved("FREQ", 200, 18000, 5000), d.knob("WIDTH", 40), d.knob("AMOUNT", 35),
     } };
     pub fn init(alloc: std.mem.Allocator, _: f32) !Erosion {

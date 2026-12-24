@@ -34,6 +34,7 @@ pub fn params(comptime kind: drums.Kind) []const Param {
     const play: []const Param = switch (kind) {
         .monster_hat => &.{.{ .name = "PLAY", .max = 2, .initial = 0, .labels = &.{ "By key", "Closed", "Open" } }},
         .butterfly_snare => &.{.{ .name = "PLAY", .max = 1, .initial = 0, .labels = &.{ "By key", "Voice" } }},
+        .wolf16 => &.{ .{ .name = "PITCH", .max = 1, .initial = 0, .labels = &.{ "By key", "Fixed" } }, .{ .name = "VOICES", .min = 1, .max = drums.Wolf16.polyphony, .initial = drums.Wolf16.polyphony } },
         else => &.{},
     };
     comptime var list: [controls.len]Param = undefined;
@@ -41,6 +42,11 @@ pub fn params(comptime kind: drums.Kind) []const Param {
     const done = list ++ play[0..play.len].* ++ [_]Param{.{ .name = "KEY", .max = 127, .initial = 0 }};
     comptime std.debug.assert(done.len <= longest);
     return &done;
+}
+/// How many of them count on a pad. The pad decides about the key, and a sampler
+/// has one voice there, at the pitch of its sound.
+pub fn onPad(kind: drums.Kind, count: usize) usize {
+    return if (kind == .wolf16) drums.controls(kind).len else count - 1;
 }
 pub const rack_params = blk: {
     var a: [3 * pads]Param = undefined;
@@ -61,16 +67,42 @@ fn refresh(d: *Drum, m: *const Module) void {
     }
     if (changed) d.synth.set(d.values[0..drums.controls(d.synth).len]);
 }
-fn hit(d: *Drum, m: *const Module, velocity: f32, key: i32) void {
+fn wake(d: *Drum, m: *const Module) void {
     d.refresh(m);
     d.awake = true;
     d.faint = 0;
+}
+fn hit(d: *Drum, m: *const Module, velocity: f32, key: i32) void {
+    d.wake(m);
     const play = d.values[m.params.len - 2];
     switch (d.synth) {
         .monster_hat => d.synth.trigger(velocity, key, play == 2 or play == 0 and key == 46),
         .butterfly_snare => |s| if (play == 1) s.triggerVoice(key, velocity) else s.trigger(key, velocity),
         else => d.synth.trigger(velocity, key, false),
     }
+}
+/// What makes a synth sound on its own: a note, the gate, or the mouse.
+const Hand = struct {
+    code: u16,
+    /// Half steps above middle C, where a sampler plays its sound as it is.
+    shift: i32 = 0,
+    const gate = Hand{ .code = 1 << 15 };
+    const mouse = Hand{ .code = gate.code + 1 };
+    /// The notes for drums mean no pitch.
+    fn of(n: sig.Note) Hand {
+        return .{ .code = @as(u16, n.lane) << 7 | n.pitch, .shift = if (n.drum) 0 else @as(i32, n.pitch) - 60 };
+    }
+};
+/// Off the pads, a sampler follows the keys and gives each a voice. If only one
+/// key plays it, that one means no pitch either.
+fn press(d: *Drum, m: *const Module, velocity: f32, key: i32, hand: Hand) void {
+    if (d.synth != .wolf16) return d.hit(m, velocity, key);
+    d.wake(m);
+    const fixed, const count, const only = d.values[m.params.len - 3 ..][0..3].*;
+    d.synth.wolf16.press(hand.code, if (fixed != 0 or only > 0) 0 else @floatFromInt(hand.shift), velocity, @intCast(count));
+}
+fn lift(d: *Drum, hand: Hand) void {
+    if (d.synth == .wolf16) d.synth.wolf16.lift(hand.code) else d.synth.release();
 }
 fn next(d: *Drum, gain: f32, patience: f32) Pair {
     const x = d.synth.next();
@@ -80,7 +112,8 @@ fn next(d: *Drum, gain: f32, patience: f32) Pair {
     }
     const y = Pair{ @floatCast(x[0]), @floatCast(x[1]) } * both(gain);
     d.faint = if (@reduce(.Max, @abs(y)) > 0.0005) 0 else d.faint + 1;
-    if (d.faint > patience) d.awake = false;
+    // A sampler knows when it is done, and its sounds may have pauses.
+    if (d.faint > patience and d.synth != .wolf16) d.awake = false;
     return y;
 }
 fn stop(d: *Drum) void {
@@ -107,17 +140,17 @@ pub fn process(d: *Drum, m: *Module, in: *const Inputs, from: usize, to: usize) 
             d.synth.release();
             d.bend(0);
         }
-        if (m.poked.swap(0, .monotonic) != 0) d.hit(m, click, if (key > 0) key else first_key);
+        if (m.poked.swap(0, .monotonic) != 0) d.press(m, click, if (key > 0) key else first_key, .mouse);
     }
     for (from..to) |i| {
         for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == i and t.number == midi.bend) d.bend(t.value);
         for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
             if (n.frame != i or key > 0 and n.pitch != key) continue;
-            if (n.on) d.hit(m, strength(n), n.pitch) else d.synth.release();
+            if (n.on) d.press(m, strength(n), n.pitch, .of(n)) else d.lift(.of(n));
         };
         switch (m.gate(in, 1, 0, i)) {
-            .rise => d.hit(m, if (in.count[2] == 0) 1 else std.math.clamp(in.get(2, 0, i)[0], 0, 1), if (key > 0) key else first_key),
-            .fall => d.synth.release(),
+            .rise => d.press(m, if (in.count[2] == 0) 1 else std.math.clamp(in.get(2, 0, i)[0], 0, 1), if (key > 0) key else first_key, .gate),
+            .fall => d.lift(.gate),
             .none => {},
         }
         // A hit may have brought in another model, which is louder or less so.

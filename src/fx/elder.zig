@@ -25,7 +25,7 @@ pub const Params = struct {
     damping: f32 = 0.35,
     reverb: f32 = 0,
 };
-pub const info = Info{ .name = "Box Elder bus", .cv = "Cutoff", .params = &.{
+pub const info = Info{ .name = "Box Elder bus", .what = "Delay, reverb", .words = "echo filter age", .cv = "Cutoff", .params = &.{
     d.knob("AGE", 12),                  d.range("FEEDBACK", 0, 95, 10),      d.knob("CROSSMOD", 0),
     d.knob("SHIFT", 0),                 d.curved("CUTOFF", 20, 20000, 9000), d.knob("RESO", 3),
     d.choice("SYNC", &d.sync_names, 6), d.curved("DLY MS", 10, 1500, 250),   d.range("DLY FB", 0, 95, 30),

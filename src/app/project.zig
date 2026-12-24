@@ -143,6 +143,8 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry) !*Module {
         try m.state.plugin.restore(m, &try u.entry(), u.knobs, state);
     }
     try takeSample(alloc, m, e.sample);
+    // All keys of a sampler had one pitch and one voice before it had these.
+    if (kind == .wolf16) for ([_][]const u8{ "PITCH", "VOICES" }) |name| std.debug.assert(m.setNamed(name, 1));
     for (e.settings) |x| _ = m.setNamed(x.name, x.value);
     m.off.store(e.off and m.switches(), .monotonic);
     for (e.pads) |x| {

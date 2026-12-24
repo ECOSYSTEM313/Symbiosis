@@ -20,7 +20,9 @@ pub const AutoPan = struct {
     gain: Pair = both(1),
     soft: f32 = 1,
     pub const info = Info{
-        .name = "Auto pan",
+        .name = "Weathervane",
+        .what = "Pan and tremolo",
+        .words = "auto pan autopan",
         .cv = "Amount",
         .params = &.{
             d.knob("AMOUNT", 60),          rate_hz("RATE HZ", 100),      d.choice("SYNC", &d.sync_names, 0), d.choice("SHAPE", &d.shapes, 0),
@@ -61,7 +63,7 @@ pub const Chorus = struct {
     last: Pair = both(0),
     voices: usize = 1,
     phases: [choir]f32 = .{ 0, 0.38, 0.76, 0.14, 0.52, 0.9, 0.28, 0.66 },
-    pub const info = Info{ .name = "Chorus", .cv = "Depth", .mix = 50, .params = &.{
+    pub const info = Info{ .name = "Murmuration", .what = "Chorus", .words = "ensemble vibrato choir", .cv = "Depth", .mix = 50, .params = &.{
         d.choice("MODE", &.{ "Chorus", "Ensemble", "Vibrato", "Dimension", "Choir" }, 0), rate_hz("RATE HZ", 80),         d.knob("DEPTH", 45),
         d.knob("FEEDBACK", 0),                                                            d.range("WIDTH", 0, 200, 100),  d.curved("LOW CUT", 20, 2000, 20),
         d.knob("WARMTH", 0),                                                              d.range("VOICES", 1, choir, 5),
@@ -164,7 +166,7 @@ pub const Flanger = struct {
     rate: f32 = 48000,
     /// Voices of the endless sweep.
     const ladder = 4;
-    pub const info = Info{ .name = "Flanger", .cv = "Sweep", .mix = 50, .params = &.{
+    pub const info = Info{ .name = "Jetstream", .what = "Flanger", .words = "barber pole", .cv = "Sweep", .mix = 50, .params = &.{
         d.choice("MODE", &.{ "Classic", "Thru zero", "Barber up", "Barber dn" }, 0), rate_hz("RATE HZ", 15),                                                                           d.choice("SYNC", &d.sync_names, 0),
         d.choice("SHAPE", &d.shapes, 0),                                             d.Param{ .name = "MANUAL MS", .min = 10, .max = 2000, .initial = 250, .log = true, .digits = 2 }, d.knob("DEPTH", 80),
         d.range("FEEDBACK", -99, 99, 55),                                            d.range("PHASE", 0, 360, 60),                                                                     d.toggle("INVERT", false),
@@ -254,7 +256,7 @@ pub const Phaser = struct {
     reach: f32 = 0,
     wave: Pair = both(0),
     const most = 24;
-    pub const info = Info{ .name = "Phaser", .cv = "Sweep", .mix = 50, .params = &.{
+    pub const info = Info{ .name = "Quicksilver", .what = "Phaser", .words = "notches", .cv = "Sweep", .mix = 50, .params = &.{
         d.choice("MODE", &.{ "Phaser", "Flanger" }, 0), d.range("NOTCHES", 1, most / 2, 3), d.curved("CENTER", 50, 10000, 900),
         d.knob("SPREAD", 30),                           d.fine("TIME MS", 1, 500, 25),      d.range("FEEDBACK", -100, 100, 30),
         d.knob("DEPTH", 60),                            rate_hz("RATE HZ", 30),             d.choice("SYNC", &d.sync_names, 0),
@@ -329,7 +331,7 @@ pub const Shifter = struct {
     wide: bool = false,
     feedback: f32 = 0,
     time: f32 = 1,
-    pub const info = Info{ .name = "Freq shifter", .cv = "Freq", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Passing Star", .what = "Frequency shift", .words = "shifter ring modulator bode", .cv = "Freq", .mix = 100, .params = &.{
         d.choice("MODE", &.{ "Shift", "Ring" }, 0), d.range("FREQ", -5000, 5000, 0), d.tenths("FINE HZ", -500, 500, 20),
         d.toggle("WIDE", false),                    d.range("FEEDBACK", 0, 95, 0),   d.curved("TIME MS", 1, 1000, 60),
     } };

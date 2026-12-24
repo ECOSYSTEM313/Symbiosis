@@ -44,6 +44,11 @@ pub fn toggle(name: []const u8, on: bool) Param {
 
 pub const Info = struct {
     name: []const u8,
+    /// What it is, for those who do not know the name. Beside it, there is room
+    /// for some fifteen letters.
+    what: []const u8 = "",
+    /// Other words that somebody may look for.
+    words: []const u8 = "",
     /// A second audio jack, and what it is called.
     side: ?[]const u8 = null,
     /// A CV jack. A knob says how far it reaches, unless `whole`.

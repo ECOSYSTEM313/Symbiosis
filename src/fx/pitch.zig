@@ -29,7 +29,7 @@ pub const Resonators = struct {
     rate: f32 = 48000,
     glide: f32 = 1,
     const count = 5;
-    pub const info = Info{ .name = "Resonators", .cv = "Pitch", .whole = true, .mix = 60, .params = &.{
+    pub const info = Info{ .name = "Wind Harp", .what = "Tuned strings", .words = "resonators resonator", .cv = "Pitch", .whole = true, .mix = 60, .params = &.{
         d.range("NOTE", 12, 96, 48),                 d.range("FINE", -100, 100, 0),   d.curved("DECAY MS", 20, 20000, 1500), d.knob("COLOR", 60),
         d.choice("TUBE", &.{ "Open", "Closed" }, 0), d.knob("WIDTH", 70),             d.range("PITCH 2", -24, 24, 7),        d.range("PITCH 3", -24, 24, 12),
         d.range("PITCH 4", -24, 24, 16),             d.range("PITCH 5", -24, 24, 19), d.knob("LEVEL 1", 100),                d.knob("LEVEL 2", 70),
@@ -113,7 +113,7 @@ pub const Body = struct {
     count: u32 = 0,
     const total = 32;
     const Modes = @Vector(total, f32);
-    pub const info = Info{ .name = "Body", .cv = "Pitch", .whole = true, .mix = 60, .params = &.{
+    pub const info = Info{ .name = "Sarcophagus", .what = "Resonant body", .words = "corpus resonator plate pipe marimba", .cv = "Pitch", .whole = true, .mix = 60, .params = &.{
         d.choice("TYPE", &.{ "String", "Beam", "Marimba", "Membrane", "Plate", "Pipe" }, 1), d.range("NOTE", 12, 96, 48), d.range("FINE", -100, 100, 0),
         d.curved("DECAY MS", 20, 20000, 900),                                                d.knob("DAMP", 40),          d.range("BRIGHT", -100, 100, 0),
         d.range("INHARM", -100, 100, 0),                                                     d.range("HIT", 2, 98, 30),   d.knob("SPREAD", 25),
@@ -231,7 +231,7 @@ pub const Vocoder = struct {
     rate: f32 = 48000,
     phase: [3]f32 = .{ 0, 0.3, 0.7 },
     const most = 40;
-    pub const info = Info{ .name = "Vocoder", .side = "Voice", .cv = "Pitch", .whole = true, .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Ventriloquist", .what = "Vocoder", .words = "robot voice talk", .side = "Voice", .cv = "Pitch", .whole = true, .mix = 100, .params = &.{
         d.choice("CARRIER", &.{ "Input", "Noise", "Saws" }, 0), d.range("BANDS", 4, most, 20),    d.curved("LOW HZ", 40, 1000, 90),
         d.curved("HIGH HZ", 1000, 16000, 9000),                 d.range("FORMANT", -24, 24, 0),   d.range("BANDWIDTH", 20, 300, 100),
         d.fine("ATTACK", 1, 1000, 40),                          d.curved("RELEASE", 1, 2000, 60), d.knob("DEPTH", 100),

@@ -221,6 +221,52 @@ test "the browser lists every module once, and everything has a name" {
     try t.click(.{ .fold = .{ .shelf = .modules } });
     try t.gone(.{ .pick = .{ .item = .{ .kind = .adsr } } });
 }
+test "our audio effects and instruments have names of their own, and are found by what they are" {
+    const t = try Test.init();
+    defer t.deinit();
+    // What Live calls its devices, and used to call them.
+    const taken = [_][]const u8{
+        "Amp",          "Analog",            "Auto Filter",        "Auto Pan",        "Auto Shift",         "Beat Repeat",
+        "Cabinet",      "Channel EQ",        "Chorus",             "Chorus-Ensemble", "Collision",          "Compressor",
+        "Corpus",       "Delay",             "Drift",              "Drum Buss",       "Drum Rack",          "Dynamic Tube",
+        "Echo",         "Electric",          "EQ Eight",           "EQ Three",        "Erosion",            "Filter Delay",
+        "Flanger",      "Frequency Shifter", "Gate",               "Glue Compressor", "Grain Delay",        "Hybrid Reverb",
+        "Impulse",      "Limiter",           "Looper",             "Meld",            "Multiband Dynamics", "Operator",
+        "Overdrive",    "Pedal",             "Phaser",             "Phaser-Flanger",  "Ping Pong Delay",    "Redux",
+        "Resonators",   "Reverb",            "Roar",               "Sampler",         "Saturator",          "Shifter",
+        "Simple Delay", "Simpler",           "Spectral Resonator", "Spectral Time",   "Tension",            "Tuner",
+        "Utility",      "Vinyl Distortion",  "Vocoder",            "Wavetable",
+    };
+    const all = std.enums.values(Module.Kind);
+    for (all, 0..) |kind, i| {
+        const shelf = Browser.shelfOf(kind) orelse continue;
+        if (shelf != .instruments and shelf != .drums and shelf.above() != .effects) continue;
+        const name = Module.describe(kind).name;
+        errdefer std.debug.print("{s}\n", .{name});
+        for (taken) |x| try expect(!std.ascii.eqlIgnoreCase(x, name));
+        for (all[0..i]) |other| try expect(!std.mem.eql(u8, Module.describe(other).name, name));
+        // So much fits into the mixer.
+        if (shelf.above() == .effects) try expect(name.len <= 13);
+    }
+    // By their old names, by those of others, and by what they do.
+    for ([_]struct { []const u8, Module.Kind }{
+        .{ "eq 8", .eq8 },              .{ "eq three", .eq3 },        .{ "auto filter", .auto_filter }, .{ "utility", .utility },
+        .{ "compressor", .compressor }, .{ "gate", .gate },           .{ "limiter", .limiter },         .{ "multiband", .multiband },
+        .{ "drum bus", .drum_bus },     .{ "saturator", .saturator }, .{ "overdrive", .pedal },         .{ "erosion", .erosion },
+        .{ "chorus", .chorus },         .{ "flanger", .flanger },     .{ "phaser", .phaser },           .{ "auto pan", .auto_pan },
+        .{ "freq shifter", .shifter },  .{ "echo", .echo },           .{ "reverb", .reverb },           .{ "beat repeat", .beat_repeat },
+        .{ "resonators", .resonators }, .{ "body", .body },           .{ "vocoder", .vocoder },         .{ "drum rack", .drums },
+        .{ "kick", .vampyre },          .{ "sampler", .wolf16 },
+    }) |x| {
+        const b = &t.ui.browser;
+        b.search_len = x[0].len;
+        @memcpy(b.search[0..x[0].len], x[0]);
+        b.top = 0;
+        errdefer std.debug.print("{s}\n", .{x[0]});
+        _ = try t.spot(.{ .pick = .{ .item = .{ .kind = x[1] } } });
+        try t.gone(.{ .pick = .{ .item = .{ .kind = .crusher } } });
+    }
+}
 test "instruments, effects and devices are dragged onto tracks" {
     const t = try Test.init();
     defer t.deinit();
@@ -420,6 +466,15 @@ test "sound files go to pads, samplers and tracks" {
     // It plays as it is, but the next one leaves the knobs alone.
     try same("SUSTAIN", Module.describe(.wolf16).params[8].name);
     try equal(100, s.patch.find(id).?.get(8));
+    // The end of a key ends it there, but not on a pad.
+    const shot = struct {
+        fn f(m: *const Module) i32 {
+            return for (Module.describe(.wolf16).params, 0..) |p, k| {
+                if (std.mem.eql(u8, p.name, "ONE SHOT")) break m.get(k);
+            } else unreachable;
+        }
+    }.f;
+    try equal(0, shot(s.patch.find(id).?));
     s.patch.find(id).?.set(8, 30);
     try t.click(.{ .hear = id });
     try expect(s.patch.find(id).?.poked.load(.monotonic) != 0);
@@ -445,6 +500,7 @@ test "sound files go to pads, samplers and tracks" {
     at = try t.spot(.{ .pad = .{ .id = kit, .index = 4 } });
     t.ui.drop(s, at[0], at[1], &paths);
     for ([_]u8{ 4, 5 }, [_][]const u8{ "One", "Two" }) |pad, name| try same(name, Session.sampler(s.patch.onPad(kit, pad).?).?.latest.?.name());
+    try equal(1, shot(s.patch.onPad(kit, 4).?));
     try equal(was, s.patch.onPad(kit, 6).?);
     try equal(5, s.patch.find(kit).?.chosen);
     const five = s.patch.onPad(kit, 5).?.id;

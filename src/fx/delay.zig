@@ -52,7 +52,7 @@ env: f32 = 0,
 rates: [2]f32 = @splat(1),
 width: f32 = 1,
 
-pub const info = Info{ .name = "Twin delay", .cv = "Time", .mix = 35, .params = &.{
+pub const info = Info{ .name = "Twin delay", .words = "echo tape bucket sampler stereo", .cv = "Time", .mix = 35, .params = &.{
     d.choice("MACHINE", &.{ "Clean", "Tape", "Bucket", "Sampler" }, 1),
     d.choice("SYNC L", &d.sync_names, 8),
     d.curved("MS L", 1, 4000, 375),

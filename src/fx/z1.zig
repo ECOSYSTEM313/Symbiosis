@@ -94,7 +94,7 @@ pub const Params = struct {
     second: bool = false,
 };
 
-pub const info = Info{ .name = "Z1 chain", .cv = "Send", .params = &.{
+pub const info = Info{ .name = "Z1 chain", .what = "Chorus to reverb", .words = "echo delay distortion", .cv = "Send", .params = &.{
     d.knob("CHORUS", 40),           d.Param{ .name = "CH RATE", .min = 5, .max = 400, .initial = 60, .log = true, .digits = 2 }, d.knob("CH DEPTH", 50),
     d.knob("ECHO", 30),             d.range("FEEDBACK", 0, 88, 40),                                                              d.knob("SPREAD", 0),
     d.knob("TIME", 45),             d.toggle("SYNC", true),                                                                      d.knob("REVERB", 35),

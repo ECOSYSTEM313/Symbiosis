@@ -20,7 +20,7 @@ pub const Utility = struct {
     bass_setup: d.Svf.Setup = .{},
     steady: Pair = both(0),
     creep: f32 = 0,
-    pub const info = Info{ .name = "Utility", .cv = "Gain", .params = &.{
+    pub const info = Info{ .name = "Compass", .what = "Level and width", .words = "utility gain volume pan stereo mono phase", .cv = "Gain", .params = &.{
         d.tenths("GAIN DB", -600, 350, 0), d.range("WIDTH", 0, 400, 100),                               d.range("PAN", -100, 100, 0),
         d.toggle("BASS MONO", false),      d.curved("BASS HZ", 50, 500, 120),                           d.choice("SOURCE", &.{ "Stereo", "Left", "Right", "Swap" }, 0),
         d.toggle("NO DC", false),          d.choice("INVERT", &.{ "Off", "Left", "Right", "Both" }, 0),
@@ -74,7 +74,7 @@ pub const Compressor = struct {
     held: f32 = 0,
     reduction: f32 = 0,
     env: f32 = 0,
-    pub const info = Info{ .name = "Compressor", .side = "Side", .cv = "Thresh", .env = "Reduce", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Boa", .what = "Compressor", .words = "dynamics sidechain ducking", .side = "Side", .cv = "Thresh", .env = "Reduce", .mix = 100, .params = &.{
         d.tenths("THRESH", -600, 0, -180), d.fine("RATIO", 10, 1000, 40),              d.fine("ATTACK", 1, 5000, 100),
         d.curved("RELEASE", 5, 3000, 120), d.range("KNEE", 0, 24, 6),                  d.tenths("GAIN DB", -240, 360, 0),
         d.toggle("MAKEUP", true),          d.choice("DETECT", &.{ "Peak", "RMS" }, 0), d.curved("KEY CUT", 20, 2000, 20),
@@ -125,7 +125,7 @@ pub const Gate = struct {
     peak: f32 = 0,
     fall: f32 = 0,
     env: f32 = 0,
-    pub const info = Info{ .name = "Gate", .side = "Side", .cv = "Thresh", .env = "Open", .params = &.{
+    pub const info = Info{ .name = "Drawbridge", .what = "Gate", .words = "noise gate sidechain", .side = "Side", .cv = "Thresh", .env = "Open", .params = &.{
         d.tenths("THRESH", -800, 0, -300), d.range("RETURN", 0, 24, 3),       d.fine("ATTACK", 1, 1000, 5),
         d.curved("HOLD", 1, 1000, 20),     d.curved("RELEASE", 1, 3000, 80),  d.range("FLOOR", -80, 0, -80),
         d.toggle("FLIP", false),           d.curved("KEY CUT", 20, 2000, 20),
@@ -175,7 +175,7 @@ pub const Limiter = struct {
     follow: f32 = 1,
     env: f32 = 0,
     const Low = struct { gain: f32, at: u32 };
-    pub const info = Info{ .name = "Limiter", .env = "Reduce", .params = &.{
+    pub const info = Info{ .name = "Firmament", .what = "Limiter", .words = "ceiling maximizer loud", .env = "Reduce", .params = &.{
         d.tenths("GAIN DB", 0, 360, 0), d.tenths("CEILING", -240, 0, -3), d.curved("RELEASE", 1, 3000, 100), d.choice("LOOK", &.{ "1.5 ms", "3 ms", "6 ms" }, 0),
     } };
     pub fn init(alloc: std.mem.Allocator, rate: f32) !Limiter {
@@ -251,7 +251,7 @@ pub const Multiband = struct {
     release: [3]f32 = @splat(1),
     in: f32 = 1,
     out: f32 = 1,
-    pub const info = Info{ .name = "Multiband", .cv = "Amount", .params = &.{
+    pub const info = Info{ .name = "Chimera", .what = "3-band compressor", .words = "multiband dynamics ott upward", .cv = "Amount", .params = &.{
         d.knob("AMOUNT", 50),            d.curved("LOW HZ", 40, 1000, 120), d.curved("HIGH HZ", 1000, 12000, 2500),
         d.knob("PRESS", 75),             d.knob("LIFT", 60),                d.curved("TIME", 10, 1000, 100),
         d.tenths("IN DB", -240, 240, 0), d.tenths("OUT DB", -240, 240, 0),  d.range("LOW DOWN", -60, 0, -26),
@@ -315,7 +315,7 @@ pub const DrumBus = struct {
     ring: d.Svf = .{},
     ring_setup: d.Svf.Setup = .{},
     out: f32 = 1,
-    pub const info = Info{ .name = "Drum bus", .cv = "Boom", .params = &.{
+    pub const info = Info{ .name = "Stampede", .what = "Drum punch", .words = "drum bus buss drive boom crunch", .cv = "Boom", .params = &.{
         d.knob("DRIVE", 20),                    d.choice("TYPE", &.{ "Soft", "Medium", "Hard" }, 0), d.knob("CRUNCH", 10),
         d.curved("DAMP HZ", 500, 20000, 20000), d.range("TRANSIENT", -100, 100, 20),                 d.knob("BOOM", 0),
         d.curved("BOOM HZ", 30, 120, 50),       d.curved("BOOM MS", 50, 3000, 400),                  d.toggle("SQUEEZE", false),

@@ -15,7 +15,7 @@ const Clock = d.Clock;
 const both = d.both;
 const Chorus = @This();
 
-pub const info = Info{ .name = "BBD chorus", .cv = "Clock", .mix = 50, .params = &.{
+pub const info = Info{ .name = "BBD chorus", .words = "juno ensemble bucket brigade", .cv = "Clock", .mix = 50, .params = &.{
     d.choice("MODE", &.{ "I", "II", "I + II", "Ensemble", "By hand" }, 0),
     .{ .name = "RATE HZ", .min = 1, .max = 2000, .initial = 80, .log = true, .digits = 2 },
     d.knob("DEPTH", 50),

@@ -265,3 +265,132 @@ test "every sound of Wolf 16 is heard, ends, and differs from the others" {
         before = sum;
     }
 }
+/// How often a sound swings up in so many frames, from well below zero to well
+/// above it.
+fn rises(s: *drums.Wolf16, frames: usize) usize {
+    var n: usize = 0;
+    var low = false;
+    for (0..frames) |_| {
+        const v = s.next()[0];
+        if (v < -0.1) low = true;
+        if (!low or v < 0.1) continue;
+        low = false;
+        n += 1;
+    }
+    return n;
+}
+/// How much of a frequency there is.
+fn strength(x: []const f64, hz: f64) f64 {
+    var a: f64 = 0;
+    var b: f64 = 0;
+    for (x, 0..) |v, i| {
+        const t = std.math.tau * hz * @as(f64, @floatFromInt(i)) / 48000;
+        a += v * @cos(t);
+        b += v * @sin(t);
+    }
+    return 2 * @sqrt(a * a + b * b) / @as(f64, @floatFromInt(x.len));
+}
+/// A sampler with two seconds of a tone, which plays as long as a key is down.
+fn pipe(hz: f64) !Synth {
+    const synth = try Synth.create(alloc, .wolf16, 48000);
+    errdefer synth.destroy(alloc);
+    const x = try alloc.alloc(f32, 96000);
+    defer alloc.free(x);
+    for (x, 0..) |*y, i| y.* = @floatCast(0.5 * @sin(std.math.tau * hz * @as(f64, @floatFromInt(i)) / 48000));
+    synth.wolf16.load(try .init(alloc, "Tone", 48000, x));
+    synth.wolf16.setParameters(.{ .source = .own, .drop = 0, .sustain = 1, .cutoff = 1, .drive = 0, .one_shot = 0 });
+    return synth;
+}
+test "Wolf 16 plays every key at its pitch" {
+    const synth = try pipe(480);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    for ([_]f32{ 0, 12, 24, -12, -24, 1, 7, -5 }) |shift| {
+        s.press(60, shift, 1, 8);
+        for (0..960) |_| _ = s.next();
+        const n: f64 = @floatFromInt(rises(s, 12000));
+        errdefer std.debug.print("{d} half steps: {d}\n", .{ shift, n });
+        try testing.expectApproxEqAbs(120 * @exp2(shift / 12), n, 1.5);
+        s.lift(60);
+        for (0..9600) |_| _ = s.next();
+        try testing.expect(!synth.active());
+    }
+}
+test "the keys of a chord on Wolf 16 end on their own" {
+    const synth = try pipe(480);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    const shifts = [_]f32{ 0, 4, 7, 12 };
+    for (shifts, 0..) |x, k| s.press(@intCast(k), x, 0.5, 8);
+    var heard: [4800]f64 = undefined;
+    for (0..shifts.len + 1) |up| {
+        // The last one that came up has faded by now.
+        for (0..4800) |_| _ = s.next();
+        for (&heard) |*y| y.* = s.next()[0];
+        for (shifts, 0..) |x, k| {
+            const loud = strength(&heard, 480 * @exp2(x / 12));
+            errdefer std.debug.print("{d} are up, number {d} is at {d}\n", .{ up, k, loud });
+            try testing.expect(if (k < up) loud < 0.01 else loud > 0.1);
+        }
+        if (up < shifts.len) s.lift(@intCast(up));
+    }
+    try testing.expect(!synth.active());
+}
+test "Wolf 16 lets the oldest note go when it has no voice left, and first those whose keys are up" {
+    const synth = try pipe(480);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    const hands = struct {
+        fn f(x: *drums.Wolf16) [3]u16 {
+            var out: [3]u16 = undefined;
+            for (&out, x.voices[0..3]) |*h, v| h.* = if (v.playing) v.hand else 0;
+            std.mem.sort(u16, &out, {}, std.sort.asc(u16));
+            return out;
+        }
+    }.f;
+    for (1..4) |k| s.press(@intCast(k), 0, 1, 3);
+    try testing.expectEqual([3]u16{ 1, 2, 3 }, hands(s));
+    s.press(4, 0, 1, 3);
+    try testing.expectEqual([3]u16{ 2, 3, 4 }, hands(s));
+    s.lift(3);
+    s.press(5, 0, 1, 3);
+    try testing.expectEqual([3]u16{ 2, 4, 5 }, hands(s));
+    // A key that goes down again takes its own voice.
+    s.press(2, 0, 1, 3);
+    s.press(6, 0, 1, 3);
+    try testing.expectEqual([3]u16{ 2, 5, 6 }, hands(s));
+    for (s.voices[3..]) |v| try testing.expect(!v.playing);
+}
+test "a note of Wolf 16 is like a hit of the original, but does not click where it cuts one off" {
+    const drum = try Synth.create(alloc, .wolf16, 48000);
+    defer drum.destroy(alloc);
+    const keys = try Synth.create(alloc, .wolf16, 48000);
+    defer keys.destroy(alloc);
+    for (std.enums.values(drums.Wolf16.Source)) |source| {
+        if (source == .own) continue;
+        for ([_]Synth{ drum, keys }) |s| {
+            s.reset();
+            s.wolf16.setParameters(.{ .source = source, .crush = 0.2, .bits = 9, .fold = 0.3 });
+        }
+        var steepest: f64 = 0;
+        var cut: f64 = 0;
+        var last: f64 = 0;
+        for (0..30000) |i| {
+            if (i % 2000 == 0 and i < 10000) {
+                drum.trigger(0.8, 36, false);
+                keys.wolf16.press(36, 0, 0.8, 1);
+            }
+            const a = drum.next();
+            const b = keys.next();
+            const since = i % 2000;
+            errdefer std.debug.print("{t} at {d}: {d} {d}\n", .{ source, i, a[0], b[0] });
+            // Until the second hit there is no difference at all.
+            if (i < 2000) try testing.expectEqual(a, b) else if (since > 1000) try testing.expectApproxEqAbs(a[0], b[0], 0.02);
+            const step = @abs(b[0] - last);
+            last = b[0];
+            if (since < 3 and i >= 2000 and i < 10000) cut = @max(cut, step) else steepest = @max(steepest, step);
+        }
+        errdefer std.debug.print("{t}: a step of {d} where it cuts, {d} elsewhere\n", .{ source, cut, steepest });
+        try testing.expect(cut < 0.05);
+    }
+}

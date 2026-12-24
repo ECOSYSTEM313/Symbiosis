@@ -7,7 +7,7 @@ A music workstation for macOS in which every track is a modular rack. In the gri
 - **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments such as a circuit model of the SH-101
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Audio tracks** that follow the tempo, and that record from other tracks or from outside
-- **32 audio effects**, return tracks, and a drum rack with fifteen drum synths
+- **32 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
 
@@ -33,9 +33,10 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 **Drag something from the browser to where it should play**, or double-click it to put it on the open track.
 
 - An **instrument** goes on a MIDI track and takes the place of the one before it. MIDI effects stand in front of it, audio effects behind it. A line shows where something would go.
-- A **sound** becomes a clip on an audio track. On a MIDI track it becomes a sampler, and on a pad of a drum rack a drum. Files from the Finder work the same way.
+- A **sound** becomes a clip on an audio track. On a MIDI track it becomes a sampler, and on a drum pad a drum. Files from the Finder work the same way.
 - Dropped **beside the tracks**, it gets a track of its own.
 - A click on a sound plays it, unless you switch off **▶** beside the search field. **+ Add a folder** adds more places to look for sounds.
+- Beside a name, the browser says what it is. The search knows that and the usual words too, so `compressor` finds Boa and `drum rack` finds Menagerie.
 
 ### Clips and tracks
 
@@ -106,15 +107,15 @@ Recordings are 32-bit WAV files in `~/Music/Symbiosis/Recordings`, up to twelve 
 | --- | --- |
 | SH-101 | A model of the circuits of the Roland SH-101: the CEM3340 oscillator, the mixer, the IR3109 filter, the envelope, the BA662 amplifier and the keys, in volts. **AGE** sets how far the parts have drifted |
 | Grain | A granular instrument with drums |
-| Wolf 16 | A 16-bit sampler for one-shots. All keys play its sound at the same pitch, which **TUNE** sets |
+| Wolf 16 | A 16-bit sampler. Each key plays the sound at its own pitch, and middle C plays it as it is. **VOICES** says how many notes sound at a time, up to eight. **PITCH** can also be **Fixed**, so that all keys sound the same |
 | Voices | Thirteen patches of single modules, one for each oscillator, for up to eight notes at a time. **CABLES** shows how they are made, and you can change everything |
-| Drum rack | 16 pads for the keys 36 to 51, each with a drum synth or a sound of yours |
+| Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
 **MIDI effects:** Arpeggiator, Chord, Scale, Pitch, Velocity, Random, Chance, Note length, Note echo, Ratchet and Euclid.
 
 ### Drums
 
-A click on a pad plays it and shows its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. Drum keys outside the 16 go to a pad like them.
+A click on a pad of Menagerie plays it and shows its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. Drum keys outside the 16 go to a pad like them.
 
 All fifteen synths are ports of plug-ins by the same author, and each also works on its own:
 
@@ -134,40 +135,48 @@ All fifteen synths are ports of plug-ins by the same author, and each also works
 **Your own samples:** drop them on the pads or on a Wolf 16, or open them with **LOAD**. Several files fill the pads that follow. Besides sound files it reads the raw `.brr` blocks of the console.
 
 - A click on the waveform plays it. The red part is what lies between **START** and **END**.
-- The first sample sets **DROP** to 0 and **SUSTAIN** to 100, so that it plays at its own pitch and to its end. The next ones leave the knobs alone.
+- The first sample turns **DROP** and **DRIVE** off and **SUSTAIN** and **CUTOFF** all the way up, so that you hear it as it is. The next ones leave the knobs alone.
+- On a pad, a sample plays to its end. Off the pads, it ends with its key, unless you switch **ONE SHOT** on.
+- On a pad, on the drum lane or with a **KEY** of its own, a Wolf 16 plays every note at the pitch of the sound itself. **TUNE** moves that.
 - Samples are mixed to one channel and squeezed to four bits per step, as in the original, which makes them rougher. They are up to 30 seconds long, or about 15 at 96 kHz.
 - The project keeps the samples, so it does not need the files any more.
 
 ## Effects
 
-| Effect | What it does |
-| --- | --- |
-| EQ 8, EQ 3 | Eight bands of any type, with cuts of 12 or 48 dB per octave. Three bands with switches to cut each |
-| Auto filter | Moved by the level of the sound and by a slow wave |
-| Utility | Level, width, side, mono bass, swapped or inverted channels |
-| Compressor, Gate | With a jack for a side chain, and one that sends what they do as CV |
-| Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING** |
-| Multiband | Presses three bands down from above and lifts them from below |
-| Drum bus | Drive, crunch, transients and a low boom |
-| Transient | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
-| Color | Tubes, transistors and transformer iron, in eight models |
-| Saturator, Pedal | Eight curves. Overdrive, distortion and fuzz with tone controls |
-| Crusher, Erosion | Fewer bits and samples. Noise or a tone that roughens the sound |
-| Chorus | Chorus, string ensemble, vibrato, a wide one that hardly wavers, and a choir of several voices |
-| BBD chorus | Two bucket-brigade delays with the clocks of the Juno-60's chorus, or an ensemble |
-| Flanger | Classic, through zero, or rising or falling without end. Free or in time with the song |
-| Phaser | Up to twelve notches |
-| Auto pan, Freq shifter | Pan or tremolo. Shifts every overtone by the same number of hertz, or rings |
-| Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
-| Twin delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
-| Reverb | Up to a minute long, and **FREEZE** holds it |
-| Crystal Caves | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
-| Wolf 16 echo | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
-| Beat repeat | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
-| Resonators, Body | Five tuned strings. A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays them |
-| Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
-| Box Elder bus | The ageing, crossed modulation, filter, delay and reverb of [Box Elder](https://github.com/deastrobooking/Box_Elder)'s drums |
-| Z1 chain | The chorus, echo, reverb and distortion of [Z1](https://github.com/deastrobooking/Z1) |
+| Effect | What it is | What it does |
+| --- | --- | --- |
+| Eight Peaks | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave |
+| Three Rivers | 3-band EQ | With a switch to cut each band |
+| Moon Tide | Moving filter | Moved by the level of the sound and by a slow wave |
+| Compass | Level and width | Level, width, side, mono bass, swapped or inverted channels |
+| Boa | Compressor | With a jack for a side chain, and one that sends what it does as CV |
+| Drawbridge | Gate | With the same two jacks |
+| Firmament | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING** |
+| Chimera | 3-band compressor | Presses each band down from above and lifts it from below |
+| Stampede | Drum punch | Drive, crunch, transients and a low boom |
+| Transient | Attack shaper | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
+| Color | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
+| Hearth | Saturation | Eight curves, from a warm one to folds and a hard clip |
+| Rust Dragon | Drive and fuzz | Overdrive, distortion and fuzz with tone controls |
+| Crusher | Fewer bits | Fewer bits and fewer samples |
+| Dust Devil | Noise and grit | Noise or a tone that roughens the sound |
+| Murmuration | Chorus | Chorus, string ensemble, vibrato, a wide one that hardly wavers, and a choir of several voices |
+| BBD chorus | Chorus | Two bucket-brigade delays with the clocks of the Juno-60's chorus, or an ensemble |
+| Jetstream | Flanger | Classic, through zero, or rising or falling without end. Free or in time with the song |
+| Quicksilver | Phaser | Up to twelve notches |
+| Weathervane | Pan and tremolo | Free or in time with the song |
+| Passing Star | Frequency shift | Shifts every overtone by the same number of hertz, or rings |
+| Lost Valley | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
+| Twin delay | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
+| Sunken Temple | Reverb | Up to a minute long, and **FREEZE** holds it |
+| Crystal Caves | Reverb | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
+| Wolf 16 echo | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
+| Rattlesnake | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
+| Wind Harp | Tuned strings | Five strings that the sound makes ring. **Pitch** plays them |
+| Sarcophagus | Resonant body | A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays it |
+| Ventriloquist | Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
+| Box Elder bus | Whole chain | The ageing, crossed modulation, filter, delay and reverb of [Box Elder](https://github.com/deastrobooking/Box_Elder)'s drums |
+| Z1 chain | Whole chain | The chorus, echo, reverb and distortion of [Z1](https://github.com/deastrobooking/Z1) |
 
 A return track is a good place for a reverb or a delay. Turn its **LEVEL** or **MIX** all the way up there.
 
@@ -309,6 +318,7 @@ Everybody records at the same time. Each track writes into the clip that it play
 - **GLIESE_710's filter** starts as a Ladder 24 without saturation. In the original, the ladder amplifies the sound inside its feedback loop, so with its default saturation of 35 it whistles by itself from a resonance of about 5 percent on. Here that gain is taken out of the loop, and it only whistles above 90 percent.
 - **GLIESE_710's string** was 4 to 60 cents flat. Here it is in tune.
 - **Crystal Caves** has neither the Custom IR model nor the presets of the original. Its EQ shapes the reverb alone unless **EQ ON** says otherwise.
+- **Wolf 16** is a drum with one voice in the original. Playing it by key, its voices, **ONE SHOT** and seven of its eight built-in sounds are new.
 - **Z1's** SEM and Formant filters differ at high cutoffs, where the original howls. The Arcade FM osc has no fixed pitches, key scaling or pitch envelope.
 
 ## Limits
@@ -320,7 +330,7 @@ Everybody records at the same time. Each track writes into the clip that it play
 - Keyboards that bend each key by itself (MPE) bend all of them at once.
 - Effects work on all voices together, not on each alone.
 - The effects in the mixer begin after the last place where sounds meet, or after another kind of module.
-- The drum synths are heavier than the rest. One that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro.
+- The drum synths are heavier than the rest. One that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and a Wolf 16 with eight notes 4 percent.
 - The Granular osc plays its built-in sound and cannot load a sample. The FM osc has one wave and one envelope for all ten operators.
 
 ## Licence

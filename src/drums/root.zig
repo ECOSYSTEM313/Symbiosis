@@ -39,6 +39,33 @@ pub fn name(kind: Kind) []const u8 {
         .wolf16 => "Wolf 16",
     };
 }
+/// What it sounds like, where the name does not say.
+pub fn what(kind: Kind) []const u8 {
+    return switch (kind) {
+        .vampyre => "Kick",
+        .dark_wizard => "Snare",
+        .butterfly_snare => "Chip drums",
+        .butterfly_fm => "FM drums",
+        .butterfly_fx => "Arcade effects",
+        .ton618, .neutron_death => "Impacts",
+        .tree_of_life => "Animal voices",
+        .water_temple => "Water",
+        .stone_temple => "Struck stone",
+        .butterfly_nest => "28 drums",
+        .wolf16 => "Sampler",
+        .mutant_snare, .monster_clap, .monster_hat => "",
+    };
+}
+/// Other words that somebody may look for.
+pub fn words(kind: Kind) []const u8 {
+    return switch (kind) {
+        .vampyre => "bass drum bd",
+        .monster_hat => "hi-hat hihat cymbal",
+        .butterfly_nest => "606 kit percussion",
+        .wolf16 => "sample simpler one-shot",
+        else => "",
+    };
+}
 /// For a pad.
 pub fn short(kind: Kind) []const u8 {
     return switch (kind) {

@@ -429,16 +429,19 @@ test "voices bend with their own lane, and show its wheels at their jacks" {
     try equal(2, at(&out, 0, of[2], 15));
 }
 
-/// How often a sound rises through its middle.
+/// How often a sound rises through its middle. Small steps on the way do not
+/// count.
 fn rises(x: []const Pair) f32 {
     var mean: f32 = 0;
     for (x) |y| mean += y[0];
     mean /= @floatFromInt(x.len);
+    var most: f32 = 0;
+    for (x) |y| most = @max(most, @abs(y[0] - mean));
     var n: f32 = 0;
     var low = false;
     for (x) |y| {
-        if (y[0] < mean - 0.001) low = true;
-        if (low and y[0] > mean + 0.001) {
+        if (y[0] < mean - 0.1 * most) low = true;
+        if (low and y[0] > mean + 0.1 * most) {
             n += 1;
             low = false;
         }
@@ -538,6 +541,7 @@ test "Wolf 16 bends the sound that plays" {
             notes.clear();
         }
         errdefer std.debug.print("stretch {d}\n", .{k});
-        try near(64 * @exp2(half_steps / 12), rises(&heard), 1.5);
+        // Its beginning fades in.
+        try near(64 * @exp2(half_steps / 12), rises(&heard), 2.5);
     }
 }

@@ -273,6 +273,8 @@ pub fn put(s: *Session, kind: Module.Kind, row: u8, owner: u32) !*Module {
         const Id = library.controls.Id;
         for ([_]Id{ .scatter, .delay, .reverb, .size, .drums }, [_]i32{ 0, 0, 20, 45, 150 }) |id, v| m.set(@backingInt(id), v);
     }
+    // It is as loud as a drum, and off the pads it plays chords.
+    if (kind == .wolf16) std.debug.assert(m.setNamed("OUTPUT", 50));
     return m;
 }
 /// A drum rack with a synth on every pad.
@@ -312,7 +314,9 @@ pub fn setSample(m: *Module, own: *drums.Wolf16.Own) void {
     if (source == mine) return;
     // The knobs suit the built-in drums. This one plays as it is, to its end.
     m.set(0, mine);
-    for ([_][]const u8{ "START", "END", "DROP", "SUSTAIN" }, [_]i32{ 0, 100, 0, 100 }) |name, v| std.debug.assert(m.setNamed(name, v));
+    for ([_][]const u8{ "START", "END", "DROP", "SUSTAIN", "CUTOFF", "DRIVE" }, [_]i32{ 0, 100, 0, 100, 100, 0 }) |name, v| std.debug.assert(m.setNamed(name, v));
+    // Off the pads, the end of a key ends it.
+    if (m.parent == 0) std.debug.assert(m.setNamed("ONE SHOT", 0));
 }
 /// Another module of the same kind and with the same settings and cables takes
 /// the place of one. The old one stays as it was, for whoever still has it.

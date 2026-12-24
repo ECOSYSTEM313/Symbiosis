@@ -64,7 +64,7 @@ pub const Params = struct {
     filter: ?usize = null,
     frames: usize = small,
 };
-pub const info = Info{ .name = "Wolf 16 echo", .cv = "Space", .params = &.{
+pub const info = Info{ .name = "Wolf 16 echo", .what = "Echo and reverb", .words = "delay 16-bit", .cv = "Space", .params = &.{
     d.knob("ECHO", 35),                                                d.range("FEEDBACK", -94, 94, 45), d.knob("SPACE", 60),
     d.knob("REVERB", 30),                                              d.knob("TONE", 86),               d.choice("MEMORY", &sizes, 3),
     d.choice("FILTER", &.{ "Off", "Flat", "Low", "High", "Band" }, 2), d.knob("DRY", 100),

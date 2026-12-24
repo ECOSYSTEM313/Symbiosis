@@ -1,7 +1,9 @@
-//! Wolf 16, a sampler for one-shots that squeezes its sounds into four bits
-//! per sample, as a console from the nineties does.
-//! Ported from github.com/deastrobooking/Wolf-16-Sampler. The first sound is
-//! the one it starts with. The other seven are new here, and so is ONE SHOT.
+//! Wolf 16, a sampler that squeezes its sounds into four bits per sample, as a
+//! console from the nineties does.
+//! Ported from github.com/deastrobooking/Wolf-16-Sampler, which is a drum with
+//! one voice. `trigger` plays it like that. The first sound is the one it starts
+//! with. The other seven are new here, and so are ONE SHOT and `press`, which
+//! gives the keys of a keyboard their pitch and a voice each.
 //! Its echo and its reverb are an effect of their own.
 const std = @import("std");
 const Control = @import("control.zig");
@@ -273,10 +275,191 @@ fn make(source: Source, out: *[room]f32) struct { []const f32, f32 } {
     return .{ x, rate };
 }
 
+/// So many keys sound at once.
+pub const polyphony = 8;
+/// A note, with a drive and a filter of its own so that chords stay clean.
+const Voice = struct {
+    /// What plays it, and which note it was.
+    hand: u16 = 0,
+    turn: u64 = 0,
+    /// In half steps, above the pitch of the sound.
+    shift: f32 = 0,
+    sounding: Source = .init_wolf,
+    playing: bool = false,
+    backwards: bool = false,
+    velocity: f32 = 1,
+    elapsed: f32 = 0,
+    position: f64 = 0,
+    first: i32 = 0,
+    last: i32 = 0,
+    window: f32 = 0,
+    stage: enum { off, attack, decay, sustain, release } = .off,
+    level: f32 = 0,
+    /// Per frame, as they were when the key went down.
+    steps: struct { attack: f32 = 1, decay: f32 = 0.001, release: f32 = 0.001, sustain: f32 = 0 } = .{},
+    wait: i32 = 0,
+    held: [2]f32 = @splat(0),
+    filters: [2][2]f32 = @splat(@splat(0)),
+    blocked: [2][2]f32 = @splat(@splat(0)),
+    /// What it gave last, and what is left of the note that it cut off.
+    given: [2]f64 = @splat(0),
+    rest: [2]f64 = @splat(0),
+
+    fn start(v: *Voice, w: *const Self, velocity: f64) void {
+        const p = &w.parameters;
+        v.sounding = p.source;
+        if (w.sound(v.sounding).data.len == 0) {
+            v.playing = false;
+            return;
+        }
+        v.velocity = @floatCast(std.math.clamp(velocity, 0, 1));
+        v.elapsed = 0;
+        v.frame(w);
+        v.backwards = p.reverse != 0;
+        v.position = @floatFromInt(if (v.backwards) v.last else v.first);
+        v.window = 0;
+        v.steps = .{ .attack = w.perFrame(p.attack), .decay = w.perFrame(p.decay), .release = w.perFrame(p.release), .sustain = std.math.clamp(p.sustain, 0, 1) };
+        v.stage = if (v.steps.attack >= 1) .decay else .attack;
+        v.level = if (v.stage == .decay) 1 else 0;
+        v.playing = true;
+    }
+    fn release(v: *Voice, w: *const Self) void {
+        if (w.parameters.one_shot == 0 and v.stage != .off) v.stage = .release;
+    }
+    fn sounds(v: *const Voice) bool {
+        if (v.playing) return true;
+        for (v.filters, v.blocked, v.rest) |f, b, r| {
+            if (@max(@abs(f[0]), @abs(f[1])) > 0.000001 or @max(@abs(b[1]), @abs(r)) > 0.00001) return true;
+        }
+        return false;
+    }
+    /// How much it would be missed.
+    fn worth(v: *const Voice) u2 {
+        return if (!v.playing) 0 else if (v.stage == .release) 1 else 2;
+    }
+    /// Which part of the sound plays.
+    fn frame(v: *Voice, w: *const Self) void {
+        const p = &w.parameters;
+        const end = @as(i32, @intCast(w.sound(v.sounding).data.len)) - 1;
+        const e: f32 = @floatFromInt(end);
+        const a = std.math.clamp(@min(p.start, p.end), 0, 1);
+        const b = std.math.clamp(@max(p.start, p.end), 0, 1);
+        v.first = std.math.clamp(@as(i32, @intFromFloat(@floor(a * e))), 0, end);
+        v.last = std.math.clamp(@as(i32, @intFromFloat(@ceil(b * e))), 0, end);
+        if (v.last <= v.first + 8) v.last = @min(end, v.first + 8);
+    }
+    fn envelope(v: *Voice) f32 {
+        const s = &v.steps;
+        switch (v.stage) {
+            .attack => {
+                v.level += s.attack;
+                if (v.level >= 1) {
+                    v.level = 1;
+                    v.stage = .decay;
+                }
+            },
+            .decay => {
+                v.level -= s.decay * (1 - s.sustain);
+                if (v.level <= s.sustain) {
+                    v.level = s.sustain;
+                    v.stage = .sustain;
+                }
+            },
+            .sustain => v.level = s.sustain,
+            .release => {
+                v.level -= s.release;
+                if (v.level <= 0) {
+                    v.level = 0;
+                    v.stage = .off;
+                }
+            },
+            .off => v.level = 0,
+        }
+        return std.math.clamp(v.level, 0, 1);
+    }
+    /// The ends of the part fade, so that nothing clicks.
+    fn edges(v: *const Voice, rate: f32) f32 {
+        const from = v.position - @as(f64, @floatFromInt(v.first));
+        const to = @as(f64, @floatFromInt(v.last)) - v.position;
+        if (v.last <= v.first or from < 0 or to < 0) return 0;
+        const long = std.math.clamp(@as(i32, @intFromFloat(rate * 0.006)), 4, @max(4, @divTrunc(v.last - v.first, 2)));
+        const n: f32 = @floatFromInt(long);
+        const g = std.math.clamp(@min(1, @as(f32, @floatCast(from)) / n, @as(f32, @floatCast(to)) / n), 0, 1);
+        return g * g * (3 - 2 * g);
+    }
+    fn read(v: *Voice, w: *const Self) [2]f32 {
+        if (!v.playing) return @splat(0);
+        const p = &w.parameters;
+        v.frame(w);
+        const level = v.envelope();
+        if (v.stage == .off or level <= 0.000001) {
+            v.playing = false;
+            return @splat(0);
+        }
+        const goal = v.edges(w.sample_rate);
+        const step = std.math.clamp(1 / (w.sample_rate * 0.003), 0.0001, 1);
+        v.window = if (v.window < goal) @min(goal, v.window + step) else @max(goal, v.window - step);
+        const lo: f64 = @floatFromInt(v.first);
+        const hi: f64 = @floatFromInt(v.last);
+        if ((v.position < lo or v.position > hi) and v.window <= 0.0001) {
+            v.playing = false;
+            return @splat(0);
+        }
+        const s = w.sound(v.sounding);
+        const x = s.read(v.position) * v.window * level * v.velocity;
+        const octaves = (@as(f64, p.tune) + w.bend + v.shift) / 12 + @as(f64, p.drop) * 2.25 * @exp(-@as(f64, v.elapsed) / 0.042);
+        const speed = @as(f64, s.rate) / w.sample_rate * @exp2(octaves);
+        v.position += if (v.backwards) -speed else speed;
+        v.elapsed += 1 / w.sample_rate;
+        if ((v.position < lo - 4 or v.position > hi + 4) and v.window <= 0.0001) v.playing = false;
+        const pan = std.math.clamp(p.pan, -1, 1);
+        return .{ x * @sqrt(0.5 * (1 - pan)), x * @sqrt(0.5 * (1 + pan)) };
+    }
+    fn filter(v: *Voice, side: usize, x: f32, g: f32, k: f32) f32 {
+        const f = &v.filters[side];
+        const a1 = 1 / (1 + g * (g + k));
+        const a2 = g * a1;
+        const v3 = x - f[1];
+        const v1 = a1 * f[0] + a2 * v3;
+        const v2 = f[1] + a2 * f[0] + g * a2 * v3;
+        f[0] = std.math.clamp(2 * v1 - f[0], -8, 8);
+        f[1] = std.math.clamp(2 * v2 - f[1], -8, 8);
+        return v2;
+    }
+    fn next(v: *Voice, w: *const Self, c: *const Chain) [2]f64 {
+        const p = &w.parameters;
+        var x = v.read(w);
+        if (c.hold > 1) {
+            if (v.wait <= 0) {
+                v.held = x;
+                v.wait = c.hold;
+            }
+            x = v.held;
+            v.wait -= 1;
+        }
+        for (&v.given, &v.rest, x, 0..) |*y, *r, dry, side| {
+            var z = std.math.tanh(dry * (1 + 23 * std.math.clamp(p.drive, 0, 1)));
+            if (p.fold > 0.0001) z += (@sin(z * pi * (1 + p.fold * 5)) + std.math.tanh(z * (1 + p.fold * 8)) - z * 2) * p.fold * 0.5;
+            z = @round(z * c.steps) / c.steps;
+            z = std.math.clamp(v.filter(side, z, c.g, c.k) * c.gain, -1, 1);
+            const b = &v.blocked[side];
+            const free = z - b[0] + 0.995 * b[1];
+            b.* = .{ z, free };
+            y.* = std.math.clamp(free, -1, 1) + r.*;
+            r.* *= w.fall;
+        }
+        return v.given;
+    }
+};
+/// What is the same for every voice during a frame.
+const Chain = struct { hold: i32, steps: f32, g: f32, k: f32, gain: f32 };
+
 parameters: Parameters = .{},
 /// In half steps, from the wheel of a keyboard.
 bend: f32 = 0,
 sample_rate: f32 = 44100,
+/// How much of a note that was cut off is left after one more frame.
+fall: f64 = 0,
 samples: [sources]Sample = undefined,
 store: [sources][room]i16 = undefined,
 /// The loaded sound that plays. The audio thread takes a new one with the next
@@ -286,26 +469,13 @@ incoming: std.atomic.Value(?*Own) = .init(null),
 outgoing: std.atomic.Value(?*Own) = .init(null),
 /// Main thread: the one that was loaded last. It lives until the next one.
 latest: ?*Own = null,
-sounding: Source = .init_wolf,
-playing: bool = false,
-backwards: bool = false,
-velocity: f32 = 1,
-elapsed: f32 = 0,
-position: f64 = 0,
-first: i32 = 0,
-last: i32 = 0,
-window: f32 = 0,
-stage: enum { off, attack, decay, sustain, release } = .off,
-level: f32 = 0,
-/// Per frame, as they were when the key went down.
-steps: struct { attack: f32 = 1, decay: f32 = 0.001, release: f32 = 0.001, sustain: f32 = 0 } = .{},
-wait: i32 = 0,
-held: [2]f32 = @splat(0),
-filters: [2][2]f32 = @splat(@splat(0)),
-blocked: [2][2]f32 = @splat(@splat(0)),
+/// `trigger` only plays the first one.
+voices: [polyphony]Voice = @splat(.{}),
+turns: u64 = 0,
 
 pub fn prepare(self: *Self, rate: f64) void {
     self.sample_rate = @floatCast(@max(1000, rate));
+    self.fall = @exp(-1 / (0.001 * @as(f64, self.sample_rate)));
     var work: [room]f32 = undefined;
     var bytes: [Squeezed.size(room)]u8 = undefined;
     for (&self.samples, &self.store, 0..) |*s, *data, i| {
@@ -332,25 +502,21 @@ fn take(self: *Self) void {
     const own = self.incoming.swap(null, .acquire) orelse return;
     self.outgoing.store(self.mine, .release);
     self.mine = own;
+    for (&self.voices) |*v| if (v.sounding == .own) {
+        v.playing = false;
+    };
 }
 /// Main thread: what the panel shows. Null if nothing is loaded.
 pub fn seen(self: *const Self, source: Source) ?*const Sample {
     if (source != .own) return &self.samples[@intCast(@backingInt(source))];
     return if (self.latest) |own| &own.sample else null;
 }
-fn sound(self: *const Self) *const Sample {
-    if (self.sounding != .own) return &self.samples[@intCast(@backingInt(self.sounding))];
+fn sound(self: *const Self, source: Source) *const Sample {
+    if (source != .own) return &self.samples[@intCast(@backingInt(source))];
     return if (self.mine) |own| &own.sample else &.{};
 }
 pub fn reset(self: *Self) void {
-    self.playing = false;
-    self.stage = .off;
-    self.level = 0;
-    self.window = 0;
-    self.wait = 0;
-    self.held = @splat(0);
-    self.filters = @splat(@splat(0));
-    self.blocked = @splat(@splat(0));
+    self.voices = @splat(.{});
 }
 pub fn setParameters(self: *Self, p: Parameters) void {
     self.parameters = p;
@@ -360,149 +526,52 @@ fn perFrame(self: *const Self, ms: f32) f32 {
     return 1 / (self.sample_rate * ms * 0.001);
 }
 pub fn trigger(self: *Self, velocity: f64) void {
-    const p = &self.parameters;
     self.take();
-    self.sounding = p.source;
-    if (self.sound().data.len == 0) {
-        self.playing = false;
-        return;
+    self.voices[0].start(self, velocity);
+}
+/// Plays the sound so many half steps higher, on one of the first `count`
+/// voices. `hand` tells what plays it, and `lift` wants to hear the same.
+pub fn press(self: *Self, hand: u16, shift: f32, velocity: f64, count: usize) void {
+    self.take();
+    self.turns += 1;
+    const v = pick(self.voices[0..std.math.clamp(count, 1, polyphony)], hand);
+    const cut = v.given;
+    v.* = .{ .hand = hand, .turn = self.turns, .shift = shift, .rest = cut };
+    v.start(self, velocity);
+}
+/// The voice that already plays for this hand, or the one that is missed least.
+fn pick(from: []Voice, hand: u16) *Voice {
+    var best = &from[0];
+    for (from) |*v| {
+        if (v.playing and v.hand == hand) return v;
+        if (v.worth() < best.worth() or v.worth() == best.worth() and v.turn < best.turn) best = v;
     }
-    self.velocity = @floatCast(std.math.clamp(velocity, 0, 1));
-    self.elapsed = 0;
-    self.frame();
-    self.backwards = p.reverse != 0;
-    self.position = @floatFromInt(if (self.backwards) self.last else self.first);
-    self.window = 0;
-    self.steps = .{ .attack = self.perFrame(p.attack), .decay = self.perFrame(p.decay), .release = self.perFrame(p.release), .sustain = std.math.clamp(p.sustain, 0, 1) };
-    self.stage = if (self.steps.attack >= 1) .decay else .attack;
-    self.level = if (self.stage == .decay) 1 else 0;
-    self.playing = true;
+    return best;
+}
+pub fn lift(self: *Self, hand: u16) void {
+    for (&self.voices) |*v| if (v.hand == hand) v.release(self);
 }
 pub fn release(self: *Self) void {
-    if (self.parameters.one_shot == 0 and self.stage != .off) self.stage = .release;
+    for (&self.voices) |*v| v.release(self);
 }
 pub fn isActive(self: *const Self) bool {
-    if (self.playing) return true;
-    for (self.filters) |f| for (f) |x| if (@abs(x) > 0.000001) return true;
+    for (&self.voices) |*v| if (v.sounds()) return true;
     return false;
-}
-/// Which part of the sound plays.
-fn frame(self: *Self) void {
-    const p = &self.parameters;
-    const end = @as(i32, @intCast(self.sound().data.len)) - 1;
-    const e: f32 = @floatFromInt(end);
-    const a = std.math.clamp(@min(p.start, p.end), 0, 1);
-    const b = std.math.clamp(@max(p.start, p.end), 0, 1);
-    self.first = std.math.clamp(@as(i32, @intFromFloat(@floor(a * e))), 0, end);
-    self.last = std.math.clamp(@as(i32, @intFromFloat(@ceil(b * e))), 0, end);
-    if (self.last <= self.first + 8) self.last = @min(end, self.first + 8);
-}
-fn envelope(self: *Self) f32 {
-    const s = &self.steps;
-    switch (self.stage) {
-        .attack => {
-            self.level += s.attack;
-            if (self.level >= 1) {
-                self.level = 1;
-                self.stage = .decay;
-            }
-        },
-        .decay => {
-            self.level -= s.decay * (1 - s.sustain);
-            if (self.level <= s.sustain) {
-                self.level = s.sustain;
-                self.stage = .sustain;
-            }
-        },
-        .sustain => self.level = s.sustain,
-        .release => {
-            self.level -= s.release;
-            if (self.level <= 0) {
-                self.level = 0;
-                self.stage = .off;
-            }
-        },
-        .off => self.level = 0,
-    }
-    return std.math.clamp(self.level, 0, 1);
-}
-/// The ends of the part fade, so that nothing clicks.
-fn edges(self: *const Self) f32 {
-    const from = self.position - @as(f64, @floatFromInt(self.first));
-    const to = @as(f64, @floatFromInt(self.last)) - self.position;
-    if (self.last <= self.first or from < 0 or to < 0) return 0;
-    const long = std.math.clamp(@as(i32, @intFromFloat(self.sample_rate * 0.006)), 4, @max(4, @divTrunc(self.last - self.first, 2)));
-    const n: f32 = @floatFromInt(long);
-    const g = std.math.clamp(@min(1, @as(f32, @floatCast(from)) / n, @as(f32, @floatCast(to)) / n), 0, 1);
-    return g * g * (3 - 2 * g);
-}
-fn voice(self: *Self) [2]f32 {
-    if (!self.playing) return @splat(0);
-    const p = &self.parameters;
-    self.frame();
-    const level = self.envelope();
-    if (self.stage == .off or level <= 0.000001) {
-        self.playing = false;
-        return @splat(0);
-    }
-    const goal = self.edges();
-    const step = std.math.clamp(1 / (self.sample_rate * 0.003), 0.0001, 1);
-    self.window = if (self.window < goal) @min(goal, self.window + step) else @max(goal, self.window - step);
-    const lo: f64 = @floatFromInt(self.first);
-    const hi: f64 = @floatFromInt(self.last);
-    if ((self.position < lo or self.position > hi) and self.window <= 0.0001) {
-        self.playing = false;
-        return @splat(0);
-    }
-    const s = self.sound();
-    const x = s.read(self.position) * self.window * level * self.velocity;
-    const octaves = (@as(f64, p.tune) + self.bend) / 12 + @as(f64, p.drop) * 2.25 * @exp(-@as(f64, self.elapsed) / 0.042);
-    const speed = @as(f64, s.rate) / self.sample_rate * @exp2(octaves);
-    self.position += if (self.backwards) -speed else speed;
-    self.elapsed += 1 / self.sample_rate;
-    if ((self.position < lo - 4 or self.position > hi + 4) and self.window <= 0.0001) self.playing = false;
-    const pan = std.math.clamp(p.pan, -1, 1);
-    return .{ x * @sqrt(0.5 * (1 - pan)), x * @sqrt(0.5 * (1 + pan)) };
-}
-fn filter(self: *Self, side: usize, x: f32, g: f32, k: f32) f32 {
-    const f = &self.filters[side];
-    const a1 = 1 / (1 + g * (g + k));
-    const a2 = g * a1;
-    const v3 = x - f[1];
-    const v1 = a1 * f[0] + a2 * v3;
-    const v2 = f[1] + a2 * f[0] + g * a2 * v3;
-    f[0] = std.math.clamp(2 * v1 - f[0], -8, 8);
-    f[1] = std.math.clamp(2 * v2 - f[1], -8, 8);
-    return v2;
 }
 pub fn next(self: *Self) [2]f64 {
     const p = &self.parameters;
-    var x = self.voice();
-    const hold = std.math.clamp(@as(i32, @intFromFloat(1 + p.crush * p.crush * 95)), 1, 96);
-    if (hold > 1) {
-        if (self.wait <= 0) {
-            self.held = x;
-            self.wait = hold;
-        }
-        x = self.held;
-        self.wait -= 1;
-    }
-    const steps = @exp2(std.math.clamp(p.bits, 4, 16) - 1);
     const open = std.math.clamp(p.cutoff, 0, 1);
     const hz = std.math.clamp(34 * std.math.pow(f32, 20000.0 / 34.0, open * open), 20, self.sample_rate * 0.46);
-    const g = @tan(pi * hz / self.sample_rate);
-    const k = 1 / std.math.clamp(0.62 + p.resonance * 7, 0.45, 10);
-    const gain = std.math.pow(f32, std.math.clamp(p.output, 0, 1), 1.35) * 1.45;
-    var out: [2]f64 = undefined;
-    for (&out, x, 0..) |*y, v, side| {
-        var z = std.math.tanh(v * (1 + 23 * std.math.clamp(p.drive, 0, 1)));
-        if (p.fold > 0.0001) z += (@sin(z * pi * (1 + p.fold * 5)) + std.math.tanh(z * (1 + p.fold * 8)) - z * 2) * p.fold * 0.5;
-        z = @round(z * steps) / steps;
-        z = std.math.clamp(self.filter(side, z, g, k) * gain, -1, 1);
-        const b = &self.blocked[side];
-        const free = z - b[0] + 0.995 * b[1];
-        b.* = .{ z, free };
-        y.* = std.math.clamp(free, -1, 1);
-    }
+    const c = Chain{
+        .hold = std.math.clamp(@as(i32, @intFromFloat(1 + p.crush * p.crush * 95)), 1, 96),
+        .steps = @exp2(std.math.clamp(p.bits, 4, 16) - 1),
+        .g = @tan(pi * hz / self.sample_rate),
+        .k = 1 / std.math.clamp(0.62 + p.resonance * 7, 0.45, 10),
+        .gain = std.math.pow(f32, std.math.clamp(p.output, 0, 1), 1.35) * 1.45,
+    };
+    var out = self.voices[0].next(self, &c);
+    for (self.voices[1..]) |*v| if (v.sounds()) {
+        for (&out, v.next(self, &c)) |*y, x| y.* += x;
+    };
     return out;
 }

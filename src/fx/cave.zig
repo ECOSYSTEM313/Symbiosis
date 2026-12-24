@@ -565,7 +565,7 @@ pub const Params = struct {
     converter: usize = 0,
     noise: f32 = 0,
 };
-pub const info = Info{ .name = "Crystal Caves", .cv = "Decay", .params = &.{
+pub const info = Info{ .name = "Crystal Caves", .what = "Reverb", .words = "room hall plate spring shimmer freeze", .cv = "Decay", .params = &.{
     d.choice("MODEL", &model_names, 0),
     d.knob("SIZE", 62),
     d.knob("DECAY", 66),

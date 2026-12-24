@@ -30,7 +30,7 @@ pub const Echo = struct {
     env: f32 = 0,
     rates: [2]f32 = @splat(1),
     width: f32 = 1,
-    pub const info = Info{ .name = "Echo", .cv = "Time", .mix = 30, .params = &.{
+    pub const info = Info{ .name = "Lost Valley", .what = "Echo", .words = "delay ping pong tape", .cv = "Time", .mix = 30, .params = &.{
         d.choice("MODE", &.{ "Stereo", "Ping pong" }, 0), d.choice("SYNC", &d.sync_names, 8), d.curved("TIME MS", 1, 4000, 375),
         d.range("SPREAD", -50, 50, 0),                    d.range("FEEDBACK", 0, 120, 45),    d.curved("LOW CUT", 20, 5000, 120),
         d.curved("HIGH CUT", 200, 20000, 6000),           d.knob("DRIVE", 15),                d.Param{ .name = "MOD HZ", .min = 1, .max = 2000, .initial = 50, .log = true, .digits = 2 },
@@ -125,7 +125,7 @@ pub const Reverb = struct {
     /// Milliseconds at size 1. No two share a rhythm.
     const lengths = Eight{ 29.7, 37.1, 41.1, 43.7, 53.3, 59.9, 67.7, 73.1 };
     const blurs = [4]f32{ 4.77, 3.6, 12.73, 9.31 };
-    pub const info = Info{ .name = "Reverb", .mix = 30, .params = &.{
+    pub const info = Info{ .name = "Sunken Temple", .what = "Reverb", .words = "room hall freeze", .mix = 30, .params = &.{
         d.curved("DECAY MS", 100, 60000, 2200), d.knob("SIZE", 60),                     d.range("PRE MS", 0, 250, 12),
         d.curved("LOW CUT", 20, 2000, 150),     d.curved("HIGH CUT", 500, 20000, 9000), d.curved("DAMP HZ", 500, 20000, 5500),
         d.knob("DIFFUSE", 80),                  d.knob("EARLY", 40),                    d.knob("MOD", 25),
@@ -267,7 +267,7 @@ pub const BeatRepeat = struct {
     filter: d.Svf = .{},
     setup: d.Svf.Setup = .{},
     const grids = [_]f32{ 0.0625, 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.5, 1 };
-    pub const info = Info{ .name = "Beat repeat", .cv = "Hold", .whole = true, .params = &.{
+    pub const info = Info{ .name = "Rattlesnake", .what = "Stutter", .words = "beat repeat glitch slices", .cv = "Hold", .whole = true, .params = &.{
         d.choice("INTERVAL", &.{ "1/4", "1/2", "1 bar", "2 bars", "4 bars" }, 2),         d.range("OFFSET", 0, 15, 12),            d.range("GATE", 1, 16, 4),
         d.choice("GRID", &.{ "1/64", "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4" }, 3), d.knob("VARY", 0),                       d.knob("CHANCE", 100),
         d.range("PITCH", -12, 0, 0),                                                      d.knob("SINK", 0),                       d.knob("DECAY", 0),

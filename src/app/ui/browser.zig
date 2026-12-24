@@ -191,12 +191,15 @@ const Walk = struct {
         w.ui.hit(w.area.x, y, w.area.w, line, .{ .fold = what });
         return open;
     }
-    fn item(w: *Walk, what: Pick, note: []const u8) void {
+    /// At its right, it says what it is, or in a search at least where it is.
+    fn item(w: *Walk, what: Pick, place: []const u8) void {
         const ui = w.ui;
         var buf: [64]u8 = undefined;
         const name = title(what, &buf);
         const plugin: ?*const Plugin.Entry = if (what == .item and what.item == .plugin) what.item.plugin else null;
-        if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(name, note, w.words))) return;
+        const about = if (what == .item and what.item == .kind) Module.describe(what.item.kind) else null;
+        const is = if (about) |d| d.what else "";
+        if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(&.{ name, is, if (about) |d| d.words else "", place }, w.words))) return;
         const y = w.next() orelse return;
         const g = &ui.screen;
         const x = w.left();
@@ -212,11 +215,9 @@ const Walk = struct {
         }
         const room = right - x - 12;
         g.text(.body, x + 14, y + 2, if (picked) style.bright else 0xc3c8d8, style.fit(name, style.body(room)));
-        if (w.words.len > 0) {
-            const rest = room - Screen.measure(.body, name, 0) - 8;
-            const said = style.fit(note, style.small(rest));
-            if (rest > 24) g.text(.small, right - Screen.measure(.small, said, 0), y + 3, style.dim, said);
-        }
+        const rest = room - Screen.measure(.body, name, 0) - 8;
+        const said = style.fit(if (is.len > 0) is else if (w.words.len > 0) place else "", style.small(rest));
+        if (rest > 24) g.text(.small, right - Screen.measure(.small, said, 0), y + 3, style.dim, said);
         ui.hit(w.area.x, y, w.area.w, line, .{ .pick = what });
     }
     fn folder(w: *Walk, f: *Files.Folder) void {
@@ -268,10 +269,14 @@ const Walk = struct {
         }
     }
 };
-/// Every word is somewhere in the name or in where it is.
-fn matches(name: []const u8, note: []const u8, search: []const u8) bool {
+/// Every word is somewhere in the name, in what it is or in where it is.
+fn matches(all: []const []const u8, search: []const u8) bool {
     var words = std.mem.tokenizeScalar(u8, search, ' ');
-    while (words.next()) |x| if (std.ascii.findIgnoreCase(name, x) == null and std.ascii.findIgnoreCase(note, x) == null) return false;
+    while (words.next()) |x| {
+        for (all) |a| {
+            if (std.ascii.findIgnoreCase(a, x) != null) break;
+        } else return false;
+    }
     return true;
 }
 pub fn draw(ui: *Ui) void {

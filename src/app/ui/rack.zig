@@ -23,9 +23,12 @@ pub fn place(ui: *Ui, s: *const Session) void {
     var ends: [Session.rows]i32 = @splat(a.x + 8 - ui.scroll_x);
     ui.box_count = 0;
     for (s.places.items) |p| {
-        const kind = (s.patch.find(p.id) orelse continue).kind;
+        const m = s.patch.find(p.id) orelse continue;
+        const kind = m.kind;
         const d = Module.describe(kind);
-        const w = @max(panel.width(kind, 2), @as(i32, @intCast(d.in.len + d.out.len)) * unit) + 8;
+        // The name of a plugin may be cut off, but not those of our own.
+        const head = if (kind == .plugin) 0 else headWidth(m, true);
+        const w = @max(panel.width(kind, 2) + 8, @as(i32, @intCast(d.in.len + d.out.len)) * unit + 8, head);
         ui.boxes[ui.box_count] = .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = a.y + 4 - ui.scroll_y + @as(i32, p.row) * step, .w = w, .row = p.row };
         ui.box_count += 1;
         ends[p.row] += w + 6;
@@ -182,12 +185,17 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         break :blk style.print(&buf, "{s} · {s}", .{ s.title(i, &other), if (m.kind == .channel) "Channel" else "Clips" });
     } else m.title();
     g.text(.body, x + 8, y + 4, if (focused) 0xffffff else style.bright, fit(name, style.body(right - x - 10)));
+    // The name of a track can leave no room for what it is.
+    const what = Module.describe(m.kind).what;
+    const at = x + 16 + Screen.measure(.body, name, 0);
+    if (at + Screen.measure(.small, what, 0) <= right - 4) g.text(.small, at, y + 5, style.dim, what);
     const loud: f32 = @bitCast(m.level.load(.monotonic));
     g.rect(x + 1, y + 20, @intFromFloat(@min(1, @max(0, loud)) * @as(f32, @floatFromInt(w - 2))), 2, color);
 }
-/// How much a title needs.
+/// How much a title needs, with what the module is.
 pub fn headWidth(m: *const Module, cross: bool) i32 {
-    const more: i32 = if (m.kind == .plugin) 46 else 0;
+    const what = Module.describe(m.kind).what;
+    const more: i32 = if (m.kind == .plugin) 46 else if (what.len > 0) 8 + Screen.measure(.small, what, 0) else 0;
     return Screen.measure(.body, m.title(), 0) + 14 + more + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0);
 }
 fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {

@@ -22,7 +22,8 @@ const Module = @This();
 pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, cem3340, juno_dco, acid_vco, ms_vco, sh101, filter, z1_filter, ir3109, diode_ladder, ladder, korg35, adsr, rc_envelope, amp, ba662, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
-pub const Descriptor = struct { name: []const u8, in: []const Port, out: []const Port, params: []const Param };
+/// `what` says in a few words what it is, and `words` are others to find it by.
+pub const Descriptor = struct { name: []const u8, what: []const u8 = "", words: []const u8 = "", in: []const Port, out: []const Port, params: []const Param };
 /// Jacks of a channel that lead to the returns, and the first of their knobs.
 pub const sends = 4;
 pub const first_send = 5;
@@ -217,8 +218,8 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
     .mix = .{ .name = "Mix", .in = &.{ audio("A"), audio("B"), audio("C"), audio("Return") }, .out = &.{audio("Out")}, .params = &.{ knob("A", 100), knob("B", 100), knob("C", 100), range("RETURN", 0, 95, 35) } },
     .input = .{ .name = "Audio in", .in = &.{}, .out = &.{ audio("1/2"), audio("1"), audio("2"), audio("3/4"), audio("3"), audio("4") }, .params = &.{range("GAIN DB", -36, 36, 0)} },
     .delay = .{ .name = "Delay", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{range("TIME MS", 1, 1000, 330)} },
-    .grain = .{ .name = "Grain", .in = &.{ notes("Notes"), cv("Position") }, .out = &.{audio("Out")}, .params = &grain_params },
-    .sh101 = .{ .name = "SH-101", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
+    .grain = .{ .name = "Grain", .what = "Granular synth", .words = "sample cloud", .in = &.{ notes("Notes"), cv("Position") }, .out = &.{audio("Out")}, .params = &grain_params },
+    .sh101 = .{ .name = "SH-101", .what = "One-voice synth", .words = "analog mono bass roland", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
     // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
     .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &.{ audio("Out"), audio("Send A"), audio("Send B"), audio("Send C"), audio("Send D") }, .params = &.{ range("LEVEL", 0, 125, 100), range("PAN", -100, 100, 0), choice("MUTE", &.{ "Off", "On" }, 0), choice("SOLO", &.{ "Off", "On" }, 0), .{ .name = "CUT", .max = 1, .initial = 0, .hidden = true }, knob("SEND A", 0), knob("SEND B", 0), knob("SEND C", 0), knob("SEND D", 0) } },
     .out = .{ .name = "Output", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{knob("LEVEL", 80)} },
@@ -228,17 +229,17 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         range("AMOUNT", -100, 100, 100),                                                         knob("PHASE", 0),
         choice("RANGE", &.{ "-1 to 1", "0 to 1" }, 0),
     } },
-    .color = .{ .name = "Color", .in = &.{ audio("In"), cv("Drive") }, .out = &.{audio("Out")}, .params = &.{
+    .color = .{ .name = "Color", .what = "Tubes and iron", .words = "saturation transformer tape drive", .in = &.{ audio("In"), cv("Drive") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &synth.Color.names, 0), .{ .name = "DRIVE DB", .max = 300, .initial = 60, .digits = 1 }, range("CV AMT", -100, 100, 50), range("TONE", -100, 100, 0), knob("CHAR", 50), knob("MIX", 100),
     } },
-    .transient = .{ .name = "Transient", .in = &.{ audio("In"), cv("Amount") }, .out = &.{ audio("Out"), cv("Hit") }, .params = &.{ range("AMOUNT", -100, 100, 50), range("CV AMT", -100, 100, 50) } },
+    .transient = .{ .name = "Transient", .words = "attack shaper punch", .in = &.{ audio("In"), cv("Amount") }, .out = &.{ audio("Out"), cv("Hit") }, .params = &.{ range("AMOUNT", -100, 100, 50), range("CV AMT", -100, 100, 50) } },
     .plugin = .{ .name = "Plugin", .in = &.{ audio("In"), notes("Notes"), cv("CV 1"), cv("CV 2"), audio("Side") }, .out = &.{ audio("Out"), notes("Notes") }, .params = &Plugin.params },
-    .drums = .{ .name = "Drum rack", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
+    .drums = .{ .name = "Menagerie", .what = "16 drum pads", .words = "drum rack kit machine", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
 });
 const drum_table = blk: {
     @setEvalBranchQuota(10000);
     var a: [drums.count]Descriptor = undefined;
-    for (&a, std.enums.values(drums.Kind)) |*d, kind| d.* = .{ .name = drums.name(kind), .in = &.{ notes("Notes"), cv("Gate"), cv("Velo") }, .out = &.{audio("Out")}, .params = Drum.params(kind) };
+    for (&a, std.enums.values(drums.Kind)) |*d, kind| d.* = .{ .name = drums.name(kind), .what = drums.what(kind), .words = drums.words(kind), .in = &.{ notes("Notes"), cv("Gate"), cv("Velo") }, .out = &.{audio("Out")}, .params = Drum.params(kind) };
     break :blk a;
 };
 /// The jacks of the effects: the sound, the side and the CV.
@@ -249,7 +250,7 @@ const fx_table = blk: {
         const x = fx.info(kind);
         const in = [_]Port{audio("In")} ++ (if (x.side) |n| [_]Port{audio(n)} else [_]Port{}) ++ (if (x.cv) |n| [_]Port{cv(n)} else [_]Port{});
         const out = [_]Port{audio("Out")} ++ (if (x.env) |n| [_]Port{cv(n)} else [_]Port{});
-        d.* = .{ .name = x.name, .in = &in, .out = &out, .params = fx.params(kind) };
+        d.* = .{ .name = x.name, .what = x.what, .words = x.words, .in = &in, .out = &out, .params = fx.params(kind) };
     }
     break :blk a;
 };

@@ -1575,8 +1575,8 @@ test "a loaded sample is saved with the project, on a pad and on its own" {
     var x: [5000]f32 = undefined;
     for (&x, 0..) |*y, i| y.* = @sin(@as(f32, @floatFromInt(i)) * 0.07);
     const alone = try s.addModule(.wolf16, 0);
-    try expect(alone.setNamed("DRIVE", 77));
     Session.setSample(alone, try Own.init(alloc, "Kuh \"Elsa\"", 44100, &x));
+    try expect(alone.setNamed("DRIVE", 77));
     const kit = for (s.patch.modules.items) |m| {
         if (m.kind == .drums) break m;
     } else return error.NoKit;
@@ -1609,6 +1609,193 @@ test "a loaded sample is saved with the project, on a pad and on its own" {
         defer alloc.free(bad);
         try expect(!std.mem.eql(u8, bad, text));
         try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, bad));
+    }
+}
+/// A sampler by itself, with a tone of 480 Hz that lasts for a second.
+const Pipe = struct {
+    m: *Module,
+    in: *Module.Inputs,
+    notes: *sig.Notes,
+    fn init() !Pipe {
+        const m = try Module.create(alloc, .wolf16, 1, 48000);
+        const x = try alloc.alloc(f32, 48000);
+        defer alloc.free(x);
+        for (x, 0..) |*y, i| y.* = 0.5 * @sin(std.math.tau * 0.01 * @as(f32, @floatFromInt(i % 100)));
+        Session.setSample(m, try .init(alloc, "Tone", 48000, x));
+        const in = try alloc.create(Module.Inputs);
+        const notes = try alloc.create(sig.Notes);
+        notes.* = .{};
+        in.* = .{ .values = @splat(@splat(@splat(sig.both(0)))), .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 1, .rewired = false };
+        in.notes[0] = notes;
+        return .{ .m = m, .in = in, .notes = notes };
+    }
+    fn deinit(p: Pipe) void {
+        p.m.release();
+        alloc.destroy(p.in);
+        alloc.destroy(p.notes);
+    }
+    fn key(p: Pipe, on: bool, pitch: u7, lane: u2) void {
+        _ = p.notes.push(.{ .frame = 0, .on = on, .lane = lane, .pitch = pitch, .velocity = 100, .drum = lane == Track.drum_lane });
+    }
+    /// The next 9600 frames. The notes come with the first block.
+    fn hear(p: Pipe) [9600]f32 {
+        var heard: [9600]f32 = undefined;
+        for (0..150) |n| {
+            p.m.process(p.in, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0.04, .frames = 64 }, 0, 64);
+            for (heard[n * 64 ..][0..64], p.m.out[0].audio.data[0]) |*y, x| y.* = x[0];
+            p.notes.clear();
+        }
+        return heard;
+    }
+    /// How much of a frequency there is, after the beginning.
+    fn strength(heard: *const [9600]f32, hz: f32) f32 {
+        var sum: [2]f32 = @splat(0);
+        for (heard[4800..], 0..) |v, i| {
+            const t = std.math.tau * @mod(hz * @as(f32, @floatFromInt(i)) / 48000, 1);
+            sum[0] += v * @cos(t);
+            sum[1] += v * @sin(t);
+        }
+        return @sqrt(sum[0] * sum[0] + sum[1] * sum[1]) / 2400;
+    }
+    fn silence(p: Pipe) !void {
+        _ = p.hear();
+        for (p.hear()) |x| try equal(0, x);
+    }
+};
+test "a sampler plays each key at its pitch, and a chord on as many voices" {
+    const p = try Pipe.init();
+    defer p.deinit();
+    for ([_]u7{ 60, 72, 48, 67, 41, 84 }) |key| {
+        p.key(true, key, 0);
+        const hz = 480 * @exp2((@as(f32, @floatFromInt(key)) - 60) / 12);
+        const heard = p.hear();
+        errdefer std.debug.print("key {d}\n", .{key});
+        const loud = Pipe.strength(&heard, hz);
+        try expect(loud > 0.2);
+        for ([_]f32{ 0.5, 2 }) |off| try expect(Pipe.strength(&heard, hz * off) < 0.1 * loud);
+        p.key(false, key, 0);
+        try p.silence();
+    }
+    // The same key in two lanes is two notes, and each ends on its own.
+    const chord = [_]struct { u7, u2, f32 }{ .{ 60, 0, 480 }, .{ 64, 2, 604.8 }, .{ 67, 2, 719.2 }, .{ 48, 1, 240 }, .{ 60, 2, 480 } };
+    for (chord) |x| p.key(true, x[0], x[1]);
+    var heard = p.hear();
+    for (chord) |x| try expect(Pipe.strength(&heard, x[2]) > 0.1);
+    p.key(false, 64, 2);
+    p.key(false, 60, 2);
+    heard = p.hear();
+    for (chord) |x| try expect((Pipe.strength(&heard, x[2]) > 0.1) == (x[0] != 64));
+    // With one voice, a key takes the place of the one before, whose end is of
+    // no use any more.
+    p.in.rewired = true;
+    _ = p.hear();
+    p.in.rewired = false;
+    try p.silence();
+    try expect(p.m.setNamed("VOICES", 1));
+    p.key(true, 60, 0);
+    p.key(true, 72, 0);
+    p.key(false, 60, 0);
+    heard = p.hear();
+    try expect(Pipe.strength(&heard, 480) < 0.02 and Pipe.strength(&heard, 960) > 0.2);
+}
+test "a sampler keeps the pitch of its sound for drums, one key, the gate, the mouse and its Fixed" {
+    const p = try Pipe.init();
+    defer p.deinit();
+    for (0..6) |way| {
+        errdefer std.debug.print("way {d}\n", .{way});
+        switch (way) {
+            0 => p.key(true, 72, Track.drum_lane),
+            1 => {
+                try expect(p.m.setNamed("KEY", 72));
+                p.key(true, 71, 0);
+                p.key(true, 72, 0);
+            },
+            2 => {
+                try expect(p.m.setNamed("KEY", 0) and p.m.setNamed("PITCH", 1));
+                p.key(true, 72, 0);
+            },
+            3 => {
+                try expect(p.m.setNamed("PITCH", 0));
+                p.m.poked.store(1, .monotonic);
+            },
+            4 => {
+                p.in.count[1] = 1;
+                for (&p.in.values[1][0]) |*x| x.* = sig.both(1);
+            },
+            // The other end of the gate.
+            else => p.in.count[1] = 0,
+        }
+        const heard = p.hear();
+        const loud = Pipe.strength(&heard, 480);
+        try expect(if (way == 5) loud < 0.01 else loud > 0.2);
+        for ([_]f32{ 240, 906, 960 }) |hz| try expect(Pipe.strength(&heard, hz) < 0.1 * 0.2);
+        if (way == 4) continue;
+        p.key(false, 72, if (way == 0) Track.drum_lane else 0);
+        // Nobody lets go of the mouse, so that one plays to the end.
+        if (way == 3) for (0..5) |_| {
+            _ = p.hear();
+        };
+        try p.silence();
+    }
+    // On the pads, keys mean sounds.
+    var d = try Drums.init();
+    defer d.deinit();
+    for ([_]u8{ 3, 9 }) |pad| {
+        const m = try d.put(pad, .wolf16);
+        const own = Session.sampler(p.m).?.latest.?;
+        Session.setSample(m, try .restore(alloc, "Tone", 48000, own.sample.data.len, own.bytes));
+        // They are there, but nobody sees them.
+        try expect(m.setNamed("PITCH", 0) and m.setNamed("VOICES", 8));
+        var heard: [9600]f32 = undefined;
+        for (0..150) |n| {
+            _ = d.run(if (n == 0) &.{36 + @as(u7, @intCast(pad))} else &.{});
+            for (heard[n * 64 ..][0..64], d.rack.out[0].audio.data[0]) |*y, x| y.* = x[0];
+        }
+        try expect(Pipe.strength(&heard, 480) > 0.2);
+        d.rack.poked.store(0, .monotonic);
+        m.state.drum.synth.reset();
+    }
+}
+test "a sampler waits through the pauses of its sound" {
+    const p = try Pipe.init();
+    defer p.deinit();
+    const x = try alloc.alloc(f32, 96000);
+    defer alloc.free(x);
+    // Longer than the other drums get to say that they are done.
+    for (x, 0..) |*y, i| y.* = if (i < 72000) 0 else 0.5 * @sin(std.math.tau * 0.01 * @as(f32, @floatFromInt(i % 100)));
+    Session.setSample(p.m, try .init(alloc, "Late", 48000, x));
+    p.key(true, 60, 0);
+    var heard: [9600]f32 = undefined;
+    for (0..9) |k| {
+        heard = p.hear();
+        try expect((Pipe.strength(&heard, 480) > 0.2) == (k == 8 or k == 7));
+    }
+}
+test "a song from before samplers had a pitch for each key still plays them at one" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try s.addModule(.wolf16, 0);
+    try expect(m.setNamed("PITCH", 0) and m.setNamed("VOICES", 5) and m.setNamed("TUNE", 30));
+    const now = try Project.write(alloc, s);
+    defer alloc.free(now);
+    var old: []u8 = try alloc.dupe(u8, now);
+    defer alloc.free(old);
+    for ([_][]const u8{ "{\"name\":\"PITCH\",\"value\":0},", "{\"name\":\"VOICES\",\"value\":5}," }) |x| {
+        try equal(1, std.mem.count(u8, old, x));
+        const next = try std.mem.replaceOwned(u8, alloc, old, x, "");
+        alloc.free(old);
+        old = next;
+    }
+    for ([_][]const u8{ now, old }, [_][2]i32{ .{ 0, 5 }, .{ 1, 1 } }) |text, want| {
+        const other = try Project.read(alloc, 48000, text);
+        defer other.destroy();
+        const y = for (other.patch.modules.items) |y| {
+            if (y.kind == .wolf16) break y;
+        } else return error.NoSampler;
+        for (Module.describe(.wolf16).params, 0..) |p, i| {
+            const v = if (std.mem.eql(u8, p.name, "PITCH")) want[0] else if (std.mem.eql(u8, p.name, "VOICES")) want[1] else m.get(i);
+            try equal(v, y.get(i));
+        }
     }
 }
 test "samples can be loaded while another thread plays them" {

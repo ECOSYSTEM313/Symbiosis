@@ -183,9 +183,8 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     setting(ui, m, Drum.side + m.chosen, left + 2 * unit, y + line);
     g.rect(x + pads.synth - 9, y, 1, 104, style.edge);
     const c = chosen orelse return;
-    // The pad already decides about the key.
     const params = Module.describe(c.kind).params;
-    settings(ui, c, params[0 .. params.len - 1], x + pads.synth - 4, y, 2);
+    settings(ui, c, params[0..Drum.onPad(Module.synthOf(c.kind).?, params.len)], x + pads.synth - 4, y, 2);
     if (c.kind == .wolf16) drawSample(ui, c, x + pads.synth - 4, y + 2 * line + 2);
 }
 /// A sampler with a sound of its own is called after it.
