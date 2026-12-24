@@ -129,7 +129,10 @@ pub const Synth = union(Kind) {
     }
     pub fn destroy(synth: Synth, alloc: std.mem.Allocator) void {
         switch (synth) {
-            inline else => |s| alloc.destroy(s),
+            inline else => |s| {
+                if (@hasDecl(@TypeOf(s.*), "deinit")) s.deinit();
+                alloc.destroy(s);
+            },
         }
     }
     /// One value per control, as the knobs count.

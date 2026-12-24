@@ -5,9 +5,13 @@ const Screen = @import("screen.zig");
 const Session = @import("session.zig");
 const Audio = @import("audio.zig");
 const Midi = @import("midi.zig");
+const Input = @import("input.zig");
 const Project = @import("project.zig");
+const Greeting = @import("greeting.zig");
+const Recorder = @import("recorder.zig");
 const Editor = @import("editor.zig");
 const cocoa = @import("cocoa.zig");
+const Module = @import("../rack/module.zig");
 const Obj = cocoa.Obj;
 const Text = cocoa.Text;
 const Point = cocoa.Point;
@@ -20,17 +24,11 @@ const sel_registerName = cocoa.sel_registerName;
 
 extern fn objc_allocateClassPair(base: Obj, name: Text, extra: usize) ?Obj;
 extern fn objc_registerClassPair(cls: Obj) void;
+extern fn class_getInstanceMethod(cls: Obj, sel: Obj) ?Obj;
 extern fn class_addMethod(cls: Obj, sel: Obj, imp: *const anyopaque, encoding: Text) bool;
-extern fn CGColorSpaceCreateDeviceRGB() ?Obj;
-extern fn CGColorSpaceRelease(space: Obj) void;
-extern fn CGBitmapContextCreate(data: *anyopaque, w: usize, h: usize, bits: usize, stride: usize, space: Obj, info: u32) ?Obj;
-extern fn CGContextRelease(ctx: Obj) void;
-extern fn CGBitmapContextCreateImage(ctx: Obj) ?Obj;
-extern fn CGContextDrawImage(ctx: Obj, rect: Rect, image: Obj) void;
-extern fn CGContextTranslateCTM(ctx: Obj, x: f64, y: f64) void;
-extern fn CGContextScaleCTM(ctx: Obj, x: f64, y: f64) void;
-extern fn CGContextSetInterpolationQuality(ctx: Obj, quality: i32) void;
-extern fn CGImageRelease(image: Obj) void;
+extern const kCGColorSpaceSRGB: Obj;
+extern const kIOSurfaceColorSpace: Obj;
+extern fn NSHomeDirectory() Obj;
 
 // One window, so its state can live here.
 var ui: *Ui = undefined;
@@ -45,8 +43,16 @@ var path: ?[:0]u8 = null;
 var saved: []u8 = &.{};
 /// Frames still to draw after the last thing that happened.
 var awake: u32 = 1;
+/// The pictures that the window shows. The system reads one of them while the
+/// next one is written.
+var sheets: [3]?Sheet = @splat(null);
+const Sheet = struct { surface: Obj, w: usize, h: usize };
+/// The first of the files that are dragged in from the Finder.
+var guest: @import("ui/files.zig").File = .{ .path = "", .name = "" };
+/// Where the folders of the browser are remembered.
+const folders_key = "SoundFolders";
 
-pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audio, midi: ?*Midi, file: ?[]const u8) !void {
+pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audio, input: ?*Input, midi: ?*Midi, file: ?[]const u8) !void {
     io = system;
     gpa = alloc;
     saved = try Project.write(alloc, s);
@@ -57,9 +63,9 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     session = s;
     audio = device;
     ui = try alloc.create(Ui);
-    ui.* = .{ .midi = midi };
+    ui.* = .{ .midi = midi, .input = input, .io = system };
     defer {
-        ui.deinit(alloc);
+        ui.deinit(s);
         alloc.destroy(ui);
     }
     if (device == null) ui.status = "No audio output. Connect one and open Symbiosis again.";
@@ -69,29 +75,55 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     _ = call(bool, app, "setActivationPolicy:", .{@as(isize, 0)});
 
     const class = objc_allocateClassPair(objc_getClass("NSView"), "SymbiosisView", 0) orelse return error.Window;
-    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "scrollWheel:", &wheel }, .{ "refresh:", &refresh }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
-    inline for (.{ "acceptsFirstResponder", "isFlipped" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&yes), "B@:");
+    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "command:", &command }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
+    inline for (.{ "acceptsFirstResponder", "isFlipped", "isOpaque", "wantsUpdateLayer" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&yes), "B@:");
     _ = class_addMethod(class, sel_registerName("acceptsFirstMouse:"), @ptrCast(&yesTo), "B@:@");
     _ = class_addMethod(class, sel_registerName("windowShouldClose:"), @ptrCast(&shouldClose), "B@:@");
     _ = class_addMethod(class, sel_registerName("applicationShouldTerminate:"), @ptrCast(&shouldTerminate), "Q@:@");
-    _ = class_addMethod(class, sel_registerName("drawRect:"), @ptrCast(&drawRect), "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
+    _ = class_addMethod(class, sel_registerName("updateLayer"), @ptrCast(&updateLayer), "v@:");
+    inline for (.{ "draggingEntered:", "draggingUpdated:" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&dragOver), "Q@:@");
+    _ = class_addMethod(class, sel_registerName("performDragOperation:"), @ptrCast(&dropped), "B@:@");
     objc_registerClassPair(class);
 
-    const frame = Rect{ .origin = .{ .x = 0, .y = 0 }, .size = .{ .w = Screen.width, .h = Screen.height } };
+    // There is only one project, so there is nothing to put into tabs.
+    call(void, objc_getClass("NSWindow"), "setAllowsAutomaticWindowTabbing:", .{false});
+    // As large as the display allows, but not larger than the layout asks for.
+    const free = call(Rect, call(Obj, objc_getClass("NSScreen"), "mainScreen", .{}), "visibleFrame", .{}).size;
+    const frame = Rect{ .origin = .{ .x = 0, .y = 0 }, .size = .{ .w = std.math.clamp(free.w - 40, Screen.least.w, 1440), .h = std.math.clamp(free.h - 60, Screen.least.h, 900) } };
     view = call(Obj, call(Obj, class, "alloc", .{}), "initWithFrame:", .{frame});
+    call(void, view, "setWantsLayer:", .{true});
+    call(void, view, "registerForDraggedTypes:", .{call(Obj, objc_getClass("NSArray"), "arrayWithObject:", .{string("public.file-url")})});
     // Titled, closable, miniaturizable and resizable.
     window = call(Obj, call(Obj, objc_getClass("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ frame, @as(usize, 15), @as(usize, 2), false });
     call(void, window, "setReleasedWhenClosed:", .{false});
     call(void, window, "setTitle:", .{string("Symbiosis")});
     call(void, window, "setContentView:", .{view});
-    call(void, window, "setContentAspectRatio:", .{frame.size});
-    call(void, window, "setContentMinSize:", .{Size{ .w = Screen.width / 2, .h = Screen.height / 2 }});
+    call(void, window, "setContentMinSize:", .{Size{ .w = Screen.least.w, .h = Screen.least.h }});
+    // It may fill the display.
+    call(void, window, "setCollectionBehavior:", .{@as(usize, 1 << 7)});
     call(void, window, "setDelegate:", .{view});
     call(void, app, "setDelegate:", .{view});
     _ = call(bool, window, "makeFirstResponder:", .{view});
     call(void, window, "center", .{});
+    // Where it was the last time.
+    _ = call(bool, window, "setFrameAutosaveName:", .{string("Symbiosis")});
     menu(app);
+    folders();
+    // Beside the user's music, and in the browser with it.
+    const home = call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string("Music/Symbiosis/Recordings")});
+    const recordings = try alloc.dupe(u8, std.mem.span(call(Text, home, "UTF8String", .{})));
+    defer alloc.free(recordings);
+    s.recorder.io = system;
+    s.recorder.folder = recordings;
+    defer s.recorder.folder = "";
+    // Only the program itself knows how to look into plug-ins.
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    defer ui.browser.plugins.deinit();
+    ui.browser.plugins.setup = plugins(system, arena.allocator()) catch null;
+    fit();
     if (file) |f| open(f);
+    try session.history.mark(session);
     const timer = call(Obj, objc_getClass("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", .{ @as(f64, 1.0 / 30.0), view, sel_registerName("refresh:"), @as(?Obj, null), true });
     // Keep drawing while the window is resized or a menu is open.
     call(void, call(Obj, objc_getClass("NSRunLoop"), "currentRunLoop", .{}), "addTimer:forMode:", .{ timer, string("NSEventTrackingRunLoopMode") });
@@ -102,6 +134,19 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     call(void, app, "run", .{});
     call(void, timer, "invalidate", .{});
 }
+/// Where to look for plug-ins, the user's own before those for everyone.
+fn plugins(system: std.Io, a: std.mem.Allocator) !@import("plugins.zig").Setup {
+    var places: std.ArrayList([]const u8) = .empty;
+    var buf: [1024]u8 = undefined;
+    for ([_]bool{ true, false }) |own| for ([_]bool{ true, false }) |clap| try places.append(a, try a.dupe(u8, try Module.Plugin.place(&buf, own, clap)));
+    const home = call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string("Library/Application Support/Symbiosis/plugins.json")});
+    return .{
+        .io = system,
+        .places = places.items,
+        .file = try a.dupe(u8, std.mem.span(call(Text, home, "UTF8String", .{}))),
+        .program = try a.dupe([]const u8, &.{ try std.process.executablePathAlloc(system, a), "scan" }),
+    };
+}
 fn menu(app: Obj) void {
     const new = struct {
         fn f(class: Text) Obj {
@@ -109,17 +154,33 @@ fn menu(app: Obj) void {
         }
     }.f;
     const bar = new("NSMenu");
-    const Item = struct { title: Text, action: Text, key: Text };
-    for ([_]Text{ "Symbiosis", "File" }, [_][]const Item{
-        &.{.{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" }},
-        // A capital letter means that Shift is held as well.
-        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "S" } },
+    // With a command key, and Shift, Option or Control if it says so.
+    const shift = 1 << 17;
+    const control = 1 << 18;
+    const option = 1 << 19;
+    const held = 1 << 20;
+    const Item = struct { title: ?Text, action: Text = "command:", key: Text = "", with: usize = 0, what: ?Ui.Command = null };
+    const line: Item = .{ .title = null };
+    for ([_]Text{ "Symbiosis", "File", "Edit", "Create", "View", "Window" }, [_][]const Item{
+        &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
+        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift } },
+        &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All Notes", .key = "a", .what = .all }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
+        &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip } },
+        &.{ .{ .title = "Grid or Rack", .key = "1", .what = .page }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
+        &.{ .{ .title = "Minimize", .action = "performMiniaturize:", .key = "m" }, .{ .title = "Zoom", .action = "performZoom:" } },
     }) |title, items| {
         const slot = new("NSMenuItem");
         const list = call(Obj, call(Obj, objc_getClass("NSMenu"), "alloc", .{}), "initWithTitle:", .{string(title)});
         for (items) |i| {
-            const item = call(Obj, call(Obj, objc_getClass("NSMenuItem"), "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ string(i.title), sel_registerName(i.action), string(i.key) });
-            call(void, item, "setTarget:", .{view});
+            const text = i.title orelse {
+                call(void, list, "addItem:", .{call(Obj, objc_getClass("NSMenuItem"), "separatorItem", .{})});
+                continue;
+            };
+            const item = call(Obj, call(Obj, objc_getClass("NSMenuItem"), "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ string(text), sel_registerName(i.action), string(i.key) });
+            call(void, item, "setKeyEquivalentModifierMask:", .{held | i.with});
+            if (i.what) |w| call(void, item, "setTag:", .{@as(isize, @backingInt(w))});
+            // What the system knows by itself finds its own way.
+            if (class_getInstanceMethod(call(Obj, view, "class", .{}), sel_registerName(i.action)) != null) call(void, item, "setTarget:", .{view});
             call(void, list, "addItem:", .{item});
         }
         call(void, slot, "setSubmenu:", .{list});
@@ -130,7 +191,10 @@ fn menu(app: Obj) void {
 /// Leaves the run loop, so that the audio device is closed in order.
 fn leave() bool {
     if (!settled()) return false;
-    call(void, call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{}), "stop:", .{@as(?Obj, null)});
+    const app = call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{});
+    call(void, app, "stop:", .{@as(?Obj, null)});
+    // It only ends after another event, and from the Dock none has to come.
+    call(void, app, "postEvent:atStart:", .{ cocoa.nudge(), true });
     return true;
 }
 fn quit(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
@@ -163,6 +227,7 @@ fn complain(title: Text, e: anyerror) void {
 }
 /// Whether the project may be left: it is saved, or nobody wants it.
 fn settled() bool {
+    Recorder.settle(session);
     const now = Project.write(gpa, session) catch return false;
     defer gpa.free(now);
     if (std.mem.eql(u8, now, saved)) return true;
@@ -173,8 +238,9 @@ fn settled() bool {
     };
 }
 /// The path that a panel ends with, which the caller frees.
-fn choose(panel: Obj) ?[:0]u8 {
-    const types = call(Obj, objc_getClass("NSArray"), "arrayWithObject:", .{string(Project.extension)});
+fn choose(panel: Obj, kinds: []const Text) ?[:0]u8 {
+    const types = call(Obj, objc_getClass("NSMutableArray"), "array", .{});
+    for (kinds) |k| call(void, types, "addObject:", .{string(k)});
     call(void, panel, "setAllowedFileTypes:", .{types});
     if (call(isize, panel, "runModal", .{}) != 1) return null;
     const url = call(?Obj, panel, "URL", .{}) orelse return null;
@@ -193,7 +259,7 @@ fn store(elsewhere: bool) bool {
     if (to == null) {
         const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
         call(void, panel, "setNameFieldStringValue:", .{string("Untitled")});
-        to = choose(panel) orelse return false;
+        to = choose(panel, &.{Project.extension}) orelse return false;
     }
     const chosen = to.?.ptr != if (path) |p| p.ptr else null;
     write(to.?) catch |e| {
@@ -219,12 +285,8 @@ fn begin(fresh: *Session) !void {
     const text = try Project.write(gpa, session);
     gpa.free(saved);
     saved = text;
-    ui.drag = .none;
-    ui.scroll_x = 0;
-    ui.scroll_y = 0;
-    ui.status = "";
-    // Another project can reuse the numbers of the last one's clips.
-    ui.work.known = null;
+    ui.reset();
+    try session.history.mark(session);
     awake = 3;
 }
 fn open(from: []const u8) void {
@@ -241,12 +303,12 @@ fn open(from: []const u8) void {
 }
 fn newProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (!settled()) return;
-    begin(Session.create(gpa, session.engine.rate) catch |e| return complain("There is no new project.", e)) catch |e| return complain("There is no new project.", e);
+    begin(Greeting.empty(gpa, session.engine.rate) catch |e| return complain("There is no new project.", e)) catch |e| return complain("There is no new project.", e);
     rename(null);
 }
 fn openProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (!settled()) return;
-    const name = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{})) orelse return;
+    const name = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{Project.extension}) orelse return;
     defer gpa.free(name);
     open(name);
 }
@@ -257,22 +319,53 @@ fn saveProjectAs(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     _ = store(true);
 }
 fn location(event: Obj) [2]i32 {
-    const at = call(Point, view, "convertPoint:fromView:", .{ call(Point, event, "locationInWindow", .{}), @as(?Obj, null) });
-    const k = Screen.width / call(Rect, view, "bounds", .{}).size.w;
+    return place(call(Point, event, "locationInWindow", .{}));
+}
+fn place(in_window: Point) [2]i32 {
+    const at = call(Point, view, "convertPoint:fromView:", .{ in_window, @as(?Obj, null) });
+    const k = @as(f64, @floatFromInt(ui.screen.w)) / call(Rect, view, "bounds", .{}).size.w;
     return .{ @intFromFloat(at.x * k), @intFromFloat(at.y * k) };
+}
+/// Follows the size of the window.
+fn fit() void {
+    const size = call(Rect, view, "bounds", .{}).size;
+    ui.screen.resize(@intFromFloat(size.w), @intFromFloat(size.h));
+}
+fn resized(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    fit();
+    ui.draw(session);
+    call(void, view, "setNeedsDisplay:", .{true});
+}
+fn resigned(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    ui.letGo(session);
+}
+fn command(_: Obj, _: Obj, item: Obj) callconv(.c) void {
+    ui.command(session, @fromBackingInt(@intCast(call(isize, item, "tag", .{}))));
+    awake = 3;
+}
+fn shifted(event: Obj) bool {
+    return call(usize, event, "modifierFlags", .{}) & 1 << 17 != 0;
+}
+/// Shift and Option change what the mouse does.
+fn modify(event: Obj) void {
+    ui.fine = shifted(event);
+    ui.twin = call(usize, event, "modifierFlags", .{}) & 1 << 19 != 0;
 }
 fn down(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const at = location(event);
+    modify(event);
     ui.down(session, at[0], at[1], @intCast(@max(1, call(isize, event, "clickCount", .{}))));
     awake = 3;
 }
 fn dragged(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const at = location(event);
+    modify(event);
     ui.move(session, at[0], at[1]);
     awake = 3;
 }
 fn up(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const at = location(event);
+    modify(event);
     ui.up(session, at[0], at[1]);
     awake = 3;
 }
@@ -282,15 +375,58 @@ fn wheel(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const dx = call(f64, event, "scrollingDeltaX", .{}) * k;
     const dy = call(f64, event, "scrollingDeltaY", .{}) * k;
     const at = location(event);
-    ui.wheel(session, at[0], at[1], @intFromFloat(-dx), @intFromFloat(-dy));
+    // With the Command key it zooms.
+    if (call(usize, event, "modifierFlags", .{}) & 1 << 20 != 0) ui.zoom(session, at[0], at[1], @exp(dy / 100)) else ui.wheel(session, at[0], at[1], @intFromFloat(-dx), @intFromFloat(-dy));
     awake = 3;
 }
-fn keyDown(_: Obj, _: Obj, event: Obj) callconv(.c) void {
-    if (call(bool, event, "isARepeat", .{})) return;
-    const text = call(Obj, event, "charactersIgnoringModifiers", .{});
-    if (call(usize, text, "length", .{}) == 0) return;
+fn pinch(_: Obj, _: Obj, event: Obj) callconv(.c) void {
+    const at = location(event);
+    ui.zoom(session, at[0], at[1], @exp(call(f64, event, "magnification", .{})));
     awake = 3;
-    _ = ui.key(session, call(u16, text, "characterAtIndex:", .{@as(usize, 0)}));
+}
+fn letterOf(event: Obj) ?u16 {
+    const text = call(Obj, event, "charactersIgnoringModifiers", .{});
+    return if (call(usize, text, "length", .{}) == 0) null else call(u16, text, "characterAtIndex:", .{@as(usize, 0)});
+}
+fn keyDown(_: Obj, _: Obj, event: Obj) callconv(.c) void {
+    // Those with a command key belong to the menus.
+    if (call(usize, event, "modifierFlags", .{}) & 1 << 20 != 0) return;
+    const ch = letterOf(event) orelse return;
+    // Only the arrows and what is typed repeat.
+    if (call(bool, event, "isARepeat", .{}) and ui.typing == .none and (ch < 0xf700 or ch > 0xf703)) return;
+    awake = 3;
+    _ = ui.key(session, ch, .{ .shift = shifted(event), .text = std.mem.span(call(Text, call(Obj, event, "characters", .{}), "UTF8String", .{})) });
+}
+fn keyUp(_: Obj, _: Obj, event: Obj) callconv(.c) void {
+    if (letterOf(event)) |ch| ui.release(session, ch);
+}
+/// The folders of the browser: where sounds usually are, and those that were
+/// added.
+fn folders() void {
+    const files = call(Obj, objc_getClass("NSFileManager"), "defaultManager", .{});
+    const home = NSHomeDirectory();
+    for ([_]Obj{ call(Obj, home, "stringByAppendingPathComponent:", .{string("Music")}), call(Obj, home, "stringByAppendingPathComponent:", .{string("Library/Audio/Apple Loops")}), string("/Library/Audio/Apple Loops") }) |p| {
+        if (call(bool, files, "fileExistsAtPath:", .{p})) addFolder(p);
+    }
+    const own = call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringArrayForKey:", .{string(folders_key)}) orelse return;
+    for (0..call(usize, own, "count", .{})) |i| addFolder(call(Obj, own, "objectAtIndex:", .{i}));
+}
+fn addFolder(p: Obj) void {
+    ui.browser.files.add(gpa, std.mem.span(call(Text, p, "UTF8String", .{}))) catch {};
+}
+/// Asks for a folder, and remembers it.
+fn chooseFolder() void {
+    const panel = call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{});
+    call(void, panel, "setCanChooseDirectories:", .{true});
+    call(void, panel, "setCanChooseFiles:", .{false});
+    if (call(isize, panel, "runModal", .{}) != 1) return;
+    const p = call(?Obj, call(?Obj, panel, "URL", .{}) orelse return, "path", .{}) orelse return;
+    addFolder(p);
+    const defaults = call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{});
+    const all = call(Obj, objc_getClass("NSMutableArray"), "array", .{});
+    if (call(?Obj, defaults, "stringArrayForKey:", .{string(folders_key)})) |old| call(void, all, "addObjectsFromArray:", .{old});
+    if (!call(bool, all, "containsObject:", .{p})) call(void, all, "addObject:", .{p});
+    call(void, defaults, "setObject:forKey:", .{ all, string(folders_key) });
 }
 fn yes(_: Obj, _: Obj) callconv(.c) bool {
     return true;
@@ -304,7 +440,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         const now = @as(f32, @floatFromInt(a.load.swap(0, .monotonic))) / 1000;
         ui.load = @max(now, ui.load * 0.97);
     }
-    if (session.collect()) awake = 3;
+    if (ui.tick(session)) awake = 3;
     Editor.refresh(session);
     if (ui.asked) |id| {
         ui.asked = null;
@@ -312,6 +448,21 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         if (session.patch.find(id)) |m| Editor.open(m, session.engine.alloc) catch {
             ui.status = "This plugin has no window.";
         };
+    }
+    if (ui.wants) |what| {
+        ui.wants = null;
+        awake = 3;
+        // What macOS counts as sound, and the raw blocks of the console.
+        if (what == .folder) chooseFolder() else if (choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ "public.audio", "brr" })) |name| {
+            defer gpa.free(name);
+            ui.status = "";
+            ui.receive(session, &.{name}, switch (what) {
+                .sample => |id| .{ .sampler = id },
+                .sound => |spot| .{ .cell = spot },
+                .folder => unreachable,
+            }) catch |e| complain("The sound was not loaded.", e);
+            session.history.mark(session) catch {};
+        }
     }
     if (ui.midi) |m| if (m.stale) {
         m.scan();
@@ -323,20 +474,73 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     ui.draw(session);
     call(void, view, "setNeedsDisplay:", .{true});
 }
-fn drawRect(obj: Obj, _: Obj, _: Rect) callconv(.c) void {
-    if (ui.screen.pixels.len == 0) return;
-    const rgb = CGColorSpaceCreateDeviceRGB() orelse return;
-    defer CGColorSpaceRelease(rgb);
-    // 32-bit little endian, first byte unused.
-    const bitmap = CGBitmapContextCreate(ui.screen.pixels.ptr, Screen.columns, Screen.rows, 8, Screen.columns * 4, rgb, 0x2006) orelse return;
-    defer CGContextRelease(bitmap);
-    const image = CGBitmapContextCreateImage(bitmap) orelse return;
-    defer CGImageRelease(image);
-    const context = call(Obj, call(?Obj, objc_getClass("NSGraphicsContext"), "currentContext", .{}) orelse return, "CGContext", .{});
-    const bounds = call(Rect, obj, "bounds", .{});
-    // The view counts down from the top and Core Graphics counts up.
-    CGContextTranslateCTM(context, 0, bounds.size.h);
-    CGContextScaleCTM(context, 1, -1);
-    CGContextSetInterpolationQuality(context, 3);
-    CGContextDrawImage(context, bounds, image);
+/// Files from the Finder. Shows where they would go. 1 asks for a copy, which
+/// is what the arrow shows.
+fn dragOver(_: Obj, _: Obj, info: Obj) callconv(.c) usize {
+    const at = place(call(Point, info, "draggingLocation", .{}));
+    ui.drag = .{ .carry = .{ .what = .{ .pick = .{ .file = &guest } }, .x = at[0], .y = at[1], .moved = true } };
+    awake = 3;
+    return 1;
+}
+fn dragOut(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    if (ui.drag == .carry and ui.drag.carry.what == .pick and ui.drag.carry.what.pick == .file and ui.drag.carry.what.pick.file == &guest) ui.drag = .none;
+    awake = 3;
+}
+fn dropped(_: Obj, _: Obj, info: Obj) callconv(.c) bool {
+    const at = place(call(Point, info, "draggingLocation", .{}));
+    ui.drag = .none;
+    const classes = call(Obj, objc_getClass("NSArray"), "arrayWithObject:", .{objc_getClass("NSURL")});
+    const urls = call(?Obj, call(Obj, info, "draggingPasteboard", .{}), "readObjectsForClasses:options:", .{ classes, @as(?Obj, null) }) orelse return false;
+    var paths: [@import("../rack/drum.zig").pads][]const u8 = undefined;
+    var n: usize = 0;
+    for (0..call(usize, urls, "count", .{})) |i| {
+        const url = call(Obj, urls, "objectAtIndex:", .{i});
+        if (n == paths.len or !call(bool, url, "isFileURL", .{})) continue;
+        const name = call(?Obj, url, "path", .{}) orelse continue;
+        paths[n] = std.mem.span(call(Text, name, "UTF8String", .{}));
+        n += 1;
+    }
+    if (n == 0) return false;
+    ui.drop(session, at[0], at[1], paths[0..n]);
+    awake = 3;
+    return true;
+}
+/// Hands the picture over to the system, which only has to show it.
+fn updateLayer(obj: Obj, _: Obj) callconv(.c) void {
+    const g = &ui.screen;
+    if (g.pixels.len == 0) return;
+    const surface = blank(g.columns, g.rows) orelse {
+        // All of them are still in use, so this is for the next time.
+        awake = @max(awake, 1);
+        return;
+    };
+    if (call(i32, surface, "lockWithOptions:seed:", .{ @as(u32, 0), @as(?*u32, null) }) != 0) return;
+    const base: [*]u8 = @ptrCast(call(Obj, surface, "baseAddress", .{}));
+    const stride: usize = @intCast(call(isize, surface, "bytesPerRow", .{}));
+    for (0..g.rows) |y| {
+        const row: [*]u32 = @ptrCast(@alignCast(base + y * stride));
+        for (row[0..g.columns], g.pixels[y * g.columns ..][0..g.columns]) |*to, from| to.* = from | 0xff000000;
+    }
+    _ = call(i32, surface, "unlockWithOptions:seed:", .{ @as(u32, 0), @as(?*u32, null) });
+    call(void, call(Obj, obj, "layer", .{}), "setContents:", .{surface});
+}
+/// A surface of this size that nobody looks at.
+fn blank(w: usize, h: usize) ?Obj {
+    for (&sheets) |*sheet| {
+        if (sheet.*) |old| {
+            if (call(bool, old.surface, "isInUse", .{})) continue;
+            if (old.w == w and old.h == h) return old.surface;
+            call(void, old.surface, "release", .{});
+            sheet.* = null;
+        }
+        const about = call(Obj, objc_getClass("NSMutableDictionary"), "dictionary", .{});
+        for ([_]Text{ "IOSurfaceWidth", "IOSurfaceHeight", "IOSurfaceBytesPerElement", "IOSurfacePixelFormat" }, [_]usize{ w, h, 4, std.mem.readInt(u32, "BGRA", .big) }) |name, v| {
+            call(void, about, "setObject:forKey:", .{ call(Obj, objc_getClass("NSNumber"), "numberWithUnsignedInteger:", .{v}), string(name) });
+        }
+        const surface = call(?Obj, call(Obj, objc_getClass("IOSurface"), "alloc", .{}), "initWithProperties:", .{about}) orelse return null;
+        call(void, surface, "setAttachment:forKey:", .{ kCGColorSpaceSRGB, kIOSurfaceColorSpace });
+        sheet.* = .{ .surface = surface, .w = w, .h = h };
+        return surface;
+    }
+    return null;
 }

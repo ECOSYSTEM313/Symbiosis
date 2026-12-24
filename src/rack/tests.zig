@@ -5,6 +5,7 @@ const Track = @import("track.zig");
 const Module = @import("module.zig");
 const Patch = @import("patch.zig");
 const Engine = @import("engine.zig");
+const Inlet = @import("inlet.zig");
 const Session = @import("../app/session.zig");
 const Pair = sig.Pair;
 const alloc = std.testing.allocator;
@@ -130,6 +131,7 @@ const Listener = struct {
                 } else {
                     var h = slot.*.?;
                     h.end = now;
+                    try expect(h.start < now);
                     slot.* = null;
                     try l.notes.append(alloc, h);
                 }
@@ -315,9 +317,9 @@ test "patch and clip edits during playback never disturb the audio thread" {
 }
 
 /// Runs a single module with inputs that the test writes itself.
-const Hand = struct {
+pub const Hand = struct {
     in: Module.Inputs = undefined,
-    fn run(h: *Hand, m: *Module, voices: usize, frames: usize) void {
+    pub fn run(h: *Hand, m: *Module, voices: usize, frames: usize) void {
         h.in.voices = voices;
         h.in.note_count = 0;
         h.in.rewired = false;
@@ -325,11 +327,11 @@ const Hand = struct {
         h.in.pads = &@splat(null);
         m.process(&h.in, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = frames }, 0, frames);
     }
-    fn hold(h: *Hand, jack: usize, voice: usize, v: f32) void {
+    pub fn hold(h: *Hand, jack: usize, voice: usize, v: f32) void {
         for (&h.in.values[jack][voice]) |*x| x.* = sig.both(v);
     }
 };
-const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade };
+const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .cem3340, .juno_dco, .acid_vco, .ms_vco };
 
 test "every oscillator is a module that plays the pitch it is given, on each voice" {
     const h = try alloc.create(Hand);
@@ -340,7 +342,9 @@ test "every oscillator is a module that plays the pitch it is given, on each voi
     for (oscillators) |kind| for ([_]usize{ 0, 5 }) |voice| {
         const m = try Module.create(alloc, kind, 1, 48000);
         defer m.release();
-        if (kind == .analog) m.set(8, 0); // no detune
+        // No detune, and nothing an octave below.
+        if (kind == .analog) m.set(8, 0);
+        if (kind == .juno_dco) try expect(m.setNamed("SUB", 0));
         h.in.count = @splat(0);
         h.in.count[0] = 8;
         h.in.count[1] = 8;
@@ -428,7 +432,7 @@ test "voices hand each note a pitch, a gate and a velocity, and take the oldest 
     var notes = sig.Notes{};
     const run = struct {
         fn f(x: *Voices, n: *sig.Notes, o: *[3]sig.Signal) void {
-            x.process(2, 1, &.{n}, o, 16);
+            x.process(2, 1, false, &.{n}, o, 16);
             n.count = 0;
         }
     }.f;
@@ -747,7 +751,7 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
             4 => try s.newClip(.{ .strip = 0, .scene = r.uintLessThan(usize, Session.scenes) }),
             41 => s.removeClip(),
             42 => s.copyClip() catch {},
-            43 => s.moveClip(s.open, .{ .strip = 0, .scene = r.uintLessThan(usize, Session.scenes) }),
+            43 => try s.moveClip(s.open, .{ .strip = 0, .scene = r.uintLessThan(usize, Session.scenes) }),
             5 => s.toggleSequencer(),
             6 => try s.record(),
             7 => s.nextLane(),
@@ -765,7 +769,8 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
         var n: usize = 0;
         while (n < live.len) : (n += 1) {
             const p = e.inbox.pop() orelse break;
-            live[n] = .{ .frame = @intCast(n * 4), .on = p.on, .pitch = p.pitch, .velocity = p.velocity, .late = 300 };
+            // Now and then several arrive on one frame.
+            live[n] = .{ .frame = @intCast(n / 3 * 12), .on = p.on, .pitch = p.pitch, .velocity = p.velocity, .late = 300 };
         }
         const jump = playing and !e.running;
         if (jump) e.position = 0;
@@ -779,8 +784,11 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
     // Keys up and Stop.
     var live: [11]sig.Live = undefined;
     for (&live, 50..) |*x, p| x.* = .{ .frame = 0, .on = false, .pitch = @intCast(p), .velocity = 0 };
-    s.strip().module.state.track.process(&s.strip().module.out, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 1, .frames = 64, .live = &live });
-    try l.hear(s.strip().module, at, 64);
+    for ([_][]const sig.Live{ &live, &.{} }) |keys| {
+        s.strip().module.state.track.process(&s.strip().module.out, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 1, .frames = 64, .live = keys });
+        try l.hear(s.strip().module, at, 64);
+        at += 64;
+    }
     _ = try l.end();
 }
 
@@ -1550,5 +1558,120 @@ test "an effect that is off lets the sound through unchanged, and changes over w
     for (buf) |x| {
         try expect(@abs(x[0] - last) < 0.01);
         last = x[0];
+    }
+}
+test "a loaded sample is saved with the project, on a pad and on its own" {
+    const Own = @import("drums").Wolf16.Own;
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var x: [5000]f32 = undefined;
+    for (&x, 0..) |*y, i| y.* = @sin(@as(f32, @floatFromInt(i)) * 0.07);
+    const alone = try s.addModule(.wolf16, 0);
+    try expect(alone.setNamed("DRIVE", 77));
+    Session.setSample(alone, try Own.init(alloc, "Kuh \"Elsa\"", 44100, &x));
+    const kit = for (s.patch.modules.items) |m| {
+        if (m.kind == .drums) break m;
+    } else return error.NoKit;
+    try s.setPad(kit.id, 5, .wolf16);
+    Session.setSample(s.patch.onPad(kit.id, 5).?, try Own.init(alloc, "Pad", 32000, x[0..1000]));
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const other = try Project.read(alloc, 48000, text);
+    defer other.destroy();
+    const again = try Project.write(alloc, other);
+    defer alloc.free(again);
+    // Modules get new numbers, but there are as many letters or nearly.
+    try expect(@abs(@as(i64, @intCast(text.len)) - @as(i64, @intCast(again.len))) < 200);
+    var found: usize = 0;
+    for (other.patch.modules.items) |m| if (Session.sampler(m)) |w| if (w.latest) |own| {
+        found += 1;
+        const from = Session.sampler(if (m.parent == 0) alone else s.patch.onPad(kit.id, 5).?).?.latest.?;
+        try std.testing.expectEqualStrings(from.name(), own.name());
+        try std.testing.expectEqualSlices(i16, from.sample.data, own.sample.data);
+        try equal(from.sample.rate, own.sample.rate);
+        try equal(@as(i32, @backingInt(@import("drums").Wolf16.Source.own)), m.get(0));
+        if (m.parent == 0) try equal(77, m.get(for (Module.describe(.wolf16).params, 0..) |p, i| {
+            if (std.mem.eql(u8, p.name, "DRIVE")) break i;
+        } else unreachable)) else try equal(5, m.pad);
+    };
+    try equal(2, found);
+    // A damaged sample does not get in.
+    for ([_][2][]const u8{ .{ "\"samples\":5000", "\"samples\":5999" }, .{ "\"rate\":44100", "\"rate\":0" }, .{ "\"rate\":44100,\"samples\":5000,\"data\":\"", "\"rate\":44100,\"samples\":5000,\"data\":\"*" } }) |swap| {
+        const bad = try std.mem.replaceOwned(u8, alloc, text, swap[0], swap[1]);
+        defer alloc.free(bad);
+        try expect(!std.mem.eql(u8, bad, text));
+        try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, bad));
+    }
+}
+test "samples can be loaded while another thread plays them" {
+    const Own = @import("drums").Wolf16.Own;
+    var d = try Drums.init();
+    defer d.deinit();
+    const m = try d.put(3, .wolf16);
+    var stop = std.atomic.Value(bool).init(false);
+    const player = try std.Thread.spawn(.{}, struct {
+        fn f(x: *Drums, end: *std.atomic.Value(bool)) void {
+            while (!end.load(.acquire)) _ = x.run(&.{39});
+        }
+    }.f, .{ &d, &stop });
+    var x: [3000]f32 = undefined;
+    for (0..400) |k| {
+        for (&x, 0..) |*y, i| y.* = @sin(@as(f32, @floatFromInt(i * (k % 9 + 1))) * 0.03);
+        Session.setSample(m, try Own.init(alloc, "New", 48000, x[0 .. 100 + k * 7]));
+        try std.Thread.yield();
+    }
+    stop.store(true, .release);
+    player.join();
+    try expect(d.run(&.{39}) >= 0);
+}
+test "the audio input gives each jack its channels, and keeps the rack awake" {
+    Inlet.prepare();
+    const inlet = try alloc.create(Inlet);
+    defer alloc.destroy(inlet);
+    const size = 480;
+    const long = 500 * size;
+    for ([_]u32{ 1, 3, 4 }) |count| {
+        inlet.* = .{};
+        var r = Rig.init(48000);
+        defer r.deinit();
+        r.engine.inlet = inlet;
+        defer r.engine.inlet = null;
+        const in = try r.patch.add(.input);
+        const out = try r.patch.add(.out);
+        try r.patch.connect(in, 0, out, 0);
+        try r.engine.publish(&r.patch);
+        const device = Inlet.Device{ .run = 1, .frame = 500, .count = count, .same = true };
+        const quiet = 1300;
+        for (0..3700) |k| {
+            const now = 1_000_000_000 + k * long;
+            // Silence that is longer than the rack would wait for, and then a sound.
+            var data: [4 * size]f32 = undefined;
+            for (&data, 0..) |*v, i| v.* = if (k < quiet) 0 else @as(f32, @floatFromInt(i % 4 + 1)) * 0.1;
+            // The device goes in the end.
+            if (k < 2000) inlet.write(&device, now - long, now, &data, 4);
+            if (k == 1500) in.set(0, 6);
+            r.engine.time = .{ .now = now, .heard = now + long, .frame = 500 };
+            var buf: [size]Pair = undefined;
+            r.engine.render(&buf);
+            const heard = @reduce(.Max, @abs(buf[size - 1]));
+            if (k < quiet) try equal(0, heard);
+            if (k == quiet + 6) try expect(heard > 0.05 and r.engine.quiet == 0);
+            if (k != quiet + 100 and k != 1900) continue;
+            const gain: f32 = if (k == 1900) 1.9953 else 1;
+            for (Module.ways, in.out[0..Module.ways.len], 0..) |way, *jack, n| {
+                const x: [2]f32 = jack.audio.data[0][31];
+                for (way, 0..) |channel, side| {
+                    // A pair without its second channel has the first on both sides.
+                    const from: u32 = if (channel < count) channel else way[0];
+                    const want: f32 = if (from < count) @as(f32, @floatFromInt(from + 1)) * 0.1 * gain else 0;
+                    if (@abs(x[side] - want) > 0.0002) {
+                        std.debug.print("{d} channels, jack {d}, side {d}: {d} instead of {d}\n", .{ count, n, side, x[side], want });
+                        return error.Different;
+                    }
+                }
+            }
+        }
+        // Now nothing is left to wait for.
+        try expect(r.engine.quiet > 10 and inlet.delay.load(.monotonic) == 0);
     }
 }

@@ -1,0 +1,19 @@
+//! Circuits of analogue synthesizers, worked out in volts and seconds. The
+//! chips know nothing of the instrument they sit in, so that other instruments
+//! can be built from the same ones.
+pub const math = @import("math.zig");
+pub const Cem3340 = @import("cem3340.zig");
+pub const Ir3109 = @import("ir3109.zig");
+pub const ba662 = @import("ba662.zig");
+pub const circuits = @import("circuits.zig");
+pub const Half = @import("decimate.zig").Half;
+pub const Sh101 = @import("sh101.zig");
+/// The parts of a modular synthesizer, for many voices.
+pub const wide = @import("wide.zig");
+pub const Vco = @import("vco.zig");
+pub const vcf = @import("vcf.zig");
+pub const small = @import("small.zig");
+test {
+    _ = @import("tests.zig");
+    _ = @import("modular_tests.zig");
+}

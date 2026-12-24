@@ -1,9 +1,10 @@
-//! The windows that plugins bring along. Main thread only.
+//! The windows that plug-ins bring along. Main thread only.
 const std = @import("std");
 const cocoa = @import("cocoa.zig");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
-const Unit = Module.Plugin.Unit;
+const Plugin = Module.Plugin;
+const Unit = Plugin.Unit.Handle;
 const Obj = cocoa.Obj;
 const call = cocoa.call;
 const class = cocoa.objc_getClass;
@@ -13,13 +14,24 @@ extern fn AudioUnitGetProperty(u: Unit, id: u32, scope: u32, element: u32, data:
 extern fn AudioUnitGetPropertyInfo(u: Unit, id: u32, scope: u32, element: u32, size: ?*u32, writable: ?*u8) i32;
 extern fn CFRelease(r: *anyopaque) void;
 
-/// Keeps its module alive, because the view talks to the unit.
-const Editor = struct { module: *Module, window: Obj, view: Obj };
+/// Keeps its module alive, because the view talks to the plug-in. The view of an
+/// Audio Unit is its own. The others put theirs into one of ours.
+const Editor = struct {
+    module: *Module,
+    window: Obj,
+    view: Obj,
+    /// How large the window's inside was when somebody last looked.
+    size: Size,
+    stretches: bool = false,
+};
 var editors: [32]?Editor = @splat(null);
 /// Their windows are closed. AppKit may only free a view at the end of the
-/// event, and the unit has to be there until then.
+/// event, and the plug-in has to be there until then.
 var leaving: [32]?*Module = @splat(null);
 
+fn rectOf(s: Size) Rect {
+    return .{ .origin = .{ .x = 0, .y = 0 }, .size = s };
+}
 pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
     var free: ?*?Editor = null;
     for (&editors) |*slot| if (slot.*) |e| {
@@ -28,30 +40,54 @@ pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
         free = free orelse slot;
     };
     const slot = free orelse return error.NoWindow;
-    const unit = m.state.plugin.unit orelse return error.NoWindow;
-    const view = (try custom(unit, alloc)) orelse generic(unit) orelse return error.NoWindow;
-    const size = call(Rect, view, "frame", .{}).size;
-    const frame = Rect{ .origin = .{ .x = 0, .y = 0 }, .size = .{ .w = @max(80, size.w), .h = @max(40, size.h) } };
-    // Titled, closable and miniaturizable. The view decides about the size.
-    const window = call(Obj, call(Obj, class("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ frame, @as(usize, 7), @as(usize, 2), false });
-    call(void, window, "setReleasedWhenClosed:", .{false});
-    const title = alloc.dupeSentinel(u8, m.title(), 0) catch |e| {
-        call(void, window, "release", .{});
-        return e;
-    };
+    const core = m.state.plugin.core orelse return error.NoWindow;
+    const title = try alloc.dupeSentinel(u8, m.title(), 0);
     defer alloc.free(title);
+    const own: ?Obj = if (core == .unit) (try custom(core.unit.handle, alloc)) orelse generic(core.unit.handle) orelse return error.NoWindow else null;
+    const size = if (own) |v| call(Rect, v, "frame", .{}).size else Size{ .w = 640, .h = 480 };
+    const first = Size{ .w = @max(80, size.w), .h = @max(40, size.h) };
+    // Titled, closable and miniaturizable. The view decides about the size.
+    const window = call(Obj, call(Obj, class("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ rectOf(first), @as(usize, 7), @as(usize, 2), false });
+    call(void, window, "setReleasedWhenClosed:", .{false});
     call(void, window, "setTitle:", .{cocoa.string(title)});
+    // Some plug-ins bring it to the front themselves, before it has its size.
+    call(void, window, "setAlphaValue:", .{@as(f64, 0)});
     const content = call(Obj, window, "contentView", .{});
     call(void, content, "setAutoresizesSubviews:", .{false});
+    const view = own orelse call(Obj, call(Obj, call(Obj, class("NSView"), "alloc", .{}), "initWithFrame:", .{rectOf(first)}), "autorelease", .{});
     call(void, content, "addSubview:", .{view});
+    slot.* = .{ .module = m, .window = window, .view = view, .size = first };
+    switch (core) {
+        .unit => {},
+        inline .clap, .vst3 => |x| {
+            const wants = x.attach(view, .{ .context = slot, .resize = &resize }) catch |e| {
+                slot.* = null;
+                call(void, window, "close", .{});
+                call(void, window, "release", .{});
+                return e;
+            };
+            resize(slot, wants);
+            slot.*.?.stretches = x.stretches();
+            if (slot.*.?.stretches) call(void, window, "setStyleMask:", .{@as(usize, 7 | 8)});
+        },
+    }
     call(void, window, "center", .{});
+    call(void, window, "setAlphaValue:", .{@as(f64, 1)});
     call(void, window, "makeKeyAndOrderFront:", .{@as(?Obj, null)});
     m.refs += 1;
-    // Keys on the plugin's own keyboard have to sound, so the rack stays awake.
+    // Keys on the plug-in's own keyboard have to sound, so the rack stays awake.
     m.poked.store(1, .monotonic);
-    slot.* = .{ .module = m, .window = window, .view = view };
 }
-/// The view that the plugin's maker drew.
+/// The plug-in made its view another size.
+fn resize(context: *anyopaque, to: Plugin.Size) void {
+    const slot: *?Editor = @ptrCast(@alignCast(context));
+    const e = if (slot.*) |*x| x else return;
+    if (!(to.w >= 1 and to.h >= 1 and to.w < 10000 and to.h < 10000)) return;
+    e.size = .{ .w = to.w, .h = to.h };
+    call(void, e.window, "setContentSize:", .{e.size});
+    call(void, e.view, "setFrame:", .{rectOf(e.size)});
+}
+/// The view that the maker of an Audio Unit drew.
 fn custom(unit: Unit, alloc: std.mem.Allocator) !?Obj {
     var size: u32 = 0;
     // The place of a bundle, and at least one class in it.
@@ -78,9 +114,13 @@ fn generic(unit: Unit) ?Obj {
 }
 fn close(i: usize) void {
     const e = editors[i].?;
-    editors[i] = null;
     const pool = call(Obj, class("NSAutoreleasePool"), "new", .{});
     defer call(void, pool, "drain", .{});
+    if (e.module.state.plugin.core) |core| switch (core) {
+        .unit => {},
+        inline .clap, .vst3 => |x| x.detach(),
+    };
+    editors[i] = null;
     call(void, e.view, "removeFromSuperview", .{});
     call(void, e.window, "close", .{});
     call(void, e.window, "release", .{});
@@ -94,21 +134,32 @@ fn part() void {
         m.release();
     };
 }
-/// Follows views that change their size, and lets go of windows that were
-/// closed and of modules that left the rack.
+/// Follows views that change their size and windows that are pulled, and lets go
+/// of windows that were closed and of modules that left the rack.
 pub fn refresh(s: *const Session) void {
     part();
-    for (&editors, 0..) |entry, i| {
-        const e = entry orelse continue;
+    for (&editors, 0..) |*slot, i| {
+        const e = if (slot.*) |*x| x else continue;
         const gone = s.patch.find(e.module.id) != e.module;
         if (gone or !call(bool, e.window, "isVisible", .{}) and !call(bool, e.window, "isMiniaturized", .{})) {
             close(i);
             continue;
         }
-        const want = call(Rect, e.view, "frame", .{}).size;
         const have = call(Rect, call(Obj, e.window, "contentView", .{}), "frame", .{}).size;
-        if (want.w >= 40 and want.h >= 20 and (@abs(want.w - have.w) > 0.5 or @abs(want.h - have.h) > 0.5)) call(void, e.window, "setContentSize:", .{want});
+        switch (e.module.state.plugin.core.?) {
+            .unit => {
+                const want = call(Rect, e.view, "frame", .{}).size;
+                if (want.w >= 40 and want.h >= 20 and differ(want, have)) call(void, e.window, "setContentSize:", .{want});
+            },
+            inline .clap, .vst3 => |x| if (e.stretches and differ(have, e.size)) {
+                const got = x.stretch(.{ .w = have.w, .h = have.h });
+                resize(slot, got);
+            },
+        }
     }
+}
+fn differ(a: Size, b: Size) bool {
+    return @abs(a.w - b.w) > 0.5 or @abs(a.h - b.h) > 0.5;
 }
 pub fn closeAll() void {
     part();

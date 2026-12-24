@@ -67,8 +67,6 @@ target: std.atomic.Value(u32) = .init(0),
 semaphore: *anyopaque,
 thread: std.Thread = undefined,
 quit: std.atomic.Value(bool) = .init(false),
-/// Host ticks per nanosecond.
-speed: f64 = 1,
 
 // Only the thread that reads the devices. The pedal keeps notes down.
 pedal: bool = false,
@@ -78,17 +76,21 @@ down: u128 = 0,
 fn text(s: [*:0]const u8) Text {
     return CFStringCreateWithCString(null, s, utf8);
 }
+/// The computer's own clock, which sound devices go by as well.
 pub fn now() u64 {
     return mach_absolute_time();
+}
+/// Its ticks in a second.
+pub fn second() f64 {
+    var base = Timebase{ .numer = 1, .denom = 1 };
+    _ = mach_timebase_info(&base);
+    return 1e9 * @as(f64, @floatFromInt(base.denom)) / @as(f64, @floatFromInt(base.numer));
 }
 pub fn open(alloc: std.mem.Allocator, engine: *Engine) !*Midi {
     const m = try alloc.create(Midi);
     errdefer alloc.destroy(m);
     m.* = .{ .engine = engine, .semaphore = dispatch_semaphore_create(0) orelse return error.Midi };
     errdefer dispatch_release(m.semaphore);
-    var base: Timebase = undefined;
-    if (mach_timebase_info(&base) != 0) return error.Midi;
-    m.speed = @as(f64, @floatFromInt(base.denom)) / @as(f64, @floatFromInt(base.numer));
     const name = text("Symbiosis");
     defer CFRelease(name);
     if (MIDIClientCreate(name, &changed, m, &m.client) != 0) return error.Midi;
@@ -325,13 +327,13 @@ test "the port that other programs see carries a note with its time" {
     n.input = m.source;
     n.scan();
     try std.testing.expectEqual(m.source, n.input.?);
-    const time = now() + @as(u64, @intFromFloat(5e6 * m.speed));
+    const time = now() + @as(u64, @intFromFloat(0.005 * second()));
     try std.testing.expect(engine.outbox.push(.{ .time = time, .message = .{ 0x90, 72, 99 } }));
     m.wake();
     const got = for (0..2000) |_| {
         if (other.inbox.pop()) |p| break p;
         std.Thread.yield() catch {};
-        const until = now() + @as(u64, @intFromFloat(1e6 * m.speed));
+        const until = now() + @as(u64, @intFromFloat(0.001 * second()));
         while (now() < until) std.atomic.spinLoopHint();
     } else return error.NothingArrived;
     try std.testing.expectEqual(Engine.Played{ .time = time, .on = true, .pitch = 72, .velocity = 99 }, got);
@@ -339,7 +341,7 @@ test "the port that other programs see carries a note with its time" {
     m.send(0);
     for (0..2000) |_| {
         if (other.inbox.pop()) |p| return std.testing.expect(!p.on and p.pitch == 72);
-        const until = now() + @as(u64, @intFromFloat(1e6 * m.speed));
+        const until = now() + @as(u64, @intFromFloat(0.001 * second()));
         while (now() < until) std.atomic.spinLoopHint();
     }
     return error.NoteHangs;

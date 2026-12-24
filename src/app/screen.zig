@@ -5,17 +5,19 @@ const font = @import("font.zig");
 const alloc = std.heap.page_allocator;
 pub const Face = font.Face;
 const Screen = @This();
-pub const width = 1120;
-pub const height = 700;
 pub const scale = 2;
-pub const columns = width * scale;
-pub const rows = height * scale;
-/// Allocated on first use, because hosts can create the editor on a small stack.
+/// In points. The layout needs at least this much, and a display is not wider.
+pub const least = .{ .w = 1000, .h = 640 };
+pub const most = .{ .w = 3840, .h = 2160 };
+w: i32 = 1360,
+h: i32 = 820,
+/// Allocated on first use.
 pixels: []u32 = &.{},
+columns: usize = 0,
+rows: usize = 0,
 dials: [2]Dial = undefined,
 /// Nothing is drawn outside this part, in device pixels.
-window: Clip = everything,
-const everything = Clip{ .x0 = 0, .x1 = columns, .y0 = 0, .y1 = rows };
+window: Clip = .{ .x0 = 0, .x1 = 0, .y0 = 0, .y1 = 0 },
 
 // Knob arcs reuse one coverage and angle per pixel.
 const sweep = 135;
@@ -40,16 +42,33 @@ const Dial = struct {
     }
 };
 
+/// The next `ensure` makes room for this many points.
+pub fn resize(s: *Screen, w: i32, h: i32) void {
+    s.w = std.math.clamp(w, least.w, most.w);
+    s.h = std.math.clamp(h, least.h, most.h);
+}
 pub fn ensure(s: *Screen) bool {
-    if (s.pixels.len != 0) return true;
-    s.pixels = alloc.alloc(u32, columns * rows) catch return false;
-    s.dials[0].init(88);
-    s.dials[1].init(60);
+    const columns: usize = @intCast(s.w * scale);
+    const rows: usize = @intCast(s.h * scale);
+    if (s.columns != columns or s.rows != rows) {
+        const pixels = alloc.alloc(u32, columns * rows) catch return s.pixels.len != 0;
+        if (s.pixels.len == 0) {
+            s.dials[0].init(88);
+            s.dials[1].init(60);
+        }
+        alloc.free(s.pixels);
+        s.pixels = pixels;
+        s.columns = columns;
+        s.rows = rows;
+    }
+    s.whole();
     return true;
 }
 pub fn deinit(s: *Screen) void {
     alloc.free(s.pixels);
     s.pixels = &.{};
+    s.columns = 0;
+    s.rows = 0;
 }
 fn over(under: u32, color: u32, a: u32) u32 {
     const b = 256 - a;
@@ -75,12 +94,12 @@ pub fn within(s: *Screen, x: i32, y: i32, w: i32, h: i32) void {
     s.window = s.clip(x * scale, y * scale, w * scale, h * scale) orelse .{ .x0 = 0, .x1 = 0, .y0 = 0, .y1 = 0 };
 }
 pub fn whole(s: *Screen) void {
-    s.window = everything;
+    s.window = .{ .x0 = 0, .x1 = s.columns, .y0 = 0, .y1 = s.rows };
 }
 /// Device pixels, for thin marks and waveform columns.
 pub fn fine(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
     const c = s.clip(x, y, w, h) orelse return;
-    for (c.y0..c.y1) |row| @memset(s.pixels[row * columns + c.x0 .. row * columns + c.x1], color);
+    for (c.y0..c.y1) |row| @memset(s.pixels[row * s.columns + c.x0 .. row * s.columns + c.x1], color);
 }
 pub fn rect(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
     s.fine(x * scale, y * scale, w * scale, h * scale, color);
@@ -88,7 +107,7 @@ pub fn rect(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
 /// Alpha runs from 0 to 256.
 pub fn tint(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32, alpha: u32) void {
     const c = s.clip(x * scale, y * scale, w * scale, h * scale) orelse return;
-    for (c.y0..c.y1) |row| for (s.pixels[row * columns + c.x0 .. row * columns + c.x1]) |*px| {
+    for (c.y0..c.y1) |row| for (s.pixels[row * s.columns + c.x0 .. row * s.columns + c.x1]) |*px| {
         px.* = over(px.*, color, alpha);
     };
 }
@@ -105,7 +124,7 @@ fn stamp(s: *Screen, x: i32, y: i32, size: font.Cell, mask: []const u8, color: u
         const mx: usize = @intCast(@as(i32, @intCast(col)) - x);
         const a: u32 = mask[my * size.w + mx];
         if (a == 0) continue;
-        const px = &s.pixels[row * columns + col];
+        const px = &s.pixels[row * s.columns + col];
         px.* = over(px.*, color, a + (a >> 7));
     };
 }
@@ -141,7 +160,7 @@ pub fn disc(s: *Screen, x: f32, y: f32, r: f32, color: u32, alpha: f32) void {
     const c = s.around(x, y, r + 1) orelse return;
     for (c.y0..c.y1) |row| for (c.x0..c.x1) |col| {
         const a = std.math.clamp(r + 0.5 - distance(col, row, x, y), 0, 1) * alpha;
-        const px = &s.pixels[row * columns + col];
+        const px = &s.pixels[row * s.columns + col];
         if (a > 0) px.* = over(px.*, color, @intFromFloat(a * 256));
     };
 }
@@ -154,7 +173,7 @@ pub fn glow(s: *Screen, x: f32, y: f32, r: f32, color: u32, alpha: f32) void {
         const k = 1 - (dx * dx + dy * dy) / (r * r);
         if (k <= 0) continue;
         const a: u32 = @intFromFloat(k * k * k * alpha * 256);
-        const px = &s.pixels[row * columns + col];
+        const px = &s.pixels[row * s.columns + col];
         var sum: u32 = 0;
         inline for (.{ 0, 8, 16 }) |n| sum |= @as(u32, @min(255, (px.* >> n & 255) + ((color >> n & 255) * a >> 8))) << n;
         px.* = sum;
@@ -191,7 +210,7 @@ pub fn stroke(s: *Screen, x0: f32, y0: f32, x1: f32, y1: f32, thick: f32, color:
         if (!round and (along < 0 or along >= 1)) continue;
         const t = std.math.clamp(along, 0, 1);
         const a = std.math.clamp(thick / 2 + 0.5 - distance(col, row, x0 + t * dx, y0 + t * dy), 0, 1) * alpha;
-        const at = &s.pixels[row * columns + col];
+        const at = &s.pixels[row * s.columns + col];
         if (a > 0) at.* = over(at.*, color, @intFromFloat(a * 256));
     };
 }
@@ -208,7 +227,7 @@ pub fn knob(s: *Screen, x: i32, y: i32, small: bool, from: f32, value: f32, trac
         const a: u32 = d.cover[i];
         if (a == 0) continue;
         const deg: f32 = @floatFromInt(d.angle[i]);
-        const px = &s.pixels[row * columns + col];
+        const px = &s.pixels[row * s.columns + col];
         px.* = over(px.*, if (deg >= lo and deg <= hi and hi - lo > 4) color else track, a + (a >> 7));
     };
     const mid = @as(f32, @floatFromInt(size)) / 2;
@@ -219,27 +238,33 @@ pub fn knob(s: *Screen, x: i32, y: i32, small: bool, from: f32, value: f32, trac
     const ay = -@cos(turn) * mid;
     s.line(cx + ax * 0.36, cy + ay * 0.36, cx + ax * 0.76, cy + ay * 0.76, if (small) 3 else 4, 0xffffff);
 }
-test "shapes stay inside the surface" {
+test "shapes stay inside the surface, whatever its size" {
     var s = Screen{};
-    try std.testing.expect(s.ensure());
-    defer s.deinit();
-    @memset(s.pixels, 0);
-    s.rect(-10, -10, 20, 20, 0xffffff);
-    try std.testing.expectEqual(0xffffff, s.pixels[0]);
-    try std.testing.expectEqual(0, s.pixels[20]);
-    s.disc(-5, columns, 40, 0xff, 1);
-    s.glow(columns, rows, 60, 0xffffff, 1);
-    s.line(-50, -50, columns + 50, rows + 50, 3, 0xff00);
-    s.text(.value, width - 4, height - 4, 0xffffff, "edge");
-    s.tint(0, 0, width, 1, 0xff0000, 128);
-    s.knob(-5, height, true, 0, 0.5, 0xff, 0xff);
-    s.whole();
-    @memset(s.pixels, 0);
-    s.within(10, 10, 20, 20);
-    s.rect(0, 0, 15, 15, 0xffffff);
-    s.knob(10, 10, false, 0, 1, 0xff, 0xff);
-    s.whole();
-    try std.testing.expectEqual(0, s.pixels[19 * columns + 25]);
-    try std.testing.expectEqual(0xffffff, s.pixels[21 * columns + 21]);
+    for ([_][2]i32{ .{ s.w, s.h }, .{ least.w, least.h }, .{ 10, 9000 } }) |size| {
+        s.resize(size[0], size[1]);
+        try std.testing.expect(s.ensure());
+        try std.testing.expectEqual(s.columns * s.rows, s.pixels.len);
+        const columns: f32 = @floatFromInt(s.columns);
+        const rows: f32 = @floatFromInt(s.rows);
+        @memset(s.pixels, 0);
+        s.rect(-10, -10, 20, 20, 0xffffff);
+        try std.testing.expectEqual(0xffffff, s.pixels[0]);
+        try std.testing.expectEqual(0, s.pixels[20]);
+        s.disc(-5, columns, 40, 0xff, 1);
+        s.glow(columns, rows, 60, 0xffffff, 1);
+        s.line(-50, -50, columns + 50, rows + 50, 3, 0xff00);
+        s.text(.value, s.w - 4, s.h - 4, 0xffffff, "edge");
+        s.tint(0, 0, s.w, 1, 0xff0000, 128);
+        s.knob(-5, s.h, true, 0, 0.5, 0xff, 0xff);
+        s.whole();
+        @memset(s.pixels, 0);
+        s.within(10, 10, 20, 20);
+        s.rect(0, 0, 15, 15, 0xffffff);
+        s.knob(10, 10, false, 0, 1, 0xff, 0xff);
+        s.whole();
+        try std.testing.expectEqual(0, s.pixels[19 * s.columns + 25]);
+        try std.testing.expectEqual(0xffffff, s.pixels[21 * s.columns + 21]);
+    }
     try std.testing.expectEqual(0, measure(.small, "", 0));
+    s.deinit();
 }

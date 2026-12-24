@@ -1,0 +1,1519 @@
+//! Tests of the window, with the mouse and the keys.
+const std = @import("std");
+const chrono = @import("clip");
+const drums = @import("drums");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Project = @import("../project.zig");
+const Screen = @import("../screen.zig");
+const Sound = @import("../sound.zig");
+const Input = @import("../input.zig");
+const Recorder = @import("../recorder.zig");
+const Module = @import("../../rack/module.zig");
+const Track = @import("../../rack/track.zig");
+const Patch = @import("../../rack/patch.zig");
+const Drum = @import("../../rack/drum.zig");
+const Pair = @import("../../rack/signal.zig").Pair;
+const Browser = Ui.Browser;
+const Plugin = Module.Plugin;
+const Action = Ui.Action;
+const Setting = Ui.Setting;
+const grid = Ui.grid;
+const rack = Ui.rack;
+const equal = std.testing.expectEqual;
+const expect = std.testing.expect;
+const same = std.testing.expectEqualStrings;
+
+const Test = struct {
+    s: *Session,
+    ui: *Ui,
+    fn init() !Test {
+        const s = try Session.create(std.testing.allocator, 48000);
+        errdefer s.destroy();
+        const ui = try std.testing.allocator.create(Ui);
+        ui.* = .{ .io = std.testing.io };
+        ui.draw(s);
+        try s.history.mark(s);
+        return .{ .s = s, .ui = ui };
+    }
+    fn deinit(t: Test) void {
+        t.ui.deinit(t.s);
+        std.testing.allocator.destroy(t.ui);
+        t.s.destroy();
+    }
+    /// A place where an action answers.
+    fn spot(t: Test, action: Action) ![2]i32 {
+        t.ui.draw(t.s);
+        for (t.ui.hits[0..t.ui.count]) |*h| if (std.meta.eql(h.action, action)) {
+            const x = h.at.x + @divTrunc(h.at.w, 2);
+            const y = h.at.y + @divTrunc(h.at.h, 2);
+            for ([_][2]i32{ .{ x, y }, .{ h.at.x + 1, h.at.y + 1 }, .{ h.at.x + 1, h.at.y + h.at.h - 1 } }) |p| {
+                if (t.ui.over(p[0], p[1])) |top| if (std.meta.eql(top.action, action)) return p;
+            }
+        };
+        return error.NotOnScreen;
+    }
+    fn gone(t: Test, action: Action) !void {
+        try std.testing.expectError(error.NotOnScreen, t.spot(action));
+    }
+    fn press(t: Test, action: Action, clicks: usize) !void {
+        const p = try t.spot(action);
+        for (1..clicks + 1) |n| {
+            t.ui.down(t.s, p[0], p[1], n);
+            t.ui.up(t.s, p[0], p[1]);
+        }
+    }
+    fn click(t: Test, action: Action) !void {
+        try t.press(action, 1);
+    }
+    fn drag(t: Test, a: [2]i32, b: [2]i32) void {
+        t.ui.down(t.s, a[0], a[1], 1);
+        t.ui.move(t.s, b[0], b[1]);
+        t.ui.draw(t.s);
+        t.ui.up(t.s, b[0], b[1]);
+    }
+    fn pull(t: Test, from: Action, to: Action) !void {
+        t.drag(try t.spot(from), try t.spot(to));
+    }
+    /// Something in the browser, found by its name.
+    fn pick(t: Test, item: Session.Item) !Action {
+        var buf: [64]u8 = undefined;
+        const what = Browser.Pick{ .item = item };
+        const name = Browser.title(what, &buf);
+        const b = &t.ui.browser;
+        b.search_len = @min(name.len, b.search.len);
+        @memcpy(b.search[0..b.search_len], name[0..b.search_len]);
+        b.top = 0;
+        return .{ .pick = what };
+    }
+    fn type_(t: Test, text: []const u8) void {
+        for (0..text.len) |i| _ = t.ui.key(t.s, text[i], .{ .text = text[i..][0..1] });
+    }
+    fn kinds(t: Test, i: usize, want: []const Module.Kind) !void {
+        var room: [Session.longest]u32 = undefined;
+        const all = t.s.chain(i, &room);
+        try equal(want.len, all.len);
+        for (want, all) |k, id| try equal(k, t.s.patch.find(id).?.kind);
+    }
+    fn render(t: Test, blocks: usize) void {
+        var buf: [512]Pair = undefined;
+        for (0..blocks) |_| t.s.engine.render(&buf);
+    }
+    /// Three files, of which the last one is no sound.
+    fn files(t: Test, tmp: *std.testing.TmpDir) ![3][]u8 {
+        _ = t;
+        var file: [44 + 4000 * 4]u8 = undefined;
+        Sound.wav(&file, 48000, 4000);
+        var paths: [3][]u8 = undefined;
+        for (&paths, [_][]const u8{ "One.wav", "Two.wav", "bad.wav" }, 0..) |*p, name, i| {
+            try tmp.dir.writeFile(std.testing.io, .{ .sub_path = name, .data = if (i == 2) "no" else &file });
+            p.* = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/{s}", .{ tmp.sub_path, name });
+        }
+        return paths;
+    }
+};
+
+test "every knob in sight reaches both ends, and every choice comes around" {
+    try turnAll(0);
+}
+test "so do those of the second quarter of the modules" {
+    try turnAll(1);
+}
+test "so do those of the third quarter" {
+    try turnAll(2);
+}
+test "so do those of the last quarter" {
+    try turnAll(3);
+}
+/// In four parts, which can run at the same time.
+fn turnAll(part: usize) !void {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    t.ui.low = false;
+    t.ui.view = .rack;
+    for (std.enums.values(Module.Kind), 0..) |kind, k| {
+        if (k % 4 != part) continue;
+        const own = switch (kind) {
+            .track => s.strip().module,
+            .channel => s.strip().channel,
+            .out => s.out,
+            .tape => s.strips.items[try s.addTrack(.audio)].module,
+            else => null,
+        };
+        const m = own orelse try s.loose(0, .{ .kind = kind }, 2);
+        for (Module.describe(kind).params, 0..) |*p, i| {
+            if (p.hidden) continue;
+            // A drum rack shows one pad at a time.
+            if (kind == .drums) m.chosen = @intCast(i % Drum.pads);
+            rack.reveal(t.ui, s, m.id);
+            const setting = Setting{ .id = m.id, .index = i };
+            if (p.labels) |labels| {
+                const start = m.get(i);
+                const at = try t.spot(.{ .choice = .{ .setting = setting, .by = 1 } });
+                for (labels) |_| {
+                    t.ui.down(s, at[0], at[1], 1);
+                    t.ui.up(s, at[0], at[1]);
+                }
+                try equal(start, m.get(i));
+                continue;
+            }
+            const at = t.spot(.{ .knob = setting }) catch blk: {
+                // Wider than the window.
+                rack.scroll(t.ui, s, 500, 0);
+                break :blk try t.spot(.{ .knob = setting });
+            };
+            t.ui.down(s, at[0], at[1], 1);
+            t.ui.move(s, at[0] + 5000, at[1]);
+            try equal(p.max, m.get(i));
+            t.ui.move(s, at[0] - 5000, at[1]);
+            try equal(p.min, m.get(i));
+            t.ui.up(s, at[0], at[1]);
+            t.ui.move(s, at[0], at[1]);
+            try equal(p.min, m.get(i));
+            t.ui.down(s, at[0], at[1], 2);
+            try equal(p.initial, m.get(i));
+        }
+        if (own == null) try s.removeModule(m.id);
+    }
+}
+test "the browser lists every module once, and everything has a name" {
+    for (std.enums.values(Module.Kind)) |kind| {
+        const with_track = kind == .track or kind == .tape or kind == .channel or kind == .out;
+        try equal(with_track or kind == .plugin, Browser.shelfOf(kind) == null);
+    }
+    const t = try Test.init();
+    defer t.deinit();
+    // Open every folder but the plugins, and look at all of it.
+    t.ui.browser.open = .full;
+    t.ui.browser.open.remove(.plugins);
+    t.ui.screen.resize(Screen.least.w, Screen.most.h);
+    t.ui.low = false;
+    var seen = std.enums.EnumMap(Module.Kind, i32){};
+    var voices = std.enums.EnumMap(Module.Kind, i32){};
+    var top: i32 = 0;
+    while (true) {
+        t.ui.browser.top = top;
+        t.ui.draw(t.s);
+        for (t.ui.hits[0..t.ui.count]) |*h| if (h.action == .pick and h.at.h == Browser.line) {
+            const y = h.at.y + t.ui.browser.top;
+            const map, const k = switch (h.action.pick.item) {
+                .kind => |k| .{ &seen, k },
+                .voice => |k| .{ &voices, k },
+                .plugin => unreachable,
+            };
+            try equal(y, map.get(k) orelse y);
+            map.put(k, y);
+        };
+        if (t.ui.browser.top < top) break;
+        // Lines at the edge are only seen in part.
+        top += t.ui.areas().side.h - 34 - 2 * Browser.line;
+    }
+    for (std.enums.values(Module.Kind)) |kind| {
+        try equal(Browser.shelfOf(kind) != null, seen.contains(kind));
+        try equal(Module.oscillates(kind), voices.contains(kind));
+    }
+    t.ui.browser.top = 0;
+    t.ui.draw(t.s);
+    // Folders close again.
+    try t.click(.{ .fold = .{ .shelf = .modules } });
+    try t.gone(.{ .pick = .{ .item = .{ .kind = .adsr } } });
+}
+test "instruments, effects and devices are dragged onto tracks" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    // Onto the bare part behind the tracks, where it gets a new one.
+    try t.pull(try t.pick(.{ .kind = .sh101 }), .fresh);
+    try equal(2, s.strips.items.len);
+    try equal(1, s.open.strip);
+    var room: [Session.longest]u32 = undefined;
+    try equal(.sh101, s.patch.find(s.instrument(1, &room)[0]).?.kind);
+    try expect(t.ui.tab == .devices);
+    // An effect there makes an audio track.
+    try t.pull(try t.pick(.{ .kind = .reverb }), .fresh);
+    try equal(.audio, s.strips.items[2].sort());
+    try t.kinds(2, &.{.reverb});
+    // Onto the head of a track, onto its clips and its mixer.
+    try t.pull(try t.pick(.{ .kind = .arpeggiator }), .{ .header = 1 });
+    try equal(1, s.devices(1, &room).len);
+    try equal(1, s.open.strip);
+    try t.pull(try t.pick(.{ .kind = .chorus }), .{ .cell = .{ .strip = 1, .scene = 3 } });
+    try t.pull(try t.pick(.{ .kind = .echo }), .{ .strip = 1 });
+    try t.kinds(1, &.{ .chorus, .echo });
+    // Another instrument takes the place of the first one.
+    try t.pull(try t.pick(.{ .voice = .wavetable }), .{ .header = 1 });
+    try equal(5, s.instrument(1, &room).len);
+    try equal(1, s.devices(1, &room).len);
+    try t.kinds(1, &.{ .chorus, .echo });
+    // An audio track takes no notes. It says so, and nothing changes.
+    const before = try Project.write(std.testing.allocator, s);
+    defer std.testing.allocator.free(before);
+    for ([_]Session.Item{ .{ .kind = .grain }, .{ .kind = .chord }, .{ .kind = .adsr } }) |item| {
+        try t.pull(try t.pick(item), .{ .cell = .{ .strip = 2, .scene = 0 } });
+        try expect(t.ui.status.len > 0);
+    }
+    const now = try Project.write(std.testing.allocator, s);
+    defer std.testing.allocator.free(now);
+    try same(before, now);
+    // Onto the master.
+    try t.pull(try t.pick(.{ .kind = .limiter }), .{ .header = 3 });
+    try t.kinds(3, &.{.limiter});
+    try expect(t.ui.master);
+    // A double click goes to the track that is open, or makes one that fits.
+    try t.press(try t.pick(.{ .kind = .eq8 }), 2);
+    try t.kinds(3, &.{ .limiter, .eq8 });
+    try t.press(try t.pick(.{ .kind = .grain }), 2);
+    try equal(4, s.strips.items.len);
+    try equal(.midi, s.strip().sort());
+    // Letting go over the browser changes nothing.
+    try t.pull(try t.pick(.{ .kind = .grain }), .search);
+    try equal(4, s.strips.items.len);
+}
+test "in the device view, things go where the line shows" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const i = try s.addTrack(.midi);
+    t.ui.tab = .devices;
+    // Straight into the middle of the view.
+    try t.pull(try t.pick(.{ .kind = .sh101 }), .{ .strip = i });
+    for ([_]Module.Kind{ .eq8, .reverb }) |kind| _ = try s.load(i, .{ .kind = kind }, null);
+    for ([_]Module.Kind{ .chord, .arpeggiator }) |kind| _ = try s.load(i, .{ .kind = kind }, null);
+    var room: [Session.longest]u32 = undefined;
+    const reverb = s.chain(i, &room)[1];
+    Ui.devices.reveal(t.ui, s, reverb);
+    // On the left half of the reverb: in front of it.
+    const p = try t.spot(.{ .title = reverb });
+    const at = for (t.ui.shown[0..t.ui.shown_count]) |d| {
+        if (d.id == reverb) break d;
+    } else unreachable;
+    const from = try t.spot(try t.pick(.{ .kind = .phaser }));
+    t.drag(from, .{ at.x + 4, p[1] });
+    try t.kinds(i, &.{ .eq8, .phaser, .reverb });
+    // Its title takes it to the front.
+    const phaser = s.chain(i, &room)[1];
+    const eq = s.chain(i, &room)[0];
+    Ui.devices.reveal(t.ui, s, eq);
+    const eq_at = for (t.ui.shown[0..t.ui.shown_count]) |d| {
+        if (d.id == eq) break d;
+    } else unreachable;
+    t.drag(try t.spot(.{ .title = phaser }), .{ eq_at.x + 4, p[1] });
+    try t.kinds(i, &.{ .phaser, .eq8, .reverb });
+    // A MIDI effect finds its place among its own, wherever it is dropped.
+    t.ui.device_x = 0;
+    const chord = s.devices(i, &room)[0];
+    t.drag(try t.spot(try t.pick(.{ .kind = .scale })), .{ for (t.ui.shown[0..t.ui.shown_count]) |d| {
+        if (d.id == chord) break d.x + 3;
+    } else unreachable, p[1] });
+    const all = s.devices(i, &room);
+    try equal(3, all.len);
+    for (all, [_]Module.Kind{ .scale, .chord, .arpeggiator }) |id, kind| try equal(kind, s.patch.find(id).?.kind);
+    try t.click(.{ .power = all[0] });
+    try expect(s.patch.find(all[0]).?.off.load(.monotonic));
+    try t.click(.{ .remove = all[0] });
+    try equal(2, s.devices(i, &room).len);
+    // Its instrument can be taken away. Then there is room for another one.
+    _ = try s.load(i, .{ .voice = .fm }, null);
+    t.ui.device_x = 0;
+    try t.click(.{ .unload = i });
+    try equal(0, s.instrument(i, &room).len);
+    t.ui.draw(s);
+}
+test "a plugin is found by its name, loaded, and shows its own knobs" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try t.click(.search);
+    t.type_("aulowxx");
+    const plugin = for (t.ui.browser.plugins.all.items) |e| {
+        if (std.mem.eql(u8, e.name.text(), "AULowpass")) break e;
+    } else return error.NotInstalled;
+    const item = Action{ .pick = .{ .item = .{ .plugin = plugin } } };
+    try t.gone(item);
+    for (0..2) |_| try expect(t.ui.key(s, 0x7f, .{}));
+    _ = try t.spot(item);
+    // Several words, and a space does not start playback.
+    t.type_(" apple");
+    _ = try t.spot(item);
+    try expect(!s.engine.playing.load(.monotonic));
+    const count = s.patch.modules.items.len;
+    try t.press(item, 2);
+    try equal(count + 1, s.patch.modules.items.len);
+    try t.kinds(0, &.{.plugin});
+    const m = s.patch.modules.items[count];
+    const p = m.state.plugin;
+    const setting = Setting{ .id = m.id, .index = Plugin.first_knob + 1 };
+    try t.click(.{ .learn = setting });
+    try equal(1, p.learning);
+    try t.click(.{ .learn = setting });
+    try equal(null, p.learning);
+    try t.click(.{ .edit = m.id });
+    try equal(m.id, t.ui.asked);
+    // Escape forgets the search.
+    try t.click(.search);
+    try expect(t.ui.key(s, 0x1b, .{}));
+    try equal(0, t.ui.browser.search_len);
+    // The plugins have folders by who made them.
+    t.ui.browser.open = .empty;
+    try t.click(.{ .fold = .{ .shelf = .plugins } });
+    const first = t.ui.browser.plugins.all.items[0];
+    const entry = Action{ .pick = .{ .item = .{ .plugin = first } } };
+    const folder = Action{ .fold = .{ .maker = Browser.makerKey(first.maker.text()) } };
+    try t.gone(entry);
+    try t.click(folder);
+    _ = try t.spot(entry);
+    try t.click(folder);
+    try t.gone(entry);
+}
+test "an effect goes in front of the channel, in sight, and leaves no gap" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.view = .rack;
+    const channel = t.s.strip().channel;
+    const count = t.s.patch.cables.items.len;
+    const old = for (t.s.patch.cables.items) |c| {
+        if (c.to == channel.id) break c;
+    } else unreachable;
+    var ids: [2]u32 = undefined;
+    for ([_]Module.Kind{ .echo, .limiter }, &ids) |kind, *id| {
+        try t.press(try t.pick(.{ .kind = kind }), 2);
+        id.* = t.s.patch.modules.items[t.s.patch.modules.items.len - 1].id;
+        _ = try t.spot(.{ .title = id.* });
+        const b = rack.box(t.ui, id.*).?;
+        const main = t.ui.areas().main;
+        try expect(b.x >= main.x and b.x + b.w <= main.x + main.w);
+    }
+    // The second one follows the first.
+    for ([_]Patch.Cable{ .{ .from = old.from, .output = 0, .to = ids[0], .input = 0 }, .{ .from = ids[0], .output = 0, .to = ids[1], .input = 0 }, .{ .from = ids[1], .output = 0, .to = channel.id, .input = 0 } }) |want| {
+        for (t.s.patch.cables.items) |c| {
+            if (std.meta.eql(c, want)) break;
+        } else return error.NoCable;
+    }
+    try equal(count + 2, t.s.patch.cables.items.len);
+    for (ids) |id| try t.s.removeModule(id);
+    try equal(count, t.s.patch.cables.items.len);
+    for (t.s.patch.cables.items) |c| {
+        if (std.meta.eql(c, old)) break;
+    } else return error.NoCable;
+}
+test "sound files go to pads, samplers and tracks" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const paths = try t.files(&tmp);
+    defer for (paths) |p| std.testing.allocator.free(p);
+    var room: [Session.longest]u32 = undefined;
+    // On a MIDI track a sound becomes an instrument.
+    const i = try s.addTrack(.midi);
+    var at = try t.spot(.{ .header = i });
+    t.ui.drop(s, at[0], at[1], paths[0..1]);
+    const id = s.instrument(i, &room)[0];
+    try equal(.wolf16, s.patch.find(id).?.kind);
+    try same("One", Session.sampler(s.patch.find(id).?).?.latest.?.name());
+    try t.click(.{ .sample = id });
+    try equal(id, t.ui.wants.?.sample);
+    // It plays as it is, but the next one leaves the knobs alone.
+    try same("SUSTAIN", Module.describe(.wolf16).params[8].name);
+    try equal(100, s.patch.find(id).?.get(8));
+    s.patch.find(id).?.set(8, 30);
+    try t.click(.{ .hear = id });
+    try expect(s.patch.find(id).?.poked.load(.monotonic) != 0);
+    at = try t.spot(.{ .hear = id });
+    t.ui.drop(s, at[0], at[1], paths[1..2]);
+    const next = s.patch.find(s.instrument(i, &room)[0]).?;
+    try same("Two", Session.sampler(next).?.latest.?.name());
+    try equal(30, next.get(8));
+    // The old sound comes back.
+    t.ui.command(s, .undo);
+    try same("One", Session.sampler(s.patch.find(s.instrument(i, &room)[0]).?).?.latest.?.name());
+    t.ui.command(s, .redo);
+    try same("Two", Session.sampler(s.patch.find(s.instrument(i, &room)[0]).?).?.latest.?.name());
+    // What is no sound changes nothing.
+    at = try t.spot(.{ .hear = next.id });
+    t.ui.drop(s, at[0], at[1], paths[2..]);
+    try same("Two", Session.sampler(s.patch.find(next.id).?).?.latest.?.name());
+    try expect(t.ui.status.len > 0);
+    // Two files on a pad fill two pads.
+    const kit = (try s.load(i, .{ .kind = .drums }, null)).id;
+    t.ui.tab = .devices;
+    const was = s.patch.onPad(kit, 6).?;
+    at = try t.spot(.{ .pad = .{ .id = kit, .index = 4 } });
+    t.ui.drop(s, at[0], at[1], &paths);
+    for ([_]u8{ 4, 5 }, [_][]const u8{ "One", "Two" }) |pad, name| try same(name, Session.sampler(s.patch.onPad(kit, pad).?).?.latest.?.name());
+    try equal(was, s.patch.onPad(kit, 6).?);
+    try equal(5, s.patch.find(kit).?.chosen);
+    const five = s.patch.onPad(kit, 5).?.id;
+    try t.click(.{ .hear = five });
+    try equal(1 << 5, s.patch.find(kit).?.poked.load(.monotonic));
+    // On the sampler's knobs too.
+    at = try t.spot(.{ .hear = five });
+    t.ui.drop(s, at[0], at[1], paths[0..1]);
+    try same("One", Session.sampler(s.patch.onPad(kit, 5).?).?.latest.?.name());
+    // More files than pads.
+    at = try t.spot(.{ .pad = .{ .id = kit, .index = 15 } });
+    t.ui.drop(s, at[0], at[1], paths[0..2]);
+    // The transport takes no files.
+    t.ui.drop(s, 20, 20, paths[0..1]);
+    try expect(t.ui.status.len > 0);
+    // On bare ground they get an audio track, one below the other.
+    at = try t.spot(.fresh);
+    t.ui.drop(s, at[0], at[1], paths[0..2]);
+    try equal(3, s.strips.items.len);
+    try equal(.audio, s.strips.items[2].sort());
+    for (0..2, [_][]const u8{ "One", "Two" }) |k, name| try same(name, s.at(.{ .strip = 2, .scene = s.open.scene + k }).?.body.sound.sound.?.name.text());
+    // A drum synth goes from the browser onto a pad, but nothing else does.
+    t.ui.select(s, i);
+    t.ui.tab = .devices;
+    const pad = Action{ .pad = .{ .id = kit, .index = 2 } };
+    try t.pull(try t.pick(.{ .kind = .ton618 }), pad);
+    try equal(.ton618, s.patch.onPad(kit, 2).?.kind);
+}
+test "folders of sounds open, are searched, and give their files away" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const paths = try t.files(&tmp);
+    defer for (paths) |p| std.testing.allocator.free(p);
+    const b = &t.ui.browser;
+    b.open = .empty;
+    try t.click(.{ .fold = .{ .shelf = .sounds } });
+    try t.click(.add_folder);
+    try expect(t.ui.wants.? == .folder);
+    try b.files.add(std.testing.allocator, std.fs.path.dirname(paths[0]).?);
+    const folder = b.files.places.items[0];
+    try t.click(.{ .fold = .{ .folder = folder } });
+    try equal(3, folder.files.len);
+    const one = Action{ .pick = .{ .file = folder.files[1] } };
+    try same("One.wav", folder.files[1].name);
+    // A click plays it, past the rack.
+    try t.click(one);
+    var out: [512]Pair = undefined;
+    var loud: f32 = 0;
+    for (0..4) |_| {
+        s.engine.render(&out);
+        for (out) |x| loud = @max(loud, @abs(x[0]));
+    }
+    try expect(loud > 0.1);
+    // One that is no sound says so.
+    try t.click(.{ .pick = .{ .file = folder.files[0] } });
+    try expect(t.ui.status.len > 0);
+    // Onto a place of an audio track, and then onto a MIDI track.
+    const i = try s.addTrack(.audio);
+    try t.pull(one, .{ .cell = .{ .strip = i, .scene = 4 } });
+    try same("One", s.at(.{ .strip = i, .scene = 4 }).?.body.sound.sound.?.name.text());
+    try expect(t.ui.tab == .clip);
+    try t.press(one, 2);
+    try expect(s.at(.{ .strip = i, .scene = 5 }) != null);
+    // The search looks into closed folders.
+    b.open = .empty;
+    folder.open = false;
+    try t.click(.search);
+    t.type_("two");
+    try t.gone(one);
+    _ = try t.spot(.{ .pick = .{ .file = folder.files[2] } });
+    try t.click(.forget);
+    try t.gone(.{ .pick = .{ .file = folder.files[2] } });
+}
+test "the mixer moves effects, switches them off and opens them" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.addStrip(.synth);
+    const before = s.patch.cables.items.len;
+    var room: [Session.longest]u32 = undefined;
+    for ([_]Module.Kind{ .eq8, .chorus, .crystal_caves, .twin_delay, .echo }) |kind| try t.press(try t.pick(.{ .kind = kind }), 2);
+    try equal(before + 5, s.patch.cables.items.len);
+    try t.kinds(1, &.{ .eq8, .chorus, .crystal_caves, .twin_delay, .echo });
+    try equal(0, s.chain(0, &room).len);
+    var ids: [5]u32 = undefined;
+    @memcpy(&ids, s.chain(1, &room));
+    const slot = struct {
+        fn f(strip: usize, id: u32) Action {
+            return .{ .slot = .{ .strip = strip, .id = id } };
+        }
+    }.f;
+    // Four are in sight, the last ones first.
+    try t.gone(slot(1, ids[0]));
+    const at = try t.spot(slot(1, ids[4]));
+    t.ui.wheel(s, at[0], at[1], 0, -40);
+    try t.gone(slot(1, ids[4]));
+    // The upper half of a slot is in front of it, and the lower half behind.
+    const reach = struct {
+        fn f(x: Test, action: Action, down: bool) ![2]i32 {
+            const p = try x.spot(action);
+            const h = x.ui.over(p[0], p[1]).?.at;
+            return .{ h.x + 30, if (down) h.y + h.h - 2 else h.y + 2 };
+        }
+    }.f;
+    t.drag(try t.spot(slot(1, ids[0])), try reach(t, slot(1, ids[1]), true));
+    try t.kinds(1, &.{ .chorus, .eq8, .crystal_caves, .twin_delay, .echo });
+    t.drag(try t.spot(slot(1, ids[2])), try reach(t, slot(1, ids[1]), false));
+    try t.kinds(1, &.{ .crystal_caves, .chorus, .eq8, .twin_delay, .echo });
+    // Onto the head of a track it goes to the end.
+    try t.pull(slot(1, ids[1]), .{ .header = 1 });
+    try t.kinds(1, &.{ .crystal_caves, .eq8, .twin_delay, .echo, .chorus });
+    t.ui.slot_tops[1] = 0;
+    try t.pull(slot(1, ids[0]), .{ .header = 0 });
+    try t.kinds(1, &.{ .crystal_caves, .twin_delay, .echo, .chorus });
+    try t.kinds(0, &.{.eq8});
+    try equal(0, s.stripOf(ids[0]));
+    t.drag(try t.spot(slot(1, ids[3])), try reach(t, slot(0, ids[0]), false));
+    try t.kinds(0, &.{ .twin_delay, .eq8 });
+    // And to the master.
+    try t.pull(slot(0, ids[0]), .{ .header = 2 });
+    try t.kinds(2, &.{.eq8});
+    try equal(before + 5, s.patch.cables.items.len);
+    try t.click(.{ .power = ids[3] });
+    try expect(s.patch.find(ids[3]).?.off.load(.monotonic));
+    try t.click(.{ .remove = ids[0] });
+    try t.kinds(2, &.{});
+    // A double click shows its panel in the rack, where it can be switched on again.
+    try t.press(slot(0, ids[3]), 2);
+    try expect(t.ui.view == .rack);
+    _ = try t.spot(.{ .title = ids[3] });
+    t.ui.low = false;
+    try t.click(.{ .power = ids[3] });
+    try expect(!s.patch.find(ids[3]).?.off.load(.monotonic));
+}
+test "pads are chosen, played, and get another synth" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    t.ui.view = .rack;
+    t.ui.low = false;
+    const m = for (s.patch.modules.items) |m| {
+        if (m.kind == .drums) break m;
+    } else unreachable;
+    rack.reveal(t.ui, s, m.id);
+    try t.click(.{ .pad = .{ .id = m.id, .index = 5 } });
+    try equal(5, m.chosen);
+    try equal(1 << 5, m.poked.load(.monotonic));
+    // Once around: every synth, and the empty pad.
+    const start = s.patch.onPad(m.id, 5).?.kind;
+    var empty: usize = 0;
+    const Panel = @import("panel.zig");
+    for (0..drums.count + 1) |_| {
+        try t.click(.{ .synth = .{ .id = m.id, .by = 1 } });
+        const synth = s.patch.onPad(m.id, 5) orelse {
+            empty += 1;
+            continue;
+        };
+        // All of its knobs fit into the panel.
+        const params = Module.describe(synth.kind).params;
+        var cells: [128]Panel.Cell = undefined;
+        try expect(Panel.pads.synth + Panel.arrange(params[0 .. params.len - 1], 2, &cells)[1] * Panel.unit <= Panel.pads.w);
+        for (cells[0..1]) |c| if (params[c.index].labels == null) {
+            _ = try t.spot(.{ .knob = .{ .id = synth.id, .index = c.index } });
+        };
+    }
+    try equal(1, empty);
+    try equal(start, s.patch.onPad(m.id, 5).?.kind);
+}
+test "cables are drawn, moved and pulled out with the mouse" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.view = .rack;
+    const cables = &t.s.patch.cables;
+    const before = cables.items.len;
+    // A part from the browser stands in the rack without a cable.
+    try t.pull(try t.pick(.{ .kind = .string }), .rack);
+    const string = t.s.patch.modules.items[t.s.patch.modules.items.len - 1];
+    try equal(.string, string.kind);
+    try equal(before, cables.items.len);
+    const pitch = Action{ .jack = .{ .id = string.id, .output = false, .index = 0 } };
+    const gate = Action{ .jack = .{ .id = string.id, .output = false, .index = 1 } };
+    const voices = t.s.patch.modules.items[1];
+    try equal(.voices, voices.kind);
+    try t.s.connect(.{ .from = voices.id, .output = 0, .to = string.id, .input = 0 });
+    try equal(before + 1, cables.items.len);
+    rack.reveal(t.ui, t.s, string.id);
+    try t.pull(pitch, gate);
+    try equal(before + 1, cables.items.len);
+    try equal(1, cables.items[before].input);
+    // Letting go over nothing takes the cable away.
+    try t.pull(gate, .play);
+    try equal(before, cables.items.len);
+    // Notes do not fit into a pitch jack.
+    rack.home(t.ui, t.s);
+    try t.pull(.{ .jack = .{ .id = t.s.strip().module.id, .output = true, .index = 0 } }, .{ .jack = .{ .id = voices.id, .output = true, .index = 0 } });
+    try equal(before, cables.items.len);
+    try expect(t.ui.status.len > 0);
+    // Removing a module takes its cables along. The track has no cross.
+    t.ui.low = false;
+    try t.click(.{ .remove = voices.id });
+    try expect(cables.items.len < before);
+    try t.gone(.{ .remove = t.s.strip().module.id });
+}
+test "a module moves to where its title is dropped" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.view = .rack;
+    t.ui.low = false;
+    const voices = t.s.places.items[1].id;
+    const from = try t.spot(.{ .title = voices });
+    const main = t.ui.areas().main;
+    t.drag(.{ from[0], rack.box(t.ui, voices).?.y + 6 }, .{ main.x + 2, main.y + rack.step + 20 });
+    rack.place(t.ui, t.s);
+    try equal(1, rack.box(t.ui, voices).?.row);
+    try equal(main.x + 8, rack.box(t.ui, voices).?.x);
+}
+test "clips are created and get any length by button and by ruler" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const spot = Session.Spot{ .strip = 0, .scene = 3 };
+    try t.click(.{ .cell = spot });
+    try expect(s.slot() == null);
+    try t.press(.{ .cell = spot }, 2);
+    try equal(spot, s.open);
+    const c = &s.slot().?.clip;
+    try equal(16, c.steps);
+    try t.click(.{ .longer = 1 });
+    try equal(17, c.steps);
+    try t.click(.{ .times = .double });
+    try equal(34, c.steps);
+    // The handle goes where the mouse is.
+    const steps = Ui.clip.span(s);
+    const r = Ui.clip.roll(t.ui, s);
+    const end = try t.spot(.clip_end);
+    t.ui.down(s, end[0], end[1], 1);
+    t.ui.move(s, r.x + @divTrunc(7 * r.w, steps), end[1]);
+    try equal(7, c.steps);
+    t.ui.draw(s);
+    t.ui.move(s, r.x + @divTrunc(21 * r.w, steps) + 1, end[1]);
+    try equal(21, c.steps);
+    t.ui.up(s, 0, 0);
+    for (0..12) |_| try t.click(.{ .times = .double });
+    try equal(Track.Clip.max_steps, c.steps);
+    for (0..12) |_| try t.click(.{ .times = .half });
+    try equal(1, c.steps);
+    // Copies fill the track. A deleted clip leaves its place empty.
+    for (0..Session.scenes - 2) |_| try t.click(.copy);
+    try equal(1, s.slot().?.clip.steps);
+    try t.click(.copy);
+    try expect(t.ui.status.len > 0);
+    try t.click(.delete);
+    try expect(s.slot() == null);
+    // One gesture at a time comes back.
+    t.ui.command(s, .undo);
+    try equal(1, s.slot().?.clip.steps);
+}
+const Roll = struct {
+    t: Test,
+    /// Undo puts another one in its place.
+    fn clip(r: Roll) *Track.Clip {
+        return &r.t.s.slot().?.clip;
+    }
+    /// An empty clip of two bars, and the lane of the bass.
+    fn init() !Roll {
+        const t = try Test.init();
+        errdefer t.deinit();
+        try t.s.newClip(.{ .strip = 0, .scene = 3 });
+        t.s.setLength(32);
+        try t.click(.roll);
+        try t.click(.{ .lane_of = 1 });
+        try t.s.history.mark(t.s);
+        return .{ .t = t };
+    }
+    /// The middle of a key, at a tick.
+    fn at(r: Roll, tick: f64, pitch: i32) [2]i32 {
+        const ui = r.t.ui;
+        ui.draw(r.t.s);
+        const a = Ui.clip.roll(ui, r.t.s);
+        const bottom = a.y + a.h - 42;
+        return .{ @divFloor(Ui.clip.scale(ui, r.t.s).x(tick), 2) + 1, bottom - (pitch - ui.roll.low) * Ui.notes.row - Ui.notes.row / 2 - 1 };
+    }
+    fn press(r: Roll, p: [2]i32, clicks: usize) void {
+        for (1..clicks + 1) |n| {
+            r.t.ui.down(r.t.s, p[0], p[1], n);
+            if (n < clicks) r.t.ui.up(r.t.s, p[0], p[1]);
+        }
+    }
+    fn write(r: Roll, tick: f64, pitch: i32) void {
+        const p = r.at(tick, pitch);
+        r.press(p, 2);
+        r.t.ui.up(r.t.s, p[0], p[1]);
+    }
+    fn pull(r: Roll, from: [2]i32, to: [2]i32) void {
+        r.t.drag(from, to);
+    }
+    fn expectNotes(r: Roll, want: []const [3]u32) !void {
+        errdefer for (r.clip().notes()) |n| std.debug.print("{any}\n", .{n});
+        try equal(want.len, r.clip().count);
+        for (want, r.clip().notes()) |w, n| try equal(w, [3]u32{ n.start, n.length, n.pitch });
+    }
+};
+test "the piano roll writes, moves, stretches and deletes notes" {
+    const r = try Roll.init();
+    const t = r.t;
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const low = ui.roll.low;
+    // A double click writes a note, and the mouse goes on with its end.
+    const p = r.at(480, low + 4);
+    r.press(p, 2);
+    try r.expectNotes(&.{.{ 480, 240, @intCast(low + 4) }});
+    try equal(1, r.clip().played[0].lane);
+    // It sounds while it is held, but it is not recorded.
+    const on = s.engine.typed.pop().?;
+    try expect(on.on and on.trial and on.pitch == low + 4);
+    ui.move(s, r.at(480 + 700, 0)[0], p[1]);
+    try r.expectNotes(&.{.{ 480, 960, @intCast(low + 4) }});
+    ui.up(s, p[0], p[1]);
+    const off = s.engine.typed.pop().?;
+    try expect(!off.on and off.pitch == low + 4 and s.engine.typed.pop() == null);
+    // Sideways it goes in steps of the grid, and up in keys.
+    r.pull(r.at(600, low + 4), r.at(600 + 250, low + 7));
+    try r.expectNotes(&.{.{ 720, 960, @intCast(low + 7) }});
+    // Not out of the clip on either side.
+    r.pull(r.at(800, low + 7), .{ -4000, r.at(0, low + 7)[1] });
+    try r.expectNotes(&.{.{ 0, 960, @intCast(low + 7) }});
+    r.pull(r.at(100, low + 7), .{ 9000, r.at(0, low + 7)[1] });
+    try equal(31 * 240, r.clip().played[0].start);
+    r.pull(r.at(31 * 240 + 100, low + 7), r.at(100, low + 7));
+    try r.expectNotes(&.{.{ 0, 960, @intCast(low + 7) }});
+    // Its end alone.
+    try t.click(.next_step);
+    r.pull(r.at(955, low + 7), r.at(955 - 500, low + 7));
+    try r.expectNotes(&.{.{ 0, 480, @intCast(low + 7) }});
+    for (0..6) |_| try t.click(.next_step);
+    // Two more. The one that lies where a note is dropped goes.
+    r.write(960, low + 7);
+    r.write(1920, low + 7);
+    r.pull(r.at(960 + 100, low + 7), r.at(1920 + 100, low + 7));
+    try r.expectNotes(&.{ .{ 0, 480, @intCast(low + 7) }, .{ 1920, 240, @intCast(low + 7) } });
+    ui.command(s, .undo);
+    try equal(3, r.clip().count);
+    ui.command(s, .redo);
+    try equal(2, r.clip().count);
+    // A frame around notes marks them, and so does a click with Shift.
+    r.pull(r.at(2, low + 9), r.at(2400, low + 5));
+    try expect(r.clip().played[0].marked and r.clip().played[1].marked);
+    r.press(r.at(4000, low + 2), 1);
+    ui.up(s, 0, 0);
+    try expect(!Ui.notes.any(s));
+    ui.fine = true;
+    for ([_]f64{ 100, 1920 + 100 }) |x| {
+        r.press(r.at(x, low + 7), 1);
+        ui.up(s, 0, 0);
+    }
+    ui.fine = false;
+    try expect(r.clip().played[0].marked and r.clip().played[1].marked);
+    // The arrows move both, or none if one of them cannot.
+    try expect(ui.key(s, 0xf703, .{}));
+    try expect(ui.key(s, 0xf700, .{ .shift = true }));
+    try r.expectNotes(&.{ .{ 240, 480, @intCast(low + 19) }, .{ 2160, 240, @intCast(low + 19) } });
+    for (0..20) |_| _ = ui.key(s, 0xf701, .{ .shift = true });
+    try expect(r.clip().played[0].pitch < 12);
+    for (0..20) |_| _ = ui.key(s, 0xf702, .{});
+    try equal(0, r.clip().played[0].start);
+    try equal(1920, r.clip().played[1].start);
+    // Once more, right behind them.
+    ui.command(s, .duplicate);
+    try equal(4, r.clip().count);
+    try equal(2160, r.clip().played[2].start);
+    try expect(r.clip().played[2].marked and !r.clip().played[0].marked);
+    try expect(ui.key(s, 0x7f, .{}));
+    try equal(2, r.clip().count);
+    // Nothing is marked now, so Delete does nothing. The clip stays.
+    try expect(ui.key(s, 0x7f, .{}));
+    try equal(2, r.clip().count);
+    // A double click takes a note away.
+    const pitch: i32 = r.clip().played[0].pitch;
+    ui.roll.low = pitch;
+    r.write(100, pitch);
+    try equal(1, r.clip().count);
+    try expect(ui.key(s, 0x1b, .{}));
+    try equal(.clip, std.meta.activeTag(ui.focus));
+}
+test "notes are copied with Option and by the menu, also to another lane" {
+    const r = try Roll.init();
+    const t = r.t;
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const low = ui.roll.low;
+    const a: u32 = @intCast(low + 3);
+    r.write(0, low + 3);
+    ui.twin = true;
+    r.pull(r.at(100, low + 3), r.at(1060, low + 5));
+    ui.twin = false;
+    try r.expectNotes(&.{ .{ 0, 240, a }, .{ 960, 240, a + 2 } });
+    ui.command(s, .all);
+    ui.command(s, .copy);
+    ui.command(s, .cut);
+    try equal(0, r.clip().count);
+    // They go to where the mouse was last.
+    try t.click(.{ .lane_of = 2 });
+    r.press(r.at(500, ui.roll.low + 1), 1);
+    ui.up(s, 0, 0);
+    ui.command(s, .paste);
+    try r.expectNotes(&.{ .{ 480, 240, a }, .{ 1440, 240, a + 2 } });
+    for (r.clip().notes()) |n| try expect(n.lane == 2 and n.marked);
+    // What is on another lane stays as it is.
+    try t.click(.{ .lane_of = 1 });
+    ui.command(s, .all);
+    ui.command(s, .delete);
+    try equal(2, r.clip().count);
+    // How hard they are hit.
+    try t.click(.{ .lane_of = 2 });
+    ui.command(s, .all);
+    ui.roll.low = @intCast(a);
+    const v = try t.spot(.{ .velocity = 0 });
+    t.drag(v, .{ v[0], v[1] - 200 });
+    for (r.clip().notes()) |n| try equal(127, n.velocity);
+    t.drag(v, .{ v[0], v[1] + 200 });
+    for (r.clip().notes()) |n| try equal(1, n.velocity);
+    // The keys at the side sound.
+    while (s.engine.typed.pop()) |_| {}
+    const key = try t.spot(.piano);
+    ui.down(s, key[0], key[1], 1);
+    ui.move(s, key[0], key[1] - Ui.notes.row);
+    ui.up(s, key[0], key[1]);
+    for ([_]bool{ true, false, true, false }) |on| try equal(on, s.engine.typed.pop().?.on);
+    // A clip that is full takes no more.
+    r.clip().count = 0;
+    while (r.clip().add(.{ .start = 0, .length = 20, .lane = 2, .pitch = 5, .velocity = 9 })) {}
+    r.write(960, ui.roll.low + 2);
+    try equal(Track.Clip.max_played, r.clip().count);
+    try expect(ui.status.len > 0);
+    ui.twin = true;
+    ui.command(s, .all);
+    ui.roll.low = 0;
+    r.pull(r.at(20, 5), r.at(700, 6));
+    try equal(Track.Clip.max_played, r.clip().count);
+    ui.command(s, .paste);
+    try equal(Track.Clip.max_played, r.clip().count);
+}
+test "what the sequencer plays becomes notes that sound the same" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const Event = struct { u64, bool, u4, u7, u7 };
+    var heard: [2]std.ArrayList(Event) = @splat(.empty);
+    defer for (&heard) |*h| h.deinit(std.testing.allocator);
+    const c = &s.slot().?.clip;
+    const long: usize = @intFromFloat(@as(f64, @floatFromInt(c.length())) / 960 * 60 / @as(f64, @floatFromInt(s.engine.tempo.load(.monotonic))) * 48000);
+    for (&heard, 0..) |*h, k| {
+        if (k == 1) {
+            const before = t.ui.work.sequence(c, 0).len;
+            try t.click(.roll);
+            try t.click(.freeze);
+            try expect(!c.sequencer);
+            try equal(before, c.count);
+            try t.gone(.freeze);
+        }
+        s.engine.playing.store(false, .release);
+        t.render(4);
+        s.launch(s.open);
+        var buf: [64]Pair = undefined;
+        for (0..long / 64) |b| {
+            s.engine.render(&buf);
+            const n = &s.strip().module.out[Track.all].notes;
+            for (n.items[0..n.count]) |e| try h.append(std.testing.allocator, .{ b * 64 + e.frame, e.on, e.lane, e.pitch, e.velocity });
+        }
+        std.mem.sort(Event, h.items, {}, struct {
+            fn before(_: void, a: Event, b: Event) bool {
+                if (a[0] != b[0]) return a[0] < b[0];
+                if (a[1] != b[1]) return b[1];
+                return if (a[2] != b[2]) a[2] < b[2] else a[3] < b[3];
+            }
+        }.before);
+    }
+    try expect(heard[0].items.len > 40);
+    try equal(heard[0].items.len, heard[1].items.len);
+    // A frame more or less comes from rounding.
+    for (heard[0].items, heard[1].items) |a, b| {
+        try expect(@max(a[0], b[0]) - @min(a[0], b[0]) <= 1);
+        try equal(a[1], b[1]);
+    }
+}
+test "the clip view zooms around the mouse and scrolls" {
+    const r = try Roll.init();
+    const t = r.t;
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const a = Ui.clip.roll(ui, s);
+    const x = a.x + @divTrunc(a.w, 3);
+    const tick = Ui.clip.scale(ui, s).tickAt(x);
+    ui.zoom(s, x, a.y + 20, 3);
+    ui.draw(s);
+    try std.testing.expectApproxEqAbs(tick, Ui.clip.scale(ui, s).tickAt(x), 0.01);
+    try std.testing.expectApproxEqAbs(3, ui.sight.zoom, 0.01);
+    // Sideways it follows the wheel, up to both ends.
+    ui.wheel(s, x, a.y + 20, 50, 0);
+    try std.testing.expectApproxEqAbs(tick, Ui.clip.scale(ui, s).tickAt(x - 50), 0.01);
+    ui.wheel(s, x, a.y + 20, -90000, 0);
+    try std.testing.expectApproxEqAbs(0, Ui.clip.scale(ui, s).tickAt(a.x), 0.01);
+    ui.wheel(s, x, a.y + 20, 90000, 0);
+    try std.testing.expectApproxEqAbs(@as(f64, @floatFromInt(Ui.clip.span(s) * 240)), Ui.clip.scale(ui, s).tickAt(a.x + a.w), 0.01);
+    // Up and down the keys.
+    const low = ui.roll.low;
+    ui.wheel(s, x, a.y + 20, 0, -3 * Ui.notes.row);
+    try equal(low + 3, ui.roll.low);
+    ui.wheel(s, x, a.y + 20, 0, 90000);
+    try equal(0, ui.roll.low);
+    // The ruler does both.
+    ui.zoom(s, x, a.y + 20, 0);
+    const p = try t.spot(.ruler);
+    const held = Ui.clip.scale(ui, s).tickAt(p[0]);
+    ui.down(s, p[0], p[1], 1);
+    ui.move(s, p[0], p[1] + 60);
+    ui.move(s, p[0] - 100, p[1] + 60);
+    try std.testing.expectApproxEqAbs(std.math.e, ui.sight.zoom, 0.01);
+    try std.testing.expectApproxEqAbs(held, Ui.clip.scale(ui, s).tickAt(p[0] - 100), 0.01);
+    ui.up(s, 0, 0);
+    try t.press(.ruler, 2);
+    try equal(1, ui.sight.zoom);
+    // Another clip is seen whole.
+    ui.zoom(s, x, a.y + 20, 2);
+    try t.click(.{ .cell = .{ .strip = 0, .scene = 0 } });
+    ui.draw(s);
+    try equal(1, ui.sight.zoom);
+    // A double click on a lane opens the roll there.
+    try t.click(.roll);
+    try expect(!ui.roll.on);
+    try t.press(.{ .notes_of = 3 }, 2);
+    try expect(ui.roll.on and s.lane() == 3);
+    // A drum rack says what is on its keys.
+    const rack_track = try s.addStrip(.drums);
+    ui.command(s, .new_clip);
+    _ = rack_track;
+    ui.draw(s);
+}
+test "clips are copied with Option, cut and pasted" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const a = Session.Spot{ .strip = 0, .scene = 0 };
+    const b = Session.Spot{ .strip = 0, .scene = 4 };
+    ui.twin = true;
+    try t.pull(.{ .cell = a }, .{ .cell = b });
+    ui.twin = false;
+    try expect(s.at(a) != null and s.at(b) != null and s.at(a).?.id() != s.at(b).?.id());
+    // Paste takes the place of what is there, and playback hears it.
+    s.at(a).?.body.notes.seed = 77;
+    try t.click(.{ .cell = a });
+    ui.command(s, .cut);
+    try expect(s.at(a) == null);
+    try t.click(.{ .launch = b });
+    try t.click(.{ .cell = b });
+    const old = s.at(b).?.id();
+    ui.command(s, .paste);
+    try expect(s.at(b) != null);
+    try equal(b, s.open);
+    try equal(77, s.at(b).?.body.notes.seed);
+    try expect(s.at(b).?.id() != old);
+    t.render(200);
+    try equal(.plays, grid.look(s, b));
+    // An audio track wants a sound, and a MIDI track notes.
+    const i = try s.addTrack(.audio);
+    const c = Session.Spot{ .strip = i, .scene = 0 };
+    s.show(c);
+    ui.command(s, .paste);
+    try expect(ui.status.len > 0 and s.at(c) == null);
+    const frames = try std.testing.allocator.alloc(Pair, 1000);
+    @memset(frames, @splat(0.5));
+    try s.addSound(c, try .init(std.testing.allocator, "a", 48000, frames));
+    ui.focus = .clip;
+    ui.command(s, .copy);
+    // The clip, its copy, and what can be taken back.
+    try expect(s.sound().?.sound.?.refs >= 3);
+    s.show(a);
+    ui.command(s, .paste);
+    try expect(ui.status.len > 0 and s.at(a) == null);
+    s.show(.{ .strip = i, .scene = 1 });
+    ui.command(s, .paste);
+    try expect(s.sound() != null);
+    ui.focus = .track;
+    ui.command(s, .copy);
+    try expect(ui.status.len > 0);
+}
+test "the grid launches clips and scenes, moves clips and mixes tracks" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const here = Session.Spot{ .strip = 1, .scene = 2 };
+    try t.click(.{ .add_track = .midi });
+    try equal(2, s.strips.items.len);
+    try t.press(.{ .cell = here }, 2);
+    try t.click(.{ .launch = here });
+    try equal(2, s.strips.items[1].launched);
+    try expect(s.engine.playing.load(.monotonic));
+    // The empty place on the first track stops it.
+    try t.click(.{ .scene = 2 });
+    try expect(s.strips.items[0].launched == null);
+    try t.click(.{ .scene = 0 });
+    try equal(0, s.strips.items[0].launched);
+    try expect(s.strips.items[1].launched == null);
+    const to = Session.Spot{ .strip = 0, .scene = 5 };
+    try t.pull(.{ .cell = here }, .{ .cell = to });
+    try expect(s.at(here) == null and s.at(to) != null);
+    try equal(to, s.open);
+    const first = s.strips.items[0].channel;
+    const second = s.strips.items[1].channel;
+    try t.click(.{ .choice = .{ .setting = .{ .id = second.id, .index = 3 }, .by = 1 } });
+    try equal(1, first.get(4));
+    try equal(0, second.get(4));
+    // A fader goes all the way, and back with a double click.
+    const at = try t.spot(.{ .fader = first.id });
+    t.drag(at, .{ at[0], at[1] - 600 });
+    try equal(125, first.get(0));
+    t.drag(at, .{ at[0] + 600, at[1] + 600 });
+    try equal(0, first.get(0));
+    try t.press(.{ .fader = first.id }, 2);
+    try equal(100, first.get(0));
+    // The heads of the tracks change places.
+    const a = s.strips.items[0].module;
+    try t.pull(.{ .header = 0 }, .{ .header = 1 });
+    try equal(a, s.strips.items[1].module);
+    try t.pull(.{ .header = 1 }, .{ .header = 0 });
+    try equal(a, s.strips.items[0].module);
+    // A track takes its solo along.
+    t.ui.select(s, 1);
+    try t.click(.{ .remove_track = 1 });
+    try equal(1, s.strips.items.len);
+    try equal(0, first.get(4));
+    try t.gone(.{ .remove_track = 0 });
+    for (1..Session.max_strips) |_| t.ui.command(s, .midi_track);
+    try equal(Session.max_strips, s.strips.items.len);
+    t.ui.command(s, .midi_track);
+    try expect(t.ui.status.len > 0);
+    // The last one is in sight, in the grid and in the rack.
+    _ = try t.spot(.{ .header = Session.max_strips - 1 });
+    try t.click(.{ .view = .rack });
+    t.ui.draw(s);
+    try expect(t.ui.scroll_y > 0);
+    _ = try t.spot(.{ .title = s.strip().module.id });
+}
+test "returns get a knob on every track and a chain of their own" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const m = s.strips.items[0].channel;
+    try t.gone(.{ .knob = .{ .id = m.id, .index = Module.first_send } });
+    try t.click(.{ .add_track = .back });
+    try t.click(.{ .add_track = .back });
+    try equal(3, s.strips.items.len);
+    for (0..2) |k| {
+        const at = try t.spot(.{ .knob = .{ .id = m.id, .index = Module.first_send + k } });
+        t.drag(at, .{ at[0], at[1] - 900 });
+        try equal(100, m.get(Module.first_send + k));
+    }
+    try t.pull(try t.pick(.{ .kind = .reverb }), .{ .header = 2 });
+    try t.kinds(2, &.{.reverb});
+    // A return has no clips, and stays behind the tracks.
+    t.ui.view = .grid;
+    try t.gone(.{ .cell = .{ .strip = 1, .scene = 0 } });
+    try t.click(.{ .add_track = .audio });
+    try equal(1, s.open.strip);
+    try equal(.back, s.strips.items[2].sort());
+    try t.pull(.{ .header = 2 }, .{ .header = 0 });
+    try equal(.midi, s.strips.items[0].sort());
+    t.ui.tab = .clip;
+    t.ui.select(s, 3);
+    t.ui.draw(s);
+    for (0..3) |_| t.ui.command(s, .return_track);
+    try expect(t.ui.status.len > 0);
+}
+test "a sound clip is turned, cut and moved" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const i = try s.addTrack(.audio);
+    // An empty place asks for a sound.
+    const spot = Session.Spot{ .strip = i, .scene = 1 };
+    try t.press(.{ .cell = spot }, 2);
+    try equal(spot, t.ui.wants.?.sound);
+    t.ui.tab = .clip;
+    t.ui.draw(s);
+    const frames = try std.testing.allocator.alloc(Pair, 48000 * 4);
+    for (frames, 0..) |*x, k| x.* = @splat(@sin(@as(f32, @floatFromInt(k)) * 0.05) * @as(f32, if (k % 24000 < 3000) 0.8 else 0));
+    try s.addSound(spot, try .init(std.testing.allocator, "Loop 120bpm.wav", 48000, frames));
+    const c = s.sound().?;
+    try equal(12000, c.tempo);
+    try equal(.beats, c.warp);
+    var version = c.version;
+    try t.click(.{ .warp = 1 });
+    try equal(.tones, c.warp);
+    try t.click(.{ .turn_clip = .reverse });
+    try t.click(.{ .turn_clip = .loop });
+    try expect(c.reverse and !c.loop);
+    try t.click(.{ .tempo_times = .half });
+    try equal(6000, c.tempo);
+    try t.click(.{ .tempo_times = .double });
+    // Playback has to notice each of these.
+    try equal(version + 5, c.version);
+    version = c.version;
+    for (std.enums.values(Ui.clip.Handle)) |h| {
+        const p = Ui.clip.handles.getPtrConst(h);
+        const at = try t.spot(.{ .clip_knob = h });
+        t.drag(at, .{ at[0], at[1] - 900 });
+        try equal(p.max, Ui.clip.valueOf(c, h));
+        t.drag(at, .{ at[0], at[1] + 900 });
+        try equal(p.min, Ui.clip.valueOf(c, h));
+        try t.press(.{ .clip_knob = h }, 2);
+        try equal(p.initial, Ui.clip.valueOf(c, h));
+    }
+    try expect(c.version > version);
+    // The sound slides under the clip, but not past its ends.
+    try t.click(.{ .turn_clip = .reverse });
+    const at = try t.spot(.wave);
+    t.drag(at, .{ at[0] - 40, at[1] });
+    try expect(c.from > 0);
+    t.drag(at, .{ at[0] + 5000, at[1] });
+    try equal(0, c.from);
+    t.drag(at, .{ at[0] - 90000, at[1] });
+    try equal(48000 * 4 - 1, c.from);
+    t.ui.draw(s);
+    c.from = 0;
+    s.setLength(3);
+    try t.click(.fill_clip);
+    // Four seconds at 120 are two bars.
+    try equal(32, c.steps);
+    // It plays, and shows where it is.
+    try t.click(.{ .launch = spot });
+    t.render(20);
+    try equal(.plays, grid.look(s, spot));
+    t.ui.draw(s);
+    // A file that is gone leaves its name.
+    try s.addSound(spot, try .missing(std.testing.allocator, "/not/there.wav"));
+    t.ui.draw(s);
+    // A MIDI track does not take it.
+    try t.pull(.{ .cell = spot }, .{ .cell = .{ .strip = 0, .scene = 7 } });
+    try expect(s.at(spot) != null and t.ui.status.len > 0);
+}
+test "a track listens to the audio input, and says what is in the way" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const Fake = Input.Fake;
+    Fake.reset();
+    Fake.permission = .refused;
+    const x = try Input.create(std.testing.allocator, 48000);
+    defer x.destroy(std.testing.allocator);
+    x.system = Fake.system;
+    t.ui.input = x;
+    s.engine.inlet = &x.inlet;
+    defer s.engine.inlet = null;
+    // Longer than from one look at the system to the next.
+    const wait = struct {
+        fn f(q: Test) void {
+            for (0..40) |_| _ = q.ui.tick(q.s);
+        }
+    }.f;
+    wait(t);
+    try equal(6, s.inputs);
+    const i = try s.addTrack(.audio);
+    t.ui.select(s, i);
+    t.ui.tab = .devices;
+    wait(t);
+    try expect(x.state == .off and t.ui.status.len == 0);
+    // A bigger problem than loudspeakers that howl.
+    const further = Action{ .source = .{ .strip = i, .by = 1 } };
+    try t.click(further);
+    try equal(Recorder.Source{ .input = 0 }, Recorder.source(s, i));
+    try expect(t.ui.tick(s) and x.state == .refused);
+    try same(x.text(), t.ui.status);
+    // It is said again to who wants to record.
+    const spot = Session.Spot{ .strip = i, .scene = 2 };
+    try t.click(.{ .arm = i });
+    try t.click(.{ .cell = spot });
+    try equal(0, t.ui.status.len);
+    try t.click(.{ .launch = spot });
+    try expect(s.at(spot) == null);
+    try same(x.text(), t.ui.status);
+    // It is allowed after all, and then only takes a moment.
+    Fake.permission = .given;
+    wait(t);
+    try expect(x.state == .starting and t.ui.status.len == 0);
+    try t.click(.{ .launch = spot });
+    try expect(s.at(spot) == null and t.ui.status.len > 0);
+    // What was said about the loudspeakers stays.
+    try t.click(.{ .source = .{ .strip = i, .by = -1 } });
+    wait(t);
+    try expect(x.state == .off and Fake.stops == 1);
+    try t.click(further);
+    const hint = t.ui.status;
+    try expect(hint.len > 0 and t.ui.tick(s) and x.state == .starting);
+    try same(hint, t.ui.status);
+    // Without the device there is nothing to choose from.
+    Fake.there = null;
+    wait(t);
+    try equal(0, s.inputs);
+    try same(x.text(), t.ui.status);
+}
+test "a lane can be left out of the sequence" {
+    const t = try Test.init();
+    defer t.deinit();
+    const c = &t.s.slot().?.clip;
+    const before = t.ui.work.sequence(c, 0).len;
+    try t.click(.{ .voice = 3 });
+    const after = t.ui.work.sequence(c, 0);
+    try expect(after.len > 0 and after.len < before);
+    for (after) |n| try expect(n.lane != 3);
+    try t.click(.{ .voice = 3 });
+    try equal(before, t.ui.work.sequence(c, 0).len);
+}
+test "keys and buttons play, record, move around and change the style" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try t.click(.play);
+    try expect(s.engine.playing.load(.monotonic));
+    try expect(t.ui.key(s, ' ', .{}));
+    try expect(!s.engine.playing.load(.monotonic));
+    try t.click(.record);
+    try expect(s.recording() and s.engine.playing.load(.monotonic));
+    try t.click(.play);
+    try expect(!s.recording());
+    for (0..Track.lanes) |_| try t.click(.lane);
+    try equal(0, s.lane());
+    // Every style draws, and going once around the list returns to the start.
+    const first = s.slot().?.style;
+    for (1..std.enums.values(chrono.Flavor.Id).len) |_| {
+        try expect(t.ui.key(s, ']', .{}));
+        try expect(s.slot().?.style != .free);
+        t.ui.draw(s);
+    }
+    try equal(first, s.slot().?.style);
+    // The arrows walk over the grid and stop at its edges.
+    _ = try s.addTrack(.audio);
+    try s.addStrip(.drums);
+    for (0..30) |_| try expect(t.ui.key(s, 0xf701, .{}));
+    for (0..5) |_| try expect(t.ui.key(s, 0xf702, .{}));
+    try equal(Session.Spot{ .strip = 0, .scene = Session.scenes - 1 }, s.open);
+    _ = try t.spot(.{ .cell = s.open });
+    try expect(t.ui.key(s, 0xf703, .{}));
+    try expect(t.ui.key(s, 0xf700, .{}));
+    try equal(Session.Spot{ .strip = 1, .scene = Session.scenes - 2 }, s.open);
+    // Tab turns the page, and with Shift what is below it.
+    try expect(t.ui.key(s, '\t', .{}));
+    try expect(t.ui.view == .rack);
+    const tab = t.ui.tab;
+    try expect(t.ui.key(s, 0x19, .{ .shift = true }));
+    try expect(t.ui.tab != tab and t.ui.view == .rack);
+    try expect(!t.ui.key(s, 'q', .{}));
+}
+test "the computer's keys play the open track" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try expect(!t.ui.key(s, 'a', .{}));
+    try t.click(.keyboard);
+    const notes = struct {
+        fn f(x: Test) usize {
+            // One block, for the jack only has the notes of the last one.
+            var buf: [64]Pair = undefined;
+            x.s.engine.render(&buf);
+            return x.s.strip().module.out[0].notes.slice().len;
+        }
+    }.f;
+    _ = notes(t);
+    try expect(t.ui.key(s, 'a', .{}));
+    try expect(t.ui.key(s, 'a', .{}));
+    try equal(1, notes(t));
+    try expect(t.ui.key(s, 'x', .{}));
+    try expect(t.ui.key(s, 'v', .{}));
+    try expect(t.ui.key(s, 'W', .{}));
+    var buf: [64]Pair = undefined;
+    s.engine.render(&buf);
+    const heard = s.strip().module.out[0].notes.slice();
+    try equal(1, heard.len);
+    try equal(12 * 6 + 1, heard[0].pitch);
+    try equal(120, heard[0].velocity);
+    // The one that was held before the octave changed ends as it began.
+    t.ui.release(s, 'a');
+    s.engine.render(&buf);
+    try equal(60, s.strip().module.out[0].notes.slice()[0].pitch);
+    try expect(!s.strip().module.out[0].notes.slice()[0].on);
+    t.ui.letGo(s);
+    s.engine.render(&buf);
+    try expect(!s.strip().module.out[0].notes.slice()[0].on);
+    // Other keys still do what they do.
+    try expect(t.ui.key(s, ' ', .{}));
+    try expect(s.engine.playing.load(.monotonic));
+}
+test "tracks and clips get names, and Escape keeps the old one" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    var buf: [104]u8 = undefined;
+    try t.click(.{ .header = 0 });
+    t.ui.command(s, .rename);
+    t.type_("Mx\x7fy bass r");
+    t.ui.draw(s);
+    try expect(t.ui.key(s, '\r', .{}));
+    try same("My bass r", s.title(0, &buf));
+    try expect(!s.recording());
+    t.ui.command(s, .rename);
+    t.type_("nothing");
+    try expect(t.ui.key(s, 0x1b, .{}));
+    try same("My bass r", s.title(0, &buf));
+    // A clip, whose name a click elsewhere confirms.
+    try t.click(.{ .cell = .{ .strip = 0, .scene = 0 } });
+    t.ui.command(s, .rename);
+    t.type_("Verse");
+    _ = t.ui.key(s, 0xe4, .{ .text = "ä" });
+    _ = t.ui.key(s, 0x7f, .{});
+    try t.click(.{ .header = 1 });
+    try same("Verse", s.at(.{ .strip = 0, .scene = 0 }).?.name.text());
+    // Both come back.
+    t.ui.command(s, .undo);
+    t.ui.command(s, .undo);
+    try same("", s.at(.{ .strip = 0, .scene = 0 }).?.name.text());
+}
+test "delete and duplicate are about what was clicked last" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try t.click(.{ .cell = .{ .strip = 0, .scene = 0 } });
+    t.ui.command(s, .duplicate);
+    try expect(s.at(.{ .strip = 0, .scene = 1 }) != null);
+    try expect(t.ui.key(s, 0x7f, .{}));
+    try expect(s.at(.{ .strip = 0, .scene = 1 }) == null);
+    try t.click(.{ .header = 0 });
+    t.ui.command(s, .duplicate);
+    try equal(2, s.strips.items.len);
+    try expect(s.at(.{ .strip = 1, .scene = 0 }) != null);
+    _ = try s.load(1, .{ .kind = .echo }, null);
+    var room: [Session.longest]u32 = undefined;
+    const echo = s.patch.find(s.chain(1, &room)[0]).?;
+    echo.set(1, 7);
+    try t.click(.{ .slot = .{ .strip = 1, .id = echo.id } });
+    t.ui.command(s, .duplicate);
+    try t.kinds(1, &.{ .echo, .echo });
+    try equal(echo.get(1), s.patch.find(s.chain(1, &room)[1]).?.get(1));
+    t.ui.command(s, .delete);
+    try t.kinds(1, &.{.echo});
+    try equal(echo.id, s.chain(1, &room)[0]);
+    try t.click(.{ .header = 1 });
+    t.ui.command(s, .delete);
+    try equal(1, s.strips.items.len);
+    t.ui.command(s, .delete);
+    try expect(t.ui.status.len > 0);
+    // All of it can be taken back and done again.
+    const now = try Project.write(std.testing.allocator, s);
+    defer std.testing.allocator.free(now);
+    for (0..4) |_| t.ui.command(s, .undo);
+    try expect(s.strips.items.len > 1);
+    for (0..4) |_| t.ui.command(s, .redo);
+    const again = try Project.write(std.testing.allocator, s);
+    defer std.testing.allocator.free(again);
+    try same(now, again);
+}
+test "the window takes any size, and its parts can be put away" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    for (0..4) |_| try s.addStrip(.synth);
+    for (0..2) |_| _ = try s.addTrack(.back);
+    for ([_][2]i32{ .{ Screen.least.w, Screen.least.h }, .{ 1360, 820 }, .{ 2560, 1440 }, .{ Screen.most.w, Screen.most.h }, .{ 1000, 2000 }, .{ 3000, 640 } }) |size| {
+        t.ui.screen.resize(size[0], size[1]);
+        for (std.enums.values(Ui.View)) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..8) |k| {
+            t.ui.view = view;
+            t.ui.tab = tab;
+            t.ui.roll.on = k & 4 != 0;
+            t.ui.side = k & 1 == 0;
+            t.ui.low = k & 2 == 0;
+            t.ui.draw(s);
+            try expect(t.ui.count < t.ui.hits.len);
+            for (t.ui.hits[0..t.ui.count]) |*h| try expect(h.at.x >= 0 and h.at.y >= 0 and h.at.x + h.at.w <= size[0] and h.at.y + h.at.h <= size[1]);
+        };
+    }
+    // The lower part grows with its edge, but not over everything.
+    t.ui.screen.resize(1360, 820);
+    t.ui.side = true;
+    t.ui.low = true;
+    const p = try t.spot(.split);
+    const before = t.ui.areas().detail.h;
+    t.drag(p, .{ p[0], p[1] - 50 });
+    try equal(before + 50, t.ui.areas().detail.h);
+    const q = try t.spot(.split);
+    t.drag(q, .{ q[0], 0 });
+    try expect(t.ui.areas().main.h >= 180);
+    try t.click(.show_browser);
+    try t.click(.show_detail);
+    try expect(!t.ui.side and !t.ui.low);
+}
+test "whatever is clicked, dragged and typed, the project stays whole" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    var prng = std.Random.DefaultPrng.init(101);
+    const r = prng.random();
+    t.ui.browser.open = .full;
+    t.ui.browser.open.remove(.plugins);
+    t.ui.browser.hear = false;
+    var n: usize = 0;
+    while (n < 1500) : (n += 1) {
+        t.ui.draw(s);
+        t.ui.wants = null;
+        t.ui.asked = null;
+        // Each kind of place gets its turn, for the browser has most of them.
+        const wanted = r.uintLessThan(usize, std.enums.values(std.meta.Tag(Action)).len);
+        var first: usize = 0;
+        while (first < t.ui.count and @backingInt(t.ui.hits[first].action) != wanted) first += 1;
+        const at = if (first == t.ui.count) t.ui.hits[r.uintLessThan(usize, t.ui.count)].at else blk: {
+            const from = r.intRangeLessThan(usize, first, t.ui.count);
+            break :blk for (t.ui.hits[from..t.ui.count]) |*h| {
+                if (@backingInt(h.action) == wanted) break h.at;
+            } else t.ui.hits[first].at;
+        };
+        const p = [2]i32{ at.x + r.uintLessThan(u31, @intCast(at.w)), at.y + r.uintLessThan(u31, @intCast(at.h)) };
+        const over = t.ui.over(p[0], p[1]).?.action;
+        // The plugins of this computer are not what is tested here.
+        if (over == .fold and std.meta.eql(over.fold, .{ .shelf = .plugins })) continue;
+        t.ui.fine = r.uintLessThan(usize, 6) == 0;
+        t.ui.twin = r.uintLessThan(usize, 6) == 0;
+        switch (r.uintLessThan(usize, 10)) {
+            0...4 => for (1..1 + r.intRangeAtMost(usize, 1, 2)) |k| {
+                t.ui.down(s, p[0], p[1], k);
+                t.ui.up(s, p[0], p[1]);
+            },
+            5...7 => {
+                const to = t.ui.hits[r.uintLessThan(usize, t.ui.count)].at;
+                t.drag(p, .{ to.x + @divTrunc(to.w, 2), to.y + @divTrunc(to.h, 2) });
+            },
+            8 => {
+                const all = "\r rnm[]\x7f\x1b\tazx.";
+                const ch = all[r.uintLessThan(usize, all.len)];
+                _ = t.ui.key(s, if (r.boolean()) ch else 0xf700 + r.uintLessThan(u16, 4), .{ .text = &.{ch} });
+                t.ui.wheel(s, p[0], p[1], r.intRangeAtMost(i32, -300, 300), r.intRangeAtMost(i32, -300, 300));
+                t.ui.zoom(s, p[0], p[1], 3 * r.float(f64));
+            },
+            else => {
+                // Searching would look up the plugins.
+                const what = r.enumValue(Ui.Command);
+                if (what != .search) t.ui.command(s, what);
+            },
+        }
+        if (t.ui.typing == .search) t.ui.typing = .none;
+        try expect(s.strips.items.len > 0 and s.open.strip < s.strips.items.len);
+        if (n % 60 == 0) {
+            var buf: [256]Pair = undefined;
+            s.engine.render(&buf);
+            _ = s.collect();
+            for (buf) |x| try expect(std.math.isFinite(x[0]) and std.math.isFinite(x[1]));
+            // Notes stay in order, and each of them can be heard.
+            for (s.strips.items) |*x| for (x.clips) |entry| if (entry) |c| if (c.body == .notes) {
+                const all = c.body.notes.clip.notes();
+                for (all, 0..) |m, i| try expect(m.length > 0 and m.velocity > 0 and (i == 0 or all[i - 1].start <= m.start));
+            };
+        }
+    }
+    const text = try Project.write(std.testing.allocator, s);
+    defer std.testing.allocator.free(text);
+    const again = try Project.read(std.testing.allocator, 48000, text);
+    defer again.destroy();
+    try equal(s.strips.items.len, again.strips.items.len);
+    try equal(s.patch.cables.items.len, again.patch.cables.items.len);
+}

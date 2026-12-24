@@ -164,12 +164,89 @@ test "Wolf 16 sounds like the original" {
     try testing.expectEqual(24, turn);
     try testing.expect(!bad);
 }
+test "Wolf 16 reads the blocks of the console like the original" {
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("wolf-brr"), '\n');
+    var bytes: [9 * 128]u8 = undefined;
+    var words = std.mem.tokenizeScalar(u8, lines.next().?, ' ');
+    for (&bytes) |*b| b.* = try std.fmt.parseInt(u8, words.next().?, 10);
+    var out: [16 * 128]i16 = undefined;
+    drums.Wolf16.Squeezed.read(&bytes, &out);
+    words = std.mem.tokenizeScalar(u8, lines.next().?, ' ');
+    for (out) |x| try testing.expectEqual(try std.fmt.parseInt(i16, words.next().?, 10), x);
+    try testing.expectEqual(null, words.next());
+}
+test "Wolf 16 plays a loaded sound from the next hit on, and gives all of them back" {
+    const Own = drums.Wolf16.Own;
+    const synth = try Synth.create(alloc, .wolf16, 48000);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    s.setParameters(.{ .source = .own, .drop = 0, .sustain = 1, .cutoff = 1, .drive = 0 });
+    // Without a sound there is silence.
+    synth.trigger(1, 36, false);
+    try testing.expect(!synth.active());
+    try testing.expectEqual(0, synth.next()[0]);
+    const x = try alloc.alloc(f32, 24000);
+    defer alloc.free(x);
+    // Half a second of a tone, with twice the pitch each time.
+    var made: [4]*Own = undefined;
+    for (&made, 0..) |*own, k| {
+        for (x, 0..) |*y, i| y.* = 0.8 * @sin(@as(f32, @floatFromInt(i << @intCast(k))) * 0.05);
+        own.* = try Own.init(alloc, "Tone", 48000, x);
+    }
+    const crossings = struct {
+        fn f(y: Synth) !usize {
+            var n: usize = 0;
+            var last: f64 = 0;
+            var end: usize = 0;
+            for (0..30000) |i| {
+                const v = y.next()[0];
+                n += @intFromBool(last < 0 and v >= 0);
+                last = v;
+                if (@abs(v) > 0.01) end = i;
+            }
+            // It plays to its end and no further.
+            try testing.expect(end > 23000 and end < 24500);
+            return n;
+        }
+    }.f;
+    s.load(made[0]);
+    synth.trigger(1, 36, false);
+    try testing.expectApproxEqAbs(191, @as(f64, @floatFromInt(try crossings(synth))), 4);
+    synth.trigger(1, 36, false);
+    // Loading leaves alone what sounds, and the second of these is never heard.
+    s.load(made[1]);
+    s.load(made[2]);
+    try testing.expectApproxEqAbs(191, @as(f64, @floatFromInt(try crossings(synth))), 4);
+    synth.trigger(1, 36, false);
+    try testing.expectApproxEqAbs(764, @as(f64, @floatFromInt(try crossings(synth))), 6);
+    s.load(made[3]);
+    try testing.expectEqual(made[3], s.latest.?);
+}
+test "a sound that somebody loads is cut to size, and damaged ones are refused" {
+    const Own = drums.Wolf16.Own;
+    const x = try alloc.alloc(f32, 40000);
+    defer alloc.free(x);
+    @memset(x, 0.5);
+    const own = try Own.init(alloc, "Ein sehr langer Name für einen Klang, ü" ++ "äöüäöüäöüäöü", 1000, x);
+    defer own.destroy();
+    try testing.expectEqual(30000, own.sample.data.len);
+    try testing.expect(own.name().len <= 48 and std.unicode.utf8ValidateSlice(own.name()));
+    const again = try Own.restore(alloc, "\xff", 1000, 30000, own.bytes);
+    defer again.destroy();
+    try testing.expectEqualStrings("Sample", again.name());
+    try testing.expectEqualSlices(i16, own.sample.data, again.sample.data);
+    try testing.expectError(error.NotASound, Own.restore(alloc, "", 1000, 29000, own.bytes));
+    try testing.expectError(error.NotASound, Own.restore(alloc, "", 1, 30000, own.bytes));
+    try testing.expectError(error.NotASound, Own.restore(alloc, "", 1000, 0, ""));
+    try testing.expectError(error.NotASound, Own.init(alloc, "", 1000, x[0..7]));
+}
 test "every sound of Wolf 16 is heard, ends, and differs from the others" {
     const synth = try Synth.create(alloc, .wolf16, 48000);
     defer synth.destroy(alloc);
     const s = synth.wolf16;
     var before: f64 = 0;
     for (std.enums.values(drums.Wolf16.Source)) |source| {
+        if (source == .own) continue;
         s.setParameters(.{ .source = source, .drop = 0 });
         synth.trigger(1, 36, false);
         // It ends by itself, not by the end of a note.

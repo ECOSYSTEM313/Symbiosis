@@ -21,19 +21,23 @@ pub fn build(b: *std.Build) void {
     const drums = module(b, "src/drums/root.zig", target, optimize);
     drums.addAnonymousImport("reference", .{ .root_source_file = b.path("tests/drums.txt") });
     drums.addAnonymousImport("nest", .{ .root_source_file = b.path("tests/nest.txt") });
-    drums.addAnonymousImport("wolf", .{ .root_source_file = b.path("tests/wolf.txt") });
+    for ([_][]const u8{ "wolf", "wolf-brr" }) |name| drums.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });
     const fx = module(b, "src/fx/root.zig", target, optimize);
     fx.addAnonymousImport("chain", .{ .root_source_file = b.path("tests/z1-chain.txt") });
     fx.addAnonymousImport("caves", .{ .root_source_file = b.path("tests/caves.txt") });
     for ([_][]const u8{ "elder", "wolf-space" }) |name| fx.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });
+    const analog = module(b, "src/analog/root.zig", target, optimize);
+    const midi = module(b, "src/midi/root.zig", target, optimize);
     const app = module(b, "src/main.zig", target, optimize);
     app.addImport("clip", clip);
     app.addImport("grain", grain);
     app.addImport("synth", synth);
     app.addImport("drums", drums);
     app.addImport("fx", fx);
+    app.addImport("analog", analog);
+    app.addImport("midi", midi);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
-    for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation" }) |name| app.linkFramework(name, .{});
+    for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "IOSurface" }) |name| app.linkFramework(name, .{});
     app.linkSystemLibrary("objc", .{});
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
@@ -43,6 +47,8 @@ pub fn build(b: *std.Build) void {
         .{ "LICENSE", "Resources/LICENSE.txt" },
         .{ "src/grain/LICENSE", "Resources/GRAIN-LICENSE.txt" },
         .{ "src/app/assets/FONT-LICENSE.txt", "Resources/FONT-LICENSE.txt" },
+        .{ "src/rack/plugin/CLAP-LICENSE.txt", "Resources/CLAP-LICENSE.txt" },
+        .{ "src/rack/plugin/VST3-LICENSE.txt", "Resources/VST3-LICENSE.txt" },
     }) |file| install.step.dependOn(&b.addInstallFile(b.path(file[0]), b.fmt("Symbiosis.app/Contents/{s}", .{file[1]})).step);
     const sign = b.addSystemCommand(&.{ "/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none" });
     sign.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = "Symbiosis.app" } });
@@ -63,6 +69,8 @@ pub fn build(b: *std.Build) void {
             for (0..parts) |i| {
                 const part = owner.addRunArtifact(t);
                 part.addArgs(&.{ owner.fmt("{d}", .{i}), owner.fmt("{d}", .{parts}) });
+                // Only some of them: zig build test-app -- WORD
+                part.addPassthruArgs();
                 part.expectExitCode(0);
                 step.dependOn(&part.step);
             }
@@ -73,7 +81,13 @@ pub fn build(b: *std.Build) void {
     share(b, quick, app, 8);
     const effects = b.step("test-fx", "Test the effects");
     share(b, effects, fx, 4);
+    const circuits = b.step("test-analog", "Test the circuit models");
+    share(b, circuits, analog, 4);
+    const devices = b.step("test-midi", "Test the MIDI devices");
+    share(b, devices, midi, 4);
+    all.dependOn(devices);
     all.dependOn(effects);
+    all.dependOn(circuits);
     all.dependOn(sound);
     all.dependOn(quick);
     for ([_]*std.Build.Module{ engines, music, clip, grain }) |m| share(b, all, m, 4);

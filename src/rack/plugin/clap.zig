@@ -1,0 +1,554 @@
+//! A plug-in in the CLAP format, https://github.com/free-audio/clap
+const std = @import("std");
+const sig = @import("../signal.zig");
+const abi = @import("clip").clap;
+const common = @import("common.zig");
+const Label = @import("../label.zig");
+const Entry = @import("../plugin.zig").Entry;
+const Parameter = common.Parameter;
+const Desk = common.Desk;
+const Atomic = std.atomic.Value;
+const Clap = @This();
+
+pub const Port = extern struct { id: u32, name: [256]u8 = @splat(0), flags: u32, channels: u32, type: ?abi.String = null, pair: u32 = 0xffffffff };
+pub const Ports = extern struct {
+    count: *const fn (*const abi.Plugin, bool) callconv(.c) u32,
+    get: *const fn (*const abi.Plugin, u32, bool, *Port) callconv(.c) bool,
+};
+pub const Audio = extern struct { data: [*]const [*]f32, doubles: ?*const anyopaque = null, channels: u32, latency: u32 = 0, constant: u64 = 0 };
+pub const Threads = extern struct {
+    is_main: *const fn (*const abi.Host) callconv(.c) bool,
+    is_audio: *const fn (*const abi.Host) callconv(.c) bool,
+};
+pub const HostTimers = extern struct {
+    register: *const fn (*const abi.Host, u32, *u32) callconv(.c) bool,
+    unregister: *const fn (*const abi.Host, u32) callconv(.c) bool,
+};
+pub const Timers = extern struct { ring: *const fn (*const abi.Plugin, u32) callconv(.c) void };
+pub const Latency = extern struct { get: *const fn (*const abi.Plugin) callconv(.c) u32 };
+pub const HostLatency = extern struct { changed: *const fn (*const abi.Host) callconv(.c) void };
+const Log = extern struct { log: *const fn (*const abi.Host, i32, abi.String) callconv(.c) void };
+const Event = extern union { header: abi.Header, value: abi.ParamValue, note: abi.Note, midi: abi.Midi };
+const kind = struct {
+    const on = 0;
+    const off = 1;
+    const value = 5;
+    const midi = 10;
+};
+
+/// What a bundle holds. Loads its code. The entries belong to the caller.
+pub fn look(alloc: std.mem.Allocator, path: []const u8, all: *std.ArrayList(Entry)) !void {
+    const factory = try factoryOf(path);
+    for (0..factory.count(factory)) |i| {
+        const d = factory.descriptor(factory, @intCast(i)) orelse continue;
+        var sort: Entry.Sort = .effect;
+        var k: usize = 0;
+        while (d.features[k]) |f| : (k += 1) {
+            if (std.mem.eql(u8, std.mem.span(f), "instrument")) sort = .instrument;
+            if (std.mem.eql(u8, std.mem.span(f), "note-effect") and sort == .effect) sort = .player;
+        }
+        try all.append(alloc, .{
+            .id = .{ .clap = .from(std.mem.span(d.id)) },
+            .sort = sort,
+            .maker = .from(std.mem.span(d.vendor)),
+            .name = .from(std.mem.span(d.name)),
+            .path = path,
+        });
+    }
+}
+fn factoryOf(path: []const u8) !*const abi.Factory {
+    if (common.Bundle.find(path)) |f| return @ptrCast(@alignCast(f));
+    const b = try common.Bundle.open(path);
+    const entry = common.Bundle.data(b, abi.Entry, "clap_entry") orelse return error.Plugin;
+    var buf: [std.fs.max_path_bytes + 1]u8 = undefined;
+    if (path.len > std.fs.max_path_bytes) return error.Plugin;
+    @memcpy(buf[0..path.len], path);
+    buf[path.len] = 0;
+    if (entry.version.major < 1 or !entry.init(buf[0..path.len :0])) return error.Plugin;
+    const f = entry.get_factory("clap.plugin-factory") orelse return error.Plugin;
+    try common.Bundle.keep(b, path, f);
+    return @ptrCast(@alignCast(f));
+}
+
+alloc: std.mem.Allocator,
+desk: *Desk,
+host: abi.Host,
+plugin: *const abi.Plugin,
+name: Label = .{},
+hears: bool = false,
+ins: u32 = 0,
+/// Notes go in as MIDI, because the plug-in does not know the format's own.
+plain: bool = false,
+params: ?*const abi.Params = null,
+values: common.Values = .{},
+/// What the plug-in wants to have back with each value.
+cookies: []?*anyopaque = &.{},
+parameters: []const Parameter = &.{},
+inputs: []Audio = &.{},
+outputs: []Audio = &.{},
+channels: [][*]f32 = &.{},
+/// For what nobody listens to, and for inputs without a cable.
+silence: [sig.block]f32 = @splat(0),
+waste: [sig.block]f32 = @splat(0),
+single: [sig.block]f32 = @splat(0),
+single_side: [sig.block]f32 = @splat(0),
+main_in: ?usize = null,
+main_out: ?usize = null,
+
+main: std.Thread.Id,
+/// The thread that renders a block right now.
+audio: Atomic(u64) = .init(0),
+/// It was activated. After a failed restart it stays silent.
+up: bool = false,
+/// Frames by which its sound comes out late. That is fixed while it is active.
+late: u32 = 0,
+// Audio thread.
+/// It has been told that blocks will come.
+awake: bool = false,
+/// The last frame of the plug-in's own time.
+sample: i64 = 0,
+moves: [64]abi.ParamValue = undefined,
+move_count: usize = 0,
+keys: [256]Event = undefined,
+key_count: usize = 0,
+// Main thread.
+timers: [8]?Timer = @splat(null),
+wants_call: Atomic(bool) = .init(false),
+wants_restart: Atomic(bool) = .init(false),
+/// It is being activated, so what it asks for on the way just happens.
+starting: bool = false,
+frame: ?common.Frame = null,
+
+const Timer = struct { every: u64, next: u64 };
+extern fn clock_gettime_nsec_np(clock: c_int) u64;
+fn now() u64 {
+    return clock_gettime_nsec_np(8) / 1_000_000;
+}
+fn of(h: *const abi.Host) *Clap {
+    return @ptrCast(@alignCast(h.data.?));
+}
+/// Main thread, like everything here that does not say otherwise.
+pub fn open(alloc: std.mem.Allocator, id: Label, path: []const u8, desk: *Desk) !*Clap {
+    return make(alloc, try factoryOf(path), id, desk);
+}
+/// The same for a factory that is already there.
+pub fn make(alloc: std.mem.Allocator, factory: *const abi.Factory, id: Label, desk: *Desk) !*Clap {
+    const x = try alloc.create(Clap);
+    errdefer alloc.destroy(x);
+    x.* = .{
+        .alloc = alloc,
+        .desk = desk,
+        .main = std.Thread.getCurrentId(),
+        .plugin = undefined,
+        .host = .{ .data = x, .name = "Symbiosis", .vendor = "ECOSYSTEM", .url = "", .host_version = "1", .get_extension = &extension, .request_restart = &askRestart, .request_process = &nothing, .request_callback = &askCall },
+    };
+    var buf: [Label.room + 1]u8 = @splat(0);
+    @memcpy(buf[0..id.len], id.text());
+    x.plugin = factory.create(factory, &x.host, buf[0..id.len :0]) orelse return error.PluginMissing;
+    const p = x.plugin;
+    errdefer p.destroy(p);
+    if (!p.init(p)) return error.Plugin;
+    x.name = .from(std.mem.span(p.desc.name));
+    errdefer x.forget();
+    try x.wire();
+    x.params = x.get(abi.Params, "clap.params");
+    x.start();
+    if (!x.up) return error.Plugin;
+    return x;
+}
+fn start(x: *Clap) void {
+    const p = x.plugin;
+    x.starting = true;
+    x.up = p.activate(p, x.desk.rate, 1, sig.block);
+    x.starting = false;
+    const frames: f64 = if (x.get(Latency, "clap.latency")) |l| (if (x.up) @floatFromInt(l.get(p)) else 0) else 0;
+    x.late = common.latency(frames, x.desk.rate);
+}
+fn get(x: *const Clap, comptime T: type, name: abi.String) ?*const T {
+    return @ptrCast(@alignCast(x.plugin.get_extension(x.plugin, name) orelse return null));
+}
+/// Gives every channel some memory: ours for the main ones, and the same for all others.
+fn wire(x: *Clap) !void {
+    const p = x.plugin;
+    if (x.get(abi.NotePorts, "clap.note-ports")) |ports| {
+        x.hears = ports.count(p, true) > 0;
+        var info: abi.PortInfo = undefined;
+        if (x.hears and ports.get(p, 0, true, &info)) x.plain = info.supported & 1 == 0;
+    }
+    const ports = x.get(Ports, "clap.audio-ports") orelse return;
+    var info: Port = undefined;
+    var total: usize = 0;
+    for ([_]bool{ true, false }) |input| for (0..ports.count(p, input)) |i| {
+        if (!ports.get(p, @intCast(i), input, &info) or info.channels > 64) return error.Plugin;
+        total += info.channels;
+    };
+    x.inputs = try x.alloc.alloc(Audio, ports.count(p, true));
+    x.outputs = try x.alloc.alloc(Audio, ports.count(p, false));
+    x.channels = try x.alloc.alloc([*]f32, total);
+    var next: usize = 0;
+    for ([_]bool{ true, false }, [_][]Audio{ x.inputs, x.outputs }) |input, list| {
+        const main_port = if (input) &x.main_in else &x.main_out;
+        for (list, 0..) |*b, i| {
+            _ = ports.get(p, @intCast(i), input, &info);
+            const own = x.channels[next..][0..info.channels];
+            next += info.channels;
+            b.* = .{ .data = own.ptr, .channels = info.channels };
+            for (own) |*c| c.* = if (input) &x.silence else &x.waste;
+            // The first one, unless another says that it is the main one.
+            if (info.channels > 0 and (main_port.* == null or info.flags & 1 != 0)) main_port.* = i;
+        }
+    }
+    if (x.main_in) |i| {
+        x.ins = @min(x.inputs[i].channels, 2);
+        feed(x.ours(x.inputs[i]), &x.desk.input, &x.single);
+        // The next one listens to the side.
+        for (x.inputs, 0..) |b, k| if (k != i and b.channels > 0) {
+            feed(x.ours(b), &x.desk.side, &x.single_side);
+            break;
+        };
+    }
+    if (x.main_out) |i| {
+        const all = x.ours(x.outputs[i]);
+        for (all[0..@min(all.len, 2)], x.desk.output[0..@min(all.len, 2)]) |*c, *to| c.* = to;
+    }
+}
+fn feed(all: [][*]f32, pair: *[2][sig.block]f32, one: *[sig.block]f32) void {
+    if (all.len == 1) all[0] = one else for (all[0..2], pair) |*c, *from| c.* = from;
+}
+fn ours(x: *const Clap, b: Audio) [][*]f32 {
+    const from = (@intFromPtr(b.data) - @intFromPtr(x.channels.ptr)) / @sizeOf([*]f32);
+    return x.channels[from..][0..b.channels];
+}
+fn forget(x: *Clap) void {
+    x.values.deinit(x.alloc);
+    x.alloc.free(x.cookies);
+    x.alloc.free(x.inputs);
+    x.alloc.free(x.outputs);
+    x.alloc.free(x.channels);
+}
+/// Nobody renders it any more.
+pub fn close(x: *Clap) void {
+    const p = x.plugin;
+    x.rest();
+    if (x.up) p.deactivate(p);
+    p.destroy(p);
+    x.forget();
+    x.alloc.destroy(x);
+}
+pub fn survey(x: *Clap) ![]Parameter {
+    var out: std.ArrayList(Parameter) = .empty;
+    errdefer out.deinit(x.alloc);
+    var cookies: std.ArrayList(?*anyopaque) = .empty;
+    errdefer cookies.deinit(x.alloc);
+    if (x.params) |q| for (0..q.count(x.plugin)) |i| {
+        var info: abi.ParamInfo = undefined;
+        if (!q.get_info(x.plugin, @intCast(i), &info)) continue;
+        // Hidden ones and those that only show something.
+        if (info.flags & (1 << 2 | 1 << 3) != 0 or info.flags & 1 << 5 == 0 or !(info.max > info.min) or !std.math.isFinite(info.max - info.min)) continue;
+        const steps = info.max - info.min;
+        try cookies.append(x.alloc, info.cookie);
+        try out.append(x.alloc, .{
+            .id = info.id,
+            .min = @floatCast(info.min),
+            .max = @floatCast(info.max),
+            .steps = if (info.flags & 1 != 0 and steps <= 1000) @intFromFloat(@round(steps)) else 0,
+            .name = .from(std.mem.sliceTo(&info.name, 0)),
+        });
+    };
+    x.values = try .init(x.alloc, out.items);
+    x.cookies = try cookies.toOwnedSlice(x.alloc);
+    const all = try out.toOwnedSlice(x.alloc);
+    x.parameters = all;
+    x.refresh();
+    return all;
+}
+/// Asks for all values once more.
+fn refresh(x: *Clap) void {
+    const q = x.params orelse return;
+    for (x.parameters, 0..) |*p, i| {
+        var v: f64 = 0;
+        if (q.get_value(x.plugin, p.id, &v)) x.values.set(i, v);
+    }
+}
+/// Any thread.
+pub fn value(x: *const Clap, i: usize) f32 {
+    return x.values.get(i);
+}
+/// Audio thread. It arrives with the next block.
+pub fn set(x: *Clap, i: usize, v: f32) void {
+    x.values.set(i, v);
+    const event = abi.ParamValue{ .id = x.parameters[i].id, .cookie = x.cookies[i], .value = v };
+    // Turned again before the block began.
+    for (x.moves[0..x.move_count]) |*m| if (m.id == event.id) {
+        m.* = event;
+        return;
+    };
+    if (x.move_count == x.moves.len) return;
+    x.moves[x.move_count] = event;
+    x.move_count += 1;
+}
+/// The plug-in's window hears about it from the plug-in.
+pub fn tell(_: *Clap, _: usize) void {}
+pub fn says(x: *const Clap, i: usize, v: f32) Label {
+    const q = x.params orelse return .{};
+    var buf: [128]u8 = @splat(0);
+    if (!q.value_to_text(x.plugin, x.parameters[i].id, v, &buf, buf.len)) return .{};
+    return .from(std.mem.sliceTo(&buf, 0));
+}
+/// Audio thread, just before the block is rendered, and in the order of time.
+pub fn note(x: *Clap, on: bool, pitch: u7, velocity: u7, time: u32) void {
+    if (x.key_count == x.keys.len) return;
+    x.keys[x.key_count] = if (x.plain) .{ .midi = .{
+        .header = .{ .size = @sizeOf(abi.Midi), .kind = kind.midi, .time = time },
+        .data = .{ if (on) 0x90 else 0x80, pitch, if (on) @max(1, velocity) else 0 },
+    } } else .{ .note = .{
+        .header = .{ .size = @sizeOf(abi.Note), .kind = if (on) kind.on else kind.off, .time = time },
+        .key = pitch,
+        .velocity = if (on) @as(f64, @floatFromInt(@max(1, velocity))) / 127 else 0,
+    } };
+    x.key_count += 1;
+}
+/// Audio thread. False if nothing came out.
+pub fn run(x: *Clap, frames: usize) bool {
+    const p = x.plugin;
+    const d = x.desk;
+    x.audio.store(std.Thread.getCurrentId(), .monotonic);
+    defer x.audio.store(0, .monotonic);
+    if (!x.awake) {
+        x.awake = x.up and p.start_processing(p);
+        if (!x.awake) {
+            x.move_count = 0;
+            x.key_count = 0;
+            return false;
+        }
+    }
+    Desk.mono(&d.input, x.single[0..frames]);
+    Desk.mono(&d.side, x.single_side[0..frames]);
+    @memset(&x.silence, 0);
+    const beat = d.beat.load(.monotonic);
+    const bar = @floor(beat / 4);
+    const song = abi.Transport{
+        .flags = abi.Transport.has_tempo | abi.Transport.has_beats | 1 << 3 | (if (d.playing.load(.monotonic)) @as(u32, abi.Transport.playing) else 0),
+        .beats = fixed(beat),
+        .tempo = d.tempo.load(.monotonic),
+        .bar_start = fixed(bar * 4),
+        .bar_number = @intFromFloat(bar),
+    };
+    const from = abi.Input{ .ctx = x, .size = &countEvents, .get = &getEvent };
+    const to = abi.Output{ .ctx = x, .push = &hear };
+    const status = p.process(p, &.{
+        .steady_time = x.sample,
+        .frames_count = @intCast(frames),
+        .transport = &song,
+        .audio_inputs = x.inputs.ptr,
+        .audio_outputs = x.outputs.ptr,
+        .audio_inputs_count = @intCast(x.inputs.len),
+        .audio_outputs_count = @intCast(x.outputs.len),
+        .in_events = &from,
+        .out_events = &to,
+    });
+    x.sample += @intCast(frames);
+    x.move_count = 0;
+    x.key_count = 0;
+    const m = x.main_out orelse return false;
+    if (x.outputs[m].channels == 1) @memcpy(d.output[1][0..frames], d.output[0][0..frames]);
+    return status != 0;
+}
+fn fixed(beat: f64) i64 {
+    return @intFromFloat(@round(std.math.clamp(beat, -1e6, 1e8) * abi.Transport.factor));
+}
+fn countEvents(from: *const abi.Input) callconv(.c) u32 {
+    const x: *const Clap = @ptrCast(@alignCast(from.ctx.?));
+    return @intCast(x.move_count + x.key_count);
+}
+/// Settings first, then the notes in their order.
+fn getEvent(from: *const abi.Input, i: u32) callconv(.c) ?*const abi.Header {
+    const x: *const Clap = @ptrCast(@alignCast(from.ctx.?));
+    if (i < x.move_count) return &x.moves[i].header;
+    return if (i - x.move_count < x.key_count) &x.keys[i - x.move_count].header else null;
+}
+/// Something that the plug-in did itself, or that was done in its window.
+fn hear(to: *const abi.Output, event: *const abi.Header) callconv(.c) bool {
+    const x: *Clap = @ptrCast(@alignCast(to.ctx.?));
+    if (event.space != 0) return true;
+    switch (event.kind) {
+        kind.value => {
+            const v: *const abi.ParamValue = @alignCast(@fieldParentPtr("header", event));
+            if (v.key < 0 and v.note_id < 0) x.values.hear(v.id, v.value);
+        },
+        kind.on, kind.off => {
+            const n: *const abi.Note = @alignCast(@fieldParentPtr("header", event));
+            x.desk.sound(event.kind == kind.on, n.key, n.velocity, event.time);
+        },
+        kind.midi => {
+            const m: *const abi.Midi = @alignCast(@fieldParentPtr("header", event));
+            const what = m.data[0] & 0xf0;
+            if (what == 0x90 or what == 0x80) x.desk.sound(what == 0x90 and m.data[2] > 0, m.data[1], @as(f64, @floatFromInt(m.data[2])) / 127, event.time);
+        },
+        else => {},
+    }
+    return true;
+}
+/// Audio thread, or whoever stands in for it: no more blocks for now.
+pub fn rest(x: *Clap) void {
+    x.audio.store(std.Thread.getCurrentId(), .monotonic);
+    defer x.audio.store(0, .monotonic);
+    if (x.awake) x.plugin.stop_processing(x.plugin);
+    x.awake = false;
+}
+/// While it rests. It hears the side in any case.
+pub fn restart(x: *Clap, _: bool) void {
+    x.wants_restart.store(false, .monotonic);
+    if (x.up) x.plugin.deactivate(x.plugin);
+    x.start();
+}
+/// It would have to start again to hear a side input.
+pub fn sided(_: *const Clap) bool {
+    return false;
+}
+/// Several times a second. True if it has to rest and start again.
+pub fn tick(x: *Clap) bool {
+    if (x.wants_call.swap(false, .acq_rel)) x.plugin.on_main_thread(x.plugin);
+    for (&x.timers, 0..) |*t, i| if (t.*) |*y| if (now() >= y.next) {
+        y.next = now() + y.every;
+        if (x.get(Timers, "clap.timer-support")) |mine| mine.ring(x.plugin, @intCast(i));
+    };
+    return x.wants_restart.load(.acquire);
+}
+pub fn save(x: *const Clap, alloc: std.mem.Allocator) ![]u8 {
+    const s = x.get(abi.State, "clap.state") orelse return alloc.alloc(u8, 0);
+    var file = File{ .alloc = alloc };
+    defer file.bytes.deinit(alloc);
+    if (!s.save(x.plugin, &.{ .ctx = &file, .write = &File.write })) return alloc.alloc(u8, 0);
+    if (file.failed) return error.OutOfMemory;
+    return file.bytes.toOwnedSlice(alloc);
+}
+pub fn restore(x: *Clap, state: []const u8) !void {
+    const s = x.get(abi.State, "clap.state") orelse return;
+    var file = Reader{ .left = state };
+    _ = s.load(x.plugin, &.{ .ctx = &file, .read = &Reader.read });
+    x.refresh();
+}
+const File = struct {
+    alloc: std.mem.Allocator,
+    bytes: std.ArrayList(u8) = .empty,
+    failed: bool = false,
+    fn write(s: *const abi.OutStream, from: [*]const u8, n: u64) callconv(.c) i64 {
+        const f: *File = @ptrCast(@alignCast(s.ctx.?));
+        f.bytes.appendSlice(f.alloc, from[0..@intCast(n)]) catch {
+            f.failed = true;
+            return -1;
+        };
+        return @intCast(n);
+    }
+};
+const Reader = struct {
+    left: []const u8,
+    fn read(s: *const abi.InStream, to: [*]u8, n: u64) callconv(.c) i64 {
+        const f: *Reader = @ptrCast(@alignCast(s.ctx.?));
+        const k = @min(n, f.left.len);
+        @memcpy(to[0..k], f.left[0..k]);
+        f.left = f.left[k..];
+        return @intCast(k);
+    }
+};
+
+// Its window.
+fn gui(x: *const Clap) ?*const abi.Gui {
+    const g = x.get(abi.Gui, "clap.gui") orelse return null;
+    return if (g.is_api_supported(x.plugin, "cocoa", false)) g else null;
+}
+/// Puts the plug-in's view into one of ours, and tells how large it is.
+pub fn attach(x: *Clap, parent: *anyopaque, frame: common.Frame) !common.Size {
+    const g = x.gui() orelse return error.NoWindow;
+    if (!g.create(x.plugin, "cocoa", false)) return error.NoWindow;
+    errdefer g.destroy(x.plugin);
+    x.frame = frame;
+    errdefer x.frame = null;
+    var w: u32 = 0;
+    var h: u32 = 0;
+    if (!g.get_size(x.plugin, &w, &h)) return error.NoWindow;
+    if (!g.set_parent(x.plugin, &.{ .api = "cocoa", .handle = parent })) return error.NoWindow;
+    _ = g.show(x.plugin);
+    return .{ .w = @floatFromInt(w), .h = @floatFromInt(h) };
+}
+pub fn detach(x: *Clap) void {
+    x.frame = null;
+    const g = x.gui() orelse return;
+    _ = g.hide(x.plugin);
+    g.destroy(x.plugin);
+}
+pub fn stretches(x: *const Clap) bool {
+    const g = x.gui() orelse return false;
+    return g.can_resize(x.plugin);
+}
+/// The window was made this large. Tells how large the view is then.
+pub fn stretch(x: *Clap, to: common.Size) common.Size {
+    const g = x.gui() orelse return to;
+    var w: u32 = @intFromFloat(@max(1, to.w));
+    var h: u32 = @intFromFloat(@max(1, to.h));
+    _ = g.adjust_size(x.plugin, &w, &h);
+    _ = g.set_size(x.plugin, w, h);
+    return .{ .w = @floatFromInt(w), .h = @floatFromInt(h) };
+}
+
+// What the plug-in may ask of us.
+const for_params = abi.HostParams{ .rescan = &rescan, .clear = &clear, .request_flush = &nothing };
+const for_state = abi.HostState{ .mark_dirty = &nothing };
+const for_threads = Threads{ .is_main = &isMain, .is_audio = &isAudio };
+const for_timers = HostTimers{ .register = &addTimer, .unregister = &endTimer };
+const for_log = Log{ .log = &write };
+const for_latency = HostLatency{ .changed = &askRestart };
+const for_gui = abi.HostGui{ .resize_hints_changed = &nothing, .request_resize = &resize, .request_show = &no, .request_hide = &no, .closed = &closed };
+fn extension(_: *const abi.Host, name: abi.String) callconv(.c) ?*const anyopaque {
+    const all = .{ .{ "clap.params", &for_params }, .{ "clap.state", &for_state }, .{ "clap.thread-check", &for_threads }, .{ "clap.timer-support", &for_timers }, .{ "clap.log", &for_log }, .{ "clap.latency", &for_latency }, .{ "clap.gui", &for_gui } };
+    inline for (all) |e| if (std.mem.eql(u8, std.mem.span(name), e[0])) return e[1];
+    return null;
+}
+fn nothing(_: *const abi.Host) callconv(.c) void {}
+fn no(_: *const abi.Host) callconv(.c) bool {
+    return false;
+}
+fn closed(_: *const abi.Host, _: bool) callconv(.c) void {}
+fn write(_: *const abi.Host, _: i32, _: abi.String) callconv(.c) void {}
+fn askRestart(h: *const abi.Host) callconv(.c) void {
+    const x = of(h);
+    if (std.Thread.getCurrentId() == x.main and x.starting) return;
+    x.wants_restart.store(true, .release);
+}
+fn askCall(h: *const abi.Host) callconv(.c) void {
+    of(h).wants_call.store(true, .release);
+}
+fn isAudio(h: *const abi.Host) callconv(.c) bool {
+    return of(h).audio.load(.monotonic) == std.Thread.getCurrentId();
+}
+/// Without a device, one thread takes both parts in turn.
+fn isMain(h: *const abi.Host) callconv(.c) bool {
+    return std.Thread.getCurrentId() == of(h).main and !isAudio(h);
+}
+fn addTimer(h: *const abi.Host, every: u32, id: *u32) callconv(.c) bool {
+    for (&of(h).timers, 0..) |*t, i| if (t.* == null) {
+        t.* = .{ .every = @max(10, every), .next = now() + every };
+        id.* = @intCast(i);
+        return true;
+    };
+    return false;
+}
+fn endTimer(h: *const abi.Host, id: u32) callconv(.c) bool {
+    const x = of(h);
+    if (id >= x.timers.len or x.timers[id] == null) return false;
+    x.timers[id] = null;
+    return true;
+}
+fn rescan(h: *const abi.Host, flags: u32) callconv(.c) void {
+    // Only the values. A plug-in must not change its list while it is active.
+    if (flags & 1 != 0) of(h).refresh();
+}
+fn clear(_: *const abi.Host, _: u32, _: u32) callconv(.c) void {}
+fn resize(h: *const abi.Host, w: u32, height: u32) callconv(.c) bool {
+    const x = of(h);
+    const f = x.frame orelse return false;
+    if (std.Thread.getCurrentId() != x.main) return false;
+    f.resize(f.context, .{ .w = @floatFromInt(w), .h = @floatFromInt(height) });
+    return true;
+}

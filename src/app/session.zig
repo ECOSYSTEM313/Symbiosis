@@ -1,6 +1,6 @@
-//! The open project: MIDI tracks with a grid of clips, and the one rack that
-//! they all play through. Main thread only, apart from what `engine` and the
-//! tracks share.
+//! The open project: tracks with a grid of clips, and the one rack that they
+//! all play through. Main thread only, apart from what `engine` and the tracks
+//! share.
 const std = @import("std");
 const chrono = @import("clip");
 const library = @import("grain");
@@ -8,30 +8,87 @@ const Engine = @import("../rack/engine.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
+const Label = @import("../rack/label.zig");
+const Tape = Module.Tape;
 const Drum = @import("../rack/drum.zig");
+const Recorder = @import("recorder.zig");
 const Plugin = Module.Plugin;
 const drums = @import("drums");
 const Clip = Track.Clip;
 const Session = @This();
 pub const Style = chrono.Flavor.Id;
-pub const max_strips = 8;
-pub const scenes = 8;
+pub const max_strips = 16;
+pub const scenes = 16;
 pub const rows = 2 * max_strips;
 pub const slowest = 40;
 pub const fastest = 240;
 
-/// A clip and the choices it was written from.
-pub const Slot = struct { clip: Clip, style: Style, seed: u16 };
+/// A MIDI clip and the choices it was written from. The parts of a song and the
+/// takes of each lane belong together: they keep the key and the chords.
+pub const Notes = struct { clip: Clip, style: Style, seed: u16, part: Part = .main, takes: [Track.lanes]u2 = @splat(0) };
+pub const Part = chrono.Flavor.Part;
+/// What lies on a place of the grid: notes on a MIDI track, a sound on an audio
+/// track.
+pub const Slot = struct {
+    /// Given by hand. Otherwise the clip is called after what is in it.
+    name: Label = .{},
+    body: union(enum) { notes: Notes, sound: Tape.Clip },
+    pub fn id(x: *const Slot) u32 {
+        return switch (x.body) {
+            .notes => |*n| n.clip.id,
+            .sound => |*c| c.id,
+        };
+    }
+    pub fn steps(x: *const Slot) i32 {
+        return switch (x.body) {
+            .notes => |*n| n.clip.steps,
+            .sound => |*c| c.steps,
+        };
+    }
+    pub fn length(x: *const Slot) i64 {
+        return @as(i64, x.steps()) * Track.ticks_per_step;
+    }
+    /// A sound that is still coming in. Nobody can change it yet.
+    pub fn recording(x: *const Slot) bool {
+        return x.body == .sound and x.body.sound.record;
+    }
+};
 /// Modules stand on rows, side by side in this order. They go together with
-/// the track whose module `owner` names.
+/// the track whose module `owner` names. The master's have no owner.
 pub const Place = struct { id: u32, row: u8, owner: u32 };
+/// A track plays notes or sounds. A return has no clips, and gets what the
+/// others send to it.
+pub const Kind = enum { midi, audio, back };
 /// One column of the grid.
 pub const Strip = struct {
+    /// What plays the clips. A return only has its channel.
     module: *Module,
     channel: *Module,
     clips: [scenes]?*Slot = @splat(null),
     /// The scene whose clip plays, or will from the next bar on.
     launched: ?usize = null,
+    /// Its color, and what its MIDI channels follow from.
+    number: u8 = 0,
+    /// A return: which send leads to it.
+    send: u8 = 0,
+    /// An audio track: a click on an empty place records there.
+    armed: bool = false,
+    /// Given by hand.
+    name: Label = .{},
+    pub fn sort(x: *const Strip) Kind {
+        return switch (x.module.kind) {
+            .track => .midi,
+            .tape => .audio,
+            else => .back,
+        };
+    }
+    /// The clip that plays, by number, and the tick where it began.
+    fn current(x: *const Strip) struct { u32, i64 } {
+        return switch (x.module.state) {
+            inline .track, .tape => |t| .{ t.current.load(.acquire), t.began.load(.acquire) },
+            else => .{ 0, 0 },
+        };
+    }
 };
 pub const Sort = enum { synth, drums };
 pub const Spot = struct { strip: usize, scene: usize };
@@ -46,9 +103,29 @@ last_clip: u32 = 0,
 /// The lane that the keys play.
 keys: u32 = 0,
 capture: bool = false,
+/// What can be taken back.
+history: @import("history.zig") = .{},
+recorder: Recorder = .{},
+/// How many channels the audio input has, if there is one.
+inputs: usize = 0,
 /// Recorded notes move to the nearest sixteenth.
 snap: bool = true,
 out: *Module = undefined,
+
+const Chain = @import("chain.zig");
+pub const Item = Chain.Item;
+pub const longest = Chain.longest;
+pub const goal = Chain.goal;
+pub const chain = Chain.chain;
+pub const head = Chain.head;
+pub const devices = Chain.devices;
+pub const instrument = Chain.instrument;
+pub const load = Chain.load;
+pub const loose = Chain.loose;
+pub const unload = Chain.unload;
+pub const takeOut = Chain.takeOut;
+pub const chainOf = Chain.chainOf;
+pub const moveEffect = Chain.moveEffect;
 
 const Setting = struct { []const u8, i32 };
 /// What a new drum rack holds, from the kick on key 36 up to key 51.
@@ -97,8 +174,9 @@ pub fn create(alloc: std.mem.Allocator, rate: f64) !*Session {
     s.out = try s.put(.out, 1, 0);
     // The melody, and what is played by hand, go through a patch of single
     // parts. Grain plays the bass and the chords, and the drum rack the drums.
-    try s.voice(track, Track.first_lane, voices, osc, adsr, filter, amp);
     const p = &s.patch;
+    try p.connect(track, Track.first_lane, voices, 0);
+    try s.wire(voices, osc, adsr, filter, amp);
     for (Track.first_lane + 1..Track.first_lane + Track.drum_lane) |i| try p.connect(track, @intCast(i), grain, 0);
     try p.connect(track, Track.first_lane + Track.drum_lane, pads, 0);
     try p.connect(amp, 0, mix, 0);
@@ -126,9 +204,9 @@ pub fn create(alloc: std.mem.Allocator, rate: f64) !*Session {
     try s.engine.publish(p);
     return s;
 }
-fn voice(s: *Session, track: *Module, jack: u8, voices: *Module, osc: *Module, adsr: *Module, filter: *Module, amp: *Module) !void {
+/// A synth made of single parts.
+pub fn wire(s: *Session, voices: *Module, osc: *Module, adsr: *Module, filter: *Module, amp: *Module) !void {
     const p = &s.patch;
-    try p.connect(track, jack, voices, 0);
     try p.connect(voices, 0, osc, 0);
     try p.connect(voices, 1, osc, 1);
     try p.connect(voices, 1, adsr, 0);
@@ -143,19 +221,27 @@ fn voice(s: *Session, track: *Module, jack: u8, voices: *Module, osc: *Module, a
 pub fn destroy(s: *Session) void {
     const alloc = s.engine.alloc;
     s.engine.deinit();
+    s.recorder.deinit(alloc);
+    s.history.deinit(alloc);
     s.patch.deinit();
-    for (s.strips.items) |x| for (x.clips) |c| if (c) |y| alloc.destroy(y);
+    for (s.strips.items) |x| for (x.clips) |c| if (c) |y| s.discard(y);
     s.strips.deinit(alloc);
     s.places.deinit(alloc);
     alloc.destroy(s);
+}
+pub fn discard(s: *Session, x: *Slot) void {
+    if (x.body == .sound) if (x.body.sound.sound) |y| y.release();
+    s.engine.alloc.destroy(x);
 }
 /// Takes over everything from another project, which is gone afterwards.
 /// Playback goes on and changes over by itself.
 pub fn become(s: *Session, other: *Session) !void {
     try s.engine.publish(&other.patch);
     s.engine.playing.store(false, .release);
+    // Playback may still write what it records.
+    s.recorder.leave();
     s.engine.tempo.store(other.engine.tempo.load(.monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "open", "last_clip", "keys", "capture", "snap", "out" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "open", "last_clip", "keys", "capture", "snap", "out", "history" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     other.destroy();
 }
 
@@ -173,7 +259,7 @@ pub fn put(s: *Session, kind: Module.Kind, row: u8, owner: u32) !*Module {
     return m;
 }
 /// A drum rack with a synth on every pad.
-fn putKit(s: *Session, row: u8, owner: u32) !*Module {
+pub fn putKit(s: *Session, row: u8, owner: u32) !*Module {
     const rack = try s.put(.drums, row, owner);
     errdefer s.drop(rack.id);
     for (kit, 0..) |k, i| {
@@ -191,111 +277,66 @@ pub fn setPad(s: *Session, rack: u32, pad: u8, kind: ?drums.Kind) !void {
     _ = try s.patch.setPad(m, pad, if (kind) |k| Module.drum(k) else null);
     try s.engine.publish(&s.patch);
 }
+/// The sampler that a module is, or null.
+pub fn sampler(m: *const Module) ?*drums.Wolf16 {
+    return switch (m.state) {
+        .drum => |d| switch (d.synth) {
+            .wolf16 => |w| w,
+            else => null,
+        },
+        else => null,
+    };
+}
+/// Gives a sampler a sound of its own, which belongs to it from here on.
+pub fn setSample(m: *Module, own: *drums.Wolf16.Own) void {
+    const source = m.get(0);
+    sampler(m).?.load(own);
+    const mine = @backingInt(drums.Wolf16.Source.own);
+    if (source == mine) return;
+    // The knobs suit the built-in drums. This one plays as it is, to its end.
+    m.set(0, mine);
+    for ([_][]const u8{ "START", "END", "DROP", "SUSTAIN" }, [_]i32{ 0, 100, 0, 100 }) |name, v| std.debug.assert(m.setNamed(name, v));
+}
+/// Another module of the same kind and with the same settings and cables takes
+/// the place of one. The old one stays as it was, for whoever still has it.
+pub fn renew(s: *Session, id: u32) !*Module {
+    const old = s.patch.find(id) orelse return error.Gone;
+    std.debug.assert(old.kind != .drums and old.kind != .plugin and !s.fixed(id));
+    const m = try s.patch.add(old.kind);
+    for (0..old.params.len) |i| m.set(i, old.get(i));
+    m.off.store(old.off.load(.monotonic), .monotonic);
+    m.parent = old.parent;
+    m.pad = old.pad;
+    for (s.patch.cables.items) |*c| {
+        if (c.from == id) c.from = m.id;
+        if (c.to == id) c.to = m.id;
+    }
+    for (s.places.items) |*p| if (p.id == id) {
+        p.id = m.id;
+    };
+    s.patch.remove(id);
+    try s.engine.publish(&s.patch);
+    return m;
+}
 /// The new module belongs to the open track. An effect goes between its channel
 /// and all that leads there, so that it is heard at once.
 pub fn addModule(s: *Session, kind: Module.Kind, row: u8) !*Module {
+    if (Module.inserts(kind)) return s.load(s.open.strip, .{ .kind = kind }, null);
     const owner = s.strip().module.id;
     const m = if (kind == .drums) try s.putKit(row, owner) else try s.put(kind, row, owner);
-    errdefer s.takeOut(m.id);
-    if (Module.inserts(kind)) {
-        const channel = s.strip().channel;
-        try s.patch.connect(m, 0, channel, 0);
-        for (s.patch.cables.items) |*c| if (c.to == channel.id and c.input == 0 and c.from != m.id) {
-            c.to = m.id;
-        };
-        for (s.places.items) |p| if (p.id == channel.id) {
-            s.moveModule(m.id, p.row, channel.id);
-            break;
-        };
-    }
+    errdefer s.drop(m.id);
     try s.engine.publish(&s.patch);
     return m;
 }
-/// Removes a module. The cables on both sides of an effect are joined, so that
-/// the sound goes on without it.
-fn takeOut(s: *Session, id: u32) void {
-    const m = s.patch.find(id) orelse return;
-    if (Module.inserts(m.kind)) {
-        const cables = &s.patch.cables;
-        const all = cables.items.len;
-        for (0..all) |i| for (0..all) |k| {
-            const a = cables.items[i];
-            const b = cables.items[k];
-            if (a.to != id or a.input != 0 or b.from != id or b.output != 0) continue;
-            const from = s.patch.find(a.from).?;
-            const to = s.patch.find(b.to).?;
-            // In a loop of two, nothing would be left to slow it down.
-            if (from == to or from.id == id) continue;
-            // They may already be joined.
-            s.patch.connect(from, a.output, to, b.input) catch {};
-        };
-    }
-    s.drop(id);
-}
-/// The effects of a track in the order of the sound: those that stand one after
-/// the other right before its channel.
-pub fn chain(s: *const Session, i: usize, out: *[longest]u32) []const u32 {
-    var n: usize = 0;
-    var next = s.strips.items[i].channel.id;
-    while (n < longest) {
-        // Where several sounds meet, the chain begins.
-        var from: ?Patch.Cable = null;
-        var many: usize = 0;
-        for (s.patch.cables.items) |c| if (c.to == next and c.input == 0) {
-            from = c;
-            many += 1;
-        };
-        const c = from orelse break;
-        if (many > 1 or c.output != 0 or !Module.inserts(s.patch.find(c.from).?.kind)) break;
-        if (std.mem.indexOfScalar(u32, out[0..n], c.from) != null) break;
-        out[n] = c.from;
-        n += 1;
-        next = c.from;
-    }
-    std.mem.reverse(u32, out[0..n]);
-    return out[0..n];
-}
-pub const longest = 64;
-/// Puts an effect of a chain before another one, or at the end of a track. Its
-/// other cables stay as they are.
-pub fn moveEffect(s: *Session, id: u32, to: usize, before: ?u32) !void {
-    if (before == id) return;
-    var room: [longest]u32 = undefined;
-    const channel = s.strips.items[to].channel.id;
-    const goal = before orelse channel;
-    if (before) |b| if (std.mem.indexOfScalar(u32, s.chain(to, &room), b) == null) return;
-    const next = for (0..s.strips.items.len) |i| {
-        const all = s.chain(i, &room);
-        const place = std.mem.indexOfScalar(u32, all, id) orelse continue;
-        break if (place + 1 < all.len) all[place + 1] else s.strips.items[i].channel.id;
-    } else return;
-    if (next == goal) return;
-    const old = try s.patch.alloc.dupe(Patch.Cable, s.patch.cables.items);
-    defer s.patch.alloc.free(old);
-    errdefer @memcpy(s.patch.cables.items, old);
-    // One cable leads on from it. All others change only their end.
-    for (s.patch.cables.items) |*c| {
-        if (c.input != 0) continue;
-        if (c.from == id and c.output == 0 and c.to == next) c.to = goal else if (c.to == id) c.to = next else if (c.to == goal) c.to = id;
-    }
-    try s.engine.publish(&s.patch);
-    for (s.places.items) |*p| if (p.id == id) {
-        p.owner = s.strips.items[to].module.id;
-    };
-    for (s.places.items) |p| if (p.id == goal) {
-        s.moveModule(id, p.row, goal);
-        break;
-    };
-}
-/// Loads an Audio Unit into a new module of the open track.
-pub fn addPlugin(s: *Session, id: Plugin.Id, row: u8) !*Module {
+/// Loads a plug-in into a new module of the open track, without cables.
+pub fn addPlugin(s: *Session, e: *const Plugin.Entry, row: u8) !*Module {
     const m = try s.put(.plugin, row, s.strip().module.id);
     errdefer s.drop(m.id);
-    try m.state.plugin.load(m, id);
+    try m.state.plugin.load(m, e);
     try s.engine.publish(&s.patch);
     return m;
 }
-fn drop(s: *Session, id: u32) void {
+pub fn drop(s: *Session, id: u32) void {
     s.patch.remove(id);
     for (s.places.items, 0..) |p, i| if (p.id == id) {
         _ = s.places.orderedRemove(i);
@@ -346,6 +387,14 @@ pub fn disconnect(s: *Session, cable: Patch.Cable) !void {
     s.patch.disconnect(cable);
     try s.engine.publish(&s.patch);
 }
+/// Takes away all cables that lead to a module. The caller publishes.
+pub fn unplug(s: *Session, id: u32) void {
+    var i = s.patch.cables.items.len;
+    while (i > 0) {
+        i -= 1;
+        if (s.patch.cables.items[i].to == id) _ = s.patch.cables.orderedRemove(i);
+    }
+}
 
 pub fn strip(s: *const Session) *Strip {
     return &s.strips.items[s.open.strip];
@@ -356,180 +405,310 @@ pub fn stripOf(s: *const Session, id: u32) ?usize {
         if (p.id == id) break p.owner;
     } else return null;
     for (s.strips.items, 0..) |x, i| if (x.module.id == owner) return i;
+    // The master's.
     return null;
 }
 /// A track with a synth or a drum rack of its own. Each synth starts with a
 /// different oscillator.
 pub fn addStrip(s: *Session, sort: Sort) !void {
+    const i = try s.addTrack(.midi);
+    errdefer s.removeStrip(i) catch {};
+    const kinds = [_]Module.Kind{ .analog, .wavetable, .fm, .string, .space, .terrain, .granular };
+    _ = try s.load(i, if (sort == .drums) .{ .kind = .drums } else .{ .voice = kinds[s.strips.items[i].number % kinds.len] }, null);
+    if (sort == .drums) s.strips.items[i].channel.set(0, 40);
+}
+/// An empty track behind the others, but before the returns. Tells which one.
+pub fn addTrack(s: *Session, sort: Kind) !usize {
     if (s.strips.items.len == max_strips) return error.TooManyTracks;
     try s.strips.ensureUnusedCapacity(s.engine.alloc, 1);
     var used: u32 = 0;
-    for (s.strips.items) |x| used |= @as(u32, 1) << @intCast(x.module.state.track.number.load(.monotonic));
-    const number = @ctz(~used);
+    var sends: u32 = 0;
+    var tracks: usize = 0;
+    for (s.strips.items) |*x| {
+        used |= @as(u32, 1) << @intCast(x.number);
+        if (x.sort() == .back) sends |= @as(u32, 1) << @intCast(x.send) else tracks += 1;
+    }
+    const send = @ctz(~sends);
+    if (sort == .back and send >= Module.sends) return error.TooManyReturns;
     // Two empty rows, if there are any left.
     var busy_rows: u32 = 0;
     for (s.places.items) |p| busy_rows |= @as(u32, 1) << @intCast(p.row);
     const row: u8 = for (0..rows - 1) |r| {
         if (busy_rows >> @intCast(r) & 3 == 0) break @intCast(r);
     } else rows - 2;
-    const track = try s.put(.track, row, 0);
-    const me = track.id;
+    const module = try s.put(switch (sort) {
+        .midi => .track,
+        .audio => .tape,
+        .back => .channel,
+    }, row, 0);
+    const me = module.id;
     s.places.items[s.places.items.len - 1].owner = me;
     errdefer s.dropAll(me);
-    const channel = switch (sort) {
-        .synth => blk: {
-            const kinds = [_]Module.Kind{ .analog, .wavetable, .fm, .string, .space, .terrain, .granular };
-            const voices = try s.put(.voices, row, me);
-            const osc = try s.put(kinds[number % kinds.len], row, me);
-            const adsr = try s.put(.adsr, row, me);
-            const filter = try s.put(.filter, row + 1, me);
-            const amp = try s.put(.amp, row + 1, me);
-            const channel = try s.put(.channel, row + 1, me);
-            try s.voice(track, Track.all, voices, osc, adsr, filter, amp);
-            try s.patch.connect(amp, 0, channel, 0);
-            // Whole chords go through it.
-            amp.set(0, 45);
-            break :blk channel;
-        },
-        .drums => blk: {
-            const pads = try s.putKit(row + 1, me);
-            const channel = try s.put(.channel, row, me);
-            try s.patch.connect(track, Track.first_lane + Track.drum_lane, pads, 0);
-            try s.patch.connect(pads, 0, channel, 0);
-            channel.set(0, 40);
-            break :blk channel;
-        },
-    };
-    try s.patch.connect(channel, 0, s.out, 0);
-    track.state.track.number.store(number, .monotonic);
+    const channel = if (sort == .back) module else try s.put(.channel, row, me);
+    if (sort == .audio) try s.patch.connect(module, 0, channel, 0);
+    try s.patch.connect(channel, 0, s.head(s.strips.items.len), 0);
+    for (s.strips.items, 0..) |*x, k| if (sort == .back) {
+        if (x.sort() != .back) try s.patch.connect(x.channel, @intCast(1 + send), channel, 0);
+    } else if (x.sort() == .back) try s.patch.connect(channel, 1 + x.send, s.head(k), 0);
+    const x = Strip{ .module = module, .channel = channel, .number = @intCast(@ctz(~used)), .send = if (sort == .back) @intCast(send) else 0 };
+    if (sort == .midi) module.state.track.number.store(x.number, .monotonic);
     try s.engine.publish(&s.patch);
-    s.strips.appendAssumeCapacity(.{ .module = track, .channel = channel });
-    s.show(.{ .strip = s.strips.items.len - 1, .scene = s.open.scene });
+    const i = if (sort == .back) s.strips.items.len else tracks;
+    s.strips.insertAssumeCapacity(i, x);
+    s.show(.{ .strip = i, .scene = s.open.scene });
     s.balance();
+    return i;
 }
 /// Takes its clips and its modules along. The last track stays.
 pub fn removeStrip(s: *Session, i: usize) !void {
-    if (s.strips.items.len == 1) return;
+    var others: usize = 0;
+    for (s.strips.items, 0..) |*x, k| others += @intFromBool(k != i and x.sort() != .back);
+    if (others == 0) return error.LastTrack;
     const x = s.strips.orderedRemove(i);
-    for (x.clips) |c| if (c) |y| s.engine.alloc.destroy(y);
+    for (x.clips) |c| if (c) |y| s.discard(y);
     s.dropAll(x.module.id);
     if (s.open.strip > i or s.open.strip == s.strips.items.len) s.open.strip -= 1;
-    s.arm();
+    s.show(s.open);
     s.balance();
     try s.engine.publish(&s.patch);
 }
-/// Solo silences every track that has none.
+/// Puts a track where another one is. Returns stay behind the tracks.
+pub fn moveStrip(s: *Session, from: usize, to: usize) void {
+    if ((s.strips.items[from].sort() == .back) != (s.strips.items[to].sort() == .back)) return;
+    const x = s.strips.orderedRemove(from);
+    s.strips.insertAssumeCapacity(to, x);
+    if (s.open.strip == from) s.open.strip = to else if (s.open.strip > from and s.open.strip <= to) s.open.strip -= 1 else if (s.open.strip < from and s.open.strip >= to) s.open.strip += 1;
+}
+/// Solo silences every track that has none. Returns stay, for what is sent to
+/// them comes from the others.
 pub fn balance(s: *Session) void {
     var any = false;
     for (s.strips.items) |x| any = any or x.channel.get(3) == 1;
-    for (s.strips.items) |x| x.channel.set(4, @intFromBool(any and x.channel.get(3) == 0));
+    for (s.strips.items) |*x| x.channel.set(4, @intFromBool(any and x.sort() != .back and x.channel.get(3) == 0));
+}
+/// What it says at the head of a track.
+pub fn title(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
+    const x = &s.strips.items[i];
+    if (x.name.len > 0) return std.fmt.bufPrint(buf, "{s}", .{x.name.text()}) catch "";
+    if (x.sort() == .back) return std.fmt.bufPrint(buf, "{c} Return", .{'A' + x.send}) catch "";
+    if (x.sort() == .audio) return std.fmt.bufPrint(buf, "{d} Audio", .{i + 1}) catch "";
+    var room: [longest]u32 = undefined;
+    const all = s.instrument(i, &room);
+    // A patch is called after what makes its sound.
+    const name = for (all) |id| {
+        const m = s.patch.find(id).?;
+        if (all.len == 1 or Module.oscillates(m.kind)) break m.title();
+    } else "MIDI";
+    return std.fmt.bufPrint(buf, "{d} {s}", .{ i + 1, name }) catch "";
 }
 
 pub fn at(s: *const Session, spot: Spot) ?*Slot {
     return s.strips.items[spot.strip].clips[spot.scene];
 }
-/// The clip in the editor.
-pub fn slot(s: *const Session) ?*Slot {
-    return s.at(s.open);
+/// The MIDI clip in the editor, if there is one.
+pub fn slot(s: *const Session) ?*Notes {
+    const x = s.at(s.open) orelse return null;
+    return if (x.body == .notes) &x.body.notes else null;
 }
-fn play(s: *Session, i: usize, c: *const Clip) void {
-    const t = s.strips.items[i].module.state.track;
-    t.queued.store(c.id, .release);
-    t.exchange.publish(c);
+/// The audio clip in the editor, once it is there.
+pub fn sound(s: *const Session) ?*Tape.Clip {
+    const x = s.at(s.open) orelse return null;
+    return if (x.body == .sound and !x.recording()) &x.body.sound else null;
+}
+/// Where the clip with this number is.
+pub fn spotOf(s: *const Session, id: u32) ?Spot {
+    for (s.strips.items, 0..) |*x, i| for (x.clips, 0..) |entry, scene| if (entry) |c| {
+        if (c.id() == id) return .{ .strip = i, .scene = scene };
+    };
+    return null;
+}
+/// Gives a clip to playback, or none.
+pub fn hand(s: *Session, i: usize, x: ?*const Slot) void {
+    switch (s.strips.items[i].module.state) {
+        .track => |t| {
+            const c = if (x) |y| &y.body.notes.clip else &Track.nothing;
+            t.queued.store(c.id, .release);
+            t.exchange.publish(c);
+        },
+        .tape => |t| t.give(if (x) |y| &y.body.sound else &.{}),
+        else => {},
+    }
 }
 /// Playback hears an edit at once if the open clip is the one that plays.
 pub fn commit(s: *Session) void {
-    if (s.strip().launched == s.open.scene) s.play(s.open.strip, &(s.slot() orelse return).clip);
+    if (s.strip().launched == s.open.scene) s.hand(s.open.strip, s.at(s.open) orelse return);
 }
 /// Opens a place in the grid. The keys follow to its track, and to a lane that
 /// it plays.
 pub fn show(s: *Session, spot: Spot) void {
     s.open = spot;
-    const off = s.unheard(spot.strip);
+    var off = s.unheard(spot.strip);
+    if (s.slot()) |c| {
+        const silent = off | c.clip.silent;
+        if (silent != 0xf) off = silent;
+    }
+    if (off == 0xf) return s.arm();
     if (off >> @intCast(s.keys) & 1 != 0) s.keys = @ctz(~off);
     s.arm();
 }
-fn arm(s: *Session) void {
-    for (s.strips.items, 0..) |x, i| {
-        const t = x.module.state.track;
-        const mine = i == s.open.strip;
-        t.armed.store(if (mine) s.keys else Track.unarmed, .monotonic);
-        t.recording.store(mine and s.capture, .release);
-    }
+pub fn arm(s: *Session) void {
+    for (s.strips.items, 0..) |x, i| switch (x.sort()) {
+        .midi => {
+            const t = x.module.state.track;
+            const mine = i == s.open.strip;
+            t.armed.store(if (mine) s.keys else Track.unarmed, .monotonic);
+            t.recording.store(mine and s.capture, .release);
+        },
+        .audio => x.module.state.tape.armed.store(x.armed, .monotonic),
+        .back => {},
+    };
 }
 /// An empty bar, for the keys or the sequencer to fill.
 pub fn newClip(s: *Session, spot: Spot) !void {
     if (s.at(spot) != null) return s.show(spot);
+    switch (s.strips.items[spot.strip].sort()) {
+        .midi => {},
+        .audio => return error.NeedsSound,
+        .back => return error.NoClips,
+    }
     const c = try s.engine.alloc.create(Slot);
     s.last_clip += 1;
     const seed: u16 = @truncate(chrono.music.random(@truncate(s.last_clip), 91));
     const style: Style = if (s.slot()) |x| x.style else .techno;
-    c.* = .{ .clip = .styled(style, seed), .style = style, .seed = seed };
-    c.clip.steps = 16;
-    c.clip.sequencer = false;
-    c.clip.id = s.last_clip;
-    c.clip.silent = s.unheard(spot.strip);
+    c.* = .{ .body = .{ .notes = .{ .clip = .styled(style, seed), .style = style, .seed = seed } } };
+    const n = &c.body.notes.clip;
+    n.steps = 16;
+    n.sequencer = false;
+    n.id = s.last_clip;
+    n.silent = s.unheard(spot.strip);
     s.strips.items[spot.strip].clips[spot.scene] = c;
+    s.show(spot);
+}
+/// A clip for a sound, which it takes over. Whatever was there before goes.
+pub fn addSound(s: *Session, spot: Spot, from: *Tape.Sound) !void {
+    errdefer from.release();
+    if (s.strips.items[spot.strip].sort() != .audio) return error.NeedsAudio;
+    const c = try s.engine.alloc.create(Slot);
+    s.last_clip += 1;
+    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .sound = from, .tempo = @intFromFloat(@round(@min(from.tempo, 999) * 100)) } } };
+    const x = &c.body.sound;
+    // A single hit goes its own way, and a loop goes with the song.
+    const hit = from.time() < 1.2;
+    x.warp = if (hit) .off else .beats;
+    x.loop = !hit and from.time() < 60;
+    const long = x.whole(@floatFromInt(s.engine.tempo.load(.monotonic)));
+    x.steps = @intFromFloat(std.math.clamp(if (hit) @ceil(long / 4) * 4 else @round(long), 1, Tape.Clip.max_steps));
+    const place = &s.strips.items[spot.strip].clips[spot.scene];
+    if (place.*) |old| s.discard(old);
+    place.* = c;
+    if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, c);
     s.show(spot);
 }
 /// The lanes that a new clip leaves out. Drums need something that plays them,
 /// and a track that leads nowhere else plays only them.
-fn unheard(s: *const Session, i: usize) u4 {
-    const lane_bit = @as(u4, 1) << Track.drum_lane;
-    var pads = false;
-    var rest = false;
-    for (s.patch.cables.items) |c| if (c.from == s.strips.items[i].module.id) {
-        const kind = s.patch.find(c.to).?.kind;
-        if (kind == .drums or Module.synthOf(kind) != null) pads = true else {
-            rest = true;
-            if (kind == .grain) pads = true;
+pub fn unheard(s: *const Session, i: usize) u4 {
+    if (s.strips.items[i].sort() != .midi) return 0xf;
+    const drums_lane = @as(u4, 1) << Track.drum_lane;
+    var heard = Heard{};
+    s.listeners(s.strips.items[i].module.id, 0, &heard);
+    if (!heard.pads) return drums_lane;
+    return if (heard.rest) 0 else ~drums_lane;
+}
+const Heard = struct { pads: bool = false, rest: bool = false };
+fn listeners(s: *const Session, from: u32, depth: usize, out: *Heard) void {
+    if (depth > longest) return;
+    const source = s.patch.find(from).?;
+    for (s.patch.cables.items) |c| if (c.from == from and source.speaks(c.output)) {
+        const to = s.patch.find(c.to).?;
+        const kind = to.kind;
+        if (to.player()) {
+            s.listeners(c.to, depth + 1, out);
+        } else if (kind == .drums or Module.synthOf(kind) != null and kind != .wolf16 or c.output == Track.first_lane + Track.drum_lane) {
+            out.pads = true;
+        } else {
+            out.rest = true;
+            if (kind == .grain) out.pads = true;
         }
     };
-    if (!pads) return lane_bit;
-    return if (rest) 0 else ~lane_bit;
 }
 /// Copies the open clip to the next empty place of its track.
 pub fn copyClip(s: *Session) !void {
-    const from = s.slot() orelse return;
+    const from = s.at(s.open) orelse return;
     for (0..scenes) |k| {
         const scene = (s.open.scene + k) % scenes;
-        if (s.strip().clips[scene] != null) continue;
-        const c = try s.engine.alloc.create(Slot);
-        c.* = from.*;
-        s.last_clip += 1;
-        c.clip.id = s.last_clip;
-        s.strip().clips[scene] = c;
-        return s.show(.{ .strip = s.open.strip, .scene = scene });
+        if (s.strip().clips[scene] == null) return s.putClip(.{ .strip = s.open.strip, .scene = scene }, from);
     }
     return error.TooManyClips;
 }
+/// The same clip once more, for whoever keeps it until `discard`. It has a
+/// number of its own, so that playback can tell them apart.
+pub fn twin(s: *Session, from: *const Slot) !*Slot {
+    if (from.recording()) return error.Recording;
+    const c = try s.engine.alloc.create(Slot);
+    c.* = from.*;
+    s.last_clip += 1;
+    switch (c.body) {
+        .notes => |*n| n.clip.id = s.last_clip,
+        .sound => |*x| {
+            x.id = s.last_clip;
+            if (x.sound) |y| y.refs += 1;
+        },
+    }
+    return c;
+}
+/// Puts a copy of a clip on a place. What was there before goes.
+pub fn putClip(s: *Session, spot: Spot, from: *const Slot) !void {
+    const sort = s.strips.items[spot.strip].sort();
+    if (sort != @as(Kind, if (from.body == .notes) .midi else .audio)) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
+    const c = try s.twin(from);
+    const place = &s.strips.items[spot.strip].clips[spot.scene];
+    if (place.*) |old| s.discard(old);
+    place.* = c;
+    if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, c);
+    s.show(spot);
+}
 pub fn removeClip(s: *Session) void {
-    const c = s.slot() orelse return;
-    if (s.strip().launched == s.open.scene) s.stop(s.open.strip);
-    s.strip().clips[s.open.scene] = null;
-    s.engine.alloc.destroy(c);
+    s.remove(s.open);
+}
+pub fn remove(s: *Session, spot: Spot) void {
+    const c = s.at(spot) orelse return;
+    const x = &s.strips.items[spot.strip];
+    if (x.launched == spot.scene) s.stop(spot.strip);
+    x.clips[spot.scene] = null;
+    s.discard(c);
 }
 /// To an empty place. On its own track it keeps playing.
-pub fn moveClip(s: *Session, from: Spot, to: Spot) void {
+pub fn moveClip(s: *Session, from: Spot, to: Spot) !void {
     const c = s.at(from) orelse return;
     if (s.at(to) != null) return;
+    if (c.recording()) return error.Recording;
+    const sort = s.strips.items[to.strip].sort();
+    if (s.strips.items[from.strip].sort() != sort) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
     const plays = s.strips.items[from.strip].launched == from.scene;
     if (plays and from.strip != to.strip) s.stop(from.strip);
     s.strips.items[from.strip].clips[from.scene] = null;
     s.strips.items[to.strip].clips[to.scene] = c;
-    if (plays and from.strip == to.strip) s.strip().launched = to.scene;
+    if (plays and from.strip == to.strip) s.strips.items[to.strip].launched = to.scene;
     s.show(to);
 }
 /// From the next bar on, or right away if the song stands still.
 pub fn launch(s: *Session, spot: Spot) void {
     const c = s.at(spot) orelse return s.stop(spot.strip);
     s.strips.items[spot.strip].launched = spot.scene;
-    s.play(spot.strip, &c.clip);
+    s.hand(spot.strip, c);
     s.engine.playing.store(true, .release);
+}
+/// A click at the left of a place. Its clip starts, and one that is recorded
+/// ends with the bar. An armed track records into an empty place, any other
+/// falls silent.
+pub fn press(s: *Session, spot: Spot) !void {
+    const x = &s.strips.items[spot.strip];
+    const c = s.at(spot) orelse return if (x.armed) Recorder.start(s, spot) else s.stop(spot.strip);
+    if (c.recording()) Recorder.end(s, spot) else s.launch(spot);
 }
 pub fn stop(s: *Session, i: usize) void {
     s.strips.items[i].launched = null;
-    s.play(i, &Track.nothing);
+    s.hand(i, null);
 }
 /// The whole row. A track without a clip there falls silent.
 pub fn launchScene(s: *Session, scene: usize) void {
@@ -538,12 +717,12 @@ pub fn launchScene(s: *Session, scene: usize) void {
 /// Whether what a track should play still waits for its bar.
 pub fn waits(s: *const Session, i: usize) bool {
     const x = &s.strips.items[i];
-    const id = if (x.launched) |scene| x.clips[scene].?.clip.id else 0;
-    return x.module.state.track.current.load(.acquire) != id;
+    const id = if (x.launched) |scene| x.clips[scene].?.id() else 0;
+    return x.current()[0] != id;
 }
 pub fn dress(s: *Session) void {
     const c = s.slot() orelse return;
-    c.clip.dress(c.style, c.seed);
+    c.clip.dress(.{ .id = c.style, .part = c.part, .alts = c.takes }, c.seed);
     s.commit();
 }
 pub fn newSeed(s: *Session) void {
@@ -559,13 +738,30 @@ pub fn nextStyle(s: *Session, by: i32) void {
     c.style = std.enums.values(Style)[@intCast(1 + @mod(now - 1 + by, n - 1))];
     s.dress();
 }
+pub fn nextPart(s: *Session) void {
+    const c = s.slot() orelse return;
+    c.part = @fromBackingInt(@intCast((@as(usize, @backingInt(c.part)) + 1) % std.enums.values(Part).len));
+    s.dress();
+}
+/// Another way to play one lane.
+pub fn nextTake(s: *Session, i: usize) void {
+    const c = s.slot() orelse return;
+    c.takes[i] +%= 1;
+    s.dress();
+}
 /// In sixteenths. Notes past the end are kept for when the clip grows again.
 pub fn setLength(s: *Session, steps: i32) void {
-    const c = &(s.slot() orelse return).clip;
-    const want: u16 = @intCast(std.math.clamp(steps, 1, Clip.max_steps));
-    if (want == c.steps) return;
-    c.steps = want;
-    c.version +%= 1;
+    const x = s.at(s.open) orelse return;
+    if (x.recording()) return;
+    switch (x.body) {
+        inline else => |*b| {
+            const c = if (@TypeOf(b.*) == Notes) &b.clip else b;
+            const want: u16 = @intCast(std.math.clamp(steps, 1, @TypeOf(c.*).max_steps));
+            if (want == c.steps) return;
+            c.steps = want;
+            c.version +%= 1;
+        },
+    }
     s.commit();
 }
 pub fn toggleSequencer(s: *Session) void {
@@ -589,15 +785,33 @@ pub fn lane(s: *const Session) usize {
     return s.keys;
 }
 pub fn nextLane(s: *Session) void {
-    s.keys = (s.keys + 1) % Track.lanes;
+    s.pickLane((s.keys + 1) % Track.lanes);
+}
+pub fn pickLane(s: *Session, i: usize) void {
+    s.keys = @intCast(i);
     s.arm();
 }
-pub fn recording(s: *const Session) bool {
-    return s.capture;
+/// Something in the rack listens to the audio input, so the device has to run.
+pub fn listens(s: *const Session) bool {
+    for (s.patch.cables.items) |c| if (s.patch.find(c.from).?.kind == .input) return true;
+    return false;
 }
-/// Records into the open clip, which starts if it does not play yet.
+/// The open track records.
+pub fn recording(s: *const Session) bool {
+    return s.capture or Recorder.running(s, s.open.strip) != null;
+}
+/// Records into the open clip, which starts if it does not play yet. A sound
+/// goes to the first empty place from the open one on, and ends with the bar.
 pub fn record(s: *Session) !void {
+    if (s.strip().sort() == .audio) {
+        if (Recorder.running(s, s.open.strip)) |spot| return Recorder.end(s, spot);
+        const scene = for (0..scenes) |k| {
+            if (s.strip().clips[(s.open.scene + k) % scenes] == null) break (s.open.scene + k) % scenes;
+        } else return error.TooManyClips;
+        return Recorder.start(s, .{ .strip = s.open.strip, .scene = scene });
+    }
     if (!s.capture) {
+        if (s.strip().sort() != .midi) return error.NeedsMidi;
         try s.newClip(s.open);
         if (s.strip().launched != s.open.scene) s.launch(s.open);
         s.engine.playing.store(true, .release);
@@ -611,21 +825,24 @@ pub fn collect(s: *Session) bool {
     for (s.patch.modules.items) |m| if (m.kind == .plugin) {
         changed = m.state.plugin.watch(m) or changed;
     };
-    for (s.strips.items, 0..) |*x, i| while (x.module.state.track.takes.pop()) |take| {
+    // Something looks further ahead than before. Without memory, it stays as it
+    // was until the next change.
+    if (s.patch.lateness() != s.engine.lateness) s.engine.publish(&s.patch) catch {};
+    for (s.strips.items, 0..) |*x, i| if (x.sort() == .midi) while (x.module.state.track.takes.pop()) |take| {
         for (s.strips.items) |*y| for (y.clips) |entry| {
             const c = entry orelse continue;
-            if (c.clip.id != take.clip) continue;
+            if (c.body != .notes or c.id() != take.clip) continue;
             const step: f64 = Track.ticks_per_step;
-            const length: f64 = @floatFromInt(c.clip.length());
+            const length: f64 = @floatFromInt(c.length());
             const start = if (s.snap) @round(take.start / step) * step else @round(take.start);
-            changed = c.clip.add(.{
+            changed = c.body.notes.clip.add(.{
                 .start = @intFromFloat(@mod(start, length)),
                 .length = @intFromFloat(std.math.clamp(@round(take.end - take.start), 30, length)),
                 .lane = take.lane,
                 .pitch = take.pitch,
                 .velocity = take.velocity,
             }) or changed;
-            if (x == y and x.launched != null and x.clips[x.launched.?] == c) s.play(i, &c.clip);
+            if (x == y and x.launched != null and x.clips[x.launched.?] == c) s.hand(i, c);
         };
     };
     return changed;
@@ -634,9 +851,12 @@ pub fn collect(s: *Session) bool {
 pub fn progress(s: *const Session, spot: Spot) ?f64 {
     const now = s.engine.where() orelse return null;
     const c = s.at(spot) orelse return null;
-    const t = s.strips.items[spot.strip].module.state.track;
-    if (t.current.load(.acquire) != c.clip.id) return null;
-    return @max(0, now - @as(f64, @floatFromInt(t.began.load(.acquire))));
+    const id, const began = s.strips.items[spot.strip].current();
+    if (id != c.id()) return null;
+    const at_tick = @max(0, now - @as(f64, @floatFromInt(began)));
+    // After its end, a clip that plays once does nothing any more.
+    if (c.body == .sound and !c.body.sound.loop and at_tick >= @as(f64, @floatFromInt(c.length()))) return null;
+    return at_tick;
 }
 pub fn where(s: *const Session) ?f64 {
     return s.progress(s.open);

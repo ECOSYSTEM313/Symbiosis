@@ -232,6 +232,9 @@ pub const Saturator = struct {
     pub fn dry(s: *const Saturator, _: Pair) Pair {
         return s.past.tap(d.Twice.delay);
     }
+    pub fn behind(_: Reader(info.params), _: f32) u32 {
+        return d.Twice.delay;
+    }
 };
 
 pub const Pedal = struct {
@@ -291,6 +294,9 @@ pub const Pedal = struct {
     }
     pub fn dry(s: *const Pedal, _: Pair) Pair {
         return s.past.tap(d.Twice.delay);
+    }
+    pub fn behind(_: Reader(info.params), _: f32) u32 {
+        return d.Twice.delay;
     }
 };
 
@@ -362,6 +368,8 @@ pub const Erosion = struct {
     step: f32 = 0,
     amount: f32 = 0,
     lift: f32 = 1,
+    /// Frames back that it moves around.
+    const middle = 10;
     pub const info = Info{ .name = "Erosion", .cv = "Amount", .mix = 100, .params = &.{
         d.choice("TYPE", &.{ "Noise", "Wide noise", "Sine" }, 0), d.curved("FREQ", 200, 18000, 5000), d.knob("WIDTH", 40), d.knob("AMOUNT", 35),
     } };
@@ -391,9 +399,12 @@ pub const Erosion = struct {
             break :blk d.limit(s.band.tick(&s.setup, n) * both(s.lift), 1);
         };
         const amount = std.math.clamp(s.amount + cv, 0, 1);
-        return s.line.apart(both(10) + move * both(amount * amount * 8.9));
+        return s.line.apart(both(middle) + move * both(amount * amount * 8.9));
     }
     pub fn dry(s: *const Erosion, _: Pair) Pair {
-        return s.line.tap(10);
+        return s.line.tap(middle);
+    }
+    pub fn behind(_: Reader(info.params), _: f32) u32 {
+        return middle;
     }
 };

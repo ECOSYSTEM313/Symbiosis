@@ -1,0 +1,557 @@
+//! The piano roll: the notes of a clip that are written or played by hand. It
+//! edits those on the lane of the keys. The other lanes, and what the sequencer
+//! adds, shine through behind them.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Midi = @import("../midi.zig");
+const Screen = @import("../screen.zig");
+const Track = @import("../../rack/track.zig");
+const Drum = @import("../../rack/drum.zig");
+const Module = @import("../../rack/module.zig");
+const style = @import("style.zig");
+const panel = @import("panel.zig");
+const clip = @import("clip.zig");
+const Area = style.Area;
+const Note = Track.Clip.Played;
+const most = Track.Clip.max_played;
+
+/// Room for the piano keys at the left.
+pub const keys_w = 48;
+pub const row = 11;
+const strip_h = 38;
+const beat = 4 * Track.ticks_per_step;
+/// What notes stick to, in ticks. The last one lets them go anywhere.
+const steps = [_]struct { []const u8, u32 }{ .{ "1/16", beat / 4 }, .{ "1/32", beat / 8 }, .{ "1/4", beat }, .{ "1/8", beat / 2 }, .{ "1/8 T", beat / 3 }, .{ "1/16 T", beat / 6 }, .{ "OFF", 1 } };
+const shortest = 15;
+
+pub const State = struct {
+    /// Instead of the four lanes one below the other.
+    on: bool = false,
+    step: usize = 0,
+    /// The lowest key in sight.
+    low: i32 = 48,
+    /// Where notes are pasted, in ticks.
+    at: u32 = 0,
+    /// The clip as it was when the mouse went down.
+    base: [most]Note = undefined,
+    base_count: usize = 0,
+    /// The key that the mouse holds down.
+    held: ?u7 = null,
+    /// What was copied, with the first note at the start.
+    shelf: [most]Note = undefined,
+    shelf_count: usize = 0,
+};
+pub const How = enum { move, stretch, velocity, band };
+/// Where the mouse took hold, and where it is.
+pub const Grip = struct { how: How, grabbed: usize = 0, x: i32, y: i32, to_x: i32, to_y: i32, tick: f64, low: i32 };
+
+pub fn stepName(ui: *const Ui) []const u8 {
+    return steps[ui.roll.step][0];
+}
+pub fn nextStep(ui: *Ui) void {
+    ui.roll.step = (ui.roll.step + 1) % steps.len;
+}
+/// The lines behind the notes, in ticks.
+fn stepOf(ui: *const Ui) u32 {
+    const by = steps[ui.roll.step][1];
+    return if (by > 1) by else beat / 4;
+}
+fn snap(ui: *const Ui, tick: f64) f64 {
+    const by: f64 = @floatFromInt(steps[ui.roll.step][1]);
+    return @round(tick / by) * by;
+}
+/// The rows of keys, and the velocities below them if there is room.
+const Shape = struct { field: Area, strip: ?Area };
+fn shape(ui: *const Ui, s: *const Session) Shape {
+    const r = clip.roll(ui, s);
+    const with: i32 = if (r.h >= 130) strip_h + 4 else 0;
+    return .{ .field = .{ .x = r.x, .y = r.y, .w = r.w, .h = r.h - with }, .strip = if (with > 0) .{ .x = r.x, .y = r.y + r.h - strip_h, .w = r.w, .h = strip_h } else null };
+}
+fn yOf(f: Area, low: i32, pitch: i32) i32 {
+    return f.y + f.h - (pitch - low + 1) * row;
+}
+fn pitchAt(f: Area, low: i32, y: i32) i32 {
+    return low + @divFloor(f.y + f.h - 1 - y, row);
+}
+fn rows(f: Area) i32 {
+    return @divTrunc(f.h, row);
+}
+fn clipOf(s: *const Session) ?*Track.Clip {
+    return if (s.slot()) |n| &n.clip else null;
+}
+/// Whether a note is marked and can be seen as such.
+fn on(s: *const Session, m: Note) bool {
+    return m.marked and m.lane == s.lane();
+}
+/// Whether there is anything that the keys would change.
+pub fn any(s: *const Session) bool {
+    const c = clipOf(s) orelse return false;
+    for (c.notes()) |m| if (on(s, m)) return true;
+    return false;
+}
+/// Turns the rows to where the notes are.
+pub fn center(ui: *Ui, s: *const Session) void {
+    const c = clipOf(s) orelse return;
+    var lo: i32 = 127;
+    var hi: i32 = 0;
+    for (c.notes()) |m| if (m.lane == s.lane()) {
+        lo = @min(lo, m.pitch);
+        hi = @max(hi, m.pitch);
+    };
+    if (lo > hi) if (c.sequencer) for (ui.work.sequence(c, 0)) |m| if (m.lane == s.lane()) {
+        lo = @min(lo, m.pitch);
+        hi = @max(hi, m.pitch);
+    };
+    if (lo > hi) {
+        // Where such notes usually are.
+        lo = ([Track.lanes]i32{ 60, 36, 55, Drum.first_key })[s.lane()];
+        hi = lo + 12;
+    }
+    const n = rows(shape(ui, s).field);
+    ui.roll.low = if (hi - lo + 1 > n) lo else @divTrunc(lo + hi - n + 1, 2);
+    scroll(ui, s, 0);
+}
+/// In keys, upwards.
+pub fn scroll(ui: *Ui, s: *const Session, by: i32) void {
+    ui.roll.low = std.math.clamp(ui.roll.low + by, 0, @max(0, 128 - rows(shape(ui, s).field)));
+}
+
+// The mouse. While it holds notes, each move starts again from how they were.
+fn begin(ui: *Ui, s: *const Session, c: *const Track.Clip, how: How, grabbed: usize, x: i32, y: i32) void {
+    const n = &ui.roll;
+    @memcpy(n.base[0..c.count], c.notes());
+    n.base_count = c.count;
+    const tick = clip.scale(ui, s).tickAt(x);
+    ui.drag = .{ .notes = .{ .how = how, .grabbed = grabbed, .x = x, .y = y, .to_x = x, .to_y = y, .tick = tick, .low = n.low } };
+}
+/// On a note, on its end, or on its velocity.
+pub fn grab(ui: *Ui, s: *Session, index: usize, how: How, x: i32, y: i32, twice: bool) void {
+    const c = clipOf(s) orelse return;
+    if (index >= c.count) return;
+    var i = index;
+    // Of notes that begin together, the marked one is meant.
+    if (how == .velocity and !on(s, c.played[i])) for (c.notes(), 0..) |m, k| {
+        if (on(s, m) and m.start == c.played[index].start) i = k;
+    };
+    ui.focus = .notes;
+    const m = &c.played[i];
+    if (twice and how != .velocity) {
+        unmark(c);
+        m.marked = true;
+        return erase(s);
+    }
+    if (!on(s, m.*)) {
+        if (!ui.fine) unmark(c);
+        m.marked = true;
+    } else if (ui.fine and how == .move) {
+        m.marked = false;
+        return;
+    }
+    ui.roll.at = m.start;
+    hold(ui, s, m.pitch, m.velocity);
+    begin(ui, s, c, how, i, x, y);
+}
+/// On the bare part of the roll.
+pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
+    const c = clipOf(s) orelse return;
+    const f = shape(ui, s).field;
+    ui.focus = .notes;
+    const by = stepOf(ui);
+    const at = @max(0, clip.scale(ui, s).tickAt(x));
+    const tick = @as(u32, @intFromFloat(@floor(at / fl(by)))) * by;
+    ui.roll.at = tick;
+    if (!ui.fine) unmark(c);
+    if (!twice) return begin(ui, s, c, .band, 0, x, y);
+    if (tick >= c.length()) {
+        ui.status = "The clip ends before this. Make it longer first.";
+        return;
+    }
+    const new = Note{ .start = tick, .length = by, .lane = @intCast(s.lane()), .pitch = @intCast(std.math.clamp(pitchAt(f, ui.roll.low, y), 0, 127)), .velocity = 100, .marked = true };
+    if (!c.add(new)) {
+        ui.status = full;
+        return;
+    }
+    s.commit();
+    hold(ui, s, new.pitch, new.velocity);
+    // The mouse goes on with its end.
+    for (c.notes(), 0..) |m, i| if (std.meta.eql(m, new)) return begin(ui, s, c, .stretch, i, x, y);
+}
+const full = "This clip is full.";
+fn unmark(c: *Track.Clip) void {
+    for (c.played[0..c.count]) |*m| m.marked = false;
+}
+/// A key at the side, or a note that is grabbed, sounds while it is held.
+fn hold(ui: *Ui, s: *Session, pitch: u7, velocity: u7) void {
+    letGo(ui, s);
+    ui.roll.held = pitch;
+    _ = s.engine.typed.push(.{ .time = Midi.now(), .on = true, .pitch = pitch, .velocity = velocity, .trial = true });
+}
+pub fn letGo(ui: *Ui, s: *Session) void {
+    const pitch = ui.roll.held orelse return;
+    ui.roll.held = null;
+    _ = s.engine.typed.push(.{ .time = Midi.now(), .on = false, .pitch = pitch, .velocity = 0, .trial = true });
+}
+/// Presses the key at the side where the mouse is.
+pub fn press(ui: *Ui, s: *Session, y: i32) void {
+    const pitch: u7 = @intCast(std.math.clamp(pitchAt(shape(ui, s).field, ui.roll.low, y), 0, 127));
+    if (ui.roll.held != pitch) hold(ui, s, pitch, 100);
+}
+/// Puts the notes back in their order.
+fn write(s: *Session, c: *Track.Clip, notes: []const Note) void {
+    @memcpy(c.played[0..notes.len], notes);
+    c.count = notes.len;
+    std.mem.sort(Note, c.played[0..c.count], {}, struct {
+        fn before(_: void, a: Note, b: Note) bool {
+            return a.start < b.start;
+        }
+    }.before);
+    s.commit();
+}
+pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
+    const c = clipOf(s) orelse return;
+    const n = &ui.roll;
+    const g = &ui.drag.notes;
+    g.to_x = x;
+    g.to_y = y;
+    // The rows and the time may have moved under the mouse.
+    const tick = clip.scale(ui, s).tickAt(x);
+    const up = @divFloor(g.y - y + row / 2, row) + n.low - g.low;
+    const base = n.base[0..n.base_count];
+    if (g.how == .band) {
+        const f = shape(ui, s).field;
+        const from = @min(g.tick, tick);
+        const to = @max(g.tick, tick);
+        const a = pitchAt(f, g.low, g.y);
+        const b = pitchAt(f, n.low, y);
+        for (c.played[0..c.count], 0..) |*m, i| {
+            const inside = m.lane == s.lane() and m.pitch >= @min(a, b) and m.pitch <= @max(a, b) and fl(m.start + m.length) > from and fl(m.start) < to;
+            m.marked = inside or i < base.len and on(s, base[i]);
+        }
+        return;
+    }
+    const held = base[g.grabbed];
+    // A hand that trembles moves nothing.
+    const dt = if (@abs(x - g.x) < 3) 0 else tick - g.tick;
+    var list: [2 * most]Note = undefined;
+    @memcpy(list[0..base.len], base);
+    var count = base.len;
+    switch (g.how) {
+        .band => unreachable,
+        .move => {
+            var first: u32 = std.math.maxInt(u32);
+            var last: u32 = 0;
+            var lo: i32 = 127;
+            var hi: i32 = 0;
+            for (base) |m| if (on(s, m)) {
+                first = @min(first, m.start);
+                last = @max(last, m.start);
+                lo = @min(lo, m.pitch);
+                hi = @max(hi, m.pitch);
+            };
+            // The first and the last one stop at the ends of the clip, on a
+            // line of the grid.
+            const grid = fl(steps[n.step][1]);
+            const start = fl(held.start);
+            const least = @ceil((start - fl(first)) / grid) * grid;
+            const end = @floor((@max(fl(last), fl(@intCast(c.length() - 1))) - fl(last) + start) / grid) * grid;
+            const by = if (dt == 0 or end < least) 0 else std.math.clamp(snap(ui, start + dt), least, end) - start;
+            const higher = std.math.clamp(up, -lo, 127 - hi);
+            const twin = ui.twin and (by != 0 or higher != 0);
+            for (list[0..base.len]) |*m| if (on(s, m.*)) {
+                if (twin) {
+                    // The old one stays where it is.
+                    list[count] = m.*;
+                    list[count].marked = false;
+                    count += 1;
+                }
+                m.start = @intFromFloat(fl(m.start) + by);
+                m.pitch = @intCast(@as(i32, m.pitch) + higher);
+            };
+            const pitch: u7 = @intCast(@as(i32, held.pitch) + higher);
+            if (n.held != null and n.held != pitch) hold(ui, s, pitch, held.velocity);
+        },
+        .stretch => {
+            const end = fl(held.start + held.length);
+            const by = if (dt == 0) 0 else snap(ui, end + dt) - end;
+            const least = fl(@max(shortest, @min(steps[n.step][1], held.length)));
+            for (list[0..base.len]) |*m| if (on(s, m.*)) {
+                m.length = @intFromFloat(@round(std.math.clamp(fl(m.length) + by, @min(least, fl(m.length)), Track.Clip.max_steps * Track.ticks_per_step)));
+            };
+        },
+        .velocity => for (list[0..base.len]) |*m| if (on(s, m.*)) {
+            const v = @as(f64, @floatFromInt(m.velocity)) + @as(f64, @floatFromInt((g.y - y) * 127)) / strip_h;
+            m.velocity = @intFromFloat(@round(std.math.clamp(v, 1, 127)));
+        },
+    }
+    if (count > most) {
+        count = base.len;
+        ui.status = full;
+    }
+    write(s, c, list[0..count]);
+}
+fn fl(x: u32) f64 {
+    return @floatFromInt(x);
+}
+pub fn drop(ui: *Ui, s: *Session, how: How) void {
+    letGo(ui, s);
+    if (how == .move or how == .stretch) settle(s);
+}
+/// Where a marked note lies over another one of its key, the other gives way.
+fn settle(s: *Session) void {
+    const c = clipOf(s) orelse return;
+    var list: [most]Note = undefined;
+    var count: usize = 0;
+    var changed = false;
+    for (c.notes()) |m| {
+        var kept = m;
+        const covered = for (c.notes()) |o| {
+            if (on(s, m) or !on(s, o) or o.lane != m.lane or o.pitch != m.pitch) continue;
+            if (m.start >= o.start and m.start < o.start + o.length) break true;
+            if (m.start < o.start and m.start + kept.length > o.start) kept.length = o.start - m.start;
+        } else false;
+        changed = changed or covered or kept.length != m.length;
+        if (covered) continue;
+        list[count] = kept;
+        count += 1;
+    }
+    if (changed) write(s, c, list[0..count]);
+}
+
+// What the keys and the menus do.
+pub fn erase(s: *Session) void {
+    const c = clipOf(s) orelse return;
+    var count: usize = 0;
+    for (0..c.count) |i| {
+        if (on(s, c.played[i])) continue;
+        c.played[count] = c.played[i];
+        count += 1;
+    }
+    c.count = count;
+    s.commit();
+}
+pub fn all(s: *Session) void {
+    const c = clipOf(s) orelse return;
+    for (c.played[0..c.count]) |*m| m.marked = m.lane == s.lane();
+}
+pub fn none(s: *Session) void {
+    if (clipOf(s)) |c| unmark(c);
+}
+/// Moves what is marked by steps of the grid and by keys, or else the place
+/// where notes are pasted and what is in sight.
+pub fn nudge(ui: *Ui, s: *Session, right: i32, up: i32) void {
+    const c = clipOf(s) orelse return;
+    const by: i64 = @as(i64, right) * (if (steps[ui.roll.step][1] > 1) steps[ui.roll.step][1] else shortest);
+    if (!any(s)) {
+        ui.roll.at = @intCast(std.math.clamp(ui.roll.at + by, 0, c.length() - 1));
+        return scroll(ui, s, up);
+    }
+    var list: [most]Note = undefined;
+    @memcpy(list[0..c.count], c.notes());
+    for (list[0..c.count]) |*m| if (on(s, m.*)) {
+        const start = m.start + by;
+        const pitch = @as(i32, m.pitch) + up;
+        // All of them or none.
+        if (start < 0 or start >= c.length() or pitch < 0 or pitch > 127) return;
+        m.start = @intCast(start);
+        m.pitch = @intCast(pitch);
+    };
+    write(s, c, list[0..c.count]);
+    settle(s);
+}
+/// Keeps what is marked, for `paste`. False if nothing is.
+pub fn copy(ui: *Ui, s: *const Session) bool {
+    const c = clipOf(s) orelse return false;
+    const n = &ui.roll;
+    if (!any(s)) return false;
+    n.shelf_count = 0;
+    var first: u32 = 0;
+    for (c.notes()) |m| if (on(s, m)) {
+        // They are in order.
+        if (n.shelf_count == 0) first = m.start;
+        n.shelf[n.shelf_count] = m;
+        n.shelf[n.shelf_count].start -= first;
+        n.shelf_count += 1;
+    };
+    return true;
+}
+/// Puts the copied notes where the mouse was last, on the lane of the keys.
+pub fn paste(ui: *Ui, s: *Session) void {
+    const c = clipOf(s) orelse return;
+    const n = &ui.roll;
+    unmark(c);
+    var list: [most]Note = undefined;
+    @memcpy(list[0..c.count], c.notes());
+    var count = c.count;
+    for (n.shelf[0..n.shelf_count]) |m| {
+        if (n.at + m.start >= c.length()) break;
+        if (count == list.len) {
+            ui.status = full;
+            break;
+        }
+        list[count] = m;
+        list[count].start += n.at;
+        list[count].lane = @intCast(s.lane());
+        count += 1;
+    }
+    write(s, c, list[0..count]);
+    settle(s);
+}
+/// The marked notes once more, right behind themselves.
+pub fn duplicate(ui: *Ui, s: *Session) void {
+    const c = clipOf(s) orelse return;
+    const n = &ui.roll;
+    if (!copy(ui, s)) return;
+    var first: u32 = std.math.maxInt(u32);
+    var end: u32 = 0;
+    for (c.notes()) |m| if (on(s, m)) {
+        first = @min(first, m.start);
+        end = @max(end, m.start + m.length);
+    };
+    // In whole steps of the grid, so that the rhythm goes on.
+    const by = steps[n.step][1];
+    const at = first + (end - first + by - 1) / by * by;
+    if (at >= c.length()) {
+        ui.status = "The clip ends here. Make it longer first.";
+        return;
+    }
+    n.at = at;
+    paste(ui, s);
+}
+/// Writes down what the sequencer plays, so that every note can be changed.
+pub fn freeze(ui: *Ui, s: *Session) void {
+    const c = clipOf(s) orelse return;
+    const long = c.length();
+    const pass = clip.passOf(s, c);
+    unmark(c);
+    for (ui.work.sequence(c, pass)) |m| {
+        const start = m.tick - pass * long;
+        if (start < 0 or start >= long) continue;
+        if (!c.add(.{ .start = @intCast(start), .length = @intCast(std.math.clamp(m.end - m.tick, 1, long)), .lane = @intCast(m.lane), .pitch = m.pitch, .velocity = m.velocity })) {
+            ui.status = "Only the first notes fit into this clip.";
+            break;
+        }
+    }
+    c.sequencer = false;
+    c.version +%= 1;
+    s.commit();
+}
+
+const names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+fn dark(pitch: i32) bool {
+    return switch (@mod(pitch, 12)) {
+        1, 3, 6, 8, 10 => true,
+        else => false,
+    };
+}
+/// The drum rack that hears the drums of the open track.
+fn kitOf(s: *const Session) ?*const Module {
+    var room: [Session.longest]u32 = undefined;
+    for (s.instrument(s.open.strip, &room)) |id| {
+        const m = s.patch.find(id).?;
+        if (m.kind == .drums) return m;
+    }
+    return null;
+}
+pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
+    const g = &ui.screen;
+    const n = &ui.roll;
+    const p = shape(ui, s);
+    const f = p.field;
+    const k = clip.scale(ui, s);
+    const lane = s.lane();
+    const long = c.length();
+    const color = style.lanes[lane];
+    drawKeys(ui, s, f, color);
+    ui.within(f);
+    var pitch = n.low;
+    while (pitch < 128 and pitch <= n.low + rows(f)) : (pitch += 1) {
+        const y = yOf(f, n.low, pitch);
+        g.rect(f.x, y, f.w, row, if (dark(pitch)) style.deep else style.panel);
+        if (@mod(pitch, 12) == 0) g.rect(f.x, y + row - 1, f.w, 1, style.edge);
+    }
+    clip.lines(ui, s, f, stepOf(ui));
+    ui.hit(f.x, f.y, f.w, f.h, .notes);
+    // What the sequencer adds, and the other lanes, stay behind.
+    const pass = clip.passOf(s, c);
+    if (c.sequencer) for (ui.work.sequence(c, pass)) |m| {
+        shade(ui, f, k, m.pitch, m.tick - pass * long, @min(long, m.end - pass * long), style.lanes[m.lane], if (m.lane == lane) 3 else 2);
+    };
+    for (c.notes()) |m| if (m.lane != lane) shade(ui, f, k, m.pitch, m.start, m.start + m.length, style.lanes[m.lane], 2);
+    const end = @divFloor(k.x(@floatFromInt(long)), 2);
+    if (end < f.x + f.w) g.tint(@max(f.x, end), f.y, f.x + f.w - @max(f.x, end), f.h, style.back, 150);
+    const at = s.where();
+    for (c.notes(), 0..) |m, i| if (m.lane == lane) {
+        const y = yOf(f, n.low, m.pitch);
+        const x = k.x(fl(m.start));
+        const w = @max(6, k.x(fl(m.start + m.length)) - x - 1);
+        const now = if (at) |t| @mod(t, @as(f64, @floatFromInt(long))) else -1;
+        const sounds = now >= fl(m.start) and now < fl(m.start + m.length);
+        const body = if (m.start >= long) style.edge else if (sounds) 0xffffff else Screen.mix(style.panel, color, 70 + @as(u32, m.velocity), 197);
+        g.fine(x, y * 2 + 1, w, row * 2 - 3, if (m.marked) 0xffffff else Screen.mix(body, 0, 1, 3));
+        g.fine(x + 2, y * 2 + 3, w - 4, row * 2 - 7, if (m.marked) Screen.mix(body, 0xffffff, 1, 3) else body);
+        const left = @divFloor(x, 2);
+        const wide = @divTrunc(w + 1, 2);
+        ui.hit(left, y, wide, row, .{ .note = i });
+        // Its end can be moved, if there is something left to hold on to.
+        const tip: i32 = if (wide >= 14) 5 else if (wide >= 8) 3 else 1;
+        ui.hit(left + wide - tip, y, tip + 2, row, .{ .note_end = i });
+    };
+    if (ui.drag == .notes and ui.drag.notes.how == .band) {
+        const d = ui.drag.notes;
+        const x = @divFloor(k.x(d.tick), 2);
+        const y = d.y + (n.low - d.low) * row;
+        const w: i32 = @intCast(@abs(d.to_x - x));
+        const h: i32 = @intCast(@abs(d.to_y - y));
+        if (w > 1 and h > 1) {
+            g.tint(@min(x, d.to_x), @min(y, d.to_y), w, h, style.bright, 24);
+            g.frame(@min(x, d.to_x), @min(y, d.to_y), w, h, style.bright);
+        }
+    } else if (ui.focus == .notes) g.fine(k.x(fl(n.at)), f.y * 2, 2, f.h * 2, style.cv);
+    clip.drawHead(ui, s, f);
+    if (p.strip) |z| {
+        ui.within(z);
+        g.rect(z.x, z.y, z.w, z.h, style.deep);
+        clip.lines(ui, s, z, stepOf(ui));
+        for (c.notes(), 0..) |m, i| if (m.lane == lane) {
+            const x = k.x(fl(m.start));
+            const h = @divTrunc(@as(i32, m.velocity) * (z.h - 5), 127);
+            const shown = if (m.marked) 0xffffff else color;
+            g.fine(x, (z.y + z.h - h) * 2, 2, h * 2, shown);
+            g.fine(x - 3, (z.y + z.h - h) * 2 - 4, 8, 7, shown);
+            ui.hit(@divFloor(x, 2) - 3, z.y, 8, z.h, .{ .velocity = i });
+        };
+        ui.whole();
+        g.text(.small, z.x - keys_w, z.y + 2, style.dim, "VELOCITY");
+    }
+    ui.whole();
+}
+/// The keys at the side. On the lane of the drums they say what is on the pad.
+fn drawKeys(ui: *Ui, s: *const Session, f: Area, color: u32) void {
+    const g = &ui.screen;
+    const n = &ui.roll;
+    const kit = if (s.lane() == Track.drum_lane) kitOf(s) else null;
+    const x = f.x - keys_w;
+    ui.within(.{ .x = x, .y = f.y, .w = keys_w, .h = f.h });
+    ui.hit(x, f.y, keys_w, f.h, .piano);
+    var pitch = n.low;
+    while (pitch < 128 and pitch <= n.low + rows(f)) : (pitch += 1) {
+        const y = yOf(f, n.low, pitch);
+        const sounds = n.held == @as(?u7, @intCast(pitch));
+        const black = dark(pitch);
+        if (kit) |m| {
+            const on_pad = pitch >= Drum.first_key and pitch < Drum.first_key + Drum.pads;
+            const synth = if (on_pad) s.patch.onPad(m.id, @intCast(pitch - Drum.first_key)) else null;
+            g.rect(x, y, keys_w - 2, row - 1, if (sounds) color else if (synth != null) style.raised else style.deep);
+            if (synth) |d| g.center(.small, x + keys_w / 2 - 1, y + row / 2, if (sounds) style.back else style.bright, style.fit(panel.padName(d), style.small(keys_w - 4)), 0);
+            continue;
+        }
+        g.rect(x, y, keys_w - 2, row - 1, if (sounds) color else if (black) 0x1b1e28 else 0xb8bfd2);
+        var buf: [8]u8 = undefined;
+        if (@mod(pitch, 12) == 0 or sounds) g.text(.small, x + 4, y - 1, if (black and !sounds) style.bright else style.back, style.print(&buf, "{s}{d}", .{ names[@intCast(@mod(pitch, 12))], @divFloor(pitch, 12) - 1 }));
+    }
+}
+fn shade(ui: *Ui, f: Area, k: clip.Scale, pitch: u7, from: i64, to: i64, color: u32, much: u32) void {
+    const x = k.x(@floatFromInt(from));
+    ui.screen.fine(x, yOf(f, ui.roll.low, pitch) * 2 + 2, @max(4, k.x(@floatFromInt(to)) - x - 1), row * 2 - 5, Screen.mix(style.panel, color, much, 8));
+}

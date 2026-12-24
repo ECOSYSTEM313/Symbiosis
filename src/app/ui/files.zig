@@ -1,0 +1,146 @@
+//! Folders of sound files, as the browser shows them. A folder is read when
+//! somebody opens it, or searches for the first time.
+const std = @import("std");
+const Sound = @import("../sound.zig");
+const Files = @This();
+
+pub const File = struct { path: []const u8, name: []const u8 };
+pub const Folder = struct {
+    path: []const u8,
+    name: []const u8,
+    open: bool = false,
+    known: bool = false,
+    folders: []*Folder = &.{},
+    files: []*File = &.{},
+};
+/// More than this is not looked through for a search.
+const most = 60_000;
+const deepest = 12;
+
+arena: ?std.heap.ArenaAllocator = null,
+places: std.ArrayList(*Folder) = .empty,
+/// Everything was looked through.
+whole: bool = false,
+
+pub fn deinit(f: *Files) void {
+    if (f.arena) |*a| a.deinit();
+    f.* = .{};
+}
+fn memory(f: *Files, alloc: std.mem.Allocator) std.mem.Allocator {
+    if (f.arena == null) f.arena = .init(alloc);
+    return f.arena.?.allocator();
+}
+/// One more place to look at. Does nothing if it is there already.
+pub fn add(f: *Files, alloc: std.mem.Allocator, path: []const u8) !void {
+    for (f.places.items) |p| if (std.mem.eql(u8, p.path, path)) return;
+    const a = f.memory(alloc);
+    const folder = try a.create(Folder);
+    const own = try a.dupe(u8, path);
+    folder.* = .{ .path = own, .name = try legible(a, std.fs.path.basename(own)) };
+    try f.places.append(a, folder);
+    f.whole = false;
+}
+pub fn remove(f: *Files, folder: *const Folder) void {
+    for (f.places.items, 0..) |p, i| if (p == folder) {
+        _ = f.places.orderedRemove(i);
+        return;
+    };
+}
+/// macOS writes an umlaut as a letter and a mark that follows. Our lettering
+/// has none of these marks.
+fn legible(a: std.mem.Allocator, name: []const u8) ![]const u8 {
+    if (!std.unicode.utf8ValidateSlice(name)) return a.dupe(u8, name);
+    var out: std.ArrayList(u8) = .empty;
+    var it = std.unicode.Utf8View.initUnchecked(name).iterator();
+    while (it.nextCodepointSlice()) |c| {
+        const code = std.unicode.utf8Decode(c) catch unreachable;
+        if (code < 0x300 or code > 0x36f) try out.appendSlice(a, c);
+    }
+    return out.items;
+}
+/// Reads what is in a folder. One that cannot be read is empty.
+pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !void {
+    if (folder.known) return;
+    const a = f.memory(alloc);
+    folder.known = true;
+    var dir = std.Io.Dir.cwd().openDir(io, folder.path, .{ .iterate = true }) catch return;
+    defer dir.close(io);
+    var folders: std.ArrayList(*Folder) = .empty;
+    var files: std.ArrayList(*File) = .empty;
+    var it = dir.iterate();
+    while (it.next(io) catch null) |e| {
+        if (e.name.len == 0 or e.name[0] == '.') continue;
+        if (e.kind == .directory) {
+            // A program or a library looks like one file in the Finder.
+            if (std.mem.endsWith(u8, e.name, ".app") or std.mem.endsWith(u8, e.name, "library")) continue;
+            const x = try a.create(Folder);
+            x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name) };
+            try folders.append(a, x);
+        } else if (Sound.isSound(e.name)) {
+            const x = try a.create(File);
+            x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name) };
+            try files.append(a, x);
+        }
+    }
+    const by = struct {
+        fn name(_: void, x: anytype, y: @TypeOf(x)) bool {
+            return std.ascii.lessThanIgnoreCase(x.name, y.name);
+        }
+        fn two(c: void, x: *Folder, y: *Folder) bool {
+            return name(c, x, y);
+        }
+        fn both(c: void, x: *File, y: *File) bool {
+            return name(c, x, y);
+        }
+    };
+    std.mem.sort(*Folder, folders.items, {}, by.two);
+    std.mem.sort(*File, files.items, {}, by.both);
+    folder.folders = folders.items;
+    folder.files = files.items;
+}
+/// Reads everything below the places, so that a search finds it.
+pub fn index(f: *Files, alloc: std.mem.Allocator, io: std.Io) !void {
+    if (f.whole) return;
+    f.whole = true;
+    var left: usize = most;
+    for (f.places.items) |p| try f.descend(alloc, io, p, 0, &left);
+}
+fn descend(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder, depth: usize, left: *usize) !void {
+    if (depth > deepest or left.* == 0) return;
+    try f.read(alloc, io, folder);
+    left.* -|= folder.files.len + 1;
+    for (folder.folders) |x| try f.descend(alloc, io, x, depth + 1, left);
+}
+
+test "folders are read once, sorted, without what is no sound" {
+    const alloc = std.testing.allocator;
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io, "Kits/Old");
+    try tmp.dir.createDirPath(io, "Some.app");
+    for ([_][]const u8{ "b.wav", "A.aif", "notes.txt", ".hidden.wav", "Kits/Ka\xcc\x88se.WAV", "Kits/Old/x.brr", "Some.app/y.wav" }) |name| try tmp.dir.writeFile(io, .{ .sub_path = name, .data = "" });
+    const path = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer alloc.free(path);
+    var f = Files{};
+    defer f.deinit();
+    try f.add(alloc, path);
+    try f.add(alloc, path);
+    try f.add(alloc, "/not/there");
+    try std.testing.expectEqual(2, f.places.items.len);
+    const top = f.places.items[0];
+    try f.read(alloc, io, top);
+    try std.testing.expectEqual(2, top.files.len);
+    try std.testing.expectEqualStrings("A.aif", top.files[0].name);
+    try std.testing.expectEqualStrings("b.wav", top.files[1].name);
+    try std.testing.expectEqual(1, top.folders.len);
+    const kits = top.folders[0];
+    try std.testing.expect(!kits.known);
+    try f.index(alloc, io);
+    try std.testing.expectEqualStrings("Kase.WAV", kits.files[0].name);
+    try std.testing.expect(std.mem.endsWith(u8, kits.files[0].path, "Ka\xcc\x88se.WAV"));
+    try std.testing.expectEqualStrings("x.brr", kits.folders[0].files[0].name);
+    try std.testing.expectEqual(0, f.places.items[1].files.len);
+    f.remove(f.places.items[1]);
+    try std.testing.expectEqual(1, f.places.items.len);
+}

@@ -1,0 +1,308 @@
+//! The folders at the left: instruments, drums, effects, modules, plug-ins and
+//! sounds. Everything in them is dragged to where it should play.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Module = @import("../../rack/module.zig");
+const Files = @import("files.zig");
+const Catalogue = @import("../plugins.zig");
+const voice = @import("../voice.zig");
+const style = @import("style.zig");
+const Screen = @import("../screen.zig");
+const Plugin = Module.Plugin;
+const Area = style.Area;
+const Browser = @This();
+pub const line = 19;
+
+/// The folders for what is built in, and those of the first level.
+pub const Shelf = enum {
+    instruments,
+    drums,
+    midi,
+    effects,
+    modules,
+    plugins,
+    sounds,
+    dynamics,
+    tone,
+    drive,
+    motion,
+    space,
+    pitch,
+    strips,
+    sources,
+    filters,
+    vintage,
+    control,
+    tools,
+    pub fn name(x: Shelf) []const u8 {
+        return switch (x) {
+            .instruments => "Instruments",
+            .drums => "Drums",
+            .midi => "MIDI effects",
+            .effects => "Audio effects",
+            .modules => "Modules",
+            .plugins => "Plug-ins",
+            .sounds => "Sounds",
+            .dynamics => "Dynamics",
+            .tone => "EQ and filters",
+            .drive => "Drive",
+            .motion => "Modulation",
+            .space => "Delay and reverb",
+            .pitch => "Pitch and resonance",
+            .strips => "Whole chains",
+            .sources => "Oscillators",
+            .filters => "Filters",
+            .vintage => "Vintage circuits",
+            .control => "Envelopes and LFOs",
+            .tools => "Utilities",
+        };
+    }
+    /// The folder that this one is in.
+    pub fn above(x: Shelf) ?Shelf {
+        return switch (x) {
+            .instruments, .drums, .midi, .effects, .modules, .plugins, .sounds => null,
+            .dynamics, .tone, .drive, .motion, .space, .pitch, .strips => .effects,
+            .sources, .filters, .vintage, .control, .tools => .modules,
+        };
+    }
+};
+/// Null for what comes with a track, and for plugins, which have their own list.
+pub fn shelfOf(kind: Module.Kind) ?Shelf {
+    return switch (kind) {
+        .track, .tape, .channel, .out, .plugin => null,
+        .sh101, .grain, .wolf16 => .instruments,
+        .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest => .drums,
+        .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid => .midi,
+        .compressor, .gate, .limiter, .multiband, .drum_bus, .transient, .utility => .dynamics,
+        .eq8, .eq3, .auto_filter => .tone,
+        .saturator, .pedal, .crusher, .erosion, .color => .drive,
+        .chorus, .bbd_chorus, .flanger, .phaser, .auto_pan => .motion,
+        .echo, .twin_delay, .reverb, .crystal_caves, .wolf_space, .beat_repeat => .space,
+        .shifter, .resonators, .body, .vocoder => .pitch,
+        .elder_bus, .z1_chain => .strips,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => .sources,
+        .filter, .z1_filter => .filters,
+        .cem3340, .juno_dco, .acid_vco, .ms_vco, .ir3109, .diode_ladder, .ladder, .korg35, .rc_envelope, .ba662, .noise, .ring_mod => .vintage,
+        .adsr, .lfo => .control,
+        .voices, .amp, .mix, .delay, .input => .tools,
+    };
+}
+/// What a click opens and closes.
+pub const Fold = union(enum) { shelf: Shelf, maker: u32, folder: *Files.Folder };
+/// What can be dragged out.
+pub const Pick = union(enum) { item: Session.Item, file: *const Files.File };
+
+open: std.enums.EnumSet(Shelf) = .initMany(&.{ .instruments, .effects }),
+/// Those of the plug-ins, by the names of their makers.
+makers: std.AutoHashMapUnmanaged(u32, void) = .empty,
+plugins: Catalogue = .{},
+files: Files = .{},
+search: [32]u8 = undefined,
+search_len: usize = 0,
+picked: ?Pick = null,
+/// Clicks on sounds play them.
+hear: bool = true,
+top: i32 = 0,
+tall: i32 = 0,
+
+pub fn deinit(b: *Browser, alloc: std.mem.Allocator) void {
+    b.plugins.deinit();
+    b.makers.deinit(alloc);
+    b.files.deinit();
+}
+pub fn text(b: *const Browser) []const u8 {
+    return b.search[0..b.search_len];
+}
+/// Opens or closes a folder.
+pub fn turn(ui: *Ui, s: *const Session, what: Fold) !void {
+    const b = &ui.browser;
+    switch (what) {
+        .shelf => |x| {
+            b.open.toggle(x);
+            if (x == .plugins) try b.plugins.find(s.engine.alloc);
+        },
+        .maker => |k| if (!b.makers.remove(k)) try b.makers.put(s.engine.alloc, k, {}),
+        .folder => |f| {
+            f.open = !f.open;
+            if (ui.io) |io| try b.files.read(s.engine.alloc, io, f);
+        },
+    }
+}
+/// The search looks everywhere, so everything has to be known.
+pub fn look(ui: *Ui, s: *const Session) !void {
+    const b = &ui.browser;
+    b.top = 0;
+    if (b.search_len == 0) return;
+    try b.plugins.find(s.engine.alloc);
+    if (ui.io) |io| try b.files.index(s.engine.alloc, io);
+}
+pub fn makerKey(maker: []const u8) u32 {
+    var h = std.hash.Fnv1a_32.init();
+    for (maker) |ch| h.update(&.{std.ascii.toLower(ch)});
+    return h.final();
+}
+/// What an item is called.
+pub fn title(what: Pick, buf: *[64]u8) []const u8 {
+    return switch (what) {
+        .file => |f| std.fs.path.stem(f.name),
+        .item => |item| switch (item) {
+            .kind => |k| Module.describe(k).name,
+            .voice => |k| style.print(buf, "{s} voice", .{voice.name(k)}),
+            .plugin => |e| e.name.text(),
+        },
+    };
+}
+pub fn colorOf(what: Pick) u32 {
+    return switch (what) {
+        .file => style.teal,
+        .item => |item| switch (item) {
+            .voice => style.lanes[1],
+            .plugin => |e| style.colorOfSort(e.sort),
+            .kind => |k| if (item.role() == .part) (if (Module.describe(k).out[0].type == .cv) style.cv else style.bright) else style.colorOf(k),
+        },
+    };
+}
+
+const Walk = struct {
+    ui: *Ui,
+    area: Area,
+    y: i32,
+    depth: i32 = 0,
+    words: []const u8,
+
+    /// Where the next line is, if it is in sight.
+    fn next(w: *Walk) ?i32 {
+        defer w.y += line;
+        return if (w.y + line > w.area.y and w.y < w.area.y + w.area.h) w.y else null;
+    }
+    fn left(w: *const Walk) i32 {
+        return w.area.x + 8 + w.depth * 12;
+    }
+    /// Whether what is inside comes next.
+    fn fold(w: *Walk, what: Fold, name: []const u8, open: bool) bool {
+        if (w.words.len > 0) return true;
+        const y = w.next() orelse return open;
+        const g = &w.ui.screen;
+        const x = w.left();
+        if (w.depth == 0) g.rect(w.area.x, y, w.area.w, line - 1, style.panel);
+        style.arrow(g, x + 4, y + 9, open, style.dim);
+        g.text(.body, x + 14, y + 2, if (w.depth == 0) style.bright else style.dim, style.fit(name, style.body(w.area.x + w.area.w - x - 20)));
+        w.ui.hit(w.area.x, y, w.area.w, line, .{ .fold = what });
+        return open;
+    }
+    fn item(w: *Walk, what: Pick, note: []const u8) void {
+        const ui = w.ui;
+        var buf: [64]u8 = undefined;
+        const name = title(what, &buf);
+        const plugin: ?*const Plugin.Entry = if (what == .item and what.item == .plugin) what.item.plugin else null;
+        if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(name, note, w.words))) return;
+        const y = w.next() orelse return;
+        const g = &ui.screen;
+        const x = w.left();
+        const picked = ui.browser.picked != null and std.meta.eql(ui.browser.picked.?, what);
+        if (picked) g.rect(w.area.x, y, w.area.w, line - 1, style.edge);
+        g.rect(x + 2, y + 3, 3, line - 7, colorOf(what));
+        var right = w.area.x + w.area.w - 8;
+        if (plugin) |e| {
+            const format = std.meta.activeTag(e.id).name();
+            right -= Screen.measure(.small, format, 0);
+            g.text(.small, right, y + 3, 0x5a6176, format);
+            right -= 8;
+        }
+        const room = right - x - 12;
+        g.text(.body, x + 14, y + 2, if (picked) style.bright else 0xc3c8d8, style.fit(name, style.body(room)));
+        if (w.words.len > 0) {
+            const rest = room - Screen.measure(.body, name, 0) - 8;
+            const said = style.fit(note, style.small(rest));
+            if (rest > 24) g.text(.small, right - Screen.measure(.small, said, 0), y + 3, style.dim, said);
+        }
+        ui.hit(w.area.x, y, w.area.w, line, .{ .pick = what });
+    }
+    fn folder(w: *Walk, f: *Files.Folder) void {
+        if (!w.fold(.{ .folder = f }, f.name, f.open)) return;
+        w.depth += 1;
+        defer w.depth -= 1;
+        for (f.folders) |x| w.folder(x);
+        for (f.files) |x| w.item(.{ .file = x }, f.name);
+        if (w.words.len == 0 and f.known and f.folders.len + f.files.len == 0) if (w.next()) |y| w.ui.screen.text(.small, w.left() + 14, y + 3, style.dim, "No sounds here");
+    }
+    fn shelf(w: *Walk, x: Shelf) void {
+        const b = &w.ui.browser;
+        if (!w.fold(.{ .shelf = x }, x.name(), b.open.contains(x))) return;
+        w.depth += 1;
+        defer w.depth -= 1;
+        for (std.enums.values(Shelf)) |y| if (y.above() == x) w.shelf(y);
+        for (std.enums.values(Module.Kind)) |k| if (shelfOf(k) == x) w.item(.{ .item = .{ .kind = k } }, x.name());
+        switch (x) {
+            // Each oscillator, ready to play.
+            .instruments => for (std.enums.values(Module.Kind)) |k| if (Module.oscillates(k)) w.item(.{ .item = .{ .voice = k } }, x.name()),
+            .plugins => {
+                const all = b.plugins.all.items;
+                var i: usize = 0;
+                while (i < all.len) {
+                    const maker = all[i].maker.text();
+                    var end = i + 1;
+                    while (end < all.len and std.ascii.eqlIgnoreCase(all[end].maker.text(), maker)) end += 1;
+                    const key = makerKey(maker);
+                    if (w.fold(.{ .maker = key }, if (maker.len > 0) maker else "Unknown", b.makers.contains(key))) {
+                        w.depth += 1;
+                        for (all[i..end]) |e| w.item(.{ .item = .{ .plugin = e } }, maker);
+                        w.depth -= 1;
+                    }
+                    i = end;
+                }
+                if (b.plugins.progress()) |p| if (w.next()) |y| {
+                    var buf: [64]u8 = undefined;
+                    w.ui.screen.text(.small, w.left() + 14, y + 3, style.cv, style.print(&buf, "Looking at {d} of {d} new ones", .{ @min(p[0] + 1, p[1]), p[1] }));
+                };
+            },
+            .sounds => {
+                for (b.files.places.items) |f| w.folder(f);
+                if (w.words.len == 0) if (w.next()) |y| {
+                    w.ui.screen.text(.body, w.left() + 14, y + 2, style.teal, "+ Add a folder");
+                    w.ui.hit(w.area.x, y, w.area.w, line, .add_folder);
+                };
+            },
+            else => {},
+        }
+    }
+};
+/// Every word is somewhere in the name or in where it is.
+fn matches(name: []const u8, note: []const u8, search: []const u8) bool {
+    var words = std.mem.tokenizeScalar(u8, search, ' ');
+    while (words.next()) |x| if (std.ascii.findIgnoreCase(name, x) == null and std.ascii.findIgnoreCase(note, x) == null) return false;
+    return true;
+}
+pub fn draw(ui: *Ui) void {
+    const g = &ui.screen;
+    const b = &ui.browser;
+    const a = ui.areas().side;
+    g.rect(a.x, a.y, a.w, a.h, style.deep);
+    g.rect(a.x + a.w - 1, a.y, 1, a.h, style.edge);
+    // What to look for, and whether sounds are played.
+    const typing = ui.typing == .search;
+    g.rect(a.x + 8, a.y + 6, a.w - 50, 22, style.back);
+    g.frame(a.x + 8, a.y + 6, a.w - 50, 22, if (typing) style.teal else style.edge);
+    var buf: [40]u8 = undefined;
+    const words = b.text();
+    g.text(.body, a.x + 14, a.y + 10, if (words.len > 0 or typing) style.bright else style.dim, if (typing) style.print(&buf, "{s}_", .{words}) else if (words.len > 0) words else "Search");
+    ui.hit(a.x + 8, a.y + 6, a.w - 50, 22, .search);
+    if (words.len > 0) {
+        g.center(.body, a.x + a.w - 52, a.y + 17, style.dim, "×", 0);
+        ui.hit(a.x + a.w - 62, a.y + 6, 20, 22, .forget);
+    }
+    ui.small(a.x + a.w - 36, a.y + 6, 28, 22, "▶", style.teal, b.hear, .hear_files);
+    const list = Area{ .x = a.x, .y = a.y + 34, .w = a.w - 1, .h = a.h - 34 };
+    b.top = std.math.clamp(b.top, 0, @max(0, b.tall - list.h));
+    ui.within(list);
+    defer ui.whole();
+    var w = Walk{ .ui = ui, .area = list, .y = list.y - b.top, .words = std.mem.trim(u8, words, " ") };
+    for (std.enums.values(Shelf)) |x| if (x.above() == null) w.shelf(x);
+    b.tall = w.y + b.top - list.y;
+    if (w.words.len > 0 and b.tall == 0) g.text(.body, list.x + 14, list.y + 4, style.dim, "Nothing is called that");
+    if (b.tall > list.h) {
+        const long = @max(20, @divTrunc(list.h * list.h, b.tall));
+        g.rect(list.x + list.w - 4, list.y + @divTrunc((list.h - long) * b.top, @max(1, b.tall - list.h)), 3, long, style.edge);
+    }
+}

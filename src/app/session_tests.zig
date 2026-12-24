@@ -1,0 +1,564 @@
+const std = @import("std");
+const sig = @import("../rack/signal.zig");
+const Session = @import("session.zig");
+const Project = @import("project.zig");
+const Module = @import("../rack/module.zig");
+const Patch = @import("../rack/patch.zig");
+const Track = @import("../rack/track.zig");
+const Tape = Module.Tape;
+const Pair = sig.Pair;
+const alloc = std.testing.allocator;
+const equal = std.testing.expectEqual;
+const expect = std.testing.expect;
+
+fn energy(s: *Session, seconds: f32) f32 {
+    var buf: [512]Pair = undefined;
+    var sum: f32 = 0;
+    for (0..@intFromFloat(seconds * 48000 / 512)) |_| {
+        s.engine.render(&buf);
+        for (buf) |x| sum += @reduce(.Add, x * x);
+    }
+    return sum;
+}
+/// The same cables, in whatever order.
+fn same(a: []const Patch.Cable, b: []const Patch.Cable) !void {
+    errdefer std.debug.print("{any}\n{any}\n", .{ a, b });
+    try equal(a.len, b.len);
+    for (a) |x| for (b) |y| {
+        if (std.meta.eql(x, y)) break;
+    } else return error.NoCable;
+}
+fn kinds(s: *const Session, ids: []const u32, want: []const Module.Kind) !void {
+    try equal(want.len, ids.len);
+    for (want, ids) |k, id| try equal(k, s.patch.find(id).?.kind);
+}
+fn wave(hz: f32, seconds: f32) !*Tape.Sound {
+    const x = try alloc.alloc(Pair, @intFromFloat(48000 * seconds));
+    for (x, 0..) |*y, i| y.* = sig.both(0.5 * @sin(@as(f32, @floatFromInt(i % 48000)) * hz * 2 * std.math.pi / 48000));
+    return .init(alloc, "/nowhere/wave.wav", 48000, x);
+}
+
+test "MIDI devices stand behind a track, move, and leave no gap" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const before = try alloc.dupe(Patch.Cable, s.patch.cables.items);
+    defer alloc.free(before);
+    var room: [Session.longest]u32 = undefined;
+    const arp = (try s.load(0, .{ .kind = .arpeggiator }, null)).id;
+    const scale = (try s.load(0, .{ .kind = .scale }, null)).id;
+    const chord = (try s.load(0, .{ .kind = .chord }, arp)).id;
+    try kinds(s, s.devices(0, &room), &.{ .chord, .arpeggiator, .scale });
+    // Every lane goes on to where it went.
+    for (before) |c| if (c.from == s.strip().module.id) {
+        for (s.patch.cables.items) |d| {
+            if (d.from == scale and d.output == c.output and d.to == c.to) break;
+        } else return error.NoCable;
+    };
+    try s.moveEffect(chord, 0, null);
+    try kinds(s, s.devices(0, &room), &.{ .arpeggiator, .scale, .chord });
+    try s.moveEffect(chord, 0, scale);
+    try kinds(s, s.devices(0, &room), &.{ .arpeggiator, .chord, .scale });
+    s.toggle();
+    try expect(energy(s, 1) > 1);
+    try s.addStrip(.synth);
+    try s.moveEffect(arp, 1, null);
+    try kinds(s, s.devices(0, &room), &.{ .chord, .scale });
+    try kinds(s, s.devices(1, &room), &.{.arpeggiator});
+    try equal(1, s.stripOf(arp));
+    try s.removeStrip(1);
+    try expect(s.patch.find(arp) == null);
+    for ([_]u32{ scale, chord }) |id| try s.removeModule(id);
+    try same(before, s.patch.cables.items);
+    // They need notes.
+    const audio = try s.addTrack(.audio);
+    try std.testing.expectError(error.NeedsMidi, s.load(audio, .{ .kind = .chord }, null));
+    try std.testing.expectError(error.NeedsMidi, s.load(audio, .{ .voice = .fm }, null));
+    try std.testing.expectError(error.NeedsMidi, s.load(s.strips.items.len, .{ .kind = .sh101 }, null));
+}
+test "an instrument takes the place of the one before, and its clips follow" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    try equal(1, i);
+    var room: [Session.longest]u32 = undefined;
+    var buf: [104]u8 = undefined;
+    try equal(0, s.instrument(i, &room).len);
+    try std.testing.expectEqualStrings("2 MIDI", s.title(i, &buf));
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.toggleSequencer();
+    s.launch(s.open);
+    s.stop(0);
+    // Nothing plays its notes yet.
+    try expect(energy(s, 0.5) < 100);
+    const modules = s.patch.modules.items.len;
+    _ = try s.load(i, .{ .kind = .velocity }, null);
+    _ = try s.load(i, .{ .kind = .chorus }, null);
+    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .kind = .sh101 } }) |item| {
+        const m = try s.load(i, item, null);
+        const pads: usize = if (m.kind == .drums) 16 else 0;
+        const parts: usize = if (item == .voice) 5 else 1;
+        try equal(parts, s.instrument(i, &room).len);
+        try equal(modules + 2 + parts + pads, s.patch.modules.items.len);
+        try kinds(s, s.devices(i, &room), &.{.velocity});
+        try kinds(s, s.chain(i, &room), &.{.chorus});
+        try equal(@as(u4, if (m.kind == .drums or m.kind == .vampyre) 0b0111 else if (m.kind == .grain) 0 else 0b1000), s.slot().?.clip.silent);
+        s.engine.playing.store(false, .release);
+        _ = energy(s, 0.2);
+        s.toggle();
+        errdefer std.debug.print("{t}\n", .{m.kind});
+        try expect(energy(s, 0.6) > 0.5);
+    }
+    try std.testing.expectEqualStrings("2 SH-101", s.title(i, &buf));
+    for (s.patch.modules.items) |m| if (s.stripOf(m.id) == i and !s.fixed(m.id)) {
+        try s.removeModule(m.id);
+        break;
+    };
+    s.strips.items[i].name = .from("Bass");
+    try std.testing.expectEqualStrings("Bass", s.title(i, &buf));
+}
+test "what something else listens to stays when the instrument goes" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    try s.addStrip(.synth);
+    var room: [Session.longest]u32 = undefined;
+    const osc = for (s.instrument(1, &room)) |id| {
+        if (s.patch.find(id).?.kind == .wavetable) break s.patch.find(id).?;
+    } else return error.NoOscillator;
+    const mix = for (s.patch.modules.items) |m| {
+        if (m.kind == .mix) break m;
+    } else unreachable;
+    try s.connect(.{ .from = osc.id, .output = 0, .to = mix.id, .input = 0 });
+    _ = try s.load(1, .{ .kind = .sh101 }, null);
+    try expect(s.patch.find(osc.id) == osc);
+    try kinds(s, s.instrument(1, &room), &.{.sh101});
+    // The patch of the first track goes as a whole, with its loop.
+    _ = try s.load(0, .{ .kind = .grain }, null);
+    try kinds(s, s.instrument(0, &room), &.{.grain});
+}
+test "returns hear what is sent to them, and the master has effects of its own" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const back = try s.addTrack(.back);
+    try equal(1, back);
+    var buf: [104]u8 = undefined;
+    try std.testing.expectEqualStrings("A Return", s.title(back, &buf));
+    // Tracks come before the returns, and are wired to all of them.
+    const i = try s.addTrack(.midi);
+    try equal(1, i);
+    try equal(.back, s.strips.items[2].sort());
+    _ = try s.load(i, .{ .kind = .sh101 }, null);
+    var room: [Session.longest]u32 = undefined;
+    _ = try s.load(2, .{ .kind = .echo }, null);
+    try kinds(s, s.chain(2, &room), &.{.echo});
+    const third = try s.addTrack(.audio);
+    try equal(2, third);
+    const last = s.strips.items.len;
+    _ = try s.load(last, .{ .kind = .limiter }, null);
+    _ = try s.load(last, .{ .kind = .eq3 }, s.chain(last, &room)[0]);
+    try kinds(s, s.chain(last, &room), &.{ .eq3, .limiter });
+    // A track that comes later joins before them.
+    _ = try s.addTrack(.midi);
+    for (s.strips.items) |x| {
+        const to = for (s.patch.cables.items) |c| {
+            if (c.from == x.channel.id and c.output == 0) break c.to;
+        } else return error.NoCable;
+        try equal(.eq3, s.patch.find(to).?.kind);
+    }
+    const loud = struct {
+        fn f(x: *Session, k: usize) f32 {
+            var sum: f32 = 0;
+            for (0..100) |_| {
+                _ = energy(x, 0.011);
+                sum += @as(f32, @bitCast(x.strips.items[k].channel.level.load(.monotonic)));
+            }
+            return sum;
+        }
+    }.f;
+    s.toggle();
+    try equal(0, loud(s, 4));
+    s.strips.items[0].channel.set(Module.first_send, 100);
+    try expect(loud(s, 4) > 1);
+    // Solo leaves the returns alone.
+    s.strips.items[1].channel.set(3, 1);
+    s.balance();
+    try equal(0, s.strips.items[4].channel.get(4));
+    try equal(1, s.strips.items[0].channel.get(4));
+    for (1..Module.sends) |_| _ = try s.addTrack(.back);
+    try std.testing.expectError(error.TooManyReturns, s.addTrack(.back));
+    try s.removeStrip(4);
+    try equal(0, s.strips.items[try s.addTrack(.back)].send);
+    // Everything but the last track may go.
+    while (s.strips.items.len > 1) try s.removeStrip(if (s.strips.items[0].sort() == .midi and s.strips.items[1].sort() != .back) 1 else s.strips.items.len - 1);
+    _ = try s.addTrack(.back);
+    try std.testing.expectError(error.LastTrack, s.removeStrip(0));
+}
+test "a sound becomes a clip, plays with the song and is saved by its place" {
+    const io = std.testing.io;
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.stop(0);
+    s.engine.tempo.store(120, .monotonic);
+    const i = try s.addTrack(.audio);
+    try s.addSound(.{ .strip = i, .scene = 2 }, try wave(300, 4));
+    const c = s.sound().?;
+    try expect(s.slot() == null and c.loop and c.warp == .beats and c.tempo == 12000);
+    try equal(32, c.steps);
+    try std.testing.expectError(error.NeedsAudio, s.addSound(.{ .strip = 0, .scene = 0 }, try wave(300, 1)));
+    try std.testing.expectError(error.NeedsSound, s.newClip(.{ .strip = i, .scene = 3 }));
+    try std.testing.expectError(error.NeedsMidi, s.moveClip(s.open, .{ .strip = 0, .scene = 5 }));
+    s.launch(s.open);
+    try expect(energy(s, 0.5) > 100);
+    try expect(!s.waits(i));
+    try std.testing.expectApproxEqAbs(960, s.progress(s.open).?, 30);
+    // A hit takes its place and plays once, at the next bar.
+    try s.addSound(s.open, try wave(300, 0.25));
+    try expect(s.waits(i) and !s.sound().?.loop and s.sound().?.warp == .off);
+    try equal(4, s.sound().?.steps);
+    try expect(energy(s, 1.4) > 100);
+    _ = energy(s, 1.2);
+    try expect(!s.waits(i) and s.progress(s.open) == null);
+    try expect(energy(s, 0.5) < 0.001);
+    try s.copyClip();
+    try equal(3, s.open.scene);
+    try s.moveClip(s.open, .{ .strip = i, .scene = 9 });
+    s.setLength(77);
+    try equal(77, s.sound().?.steps);
+    s.removeClip();
+
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var file: [44 + 4000 * 4]u8 = undefined;
+    @import("sound.zig").wav(&file, 48000, 4000);
+    try tmp.dir.writeFile(io, .{ .sub_path = "one.wav", .data = &file });
+    const folder = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer alloc.free(folder);
+    const path = try std.fs.path.join(alloc, &.{ folder, "one.wav" });
+    defer alloc.free(path);
+    for ([_]usize{ 0, 1 }) |k| try s.addSound(.{ .strip = i, .scene = k }, try @import("sound.zig").open(alloc, path));
+    s.sound().?.* = .{ .id = s.sound().?.id, .sound = s.sound().?.sound, .from = 100, .steps = 9, .loop = false, .warp = .tones, .tempo = 9950, .gain = -7, .transpose = 5, .cents = -20, .reverse = true };
+    s.at(s.open).?.name = .from("Mine");
+    s.strips.items[i].name = .from("Loops");
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const t = try Project.read(alloc, 48000, text);
+    defer t.destroy();
+    const again = try Project.write(alloc, t);
+    defer alloc.free(again);
+    const u = try Project.read(alloc, 48000, again);
+    defer u.destroy();
+    const third = try Project.write(alloc, u);
+    defer alloc.free(third);
+    try std.testing.expectEqualStrings(again, third);
+    const y = t.at(.{ .strip = i, .scene = 1 }).?;
+    try std.testing.expectEqualStrings("Mine", y.name.text());
+    try std.testing.expectEqualStrings("Loops", t.strips.items[i].name.text());
+    var want = s.sound().?.*;
+    want.sound = y.body.sound.sound;
+    want.id = y.id();
+    want.version = y.body.sound.version;
+    try equal(want, y.body.sound);
+    // Both clips share the file, and the one that never was a file is missing.
+    try equal(y.body.sound.sound.?, t.at(.{ .strip = i, .scene = 0 }).?.body.sound.sound.?);
+    const gone = t.at(.{ .strip = i, .scene = 2 }).?.body.sound.sound.?;
+    try equal(0, gone.frames.len);
+    try std.testing.expectEqualStrings("/nowhere/wave.wav", gone.path);
+}
+test "a copy of a track sounds the same" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    _ = try s.addTrack(.back);
+    _ = try s.load(0, .{ .kind = .arpeggiator }, null);
+    _ = try s.load(0, .{ .kind = .eq8 }, null);
+    s.strips.items[0].channel.set(0, 33);
+    const count = s.patch.modules.items.len;
+    try Project.copyTrack(alloc, s, 0);
+    try equal(3, s.strips.items.len);
+    // All but the output and the return.
+    try equal(2 * (count - 2) + 2, s.patch.modules.items.len);
+    try equal(33, s.strips.items[1].channel.get(0));
+    var room: [Session.longest]u32 = undefined;
+    var more: [Session.longest]u32 = undefined;
+    try equal(s.instrument(0, &room).len, s.instrument(1, &more).len);
+    try kinds(s, s.devices(1, &room), &.{.arpeggiator});
+    try kinds(s, s.chain(1, &room), &.{.eq8});
+    const a = s.strips.items[0].clips[0].?.body.notes;
+    const b = s.strips.items[1].clips[0].?.body.notes;
+    try expect(a.seed == b.seed and a.clip.id != b.clip.id);
+    // Playing one or the other makes no difference.
+    var outs: [2][24000]Pair = undefined;
+    for (&outs, 0..) |*out, i| {
+        s.stop(1 - i);
+        s.launch(.{ .strip = i, .scene = 0 });
+        var k: usize = 0;
+        while (k < out.len) : (k += 500) s.engine.render(out[k..][0..500]);
+        s.engine.playing.store(false, .release);
+        _ = energy(s, 1.2);
+    }
+    var sums = [2]f32{ 0, 0 };
+    for (&sums, &outs) |*sum, *out| for (out) |x| {
+        sum.* += @reduce(.Add, x * x);
+    };
+    try expect(sums[0] > 1);
+    try std.testing.expectApproxEqRel(sums[0], sums[1], 0.35);
+    const audio = try s.addTrack(.audio);
+    try s.addSound(.{ .strip = audio, .scene = 0 }, try wave(200, 2));
+    _ = try s.load(audio, .{ .kind = .chorus }, null);
+    try Project.copyTrack(alloc, s, audio);
+    try kinds(s, s.chain(audio + 1, &room), &.{.chorus});
+    try equal(1, s.chain(audio, &room).len);
+    try expect(s.strips.items[audio + 1].clips[0].?.body.sound.sound == s.strips.items[audio].clips[0].?.body.sound.sound);
+    try std.testing.expectError(error.NoCopy, Project.copyTrack(alloc, s, s.strips.items.len - 1));
+}
+test "tracks change places, and the open one stays open" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    for (0..3) |_| _ = try s.addTrack(.midi);
+    _ = try s.addTrack(.back);
+    var names: [5]u32 = undefined;
+    for (&names, s.strips.items) |*n, x| n.* = x.module.id;
+    for ([_][3]usize{ .{ 0, 2, 0 }, .{ 3, 1, 2 }, .{ 2, 2, 1 }, .{ 0, 3, 3 } }) |m| {
+        s.open.strip = m[2];
+        const open = s.strip().module;
+        s.moveStrip(m[0], m[1]);
+        try equal(open, s.strip().module);
+    }
+    s.moveStrip(0, 4);
+    try equal(names[4], s.strips.items[4].module.id);
+}
+test "whatever is put on tracks, moved and taken away, the rack stays whole" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var random = std.Random.DefaultPrng.init(17);
+    const r = random.random();
+    var buf: [256]Pair = undefined;
+    var room: [Session.longest]u32 = undefined;
+    for (0..400) |n| {
+        const many = s.strips.items.len;
+        const i = r.uintLessThan(usize, many + 1);
+        const midi = i < many and s.strips.items[i].sort() == .midi;
+        const list = if (midi and r.boolean()) s.devices(i, &room) else s.chain(i, &room);
+        const other = if (list.len > 0) list[r.uintLessThan(usize, list.len)] else null;
+        switch (r.uintLessThan(u32, 12)) {
+            0, 1, 2 => {
+                const kind = r.enumValue(Module.Kind);
+                const role = (Session.Item{ .kind = kind }).role();
+                if (role == .part or kind == .plugin) continue;
+                const m = s.load(i, .{ .kind = kind }, if (r.boolean()) other else null) catch |e| {
+                    try expect(e == error.NeedsMidi and !midi);
+                    continue;
+                };
+                if (role != .instrument) try equal(i, s.chainOf(m.id));
+            },
+            3 => if (midi) {
+                _ = try s.load(i, .{ .voice = .analog }, null);
+            },
+            4, 5, 6 => if (other) |id| {
+                const to = r.uintLessThan(usize, many + 1);
+                s.moveEffect(id, to, null) catch |e| {
+                    try expect(e == error.NeedsMidi);
+                    continue;
+                };
+                try equal(to, s.chainOf(id));
+            },
+            7, 8 => if (other) |id| try s.removeModule(id),
+            9 => if (many < 9) {
+                _ = s.addTrack(r.enumValue(Session.Kind)) catch |e| try expect(e == error.TooManyReturns);
+            },
+            10 => if (many > 3 and i < many) s.removeStrip(i) catch |e| try expect(e == error.LastTrack),
+            else => if (i < many and s.patch.modules.items.len < 300) Project.copyTrack(alloc, s, i) catch |e| try expect(e == error.NoCopy or e == error.TooManyTracks),
+        }
+        for (s.strips.items, 0..) |*x, k| {
+            // Every track still leads to the output.
+            var set = std.StaticBitSet(4096).empty;
+            set.set(x.channel.id % 4096);
+            var grows = true;
+            while (grows) {
+                grows = false;
+                for (s.patch.cables.items) |c| if (set.isSet(c.from % 4096) and !set.isSet(c.to % 4096)) {
+                    set.set(c.to % 4096);
+                    grows = true;
+                };
+            }
+            if (s.patch.last_id < 4096) try expect(set.isSet(s.out.id % 4096));
+            if (x.sort() == .back) try expect(k + 1 == s.strips.items.len or s.strips.items[k + 1].sort() == .back);
+        }
+        if (n % 4 == 0) s.engine.render(&buf);
+        if (n % 40 == 0) s.toggle();
+        s.engine.collect();
+    }
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const t = try Project.read(alloc, 48000, text);
+    defer t.destroy();
+    try equal(s.patch.cables.items.len, t.patch.cables.items.len);
+}
+
+test "every gesture can be taken back and done again" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    try s.history.mark(s);
+    try expect(!try s.history.undo(s) and !try s.history.redo(s));
+    var random = std.Random.DefaultPrng.init(23);
+    const r = random.random();
+    var texts: std.ArrayList([]u8) = .empty;
+    defer {
+        for (texts.items) |t| alloc.free(t);
+        texts.deinit(alloc);
+    }
+    try texts.append(alloc, try Project.write(alloc, s));
+    var room: [Session.longest]u32 = undefined;
+    var buf: [256]Pair = undefined;
+    const Do = struct {
+        /// What is open and what plays is not part of the history.
+        fn matches(x: *Session, want: []const u8) !void {
+            const text = try Project.write(alloc, x);
+            defer alloc.free(text);
+            const a = std.mem.find(u8, want, "\"output\"").?;
+            const b = std.mem.find(u8, text, "\"output\"").?;
+            var i = a;
+            var k = b;
+            while (i < want.len and k < text.len) {
+                const word = "\"launched\":";
+                if (std.mem.startsWith(u8, want[i..], word) and std.mem.startsWith(u8, text[k..], word)) {
+                    i = std.mem.findScalarPos(u8, want, i, ',').?;
+                    k = std.mem.findScalarPos(u8, text, k, ',').?;
+                }
+                try equal(want[i], text[k]);
+                i += 1;
+                k += 1;
+            }
+            try expect(i == want.len and k == text.len);
+        }
+    };
+    for (0..260) |n| {
+        const many = s.strips.items.len;
+        const i = r.uintLessThan(usize, many);
+        const spot = Session.Spot{ .strip = i, .scene = r.uintLessThan(usize, 4) };
+        const all = s.chain(i, &room);
+        switch (r.uintLessThan(u32, 15)) {
+            0 => _ = s.load(i, .{ .kind = ([_]Module.Kind{ .echo, .eq8, .arpeggiator, .chord, .sh101, .drums, .wolf16, .lfo })[r.uintLessThan(usize, 8)] }, null) catch {},
+            1 => _ = s.load(i, .{ .voice = .analog }, null) catch {},
+            2 => if (all.len > 0) try s.removeModule(all[0]),
+            3 => if (all.len > 0) try s.moveEffect(all[0], r.uintLessThan(usize, many + 1), null),
+            4 => if (many < 7) {
+                _ = s.addTrack(r.enumValue(Session.Kind)) catch {};
+            },
+            5 => s.removeStrip(i) catch {},
+            6 => s.newClip(spot) catch {},
+            7 => if (s.strips.items[i].sort() == .audio) try s.addSound(spot, try wave(100, 0.1)),
+            8 => {
+                s.open = spot;
+                if (s.slot()) |c| {
+                    _ = c.clip.add(.{ .start = r.uintLessThan(u32, 3000), .length = 100, .lane = 0, .pitch = 60, .velocity = 90 });
+                    s.commit();
+                }
+            },
+            9 => {
+                s.open = spot;
+                s.nextStyle(1);
+                s.setLength(r.intRangeAtMost(i32, 1, 40));
+            },
+            10 => {
+                s.open = spot;
+                s.removeClip();
+            },
+            11 => s.moveClip(spot, .{ .strip = r.uintLessThan(usize, many), .scene = r.uintLessThan(usize, 4) }) catch {},
+            12 => s.launch(spot),
+            13 => {
+                const m = s.patch.modules.items[r.uintLessThan(usize, s.patch.modules.items.len)];
+                if (m.params.len > 0) m.set(0, r.intRangeAtMost(i32, 0, 5));
+                if (m.switches()) m.off.store(r.boolean(), .monotonic);
+            },
+            else => {
+                s.moveStrip(i, r.uintLessThan(usize, many));
+                s.engine.tempo.store(r.intRangeAtMost(u32, 60, 180), .monotonic);
+            },
+        }
+        s.engine.render(&buf);
+        const before = s.history.states.items[s.history.now];
+        try s.history.mark(s);
+        const now = s.history.now;
+        if (s.history.states.items[now] != before) {
+            // Something new takes the place of all that was taken back.
+            while (texts.items.len > now) alloc.free(texts.pop().?);
+            try texts.append(alloc, try Project.write(alloc, s));
+        }
+        try equal(texts.items.len, s.history.states.items.len);
+        try Do.matches(s, texts.items[now]);
+        // A few steps back and forth on the way.
+        if (n % 10 == 9) {
+            const back = r.intRangeAtMost(usize, 1, 8);
+            var gone: usize = 0;
+            for (0..back) |_| gone += @intFromBool(try s.history.undo(s));
+            s.engine.render(&buf);
+            try equal(@min(back, now), gone);
+            try Do.matches(s, texts.items[now - gone]);
+            const forth = r.uintAtMost(usize, gone);
+            for (0..forth) |_| try expect(try s.history.redo(s));
+            s.engine.render(&buf);
+            try Do.matches(s, texts.items[now - gone + forth]);
+        }
+        s.engine.collect();
+    }
+    // All the way.
+    var i = s.history.now;
+    while (try s.history.undo(s)) {
+        i -= 1;
+        try Do.matches(s, texts.items[i]);
+        s.engine.render(&buf);
+    }
+    while (try s.history.redo(s)) {
+        i += 1;
+        try Do.matches(s, texts.items[i]);
+    }
+    try equal(texts.items.len - 1, i);
+}
+test "a clip that plays goes on after it has moved on its track, whatever is open" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    try s.newClip(.{ .strip = 0, .scene = 0 });
+    try s.newClip(.{ .strip = i, .scene = 1 });
+    s.launch(.{ .strip = i, .scene = 1 });
+    s.show(.{ .strip = 0, .scene = 0 });
+    const own = s.strips.items[0].launched;
+    try s.moveClip(.{ .strip = i, .scene = 1 }, .{ .strip = i, .scene = 3 });
+    try equal(3, s.strips.items[i].launched);
+    try equal(own, s.strips.items[0].launched);
+    try expect(s.waits(i));
+}
+test "a synth that comes back while its track plays holds no old notes" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.stop(0);
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .kind = .sh101 }, null);
+    try s.history.mark(s);
+    // A key goes down. Then the synth goes, the key goes up, and the synth comes back.
+    var buf: [512]Pair = undefined;
+    s.engine.render(&buf);
+    _ = s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 60, .velocity = 100 });
+    try expect(energy(s, 0.3) > 1);
+    var room: [Session.longest]u32 = undefined;
+    try s.removeModule(s.instrument(i, &room)[0]);
+    s.engine.render(&buf);
+    _ = s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 60, .velocity = 0 });
+    s.engine.render(&buf);
+    try expect(try s.history.undo(s));
+    _ = energy(s, 4);
+    try expect(energy(s, 0.5) < 0.001);
+    // The same for a whole track, whose song went on without it.
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.toggleSequencer();
+    s.launch(s.open);
+    _ = energy(s, 2);
+    try s.history.mark(s);
+    const module = s.strip().module;
+    try s.removeStrip(i);
+    _ = energy(s, 4);
+    try expect(try s.history.undo(s));
+    s.engine.render(&buf);
+    const t = module.state.track;
+    try equal(module, s.strips.items[i].module);
+    try expect(t.current.load(.monotonic) == 0 and t.total == 0);
+}

@@ -202,6 +202,45 @@ fn vowel(f: *Filter, p: *const Params, x: f32, cut: f32, rate: f32) f32 {
     }
     return safe(out * 0.45);
 }
+/// The feedback from which on ladders of three and of four stages sound by
+/// themselves, for cutoffs from 0 up to the highest one. It comes half a frame
+/// late, so less of it is enough when the cutoff is high.
+var limits: [2][65]f32 = undefined;
+var known = std.atomic.Value(bool).init(false);
+const highest = 0.43;
+/// Main thread, before a filter is made.
+pub fn prepare() void {
+    if (known.load(.acquire)) return;
+    for (&limits, [_]f64{ 3, 4 }) |*list, poles| for (list, 0..) |*y, i| {
+        const g = @tan(std.math.pi * highest * @max(0.001, @as(f64, @floatFromInt(i)) / 64));
+        // The frequency at which all of it together turns by half a cycle.
+        var low: f64 = 0;
+        var high: f64 = std.math.pi;
+        for (0..50) |_| {
+            const w = (low + high) / 2;
+            if (poles * std.math.atan(@tan(w / 2) / g) + w / 2 < std.math.pi) low = w else high = w;
+        }
+        const t = @tan(low / 2) / g;
+        y.* = @floatCast(@cos(low / 2) * std.math.pow(f64, 1 + t * t, poles / 2));
+    };
+    known.store(true, .release);
+}
+/// The resonance from which on a ladder sounds by itself, if this is one. The
+/// stages of the original amplify quiet sounds as soon as they saturate, which
+/// brings it down from the end of the knob to 5 % of it.
+pub fn whistles(p: *const Params, cutoff: f32, rate: f32) ?f32 {
+    const list = switch (p.mode) {
+        .ladder18 => &limits[0],
+        .ladder24 => &limits[1],
+        else => return null,
+    };
+    const at = m.clamp(cutoff / (rate * m.fl(p.over) * highest), 0, 1) * 64;
+    const i: usize = @intFromFloat(@min(63, at));
+    return m.lerp(list[i], list[i + 1], at - m.fl(i)) / (3.85 * amplifies(p.saturation) * std.math.pow(f32, amplifies(p.saturation * 0.45), if (p.mode == .ladder18) 2 else 3));
+}
+fn amplifies(amount: f32) f32 {
+    return if (amount <= 0.0001) 1 else (1 + amount * 5) / m.tanh(1 + amount * 5);
+}
 fn ladder(f: *Filter, p: *const Params, x: f32, cut: f32, rate: f32) f32 {
     const poles: usize = switch (p.mode) {
         .ladder12 => 2,

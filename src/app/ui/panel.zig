@@ -1,0 +1,205 @@
+//! The knobs, choices and pads of one module. The rack and the device view
+//! show the same ones.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Recorder = @import("../recorder.zig");
+const Module = @import("../../rack/module.zig");
+const Drum = @import("../../rack/drum.zig");
+const drums = @import("drums");
+const style = @import("style.zig");
+const Plugin = Module.Plugin;
+const fit = style.fit;
+
+/// A knob takes one unit, and a choice two. This many points each.
+pub const unit = 50;
+pub const line = 54;
+/// The picture of a sample below the knobs.
+pub const sample = 44;
+pub const Cell = struct { x: i32, row: i32, index: usize };
+
+/// Pads, the settings of the one that is chosen, and those of its synth.
+pub const pads = struct {
+    const step = 50;
+    const h = 27;
+    const controls = 4 * step + 8;
+    pub const synth = controls + 3 * unit + 8;
+    /// Wide enough for the synth with the most knobs.
+    pub const w = synth + 14 * unit + 8;
+    pub const tall = 2 * line + sample;
+    fn at(x: i32, y: i32, i: usize) [2]i32 {
+        const k: i32 = @intCast(i);
+        // The kick is at the bottom left, as on hardware.
+        return .{ x + 1 + @mod(k, 4) * step, y + (3 - @divTrunc(k, 4)) * h };
+    }
+};
+/// Lays the settings out in so many lines, and returns how many units they take.
+pub fn arrange(params: []const Module.Param, lines: i32, cells: *[128]Cell) struct { []const Cell, i32 } {
+    var total: i32 = 0;
+    for (params) |*p| if (!p.hidden) {
+        total += units(p);
+    };
+    var across = @divTrunc(total + lines - 1, lines);
+    while (true) : (across += 1) {
+        var n: usize = 0;
+        var x: i32 = 0;
+        var row: i32 = 0;
+        for (params, 0..) |*p, i| {
+            if (p.hidden) continue;
+            if (x + units(p) > across) {
+                x = 0;
+                row += 1;
+            }
+            cells[n] = .{ .x = x, .row = row, .index = i };
+            n += 1;
+            x += units(p);
+        }
+        if (row < lines) return .{ cells[0..n], across };
+    }
+}
+fn units(p: *const Module.Param) i32 {
+    return if (p.labels == null) 1 else 2;
+}
+/// How wide the controls of a module are.
+pub fn width(kind: Module.Kind, lines: i32) i32 {
+    if (kind == .drums) return pads.w;
+    var cells: [128]Cell = undefined;
+    const w = arrange(Module.describe(kind).params, lines, &cells)[1] * unit;
+    return if (kind == .wolf16) @max(w, 360) else w;
+}
+/// What an audio track records, whether it is heard, and how loud it is.
+pub fn input(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
+    const g = &ui.screen;
+    const strip = &s.strips.items[i];
+    var buf: [@import("../../rack/label.zig").room + 8]u8 = undefined;
+    choice(ui, x, y, "FROM", Recorder.sourceName(s, i, &buf));
+    for ([_]i32{ -1, 1 }, [_]i32{ x, x + unit }) |by, left| ui.hit(left, y, unit, 48, .{ .source = .{ .strip = i, .by = by } });
+    setting(ui, strip.module, 0, x, y + line);
+    ui.small(x + 4, y + 2 * line + 8, 44, 22, "● ARM", style.red, strip.armed, .{ .arm = i });
+    const loud: f32 = @bitCast(strip.module.state.tape.level.load(.monotonic));
+    const lit: i32 = @intFromFloat(@min(1, @sqrt(@max(0, loud))) * 44);
+    g.rect(x + 52, y + 2 * line + 16, 44, 6, style.back);
+    g.rect(x + 52, y + 2 * line + 16, lit, 6, if (loud > 0.98) style.red else style.teal);
+}
+/// Everything that can be turned on a module, from the top left corner.
+pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
+    if (m.kind == .drums) return drawPads(ui, s, m, x, y);
+    settings(ui, m, Module.describe(m.kind).params, x, y, lines);
+}
+fn settings(ui: *Ui, m: *const Module, params: []const Module.Param, x: i32, y: i32, lines: i32) void {
+    var cells: [128]Cell = undefined;
+    for (arrange(params, lines, &cells)[0]) |c| setting(ui, m, c.index, x + c.x * unit, y + c.row * line);
+}
+fn setting(ui: *Ui, m: *const Module, index: usize, x: i32, y: i32) void {
+    const p = &Module.describe(m.kind).params[index];
+    const v = m.get(index);
+    const what = Ui.Setting{ .id = m.id, .index = index };
+    if (p.labels) |labels| {
+        choice(ui, x, y, if (m.kind == .drums) "CHOKE" else p.name, labels[@intCast(v)]);
+        for ([_]i32{ -1, 1 }, [_]i32{ x, x + unit }) |by, left| ui.hit(left, y, unit, 48, .{ .choice = .{ .setting = what, .by = by } });
+        return;
+    }
+    const turning = ui.turns(what);
+    // While a knob turns, its value takes the place of its name.
+    var buf: [16]u8 = undefined;
+    const own: ?usize = if (m.kind == .plugin and index >= Plugin.first_knob) index - Plugin.first_knob else null;
+    const learning = own != null and m.state.plugin.learning == own;
+    const name = if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
+    const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else shown(p, v, &buf);
+    knob(ui, x + unit / 2, y, fit(says, 8), if (learning) style.cv else if (turning) style.bright else style.dim, if (p.min < 0) style.share(p, 0) else 0, style.share(p, v), style.colorFor(m));
+    ui.hit(x, y, unit, 50, .{ .knob = what });
+    // Its name asks for another parameter.
+    if (own != null and m.state.plugin.core != null) ui.hit(x, y, unit, 14, .{ .learn = what });
+}
+/// A name with a knob below. The caller says what it does.
+pub fn knob(ui: *Ui, x: i32, y: i32, name: []const u8, ink: u32, from: f32, value: f32, color: u32) void {
+    ui.screen.center(.small, x, y + 7, ink, name, 0);
+    ui.screen.knob(x, y + 31, true, from, value, style.edge, color);
+}
+/// A name above a word between two arrows. The caller says what they do.
+pub fn choice(ui: *Ui, x: i32, y: i32, name: []const u8, word: []const u8) void {
+    const g = &ui.screen;
+    g.center(.small, x + unit, y + 7, style.dim, name, 0);
+    g.rect(x + 4, y + 17, 2 * unit - 8, 22, style.deep);
+    g.frame(x + 4, y + 17, 2 * unit - 8, 22, style.edge);
+    g.center(.small, x + unit, y + 28, style.bright, fit(word, 11), 0);
+    g.center(.small, x + 10, y + 28, style.dim, "←", 0);
+    g.center(.small, x + 2 * unit - 10, y + 28, style.dim, "→", 0);
+}
+pub fn shown(p: *const Module.Param, v: i32, buf: *[16]u8) []const u8 {
+    if (p.digits == 0) return style.print(buf, "{d}", .{v});
+    const x = @as(f32, @floatFromInt(v)) / std.math.pow(f32, 10, @floatFromInt(p.digits));
+    return style.print(buf, "{d:.[1]}", .{ x, @as(usize, p.digits) });
+}
+/// A setting of a plug-in in its own words, or else in its own numbers.
+fn actual(p: *const Plugin, k: usize, position: i32, buf: *[16]u8) []const u8 {
+    const words = p.says(k, position);
+    if (words.len > 0) return style.print(buf, "{s}", .{fit(words.text(), 8)});
+    const v = p.shown(k, position) orelse return "";
+    const digits: usize = if (@abs(v) >= 1000) 0 else if (@abs(v) >= 100) 1 else 2;
+    return style.print(buf, "{d:.[1]}", .{ v, digits });
+}
+fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
+    const g = &ui.screen;
+    for (0..Drum.pads) |i| {
+        const at = pads.at(x, y, i);
+        const synth = s.patch.onPad(m.id, @intCast(i));
+        const loud: f32 = if (synth) |d| std.math.clamp(@as(f32, @bitCast(d.level.load(.monotonic))), 0, 1) else 0;
+        g.rect(at[0], at[1], pads.step - 4, pads.h - 4, @TypeOf(g.*).mix(if (synth == null) style.back else style.deep, style.drums, @intFromFloat(loud * 200), 255));
+        g.frame(at[0], at[1], pads.step - 4, pads.h - 4, if (i == m.chosen) style.bright else style.edge);
+        if (synth) |d| g.center(.small, at[0] + pads.step / 2 - 2, at[1] + 12, style.bright, fit(padName(d), 7), 0);
+        ui.hit(at[0], at[1], pads.step - 4, pads.h - 4, .{ .pad = .{ .id = m.id, .index = i } });
+    }
+    const chosen = s.patch.onPad(m.id, m.chosen);
+    const left = x + pads.controls - 4;
+    var buf: [16]u8 = undefined;
+    choice(ui, left, y, style.print(&buf, "PAD {d} · KEY {d}", .{ m.chosen + 1, m.chosen + Drum.first_key }), if (chosen) |c| drums.short(Module.synthOf(c.kind).?) else "EMPTY");
+    for ([_]i32{ -1, 1 }, [_]i32{ left, left + unit }) |by, side| ui.hit(side, y, unit, 48, .{ .synth = .{ .id = m.id, .by = by } });
+    setting(ui, m, Drum.level + m.chosen, left + 2 * unit, y);
+    setting(ui, m, Drum.choke + m.chosen, left, y + line);
+    setting(ui, m, Drum.side + m.chosen, left + 2 * unit, y + line);
+    g.rect(x + pads.synth - 9, y, 1, 104, style.edge);
+    const c = chosen orelse return;
+    // The pad already decides about the key.
+    const params = Module.describe(c.kind).params;
+    settings(ui, c, params[0 .. params.len - 1], x + pads.synth - 4, y, 2);
+    if (c.kind == .wolf16) drawSample(ui, c, x + pads.synth - 4, y + 2 * line + 2);
+}
+/// A sampler with a sound of its own is called after it.
+pub fn padName(m: *const Module) []const u8 {
+    if (Session.sampler(m)) |w| if (w.latest) |own| if (m.get(0) == @backingInt(drums.Wolf16.Source.own)) return own.name();
+    return drums.short(Module.synthOf(m.kind).?);
+}
+/// The sound of a sampler: a button to load one, its picture with the part that
+/// plays, and its name.
+pub fn drawSample(ui: *Ui, m: *const Module, x: i32, y: i32) void {
+    const g = &ui.screen;
+    const h = 34;
+    const w = Session.sampler(m).?;
+    ui.button(x, y + 4, 52, "LOAD", style.drums, false, .{ .sample = m.id });
+    const wave = x + 60;
+    const own = m.get(0) == @backingInt(drums.Wolf16.Source.own);
+    const sound = w.seen(@fromBackingInt(m.get(0))) orelse {
+        g.text(.small, wave, y + 11, style.dim, "Drop a sound file here");
+        return;
+    };
+    const n: i32 = sound.outline.len;
+    g.rect(wave, y, n, h, style.deep);
+    const a = m.get(2);
+    const b = m.get(3);
+    for (sound.outline, 0..) |v, i| {
+        const at: i32 = @intCast(i);
+        const tall = @max(1, @divTrunc(@as(i32, v) * h, 255));
+        const inside = at * 100 >= @min(a, b) * n and at * 100 <= @max(a, b) * n;
+        g.rect(wave + at, y + @divTrunc(h - tall, 2), 1, tall, if (inside) style.drums else style.edge);
+    }
+    ui.hit(wave, y, n, h, .{ .hear = m.id });
+    var buf: [32]u8 = undefined;
+    g.text(.small, wave + n + 8, y + 4, style.bright, fit(if (own) w.latest.?.name() else "Built in", 14));
+    g.text(.small, wave + n + 8, y + 18, style.dim, style.print(&buf, "{d:.2} s", .{@as(f32, @floatFromInt(sound.data.len)) / sound.rate}));
+}
+/// The dot that switches an effect off and on.
+pub fn power(ui: *Ui, x: i32, y: i32, off: bool) void {
+    ui.screen.disc(@floatFromInt(x * 2), @floatFromInt(y * 2), 8, if (off) style.dim else style.teal, 1);
+    if (off) ui.screen.disc(@floatFromInt(x * 2), @floatFromInt(y * 2), 5, style.deep, 1);
+}

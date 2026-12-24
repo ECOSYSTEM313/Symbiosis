@@ -395,6 +395,40 @@ test "distortion at twice the rate keeps the level and the time, and folds littl
     a.run(s.x, s.y, .{});
     try near(0.05, tone(s.y[12000..], 1600, 0), 0.0005);
 }
+test "every effect says how late its sound comes out" {
+    const s = try Sound.init(4000);
+    defer s.deinit();
+    hiss(s.x, 5, 0.02);
+    const check = struct {
+        fn f(a: *Rig, y: []Pair, x: []const Pair, within: f32) !void {
+            const late = fx.behind(a.kind, a.values[0..fx.params(a.kind).len], a.clock.rate);
+            errdefer std.debug.print("{t} does not take {d} frames\n", .{ a.kind, late });
+            a.run(x, y, .{});
+            // Whatever was in there at first is gone after a while.
+            for (y[1000 + late ..], x[1000 .. x.len - late]) |v, w| try expect(d.loudest(v - w) < within);
+        }
+    }.f;
+    for (std.enums.values(fx.Kind)) |kind| if (fx.info(kind).mix != null) {
+        var a = try Rig.init(kind);
+        defer a.deinit();
+        a.set("MIX", 0);
+        try check(&a, s.y, s.x, 0.000001);
+    };
+    for ([_]f32{ 44100, 48000, 96000 }) |hz| for (0..3) |look| {
+        var a = Rig{ .kind = .limiter, .fx = try fx.create(alloc, .limiter, hz), .clock = .{ .rate = hz } };
+        defer a.deinit();
+        for (fx.params(.limiter), 0..) |p, i| a.values[i] = @floatFromInt(p.initial);
+        a.set("LOOK", @intCast(look));
+        try check(&a, s.y, s.x, 0.000001);
+    };
+    // Its filters let a little go near the end of what can be heard. One frame
+    // too many would make ten times the difference.
+    var a = try Rig.init(.drum_bus);
+    defer a.deinit();
+    for ([_][]const u8{ "DRIVE", "CRUNCH", "TRANSIENT", "BOOM" }) |name| a.set(name, 0);
+    for (s.x[1..], s.x[0 .. s.x.len - 1]) |*x, last| x.* = last + (x.* - last) * both(0.3);
+    try check(&a, s.y, s.x, 0.002);
+}
 test "the compressor takes off what its ratio says, also by the side" {
     const s = try Sound.init(48000);
     defer s.deinit();
@@ -748,4 +782,109 @@ test "every chorus keeps the level, and all but the vibrato spread the sound" {
             if (mode != 2 and (mode != 4 or voices > 1)) try expect(apart > 0.05) else try expect(apart < 0.0001);
         }
     }
+}
+/// How often a sound goes up through nothing, as a frequency.
+fn crossings(x: []const Pair, side: usize) f64 {
+    var first: f64 = 0;
+    var last: f64 = 0;
+    var n: f64 = -1;
+    for (x[1..], x[0 .. x.len - 1], 1..) |b, a, i| if (on(a, side) <= 0 and on(b, side) > 0) {
+        last = @as(f64, @floatFromInt(i)) - on(b, side) / (on(b, side) - on(a, side));
+        if (n < 0) first = last;
+        n += 1;
+    };
+    return n * rate / (last - first);
+}
+test "a bucket brigade passes what its filters let through, as late as its clock says" {
+    const s = try Sound.init(28800);
+    defer s.deinit();
+    for ([_]i32{ 10, 35, 100 }) |tenths| {
+        // Two tones close to each other say how late the sound is.
+        const chip = @as(f64, @floatFromInt(tenths)) / 10;
+        var turn: [2]f64 = undefined;
+        for (&turn, [_]f32{ 1000, 1050 }) |*t, hz| {
+            var a = try Rig.init(.bbd_chorus);
+            defer a.deinit();
+            for ([_]struct { []const u8, i32 }{ .{ "MODE", 4 }, .{ "DEPTH", 0 }, .{ "MIX", 100 }, .{ "DELAY MS", tenths } }) |v| a.set(v[0], v[1]);
+            sine(s.x, hz, 0.1);
+            a.run(s.x, s.y, .{});
+            var re: f64 = 0;
+            var im: f64 = 0;
+            for (s.y[4800..], 4800..) |y, i| {
+                const w = std.math.tau * @as(f64, hz) * @as(f64, @floatFromInt(i)) / rate;
+                re += y[0] * @sin(w);
+                im += y[0] * @cos(w);
+            }
+            t.* = std.math.atan2(-im, re) / std.math.tau;
+            // Each sample is held until the next one, which takes a little.
+            const held = std.math.pi * @as(f64, hz) * chip / 128000.0;
+            const level: f32 = @floatCast(@sqrt(re * re + im * im) / 1200.0 * held / @sin(held));
+            try near(-1.62, d.decibels(level), 0.02);
+        }
+        const turns = turn[1] - turn[0];
+        const ms = (turns - @floor(turns)) / 50 * 1000;
+        // Both filters together take 0.083 ms, and the hold is half a tick.
+        errdefer std.debug.print("{d} instead of {d} ms\n", .{ ms, chip });
+        try std.testing.expectApproxEqAbs(chip * (1 + 0.5 / 128.0) + 0.083, ms, 0.004);
+    }
+    // 15 kHz are close to nothing at a quick clock. A slow one turns them into 9.
+    for ([_]i32{ 10, 53 }, [_][2]f32{ .{ -200, -55 }, .{ -24, -17 } }) |tenths, range| {
+        var a = try Rig.init(.bbd_chorus);
+        defer a.deinit();
+        for ([_]struct { []const u8, i32 }{ .{ "MODE", 4 }, .{ "DEPTH", 0 }, .{ "MIX", 100 }, .{ "DELAY MS", tenths } }) |v| a.set(v[0], v[1]);
+        sine(s.x, 15000, 0.1);
+        a.run(s.x, s.y, .{});
+        const clock = 128.0 / (@as(f64, @floatFromInt(tenths)) / 10000.0);
+        const level = d.decibels(tone(s.y[4800..], @abs(clock - 15000), 0) / 0.1);
+        errdefer std.debug.print("{d} dB at a clock of {d} Hz\n", .{ level, clock });
+        try expect(level > range[0] and level < range[1]);
+    }
+}
+test "the BBD chorus bends the pitch as a Juno-60 does" {
+    const s = try Sound.init(96000);
+    defer s.deinit();
+    sine(s.x, 1000, 0.1);
+    // In the first quarter of a cycle the delay of one side falls, and that of
+    // the other rises. The pitch is off by four swings times the speed.
+    for ([_]i32{ 0, 1 }, [_]f64{ 0.513, 0.863 }) |mode, hz| {
+        var a = try Rig.init(.bbd_chorus);
+        defer a.deinit();
+        a.set("MODE", mode);
+        a.set("MIX", 100);
+        a.run(s.x, s.y, .{});
+        const part = s.y[4800..24000];
+        const bend = 4 * 0.001845 * hz;
+        for ([_]f64{ 1 + bend, 1 - bend }, 0..) |want, side| try std.testing.expectApproxEqAbs(1000 * want, crossings(part, side), 0.3);
+    }
+    // With both buttons pressed it is the same on both sides.
+    var a = try Rig.init(.bbd_chorus);
+    defer a.deinit();
+    a.set("MODE", 2);
+    a.run(s.x, s.y, .{});
+    for (s.y) |y| try equal(y[0], y[1]);
+    // Every mode keeps the level, and noise is there without a sound.
+    for (0..5) |mode| {
+        var b = try Rig.init(.bbd_chorus);
+        defer b.deinit();
+        b.set("MODE", @intCast(mode));
+        b.set("MIX", 100);
+        b.run(s.x, s.y, .{});
+        try near(-1.62, d.decibels(power(s.y[9600..]) / power(s.x[9600..])), 1.5);
+        @memset(s.x, both(0));
+        b.set("NOISE", 100);
+        b.run(s.x, s.y, .{});
+        const hum = d.decibels(power(s.y[9600..]));
+        errdefer std.debug.print("mode {d}: noise at {d} dB\n", .{ mode, hum });
+        try expect(hum > -52 and hum < -38);
+        sine(s.x, 1000, 0.1);
+    }
+    // Driven hard, a loud sound is held, and stays about as loud.
+    sine(s.x, 200, 0.35);
+    a.set("MODE", 4);
+    a.set("DEPTH", 0);
+    a.set("MIX", 100);
+    a.set("DRIVE DB", 24);
+    a.run(s.x, s.y, .{});
+    try near(-1.62, d.decibels(power(s.y[9600..]) / power(s.x[9600..])), 2);
+    try expect(tone(s.y[9600..], 600, 0) > 0.01);
 }

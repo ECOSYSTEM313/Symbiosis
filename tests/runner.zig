@@ -1,6 +1,6 @@
 //! Runs every n-th test, so that several processes can share the work.
-//! Arguments: which part, and how many parts there are. Without them it runs
-//! everything and prints how long each test takes.
+//! Arguments: which part, how many parts there are, and a word that has to be in
+//! the name. Without them it runs everything and prints how long each test takes.
 const std = @import("std");
 const builtin = @import("builtin");
 const testing = std.testing;
@@ -10,7 +10,10 @@ pub fn main(init: std.process.Init) !void {
     const part = if (args.len > 2) try std.fmt.parseInt(usize, args[1], 10) else 0;
     const parts = if (args.len > 2) try std.fmt.parseInt(usize, args[2], 10) else 1;
     var failed: usize = 0;
-    for (builtin.test_functions, 0..) |t, i| {
+    var i: usize = 0;
+    for (builtin.test_functions) |t| {
+        if (args.len > 3 and std.mem.find(u8, t.name, args[3]) == null) continue;
+        defer i += 1;
         if (i % parts != part) continue;
         testing.allocator_instance = .init(std.heap.page_allocator, .{ .canary = 0xc3a701ba, .check_write_after_free = true });
         testing.io_instance = .init(testing.allocator, .{ .argv0 = .init(init.minimal.args), .environ = init.minimal.environ });

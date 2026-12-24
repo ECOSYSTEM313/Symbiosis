@@ -33,8 +33,11 @@ fn start(v: *Voices, x: *Voice, k: Key, fresh: bool) void {
     x.velocity = k.velocity;
     x.since = v.now;
 }
-fn on(v: *Voices, used: usize, k: Key) void {
+/// With `legato`, a key only slides from another one that is still down, and
+/// then a single voice goes on without a new start.
+fn on(v: *Voices, used: usize, legato: bool, k: Key) void {
     v.forget(k.id);
+    const slides = v.count > 0;
     if (v.count < v.down.len) {
         v.down[v.count] = k;
         v.count += 1;
@@ -47,7 +50,8 @@ fn on(v: *Voices, used: usize, k: Key) void {
             if (x.note == null) best = x;
         } else if (x.since < best.since) best = x;
     }
-    v.start(best, k, true);
+    v.start(best, k, !(legato and slides and used == 1));
+    if (legato and !slides) best.pitch = best.target;
 }
 fn off(v: *Voices, used: usize, id: Id) void {
     v.forget(id);
@@ -73,7 +77,7 @@ fn forget(v: *Voices, id: Id) void {
     };
 }
 /// `glide` is the share of the way to the new pitch that one frame covers.
-pub fn process(v: *Voices, used: usize, glide: f32, inputs: []const *const sig.Notes, out: []sig.Signal, frames: usize) void {
+pub fn process(v: *Voices, used: usize, glide: f32, legato: bool, inputs: []const *const sig.Notes, out: []sig.Signal, frames: usize) void {
     for (v.list[used..]) |*x| x.note = null;
     for (out[0..3]) |*o| o.cv.voices = used;
     for (0..frames) |i| {
@@ -81,7 +85,7 @@ pub fn process(v: *Voices, used: usize, glide: f32, inputs: []const *const sig.N
         for ([_]bool{ false, true }) |attack| for (inputs) |notes| for (notes.slice()) |n| {
             if (n.frame != i or n.on != attack or n.drum) continue;
             const id = Id{ .lane = n.lane, .pitch = n.pitch };
-            if (attack) v.on(used, .{ .id = id, .velocity = @as(f32, @floatFromInt(n.velocity)) / 127 }) else v.off(used, id);
+            if (attack) v.on(used, legato, .{ .id = id, .velocity = @as(f32, @floatFromInt(n.velocity)) / 127 }) else v.off(used, id);
         };
         for (v.list[0..used], 0..) |*x, k| {
             x.pitch += (x.target - x.pitch) * glide;

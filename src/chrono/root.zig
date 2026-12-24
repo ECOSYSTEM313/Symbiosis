@@ -6,6 +6,8 @@ pub const Pattern = @import("pattern.zig");
 pub const Stage = @import("stage.zig");
 pub const Flavor = @import("flavor.zig");
 pub const performance = @import("performance.zig");
+/// The rack uses the same definitions to run plug-ins.
+pub const clap = @import("clap.zig");
 test {
     _ = Pattern;
     _ = Stage;

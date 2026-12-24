@@ -1,0 +1,439 @@
+//! The open clip: the notes that a MIDI clip plays, or the sound of an audio
+//! clip with the knobs that fit it to the song. The piano roll is in `notes.zig`.
+const std = @import("std");
+const chrono = @import("clip");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Recorder = @import("../recorder.zig");
+const Module = @import("../../rack/module.zig");
+const Track = @import("../../rack/track.zig");
+const Screen = @import("../screen.zig");
+const style = @import("style.zig");
+const panel = @import("panel.zig");
+const grid = @import("grid.zig");
+const notes = @import("notes.zig");
+const Tape = Module.Tape;
+const Area = style.Area;
+
+const top = 28;
+/// The knobs of an audio clip stand beside its picture.
+const side = 224;
+
+/// What can be turned on an audio clip.
+pub const Handle = enum { tempo, gain, transpose, cents };
+pub const handles = std.enums.EnumArray(Handle, Module.Param).init(.{
+    .tempo = .{ .name = "BPM", .min = 2000, .max = 40000, .initial = 12000, .log = true, .digits = 2 },
+    .gain = .{ .name = "GAIN DB", .min = -70, .max = 24, .initial = 0 },
+    .transpose = .{ .name = "TRANSP", .min = -48, .max = 48, .initial = 0 },
+    .cents = .{ .name = "CENTS", .min = -50, .max = 50, .initial = 0 },
+});
+pub fn valueOf(c: *const Tape.Clip, h: Handle) i32 {
+    return switch (h) {
+        .tempo => @intCast(c.tempo),
+        inline else => |x| @field(c, @tagName(x)),
+    };
+}
+pub fn set(s: *Session, h: Handle, v: i32) void {
+    const c = s.sound() orelse return;
+    const spec = handles.getPtrConst(h);
+    const x = std.math.clamp(v, spec.min, spec.max);
+    if (x == valueOf(c, h)) return;
+    switch (h) {
+        .tempo => c.tempo = @intCast(x),
+        inline else => |k| @field(c, @tagName(k)) = x,
+    }
+    // Everything else makes playback look at the sound anew.
+    if (h != .gain) c.version +%= 1;
+    s.commit();
+}
+const warps = [_][]const u8{ "Off", "Re-pitch", "Beats", "Tones", "Texture" };
+comptime {
+    std.debug.assert(warps.len == std.enums.values(Tape.Warp).len);
+}
+pub fn nextWarp(s: *Session, by: i32) void {
+    const c = s.sound() orelse return;
+    c.warp = @fromBackingInt(@intCast(@mod(@as(i32, @backingInt(c.warp)) + by, @as(i32, warps.len))));
+    c.version +%= 1;
+    s.commit();
+}
+pub const Switch = enum { loop, reverse };
+pub fn flip(s: *Session, what: Switch) void {
+    const c = s.sound() orelse return;
+    switch (what) {
+        .loop => c.loop = !c.loop,
+        .reverse => c.reverse = !c.reverse,
+    }
+    c.version +%= 1;
+    s.commit();
+}
+/// Makes an audio clip as long as its sound.
+pub fn fill(s: *Session) void {
+    const c = s.sound() orelse return;
+    s.setLength(@intFromFloat(@min(Tape.Clip.max_steps, @max(1, @round(c.whole(tempoOf(s)))))));
+}
+/// Moves the place where the sound begins.
+pub fn slip(s: *Session, to: i64) void {
+    const c = s.sound() orelse return;
+    const y = c.sound orelse return;
+    const from: u32 = @intCast(std.math.clamp(to, 0, @max(0, @as(i64, @intCast(y.frames.len)) - 1)));
+    if (from == c.from) return;
+    c.from = from;
+    c.version +%= 1;
+    s.commit();
+}
+fn tempoOf(s: *const Session) f64 {
+    return @floatFromInt(s.engine.tempo.load(.monotonic));
+}
+pub fn steps(s: *const Session) i32 {
+    return if (s.at(s.open)) |x| x.steps() else 16;
+}
+/// Sixteenths in sight: the clip and a little room to make it longer.
+pub fn span(s: *const Session) i32 {
+    const n = steps(s);
+    return @divTrunc(n + @divTrunc(n, 8) + 16, 16) * 16;
+}
+/// Where the notes or the sound are.
+pub fn roll(ui: *const Ui, s: *const Session) Area {
+    const d = ui.areas().detail;
+    const left: i32 = if (s.sound() != null) side else if (rolls(ui, s)) notes.keys_w + 8 else 16;
+    const y = d.y + top + 30 + 20;
+    return .{ .x = d.x + left, .y = y, .w = d.w - left - 16, .h = d.y + d.h - y - 8 };
+}
+/// Whether the open clip is shown as a piano roll.
+pub fn rolls(ui: *const Ui, s: *const Session) bool {
+    return ui.roll.on and s.slot() != null;
+}
+/// Which part of a clip is in sight. A clip is seen whole when it opens.
+pub const Sight = struct { id: u32 = 0, zoom: f64 = 1, from: f64 = 0 };
+/// Where time is in the picture, in device pixels.
+pub const Scale = struct {
+    left: f64,
+    per: f64,
+    pub fn x(k: Scale, tick: f64) i32 {
+        return @intFromFloat(@round(k.left + tick * k.per));
+    }
+    pub fn tickAt(k: Scale, point: i32) f64 {
+        return (@as(f64, @floatFromInt(point)) * 2 - k.left) / k.per;
+    }
+};
+pub fn scale(ui: *const Ui, s: *const Session) Scale {
+    // It stays while the mouse changes the length.
+    if (ui.drag == .length) return ui.drag.length;
+    const r = roll(ui, s);
+    const per = @as(f64, @floatFromInt(r.w * 2)) / (seen(ui, s) * Track.ticks_per_step);
+    return .{ .left = @as(f64, @floatFromInt(r.x * 2)) - ui.sight.from * Track.ticks_per_step * per, .per = per };
+}
+/// Sixteenths in sight.
+fn seen(ui: *const Ui, s: *const Session) f64 {
+    return @as(f64, @floatFromInt(span(s))) / ui.sight.zoom;
+}
+/// In sixteenths.
+pub fn scroll(ui: *Ui, s: *const Session, by: f64) void {
+    ui.sight.from = std.math.clamp(ui.sight.from + by, 0, @as(f64, @floatFromInt(span(s))) - seen(ui, s));
+}
+/// The time under the mouse stays where it is.
+pub fn zoom(ui: *Ui, s: *const Session, x: i32, by: f64) void {
+    const r = roll(ui, s);
+    const at = std.math.clamp(x, r.x, r.x + r.w);
+    const tick = scale(ui, s).tickAt(at);
+    ui.sight.zoom = std.math.clamp(ui.sight.zoom * by, 1, @max(1, @as(f64, @floatFromInt(span(s))) / 4));
+    scroll(ui, s, (tick - scale(ui, s).tickAt(at)) / Track.ticks_per_step);
+}
+pub fn wheel(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
+    if (@abs(dx) > @abs(dy)) return scroll(ui, s, @as(f64, @floatFromInt(dx)) * 2 / scale(ui, s).per / Track.ticks_per_step);
+    if (!rolls(ui, s)) return;
+    ui.turned += dy;
+    const keys = @divTrunc(ui.turned, notes.row);
+    ui.turned -= keys * notes.row;
+    notes.scroll(ui, s, -keys);
+}
+/// Frames of the sound behind one point of the picture.
+pub fn framesPer(ui: *const Ui, s: *const Session) f64 {
+    const c = s.sound() orelse return 0;
+    return 2 / scale(ui, s).per * c.pace(tempoOf(s));
+}
+/// How often the clip has gone around.
+pub fn passOf(s: *const Session, c: *const Track.Clip) i64 {
+    const at = s.where() orelse return 0;
+    return @intFromFloat(@floor(at / @as(f64, @floatFromInt(c.length()))));
+}
+
+pub fn draw(ui: *Ui, s: *const Session) void {
+    const g = &ui.screen;
+    const d = ui.areas().detail;
+    const id = if (s.at(s.open)) |c| c.id() else 0;
+    if (ui.sight.id != id) {
+        ui.sight = .{ .id = id };
+        notes.center(ui, s);
+    }
+    scroll(ui, s, 0);
+    if (rolls(ui, s)) notes.scroll(ui, s, 0);
+    const r = roll(ui, s);
+    var buf: [96]u8 = undefined;
+    const x = d.x + 16;
+    const y = d.y + top;
+    g.rect(d.x, y - 2, d.w, d.h - top + 2, style.back);
+    const entry = s.at(s.open) orelse {
+        g.rect(r.x, r.y, r.w, r.h, style.deep);
+        const mid = r.x + @divTrunc(r.w, 2);
+        switch (s.strip().sort()) {
+            .midi => {
+                ui.button(x, y, 110, "+ NEW CLIP", style.teal, false, .new_clip);
+                g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "This place is empty. Double-click it in the grid for a new clip.", 0);
+            },
+            .audio => {
+                ui.button(x, y, 118, "OPEN A SOUND", style.audio, false, .open_sound);
+                ui.button(x + 126, y, 82, "● RECORD", style.red, false, .record);
+                ui.button(x + 214, y, 24, "←", style.dim, false, .{ .source = .{ .strip = s.open.strip, .by = -1 } });
+                var name: [@import("../../rack/label.zig").room + 8]u8 = undefined;
+                g.center(.body, x + 311, y + 13, style.bright, style.fit(style.print(&buf, "from {s}", .{Recorder.sourceName(s, s.open.strip, &name)}), style.body(138)), 0);
+                ui.button(x + 384, y, 24, "→", style.dim, false, .{ .source = .{ .strip = s.open.strip, .by = 1 } });
+                ui.hit(r.x, r.y, r.w, r.h, .{ .cell = s.open });
+                g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "Drop a sound here, from the browser or the Finder, or record one.", 0);
+            },
+            .back => g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "A return plays what the other tracks send to it.", 0),
+        }
+        return;
+    };
+    const color = grid.colorAt(s, s.open.strip);
+    if (entry.recording()) {
+        const c = &entry.body.sound;
+        const live = &c.sound.?.live;
+        const ends = live.enough.load(.monotonic) or s.strip().launched != s.open.scene;
+        ui.button(x, y, 62, if (ends) "ENDS" else "● END", style.red, !ends, .{ .launch = s.open });
+        ui.button(x + 98, y, 66, "DELETE", style.dim, false, .delete);
+        var name: [@import("../../rack/label.zig").room + 8]u8 = undefined;
+        g.text(.body, x + 180, y + 7, style.bright, style.print(&buf, "Records from {s}. {s}", .{ Recorder.sourceName(s, s.open.strip, &name), if (live.heard.load(.monotonic) == 0) "It begins with the next bar." else if (ends) "It ends with this bar." else "It goes round when it ends." }));
+        drawRuler(ui, s, r, style.red);
+        return drawWave(ui, s, c, r, style.red);
+    }
+    const state = grid.look(s, s.open);
+    if (state == .plays) ui.button(x, y, 30, "■", style.teal, true, .{ .stop = s.open.strip }) else ui.button(x, y, 30, "▶", if (state == .waits) style.cv else style.teal, false, .{ .launch = s.open });
+    ui.button(x + 36, y, 56, "COPY", style.dim, false, .copy);
+    ui.button(x + 98, y, 66, "DELETE", style.dim, false, .delete);
+    // The length, at the right.
+    const right = d.x + d.w - 16;
+    ui.button(right - 200, y, 28, "/2", style.dim, false, .{ .times = .half });
+    ui.button(right - 168, y, 26, "-", style.dim, false, .{ .longer = -1 });
+    const n: u32 = @intCast(steps(s));
+    g.center(.value, right - 102, y + 13, style.bright, style.print(&buf, "{d}.{d}.{d}", .{ n / 16, n % 16 / 4, n % 4 }), 0);
+    ui.button(right - 62, y, 26, "+", style.dim, false, .{ .longer = 1 });
+    ui.button(right - 32, y, 32, "×2", style.dim, false, .{ .times = .double });
+    drawRuler(ui, s, r, color);
+    switch (entry.body) {
+        .notes => |*own| {
+            const c = &own.clip;
+            ui.button(x + 180, y, 62, "NOTES", style.teal, ui.roll.on, .roll);
+            if (ui.roll.on) {
+                for (chrono.Pattern.names, 0..) |name, i| {
+                    var upper: [16]u8 = undefined;
+                    ui.button(x + 250 + @as(i32, @intCast(i)) * 58, y, 54, std.ascii.upperString(&upper, name), style.lanes[i], i == s.lane(), .{ .lane_of = i });
+                }
+                ui.button(x + 490, y, 88, style.print(&buf, "GRID {s}", .{notes.stepName(ui)}), style.dim, false, .next_step);
+                if (c.sequencer) ui.button(x + 584, y, 76, "TO NOTES", style.teal, false, .freeze);
+                return notes.draw(ui, s, c);
+            }
+            const seq: u32 = if (c.sequencer) style.dim else style.edge;
+            ui.button(x + 250, y, 24, "←", seq, false, .{ .style = -1 });
+            var name: [32]u8 = undefined;
+            g.center(.body, x + 319, y + 13, if (c.sequencer) style.bright else style.dim, grid.styleName(own.style, &name), 0);
+            ui.button(x + 364, y, 24, "→", seq, false, .{ .style = 1 });
+            ui.button(x + 394, y, 54, chrono.Flavor.part_names[@backingInt(own.part)], seq, false, .part);
+            ui.button(x + 454, y, 72, "NEW SEED", seq, false, .seed);
+            ui.button(x + 532, y, 84, "SEQUENCER", style.teal, c.sequencer, .sequencer);
+            ui.button(x + 622, y, 66, "SNAP 16", style.dim, s.snap, .snap);
+            if (c.count > 0) ui.button(x + 694, y, 56, "CLEAR", style.red, false, .clear);
+            drawNotes(ui, s, own, r);
+        },
+        .sound => |*c| {
+            ui.button(x + 180, y, 60, "LOOP", style.teal, c.loop, .{ .turn_clip = .loop });
+            ui.button(x + 246, y, 76, "REVERSE", style.teal, c.reverse, .{ .turn_clip = .reverse });
+            ui.button(x + 328, y, 104, "WHOLE SOUND", style.dim, false, .fill_clip);
+            drawKnobs(ui, c, x, y + 36);
+            drawWave(ui, s, c, r, color);
+        },
+    }
+}
+const beat = 4 * Track.ticks_per_step;
+fn drawRuler(ui: *Ui, s: *const Session, r: Area, color: u32) void {
+    const g = &ui.screen;
+    const k = scale(ui, s);
+    const n = steps(s);
+    const end = std.math.clamp(@divFloor(k.x(@floatFromInt(n * Track.ticks_per_step)), 2), r.x, r.x + r.w);
+    g.rect(r.x, r.y, r.w, r.h, style.deep);
+    g.rect(r.x, r.y, end - r.x, r.h, style.panel);
+    ui.within(.{ .x = r.x, .y = r.y - 20, .w = r.w, .h = 20 });
+    g.rect(r.x, r.y - 18, end - r.x, 14, style.edge);
+    ui.hit(r.x, r.y - 20, r.w, 20, .ruler);
+    // Numbers stay a few letters apart.
+    var by: i32 = beat;
+    while (@as(f64, @floatFromInt(by)) * k.per < 70) by *= if (by == beat) 4 else 2;
+    var i = @divFloor(@as(i32, @intFromFloat(@max(0, k.tickAt(r.x)))), by) * by;
+    const last = k.tickAt(r.x + r.w);
+    var buf: [16]u8 = undefined;
+    while (@as(f64, @floatFromInt(i)) < last) : (i += by) {
+        const x = k.x(@floatFromInt(i));
+        const bar: u32 = @intCast(@divTrunc(i, 4 * beat));
+        const part: u32 = @intCast(@divTrunc(@mod(i, 4 * beat), beat));
+        g.fine(x, r.y * 2 - 36, 1, 28, style.dim);
+        g.text(.small, @divFloor(x, 2) + 3, r.y - 17, if (i < n * Track.ticks_per_step) style.bright else style.dim, if (part == 0) style.print(&buf, "{d}", .{bar + 1}) else style.print(&buf, "{d}.{d}", .{ bar + 1, part + 1 }));
+    }
+    // The clip's end, with a foot that leaves the numbers readable.
+    const at = @divFloor(k.x(@floatFromInt(n * Track.ticks_per_step)), 2);
+    g.rect(at, r.y - 18, 1, 18, color);
+    g.rect(at - 8, r.y - 5, 9, 5, color);
+    ui.hit(at - 9, r.y - 20, 14, 20, .clip_end);
+    ui.whole();
+    if (ui.sight.zoom > 1) {
+        // Where in the clip this is.
+        const long: i32 = @max(12, @as(i32, @intFromFloat(@as(f64, @floatFromInt(r.w)) / ui.sight.zoom)));
+        const share = ui.sight.from / (@as(f64, @floatFromInt(span(s))) - seen(ui, s));
+        g.rect(r.x + @as(i32, @intFromFloat(@as(f64, @floatFromInt(r.w - long)) * share)), r.y + r.h + 3, long, 3, style.edge);
+    }
+}
+/// One line for each step of a grid, as far as there is room, and for the beats
+/// and bars.
+pub fn lines(ui: *Ui, s: *const Session, a: Area, every: u32) void {
+    const g = &ui.screen;
+    const k = scale(ui, s);
+    var by: i32 = @intCast(every);
+    if (@as(f64, @floatFromInt(by)) * k.per < 16) by = beat;
+    while (@as(f64, @floatFromInt(by)) * k.per < 16) by *= if (by == beat) 4 else 2;
+    var i = @divFloor(@as(i32, @intFromFloat(@max(0, k.tickAt(a.x)))), by) * by;
+    const last = k.tickAt(a.x + a.w);
+    while (@as(f64, @floatFromInt(i)) <= last) : (i += by) {
+        const color: u32 = if (@mod(i, 4 * beat) == 0) style.dim else if (@mod(i, beat) == 0) 0x3d4459 else style.edge;
+        g.fine(k.x(@floatFromInt(i)), a.y * 2, 1, a.h * 2, color);
+    }
+}
+fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32) void {
+    panel.choice(ui, x - 4, y, "WARP", warps[@backingInt(c.warp)]);
+    for ([_]i32{ -1, 1 }, 0..) |by, k| ui.hit(x - 4 + @as(i32, @intCast(k)) * panel.unit, y, panel.unit, 48, .{ .warp = by });
+    ui.small(x + 152, y + 14, 24, 22, "/2", style.dim, false, .{ .tempo_times = .half });
+    ui.small(x + 178, y + 14, 24, 22, "×2", style.dim, false, .{ .tempo_times = .double });
+    for (std.enums.values(Handle)) |h| {
+        const spec = handles.getPtrConst(h);
+        const v = valueOf(c, h);
+        const left, const line = switch (h) {
+            .tempo => .{ x + 98, y },
+            else => .{ x - 4 + (@as(i32, @backingInt(h)) - 1) * panel.unit, y + 58 },
+        };
+        var buf: [16]u8 = undefined;
+        const turning = ui.drag == .knob and ui.drag.knob.what == .clip and ui.drag.knob.what.clip == h;
+        // The tempo is worth more than its name.
+        const says = if (turning or h == .tempo) panel.shown(spec, v, &buf) else spec.name;
+        const used = switch (h) {
+            .tempo => c.warp != .off,
+            .transpose, .cents => c.warp != .repitch,
+            .gain => true,
+        };
+        panel.knob(ui, left + panel.unit / 2, line, says, if (turning) style.bright else style.dim, if (spec.min < 0 and h != .gain) style.share(spec, 0) else 0, style.share(spec, v), if (used) style.audio else style.edge);
+        ui.hit(left, line, panel.unit, 50, .{ .clip_knob = h });
+    }
+}
+/// The sound as the song meets it: what one time around the clip plays is lit.
+fn drawWave(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32) void {
+    const g = &ui.screen;
+    lines(ui, s, r, Track.ticks_per_step);
+    ui.hit(r.x, r.y, r.w, r.h, .wave);
+    const y = c.sound orelse return;
+    if (y.frames.len == 0) {
+        g.center(.body, r.x + @divTrunc(r.w, 2), r.y + @divTrunc(r.h, 2) - 10, style.red, "This file is not where it was:", 0);
+        g.center(.small, r.x + @divTrunc(r.w, 2), r.y + @divTrunc(r.h, 2) + 10, style.dim, style.fit(y.path, style.small(r.w - 20)), 0);
+        return;
+    }
+    const k = scale(ui, s);
+    const pace = c.pace(tempoOf(s));
+    const each = pace / k.per;
+    // Frames from where the clip begins to the left edge.
+    const before = k.tickAt(r.x) * pace;
+    const end = k.x(@floatFromInt(@as(i64, c.steps) * Track.ticks_per_step)) - r.x * 2;
+    // Only the audio thread knows what comes after that.
+    const length: i64 = @intCast(if (c.record) y.live.heard.load(.acquire) else y.frames.len);
+    const last = @min(length, @as(i64, c.from) + @as(i64, @intFromFloat(@round(c.span(tempoOf(s)))))) - 1;
+    const mid = r.y * 2 + r.h;
+    const tall: f32 = @floatFromInt(r.h - 6);
+    const loud = @exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206);
+    var i: i32 = 0;
+    while (i < r.w * 2) : (i += 1) {
+        const a: i64 = @intFromFloat(before + @as(f64, @floatFromInt(i)) * each);
+        const b: i64 = @intFromFloat(before + @as(f64, @floatFromInt(i + 1)) * each);
+        const from = if (c.reverse) last - b else c.from + a;
+        const to = if (c.reverse) last - a else c.from + b;
+        if (from >= length or to < 0) continue;
+        const p = y.peaks(from, @min(to, length));
+        const hi: i32 = @intFromFloat(@min(1, p[1] * loud) * tall);
+        const lo: i32 = @intFromFloat(@max(-1, p[0] * loud) * tall);
+        g.fine(r.x * 2 + i, mid - hi, 1, @max(1, hi - lo), if (i < end) color else style.edge);
+    }
+    ui.within(r);
+    // Beats are cut at these places.
+    if (c.warp == .beats and !c.reverse) for (y.onsets) |o| {
+        if (o < c.from) continue;
+        const x = (@as(f64, @floatFromInt(o - c.from)) - before) / each;
+        if (x >= @as(f64, @floatFromInt(r.w * 2))) break;
+        if (x >= 0) g.fine(r.x * 2 + @as(i32, @intFromFloat(x)), r.y * 2, 2, 12, style.cv);
+    };
+    drawHead(ui, s, r);
+    ui.whole();
+}
+/// Where the clip plays.
+pub fn drawHead(ui: *Ui, s: *const Session, r: Area) void {
+    const at = s.where() orelse return;
+    const long: f64 = @floatFromInt(s.at(s.open).?.length());
+    ui.screen.fine(scale(ui, s).x(@mod(at, long)), r.y * 2, 3, r.h * 2, if (s.recording()) style.red else style.bright);
+}
+/// The time around the clip that is playing, just as the audio thread hears it.
+fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area) void {
+    const g = &ui.screen;
+    const c = &own.clip;
+    const at = s.where();
+    const long = c.length();
+    const start = passOf(s, c) * long;
+    const written = ui.work.sequence(c, passOf(s, c));
+    const lane_h = @divTrunc(r.h, Track.lanes);
+    ui.within(r);
+    lines(ui, s, r, Track.ticks_per_step);
+    var line = Line{ .g = g, .scale = scale(ui, s), .now = if (at) |t| t - @as(f64, @floatFromInt(start)) else null, .tall = lane_h * 2 };
+    for (0..Track.lanes) |lane| {
+        const y: i32 = r.y + @as(i32, @intCast(lane)) * lane_h;
+        if (lane > 0) g.fine(r.x * 2, y * 2, r.w * 2, 1, style.edge);
+        ui.hit(r.x, y, r.w, lane_h, .{ .notes_of = lane });
+        line.top = y;
+        line.lo = 127;
+        line.hi = 0;
+        for (written) |n| if (n.lane == lane) line.widen(n.pitch);
+        for (c.notes()) |n| if (n.lane == lane) line.widen(n.pitch);
+        for (written) |n| if (n.lane == lane) line.note(n.pitch, n.tick - start, @min(n.end - start, long), Screen.mix(style.panel, style.lanes[lane], 60 + @as(u32, n.velocity), 187));
+        for (c.notes()) |n| if (n.lane == lane) line.note(n.pitch, n.start, if (n.start < long) @min(n.start + n.length, long) else n.start + n.length, if (n.start < long) style.bright else style.edge);
+        const off = c.silent >> @intCast(lane) & 1 != 0;
+        g.text(.small, r.x + 5, y + 1, if (!off and lane == s.lane()) style.lanes[lane] else style.dim, chrono.Pattern.names[lane]);
+        ui.hit(r.x, y, 48, 15, .{ .voice = lane });
+        if (off) g.text(.small, r.x + 50, y + 1, style.dim, "off") else if (c.sequencer) {
+            g.text(.small, r.x + 50, y + 1, style.dim, chrono.Flavor.alternate_names[lane][own.takes[lane]]);
+            ui.hit(r.x + 48, y, 48, 15, .{ .take = lane });
+        }
+    }
+    drawHead(ui, s, r);
+    ui.whole();
+}
+const Line = struct {
+    g: *Screen,
+    scale: Scale,
+    now: ?f64,
+    tall: i32,
+    top: i32 = 0,
+    lo: i32 = 127,
+    hi: i32 = 0,
+    fn widen(l: *Line, pitch: u7) void {
+        l.lo = @min(l.lo, pitch);
+        l.hi = @max(l.hi, pitch);
+    }
+    fn note(l: *const Line, pitch: u7, start: i64, end: i64, color: u32) void {
+        const x = l.scale.x(@floatFromInt(start));
+        const w = @max(5, l.scale.x(@floatFromInt(end)) - x - 2);
+        const y = l.top * 2 + l.tall - 12 - @divTrunc((@as(i32, pitch) - l.lo) * (l.tall - 40), @max(1, l.hi - l.lo));
+        const sounding = if (l.now) |t| t >= @as(f64, @floatFromInt(start)) and t < @as(f64, @floatFromInt(@max(end, start + 120))) else false;
+        l.g.fine(x, y, w, 8, if (sounding) 0xffffff else color);
+    }
+};

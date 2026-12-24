@@ -11,8 +11,14 @@ pub fn Exchange(comptime T: type) type {
         middle: std.atomic.Value(u8) = .init(1),
         /// Main thread. The newest copy replaces one that was never read.
         pub fn publish(x: *Self, value: *const T) void {
+            _ = x.replace(value);
+        }
+        /// Tells whether the copy before was never read. It is in the back now.
+        pub fn replace(x: *Self, value: *const T) bool {
             x.slots[x.back] = value.*;
-            x.back = x.middle.swap(x.back | fresh, .acq_rel) & 3;
+            const old = x.middle.swap(x.back | fresh, .acq_rel);
+            x.back = old & 3;
+            return old & fresh != 0;
         }
         /// Audio thread: whether a newer copy waits.
         pub fn waiting(x: *const Self) bool {
@@ -33,7 +39,7 @@ pub fn Exchange(comptime T: type) type {
 test "the reader keeps its copy until it asks for a newer one" {
     var x = Exchange(u32){ .slots = @splat(0) };
     try std.testing.expect(x.take() == null);
-    for (1..6) |i| x.publish(&@intCast(i));
+    for (1..6) |i| try std.testing.expectEqual(i > 1, x.replace(&@intCast(i)));
     try std.testing.expectEqual(5, x.take().?.*);
     for (6..9) |i| x.publish(&@intCast(i));
     try std.testing.expectEqual(5, x.current().*);

@@ -195,14 +195,20 @@ pub const Limiter = struct {
         s.gain = p.gain("GAIN DB");
         s.ceiling = p.gain("CEILING");
         s.release = d.reach(p.get("RELEASE"), c.rate);
-        const ms = [_]f32{ 1.5, 3, 6 };
-        const look: u32 = @intFromFloat(@max(1, @round(ms[p.pick("LOOK")] * c.rate / 1000)));
+        const look = ahead(p, c.rate);
         if (look == s.look) return;
         s.look = look;
         s.count = 0;
         s.ramp_at = 0;
         @memset(s.ramp, s.follow);
         s.sum = @as(f64, s.follow) * @as(f64, @floatFromInt(look));
+    }
+    fn ahead(p: Reader(info.params), rate: f32) u32 {
+        const ms = [_]f32{ 1.5, 3, 6 };
+        return @intFromFloat(@max(1, @round(ms[p.pick("LOOK")] * rate / 1000)));
+    }
+    pub fn behind(p: Reader(info.params), rate: f32) u32 {
+        return ahead(p, rate) - 1;
     }
     pub fn tick(s: *Limiter, in: Pair, _: Pair, _: f32) Pair {
         const x = in * both(s.gain);
@@ -364,5 +370,8 @@ pub const DrumBus = struct {
         const boom = std.math.clamp(s.boom + cv, 0, 1);
         const deep = d.tanh(s.ring.tick(&s.ring_setup, low * both(6)));
         return (x + deep * both(boom)) * both(s.out);
+    }
+    pub fn behind(_: Reader(info.params), _: f32) u32 {
+        return d.Twice.delay;
     }
 };

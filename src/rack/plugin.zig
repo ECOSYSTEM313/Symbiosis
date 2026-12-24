@@ -1,170 +1,131 @@
-//! Runs an Audio Unit from another maker as a module of the rack.
+//! Runs a plug-in from another maker as a module of the rack.
 //!
-//! The main thread loads and frees the unit and talks to its window. The audio
-//! thread renders it. Eight knobs of the panel point at parameters of the unit,
-//! and follow when those are moved in the unit's own window. If the unit is not
-//! installed, the module keeps its place and everything that was saved with it.
+//! The main thread loads and frees it and talks to its window. The audio thread
+//! renders it. Eight knobs of the panel point at settings of the plug-in, and
+//! follow when those are moved in its own window. If it is not installed, the
+//! module keeps its place and everything that was saved with it. What differs
+//! between Audio Units, CLAP and VST3 is in a file for each of them.
 const std = @import("std");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
+const common = @import("plugin/common.zig");
+pub const Unit = @import("plugin/unit.zig");
+pub const Clap = @import("plugin/clap.zig");
+pub const Vst3 = @import("plugin/vst3.zig");
+pub const Label = @import("label.zig");
+pub const Parameter = common.Parameter;
+pub const Desk = common.Desk;
+pub const Size = common.Size;
+pub const Frame = common.Frame;
+pub const place = common.place;
 const Pair = sig.Pair;
 const both = sig.both;
 const Atomic = std.atomic.Value;
 const Plugin = @This();
 
-pub const Unit = *anyopaque;
-pub const Component = *anyopaque;
-const Ref = *anyopaque;
-const Description = extern struct { type: u32, subtype: u32, maker: u32, flags: u32 = 0, mask: u32 = 0 };
-const Format = extern struct { rate: f64, id: u32 = code("lpcm"), flags: u32 = 1 | 8 | 32, packet_bytes: u32 = 4, packet_frames: u32 = 1, frame_bytes: u32 = 4, channels: u32, bits: u32 = 32, reserved: u32 = 0 };
-const Stamp = extern struct { sample: f64, host: u64 = 0, speed: f64 = 0, word: u64 = 0, smpte: [6]u32 = @splat(0), flags: u32 = 1, reserved: u32 = 0 };
-const Buffer = extern struct { channels: u32 = 1, bytes: u32, data: ?[*]f32 };
-const Buffers = extern struct { count: u32, list: [2]Buffer };
-const Callback = extern struct { run: *const fn (*Plugin, *u32, *const Stamp, u32, u32, ?*Buffers) callconv(.c) i32, context: *Plugin };
-const Info = extern struct { name: [52]u8, unit_name: ?Ref, clump: u32, cf_name: ?Ref, unit: u32, min: f32, max: f32, initial: f32, flags: u32 };
-const Host = extern struct {
-    context: *Plugin,
-    beat: *const fn (*Plugin, ?*f64, ?*f64) callconv(.c) i32 = &tellBeat,
-    bar: *const fn (*Plugin, ?*u32, ?*f32, ?*u32, ?*f64) callconv(.c) i32 = &tellBar,
-    transport: *const fn (*Plugin, ?*u8, ?*u8, ?*f64, ?*u8, ?*f64, ?*f64) callconv(.c) i32 = &tellTransport,
-    transport2: *const fn (*Plugin, ?*u8, ?*u8, ?*u8, ?*f64, ?*u8, ?*f64, ?*f64) callconv(.c) i32 = &tellTransport2,
+pub const Format = enum {
+    unit,
+    clap,
+    vst3,
+    pub fn name(f: Format) []const u8 {
+        return switch (f) {
+            .unit => "AU",
+            .clap => "CLAP",
+            .vst3 => "VST3",
+        };
+    }
+    /// The end of the names of its bundles.
+    pub fn of(path: []const u8) ?Format {
+        const end = std.fs.path.extension(path);
+        return if (std.ascii.eqlIgnoreCase(end, ".clap")) .clap else if (std.ascii.eqlIgnoreCase(end, ".vst3")) .vst3 else null;
+    }
 };
-const Address = extern struct { unit: Unit, id: u32, scope: u32 = 0, element: u32 = 0 };
-
-extern fn AudioComponentFindNext(after: ?Component, d: *const Description) ?Component;
-extern fn AudioComponentGetDescription(c: Component, out: *Description) i32;
-extern fn AudioComponentCopyName(c: Component, out: *?Ref) i32;
-extern fn AudioComponentInstanceNew(c: Component, out: *?Unit) i32;
-extern fn AudioComponentInstanceDispose(u: Unit) i32;
-extern fn AudioUnitInitialize(u: Unit) i32;
-extern fn AudioUnitUninitialize(u: Unit) i32;
-extern fn AudioUnitSetProperty(u: Unit, id: u32, scope: u32, element: u32, data: *const anyopaque, size: u32) i32;
-extern fn AudioUnitGetProperty(u: Unit, id: u32, scope: u32, element: u32, data: *anyopaque, size: *u32) i32;
-extern fn AudioUnitGetPropertyInfo(u: Unit, id: u32, scope: u32, element: u32, size: ?*u32, writable: ?*u8) i32;
-extern fn AudioUnitSetParameter(u: Unit, id: u32, scope: u32, element: u32, value: f32, offset: u32) i32;
-extern fn AudioUnitGetParameter(u: Unit, id: u32, scope: u32, element: u32, value: *f32) i32;
-extern fn AudioUnitRender(u: Unit, flags: *u32, stamp: *const Stamp, bus: u32, frames: u32, out: *Buffers) i32;
-extern fn MusicDeviceMIDIEvent(u: Unit, status: u32, a: u32, b: u32, offset: u32) i32;
-extern fn AUParameterListenerNotify(listener: ?Ref, object: ?*anyopaque, parameter: *const Address) i32;
-extern fn CFRelease(r: Ref) void;
-extern fn CFGetTypeID(r: Ref) usize;
-extern fn CFDictionaryGetTypeID() usize;
-extern fn CFStringGetCString(s: Ref, out: [*]u8, size: isize, encoding: u32) u8;
-extern fn CFDataCreate(alloc: ?Ref, bytes: [*]const u8, n: isize) ?Ref;
-extern fn CFDataGetBytePtr(d: Ref) [*]const u8;
-extern fn CFDataGetLength(d: Ref) isize;
-extern fn CFPropertyListCreateData(alloc: ?Ref, list: Ref, format: isize, options: usize, e: ?*?Ref) ?Ref;
-extern fn CFPropertyListCreateWithData(alloc: ?Ref, data: Ref, options: usize, format: ?*isize, e: ?*?Ref) ?Ref;
-
-pub fn code(comptime s: *const [4]u8) u32 {
-    return std.mem.readInt(u32, s, .big);
-}
-const property = struct {
-    const state = 0;
-    const parameters = 3;
-    const parameter = 4;
-    const format = 8;
-    const elements = 11;
-    const longest = 14;
-    const input = 23;
-    const host = 27;
-};
-const scope = struct {
-    const global = 0;
-    const input = 1;
-    const output = 2;
-};
-
-/// A name that fits on a panel. Text from a unit may be anything.
-pub const Label = struct {
-    bytes: [96]u8 = undefined,
-    len: usize = 0,
-    fn from(str: []const u8) Label {
-        var l = Label{};
-        if (!std.unicode.utf8ValidateSlice(str)) return l;
-        var it = std.unicode.Utf8View.initUnchecked(str).iterator();
-        while (it.nextCodepointSlice()) |c| {
-            if (c.len == 1 and c[0] < ' ') continue;
-            if (l.len + c.len > l.bytes.len) break;
-            @memcpy(l.bytes[l.len..][0..c.len], c);
-            l.len += c.len;
+/// What names a plug-in on any computer.
+pub const Id = union(Format) {
+    unit: Unit.Id,
+    clap: Label,
+    vst3: Vst3.Id,
+    /// As a file names it.
+    pub fn text(id: *const Id, alloc: std.mem.Allocator) ![]const u8 {
+        return switch (id.*) {
+            .unit => |u| std.fmt.allocPrint(alloc, "{x:0>8}{x:0>8}{x:0>8}", .{ u.type, u.subtype, u.maker }),
+            .clap => |l| alloc.dupe(u8, l.text()),
+            .vst3 => |b| std.fmt.allocPrint(alloc, "{x}", .{&b}),
+        };
+    }
+    pub fn parse(f: Format, from: []const u8) ?Id {
+        switch (f) {
+            .unit => {
+                if (from.len != 24) return null;
+                var v: [3]u32 = undefined;
+                for (&v, 0..) |*x, i| x.* = std.fmt.parseInt(u32, from[8 * i ..][0..8], 16) catch return null;
+                return .{ .unit = .{ .type = v[0], .subtype = v[1], .maker = v[2] } };
+            },
+            .clap => {
+                const l = Label.from(from);
+                return if (l.len == 0 or l.len != from.len) null else .{ .clap = l };
+            },
+            .vst3 => {
+                var b: Vst3.Id = undefined;
+                if (from.len != 32) return null;
+                _ = std.fmt.hexToBytes(&b, from) catch return null;
+                return .{ .vst3 = b };
+            },
         }
-        return l;
     }
-    fn fromRef(r: Ref) Label {
-        var buf: [512]u8 = undefined;
-        if (CFStringGetCString(r, &buf, buf.len, 0x08000100) == 0) return .{};
-        return .from(std.mem.sliceTo(&buf, 0));
-    }
-    pub fn text(l: *const Label) []const u8 {
-        return l.bytes[0..l.len];
+    pub fn same(a: *const Id, b: *const Id) bool {
+        return std.meta.eql(a.*, b.*);
     }
 };
-/// What names a unit on any computer.
-pub const Id = struct {
-    type: u32,
-    subtype: u32,
-    maker: u32,
-    pub fn instrument(id: Id) bool {
-        return id.type == code("aumu");
-    }
-};
-/// An installed unit.
+/// An installed plug-in.
 pub const Entry = struct {
     id: Id,
-    maker: Label,
-    name: Label,
-    /// Every word of the search is somewhere in the name or the maker.
+    maker: Label = .{},
+    name: Label = .{},
+    sort: Sort = .effect,
+    /// Its bundle. Audio Units are found by their name alone.
+    path: []const u8 = "",
+    /// A player makes notes instead of sound.
+    pub const Sort = enum { instrument, effect, player };
+    /// Every word of the search is somewhere in the name, the maker or the format.
     pub fn matches(e: *const Entry, search: []const u8) bool {
         var words = std.mem.tokenizeScalar(u8, search, ' ');
         while (words.next()) |w| {
-            if (std.ascii.findIgnoreCase(e.name.text(), w) == null and std.ascii.findIgnoreCase(e.maker.text(), w) == null) return false;
+            for ([_][]const u8{ e.name.text(), e.maker.text(), std.meta.activeTag(e.id).name() }) |x| {
+                if (std.ascii.findIgnoreCase(x, w) != null) break;
+            } else return false;
         }
         return true;
     }
+    /// In the order of a list: by maker, then by name.
+    pub fn before(_: void, a: *const Entry, b: *const Entry) bool {
+        const o = std.ascii.orderIgnoreCase(a.maker.text(), b.maker.text());
+        if (o != .eq) return o == .lt;
+        const n = std.ascii.orderIgnoreCase(a.name.text(), b.name.text());
+        return if (n != .eq) n == .lt else @backingInt(std.meta.activeTag(a.id)) < @backingInt(std.meta.activeTag(b.id));
+    }
 };
-/// Every effect and instrument that is installed, without loading any.
-pub fn list(alloc: std.mem.Allocator) ![]Entry {
+/// What a bundle holds. This runs the maker's code, which may do anything, so
+/// it is best done by a process of its own.
+pub fn look(alloc: std.mem.Allocator, path: []const u8) ![]Entry {
     var all: std.ArrayList(Entry) = .empty;
     errdefer all.deinit(alloc);
-    for ([_]u32{ code("aumu"), code("aumf"), code("aufx") }) |t| {
-        var c: ?Component = null;
-        while (true) {
-            c = AudioComponentFindNext(c, &.{ .type = t, .subtype = 0, .maker = 0 }) orelse break;
-            var d: Description = undefined;
-            if (AudioComponentGetDescription(c.?, &d) != 0) continue;
-            // These can only be loaded in a way that lets the caller go on meanwhile.
-            if (d.flags & 8 != 0) continue;
-            const whole = nameOf(c.?);
-            const at = std.mem.find(u8, whole.text(), ": ");
-            try all.append(alloc, .{
-                .id = .{ .type = d.type, .subtype = d.subtype, .maker = d.maker },
-                .maker = .from(if (at) |i| whole.text()[0..i] else ""),
-                .name = .from(if (at) |i| whole.text()[i + 2 ..] else whole.text()),
-            });
-        }
+    switch (Format.of(path) orelse return error.Plugin) {
+        .unit => unreachable,
+        .clap => try Clap.look(alloc, path, &all),
+        .vst3 => try Vst3.look(alloc, path, &all),
     }
-    std.mem.sort(Entry, all.items, {}, struct {
-        fn before(_: void, a: Entry, b: Entry) bool {
-            const o = std.ascii.orderIgnoreCase(a.maker.text(), b.maker.text());
-            return if (o == .eq) std.ascii.lessThanIgnoreCase(a.name.text(), b.name.text()) else o == .lt;
-        }
-    }.before);
     return all.toOwnedSlice(alloc);
-}
-fn nameOf(c: Component) Label {
-    var r: ?Ref = null;
-    if (AudioComponentCopyName(c, &r) != 0) return .{};
-    defer if (r) |x| CFRelease(x);
-    return if (r) |x| .fromRef(x) else .{};
 }
 
 pub const knobs = 8;
 /// The first two knobs also have a jack.
 pub const jacks = 2;
+/// The jack of the second sound that some plug-ins listen to.
+pub const side_jack = 2 + jacks;
 /// Where they begin among the module's own settings.
 pub const first_knob = 4;
-pub const full = 1000;
+pub const full = Parameter.full;
 pub const params = blk: {
     var a: [first_knob + knobs]Module.Param = undefined;
     a[0] = .{ .name = "MIX", .initial = 100 };
@@ -175,194 +136,238 @@ pub const params = blk: {
     break :blk a;
 };
 
-pub const Parameter = struct {
-    id: u32,
-    min: f32,
-    max: f32,
-    log: bool,
-    name: Label,
-    fn at(p: *const Parameter, f: f32) f32 {
-        return if (p.log) p.min * std.math.pow(f32, p.max / p.min, f) else p.min + f * (p.max - p.min);
+pub const Core = union(Format) {
+    unit: *Unit,
+    clap: *Clap,
+    vst3: *Vst3,
+    fn value(c: Core, i: usize) f32 {
+        return switch (c) {
+            inline else => |x| x.value(i),
+        };
     }
-    /// As a position of the knob.
-    pub fn knob(p: *const Parameter, v: f32) i32 {
-        if (!std.math.isFinite(v)) return 0;
-        const f = if (p.log) @log(@max(v, p.min) / p.min) / @log(p.max / p.min) else (v - p.min) / (p.max - p.min);
-        return @intFromFloat(@round(std.math.clamp(f, 0, 1) * full));
+    fn set(c: Core, i: usize, v: f32) void {
+        switch (c) {
+            inline else => |x| x.set(i, v),
+        }
+    }
+    fn note(c: Core, on: bool, pitch: usize, velocity: u7, offset: usize) void {
+        switch (c) {
+            inline else => |x| x.note(on, @intCast(pitch), velocity, @intCast(offset)),
+        }
+    }
+    fn close(c: Core) void {
+        switch (c) {
+            inline else => |x| x.close(),
+        }
     }
 };
 
 alloc: std.mem.Allocator,
 // Main thread, and fixed once the module plays.
-unit: ?Unit = null,
-id: ?Id = null,
-name: Label = .{},
+core: ?Core = null,
+/// What it is, even if it is missing.
+entry: ?Entry = null,
 parameters: []Parameter = &.{},
-/// The state of a unit that is missing, as it was saved.
+/// The state of a plug-in that is missing, as it was saved.
 kept: []u8 = &.{},
-/// What the knobs of a missing unit pointed at.
+/// What the knobs of a missing one pointed at.
 missed: [knobs]?u32 = @splat(null),
-rate: f64 = 48000,
-ins: u32 = 0,
-outs: u32 = 0,
-hears_notes: bool = false,
-/// Main thread: the knob that waits for a parameter to move, and where all of
+/// Main thread: the knob that waits for a setting to move, and where all of
 /// them were when it began to wait.
 learning: ?usize = null,
 before: []f32 = &.{},
-/// Main thread: what the unit's window last heard about.
+/// Main thread: what the plug-in's window last heard about.
 told: [knobs]i32 = @splat(-1),
+/// Main thread: whether a cable leads to the side, and whether the plug-in
+/// started knowing that.
+side: bool = false,
+sided: bool = false,
 // Shared.
-/// The parameter behind each knob, or -1.
+/// The setting behind each knob, or -1.
 aims: [knobs]Atomic(i32) = @splat(.init(-1)),
-/// The knob positions that the unit has received.
+/// The knob positions that the plug-in has received.
 sent: [knobs]Atomic(i32) = @splat(.init(-1)),
-/// A cable moves the parameter, so the knob must not follow it.
+/// Where a knob went only because its setting did. The setting may be elsewhere
+/// again by now, so this must not be sent.
+followed: [knobs]Atomic(i32) = @splat(.init(-1)),
+/// A cable moves the setting, so the knob must not follow it.
 driven: [jacks]Atomic(bool) = @splat(.init(false)),
-beat: Atomic(f64) = .init(0),
-tempo: Atomic(f64) = .init(120),
-playing: Atomic(bool) = .init(false),
-changed: Atomic(bool) = .init(false),
+/// A plug-in that wants to start again has to rest first. The audio thread lets
+/// go of it, and the main thread gives it back.
+turn: Atomic(Turn) = .init(.runs),
+desk: Desk = .{},
 // Audio thread.
-/// Frames that the unit has rendered.
-sample: f64 = 0,
+/// Notes go past it, because it is off or missing.
+past: bool = false,
+/// It renders blocks. Otherwise the main thread has it, or is about to.
+awake: bool = false,
+/// How many cables hold each key, and how hard it was struck.
 held: [128]u8 = @splat(0),
+struck: [128]u7 = @splat(0),
+/// What goes to the plug-in with its next block.
+keys: sig.Notes = .{},
+/// Keys that the plug-in itself holds down, and those of them that come up
+/// with the next block.
+plays: std.StaticBitSet(128) = .empty,
+late: std.StaticBitSet(128) = .empty,
 /// Frames gathered so far while the module stands in a loop.
 fill: usize = 0,
-input: [2][sig.block]f32 = @splat(@splat(0)),
-output: [2][sig.block]f32 = @splat(@splat(0)),
 mix: Module.Glide = .{},
 gain: Module.Glide = .{},
+/// Holds the sound itself back for as long as the plug-in takes, so that the
+/// two are together again when MIX adds them up. Belongs to the main thread
+/// while the plug-in rests.
+dry: []Pair = &.{},
+dry_at: usize = 0,
+
+const Turn = enum(u8) { runs, waits, rests };
 
 pub fn deinit(p: *Plugin) void {
-    if (p.unit) |u| {
-        _ = AudioUnitUninitialize(u);
-        _ = AudioComponentInstanceDispose(u);
-    }
+    if (p.core) |c| c.close();
+    if (p.entry) |e| p.alloc.free(e.path);
     p.alloc.free(p.parameters);
     p.alloc.free(p.kept);
     p.alloc.free(p.before);
+    p.alloc.free(p.dry);
 }
-fn get(u: Unit, id: u32, s: u32, out: anytype) !void {
-    var size: u32 = @sizeOf(@TypeOf(out.*));
-    if (AudioUnitGetProperty(u, id, s, 0, @ptrCast(out), &size) != 0) return error.Plugin;
+pub fn hears(p: *const Plugin) bool {
+    return switch (p.core orelse return false) {
+        inline else => |x| x.hears,
+    };
 }
-fn put(u: Unit, id: u32, s: u32, v: anytype) !void {
-    if (AudioUnitSetProperty(u, id, s, 0, @ptrCast(v), @sizeOf(@TypeOf(v.*))) != 0) return error.Plugin;
+pub fn sort(p: *const Plugin) ?Entry.Sort {
+    return if (p.entry) |*e| e.sort else null;
+}
+/// By how many frames its sound comes out late, as it says itself.
+pub fn behind(p: *const Plugin) u32 {
+    return switch (p.core orelse return 0) {
+        inline else => |x| x.late,
+    };
+}
+/// Main thread, while the audio thread has let go of it.
+fn wait(p: *Plugin) void {
+    const n = if (p.alone()) 0 else p.behind();
+    if (n == p.dry.len) return;
+    p.alloc.free(p.dry);
+    // Without memory for it, the sound itself comes too early.
+    p.dry = p.alloc.alloc(Pair, n) catch &.{};
+    p.dry_at = 0;
+    @memset(p.dry, both(0));
+}
+/// Nothing goes into it but notes.
+fn alone(p: *const Plugin) bool {
+    return switch (p.core.?) {
+        inline else => |x| x.ins == 0,
+    };
 }
 
-/// Main thread, before the module is in any plan. Fails if the unit is missing
-/// or does not start, and leaves the module as it was.
-pub fn load(p: *Plugin, m: *Module, id: Id) !void {
-    std.debug.assert(p.unit == null);
-    const c = AudioComponentFindNext(null, &.{ .type = id.type, .subtype = id.subtype, .maker = id.maker }) orelse return error.PluginMissing;
-    var made: ?Unit = null;
-    if (AudioComponentInstanceNew(c, &made) != 0) return error.Plugin;
-    const u = made orelse return error.Plugin;
-    errdefer _ = AudioComponentInstanceDispose(u);
-    const rate = m.rate;
-    var ins: u32 = 0;
-    if (!id.instrument()) {
-        get(u, property.elements, scope.input, &ins) catch {
-            ins = 1;
-        };
-        ins = @min(ins, 1);
-    }
-    // Stereo if it can, or else mono.
-    const outs: u32 = for ([_]u32{ 2, 1 }) |n| {
-        const f = Format{ .rate = rate, .channels = n };
-        if (ins > 0) put(u, property.format, scope.input, &f) catch continue;
-        put(u, property.format, scope.output, &f) catch continue;
-        break n;
-    } else return error.Plugin;
-    if (ins > 0) ins = outs;
-    try put(u, property.longest, scope.global, &@as(u32, 512));
-    if (ins > 0) try put(u, property.input, scope.input, &Callback{ .run = &feed, .context = p });
-    // Not every unit asks where the song is.
-    put(u, property.host, scope.global, &Host{ .context = p }) catch {};
-    if (AudioUnitInitialize(u) != 0) return error.Plugin;
-    errdefer _ = AudioUnitUninitialize(u);
-    const found = try survey(p.alloc, u);
+/// Main thread, before the module is in any plan. Fails if the plug-in is
+/// missing or does not start, and leaves the module as it was.
+pub fn load(p: *Plugin, m: *Module, e: *const Entry) !void {
+    p.desk.rate = m.rate;
+    const core: Core = switch (e.id) {
+        .unit => |id| .{ .unit = try .open(p.alloc, id, &p.desk) },
+        .clap => |id| .{ .clap = try .open(p.alloc, id, e.path, &p.desk) },
+        .vst3 => |id| .{ .vst3 = try .open(p.alloc, id, e.path, &p.desk) },
+    };
+    try p.adopt(m, core, e);
+}
+/// Takes over a plug-in that has been opened, whatever happens.
+pub fn adopt(p: *Plugin, m: *Module, core: Core, e: *const Entry) !void {
+    std.debug.assert(p.core == null);
+    errdefer core.close();
+    const found, const name = switch (core) {
+        inline else => |x| .{ try x.survey(), x.name },
+    };
     errdefer p.alloc.free(found);
+    const path = try p.alloc.dupe(u8, e.path);
+    errdefer p.alloc.free(path);
     p.before = try p.alloc.alloc(f32, found.len);
     p.parameters = found;
-    p.unit = u;
-    p.id = id;
-    p.rate = rate;
-    p.ins = ins;
-    p.outs = outs;
-    p.hears_notes = id.type != code("aufx");
-    const whole = nameOf(c);
-    p.name = .from(if (std.mem.find(u8, whole.text(), ": ")) |i| whole.text()[i + 2 ..] else whole.text());
+    p.core = core;
+    p.entry = e.*;
+    p.entry.?.path = path;
+    if (name.len > 0) p.entry.?.name = name;
+    p.wait();
     for (&p.aims, 0..) |*a, k| a.store(if (k < found.len) @intCast(k) else -1, .monotonic);
     p.follow(m);
 }
-/// The parameters that a knob can turn.
-fn survey(alloc: std.mem.Allocator, u: Unit) ![]Parameter {
-    var out: std.ArrayList(Parameter) = .empty;
-    errdefer out.deinit(alloc);
-    var size: u32 = 0;
-    if (AudioUnitGetPropertyInfo(u, property.parameters, scope.global, 0, &size, null) != 0 or size == 0) return out.toOwnedSlice(alloc);
-    const ids = try alloc.alloc(u32, size / 4);
-    defer alloc.free(ids);
-    if (AudioUnitGetProperty(u, property.parameters, scope.global, 0, ids.ptr, &size) != 0) return out.toOwnedSlice(alloc);
-    for (ids[0..@min(ids.len, size / 4)]) |id| {
-        var info: Info = undefined;
-        var n: u32 = @sizeOf(Info);
-        if (AudioUnitGetProperty(u, property.parameter, scope.global, id, &info, &n) != 0) continue;
-        const named = info.flags & 1 << 27 != 0;
-        const label: Label = if (named and info.cf_name != null) .fromRef(info.cf_name.?) else .from(std.mem.sliceTo(&info.name, 0));
-        if (named and info.flags & 1 << 4 != 0) if (info.cf_name) |r| CFRelease(r);
-        const readable = info.flags & 1 << 30 != 0;
-        const writable = info.flags & 1 << 31 != 0;
-        const meter = info.flags & 1 << 15 != 0;
-        if (!readable or !writable or meter or !(info.max > info.min) or !std.math.isFinite(info.max - info.min)) continue;
-        const log = info.flags & 1 << 22 != 0 and info.min > 0;
-        try out.append(alloc, .{ .id = id, .min = info.min, .max = info.max, .log = log, .name = label });
-    }
-    return out.toOwnedSlice(alloc);
-}
 fn value(p: *const Plugin, i: usize) f32 {
-    var v: f32 = 0;
-    _ = AudioUnitGetParameter(p.unit.?, p.parameters[i].id, scope.global, 0, &v);
-    return v;
+    return p.core.?.value(i);
 }
 fn aim(p: *const Plugin, k: usize) ?usize {
     const i = p.aims[k].load(.acquire);
     return if (i < 0) null else @intCast(i);
 }
-/// Puts every knob where its parameter is.
+/// Puts every knob where its setting is.
 fn follow(p: *Plugin, m: *Module) void {
     for (0..knobs) |k| if (p.aim(k)) |i| m.set(first_knob + k, p.parameters[i].knob(p.value(i)));
 }
-/// Main thread: points a knob at another parameter while the unit plays.
+/// Main thread: points a knob at another setting while the plug-in plays.
 pub fn point(p: *Plugin, m: *Module, k: usize, to: ?usize) void {
     // The audio thread looks at the aim before and after it reads the knob, so
-    // it never sends the new position to the old parameter.
+    // it never sends the new position to the old setting.
     p.aims[k].store(-1, .release);
-    m.params[first_knob + k].store(if (to) |i| p.parameters[i].knob(p.value(i)) else 0, .release);
+    const there = if (to) |i| p.parameters[i].knob(p.value(i)) else 0;
+    p.followed[k].store(there, .release);
+    m.params[first_knob + k].store(there, .release);
     if (to) |i| p.aims[k].store(@intCast(i), .release);
 }
-/// Main thread: the next parameter that moves in the unit's window goes to
+/// Main thread: the next setting that moves in the plug-in's window goes to
 /// this knob. Asking twice gives up.
 pub fn learn(p: *Plugin, k: usize) void {
-    if (p.unit == null or p.learning == k) {
+    if (p.core == null or p.learning == k) {
         p.learning = null;
         return;
     }
     p.learning = k;
     for (p.before, 0..) |*v, i| v.* = p.value(i);
 }
-/// Main thread, a few times per second. Tells the unit's window about the
+/// Main thread: whether a cable leads to the side now. Many plug-ins do
+/// something else as soon as they have a side input, so they only get one then.
+/// A `fresh` one is in no plan yet.
+pub fn listen(p: *Plugin, side: bool, fresh: bool) void {
+    p.side = side;
+    if (fresh and p.aside()) p.restart();
+}
+/// It has not heard yet that something was plugged into the side, or out of it.
+fn aside(p: *const Plugin) bool {
+    return p.side != p.sided and switch (p.core orelse return false) {
+        inline else => |x| x.sided(),
+    };
+}
+fn restart(p: *Plugin) void {
+    p.sided = p.side;
+    switch (p.core.?) {
+        inline else => |x| x.restart(p.side),
+    }
+    p.wait();
+}
+/// Main thread, several times per second. Tells the plug-in's window about the
 /// knobs, and the knobs about the window. True if a knob has moved.
 pub fn watch(p: *Plugin, m: *Module) bool {
-    const u = p.unit orelse return false;
+    const c = p.core orelse return false;
+    const again = switch (c) {
+        inline else => |x| x.tick(),
+    };
+    switch (p.turn.load(.acquire)) {
+        .runs => if (again or p.aside()) p.turn.store(.waits, .release),
+        .waits => {},
+        .rests => {
+            p.restart();
+            p.turn.store(.runs, .release);
+        },
+    }
     var moved = false;
-    if (p.learning) |k| for (p.before, 0..) |old, i| {
+    if (p.learning) |k| for (p.before, 0..) |*old, i| {
+        // What a knob or a cable does is not what it waits for.
         const steered = for (0..knobs) |j| {
-            if (p.aim(j) == i and (j < jacks and p.driven[j].load(.acquire) or m.get(first_knob + j) != p.sent[j].load(.acquire))) break true;
+            const position = m.get(first_knob + j);
+            if (p.aim(j) != i or !(j < jacks and p.driven[j].load(.acquire)) and position == p.sent[j].load(.acquire)) continue;
+            old.* = p.parameters[i].at(@as(f32, @floatFromInt(position)) / full);
+            break true;
         } else false;
-        if (steered or p.value(i) == old) continue;
+        if (steered or p.value(i) == old.*) continue;
         p.point(m, k, i);
         p.learning = null;
         moved = true;
@@ -372,14 +377,17 @@ pub fn watch(p: *Plugin, m: *Module) bool {
         const i = p.aim(k) orelse continue;
         if (k < jacks and p.driven[k].load(.acquire)) continue;
         const now = m.get(first_knob + k);
-        // Still on its way to the unit.
+        // Still on its way to the plug-in.
         if (now != p.sent[k].load(.acquire)) continue;
         const there = p.parameters[i].knob(p.value(i));
         if (there != now) {
+            p.followed[k].store(there, .release);
             moved = m.params[first_knob + k].cmpxchgStrong(now, there, .release, .monotonic) == null or moved;
         } else if (p.told[k] != now) {
             p.told[k] = now;
-            _ = AUParameterListenerNotify(null, null, &.{ .unit = u, .id = p.parameters[i].id });
+            switch (c) {
+                inline else => |x| x.tell(i),
+            }
         }
     }
     return moved;
@@ -388,96 +396,130 @@ pub fn knobName(p: *const Plugin, k: usize) ?[]const u8 {
     const i = p.aim(k) orelse return null;
     return p.parameters[i].name.text();
 }
-/// The value of the parameter with the knob in this position.
+/// The value of the setting with the knob in this position.
 pub fn shown(p: *const Plugin, k: usize, position: i32) ?f32 {
     const i = p.aim(k) orelse return null;
     return p.parameters[i].at(@as(f32, @floatFromInt(position)) / full);
 }
+/// The same in the plug-in's own words. Empty if it has none.
+pub fn says(p: *const Plugin, k: usize, position: i32) Label {
+    const i = p.aim(k) orelse return .{};
+    const v = p.shown(k, position) orelse return .{};
+    return switch (p.core orelse return .{}) {
+        inline else => |x| x.says(i, v),
+    };
+}
 
 /// What the knobs point at, for a file.
 pub fn targets(p: *const Plugin) [knobs]?u32 {
-    if (p.unit == null) return p.missed;
+    if (p.core == null) return p.missed;
     var out: [knobs]?u32 = @splat(null);
     for (&out, 0..) |*x, k| if (p.aim(k)) |i| {
         x.* = p.parameters[i].id;
     };
     return out;
 }
-/// Main thread: everything the unit wants to have saved.
+/// Main thread: everything the plug-in wants to have saved.
 pub fn save(p: *const Plugin, alloc: std.mem.Allocator) ![]u8 {
-    const u = p.unit orelse return alloc.dupe(u8, p.kept);
-    var state: ?Ref = null;
-    get(u, property.state, scope.global, &state) catch return alloc.alloc(u8, 0);
-    const s = state orelse return alloc.alloc(u8, 0);
-    defer CFRelease(s);
-    const data = CFPropertyListCreateData(null, s, 200, 0, null) orelse return alloc.alloc(u8, 0);
-    defer CFRelease(data);
-    return alloc.dupe(u8, CFDataGetBytePtr(data)[0..@intCast(CFDataGetLength(data))]);
+    return switch (p.core orelse return alloc.dupe(u8, p.kept)) {
+        inline else => |x| x.save(alloc),
+    };
 }
-/// Main thread, before the module is in any plan. A unit that is missing
-/// leaves a module that holds its place.
-pub fn restore(p: *Plugin, m: *Module, id: Id, name: []const u8, aimed: []const ?u32, state: []const u8) !void {
-    p.load(m, id) catch |e| {
-        if (e == error.OutOfMemory) return e;
-        p.id = id;
-        p.name = .from(name);
-        for (p.missed[0..@min(knobs, aimed.len)], aimed[0..@min(knobs, aimed.len)]) |*a, b| a.* = b;
+/// Main thread, before the module is in any plan. The entry may come from
+/// anywhere. A plug-in that is missing leaves a module that holds its place.
+pub fn restore(p: *Plugin, m: *Module, e: *const Entry, aimed: []const ?u32, state: []const u8) !void {
+    std.debug.assert(p.entry == null);
+    var buf: [1024]u8 = undefined;
+    var here = e.*;
+    if (e.id != .unit) here.path = common.installed(e.path, &buf) orelse "";
+    (if (e.id != .unit and here.path.len == 0) error.PluginMissing else p.load(m, &here)) catch |problem| {
+        if (problem == error.OutOfMemory) return problem;
+        const path = try p.alloc.dupe(u8, e.path);
+        errdefer p.alloc.free(path);
         p.kept = try p.alloc.dupe(u8, state);
+        p.entry = e.*;
+        p.entry.?.path = path;
+        for (p.missed[0..@min(knobs, aimed.len)], aimed[0..@min(knobs, aimed.len)]) |*a, b| a.* = b;
         return;
     };
-    if (state.len > 0) {
-        const data = CFDataCreate(null, state.ptr, @intCast(state.len)) orelse return error.OutOfMemory;
-        defer CFRelease(data);
-        if (CFPropertyListCreateWithData(null, data, 0, null, null)) |s| {
-            defer CFRelease(s);
-            if (CFGetTypeID(s) == CFDictionaryGetTypeID()) put(p.unit.?, property.state, scope.global, &s) catch {};
-        }
+    try p.take(m, aimed, state);
+}
+/// Main thread: becomes what was saved.
+pub fn take(p: *Plugin, m: *Module, aimed: []const ?u32, state: []const u8) !void {
+    if (state.len > 0) switch (p.core.?) {
+        inline else => |x| try x.restore(state),
+    };
+    for (0..knobs) |k| {
+        const wanted = if (k < aimed.len) aimed[k] else null;
+        p.point(m, k, if (wanted) |id| for (p.parameters, 0..) |*x, i| {
+            if (x.id == id) break i;
+        } else null else null);
     }
-    for (&p.aims, 0..) |*a, k| {
-        a.store(-1, .monotonic);
-        const wanted = (if (k < aimed.len) aimed[k] else null) orelse continue;
-        for (p.parameters, 0..) |*x, i| if (x.id == wanted) a.store(@intCast(i), .monotonic);
-    }
-    p.follow(m);
 }
 
 /// Audio thread.
 pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     const out = &m.out[0].audio.data[0];
-    if (p.unit == null) {
-        // An effect that is missing lets everything through.
-        const through = if (p.id) |id| !id.instrument() else false;
-        for (from..to) |i| out[i] = if (through) in.sum(0, i) else both(0);
+    const notes = &m.out[1].notes;
+    const d = &p.desk;
+    if (from == 0) {
+        notes.count = 0;
+        const past = p.sort() == .player and (p.core == null or m.off.load(.monotonic));
+        if (in.rewired or past != p.past) p.quiet();
+        // Whoever began the notes behind it will not end them.
+        if (past != p.past or past and in.rewired) p.late = p.plays;
+        p.past = past;
+    }
+    if (p.core == null) {
+        // Whatever is missing lets everything through that it would have changed.
+        for (from..to) |i| out[i] = if (p.sort() == .effect) in.sum(0, i) else both(0);
+        if (p.past and !in.loop) p.skip(in, notes, to);
         return;
     }
     if (from == 0) {
-        if (in.rewired) p.quiet();
-        p.beat.store(ctx.position / 960, .monotonic);
-        p.tempo.store(ctx.tempo, .monotonic);
-        if (ctx.playing != p.playing.load(.monotonic) or ctx.jump) p.changed.store(true, .monotonic);
-        p.playing.store(ctx.playing, .monotonic);
+        // Not every plug-in knows that there is a time before the song.
+        d.beat.store(@max(0, ctx.position / 960), .monotonic);
+        d.tempo.store(ctx.tempo, .monotonic);
+        if (ctx.playing != d.playing.load(.monotonic) or ctx.jump) d.changed.store(true, .monotonic);
+        d.playing.store(ctx.playing, .monotonic);
         if (!in.loop) p.fill = 0;
     }
-    if (in.note_count > 0 and p.hears_notes) for (from..to) |i| p.play(in, i, p.fill + i - from);
+    if (!p.awake and p.fill == 0 and p.turn.load(.acquire) == .runs) p.wake();
+    if (in.note_count > 0 and !p.past and p.hears()) for (from..to) |i| p.play(in, i, p.fill + i - from);
     if (!in.loop) {
-        for (from..to) |i| p.take(i - from, in.sum(0, i));
+        for (from..to) |i| p.gather(i - from, in, i);
         p.render(m, in, from, to - from);
-        for (from..to) |i| out[i] = .{ p.output[0][i - from], p.output[1][i - from] };
+        for (from..to) |i| out[i] = .{ d.output[0][i - from], d.output[1][i - from] };
+        if (p.past) p.skip(in, notes, to) else p.pass(notes, to);
         return;
     }
-    // Units work in blocks. In a loop the module hands out the block before
-    // while it gathers the next, so a loop through it is that much longer.
+    // Plug-ins work in blocks. In a loop the module hands out the block before
+    // while it gathers the next, so a loop through it is that much longer. Notes
+    // would come too late for that, so it plays none.
+    if (from == 0) {
+        p.late = p.plays;
+        p.pass(notes, to);
+    }
     for (from..to) |i| {
-        out[i] = .{ p.output[0][p.fill], p.output[1][p.fill] };
-        p.take(p.fill, in.sum(0, i));
+        out[i] = .{ d.output[0][p.fill], d.output[1][p.fill] };
+        p.gather(p.fill, in, i);
         p.fill += 1;
         if (p.fill < sig.block) continue;
         p.render(m, in, i, sig.block);
+        d.notes.count = 0;
         p.fill = 0;
     }
 }
-fn take(p: *Plugin, i: usize, x: Pair) void {
-    for (&p.input, @as([2]f32, x)) |*to, v| to[i] = if (std.math.isFinite(v)) v else 0;
+fn gather(p: *Plugin, i: usize, in: *const Module.Inputs, frame: usize) void {
+    for ([_]*[2][sig.block]f32{ &p.desk.input, &p.desk.side }, [_]usize{ 0, side_jack }) |all, jack| {
+        for (all, @as([2]f32, in.sum(jack, frame))) |*to, v| to[i] = if (std.math.isFinite(v)) v else 0;
+    }
+}
+/// Notes that come in go out again.
+fn skip(p: *Plugin, in: *const Module.Inputs, to: *sig.Notes, frames: usize) void {
+    p.desk.notes.count = 0;
+    if (in.note_count > 0) for (0..frames) |i| p.play(in, i, i);
+    p.pass(to, frames);
 }
 /// Releases come before attacks when several cables deliver on one frame.
 fn play(p: *Plugin, in: *const Module.Inputs, frame: usize, offset: usize) void {
@@ -486,23 +528,77 @@ fn play(p: *Plugin, in: *const Module.Inputs, frame: usize, offset: usize) void 
         const h = &p.held[n.pitch];
         if (on) {
             h.* +|= 1;
-            _ = MusicDeviceMIDIEvent(p.unit.?, 0x90, n.pitch, @max(1, n.velocity), @intCast(offset));
+            p.struck[n.pitch] = @max(1, n.velocity);
+            p.key(true, n.pitch, @max(1, n.velocity), offset);
         } else if (h.* > 0) {
             h.* -= 1;
             // Another cable may still hold the same key.
-            if (h.* == 0) _ = MusicDeviceMIDIEvent(p.unit.?, 0x80, n.pitch, 0, @intCast(offset));
+            if (h.* == 0) p.key(false, n.pitch, 0, offset);
         }
     };
 }
+fn key(p: *Plugin, on: bool, pitch: usize, velocity: u7, offset: usize) void {
+    if (p.past) {
+        p.desk.sound(on, @intCast(pitch), @as(f64, @floatFromInt(velocity)) / 127, @intCast(offset));
+    } else if (p.awake) _ = p.keys.push(.{ .frame = @intCast(offset), .on = on, .lane = 0, .pitch = @intCast(pitch), .velocity = velocity, .drum = false });
+}
+/// The plug-in starts, or is back after a rest. It has forgotten all keys, so
+/// those that are still down are struck again.
+fn wake(p: *Plugin) void {
+    p.awake = true;
+    if (p.past) return;
+    for (p.held, p.struck, 0..) |h, v, k| if (h > 0) p.key(true, k, v, 0);
+}
+/// Lets go of all keys, because nobody else may do so any more.
 fn quiet(p: *Plugin) void {
-    if (p.hears_notes) for (&p.held, 0..) |*h, k| if (h.* > 0) {
+    for (&p.held, 0..) |*h, k| if (h.* > 0) {
         h.* = 0;
-        _ = MusicDeviceMIDIEvent(p.unit.?, 0x80, @intCast(k), 0, 0);
+        if (!p.past) p.key(false, k, 0, 0);
     };
+}
+/// Hands on the notes that the plug-in has played, in the way that the rack is
+/// used to: in the order of time, releases first, and no key ends on the frame
+/// on which it begins.
+fn pass(p: *Plugin, to: *sig.Notes, frames: usize) void {
+    const all = &p.desk.notes;
+    defer all.count = 0;
+    var waiting = p.late;
+    p.late = .empty;
+    var it = waiting.iterator(.{});
+    while (it.next()) |k| p.lift(to, @intCast(k), 0, frames);
+    if (all.count == 0) return;
+    // They should come in order, but who knows.
+    std.sort.insertion(sig.Note, all.items[0..all.count], {}, struct {
+        fn before(_: void, x: sig.Note, y: sig.Note) bool {
+            return x.frame < y.frame;
+        }
+    }.before);
+    var began: [128]i32 = @splat(-1);
+    for (all.slice()) |n| {
+        const own = began[n.pitch] == n.frame;
+        if (!n.on) {
+            if (p.plays.isSet(n.pitch)) p.lift(to, n.pitch, n.frame + @intFromBool(own), frames);
+            continue;
+        }
+        if (own or n.frame >= frames) continue;
+        // Struck again without a release.
+        if (p.plays.isSet(n.pitch)) p.lift(to, n.pitch, n.frame, frames);
+        if (!to.push(n)) continue;
+        p.plays.set(n.pitch);
+        began[n.pitch] = n.frame;
+    }
+    std.sort.insertion(sig.Note, to.items[0..to.count], {}, struct {
+        fn before(_: void, x: sig.Note, y: sig.Note) bool {
+            return if (x.frame != y.frame) x.frame < y.frame else !x.on and y.on;
+        }
+    }.before);
+}
+fn lift(p: *Plugin, to: *sig.Notes, pitch: u7, frame: usize, frames: usize) void {
+    if (frame < frames and to.push(.{ .frame = @intCast(frame), .on = false, .lane = 0, .pitch = pitch, .velocity = 0, .drum = false })) p.plays.unset(pitch) else p.late.set(pitch);
 }
 /// Sends knobs that were turned and cables that move.
 fn steer(p: *Plugin, m: *const Module, in: *const Module.Inputs, at: usize) void {
-    const u = p.unit.?;
+    const c = p.core.?;
     for (0..knobs) |k| {
         const i = p.aim(k) orelse continue;
         const position = m.params[first_knob + k].load(.acquire);
@@ -514,77 +610,60 @@ fn steer(p: *Plugin, m: *const Module, in: *const Module.Inputs, at: usize) void
             const amount = @as(f32, @floatFromInt(m.get(2 + k))) * 0.01;
             const cv = in.sum(2 + k, at)[0];
             const f = base + (if (std.math.isFinite(cv)) cv else 0) * amount;
-            _ = AudioUnitSetParameter(u, x.id, scope.global, 0, x.at(std.math.clamp(f, 0, 1)), 0);
+            c.set(i, x.at(std.math.clamp(f, 0, 1)));
             p.sent[k].store(position, .release);
             continue;
         }
         const freed = k < jacks and p.driven[k].load(.monotonic);
         if (!freed and p.sent[k].load(.monotonic) == position) continue;
-        // If the unit moved the knob it is there already, and more exactly.
-        if (freed or x.knob(p.value(i)) != position) _ = AudioUnitSetParameter(u, x.id, scope.global, 0, x.at(base), 0);
+        const follows = p.followed[k].swap(-1, .acquire) == position;
+        // If the plug-in moved the knob it is there already, and more exactly.
+        if (freed or !follows and x.knob(p.value(i)) != position) c.set(i, x.at(base));
         p.sent[k].store(position, .release);
         if (freed) p.driven[k].store(false, .release);
     }
 }
 fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: usize) void {
-    p.steer(m, in, at);
-    const bytes: u32 = @intCast(frames * 4);
-    var buffers = Buffers{ .count = p.outs, .list = .{ .{ .bytes = bytes, .data = &p.output[0] }, .{ .bytes = bytes, .data = &p.output[1] } } };
-    var flags: u32 = 0;
-    const ok = AudioUnitRender(p.unit.?, &flags, &.{ .sample = p.sample }, 0, @intCast(frames), &buffers) == 0;
-    p.sample += @floatFromInt(frames);
-    p.changed.store(false, .monotonic);
-    // A unit may answer in memory of its own.
-    for (0..2) |c| {
-        const source = buffers.list[@min(c, p.outs - 1)].data;
-        if (!ok or source == null) @memset(p.output[c][0..frames], 0) else if (source.? != &p.output[c]) @memcpy(p.output[c][0..frames], source.?[0..frames]);
+    const d = &p.desk;
+    const out = &d.output;
+    d.notes.count = 0;
+    defer p.keys.count = 0;
+    if (!p.awake or p.turn.load(.acquire) != .runs) {
+        if (p.turn.load(.monotonic) == .waits) {
+            switch (p.core.?) {
+                inline else => |x| x.rest(),
+            }
+            p.turn.store(.rests, .release);
+        }
+        p.awake = false;
+        for (out) |*c| @memset(c[0..frames], 0);
+        p.late = p.plays;
+        return;
     }
+    p.steer(m, in, at);
+    // Those from a loop that is gone may lie behind the end of this block.
+    var last: usize = 0;
+    for (p.keys.slice()) |n| {
+        last = @max(last, @min(n.frame, frames - 1));
+        p.core.?.note(n.on, n.pitch, n.velocity, last);
+    }
+    const done = switch (p.core.?) {
+        inline else => |x| x.run(frames),
+    };
+    if (!done) for (out) |*c| @memset(c[0..frames], 0);
+    d.changed.store(false, .monotonic);
+    const dry = !p.alone();
     for (0..frames) |i| {
-        const wet = if (p.ins == 0) 1 else p.mix.next(@as(f32, @floatFromInt(m.get(0))) * 0.01, m.rate);
+        const wet = if (dry) p.mix.next(@as(f32, @floatFromInt(m.get(0))) * 0.01, m.rate) else 1;
         const gain = p.gain.next(@as(f32, @floatFromInt(m.get(1))) * 0.01, m.rate);
+        var x = Pair{ d.input[0][i], d.input[1][i] };
+        if (p.dry.len > 0) {
+            std.mem.swap(Pair, &x, &p.dry[p.dry_at]);
+            p.dry_at = (p.dry_at + 1) % p.dry.len;
+        }
         for (0..2) |c| {
-            const y = if (std.math.isFinite(p.output[c][i])) p.output[c][i] else 0;
-            p.output[c][i] = gain * (y * wet + p.input[c][i] * (1 - wet));
+            const y = if (std.math.isFinite(out[c][i])) out[c][i] else 0;
+            out[c][i] = gain * (y * wet + @as([2]f32, x)[c] * (1 - wet));
         }
     }
-}
-fn feed(p: *Plugin, _: *u32, _: *const Stamp, _: u32, frames: u32, data: ?*Buffers) callconv(.c) i32 {
-    const d = data orelse return -50;
-    if (frames > sig.block) return -10874;
-    for (0..@min(d.count, 2)) |c| {
-        const b = &d.list[c];
-        b.bytes = frames * 4;
-        if (d.count == 1) {
-            const to = b.data orelse return -50;
-            for (to[0..frames], p.input[0][0..frames], p.input[1][0..frames]) |*x, l, r| x.* = (l + r) * 0.5;
-        } else if (b.data) |to| @memcpy(to[0..frames], p.input[c][0..frames]) else b.data = &p.input[c];
-    }
-    return 0;
-}
-
-fn tellBeat(p: *Plugin, beat: ?*f64, tempo: ?*f64) callconv(.c) i32 {
-    if (beat) |x| x.* = p.beat.load(.monotonic);
-    if (tempo) |x| x.* = p.tempo.load(.monotonic);
-    return 0;
-}
-fn tellBar(p: *Plugin, next: ?*u32, upper: ?*f32, lower: ?*u32, start: ?*f64) callconv(.c) i32 {
-    const beat = p.beat.load(.monotonic);
-    if (next) |x| x.* = 0;
-    if (upper) |x| x.* = 4;
-    if (lower) |x| x.* = 4;
-    if (start) |x| x.* = @floor(beat / 4) * 4;
-    return 0;
-}
-fn tellTransport(p: *Plugin, playing: ?*u8, changed: ?*u8, sample: ?*f64, cycling: ?*u8, start: ?*f64, end: ?*f64) callconv(.c) i32 {
-    return tellTransport2(p, playing, null, changed, sample, cycling, start, end);
-}
-fn tellTransport2(p: *Plugin, playing: ?*u8, recording: ?*u8, changed: ?*u8, sample: ?*f64, cycling: ?*u8, start: ?*f64, end: ?*f64) callconv(.c) i32 {
-    if (playing) |x| x.* = @intFromBool(p.playing.load(.monotonic));
-    if (recording) |x| x.* = 0;
-    if (changed) |x| x.* = @intFromBool(p.changed.load(.monotonic));
-    if (sample) |x| x.* = p.beat.load(.monotonic) * 60 / p.tempo.load(.monotonic) * p.rate;
-    if (cycling) |x| x.* = 0;
-    if (start) |x| x.* = 0;
-    if (end) |x| x.* = 0;
-    return 0;
 }

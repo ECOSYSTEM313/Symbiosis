@@ -30,6 +30,8 @@ pub const Clip = struct {
         lane: u2,
         pitch: u7,
         velocity: u7,
+        /// Chosen in the piano roll. It plays no different.
+        marked: bool = false,
     };
     pattern: Pattern = .{},
     settings: chrono.music.Settings = .{},
@@ -47,14 +49,15 @@ pub const Clip = struct {
 
     pub fn styled(id: chrono.Flavor.Id, seed: u16) Clip {
         var c = Clip{};
-        c.dress(id, seed);
+        c.dress(.{ .id = id }, seed);
         c.steps = c.settings.steps();
         return c;
     }
     /// Writes a new pattern and keeps the length and what was played by hand.
-    pub fn dress(c: *Clip, id: chrono.Flavor.Id, seed: u16) void {
+    pub fn dress(c: *Clip, flavor: chrono.Flavor, seed: u16) void {
         c.pattern = .{};
-        c.settings = chrono.Flavor.apply(&c.pattern, .{}, id, seed);
+        c.pattern.flavor = flavor;
+        c.settings = chrono.Flavor.apply(&c.pattern, .{}, flavor.id, seed);
         c.version +%= 1;
     }
     pub fn notes(c: *const Clip) []const Played {
@@ -126,6 +129,12 @@ keys: [128]?Key = @splat(null),
 /// How many sources hold each note. Only the last one lets go.
 sounding: [lanes][128]u8 = @splat(@splat(0)),
 total: usize = 0,
+/// Frames so far, as this block begins, and when each note began.
+now: u64 = 0,
+since: [lanes][128]u64 = @splat(@splat(0)),
+/// Notes that ended on the frame where they began. That takes one more block.
+late: [128]struct { lane: u2, pitch: u7 } = undefined,
+lates: usize = 0,
 pub const unarmed = lanes;
 const Key = struct { lane: u2, velocity: u7, start: ?f64 };
 
@@ -161,6 +170,10 @@ fn heard(c: *const Clip, place: Clip.Place, step: *Pattern.Attacks, i: *usize, o
 
 pub fn process(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
     for (out[0..phase]) |*o| o.notes.count = 0;
+    defer t.now += ctx.frames;
+    const late = t.lates;
+    t.lates = 0;
+    for (t.late[0..late]) |k| t.lift(out, 0, k.lane, k.pitch);
     if (!ctx.playing) {
         t.finish(ctx.position);
         t.receive();
@@ -338,14 +351,24 @@ fn expire(t: *Track, out: []sig.Signal, frame: u16, now: f64) void {
 /// left to end every note that sounds, so none can hang.
 fn press(t: *Track, out: []sig.Signal, frame: u16, lane: u2, pitch: u7, velocity: u7) bool {
     const n = &t.sounding[lane][pitch];
-    if (out[all].notes.count + t.total + 3 > out[all].notes.items.len) return false;
-    if (n.* > 0) send(out, frame, lane, pitch, 0) else t.total += 1;
+    const since = &t.since[lane][pitch];
+    if (out[all].notes.count + t.total + 3 > out[all].notes.items.len or n.* == 255) return false;
+    if (n.* == 0 or since.* != t.now + frame) {
+        if (n.* > 0) send(out, frame, lane, pitch, 0) else t.total += 1;
+        send(out, frame, lane, pitch, @max(1, velocity));
+        since.* = t.now + frame;
+    }
     n.* += 1;
-    send(out, frame, lane, pitch, @max(1, velocity));
     return true;
 }
 fn lift(t: *Track, out: []sig.Signal, frame: u16, lane: u2, pitch: u7) void {
     const n = &t.sounding[lane][pitch];
+    // Whoever listens takes the ends on a frame before the beginnings.
+    if (n.* == 1 and t.since[lane][pitch] == t.now + frame and t.lates < t.late.len) {
+        t.late[t.lates] = .{ .lane = lane, .pitch = pitch };
+        t.lates += 1;
+        return;
+    }
     n.* -= 1;
     if (n.* > 0) return;
     t.total -= 1;
@@ -368,7 +391,7 @@ fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: sig.Live) void 
         if (armed >= lanes) return;
         const lane: u2 = @intCast(armed);
         if (!t.press(out, frame, lane, l.pitch, l.velocity)) return;
-        k.* = .{ .lane = lane, .velocity = l.velocity, .start = if (ctx.playing and t.recording.load(.acquire)) at else null };
+        k.* = .{ .lane = lane, .velocity = l.velocity, .start = if (!l.trial and ctx.playing and t.recording.load(.acquire)) at else null };
     } else if (k.*) |down| {
         t.lift(out, frame, down.lane, l.pitch);
         t.store(l.pitch, down, at);

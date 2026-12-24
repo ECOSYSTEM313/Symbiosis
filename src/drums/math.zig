@@ -28,10 +28,12 @@ pub fn int(x: f64) i32 {
 // The synths compute most of their coefficients anew for each frame. These are
 // within 1e-11 of the exact values and take a fraction of the time.
 /// A polynomial, halved again and again so that the parts run side by side.
-inline fn series(x: f64, comptime c: []const f64) f64 {
+/// `x` may be a vector.
+inline fn series(x: anytype, comptime c: []const f64) @TypeOf(x) {
+    const T = @TypeOf(x);
     const n = c.len;
-    var a: [(n + 1) / 2]f64 = undefined;
-    inline for (&a, 0..) |*y, i| y.* = if (2 * i + 1 < n) c[2 * i] + c[2 * i + 1] * x else c[2 * i];
+    var a: [(n + 1) / 2]T = undefined;
+    inline for (&a, 0..) |*y, i| y.* = if (2 * i + 1 < n) all(T, c[2 * i]) + all(T, c[2 * i + 1]) * x else all(T, c[2 * i]);
     var p = x * x;
     comptime var len = a.len;
     inline while (len > 1) : (len = (len + 1) / 2) {
@@ -39,6 +41,10 @@ inline fn series(x: f64, comptime c: []const f64) f64 {
         p *= p;
     }
     return a[0];
+}
+/// This number, or a vector full of it.
+pub inline fn all(comptime T: type, x: f64) T {
+    return if (T == f64) x else @splat(x);
 }
 /// 1 over the factorials from `first` on, `step` apart, with changing signs if
 /// the step is 2.
@@ -86,6 +92,15 @@ pub fn cos(x: f64) f64 {
 pub fn tan(x: f64) f64 {
     return sin(x) / cos(x);
 }
+/// For numbers from -0.35 to 0.35, or a vector of them.
+pub inline fn smallExp(x: anytype) @TypeOf(x) {
+    return series(x, &comptime factorials(11, 0, 1));
+}
+/// For angles from 0 to half a turn, or a vector of them.
+pub inline fn halfCos(x: anytype) @TypeOf(x) {
+    const r = all(@TypeOf(x), pi / 2.0) - x;
+    return r * series(r * r, &comptime factorials(9, 1, 2));
+}
 pub fn tanh(x: f64) f64 {
     const a = @abs(x);
     if (a < 0.1) {
@@ -106,6 +121,9 @@ test "the quick functions match the exact ones" {
         try close(std.math.tanh(x), tanh(x), 1e-11);
         if (x > 0) for ([_]f64{ -2.5, 0.31, 0.5, 2, 3.7 }) |y| try near(std.math.pow(f64, x, y), pow(x, y), 1e-11);
         if (@abs(x) < 1.5) try near(@tan(x) + 100, tan(x) + 100, 1e-11);
+        const pair: @Vector(2, f64) = .{ x, -x };
+        if (@abs(x) < 0.35) for ([_]f64{ smallExp(x), smallExp(pair)[0], 1 / smallExp(pair)[1] }) |y| try near(@exp(x), y, 1e-11);
+        if (x > 0 and x < pi) for ([_]f64{ halfCos(x), halfCos(@abs(pair))[1] }) |y| try close(@cos(x), y, 1e-11);
     }
     try close(@sin(9999.7), sin(9999.7), 1e-11);
     try std.testing.expectEqual(0, exp(-1000));

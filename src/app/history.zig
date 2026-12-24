@@ -1,0 +1,279 @@
+//! What can be taken back. After every gesture the session is compared with how
+//! it was after the last one, and kept if anything has changed. Modules that
+//! are gone from the rack stay alive here, so they come back as they were.
+//! Playback, the selection, what is inside plugins and sounds that are still
+//! recorded are not part of it.
+const std = @import("std");
+const Session = @import("session.zig");
+const Patch = @import("../rack/patch.zig");
+const Module = @import("../rack/module.zig");
+const History = @This();
+/// Gestures.
+const most = 200;
+
+/// A clip, shared by all the states in which it is the same.
+const Kept = struct { refs: usize, slot: Session.Slot };
+const Entry = struct { module: *Module, parent: u32, pad: u8, off: bool };
+const State = struct {
+    arena: std.heap.ArenaAllocator,
+    modules: []Entry,
+    /// Of all modules, one after the other.
+    settings: []i32,
+    cables: []Patch.Cable,
+    places: []Session.Place,
+    /// Their clips are in `clips`.
+    strips: []Session.Strip,
+    clips: [][Session.scenes]?*Kept,
+    tempo: u32,
+    open: Session.Spot,
+};
+
+states: std.ArrayList(*State) = .empty,
+/// The state that the session is in.
+now: usize = 0,
+
+pub fn deinit(h: *History, alloc: std.mem.Allocator) void {
+    for (h.states.items) |x| forget(alloc, x);
+    h.states.deinit(alloc);
+}
+fn forget(alloc: std.mem.Allocator, x: *State) void {
+    for (x.modules) |m| m.module.release();
+    for (x.clips) |row| for (row) |entry| if (entry) |k| {
+        k.refs -= 1;
+        if (k.refs > 0) continue;
+        if (k.slot.body == .sound) if (k.slot.body.sound.sound) |s| s.release();
+        alloc.destroy(k);
+    };
+    x.arena.deinit();
+    alloc.destroy(x);
+}
+/// Keeps the session as it is now, if a gesture has changed it.
+pub fn mark(h: *History, s: *const Session) !void {
+    if (h.states.items.len > 0 and same(h.states.items[h.now], s)) return;
+    const alloc = s.engine.alloc;
+    try h.states.ensureUnusedCapacity(alloc, 1);
+    const x = try h.keep(s);
+    // What was taken back is lost now.
+    while (h.states.items.len > h.now + 1) forget(alloc, h.states.pop().?);
+    if (h.states.items.len == most) forget(alloc, h.states.orderedRemove(0));
+    h.states.appendAssumeCapacity(x);
+    h.now = h.states.items.len - 1;
+}
+fn keep(h: *const History, s: *const Session) !*State {
+    const alloc = s.engine.alloc;
+    const x = try alloc.create(State);
+    errdefer alloc.destroy(x);
+    x.arena = .init(alloc);
+    errdefer x.arena.deinit();
+    const a = x.arena.allocator();
+    var settings: std.ArrayList(i32) = .empty;
+    const modules = try a.alloc(Entry, s.patch.modules.items.len);
+    for (modules, s.patch.modules.items) |*e, m| {
+        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic) };
+        for (0..m.params.len) |i| try settings.append(a, m.get(i));
+    }
+    x.modules = modules;
+    x.settings = settings.items;
+    x.cables = try a.dupe(Patch.Cable, s.patch.cables.items);
+    x.places = try a.dupe(Session.Place, s.places.items);
+    x.strips = try a.dupe(Session.Strip, s.strips.items);
+    x.clips = try a.alloc([Session.scenes]?*Kept, x.strips.len);
+    for (x.clips) |*row| row.* = @splat(null);
+    errdefer for (x.clips) |row| for (row) |entry| if (entry) |k| {
+        k.refs -= 1;
+        if (k.refs == 0) alloc.destroy(k);
+    };
+    for (x.strips, x.clips) |*strip, *row| for (&strip.clips, row) |*from, *to| {
+        const slot = from.* orelse continue;
+        from.* = null;
+        if (slot.recording()) continue;
+        if (h.known(slot)) |k| {
+            k.refs += 1;
+            to.* = k;
+            continue;
+        }
+        const k = try alloc.create(Kept);
+        k.* = .{ .refs = 1, .slot = slot.* };
+        to.* = k;
+    };
+    x.tempo = s.engine.tempo.load(.monotonic);
+    x.open = s.open;
+    // Nothing can fail from here on.
+    for (modules) |m| m.module.refs += 1;
+    for (x.clips) |row| for (row) |entry| if (entry) |k| {
+        if (k.refs == 1 and k.slot.body == .sound) if (k.slot.body.sound.sound) |y| {
+            y.refs += 1;
+        };
+    };
+    return x;
+}
+/// The copy of a clip that the last state has.
+fn known(h: *const History, slot: *const Session.Slot) ?*Kept {
+    if (h.states.items.len == 0) return null;
+    for (h.states.items[h.now].clips) |row| for (row) |entry| if (entry) |k| {
+        if (k.slot.id() == slot.id() and alike(&k.slot, slot)) return k;
+    };
+    return null;
+}
+fn alike(a: *const Session.Slot, b: *const Session.Slot) bool {
+    if (std.meta.activeTag(a.body) != std.meta.activeTag(b.body) or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
+    switch (a.body) {
+        .sound => |*x| return std.meta.eql(x.*, b.body.sound),
+        .notes => |*x| {
+            const y = &b.body.notes;
+            const p = &x.clip;
+            const q = &y.clip;
+            // Every change of the pattern counts the version up.
+            if (x.style != y.style or x.seed != y.seed or p.id != q.id or p.version != q.version or p.sequencer != q.sequencer or p.silent != q.silent or p.steps != q.steps or p.count != q.count) return false;
+            // Which ones are marked is no change.
+            for (p.notes(), q.notes()) |m, n| {
+                var twin = n;
+                twin.marked = m.marked;
+                if (!std.meta.eql(m, twin)) return false;
+            }
+            return true;
+        },
+    }
+}
+fn same(x: *const State, s: *const Session) bool {
+    if (x.tempo != s.engine.tempo.load(.monotonic)) return false;
+    if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len) return false;
+    var i: usize = 0;
+    for (x.modules, s.patch.modules.items) |e, m| {
+        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic)) return false;
+        for (0..m.params.len) |k| if (x.settings[i + k] != m.get(k)) return false;
+        i += m.params.len;
+    }
+    for (x.cables, s.patch.cables.items) |a, b| if (!std.meta.eql(a, b)) return false;
+    for (x.places, s.places.items) |a, b| if (!std.meta.eql(a, b)) return false;
+    for (x.strips, x.clips, s.strips.items) |*a, *row, *b| {
+        if (a.module != b.module or a.number != b.number or a.send != b.send or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
+        for (row, b.clips) |p, entry| {
+            const q = if (entry) |c| (if (c.recording()) null else c) else null;
+            if ((p == null) != (q == null)) return false;
+            if (p) |k| if (!alike(&k.slot, q.?)) return false;
+        }
+    }
+    return true;
+}
+/// Back to before the last gesture. False if there is none.
+pub fn undo(h: *History, s: *Session) !bool {
+    try h.mark(s);
+    if (h.now == 0) return false;
+    try h.restore(s, h.now - 1);
+    return true;
+}
+pub fn redo(h: *History, s: *Session) !bool {
+    if (h.now + 1 >= h.states.items.len or !same(h.states.items[h.now], s)) return false;
+    try h.restore(s, h.now + 1);
+    return true;
+}
+fn restore(h: *History, s: *Session, to: usize) !void {
+    const x = h.states.items[to];
+    const alloc = s.engine.alloc;
+    try s.patch.modules.ensureTotalCapacity(alloc, x.modules.len);
+    try s.patch.cables.ensureTotalCapacity(alloc, x.cables.len);
+    try s.places.ensureTotalCapacity(alloc, x.places.len);
+    try s.strips.ensureTotalCapacity(alloc, x.strips.len);
+    // Clips that differ get new places in memory, the others stay.
+    var fresh: std.ArrayList(*Session.Slot) = .empty;
+    defer fresh.deinit(alloc);
+    errdefer for (fresh.items) |c| alloc.destroy(c);
+    for (x.clips) |row| for (row) |entry| if (entry) |k| {
+        if (find(s, k.slot.id())) |c| if (alike(c, &k.slot)) continue;
+        try fresh.ensureUnusedCapacity(alloc, 1);
+        fresh.appendAssumeCapacity(try alloc.create(Session.Slot));
+    };
+    // Nothing can fail from here on, but for the plan at the end.
+    for (x.modules) |e| e.module.refs += 1;
+    for (s.patch.modules.items) |m| m.release();
+    s.patch.modules.clearRetainingCapacity();
+    var i: usize = 0;
+    for (x.modules) |e| {
+        const m = e.module;
+        m.parent = e.parent;
+        m.pad = e.pad;
+        m.off.store(e.off, .monotonic);
+        for (0..m.params.len) |k| m.set(k, x.settings[i + k]);
+        i += m.params.len;
+        s.patch.modules.appendAssumeCapacity(m);
+    }
+    s.patch.cables.clearRetainingCapacity();
+    s.patch.cables.appendSliceAssumeCapacity(x.cables);
+    s.places.clearRetainingCapacity();
+    s.places.appendSliceAssumeCapacity(x.places);
+    var old: [Session.max_strips]Session.Strip = undefined;
+    const had = s.strips.items.len;
+    @memcpy(old[0..had], s.strips.items);
+    s.strips.clearRetainingCapacity();
+    var used = std.StaticBitSet(Session.max_strips * Session.scenes).empty;
+    var n: usize = 0;
+    for (x.strips, x.clips) |*from, *row| {
+        var strip = from.*;
+        strip.launched = null;
+        const before: ?*const Session.Strip = for (old[0..had]) |*o| {
+            if (o.module == strip.module) break o;
+        } else null;
+        const played: u32 = if (before) |b| if (b.launched) |l| b.clips[l].?.id() else 0 else 0;
+        for (&strip.clips, row, 0..) |*to_place, entry, scene| {
+            const k = entry orelse continue;
+            to_place.* = blk: {
+                for (old[0..had], 0..) |*o, a| for (o.clips, 0..) |c, b| if (c) |slot| if (slot.id() == k.slot.id() and alike(slot, &k.slot)) {
+                    used.set(a * Session.scenes + b);
+                    break :blk slot;
+                };
+                const slot = fresh.items[n];
+                n += 1;
+                slot.* = k.slot;
+                switch (slot.body) {
+                    // Playback has to see that it is another one.
+                    .notes => |*c| c.clip.version = newer(old[0..had], k.slot.id(), c.clip.version),
+                    .sound => |*c| {
+                        c.version = newer(old[0..had], k.slot.id(), c.version);
+                        if (c.sound) |y| y.refs += 1;
+                    },
+                }
+                break :blk slot;
+            };
+            if (played != 0 and k.slot.id() == played) strip.launched = scene;
+        }
+        strip.armed = false;
+        for (old[0..had], 0..) |*o, a| if (o.module == strip.module) {
+            strip.armed = o.armed;
+            // What is recorded goes on, if its place is free.
+            for (o.clips, &strip.clips, 0..) |c, *place, b| if (c) |slot| if (slot.recording() and place.* == null) {
+                used.set(a * Session.scenes + b);
+                place.* = slot;
+                if (o.launched == b) strip.launched = b;
+            };
+        };
+        s.strips.appendAssumeCapacity(strip);
+    }
+    for (old[0..had], 0..) |*o, a| for (o.clips, 0..) |c, b| if (c) |slot| {
+        if (!used.isSet(a * Session.scenes + b)) s.discard(slot);
+    };
+    s.engine.tempo.store(x.tempo, .monotonic);
+    s.open = .{ .strip = @min(s.open.strip, s.strips.items.len - 1), .scene = s.open.scene };
+    h.now = to;
+    for (s.strips.items, 0..) |*strip, k| s.hand(k, if (strip.launched) |l| strip.clips[l] else null);
+    s.show(s.open);
+    // The versions are newer than in the state. It takes over what is there now.
+    for (x.clips, s.strips.items) |*row, *strip| for (row, strip.clips) |entry, c| if (entry) |k| switch (k.slot.body) {
+        .notes => |*y| y.clip.version = c.?.body.notes.clip.version,
+        .sound => |*y| y.version = c.?.body.sound.version,
+    };
+    try s.engine.publish(&s.patch);
+}
+fn find(s: *const Session, id: u32) ?*Session.Slot {
+    for (s.strips.items) |*x| for (x.clips) |c| if (c) |slot| {
+        if (slot.id() == id) return slot;
+    };
+    return null;
+}
+fn newer(old: []const Session.Strip, id: u32, version: u32) u32 {
+    for (old) |*o| for (o.clips) |c| if (c) |slot| if (slot.id() == id) return switch (slot.body) {
+        .notes => |*n| @max(version, n.clip.version) + 1,
+        .sound => |*n| @max(version, n.version) + 1,
+    };
+    return version + 1;
+}

@@ -1,0 +1,120 @@
+//! The built-in MIDI devices. Each takes notes in and gives notes out, and
+//! stands between a track and its instrument. A device is a struct with a
+//! `name`, its `params`, `note` for what comes in, `tick` if it acts by itself
+//! on any frame, and `clear` for when its cables change.
+const std = @import("std");
+const flow = @import("flow.zig");
+pub const Note = flow.Note;
+pub const Notes = flow.Notes;
+pub const Clock = flow.Clock;
+pub const Param = flow.Param;
+pub const lanes = flow.lanes;
+const steps = @import("steps.zig");
+const shape = @import("shape.zig");
+const time = @import("time.zig");
+
+/// The order of the menu.
+pub const Kind = enum { arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid };
+pub const count = std.enums.values(Kind).len;
+pub fn Type(comptime kind: Kind) type {
+    return switch (kind) {
+        .arpeggiator => steps.Arpeggiator,
+        .chord => shape.Chord,
+        .scale => shape.Scale,
+        .pitch => shape.Pitch,
+        .velocity => shape.Velocity,
+        .random => shape.Random,
+        .chance => shape.Chance,
+        .note_length => time.NoteLength,
+        .note_echo => time.NoteEcho,
+        .ratchet => time.Ratchet,
+        .euclid => steps.Euclid,
+    };
+}
+/// Every note, then one output for each lane.
+pub const Out = [1 + lanes]*Notes;
+
+pub fn Device(comptime kind: Kind) type {
+    const T = Type(kind);
+    return struct {
+        state: T = .{},
+        flow: flow.Flow = .{},
+        /// The device is off, and the notes go straight through.
+        off: bool = false,
+        const Self = @This();
+        fn clear(d: *Self) void {
+            d.flow.silence();
+            if (@hasDecl(T, "clear")) d.state.clear();
+        }
+        fn run(d: *Self, values: []const i32, in: []const *const Notes, clock: *const Clock, rewired: bool, off: bool, out: *const Out) void {
+            const f = &d.flow;
+            for (out) |o| o.count = 0;
+            f.out = out;
+            f.frame = 0;
+            defer f.now += clock.frames;
+            if (rewired or off != d.off) d.clear();
+            d.off = off;
+            const v = flow.Reader(&T.params){ .v = values };
+            const alone = !@hasDecl(T, "tick") or off;
+            if (alone and f.quiet(clock.frames)) {
+                for (in) |list| {
+                    if (list.count > 0) break;
+                } else return;
+            }
+            for (0..clock.frames) |i| {
+                f.frame = @intCast(i);
+                f.due();
+                // Releases come before attacks when several cables deliver on one frame.
+                for ([_]bool{ false, true }) |on| for (in) |list| for (list.slice()) |n| {
+                    if (n.frame != i or n.on != on) continue;
+                    const key = flow.Key{ .lane = @min(n.lane, lanes - 1), .pitch = n.pitch, .drum = n.drum };
+                    if (!off) d.state.note(f, v, clock, key, on, n.velocity) else if (on) f.press(key, n.velocity) else f.lift(key);
+                };
+                if (!alone) d.state.tick(f, v, clock);
+            }
+        }
+    };
+}
+pub const Any = blk: {
+    const kinds = std.enums.values(Kind);
+    var types: [kinds.len]type = undefined;
+    var names: [kinds.len][]const u8 = undefined;
+    for (kinds, &types, &names) |k, *t, *n| {
+        t.* = *Device(k);
+        n.* = @tagName(k);
+    }
+    break :blk @Union(.auto, Kind, &names, &types, &@splat(.{}));
+};
+pub fn create(alloc: std.mem.Allocator, kind: Kind) !Any {
+    switch (kind) {
+        inline else => |k| {
+            const d = try alloc.create(Device(k));
+            d.* = .{};
+            return @unionInit(Any, @tagName(k), d);
+        },
+    }
+}
+pub fn destroy(d: Any, alloc: std.mem.Allocator) void {
+    switch (d) {
+        inline else => |x| alloc.destroy(x),
+    }
+}
+/// One block. The values are in the order of `params`.
+pub fn run(d: Any, values: []const i32, in: []const *const Notes, clock: *const Clock, rewired: bool, off: bool, out: *const Out) void {
+    switch (d) {
+        inline else => |x| x.run(values, in, clock, rewired, off, out),
+    }
+}
+pub fn name(kind: Kind) []const u8 {
+    return switch (kind) {
+        inline else => |k| Type(k).name,
+    };
+}
+pub fn params(kind: Kind) []const Param {
+    return switch (kind) {
+        inline else => |k| &Type(k).params,
+    };
+}
+test {
+    _ = @import("tests.zig");
+}

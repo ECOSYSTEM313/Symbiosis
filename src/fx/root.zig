@@ -1,8 +1,9 @@
 //! The built-in audio effects. Each is a struct with an `info` that describes
 //! it, `begin`, which takes the settings once per block, and `tick`, which
 //! turns one frame into the next. `init` and `deinit` are for those that need
-//! memory, `env` for those that also send a signal, and `dry` for those whose
-//! output comes late, so that the two stay together when they are mixed.
+//! memory, and `env` for those that also send a signal. Those whose output comes
+//! late say by how many frames with `behind`, and hand out the sound itself as
+//! late with `dry`, so that the two stay together when they are mixed.
 const std = @import("std");
 pub const dsp = @import("dsp.zig");
 const level = @import("level.zig");
@@ -21,7 +22,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -39,6 +40,7 @@ fn Type(comptime kind: Kind) type {
         .crusher => tone.Crusher,
         .erosion => tone.Erosion,
         .chorus => motion.Chorus,
+        .bbd_chorus => @import("bucket.zig"),
         .phaser => motion.Phaser,
         .auto_pan => motion.AutoPan,
         .shifter => motion.Shifter,
@@ -91,6 +93,9 @@ pub fn Effect(comptime kind: Kind) type {
         fn destroy(s: *Self, alloc: std.mem.Allocator) void {
             if (@hasDecl(T, "deinit")) s.state.deinit(alloc);
             alloc.destroy(s);
+        }
+        fn behind(values: []const f32, rate: f32) u32 {
+            return if (@hasDecl(T, "behind")) T.behind(.{ .v = values[0..own] }, rate) else 0;
         }
         fn begin(s: *Self, values: []const f32, clock: *const Clock) void {
             s.state.begin(.{ .v = values[0..own] }, clock);
@@ -152,6 +157,12 @@ pub fn run(fx: Fx, values: []const f32, in: *const In, out: []Pair, env: ?[]f32)
     switch (fx) {
         inline else => |e| e.run(values, in, out, env),
     }
+}
+/// How many frames later the sound comes out than it goes in.
+pub fn behind(kind: Kind, values: []const f32, rate: f32) u32 {
+    return switch (kind) {
+        inline else => |k| Effect(k).behind(values, rate),
+    };
 }
 pub fn info(kind: Kind) *const Info {
     return switch (kind) {

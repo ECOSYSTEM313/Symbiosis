@@ -1,5 +1,6 @@
 //! What travels through a cable.
 const std = @import("std");
+const midi = @import("midi");
 /// The rack works in blocks of at most this many frames.
 pub const block = 64;
 /// Audio and CV cables carry up to this many voices side by side.
@@ -20,28 +21,8 @@ pub const Type = enum {
         return (from == .notes) == (to == .notes);
     }
 };
-pub const Note = struct {
-    frame: u16,
-    on: bool,
-    lane: u4,
-    pitch: u7,
-    velocity: u7,
-    drum: bool,
-};
-/// One block of notes in the order they happen.
-pub const Notes = struct {
-    items: [256]Note = undefined,
-    count: usize = 0,
-    pub fn push(n: *Notes, note: Note) bool {
-        if (n.count == n.items.len) return false;
-        n.items[n.count] = note;
-        n.count += 1;
-        return true;
-    }
-    pub fn slice(n: *const Notes) []const Note {
-        return n.items[0..n.count];
-    }
-};
+pub const Note = midi.Note;
+pub const Notes = midi.Notes;
 pub fn Poly(comptime T: type) type {
     return struct { voices: usize = 1, data: [voices][block]T };
 }
@@ -80,7 +61,13 @@ pub const Live = struct {
     velocity: u7,
     /// Frames from the moment it was played to the moment it is heard.
     late: f32 = 0,
+    /// Only to be heard. Nobody records it.
+    trial: bool = false,
 };
+/// Channels of the audio input. A device may have more, but nobody hears them.
+pub const inputs = 4;
+/// What comes in from outside during one block.
+pub const Input = struct { count: usize, data: *const [inputs][block]f32 };
 /// Where the song is during one block.
 pub const Context = struct {
     rate: f64,
@@ -94,4 +81,5 @@ pub const Context = struct {
     increment: f64,
     frames: usize,
     live: []const Live = &.{},
+    input: ?Input = null,
 };

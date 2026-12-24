@@ -1,0 +1,380 @@
+//! The session: tracks side by side with their clips, their effects and the
+//! mixer, then the returns and the master with the scenes.
+const std = @import("std");
+const chrono = @import("clip");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Label = @import("../../rack/label.zig");
+const Module = @import("../../rack/module.zig");
+const Screen = @import("../screen.zig");
+const style = @import("style.zig");
+const panel = @import("panel.zig");
+const Area = style.Area;
+const fit = style.fit;
+
+pub const step = 112;
+const wide = step - 4;
+const master_w = 96;
+pub const row = 23;
+pub const slot = 19;
+/// Effects in sight below each track.
+pub const seen = 4;
+/// The bare part behind the tracks. What is dropped on it gets a new track.
+const bare = 148;
+
+/// Where the parts of the grid are.
+pub const Shape = struct {
+    /// The tracks and returns, without the master.
+    area: Area,
+    rows: i32,
+    cells: i32,
+    stops: i32,
+    /// None in a low window.
+    slots: ?i32,
+    levels: i32,
+    tall: i32,
+};
+pub fn shape(ui: *const Ui) Shape {
+    const m = ui.areas().main;
+    const head = 34;
+    const least = 150;
+    const with: i32 = if (m.h >= 430) seen * slot + 6 else 0;
+    const rows = std.math.clamp(@divTrunc(m.h - head - 27 - with - least, row), 1, Session.scenes);
+    const stops = m.y + head + rows * row;
+    const levels = stops + 27 + with;
+    return .{ .area = .{ .x = m.x, .y = m.y, .w = m.w - master_w, .h = m.h }, .rows = rows, .cells = m.y + head, .stops = stops, .slots = if (with > 0) stops + 27 else null, .levels = levels, .tall = @min(220, m.y + m.h - levels - 4) };
+}
+fn tracks(s: *const Session) i32 {
+    var n: i32 = 0;
+    for (s.strips.items) |*x| n += @intFromBool(x.sort() != .back);
+    return n;
+}
+/// How wide everything is that scrolls sideways.
+pub fn total(s: *const Session) i32 {
+    return 8 + bare + step * @as(i32, @intCast(s.strips.items.len));
+}
+/// The left edge of a track. Returns stand at the right if there is room.
+pub fn left(ui: *const Ui, s: *const Session, i: usize) i32 {
+    const a = shape(ui).area;
+    const n: i32 = @intCast(i);
+    const k = tracks(s);
+    if (n < k) return a.x + 8 + n * step - ui.grid_x;
+    const spare = @max(0, a.w - total(s));
+    return a.x + 8 + n * step + bare + spare - ui.grid_x;
+}
+/// Between the last track and the first return.
+pub fn free(ui: *const Ui, s: *const Session) Area {
+    const p = shape(ui);
+    const k = tracks(s);
+    const from = p.area.x + 8 + k * step - ui.grid_x;
+    return .{ .x = from, .y = p.area.y + 4, .w = bare - 4 + @max(0, p.area.w - total(s)), .h = p.levels + p.tall - p.area.y - 4 };
+}
+pub fn cellAt(ui: *const Ui, s: *const Session, spot: Session.Spot) Area {
+    const p = shape(ui);
+    return .{ .x = left(ui, s, spot.strip), .y = p.cells + (@as(i32, @intCast(spot.scene)) - ui.scene) * row, .w = wide, .h = row - 2 };
+}
+pub fn colorAt(s: *const Session, i: usize) u32 {
+    return if (i < s.strips.items.len) style.tracks[s.strips.items[i].number] else style.bright;
+}
+/// Everything of one track, or of the master.
+pub fn column(ui: *const Ui, s: *const Session, i: usize) Area {
+    const p = shape(ui);
+    const x = if (i == s.strips.items.len) p.area.x + p.area.w + 4 else left(ui, s, i);
+    return .{ .x = x, .y = p.area.y + 4, .w = if (i == s.strips.items.len) master_w - 8 else wide, .h = p.levels + p.tall - p.area.y - 4 };
+}
+
+pub fn scroll(ui: *Ui, s: *const Session, dx: i32, rows_down: i32) void {
+    const p = shape(ui);
+    ui.grid_x = std.math.clamp(ui.grid_x + dx, 0, @max(0, total(s) - p.area.w));
+    ui.scene = std.math.clamp(ui.scene + rows_down, 0, Session.scenes - p.rows);
+}
+/// Brings the open place into sight.
+pub fn reveal(ui: *Ui, s: *const Session) void {
+    const p = shape(ui);
+    scroll(ui, s, 0, 0);
+    const x = left(ui, s, s.open.strip);
+    if (x < p.area.x + 8) scroll(ui, s, x - p.area.x - 8, 0) else if (x + step > p.area.x + p.area.w) scroll(ui, s, x + step - p.area.x - p.area.w, 0);
+    const scene: i32 = @intCast(s.open.scene);
+    if (scene < ui.scene) ui.scene = scene else if (scene >= ui.scene + p.rows) ui.scene = scene - p.rows + 1;
+}
+pub fn wheel(ui: *Ui, s: *const Session, x: i32, y: i32, dx: i32, dy: i32) void {
+    const p = shape(ui);
+    if (@abs(dx) > @abs(dy)) return scroll(ui, s, dx, 0);
+    const over: ?usize = for (0..s.strips.items.len + 1) |i| {
+        const c = column(ui, s, i);
+        if (x >= c.x and x < c.x + step) break i;
+    } else null;
+    const on_slots = if (p.slots) |top| y >= top and y < top + seen * slot else false;
+    ui.turned += dy;
+    const lines = @divTrunc(ui.turned, if (on_slots) @as(i32, slot) else row);
+    if (lines == 0) return;
+    ui.turned = 0;
+    if (on_slots) {
+        // Drawing brings it back if it went too far.
+        if (over) |i| ui.slot_tops[i] = @intCast(@max(0, @as(i32, @intCast(ui.slot_tops[i])) + lines));
+    } else if (y < p.stops) scroll(ui, s, 0, lines);
+}
+
+pub fn draw(ui: *Ui, s: *const Session) void {
+    const g = &ui.screen;
+    const p = shape(ui);
+    const m = ui.areas().main;
+    g.rect(m.x, m.y, m.w, m.h, style.deep);
+    scroll(ui, s, 0, 0);
+    ui.within(p.area);
+    const f = free(ui, s);
+    drawFree(ui, f);
+    for (s.strips.items, 0..) |*strip, i| {
+        const x = left(ui, s, i);
+        if (x + wide < p.area.x or x > p.area.x + p.area.w) continue;
+        drawTrack(ui, s, strip, i, x, &p);
+    }
+    ui.whole();
+    drawMaster(ui, s, &p);
+    if (total(s) > p.area.w) {
+        const long = @divTrunc(p.area.w * p.area.w, total(s));
+        g.rect(p.area.x + @divTrunc((p.area.w - long) * ui.grid_x, total(s) - p.area.w), m.y + m.h - 3, long, 3, style.edge);
+    }
+}
+fn drawFree(ui: *Ui, f: Area) void {
+    const g = &ui.screen;
+    ui.hit(f.x, f.y, f.w, f.h, .fresh);
+    const mid = f.x + @divTrunc(f.w, 2);
+    for ([_][]const u8{ "+ MIDI", "+ AUDIO", "+ RETURN" }, [_]u32{ style.teal, style.audio, style.dim }, std.enums.values(Session.Kind), 0..) |label, color, kind, k| {
+        ui.button(mid - 52, f.y + @as(i32, @intCast(k)) * 31, 104, label, color, false, .{ .add_track = kind });
+    }
+    g.center(.small, mid, f.y + 112, style.dim, "Drop devices and", 0);
+    g.center(.small, mid, f.y + 126, style.dim, "sounds here for", 0);
+    g.center(.small, mid, f.y + 140, style.dim, "a new track", 0);
+}
+fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, x: i32, p: *const Shape) void {
+    const g = &ui.screen;
+    const color = colorAt(s, i);
+    const chosen = i == s.open.strip and !ui.master;
+    const y = p.area.y + 4;
+    const back = strip.sort() == .back;
+    g.rect(x, y, wide, 26, if (chosen) color else Screen.mix(style.panel, color, 1, 6));
+    g.rect(x, y, wide, 2, color);
+    var buf: [Label.room + 8]u8 = undefined;
+    const naming = ui.typing == .track and ui.typing.track == i;
+    const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else s.title(i, &buf);
+    const cross = chosen and !naming and (back or tracks(s) > 1);
+    g.text(.body, x + 7, y + 7, if (chosen) style.back else color, fit(name, style.body(wide - (if (cross) @as(i32, 26) else 12))));
+    ui.hit(x, y, wide, 26, .{ .header = i });
+    if (cross) {
+        g.center(.body, x + wide - 11, y + 14, style.back, "×", 0);
+        ui.hit(x + wide - 20, y, 20, 26, .{ .remove_track = i });
+    }
+    if (back) {
+        for (0..@intCast(p.rows)) |k| g.rect(x, p.cells + @as(i32, @intCast(k)) * row, wide, row - 2, 0x141720);
+        ui.hit(x, p.cells, wide, p.rows * row, .{ .header = i });
+    } else {
+        for (0..@intCast(p.rows)) |k| drawCell(ui, s, .{ .strip = i, .scene = k + @as(usize, @intCast(ui.scene)) }, x, p.cells + @as(i32, @intCast(k)) * row, color);
+        const plays = strip.launched != null;
+        g.frame(x, p.stops, wide, row, style.edge);
+        g.center(.small, x + wide / 2, p.stops + 11, if (plays) style.bright else style.edge, "■", 0);
+        ui.hit(x, p.stops, wide, row, .{ .stop = i });
+        if (plays) if (s.progress(.{ .strip = i, .scene = strip.launched.? })) |t| {
+            const long: f64 = @floatFromInt(strip.clips[strip.launched.?].?.length());
+            g.rect(x + 1, p.stops + row - 3, @intFromFloat(@mod(t, long) / long * (wide - 2)), 2, color);
+        };
+    }
+    if (p.slots) |top| drawSlots(ui, s, i, x, top, wide);
+    drawLevels(ui, s, strip, i, x, p);
+}
+pub fn clipName(x: *const Session.Slot, buf: *[32]u8) []const u8 {
+    if (x.name.len > 0) return x.name.text();
+    return switch (x.body) {
+        .sound => |*c| if (c.sound) |y| y.name.text() else "Nothing",
+        .notes => |*n| if (!n.clip.sequencer) (if (n.clip.count > 0) "Notes" else "Empty") else if (n.part == .main) styleName(n.style, buf) else blk: {
+            var name: [32]u8 = undefined;
+            const part = chrono.Flavor.part_names[@backingInt(n.part)];
+            const said = styleName(n.style, &name);
+            break :blk style.print(buf, "{s} {c}{s}", .{ said, part[0], std.ascii.lowerString(name[said.len..], part[1..]) });
+        },
+    };
+}
+/// "acid_house" as "Acid house".
+pub fn styleName(which: Session.Style, out: *[32]u8) []const u8 {
+    const name = @tagName(which);
+    for (name, 0..) |ch, i| out[i] = if (ch == '_') ' ' else if (i == 0) std.ascii.toUpper(ch) else ch;
+    return out[0..name.len];
+}
+pub const Look = enum { empty, idle, waits, plays };
+pub fn look(s: *const Session, spot: Session.Spot) Look {
+    if (s.at(spot) == null) return .empty;
+    if (s.strips.items[spot.strip].launched != spot.scene) return .idle;
+    if (s.waits(spot.strip)) return .waits;
+    return if (s.engine.playing.load(.monotonic)) .plays else .idle;
+}
+fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, color: u32) void {
+    const g = &ui.screen;
+    const h = row - 2;
+    const chosen = std.meta.eql(spot, s.open) and !ui.master;
+    defer if (chosen) g.frame(x, y, wide, h, if (ui.focus == .clip) style.bright else style.dim);
+    ui.hit(x, y, wide, h, .{ .cell = spot });
+    ui.hit(x, y, 22, h, .{ .launch = spot });
+    const entry = s.at(spot) orelse {
+        g.rect(x, y, wide, h, style.panel);
+        const armed = s.strips.items[spot.strip].armed;
+        g.center(.small, x + 11, y + 10, if (armed) Screen.mix(style.panel, style.red, 5, 8) else style.edge, if (armed) "●" else "■", 0);
+        return;
+    };
+    if (entry.recording()) return drawTake(ui, s, spot, &entry.body.sound.sound.?.live, x, y);
+    const state = look(s, spot);
+    const plays = state == .plays;
+    g.rect(x, y, wide, h, Screen.mix(style.panel, color, if (plays) 5 else 2, 8));
+    const hot = plays and chosen and s.recording();
+    g.rect(x, y, 22, h, Screen.mix(style.panel, color, if (plays) 3 else 1, 8));
+    const blink = state == .waits and @mod(ui.beats, 1) < 0.5;
+    g.center(.body, x + 11, y + 10, if (hot) style.red else if (blink) style.bright else if (state == .waits) style.cv else if (plays) style.bright else color, if (hot) "●" else "▶", 0);
+    var buf: [40]u8 = undefined;
+    var more: [32]u8 = undefined;
+    const naming = ui.typing == .clip and std.meta.eql(ui.typing.clip, spot);
+    const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &more);
+    g.text(.small, x + 26, y + 4, if (plays) 0xffffff else style.bright, fit(name, style.small(wide - 30)));
+}
+/// A sound that is coming in: how long it is by now.
+fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.Tape.Sound.Live, x: i32, y: i32) void {
+    const g = &ui.screen;
+    const begun = live.heard.load(.acquire) > 0;
+    const ends = live.enough.load(.monotonic) or s.strips.items[spot.strip].launched != spot.scene;
+    g.rect(x, y, wide, row - 2, Screen.mix(style.panel, style.red, if (begun) 4 else 2, 8));
+    const blink = (!begun or ends) and @mod(ui.beats, 1) < 0.5;
+    g.center(.body, x + 11, y + 10, if (blink) style.dim else if (begun) 0xffffff else style.red, if (ends) "▶" else "●", 0);
+    var buf: [24]u8 = undefined;
+    const beats: u32 = @intFromFloat((s.progress(spot) orelse 0) / 960);
+    g.text(.small, x + 26, y + 4, if (begun) 0xffffff else style.bright, if (begun) style.print(&buf, "{d}.{d}", .{ beats / 4 + 1, beats % 4 + 1 }) else "Next bar");
+}
+/// The effects of a track, first to last.
+fn drawSlots(ui: *Ui, s: *const Session, i: usize, x: i32, top: i32, w: i32) void {
+    const g = &ui.screen;
+    var room: [Session.longest]u32 = undefined;
+    const all = s.chain(i, &room);
+    const first = &ui.slot_tops[i];
+    first.* = @min(first.*, all.len -| seen);
+    g.rect(x, top, w, seen * slot, style.panel);
+    ui.hit(x, top, w, seen * slot, .{ .strip = i });
+    for (all[first.*..@min(all.len, first.* + seen)], 0..) |id, k| {
+        const m = s.patch.find(id).?;
+        const y = top + @as(i32, @intCast(k)) * slot;
+        const off = m.off.load(.monotonic);
+        g.rect(x + 1, y + 1, w - 2, slot - 2, style.raised);
+        g.text(.small, x + 18, y + 3, if (off) style.dim else style.bright, fit(m.title(), style.small(w - 28)));
+        ui.hit(x, y, w, slot, .{ .slot = .{ .strip = i, .id = id } });
+        panel.power(ui, x + 10, y + 9, off);
+        ui.hit(x, y, 18, slot, .{ .power = id });
+        g.center(.small, x + w - 7, y + 9, style.dim, "×", 0);
+        ui.hit(x + w - 17, y, 17, slot, .{ .remove = id });
+    }
+    if (all.len > seen) g.rect(x + w - 2, top + @as(i32, @intCast(@divTrunc(first.* * seen * slot, all.len))), 2, @intCast(@divTrunc(seen * seen * slot, all.len)), style.dim);
+}
+/// How far up a level is on its fader. Zero decibels are near the top.
+pub fn height(p: *const Module.Param, v: i32) f32 {
+    return @sqrt(@as(f32, @floatFromInt(v)) / @as(f32, @floatFromInt(p.max)));
+}
+pub fn levelAt(p: *const Module.Param, f: f32) i32 {
+    const x = std.math.clamp(f, 0, 1);
+    return @intFromFloat(@round(x * x * @as(f32, @floatFromInt(p.max))));
+}
+/// The way of a fader in points.
+pub fn way(ui: *const Ui) i32 {
+    return shape(ui).tall - 28 - 22;
+}
+fn drawFader(ui: *Ui, m: *const Module, x: i32, y: i32) void {
+    const g = &ui.screen;
+    const spec = &Module.describe(m.kind).params[0];
+    const v = m.get(0);
+    const long = way(ui);
+    g.rect(x + 9, y + 6, 4, long + 8, style.back);
+    // Where nothing gets louder or softer.
+    const none = y + 10 + long - @as(i32, @intFromFloat(height(spec, 100) * @as(f32, @floatFromInt(long))));
+    g.rect(x + 2, none, 18, 1, style.dim);
+    const at = y + 10 + long - @as(i32, @intFromFloat(height(spec, v) * @as(f32, @floatFromInt(long))));
+    g.rect(x + 3, at - 4, 16, 8, 0xb8bfd2);
+    g.rect(x + 3, at - 1, 16, 2, style.back);
+    ui.hit(x, y, 22, long + 20, .{ .fader = m.id });
+    // Twenty decibels take a third of the way, as on the fader.
+    const loud: f32 = @as(f32, @bitCast(m.level.load(.monotonic)));
+    const lit: i32 = @intFromFloat(@min(1, @sqrt(@max(0, loud) / 1.25)) * @as(f32, @floatFromInt(long + 8)));
+    g.rect(x + 23, y + 6, 6, long + 8, style.back);
+    g.rect(x + 23, y + 6 + long + 8 - lit, 6, lit, if (loud > 0.98) style.red else style.teal);
+    var buf: [16]u8 = undefined;
+    g.center(.small, x + 14, y + long + 30, style.dim, style.decibels(v, &buf), 0);
+}
+fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, x: i32, p: *const Shape) void {
+    const g = &ui.screen;
+    const m = strip.channel;
+    const y = p.levels;
+    const params = Module.describe(.channel).params;
+    g.rect(x, y, wide, p.tall, style.panel);
+    ui.hit(x, y, wide, p.tall, .{ .strip = i });
+    // The pan, and what goes to the returns.
+    var n: i32 = 0;
+    for (0..1 + Module.sends) |k| {
+        const index = if (k == 0) 1 else Module.first_send + k - 1;
+        if (k > 0) {
+            if (strip.sort() == .back) break;
+            for (s.strips.items) |*r| {
+                if (r.sort() == .back and r.send == k - 1) break;
+            } else continue;
+        }
+        const spec = &params[index];
+        const cx = x + 20 + @mod(n, 2) * 36;
+        const cy = y + 2 + @divTrunc(n, 2) * 40;
+        const v = m.get(index);
+        const what = Ui.Setting{ .id = m.id, .index = index };
+        var buf: [16]u8 = undefined;
+        const turning = ui.turns(what);
+        g.center(.small, cx, cy + 6, if (turning) style.bright else style.dim, if (turning) panel.shown(spec, v, &buf) else if (k == 0) "PAN" else "ABCD"[k - 1 .. k], 0);
+        g.knob(cx, cy + 25, true, if (spec.min < 0) style.share(spec, 0) else 0, style.share(spec, v), style.edge, if (k == 0) style.bright else style.audio);
+        ui.hit(cx - 18, cy, 36, 40, .{ .knob = what });
+        n += 1;
+    }
+    drawFader(ui, m, x + 76, y);
+    const foot = y + p.tall - 25;
+    var buf: [8]u8 = undefined;
+    const on = m.get(2) == 0;
+    const label = if (strip.sort() == .back) style.print(&buf, "{c}", .{'A' + strip.send}) else style.print(&buf, "{d}", .{i + 1});
+    ui.small(x + 4, foot, 24, 21, label, colorAt(s, i), on, .{ .choice = .{ .setting = .{ .id = m.id, .index = 2 }, .by = 1 } });
+    ui.small(x + 30, foot, 21, 21, "S", style.audio, m.get(3) == 1, .{ .choice = .{ .setting = .{ .id = m.id, .index = 3 }, .by = 1 } });
+    if (strip.sort() == .audio) ui.small(x + 53, foot, 21, 21, "●", style.red, strip.armed, .{ .arm = i });
+    // The keys play the open track.
+    if (strip.sort() == .midi) ui.small(x + 53, foot, 21, 21, "●", style.red, i == s.open.strip, .{ .header = i });
+}
+fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape) void {
+    const g = &ui.screen;
+    const i = s.strips.items.len;
+    const x = p.area.x + p.area.w + 4;
+    const w = master_w - 8;
+    const y = p.area.y + 4;
+    var buf: [32]u8 = undefined;
+    g.rect(x - 4, p.area.y, 1, p.area.h, style.edge);
+    g.rect(x, y, w, 26, if (ui.master) style.bright else style.raised);
+    g.text(.body, x + 7, y + 7, if (ui.master) style.back else style.bright, "Master");
+    ui.hit(x, y, w, 26, .{ .header = i });
+    for (0..@intCast(p.rows)) |k| {
+        const scene = k + @as(usize, @intCast(ui.scene));
+        const top = p.cells + @as(i32, @intCast(k)) * row;
+        const chosen = scene == s.open.scene;
+        g.rect(x, top, w, row - 2, if (chosen) style.raised else style.panel);
+        g.center(.body, x + 11, top + 10, if (chosen) style.bright else style.dim, "▶", 0);
+        g.text(.small, x + 26, top + 4, if (chosen) style.bright else style.dim, style.print(&buf, "{d}", .{scene + 1}));
+        ui.hit(x, top, w, row - 2, .{ .scene = scene });
+    }
+    g.frame(x, p.stops, w, row, style.edge);
+    g.center(.small, x + w / 2, p.stops + 11, style.bright, "■ ALL", 0);
+    ui.hit(x, p.stops, w, row, .stop_all);
+    if (p.slots) |top| drawSlots(ui, s, i, x, top, w);
+    g.rect(x, p.levels, w, p.tall, style.panel);
+    ui.hit(x, p.levels, w, p.tall, .{ .strip = i });
+    drawFader(ui, s.out, x + 50, p.levels);
+    g.text(.small, x + 6, p.levels + 6, style.dim, "OUT");
+}
+
+test "faders keep every level, and zero decibels are near the top" {
+    const spec = &Module.describe(.channel).params[0];
+    var v = spec.min;
+    while (v <= spec.max) : (v += 1) try std.testing.expectEqual(v, levelAt(spec, height(spec, v)));
+    try std.testing.expect(height(spec, 100) > 0.85 and height(spec, 100) < 0.95);
+}

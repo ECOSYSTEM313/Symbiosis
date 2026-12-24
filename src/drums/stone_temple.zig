@@ -9,7 +9,6 @@ const tau = math.tau;
 const limit = math.limit;
 const limitInt = math.limitInt;
 const maxInt = math.maxInt;
-const minInt = math.minInt;
 const fl = math.fl;
 const int = math.int;
 const pow = math.pow;
@@ -64,10 +63,9 @@ pub const controls = [_]Control{
 };
 
 const ModalFrame = struct {
-    frequency_hz: [8]f64 = @splat(0),
-    q: [8]f64 = @splat(0),
-    amplitude: [8]f64 = @splat(0),
-    mode_count: i32 = 0,
+    frequency_hz: [max_modes]f64 = @splat(0),
+    q: [max_modes]f64 = @splat(0),
+    amplitude: [max_modes]f64 = @splat(0),
     noise_color: f64 = 0.4,
     brightness: f64 = 0.5,
 };
@@ -75,73 +73,79 @@ const ModalFrame = struct {
 const MaterialPreset = struct {
     name: []const u8 = "",
     fundamental_hz: f64 = 120,
-    ratios: [8]f64 = @splat(0),
-    q: [8]f64 = @splat(0),
-    amplitude: [8]f64 = @splat(0),
-    mode_count: i32 = 0,
+    ratios: [max_modes]f64 = @splat(0),
+    q: [max_modes]f64 = @splat(0),
+    amplitude: [max_modes]f64 = @splat(0),
     noise_color: f64 = 0.4,
     brightness: f64 = 0.5,
 };
 
-const ModalResonator = struct {
-    base_frequency_hz: f64 = 120,
-    quality: f64 = 100,
-    amplitude: f64 = 0,
-    pan: f64 = 0.5,
-    z1: f64 = 0,
-    z2: f64 = 0,
-    last_output: f64 = 0,
+/// All modes of a stone at once.
+const Modes = @Vector(max_modes, f64);
+/// What rings when a stone is struck: a resonator for each mode, side by side.
+const Resonators = struct {
+    frequency_hz: [max_modes]f64 = @splat(120),
+    quality: [max_modes]f64 = @splat(100),
+    amplitude: [max_modes]f64 = @splat(0),
+    left: [max_modes]f64 = @splat(0),
+    right: [max_modes]f64 = @splat(0),
+    z1: [max_modes]f64 = @splat(0),
+    z2: [max_modes]f64 = @splat(0),
+    last_output: [max_modes]f64 = @splat(0),
 
-    fn getPan(self: *const ModalResonator) f64 {
-        return self.pan;
+    fn configure(self: *Resonators, mode: usize, new_frequency_hz: f64, new_q: f64, new_amplitude: f64, new_pan: f64) void {
+        self.frequency_hz[mode] = @max(8, new_frequency_hz);
+        self.quality[mode] = limit(5, 12000, new_q);
+        self.amplitude[mode] = limit(0, 4, new_amplitude);
+        self.left[mode] = equalPowerLeft(new_pan);
+        self.right[mode] = equalPowerRight(new_pan);
     }
 
-    fn getLastOutput(self: *const ModalResonator) f64 {
-        return self.last_output;
+    fn strike(self: *Resonators, mode: usize, amount: f64) void {
+        self.z1[mode] += amount;
+        self.z2[mode] += amount * 0.18;
     }
 
-    pub fn reset(self: *ModalResonator) void {
-        self.z1 = 0;
-        self.z2 = 0;
-        self.last_output = 0;
-    }
-
-    fn configure(self: *ModalResonator, new_frequency_hz: f64, new_q: f64, new_amplitude: f64, new_pan: f64) void {
-        self.base_frequency_hz = @max(8, new_frequency_hz);
-        self.quality = limit(5, 12000, new_q);
-        self.amplitude = limit(0, 4, new_amplitude);
-        self.pan = limit(0.02, 0.98, new_pan);
-        self.reset();
-    }
-
-    fn strike(self: *ModalResonator, amount: f64) void {
-        self.z1 += amount;
-        self.z2 += amount * 0.18;
-    }
-
-    fn process(self: *ModalResonator, excitation: f64, frequency_scale: f64, fm_cents: f64, sr: f64, inv_sr: f64) f64 {
-        const frequency = limit(10, sr * 0.465, self.base_frequency_hz * frequency_scale * centsToRatio(fm_cents));
-        const radius = exp(-pi * frequency / (self.quality * sr));
-        const theta = tau * frequency * inv_sr;
-        const feedback = 2 * radius * cos(theta);
+    /// `bend` raises the first, third, fifth mode and so on, and lowers the
+    /// others by as much.
+    fn process(self: *Resonators, excitation: f64, frequency_scale: f64, bend: f64, sr: f64) void {
+        const up = frequency_scale * bend;
+        const down = frequency_scale / bend;
+        const scale: Modes = .{ up, down, up, down, up, down, up, down };
+        const frequency = @min(@max(scale * self.frequency_hz, all(10)), all(sr * 0.465));
+        const theta = frequency * all(tau / sr);
+        const radius = math.smallExp(theta * all(-0.5) / self.quality);
+        const feedback = all(2) * radius * math.halfCos(theta);
         const radius_squared = radius * radius;
-        const injected_energy = excitation * @sqrt(@max(0, 1 - radius_squared)) * 0.42;
-        const state = limit(-16, 16, injected_energy + feedback * self.z1 - radius_squared * self.z2);
+        var state = feedback * self.z1 - radius_squared * self.z2;
+        if (excitation != 0) state += all(excitation * 0.42) * @sqrt(@max(all(1) - radius_squared, all(0)));
+        state = @min(@max(state, all(-16)), all(16));
         self.z2 = self.z1;
         self.z1 = state;
         self.last_output = state * self.amplitude;
-        return self.last_output;
     }
 
-    fn hasTail(self: *const ModalResonator) bool {
-        return @abs(self.z1) > silence_threshold or @abs(self.z2) > silence_threshold;
+    /// What bends the modes: the sum of their last sounds, less and less of
+    /// the higher ones, every other one upside down.
+    fn coupling(self: *const Resonators) f64 {
+        const shares: Modes = .{ 1, -1.0 / 2.0, 1.0 / 3.0, -1.0 / 4.0, 1.0 / 5.0, -1.0 / 6.0, 1.0 / 7.0, -1.0 / 8.0 };
+        return limit(-1, 1, @reduce(.Add, shares * self.last_output));
+    }
+
+    fn hasTail(self: *const Resonators) bool {
+        const z1: Modes = self.z1;
+        const z2: Modes = self.z2;
+        return @reduce(.Max, @max(@abs(z1), @abs(z2))) > silence_threshold;
+    }
+
+    inline fn all(x: f64) Modes {
+        return @splat(x);
     }
 };
 
 const Voice = struct {
     active: bool = false,
     material_index: i32 = 0,
-    mode_count: i32 = 0,
     velocity: f64 = 0,
     age_seconds: f64 = 0,
     max_age_seconds: f64 = 6,
@@ -156,8 +160,7 @@ const Voice = struct {
     last_noise: f64 = 0,
     noise_samples_remaining: i32 = 0,
     noise_total_samples: i32 = 1,
-    modes: [8]ModalResonator = @splat(.{}),
-    last_mode_samples: [8]f64 = @splat(0),
+    modes: Resonators = .{},
 };
 parameters: Parameters = .{},
 sample_rate: f64 = 44100,
@@ -241,7 +244,6 @@ fn configureVoice(self: *Self, voice: *Voice, velocity: f64, midi_note_number: i
     voice.material_index = if (selected_mode == 0 or selected_mode == 5) self.materialForMidiNote(midi_note_number) else limitInt(0, 3, selected_mode - 1);
     const pitch_scale = self.noteScaleForTrigger(voice.material_index, midi_note_number) * pow(2, map01(self.parameters.size, 1.15, -1.15));
     const frame = if (selected_mode == 5) self.morphedFrame(self.parameters.morph, pitch_scale) else self.frameForMaterial(voice.material_index, pitch_scale);
-    voice.mode_count = frame.mode_count;
     voice.strike_position = limit(0.04, 0.96, self.parameters.strike_position);
     voice.hardness = clamp01(self.parameters.hardness);
     voice.brightness = limit(0, 1, 0.65 * clamp01(self.parameters.brightness) + 0.35 * frame.brightness);
@@ -252,7 +254,7 @@ fn configureVoice(self: *Self, voice: *Voice, velocity: f64, midi_note_number: i
     voice.noise_samples_remaining = voice.noise_total_samples;
     const decay_scale = interpolateGeometric(0.38, 2.85, clamp01(self.parameters.decay));
     voice.max_age_seconds = limit(0.35, 14, 1.4 + decay_scale * (1.25 + frame.q[0] / 100));
-    for (0..@intCast(voice.mode_count)) |mode| {
+    for (0..max_modes) |mode| {
         const ratio = frame.frequency_hz[mode] / @max(20, frame.frequency_hz[0]);
         const position = voice.strike_position;
         const mode_number = fl(@as(i32, @intCast(mode)) + 1);
@@ -263,8 +265,8 @@ fn configureVoice(self: *Self, voice: *Voice, velocity: f64, midi_note_number: i
         const amp = frame.amplitude[mode] * x_shape * y_shape * limit(0.16, 2.2, hardness_tilt * brightness_tilt) * map01(self.parameters.body_level, 0, 1.45);
         const q = frame.q[mode] * decay_scale * (0.78 + voice.hardness * 0.22);
         const pan = limit(0.04, 0.96, 0.5 + sin(mode_number * 1.72 + position * 4.8) * (0.12 + self.parameters.shimmer * 0.32));
-        voice.modes[mode].configure(frame.frequency_hz[mode], q, amp, pan);
-        voice.modes[mode].strike(voice.velocity * (0.28 + 0.72 * voice.hardness) * (0.88 + 0.18 * @as(f64, if (@as(i32, @intCast(mode)) == 0) 1 else 0)));
+        voice.modes.configure(mode, frame.frequency_hz[mode], q, amp, limit(0.02, 0.98, pan * 0.72 + voice.pan * 0.28));
+        voice.modes.strike(mode, voice.velocity * (0.28 + 0.72 * voice.hardness) * (0.88 + 0.18 * @as(f64, if (@as(i32, @intCast(mode)) == 0) 1 else 0)));
     }
 }
 
@@ -292,33 +294,18 @@ fn renderVoice(self: *Self, voice: *Voice) [2]f64 {
         excitation = (colored * envelope + click) * voice.velocity * map01(self.parameters.transient_level, 0, 1.35);
         voice.noise_samples_remaining -= 1;
     }
-    const coupling_bus = couplingOf(voice.*);
     const glide_depth = clamp01(self.parameters.pitch_glide) * (0.003 + voice.hardness * 0.0075);
     const glide_time = map01(self.parameters.pitch_glide, 0.006, 0.032);
     const glide_scale = 1 + glide_depth * exp(-voice.age_seconds / glide_time);
     const coupling_amount = clamp01(self.parameters.coupling) * clamp01(self.parameters.shimmer);
-    var output: [2]f64 = @splat(0);
-    var tail_energy: f64 = 0;
-    for (0..@intCast(voice.mode_count)) |mode| {
-        const mode_sign: f64 = if (@as(i32, @intCast(mode)) & 1 == 0) 1 else -1;
-        const fm_cents = limit(-18, 18, coupling_bus * mode_sign * coupling_amount * map01(voice.hardness, 3, 16));
-        const sample = voice.modes[mode].process(excitation, glide_scale, fm_cents, self.sample_rate, self.inverse_sample_rate);
-        const panned = limit(0.02, 0.98, voice.modes[mode].getPan() * 0.72 + voice.pan * 0.28);
-        output[0] += sample * equalPowerLeft(panned);
-        output[1] += sample * equalPowerRight(panned);
-        voice.last_mode_samples[mode] = sample;
-        tail_energy += @abs(sample);
-    }
+    const fm_cents = limit(-18, 18, voice.modes.coupling() * coupling_amount * map01(voice.hardness, 3, 16));
+    voice.modes.process(excitation, glide_scale, centsToRatio(fm_cents), self.sample_rate);
+    const samples: Modes = voice.modes.last_output;
     const trim = 0.24 + self.parameters.body_level * 0.16;
-    output[0] *= trim;
-    output[1] *= trim;
-    if (voice.age_seconds > voice.max_age_seconds or voice.noise_samples_remaining <= 0 and voice.age_seconds > 0.05 and tail_energy < silence_threshold) {
-        var has_any_tail: bool = false;
-        for (0..@intCast(voice.mode_count)) |mode| {
-            has_any_tail = has_any_tail or voice.modes[mode].hasTail();
-        }
-        if (!has_any_tail or voice.age_seconds > voice.max_age_seconds) voice.active = false;
-    }
+    const output: [2]f64 = .{ @reduce(.Add, samples * voice.modes.left) * trim, @reduce(.Add, samples * voice.modes.right) * trim };
+    if (voice.age_seconds > voice.max_age_seconds) {
+        voice.active = false;
+    } else if (voice.noise_samples_remaining <= 0 and voice.age_seconds > 0.05 and @reduce(.Add, @abs(samples)) < silence_threshold) voice.active = voice.modes.hasTail();
     return output;
 }
 
@@ -369,10 +356,9 @@ fn findVoiceToSteal(self: *const Self) i32 {
 fn frameForMaterial(_: *const Self, material_index: i32, pitch_scale: f64) ModalFrame {
     const source = preset(material_index);
     var frame: ModalFrame = .{};
-    frame.mode_count = source.mode_count;
     frame.noise_color = source.noise_color;
     frame.brightness = source.brightness;
-    for (0..@intCast(source.mode_count)) |mode| {
+    for (0..max_modes) |mode| {
         frame.frequency_hz[mode] = source.fundamental_hz * source.ratios[mode] * pitch_scale;
         frame.q[mode] = source.q[mode];
         frame.amplitude[mode] = source.amplitude[mode];
@@ -388,10 +374,9 @@ fn morphedFrame(_: *const Self, position: f64, pitch_scale: f64) ModalFrame {
     const a = preset(lower);
     const b = preset(upper);
     var frame: ModalFrame = .{};
-    frame.mode_count = minInt(a.mode_count, b.mode_count);
     frame.noise_color = a.noise_color + (b.noise_color - a.noise_color) * amount;
     frame.brightness = a.brightness + (b.brightness - a.brightness) * amount;
-    for (0..@intCast(frame.mode_count)) |mode| {
+    for (0..max_modes) |mode| {
         const frequency_a = a.fundamental_hz * a.ratios[mode];
         const frequency_b = b.fundamental_hz * b.ratios[mode];
         frame.frequency_hz[mode] = interpolateGeometric(frequency_a, frequency_b, amount) * pitch_scale;
@@ -417,7 +402,7 @@ fn noteScaleForTrigger(self: *const Self, material_index: i32, midi_note_number:
 }
 
 fn preset(material_index: i32) *const MaterialPreset {
-    const material_presets: [4]MaterialPreset = .{ .{ .name = "Granite", .fundamental_hz = 120, .ratios = .{ 1, 2.756, 5.405, 8.933, 13.34, 18.64, 24.84, 31.96 }, .q = .{ 80, 120, 190, 280, 360, 430, 520, 620 }, .amplitude = .{ 1, 0.42, 0.21, 0.12, 0.07, 0.045, 0.03, 0.02 }, .mode_count = 8, .noise_color = 0.16, .brightness = 0.26 }, .{ .name = "Slate", .fundamental_hz = 320, .ratios = .{ 1, 2.31, 4.78, 7.93, 12.6, 17.9, 25.1, 33.3 }, .q = .{ 60, 90, 150, 220, 310, 390, 480, 570 }, .amplitude = .{ 0.92, 0.56, 0.26, 0.15, 0.085, 0.052, 0.032, 0.022 }, .mode_count = 8, .noise_color = 0.48, .brightness = 0.44 }, .{ .name = "Quartz", .fundamental_hz = 680, .ratios = .{ 1, 2.68, 5.45, 9.21, 14.8, 21.6, 30.2, 39.7 }, .q = .{ 420, 780, 1180, 1500, 1760, 2050, 2380, 2700 }, .amplitude = .{ 0.7, 0.54, 0.35, 0.21, 0.135, 0.085, 0.055, 0.038 }, .mode_count = 8, .noise_color = 0.84, .brightness = 0.82 }, .{ .name = "Obsidian", .fundamental_hz = 950, .ratios = .{ 1, 2.21, 5, 8.86, 14.6, 20.4, 28.7, 37.1 }, .q = .{ 350, 920, 1580, 2200, 2580, 2920, 3260, 3600 }, .amplitude = .{ 0.76, 0.62, 0.38, 0.26, 0.16, 0.105, 0.07, 0.046 }, .mode_count = 8, .noise_color = 0.96, .brightness = 0.92 } };
+    const material_presets: [4]MaterialPreset = .{ .{ .name = "Granite", .fundamental_hz = 120, .ratios = .{ 1, 2.756, 5.405, 8.933, 13.34, 18.64, 24.84, 31.96 }, .q = .{ 80, 120, 190, 280, 360, 430, 520, 620 }, .amplitude = .{ 1, 0.42, 0.21, 0.12, 0.07, 0.045, 0.03, 0.02 }, .noise_color = 0.16, .brightness = 0.26 }, .{ .name = "Slate", .fundamental_hz = 320, .ratios = .{ 1, 2.31, 4.78, 7.93, 12.6, 17.9, 25.1, 33.3 }, .q = .{ 60, 90, 150, 220, 310, 390, 480, 570 }, .amplitude = .{ 0.92, 0.56, 0.26, 0.15, 0.085, 0.052, 0.032, 0.022 }, .noise_color = 0.48, .brightness = 0.44 }, .{ .name = "Quartz", .fundamental_hz = 680, .ratios = .{ 1, 2.68, 5.45, 9.21, 14.8, 21.6, 30.2, 39.7 }, .q = .{ 420, 780, 1180, 1500, 1760, 2050, 2380, 2700 }, .amplitude = .{ 0.7, 0.54, 0.35, 0.21, 0.135, 0.085, 0.055, 0.038 }, .noise_color = 0.84, .brightness = 0.82 }, .{ .name = "Obsidian", .fundamental_hz = 950, .ratios = .{ 1, 2.21, 5, 8.86, 14.6, 20.4, 28.7, 37.1 }, .q = .{ 350, 920, 1580, 2200, 2580, 2920, 3260, 3600 }, .amplitude = .{ 0.76, 0.62, 0.38, 0.26, 0.16, 0.105, 0.07, 0.046 }, .noise_color = 0.96, .brightness = 0.92 } };
     return &material_presets[@intCast(limitInt(0, 3, material_index))];
 }
 
@@ -429,23 +414,15 @@ fn equalPowerRight(pan: f64) f64 {
     return sin(clamp01(pan) * (pi / 2.0));
 }
 
+/// Of less than half a semitone.
 fn centsToRatio(cents: f64) f64 {
-    return pow(2, cents / 1200);
+    return math.smallExp(cents * (@log(2.0) / 1200.0));
 }
 
 fn interpolateGeometric(a: f64, b: f64, amount: f64) f64 {
     const safe_a = @max(0.000001, a);
     const safe_b = @max(0.000001, b);
     return exp(@log(safe_a) + (@log(safe_b) - @log(safe_a)) * clamp01(amount));
-}
-
-fn couplingOf(voice: Voice) f64 {
-    var value: f64 = 0;
-    for (0..@intCast(voice.mode_count)) |mode| {
-        const sign: f64 = if (@as(i32, @intCast(mode)) & 1 == 0) 1 else -1;
-        value += voice.last_mode_samples[mode] * sign / fl(@as(i32, @intCast(mode)) + 1);
-    }
-    return limit(-1, 1, value);
 }
 
 fn processLimiter(sample: f64, envelope: *f64) f64 {

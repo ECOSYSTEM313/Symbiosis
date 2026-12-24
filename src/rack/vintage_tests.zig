@@ -1,0 +1,319 @@
+//! The circuits of old synthesizers in the rack: one by one, and as voices.
+const std = @import("std");
+const sig = @import("signal.zig");
+const Module = @import("module.zig");
+const Voices = @import("voices.zig");
+const Hand = @import("tests.zig").Hand;
+const Session = @import("../app/session.zig");
+const Project = @import("../app/project.zig");
+const Pair = sig.Pair;
+const alloc = std.testing.allocator;
+const equal = std.testing.expectEqual;
+const expect = std.testing.expect;
+
+fn energy(x: []const Pair) f32 {
+    var sum: f32 = 0;
+    for (x) |y| sum += @reduce(.Add, y * y);
+    return sum;
+}
+/// A module by itself, with a cable for each voice in every jack.
+const Bench = struct {
+    hand: *Hand,
+    m: *Module,
+    fn init(kind: Module.Kind) !Bench {
+        const h = try alloc.create(Hand);
+        errdefer alloc.destroy(h);
+        h.in.count = @splat(0);
+        return .{ .hand = h, .m = try .create(alloc, kind, 3, 48000) };
+    }
+    fn deinit(b: Bench) void {
+        b.m.release();
+        alloc.destroy(b.hand);
+    }
+    fn plug(b: Bench, jack: []const u8, voices: usize) usize {
+        for (Module.describe(b.m.kind).in, 0..) |port, i| if (std.mem.eql(u8, port.name, jack)) {
+            b.hand.in.count[i] = voices;
+            for (0..voices) |v| b.hand.hold(i, v, 0);
+            return i;
+        };
+        unreachable;
+    }
+    fn set(b: Bench, name: []const u8, v: i32) void {
+        std.debug.assert(b.m.setNamed(name, v));
+    }
+    fn run(b: Bench, voices: usize) void {
+        b.hand.run(b.m, voices, 64);
+    }
+    fn audio(b: Bench, voice: usize) []const Pair {
+        return &b.m.out[0].audio.data[voice];
+    }
+};
+
+test "a module sounds the same frame by frame, as in a loop, and in whole blocks" {
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    for (std.enums.values(Module.Kind)) |kind| {
+        // These only ever see whole blocks, or have a test of their own.
+        if (Module.device(kind)) continue;
+        switch (kind) {
+            .track, .tape, .voices, .grain, .plugin => continue,
+            else => {},
+        }
+        const a = try Module.create(alloc, kind, 5, 48000);
+        defer a.release();
+        const b = try Module.create(alloc, kind, 5, 48000);
+        defer b.release();
+        var random = std.Random.DefaultPrng.init(6);
+        const r = random.random();
+        const voices: usize = if (Module.poly(kind)) 3 else 1;
+        for (0..40) |n| {
+            for (0..Module.max_in) |jack| {
+                h.in.count[jack] = if (jack % 2 == 0) voices else 1;
+                for (0..voices) |v| {
+                    const still = (r.float(f32) * 2 - 1) * @as(f32, if (n % 5 == 0) 0 else 1);
+                    const rough = r.boolean();
+                    for (&h.in.values[jack][v]) |*x| x.* = if (rough) .{ r.float(f32) - 0.5, r.float(f32) - 0.5 } else sig.both(still);
+                }
+            }
+            // The mix of an effect glides in steps, which are smaller here.
+            if (n == 0 or n % 8 == 7 and !Module.inserts(kind)) for (Module.describe(kind).params, 0..) |p, i| {
+                const v = r.intRangeAtMost(i32, p.min, p.max);
+                a.set(i, v);
+                b.set(i, v);
+            };
+            h.in.voices = voices;
+            h.in.note_count = 0;
+            h.in.rewired = false;
+            h.in.asleep = 0;
+            h.in.pads = &@splat(null);
+            const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = 64 };
+            a.process(&h.in, &ctx, 0, 64);
+            h.in.loop = true;
+            for (0..64) |i| b.process(&h.in, &ctx, i, i + 1);
+            h.in.loop = false;
+            for (a.out[0..Module.describe(kind).out.len], b.out[0..Module.describe(kind).out.len], 0..) |*x, *y, jack| {
+                errdefer std.debug.print("{t}, jack {d}, block {d}\n", .{ kind, jack, n });
+                try equal(x.count(), y.count());
+                for (0..x.count()) |v| for (0..64) |i| {
+                    errdefer std.debug.print("voice {d}, frame {d}: {any} {any}\n", .{ v, i, x.at(v, i), y.at(v, i) });
+                    try expect(@reduce(.Max, @abs(x.at(v, i) - y.at(v, i))) < 0.0001);
+                };
+            }
+        }
+    }
+}
+
+test "the voices of a circuit keep to themselves, and rest when nobody hears them" {
+    for ([_]Module.Kind{ .ir3109, .diode_ladder, .ladder, .korg35, .ba662, .ring_mod }) |kind| {
+        errdefer std.debug.print("{t}\n", .{kind});
+        const alone = try Bench.init(kind);
+        defer alone.deinit();
+        const among = try Bench.init(kind);
+        defer among.deinit();
+        const names: []const []const u8 = if (kind == .ring_mod) &.{ "X", "Y" } else &.{"In"};
+        var random = std.Random.DefaultPrng.init(6);
+        const r = random.random();
+        for (0..60) |n| {
+            for (names) |name| {
+                const one = alone.plug(name, 8);
+                const all = among.plug(name, 8);
+                for (0..64) |i| for (0..8) |v| {
+                    const x = r.float(f32) - 0.5;
+                    if (v == 3) alone.hand.in.values[one][v][i] = sig.both(x);
+                    among.hand.in.values[all][v][i] = sig.both(x);
+                };
+            }
+            alone.run(8);
+            among.run(8);
+            if (n < 2) continue;
+            // The other voices only share the number of steps of the solver.
+            for (alone.audio(3), among.audio(3)) |x, y| try expect(@reduce(.Max, @abs(x - y)) < 0.0005);
+            // Resonance takes a lot of level from the diode ladder.
+            try expect(energy(alone.audio(3)) > 0.0001 and energy(among.audio(5)) > 0.0001);
+            for ([_]usize{ 0, 2, 4, 7 }) |v| try equal(0, energy(alone.audio(v)));
+        }
+    }
+    for ([_]Module.Kind{ .cem3340, .juno_dco, .acid_vco, .ms_vco }) |kind| {
+        errdefer std.debug.print("{t}\n", .{kind});
+        const b = try Bench.init(kind);
+        defer b.deinit();
+        const jack = b.plug("Pitch", 8);
+        for (0..8) |v| b.hand.hold(jack, v, @as(f32, @floatFromInt(v)) / 7);
+        for (0..20) |_| b.run(8);
+        for (0..8) |v| try expect(energy(b.audio(v)) > 0.5);
+        b.hand.in.asleep = 0b0100_0010;
+        const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = 64 };
+        b.m.process(&b.hand.in, &ctx, 0, 64);
+        for (0..8) |v| try expect((energy(b.audio(v)) == 0) == (v == 1 or v == 6));
+        b.hand.in.asleep = 0xff;
+        b.m.process(&b.hand.in, &ctx, 0, 64);
+        for (0..8) |v| try equal(0, energy(b.audio(v)));
+        b.run(8);
+        for (0..8) |v| try expect(energy(b.audio(v)) > 0.5);
+    }
+}
+
+test "filters of old synthesizers follow the cutoff and its jacks by octaves" {
+    for ([_]Module.Kind{ .ir3109, .ladder, .korg35 }) |kind| {
+        errdefer std.debug.print("{t}\n", .{kind});
+        // How much of a tone of 2 kHz is left, with the filter opened three
+        // octaves above 250 Hz by its knob, its CV, or a key.
+        var left: [4]f32 = undefined;
+        for (&left, 0..) |*sum, way| {
+            const b = try Bench.init(kind);
+            defer b.deinit();
+            const in = b.plug("In", 1);
+            const cutoff = b.plug("Cutoff", 1);
+            const pitch = b.plug("Pitch", 1);
+            b.set("RESO", 0);
+            b.set("DRIVE DB", -24);
+            b.set("KEY", 100);
+            b.set("CV AMT", 50);
+            b.set("CUTOFF", if (way == 0) 2000 else 250);
+            // Fifty percent of eight octaves.
+            if (way == 1) b.hand.hold(cutoff, 0, 0.75);
+            if (way == 2) b.hand.hold(pitch, 0, 3);
+            sum.* = 0;
+            for (0..200) |n| {
+                for (&b.hand.in.values[in][0], 0..) |*x, i| x.* = sig.both(0.5 * @sin(2 * std.math.pi * 2000.0 / 48000.0 * @as(f32, @floatFromInt((n * 64 + i) % 24))));
+                b.run(1);
+                if (n >= 100) sum.* += energy(b.audio(0));
+            }
+        }
+        for (left[1..3]) |x| try std.testing.expectApproxEqRel(left[0], x, 0.01);
+        try expect(left[3] < left[0] / 30);
+    }
+}
+
+test "with LEGATO a voice slides between keys that overlap, and otherwise starts afresh" {
+    const Run = struct {
+        v: Voices = .{},
+        out: [3]sig.Signal = @splat(.silent(.cv)),
+        /// One block of 64 frames with keys that go down or up on their frame.
+        fn block(x: *@This(), used: usize, legato: bool, keys: []const struct { u16, bool, u7 }) void {
+            var notes = sig.Notes{};
+            for (keys) |k| _ = notes.push(.{ .frame = k[0], .on = k[1], .lane = 0, .pitch = k[2], .velocity = 100, .drum = false });
+            x.v.process(used, 0.02, legato, &.{&notes}, &x.out, 64);
+        }
+        fn pitch(x: *const @This(), i: usize) f32 {
+            return x.out[0].cv.data[0][i];
+        }
+        fn gate(x: *const @This(), i: usize) f32 {
+            return x.out[1].cv.data[0][i];
+        }
+    };
+    var x = Run{};
+    x.block(1, true, &.{.{ 5, true, 72 }});
+    // Nothing to slide from.
+    try equal(0, x.gate(4));
+    try equal(1, x.gate(5));
+    try equal(1, x.pitch(5));
+    x.block(1, true, &.{ .{ 10, true, 60 }, .{ 40, false, 72 } });
+    for (0..64) |i| try equal(1, x.gate(i));
+    try equal(1, x.pitch(9));
+    try expect(x.pitch(10) > 0.95 and x.pitch(40) < 0.6 and x.pitch(63) > 0.2);
+    // Let go, and played again: a new start, without a slide.
+    x.block(1, true, &.{ .{ 0, false, 60 }, .{ 20, true, 84 } });
+    try equal(0, x.gate(0));
+    try equal(0, x.gate(19));
+    try equal(1, x.gate(20));
+    try equal(2, x.pitch(20));
+    // The first key is still down when the second one goes.
+    x.block(1, true, &.{ .{ 0, true, 72 }, .{ 32, false, 72 } });
+    for (0..64) |i| try equal(1, x.gate(i));
+    try expect(x.pitch(31) < 1.6 and x.pitch(63) > x.pitch(31) + 0.1);
+    // Without it every key starts the voice, and slides from wherever it was.
+    x = .{};
+    x.block(1, false, &.{ .{ 5, true, 72 }, .{ 30, true, 60 } });
+    try expect(x.pitch(5) < 0.1);
+    try equal(1, x.gate(29));
+    try equal(0, x.gate(30));
+    try equal(1, x.gate(31));
+    // With several voices, each key still has an envelope of its own.
+    x = .{};
+    x.block(4, true, &.{ .{ 5, true, 72 }, .{ 30, true, 60 } });
+    var open: f32 = 0;
+    for (0..4) |v| open += x.out[1].cv.data[v][31];
+    try equal(2, open);
+}
+
+test "the ladders of GLIESE_710 whistle at the end of the knob, wherever the cutoff is" {
+    for ([_]i32{ 13, 14 }) |model| for ([_]i32{ 0, 1, 35, 100 }) |saturate| for ([_]i32{ 60, 1000, 12000 }) |hz| for ([_]i32{ 85, 95 }) |reso| {
+        const b = try Bench.init(.filter);
+        defer b.deinit();
+        const in = b.plug("In", 1);
+        for ([_]struct { []const u8, i32 }{ .{ "MODEL", model }, .{ "SATURATE", saturate }, .{ "CUTOFF", hz }, .{ "RESO", reso } }) |x| b.set(x[0], x[1]);
+        for (0..1500) |n| {
+            // A click, and nothing after it.
+            b.hand.hold(in, 0, if (n == 0) 0.5 else 0);
+            b.run(1);
+        }
+        errdefer std.debug.print("model {d}, saturation {d}, {d} Hz, resonance {d}: {d}\n", .{ model, saturate, hz, reso, energy(b.audio(0)) });
+        try expect((energy(b.audio(0)) > 0.05) == (reso == 95 and saturate > 0));
+    };
+}
+
+test "every ready-made voice plays in tune, falls silent, rests, and comes back from a file" {
+    const rate = 24000;
+    const heard = try alloc.alloc(Pair, rate / 2);
+    defer alloc.free(heard);
+    for (std.enums.values(Module.Kind)) |kind| if (Module.oscillates(kind)) {
+        errdefer std.debug.print("{t}\n", .{kind});
+        const s = try Session.create(alloc, rate);
+        defer s.destroy();
+        _ = try s.load(0, .{ .voice = kind }, null);
+        const osc = for (s.patch.modules.items) |m| {
+            if (m.kind == kind) break m;
+        } else unreachable;
+        const text = try Project.write(alloc, s);
+        defer alloc.free(text);
+        const t = try Project.read(alloc, rate, text);
+        defer t.destroy();
+        try equal(s.patch.modules.items.len, t.patch.modules.items.len);
+        try equal(s.patch.cables.items.len, t.patch.cables.items.len);
+        // Nothing sounds before a key goes down.
+        s.engine.render(heard);
+        try expect(energy(heard) < 0.0001);
+        _ = s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 57, .velocity = 100 });
+        s.engine.render(heard);
+        errdefer std.debug.print("energy {d}\n", .{energy(heard)});
+        try expect(energy(heard) > 5);
+        // The sound repeats with the pitch of the key, up to a few cents, and
+        // not a semitone off. Grains are scattered on purpose. Two periods,
+        // because some have a second voice an octave below.
+        const x = heard[rate / 6 ..];
+        const period = @as(f32, rate) / 110.0;
+        var best: f32 = 0;
+        var cents: f32 = 0;
+        for (0..21) |i| {
+            const c = @as(f32, @floatFromInt(i)) - 10;
+            const y = again(x, period * @exp2(-c / 1200));
+            if (y > best) {
+                best = y;
+                cents = c;
+            }
+        }
+        errdefer std.debug.print("{d} at {d} cents\n", .{ best, cents });
+        if (kind != .granular) for ([_]f32{ -100, 100 }) |c| try expect(best > 0.85 and best > again(x, period * @exp2(-c / 1200)) + 0.01);
+        _ = s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57, .velocity = 0 });
+        for (0..9) |_| s.engine.render(heard);
+        try expect(energy(heard) < 0.0001);
+        // And then costs nothing, for none of its voices is asked for anything.
+        for (0..8) |v| try equal(0, osc.out[0].audio.data[v][0][0]);
+    };
+}
+/// How well a sound repeats after a time that lies between frames.
+fn again(x: []const Pair, period: f32) f32 {
+    const whole: usize = @intFromFloat(period);
+    const part = period - @floor(period);
+    var ab: f32 = 0;
+    var aa: f32 = 0;
+    var bb: f32 = 0;
+    for (x[0 .. x.len - whole - 1], 0..) |a, k| {
+        const b = x[k + whole][0] * (1 - part) + x[k + whole + 1][0] * part;
+        ab += a[0] * b;
+        aa += a[0] * a[0];
+        bb += b * b;
+    }
+    return ab / @sqrt(aa * bb);
+}

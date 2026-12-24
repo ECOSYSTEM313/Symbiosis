@@ -3,7 +3,8 @@
 // JuceHeader.h, below, stands in for the parts of JUCE that it uses:
 //   sed -n '/^\/\/ BEGIN/,/^\/\/ END/s/^\/\/ | \{0,1\}//p' tests/wolf.cpp > JuceHeader.h
 //   clang++ -std=c++17 -O2 -ffp-contract=off -I. -IWolf-16-Sampler/Source tests/wolf.cpp Wolf-16-Sampler/Source/Wolf16Engine.cpp -o wolf
-//   ./wolf > wolf.txt; ./wolf space > wolf-space.txt
+// Two arguments write wolf-brr.txt, with the decoder of its sample format.
+//   ./wolf > wolf.txt; ./wolf space > wolf-space.txt; ./wolf brr 1 > wolf-brr.txt
 // BEGIN
 // | #pragma once
 // | #include <algorithm>
@@ -64,7 +65,24 @@ static void space() {
         printf("\n");
     }
 }
+// Blocks of every step size and filter: the bytes, then what they sound like.
+static void blocks() {
+    static ApuRam ram;
+    ram.reset();
+    const int bytes = 9 * 128;
+    unsigned seed = 16;
+    for (int i = 0; i < bytes; i++) {
+        seed = seed * 1103515245 + 12345;
+        const int block = i / 9;
+        ram.write8((uint16_t)(0x1000 + i), (uint8_t)(i % 9 ? seed >> 16 : (block / 4 % 16) << 4 | (block % 4) << 2));
+        printf("%d ", ram.read8((uint16_t)(0x1000 + i)));
+    }
+    printf("\n");
+    for (float x : BrrCodec::decodeSample(ram, 0x1000, bytes, bytes / 9 * 16)) printf("%d ", (int)(x * 32768));
+    printf("\n");
+}
 int main(int count, char**) {
+    if (count > 2) return blocks(), 0;
     if (count > 1) return space(), 0;
     for (int k = 0; k < 24; k++) {
         const double rate = k % 3 == 2 ? 44100 : 48000;

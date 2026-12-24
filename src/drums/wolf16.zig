@@ -11,8 +11,9 @@ const Self = @This();
 const pi: f32 = std.math.pi;
 const tau: f32 = std.math.tau;
 
-pub const Source = enum(i32) { init_wolf, snare, closed_hat, open_hat, clap, tom, bell, howl };
-const sources = std.enums.values(Source).len;
+pub const Source = enum(i32) { init_wolf, snare, closed_hat, open_hat, clap, tom, bell, howl, own };
+/// Those that are built in.
+const sources = std.enums.values(Source).len - 1;
 pub const Parameters = struct {
     source: Source = .init_wolf,
     tune: f32 = 0,
@@ -35,7 +36,7 @@ pub const Parameters = struct {
     output: f32 = 0.82,
 };
 pub const controls = [_]Control{
-    .{ .field = "source", .name = "SOUND", .labels = &.{ "Init wolf", "Snare", "Closed hat", "Open hat", "Clap", "Tom", "Bell", "Howl" }, .initial = 0 },
+    .{ .field = "source", .name = "SOUND", .labels = &.{ "Init wolf", "Snare", "Closed hat", "Open hat", "Clap", "Tom", "Bell", "Howl", "Own sample" }, .initial = 0 },
     .{ .field = "tune", .name = "TUNE", .min = -240, .max = 240, .initial = 0, .per = 10, .digits = 1 },
     .{ .field = "start", .name = "START", .max = 98, .initial = 0 },
     .{ .field = "end", .name = "END", .min = 2, .initial = 100 },
@@ -59,13 +60,25 @@ pub const controls = [_]Control{
 /// As much as the memory of the original holds beside its echo is 80,000. No
 /// sound here needs more than this.
 const room = 26000;
-const Sample = struct {
-    data: [room]i16 = undefined,
-    len: i32 = 0,
+pub const Sample = struct {
+    data: []const i16 = &.{},
     rate: f32 = 44100,
+    /// How far it swings, for a picture of it.
+    outline: [200]u8 = @splat(0),
 
+    fn init(data: []const i16, rate: f32) Sample {
+        var s = Sample{ .data = data, .rate = rate };
+        const n = s.outline.len;
+        for (&s.outline, 0..) |*y, i| {
+            const from = data.len * i / n;
+            var most: u32 = 0;
+            for (data[from..@max(@min(data.len, from + 1), data.len * (i + 1) / n)]) |x| most = @max(most, @abs(@as(i32, x)));
+            y.* = @intCast(@min(255, most >> 7));
+        }
+        return s;
+    }
     fn at(s: *const Sample, i: i32) f32 {
-        return @as(f32, @floatFromInt(s.data[@intCast(std.math.clamp(i, 0, s.len - 1))])) / 32768;
+        return @as(f32, @floatFromInt(s.data[@intCast(std.math.clamp(i, 0, @as(i32, @intCast(s.data.len)) - 1))])) / 32768;
     }
     /// On a curve through four samples.
     fn read(s: *const Sample, position: f64) f32 {
@@ -75,25 +88,107 @@ const Sample = struct {
         const h = g * f;
         return s.at(i - 1) * (-0.5 * f + g - 0.5 * h) + s.at(i) * (1 - 2.5 * g + 1.5 * h) + s.at(i + 1) * (0.5 * f + 2 * g - 1.5 * h) + s.at(i + 2) * (-0.5 * g + 0.5 * h);
     }
-    /// Sixteen samples share one step size, and each gets four bits.
-    fn squeeze(s: *Sample, x: []const f32) void {
-        s.len = @intCast(x.len);
+};
+/// Sixteen samples become nine bytes: a step size that they share, and four
+/// bits for each.
+pub const Squeezed = struct {
+    pub const block = 9;
+    pub fn size(samples: usize) usize {
+        return (samples + 15) / 16 * block;
+    }
+    fn write(x: []const f32, out: []u8) void {
         var from: usize = 0;
-        while (from < x.len) : (from += 16) {
+        for (0..size(x.len) / block) |k| {
             const part = x[from..@min(x.len, from + 16)];
+            from += part.len;
             var most: i32 = 0;
             for (part) |v| most = @max(most, @as(i32, @intCast(@abs(whole(v)))));
             var shift: u5 = 0;
             while (shift < 12 and most > @as(i32, 7) << shift) shift += 1;
-            const step = @as(i32, 1) << shift;
-            for (part, s.data[from..][0..part.len]) |v, *y| {
-                const nibble: i32 = @intFromFloat(@round(@as(f32, @floatFromInt(whole(v))) / @as(f32, @floatFromInt(step))));
-                y.* = @intCast(std.math.clamp(std.math.clamp(nibble, -8, 7) * step, -32768, 32767));
+            const step: f32 = @floatFromInt(@as(i32, 1) << shift);
+            const y = out[k * block ..][0..block];
+            y.* = @splat(0);
+            y[0] = @as(u8, shift) << 4 | @intFromBool(from == x.len);
+            for (part, 0..) |v, i| {
+                const four: i32 = @intFromFloat(std.math.clamp(@round(@as(f32, @floatFromInt(whole(v))) / step), -8, 7));
+                y[1 + i / 2] |= @as(u8, @intCast(four & 15)) << (if (i % 2 == 0) 4 else 0);
             }
+        }
+    }
+    /// Blocks made elsewhere can also build on the two samples before.
+    pub fn read(bytes: []const u8, out: []i16) void {
+        var last: i32 = 0;
+        var older: i32 = 0;
+        for (out, 0..) |*y, i| {
+            const b = bytes[i / 16 * block ..][0..block];
+            const pair = b[1 + i % 16 / 2];
+            const four: i4 = @bitCast(@as(u4, @truncate(if (i % 2 == 0) pair >> 4 else pair)));
+            const now = @as(i32, four) * (@as(i32, 1) << @intCast(@min(12, b[0] >> 4))) + switch (@as(u2, @truncate(b[0] >> 2))) {
+                0 => 0,
+                1 => @divTrunc(last * 15, 16),
+                2 => @divTrunc(last * 61, 32) - @divTrunc(older * 15, 16),
+                3 => @divTrunc(last * 115, 64) - @divTrunc(older * 13, 16),
+            };
+            older = last;
+            last = std.math.clamp(now, -32768, 32767);
+            y.* = @intCast(last);
         }
     }
     fn whole(v: f32) i32 {
         return @intFromFloat(@round(std.math.clamp(v, -1, 1) * 32767));
+    }
+};
+/// A sound that somebody loaded. It never changes.
+pub const Own = struct {
+    alloc: std.mem.Allocator,
+    text: [48]u8 = undefined,
+    letters: usize = 0,
+    /// As the project keeps it.
+    bytes: []u8,
+    sample: Sample,
+
+    pub const longest = 1_500_000;
+    pub const seconds = 30;
+    pub const slowest = 1000;
+    pub const fastest = 768_000;
+
+    /// From a sound of one channel, which ends where there is no more room.
+    pub fn init(alloc: std.mem.Allocator, title: []const u8, rate: u32, x: []const f32) !*Own {
+        const part = x[0..@min(x.len, longest, @as(usize, rate) * seconds)];
+        const bytes = try alloc.alloc(u8, Squeezed.size(part.len));
+        defer alloc.free(bytes);
+        Squeezed.write(part, bytes);
+        return restore(alloc, title, rate, part.len, bytes);
+    }
+    /// From squeezed bytes, which can come from anywhere.
+    pub fn restore(alloc: std.mem.Allocator, called: []const u8, rate: u32, samples: usize, bytes: []const u8) !*Own {
+        if (samples < 8 or samples > longest or bytes.len != Squeezed.size(samples) or rate < slowest or rate > fastest) return error.NotASound;
+        const own = try alloc.create(Own);
+        errdefer alloc.destroy(own);
+        const kept = try alloc.dupe(u8, bytes);
+        errdefer alloc.free(kept);
+        const data = try alloc.alloc(i16, samples);
+        Squeezed.read(kept, data);
+        own.* = .{ .alloc = alloc, .bytes = kept, .sample = .init(data, @floatFromInt(rate)) };
+        const title = if (called.len > 0 and std.unicode.utf8ValidateSlice(called)) called else "Sample";
+        // As many whole letters as there is room for.
+        var n: usize = 0;
+        while (n < title.len) {
+            const more = std.unicode.utf8ByteSequenceLength(title[n]) catch break;
+            if (n + more > @min(title.len, own.text.len)) break;
+            n += more;
+        }
+        @memcpy(own.text[0..n], title[0..n]);
+        own.letters = n;
+        return own;
+    }
+    pub fn destroy(own: *Own) void {
+        own.alloc.free(own.sample.data);
+        own.alloc.free(own.bytes);
+        own.alloc.destroy(own);
+    }
+    pub fn name(own: *const Own) []const u8 {
+        return own.text[0..own.letters];
     }
 };
 fn fade(t: f32, seconds: f32) f32 {
@@ -118,7 +213,7 @@ fn make(source: Source, out: *[room]f32) struct { []const f32, f32 } {
     }
     const rate = 32000;
     const seconds: f32 = switch (source) {
-        .init_wolf => unreachable,
+        .init_wolf, .own => unreachable,
         .closed_hat => 0.09,
         .snare, .clap => 0.3,
         .open_hat, .tom => 0.5,
@@ -138,7 +233,7 @@ fn make(source: Source, out: *[room]f32) struct { []const f32, f32 } {
         lower += (low - lower) * 0.12;
         const band = low - lower;
         const v: f32 = switch (source) {
-            .init_wolf => unreachable,
+            .init_wolf, .own => unreachable,
             .snare => blk: {
                 phase += (178 + 90 * fade(t, 0.012)) / rate;
                 break :blk @sin(tau * phase) * 0.55 * fade(t, 0.07) + @sin(tau * phase * 1.83) * 0.25 * fade(t, 0.04) + (band * 0.75 + (hiss - low) * 0.35) * fade(t, 0.085);
@@ -181,6 +276,14 @@ fn make(source: Source, out: *[room]f32) struct { []const f32, f32 } {
 parameters: Parameters = .{},
 sample_rate: f32 = 44100,
 samples: [sources]Sample = undefined,
+store: [sources][room]i16 = undefined,
+/// The loaded sound that plays. The audio thread takes a new one with the next
+/// hit and gives the old one back, because it never frees memory.
+mine: ?*Own = null,
+incoming: std.atomic.Value(?*Own) = .init(null),
+outgoing: std.atomic.Value(?*Own) = .init(null),
+/// Main thread: the one that was loaded last. It lives until the next one.
+latest: ?*Own = null,
 sounding: Source = .init_wolf,
 playing: bool = false,
 backwards: bool = false,
@@ -202,11 +305,40 @@ blocked: [2][2]f32 = @splat(@splat(0)),
 pub fn prepare(self: *Self, rate: f64) void {
     self.sample_rate = @floatCast(@max(1000, rate));
     var work: [room]f32 = undefined;
-    for (&self.samples, std.enums.values(Source)) |*s, source| {
-        const x, s.rate = make(source, &work);
-        s.squeeze(x);
+    var bytes: [Squeezed.size(room)]u8 = undefined;
+    for (&self.samples, &self.store, 0..) |*s, *data, i| {
+        const x, const own_rate = make(@fromBackingInt(@intCast(i)), &work);
+        Squeezed.write(x, &bytes);
+        Squeezed.read(&bytes, data[0..x.len]);
+        s.* = .init(data[0..x.len], own_rate);
     }
     self.reset();
+}
+pub fn deinit(self: *Self) void {
+    for ([_]?*Own{ self.mine, self.incoming.raw, self.outgoing.raw }) |x| if (x) |own| own.destroy();
+}
+/// Main thread. The next hit plays it, if SOUND says so. It belongs to the
+/// synth from here on.
+pub fn load(self: *Self, own: *Own) void {
+    if (self.outgoing.swap(null, .acquire)) |old| old.destroy();
+    // Nobody hit the last one.
+    if (self.incoming.swap(own, .acq_rel)) |old| old.destroy();
+    self.latest = own;
+}
+fn take(self: *Self) void {
+    if (self.outgoing.load(.acquire) != null) return;
+    const own = self.incoming.swap(null, .acquire) orelse return;
+    self.outgoing.store(self.mine, .release);
+    self.mine = own;
+}
+/// Main thread: what the panel shows. Null if nothing is loaded.
+pub fn seen(self: *const Self, source: Source) ?*const Sample {
+    if (source != .own) return &self.samples[@intCast(@backingInt(source))];
+    return if (self.latest) |own| &own.sample else null;
+}
+fn sound(self: *const Self) *const Sample {
+    if (self.sounding != .own) return &self.samples[@intCast(@backingInt(self.sounding))];
+    return if (self.mine) |own| &own.sample else &.{};
 }
 pub fn reset(self: *Self) void {
     self.playing = false;
@@ -227,7 +359,12 @@ fn perFrame(self: *const Self, ms: f32) f32 {
 }
 pub fn trigger(self: *Self, velocity: f64) void {
     const p = &self.parameters;
+    self.take();
     self.sounding = p.source;
+    if (self.sound().data.len == 0) {
+        self.playing = false;
+        return;
+    }
     self.velocity = @floatCast(std.math.clamp(velocity, 0, 1));
     self.elapsed = 0;
     self.frame();
@@ -250,7 +387,7 @@ pub fn isActive(self: *const Self) bool {
 /// Which part of the sound plays.
 fn frame(self: *Self) void {
     const p = &self.parameters;
-    const end = self.samples[@intCast(@backingInt(self.sounding))].len - 1;
+    const end = @as(i32, @intCast(self.sound().data.len)) - 1;
     const e: f32 = @floatFromInt(end);
     const a = std.math.clamp(@min(p.start, p.end), 0, 1);
     const b = std.math.clamp(@max(p.start, p.end), 0, 1);
@@ -315,7 +452,7 @@ fn voice(self: *Self) [2]f32 {
         self.playing = false;
         return @splat(0);
     }
-    const s = &self.samples[@intCast(@backingInt(self.sounding))];
+    const s = self.sound();
     const x = s.read(self.position) * self.window * level * self.velocity;
     const octaves = @as(f64, p.tune) / 12 + @as(f64, p.drop) * 2.25 * @exp(-@as(f64, self.elapsed) / 0.042);
     const speed = @as(f64, s.rate) / self.sample_rate * @exp2(octaves);
