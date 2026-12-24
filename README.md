@@ -2,7 +2,7 @@
 
 A clip-based music workstation in which every track is a modular rack. Written in Zig for macOS.
 
-It has up to eight MIDI tracks with a built-in sequencer, a grid of clips of any length, a mixer, MIDI in and out, and a rack of modules that you patch with cables: oscillators, filters, a drum rack with fourteen drum synths, and the Audio Unit plugins on your Mac. Audio clips, the timeline and undo come next.
+It has up to eight MIDI tracks with a built-in sequencer, a grid of clips of any length, a mixer, MIDI in and out, and a rack of modules that you patch with cables: oscillators, filters, a drum rack with fifteen drum synths, and the Audio Unit plugins on your Mac. Audio clips, the timeline and undo come next.
 
 ```sh
 zig build -Doptimize=ReleaseSafe   # zig-out/Symbiosis.app, needs Zig 0.17.1
@@ -22,6 +22,7 @@ Each column is a track, each row a scene, and below every track are the level, s
 - Click a place to open it below, and double-click an empty one for a new clip. Drag a clip to move it.
 - **+ SYNTH** adds a track with an oscillator, a filter and an envelope. **+ DRUMS** adds one with a drum rack.
 - Double-click the head of a track to see its modules.
+- **EFFECTS**, beside the mixer, shows the effects of each track in the order of the sound. **+ EFFECT** adds one at the end. Drag one up, down or to another track, click its dot to switch it off, and double-click it for its settings. Scroll when there are more than three.
 
 ## The rack
 
@@ -55,7 +56,7 @@ LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobo
 
 ## Effects
 
-An effect from **+ MODULE** goes between the open track and its channel, so it is heard at once. The next one follows it. Pull the cables to put it somewhere else. When you remove one, the cables on both sides are joined.
+An effect from **+ MODULE** goes between the open track and its channel, so it is heard at once. The next one follows it. Pull the cables to put it somewhere else. When you remove one, the cables on both sides are joined. The dot in its title switches it off and on.
 
 | Effect | What it does |
 | --- | --- |
@@ -68,10 +69,16 @@ An effect from **+ MODULE** goes between the open track and its channel, so it i
 | Drum bus | Drive, crunch, transients and a low boom |
 | Saturator, Pedal | Eight curves. Overdrive, distortion and fuzz with tone controls |
 | Crusher, Erosion | Fewer bits and samples. Noise or a tone that roughens the sound |
-| Chorus, Phaser | Chorus, string ensemble and vibrato. Phaser with up to twelve notches, and flanger |
+| Chorus | Chorus, string ensemble, vibrato, a wide one that hardly wavers, and a choir of several voices |
+| Flanger | Classic, through zero, or rising or falling without end. Free or in time with the song |
+| Phaser | Up to twelve notches |
 | Auto pan, Freq shifter | Pan or tremolo. Shifts every overtone by the same number of hertz, or rings |
 | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
+| Twin delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
 | Reverb | Up to a minute long, and **FREEZE** holds it |
+| Crystal Caves | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
+| Wolf 16 echo | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
+| Box Elder bus | The ageing, crossed modulation, filter, delay and reverb of [Box Elder](https://github.com/deastrobooking/Box_Elder)'s drums |
 | Beat repeat | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
 | Resonators, Body | Five tuned strings. A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays them |
 | Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
@@ -94,7 +101,7 @@ Color, Transient and Delay are in the same part of the menu. Delay comes without
 
 A click on a pad plays it and shows its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. Drum keys outside the 16 go to a pad like them.
 
-All fourteen synths are ports of plug-ins by the same author:
+All fifteen synths are ports of plug-ins by the same author:
 
 | Synth | Sound |
 | --- | --- |
@@ -106,7 +113,8 @@ All fourteen synths are ports of plug-ins by the same author:
 | [TON 618](https://github.com/deastrobooking/TON_618), [Neutron Death](https://github.com/deastrobooking/Neutron_Death) | Impacts |
 | [Tree of Life](https://github.com/deastrobooking/TREEOFLIFE) | Animal voices |
 | [Water Temple](https://github.com/deastrobooking/Water_Temple), [Stone Temple](https://github.com/deastrobooking/STONE_TEMPLE) | Water and struck stone |
-| [Butterfly Nest](https://github.com/deastrobooking/BUTTERFLY_NEST) | 28 drums in one, chosen with **MODEL**: struck objects, a plucked string, a bongo, and kits after classic analog machines, the 606 and others. Without its output filter |
+| [Butterfly Nest](https://github.com/deastrobooking/BUTTERFLY_NEST) | 28 drums in one, chosen with **MODEL**: struck objects, a plucked string, a bongo, and kits after classic analog machines, the 606 and others. Without its output filter. Box Elder has the same 28 |
+| [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) | A 16-bit sampler voice with eight built-in sounds. It cannot load your own samples yet |
 
 ## The clip
 
@@ -140,7 +148,7 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them.
-- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp), and [tests/z1-chain.txt](tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](tests/z1-chain.cpp). The other effects are not ports. Their tests measure what they do.
+- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp), and [tests/z1-chain.txt](tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](tests/z1-chain.cpp). [tests/caves.txt](tests/caves.txt), [tests/elder.txt](tests/elder.txt), [tests/wolf-space.txt](tests/wolf-space.txt) and [tests/wolf.txt](tests/wolf.txt) cover Crystal Caves, Box Elder and Wolf 16, with 120 settings from the C++ files beside them. The other effects are not ports. Their tests measure what they do.
 - **Voices that nobody hears are skipped**, and a pad only costs time while it sounds.
 
 ## Limits
@@ -149,6 +157,8 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 - Plugins are Audio Units only. VST3 and CLAP are not supported, and neither are Audio Units that can only load in the background. They use their first stereo or mono output and have no sidechain.
 - The delay that some plugins, the Limiter, the Saturator, the Pedal, the Drum bus and Erosion add is not made up for on the other tracks. It is 6 ms at most for the effects.
 - Effects work on all voices together, not on each alone.
+- The effects in the mixer begin after the last place where sounds meet, or after another kind of module. Plugins and Delay are such modules, so they are only shown in the rack.
+- Crystal Caves has neither the Custom IR model nor the presets of the original. Its EQ shapes the reverb alone unless **EQ ON** says otherwise.
 - Plugins run inside Symbiosis, so one that crashes takes it along.
 - The drum synths are heavier than the rest. One that sounds takes 0.2 to 4 percent of a processor core on an M-series Mac.
 - The SEM and Formant models of the Z1 filter differ from Z1 at high cutoffs, where the original howls. The Arcade FM osc has no fixed pitches, key scaling or pitch envelope.

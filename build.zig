@@ -21,8 +21,11 @@ pub fn build(b: *std.Build) void {
     const drums = module(b, "src/drums/root.zig", target, optimize);
     drums.addAnonymousImport("reference", .{ .root_source_file = b.path("tests/drums.txt") });
     drums.addAnonymousImport("nest", .{ .root_source_file = b.path("tests/nest.txt") });
+    drums.addAnonymousImport("wolf", .{ .root_source_file = b.path("tests/wolf.txt") });
     const fx = module(b, "src/fx/root.zig", target, optimize);
     fx.addAnonymousImport("chain", .{ .root_source_file = b.path("tests/z1-chain.txt") });
+    fx.addAnonymousImport("caves", .{ .root_source_file = b.path("tests/caves.txt") });
+    for ([_][]const u8{ "elder", "wolf-space" }) |name| fx.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });
     const app = module(b, "src/main.zig", target, optimize);
     app.addImport("clip", clip);
     app.addImport("grain", grain);

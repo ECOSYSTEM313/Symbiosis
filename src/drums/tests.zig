@@ -72,7 +72,7 @@ test "the drum synths sound like the originals" {
             std.debug.print("{t} {d}: off by {e} at {d}\n", .{ kind, turn % 7, worst, at });
         }
     }
-    try testing.expectEqual((drums.count - 1) * 7, turn);
+    try testing.expectEqual((drums.count - 2) * 7, turn);
     try testing.expect(!bad);
 }
 
@@ -118,4 +118,73 @@ test "Butterfly Nest sounds like the original" {
     }
     try testing.expectEqual(28 * 3, turn);
     try testing.expect(!bad);
+}
+test "Wolf 16 sounds like the original" {
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("wolf"), '\n');
+    var turn: usize = 0;
+    var bad = false;
+    while (lines.next()) |line| : (turn += 1) {
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        const synth = try Synth.create(alloc, .wolf16, try std.fmt.parseFloat(f64, words.next().?));
+        defer synth.destroy(alloc);
+        const s = synth.wolf16;
+        var p = drums.Wolf16.Parameters{ .one_shot = 0 };
+        inline for (@typeInfo(drums.Wolf16.Parameters).@"struct".field_names) |name| {
+            if (comptime std.mem.eql(u8, name, "source") or std.mem.eql(u8, name, "one_shot")) continue;
+            const word = words.next().?;
+            const field = &@field(p, name);
+            field.* = if (@TypeOf(field.*) == i32) try std.fmt.parseInt(i32, word, 10) else try std.fmt.parseFloat(f32, word);
+        }
+        s.setParameters(p);
+        try testing.expectEqualStrings("|", words.next().?);
+        var worst: f64 = 0;
+        var at: usize = 0;
+        for (0..20000) |frame| {
+            switch (frame) {
+                0 => synth.trigger(1, 36, false),
+                3000 => synth.trigger(0.5, 36, false),
+                9000 => synth.release(),
+                14000 => synth.trigger(0.25, 36, false),
+                else => {},
+            }
+            const x = synth.next();
+            if (frame % 397 != 5) continue;
+            for (x) |y| {
+                const off = @abs(y - try std.fmt.parseFloat(f64, words.next().?));
+                if (off <= worst) continue;
+                worst = off;
+                at = frame;
+            }
+        }
+        try testing.expectEqual(null, words.next());
+        if (worst < 0.0005) continue;
+        bad = true;
+        std.debug.print("wolf {d}: off by {e} at {d}\n", .{ turn, worst, at });
+    }
+    try testing.expectEqual(24, turn);
+    try testing.expect(!bad);
+}
+test "every sound of Wolf 16 is heard, ends, and differs from the others" {
+    const synth = try Synth.create(alloc, .wolf16, 48000);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    var before: f64 = 0;
+    for (std.enums.values(drums.Wolf16.Source)) |source| {
+        s.setParameters(.{ .source = source, .drop = 0 });
+        synth.trigger(1, 36, false);
+        // It ends by itself, not by the end of a note.
+        synth.release();
+        var peak: f64 = 0;
+        var sum: f64 = 0;
+        for (0..48000 * 2) |i| {
+            const x = synth.next();
+            peak = @max(peak, @abs(x[0]));
+            if (i < 4000) sum += x[0] * x[0];
+        }
+        errdefer std.debug.print("{t}: peak {d}, sum {d}\n", .{ source, peak, sum });
+        try testing.expect(peak > 0.2 and peak <= 1);
+        try testing.expect(!synth.active());
+        try testing.expect(@abs(sum - before) > 0.5);
+        before = sum;
+    }
 }

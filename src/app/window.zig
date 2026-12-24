@@ -281,7 +281,8 @@ fn wheel(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const k: f64 = if (call(bool, event, "hasPreciseScrollingDeltas", .{})) 1 else 12;
     const dx = call(f64, event, "scrollingDeltaX", .{}) * k;
     const dy = call(f64, event, "scrollingDeltaY", .{}) * k;
-    ui.wheel(session, location(event)[1], @intFromFloat(-dx), @intFromFloat(-dy));
+    const at = location(event);
+    ui.wheel(session, at[0], at[1], @intFromFloat(-dx), @intFromFloat(-dy));
     awake = 3;
 }
 fn keyDown(_: Obj, _: Obj, event: Obj) callconv(.c) void {

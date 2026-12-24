@@ -11,6 +11,9 @@ const motion = @import("motion.zig");
 const space = @import("space.zig");
 const pitch = @import("pitch.zig");
 pub const Z1Chain = @import("z1.zig");
+pub const Cave = @import("cave.zig");
+pub const Wolf = @import("wolf.zig");
+pub const Elder = @import("elder.zig");
 pub const Param = dsp.Param;
 pub const Info = dsp.Info;
 pub const Clock = dsp.Clock;
@@ -18,7 +21,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, phaser, auto_pan, shifter, echo, reverb, beat_repeat, resonators, body, vocoder, z1_chain };
+pub const Kind = enum { eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -46,6 +49,11 @@ fn Type(comptime kind: Kind) type {
         .body => pitch.Body,
         .vocoder => pitch.Vocoder,
         .z1_chain => Z1Chain,
+        .crystal_caves => Cave,
+        .flanger => motion.Flanger,
+        .twin_delay => @import("delay.zig"),
+        .wolf_space => Wolf,
+        .elder_bus => Elder,
     };
 }
 /// Nothing that comes out is louder than this, whatever the settings.

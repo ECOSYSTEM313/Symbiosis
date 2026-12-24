@@ -232,6 +232,61 @@ fn takeOut(s: *Session, id: u32) void {
     }
     s.drop(id);
 }
+/// The effects of a track in the order of the sound: those that stand one after
+/// the other right before its channel.
+pub fn chain(s: *const Session, i: usize, out: *[longest]u32) []const u32 {
+    var n: usize = 0;
+    var next = s.strips.items[i].channel.id;
+    while (n < longest) {
+        // Where several sounds meet, the chain begins.
+        var from: ?Patch.Cable = null;
+        var many: usize = 0;
+        for (s.patch.cables.items) |c| if (c.to == next and c.input == 0) {
+            from = c;
+            many += 1;
+        };
+        const c = from orelse break;
+        if (many > 1 or c.output != 0 or !Module.inserts(s.patch.find(c.from).?.kind)) break;
+        if (std.mem.indexOfScalar(u32, out[0..n], c.from) != null) break;
+        out[n] = c.from;
+        n += 1;
+        next = c.from;
+    }
+    std.mem.reverse(u32, out[0..n]);
+    return out[0..n];
+}
+pub const longest = 64;
+/// Puts an effect of a chain before another one, or at the end of a track. Its
+/// other cables stay as they are.
+pub fn moveEffect(s: *Session, id: u32, to: usize, before: ?u32) !void {
+    if (before == id) return;
+    var room: [longest]u32 = undefined;
+    const channel = s.strips.items[to].channel.id;
+    const goal = before orelse channel;
+    if (before) |b| if (std.mem.indexOfScalar(u32, s.chain(to, &room), b) == null) return;
+    const next = for (0..s.strips.items.len) |i| {
+        const all = s.chain(i, &room);
+        const place = std.mem.indexOfScalar(u32, all, id) orelse continue;
+        break if (place + 1 < all.len) all[place + 1] else s.strips.items[i].channel.id;
+    } else return;
+    if (next == goal) return;
+    const old = try s.patch.alloc.dupe(Patch.Cable, s.patch.cables.items);
+    defer s.patch.alloc.free(old);
+    errdefer @memcpy(s.patch.cables.items, old);
+    // One cable leads on from it. All others change only their end.
+    for (s.patch.cables.items) |*c| {
+        if (c.input != 0) continue;
+        if (c.from == id and c.output == 0 and c.to == next) c.to = goal else if (c.to == id) c.to = next else if (c.to == goal) c.to = id;
+    }
+    try s.engine.publish(&s.patch);
+    for (s.places.items) |*p| if (p.id == id) {
+        p.owner = s.strips.items[to].module.id;
+    };
+    for (s.places.items) |p| if (p.id == goal) {
+        s.moveModule(id, p.row, goal);
+        break;
+    };
+}
 /// Loads an Audio Unit into a new module of the open track.
 pub fn addPlugin(s: *Session, id: Plugin.Id, row: u8) !*Module {
     const m = try s.put(.plugin, row, s.strip().module.id);

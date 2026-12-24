@@ -59,13 +59,16 @@ pub const Chorus = struct {
     cut: d.Svf = .{},
     cut_setup: d.Svf.Setup = .{},
     last: Pair = both(0),
+    voices: usize = 1,
+    phases: [choir]f32 = .{ 0, 0.38, 0.76, 0.14, 0.52, 0.9, 0.28, 0.66 },
     pub const info = Info{ .name = "Chorus", .cv = "Depth", .mix = 50, .params = &.{
-        d.choice("MODE", &.{ "Chorus", "Ensemble", "Vibrato" }, 0), rate_hz("RATE HZ", 80),        d.knob("DEPTH", 45),
-        d.knob("FEEDBACK", 0),                                      d.range("WIDTH", 0, 200, 100), d.curved("LOW CUT", 20, 2000, 20),
-        d.knob("WARMTH", 0),
+        d.choice("MODE", &.{ "Chorus", "Ensemble", "Vibrato", "Dimension", "Choir" }, 0), rate_hz("RATE HZ", 80),         d.knob("DEPTH", 45),
+        d.knob("FEEDBACK", 0),                                                            d.range("WIDTH", 0, 200, 100),  d.curved("LOW CUT", 20, 2000, 20),
+        d.knob("WARMTH", 0),                                                              d.range("VOICES", 1, choir, 5),
     } };
+    const choir = 8;
     pub fn init(alloc: std.mem.Allocator, rate: f32) !Chorus {
-        return .{ .line = try .init(alloc, rate * 0.05) };
+        return .{ .line = try .init(alloc, rate * 0.06) };
     }
     pub fn deinit(s: *Chorus, alloc: std.mem.Allocator) void {
         s.line.deinit(alloc);
@@ -73,13 +76,14 @@ pub const Chorus = struct {
     pub fn begin(s: *Chorus, p: Reader(info.params), c: *const Clock) void {
         s.kind = p.pick("MODE");
         s.step = p.get("RATE HZ") / c.rate;
-        s.base = ([_]f32{ 0.009, 0.013, 0.006 })[s.kind] * c.rate;
+        s.base = ([_]f32{ 0.009, 0.013, 0.006, 0.0075, 0.016 })[s.kind] * c.rate;
         // Slow waves reach further, so that the pitch bends about as much.
         const bend = 0.0045 * @min(1, 0.8 / @sqrt(@max(0.05, p.get("RATE HZ"))));
         s.depth = p.part("DEPTH") * bend * c.rate;
         s.feedback = p.part("FEEDBACK") * 0.9;
         s.width = p.part("WIDTH");
         s.warmth = p.part("WARMTH");
+        s.voices = p.pick("VOICES");
         s.cut_setup = .init(.high, p.get("LOW CUT"), std.math.sqrt1_2, 0, c.rate);
     }
     fn wave(phase: f32) f32 {
@@ -109,11 +113,122 @@ pub const Chorus = struct {
                     y += v * pan[k] * both(0.8);
                 }
             },
-            else => y = s.line.smooth(s.base + depth * wave(s.phase)),
+            2 => y = s.line.smooth(s.base + depth * wave(s.phase)),
+            3 => {
+                // Two delays that move against each other. Each side also hears
+                // the other one upside down, so that nothing seems to wobble.
+                const sway = 1 - 4 * @abs(s.phase - 0.5);
+                const v = s.line.apart(both(s.base) + Pair{ sway, -sway } * both(depth));
+                y = (v - d.swap(v) * both(0.45)) * both(1.1);
+            },
+            else => {
+                // Singers, each a little early or late, at a pace of their own.
+                y = both(0);
+                for (s.phases[0..s.voices], 0..) |*phase, k| {
+                    const n: f32 = @floatFromInt(k);
+                    phase.* += s.step * (0.71 + 0.13 * @mod(n * 2.6, 5));
+                    phase.* -= @floor(phase.*);
+                    const side = if (s.voices == 1) 0 else (if (k % 2 == 0) @as(f32, 1) else -1) * (0.35 + 0.65 * n / @as(f32, @floatFromInt(s.voices - 1)));
+                    y += s.line.smooth(s.base * (0.75 + 0.16 * n) + depth * wave(phase.*)) * Pair{ 1 - side * 0.8, 1 + side * 0.8 };
+                }
+                y *= both(0.9 / @sqrt(@as(f32, @floatFromInt(s.voices))));
+            },
         }
         s.last = y;
         if (s.warmth > 0) y = d.tanh(y * both(1 + 3 * s.warmth)) * both(1 / (1 + 1.6 * s.warmth));
         return d.widen(y, s.width);
+    }
+};
+
+/// A copy a few milliseconds late, whose distance keeps changing. Its notches
+/// lie side by side like the teeth of a comb.
+pub const Flanger = struct {
+    line: d.Line,
+    lfo: d.Lfo = .{},
+    kind: enum { classic, zero, up, down } = .classic,
+    shape: usize = 0,
+    depth: f32 = 0,
+    time: f32 = -1,
+    goal: f32 = 1,
+    glide: f32 = 1,
+    apart: f32 = 0,
+    feedback: f32 = 0,
+    sign: f32 = 1,
+    low: d.Svf = .{},
+    low_setup: d.Svf.Setup = .{},
+    keep: f32 = 1,
+    warm: Pair = both(0),
+    last: Pair = both(0),
+    wave: Pair = both(0),
+    late: Pair = both(0),
+    rate: f32 = 48000,
+    /// Voices of the endless sweep.
+    const ladder = 4;
+    pub const info = Info{ .name = "Flanger", .cv = "Sweep", .mix = 50, .params = &.{
+        d.choice("MODE", &.{ "Classic", "Thru zero", "Barber up", "Barber dn" }, 0), rate_hz("RATE HZ", 15),                                                                           d.choice("SYNC", &d.sync_names, 0),
+        d.choice("SHAPE", &d.shapes, 0),                                             d.Param{ .name = "MANUAL MS", .min = 10, .max = 2000, .initial = 250, .log = true, .digits = 2 }, d.knob("DEPTH", 80),
+        d.range("FEEDBACK", -99, 99, 55),                                            d.range("PHASE", 0, 360, 60),                                                                     d.toggle("INVERT", false),
+        d.curved("LOW CUT", 20, 2000, 40),                                           d.curved("DAMP HZ", 500, 20000, 9000),
+    } };
+    pub fn init(alloc: std.mem.Allocator, rate: f32) !Flanger {
+        return .{ .line = try .init(alloc, rate * 0.09) };
+    }
+    pub fn deinit(s: *Flanger, alloc: std.mem.Allocator) void {
+        s.line.deinit(alloc);
+    }
+    pub fn begin(s: *Flanger, p: Reader(info.params), c: *const Clock) void {
+        s.rate = c.rate;
+        s.kind = @fromBackingInt(@intCast(p.pick("MODE")));
+        s.shape = p.pick("SHAPE");
+        s.depth = p.part("DEPTH");
+        s.goal = @max(2, p.get("MANUAL MS") * c.rate / 1000);
+        if (s.time < 0) s.time = s.goal;
+        s.glide = d.reach(50, c.rate);
+        s.apart = p.get("PHASE") / 360;
+        s.feedback = p.part("FEEDBACK") * 0.97;
+        s.sign = if (p.on("INVERT")) -1 else 1;
+        s.low_setup = .init(.high, p.get("LOW CUT"), std.math.sqrt1_2, 0, c.rate);
+        s.keep = if (d.open(p.get("DAMP HZ"))) 1 else d.corner(p.get("DAMP HZ"), c.rate);
+        s.lfo.begin(c, p.get("RATE HZ"), p.pick("SYNC"));
+    }
+    pub fn tick(s: *Flanger, x: Pair, _: Pair, cv: f32) Pair {
+        s.time += (s.goal - s.time) * s.glide;
+        // The bass goes round only once, so that it stays firm.
+        s.warm += (s.last - s.warm) * both(s.keep);
+        s.line.push(x + d.tanh(s.low.tick(&s.low_setup, s.warm)) * both(s.feedback));
+        var y: Pair = undefined;
+        const ahead = [2]f32{ 0, s.apart };
+        if (s.kind == .classic or s.kind == .zero) {
+            const target = Pair{ s.lfo.at(s.shape, ahead[0]), s.lfo.at(s.shape, ahead[1]) } * both(s.depth) + both(cv);
+            // Edges are rounded, for a jump would click.
+            s.wave += (d.limit(target, 1) - s.wave) * both(0.01);
+            // Equal ratios take equal times, two octaves to each side. Through
+            // zero, the copy overtakes the sound itself, which waits.
+            const far = if (s.kind == .classic) both(s.time) * @exp2(s.wave * both(2)) else both(s.time) * (both(1) + s.wave);
+            y = s.line.apart(@max(both(1), far));
+        } else {
+            // Each voice sweeps one way without end, and is only heard in the
+            // middle of its way.
+            y = both(0);
+            inline for (0..2) |side| {
+                var sum: f32 = 0;
+                for (0..ladder) |k| {
+                    const at: f32 = @floatCast(@mod(s.lfo.phase + @as(f32, @floatFromInt(k)) / ladder + ahead[side], 1));
+                    const loud = 0.5 - 0.5 * @cos(std.math.tau * at);
+                    const way = (if (s.kind == .up) 0.5 - at else at - 0.5) * 4 * s.depth + cv * 2;
+                    sum += s.line.smooth(@max(1, s.time * @exp2(way)))[side] * loud;
+                }
+                y[side] = sum * 0.75;
+            }
+        }
+        s.lfo.next();
+        s.last = y;
+        s.late = if (s.kind == .zero) s.line.read(s.time) else x;
+        return y * both(s.sign);
+    }
+    /// Through zero, the sound itself comes late, halfway along the sweep.
+    pub fn dry(s: *const Flanger, _: Pair) Pair {
+        return s.late;
     }
 };
 

@@ -62,6 +62,12 @@ const Action = union(enum) {
     scene: usize,
     stop: usize,
     stop_all,
+    mixer: Mixer,
+    /// The effects of a track, in the mixer.
+    add_effect: usize,
+    slot: Slot,
+    /// Switches an effect off and on.
+    power: u32,
     new_clip,
     copy,
     delete,
@@ -75,6 +81,8 @@ const Action = union(enum) {
     times: enum { half, double },
     ruler,
 };
+const Mixer = enum { levels, effects };
+const Slot = struct { strip: usize, id: u32 };
 const Hit = struct { x: i32, y: i32, w: i32, h: i32, action: Action };
 const Drag = union(enum) {
     none,
@@ -85,6 +93,7 @@ const Drag = union(enum) {
     cable: struct { end: Jack, x: i32, y: i32 },
     rack: struct { x: i32, y: i32 },
     cell: struct { from: Session.Spot, x: i32, y: i32, moved: bool },
+    slot: struct { from: Slot, x: i32, y: i32, moved: bool },
     /// The roll keeps its scale until the mouse lets go.
     length: i32,
 };
@@ -115,6 +124,11 @@ plugins: ?[]Plugin.Entry = null,
 /// The plugin whose own window should open, until the window system asks.
 asked: ?u32 = null,
 view: enum { rack, grid } = .rack,
+mixer: Mixer = .levels,
+/// The first effect that each track shows.
+slot_tops: [Session.max_strips]usize = @splat(0),
+/// What the wheel has turned since the last whole row.
+turned: i32 = 0,
 midi: ?*Midi = null,
 work: Track.Lister = .{},
 /// Device problems and refused cables.
@@ -295,7 +309,24 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.search_len = 0;
             if (ui.plugins == null) ui.plugins = Plugin.list(s.engine.alloc) catch |e| return ui.say(e);
         },
-        .add => |kind| ui.show(s, s.addModule(kind, ui.free(s))),
+        .add => |kind| if (ui.view == .rack) ui.show(s, s.addModule(kind, ui.free(s))) else {
+            _ = s.addModule(kind, 0) catch |e| return ui.say(e);
+            // Drawing brings it back to the last ones.
+            ui.slot_tops[s.open.strip] = Session.longest;
+        },
+        .mixer => |m| ui.mixer = m,
+        .add_effect => |i| {
+            s.show(.{ .strip = i, .scene = s.open.scene });
+            ui.palette = true;
+        },
+        .slot => |from| {
+            s.show(.{ .strip = from.strip, .scene = s.open.scene });
+            if (clicks > 1) {
+                ui.flip(s);
+                ui.show(s, s.patch.find(from.id) orelse return);
+            } else ui.drag = .{ .slot = .{ .from = from, .x = x, .y = y, .moved = false } };
+        },
+        .power => |id| if (s.patch.find(id)) |m| m.off.store(!m.off.load(.monotonic), .monotonic),
         .load => |i| ui.show(s, s.addPlugin(ui.plugins.?[i].id, ui.free(s))),
         .edit => |id| ui.asked = id,
         .learn => |k| if (s.patch.find(k.id)) |m| {
@@ -425,7 +456,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             d.x = x;
             d.y = y;
         },
-        .cell => |*d| {
+        inline .cell, .slot => |*d| {
             d.moved = d.moved or @abs(x - d.x) + @abs(y - d.y) > 4;
             d.x = x;
             d.y = y;
@@ -455,6 +486,18 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
             .cell, .launch => |to| s.moveClip(d.from, to),
             else => {},
         },
+        .slot => |d| if (d.moved) if (ui.find(x, y)) |a| switch (a) {
+            .slot => |to| {
+                // Downwards it takes the place after the one it is dropped on.
+                var room: [Session.longest]u32 = undefined;
+                const all = s.chain(to.strip, &room);
+                const at = std.mem.indexOfScalar(u32, all, to.id) orelse return;
+                const old = std.mem.indexOfScalar(u32, all, d.from.id) orelse all.len;
+                ui.say(s.moveEffect(d.from.id, to.strip, if (old > at) to.id else if (at + 1 < all.len) all[at + 1] else null));
+            },
+            .add_effect => |i| ui.say(s.moveEffect(d.from.id, i, null)),
+            else => {},
+        },
         .module => |d| if (d.moved) {
             const row: u8 = @intCast(std.math.clamp(@divFloor(y - rack.y - 4 + ui.scroll_y, row_h + 4), 0, Session.rows - 1));
             const before: ?u32 = for (ui.boxes[0..ui.box_count]) |b| {
@@ -477,8 +520,16 @@ pub fn scroll(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
     // One empty row stays in reach, to drag modules to.
     ui.scroll_y = std.math.clamp(ui.scroll_y + dy, 0, @max(0, (@min(bottom + 2, Session.rows)) * (row_h + 4) - rack.h + 4));
 }
-/// The wheel only moves the rack while the mouse is over it.
-pub fn wheel(ui: *Ui, s: *const Session, y: i32, dx: i32, dy: i32) void {
+/// The wheel only moves what the mouse is over.
+pub fn wheel(ui: *Ui, s: *const Session, x: i32, y: i32, dx: i32, dy: i32) void {
+    if (ui.view == .grid and ui.mixer == .effects and y >= table.mixer and y < rack.y + rack.h and x >= table.x(0)) {
+        const i: usize = @intCast(@divTrunc(x - table.x(0), table.step));
+        ui.turned += dy;
+        const rows = @divTrunc(ui.turned, slots.h);
+        ui.turned -= rows * slots.h;
+        if (i < s.strips.items.len) ui.slot_tops[i] = @intCast(@max(0, @as(i32, @intCast(ui.slot_tops[i])) + rows));
+        return;
+    }
     if (ui.palette and ui.view == .rack and ui.browsing) {
         const lines = std.math.clamp(@divTrunc(dy + 5 * @as(i32, std.math.sign(dy)), 6), -40, 40);
         // Drawing brings it back if it went too far.
@@ -489,13 +540,13 @@ pub fn wheel(ui: *Ui, s: *const Session, y: i32, dx: i32, dy: i32) void {
 }
 pub fn key(ui: *Ui, s: *Session, ch: u16) bool {
     ui.status = "";
-    if (ui.palette and ui.view == .rack) {
+    if (ui.palette) {
         if (ch == 0x1b) {
             ui.palette = false;
             return true;
         }
         // The plugins take the letters as a search.
-        if (ui.browsing) {
+        if (ui.browsing and ui.view == .rack) {
             if (ch == 0x7f) ui.search_len -|= 1 else if (ch >= ' ' and ch < 0x7f and ui.search_len < ui.search.len) {
                 ui.search[ui.search_len] = @intCast(ch);
                 ui.search_len += 1;
@@ -525,7 +576,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (ui.view == .rack) ui.drawRack(s) else ui.drawGrid(s);
     ui.drawTransport(s);
     ui.drawClip(s);
-    if (ui.palette and ui.view == .rack) if (ui.browsing) ui.drawPlugins() else ui.drawPalette();
+    if (ui.palette) if (ui.browsing and ui.view == .rack) ui.drawPlugins() else ui.drawPalette();
 }
 fn drawTransport(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
@@ -598,39 +649,43 @@ fn drawPlugins(ui: *Ui) void {
         g.rect(x + browser.w - 6, 86 + @divTrunc(track * @as(i32, @intCast(ui.top)), @as(i32, @intCast(lines))), 3, long, dim);
     }
 }
+/// In the grid, only what fits into the chain of a track.
 fn drawPalette(ui: *Ui) void {
     const g = &ui.screen;
+    const parts: []const usize = if (ui.view == .rack) &.{ 0, 1, 2 } else &.{1};
+    const spare: i32 = @intCast(parts.len);
     const columns = 4;
     const step = 144;
     const w = columns * step + 14;
     const x = Screen.width - 16 - w;
     var n: i32 = 0;
     var heads: [3]i32 = undefined;
+    const names = [_][]const u8{ "MODULES", "EFFECTS", "DRUMS" };
     // First to measure, then to draw.
     for ([_]bool{ false, true }) |real| {
         if (real) {
-            const h = @divTrunc(n + columns - 1, columns) * 32 + 3 * 24 + 12;
+            const h = @divTrunc(n + columns - 1, columns) * 32 + spare * 24 + 12;
             g.rect(x, 44, w, h, deep);
             g.frame(x, 44, w, h, edge);
-            for ([_][]const u8{ "MODULES", "EFFECTS", "DRUMS" }, heads, 0..) |head, at, i| g.text(.small, x + 10, 52 + @divTrunc(at, columns) * 32 + @as(i32, @intCast(i)) * 24, dim, head);
+            for (parts, 0..) |part, i| g.text(.small, x + 10, 52 + @divTrunc(heads[i], columns) * 32 + @as(i32, @intCast(i)) * 24, dim, names[part]);
         }
         n = 0;
-        for (0..3) |part| {
+        for (parts, 0..) |part, line| {
             // Each part begins on a line of its own.
             n = @divTrunc(n + columns - 1, columns) * columns;
-            heads[part] = n;
+            heads[line] = n;
             for (std.enums.values(Module.Kind)) |kind| {
                 // These come with a track.
                 if (kind == .track or kind == .channel or kind == .out) continue;
                 const own: usize = if (Module.effect(kind)) 1 else if (kind == .drums or Module.synthOf(kind) != null) 2 else 0;
-                if (own != part) continue;
+                if (own != part or ui.view == .grid and !Module.inserts(kind)) continue;
                 // The plugins have a page of their own.
                 const label, const color, const action = if (kind == .plugin) .{ "PLUGINS →", teal, Action.plugins } else .{ Module.describe(kind).name, switch (part) {
                     0 => bright,
                     1 => audio_color,
                     else => lane_colors[Track.drum_lane],
                 }, Action{ .add = kind } };
-                if (real) ui.button(x + 10 + @mod(n, columns) * step, 68 + @divTrunc(n, columns) * 32 + @as(i32, @intCast(part)) * 24, step - 6, label, color, false, action);
+                if (real) ui.button(x + 10 + @mod(n, columns) * step, 68 + @divTrunc(n, columns) * 32 + @as(i32, @intCast(line)) * 24, step - 6, label, color, false, action);
                 n += 1;
             }
         }
@@ -698,6 +753,10 @@ fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
     if (!s.fixed(b.id)) {
         g.center(.body, b.x + b.w - 12, b.y + 11, dim, "×", 0);
         ui.rackHit(b.x + b.w - 22, b.y, 22, 20, .{ .remove = b.id });
+    }
+    if (Module.inserts(b.kind)) {
+        ui.drawPower(b.x + b.w - 30, b.y + 11, m.off.load(.monotonic));
+        ui.rackHit(b.x + b.w - 40, b.y, 18, 20, .{ .power = b.id });
     }
     if (b.kind == .plugin and m.state.plugin.id != null) if (m.state.plugin.unit != null) {
         g.center(.small, b.x + b.w - 46, b.y + 11, teal, "WINDOW", 0);
@@ -866,7 +925,7 @@ fn drawGrid(ui: *Ui, s: *const Session) void {
         g.frame(x, table.stops, table.w, 23, edge);
         g.center(.small, x + table.w / 2, table.stops + 11, if (silent) edge else dim, "■ STOP", 0);
         ui.hit(x, table.stops, table.w, 23, .{ .stop = i });
-        ui.drawStrip(strip, x);
+        if (ui.mixer == .levels) ui.drawStrip(strip, x) else ui.drawSlots(s, i, x);
     }
     const x = table.x(Session.max_strips);
     const w = Screen.width - 16 - x;
@@ -880,9 +939,16 @@ fn drawGrid(ui: *Ui, s: *const Session) void {
     g.frame(x, table.stops, w, 23, edge);
     g.center(.small, x + @divTrunc(w, 2), table.stops + 11, dim, "■ ALL", 0);
     ui.hit(x, table.stops, w, 23, .stop_all);
+    for ([_][]const u8{ "LEVELS", "EFFECTS" }, std.enums.values(Mixer), 0..) |label, m, i| ui.button(x, table.mixer + @as(i32, @intCast(i)) * 32, w, label, bright, ui.mixer == m, .{ .mixer = m });
     if (ui.drag == .cell and ui.drag.cell.moved) {
         const d = ui.drag.cell;
         g.rect(d.x - 50, d.y - 11, 100, 22, track_colors[d.from.strip]);
+    }
+    if (ui.drag == .slot and ui.drag.slot.moved) {
+        const d = ui.drag.slot;
+        const m = s.patch.find(d.from.id) orelse return;
+        g.rect(d.x - 60, d.y - 10, 120, 20, edge);
+        g.center(.small, d.x, d.y, bright, fit(m.title(), 18), 0);
     }
 }
 fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, color: u32) void {
@@ -908,6 +974,40 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, color: u32) void {
     const name = if (slot.clip.sequencer) styleName(slot.style, &buf) else if (slot.clip.count > 0) "PLAYED" else "EMPTY";
     g.text(.small, x + 26, y + 5, if (state == .plays) bright else color, fit(name, 14));
     ui.hit(x, y, 24, 23, .{ .launch = spot });
+}
+const slots = struct {
+    const seen = 3;
+    const h = 23;
+};
+/// The effects of a track, first to last.
+fn drawSlots(ui: *Ui, s: *const Session, i: usize, x: i32) void {
+    const g = &ui.screen;
+    var room: [Session.longest]u32 = undefined;
+    const all = s.chain(i, &room);
+    const top = &ui.slot_tops[i];
+    top.* = @min(top.*, all.len -| slots.seen);
+    g.rect(x, table.mixer, table.w, 92, panel);
+    for (all[top.*..@min(all.len, top.* + slots.seen)], 0..) |id, k| {
+        const m = s.patch.find(id).?;
+        const y = table.mixer + @as(i32, @intCast(k)) * slots.h;
+        const off = m.off.load(.monotonic);
+        g.rect(x + 1, y + 1, table.w - 2, slots.h - 2, deep);
+        g.text(.small, x + 22, y + 6, if (off) dim else bright, fit(m.title(), 13));
+        ui.hit(x, y, table.w, slots.h, .{ .slot = .{ .strip = i, .id = id } });
+        ui.drawPower(x + 11, y + 11, off);
+        ui.hit(x, y, 20, slots.h, .{ .power = id });
+        g.center(.body, x + table.w - 10, y + 11, dim, "×", 0);
+        ui.hit(x + table.w - 20, y, 20, slots.h, .{ .remove = id });
+    }
+    const y = table.mixer + slots.seen * slots.h;
+    var buf: [32]u8 = undefined;
+    const last = @min(all.len, top.* + slots.seen);
+    g.text(.small, x + 8, y + 6, audio_color, if (all.len > slots.seen) std.fmt.bufPrint(&buf, "+ EFFECT  {d}-{d}/{d}", .{ top.* + 1, last, all.len }) catch "" else "+ EFFECT");
+    ui.hit(x, y, table.w, slots.h, .{ .add_effect = i });
+}
+fn drawPower(ui: *Ui, x: i32, y: i32, off: bool) void {
+    ui.screen.disc(@floatFromInt(x * 2), @floatFromInt(y * 2), 8, if (off) dim else teal, 1);
+    if (off) ui.screen.disc(@floatFromInt(x * 2), @floatFromInt(y * 2), 5, deep, 1);
 }
 /// The knobs of the track's Channel module.
 fn drawStrip(ui: *Ui, strip: *const Session.Strip, x: i32) void {
@@ -1145,9 +1245,9 @@ test "a plugin is found by its name, loaded, and shows its own knobs" {
     try expect(t.ui.key(t.s, ' '));
     try expect(!t.s.engine.playing.load(.monotonic));
     // The wheel cannot leave the list.
-    t.ui.wheel(t.s, 200, 0, 5000);
-    t.ui.wheel(t.s, 200, 0, -5000);
-    t.ui.wheel(t.s, 200, 0, 5000);
+    t.ui.wheel(t.s, 600, 200, 0, 5000);
+    t.ui.wheel(t.s, 600, 200, 0, -5000);
+    t.ui.wheel(t.s, 600, 200, 0, 5000);
     const count = t.s.patch.modules.items.len;
     try t.click(.{ .load = i });
     try expect(!t.ui.palette);
@@ -1196,6 +1296,70 @@ test "an effect from the menu goes in front of the channel, in sight, and leaves
     for (t.s.patch.cables.items) |c| {
         if (std.meta.eql(c, old)) break;
     } else return error.NoCable;
+}
+test "the mixer adds effects to a track, moves them, switches them off and opens them" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try t.click(.view);
+    try t.click(.{ .add_track = .synth });
+    try t.click(.{ .mixer = .effects });
+    const before = s.patch.cables.items.len;
+    var room: [Session.longest]u32 = undefined;
+    for ([_]Module.Kind{ .eq8, .chorus, .crystal_caves, .twin_delay }) |kind| {
+        try t.click(.{ .add_effect = 1 });
+        // Only effects are offered here.
+        try std.testing.expectError(error.NotOnScreen, t.spot(.{ .add = .analog }));
+        try t.click(.{ .add = kind });
+        try expect(!t.ui.palette and t.ui.view == .grid);
+    }
+    try equal(before + 4, s.patch.cables.items.len);
+    const kinds = struct {
+        fn f(x: *const Session, i: usize, want: []const Module.Kind) !void {
+            var r: [Session.longest]u32 = undefined;
+            const all = x.chain(i, &r);
+            try equal(want.len, all.len);
+            for (want, all) |k, id| try equal(k, x.patch.find(id).?.kind);
+        }
+    }.f;
+    try kinds(s, 1, &.{ .eq8, .chorus, .crystal_caves, .twin_delay });
+    try equal(0, s.chain(0, &room).len);
+    var ids: [4]u32 = undefined;
+    @memcpy(&ids, s.chain(1, &room));
+    // Three are in sight, the last ones first.
+    try std.testing.expectError(error.NotOnScreen, t.spot(.{ .slot = .{ .strip = 1, .id = ids[0] } }));
+    t.ui.wheel(s, table.x(1) + 5, table.mixer + 5, 0, -40);
+    const slot = struct {
+        fn f(strip: usize, id: u32) Action {
+            return .{ .slot = .{ .strip = strip, .id = id } };
+        }
+    }.f;
+    // Down, up, to the end, and over to the other track.
+    try t.pullTo(slot(1, ids[0]), slot(1, ids[1]));
+    try kinds(s, 1, &.{ .chorus, .eq8, .crystal_caves, .twin_delay });
+    try t.pullTo(slot(1, ids[2]), slot(1, ids[1]));
+    try kinds(s, 1, &.{ .crystal_caves, .chorus, .eq8, .twin_delay });
+    try t.pullTo(slot(1, ids[1]), .{ .add_effect = 1 });
+    try kinds(s, 1, &.{ .crystal_caves, .eq8, .twin_delay, .chorus });
+    try t.pullTo(slot(1, ids[0]), .{ .add_effect = 0 });
+    try kinds(s, 1, &.{ .crystal_caves, .twin_delay, .chorus });
+    try kinds(s, 0, &.{.eq8});
+    try equal(0, s.stripOf(ids[0]));
+    try t.pullTo(slot(1, ids[3]), slot(0, ids[0]));
+    try kinds(s, 0, &.{ .twin_delay, .eq8 });
+    try equal(before + 4, s.patch.cables.items.len);
+    try t.click(.{ .power = ids[3] });
+    try expect(s.patch.find(ids[3]).?.off.load(.monotonic));
+    try t.click(.{ .remove = ids[0] });
+    try kinds(s, 0, &.{.twin_delay});
+    // A double click shows its panel, where it can be switched on again.
+    const at = try t.spot(slot(0, ids[3]));
+    t.ui.down(s, at[0], at[1], 2);
+    t.ui.up(s, at[0], at[1]);
+    try expect(t.ui.view == .rack);
+    _ = try t.spot(.{ .title = ids[3] });
+    try t.click(.{ .power = ids[3] });
+    try expect(!s.patch.find(ids[3]).?.off.load(.monotonic));
 }
 test "pads are chosen, played, and get another synth" {
     const t = try Test.init();

@@ -22,7 +22,7 @@ const File = struct {
     cables: []const [4]u32,
     tracks: []const Column,
     const Setting = struct { name: []const u8, value: i32 };
-    const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null };
+    const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, off: bool = false, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null };
     /// What stands on the pad of a drum rack.
     const Pad = struct { pad: u32, kind: []const u8, settings: []const Setting };
     /// An Audio Unit, the parameters behind the knobs, and its state in base 64.
@@ -65,7 +65,7 @@ pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
         if (m.kind == .drums) for (0..Drum.pads) |i| if (s.patch.onPad(m.id, @intCast(i))) |x| {
             try pads.append(a, .{ .pad = @intCast(i), .kind = @tagName(x.kind), .settings = try settingsOf(a, x) });
         };
-        e.* = .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .settings = try settingsOf(a, m), .pads = pads.items, .plugin = try unitOf(a, m) };
+        e.* = .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .off = m.off.load(.monotonic), .settings = try settingsOf(a, m), .pads = pads.items, .plugin = try unitOf(a, m) };
     }
     const cables = try a.alloc([4]u32, s.patch.cables.items.len);
     for (cables, s.patch.cables.items) |*x, c| x.* = .{ c.from, c.output, c.to, c.input };
@@ -121,6 +121,7 @@ pub fn read(alloc: std.mem.Allocator, rate: f64, text: []const u8) !*Session {
             try m.state.plugin.restore(m, .{ .type = u.type, .subtype = u.subtype, .maker = u.maker }, u.name, u.knobs, state);
         }
         for (e.settings) |x| _ = m.setNamed(x.name, x.value);
+        m.off.store(e.off and Module.inserts(kind), .monotonic);
         for (e.pads) |x| {
             const what = std.meta.stringToEnum(Module.Kind, x.kind) orelse return error.NewerVersion;
             if (kind != .drums or x.pad >= Drum.pads or Module.synthOf(what) == null or s.patch.onPad(m.id, @intCast(x.pad)) != null) return error.NotAProject;

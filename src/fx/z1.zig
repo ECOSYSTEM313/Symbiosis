@@ -10,7 +10,7 @@ const Chain = @This();
 
 /// Eight combs and four all-passes on each side, after Jezar's Freeverb, which
 /// is what the JUCE reverb of the original is.
-const Room = struct {
+pub const Room = struct {
     memory: []f32,
     combs: [2][8]Delay = undefined,
     passes: [2][4]Delay = undefined,
@@ -20,7 +20,7 @@ const Room = struct {
     fn size(frames: usize, side: usize, rate: f32) usize {
         return @max(1, @as(usize, @intFromFloat(rate)) * (frames + 23 * side) / 44100);
     }
-    fn init(alloc: std.mem.Allocator, rate: f32) !Room {
+    pub fn init(alloc: std.mem.Allocator, rate: f32) !Room {
         var r = Room{ .memory = undefined };
         var n: usize = 0;
         for (0..2) |side| {
@@ -37,10 +37,20 @@ const Room = struct {
         @memset(r.memory, 0);
         return r;
     }
-    fn tick(r: *Room, x: Pair, room: f32, damping: f32) Pair {
-        const in = (x[0] + x[1]) * 0.015;
-        const damp = damping * 0.4;
-        const feedback = room * 0.28 + 0.7;
+    pub fn deinit(r: *Room, alloc: std.mem.Allocator) void {
+        alloc.free(r.memory);
+    }
+    pub fn reset(r: *Room) void {
+        @memset(r.memory, 0);
+        for (&r.combs) |*side| for (side) |*c| {
+            c.last = 0;
+        };
+    }
+    /// A frozen room takes nothing in and loses nothing.
+    pub fn tick(r: *Room, x: Pair, room: f32, damping: f32, width: f32, frozen: bool) Pair {
+        const in = if (frozen) 0 else (x[0] + x[1]) * 0.015;
+        const damp = if (frozen) 0 else damping * 0.4;
+        const feedback = if (frozen) 1 else room * 0.28 + 0.7;
         var out: Pair = undefined;
         inline for (0..2) |side| {
             var y: f32 = 0;
@@ -61,7 +71,6 @@ const Room = struct {
             }
             out[side] = y;
         }
-        const width = 0.86;
         return out * both(1.5 * (1.0 + width)) + d.swap(out) * both(1.5 * (1.0 - width));
     }
 };
@@ -121,7 +130,7 @@ pub fn init(alloc: std.mem.Allocator, rate: f32) !Chain {
 pub fn deinit(s: *Chain, alloc: std.mem.Allocator) void {
     alloc.free(s.echo);
     alloc.free(s.chorus);
-    alloc.free(s.room.memory);
+    s.room.deinit(alloc);
 }
 pub fn begin(s: *Chain, p: Reader(info.params), c: *const Clock) void {
     s.direct = p.part("DRY");
@@ -185,7 +194,7 @@ pub fn wet(s: *Chain, in: f32) Pair {
     s.echo_at = (s.echo_at + 1) % s.echo.len;
     out += echo * both(p.echo * 0.70);
 
-    out += s.room.tick(both(x) + echo * both(0.12 * p.echo), p.room, p.damping) * both(p.reverb * 0.56);
+    out += s.room.tick(both(x) + echo * both(0.12 * p.echo), p.room, p.damping, 0.86, false) * both(p.reverb * 0.56);
 
     s.tone += s.alpha * (std.math.tanh(x * p.drive) - s.tone);
     out += both(s.tone * p.distortion * 0.72);

@@ -1,4 +1,4 @@
-//! Fourteen drum synths behind one front.
+//! Fifteen drum synths behind one front.
 const std = @import("std");
 pub const Control = @import("control.zig");
 pub const Vampyre = @import("vampyre.zig");
@@ -15,8 +15,9 @@ pub const WaterTemple = @import("water_temple.zig");
 pub const StoneTemple = @import("stone_temple.zig");
 pub const NeutronDeath = @import("neutron_death.zig");
 pub const ButterflyNest = @import("butterfly_nest.zig");
+pub const Wolf16 = @import("wolf16.zig");
 
-pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest };
+pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16 };
 pub const count = std.enums.values(Kind).len;
 
 pub fn name(kind: Kind) []const u8 {
@@ -35,6 +36,7 @@ pub fn name(kind: Kind) []const u8 {
         .stone_temple => "Stone Temple",
         .neutron_death => "Neutron Death",
         .butterfly_nest => "Butterfly Nest",
+        .wolf16 => "Wolf 16",
     };
 }
 /// For a pad.
@@ -54,6 +56,7 @@ pub fn short(kind: Kind) []const u8 {
         .stone_temple => "STONE",
         .neutron_death => "NEUTRON",
         .butterfly_nest => "NEST",
+        .wolf16 => "WOLF 16",
     };
 }
 /// Brings the synths to about the same peak with the settings they start with.
@@ -72,6 +75,7 @@ pub fn trim(synth: Synth) f32 {
         .water_temple => 0.9,
         .stone_temple => 0.7,
         .neutron_death => 2,
+        .wolf16 => 1,
         .butterfly_nest => |s| switch (s.parameters.model) {
             .physical => 0.4,
             .analog_kick, .analog_snare, .analog_clap => 1.3,
@@ -111,6 +115,7 @@ pub const Synth = union(Kind) {
     stone_temple: *StoneTemple,
     neutron_death: *NeutronDeath,
     butterfly_nest: *ButterflyNest,
+    wolf16: *Wolf16,
 
     pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f64) !Synth {
         switch (kind) {
@@ -159,7 +164,7 @@ pub const Synth = union(Kind) {
     }
     pub fn release(synth: Synth) void {
         switch (synth) {
-            .water_temple => |s| s.release(),
+            inline .water_temple, .wolf16 => |s| s.release(),
             else => {},
         }
     }
@@ -174,7 +179,7 @@ pub const Synth = union(Kind) {
                 const x = s.next();
                 break :blk .{ x.left, x.right };
             },
-            inline .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple => |s| s.next(),
+            inline .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple, .wolf16 => |s| s.next(),
             inline else => |s| @splat(s.next()),
         };
     }

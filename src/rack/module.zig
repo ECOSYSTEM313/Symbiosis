@@ -15,7 +15,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, filter, z1_filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, lfo, color, transient, eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, phaser, auto_pan, shifter, echo, reverb, beat_repeat, resonators, body, vocoder, z1_chain, plugin };
+pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, filter, z1_filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 pub const Descriptor = struct { name: []const u8, in: []const Port, out: []const Port, params: []const Param };
@@ -430,6 +430,9 @@ pad: u8 = 0,
 chosen: u8 = 0,
 /// Pads that were hit with the mouse, one bit each.
 poked: std.atomic.Value(u32) = .init(0),
+/// An effect that is off lets the sound through as it is.
+off: std.atomic.Value(bool) = .init(false),
+through: Glide = .{},
 /// Recent peak for the editor, as float bits.
 level: std.atomic.Value(u32) = .init(0),
 
@@ -688,6 +691,19 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 m.out[1].cv.data[0][i] = @max(0, t.stage.contrast);
             }
         },
+    }
+    switch (m.state) {
+        .fx, .color, .transient => {
+            const goal: f32 = if (m.off.load(.monotonic)) 0 else 1;
+            // A glide starts at its first goal, which has to be this one.
+            if (goal == 1 and m.through.value < 0) m.through.value = 1;
+            if (goal == 1 and m.through.value == 1) return;
+            for (m.out[0].audio.data[0][from..to], from..) |*y, i| {
+                const share = m.through.next(goal, m.rate);
+                y.* = finite(in.sum(0, i)) * both(1 - share) + y.* * both(share);
+            }
+        },
+        else => {},
     }
 }
 fn effects(m: *Module, x: *Fx, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {

@@ -103,13 +103,12 @@ const Sound = struct {
     }
 };
 
+/// The settings of a reference case, from 0 to 1.
+fn chance(k: usize, i: usize) f32 {
+    const x = @as(f64, @floatFromInt(k * 17 + i * 7 + 1)) * 0.6180339887498949;
+    return @floatCast(x - @floor(x));
+}
 test "the chain of Z1 matches the original" {
-    const part = struct {
-        fn f(k: usize, i: usize) f32 {
-            const x = @as(f64, @floatFromInt(k * 17 + i * 7 + 1)) * 0.6180339887498949;
-            return @floatCast(x - @floor(x));
-        }
-    }.f;
     var lines = std.mem.tokenizeScalar(u8, @embedFile("chain"), '\n');
     var seen: usize = 0;
     var bad: usize = 0;
@@ -119,9 +118,9 @@ test "the chain of Z1 matches the original" {
         var chain = try fx.Z1Chain.init(alloc, if (k % 3 == 2) 44100 else 48000);
         defer chain.deinit(alloc);
         var mix: [4]f32 = undefined;
-        for (&mix, 0..) |*m, i| m.* = if (k % 5 == i or k % 5 == 4) 0.3 + 0.7 * part(k, 3 + i) else 0;
-        var p = fx.Z1Chain.Params{ .chorus = mix[0], .rate = 0.05 + 3.9 * part(k, 7), .depth = part(k, 8), .echo = mix[1], .feedback = 0.88 * part(k, 9), .spread = part(k, 10), .time = part(k, 11), .sync = k / 5 % 2 == 0, .reverb = mix[2], .room = part(k, 1), .damping = part(k, 2), .distortion = mix[3], .drive = 1 + 11 * part(k, 12), .tone = part(k, 13), .second = k / 2 % 2 == 1 };
-        const tempo = 90 + 60 * part(k, 15);
+        for (&mix, 0..) |*m, i| m.* = if (k % 5 == i or k % 5 == 4) 0.3 + 0.7 * chance(k, 3 + i) else 0;
+        var p = fx.Z1Chain.Params{ .chorus = mix[0], .rate = 0.05 + 3.9 * chance(k, 7), .depth = chance(k, 8), .echo = mix[1], .feedback = 0.88 * chance(k, 9), .spread = chance(k, 10), .time = chance(k, 11), .sync = k / 5 % 2 == 0, .reverb = mix[2], .room = chance(k, 1), .damping = chance(k, 2), .distortion = mix[3], .drive = 1 + 11 * chance(k, 12), .tone = chance(k, 13), .second = k / 2 % 2 == 1 };
+        const tempo = 90 + 60 * chance(k, 15);
         chain.set(p, tempo);
         var worst: f32 = 0;
         var i: usize = 0;
@@ -129,7 +128,7 @@ test "the chain of Z1 matches the original" {
             var y = both(0);
             while (i <= 37 + n * 1639) : (i += 1) {
                 if (i == 14000) {
-                    p.time = part(k, 14);
+                    p.time = chance(k, 14);
                     chain.set(p, tempo);
                 }
                 const t: f64 = @floatFromInt(i);
@@ -144,6 +143,137 @@ test "the chain of Z1 matches the original" {
     }
     try equal(48, seen);
     try equal(0, bad);
+}
+test "Crystal Caves matches the original in every model" {
+    var lines = std.mem.tokenizeScalar(u8, @embedFile("caves"), '\n');
+    var seen: usize = 0;
+    var bad: usize = 0;
+    while (lines.next()) |line| : (seen += 1) {
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        const k = try std.fmt.parseInt(usize, words.next().?, 10);
+        var cave = try fx.Cave.init(alloc, if (k % 3 == 2) 44100 else 48000);
+        defer cave.deinit(alloc);
+        var p = fx.Cave.Params{
+            .model = k % 14,
+            .mix = 0.3 + 0.7 * chance(k, 1),
+            .pre_ms = 40 + 100 * chance(k, 2),
+            .size = chance(k, 3),
+            .decay = chance(k, 4),
+            .distance = chance(k, 5),
+            .diffusion = chance(k, 6),
+            .tail = chance(k, 7),
+            .damping = chance(k, 8),
+            .low_cut = 20 + 300 * chance(k, 9),
+            .high_cut = 3000 + 15000 * chance(k, 10),
+            .eq_hz = 200 + 5000 * chance(k, 11),
+            .eq_db = if (k % 2 == 1) 30 * chance(k, 12) - 15 else 0,
+            .eq_q = 0.3 + 4 * chance(k, 13),
+            .eq_all = true,
+            .width = 1.5 * chance(k, 14),
+            .mod_hz = 0.05 + 1.9 * chance(k, 15),
+            .mod = chance(k, 16),
+            .duck = chance(k, 17),
+            .db = 6 * chance(k, 18) - 6,
+            .gate = if (k / 14 % 2 == 1) k % 3 else 0,
+            .gate_ms = 30 + 200 * chance(k, 19),
+            .shimmer = if (k / 14 == 2) chance(k, 20) else 0,
+            .color = if (k / 14 >= 1) k % 5 else 0,
+            .drive = chance(k, 21),
+            .converter = if (k / 14 == 3) 1 + k % 3 else 0,
+            .noise = if (k / 14 == 3) chance(k, 22) else 0,
+        };
+        var worst: f32 = 0;
+        var most: f32 = 0;
+        var i: usize = 0;
+        var n: usize = 0;
+        for (0..480) |b| {
+            if (b == 300) if (k % 4 == 1) {
+                p.freeze = true;
+            } else if (k % 4 == 3) {
+                p.model = (k + 5) % 14;
+            };
+            cave.set(p, 64);
+            for (0..64) |_| {
+                var x: [2]f32 = undefined;
+                const t: f64 = @floatFromInt(i);
+                for (&x, [_]f64{ 0.031, 0.043 }) |*v, step| v.* = @floatCast((@sin(t * step) * 0.5 + @sin(t * 0.47) * 0.2) * @exp(-@as(f64, @floatFromInt(i % 6000)) / 700));
+                const y: [2]f32 = cave.tick(x, both(0), 0);
+                if (i == 5000 + n * 1639) {
+                    n += 1;
+                    for (y) |v| {
+                        const right = try std.fmt.parseFloat(f32, words.next().?);
+                        worst = @max(worst, @abs(v - right));
+                        most = @max(most, @abs(right));
+                    }
+                }
+                i += 1;
+            }
+        }
+        try equal(null, words.next());
+        if (worst <= 0.001) continue;
+        bad += 1;
+        std.debug.print("cave {d}, {s}: off by {d} of {d}\n", .{ k, fx.Cave.model_names[k % 14], worst, most });
+    }
+    try equal(56, seen);
+    try equal(0, bad);
+}
+/// The sound that the references of Wolf 16 and Box Elder are made with.
+fn plucks(i: usize) Pair {
+    const t: f64 = @floatFromInt(i);
+    const fade = @exp(-@as(f64, @floatFromInt(i % 6000)) / 700);
+    return .{ @floatCast((@sin(t * 0.031) * 0.5 + @sin(t * 0.47) * 0.2) * fade), @floatCast((@sin(t * 0.043) * 0.5 + @sin(t * 0.47) * 0.2) * fade) };
+}
+/// Runs an effect along a reference that has 16 frames from each case.
+fn follow(comptime text: []const u8, count: usize, first: usize, comptime T: type, comptime setup: fn (*T, usize) void) !void {
+    var lines = std.mem.tokenizeScalar(u8, text, '\n');
+    var seen: usize = 0;
+    var bad: usize = 0;
+    while (lines.next()) |line| : (seen += 1) {
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        const k = try std.fmt.parseInt(usize, words.next().?, 10);
+        var s = try T.init(alloc, if (k % 3 == 2) 44100 else 48000);
+        defer s.deinit(alloc);
+        setup(&s, k);
+        var worst: f32 = 0;
+        for (0..first + 15 * 1639 + 1) |i| {
+            const y: [2]f32 = s.tick(plucks(i), both(0), 0);
+            if (i < first or (i - first) % 1639 != 0) continue;
+            for (y) |v| worst = @max(worst, @abs(v - try std.fmt.parseFloat(f32, words.next().?)));
+        }
+        try equal(null, words.next());
+        if (worst <= 0.001) continue;
+        bad += 1;
+        std.debug.print("{s} {d}: off by {d}\n", .{ T.info.name, k, worst });
+    }
+    try equal(count, seen);
+    try equal(0, bad);
+}
+test "the echo and the reverb of Wolf 16 match the original" {
+    try follow(@embedFile("wolf-space"), 16, 3000, fx.Wolf, struct {
+        fn f(s: *fx.Wolf, k: usize) void {
+            s.p = .{ .echo = chance(k, 1), .feedback = 1.5 * chance(k, 2) - 0.75, .space = chance(k, 3), .reverb = chance(k, 4), .tone = chance(k, 5) };
+        }
+    }.f);
+}
+test "the drum bus of Box Elder matches the original" {
+    try follow(@embedFile("elder"), 24, 1000, fx.Elder, struct {
+        fn f(s: *fx.Elder, k: usize) void {
+            s.set(.{
+                .age = if (k % 2 == 1) chance(k, 1) else 0,
+                .feedback = if (k % 4 > 0) 0.95 * chance(k, 2) else 0,
+                .crossmod = if (k % 3 > 0) chance(k, 3) else 0,
+                .shift = if (k % 5 > 0) chance(k, 4) else 0,
+                .cutoff = 300 + 12000 * chance(k, 5),
+                .reso = chance(k, 6),
+                .seconds = 0.01 + 0.3 * chance(k, 7),
+                .again = 0.95 * chance(k, 8),
+                .delay = chance(k, 9),
+                .size = chance(k, 10),
+                .damping = chance(k, 11),
+                .reverb = chance(k, 12),
+            });
+        }
+    }.f);
 }
 test "no setting makes an effect loud without end, and pieces of any size sound the same" {
     const s = try Sound.init(64 * 24);
@@ -501,4 +631,121 @@ test "a crusher holds its samples and rounds them" {
         changes += @intFromBool(y[0] != x[0]);
     }
     try expect(changes > 60 and changes < 170);
+}
+test "a twin delay keeps a time for each side, plays backwards, and holds what it has" {
+    const s = try Sound.init(48000 * 2);
+    defer s.deinit();
+    const Peak = struct {
+        fn f(y: []const Pair, at: usize, side: usize) f32 {
+            var most: f32 = 0;
+            for (y[at - 12 .. at + 12]) |v| most = @max(most, @abs(on(v, side)));
+            return most;
+        }
+    };
+    const plain = [_]struct { []const u8, i32 }{ .{ "MACHINE", 0 }, .{ "CROSS", 0 }, .{ "MOD", 0 }, .{ "DRIVE", 0 }, .{ "LOW CUT", 20 }, .{ "HIGH CUT", 20000 }, .{ "MIX", 100 }, .{ "FEEDBACK", 50 } };
+    for (s.x[0..20]) |*x| x.* = both(0.2);
+    {
+        var a = try Rig.init(.twin_delay);
+        defer a.deinit();
+        for (plain) |p| a.set(p[0], p[1]);
+        a.run(s.x, s.y, .{});
+        // A dotted eighth on the left, an eighth on the right.
+        for ([_][3]f32{ .{ 18000, 0, 0.2 }, .{ 36000, 0, 0.1 }, .{ 12000, 1, 0.2 }, .{ 24000, 1, 0.1 }, .{ 12000, 0, 0 }, .{ 18000, 1, 0 } }) |w| try near(w[2], Peak.f(s.y, @as(usize, @intFromFloat(w[0])) + 8, @intFromFloat(w[1])), 0.02);
+    }
+    // Backwards, the last of two clicks comes first.
+    @memset(s.x, both(0));
+    for (s.x[8000..8020]) |*x| x.* = both(0.8);
+    for (s.x[10000..10020]) |*x| x.* = both(0.4);
+    {
+        var a = try Rig.init(.twin_delay);
+        defer a.deinit();
+        for (plain) |p| a.set(p[0], p[1]);
+        a.set("SYNC L", 6);
+        a.set("FEEDBACK", 0);
+        a.set("REVERSE", 1);
+        a.run(s.x, s.y, .{});
+        errdefer std.debug.print("{d} {d}\n", .{ Peak.f(s.y, 13990, 0), Peak.f(s.y, 15990, 0) });
+        try near(0.4 * 0.25, Peak.f(s.y, 13990, 0), 0.02);
+        try near(0.8 * 0.75, Peak.f(s.y, 15990, 0), 0.04);
+    }
+    for (0..4) |machine| {
+        var a = try Rig.init(.twin_delay);
+        defer a.deinit();
+        a.set("MACHINE", @intCast(machine));
+        a.set("MIX", 100);
+        @memset(s.x, both(0));
+        hiss(s.x[0..24000], 5, 0.3);
+        a.run(s.x[0..24000], s.y[0..24000], .{});
+        a.set("HOLD", 1);
+        a.run(s.x[24000..], s.y[24000..], .{});
+        const first = power(s.y[24000 + 6000 .. 24000 + 6000 + 18000]);
+        for (0..10) |_| a.run(s.x[24000..], s.y[24000..], .{});
+        try expect(first > 0.05);
+        try near(0, d.decibels(power(s.y[24000 + 6000 .. 24000 + 6000 + 18000]) / first), 0.5);
+    }
+}
+test "a flanger digs its notches where its delay says, and through zero nothing is left" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    var a = try Rig.init(.flanger);
+    defer a.deinit();
+    a.set("DEPTH", 0);
+    a.set("FEEDBACK", 0);
+    a.set("MANUAL MS", 100);
+    for ([_]f32{ 500, 1000, 1500 }, [_]f32{ 0, 0.5, 0 }) |hz, want| {
+        sine(s.x, hz, 0.5);
+        a.run(s.x, s.y, .{});
+        try near(want, tone(s.y[24000..], hz, 0), 0.01);
+    }
+    // At zero, the copy lies on the sound, and upside down it takes it away.
+    a.set("MODE", 1);
+    a.set("INVERT", 1);
+    hiss(s.x, 5, 0.5);
+    a.run(s.x, s.y, .{});
+    try expect(power(s.y[24000..]) < 0.001);
+    // A sweep passes there, and is loud before and after.
+    a.set("DEPTH", 100);
+    a.set("PHASE", 0);
+    a.set("SHAPE", 1);
+    a.set("RATE HZ", 200);
+    sine(s.x, 400, 0.5);
+    a.run(s.x, s.y, .{});
+    var least: f32 = 1;
+    var most: f32 = 0;
+    for (10..190) |i| {
+        const loud = power(s.y[i * 240 ..][0..240]);
+        least = @min(least, loud);
+        most = @max(most, loud);
+    }
+    errdefer std.debug.print("{d} to {d}\n", .{ least, most });
+    try expect(least < 0.1 * most);
+    // An endless sweep is as loud all the time.
+    hiss(s.x, 5, 0.5);
+    for ([_]i32{ 2, 3 }) |mode| {
+        a.set("MODE", mode);
+        a.run(s.x, s.y, .{});
+        for (2..20) |i| try near(0, d.decibels(power(s.y[i * 2400 ..][0..2400]) / power(s.y[4800..])), 2);
+    }
+}
+test "every chorus keeps the level, and all but the vibrato spread the sound" {
+    const s = try Sound.init(96000);
+    defer s.deinit();
+    hiss(s.x, 5, 0.3);
+    for (s.x) |*x| x.* = both(x.*[0]);
+    for (0..5) |mode| {
+        var a = try Rig.init(.chorus);
+        defer a.deinit();
+        a.set("MODE", @intCast(mode));
+        a.set("MIX", 100);
+        for ([_]i32{ 1, 5, 8 }) |voices| {
+            a.set("VOICES", voices);
+            a.run(s.x, s.y, .{});
+            const change = d.decibels(power(s.y[4800..]) / power(s.x[4800..]));
+            errdefer std.debug.print("mode {d}, {d} voices: {d} dB\n", .{ mode, voices, change });
+            try near(0, change, 3);
+            var apart: f32 = 0;
+            for (s.y[4800..]) |y| apart = @max(apart, @abs(y[0] - y[1]));
+            if (mode != 2 and (mode != 4 or voices > 1)) try expect(apart > 0.05) else try expect(apart < 0.0001);
+        }
+    }
 }

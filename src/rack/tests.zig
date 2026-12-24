@@ -1508,6 +1508,7 @@ test "effects keep their settings and their place in a saved project" {
     const m = try s.addModule(.eq8, 0);
     try expect(m.setNamed("FREQ 7", 4321));
     try expect(m.setNamed("TYPE 7", 5));
+    m.off.store(true, .monotonic);
     const text = try Project.write(alloc, s);
     defer alloc.free(text);
     const other = try Project.read(alloc, 48000, text);
@@ -1516,5 +1517,38 @@ test "effects keep their settings and their place in a saved project" {
         if (x.kind == .eq8) break x;
     } else return error.Lost;
     for (0..Module.describe(.eq8).params.len) |i| try equal(m.get(i), same.get(i));
+    try expect(same.off.load(.monotonic));
     try equal(s.patch.cables.items.len, other.patch.cables.items.len);
+}
+test "an effect that is off lets the sound through unchanged, and changes over without a click" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const source = try r.patch.add(.delay);
+    const m = try r.patch.add(.utility);
+    const out = try r.patch.add(.out);
+    out.set(0, 100);
+    // A steady level, so that any step is the switch.
+    source.set(0, 1000);
+    @memset(source.state.delay.line, sig.both(0.25));
+    try expect(m.setNamed("GAIN DB", -120));
+    try r.patch.connect(source, 0, out, 0);
+    try r.engine.publish(&r.patch);
+    var plain: [4800]Pair = undefined;
+    r.engine.render(&plain);
+    r.patch.disconnect(r.patch.cables.items[r.patch.cables.items.len - 1]);
+    try r.patch.connect(source, 0, m, 0);
+    try r.patch.connect(m, 0, out, 0);
+    try r.engine.publish(&r.patch);
+    var buf: [9600]Pair = undefined;
+    r.engine.render(&buf);
+    const on = buf[9599][0];
+    try expect(on < plain[4799][0] * 0.5);
+    m.off.store(true, .monotonic);
+    r.engine.render(&buf);
+    try std.testing.expectApproxEqAbs(plain[4799][0], buf[9599][0], 1e-4);
+    var last = on;
+    for (buf) |x| {
+        try expect(@abs(x[0] - last) < 0.01);
+        last = x[0];
+    }
 }
