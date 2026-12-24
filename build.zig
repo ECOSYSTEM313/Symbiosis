@@ -21,11 +21,14 @@ pub fn build(b: *std.Build) void {
     const drums = module(b, "src/drums/root.zig", target, optimize);
     drums.addAnonymousImport("reference", .{ .root_source_file = b.path("tests/drums.txt") });
     drums.addAnonymousImport("nest", .{ .root_source_file = b.path("tests/nest.txt") });
+    const fx = module(b, "src/fx/root.zig", target, optimize);
+    fx.addAnonymousImport("chain", .{ .root_source_file = b.path("tests/z1-chain.txt") });
     const app = module(b, "src/main.zig", target, optimize);
     app.addImport("clip", clip);
     app.addImport("grain", grain);
     app.addImport("synth", synth);
     app.addImport("drums", drums);
+    app.addImport("fx", fx);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
     for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation" }) |name| app.linkFramework(name, .{});
     app.linkSystemLibrary("objc", .{});
@@ -50,22 +53,25 @@ pub fn build(b: *std.Build) void {
     const all = b.step("test", "Run every test");
     const quick = b.step("test-app", "Test the rack, the clip player and the interface");
     const sound = b.step("test-synth", "Compare the oscillators, filters and drums with their originals");
-    // Four processes share the tests of a module.
+    // Several processes share the tests of a module.
     const share = struct {
-        fn f(owner: *std.Build, step: *std.Build.Step, m: *std.Build.Module) void {
+        fn f(owner: *std.Build, step: *std.Build.Step, m: *std.Build.Module, parts: usize) void {
             const t = owner.addTest(.{ .root_module = m, .test_runner = .{ .path = owner.path("tests/runner.zig"), .mode = .simple } });
-            for (0..4) |i| {
+            for (0..parts) |i| {
                 const part = owner.addRunArtifact(t);
-                part.addArgs(&.{ owner.fmt("{d}", .{i}), "4" });
+                part.addArgs(&.{ owner.fmt("{d}", .{i}), owner.fmt("{d}", .{parts}) });
                 part.expectExitCode(0);
                 step.dependOn(&part.step);
             }
         }
     }.f;
-    share(b, sound, synth);
-    share(b, sound, drums);
-    share(b, quick, app);
+    share(b, sound, synth, 4);
+    share(b, sound, drums, 4);
+    share(b, quick, app, 8);
+    const effects = b.step("test-fx", "Test the effects");
+    share(b, effects, fx, 4);
+    all.dependOn(effects);
     all.dependOn(sound);
     all.dependOn(quick);
-    for ([_]*std.Build.Module{ engines, music, clip, grain }) |m| share(b, all, m);
+    for ([_]*std.Build.Module{ engines, music, clip, grain }) |m| share(b, all, m, 4);
 }

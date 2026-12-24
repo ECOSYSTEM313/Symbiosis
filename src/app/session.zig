@@ -191,13 +191,46 @@ pub fn setPad(s: *Session, rack: u32, pad: u8, kind: ?drums.Kind) !void {
     _ = try s.patch.setPad(m, pad, if (kind) |k| Module.drum(k) else null);
     try s.engine.publish(&s.patch);
 }
-/// The new module belongs to the open track.
+/// The new module belongs to the open track. An effect goes between its channel
+/// and all that leads there, so that it is heard at once.
 pub fn addModule(s: *Session, kind: Module.Kind, row: u8) !*Module {
     const owner = s.strip().module.id;
     const m = if (kind == .drums) try s.putKit(row, owner) else try s.put(kind, row, owner);
-    errdefer s.drop(m.id);
+    errdefer s.takeOut(m.id);
+    if (Module.inserts(kind)) {
+        const channel = s.strip().channel;
+        try s.patch.connect(m, 0, channel, 0);
+        for (s.patch.cables.items) |*c| if (c.to == channel.id and c.input == 0 and c.from != m.id) {
+            c.to = m.id;
+        };
+        for (s.places.items) |p| if (p.id == channel.id) {
+            s.moveModule(m.id, p.row, channel.id);
+            break;
+        };
+    }
     try s.engine.publish(&s.patch);
     return m;
+}
+/// Removes a module. The cables on both sides of an effect are joined, so that
+/// the sound goes on without it.
+fn takeOut(s: *Session, id: u32) void {
+    const m = s.patch.find(id) orelse return;
+    if (Module.inserts(m.kind)) {
+        const cables = &s.patch.cables;
+        const all = cables.items.len;
+        for (0..all) |i| for (0..all) |k| {
+            const a = cables.items[i];
+            const b = cables.items[k];
+            if (a.to != id or a.input != 0 or b.from != id or b.output != 0) continue;
+            const from = s.patch.find(a.from).?;
+            const to = s.patch.find(b.to).?;
+            // In a loop of two, nothing would be left to slow it down.
+            if (from == to or from.id == id) continue;
+            // They may already be joined.
+            s.patch.connect(from, a.output, to, b.input) catch {};
+        };
+    }
+    s.drop(id);
 }
 /// Loads an Audio Unit into a new module of the open track.
 pub fn addPlugin(s: *Session, id: Plugin.Id, row: u8) !*Module {
@@ -229,7 +262,7 @@ pub fn fixed(s: *const Session, id: u32) bool {
 }
 pub fn removeModule(s: *Session, id: u32) !void {
     if (s.fixed(id)) return;
-    s.drop(id);
+    s.takeOut(id);
     try s.engine.publish(&s.patch);
 }
 /// Puts a module before another one, or at the end of a row.

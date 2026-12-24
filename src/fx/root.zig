@@ -1,0 +1,160 @@
+//! The built-in audio effects. Each is a struct with an `info` that describes
+//! it, `begin`, which takes the settings once per block, and `tick`, which
+//! turns one frame into the next. `init` and `deinit` are for those that need
+//! memory, `env` for those that also send a signal, and `dry` for those whose
+//! output comes late, so that the two stay together when they are mixed.
+const std = @import("std");
+pub const dsp = @import("dsp.zig");
+const level = @import("level.zig");
+const tone = @import("tone.zig");
+const motion = @import("motion.zig");
+const space = @import("space.zig");
+const pitch = @import("pitch.zig");
+pub const Z1Chain = @import("z1.zig");
+pub const Param = dsp.Param;
+pub const Info = dsp.Info;
+pub const Clock = dsp.Clock;
+const Pair = dsp.Pair;
+const both = dsp.both;
+
+/// The order of the menu.
+pub const Kind = enum { eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, phaser, auto_pan, shifter, echo, reverb, beat_repeat, resonators, body, vocoder, z1_chain };
+pub const count = std.enums.values(Kind).len;
+fn Type(comptime kind: Kind) type {
+    return switch (kind) {
+        .eq8 => tone.Eq8,
+        .eq3 => tone.Eq3,
+        .auto_filter => tone.AutoFilter,
+        .utility => level.Utility,
+        .compressor => level.Compressor,
+        .gate => level.Gate,
+        .limiter => level.Limiter,
+        .multiband => level.Multiband,
+        .drum_bus => level.DrumBus,
+        .saturator => tone.Saturator,
+        .pedal => tone.Pedal,
+        .crusher => tone.Crusher,
+        .erosion => tone.Erosion,
+        .chorus => motion.Chorus,
+        .phaser => motion.Phaser,
+        .auto_pan => motion.AutoPan,
+        .shifter => motion.Shifter,
+        .echo => space.Echo,
+        .reverb => space.Reverb,
+        .beat_repeat => space.BeatRepeat,
+        .resonators => pitch.Resonators,
+        .body => pitch.Body,
+        .vocoder => pitch.Vocoder,
+        .z1_chain => Z1Chain,
+    };
+}
+/// Nothing that comes out is louder than this, whatever the settings.
+const loudest = 64;
+
+pub fn Effect(comptime kind: Kind) type {
+    const T = Type(kind);
+    return struct {
+        state: T,
+        mix: f32 = -1,
+        const Self = @This();
+        pub const info: Info = T.info;
+        const own = T.info.params.len;
+        /// The settings of the effect, then the ones that all have.
+        pub const list = blk: {
+            var a: [own + 2]Param = undefined;
+            var n = own;
+            @memcpy(a[0..own], T.info.params);
+            if (T.info.cv != null and !T.info.whole) {
+                a[n] = dsp.range("CV AMT", -100, 100, 50);
+                n += 1;
+            }
+            if (T.info.mix) |m| {
+                a[n] = dsp.knob("MIX", m);
+                n += 1;
+            }
+            break :blk a[0..n].*;
+        };
+        fn create(alloc: std.mem.Allocator, rate: f32) !*Self {
+            const s = try alloc.create(Self);
+            errdefer alloc.destroy(s);
+            s.* = .{ .state = if (@hasDecl(T, "init")) try T.init(alloc, rate) else .{} };
+            return s;
+        }
+        fn destroy(s: *Self, alloc: std.mem.Allocator) void {
+            if (@hasDecl(T, "deinit")) s.state.deinit(alloc);
+            alloc.destroy(s);
+        }
+        fn begin(s: *Self, values: []const f32, clock: *const Clock) void {
+            s.state.begin(.{ .v = values[0..own] }, clock);
+        }
+        fn run(s: *Self, values: []const f32, in: *const In, out: []Pair, env: ?[]f32) void {
+            const amount = if (T.info.whole) 1 else if (T.info.cv != null) values[own] * 0.01 else 0;
+            const target = if (T.info.mix != null) values[list.len - 1] * 0.01 else 1;
+            const from = if (s.mix < 0) target else s.mix;
+            const step = (target - from) / @as(f32, @floatFromInt(in.clock.frames));
+            for (out, 0..) |*y, i| {
+                const x = in.audio[i];
+                const cv = if (in.cv) |c| std.math.clamp(c[i] * amount, -8, 8) else 0;
+                const wet = s.state.tick(x, if (in.side) |side| side[i] else both(0), cv);
+                if (T.info.mix != null) {
+                    s.mix = std.math.clamp((if (s.mix < 0) target else s.mix) + step, 0, 1);
+                    if (step == 0) s.mix = target;
+                    const dry = if (@hasDecl(T, "dry")) s.state.dry(x) else x;
+                    y.* = dry * both(1 - s.mix) + wet * both(s.mix);
+                } else y.* = wet;
+                // NaN fails the comparison too.
+                if (!(dsp.loudest(y.*) <= loudest)) y.* = if (std.math.isNan(y[0]) or std.math.isNan(y[1])) both(0) else dsp.limit(y.*, loudest);
+                if (T.info.env != null) if (env) |e| {
+                    e[i] = s.state.env;
+                };
+            }
+        }
+    };
+}
+/// What arrives at the jacks. Those without a cable are null.
+pub const In = struct { audio: []const Pair, side: ?[]const Pair = null, cv: ?[]const f32 = null, clock: *const Clock };
+pub const Fx = blk: {
+    const kinds = std.enums.values(Kind);
+    var types: [kinds.len]type = undefined;
+    var names: [kinds.len][]const u8 = undefined;
+    for (kinds, &types, &names) |k, *t, *n| {
+        t.* = *Effect(k);
+        n.* = @tagName(k);
+    }
+    break :blk @Union(.auto, Kind, &names, &types, &@splat(.{}));
+};
+pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f32) !Fx {
+    switch (kind) {
+        inline else => |k| return @unionInit(Fx, @tagName(k), try Effect(k).create(alloc, rate)),
+    }
+}
+pub fn destroy(fx: Fx, alloc: std.mem.Allocator) void {
+    switch (fx) {
+        inline else => |e| e.destroy(alloc),
+    }
+}
+/// Once per block, before `run`. The values are in the order of `params`.
+pub fn begin(fx: Fx, values: []const f32, clock: *const Clock) void {
+    switch (fx) {
+        inline else => |e| e.begin(values, clock),
+    }
+}
+/// Any part of the block. It may come in one piece or frame by frame.
+pub fn run(fx: Fx, values: []const f32, in: *const In, out: []Pair, env: ?[]f32) void {
+    switch (fx) {
+        inline else => |e| e.run(values, in, out, env),
+    }
+}
+pub fn info(kind: Kind) *const Info {
+    return switch (kind) {
+        inline else => |k| &Effect(k).info,
+    };
+}
+pub fn params(kind: Kind) []const Param {
+    return switch (kind) {
+        inline else => |k| &Effect(k).list,
+    };
+}
+test {
+    _ = @import("tests.zig");
+}

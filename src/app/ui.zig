@@ -386,7 +386,12 @@ fn show(ui: *Ui, s: *const Session, added: anyerror!*Module) void {
     const m = added catch |e| return ui.say(e);
     ui.place(s);
     const b = ui.box(m.id).?;
+    // Effects go next to the channel, which may be on a row out of sight.
+    const y = b.y - rack.y;
+    if (y < 0 or y + row_h > rack.h) ui.scroll_y = @as(i32, b.row) * (row_h + 4);
     ui.scroll_x += @max(0, b.x + b.w + 8 - Screen.width);
+    if (b.x < 0) ui.scroll_x += b.x - 8;
+    ui.scroll(s, 0, 0);
 }
 /// Takes the end of a cable out of an input, or begins a new cable.
 fn pull(ui: *Ui, s: *Session, j: Jack, x: i32, y: i32) void {
@@ -595,31 +600,36 @@ fn drawPlugins(ui: *Ui) void {
 }
 fn drawPalette(ui: *Ui) void {
     const g = &ui.screen;
-    const columns = 3;
+    const columns = 4;
     const step = 144;
     const w = columns * step + 14;
     const x = Screen.width - 16 - w;
     var n: i32 = 0;
-    var heads: [2]i32 = undefined;
+    var heads: [3]i32 = undefined;
     // First to measure, then to draw.
     for ([_]bool{ false, true }) |real| {
         if (real) {
-            const h = @divTrunc(n + columns - 1, columns) * 32 + 2 * 24 + 12;
+            const h = @divTrunc(n + columns - 1, columns) * 32 + 3 * 24 + 12;
             g.rect(x, 44, w, h, deep);
             g.frame(x, 44, w, h, edge);
-            for ([_][]const u8{ "MODULES", "DRUMS" }, heads, 0..) |head, at, i| g.text(.small, x + 10, 52 + @divTrunc(at, columns) * 32 + @as(i32, @intCast(i)) * 24, dim, head);
+            for ([_][]const u8{ "MODULES", "EFFECTS", "DRUMS" }, heads, 0..) |head, at, i| g.text(.small, x + 10, 52 + @divTrunc(at, columns) * 32 + @as(i32, @intCast(i)) * 24, dim, head);
         }
         n = 0;
-        for ([_]bool{ false, true }, 0..) |percussion, part| {
+        for (0..3) |part| {
             // Each part begins on a line of its own.
             n = @divTrunc(n + columns - 1, columns) * columns;
             heads[part] = n;
             for (std.enums.values(Module.Kind)) |kind| {
                 // These come with a track.
                 if (kind == .track or kind == .channel or kind == .out) continue;
-                if ((kind == .drums or Module.synthOf(kind) != null) != percussion) continue;
+                const own: usize = if (Module.effect(kind)) 1 else if (kind == .drums or Module.synthOf(kind) != null) 2 else 0;
+                if (own != part) continue;
                 // The plugins have a page of their own.
-                const label, const color, const action = if (kind == .plugin) .{ "PLUGINS →", teal, Action.plugins } else .{ Module.describe(kind).name, if (percussion) lane_colors[Track.drum_lane] else bright, Action{ .add = kind } };
+                const label, const color, const action = if (kind == .plugin) .{ "PLUGINS →", teal, Action.plugins } else .{ Module.describe(kind).name, switch (part) {
+                    0 => bright,
+                    1 => audio_color,
+                    else => lane_colors[Track.drum_lane],
+                }, Action{ .add = kind } };
                 if (real) ui.button(x + 10 + @mod(n, columns) * step, 68 + @divTrunc(n, columns) * 32 + @as(i32, @intCast(part)) * 24, step - 6, label, color, false, action);
                 n += 1;
             }
@@ -1068,15 +1078,29 @@ const equal = std.testing.expectEqual;
 const expect = std.testing.expect;
 
 test "every knob in sight reaches both ends, and every choice comes around" {
+    try turnAll(0);
+}
+test "so do those of the second quarter of the modules" {
+    try turnAll(1);
+}
+test "so do those of the third quarter" {
+    try turnAll(2);
+}
+test "so do those of the last quarter" {
+    try turnAll(3);
+}
+/// In four parts, which can run at the same time.
+fn turnAll(part: usize) !void {
     const t = try Test.init();
     defer t.deinit();
-    for (std.enums.values(Module.Kind)) |kind| {
+    for (std.enums.values(Module.Kind), 0..) |kind, k| {
+        if (k % 4 != part) continue;
         const m = if (kind == .track) t.s.strip().module else try t.s.addModule(kind, 2);
         t.ui.draw(t.s);
-        t.ui.scroll_y = 2 * (row_h + 4);
         t.ui.scroll_x = 0;
         t.ui.place(t.s);
-        t.ui.scroll_x = if (t.ui.box(m.id)) |b| b.x - 8 else 0;
+        t.ui.scroll_y = t.ui.box(m.id).?.row * @as(i32, row_h + 4);
+        t.ui.scroll_x = t.ui.box(m.id).?.x - 8;
         for (Module.describe(kind).params, 0..) |*p, i| {
             if (p.hidden) continue;
             // A drum rack shows one pad at a time.
@@ -1141,6 +1165,37 @@ test "a plugin is found by its name, loaded, and shows its own knobs" {
     try t.click(.palette);
     try expect(t.ui.key(t.s, 0x1b));
     try expect(!t.ui.palette);
+}
+test "an effect from the menu goes in front of the channel, in sight, and leaves no gap" {
+    const t = try Test.init();
+    defer t.deinit();
+    const channel = t.s.strip().channel;
+    const count = t.s.patch.cables.items.len;
+    const old = for (t.s.patch.cables.items) |c| {
+        if (c.to == channel.id) break c;
+    } else unreachable;
+    var ids: [2]u32 = undefined;
+    for ([_]Module.Kind{ .echo, .limiter }, &ids) |kind, *id| {
+        try t.click(.palette);
+        try t.click(.{ .add = kind });
+        id.* = t.s.patch.modules.items[t.s.patch.modules.items.len - 1].id;
+        const at = try t.spot(.{ .title = id.* });
+        try expect(at[0] >= 0 and at[0] < Screen.width);
+        const b = t.ui.box(id.*).?;
+        try expect(b.x >= 0 and b.x + b.w <= Screen.width);
+    }
+    // The second one follows the first.
+    for ([_]Patch.Cable{ .{ .from = old.from, .output = 0, .to = ids[0], .input = 0 }, .{ .from = ids[0], .output = 0, .to = ids[1], .input = 0 }, .{ .from = ids[1], .output = 0, .to = channel.id, .input = 0 } }) |want| {
+        for (t.s.patch.cables.items) |c| {
+            if (std.meta.eql(c, want)) break;
+        } else return error.NoCable;
+    }
+    try equal(count + 2, t.s.patch.cables.items.len);
+    for (ids) |id| try t.s.removeModule(id);
+    try equal(count, t.s.patch.cables.items.len);
+    for (t.s.patch.cables.items) |c| {
+        if (std.meta.eql(c, old)) break;
+    } else return error.NoCable;
 }
 test "pads are chosen, played, and get another synth" {
     const t = try Test.init();

@@ -1454,3 +1454,67 @@ test "the filters of Z1 follow the cutoff, and are silent soon after their input
         try expect(energy(&m.out[0].audio.data[0]) > 0.01);
     }
 }
+test "a track sounds through each effect, and after it has gone" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.engine.playing.store(true, .release);
+    const buf = try alloc.alloc(Pair, 6000);
+    defer alloc.free(buf);
+    for (std.enums.values(Module.Kind)) |kind| {
+        if (!Module.inserts(kind)) continue;
+        const m = try s.addModule(kind, 0);
+        errdefer std.debug.print("{t}\n", .{kind});
+        s.engine.render(buf);
+        try expect(energy(buf) > 0.0001);
+        for (buf) |x| try expect(@reduce(.Max, @abs(x)) <= 1);
+        try equal(1, m.out[0].count());
+        try s.removeModule(m.id);
+        s.engine.render(buf[0..3000]);
+        try expect(energy(buf[0..3000]) > 0.0001);
+        s.engine.collect();
+    }
+}
+test "a compressor is ducked through its side jack, and says by how much" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const quiet = try r.patch.add(.delay);
+    const loud = try r.patch.add(.delay);
+    const m = try r.patch.add(.compressor);
+    const out = try r.patch.add(.out);
+    out.set(0, 100);
+    for ([_]*Module{ quiet, loud }, [_]f32{ 0.05, 1 }) |d, level| {
+        d.set(0, 1000);
+        const line = d.state.delay.line;
+        for (line, 0..) |*x, i| x.* = sig.both(if (i / 24 % 2 == 0) level else -level);
+    }
+    for ([_][]const u8{ "MAKEUP", "KNEE" }) |name| try expect(m.setNamed(name, 0));
+    try expect(m.setNamed("THRESH", -200));
+    try r.patch.connect(quiet, 0, m, 0);
+    try r.patch.connect(m, 0, out, 0);
+    try r.engine.publish(&r.patch);
+    const buf = try alloc.alloc(Pair, 20000);
+    defer alloc.free(buf);
+    r.engine.render(buf);
+    const before_it = energy(buf[15000..]);
+    try r.patch.connect(loud, 0, m, 1);
+    try r.engine.publish(&r.patch);
+    r.engine.render(buf);
+    try expect(energy(buf[15000..]) < before_it * 0.1);
+    try std.testing.expectApproxEqAbs(15.0 / 24.0, m.out[1].cv.data[0][0], 0.05);
+}
+test "effects keep their settings and their place in a saved project" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try s.addModule(.eq8, 0);
+    try expect(m.setNamed("FREQ 7", 4321));
+    try expect(m.setNamed("TYPE 7", 5));
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const other = try Project.read(alloc, 48000, text);
+    defer other.destroy();
+    const same = for (other.patch.modules.items) |x| {
+        if (x.kind == .eq8) break x;
+    } else return error.Lost;
+    for (0..Module.describe(.eq8).params.len) |i| try equal(m.get(i), same.get(i));
+    try equal(s.patch.cables.items.len, other.patch.cables.items.len);
+}

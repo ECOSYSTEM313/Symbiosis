@@ -7,6 +7,7 @@ const sig = @import("signal.zig");
 const Track = @import("track.zig");
 const Voices = @import("voices.zig");
 const drums = @import("drums");
+const fx = @import("fx");
 const Drum = @import("drum.zig");
 pub const Plugin = @import("plugin.zig");
 const Signal = sig.Signal;
@@ -14,22 +15,9 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, filter, z1_filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, lfo, color, transient, plugin };
+pub const Kind = enum { track, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, filter, z1_filter, adsr, amp, mix, delay, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, lfo, color, transient, eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, phaser, auto_pan, shifter, echo, reverb, beat_repeat, resonators, body, vocoder, z1_chain, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
-pub const Param = struct {
-    name: []const u8,
-    min: i32 = 0,
-    max: i32 = 100,
-    initial: i32,
-    /// What each value is called, if it is a choice.
-    labels: ?[]const []const u8 = null,
-    /// Equal ratios take equal turns of the knob.
-    log: bool = false,
-    /// Decimals to show. The value 123 with one of them is 12.3.
-    digits: u2 = 0,
-    /// Has no place on the panel.
-    hidden: bool = false,
-};
+pub const Param = fx.Param;
 pub const Descriptor = struct { name: []const u8, in: []const Port, out: []const Port, params: []const Param };
 pub const max_in = 4;
 pub const max_out = Track.phase + 1;
@@ -243,7 +231,20 @@ const drum_table = blk: {
     for (&a, std.enums.values(drums.Kind)) |*d, kind| d.* = .{ .name = drums.name(kind), .in = &.{ notes("Notes"), cv("Gate"), cv("Velo") }, .out = &.{audio("Out")}, .params = Drum.params(kind) };
     break :blk a;
 };
+/// The jacks of the effects: the sound, the side and the CV.
+const fx_table = blk: {
+    @setEvalBranchQuota(10000);
+    var a: [fx.count]Descriptor = undefined;
+    for (&a, std.enums.values(fx.Kind)) |*d, kind| {
+        const x = fx.info(kind);
+        const in = [_]Port{audio("In")} ++ (if (x.side) |n| [_]Port{audio(n)} else [_]Port{}) ++ (if (x.cv) |n| [_]Port{cv(n)} else [_]Port{});
+        const out = [_]Port{audio("Out")} ++ (if (x.env) |n| [_]Port{cv(n)} else [_]Port{});
+        d.* = .{ .name = x.name, .in = &in, .out = &out, .params = fx.params(kind) };
+    }
+    break :blk a;
+};
 pub fn describe(kind: Kind) *const Descriptor {
+    if (fxOf(kind)) |k| return &fx_table[@intCast(@backingInt(k))];
     return if (synthOf(kind)) |k| &drum_table[@intCast(@backingInt(k))] else table.getPtrConst(kind);
 }
 /// What it says on the panel.
@@ -256,6 +257,18 @@ pub fn title(m: *const Module) []const u8 {
 /// The synth of a drum module.
 pub fn synthOf(kind: Kind) ?drums.Kind {
     return std.meta.stringToEnum(drums.Kind, @tagName(kind));
+}
+fn fxOf(kind: Kind) ?fx.Kind {
+    return std.meta.stringToEnum(fx.Kind, @tagName(kind));
+}
+/// Belongs with the effects in the menu.
+pub fn effect(kind: Kind) bool {
+    return kind == .delay or inserts(kind);
+}
+/// Sound goes in at the first jack and comes out changed at the first jack, so
+/// it can stand in the middle of a cable.
+pub fn inserts(kind: Kind) bool {
+    return kind == .color or kind == .transient or fxOf(kind) != null;
 }
 pub fn drum(kind: drums.Kind) Kind {
     return std.meta.stringToEnum(Kind, @tagName(kind)).?;
@@ -312,7 +325,18 @@ const Z1Filter = struct {
     stereo: [sig.voices]bool = @splat(false),
     setup: synth.Z1Filter.Setup = undefined,
 };
+const Fx = struct {
+    fx: fx.Fx,
+    /// Which jacks these are, if there are any.
+    side: ?u8,
+    cv: ?u8,
+    env: bool,
+    clock: fx.Clock,
+    /// The settings in the units of the panel.
+    values: [64]f32 = undefined,
+};
 const State = union(enum) {
+    fx: *Fx,
     track: *Track,
     voices: Voices,
     analog: *Bank(synth.Analog, synth.Analog.Setup),
@@ -475,7 +499,14 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             p.* = .{ .alloc = alloc };
             break :blk .{ .plugin = p };
         },
-        else => blk: {
+        else => if (fxOf(kind)) |k| blk: {
+            const info = fx.info(k);
+            std.debug.assert(d.params.len <= 64);
+            const x = try alloc.create(Fx);
+            errdefer alloc.destroy(x);
+            x.* = .{ .fx = try fx.create(alloc, k, rate), .side = if (info.side != null) 1 else null, .cv = if (info.cv != null) @intCast(d.in.len - 1) else null, .env = info.env != null, .clock = .{ .rate = rate } };
+            break :blk .{ .fx = x };
+        } else blk: {
             const x = try alloc.create(Drum);
             errdefer alloc.destroy(x);
             x.* = .{ .synth = try .create(alloc, synthOf(kind).?, rate) };
@@ -497,6 +528,10 @@ pub fn release(m: *Module) void {
         .drum => |d| {
             d.synth.destroy(m.alloc);
             m.alloc.destroy(d);
+        },
+        .fx => |x| {
+            fx.destroy(x.fx, m.alloc);
+            m.alloc.destroy(x);
         },
         .plugin => |p| {
             p.deinit();
@@ -632,6 +667,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .drums => |k| k.process(m, in, from, to),
         .drum => |d| d.process(m, in, from, to),
         .plugin => |p| p.process(m, in, ctx, from, to),
+        .fx => |x| m.effects(x, in, ctx, from, to),
         .lfo => |*phases| m.wave(phases, in, ctx, from, to),
         .color => |*c| {
             const s = m.smooth;
@@ -653,6 +689,34 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             }
         },
     }
+}
+fn effects(m: *Module, x: *Fx, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
+    const values = x.values[0..m.params.len];
+    if (from == 0) {
+        _ = m.follow(ctx.frames);
+        for (values, m.smooth, describe(m.kind).params) |*v, s, *p| v.* = if (p.log) @exp2(s) else s;
+        x.clock = .{
+            .rate = m.rate,
+            .tempo = @floatCast(ctx.tempo),
+            .playing = ctx.playing,
+            .position = ctx.position / 960,
+            .step = ctx.increment / 960,
+            .sided = if (x.side) |j| in.count[j] > 0 else false,
+            .driven = if (x.cv) |j| in.count[j] > 0 else false,
+            .frames = ctx.frames,
+        };
+        fx.begin(x.fx, values, &x.clock);
+    }
+    var sound: [sig.block]Pair = undefined;
+    var side: [sig.block]Pair = undefined;
+    var bend: [sig.block]f32 = undefined;
+    const n = to - from;
+    for (0..n) |i| {
+        sound[i] = finite(in.sum(0, from + i));
+        if (x.clock.sided) side[i] = finite(in.sum(x.side.?, from + i));
+        if (x.clock.driven) bend[i] = finite(in.sum(x.cv.?, from + i))[0];
+    }
+    fx.run(x.fx, values, &.{ .audio = sound[0..n], .side = if (x.clock.sided) side[0..n] else null, .cv = if (x.clock.driven) bend[0..n] else null, .clock = &x.clock }, m.out[0].audio.data[0][from..to], if (x.env) m.out[1].cv.data[0][from..to] else null);
 }
 /// A phase for each voice, that a gate sets back to its start. In time with
 /// the song, all of them follow the song itself instead.

@@ -40,6 +40,7 @@ Each column is a track, each row a scene, and below every track are the level, s
 | Z1 filter | 20 more: both SID chips, ladders after the Junos, Jupiters and Prophets, acid, formant and comb |
 | ADSR, Amp, Mix, Delay | Envelope, level, sum and echo |
 | LFO | 36 slow shapes, free or in time with the song. A gate on **Reset** starts them again, for each voice on its own |
+| The effects | See below |
 | Color | Tubes, transistors and transformer iron, in eight models |
 | Transient | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
 | Plugin | An Audio Unit. See below |
@@ -51,6 +52,32 @@ Each column is a track, each row a scene, and below every track are the level, s
 One cable carries up to 8 voices. Pitch is one unit per octave with 0 at middle C, and gates run from 0 to 1.
 
 LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobooking/Spectre-Filter). Chip osc, Arcade FM osc and Z1 filter come from [Z1](https://github.com/deastrobooking/Z1).
+
+## Effects
+
+An effect from **+ MODULE** goes between the open track and its channel, so it is heard at once. The next one follows it. Pull the cables to put it somewhere else. When you remove one, the cables on both sides are joined.
+
+| Effect | What it does |
+| --- | --- |
+| EQ 8, EQ 3 | Eight bands of any type, with cuts of 12 or 48 dB per octave. Three bands with switches to cut each |
+| Auto filter | Moved by the level of the sound and by a slow wave |
+| Utility | Level, width, side, mono bass, swapped or inverted channels |
+| Compressor, Gate | With a jack for a side chain, and one that sends what they do as CV |
+| Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING** |
+| Multiband | Presses three bands down from above and lifts them from below |
+| Drum bus | Drive, crunch, transients and a low boom |
+| Saturator, Pedal | Eight curves. Overdrive, distortion and fuzz with tone controls |
+| Crusher, Erosion | Fewer bits and samples. Noise or a tone that roughens the sound |
+| Chorus, Phaser | Chorus, string ensemble and vibrato. Phaser with up to twelve notches, and flanger |
+| Auto pan, Freq shifter | Pan or tremolo. Shifts every overtone by the same number of hertz, or rings |
+| Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
+| Reverb | Up to a minute long, and **FREEZE** holds it |
+| Beat repeat | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
+| Resonators, Body | Five tuned strings. A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays them |
+| Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
+| Z1 chain | The chorus, echo, reverb and distortion of Z1 |
+
+Color, Transient and Delay are in the same part of the menu. Delay comes without cables, because it has no dry sound.
 
 ## Plugins
 
@@ -103,6 +130,7 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 | --- | --- |
 | [src/rack](src/rack) | Signals, modules, the MIDI track, the patch and its compiled plan, and the engine shared with the audio thread |
 | [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710, and the parts of Spectre-Filter and Z1 |
+| [src/fx](src/fx) | The effects |
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/app](src/app) | The project and its files, Core Audio, CoreMIDI, the interface and the Mac window |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
@@ -112,14 +140,15 @@ The panel at the bottom edits the open clip. The sequencer writes the coloured n
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them.
-- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp).
+- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp), and [tests/z1-chain.txt](tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](tests/z1-chain.cpp). The other effects are not ports. Their tests measure what they do.
 - **Voices that nobody hears are skipped**, and a pad only costs time while it sounds.
 
 ## Limits
 
 - There is no undo.
 - Plugins are Audio Units only. VST3 and CLAP are not supported, and neither are Audio Units that can only load in the background. They use their first stereo or mono output and have no sidechain.
-- The delay that some plugins add is not made up for on the other tracks.
+- The delay that some plugins, the Limiter, the Saturator, the Pedal, the Drum bus and Erosion add is not made up for on the other tracks. It is 6 ms at most for the effects.
+- Effects work on all voices together, not on each alone.
 - Plugins run inside Symbiosis, so one that crashes takes it along.
 - The drum synths are heavier than the rest. One that sounds takes 0.2 to 4 percent of a processor core on an M-series Mac.
 - The SEM and Formant models of the Z1 filter differ from Z1 at high cutoffs, where the original howls. The Arcade FM osc has no fixed pitches, key scaling or pitch envelope.
