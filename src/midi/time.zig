@@ -9,7 +9,9 @@ const knob = flow.knob;
 const curved = flow.curved;
 
 pub const NoteLength = struct {
-    pub const name = "Note length";
+    pub const name = "Hourglass";
+    pub const what = "Note length";
+    pub const words = "gate duration";
     pub const params = [_]flow.Param{ choice("SYNC", &flow.or_values, 11), curved("LENGTH MS", 5, 10000, 120), knob("GATE", 1, 200, 100) };
     pub fn note(_: *NoteLength, f: *Flow, v: anytype, clock: *const Clock, key: Key, on: bool, velocity: u7) void {
         if (on) f.play(0, v.frames(clock, "SYNC", "LENGTH MS") * v.part("GATE"), key, velocity);
@@ -17,7 +19,9 @@ pub const NoteLength = struct {
 };
 
 pub const NoteEcho = struct {
-    pub const name = "Note echo";
+    pub const name = "Cuckoo Clock";
+    pub const what = "Note echo";
+    pub const words = "delay repeat";
     pub const params = [_]flow.Param{
         choice("SYNC", &flow.or_values, 6),
         curved("TIME MS", 5, 4000, 250),
@@ -58,7 +62,9 @@ pub const NoteEcho = struct {
 
 /// Turns one note into a quick roll.
 pub const Ratchet = struct {
-    pub const name = "Ratchet";
+    pub const name = "Hailstorm";
+    pub const what = "Ratchet";
+    pub const words = "roll repeat";
     pub const params = [_]flow.Param{
         knob("HITS", 1, 12, 3),
         choice("SPAN", &flow.values, 7),

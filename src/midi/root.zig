@@ -1,7 +1,8 @@
 //! The built-in MIDI devices. Each takes notes in and gives notes out, and
 //! stands between a track and its instrument. A device is a struct with a
-//! `name`, its `params`, `note` for what comes in, `tick` if it acts by itself
-//! on any frame, and `clear` for when its cables change.
+//! `name`, `what` it is in a few words, other `words` to find it by, its
+//! `params`, `note` for what comes in, `tick` if it acts by itself on any
+//! frame, and `clear` for when its cables change.
 const std = @import("std");
 const flow = @import("flow.zig");
 pub const Note = flow.Note;
@@ -120,6 +121,16 @@ pub fn run(d: Any, values: []const i32, in: []const *const Notes, clock: *const 
 pub fn name(kind: Kind) []const u8 {
     return switch (kind) {
         inline else => |k| Type(k).name,
+    };
+}
+pub fn what(kind: Kind) []const u8 {
+    return switch (kind) {
+        inline else => |k| Type(k).what,
+    };
+}
+pub fn words(kind: Kind) []const u8 {
+    return switch (kind) {
+        inline else => |k| Type(k).words,
     };
 }
 pub fn params(kind: Kind) []const Param {

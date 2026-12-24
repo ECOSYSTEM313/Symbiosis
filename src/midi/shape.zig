@@ -37,7 +37,9 @@ fn through(f: *Flow, key: Key, on: bool, velocity: u7) void {
 }
 
 pub const Chord = struct {
-    pub const name = "Chord";
+    pub const name = "Orion's Belt";
+    pub const what = "Chords";
+    pub const words = "harmony strum";
     const sets = [_][]const i32{ &.{}, &.{12}, &.{7}, &.{ 7, 12 }, &.{ 4, 7 }, &.{ 3, 7 }, &.{ 2, 7 }, &.{ 5, 7 }, &.{ 4, 7, 11 }, &.{ 3, 7, 10 }, &.{ 4, 7, 10 }, &.{ 3, 7, 10, 14 }, &.{ 4, 7, 11, 14 }, &.{ 3, 6, 9 }, &.{ 4, 8 } };
     pub const params = [_]flow.Param{
         choice("TYPE", &.{ "Knobs", "Octave", "Fifth", "Power", "Major", "Minor", "Sus 2", "Sus 4", "Maj 7", "Min 7", "Dom 7", "Min 9", "Maj 9", "Dim", "Aug" }, 5),
@@ -85,7 +87,9 @@ pub const Chord = struct {
 };
 
 pub const Scale = struct {
-    pub const name = "Scale";
+    pub const name = "Sheepdog";
+    pub const what = "Scale";
+    pub const words = "key quantize";
     /// The keys of each scale above C, the lowest bit first.
     const masks = [_]u12{ of(&.{ 0, 2, 4, 5, 7, 9, 11 }), of(&.{ 0, 2, 3, 5, 7, 8, 10 }), of(&.{ 0, 2, 3, 5, 7, 9, 10 }), of(&.{ 0, 1, 3, 5, 7, 8, 10 }), of(&.{ 0, 2, 4, 6, 7, 9, 11 }), of(&.{ 0, 2, 4, 5, 7, 9, 10 }), of(&.{ 0, 1, 3, 5, 6, 8, 10 }), of(&.{ 0, 2, 3, 5, 7, 8, 11 }), of(&.{ 0, 2, 3, 5, 7, 9, 11 }), of(&.{ 0, 2, 4, 7, 9 }), of(&.{ 0, 3, 5, 7, 10 }), of(&.{ 0, 3, 5, 6, 7, 10 }), of(&.{ 0, 2, 4, 6, 8, 10 }), of(&.{ 0, 1, 3, 4, 6, 7, 9, 10 }), of(&.{ 0, 1, 4, 5, 7, 8, 10 }), of(&.{ 0, 1, 4, 5, 7, 8, 11 }), of(&.{ 0, 2, 3, 7, 8 }), of(&.{ 0, 1, 5, 7, 10 }) };
     fn of(comptime steps: []const u4) u12 {
@@ -124,7 +128,9 @@ pub const Scale = struct {
 };
 
 pub const Pitch = struct {
-    pub const name = "Pitch";
+    pub const name = "Updraft";
+    pub const what = "Transpose";
+    pub const words = "pitch octave range";
     pub const params = [_]flow.Param{
         knob("SHIFT", -48, 48, 0),
         knob("LOWEST", 0, 127, 0),
@@ -151,7 +157,9 @@ pub const Pitch = struct {
 };
 
 pub const Velocity = struct {
-    pub const name = "Velocity";
+    pub const name = "Bear Paw";
+    pub const what = "Velocity";
+    pub const words = "loudness accent";
     pub const params = [_]flow.Param{
         knob("DRIVE", -100, 100, 0),
         knob("LOWEST", 1, 127, 1),
@@ -173,7 +181,9 @@ pub const Velocity = struct {
 };
 
 pub const Random = struct {
-    pub const name = "Random";
+    pub const name = "Tumbleweed";
+    pub const what = "Random pitch";
+    pub const words = "notes";
     pub const params = [_]flow.Param{
         knob("CHANCE", 0, 100, 35),
         knob("CHOICES", 1, 24, 1),
@@ -200,7 +210,9 @@ pub const Random = struct {
 
 /// Lets some notes through and not others.
 pub const Chance = struct {
-    pub const name = "Chance";
+    pub const name = "Wishbone";
+    pub const what = "Chance";
+    pub const words = "probability skip";
     pub const params = [_]flow.Param{
         knob("CHANCE", 0, 100, 75),
         knob("EVERY", 1, 16, 1),

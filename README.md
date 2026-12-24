@@ -2,6 +2,9 @@
 
 A music workstation for macOS in which every track is a modular rack. In the grid, clips, tracks and devices work much as in Ableton Live. One key turns the same song into a rack of modules with cables, much as in VCV Rack. Written in Zig.
 
+See [the feature proposals](Docs/FEATURE_PROPOSALS.md) for reviewed ideas for
+the DAW's next production, arrangement, performance, and workflow features.
+
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
 - **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments such as a circuit model of the SH-101
@@ -111,8 +114,6 @@ Recordings are 32-bit WAV files in `~/Music/Symbiosis/Recordings`, up to twelve 
 | Voices | Thirteen patches of single modules, one for each oscillator, for up to eight notes at a time. **CABLES** shows how they are made, and you can change everything |
 | Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
-**MIDI effects:** Arpeggiator, Chord, Scale, Pitch, Velocity, Random, Chance, Note length, Note echo, Ratchet and Euclid.
-
 ### Drums
 
 A click on a pad of Menagerie plays it and shows its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. Drum keys outside the 16 go to a pad like them.
@@ -141,7 +142,25 @@ All fifteen synths are ports of plug-ins by the same author, and each also works
 - Samples are mixed to one channel and squeezed to four bits per step, as in the original, which makes them rougher. They are up to 30 seconds long, or about 15 at 96 kHz.
 - The project keeps the samples, so it does not need the files any more.
 
-## Effects
+## MIDI effects
+
+They stand in front of an instrument and change the notes that it gets.
+
+| Effect | What it is | What it does |
+| --- | --- | --- |
+| Mountain Goat | Arpeggiator | Plays the keys that are down one after the other, in nine ways and over up to four octaves |
+| Orion's Belt | Chords | Adds up to five notes to each key, as a chord with a name or by hand, together or strummed |
+| Sheepdog | Scale | Moves every note into one of 18 scales, or leaves out those that are not in it |
+| Updraft | Transpose | Moves notes by up to four octaves and keeps them between two keys |
+| Bear Paw | Velocity | Makes notes softer or harder, evens them out, or lets chance play along |
+| Tumbleweed | Random pitch | Moves some of the notes by steps that chance decides about |
+| Wishbone | Chance | Lets notes through by chance, or only one in so many |
+| Hourglass | Note length | Gives every note the same length, in time with the song or in milliseconds |
+| Cuckoo Clock | Note echo | Repeats each note up to 16 times, softer and higher or lower each time |
+| Hailstorm | Ratchet | Turns some of the notes into rolls of up to twelve hits |
+| Fairy Ring | Euclidean beat | Repeats the keys that are down on beats that lie as evenly as they can on up to 32 steps |
+
+## Audio effects
 
 | Effect | What it is | What it does |
 | --- | --- | --- |

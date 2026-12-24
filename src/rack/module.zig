@@ -263,7 +263,7 @@ const midi_table = blk: {
         var to: [from.len]Param = undefined;
         for (&to, from) |*p, q| p.* = .{ .name = q.name, .min = q.min, .max = q.max, .initial = q.initial, .labels = q.labels, .log = q.log };
         const done = to;
-        d.* = .{ .name = midi.name(kind), .in = &.{notes("Notes")}, .out = table.getPtrConst(.track).out[0..Track.phase], .params = &done };
+        d.* = .{ .name = midi.name(kind), .what = midi.what(kind), .words = midi.words(kind), .in = &.{notes("Notes")}, .out = table.getPtrConst(.track).out[0..Track.phase], .params = &done };
     }
     break :blk a;
 };

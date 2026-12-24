@@ -221,42 +221,49 @@ test "the browser lists every module once, and everything has a name" {
     try t.click(.{ .fold = .{ .shelf = .modules } });
     try t.gone(.{ .pick = .{ .item = .{ .kind = .adsr } } });
 }
-test "our audio effects and instruments have names of their own, and are found by what they are" {
+test "our devices have names of their own, and are found by what they are" {
     const t = try Test.init();
     defer t.deinit();
     // What Live calls its devices, and used to call them.
     const taken = [_][]const u8{
-        "Amp",          "Analog",            "Auto Filter",        "Auto Pan",        "Auto Shift",         "Beat Repeat",
-        "Cabinet",      "Channel EQ",        "Chorus",             "Chorus-Ensemble", "Collision",          "Compressor",
-        "Corpus",       "Delay",             "Drift",              "Drum Buss",       "Drum Rack",          "Dynamic Tube",
-        "Echo",         "Electric",          "EQ Eight",           "EQ Three",        "Erosion",            "Filter Delay",
-        "Flanger",      "Frequency Shifter", "Gate",               "Glue Compressor", "Grain Delay",        "Hybrid Reverb",
-        "Impulse",      "Limiter",           "Looper",             "Meld",            "Multiband Dynamics", "Operator",
-        "Overdrive",    "Pedal",             "Phaser",             "Phaser-Flanger",  "Ping Pong Delay",    "Redux",
-        "Resonators",   "Reverb",            "Roar",               "Sampler",         "Saturator",          "Shifter",
-        "Simple Delay", "Simpler",           "Spectral Resonator", "Spectral Time",   "Tension",            "Tuner",
-        "Utility",      "Vinyl Distortion",  "Vocoder",            "Wavetable",
+        "Amp",             "Analog",            "Arpeggiator",  "Auto Filter",        "Auto Pan",           "Auto Shift",
+        "Beat Repeat",     "Cabinet",           "CC Control",   "Channel EQ",         "Chord",              "Chorus",
+        "Chorus-Ensemble", "Collision",         "Compressor",   "Corpus",             "Delay",              "Drift",
+        "Drum Buss",       "Drum Rack",         "Dynamic Tube", "Echo",               "Electric",           "Envelope MIDI",
+        "EQ Eight",        "EQ Three",          "Erosion",      "Expression Control", "Expressive Chords",  "Filter Delay",
+        "Flanger",         "Frequency Shifter", "Gate",         "Glue Compressor",    "Grain Delay",        "Hybrid Reverb",
+        "Impulse",         "Limiter",           "Looper",       "Meld",               "Melodic Steps",      "Multiband Dynamics",
+        "Note Echo",       "Note Length",       "Operator",     "Overdrive",          "Pedal",              "Phaser",
+        "Phaser-Flanger",  "Ping Pong Delay",   "Pitch",        "Random",             "Redux",              "Resonators",
+        "Reverb",          "Rhythmic Steps",    "Roar",         "Sampler",            "Saturator",          "Scale",
+        "Shaper MIDI",     "Shifter",           "Simple Delay", "Simpler",            "Spectral Resonator", "Spectral Time",
+        "Step Arp",        "Tension",           "Tuner",        "Utility",            "Velocity",           "Vinyl Distortion",
+        "Vocoder",         "Wavetable",
     };
     const all = std.enums.values(Module.Kind);
     for (all, 0..) |kind, i| {
         const shelf = Browser.shelfOf(kind) orelse continue;
-        if (shelf != .instruments and shelf != .drums and shelf.above() != .effects) continue;
+        const effect = shelf == .midi or shelf.above() == .effects;
+        if (shelf != .instruments and shelf != .drums and !effect) continue;
         const name = Module.describe(kind).name;
         errdefer std.debug.print("{s}\n", .{name});
         for (taken) |x| try expect(!std.ascii.eqlIgnoreCase(x, name));
         for (all[0..i]) |other| try expect(!std.mem.eql(u8, Module.describe(other).name, name));
         // So much fits into the mixer.
-        if (shelf.above() == .effects) try expect(name.len <= 13);
+        if (effect) try expect(name.len <= 13);
     }
     // By their old names, by those of others, and by what they do.
     for ([_]struct { []const u8, Module.Kind }{
-        .{ "eq 8", .eq8 },              .{ "eq three", .eq3 },        .{ "auto filter", .auto_filter }, .{ "utility", .utility },
-        .{ "compressor", .compressor }, .{ "gate", .gate },           .{ "limiter", .limiter },         .{ "multiband", .multiband },
-        .{ "drum bus", .drum_bus },     .{ "saturator", .saturator }, .{ "overdrive", .pedal },         .{ "erosion", .erosion },
-        .{ "chorus", .chorus },         .{ "flanger", .flanger },     .{ "phaser", .phaser },           .{ "auto pan", .auto_pan },
-        .{ "freq shifter", .shifter },  .{ "echo", .echo },           .{ "reverb", .reverb },           .{ "beat repeat", .beat_repeat },
-        .{ "resonators", .resonators }, .{ "body", .body },           .{ "vocoder", .vocoder },         .{ "drum rack", .drums },
-        .{ "kick", .vampyre },          .{ "sampler", .wolf16 },
+        .{ "eq 8", .eq8 },              .{ "eq three", .eq3 },            .{ "auto filter", .auto_filter }, .{ "utility", .utility },
+        .{ "compressor", .compressor }, .{ "gate", .gate },               .{ "limiter", .limiter },         .{ "multiband", .multiband },
+        .{ "drum bus", .drum_bus },     .{ "saturator", .saturator },     .{ "overdrive", .pedal },         .{ "erosion", .erosion },
+        .{ "chorus", .chorus },         .{ "flanger", .flanger },         .{ "phaser", .phaser },           .{ "auto pan", .auto_pan },
+        .{ "freq shifter", .shifter },  .{ "echo", .echo },               .{ "reverb", .reverb },           .{ "beat repeat", .beat_repeat },
+        .{ "resonators", .resonators }, .{ "body", .body },               .{ "vocoder", .vocoder },         .{ "drum rack", .drums },
+        .{ "kick", .vampyre },          .{ "sampler", .wolf16 },          .{ "arpeggiator", .arpeggiator }, .{ "chord", .chord },
+        .{ "scale", .scale },           .{ "pitch", .pitch },             .{ "velocity", .velocity },       .{ "random", .random },
+        .{ "chance", .chance },         .{ "note length", .note_length }, .{ "note echo", .note_echo },     .{ "ratchet", .ratchet },
+        .{ "euclid", .euclid },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

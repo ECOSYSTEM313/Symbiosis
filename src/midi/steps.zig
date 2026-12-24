@@ -86,7 +86,9 @@ fn hold(chords: *[flow.lanes]Chord, on: bool) void {
 }
 
 pub const Arpeggiator = struct {
-    pub const name = "Arpeggiator";
+    pub const name = "Mountain Goat";
+    pub const what = "Arpeggiator";
+    pub const words = "arpeggio up down";
     pub const params = [_]flow.Param{
         choice("STYLE", &.{ "Up", "Down", "Up+Down", "Down+Up", "Converge", "Diverge", "As played", "Random", "Chord" }, 0),
         choice("RATE", &flow.values, 10),
@@ -152,7 +154,9 @@ pub const Arpeggiator = struct {
 
 /// Repeats the keys that are down on beats that lie as evenly as they can.
 pub const Euclid = struct {
-    pub const name = "Euclid";
+    pub const name = "Fairy Ring";
+    pub const what = "Euclidean beat";
+    pub const words = "euclid rhythm steps";
     pub const params = [_]flow.Param{
         knob("PULSES", 0, 32, 5),
         knob("STEPS", 1, 32, 16),
