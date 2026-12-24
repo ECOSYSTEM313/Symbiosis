@@ -11,6 +11,7 @@ const Tape = Module.Tape;
 const Plugin = Module.Plugin;
 const Sound = @import("sound.zig");
 const Remote = Session.Remote;
+const Options = @import("options.zig");
 const Drum = @import("../rack/drum.zig");
 const Own = @import("drums").Wolf16.Own;
 pub const extension = "symbiosis";
@@ -33,6 +34,10 @@ const File = struct {
     cables: []const [4]u32,
     tracks: []const Column,
     remote: []const Control = &.{},
+    /// How it is exported, by the names of the choices, and what the files are
+    /// called then.
+    @"export": []const Setting = &.{},
+    export_name: []const u8 = "",
     const Setting = struct { name: []const u8, value: i32 };
     const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, off: bool = false, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null, sample: ?Sample = null };
     /// What stands on the pad of a drum rack.
@@ -132,9 +137,11 @@ fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.Entr
     };
     return .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .off = m.off.load(.monotonic), .settings = try settingsOf(a, m), .pads = pads.items, .plugin = try unitOf(a, m), .sample = try sampleOf(a, m) };
 }
-/// The module that an entry describes, on its row.
-fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry) !*Module {
+/// The module that an entry describes, on its row. A copy keeps the numbers that
+/// the modules have in the original.
+fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, like: ?*const Session) !*Module {
     const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
+    if (like != null) s.patch.last_id = e.id - 1;
     const m = try s.put(kind, @min(e.row, Session.rows - 1), 0);
     if (e.plugin) |u| {
         if (kind != .plugin) return error.NotAProject;
@@ -150,6 +157,7 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry) !*Module {
     for (e.pads) |x| {
         const what = std.meta.stringToEnum(Module.Kind, x.kind) orelse return error.NewerVersion;
         if (kind != .drums or x.pad >= Drum.pads or Module.synthOf(what) == null or s.patch.onPad(m.id, @intCast(x.pad)) != null) return error.NotAProject;
+        if (like) |l| s.patch.last_id = l.patch.onPad(e.id, @intCast(x.pad)).?.id - 1;
         const synth = (try s.patch.setPad(m, @intCast(x.pad), what)).?;
         try takeSample(alloc, synth, x.sample);
         for (x.settings) |y| _ = synth.setNamed(y.name, y.value);
@@ -184,7 +192,7 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
         if (p.owner != from.module.id) continue;
         const row: u8 = @min(Session.rows - 1, new + (p.row -| old));
         const y = ids.get(p.id) orelse blk: {
-            const m = try build(alloc, s, &try entryOf(a, s, p));
+            const m = try build(alloc, s, &try entryOf(a, s, p), null);
             s.places.items[s.places.items.len - 1].owner = to.module.id;
             try ids.put(a, p.id, m);
             break :blk m;
@@ -225,6 +233,7 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
     switch (l.to) {
         .clip => |t| x.index = t.scene,
         inline .scene, .lane => |i| x.index = i,
+        .option => |i| x.setting = @tagName(@as(Options.Id, @fromBackingInt(@intCast(i)))),
         else => {},
     }
     return x;
@@ -243,6 +252,7 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
         .clip => .{ .clip = .{ .id = id, .scene = std.math.cast(u8, x.index) orelse return null } },
         .scene => .{ .scene = std.math.cast(u8, x.index) orelse return null },
         .lane => .{ .lane = std.math.cast(u2, x.index) orelse return null },
+        .option => .{ .option = @backingInt(std.meta.stringToEnum(Options.Id, x.setting) orelse return null) },
         inline .power, .stop, .arm => |t| @unionInit(Remote.Target, @tagName(t), id),
         inline else => |t| @unionInit(Remote.Target, @tagName(t), {}),
     };
@@ -300,6 +310,8 @@ pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
     }
     var links: std.ArrayList(File.Control) = .empty;
     for (s.remote.links.items) |*l| if (try controlOf(a, s, l)) |x| try links.append(a, x);
+    const choices = try a.alloc(File.Setting, std.enums.values(Options.Id).len);
+    for (choices, std.enums.values(Options.Id)) |*x, id| x.* = .{ .name = @tagName(id), .value = s.bounce.get(id) };
     return std.json.Stringify.valueAlloc(alloc, File{
         .symbiosis = version,
         .tempo = s.engine.tempo.load(.monotonic),
@@ -311,13 +323,27 @@ pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
         .cables = cables,
         .tracks = tracks,
         .remote = links.items,
+        .@"export" = choices,
+        .export_name = s.bounce.name.text(),
     }, .{});
 }
 
 /// A new project from a text, ready to play.
 pub fn read(alloc: std.mem.Allocator, rate: f64, text: []const u8) !*Session {
-    return parse(alloc, rate, text, "");
+    return parse(alloc, rate, text, .{});
 }
+/// The same project once more at another rate, for whoever plays it into a file
+/// while this one goes on. It borrows the sounds of the audio tracks.
+pub fn fork(alloc: std.mem.Allocator, s: *const Session, rate: f64) !*Session {
+    const text = try write(alloc, s);
+    defer alloc.free(text);
+    const copy = try parse(alloc, rate, text, .{ .like = s });
+    // The clock of a device may be what counts.
+    copy.engine.tempo.store(@intFromFloat(@round(std.math.clamp(s.engine.speed(), Session.slowest, Session.fastest))), .monotonic);
+    return copy;
+}
+/// Where the sounds are looked for, or the project that this is a copy of.
+const Source = struct { folder: []const u8 = "", like: ?*const Session = null };
 /// Sounds that have moved are looked for beside the project.
 fn soundAt(alloc: std.mem.Allocator, path: []const u8, folder: []const u8) !*Tape.Sound {
     if (Sound.open(alloc, path)) |x| return x else |e| if (e == error.OutOfMemory) return e;
@@ -336,7 +362,7 @@ fn takeWheel(c: *Curves, w: *const File.Wheel) bool {
     }
     return c.put(wheel, points[0..w.corners.len]);
 }
-fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, folder: []const u8) !*Session {
+fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) !*Session {
     const parsed = std.json.parseFromSlice(File, alloc, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     defer parsed.deinit();
     const f = &parsed.value;
@@ -345,12 +371,26 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, folder: []const 
     errdefer s.destroy();
     s.engine.tempo.store(std.math.clamp(f.tempo, Session.slowest, Session.fastest), .monotonic);
     s.snap = f.snap;
+    s.patch.offline = source.like != null;
+    s.bounce.name = .from(f.export_name);
+    for (f.@"export") |x| if (std.meta.stringToEnum(Options.Id, x.name)) |id| {
+        _ = s.bounce.set(id, x.value);
+    };
 
     var ids: std.AutoHashMapUnmanaged(u32, *Module) = .empty;
     defer ids.deinit(alloc);
     for (f.modules) |*e| {
-        const m = try build(alloc, s, e);
+        const m = try build(alloc, s, e, source.like);
         if (try ids.fetchPut(alloc, e.id, m) != null) return error.NotAProject;
+    }
+    if (source.like) |l| {
+        s.patch.last_id = l.patch.last_id;
+        // In the same order they do everything alike, to the last bit.
+        std.mem.sort(*Module, s.patch.modules.items, &l.patch, struct {
+            fn before(p: *const @TypeOf(l.patch), a: *Module, b: *Module) bool {
+                return p.indexOf(a.id).? < p.indexOf(b.id).?;
+            }
+        }.before);
     }
     // Modules get new numbers here. Owners can come after what they own.
     for (f.modules, s.places.items) |e, *p| p.owner = if (ids.get(e.track)) |m| m.id else 0;
@@ -396,13 +436,16 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, folder: []const 
             if (c.scene >= Session.scenes or s.at(spot) != null) return error.NotAProject;
             if (c.sound) |w| {
                 if (x.sort() != .audio) return error.NotAProject;
-                const sound = sounds.get(w.path) orelse blk: {
-                    const y = try soundAt(alloc, w.path, folder);
-                    errdefer y.release();
-                    try sounds.put(alloc, w.path, y);
+                const sound = if (source.like) |l| (if (l.at(spot).?.body.sound.sound) |y| try y.lend() else try Tape.Sound.missing(alloc, w.path)) else blk: {
+                    const y = sounds.get(w.path) orelse no: {
+                        const y = try soundAt(alloc, w.path, source.folder);
+                        errdefer y.release();
+                        try sounds.put(alloc, w.path, y);
+                        break :no y;
+                    };
+                    y.refs += 1;
                     break :blk y;
                 };
-                sound.refs += 1;
                 try s.addSound(spot, sound);
                 const y = &s.at(spot).?.body.sound;
                 y.from = if (sound.frames.len == 0) w.from else @min(w.from, sound.frames.len - 1);
@@ -451,7 +494,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, folder: []const 
 pub fn load(io: std.Io, alloc: std.mem.Allocator, rate: f64, path: []const u8) !*Session {
     const text = try std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(max_size));
     defer alloc.free(text);
-    return parse(alloc, rate, text, std.fs.path.dirname(path) orelse "");
+    return parse(alloc, rate, text, .{ .folder = std.fs.path.dirname(path) orelse "" });
 }
 /// Writes beside the old file first, so that a full disk cannot damage it.
 pub fn save(io: std.Io, alloc: std.mem.Allocator, path: []const u8, text: []const u8) !void {
@@ -475,6 +518,9 @@ pub fn explain(e: anyerror) [:0]const u8 {
         error.FileNotFound => "The file does not exist.",
         error.AccessDenied, error.PermissionDenied => "Symbiosis may not use this place.",
         error.NoSpaceLeft => "The disk is full.",
+        error.Encoder => "macOS could not write this format.",
+        error.TooLong => "This format holds no more than 4 GB. WAV does.",
+        error.NotDir => "There is a file where the folder should be.",
         error.OutOfMemory => "There is not enough memory.",
         else => "The file could not be read or written.",
     };

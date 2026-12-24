@@ -11,6 +11,8 @@ pub const raised = 0x222634;
 pub const deep = 0x12141c;
 pub const edge = 0x2d3242;
 pub const dim = 0x8a91a6;
+/// What cannot be changed now.
+pub const off = 0x4f566a;
 pub const bright = 0xe9ecf5;
 pub const red = 0xff5d73;
 pub const teal = 0x45dcc0;

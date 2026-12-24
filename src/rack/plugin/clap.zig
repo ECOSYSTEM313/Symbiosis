@@ -26,6 +26,11 @@ pub const HostTimers = extern struct {
     unregister: *const fn (*const abi.Host, u32) callconv(.c) bool,
 };
 pub const Timers = extern struct { ring: *const fn (*const abi.Plugin, u32) callconv(.c) void };
+/// 0 while somebody listens, and 1 for a file.
+pub const Render = extern struct {
+    hurries: *const fn (*const abi.Plugin) callconv(.c) bool,
+    set: *const fn (*const abi.Plugin, i32) callconv(.c) bool,
+};
 pub const Latency = extern struct { get: *const fn (*const abi.Plugin) callconv(.c) u32 };
 pub const HostLatency = extern struct { changed: *const fn (*const abi.Host) callconv(.c) void };
 const Log = extern struct { log: *const fn (*const abi.Host, i32, abi.String) callconv(.c) void };
@@ -169,6 +174,9 @@ pub fn make(alloc: std.mem.Allocator, factory: *const abi.Factory, id: Label, de
     errdefer x.forget();
     try x.wire();
     x.params = x.get(abi.Params, "clap.params");
+    if (desk.offline) if (x.get(Render, "clap.render")) |r| {
+        if (!r.hurries(p)) _ = r.set(p, 1);
+    };
     x.start();
     if (!x.up) return error.Plugin;
     return x;
@@ -364,14 +372,15 @@ pub fn run(x: *Clap, frames: usize) bool {
     Desk.mono(&d.input, x.single[0..frames]);
     Desk.mono(&d.side, x.single_side[0..frames]);
     @memset(&x.silence, 0);
-    const beat = d.beat.load(.monotonic);
-    const bar = @floor(beat / 4);
+    const beat = fixed(d.beat.load(.monotonic));
+    // Of what it gets to see. Just before a bar line that may be the line itself.
+    const bar = @divFloor(beat, 4 * abi.Transport.factor);
     const song = abi.Transport{
         .flags = abi.Transport.has_tempo | abi.Transport.has_beats | 1 << 3 | (if (d.playing.load(.monotonic)) @as(u32, abi.Transport.playing) else 0),
-        .beats = fixed(beat),
+        .beats = beat,
         .tempo = d.tempo.load(.monotonic),
-        .bar_start = fixed(bar * 4),
-        .bar_number = @intFromFloat(bar),
+        .bar_start = bar * 4 * abi.Transport.factor,
+        .bar_number = @intCast(bar),
     };
     const from = abi.Input{ .ctx = x, .size = &countEvents, .get = &getEvent };
     const to = abi.Output{ .ctx = x, .push = &hear };

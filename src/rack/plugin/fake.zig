@@ -34,6 +34,8 @@ pub const Body = struct {
     look: u8 = 0,
     /// The side input is switched on.
     side: bool = false,
+    /// It was told that it plays for a file.
+    patient: bool = false,
     rate: f64 = 0,
     frames: u64 = 0,
     blocks: usize = 0,
@@ -194,7 +196,9 @@ var bodies: [64]Body = undefined;
 var made: usize = 0;
 /// How late the next ones are.
 pub var lateness: u32 = 0;
-pub fn reset() void {
+/// Every test begins with this, for it may be the first one of its process.
+pub fn reset() !void {
+    try install();
     made = 0;
     lateness = 0;
     Clap.made = 0;
@@ -228,7 +232,7 @@ pub const vst3_path = "/Library/Audio/Plug-Ins/VST3/Symbiosis fake.vst3";
 /// It would load from here too, but no file may ask for that.
 pub const outside = "/tmp/Symbiosis outside.vst3";
 /// Makes them known, once for each process.
-pub fn install() !void {
+fn install() !void {
     if (common.Bundle.find(clap_path) != null) return;
     try common.Bundle.keep(@ptrCast(&bodies), clap_path, &Clap.factory);
     try common.Bundle.keep(@ptrCast(&bodies), vst3_path, &Vst.factory);
@@ -487,12 +491,22 @@ const Clap = struct {
     const for_notes = clap.NotePorts{ .count = &noteCount, .get = &noteInfo };
     const for_timers = Host.Timers{ .ring = &ring };
     const for_latency = Host.Latency{ .get = &getLatency };
+    const for_render = Host.Render{ .hurries = &hurries, .set = &wait };
     const for_gui = clap.Gui{ .is_api_supported = &guiKnows, .get_preferred_api = undefined, .create = &guiCreate, .destroy = &guiDestroy, .set_scale = undefined, .get_size = &guiSize, .can_resize = &guiStretches, .get_resize_hints = undefined, .adjust_size = &guiAdjust, .set_size = &guiSet, .set_parent = &guiParent, .set_transient = undefined, .suggest_title = undefined, .show = &guiShow, .hide = &guiHide };
     fn extension(p: *const clap.Plugin, name: clap.String) callconv(.c) ?*const anyopaque {
         const b = of(p).body;
-        const list = .{ .{ "clap.params", &for_params }, .{ "clap.state", &for_state }, .{ "clap.audio-ports", &for_ports }, .{ "clap.note-ports", &for_notes }, .{ "clap.timer-support", &for_timers }, .{ "clap.latency", &for_latency }, .{ "clap.gui", &for_gui } };
+        const list = .{ .{ "clap.params", &for_params }, .{ "clap.state", &for_state }, .{ "clap.audio-ports", &for_ports }, .{ "clap.note-ports", &for_notes }, .{ "clap.timer-support", &for_timers }, .{ "clap.latency", &for_latency }, .{ "clap.render", &for_render }, .{ "clap.gui", &for_gui } };
         inline for (list) |e| if (std.mem.eql(u8, std.mem.span(name), e[0])) return if (b.kind == .player and comptime std.mem.eql(u8, e[0], "clap.audio-ports")) null else e[1];
         return null;
+    }
+    fn hurries(_: *const clap.Plugin) callconv(.c) bool {
+        return false;
+    }
+    fn wait(p: *const clap.Plugin, mode: i32) callconv(.c) bool {
+        const b = of(p).body;
+        b.want(b.stage == .made and mode == 1, "a strange way to render");
+        b.patient = mode == 1;
+        return true;
     }
     fn getLatency(p: *const clap.Plugin) callconv(.c) u32 {
         of(p).onAudio(false);
@@ -939,7 +953,8 @@ const Vst = struct {
     fn setup(o: *Object, s: *const vst.Setup) callconv(.c) Result {
         const v = Face("processor").of(o);
         const b = v.body.?;
-        b.want(b.stage == .made and s.mode == 0 and s.precision == 0 and s.max_frames == sig.block, "a strange setup");
+        b.want(b.stage == .made and (s.mode == 0 or s.mode == 2) and s.precision == 0 and s.max_frames == sig.block, "a strange setup");
+        b.patient = s.mode == 2;
         b.rate = s.rate;
         v.ready = true;
         return vst.ok;
@@ -954,6 +969,7 @@ const Vst = struct {
         const b = v.body.?;
         const n: usize = @intCast(x.frames);
         b.begin(n);
+        b.want(x.mode == @as(i32, if (b.patient) 2 else 0), "a block of another kind");
         const c = x.context.?;
         b.want(c.continuous == v.time, "time does not go on");
         v.time += @intCast(n);
@@ -1358,6 +1374,10 @@ const Unit = extern struct {
                 if (element == 1) b.side = u.feeds[1].run != null;
             },
             27 => u.host = @as(*const Calls, @ptrCast(@alignCast(data))).*,
+            37 => {
+                b.want(b.stage == .made and scope == 0, "a strange way to render");
+                b.patient = @as(*const u32, @ptrCast(@alignCast(data))).* == 1;
+            },
             else => return -10879,
         }
         return 0;

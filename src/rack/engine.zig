@@ -9,6 +9,7 @@ const Ring = @import("ring.zig").Ring;
 const Inlet = @import("inlet.zig");
 const Transport = @import("transport.zig");
 const Follower = @import("sync.zig");
+const Outlet = @import("outlet.zig");
 const Plan = Patch.Plan;
 const Engine = @This();
 const Atomic = std.atomic.Value;
@@ -66,6 +67,8 @@ preview: @import("preview.zig") = .{},
 /// Where a device writes what comes in from outside, if there is one. It is set
 /// before playback begins.
 inlet: ?*Inlet = null,
+/// Takes along what is played. See `attach`.
+outlet: Atomic(?*Outlet) = .init(null),
 /// The outbox was full, so what sounds outside is no longer known.
 lost: Atomic(bool) = .init(false),
 // Audio thread.
@@ -125,6 +128,20 @@ pub fn collect(e: *Engine) void {
     const seen = e.seen.load(.acquire);
     while (e.plans.items.len > 0 and e.plans.items[0].serial < seen) e.plans.orderedRemove(0).destroy();
 }
+/// From now on somebody takes along what is played, until `detach`.
+pub fn attach(e: *Engine, o: *Outlet) void {
+    std.debug.assert(e.outlet.load(.monotonic) == null);
+    e.outlet.store(o, .release);
+}
+/// Not the audio thread. While that one works on a buffer, it has the outlet to
+/// itself, and this waits for the rest of the buffer.
+pub fn detach(e: *Engine, o: *Outlet) void {
+    while (e.outlet.cmpxchgWeak(o, null, .acquire, .monotonic) != null) std.Thread.yield() catch {};
+}
+/// Audio thread: with the next block, a song that plays begins anew.
+pub fn rewind(e: *Engine) void {
+    e.running = false;
+}
 /// Main thread: the position in ticks, or null while stopped.
 pub fn where(e: *const Engine) ?f64 {
     const at: f64 = @bitCast(e.clock.load(.monotonic));
@@ -152,10 +169,12 @@ fn play(e: *Engine, out: []sig.Pair) void {
         e.quiet = 0;
     }
     @memset(out, sig.both(0));
+    const outlet = e.outlet.swap(null, .acquire);
+    defer if (outlet) |o| e.outlet.store(o, .release);
     const playing = e.transport.begin(e);
     const live = e.listen(out.len);
     const open = if (e.inlet) |x| x.begin(e.time, out.len) else false;
-    if (playing or live.len > 0 or open or e.turned()) e.quiet = 0;
+    if (playing or live.len > 0 or open or outlet != null or e.turned()) e.quiet = 0;
     const rests = e.quiet > patience;
     if (rests) if (e.plan) |p| p.rest();
     defer _ = e.frames.fetchAdd(out.len, .monotonic);
@@ -173,6 +192,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
         if (e.plan) |p| {
             p.run(&ctx, out[done..]);
             e.share(p, done);
+            if (outlet) |o| o.take(p, &ctx, out[done..][0..ctx.frames]);
         }
         if (ctx.playing) e.position += @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
     }

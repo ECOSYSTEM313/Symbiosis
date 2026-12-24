@@ -23,6 +23,8 @@ rate: f32,
 modules: std.ArrayList(*Module) = .empty,
 cables: std.ArrayList(Cable) = .empty,
 last_id: u32 = 0,
+/// Nobody waits for its sound, because it goes to a file.
+offline: bool = false,
 
 pub fn deinit(p: *Patch) void {
     for (p.modules.items) |m| m.release();
@@ -33,6 +35,7 @@ pub fn add(p: *Patch, kind: Module.Kind) !*Module {
     if (p.modules.items.len == max_modules) return error.TooManyModules;
     const m = try Module.create(p.alloc, kind, p.last_id + 1, p.rate);
     errdefer m.release();
+    m.offline = p.offline;
     try p.modules.append(p.alloc, m);
     p.last_id += 1;
     return m;

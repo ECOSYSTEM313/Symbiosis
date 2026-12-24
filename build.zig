@@ -78,7 +78,8 @@ pub fn build(b: *std.Build) void {
     }.f;
     share(b, sound, synth, 4);
     share(b, sound, drums, 4);
-    share(b, quick, app, 10);
+    // More parts than cores, so that nobody waits for the longest one.
+    share(b, quick, app, 24);
     const effects = b.step("test-fx", "Test the effects");
     share(b, effects, fx, 4);
     const circuits = b.step("test-analog", "Test the circuit models");

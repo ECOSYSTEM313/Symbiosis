@@ -149,7 +149,7 @@ pub fn make(alloc: std.mem.Allocator, factory: *Object, id: Id, desk: *Desk) !*V
     errdefer x.unlink();
     errdefer x.forget();
     try x.wire();
-    const setup = abi.Setup{ .max_frames = sig.block, .rate = desk.rate };
+    const setup = abi.Setup{ .mode = if (desk.offline) abi.offline else 0, .max_frames = sig.block, .rate = desk.rate };
     if (processor.call(7, fn (*Object, *const abi.Setup) callconv(.c) Result)(processor, &setup) != ok) return error.Plugin;
     x.start();
     return x;
@@ -393,6 +393,7 @@ pub fn run(x: *Vst3, frames: usize) bool {
         .tempo = tempo,
     };
     var data = abi.Process{
+        .mode = if (d.offline) abi.offline else 0,
         .frames = @intCast(frames),
         .input_count = @intCast(x.inputs.len),
         .output_count = @intCast(x.outputs.len),

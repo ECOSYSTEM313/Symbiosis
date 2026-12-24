@@ -45,7 +45,6 @@ const Rig = struct {
     playing: bool = true,
 
     fn init(format: Plugin.Format, kind: fake.Kind) !Rig {
-        try fake.install();
         const m = try Module.create(alloc, .plugin, 1, 48000);
         errdefer m.release();
         try m.state.plugin.load(m, &fake.entry(format, kind));
@@ -113,7 +112,7 @@ const Law = struct {
 };
 
 test "a plug-in of every format is found, starts, plays and ends by the rules" {
-    fake.reset();
+    try fake.reset();
     for (formats) |f| for (std.enums.values(fake.Kind)) |k| if (fake.exists(f, k)) {
         const e = fake.entry(f, k);
         if (f != .unit) {
@@ -157,8 +156,24 @@ test "a plug-in of every format is found, starts, plays and ends by the rules" {
         try expect(m.state.plugin.core == null and m.state.plugin.entry == null);
     }
 }
+test "a plug-in hears whether it plays for a file, and then it may take its time" {
+    try fake.reset();
+    for (formats) |f| for ([_]bool{ false, true }) |offline| {
+        const m = try Module.create(alloc, .plugin, 1, 48000);
+        defer m.release();
+        m.offline = offline;
+        try m.state.plugin.load(m, &fake.entry(f, .effect));
+        try equal(offline, fake.body(0).patient);
+        const in = try alloc.create(Module.Inputs);
+        defer alloc.destroy(in);
+        in.* = .{ .values = @splat(@splat(@splat(sig.both(0)))), .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 0, .rewired = false };
+        m.process(in, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0.04, .frames = 64 }, 0, 64);
+        try equal(1, fake.body(0).blocks);
+        try equal(null, fake.body(0).fault);
+    };
+}
 test "sound goes through a plug-in in time, at any length of a block" {
-    fake.reset();
+    try fake.reset();
     var random = std.Random.DefaultPrng.init(1);
     for (formats) |f| for ([_]fake.Kind{ .effect, .small }) |k| {
         var r = try Rig.init(f, k);
@@ -200,7 +215,7 @@ test "sound goes through a plug-in in time, at any length of a block" {
     };
 }
 test "notes reach a plug-in on their frames, and leave it the same way" {
-    fake.reset();
+    try fake.reset();
     var random = std.Random.DefaultPrng.init(2);
     const q = random.random();
     for (formats) |f| for ([_]fake.Kind{ .instrument, .player, .small }) |k| if (fake.exists(f, k)) {
@@ -271,7 +286,7 @@ test "notes reach a plug-in on their frames, and leave it the same way" {
 }
 test "wheels reach a plug-in in the way of its format, and rest when nobody holds them" {
     for (formats) |f| for ([_]fake.Kind{ .instrument, .player }) |kind| if (fake.exists(f, kind)) {
-        fake.reset();
+        try fake.reset();
         var r = try Rig.init(f, kind);
         {
             defer r.deinit();
@@ -337,7 +352,7 @@ test "wheels reach a plug-in in the way of its format, and rest when nobody hold
     };
 }
 test "whatever a plug-in plays, no key ends on its first frame or stays" {
-    fake.reset();
+    try fake.reset();
     const N = fake.Note;
     const on = struct {
         fn f(at: u64, pitch: u8) N {
@@ -422,7 +437,7 @@ test "whatever a plug-in plays, no key ends on its first frame or stays" {
     }
 }
 test "knobs turn the settings of a plug-in, and follow when it moves them itself" {
-    fake.reset();
+    try fake.reset();
     for (formats) |f| {
         var r = try Rig.init(f, .effect);
         defer r.deinit();
@@ -521,7 +536,7 @@ test "knobs turn the settings of a plug-in, and follow when it moves them itself
     }
 }
 test "a cable moves a setting of a plug-in, and the knob stays" {
-    fake.reset();
+    try fake.reset();
     for (formats) |f| {
         var r = try Rig.init(f, .effect);
         defer r.deinit();
@@ -542,7 +557,7 @@ test "a cable moves a setting of a plug-in, and the knob stays" {
     }
 }
 test "a plug-in starts again when it asks, and keys that are still down sound again" {
-    fake.reset();
+    try fake.reset();
     for ([_]Plugin.Format{ .clap, .vst3 }) |f| {
         var r = try Rig.init(f, .instrument);
         defer r.deinit();
@@ -621,7 +636,7 @@ test "a plug-in starts again when it asks, and keys that are still down sound ag
     try over();
 }
 test "a plug-in listens to its side while something is plugged in there" {
-    fake.reset();
+    try fake.reset();
     for (formats) |f| for ([_]fake.Kind{ .effect, .small }) |k| {
         var r = try Rig.init(f, k);
         defer r.deinit();
@@ -716,10 +731,10 @@ fn wait(r: *Rig, frames: usize, seed: u64) !void {
     try expect(n > frames + 300);
 }
 test "a plug-in says how late it is, and the sound itself waits for it" {
-    fake.reset();
+    try fake.reset();
     for (formats) |f| for ([_]fake.Kind{ .effect, .small }) |k| for ([_]u32{ 0, 1, 64, 100, 1000 }) |late| {
         errdefer std.debug.print("{t} {t} {d}\n", .{ f, k, late });
-        fake.reset();
+        try fake.reset();
         fake.lateness = late;
         var r = try Rig.init(f, k);
         defer r.deinit();
@@ -761,7 +776,7 @@ test "a plug-in says how late it is, and the sound itself waits for it" {
     };
     // Nothing comes out before anything went in.
     for (formats) |f| {
-        fake.reset();
+        try fake.reset();
         fake.lateness = 90;
         var r = try Rig.init(f, .effect);
         defer r.deinit();
@@ -775,7 +790,7 @@ test "a plug-in says how late it is, and the sound itself waits for it" {
     }
     // An instrument only has to say so.
     for (formats) |f| {
-        fake.reset();
+        try fake.reset();
         fake.lateness = 300;
         var r = try Rig.init(f, .instrument);
         defer r.deinit();
@@ -790,7 +805,7 @@ test "a plug-in says how late it is, and the sound itself waits for it" {
 }
 test "a plug-in inside a loop is a block later, and what comes after the loop knows" {
     for (formats) |f| {
-        fake.reset();
+        try fake.reset();
         fake.lateness = 100;
         var e = Engine{ .alloc = alloc, .rate = 48000 };
         defer e.deinit();
@@ -828,7 +843,7 @@ test "a plug-in inside a loop is a block later, and what comes after the loop kn
     }
 }
 test "a unit whose delay never settles plays on, and nobody waits for nonsense" {
-    fake.reset();
+    try fake.reset();
     var r = try Rig.init(.unit, .effect);
     defer r.deinit();
     for (0..50) |i| {
@@ -839,7 +854,7 @@ test "a unit whose delay never settles plays on, and nobody waits for nonsense" 
     try equal(50, r.b.blocks);
     try equal(0, r.m.late());
     for ([_]Plugin.Format{ .clap, .vst3 }) |f| {
-        fake.reset();
+        try fake.reset();
         fake.lateness = std.math.maxInt(u32);
         var x = try Rig.init(f, .effect);
         defer x.deinit();
@@ -851,7 +866,7 @@ test "a unit whose delay never settles plays on, and nobody waits for nonsense" 
 }
 test "the rack waits for a plug-in, and tells the next one which part of the song it hears" {
     for (formats) |f| {
-        fake.reset();
+        try fake.reset();
         errdefer std.debug.print("{t}\n", .{f});
         const s = try Session.create(alloc, 48000);
         defer s.destroy();
@@ -918,7 +933,7 @@ test "the rack waits for a plug-in, and tells the next one which part of the son
     }
 }
 test "in a loop a plug-in answers one block late, and plays no notes" {
-    fake.reset();
+    try fake.reset();
     for (formats) |f| {
         var r = try Rig.init(f, .effect);
         defer r.deinit();
@@ -972,7 +987,7 @@ test "in a loop a plug-in answers one block late, and plays no notes" {
     }
 }
 test "a plug-in saves both of its halves, and damaged states do no harm" {
-    fake.reset();
+    try fake.reset();
     var random = std.Random.DefaultPrng.init(4);
     const q = random.random();
     for ([_]Plugin.Format{ .clap, .vst3 }) |f| for ([_]fake.Kind{ .instrument, .effect }) |k| {
@@ -1018,8 +1033,7 @@ test "a plug-in saves both of its halves, and damaged states do no harm" {
     };
 }
 test "a project brings a plug-in back, but only from where plug-ins belong" {
-    fake.reset();
-    try fake.install();
+    try fake.reset();
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     for (formats) |f| {
@@ -1118,8 +1132,7 @@ fn chord(b: *fake.Body, out: []u8) []const u8 {
     return out[0..n];
 }
 test "a plug-in that plays notes stands on a track like any MIDI device" {
-    fake.reset();
-    try fake.install();
+    try fake.reset();
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     var room: [Session.longest]u32 = undefined;
@@ -1253,7 +1266,7 @@ test "a player that is missing lets the notes through, and an effect the sound" 
     try expect(out.count == 1 and !out.items[0].on and out.items[0].frame == 0);
 }
 test "a plug-in's window opens, changes its size and closes by the rules" {
-    fake.reset();
+    try fake.reset();
     const Seen = struct {
         got: ?common.Size = null,
         fn resize(o: *anyopaque, x: common.Size) void {
@@ -1313,7 +1326,7 @@ test "a plug-in's window opens, changes its size and closes by the rules" {
     try over();
 }
 test "a CLAP is called on the main thread when it asks, and its timer rings" {
-    fake.reset();
+    try fake.reset();
     var r = try Rig.init(.clap, .effect);
     defer r.deinit();
     r.run(64);
@@ -1329,8 +1342,7 @@ test "a CLAP is called on the main thread when it asks, and its timer rings" {
     try fair(r.b);
 }
 test "a plug-in plays on while the main thread turns, saves and restarts it" {
-    fake.reset();
-    try fake.install();
+    try fake.reset();
     for (formats) |f| {
         var e = Engine{ .alloc = alloc, .rate = 48000 };
         defer e.deinit();
@@ -1386,7 +1398,7 @@ test "a plug-in plays on while the main thread turns, saves and restarts it" {
     }
 }
 test "keys only reach a plug-in while it runs, however often it starts again" {
-    fake.reset();
+    try fake.reset();
     const Flag = std.atomic.Value(bool);
     for (formats) |f| {
         var r = try Rig.init(f, .small);

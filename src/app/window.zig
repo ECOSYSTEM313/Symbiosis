@@ -59,8 +59,12 @@ const Sheet = struct { surface: Obj, w: usize, h: usize };
 var guest: @import("ui/files.zig").File = .{ .path = "", .name = "" };
 /// Rings when a MIDI device turns something.
 var bell: ?Obj = null;
-/// Where the folders of the browser are remembered.
+/// Where the folders of the browser are remembered, and the one for exports.
 const folders_key = "SoundFolders";
+const exports_key = "ExportFolder";
+var exports: []u8 = &.{};
+/// Keeps the computer awake while an export is under way.
+var activity: ?Obj = null;
 
 pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audio, input: ?*Input, midi: ?*Midi, file: ?[]const u8) !void {
     io = system;
@@ -126,6 +130,9 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     s.recorder.io = system;
     s.recorder.folder = recordings;
     defer s.recorder.folder = "";
+    const chosen = call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(exports_key)});
+    exportTo(chosen orelse call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string("Music/Symbiosis/Exports")}));
+    defer alloc.free(exports);
     // Only the program itself knows how to look into plug-ins.
     var arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
@@ -196,7 +203,7 @@ fn menu(app: Obj) void {
     const line: Item = .{ .title = null };
     for ([_]Text{ "Symbiosis", "File", "Edit", "Create", "View", "Window" }, [_][]const Item{
         &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
-        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift } },
+        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce } },
         &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All Notes", .key = "a", .what = .all }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
         &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip } },
         &.{ .{ .title = "Grid or Rack", .key = "1", .what = .page }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
@@ -223,6 +230,10 @@ fn menu(app: Obj) void {
 }
 /// Leaves the run loop, so that the audio device is closed in order.
 fn leave() bool {
+    if (ui.exports.job) |j| {
+        const live = j.live();
+        if (ask(if (live) "Quit while a performance is recorded?" else "Quit before the export is finished?", if (live) "It ends here. What was played until now is kept." else "It ends here, and its files are not kept.", &.{ "Cancel", "Quit" }) == .first) return false;
+    }
     if (!settled()) return false;
     const app = call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{});
     call(void, app, "stop:", .{@as(?Obj, null)});
@@ -284,6 +295,7 @@ fn choose(panel: Obj, kinds: []const Text) ?[:0]u8 {
 fn rename(to: ?[:0]u8) void {
     if (path) |p| gpa.free(p);
     path = to;
+    ui.exports.song = if (to) |p| std.fs.path.stem(p) else "";
     const name = if (to) |p| string(p) else string("Symbiosis");
     call(void, window, "setTitle:", .{call(Obj, call(Obj, name, "lastPathComponent", .{}), "stringByDeletingPathExtension", .{})});
 }
@@ -311,6 +323,8 @@ fn write(to: []const u8) !void {
     saved = text;
 }
 fn begin(fresh: *Session) !void {
+    // The tracks that a performance is taken from are about to go.
+    Ui.Exports.part(ui);
     session.become(fresh) catch |e| {
         fresh.destroy();
         return e;
@@ -447,13 +461,55 @@ fn folders() void {
 fn addFolder(p: Obj) void {
     ui.browser.files.add(gpa, std.mem.span(call(Text, p, "UTF8String", .{}))) catch {};
 }
-/// Asks for a folder, and remembers it.
-fn chooseFolder() void {
+fn askFolder() ?Obj {
     const panel = call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{});
     call(void, panel, "setCanChooseDirectories:", .{true});
     call(void, panel, "setCanChooseFiles:", .{false});
-    if (call(isize, panel, "runModal", .{}) != 1) return;
-    const p = call(?Obj, call(?Obj, panel, "URL", .{}) orelse return, "path", .{}) orelse return;
+    call(void, panel, "setCanCreateDirectories:", .{true});
+    if (call(isize, panel, "runModal", .{}) != 1) return null;
+    return call(?Obj, call(?Obj, panel, "URL", .{}) orelse return null, "path", .{});
+}
+/// The folder that exports go to. It is made with the first of them.
+fn exportTo(p: Obj) void {
+    const own = gpa.dupe(u8, std.mem.span(call(Text, p, "UTF8String", .{}))) catch return;
+    gpa.free(exports);
+    exports = own;
+    ui.exports.folder = own;
+}
+fn chooseExports() void {
+    const p = askFolder() orelse return;
+    exportTo(p);
+    call(void, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "setObject:forKey:", .{ p, string(exports_key) });
+}
+/// Shows the newest file in the Finder, or the folder.
+fn reveal() void {
+    const space = call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{});
+    const file: ?Obj = if (ui.exports.made.items.len > 0) stringOf(ui.exports.made.items[0].file.path) else null;
+    if (file) |f| if (call(bool, space, "selectFile:inFileViewerRootedAtPath:", .{ f, string("") })) return;
+    if (!call(bool, space, "openFile:", .{stringOf(exports) orelse return})) ui.status = "There is no export in this folder yet.";
+}
+fn stringOf(text: []const u8) ?Obj {
+    const z = gpa.dupeSentinel(u8, text, 0) catch return null;
+    defer gpa.free(z);
+    return string(z);
+}
+/// An export does not mind that nobody touches the computer.
+fn stayAwake(on: bool) void {
+    if (on == (activity != null)) return;
+    const process = call(Obj, objc_getClass("NSProcessInfo"), "processInfo", .{});
+    if (activity) |a| {
+        activity = null;
+        call(void, process, "endActivity:", .{a});
+        call(void, a, "release", .{});
+    } else {
+        // Somebody asked for it, and waits for it.
+        const a = call(?Obj, process, "beginActivityWithOptions:reason:", .{ @as(u64, 0x00ffffff), string("Exporting audio") }) orelse return;
+        activity = call(Obj, a, "retain", .{});
+    }
+}
+/// Asks for a folder, and remembers it.
+fn chooseFolder() void {
+    const p = askFolder() orelse return;
     addFolder(p);
     const defaults = call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{});
     const all = call(Obj, objc_getClass("NSMutableArray"), "array", .{});
@@ -474,6 +530,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         ui.load = @max(now, ui.load * 0.97);
     }
     if (ui.tick(session)) awake = 3;
+    stayAwake(ui.exports.job != null);
     Editor.refresh(session);
     if (ui.asked) |id| {
         ui.asked = null;
@@ -486,13 +543,13 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         ui.wants = null;
         awake = 3;
         // What macOS counts as sound, and the raw blocks of the console.
-        if (what == .folder) chooseFolder() else if (choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ "public.audio", "brr" })) |name| {
+        if (what == .folder) chooseFolder() else if (what == .exports) chooseExports() else if (what == .reveal) reveal() else if (choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ "public.audio", "brr" })) |name| {
             defer gpa.free(name);
             ui.status = "";
             ui.receive(session, &.{name}, switch (what) {
                 .sample => |id| .{ .sampler = id },
                 .sound => |spot| .{ .cell = spot },
-                .folder => unreachable,
+                .folder, .exports, .reveal => unreachable,
             }) catch |e| complain("The sound was not loaded.", e);
             session.history.mark(session) catch {};
         }

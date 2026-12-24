@@ -8,14 +8,20 @@ const Project = @import("app/project.zig");
 const Greeting = @import("app/greeting.zig");
 const Ui = @import("app/ui.zig");
 const Plugins = @import("app/plugins.zig");
+const Bounce = @import("app/bounce.zig");
+const Writer = @import("app/writer.zig");
 const Module = @import("rack/module.zig");
 const Pair = @import("rack/signal.zig").Pair;
 
 const usage =
     \\Symbiosis [PROJECT.symbiosis]      open the window
-    \\Symbiosis render FILE.wav [BARS] [STYLE] [SEED]
-    \\Symbiosis render FILE.wav [BARS] PROJECT.symbiosis
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|rack] [clip|notes|devices|midi] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis render FILE [BARS] [STYLE] [SEED] [OPTION=VALUE ...]
+    \\Symbiosis render FILE [BARS] PROJECT.symbiosis [saved] [OPTION=VALUE ...]
+    \\                                   write a WAV, AIFF, FLAC or M4A by the name of the
+    \\                                   file. Without bars or options these are 8 bars, 2
+    \\                                   seconds more, and 16 bits. "saved" takes the
+    \\                                   options that the project was exported with.
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|rack] [clip|notes|devices|midi|export] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -35,18 +41,7 @@ pub fn main(init: std.process.Init) !void {
         }
     }.f;
     if (is(args[1], "render") and args.len > 2) {
-        const bars = if (args.len > 3) try std.fmt.parseInt(u32, args[3], 10) else 8;
-        const project = args.len > 4 and isProject(args[4]);
-        const s = if (project) try Project.load(init.io, alloc, 48000, args[4]) else try Session.create(alloc, 48000);
-        defer s.destroy();
-        if (!project) {
-            const slot = s.slot().?;
-            if (args.len > 4) slot.style = std.meta.stringToEnum(chrono.Flavor.Id, args[4]) orelse return error.UnknownStyle;
-            if (args.len > 5) slot.seed = try std.fmt.parseInt(u16, args[5], 10);
-            s.dress();
-            s.setLength(slot.clip.settings.steps());
-        }
-        try render(init, alloc, s, args[2], bars);
+        try render(init, alloc, args[2], args[3..]);
     } else if (is(args[1], "picture") and args.len > 2) {
         try picture(init, alloc, args[2], args[3..]);
     } else if (is(args[1], "save") and args.len > 2) {
@@ -61,11 +56,22 @@ pub fn main(init: std.process.Init) !void {
         try scan(init, alloc, args[2]);
     } else if (is(args[1], "device")) {
         try device(init, alloc, if (args.len > 2) try std.fmt.parseInt(u32, args[2], 10) else 3);
-    } else std.debug.print("{s}", .{usage});
+    } else try help(init);
+}
+/// What follows goes behind what somebody else has written into the same file.
+fn say(init: std.process.Init, buf: []u8) std.Io.File.Writer {
+    return std.Io.File.stdout().writerStreaming(init.io, buf);
+}
+fn help(init: std.process.Init) !void {
+    var buf: [4096]u8 = undefined;
+    var file = say(init, &buf);
+    try file.interface.print("{s}\nOptions of render:\n", .{usage});
+    try Bounce.Options.tell(&file.interface);
+    try file.interface.flush();
 }
 fn modules(init: std.process.Init) !void {
     var buf: [4096]u8 = undefined;
-    var file = std.Io.File.stdout().writer(init.io, &buf);
+    var file = say(init, &buf);
     const w = &file.interface;
     for (std.enums.values(Module.Kind)) |k| {
         const d = Module.describe(k);
@@ -92,7 +98,7 @@ extern fn _exit(code: c_int) noreturn;
 fn scan(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8) !void {
     const all = try Module.Plugin.look(alloc, path);
     var buf: [4096]u8 = undefined;
-    var file = std.Io.File.stdout().writer(init.io, &buf);
+    var file = say(init, &buf);
     try Plugins.tell(alloc, all, &file.interface);
     try file.interface.flush();
     // Everything is said. What plug-ins do when a program ends is not worth waiting for.
@@ -121,36 +127,58 @@ fn window(init: std.process.Init, alloc: std.mem.Allocator, path: ?[]const u8) !
     };
     try @import("app/window.zig").run(init.io, alloc, s, audio, if (audio != null) input else null, midi, path);
 }
-fn render(init: std.process.Init, alloc: std.mem.Allocator, s: *Session, path: []const u8, bars: u32) !void {
-    const tempo: f64 = @floatFromInt(s.engine.tempo.load(.monotonic));
-    const song: usize = @intFromFloat(@as(f64, @floatFromInt(bars)) * 240 / tempo * s.engine.rate);
-    // Two more seconds let the echoes fade.
-    const frames = song + 2 * @as(usize, @intFromFloat(s.engine.rate));
-    // What looks ahead comes out late, but the file begins with the song.
-    const late = s.engine.plans.getLast().late;
-    const all = try alloc.alloc(Pair, late + frames);
-    defer alloc.free(all);
-    const pairs = all[late..];
-    s.engine.playing.store(true, .release);
-    const parts = [_][]Pair{ all[0..song], all[song..] };
-    for (parts, [_]bool{ true, false }) |part, on| {
-        s.engine.playing.store(on, .release);
-        var i: usize = 0;
-        while (i < part.len) : (i += 512) {
-            s.engine.render(part[i..@min(part.len, i + 512)]);
-            // Plug-ins may want something from the main thread.
-            _ = s.collect();
+fn render(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, words: []const [:0]const u8) !void {
+    const project = for (words) |w| {
+        if (isProject(w)) break try Project.load(init.io, alloc, 48000, w);
+    } else null;
+    const s = project orelse try Session.create(alloc, 48000);
+    defer s.destroy();
+    var saved = false;
+    for (words) |w| saved = saved or project != null and std.mem.eql(u8, w, "saved");
+    if (!saved) {
+        s.bounce = .{};
+        for ([_][]const u8{ "bits=16", "tail=2", "dither=off", "tags=off" }) |w| std.debug.assert(s.bounce.read(w));
+    }
+    if (Writer.Format.of(path)) |f| std.debug.assert(s.bounce.set(.format, @backingInt(f)));
+    // Whoever says what is played does not mean the usual eight bars.
+    var bars: ?u32 = if (saved) null else 8;
+    var numbers: usize = 0;
+    for (words) |w| {
+        if (isProject(w) or saved and std.mem.eql(u8, w, "saved")) continue;
+        if (std.mem.findScalar(u8, w, '=') != null) {
+            if (!s.bounce.read(w)) {
+                try help(init);
+                std.debug.print("There is no {s}\n", .{w});
+                return error.UnknownOption;
+            }
+            if (numbers == 0 and (std.ascii.startsWithIgnoreCase(w, "bars=") or std.ascii.startsWithIgnoreCase(w, "what="))) bars = null;
+        } else if (std.fmt.parseInt(u16, w, 10)) |n| {
+            if (numbers == 0) bars = n else if (s.slot()) |x| x.seed = n;
+            numbers += 1;
+        } else |_| if (project == null) {
+            s.slot().?.style = std.meta.stringToEnum(chrono.Flavor.Id, w) orelse return error.UnknownStyle;
+        } else {
+            std.debug.print("Nobody knows what {s} means\n", .{w});
+            return error.UnknownOption;
         }
     }
-    const file = try alloc.alloc(u8, 44 + frames * 4);
-    defer alloc.free(file);
-    @memcpy(file[0..4], "RIFF");
-    @memcpy(file[8..16], "WAVEfmt ");
-    @memcpy(file[36..40], "data");
-    const rate: u32 = @intFromFloat(s.engine.rate);
-    for ([_][2]u32{ .{ 4, @intCast(file.len - 8) }, .{ 16, 16 }, .{ 20, 2 << 16 | 1 }, .{ 24, rate }, .{ 28, rate * 4 }, .{ 32, 16 << 16 | 4 }, .{ 40, @intCast(frames * 4) } }) |w| std.mem.writeInt(u32, file[w[0]..][0..4], w[1], .little);
-    for (pairs, 0..) |x, i| inline for (0..2) |ch| std.mem.writeInt(i16, file[44 + 4 * i + 2 * ch ..][0..2], @intFromFloat(@round(x[ch] * 32767)), .little);
-    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = path, .data = file });
+    if (s.bounce.what() == .live) {
+        std.debug.print("Live records what is played in the window. Here it is what=plays, scenes or clip.\n", .{});
+        return error.UnknownOption;
+    }
+    if (project == null) {
+        s.dress();
+        s.setLength(s.slot().?.clip.settings.steps());
+    }
+    const end = std.fs.path.extension(path);
+    const j = try Bounce.create(init.io, alloc, s, .{ .folder = std.fs.path.dirname(path) orelse "", .name = std.fs.path.stem(path), .end = if (end.len > 1) end[1..] else "", .over = true, .bars = bars });
+    defer j.destroy();
+    j.run();
+    if (j.trouble) |e| return e;
+    var buf: [1024]u8 = undefined;
+    var file = say(init, &buf);
+    for (j.made.items) |m| try file.interface.print("{s}, {d:.1} s, peak {d:.1} dB\n", .{ m.path, m.seconds, 20 * @log10(m.peak) });
+    try file.interface.flush();
 }
 fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, how: []const []const u8) !void {
     const s = for (how) |x| {
@@ -168,7 +196,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     defer ui.deinit(s);
     var beat: f64 = 0;
     for (how) |x| if (!isProject(x)) {
-        if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.view = v else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
+        if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.view = v else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
             ui.screen.resize(try std.fmt.parseInt(i32, x[0..k], 10), try std.fmt.parseInt(i32, x[k + 1 ..], 10));
         } else beat = try std.fmt.parseFloat(f64, x);
     };
@@ -211,6 +239,9 @@ test {
     _ = Midi;
     _ = Input;
     _ = @import("app/sound.zig");
+    _ = Writer;
+    _ = Bounce.Options;
+    _ = @import("app/bounce_tests.zig");
     _ = Plugins;
     _ = @import("app/session_tests.zig");
     _ = @import("app/recorder_tests.zig");

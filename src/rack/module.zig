@@ -512,6 +512,8 @@ slope: f32 = 0,
 wiring: u64 = 0,
 /// Main thread: the last plan that had this module.
 serial: u64 = 0,
+/// Fixed from the beginning: it plays for a file and not for loudspeakers.
+offline: bool = false,
 out: [max_out]Signal,
 /// The last frame of the block before, for cables that run backwards.
 tail: [max_out][sig.voices]Pair = @splat(@splat(both(0))),
@@ -802,7 +804,8 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         },
         .out => |*g| for (from..to) |i| {
             const x = finite(in.sum(0, i) * both(g.next(m.percent(0), m.rate)));
-            m.out[0].audio.data[0][i] = @max(both(-1), @min(both(1), x));
+            // Loudspeakers have an end. A file may be made quieter afterwards.
+            m.out[0].audio.data[0][i] = if (m.offline) x else @max(both(-1), @min(both(1), x));
         },
         .sh101 => |x| x.process(m, in, ctx, from, to),
         .vintage => |x| x.process(m, in, ctx, from, to),

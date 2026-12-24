@@ -5,6 +5,7 @@ const std = @import("std");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Label = @import("../rack/label.zig");
+const Options = @import("options.zig");
 const style = @import("ui/style.zig");
 const grid = @import("ui/grid.zig");
 const Remote = @This();
@@ -110,6 +111,9 @@ pub const Target = union(enum) {
     earlier,
     later,
     lane: u2,
+    /// Starts an export or ends it, and one of its choices by its number.
+    bounce,
+    option: u8,
     /// These go through the grid.
     left,
     right,
@@ -348,7 +352,8 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
             return if (s.strips.items[i].sort() == .audio) .onoff else null;
         },
         .scene => |i| return if (i < Session.scenes) .button else null,
-        .play, .record, .follow, .lane => return .onoff,
+        .option => |i| return if (i >= std.enums.values(Options.Id).len) null else if (Options.about(@fromBackingInt(@intCast(i))).values.len == 2) .onoff else .choice,
+        .play, .record, .follow, .lane, .bounce => return .onoff,
         .tempo => return .knob,
         else => return .button,
     }
@@ -384,6 +389,11 @@ pub fn current(s: *const Session, to: Target) f32 {
         .arm => |id| return if (stripOf(s, id)) |i| @floatFromInt(@intFromBool(s.strips.items[i].armed)) else 0,
         .play => return @floatFromInt(@intFromBool(s.engine.playing.load(.monotonic))),
         .record => return @floatFromInt(@intFromBool(s.recording())),
+        .bounce => return @floatFromInt(@intFromBool(s.bouncing)),
+        .option => |i| {
+            const id: Options.Id = @fromBackingInt(@intCast(i));
+            return @as(f32, @floatFromInt(s.bounce.picked.get(id))) / @as(f32, @floatFromInt(Options.about(id).values.len - 1));
+        },
         .follow => return @floatFromInt(@intFromBool(s.engine.follow.load(.monotonic))),
         .lane => |i| return if (s.slot()) |n| @floatFromInt(@intFromBool(n.clip.silent >> i & 1 == 0)) else 0,
         .tempo => return tempoShare(@floatFromInt(s.engine.tempo.load(.monotonic))),
@@ -400,12 +410,25 @@ pub fn put(s: *Session, to: Target, share: f32) void {
             if (Module.describe(m.kind).params[x.index].labels != null) s.balance();
         },
         .tempo => s.engine.tempo.store(tempoAt(share), .monotonic),
+        .option => |i| {
+            const id: Options.Id = @fromBackingInt(@intCast(i));
+            s.bounce.picked.set(id, optionAt(id, share));
+        },
         else => {},
     }
+}
+pub fn optionAt(id: Options.Id, share: f32) u8 {
+    return @intFromFloat(@round(std.math.clamp(share, 0, 1) * @as(f32, @floatFromInt(Options.about(id).values.len - 1))));
 }
 /// Turns a knob or a choice by some steps of an endless knob, or on to the next
 /// choice.
 pub fn turn(s: *Session, l: *Link, by: i32) void {
+    if (l.to == .option) {
+        const id: Options.Id = @fromBackingInt(@intCast(l.to.option));
+        const last: i32 = @intCast(Options.about(id).values.len - 1);
+        const v = @as(i32, s.bounce.picked.get(id)) + by;
+        return s.bounce.picked.set(id, @intCast(if (l.way == .toggle) @mod(v, last + 1) else std.math.clamp(v, 0, last)));
+    }
     const now = current(s, l.to);
     const n: f32 = @floatFromInt(by);
     const from = @min(l.low, l.high);

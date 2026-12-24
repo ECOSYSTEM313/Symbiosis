@@ -37,6 +37,8 @@ pub fn latency(frames: f64, rate: f64) u32 {
 /// What the module and the plug-in share while they play.
 pub const Desk = struct {
     rate: f64 = 48000,
+    /// It may take its time, because it plays for a file.
+    offline: bool = false,
     // Audio thread. Some units ask from threads of their own.
     beat: Atomic(f64) = .init(0),
     tempo: Atomic(f64) = .init(120),

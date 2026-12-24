@@ -17,10 +17,12 @@ const Patch = @import("../rack/patch.zig");
 const Drum = @import("../rack/drum.zig");
 const drums = @import("drums");
 const Plugin = Module.Plugin;
+const Options = @import("options.zig");
 const Remote = @import("remote.zig");
 const style = @import("ui/style.zig");
 const panel = @import("ui/panel.zig");
 pub const Ports = @import("ui/ports.zig");
+pub const Exports = @import("ui/bounce.zig");
 pub const Map = @import("ui/map.zig");
 pub const Browser = @import("ui/browser.zig");
 pub const grid = @import("ui/grid.zig");
@@ -33,7 +35,7 @@ const Area = style.Area;
 const Ui = @This();
 
 pub const View = enum { grid, rack };
-pub const Tab = enum { clip, devices, midi };
+pub const Tab = enum { clip, devices, midi, bounce };
 pub const Jack = struct { id: u32, output: bool, index: u8 };
 pub const Setting = struct { id: u32, index: usize };
 const Slot = struct { strip: usize, id: u32 };
@@ -66,6 +68,14 @@ pub const Action = union(enum) {
     unlink: Remote.Target,
     bound: Bound,
     way: Remote.Target,
+
+    /// Starts an export or ends it. Its choices, and what the files are called
+    /// and where they go.
+    bounce,
+    option: struct { id: Options.Id, by: i32 },
+    name_files,
+    export_folder,
+    reveal,
 
     search,
     forget,
@@ -197,10 +207,17 @@ pub const Target = union(enum) {
 /// A target, the place that lights up for it, and whether it takes this.
 const Goal = struct { to: Target, at: Area, fits: bool = true };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow };
+pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce };
 pub const Mods = struct { shift: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
-pub const Wish = union(enum) { sample: u32, sound: Session.Spot, folder };
+pub const Wish = union(enum) {
+    sample: u32,
+    sound: Session.Spot,
+    folder,
+    /// Where exports go, and that somebody wants to see them there.
+    exports,
+    reveal,
+};
 
 screen: Screen = .{},
 hits: [6000]Hit = undefined,
@@ -217,8 +234,8 @@ tab: Tab = .clip,
 /// The device view shows the master instead of the open track.
 master: bool = false,
 /// What Delete, Duplicate and Rename are about.
-focus: union(enum) { clip, track, device: u32, notes } = .clip,
-typing: union(enum) { none, search, track: usize, clip: Session.Spot } = .none,
+focus: union(enum) { clip, track, device: u32, notes, bounce } = .clip,
+typing: union(enum) { none, search, track: usize, clip: Session.Spot, bounce } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -256,6 +273,7 @@ wants: ?Wish = null,
 io: ?std.Io = null,
 midi: ?*Midi = null,
 ports: Ports = .{},
+exports: Exports = .{},
 map: Map = .{},
 input: ?*Input = null,
 work: Track.Lister = .{},
@@ -275,6 +293,7 @@ const fastest = Session.fastest;
 /// Before the session goes.
 pub fn deinit(ui: *Ui, s: *Session) void {
     ui.shelve(s, null);
+    ui.exports.deinit(s.engine.alloc);
     ui.screen.deinit();
     ui.browser.deinit(s.engine.alloc);
 }
@@ -295,6 +314,7 @@ pub fn reset(ui: *Ui) void {
     ui.work.known = null;
     ui.sight = .{};
     ui.map = .{};
+    ui.exports.known = null;
 }
 
 pub const Areas = struct { side: Area, main: Area, detail: Area, foot: Area };
@@ -332,7 +352,7 @@ pub fn button(ui: *Ui, x: i32, y: i32, w: i32, label: []const u8, color: u32, li
 pub fn small(ui: *Ui, x: i32, y: i32, w: i32, h: i32, label: []const u8, color: u32, lit: bool, action: Action) void {
     ui.plate(x, y, w, h, .small, label, color, lit, action);
 }
-fn plate(ui: *Ui, x: i32, y: i32, w: i32, h: i32, face: Screen.Face, label: []const u8, color: u32, lit: bool, action: Action) void {
+pub fn plate(ui: *Ui, x: i32, y: i32, w: i32, h: i32, face: Screen.Face, label: []const u8, color: u32, lit: bool, action: Action) void {
     const g = &ui.screen;
     g.rect(x, y, w, h, if (lit) color else style.panel);
     g.frame(x, y, w, h, color);
@@ -379,12 +399,19 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NoSource => "Choose what this track records: FROM, in its device view.",
             error.NoInput => if (ui.input) |x| (if (x.text().len > 0) x.text() else "The audio input is starting. Try again in a moment.") else "Nothing comes in from outside.",
             error.Recording => "This is still being recorded.",
+            error.NothingToExport => "There is nothing to export. Launch some clips, or choose scenes.",
+            error.Silent => "Nothing was heard, so there is no file.",
+            error.NoFolder => "Choose a folder for the files first.",
+            error.NoOutput => "No audio device plays, so there is nothing to record.",
+            error.SlowDisk => "The disk was too slow for a moment, so some of it is silent.",
             else => Project.explain(e),
         };
     };
 }
 /// The state after a gesture can be returned to.
 pub fn mark(ui: *Ui, s: *Session) void {
+    // Once the export is out of sight, the keys are about the grid again.
+    if (ui.focus == .bounce and !ui.exporting()) ui.focus = .clip;
     s.remote.prune(s);
     // Cables decide which lanes are heard.
     s.arm();
@@ -433,7 +460,11 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .keyboard => ui.perform(s, .keyboard),
         .midi => ui.perform(s, .midi),
         .view => |v| ui.visit(s, v),
-        .tab => |t| ui.tab = t,
+        .tab => |t| {
+            ui.low = true;
+            ui.tab = t;
+            if (t == .bounce) ui.focus = .bounce;
+        },
         .show_browser => ui.side = !ui.side,
         .show_detail => ui.low = !ui.low,
         .split => ui.drag = .{ .split = y },
@@ -467,6 +498,18 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             } else ui.turn(.{ .bound = b }, if (b.high) l.high else l.low, x, y, 180);
         },
         .way => |to| if (s.remote.find(to)) |l| Map.nextWay(s, l),
+
+        .bounce => {
+            ui.focus = .bounce;
+            Exports.press(ui, s);
+        },
+        .option => |o| Exports.turn(ui, s, o.id, o.by),
+        .name_files => {
+            ui.focus = .bounce;
+            ui.perform(s, .rename);
+        },
+        .export_folder => ui.wants = .exports,
+        .reveal => ui.wants = .reveal,
 
         .search => ui.typing = .search,
         .forget => {
@@ -788,7 +831,8 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
     };
     const carries = cargo == .clip or cargo == .track;
     if (ui.low and a.detail.has(x, y)) {
-        if (carries) return null;
+        // A finished file may only have slipped a little.
+        if (carries or ui.tab == .bounce) return null;
         const i = devices.strip(ui, s);
         if (ui.tab == .clip) return if (cargo == .file and !ui.master and s.strip().sort() == .audio) .{ .to = .{ .cell = s.open }, .at = clip.roll(ui, s) } else ui.onto(s, cargo, i);
         const role: Session.Item.Role = switch (cargo) {
@@ -1058,6 +1102,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         s.inputs = x.channels();
     }
     if (ui.browser.plugins.tick()) changed = true;
+    if (Exports.tick(ui, s)) changed = true;
     if (Recorder.follow(s)) {
         changed = true;
         ui.mark(s);
@@ -1126,6 +1171,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
             .clip => clip.wheel(ui, s, dx, dy),
             .devices => devices.scroll(ui, s, if (@abs(dx) > @abs(dy)) dx else dy),
             .midi => ui.ports.under += dy,
+            .bounce => ui.exports.under += dy,
         }
     }
     // What the mouse holds comes along.
@@ -1153,6 +1199,7 @@ fn finish(ui: *Ui, s: *Session, keep: bool) void {
         .clip => |spot| if (spot.strip < s.strips.items.len) if (s.at(spot)) |c| {
             c.name = ui.text;
         },
+        .bounce => s.bounce.name = ui.text,
     }
 }
 /// A key while something is typed. The others wait.
@@ -1197,7 +1244,9 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         '\t' => ui.perform(s, if (mods.shift) .tab else .page),
         // Backwards, as some systems write it.
         0x19 => ui.perform(s, .tab),
-        '\r', 3 => ui.say(s.press(s.open)),
+        '\r', 3 => if (!ui.exporting()) ui.say(s.press(s.open)) else if (ui.exports.job == null or ui.exports.job.?.live()) Exports.press(ui, s) else {
+            ui.status = "Esc or CANCEL ends the export.";
+        },
         ' ' => s.toggle(),
         'r', 'R' => ui.say(s.record()),
         'n', 'N' => s.newSeed(),
@@ -1211,6 +1260,11 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
                 Map.flip(ui);
                 return true;
             }
+            // A performance does not come back, so only its button ends it.
+            if (ui.exporting()) if (ui.exports.job) |j| if (!j.live()) {
+                j.stop();
+                return true;
+            };
             notes.none(s);
             if (ui.focus == .notes) ui.focus = .clip;
         },
@@ -1223,8 +1277,13 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
 /// In the piano roll the arrows move notes, with Shift by octaves. In the grid
 /// they go to another place.
 fn arrow(ui: *Ui, s: *Session, right: i32, below: i32, far: bool) void {
+    if (ui.exporting()) return Exports.walk(ui, s, right, below);
     if (ui.focus != .notes or !clip.rolls(ui, s)) return ui.step(s, right, below);
     notes.nudge(ui, s, right, if (far) -12 * below else -below);
+}
+/// The keys are about the export, because it was touched last.
+fn exporting(ui: *const Ui) bool {
+    return ui.focus == .bounce and ui.low and ui.tab == .bounce;
 }
 /// Lets a note key go.
 pub fn release(ui: *Ui, s: *Session, ch: u16) void {
@@ -1296,7 +1355,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
                 ui.shelve(s, s.twin(c) catch |e| return ui.say(e));
                 if (what == .cut) s.removeClip();
             },
-            .track, .device => ui.say(error.NoClipboard),
+            .track, .device, .bounce => ui.say(error.NoClipboard),
         },
         .paste => if (ui.shelf) |c| {
             ui.say(s.putClip(s.open, c));
@@ -1315,6 +1374,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             .clip => ui.say(s.copyClip()),
             .track => if (ui.master) ui.say(error.NoCopy) else ui.say(Project.copyTrack(alloc, s, s.open.strip)),
             .device => |id| ui.say(ui.copyDevice(s, id)),
+            .bounce => ui.say(error.NoCopy),
         },
         .delete => if (ui.map.on) {
             // Nothing on the screen goes by accident.
@@ -1327,8 +1387,12 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
                 ui.say(s.removeModule(id));
                 ui.focus = .track;
             },
+            .bounce => {},
         },
-        .rename => if ((ui.focus == .clip or ui.focus == .notes) and s.at(s.open) != null) {
+        .rename => if (ui.exporting()) {
+            ui.typing = .bounce;
+            ui.text = s.bounce.name;
+        } else if ((ui.focus == .clip or ui.focus == .notes) and s.at(s.open) != null) {
             ui.typing = .{ .clip = s.open };
             ui.text = s.at(s.open).?.name;
         } else if (!ui.master) {
@@ -1367,6 +1431,11 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             Map.flip(ui);
         },
         .follow => ui.follow(s),
+        .bounce => {
+            ui.low = true;
+            ui.tab = .bounce;
+            ui.focus = .bounce;
+        },
     }
 }
 /// The same effect or MIDI device once more, right behind it.
@@ -1458,10 +1527,11 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .clip => clip.draw(ui, s),
         .devices => devices.draw(ui, s),
         .midi => Ports.draw(ui),
+        .bounce => Exports.draw(ui, s),
     }
     g.rect(d.x, d.y, d.w, 25, style.panel);
     g.rect(d.x, d.y, d.w, 1, style.edge);
-    for ([_][]const u8{ "CLIP", "DEVICES", "MIDI" }, [_]i32{ 16, 82, 168 }, [_]i32{ 62, 82, 54 }, std.enums.values(Tab)) |label, x, w, t| ui.small(d.x + x, d.y + 4, w, 18, label, style.bright, ui.tab == t, .{ .tab = t });
+    for ([_][]const u8{ "CLIP", "DEVICES", "MIDI", "EXPORT" }, [_]i32{ 16, 82, 168, 226 }, [_]i32{ 62, 82, 54, 68 }, std.enums.values(Tab)) |label, x, w, t| ui.small(d.x + x, d.y + 4, w, 18, label, style.bright, ui.tab == t, .{ .tab = t });
     var buf: [Label.room + 8]u8 = undefined;
     var more: [Label.room + 40]u8 = undefined;
     var name: [32]u8 = undefined;
@@ -1470,9 +1540,9 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     const says = switch (ui.tab) {
         .clip => if (s.at(s.open)) |c| style.print(&more, "{s} · {d} · {s}", .{ track, s.open.scene + 1, grid.clipName(c, &name) }) else style.print(&more, "{s} · {d}", .{ track, s.open.scene + 1 }),
         .devices => track,
-        .midi => "",
+        .midi, .bounce => "",
     };
-    g.text(.body, d.x + 234, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.w - 290)));
+    g.text(.body, d.x + 306, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.w - 362)));
     if (ui.tab == .midi) Ports.takeover(ui);
     style.arrow(g, d.x + d.w - 20, d.y + 13, true, style.dim);
     ui.hit(d.x + d.w - 34, d.y, 34, 25, .show_detail);
@@ -1487,10 +1557,17 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
     ui.toggle(f.x + 8, f.y + 3, "BROWSER", ui.side, .show_browser);
     ui.toggle(f.x + 70, f.y + 3, "DETAIL", ui.low, .show_detail);
     const load = style.print(&buf, "audio {d:.1} %", .{ui.load * 100});
-    const right = f.x + f.w - 8 - Screen.measure(.small, load, 0);
+    var right = f.x + f.w - 8 - Screen.measure(.small, load, 0);
     g.text(.small, right, f.y + 3, style.dim, load);
+    var little: [32]u8 = undefined;
+    if (Exports.brief(ui, &little)) |x| {
+        const w = Screen.measure(.small, x, 0);
+        right -= w + 18;
+        g.text(.small, right, f.y + 3, if (ui.exports.job.?.live()) style.red else style.audio, x);
+        ui.hit(right - 6, f.y, w + 12, f.h, .{ .tab = .bounce });
+    }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         const st = &n.clip.settings;
         break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });
@@ -1540,6 +1617,7 @@ test {
     _ = @import("ui/map_tests.zig");
     _ = @import("ui/wheels_tests.zig");
     _ = @import("ui/files.zig");
+    _ = @import("ui/bounce_tests.zig");
     _ = style;
     _ = grid;
 }

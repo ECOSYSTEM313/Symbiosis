@@ -139,15 +139,16 @@ pub fn knob(ui: *Ui, x: i32, y: i32, name: []const u8, ink: u32, from: f32, valu
 pub fn choice(ui: *Ui, x: i32, y: i32, name: []const u8, word: []const u8) void {
     pick(ui, x, y, 2 * unit, name, word, style.bright);
 }
-fn pick(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, word: []const u8, ink: u32) void {
+pub fn pick(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, word: []const u8, ink: u32) void {
     const g = &ui.screen;
     const mid = x + @divTrunc(w, 2);
-    g.center(.small, mid, y + 7, style.dim, name, 0);
+    const around: u32 = if (ink == style.off) style.off else style.dim;
+    g.center(.small, mid, y + 7, around, name, 0);
     g.rect(x + 4, y + 17, w - 8, 22, style.deep);
     g.frame(x + 4, y + 17, w - 8, 22, style.edge);
     g.center(.small, mid, y + 28, ink, fit(word, style.small(w - 34)), 0);
-    g.center(.small, x + 10, y + 28, style.dim, "←", 0);
-    g.center(.small, x + w - 10, y + 28, style.dim, "→", 0);
+    g.center(.small, x + 10, y + 28, around, "←", 0);
+    g.center(.small, x + w - 10, y + 28, around, "→", 0);
 }
 pub fn shown(p: *const Module.Param, v: i32, buf: *[16]u8) []const u8 {
     if (p.digits == 0) return style.print(buf, "{d}", .{v});

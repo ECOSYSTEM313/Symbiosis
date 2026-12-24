@@ -67,6 +67,7 @@ const property = struct {
     const input = 23;
     const host = 27;
     const text = 33;
+    const offline = 37;
 };
 const scope = struct {
     const global = 0;
@@ -179,6 +180,7 @@ pub fn open(alloc: std.mem.Allocator, id: Id, desk: *Desk) !*Unit {
     if (x.ins > 0) try put(u, property.input, scope.input, &Callback{ .run = &feed, .context = x });
     // Not every unit asks where the song is.
     put(u, property.host, scope.global, &Host{ .context = x }) catch {};
+    if (desk.offline) put(u, property.offline, scope.global, &@as(u32, 1)) catch {};
     x.up = AudioUnitInitialize(u) == 0;
     if (!x.up) return error.Plugin;
     x.late = x.latency();

@@ -93,6 +93,21 @@ pub fn keep(from: *Sound, frames: usize) !*Sound {
     from.refs += 1;
     return s;
 }
+/// The same sound once more, for a rack that another thread plays. Nothing is
+/// read or worked out again.
+pub fn lend(from: *Sound) !*Sound {
+    const alloc = from.alloc;
+    const s = try alloc.create(Sound);
+    errdefer alloc.destroy(s);
+    const own = try alloc.dupe(u8, from.path);
+    errdefer alloc.free(own);
+    const outline = try alloc.dupe([2]i8, from.outline);
+    errdefer alloc.free(outline);
+    const onsets = try alloc.dupe(u32, from.onsets);
+    s.* = .{ .alloc = alloc, .path = own, .name = from.name, .rate = from.rate, .frames = from.frames, .outline = outline, .onsets = onsets, .tempo = from.tempo, .lender = from };
+    from.refs += 1;
+    return s;
+}
 fn edge(frames: []const Pair) [2]i8 {
     var lo: f32 = 0;
     var hi: f32 = 0;

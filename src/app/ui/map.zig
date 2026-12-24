@@ -10,6 +10,7 @@ const Midi = @import("../midi.zig");
 const Label = @import("../../rack/label.zig");
 const Module = @import("../../rack/module.zig");
 const Remote = Session.Remote;
+const Options = @import("../options.zig");
 const Target = Remote.Target;
 const Link = Remote.Link;
 const Call = Remote.Call;
@@ -66,6 +67,8 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
         .part => .part,
         .style => |by| if (by < 0) .earlier else .later,
         .voice => |i| .{ .lane = @intCast(i) },
+        .bounce => .bounce,
+        .option => |o| .{ .option = @backingInt(o.id) },
         else => return null,
     };
     return if (Remote.sortOf(s, to) == null) null else to;
@@ -103,6 +106,10 @@ pub fn visit(ui: *Ui, s: *Session, to: Target) void {
             if (ui.view == .grid) grid.reveal(ui, s);
         },
         .seed, .part, .earlier, .later, .lane => ui.tab = .clip,
+        .bounce, .option => {
+            ui.low = true;
+            ui.tab = .bounce;
+        },
         else => {},
     }
 }
@@ -252,9 +259,10 @@ fn turn(ui: *Ui, s: *Session, to: Target, want: bool) void {
         .record => ui.say(s.record()),
         .follow => ui.follow(s),
         .lane => |i| s.toggleLane(i),
+        .bounce => Ui.Exports.press(ui, s),
         .arm => |id| if (stripOf(s, id)) |i| ui.arm(s, i),
         .power => |id| if (s.patch.find(id)) |m| m.off.store(!want, .monotonic),
-        .setting => Remote.put(s, to, @floatFromInt(@intFromBool(want))),
+        .setting, .option => Remote.put(s, to, @floatFromInt(@intFromBool(want))),
         else => {},
     }
 }
@@ -325,6 +333,8 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .earlier => "Style before",
         .later => "Next style",
         .lane => |i| style.print(buf, "{s} on and off", .{chrono.Pattern.names[i]}),
+        .bounce => "Export or record",
+        .option => |i| Options.about(@fromBackingInt(@intCast(i))).name,
         .left => "Track to the left",
         .right => "Track to the right",
         .up => "Scene above",
@@ -342,6 +352,7 @@ pub fn placeOf(s: *const Session, to: Target, buf: *[96]u8) []const u8 {
         .stop, .arm => |id| if (stripOf(s, id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
         .seed, .part, .earlier, .later, .lane, .launch => "The open clip",
         .scene, .stop_all, .left, .right, .up, .down => "The grid",
+        .bounce, .option => "The export",
         else => "The song",
     };
 }
@@ -365,6 +376,10 @@ fn valueOf(s: *const Session, to: Target, share: f32, buf: *[16]u8) []const u8 {
             return if (Remote.fades(m, x.index)) style.decibels(v, buf) else panel.shown(p, v, buf);
         },
         .tempo => return style.print(buf, "{d}", .{Remote.tempoAt(share)}),
+        .option => |i| {
+            const id: Options.Id = @fromBackingInt(@intCast(i));
+            return Options.about(id).words[Remote.optionAt(id, share)];
+        },
         else => return "",
     }
 }

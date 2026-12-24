@@ -12,6 +12,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **Audio tracks** that follow the tempo, and that record from other tracks or from outside
 - **32 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3
+- **Export** of scenes, clips or a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
 
 ```sh
@@ -28,7 +29,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | --- | --- |
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
-| Below | The open **clip**, the **devices** of the open track, or the **MIDI** devices |
+| Below | The open **clip**, the **devices** of the open track, the **MIDI** devices, or the **export** |
 | Top | Play, record, the tempo and whose clock it follows, the lane that you play into, and the map mode. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
@@ -63,6 +64,7 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 | **⌘T**, **⇧⌘T**, **⌥⌘T**, **⇧⌘M** | A new audio track, MIDI track, return or clip |
 | **⌘F** | Search the browser |
 | **⌘3**, **⌘M** | The MIDI devices. Map mode |
+| **⇧⌘R** | The export. There, the arrows go through the choices and turn them, **Return** starts and **Esc** cancels |
 
 ## MIDI clips
 
@@ -294,6 +296,30 @@ Everybody records at the same time. Each track writes into the clip that it play
 - **TAKEOVER**, above the list of devices, is for knobs that are not where the screen says. **JUMP** goes there at once, **PICK UP** waits until the knob comes past, and **SCALE** brings both together on the way.
 - A key that is mapped no longer plays. While a device is not there, the same knob or key of another one does its work.
 
+## Export
+
+**EXPORT** in the lower part writes the song to sound files. A copy of the project plays for this as fast as the computer can, so you can play on and change things in the meantime. If you cancel, no files are left behind.
+
+| Choice | |
+| --- | --- |
+| **WHAT** | **What plays** now, **Scenes** one after the other, the **Open clip** alone, or **Live** |
+| **BARS** | With **Auto**, the longest clip decides. For scenes, this is the length of each one |
+| **TAIL** | What follows the last bar: some seconds, or **Till quiet**, for up to 20 seconds. A **Loop** goes round without a gap, because the echoes of its end are already at its beginning |
+| **FILES** | The **Master**, **Stems** with each track by itself, or **Both** |
+| **FORMAT**, **BITS**, **RATE** | WAV and AIFF with 16, 24 or 32 bits, FLAC and ALAC with 16 or 24, from 44.1 to 96 kHz. AAC goes up to 48 kHz |
+| **LEVEL** | Brings the loudest moment to 0, -1, -3 or -6 dB. All stems move by the same amount, so that they still fit together |
+| **DITHER** | Hides the steps of 16 bits behind a little noise |
+| **FADE IN**, **FADE OUT** | From 5 ms to 16 seconds |
+| **TAGS** | Puts the title, the tempo, the scenes as markers and the loop into the file, as far as its format has a place for them |
+
+- **Live** records whatever you play, turn and launch. It begins with the next bar. Press the button again and it ends with the bar, press it twice and it ends at once. It also ends after the chosen **BARS**, or when you stop the song.
+- **Stems** are what the tracks and returns send to the master, with their effects, levels and pans. Added up, they are the master before its own effects and level. Silent tracks get no file.
+- **NAME** comes from the project and from what is exported, until you type another one. Stems add the number of the track, its name and its clip, as in `Song 01 Bass - Riff.wav`, and get a folder of their own. No file is written over. The next one is called `Song 2.wav`.
+- **FOLDER** is `~/Music/Symbiosis/Exports` until you choose another one, and **SHOW** opens it in the Finder.
+- Finished files are listed at the right. A click plays one, and you can drag it onto a track.
+
+The project keeps the choices, and MIDI devices can turn them and press the button.
+
 ## From the command line
 
 `Symbiosis` stands for `zig-out/Symbiosis.app/Contents/MacOS/Symbiosis`, or for `zig build run --`.
@@ -301,8 +327,9 @@ Everybody records at the same time. Each track writes into the clip that it play
 | Command | What it does |
 | --- | --- |
 | `Symbiosis song.symbiosis` | Opens a project |
-| `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it. Instead of the devices it can show the `clip`, its `notes` or the `midi` devices |
+| `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
+| `Symbiosis render out.flac song.symbiosis what=scenes files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it. Instead of the devices it can show the `clip`, its `notes`, the `midi` devices or the `export` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
@@ -322,11 +349,12 @@ Everybody records at the same time. Each track writes into the clip that it play
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
 | [src/grain](src/grain) | Grain's voice engine |
-| [src/app](src/app) | The project and its files, recording, undo, audio and MIDI devices, the interface and the Mac window |
+| [src/app](src/app) | The project and its files, recording, export, undo, audio and MIDI devices, the interface and the Mac window |
 
 - **A patch compiles to a plan.** Editing cables never touches what is playing. The main thread compiles a new plan and the audio thread changes over at its next block.
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample. A plug-in in a loop adds 64 frames.
-- **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Recordings, MIDI out and rendered files stay in time with what you hear.
+- **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Recordings, exports and MIDI out stay in time with what you hear.
+- **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
 - **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them. Voices that nobody hears are skipped, and a pad only costs time while it sounds.
@@ -344,7 +372,8 @@ Everybody records at the same time. Each track writes into the clip that it play
 
 - There is no arrangement along a timeline, no track groups and no warp markers. Only the wheels, pedals and controllers of a MIDI clip can be automated, not the knobs. The song always starts from the beginning, unless it follows another device.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.
-- The song follows a MIDI clock, but neither Ableton Link nor MIDI time code. Its own tempo is a whole number.
+- The song follows a MIDI clock, but neither Ableton Link nor MIDI time code. Its own tempo is a whole number, and so is that of an export.
+- An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - MIDI tracks cannot choose where they send their notes. Every device with **NOTES** gets all of them.
 - Keyboards that bend each key by itself (MPE) bend all of them at once.
 - Effects work on all voices together, not on each alone.

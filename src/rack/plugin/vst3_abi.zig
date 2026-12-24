@@ -67,6 +67,8 @@ pub const ClassInfo2 = extern struct { basic: ClassInfo, flags: u32, categories:
 pub const BusInfo = extern struct { media: i32, direction: i32, channels: i32, name: Wide = @splat(0), kind: i32 = 0, flags: u32 = 1 };
 pub const Parameter = extern struct { id: u32, title: Wide = @splat(0), short: Wide = @splat(0), units: Wide = @splat(0), steps: i32, initial: f64, unit: i32 = 0, flags: i32 = 1 };
 pub const Rect = extern struct { left: i32 = 0, top: i32 = 0, right: i32, bottom: i32 };
+/// How a plug-in is used: 0 while somebody listens, and this for a file.
+pub const offline = 2;
 pub const Setup = extern struct { mode: i32 = 0, precision: i32 = 0, max_frames: i32, rate: f64 };
 pub const Audio = extern struct { channels: i32, silence: u64 = 0, buffers: [*]?[*]f32 };
 pub const Process = extern struct {

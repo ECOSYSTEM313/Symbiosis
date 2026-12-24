@@ -42,14 +42,14 @@ pub const Desk = struct {
         d.m.settle(.out, if (all) &out else out[0..1]);
         d.m.tell();
     }
-    fn tick(d: Desk) void {
+    pub fn tick(d: Desk) void {
         _ = d.t.ui.tick(d.t.s);
     }
-    fn say(d: Desk, port: u8, bytes: []const u8) void {
+    pub fn say(d: Desk, port: u8, bytes: []const u8) void {
         d.m.parse(port, Midi.now(), bytes);
         d.tick();
     }
-    fn link(d: Desk, to: Target, bytes: [2]u8, way: ?Remote.Way) !*Remote.Link {
+    pub fn link(d: Desk, to: Target, bytes: [2]u8, way: ?Remote.Way) !*Remote.Link {
         const c = Remote.Call.from(knobs, 0, .{ bytes[0], bytes[1], 1 }).?;
         const l = try d.t.s.remote.join(alloc, .{ .device = .from("Knobs"), .channel = c.channel, .kind = c.kind, .number = c.number }, to, Remote.sortOf(d.t.s, to).?);
         if (way) |w| l.way = w;

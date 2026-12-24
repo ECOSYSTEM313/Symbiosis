@@ -113,6 +113,10 @@ capture: bool = false,
 ports: [sig.devices]Label = @splat(.{}),
 /// What MIDI devices turn on the screen.
 remote: Remote = .{},
+/// What an export makes of this, and how.
+bounce: @import("options.zig") = .{},
+/// One is under way, for the lamps of the devices.
+bouncing: bool = false,
 /// What can be taken back.
 history: @import("history.zig") = .{},
 recorder: Recorder = .{},
@@ -257,7 +261,7 @@ pub fn become(s: *Session, other: *Session) !void {
     // Playback may still write what it records.
     s.recorder.leave();
     s.engine.tempo.store(other.engine.tempo.load(.monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "open", "last_clip", "capture", "snap", "out", "remote", "history", "scribe" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "open", "last_clip", "capture", "snap", "out", "remote", "bounce", "history", "scribe" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     other.destroy();
     s.arm();
 }
@@ -511,9 +515,16 @@ pub fn balance(s: *Session) void {
 /// What it says at the head of a track.
 pub fn title(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
     const x = &s.strips.items[i];
+    var own: [Label.room + 8]u8 = undefined;
+    const name = s.called(i, &own);
+    return (if (x.name.len > 0 or x.sort() == .back) std.fmt.bufPrint(buf, "{s}", .{name}) else std.fmt.bufPrint(buf, "{d} {s}", .{ i + 1, name })) catch "";
+}
+/// The same without the number.
+pub fn called(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
+    const x = &s.strips.items[i];
     if (x.name.len > 0) return std.fmt.bufPrint(buf, "{s}", .{x.name.text()}) catch "";
     if (x.sort() == .back) return std.fmt.bufPrint(buf, "{c} Return", .{'A' + x.send}) catch "";
-    if (x.sort() == .audio) return std.fmt.bufPrint(buf, "{d} Audio", .{i + 1}) catch "";
+    if (x.sort() == .audio) return "Audio";
     var room: [longest]u32 = undefined;
     const all = s.instrument(i, &room);
     // A patch is called after what makes its sound.
@@ -521,7 +532,7 @@ pub fn title(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
         const m = s.patch.find(id).?;
         if (all.len == 1 or Module.oscillates(m.kind)) break m.title();
     } else "MIDI";
-    return std.fmt.bufPrint(buf, "{d} {s}", .{ i + 1, name }) catch "";
+    return std.fmt.bufPrint(buf, "{s}", .{name}) catch "";
 }
 
 pub fn at(s: *const Session, spot: Spot) ?*Slot {
@@ -881,13 +892,20 @@ pub fn collect(s: *Session) bool {
         s.arm();
         changed = true;
     }
+    changed = s.tend() or changed;
+    return Scribe.collect(s) or changed;
+}
+/// Looks after the plug-ins. True if a knob has moved. This may happen while
+/// another thread launches the clips.
+pub fn tend(s: *Session) bool {
+    var changed = false;
     for (s.patch.modules.items) |m| if (m.kind == .plugin) {
         changed = m.state.plugin.watch(m) or changed;
     };
     // Something looks further ahead than before. Without memory, it stays as it
     // was until the next change.
     if (s.patch.lateness() != s.engine.lateness) s.engine.publish(&s.patch) catch {};
-    return Scribe.collect(s) or changed;
+    return changed;
 }
 /// Ticks since a clip began, or null while it does not play.
 pub fn progress(s: *const Session, spot: Spot) ?f64 {

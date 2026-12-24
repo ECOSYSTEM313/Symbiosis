@@ -273,6 +273,7 @@ fn alone(p: *const Plugin) bool {
 /// missing or does not start, and leaves the module as it was.
 pub fn load(p: *Plugin, m: *Module, e: *const Entry) !void {
     p.desk.rate = m.rate;
+    p.desk.offline = m.offline;
     const core: Core = switch (e.id) {
         .unit => |id| .{ .unit = try .open(p.alloc, id, &p.desk) },
         .clap => |id| .{ .clap = try .open(p.alloc, id, e.path, &p.desk) },
@@ -343,6 +344,20 @@ fn aside(p: *const Plugin) bool {
     return p.side != p.sided and switch (p.core orelse return false) {
         inline else => |x| x.sided(),
     };
+}
+/// Whoever plays for a file, between two blocks: gives it to the main thread if
+/// that wants it, and tells whether it is still away. So nothing is missed.
+pub fn leave(p: *Plugin) bool {
+    if (p.turn.load(.acquire) == .waits) p.yield();
+    return p.turn.load(.acquire) == .rests;
+}
+fn yield(p: *Plugin) void {
+    switch (p.core.?) {
+        inline else => |x| x.rest(),
+    }
+    p.awake = false;
+    p.late = p.plays;
+    p.turn.store(.rests, .release);
 }
 fn restart(p: *Plugin) void {
     p.sided = p.side;
@@ -652,13 +667,10 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
     const out = &d.output;
     d.notes.clear();
     defer p.keys.clear();
-    if (!p.awake or p.turn.load(.acquire) != .runs) {
-        if (p.turn.load(.monotonic) == .waits) {
-            switch (p.core.?) {
-                inline else => |x| x.rest(),
-            }
-            p.turn.store(.rests, .release);
-        }
+    const turn = p.turn.load(.acquire);
+    // For a file, only `leave` lets go of it.
+    if (!p.awake or turn != .runs and !(turn == .waits and d.offline)) {
+        if (turn == .waits) p.yield();
         p.awake = false;
         for (out) |*c| @memset(c[0..frames], 0);
         p.late = p.plays;

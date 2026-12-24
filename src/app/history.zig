@@ -26,6 +26,7 @@ const State = struct {
     strips: []Session.Strip,
     clips: [][Session.scenes]?*Kept,
     links: []Session.Remote.Link,
+    bounce: @FieldType(Session, "bounce"),
     tempo: u32,
     open: Session.Spot,
 };
@@ -108,6 +109,7 @@ fn keep(h: *const History, s: *const Session) !*State {
         to.* = k;
     };
     x.links = try a.dupe(Session.Remote.Link, s.remote.links.items);
+    x.bounce = s.bounce;
     x.tempo = s.engine.tempo.load(.monotonic);
     x.open = s.open;
     // Nothing can fail from here on.
@@ -148,7 +150,7 @@ fn alike(a: *const Session.Slot, b: *const Session.Slot) bool {
     }
 }
 fn same(x: *const State, s: *const Session) bool {
-    if (x.tempo != s.engine.tempo.load(.monotonic)) return false;
+    if (x.tempo != s.engine.tempo.load(.monotonic) or !x.bounce.same(&s.bounce)) return false;
     if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
     for (x.modules, s.patch.modules.items) |e, m| {
@@ -269,6 +271,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     };
     s.remote.links.clearRetainingCapacity();
     for (x.links) |*l| s.remote.links.appendAssumeCapacity(l.fresh());
+    s.bounce = x.bounce;
     s.engine.tempo.store(x.tempo, .monotonic);
     s.open = .{ .strip = @min(s.open.strip, s.strips.items.len - 1), .scene = s.open.scene };
     h.now = to;

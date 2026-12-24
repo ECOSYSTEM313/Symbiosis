@@ -1,0 +1,677 @@
+//! Exports the project as sound files. A copy of it plays as fast as the
+//! computer can, while the project itself goes on. What is played live is taken
+//! along as it sounds. Nobody knows how loud and how long a sound is before it is
+//! over, so it first goes to files of floats beside the place where it belongs,
+//! and what was asked for is made of those.
+//!
+//! One thread does the work. The main thread makes and frees the export, and
+//! looks after the plug-ins of the copy.
+const std = @import("std");
+const builtin = @import("builtin");
+const sig = @import("../rack/signal.zig");
+const Engine = @import("../rack/engine.zig");
+const Outlet = @import("../rack/outlet.zig");
+const Module = @import("../rack/module.zig");
+const Track = @import("../rack/track.zig");
+const Label = @import("../rack/label.zig");
+const Session = @import("session.zig");
+const Project = @import("project.zig");
+const Writer = @import("writer.zig");
+pub const Options = @import("options.zig");
+const Pair = sig.Pair;
+const Atomic = std.atomic.Value;
+const Bounce = @This();
+const never = std.math.maxInt(u64);
+
+/// It waits for a performance to begin, plays, or turns the sound into files.
+pub const State = enum(u8) { waits, plays, writes, done, failed, cancelled };
+/// How a performance ends: with the bar, or now. An export just stops now.
+pub const Wish = enum(u8) { none, bar, now };
+/// A finished file, and the highest value in it.
+pub const Made = struct { path: []const u8, seconds: f64, peak: f32 };
+/// A row of the grid, or the clips that play already, for so many ticks.
+pub const Part = struct { scene: ?usize, ticks: i64 };
+/// Where the files go and what they are called.
+pub const Place = struct {
+    folder: []const u8,
+    name: []const u8,
+    /// Without the dot. If it is empty, the format decides.
+    end: []const u8 = "",
+    /// Writes over what is there. Otherwise the names get a number.
+    over: bool = false,
+    /// The length of every part, whatever the project says.
+    bars: ?u32 = null,
+};
+/// One file: the master, or a track by itself.
+const Stream = struct {
+    name: []const u8,
+    stem: bool,
+    file: ?std.Io.File = null,
+    path: []const u8 = "",
+    frames: u64 = 0,
+    peak: f32 = 0,
+    /// What counts as silence after the song, and where the last sound above it
+    /// ends.
+    floor: f32 = 0,
+    loud: u64 = 0,
+};
+/// How loud it was, for the picture. All of it always fits in.
+pub const Outline = struct {
+    pub const room = 512;
+    pub const step = 256;
+    columns: [room]Atomic(u8) = @splat(.init(0)),
+    count: Atomic(u32) = .init(0),
+    /// Frames behind one column.
+    fold: Atomic(u32) = .init(step),
+    fn add(o: *Outline, at: u64, top: f32) void {
+        while (at / o.fold.load(.monotonic) >= room) o.halve();
+        const k: usize = @intCast(at / o.fold.load(.monotonic));
+        const v: u8 = @intFromFloat(@round(@min(1, top) * 255));
+        o.columns[k].store(@max(v, o.columns[k].load(.monotonic)), .monotonic);
+        if (k >= o.count.load(.monotonic)) o.count.store(@intCast(k + 1), .release);
+    }
+    fn halve(o: *Outline) void {
+        for (0..room) |k| o.columns[k].store(if (k < room / 2) @max(o.columns[2 * k].load(.monotonic), o.columns[2 * k + 1].load(.monotonic)) else 0, .monotonic);
+        o.count.store((o.count.load(.monotonic) + 1) / 2, .release);
+        o.fold.store(o.fold.load(.monotonic) * 2, .monotonic);
+    }
+};
+/// Below this there is nothing to hear.
+const silence = 1e-5;
+const buffer = 4096;
+/// The first bytes of a file of floats.
+const front = 94;
+
+io: std.Io,
+alloc: std.mem.Allocator,
+arena: std.heap.ArenaAllocator,
+how: Options,
+/// It plays for nobody else. Null if what sounds anyway is taken along.
+copy: ?*Session = null,
+engine: *Engine,
+outlet: Outlet,
+rings: []Pair = &.{},
+streams: []Stream = &.{},
+room: [Session.scenes]Part = undefined,
+parts: []const Part = &.{},
+place: Place,
+/// Several files have a folder of their own, which goes if nothing comes of it.
+several: bool,
+folder: []const u8 = "",
+own: bool = false,
+thread: ?std.Thread = null,
+/// So many frames are played at a time. Plug-ins may start again after any
+/// block.
+slice: usize = 512,
+/// Nobody else is there, so this thread looks after the plug-ins too.
+alone: bool = false,
+made: std.ArrayList(Made) = .empty,
+/// Why it has failed.
+trouble: ?anyerror = null,
+/// Frames that will be played, and that have been.
+planned: u64 = 1,
+played: u64 = 0,
+/// The file fades out over this many frames by itself.
+ending: u64 = 0,
+/// About how long the files will be, if anybody knows.
+expected: ?u64 = null,
+state: Atomic(State) = .init(.waits),
+wish: Atomic(Wish) = .init(.none),
+/// Thousandths of the work.
+share: Atomic(u32) = .init(0),
+outline: Outline = .{},
+frames: [buffer]Pair = undefined,
+
+/// What an export plays as the project is now, one part after the other. A
+/// performance has none, for nobody knows them.
+pub fn plan(s: *const Session, room: *[Session.scenes]Part, bars: ?u32) ![]const Part {
+    const o = &s.bounce;
+    const asked = @as(i64, bars orelse @intCast(o.get(.bars))) * Track.bar;
+    var n: usize = 0;
+    switch (o.what()) {
+        .live => return room[0..0],
+        .clip => if (s.at(s.open)) |c| if (!c.recording()) {
+            room[0] = .{ .scene = s.open.scene, .ticks = if (asked > 0) asked else c.length() };
+            n = 1;
+        },
+        .playing => for ([_]?usize{ null, s.open.scene }) |scene| if (longest(s, scene)) |ticks| {
+            room[0] = .{ .scene = scene, .ticks = if (asked > 0) asked else ticks };
+            n = 1;
+            break;
+        },
+        .scenes => {
+            const a: usize = @intCast(@min(o.get(.from), o.get(.to)) - 1);
+            const b: usize = @intCast(@max(o.get(.from), o.get(.to)));
+            for (a..b) |scene| if (longest(s, scene)) |ticks| {
+                room[n] = .{ .scene = scene, .ticks = if (asked > 0) asked else ticks };
+                n += 1;
+            };
+        },
+    }
+    return if (n == 0) error.NothingToExport else room[0..n];
+}
+/// The whole bars of the longest clip that is heard.
+fn longest(s: *const Session, scene: ?usize) ?i64 {
+    var most: i64 = 0;
+    for (s.strips.items) |*x| {
+        if (x.channel.get(2) + x.channel.get(4) > 0) continue;
+        const c = x.clips[scene orelse x.launched orelse continue] orelse continue;
+        if (!c.recording()) most = @max(most, c.length());
+    }
+    return if (most == 0) null else @divTrunc(most + Track.bar - 1, Track.bar) * Track.bar;
+}
+/// How many seconds the parts take, without what follows the last bar.
+pub fn long(s: *const Session, parts: []const Part) f64 {
+    var ticks: i64 = 0;
+    for (parts) |p| ticks += p.ticks;
+    return @as(f64, @floatFromInt(ticks)) / 960 * 60 / s.engine.speed();
+}
+
+/// Main thread. The files get their names from the project as it is now.
+pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !*Bounce {
+    const j = try alloc.create(Bounce);
+    errdefer alloc.destroy(j);
+    j.* = .{ .io = io, .alloc = alloc, .arena = .init(alloc), .how = s.bounce, .engine = &s.engine, .outlet = .{ .taps = &.{} }, .place = place, .several = s.bounce.files() != .master };
+    errdefer j.arena.deinit();
+    const a = j.arena.allocator();
+    j.parts = try plan(s, &j.room, place.bars);
+    j.place = .{ .folder = try a.dupe(u8, place.folder), .name = try clean(a, place.name, 160), .end = try a.dupe(u8, place.end), .over = place.over };
+    const what = j.how.what();
+    if (what != .live) {
+        j.copy = try Project.fork(alloc, s, @floatFromInt(j.how.rate()));
+        j.engine = &j.copy.?.engine;
+    }
+    errdefer if (j.copy) |c| c.destroy();
+    const from = j.copy orelse s;
+    if (what == .clip) {
+        from.stopAll();
+        // Whoever wants this clip wants to hear it.
+        for ([_]usize{ 2, 4 }) |k| from.strip().channel.set(k, 0);
+    }
+    const master = j.how.files() != .stems;
+    const count = @intFromBool(master) + if (j.several) from.strips.items.len else 0;
+    const streams = try a.alloc(Stream, count);
+    const taps = try a.alloc(Outlet.Tap, count);
+    // A disk may take a moment.
+    const each = if (what == .live) 4 * @as(usize, @intFromFloat(from.engine.rate)) else 1 << 15;
+    j.rings = try alloc.alloc(Pair, count * each);
+    errdefer alloc.free(j.rings);
+    @memset(j.rings, sig.both(0));
+    for (streams, taps, 0..) |*x, *t, k| {
+        const i: ?usize = if (!master) k else if (k > 0) k - 1 else null;
+        x.* = .{ .name = if (i) |n| try j.stemName(s, n) else j.place.name, .stem = i != null };
+        t.* = .{ .channel = if (i) |n| from.strips.items[n].channel else null, .ring = j.rings[k * each ..][0..each] };
+    }
+    j.streams = streams;
+    j.outlet = .{ .taps = taps, .bar = what == .live, .ticks = if (what == .live and j.how.get(.bars) > 0) @floatFromInt(j.how.get(.bars) * Track.bar) else null };
+    if (j.outlet.ticks) |ticks| j.expected = j.frameOf(@intFromFloat(ticks));
+    if (j.copy) |c| {
+        var ticks: i64 = 0;
+        for (j.parts) |p| ticks += p.ticks;
+        j.expected = j.frameOf(ticks) + j.tail();
+        try j.warm(c);
+    }
+    // Nothing can fail from here on.
+    for (taps) |*t| if (t.channel) |m| {
+        m.refs += 1;
+    };
+    return j;
+}
+/// Main thread. Ends the work first, whatever is left of it.
+pub fn destroy(j: *Bounce) void {
+    j.wish.store(.now, .monotonic);
+    if (j.thread) |t| t.join();
+    for (j.outlet.taps) |*t| if (t.channel) |m| m.release();
+    if (j.copy) |c| c.destroy();
+    j.alloc.free(j.rings);
+    j.arena.deinit();
+    j.alloc.destroy(j);
+}
+/// The song, the number of the track and what it is called, and its clip if only
+/// one plays and has a name of its own.
+fn stemName(j: *Bounce, s: *const Session, i: usize) ![]const u8 {
+    const a = j.arena.allocator();
+    const x = &s.strips.items[i];
+    var room: [Label.room + 8]u8 = undefined;
+    const track = s.called(i, &room);
+    const clip: ?*const Session.Slot = switch (j.how.what()) {
+        .live => null,
+        .clip => if (i == s.open.strip) s.at(s.open) else null,
+        else => if (j.parts.len > 1) null else if (j.parts[0].scene orelse x.launched) |scene| x.clips[scene] else null,
+    };
+    const name = if (clip) |c| (if (c.name.len > 0) c.name.text() else if (c.body == .sound) (if (c.body.sound.sound) |y| y.name.text() else "") else "") else "";
+    return clean(a, try std.fmt.allocPrint(a, "{s} {d:0>2} {s}{s}{s}", .{ cut(j.place.name, 100), i + 1, track, if (name.len > 0) " - " else "", name }), 220);
+}
+fn cut(text: []const u8, most: usize) []const u8 {
+    if (text.len <= most) return text;
+    var n = most;
+    // Not in the middle of a letter.
+    while (n > 0 and text[n] & 0xc0 == 0x80) n -= 1;
+    return std.mem.trimEnd(u8, text[0..n], " ");
+}
+/// What may stand in the name of a file, and not more than fits.
+fn clean(a: std.mem.Allocator, text: []const u8, most: usize) ![]const u8 {
+    const all = try a.dupe(u8, cut(std.mem.trim(u8, text, " "), most));
+    for (all) |*c| if (c.* == '/' or c.* == ':' or c.* < ' ') {
+        c.* = '-';
+    };
+    if (all.len == 0) return "Untitled";
+    // The Finder hides what begins with a dot.
+    if (all[0] == '.') all[0] = '_';
+    return all;
+}
+/// Some plug-ins start again as soon as they have been asked for a sound, or say
+/// only then how late they are. That should be over before the song begins.
+fn warm(j: *Bounce, c: *Session) !void {
+    const any = for (c.patch.modules.items) |m| {
+        if (m.kind == .plugin and m.state.plugin.core != null) break true;
+    } else false;
+    if (!any) return;
+    j.slice = sig.block;
+    for (0..50) |_| {
+        c.engine.render(j.frames[0..sig.block]);
+        _ = c.tend();
+        for (c.patch.modules.items) |m| if (m.kind == .plugin and m.state.plugin.leave()) {
+            _ = c.tend();
+        };
+    }
+}
+
+/// Main thread: the work begins, in a thread of its own.
+pub fn start(j: *Bounce) !void {
+    j.thread = try std.Thread.spawn(.{}, work, .{j});
+}
+/// Does all of it here and now. Not for a performance.
+pub fn run(j: *Bounce) void {
+    j.alone = true;
+    j.work();
+}
+/// Main thread, several times a second.
+pub fn tend(j: *Bounce) void {
+    if (j.copy) |c| _ = c.tend();
+}
+/// Main thread. A performance ends with the bar if it is under way, and at once
+/// if it is asked twice or stands still. An export stops, and nothing is left.
+pub fn stop(j: *Bounce) void {
+    const under_way = j.copy == null and j.outlet.runs.load(.acquire) and j.outlet.stopped.load(.acquire) == never;
+    j.wish.store(if (under_way and j.wish.load(.monotonic) == .none) .bar else .now, .monotonic);
+}
+/// Main thread. Ends a performance right here, and lets go of the rack. The files
+/// are still written.
+pub fn halt(j: *Bounce) void {
+    j.wish.store(.now, .monotonic);
+    while (switch (j.state.load(.acquire)) {
+        .waits, .plays => true,
+        else => false,
+    }) j.io.sleep(.fromMilliseconds(1), .awake) catch return;
+}
+/// The same, and waits for the files as well.
+pub fn settle(j: *Bounce) void {
+    j.halt();
+    while (!j.over()) j.io.sleep(.fromMilliseconds(1), .awake) catch return;
+}
+/// Whether the thread is through with it, and `made` and `trouble` can be read.
+pub fn over(j: *const Bounce) bool {
+    return switch (j.state.load(.acquire)) {
+        .waits, .plays, .writes => false,
+        .done, .failed, .cancelled => true,
+    };
+}
+pub fn live(j: *const Bounce) bool {
+    return j.how.what() == .live;
+}
+/// Seconds of the performance so far.
+pub fn time(j: *const Bounce) f64 {
+    return @as(f64, @floatFromInt(@min(j.outlet.count.load(.monotonic), j.outlet.end.load(.monotonic)))) / j.engine.rate;
+}
+
+fn work(j: *Bounce) void {
+    // Decaying echoes reach numbers so small that the processor slows down.
+    const before = if (builtin.cpu.arch == .aarch64) asm volatile ("mrs %[v], fpcr"
+        : [v] "=r" (-> u64),
+    ) else 0;
+    control(before | 1 << 24);
+    defer control(before);
+    j.state.store(if (j.whole()) .done else |e| blk: {
+        j.clear(e);
+        if (e == error.Cancelled) break :blk .cancelled;
+        j.trouble = e;
+        break :blk .failed;
+    }, .release);
+}
+fn control(v: u64) void {
+    if (builtin.cpu.arch == .aarch64) asm volatile ("msr fpcr, %[v]"
+        :
+        : [v] "r" (v),
+    );
+}
+fn whole(j: *Bounce) !void {
+    try j.open();
+    try j.finish(if (j.copy != null) try j.perform() else try j.follow());
+}
+/// Makes the files for the floats, and the folders that they are in.
+fn open(j: *Bounce) !void {
+    const dir = std.Io.Dir.cwd();
+    const a = j.arena.allocator();
+    if (j.place.folder.len > 0) try dir.createDirPath(j.io, j.place.folder);
+    j.folder = j.place.folder;
+    if (j.several) for (1..10_000) |i| {
+        const path = try j.join(j.place.folder, j.place.name, i, "", "");
+        j.own = if (dir.createDir(j.io, path, .default_dir)) true else |e| if (e != error.PathAlreadyExists) return e else if (j.place.over) false else continue;
+        j.folder = path;
+        break;
+    } else return error.PathAlreadyExists;
+    for (j.streams) |*x| {
+        for (1..10_000) |i| {
+            const path = try j.join(j.folder, x.name, i, ".unfinished", "wav");
+            x.file = dir.createFile(j.io, path, .{ .read = true, .exclusive = true }) catch |e| if (e == error.PathAlreadyExists) continue else return e;
+            x.path = path;
+            break;
+        } else return error.PathAlreadyExists;
+        try j.head(x);
+    }
+    try j.made.ensureTotalCapacity(a, j.streams.len);
+}
+/// The path of a file. From the second one on, a number tells them apart.
+fn join(j: *Bounce, folder: []const u8, name: []const u8, i: usize, more: []const u8, end: []const u8) ![]const u8 {
+    const a = j.arena.allocator();
+    const number = if (i > 1) try std.fmt.allocPrint(a, " {d}", .{i}) else "";
+    return std.fmt.allocPrint(a, "{s}{s}{s}{s}{s}{s}{s}", .{ folder, if (folder.len > 0) "/" else "", name, number, more, if (end.len > 0) "." else "", end });
+}
+/// What is there so far can always be played, whatever happens later.
+fn head(j: *Bounce, x: *const Stream) !void {
+    var buf: [front]u8 = undefined;
+    try x.file.?.writePositionalAll(j.io, Writer.header(&buf, @intFromFloat(j.engine.rate), 32, x.frames, 0, true), 0);
+}
+/// Takes away what nobody wants. A performance does not come back, so it stays.
+fn clear(j: *Bounce, why: anyerror) void {
+    const dir = std.Io.Dir.cwd();
+    const keeps = j.live() and why != error.Cancelled and why != error.Silent and j.state.load(.monotonic) != .waits;
+    for (j.streams) |*x| if (x.file) |f| {
+        f.close(j.io);
+        x.file = null;
+        if (!keeps) dir.deleteFile(j.io, x.path) catch {};
+    };
+    if (keeps) return;
+    for (j.made.items) |m| dir.deleteFile(j.io, m.path) catch {};
+    j.made.clearRetainingCapacity();
+    if (j.own) dir.deleteDir(j.io, j.folder) catch {};
+}
+
+/// The frame of the song at which so many ticks have passed.
+fn frameOf(j: *const Bounce, ticks: i64) u64 {
+    const tempo: f64 = @floatFromInt(j.engine.tempo.load(.monotonic));
+    return @intFromFloat(@as(f64, @floatFromInt(ticks)) / 16 / tempo * j.engine.rate);
+}
+/// Frames after the song. Till it is quiet, that is only a guess.
+fn tail(j: *const Bounce) u64 {
+    const seconds = j.how.get(.tail);
+    const rate: u64 = @intFromFloat(j.engine.rate);
+    return if (seconds == Options.quiet) 3 * rate else @as(u64, @intCast(@max(0, seconds))) * rate;
+}
+/// Plays the copy from its first bar to its end, and tells how many frames of
+/// that are wanted.
+fn perform(j: *Bounce) !u64 {
+    const e = j.engine;
+    const o = &j.outlet;
+    const rate: u64 = @intFromFloat(e.rate);
+    var ticks: i64 = 0;
+    for (j.parts) |p| ticks += p.ticks;
+    const song = j.frameOf(ticks);
+    if (song == 0) return error.NothingToExport;
+    const after = j.tail();
+    // Echoes from the end of a loop are heard at its beginning, so it goes round
+    // for a while before that.
+    const rounds = if (j.how.loops()) (8 * rate + song - 1) / song else 0;
+    j.planned = song * (rounds + 1) + after;
+    j.outline.fold.store(@intCast(Outline.step * (1 + (song + after) / (Outline.step * (Outline.room - 40)))), .monotonic);
+    e.attach(o);
+    defer e.detach(o);
+    j.state.store(.plays, .release);
+    j.put(0);
+    e.playing.store(true, .release);
+    for (0..rounds) |_| {
+        try j.playSong();
+        j.again();
+    }
+    o.begin();
+    try j.playSong();
+    if (j.how.get(.tail) == Options.quiet) {
+        e.playing.store(false, .release);
+        try j.drain(1);
+        j.hush();
+        while (true) {
+            if (j.ended(song)) |end| return end;
+            try j.play(j.slice);
+        }
+    }
+    // What looks ahead in a loop already sees its beginning.
+    if (rounds > 0) j.again() else e.playing.store(false, .release);
+    o.end.store(song + after, .release);
+    while (!o.over()) try j.play(j.slice);
+    try j.drain(1);
+    return song + after;
+}
+/// The next part waits for its bar. Before the first one, the song stands still.
+fn put(j: *Bounce, k: usize) void {
+    const c = j.copy.?;
+    const scene = j.parts[k].scene orelse return;
+    if (j.how.what() == .clip) c.launch(c.open) else c.launchScene(scene);
+}
+fn again(j: *Bounce) void {
+    j.put(0);
+    j.engine.rewind();
+}
+fn playSong(j: *Bounce) !void {
+    var ticks: i64 = 0;
+    var at: u64 = 0;
+    for (j.parts, 1..) |p, next| {
+        ticks += p.ticks;
+        // In the middle of the last bar, the next scene can only begin after it.
+        if (next < j.parts.len) {
+            try j.playTo(&at, j.frameOf(ticks - Track.bar / 2));
+            j.put(next);
+        }
+        try j.playTo(&at, j.frameOf(ticks));
+    }
+}
+fn playTo(j: *Bounce, at: *u64, to: u64) !void {
+    while (at.* < to) {
+        const n: usize = @intCast(@min(j.slice, to - at.*));
+        try j.play(n);
+        at.* += n;
+    }
+}
+fn play(j: *Bounce, n: usize) !void {
+    if (j.wish.load(.monotonic) == .now) return error.Cancelled;
+    j.engine.render(j.frames[0..n]);
+    if (j.alone) _ = j.copy.?.tend();
+    // One that starts again does so on the main thread, and the song waits.
+    for (j.copy.?.patch.modules.items) |m| if (m.kind == .plugin) while (m.state.plugin.leave()) {
+        if (j.wish.load(.monotonic) == .now) return error.Cancelled;
+        if (j.alone) _ = j.copy.?.tend() else try j.io.sleep(.fromMilliseconds(1), .awake);
+    };
+    try j.drain(1 << 14);
+    j.played += n;
+    j.share.store(@intCast(@min(900, j.played * 900 / j.planned)), .monotonic);
+}
+/// Moves what has come in to the files, as soon as there is enough of it.
+fn drain(j: *Bounce, least: usize) !void {
+    for (j.outlet.taps, j.streams) |*t, *x| {
+        if (t.given.load(.acquire) - x.frames < least) continue;
+        while (true) {
+            const some = t.next();
+            if (some.len == 0) break;
+            j.measure(x, some);
+            try x.file.?.writePositionalAll(j.io, std.mem.sliceAsBytes(some), front + 8 * x.frames);
+            x.frames += some.len;
+            t.drop(some.len);
+        }
+        if (j.copy == null) try j.head(x);
+    }
+}
+fn measure(j: *Bounce, x: *Stream, some: []Pair) void {
+    var i: usize = 0;
+    while (i < some.len) {
+        const at = x.frames + i;
+        const n: usize = @intCast(@min(some.len - i, Outline.step - at % Outline.step));
+        var top: f32 = 0;
+        for (some[i..][0..n], at + 1..) |*v, k| {
+            // Neither endless nor no number at all.
+            if (@reduce(.Or, v.* - v.* != sig.both(0))) v.* = sig.both(0);
+            const now = @reduce(.Max, @abs(v.*));
+            if (now > x.floor) x.loud = k;
+            top = @max(top, now);
+        }
+        x.peak = @max(x.peak, top);
+        j.outline.add(at, top);
+        i += n;
+    }
+}
+/// The song is over. From now on only what is louder than this counts.
+fn hush(j: *Bounce) void {
+    for (j.streams) |*x| x.floor = @max(silence, x.peak * 0.00025);
+}
+/// Where the sound has died away after the song has stopped at `at`, once it has.
+/// An echo may take a bar to come back. What never ends is faded out.
+fn ended(j: *Bounce, at: u64) ?u64 {
+    const rate = j.engine.rate;
+    const second: u64 = @intFromFloat(rate);
+    var heard: u64 = never;
+    var loud = at;
+    for (j.streams) |*x| {
+        heard = @min(heard, x.frames);
+        loud = @max(loud, x.loud);
+    }
+    const bar: u64 = @intFromFloat(240 / j.engine.speed() * rate);
+    if (heard >= loud + @max(5 * second / 2, bar)) {
+        const end = if (loud == at) at else loud + second / 2;
+        j.ending = @min(end - at, second / 2);
+        return end;
+    }
+    if (heard < at + 20 * second) return null;
+    j.ending = 3 * second;
+    return at + 20 * second;
+}
+
+/// Takes along what sounds, until somebody ends it, all bars are there, or the
+/// song has stopped and it is quiet.
+fn follow(j: *Bounce) !u64 {
+    const e = j.engine;
+    const o = &j.outlet;
+    e.attach(o);
+    defer e.detach(o);
+    var seen = e.frames.load(.monotonic);
+    var still: usize = 0;
+    var stopped: u64 = never;
+    while (true) {
+        try j.io.sleep(.fromMilliseconds(20), .awake);
+        const done = o.over();
+        try j.drain(if (done) 1 else 2048);
+        if (done) break;
+        const begun = o.runs.load(.acquire);
+        if (begun) j.state.store(.plays, .release);
+        const wish = j.wish.load(.monotonic);
+        if (!begun and wish != .none) return error.Cancelled;
+        const now = e.frames.load(.monotonic);
+        still = if (now == seen) still + 1 else 0;
+        seen = now;
+        if (still == 100) {
+            // Nobody asks for sound any more.
+            if (!begun) return error.NoOutput;
+            try j.drain(1);
+            var least: u64 = never;
+            for (j.streams) |*x| least = @min(least, x.frames);
+            o.end.store(least, .release);
+            break;
+        }
+        if (!begun or o.end.load(.monotonic) != never) continue;
+        if (wish == .bar) o.enough.store(true, .release);
+        const at = o.stopped.load(.acquire);
+        if (wish == .now) {
+            o.end.store(o.count.load(.acquire), .release);
+        } else if (at != never) {
+            if (j.how.get(.tail) != Options.quiet) {
+                o.end.store(at + j.tail(), .release);
+                continue;
+            }
+            if (at != stopped) j.hush();
+            stopped = at;
+            if (j.ended(at)) |end| o.end.store(end, .release);
+        } else stopped = never;
+    }
+    if (o.lost.load(.monotonic)) j.trouble = error.SlowDisk;
+    const end = o.end.load(.monotonic);
+    return if (end == 0) error.Cancelled else end;
+}
+
+/// Makes what was asked for of the first frames of every file.
+fn finish(j: *Bounce, total: u64) !void {
+    j.state.store(.writes, .release);
+    // One measure for the master, and one for all tracks, so that they still fit
+    // together.
+    var tops = [2]f32{ 0, 0 };
+    for (j.streams) |*x| tops[@intFromBool(x.stem)] = @max(tops[@intFromBool(x.stem)], x.peak);
+    if (@max(tops[0], tops[1]) < silence) return error.Silent;
+    const level = j.how.get(.level);
+    for (j.streams, 0..) |*x, i| {
+        // Nobody needs a file without sound.
+        if (x.peak >= silence) try j.convert(x, total, if (level == Options.same_level) 1 else std.math.pow(f32, 10, @as(f32, @floatFromInt(level)) / 20) / tops[@intFromBool(x.stem)], i);
+        x.file.?.close(j.io);
+        x.file = null;
+        std.Io.Dir.cwd().deleteFile(j.io, x.path) catch {};
+    }
+    j.share.store(1000, .monotonic);
+}
+fn convert(j: *Bounce, x: *const Stream, total: u64, gain: f32, i: usize) !void {
+    const dir = std.Io.Dir.cwd();
+    const format = j.how.format();
+    const end = if (j.place.end.len > 0) j.place.end else format.extension();
+    const rate: u32 = @intFromFloat(j.engine.rate);
+    var marks: std.ArrayList(Writer.Mark) = .empty;
+    const spec = Writer.Spec{ .format = format, .bits = j.how.bits(), .rate = rate, .frames = total, .dither = j.how.get(.dither) == 1, .tags = if (j.how.get(.tags) == 1) .{ .title = x.name, .tempo = j.engine.speed(), .beats = @as(f64, @floatFromInt(total)) / j.engine.rate * j.engine.speed() / 60, .loop = j.how.loops(), .marks = try j.places(&marks, total) } else null };
+    const path = try j.join(j.folder, x.name, 1, ".writing", end);
+    const w = try Writer.create(j.io, j.alloc, path, spec);
+    {
+        errdefer w.abandon();
+        const in: u64 = if (j.how.loops()) 0 else @as(u64, @intCast(j.how.get(.fade_in))) * rate / 1000;
+        const out: u64 = if (j.how.loops()) 0 else @as(u64, @intCast(j.how.get(.fade_out))) * rate / 1000;
+        var at: u64 = 0;
+        while (at < total) {
+            if (!j.live() and j.wish.load(.monotonic) == .now) return error.Cancelled;
+            const some = j.frames[0..@intCast(@min(buffer, total - at))];
+            const bytes = std.mem.sliceAsBytes(some);
+            if (try x.file.?.readPositionalAll(j.io, bytes, front + 8 * at) != bytes.len) return error.Unexpected;
+            for (some, at..) |*v, k| v.* *= sig.both(gain * ramp(k, in) * ramp(total - k, out) * ramp(total - k, j.ending));
+            try w.put(some);
+            at += some.len;
+            j.share.store(@intCast(900 + 100 * (i * total + at) / (j.streams.len * total)), .monotonic);
+        }
+    }
+    errdefer dir.deleteFile(j.io, path) catch {};
+    try w.finish();
+    for (1..10_000) |n| {
+        const to = try j.join(j.folder, x.name, n, "", end);
+        if (j.place.over) try dir.rename(path, dir, to, j.io) else dir.renamePreserve(path, dir, to, j.io) catch |e| if (e == error.PathAlreadyExists) continue else return e;
+        j.made.appendAssumeCapacity(.{ .path = to, .seconds = @as(f64, @floatFromInt(total)) / j.engine.rate, .peak = x.peak * gain });
+        return;
+    }
+    return error.PathAlreadyExists;
+}
+/// From silence to all of it, without an edge at either end.
+fn ramp(k: u64, n: u64) f32 {
+    if (k >= n) return 1;
+    return 0.5 - 0.5 * @cos(std.math.pi * @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(n)));
+}
+/// Where each scene begins, and where the last one ends.
+fn places(j: *Bounce, marks: *std.ArrayList(Writer.Mark), total: u64) ![]const Writer.Mark {
+    const a = j.arena.allocator();
+    var ticks: i64 = 0;
+    for (j.parts) |p| {
+        if (j.how.what() == .scenes) try marks.append(a, .{ .at = j.frameOf(ticks), .name = try std.fmt.allocPrint(a, "Scene {d}", .{p.scene.? + 1}) });
+        ticks += p.ticks;
+    }
+    const song = j.frameOf(ticks);
+    if (ticks > 0 and song < total) try marks.append(a, .{ .at = song, .name = "End" });
+    return marks.items;
+}
