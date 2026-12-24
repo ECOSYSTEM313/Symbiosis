@@ -107,7 +107,9 @@ pub fn seen(ui: *const Ui, s: *const Session) Which {
     }
     return .{ .knob = .{ .id = s.strip().channel.id } };
 }
+/// None without an open clip.
 pub fn sheet(ui: *const Ui, s: *const Session) ?editor.Sheet {
+    if (clipOf(s) == null) return null;
     return .of(s, seen(ui, s), clip.roll(ui, s));
 }
 

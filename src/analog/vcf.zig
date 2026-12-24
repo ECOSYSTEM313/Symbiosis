@@ -7,10 +7,10 @@ const w = @import("wide.zig");
 const Band = @import("decimate.zig").Band;
 const V = w.V;
 const all = w.all;
-const Four = [4]V;
+pub const Four = [4]V;
 /// Rounds of Newton's method at the most. Two or three are common.
 pub const most = 12;
-const close = 1e-4;
+pub const close = 1e-4;
 
 /// Everything that stays the same for one frame.
 pub const Control = struct {
@@ -25,7 +25,7 @@ pub const Control = struct {
 /// first one by the last. `q` is what a capacitor takes of what arrives, `lead`
 /// how much of a step hands itself on to the next, `back` what the last one's
 /// step takes from the first.
-fn solve(r: Four, q: Four, lead: Four, back: V) Four {
+pub fn solve(r: Four, q: Four, lead: Four, back: V) Four {
     var p: Four = undefined;
     var c: Four = undefined;
     p[0] = r[0] * q[0];
@@ -38,7 +38,7 @@ fn solve(r: Four, q: Four, lead: Four, back: V) Four {
     return .{ p[0] - c[0] * last, p[1] - c[1] * last, p[2] - c[2] * last, last };
 }
 /// Voltages on four capacitors.
-const Charges = struct {
+pub const Charges = struct {
     y: Four = @splat(@splat(0)),
     past: Four = @splat(@splat(0)),
     /// Plus what half a sample of the current adds.
@@ -46,13 +46,13 @@ const Charges = struct {
     rounds: usize = 0,
 
     /// The straight line through the last two samples is a good first guess.
-    fn guess(s: *const Charges) Four {
+    pub fn guess(s: *const Charges) Four {
         var y: Four = undefined;
         for (&y, s.y, s.past) |*a, b, c| a.* = b + (b - c);
         return y;
     }
     /// Takes a step, and tells whether that was the last one that matters.
-    fn move(s: *Charges, y: *Four, by: Four) bool {
+    pub fn move(s: *Charges, y: *Four, by: Four) bool {
         s.rounds += 1;
         var far: f32 = 0;
         for (y, by) |*a, b| {
@@ -61,7 +61,7 @@ const Charges = struct {
         }
         return far < close;
     }
-    fn keep(s: *Charges, y: *Four) void {
+    pub fn keep(s: *Charges, y: *Four) void {
         for (y, &s.y, &s.past, &s.held) |*new, *old, *before, *held| {
             // A voice that went wrong starts again.
             const good = @abs(new.*) < all(1e4);
@@ -381,23 +381,31 @@ pub const Sallen = struct {
 };
 
 /// A filter at twice the rate or more, and back. The knob for the drive says how
-/// far the sound goes into the circuit.
+/// far the sound goes into the circuit. Some give several sounds at once.
 pub fn Bank(comptime Core: type) type {
+    const outs = if (@hasDecl(Core, "outs")) Core.outs else 1;
     return struct {
         core: Core = .{},
         up: Band(V, 8, 0.0833) = .{},
         up2: Band(V, 4, 0.29) = .{},
-        down: Band(V, 8, 0.0833) = .{},
-        down2: Band(V, 4, 0.29) = .{},
+        down: [outs]Band(V, 8, 0.0833) = @splat(.{}),
+        down2: [outs]Band(V, 4, 0.29) = @splat(.{}),
         /// The tuning where the last frame ended.
         g: V = @splat(-1),
         const Self = @This();
+        const Out = if (outs == 1) V else [outs]V;
+        fn half(bands: anytype, a: Out, b: Out) Out {
+            if (outs == 1) return bands[0].tick(a, b);
+            var y: Out = undefined;
+            for (&y, bands, a, b) |*to, *band, p, q| to.* = band.tick(p, q);
+            return y;
+        }
         /// How often the inner rate goes into the outer one.
         pub fn over(rate: f32) usize {
             return if (rate < 64000) 2 else 1;
         }
         /// One frame. `hz` is the cutoff of each voice.
-        pub fn tick(b: *Self, x: V, hz: V, c: *const Control, times: usize) V {
+        pub fn tick(b: *Self, x: V, hz: V, c: *const Control, times: usize) Out {
             const goal = w.tune(@max(all(4), hz), c.rate) * all(Core.bend);
             if (b.g[0] < 0) b.g = goal;
             const from = b.g;
@@ -408,20 +416,20 @@ pub fn Bank(comptime Core: type) type {
                 2 => {
                     const in = b.up.up(x);
                     const one = b.core.tick(in[0], from + step, c);
-                    return b.down.tick(one, b.core.tick(in[1], goal, c));
+                    return half(&b.down, one, b.core.tick(in[1], goal, c));
                 },
                 else => {
-                    const half = b.up.up(x);
-                    var y: [2]V = undefined;
+                    const parts = b.up.up(x);
+                    var y: [2]Out = undefined;
                     var g = from;
-                    for (&y, half) |*out, h| {
+                    for (&y, parts) |*out, h| {
                         const in = b.up2.up(h);
                         g += step;
                         const one = b.core.tick(in[0], g, c);
                         g += step;
-                        out.* = b.down2.tick(one, b.core.tick(in[1], g, c));
+                        out.* = half(&b.down2, one, b.core.tick(in[1], g, c));
                     }
-                    return b.down.tick(y[0], y[1]);
+                    return half(&b.down, y[0], y[1]);
                 },
             }
         }

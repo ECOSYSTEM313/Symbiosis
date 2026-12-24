@@ -6,82 +6,23 @@ const c = @import("circuits.zig");
 const vcf = @import("vcf.zig");
 const small = @import("small.zig");
 const Vco = @import("vco.zig");
+const bench = @import("bench.zig");
 const V = w.V;
 const all = w.all;
 const tau = std.math.tau;
-
-fn near(want: f64, got: f64, off: f64) !void {
-    if (!(@abs(want - got) <= off)) {
-        std.debug.print("expected {d} within {d}, found {d}\n", .{ want, off, got });
-        return error.TooFar;
-    }
-}
-fn db(x: f64) f64 {
-    return 20 * std.math.log10(@max(x, 1e-15));
-}
-/// What a sound has of one frequency, as the peak of a sine. The window lets
-/// nothing through from beside it that is above -92 dB.
-fn strength(x: []const f32, cycles: f64) f64 {
-    var a: f64 = 0;
-    var b: f64 = 0;
-    var weight: f64 = 0;
-    for (x, 0..) |v, i| {
-        const t: f64 = @floatFromInt(i);
-        const u = tau * t / @as(f64, @floatFromInt(x.len));
-        const window = 0.35875 - 0.48829 * @cos(u) + 0.14128 * @cos(2 * u) - 0.01168 * @cos(3 * u);
-        a += v * window * @cos(tau * cycles * t);
-        b += v * window * @sin(tau * cycles * t);
-        weight += window;
-    }
-    return 2 * @sqrt(a * a + b * b) / weight;
-}
-
-/// How strong each multiple of rate / size is in a sound that repeats after
-/// `size` samples, as the peak of a sine.
-const size = 32768;
-const Spectrum = struct {
-    level: [size / 2]f64,
-    fn init(x: *const [size]f32) *Spectrum {
-        const S = struct {
-            var re: [size]f64 = undefined;
-            var im: [size]f64 = undefined;
-            var out: Spectrum = undefined;
-        };
-        for (x, 0..) |v, i| {
-            const to = @bitReverse(@as(u15, @intCast(i)));
-            S.re[to] = v;
-            S.im[to] = 0;
-        }
-        var half: usize = 1;
-        while (half < size) : (half *= 2) {
-            for (0..half) |k| {
-                const angle = -std.math.pi * @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(half));
-                const wr = @cos(angle);
-                const wi = @sin(angle);
-                var i = k;
-                while (i < size) : (i += 2 * half) {
-                    const j = i + half;
-                    const a = S.re[j] * wr - S.im[j] * wi;
-                    const b = S.re[j] * wi + S.im[j] * wr;
-                    S.re[j] = S.re[i] - a;
-                    S.im[j] = S.im[i] - b;
-                    S.re[i] += a;
-                    S.im[i] += b;
-                }
-            }
-        }
-        for (&S.out.level, S.re[0 .. size / 2], S.im[0 .. size / 2]) |*o, a, b| o.* = @sqrt(a * a + b * b) * 2 / size;
-        return &S.out;
-    }
-    /// The strongest thing up to 17 kHz that is no multiple of `step`.
-    fn between(s: *const Spectrum, step: usize) f64 {
-        var most: f64 = 0;
-        for (s.level[1 .. size * 17 / 48], 1..) |v, i| if (i % step != 0) {
-            most = @max(most, v);
-        };
-        return most;
-    }
-};
+const near = bench.near;
+const db = bench.db;
+const strength = bench.strength;
+const size = bench.size;
+const Spectrum = bench.Spectrum;
+const Complex = bench.Complex;
+const gain = bench.gain;
+const roots = bench.roots;
+const poly = bench.poly;
+const inner = bench.inner;
+const response = bench.response;
+const bent = bench.bent;
+const tones = bench.tones;
 
 test "the numbers for eight voices are close to the exact ones" {
     var x: f32 = -20;
@@ -242,6 +183,143 @@ test "one oscillator starts another one again" {
         try testing.expect(db(s.between(cycles / 2)) < -100);
     }
 }
+test "backwards the waves have the same partials" {
+    Vco.prepare();
+    const rate = 48000.0;
+    const x = try testing.allocator.create([2][4][size]f32);
+    defer testing.allocator.destroy(x);
+    const cycles = 902;
+    for (x, [_]f64{ 1, -1 }) |*waves, way| {
+        var o = Vco.init(1);
+        for (0..200) |_| _ = o.tick(&.{ .bend = 0.4 }, way * cycles / size, 0.3, null, rate);
+        for (0..size) |i| for (o.tick(&.{ .bend = 0.4 }, way * cycles / size, 0.3, null, rate), waves) |v, *to| {
+            to[i] = v;
+        };
+    }
+    for (&x[0], &x[1], std.enums.values(Vco.Wave)) |*a, *b, which| {
+        const step: usize = if (which == .sub) cycles / 2 else cycles;
+        const levels = try testing.allocator.dupe(f64, &Spectrum.init(a).level);
+        defer testing.allocator.free(levels);
+        const s = Spectrum.init(b);
+        var i = step;
+        while (i < size * 18 / 48) : (i += step) try near(levels[i], s.level[i], 2e-4);
+        try testing.expect(db(s.between(step)) < -80);
+    }
+}
+test "linear FM goes through zero, as the Bessel functions say" {
+    Vco.prepare();
+    // The pitch swings by four times itself to both sides.
+    const pitch = 1000;
+    const by = 373;
+    const deep = 4.0;
+    const x = try testing.allocator.create([2][size]f32);
+    defer testing.allocator.destroy(x);
+    var o = Vco.init(5);
+    for (0..size + 1000) |i| {
+        const swing = 1 + deep * @cos(tau * @as(f64, @floatFromInt((i * by) % size)) / size);
+        const y = o.tick(&.{}, pitch * swing / size, 0.5, null, 48000);
+        if (i >= 1000) {
+            x[0][i - 1000] = y[0];
+            x[1][i - 1000] = y[2];
+        }
+    }
+    const bessel = struct {
+        fn f(n: i32, z: f64) f64 {
+            var sum: f64 = 0;
+            for (0..2000) |i| {
+                const t = std.math.pi * (@as(f64, @floatFromInt(i)) + 0.5) / 2000;
+                sum += @cos(@as(f64, @floatFromInt(n)) * t - z * @sin(t));
+            }
+            return sum / 2000;
+        }
+    }.f;
+    for ([_]usize{ 0, 1 }) |wave| {
+        const s = Spectrum.init(&x[wave]);
+        const known = try testing.allocator.alloc(bool, size / 2);
+        defer testing.allocator.free(known);
+        @memset(known, false);
+        for (1..40) |k| {
+            const part = switch (wave) {
+                0 => 2 / (std.math.pi * @as(f64, @floatFromInt(k))),
+                else => if (k % 2 == 1) 8 / (std.math.pi * std.math.pi * @as(f64, @floatFromInt(k * k))) else 0,
+            };
+            const index = deep * pitch * @as(f64, @floatFromInt(k)) / by;
+            var n: i32 = -200;
+            while (n <= 200) : (n += 1) {
+                const at = @abs(@as(i32, @intCast(k)) * pitch + n * by);
+                if (at >= size * 17 / 48 or at == 0) continue;
+                // Lines that meet are left out.
+                if (known[at]) continue;
+                known[at] = true;
+                if (k > 3 or @abs(n) > 30) continue;
+                errdefer std.debug.print("wave {d}: partial {d}, side {d}\n", .{ wave, k, n });
+                try near(part * @abs(bessel(n, index)), s.level[at], 0.004);
+            }
+        }
+    }
+}
+test "soft sync only catches what is nearly there, and a triangle can turn around" {
+    Vco.prepare();
+    const rate = 48000.0;
+    const cycles = 226;
+    const master: f64 = @as(f64, cycles) / size;
+    const x = try testing.allocator.create([size]f32);
+    defer testing.allocator.destroy(x);
+    const Run = struct {
+        /// How strong the sound is at a multiple of its own pitch.
+        fn f(s: *const Vco.Setup, wave: Vco.Wave, times: f64, to: *[size]f32) void {
+            var o = Vco.init(9);
+            var phase: f64 = 0;
+            for (0..size + 20000) |i| {
+                phase += master;
+                var since: ?f64 = null;
+                if (phase >= 1) {
+                    phase -= 1;
+                    since = phase / master;
+                }
+                const y = o.tick(s, master * times, 0.5, since, rate);
+                if (i >= 20000) to[i - 20000] = y[@backingInt(wave)];
+            }
+        }
+    }.f;
+    // A little flat, it is pulled up to the octave, and sounds as if it were
+    // free. Much too flat, it is left alone.
+    Run(&.{ .model = .ramp, .sync = .soft }, .saw, 1.96, x);
+    try near(2.0 / std.math.pi, strength(x, master * 2), 0.03);
+    try testing.expect(db(Spectrum.init(x).between(cycles)) < -80);
+    Run(&.{ .model = .ramp, .sync = .soft }, .saw, 2.05, x);
+    try testing.expect(strength(x, master * 2) < 0.3 and strength(x, master * 2.05) > 0.4);
+    Run(&.{ .model = .ramp }, .saw, 2.05, x);
+    try testing.expect(strength(x, master * 2) > 0.6);
+    // Turned around, the triangle repeats every other time, which is a note an
+    // octave below, and it never jumps.
+    for ([_]f64{ 1.3, 2.7, 4.4 }) |times| {
+        Run(&.{ .sync = .turn }, .triangle, times, x);
+        const s = Spectrum.init(x);
+        try testing.expect(db(s.between(cycles / 2)) < -100 and db(s.between(cycles)) > -10);
+        var most: f32 = 0;
+        for (x[0 .. size - 1], x[1..]) |a, b| most = @max(most, @abs(b - a));
+        // Corners without high tones swing a little past.
+        try testing.expect(most < 5.2 * master * times);
+    }
+}
+test "a ramp that takes its time to fall back makes high notes flat" {
+    Vco.prepare();
+    const rate = 48000.0;
+    for ([_]f64{ 100, 8000 }) |hz| {
+        var o = Vco.init(2);
+        var turns: f64 = 0;
+        var last: f64 = o.phase;
+        const start = last;
+        for (0..96000) |_| {
+            _ = o.tick(&.{ .model = .ramp, .fall = 1e-6 }, hz / rate, 0.5, null, rate);
+            if (o.phase < last) turns += 1;
+            last = o.phase;
+        }
+        const got = (turns + last - start) / 2;
+        try near(1200 * std.math.log2(1 / (1 + hz * 1e-6)), 1200 * std.math.log2(got / hz), 0.05);
+    }
+}
 test "a pulse can have any width, and change it" {
     Vco.prepare();
     const rate = 48000.0;
@@ -271,56 +349,6 @@ test "a pulse can have any width, and change it" {
         try near(0, sum / 96000, 0.01);
     }
 }
-
-const Complex = std.math.Complex(f64);
-fn gain(z: Complex) f64 {
-    return z.magnitude();
-}
-/// The product of s + corner, for corners in radians per second.
-fn roots(s: Complex, list: []const f64) Complex {
-    var p = Complex.init(1, 0);
-    for (list) |x| p = p.mul(s.add(.init(x, 0)));
-    return p;
-}
-fn poly(s: Complex, factors: []const f64) Complex {
-    var p = Complex.init(0, 0);
-    for (factors) |x| p = p.mul(s).add(.init(x, 0));
-    return p;
-}
-const inner = 96000;
-/// The gain of a filter for eight quiet sines at once, one per voice.
-fn response(comptime Core: type, control: vcf.Control, cutoff: f64, hz: [w.lanes]f64) ![w.lanes]f64 {
-    var f = Core{};
-    const g = w.tune(all(@floatCast(cutoff)), control.rate) * all(Core.bend);
-    const n = 19200;
-    const skip = 10000;
-    var a: [w.lanes]f64 = @splat(0);
-    var b: [w.lanes]f64 = @splat(0);
-    var weight: f64 = 0;
-    for (0..skip + n) |i| {
-        const t: f64 = @floatFromInt(i);
-        var x: [w.lanes]f32 = undefined;
-        for (&x, hz) |*v, h| v.* = @floatCast(0.002 * @sin(tau * @mod(h * t / control.rate, 1)));
-        const y: [w.lanes]f32 = f.tick(x, g, &control);
-        if (i < skip) continue;
-        const u = tau * @as(f64, @floatFromInt(i - skip)) / n;
-        const window = 0.5 - 0.5 * @cos(u);
-        weight += window;
-        for (0..w.lanes) |k| {
-            const p = tau * @mod(hz[k] * t / control.rate, 1);
-            a[k] += y[k] * window * @cos(p);
-            b[k] += y[k] * window * @sin(p);
-        }
-    }
-    var out: [w.lanes]f64 = undefined;
-    for (&out, a, b) |*o, p, q| o.* = 2 * @sqrt(p * p + q * q) / weight / 0.002;
-    return out;
-}
-/// Where the trapezoidal rule puts a frequency, in terms of one at this cutoff.
-fn bent(hz: f64, cutoff: f64) f64 {
-    return @tan(std.math.pi * hz / inner) / @tan(std.math.pi * cutoff / inner);
-}
-const tones = [w.lanes]f64{ 40, 110, 300, 700, 1000, 1500, 3000, 6500 };
 
 test "four stages and a ladder have four equal poles" {
     for ([_]f64{ 400, 5000 }) |cutoff| for ([_]f32{ 0, 3.4 }) |k| {
@@ -403,51 +431,15 @@ test "without resonance nothing is lost, whatever the loudness" {
 }
 test "resonance begins to whistle where the circuits say, at the cutoff" {
     vcf.Sallen.prepare();
-    const Case = struct {
-        fn f(comptime Core: type, control: vcf.Control, from: f32, whistles: bool, up: f64) !void {
-            var core = Core{};
-            const cutoff = 1000.0;
-            const g = w.tune(all(cutoff), inner) * all(Core.bend);
-            var x: [8192]f32 = undefined;
-            const length = 40000;
-            const con = vcf.Control{ .k = control.k * all(from), .mode = control.mode, .rate = inner };
-            var first: f32 = 0;
-            for (0..length) |i| {
-                const kick: f32 = if (i < 20) 0.05 else 0;
-                const y = core.tick(all(kick), g, &con)[2];
-                if (i > 2000 and i < 5000) first = @max(first, @abs(y));
-                x[i % x.len] = y;
-            }
-            const last = std.mem.max(f32, &x);
-            if (!whistles) return testing.expect(last < first * 0.5);
-            try testing.expect(last > 0.02);
-            // Count where it goes up through nothing.
-            var n: f64 = 0;
-            var at: [2]f64 = undefined;
-            const start = length % x.len;
-            for (1..x.len) |i| {
-                const a = x[(start + i - 1) % x.len];
-                const b = x[(start + i) % x.len];
-                if (a < 0 and b >= 0) {
-                    const t = @as(f64, @floatFromInt(i)) - b / (b - a);
-                    if (n == 0) at[0] = t;
-                    at[1] = t;
-                    n += 1;
-                }
-            }
-            const hz = (n - 1) * inner / (at[1] - at[0]);
-            try near(up, 1200 * std.math.log2(hz / cutoff), 25);
-        }
-    }.f;
     for ([_]bool{ false, true }) |whistles| {
         const by: f32 = if (whistles) 1.04 else 0.96;
-        try Case(vcf.Stages, .{ .k = all(4), .rate = inner }, by, whistles, 0);
-        try Case(vcf.Ladder, .{ .k = all(4), .rate = inner }, by, whistles, 0);
+        try bench.whistle(vcf.Stages, .{ .k = all(4), .rate = inner }, by, whistles, 0);
+        try bench.whistle(vcf.Ladder, .{ .k = all(4), .rate = inner }, by, whistles, 0);
         // Its capacitors turn the phase, so it takes 19.7 instead of 17 here,
         // and whistles higher.
-        try Case(vcf.Diodes, .{ .k = all(19.7), .rate = inner }, by, whistles, 128);
-        try Case(vcf.Sallen, .{ .k = all(7.0 / 3.0), .mode = 0, .rate = inner }, by, whistles, 0);
-        try Case(vcf.Sallen, .{ .k = all(2), .mode = 2, .rate = inner }, by, whistles, 0);
+        try bench.whistle(vcf.Diodes, .{ .k = all(19.7), .rate = inner }, by, whistles, 128);
+        try bench.whistle(vcf.Sallen, .{ .k = all(7.0 / 3.0), .mode = 0, .rate = inner }, by, whistles, 0);
+        try bench.whistle(vcf.Sallen, .{ .k = all(2), .mode = 2, .rate = inner }, by, whistles, 0);
     }
 }
 

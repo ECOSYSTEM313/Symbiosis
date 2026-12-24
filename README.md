@@ -7,9 +7,9 @@ the DAW's next production, arrangement, performance, and workflow features.
 
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
-- **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments such as a circuit model of the SH-101
+- **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments modelled on the circuits of the SH-101 and of the Prophets
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
-- **Audio tracks** that follow the tempo, and that record from other tracks or from outside
+- **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **32 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3
@@ -62,6 +62,9 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 | **⌘Z**, **⇧⌘Z** | Undo and redo |
 | **A** or **⌘4** | The automation of the open clip. There, **1** to **4** choose a tool, **[ ]** another knob, **{ }** another device and **T** the mode. The arrows go along the lane and set corners, with **Shift** in larger steps |
 | **⇧⌘A** | All knobs go back to their clips |
+| **⇧R** or **⇧⌘E** | Record more [takes](#takes) of the open audio clip |
+| **T** on an audio clip | Its takes. The arrows choose a take and a section, **U** puts the one into the other, **1** to **9** do that by number, and **0** makes the section silent. **S** splits, **J** joins, **L** listens, **X** mutes and **F** keeps. **Shift** and an arrow move the beginning of the section. **T** or **Esc** goes back to the grid |
+| **⌥⌘E** | One new sound of what is heard of the takes |
 | **⌘X**, **⌘C**, **⌘V** | Clips, notes in the piano roll, and lanes in the automation |
 | **⌘D**, **⌘R**, **Delete** | Duplicate, rename or delete what you touched last: a clip, a track, a device or notes |
 | **⌘T**, **⇧⌘T**, **⌥⌘T**, **⇧⌘M** | A new audio track, MIDI track, return or clip |
@@ -96,7 +99,9 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 | Tones | In short grains that fit together, for voices and single instruments |
 | Texture | In larger grains that fall as they like, for pads and noise |
 
-**LOOP**, **REVERSE**, **GAIN DB**, **TRANSP** and **CENTS** belong to the clip. Drag the wave to begin elsewhere in the sound, and click **WHOLE SOUND** to make the clip as long as its sound. A project remembers where the files are. If one has moved, it looks beside the project.
+**LOOP**, **REVERSE**, **GAIN DB**, **TRANSP** and **CENTS** belong to the clip. Drag the wave to begin elsewhere in the sound, and click **WHOLE SOUND** to make the clip as long as its sound.
+
+A project remembers where the files are. If one has moved, it looks beside the project, also in a folder with the name of its old one. **File > Collect Sounds** copies all of them, with every take, into a folder beside the project, so that both can go to another computer.
 
 ### Recording
 
@@ -108,6 +113,21 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 Recordings are 32-bit WAV files in `~/Music/Symbiosis/Recordings`, up to twelve minutes long. They lie on the beat, because everything that comes late is made up for.
 
 **From outside** means the audio input chosen in the Sound settings of your Mac, and its first four channels. macOS asks whether Symbiosis may listen when you choose an input for the first time. That only works in `Symbiosis.app`, not from the command line. **MONITOR** lets you hear the input: never, always, or while the track is armed. Use headphones, or it may howl.
+
+### Takes
+
+Play or sing the same part several times, and keep the best of each.
+
+![Four takes of a clip, one below the other. The row above them shows which one is heard from where on](src/app/assets/takes.png)
+
+- **● TAKE** above an audio clip records into it, each time around another take, until you click **● END**. The newest whole take is heard, unless you have already put something together. What you break off becomes a take if it is at least a bar long, or half of the clip.
+- Every take has a lane. **Draw across a lane** and this take is heard there. A click gives it the whole section. The row above the lanes shows what is heard.
+- In that row, double-click to split a section, drag a seam to move it, and double-click a seam to take it away. They stay on sixteenths unless you hold **Shift**. **FADE MS** says how long two takes sound together at a seam.
+- At the left of a lane, **▶** plays this take alone, **M** mutes it, and **×** takes it away. The star keeps it when **TIDY** removes all takes that are not heard.
+- Hold **Option** and drag a take to slide it under the clip. The tempo knob also belongs to the chosen take.
+- **FLATTEN** makes one new sound of what is heard and gives it a clip of its own. The clip with the takes stays.
+
+Nothing here changes a recording, and the files stay on the disk even if you delete a take. A clip holds up to 64 takes and 256 sections. In the [map mode](#map-mode), a pedal can start the next takes, and pads can choose among them.
 
 ## Automation
 
@@ -155,8 +175,14 @@ The four buttons above the list say what the clips of a track do with the knobs,
 | SH-101 | A model of the circuits of the Roland SH-101: the CEM3340 oscillator, the mixer, the IR3109 filter, the envelope, the BA662 amplifier and the keys, in volts. **AGE** sets how far the parts have drifted |
 | Grain | A granular instrument with drums |
 | Wolf 16 | A 16-bit sampler. Each key plays the sound at its own pitch, and middle C plays it as it is. **VOICES** says how many notes sound at a time, up to eight. **PITCH** can also be **Fixed**, so that all keys sound the same |
-| Voices | Thirteen patches of single modules, one for each oscillator, for up to eight notes at a time. **CABLES** shows how they are made, and you can change everything |
+| Delphi | Two oscillators for each of eight notes, with the chips of the later Prophet-5. Poly-Mod lets the second one and an envelope bend the first |
+| Kestrel | One voice for basses and leads, with the parts of the Pro-One. Notes that overlap slide |
+| Redwood | Wide pads. Two voices for each key, two transistor oscillators whose waves never stand still, and the filter of the SEM |
+| Four Winds | A vector synth: four wavetables at the corners of a square, and a path that every note walks between them |
+| Voices | Sixteen patches of single modules, one for each oscillator, for up to eight notes at a time |
 | Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
+
+Delphi, Kestrel, Redwood, Four Winds and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything.
 
 ### Drums
 
@@ -266,7 +292,7 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 | Module | What it does |
 | --- | --- |
 | Clips | The clip's notes and the keys you play, on one jack for each lane and one for all. On an audio track, its sound |
-| Voices | Turns notes into pitch, gate and velocity, for up to eight voices with glide, and the wheels of a keyboard into **Mod** and **Press** |
+| Voices | Turns notes into pitch, gate and velocity, for up to eight voices, and the wheels of a keyboard into **Mod** and **Press**. **UNISON** gives several voices to each key, **DETUNE** and **Spread** move them apart in pitch and place. Glides take the same time for every step, or longer for larger ones |
 | Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
 | Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
 | Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
@@ -284,7 +310,17 @@ These follow what happens in the circuit instead of imitating its sound. The fil
 
 | Module | After |
 | --- | --- |
-| CEM3340 VCO | The Curtis chip in the SH-101, the Jupiter-6 and many others, with sync and a sub-oscillator |
+| CEM3340 VCO | The Curtis chip in the later Prophet-5, the Pro-One, the SH-101, the Jupiter-6 and many others, with a sub-oscillator |
+| SSM2030 VCO, SSM2040 VCF | The oscillator and the filter of the first Prophet-5 |
+| Discrete VCO | Transistors in place of a chip, as in the Prophet-6 and the OB-6. **SHAPE** glides from the triangle over the saw to the pulse |
+| CEM3320 VCF | The filter of the later Prophet-5, the Pro-One and the OB-Xa |
+| SEM VCF | Oberheim's filter, as in the SEM and the OB-6. **MORPH** goes from low pass over notch to high pass, and each of them has a jack |
+| CEM3394 | A whole voice on a chip, as in the Six-Trak: an oscillator, a filter that the oscillator can shake, and an amplifier |
+| CEM3310 envelope | A capacitor that charges and discharges. With **KEY** high notes are over sooner, and the jack **Time** hurries all of it |
+| CEM3360 VCA | An amplifier with pan, which follows its CV in a straight line or in decibels |
+| Poly-Mod | An envelope and an oscillator that bend the pitch, the pulse and the filter, for each voice on its own |
+| Vector mixer | Four sounds and a stick between them |
+| Vector path | Moves the stick with every note, along up to five points and around a loop |
 | Juno DCO | The digitally clocked oscillator of the Juno-6, -60 and -106 |
 | 303 VCO, 303 VCF | The TB-303's oscillator, and its ladder of diodes |
 | MS VCO, MS VCF | The oscillator of the MS-10 and MS-20, and both of their filters: the Korg-35 and the later one with OTAs |
@@ -293,7 +329,31 @@ These follow what happens in the circuit instead of imitating its sound. The fil
 | RC envelope, BA662 VCA | An envelope whose capacitor charges and discharges, and Roland's amplifier chip |
 | Noise + S&H, Ring mod | White and pink noise, and a held value. Four diodes |
 
-They are models of the circuits as published, not measurements of single instruments. The sources are Roland's service notes for the SH-101, Tim Stinchcombe's studies of the [diode ladder](https://www.timstinchcombe.co.uk/index.php?pge=diode) and of the [MS-20 filter](http://www.timstinchcombe.co.uk/synth/MS20_study.pdf), Thea Flowers on the [Juno's oscillator](https://blog.thea.codes/the-design-of-the-juno-dco/), and measurements of the [Juno-60's chorus](https://github.com/pendragon-andyh/Juno60).
+- **AGE** moves the parts of the eight voices a little apart, as in an instrument that was tuned a while ago. At 0 all voices are alike.
+- **SYNC** of the CEM3340 and of the Discrete VCO sets the oscillator back hard, softly or by turning it around. The SSM2030 knows the first two.
+- The jack **Lin FM** bends the pitch in cycles instead of octaves, even below zero, so that the note stays in tune.
+- The SSM2040 and the CEM3320 are low passes with 24, 18, 12 or 6 dB per octave, band passes or high passes. **BASS** gives back the low tones that resonance takes away.
+
+![Four Winds: the path of its stick at the left, with a light for each voice, and the vector mixer](src/app/assets/vector.png)
+
+Drag the stick of the Vector mixer, or the points of the Vector path. Both are two knobs, so clips and MIDI devices can move them as well. The lights show where the voices are.
+
+With these you can build:
+
+| Synthesizer | Modules |
+| --- | --- |
+| Prophet-5, the first ones | 2 × SSM2030 VCO, SSM2040 VCF, 2 × CEM3310 envelope, Poly-Mod |
+| Prophet-5, the later ones, and Pro-One | 2 × CEM3340 VCO, CEM3320 VCF, 2 × CEM3310 envelope, Poly-Mod. Delphi and Kestrel are patches of this kind |
+| Six-Trak, MAX, Split-8 | CEM3394, 2 × CEM3310 envelope |
+| Prophet VS | 4 × Wavetable osc, Vector mixer, Vector path, CEM3320 VCF with **BASS** in place of its CEM3379, CEM3360 VCA |
+| Prophet-6 | 2 × Discrete VCO, SSM2040 VCF |
+| OB-6 | 2 × Discrete VCO, SEM VCF. Redwood is a patch of this kind |
+| Trigon-6 | 3 × Discrete VCO, Ladder VCF |
+
+All of these are models of the circuits as published, not measurements of single instruments. The sources are
+
+- for Sequential and Oberheim, the data sheets of the [SSM2040](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2040.pdf), the [SSM2033](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2033.pdf), the [SSM2056](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2056.pdf) and the [V3320](https://akizukidenshi.com/goodsaffix/v3320.pdf), the [service manual of the Prophet-5](https://archive.org/stream/synthmanual-sequential-circuits-prophet-5-service-manual/sequentialcircuitsprophet-5servicemanual_djvu.txt), the [schematics of the SEM](https://archive.org/details/Oberheim_SEM_1A_Schematics), Electric Druid on the [CEM3320](https://electricdruid.net/cem3320-filter-designs/), and what MAME knows of the [CEM3310](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3310.cpp) and the [CEM3394](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3394.cpp)
+- for the others, Roland's service notes for the SH-101, Tim Stinchcombe's studies of the [diode ladder](https://www.timstinchcombe.co.uk/index.php?pge=diode) and of the [MS-20 filter](http://www.timstinchcombe.co.uk/synth/MS20_study.pdf), Thea Flowers on the [Juno's oscillator](https://blog.thea.codes/the-design-of-the-juno-dco/), and measurements of the [Juno-60's chorus](https://github.com/pendragon-andyh/Juno60)
 
 ## MIDI devices
 
@@ -386,7 +446,7 @@ The project keeps the choices, and MIDI devices can turn them and press the butt
 | --- | --- |
 | [src/rack](src/rack) | Signals, modules, the tracks, the patch and its compiled plan, plug-ins, and the engine shared with the audio thread |
 | [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710, and the parts of Spectre-Filter and Z1 |
-| [src/analog](src/analog) | The SH-101 and the vintage circuits |
+| [src/analog](src/analog) | The circuits: the SH-101, and the chips of Roland, Korg, Sequential and Oberheim |
 | [src/fx](src/fx) | The effects |
 | [src/midi](src/midi) | The MIDI effects |
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
@@ -424,7 +484,7 @@ The project keeps the choices, and MIDI devices can turn them and press the butt
 - Keyboards that bend each key by itself (MPE) bend all of them at once.
 - Effects work on all voices together, not on each alone.
 - The effects in the mixer begin after the last place where sounds meet, or after another kind of module.
-- The drum synths are heavier than the rest. One that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and a Wolf 16 with eight notes 4 percent.
+- A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent.
 - The Granular osc plays its built-in sound and cannot load a sample. The FM osc has one wave and one envelope for all ten operators.
 
 ## Licence

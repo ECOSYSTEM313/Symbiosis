@@ -43,7 +43,7 @@ fn forget(alloc: std.mem.Allocator, x: *State) void {
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
         k.refs -= 1;
         if (k.refs > 0) continue;
-        if (k.slot.body == .sound) if (k.slot.body.sound.sound) |s| s.release();
+        if (k.slot.body == .sound) k.slot.body.sound.comp.release();
         alloc.destroy(k);
     };
     x.arena.deinit();
@@ -114,9 +114,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     // Nothing can fail from here on.
     for (modules) |m| m.module.refs += 1;
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
-        if (k.refs == 1 and k.slot.body == .sound) if (k.slot.body.sound.sound) |y| {
-            y.refs += 1;
-        };
+        if (k.refs == 1 and k.slot.body == .sound) k.slot.body.sound.comp.hold();
     };
     return x;
 }
@@ -253,8 +251,10 @@ fn restore(h: *History, s: *Session, to: usize) !void {
                     // Playback has to see that it is another one.
                     .notes => |*c| c.clip.version = newer(old[0..had], k.slot.id(), c.clip.version),
                     .sound => |*c| {
-                        c.version = newer(old[0..had], k.slot.id(), c.version);
-                        if (c.sound) |y| y.refs += 1;
+                        // Unless only its takes are chosen in another way. Then it
+                        // finds out by itself what has changed.
+                        if (current(old[0..had], c.id) != c.version) c.version = newer(old[0..had], c.id, c.version);
+                        c.comp.hold();
                     },
                 }
                 break :blk slot;
@@ -298,10 +298,13 @@ fn find(s: *const Session, id: u32) ?*Session.Slot {
     };
     return null;
 }
-fn newer(old: []const Session.Strip, id: u32, version: u32) u32 {
+fn current(old: []const Session.Strip, id: u32) ?u32 {
     for (old) |*o| for (o.clips) |c| if (c) |slot| if (slot.id() == id) return switch (slot.body) {
-        .notes => |*n| @max(version, n.clip.version) + 1,
-        .sound => |*n| @max(version, n.version) + 1,
+        .notes => |*n| n.clip.version,
+        .sound => |*n| n.version,
     };
-    return version + 1;
+    return null;
+}
+fn newer(old: []const Session.Strip, id: u32, version: u32) u32 {
+    return @max(version, current(old, id) orelse 0) + 1;
 }

@@ -1,14 +1,17 @@
 //! Records on the audio tracks. The audio thread fills the frames of a new sound
-//! from the next bar on. This gives it memory ahead of time, draws the outline,
-//! writes a file along with it, and makes the clip once it is over. Main thread
-//! only.
+//! from the next bar on, or from the next time around a clip that is there
+//! already. This gives it memory ahead of time, draws the outline, writes a file
+//! along with it, and once it is over makes a clip of it, or more takes for the
+//! one that is there. Main thread only.
 const std = @import("std");
 const Session = @import("session.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const Label = @import("../rack/label.zig");
+const Pair = @import("../rack/signal.zig").Pair;
 const Tape = Module.Tape;
+const Comp = Tape.Comp;
 const Sound = Tape.Sound;
 const Recorder = @This();
 
@@ -16,18 +19,22 @@ const Recorder = @This();
 /// only stays in memory.
 io: ?std.Io = null,
 folder: []const u8 = "",
-takes: std.ArrayList(Take) = .empty,
+reels: std.ArrayList(Reel) = .empty,
 /// Why a file could not be written, until somebody has said so.
 trouble: ?anyerror = null,
 /// The rack and the delay of the audio input that the tracks know of.
 known: struct { u64, u32 } = .{ 0, 0 },
 
-const Take = struct {
+const Reel = struct {
     /// The track, and the number of the clip.
     module: *Module,
     id: u32,
     sound: *Sound,
     file: ?std.Io.File,
+    /// If more takes are recorded into a clip that is there already: the
+    /// sixteenths of each, and the tempo when it began.
+    rounds: u16 = 0,
+    tempo: u32 = 0,
     /// Frames that have memory, and those that are in the outline and the file.
     ready: usize = 0,
     done: usize = 0,
@@ -175,48 +182,87 @@ fn outside(s: *const Session, id: u32) bool {
 
 /// Records into an empty place of an audio track, from the next bar on.
 pub fn start(s: *Session, spot: Session.Spot) !void {
-    const r = &s.recorder;
     const alloc = s.engine.alloc;
     const x = &s.strips.items[spot.strip];
-    if (x.sort() != .audio) return error.NeedsAudio;
-    switch (source(s, spot.strip)) {
-        .none => return error.NoSource,
-        // Silence would be all there is to record.
-        .input => if (s.engine.inlet == null or s.engine.inlet.?.delay.load(.acquire) == 0) return error.NoInput,
-        else => {},
-    }
+    const k = try load(s, spot.strip, "take");
+    errdefer s.recorder.unload();
     std.debug.assert(x.clips[spot.scene] == null);
-    try r.takes.ensureUnusedCapacity(alloc, 1);
-    var buf: [Label.room + 8]u8 = undefined;
-    const path, const file = try r.create(alloc, s.title(spot.strip, &buf));
-    defer alloc.free(path);
-    errdefer if (file) |f| r.erase(f, path);
-    const rate: f32 = @floatCast(s.engine.rate);
-    const sound = try Sound.blank(alloc, path, rate, @intFromFloat(rate * Sound.seconds));
-    errdefer sound.release();
     const c = try alloc.create(Session.Slot);
     s.last_clip += 1;
-    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .sound = sound, .record = true, .warp = .beats, .tempo = @intFromFloat(@round(100 * s.engine.speed())) } } };
-    sound.refs += 1;
-    x.module.refs += 1;
-    r.takes.appendAssumeCapacity(.{ .module = x.module, .id = s.last_clip, .sound = sound, .file = file });
-    r.write(&r.takes.items[r.takes.items.len - 1], 0);
+    k.id = s.last_clip;
+    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .comp = .one(.{ .sound = k.sound, .tempo = k.tempo }), .record = true, .warp = .beats } } };
+    k.sound.refs += 1;
     x.clips[spot.scene] = c;
     s.show(spot);
     adjust(s);
     s.launch(spot);
 }
-/// The recording ends with the bar, and goes round from there. If it has not
-/// begun yet, it never will.
+/// Records more takes into a clip, one each time around, from the next one on. If
+/// it does not play yet, it starts.
+pub fn roll(s: *Session, spot: Session.Spot) !void {
+    const slot = s.at(spot).?;
+    if (slot.recording() or runOf(s, slot.id()) != null) return error.Recording;
+    if (slot.body.sound.comp.count == Comp.most) return error.TooManyTakes;
+    const over = s.done(spot);
+    const k = try load(s, spot.strip, "takes");
+    k.id = slot.id();
+    k.rounds = slot.body.sound.steps;
+    s.show(spot);
+    Session.Takes.listen(s, null);
+    adjust(s);
+    if (over) k.module.state.tape.again.store(true, .release);
+    s.launch(spot);
+}
+/// Room for a new sound, and its file.
+fn load(s: *Session, strip: usize, what: []const u8) !*Reel {
+    const r = &s.recorder;
+    const alloc = s.engine.alloc;
+    const x = &s.strips.items[strip];
+    if (x.sort() != .audio) return error.NeedsAudio;
+    switch (source(s, strip)) {
+        .none => return error.NoSource,
+        // Silence would be all there is to record.
+        .input => if (s.engine.inlet == null or s.engine.inlet.?.delay.load(.acquire) == 0) return error.NoInput,
+        else => {},
+    }
+    try r.reels.ensureUnusedCapacity(alloc, 1);
+    var buf: [Label.room + 8]u8 = undefined;
+    const path, const file = try r.create(alloc, s.title(strip, &buf), what);
+    defer alloc.free(path);
+    errdefer if (file) |f| r.erase(f, path);
+    const rate: f32 = @floatCast(s.engine.rate);
+    const sound = try Sound.blank(alloc, path, rate, @intFromFloat(rate * Sound.seconds));
+    x.module.refs += 1;
+    r.reels.appendAssumeCapacity(.{ .module = x.module, .id = 0, .sound = sound, .file = file, .tempo = @intFromFloat(@round(100 * s.engine.speed())) });
+    const k = &r.reels.items[r.reels.items.len - 1];
+    r.write(k, 0);
+    return k;
+}
+fn unload(r: *Recorder) void {
+    var k = r.reels.pop().?;
+    r.close(&k);
+}
+/// A new recording ends with the bar, and goes round from there. More takes end
+/// at once. What has not begun yet never will.
 pub fn end(s: *Session, spot: Session.Spot) void {
-    const live = &s.at(spot).?.body.sound.sound.?.live;
-    if (live.heard.load(.acquire) > 0) live.enough.store(true, .release) else s.remove(spot);
+    const slot = s.at(spot).?;
+    const run = runOf(s, slot.id());
+    const live = if (run) |k| &k.sound.live else &slot.body.sound.comp.first().?.live;
+    if (live.heard.load(.acquire) > 0) return live.enough.store(true, .release);
+    const k = run orelse return s.remove(spot);
+    k.left = true;
+    if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, slot);
 }
 /// The place where a track records, if it does.
 pub fn running(s: *const Session, i: usize) ?Session.Spot {
     for (s.strips.items[i].clips, 0..) |entry, scene| if (entry) |c| {
-        if (c.recording()) return .{ .strip = i, .scene = scene };
+        if (c.recording() or runOf(s, c.id()) != null) return .{ .strip = i, .scene = scene };
     };
+    return null;
+}
+/// What records more takes into a clip.
+pub fn runOf(s: *const Session, id: u32) ?*Reel {
+    for (s.recorder.reels.items) |*k| if (k.rounds > 0 and k.id == id and !k.left) return k;
     return null;
 }
 
@@ -225,21 +271,26 @@ pub fn follow(s: *Session) bool {
     const r = &s.recorder;
     var changed = false;
     adjust(s);
-    var i = r.takes.items.len;
+    var i = r.reels.items.len;
     while (i > 0) {
         i -= 1;
-        const k = &r.takes.items[i];
+        const k = &r.reels.items[i];
         const live = &k.sound.live;
         // In this order, for once it is over, all of it is there.
         const over = live.over.load(.acquire);
         const n = live.heard.load(.acquire);
         r.write(k, n);
+        // It has not begun, and now nothing plays any more.
+        const none = n == 0 and !s.engine.playing.load(.monotonic);
         if (!k.left) if (s.spotOf(k.id)) |spot| {
-            if (over and n >= least) {
+            if (k.rounds > 0) {
+                if (!over and !none) continue;
+                gather(s, k, spot, n) catch continue;
+            } else if (over and n >= least) {
                 // Without memory, it tries again.
                 finish(s, k, spot, n, live.steps.load(.monotonic)) catch continue;
                 k.left = true;
-            } else if (over or n == 0 and !s.engine.playing.load(.monotonic)) {
+            } else if (over or none) {
                 s.remove(spot);
                 k.left = true;
             } else {
@@ -254,23 +305,22 @@ pub fn follow(s: *Session) bool {
         };
         if (!k.left or !over and !gone(s, k)) continue;
         r.close(k);
-        _ = r.takes.swapRemove(i);
+        _ = r.reels.swapRemove(i);
     }
     return changed;
 }
 /// The clip gets what was recorded, and plays on if it does already.
-fn finish(s: *Session, k: *const Take, spot: Session.Spot, frames: usize, steps: u32) !void {
+fn finish(s: *Session, k: *const Reel, spot: Session.Spot, frames: usize, steps: u32) !void {
     const made = try k.sound.keep(frames);
     const slot = s.at(spot).?;
     const c = &slot.body.sound;
-    c.sound.?.release();
-    c.sound = made;
+    const take = &c.comp.takes[0];
+    take.sound.?.release();
+    take.sound = made;
     c.record = false;
-    const ticks: f64 = @bitCast(k.sound.live.ticks.load(.monotonic));
-    const heard = ticks / 960 * 60 / made.time();
-    // The tempo moved in the meantime. The one in the middle fits best.
-    if (steps > 0 and @abs(heard - @as(f64, @floatFromInt(c.tempo)) / 100) > 0.1) {
-        c.tempo = @intFromFloat(std.math.clamp(@round(heard * 100), 2000, 40000));
+    const tempo = tempoOf(k, frames, if (steps > 0) @bitCast(k.sound.live.ticks.load(.monotonic)) else 0);
+    if (tempo != take.tempo) {
+        take.tempo = tempo;
         c.version +%= 1;
     }
     c.steps = if (steps > 0) @intCast(steps) else bars(c);
@@ -278,18 +328,64 @@ fn finish(s: *Session, k: *const Take, spot: Session.Spot, frames: usize, steps:
     if (steps == 0) c.version +%= 1;
     if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, slot);
 }
+/// The one at which so many frames take so many ticks, or that of the song when
+/// it began if nobody knows. If it moved in the meantime, the one in the middle
+/// fits best.
+fn tempoOf(k: *const Reel, frames: usize, ticks: f64) u32 {
+    const heard = ticks / 960 * 60 / (@as(f64, @floatFromInt(frames)) / k.sound.rate);
+    if (ticks == 0 or @abs(heard - @as(f64, @floatFromInt(k.tempo)) / 100) <= 0.1) return k.tempo;
+    return @intFromFloat(std.math.clamp(@round(heard * 100), 2000, 40000));
+}
 /// The whole bars that a sound takes at its own tempo.
 fn bars(c: *const Tape.Clip) u16 {
-    return @intFromFloat(std.math.clamp(@ceil(c.whole(0) / 16 - 0.01) * 16, 16, Tape.Clip.max_steps));
+    return @intFromFloat(std.math.clamp(@ceil(c.whole(c.comp.open(), 0) / 16 - 0.01) * 16, 16, Tape.Clip.max_steps));
+}
+/// The clip gets a take for each time around, and one more for what was broken
+/// off if that is a bar or half of the clip. If it was one take before, it is the
+/// newest whole one now. What somebody has put together stays.
+fn gather(s: *Session, k: *Reel, spot: Session.Spot, frames: usize) !void {
+    const live = &k.sound.live;
+    const slot = s.at(spot).?;
+    const c = &slot.body.sound;
+    const rounds = live.rounds.load(.acquire);
+    const length = @as(f64, @floatFromInt(k.rounds)) * Track.ticks_per_step;
+    if (frames >= least) {
+        const made = try k.sound.keep(frames);
+        defer made.release();
+        const alone = c.comp.cuts == 1;
+        var from: usize = 0;
+        for (0..rounds + 1) |i| {
+            const whole = i < rounds;
+            const to = if (whole) @min(frames, live.marks[i].load(.monotonic)) else frames;
+            defer from = to;
+            if (to < from + least) continue;
+            const tempo = tempoOf(k, to - from, if (whole) length else @bitCast(live.ticks.load(.monotonic)));
+            const ticks = @as(f64, @floatFromInt(to - from)) / made.rate / 60 * @as(f64, @floatFromInt(tempo)) / 100 * 960;
+            if (!whole and ticks < @min(Track.bar, length / 2) - 1) break;
+            const take = c.comp.add(.{ .sound = made, .from = @intCast(from), .tempo = tempo }) catch break;
+            made.refs += 1;
+            if (!whole and rounds > 0) break;
+            c.comp.chosen = take;
+            if (!alone) continue;
+            // Behind a part of one, the clip goes on as before.
+            if (whole) c.comp.everywhere(take) else c.comp.put(0, if (ticks < length - 1) @intFromFloat(ticks) else null, take) catch {};
+        }
+    }
+    k.left = true;
+    if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, slot);
 }
 /// Makes clips of what is there by now, because the project is left.
 pub fn settle(s: *Session) void {
     const r = &s.recorder;
-    for (r.takes.items) |*k| if (!k.left) {
+    for (r.reels.items) |*k| if (!k.left) {
         const n = k.sound.live.heard.load(.acquire);
         r.write(k, n);
+        const place = s.spotOf(k.id);
+        // Without memory, only the file has it.
+        if (k.rounds > 0) if (place) |spot| gather(s, k, spot, n) catch {};
         k.left = true;
-        const spot = s.spotOf(k.id) orelse continue;
+        if (k.rounds > 0) continue;
+        const spot = place orelse continue;
         if (n < least) {
             s.remove(spot);
             continue;
@@ -306,18 +402,18 @@ pub fn settle(s: *Session) void {
 }
 /// Another project is open. The files keep what they have.
 pub fn leave(r: *Recorder) void {
-    for (r.takes.items) |*k| k.left = true;
+    for (r.reels.items) |*k| k.left = true;
 }
 /// Playback has stopped for good.
 pub fn deinit(r: *Recorder, alloc: std.mem.Allocator) void {
-    for (r.takes.items) |*k| {
+    for (r.reels.items) |*k| {
         r.write(k, k.sound.live.heard.load(.acquire));
         r.close(k);
     }
-    r.takes.deinit(alloc);
+    r.reels.deinit(alloc);
 }
 /// The track is not in the rack any more, and playback knows it.
-fn gone(s: *const Session, k: *Take) bool {
+fn gone(s: *const Session, k: *Reel) bool {
     if (s.patch.find(k.module.id) == k.module) {
         k.serial = null;
         return false;
@@ -340,15 +436,16 @@ fn header(rate: f32, frames: usize) [head]u8 {
     for ([_]usize{ 20, 22, 32, 34, 36 }, [_]u16{ 3, 2, 8, 32, 0 }) |at, v| std.mem.writeInt(u16, out[at..][0..2], v, .little);
     return out;
 }
-/// A new file that is called after the track. The caller frees its path.
-fn create(r: *const Recorder, alloc: std.mem.Allocator, title: []const u8) !struct { []u8, ?std.Io.File } {
+/// A new file that is called after the track and what is in it. The caller frees
+/// its path.
+fn create(r: *const Recorder, alloc: std.mem.Allocator, title: []const u8, what: []const u8) !struct { []u8, ?std.Io.File } {
     var name: [Label.room + 8]u8 = undefined;
     for (title, name[0..title.len]) |ch, *to| to.* = if (ch == '/' or ch == ':' or ch < ' ') '-' else ch;
     const io = r.io orelse return .{ try std.fmt.allocPrint(alloc, "{s}.wav", .{name[0..title.len]}), null };
     const dir = std.Io.Dir.cwd();
     try dir.createDirPath(io, r.folder);
     for (1..100_000) |i| {
-        const path = try std.fmt.allocPrint(alloc, "{s}/{s} take {d}.wav", .{ r.folder, name[0..title.len], i });
+        const path = try std.fmt.allocPrint(alloc, "{s}/{s} {s} {d}.wav", .{ r.folder, name[0..title.len], what, i });
         errdefer alloc.free(path);
         const file = dir.createFile(io, path, .{ .exclusive = true }) catch |e| {
             if (e != error.PathAlreadyExists) return e;
@@ -359,12 +456,38 @@ fn create(r: *const Recorder, alloc: std.mem.Allocator, title: []const u8) !stru
     }
     return error.NoSpaceLeft;
 }
+/// Makes a sound of these frames, which it takes over even if it fails, and a file
+/// that is called after what is in it.
+pub fn store(r: *const Recorder, alloc: std.mem.Allocator, title: []const u8, what: []const u8, rate: f32, frames: []Pair) !*Sound {
+    const path, const file = r.create(alloc, title, what) catch |e| {
+        alloc.free(frames);
+        return e;
+    };
+    defer alloc.free(path);
+    errdefer if (file) |f| r.erase(f, path);
+    const sound = try Sound.init(alloc, path, rate, frames);
+    errdefer sound.release();
+    if (file) |f| {
+        try r.put(f, sound, 0, frames.len);
+        f.close(r.io.?);
+    }
+    return sound;
+}
+/// A new file with all of a sound in it, as it is in memory.
+pub fn writeAll(io: std.Io, path: []const u8, s: *const Sound) !void {
+    const dir = std.Io.Dir.cwd();
+    const file = try dir.createFile(io, path, .{ .exclusive = true });
+    defer file.close(io);
+    errdefer dir.deleteFile(io, path) catch {};
+    const r = Recorder{ .io = io };
+    try r.put(file, s, 0, s.frames.len);
+}
 fn erase(r: *const Recorder, file: std.Io.File, path: []const u8) void {
     file.close(r.io.?);
     std.Io.Dir.cwd().deleteFile(r.io.?, path) catch {};
 }
 /// Takes over what has come in up to this frame.
-fn write(r: *Recorder, k: *Take, n: usize) void {
+fn write(r: *Recorder, k: *Reel, n: usize) void {
     const s = k.sound;
     const far = @min(s.frames.len, n + @as(usize, @intFromFloat(4 * s.rate)));
     s.ready(k.ready, far);
@@ -383,7 +506,7 @@ fn put(r: *const Recorder, file: std.Io.File, s: *const Sound, from: usize, to: 
     try file.writePositionalAll(r.io.?, std.mem.sliceAsBytes(s.frames[from..to]), head + 8 * from);
     try file.writePositionalAll(r.io.?, &header(s.rate, to), 0);
 }
-fn close(r: *Recorder, k: *Take) void {
+fn close(r: *Recorder, k: *Reel) void {
     if (k.file) |f| if (k.done > 0) f.close(r.io.?) else r.erase(f, k.sound.path);
     k.sound.release();
     k.module.release();

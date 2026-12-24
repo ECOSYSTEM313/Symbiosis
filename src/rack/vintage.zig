@@ -10,6 +10,8 @@ const Glide = Module.Glide;
 const w = analog.wide;
 const vcf = analog.vcf;
 const small = analog.small;
+const cells = analog.cells;
+const Prophet = @import("prophet.zig");
 const Vco = analog.Vco;
 const V = w.V;
 const all = w.all;
@@ -19,64 +21,81 @@ comptime {
 }
 const Lanes = [w.lanes]f32;
 
-pub const Kind = enum { cem3340, juno_dco, acid_vco, ms_vco, ir3109, diode_ladder, ladder, korg35, rc_envelope, ba662, noise, ring_mod };
+pub const Kind = enum { cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, ladder, korg35, rc_envelope, cem3310, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod };
 pub const count = std.enums.values(Kind).len;
-/// Oscillators and filters, which are worth skipping when nobody listens.
+/// Oscillators and filters, which are worth skipping when nobody listens. Those
+/// that only hand something on do so for the sake of what is in front of them.
 pub fn heavy(kind: Kind) bool {
-    return oscillates(kind) or filters(kind);
+    return oscillates(kind) or filters(kind) or kind == .poly_mod or kind == .vector_mixer;
 }
 pub fn oscillates(kind: Kind) bool {
     return switch (kind) {
-        .cem3340, .juno_dco, .acid_vco, .ms_vco => true,
+        .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394 => true,
         else => false,
     };
 }
 pub fn filters(kind: Kind) bool {
     return switch (kind) {
-        .ir3109, .diode_ladder, .ladder, .korg35 => true,
+        .ssm2040, .cem3320, .sem_vcf, .ir3109, .diode_ladder, .ladder, .korg35 => true,
         else => false,
     };
 }
 
-fn audio(name: []const u8) Port {
+pub fn audio(name: []const u8) Port {
     return .{ .name = name, .type = .audio };
 }
-fn cv(name: []const u8) Port {
+pub fn cv(name: []const u8) Port {
     return .{ .name = name, .type = .cv };
 }
-fn knob(name: []const u8, initial: i32) Param {
+pub fn knob(name: []const u8, initial: i32) Param {
     return .{ .name = name, .initial = initial };
 }
-fn range(name: []const u8, min: i32, max: i32, initial: i32) Param {
+pub fn range(name: []const u8, min: i32, max: i32, initial: i32) Param {
     return .{ .name = name, .min = min, .max = max, .initial = initial };
 }
-fn curved(name: []const u8, min: i32, max: i32, initial: i32) Param {
+pub fn curved(name: []const u8, min: i32, max: i32, initial: i32) Param {
     return .{ .name = name, .min = min, .max = max, .initial = initial, .log = true };
 }
-fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) Param {
+pub fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) Param {
     return .{ .name = name, .max = labels.len - 1, .initial = initial, .labels = labels };
 }
-const pitch = [_]Param{ range("OCTAVE", -4, 4, 0), range("TUNE", -12, 12, 0), range("FINE", -100, 100, 0), knob("FM AMT", 0) };
-const width = [_]Param{ range("WIDTH", 5, 95, 50), range("PWM AMT", -100, 100, 50) };
+pub const pitch = [_]Param{ range("OCTAVE", -4, 4, 0), range("TUNE", -12, 12, 0), range("FINE", -100, 100, 0), knob("FM AMT", 0) };
+pub const width = [_]Param{ range("WIDTH", 5, 95, 50), range("PWM AMT", -100, 100, 50) };
 const subs = choice("SUB TYPE", &.{ "1 oct", "2 oct", "2 oct 25%" }, 0);
 const cutoff = [_]Param{ curved("CUTOFF", 20, 20000, 900), knob("RESO", 30), range("CV AMT", -100, 100, 40), knob("KEY", 30), range("DRIVE DB", -24, 24, 0) };
 const filter_in = [_]Port{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Reso") };
 const waves_in = [_]Port{ cv("Pitch"), audio("Sync"), cv("FM"), cv("PWM") };
+/// These also take FM that keeps the pitch, and may be set back more gently.
+const linear_in = waves_in ++ [_]Port{audio("Lin FM")};
+const gentle = [_]Param{ knob("LIN AMT", 0), choice("SYNC", &.{ "Off", "Hard", "Soft", "Turn" }, 1) };
+const cell_modes = choice("MODE", &.{ "LP 24", "LP 18", "LP 12", "LP 6", "BP 12", "HP 24" }, 0);
+const cell_ends = [_]Param{ knob("BASS", 0), knob("AGE", 25) };
 
 pub fn describe(kind: Kind) *const Module.Descriptor {
     const table = comptime std.enums.EnumArray(Kind, Module.Descriptor).init(.{
-        .cem3340 = .{ .name = "CEM3340 VCO", .in = &waves_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle"), audio("Sub") }, .params = &(pitch ++ width ++ [_]Param{ knob("SAW", 100), knob("PULSE", 0), knob("TRIANGLE", 0), knob("SUB", 0), subs, knob("AGE", 25) }) },
-        .juno_dco = .{ .name = "Juno DCO", .in = &waves_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Sub") }, .params = &([_]Param{choice("RANGE", &.{ "16'", "8'", "4'" }, 1)} ++ pitch[1..].* ++ width ++ [_]Param{ knob("SAW", 80), knob("PULSE", 0), knob("SUB", 40), knob("NOISE", 0) }) },
-        .acid_vco = .{ .name = "303 VCO", .in = &.{ cv("Pitch"), cv("FM") }, .out = &.{ audio("Out"), audio("Saw"), audio("Square") }, .params = &([_]Param{choice("WAVE", &.{ "Saw", "Square" }, 0)} ++ pitch ++ [_]Param{knob("AGE", 25)}) },
-        .ms_vco = .{ .name = "MS VCO", .in = &waves_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle") }, .params = &(pitch ++ width ++ [_]Param{ knob("SAW", 100), knob("PULSE", 0), knob("TRIANGLE", 0), knob("CURVE", 15), knob("AGE", 40) }) },
-        .ir3109 = .{ .name = "IR3109 VCF", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{choice("MODE", &.{ "LP 24", "LP 12", "BP 12", "HP 24" }, 0)} ++ cutoff) },
-        .diode_ladder = .{ .name = "303 VCF", .in = &filter_in, .out = &.{audio("Out")}, .params = &cutoff },
-        .ladder = .{ .name = "Ladder VCF", .in = &filter_in, .out = &.{audio("Out")}, .params = &cutoff },
-        .korg35 = .{ .name = "MS VCF", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{ choice("MODE", &.{ "Low pass", "High pass" }, 0), choice("CIRCUIT", &.{ "Korg-35", "OTA" }, 0) } ++ cutoff) },
-        .rc_envelope = .{ .name = "RC envelope", .in = &.{ cv("Gate"), cv("Velo") }, .out = &.{ cv("Env"), cv("Inverse") }, .params = &.{ curved("ATTACK", 1, 10000, 3), curved("DECAY", 1, 10000, 400), knob("SUSTAIN", 50), curved("RELEASE", 1, 10000, 250), knob("VELO", 0) } },
-        .ba662 = .{ .name = "BA662 VCA", .in = &.{ audio("In"), cv("CV"), cv("Velo") }, .out = &.{audio("Out")}, .params = &.{ range("LEVEL", 0, 400, 100), knob("CV AMT", 100), knob("VELO", 60), range("DRIVE DB", -24, 24, 0) } },
-        .noise = .{ .name = "Noise + S&H", .in = &.{ audio("In"), cv("Clock") }, .out = &.{ audio("White"), audio("Pink"), cv("Held") }, .params = &.{ .{ .name = "RATE HZ", .min = 5, .max = 5000, .initial = 500, .log = true, .digits = 2 }, knob("SLEW", 0) } },
-        .ring_mod = .{ .name = "Ring mod", .in = &.{ audio("X"), audio("Y") }, .out = &.{audio("Out")}, .params = &.{ range("DRIVE DB", -24, 24, 0), knob("LEAK", 5) } },
+        .cem3340 = .{ .name = "CEM3340 VCO", .what = "Later Prophet-5", .words = "sequential curtis pro-one oberheim roland sh-101 jupiter-6 oscillator", .in = &linear_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle"), audio("Sub") }, .params = &(pitch ++ width ++ [_]Param{ knob("SAW", 100), knob("PULSE", 0), knob("TRIANGLE", 0), knob("SUB", 0), subs, knob("AGE", 25) } ++ gentle) },
+        .ssm2030 = .{ .name = "SSM2030 VCO", .what = "First Prophet-5", .words = "sequential solid state music rossum e-mu oscillator", .in = &linear_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle") }, .params = &(pitch ++ width ++ [_]Param{ knob("SAW", 100), knob("PULSE", 0), knob("TRIANGLE", 0), knob("AGE", 40) } ++ gentle[0..1].* ++ [_]Param{choice("SYNC", &.{ "Off", "Hard", "Soft" }, 1)}) },
+        .discrete_vco = .{ .name = "Discrete VCO", .what = "Glides between waves", .words = "sequential prophet-6 ob-6 trigon morph shape oscillator", .in = &(linear_in ++ [_]Port{cv("Shape")}), .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle") }, .params = &(pitch ++ width ++ [_]Param{ range("SHAPE", 0, 200, 100), range("SHAPE AMT", -100, 100, 50), knob("LEVEL", 100), knob("SUB", 0), knob("AGE", 25) } ++ gentle) },
+        .cem3394 = Prophet.Chip.about,
+        .ssm2040 = .{ .name = "SSM2040 VCF", .what = "First Prophet-5", .words = "sequential solid state music rossum e-mu filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{cell_modes} ++ cutoff ++ cell_ends) },
+        .cem3320 = .{ .name = "CEM3320 VCF", .what = "Later Prophet-5", .words = "sequential curtis pro-one oberheim ob-xa filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{cell_modes} ++ cutoff ++ cell_ends) },
+        .sem_vcf = .{ .name = "SEM VCF", .what = "Low, notch, high", .words = "oberheim ob-6 state variable expander filter", .in = &(filter_in ++ [_]Port{cv("Morph")}), .out = &.{ audio("Out"), audio("Low"), audio("Band"), audio("High") }, .params = &(cutoff ++ [_]Param{ knob("MORPH", 0), knob("BAND", 0), knob("AGE", 25) }) },
+        .cem3310 = Prophet.Adsr.about,
+        .cem3360 = Prophet.Vca.about,
+        .poly_mod = Prophet.PolyMod.about,
+        .vector_mixer = Prophet.Mixer.about,
+        .vector_path = Prophet.Path.about,
+        .juno_dco = .{ .name = "Juno DCO", .words = "roland oscillator", .in = &waves_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Sub") }, .params = &([_]Param{choice("RANGE", &.{ "16'", "8'", "4'" }, 1)} ++ pitch[1..].* ++ width ++ [_]Param{ knob("SAW", 80), knob("PULSE", 0), knob("SUB", 40), knob("NOISE", 0) }) },
+        .acid_vco = .{ .name = "303 VCO", .words = "roland acid bass oscillator", .in = &.{ cv("Pitch"), cv("FM") }, .out = &.{ audio("Out"), audio("Saw"), audio("Square") }, .params = &([_]Param{choice("WAVE", &.{ "Saw", "Square" }, 0)} ++ pitch ++ [_]Param{knob("AGE", 25)}) },
+        .ms_vco = .{ .name = "MS VCO", .words = "korg ms-20 oscillator", .in = &waves_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle") }, .params = &(pitch ++ width ++ [_]Param{ knob("SAW", 100), knob("PULSE", 0), knob("TRIANGLE", 0), knob("CURVE", 15), knob("AGE", 40) }) },
+        .ir3109 = .{ .name = "IR3109 VCF", .words = "roland juno jupiter filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{choice("MODE", &.{ "LP 24", "LP 12", "BP 12", "HP 24" }, 0)} ++ cutoff) },
+        .diode_ladder = .{ .name = "303 VCF", .words = "roland acid diode ladder filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &cutoff },
+        .ladder = .{ .name = "Ladder VCF", .words = "moog transistor filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &cutoff },
+        .korg35 = .{ .name = "MS VCF", .words = "korg ms-20 sallen filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{ choice("MODE", &.{ "Low pass", "High pass" }, 0), choice("CIRCUIT", &.{ "Korg-35", "OTA" }, 0) } ++ cutoff) },
+        .rc_envelope = .{ .name = "RC envelope", .words = "adsr roland", .in = &.{ cv("Gate"), cv("Velo") }, .out = &.{ cv("Env"), cv("Inverse") }, .params = &.{ curved("ATTACK", 1, 10000, 3), curved("DECAY", 1, 10000, 400), knob("SUSTAIN", 50), curved("RELEASE", 1, 10000, 250), knob("VELO", 0) } },
+        .ba662 = .{ .name = "BA662 VCA", .words = "roland amplifier", .in = &.{ audio("In"), cv("CV"), cv("Velo") }, .out = &.{audio("Out")}, .params = &.{ range("LEVEL", 0, 400, 100), knob("CV AMT", 100), knob("VELO", 60), range("DRIVE DB", -24, 24, 0) } },
+        .noise = .{ .name = "Noise + S&H", .words = "random sample and hold", .in = &.{ audio("In"), cv("Clock") }, .out = &.{ audio("White"), audio("Pink"), cv("Held") }, .params = &.{ .{ .name = "RATE HZ", .min = 5, .max = 5000, .initial = 500, .log = true, .digits = 2 }, knob("SLEW", 0) } },
+        .ring_mod = .{ .name = "Ring mod", .words = "multiply", .in = &.{ audio("X"), audio("Y") }, .out = &.{audio("Out")}, .params = &.{ range("DRIVE DB", -24, 24, 0), knob("LEAK", 5) } },
     });
     return table.getPtrConst(kind);
 }
@@ -88,7 +107,16 @@ fn Filter(comptime Core: type) type {
         /// The capacitors that lead out of those that bend a sound to one side.
         out: [2]w.Pole = @splat(.{}),
         stereo: bool = false,
+        /// How far the parts of each voice are from what is printed on them, from
+        /// -1 to 1: four capacitors, the cutoff and the resonance.
+        own: [6]V = @splat(@splat(0)),
     };
+}
+fn chances(comptime n: usize, seed: u32) [n]V {
+    var random = w.Random.init(seed);
+    var x: [n]V = undefined;
+    for (&x) |*y| y.* = random.bipolar();
+    return x;
 }
 const Waves = struct {
     voices: [w.lanes]Vco,
@@ -101,6 +129,15 @@ const State = union(enum) {
     diodes: Filter(vcf.Diodes),
     ladder: Filter(vcf.Ladder),
     sallen: Filter(vcf.Sallen),
+    ssm: Filter(cells.Ssm2040),
+    cem: Filter(cells.Cem3320),
+    sem: Filter(cells.Sem),
+    adsr: Prophet.Adsr,
+    vca: Prophet.Vca,
+    poly_mod: Prophet.PolyMod,
+    mixer: Prophet.Mixer,
+    path: Prophet.Path,
+    chip: Prophet.Chip,
     envelope: struct { circuit: small.Envelope = .{}, setup: small.Envelope.Setup = undefined },
     amp: [4]Glide,
     noise: small.Noise,
@@ -114,7 +151,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, seed: u32) !*Vintage {
     const x = try alloc.create(Vintage);
     x.kind = kind;
     x.state = switch (kind) {
-        .cem3340, .juno_dco, .acid_vco, .ms_vco => blk: {
+        .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco => blk: {
             Vco.prepare();
             var voices: [w.lanes]Vco = undefined;
             for (&voices, 0..) |*v, i| v.* = .init(seed *% 8 +% @as(u32, @intCast(i)));
@@ -127,6 +164,18 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, seed: u32) !*Vintage {
             vcf.Sallen.prepare();
             break :blk .{ .sallen = .{} };
         },
+        .ssm2040 => .{ .ssm = .{ .own = chances(6, seed) } },
+        .cem3320 => .{ .cem = .{ .own = chances(6, seed) } },
+        .sem_vcf => .{ .sem = .{ .own = chances(6, seed) } },
+        .cem3310 => .{ .adsr = .{ .own = chances(3, seed) } },
+        .cem3360 => .{ .vca = .{} },
+        .poly_mod => .{ .poly_mod = .{} },
+        .vector_mixer => .{ .mixer = .{} },
+        .vector_path => .{ .path = .{} },
+        .cem3394 => blk: {
+            Vco.prepare();
+            break :blk .{ .chip = .{ .circuit = .init(seed *% 8), .own = chances(2, seed) } };
+        },
         .rc_envelope => .{ .envelope = .{} },
         .ba662 => .{ .amp = @splat(.{}) },
         .noise => .{ .noise = .{ .random = .init(seed) } },
@@ -136,7 +185,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, seed: u32) !*Vintage {
 }
 
 /// All voices at one jack in one frame.
-fn lanes(in: *const Module.Inputs, jack: usize, i: usize) [2]V {
+pub fn lanes(in: *const Module.Inputs, jack: usize, i: usize) [2]V {
     var left: Lanes = @splat(0);
     var right: Lanes = @splat(0);
     switch (in.count[jack]) {
@@ -152,10 +201,10 @@ fn lanes(in: *const Module.Inputs, jack: usize, i: usize) [2]V {
     }
     return .{ left, right };
 }
-fn first(in: *const Module.Inputs, jack: usize, i: usize) V {
+pub fn first(in: *const Module.Inputs, jack: usize, i: usize) V {
     return lanes(in, jack, i)[0];
 }
-fn give(m: *Module, jack: usize, voices: usize, i: usize, left: V, right: V) void {
+pub fn give(m: *Module, jack: usize, voices: usize, i: usize, left: V, right: V) void {
     const a: Lanes = left;
     const b: Lanes = right;
     switch (m.out[jack]) {
@@ -168,8 +217,18 @@ fn give(m: *Module, jack: usize, voices: usize, i: usize, left: V, right: V) voi
         .notes => {},
     }
 }
-fn gains(db: f32) f32 {
+pub fn gains(db: f32) f32 {
     return @exp2(db / 6.0206);
+}
+/// One bit for each voice that a cable carries.
+pub fn used(voices: usize) u8 {
+    return @intCast((@as(u16, 1) << @intCast(voices)) - 1);
+}
+/// Middle C, where the pitch is 0.
+pub const middle = 261.625565;
+/// A cutoff in octaves, as far as the filters go.
+pub fn hertz(octaves: V) V {
+    return w.exp2(@min(all(14.5), @max(all(3), octaves)));
 }
 
 pub fn process(x: *Vintage, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
@@ -181,19 +240,22 @@ pub fn process(x: *Vintage, m: *Module, in: *const Module.Inputs, ctx: *const si
     const before = s[knobs(x.kind)];
     const moved = from == 0 and m.follow(ctx.frames);
     // Nobody hears any of the voices.
-    if (heavy(x.kind) and ~in.asleep & @as(u8, @intCast((@as(u16, 1) << @intCast(in.voices)) - 1)) == 0) {
+    if (heavy(x.kind) and ~in.asleep & used(in.voices) == 0) {
+        if (x.state == .mixer) x.state.mixer.seen.clear(0);
         for (from..to) |i| for (0..describe(x.kind).out.len) |k| give(m, k, in.voices, i, all(0), all(0));
         return;
     }
     switch (x.state) {
         .waves => |*o| x.oscillate(o, m, in, from, to),
-        inline .stages, .diodes, .ladder, .sallen => |*f| {
+        inline .stages, .diodes, .ladder, .sallen, .ssm, .cem, .sem => |*f| {
             if (from == 0) {
                 m.start = if (std.math.isNan(before)) s[knobs(x.kind)] else before;
                 m.slope = (s[knobs(x.kind)] - m.start) / @as(f32, @floatFromInt(ctx.frames));
             }
             x.filter(f, m, in, from, to);
         },
+        .adsr => |*e| e.process(m, in, moved, from, to),
+        inline .vca, .poly_mod, .mixer, .path, .chip => |*p| p.process(m, in, ctx, from, to),
         .envelope => |*e| {
             if (moved) e.setup = small.Envelope.setup(@exp2(s[0]) / 1000, @exp2(s[1]) / 1000, s[2] / 100, @exp2(s[3]) / 1000, m.rate);
             for (from..to) |i| {
@@ -235,17 +297,33 @@ pub fn process(x: *Vintage, m: *Module, in: *const Module.Inputs, ctx: *const si
 fn percent(m: *const Module, i: usize) f32 {
     return m.heard(i) * 0.01;
 }
-fn unit(x: V) V {
+pub fn unit(x: V) V {
     return @min(all(1), @max(all(0), x));
 }
-/// How far the amplifier follows its CV, for the plan that asks which voices sound.
-pub fn depth(x: *const Vintage) f32 {
-    return x.state.amp[1].value;
+/// Where the voices are in the picture of a stick, if it has one.
+pub fn seen(x: *const Vintage) ?*const Prophet.Seen {
+    return switch (x.state) {
+        .mixer => |*v| &v.seen,
+        .path => |*v| &v.seen,
+        else => null,
+    };
+}
+/// Whether the amplifier closes all the way with its CV, for the plan that asks
+/// which voices sound.
+pub fn closes(x: *const Vintage, m: *const Module) bool {
+    const depth = switch (x.state) {
+        .amp => |*g| g[1].value,
+        .vca => |*v| v.ramps.end[1],
+        // The one on the chip has no knob for it.
+        .chip => return true,
+        else => unreachable,
+    };
+    return depth == 1 and m.nearest(1) == 100;
 }
 /// Where the setting of a filter's cutoff is. The others follow it.
 fn knobs(kind: Kind) usize {
     return switch (kind) {
-        .ir3109 => 1,
+        .ir3109, .ssm2040, .cem3320 => 1,
         .korg35 => 2,
         else => 0,
     };
@@ -264,6 +342,10 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
     var wide: [2]f32 = .{ 50, 0 };
     // How much of each wave is in the mix, and of noise.
     var mix: [5]f32 = @splat(0);
+    // Where it stands between the waves, and how far the jack moves that.
+    var shape: ?[2]f32 = null;
+    var linear: f32 = 0;
+    var sync: i32 = 1;
     switch (x.kind) {
         .cem3340 => {
             setup = .{ .model = .curtis, .sub = @fromBackingInt(@intCast(m.nearest(10))), .age = s[11] / 100 };
@@ -274,6 +356,31 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
             mix[pulse] = s[7];
             mix[triangle] = s[8];
             mix[sub] = s[9];
+            linear = s[12];
+            sync = m.nearest(13);
+        },
+        .ssm2030 => {
+            // It takes a microsecond to fall back, which only its highest notes
+            // can tell.
+            setup = .{ .model = .ramp, .age = s[9] / 100, .fall = 1e-6 };
+            octaves = s[0];
+            fm = s[3];
+            wide = s[4..6].*;
+            mix[saw] = s[6];
+            mix[pulse] = s[7];
+            mix[triangle] = s[8];
+            linear = s[10];
+            sync = m.nearest(11);
+        },
+        .discrete_vco => {
+            setup = .{ .model = .ramp, .bend = s[10] * 0.0005, .age = s[10] / 100 };
+            octaves = s[0];
+            fm = s[3];
+            wide = s[4..6].*;
+            shape = .{ s[6] / 100, s[7] / 100 };
+            mix[sub] = s[9];
+            linear = s[11];
+            sync = m.nearest(12);
         },
         .juno_dco => {
             const feet = m.nearest(0);
@@ -303,6 +410,7 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
         },
         else => unreachable,
     }
+    if (sync > 0) setup.sync = @fromBackingInt(@intCast(sync - 1));
     const tune = octaves + (if (x.kind == .acid_vco) s[2] / 12 + s[3] / 1200 else s[1] / 12 + s[2] / 1200);
     const acid = x.kind == .acid_vco;
     const bend = fm * 0.02;
@@ -320,18 +428,28 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
             const high = std.math.clamp(tune + in.cvAt(0, v, i) + in.cvAt(fm_jack, v, i) * bend, -12, 7) + voice.wander(&setup, m.rate);
             if (high != known) {
                 known = high;
-                cycles = 261.625565 * @exp2(high) / m.rate;
+                cycles = middle * @exp2(high) / m.rate;
             }
             // It starts over where the sound at the jack goes up through nothing.
             var since: ?f64 = null;
             var part = wide[0] / 100;
             if (!acid) {
                 const now = in.cvAt(1, v, i);
-                if (o.sync[v] <= 0 and now > 0) since = now / (now - o.sync[v]);
+                if (sync > 0 and o.sync[v] <= 0 and now > 0) since = now / (now - o.sync[v]);
                 o.sync[v] = now;
                 part = std.math.clamp(part + in.cvAt(3, v, i) * wide[1] / 200, 0.01, 0.99);
             }
-            const y = voice.tick(&setup, cycles, part, since, m.rate);
+            if (shape) |by| {
+                // From the triangle over the saw to the pulse.
+                const at = std.math.clamp(by[0] + in.cvAt(5, v, i) * by[1], 0, 2);
+                mix[triangle] = s[8] * @max(0, 1 - at);
+                mix[saw] = s[8] * (1 - @abs(at - 1));
+                mix[pulse] = s[8] * @max(0, at - 1);
+            }
+            // At 100, one at the jack adds four times the pitch. Below nothing, it
+            // runs backwards.
+            const through = if (linear == 0) cycles else cycles * (1 + 0.04 * linear * in.cvAt(4, v, i));
+            const y = voice.tick(&setup, through, part, since, m.rate);
             var sum: f32 = 0;
             for (y, mix[0..4]) |a, b| sum += a * b;
             if (mix[4] > 0) sum += @as(f32, @floatCast(voice.random.bipolar())) * mix[4];
@@ -349,11 +467,13 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
 
 fn filter(x: *const Vintage, f: anytype, m: *Module, in: *const Module.Inputs, from: usize, to: usize) void {
     const Core = @TypeOf(f.banks[0].core);
+    const chip = Core == cells.Ssm2040 or Core == cells.Cem3320;
+    const sem = Core == cells.Sem;
     const s = m.smooth;
     const k = knobs(x.kind);
     const drive = gains(s[k + 4]);
     const late = Core == vcf.Sallen and m.nearest(1) == 1;
-    const mode: u8 = if (Core == vcf.Stages) @intCast(m.nearest(0)) else if (Core == vcf.Sallen) @intCast(m.nearest(0) + 2 * m.nearest(1)) else 0;
+    const mode: u8 = if (Core == vcf.Stages or chip) @intCast(m.nearest(0)) else if (Core == vcf.Sallen) @intCast(m.nearest(0) + 2 * m.nearest(1)) else 0;
     const top: f32 = if (Core == vcf.Sallen) (if (late) Core.late_top else Core.top) else Core.top;
     // A full sound at the jack, in what the circuit counts in.
     const full: f32 = switch (Core) {
@@ -361,20 +481,29 @@ fn filter(x: *const Vintage, f: anytype, m: *Module, in: *const Module.Inputs, f
         vcf.Ladder => 0.3,
         vcf.Diodes => 0.35,
         vcf.Sallen => if (late) Core.late_reference else Core.early_reference,
+        cells.Ssm2040, cells.Cem3320, cells.Sem => Core.full,
         else => @compileError("no such filter"),
     };
     // Where diodes hold the sound, it does not get louder with the drive.
     var make = 1 / full / if (Core == vcf.Sallen and !late) @min(1, drive) else drive;
     // Roland gives back some of the bass that the resonance takes.
     if (Core == vcf.Stages) make *= 1 + s[k + 1] / 100;
-    const leads = Core == vcf.Diodes or Core == vcf.Sallen;
+    const leads = Core == vcf.Diodes or Core == vcf.Sallen or chip;
     const slow = @tan(20.0 / 2.0 / m.rate);
     const over = vcf.Bank(Core).over(m.rate);
     const rate = m.rate * @as(f32, @floatFromInt(over));
+    // No two voices are quite alike.
+    const age = if (chip) s[k + 6] / 100 else if (sem) s[k + 7] / 100 else 0;
+    const apart = f.own[4] * all(0.12 * age);
+    const eager = all(1) + f.own[5] * all(0.06 * age);
+    if (chip and from == 0) for (&f.banks) |*bank| {
+        bank.core.bass = s[k + 5] / 100;
+        for (&bank.core.skew, f.own[0..4]) |*to_this, own| to_this.* = all(1) + own * all(0.05 * age);
+    };
     for (from..to) |i| {
-        const octaves = all(m.start + m.slope * @as(f32, @floatFromInt(i + 1))) + first(in, 1, i) * all(s[k + 2] * 0.08) + first(in, 2, i) * all(s[k + 3] * 0.01);
-        const hz = w.exp2(@min(all(14.5), @max(all(3), octaves)));
-        const control = vcf.Control{ .k = unit(all(s[k + 1] / 100) + first(in, 3, i)) * all(top), .mode = mode, .rate = rate };
+        const octaves = all(m.start + m.slope * @as(f32, @floatFromInt(i + 1))) + first(in, 1, i) * all(s[k + 2] * 0.08) + first(in, 2, i) * all(s[k + 3] * 0.01) + apart;
+        const hz = hertz(octaves);
+        const control = vcf.Control{ .k = unit(all(s[k + 1] / 100) + first(in, 3, i)) * all(top) * eager, .mode = mode, .rate = rate };
         const sound = lanes(in, 0, i);
         const left = finite(sound[0]);
         const right = finite(sound[1]);
@@ -384,15 +513,26 @@ fn filter(x: *const Vintage, f: anytype, m: *Module, in: *const Module.Inputs, f
             f.out[1] = f.out[0];
         }
         var y = [2]V{ left, right };
+        // What a filter with several outputs gives at each of them.
+        var taps: [2]cells.Sem.Out = undefined;
         const sides: usize = if (f.stereo) 2 else 1;
-        for (y[0..sides], f.banks[0..sides], f.out[0..sides]) |*v, *bank, *out| {
-            v.* = bank.tick(v.* * all(full * drive), hz, &control, over) * all(make);
+        for (y[0..sides], taps[0..sides], f.banks[0..sides], f.out[0..sides]) |*v, *tap, *bank, *out| {
+            const z = bank.tick(v.* * all(full * drive), hz, &control, over);
+            if (sem) {
+                for (tap, z) |*a, b| a.* = b * all(make);
+                // The knob leads from the low tones over both, which is a notch,
+                // to the high ones.
+                const at = unit(all(s[k + 5] / 100) + first(in, 4, i));
+                const both = @min(all(1), all(2) - at - at) * tap[0] + @min(all(1), at + at) * tap[2];
+                v.* = both + (tap[1] - both) * all(s[k + 6] / 100);
+            } else v.* = z * all(make);
             if (leads) v.* = out.high(v.*, slow);
         }
         give(m, 0, in.voices, i, y[0], y[sides - 1]);
+        if (sem) for (0..3) |n| give(m, 1 + n, in.voices, i, taps[0][n], taps[sides - 1][n]);
     }
 }
 /// One bad sample would otherwise stay in the capacitors.
-fn finite(x: V) V {
+pub fn finite(x: V) V {
     return @select(f32, @abs(x) < all(1000), x, all(0));
 }

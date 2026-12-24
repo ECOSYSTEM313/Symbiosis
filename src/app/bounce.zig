@@ -239,7 +239,7 @@ fn stemName(j: *Bounce, s: *const Session, i: usize) ![]const u8 {
         .clip => if (i == s.open.strip) s.at(s.open) else null,
         else => if (j.parts.len > 1) null else if (j.parts[0].scene orelse x.launched) |scene| x.clips[scene] else null,
     };
-    const name = if (clip) |c| (if (c.name.len > 0) c.name.text() else if (c.body == .sound) (if (c.body.sound.sound) |y| y.name.text() else "") else "") else "";
+    const name = if (clip) |c| (if (c.name.len > 0) c.name.text() else if (c.body == .sound) (if (c.body.sound.comp.first()) |y| y.name.text() else "") else "") else "";
     return clean(a, try std.fmt.allocPrint(a, "{s} {d:0>2} {s}{s}{s}", .{ cut(j.place.name, 100), i + 1, track, if (name.len > 0) " - " else "", name }), 220);
 }
 fn cut(text: []const u8, most: usize) []const u8 {

@@ -103,7 +103,7 @@ pub fn disconnect(p: *Patch, cable: Cable) void {
 /// `inside` a loop. `late` if it closes one.
 pub const Edge = struct { from: *Module, output: u8, input: u8, inside: bool, late: bool, order: usize = 0, line: ?*Line = null };
 /// Where an output leads, and whether the sound is held back on the way.
-const Way = struct { to: *Node, input: u8, held: bool };
+const Way = struct { output: u8, to: *Node, input: u8, held: bool };
 /// Holds the sound of a cable back.
 const Line = struct {
     /// The next plan goes on with what is in here.
@@ -342,15 +342,19 @@ pub const Plan = struct {
         n.wanted = 0;
         for (n.ways) |w| {
             const kind = w.to.module.kind;
-            // What is held back is heard at another time.
-            n.wanted |= if (w.held) 0xff else if (Module.shuts(kind)) (if (w.to.loop or w.input != 0) 0xff else opened(w.to, now) & p.wants(w.to, now)) else if (Module.heavy(kind)) p.wants(w.to, now) else 0xff;
+            // What is held back is heard at another time. An amplifier shuts out
+            // what comes in at its first jack.
+            const there = if (w.held) 0xff else if (Module.heavy(kind)) p.wants(w.to, now) else if (Module.shutter(kind) == null or w.to.loop or w.input != 0) 0xff else opened(w.to, now) & p.wants(w.to, now);
+            // One that is on the same chip shuts out what the chip itself makes.
+            n.wanted |= if (w.output == 0 and Module.heavy(n.module.kind) and Module.shutter(n.module.kind) != null) there & opened(n, now) else there;
         }
         return n.wanted;
     }
     fn opened(amp: *const Node, now: usize) u8 {
         var sources: [8]*const sig.Signal = undefined;
         var n: usize = 0;
-        for (amp.edges) |e| if (e.input == 1) {
+        const jack = Module.shutter(amp.module.kind).?;
+        for (amp.edges) |e| if (e.input == jack) {
             if (n == sources.len or e.order >= now or e.line != null) return 0xff;
             sources[n] = &e.from.out[e.output];
             n += 1;
@@ -668,7 +672,7 @@ fn arrange(a: std.mem.Allocator, groups: []Group) !void {
         if (from.group != i) waiting[i] += 1;
         const ways = try a.alloc(Way, from.node.ways.len + 1);
         @memcpy(ways[0..from.node.ways.len], from.node.ways);
-        ways[from.node.ways.len] = .{ .to = n, .input = e.input, .held = e.line != null };
+        ways[from.node.ways.len] = .{ .output = e.output, .to = n, .input = e.input, .held = e.line != null };
         from.node.ways = ways;
     };
     const sorted = try a.alloc(Group, groups.len);

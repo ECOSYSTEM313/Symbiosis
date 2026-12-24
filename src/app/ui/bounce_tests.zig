@@ -191,8 +191,8 @@ test "Return exports, and what comes of it is listed, heard and dragged back ont
     t.drag(from, try t.spot(.fresh));
     try equal(tracks + 1, t.s.strips.items.len);
     const clip = &t.s.at(t.s.open).?.body.sound;
-    try expect(std.mem.endsWith(u8, clip.sound.?.path, "/Mein St\u{fc}ck.wav"));
-    try std.testing.expectApproxEqAbs(x.made.items[0].seconds, clip.sound.?.time(), 0.0001);
+    try expect(std.mem.endsWith(u8, clip.comp.first().?.path, "/Mein St\u{fc}ck.wav"));
+    try std.testing.expectApproxEqAbs(x.made.items[0].seconds, clip.comp.first().?.time(), 0.0001);
 }
 test "an export can be ended, and says what is in its way" {
     var r = try Rig.init();

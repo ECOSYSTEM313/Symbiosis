@@ -431,6 +431,31 @@ test "the arrows go along a lane and set its corners, and Delete takes them away
     for (0..4) |_| try expect(t.ui.key(s, left, .{ .shift = true }));
     try equal(0, t.ui.auto.at);
 }
+test "a track that goes while the mouse is still down leaves no lane to the keys" {
+    const x = try View.init();
+    defer x.deinit();
+    const t = x.t;
+    const s = t.s;
+    _ = try s.addTrack(.midi);
+    s.show(.{ .strip = 0, .scene = 3 });
+    x.show(x.knob("MIX"));
+    try x.key(0xf700);
+    try expect(x.curve().len > 0 and t.ui.focus == .lane);
+    const p = try t.spot(.{ .remove_track = 0 });
+    t.ui.down(s, p[0], p[1], 1);
+    try expect(s.strips.items.len == 1 and s.at(s.open) == null and t.ui.focus == .lane);
+    for ([_]u16{ 0x7f, '1', '[', '{', 't', 0xf700, 0xf702 }) |ch| {
+        t.ui.focus = .lane;
+        _ = t.ui.key(s, ch, .{});
+    }
+    for ([_]Ui.Command{ .delete, .copy, .cut, .paste }) |c| {
+        t.ui.focus = .lane;
+        t.ui.command(s, c);
+    }
+    t.ui.up(s, p[0], p[1]);
+    t.ui.draw(s);
+    try expect(t.ui.focus == .clip);
+}
 test "a lane is copied to another knob and into another clip" {
     const x = try View.init();
     defer x.deinit();

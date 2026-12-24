@@ -27,8 +27,10 @@ const Map = @This();
 const head = 78;
 const line = 34;
 const more = 36;
-/// Commands that have no place on the screen.
-const extra = [_]Target{ .left, .right, .up, .down, .launch };
+/// Commands that have no place on the screen. Those about takes only show up
+/// while a sound clip is open.
+const extra = [_]Target{ .left, .right, .up, .down, .launch } ++ about_takes;
+const about_takes = [_]Target{ .{ .takes = .earlier }, .{ .takes = .later }, .{ .takes = .back }, .{ .takes = .on }, .{ .takes = .use }, .{ .takes = .everywhere }, .{ .takes = .sooner }, .{ .takes = .farther }, .{ .use = 0 } };
 
 on: bool = false,
 chosen: ?Target = null,
@@ -67,6 +69,23 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
         .part => .part,
         .style => |by| if (by < 0) .earlier else .later,
         .voice => |i| .{ .lane = @intCast(i) },
+        .clip_knob => |h| .{ .handle = h },
+        .takes => |deed| .{ .takes = deed },
+        // Its name stands for the take, whichever one is chosen, and its buttons
+        // for what is done with the chosen one.
+        .take_of => |t| blk: {
+            const c = s.sound() orelse return null;
+            if (t.index >= c.comp.count) return null;
+            const deed: Session.Takes.Deed = switch (t.what) {
+                .lane, .name => break :blk .{ .use = c.comp.takes[t.index].number },
+                .listen => .listen,
+                .mute => .mute,
+                .like => .like,
+                .remove => .remove,
+            };
+            if (t.index != c.comp.chosen) return null;
+            break :blk .{ .takes = deed };
+        },
         .bounce => .bounce,
         .option => |o| .{ .option = @backingInt(o.id) },
         .mode => .{ .mode = all[s.open.strip].module.id },
@@ -109,7 +128,7 @@ pub fn visit(ui: *Ui, s: *Session, to: Target) void {
             s.show(.{ .strip = s.open.strip, .scene = i });
             if (ui.view == .grid) grid.reveal(ui, s);
         },
-        .seed, .part, .earlier, .later, .lane => ui.tab = .clip,
+        .seed, .part, .earlier, .later, .lane, .takes, .use, .handle => ui.tab = .clip,
         .bounce, .option => {
             ui.low = true;
             ui.tab = .bounce;
@@ -255,6 +274,14 @@ fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
         .up => ui.step(s, 0, -1),
         .down => ui.step(s, 0, 1),
         .launch => ui.say(s.press(s.open)),
+        .takes => |deed| {
+            ui.stack.seek = true;
+            ui.say(Session.Takes.do(s, deed));
+        },
+        .use => |number| {
+            ui.stack.seek = true;
+            ui.say(Session.Takes.use(s, number));
+        },
         else => {},
     }
 }
@@ -265,6 +292,7 @@ fn turn(ui: *Ui, s: *Session, to: Target, want: bool) void {
         .record => ui.say(s.record()),
         .follow => ui.follow(s),
         .lane => |i| s.toggleLane(i),
+        .takes => |deed| if (deed == .record) ui.recordTakes(s) else ui.say(Session.Takes.do(s, deed)),
         .bounce => Ui.Exports.press(ui, s),
         .arm => |id| if (stripOf(s, id)) |i| ui.arm(s, i),
         .power => |id| if (s.patch.find(id)) |m| m.off.store(!want, .monotonic),
@@ -341,6 +369,27 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .earlier => "Style before",
         .later => "Next style",
         .lane => |i| style.print(buf, "{s} on and off", .{chrono.Pattern.names[i]}),
+        .takes => |deed| switch (deed) {
+            .record => "Record takes",
+            .earlier => "Take above",
+            .later => "Take below",
+            .back => "Section before",
+            .on => "Next section",
+            .use => "Use the take in it",
+            .everywhere => "Use it everywhere",
+            .listen => "Listen to the take",
+            .mute => "Mute the take",
+            .like => "Favorite",
+            .split => "Split the section",
+            .join => "Join two sections",
+            .sooner => "Begin it earlier",
+            .farther => "Begin it later",
+            .remove => "Delete the take",
+            .tidy => "Tidy up the takes",
+            .flatten => "Flatten the takes",
+        },
+        .use => |number| if (number == 0) "Silence in the section" else style.print(buf, "Use take {d}", .{number}),
+        .handle => |h| Ui.clip.handles.getPtrConst(h).name,
         .bounce => "Export or record",
         .option => |i| Options.about(@fromBackingInt(@intCast(i))).name,
         .left => "Track to the left",
@@ -358,7 +407,8 @@ pub fn placeOf(s: *const Session, to: Target, buf: *[96]u8) []const u8 {
         .power => |id| moduleName(s, id, buf),
         .clip => |x| if (stripOf(s, x.id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
         .stop, .arm, .mode => |id| if (stripOf(s, id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
-        .seed, .part, .earlier, .later, .lane, .launch => "The open clip",
+        .seed, .part, .earlier, .later, .lane, .launch, .handle => "The open clip",
+        .takes, .use => "The takes of the open clip",
         .scene, .stop_all, .left, .right, .up, .down => "The grid",
         .bounce, .option => "The export",
         else => "The song",
@@ -385,6 +435,10 @@ fn valueOf(s: *const Session, to: Target, share: f32, buf: *[16]u8) []const u8 {
         },
         .mode => return modes[@intFromFloat(@round(std.math.clamp(share, 0, 1) * @as(f32, modes.len - 1)))],
         .tempo => return style.print(buf, "{d}", .{Remote.tempoAt(share)}),
+        .handle => |h| {
+            const p = Ui.clip.handles.getPtrConst(h);
+            return panel.shown(p, style.valueAt(p, share), buf);
+        },
         .option => |i| {
             const id: Options.Id = @fromBackingInt(@intCast(i));
             return Options.about(id).words[Remote.optionAt(id, share)];
@@ -430,7 +484,7 @@ pub fn list(ui: *Ui, s: *const Session) void {
     if (s.remote.links.items.len > 0) y += 8;
     g.text(.small, area.x + 10, y, style.dim, "NOT ON THE SCREEN");
     y += 18;
-    for (extra) |to| if (s.remote.find(to) == null) {
+    for (extra) |to| if (s.remote.find(to) == null and (s.sound() != null or to != .takes and to != .use)) {
         const this = x.chosen != null and std.meta.eql(to, x.chosen.?);
         g.rect(area.x + 8, y, w - 16, 18, if (this) style.raised else style.panel);
         if (this) g.frame(area.x + 8, y, w - 16, 18, style.audio);

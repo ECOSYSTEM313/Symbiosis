@@ -511,8 +511,8 @@ test "a copy of a project has the same numbers, borrows the sounds and plays on 
         for (0..a.params.len) |i| try equal(a.get(i), b.get(i));
     }
     try expect(copy.patch.find(stays.id) != null);
-    const mine = copy.at(.{ .strip = track, .scene = 0 }).?.body.sound.sound.?;
-    try expect(mine.frames.ptr == sound.ptr and mine != s.at(.{ .strip = track, .scene = 0 }).?.body.sound.sound.?);
+    const mine = copy.at(.{ .strip = track, .scene = 0 }).?.body.sound.comp.first().?;
+    try expect(mine.frames.ptr == sound.ptr and mine != s.at(.{ .strip = track, .scene = 0 }).?.body.sound.comp.first().?);
     try std.testing.expectEqualSlices(u8, "noise", mine.path);
     const want = try played(s, bar, 0);
     defer alloc.free(want);

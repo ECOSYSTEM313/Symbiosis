@@ -83,7 +83,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .elder_bus, .z1_chain => .strips,
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => .sources,
         .filter, .z1_filter => .filters,
-        .cem3340, .juno_dco, .acid_vco, .ms_vco, .ir3109, .diode_ladder, .ladder, .korg35, .rc_envelope, .ba662, .noise, .ring_mod => .vintage,
+        .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .ssm2040, .cem3320, .sem_vcf, .ir3109, .diode_ladder, .ladder, .korg35, .rc_envelope, .cem3310, .ba662, .cem3360, .poly_mod, .vector_mixer, .vector_path, .noise, .ring_mod => .vintage,
         .adsr, .lfo => .control,
         .voices, .amp, .mix, .delay, .input => .tools,
     };
@@ -149,6 +149,7 @@ pub fn title(what: Pick, buf: *[64]u8) []const u8 {
         .item => |item| switch (item) {
             .kind => |k| Module.describe(k).name,
             .voice => |k| style.print(buf, "{s} voice", .{voice.name(k)}),
+            .ready => |k| voice.about(k).name,
             .plugin => |e| e.name.text(),
         },
     };
@@ -157,7 +158,7 @@ pub fn colorOf(what: Pick) u32 {
     return switch (what) {
         .file => style.teal,
         .item => |item| switch (item) {
-            .voice => style.lanes[1],
+            .voice, .ready => style.lanes[1],
             .plugin => |e| style.colorOfSort(e.sort),
             .kind => |k| if (item.role() == .part) (if (Module.describe(k).out[0].type == .cv) style.cv else style.bright) else style.colorOf(k),
         },
@@ -197,9 +198,13 @@ const Walk = struct {
         var buf: [64]u8 = undefined;
         const name = title(what, &buf);
         const plugin: ?*const Plugin.Entry = if (what == .item and what.item == .plugin) what.item.plugin else null;
-        const about = if (what == .item and what.item == .kind) Module.describe(what.item.kind) else null;
-        const is = if (about) |d| d.what else "";
-        if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(&.{ name, is, if (about) |d| d.words else "", place }, w.words))) return;
+        const is, const also = if (what == .item) switch (what.item) {
+            .kind => |k| .{ Module.describe(k).what, Module.describe(k).words },
+            .ready => |k| .{ voice.about(k).what, voice.about(k).words },
+            .voice => |k| .{ "", Module.describe(k).words },
+            .plugin => .{ "", "" },
+        } else .{ "", "" };
+        if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(&.{ name, is, also, place }, w.words))) return;
         const y = w.next() orelse return;
         const g = &ui.screen;
         const x = w.left();
@@ -236,8 +241,11 @@ const Walk = struct {
         for (std.enums.values(Shelf)) |y| if (y.above() == x) w.shelf(y);
         for (std.enums.values(Module.Kind)) |k| if (shelfOf(k) == x) w.item(.{ .item = .{ .kind = k } }, x.name());
         switch (x) {
-            // Each oscillator, ready to play.
-            .instruments => for (std.enums.values(Module.Kind)) |k| if (Module.oscillates(k)) w.item(.{ .item = .{ .voice = k } }, x.name()),
+            // Whole synthesizers, and each oscillator, ready to play.
+            .instruments => {
+                for (std.enums.values(voice.Ready)) |k| w.item(.{ .item = .{ .ready = k } }, x.name());
+                for (std.enums.values(Module.Kind)) |k| if (Module.oscillates(k)) w.item(.{ .item = .{ .voice = k } }, x.name());
+            },
             .plugins => {
                 const all = b.plugins.all.items;
                 var i: usize = 0;

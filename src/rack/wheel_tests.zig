@@ -385,7 +385,7 @@ test "wheels leave on the channel of their lane, in the order of time" {
 }
 test "voices bend with their own lane, and show its wheels at their jacks" {
     var v = Voices{};
-    var out: [5]sig.Signal = @splat(.silent(.cv));
+    var out: [6]sig.Signal = @splat(.silent(.cv));
     var notes = sig.Notes{};
     const how = Voices.Manner{ .used = 4, .glide = 1, .legato = false, .bend = 0.5, .reach = 1 };
     for ([_]struct { u4, u7 }{ .{ 0, 60 }, .{ 1, 72 }, .{ 1, 84 } }) |k| _ = notes.push(.{ .frame = 0, .on = true, .lane = k[0], .pitch = k[1], .velocity = 127, .drum = false });
@@ -395,7 +395,7 @@ test "voices bend with their own lane, and show its wheels at their jacks" {
     _ = notes.turn(.{ .frame = 6, .lane = 1, .number = midi.pressure, .value = 0.75, .pitch = 84 });
     v.process(&how, &.{&notes}, &out, 16);
     const at = struct {
-        fn f(o: *const [5]sig.Signal, jack: usize, voice: usize, i: usize) f32 {
+        fn f(o: *const [6]sig.Signal, jack: usize, voice: usize, i: usize) f32 {
             return o[jack].cv.data[voice][i];
         }
     }.f;

@@ -20,7 +20,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, cem3340, juno_dco, acid_vco, ms_vco, sh101, filter, z1_filter, ir3109, diode_ladder, ladder, korg35, adsr, rc_envelope, amp, ba662, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, filter, z1_filter, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, ladder, korg35, adsr, rc_envelope, cem3310, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -28,7 +28,7 @@ pub const Descriptor = struct { name: []const u8, what: []const u8 = "", words: 
 /// Jacks of a channel that lead to the returns, and the first of their knobs.
 pub const sends = 4;
 pub const first_send = 5;
-pub const max_in = 5;
+pub const max_in = 6;
 pub const max_out = Track.phase + 1;
 
 fn cv(name: []const u8) Port {
@@ -118,7 +118,7 @@ const grain_params = blk: {
 const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .in = &.{}, .out = &.{}, .params = &.{} }, .{
     .track = .{ .name = "MIDI track", .in = &.{}, .out = &.{ notes("All"), notes("Melody"), notes("Bass"), notes("Chords"), notes("Drums"), cv("Phase") }, .params = &.{} },
     .tape = .{ .name = "Audio track", .in = &.{audio("In")}, .out = &.{ audio("Out"), cv("Phase") }, .params = &.{choice("MONITOR", &.{ "Off", "On", "Auto" }, 1)} },
-    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2) } },
+    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press"), cv("Spread") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2), range("UNISON", 1, sig.voices, 1), range("DETUNE", 0, 100, 15), choice("GLIDE BY", &.{ "Time", "Rate" }, 0) } },
     .analog = oscillator("Analog osc", "Shape", &.{
         choice("MODEL", &.{ "Native", "Moog", "Roland", "Oberheim", "Sequential" }, 0), range("SHAPE", 0, 500, 100), range("WIDTH", 5, 95, 50), knob("DETUNE", 12), range("UNISON", 1, synth.Analog.copies, 2), knob("SPREAD", 50), knob("RING", 0), knob("FOLD", 0),
     }),
@@ -375,9 +375,14 @@ pub fn heavy(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.heavy(k);
     return oscillates(kind) or kind == .filter or kind == .z1_filter;
 }
-/// Shuts out voices whose envelope is at rest.
-pub fn shuts(kind: Kind) bool {
-    return kind == .amp or kind == .ba662;
+/// The jack that shuts out voices whose envelope is at rest. What is shut out is
+/// what comes in at the first jack, or what a chip makes itself.
+pub fn shutter(kind: Kind) ?u8 {
+    return switch (kind) {
+        .amp, .ba662, .cem3360 => 1,
+        .cem3394 => 4,
+        else => null,
+    };
 }
 
 /// What the clips make of a setting while they play. The knob itself stays where
@@ -837,12 +842,17 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .voices => |*v| if (from == 0) {
             if (in.rewired) v.clear();
             const glide = m.heard(1) / 1000;
+            // By rate, the time is for one octave.
+            const even = m.nearest(6) == 1 and glide > 0;
             v.process(&.{
                 .used = @intCast(m.nearest(0)),
-                .glide = if (glide == 0) 1 else 1 - @exp(-3 / (glide * m.rate)),
+                .glide = if (glide == 0) 1 else if (even) 1 / (glide * m.rate) else 1 - @exp(-3 / (glide * m.rate)),
                 .legato = m.nearest(2) == 1,
                 .bend = m.heard(3) / 12,
                 .reach = 1 - @exp(-1 / (0.004 * m.rate)),
+                .each = @intCast(m.nearest(4)),
+                .detune = m.heard(5) / 1200,
+                .even = even,
             }, in.notes[0..in.note_count], &m.out, ctx.frames);
         },
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => m.oscillate(in, ctx, from, to),
@@ -1051,14 +1061,14 @@ fn skips(m: *const Module, in: *const Inputs, voice: usize, from: usize, to: usi
     for (from..to) |i| if (in.cvAt(1, voice, i) >= 0.5) return false;
     return true;
 }
-/// The voices that an amp lets through in this block, given its CV.
+/// The voices that an amplifier lets through in this block, given its CV.
 pub fn opens(m: *const Module, sources: []const *const Signal) u8 {
-    const depth = switch (m.state) {
-        .amp => |*g| g[1].value,
-        .vintage => |x| x.depth(),
+    const closes = switch (m.state) {
+        .amp => |*g| g[1].value == 1 and m.nearest(1) == 100,
+        .vintage => |x| x.closes(m),
         else => unreachable,
     };
-    if (sources.len == 0 or depth != 1 or m.nearest(1) != 100) return 0xff;
+    if (sources.len == 0 or !closes) return 0xff;
     var mask: u8 = 0;
     for (sources) |s| switch (s.*) {
         .cv => |*c| for (0..c.voices) |v| {

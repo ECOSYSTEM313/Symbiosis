@@ -1,22 +1,35 @@
-//! What stands around an oscillator when it becomes an instrument. The parts of
-//! old synthesizers get the filter, the envelope and the amplifier that they
-//! were sold with, and settings to begin with. All of it is an ordinary patch.
+//! Instruments that are ordinary patches. Around each oscillator stands what it
+//! was sold with, or what suits it, and some whole synthesizers have names of
+//! their own. In here they are only lists: parts with their settings, and cables
+//! between jacks, all by name.
 const std = @import("std");
 const Module = @import("../rack/module.zig");
 
 pub const Setting = struct { []const u8, i32 };
-pub const Part = struct { kind: Module.Kind, set: []const Setting = &.{} };
-pub const Recipe = struct {
+pub const Part = struct {
+    kind: Module.Kind,
+    set: []const Setting = &.{},
+    /// Stands a row further down.
+    under: bool = false,
+};
+/// From a jack of one part to a jack of another.
+pub const Cable = struct { u8, []const u8, u8, []const u8 };
+/// The first part takes the notes, and the last one gives the sound.
+pub const Patch = struct { parts: []const Part = &.{}, cables: []const Cable = &.{} };
+
+/// What stands around an oscillator when it becomes an instrument.
+const Recipe = struct {
     voices: []const Setting = &.{},
     osc: []const Setting = &.{},
     /// Moves the width of the pulse.
     lfo: ?Part = null,
     /// In the order of the sound. The envelope only moves the last one.
-    filters: []const Part,
+    filters: []const Part = &.{},
     envelope: Part,
     /// If the amplifier has one of its own.
     second: ?Part = null,
-    amp: Part,
+    /// Without one, the oscillator has a filter and an amplifier itself.
+    amp: ?Part = null,
 };
 /// The parts of GLIESE_710: a filter that opens from `cutoff` by `sweep` percent
 /// of four octaves, and one envelope with these times and this sustain.
@@ -28,8 +41,30 @@ fn plain(osc: []const Setting, comptime filter: [3]i32, comptime envelope: [4]i3
         .amp = .{ .kind = .amp, .set = &.{.{ "LEVEL", level }} },
     };
 }
-pub fn of(osc: Module.Kind) Recipe {
+fn recipe(osc: Module.Kind) Recipe {
     return switch (osc) {
+        // What the first Prophet-5 was made of.
+        .ssm2030 => .{
+            .osc = &.{ .{ "SAW", 70 }, .{ "PULSE", 45 }, .{ "WIDTH", 40 } },
+            .filters = &.{.{ .kind = .ssm2040, .set = &.{ .{ "CUTOFF", 650 }, .{ "RESO", 34 }, .{ "CV AMT", 36 }, .{ "KEY", 45 }, .{ "DRIVE DB", 4 }, .{ "BASS", 20 } } }},
+            .envelope = .{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 4 }, .{ "DECAY", 700 }, .{ "SUSTAIN", 35 }, .{ "RELEASE", 350 }, .{ "VELO", 40 } } },
+            .second = .{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 1500 }, .{ "SUSTAIN", 70 }, .{ "RELEASE", 350 } } },
+            .amp = .{ .kind = .cem3360, .set = &.{.{ "LEVEL", 53 }} },
+        },
+        // A wave between the saw and the pulse, which a slow triangle moves on.
+        .discrete_vco => .{
+            .osc = &.{ .{ "SHAPE", 130 }, .{ "WIDTH", 45 }, .{ "PWM AMT", 45 } },
+            .lfo = .{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 35 } } },
+            .filters = &.{.{ .kind = .sem_vcf, .set = &.{ .{ "CUTOFF", 750 }, .{ "RESO", 45 }, .{ "CV AMT", 34 }, .{ "KEY", 45 } } }},
+            .envelope = .{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 5 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 45 }, .{ "RELEASE", 450 } } },
+            .amp = .{ .kind = .cem3360, .set = &.{.{ "LEVEL", 44 }} },
+        },
+        // The chip is a whole voice, but for its two envelopes.
+        .cem3394 => .{
+            .osc = &.{ .{ "PULSE", 40 }, .{ "WIDTH", 40 }, .{ "CUTOFF", 550 }, .{ "RESO", 38 }, .{ "CV AMT", 38 }, .{ "KEY", 45 }, .{ "LEVEL", 40 } },
+            .envelope = .{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 600 }, .{ "SUSTAIN", 30 }, .{ "RELEASE", 300 } } },
+            .second = .{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 1200 }, .{ "SUSTAIN", 65 }, .{ "RELEASE", 300 }, .{ "VELO", 60 } } },
+        },
         // One envelope for everything, and a slow triangle for the pulse.
         .juno_dco => .{
             .osc = &.{ .{ "SAW", 60 }, .{ "PULSE", 60 }, .{ "SUB", 35 }, .{ "WIDTH", 50 }, .{ "PWM AMT", 60 } },
@@ -76,9 +111,267 @@ pub fn of(osc: Module.Kind) Recipe {
         else => unreachable,
     };
 }
-/// What the instrument is called, for "Juno DCO" or "Analog osc".
+fn has(comptime ports: []const Module.Port, comptime name_of: []const u8) bool {
+    for (ports) |x| if (std.mem.eql(u8, x.name, name_of)) return true;
+    return false;
+}
+/// Lays the cables of a recipe. Parts without such a jack go without.
+fn around(comptime osc: Module.Kind) Patch {
+    comptime {
+        const r = recipe(osc);
+        const made = Part{ .kind = osc, .set = r.osc };
+        var parts: []const Part = &.{.{ .kind = .voices, .set = r.voices }};
+        var cables: []const Cable = &.{};
+        const lay = struct {
+            fn put(list: *[]const Part, x: Part, under: bool) u8 {
+                list.* = list.* ++ [_]Part{.{ .kind = x.kind, .set = x.set, .under = under }};
+                return list.len - 1;
+            }
+            fn wire(list: *[]const Cable, all: []const Part, from: u8, out: []const u8, to: u8, in: []const u8) void {
+                if (has(Module.describe(all[from].kind).out, out) and has(Module.describe(all[to].kind).in, in)) list.* = list.* ++ [_]Cable{.{ from, out, to, in }};
+            }
+        };
+        const lfo: ?u8 = if (r.lfo) |x| lay.put(&parts, x, false) else null;
+        const first = parts.len;
+        if (r.amp != null) _ = lay.put(&parts, made, false);
+        const envelope = lay.put(&parts, r.envelope, false);
+        const second = if (r.second) |x| lay.put(&parts, x, false) else envelope;
+        const source: u8 = if (r.amp == null) lay.put(&parts, made, true) else first;
+        lay.wire(&cables, parts, 0, "Pitch", source, "Pitch");
+        lay.wire(&cables, parts, 0, "Gate", source, "Gate");
+        if (lfo) |x| lay.wire(&cables, parts, x, "Out", source, "PWM");
+        for ([_]u8{ envelope, second }, 0..) |e, i| if (i == 0 or e != envelope) {
+            lay.wire(&cables, parts, 0, "Gate", e, "Gate");
+            lay.wire(&cables, parts, 0, "Velo", e, "Velo");
+        };
+        var last = source;
+        var opens = source;
+        for (r.filters) |x| {
+            const f = lay.put(&parts, x, true);
+            lay.wire(&cables, parts, last, "Out", f, "In");
+            lay.wire(&cables, parts, 0, "Pitch", f, "Pitch");
+            last = f;
+            opens = f;
+        }
+        lay.wire(&cables, parts, envelope, "Env", opens, "Cutoff");
+        // The wheel of a keyboard opens it.
+        lay.wire(&cables, parts, 0, "Mod", opens, "Cutoff");
+        if (r.amp) |x| {
+            const amp = lay.put(&parts, x, true);
+            lay.wire(&cables, parts, last, "Out", amp, "In");
+            lay.wire(&cables, parts, second, "Env", amp, "CV");
+            lay.wire(&cables, parts, 0, "Velo", amp, "Velo");
+            lay.wire(&cables, parts, 0, "Spread", amp, "Pan");
+        } else lay.wire(&cables, parts, second, "Env", source, "Volume");
+        return .{ .parts = parts, .cables = cables };
+    }
+}
+const each = blk: {
+    @setEvalBranchQuota(2_000_000);
+    var a: std.enums.EnumArray(Module.Kind, Patch) = .initFill(.{});
+    for (std.enums.values(Module.Kind)) |k| if (Module.oscillates(k)) a.set(k, around(k));
+    break :blk a;
+};
+/// The instrument around an oscillator.
+pub fn of(osc: Module.Kind) *const Patch {
+    return each.getPtrConst(osc);
+}
+/// What it is called, for "Juno DCO" or "Analog osc".
 pub fn name(osc: Module.Kind) []const u8 {
     const long = Module.describe(osc).name;
     for ([_][]const u8{ " osc", " VCO", " DCO" }) |end| if (std.mem.cutSuffix(u8, long, end)) |x| return x;
     return long;
 }
+
+/// Whole synthesizers.
+pub const Ready = enum { delphi, kestrel, redwood, four_winds };
+pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
+pub fn about(x: Ready) *const About {
+    return ready.getPtrConst(x);
+}
+/// Cables between parts by their names. Each of them has to fit.
+fn build(comptime parts: anytype, comptime cables: anytype) Patch {
+    comptime {
+        const names = std.meta.fieldNames(@TypeOf(parts));
+        const number = struct {
+            fn f(word: []const u8) u8 {
+                for (names, 0..) |n, i| if (std.mem.eql(u8, n, word)) return i;
+                @compileError("no part is called " ++ word);
+            }
+        }.f;
+        var list: [names.len]Part = undefined;
+        for (&list, names) |*p, n| p.* = @field(parts, n);
+        var ways: [cables.len]Cable = undefined;
+        for (&ways, 0..) |*to, i| {
+            const c = cables[i];
+            const from = number(@tagName(c[0]));
+            const into = number(@tagName(c[2]));
+            if (!has(Module.describe(list[from].kind).out, c[1])) @compileError("no such output: " ++ c[1]);
+            if (!has(Module.describe(list[into].kind).in, c[3])) @compileError("no such input: " ++ c[3]);
+            to.* = .{ from, c[1], into, c[3] };
+        }
+        const a = list;
+        const b = ways;
+        return .{ .parts = &a, .cables = &b };
+    }
+}
+const ready = blk: {
+    @setEvalBranchQuota(1_000_000);
+    break :blk std.enums.EnumArray(Ready, About).init(.{
+        // Two oscillators, and all that they can do to each other. The second one
+        // may set back the first, or bend it together with the filter's envelope.
+        .delphi = .{ .name = "Delphi", .what = "Two-oscillator synth", .words = "sequential prophet-5 poly-mod analog brass strings sync", .patch = build(.{
+            .voices = Part{ .kind = .voices, .set = &.{ .{ "GLIDE BY", 1 }, .{ "DETUNE", 16 } } },
+            .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 560 } } },
+            .b = Part{ .kind = .cem3340, .set = &.{ .{ "FINE", 6 }, .{ "SAW", 62 }, .{ "SYNC", 0 } } },
+            .a = Part{ .kind = .cem3340, .set = &.{ .{ "SAW", 45 }, .{ "PULSE", 45 }, .{ "WIDTH", 42 }, .{ "SYNC", 0 } } },
+            .sweep = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 14 }, .{ "DECAY", 1100 }, .{ "SUSTAIN", 42 }, .{ "RELEASE", 550 }, .{ "VELO", 45 } } },
+            .swell = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 5 }, .{ "DECAY", 1600 }, .{ "SUSTAIN", 75 }, .{ "RELEASE", 480 } } },
+            .poly = Part{ .kind = .poly_mod, .under = true, .set = &.{ .{ "ENV", 18 }, .{ "OSC B", 0 }, .{ "FREQ", 0 }, .{ "WIDTH", 100 } } },
+            .wheel = Part{ .kind = .poly_mod, .under = true, .set = &.{ .{ "AUX", 50 }, .{ "FREQ", 1 }, .{ "WIDTH", 30 }, .{ "FILTER", 20 } } },
+            .filter = Part{ .kind = .cem3320, .under = true, .set = &.{ .{ "CUTOFF", 620 }, .{ "RESO", 26 }, .{ "CV AMT", 40 }, .{ "KEY", 50 }, .{ "DRIVE DB", 3 }, .{ "BASS", 15 } } },
+            .amp = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 27 }, .{ "VELO", 45 }, .{ "PAN AMT", 40 } } },
+        }, .{
+            .{ .voices, "Pitch", .a, "Pitch" },
+            .{ .voices, "Pitch", .b, "Pitch" },
+            .{ .voices, "Pitch", .filter, "Pitch" },
+            .{ .voices, "Gate", .sweep, "Gate" },
+            .{ .voices, "Gate", .swell, "Gate" },
+            .{ .voices, "Velo", .sweep, "Velo" },
+            .{ .voices, "Velo", .amp, "Velo" },
+            .{ .voices, "Mod", .wheel, "Depth" },
+            .{ .voices, "Press", .filter, "Cutoff" },
+            .{ .voices, "Spread", .amp, "Pan" },
+            .{ .lfo, "Out", .wheel, "Aux" },
+            .{ .b, "Saw", .a, "Sync" },
+            .{ .b, "Triangle", .poly, "Osc B" },
+            .{ .sweep, "Env", .poly, "Env" },
+            .{ .poly, "Freq", .a, "Pitch" },
+            .{ .poly, "Width", .a, "PWM" },
+            .{ .poly, "Filter", .filter, "Cutoff" },
+            .{ .wheel, "Freq", .a, "Pitch" },
+            .{ .wheel, "Freq", .b, "Pitch" },
+            .{ .wheel, "Width", .a, "PWM" },
+            .{ .wheel, "Filter", .filter, "Cutoff" },
+            .{ .a, "Out", .filter, "In" },
+            .{ .b, "Out", .filter, "In" },
+            .{ .sweep, "Env", .filter, "Cutoff" },
+            .{ .filter, "Out", .amp, "In" },
+            .{ .swell, "Env", .amp, "CV" },
+        }) },
+        // One voice for basses and leads. The second oscillator is an octave
+        // lower, and also growls in the filter.
+        .kestrel = .{ .name = "Kestrel", .what = "One-voice synth", .words = "sequential pro-one mono bass lead analog", .patch = build(.{
+            .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 45 }, .{ "LEGATO", 1 }, .{ "GLIDE BY", 1 } } },
+            .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 540 } } },
+            .b = Part{ .kind = .cem3340, .set = &.{ .{ "OCTAVE", -1 }, .{ "SAW", 0 }, .{ "PULSE", 60 }, .{ "SYNC", 0 } } },
+            .a = Part{ .kind = .cem3340, .set = &.{ .{ "SAW", 70 }, .{ "PULSE", 30 }, .{ "WIDTH", 30 }, .{ "SYNC", 0 } } },
+            .sweep = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 320 }, .{ "SUSTAIN", 12 }, .{ "RELEASE", 200 }, .{ "VELO", 50 } } },
+            .swell = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 1200 }, .{ "SUSTAIN", 70 }, .{ "RELEASE", 140 } } },
+            .poly = Part{ .kind = .poly_mod, .under = true, .set = &.{ .{ "ENV", 0 }, .{ "OSC B", 12 }, .{ "FREQ", 0 }, .{ "FILTER", 100 } } },
+            .wheel = Part{ .kind = .poly_mod, .under = true, .set = &.{ .{ "AUX", 50 }, .{ "FREQ", 1 }, .{ "FILTER", 15 } } },
+            .filter = Part{ .kind = .cem3320, .under = true, .set = &.{ .{ "CUTOFF", 210 }, .{ "RESO", 48 }, .{ "CV AMT", 52 }, .{ "KEY", 40 }, .{ "DRIVE DB", 8 }, .{ "BASS", 35 } } },
+            .amp = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 26 }, .{ "VELO", 40 }, .{ "PAN AMT", 0 } } },
+        }, .{
+            .{ .voices, "Pitch", .a, "Pitch" },
+            .{ .voices, "Pitch", .b, "Pitch" },
+            .{ .voices, "Pitch", .filter, "Pitch" },
+            .{ .voices, "Gate", .sweep, "Gate" },
+            .{ .voices, "Gate", .swell, "Gate" },
+            .{ .voices, "Velo", .sweep, "Velo" },
+            .{ .voices, "Velo", .amp, "Velo" },
+            .{ .voices, "Mod", .wheel, "Depth" },
+            .{ .voices, "Press", .filter, "Cutoff" },
+            .{ .lfo, "Out", .wheel, "Aux" },
+            .{ .b, "Saw", .a, "Sync" },
+            .{ .b, "Triangle", .poly, "Osc B" },
+            .{ .sweep, "Env", .poly, "Env" },
+            .{ .poly, "Freq", .a, "Pitch" },
+            .{ .poly, "Width", .a, "PWM" },
+            .{ .poly, "Filter", .filter, "Cutoff" },
+            .{ .wheel, "Freq", .a, "Pitch" },
+            .{ .wheel, "Freq", .b, "Pitch" },
+            .{ .wheel, "Filter", .filter, "Cutoff" },
+            .{ .a, "Out", .filter, "In" },
+            .{ .b, "Out", .filter, "In" },
+            .{ .sweep, "Env", .filter, "Cutoff" },
+            .{ .filter, "Out", .amp, "In" },
+            .{ .swell, "Env", .amp, "CV" },
+        }) },
+        // Two voices for each key, far apart, with waves and a filter that never
+        // stand still.
+        .redwood = .{ .name = "Redwood", .what = "Wide pads", .words = "oberheim ob-6 sem unison strings analog", .patch = build(.{
+            .voices = Part{ .kind = .voices, .set = &.{ .{ "UNISON", 2 }, .{ "DETUNE", 18 }, .{ "GLIDE BY", 1 } } },
+            .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 22 } } },
+            .a = Part{ .kind = .discrete_vco, .set = &.{ .{ "SHAPE", 125 }, .{ "SHAPE AMT", 25 }, .{ "WIDTH", 45 }, .{ "PWM AMT", 40 }, .{ "LEVEL", 50 }, .{ "SYNC", 0 } } },
+            .b = Part{ .kind = .discrete_vco, .set = &.{ .{ "OCTAVE", -1 }, .{ "FINE", -4 }, .{ "SHAPE", 70 }, .{ "SHAPE AMT", -25 }, .{ "LEVEL", 45 } } },
+            .sweep = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 480 }, .{ "DECAY", 2400 }, .{ "SUSTAIN", 55 }, .{ "RELEASE", 1400 }, .{ "VELO", 30 } } },
+            .swell = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 180 }, .{ "DECAY", 2000 }, .{ "SUSTAIN", 85 }, .{ "RELEASE", 1200 } } },
+            .filter = Part{ .kind = .sem_vcf, .under = true, .set = &.{ .{ "CUTOFF", 600 }, .{ "RESO", 40 }, .{ "CV AMT", 30 }, .{ "KEY", 50 }, .{ "MORPH", 8 } } },
+            .amp = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 20 }, .{ "VELO", 35 }, .{ "PAN AMT", 85 } } },
+        }, .{
+            .{ .voices, "Pitch", .a, "Pitch" },
+            .{ .voices, "Pitch", .b, "Pitch" },
+            .{ .voices, "Pitch", .filter, "Pitch" },
+            .{ .voices, "Gate", .sweep, "Gate" },
+            .{ .voices, "Gate", .swell, "Gate" },
+            .{ .voices, "Velo", .sweep, "Velo" },
+            .{ .voices, "Velo", .amp, "Velo" },
+            .{ .voices, "Mod", .filter, "Cutoff" },
+            .{ .voices, "Press", .filter, "Cutoff" },
+            .{ .voices, "Spread", .amp, "Pan" },
+            .{ .lfo, "Out", .a, "Shape" },
+            .{ .lfo, "Out", .a, "PWM" },
+            .{ .lfo, "Out", .b, "Shape" },
+            .{ .b, "Saw", .a, "Sync" },
+            .{ .a, "Out", .filter, "In" },
+            .{ .b, "Out", .filter, "In" },
+            .{ .sweep, "Env", .filter, "Cutoff" },
+            .{ .filter, "Out", .amp, "In" },
+            .{ .swell, "Env", .amp, "CV" },
+        }) },
+        // Four waves at the corners of a square, and a path between them. The
+        // wheel leans the stick to the right.
+        .four_winds = .{ .name = "Four Winds", .what = "Vector synth", .words = "sequential prophet vs wavestation pad digital wavetable", .patch = build(.{
+            .voices = Part{ .kind = .voices, .set = &.{.{ "GLIDE BY", 1 }} },
+            .a = Part{ .kind = .wavetable, .set = &.{ .{ "TABLE", 1 }, .{ "OCTAVE", -1 } } },
+            .b = Part{ .kind = .wavetable, .set = &.{ .{ "TABLE", 10 }, .{ "FINE", 5 } } },
+            .c = Part{ .kind = .wavetable, .set = &.{ .{ "TABLE", 9 }, .{ "OCTAVE", 1 }, .{ "FINE", -4 } } },
+            .d = Part{ .kind = .wavetable, .set = &.{ .{ "TABLE", 2 }, .{ "FINE", -7 } } },
+            .path = Part{ .kind = .vector_path, .set = &.{ .{ "X 0", 100 }, .{ "Y 0", 0 }, .{ "X 1", 0 }, .{ "Y 1", 80 }, .{ "TIME 1", 700 }, .{ "X 2", -70 }, .{ "Y 2", 0 }, .{ "TIME 2", 1800 }, .{ "X 3", 0 }, .{ "Y 3", -60 }, .{ "TIME 3", 2600 }, .{ "TIME 4", 1500 }, .{ "LOOP", 5 } } },
+            .mixer = Part{ .kind = .vector_mixer, .under = true, .set = &.{ .{ "A", 60 }, .{ "B", 60 }, .{ "C", 60 }, .{ "D", 60 } } },
+            .sweep = Part{ .kind = .cem3310, .under = true, .set = &.{ .{ "ATTACK", 30 }, .{ "DECAY", 2500 }, .{ "SUSTAIN", 50 }, .{ "RELEASE", 900 }, .{ "VELO", 40 } } },
+            .swell = Part{ .kind = .cem3310, .under = true, .set = &.{ .{ "ATTACK", 25 }, .{ "DECAY", 3000 }, .{ "SUSTAIN", 80 }, .{ "RELEASE", 800 } } },
+            .filter = Part{ .kind = .cem3320, .under = true, .set = &.{ .{ "CUTOFF", 1300 }, .{ "RESO", 18 }, .{ "CV AMT", 30 }, .{ "KEY", 50 }, .{ "BASS", 60 } } },
+            .amp = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 20 }, .{ "VELO", 45 }, .{ "PAN AMT", 60 } } },
+        }, .{
+            .{ .voices, "Pitch", .a, "Pitch" },
+            .{ .voices, "Pitch", .b, "Pitch" },
+            .{ .voices, "Pitch", .c, "Pitch" },
+            .{ .voices, "Pitch", .d, "Pitch" },
+            .{ .voices, "Gate", .a, "Gate" },
+            .{ .voices, "Gate", .b, "Gate" },
+            .{ .voices, "Gate", .c, "Gate" },
+            .{ .voices, "Gate", .d, "Gate" },
+            .{ .voices, "Pitch", .filter, "Pitch" },
+            .{ .voices, "Gate", .path, "Gate" },
+            .{ .voices, "Gate", .sweep, "Gate" },
+            .{ .voices, "Gate", .swell, "Gate" },
+            .{ .voices, "Velo", .sweep, "Velo" },
+            .{ .voices, "Velo", .amp, "Velo" },
+            .{ .voices, "Mod", .mixer, "X" },
+            .{ .voices, "Press", .filter, "Cutoff" },
+            .{ .voices, "Spread", .amp, "Pan" },
+            .{ .path, "X", .mixer, "X" },
+            .{ .path, "Y", .mixer, "Y" },
+            .{ .a, "Out", .mixer, "A" },
+            .{ .b, "Out", .mixer, "B" },
+            .{ .c, "Out", .mixer, "C" },
+            .{ .d, "Out", .mixer, "D" },
+            .{ .mixer, "Out", .filter, "In" },
+            .{ .sweep, "Env", .filter, "Cutoff" },
+            .{ .filter, "Out", .amp, "In" },
+            .{ .swell, "Env", .amp, "CV" },
+        }) },
+    });
+};

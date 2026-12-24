@@ -1,5 +1,5 @@
-//! Turns notes into pitch, gate and velocity cables, one voice per note, and
-//! what the wheels of a keyboard do to them.
+//! Turns notes into pitch, gate and velocity cables, one voice per note or
+//! several, and what the wheels of a keyboard do to them.
 const std = @import("std");
 const midi = @import("midi");
 const sig = @import("signal.zig");
@@ -132,12 +132,27 @@ pub const Manner = struct {
     /// Octaves at the end of the pitch wheel.
     bend: f32 = 0,
     reach: f32 = 1,
+    /// So many voices play each key, with this many octaves between the lowest
+    /// and the highest of them.
+    each: usize = 1,
+    detune: f32 = 0,
+    /// Far steps take longer: `glide` is a way in octaves. This is an amplifier
+    /// that cannot give more current than that, and only slows down at the end.
+    even: bool = false,
 };
+/// Where voices stand that play alone, so that the next note is on the other side.
+const places = [sig.voices]f32{ -1, 1, -3.0 / 7.0, 3.0 / 7.0, -5.0 / 7.0, 5.0 / 7.0, -1.0 / 7.0, 1.0 / 7.0 };
+/// The step from one pitch to another in one frame.
+fn step(how: *const Manner, way: f32) f32 {
+    if (way == 0 or !how.even) return way * how.glide;
+    return std.math.copysign(@min(@abs(way), how.glide * std.math.tanh(@abs(way) * 12)), way);
+}
 pub fn process(v: *Voices, how: *const Manner, inputs: []const *const sig.Notes, out: []sig.Signal, frames: usize) void {
-    const used = how.used;
+    const each = @min(how.each, how.used);
+    const used = how.used / each;
     const legato = how.legato;
     for (v.list[used..]) |*x| x.note = null;
-    for (out[0..5]) |*o| o.cv.voices = used;
+    for (out[0..6]) |*o| o.cv.voices = used * each;
     for (0..frames) |i| {
         for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i) v.turn(t);
         // Releases come before attacks when several cables deliver on one frame.
@@ -149,14 +164,19 @@ pub fn process(v: *Voices, how: *const Manner, inputs: []const *const sig.Notes,
         const bend = v.bend.next(how.reach);
         const modulation = v.modulation.next(how.reach);
         const pressure = v.pressure.next(how.reach);
-        for (v.list[0..used], 0..) |*x, k| {
-            x.pitch += (x.target - x.pitch) * how.glide;
+        for (v.list[0..used], 0..) |*x, n| {
+            x.pitch += step(how, x.target - x.pitch);
             x.pressed += (x.press - x.pressed) * how.reach;
-            out[0].cv.data[k][i] = x.pitch + bend[x.lane] * how.bend;
-            out[1].cv.data[k][i] = if (x.note != null and !x.low) 1 else 0;
-            out[2].cv.data[k][i] = x.velocity;
-            out[3].cv.data[k][i] = modulation[x.lane];
-            out[4].cv.data[k][i] = @max(pressure[x.lane], x.pressed);
+            for (0..each) |c| {
+                const k = n * each + c;
+                const place = if (each == 1) places[n] else @as(f32, @floatFromInt(2 * c)) / @as(f32, @floatFromInt(each - 1)) - 1;
+                out[0].cv.data[k][i] = x.pitch + bend[x.lane] * how.bend + if (each == 1) 0 else place * how.detune / 2;
+                out[1].cv.data[k][i] = if (x.note != null and !x.low) 1 else 0;
+                out[2].cv.data[k][i] = x.velocity;
+                out[3].cv.data[k][i] = modulation[x.lane];
+                out[4].cv.data[k][i] = @max(pressure[x.lane], x.pressed);
+                out[5].cv.data[k][i] = place;
+            }
             x.low = false;
         }
     }

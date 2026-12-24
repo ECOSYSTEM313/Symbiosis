@@ -93,10 +93,10 @@ test "an instrument takes the place of the one before, and its clips follow" {
     const modules = s.patch.modules.items.len;
     _ = try s.load(i, .{ .kind = .velocity }, null);
     _ = try s.load(i, .{ .kind = .chorus }, null);
-    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .kind = .sh101 } }) |item| {
+    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .voice = .cem3394 }, .{ .ready = .delphi }, .{ .ready = .four_winds }, .{ .kind = .sh101 } }) |item| {
         const m = try s.load(i, item, null);
         const pads: usize = if (m.kind == .drums) 16 else 0;
-        const parts: usize = if (item == .voice) 5 else 1;
+        const parts: usize = if (item.patch()) |x| x.parts.len else 1;
         try equal(parts, s.instrument(i, &room).len);
         try equal(modules + 2 + parts + pads, s.patch.modules.items.len);
         try kinds(s, s.devices(i, &room), &.{.velocity});
@@ -201,7 +201,7 @@ test "a sound becomes a clip, plays with the song and is saved by its place" {
     const i = try s.addTrack(.audio);
     try s.addSound(.{ .strip = i, .scene = 2 }, try wave(300, 4));
     const c = s.sound().?;
-    try expect(s.slot() == null and c.loop and c.warp == .beats and c.tempo == 12000);
+    try expect(s.slot() == null and c.loop and c.warp == .beats and c.comp.open().tempo == 12000);
     try equal(32, c.steps);
     try std.testing.expectError(error.NeedsAudio, s.addSound(.{ .strip = 0, .scene = 0 }, try wave(300, 1)));
     try std.testing.expectError(error.NeedsSound, s.newClip(.{ .strip = i, .scene = 3 }));
@@ -235,7 +235,7 @@ test "a sound becomes a clip, plays with the song and is saved by its place" {
     const path = try std.fs.path.join(alloc, &.{ folder, "one.wav" });
     defer alloc.free(path);
     for ([_]usize{ 0, 1 }) |k| try s.addSound(.{ .strip = i, .scene = k }, try @import("sound.zig").open(alloc, path));
-    s.sound().?.* = .{ .id = s.sound().?.id, .sound = s.sound().?.sound, .from = 100, .steps = 9, .loop = false, .warp = .tones, .tempo = 9950, .gain = -7, .transpose = 5, .cents = -20, .reverse = true };
+    s.sound().?.* = .{ .id = s.sound().?.id, .comp = .one(.{ .sound = s.sound().?.comp.first(), .from = 100, .tempo = 9950 }), .steps = 9, .loop = false, .warp = .tones, .gain = -7, .transpose = 5, .cents = -20, .reverse = true };
     s.at(s.open).?.name = .from("Mine");
     s.strips.items[i].name = .from("Loops");
     const text = try Project.write(alloc, s);
@@ -253,13 +253,13 @@ test "a sound becomes a clip, plays with the song and is saved by its place" {
     try std.testing.expectEqualStrings("Mine", y.name.text());
     try std.testing.expectEqualStrings("Loops", t.strips.items[i].name.text());
     var want = s.sound().?.*;
-    want.sound = y.body.sound.sound;
+    want.comp.takes[0].sound = y.body.sound.comp.first();
     want.id = y.id();
     want.version = y.body.sound.version;
     try equal(want, y.body.sound);
     // Both clips share the file, and the one that never was a file is missing.
-    try equal(y.body.sound.sound.?, t.at(.{ .strip = i, .scene = 0 }).?.body.sound.sound.?);
-    const gone = t.at(.{ .strip = i, .scene = 2 }).?.body.sound.sound.?;
+    try equal(y.body.sound.comp.first().?, t.at(.{ .strip = i, .scene = 0 }).?.body.sound.comp.first().?);
+    const gone = t.at(.{ .strip = i, .scene = 2 }).?.body.sound.comp.first().?;
     try equal(0, gone.frames.len);
     try std.testing.expectEqualStrings("/nowhere/wave.wav", gone.path);
 }
@@ -306,7 +306,7 @@ test "a copy of a track sounds the same" {
     try Project.copyTrack(alloc, s, audio);
     try kinds(s, s.chain(audio + 1, &room), &.{.chorus});
     try equal(1, s.chain(audio, &room).len);
-    try expect(s.strips.items[audio + 1].clips[0].?.body.sound.sound == s.strips.items[audio].clips[0].?.body.sound.sound);
+    try expect(s.strips.items[audio + 1].clips[0].?.body.sound.comp.first() == s.strips.items[audio].clips[0].?.body.sound.comp.first());
     try std.testing.expectError(error.NoCopy, Project.copyTrack(alloc, s, s.strips.items.len - 1));
 }
 test "tracks change places, and the open one stays open" {

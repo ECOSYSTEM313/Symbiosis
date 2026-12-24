@@ -484,16 +484,25 @@ test "whatever is blue can be chosen, and nothing else happens to it" {
     _ = try s.load(0, .{ .kind = .compressor }, null);
     _ = try s.addTrack(.audio);
     _ = try s.addTrack(.back);
+    // A sound with two takes, for what is there to do with them.
+    const sung = Session.Spot{ .strip = 1, .scene = 1 };
+    const Sound = @import("../../rack/tape.zig").Sound;
+    for (0..2) |k| {
+        const frames = try alloc.alloc(@Vector(2, f32), 96000);
+        @memset(frames, @splat(0.1));
+        const sound = try Sound.init(alloc, "Sung", 48000, frames);
+        if (k == 0) try s.addSound(sung, sound) else _ = try s.at(sung).?.body.sound.comp.add(.{ .sound = sound });
+    }
     s.show(.{ .strip = 0, .scene = 0 });
     t.ui.mark(s);
     const before = try Project.write(alloc, s);
     defer alloc.free(before);
     t.ui.command(s, .map);
     var kinds = std.EnumSet(std.meta.Tag(Target)).empty;
-    for ([_]Ui.View{ .grid, .rack }) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..2) |k| {
+    for ([_]Ui.View{ .grid, .rack }) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..3) |k| {
         t.ui.view = view;
         t.ui.tab = tab;
-        if (k == 1) s.show(.{ .strip = 1, .scene = 0 });
+        if (k > 0) s.show(.{ .strip = 1, .scene = k - 1 });
         defer s.show(.{ .strip = 0, .scene = 0 });
         t.ui.draw(s);
         const n = t.ui.count;

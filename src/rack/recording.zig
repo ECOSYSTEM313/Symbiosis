@@ -42,9 +42,14 @@ pub const Live = struct {
     /// it only ended for want of room.
     over: std.atomic.Value(bool) = .init(false),
     steps: std.atomic.Value(u32) = .init(0),
-    /// How many ticks of the song it took, as float bits.
+    /// How many ticks of the song it took, or the last round of it, as float bits.
+    /// None if nobody knows.
     ticks: std.atomic.Value(u64) = .init(0),
-    /// Main thread: it ends with the bar.
+    /// If it goes round after round: how many of them are over, and with which
+    /// frame each one was.
+    rounds: std.atomic.Value(u32) = .init(0),
+    marks: [64]std.atomic.Value(u32) = @splat(.init(0)),
+    /// Main thread: it ends with the bar, or at once if it goes round.
     enough: std.atomic.Value(bool) = .init(false),
     /// Main thread: how many times it was given to a track that has seen it or
     /// still can.

@@ -4,6 +4,7 @@ const std = @import("std");
 const chrono = @import("clip");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
+const Recorder = @import("../recorder.zig");
 const Label = @import("../../rack/label.zig");
 const Module = @import("../../rack/module.zig");
 const Screen = @import("../screen.zig");
@@ -186,7 +187,7 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
 pub fn clipName(x: *const Session.Slot, buf: *[32]u8) []const u8 {
     if (x.name.len > 0) return x.name.text();
     return switch (x.body) {
-        .sound => |*c| if (c.sound) |y| y.name.text() else "Nothing",
+        .sound => |*c| if (c.comp.first()) |y| y.name.text() else "Nothing",
         .notes => |*n| if (!n.clip.sequencer) (if (Session.played(&n.clip)) "Notes" else if (n.clip.curves.count > 0) "Automation" else "Empty") else if (n.part == .main) styleName(n.style, buf) else blk: {
             var name: [32]u8 = undefined;
             const part = chrono.Flavor.part_names[@backingInt(n.part)];
@@ -221,7 +222,9 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
         g.center(.small, x + 11, y + 10, if (armed) Screen.mix(style.panel, style.red, 5, 8) else style.edge, if (armed) "●" else "■", 0);
         return;
     };
-    if (entry.recording()) return drawTake(ui, s, spot, &entry.body.sound.sound.?.live, x, y);
+    if (entry.recording()) return drawTake(ui, s, spot, &entry.body.sound.comp.first().?.live, x, y, null);
+    // The number of the take that is coming in.
+    if (Recorder.runOf(s, entry.id())) |k| return drawTake(ui, s, spot, &k.sound.live, x, y, @as(u32, entry.body.sound.comp.last) + 1 + k.sound.live.rounds.load(.acquire));
     const state = look(s, spot);
     const plays = state == .plays;
     g.rect(x, y, wide, h, Screen.mix(style.panel, color, if (plays) 5 else 2, 8));
@@ -235,8 +238,8 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
     const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &more);
     g.text(.small, x + 26, y + 4, if (plays) 0xffffff else style.bright, fit(name, style.small(wide - 30)));
 }
-/// A sound that is coming in: how long it is by now.
-fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.Tape.Sound.Live, x: i32, y: i32) void {
+/// A sound that is coming in: how long it is by now, or which take it is.
+fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.Tape.Sound.Live, x: i32, y: i32, number: ?u32) void {
     const g = &ui.screen;
     const begun = live.heard.load(.acquire) > 0;
     const ends = live.enough.load(.monotonic) or s.strips.items[spot.strip].launched != spot.scene;
@@ -244,6 +247,7 @@ fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.
     const blink = (!begun or ends) and @mod(ui.beats, 1) < 0.5;
     g.center(.body, x + 11, y + 10, if (blink) style.dim else if (begun) 0xffffff else style.red, if (ends) "▶" else "●", 0);
     var buf: [24]u8 = undefined;
+    if (number) |n| return g.text(.small, x + 26, y + 4, if (begun) 0xffffff else style.bright, style.print(&buf, "{s}Take {d}", .{ if (begun) "" else "Next: ", n }));
     const beats: u32 = @intFromFloat((s.progress(spot) orelse 0) / 960);
     g.text(.small, x + 26, y + 4, if (begun) 0xffffff else style.bright, if (begun) style.print(&buf, "{d}.{d}", .{ beats / 4 + 1, beats % 4 + 1 }) else "Next bar");
 }

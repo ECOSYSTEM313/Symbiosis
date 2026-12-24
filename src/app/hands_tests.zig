@@ -436,7 +436,7 @@ test "a project keeps the lanes with their bends and what the tracks do with the
     // Older projects have none of this.
     var old = try alloc.dupe(u8, text);
     defer alloc.free(old);
-    for ([_][2][]const u8{ .{ "\"symbiosis\":4", "\"symbiosis\":3" }, .{ "\"mode\":", "\"was\":" }, .{ "\"knobs\":", "\"had\":" } }) |change| {
+    for ([_][2][]const u8{ .{ "\"symbiosis\":5", "\"symbiosis\":3" }, .{ "\"mode\":", "\"was\":" }, .{ "\"knobs\":", "\"had\":" } }) |change| {
         try expect(std.mem.find(u8, old, change[0]) != null);
         const next = try std.mem.replaceOwned(u8, alloc, old, change[0], change[1]);
         alloc.free(old);

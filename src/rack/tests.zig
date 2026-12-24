@@ -13,13 +13,13 @@ const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 const reference = @embedFile("techno");
 
-const Rig = struct {
+pub const Rig = struct {
     engine: Engine,
     patch: Patch,
-    fn init(rate: f32) Rig {
+    pub fn init(rate: f32) Rig {
         return .{ .engine = .{ .alloc = alloc, .rate = rate }, .patch = .{ .alloc = alloc, .rate = rate } };
     }
-    fn deinit(r: *Rig) void {
+    pub fn deinit(r: *Rig) void {
         r.engine.deinit();
         r.patch.deinit();
     }
@@ -331,7 +331,7 @@ pub const Hand = struct {
         for (&h.in.values[jack][voice]) |*x| x.* = sig.both(v);
     }
 };
-const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .cem3340, .juno_dco, .acid_vco, .ms_vco };
+const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394 };
 
 test "every oscillator is a module that plays the pitch it is given, on each voice" {
     const h = try alloc.create(Hand);
@@ -423,7 +423,7 @@ test "each setting of each module stays finite at both ends" {
 test "voices hand each note a pitch, a gate and a velocity, and take the oldest when they run out" {
     const Voices = @import("voices.zig");
     var v = Voices{};
-    var out: [5]sig.Signal = @splat(.silent(.cv));
+    var out: [6]sig.Signal = @splat(.silent(.cv));
     const on = struct {
         fn f(frame: u16, down: bool, pitch: u7) sig.Note {
             return .{ .frame = frame, .on = down, .lane = 0, .pitch = pitch, .velocity = 127, .drum = false };
@@ -431,7 +431,7 @@ test "voices hand each note a pitch, a gate and a velocity, and take the oldest 
     }.f;
     var notes = sig.Notes{};
     const run = struct {
-        fn f(x: *Voices, n: *sig.Notes, o: *[5]sig.Signal) void {
+        fn f(x: *Voices, n: *sig.Notes, o: *[6]sig.Signal) void {
             x.process(&.{ .used = 2, .glide = 1, .legato = false }, &.{n}, o, 16);
             n.clear();
         }

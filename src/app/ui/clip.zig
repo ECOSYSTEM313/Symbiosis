@@ -14,6 +14,7 @@ const grid = @import("grid.zig");
 const notes = @import("notes.zig");
 const editor = @import("curve.zig");
 const Automation = @import("automation.zig");
+const takes = @import("takes.zig");
 const Tape = Module.Tape;
 const Area = style.Area;
 
@@ -22,17 +23,20 @@ const top = 28;
 /// what can be automated.
 pub const side = 224;
 
-/// What can be turned on an audio clip.
-pub const Handle = enum { tempo, gain, transpose, cents };
+/// What can be turned on an audio clip. The tempo is that of the chosen take, and
+/// the last one is how long two takes sound together where one takes over.
+pub const Handle = enum { tempo, gain, transpose, cents, fade };
 pub const handles = std.enums.EnumArray(Handle, Module.Param).init(.{
     .tempo = .{ .name = "BPM", .min = 2000, .max = 40000, .initial = 12000, .log = true, .digits = 2 },
     .gain = .{ .name = "GAIN DB", .min = -70, .max = 24, .initial = 0 },
     .transpose = .{ .name = "TRANSP", .min = -48, .max = 48, .initial = 0 },
     .cents = .{ .name = "CENTS", .min = -50, .max = 50, .initial = 0 },
+    .fade = .{ .name = "FADE MS", .min = 1, .max = Tape.Comp.longest, .initial = 10, .log = true },
 });
 pub fn valueOf(c: *const Tape.Clip, h: Handle) i32 {
     return switch (h) {
-        .tempo => @intCast(c.tempo),
+        .tempo => @intCast(c.comp.open().tempo),
+        .fade => c.comp.fade,
         inline else => |x| @field(c, @tagName(x)),
     };
 }
@@ -42,11 +46,12 @@ pub fn set(s: *Session, h: Handle, v: i32) void {
     const x = std.math.clamp(v, spec.min, spec.max);
     if (x == valueOf(c, h)) return;
     switch (h) {
-        .tempo => c.tempo = @intCast(x),
+        .tempo => c.comp.takes[c.comp.chosen].tempo = @intCast(x),
+        .fade => c.comp.fade = @intCast(x),
         inline else => |k| @field(c, @tagName(k)) = x,
     }
     // Everything else makes playback look at the sound anew.
-    if (h != .gain) c.version +%= 1;
+    if (h != .gain and h != .fade) c.version +%= 1;
     s.commit();
 }
 const warps = [_][]const u8{ "Off", "Re-pitch", "Beats", "Tones", "Texture" };
@@ -72,15 +77,16 @@ pub fn flip(s: *Session, what: Switch) void {
 /// Makes an audio clip as long as its sound.
 pub fn fill(s: *Session) void {
     const c = s.sound() orelse return;
-    s.setLength(@intFromFloat(@min(Tape.Clip.max_steps, @max(1, @round(c.whole(tempoOf(s)))))));
+    s.setLength(@intFromFloat(@min(Tape.Clip.max_steps, @max(1, @round(c.whole(c.comp.open(), tempoOf(s)))))));
 }
-/// Moves the place where the sound begins.
+/// Moves the place where the clip begins in the chosen take.
 pub fn slip(s: *Session, to: i64) void {
     const c = s.sound() orelse return;
-    const y = c.sound orelse return;
+    const x = &c.comp.takes[c.comp.chosen];
+    const y = x.sound orelse return;
     const from: u32 = @intCast(std.math.clamp(to, 0, @max(0, @as(i64, @intCast(y.frames.len)) - 1)));
-    if (from == c.from) return;
-    c.from = from;
+    if (from == x.from) return;
+    x.from = from;
     c.version +%= 1;
     s.commit();
 }
@@ -98,7 +104,7 @@ pub fn span(s: *const Session) i32 {
 /// Where the notes or the sound are.
 pub fn roll(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
-    const left: i32 = if (s.sound() != null or Automation.shows(ui, s)) side else if (rolls(ui, s)) notes.keys_w + 8 else 16;
+    const left: i32 = if (takes.shows(ui, s)) side + takes.heads else if (s.sound() != null or Automation.shows(ui, s)) side else if (rolls(ui, s)) notes.keys_w + 8 else 16;
     const y = d.y + top + 30 + 20;
     return .{ .x = d.x + left, .y = y, .w = d.w - left - 16, .h = d.y + d.h - y - 8 };
 }
@@ -144,6 +150,8 @@ pub fn zoom(ui: *Ui, s: *const Session, x: i32, by: f64) void {
 }
 pub fn wheel(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
     if (@abs(dx) > @abs(dy)) return scroll(ui, s, @as(f64, @floatFromInt(dx)) * 2 / scale(ui, s).per / Track.ticks_per_step);
+    // Drawing brings back what went too far.
+    if (takes.shows(ui, s)) ui.stack.under += dy;
     if (!rolls(ui, s)) return;
     ui.turned += dy;
     const keys = @divTrunc(ui.turned, notes.row);
@@ -153,7 +161,7 @@ pub fn wheel(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
 /// Frames of the sound behind one point of the picture.
 pub fn framesPer(ui: *const Ui, s: *const Session) f64 {
     const c = s.sound() orelse return 0;
-    return 2 / scale(ui, s).per * c.pace(tempoOf(s));
+    return 2 / scale(ui, s).per * c.pace(c.comp.open(), tempoOf(s));
 }
 /// How often the clip has gone around.
 pub fn passOf(s: *const Session, c: *const Track.Clip) i64 {
@@ -202,7 +210,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const color = grid.colorAt(s, s.open.strip);
     if (entry.recording()) {
         const c = &entry.body.sound;
-        const live = &c.sound.?.live;
+        const live = &c.comp.first().?.live;
         const ends = live.enough.load(.monotonic) or s.strip().launched != s.open.scene;
         ui.button(x, y, 62, if (ends) "ENDS" else "● END", style.red, !ends, .{ .launch = s.open });
         ui.button(x + 98, y, 66, "DELETE", style.dim, false, .delete);
@@ -259,8 +267,14 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         .sound => |*c| {
             ui.button(x + 280, y, 60, "LOOP", style.teal, c.loop, .{ .turn_clip = .loop });
             ui.button(x + 346, y, 76, "REVERSE", style.teal, c.reverse, .{ .turn_clip = .reverse });
-            ui.button(x + 428, y, 104, "WHOLE SOUND", style.dim, false, .fill_clip);
-            drawKnobs(ui, c, x, y + 36);
+            const runs = Recorder.runOf(s, c.id) != null;
+            ui.button(x + 428, y, 62, if (runs) "● END" else "● TAKE", style.red, runs, .{ .takes = .record });
+            drawKnobs(ui, c, x, y + 36, takes.shows(ui, s));
+            if (takes.shows(ui, s)) {
+                for ([_][]const u8{ "SPLIT", "JOIN", "TIDY", "FLATTEN" }, [_]Session.Takes.Deed{ .split, .join, .tidy, .flatten }, [_]i32{ 496, 550, 598, 646 }, [_]i32{ 50, 44, 44, 68 }) |label, deed, dx, w| ui.button(x + dx, y, w, label, style.dim, false, .{ .takes = deed });
+                return takes.draw(ui, s, c);
+            }
+            ui.button(x + 496, y, 104, "WHOLE SOUND", style.dim, false, .fill_clip);
             drawWave(ui, s, c, r, color);
         },
     }
@@ -317,12 +331,14 @@ pub fn lines(ui: *Ui, s: *const Session, a: Area, every: u32) void {
         g.fine(k.x(@floatFromInt(i)), a.y * 2, 1, a.h * 2, color);
     }
 }
-fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32) void {
+fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, several: bool) void {
     panel.choice(ui, x - 4, y, "WARP", warps[@backingInt(c.warp)]);
     for ([_]i32{ -1, 1 }, 0..) |by, k| ui.hit(x - 4 + @as(i32, @intCast(k)) * panel.unit, y, panel.unit, 48, .{ .warp = by });
     ui.small(x + 152, y + 14, 24, 22, "/2", style.dim, false, .{ .tempo_times = .half });
     ui.small(x + 178, y + 14, 24, 22, "×2", style.dim, false, .{ .tempo_times = .double });
     for (std.enums.values(Handle)) |h| {
+        // With a single take there is nothing to fade.
+        if (h == .fade and !several) continue;
         const spec = handles.getPtrConst(h);
         const v = valueOf(c, h);
         const left, const line = switch (h) {
@@ -336,7 +352,7 @@ fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32) void {
         const used = switch (h) {
             .tempo => c.warp != .off,
             .transpose, .cents => c.warp != .repitch,
-            .gain => true,
+            .gain, .fade => true,
         };
         panel.knob(ui, left + panel.unit / 2, line, says, if (turning) style.bright else style.dim, if (spec.min < 0 and h != .gain) style.share(spec, 0) else 0, style.share(spec, v), if (used) style.audio else style.edge);
         ui.hit(left, line, panel.unit, 50, .{ .clip_knob = h });
@@ -346,10 +362,7 @@ fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32) void {
 pub fn shadow(ui: *Ui, s: *const Session, r: Area) void {
     const entry = s.at(s.open) orelse return;
     switch (entry.body) {
-        .sound => |*c| {
-            const y = c.sound orelse return;
-            if (y.frames.len > 0) wave(ui, s, c, y, r, Screen.mix(style.deep, 0xffffff, 1, 12), Screen.mix(style.deep, 0xffffff, 1, 40));
-        },
+        .sound => |*c| heard(ui, s, c, r, Screen.mix(style.deep, 0xffffff, 1, 12), Screen.mix(style.deep, 0xffffff, 1, 40)),
         .notes => |*own| {
             const c = &own.clip;
             const start = passOf(s, c) * c.length();
@@ -365,53 +378,86 @@ pub fn shadow(ui: *Ui, s: *const Session, r: Area) void {
 }
 /// The sound as the song meets it: what one time around the clip plays is lit.
 fn drawWave(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32) void {
-    const g = &ui.screen;
     lines(ui, s, r, Track.ticks_per_step);
     ui.hit(r.x, r.y, r.w, r.h, .wave);
-    const y = c.sound orelse return;
-    if (y.frames.len == 0) {
-        g.center(.body, r.x + @divTrunc(r.w, 2), r.y + @divTrunc(r.h, 2) - 10, style.red, "This file is not where it was:", 0);
-        g.center(.small, r.x + @divTrunc(r.w, 2), r.y + @divTrunc(r.h, 2) + 10, style.dim, style.fit(y.path, style.small(r.w - 20)), 0);
-        return;
-    }
+    const y = c.comp.first() orelse return;
+    if (y.frames.len == 0) return missing(ui, y, r);
     ui.within(r);
-    wave(ui, s, c, y, r, color, style.edge);
+    heard(ui, s, c, r, color, style.edge);
     drawHead(ui, s, r);
     ui.whole();
 }
-fn wave(ui: *Ui, s: *const Session, c: *const Tape.Clip, y: *const Tape.Sound, r: Area, color: u32, rest: u32) void {
+/// The file of a sound is gone.
+pub fn missing(ui: *Ui, y: *const Tape.Sound, r: Area) void {
     const g = &ui.screen;
+    const x = r.x + @divTrunc(r.w, 2);
+    const mid = r.y + @divTrunc(r.h, 2);
+    if (r.h < 50) {
+        var buf: [240]u8 = undefined;
+        return g.center(.small, x, mid, style.red, style.fit(style.print(&buf, "This file is not where it was: {s}", .{style.fit(y.path, 100)}), style.small(r.w - 20)), 0);
+    }
+    g.center(.body, x, mid - 10, style.red, "This file is not where it was:", 0);
+    g.center(.small, x, mid + 10, style.dim, style.fit(y.path, style.small(r.w - 20)), 0);
+}
+/// What is heard of the takes, and in another color what a single one still has
+/// behind the end of the clip.
+fn heard(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32, rest: u32) void {
+    const n = c.sections();
+    for (0..n) |k| {
+        const part = c.section(k);
+        const i = c.comp.parts[part.part].take;
+        if (i >= c.comp.count) continue;
+        const x = &c.comp.takes[i];
+        const y = x.sound orelse continue;
+        var what = Stretch{ .from = part.from, .to = part.to, .alone = n == 1 };
+        // Only the audio thread knows what comes after that.
+        if (c.record) what.limit = y.live.heard.load(.acquire);
+        wave(ui, s, c, x, r, what, if (x.muted) rest else color);
+        if (n > 1) continue;
+        what.from = part.to;
+        what.to = null;
+        wave(ui, s, c, x, r, what, rest);
+        // Beats are cut at these places.
+        if (c.warp == .beats and !c.reverse) for (y.onsets) |o| {
+            if (o < x.from) continue;
+            const at = scale(ui, s).x(@as(f64, @floatFromInt(o - x.from)) / c.pace(x, tempoOf(s)));
+            if (at >= (r.x + r.w) * 2) break;
+            ui.screen.fine(at, r.y * 2, 2, 12, style.cv);
+        };
+    }
+}
+/// From one tick of the clip to another, or as far as there is room. All that
+/// there is may end after so many frames. Backwards, a take that is alone begins
+/// with its last sound, and any other stays where it belongs.
+pub const Stretch = struct { from: i64 = 0, to: ?i64 = null, limit: ?usize = null, alone: bool = false };
+/// What a take plays there.
+pub fn wave(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area, part: Stretch, color: u32) void {
+    const g = &ui.screen;
+    const y = x.sound orelse return;
     const k = scale(ui, s);
-    const pace = c.pace(tempoOf(s));
+    const pace = c.pace(x, tempoOf(s));
     const each = pace / k.per;
     // Frames from where the clip begins to the left edge.
     const before = k.tickAt(r.x) * pace;
-    const end = k.x(@floatFromInt(@as(i64, c.steps) * Track.ticks_per_step)) - r.x * 2;
-    // Only the audio thread knows what comes after that.
-    const length: i64 = @intCast(if (c.record) y.live.heard.load(.acquire) else y.frames.len);
-    const last = @min(length, @as(i64, c.from) + @as(i64, @intFromFloat(@round(c.span(tempoOf(s)))))) - 1;
+    const length: i64 = @intCast(part.limit orelse y.frames.len);
+    const end = @as(i64, x.from) + @as(i64, @intFromFloat(@round(c.span(x, tempoOf(s)))));
+    const last = (if (part.alone) @min(length, end) else end) - 1;
     const mid = r.y * 2 + r.h;
     const tall: f32 = @floatFromInt(r.h - 6);
     const loud = @exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206);
-    var i: i32 = 0;
-    while (i < r.w * 2) : (i += 1) {
+    var i = @max(0, k.x(@floatFromInt(part.from)) - r.x * 2);
+    const stop = if (part.to) |t| @min(r.w * 2, k.x(@floatFromInt(t)) - r.x * 2) else r.w * 2;
+    while (i < stop) : (i += 1) {
         const a: i64 = @intFromFloat(before + @as(f64, @floatFromInt(i)) * each);
         const b: i64 = @intFromFloat(before + @as(f64, @floatFromInt(i + 1)) * each);
-        const from = if (c.reverse) last - b else c.from + a;
-        const to = if (c.reverse) last - a else c.from + b;
+        const from = if (c.reverse) last - b else x.from + a;
+        const to = if (c.reverse) last - a else x.from + b;
         if (from >= length or to < 0) continue;
         const p = y.peaks(from, @min(to, length));
         const hi: i32 = @intFromFloat(@min(1, p[1] * loud) * tall);
         const lo: i32 = @intFromFloat(@max(-1, p[0] * loud) * tall);
-        g.fine(r.x * 2 + i, mid - hi, 1, @max(1, hi - lo), if (i < end) color else rest);
+        g.fine(r.x * 2 + i, mid - hi, 1, @max(1, hi - lo), color);
     }
-    // Beats are cut at these places.
-    if (c.warp == .beats and !c.reverse) for (y.onsets) |o| {
-        if (o < c.from) continue;
-        const x = (@as(f64, @floatFromInt(o - c.from)) - before) / each;
-        if (x >= @as(f64, @floatFromInt(r.w * 2))) break;
-        if (x >= 0) g.fine(r.x * 2 + @as(i32, @intFromFloat(x)), r.y * 2, 2, 12, style.cv);
-    };
 }
 /// Where the clip plays.
 pub fn drawHead(ui: *Ui, s: *const Session, r: Area) void {

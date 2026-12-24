@@ -11,11 +11,11 @@ const equal = std.testing.expectEqual;
 const near = std.testing.expectApproxEqAbs;
 
 /// An audio track that leads straight to the output.
-const Rig = struct {
+pub const Rig = struct {
     engine: Engine,
     patch: Patch,
     tape: *Tape = undefined,
-    fn init(r: *Rig, tempo: u32) !void {
+    pub fn init(r: *Rig, tempo: u32) !void {
         r.* = .{ .engine = .{ .alloc = alloc, .rate = 48000 }, .patch = .{ .alloc = alloc, .rate = 48000 } };
         const m = try r.patch.add(.tape);
         const out = try r.patch.add(.out);
@@ -25,17 +25,17 @@ const Rig = struct {
         r.engine.tempo.store(tempo, .monotonic);
         try r.engine.publish(&r.patch);
     }
-    fn deinit(r: *Rig) void {
+    pub fn deinit(r: *Rig) void {
         r.engine.deinit();
         r.patch.deinit();
     }
-    fn render(r: *Rig, out: []Pair, size: usize) void {
+    pub fn render(r: *Rig, out: []Pair, size: usize) void {
         r.engine.playing.store(true, .release);
         var i: usize = 0;
         while (i < out.len) : (i += size) r.engine.render(out[i..@min(out.len, i + size)]);
     }
 };
-fn sine(rate: f32, frames: usize, hz: f32, level: f32) !*Sound {
+pub fn sine(rate: f32, frames: usize, hz: f32, level: f32) !*Sound {
     const x = try alloc.alloc(Pair, frames);
     for (x, 0..) |*y, i| {
         const turns = @as(f64, @floatFromInt(i)) * hz / rate;
@@ -44,7 +44,7 @@ fn sine(rate: f32, frames: usize, hz: f32, level: f32) !*Sound {
     }
     return .init(alloc, "sine", rate, x);
 }
-fn noise(frames: usize) !*Sound {
+pub fn noise(frames: usize) !*Sound {
     const x = try alloc.alloc(Pair, frames);
     var random = std.Random.DefaultPrng.init(4);
     for (x) |*y| y.* = .{ random.random().float(f32) - 0.5, random.random().float(f32) - 0.5 };
@@ -70,7 +70,7 @@ test "at its own tempo a sound comes out as it is, in every mode, and goes round
         const s = try noise(48000);
         defer s.release();
         // A bar of two seconds, of which the sound fills one.
-        r.tape.give(&.{ .id = 1, .sound = s, .warp = warp, .tempo = 12000 });
+        r.tape.give(&.{ .id = 1, .comp = .one(.{ .sound = s, .tempo = 12000 }), .warp = warp });
         const out = try alloc.alloc(Pair, 4 * 48000);
         defer alloc.free(out);
         r.render(out, 480);
@@ -89,7 +89,7 @@ test "a sound follows the tempo with its pitch, or without" {
         defer r.deinit();
         const s = try sine(rate, @intFromFloat(rate * 8), 441, 0.5);
         defer s.release();
-        r.tape.give(&.{ .id = 1, .sound = s, .steps = 64, .warp = warp, .tempo = 12000 });
+        r.tape.give(&.{ .id = 1, .comp = .one(.{ .sound = s, .tempo = 12000 }), .steps = 64, .warp = warp });
         const out = try alloc.alloc(Pair, 3 * 48000);
         defer alloc.free(out);
         r.render(out, 512);
@@ -123,7 +123,7 @@ test "beats land where the song wants them, and keep their attack" {
         var r: Rig = undefined;
         try r.init(tempo);
         defer r.deinit();
-        r.tape.give(&.{ .id = 1, .sound = s, .steps = 32, .warp = .beats, .tempo = 10000, .transpose = up });
+        r.tape.give(&.{ .id = 1, .comp = .one(.{ .sound = s, .tempo = 10000 }), .steps = 32, .warp = .beats, .transpose = up });
         const out = try alloc.alloc(Pair, 48000 * 2);
         defer alloc.free(out);
         r.render(out, 512);
@@ -147,21 +147,36 @@ test "a part of a sound, louder, higher and backwards" {
     const out = try alloc.alloc(Pair, 96000 + 24000);
     defer alloc.free(out);
     // Four sixteenths are half a second.
-    r.tape.give(&.{ .id = 1, .sound = s, .steps = 4, .from = 30000, .loop = false, .gain = -6 });
+    r.tape.give(&.{ .id = 1, .comp = .one(.{ .sound = s, .from = 30000 }), .steps = 4, .loop = false, .gain = -6 });
     r.render(out[0..48000], 100);
     for (out[100..24000], s.frames[30100..54000]) |a, b| try expect(@reduce(.Max, @abs(a - b * sig.both(0.5012))) < 0.0001);
     // Once only.
     for (out[24300..48000]) |a| try expect(@reduce(.Max, @abs(a)) == 0);
-    r.tape.give(&.{ .id = 2, .sound = s, .steps = 4, .from = 30000, .reverse = true });
+    r.tape.give(&.{ .id = 2, .comp = .one(.{ .sound = s, .from = 30000 }), .steps = 4, .reverse = true });
     r.render(out, 512);
     // It waits for the next bar.
     for (out[0..48000]) |a| try expect(@reduce(.Max, @abs(a)) == 0);
     for (out[48100..72000], 0..) |a, i| try expect(@reduce(.Max, @abs(a - s.frames[54000 - 1 - 100 - i])) < 0.0001);
     const t = try sine(48000, 96000, 300, 0.5);
     defer t.release();
-    r.tape.give(&.{ .id = 3, .sound = t, .steps = 16, .transpose = 12, .cents = 0 });
+    r.tape.give(&.{ .id = 3, .comp = .one(.{ .sound = t }), .steps = 16, .transpose = 12, .cents = 0 });
     r.render(out, 512);
     try near(600, pitch(out[25000..70000]), 0.1);
+}
+test "a sound that ends before its clip gets no louder at its end, in either direction" {
+    const s = try sine(48000, 32000, 120, 0.4);
+    defer s.release();
+    const out = try alloc.alloc(Pair, 60000);
+    defer alloc.free(out);
+    for ([_]u32{ 97, 125 }) |tempo| for (std.enums.values(Tape.Warp)) |warp| for ([_]bool{ false, true }) |back| {
+        var r: Rig = undefined;
+        try r.init(tempo);
+        defer r.deinit();
+        r.tape.give(&.{ .id = 1, .comp = .one(.{ .sound = s, .from = 5555 }), .warp = warp, .reverse = back });
+        r.render(out, 512);
+        for (out) |x| try expect(@abs(x[0]) < 0.6);
+        for (out[45000..]) |x| try expect(@abs(x[0]) < 0.00001);
+    };
 }
 test "starting, stopping and editing make no clicks" {
     for (std.enums.values(Tape.Warp)) |warp| {
@@ -172,18 +187,18 @@ test "starting, stopping and editing make no clicks" {
         defer s.release();
         const out = try alloc.alloc(Pair, 48000 * 2);
         defer alloc.free(out);
-        var c = Tape.Clip{ .id = 1, .sound = s, .steps = 7, .from = 1234, .warp = warp, .tempo = 12000 };
+        var c = Tape.Clip{ .id = 1, .comp = .one(.{ .sound = s, .from = 1234, .tempo = 12000 }), .steps = 7, .warp = warp };
         r.tape.give(&c);
         r.render(out[0..30000], 512);
         for ([_]u32{ 500, 1700, 1900, 2222, 40000 }, 0..) |from, k| {
-            c.from = from;
+            c.comp.takes[0].from = from;
             c.version += 1;
             c.reverse = k % 2 == 0;
             r.tape.give(&c);
             r.render(out[30000 + k * 4000 ..][0..4000], 333);
         }
         c.id = 5;
-        c.from = 100;
+        c.comp.takes[0].from = 100;
         r.tape.give(&c);
         r.render(out[50000..90000], 512);
         r.engine.playing.store(false, .release);
@@ -206,7 +221,7 @@ test "the size of the buffers makes no difference" {
             var r: Rig = undefined;
             try r.init(97);
             defer r.deinit();
-            r.tape.give(&.{ .id = 1, .sound = s, .steps = 5, .from = 1234, .warp = warp, .tempo = 12000 });
+            r.tape.give(&.{ .id = 1, .comp = .one(.{ .sound = s, .from = 1234, .tempo = 12000 }), .steps = 5, .warp = warp });
             r.render(out.*, size);
         }
         defer for (both) |x| alloc.free(x);
@@ -225,7 +240,7 @@ test "sounds are let go of, and a missing one is silent" {
     defer gone.release();
     var out: [2048]Pair = undefined;
     for (1..20) |i| {
-        r.tape.give(&.{ .id = @intCast(i), .sound = if (i % 3 == 0) null else if (i % 3 == 1) gone else s });
+        r.tape.give(&.{ .id = @intCast(i), .comp = .one(.{ .sound = if (i % 3 == 0) null else if (i % 3 == 1) gone else s }) });
         if (i % 2 == 0) r.render(&out, 64);
     }
     try expect(s.refs <= 4 and gone.refs <= 4);
@@ -235,19 +250,19 @@ test "sounds are let go of, and a missing one is silent" {
         r.engine.render(&out);
     }
     try equal(1, s.refs);
-    r.tape.give(&.{ .id = 99, .sound = gone });
+    r.tape.give(&.{ .id = 99, .comp = .one(.{ .sound = gone }) });
     r.render(&out, 64);
     try equal(99, r.tape.current.load(.monotonic));
     for (out) |x| try expect(@reduce(.Max, @abs(x)) == 0);
 }
 
 /// Two audio tracks. The first one plays a sound, and the second one records it.
-const Studio = struct {
+pub const Studio = struct {
     engine: Engine,
     patch: Patch,
     player: *Tape = undefined,
     tape: *Tape = undefined,
-    fn init(r: *Studio, tempo: u32, back: bool) !void {
+    pub fn init(r: *Studio, tempo: u32, back: bool) !void {
         r.* = .{ .engine = .{ .alloc = alloc, .rate = 48000 }, .patch = .{ .alloc = alloc, .rate = 48000 } };
         const a = try r.patch.add(.tape);
         const b = try r.patch.add(.tape);
@@ -263,17 +278,17 @@ const Studio = struct {
         r.engine.tempo.store(tempo, .monotonic);
         try r.engine.publish(&r.patch);
     }
-    fn deinit(r: *Studio) void {
+    pub fn deinit(r: *Studio) void {
         r.engine.deinit();
         r.patch.deinit();
     }
-    fn render(r: *Studio, out: []Pair, size: usize) void {
+    pub fn render(r: *Studio, out: []Pair, size: usize) void {
         r.engine.playing.store(true, .release);
         var i: usize = 0;
         while (i < out.len) : (i += size) r.engine.render(out[i..@min(out.len, i + size)]);
     }
 };
-fn same(a: []const Pair, b: []const Pair) !void {
+pub fn same(a: []const Pair, b: []const Pair) !void {
     try equal(a.len, b.len);
     for (a, b, 0..) |x, y, i| if (@reduce(.Max, @abs(x - y)) > 0.000001) {
         std.debug.print("frame {d}: {any} instead of {any}\n", .{ i, x, y });
@@ -289,7 +304,7 @@ test "a track records from the next bar on and goes round without a gap" {
         r.tape.behind.store(@intCast(behind), .monotonic);
         const s = try noise(12 * bar);
         defer s.release();
-        r.player.give(&.{ .id = 1, .sound = s, .steps = 12 * 16 });
+        r.player.give(&.{ .id = 1, .comp = .one(.{ .sound = s }), .steps = 12 * 16 });
         const out = try alloc.alloc(Pair, 6 * bar);
         defer alloc.free(out);
         // Somewhere in the first bar the button is pressed.
@@ -297,7 +312,7 @@ test "a track records from the next bar on and goes round without a gap" {
         const take = try Sound.blank(alloc, "take", 48000, 1 << 20);
         defer take.release();
         take.ready(0, 4 * bar);
-        var c = Tape.Clip{ .id = 7, .sound = take, .record = true, .warp = .beats, .tempo = 12000 };
+        var c = Tape.Clip{ .id = 7, .comp = .one(.{ .sound = take, .tempo = 12000 }), .record = true, .warp = .beats };
         r.tape.give(&c);
         r.render(out[30000..bar], size);
         try equal(0, take.live.heard.load(.acquire));
@@ -318,7 +333,7 @@ test "a track records from the next bar on and goes round without a gap" {
         // The main thread puts the real sound in its place.
         const real = try take.keep(n);
         defer real.release();
-        c = .{ .id = 7, .sound = real, .steps = 32, .warp = .beats, .tempo = 12000 };
+        c = .{ .id = 7, .comp = .one(.{ .sound = real, .tempo = 12000 }), .steps = 32, .warp = .beats };
         r.tape.give(&c);
         r.render(out[third + 5000 ..], size);
         try same(real.frames, out[third..][0..n]);
@@ -334,12 +349,12 @@ test "the output can be recorded while the track plays into it" {
     for (r.engine.plans.items[0].groups) |g| try expect(!g.loop);
     const s = try noise(4 * bar);
     defer s.release();
-    r.player.give(&.{ .id = 1, .sound = s, .steps = 64 });
+    r.player.give(&.{ .id = 1, .comp = .one(.{ .sound = s }), .steps = 64 });
     const out = try alloc.alloc(Pair, 4 * bar);
     defer alloc.free(out);
     const take = try Sound.blank(alloc, "take", 48000, 4 * bar);
     defer take.release();
-    r.tape.give(&.{ .id = 7, .sound = take, .record = true });
+    r.tape.give(&.{ .id = 7, .comp = .one(.{ .sound = take }), .record = true });
     // One bar, which then sounds along with the next two, and is recorded again.
     r.render(out[0..70000], 512);
     take.live.enough.store(true, .release);
@@ -351,7 +366,7 @@ test "the output can be recorded while the track plays into it" {
     r.render(out[bar + 512 .. 2 * bar], 512);
     for (out[bar .. 2 * bar], s.frames[bar .. 2 * bar], s.frames[0..bar]) |x, a, b| try expect(@reduce(.Max, @abs(x - a - b)) < 0.00001);
     // Another one on the same track follows without a break.
-    r.tape.give(&.{ .id = 8, .sound = again, .record = true });
+    r.tape.give(&.{ .id = 8, .comp = .one(.{ .sound = again }), .record = true });
     r.render(out[2 * bar ..], 512);
     try same(out[2 * bar .. 4 * bar], again.frames[0 .. 2 * bar]);
 }
@@ -368,17 +383,17 @@ test "recordings end when another clip begins, when the song stops, and when the
         try r.init(120, false);
         defer r.deinit();
         r.tape.behind.store(@intCast(behind), .monotonic);
-        r.player.give(&.{ .id = 1, .sound = s, .steps = 64 });
+        r.player.give(&.{ .id = 1, .comp = .one(.{ .sound = s }), .steps = 64 });
         const take = try Sound.blank(alloc, "take", 48000, if (end == .room) 50000 else 4 * bar);
         defer take.release();
         const next = try Sound.blank(alloc, "next", 48000, 4 * bar);
         defer next.release();
         if (end == .early) r.render(out[0..64], 64);
-        r.tape.give(&.{ .id = 7, .sound = take, .record = true });
+        r.tape.give(&.{ .id = 7, .comp = .one(.{ .sound = take }), .record = true });
         r.render(out[0..40064], 64);
         switch (end) {
-            .clip => r.tape.give(&.{ .id = 9, .sound = s }),
-            .take => r.tape.give(&.{ .id = 9, .sound = next, .record = true }),
+            .clip => r.tape.give(&.{ .id = 9, .comp = .one(.{ .sound = s }) }),
+            .take => r.tape.give(&.{ .id = 9, .comp = .one(.{ .sound = next }), .record = true }),
             .room => {},
             .stop, .early => {
                 r.engine.playing.store(false, .release);
@@ -421,7 +436,7 @@ test "what comes in is heard as MONITOR says, and in time" {
         defer r.deinit();
         r.patch.modules.items[1].set(0, @backingInt(monitor));
         r.tape.armed.store(armed, .monotonic);
-        r.player.give(&.{ .id = 1, .sound = s });
+        r.player.give(&.{ .id = 1, .comp = .one(.{ .sound = s }) });
         r.render(out[0..64000], 512);
         const heard = monitor == .on or monitor == .auto and armed;
         for (out[0..64000], s.frames[0..64000]) |x, y| try expect(@reduce(.Max, @abs(x - (if (heard) y else sig.both(0)))) < 0.00001);
@@ -429,13 +444,16 @@ test "what comes in is heard as MONITOR says, and in time" {
         // An armed track that plays something is no longer heard through.
         const quiet = try Sound.init(alloc, "quiet", 48000, try alloc.dupe(Pair, &@as([64]Pair, @splat(sig.both(0)))));
         defer quiet.release();
-        r.tape.give(&.{ .id = 2, .sound = quiet });
+        r.tape.give(&.{ .id = 2, .comp = .one(.{ .sound = quiet }) });
         r.render(out[64000..], 512);
-        r.player.give(&.{ .id = 3, .sound = s, .warp = .repitch });
+        r.player.give(&.{ .id = 3, .comp = .one(.{ .sound = s }), .warp = .repitch });
         r.render(out, 512);
         r.render(out, 512);
         var top: f32 = 0;
         for (out[48000..]) |x| top = @max(top, @reduce(.Max, @abs(x)));
         try expect((top > 0.4) == (monitor == .on));
     };
+}
+test {
+    _ = @import("takes_tests.zig");
 }

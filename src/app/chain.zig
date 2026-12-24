@@ -17,18 +17,28 @@ pub const Item = union(enum) {
     kind: Module.Kind,
     /// A patch of single parts around this oscillator.
     voice: Module.Kind,
+    /// A whole synthesizer, which is a patch as well.
+    ready: voice.Ready,
     plugin: *const Plugin.Entry,
     /// Where it goes. Parts only stand in the rack until somebody wires them.
     pub const Role = enum { device, instrument, effect, part };
     pub fn role(x: Item) Role {
         return switch (x) {
-            .voice => .instrument,
+            .voice, .ready => .instrument,
             .plugin => |e| switch (e.sort) {
                 .instrument => .instrument,
                 .effect => .effect,
                 .player => .device,
             },
             .kind => |k| if (Module.device(k)) .device else if (Module.inserts(k)) .effect else if (Module.instrument(k)) .instrument else .part,
+        };
+    }
+    /// What it is made of, if that is more than one module.
+    pub fn patch(x: Item) ?*const voice.Patch {
+        return switch (x) {
+            .voice => |k| voice.of(k),
+            .ready => |k| &voice.about(k).patch,
+            .kind, .plugin => null,
         };
     }
 };
@@ -159,7 +169,7 @@ fn restore(s: *Session, old: []const Patch.Cable) void {
 fn make(s: *Session, item: Item, row: u8, owner: u32) !*Module {
     switch (item) {
         .kind => |k| return if (k == .drums) s.putKit(row, owner) else s.put(k, row, owner),
-        .voice => unreachable,
+        .voice, .ready => unreachable,
         .plugin => |e| {
             const m = try s.put(.plugin, row, owner);
             errdefer s.drop(m.id);
@@ -191,62 +201,26 @@ fn jackFor(m: *const Module) u8 {
 fn build(s: *Session, item: Item, row: u8, owner: u32) !struct { *Module, *Module } {
     const count = s.places.items.len;
     errdefer while (s.places.items.len > count) s.drop(s.places.items[s.places.items.len - 1].id);
-    if (item != .voice) {
+    const patch = item.patch() orelse {
         const m = try make(s, item, row, owner);
         return .{ m, m };
-    }
-    const recipe = voice.of(item.voice);
-    const at = Place{ .s = s, .owner = owner };
-    const voices = try at.put(.{ .kind = .voices, .set = recipe.voices }, row);
-    const lfo = if (recipe.lfo) |x| try at.put(x, row) else null;
-    const osc = try at.put(.{ .kind = item.voice, .set = recipe.osc }, row);
-    const envelope = try at.put(recipe.envelope, row);
-    const second = if (recipe.second) |x| try at.put(x, row) else envelope;
-    try at.wire(voices, "Pitch", osc, "Pitch");
-    try at.wire(voices, "Gate", osc, "Gate");
-    if (lfo) |x| try at.wire(x, "Out", osc, "PWM");
-    for ([_]*Module{ envelope, second }, 0..) |e, i| if (i == 0 or e != envelope) {
-        try at.wire(voices, "Gate", e, "Gate");
-        try at.wire(voices, "Velo", e, "Velo");
     };
-    const under = @min(row + 1, Session.rows - 1);
-    var last = osc;
-    for (recipe.filters, 1..) |x, i| {
-        const f = try at.put(x, under);
-        try at.wire(last, "Out", f, "In");
-        if (i == recipe.filters.len) {
-            try at.wire(envelope, "Env", f, "Cutoff");
-            // The wheel of a keyboard opens it.
-            try at.wire(voices, "Mod", f, "Cutoff");
-        }
-        try at.wire(voices, "Pitch", f, "Pitch");
-        last = f;
+    var made: [16]*Module = undefined;
+    for (patch.parts, made[0..patch.parts.len]) |part, *m| {
+        m.* = try s.put(part.kind, if (part.under) @min(row + 1, Session.rows - 1) else row, owner);
+        for (part.set) |set| std.debug.assert(m.*.setNamed(set[0], set[1]));
     }
-    const amp = try at.put(recipe.amp, under);
-    try at.wire(last, "Out", amp, "In");
-    try at.wire(second, "Env", amp, "CV");
-    try at.wire(voices, "Velo", amp, "Velo");
-    return .{ voices, amp };
+    for (patch.cables) |c| {
+        const from = made[c[0]];
+        const to = made[c[2]];
+        try s.patch.connect(from, jack(Module.describe(from.kind).out, c[1]), to, jack(Module.describe(to.kind).in, c[3]));
+    }
+    return .{ made[0], made[patch.parts.len - 1] };
 }
-/// Puts the parts of a voice into the rack, and cables between them by the
-/// names of their jacks. Parts without such a jack go without.
-const Place = struct {
-    s: *Session,
-    owner: u32,
-    fn put(x: Place, part: voice.Part, row: u8) !*Module {
-        const m = try x.s.put(part.kind, row, x.owner);
-        for (part.set) |set| std.debug.assert(m.setNamed(set[0], set[1]));
-        return m;
-    }
-    fn jack(list: []const Module.Port, word: []const u8) ?u8 {
-        for (list, 0..) |port, i| if (std.mem.eql(u8, port.name, word)) return @intCast(i);
-        return null;
-    }
-    fn wire(x: Place, from: *const Module, out: []const u8, to: *const Module, in: []const u8) !void {
-        const a = jack(Module.describe(from.kind).out, out) orelse return;
-        try x.s.patch.connect(from, a, to, jack(Module.describe(to.kind).in, in) orelse return);
-    }
-};
+fn jack(list: []const Module.Port, word: []const u8) u8 {
+    for (list, 0..) |port, i| if (std.mem.eql(u8, port.name, word)) return @intCast(i);
+    unreachable;
+}
 /// Something for the rack of a track, or of the master, without cables.
 pub fn loose(s: *Session, i: usize, item: Item, row: u8) !*Module {
     const count = s.places.items.len;
@@ -297,7 +271,7 @@ fn replace(s: *Session, i: usize, item: Item) !*Module {
     clear(s, i);
     s.patch.connect(from, if (from.kind == .plugin) from.mouth() else jackFor(last), first, ear(first)) catch unreachable;
     s.patch.connect(last, 0, to, 0) catch unreachable;
-    if (item != .voice) {
+    if (item.patch() == null) {
         s.moveModule(first.id, rowOf(s, from.id), after(s, from.id, first.id));
     }
     // Clips that left out what nobody heard follow the new instrument.

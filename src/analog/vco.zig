@@ -1,6 +1,7 @@
 //! Oscillators of four kinds of synthesizers, one voice each. All of them make
 //! a ramp and shape the other waves from it, so that steps and corners always
-//! fall on the same moments of the cycle. Their waves run from -1 to 1.
+//! fall on the same moments of the cycle. Their waves run from -1 to 1, and
+//! backwards if the pitch is below nothing.
 const std = @import("std");
 const m = @import("math.zig");
 const Joint = @import("joint.zig");
@@ -22,6 +23,20 @@ pub const Model = enum {
 /// What the divider hands on: half the pitch, a quarter of it, or a quarter
 /// with narrow pulses.
 pub const Sub = enum { octave, two, narrow };
+/// What happens when another oscillator comes around.
+pub const Sync = enum {
+    /// The cycle begins again, wherever it was.
+    hard,
+    /// Only if it was about to begin again anyway, as in the SSM2030 and its
+    /// successors. It locks on to pitches that are nearly there.
+    soft,
+    /// The triangle turns around, as at the CEM3340's own jack for this. Nothing
+    /// jumps in it, so that it stays softer.
+    turn,
+};
+/// The last part of the cycle, where a soft push is enough. The sheet of the
+/// SSM2033 gives it with the resistor that it draws.
+const soon = 0.098;
 /// The waves in the order of `Out`.
 pub const Wave = enum { saw, pulse, triangle, sub };
 pub const Out = [std.enums.values(Wave).len]f32;
@@ -35,6 +50,9 @@ pub const Setup = struct {
     /// The clock that a Juno counts, in counts per second. Its counter has 16
     /// bits, so lower ranges need a slower one.
     clock: f64 = 2e6,
+    sync: Sync = .hard,
+    /// Seconds that a ramp takes to fall back. High notes get flat from it.
+    fall: f64 = 0,
 };
 /// Share of the 303's ramp whose top is rounded, and how much of it goes.
 const round_from = 0.6;
@@ -134,27 +152,32 @@ fn join(o: *Vco, comptime wave: Wave, from: Point, to: Point, since: f64) void {
     if (from.value != to.value) j.step(@floatCast(to.value - from.value), @floatCast(since));
     if (from.slope != to.slope) j.corner(@floatCast((to.slope - from.slope) * o.running), @floatCast(since));
 }
-/// The ramp jumps back to its start.
-fn restart(o: *Vco, s: *const Setup, from: f64, since: f64) void {
+/// The ramp jumps from one point of its cycle to another. If that ends the
+/// cycle, the divider counts it.
+fn jump(o: *Vco, s: *const Setup, from: f64, to: f64, ends: bool, since: f64) void {
     const waves = comptime std.enums.values(Wave);
     var old: [waves.len]Point = undefined;
     inline for (waves, &old) |w, *x| x.* = o.at(s, w, from);
-    o.high = o.edge > 0;
-    o.first = !o.first;
-    if (o.first) o.second = !o.second;
-    inline for (waves, old) |w, x| o.join(w, x, o.at(s, w, 0), since);
-    o.phase = 0;
+    o.high = to < o.edge;
+    if (ends) {
+        o.first = !o.first;
+        if (o.first) o.second = !o.second;
+    }
+    inline for (waves, old) |w, x| o.join(w, x, o.at(s, w, to), since);
+    o.phase = to;
 }
 /// Follows the wave over a part of a sample that ends `after` before its end,
-/// up to the end of the cycle at the most. Tells what is left of the part.
+/// up to the end of the cycle at the most, or to its start if it runs backwards.
+/// Tells what is left of the part.
 fn follow(o: *Vco, s: *const Setup, part: f64, after: f64, edge: f64) f64 {
     if (part <= 0) return 0;
     const from = o.phase;
     const way = o.running * part;
-    const wraps = from + way >= 1;
-    const to = if (wraps) 1 else from + way;
+    const end: f64 = if (way < 0) 0 else 1;
+    const wraps = if (way < 0) from + way <= 0 else from + way >= 1;
+    const to = if (wraps) end else from + way;
     // Rounding must not leave a crumb behind, which would never get used up.
-    const share = if (wraps) @min(1, (1 - from) / way) else 1;
+    const share = if (wraps) std.math.clamp((end - from) / way, 0, 1) else 1;
     const left = part * (1 - share);
     // How long ago something happened that lies so far along the way.
     const ago = struct {
@@ -180,17 +203,19 @@ fn follow(o: *Vco, s: *const Setup, part: f64, after: f64, edge: f64) f64 {
         }
     }
     const middle = reached(s, 0.5);
-    if (from < middle and to >= middle) o.joints[@backingInt(Wave.triangle)].corner(@floatCast(-8 * pace(s, middle) * o.running), @floatCast(ago(middle - from, part, way, after)));
+    if ((from < middle) != (to < middle)) o.joints[@backingInt(Wave.triangle)].corner(@floatCast(-8 * pace(s, middle) * @abs(o.running)), @floatCast(ago(middle - from, part, way, after)));
     o.phase = to;
-    if (wraps) o.restart(s, 1, left + after);
+    if (wraps) o.jump(s, end, 1 - end, true, left + after);
     return left;
 }
 /// One sample. `cycles` is the pitch in cycles per sample, `width` where the
-/// ramp is as the pulse ends, and `reset` how long ago another oscillator
-/// started this one again, as a share of a sample.
+/// ramp is as the pulse ends, and `reset` how long ago another oscillator came
+/// around, as a share of a sample.
 pub fn tick(o: *Vco, s: *const Setup, cycles: f64, width: f32, reset: ?f64, rate: f64) Out {
-    var wanted = std.math.clamp(cycles, 1e-7, 0.45);
-    if (s.model == .juno) wanted = @min(0.45, s.clock / rate / @round(std.math.clamp(s.clock / rate / wanted, 1, 65535)));
+    var wanted = std.math.clamp(@abs(cycles), 1e-7, 0.45);
+    wanted /= 1 + wanted * rate * s.fall;
+    if (cycles < 0) wanted = -wanted;
+    if (s.model == .juno) wanted = @min(0.45, s.clock / rate / @round(std.math.clamp(s.clock / rate / @abs(wanted), 1, 65535)));
     // Parts of a pulse that are shorter than this would only click.
     const edge = std.math.clamp(reached(s, width), 0.01, 0.99);
     if (o.fresh) {
@@ -208,7 +233,11 @@ pub fn tick(o: *Vco, s: *const Setup, cycles: f64, width: f32, reset: ?f64, rate
             part = o.follow(s, part, 1 - before, o.edge);
             if (part > 0) o.running = wanted;
         }
-        o.restart(s, o.phase, 1 - before);
+        switch (s.sync) {
+            .hard => o.jump(s, o.phase, 0, true, 1 - before),
+            .soft => if (o.phase > 1 - soon) o.jump(s, o.phase, 0, true, 1 - before),
+            .turn => o.jump(s, o.phase, 1 - o.phase, false, 1 - before),
+        }
         o.running = wanted;
         part = 1 - before;
     }

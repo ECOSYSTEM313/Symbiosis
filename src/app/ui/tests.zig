@@ -9,6 +9,7 @@ const Screen = @import("../screen.zig");
 const Sound = @import("../sound.zig");
 const Input = @import("../input.zig");
 const Recorder = @import("../recorder.zig");
+const voice = @import("../voice.zig");
 const Module = @import("../../rack/module.zig");
 const Track = @import("../../rack/track.zig");
 const Patch = @import("../../rack/patch.zig");
@@ -97,7 +98,7 @@ pub const Test = struct {
         try equal(want.len, all.len);
         for (want, all) |k, id| try equal(k, t.s.patch.find(id).?.kind);
     }
-    fn render(t: Test, blocks: usize) void {
+    pub fn render(t: Test, blocks: usize) void {
         var buf: [512]Pair = undefined;
         for (0..blocks) |_| t.s.engine.render(&buf);
     }
@@ -193,6 +194,7 @@ test "the browser lists every module once, and everything has a name" {
     t.ui.low = false;
     var seen = std.enums.EnumMap(Module.Kind, i32){};
     var voices = std.enums.EnumMap(Module.Kind, i32){};
+    var whole = std.enums.EnumSet(voice.Ready).empty;
     var top: i32 = 0;
     while (true) {
         t.ui.browser.top = top;
@@ -202,6 +204,10 @@ test "the browser lists every module once, and everything has a name" {
             const map, const k = switch (h.action.pick.item) {
                 .kind => |k| .{ &seen, k },
                 .voice => |k| .{ &voices, k },
+                .ready => |k| {
+                    whole.insert(k);
+                    continue;
+                },
                 .plugin => unreachable,
             };
             try equal(y, map.get(k) orelse y);
@@ -215,6 +221,7 @@ test "the browser lists every module once, and everything has a name" {
         try equal(Browser.shelfOf(kind) != null, seen.contains(kind));
         try equal(Module.oscillates(kind), voices.contains(kind));
     }
+    try equal(std.enums.values(voice.Ready).len, whole.count());
     t.ui.browser.top = 0;
     t.ui.draw(t.s);
     // Folders close again.
@@ -528,7 +535,7 @@ test "sound files go to pads, samplers and tracks" {
     t.ui.drop(s, at[0], at[1], paths[0..2]);
     try equal(3, s.strips.items.len);
     try equal(.audio, s.strips.items[2].sort());
-    for (0..2, [_][]const u8{ "One", "Two" }) |k, name| try same(name, s.at(.{ .strip = 2, .scene = s.open.scene + k }).?.body.sound.sound.?.name.text());
+    for (0..2, [_][]const u8{ "One", "Two" }) |k, name| try same(name, s.at(.{ .strip = 2, .scene = s.open.scene + k }).?.body.sound.comp.first().?.name.text());
     // A drum synth goes from the browser onto a pad, but nothing else does.
     t.ui.select(s, i);
     t.ui.tab = .devices;
@@ -570,7 +577,7 @@ test "folders of sounds open, are searched, and give their files away" {
     // Onto a place of an audio track, and then onto a MIDI track.
     const i = try s.addTrack(.audio);
     try t.pull(one, .{ .cell = .{ .strip = i, .scene = 4 } });
-    try same("One", s.at(.{ .strip = i, .scene = 4 }).?.body.sound.sound.?.name.text());
+    try same("One", s.at(.{ .strip = i, .scene = 4 }).?.body.sound.comp.first().?.name.text());
     try expect(t.ui.tab == .clip);
     try t.press(one, 2);
     try expect(s.at(.{ .strip = i, .scene = 5 }) != null);
@@ -1091,7 +1098,7 @@ test "clips are copied with Option, cut and pasted" {
     ui.focus = .clip;
     ui.command(s, .copy);
     // The clip, its copy, and what can be taken back.
-    try expect(s.sound().?.sound.?.refs >= 3);
+    try expect(s.sound().?.comp.first().?.refs >= 3);
     s.show(a);
     ui.command(s, .paste);
     try expect(ui.status.len > 0 and s.at(a) == null);
@@ -1204,7 +1211,7 @@ test "a sound clip is turned, cut and moved" {
     for (frames, 0..) |*x, k| x.* = @splat(@sin(@as(f32, @floatFromInt(k)) * 0.05) * @as(f32, if (k % 24000 < 3000) 0.8 else 0));
     try s.addSound(spot, try .init(std.testing.allocator, "Loop 120bpm.wav", 48000, frames));
     const c = s.sound().?;
-    try equal(12000, c.tempo);
+    try equal(12000, c.comp.open().tempo);
     try equal(.beats, c.warp);
     var version = c.version;
     try t.click(.{ .warp = 1 });
@@ -1213,12 +1220,14 @@ test "a sound clip is turned, cut and moved" {
     try t.click(.{ .turn_clip = .loop });
     try expect(c.reverse and !c.loop);
     try t.click(.{ .tempo_times = .half });
-    try equal(6000, c.tempo);
+    try equal(6000, c.comp.open().tempo);
     try t.click(.{ .tempo_times = .double });
     // Playback has to notice each of these.
     try equal(version + 5, c.version);
     version = c.version;
     for (std.enums.values(Ui.clip.Handle)) |h| {
+        // This one is about several takes.
+        if (h == .fade) continue;
         const p = Ui.clip.handles.getPtrConst(h);
         const at = try t.spot(.{ .clip_knob = h });
         t.drag(at, .{ at[0], at[1] - 900 });
@@ -1233,13 +1242,13 @@ test "a sound clip is turned, cut and moved" {
     try t.click(.{ .turn_clip = .reverse });
     const at = try t.spot(.wave);
     t.drag(at, .{ at[0] - 40, at[1] });
-    try expect(c.from > 0);
+    try expect(c.comp.open().from > 0);
     t.drag(at, .{ at[0] + 5000, at[1] });
-    try equal(0, c.from);
+    try equal(0, c.comp.open().from);
     t.drag(at, .{ at[0] - 90000, at[1] });
-    try equal(48000 * 4 - 1, c.from);
+    try equal(48000 * 4 - 1, c.comp.open().from);
     t.ui.draw(s);
-    c.from = 0;
+    c.comp.takes[0].from = 0;
     s.setLength(3);
     try t.click(.fill_clip);
     // Four seconds at 120 are two bars.

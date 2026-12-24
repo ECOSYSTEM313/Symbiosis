@@ -9,6 +9,7 @@ const Drum = @import("../../rack/drum.zig");
 const chrono = @import("clip");
 const drums = @import("drums");
 const style = @import("style.zig");
+const stick = @import("stick.zig");
 const Plugin = Module.Plugin;
 const fit = style.fit;
 
@@ -66,7 +67,7 @@ pub fn width(kind: Module.Kind, lines: i32) i32 {
     if (kind == .drums) return pads.w;
     var cells: [128]Cell = undefined;
     const w = arrange(Module.describe(kind).params, lines, &cells)[1] * unit;
-    return if (kind == .wolf16) @max(w, 360) else w;
+    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + w;
 }
 /// What an audio track records, whether it is heard, and how loud it is.
 pub fn input(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
@@ -103,7 +104,9 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
 /// Everything that can be turned on a module, from the top left corner.
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
-    settings(ui, s, m, Module.describe(m.kind).params, x, y, lines);
+    const front = stick.width(m.kind, lines);
+    if (front > 0) stick.draw(ui, m, x + 2, y, lines);
+    settings(ui, s, m, Module.describe(m.kind).params, x + front, y, lines);
 }
 fn settings(ui: *Ui, s: *const Session, m: *const Module, params: []const Module.Param, x: i32, y: i32, lines: i32) void {
     var cells: [128]Cell = undefined;

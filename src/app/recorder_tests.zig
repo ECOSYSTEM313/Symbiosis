@@ -13,16 +13,16 @@ const alloc = std.testing.allocator;
 const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 
-const bar = 96000;
+pub const bar = 96000;
 /// Two audio tracks. The first one plays noise, and the second one is to record it.
-const Rig = struct {
+pub const Rig = struct {
     s: *Session,
     tmp: std.testing.TmpDir,
     folder: []u8,
     noise: []Pair,
-    const player = 2;
-    const track = 3;
-    fn init() !Rig {
+    pub const player = 2;
+    pub const track = 3;
+    pub fn init() !Rig {
         const s = try Greeting.empty(alloc, 48000);
         errdefer s.destroy();
         s.engine.tempo.store(120, .monotonic);
@@ -48,13 +48,13 @@ const Rig = struct {
         try s.history.mark(s);
         return .{ .s = s, .tmp = tmp, .folder = folder, .noise = noise };
     }
-    fn deinit(r: *Rig) void {
+    pub fn deinit(r: *Rig) void {
         r.s.destroy();
         r.tmp.cleanup();
         alloc.free(r.folder);
     }
     /// Plays as the window would, which looks after it every few hundredths.
-    fn render(r: *Rig, frames: usize) !void {
+    pub fn render(r: *Rig, frames: usize) !void {
         var buf: [512]Pair = undefined;
         var left = frames;
         while (left > 0) {
@@ -67,10 +67,10 @@ const Rig = struct {
             try equal(null, r.s.recorder.trouble);
         }
     }
-    fn at(r: *const Rig, scene: usize) ?*Session.Slot {
+    pub fn at(r: *const Rig, scene: usize) ?*Session.Slot {
         return r.s.at(.{ .strip = track, .scene = scene });
     }
-    fn files(r: *const Rig) !usize {
+    pub fn files(r: *const Rig) !usize {
         var dir = std.Io.Dir.cwd().openDir(std.testing.io, r.folder, .{ .iterate = true }) catch return 0;
         defer dir.close(std.testing.io);
         var it = dir.iterate();
@@ -79,7 +79,7 @@ const Rig = struct {
         return n;
     }
 };
-fn same(a: []const Pair, b: []const Pair) !void {
+pub fn same(a: []const Pair, b: []const Pair) !void {
     try equal(a.len, b.len);
     for (a, b, 0..) |x, y, i| if (@reduce(.Max, @abs(x - y)) > 0.00001) {
         std.debug.print("frame {d}: {any} instead of {any}\n", .{ i, y, x });
@@ -123,18 +123,18 @@ test "an armed track records what another one plays, and plays on with it" {
     try expect(r.at(1).?.recording());
     try r.render(bar);
     const c = &r.at(1).?.body.sound;
-    try expect(!c.record and c.loop and c.steps == 32 and c.tempo == 12000 and c.warp == .beats);
-    try same(r.noise[0 .. 2 * bar], c.sound.?.frames);
-    try expect(c.sound.?.onsets.len >= 1 and c.sound.?.outline.len == (2 * bar + 127) / 128);
-    try equal(0, s.recorder.takes.items.len);
+    try expect(!c.record and c.loop and c.steps == 32 and c.comp.open().tempo == 12000 and c.warp == .beats);
+    try same(r.noise[0 .. 2 * bar], c.comp.first().?.frames);
+    try expect(c.comp.first().?.onsets.len >= 1 and c.comp.first().?.outline.len == (2 * bar + 127) / 128);
+    try equal(0, s.recorder.reels.items.len);
     try expect(!s.recording());
     try equal(1, s.strips.items[Rig.track].launched.?);
     // The file has the same in it.
-    try expect(std.mem.endsWith(u8, c.sound.?.path, "New/Recordings/4 Audio take 1.wav"));
-    const file = try Files.open(alloc, c.sound.?.path);
+    try expect(std.mem.endsWith(u8, c.comp.first().?.path, "New/Recordings/4 Audio take 1.wav"));
+    const file = try Files.open(alloc, c.comp.first().?.path);
     defer file.release();
     try equal(48000, file.rate);
-    try same(c.sound.?.frames, file.frames);
+    try same(c.comp.first().?.frames, file.frames);
     // One step back it is gone, and then here again. It is in the project, too.
     try expect(try s.history.undo(s));
     try expect(r.at(1) == null);
@@ -146,7 +146,7 @@ test "an armed track records what another one plays, and plays on with it" {
     defer alloc.free(text);
     const again = try Project.read(alloc, 48000, text);
     defer again.destroy();
-    try same(file.frames, again.at(spot).?.body.sound.sound.?.frames);
+    try same(file.frames, again.at(spot).?.body.sound.comp.first().?.frames);
     // The next one gets a file of its own.
     try s.press(.{ .strip = Rig.track, .scene = 2 });
     try r.render(2 * bar);
@@ -168,7 +168,7 @@ test "a recording can end in many ways, and nothing is left behind" {
         try expect(r.at(0).?.recording());
         try equal(1, try r.files());
         try r.render(20000);
-        try expect(r.at(0).?.body.sound.sound.?.live.heard.load(.monotonic) == 0);
+        try expect(r.at(0).?.body.sound.comp.first().?.live.heard.load(.monotonic) == 0);
         if (way != .early and way != .twice) try r.render(bar);
         const from = 96000;
         switch (way) {
@@ -195,32 +195,32 @@ test "a recording can end in many ways, and nothing is left behind" {
             .song => {
                 const c = &r.at(0).?.body.sound;
                 try expect(!c.record and c.steps == 4);
-                try same(r.noise[from..][0..c.sound.?.frames.len], c.sound.?.frames);
-                try equal(21000, c.sound.?.frames.len);
-                try equal(0, s.recorder.takes.items.len);
+                try same(r.noise[from..][0..c.comp.first().?.frames.len], c.comp.first().?.frames);
+                try equal(21000, c.comp.first().?.frames.len);
+                try equal(0, s.recorder.reels.items.len);
             },
             .track, .other => {
                 const c = &r.at(0).?.body.sound;
                 try expect(!c.record and c.steps == 16);
-                try same(r.noise[from..][0..bar], c.sound.?.frames);
+                try same(r.noise[from..][0..bar], c.comp.first().?.frames);
                 try equal(@as(?usize, if (way == .other) 1 else null), s.strips.items[Rig.track].launched);
-                try equal(@as(usize, if (way == .other) 1 else 0), s.recorder.takes.items.len);
+                try equal(@as(usize, if (way == .other) 1 else 0), s.recorder.reels.items.len);
                 if (way == .other) try expect(r.at(1).?.recording());
             },
             .early, .twice => {
                 try expect(r.at(0) == null);
                 try equal(0, try r.files());
-                try equal(0, s.recorder.takes.items.len);
+                try equal(0, s.recorder.reels.items.len);
             },
             .erase, .erase_track, .undo, .project => {
-                try equal(0, s.recorder.takes.items.len);
+                try equal(0, s.recorder.reels.items.len);
                 // What was recorded until then stays in its file.
                 try equal(1, try r.files());
             },
             .leave => {
                 const c = &r.at(0).?.body.sound;
                 try expect(!c.record and c.steps == 16);
-                try same(r.noise[from..][0..c.sound.?.frames.len], c.sound.?.frames);
+                try same(r.noise[from..][0..c.comp.first().?.frames.len], c.comp.first().?.frames);
                 try expect(s.strips.items[Rig.track].launched == null);
                 // It plays like any other.
                 s.launch(first);
@@ -329,10 +329,10 @@ test "the master is recorded in time, although its limiter looks ahead" {
         try r.render(bar);
         const c = &r.at(scene).?.body.sound;
         try expect(!c.record);
-        try equal(bar, c.sound.?.frames.len);
+        try equal(bar, c.comp.first().?.frames.len);
         const level: Pair = @splat(@as(f32, @floatFromInt(s.out.get(0))) / 100);
         const from: usize = if (scene == 0) 0 else 2 * bar;
-        for (c.sound.?.frames, r.noise[from..][0..bar], 0..) |x, y, i| if (@reduce(.Max, @abs(x - y * level)) > 0.00001) {
+        for (c.comp.first().?.frames, r.noise[from..][0..bar], 0..) |x, y, i| if (@reduce(.Max, @abs(x - y * level)) > 0.00001) {
             std.debug.print("scene {d}, frame {d}: {any} instead of {any}\n", .{ scene, i, x, y * level });
             return error.Different;
         };
@@ -353,8 +353,8 @@ test "a tempo that moves while something is recorded gives the clip the one in t
     // Half a bar took a second, and the other half took half of one.
     const c = &r.at(0).?.body.sound;
     try expect(!c.record and c.steps == 16);
-    try std.testing.expectApproxEqAbs(16000, @as(f32, @floatFromInt(c.tempo)), 20);
-    try std.testing.expectApproxEqAbs(1.5, c.sound.?.time(), 0.001);
+    try std.testing.expectApproxEqAbs(16000, @as(f32, @floatFromInt(c.comp.open().tempo)), 20);
+    try std.testing.expectApproxEqAbs(1.5, c.comp.first().?.time(), 0.001);
 }
 
 /// A loudspeaker that plays what the rack does, and a microphone in front of it.
@@ -445,7 +445,7 @@ test "what comes from outside is recorded where it was heard" {
         try a.render(bar + 8192);
         const c = &r.at(0).?.body.sound;
         try expect(!c.record and c.steps == 16);
-        const have = c.sound.?.frames;
+        const have = c.comp.first().?.frames;
         try equal(bar, have.len);
         // The bar at which it began to record, and the level of the master.
         const from = first % 8 * bar;

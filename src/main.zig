@@ -245,6 +245,7 @@ test {
     _ = Plugins;
     _ = @import("app/session_tests.zig");
     _ = @import("app/recorder_tests.zig");
+    _ = @import("app/takes_tests.zig");
     _ = @import("app/ears_tests.zig");
     _ = @import("app/scribe_tests.zig");
     _ = @import("app/hands_tests.zig");
@@ -258,6 +259,7 @@ test {
     _ = @import("rack/inlet.zig");
     _ = @import("rack/tape_tests.zig");
     _ = @import("rack/vintage_tests.zig");
+    _ = @import("rack/prophet_tests.zig");
     _ = @import("rack/late_tests.zig");
     _ = @import("rack/ride_tests.zig");
     _ = @import("rack/curves.zig");

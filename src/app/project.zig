@@ -16,8 +16,9 @@ const Drum = @import("../rack/drum.zig");
 const Own = @import("drums").Wolf16.Own;
 pub const extension = "symbiosis";
 /// Audio tracks and returns came with the second one, the jacks and curves of
-/// the wheels with the third, and the lanes of the knobs with the fourth.
-const version = 4;
+/// the wheels with the third, the lanes of the knobs with the fourth, and the
+/// takes of a sound clip with the fifth.
+const version = 5;
 /// Enough for a sample of full length in every module.
 const max_size = 320 * 1024 * 1024;
 
@@ -85,7 +86,7 @@ const File = struct {
         wheels: []const Wheel = &.{},
         knobs: []const Lane = &.{},
         /// On an audio track.
-        sound: ?Take = null,
+        sound: ?Audio = null,
     };
     /// How a wheel moves, by its number in MIDI. After those come the pressure and
     /// the pitch bend, and the pressure may be that of a single key. Its corners
@@ -97,10 +98,29 @@ const File = struct {
     /// rack. The values go from 0 to 8192, one end of the knob to the other.
     const Lane = struct { module: u32, pad: ?u32 = null, setting: []const u8, corners: Corners };
     /// A control of a MIDI device, and what it turns. What stands on a pad goes by
-    /// its rack, and `index` is a scene or a lane.
+    /// its rack, and `index` is a scene, a lane or the number of a take.
     const Control = struct { device: []const u8 = "", kind: []const u8, channel: u32, number: u32 = 0, to: []const u8, module: u32 = 0, pad: ?u32 = null, setting: []const u8 = "", index: u32 = 0, low: f32 = 0, high: f32 = 1, way: []const u8 = "absolute" };
-    /// A part of a sound file.
-    const Take = struct { path: []const u8, from: u32, warp: []const u8, tempo: u32, gain: i32 = 0, transpose: i32 = 0, cents: i32 = 0, reverse: bool = false, loop: bool = true };
+    /// The takes of a clip, how all of them are played, and where each section begins
+    /// that one of them has: a tick and the number of the take, or 0 for silence.
+    /// Before there were takes, a clip was a part of a single file.
+    const Audio = struct {
+        warp: []const u8,
+        gain: i32 = 0,
+        transpose: i32 = 0,
+        cents: i32 = 0,
+        reverse: bool = false,
+        loop: bool = true,
+        fade: u32 = 10,
+        /// The highest number that one ever had.
+        last: u32 = 0,
+        takes: []const Take = &.{},
+        parts: []const [2]u32 = &.{},
+        path: []const u8 = "",
+        from: u32 = 0,
+        tempo: u32 = 12000,
+    };
+    /// A sound file, and where the clip begins in it.
+    const Take = struct { path: []const u8, from: u32 = 0, tempo: u32 = 12000, number: u32 = 1, muted: bool = false, liked: bool = false };
 };
 
 fn settingsOf(a: std.mem.Allocator, s: *const Session, m: *const Module) ![]File.Setting {
@@ -269,7 +289,9 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
     }
     switch (l.to) {
         .clip => |t| x.index = t.scene,
-        inline .scene, .lane => |i| x.index = i,
+        inline .scene, .lane, .use => |i| x.index = i,
+        .takes => |deed| x.setting = @tagName(deed),
+        .handle => |h| x.setting = @tagName(h),
         .option => |i| x.setting = @tagName(@as(Options.Id, @fromBackingInt(@intCast(i)))),
         else => {},
     }
@@ -289,6 +311,8 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
         .clip => .{ .clip = .{ .id = id, .scene = std.math.cast(u8, x.index) orelse return null } },
         .scene => .{ .scene = std.math.cast(u8, x.index) orelse return null },
         .lane => .{ .lane = std.math.cast(u2, x.index) orelse return null },
+        .use => .{ .use = std.math.cast(u16, x.index) orelse return null },
+        inline .takes, .handle => |t| @unionInit(Remote.Target, @tagName(t), std.meta.stringToEnum(@FieldType(Remote.Target, @tagName(t)), x.setting) orelse return null),
         .option => .{ .option = @backingInt(std.meta.stringToEnum(Options.Id, x.setting) orelse return null) },
         inline .power, .stop, .arm, .mode => |t| @unionInit(Remote.Target, @tagName(t), id),
         inline else => |t| @unionInit(Remote.Target, @tagName(t), {}),
@@ -334,7 +358,14 @@ pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
                     }
                     e.wheels = wheels.items;
                 },
-                .sound => |*c| e.sound = .{ .path = if (c.sound) |y| y.path else "", .from = c.from, .warp = @tagName(c.warp), .tempo = c.tempo, .gain = c.gain, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop },
+                .sound => |*c| {
+                    const comp = &c.comp;
+                    const all = try a.alloc(File.Take, comp.count);
+                    for (all, comp.takes[0..comp.count]) |*y, *t| y.* = .{ .path = if (t.sound) |z| z.path else "", .from = t.from, .tempo = t.tempo, .number = t.number, .muted = t.muted, .liked = t.liked };
+                    const parts = try a.alloc([2]u32, comp.cuts);
+                    for (parts, comp.parts[0..comp.cuts]) |*y, p| y.* = .{ p.at, if (p.take < comp.count) comp.takes[p.take].number else 0 };
+                    e.sound = .{ .warp = @tagName(c.warp), .gain = c.gain, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop, .fade = comp.fade, .last = comp.last, .takes = all, .parts = parts };
+                },
             }
             try clips.append(a, e);
         }
@@ -380,12 +411,18 @@ pub fn fork(alloc: std.mem.Allocator, s: *const Session, rate: f64) !*Session {
 }
 /// Where the sounds are looked for, or the project that this is a copy of.
 const Source = struct { folder: []const u8 = "", like: ?*const Session = null };
-/// Sounds that have moved are looked for beside the project.
+/// Sounds that have moved are looked for beside the project, by themselves or in
+/// the folder that they were in.
 fn soundAt(alloc: std.mem.Allocator, path: []const u8, folder: []const u8) !*Tape.Sound {
     if (Sound.open(alloc, path)) |x| return x else |e| if (e == error.OutOfMemory) return e;
-    const beside = try std.fs.path.join(alloc, &.{ folder, std.fs.path.basename(path) });
-    defer alloc.free(beside);
-    return Sound.open(alloc, beside) catch |e| if (e == error.OutOfMemory) e else Tape.Sound.missing(alloc, path);
+    const name = std.fs.path.basename(path);
+    const inside = std.fs.path.basename(std.fs.path.dirname(path) orelse "");
+    for ([_][]const u8{ "", inside }) |within| {
+        const beside = try std.fs.path.join(alloc, &.{ folder, within, name });
+        defer alloc.free(beside);
+        if (Sound.open(alloc, beside)) |x| return x else |e| if (e == error.OutOfMemory) return e;
+    }
+    return Tape.Sound.missing(alloc, path);
 }
 fn takeWheel(c: *Curves, w: *const File.Wheel) bool {
     if (w.number >= midi.numbers or w.key != null and w.number != midi.pressure) return false;
@@ -409,6 +446,60 @@ fn takeLanes(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Modul
         if (!takeCorners(c, c.place(k, m.about.params[k.index].labels != null) orelse return false, x.corners)) return false;
     }
     return true;
+}
+/// The sounds that were opened so far, each by its place or by the one that it is
+/// a copy of. Many clips and takes can share one.
+const Shelf = struct {
+    alloc: std.mem.Allocator,
+    source: Source,
+    paths: std.StringHashMapUnmanaged(*Tape.Sound) = .empty,
+    lent: std.AutoHashMapUnmanaged(*Tape.Sound, *Tape.Sound) = .empty,
+    fn deinit(x: *Shelf) void {
+        var a = x.paths.valueIterator();
+        while (a.next()) |y| y.*.release();
+        x.paths.deinit(x.alloc);
+        var b = x.lent.valueIterator();
+        while (b.next()) |y| y.*.release();
+        x.lent.deinit(x.alloc);
+    }
+    /// Whoever gets it lets go of it. `like` is where a copy of a project gets it.
+    fn get(x: *Shelf, path: []const u8, like: ?*Tape.Sound) !*Tape.Sound {
+        const y = if (x.source.like == null) x.paths.get(path) else if (like) |z| x.lent.get(z) else null;
+        const s = y orelse blk: {
+            const new = if (x.source.like == null) try soundAt(x.alloc, path, x.source.folder) else if (like) |z| try z.lend() else return Tape.Sound.missing(x.alloc, path);
+            errdefer new.release();
+            if (x.source.like == null) try x.paths.put(x.alloc, path, new) else try x.lent.put(x.alloc, like.?, new);
+            break :blk new;
+        };
+        s.refs += 1;
+        return s;
+    }
+};
+/// All takes of a clip, and what is heard of them. A file that is gone leaves its
+/// place, and what does not fit together is left out.
+fn takeSounds(shelf: *Shelf, w: *const File.Audio, like: ?*const Tape.Comp) !Tape.Comp {
+    const alone = [1]File.Take{.{ .path = w.path, .from = w.from, .tempo = w.tempo }};
+    const all = if (w.takes.len == 0) &alone else w.takes;
+    if (all.len > Tape.Comp.most) return error.NotAProject;
+    var x = Tape.Comp{};
+    errdefer x.release();
+    for (all, 0..) |*t, i| {
+        const number = std.math.cast(u16, t.number) orelse return error.NotAProject;
+        if (number <= x.last) return error.NotAProject;
+        const y = try shelf.get(t.path, if (like) |l| l.takes[i].sound else null);
+        x.last = number - 1;
+        _ = x.add(.{ .sound = y, .from = if (y.frames.len == 0) t.from else @min(t.from, y.frames.len - 1), .tempo = std.math.clamp(t.tempo, 1000, 99900), .muted = t.muted, .liked = t.liked }) catch unreachable;
+    }
+    x.last = @max(x.last, std.math.lossyCast(u16, w.last));
+    x.fade = @intCast(std.math.clamp(w.fade, 1, Tape.Comp.longest));
+    for (w.parts, 0..) |p, i| {
+        const take = if (p[1] == 0) Tape.Comp.silence else x.find(p[1]) orelse Tape.Comp.silence;
+        if (i == 0) x.parts[0].take = take else if (p[0] >= x.parts[x.cuts - 1].at +| Tape.Comp.least and p[0] < Tape.Clip.max_steps * Track.ticks_per_step and x.cuts < Tape.Comp.most_parts) {
+            x.parts[x.cuts] = .{ .at = p[0], .take = take };
+            x.cuts += 1;
+        }
+    }
+    return x;
 }
 fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) !*Session {
     const parsed = std.json.parseFromSlice(File, alloc, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
@@ -453,13 +544,8 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     if (f.tracks.len == 0 or f.tracks.len > Session.max_strips) return error.NotAProject;
     var numbers: u32 = 0;
     var sends: u32 = 0;
-    // Clips can share a file.
-    var sounds: std.StringHashMapUnmanaged(*Tape.Sound) = .empty;
-    defer {
-        var it = sounds.valueIterator();
-        while (it.next()) |x| x.*.release();
-        sounds.deinit(alloc);
-    }
+    var shelf = Shelf{ .alloc = alloc, .source = source };
+    defer shelf.deinit();
     for (f.tracks) |t| {
         const module = ids.get(t.module) orelse return error.NotAProject;
         const channel = ids.get(t.channel) orelse return error.NotAProject;
@@ -482,23 +568,10 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         for (t.clips) |c| {
             const spot = Session.Spot{ .strip = i, .scene = c.scene };
             if (c.scene >= Session.scenes or s.at(spot) != null) return error.NotAProject;
-            if (c.sound) |w| {
+            if (c.sound) |*w| {
                 if (x.sort() != .audio) return error.NotAProject;
-                const sound = if (source.like) |l| (if (l.at(spot).?.body.sound.sound) |y| try y.lend() else try Tape.Sound.missing(alloc, w.path)) else blk: {
-                    const y = sounds.get(w.path) orelse no: {
-                        const y = try soundAt(alloc, w.path, source.folder);
-                        errdefer y.release();
-                        try sounds.put(alloc, w.path, y);
-                        break :no y;
-                    };
-                    y.refs += 1;
-                    break :blk y;
-                };
-                try s.addSound(spot, sound);
-                const y = &s.at(spot).?.body.sound;
-                y.from = if (sound.frames.len == 0) w.from else @min(w.from, sound.frames.len - 1);
+                const y = try s.addTakes(spot, try takeSounds(&shelf, w, if (source.like) |l| &l.at(spot).?.body.sound.comp else null));
                 y.warp = std.meta.stringToEnum(Tape.Warp, w.warp) orelse return error.NewerVersion;
-                y.tempo = std.math.clamp(w.tempo, 1000, 99900);
                 y.gain = std.math.clamp(w.gain, -70, 24);
                 y.transpose = std.math.clamp(w.transpose, -48, 48);
                 y.cents = std.math.clamp(w.cents, -50, 50);

@@ -14,6 +14,7 @@ const Tape = Module.Tape;
 const Drum = @import("../rack/drum.zig");
 const Recorder = @import("recorder.zig");
 const Scribe = @import("scribe.zig");
+pub const Takes = @import("takes.zig");
 pub const Ears = @import("ears.zig");
 pub const Remote = @import("remote.zig");
 pub const Hands = @import("hands.zig");
@@ -266,7 +267,7 @@ pub fn destroy(s: *Session) void {
     alloc.destroy(s);
 }
 pub fn discard(s: *Session, x: *Slot) void {
-    if (x.body == .sound) if (x.body.sound.sound) |y| y.release();
+    if (x.body == .sound) x.body.sound.comp.release();
     s.engine.alloc.destroy(x);
 }
 /// Takes over everything from another project, which is gone afterwards.
@@ -590,7 +591,8 @@ pub fn slot(s: *const Session) ?*Notes {
     const x = s.at(s.open) orelse return null;
     return if (x.body == .notes) &x.body.notes else null;
 }
-/// The audio clip in the editor, once it is there.
+/// The audio clip in the editor, once it is there. While more takes of it are
+/// recorded, it can be changed as always, but for its length.
 pub fn sound(s: *const Session) ?*Tape.Clip {
     const x = s.at(s.open) orelse return null;
     return if (x.body == .sound and !x.recording()) &x.body.sound else null;
@@ -610,7 +612,17 @@ pub fn hand(s: *Session, i: usize, x: ?*const Slot) void {
             t.queued.store(c.id, .release);
             t.exchange.publish(c);
         },
-        .tape => |t| t.give(if (x) |y| &y.body.sound else &.{}),
+        .tape => |t| {
+            const y = x orelse return t.give(&.{});
+            const run = Recorder.runOf(s, y.id()) orelse return t.give(&y.body.sound);
+            if (run.module != s.strips.items[i].module) return t.give(&y.body.sound);
+            // Only playback has to know that it is recorded round after round.
+            var c = y.body.sound;
+            c.steps = run.rounds;
+            c.record = true;
+            c.into = run.sound;
+            t.give(&c);
+        },
         else => {},
     }
 }
@@ -622,6 +634,7 @@ pub fn commit(s: *Session) void {
 /// it plays.
 pub fn show(s: *Session, spot: Spot) void {
     s.open = spot;
+    Takes.hush(s);
     var off = s.unheard(spot.strip);
     if (s.slot()) |c| {
         const silent = off | c.clip.silent;
@@ -672,19 +685,28 @@ pub fn blankClip(s: *Session, spot: Spot) !void {
     n.silent = s.unheard(spot.strip);
     s.strips.items[spot.strip].clips[spot.scene] = c;
 }
+/// A clip for some takes, which it takes over. The place has to be empty.
+pub fn addTakes(s: *Session, spot: Spot, from: Tape.Comp) !*Tape.Clip {
+    errdefer from.release();
+    const c = try s.engine.alloc.create(Slot);
+    s.last_clip += 1;
+    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .comp = from } } };
+    s.strips.items[spot.strip].clips[spot.scene] = c;
+    return &c.body.sound;
+}
 /// A clip for a sound, which it takes over. Whatever was there before goes.
 pub fn addSound(s: *Session, spot: Spot, from: *Tape.Sound) !void {
     errdefer from.release();
     if (s.strips.items[spot.strip].sort() != .audio) return error.NeedsAudio;
     const c = try s.engine.alloc.create(Slot);
     s.last_clip += 1;
-    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .sound = from, .tempo = @intFromFloat(@round(@min(from.tempo, 999) * 100)) } } };
+    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .comp = .one(.{ .sound = from, .tempo = @intFromFloat(@round(@min(from.tempo, 999) * 100)) }) } } };
     const x = &c.body.sound;
     // A single hit goes its own way, and a loop goes with the song.
     const hit = from.time() < 1.2;
     x.warp = if (hit) .off else .beats;
     x.loop = !hit and from.time() < 60;
-    const long = x.whole(s.engine.speed());
+    const long = x.whole(x.comp.open(), s.engine.speed());
     x.steps = @intFromFloat(std.math.clamp(if (hit) @ceil(long / 4) * 4 else @round(long), 1, Tape.Clip.max_steps));
     const place = &s.strips.items[spot.strip].clips[spot.scene];
     if (place.*) |old| s.discard(old);
@@ -744,7 +766,7 @@ pub fn twin(s: *Session, from: *const Slot) !*Slot {
         .notes => |*n| n.clip.id = s.last_clip,
         .sound => |*x| {
             x.id = s.last_clip;
-            if (x.sound) |y| y.refs += 1;
+            x.comp.hold();
         },
     }
     return c;
@@ -813,7 +835,8 @@ pub fn remove(s: *Session, spot: Spot) void {
     x.clips[spot.scene] = null;
     s.discard(c);
 }
-/// To an empty place. On its own track it keeps playing.
+/// To an empty place. On its own track it keeps playing, and what is recorded
+/// into it goes on.
 pub fn moveClip(s: *Session, from: Spot, to: Spot) !void {
     const c = s.at(from) orelse return;
     if (s.at(to) != null) return;
@@ -821,7 +844,10 @@ pub fn moveClip(s: *Session, from: Spot, to: Spot) !void {
     const sort = s.strips.items[to.strip].sort();
     if (s.strips.items[from.strip].sort() != sort) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
     const plays = s.strips.items[from.strip].launched == from.scene;
-    if (plays and from.strip != to.strip) s.stop(from.strip);
+    if (from.strip != to.strip) {
+        if (Recorder.runOf(s, c.id()) != null) Recorder.end(s, from);
+        if (plays) s.stop(from.strip);
+    }
     s.settle(c, from.strip, to.strip);
     s.strips.items[from.strip].clips[from.scene] = null;
     s.strips.items[to.strip].clips[to.scene] = c;
@@ -829,10 +855,13 @@ pub fn moveClip(s: *Session, from: Spot, to: Spot) !void {
     s.show(to);
 }
 /// From the next bar on, or right away if the song stands still. One that plays
-/// already only gets its knobs back.
+/// already only gets its knobs back, unless it plays once and is over.
 pub fn launch(s: *Session, spot: Spot) void {
     const c = s.at(spot) orelse return s.stop(spot.strip);
-    if (s.strips.items[spot.strip].launched == spot.scene and !s.waits(spot.strip)) Hands.regain(s, c.curves());
+    if (s.strips.items[spot.strip].launched == spot.scene and !s.waits(spot.strip)) {
+        Hands.regain(s, c.curves());
+        if (s.done(spot)) s.strips.items[spot.strip].module.state.tape.again.store(true, .release);
+    }
     s.strips.items[spot.strip].launched = spot.scene;
     s.hand(spot.strip, c);
     s.engine.playing.store(true, .release);
@@ -843,7 +872,7 @@ pub fn launch(s: *Session, spot: Spot) void {
 pub fn press(s: *Session, spot: Spot) !void {
     const x = &s.strips.items[spot.strip];
     const c = s.at(spot) orelse return if (x.armed) Recorder.start(s, spot) else s.stop(spot.strip);
-    if (c.recording()) Recorder.end(s, spot) else s.launch(spot);
+    if (c.recording() or Recorder.runOf(s, c.id()) != null) Recorder.end(s, spot) else s.launch(spot);
 }
 pub fn stop(s: *Session, i: usize) void {
     s.strips.items[i].launched = null;
@@ -894,7 +923,7 @@ pub fn nextTake(s: *Session, i: usize) void {
 /// In sixteenths. Notes past the end are kept for when the clip grows again.
 pub fn setLength(s: *Session, steps: i32) void {
     const x = s.at(s.open) orelse return;
-    if (x.recording()) return;
+    if (x.recording() or Recorder.runOf(s, x.id()) != null) return;
     switch (x.body) {
         inline else => |*b| {
             const c = if (@TypeOf(b.*) == Notes) &b.clip else b;
@@ -969,6 +998,14 @@ pub fn record(s: *Session) !void {
     s.capture = !s.capture;
     s.arm();
 }
+/// Records into the open sound clip, each time around another take, until this is
+/// called again. An empty place gets its first one.
+pub fn recordTakes(s: *Session) !void {
+    if (s.strip().sort() != .audio) return error.NeedsAudio;
+    if (Recorder.running(s, s.open.strip)) |spot| return Recorder.end(s, spot);
+    if (s.at(s.open) == null) return Recorder.start(s, s.open);
+    return Recorder.roll(s, s.open);
+}
 /// One beat at this second. From the second one on they make the tempo.
 pub fn tap(s: *Session, at_second: f64) void {
     if (s.engine.follow.load(.monotonic)) return;
@@ -1025,11 +1062,16 @@ pub fn progress(s: *const Session, spot: Spot) ?f64 {
     if (id != c.id()) return null;
     const at_tick = @max(0, now - @as(f64, @floatFromInt(began)));
     // After its end, a clip that plays once does nothing any more.
-    if (c.body == .sound and !c.body.sound.loop and at_tick >= @as(f64, @floatFromInt(c.length()))) return null;
+    if (c.body == .sound and !c.body.sound.loop and at_tick >= @as(f64, @floatFromInt(c.length())) and Recorder.runOf(s, c.id()) == null) return null;
     return at_tick;
 }
 pub fn where(s: *const Session) ?f64 {
     return s.progress(s.open);
+}
+/// It has played once, as it should, and does not go round.
+pub fn done(s: *const Session, spot: Spot) bool {
+    const c = s.at(spot) orelse return false;
+    return c.body == .sound and !c.recording() and s.engine.where() != null and s.strips.items[spot.strip].current()[0] == c.id() and s.progress(spot) == null;
 }
 pub fn toggle(s: *Session) void {
     const on = !s.engine.playing.load(.monotonic);

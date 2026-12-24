@@ -7,7 +7,11 @@ const Module = @import("../rack/module.zig");
 const Label = @import("../rack/label.zig");
 const Options = @import("options.zig");
 const Hands = @import("hands.zig");
+const Recorder = @import("recorder.zig");
+const Takes = @import("takes.zig");
 const grid = @import("ui/grid.zig");
+const clip = @import("ui/clip.zig");
+const style = @import("ui/style.zig");
 const Remote = @This();
 
 pub const Kind = enum { note, control, program, bend, pressure };
@@ -115,6 +119,11 @@ pub const Target = union(enum) {
     earlier,
     later,
     lane: u2,
+    /// What can be done with the takes of the open sound clip, one of them by its
+    /// number for the open section, or silence for 0, and a knob of the clip.
+    takes: Takes.Deed,
+    use: u16,
+    handle: clip.Handle,
     /// Starts an export or ends it, and one of its choices by its number.
     bounce,
     option: u8,
@@ -362,7 +371,11 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
         .scene => |i| return if (i < Session.scenes) .button else null,
         .option => |i| return if (i >= std.enums.values(Options.Id).len) null else if (Options.about(@fromBackingInt(@intCast(i))).values.len == 2) .onoff else .choice,
         .play, .record, .follow, .lane, .bounce => return .onoff,
-        .tempo => return .knob,
+        .takes => |deed| return switch (deed) {
+            .record, .listen, .mute, .like => .onoff,
+            else => .button,
+        },
+        .tempo, .handle => return .knob,
         else => return .button,
     }
 }
@@ -391,6 +404,18 @@ pub fn current(s: *const Session, to: Target) f32 {
         },
         .follow => return @floatFromInt(@intFromBool(s.engine.follow.load(.monotonic))),
         .lane => |i| return if (s.slot()) |n| @floatFromInt(@intFromBool(n.clip.silent >> i & 1 == 0)) else 0,
+        .takes => |deed| {
+            const c = s.sound() orelse return @floatFromInt(@intFromBool(deed == .record and s.recording()));
+            const x = c.comp.open();
+            return @floatFromInt(@intFromBool(switch (deed) {
+                .record => Recorder.running(s, s.open.strip) != null,
+                .listen => Takes.heard(s) == x.number,
+                .mute => x.muted,
+                .like => x.liked,
+                else => false,
+            }));
+        },
+        .handle => |h| return if (s.sound()) |c| style.share(clip.handles.getPtrConst(h), clip.valueOf(c, h)) else 0,
         .tempo => return tempoShare(@floatFromInt(s.engine.tempo.load(.monotonic))),
         else => return 0,
     }
@@ -412,6 +437,7 @@ pub fn put(s: *Session, to: Target, share: f32, at: u64) void {
         },
         .mode => |id| if (stripOf(s, id)) |i| s.setMode(i, @fromBackingInt(@intFromFloat(@round(std.math.clamp(share, 0, 1) * (modes - 1))))),
         .tempo => s.engine.tempo.store(tempoAt(share), .monotonic),
+        .handle => |h| clip.set(s, h, style.valueAt(clip.handles.getPtrConst(h), std.math.clamp(share, 0, 1))),
         .option => |i| {
             const id: Options.Id = @fromBackingInt(@intCast(i));
             s.bounce.picked.set(id, optionAt(id, share));
@@ -440,6 +466,10 @@ pub fn turn(s: *Session, l: *Link, by: i32) void {
     const n: f32 = @floatFromInt(by);
     const from = @min(l.low, l.high);
     const to = @max(l.low, l.high);
+    if (l.to == .handle) {
+        const p = clip.handles.getPtrConst(l.to.handle);
+        return follow(s, l, now, n * @max((to - from) / 128, 0.5 / @as(f32, @floatFromInt(p.max - p.min))), from, to);
+    }
     if (l.to == .setting) if (s.patch.find(l.to.setting.id)) |m| {
         const x = l.to.setting;
         const p = &m.about.params[x.index];
@@ -478,6 +508,12 @@ pub fn lamp(s: *const Session, l: *const Link, beat: f64) u7 {
                 .waits => if (@mod(beat, 1) < 0.5) 127 else 0,
                 .plays => 127,
             };
+        },
+        // Whether it is the one that is heard in the open section.
+        .use => |number| {
+            const c = s.sound() orelse return 0;
+            const take = if (number == 0) Takes.silence else c.comp.find(number) orelse return 0;
+            return if (c.comp.parts[Takes.section(c)].take == take) 127 else 1;
         },
         else => {},
     }

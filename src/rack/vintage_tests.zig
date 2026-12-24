@@ -6,31 +6,32 @@ const Voices = @import("voices.zig");
 const Hand = @import("tests.zig").Hand;
 const Session = @import("../app/session.zig");
 const Project = @import("../app/project.zig");
+const Ready = @import("../app/voice.zig").Ready;
 const Pair = sig.Pair;
 const alloc = std.testing.allocator;
 const equal = std.testing.expectEqual;
 const expect = std.testing.expect;
 
-fn energy(x: []const Pair) f32 {
+pub fn energy(x: []const Pair) f32 {
     var sum: f32 = 0;
     for (x) |y| sum += @reduce(.Add, y * y);
     return sum;
 }
 /// A module by itself, with a cable for each voice in every jack.
-const Bench = struct {
+pub const Bench = struct {
     hand: *Hand,
     m: *Module,
-    fn init(kind: Module.Kind) !Bench {
+    pub fn init(kind: Module.Kind) !Bench {
         const h = try alloc.create(Hand);
         errdefer alloc.destroy(h);
         h.in.count = @splat(0);
         return .{ .hand = h, .m = try .create(alloc, kind, 3, 48000) };
     }
-    fn deinit(b: Bench) void {
+    pub fn deinit(b: Bench) void {
         b.m.release();
         alloc.destroy(b.hand);
     }
-    fn plug(b: Bench, jack: []const u8, voices: usize) usize {
+    pub fn plug(b: Bench, jack: []const u8, voices: usize) usize {
         for (Module.describe(b.m.kind).in, 0..) |port, i| if (std.mem.eql(u8, port.name, jack)) {
             b.hand.in.count[i] = voices;
             for (0..voices) |v| b.hand.hold(i, v, 0);
@@ -38,13 +39,13 @@ const Bench = struct {
         };
         unreachable;
     }
-    fn set(b: Bench, name: []const u8, v: i32) void {
+    pub fn set(b: Bench, name: []const u8, v: i32) void {
         std.debug.assert(b.m.setNamed(name, v));
     }
-    fn run(b: Bench, voices: usize) void {
+    pub fn run(b: Bench, voices: usize) void {
         b.hand.run(b.m, voices, 64);
     }
-    fn audio(b: Bench, voice: usize) []const Pair {
+    pub fn audio(b: Bench, voice: usize) []const Pair {
         return &b.m.out[0].audio.data[voice];
     }
 };
@@ -104,13 +105,17 @@ test "a module sounds the same frame by frame, as in a loop, and in whole blocks
 }
 
 test "the voices of a circuit keep to themselves, and rest when nobody hears them" {
-    for ([_]Module.Kind{ .ir3109, .diode_ladder, .ladder, .korg35, .ba662, .ring_mod }) |kind| {
+    for ([_]Module.Kind{ .ir3109, .diode_ladder, .ladder, .korg35, .ssm2040, .cem3320, .sem_vcf, .ba662, .cem3360, .ring_mod, .vector_mixer }) |kind| {
         errdefer std.debug.print("{t}\n", .{kind});
         const alone = try Bench.init(kind);
         defer alone.deinit();
         const among = try Bench.init(kind);
         defer among.deinit();
-        const names: []const []const u8 = if (kind == .ring_mod) &.{ "X", "Y" } else &.{"In"};
+        const names: []const []const u8 = switch (kind) {
+            .ring_mod => &.{ "X", "Y" },
+            .vector_mixer => &.{ "A", "C" },
+            else => &.{"In"},
+        };
         var random = std.Random.DefaultPrng.init(6);
         const r = random.random();
         for (0..60) |n| {
@@ -133,7 +138,7 @@ test "the voices of a circuit keep to themselves, and rest when nobody hears the
             for ([_]usize{ 0, 2, 4, 7 }) |v| try equal(0, energy(alone.audio(v)));
         }
     }
-    for ([_]Module.Kind{ .cem3340, .juno_dco, .acid_vco, .ms_vco }) |kind| {
+    for ([_]Module.Kind{ .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394 }) |kind| {
         errdefer std.debug.print("{t}\n", .{kind});
         const b = try Bench.init(kind);
         defer b.deinit();
@@ -154,7 +159,7 @@ test "the voices of a circuit keep to themselves, and rest when nobody hears the
 }
 
 test "filters of old synthesizers follow the cutoff and its jacks by octaves" {
-    for ([_]Module.Kind{ .ir3109, .ladder, .korg35 }) |kind| {
+    for ([_]Module.Kind{ .ir3109, .ladder, .korg35, .ssm2040, .cem3320, .sem_vcf }) |kind| {
         errdefer std.debug.print("{t}\n", .{kind});
         // How much of a tone of 2 kHz is left, with the filter opened three
         // octaves above 250 Hz by its knob, its CV, or a key.
@@ -188,7 +193,7 @@ test "filters of old synthesizers follow the cutoff and its jacks by octaves" {
 test "with LEGATO a voice slides between keys that overlap, and otherwise starts afresh" {
     const Run = struct {
         v: Voices = .{},
-        out: [5]sig.Signal = @splat(.silent(.cv)),
+        out: [6]sig.Signal = @splat(.silent(.cv)),
         /// One block of 64 frames with keys that go down or up on their frame.
         fn block(x: *@This(), used: usize, legato: bool, keys: []const struct { u16, bool, u7 }) void {
             var notes = sig.Notes{};
@@ -259,57 +264,74 @@ test "every ready-made voice plays in tune, falls silent, rests, and comes back 
 test "so does every other one of them" {
     try voicesFrom(1);
 }
+test "the synthesizers with names do all of that as well" {
+    for (std.enums.values(Ready)) |x| {
+        errdefer std.debug.print("{t}\n", .{x});
+        try playsAndRests(.{ .ready = x });
+    }
+}
 fn voicesFrom(first: usize) !void {
-    const rate = 24000;
-    const heard = try alloc.alloc(Pair, rate / 2);
-    defer alloc.free(heard);
     var i: usize = 0;
     for (std.enums.values(Module.Kind)) |kind| if (Module.oscillates(kind)) {
         defer i += 1;
         if (i % 2 != first) continue;
         errdefer std.debug.print("{t}\n", .{kind});
-        const s = try Session.create(alloc, rate);
-        defer s.destroy();
-        _ = try s.load(0, .{ .voice = kind }, null);
-        const osc = for (s.patch.modules.items) |m| {
-            if (m.kind == kind) break m;
-        } else unreachable;
-        const text = try Project.write(alloc, s);
-        defer alloc.free(text);
-        const t = try Project.read(alloc, rate, text);
-        defer t.destroy();
-        try equal(s.patch.modules.items.len, t.patch.modules.items.len);
-        try equal(s.patch.cables.items.len, t.patch.cables.items.len);
-        // Nothing sounds before a key goes down.
-        s.engine.render(heard);
-        try expect(energy(heard) < 0.0001);
-        _ = s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 57, .velocity = 100 });
-        s.engine.render(heard);
-        errdefer std.debug.print("energy {d}\n", .{energy(heard)});
-        try expect(energy(heard) > 5);
-        // The sound repeats with the pitch of the key, up to a few cents, and
-        // not a semitone off. Grains are scattered on purpose. Two periods,
-        // because some have a second voice an octave below.
-        const x = heard[rate / 6 ..];
-        const period = @as(f32, rate) / 110.0;
-        var best: f32 = 0;
-        var cents: f32 = 0;
-        for (0..21) |k| {
-            const c = @as(f32, @floatFromInt(k)) - 10;
-            const y = again(x, period * @exp2(-c / 1200));
-            if (y > best) {
-                best = y;
-                cents = c;
-            }
-        }
-        errdefer std.debug.print("{d} at {d} cents\n", .{ best, cents });
-        if (kind != .granular) for ([_]f32{ -100, 100 }) |c| try expect(best > 0.85 and best > again(x, period * @exp2(-c / 1200)) + 0.01);
-        _ = s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57, .velocity = 0 });
-        for (0..9) |_| s.engine.render(heard);
-        try expect(energy(heard) < 0.0001);
-        // And then costs nothing, for none of its voices is asked for anything.
-        for (0..8) |v| try equal(0, osc.out[0].audio.data[v][0][0]);
+        try playsAndRests(.{ .voice = kind });
     };
+}
+fn playsAndRests(item: Session.Item) !void {
+    const rate = 24000;
+    const heard = try alloc.alloc(Pair, rate / 2);
+    defer alloc.free(heard);
+    const s = try Session.create(alloc, rate);
+    defer s.destroy();
+    _ = try s.load(0, item, null);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const t = try Project.read(alloc, rate, text);
+    defer t.destroy();
+    try equal(s.patch.modules.items.len, t.patch.modules.items.len);
+    try equal(s.patch.cables.items.len, t.patch.cables.items.len);
+    // Nothing sounds before a key goes down.
+    s.engine.render(heard);
+    try expect(energy(heard) < 0.0001);
+    _ = s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 57, .velocity = 100 });
+    s.engine.render(heard);
+    errdefer std.debug.print("energy {d}\n", .{energy(heard)});
+    try expect(energy(heard) > 5);
+    // The sound repeats with the pitch of the key, up to a few cents, and
+    // not a semitone off. Grains are scattered on purpose. Two periods,
+    // because some have a second voice an octave below.
+    const x = heard[rate / 6 ..];
+    const period = @as(f32, rate) / 110.0;
+    var best: f32 = 0;
+    var cents: f32 = 0;
+    for (0..21) |k| {
+        const c = @as(f32, @floatFromInt(k)) - 10;
+        const y = again(x, period * @exp2(-c / 1200));
+        if (y > best) {
+            best = y;
+            cents = c;
+        }
+    }
+    errdefer std.debug.print("{d} at {d} cents\n", .{ best, cents });
+    const scattered = item == .voice and item.voice == .granular;
+    if (!scattered) for ([_]f32{ -100, 100 }) |c| try expect(best > 0.85 and best > again(x, period * @exp2(-c / 1200)) + 0.01);
+    _ = s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57, .velocity = 0 });
+    for (0..9) |_| s.engine.render(heard);
+    try expect(energy(heard) < 0.0001);
+    // And then costs nothing, for none of its voices is asked for anything. The
+    // release of a pad takes its time.
+    const rests = struct {
+        fn f(all: []const *Module) bool {
+            for (all) |osc| if (Module.oscillates(osc.kind)) {
+                for (0..8) |v| if (osc.out[0].audio.data[v][0][0] != 0) return false;
+            };
+            return true;
+        }
+    }.f;
+    for (0..12) |_| if (!rests(s.patch.modules.items)) s.engine.render(heard);
+    try expect(rests(s.patch.modules.items));
 }
 /// How well a sound repeats after a time that lies between frames.
 fn again(x: []const Pair, period: f32) f32 {
