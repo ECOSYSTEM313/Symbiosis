@@ -192,8 +192,6 @@ pub const Plan = struct {
     lines: []*Line = &.{},
     /// How many frames the output is behind the song.
     late: u32 = 0,
-    /// Modules that the plan before did not have.
-    fresh: []*Module = &.{},
     inputs: Module.Inputs = undefined,
     block: u64 = 0,
 
@@ -314,7 +312,14 @@ pub const Plan = struct {
             if (std.meta.eql(l.cable, k.cable)) l.follow(k);
         };
         if (before) |old| p.block = old.block;
-        for (p.fresh) |m| {
+        // Both are in the order of their numbers. There may have been plans in
+        // between that never played.
+        const there: []const Seat = if (before) |old| old.seats else &.{};
+        var k: usize = 0;
+        for (p.seats) |*x| {
+            const m = x.module;
+            while (k < there.len and there[k].module.id < m.id) k += 1;
+            if (k < there.len and there[k].module == m) continue;
             m.wiring = std.math.maxInt(u64);
             for (0..m.rides.len) |i| m.free(i);
             switch (m.state) {

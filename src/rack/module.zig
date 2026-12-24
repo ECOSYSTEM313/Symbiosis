@@ -545,8 +545,8 @@ start: f32 = 0,
 slope: f32 = 0,
 /// Which notes cables led here, as a sum of their numbers.
 wiring: u64 = 0,
-/// Main thread: the last plan that had this module.
-serial: u64 = 0,
+/// Main thread: some plan has had this module.
+planned: bool = false,
 /// Fixed from the beginning: it plays for a file and not for loudspeakers.
 offline: bool = false,
 out: [max_out]Signal,

@@ -99,26 +99,18 @@ pub fn deinit(e: *Engine) void {
 pub fn publish(e: *Engine, patch: *const Patch) !void {
     try e.plans.ensureUnusedCapacity(e.alloc, 1);
     const plan = try patch.compile();
-    errdefer plan.destroy();
-    const fresh = try plan.arena.allocator().alloc(*Module, patch.modules.items.len);
     e.serial += 1;
     plan.serial = e.serial;
     e.lateness = patch.lateness();
-    var n: usize = 0;
     for (patch.modules.items) |m| {
-        if (m.serial == 0 or m.serial + 1 != e.serial) {
-            fresh[n] = m;
-            n += 1;
-        }
         if (m.kind == .plugin) {
             const side = for (patch.cables.items) |c| {
                 if (c.to == m.id and c.input == Module.Plugin.side_jack) break true;
             } else false;
-            m.state.plugin.listen(side, m.serial == 0);
+            m.state.plugin.listen(side, !m.planned);
         }
-        m.serial = e.serial;
+        m.planned = true;
     }
-    plan.fresh = fresh[0..n];
     e.plans.appendAssumeCapacity(plan);
     e.next.store(plan, .release);
     e.collect();

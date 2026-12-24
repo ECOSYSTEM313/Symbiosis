@@ -549,6 +549,36 @@ test "pulling a notes cable out ends the notes that came through it" {
     for (gates) |g| try equal(0, g[63]);
 }
 
+test "a module that was away comes back without its notes, however quickly the rack changes" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const track = try r.patch.add(.track);
+    const voices = try r.patch.add(.voices);
+    try r.patch.connect(track, 0, voices, 0);
+    const cable = r.patch.cables.items[0];
+    var buf: [256]Pair = undefined;
+    const gates = &voices.out[1].cv.data;
+    for ([_]usize{ 1, 3 }) |times| {
+        try r.engine.publish(&r.patch);
+        _ = r.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 60, .velocity = 100 });
+        r.engine.render(&buf);
+        var open: f32 = 0;
+        for (gates) |g| open += g[63];
+        try equal(1, open);
+        // Somebody else holds on to it, as undo does.
+        voices.refs += 1;
+        r.patch.remove(voices.id);
+        try r.engine.publish(&r.patch);
+        _ = r.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 60, .velocity = 0 });
+        r.engine.render(&buf);
+        try r.patch.modules.append(alloc, voices);
+        try r.patch.cables.append(alloc, cable);
+        // The audio thread only sees the last one of these.
+        for (0..times) |_| try r.engine.publish(&r.patch);
+        r.engine.render(&buf);
+        for (gates) |g| try equal(0, g[63]);
+    }
+}
 test "a clip of any length starts its pattern and its played notes again each time around" {
     const c = try alloc.create(Track.Clip);
     defer alloc.destroy(c);
