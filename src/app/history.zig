@@ -7,7 +7,6 @@ const std = @import("std");
 const Session = @import("session.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
-const Curves = @import("../rack/curves.zig");
 const History = @This();
 /// Gestures.
 const most = 200;
@@ -132,7 +131,10 @@ fn known(h: *const History, slot: *const Session.Slot) ?*Kept {
 fn alike(a: *const Session.Slot, b: *const Session.Slot) bool {
     if (std.meta.activeTag(a.body) != std.meta.activeTag(b.body) or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
     switch (a.body) {
-        .sound => |*x| return std.meta.eql(x.*, b.body.sound),
+        .sound => |*x| {
+            const y = &b.body.sound;
+            return x.id == y.id and x.version == y.version and x.alike(y) and x.curves.alike(&y.curves);
+        },
         .notes => |*x| {
             const y = &b.body.notes;
             const p = &x.clip;
@@ -145,7 +147,7 @@ fn alike(a: *const Session.Slot, b: *const Session.Slot) bool {
                 twin.marked = m.marked;
                 if (!std.meta.eql(m, twin)) return false;
             }
-            return Curves.same(p.curves.all(), q.curves.all());
+            return p.curves.alike(&q.curves);
         },
     }
 }
@@ -162,7 +164,7 @@ fn same(x: *const State, s: *const Session) bool {
     for (x.places, s.places.items) |a, b| if (!std.meta.eql(a, b)) return false;
     for (x.links, s.remote.links.items) |*a, *b| if (!a.same(b)) return false;
     for (x.strips, x.clips, s.strips.items) |*a, *row, *b| {
-        if (a.module != b.module or a.number != b.number or a.send != b.send or !std.mem.eql(u8, a.name.text(), b.name.text()) or !a.source.same(&b.source)) return false;
+        if (a.module != b.module or a.number != b.number or a.send != b.send or a.mode != b.mode or !std.mem.eql(u8, a.name.text(), b.name.text()) or !a.source.same(&b.source)) return false;
         for (row, b.clips) |p, entry| {
             const q = if (entry) |c| (if (c.recording()) null else c) else null;
             if ((p == null) != (q == null)) return false;
@@ -173,12 +175,14 @@ fn same(x: *const State, s: *const Session) bool {
 }
 /// Back to before the last gesture. False if there is none.
 pub fn undo(h: *History, s: *Session) !bool {
+    Session.Hands.end(s);
     try h.mark(s);
     if (h.now == 0) return false;
     try h.restore(s, h.now - 1);
     return true;
 }
 pub fn redo(h: *History, s: *Session) !bool {
+    Session.Hands.end(s);
     if (h.now + 1 >= h.states.items.len or !same(h.states.items[h.now], s)) return false;
     try h.restore(s, h.now + 1);
     return true;
@@ -210,7 +214,11 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         m.parent = e.parent;
         m.pad = e.pad;
         m.off.store(e.off, .monotonic);
-        for (0..m.params.len) |k| m.set(k, x.settings[i + k]);
+        for (0..m.params.len) |k| if (m.get(k) != x.settings[i + k]) {
+            m.set(k, x.settings[i + k]);
+            // Whoever turned it did not do so any more.
+            m.yield(k);
+        };
         i += m.params.len;
         s.patch.modules.appendAssumeCapacity(m);
     }

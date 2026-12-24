@@ -16,8 +16,8 @@ const Drum = @import("../rack/drum.zig");
 const Own = @import("drums").Wolf16.Own;
 pub const extension = "symbiosis";
 /// Audio tracks and returns came with the second one, the jacks and curves of
-/// the wheels with the third.
-const version = 3;
+/// the wheels with the third, and the lanes of the knobs with the fourth.
+const version = 4;
 /// Enough for a sample of full length in every module.
 const max_size = 320 * 1024 * 1024;
 
@@ -66,7 +66,7 @@ const File = struct {
             return e;
         }
     };
-    const Column = struct { module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, clips: []const Clip };
+    const Column = struct { module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip };
     /// The MIDI device that plays a track, or all of them, on one channel or on all.
     const From = struct { device: ?[]const u8 = null, always: bool = true, channel: u32 = 0 };
     const Clip = struct {
@@ -83,13 +83,19 @@ const File = struct {
         /// Start and length in ticks, lane, pitch, velocity.
         notes: []const [5]u32 = &.{},
         wheels: []const Wheel = &.{},
+        knobs: []const Lane = &.{},
         /// On an audio track.
         sound: ?Take = null,
     };
     /// How a wheel moves, by its number in MIDI. After those come the pressure and
     /// the pitch bend, and the pressure may be that of a single key. Its corners
-    /// have a tick and a value, from 0 to 8192 or from -8192.
-    const Wheel = struct { lane: u2, number: u8, key: ?u7 = null, corners: []const [2]i32 };
+    /// have a tick and a value, from 0 to 8192 or from -8192. A third number says
+    /// how the line is bent that begins there.
+    const Wheel = struct { lane: u2, number: u8, key: ?u7 = null, corners: Corners };
+    const Corners = []const []const i32;
+    /// How a knob of the rack moves, by its name. What stands on a pad goes by its
+    /// rack. The values go from 0 to 8192, one end of the knob to the other.
+    const Lane = struct { module: u32, pad: ?u32 = null, setting: []const u8, corners: Corners };
     /// A control of a MIDI device, and what it turns. What stands on a pad goes by
     /// its rack, and `index` is a scene or a lane.
     const Control = struct { device: []const u8 = "", kind: []const u8, channel: u32, number: u32 = 0, to: []const u8, module: u32 = 0, pad: ?u32 = null, setting: []const u8 = "", index: u32 = 0, low: f32 = 0, high: f32 = 1, way: []const u8 = "absolute" };
@@ -97,9 +103,9 @@ const File = struct {
     const Take = struct { path: []const u8, from: u32, warp: []const u8, tempo: u32, gain: i32 = 0, transpose: i32 = 0, cents: i32 = 0, reverse: bool = false, loop: bool = true };
 };
 
-fn settingsOf(a: std.mem.Allocator, m: *const Module) ![]File.Setting {
+fn settingsOf(a: std.mem.Allocator, s: *const Session, m: *const Module) ![]File.Setting {
     const settings = try a.alloc(File.Setting, m.params.len);
-    for (settings, Module.describe(m.kind).params, 0..) |*x, spec, i| x.* = .{ .name = spec.name, .value = m.get(i) };
+    for (settings, m.about.params, 0..) |*x, spec, i| x.* = .{ .name = spec.name, .value = s.hands.standing(m, i) };
     return settings;
 }
 fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
@@ -133,9 +139,9 @@ fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.Entr
     const m = s.patch.find(p.id).?;
     var pads: std.ArrayList(File.Pad) = .empty;
     if (m.kind == .drums) for (0..Drum.pads) |i| if (s.patch.onPad(m.id, @intCast(i))) |x| {
-        try pads.append(a, .{ .pad = @intCast(i), .kind = @tagName(x.kind), .settings = try settingsOf(a, x), .sample = try sampleOf(a, x) });
+        try pads.append(a, .{ .pad = @intCast(i), .kind = @tagName(x.kind), .settings = try settingsOf(a, s, x), .sample = try sampleOf(a, x) });
     };
-    return .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .off = m.off.load(.monotonic), .settings = try settingsOf(a, m), .pads = pads.items, .plugin = try unitOf(a, m), .sample = try sampleOf(a, m) };
+    return .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .off = m.off.load(.monotonic), .settings = try settingsOf(a, s, m), .pads = pads.items, .plugin = try unitOf(a, m), .sample = try sampleOf(a, m) };
 }
 /// The module that an entry describes, on its row. A copy keeps the numbers that
 /// the modules have in the original.
@@ -208,20 +214,51 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
     to.name = from.name;
     to.keys = from.keys;
     to.source = from.source;
+    to.mode = from.mode;
     for (from.clips, 0..) |entry, scene| if (entry) |x| if (!x.recording()) {
-        to.clips[scene] = try s.twin(x);
+        const c = try s.twin(x);
+        to.clips[scene] = c;
+        // They move the knobs of the copy.
+        var it = ids.iterator();
+        while (it.next()) |y| {
+            c.curves().rename(y.key_ptr.*, y.value_ptr.*.id);
+            if (y.value_ptr.*.kind == .drums) for (0..Drum.pads) |pad| if (s.patch.onPad(y.key_ptr.*, @intCast(pad))) |m| c.curves().rename(m.id, s.patch.onPad(y.value_ptr.*.id, @intCast(pad)).?.id);
+        }
     };
     s.show(s.open);
     s.balance();
     try s.engine.publish(&s.patch);
 }
 
+/// Corners as they are written, and the lanes of a clip by the names of their knobs.
+fn cornersOf(a: std.mem.Allocator, curve: []const Curves.Point) !File.Corners {
+    const all = try a.alloc([]const i32, curve.len);
+    for (all, curve) |*y, p| y.* = try a.dupe(i32, ([3]i32{ @intCast(p.at), p.value, p.bend })[0..if (p.bend == 0) 2 else 3]);
+    return all;
+}
+fn lanesOf(a: std.mem.Allocator, s: *const Session, c: *const Curves) ![]const File.Lane {
+    var list: std.ArrayList(File.Lane) = .empty;
+    var i = c.firstKnob();
+    while (c.from(i)) |curve| : (i += curve.len) {
+        const k = c.knobOf(curve[0].wheel);
+        const m = s.patch.find(k.id) orelse continue;
+        try list.append(a, .{ .module = if (m.parent != 0) m.parent else m.id, .pad = if (m.parent != 0) m.pad else null, .setting = m.about.params[k.index].name, .corners = try cornersOf(a, curve) });
+    }
+    return list.items;
+}
+/// Tells which knob a name in a file means.
+fn knobAt(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), id: u32, pad: ?u32, name: []const u8) ?Curves.Knob {
+    const home = ids.get(id) orelse return null;
+    const m = if (pad) |p| s.patch.onPad(home.id, std.math.cast(u8, p) orelse return null) orelse return null else home;
+    for (m.about.params, 0..) |*p, i| if (std.mem.eql(u8, p.name, name)) return .{ .id = m.id, .index = @intCast(i) };
+    return null;
+}
 fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?File.Control {
     var x = File.Control{ .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
     const id = switch (l.to) {
         .setting => |t| t.id,
         .clip => |t| t.id,
-        .power, .stop, .arm => |t| t,
+        .power, .stop, .arm, .mode => |t| t,
         else => 0,
     };
     if (id != 0) {
@@ -246,14 +283,14 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
     const id = if (m) |y| y.id else 0;
     const to: Remote.Target = switch (std.meta.stringToEnum(std.meta.Tag(Remote.Target), x.to) orelse return null) {
         .setting => blk: {
-            for (Module.describe((m orelse return null).kind).params, 0..) |*p, i| if (std.mem.eql(u8, p.name, x.setting)) break :blk .{ .setting = .{ .id = id, .index = @intCast(i) } };
-            return null;
+            const k = knobAt(s, ids, x.module, x.pad, x.setting) orelse return null;
+            break :blk .{ .setting = .{ .id = k.id, .index = k.index } };
         },
         .clip => .{ .clip = .{ .id = id, .scene = std.math.cast(u8, x.index) orelse return null } },
         .scene => .{ .scene = std.math.cast(u8, x.index) orelse return null },
         .lane => .{ .lane = std.math.cast(u2, x.index) orelse return null },
         .option => .{ .option = @backingInt(std.meta.stringToEnum(Options.Id, x.setting) orelse return null) },
-        inline .power, .stop, .arm => |t| @unionInit(Remote.Target, @tagName(t), id),
+        inline .power, .stop, .arm, .mode => |t| @unionInit(Remote.Target, @tagName(t), id),
         inline else => |t| @unionInit(Remote.Target, @tagName(t), {}),
     };
     if (Remote.sortOf(s, to) == null or s.remote.find(to) != null) return null;
@@ -275,7 +312,7 @@ pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
         for (strip.clips, 0..) |entry, scene| {
             const slot = entry orelse continue;
             if (slot.recording()) continue;
-            var e = File.Clip{ .scene = @intCast(scene), .name = slot.name.text(), .steps = @intCast(slot.steps()) };
+            var e = File.Clip{ .scene = @intCast(scene), .name = slot.name.text(), .steps = @intCast(slot.steps()), .knobs = try lanesOf(a, s, slot.curves()) };
             switch (slot.body) {
                 .notes => |*own| {
                     const c = &own.clip;
@@ -291,10 +328,9 @@ pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
                     var wheels: std.ArrayList(File.Wheel) = .empty;
                     var i: usize = 0;
                     while (c.curves.from(i)) |curve| : (i += curve.len) {
-                        const corners = try a.alloc([2]i32, curve.len);
-                        for (corners, curve) |*y, p| y.* = .{ @intCast(p.at), p.value };
                         const w = curve[0].wheel;
-                        try wheels.append(a, .{ .lane = w.lane, .number = w.number(), .key = w.key(), .corners = corners });
+                        if (w.knob) break;
+                        try wheels.append(a, .{ .lane = w.lane, .number = w.number(), .key = w.key(), .corners = try cornersOf(a, curve) });
                     }
                     e.wheels = wheels.items;
                 },
@@ -302,7 +338,7 @@ pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
             }
             try clips.append(a, e);
         }
-        x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .clips = clips.items };
+        x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items };
         if (strip.sort() != .midi) continue;
         x.keys = strip.keys;
         const from = &strip.source;
@@ -352,15 +388,27 @@ fn soundAt(alloc: std.mem.Allocator, path: []const u8, folder: []const u8) !*Tap
     return Sound.open(alloc, beside) catch |e| if (e == error.OutOfMemory) e else Tape.Sound.missing(alloc, path);
 }
 fn takeWheel(c: *Curves, w: *const File.Wheel) bool {
-    if (w.number >= midi.numbers or w.key != null and w.number != midi.pressure or w.corners.len > Curves.most) return false;
-    const wheel = Curves.Wheel.of(w.lane, w.number, w.key);
-    if (c.of(wheel).len > 0) return false;
+    if (w.number >= midi.numbers or w.key != null and w.number != midi.pressure) return false;
+    return takeCorners(c, Curves.Wheel.of(w.lane, w.number, w.key), w.corners);
+}
+fn takeCorners(c: *Curves, w: Curves.Wheel, corners: File.Corners) bool {
+    if (corners.len > Curves.most or c.of(w).len > 0) return false;
     var points: [Curves.most]Curves.Point = undefined;
-    for (points[0..w.corners.len], w.corners, 0..) |*p, x, i| {
-        if (x[0] < 0 or x[0] >= Track.Clip.max_steps * Track.ticks_per_step or i > 0 and x[0] <= w.corners[i - 1][0]) return false;
-        p.* = .{ .at = @intCast(x[0]), .value = @intCast(std.math.clamp(x[1], wheel.least(), Curves.full)), .wheel = wheel };
+    for (points[0..corners.len], corners, 0..) |*p, x, i| {
+        if (x.len < 2 or x.len > 3 or x[0] < 0 or x[0] >= Track.Clip.max_steps * Track.ticks_per_step or i > 0 and x[0] <= corners[i - 1][0]) return false;
+        p.* = .{ .at = @intCast(x[0]), .value = @intCast(std.math.clamp(x[1], w.least(), Curves.full)), .wheel = w, .bend = if (x.len < 3 or w.steps()) 0 else @intCast(std.math.clamp(x[2], -Curves.bent, Curves.bent)) };
     }
-    return c.put(wheel, points[0..w.corners.len]);
+    return c.put(w, points[0..corners.len]);
+}
+/// What this version does not know, and what is not there any more, is left out.
+fn takeLanes(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), c: *Curves, lanes: []const File.Lane) bool {
+    for (lanes) |*x| {
+        const k = knobAt(s, ids, x.module, x.pad, x.setting) orelse continue;
+        const m = s.patch.find(k.id).?;
+        if (!m.moves(k.index) or x.corners.len == 0) continue;
+        if (!takeCorners(c, c.place(k, m.about.params[k.index].labels != null) orelse return false, x.corners)) return false;
+    }
+    return true;
 }
 fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) !*Session {
     const parsed = std.json.parseFromSlice(File, alloc, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
@@ -416,7 +464,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         const module = ids.get(t.module) orelse return error.NotAProject;
         const channel = ids.get(t.channel) orelse return error.NotAProject;
         if (channel.kind != .channel or s.fixed(module.id) or s.fixed(channel.id)) return error.NotAProject;
-        const x = Session.Strip{ .module = module, .channel = channel, .number = std.math.cast(u8, t.number) orelse return error.NotAProject, .send = std.math.cast(u8, t.send) orelse return error.NotAProject, .name = .from(t.name), .keys = @intCast(@min(t.keys orelse f.keys, Track.lanes - 1)), .source = if (t.from) |y| .{ .from = if (!y.always) .open else if (y.device == null) .all else .one, .device = .from(y.device orelse ""), .channel = @intCast(@min(y.channel, 16)) } else .{} };
+        const x = Session.Strip{ .module = module, .channel = channel, .number = std.math.cast(u8, t.number) orelse return error.NotAProject, .send = std.math.cast(u8, t.send) orelse return error.NotAProject, .name = .from(t.name), .keys = @intCast(@min(t.keys orelse f.keys, Track.lanes - 1)), .source = if (t.from) |y| .{ .from = if (!y.always) .open else if (y.device == null) .all else .one, .device = .from(y.device orelse ""), .channel = @intCast(@min(y.channel, 16)) } else .{}, .mode = std.meta.stringToEnum(Session.Hands.Mode, t.mode) orelse return error.NewerVersion };
         if (module != channel and module.kind != .track and module.kind != .tape) return error.NotAProject;
         if (x.number >= Session.max_strips or numbers >> @intCast(x.number) & 1 != 0) return error.NotAProject;
         numbers |= @as(u32, 1) << @intCast(x.number);
@@ -457,6 +505,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
                 y.reverse = w.reverse;
                 y.loop = w.loop;
                 y.steps = std.math.clamp(c.steps, 1, Tape.Clip.max_steps);
+                if (!takeLanes(s, &ids, &y.curves, c.knobs)) return error.NotAProject;
                 s.at(spot).?.name = .from(c.name);
                 continue;
             }
@@ -478,6 +527,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
                 _ = slot.clip.add(.{ .start = n[0], .length = std.math.clamp(n[1], 1, Track.Clip.max_steps * Track.ticks_per_step), .lane = @intCast(n[2]), .pitch = @intCast(n[3]), .velocity = @intCast(@max(1, n[4])) });
             }
             for (c.wheels) |w| if (!takeWheel(&slot.clip.curves, &w)) return error.NotAProject;
+            if (!takeLanes(s, &ids, &slot.clip.curves, c.knobs)) return error.NotAProject;
         }
         const launched = if (t.launched) |l| l < Session.scenes and s.at(.{ .strip = i, .scene = l }) != null else false;
         if (launched) s.launch(.{ .strip = i, .scene = t.launched.? }) else s.stop(i);

@@ -6,6 +6,7 @@ const std = @import("std");
 const sig = @import("signal.zig");
 const Track = @import("track.zig");
 const Module = @import("module.zig");
+const Curves = Track.Curves;
 pub const Sound = @import("recording.zig");
 const Pair = sig.Pair;
 const both = sig.both;
@@ -42,9 +43,16 @@ pub const Clip = struct {
     reverse: bool = false,
     /// It is being recorded into its sound, from the next bar on.
     record: bool = false,
+    /// The knobs of the rack that move with it.
+    curves: Curves = .{},
 
     pub fn length(c: *const Clip) i64 {
         return @as(i64, c.steps) * Track.ticks_per_step;
+    }
+    /// Everything but its number, its version and the knobs that move with it.
+    pub fn alike(a: *const Clip, b: *const Clip) bool {
+        inline for (.{ "sound", "from", "steps", "loop", "warp", "tempo", "gain", "transpose", "cents", "reverse", "record" }) |f| if (@field(a, f) != @field(b, f)) return false;
+        return true;
     }
     /// Frames of the sound that belong to a tick of the song.
     pub fn pace(c: *const Clip, song: f64) f64 {
@@ -73,6 +81,8 @@ number: Atomic(u32) = .init(0),
 /// Set by the main thread: the clip that `exchange` holds, and its version.
 queued: Atomic(u32) = .init(0),
 edited: Atomic(u32) = .init(0),
+/// Set by the main thread: the knobs of the rack move with its clips.
+rides: Atomic(bool) = .init(true),
 /// Set by the main thread: the track waits to record, and how many frames what
 /// it records is behind the song.
 armed: Atomic(bool) = .init(false),
@@ -87,6 +97,8 @@ level: Atomic(u32) = .init(0),
 fresh: bool = true,
 rate: f32 = 48000,
 origin: i64 = 0,
+/// Its clip has begun in this block.
+anew: bool = false,
 /// Times around the clip since then.
 pass: i64 = 0,
 /// The frame of this block where another clip takes over, and its tick.
@@ -158,8 +170,8 @@ pub fn deinit(t: *Tape) void {
     for (&t.exchange.slots) |*c| if (c.sound) |s| s.release();
 }
 
+/// After `look`, which comes once in every block.
 pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: usize) void {
-    if (from == 0) t.look(ctx);
     const armed = t.armed.load(.monotonic);
     const c = t.exchange.current();
     const length = fl(t.exchange.current().length());
@@ -169,6 +181,7 @@ pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.
             t.cut();
             t.close(ctx, i);
             t.receive();
+            t.anew = true;
             t.begin(ctx, t.goal, i);
             // Everything else belongs to another clip now.
             return t.process(in, monitor, out, ctx, i, to);
@@ -243,7 +256,9 @@ fn close(t: *Tape, ctx: *const sig.Context, frame: usize) void {
         k.to = here;
     }
 }
-fn look(t: *Tape, ctx: *const sig.Context) void {
+/// What this block has in store for its clips. At its start another one may take
+/// over, or an edit of the one that plays.
+pub fn look(t: *Tape, ctx: *const sig.Context) void {
     t.turn = null;
     t.rate = @floatCast(ctx.rate);
     if (!ctx.playing) {
@@ -258,6 +273,7 @@ fn look(t: *Tape, ctx: *const sig.Context) void {
         t.close(ctx, 0);
         t.cut();
         t.receive();
+        t.anew = true;
         return t.begin(ctx, @intFromFloat(@floor((ctx.position + epsilon) / bar) * bar), 0);
     }
     if (t.exchange.waiting()) {
@@ -285,12 +301,12 @@ fn wait(t: *Tape, ctx: *const sig.Context) void {
 }
 fn receive(t: *Tape) void {
     if (t.exchange.waiting()) {
-        const old = t.mine().*;
+        const recorded = if (t.mine().record) t.mine().sound else null;
         _ = t.exchange.take();
         const new = t.mine();
         // It was here, but it never began. Whoever records keeps the sound until
         // it is over.
-        if (old.record and old.sound != new.sound and t.takeOf(old.sound.?) == null) old.sound.?.live.over.store(true, .release);
+        if (recorded) |s| if (s != new.sound and t.takeOf(s) == null) s.live.over.store(true, .release);
         // This copy was made before the recording ended.
         if (new.record) {
             const s = new.sound.?;

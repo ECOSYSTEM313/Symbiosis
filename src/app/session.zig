@@ -16,9 +16,11 @@ const Recorder = @import("recorder.zig");
 const Scribe = @import("scribe.zig");
 pub const Ears = @import("ears.zig");
 pub const Remote = @import("remote.zig");
+pub const Hands = @import("hands.zig");
 const Plugin = Module.Plugin;
 const drums = @import("drums");
 const Clip = Track.Clip;
+const Curves = Track.Curves;
 const Session = @This();
 pub const Style = chrono.Flavor.Id;
 pub const max_strips = 16;
@@ -37,6 +39,8 @@ pub const Slot = struct {
     /// Given by hand. Otherwise the clip is called after what is in it.
     name: Label = .{},
     body: union(enum) { notes: Notes, sound: Tape.Clip },
+    /// Of a copy that is in no place yet: the track where it was, by its module.
+    home: u32 = 0,
     pub fn id(x: *const Slot) u32 {
         return switch (x.body) {
             .notes => |*n| n.clip.id,
@@ -51,6 +55,13 @@ pub const Slot = struct {
     }
     pub fn length(x: *const Slot) i64 {
         return @as(i64, x.steps()) * Track.ticks_per_step;
+    }
+    /// How it moves the wheels and the knobs of the rack.
+    pub fn curves(x: *Slot) *Curves {
+        return switch (x.body) {
+            .notes => |*n| &n.clip.curves,
+            .sound => |*c| &c.curves,
+        };
     }
     /// A sound that is still coming in. Nobody can change it yet.
     pub fn recording(x: *const Slot) bool {
@@ -80,6 +91,8 @@ pub const Strip = struct {
     /// A MIDI track: the lane that keys play, and the device that plays them.
     keys: u2 = 0,
     source: Ears.Source = .{},
+    /// What its clips do with the knobs of the rack.
+    mode: Hands.Mode = .read,
     /// Given by hand.
     name: Label = .{},
     pub fn sort(x: *const Strip) Kind {
@@ -121,6 +134,8 @@ bouncing: bool = false,
 history: @import("history.zig") = .{},
 recorder: Recorder = .{},
 scribe: Scribe = .{},
+/// Who turns a knob right now.
+hands: Hands = .{},
 /// How many channels the audio input has, if there is one.
 inputs: usize = 0,
 /// Recorded notes move to the nearest sixteenth.
@@ -241,6 +256,7 @@ pub fn destroy(s: *Session) void {
     s.engine.deinit();
     s.recorder.deinit(alloc);
     s.scribe.deinit(alloc);
+    s.hands.deinit(alloc);
     s.history.deinit(alloc);
     s.remote.deinit(alloc);
     s.patch.deinit();
@@ -261,7 +277,7 @@ pub fn become(s: *Session, other: *Session) !void {
     // Playback may still write what it records.
     s.recorder.leave();
     s.engine.tempo.store(other.engine.tempo.load(.monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "open", "last_clip", "capture", "snap", "out", "remote", "bounce", "history", "scribe" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "open", "last_clip", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     other.destroy();
     s.arm();
 }
@@ -340,9 +356,36 @@ pub fn renew(s: *Session, id: u32) !*Module {
         p.id = m.id;
     };
     s.remote.rename(id, m.id);
+    s.rename(id, m.id);
     s.patch.remove(id);
     try s.engine.publish(&s.patch);
     return m;
+}
+/// A module got another number, and the clips that move its knobs have to know.
+fn rename(s: *Session, old: u32, new: u32) void {
+    for (s.strips.items, 0..) |*x, i| for (x.clips, 0..) |entry, scene| if (entry) |c| {
+        if (c.recording()) continue;
+        c.curves().rename(old, new);
+        if (x.launched == scene and c.curves().turnsIn(new)) s.hand(i, c);
+    };
+}
+/// Lets go of lanes whose knobs are gone.
+pub fn prune(s: *Session) void {
+    for (s.strips.items, 0..) |*x, i| for (x.clips, 0..) |entry, scene| if (entry) |c| {
+        if (c.recording()) continue;
+        const all = c.curves();
+        var k = all.firstKnob();
+        var changed = false;
+        while (all.from(k)) |curve| {
+            const knob = all.knobOf(curve[0].wheel);
+            if (s.patch.find(knob.id)) |m| if (m.moves(knob.index)) {
+                k += curve.len;
+                continue;
+            };
+            changed = all.put(curve[0].wheel, &.{});
+        }
+        if (changed and x.launched == scene) s.hand(i, c);
+    };
 }
 /// The new module belongs to the open track. An effect goes between its channel
 /// and all that leads there, so that it is heard at once.
@@ -433,6 +476,10 @@ pub fn stripOf(s: *const Session, id: u32) ?usize {
     for (s.strips.items, 0..) |x, i| if (x.module.id == owner) return i;
     // The master's.
     return null;
+}
+/// The same for whatever has knobs, also on the pads of a drum rack.
+pub fn homeOf(s: *const Session, m: *const Module) ?usize {
+    return s.stripOf(if (m.parent != 0) m.parent else m.id);
 }
 /// A track with a synth or a drum rack of its own. Each synth starts with a
 /// different oscillator.
@@ -585,10 +632,21 @@ pub fn show(s: *Session, spot: Spot) void {
     if (off >> x.keys & 1 != 0) x.keys = @intCast(@ctz(~off));
     s.arm();
 }
-/// After every change of what the tracks hear.
+/// After every change of what the tracks hear, or of what they do with the knobs.
 pub fn arm(s: *Session) void {
     Ears.arm(s);
-    for (s.strips.items) |*x| if (x.sort() == .audio) x.module.state.tape.armed.store(x.armed, .monotonic);
+    for (s.strips.items) |*x| {
+        if (x.sort() == .audio) x.module.state.tape.armed.store(x.armed, .monotonic);
+        switch (x.module.state) {
+            inline .track, .tape => |t| t.rides.store(x.mode != .off, .monotonic),
+            else => {},
+        }
+    }
+}
+/// What the clips of a track do with the knobs from now on.
+pub fn setMode(s: *Session, i: usize, mode: Hands.Mode) void {
+    s.strips.items[i].mode = mode;
+    s.arm();
 }
 /// An empty bar, for the keys or the sequencer to fill.
 pub fn newClip(s: *Session, spot: Spot) !void {
@@ -680,6 +738,7 @@ pub fn twin(s: *Session, from: *const Slot) !*Slot {
     if (from.recording()) return error.Recording;
     const c = try s.engine.alloc.create(Slot);
     c.* = from.*;
+    if (s.spotOf(from.id())) |spot| c.home = s.strips.items[spot.strip].module.id;
     s.last_clip += 1;
     switch (c.body) {
         .notes => |*n| n.clip.id = s.last_clip,
@@ -695,11 +754,54 @@ pub fn putClip(s: *Session, spot: Spot, from: *const Slot) !void {
     const sort = s.strips.items[spot.strip].sort();
     if (sort != @as(Kind, if (from.body == .notes) .midi else .audio)) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
     const c = try s.twin(from);
+    for (s.strips.items, 0..) |*x, i| if (x.module.id == c.home) s.settle(c, i, spot.strip);
     const place = &s.strips.items[spot.strip].clips[spot.scene];
     if (place.*) |old| s.discard(old);
     place.* = c;
     if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, c);
     s.show(spot);
+}
+/// A clip that comes from another track moves the knobs of its new one. What has
+/// no such knob there is left out. The returns, the master and other tracks go on
+/// as before.
+fn settle(s: *const Session, c: *Slot, from: usize, to: usize) void {
+    if (from == to) return;
+    const all = c.curves();
+    var i = all.firstKnob();
+    while (all.from(i)) |curve| {
+        const w = curve[0].wheel;
+        const old = all.knobOf(w);
+        const id = s.counterpart(old.id, from, to);
+        if (id == null or id.? != old.id and all.lookup(.{ .id = id.?, .index = old.index }) != null) {
+            _ = all.put(w, &.{});
+            continue;
+        }
+        all.knobs[w.code].id = id.?;
+        i += curve.len;
+    }
+}
+/// What stands on a track in the place of a module of another one: its channel,
+/// the first device of a kind for the first one, and the same synth on a pad.
+pub fn counterpart(s: *const Session, id: u32, from: usize, to: usize) ?u32 {
+    const m = s.patch.find(id) orelse return null;
+    if (m.parent != 0) {
+        const pad = s.patch.onPad(s.counterpart(m.parent, from, to) orelse return null, m.pad) orelse return null;
+        return if (pad.kind == m.kind) pad.id else null;
+    }
+    if (s.stripOf(id) != from) return id;
+    const a = &s.strips.items[from];
+    const b = &s.strips.items[to];
+    if (m == a.channel) return b.channel.id;
+    var n: usize = 0;
+    for (s.places.items) |p| {
+        if (p.id == id) break;
+        n += @intFromBool(p.owner == a.module.id and s.patch.find(p.id).?.like(m));
+    }
+    for (s.places.items) |p| if (p.owner == b.module.id and s.patch.find(p.id).?.like(m)) {
+        if (n == 0) return p.id;
+        n -= 1;
+    };
+    return null;
 }
 pub fn removeClip(s: *Session) void {
     s.remove(s.open);
@@ -720,14 +822,17 @@ pub fn moveClip(s: *Session, from: Spot, to: Spot) !void {
     if (s.strips.items[from.strip].sort() != sort) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
     const plays = s.strips.items[from.strip].launched == from.scene;
     if (plays and from.strip != to.strip) s.stop(from.strip);
+    s.settle(c, from.strip, to.strip);
     s.strips.items[from.strip].clips[from.scene] = null;
     s.strips.items[to.strip].clips[to.scene] = c;
     if (plays and from.strip == to.strip) s.strips.items[to.strip].launched = to.scene;
     s.show(to);
 }
-/// From the next bar on, or right away if the song stands still.
+/// From the next bar on, or right away if the song stands still. One that plays
+/// already only gets its knobs back.
 pub fn launch(s: *Session, spot: Spot) void {
     const c = s.at(spot) orelse return s.stop(spot.strip);
+    if (s.strips.items[spot.strip].launched == spot.scene and !s.waits(spot.strip)) Hands.regain(s, c.curves());
     s.strips.items[spot.strip].launched = spot.scene;
     s.hand(spot.strip, c);
     s.engine.playing.store(true, .release);
@@ -814,12 +919,17 @@ pub fn toggleLane(s: *Session, i: usize) void {
     c.version +%= 1;
     s.commit();
 }
-/// Takes away what was played by hand, the wheels as well.
+/// Takes away what was played by hand, the wheels as well. The knobs of the rack
+/// go on.
 pub fn clearPlayed(s: *Session) void {
     const c = &(s.slot() orelse return).clip;
     c.count = 0;
-    c.curves.count = 0;
+    c.curves.dropWheels();
     s.commit();
+}
+/// Whether there is anything of that.
+pub fn played(c: *const Clip) bool {
+    return c.count > 0 or c.curves.firstKnob() > 0;
 }
 pub fn lane(s: *const Session) usize {
     return s.strip().keys;

@@ -12,13 +12,15 @@ const style = @import("style.zig");
 const panel = @import("panel.zig");
 const grid = @import("grid.zig");
 const notes = @import("notes.zig");
-const wheels = @import("wheels.zig");
+const editor = @import("curve.zig");
+const Automation = @import("automation.zig");
 const Tape = Module.Tape;
 const Area = style.Area;
 
 const top = 28;
-/// The knobs of an audio clip stand beside its picture.
-const side = 224;
+/// The knobs of an audio clip stand beside its picture, and so does the list of
+/// what can be automated.
+pub const side = 224;
 
 /// What can be turned on an audio clip.
 pub const Handle = enum { tempo, gain, transpose, cents };
@@ -96,13 +98,13 @@ pub fn span(s: *const Session) i32 {
 /// Where the notes or the sound are.
 pub fn roll(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
-    const left: i32 = if (s.sound() != null) side else if (rolls(ui, s)) notes.keys_w + 8 else 16;
+    const left: i32 = if (s.sound() != null or Automation.shows(ui, s)) side else if (rolls(ui, s)) notes.keys_w + 8 else 16;
     const y = d.y + top + 30 + 20;
     return .{ .x = d.x + left, .y = y, .w = d.w - left - 16, .h = d.y + d.h - y - 8 };
 }
 /// Whether the open clip is shown as a piano roll.
 pub fn rolls(ui: *const Ui, s: *const Session) bool {
-    return ui.roll.on and s.slot() != null;
+    return ui.roll.on and !ui.auto.on and s.slot() != null;
 }
 /// Which part of a clip is in sight. A clip is seen whole when it opens.
 pub const Sight = struct { id: u32 = 0, zoom: f64 = 1, from: f64 = 0 };
@@ -162,6 +164,7 @@ pub fn passOf(s: *const Session, c: *const Track.Clip) i64 {
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     const d = ui.areas().detail;
+    Automation.follow(ui, s);
     const id = if (s.at(s.open)) |c| c.id() else 0;
     if (ui.sight.id != id) {
         ui.sight = .{ .id = id };
@@ -210,8 +213,12 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     }
     const state = grid.look(s, s.open);
     if (state == .plays) ui.button(x, y, 30, "■", style.teal, true, .{ .stop = s.open.strip }) else ui.button(x, y, 30, "▶", if (state == .waits) style.cv else style.teal, false, .{ .launch = s.open });
-    ui.button(x + 36, y, 56, "COPY", style.dim, false, .copy);
-    ui.button(x + 98, y, 66, "DELETE", style.dim, false, .delete);
+    ui.button(x + 36, y, 44, "COPY", style.dim, false, .copy);
+    ui.button(x + 84, y, 56, "DELETE", style.dim, false, .delete);
+    // What of the clip is in sight.
+    const sound = entry.body == .sound;
+    ui.button(x + 148, y, 52, if (sound) "SOUND" else "NOTES", if (sound) style.audio else style.teal, !ui.auto.on and (sound or ui.roll.on), .roll);
+    ui.button(x + 204, y, 68, "AUTOMATE", style.cv, ui.auto.on, .automate);
     // The length, at the right.
     const right = d.x + d.w - 16;
     ui.button(right - 200, y, 28, "/2", style.dim, false, .{ .times = .half });
@@ -221,35 +228,38 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.button(right - 62, y, 26, "+", style.dim, false, .{ .longer = 1 });
     ui.button(right - 32, y, 32, "×2", style.dim, false, .{ .times = .double });
     drawRuler(ui, s, r, color);
+    if (ui.auto.on) {
+        Automation.drawTools(ui, s, x + 280, y);
+        return Automation.draw(ui, s);
+    }
     switch (entry.body) {
         .notes => |*own| {
             const c = &own.clip;
-            ui.button(x + 180, y, 62, "NOTES", style.teal, ui.roll.on, .roll);
             if (ui.roll.on) {
                 for (chrono.Pattern.names, 0..) |name, i| {
                     var upper: [16]u8 = undefined;
-                    ui.button(x + 250 + @as(i32, @intCast(i)) * 58, y, 54, std.ascii.upperString(&upper, name), style.lanes[i], i == s.lane(), .{ .lane_of = i });
+                    ui.button(x + 280 + @as(i32, @intCast(i)) * 58, y, 54, std.ascii.upperString(&upper, name), style.lanes[i], i == s.lane(), .{ .lane_of = i });
                 }
-                ui.button(x + 490, y, 88, style.print(&buf, "GRID {s}", .{notes.stepName(ui)}), style.dim, false, .next_step);
-                if (c.sequencer) ui.button(x + 584, y, 76, "TO NOTES", style.teal, false, .freeze);
+                ui.button(x + 520, y, 88, style.print(&buf, "GRID {s}", .{notes.stepName(ui)}), style.dim, false, .next_step);
+                if (c.sequencer) ui.button(x + 614, y, 76, "TO NOTES", style.teal, false, .freeze);
                 return notes.draw(ui, s, c);
             }
             const seq: u32 = if (c.sequencer) style.dim else style.edge;
-            ui.button(x + 250, y, 24, "←", seq, false, .{ .style = -1 });
+            ui.button(x + 280, y, 24, "←", seq, false, .{ .style = -1 });
             var name: [32]u8 = undefined;
-            g.center(.body, x + 319, y + 13, if (c.sequencer) style.bright else style.dim, grid.styleName(own.style, &name), 0);
-            ui.button(x + 364, y, 24, "→", seq, false, .{ .style = 1 });
-            ui.button(x + 394, y, 54, chrono.Flavor.part_names[@backingInt(own.part)], seq, false, .part);
-            ui.button(x + 454, y, 72, "NEW SEED", seq, false, .seed);
-            ui.button(x + 532, y, 84, "SEQUENCER", style.teal, c.sequencer, .sequencer);
-            ui.button(x + 622, y, 66, "SNAP 16", style.dim, s.snap, .snap);
-            if (c.count > 0 or c.curves.count > 0) ui.button(x + 694, y, 56, "CLEAR", style.red, false, .clear);
+            g.center(.body, x + 349, y + 13, if (c.sequencer) style.bright else style.dim, grid.styleName(own.style, &name), 0);
+            ui.button(x + 394, y, 24, "→", seq, false, .{ .style = 1 });
+            ui.button(x + 424, y, 54, chrono.Flavor.part_names[@backingInt(own.part)], seq, false, .part);
+            ui.button(x + 484, y, 64, "NEW SEED", seq, false, .seed);
+            ui.button(x + 554, y, 76, "SEQUENCER", style.teal, c.sequencer, .sequencer);
+            ui.button(x + 636, y, 58, "SNAP 16", style.dim, s.snap, .snap);
+            if (Session.played(c)) ui.button(x + 700, y, 56, "CLEAR", style.red, false, .clear);
             drawNotes(ui, s, own, r);
         },
         .sound => |*c| {
-            ui.button(x + 180, y, 60, "LOOP", style.teal, c.loop, .{ .turn_clip = .loop });
-            ui.button(x + 246, y, 76, "REVERSE", style.teal, c.reverse, .{ .turn_clip = .reverse });
-            ui.button(x + 328, y, 104, "WHOLE SOUND", style.dim, false, .fill_clip);
+            ui.button(x + 280, y, 60, "LOOP", style.teal, c.loop, .{ .turn_clip = .loop });
+            ui.button(x + 346, y, 76, "REVERSE", style.teal, c.reverse, .{ .turn_clip = .reverse });
+            ui.button(x + 428, y, 104, "WHOLE SOUND", style.dim, false, .fill_clip);
             drawKnobs(ui, c, x, y + 36);
             drawWave(ui, s, c, r, color);
         },
@@ -332,6 +342,27 @@ fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32) void {
         ui.hit(left, line, panel.unit, 50, .{ .clip_knob = h });
     }
 }
+/// What the open clip plays, dimly behind something else.
+pub fn shadow(ui: *Ui, s: *const Session, r: Area) void {
+    const entry = s.at(s.open) orelse return;
+    switch (entry.body) {
+        .sound => |*c| {
+            const y = c.sound orelse return;
+            if (y.frames.len > 0) wave(ui, s, c, y, r, Screen.mix(style.deep, 0xffffff, 1, 12), Screen.mix(style.deep, 0xffffff, 1, 40));
+        },
+        .notes => |*own| {
+            const c = &own.clip;
+            const start = passOf(s, c) * c.length();
+            const written = ui.work.sequence(c, passOf(s, c));
+            // All lanes together, from the lowest key to the highest.
+            var line = Line{ .g = &ui.screen, .scale = scale(ui, s), .now = null, .tall = r.h * 2, .top = r.y, .lo = 127 };
+            for (written) |n| line.widen(n.pitch);
+            for (c.notes()) |n| line.widen(n.pitch);
+            for (written) |n| line.note(n.pitch, n.tick - start, @min(n.end - start, c.length()), Screen.mix(style.deep, style.lanes[n.lane], 1, 5));
+            for (c.notes()) |n| line.note(n.pitch, n.start, n.start + n.length, Screen.mix(style.deep, style.lanes[n.lane], 1, 4));
+        },
+    }
+}
 /// The sound as the song meets it: what one time around the clip plays is lit.
 fn drawWave(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32) void {
     const g = &ui.screen;
@@ -343,6 +374,13 @@ fn drawWave(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32
         g.center(.small, r.x + @divTrunc(r.w, 2), r.y + @divTrunc(r.h, 2) + 10, style.dim, style.fit(y.path, style.small(r.w - 20)), 0);
         return;
     }
+    ui.within(r);
+    wave(ui, s, c, y, r, color, style.edge);
+    drawHead(ui, s, r);
+    ui.whole();
+}
+fn wave(ui: *Ui, s: *const Session, c: *const Tape.Clip, y: *const Tape.Sound, r: Area, color: u32, rest: u32) void {
+    const g = &ui.screen;
     const k = scale(ui, s);
     const pace = c.pace(tempoOf(s));
     const each = pace / k.per;
@@ -365,9 +403,8 @@ fn drawWave(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32
         const p = y.peaks(from, @min(to, length));
         const hi: i32 = @intFromFloat(@min(1, p[1] * loud) * tall);
         const lo: i32 = @intFromFloat(@max(-1, p[0] * loud) * tall);
-        g.fine(r.x * 2 + i, mid - hi, 1, @max(1, hi - lo), if (i < end) color else style.edge);
+        g.fine(r.x * 2 + i, mid - hi, 1, @max(1, hi - lo), if (i < end) color else rest);
     }
-    ui.within(r);
     // Beats are cut at these places.
     if (c.warp == .beats and !c.reverse) for (y.onsets) |o| {
         if (o < c.from) continue;
@@ -375,8 +412,6 @@ fn drawWave(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32
         if (x >= @as(f64, @floatFromInt(r.w * 2))) break;
         if (x >= 0) g.fine(r.x * 2 + @as(i32, @intFromFloat(x)), r.y * 2, 2, 12, style.cv);
     };
-    drawHead(ui, s, r);
-    ui.whole();
 }
 /// Where the clip plays.
 pub fn drawHead(ui: *Ui, s: *const Session, r: Area) void {
@@ -405,7 +440,9 @@ fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area) voi
         var i: usize = 0;
         while (c.curves.from(i)) |curve| : (i += curve.len) {
             const w = curve[0].wheel;
-            if (w.lane == lane and w.key() == null) wheels.trace(ui, curve, line.scale, .{ .x = r.x, .y = y + 2, .w = r.w, .h = lane_h - 4 }, Screen.mix(style.panel, style.lanes[lane], 3, 8), 2);
+            // The knobs of the rack come after all wheels.
+            if (w.knob) break;
+            if (w.lane == lane and w.key() == null) editor.trace(ui, curve, line.scale, .{ .x = r.x, .y = y + 2, .w = r.w, .h = lane_h - 4 }, Screen.mix(style.panel, style.lanes[lane], 3, 8), 2);
         }
         line.top = y;
         line.lo = 127;

@@ -143,7 +143,7 @@ test "a wheel is recorded over what was there, and only as long as somebody hold
         .{ .tick = 3800, .wheel = bend, .value = -0.5 }, .{ .tick = 3820, .wheel = bend, .value = -1 },
         .{ .tick = 4000, .wheel = bend, .value = 0 },
     });
-    try d.stands(foot, &.{ .{ 99, 0 }, .{ 100, 8192 }, .{ 400, 0 } });
+    try d.stands(foot, &.{ .{ 0, 0 }, .{ 100, 8192 }, .{ 400, 0 } });
     // It was at rest before, for that is where a lever is unless somebody knows better.
     try d.stands(lever, &.{ .{ 999, 0 }, .{ 1000, 4096 }, .{ 1020, 8192 } });
     try d.stands(bend, &.{ .{ 0, -8192 }, .{ 159, -8192 }, .{ 160, 0 }, .{ 3799, 0 }, .{ 3800, -4096 }, .{ 3820, -8192 } });
@@ -159,7 +159,7 @@ test "a wheel is recorded over what was there, and only as long as somebody hold
     try d.s.record();
     try d.hear(3840 + 1600, &.{.{ .tick = 3840 + 1550, .wheel = lever, .value = 0.75 }});
     // Where the foot let go, the old curve goes on.
-    try d.stands(foot, &.{ .{ 99, 0 }, .{ 100, 8192 }, .{ 350, 0 }, .{ 351, 8192 }, .{ 400, 0 } });
+    try d.stands(foot, &.{ .{ 0, 0 }, .{ 100, 8192 }, .{ 350, 0 }, .{ 351, 8192 }, .{ 400, 0 } });
     const end = d.curve(lever);
     try expect(end.len == 7 and end[4].value == 2048 and end[5].value == 2048 and end[6].value == 8192);
     // The buffer that was on its way as Record was pressed still belongs to it.
@@ -182,7 +182,7 @@ test "a clip that is full says so, and what was held before the recording is no 
     try d.hear(3000, &.{ .{ .tick = 1000, .wheel = foot, .value = 1 }, .{ .tick = 2000, .wheel = foot, .value = 0 }, .{ .tick = 2200, .wheel = foot, .value = 1 }, .{ .tick = 2400, .wheel = foot, .value = 0 } });
     // The second press has no room any more. Up to there it stays as it was.
     try expect(d.s.scribe.brimful and d.s.scribe.pens.items.len == 0);
-    try d.stands(foot, &.{ .{ 999, 0 }, .{ 1000, 8192 }, .{ 2000, 0 } });
+    try d.stands(foot, &.{ .{ 0, 0 }, .{ 1000, 8192 }, .{ 2000, 0 } });
 }
 test "a project keeps its wheels, and nonsense about them is refused" {
     var d = try Desk.init();

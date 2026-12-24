@@ -196,13 +196,15 @@ sent: [knobs]Atomic(i32) = @splat(.init(-1)),
 /// Where a knob went only because its setting did. The setting may be elsewhere
 /// again by now, so this must not be sent.
 followed: [knobs]Atomic(i32) = @splat(.init(-1)),
-/// A cable moves the setting, so the knob must not follow it.
-driven: [jacks]Atomic(bool) = @splat(.init(false)),
+/// A cable or a clip moves the setting, so the knob must not follow it.
+driven: [knobs]Atomic(bool) = @splat(.init(false)),
 /// A plug-in that wants to start again has to rest first. The audio thread lets
 /// go of it, and the main thread gives it back.
 turn: Atomic(Turn) = .init(.runs),
 desk: Desk = .{},
 // Audio thread.
+/// Where a clip has moved each knob last, and to which setting that went.
+ridden: [knobs]struct { usize, f32 } = @splat(.{ 0, -1 }),
 /// Notes go past it, because it is off or missing.
 past: bool = false,
 /// It renders blocks. Otherwise the main thread has it, or is about to.
@@ -386,7 +388,7 @@ pub fn watch(p: *Plugin, m: *Module) bool {
         // What a knob or a cable does is not what it waits for.
         const steered = for (0..knobs) |j| {
             const position = m.get(first_knob + j);
-            if (p.aim(j) != i or !(j < jacks and p.driven[j].load(.acquire)) and position == p.sent[j].load(.acquire)) continue;
+            if (p.aim(j) != i or !p.driven[j].load(.acquire) and position == p.sent[j].load(.acquire)) continue;
             old.* = p.parameters[i].at(@as(f32, @floatFromInt(position)) / full);
             break true;
         } else false;
@@ -398,7 +400,7 @@ pub fn watch(p: *Plugin, m: *Module) bool {
     };
     for (0..knobs) |k| {
         const i = p.aim(k) orelse continue;
-        if (k < jacks and p.driven[k].load(.acquire)) continue;
+        if (p.driven[k].load(.acquire)) continue;
         const now = m.get(first_knob + k);
         // Still on its way to the plug-in.
         if (now != p.sent[k].load(.acquire)) continue;
@@ -643,17 +645,25 @@ fn steer(p: *Plugin, m: *const Module, in: *const Module.Inputs, at: usize) void
         const position = m.params[first_knob + k].load(.acquire);
         if (p.aim(k) != i) continue;
         const x = &p.parameters[i];
-        const base = @as(f32, @floatFromInt(position)) / full;
+        const led = m.led(first_knob + k);
+        const base = (led orelse @as(f32, @floatFromInt(position))) / full;
         if (k < jacks and in.count[2 + k] > 0) {
             p.driven[k].store(true, .release);
-            const amount = @as(f32, @floatFromInt(m.get(2 + k))) * 0.01;
             const cv = in.sum(2 + k, at)[0];
-            const f = base + (if (std.math.isFinite(cv)) cv else 0) * amount;
+            const f = base + (if (std.math.isFinite(cv)) cv else 0) * m.heard(2 + k) * 0.01;
             c.set(i, x.at(std.math.clamp(f, 0, 1)));
             p.sent[k].store(position, .release);
             continue;
         }
-        const freed = k < jacks and p.driven[k].load(.monotonic);
+        if (led != null) {
+            const old_aim, const old_base = p.ridden[k];
+            // Not again what it has already.
+            if (!p.driven[k].swap(true, .release) or old_aim != i or old_base != base) c.set(i, x.at(base));
+            p.ridden[k] = .{ i, base };
+            p.sent[k].store(position, .release);
+            continue;
+        }
+        const freed = p.driven[k].load(.monotonic);
         if (!freed and p.sent[k].load(.monotonic) == position) continue;
         const follows = p.followed[k].swap(-1, .acquire) == position;
         // If the plug-in moved the knob it is there already, and more exactly.
@@ -700,8 +710,8 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
     d.changed.store(false, .monotonic);
     const dry = !p.alone();
     for (0..frames) |i| {
-        const wet = if (dry) p.mix.next(@as(f32, @floatFromInt(m.get(0))) * 0.01, m.rate) else 1;
-        const gain = p.gain.next(@as(f32, @floatFromInt(m.get(1))) * 0.01, m.rate);
+        const wet = if (dry) p.mix.next(m.heard(0) * 0.01, m.rate) else 1;
+        const gain = p.gain.next(m.heard(1) * 0.01, m.rate);
         var x = Pair{ d.input[0][i], d.input[1][i] };
         if (p.dry.len > 0) {
             std.mem.swap(Pair, &x, &p.dry[p.dry_at]);

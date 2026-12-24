@@ -1,6 +1,6 @@
-//! How the wheels of a clip move. Each one that does has a curve of its own:
-//! corners with straight lines between them. Before the first corner and after
-//! the last one it stands still.
+//! How the wheels of a clip move, and with them the knobs of the rack. Each one
+//! that does has a curve of its own: corners with lines between them, straight
+//! or bent. Before the first corner and after the last one it stands still.
 const std = @import("std");
 const midi = @import("midi");
 const Curves = @This();
@@ -11,6 +11,10 @@ pub const full = 8192;
 pub const most = 4096;
 /// After the numbers that `midi.Turn` has comes the pressure of each key.
 pub const codes = midi.numbers + 128;
+/// So many knobs can move in one clip.
+pub const room = 64;
+/// A setting of a module in the rack, by the numbers of both.
+pub const Knob = struct { id: u32 = 0, index: u16 = 0 };
 
 /// Goes back to where it rests as soon as nobody holds it.
 pub fn springs(number: u8) bool {
@@ -19,11 +23,16 @@ pub fn springs(number: u8) bool {
         else => false,
     };
 }
-/// A wheel, a pedal or a knob, and the lane that it plays.
+/// A wheel, a pedal or a knob of a device, and the lane that it plays. Or a knob
+/// of the rack, and then `code` is its place in `knobs`.
 pub const Wheel = packed struct(u16) {
     code: u9,
     lane: u2,
-    none: u5 = 0,
+    none: u3 = 0,
+    /// A knob of the rack with a few positions, and nothing in between.
+    holds: bool = false,
+    /// The last bit, so that all wheels come before the knobs.
+    knob: bool = false,
 
     pub fn of(lane: u2, number_of: u8, key_of: ?u7) Wheel {
         return .{ .lane = lane, .code = if (key_of) |k| midi.numbers + @as(u9, k) else number_of };
@@ -36,24 +45,24 @@ pub const Wheel = packed struct(u16) {
     }
     /// It is on or off, or a part of a larger number, with nothing in between.
     pub fn steps(w: Wheel) bool {
-        return switch (w.number()) {
+        return if (w.knob) w.holds else switch (w.number()) {
             0, 6, 32...69, 80...83, 96...127 => true,
             else => false,
         };
     }
     /// Where it stands before anybody touches it, as far as that is known.
     pub fn rest(w: Wheel) ?f32 {
-        return if (springs(w.number()) or w.number() == midi.modulation) 0 else null;
+        return if (w.knob) null else if (springs(w.number()) or w.number() == midi.modulation) 0 else null;
     }
     pub fn turn(w: Wheel, frame: u16, value: f32) midi.Turn {
         return .{ .frame = frame, .lane = w.lane, .number = w.number(), .value = value, .pitch = w.key() };
     }
     pub fn least(w: Wheel) i16 {
-        return if (w.number() == midi.bend) -full else 0;
+        return if (!w.knob and w.number() == midi.bend) -full else 0;
     }
     /// How far a line may pass by what was played: half of what is heard.
     fn near(w: Wheel) f64 {
-        return if (w.number() == midi.bend) 16 else 40;
+        return if (w.knob or w.number() == midi.bend) 16 else 40;
     }
     fn order(w: Wheel) u16 {
         return @bitCast(w);
@@ -64,11 +73,18 @@ pub const Point = struct {
     at: u32,
     value: i16,
     wheel: Wheel,
+    /// How the line to the next corner is bent: above zero it starts slowly and
+    /// makes up for it at the end, and below zero the other way round.
+    bend: i8 = 0,
 };
+/// As far as a line can be bent. Then half of its way takes a tenth of the time.
+pub const bent = 120;
 
 /// One curve after the other, each in the order of time.
 points: [most]Point = undefined,
 count: usize = 0,
+/// What the lanes of the knobs belong to. A place without a curve is free.
+knobs: [room]Knob = @splat(.{}),
 
 pub fn all(c: *const Curves) []const Point {
     return c.points[0..c.count];
@@ -89,6 +105,49 @@ pub fn of(c: *const Curves, w: Wheel) []const Point {
 pub fn from(c: *const Curves, i: usize) ?[]const Point {
     return if (i < c.count) c.points[i..c.find(c.points[i].wheel.order() + 1)] else null;
 }
+/// Where the first curve of a knob begins, for `from`.
+pub fn firstKnob(c: *const Curves) usize {
+    return c.find(@as(u16, 1) << 15);
+}
+/// What a curve of a knob belongs to.
+pub fn knobOf(c: *const Curves, w: Wheel) Knob {
+    return c.knobs[w.code];
+}
+/// The curve of a knob, if it has one.
+pub fn lookup(c: *const Curves, k: Knob) ?Wheel {
+    var i = c.firstKnob();
+    while (c.from(i)) |curve| : (i += curve.len) if (std.meta.eql(c.knobOf(curve[0].wheel), k)) return curve[0].wheel;
+    return null;
+}
+/// The same, or a free place for it. Null if there is none.
+pub fn place(c: *Curves, k: Knob, holds: bool) ?Wheel {
+    if (c.lookup(k)) |w| return w;
+    var free = std.StaticBitSet(room).full;
+    var i = c.firstKnob();
+    while (c.from(i)) |curve| : (i += curve.len) free.unset(curve[0].wheel.code);
+    const code = free.findFirstSet() orelse return null;
+    c.knobs[code] = k;
+    return .{ .code = @intCast(code), .lane = 0, .holds = holds, .knob = true };
+}
+/// A module got another number.
+pub fn rename(c: *Curves, old: u32, new: u32) void {
+    for (&c.knobs) |*k| if (k.id == old) {
+        k.id = new;
+    };
+}
+/// Whether a module is among those whose knobs move.
+pub fn turnsIn(c: *const Curves, id: u32) bool {
+    var i = c.firstKnob();
+    while (c.from(i)) |curve| : (i += curve.len) if (c.knobOf(curve[0].wheel).id == id) return true;
+    return false;
+}
+/// Whether two clips move the same things in the same way.
+pub fn alike(a: *const Curves, b: *const Curves) bool {
+    if (!same(a.all(), b.all())) return false;
+    var i = a.firstKnob();
+    while (a.from(i)) |curve| : (i += curve.len) if (!std.meta.eql(a.knobOf(curve[0].wheel), b.knobOf(curve[0].wheel))) return false;
+    return true;
+}
 /// Puts these corners in the place of a wheel's old ones. Without room for them,
 /// nothing changes.
 pub fn put(c: *Curves, w: Wheel, new: []const Point) bool {
@@ -97,7 +156,9 @@ pub fn put(c: *Curves, w: Wheel, new: []const Point) bool {
     const rest = c.count - b;
     if (a + new.len + rest > most) return false;
     @memmove(c.points[a + new.len ..][0..rest], c.points[b..][0..rest]);
-    for (c.points[a..][0..new.len], new) |*to, p| to.* = .{ .at = p.at, .value = p.value, .wheel = w };
+    for (c.points[a..][0..new.len], new) |*to, p| to.* = .{ .at = p.at, .value = p.value, .wheel = w, .bend = p.bend };
+    // Nothing follows the last one.
+    if (new.len > 0) c.points[a + new.len - 1].bend = 0;
     c.count = a + new.len + rest;
     return true;
 }
@@ -120,7 +181,19 @@ fn stand(corners: anytype, tick: f64, steps: bool) f64 {
     const a = corners[i -| 1];
     if (i == 0 or i == corners.len or steps) return fl(a.value);
     const b = corners[i];
-    return fl(a.value) + fl(b.value - a.value) * (tick - fl(a.at)) / fl(b.at - a.at);
+    return fl(a.value) + (fl(b.value) - fl(a.value)) * along((tick - fl(a.at)) / fl(b.at - a.at), a.bend);
+}
+/// How far a line has come after a part of its time. Every piece of a bent one
+/// is bent as well, by as much as it takes of the time.
+fn along(share: f64, curved: i8) f64 {
+    if (curved == 0) return share;
+    const k = fl(curved) / 16;
+    return (@exp(k * share) - 1) / (@exp(k) - 1);
+}
+/// The bend that takes a line to this part of its way in half of its time.
+pub fn bendFor(half: f64) i8 {
+    const k = 2 * @log(1 / std.math.clamp(half, 0.001, 0.999) - 1);
+    return @intFromFloat(@round(std.math.clamp(16 * k, -bent, bent)));
 }
 fn fl(v: anytype) f64 {
     return @floatFromInt(v);
@@ -141,15 +214,20 @@ const Draft = struct {
     count: usize = 0,
     /// There were more.
     brimful: bool = false,
-    fn push(d: *Draft, tick: i64, value: i16, w: Wheel) void {
+    fn push(d: *Draft, tick: i64, value: i16, w: Wheel, curved: i8) void {
         // What only holds its value needs no corner to do so.
         if (w.steps() and d.count > 0 and d.list[d.count - 1].value == value) return;
         if (d.count == most) {
             d.brimful = true;
             return;
         }
-        d.list[d.count] = .{ .at = @intCast(tick), .value = value, .wheel = w };
+        d.list[d.count] = .{ .at = @intCast(tick), .value = value, .wheel = w, .bend = if (w.steps()) 0 else curved };
         d.count += 1;
+    }
+    /// The line that begins at the last corner leads somewhere else now, or only
+    /// a part of it is left.
+    fn turn(d: *Draft, curved: i8) void {
+        if (d.count > 0) d.list[d.count - 1].bend = curved;
     }
     fn points(d: *const Draft) []const Point {
         return d.list[0..d.count];
@@ -159,37 +237,97 @@ const Draft = struct {
 /// was. `rest` is where the wheel stands while it has no curve, and `long` the
 /// end of the clip.
 fn over(old: []const Point, rest: i16, w: Wheel, new: []const Point, long: i64, out: *Draft) void {
-    const first = new[0];
+    const start = new[0];
     const last = new[new.len - 1];
     const steps = w.steps();
     var i: usize = 0;
-    while (i < old.len and old[i].at < first.at) : (i += 1) out.push(old[i].at, old[i].value, w);
-    if (first.at > 0) {
+    while (i < old.len and old[i].at < start.at) : (i += 1) out.push(old[i].at, old[i].value, w, old[i].bend);
+    // The bent line of the old curve in which the new one begins, or ends.
+    const into = lineAt(old, i);
+    if (start.at > 0) {
         // A corner right before it, unless the line comes through there anyway.
-        const was = if (old.len > 0) at(old, fl(first.at - 1)) else fl(rest);
-        const line = [2]Point{ if (i > 0) old[i - 1] else first, first };
-        const without = if (i > 0) stand(&line, fl(first.at - 1), steps) else fl(first.value);
-        if (@abs(was - without) > 1) out.push(first.at - 1, round(was), w);
+        const was = if (old.len > 0) at(old, fl(start.at - 1)) else fl(rest);
+        const line = [2]Point{ if (i > 0) old[i - 1] else start, start };
+        const without = if (i > 0) stand(&line, fl(start.at - 1), steps) else fl(start.value);
+        out.turn(if (into) |x| piece(x, start.at - 1 - x[0].at) else 0);
+        // What only knows steps stands there from the beginning.
+        if (if (into) |x| start.at - 1 > x[0].at else @abs(was - without) > 1) out.push(if (steps) 0 else start.at - 1, round(was), w, 0);
     }
     while (i < old.len and old[i].at <= last.at) i += 1;
+    const from_here = lineAt(old, i);
     // And one right behind it. At the end of the clip nothing follows.
     const was = if (old.len > 0) at(old, fl(last.at + 1)) else fl(rest);
-    const line = [2]Point{ last, if (i < old.len) old[i] else last };
+    const line = [2]Point{ .{ .at = last.at, .value = last.value, .wheel = w }, if (i < old.len) old[i] else last };
     const without = if (i < old.len) stand(&line, fl(last.at + 1), steps) else fl(last.value);
-    const cut = @abs(was - without) > 1 and (i < old.len or last.at + 1 < long);
+    const cut = if (from_here) |x| last.at + 1 < x[1].at else @abs(was - without) > 1 and (i < old.len or last.at + 1 < long);
     // Where nothing follows, the line does not have to be drawn to the end.
     const still = new.len > 1 and last.value == new[new.len - 2].value and (steps or !cut and i == old.len);
-    for (new[0 .. new.len - @intFromBool(still)]) |p| out.push(p.at, p.value, w);
-    if (cut) out.push(last.at + 1, round(was), w);
-    for (old[i..]) |p| out.push(p.at, p.value, w);
+    for (new[0 .. new.len - @intFromBool(still)], 1..) |p, k| out.push(p.at, p.value, w, if (k == new.len - @intFromBool(still)) 0 else p.bend);
+    if (cut) out.push(last.at + 1, round(was), w, if (from_here) |x| piece(x, x[1].at - last.at - 1) else 0);
+    for (old[i..]) |p| out.push(p.at, p.value, w, p.bend);
+}
+/// The bent line that leads to a corner.
+fn lineAt(curve: []const Point, i: usize) ?[2]Point {
+    return if (i == 0 or i >= curve.len or curve[i - 1].bend == 0 or curve[i].wheel.steps()) null else curve[i - 1 ..][0..2].*;
+}
+/// The bend of a piece that takes so many ticks.
+fn piece(x: [2]Point, ticks: u32) i8 {
+    return @intFromFloat(@round(fl(x[0].bend) * fl(ticks) / fl(x[1].at - x[0].at)));
 }
 /// Draws a line from one tick to another. `rest` is where the wheel stands while
 /// it has no curve. False without room.
 pub fn draw(c: *Curves, w: Wheel, rest: i16, long: i64, a: u32, a_value: i16, b: u32, b_value: i16) bool {
-    const line = [2]Point{ .{ .at = a, .value = a_value, .wheel = w }, .{ .at = b, .value = b_value, .wheel = w } };
+    return c.bow(w, rest, long, a, a_value, b, b_value, 0);
+}
+/// The same for a line that is bent.
+pub fn bow(c: *Curves, w: Wheel, rest: i16, long: i64, a: u32, a_value: i16, b: u32, b_value: i16, curved: i8) bool {
+    const line = [2]Point{ .{ .at = a, .value = a_value, .wheel = w, .bend = curved }, .{ .at = b, .value = b_value, .wheel = w } };
     var d = Draft{};
     over(c.of(w), rest, w, line[0..if (b > a) 2 else 1], long, &d);
     return !d.brimful and c.put(w, d.points());
+}
+
+/// One more corner, to which the lines beside it go. What only knows steps gets
+/// a new one from here to the next corner. `rest` is where it stood without a
+/// curve. Tells which one it is, or null if there is no room.
+pub fn set(c: *Curves, w: Wheel, rest: i16, tick: u32, value: i16) ?usize {
+    const curve = c.of(w);
+    if (curve.len + 2 > most) return null;
+    var list: [most]Point = undefined;
+    var k: usize = 0;
+    while (k < curve.len and curve[k].at < tick) : (k += 1) list[k] = curve[k];
+    const there = k < curve.len and curve[k].at == tick;
+    const after = curve[if (there) k + 1 else k..];
+    var to = Point{ .at = tick, .value = value, .wheel = w, .bend = if (there) curve[k].bend else 0 };
+    if (!there) if (lineAt(curve, k)) |x| {
+        list[k - 1].bend = piece(x, tick - x[0].at);
+        to.bend = piece(x, x[1].at - tick);
+    };
+    if (w.steps() and k == 0 and tick > 0) {
+        const was = if (curve.len > 0) curve[0].value else rest;
+        if (was != value) {
+            list[0] = .{ .at = 0, .value = was, .wheel = w };
+            k = 1;
+        }
+    }
+    list[k] = to;
+    @memcpy(list[k + 1 ..][0..after.len], after);
+    return if (c.put(w, list[0 .. k + 1 + after.len])) k else null;
+}
+/// Takes a corner away. What was one bent line before it came is one again.
+pub fn unset(c: *Curves, w: Wheel, k: usize) void {
+    const curve = c.of(w);
+    var list: [most]Point = undefined;
+    @memcpy(list[0..k], curve[0..k]);
+    @memcpy(list[k .. curve.len - 1], curve[k + 1 ..]);
+    if (k > 0) list[k - 1].bend = @intCast(std.math.clamp(@as(i32, curve[k - 1].bend) + curve[k].bend, -bent, bent));
+    _ = c.put(w, list[0 .. curve.len - 1]);
+}
+/// Takes away how the wheels move. The knobs go on.
+pub fn dropWheels(c: *Curves) void {
+    const n = c.firstKnob();
+    std.mem.copyForwards(Point, c.points[0 .. c.count - n], c.points[n..c.count]);
+    c.count -= n;
 }
 
 /// Leaves out the corners between two ticks that a straight line passes by this
@@ -206,7 +344,8 @@ pub fn thin(c: *Curves, w: Wheel, first: u32, last: u32, near: f64) void {
     for (all_of) |p| {
         const inside = p.at >= first and p.at <= last;
         if (inside and begin == null) begin = n;
-        if (inside and n > begin.? + 1 and door.passes(all_of[n - 2], p)) {
+        // Whoever has bent a line wants to keep it.
+        if (inside and n > begin.? + 1 and all_of[n - 2].bend == 0 and all_of[n - 1].bend == 0 and door.passes(all_of[n - 2], p)) {
             all_of[n - 1] = p;
             continue;
         }
@@ -249,8 +388,11 @@ const Door = struct {
 /// A movement that is being recorded. Of everything that a device sends only the
 /// corners are kept.
 pub const Pen = struct {
+    /// No single step of a device with 128 places is larger, and neither is one
+    /// of the mouse on a low fader.
+    const step = 90;
     /// Ticks since the clip began. They go on when it starts over.
-    const Corner = struct { at: i64, value: i16 };
+    const Corner = struct { at: i64, value: i16, bend: i8 = 0 };
     clip: u32,
     wheel: Wheel,
     /// Where it stood before, if it had no curve.
@@ -276,7 +418,8 @@ pub const Pen = struct {
         p.path.deinit(alloc);
     }
     /// The next message. After `pause` ticks without one, the wheel has stood
-    /// still until now.
+    /// still until now. But if it has only gone on by a single step, it may as
+    /// well have been on its way all the time, very slowly.
     pub fn to(p: *Pen, alloc: std.mem.Allocator, tick: i64, value: i16, pause: i64) !void {
         const n = p.path.items.len;
         if (n == 0) return p.path.append(alloc, .{ .at = tick, .value = value });
@@ -288,7 +431,7 @@ pub const Pen = struct {
             return;
         }
         if (p.wheel.steps()) return if (value != last.value) p.path.append(alloc, .{ .at = tick, .value = value });
-        if (tick - last.at > pause) try p.corner(alloc, .{ .at = tick - 1, .value = last.value });
+        if (tick - last.at > pause and @abs(@as(i32, value) - last.value) > step) try p.corner(alloc, .{ .at = tick - 1, .value = last.value });
         try p.corner(alloc, .{ .at = tick, .value = value });
     }
     fn corner(p: *Pen, alloc: std.mem.Allocator, x: Corner) !void {
@@ -315,16 +458,16 @@ pub const Pen = struct {
         // The end may still move back to the last message.
         while (p.path.items.len > 2 and p.path.items[1].at <= p.path.getLast().at - long) _ = p.path.orderedRemove(0);
         var drafts: [2]Draft = @splat(.{});
-        for (p.old.items) |x| drafts[0].push(x.at, x.value, p.wheel);
+        for (p.old.items) |x| drafts[0].push(x.at, x.value, p.wheel, x.bend);
         var now: usize = 0;
         var pass = @divFloor(start, long);
         while (pass * long <= stop) : (pass += 1) {
             const a = @max(start, pass * long);
             const b = @min(stop, (pass + 1) * long - 1);
             var part = Draft{};
-            part.push(a - pass * long, round(p.on(a)), p.wheel);
-            for (p.path.items) |x| if (x.at > a and x.at < b) part.push(x.at - pass * long, x.value, p.wheel);
-            if (b > a) part.push(b - pass * long, round(p.on(b)), p.wheel);
+            part.push(a - pass * long, round(p.on(a)), p.wheel, 0);
+            for (p.path.items) |x| if (x.at > a and x.at < b) part.push(x.at - pass * long, x.value, p.wheel, 0);
+            if (b > a) part.push(b - pass * long, round(p.on(b)), p.wheel, 0);
             const d = &drafts[1 - now];
             d.* = .{ .brimful = part.brimful or drafts[now].brimful };
             over(drafts[now].points(), p.rest, p.wheel, part.points(), long, d);
@@ -413,7 +556,7 @@ test "a line over a part of a curve leaves the rest as it was" {
     try looks(&d, bend, &.{ .{ 0, 0 }, .{ 2000, 2001 }, .{ 3999, 4000 } });
     // A pedal holds each value until the next.
     try expect(d.draw(foot, 0, 4000, 100, full, 200, full));
-    try looks(&d, foot, &.{ .{ 99, 0 }, .{ 100, full }, .{ 201, 0 } });
+    try looks(&d, foot, &.{ .{ 0, 0 }, .{ 100, full }, .{ 201, 0 } });
     try expect(at(d.of(foot), 150) == full and at(d.of(foot), 200.9) == full and at(d.of(foot), 201) == 0 and at(d.of(foot), 0) == 0);
 }
 /// Records a movement of (tick, value) into a clip.
@@ -445,7 +588,7 @@ test "a wheel that is held stands still, and goes around with the clip" {
     // A pedal has no lines, however quickly it is pressed.
     var e = Curves{};
     try record(&e, foot, 1000, 0, &.{ .{ 10, full }, .{ 12, full }, .{ 20, 0 } }, 20);
-    try looks(&e, foot, &.{ .{ 9, 0 }, .{ 10, full }, .{ 20, 0 } });
+    try looks(&e, foot, &.{ .{ 0, 0 }, .{ 10, full }, .{ 20, 0 } });
 }
 test "a pen goes on from what somebody else has made of its curve" {
     const alloc = std.testing.allocator;
@@ -493,10 +636,34 @@ test "of a long movement only the corners are kept, and they pass by all of it" 
         for (sent, 0..) |x, i| {
             // Held until right before the next one, if there was a rest.
             try std.testing.expectApproxEqAbs(fl(x[1]), at(curve, fl(x[0])), near + 1);
-            if (i + 1 < sent.len and sent[i + 1][0] - x[0] > 50) try std.testing.expectApproxEqAbs(fl(x[1]), at(curve, fl(sent[i + 1][0] - 1)), near + 1);
+            if (i + 1 < sent.len and sent[i + 1][0] - x[0] > 50 and @abs(sent[i + 1][1] - x[1]) > Pen.step) try std.testing.expectApproxEqAbs(fl(x[1]), at(curve, fl(sent[i + 1][0] - 1)), near + 1);
         }
         for (curve[1..], curve[0 .. curve.len - 1]) |b, a| try expect(b.at > a.at);
     };
+}
+test "whoever moves slowly draws a line and no stairs" {
+    const alloc = std.testing.allocator;
+    var prng = std.Random.DefaultPrng.init(3);
+    const r = prng.random();
+    for ([_]Wheel{ bend, lever }) |w| {
+        var c = Curves{};
+        var p = try Pen.init(alloc, 1, w, 0, &c);
+        defer p.deinit(alloc);
+        // One step after the other, and twice the pause between them.
+        var tick: i64 = 0;
+        for (0..101) |i| {
+            if (i > 0) tick += r.intRangeAtMost(i64, 95, 105);
+            try p.to(alloc, tick, @intCast(i * 64), 50);
+        }
+        try expect(try p.write(alloc, &c, 20000, tick));
+        try expect(c.of(w).len < 10);
+        for (0..100) |i| try std.testing.expectApproxEqAbs(@as(f64, @floatFromInt(i)) * 64 + 32, at(c.of(w), fl(@divTrunc(tick * @as(i64, @intCast(2 * i + 1)), 200))), 64);
+        // It rests, and a larger step is a jump.
+        try p.to(alloc, tick + 2000, 0, 50);
+        try expect(try p.write(alloc, &c, 20000, tick + 2000));
+        try equal(6400, at(c.of(w), fl(tick + 1999)));
+        try equal(0, at(c.of(w), fl(tick + 2000)));
+    }
 }
 test "a line that is drawn by hand loses the corners it does not need" {
     var prng = std.Random.DefaultPrng.init(11);
@@ -535,4 +702,99 @@ test "a line that is drawn by hand loses the corners it does not need" {
         c.thin(.of(2, 7, null), 0, 9000, 100);
         try expect(c.count <= less);
     }
+}
+test "knobs of the rack have lanes behind those of the wheels, found by module and setting" {
+    var c = Curves{};
+    const cutoff = Knob{ .id = 70000, .index = 2 };
+    const kind = Knob{ .id = 70000, .index = 0 };
+    const point = [1]Point{.{ .at = 3, .value = 4, .wheel = lever }};
+    try expect(c.lookup(cutoff) == null and c.put(.of(3, midi.pressure, 127), &point));
+    const a = c.place(cutoff, false).?;
+    try expect(a.knob and !a.steps() and a.least() == 0 and a.rest() == null);
+    try expect(c.put(a, &.{ .{ .at = 0, .value = 0, .wheel = a }, .{ .at = 100, .value = 1000, .wheel = a } }));
+    const b = c.place(kind, true).?;
+    try expect(b.steps() and b != a and c.put(b, &point));
+    try equal(a, c.lookup(cutoff));
+    try equal(b, c.place(kind, true));
+    try equal(500, at(c.of(a), 50));
+    // Those who only want wheels stop here.
+    try equal(1, c.firstKnob());
+    try equal(cutoff, c.knobOf(c.from(1).?[0].wheel));
+    // The same movements of another knob are not the same.
+    var d = c;
+    try expect(c.alike(&d));
+    d.rename(70000, 9);
+    try expect(!c.alike(&d) and d.lookup(cutoff) == null and d.lookup(.{ .id = 9, .index = 2 }) == a);
+    // A place is free again as soon as its curve is gone.
+    try expect(d.put(a, &.{}) and d.lookup(.{ .id = 9, .index = 2 }) == null);
+    try equal(a.code, d.place(.{ .id = 1, .index = 1 }, false).?.code);
+    for (0..room - 2) |i| try expect(c.put(c.place(.{ .id = 1, .index = @intCast(i) }, false).?, &point));
+    try expect(c.place(.{ .id = 2, .index = 0 }, false) == null and c.place(.{ .id = 1, .index = 7 }, false) != null);
+}
+test "a bent line keeps its shape on both sides of what is drawn over it" {
+    var c = Curves{};
+    const w = c.place(.{ .id = 1 }, false).?;
+    for ([_]f64{ 0.5, 0.1, 0.3, 0.8 }) |half| try std.testing.expectApproxEqAbs(half, along(0.5, bendFor(half)), 0.01);
+    try equal(-bent, bendFor(1));
+    for ([_]i8{ 80, -45 }) |bend_by| {
+        try expect(c.bow(w, 0, 4000, 0, 0, 3000, full, bend_by));
+        // Slowly at first, or quickly, and always to the end.
+        try expect((at(c.of(w), 1500) < full / 2) == (bend_by > 0) and at(c.of(w), 2999.999) > 8180);
+        const before = c;
+        try expect(c.draw(w, 0, 4000, 1000, 5, 1700, 7));
+        const curve = c.of(w);
+        // The last one brings it back to where it stood without a curve.
+        try equal(7, curve.len);
+        for (0..3000) |i| {
+            const tick = fl(i);
+            if (i < 1000 or i > 1700) try std.testing.expectApproxEqAbs(at(before.of(w), tick), at(curve, tick), 45);
+        }
+        try expect(curve[0].bend != 0 and curve[1].bend == 0 and curve[2].bend == 0 and curve[3].bend == 0 and curve[4].bend != 0 and curve[5].bend == 0);
+        // Right beside a corner no other one is needed, and at the end nothing is left to bend.
+        try expect(c.put(w, before.of(w)) and c.draw(w, 0, 4000, 1, 5, 2999, 7));
+        try looks(&c, w, &.{ .{ 0, 0 }, .{ 1, 5 }, .{ 2999, 7 }, .{ 3000, full }, .{ 3001, 0 } });
+        for (c.of(w)) |p| try equal(0, p.bend);
+        // Whatever comes behind the last corner is straight.
+        try expect(c.put(w, before.of(w)) and c.draw(w, 0, 4000, 3000, 0, 3500, 9));
+        try equal(0, c.of(w)[c.of(w).len - 1].bend);
+        // Corners are left out between straight lines only.
+        try expect(c.put(w, before.of(w)));
+        c.thin(w, 0, 4000, full);
+        try expect(same(c.of(w), before.of(w)));
+        try expect(c.put(w, &.{}));
+    }
+    // What only holds its values cannot be bent.
+    const h = c.place(.{ .id = 2 }, true).?;
+    try expect(c.bow(h, 0, 4000, 0, full, 100, full, 50) and c.of(h)[0].bend == 0);
+}
+test "a corner in a line parts it, and without the corner it is one line again" {
+    var c = Curves{};
+    const w = c.place(.{ .id = 1 }, false).?;
+    // The first one alone holds its value everywhere.
+    try equal(0, c.set(w, 0, 700, 5));
+    try looks(&c, w, &.{.{ 700, 5 }});
+    c.unset(w, 0);
+    try expect(c.of(w).len == 0 and c.lookup(.{ .id = 1 }) == null);
+    try expect(c.bow(w, 0, 3000, 0, 0, 2999, full, 96));
+    const before = c;
+    const middle = round(at(c.of(w), 1000));
+    try equal(1, c.set(w, 0, 1000, middle));
+    for (0..3000) |i| try std.testing.expectApproxEqAbs(at(before.of(w), fl(i)), at(c.of(w), fl(i)), 45);
+    try expect(c.of(w)[0].bend > 0 and c.of(w)[1].bend > c.of(w)[0].bend);
+    // Another value for it leaves both lines bent as they are.
+    const bends = [2]i8{ c.of(w)[0].bend, c.of(w)[1].bend };
+    try equal(1, c.set(w, 0, 1000, 9));
+    try expect(c.of(w)[0].bend == bends[0] and c.of(w)[1].bend == bends[1] and c.of(w)[1].value == 9);
+    c.unset(w, 1);
+    try expect(same(c.of(w), before.of(w)));
+    // The wheels go, and the knobs stay where they are.
+    try expect(c.set(lever, 0, 10, 20) == 0 and c.set(foot, 0, 30, full) == 1);
+    try looks(&c, foot, &.{ .{ 0, 0 }, .{ 30, full } });
+    c.dropWheels();
+    try expect(c.alike(&before) and c.count == 2);
+    // What holds its values has a step from there on, up to the next one.
+    const h = c.place(.{ .id = 2 }, true).?;
+    try equal(1, c.set(h, 70, 500, 90));
+    try equal(1, c.set(h, 0, 100, 40));
+    try looks(&c, h, &.{ .{ 0, 70 }, .{ 100, 40 }, .{ 500, 90 } });
 }

@@ -6,7 +6,7 @@ const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Label = @import("../rack/label.zig");
 const Options = @import("options.zig");
-const style = @import("ui/style.zig");
+const Hands = @import("hands.zig");
 const grid = @import("ui/grid.zig");
 const Remote = @This();
 
@@ -98,6 +98,10 @@ pub const Target = union(enum) {
     clip: struct { id: u32, scene: u8 },
     stop: u32,
     arm: u32,
+    /// What the clips of a track do with the knobs, and that they move those
+    /// again that somebody has turned.
+    mode: u32,
+    yield,
     scene: u8,
     stop_all,
     play,
@@ -308,7 +312,7 @@ pub fn rename(r: *Remote, old: u32, new: u32) void {
         .clip => |*x| if (x.id == old) {
             x.id = new;
         },
-        .power, .stop, .arm => |*id| if (id.* == old) {
+        .power, .stop, .arm, .mode => |*id| if (id.* == old) {
             id.* = new;
         },
         else => {},
@@ -351,6 +355,10 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
             const i = stripOf(s, id) orelse return null;
             return if (s.strips.items[i].sort() == .audio) .onoff else null;
         },
+        .mode => |id| {
+            const i = stripOf(s, id) orelse return null;
+            return if (s.strips.items[i].sort() != .back) .choice else null;
+        },
         .scene => |i| return if (i < Session.scenes) .button else null,
         .option => |i| return if (i >= std.enums.values(Options.Id).len) null else if (Options.about(@fromBackingInt(@intCast(i))).values.len == 2) .onoff else .choice,
         .play, .record, .follow, .lane, .bounce => return .onoff,
@@ -361,17 +369,6 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
 fn tempoShare(bpm: f32) f32 {
     return (bpm - Session.slowest) / (Session.fastest - Session.slowest);
 }
-/// Levels go by the way of their faders.
-pub fn fades(m: *const Module, index: usize) bool {
-    return index == 0 and (m.kind == .channel or m.kind == .out);
-}
-/// The value of a setting at a share of its way.
-pub fn valueAt(m: *const Module, index: usize, share: f32) i32 {
-    const p = &Module.describe(m.kind).params[index];
-    const v = std.math.clamp(share, 0, 1);
-    if (p.labels) |all| return @intFromFloat(@round(v * @as(f32, @floatFromInt(all.len - 1))));
-    return if (fades(m, index)) grid.levelAt(p, v) else style.valueAt(p, v);
-}
 pub fn tempoAt(share: f32) u32 {
     return @intFromFloat(@round(Session.slowest + std.math.clamp(share, 0, 1) * (Session.fastest - Session.slowest)));
 }
@@ -380,11 +377,9 @@ pub fn current(s: *const Session, to: Target) f32 {
     switch (to) {
         .setting => |x| {
             const m = s.patch.find(x.id) orelse return 0;
-            const p = &Module.describe(m.kind).params[x.index];
-            const v = m.get(x.index);
-            if (p.labels) |all| return @as(f32, @floatFromInt(v)) / @as(f32, @floatFromInt(@max(1, all.len - 1)));
-            return if (fades(m, x.index)) grid.height(p, v) else style.share(p, v);
+            return m.shareAt(x.index, m.heard(x.index));
         },
+        .mode => |id| return if (stripOf(s, id)) |i| @as(f32, @floatFromInt(@backingInt(s.strips.items[i].mode))) / (modes - 1) else 0,
         .power => |id| return if (s.patch.find(id)) |m| @floatFromInt(@intFromBool(!m.off.load(.monotonic))) else 0,
         .arm => |id| return if (stripOf(s, id)) |i| @floatFromInt(@intFromBool(s.strips.items[i].armed)) else 0,
         .play => return @floatFromInt(@intFromBool(s.engine.playing.load(.monotonic))),
@@ -400,15 +395,22 @@ pub fn current(s: *const Session, to: Target) f32 {
         else => return 0,
     }
 }
-/// Brings a knob or a choice to a share of its way.
-pub fn put(s: *Session, to: Target, share: f32) void {
+const modes = @as(comptime_int, std.enums.values(Hands.Mode).len);
+/// Brings a knob or a choice to a share of its way. `at` is the time.
+pub fn put(s: *Session, to: Target, share: f32, at: u64) void {
     switch (to) {
         .setting => |x| {
             const m = s.patch.find(x.id) orelse return;
-            m.set(x.index, valueAt(m, x.index, share));
+            const k = Hands.Knob{ .id = x.id, .index = x.index };
+            if (m.about.params[x.index].labels == null) {
+                Hands.hold(s, k, at);
+                return Hands.turn(s, k, share);
+            }
+            Hands.pick(s, k, @intFromFloat(m.valueAt(x.index, share)));
             // It could be a solo.
-            if (Module.describe(m.kind).params[x.index].labels != null) s.balance();
+            s.balance();
         },
+        .mode => |id| if (stripOf(s, id)) |i| s.setMode(i, @fromBackingInt(@intFromFloat(@round(std.math.clamp(share, 0, 1) * (modes - 1))))),
         .tempo => s.engine.tempo.store(tempoAt(share), .monotonic),
         .option => |i| {
             const id: Options.Id = @fromBackingInt(@intCast(i));
@@ -429,17 +431,23 @@ pub fn turn(s: *Session, l: *Link, by: i32) void {
         const v = @as(i32, s.bounce.picked.get(id)) + by;
         return s.bounce.picked.set(id, @intCast(if (l.way == .toggle) @mod(v, last + 1) else std.math.clamp(v, 0, last)));
     }
+    if (l.to == .mode) {
+        const i = stripOf(s, l.to.mode) orelse return;
+        const v = @as(i32, @backingInt(s.strips.items[i].mode)) + by;
+        return s.setMode(i, @fromBackingInt(@intCast(if (l.way == .toggle) @mod(v, modes) else std.math.clamp(v, 0, modes - 1))));
+    }
     const now = current(s, l.to);
     const n: f32 = @floatFromInt(by);
     const from = @min(l.low, l.high);
     const to = @max(l.low, l.high);
     if (l.to == .setting) if (s.patch.find(l.to.setting.id)) |m| {
-        const p = &Module.describe(m.kind).params[l.to.setting.index];
+        const x = l.to.setting;
+        const p = &m.about.params[x.index];
         if (p.labels) |all| {
             const last: i32 = @intCast(all.len - 1);
-            const v = m.get(l.to.setting.index) + by;
+            const v = m.nearest(x.index) + by;
             // A button goes round, and a knob ends.
-            m.set(l.to.setting.index, if (l.way == .toggle) @mod(v, last + 1) else std.math.clamp(v, 0, last));
+            Hands.pick(s, .{ .id = x.id, .index = x.index }, if (l.way == .toggle) @mod(v, last + 1) else std.math.clamp(v, 0, last));
             return s.balance();
         }
         // Whatever has only a few steps does not take many turns.
@@ -455,7 +463,7 @@ fn follow(s: *Session, l: *Link, now: f32, by: f32, from: f32, to: f32) void {
 }
 pub fn place(s: *Session, l: *Link, share: f32) void {
     l.aim = share;
-    put(s, l.to, share);
+    put(s, l.to, share, l.turned);
     l.got = current(s, l.to);
 }
 /// What a lamp beside the control shows. Clips blink while they wait.

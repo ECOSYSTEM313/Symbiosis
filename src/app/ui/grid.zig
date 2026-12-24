@@ -9,6 +9,7 @@ const Module = @import("../../rack/module.zig");
 const Screen = @import("../screen.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
+const Map = @import("map.zig");
 const Area = style.Area;
 const fit = style.fit;
 
@@ -186,7 +187,7 @@ pub fn clipName(x: *const Session.Slot, buf: *[32]u8) []const u8 {
     if (x.name.len > 0) return x.name.text();
     return switch (x.body) {
         .sound => |*c| if (c.sound) |y| y.name.text() else "Nothing",
-        .notes => |*n| if (!n.clip.sequencer) (if (n.clip.count > 0 or n.clip.curves.count > 0) "Notes" else "Empty") else if (n.part == .main) styleName(n.style, buf) else blk: {
+        .notes => |*n| if (!n.clip.sequencer) (if (Session.played(&n.clip)) "Notes" else if (n.clip.curves.count > 0) "Automation" else "Empty") else if (n.part == .main) styleName(n.style, buf) else blk: {
             var name: [32]u8 = undefined;
             const part = chrono.Flavor.part_names[@backingInt(n.part)];
             const said = styleName(n.style, &name);
@@ -269,30 +270,22 @@ fn drawSlots(ui: *Ui, s: *const Session, i: usize, x: i32, top: i32, w: i32) voi
     }
     if (all.len > seen) g.rect(x + w - 2, top + @as(i32, @intCast(@divTrunc(first.* * seen * slot, all.len))), 2, @intCast(@divTrunc(seen * seen * slot, all.len)), style.dim);
 }
-/// How far up a level is on its fader. Zero decibels are near the top.
-pub fn height(p: *const Module.Param, v: i32) f32 {
-    return @sqrt(@as(f32, @floatFromInt(v)) / @as(f32, @floatFromInt(p.max)));
-}
-pub fn levelAt(p: *const Module.Param, f: f32) i32 {
-    const x = std.math.clamp(f, 0, 1);
-    return @intFromFloat(@round(x * x * @as(f32, @floatFromInt(p.max))));
-}
 /// The way of a fader in points.
 pub fn way(ui: *const Ui) i32 {
     return shape(ui).tall - 28 - 22;
 }
-fn drawFader(ui: *Ui, m: *const Module, x: i32, y: i32) void {
+fn drawFader(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     const g = &ui.screen;
-    const spec = &Module.describe(m.kind).params[0];
-    const v = m.get(0);
+    const spec = &m.about.params[0];
     const long = way(ui);
     g.rect(x + 9, y + 6, 4, long + 8, style.back);
     // Where nothing gets louder or softer.
-    const none = y + 10 + long - @as(i32, @intFromFloat(height(spec, 100) * @as(f32, @floatFromInt(long))));
+    const none = y + 10 + long - @as(i32, @intFromFloat(Module.fadeOf(spec, 100) * @as(f32, @floatFromInt(long))));
     g.rect(x + 2, none, 18, 1, style.dim);
-    const at = y + 10 + long - @as(i32, @intFromFloat(height(spec, v) * @as(f32, @floatFromInt(long))));
+    const at = y + 10 + long - @as(i32, @intFromFloat(Module.fadeOf(spec, m.heard(0)) * @as(f32, @floatFromInt(long))));
     g.rect(x + 3, at - 4, 16, 8, 0xb8bfd2);
     g.rect(x + 3, at - 1, 16, 2, style.back);
+    panel.dot(ui, s, m, 0, x + 11, y + 3);
     ui.hit(x, y, 22, long + 20, .{ .fader = m.id });
     // Twenty decibels take a third of the way, as on the fader.
     const loud: f32 = @as(f32, @bitCast(m.level.load(.monotonic)));
@@ -300,7 +293,7 @@ fn drawFader(ui: *Ui, m: *const Module, x: i32, y: i32) void {
     g.rect(x + 23, y + 6, 6, long + 8, style.back);
     g.rect(x + 23, y + 6 + long + 8 - lit, 6, lit, if (loud > 0.98) style.red else style.teal);
     var buf: [16]u8 = undefined;
-    g.center(.small, x + 14, y + long + 30, style.dim, style.decibels(v, &buf), 0);
+    g.center(.small, x + 15, y + long + 30, style.dim, style.decibels(m.nearest(0), &buf), 0);
 }
 fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, x: i32, p: *const Shape) void {
     const g = &ui.screen;
@@ -309,7 +302,12 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
     const params = Module.describe(.channel).params;
     g.rect(x, y, wide, p.tall, style.panel);
     ui.hit(x, y, wide, p.tall, .{ .strip = i });
-    // The pan, and what goes to the returns.
+    const foot = y + p.tall - 25;
+    // The pan, and what goes to the returns. Three lines of them are closer
+    // together in a low window.
+    var backs: i32 = 0;
+    for (s.strips.items) |*r| backs += @intFromBool(r.sort() == .back);
+    const line: i32 = if (strip.sort() != .back and backs > 3) @min(40, @divTrunc(foot - y - 4, 3)) else 40;
     var n: i32 = 0;
     for (0..1 + Module.sends) |k| {
         const index = if (k == 0) 1 else Module.first_send + k - 1;
@@ -321,22 +319,24 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
         }
         const spec = &params[index];
         const cx = x + 20 + @mod(n, 2) * 36;
-        const cy = y + 2 + @divTrunc(n, 2) * 40;
-        const v = m.get(index);
+        const cy = y + 2 + @divTrunc(n, 2) * line;
         const what = Ui.Setting{ .id = m.id, .index = index };
         var buf: [16]u8 = undefined;
         const turning = ui.turns(what);
-        g.center(.small, cx, cy + 6, if (turning) style.bright else style.dim, if (turning) panel.shown(spec, v, &buf) else if (k == 0) "PAN" else "ABCD"[k - 1 .. k], 0);
-        g.knob(cx, cy + 25, true, if (spec.min < 0) style.share(spec, 0) else 0, style.share(spec, v), style.edge, if (k == 0) style.bright else style.audio);
-        ui.hit(cx - 18, cy, 36, 40, .{ .knob = what });
+        g.center(.small, cx, cy + 6, if (turning) style.bright else style.dim, if (turning) panel.shown(spec, m.nearest(index), &buf) else if (k == 0) "PAN" else "ABCD"[k - 1 .. k], 0);
+        g.knob(cx, cy + 25, true, if (spec.min < 0) style.share(spec, 0) else 0, m.shareAt(index, m.heard(index)), style.edge, if (k == 0) style.bright else style.audio);
+        panel.dot(ui, s, m, index, cx, cy + 34);
+        ui.hit(cx - 18, cy, 36, line, .{ .knob = what });
         n += 1;
     }
-    drawFader(ui, m, x + 76, y);
-    const foot = y + p.tall - 25;
+    // What the clips do with the knobs. The last of six places is always free.
+    if (strip.sort() != .back) ui.small(x + 39, @min(y + 93, foot - 20), 34, 18, Map.modes[@backingInt(strip.mode)], if (strip.mode.writes()) style.red else if (strip.mode == .off) style.off else style.dim, strip.mode.writes(), .{ .next_mode = i });
+    drawFader(ui, s, m, x + 76, y);
     var buf: [8]u8 = undefined;
-    const on = m.get(2) == 0;
+    const on = m.nearest(2) == 0;
     const label = if (strip.sort() == .back) style.print(&buf, "{c}", .{'A' + strip.send}) else style.print(&buf, "{d}", .{i + 1});
     ui.small(x + 4, foot, 24, 21, label, colorAt(s, i), on, .{ .choice = .{ .setting = .{ .id = m.id, .index = 2 }, .by = 1 } });
+    panel.dot(ui, s, m, 2, x + 25, foot + 3);
     ui.small(x + 30, foot, 21, 21, "S", style.audio, m.get(3) == 1, .{ .choice = .{ .setting = .{ .id = m.id, .index = 3 }, .by = 1 } });
     if (strip.sort() == .audio) ui.small(x + 53, foot, 21, 21, "●", style.red, strip.armed, .{ .arm = i });
     // The keys play the open track, and those that have a device of their own.
@@ -368,13 +368,13 @@ fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape) void {
     if (p.slots) |top| drawSlots(ui, s, i, x, top, w);
     g.rect(x, p.levels, w, p.tall, style.panel);
     ui.hit(x, p.levels, w, p.tall, .{ .strip = i });
-    drawFader(ui, s.out, x + 50, p.levels);
+    drawFader(ui, s, s.out, x + 50, p.levels);
     g.text(.small, x + 6, p.levels + 6, style.dim, "OUT");
 }
 
 test "faders keep every level, and zero decibels are near the top" {
     const spec = &Module.describe(.channel).params[0];
     var v = spec.min;
-    while (v <= spec.max) : (v += 1) try std.testing.expectEqual(v, levelAt(spec, height(spec, v)));
-    try std.testing.expect(height(spec, 100) > 0.85 and height(spec, 100) < 0.95);
+    while (v <= spec.max) : (v += 1) try std.testing.expectEqual(v, @as(i32, @intFromFloat(@round(Module.fadeAt(spec, Module.fadeOf(spec, @floatFromInt(v)))))));
+    try std.testing.expect(Module.fadeOf(spec, 100) > 0.85 and Module.fadeOf(spec, 100) < 0.95);
 }

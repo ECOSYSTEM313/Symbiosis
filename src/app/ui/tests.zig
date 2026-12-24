@@ -847,7 +847,7 @@ test "the piano roll writes, moves, stretches and deletes notes" {
     try t.click(.next_step);
     r.pull(r.at(955, low + 7), r.at(955 - 500, low + 7));
     try r.expectNotes(&.{.{ 0, 480, @intCast(low + 7) }});
-    for (0..6) |_| try t.click(.next_step);
+    for (0..7) |_| try t.click(.next_step);
     // Two more. The one that lies where a note is dropped goes.
     r.write(960, low + 7);
     r.write(1920, low + 7);
@@ -1372,7 +1372,7 @@ test "the computer's keys play the open track" {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
-    try expect(!t.ui.key(s, 'a', .{}));
+    try expect(!t.ui.key(s, 'g', .{}) and s.engine.typed.pop() == null);
     try t.click(.keyboard);
     const notes = struct {
         fn f(x: Test) usize {
@@ -1483,10 +1483,11 @@ test "the window takes any size, and its parts can be put away" {
     for (0..2) |_| _ = try s.addTrack(.back);
     for ([_][2]i32{ .{ Screen.least.w, Screen.least.h }, .{ 1360, 820 }, .{ 2560, 1440 }, .{ Screen.most.w, Screen.most.h }, .{ 1000, 2000 }, .{ 3000, 640 } }) |size| {
         t.ui.screen.resize(size[0], size[1]);
-        for (std.enums.values(Ui.View)) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..8) |k| {
+        for (std.enums.values(Ui.View)) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..if (tab == .clip) 12 else 4) |k| {
             t.ui.view = view;
             t.ui.tab = tab;
             t.ui.roll.on = k & 4 != 0;
+            t.ui.auto.on = k & 8 != 0;
             t.ui.side = k & 1 == 0;
             t.ui.low = k & 2 == 0;
             t.ui.draw(s);

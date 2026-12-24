@@ -69,6 +69,10 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
         .voice => |i| .{ .lane = @intCast(i) },
         .bounce => .bounce,
         .option => |o| .{ .option = @backingInt(o.id) },
+        .mode => .{ .mode = all[s.open.strip].module.id },
+        .next_mode => |i| .{ .mode = all[i].module.id },
+        .regain => .yield,
+        .ride => |x| if (x == .knob) .{ .setting = .{ .id = x.knob.id, .index = x.knob.index } } else return null,
         else => return null,
     };
     return if (Remote.sortOf(s, to) == null) null else to;
@@ -100,7 +104,7 @@ pub fn visit(ui: *Ui, s: *Session, to: Target) void {
             s.show(.{ .strip = i, .scene = x.scene });
             if (ui.view == .grid) grid.reveal(ui, s);
         },
-        .stop, .arm => |id| if (stripOf(s, id)) |i| ui.select(s, i),
+        .stop, .arm, .mode => |id| if (stripOf(s, id)) |i| ui.select(s, i),
         .scene => |i| {
             s.show(.{ .strip = s.open.strip, .scene = i });
             if (ui.view == .grid) grid.reveal(ui, s);
@@ -231,6 +235,7 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
             .set => |v| Remote.place(s, l, v),
             .by => |n| Remote.turn(s, l, n),
         }
+        if (deed != .nothing and l.to == .setting) Ui.Automation.touch(ui, s, .{ .id = l.to.setting.id, .index = l.to.setting.index });
     }
 }
 fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
@@ -238,6 +243,7 @@ fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
         .clip => |x| if (stripOf(s, x.id)) |i| ui.say(s.press(.{ .strip = i, .scene = x.scene })),
         .stop => |id| if (stripOf(s, id)) |i| s.stop(i),
         .stop_all => s.stopAll(),
+        .yield => Session.Hands.yield(s),
         .scene => |i| ui.fire(s, i),
         .tap => s.tap(@as(f64, @floatFromInt(c.time)) / Midi.second()),
         .seed => s.newSeed(),
@@ -262,7 +268,7 @@ fn turn(ui: *Ui, s: *Session, to: Target, want: bool) void {
         .bounce => Ui.Exports.press(ui, s),
         .arm => |id| if (stripOf(s, id)) |i| ui.arm(s, i),
         .power => |id| if (s.patch.find(id)) |m| m.off.store(!want, .monotonic),
-        .setting, .option => Remote.put(s, to, @floatFromInt(@intFromBool(want))),
+        .setting, .option => Remote.put(s, to, @floatFromInt(@intFromBool(want)), Midi.now()),
         else => {},
     }
 }
@@ -321,6 +327,8 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .clip => |x| style.print(buf, "Clip in scene {d}", .{@as(u32, x.scene) + 1}),
         .stop => "Stop",
         .arm => "Arm",
+        .mode => "Automation mode",
+        .yield => "Resume the automation",
         .scene => |i| style.print(buf, "Scene {d}", .{@as(u32, i) + 1}),
         .stop_all => "Stop all",
         .play => "Play",
@@ -349,7 +357,7 @@ pub fn placeOf(s: *const Session, to: Target, buf: *[96]u8) []const u8 {
         .setting => |x| moduleName(s, x.id, buf),
         .power => |id| moduleName(s, id, buf),
         .clip => |x| if (stripOf(s, x.id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
-        .stop, .arm => |id| if (stripOf(s, id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
+        .stop, .arm, .mode => |id| if (stripOf(s, id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
         .seed, .part, .earlier, .later, .lane, .launch => "The open clip",
         .scene, .stop_all, .left, .right, .up, .down => "The grid",
         .bounce, .option => "The export",
@@ -364,17 +372,18 @@ fn moduleName(s: *const Session, id: u32, buf: *[96]u8) []const u8 {
     if (m.kind == .channel) return style.print(buf, "{s}", .{style.fit(track, 24)});
     return style.print(buf, "{s} · {s}", .{ style.fit(track, 16), style.fit(m.title(), 16) });
 }
+pub const modes = [_][]const u8{ "READ", "TOUCH", "LATCH", "OFF" };
+comptime {
+    std.debug.assert(modes.len == std.enums.values(Session.Hands.Mode).len);
+}
 /// A share of the way, in the words of the target.
 fn valueOf(s: *const Session, to: Target, share: f32, buf: *[16]u8) []const u8 {
     switch (to) {
         .setting => |x| {
             const m = s.patch.find(x.id) orelse return "";
-            const p = &Module.describe(m.kind).params[x.index];
-            const v = Remote.valueAt(m, x.index, share);
-            if (p.labels) |all| return all[@intCast(v)];
-            if (m.kind == .plugin and x.index >= Plugin.first_knob) return panel.actual(m.state.plugin, x.index - Plugin.first_knob, v, buf);
-            return if (Remote.fades(m, x.index)) style.decibels(v, buf) else panel.shown(p, v, buf);
+            return panel.worded(m, x.index, share, buf);
         },
+        .mode => return modes[@intFromFloat(@round(std.math.clamp(share, 0, 1) * @as(f32, modes.len - 1)))],
         .tempo => return style.print(buf, "{d}", .{Remote.tempoAt(share)}),
         .option => |i| {
             const id: Options.Id = @fromBackingInt(@intCast(i));

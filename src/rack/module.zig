@@ -1,5 +1,6 @@
 //! The modules of the rack. The main thread creates and destroys them. While a
-//! plan is in use, only the audio thread touches anything but `params` and `level`.
+//! plan is in use, only the audio thread touches anything but `params`, `rides`
+//! and `level`.
 const std = @import("std");
 const grain = @import("grain");
 const synth = @import("synth");
@@ -329,6 +330,14 @@ pub fn player(m: *const Module) bool {
         else => device(m.kind),
     };
 }
+/// Whether another module has the same knobs for the same things.
+pub fn like(m: *const Module, other: *const Module) bool {
+    if (m.kind != other.kind) return false;
+    if (m.kind != .plugin) return true;
+    const a = &(m.state.plugin.entry orelse return false);
+    const b = &(other.state.plugin.entry orelse return false);
+    return a.id.same(&b.id);
+}
 /// Main thread: how many frames later the sound comes out than it goes in.
 pub fn late(m: *const Module) u32 {
     if (m.off.load(.monotonic)) return 0;
@@ -370,6 +379,23 @@ pub fn heavy(kind: Kind) bool {
 pub fn shuts(kind: Kind) bool {
     return kind == .amp or kind == .ba662;
 }
+
+/// What the clips make of a setting while they play. The knob itself stays where
+/// a hand has put it.
+pub const Ride = struct {
+    /// In the units of the setting, as float bits. No number while no clip moves it.
+    value: std.atomic.Value(u32) = .init(nobody),
+    /// Set by the main thread. When a clip begins, the audio thread sends away who
+    /// does not hold on.
+    hand: std.atomic.Value(Hand) = .init(.away),
+    /// Audio thread: the last block in which a clip moved it, and whose clip that was.
+    block: u64 = 0,
+    by: u32 = 0,
+    const nobody: u32 = @bitCast(std.math.nan(f32));
+};
+/// Whoever turns a knob is stronger than the clip that moves it: as long as the
+/// hand holds it, and once it was there, until the clip begins anew.
+pub const Hand = enum(u8) { away, was, holds };
 
 /// A value that glides, so that turning a knob does not click.
 pub const Glide = struct {
@@ -492,11 +518,15 @@ pub const Inputs = struct {
 alloc: std.mem.Allocator,
 id: u32,
 kind: Kind,
+about: *const Descriptor,
 rate: f32,
 /// Main thread: the patch and every plan that contains this module.
 refs: usize = 1,
 state: State,
 params: []std.atomic.Value(i32),
+rides: []Ride,
+/// Audio thread: some of them have a value.
+ridden: bool = false,
 /// The parameters on their way to where the knobs point. Curved ones as octaves.
 smooth: []f32,
 /// The gates of the last frame.
@@ -542,10 +572,13 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
     const params = try alloc.alloc(std.atomic.Value(i32), d.params.len);
     errdefer alloc.free(params);
     for (params, d.params) |*p, spec| p.* = .init(spec.initial);
+    const rides = try alloc.alloc(Ride, d.params.len);
+    errdefer alloc.free(rides);
+    @memset(rides, .{});
     const smooth = try alloc.alloc(f32, d.params.len);
     errdefer alloc.free(smooth);
     @memset(smooth, std.math.nan(f32));
-    m.* = .{ .alloc = alloc, .id = id, .kind = kind, .rate = rate, .params = params, .smooth = smooth, .out = undefined, .state = undefined };
+    m.* = .{ .alloc = alloc, .id = id, .kind = kind, .about = d, .rate = rate, .params = params, .rides = rides, .smooth = smooth, .out = undefined, .state = undefined };
     for (&m.out, 0..) |*o, i| o.* = .silent(if (i < d.out.len) d.out[i].type else .cv);
     m.state = switch (kind) {
         .track => .{ .track = try make(alloc, Track) },
@@ -664,6 +697,7 @@ pub fn release(m: *Module) void {
         inline else => |p| m.alloc.destroy(p),
     }
     m.alloc.free(m.params);
+    m.alloc.free(m.rides);
     m.alloc.free(m.smooth);
     m.alloc.destroy(m);
 }
@@ -680,11 +714,90 @@ pub fn setNamed(m: *Module, name: []const u8, v: i32) bool {
     };
     return false;
 }
+/// Where the knob points. While a clip moves the setting, that is not what counts.
 pub fn get(m: *const Module, i: usize) i32 {
     return m.params[i].load(.monotonic);
 }
+/// Where a clip has moved a setting, if one does and no hand is stronger.
+pub fn led(m: *const Module, i: usize) ?f32 {
+    const x = &m.rides[i];
+    const v: f32 = @bitCast(x.value.load(.monotonic));
+    return if (std.math.isNan(v) or x.hand.load(.monotonic) != .away) null else v;
+}
+/// Whether a clip would move a setting, if no hand were stronger.
+pub fn wanted(m: *const Module, i: usize) bool {
+    return !std.math.isNan(@as(f32, @bitCast(m.rides[i].value.load(.monotonic))));
+}
+/// The hand that has turned a setting does not mind the clip any more.
+pub fn yield(m: *Module, i: usize) void {
+    _ = m.rides[i].hand.cmpxchgStrong(.was, .away, .monotonic, .monotonic);
+}
+/// The setting as it is heard: what a clip makes of it, or else the knob.
+pub fn heard(m: *const Module, i: usize) f32 {
+    return m.led(i) orelse @floatFromInt(m.get(i));
+}
+/// The same as a whole number.
+pub fn nearest(m: *const Module, i: usize) i32 {
+    return if (m.led(i)) |v| @intFromFloat(@round(v)) else m.get(i);
+}
+/// Whether a clip may move a setting. It cannot if the rack has to make room for
+/// it first, or if others follow from it.
+pub fn moves(m: *const Module, i: usize) bool {
+    if (i >= m.params.len) return false;
+    const p = &m.about.params[i];
+    // SOLO belongs to all tracks together.
+    return !p.hidden and !p.fixed and !(m.kind == .channel and i == 3);
+}
+/// Audio thread: a clip of the track `by` moves a setting to a share of its way.
+pub fn ride(m: *Module, i: usize, share: f32, block: u64, by: u32) void {
+    m.ridden = true;
+    m.rides[i].value.store(@bitCast(m.valueAt(i, share)), .monotonic);
+    m.rides[i].block = block;
+    m.rides[i].by = by;
+}
+/// Audio thread: gives a setting back to its knob.
+pub fn free(m: *Module, i: usize) void {
+    m.rides[i].value.store(Ride.nobody, .monotonic);
+}
+/// Levels go by the way of their faders.
+pub fn fades(m: *const Module, i: usize) bool {
+    return i == 0 and (m.kind == .channel or m.kind == .out);
+}
+/// The value of a setting at a share of its way, and how far on its way a value is.
+pub fn valueAt(m: *const Module, i: usize, share: f32) f32 {
+    const p = &m.about.params[i];
+    const v = if (m.fades(i)) fadeAt(p, share) else sweepAt(p, share);
+    return if (p.labels != null) @round(v) else v;
+}
+pub fn shareAt(m: *const Module, i: usize, value: f32) f32 {
+    const p = &m.about.params[i];
+    return if (m.fades(i)) fadeOf(p, value) else sweepOf(p, value);
+}
+/// A knob that sweeps evenly in its own scale.
+pub fn sweepAt(p: *const Param, share: f32) f32 {
+    const low, const high = scaleOf(p);
+    const x = low + std.math.clamp(share, 0, 1) * (high - low);
+    return if (p.log) @exp2(x) else x;
+}
+pub fn sweepOf(p: *const Param, value: f32) f32 {
+    const low, const high = scaleOf(p);
+    return ((if (p.log) @log2(value) else value) - low) / (high - low);
+}
+fn scaleOf(p: *const Param) [2]f32 {
+    const low: f32 = @floatFromInt(p.min);
+    const high: f32 = @floatFromInt(p.max);
+    return if (p.log) .{ @log2(low), @log2(high) } else .{ low, high };
+}
+/// A fader. Zero decibels are near the top.
+pub fn fadeAt(p: *const Param, share: f32) f32 {
+    const x = std.math.clamp(share, 0, 1);
+    return x * x * @as(f32, @floatFromInt(p.max));
+}
+pub fn fadeOf(p: *const Param, value: f32) f32 {
+    return @sqrt(value / @as(f32, @floatFromInt(p.max)));
+}
 fn percent(m: *const Module, i: usize) f32 {
-    return @as(f32, @floatFromInt(m.get(i))) * 0.01;
+    return m.heard(i) * 0.01;
 }
 /// The setting of an oscillator, counted after the ones they all have.
 fn setting(m: *const Module, i: usize) f32 {
@@ -694,14 +807,14 @@ fn part(m: *const Module, i: usize) f32 {
     return m.setting(i) * 0.01;
 }
 fn pick(m: *const Module, comptime E: type, i: usize) E {
-    return @fromBackingInt(@intCast(m.get(i)));
+    return @fromBackingInt(@intCast(m.nearest(i)));
 }
 /// Moves the smoothed settings along by one block. True if any has moved.
 pub fn follow(m: *Module, frames: usize) bool {
     const reach = 1 - @exp(-@as(f32, @floatFromInt(frames)) / (0.008 * m.rate));
     var moved = false;
-    for (m.smooth, m.params, describe(m.kind).params) |*s, *p, *spec| {
-        const raw: f32 = @floatFromInt(p.load(.monotonic));
+    for (m.smooth, m.about.params, 0..) |*s, *spec, i| {
+        const raw = m.heard(i);
         const target = if (spec.log) @log2(raw) else raw;
         if (s.* == target) continue;
         moved = true;
@@ -723,12 +836,12 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .tape => |t| t.process(in, m.pick(Tape.Monitor, 0), &m.out, ctx, from, to),
         .voices => |*v| if (from == 0) {
             if (in.rewired) v.clear();
-            const glide = @as(f32, @floatFromInt(m.get(1))) / 1000;
+            const glide = m.heard(1) / 1000;
             v.process(&.{
-                .used = @intCast(m.get(0)),
+                .used = @intCast(m.nearest(0)),
                 .glide = if (glide == 0) 1 else 1 - @exp(-3 / (glide * m.rate)),
-                .legato = m.get(2) == 1,
-                .bend = @as(f32, @floatFromInt(m.get(3))) / 12,
+                .legato = m.nearest(2) == 1,
+                .bend = m.heard(3) / 12,
                 .reach = 1 - @exp(-1 / (0.004 * m.rate)),
             }, in.notes[0..in.note_count], &m.out, ctx.frames);
         },
@@ -760,7 +873,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             m.out[0].audio.data[0][i] = x;
         },
         .input => |*g| {
-            const goal = @exp2(@as(f32, @floatFromInt(m.get(0))) / 6.0206);
+            const goal = @exp2(m.heard(0) / 6.0206);
             for (from..to) |i| {
                 const gain = both(g.next(goal, m.rate));
                 for (ways, m.out[0..ways.len]) |way, *o| o.audio.data[0][i] = if (ctx.input) |*x| channelsOf(x, way, i) * gain else both(0);
@@ -768,7 +881,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         },
         .delay => |*d| for (from..to) |i| {
             d.line[d.head] = finite(in.sum(0, i));
-            const time = @max(1, d.time.next(@as(f32, @floatFromInt(m.get(0))) * m.rate / 1000, m.rate));
+            const time = @max(1, d.time.next(m.heard(0) * m.rate / 1000, m.rate));
             const whole: usize = @intFromFloat(time);
             const n = d.line.len;
             const a = d.line[(d.head + n - @min(whole, n - 1)) % n];
@@ -784,7 +897,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                     e.bend = 0;
                 }
                 var values: grain.controls.Values = undefined;
-                for (&values, m.params) |*v, *p| v.* = p.load(.monotonic);
+                for (&values, 0..) |*v, i| v.* = m.nearest(i);
                 e.begin(&g.snapshot, values);
                 e.transport(ctx.playing, @floatCast(ctx.tempo), if (ctx.playing) ctx.position / 960 else null);
             }
@@ -795,7 +908,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             }
         },
         .channel => |*g| for (from..to) |i| {
-            const level = if (m.get(2) + m.get(4) > 0) 0 else m.percent(0);
+            const level = if (m.nearest(2) + m.nearest(4) > 0) 0 else m.percent(0);
             const pan = m.percent(1);
             const gain = Pair{ g[0].next(level * @min(1, 1 - pan), m.rate), g[1].next(level * @min(1, 1 + pan), m.rate) };
             const x = in.sum(0, i) * gain;
@@ -816,7 +929,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         // Notes never run in a loop, so this is a whole block.
         .midi => |x| {
             const values = x.values[0..m.params.len];
-            for (values, m.params) |*v, *p| v.* = p.load(.monotonic);
+            for (values, 0..) |*v, i| v.* = m.nearest(i);
             var to_jacks: midi.Out = undefined;
             for (&to_jacks, m.out[0..to_jacks.len]) |*a, *o| a.* = &o.notes;
             const clock = midi.Clock{ .rate = ctx.rate, .playing = ctx.playing, .jump = ctx.jump, .position = ctx.position, .step = ctx.increment, .frames = ctx.frames };
@@ -898,8 +1011,8 @@ fn effects(m: *Module, x: *Fx, in: *const Inputs, ctx: *const sig.Context, from:
 fn wave(m: *Module, phases: *[sig.voices]f32, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     if (from == 0) _ = m.follow(ctx.frames);
     const s = m.smooth;
-    const shape: usize = @intCast(m.get(0));
-    const sync: usize = @intCast(m.get(1));
+    const shape: usize = @intCast(m.nearest(0));
+    const sync: usize = @intCast(m.nearest(1));
     const hz = if (sync == 0) @exp2(s[2]) * 0.01 else @as(f32, @floatCast(ctx.tempo)) / 60 / synth.lfo.divisions[sync - 1];
     const locked = sync > 0 and ctx.playing;
     const cycle = if (sync > 0) 960 * @as(f64, synth.lfo.divisions[sync - 1]) else 1;
@@ -909,7 +1022,7 @@ fn wave(m: *Module, phases: *[sig.voices]f32, in: *const Inputs, ctx: *const sig
         const p = &phases[v];
         if (locked) p.* = @floatCast(@mod((ctx.position + ctx.increment * @as(f64, @floatFromInt(i))) / cycle, 1)) else if (edge == .rise) p.* = 0;
         const x = synth.lfo.value(shape, @min(0.9999999, @mod(p.* + s[5] * 0.01, 1)));
-        m.out[0].cv.data[v][i] = amount * if (m.get(6) == 0) x else (x + 1) * 0.5;
+        m.out[0].cv.data[v][i] = amount * if (m.nearest(6) == 0) x else (x + 1) * 0.5;
         if (locked) continue;
         // One unit is an octave, as for pitch, and the knob goes up to four.
         const bend = if (in.count[1] == 0 or sync > 0) 1 else @exp2(std.math.clamp(in.cvAt(1, v, i) * s[3] * 0.04, -8, 8));
@@ -945,7 +1058,7 @@ pub fn opens(m: *const Module, sources: []const *const Signal) u8 {
         .vintage => |x| x.depth(),
         else => unreachable,
     };
-    if (sources.len == 0 or depth != 1 or m.get(1) != 100) return 0xff;
+    if (sources.len == 0 or depth != 1 or m.nearest(1) != 100) return 0xff;
     var mask: u8 = 0;
     for (sources) |s| switch (s.*) {
         .cv => |*c| for (0..c.voices) |v| {
@@ -1043,12 +1156,12 @@ fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize
 /// Settings that all voices share, after a knob has moved.
 fn adjust(m: *Module) void {
     switch (m.state) {
-        .analog => |b| b.setup = .init(.{ .model = m.pick(synth.Analog.Model, own), .shape = m.part(1), .width = m.part(2), .detune = m.part(3), .copies = @intCast(m.get(own + 4)), .spread = m.part(5), .ring = m.part(6), .fold = m.part(7) }),
+        .analog => |b| b.setup = .init(.{ .model = m.pick(synth.Analog.Model, own), .shape = m.part(1), .width = m.part(2), .detune = m.part(3), .copies = @intCast(m.nearest(own + 4)), .spread = m.part(5), .ring = m.part(6), .fold = m.part(7) }),
         .fm => |b| {
-            var p = synth.Fm.Params{ .algorithm = @intCast(m.get(own) - 1), .wave = m.pick(synth.Fm.Wave, own + 1), .morph = m.part(2), .index = m.part(3), .skirt = m.part(7), .peak = m.part(8) };
+            var p = synth.Fm.Params{ .algorithm = @intCast(m.nearest(own) - 1), .wave = m.pick(synth.Fm.Wave, own + 1), .morph = m.part(2), .index = m.part(3), .skirt = m.part(7), .peak = m.part(8) };
             for (&p.ratio, &p.level, 0..) |*r, *l, i| {
                 // A ratio snaps. Gliding through the ones between is a siren.
-                r.* = @as(f32, @floatFromInt(m.get(fm_first_ratio + i))) * 0.5;
+                r.* = @as(f32, @floatFromInt(m.nearest(fm_first_ratio + i))) * 0.5;
                 l.* = m.smooth[fm_first_level + i] * 0.01;
             }
             b.setup.set(p);
@@ -1056,19 +1169,19 @@ fn adjust(m: *Module) void {
             m.fall = @exp(-3 / (@exp2(m.setting(5)) * 0.001 * m.rate));
         },
         .space => |b| b.setup = .init(.{ .field = m.pick(synth.Space.Field, own), .path = m.pick(synth.Space.Path, own + 1), .radius = m.part(2), .depth = m.part(3), .warp = m.part(4), .rotation = m.part(5), .chaos = m.part(6), .morph = m.part(7), .density = m.part(8), .z_ratio = m.part(9), .fold = m.part(10), .drive = m.part(11) }),
-        .wavetable => |b| b.setup = .init(.{ .table = @intCast(m.get(own)), .warp = m.pick(synth.Wavetable.Warp, own + 1), .position = m.part(2), .amount = m.part(3), .copies = @intCast(m.get(own + 4)), .detune = m.part(5), .spread = m.part(6), .scatter = m.part(7), .phase = m.part(8), .random = m.part(9), .breakpoint = m.part(10) }),
+        .wavetable => |b| b.setup = .init(.{ .table = @intCast(m.nearest(own)), .warp = m.pick(synth.Wavetable.Warp, own + 1), .position = m.part(2), .amount = m.part(3), .copies = @intCast(m.nearest(own + 4)), .detune = m.part(5), .spread = m.part(6), .scatter = m.part(7), .phase = m.part(8), .random = m.part(9), .breakpoint = m.part(10) }),
         .terrain => |b| b.setup = .{ .path = m.pick(synth.Terrain.Path, own), .quality = m.pick(synth.Terrain.Quality, own + 1), .x = m.part(2), .y = m.part(3), .radius_x = m.part(4), .radius_y = m.part(5), .zoom = m.part(6), .rotation = m.part(7), .size = m.part(8), .ratio_x = m.setting(9) / 4, .ratio_y = m.setting(10) / 4, .spiral = m.part(11), .drive = m.part(12), .offset = m.part(13), .smooth = m.part(14), .morph = m.part(15) },
         .granular => |b| b.setup = .{ .trigger = m.pick(synth.Granular.Trigger, own), .window = m.pick(synth.Granular.Window, own + 1), .body = m.pick(synth.Granular.Body, own + 2), .position = m.part(3), .size_ms = @exp2(m.setting(4)), .density = @exp2(m.setting(5)), .cloud = m.setting(6), .spray = m.part(7), .jitter = m.part(8), .width = m.part(9), .reverse = m.part(10), .scan = m.part(11), .freeze = m.part(12), .body_mix = m.part(13), .body_size = m.part(14), .body_decay = m.part(15), .body_damping = m.part(16), .body_bright = m.part(17) },
-        .chip => |b| b.setup = .{ .model = m.pick(synth.Chip.Model, own), .wave = m.pick(synth.Chip.Wave, own + 1), .duty = @intCast(m.get(own + 2)), .chords = @intCast(m.get(own + 3)), .volumes = @intCast(m.get(own + 4)), .duties = @intCast(m.get(own + 5)), .bends = @intCast(m.get(own + 6)), .speed = m.setting(7), .clock = @exp2(m.setting(8)), .color = m.part(9), .fold = m.part(10), .heat = m.part(11), .age = m.part(12), .morph = m.part(13), .sculpt = m.part(14), .bits = @intCast(m.get(own + 15)) },
+        .chip => |b| b.setup = .{ .model = m.pick(synth.Chip.Model, own), .wave = m.pick(synth.Chip.Wave, own + 1), .duty = @intCast(m.nearest(own + 2)), .chords = @intCast(m.nearest(own + 3)), .volumes = @intCast(m.nearest(own + 4)), .duties = @intCast(m.nearest(own + 5)), .bends = @intCast(m.nearest(own + 6)), .speed = m.setting(7), .clock = @exp2(m.setting(8)), .color = m.part(9), .fold = m.part(10), .heat = m.part(11), .age = m.part(12), .morph = m.part(13), .sculpt = m.part(14), .bits = @intCast(m.nearest(own + 15)) },
         .arcade => |b| {
-            var p = synth.Arcade.Params{ .model = @intCast(m.get(own)), .algorithm = @intCast(m.get(own + 1)), .index = m.setting(2) / 10, .feedback = m.part(3), .color = m.part(4), .spread = m.part(5) };
+            var p = synth.Arcade.Params{ .model = @intCast(m.nearest(own)), .algorithm = @intCast(m.nearest(own + 1)), .index = m.setting(2) / 10, .feedback = m.part(3), .color = m.part(4), .spread = m.part(5) };
             const attack = pace(m.setting(6));
             const fade = pace(m.setting(7));
             for (&p.ops, 0..) |*o, i| {
                 const at = arcade_first + 4 * i;
                 const sustain = m.part(at + 3);
                 // A ratio snaps, as it does in the FM osc.
-                o.* = .{ .ratio = @max(0.5, @as(f32, @floatFromInt(m.get(own + at)))), .level = m.part(at + 1), .rates = .{ attack, pace(m.setting(at + 2)), 99, fade }, .levels = .{ 1, sustain, sustain, 0 } };
+                o.* = .{ .ratio = @max(0.5, @as(f32, @floatFromInt(m.nearest(own + at)))), .level = m.part(at + 1), .rates = .{ attack, pace(m.setting(at + 2)), 99, fade }, .levels = .{ 1, sustain, sustain, 0 } };
             }
             b.setup = .init(p, m.rate);
         },
@@ -1113,7 +1226,7 @@ fn filter(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, t
     const s = m.smooth;
     if (from == 0) {
         const before = s[2];
-        if (m.follow(ctx.frames)) f.params = .{ .mode = m.pick(synth.Filter.Mode, 0), .over = @as(u32, 1) << @intCast(m.get(1)), .resonance = s[3] / 100, .drive = s[6] / 100, .morph = s[7] / 100, .saturation = s[8] / 100, .bass = s[9] / 100, .mix = s[10] / 100 };
+        if (m.follow(ctx.frames)) f.params = .{ .mode = m.pick(synth.Filter.Mode, 0), .over = @as(u32, 1) << @intCast(m.nearest(1)), .resonance = s[3] / 100, .drive = s[6] / 100, .morph = s[7] / 100, .saturation = s[8] / 100, .bass = s[9] / 100, .mix = s[10] / 100 };
         // The cutoff also moves within the block, where steps are easy to hear.
         m.start = if (std.math.isNan(before)) s[2] else before;
         m.slope = (s[2] - m.start) / @as(f32, @floatFromInt(ctx.frames));

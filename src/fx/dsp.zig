@@ -18,6 +18,8 @@ pub const Param = struct {
     digits: u2 = 0,
     /// Has no place on the panel.
     hidden: bool = false,
+    /// No clip moves it, because the sound comes out later or earlier with it.
+    fixed: bool = false,
 };
 pub fn knob(name: []const u8, initial: i32) Param {
     return .{ .name = name, .initial = initial };

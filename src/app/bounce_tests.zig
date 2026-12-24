@@ -8,6 +8,7 @@ const Files = @import("sound.zig");
 const Bounce = @import("bounce.zig");
 const Options = @import("options.zig");
 const Module = @import("../rack/module.zig");
+const Curves = @import("../rack/curves.zig");
 const Outlet = @import("../rack/outlet.zig");
 const fake = @import("../rack/plugin/fake.zig");
 const Sound = Module.Tape.Sound;
@@ -279,6 +280,41 @@ test "the open clip is heard alone, even if its track is mute" {
     s.show(.{ .strip = 0, .scene = 7 });
     try set(s, .{ .what = 2 });
     try std.testing.expectError(error.NothingToExport, r.begin("Clip"));
+}
+test "faders move in a file where the clips move them, and stay where they are in the project" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    const sound = try hiss(s, first, 0, 2);
+    const fader = s.strips.items[first].channel;
+    fader.set(0, 20);
+    // Silent for a beat, then loud, and down again in the second bar.
+    const c = s.at(.{ .strip = first, .scene = 0 }).?.curves();
+    const w = c.place(.{ .id = fader.id }, false).?;
+    const loud = Curves.valueOf(fader.shareAt(0, 100));
+    try expect(c.draw(w, 0, 7680, 0, 0, 959, 0) and c.draw(w, 0, 7680, 960, loud, 3839, loud) and c.draw(w, 0, 7680, 3840, loud, 7679, 0));
+    s.commit();
+    try set(s, .{ .what = 1, .from = 1, .to = 1 });
+    const file = try r.one("Song");
+    defer file.release();
+    try equal(2 * bar, file.frames.len);
+    const beat = bar / 4;
+    // Knobs glide for a few frames.
+    try expect(top(file.frames[1000 .. beat - 100]) < 0.001);
+    try same(sound[beat + 3000 .. bar], file.frames[beat + 3000 .. bar], 0.001);
+    var last: f32 = 1;
+    for (0..4) |k| {
+        const now = top(file.frames[bar + k * beat ..][0..beat]);
+        try expect(now < last);
+        last = now;
+    }
+    try expect(last < 0.1);
+    try equal(20, fader.get(0));
+    // Without the lane it is as loud as its fader says.
+    s.setMode(first, .off);
+    const plain = try r.one("Plain");
+    defer plain.release();
+    try std.testing.expectApproxEqAbs(top(sound) * 0.2, top(plain.frames), 0.001);
 }
 test "a loop has its own echoes at its beginning" {
     var r = try Rig.init(try quiet());

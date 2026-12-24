@@ -19,6 +19,7 @@ const drums = @import("drums");
 const Plugin = Module.Plugin;
 const Options = @import("options.zig");
 const Remote = @import("remote.zig");
+const Hands = @import("hands.zig");
 const style = @import("ui/style.zig");
 const panel = @import("ui/panel.zig");
 pub const Ports = @import("ui/ports.zig");
@@ -30,6 +31,8 @@ pub const rack = @import("ui/rack.zig");
 pub const clip = @import("ui/clip.zig");
 pub const notes = @import("ui/notes.zig");
 pub const wheels = @import("ui/wheels.zig");
+pub const Automation = @import("ui/automation.zig");
+pub const editor = @import("ui/curve.zig");
 pub const devices = @import("ui/devices.zig");
 const Area = style.Area;
 const Ui = @This();
@@ -161,6 +164,23 @@ pub const Action = union(enum) {
     curve,
     corner: usize,
     wipe,
+    /// The automation view, its tools, the middle of a line, and the value that
+    /// the lane begins with.
+    automate,
+    tool: editor.Tool,
+    flex: usize,
+    start,
+    /// Its list: something that moves or could, the way to be rid of its lane, a
+    /// device, and the next track.
+    ride: editor.Which,
+    unride: editor.Which,
+    unfold: Automation.Fold,
+    rides_of: i32,
+    /// What the clips of the open track do with the knobs, and what comes next for
+    /// another one. All knobs that were turned go back to their clips.
+    mode: Hands.Mode,
+    next_mode: usize,
+    regain,
     warp: i32,
     tempo_times: Times,
     turn_clip: clip.Switch,
@@ -177,7 +197,7 @@ pub const Carried = union(enum) { pick: Browser.Pick, module: u32, cell: Session
 pub const Drag = union(enum) {
     none,
     /// The setting as a share of the way, before it snaps to a value.
-    knob: struct { what: union(enum) { tempo, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound }, value: f32, x: i32, y: i32, way: f32 = 180 },
+    knob: struct { what: union(enum) { tempo, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false },
     carry: struct { what: Carried, x: i32, y: i32, moved: bool = false },
     /// One end is plugged in. The other follows the mouse.
     cable: struct { end: Jack, x: i32, y: i32 },
@@ -189,7 +209,7 @@ pub const Drag = union(enum) {
     time: struct { tick: f64, y: i32 },
     slip: struct { from: i64, x: i32 },
     notes: notes.Grip,
-    curve: wheels.Grip,
+    curve: editor.Grip,
     piano,
 };
 /// Where something goes that is let go of.
@@ -207,7 +227,7 @@ pub const Target = union(enum) {
 /// A target, the place that lights up for it, and whether it takes this.
 const Goal = struct { to: Target, at: Area, fits: bool = true };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce };
+pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain };
 pub const Mods = struct { shift: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -234,7 +254,7 @@ tab: Tab = .clip,
 /// The device view shows the master instead of the open track.
 master: bool = false,
 /// What Delete, Duplicate and Rename are about.
-focus: union(enum) { clip, track, device: u32, notes, bounce } = .clip,
+focus: union(enum) { clip, track, device: u32, notes, lane, bounce } = .clip,
 typing: union(enum) { none, search, track: usize, clip: Session.Spot, bounce } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
@@ -261,7 +281,8 @@ device_end: i32 = 0,
 patch_x: i32 = 0,
 sight: clip.Sight = .{},
 roll: notes.State = .{},
-curve: wheels.State = .{},
+curve: editor.State = .{},
+auto: Automation = .{},
 /// A copy of a clip, for Paste. Without one, Paste is about notes.
 shelf: ?*Session.Slot = null,
 /// The computer's keys play notes.
@@ -313,6 +334,7 @@ pub fn reset(ui: *Ui) void {
     // Another project can reuse the numbers of the last one's clips.
     ui.work.known = null;
     ui.sight = .{};
+    ui.auto.forget();
     ui.map = .{};
     ui.exports.known = null;
 }
@@ -412,10 +434,13 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
 pub fn mark(ui: *Ui, s: *Session) void {
     // Once the export is out of sight, the keys are about the grid again.
     if (ui.focus == .bounce and !ui.exporting()) ui.focus = .clip;
+    if (ui.focus == .lane and !Automation.inSight(ui, s)) ui.focus = .clip;
     s.remote.prune(s);
+    s.prune();
     // Cables decide which lanes are heard.
     s.arm();
-    s.history.mark(s) catch |e| ui.say(e);
+    // What is written in one go comes back in one go.
+    if (!s.hands.writing()) s.history.mark(s) catch |e| ui.say(e);
 }
 /// Opens a track, or the master.
 pub fn select(ui: *Ui, s: *Session, i: usize) void {
@@ -546,13 +571,16 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             _ = to.poked.fetchOr(@as(u32, 1) << @intCast(m.pad), .monotonic);
         },
         .knob => |k| if (s.patch.find(k.id)) |m| {
-            const p = &Module.describe(m.kind).params[k.index];
-            if (twice) return m.set(k.index, p.initial);
-            ui.turn(.{ .setting = k }, style.share(p, m.get(k.index)), x, y, 180);
+            ui.turn(.{ .setting = k }, m.shareAt(k.index, m.heard(k.index)), x, y, 180);
+            Automation.touch(ui, s, knobOf(k));
+            if (twice) ui.dial(s, m.shareAt(k.index, @floatFromInt(m.about.params[k.index].initial)));
         },
         .choice => |c| if (s.patch.find(c.setting.id)) |m| {
-            const n: i32 = @intCast(Module.describe(m.kind).params[c.setting.index].labels.?.len);
-            m.set(c.setting.index, @mod(m.get(c.setting.index) + c.by, n));
+            const n: i32 = @intCast(m.about.params[c.setting.index].labels.?.len);
+            const k = knobOf(c.setting);
+            Hands.pick(s, k, @mod(m.nearest(k.index) + c.by, n));
+            ui.owns(s, k);
+            Automation.touch(ui, s, k);
             s.balance();
         },
         .pad => |p| if (s.patch.find(p.id)) |m| {
@@ -610,9 +638,9 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (twice) ui.visit(s, .rack) else ui.carry(.{ .module = q.id }, x, y);
         },
         .fader => |id| if (s.patch.find(id)) |m| {
-            const p = &Module.describe(m.kind).params[0];
-            if (twice) return m.set(0, p.initial);
-            ui.turn(.{ .fader = id }, grid.height(p, m.get(0)), x, y, @floatFromInt(grid.way(ui)));
+            ui.turn(.{ .fader = id }, m.shareAt(0, m.heard(0)), x, y, @floatFromInt(grid.way(ui)));
+            Automation.touch(ui, s, .{ .id = id });
+            if (twice) ui.dial(s, m.shareAt(0, @floatFromInt(m.about.params[0].initial)));
         },
 
         .new_clip, .open_sound => ui.fill(s, s.open),
@@ -638,7 +666,13 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             const k = clip.scale(ui, s);
             ui.drag = .{ .length = k };
         },
-        .roll => ui.unroll(s, !ui.roll.on),
+        // From the automation it leads to the notes, or to the sound.
+        .roll => if (!ui.auto.on) {
+            if (s.slot() != null) ui.unroll(s, !ui.roll.on);
+        } else {
+            ui.automate(s, false);
+            if (s.slot() != null) ui.unroll(s, true);
+        },
         .lane_of => |i| {
             s.pickLane(i);
             notes.center(ui, s);
@@ -663,9 +697,42 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             notes.press(ui, s, y);
         },
         .shows => |by| wheels.next(ui, s, by),
-        .curve => wheels.touch(ui, s, x, y, even),
-        .corner => |i| wheels.grab(ui, s, i, x, y, even),
-        .wipe => wheels.wipe(ui, s),
+        .curve => editor.touch(ui, s, x, y, even),
+        .corner => |i| editor.grab(ui, s, i, x, y, even),
+        .wipe => editor.wipe(ui, s),
+        .automate => ui.automate(s, !ui.auto.on),
+        .tool => |tool| ui.pickTool(tool),
+        .flex => |i| editor.flex(ui, s, i, x, y, even),
+        .start => {
+            ui.focus = .lane;
+            if (twice) return Automation.resetStart(ui, s);
+            const share = Automation.start(ui, s);
+            Automation.setStart(ui, s, share);
+            ui.turn(.start, share, x, y, 180);
+        },
+        .ride => |what| {
+            ui.focus = .lane;
+            if (what == .wheel) s.pickLane(what.wheel.lane);
+            Automation.choose(ui, s, what);
+        },
+        .unride => |what| {
+            ui.focus = .lane;
+            editor.remove(s, what);
+        },
+        .unfold => |f| {
+            ui.focus = .lane;
+            Automation.unfold(ui, f);
+        },
+        .rides_of => |by| {
+            ui.focus = .lane;
+            Automation.nextTrack(ui, s, by);
+        },
+        .mode => |mode| {
+            ui.focus = .lane;
+            Automation.setMode(ui, s, s.open.strip, mode);
+        },
+        .next_mode => |i| ui.nextMode(s, i),
+        .regain => Hands.yield(s),
         .warp => |by| clip.nextWarp(s, by),
         .tempo_times => |t| if (s.sound()) |c| clip.set(s, .tempo, @intCast(if (t == .half) c.tempo / 2 else c.tempo * 2)),
         .turn_clip => |what| clip.flip(s, what),
@@ -705,6 +772,37 @@ pub fn follow(ui: *Ui, s: *Session) void {
 fn turn(ui: *Ui, what: @FieldType(@FieldType(Drag, "knob"), "what"), value: f32, x: i32, y: i32, way: f32) void {
     ui.drag = .{ .knob = .{ .what = what, .value = value, .x = x, .y = y, .way = way } };
 }
+pub fn knobOf(x: Setting) Hands.Knob {
+    return .{ .id = x.id, .index = @intCast(x.index) };
+}
+/// The knob of a module that the mouse holds, if it does.
+fn inHand(ui: *const Ui) ?Hands.Knob {
+    if (ui.drag != .knob) return null;
+    return switch (ui.drag.knob.what) {
+        .setting => |x| knobOf(x),
+        .fader => |id| .{ .id = id, .index = 0 },
+        else => null,
+    };
+}
+/// Brings the knob that the mouse holds to a share of its way.
+fn dial(ui: *Ui, s: *Session, share: f32) void {
+    const k = ui.inHand().?;
+    Hands.hold(s, k, null);
+    ui.drag.knob.held = true;
+    ui.drag.knob.value = share;
+    Hands.turn(s, k, share);
+    ui.owns(s, k);
+    Automation.touch(ui, s, k);
+}
+/// Tells whose word counts now.
+fn owns(ui: *Ui, s: *const Session, k: Hands.Knob) void {
+    const m = s.patch.find(k.id) orelse return;
+    if (m.wanted(k.index) and m.led(k.index) == null and !s.hands.writes(k)) ui.status = "This is yours now, until its clip starts again. RESUME gives it back to the clip.";
+}
+/// The mouse does not hold a knob any more.
+fn unhand(ui: *Ui, s: *Session) void {
+    if (ui.inHand()) |k| if (ui.drag.knob.held) Hands.leave(s, k);
+}
 /// Up and right both turn a knob clockwise.
 pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     switch (ui.drag) {
@@ -712,18 +810,25 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .knob => |*k| {
             const way = k.way * @as(f32, if (ui.fine) 10 else 1);
             const dx = if (k.what == .fader) 0 else x - k.x;
-            k.value = std.math.clamp(k.value + @as(f32, @floatFromInt(dx - (y - k.y))) / way, 0, 1);
+            const by = @as(f32, @floatFromInt(dx - (y - k.y))) / way;
             k.x = x;
             k.y = y;
+            if (ui.inHand()) |w| if (s.patch.find(w.id)) |m| {
+                if (by == 0) return;
+                // A clip may have moved it since the mouse went down.
+                if (!k.held) k.value = m.shareAt(w.index, m.heard(w.index));
+                return ui.dial(s, std.math.clamp(k.value + by, 0, 1));
+            };
+            k.value = std.math.clamp(k.value + by, 0, 1);
             switch (k.what) {
                 .tempo => s.engine.tempo.store(@intFromFloat(@round(slowest + k.value * (fastest - slowest))), .monotonic),
-                .setting => |w| if (s.patch.find(w.id)) |m| m.set(w.index, style.valueAt(&Module.describe(m.kind).params[w.index], k.value)),
-                .fader => |id| if (s.patch.find(id)) |m| m.set(0, grid.levelAt(&Module.describe(m.kind).params[0], k.value)),
+                .setting, .fader => {},
                 .clip => |h| clip.set(s, h, style.valueAt(clip.handles.getPtrConst(h), k.value)),
                 .offset => |w| if (ui.midi) |m| m.shift(w.side, w.index, @intFromFloat(@round(Midi.offsets[0] + k.value * (Midi.offsets[1] - Midi.offsets[0])))),
                 .bound => |b| if (s.remote.find(b.to)) |l| {
                     (if (b.high) &l.high else &l.low).* = k.value;
                 },
+                .start => Automation.setStart(ui, s, k.value),
             }
         },
         .carry => |*c| {
@@ -757,12 +862,13 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             d.y = y;
         },
         .notes => notes.move(ui, s, x, y),
-        .curve => wheels.move(ui, s, x, y),
+        .curve => editor.move(ui, s, x, y),
         .piano => notes.press(ui, s, y),
         .slip => |d| clip.slip(s, d.from - @as(i64, @intFromFloat(@as(f64, @floatFromInt(x - d.x)) * clip.framesPer(ui, s) * @as(f64, if (s.sound() != null and s.sound().?.reverse) -1 else 1)))),
     }
 }
 pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
+    ui.unhand(s);
     const was = ui.drag;
     ui.drag = .none;
     switch (was) {
@@ -777,7 +883,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
             if (ui.aim(s, c.what, x, y)) |goal| ui.say(ui.deliver(s, c.what, goal.to));
         } else if (c.what == .pick and c.what.pick == .file) ui.listen(s, c.what.pick.file.path),
         .notes => |g| notes.drop(ui, s, g.how),
-        .curve => |g| wheels.drop(ui, s, &g),
+        .curve => |g| editor.drop(ui, s, &g),
         .piano => notes.letGo(ui, s),
         .knob => |k| if (k.what == .offset) if (ui.midi) |m| m.save(),
         else => {},
@@ -787,13 +893,41 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
 /// The mouse holds nothing any more, whatever it did.
 fn empty(ui: *Ui, s: *Session) void {
     notes.letGo(ui, s);
+    ui.unhand(s);
     ui.drag = .none;
 }
-/// Shows the piano roll, which likes some room, or all four lanes.
+/// The piano roll and the automation like some room.
+fn spread(ui: *Ui) void {
+    const on = ui.roll.on or ui.auto.on;
+    if (on and ui.tall.get(.clip) == least_detail) ui.tall.set(.clip, 360) else if (!on and ui.tall.get(.clip) == 360) ui.tall.set(.clip, least_detail);
+}
+/// Shows what moves with the open clip, or what was there before.
+pub fn automate(ui: *Ui, s: *Session, on: bool) void {
+    ui.auto.on = on;
+    ui.spread();
+    ui.focus = if (on) .lane else if (clip.rolls(ui, s)) .notes else .clip;
+    if (on) Automation.enter(ui, s);
+    if (ui.view == .grid) grid.reveal(ui, s);
+}
+fn pickTool(ui: *Ui, tool: editor.Tool) void {
+    ui.focus = .lane;
+    ui.auto.tool = tool;
+    ui.status = switch (tool) {
+        .step => "STEP: draw in steps of the grid.",
+        .line => "LINE: draw a straight line. Its middle can be bent, and a double click there makes it straight.",
+        .curve => "CURVE: draw a line that begins slowly on its way up and ends slowly on its way down.",
+        .free => "FREE: draw whatever you like.",
+    };
+}
+fn nextMode(ui: *Ui, s: *Session, i: usize) void {
+    const all = std.enums.values(Hands.Mode);
+    Automation.setMode(ui, s, i, all[(@as(usize, @backingInt(s.strips.items[i].mode)) + 1) % all.len]);
+}
+/// Shows the piano roll, or all four lanes.
 pub fn unroll(ui: *Ui, s: *Session, on: bool) void {
     ui.roll.on = on;
     ui.focus = if (on) .notes else .clip;
-    if (on and ui.tall.get(.clip) == least_detail) ui.tall.set(.clip, 360) else if (!on and ui.tall.get(.clip) == 360) ui.tall.set(.clip, least_detail);
+    ui.spread();
     notes.center(ui, s);
     if (ui.view == .grid) grid.reveal(ui, s);
 }
@@ -1081,6 +1215,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         s.scribe.began = null;
         wheels.reveal(ui, s, w);
     }
+    if (ui.write(s)) changed = true;
     if (ui.midi) |m| {
         if (m.stale.load(.acquire)) m.scan();
         if (m.news) {
@@ -1112,6 +1247,15 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         ui.status = "The disk took no more of the recording. It is only here until the project is closed.";
     }
     return changed;
+}
+/// What is turned goes on into the clips. Controls of devices are let go of when
+/// they rest, right before the history keeps what they did.
+fn write(ui: *Ui, s: *Session) bool {
+    const wrote = s.hands.writing();
+    const rested = Hands.loosen(s, Midi.now() -| @as(u64, @intFromFloat(0.45 * Midi.second())));
+    const more = Hands.follow(s);
+    if (wrote and !s.hands.writing() and ui.drag == .none) ui.mark(s);
+    return rested or more or wrote;
 }
 /// Files from the Finder.
 pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) void {
@@ -1168,7 +1312,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         if (ui.view == .rack) rack.scroll(ui, s, dx, dy) else grid.wheel(ui, s, x, y, dx, dy);
     } else if (a.detail.has(x, y)) {
         switch (ui.tab) {
-            .clip => clip.wheel(ui, s, dx, dy),
+            .clip => if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
             .devices => devices.scroll(ui, s, if (@abs(dx) > @abs(dy)) dx else dy),
             .midi => ui.ports.under += dy,
             .bounce => ui.exports.under += dy,
@@ -1177,7 +1321,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     // What the mouse holds comes along.
     switch (ui.drag) {
         .notes => |g| notes.move(ui, s, g.to_x, g.to_y),
-        .curve => |g| wheels.move(ui, s, g.to_x, g.to_y),
+        .curve => |g| editor.move(ui, s, g.to_x, g.to_y),
         else => {},
     }
 }
@@ -1203,7 +1347,7 @@ fn finish(ui: *Ui, s: *Session, keep: bool) void {
     }
 }
 /// A key while something is typed. The others wait.
-fn write(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
+fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
     switch (ch) {
         '\r', '\t', 3 => return ui.finish(s, true),
         0x1b => {
@@ -1236,7 +1380,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     ui.status = "";
     defer ui.mark(s);
     if (ui.typing != .none) {
-        ui.write(s, ch, mods.text);
+        ui.letter(s, ch, mods.text);
         return true;
     }
     if (ui.keys.on and ui.play(s, ch)) return true;
@@ -1251,8 +1395,14 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         'r', 'R' => ui.say(s.record()),
         'n', 'N' => s.newSeed(),
         'm', 'M' => ui.perform(s, .keyboard),
-        '[' => s.nextStyle(-1),
-        ']' => s.nextStyle(1),
+        'a', 'A' => ui.perform(s, .automation),
+        '[', ']' => {
+            const by: i32 = if (ch == '[') -1 else 1;
+            if (ui.focus == .lane) Automation.next(ui, s, by) else s.nextStyle(by);
+        },
+        '{', '}' => if (ui.focus == .lane) Automation.leap(ui, s, if (ch == '{') -1 else 1) else return false,
+        '1'...'4' => if (ui.focus == .lane) ui.pickTool(@fromBackingInt(@intCast(ch - '1'))) else return false,
+        't', 'T' => if (ui.focus == .lane) ui.nextMode(s, s.open.strip) else return false,
         0x7f, 0xf728 => ui.perform(s, .delete),
         0x1b => {
             ui.empty(s);
@@ -1266,6 +1416,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
                 return true;
             };
             notes.none(s);
+            if (ui.focus == .lane) return ui.closed(s);
             if (ui.focus == .notes) ui.focus = .clip;
         },
         0xf700, 0xf701 => ui.arrow(s, 0, if (ch == 0xf700) -1 else 1, mods.shift),
@@ -1274,10 +1425,15 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     }
     return true;
 }
-/// In the piano roll the arrows move notes, with Shift by octaves. In the grid
-/// they go to another place.
+fn closed(ui: *Ui, s: *Session) bool {
+    ui.automate(s, false);
+    return true;
+}
+/// In the piano roll the arrows move notes, with Shift by octaves, and in the
+/// automation corners. In the grid they go to another place.
 fn arrow(ui: *Ui, s: *Session, right: i32, below: i32, far: bool) void {
     if (ui.exporting()) return Exports.walk(ui, s, right, below);
+    if (ui.focus == .lane and Automation.inSight(ui, s)) return Automation.nudge(ui, s, right, -below, far);
     if (ui.focus != .notes or !clip.rolls(ui, s)) return ui.step(s, right, below);
     notes.nudge(ui, s, right, if (far) -12 * below else -below);
 }
@@ -1349,7 +1505,12 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .cut, .copy => switch (ui.focus) {
             .notes => if (notes.copy(ui, s)) {
                 ui.shelve(s, null);
+                ui.auto.shelf_count = 0;
                 if (what == .cut) notes.erase(s);
+            },
+            .lane => if (Automation.copy(ui, s)) {
+                ui.shelve(s, null);
+                if (what == .cut) editor.wipe(ui, s);
             },
             .clip => if (s.at(s.open)) |c| {
                 ui.shelve(s, s.twin(c) catch |e| return ui.say(e));
@@ -1361,6 +1522,13 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             ui.say(s.putClip(s.open, c));
             ui.master = false;
             ui.focus = .clip;
+        } else if (ui.auto.shelf_count > 0) {
+            if (!Automation.inSight(ui, s)) {
+                ui.status = "This is a lane. AUTOMATE, above an open clip, shows where it can go.";
+                return;
+            }
+            ui.focus = .lane;
+            Automation.paste(ui, s);
         } else if (clip.rolls(ui, s)) {
             ui.focus = .notes;
             notes.paste(ui, s);
@@ -1374,13 +1542,14 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             .clip => ui.say(s.copyClip()),
             .track => if (ui.master) ui.say(error.NoCopy) else ui.say(Project.copyTrack(alloc, s, s.open.strip)),
             .device => |id| ui.say(ui.copyDevice(s, id)),
-            .bounce => ui.say(error.NoCopy),
+            .bounce, .lane => ui.say(error.NoCopy),
         },
         .delete => if (ui.map.on) {
             // Nothing on the screen goes by accident.
             if (!Map.unlink(ui, s)) ui.status = "Choose something that has a control, and Delete takes it away.";
         } else switch (ui.focus) {
             .notes => notes.erase(s),
+            .lane => Automation.erase(ui, s),
             .clip => s.removeClip(),
             .track => if (!ui.master) ui.say(ui.removeTrack(s, s.open.strip)),
             .device => |id| {
@@ -1392,7 +1561,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .rename => if (ui.exporting()) {
             ui.typing = .bounce;
             ui.text = s.bounce.name;
-        } else if ((ui.focus == .clip or ui.focus == .notes) and s.at(s.open) != null) {
+        } else if ((ui.focus == .clip or ui.focus == .notes or ui.focus == .lane) and s.at(s.open) != null) {
             ui.typing = .{ .clip = s.open };
             ui.text = s.at(s.open).?.name;
         } else if (!ui.master) {
@@ -1431,6 +1600,18 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             Map.flip(ui);
         },
         .follow => ui.follow(s),
+        .automation => {
+            const on = !Automation.inSight(ui, s);
+            ui.low = true;
+            ui.tab = .clip;
+            ui.master = false;
+            ui.automate(s, on);
+            if (on and s.at(s.open) == null) ui.status = "Open a clip first. What is automated belongs to it.";
+        },
+        .regain => {
+            if (!Hands.stubborn(s)) ui.status = "The clips move all of their knobs already.";
+            Hands.yield(s);
+        },
         .bounce => {
             ui.low = true;
             ui.tab = .bounce;
@@ -1503,6 +1684,8 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     ui.button(618, 9, 70, "MIDI ", if (ui.midi == null) style.edge else style.dim, shown, .midi);
     for (std.enums.values(Midi.Side), [_]i32{ 17, 27 }) |side, y| Ports.dot(g, 679, y, Ports.lit(ui, side), if (shown) style.back else style.teal);
     ui.button(694, 9, 56, "MAP", style.audio, ui.map.on, .map);
+    // Somebody has turned what a clip would move.
+    if (ui.map.on or Hands.stubborn(s)) ui.button(758, 9, 74, "RESUME", style.cv, false, .regain);
     ui.button(g.w - 144, 9, 66, "GRID", style.bright, ui.view == .grid, .{ .view = .grid });
     ui.button(g.w - 74, 9, 66, "RACK", style.bright, ui.view == .rack, .{ .view = .rack });
     g.rect(0, top_h - 1, g.w, 1, style.edge);
@@ -1567,7 +1750,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .tab = .bounce });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         const st = &n.clip.settings;
         break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });
@@ -1616,6 +1799,7 @@ test {
     _ = @import("ui/tests.zig");
     _ = @import("ui/map_tests.zig");
     _ = @import("ui/wheels_tests.zig");
+    _ = @import("ui/automation_tests.zig");
     _ = @import("ui/files.zig");
     _ = @import("ui/bounce_tests.zig");
     _ = style;

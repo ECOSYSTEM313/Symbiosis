@@ -79,15 +79,15 @@ fn settings(m: *const Module, tempo: f64, push: f32) Synth.Params {
             return raw(x, id) * 0.01;
         }
         fn pick(x: *const Module, comptime E: type, id: Id) E {
-            return @fromBackingInt(@intCast(x.get(@backingInt(id))));
+            return @fromBackingInt(@intCast(x.nearest(@backingInt(id))));
         }
     };
-    const sync = m.get(@backingInt(Id.sync));
+    const sync = m.nearest(@backingInt(Id.sync));
     return .{
         .rate = if (sync == 0) get.raw(m, .rate) * 0.01 else tempo / 60 / synth.lfo.divisions[@intCast(sync - 1)],
         .shape = get.pick(m, Synth.Shape, .wave),
         .vibrato = @min(1, get.part(m, .vibrato) + push * get.part(m, .shake)),
-        .range = @intCast(m.get(@backingInt(Id.range))),
+        .range = @intCast(m.nearest(@backingInt(Id.range))),
         .tune = get.raw(m, .tune) / 1200,
         .width = get.part(m, .width),
         .width_from = get.pick(m, Synth.Source, .width_from),
@@ -101,7 +101,7 @@ fn settings(m: *const Module, tempo: f64, push: f32) Synth.Params {
         .envelope = get.part(m, .envelope),
         .wobble = get.part(m, .wobble),
         .keys = get.part(m, .keys),
-        .gated = m.get(@backingInt(Id.vca)) == 1,
+        .gated = m.nearest(@backingInt(Id.vca)) == 1,
         .trigger = get.pick(m, Synth.Trigger, .trigger),
         .attack = get.raw(m, .attack) * 1e-4,
         .decay = get.raw(m, .decay) * 1e-4,
@@ -130,7 +130,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             else => {},
         };
         const moved = m.follow(ctx.frames);
-        const sync = m.get(@backingInt(Id.sync));
+        const sync = m.nearest(@backingInt(Id.sync));
         if (moved or sync > 0 or x.pushed) x.voice.set(&settings(m, ctx.tempo, x.lever[1]));
         x.pushed = false;
         // In time with the song, its LFO is where the song is.

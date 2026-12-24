@@ -10,6 +10,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments such as a circuit model of the SH-101
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Audio tracks** that follow the tempo, and that record from other tracks or from outside
+- **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **32 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3
 - **Export** of scenes, clips or a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -29,7 +30,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | --- | --- |
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
-| Below | The open **clip**, the **devices** of the open track, the **MIDI** devices, or the **export** |
+| Below | The open **clip** and what moves with it, the **devices** of the open track, the **MIDI** devices, or the **export** |
 | Top | Play, record, the tempo and whose clock it follows, the lane that you play into, and the map mode. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
@@ -47,7 +48,7 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 - **▶** on a clip launches it on the next bar, **▶** in the Master column launches a whole row, and **■** ends a track.
 - Double-click an empty place for a new clip. Drag a clip to move it, and hold **Option** to copy it.
 - The arrows walk through the grid. Double-click the head of a track to see its modules in the rack.
-- In the mixer, the number switches a track off, **S** plays it alone, **A** to **D** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer.
+- In the mixer, the number switches a track off, **S** plays it alone, **A** to **D** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer. **READ** is about [automation](#automation).
 - There are up to 16 tracks, returns included, with 16 clips each.
 
 ### Keys
@@ -59,7 +60,9 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 | **R**, **N**, **[ ]** | Record. A new seed for the sequencer. Another style |
 | **M** or **⌘K** | Play notes on the computer's keys, from **A** to **;**. **Z** and **X** change the octave, **C** and **V** how hard they are hit |
 | **⌘Z**, **⇧⌘Z** | Undo and redo |
-| **⌘X**, **⌘C**, **⌘V** | Clips, and notes in the piano roll |
+| **A** or **⌘4** | The automation of the open clip. There, **1** to **4** choose a tool, **[ ]** another knob, **{ }** another device and **T** the mode. The arrows go along the lane and set corners, with **Shift** in larger steps |
+| **⇧⌘A** | All knobs go back to their clips |
+| **⌘X**, **⌘C**, **⌘V** | Clips, notes in the piano roll, and lanes in the automation |
 | **⌘D**, **⌘R**, **Delete** | Duplicate, rename or delete what you touched last: a clip, a track, a device or notes |
 | **⌘T**, **⇧⌘T**, **⌥⌘T**, **⇧⌘M** | A new audio track, MIDI track, return or clip |
 | **⌘F** | Search the browser |
@@ -79,7 +82,7 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 
 **NOTES** opens the piano roll. Double-click to write or delete a note, drag to move it, drag its end to change its length, and drag its line at the bottom for its velocity. Drag a frame or hold **Shift** to mark several. The arrows move marked notes, with **Shift** by octaves. On the drum lane, the keys show what is on the pads.
 
-**← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve.
+**← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve. **AUTOMATE** shows the same curves with more room and more tools.
 
 ## Audio clips
 
@@ -105,6 +108,45 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 Recordings are 32-bit WAV files in `~/Music/Symbiosis/Recordings`, up to twelve minutes long. They lie on the beat, because everything that comes late is made up for.
 
 **From outside** means the audio input chosen in the Sound settings of your Mac, and its first four channels. macOS asks whether Symbiosis may listen when you choose an input for the first time. That only works in `Symbiosis.app`, not from the command line. **MONITOR** lets you hear the input: never, always, or while the track is armed. Use headphones, or it may howl.
+
+## Automation
+
+![The automation view: the cutoff of the SH-101 rises with its clip and falls back in steps. The list at the left shows what else moves](src/app/assets/automation.png)
+
+A clip can move everything that turns: the knobs of instruments, effects, plug-ins and rack modules, levels, pans, sends and mutes, and the wheels of a keyboard. **AUTOMATE** above the clip shows that, one lane at a time. A lane belongs to its clip and goes round with it.
+
+The list at the left begins with what moves already. Below that are the mixer and the devices of the track, with all of their knobs. The arrows lead to the other tracks, the returns and the master. Whatever you turn anywhere on the screen comes into sight here.
+
+| Tool | What it draws |
+| --- | --- |
+| **STEP** | One value for each step of the grid |
+| **LINE** | A straight line from where you press to where you let go |
+| **CURVE** | The same, but it begins or ends slowly |
+| **FREE** | Whatever your hand does |
+
+- **Corners:** double-click to set one or to take it away, and drag it to move it. Drag the ring in the middle of a line to bend the line, and double-click it to make the line straight.
+- **GRID** goes from 1/32 to whole bars, or off. **Shift** draws freely, and **Option** draws a straight line with every tool.
+- **START** is the value at the beginning. Drag it like a knob, or double-click it for the value of the knob itself.
+- What has only a few positions, such as the shape of an LFO, goes in steps.
+- **CLEAR** takes the lane away. A copied lane can go to any other knob, and into any other clip.
+
+### While the song plays
+
+The four buttons above the list say what the clips of a track do with the knobs, and so does the button in the mixer.
+
+| Mode | |
+| --- | --- |
+| **READ** | The knobs follow the clips |
+| **TOUCH** | What you turn goes into the clip, as long as you hold it |
+| **LATCH** | What you turn goes into the clip. When you let go, it stays where you left it until the clip or the song ends |
+| **OFF** | The knobs stay where you put them, and the lanes wait |
+
+- A dot beside a knob is yellow if a clip moves it, red while you write, and grey if you have taken it over.
+- In **READ**, your hand is stronger than the clip until the clip starts again. **RESUME** at the top gives all knobs back at once.
+- The knob itself does not change. If no clip moves it any more, it goes back to where you had put it.
+- Only the corners of what you turn are kept, so it is easy to change afterwards.
+- The knobs of a MIDI device write as well. They count as let go once they rest for half a second.
+- A clip that moves to another track moves the same devices there, and the mixer of that track.
 
 ## Instruments
 
@@ -294,11 +336,12 @@ Everybody records at the same time. Each track writes into the clip that it play
 - The list at the left shows the whole map. At its end are commands that have no button, such as going through the grid and launching the clip there. **×** or **Delete** takes a control away.
 - Click an entry of the list to set it up. **MIN** and **MAX** are the ends of the way, and a control turns the other way round if **MIN** is the larger one. The button beside them says how the control works: a **KNOB** or **ENDLESS**, a **SWITCH**, or only as long as you **HOLD** it. Symbiosis usually recognises endless knobs by itself.
 - **TAKEOVER**, above the list of devices, is for knobs that are not where the screen says. **JUMP** goes there at once, **PICK UP** waits until the knob comes past, and **SCALE** brings both together on the way.
+- The modes of the automation and **RESUME** can be mapped too, and so can every knob in its list.
 - A key that is mapped no longer plays. While a device is not there, the same knob or key of another one does its work.
 
 ## Export
 
-**EXPORT** in the lower part writes the song to sound files. A copy of the project plays for this as fast as the computer can, so you can play on and change things in the meantime. If you cancel, no files are left behind.
+**EXPORT** in the lower part writes the song to sound files. A copy of the project plays for this as fast as the computer can, so you can play on and change things in the meantime. What the clips automate also moves in the files. If you cancel, no files are left behind.
 
 | Choice | |
 | --- | --- |
@@ -329,7 +372,7 @@ The project keeps the choices, and MIDI devices can turn them and press the butt
 | `Symbiosis song.symbiosis` | Opens a project |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=scenes files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it. Instead of the devices it can show the `clip`, its `notes`, the `midi` devices or the `export` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it. Instead of the devices it can show the `clip`, its `notes` or its `automation`, the `midi` devices or the `export` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
@@ -349,11 +392,12 @@ The project keeps the choices, and MIDI devices can turn them and press the butt
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
 | [src/grain](src/grain) | Grain's voice engine |
-| [src/app](src/app) | The project and its files, recording, export, undo, audio and MIDI devices, the interface and the Mac window |
+| [src/app](src/app) | The project and its files, recording, automation, export, undo, audio and MIDI devices, the interface and the Mac window |
 
 - **A patch compiles to a plan.** Editing cables never touches what is playing. The main thread compiles a new plan and the audio thread changes over at its next block.
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample. A plug-in in a loop adds 64 frames.
-- **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Recordings, exports and MIDI out stay in time with what you hear.
+- **Clips move knobs block by block.** Before each block, the audio thread looks up where the lanes of the clips are, and the modules glide there. The setting itself stays as it was, so a lane leaves nothing behind when it goes.
+- **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Knobs behind them move as late as the sound. Recordings, exports and MIDI out stay in time with what you hear.
 - **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
 - **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed.
@@ -370,7 +414,9 @@ The project keeps the choices, and MIDI devices can turn them and press the butt
 
 ## Limits
 
-- There is no arrangement along a timeline, no track groups and no warp markers. Only the wheels, pedals and controllers of a MIDI clip can be automated, not the knobs. The song always starts from the beginning, unless it follows another device.
+- There is no arrangement along a timeline, no track groups and no warp markers. The song always starts from the beginning, unless it follows another device.
+- Automation belongs to clips, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
+- While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.
 - The song follows a MIDI clock, but neither Ableton Link nor MIDI time code. Its own tempo is a whole number, and so is that of an export.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.

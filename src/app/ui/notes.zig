@@ -22,7 +22,7 @@ pub const keys_w = 48;
 pub const row = 11;
 const beat = 4 * Track.ticks_per_step;
 /// What notes stick to, in ticks. The last one lets them go anywhere.
-const steps = [_]struct { []const u8, u32 }{ .{ "1/16", beat / 4 }, .{ "1/32", beat / 8 }, .{ "1/4", beat }, .{ "1/8", beat / 2 }, .{ "1/8 T", beat / 3 }, .{ "1/16 T", beat / 6 }, .{ "OFF", 1 } };
+const steps = [_]struct { []const u8, u32 }{ .{ "1/16", beat / 4 }, .{ "1/32", beat / 8 }, .{ "BAR", 4 * beat }, .{ "1/4", beat }, .{ "1/8", beat / 2 }, .{ "1/8 T", beat / 3 }, .{ "1/16 T", beat / 6 }, .{ "OFF", 1 } };
 const shortest = 15;
 
 pub const State = struct {
@@ -519,7 +519,7 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
         }
     } else if (ui.focus == .notes) g.fine(k.x(fl(n.at)), f.y * 2, 2, f.h * 2, style.cv);
     clip.drawHead(ui, s, f);
-    if (p.strip) |z| if (ui.curve.shows != null) wheels.draw(ui, s, c, z) else {
+    if (p.strip) |z| if (ui.curve.shows != null) wheels.draw(ui, s, c) else {
         ui.within(z);
         g.rect(z.x, z.y, z.w, z.h, style.deep);
         clip.lines(ui, s, z, stepOf(ui));

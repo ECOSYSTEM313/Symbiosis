@@ -176,7 +176,7 @@ pub const Limiter = struct {
     env: f32 = 0,
     const Low = struct { gain: f32, at: u32 };
     pub const info = Info{ .name = "Firmament", .what = "Limiter", .words = "ceiling maximizer loud", .env = "Reduce", .params = &.{
-        d.tenths("GAIN DB", 0, 360, 0), d.tenths("CEILING", -240, 0, -3), d.curved("RELEASE", 1, 3000, 100), d.choice("LOOK", &.{ "1.5 ms", "3 ms", "6 ms" }, 0),
+        d.tenths("GAIN DB", 0, 360, 0), d.tenths("CEILING", -240, 0, -3), d.curved("RELEASE", 1, 3000, 100), .{ .name = "LOOK", .max = 2, .initial = 0, .labels = &.{ "1.5 ms", "3 ms", "6 ms" }, .fixed = true },
     } };
     pub fn init(alloc: std.mem.Allocator, rate: f32) !Limiter {
         const most: usize = @intFromFloat(@ceil(rate * 0.006) + 2);

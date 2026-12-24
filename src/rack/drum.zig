@@ -60,8 +60,8 @@ pub const rack_params = blk: {
 
 fn refresh(d: *Drum, m: *const Module) void {
     var changed = false;
-    for (m.params, d.values[0..m.params.len]) |*p, *v| {
-        const now = p.load(.monotonic);
+    for (d.values[0..m.params.len], 0..) |*v, i| {
+        const now = m.nearest(i);
         changed = changed or now != v.*;
         v.* = now;
     }
@@ -133,7 +133,7 @@ const click = 0.8;
 /// A synth on its own. It plays every note that arrives, or those of one key,
 /// and also whenever its gate opens.
 pub fn process(d: *Drum, m: *Module, in: *const Inputs, from: usize, to: usize) void {
-    const key = m.get(m.params.len - 1);
+    const key = m.nearest(m.params.len - 1);
     if (from == 0) {
         if (d.awake) d.refresh(m);
         if (in.rewired) {
@@ -168,9 +168,9 @@ const Pad = struct {
     /// Adds a pad to `out` and returns its peak.
     fn sound(p: *Pad, m: *const Module, d: *Drum, i: usize, out: []Pair, fall: f32) f32 {
         var peak: f32 = 0;
-        const loud = @as(f32, @floatFromInt(m.get(level + i))) * 0.01;
+        const loud = m.heard(level + i) * 0.01;
         const trim = drums.trim(d.synth);
-        const pan = @as(f32, @floatFromInt(m.get(side + i))) * 0.01;
+        const pan = m.heard(side + i) * 0.01;
         for (out) |*x| {
             if (!d.awake) break;
             if (p.choked) {
@@ -227,12 +227,12 @@ pub const Kit = struct {
         for (in.pads, &k.state, 0..) |child, *p, i| {
             const c = child orelse continue;
             const d = c.state.drum;
-            const group = m.get(choke + i);
+            const group = m.nearest(choke + i);
             var peak: f32 = 0;
             var at = from;
             for (events[0..count]) |e| {
                 const mine = e.pad == i;
-                if (!mine and (group == 0 or !e.on or !d.awake or m.get(choke + e.pad) != group)) continue;
+                if (!mine and (group == 0 or !e.on or !d.awake or m.nearest(choke + e.pad) != group)) continue;
                 peak = @max(peak, p.sound(m, d, i, out[at..e.frame], fall));
                 at = e.frame;
                 if (!mine) {

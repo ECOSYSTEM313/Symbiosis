@@ -181,7 +181,7 @@ test "a click and a control belong together from then on" {
     // It goes the way of the fader.
     for ([_]u7{ 0, 40, 127 }) |v| {
         d.say(Desk.knobs, &.{ 0xb2, 21, v });
-        try equal(Ui.grid.levelAt(&Module.describe(.channel).params[0], @as(f32, @floatFromInt(v)) / 127), m.get(0));
+        try equal(@as(i32, @intFromFloat(@round(m.valueAt(0, @as(f32, @floatFromInt(v)) / 127)))), m.get(0));
     }
     try equal(125, m.get(0));
     try expect(s.engine.inbox.pop() == null);

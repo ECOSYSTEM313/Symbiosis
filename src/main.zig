@@ -21,7 +21,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|rack] [clip|notes|devices|midi|export] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|rack] [clip|notes|automation|devices|midi|export] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -196,7 +196,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     defer ui.deinit(s);
     var beat: f64 = 0;
     for (how) |x| if (!isProject(x)) {
-        if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.view = v else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
+        if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "automation")) ui.automate(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.view = v else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
             ui.screen.resize(try std.fmt.parseInt(i32, x[0..k], 10), try std.fmt.parseInt(i32, x[k + 1 ..], 10));
         } else beat = try std.fmt.parseFloat(f64, x);
     };
@@ -247,6 +247,7 @@ test {
     _ = @import("app/recorder_tests.zig");
     _ = @import("app/ears_tests.zig");
     _ = @import("app/scribe_tests.zig");
+    _ = @import("app/hands_tests.zig");
     _ = @import("rack/exchange.zig");
     _ = @import("rack/ring.zig");
     _ = @import("rack/sync.zig");
@@ -258,6 +259,7 @@ test {
     _ = @import("rack/tape_tests.zig");
     _ = @import("rack/vintage_tests.zig");
     _ = @import("rack/late_tests.zig");
+    _ = @import("rack/ride_tests.zig");
     _ = @import("rack/curves.zig");
     _ = @import("rack/wheel_tests.zig");
     _ = @import("rack/label.zig");

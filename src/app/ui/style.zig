@@ -86,20 +86,10 @@ pub fn colorOfSort(sort: Module.Plugin.Entry.Sort) u32 {
 
 /// Knobs that sweep evenly in their own scale.
 pub fn share(p: *const Module.Param, v: i32) f32 {
-    const f = scaleOf(p);
-    return (level(p, v) - f[0]) / (f[1] - f[0]);
-}
-fn level(p: *const Module.Param, v: i32) f32 {
-    const x: f32 = @floatFromInt(v);
-    return if (p.log) @log2(x) else x;
-}
-fn scaleOf(p: *const Module.Param) [2]f32 {
-    return .{ level(p, p.min), level(p, p.max) };
+    return Module.sweepOf(p, @floatFromInt(v));
 }
 pub fn valueAt(p: *const Module.Param, f: f32) i32 {
-    const k = scaleOf(p);
-    const x = k[0] + std.math.clamp(f, 0, 1) * (k[1] - k[0]);
-    return @intFromFloat(@round(if (p.log) @exp2(x) else x));
+    return @intFromFloat(@round(Module.sweepAt(p, f)));
 }
 /// A gain in percent as decibels.
 pub fn decibels(percent: i32, buf: []u8) []const u8 {

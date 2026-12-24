@@ -5,6 +5,7 @@ const Module = @import("module.zig");
 const Plugin = @import("plugin.zig");
 const Patch = @import("patch.zig");
 const Engine = @import("engine.zig");
+const Track = @import("track.zig");
 const Session = @import("../app/session.zig");
 const Project = @import("../app/project.zig");
 const Pair = sig.Pair;
@@ -162,6 +163,52 @@ test "a cable moves a parameter, and pulling it out puts the parameter back" {
     try equal(500, p.parameters[0].knob(try current(p, 0)));
     try expect(!p.watch(m));
 }
+test "a clip moves a parameter, more finely than a knob, and its end puts the parameter back" {
+    var r: Rig = undefined;
+    try r.init(&lowpass);
+    defer r.deinit();
+    const m = r.unit;
+    const p = m.state.plugin;
+    const t = (try r.patch.add(.track)).state.track;
+    try r.engine.publish(&r.patch);
+    m.set(knob, 500);
+    var buf: [1024]Pair = undefined;
+    r.engine.render(&buf);
+    const c = try alloc.create(Track.Clip);
+    defer alloc.destroy(c);
+    c.* = .{ .id = 1, .sequencer = false };
+    const w = c.curves.place(.{ .id = m.id, .index = knob }, false).?;
+    try expect(c.curves.draw(w, 0, c.length(), 0, 0, 3839, Track.Curves.full));
+    t.queued.store(1, .release);
+    t.exchange.publish(c);
+    r.engine.playing.store(true, .release);
+    // Somebody waits for a knob of the window. This is none.
+    p.learn(5);
+    var last: f32 = 0;
+    for (0..20) |_| {
+        r.engine.render(&buf);
+        const there = try current(p, 0);
+        try expect(there > last);
+        try near(p.parameters[0].at(m.heard(knob) / Plugin.full), there, 0.001 * there);
+        last = there;
+        try expect(!p.watch(m) and m.get(knob) == 500 and p.learning != null);
+    }
+    p.learn(5);
+    // The hand takes it, and lets go again.
+    m.rides[knob].hand.store(.holds, .monotonic);
+    r.engine.render(&buf);
+    try equal(500, p.parameters[0].knob(try current(p, 0)));
+    try expect(!p.watch(m));
+    m.rides[knob].hand.store(.away, .monotonic);
+    r.engine.render(&buf);
+    try near(p.parameters[0].at(m.heard(knob) / Plugin.full), try current(p, 0), 1);
+    r.engine.playing.store(false, .release);
+    t.queued.store(0, .release);
+    t.exchange.publish(&Track.nothing);
+    r.engine.render(&buf);
+    try equal(500, p.parameters[0].knob(try current(p, 0)));
+    try expect(!p.watch(m) and m.get(knob) == 500);
+}
 extern fn AudioUnitGetParameter(u: Plugin.Unit.Handle, id: u32, scope: u32, element: u32, value: *f32) i32;
 extern fn AudioUnitSetParameter(u: Plugin.Unit.Handle, id: u32, scope: u32, element: u32, value: f32, offset: u32) i32;
 fn current(p: *const Plugin, i: usize) !f32 {
@@ -291,6 +338,9 @@ test "a plugin that is missing keeps its place, its cables and its state" {
         if (x.kind == .grain) break x;
     } else unreachable;
     try s.connect(.{ .from = source.id, .output = 0, .to = m.id, .input = 0 });
+    // A clip moves one of its knobs.
+    const c = s.at(s.open).?.curves();
+    try expect(c.set(c.place(.{ .id = m.id, .index = knob + 3 }, false).?, 0, 480, 4000) != null);
     const text = try Project.write(alloc, s);
     defer alloc.free(text);
     const t = try Project.read(alloc, 48000, text);
@@ -305,6 +355,8 @@ test "a plugin that is missing keeps its place, its cables and its state" {
     try std.testing.expectEqualStrings("\x00\xffanything", q.kept);
     try equal(aims, q.targets());
     try equal(640, n.get(knob + 3));
+    const kept = t.at(t.open).?.curves();
+    try equal(4000, kept.of(kept.lookup(.{ .id = n.id, .index = knob + 3 }).?)[0].value);
     try equal(s.patch.cables.items.len, t.patch.cables.items.len);
     // An effect lets the sound through meanwhile.
     var buf: [4096]Pair = undefined;

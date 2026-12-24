@@ -1,5 +1,6 @@
 //! A MIDI track. Its clip holds a pattern for the built-in sequencer, notes
-//! that were played by hand, how its wheels move, and a length of its own. Keys
+//! that were played by hand, how its wheels move and the knobs of the rack with
+//! them, and a length of its own. Keys
 //! and wheels of a MIDI device go through the same jacks and can be recorded
 //! into the clip.
 //! The audio thread owns everything here except where a comment says otherwise.
@@ -47,7 +48,7 @@ pub const Clip = struct {
     /// Notes played by hand, in order of their start.
     played: [max_played]Played = undefined,
     count: usize = 0,
-    /// The wheels, for all notes of a lane.
+    /// The wheels, for all notes of a lane, and the knobs of the rack.
     curves: Curves = .{},
     id: u32 = 1,
     /// Counts the changes that make the sequencer let go of its notes.
@@ -129,6 +130,8 @@ hears: [sig.ports]Atomic(u16) = @splat(.init(0xffff)),
 lane: Atomic(u8) = .init(0),
 tenth: Atomic(u8) = .init(0),
 recording: Atomic(bool) = .init(false),
+/// Set by the main thread: the knobs of the rack move with its clips.
+rides: Atomic(bool) = .init(true),
 /// Read by the main thread: the clip that plays and the tick where it began.
 current: Atomic(u32) = .init(nothing.id),
 began: Atomic(i64) = .init(0),
@@ -142,6 +145,8 @@ place: Clip.Place = undefined,
 cursor: usize = 0,
 voices: Pattern.Voices = .{},
 origin: i64 = 0,
+/// Its clip has begun in this block.
+anew: bool = false,
 /// The step that is due next, counted from the origin.
 next: i64 = 0,
 /// The pattern was replaced. Its notes end at the next step.
@@ -293,6 +298,7 @@ pub fn idle(t: *Track) void {
     if (t.exchange.waiting()) t.receive();
 }
 fn begin(t: *Track, origin: i64, position: f64) void {
+    t.anew = true;
     t.origin = origin;
     t.began.store(origin, .release);
     t.next = @intFromFloat(@floor((position - fl(origin) + epsilon) / ticks_per_step));
@@ -549,6 +555,8 @@ fn follow(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to
     var i: usize = 0;
     while (c.curves.from(i)) |curve| : (i += curve.len) {
         const w = curve[0].wheel;
+        // The plan moves the knobs of the rack.
+        if (w.knob) break;
         const x = &t.wheels[w.lane][w.code];
         t.moved[w.lane].set(w.code);
         if (fl(t.origin) + here + epsilon < x.until) continue;

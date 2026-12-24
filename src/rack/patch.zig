@@ -9,10 +9,14 @@
 //! Some effects and plug-ins look ahead, so their sound comes late. Whatever
 //! meets it further on is held back for as long, and then all is in time again.
 //! Only inside a loop nothing waits, for that would make the loop longer.
+//!
+//! The clips that play also move knobs, anywhere in the rack. That happens once
+//! in every block, and in time with what each module hears.
 const std = @import("std");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const Drum = @import("drum.zig");
+const Curves = @import("curves.zig");
 const Patch = @This();
 
 pub const Cable = struct { from: u32, output: u8, to: u32, input: u8 };
@@ -172,6 +176,9 @@ pub const Node = struct {
 pub const Group = struct { nodes: []Node, loop: bool };
 /// An audio track and what leads to it, which is so many frames behind the song.
 const Tap = struct { tape: *Module, edges: []Edge, late: u32 = 0 };
+/// A module whose knobs a clip can move, and how many frames what it hears is
+/// behind the song.
+const Seat = struct { module: *Module, late: u32 };
 pub const Plan = struct {
     arena: std.heap.ArenaAllocator,
     serial: u64 = 0,
@@ -179,6 +186,9 @@ pub const Plan = struct {
     outputs: []*Module = &.{},
     tracks: []*Module = &.{},
     taps: []Tap = &.{},
+    /// All tracks that play clips, and all modules. Both by their numbers.
+    players: []*Module = &.{},
+    seats: []Seat = &.{},
     lines: []*Line = &.{},
     /// How many frames the output is behind the song.
     late: u32 = 0,
@@ -197,7 +207,10 @@ pub const Plan = struct {
     /// Audio thread. Adds up to `sig.block` frames to `out`.
     pub fn run(p: *Plan, ctx: *const sig.Context, out: []sig.Pair) void {
         p.block += 1;
-        for (p.groups) |g| {
+        for (p.taps) |*x| x.tape.state.tape.look(ctx);
+        for (p.groups, 0..) |g, k| {
+            // The tracks come first, so it is known what they play in this block.
+            if (k == p.tracks.len) p.lead(ctx);
             // The rack runs what stands on its pads.
             if (g.nodes[0].module.parent != 0) continue;
             // Everything in a loop has as many voices as what enters it.
@@ -210,6 +223,8 @@ pub const Plan = struct {
             if (g.loop) {
                 for (0..ctx.frames) |i| for (g.nodes) |*n| p.step(n, ctx, i, i + 1);
             } else for (g.nodes) |*n| p.step(n, ctx, 0, ctx.frames);
+            // Another sound has begun in the middle of the block.
+            if (g.nodes[0].module.kind == .tape) if (g.nodes[0].module.state.tape.anew) p.ride(g.nodes[0].module, ctx, ctx.frames);
         }
         for (p.groups) |g| for (g.nodes) |n| if (n.module.parent == 0) n.module.finish(ctx.frames);
         for (p.taps) |*x| p.tap(x, ctx.frames);
@@ -234,14 +249,74 @@ pub const Plan = struct {
         t.level.store(@bitCast(peak), .monotonic);
         t.capture(all);
     }
+    /// The clips move their knobs, and those that none moves any more go back to
+    /// where the hand has put them.
+    fn lead(p: *Plan, ctx: *const sig.Context) void {
+        for (p.players) |m| p.ride(m, ctx, switch (m.state) {
+            .tape => |t| t.turn orelse ctx.frames,
+            else => ctx.frames,
+        });
+        for (p.seats) |*x| if (x.module.ridden) {
+            const at = ctx.position + (fl(ctx.frames - 1) - fl(x.late)) * ctx.increment + epsilon;
+            var left = false;
+            for (x.module.rides, 0..) |*r, i| {
+                // What is late keeps them until it hears the end of the clip.
+                const waits_on = r.block == p.block or ctx.playing and for (p.players) |m| {
+                    if (m.id == r.by) break at < reel(m).origin;
+                } else false;
+                if (waits_on) left = true else x.module.free(i);
+            }
+            x.module.ridden = left;
+        };
+    }
+    /// What the clip of a track does with the knobs up to a frame of this block.
+    /// A knob has to be there before the notes that begin together with it, so it
+    /// goes at once to where it is by then.
+    fn ride(p: *Plan, m: *Module, ctx: *const sig.Context, to: usize) void {
+        const t = reel(m);
+        defer switch (m.state) {
+            inline .track, .tape => |x| x.anew = false,
+            else => {},
+        };
+        if (!t.rides) return;
+        var i = t.curves.firstKnob();
+        while (t.curves.from(i)) |curve| : (i += curve.len) {
+            const knob = t.curves.knobOf(curve[0].wheel);
+            const x = p.seat(knob.id) orelse continue;
+            if (!x.module.moves(knob.index)) continue;
+            const r = &x.module.rides[knob.index];
+            // Nobody holds on to it any more.
+            if (t.anew) _ = r.hand.cmpxchgStrong(.was, .away, .monotonic, .monotonic);
+            const at = ctx.position + (fl(to) - 1 - fl(x.late)) * ctx.increment - t.origin + epsilon;
+            // Where the song stands still, so do the knobs. And what is late still
+            // hears what came before this clip.
+            if (!ctx.playing or at < 0 and x.module.led(knob.index) != null) {
+                r.block = p.block;
+                continue;
+            }
+            const local = if (t.loops) @mod(@max(0, at), t.long) else std.math.clamp(at, 0, t.long);
+            x.module.ride(knob.index, Curves.shareOf(Curves.at(curve, local)), p.block, m.id);
+        }
+    }
+    fn seat(p: *const Plan, id: u32) ?*Seat {
+        var lo: usize = 0;
+        var hi = p.seats.len;
+        while (lo < hi) {
+            const mid = (lo + hi) / 2;
+            if (p.seats[mid].module.id < id) lo = mid + 1 else hi = mid;
+        }
+        return if (lo < p.seats.len and p.seats[lo].module.id == id) &p.seats[lo] else null;
+    }
     /// Audio thread, once before the first `run`. A module can come back after
     /// it was away, and must not go on with what was happening then.
     pub fn enter(p: *Plan, before: ?*const Plan) void {
         if (before) |old| for (p.lines) |l| for (old.lines) |k| {
             if (std.meta.eql(l.cable, k.cable)) l.follow(k);
         };
+        if (before) |old| p.block = old.block;
         for (p.fresh) |m| {
             m.wiring = std.math.maxInt(u64);
+            for (0..m.rides.len) |i| m.free(i);
             switch (m.state) {
                 inline .track, .tape => |t| t.fresh = true,
                 else => {},
@@ -255,6 +330,8 @@ pub const Plan = struct {
             if (n.module.kind == .tape) n.module.state.tape.idle();
             n.module.level.store(0, .monotonic);
         };
+        p.block += 1;
+        p.lead(&.{ .rate = 1, .tempo = 0, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = 1 });
     }
     /// The voices of a module that reach something audible in this block. All
     /// of them if that cannot be told yet, for `now` is how far the plan got.
@@ -329,6 +406,23 @@ pub const Plan = struct {
         n.module.process(in, &own, from, to);
     }
 };
+
+/// What a track of either kind plays.
+const Reel = struct { curves: *const Curves, origin: f64, long: f64, loops: bool, rides: bool, anew: bool };
+fn reel(m: *const Module) Reel {
+    switch (m.state) {
+        inline .track, .tape => |t| {
+            const c = t.exchange.current();
+            return .{ .curves = &c.curves, .origin = @floatFromInt(t.origin), .long = @floatFromInt(c.length()), .loops = if (@hasField(@TypeOf(c.*), "loop")) c.loop else true, .rides = t.rides.load(.monotonic), .anew = t.anew };
+        },
+        else => unreachable,
+    }
+}
+/// Ticks. Larger than any rounding, much smaller than a frame.
+const epsilon = 0.000001;
+fn fl(v: anytype) f64 {
+    return @floatFromInt(v);
+}
 
 /// Tarjan's strongly connected components. They come out in reverse order of
 /// flow, and the walk also numbers the modules within each loop.
@@ -472,6 +566,7 @@ pub fn compile(p: *const Patch) !*Plan {
     plan.taps = taps.items;
     try hold(a, plan, groups);
     try arrange(a, groups);
+    try seatAll(a, plan, groups);
     for (items) |m| m.refs += 1;
     plan.groups = groups;
     return plan;
@@ -534,8 +629,34 @@ const Hold = struct {
 fn waits(e: *const Edge) bool {
     return !e.inside and e.from.out[e.output] != .notes;
 }
-/// Puts light modules as early as their cables allow. When an oscillator's turn
-/// comes, the envelopes that decide whether anyone hears it are known.
+/// Lists the modules by their numbers, for the clips that move their knobs.
+fn seatAll(a: std.mem.Allocator, plan: *Plan, groups: []const Group) !void {
+    var seats: std.ArrayList(Seat) = .empty;
+    var players: std.ArrayList(*Module) = .empty;
+    for (groups) |g| for (g.nodes) |n| {
+        try seats.append(a, .{ .module = n.module, .late = n.late });
+        if (n.module.kind == .track or n.module.kind == .tape) try players.append(a, n.module);
+    };
+    std.mem.sort(Seat, seats.items, {}, struct {
+        fn before(_: void, x: Seat, y: Seat) bool {
+            return x.module.id < y.module.id;
+        }
+    }.before);
+    std.mem.sort(*Module, players.items, {}, struct {
+        fn before(_: void, x: *Module, y: *Module) bool {
+            return x.id < y.id;
+        }
+    }.before);
+    plan.seats = seats.items;
+    plan.players = players.items;
+    // What stands on a pad hears the same as its rack.
+    for (plan.seats) |*x| if (x.module.parent != 0) if (plan.seat(x.module.parent)) |rack| {
+        x.late = rack.late;
+    };
+}
+/// Puts light modules as early as their cables allow, and the tracks before all
+/// others. When an oscillator's turn comes, the envelopes that decide whether
+/// anyone hears it are known.
 fn arrange(a: std.mem.Allocator, groups: []Group) !void {
     const Info = struct { group: usize, node: *Node };
     var info: std.AutoHashMapUnmanaged(*Module, Info) = .empty;
@@ -556,16 +677,17 @@ fn arrange(a: std.mem.Allocator, groups: []Group) !void {
     var order: usize = 0;
     for (sorted) |*out| {
         var best: ?usize = null;
+        var most: u8 = 0;
         for (groups, 0..) |g, i| {
             if (taken[i] or waiting[i] > 0) continue;
-            const light = for (g.nodes) |n| {
-                if (Module.heavy(n.module.kind)) break false;
-            } else true;
-            if (light) {
+            const heavy = for (g.nodes) |n| {
+                if (Module.heavy(n.module.kind)) break true;
+            } else false;
+            const early: u8 = if (g.nodes[0].module.kind == .track) 3 else if (heavy) 1 else 2;
+            if (early > most) {
+                most = early;
                 best = i;
-                break;
             }
-            if (best == null) best = i;
         }
         const i = best.?;
         taken[i] = true;

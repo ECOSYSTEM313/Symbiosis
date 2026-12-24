@@ -208,7 +208,7 @@ pub fn process(x: *Vintage, m: *Module, in: *const Module.Inputs, ctx: *const si
             // Without a cable there is nothing to close it.
             const follows = if (in.count[1] == 0) 0 else g[1].next(percent(m, 1), m.rate);
             const touch = if (in.count[2] == 0) 0 else g[2].next(percent(m, 2), m.rate);
-            const drive = g[3].next(0.3 * gains(@floatFromInt(m.get(3))), m.rate);
+            const drive = g[3].next(0.3 * gains(m.heard(3)), m.rate);
             const bias = all(level) * (all(1 - follows) + all(follows) * unit(first(in, 1, i))) * (all(1 - touch) + all(touch) * unit(first(in, 2, i)));
             const y = lanes(in, 0, i);
             give(m, 0, in.voices, i, small.amplify(y[0], bias, drive), small.amplify(y[1], bias, drive));
@@ -224,7 +224,7 @@ pub fn process(x: *Vintage, m: *Module, in: *const Module.Inputs, ctx: *const si
             }
         },
         .ring => |*g| for (from..to) |i| {
-            const drive = g[0].next(0.5 * gains(@floatFromInt(m.get(0))), m.rate);
+            const drive = g[0].next(0.5 * gains(m.heard(0)), m.rate);
             const leak = g[1].next(percent(m, 1), m.rate);
             const a = lanes(in, 0, i);
             const b = lanes(in, 1, i);
@@ -233,7 +233,7 @@ pub fn process(x: *Vintage, m: *Module, in: *const Module.Inputs, ctx: *const si
     }
 }
 fn percent(m: *const Module, i: usize) f32 {
-    return @as(f32, @floatFromInt(m.get(i))) * 0.01;
+    return m.heard(i) * 0.01;
 }
 fn unit(x: V) V {
     return @min(all(1), @max(all(0), x));
@@ -266,7 +266,7 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
     var mix: [5]f32 = @splat(0);
     switch (x.kind) {
         .cem3340 => {
-            setup = .{ .model = .curtis, .sub = @fromBackingInt(@intCast(m.get(10))), .age = s[11] / 100 };
+            setup = .{ .model = .curtis, .sub = @fromBackingInt(@intCast(m.nearest(10))), .age = s[11] / 100 };
             octaves = s[0];
             fm = s[3];
             wide = s[4..6].*;
@@ -276,7 +276,7 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
             mix[sub] = s[9];
         },
         .juno_dco => {
-            const feet = m.get(0);
+            const feet = m.nearest(0);
             setup = .{ .model = .juno, .clock = @floatFromInt(@as(u32, 1_000_000) << @intCast(feet)) };
             octaves = @floatFromInt(feet - 1);
             fm = s[3];
@@ -290,7 +290,7 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
             setup = .{ .model = .acid, .age = s[5] / 100 };
             octaves = s[1];
             fm = s[4];
-            mix[if (m.get(0) == 0) saw else pulse] = 100;
+            mix[if (m.nearest(0) == 0) saw else pulse] = 100;
         },
         .ms_vco => {
             setup = .{ .model = .ramp, .bend = s[9] * 0.009, .age = s[10] / 100 };
@@ -352,8 +352,8 @@ fn filter(x: *const Vintage, f: anytype, m: *Module, in: *const Module.Inputs, f
     const s = m.smooth;
     const k = knobs(x.kind);
     const drive = gains(s[k + 4]);
-    const late = Core == vcf.Sallen and m.get(1) == 1;
-    const mode: u8 = if (Core == vcf.Stages) @intCast(m.get(0)) else if (Core == vcf.Sallen) @intCast(m.get(0) + 2 * m.get(1)) else 0;
+    const late = Core == vcf.Sallen and m.nearest(1) == 1;
+    const mode: u8 = if (Core == vcf.Stages) @intCast(m.nearest(0)) else if (Core == vcf.Sallen) @intCast(m.nearest(0) + 2 * m.nearest(1)) else 0;
     const top: f32 = if (Core == vcf.Sallen) (if (late) Core.late_top else Core.top) else Core.top;
     // A full sound at the jack, in what the circuit counts in.
     const full: f32 = switch (Core) {
