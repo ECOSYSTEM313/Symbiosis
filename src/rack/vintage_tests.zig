@@ -86,6 +86,7 @@ test "a module sounds the same frame by frame, as in a loop, and in whole blocks
             };
             h.in.voices = voices;
             h.in.note_count = 0;
+            h.in.part_count = 0;
             h.in.rewired = false;
             h.in.asleep = 0;
             h.in.pads = &@splat(null);

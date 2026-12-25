@@ -384,6 +384,7 @@ pub const Plan = struct {
             in.asleep = if (in.voices == 1 and wanted != 0) 0 else ~wanted;
         }
         in.note_count = 0;
+        in.part_count = 0;
         in.count = @splat(0);
         for (n.edges) |e| {
             const have = e.from.out[e.output].count();
@@ -392,6 +393,7 @@ pub const Plan = struct {
             in.count[e.input] = @max(in.count[e.input], want);
         }
         for (0..Module.max_in) |k| for (0..in.count[k]) |v| @memset(in.values[k][v][from..to], sig.both(0));
+        const mixes = n.module.kind == .console;
         for (n.edges) |e| switch (e.from.out[e.output]) {
             .notes => |*notes| {
                 in.notes[in.note_count] = notes;
@@ -401,6 +403,7 @@ pub const Plan = struct {
                 const source = &e.from.out[e.output];
                 if (e.line) |l| if (from == 0) l.push(source, ctx.frames);
                 const have = source.count();
+                const part: ?*[sig.block]sig.Pair = if (mixes and e.input == 0) in.part(@as(u64, e.from.id) << 8 | e.output, from, to) else null;
                 const fill = in.count[e.input];
                 // One voice reaches all of them. Where voices are added up
                 // instead, it must only arrive once.
@@ -408,7 +411,9 @@ pub const Plan = struct {
                 for (0..if (spread) fill else @min(have, fill)) |v| {
                     const u = if (spread) 0 else v;
                     for (in.values[e.input][v][from..to], from..) |*x, i| {
-                        x.* += if (e.line) |l| l.get(u, i) else if (!e.late) source.at(u, i) else if (i == 0) e.from.tail[e.output][u] else source.at(u, i - 1);
+                        const y = if (e.line) |l| l.get(u, i) else if (!e.late) source.at(u, i) else if (i == 0) e.from.tail[e.output][u] else source.at(u, i - 1);
+                        x.* += y;
+                        if (part) |to_there| to_there[i] += y;
                     }
                 }
             },

@@ -1,0 +1,383 @@
+//! What stands in a studio, as circuits: tubes, transistors and amplifiers with their
+//! load lines, the iron core of a transformer, and tape. What a circuit does without
+//! time is worked out once, when it is made, by solving it at every input. What it
+//! remembers, the capacitors and the core, runs along.
+const std = @import("std");
+const d = @import("dsp.zig");
+const Pair = d.Pair;
+const both = d.both;
+
+/// How an amplifier stage is built.
+pub const Circuit = enum {
+    triode,
+    pentode,
+    class_a,
+    germanium,
+    jfet,
+    opamp,
+    pub const names = [_][]const u8{ "Triode", "Pentode", "Class A", "Germanium", "JFET", "Op-amp" };
+};
+/// The output of a stage for each input. Where it clips sooner, the input is 1.4, the
+/// slope around rest is 1, and rest is at 0.
+pub const Curve = struct {
+    points: [count + 1]f32,
+    const count = 4096;
+    const reach = 12;
+    pub fn init(kind: Circuit) Curve {
+        // How far it goes in volts, found where the slope has halved.
+        const around = slopeOf(kind, 0);
+        var volts: f64 = 0.0005;
+        while (volts < 400 and slopeOf(kind, volts) / around > 0.5 and slopeOf(kind, -volts) / around > 0.5) volts *= 1.02;
+        const unit = volts / 1.4;
+        const rest = solve(kind, 0);
+        var c: Curve = undefined;
+        for (&c.points, 0..) |*y, i| {
+            const x = (@as(f64, @floatFromInt(i)) / count * 2 - 1) * reach;
+            y.* = @floatCast((solve(kind, x * unit) - rest) / (around * unit));
+        }
+        return c;
+    }
+    pub fn at(c: *const Curve, x: Pair) Pair {
+        const place = (@max(both(-reach), @min(both(reach), x)) + both(reach)) * both(@as(f32, count) / (2.0 * @as(f32, reach)));
+        var out: Pair = undefined;
+        inline for (0..2) |side| {
+            // No number is taken for the middle.
+            const p = if (place[side] >= 0) place[side] else @as(f32, count) / 2;
+            const i: usize = @min(count - 1, @as(usize, @intFromFloat(p)));
+            const part = p - @as(f32, @floatFromInt(i));
+            out[side] = c.points[i] + (c.points[i + 1] - c.points[i]) * part;
+        }
+        return out;
+    }
+    fn slopeOf(kind: Circuit, volts: f64) f64 {
+        const h = 0.0002;
+        return (solve(kind, volts + h) - solve(kind, volts - h)) / (2 * h);
+    }
+};
+/// All of them. They are always the same, so they are worked out once for everybody.
+pub fn curves() *const [6]Curve {
+    const all = struct {
+        var data: [6]Curve = undefined;
+        var state: std.atomic.Value(u8) = .init(0);
+    };
+    if (all.state.load(.acquire) != 2) {
+        if (all.state.cmpxchgStrong(0, 1, .acquire, .acquire) == null) {
+            for (&all.data, std.enums.values(Circuit)) |*c, kind| c.* = .init(kind);
+            all.state.store(2, .release);
+        } else while (all.state.load(.acquire) != 2) std.atomic.spinLoopHint();
+    }
+    return &all.data;
+}
+/// The output in volts, turned so that it rises with the input. Each of them is a
+/// current through the part that amplifies, and the same current through its load: the
+/// voltage where both agree is found by halving.
+fn solve(kind: Circuit, in: f64) f64 {
+    switch (kind) {
+        // Half of a 12AX7 with 100k to 250 V, after Norman Koren.
+        .triode => {
+            const grid = grid_(in - 1.3);
+            const plate = agree(250, 100e3, grid, struct {
+                fn current(vg: f64, vp: f64) f64 {
+                    const e = vp / 600 * std.math.log1p(@exp(@min(300, 600 * (0.01 + vg / @sqrt(300 + vp * vp)))));
+                    return 2 * std.math.pow(f64, @max(0, e), 1.4) / 1060;
+                }
+            }.current);
+            return -plate;
+        },
+        // An EF86 with a steady screen: the current hardly asks what the plate does.
+        .pentode => {
+            const grid = grid_(in - 2.0);
+            const plate = agree(250, 220e3, grid, struct {
+                fn current(vg: f64, vp: f64) f64 {
+                    const e = @max(0, vg + 140.0 / 38.0);
+                    return 0.00042 * e * @sqrt(e) * std.math.atan(vp / 12) * (2.0 / std.math.pi);
+                }
+            }.current);
+            return -plate;
+        },
+        // One silicon transistor on 24 V, held by its emitter resistor.
+        .class_a => return -transistor(in + 1.45, 24, 3300, 240, 1e-14, 0.02585),
+        // One of germanium: leaky, and held by less.
+        .germanium => return -transistor(in + 0.2, 9, 4700, 33, 2e-6, 0.0262),
+        .jfet => {
+            // The source resistor holds it, so gate and current are found together.
+            var low: f64 = 0;
+            var high: f64 = 0.012;
+            for (0..60) |_| {
+                const i = (low + high) / 2;
+                const gate = @min(0.3, in - i * 680);
+                const over = @max(0, 1 + gate / 2.5);
+                const free = 0.006 * over * over;
+                // Close to the ground, it is a resistor.
+                const drain = 24 - i * (3300 + 680);
+                const knee = 2.5 * over;
+                const can = if (drain <= 0) 0 else if (drain >= knee) free else free * (drain / knee) * (2 - drain / knee);
+                if (can > i) low = i else high = i;
+            }
+            return (low + high) / 2 * 3300;
+        },
+        // Much gain that is held back by feedback, two output transistors that hand over
+        // in the middle, and rails.
+        .opamp => {
+            const rail = 15.0;
+            const gain = 800.0;
+            const feedback = 0.1;
+            var low: f64 = -rail;
+            var high: f64 = rail;
+            for (0..60) |_| {
+                const y = (low + high) / 2;
+                const u = gain * (in - feedback * y);
+                const handed = u - 0.35 * std.math.tanh(u / 0.6);
+                if (rail * std.math.tanh(handed / rail) > y) low = y else high = y;
+            }
+            return (low + high) / 2;
+        },
+    }
+}
+/// Above the cathode, a grid draws current, and what feeds it gives way.
+fn grid_(v: f64) f64 {
+    const soft = 0.12;
+    const over = soft * std.math.log1p(@exp(@min(200, v / soft)));
+    return v - over * 0.93;
+}
+fn agree(supply: f64, load: f64, grid: f64, comptime current: fn (f64, f64) f64) f64 {
+    var low: f64 = 0;
+    var high: f64 = supply;
+    for (0..60) |_| {
+        const v = (low + high) / 2;
+        if ((supply - v) / load > current(grid, v)) low = v else high = v;
+    }
+    return (low + high) / 2;
+}
+fn transistor(base: f64, supply: f64, load: f64, emitter: f64, leak: f64, heat: f64) f64 {
+    var low: f64 = 0;
+    var high: f64 = supply / (load + emitter);
+    for (0..60) |_| {
+        const i = (low + high) / 2;
+        const across = supply - i * (load + emitter);
+        const free = leak * @exp(@min(80, (base - i * emitter) / heat));
+        const can = free * (1 - @exp(-@max(0, across) / (heat * 4)));
+        if (can > i) low = i else high = i;
+    }
+    return supply - (low + high) / 2 * load;
+}
+
+/// An amplifier stage with what it remembers: a capacitor that holds its working point,
+/// and one in front of a grid that takes long to let go of what it was charged with.
+pub const Stage = struct {
+    curve: *const Curve,
+    held: Pair = both(0),
+    charge: Pair = both(0),
+    bias: f32 = 0,
+    rest: f32 = 0,
+    even: f32 = 1,
+    give: f32 = 0,
+    hold: f32 = 0,
+    let: f32 = 0,
+    tube: bool = false,
+    /// `bias` goes from -1 to 1. `rate` is that of the ticks.
+    pub fn set(s: *Stage, kind: Circuit, bias: f32, rate: f32) void {
+        s.bias = bias;
+        s.rest = s.curve.at(both(bias))[0];
+        const near = s.curve.at(.{ bias - 0.01, bias + 0.01 });
+        s.even = 1 / @max(0.05, (near[1] - near[0]) / 0.02);
+        s.tube = kind == .triode or kind == .pentode;
+        s.give = switch (kind) {
+            .triode => 0.25,
+            .pentode => 0.15,
+            .class_a, .jfet => 0.08,
+            .germanium => 0.3,
+            .opamp => 0,
+        };
+        s.hold = d.reach(33, rate);
+        s.let = d.reach(90, rate);
+    }
+    pub fn tick(s: *Stage, x: Pair) Pair {
+        const u = x + both(s.bias) - s.held * both(s.give) - s.charge;
+        const y = (s.curve.at(u) - both(s.rest)) * both(s.even);
+        s.held += (y - s.held) * both(s.hold);
+        if (s.tube) s.charge += (@max(both(0), u - both(1.6)) * both(0.5) - s.charge) * both(s.let);
+        return y;
+    }
+};
+
+/// A transformer. Its core gathers what the voltage has been, and the lower and louder a
+/// tone is, the more it holds. When it is full, the winding is only a wire.
+pub const Iron = struct {
+    flux: Pair = both(0),
+    /// Parts of the core that only move once they are pulled for far enough.
+    grains: [3]Pair = @splat(both(0)),
+    top: d.Svf = .{},
+    pub const names = [_][]const u8{ "Off", "Nickel", "Steel" };
+    pub const Setup = struct {
+        h: f32 = 0,
+        corner: f32 = 0,
+        full: f32 = 1,
+        drag: f32 = 0,
+        top: d.Svf.Setup = .{},
+        /// `kind` counts from 1, for 0 is none.
+        pub fn init(kind: usize, rate: f32) Setup {
+            const steel = kind == 2;
+            // Full at a tone of 1.0 at this many hertz.
+            const hz: f32 = if (steel) 34 else 52;
+            return .{
+                .h = 1 / rate,
+                .corner = std.math.tau * @as(f32, if (steel) 9 else 4),
+                .full = 1 / (std.math.tau * hz),
+                .drag = if (steel) 9 else 2.5,
+                .top = .init(.low, if (steel) 27000 else 40000, if (steel) 0.85 else 0.7, 0, rate),
+            };
+        }
+    };
+    pub fn tick(t: *Iron, s: *const Setup, x: Pair) Pair {
+        var stuck = both(0);
+        inline for (&t.grains, [3]f32{ 0.02, 0.08, 0.3 }, [3]f32{ 1, 0.7, 0.5 }) |*g, size, part| {
+            const r = both(size * s.full);
+            g.* = @max(t.flux - r, @min(t.flux + r, g.*));
+            stuck += (t.flux - g.*) * both(part);
+        }
+        stuck *= both(s.drag * std.math.tau);
+        // What is on the core at the end of the step decides about the step.
+        var f = t.flux + (x - stuck) * both(s.h);
+        const most = both(3 * s.full);
+        for (0..2) |_| {
+            const a = f / both(s.full);
+            const a2 = a * a;
+            const a6 = a2 * a2 * a2;
+            const draws = f * both(s.corner) * (both(1) + both(24) * a6);
+            const steep = both(s.corner) * (both(1) + both(168) * a6);
+            f -= (f - t.flux - (x - stuck - draws) * both(s.h)) / (both(1) + both(s.h) * steep);
+            f = @max(-most, @min(most, f));
+        }
+        const y = (f - t.flux) / both(s.h);
+        t.flux = f;
+        return t.top.tick(&s.top, y);
+    }
+};
+
+/// Magnetized tape after David Jiles and David Atherton: what it keeps lags behind what
+/// magnetizes it. The more bias there is, the less it lags.
+pub const Oxide = struct {
+    const Wide = @Vector(2, f64);
+    m: Wide = @splat(0),
+    h: Wide = @splat(0),
+    pub const Setup = struct {
+        /// How soon it is full, how much it lags, and how much of it gives way at once.
+        soft: f64 = 0.4,
+        lag: f64 = 0.3,
+        loose: f64 = 0.2,
+        drive: f64 = 1,
+        out: f64 = 1,
+        /// `level` is how loud a tone comes out as it went in.
+        pub fn init(drive: f32, soft: f32, bias: f32, level: f32) Setup {
+            var s = Setup{ .soft = soft, .lag = 0.42 * @exp(-1.3 * @as(f64, bias)), .loose = std.math.clamp(0.42 + 0.33 * @as(f64, bias), 0.05, 0.8), .drive = drive };
+            // Two times around, of which the second counts.
+            var o = Oxide{};
+            var sum: f64 = 0;
+            for (0..128) |i| {
+                const x = level * @sin(std.math.tau * @as(f32, @floatFromInt(i)) / 64);
+                const y = o.tick(&s, both(x))[0];
+                if (i >= 64) sum += @as(f64, y) * y;
+            }
+            s.out = level * std.math.sqrt1_2 / @max(1e-6, @sqrt(sum / 64));
+            return s;
+        }
+    };
+    fn w(v: f64) Wide {
+        return @splat(v);
+    }
+    /// How much further it gets magnetized for each step of the field.
+    fn slope(s: *const Setup, m: Wide, h: Wide, way: Wide) Wide {
+        const q = (h + m * w(0.0016)) / w(s.soft);
+        const near = @abs(q) < w(0.02);
+        const safe = @select(f64, near, w(1), q);
+        const e = @exp(@max(w(-60), @min(w(60), safe + safe)));
+        // One pole of the two is where e is 1, and `safe` keeps away from it.
+        const coth = (e + w(1)) / (e - w(1));
+        const rest = @select(f64, near, q / w(3), coth - w(1) / safe);
+        const bend = @select(f64, near, w(1.0 / 3.0), w(1) / (safe * safe) - coth * coth + w(1));
+        const gap = rest - m;
+        // What is pushed back does not follow at once.
+        const moves = @select(f64, gap * way > w(0), w(1), w(0));
+        const hard = moves * gap * way / @max(w(0.02), w(s.lag) - way * gap * w(0.0016));
+        return @max(w(0), @min(w(40), w(1 - s.loose) * hard + w(s.loose / s.soft) * bend));
+    }
+    pub fn tick(o: *Oxide, s: *const Setup, x: Pair) Pair {
+        var to: Wide = @floatCast(x);
+        to = @max(w(-24), @min(w(24), to * w(s.drive)));
+        const step = (to - o.h) * w(0.5);
+        const way = @select(f64, step >= w(0), w(1), w(-1));
+        for (0..2) |_| {
+            const one = slope(s, o.m, o.h, way) * step;
+            const two = slope(s, o.m + one * w(0.5), o.h + step * w(0.5), way) * step;
+            o.m = @max(w(-1.05), @min(w(1.05), o.m + two));
+            o.h += step;
+        }
+        o.h = to;
+        return @floatCast(o.m * w(s.out));
+    }
+};
+
+const testing = std.testing;
+test "every circuit has its rest at 0 and its own way of bending" {
+    for (std.enums.values(Circuit)) |kind| {
+        const c = Curve.init(kind);
+        errdefer std.debug.print("{t}\n", .{kind});
+        try testing.expectApproxEqAbs(0, c.at(both(0))[0], 1e-5);
+        try testing.expectApproxEqRel(1, c.at(both(0.01))[0] / 0.01, 0.03);
+        for (c.points[0..Curve.count], c.points[1..]) |a, b| try testing.expect(b >= a - 1e-4);
+        // It ends somewhere on both sides.
+        const top = c.at(both(12))[0];
+        const bottom = -c.at(both(-12))[0];
+        try testing.expect(top > 0.3 and top < 8 and bottom > 0.3 and bottom < 8);
+    }
+}
+test "a core is full with low tones long before it is with high ones" {
+    const rate = 96000;
+    for ([_]usize{ 1, 2 }) |kind| {
+        const s = Iron.Setup.init(kind, rate);
+        var ways: [3]f32 = undefined;
+        for ([_]f32{ 25, 200, 2000 }, &ways) |hz, *bent| {
+            var t = Iron{};
+            var power: f64 = 0;
+            var c: f64 = 0;
+            var q: f64 = 0;
+            for (0..rate) |i| {
+                const p = std.math.tau * @as(f64, hz) * @as(f64, @floatFromInt(i)) / rate;
+                const y = t.tick(&s, both(@floatCast(@sin(p))))[0];
+                try testing.expect(std.math.isFinite(y));
+                if (i < rate / 2) continue;
+                power += @as(f64, y) * y;
+                c += y * @cos(p);
+                q += y * @sin(p);
+            }
+            const n = rate / 2.0;
+            const own = (c * c + q * q) * 2 / (n * n);
+            bent.* = @floatCast(@sqrt(@max(0, power / n - own) / own));
+        }
+        errdefer std.debug.print("{s}: {any}\n", .{ Iron.names[kind], ways });
+        try testing.expect(ways[0] > 0.05 and ways[1] < 0.02 and ways[2] < 0.002);
+    }
+}
+test "tape keeps what was there, and less so with bias" {
+    var kept: [2]f64 = undefined;
+    for ([_]f32{ -1, 1 }, &kept) |bias, *k| {
+        const s = Oxide.Setup.init(1, 0.4, bias, 0.25);
+        var o = Oxide{};
+        for (0..2000) |i| _ = o.tick(&s, both(@sin(@as(f32, @floatFromInt(i)) * 0.01) * 2));
+        for (0..101) |i| _ = o.tick(&s, both(2 - @as(f32, @floatFromInt(i)) * 0.02));
+        k.* = o.m[0];
+    }
+    try testing.expect(kept[0] > 0.2 and kept[1] < kept[0] * 0.6 and kept[1] > 0);
+    // Whatever comes in, it stays a number.
+    var r = std.Random.DefaultPrng.init(4);
+    const x = r.random();
+    for (0..200) |_| {
+        const s = Oxide.Setup.init(@exp(x.float(f32) * 6 - 2), 0.1 + x.float(f32), x.float(f32) * 2 - 1, 0.25);
+        var o = Oxide{};
+        for (0..200) |_| {
+            const y = o.tick(&s, .{ (x.float(f32) - 0.5) * @exp(x.float(f32) * 8), x.float(f32) });
+            try testing.expect(std.math.isFinite(y[0]) and std.math.isFinite(y[1]) and @abs(o.m[0]) <= 1.05);
+        }
+    }
+}

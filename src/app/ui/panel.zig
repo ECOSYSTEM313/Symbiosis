@@ -10,6 +10,7 @@ const chrono = @import("clip");
 const drums = @import("drums");
 const style = @import("style.zig");
 const stick = @import("stick.zig");
+const gauge = @import("gauge.zig");
 const Plugin = Module.Plugin;
 const fit = style.fit;
 
@@ -38,10 +39,12 @@ pub const pads = struct {
 /// Lays the settings out in so many lines, and returns how many units they take.
 pub fn arrange(params: []const Module.Param, lines: i32, cells: *[128]Cell) struct { []const Cell, i32 } {
     var total: i32 = 0;
+    var widest: i32 = 0;
     for (params) |*p| if (!p.hidden) {
         total += units(p);
+        widest = @max(widest, units(p));
     };
-    var across = @divTrunc(total + lines - 1, lines);
+    var across = @max(widest, @divTrunc(total + lines - 1, lines));
     while (true) : (across += 1) {
         var n: usize = 0;
         var x: i32 = 0;
@@ -67,7 +70,7 @@ pub fn width(kind: Module.Kind, lines: i32) i32 {
     if (kind == .drums) return pads.w;
     var cells: [128]Cell = undefined;
     const w = arrange(Module.describe(kind).params, lines, &cells)[1] * unit;
-    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + w;
+    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + gauge.width(kind) + w;
 }
 /// What an audio track records, whether it is heard, and how loud it is.
 pub fn input(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
@@ -104,8 +107,9 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
 /// Everything that can be turned on a module, from the top left corner.
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
-    const front = stick.width(m.kind, lines);
-    if (front > 0) stick.draw(ui, m, x + 2, y, lines);
+    const front = stick.width(m.kind, lines) + gauge.width(m.kind);
+    if (stick.width(m.kind, lines) > 0) stick.draw(ui, m, x + 2, y, lines);
+    if (gauge.width(m.kind) > 0) gauge.draw(ui, m, x + 2, y, lines);
     settings(ui, s, m, Module.describe(m.kind).params, x + front, y, lines);
 }
 fn settings(ui: *Ui, s: *const Session, m: *const Module, params: []const Module.Param, x: i32, y: i32, lines: i32) void {

@@ -322,6 +322,7 @@ pub const Hand = struct {
     pub fn run(h: *Hand, m: *Module, voices: usize, frames: usize) void {
         h.in.voices = voices;
         h.in.note_count = 0;
+        h.in.part_count = 0;
         h.in.rewired = false;
         h.in.asleep = 0;
         h.in.pads = &@splat(null);

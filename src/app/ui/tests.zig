@@ -264,16 +264,17 @@ test "our devices have names of their own, and are found by what they are" {
     }
     // By their old names, by those of others, and by what they do.
     for ([_]struct { []const u8, Module.Kind }{
-        .{ "eq 8", .eq8 },              .{ "eq three", .eq3 },            .{ "auto filter", .auto_filter }, .{ "utility", .utility },
-        .{ "compressor", .compressor }, .{ "gate", .gate },               .{ "limiter", .limiter },         .{ "multiband", .multiband },
-        .{ "drum bus", .drum_bus },     .{ "saturator", .saturator },     .{ "overdrive", .pedal },         .{ "erosion", .erosion },
-        .{ "chorus", .chorus },         .{ "flanger", .flanger },         .{ "phaser", .phaser },           .{ "auto pan", .auto_pan },
-        .{ "freq shifter", .shifter },  .{ "echo", .echo },               .{ "reverb", .reverb },           .{ "beat repeat", .beat_repeat },
-        .{ "resonators", .resonators }, .{ "body", .body },               .{ "vocoder", .vocoder },         .{ "drum rack", .drums },
-        .{ "kick", .vampyre },          .{ "sampler", .wolf16 },          .{ "arpeggiator", .arpeggiator }, .{ "chord", .chord },
-        .{ "scale", .scale },           .{ "pitch", .pitch },             .{ "velocity", .velocity },       .{ "random", .random },
-        .{ "chance", .chance },         .{ "note length", .note_length }, .{ "note echo", .note_echo },     .{ "ratchet", .ratchet },
-        .{ "euclid", .euclid },
+        .{ "eq 8", .eq8 },                  .{ "eq three", .eq3 },            .{ "auto filter", .auto_filter }, .{ "utility", .utility },
+        .{ "compressor", .compressor },     .{ "gate", .gate },               .{ "limiter", .limiter },         .{ "multiband", .multiband },
+        .{ "drum bus", .drum_bus },         .{ "saturator", .saturator },     .{ "overdrive", .pedal },         .{ "erosion", .erosion },
+        .{ "chorus", .chorus },             .{ "flanger", .flanger },         .{ "phaser", .phaser },           .{ "auto pan", .auto_pan },
+        .{ "freq shifter", .shifter },      .{ "echo", .echo },               .{ "reverb", .reverb },           .{ "beat repeat", .beat_repeat },
+        .{ "resonators", .resonators },     .{ "body", .body },               .{ "vocoder", .vocoder },         .{ "drum rack", .drums },
+        .{ "kick", .vampyre },              .{ "sampler", .wolf16 },          .{ "arpeggiator", .arpeggiator }, .{ "chord", .chord },
+        .{ "scale", .scale },               .{ "pitch", .pitch },             .{ "velocity", .velocity },       .{ "random", .random },
+        .{ "chance", .chance },             .{ "note length", .note_length }, .{ "note echo", .note_echo },     .{ "ratchet", .ratchet },
+        .{ "euclid", .euclid },             .{ "console", .console },         .{ "lufs", .loudness },           .{ "preamp", .preamp },
+        .{ "tape machine", .tape_machine },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

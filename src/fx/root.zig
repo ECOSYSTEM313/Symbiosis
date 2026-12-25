@@ -3,7 +3,8 @@
 //! turns one frame into the next. `init` and `deinit` are for those that need
 //! memory, and `env` for those that also send a signal. Those whose output comes
 //! late say by how many frames with `behind`, and hand out the sound itself as
-//! late with `dry`, so that the two stay together when they are mixed.
+//! late with `dry`, so that the two stay together when they are mixed. One that has
+//! `mix` instead of `tick` gets every cable by itself.
 const std = @import("std");
 pub const dsp = @import("dsp.zig");
 const level = @import("level.zig");
@@ -15,6 +16,8 @@ pub const Z1Chain = @import("z1.zig");
 pub const Cave = @import("cave.zig");
 pub const Wolf = @import("wolf.zig");
 pub const Elder = @import("elder.zig");
+pub const Console = @import("console.zig");
+pub const Loudness = @import("loudness.zig");
 pub const Param = dsp.Param;
 pub const Info = dsp.Info;
 pub const Clock = dsp.Clock;
@@ -22,7 +25,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -36,6 +39,10 @@ fn Type(comptime kind: Kind) type {
         .limiter => level.Limiter,
         .multiband => level.Multiband,
         .drum_bus => level.DrumBus,
+        .console => Console,
+        .loudness => Loudness,
+        .preamp => @import("preamp.zig"),
+        .tape_machine => @import("tape.zig"),
         .saturator => tone.Saturator,
         .pedal => tone.Pedal,
         .crusher => tone.Crusher,
@@ -106,10 +113,12 @@ pub fn Effect(comptime kind: Kind) type {
             const target = if (T.info.mix != null) values[list.len - 1] * 0.01 else 1;
             const from = if (s.mix < 0) target else s.mix;
             const step = (target - from) / @as(f32, @floatFromInt(in.clock.frames));
+            const mixes = @hasDecl(T, "mix");
+            if (mixes) s.state.gather(in.parts);
             for (out, 0..) |*y, i| {
                 const x = in.audio[i];
                 const cv = if (in.cv) |c| std.math.clamp(c[i] * amount, -8, 8) else 0;
-                const wet = s.state.tick(x, if (in.side) |side| side[i] else both(0), cv);
+                const wet = if (mixes) s.state.mix(x, in.parts, i) else s.state.tick(x, if (in.side) |side| side[i] else both(0), cv);
                 if (T.info.mix != null) {
                     s.mix = std.math.clamp((if (s.mix < 0) target else s.mix) + step, 0, 1);
                     if (step == 0) s.mix = target;
@@ -125,8 +134,9 @@ pub fn Effect(comptime kind: Kind) type {
         }
     };
 }
-/// What arrives at the jacks. Those without a cable are null.
-pub const In = struct { audio: []const Pair, side: ?[]const Pair = null, cv: ?[]const f32 = null, clock: *const Clock };
+/// What arrives at the jacks. Those without a cable are null. `parts` are the cables
+/// that `audio` is the sum of, for what mixes them itself.
+pub const In = struct { audio: []const Pair, parts: []const Console.Part = &.{}, side: ?[]const Pair = null, cv: ?[]const f32 = null, clock: *const Clock };
 pub const Fx = blk: {
     const kinds = std.enums.values(Kind);
     var types: [kinds.len]type = undefined;
@@ -176,5 +186,7 @@ pub fn params(kind: Kind) []const Param {
     };
 }
 test {
+    _ = @import("studio.zig");
+    _ = Loudness;
     _ = @import("tests.zig");
 }

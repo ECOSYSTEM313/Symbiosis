@@ -298,6 +298,7 @@ pub const Twice = struct {
     up: [taps]Pair = @splat(both(0)),
     down: [2 * taps]Pair = @splat(both(0)),
     at: usize = 0,
+    to: usize = 0,
     pub const delay = 15;
     const taps = 16;
     /// Every other tap of a half-band filter. The rest are 0, but for the middle.
@@ -316,20 +317,65 @@ pub const Twice = struct {
         break :blk a;
     };
     pub fn run(t: *Twice, x: Pair, ctx: anytype, comptime shape: fn (@TypeOf(ctx), Pair) Pair) Pair {
+        const early, const late = t.rise(x);
+        return t.fall(.{ shape(ctx, early), shape(ctx, late) });
+    }
+    /// The two halves of that, for many that rise and only one that falls.
+    pub fn rise(t: *Twice, x: Pair) [2]Pair {
         t.at = (t.at + taps - 1) % taps;
         t.up[t.at] = x;
         var between = both(0);
         for (side, 0..) |c, i| between += t.up[(t.at + i) % taps] * both(2 * c);
         // The newest frame that lies on the grid is seven back, and the point
         // before it is the one that was just worked out.
-        const early = shape(ctx, between);
-        const late = shape(ctx, t.up[(t.at + 7) % taps]);
+        return .{ between, t.up[(t.at + 7) % taps] };
+    }
+    pub fn fall(t: *Twice, y: [2]Pair) Pair {
+        t.to = (t.to + taps - 1) % taps;
         // Two histories, one for each half of the frame.
-        t.down[t.at] = early;
-        t.down[taps + t.at] = late;
-        var out = t.down[taps + (t.at + 8) % taps] * both(0.5);
-        for (side, 0..) |c, i| out += t.down[(t.at + i) % taps] * both(c);
+        t.down[t.to] = y[0];
+        t.down[taps + t.to] = y[1];
+        var out = t.down[taps + (t.to + 8) % taps] * both(0.5);
+        for (side, 0..) |c, i| out += t.down[(t.to + i) % taps] * both(c);
         return out;
+    }
+};
+/// The highest point of the wave between the frames, as a converter would draw it: at
+/// four places for each frame. It is known `delay` frames later.
+pub const Peaks = struct {
+    past: [2 * taps]Pair = @splat(both(0)),
+    at: usize = 0,
+    pub const delay = 8;
+    const taps = 16;
+    const parts = blk: {
+        @setEvalBranchQuota(20000);
+        var a: [3][taps]f32 = undefined;
+        for (&a, 1..) |*row, k| {
+            var sum: f64 = 0;
+            var exact: [taps]f64 = undefined;
+            for (&exact, 0..) |*x, i| {
+                const n = @as(f64, @floatFromInt(i)) - 8 + @as(f64, @floatFromInt(k)) * 0.25;
+                const w = 0.42 + 0.5 * @cos(std.math.pi * n / 8.5) + 0.08 * @cos(2.0 * std.math.pi * n / 8.5);
+                x.* = @sin(std.math.pi * n) / (std.math.pi * n) * w;
+                sum += x.*;
+            }
+            for (row, exact) |*x, e| x.* = @floatCast(e / sum);
+        }
+        break :blk a;
+    };
+    pub fn next(p: *Peaks, x: Pair) Pair {
+        p.at = (p.at + taps - 1) % taps;
+        // Twice, so that the last ones always stand in a row.
+        p.past[p.at] = x;
+        p.past[p.at + taps] = x;
+        const row = p.past[p.at..][0..taps];
+        var most = @abs(row[delay]);
+        for (&parts) |*part| {
+            var y = both(0);
+            for (row, part) |v, c| y += v * both(c);
+            most = @max(most, @abs(y));
+        }
+        return most;
     }
 };
 

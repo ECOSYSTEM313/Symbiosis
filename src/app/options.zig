@@ -22,6 +22,10 @@ pub const quiet = -1;
 pub const loop = -2;
 /// The sound keeps the level that it has.
 pub const same_level = 1;
+/// From here on down it is not the highest peak that counts, but how loud it is.
+pub const loudest = -9;
+/// No peak goes over this then, not even between two frames.
+pub const ceiling = -1;
 
 const Choice = struct { name: []const u8, values: []const i32, words: []const []const u8, initial: usize = 0 };
 fn numbers(comptime values: []const i32, comptime shape: []const u8, comptime first: ?[]const u8) []const []const u8 {
@@ -56,7 +60,7 @@ pub fn about(id: Id) Choice {
         .format => .{ .name = "FORMAT", .values = &.{ 0, 1, 2, 3, 4 }, .words = &.{ "WAV", "AIFF", "FLAC", "M4A ALAC", "M4A AAC" } },
         .bits => .{ .name = "BITS", .values = &.{ 16, 24, 32 }, .words = &.{ "16", "24", "32 float" }, .initial = 1 },
         .rate => .{ .name = "RATE", .values = &.{ 44100, 48000, 88200, 96000 }, .words = &.{ "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz" }, .initial = 1 },
-        .level => .{ .name = "LEVEL", .values = &.{ same_level, 0, -1, -3, -6 }, .words = &.{ "As it is", "Peak 0 dB", "Peak -1 dB", "Peak -3 dB", "Peak -6 dB" } },
+        .level => .{ .name = "LEVEL", .values = &.{ same_level, 0, -1, -3, -6, loudest, -14, -16, -23 }, .words = &.{ "As it is", "Peak 0 dB", "Peak -1 dB", "Peak -3 dB", "Peak -6 dB", "-9 LUFS", "-14 LUFS", "-16 LUFS", "-23 LUFS" } },
         .dither => .{ .name = "DITHER", .values = &.{ 0, 1 }, .words = off_on, .initial = 1 },
         .fade_in => .{ .name = "FADE IN", .values = fades, .words = fade_words },
         .fade_out => .{ .name = "FADE OUT", .values = fades, .words = fade_words },
@@ -232,13 +236,13 @@ test "choices are read as words" {
     var o = Options{};
     const Case = struct { []const u8, Id, i32 };
     for ([_]Case{
-        .{ "what=clip", .what, 2 },        .{ "WHAT=Scenes", .what, 1 },      .{ "what=plays", .what, 0 },     .{ "from=1", .from, 1 },              .{ "to=11", .to, 11 },
-        .{ "what=timeline", .what, 4 },    .{ "what=loop", .what, 5 },        .{ "what=live", .what, 3 },      .{ "what=the-loop", .what, 5 },       .{ "what=theloop", .what, 5 },
-        .{ "bars=auto", .bars, auto },     .{ "bars=1", .bars, 1 },           .{ "tail=quiet", .tail, quiet }, .{ "tail=Till-Quiet", .tail, quiet }, .{ "tail=2", .tail, 2 },
-        .{ "tail=2s", .tail, 2 },          .{ "tail=loop", .tail, loop },     .{ "format=aac", .format, 4 },   .{ "format=alac", .format, 3 },       .{ "bits=32", .bits, 32 },
-        .{ "rate=44.1", .rate, 44100 },    .{ "rate=48kHz", .rate, 48000 },   .{ "level=-1", .level, -1 },     .{ "level=0", .level, 0 },            .{ "level=asitis", .level, same_level },
-        .{ "fade-in=0.5", .fade_in, 500 }, .{ "fade_out=20", .fade_out, 20 }, .{ "dither=off", .dither, 0 },   .{ "tags=on", .tags, 1 },             .{ "files=both", .files, 2 },
-        .{ "stems=tracks", .stems, 1 },
+        .{ "what=clip", .what, 2 },     .{ "WHAT=Scenes", .what, 1 },      .{ "what=plays", .what, 0 },       .{ "from=1", .from, 1 },              .{ "to=11", .to, 11 },
+        .{ "what=timeline", .what, 4 }, .{ "what=loop", .what, 5 },        .{ "what=live", .what, 3 },        .{ "what=the-loop", .what, 5 },       .{ "what=theloop", .what, 5 },
+        .{ "bars=auto", .bars, auto },  .{ "bars=1", .bars, 1 },           .{ "tail=quiet", .tail, quiet },   .{ "tail=Till-Quiet", .tail, quiet }, .{ "tail=2", .tail, 2 },
+        .{ "tail=2s", .tail, 2 },       .{ "tail=loop", .tail, loop },     .{ "format=aac", .format, 4 },     .{ "format=alac", .format, 3 },       .{ "bits=32", .bits, 32 },
+        .{ "rate=44.1", .rate, 44100 }, .{ "rate=48kHz", .rate, 48000 },   .{ "level=-1", .level, -1 },       .{ "level=0", .level, 0 },            .{ "level=asitis", .level, same_level },
+        .{ "level=-14", .level, -14 },  .{ "level=-23lufs", .level, -23 }, .{ "fade-in=0.5", .fade_in, 500 }, .{ "fade_out=20", .fade_out, 20 },    .{ "dither=off", .dither, 0 },
+        .{ "tags=on", .tags, 1 },       .{ "files=both", .files, 2 },      .{ "stems=tracks", .stems, 1 },
     }) |c| {
         errdefer std.debug.print("{s}\n", .{c[0]});
         try std.testing.expect(o.read(c[0]));

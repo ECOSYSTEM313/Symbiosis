@@ -765,3 +765,43 @@ test "what records a track or is ducked by it is no way for its sound" {
     try s.removeStrip(c);
     try equal(0, s.leads(a));
 }
+
+test "a console on the master hears every track by itself, and a track only its own sound" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    while (s.strips.items.len < 4) _ = try s.addTrack(.midi);
+    for (1..4) |i| _ = try s.load(i, .{ .kind = .sh101 }, null);
+    var room: [Session.longest]u32 = undefined;
+    const last = s.strips.items.len;
+    _ = try s.load(last, .{ .kind = .limiter }, null);
+    _ = try s.load(last, .{ .kind = .console }, s.chain(last, &room)[0]);
+    _ = try s.load(0, .{ .kind = .console }, null);
+    const master = s.patch.find(s.chain(last, &room)[0]).?;
+    const own = s.patch.find(s.chain(0, &room)[0]).?;
+    try equal(.console, master.kind);
+    s.toggle();
+    _ = energy(s, 0.2);
+    const all = &master.state.fx.fx.console.state;
+    try equal(last, all.count);
+    try equal(1, own.state.fx.fx.console.state.count);
+    // Every channel belongs to another track.
+    for (s.strips.items) |x| {
+        const mine = for (all.channels[0..all.count]) |*c| {
+            if (c.id >> 8 == x.channel.id) break true;
+        } else false;
+        try expect(mine);
+    }
+    const before = all.channels[0].bias;
+    // One goes, and the others keep what they were built from.
+    const id = all.channels[0].id;
+    const gone: usize = if (s.strips.items[1].channel.id == id >> 8) 2 else 1;
+    try s.removeStrip(gone);
+    _ = energy(s, 0.2);
+    try equal(s.strips.items.len, all.count);
+    for (all.channels[0..all.count]) |*c| if (c.id == id) try equal(before, c.bias);
+    // Behind another effect there is only one sound left.
+    const n = s.strips.items.len;
+    _ = try s.load(n, .{ .kind = .eq3 }, master.id);
+    _ = energy(s, 0.2);
+    try equal(1, all.count);
+}

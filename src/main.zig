@@ -177,7 +177,11 @@ fn render(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, wo
     if (j.trouble) |e| return e;
     var buf: [1024]u8 = undefined;
     var file = say(init, &buf);
-    for (j.made.items) |m| try file.interface.print("{s}, {d:.1} s, peak {d:.1} dB\n", .{ m.path, m.seconds, 20 * @log10(m.peak) });
+    for (j.made.items) |m| {
+        try file.interface.print("{s}, {d:.1} s, ", .{ m.path, m.seconds });
+        if (m.loudness > -70) try file.interface.print("{d:.1} LUFS, ", .{m.loudness});
+        try file.interface.print("true peak {d:.1} dB{s}\n", .{ m.above, if (m.held) ", quieter than asked because of its peaks" else "" });
+    }
     try file.interface.flush();
 }
 fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, how: []const []const u8) !void {

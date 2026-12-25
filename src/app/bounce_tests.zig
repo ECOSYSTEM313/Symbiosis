@@ -191,6 +191,35 @@ test "a file has what the rack plays, bit by bit, and the project itself hears n
     try same(want, file.frames, 0);
     try r.holds("Song.wav");
 }
+test "a song through the devices of a studio is the same in a file, and after it was saved" {
+    var r = try Rig.init(try Greeting.demo(alloc, 48000));
+    defer r.deinit();
+    const s = r.s;
+    const last = s.strips.items.len;
+    var room: [Session.longest]u32 = undefined;
+    _ = try s.load(last, .{ .kind = .console }, s.chain(last, &room)[0]);
+    _ = try s.load(last, .{ .kind = .tape_machine }, s.chain(last, &room)[1]);
+    _ = try s.load(last, .{ .kind = .loudness }, null);
+    _ = try s.load(0, .{ .kind = .preamp }, null);
+    s.launchScene(0);
+    s.engine.playing.store(false, .release);
+    try set(s, .{ .bars = 1 });
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const again = try Project.read(alloc, 48000, text);
+    defer again.destroy();
+    again.launchScene(0);
+    const file = try r.one("Song");
+    defer file.release();
+    const song = file.frames.len;
+    const want = try played(s, song, 0);
+    defer alloc.free(want);
+    const got = try played(again, song, 0);
+    defer alloc.free(got);
+    try expect(top(want) > 0.2);
+    try same(want, got, 0);
+    try same(want, file.frames, 0);
+}
 test "what somebody has built sounds the same in a file" {
     var r = try Rig.init(try Greeting.demo(alloc, 48000));
     defer r.deinit();
@@ -661,6 +690,51 @@ const long = blk: {
     for (0..200) |_| all = all ++ "ü";
     break :blk all;
 };
+test "a file is as loud as asked, unless its peaks are in the way" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    // Noise with a few clicks that are much louder, but not for the limiter of the master.
+    for ([_]usize{ first, second }) |track| {
+        const all = try noise(track, 2 * bar);
+        for (all, 0..) |*x, i| x.* = if (i % 30000 == 15000) sig.both(0.7) else x.* * sig.both(0.4);
+        try s.addSound(.{ .strip = track, .scene = 0 }, try .init(alloc, "clicks", 48000, all));
+        const c = &s.at(.{ .strip = track, .scene = 0 }).?.body.sound;
+        c.warp = .off;
+        c.steps = 32;
+    }
+    s.strips.items[second].channel.set(0, 25);
+    s.launchScene(0);
+    for ([_]i32{ -23, -16, Options.loudest }) |want| {
+        try set(s, .{ .files = 2, .level = want, .fade_in = 500 });
+        const j = try r.run("Song");
+        defer j.destroy();
+        const master = j.made.items[0];
+        errdefer std.debug.print("{d}: {any}\n", .{ want, j.made.items });
+        // It cannot be that loud without going over the top.
+        const over = want == Options.loudest;
+        for (j.made.items) |m| try equal(over, m.held);
+        if (over) {
+            try expect(master.loudness < -9.5);
+            try std.testing.expectApproxEqAbs(-1, master.above, 0.05);
+        } else try std.testing.expectApproxEqAbs(@as(f32, @floatFromInt(want)), master.loudness, 0.05);
+        // What is said about it is true of the file that is there.
+        const x = try look(j, 0);
+        defer x.release();
+        var m = @import("fx").Loudness.Meter.init(48000);
+        for (x.frames) |v| _ = m.next(v);
+        m.end();
+        try std.testing.expectApproxEqAbs(m.integrated(), master.loudness, 0.001);
+        try std.testing.expectApproxEqAbs(20 * @log10(m.peak), master.above, 0.001);
+        // Together, the tracks are as loud as the master, and one is still louder.
+        try std.testing.expectApproxEqAbs(12, j.made.items[1].loudness - j.made.items[2].loudness, 0.2);
+        const one = try look(j, 1);
+        defer one.release();
+        const two = try look(j, 2);
+        defer two.release();
+        for (x.frames, one.frames, two.frames) |v, a, b| try expect(@reduce(.Max, @abs(v - a - b)) < 0.0001);
+    }
+}
 test "names stay apart and fit any disk, and a file is only written over if that is wanted" {
     var r = try Rig.init(try quiet());
     defer r.deinit();

@@ -21,6 +21,7 @@ const Apart = @import("apart.zig");
 const Chain = @import("chain.zig");
 const Writer = @import("writer.zig");
 pub const Options = @import("options.zig");
+const Meter = @import("fx").Loudness.Meter;
 const Timeline = Session.Timeline;
 const Pair = sig.Pair;
 const Atomic = std.atomic.Value;
@@ -31,8 +32,10 @@ const never = std.math.maxInt(u64);
 pub const State = enum(u8) { waits, plays, writes, done, failed, cancelled };
 /// How a performance ends: with the bar, or now. An export just stops now.
 pub const Wish = enum(u8) { none, bar, now };
-/// A finished file, and the highest value in it.
-pub const Made = struct { path: []const u8, seconds: f64, peak: f32 };
+/// A finished file, the highest value in it, how loud it is in LUFS, and how high its
+/// wave goes between the frames in decibels. `held` if it had to stay quieter than was
+/// asked for, because of its peaks.
+pub const Made = struct { path: []const u8, seconds: f64, peak: f32, loudness: f32, above: f32, held: bool };
 /// A row of the grid, a part of the timeline from this tick on, or the clips that
 /// play already, for so many ticks.
 pub const Part = struct { scene: ?usize = null, from: ?i64 = null, ticks: i64 };
@@ -761,16 +764,64 @@ fn finish(j: *Bounce, total: u64) !void {
     for (j.streams) |*x| tops[@intFromBool(x.stem)] = @max(tops[@intFromBool(x.stem)], x.peak);
     if (@max(tops[0], tops[1]) < silence) return error.Silent;
     const level = j.how.get(.level);
+    var gains = [2]f32{ 1, 1 };
+    var held = [2]bool{ false, false };
+    if (level != Options.same_level) for (&gains, &held, tops, 0..) |*gain, *less, top, k| if (top >= silence) {
+        const want: f32 = @floatFromInt(level);
+        if (level > Options.loudest) {
+            gain.* = linear(want) / top;
+            continue;
+        }
+        const m = try j.listen(k == 1, total);
+        if (m.integrated() <= -70) continue;
+        gain.* = linear(want - m.integrated());
+        // A file of a single track may go higher than all of them together.
+        const most = linear(Options.ceiling) / @max(top, m.peak);
+        less.* = gain.* > most * 1.0001;
+        gain.* = @min(gain.*, most);
+    };
     for (j.streams, 0..) |*x, i| {
         // Nobody needs a file without sound.
-        if (x.peak >= silence) try j.convert(x, total, if (level == Options.same_level) 1 else std.math.pow(f32, 10, @as(f32, @floatFromInt(level)) / 20) / tops[@intFromBool(x.stem)], i);
+        const k = @intFromBool(x.stem);
+        if (x.peak >= silence) try j.convert(x, total, gains[k], held[k], i);
         x.file.?.close(j.io);
         x.file = null;
         std.Io.Dir.cwd().deleteFile(j.io, x.path) catch {};
     }
     j.share.store(1000, .monotonic);
 }
-fn convert(j: *Bounce, x: *const Stream, total: u64, gain: f32, i: usize) !void {
+fn linear(db: f32) f32 {
+    return std.math.pow(f32, 10, db / 20);
+}
+/// How much of a frame is left where the file begins and ends.
+fn fades(j: *const Bounce, k: u64, total: u64) f32 {
+    const rate: u64 = @intFromFloat(j.engine.rate);
+    const in: u64 = if (j.how.loops()) 0 else @as(u64, @intCast(j.how.get(.fade_in))) * rate / 1000;
+    const out: u64 = if (j.how.loops()) 0 else @as(u64, @intCast(j.how.get(.fade_out))) * rate / 1000;
+    return ramp(k, in) * ramp(total - k, out) * ramp(total - k, j.ending);
+}
+/// How loud the master will be, or all of the tracks together.
+fn listen(j: *Bounce, stems: bool, total: u64) !*Meter {
+    const m = try j.arena.allocator().create(Meter);
+    m.* = .init(@floatCast(j.engine.rate));
+    const more = try j.arena.allocator().alloc(Pair, buffer);
+    var at: u64 = 0;
+    while (at < total) {
+        if (!j.live() and j.wish.load(.monotonic) == .now) return error.Cancelled;
+        const some = j.frames[0..@intCast(@min(buffer, total - at))];
+        @memset(some, sig.both(0));
+        for (j.streams) |*x| if (x.stem == stems) {
+            const bytes = std.mem.sliceAsBytes(more[0..some.len]);
+            if (try x.file.?.readPositionalAll(j.io, bytes, front + 8 * at) != bytes.len) return error.Unexpected;
+            for (some, more[0..some.len]) |*v, w| v.* += w;
+        };
+        for (some, at..) |v, k| _ = m.next(v * sig.both(j.fades(k, total)));
+        at += some.len;
+    }
+    m.end();
+    return m;
+}
+fn convert(j: *Bounce, x: *const Stream, total: u64, gain: f32, held: bool, i: usize) !void {
     const dir = std.Io.Dir.cwd();
     const format = j.how.format();
     const end = if (j.place.end.len > 0) j.place.end else format.extension();
@@ -778,29 +829,33 @@ fn convert(j: *Bounce, x: *const Stream, total: u64, gain: f32, i: usize) !void 
     var marks: std.ArrayList(Writer.Mark) = .empty;
     const spec = Writer.Spec{ .format = format, .bits = j.how.bits(), .rate = rate, .frames = total, .dither = j.how.get(.dither) == 1, .tags = if (j.how.get(.tags) == 1) .{ .title = x.name, .tempo = j.engine.speed(), .beats = (j.engine.course().later(j.begins(), @as(f64, @floatFromInt(total)) / j.engine.rate) - j.begins()) / 960, .loop = j.how.loops(), .marks = try j.places(&marks, total) } else null };
     const path = try j.join(j.folder, x.name, 1, ".writing", end);
+    const m = try j.arena.allocator().create(Meter);
+    m.* = .init(@floatCast(j.engine.rate));
     const w = try Writer.create(j.io, j.alloc, path, spec);
     {
         errdefer w.abandon();
-        const in: u64 = if (j.how.loops()) 0 else @as(u64, @intCast(j.how.get(.fade_in))) * rate / 1000;
-        const out: u64 = if (j.how.loops()) 0 else @as(u64, @intCast(j.how.get(.fade_out))) * rate / 1000;
         var at: u64 = 0;
         while (at < total) {
             if (!j.live() and j.wish.load(.monotonic) == .now) return error.Cancelled;
             const some = j.frames[0..@intCast(@min(buffer, total - at))];
             const bytes = std.mem.sliceAsBytes(some);
             if (try x.file.?.readPositionalAll(j.io, bytes, front + 8 * at) != bytes.len) return error.Unexpected;
-            for (some, at..) |*v, k| v.* *= sig.both(gain * ramp(k, in) * ramp(total - k, out) * ramp(total - k, j.ending));
+            for (some, at..) |*v, k| {
+                v.* *= sig.both(gain * j.fades(k, total));
+                _ = m.next(v.*);
+            }
             try w.put(some);
             at += some.len;
             j.share.store(@intCast(900 + 100 * (i * total + at) / (j.streams.len * total)), .monotonic);
         }
     }
+    m.end();
     errdefer dir.deleteFile(j.io, path) catch {};
     try w.finish();
     for (1..10_000) |n| {
         const to = try j.join(j.folder, x.name, n, "", end);
         if (j.place.over) try dir.rename(path, dir, to, j.io) else Writer.settle(j.io, path, to) catch |e| if (e == error.PathAlreadyExists) continue else return e;
-        j.made.appendAssumeCapacity(.{ .path = to, .seconds = @as(f64, @floatFromInt(total)) / j.engine.rate, .peak = x.peak * gain });
+        j.made.appendAssumeCapacity(.{ .path = to, .seconds = @as(f64, @floatFromInt(total)) / j.engine.rate, .peak = x.peak * gain, .loudness = m.integrated(), .above = 20 * @log10(@max(m.peak, 1e-6)), .held = held });
         return;
     }
     return error.PathAlreadyExists;

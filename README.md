@@ -369,9 +369,13 @@ They stand in front of an instrument and change the notes that it gets.
 | Compass | Level and width | Level, width, side, mono bass, swapped or inverted channels |
 | Boa | Compressor | With a jack for a side chain, and one that sends what it does as CV |
 | Drawbridge | Gate | With the same two jacks |
-| Firmament | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING** |
+| Firmament | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING**. With **PEAKS** on **Between**, neither does what the wave does between two samples |
 | Chimera | 3-band compressor | Presses each band down from above and lifts it from below |
 | Stampede | Drum punch | Drive, crunch, transients and a low boom |
+| Tidemark | Loudness meter | Loudness in LUFS, its range, the true peak, and how alike the two sides are |
+| Confluence | Console | An amplifier for every track, a supply that they share, and the amplifier and transformer of the bus |
+| Glowworm | Preamp | Six circuits, from a triode to an op-amp, between two transformers |
+| Lodestone | Tape machine | Three kinds of tape at five speeds, with wow, flutter, hiss and age |
 | Transient | Attack shaper | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
 | Color | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
 | Hearth | Saturation | Eight curves, from a warm one to folds and a hard clip |
@@ -397,6 +401,15 @@ They stand in front of an instrument and change the notes that it gets.
 | Z1 chain | Whole chain | The chorus, echo, reverb and distortion of [Z1](https://github.com/deastrobooking/Z1) |
 
 A return track is a good place for a reverb or a delay. Turn its **LEVEL** or **MIX** all the way up there.
+
+### The studio
+
+![A console, a tape machine and a loudness meter on the master](src/app/assets/studio.png)
+
+- **Confluence** mixes the tracks itself if it is the first effect of a group or of the master. Every track then has a channel of its own, and only the bus behind them bends the sum. **SPREAD** says how much the channels differ, and a track keeps its channel when you open the song again. With **SAG**, a loud moment on one track leaves less room for the others. **BLEED** lets the two sides hear a little of each other. **Precise** only adds up. Behind another effect, or on a single track, the console has one channel.
+- **Glowworm** changes the sound and hardly the level: **DRIVE DB** is made up for at the output. Its tubes and transistors are solved from their load lines. The transformers fill up with loud, low tones long before they do with high ones.
+- **Lodestone** magnetizes a tape that remembers what was there before. The slower it runs, the more of the highs get lost and the lower the bump in the bass is. More **BIAS** makes it cleaner and duller. **AGE** wears off the coating.
+- **Tidemark** measures as streaming services and broadcasters do, after ITU-R BS.1770 and EBU R 128. It begins again with every **Play**, or when you click it. **TARGET** is only a line to aim at. It changes nothing about the sound.
 
 ## Plug-ins
 
@@ -599,7 +612,7 @@ Everybody records at the same time. Each track writes into the clip that it play
 | **FILES** | The **Master**, **Stems**, which are the parts of the song, or **Both** |
 | **STEMS** | One file for each of the **Groups** and for each track outside of them, one for each of the **Tracks**, or one for each of the **Roles**: voice, drums, bass and rest |
 | **FORMAT**, **BITS**, **RATE** | WAV and AIFF with 16, 24 or 32 bits, FLAC and ALAC with 16 or 24, from 44.1 to 96 kHz. AAC goes up to 48 kHz |
-| **LEVEL** | Brings the loudest moment to 0, -1, -3 or -6 dB. All stems move by the same amount, so that they still fit together |
+| **LEVEL** | Brings the loudest moment to 0, -1, -3 or -6 dB, or the whole song to -9, -14, -16 or -23 LUFS. All stems move by the same amount, so that they still fit together. For LUFS, no peak goes over -1 dB. If the song would have to, it stays quieter, and Symbiosis tells you. It never limits by itself |
 | **DITHER** | Hides the steps of 16 bits behind a little noise |
 | **FADE IN**, **FADE OUT** | From 5 ms to 16 seconds |
 | **TAGS** | Puts the title, the tempo, the scenes or the names on the timeline as markers and the loop into the file, as far as its format has a place for them |
@@ -609,7 +622,7 @@ Everybody records at the same time. Each track writes into the clip that it play
 - With **Tracks**, those in a group have files of their own, without the fader and the effects of the group. With **Roles**, a group that has a role is in that file with all of its tracks and effects. Otherwise each of its tracks goes by its own role, without those effects. The returns and all that has no role are in **Rest**.
 - **NAME** comes from the project and from what is exported, until you type another one. Stems add the number of the track, its name and its clip, as in `Song 01 Bass - Riff.wav`, and get a folder of their own. No file is written over. The next one is called `Song 2.wav`.
 - **FOLDER** is `~/Music/Symbiosis/Exports` until you choose another one, and **SHOW** opens it in the Finder.
-- Finished files are listed at the right. A click plays one, and you can drag it onto a track.
+- Finished files are listed at the right with their length, their loudness and their true peak. A click plays one, and you can drag it onto a track.
 
 The project keeps the choices, and MIDI devices can turn them and press the button.
 
@@ -673,6 +686,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample. A plug-in in a loop adds 64 frames.
 - **The timeline is a list.** After every edit, the main thread makes a new list of what each track plays from where to where, and nobody changes it any more. The audio thread goes on with it, in the middle of a clip if the song is there. At the end of a loop only the place on the list jumps. The clock of the song goes on, and with it the echoes, the clips of the grid and the devices that follow.
 - **Clips move knobs block by block.** Before each block, the audio thread looks up where the lanes of the clips are, and the modules glide there. The setting itself stays as it was, so a lane leaves nothing behind when it goes.
+- **A console sees its cables.** Everywhere else, the sounds that meet at a jack are added up before a module gets them. Confluence gets each of them by itself. It runs every channel at twice the rate, adds them up there, and only comes back down behind the bus.
 - **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Knobs behind them move as late as the sound. Recordings, exports and MIDI out stay in time with what you hear.
 - **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
 - **A version is a copy, too.** The main thread copies the song, which takes a millisecond even with some megabytes of samples, and a thread of its own writes it down. Every file is written beside the old one and only takes its place once it is complete. When you look at a version, the two songs change places between two blocks, and what played before fades out within some milliseconds.
@@ -682,7 +696,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
 - **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them. Voices that nobody hears are skipped, and a pad only costs time while it sounds.
-- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp), and [tests/z1-chain.txt](tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](tests/z1-chain.cpp). [tests/caves.txt](tests/caves.txt), [tests/elder.txt](tests/elder.txt), [tests/wolf-space.txt](tests/wolf-space.txt), [tests/wolf-brr.txt](tests/wolf-brr.txt) and [tests/wolf.txt](tests/wolf.txt) cover Crystal Caves, Box Elder and Wolf 16, with 120 settings and 128 blocks of samples from the C++ files beside them. The other effects, the MIDI effects and the vintage circuits are not ports. Their tests measure what they do.
+- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp), and [tests/z1-chain.txt](tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](tests/z1-chain.cpp). [tests/caves.txt](tests/caves.txt), [tests/elder.txt](tests/elder.txt), [tests/wolf-space.txt](tests/wolf-space.txt), [tests/wolf-brr.txt](tests/wolf-brr.txt) and [tests/wolf.txt](tests/wolf.txt) cover Crystal Caves, Box Elder and Wolf 16, with 120 settings and 128 blocks of samples from the C++ files beside them. The other effects, the MIDI effects and the vintage circuits are not ports. Their tests measure what they do. The loudness meter is held against tones from EBU Tech 3341 and 3342.
 
 ### What differs from the originals
 
@@ -704,6 +718,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - A Protein has up to 8 knobs, 120 lines and one output. It works on sound and control signals, and cannot make notes, load samples or draw a panel of its own. It is translated into steps that run in blocks and not into machine code, so it takes more of the processor than the same thing built in. The lab shows how much.
 - MIDI tracks cannot choose where they send their notes. Every device with **NOTES** gets all of them.
 - Keyboards that bend each key by itself (MPE) bend all of them at once.
+- Confluence, Glowworm and Lodestone are built from the equations of such circuits and not measured from one device, so none of them is a copy of a certain console, preamp or tape machine. A console has 48 channels, and further tracks share the last one.
 - Effects work on all voices together, not on each alone.
 - The effects in the mixer begin after the last place where sounds meet, or after another kind of module.
 - A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent.

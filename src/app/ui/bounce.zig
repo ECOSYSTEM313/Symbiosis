@@ -35,7 +35,7 @@ const longest = 1024;
 /// stands still.
 const soon = [_][]const u8{ "The recording begins with the next bar.", "The recording begins with the song: press Space, or launch a clip." };
 
-const Kept = struct { file: File, seconds: f64, peak: f32, cut: bool };
+const Kept = struct { file: File, seconds: f64, loudness: f32, above: f32, cut: bool };
 /// What the picture of an export was made with. It goes once that has changed.
 const Known = struct { how: Options, parts: [Session.scenes]Bounce.Part = undefined, count: usize = 0 };
 
@@ -151,7 +151,7 @@ fn file(x: *Exports, ui: *Ui, s: *const Session, j: *const Bounce) !void {
         errdefer alloc.destroy(k);
         const path = try alloc.dupe(u8, m.path);
         errdefer alloc.free(path);
-        k.* = .{ .file = .{ .path = path, .name = try alloc.dupe(u8, std.fs.path.basename(path)) }, .seconds = m.seconds, .peak = m.peak, .cut = m.peak > 1.00001 and (j.how.bits() != 32 or j.how.format() == .aac) };
+        k.* = .{ .file = .{ .path = path, .name = try alloc.dupe(u8, std.fs.path.basename(path)) }, .seconds = m.seconds, .loudness = m.loudness, .above = m.above, .cut = m.peak > 1.00001 and (j.how.bits() != 32 or j.how.format() == .aac) };
         x.made.insertAssumeCapacity(0, k);
     }
     while (x.made.items.len > @max(most, n)) drop(alloc, x.made.pop().?);
@@ -161,7 +161,7 @@ fn file(x: *Exports, ui: *Ui, s: *const Session, j: *const Bounce) !void {
     x.known = known;
     const first = &x.made.items[0];
     const where = std.fs.path.basename(std.fs.path.dirname(first.*.file.path) orelse "");
-    ui.status = if (first.*.cut) "It is louder than the format allows, so its peaks are cut. LEVEL or a limiter helps." else if (n == 1) style.print(&x.words, "{s} is in the folder {s}.", .{ style.fit(first.*.file.name, 60), style.fit(where, 40) }) else style.print(&x.words, "{d} files are in the folder {s}.", .{ n, style.fit(where, 60) });
+    ui.status = if (first.*.cut) "It is louder than the format allows, so its peaks are cut. LEVEL or a limiter helps." else if (j.made.items[0].held) "It is quieter than asked, so that no peak goes over -1 dB. A limiter makes room." else if (n == 1) style.print(&x.words, "{s} is in the folder {s}.", .{ style.fit(first.*.file.name, 60), style.fit(where, 40) }) else style.print(&x.words, "{d} files are in the folder {s}.", .{ n, style.fit(where, 60) });
 }
 
 /// What the files are called: as somebody has typed, or after the project and
@@ -283,8 +283,7 @@ fn clock(buf: []u8, seconds: f64) []const u8 {
     const tenths: u64 = @intFromFloat(@round(@max(0, seconds) * 10));
     return style.print(buf, "{d}:{d:0>2}.{d}", .{ tenths / 600, tenths / 10 % 60, tenths % 10 });
 }
-fn loudness(buf: []u8, peak: f32) []const u8 {
-    const v = 20 * @log10(@max(peak, 1e-6));
+fn peakOf(buf: []u8, v: f32) []const u8 {
     return style.print(buf, "{s}{d:.1} dB", .{ if (v >= 0.05) "+" else "", if (@abs(v) < 0.05) 0 else v });
 }
 fn drawStrip(ui: *Ui, s: *const Session, a: Area) void {
@@ -443,11 +442,14 @@ fn drawFiles(ui: *Ui, a: Area) void {
         g.rect(a.x, y, a.w - 6, line - 1, if (picked) style.raised else style.panel);
         var buf: [24]u8 = undefined;
         const right = a.x + a.w - 12;
-        const loud = loudness(&buf, k.peak);
+        const loud = peakOf(&buf, k.above);
         g.text(.small, right - Screen.measure(.small, loud, 0), y + 2, if (k.cut) style.red else style.dim, loud);
         const long = clock(&buf, k.seconds);
-        g.text(.small, right - 62 - Screen.measure(.small, long, 0), y + 2, style.dim, long);
-        g.text(.small, a.x + 6, y + 2, style.bright, style.fit(k.file.name, style.small(a.w - 140)));
+        g.text(.small, right - 136 - Screen.measure(.small, long, 0), y + 2, style.dim, long);
+        // Too short or too quiet for a loudness.
+        const mean = if (k.loudness <= -70) "-" else style.print(&buf, "{d:.1} LUFS", .{k.loudness});
+        g.text(.small, right - 60 - Screen.measure(.small, mean, 0), y + 2, style.dim, mean);
+        g.text(.small, a.x + 6, y + 2, style.bright, style.fit(k.file.name, style.small(a.w - 210)));
         ui.hit(a.x, y, a.w - 6, line, .{ .pick = pick });
     }
     if (tall > a.h) {

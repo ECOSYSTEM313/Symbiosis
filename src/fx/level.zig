@@ -174,12 +174,15 @@ pub const Limiter = struct {
     release: f32 = 1,
     follow: f32 = 1,
     env: f32 = 0,
+    between: d.Peaks = .{},
+    exact: bool = false,
     const Low = struct { gain: f32, at: u32 };
     pub const info = Info{ .name = "Firmament", .what = "Limiter", .words = "ceiling maximizer loud", .env = "Reduce", .params = &.{
-        d.tenths("GAIN DB", 0, 360, 0), d.tenths("CEILING", -240, 0, -3), d.curved("RELEASE", 1, 3000, 100), .{ .name = "LOOK", .max = 2, .initial = 0, .labels = &.{ "1.5 ms", "3 ms", "6 ms" }, .fixed = true },
+        d.tenths("GAIN DB", 0, 360, 0),                                                                   d.tenths("CEILING", -240, 0, -3), d.curved("RELEASE", 1, 3000, 100), .{ .name = "LOOK", .max = 2, .initial = 0, .labels = &.{ "1.5 ms", "3 ms", "6 ms" }, .fixed = true },
+        .{ .name = "PEAKS", .max = 1, .initial = 0, .labels = &.{ "Frames", "Between" }, .fixed = true },
     } };
     pub fn init(alloc: std.mem.Allocator, rate: f32) !Limiter {
-        const most: usize = @intFromFloat(@ceil(rate * 0.006) + 2);
+        const most: usize = @intFromFloat(@ceil(rate * 0.006) + 3 + d.Peaks.delay);
         var line = try d.Line.init(alloc, @floatFromInt(most));
         errdefer line.deinit(alloc);
         const queue = try alloc.alloc(Low, most);
@@ -195,6 +198,7 @@ pub const Limiter = struct {
         s.gain = p.gain("GAIN DB");
         s.ceiling = p.gain("CEILING");
         s.release = d.reach(p.get("RELEASE"), c.rate);
+        s.exact = p.on("PEAKS");
         const look = ahead(p, c.rate);
         if (look == s.look) return;
         s.look = look;
@@ -208,11 +212,12 @@ pub const Limiter = struct {
         return @intFromFloat(@max(1, @round(ms[p.pick("LOOK")] * rate / 1000)));
     }
     pub fn behind(p: Reader(info.params), rate: f32) u32 {
-        return ahead(p, rate) - 1;
+        return ahead(p, rate) - 1 + if (p.on("PEAKS")) @as(u32, d.Peaks.delay) else 0;
     }
     pub fn tick(s: *Limiter, in: Pair, _: Pair, _: f32) Pair {
         const x = in * both(s.gain);
-        const peak = d.loudest(x);
+        // What the wave does between the frames is known a little later.
+        const peak = if (s.exact) d.loudest(s.between.next(x)) else d.loudest(x);
         const want = if (peak > s.ceiling) s.ceiling / peak else 1;
         s.now +%= 1;
         const n = s.queue.len;
@@ -232,7 +237,7 @@ pub const Limiter = struct {
         const gain: f32 = @floatCast(s.sum / @as(f64, @floatFromInt(s.look)));
         s.env = std.math.clamp(-d.decibels(gain) / 24, 0, 1);
         s.line.push(x);
-        return d.limit(s.line.tap(s.look - 1) * both(gain), s.ceiling);
+        return d.limit(s.line.tap(s.look - 1 + if (s.exact) @as(usize, d.Peaks.delay) else 0) * both(gain), s.ceiling);
     }
 };
 

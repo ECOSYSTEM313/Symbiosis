@@ -21,7 +21,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -523,10 +523,25 @@ pub const Inputs = struct {
     loop: bool = false,
     /// Voices that nobody hears in this block, one bit each.
     asleep: u8 = 0,
+    /// The cables of the first jack of a console, each by itself.
+    parts: [max_parts][sig.block]Pair = undefined,
+    part_ids: [max_parts]u64 = undefined,
+    part_count: usize = 0,
     /// What stands on the pads of a drum rack.
     pads: *const [Drum.pads]?*Module = &@splat(null),
     pub const max_notes = 16;
+    /// What comes after these is added to the last one.
+    pub const max_parts = 64;
 
+    /// Room for another cable of a console.
+    pub fn part(in: *Inputs, id: u64, from: usize, to: usize) *[sig.block]Pair {
+        if (in.part_count == max_parts) return &in.parts[max_parts - 1];
+        const x = &in.parts[in.part_count];
+        in.part_ids[in.part_count] = id;
+        in.part_count += 1;
+        @memset(x[from..to], both(0));
+        return x;
+    }
     pub fn get(in: *const Inputs, jack: usize, voice: usize, i: usize) Pair {
         return switch (in.count[jack]) {
             0 => both(0),
@@ -1052,7 +1067,10 @@ fn effects(m: *Module, x: *Fx, in: *const Inputs, ctx: *const sig.Context, from:
         if (x.clock.sided) side[i] = finite(in.sum(x.side.?, from + i));
         if (x.clock.driven) bend[i] = finite(in.sum(x.cv.?, from + i))[0];
     }
-    fx.run(x.fx, values, &.{ .audio = sound[0..n], .side = if (x.clock.sided) side[0..n] else null, .cv = if (x.clock.driven) bend[0..n] else null, .clock = &x.clock }, m.out[0].audio.data[0][from..to], if (x.env) m.out[1].cv.data[0][from..to] else null);
+    var parts: [Inputs.max_parts]fx.Console.Part = undefined;
+    const many = if (m.kind == .console) in.part_count else 0;
+    for (parts[0..many], in.part_ids[0..many], in.parts[0..many]) |*p, id, *y| p.* = .{ .id = id, .sound = y[from..to] };
+    fx.run(x.fx, values, &.{ .audio = sound[0..n], .parts = parts[0..many], .side = if (x.clock.sided) side[0..n] else null, .cv = if (x.clock.driven) bend[0..n] else null, .clock = &x.clock }, m.out[0].audio.data[0][from..to], if (x.env) m.out[1].cv.data[0][from..to] else null);
 }
 /// A phase for each voice, that a gate sets back to its start. In time with
 /// the song, all of them follow the song itself instead.

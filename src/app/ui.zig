@@ -38,6 +38,7 @@ pub const notes = @import("ui/notes.zig");
 pub const takes = @import("ui/takes.zig");
 const pins = @import("ui/pins.zig");
 const stick = @import("ui/stick.zig");
+const gauge = @import("ui/gauge.zig");
 pub const wheels = @import("ui/wheels.zig");
 pub const Automation = @import("ui/automation.zig");
 pub const editor = @import("ui/curve.zig");
@@ -117,6 +118,8 @@ pub const Action = union(enum) {
     choice: struct { setting: Setting, by: i32 },
     /// Two settings at once, by the number of the first one.
     stick: stick.Point,
+    /// The display of a loudness meter, which begins again.
+    gauge: u32,
     pad: Setting,
     /// The synth on the pad that the panel shows.
     synth: struct { id: u32, by: i32 },
@@ -842,6 +845,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             Automation.touch(ui, s, k);
             s.balance();
         },
+        .gauge => |id| gauge.again(s, id),
         .stick => |p| stick.down(ui, s, p, h.at, x, y, twice),
         .pad => |p| if (s.patch.find(p.id)) |m| {
             m.chosen = @intCast(p.index);
@@ -1413,7 +1417,7 @@ pub fn onto(ui: *Ui, s: *const Session, cargo: Cargo, i: usize) Goal {
 /// The module that a part of a panel belongs to.
 fn moduleOf(action: Action) ?u32 {
     return switch (action) {
-        .sample, .hear, .title, .remove, .power => |id| id,
+        .sample, .hear, .title, .remove, .power, .gauge => |id| id,
         .knob => |k| k.id,
         .choice => |c| c.setting.id,
         .stick => |k| k.id,
@@ -2506,6 +2510,7 @@ test {
     _ = @import("ui/groups_tests.zig");
     _ = @import("ui/versions_tests.zig");
     _ = @import("ui/stick_tests.zig");
+    _ = @import("ui/gauge_tests.zig");
     _ = @import("ui/takes_tests.zig");
     _ = takes;
     _ = Lab;

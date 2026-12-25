@@ -419,7 +419,10 @@ test "every effect says how late its sound comes out" {
         defer a.deinit();
         for (fx.params(.limiter), 0..) |p, i| a.values[i] = @floatFromInt(p.initial);
         a.set("LOOK", @intCast(look));
-        try check(&a, s.y, s.x, 0.000001);
+        for (0..2) |exact| {
+            a.set("PEAKS", @intCast(exact));
+            try check(&a, s.y, s.x, 0.000001);
+        }
     };
     // Its filters let a little go near the end of what can be heard. One frame
     // too many would make ten times the difference.
@@ -1046,4 +1049,200 @@ test "SHIFT and its jack move all of Causeway, and COILS makes its bands ring lo
         x.* = power(s.y[2400..4800]) / power(s.y[0..1200]);
     }
     try expect(left[1] > 10 * left[0]);
+}
+
+/// How loud the overtones are beside a tone, in decibels.
+fn overtone(y: []const Pair, hz: f64, k: f64) f32 {
+    return d.decibels(tone(y, hz * k, 0) / tone(y, hz, 0));
+}
+test "each circuit of the preamp bends in its own way, and none changes how loud it is" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    sine(s.x, 200, 0.25);
+    var second: [6]f32 = undefined;
+    var third: [6]f32 = undefined;
+    for (&second, &third, 0..) |*b, *c, i| {
+        var a = try Rig.init(.preamp);
+        defer a.deinit();
+        a.set("CIRCUIT", @intCast(i));
+        a.set("IRON IN", 0);
+        a.set("IRON OUT", 0);
+        for ([_]i32{ 0, 200, 400 }) |drive| {
+            a.set("DRIVE DB", drive);
+            a.run(s.x, s.y, .{});
+            errdefer std.debug.print("circuit {d}, {d} dB: {d}\n", .{ i, drive, power(s.y[24000..]) });
+            try near(0, d.decibels(power(s.y[24000..]) / power(s.x[24000..])), 1.5);
+        }
+        a.set("DRIVE DB", 60);
+        a.run(s.x, s.y, .{});
+        b.* = overtone(s.y[24000..], 200, 2);
+        c.* = overtone(s.y[24000..], 200, 3);
+    }
+    errdefer std.debug.print("{any} {any}\n", .{ second, third });
+    // The tubes make an octave, and an amplifier with feedback hardly anything.
+    try expect(second[0] > -40 and second[0] > third[0] + 15 and second[2] < second[0] - 10 and second[5] < -70);
+    for (second[0..5], second[1..], third[0..5], third[1..]) |a, b, x, y| try expect(@abs(a - b) + @abs(x - y) > 2);
+}
+test "tape loses its highs the slower it runs, hums nothing, and comes out even in time" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    var last: f32 = -200;
+    for (0..5) |speed| {
+        var a = try Rig.init(.tape_machine);
+        defer a.deinit();
+        a.set("SPEED", @intCast(speed));
+        a.set("WOW", 0);
+        a.set("FLUTTER", 0);
+        a.set("BUMP", 0);
+        a.set("DRIVE DB", 0);
+        sine(s.x, 1000, 0.1);
+        a.run(s.x, s.y, .{});
+        const mid = tone(s.y[24000..], 1000, 0);
+        sine(s.x, 14000, 0.1);
+        a.run(s.x, s.y, .{});
+        const top = d.decibels(tone(s.y[24000..], 14000, 0) / mid);
+        errdefer std.debug.print("speed {d}: {d} dB at 14 kHz after {d}, {d} in the middle\n", .{ speed, top, last, mid });
+        try expect(top > last + 1 and top < 0.5);
+        if (speed == 0) try expect(top < -9);
+        if (speed == 4) try expect(top > -3);
+        last = top;
+    }
+    // Without wow and flutter, a sound comes when it is said to.
+    var a = try Rig.init(.tape_machine);
+    defer a.deinit();
+    for ([_][]const u8{ "WOW", "FLUTTER", "BUMP" }) |name| a.set(name, 0);
+    a.set("SPEED", 4);
+    sine(s.x, 500, 0.1);
+    a.run(s.x, s.y, .{});
+    const late = fx.behind(.tape_machine, a.values[0..fx.params(.tape_machine).len], rate);
+    var with: f64 = 0;
+    var beside: f64 = 0;
+    for (s.y[24000..36000], 24000 - late..) |y, i| {
+        with += y[0] * s.x[i][0];
+        beside += y[0] * s.x[i - 24][0];
+    }
+    // Magnetism is late by itself, and a filter turns the phase a little.
+    errdefer std.debug.print("with {d}, beside {d}\n", .{ with, beside });
+    try expect(with > 0 and @abs(beside) < 0.35 * with);
+}
+test "wow bends the pitch, and hiss is only there if it is asked for" {
+    const s = try Sound.init(96000);
+    defer s.deinit();
+    var a = try Rig.init(.tape_machine);
+    defer a.deinit();
+    a.run(s.x, s.y, .{});
+    for (s.y) |y| try expect(d.loudest(y) == 0);
+    a.set("HISS DB", -500);
+    a.run(s.x, s.y, .{});
+    try near(-50, d.decibels(power(s.y[9600..])), 12);
+    a.set("HISS DB", -1000);
+    var spread: [2]f32 = undefined;
+    for ([_]i32{ 0, 100 }, &spread) |wow, *to| {
+        a.set("WOW", wow);
+        a.set("FLUTTER", 0);
+        sine(s.x, 1000, 0.1);
+        a.run(s.x, s.y, .{});
+        // The longest and the shortest wave, over ten turns each.
+        var from: f32 = 1e9;
+        var till: f32 = 0;
+        var turns: usize = 0;
+        var began: f32 = 0;
+        for (s.y[9600 .. s.y.len - 1], s.y[9601..], 0..) |x, y, i| if (x[0] < 0 and y[0] >= 0) {
+            const at = @as(f32, @floatFromInt(i)) + x[0] / (x[0] - y[0]);
+            if (turns % 10 == 0) {
+                if (turns > 0) {
+                    from = @min(from, at - began);
+                    till = @max(till, at - began);
+                }
+                began = at;
+            }
+            turns += 1;
+        };
+        to.* = till / from - 1;
+    }
+    errdefer std.debug.print("{any}\n", .{spread});
+    try expect(spread[0] < 0.0005 and spread[1] > 0.005 and spread[1] < 0.06);
+}
+test "a console bends each track by itself, and precisely if it is told to" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    const other = try alloc.alloc(Pair, s.x.len);
+    defer alloc.free(other);
+    const all = try alloc.alloc(Pair, s.x.len);
+    defer alloc.free(all);
+    sine(s.x, 1000, 0.5);
+    sine(other, 1300, 0.5);
+    for (all, s.x, other) |*y, a, b| y.* = a + b;
+    const run = struct {
+        fn f(a: *Rig, sum: []const Pair, parts: []const []const Pair, y: []Pair) void {
+            const values = a.values[0..fx.params(.console).len];
+            var i: usize = 0;
+            while (i < sum.len) : (i += 64) {
+                fx.begin(a.fx, values, &a.clock);
+                var list: [2]fx.Console.Part = undefined;
+                for (parts, list[0..parts.len], 5..) |p, *to, id| to.* = .{ .id = id, .sound = p[i..][0..64] };
+                fx.run(a.fx, values, &.{ .audio = sum[i..][0..64], .parts = list[0..parts.len], .clock = &a.clock }, y[i..][0..64], null);
+            }
+        }
+    }.f;
+    var apart: [2]f32 = undefined;
+    for (&apart, 0..) |*to, k| {
+        var a = try Rig.init(.console);
+        defer a.deinit();
+        a.clock.frames = 64;
+        for ([_][]const u8{ "SAG", "BLEED", "IRON" }) |name| a.set(name, 0);
+        a.set("CONSOLE", 3);
+        a.set("DRIVE DB", 90);
+        const both_of = [_][]const Pair{ s.x, other };
+        run(&a, all, if (k == 0) &both_of else &.{}, s.y);
+        // What two tones make of each other, which only one amplifier for both can.
+        to.* = d.decibels(tone(s.y[24000..], 300, 0) / 0.5);
+        a.set("CONSOLE", 0);
+        a.set("OUT DB", 0);
+        run(&a, all, if (k == 0) &both_of else &.{}, s.y);
+        for (s.y[24000 + d.Twice.delay .. 47000], all[24000 .. 47000 - d.Twice.delay]) |x, y| try near(x[0], y[0], 0.004);
+    }
+    errdefer std.debug.print("{any}\n", .{apart});
+    try expect(apart[1] > apart[0] + 4);
+    // Tracks come and go, and there may be more than it has channels for.
+    var a = try Rig.init(.console);
+    defer a.deinit();
+    var random = std.Random.DefaultPrng.init(3);
+    const r = random.random();
+    const values = a.values[0..fx.params(.console).len];
+    for (0..400) |_| {
+        var list: [64]fx.Console.Part = undefined;
+        const n = r.uintAtMost(usize, 64);
+        const shift = r.uintLessThan(u64, 9);
+        for (list[0..n], 0..) |*p, i| p.* = .{ .id = 1 + (i * 7 + shift) % 71, .sound = s.x[i * 64 ..][0..64] };
+        a.clock.frames = 64;
+        fx.begin(a.fx, values, &a.clock);
+        fx.run(a.fx, values, &.{ .audio = s.x[0..64], .parts = list[0..n], .clock = &a.clock }, s.y[0..64], null);
+        const c = &a.fx.console.state;
+        try equal(@min(fx.Console.most, @max(1, n)), c.count);
+        for (list[0..@min(n, fx.Console.most)], c.channels[0..@min(n, fx.Console.most)]) |p, *x| try equal(p.id, x.id);
+        for (s.y[0..64]) |y| try expect(d.loudest(y) < 64);
+    }
+}
+test "the limiter also finds the peaks between the frames" {
+    const s = try Sound.init(24000);
+    defer s.deinit();
+    // Every frame has 0.707 of what the wave reaches.
+    for (s.x, 0..) |*x, i| x.* = both(@floatCast(1.6 * @sin(std.math.tau * (@as(f64, @floatFromInt(i % 4)) / 4 + 0.125))));
+    for ([_]i32{ 0, 1 }, [_]f32{ 1.35, 1.0 }) |exact, most| {
+        var a = try Rig.init(.limiter);
+        defer a.deinit();
+        a.set("CEILING", 0);
+        a.set("PEAKS", exact);
+        a.run(s.x, s.y, .{});
+        var p = d.Peaks{};
+        var top: f32 = 0;
+        for (s.y, 0..) |y, i| {
+            const v = d.loudest(p.next(y));
+            if (i > 12000) top = @max(top, v);
+        }
+        errdefer std.debug.print("{d}: {d}\n", .{ exact, top });
+        try near(most, top, 0.08);
+        if (exact == 1) try expect(top < 1.01);
+    }
 }
