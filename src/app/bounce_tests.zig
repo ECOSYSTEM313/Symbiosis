@@ -6,6 +6,7 @@ const Project = @import("project.zig");
 const Greeting = @import("greeting.zig");
 const Files = @import("sound.zig");
 const Bounce = @import("bounce.zig");
+const Writer = @import("writer.zig");
 const Options = @import("options.zig");
 const Module = @import("../rack/module.zig");
 const Curves = @import("../rack/curves.zig");
@@ -162,6 +163,8 @@ test "a file has what the rack plays, bit by bit, and the project itself hears n
     const tempo = 240;
     s.engine.tempo.store(tempo, .monotonic);
     try set(s, .{ .tail = 1 });
+    // The metronome is not in a file.
+    Session.Timeline.toggleClick(s);
     try s.history.mark(s);
     const before = try Project.write(alloc, s);
     defer alloc.free(before);
@@ -175,6 +178,8 @@ test "a file has what the rack plays, bit by bit, and the project itself hears n
     // The longest clip decides about the length. One second follows.
     const again = try Project.read(alloc, 48000, before);
     defer again.destroy();
+    try expect(again.time.click.on);
+    Session.Timeline.toggleClick(again);
     var most: i64 = 0;
     for (s.strips.items) |*x| if (x.clips[0]) |c| {
         most = @max(most, c.length());
@@ -219,6 +224,51 @@ test "tracks begin with the same beat as the master, and together they are the m
 /// The same at half the level.
 fn half(want: []const Pair, got: []const Pair) !void {
     for (want, got) |x, y| if (@reduce(.Max, @abs(x - y * sig.both(2))) > 0.00001) return error.Different;
+}
+test "a track that goes through another one is in the file of that, and is as mute as that" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    const part = try s.addTrack(.audio);
+    const a = try hiss(s, first, 0, 1);
+    const b = try hiss(s, second, 0, 1);
+    const c = try hiss(s, part, 0, 1);
+    _ = try hiss(s, part, 1, 3);
+    try s.pour(part, first);
+    // All of it stays below the limiter.
+    for ([_]usize{ first, second }) |i| s.strips.items[i].channel.set(0, 50);
+    s.launchScene(0);
+    s.engine.playing.store(false, .release);
+    try set(s, .{ .files = 2 });
+    const j = try r.run("Song");
+    defer j.destroy();
+    try equal(3, j.made.items.len);
+    try r.holds("Song\nSong/Song 03 Audio - noise.wav\nSong/Song 04 Audio - noise.wav\nSong/Song.wav");
+    var files: [3]*Sound = undefined;
+    for (&files, 0..) |*x, i| x.* = try look(j, i);
+    defer for (files) |x| x.release();
+    for (files[0].frames, files[1].frames, files[2].frames, a, b, c) |all, one, other, x, y, z| {
+        if (@reduce(.Max, @abs(one * sig.both(2) - x - z)) > 0.00001 or @reduce(.Max, @abs(other * sig.both(2) - y)) > 0.00001 or @reduce(.Max, @abs(all - one - other)) > 0.00001) return error.Different;
+    }
+    // Whoever wants its clip hears that, even if the other track is mute.
+    s.strips.items[first].channel.set(2, 1);
+    s.show(.{ .strip = part, .scene = 0 });
+    try set(s, .{ .what = 2, .files = 0 });
+    const clip = try r.one("Clip");
+    defer clip.release();
+    try half(c, clip.frames);
+    // In the song nobody does, so a scene with nothing else is left out.
+    try set(s, .{ .what = 1, .from = 1, .to = 2 });
+    const song = try r.one("Rest");
+    defer song.release();
+    try half(b, song.frames);
+    try equal(bar, song.frames.len);
+    // What it sends to a return is heard.
+    s.strips.items[part].channel.set(5, 20);
+    const more = try r.one("More");
+    defer more.release();
+    try equal(4 * bar, more.frames.len);
+    try expect(top(more.frames[2 * bar ..]) > 0.01);
 }
 test "scenes follow one another without a gap, and what is empty is left out" {
     var r = try Rig.init(try quiet());
@@ -446,6 +496,36 @@ test "names stay apart and fit any disk, and a file is only written over if that
         try expect(std.mem.endsWith(u8, j.made.items[0].path, "/Again.WAV"));
     }
 }
+test "files stay apart as well on a disk that cannot rename and look in one step" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    _ = try hiss(r.s, first, 0, 1);
+    r.s.launchScene(0);
+    var table = io.vtable.*;
+    table.dirRenamePreserve = struct {
+        fn f(_: ?*anyopaque, _: std.Io.Dir, _: []const u8, _: std.Io.Dir, _: []const u8) std.Io.Dir.RenamePreserveError!void {
+            return error.OperationUnsupported;
+        }
+    }.f;
+    const stick = std.Io{ .userdata = io.userdata, .vtable = &table };
+    for (0..2) |_| {
+        const j = try Bounce.create(stick, alloc, r.s, .{ .folder = r.folder, .name = "Song" });
+        defer j.destroy();
+        j.run();
+        try good(j);
+    }
+    try r.holds("Song 2.wav\nSong.wav");
+    // Folders get their names in the same way.
+    const old = try std.fs.path.join(alloc, &.{ r.folder, "New" });
+    defer alloc.free(old);
+    const new = try std.fs.path.join(alloc, &.{ r.folder, "Streams" });
+    defer alloc.free(new);
+    try std.Io.Dir.cwd().createDir(io, old, .default_dir);
+    try Writer.settle(stick, old, new);
+    try std.Io.Dir.cwd().createDir(io, old, .default_dir);
+    try std.testing.expectError(error.PathAlreadyExists, Writer.settle(stick, old, new));
+    try r.holds("New\nSong 2.wav\nSong.wav\nStreams");
+}
 test "nothing stays behind of an export that ends early or fails" {
     var r = try Rig.init(try quiet());
     defer r.deinit();
@@ -576,6 +656,8 @@ test "a performance is taken along from the next bar on until somebody ends it, 
     const s = r.s;
     const a = try hiss(s, first, 0, 4);
     s.launch(.{ .strip = first, .scene = 0 });
+    // Only whoever plays hears that.
+    Session.Timeline.toggleClick(s);
     try set(s, .{ .what = 3, .files = 2, .rate = 96000 });
     const j = try r.begin("Live");
     defer j.destroy();

@@ -196,7 +196,7 @@ pub fn colorOf(s: *const Session, m: *const Module) u32 {
 }
 /// The clip whose curve is drawn. Nobody can change one that is recorded.
 fn clipOf(s: *const Session) ?*Session.Slot {
-    const c = s.at(s.open) orelse return null;
+    const c = s.opened() orelse return null;
     return if (c.recording()) null else c;
 }
 /// The curve that the mouse finds, wherever it is.

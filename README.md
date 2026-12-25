@@ -1,19 +1,21 @@
 # Symbiosis
 
-A music workstation for macOS in which every track is a modular rack. In the grid, clips, tracks and devices work much as in Ableton Live. One key turns the same song into a rack of modules with cables, much as in VCV Rack. Written in Zig.
+A music workstation for macOS in which every track is a modular rack. In the grid you play with clips, and along the timeline you make a song of them, much as in Ableton Live. One key turns the same song into a rack of modules with cables, much as in VCV Rack. Written in Zig.
 
 See [the feature proposals](Docs/FEATURE_PROPOSALS.md) for reviewed ideas for
 the DAW's next production, arrangement, performance, and workflow features.
 
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
+- **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
 - **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments modelled on the circuits of the SH-101, of the Prophets and of Moog's synthesizers
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
+- **Watershed**, which takes a sound apart into its voice, its drums, its bass and the rest
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **33 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3
-- **Export** of scenes, clips or a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
+- **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
 
@@ -31,8 +33,9 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | --- | --- |
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
+| Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
 | Below | The open **clip** and what moves with it, the **devices** of the open track, the **MIDI** devices, the **export**, or the **versions** of the song |
-| Top | Play, record, the tempo and whose clock it follows, the lane that you play into, and the map mode. The two lamps on **MIDI** show what comes in and what goes out |
+| Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, the map mode, and the way to the grid, the timeline and the rack. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
 
@@ -52,13 +55,20 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 - In the mixer, the number switches a track off, **S** plays it alone, **A** to **D** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer. **READ** is about [automation](#automation).
 - There are up to 16 tracks, returns included, with 16 clips each.
 
+### The metronome
+
+Click the metronome in the bar at the top, or press **C**, and it knocks on every beat, brighter where a bar begins. Drag it up or down to make it louder or softer. No recording and no export has it.
+
+The number beside it says how many bars **● REC** counts before the song begins: none, one or two. You hear those even if the metronome is off, and at the top you can see how many are left. Nothing that you play in them is recorded, only a first note that comes a little too early. If the song plays already, recording begins at once. **PLAY** never counts.
+
 ### Keys
 
 | Key | |
 | --- | --- |
 | **Space**, **Return** | Play and stop. Launch the open clip |
-| **Tab**, **Shift Tab** | Grid or rack. Clip or devices |
+| **Tab**, **⌘6**, **Shift Tab** | Grid or timeline. The rack. Clip or devices |
 | **R**, **N**, **[ ]** | Record. A new seed for the sequencer. Another style |
+| **C** or **⇧⌘K**, **⇧C** | The metronome. How many bars it counts before a recording |
 | **M** or **⌘K** | Play notes on the computer's keys, from **A** to **;**. **Z** and **X** change the octave, **C** and **V** how hard they are hit |
 | **⌘Z**, **⇧⌘Z** | Undo and redo |
 | **A** or **⌘4** | The automation of the open clip. There, **1** to **4** choose a tool, **[ ]** another knob, **{ }** another device and **T** the mode. The arrows go along the lane and set corners, with **Shift** in larger steps |
@@ -66,13 +76,72 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 | **⇧R** or **⇧⌘E** | Record more [takes](#takes) of the open audio clip |
 | **T** on an audio clip | Its takes. The arrows choose a take and a section, **U** puts the one into the other, **1** to **9** do that by number, and **0** makes the section silent. **S** splits, **J** joins, **L** listens, **X** mutes and **F** keeps. **Shift** and an arrow move the beginning of the section. **T** or **Esc** goes back to the grid |
 | **⌥⌘E** | One new sound of what is heard of the takes |
+| **⌥⌘A**, **⌃⌘A** | Takes the open audio clip [apart](#taking-a-sound-apart) into voice, drums, bass and rest, or only into voice and rest |
 | **⌘X**, **⌘C**, **⌘V** | Clips, notes in the piano roll, and lanes in the automation |
 | **⌘D**, **⌘R**, **Delete** | Duplicate, rename or delete what you touched last: a clip, a track, a device or notes |
 | **⌘T**, **⇧⌘T**, **⌥⌘T**, **⇧⌘M** | A new audio track, MIDI track, return or clip |
 | **⌘F** | Search the browser |
+| **⌘J**, **⇧⌘B** | The open row of the grid goes onto the timeline. All tracks go back to it. [More keys](#keys-on-the-timeline) are only for the timeline |
 | **⌘3**, **⌘M** | The MIDI devices. Map mode |
 | **⇧⌘R** | The export. There, the arrows go through the choices and turn them, **Return** starts and **Esc** cancels |
 | **⌘5**, **⌥⌘S** | The versions. A name for a new one. In the list, **↑ ↓** choose a version, **Return** looks at it and comes back, and **U** restores it |
+
+## The timeline
+
+In the grid you try things out, and along the timeline they become a song. **GRID** and **TIMELINE** at the top, or **Tab**, change between the two. Both have the same tracks, devices and mixer, and the song plays on when you change.
+
+![The timeline: a song of six parts with a name for each of them, and one of its clips open below](src/app/assets/timeline.png)
+
+Clips get there in three ways:
+
+- **With the mouse.** Drag a clip from the grid over **TIMELINE** and on to its place. Sounds come from the browser or the Finder. Double-click an empty place for a new clip.
+- **Scene by scene.** **⌘J** puts the open row of the grid behind everything else. As long as the timeline is empty, **PUT ALL SCENES HERE** does that with the whole grid.
+- **As you play.** Click **WRITE**, play the song, and launch clips in the grid. All of that comes onto the timeline, until you click **WRITE** again or stop the song. One undo takes the whole performance back.
+
+A clip on the timeline is a copy. What you change in it changes neither the one in the grid nor any other on the timeline.
+
+| With the mouse | |
+| --- | --- |
+| Click the title of a clip | It opens below, and the song begins there when you click **PLAY** |
+| Drag the title | It moves, also to another track. With **Option** a copy moves, and the clip stays |
+| Drag an end | It gets shorter or longer. What goes round is repeated as far as you drag |
+| Draw across time, below a title or where nothing lies | This marks a part of one track or of several. What you do next is about this part, and cuts the clips at its edges if it has to. A click with **Shift** makes the part larger |
+| Click or drag the numbers of the bars | A click goes there. Drag to the side to scroll, and up or down to zoom. Double-click for the whole song |
+| Draw in the strip above the numbers | This is the loop. A click switches it on and off |
+| Double-click the strip at the top | This place gets a name, such as "Break". Drag the name to move it, or click it to go there |
+
+- Everything sticks to the lines that **SNAP** chooses, and to the ends of other clips. Hold **Shift** while you drag, and it goes anywhere.
+- Fingers that move apart zoom, and over the heads of the tracks they make the tracks taller. So does the lower edge of a head.
+- A song has up to 10,000 bars.
+
+### The grid takes over
+
+A track plays what lies on the timeline until you launch a clip for it in the grid, or end it there with **■**. Then the grid has the track, and the timeline shows it in grey. **←** at its head gives it back at once, and **← BACK** at the top gives back all of them. So you can try another bass in the grid while the rest of the song goes on.
+
+With **PUNCH**, **WRITE** only writes what you play inside of the loop. Everything else stays as it is.
+
+### Recording on the timeline
+
+Click **● REC** while the timeline is in front. If the song stands still, it begins. Click it again and the song goes on without recording, or stop the song, and both end. One undo takes all of it back.
+
+- **Notes** go to the open MIDI track, and to every other one with a MIDI device of its own. Where a clip lies, they go into it. Where nothing lies, your first note makes a clip, and that grows for as long as you play.
+- **Sounds** are recorded on every audio track that is armed with **●**, or on the open one if none is. Each records what its **FROM** says, [as in the grid](#recording), and you hear that instead of what lies there. Afterwards the new sound lies on top.
+- **In the loop**, your notes add up in one clip, and you hear them the next time around. With sounds, each time around becomes a [take](#takes) of one clip as long as the loop. You hear the last whole one, and the lower part shows all of them. Record in the same loop again, and the clip gets more takes.
+- **PUNCH** only records between the ends of the loop, so you can begin some bars earlier. With the loop switched off, the recording ends by itself behind that part.
+
+### Keys on the timeline
+
+| Key | |
+| --- | --- |
+| **Return** | Plays from the open clip or from the marked part on |
+| Arrows | Move what is marked, or else the open clip, with **Shift** by bars. With **Option** they go to the next clip or track |
+| **⌘E** | Cuts where you have clicked, or at both edges of the marked part |
+| **⌘L** or **L** | Loops the marked part. Once more, and the song goes on |
+| **⌘X**, **⌘C**, **⌘V**, **⌘D**, **Delete** | About the marked part, on all of its tracks, or about the open clip |
+| **K** or **⇧⌘J** | A name for this place. **,** and **.** go from one name to the next |
+| **Z**, **X**, **W** | Look closer at the marked part, go back, and see the whole song. **+** and **-** zoom |
+| **Home**, **End** | The beginning and the end of the song |
+| **F**, **B**, **⌥⌘R** | The picture follows the song. All tracks go back to the timeline. **WRITE** |
 
 ## MIDI clips
 
@@ -130,6 +199,31 @@ Play or sing the same part several times, and keep the best of each.
 - **FLATTEN** makes one new sound of what is heard and gives it a clip of its own. The clip with the takes stays.
 
 Nothing here changes a recording, and the files stay on the disk even if you delete a take. A clip holds up to 64 takes and 256 sections. In the [map mode](#map-mode), a pedal can start the next takes, and pads can choose among them.
+
+### Taking a sound apart
+
+**Watershed** splits the sound of an audio clip into streams: its voice, its drums, its bass and the rest. Click **VOICE DRUMS BASS REST** below the knobs of the clip, or **VOICE REST** if you only want the voice by itself.
+
+![A song that was taken apart. Its four streams have tracks of their own beside it, and the voice is open below](src/app/assets/apart.png)
+
+- You can play on and change things in the meantime. The clip shows how far it is, and **×** there or **CANCEL** below ends it.
+- Every stream gets a track of its own beside the old one, and **goes through the old track**. So the effects, the fader and the automation there still work on all of them. **S** on a stream plays it alone, and **S** on the old track plays them together.
+- The old clip falls silent and stays where it is. Undo brings back what was there before.
+- If the clip plays, its streams go on in the middle of it. If not, launch the whole row to hear them. The streams of a clip on the timeline lie there, below it.
+- Together, the streams are the sound of before. What is not in the sound gets no track, and a clip with nothing but drums stays as it is.
+- Other clips of the same track share the new tracks. The same clip once more gets new streams in the place of the old ones.
+- Several takes become one sound first.
+- The streams are 32-bit WAV files, in a folder of their own beside your recordings. Whoever wants the same once more gets them from there. **File > Collect Sounds** takes them along.
+
+This needs macOS 15 and a network, which does not come with Symbiosis: [SubRoFormer](https://huggingface.co/archimickey/SubRoformer), about 220 MB. This gets it, checks it, and puts it where Symbiosis finds it by itself:
+
+```sh
+tools/watershed.sh
+```
+
+You can also download the folder `coreml/base-4stem-perceptual-200k-fp16-v1` from that page and choose it when Symbiosis asks for it, or later with **Create > Network for Watershed**. The work is done on your Mac, and no sound leaves it. An M3 Pro needs about 13 seconds for a minute of music, and much longer if its battery is almost empty.
+
+In the [map mode](#map-mode), a key can do the same as the buttons.
 
 ## Automation
 
@@ -414,6 +508,7 @@ Everybody records at the same time. Each track writes into the clip that it play
 - Click an entry of the list to set it up. **MIN** and **MAX** are the ends of the way, and a control turns the other way round if **MIN** is the larger one. The button beside them says how the control works: a **KNOB** or **ENDLESS**, a **SWITCH**, or only as long as you **HOLD** it. Symbiosis usually recognises endless knobs by itself.
 - **TAKEOVER**, above the list of devices, is for knobs that are not where the screen says. **JUMP** goes there at once, **PICK UP** waits until the knob comes past, and **SCALE** brings both together on the way.
 - The modes of the automation and **RESUME** can be mapped too, and so can every knob in its list.
+- On the timeline, keys can switch **LOOP**, **PUNCH** and **WRITE**, name a place, go from one name to the next, and give the tracks back.
 - A key that is mapped no longer plays. While a device is not there, the same knob or key of another one does its work.
 
 ## Export
@@ -422,18 +517,18 @@ Everybody records at the same time. Each track writes into the clip that it play
 
 | Choice | |
 | --- | --- |
-| **WHAT** | **What plays** now, **Scenes** one after the other, the **Open clip** alone, or **Live** |
-| **BARS** | With **Auto**, the longest clip decides. For scenes, this is the length of each one |
+| **WHAT** | The **Timeline** from its beginning to its end, only **The loop** of it, **What plays** now, **Scenes** one after the other, the **Open clip** alone, or **Live** |
+| **BARS** | With **Auto**, the timeline goes to its end, and otherwise the longest clip decides. For scenes, this is the length of each one |
 | **TAIL** | What follows the last bar: some seconds, or **Till quiet**, for up to 20 seconds. A **Loop** goes round without a gap, because the echoes of its end are already at its beginning |
 | **FILES** | The **Master**, **Stems** with each track by itself, or **Both** |
 | **FORMAT**, **BITS**, **RATE** | WAV and AIFF with 16, 24 or 32 bits, FLAC and ALAC with 16 or 24, from 44.1 to 96 kHz. AAC goes up to 48 kHz |
 | **LEVEL** | Brings the loudest moment to 0, -1, -3 or -6 dB. All stems move by the same amount, so that they still fit together |
 | **DITHER** | Hides the steps of 16 bits behind a little noise |
 | **FADE IN**, **FADE OUT** | From 5 ms to 16 seconds |
-| **TAGS** | Puts the title, the tempo, the scenes as markers and the loop into the file, as far as its format has a place for them |
+| **TAGS** | Puts the title, the tempo, the scenes or the names on the timeline as markers and the loop into the file, as far as its format has a place for them |
 
 - **Live** records whatever you play, turn and launch. It begins with the next bar. Press the button again and it ends with the bar, press it twice and it ends at once. It also ends after the chosen **BARS**, or when you stop the song.
-- **Stems** are what the tracks and returns send to the master, with their effects, levels and pans. Added up, they are the master before its own effects and level. Silent tracks get no file.
+- **Stems** are what the tracks and returns send to the master, with their effects, levels and pans. A track that goes through another one is in the file of that one. Added up, they are the master before its own effects and level. Silent tracks get no file.
 - **NAME** comes from the project and from what is exported, until you type another one. Stems add the number of the track, its name and its clip, as in `Song 01 Bass - Riff.wav`, and get a folder of their own. No file is written over. The next one is called `Song 2.wav`.
 - **FOLDER** is `~/Music/Symbiosis/Exports` until you choose another one, and **SHOW** opens it in the Finder.
 - Finished files are listed at the right. A click plays one, and you can drag it onto a track.
@@ -471,14 +566,14 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | --- | --- |
 | `Symbiosis song.symbiosis` | Opens a project |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
-| `Symbiosis render out.flac song.symbiosis what=scenes files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it. Instead of the devices it can show the `clip`, its `notes` or its `automation`, the `midi` devices, the `export` or the `versions` |
+| `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes` or its `automation`, the `midi` devices, the `export` or the `versions` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
 | `Symbiosis device` | Runs the audio output without sound and says how much time is left. It names the input but does not open it |
 
-`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog` and `test-midi` test the other parts.
+`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi` and `test-watershed` test the other parts.
 
 ## How it works
 
@@ -492,14 +587,17 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
 | [src/grain](src/grain) | Grain's voice engine |
+| [src/watershed](src/watershed) | What takes a sound apart: the bands, the way to the network and the way back |
 | [src/app](src/app) | The project and its files, versions, recording, automation, export, undo, audio and MIDI devices, the interface and the Mac window |
 
 - **A patch compiles to a plan.** Editing cables never touches what is playing. The main thread compiles a new plan and the audio thread changes over at its next block.
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample. A plug-in in a loop adds 64 frames.
+- **The timeline is a list.** After every edit, the main thread makes a new list of what each track plays from where to where, and nobody changes it any more. The audio thread goes on with it, in the middle of a clip if the song is there. At the end of a loop only the place on the list jumps. The clock of the song goes on, and with it the echoes, the clips of the grid and the devices that follow.
 - **Clips move knobs block by block.** Before each block, the audio thread looks up where the lanes of the clips are, and the modules glide there. The setting itself stays as it was, so a lane leaves nothing behind when it goes.
 - **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Knobs behind them move as late as the sound. Recordings, exports and MIDI out stay in time with what you hear.
 - **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
 - **A version is a copy, too.** The main thread copies the song, which takes a millisecond even with some megabytes of samples, and a thread of its own writes it down. Every file is written beside the old one and only takes its place once it is complete. When you look at a version, the two songs change places between two blocks, and what played before fades out within some milliseconds.
+- **A network hears, and Zig does the rest.** Watershed cuts a sound into pieces of two seconds, and each of them into 128 bands with short spectra. For every stream, the network answers with a mask that says how much of all this belongs to it. Core ML runs the network, mostly on the graphics chip. The pieces overlap and go over into each other. What belongs to nobody goes to the rest, so the streams add up to the sound again.
 - **Modules keep their numbers.** The number of a module decides how the parts of a vintage circuit scatter, and tells the lanes of a clip what to move. The project keeps it, so that a song sounds the same when you open it again, and so that two versions can be compared.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
 - **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed.
@@ -516,12 +614,13 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 ## Limits
 
-- There is no arrangement along a timeline, no track groups and no warp markers. The song always starts from the beginning, unless it follows another device.
-- Automation belongs to clips, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
+- There are no track groups and no warp markers, and the tempo stays the same along the whole timeline.
+- Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.
 - The song follows a MIDI clock, but neither Ableton Link nor MIDI time code. Its own tempo is a whole number, and so is that of an export.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
+- Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](Docs/STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.
 - MIDI tracks cannot choose where they send their notes. Every device with **NOTES** gets all of them.
 - Keyboards that bend each key by itself (MPE) bend all of them at once.
 - Effects work on all voices together, not on each alone.
@@ -531,4 +630,4 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 ## Licence
 
-Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt).
+Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](Docs/STEM_SEPARATION.md) says more about that.

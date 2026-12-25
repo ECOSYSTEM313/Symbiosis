@@ -18,6 +18,11 @@ pub fn Ring(comptime T: type, comptime size: usize) type {
         pub fn empty(r: *const Self) bool {
             return r.read.load(.monotonic) == r.written.load(.monotonic);
         }
+        /// The one that `pop` would bring, for whoever wants to look at it first.
+        pub fn first(r: *const Self) ?*const T {
+            const i = r.read.load(.monotonic);
+            return if (i == r.written.load(.acquire)) null else &r.items[i % size];
+        }
         pub fn pop(r: *Self) ?T {
             const i = r.read.load(.monotonic);
             if (i == r.written.load(.acquire)) return null;
@@ -32,7 +37,10 @@ test "a full queue refuses, and order survives going around" {
     for (0..3) |round| {
         for (0..4) |i| try std.testing.expect(r.push(@intCast(round * 10 + i)));
         try std.testing.expect(!r.push(99));
-        for (0..4) |i| try std.testing.expectEqual(round * 10 + i, r.pop().?);
-        try std.testing.expect(r.pop() == null);
+        for (0..4) |i| {
+            try std.testing.expectEqual(round * 10 + i, r.first().?.*);
+            try std.testing.expectEqual(round * 10 + i, r.pop().?);
+        }
+        try std.testing.expect(r.first() == null and r.pop() == null);
     }
 }

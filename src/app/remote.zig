@@ -10,6 +10,8 @@ const Hands = @import("hands.zig");
 const Recorder = @import("recorder.zig");
 const Takes = @import("takes.zig");
 const Versions = @import("versions.zig");
+const Apart = @import("apart.zig");
+const Timeline = @import("timeline.zig");
 const grid = @import("ui/grid.zig");
 const clip = @import("ui/clip.zig");
 const style = @import("ui/style.zig");
@@ -103,6 +105,8 @@ pub const Target = union(enum) {
     clip: struct { id: u32, scene: u8 },
     stop: u32,
     arm: u32,
+    /// The timeline has a track again.
+    home: u32,
     /// What the clips of a track do with the knobs, and that they move those
     /// again that somebody has turned.
     mode: u32,
@@ -128,9 +132,12 @@ pub const Target = union(enum) {
     /// Starts an export or ends it, and one of its choices by its number.
     bounce,
     option: u8,
-    /// What can be done with the versions of the song.
+    /// Takes the open sound clip apart in one of two ways, or ends that.
+    apart: Apart.Want,
+    /// What can be done with the versions of the song, and on the timeline.
     version: Versions.Deed,
-    /// These go through the grid.
+    time: Timeline.Deed,
+    /// These go through the grid, or from clip to clip on the timeline.
     left,
     right,
     up,
@@ -324,7 +331,7 @@ pub fn rename(r: *Remote, old: u32, new: u32) void {
         .clip => |*x| if (x.id == old) {
             x.id = new;
         },
-        .power, .stop, .arm, .mode => |*id| if (id.* == old) {
+        .power, .stop, .arm, .home, .mode => |*id| if (id.* == old) {
             id.* = new;
         },
         else => {},
@@ -371,14 +378,22 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
             const i = stripOf(s, id) orelse return null;
             return if (s.strips.items[i].sort() != .back) .choice else null;
         },
+        .home => |id| {
+            const i = stripOf(s, id) orelse return null;
+            return if (s.strips.items[i].sort() != .back) .button else null;
+        },
         .scene => |i| return if (i < Session.scenes) .button else null,
         .option => |i| return if (i >= std.enums.values(Options.Id).len) null else if (Options.about(@fromBackingInt(@intCast(i))).values.len == 2) .onoff else .choice,
-        .play, .record, .follow, .lane, .bounce => return .onoff,
+        .play, .record, .follow, .lane, .bounce, .apart => return .onoff,
         .takes => |deed| return switch (deed) {
             .record, .listen, .mute, .like => .onoff,
             else => .button,
         },
         .version => |deed| return if (deed == .look) .onoff else .button,
+        .time => |deed| return switch (deed) {
+            .loop, .punch, .write, .click => .onoff,
+            else => .button,
+        },
         .tempo, .handle => return .knob,
         else => return .button,
     }
@@ -402,7 +417,15 @@ pub fn current(s: *const Session, to: Target) f32 {
         .play => return @floatFromInt(@intFromBool(s.engine.playing.load(.monotonic))),
         .record => return @floatFromInt(@intFromBool(s.recording())),
         .bounce => return @floatFromInt(@intFromBool(s.bouncing)),
+        .apart => |want| return @floatFromInt(@intFromBool(s.parting == want)),
         .version => |deed| return @floatFromInt(@intFromBool(deed == .look and s.looking)),
+        .time => |deed| return @floatFromInt(@intFromBool(switch (deed) {
+            .loop => s.time.loop.on,
+            .punch => s.time.punch,
+            .write => s.chronicle.on(),
+            .click => s.time.click.on,
+            else => false,
+        })),
         .option => |i| {
             const id: Options.Id = @fromBackingInt(@intCast(i));
             return @as(f32, @floatFromInt(s.bounce.picked.get(id))) / @as(f32, @floatFromInt(Options.about(id).values.len - 1));
@@ -519,6 +542,15 @@ pub fn lamp(s: *const Session, l: *const Link, beat: f64) u7 {
             const c = s.sound() orelse return 0;
             const take = if (number == 0) Takes.silence else c.comp.find(number) orelse return 0;
             return if (c.comp.parts[Takes.section(c)].take == take) 127 else 1;
+        },
+        // Something waits for the timeline, or is on its way there.
+        .home => |id| return if (stripOf(s, id)) |i| (if (s.astray(i)) 127 else 0) else 0,
+        .time => |deed| switch (deed) {
+            .back => return for (0..s.strips.items.len) |i| {
+                if (s.astray(i)) break 127;
+            } else 0,
+            .write => if (s.chronicle.state == .waits or s.chronicle.state == .ends) return if (@mod(beat, 1) < 0.5) 127 else 0,
+            else => {},
         },
         else => {},
     }

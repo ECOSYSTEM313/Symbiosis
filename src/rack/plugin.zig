@@ -507,9 +507,9 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
     }
     if (from == 0) {
         // Not every plug-in knows that there is a time before the song.
-        d.beat.store(@max(0, ctx.position / 960), .monotonic);
+        d.beat.store(@max(0, ctx.place() / 960), .monotonic);
         d.tempo.store(ctx.tempo, .monotonic);
-        if (ctx.playing != d.playing.load(.monotonic) or ctx.jump) d.changed.store(true, .monotonic);
+        if (ctx.playing != d.playing.load(.monotonic) or ctx.jump or ctx.leap) d.changed.store(true, .monotonic);
         d.playing.store(ctx.playing, .monotonic);
         if (!in.loop) p.fill = 0;
     }

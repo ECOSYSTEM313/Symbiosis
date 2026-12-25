@@ -94,7 +94,7 @@ fn tempoOf(s: *const Session) f64 {
     return s.engine.speed();
 }
 pub fn steps(s: *const Session) i32 {
-    return if (s.at(s.open)) |x| x.steps() else 16;
+    return if (s.opened()) |x| x.steps() else 16;
 }
 /// Sixteenths in sight: the clip and a little room to make it longer.
 pub fn span(s: *const Session) i32 {
@@ -173,7 +173,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     const d = ui.areas().detail;
     Automation.follow(ui, s);
-    const id = if (s.at(s.open)) |c| c.id() else 0;
+    const id = if (s.opened()) |c| c.id() else 0;
     if (ui.sight.id != id) {
         ui.sight = .{ .id = id };
         notes.center(ui, s);
@@ -185,23 +185,25 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const x = d.x + 16;
     const y = d.y + top;
     g.rect(d.x, y - 2, d.w, d.h - top + 2, style.back);
-    const entry = s.at(s.open) orelse {
+    const entry = s.opened() orelse {
         g.rect(r.x, r.y, r.w, r.h, style.deep);
         const mid = r.x + @divTrunc(r.w, 2);
+        const lined = s.time.front;
         switch (s.strip().sort()) {
             .midi => {
                 ui.button(x, y, 110, "+ NEW CLIP", style.teal, false, .new_clip);
-                g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "This place is empty. Double-click it in the grid for a new clip.", 0);
+                g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, if (lined) "Click a clip of the timeline to see it here, or double-click an empty place for a new one." else "This place is empty. Double-click it in the grid for a new clip.", 0);
             },
             .audio => {
                 ui.button(x, y, 118, "OPEN A SOUND", style.audio, false, .open_sound);
-                ui.button(x + 126, y, 82, "● RECORD", style.red, false, .record);
+                const runs = Session.Trail.coming(s, s.open.strip, 0) != null;
+                ui.button(x + 126, y, 82, if (runs) "● END" else "● RECORD", style.red, runs, .record);
                 ui.button(x + 214, y, 24, "←", style.dim, false, .{ .source = .{ .strip = s.open.strip, .by = -1 } });
                 var name: [@import("../../rack/label.zig").room + 8]u8 = undefined;
                 g.center(.body, x + 311, y + 13, style.bright, style.fit(style.print(&buf, "from {s}", .{Recorder.sourceName(s, s.open.strip, &name)}), style.body(138)), 0);
                 ui.button(x + 384, y, 24, "→", style.dim, false, .{ .source = .{ .strip = s.open.strip, .by = 1 } });
-                ui.hit(r.x, r.y, r.w, r.h, .{ .cell = s.open });
-                g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "Drop a sound here, from the browser or the Finder, or record one.", 0);
+                if (!lined) ui.hit(r.x, r.y, r.w, r.h, .{ .cell = s.open });
+                g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, if (lined) "Click a clip of the timeline to see it here, drop a sound onto its track, or record one." else "Drop a sound here, from the browser or the Finder, or record one.", 0);
             },
             .back => g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "A return plays what the other tracks send to it.", 0),
         }
@@ -219,8 +221,14 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         drawRuler(ui, s, r, style.red);
         return drawWave(ui, s, c, r, style.red);
     }
-    const state = grid.look(s, s.open);
-    if (state == .plays) ui.button(x, y, 30, "■", style.teal, true, .{ .stop = s.open.strip }) else ui.button(x, y, 30, "▶", if (state == .waits) style.cv else style.teal, false, .{ .launch = s.open });
+    if (s.time.front) {
+        // The song plays from here on, or ends.
+        const plays = s.where() != null;
+        ui.button(x, y, 30, if (plays) "■" else "▶", style.teal, plays, if (plays) .play else .{ .timeline = .hear });
+    } else {
+        const state = grid.look(s, s.open);
+        if (state == .plays) ui.button(x, y, 30, "■", style.teal, true, .{ .stop = s.open.strip }) else ui.button(x, y, 30, "▶", if (state == .waits) style.cv else style.teal, false, .{ .launch = s.open });
+    }
     ui.button(x + 36, y, 44, "COPY", style.dim, false, .copy);
     ui.button(x + 84, y, 56, "DELETE", style.dim, false, .delete);
     // What of the clip is in sight.
@@ -270,6 +278,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
             const runs = Recorder.runOf(s, c.id) != null;
             ui.button(x + 428, y, 62, if (runs) "● END" else "● TAKE", style.red, runs, .{ .takes = .record });
             drawKnobs(ui, c, x, y + 36, takes.shows(ui, s));
+            Ui.Streams.draw(ui, c, x, y + 152);
             if (takes.shows(ui, s)) {
                 for ([_][]const u8{ "SPLIT", "JOIN", "TIDY", "FLATTEN" }, [_]Session.Takes.Deed{ .split, .join, .tidy, .flatten }, [_]i32{ 496, 550, 598, 646 }, [_]i32{ 50, 44, 44, 68 }) |label, deed, dx, w| ui.button(x + dx, y, w, label, style.dim, false, .{ .takes = deed });
                 return takes.draw(ui, s, c);
@@ -360,7 +369,7 @@ fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, several: bool) void {
 }
 /// What the open clip plays, dimly behind something else.
 pub fn shadow(ui: *Ui, s: *const Session, r: Area) void {
-    const entry = s.at(s.open) orelse return;
+    const entry = s.opened() orelse return;
     switch (entry.body) {
         .sound => |*c| heard(ui, s, c, r, Screen.mix(style.deep, 0xffffff, 1, 12), Screen.mix(style.deep, 0xffffff, 1, 40)),
         .notes => |*own| {
@@ -432,15 +441,17 @@ fn heard(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32, r
 pub const Stretch = struct { from: i64 = 0, to: ?i64 = null, limit: ?usize = null, alone: bool = false };
 /// What a take plays there.
 pub fn wave(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area, part: Stretch, color: u32) void {
-    const g = &ui.screen;
+    paint(&ui.screen, c, x, r, scale(ui, s), tempoOf(s), part, color);
+}
+/// The same at any place, for a song that goes this fast.
+pub fn paint(g: *Screen, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area, k: Scale, tempo: f64, part: Stretch, color: u32) void {
     const y = x.sound orelse return;
-    const k = scale(ui, s);
-    const pace = c.pace(x, tempoOf(s));
+    const pace = c.pace(x, tempo);
     const each = pace / k.per;
     // Frames from where the clip begins to the left edge.
     const before = k.tickAt(r.x) * pace;
     const length: i64 = @intCast(part.limit orelse y.frames.len);
-    const end = @as(i64, x.from) + @as(i64, @intFromFloat(@round(c.span(x, tempoOf(s)))));
+    const end = @as(i64, x.from) + @as(i64, @intFromFloat(@round(c.span(x, tempo))));
     const last = (if (part.alone) @min(length, end) else end) - 1;
     const mid = r.y * 2 + r.h;
     const tall: f32 = @floatFromInt(r.h - 6);
@@ -462,7 +473,7 @@ pub fn wave(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: *const Tape.Comp
 /// Where the clip plays.
 pub fn drawHead(ui: *Ui, s: *const Session, r: Area) void {
     const at = s.where() orelse return;
-    const long: f64 = @floatFromInt(s.at(s.open).?.length());
+    const long: f64 = @floatFromInt(s.opened().?.length());
     ui.screen.fine(scale(ui, s).x(@mod(at, long)), r.y * 2, 3, r.h * 2, if (s.recording()) style.red else style.bright);
 }
 /// The time around the clip that is playing, just as the audio thread hears it.

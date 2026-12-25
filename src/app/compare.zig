@@ -82,8 +82,14 @@ pub const Task = struct {
 /// What there is in the first version of all.
 fn first(a: std.mem.Allocator, f: *const File) !Report {
     var clips: usize = 0;
-    for (f.tracks) |*t| clips += t.clips.len;
-    return .{ .brief = try std.fmt.allocPrint(a, "{d} track{s}, {d} clip{s}, {d} BPM", .{ f.tracks.len, if (f.tracks.len == 1) "" else "s", clips, if (clips == 1) "" else "s", f.tempo }) };
+    var end: i64 = 0;
+    for (f.tracks) |*t| {
+        clips += t.clips.len;
+        for (blocksOf(t)) |*b| end = @max(end, b.at +| b.long);
+    }
+    const bars = @divFloor(end +| (Track.bar - 1), Track.bar);
+    const time = if (bars == 0) "" else try std.fmt.allocPrint(a, ", a timeline of {d} bar{s}", .{ bars, if (bars == 1) "" else "s" });
+    return .{ .brief = try std.fmt.allocPrint(a, "{d} track{s}, {d} clip{s}{s}, {d} BPM", .{ f.tracks.len, if (f.tracks.len == 1) "" else "s", clips, if (clips == 1) "" else "s", time, f.tempo }) };
 }
 /// Reads the text of a file, whole or sketched. The text has to stay.
 pub fn read(a: std.mem.Allocator, text: []const u8) !File {
@@ -129,6 +135,9 @@ const Work = struct {
     went: std.ArrayList([]const u8) = .empty,
     inside: bool = false,
     names: bool = false,
+    /// So many tracks have changed on the timeline, and the last of them.
+    laid: usize = 0,
+    line_of: []const u8 = "",
 
     fn print(x: *Work, comptime f: []const u8, args: anytype) ![]const u8 {
         return std.fmt.allocPrint(x.a, f, args);
@@ -196,6 +205,7 @@ const Work = struct {
         }
         if (came.items.len > 0) try x.line(number, name, "{s} {s}: new", .{ if (came.items.len == 1) "Clip" else "Clips", try x.list(came.items) });
         if (went.items.len > 0) try x.line(number, name, "{s} {s}: gone", .{ if (went.items.len == 1) "Clip" else "Clips", try x.list(went.items) });
+        try x.timeline(number, name, old, new);
         x.clips += changed.items.len + came.items.len + went.items.len;
         for ([_]*std.ArrayList(u32){ &changed, &came, &went }) |all| if (all.items.len > 0) {
             x.clip = try x.print("clip {d} of {s}", .{ all.items[0] + 1, name });
@@ -204,6 +214,33 @@ const Work = struct {
         if (!std.mem.eql(u8, old.mode, new.mode)) try x.line(number, name, "Automation: {s} → {s}", .{ old.mode, new.mode });
         if (!sameSource(old.from, new.from)) try x.line(number, name, "Another MIDI device plays it", .{});
         return x.lines.items.len > had;
+    }
+    /// What a track has on the timeline. A clip that lies somewhere else now, or has
+    /// something else in it, has changed.
+    fn timeline(x: *Work, number: u8, name: []const u8, old: *const File.Column, new: *const File.Column) !void {
+        const p = blocksOf(old);
+        const q = blocksOf(new);
+        var same: usize = 0;
+        // Both are in the order of their places.
+        var i: usize = 0;
+        for (q) |*b| {
+            while (i < p.len and p[i].at < b.at) i += 1;
+            if (i == p.len) break;
+            const a = &p[i];
+            if (a.at != b.at or a.long != b.long or a.from != b.from) continue;
+            const one = blockClip(old, a) orelse continue;
+            const two = blockClip(new, b) orelse continue;
+            if (alike(one.*, two.*)) same += 1;
+        }
+        if (same == p.len and same == q.len) return;
+        const changed = @min(p.len, q.len) - same;
+        var text: std.ArrayList(u8) = .empty;
+        for ([_]usize{ changed, q.len -| p.len, p.len -| q.len }, [_][]const u8{ "changed", "new", "gone" }) |many, what| {
+            if (many > 0) try text.print(x.a, "{s}{d} clip{s} {s}", .{ if (text.items.len > 0) ", " else "", many, if (many == 1) "" else "s", what });
+        }
+        try x.line(number, name, "Timeline: {s}", .{text.items});
+        x.laid += 1;
+        x.line_of = name;
     }
     /// "1, 3 and 4", counted as on the screen.
     fn list(x: *Work, all: []const u32) ![]const u8 {
@@ -215,6 +252,8 @@ const Work = struct {
     fn contents(x: *Work, f: *const File, t: *const File.Column) ![]const u8 {
         var text: std.ArrayList(u8) = .empty;
         if (t.clips.len > 0) try text.print(x.a, "{d} clip{s}", .{ t.clips.len, if (t.clips.len == 1) "" else "s" });
+        const many = blocksOf(t).len;
+        if (many > 0) try text.print(x.a, "{s}{d} on the timeline", .{ if (text.items.len > 0) ", " else "", many });
         const whole = try x.wholeOf(f, t);
         if (whole) |w| try text.print(x.a, "{s}{s}", .{ if (text.items.len > 0) ", " else "", w.name });
         for (f.modules) |*e| if (e.track == t.module and e.id != t.module and e.id != t.channel and !isPart(whole, e.id)) {
@@ -365,8 +404,15 @@ const Work = struct {
         try x.line(number, name, "{s}: {s}", .{ me, text.items });
     }
 
-    /// Cables, controls and the export.
+    /// The loop, the marks, cables, controls and the export.
     fn rest(x: *Work) !void {
+        const was = x.old.timeline orelse File.Road{ .loop = .{ 0, 4 * Track.bar } };
+        const now = x.new.timeline orelse File.Road{ .loop = .{ 0, 4 * Track.bar } };
+        if (!alike(was.loop, now.loop) or was.looping != now.looping or was.punch != now.punch) try x.line(null, "", "The loop of the timeline", .{});
+        if (!alike(was.marks, now.marks)) {
+            try x.line(null, "", "Marks: {d} → {d}", .{ was.marks.len, now.marks.len });
+            try x.tail.append(x.a, "marks");
+        }
         // Those of a device that came or went are no news.
         var more: usize = 0;
         var less: usize = 0;
@@ -405,6 +451,7 @@ const Work = struct {
     }
     fn sum(x: *Work) ![]const u8 {
         if (x.clips == 1) try x.say("{s}", .{x.clip}) else if (x.clips > 1) try x.say("{d} clips", .{x.clips});
+        if (x.laid == 1) try x.say("timeline of {s}", .{x.line_of}) else if (x.laid > 1) try x.say("timeline of {d} tracks", .{x.laid});
         if (x.came.items.len == 1) try x.say("new {s}", .{x.came.items[0]}) else if (x.came.items.len > 1) try x.say("{d} new devices", .{x.came.items.len});
         if (x.went.items.len == 1) try x.say("{s} gone", .{x.went.items[0]}) else if (x.went.items.len > 1) try x.say("{d} devices gone", .{x.went.items.len});
         if (x.knobs == 1) try x.say("{s}", .{x.knob}) else if (x.knobs > 1) try x.say("{d} knobs", .{x.knobs});
@@ -493,6 +540,13 @@ fn valueOf(kind: []const u8, x: *const File.Setting, buf: *[24]u8) []const u8 {
 fn sameSource(a: ?File.From, b: ?File.From) bool {
     if (a == null and b == null) return true;
     return alike(a orelse File.From{ .always = false }, b orelse File.From{ .always = false });
+}
+fn blocksOf(t: *const File.Column) []const File.Block {
+    return if (t.line) |*l| l.blocks else &.{};
+}
+fn blockClip(t: *const File.Column, b: *const File.Block) ?*const File.Clip {
+    const all = (t.line orelse return null).clips;
+    return if (b.clip < all.len) &all[b.clip] else null;
 }
 /// The same all the way down.
 fn alike(a: anytype, b: @TypeOf(a)) bool {

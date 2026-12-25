@@ -119,7 +119,7 @@ pub fn mark(s: *const Session, m: *const Module, index: usize) ?u32 {
     if (s.hands.writes(k)) return style.red;
     if (m.wanted(index)) return if (m.led(index) != null) style.cv else style.dim;
     // The clip that is open does not have to play.
-    const c = s.at(s.open) orelse return null;
+    const c = s.opened() orelse return null;
     if (c.recording() or c.curves().lookup(k) == null) return null;
     return if (s.strip().mode == .off) style.dim else style.cv;
 }

@@ -6,7 +6,6 @@ const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Curves = @import("../rack/curves.zig");
 pub const Knob = Curves.Knob;
-const Spot = Session.Spot;
 const Hands = @This();
 
 /// What the clips of a track do with the knobs, and the knobs with the clips.
@@ -105,29 +104,30 @@ pub fn turn(s: *Session, k: Knob, share: f32) void {
 pub fn leave(s: *Session, k: Knob) void {
     const i = s.hands.find(k) orelse return;
     const x = &s.hands.held.items[i];
-    if (x.pen != null and stroke(s, x, false) == .done and modeOf(s, x) == .latch) x.alone = true else close(s, i);
+    if (x.pen != null and stroke(s, x, false) == .done and modeOf(s, x.pen.?.clip) == .latch) x.alone = true else close(s, i);
 }
 /// Turns a knob that has only a few positions, all at once.
 pub fn pick(s: *Session, k: Knob, v: i32) void {
     const m = s.patch.find(k.id) orelse return;
     if (m.nearest(k.index) == v) return;
     if (m.moves(k.index)) {
-        if (writer(s, k)) |spot| {
+        if (writer(s, k)) |id| {
             const share = m.shareAt(k.index, @floatFromInt(v));
-            if (s.strips.items[spot.strip].mode == .latch) {
+            if (modeOf(s, id) == .latch) {
                 hold(s, k, null);
                 turn(s, k, share);
                 return leave(s, k);
             }
             // From here to the next step that the clip has.
-            const c = s.at(spot).?;
-            const all = c.curves();
-            const rest = Curves.valueOf(m.shareAt(k.index, @floatFromInt(m.get(k.index))));
-            const tick: u32 = @intCast(@mod(tickOf(s, spot).?, c.length()));
-            const fits = if (all.place(k, true)) |w| all.set(w, rest, tick, Curves.valueOf(share)) != null else false;
-            if (fits) {
-                m.rides[k.index].hand.store(.away, .release);
-                return publish(s, spot);
+            if (s.benchBy(id)) |c| {
+                const all = c.curves();
+                const rest = Curves.valueOf(m.shareAt(k.index, @floatFromInt(m.get(k.index))));
+                const tick: u32 = @intCast(@mod(tickOf(s, id).?, c.length()));
+                const fits = if (all.place(k, true)) |w| all.set(w, rest, tick, Curves.valueOf(share)) != null else false;
+                if (fits) {
+                    m.rides[k.index].hand.store(.away, .release);
+                    return s.changed(id);
+                }
             }
             s.scribe.brimful = true;
         }
@@ -140,42 +140,45 @@ fn overrule(m: *Module, i: usize) void {
     m.rides[i].hand.store(if (m.wanted(i)) .was else .away, .release);
 }
 
-/// The clip of a track that plays, and that can be changed.
-fn playing(s: *const Session, i: usize) ?Spot {
+/// The clip of a track that plays, by its number, if that can be changed.
+fn playing(s: *const Session, i: usize) ?u32 {
     if (!s.engine.playing.load(.monotonic)) return null;
-    for (0..Session.scenes) |scene| {
-        const spot = Spot{ .strip = i, .scene = scene };
-        const c = s.at(spot) orelse continue;
-        if (!c.recording() and tickOf(s, spot) != null) return spot;
-    }
-    return null;
+    const id, _ = s.strips.items[i].current();
+    const c = s.clipBy(id) orelse return null;
+    return if (!c.recording() and tickOf(s, id) != null) id else null;
 }
 /// Ticks since a clip began, if it plays.
-fn tickOf(s: *const Session, spot: Spot) ?i64 {
-    return @intFromFloat(@round(s.progress(spot) orelse return null));
+fn tickOf(s: *const Session, id: u32) ?i64 {
+    return @intFromFloat(@round(s.passed(id) orelse return null));
 }
 /// The clip that keeps what is turned now, if its track writes. Where several
 /// move a knob, it is the one that is heard. Otherwise it is the clip of the
 /// knob's own track, or of the open one if the knob belongs to none that has clips.
-fn writer(s: *const Session, k: Knob) ?Spot {
+fn writer(s: *const Session, k: Knob) ?u32 {
     const m = s.patch.find(k.id) orelse return null;
-    var best: ?Spot = null;
-    for (s.strips.items, 0..) |*x, i| if (x.mode != .off) if (playing(s, i)) |spot| {
-        if (s.at(spot).?.curves().lookup(k) == null) continue;
-        if (best == null or x.module.id > s.strips.items[best.?.strip].module.id) best = spot;
+    var best: ?u32 = null;
+    var top: u32 = 0;
+    for (s.strips.items, 0..) |*x, i| if (x.mode != .off) if (playing(s, i)) |id| {
+        if (s.clipBy(id).?.lanes().lookup(k) == null) continue;
+        if (best != null and x.module.id <= top) continue;
+        best = id;
+        top = x.module.id;
     };
     const home = s.homeOf(m);
     const own = if (home != null and s.strips.items[home.?].sort() != .back) home.? else s.open.strip;
-    const spot = best orelse playing(s, own) orelse return null;
-    return if (s.strips.items[spot.strip].mode.writes()) spot else null;
+    const id = best orelse playing(s, own) orelse return null;
+    return if (modeOf(s, id).writes()) id else null;
 }
-fn modeOf(s: *const Session, x: *const Held) Mode {
-    return if (s.spotOf(x.pen.?.clip)) |spot| s.strips.items[spot.strip].mode else .off;
+/// What the track of a clip does with the knobs.
+fn modeOf(s: *const Session, clip: u32) Mode {
+    return if (s.trackBy(clip)) |i| s.strips.items[i].mode else .off;
 }
 fn start(s: *Session, x: *Held) void {
     if (x.full) return;
-    const spot = writer(s, x.knob) orelse return;
-    const c = s.at(spot).?;
+    const id = writer(s, x.knob) orelse return;
+    const c = s.benchBy(id) orelse return;
+    // Nothing is written yet.
+    defer s.changed(id);
     const m = s.patch.find(x.knob.id).?;
     const rest = Curves.valueOf(m.shareAt(x.knob.index, @floatFromInt(x.before)));
     if (c.curves().place(x.knob, m.about.params[x.knob.index].labels != null)) |w| x.pen = Curves.Pen.init(s.engine.alloc, c.id(), w, rest, c.curves()) catch null;
@@ -196,11 +199,11 @@ fn lift(s: *Session, x: *Held) void {
 fn stroke(s: *Session, x: *Held, moved: bool) Outcome {
     const alloc = s.engine.alloc;
     const p = &x.pen.?;
-    const spot = s.spotOf(p.clip) orelse return .over;
-    const at = tickOf(s, spot) orelse return .over;
-    if (at < x.at or !modeOf(s, x).writes()) return .over;
+    const at = tickOf(s, p.clip) orelse return .over;
+    if (at < x.at or !modeOf(s, p.clip).writes()) return .over;
     x.at = at;
-    const c = s.at(spot).?;
+    const c = s.benchBy(p.clip) orelse return .full;
+    defer s.changed(p.clip);
     // Somebody may have cleared the lane, and another knob got its place.
     p.wheel = c.curves().place(x.knob, p.wheel.holds) orelse {
         tell(s, x);
@@ -215,11 +218,7 @@ fn stroke(s: *Session, x: *Held, moved: bool) Outcome {
         return .full;
     }
     x.wrote = true;
-    publish(s, spot);
     return .done;
-}
-fn publish(s: *Session, spot: Spot) void {
-    if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, s.at(spot));
 }
 /// Nobody has the knob any more, or there is nothing left to write into. What is
 /// in the clip leads again, and the knob goes back to where it was.
@@ -244,7 +243,7 @@ pub fn follow(s: *Session) bool {
         if (x.pen == null) continue;
         any = true;
         // Only what latches writes without a hand.
-        if ((!x.alone or modeOf(s, x) == .latch) and stroke(s, x, first) == .done) continue;
+        if ((!x.alone or modeOf(s, x.pen.?.clip) == .latch) and stroke(s, x, first) == .done) continue;
         // A hand that is still there has to begin again.
         if (x.alone) close(s, i) else lift(s, x);
     }

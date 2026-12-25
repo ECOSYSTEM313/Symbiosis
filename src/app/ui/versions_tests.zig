@@ -10,7 +10,7 @@ const Compare = @import("../compare.zig");
 const Test = @import("tests.zig").Test;
 const Desk = @import("map_tests.zig").Desk;
 const Pair = @import("../../rack/signal.zig").Pair;
-const Timeline = Ui.Timeline;
+const Past = Ui.Past;
 const equal = std.testing.expectEqual;
 const expect = std.testing.expect;
 const same = std.testing.expectEqualStrings;
@@ -28,14 +28,14 @@ const escape = 0x1b;
 const Rig = struct {
     t: Test,
     v: *Versions,
-    x: *Timeline,
+    x: *Past,
     tmp: std.testing.TmpDir,
     arena: std.heap.ArenaAllocator,
     file: []const u8,
     fn init(r: *Rig) !void {
         const t = try Test.init();
         errdefer t.deinit();
-        r.* = .{ .t = t, .v = &t.ui.versions, .x = &t.ui.timeline, .tmp = std.testing.tmpDir(.{}), .arena = .init(alloc), .file = "" };
+        r.* = .{ .t = t, .v = &t.ui.versions, .x = &t.ui.past, .tmp = std.testing.tmpDir(.{}), .arena = .init(alloc), .file = "" };
         const a = r.arena.allocator();
         var buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
         const folder = buf[0..try r.tmp.dir.realPath(io, &buf)];
@@ -53,7 +53,7 @@ const Rig = struct {
         r.arena.deinit();
     }
     fn wait(r: *const Rig) void {
-        Timeline.wait(r.t.ui, r.t.s);
+        Past.wait(r.t.ui, r.t.s);
     }
     fn hit(r: *const Rig, ch: u16) void {
         _ = r.t.ui.key(r.t.s, ch, .{});
@@ -64,7 +64,7 @@ const Rig = struct {
     fn write(r: *const Rig, text: []const u8) void {
         for (0..text.len) |i| _ = r.t.ui.key(r.t.s, text[i], .{ .text = text[i..][0..1] });
     }
-    fn click(r: *const Rig, p: Timeline.Press) !void {
+    fn click(r: *const Rig, p: Past.Press) !void {
         try r.t.click(.{ .version = p });
     }
     /// The song is another one afterwards, and so much later.
@@ -219,7 +219,7 @@ test "the song comes back by every way, and nothing is left of the visit" {
     r.change(141);
     const now = try r.essence();
     const states = t.s.history.states.items.len;
-    const pick = Timeline.Press{ .pick = try r.place("90") };
+    const pick = Past.Press{ .pick = try r.place("90") };
     try r.click(pick);
     try r.chose("90");
     try expect(r.v.waiting == null and r.tempo_() == 141);
@@ -375,13 +375,13 @@ test "a clip can be copied out of an earlier version, and its lanes only move wh
     try equal(now, try r.essence());
     // It also goes the other way, and into another song.
     try r.v.choose(&r.v.entries()[try r.place("90")]);
-    Timeline.act(t.ui, s, .look);
+    Past.act(t.ui, s, .look);
     try t.click(.{ .cell = to });
     t.ui.command(s, .paste);
     try expect(s.at(to).?.curves().lookup(.{ .id = echo, .index = 2 }) != null);
     try r.click(.back);
     try s.become(try @import("../greeting.zig").empty(alloc, 48000));
-    t.ui.reset();
+    t.ui.reset(s);
     s.show(.{ .strip = 0, .scene = 0 });
     t.ui.focus = .clip;
     t.ui.command(s, .paste);
@@ -476,9 +476,9 @@ test "a version gets a name, goes to the Trash or is shown in the Finder, but no
     // Something from another day says so.
     var buf: [24]u8 = undefined;
     const now = Archive.Stamp.at(r.v.seconds());
-    try equal(5, Timeline.timeOf(t.ui, &now, &buf).len);
+    try equal(5, Past.timeOf(t.ui, &now, &buf).len);
     const day = Archive.Stamp{ .year = 2026, .month = 9, .day = 3, .hour = 7, .minute = 5, .second = 9 };
-    try same("3 Sep, 07:05", Timeline.timeOf(t.ui, &day, &buf));
+    try same("3 Sep, 07:05", Past.timeOf(t.ui, &day, &buf));
     // It can be looked at like the others: it is what was saved last.
     r.hit(enter);
     try r.says("This is the project as it was saved last.");
@@ -709,10 +709,10 @@ test "another song has versions of its own, and nothing is left of those before"
     try r.click(.title);
     r.write("Half a na");
     try t.s.become(try @import("../greeting.zig").empty(alloc, 48000));
-    t.ui.reset();
+    t.ui.reset(t.s);
     try t.s.history.mark(t.s);
     try r.v.begin(t.s, "");
-    Timeline.open(t.ui);
+    Past.open(t.ui);
     r.wait();
     try expect(r.v.entries().len == 0 and r.x.briefs.count() == 0 and r.x.since == null and r.x.draft.len == 0);
     // With nothing in the list, nothing happens.
@@ -723,5 +723,5 @@ test "another song has versions of its own, and nothing is left of those before"
     }
     try r.says("There is no version yet.");
     r.hit(escape);
-    for ([_]Timeline.Press{ .{ .act = .look }, .{ .act = .restore }, .trash, .rename }) |p| try t.gone(.{ .version = p });
+    for ([_]Past.Press{ .{ .act = .look }, .{ .act = .restore }, .trash, .rename }) |p| try t.gone(.{ .version = p });
 }

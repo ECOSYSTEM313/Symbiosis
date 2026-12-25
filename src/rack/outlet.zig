@@ -103,9 +103,8 @@ pub fn over(o: *const Outlet) bool {
 }
 /// The frame of this block where the next bar begins.
 fn line(ctx: *const sig.Context) ?struct { usize, f64 } {
-    const tick = @ceil((ctx.position - 1e-6) / Track.bar) * Track.bar;
-    const frame = @max(0, @ceil((tick - ctx.position) / ctx.increment - 1e-6));
-    return if (frame < @as(f64, @floatFromInt(ctx.frames))) .{ @intFromFloat(frame), tick } else null;
+    const x = Track.downbeat(ctx) orelse return null;
+    return .{ x.frame, @floatFromInt(x.tick) };
 }
 /// Audio thread, after every block.
 pub fn take(o: *Outlet, p: *const Plan, ctx: *const sig.Context, master: []const Pair) void {

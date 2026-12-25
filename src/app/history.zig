@@ -7,6 +7,7 @@ const std = @import("std");
 const Session = @import("session.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
+const Timeline = Session.Timeline;
 const History = @This();
 /// Gestures.
 const most = 200;
@@ -23,9 +24,13 @@ const State = struct {
     places: []Session.Place,
     out: *Module,
     snap: bool,
-    /// Their clips are in `clips`.
+    /// Their clips are in `clips`, and what they have on the timeline is in `lines`.
     strips: []Session.Strip,
     clips: [][Session.scenes]?*Kept,
+    lines: [][]Timeline.Block,
+    loop: Timeline.Loop,
+    punch: bool,
+    marks: []Timeline.Mark,
     links: []Session.Remote.Link,
     bounce: @FieldType(Session, "bounce"),
     tempo: u32,
@@ -50,11 +55,13 @@ fn forget(alloc: std.mem.Allocator, x: *State) void {
         if (k.slot.body == .sound) k.slot.body.sound.comp.release();
         alloc.destroy(k);
     };
+    for (x.lines) |line| for (line) |*b| b.leaf.release();
     x.arena.deinit();
     alloc.destroy(x);
 }
 /// Keeps the session as it is now, if a gesture has changed it.
-pub fn mark(h: *History, s: *const Session) !void {
+pub fn mark(h: *History, s: *Session) !void {
+    Timeline.seal(s);
     if (h.states.items.len > 0 and same(h.states.items[h.now], s)) return;
     const alloc = s.engine.alloc;
     try h.states.ensureUnusedCapacity(alloc, 1);
@@ -68,7 +75,8 @@ pub fn mark(h: *History, s: *const Session) !void {
 }
 /// What still came in after the end of a recording belongs to it. There is no
 /// way forward from here either.
-pub fn amend(h: *History, s: *const Session) !void {
+pub fn amend(h: *History, s: *Session) !void {
+    Timeline.seal(s);
     if (h.states.items.len == 0 or same(h.states.items[h.now], s)) return;
     const alloc = s.engine.alloc;
     const x = try h.keep(s);
@@ -102,6 +110,14 @@ fn keep(h: *const History, s: *const Session) !*State {
         k.refs -= 1;
         if (k.refs == 0) alloc.destroy(k);
     };
+    x.lines = try a.alloc([]Timeline.Block, x.strips.len);
+    for (x.strips, x.lines) |*strip, *line| {
+        line.* = try a.dupe(Timeline.Block, strip.line.items);
+        strip.line = .empty;
+    }
+    x.loop = s.time.loop;
+    x.punch = s.time.punch;
+    x.marks = try a.dupe(Timeline.Mark, s.time.marks.items);
     for (x.strips, x.clips) |*strip, *row| for (&strip.clips, row) |*from, *to| {
         const slot = from.* orelse continue;
         from.* = null;
@@ -124,29 +140,34 @@ fn keep(h: *const History, s: *const Session) !*State {
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
         if (k.refs == 1 and k.slot.body == .sound) k.slot.body.sound.comp.hold();
     };
+    for (x.lines) |line| for (line) |*b| {
+        _ = b.leaf.hold();
+    };
     return x;
 }
 /// The copy of a clip that the last state has.
 fn known(h: *const History, slot: *const Session.Slot) ?*Kept {
     if (h.states.items.len == 0) return null;
     for (h.states.items[h.now].clips) |row| for (row) |entry| if (entry) |k| {
-        if (k.slot.id() == slot.id() and alike(&k.slot, slot)) return k;
+        if (alike(&k.slot, slot, true)) return k;
     };
     return null;
 }
-fn alike(a: *const Session.Slot, b: *const Session.Slot) bool {
+/// Whether two clips are the same. Their numbers may not matter.
+pub fn alike(a: *const Session.Slot, b: *const Session.Slot, numbers: bool) bool {
+    if (numbers and a.id() != b.id()) return false;
     if (std.meta.activeTag(a.body) != std.meta.activeTag(b.body) or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
     switch (a.body) {
         .sound => |*x| {
             const y = &b.body.sound;
-            return x.id == y.id and x.version == y.version and x.alike(y) and x.curves.alike(&y.curves);
+            return x.version == y.version and x.alike(y) and x.curves.alike(&y.curves);
         },
         .notes => |*x| {
             const y = &b.body.notes;
             const p = &x.clip;
             const q = &y.clip;
             // Every change of the pattern counts the version up.
-            if (x.style != y.style or x.seed != y.seed or p.id != q.id or p.version != q.version or p.sequencer != q.sequencer or p.silent != q.silent or p.steps != q.steps or p.count != q.count) return false;
+            if (x.style != y.style or x.seed != y.seed or p.version != q.version or p.sequencer != q.sequencer or p.silent != q.silent or p.steps != q.steps or p.count != q.count) return false;
             // Which ones are marked is no change.
             for (p.notes(), q.notes()) |m, n| {
                 var twin = n;
@@ -174,8 +195,14 @@ fn same(x: *const State, s: *const Session) bool {
         for (row, b.clips) |p, entry| {
             const q = if (entry) |c| (if (c.recording()) null else c) else null;
             if ((p == null) != (q == null)) return false;
-            if (p) |k| if (!alike(&k.slot, q.?)) return false;
+            if (p) |k| if (!alike(&k.slot, q.?, true)) return false;
         }
+    }
+    if (!std.meta.eql(x.loop, s.time.loop) or x.punch != s.time.punch or x.marks.len != s.time.marks.items.len) return false;
+    for (x.marks, s.time.marks.items) |*a, *b| if (a.at != b.at or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
+    for (x.lines, s.strips.items) |line, *strip| {
+        if (line.len != strip.line.items.len) return false;
+        for (line, strip.line.items) |a, b| if (!std.meta.eql(a, b)) return false;
     }
     return true;
 }
@@ -206,10 +233,14 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     defer fresh.deinit(alloc);
     errdefer for (fresh.items) |c| alloc.destroy(c);
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
-        if (find(s, k.slot.id())) |c| if (alike(c, &k.slot)) continue;
+        if (find(s, k.slot.id())) |c| if (alike(c, &k.slot, true)) continue;
         try fresh.ensureUnusedCapacity(alloc, 1);
         fresh.appendAssumeCapacity(try alloc.create(Session.Slot));
     };
+    try s.time.marks.ensureTotalCapacity(alloc, x.marks.len);
+    var lines: [Session.max_strips]Timeline.Line = @splat(.empty);
+    errdefer for (&lines) |*l| Timeline.free(alloc, l);
+    for (x.lines, lines[0..x.lines.len]) |from, *l| l.* = try Timeline.copied(alloc, from);
     // Nothing can fail from here on, but for the plan at the end.
     for (x.modules) |e| e.module.refs += 1;
     for (s.patch.modules.items) |m| m.release();
@@ -238,8 +269,10 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     s.strips.clearRetainingCapacity();
     var used = std.StaticBitSet(Session.max_strips * Session.scenes).empty;
     var n: usize = 0;
-    for (x.strips, x.clips) |*from, *row| {
+    for (x.strips, x.clips, lines[0..x.lines.len]) |*from, *row, *line| {
         var strip = from.*;
+        strip.line = line.*;
+        line.* = .empty;
         // Unless the whole song comes back.
         if (x.out == s.out or strip.launched != null and row[strip.launched.?] == null) strip.launched = null;
         const before: ?*const Session.Strip = for (old[0..had]) |*o| {
@@ -249,7 +282,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         for (&strip.clips, row, 0..) |*to_place, entry, scene| {
             const k = entry orelse continue;
             to_place.* = blk: {
-                for (old[0..had], 0..) |*o, a| for (o.clips, 0..) |c, b| if (c) |slot| if (slot.id() == k.slot.id() and alike(slot, &k.slot)) {
+                for (old[0..had], 0..) |*o, a| for (o.clips, 0..) |c, b| if (c) |slot| if (alike(slot, &k.slot, true)) {
                     used.set(a * Session.scenes + b);
                     break :blk slot;
                 };
@@ -271,9 +304,11 @@ fn restore(h: *History, s: *Session, to: usize) !void {
             if (played != 0 and k.slot.id() == played) strip.launched = scene;
         }
         strip.armed = false;
+        strip.away = false;
         for (old[0..had], 0..) |*o, a| if (o.module == strip.module) {
             strip.armed = o.armed;
             strip.keys = o.keys;
+            strip.away = o.away;
             // What is recorded goes on, if its place is free.
             for (o.clips, &strip.clips, 0..) |c, *place, b| if (c) |slot| if (slot.recording() and place.* == null) {
                 used.set(a * Session.scenes + b);
@@ -283,9 +318,17 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         };
         s.strips.appendAssumeCapacity(strip);
     }
-    for (old[0..had], 0..) |*o, a| for (o.clips, 0..) |c, b| if (c) |slot| {
-        if (!used.isSet(a * Session.scenes + b)) s.discard(slot);
-    };
+    for (old[0..had], 0..) |*o, a| {
+        Timeline.free(alloc, &o.line);
+        for (o.clips, 0..) |c, b| if (c) |slot| {
+            if (!used.isSet(a * Session.scenes + b)) s.discard(slot);
+        };
+    }
+    s.time.loop = x.loop;
+    s.time.punch = x.punch;
+    s.time.marks.clearRetainingCapacity();
+    s.time.marks.appendSliceAssumeCapacity(x.marks);
+    Timeline.tell(s);
     if (x.out != s.out) {
         Session.succeed(s.strips.items, old[0..had], true);
         s.snap = x.snap;
@@ -298,13 +341,19 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     s.open = .{ .strip = @min(s.open.strip, s.strips.items.len - 1), .scene = s.open.scene };
     h.now = to;
     h.count += 1;
-    for (s.strips.items, 0..) |*strip, k| s.hand(k, if (strip.launched) |l| strip.clips[l] else null);
-    s.show(s.open);
+    for (0..s.strips.items.len) |k| {
+        Timeline.settle(s, k);
+        s.lead(k);
+    }
+    Timeline.freshen(s);
+    s.attend();
     // The versions are newer than in the state. It takes over what is there now.
     for (x.clips, s.strips.items) |*row, *strip| for (row, strip.clips) |entry, c| if (entry) |k| switch (k.slot.body) {
         .notes => |*y| y.clip.version = c.?.body.notes.clip.version,
         .sound => |*y| y.version = c.?.body.sound.version,
     };
+    // They are in the grid by now, whatever happens.
+    fresh.clearRetainingCapacity();
     try s.engine.publish(&s.patch);
 }
 fn find(s: *const Session, id: u32) ?*Session.Slot {

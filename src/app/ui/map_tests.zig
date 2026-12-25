@@ -3,6 +3,7 @@
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
+const Timeline = Session.Timeline;
 const Project = @import("../project.zig");
 const Midi = @import("../midi.zig");
 const Recorder = @import("../recorder.zig");
@@ -493,17 +494,22 @@ test "whatever is blue can be chosen, and nothing else happens to it" {
         const sound = try Sound.init(alloc, "Sung", 48000, frames);
         if (k == 0) try s.addSound(sung, sound) else _ = try s.at(sung).?.body.sound.comp.add(.{ .sound = sound });
     }
+    // The same clips lie on the timeline, and the grid has taken a track from it.
+    const notes = try Timeline.add(s, 0, 0, s.at(.{ .strip = 0, .scene = 0 }).?, null);
+    const takes = try Timeline.add(s, 1, 0, s.at(sung).?, null);
+    s.launch(.{ .strip = 0, .scene = 0 });
+    try expect(s.astray(0));
     s.show(.{ .strip = 0, .scene = 0 });
     t.ui.mark(s);
     const before = try Project.write(alloc, s);
     defer alloc.free(before);
     t.ui.command(s, .map);
     var kinds = std.EnumSet(std.meta.Tag(Target)).empty;
-    for ([_]Ui.View{ .grid, .rack }) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..3) |k| {
-        t.ui.view = view;
+    var deeds = std.EnumSet(Timeline.Deed).empty;
+    for (std.enums.values(Ui.View)) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..3) |k| {
+        t.ui.visit(s, view);
         t.ui.tab = tab;
-        if (k > 0) s.show(.{ .strip = 1, .scene = k - 1 });
-        defer s.show(.{ .strip = 0, .scene = 0 });
+        if (view != .timeline) s.show(if (k == 0) .{ .strip = 0, .scene = 0 } else .{ .strip = 1, .scene = k - 1 }) else if (k == 1) Timeline.choose(s, 1) else try Timeline.show(s, if (k == 0) notes else takes);
         t.ui.draw(s);
         const n = t.ui.count;
         const hits = try alloc.dupe(@TypeOf(t.ui.hits[0]), t.ui.hits[0..n]);
@@ -518,14 +524,17 @@ test "whatever is blue can be chosen, and nothing else happens to it" {
             t.ui.up(s, x, y);
             try equal(top, t.ui.map.chosen.?);
             kinds.insert(to);
+            if (to == .time) deeds.insert(to.time);
         }
     };
+    try equal(deeds.count(), std.enums.values(Timeline.Deed).len);
     // All but those that are only in the list.
     for (std.enums.values(std.meta.Tag(Target))) |to| switch (to) {
         .left, .right, .up, .down, .launch => {},
         else => try expect(kinds.contains(to)),
     };
-    t.ui.view = .grid;
+    t.ui.visit(s, .grid);
+    s.show(.{ .strip = 0, .scene = 0 });
     t.ui.tab = .clip;
     const after = try Project.write(alloc, s);
     defer alloc.free(after);

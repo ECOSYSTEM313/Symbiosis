@@ -3,8 +3,9 @@
 const std = @import("std");
 const Track = @import("../rack/track.zig");
 const Session = @import("session.zig");
+const Timeline = @import("timeline.zig");
+const Trail = @import("trail.zig");
 const Curves = Track.Curves;
-const Spot = Session.Spot;
 const Scribe = @This();
 
 /// One for each wheel that somebody moves right now.
@@ -21,27 +22,90 @@ pub fn deinit(x: *Scribe, alloc: std.mem.Allocator) void {
 }
 /// Files what was recorded since the last call. True if there was anything.
 pub fn collect(s: *Session) bool {
+    return file(s, false);
+}
+/// The same, but nothing waits any longer.
+pub fn settle(s: *Session) void {
+    _ = file(s, true);
+}
+/// Something is still held back, or has come in since.
+pub fn waits(s: *const Session) bool {
+    return for (s.strips.items) |*x| {
+        if (x.sort() == .midi and !x.module.state.track.takes.empty()) break true;
+    } else false;
+}
+fn file(s: *Session, all: bool) bool {
     var any = false;
-    for (s.strips.items, 0..) |*x, i| if (x.sort() == .midi) {
-        var changed = std.StaticBitSet(Session.scenes).empty;
-        while (x.module.state.track.takes.pop()) |take| {
-            const spot = switch (take) {
-                .note => |*n| note(s, i, n),
-                .turn => |*t| turn(s, t),
-                .over => |*o| over(s, o.clip, o.wheel, o.at),
+    for (0..s.strips.items.len) |i| if (s.strips.items[i].sort() == .midi) {
+        // Most of what comes in is for one and the same clip.
+        var last: ?u32 = null;
+        const takes = &s.strips.items[i].module.state.track.takes;
+        while (takes.first()) |take| {
+            if (!all and take.* == .note and soon(s, &take.note)) break;
+            defer _ = takes.pop();
+            const id = switch (take.*) {
+                .press => |x| {
+                    if (Trail.goal(s, i, 0, x.home, x.at, std.math.inf(f64))) |at| any = Trail.reach(s, i, at) != null or any;
+                    continue;
+                },
+                .note => |*n| if (n.home != null) place(s, i, n) else note(s, i, n),
+                .turn => |*t| turn(s, i, t),
+                .over => |*o| over(s, i, o),
             } orelse continue;
-            if (spot.strip == i) changed.set(spot.scene);
+            if (last) |k| if (k != id) s.changed(k);
+            last = id;
             any = true;
         }
-        if (x.launched) |scene| if (changed.isSet(scene)) s.hand(i, x.clips[scene]);
+        if (last) |k| s.changed(k);
     };
-    if (any and !s.capture) s.scribe.belated = true;
+    // Somebody has deleted a clip in which a wheel was on its way.
+    var n = s.scribe.pens.items.len;
+    while (n > 0) {
+        n -= 1;
+        const p = &s.scribe.pens.items[n];
+        if (s.trackBy(p.clip) == null) lift(s, p.clip, p.wheel);
+    }
+    if (any and !s.capture and !s.trail.on()) s.scribe.belated = true;
     return any;
 }
-fn note(s: *Session, i: usize, n: *const Track.Take.Note) ?Spot {
-    const spot = s.spotOf(n.clip) orelse early(s, i, n) orelse return null;
-    const c = clipAt(s, spot) orelse return null;
-    const step: f64 = Track.ticks_per_step;
+/// A note moves to a place that the song has not reached yet, for somebody was a little
+/// too early. It has to wait until then, or else it would be heard twice.
+fn soon(s: *const Session, n: *const Track.Take.Note) bool {
+    if (!s.snap) return false;
+    const now = if (n.clip != Track.nothing.id) s.passed(n.clip) orelse return false else (s.engine.place() orelse return false) - fl(n.home orelse return false);
+    const ahead = @round(n.start / step) * step - now;
+    return ahead > 0 and ahead <= step / 2;
+}
+const step: f64 = Track.ticks_per_step;
+fn fl(v: anytype) f64 {
+    return @floatFromInt(v);
+}
+/// On the timeline every note has a place, and that decides which clip it goes into. It
+/// lasts no longer than that.
+fn place(s: *Session, i: usize, n: *const Track.Take.Note) ?u32 {
+    const long = n.end - n.start;
+    const at = Trail.goal(s, i, n.clip, n.home.?, n.start, long) orelse return null;
+    var id = Trail.reach(s, i, at) orelse return null;
+    for (0..2) |_| {
+        const b = Timeline.at(s, Timeline.find(s, id).?).*;
+        const c = clipBy(s, id) orelse return null;
+        const most = @min(c.length(), b.end() - at);
+        if (c.add(.{
+            .start = @intCast(@mod(at - b.origin(), c.length())),
+            .length = @intFromFloat(std.math.clamp(@round(long), fl(@min(30, most)), fl(most))),
+            .lane = n.lane,
+            .pitch = n.pitch,
+            .velocity = n.velocity,
+        })) return id;
+        id = Trail.part(s, id, at) orelse break;
+    }
+    s.scribe.brimful = true;
+    return id;
+}
+/// All of these tell which clip has changed.
+fn note(s: *Session, i: usize, n: *const Track.Take.Note) ?u32 {
+    const id = if (s.trackBy(n.clip) != null) n.clip else early(s, i, n) orelse return null;
+    const c = clipBy(s, id) orelse return null;
     const length: f64 = @floatFromInt(c.length());
     const start = if (s.snap) @round(n.start / step) * step else @round(n.start);
     if (!c.add(.{
@@ -51,35 +115,41 @@ fn note(s: *Session, i: usize, n: *const Track.Take.Note) ?Spot {
         .pitch = n.pitch,
         .velocity = n.velocity,
     })) s.scribe.brimful = true;
-    return spot;
+    return id;
 }
-fn clipAt(s: *const Session, spot: Spot) ?*Track.Clip {
-    const c = s.at(spot) orelse return null;
+fn clipBy(s: *Session, id: u32) ?*Track.Clip {
+    const c = s.benchBy(id) orelse return null;
     return if (c.body == .notes) &c.body.notes.clip else null;
 }
 /// Where a note goes that was played while the track had no clip. A track with
 /// a device of its own gets one now. On the open one a clip waits for its bar
 /// already, and whoever is only a little too early meant its beginning.
-fn early(s: *Session, i: usize, n: *const Track.Take.Note) ?Spot {
+fn early(s: *Session, i: usize, n: *const Track.Take.Note) ?u32 {
     if (n.clip != Track.nothing.id) return null;
     const x = &s.strips.items[i];
     if (x.launched) |scene| {
         const ahead = Track.bar - @mod(n.start, Track.bar);
-        return if (x.source.from != .open or ahead <= Track.ticks_per_step) .{ .strip = i, .scene = scene } else null;
+        return if (x.source.from != .open or ahead <= Track.ticks_per_step) x.clips[scene].?.id() else null;
     }
     if (x.source.from == .open) return null;
     const scene = for (0..Session.scenes) |k| {
         if (x.clips[(s.open.scene + k) % Session.scenes] == null) break (s.open.scene + k) % Session.scenes;
     } else return null;
-    const spot = Spot{ .strip = i, .scene = scene };
+    const spot = Session.Spot{ .strip = i, .scene = scene };
     s.blankClip(spot) catch return null;
     s.launch(spot);
-    return spot;
+    return s.at(spot).?.id();
 }
 
 fn penOf(s: *Session, clip: u32, wheel: Curves.Wheel) ?usize {
     for (s.scribe.pens.items, 0..) |*p, k| if (p.clip == clip and p.wheel == wheel) return k;
     return null;
+}
+/// The clip in which somebody moves a wheel of a track, whichever that is.
+fn strayed(s: *const Session, i: usize, wheel: Curves.Wheel) ?u32 {
+    return for (s.scribe.pens.items) |*p| {
+        if (p.wheel == wheel and s.trackBy(p.clip) == i) break p.clip;
+    } else null;
 }
 /// The movement is over.
 fn lift(s: *Session, clip: u32, wheel: Curves.Wheel) void {
@@ -87,24 +157,43 @@ fn lift(s: *Session, clip: u32, wheel: Curves.Wheel) void {
     s.scribe.pens.items[k].deinit(s.engine.alloc);
     _ = s.scribe.pens.swapRemove(k);
 }
-/// A wheel has moved. Only a clip that plays can keep that.
-fn turn(s: *Session, t: *const Track.Take.Turn) ?Spot {
+/// A wheel has moved. Only a clip that plays can keep that, or on the timeline one that
+/// somebody gets because they play where nothing lies.
+fn turn(s: *Session, i: usize, given: *const Track.Take.Turn) ?u32 {
+    var own = given.*;
+    const t = &own;
+    if (t.home) |home| {
+        if (t.clip == Track.nothing.id) {
+            t.clip = Trail.reach(s, i, home + @as(i64, @intFromFloat(@floor(@max(0, t.at))))) orelse return null;
+            t.at += fl(home - Timeline.at(s, Timeline.find(s, t.clip).?).origin());
+        }
+        // Who plays along hears all of it a little later than it is played.
+        if (Timeline.find(s, t.clip)) |r| t.at = @max(t.at, fl(Timeline.at(s, r).from));
+    }
+    // It has begun in another clip.
+    if (!t.first and penOf(s, t.clip, t.wheel) == null) if (strayed(s, i, t.wheel)) |clip| {
+        lift(s, clip, t.wheel);
+        t.first = true;
+    };
+    // It stays where it is for as long as the clip grows.
+    if (s.trail.grows(t.clip) or t.clip != given.clip) t.until = fl((clipBy(s, t.clip) orelse return null).length());
     // Where it rests, nobody holds it any more.
     defer if (t.value == 0 and Curves.springs(t.wheel.number())) lift(s, t.clip, t.wheel);
     if (t.first) lift(s, t.clip, t.wheel);
-    const spot = s.spotOf(t.clip) orelse {
+    if (s.trackBy(t.clip) == null) {
         lift(s, t.clip, t.wheel);
         return null;
-    };
-    const c = clipAt(s, spot) orelse return null;
+    }
+    const c = clipBy(s, t.clip) orelse return null;
     write(s, c, t) catch {
         // Without room or memory the movement ends here.
         lift(s, t.clip, t.wheel);
         s.scribe.brimful = true;
-        return spot;
+        return t.clip;
     };
-    if (t.first and std.meta.eql(spot, s.open) and s.scribe.fresh(t)) s.scribe.began = t.wheel;
-    return spot;
+    const open = if (s.opened()) |x| x.id() == t.clip else false;
+    if (t.first and open and s.scribe.fresh(t)) s.scribe.began = t.wheel;
+    return t.clip;
 }
 fn fresh(x: *const Scribe, t: *const Track.Take.Turn) bool {
     for (x.pens.items) |*p| if (p.clip == t.clip and p.wheel == t.wheel) return p.old.items.len == 0;
@@ -132,14 +221,24 @@ fn write(s: *Session, c: *Track.Clip, t: *const Track.Take.Turn) !void {
 }
 /// The recording has ended in the middle of a movement. What lies behind it is
 /// as it was before.
-fn over(s: *Session, clip: u32, wheel: Curves.Wheel, tick: f64) ?Spot {
-    const k = penOf(s, clip, wheel) orelse return null;
-    defer lift(s, clip, wheel);
-    const spot = s.spotOf(clip) orelse return null;
-    const c = clipAt(s, spot) orelse return null;
+fn over(s: *Session, i: usize, x: *const Track.Take.Over) ?u32 {
+    var clip = x.clip;
+    var tick = x.at;
+    if (penOf(s, clip, x.wheel) == null) {
+        // It is in the one that was made for it, or that came before.
+        clip = strayed(s, i, x.wheel) orelse return null;
+        const home = x.home orelse 0;
+        if (Timeline.find(s, clip)) |r| tick += fl(home - Timeline.at(s, r).origin());
+    }
+    const k = penOf(s, clip, x.wheel) orelse return null;
+    defer lift(s, clip, x.wheel);
+    const springs = Curves.springs(x.wheel.number());
+    // Behind a clip that grows there is nothing to go back to.
+    if (!springs and s.trail.grows(clip)) return clip;
+    const c = clipBy(s, clip) orelse return null;
     const p = &s.scribe.pens.items[k];
     const at: i64 = @intFromFloat(@round(tick));
-    const fits = p.write(s.engine.alloc, &c.curves, c.length(), if (Curves.springs(wheel.number())) at else @min(p.until, at)) catch false;
+    const fits = p.write(s.engine.alloc, &c.curves, c.length(), if (springs) at else @min(p.until, at)) catch false;
     if (!fits) s.scribe.brimful = true;
-    return spot;
+    return clip;
 }

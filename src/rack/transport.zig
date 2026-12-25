@@ -7,8 +7,11 @@ const Engine = @import("engine.zig");
 const Follower = @import("sync.zig");
 const Transport = @This();
 const step = Follower.step;
+const bar = @import("track.zig").bar;
+/// Ticks. Larger than any rounding, much smaller than a frame.
+const epsilon = 0.000001;
 /// So long before its first tick a device hears that it starts.
-const ahead = 0.001;
+const early = 0.001;
 
 /// Null while the song goes its own way.
 follower: ?Follower = null,
@@ -22,8 +25,14 @@ cue: ?i64 = null,
 sent: bool = false,
 /// The frames until the song begins, if it is about to.
 soon: ?f64 = null,
+/// While bars are counted: how many, where the song begins then, and the ticks that are
+/// left as a block begins.
+count: ?struct { bars: u32, to: f64, left: f64 } = null,
 /// The cue is only for those who joined while the song played.
 late: bool = false,
+/// The last block has ended where the timeline leaps: at the end of its loop, which
+/// was here, or where somebody wants to go elsewhere.
+due: struct { end: u32 = 0, hop: bool = false } = .{},
 
 /// Once for every buffer: listens to the leader. Tells whether the song plays.
 pub fn begin(x: *Transport, e: *Engine) bool {
@@ -65,19 +74,78 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing:
     }
     ctx.jump = false;
     x.soon = null;
+    if (!playing) x.count = null;
     if (!playing) e.running = false else if (!e.running or x.follower != null and x.follower.?.begin != null) x.start(e, ctx, done) else if (x.leader(e)) |f| {
         const ticks = f.at(x.moment(e, done)) - e.position;
         // Something has stood still for a while, maybe the whole computer.
-        if (@abs(ticks) > 480) jump(e, ctx, e.position + ticks) else ctx.increment *= f.hurry(ticks);
+        if (@abs(ticks) > 480) x.skip(e, ctx, ticks) else ctx.increment *= f.hurry(ticks);
     }
     ctx.playing = e.running;
     ctx.position = e.position;
+    ctx.leap = false;
+    ctx.takes = true;
+    ctx.round = null;
+    ctx.writes = e.writing.load(.acquire);
+    if (ctx.playing) x.wind(e, ctx);
+    ctx.shift = e.shift;
+    e.click.left.store(if (x.count) |c| @intFromFloat(@ceil(c.left)) else 0, .monotonic);
     if (x.sent and (!ctx.playing or ctx.jump)) {
-        x.say(e, .{ 0xfc, 0, 0 }, x.when(e, fl(done) - if (ctx.jump) 3 * ahead * e.rate else 0), false);
+        x.say(e, .{ 0xfc, 0, 0 }, x.when(e, fl(done) - if (ctx.jump) 3 * early * e.rate else 0), false);
         x.sent = false;
         x.cue = null;
     }
     x.tell(e, ctx, done);
+}
+/// While bars are counted: the place on the timeline where the song would be if it had
+/// begun with them. That can be before all of it.
+pub fn ahead(x: *const Transport) ?f64 {
+    const c = x.count orelse return null;
+    return c.to - c.left;
+}
+/// The timeline goes along with the song until its loop ends, or up to the bar
+/// after which somebody wants to be elsewhere. There it leaps, and the song itself
+/// goes on. The block ends where that happens.
+fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
+    const loop: Engine.Loop = @bitCast(e.loop.load(.monotonic));
+    const due = x.due;
+    x.due = .{};
+    if (!ctx.jump) {
+        const hop = if (due.hop) e.hop.swap(-1, .acq_rel) else -1;
+        if (hop >= 0) {
+            e.shift = @as(i64, @intFromFloat(@floor(ctx.position + epsilon))) - hop;
+            ctx.leap = true;
+        } else if (loop.on() and due.end == loop.to) {
+            e.shift += loop.to - loop.from;
+            ctx.leap = true;
+        }
+    }
+    const here = ctx.position - fl(e.shift);
+    var end = fl(ctx.frames);
+    // Recording begins and ends with the first frame of a block.
+    const punch: Engine.Loop = @bitCast(e.punch.load(.monotonic));
+    if (punch.on()) {
+        const from = here >= fl(punch.from) - epsilon;
+        const over = here >= fl(punch.to) - epsilon;
+        ctx.takes = from and !over;
+        if (!over) end = @min(end, @ceil((fl(if (from) punch.to else punch.from) - here) / ctx.increment - epsilon));
+    }
+    // Whoever is behind the end already goes on from there.
+    if (loop.on() and here < fl(loop.to) - epsilon) {
+        if (here >= fl(loop.from) - epsilon) ctx.round = loop.from;
+        const left = @ceil((fl(loop.to) - here) / ctx.increment - epsilon);
+        if (left <= end) {
+            end = left;
+            x.due.end = loop.to;
+        }
+    }
+    // The end of the loop is as good as a bar.
+    if (e.hop.load(.acquire) >= 0) {
+        const next = (@floor((here + epsilon) / bar) + 1) * bar;
+        const left = @ceil((next - here) / ctx.increment - epsilon);
+        x.due.hop = left <= end or x.due.end != 0;
+        end = @min(end, left);
+    }
+    ctx.frames = @intFromFloat(@max(1, end));
 }
 /// The leader, as long as its clock ticks.
 fn leader(x: *Transport, e: *const Engine) ?*Follower {
@@ -86,9 +154,10 @@ fn leader(x: *Transport, e: *const Engine) ?*Follower {
 }
 /// The song begins, or it goes on elsewhere.
 fn start(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize) void {
-    var to: f64 = 0;
+    var to = fl(@max(0, e.start.load(.monotonic)));
     // Frames until then. It is better to be less than one too early.
     var wait: f64 = 0;
+    const bars = e.click.count.swap(0, .acquire);
     if (x.follower) |*f| {
         const now = x.moment(e, done);
         // Somebody has pressed Play here.
@@ -106,15 +175,39 @@ fn start(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize) void {
         // come anyway.
         wait = (fl(x.next * step) - x.beat) / ctx.increment;
     }
-    if (wait < 1) {
+    // Whoever follows another device begins with that. The count begins with a bar,
+    // wherever the song does, and anew if somebody wants it to begin elsewhere.
+    const n = if (x.follower != null) 0 else if (x.count) |c| c.bars else bars;
+    if (n == 0) x.count = null else {
+        if (x.count == null or x.count.?.to != to) x.count = .{ .bars = n, .to = to, .left = @max(0, wait) * ctx.increment + fl(n) * bar + @mod(to, bar) };
+        wait = x.count.?.left / ctx.increment;
+    }
+    if (wait < 1 - epsilon) {
+        x.count = null;
         if (x.follower) |*f| f.begin = null;
         return jump(e, ctx, to);
     }
-    ctx.frames = @intFromFloat(@min(fl(ctx.frames), wait));
+    ctx.frames = @intFromFloat(@max(1, @min(fl(ctx.frames), wait + epsilon)));
     x.soon = wait;
+}
+/// The song goes on so many ticks later, or earlier. The timeline does not leave
+/// its loop for that.
+fn skip(_: *Transport, e: *Engine, ctx: *sig.Context, ticks: f64) void {
+    const loop: Engine.Loop = @bitCast(e.loop.load(.monotonic));
+    const before = e.position - fl(e.shift);
+    var shift = e.shift;
+    const over = before + ticks - fl(loop.from);
+    if (loop.on() and before < fl(loop.to) and over >= 0) {
+        const long: i64 = loop.to - loop.from;
+        shift += @as(i64, @intFromFloat(@floor(over / fl(long)))) * long;
+    }
+    jump(e, ctx, e.position + ticks);
+    if (e.position >= fl(shift)) e.shift = shift;
 }
 fn jump(e: *Engine, ctx: *sig.Context, to: f64) void {
     e.position = to;
+    e.shift = 0;
+    e.hop.store(-1, .release);
     e.running = true;
     ctx.jump = true;
 }
@@ -136,7 +229,7 @@ fn tell(x: *Transport, e: *Engine, ctx: *const sig.Context, done: usize) void {
             x.cue = place * Follower.unit;
             if (ctx.jump and x.next == 0) x.cue = 0 else {
                 const n: u14 = @intCast(@mod(place, 1 << 14));
-                x.say(e, .{ 0xf2, @intCast(n & 127), @intCast(n >> 7) }, x.when(e, fl(done) - 2 * ahead * e.rate), late);
+                x.say(e, .{ 0xf2, @intCast(n & 127), @intCast(n >> 7) }, x.when(e, fl(done) - 2 * early * e.rate), late);
             }
             x.late = late;
             x.sent = true;
@@ -151,7 +244,7 @@ fn tell(x: *Transport, e: *Engine, ctx: *const sig.Context, done: usize) void {
         if (giving and !same) {
             if (x.cue == x.next) {
                 x.cue = null;
-                x.say(e, .{ if (x.next == 0) 0xfa else 0xfb, 0, 0 }, x.when(e, at - ahead * e.rate), x.late);
+                x.say(e, .{ if (x.next == 0) 0xfa else 0xfb, 0, 0 }, x.when(e, at - early * e.rate), x.late);
             }
             x.say(e, .{ 0xf8, 0, 0 }, x.when(e, at), false);
         }

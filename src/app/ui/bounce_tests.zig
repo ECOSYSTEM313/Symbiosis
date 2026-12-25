@@ -331,7 +331,7 @@ test "another project ends a performance and keeps it, but an export goes on" {
     thread.join();
     const live = x.job.?;
     try t.s.become(try Greeting.demo(alloc, 48000));
-    t.ui.reset();
+    t.ui.reset(t.s);
     try equal(live, x.job.?);
     try r.wait();
     try expect(try r.there("Song live/Song live.wav"));
@@ -341,7 +341,7 @@ test "another project ends a performance and keeps it, but an export goes on" {
     try t.click(.bounce);
     Exports.part(t.ui);
     try t.s.become(try Greeting.empty(alloc, 48000));
-    t.ui.reset();
+    t.ui.reset(t.s);
     try r.wait();
     try expect(try r.there("Song.wav"));
 }

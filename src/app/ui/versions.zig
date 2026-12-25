@@ -16,7 +16,7 @@ const panel = @import("panel.zig");
 const Entry = Archive.Entry;
 const Stamp = Archive.Stamp;
 const Area = style.Area;
-const Timeline = @This();
+const Past = @This();
 
 /// What a click does here.
 pub const Press = union(enum) {
@@ -68,7 +68,7 @@ left_over: ?i64 = null,
 words: [240]u8 = undefined,
 
 /// Another song is open, or none any more.
-pub fn deinit(x: *Timeline, alloc: std.mem.Allocator) void {
+pub fn deinit(x: *Past, alloc: std.mem.Allocator) void {
     if (x.task) |t| t.destroy();
     if (x.since) |t| t.destroy();
     alloc.free(x.asked.file);
@@ -76,7 +76,7 @@ pub fn deinit(x: *Timeline, alloc: std.mem.Allocator) void {
     x.briefs.deinit(alloc);
     x.* = .{};
 }
-fn clear(x: *Timeline, alloc: std.mem.Allocator) void {
+fn clear(x: *Past, alloc: std.mem.Allocator) void {
     var it = x.briefs.iterator();
     while (it.next()) |b| {
         alloc.free(b.key_ptr.*);
@@ -93,12 +93,12 @@ pub fn open(ui: *Ui) void {
     ui.low = true;
     ui.tab = .versions;
     ui.focus = .versions;
-    ui.timeline.seek = true;
+    ui.past.seek = true;
     ui.versions.refresh() catch |e| ui.say(e);
 }
 
 pub fn press(ui: *Ui, s: *Session, p: Press, twice: bool) void {
-    const x = &ui.timeline;
+    const x = &ui.past;
     const v = &ui.versions;
     if (p != .back and p != .settle) ui.focus = .versions;
     switch (p) {
@@ -145,7 +145,7 @@ fn own(v: *Versions) !*const Entry {
 }
 /// Does something with the versions, for the mouse, the keys and the devices.
 pub fn act(ui: *Ui, s: *Session, deed: Versions.Deed) void {
-    const x = &ui.timeline;
+    const x = &ui.past;
     const v = &ui.versions;
     switch (deed) {
         .keep => {
@@ -172,7 +172,7 @@ pub fn back(ui: *Ui, s: *Session) void {
 }
 /// Another version takes the place of the one on the screen.
 fn swap(ui: *Ui, s: *Session, p: union(enum) { act: Versions.Deed, back, settle }) void {
-    const x = &ui.timeline;
+    const x = &ui.past;
     const v = &ui.versions;
     if (ui.exports.job) |j| if (j.live()) return ui.say(error.Performing);
     // Whatever somebody holds or types belongs to what is there now.
@@ -222,7 +222,7 @@ pub fn shownName(ui: *const Ui, buf: *[40]u8) ?[]const u8 {
 /// Says that somebody has worked on after the last Save.
 pub fn newer(ui: *Ui, e: *const Entry) []const u8 {
     var buf: [40]u8 = undefined;
-    return style.print(&ui.timeline.words, "VERSIONS has something that was never saved: {s}.", .{nameOf(ui, e, &buf)});
+    return style.print(&ui.past.words, "VERSIONS has something that was never saved: {s}.", .{nameOf(ui, e, &buf)});
 }
 /// True if the key is about the versions.
 pub fn key(ui: *Ui, s: *Session, ch: u16, far: bool) bool {
@@ -241,12 +241,12 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, far: bool) bool {
     return true;
 }
 pub fn scroll(ui: *Ui, x: i32, by: i32) void {
-    (if (x < listOf(ui).x + listOf(ui).w) &ui.timeline.under else &ui.timeline.down).* += by;
+    (if (x < listOf(ui).x + listOf(ui).w) &ui.past.under else &ui.past.down).* += by;
 }
 
 /// Called again and again. True if there is something new to see.
 pub fn tick(ui: *Ui, s: *Session) bool {
-    const x = &ui.timeline;
+    const x = &ui.past;
     const v = &ui.versions;
     var news = v.tick(s, ui.drag != .none or ui.typing != .none);
     if (v.trouble) |e| {
@@ -263,7 +263,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     return news or !std.meta.eql(x.left_over, minutes(v));
 }
 /// Finds out what is not known yet of what is in sight.
-fn study(x: *Timeline, ui: *Ui, s: *const Session) !void {
+fn study(x: *Past, ui: *Ui, s: *const Session) !void {
     const v = &ui.versions;
     const io = v.io orelse return;
     const all = v.entries();
@@ -300,7 +300,7 @@ fn seconds(from: u64, to: u64) f64 {
     return @as(f64, @floatFromInt(to -| from)) / Midi.second();
 }
 /// Takes over what the thread has found out.
-fn take(x: *Timeline, alloc: std.mem.Allocator) !void {
+fn take(x: *Past, alloc: std.mem.Allocator) !void {
     const t = x.task.?;
     x.task = null;
     if (x.goal == .chosen) {
@@ -326,7 +326,7 @@ fn take(x: *Timeline, alloc: std.mem.Allocator) !void {
 }
 /// Waits until all that is in sight is known, for a picture or a test.
 pub fn wait(ui: *Ui, s: *Session) void {
-    const x = &ui.timeline;
+    const x = &ui.past;
     while (true) {
         ui.versions.finish();
         ui.draw(s);
@@ -377,7 +377,7 @@ fn drawSettings(ui: *Ui, x: i32, y: i32) void {
     const v = &ui.versions;
     var buf: [120]u8 = undefined;
     const typing = ui.typing == .draft;
-    const name = if (typing) &ui.text else &ui.timeline.draft;
+    const name = if (typing) &ui.text else &ui.past.draft;
     field(ui, .{ .x = x, .y = y, .w = 156, .h = 24 }, name, typing, "A name for this one", .title);
     ui.small(x + 162, y, 62, 24, "KEEP", style.cv, false, .{ .version = .{ .act = .keep } });
     const unit = 112;
@@ -388,8 +388,8 @@ fn drawSettings(ui: *Ui, x: i32, y: i32) void {
         for ([_]i32{ -1, 1 }, [_]i32{ at, at + unit / 2 }) |by, half| ui.hit(half, y + 30, unit / 2, 46, .{ .version = if (every) .{ .every = by } else .{ .most = by } });
     }
     const all = v.entries();
-    ui.timeline.left_over = minutes(v);
-    g.text(.small, x, y + 82, style.dim, if (v.every == 0 or v.most == 0) "None comes by itself." else if (ui.timeline.left_over) |n| style.print(&buf, "The next one comes in {d} min.", .{n}) else "One comes when something changes.");
+    ui.past.left_over = minutes(v);
+    g.text(.small, x, y + 82, style.dim, if (v.every == 0 or v.most == 0) "None comes by itself." else if (ui.past.left_over) |n| style.print(&buf, "The next one comes in {d} min.", .{n}) else "One comes when something changes.");
     var size: u64 = 0;
     for (all) |*e| size += if (e.kind == .file) 0 else e.size;
     const n = all.len - @intFromBool(for (all) |*e| {
@@ -420,7 +420,7 @@ fn begins(all: []const Entry, i: usize) bool {
 }
 fn drawList(ui: *Ui, a: Area) void {
     const g = &ui.screen;
-    const x = &ui.timeline;
+    const x = &ui.past;
     const v = &ui.versions;
     const all = v.entries();
     x.sight = .{ all.len, 0 };
@@ -478,13 +478,13 @@ fn drawRow(ui: *Ui, a: Area, e: *const Entry, i: usize, chosen: bool) void {
         g.text(.small, x, a.y + 2, if (e.kind == .kept) style.cv else style.teal, title);
         x += Screen.measure(.small, title, 0) + 9;
     }
-    if (ui.timeline.briefs.getPtr(e.file)) |b| if (title.len == 0 or !std.mem.eql(u8, b.text, Compare.nothing)) g.text(.small, x, a.y + 2, if (title.len > 0) style.dim else style.bright, style.fit(b.text, style.small(a.x + a.w - 6 - x)));
+    if (ui.past.briefs.getPtr(e.file)) |b| if (title.len == 0 or !std.mem.eql(u8, b.text, Compare.nothing)) g.text(.small, x, a.y + 2, if (title.len > 0) style.dim else style.bright, style.fit(b.text, style.small(a.x + a.w - 6 - x)));
     ui.hit(a.x, a.y, a.w, a.h, .{ .version = .{ .pick = i } });
 }
 
 fn drawChosen(ui: *Ui, s: *const Session, a: Area) void {
     const g = &ui.screen;
-    const x = &ui.timeline;
+    const x = &ui.past;
     const v = &ui.versions;
     const e = v.chosen() orelse return;
     var buf: [120]u8 = undefined;
@@ -552,7 +552,7 @@ fn some(text: []const u8, room: usize) []const u8 {
 }
 fn drawLines(ui: *Ui, a: Area, r: *const Compare.Report) void {
     const g = &ui.screen;
-    const x = &ui.timeline;
+    const x = &ui.past;
     const step = 15;
     const inset = 12;
     x.down = std.math.clamp(x.down, 0, @max(0, x.tall - a.h));

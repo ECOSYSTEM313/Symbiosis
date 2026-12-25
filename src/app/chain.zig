@@ -92,6 +92,118 @@ pub fn head(s: *const Session, i: usize) *Module {
     const all = s.chain(i, &room);
     return if (all.len > 0) s.patch.find(all[0]).? else s.goal(i);
 }
+/// The tracks that the sound of one gets to next, one bit for each, and the one
+/// after the last for the master. What it only sends to a return, what records it
+/// and what it ducks do not count.
+pub fn leads(s: *const Session, i: usize) u32 {
+    var seen = Set.empty;
+    var queue: [Patch.max_modules]*const Module = undefined;
+    queue[0] = s.strips.items[i].channel;
+    var n: usize = 1;
+    var k: usize = 0;
+    var out: u32 = 0;
+    while (k < n) : (k += 1) for (s.patch.cables.items) |c| {
+        if (c.from != queue[k].id or k == 0 and c.output != 0) continue;
+        const at = s.patch.indexOf(c.to).?;
+        const to = s.patch.modules.items[at];
+        if (!carries(to, c.input) or seen.isSet(at)) continue;
+        seen.set(at);
+        const t = for (s.strips.items, 0..) |*x, t| {
+            if (x.channel == to) break t;
+        } else if (to == s.out) s.strips.items.len else {
+            queue[n] = to;
+            n += 1;
+            continue;
+        };
+        out |= bit(t);
+    };
+    return out;
+}
+pub fn bit(i: usize) u32 {
+    return @as(u32, 1) << @intCast(i);
+}
+/// What comes in at this jack goes on from there.
+fn carries(m: *const Module, input: u8) bool {
+    return m.kind != .tape and Module.describe(m.kind).in[input].type == .audio and (input == 0 or !m.effect());
+}
+/// A track and all that its sound goes through, in the same bits.
+pub fn path(s: *const Session, i: usize) u32 {
+    const master = bit(s.strips.items.len);
+    var all = bit(i);
+    var done = master;
+    while (all & ~done != 0) {
+        const k = @ctz(all & ~done);
+        done |= bit(k);
+        all |= s.leads(k);
+    }
+    return all;
+}
+/// All of its sound goes through other tracks, and none to the master by itself.
+pub fn within(s: *const Session, i: usize) bool {
+    const to = s.leads(i);
+    return to != 0 and to & bit(s.strips.items.len) == 0;
+}
+/// Nobody hears a track because those that it goes through are mute. What it sends
+/// to a return is heard all the same.
+pub fn drowned(s: *const Session, i: usize) bool {
+    for (5..9) |k| if (s.strips.items[i].channel.get(k) > 0) return false;
+    const master = bit(s.strips.items.len);
+    var all = s.leads(i);
+    if (all == 0) return false;
+    var done: u32 = 0;
+    while (all & ~done != 0) {
+        const k = @ctz(all & ~done);
+        if (bit(k) == master) return false;
+        done |= bit(k);
+        if (s.strips.items[k].channel.get(2) == 0) all |= s.leads(k);
+    }
+    return true;
+}
+/// The channel of another track that gives its sound to this one.
+fn feeds(s: *const Session, c: Patch.Cable, i: usize) bool {
+    var room: [longest]u32 = undefined;
+    if (c.output != 0 or c.input != 0 or c.from == s.strips.items[i].channel.id) return false;
+    if (c.to != s.strips.items[i].channel.id and std.mem.findScalar(u32, s.chain(i, &room), c.to) == null) return false;
+    return for (s.strips.items) |*x| {
+        if (x.channel.id == c.from) break true;
+    } else false;
+}
+/// Lets the tracks that give their sound to this one give it to whatever comes
+/// after it, because this one goes. The caller publishes.
+pub fn release(s: *Session, i: usize) !void {
+    const me = s.strips.items[i].channel;
+    const all = try s.patch.alloc.dupe(Patch.Cable, s.patch.cables.items);
+    defer s.patch.alloc.free(all);
+    errdefer restore(s, all);
+    for (all) |a| if (feeds(s, a, i)) for (all) |b| if (b.from == me.id and b.output == 0 and b.to != a.from) {
+        // It may lead there already.
+        s.patch.connect(s.patch.find(a.from).?, 0, s.patch.find(b.to).?, b.input) catch |e| if (e != error.AlreadyConnected) return e;
+    };
+}
+/// A copy of a track gives its sound to where the track gives it, and gets nothing
+/// from other tracks. The caller publishes.
+pub fn follow(s: *Session, copy: usize, i: usize) !void {
+    const me = s.strips.items[i].channel;
+    const other = s.strips.items[copy].channel;
+    const all = try s.patch.alloc.dupe(Patch.Cable, s.patch.cables.items);
+    defer s.patch.alloc.free(all);
+    errdefer restore(s, all);
+    for (all) |c| if (c.from == other.id and c.output == 0 or feeds(s, c, copy)) s.patch.disconnect(c);
+    for (all) |c| if (c.from == me.id and c.output == 0) {
+        const to = s.patch.find(c.to).?;
+        if (to.kind != .tape) try s.patch.connect(other, 0, to, c.input);
+    };
+}
+/// The sound of a track goes to the head of another one, and nowhere else.
+pub fn pour(s: *Session, i: usize, into: usize) !void {
+    const me = s.strips.items[i].channel;
+    const all = try s.patch.alloc.dupe(Patch.Cable, s.patch.cables.items);
+    defer s.patch.alloc.free(all);
+    errdefer restore(s, all);
+    for (all) |c| if (c.from == me.id and c.output == 0) s.patch.disconnect(c);
+    try s.patch.connect(me, 0, s.head(into), 0);
+    try s.engine.publish(&s.patch);
+}
 /// The MIDI devices of a track, in the order in which notes pass them.
 pub fn devices(s: *const Session, i: usize, out: *[longest]u32) []const u32 {
     if (i >= s.strips.items.len or s.strips.items[i].sort() != .midi) return out[0..0];
@@ -296,8 +408,20 @@ fn replace(s: *Session, i: usize, item: Item) !*Module {
         c.silent = now;
         c.version +%= 1;
     };
+    const Off = struct { i: usize, was: u4, now: u4 };
+    if (now != silent) Session.Timeline.remake(s, Off{ .i = i, .was = silent, .now = now }, struct {
+        fn concerns(x: Off, c: *const Session.Slot, k: usize) bool {
+            return k == x.i and c.body.notes.clip.silent == x.was;
+        }
+    }.concerns, struct {
+        fn f(x: Off, c: *Session.Slot, _: usize) bool {
+            c.body.notes.clip.silent = x.now;
+            c.body.notes.clip.version +%= 1;
+            return true;
+        }
+    }.f) catch {};
     if (s.strips.items[i].launched) |scene| s.hand(i, s.strips.items[i].clips[scene]);
-    if (s.open.strip == i) s.show(s.open);
+    if (s.open.strip == i) s.attend();
     try s.engine.publish(&s.patch);
     return first;
 }

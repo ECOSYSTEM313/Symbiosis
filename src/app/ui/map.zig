@@ -87,6 +87,11 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
             break :blk .{ .takes = deed };
         },
         .bounce => .bounce,
+        .apart => |what| switch (what) {
+            .all => .{ .apart = .all },
+            .voice => .{ .apart = .voice },
+            else => return null,
+        },
         .option => |o| .{ .option = @backingInt(o.id) },
         .mode => .{ .mode = all[s.open.strip].module.id },
         .next_mode => |i| .{ .mode = all[i].module.id },
@@ -97,6 +102,18 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
             else => return null,
         },
         .regain => .yield,
+        .click => .{ .time = .click },
+        .count => .{ .time = .count },
+        .timeline => |what| switch (what) {
+            .looping => .{ .time = .loop },
+            .punch => .{ .time = .punch },
+            .write => .{ .time = .write },
+            .back_all => .{ .time = .back },
+            .back => |i| .{ .home = all[i].module.id },
+            .walk => |by| .{ .time = if (by < 0) .before else .after },
+            .add_mark => .{ .time = .mark },
+            else => return null,
+        },
         .ride => |x| if (x == .knob) .{ .setting = .{ .id = x.knob.id, .index = x.knob.index } } else return null,
         else => return null,
     };
@@ -126,20 +143,23 @@ pub fn visit(ui: *Ui, s: *Session, to: Target) void {
         .power => |id| open(ui, s, id),
         .clip => |x| if (stripOf(s, x.id)) |i| {
             ui.master = false;
+            ui.visit(s, .grid);
             s.show(.{ .strip = i, .scene = x.scene });
-            if (ui.view == .grid) grid.reveal(ui, s);
+            grid.reveal(ui, s);
         },
-        .stop, .arm, .mode => |id| if (stripOf(s, id)) |i| ui.select(s, i),
+        .stop, .arm, .home, .mode => |id| if (stripOf(s, id)) |i| ui.select(s, i),
         .scene => |i| {
+            ui.visit(s, .grid);
             s.show(.{ .strip = s.open.strip, .scene = i });
-            if (ui.view == .grid) grid.reveal(ui, s);
+            grid.reveal(ui, s);
         },
-        .seed, .part, .earlier, .later, .lane, .takes, .use, .handle => ui.tab = .clip,
+        .time => |deed| if (deed != .click and deed != .count) ui.visit(s, .timeline),
+        .seed, .part, .earlier, .later, .lane, .takes, .use, .handle, .apart => ui.tab = .clip,
         .bounce, .option => {
             ui.low = true;
             ui.tab = .bounce;
         },
-        .version => Ui.Timeline.open(ui),
+        .version => Ui.Past.open(ui),
         else => {},
     }
 }
@@ -279,6 +299,7 @@ fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
     switch (to) {
         .clip => |x| if (stripOf(s, x.id)) |i| ui.say(s.press(.{ .strip = i, .scene = x.scene })),
         .stop => |id| if (stripOf(s, id)) |i| s.stop(i),
+        .home => |id| if (stripOf(s, id)) |i| s.back(i),
         .stop_all => s.stopAll(),
         .yield => Session.Hands.yield(s),
         .scene => |i| ui.fire(s, i),
@@ -291,7 +312,7 @@ fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
         .right => ui.step(s, 1, 0),
         .up => ui.step(s, 0, -1),
         .down => ui.step(s, 0, 1),
-        .launch => ui.say(s.press(s.open)),
+        .launch => ui.start(s),
         .takes => |deed| {
             ui.stack.seek = true;
             ui.say(Session.Takes.do(s, deed));
@@ -300,20 +321,35 @@ fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
             ui.stack.seek = true;
             ui.say(Session.Takes.use(s, number));
         },
-        .version => |deed| Ui.Timeline.act(ui, s, deed),
+        .version => |deed| Ui.Past.act(ui, s, deed),
+        .time => |deed| switch (deed) {
+            .back => s.backAll(),
+            .before, .after => Ui.Timeline.walk(ui, s, if (deed == .before) -1 else 1),
+            .mark => _ = Ui.Timeline.flagHere(ui, s),
+            .count => ui.nextCount(s),
+            .loop, .punch, .write, .click => {},
+        },
         else => {},
     }
 }
 fn turn(ui: *Ui, s: *Session, to: Target, want: bool) void {
     if ((Remote.current(s, to) >= 0.5) == want) return;
     switch (to) {
-        .play => s.toggle(),
+        .play => ui.playOrStop(s),
         .record => ui.say(s.record()),
         .follow => ui.follow(s),
+        .time => |deed| switch (deed) {
+            .loop => Session.Timeline.toggleLoop(s),
+            .punch => Session.Timeline.togglePunch(s),
+            .write => Ui.Timeline.write(ui, s),
+            .click => ui.toggleClick(s),
+            else => {},
+        },
         .lane => |i| s.toggleLane(i),
         .takes => |deed| if (deed == .record) ui.recordTakes(s) else ui.say(Session.Takes.do(s, deed)),
         .bounce => Ui.Exports.press(ui, s),
-        .version => if (want) Ui.Timeline.act(ui, s, .look) else Ui.Timeline.back(ui, s),
+        .apart => |way| Ui.Streams.press(ui, s, if (!want) .stop else if (way == .all) .all else .voice),
+        .version => if (want) Ui.Past.act(ui, s, .look) else Ui.Past.back(ui, s),
         .arm => |id| if (stripOf(s, id)) |i| ui.arm(s, i),
         .power => |id| if (s.patch.find(id)) |m| m.off.store(!want, .monotonic),
         .setting, .option => Remote.put(s, to, @floatFromInt(@intFromBool(want)), Midi.now()),
@@ -374,6 +410,7 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .power => "On and off",
         .clip => |x| style.print(buf, "Clip in scene {d}", .{@as(u32, x.scene) + 1}),
         .stop => "Stop",
+        .home => "Back to the timeline",
         .arm => "Arm",
         .mode => "Automation mode",
         .yield => "Resume the automation",
@@ -411,6 +448,7 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .use => |number| if (number == 0) "Silence in the section" else style.print(buf, "Use take {d}", .{number}),
         .handle => |h| Ui.clip.handles.getPtrConst(h).name,
         .bounce => "Export or record",
+        .apart => |way| if (way == .all) "Voice, drums, bass, rest" else "Voice and rest",
         .option => |i| Options.about(@fromBackingInt(@intCast(i))).name,
         .version => |deed| switch (deed) {
             .keep => "Keep a version",
@@ -419,10 +457,21 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
             .older => "Older version",
             .newer => "Newer version",
         },
-        .left => "Track to the left",
-        .right => "Track to the right",
-        .up => "Scene above",
-        .down => "Scene below",
+        .time => |deed| switch (deed) {
+            .loop => "Loop",
+            .punch => "Write only in the loop",
+            .write => "Write a performance",
+            .back => "All tracks back to it",
+            .before => "Mark before",
+            .after => "Next mark",
+            .mark => "New mark",
+            .click => "Metronome",
+            .count => "Bars to count",
+        },
+        .left => "Track before",
+        .right => "Next track",
+        .up => "Scene or clip before",
+        .down => "Next scene or clip",
         .launch => "Launch",
     };
 }
@@ -433,11 +482,14 @@ pub fn placeOf(s: *const Session, to: Target, buf: *[96]u8) []const u8 {
         .setting => |x| moduleName(s, x.id, buf),
         .power => |id| moduleName(s, id, buf),
         .clip => |x| if (stripOf(s, x.id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
-        .stop, .arm, .mode => |id| if (stripOf(s, id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
+        .stop, .arm, .home, .mode => |id| if (stripOf(s, id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
         .seed, .part, .earlier, .later, .lane, .launch, .handle => "The open clip",
         .takes, .use => "The takes of the open clip",
-        .scene, .stop_all, .left, .right, .up, .down => "The grid",
+        .scene, .stop_all => "The grid",
+        .left, .right, .up, .down => "The grid or the timeline",
+        .time => |deed| if (deed == .click or deed == .count) "The song" else "The timeline",
         .bounce, .option => "The export",
+        .apart => "Watershed, the open clip",
         .version => "The versions of the song",
         else => "The song",
     };

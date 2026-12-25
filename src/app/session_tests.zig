@@ -8,6 +8,7 @@ const Patch = @import("../rack/patch.zig");
 const Track = @import("../rack/track.zig");
 const Tape = Module.Tape;
 const Pair = sig.Pair;
+const bit = @import("chain.zig").bit;
 const alloc = std.testing.allocator;
 const equal = std.testing.expectEqual;
 const expect = std.testing.expect;
@@ -649,4 +650,114 @@ test "taps make a tempo, whatever happened before them" {
     s.tap(3);
     s.tap(3.5);
     try equal(120, tempo.load(.monotonic));
+}
+/// A track with sounds whose sound goes through another one.
+fn through(s: *Session, into: usize, hz: f32) !usize {
+    const i = try s.addTrack(.audio);
+    try s.addSound(.{ .strip = i, .scene = 0 }, try wave(hz, 4));
+    try s.pour(i, into);
+    return i;
+}
+test "tracks can go through another one, which has their effects, and stay when it goes" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.stop(0);
+    s.engine.tempo.store(120, .monotonic);
+    var room: [Session.longest]u32 = undefined;
+    const bus = try s.addTrack(.audio);
+    try s.addSound(.{ .strip = bus, .scene = 0 }, try wave(300, 4));
+    const crusher = (try s.load(bus, .{ .kind = .crusher }, null)).id;
+    const a = try through(s, bus, 500);
+    const b = try through(s, bus, 700);
+    const master = bit(4);
+    try equal(bit(bus), s.leads(a));
+    try equal(bit(bus) | bit(a) | master, s.path(a));
+    try expect(s.within(a) and s.within(b) and !s.within(bus) and !s.within(0));
+    // Effects that come later stand where all of them meet.
+    const filter = (try s.load(bus, .{ .kind = .auto_filter }, crusher)).id;
+    try kinds(s, s.chain(bus, &room), &.{ .auto_filter, .crusher });
+    try equal(filter, s.head(bus).id);
+    try equal(master | bit(bus), s.path(bus));
+    try s.removeModule(filter);
+    try equal(0, s.chain(a, &room).len);
+    for (s.patch.cables.items) |c| if (c.from == s.strips.items[a].channel.id and c.output == 0) try equal(crusher, c.to);
+
+    // Solo keeps whatever a track goes through, and what goes through it.
+    const cut = struct {
+        fn f(x: *const Session) u32 {
+            var all: u32 = 0;
+            for (x.strips.items, 0..) |*y, i| all |= @as(u32, @intCast(y.channel.get(4))) << @intCast(i);
+            return all;
+        }
+    }.f;
+    for ([_][2]u32{ .{ bit(a), bit(0) | bit(b) }, .{ bit(bus), bit(0) }, .{ bit(0), bit(bus) | bit(a) | bit(b) }, .{ bit(a) | bit(b), bit(0) }, .{ 0, 0 } }) |x| {
+        for (s.strips.items, 0..) |*y, i| y.channel.set(3, @intCast(x[0] >> @intCast(i) & 1));
+        s.balance();
+        try equal(x[1], cut(s));
+    }
+    s.strips.items[a].channel.set(3, 1);
+    s.balance();
+    s.stopAll();
+    s.launch(.{ .strip = a, .scene = 0 });
+    try expect(energy(s, 0.5) > 100);
+    // A cable that somebody pulls or puts in by hand counts at once.
+    const own = Patch.Cable{ .from = s.strips.items[b].channel.id, .output = 0, .to = crusher, .input = 0 };
+    try s.disconnect(own);
+    try expect(s.leads(b) == 0 and !s.within(b));
+    try s.connect(.{ .from = own.from, .output = 0, .to = s.strips.items[a].channel.id, .input = 0 });
+    try equal(bit(0), cut(s));
+    try s.disconnect(.{ .from = own.from, .output = 0, .to = s.strips.items[a].channel.id, .input = 0 });
+    try s.connect(own);
+    s.strips.items[a].channel.set(3, 0);
+    s.balance();
+
+    // A copy goes the same way. A copy of the common track gets nothing of them.
+    s.strips.items[a].name = .from("Part");
+    try Project.copyTrack(alloc, s, a);
+    const twin = s.strips.items.len - 1;
+    try std.testing.expectEqualStrings("Part", s.strips.items[twin].name.text());
+    try equal(bit(bus), s.leads(twin));
+    try Project.copyTrack(alloc, s, bus);
+    for (0..s.strips.items.len - 1) |i| try expect(s.leads(i) & bit(s.strips.items.len - 1) == 0);
+    try equal(bit(s.strips.items.len), s.leads(s.strips.items.len - 1));
+    try s.removeStrip(s.strips.items.len - 1);
+    try s.removeStrip(twin);
+
+    // Without it they go where it went, and they are not there twice.
+    try s.connect(.{ .from = own.from, .output = 0, .to = s.out.id, .input = 0 });
+    try s.removeStrip(bus);
+    try equal(3, s.strips.items.len);
+    for (1..3) |i| {
+        try equal(bit(3), s.leads(i));
+        var many: usize = 0;
+        for (s.patch.cables.items) |c| many += @intFromBool(c.from == s.strips.items[i].channel.id and c.output == 0);
+        try equal(1, many);
+    }
+    s.launch(.{ .strip = 1, .scene = 0 });
+    try expect(energy(s, 0.5) > 100);
+}
+test "what records a track or is ducked by it is no way for its sound" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const a = try s.addTrack(.audio);
+    const b = try s.addTrack(.audio);
+    const squeeze = try s.load(b, .{ .kind = .compressor }, null);
+    try s.connect(.{ .from = s.strips.items[a].channel.id, .output = 0, .to = squeeze.id, .input = 1 });
+    try @import("recorder.zig").setSource(s, b, .{ .track = 0 });
+    const master = bit(3);
+    for (0..3) |i| try equal(master, s.leads(i));
+    s.strips.items[a].channel.set(3, 1);
+    s.balance();
+    try expect(s.strips.items[0].channel.get(4) == 1 and s.strips.items[b].channel.get(4) == 1);
+    // The track that goes gives up what ducks it, and nothing else changes.
+    try s.removeStrip(b);
+    try equal(bit(2), s.leads(a));
+    // Two tracks in a circle are no trouble either.
+    const c = try s.addTrack(.audio);
+    try s.pour(a, c);
+    try s.pour(c, a);
+    try expect(s.within(a) and s.within(c) and s.path(a) == s.path(c));
+    s.balance();
+    try s.removeStrip(c);
+    try equal(0, s.leads(a));
 }

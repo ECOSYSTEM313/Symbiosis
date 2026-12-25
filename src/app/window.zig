@@ -15,6 +15,7 @@ const Archive = @import("archive.zig");
 const Marker = @import("marker.zig");
 const cocoa = @import("cocoa.zig");
 const Module = @import("../rack/module.zig");
+const Watershed = @import("watershed");
 const Obj = cocoa.Obj;
 const Text = cocoa.Text;
 const Point = cocoa.Point;
@@ -67,11 +68,17 @@ const Sheet = struct { surface: Obj, w: usize, h: usize };
 var guest: @import("ui/files.zig").File = .{ .path = "", .name = "" };
 /// Rings when a MIDI device turns something.
 var bell: ?Obj = null;
-/// Where the folders of the browser are remembered, and the one for exports.
+/// Where the folders of the browser are remembered, the one for exports, and the
+/// one of the network that takes sounds apart.
 const folders_key = "SoundFolders";
 const exports_key = "ExportFolder";
+const network_key = "WatershedFolder";
 var exports: []u8 = &.{};
-/// Keeps the computer awake while an export is under way.
+var network: []u8 = &.{};
+/// Says how to get it.
+const network_page = "https://github.com/ECOSYSTEM313/Symbiosis#taking-a-sound-apart";
+/// Keeps the computer awake while an export or something else of that kind is
+/// under way.
 var activity: ?Obj = null;
 
 pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audio, input: ?*Input, midi: ?*Midi, file: ?[]const u8) !void {
@@ -139,6 +146,9 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     const chosen = call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(exports_key)});
     exportTo(chosen orelse stringOf(try beside(arena.allocator(), "Music/Symbiosis/Exports")) orelse return error.OutOfMemory);
     defer alloc.free(exports);
+    ui.streams.usual = try beside(arena.allocator(), support ++ "Watershed");
+    if (call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(network_key)})) |p| networkAt(alloc.dupe(u8, std.mem.span(call(Text, p, "UTF8String", .{}))) catch return error.OutOfMemory);
+    defer alloc.free(network);
     // Only the program itself knows how to look into plug-ins.
     defer ui.browser.plugins.deinit();
     ui.browser.plugins.setup = plugins(system, arena.allocator()) catch null;
@@ -216,9 +226,9 @@ fn menu(app: Obj) void {
     for ([_]Text{ "Symbiosis", "File", "Edit", "Create", "View", "Window" }, [_][]const Item{
         &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
         &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce } },
-        &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All Notes", .key = "a", .what = .all }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
-        &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten } },
-        &.{ .{ .title = "Grid or Rack", .key = "1", .what = .page }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
+        &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
+        &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
+        &.{ .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
         &.{ .{ .title = "Minimize", .action = "performMiniaturize:" }, .{ .title = "Zoom", .action = "performZoom:" } },
     }) |title, items| {
         const slot = new("NSMenuItem");
@@ -246,6 +256,7 @@ fn leave() bool {
         const live = j.live();
         if (ask(if (live) "Quit while a performance is recorded?" else "Quit before the export is finished?", if (live) "It ends here. What was played until now is kept." else "It ends here, and its files are not kept.", &.{ "Cancel", "Quit" }) == .first) return false;
     }
+    if (ui.streams.job != null and !ui.streams.left and ask("Quit while a clip is taken apart?", "It ends here, and the clip stays as it is.", &.{ "Cancel", "Quit" }) == .first) return false;
     if (!settled()) return false;
     const app = call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{});
     call(void, app, "stop:", .{@as(?Obj, null)});
@@ -283,7 +294,9 @@ fn complain(title: Text, e: anyerror) void {
 }
 /// Whether the project may be left: it is saved, or nobody wants it.
 fn settled() bool {
+    Session.Trail.settle(session);
     Recorder.settle(session);
+    Session.Chronicle.settle(session);
     const v = &ui.versions;
     if (v.waiting != null) {
         // The song is what counts. What was changed in the version is kept beside it.
@@ -348,7 +361,7 @@ fn entitle() void {
     var buf: [40]u8 = undefined;
     var room: [400]u8 = undefined;
     const song = if (path) |p| std.fs.path.stem(p) else "Symbiosis";
-    const text = if (Ui.Timeline.shownName(ui, &buf)) |x| std.fmt.bufPrint(&room, "{s} ({s})", .{ song, x }) catch song else song;
+    const text = if (Ui.Past.shownName(ui, &buf)) |x| std.fmt.bufPrint(&room, "{s} ({s})", .{ song, x }) catch song else song;
     const now = std.hash.Wyhash.hash(1, text);
     if (now == titled) return;
     titled = now;
@@ -377,13 +390,15 @@ fn store(elsewhere: bool) bool {
 }
 /// Another project, and its file if it has one.
 fn begin(fresh: *Session, file: []const u8) !void {
-    // The tracks that a performance is taken from are about to go.
+    // The tracks that a performance is taken from are about to go, and so is the
+    // clip that is taken apart.
     Ui.Exports.part(ui);
+    Ui.Streams.part(ui, session);
     session.become(fresh) catch |e| {
         fresh.destroy();
         return e;
     };
-    ui.reset();
+    ui.reset(session);
     awake = 3;
     try session.history.mark(session);
     try ui.versions.begin(session, file);
@@ -408,7 +423,7 @@ fn enter(from: []const u8) !void {
     rename(to);
     // Somebody has not saved the last changes.
     ui.versions.finish();
-    if (ui.versions.unsaved()) |e| ui.status = Ui.Timeline.newer(ui, e);
+    if (ui.versions.unsaved()) |e| ui.status = Ui.Past.newer(ui, e);
 }
 /// The last start came to a sudden end, while somebody was at work.
 fn remember(left: Marker.Left) void {
@@ -417,7 +432,7 @@ fn remember(left: Marker.Left) void {
     const named = left.project.len > 0;
     var room: [600]u8 = undefined;
     var buf: [24]u8 = undefined;
-    const time = Ui.Timeline.timeOf(ui, &stamp, &buf);
+    const time = Ui.Past.timeOf(ui, &stamp, &buf);
     const text = (if (named) std.fmt.bufPrintSentinel(&room, "The last version of {s} is from {s}, and it has something that was never saved. If you go on with it, the project itself stays as it is until you save.", .{ std.fs.path.stem(left.project), time }, 0) else std.fmt.bufPrintSentinel(&room, "The last version of a song without a name is from {s}. It was never saved.", .{time}, 0)) catch return;
     if (ask("Symbiosis came to a sudden end the last time.", text, &.{ "Go On with It", "Not Now" }) != .first) {
         ui.status = if (named) "It stays where it is. Open the project, and VERSIONS has it." else "It stays where it is, and VERSIONS has it for some time.";
@@ -518,12 +533,14 @@ fn wheel(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const dx = call(f64, event, "scrollingDeltaX", .{}) * k;
     const dy = call(f64, event, "scrollingDeltaY", .{}) * k;
     const at = location(event);
+    modify(event);
     // With the Command key it zooms.
     if (call(usize, event, "modifierFlags", .{}) & 1 << 20 != 0) ui.zoom(session, at[0], at[1], @exp(dy / 100)) else ui.wheel(session, at[0], at[1], @intFromFloat(-dx), @intFromFloat(-dy));
     awake = 3;
 }
 fn pinch(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const at = location(event);
+    modify(event);
     ui.zoom(session, at[0], at[1], @exp(call(f64, event, "magnification", .{})));
     awake = 3;
 }
@@ -538,7 +555,8 @@ fn keyDown(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     // Only the arrows and what is typed repeat.
     if (call(bool, event, "isARepeat", .{}) and ui.typing == .none and (ch < 0xf700 or ch > 0xf703)) return;
     awake = 3;
-    _ = ui.key(session, ch, .{ .shift = shifted(event), .text = std.mem.span(call(Text, call(Obj, event, "characters", .{}), "UTF8String", .{})) });
+    modify(event);
+    _ = ui.key(session, ch, .{ .shift = ui.fine, .option = ui.twin, .text = std.mem.span(call(Text, call(Obj, event, "characters", .{}), "UTF8String", .{})) });
 }
 fn keyUp(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     if (letterOf(event)) |ch| ui.release(session, ch);
@@ -577,6 +595,33 @@ fn chooseExports() void {
     exportTo(p);
     call(void, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "setObject:forKey:", .{ p, string(exports_key) });
 }
+/// The network belongs to this from now on.
+fn networkAt(folder: []u8) void {
+    gpa.free(network);
+    network = folder;
+    ui.streams.chosen = folder;
+}
+/// The network does not come with the program. Asks where it is, and remembers
+/// that.
+fn chooseNetwork() void {
+    const way = ask("Where is the network for Watershed?", "It tells voice, drums and bass from each other, and it does not come with Symbiosis. The page says how to get it. If you have it already, choose its folder.", &.{ "Choose the Folder…", "Open the Page", "Cancel" });
+    if (way == .second) {
+        const url = call(Obj, objc_getClass("NSURL"), "URLWithString:", .{string(network_page)});
+        _ = call(bool, call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{}), "openURL:", .{url});
+    }
+    const p = if (way == .first) askFolder() else null;
+    const found = Watershed.find(io, gpa, std.mem.span(call(Text, p orelse {
+        ui.streams.next = null;
+        return;
+    }, "UTF8String", .{}))) catch |e| return complain("The network was not found.", e);
+    networkAt(found orelse {
+        ui.streams.next = null;
+        _ = ask("There is no network for Watershed in this folder.", "Choose the folder in which dsp.safetensors and mask.mlmodelc lie side by side.", &.{"OK"});
+        return;
+    });
+    call(void, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "setObject:forKey:", .{ stringOf(network) orelse return, string(network_key) });
+    Ui.Streams.proceed(ui, session);
+}
 /// Shows the newest file in the Finder, or the folder.
 fn reveal() void {
     const space = call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{});
@@ -611,7 +656,7 @@ fn stringOf(text: []const u8) ?Obj {
     defer gpa.free(z);
     return string(z);
 }
-/// An export does not mind that nobody touches the computer.
+/// An export does not mind that nobody touches the computer, nor does Watershed.
 fn stayAwake(on: bool) void {
     if (on == (activity != null)) return;
     const process = call(Obj, objc_getClass("NSProcessInfo"), "processInfo", .{});
@@ -621,7 +666,7 @@ fn stayAwake(on: bool) void {
         call(void, a, "release", .{});
     } else {
         // Somebody asked for it, and waits for it.
-        const a = call(?Obj, process, "beginActivityWithOptions:reason:", .{ @as(u64, 0x00ffffff), string("Exporting audio") }) orelse return;
+        const a = call(?Obj, process, "beginActivityWithOptions:reason:", .{ @as(u64, 0x00ffffff), string("Working on audio") }) orelse return;
         activity = call(Obj, a, "retain", .{});
     }
 }
@@ -648,7 +693,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         ui.load = @max(now, ui.load * 0.97);
     }
     if (ui.tick(session)) awake = 3;
-    stayAwake(ui.exports.job != null);
+    stayAwake(ui.exports.job != null or ui.streams.job != null);
     Editor.refresh(session);
     // Its knobs may move without a word to us. If nothing did, nothing is kept.
     if (Editor.any()) ui.versions.touch();
@@ -675,8 +720,10 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .reveal => reveal(),
             .versions => revealVersion(),
             .trash => trashVersion(),
+            .network => chooseNetwork(),
             .sample => |id| hearing(.{ .sampler = id }),
             .sound => |spot| hearing(.{ .cell = spot }),
+            .lay => |to| hearing(.{ .lane = to }),
         }
     }
     if (session.busy()) awake = 3;
@@ -699,6 +746,7 @@ fn hearing(to: Ui.Target) void {
 fn dragOver(_: Obj, _: Obj, info: Obj) callconv(.c) usize {
     const at = place(call(Point, info, "draggingLocation", .{}));
     ui.drag = .{ .carry = .{ .what = .{ .pick = .{ .file = &guest } }, .x = at[0], .y = at[1], .moved = true } };
+    ui.leaf(session, at[0], at[1]);
     awake = 3;
     return 1;
 }

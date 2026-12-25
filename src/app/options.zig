@@ -8,8 +8,8 @@ const Options = @This();
 
 pub const Id = enum { what, from, to, bars, tail, files, format, bits, rate, level, dither, fade_in, fade_out, tags };
 /// The clips that play, some scenes one after the other, the open clip all by
-/// itself, or whatever is played from now on.
-pub const What = enum(i32) { playing, scenes, clip, live };
+/// itself, whatever is played from now on, all of the timeline, or its loop.
+pub const What = enum(i32) { playing, scenes, clip, live, timeline, loop };
 pub const Files = enum(i32) { master, stems, both };
 /// The longest clip decides.
 pub const auto = 0;
@@ -43,7 +43,7 @@ const off_on = &[_][]const u8{ "Off", "On" };
 
 pub fn about(id: Id) Choice {
     return switch (id) {
-        .what => .{ .name = "WHAT", .values = &.{ 0, 1, 2, 3 }, .words = &.{ "What plays", "Scenes", "Open clip", "Live" } },
+        .what => .{ .name = "WHAT", .values = &.{ 0, 4, 5, 1, 2, 3 }, .words = &.{ "What plays", "Timeline", "The loop", "Scenes", "Open clip", "Live" } },
         .from => .{ .name = "FROM", .values = rows, .words = numbers(rows, "Scene {d}", null) },
         .to => .{ .name = "TO", .values = rows, .words = numbers(rows, "Scene {d}", null), .initial = rows.len - 1 },
         .bars => .{ .name = "BARS", .values = lengths, .words = numbers(lengths, "{d}", "Auto") },
@@ -138,11 +138,11 @@ fn plain(buf: *[longest]u8, w: []const u8, shape: Shape) []const u8 {
     return buf[0..n];
 }
 /// All of them, for whoever writes them as words. Without a window nobody plays,
-/// so that nothing can be recorded live.
+/// so that nothing can be recorded live, which is the last thing to export.
 pub fn tell(to: *std.Io.Writer) !void {
     for (std.enums.values(Id)) |id| {
         const c = about(id);
-        const words = c.words[0..if (id == .what) @backingInt(What.live) else c.words.len];
+        const words = c.words[0 .. c.words.len - @intFromBool(id == .what)];
         try to.print("  {t}=", .{id});
         // Long lists only count.
         const few = words.len <= 12;
@@ -225,6 +225,7 @@ test "choices are read as words" {
     const Case = struct { []const u8, Id, i32 };
     for ([_]Case{
         .{ "what=clip", .what, 2 },        .{ "WHAT=Scenes", .what, 1 },      .{ "what=plays", .what, 0 },     .{ "from=1", .from, 1 },              .{ "to=11", .to, 11 },
+        .{ "what=timeline", .what, 4 },    .{ "what=loop", .what, 5 },        .{ "what=live", .what, 3 },      .{ "what=the-loop", .what, 5 },       .{ "what=theloop", .what, 5 },
         .{ "bars=auto", .bars, auto },     .{ "bars=1", .bars, 1 },           .{ "tail=quiet", .tail, quiet }, .{ "tail=Till-Quiet", .tail, quiet }, .{ "tail=2", .tail, 2 },
         .{ "tail=2s", .tail, 2 },          .{ "tail=loop", .tail, loop },     .{ "format=aac", .format, 4 },   .{ "format=alac", .format, 3 },       .{ "bits=32", .bits, 32 },
         .{ "rate=44.1", .rate, 44100 },    .{ "rate=48kHz", .rate, 48000 },   .{ "level=-1", .level, -1 },     .{ "level=0", .level, 0 },            .{ "level=asitis", .level, same_level },
@@ -249,7 +250,7 @@ test "choices are read as words" {
     try tell(&to);
     try std.testing.expect(std.mem.find(u8, to.buffered(), "  tail=till-quiet|none|1s|2s|4s|8s|loop\n") != null);
     try std.testing.expect(std.mem.find(u8, to.buffered(), "  bars=auto|1 to 256\n") != null);
-    try std.testing.expect(std.mem.startsWith(u8, to.buffered(), "  what=what-plays|scenes|open-clip\n"));
+    try std.testing.expect(std.mem.startsWith(u8, to.buffered(), "  what=what-plays|timeline|the-loop|scenes|open-clip\n"));
 }
 test "a format takes the nearest that it can do" {
     var o = Options{};

@@ -541,7 +541,7 @@ test "a copied clip moves what plays the same part in another song, and not what
         other.destroy();
         return e;
     };
-    copy.foreign = true;
+    copy.from.foreign = true;
     const i = try s.addTrack(.midi);
     const fx = [2]*Module{ try s.load(i, .{ .kind = .reverb }, null), try s.load(i, .{ .kind = .echo }, null) };
     const channel = s.strips.items[i].channel;

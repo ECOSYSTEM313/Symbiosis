@@ -494,7 +494,7 @@ fn carry(from: *const Session, to: *Session) !bool {
 }
 fn records(s: *const Session) bool {
     // What has come to its end only waits until playback has let go of it.
-    return s.capture or for (s.recorder.reels.items) |*k| {
+    return s.capture or s.chronicle.on() or s.trail.on() or for (s.recorder.reels.items) |*k| {
         if (!k.left) break true;
     } else false;
 }

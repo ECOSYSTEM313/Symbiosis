@@ -466,7 +466,7 @@ test "takes come back from a file with all that was chosen, and older files have
 /// are given anew.
 fn soundIn(text: []const u8) []const u8 {
     const from = std.mem.lastIndexOf(u8, text, "\"warp\"").?;
-    return text[from..][0..std.mem.indexOf(u8, text[from..], "}]}").?];
+    return text[from..][0..std.mem.indexOf(u8, text[from..], "}}]").?];
 }
 /// All but the sounds themselves.
 fn alike(x: *const Comp, y: *const Comp) !void {

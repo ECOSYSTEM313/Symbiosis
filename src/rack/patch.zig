@@ -260,7 +260,7 @@ pub const Plan = struct {
             for (x.module.rides, 0..) |*r, i| {
                 // What is late keeps them until it hears the end of the clip.
                 const waits_on = r.block == p.block or ctx.playing and for (p.players) |m| {
-                    if (m.id == r.by) break at < reel(m).origin;
+                    if (m.id == r.by) break at < reel(m).since;
                 } else false;
                 if (waits_on) left = true else x.module.free(i);
             }
@@ -288,7 +288,7 @@ pub const Plan = struct {
             const at = ctx.position + (fl(to) - 1 - fl(x.late)) * ctx.increment - t.origin + epsilon;
             // Where the song stands still, so do the knobs. And what is late still
             // hears what came before this clip.
-            if (!ctx.playing or at < 0 and x.module.led(knob.index) != null) {
+            if (!ctx.playing or at < t.since - t.origin and x.module.led(knob.index) != null) {
                 r.block = p.block;
                 continue;
             }
@@ -421,12 +421,12 @@ pub const Plan = struct {
 };
 
 /// What a track of either kind plays.
-const Reel = struct { curves: *const Curves, origin: f64, long: f64, loops: bool, rides: bool, anew: bool };
+const Reel = struct { curves: *const Curves, origin: f64, since: f64, long: f64, loops: bool, rides: bool, anew: bool };
 fn reel(m: *const Module) Reel {
     switch (m.state) {
         inline .track, .tape => |t| {
-            const c = t.exchange.current();
-            return .{ .curves = &c.curves, .origin = @floatFromInt(t.origin), .long = @floatFromInt(c.length()), .loops = if (@hasField(@TypeOf(c.*), "loop")) c.loop else true, .rides = t.rides.load(.monotonic), .anew = t.anew };
+            const c = t.clip;
+            return .{ .curves = &c.curves, .origin = @floatFromInt(t.origin), .since = t.came, .long = @floatFromInt(c.length()), .loops = if (@hasField(@TypeOf(c.*), "loop")) c.loop else true, .rides = t.rides.load(.monotonic), .anew = t.anew };
         },
         else => unreachable,
     }

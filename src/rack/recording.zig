@@ -30,9 +30,17 @@ onsets: []u32,
 tempo: f32,
 /// Whose frames these are, if they are borrowed.
 lender: ?*Sound = null,
+/// What this was taken out of, if it is only a part of that.
+origin: ?Origin = null,
 /// The frames came from the system, as whole pages.
 pages: bool = false,
 live: Live = .{},
+
+/// What can be heard in a song by itself, once somebody has taken it apart.
+pub const Stream = enum { voice, bass, drums, rest };
+/// The sound that a part comes from, the frame of it where the part begins, and
+/// which part that is.
+pub const Origin = struct { sound: *Sound, from: u32 = 0, stream: Stream };
 
 /// What the threads tell each other while a track records into this.
 pub const Live = struct {
@@ -49,7 +57,12 @@ pub const Live = struct {
     /// frame each one was.
     rounds: std.atomic.Value(u32) = .init(0),
     marks: [64]std.atomic.Value(u32) = @splat(.init(0)),
-    /// Main thread: it ends with the bar, or at once if it goes round.
+    /// If it goes along the timeline, a round lasts for as long as nothing there is left
+    /// out: the places where each one began and ended, in ticks as float bits.
+    places: [64]std.atomic.Value(u64) = @splat(.init(0)),
+    ends: [64]std.atomic.Value(u64) = @splat(.init(0)),
+    /// Main thread: it ends with the bar, or at once if it goes round or along the
+    /// timeline.
     enough: std.atomic.Value(bool) = .init(false),
     /// Main thread: how many times it was given to a track that has seen it or
     /// still can.
@@ -60,6 +73,40 @@ pub const Live = struct {
 pub fn init(alloc: std.mem.Allocator, path: []const u8, rate: f32, frames: []Pair) !*Sound {
     errdefer alloc.free(frames);
     return study(alloc, path, rate, frames);
+}
+/// A part of another sound. Takes the frames over, even if it fails.
+pub fn part(alloc: std.mem.Allocator, path: []const u8, rate: f32, frames: []Pair, origin: Origin) !*Sound {
+    const s = try init(alloc, path, rate, frames);
+    errdefer s.release();
+    try s.belong(origin);
+    return s;
+}
+/// Makes a sound that nobody plays yet a part of another one, which stays as long
+/// as this. All parts have to be cut at the same places and have the same tempo,
+/// or they would come apart. So both are those of the whole, unless that is gone.
+pub fn belong(s: *Sound, origin: Origin) !void {
+    std.debug.assert(s.origin == null);
+    var cuts: std.ArrayList(u32) = .empty;
+    errdefer cuts.deinit(s.alloc);
+    try cuts.append(s.alloc, 0);
+    for (origin.sound.onsets) |o| if (o > origin.from and o - origin.from < s.frames.len) try cuts.append(s.alloc, o - origin.from);
+    const own = try cuts.toOwnedSlice(s.alloc);
+    s.origin = origin;
+    origin.sound.refs += 1;
+    if (!s.follows()) return s.alloc.free(own);
+    s.alloc.free(s.onsets);
+    s.onsets = own;
+    s.tempo = origin.sound.tempo;
+}
+/// It is a part, and what it comes from is there and is still the same.
+fn follows(s: *const Sound) bool {
+    const o = s.origin orelse return false;
+    return o.sound.rate == s.rate and o.sound.frames.len >= @as(usize, o.from) + s.frames.len;
+}
+/// What decides how the sound is taken into grains: it itself, or for a part the
+/// whole, and where in that it begins.
+pub fn lead(s: *const Sound) struct { frames: []const Pair, from: u32 } {
+    return if (s.follows()) .{ .frames = s.origin.?.sound.frames, .from = s.origin.?.from } else .{ .frames = s.frames, .from = 0 };
 }
 /// Silence for a track to record into. Its frames take up memory only once they
 /// are written.
@@ -109,8 +156,9 @@ pub fn lend(from: *Sound) !*Sound {
     const outline = try alloc.dupe([2]i8, from.outline);
     errdefer alloc.free(outline);
     const onsets = try alloc.dupe(u32, from.onsets);
-    s.* = .{ .alloc = alloc, .path = own, .name = from.name, .rate = from.rate, .frames = from.frames, .outline = outline, .onsets = onsets, .tempo = from.tempo, .lender = from };
+    s.* = .{ .alloc = alloc, .path = own, .name = from.name, .rate = from.rate, .frames = from.frames, .outline = outline, .onsets = onsets, .tempo = from.tempo, .lender = from, .origin = from.origin };
     from.refs += 1;
+    if (from.origin) |o| o.sound.refs += 1;
     return s;
 }
 fn edge(frames: []const Pair) [2]i8 {
@@ -144,6 +192,7 @@ pub fn release(s: *Sound) void {
     s.refs -= 1;
     if (s.refs > 0) return;
     s.alloc.free(s.path);
+    if (s.origin) |o| o.sound.release();
     if (s.lender) |x| x.release() else if (s.pages) std.heap.PageAllocator.unmap(@alignCast(std.mem.sliceAsBytes(s.frames))) else s.alloc.free(s.frames);
     s.alloc.free(s.outline);
     s.alloc.free(s.onsets);
@@ -250,14 +299,14 @@ fn guess(name: []const u8, long: f32, rate: f32, onsets: []const u32) f32 {
     const heard = for (onsets, 0..) |o, k| {
         if (@as(f32, @floatFromInt(o)) > 60 * rate) break k;
     } else onsets.len;
-    for ([_][]const u32{ onsets[0..heard], onsets }, [_]f32{ 0.2, 0.01 }, [_]f32{ 39.9, 0.4 }, 0..) |part, step, wide, round| {
+    for ([_][]const u32{ onsets[0..heard], onsets }, [_]f32{ 0.2, 0.01 }, [_]f32{ 39.9, 0.4 }, 0..) |some, step, wide, round| {
         const middle: f32 = if (round == 0) 120 else best;
         // What the length says only has to be nearly as good.
-        var most: f32 = agree(part, rate, loop) / 0.9;
+        var most: f32 = agree(some, rate, loop) / 0.9;
         if (round == 0) best = loop else if (best == loop) break;
         var bpm = middle - wide;
         while (bpm < middle + wide) : (bpm += step) {
-            const v = agree(part, rate, bpm);
+            const v = agree(some, rate, bpm);
             if (v > most) {
                 most = v;
                 best = bpm;
@@ -350,4 +399,37 @@ test "the outline follows the sound, and silence has none" {
     defer gone.release();
     try std.testing.expectEqual(.{ 0, 0 }, gone.peaks(0, 100));
     try std.testing.expectEqual(0, gone.time());
+}
+test "a part of a sound is cut where the whole is, and holds on to it" {
+    const alloc = std.testing.allocator;
+    const whole = try init(alloc, "/a/Song 124.wav", 48000, try clicks(alloc, 48000, 124, 6));
+    // This one begins to sound in the middle of everything else.
+    const frames = try alloc.alloc(Pair, 100_000);
+    for (frames, 0..) |*x, i| x.* = sig.both(if (i < 30_000) 0 else @sin(@as(f32, @floatFromInt(i)) * 0.02));
+    const bass = try part(alloc, "/a/Song 124 Bass.wav", 48000, frames, .{ .sound = whole, .from = 50_000, .stream = .bass });
+    defer bass.release();
+    try std.testing.expectEqual(whole.tempo, bass.tempo);
+    try std.testing.expect(bass.onsets[0] == 0 and bass.onsets.len > 5);
+    for (bass.onsets[1..]) |o| try std.testing.expect(std.mem.findScalar(u32, whole.onsets, o + 50_000) != null);
+    for (whole.onsets) |o| if (o > 50_000 and o < 150_000) try std.testing.expect(std.mem.findScalar(u32, bass.onsets, o - 50_000) != null);
+    try std.testing.expect(bass.lead().frames.ptr == whole.frames.ptr and bass.lead().from == 50_000);
+    // A copy for another rack follows it as well.
+    const lent = try bass.lend();
+    whole.release();
+    try std.testing.expect(lent.origin.?.sound == whole and lent.origin.?.stream == .bass);
+    try std.testing.expectEqualSlices(u32, bass.onsets, lent.onsets);
+    lent.release();
+    try std.testing.expectEqual(1, whole.refs);
+
+    // If the whole is gone, or another file has its name, the part goes its own way.
+    const gone = try missing(alloc, "/a/Gone.wav");
+    defer gone.release();
+    for ([_]Origin{ .{ .sound = gone, .from = 7, .stream = .voice }, .{ .sound = whole, .from = 200_000, .stream = .voice } }) |origin| {
+        const own = try alloc.alloc(Pair, 100_000);
+        @memcpy(own, frames);
+        const alone = try part(alloc, "/a/Voice.wav", 48000, own, origin);
+        defer alone.release();
+        try std.testing.expect(alone.lead().frames.ptr == alone.frames.ptr and alone.lead().from == 0);
+        try std.testing.expect(alone.onsets.len == 2 and alone.origin.?.sound == origin.sound);
+    }
 }

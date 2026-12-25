@@ -149,7 +149,7 @@ test "the automation opens with a button, a key and the menu, and leads back to 
     try expect(t.ui.auto.on and !Automation.inSight(t.ui, s) and t.ui.focus == .clip and t.ui.status.len > 0);
     try t.gone(.{ .tool = .line });
     _ = try t.spot(.new_clip);
-    t.ui.reset();
+    t.ui.reset(s);
     try expect(t.ui.auto.on and t.ui.auto.chosen == null);
 }
 test "the list has everything on the tracks that moves, and nothing else" {

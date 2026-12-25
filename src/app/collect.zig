@@ -1,6 +1,7 @@
 //! Brings the sounds of a project together in a folder beside it, so that both can
-//! go to another computer: every take of every clip. What samplers and drums play
-//! is in the project itself. Main thread only.
+//! go to another computer: every take of every clip, and what the parts of a sound
+//! were taken out of. What samplers and drums play is in the project itself. Main
+//! thread only.
 const std = @import("std");
 const Session = @import("session.zig");
 const Recorder = @import("recorder.zig");
@@ -27,28 +28,32 @@ pub fn collect(io: std.Io, alloc: std.mem.Allocator, s: *Session, path: []const 
     var report = Report{};
     // Where each file has gone, for many clips can have the same. Null if it is lost.
     var known: std.StringHashMapUnmanaged(?[]const u8) = .empty;
-    for (s.strips.items) |*x| for (x.clips) |entry| if (entry) |c| {
+    var all = Session.Walk{ .s = s };
+    while (all.next()) |c| {
         if (c.body != .sound) continue;
         const comp = &c.body.sound.comp;
-        for (comp.takes[0..comp.count]) |*t| if (t.sound) |y| {
-            const there = isThere(io, y.path);
-            if (there and near(home, y.path)) continue;
-            const place = try known.getOrPut(a, y.path);
-            if (!place.found_existing) {
-                place.key_ptr.* = try a.dupe(u8, y.path);
-                place.value_ptr.* = null;
-                if (there or y.frames.len > 0) {
-                    try Dir.cwd().createDirPath(io, folder);
-                    place.value_ptr.* = try bring(io, a, folder, y, there);
-                    report.copied += 1;
-                } else report.missing += 1;
+        for (comp.takes[0..comp.count]) |*t| {
+            var next = t.sound;
+            while (next) |y| : (next = if (y.origin) |o| o.sound else null) {
+                const there = isThere(io, y.path);
+                if (there and near(home, y.path)) continue;
+                const place = try known.getOrPut(a, y.path);
+                if (!place.found_existing) {
+                    place.key_ptr.* = try a.dupe(u8, y.path);
+                    place.value_ptr.* = null;
+                    if (there or y.frames.len > 0) {
+                        try Dir.cwd().createDirPath(io, folder);
+                        place.value_ptr.* = try bring(io, a, folder, y, there);
+                        report.copied += 1;
+                    } else report.missing += 1;
+                }
+                const to = place.value_ptr.* orelse continue;
+                const own = try y.alloc.dupe(u8, to);
+                y.alloc.free(y.path);
+                y.path = own;
             }
-            const to = place.value_ptr.* orelse continue;
-            const own = try y.alloc.dupe(u8, to);
-            y.alloc.free(y.path);
-            y.path = own;
-        };
-    };
+        }
+    }
     return report;
 }
 fn isThere(io: std.Io, path: []const u8) bool {
@@ -68,7 +73,7 @@ fn bring(io: std.Io, a: std.mem.Allocator, folder: []const u8, y: *const Tape.So
     const kind = if (there) std.fs.path.extension(y.path) else ".wav";
     for (1..100_000) |i| {
         const to = if (i == 1) try std.fmt.allocPrint(a, "{s}/{s}{s}", .{ folder, base, kind }) else try std.fmt.allocPrint(a, "{s}/{s} {d}{s}", .{ folder, base, i, kind });
-        (if (there) copy(io, a, y.path, to) else Recorder.writeAll(io, to, y)) catch |e| {
+        (if (there) copy(io, a, y.path, to) else Recorder.writeAll(io, to, y.rate, y.frames)) catch |e| {
             if (e != error.PathAlreadyExists) return e;
             // It may be the same one, from the last time.
             if (there and try alike(io, a, y.path, to)) return to;

@@ -132,47 +132,69 @@ fn tapeOf(s: *const Session, i: usize) ?*Tape {
 /// listens. It changes nothing in the clip.
 pub fn heard(s: *const Session) ?u32 {
     const t = tapeOf(s, s.open.strip) orelse return null;
-    const c = s.at(s.open) orelse return null;
+    const c = s.opened() orelse return null;
     const x = t.only.load(.monotonic);
     return if (x != 0 and x >> 32 == c.id()) @truncate(x) else null;
 }
-/// A clip that does not play yet starts.
+/// A clip that does not play yet starts, and the song goes to a block of the
+/// timeline.
 pub fn listen(s: *Session, number: ?u32) void {
     const t = tapeOf(s, s.open.strip) orelse return;
-    const c = s.at(s.open) orelse return;
+    const c = s.opened() orelse return;
     // While more takes are recorded, there is nothing to hear.
     const n = if (Recorder.runOf(s, c.id()) == null) number else null;
     t.only.store(if (n) |k| @as(u64, c.id()) << 32 | k else 0, .monotonic);
-    if (n != null and (s.strip().launched != s.open.scene or s.where() == null)) s.launch(s.open);
+    if (n == null) return;
+    if (s.time.open) |id| {
+        if (s.where() == null) Session.Timeline.play(s, id);
+    } else if (s.strip().launched != s.open.scene or s.where() == null) s.launch(s.open);
 }
 /// Another clip is open now. The others play as they are.
 pub fn hush(s: *Session) void {
-    const id = if (s.at(s.open)) |c| c.id() else 0;
+    const id = if (s.opened()) |c| c.id() else 0;
     for (0..s.strips.items.len) |i| if (tapeOf(s, i)) |t| {
         if (i != s.open.strip or t.only.load(.monotonic) >> 32 != id) t.only.store(0, .monotonic);
     };
 }
 
 /// Makes a sound of what is heard, and a clip for it in the next empty place. The
-/// one with the takes stays.
+/// one with the takes stays. In a block of the timeline the sound takes the place of
+/// the takes.
 fn flatten(s: *Session) !void {
+    if (s.time.open != null) {
+        const c = &s.opened().?.body.sound;
+        const made = try bake(s);
+        c.comp.release();
+        c.comp = .one(made);
+        c.version +%= 1;
+        return s.commit();
+    }
     const from = s.at(s.open).?;
     const scene = for (1..Session.scenes) |k| {
         const x = (s.open.scene + k) % Session.scenes;
         if (s.strip().clips[x] == null) break x;
     } else return error.TooManyClips;
-    const lead = leadOf(&from.body.sound) orelse return error.NothingHeard;
+    if (leadOf(&from.body.sound) == null) return error.NothingHeard;
     const c = try s.twin(from);
     errdefer s.discard(c);
-    const made = try render(s, from, lead);
+    const made = try bake(s);
     c.body.sound.comp.release();
-    c.body.sound.comp = .one(.{ .sound = made, .tempo = lead.tempo });
+    c.body.sound.comp = .one(made);
     s.strip().clips[scene] = c;
     s.show(.{ .strip = s.open.strip, .scene = scene });
 }
+/// A sound of what is heard of the open clip, with a file of its own.
+fn bake(s: *Session) !Comp.Take {
+    const from = s.opened().?;
+    const lead = leadOf(&from.body.sound) orelse return error.NothingHeard;
+    const frames = try render(s.engine.alloc, &from.body.sound, lead, s.engine.speed());
+    var buf: [Label.room + 8]u8 = undefined;
+    const made = try s.recorder.store(s.engine.alloc, if (from.name.len > 0) from.name.text() else s.title(s.open.strip, &buf), "comp", lead.sound.?.rate, frames);
+    return .{ .sound = made, .tempo = lead.tempo };
+}
 /// The take that is heard most. The new sound has its tempo and its rate, so that
 /// most of it comes out as it is.
-fn leadOf(c: *const Tape.Clip) ?Comp.Take {
+pub fn leadOf(c: *const Tape.Clip) ?Comp.Take {
     var sums: [Comp.most]i64 = @splat(0);
     for (0..c.sections()) |k| {
         const x = c.section(k);
@@ -182,43 +204,48 @@ fn leadOf(c: *const Tape.Clip) ?Comp.Take {
     const best = std.mem.findMax(i64, &sums);
     return if (sums[best] > 0) c.comp.takes[best] else null;
 }
+/// Whether somebody has switched the clip off: it has sounds, but all of them are
+/// muted.
+pub fn quiet(c: *const Tape.Clip) bool {
+    var any = false;
+    for (c.comp.takes[0..c.comp.count]) |*x| if (x.here()) {
+        if (!x.muted) return false;
+        any = true;
+    };
+    return any;
+}
 /// How the clip sounds without its gain, its pitch and its direction, for these
 /// go on to belong to the clip. A little more than that follows, for the moment in
 /// which it goes round.
-fn render(s: *Session, slot: *const Session.Slot, lead: Comp.Take) !*Tape.Sound {
-    const alloc = s.engine.alloc;
-    const own = &slot.body.sound;
+pub fn render(alloc: std.mem.Allocator, own: *const Tape.Clip, lead: Comp.Take, song: f64) ![]sig.Pair {
     const rate: f64 = lead.sound.?.rate;
     // Without warping, a higher pitch takes more of the sound for each beat.
     const pitch = if (own.warp == .off) @exp2((@as(f64, @floatFromInt(own.transpose)) + @as(f64, @floatFromInt(own.cents)) / 100) / 12) else 1;
-    const tempo = if (own.warp == .off) s.engine.speed() / pitch else @as(f64, @floatFromInt(lead.tempo)) / 100;
+    const tempo = if (own.warp == .off) song / pitch else @as(f64, @floatFromInt(lead.tempo)) / 100;
     const increment = tempo * 960 / 60 / rate;
     const long = @ceil(@as(f64, @floatFromInt(own.length())) / increment);
     if (long > rate * Tape.Sound.seconds) return error.TooMuch;
     const frames = try alloc.alloc(sig.Pair, @as(usize, @intFromFloat(long)) + 256);
-    {
-        errdefer alloc.free(frames);
-        const work = try alloc.create(struct { tape: Tape, clip: Tape.Clip, in: Module.Inputs, out: [2]sig.Signal });
-        defer alloc.destroy(work);
-        const c = &work.clip;
-        c.* = .{ .id = 1, .comp = own.comp, .steps = own.steps + 1, .loop = false, .warp = own.warp };
-        c.comp.cuts = @intCast(own.sections());
-        c.comp.fade = @intFromFloat(std.math.clamp(@round(@as(f64, @floatFromInt(own.comp.fade)) * pitch), 1, Comp.longest));
-        work.tape = .{};
-        work.in.count = @splat(0);
-        work.out = .{ .silent(.audio), .silent(.cv) };
-        work.tape.give(c);
-        defer work.tape.deinit();
-        var at: usize = 0;
-        while (at < frames.len) {
-            const n = @min(sig.block, frames.len - at);
-            const ctx = sig.Context{ .rate = rate, .tempo = tempo, .playing = true, .jump = false, .position = @as(f64, @floatFromInt(at)) * increment, .increment = increment, .frames = n };
-            work.tape.look(&ctx);
-            work.tape.process(&work.in, .off, &work.out, &ctx, 0, n);
-            @memcpy(frames[at..][0..n], work.out[0].audio.data[0][0..n]);
-            at += n;
-        }
+    errdefer alloc.free(frames);
+    const work = try alloc.create(struct { tape: Tape, clip: Tape.Clip, in: Module.Inputs, out: [2]sig.Signal });
+    defer alloc.destroy(work);
+    const c = &work.clip;
+    c.* = .{ .id = 1, .comp = own.comp, .steps = own.steps + 1, .loop = false, .warp = own.warp };
+    c.comp.cuts = @intCast(own.sections());
+    c.comp.fade = @intFromFloat(std.math.clamp(@round(@as(f64, @floatFromInt(own.comp.fade)) * pitch), 1, Comp.longest));
+    work.tape = .{};
+    work.in.count = @splat(0);
+    work.out = .{ .silent(.audio), .silent(.cv) };
+    work.tape.give(c);
+    defer work.tape.deinit();
+    var at: usize = 0;
+    while (at < frames.len) {
+        const n = @min(sig.block, frames.len - at);
+        const ctx = sig.Context{ .rate = rate, .tempo = tempo, .playing = true, .jump = false, .position = @as(f64, @floatFromInt(at)) * increment, .increment = increment, .frames = n };
+        work.tape.look(&ctx);
+        work.tape.process(&work.in, .off, &work.out, &ctx, 0, n);
+        @memcpy(frames[at..][0..n], work.out[0].audio.data[0][0..n]);
+        at += n;
     }
-    var buf: [Label.room + 8]u8 = undefined;
-    return s.recorder.store(alloc, if (slot.name.len > 0) slot.name.text() else s.title(s.open.strip, &buf), "comp", lead.sound.?.rate, frames);
+    return frames;
 }

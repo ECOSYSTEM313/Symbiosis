@@ -292,6 +292,16 @@ test "an earlier version stands in for the song, which then comes back as it was
     d.v.finish();
     try equal(2, d.v.entries().len);
     try equal(now, try Project.essence(alloc, s));
+    // The numbers of the clips that were there for a while are not given to others.
+    try d.v.look(s, &d.v.entries()[0]);
+    const number = s.at(.{ .strip = 0, .scene = 0 }).?.id();
+    try s.newClip(.{ .strip = 0, .scene = 11 });
+    const last = s.last_clip;
+    try d.v.look(s, &d.v.entries()[1]);
+    try expect(s.last_clip >= last and s.spotOf(last) == null);
+    try d.v.back(s);
+    try s.newClip(.{ .strip = 0, .scene = 11 });
+    try expect(s.at(.{ .strip = 0, .scene = 11 }).?.id() > last and s.spotOf(number) == null);
     s.engine.collect();
     try expect(d.v.trouble == null);
 }

@@ -75,7 +75,7 @@ pub const Test = struct {
         t.ui.draw(t.s);
         t.ui.up(t.s, b[0], b[1]);
     }
-    fn pull(t: Test, from: Action, to: Action) !void {
+    pub fn pull(t: Test, from: Action, to: Action) !void {
         t.drag(try t.spot(from), try t.spot(to));
     }
     /// Something in the browser, found by its name.
@@ -89,7 +89,7 @@ pub const Test = struct {
         b.top = 0;
         return .{ .pick = what };
     }
-    fn type_(t: Test, text: []const u8) void {
+    pub fn type_(t: Test, text: []const u8) void {
         for (0..text.len) |i| _ = t.ui.key(t.s, text[i], .{ .text = text[i..][0..1] });
     }
     fn kinds(t: Test, i: usize, want: []const Module.Kind) !void {
@@ -103,7 +103,7 @@ pub const Test = struct {
         for (0..blocks) |_| t.s.engine.render(&buf);
     }
     /// Three files, of which the last one is no sound.
-    fn files(t: Test, tmp: *std.testing.TmpDir) ![3][]u8 {
+    pub fn files(t: Test, tmp: *std.testing.TmpDir) ![3][]u8 {
         _ = t;
         var file: [44 + 4000 * 4]u8 = undefined;
         Sound.wav(&file, 48000, 4000);
@@ -1369,12 +1369,19 @@ test "keys and buttons play, record, move around and change the style" {
     try expect(t.ui.key(s, 0xf703, .{}));
     try expect(t.ui.key(s, 0xf700, .{}));
     try equal(Session.Spot{ .strip = 1, .scene = Session.scenes - 2 }, s.open);
-    // Tab turns the page, and with Shift what is below it.
+    // Tab turns the page, and with Shift what is below it. From the rack it leads back
+    // to where somebody came from.
     try expect(t.ui.key(s, '\t', .{}));
-    try expect(t.ui.view == .rack);
+    try expect(t.ui.view == .timeline and s.time.front);
     const tab = t.ui.tab;
     try expect(t.ui.key(s, 0x19, .{ .shift = true }));
-    try expect(t.ui.tab != tab and t.ui.view == .rack);
+    try expect(t.ui.tab != tab and t.ui.view == .timeline);
+    t.ui.command(s, .rack);
+    try expect(t.ui.view == .rack);
+    try expect(t.ui.key(s, '\t', .{}));
+    try expect(t.ui.view == .timeline);
+    try expect(t.ui.key(s, '\t', .{}));
+    try expect(t.ui.view == .grid and !s.time.front);
     try expect(!t.ui.key(s, 'q', .{}));
 }
 test "the computer's keys play the open track" {

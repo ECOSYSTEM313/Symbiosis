@@ -1,6 +1,6 @@
-//! The open project: tracks with a grid of clips, and the one rack that they
-//! all play through. Main thread only, apart from what `engine` and the tracks
-//! share.
+//! The open project: tracks with a grid of clips and a timeline, and the one rack
+//! that they all play through. Main thread only, apart from what `engine` and the
+//! tracks share.
 const std = @import("std");
 const chrono = @import("clip");
 const library = @import("grain");
@@ -18,6 +18,9 @@ pub const Takes = @import("takes.zig");
 pub const Ears = @import("ears.zig");
 pub const Remote = @import("remote.zig");
 pub const Hands = @import("hands.zig");
+pub const Timeline = @import("timeline.zig");
+pub const Chronicle = @import("chronicle.zig");
+pub const Trail = @import("trail.zig");
 const Plugin = Module.Plugin;
 const drums = @import("drums");
 const voice = @import("voice.zig");
@@ -58,6 +61,10 @@ pub const Slot = struct {
     }
     /// How it moves the wheels and the knobs of the rack.
     pub fn curves(x: *Slot) *Curves {
+        return @constCast(x.lanes());
+    }
+    /// The same for whoever only looks.
+    pub fn lanes(x: *const Slot) *const Curves {
         return switch (x.body) {
             .notes => |*n| &n.clip.curves,
             .sound => |*c| &c.curves,
@@ -82,6 +89,10 @@ pub const Strip = struct {
     clips: [scenes]?*Slot = @splat(null),
     /// The scene whose clip plays, or will from the next bar on.
     launched: ?usize = null,
+    /// What lies on the timeline. It plays while the grid has nothing for the
+    /// track, unless somebody has stopped that.
+    line: Timeline.Line = .empty,
+    away: bool = false,
     /// Its color, and what its MIDI channels follow from.
     number: u8 = 0,
     /// A return: which send leads to it.
@@ -105,7 +116,7 @@ pub const Strip = struct {
         };
     }
     /// The clip that plays, by number, and the tick where it began.
-    fn current(x: *const Strip) struct { u32, i64 } {
+    pub fn current(x: *const Strip) struct { u32, i64 } {
         return switch (x.module.state) {
             inline .track, .tape => |t| .{ t.current.load(.acquire), t.began.load(.acquire) },
             else => .{ 0, 0 },
@@ -119,9 +130,15 @@ engine: Engine,
 patch: Patch,
 places: std.ArrayList(Place) = .empty,
 strips: std.ArrayList(Strip) = .empty,
-/// What the clip editor shows. The keys play this track.
+/// What the clip editor shows, unless a block of the timeline is open. The keys
+/// play this track.
 open: Spot = .{ .strip = 0, .scene = 0 },
 last_clip: u32 = 0,
+time: Timeline = .{},
+/// Puts on the timeline what is played in the grid.
+chronicle: Chronicle = .{},
+/// Records straight onto it.
+trail: Trail = .{},
 capture: bool = false,
 /// The names of the MIDI inputs, by their ports. Where none is plugged in, it is
 /// empty. They belong to the computer and not to the project.
@@ -134,6 +151,8 @@ bounce: @import("options.zig") = .{},
 bouncing: bool = false,
 /// An earlier version is here in the place of the song, for the same lamps.
 looking: bool = false,
+/// What a clip is being taken apart into, if one is.
+parting: ?@import("apart.zig").Want = null,
 /// What can be taken back.
 history: @import("history.zig") = .{},
 recorder: Recorder = .{},
@@ -162,6 +181,13 @@ pub const unload = Chain.unload;
 pub const takeOut = Chain.takeOut;
 pub const chainOf = Chain.chainOf;
 pub const moveEffect = Chain.moveEffect;
+pub const bit = Chain.bit;
+pub const leads = Chain.leads;
+pub const path = Chain.path;
+pub const within = Chain.within;
+pub const drowned = Chain.drowned;
+pub const follow = Chain.follow;
+pub const pour = Chain.pour;
 
 const Setting = struct { []const u8, i32 };
 /// What a new drum rack holds, from the kick on key 36 up to key 51.
@@ -264,7 +290,13 @@ pub fn destroy(s: *Session) void {
     s.history.deinit(alloc);
     s.remote.deinit(alloc);
     s.patch.deinit();
-    for (s.strips.items) |x| for (x.clips) |c| if (c) |y| s.discard(y);
+    s.chronicle.deinit(alloc);
+    s.trail.deinit(alloc);
+    s.time.deinit(s);
+    for (s.strips.items) |*x| {
+        Timeline.free(alloc, &x.line);
+        for (x.clips) |c| if (c) |y| s.discard(y);
+    }
     s.strips.deinit(alloc);
     s.places.deinit(alloc);
     alloc.destroy(s);
@@ -287,27 +319,35 @@ pub fn become(s: *Session, other: *Session) !void {
 pub fn trade(s: *Session, other: *Session) !void {
     try s.engine.publish(&other.patch);
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "open", "last_clip", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "open", "last_clip", "time", "chronicle", "trail", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    Timeline.tell(s);
     s.arm();
 }
 /// Another version of the same song takes the place of this one, as `trade` does
 /// it, and what is open stays open. `returns` if it was here before.
 pub fn stand(s: *Session, other: *Session, returns: bool) !void {
     succeed(other.strips.items, s.strips.items, returns);
-    for (other.strips.items, 0..) |*x, i| other.hand(i, if (x.launched) |scene| x.clips[scene] else null);
+    for (0..other.strips.items.len) |i| other.lead(i);
     const me = s.strip().module.id;
     const i = for (other.strips.items, 0..) |*x, i| {
         if (x.module.id == me) break i;
     } else @min(s.open.strip, other.strips.items.len - 1);
     other.show(.{ .strip = i, .scene = s.open.scene });
+    if (s.time.front) Timeline.choose(other, i);
+    if (s.time.open) |id| if (Timeline.find(other, id) != null) try Timeline.show(other, id);
+    other.time.start = s.time.start;
+    other.time.click = s.time.click;
     try s.trade(other);
+    // Somebody may still ask for a clip of the other one, and must not get a new
+    // one with the same number.
+    s.last_clip = @max(s.last_clip, other.last_clip);
 }
 /// Tracks that take the place of others, because the song goes to another version
 /// of itself. Those with the same number are the same track at another time: they
-/// play the same scene, and go on from where its clip began. Tracks that come back
-/// and played something else before play that, unless a scene was launched in the
-/// meantime. And those that the others did not have join in with the scene that
-/// most of them play.
+/// play the same scene, and go on from where its clip began, or they go along with
+/// the timeline as before. Tracks that come back and played something else before
+/// play that, unless a scene was launched in the meantime. And those that the
+/// others did not have join in with the scene that most of them play.
 pub fn succeed(new: []Strip, old: []const Strip, returns: bool) void {
     var votes: [scenes]u8 = @splat(0);
     for (old) |*y| if (y.launched) |scene| {
@@ -322,6 +362,7 @@ pub fn succeed(new: []Strip, old: []const Strip, returns: bool) void {
             if (clip != 0) began = tick;
             const given = if (x.launched) |l| if (y.clips[l] != null) x.launched else null else null;
             if (!returns or !std.meta.eql(y.launched, given)) scene = y.launched;
+            x.away = y.away;
         };
         x.launched = if (scene) |l| if (x.clips[l] != null) scene else null else null;
         switch (x.module.state) {
@@ -412,6 +453,17 @@ pub fn renew(s: *Session, id: u32) !*Module {
 }
 /// A module got another number, and the clips that move its knobs have to know.
 fn rename(s: *Session, old: u32, new: u32) void {
+    const Names = struct { old: u32, new: u32 };
+    Timeline.remake(s, Names{ .old = old, .new = new }, struct {
+        fn concerns(x: Names, c: *const Slot, _: usize) bool {
+            return c.lanes().turnsIn(x.old);
+        }
+    }.concerns, struct {
+        fn f(x: Names, c: *Slot, _: usize) bool {
+            c.curves().rename(x.old, x.new);
+            return true;
+        }
+    }.f) catch {};
     for (s.strips.items, 0..) |*x, i| for (x.clips, 0..) |entry, scene| if (entry) |c| {
         if (c.recording()) continue;
         c.curves().rename(old, new);
@@ -421,20 +473,37 @@ fn rename(s: *Session, old: u32, new: u32) void {
 /// Lets go of lanes whose knobs are gone.
 pub fn prune(s: *Session) void {
     for (s.strips.items, 0..) |*x, i| for (x.clips, 0..) |entry, scene| if (entry) |c| {
-        if (c.recording()) continue;
-        const all = c.curves();
-        var k = all.firstKnob();
-        var changed = false;
-        while (all.from(k)) |curve| {
-            const knob = all.knobOf(curve[0].wheel);
-            if (s.patch.find(knob.id)) |m| if (m.moves(knob.index)) {
-                k += curve.len;
-                continue;
-            };
-            changed = all.put(curve[0].wheel, &.{});
-        }
-        if (changed and x.launched == scene) s.hand(i, c);
+        if (!c.recording() and s.thin(c) and x.launched == scene) s.hand(i, c);
     };
+    Timeline.remake(s, s, struct {
+        fn concerns(x: *const Session, c: *const Slot, _: usize) bool {
+            const all = c.lanes();
+            var k = all.firstKnob();
+            while (all.from(k)) |curve| : (k += curve.len) if (!x.turns(all.knobOf(curve[0].wheel))) return true;
+            return false;
+        }
+    }.concerns, struct {
+        fn f(x: *const Session, c: *Slot, _: usize) bool {
+            return x.thin(c);
+        }
+    }.f) catch {};
+}
+/// Whether there is such a knob that a clip can move.
+fn turns(s: *const Session, k: Curves.Knob) bool {
+    return if (s.patch.find(k.id)) |m| m.moves(k.index) else false;
+}
+fn thin(s: *const Session, c: *Slot) bool {
+    const all = c.curves();
+    var k = all.firstKnob();
+    var any = false;
+    while (all.from(k)) |curve| {
+        if (s.turns(all.knobOf(curve[0].wheel))) {
+            k += curve.len;
+            continue;
+        }
+        any = all.put(curve[0].wheel, &.{});
+    }
+    return any;
 }
 /// The new module belongs to the open track. An effect goes between its channel
 /// and all that leads there, so that it is heard at once.
@@ -500,9 +569,11 @@ pub fn connect(s: *Session, cable: Patch.Cable) !void {
     try s.patch.connect(from, cable.output, to, cable.input);
     errdefer s.patch.disconnect(cable);
     try s.engine.publish(&s.patch);
+    s.balance();
 }
 pub fn disconnect(s: *Session, cable: Patch.Cable) !void {
     s.patch.disconnect(cable);
+    s.balance();
     try s.engine.publish(&s.patch);
 }
 /// Takes away all cables that lead to a module. The caller publishes.
@@ -577,20 +648,25 @@ pub fn addTrack(s: *Session, sort: Kind) !usize {
     try s.engine.publish(&s.patch);
     const i = if (sort == .back) s.strips.items.len else tracks;
     s.strips.insertAssumeCapacity(i, x);
-    s.show(.{ .strip = i, .scene = s.open.scene });
+    s.pick(i);
     s.balance();
     return i;
 }
-/// Takes its clips and its modules along. The last track stays.
+/// Takes its clips and its modules along. The last track stays. Tracks that went
+/// through this one are still heard.
 pub fn removeStrip(s: *Session, i: usize) !void {
     var others: usize = 0;
     for (s.strips.items, 0..) |*x, k| others += @intFromBool(k != i and x.sort() != .back);
     if (others == 0) return error.LastTrack;
-    const x = s.strips.orderedRemove(i);
+    try Chain.release(s, i);
+    Timeline.seal(s);
+    var x = s.strips.orderedRemove(i);
     for (x.clips) |c| if (c) |y| s.discard(y);
+    Timeline.free(s.engine.alloc, &x.line);
     s.dropAll(x.module.id);
     if (s.open.strip > i or s.open.strip == s.strips.items.len) s.open.strip -= 1;
-    s.show(s.open);
+    Timeline.freshen(s);
+    s.attend();
     s.balance();
     try s.engine.publish(&s.patch);
 }
@@ -602,11 +678,19 @@ pub fn moveStrip(s: *Session, from: usize, to: usize) void {
     if (s.open.strip == from) s.open.strip = to else if (s.open.strip > from and s.open.strip <= to) s.open.strip -= 1 else if (s.open.strip < from and s.open.strip >= to) s.open.strip += 1;
 }
 /// Solo silences every track that has none. Returns stay, for what is sent to
-/// them comes from the others.
+/// them comes from the others. So do the tracks that one with solo goes through,
+/// and those that go through it.
 pub fn balance(s: *Session) void {
-    var any = false;
-    for (s.strips.items) |x| any = any or x.channel.get(3) == 1;
-    for (s.strips.items) |*x| x.channel.set(4, @intFromBool(any and x.sort() != .back and x.channel.get(3) == 0));
+    var solo: u32 = 0;
+    for (s.strips.items, 0..) |*x, i| if (x.channel.get(3) == 1) {
+        solo |= Chain.bit(i);
+    };
+    var heard = solo;
+    if (solo != 0) for (0..s.strips.items.len) |i| {
+        const way = s.path(i);
+        if (solo & Chain.bit(i) != 0) heard |= way else if (way & solo != 0) heard |= Chain.bit(i);
+    };
+    for (s.strips.items, 0..) |*x, i| x.channel.set(4, @intFromBool(solo != 0 and x.sort() != .back and heard & Chain.bit(i) == 0));
 }
 /// What it says at the head of a track.
 pub fn title(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
@@ -640,23 +724,70 @@ pub fn called(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 
 pub fn at(s: *const Session, spot: Spot) ?*Slot {
     return s.strips.items[spot.strip].clips[spot.scene];
 }
+/// What is in the editor: a block of the timeline, or what is in the open place of
+/// the grid. After a change, `commit` has to know.
+pub fn opened(s: *const Session) ?*Slot {
+    return if (s.time.front) Timeline.opened(s) else s.at(s.open);
+}
 /// The MIDI clip in the editor, if there is one.
 pub fn slot(s: *const Session) ?*Notes {
-    const x = s.at(s.open) orelse return null;
+    const x = s.opened() orelse return null;
     return if (x.body == .notes) &x.body.notes else null;
 }
 /// The audio clip in the editor, once it is there. While more takes of it are
 /// recorded, it can be changed as always, but for its length.
 pub fn sound(s: *const Session) ?*Tape.Clip {
-    const x = s.at(s.open) orelse return null;
+    const x = s.opened() orelse return null;
     return if (x.body == .sound and !x.recording()) &x.body.sound else null;
 }
-/// Where the clip with this number is.
+/// Where the clip with this number is, if it is in the grid.
 pub fn spotOf(s: *const Session, id: u32) ?Spot {
     for (s.strips.items, 0..) |*x, i| for (x.clips, 0..) |entry, scene| if (entry) |c| {
         if (c.id() == id) return .{ .strip = i, .scene = scene };
     };
     return null;
+}
+/// Goes through all clips of the song: those of the grid, and what is in the blocks
+/// of the timeline. What several blocks share comes more than once.
+pub const Walk = struct {
+    s: *const Session,
+    strip: usize = 0,
+    k: usize = 0,
+    pub fn next(w: *Walk) ?*const Slot {
+        while (w.strip < w.s.strips.items.len) {
+            const x = &w.s.strips.items[w.strip];
+            const k = w.k;
+            w.k += 1;
+            if (k < scenes) {
+                if (x.clips[k]) |c| return c;
+            } else if (k - scenes < x.line.items.len) return &x.line.items[k - scenes].leaf.slot else {
+                w.strip += 1;
+                w.k = 0;
+            }
+        }
+        return null;
+    }
+};
+/// The clip with this number, in the grid or on the timeline. What is in a block has
+/// a number of its own, which says nothing.
+pub fn clipBy(s: *const Session, id: u32) ?*const Slot {
+    if (s.spotOf(id)) |spot| return s.at(spot);
+    return Timeline.inside(s, id);
+}
+/// The track that it is on.
+pub fn trackBy(s: *const Session, id: u32) ?usize {
+    if (s.spotOf(id)) |spot| return spot.strip;
+    return if (Timeline.find(s, id)) |r| r.strip else null;
+}
+/// The same clip for whoever changes it. `changed` has to come after that.
+pub fn benchBy(s: *Session, id: u32) ?*Slot {
+    if (s.spotOf(id)) |spot| return s.at(spot);
+    return Timeline.bench(s, id) catch null;
+}
+/// Playback hears what somebody has made of a clip, if it plays.
+pub fn changed(s: *Session, id: u32) void {
+    const spot = s.spotOf(id) orelse return Timeline.changed(s, id);
+    if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, s.at(spot));
 }
 /// Gives a clip to playback, or none.
 pub fn hand(s: *Session, i: usize, x: ?*const Slot) void {
@@ -680,16 +811,56 @@ pub fn hand(s: *Session, i: usize, x: ?*const Slot) void {
         else => {},
     }
 }
+/// The timeline has a track unless the grid has it, and as long as there is
+/// anything for it.
+pub fn follows(s: *const Session, i: usize) bool {
+    const x = &s.strips.items[i];
+    return x.launched == null and !x.away and s.lined(i);
+}
+fn lined(s: *const Session, i: usize) bool {
+    return s.strips.items[i].line.items.len > 0 or s.chronicle.has(s, i) or s.trail.wants(s, i);
+}
+/// Whether playback knows that already.
+pub fn led(s: *const Session, i: usize) bool {
+    return switch (s.strips.items[i].module.state) {
+        inline .track, .tape => |t| t.queued.load(.monotonic) == Track.along.id,
+        else => false,
+    };
+}
+/// Tells playback whose turn it is: a clip of the grid, the timeline or nobody.
+pub fn lead(s: *Session, i: usize) void {
+    const x = &s.strips.items[i];
+    if (!s.follows(i)) return s.hand(i, if (x.launched) |scene| x.clips[scene] else null);
+    if (s.led(i)) return;
+    switch (x.module.state) {
+        .track => |t| {
+            t.queued.store(Track.along.id, .release);
+            t.exchange.publish(&Track.along);
+        },
+        .tape => |t| t.give(&Tape.along),
+        else => {},
+    }
+}
 /// Playback hears an edit at once if the open clip is the one that plays.
 pub fn commit(s: *Session) void {
+    if (s.time.open) |id| return Timeline.changed(s, id);
+    if (s.time.front) return;
     if (s.strip().launched == s.open.scene) s.hand(s.open.strip, s.at(s.open) orelse return);
 }
-/// Opens a place in the grid. The keys follow to its track, and to a lane that
-/// it plays.
+/// Opens a place in the grid.
 pub fn show(s: *Session, spot: Spot) void {
+    Timeline.close(s);
     s.open = spot;
+    s.attend();
+}
+/// Goes to another track, in the grid or on the timeline.
+pub fn pick(s: *Session, i: usize) void {
+    if (s.time.front) Timeline.choose(s, i) else s.show(.{ .strip = i, .scene = s.open.scene });
+}
+/// The keys follow to the open track, and to a lane that it plays.
+pub fn attend(s: *Session) void {
     Takes.hush(s);
-    var off = s.unheard(spot.strip);
+    var off = s.unheard(s.open.strip);
     if (s.slot()) |c| {
         const silent = off | c.clip.silent;
         if (silent != 0xf) off = silent;
@@ -722,7 +893,12 @@ pub fn newClip(s: *Session, spot: Spot) !void {
 }
 /// The same without going there. The place has to be empty.
 pub fn blankClip(s: *Session, spot: Spot) !void {
-    switch (s.strips.items[spot.strip].sort()) {
+    s.strips.items[spot.strip].clips[spot.scene] = try s.blankSlot(spot.strip);
+}
+/// One for a track that is in no place yet. Whoever wants it keeps it until
+/// `discard`.
+pub fn blankSlot(s: *Session, i: usize) !*Slot {
+    switch (s.strips.items[i].sort()) {
         .midi => {},
         .audio => return error.NeedsSound,
         .back => return error.NoClips,
@@ -736,25 +912,21 @@ pub fn blankClip(s: *Session, spot: Spot) !void {
     n.steps = 16;
     n.sequencer = false;
     n.id = s.last_clip;
-    n.silent = s.unheard(spot.strip);
-    s.strips.items[spot.strip].clips[spot.scene] = c;
+    n.silent = s.unheard(i);
+    return c;
 }
-/// A clip for some takes, which it takes over. The place has to be empty.
-pub fn addTakes(s: *Session, spot: Spot, from: Tape.Comp) !*Tape.Clip {
+/// A clip for some takes, which it takes over. It is in no place yet, and whoever
+/// wants it keeps it until `discard`.
+pub fn soundSlot(s: *Session, from: Tape.Comp) !*Slot {
     errdefer from.release();
     const c = try s.engine.alloc.create(Slot);
     s.last_clip += 1;
     c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .comp = from } } };
-    s.strips.items[spot.strip].clips[spot.scene] = c;
-    return &c.body.sound;
+    return c;
 }
-/// A clip for a sound, which it takes over. Whatever was there before goes.
-pub fn addSound(s: *Session, spot: Spot, from: *Tape.Sound) !void {
-    errdefer from.release();
-    if (s.strips.items[spot.strip].sort() != .audio) return error.NeedsAudio;
-    const c = try s.engine.alloc.create(Slot);
-    s.last_clip += 1;
-    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .comp = .one(.{ .sound = from, .tempo = @intFromFloat(@round(@min(from.tempo, 999) * 100)) }) } } };
+/// The same for a sound that is new here. It goes with the song if it is a loop.
+pub fn wrap(s: *Session, from: *Tape.Sound) !*Slot {
+    const c = try s.soundSlot(.one(.{ .sound = from, .tempo = @intFromFloat(@round(@min(from.tempo, 999) * 100)) }));
     const x = &c.body.sound;
     // A single hit goes its own way, and a loop goes with the song.
     const hit = from.time() < 1.2;
@@ -762,11 +934,15 @@ pub fn addSound(s: *Session, spot: Spot, from: *Tape.Sound) !void {
     x.loop = !hit and from.time() < 60;
     const long = x.whole(x.comp.open(), s.engine.speed());
     x.steps = @intFromFloat(std.math.clamp(if (hit) @ceil(long / 4) * 4 else @round(long), 1, Tape.Clip.max_steps));
-    const place = &s.strips.items[spot.strip].clips[spot.scene];
-    if (place.*) |old| s.discard(old);
-    place.* = c;
-    if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, c);
-    s.show(spot);
+    return c;
+}
+/// A clip for a sound, which it takes over. Whatever was there before goes.
+pub fn addSound(s: *Session, spot: Spot, from: *Tape.Sound) !void {
+    if (s.strips.items[spot.strip].sort() != .audio) {
+        from.release();
+        return error.NeedsAudio;
+    }
+    s.lay(spot, try s.wrap(from));
 }
 /// The lanes that a new clip leaves out. Drums need something that plays them,
 /// and a track that leads nowhere else plays only them.
@@ -799,8 +975,11 @@ fn listeners(s: *const Session, from: u32, depth: usize, out: *Heard) void {
         }
     };
 }
-/// Copies the open clip to the next empty place of its track.
+/// Copies the open clip to the next empty place of its track, or on the timeline
+/// right behind itself.
 pub fn copyClip(s: *Session) !void {
+    if (s.time.open) |id| return Timeline.again(s, id);
+    if (s.time.front) return;
     const from = s.at(s.open) orelse return;
     for (0..scenes) |k| {
         const scene = (s.open.scene + k) % scenes;
@@ -828,10 +1007,10 @@ pub fn twin(s: *Session, from: *const Slot) !*Slot {
 pub fn putClip(s: *Session, spot: Spot, from: *const Slot) !void {
     try s.fits(spot.strip, from);
     const c = try s.twin(from);
-    if (s.spotOf(from.id())) |x| s.settle(c, x.strip, spot.strip);
+    if (s.spotOf(from.id())) |x| s.adapt(c, x.strip, spot.strip);
     s.lay(spot, c);
 }
-fn fits(s: *const Session, strip_: usize, c: *const Slot) !void {
+pub fn fits(s: *const Session, strip_: usize, c: *const Slot) !void {
     const sort = s.strips.items[strip_].sort();
     if (sort != @as(Kind, if (c.body == .notes) .midi else .audio)) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
 }
@@ -842,25 +1021,33 @@ fn lay(s: *Session, spot: Spot, c: *Slot) void {
     if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, c);
     s.show(spot);
 }
-/// A copy of a clip that is in no place yet. When somebody wants it, the song can
-/// be an earlier version of itself, or another one, in which the numbers of the
-/// modules mean something else. So it knows what its lanes moved.
-pub const Copy = struct {
-    clip: *Slot,
-    /// The track that it is from, by its module.
+/// What the lanes of a clip moved on its track. When somebody wants a copy of it,
+/// the song can be an earlier version of itself, or another one, in which the
+/// numbers of the modules mean something else.
+pub const Roots = struct {
+    /// The track, by its module.
     home: u32,
     /// For each place in the `knobs` of its curves.
     roles: [Curves.room]?Role,
     /// It is from another song.
     foreign: bool = false,
 };
+pub fn rootsOf(s: *const Session, c: *const Slot, i: usize) Roots {
+    var x = Roots{ .home = s.strips.items[i].module.id, .roles = undefined };
+    for (&x.roles, &c.lanes().knobs) |*role, k| role.* = s.roleOf(k.id, i);
+    return x;
+}
+/// A copy of a clip that is in no place yet.
+pub const Copy = struct { clip: *Slot, from: Roots };
 /// For whoever keeps it until `forget`.
 pub fn copy(s: *Session, spot: Spot) !*Copy {
-    const from = s.at(spot) orelse return error.Gone;
+    return s.copyOf(s.at(spot) orelse return error.Gone, spot.strip);
+}
+/// The same for a clip of a track that is not in the grid.
+pub fn copyOf(s: *Session, from: *const Slot, i: usize) !*Copy {
     const x = try s.engine.alloc.create(Copy);
     errdefer s.engine.alloc.destroy(x);
-    x.* = .{ .clip = try s.twin(from), .home = s.strips.items[spot.strip].module.id, .roles = undefined };
-    for (&x.roles, &from.curves().knobs) |*role, k| role.* = s.roleOf(k.id, spot.strip);
+    x.* = .{ .clip = try s.twin(from), .from = s.rootsOf(from, i) };
     return x;
 }
 pub fn forget(s: *Session, x: *Copy) void {
@@ -869,28 +1056,33 @@ pub fn forget(s: *Session, x: *Copy) void {
 }
 /// Puts it on a place. What was there before goes.
 pub fn paste(s: *Session, spot: Spot, from: *const Copy) !void {
-    try s.fits(spot.strip, from.clip);
-    const c = try s.twin(from.clip);
-    const back = !from.foreign and s.strips.items[spot.strip].module.id == from.home;
+    s.lay(spot, try s.aimed(from.clip, &from.from, spot.strip));
+}
+/// A copy of a clip for a track, on which its lanes move what they moved before. For
+/// whoever keeps it until `discard`.
+pub fn aimed(s: *Session, clip: *const Slot, from: *const Roots, i: usize) !*Slot {
+    try s.fits(i, clip);
+    const c = try s.twin(clip);
+    const own = !from.foreign and s.strips.items[i].module.id == from.home;
     var goals: [Curves.room]?u32 = undefined;
     for (&goals, &from.roles, &c.curves().knobs) |*to, *role, k| {
         to.* = null;
         const r = &(role.* orelse continue);
         // The device itself, as long as it is one and the same.
         const it = if (from.foreign) null else if (s.patch.find(k.id)) |m| if (m.is(&r.nature)) m else null else null;
-        if (it) |m| if (r.place == .elsewhere or back and s.homeOf(m) == spot.strip) {
+        if (it) |m| if (r.place == .elsewhere or own and s.homeOf(m) == i) {
             to.* = m.id;
             continue;
         };
-        to.* = s.inRole(r, spot.strip);
+        to.* = s.inRole(r, i);
     }
     aim(c, &goals);
-    s.lay(spot, c);
+    return c;
 }
 /// A clip that comes from another track moves the knobs of its new one. What has
 /// no such knob there is left out. The returns, the master and other tracks go on
 /// as before.
-fn settle(s: *const Session, c: *Slot, from: usize, to: usize) void {
+pub fn adapt(s: *const Session, c: *Slot, from: usize, to: usize) void {
     if (from == to) return;
     var goals: [Curves.room]?u32 = undefined;
     for (&goals, &c.curves().knobs) |*id, k| id.* = s.counterpart(k.id, from, to);
@@ -978,7 +1170,7 @@ pub fn counterpart(s: *const Session, id: u32, from: usize, to: usize) ?u32 {
     return if (r.place == .elsewhere) id else s.inRole(&r, to);
 }
 pub fn removeClip(s: *Session) void {
-    s.remove(s.open);
+    if (s.time.open) |id| Timeline.remove(s, id) else if (!s.time.front) s.remove(s.open);
 }
 pub fn remove(s: *Session, spot: Spot) void {
     const c = s.at(spot) orelse return;
@@ -1000,7 +1192,7 @@ pub fn moveClip(s: *Session, from: Spot, to: Spot) !void {
         if (Recorder.runOf(s, c.id()) != null) Recorder.end(s, from);
         if (plays) s.stop(from.strip);
     }
-    s.settle(c, from.strip, to.strip);
+    s.adapt(c, from.strip, to.strip);
     s.strips.items[from.strip].clips[from.scene] = null;
     s.strips.items[to.strip].clips[to.scene] = c;
     if (plays and from.strip == to.strip) s.strips.items[to.strip].launched = to.scene;
@@ -1026,8 +1218,10 @@ pub fn press(s: *Session, spot: Spot) !void {
     const c = s.at(spot) orelse return if (x.armed) Recorder.start(s, spot) else s.stop(spot.strip);
     if (c.recording() or Recorder.runOf(s, c.id()) != null) Recorder.end(s, spot) else s.launch(spot);
 }
+/// The timeline does not come back by itself.
 pub fn stop(s: *Session, i: usize) void {
     s.strips.items[i].launched = null;
+    s.strips.items[i].away = s.lined(i);
     s.hand(i, null);
 }
 pub fn stopAll(s: *Session) void {
@@ -1037,8 +1231,22 @@ pub fn stopAll(s: *Session) void {
 pub fn launchScene(s: *Session, scene: usize) void {
     for (0..s.strips.items.len) |i| s.launch(.{ .strip = i, .scene = scene });
 }
+/// The timeline has the track again, at once.
+pub fn back(s: *Session, i: usize) void {
+    s.strips.items[i].launched = null;
+    s.strips.items[i].away = false;
+    s.lead(i);
+}
+pub fn backAll(s: *Session) void {
+    for (0..s.strips.items.len) |i| if (s.astray(i)) s.back(i);
+}
+/// The timeline has something for a track, but that plays something else.
+pub fn astray(s: *const Session, i: usize) bool {
+    return s.lined(i) and !s.follows(i);
+}
 /// Whether what a track should play still waits for its bar.
 pub fn waits(s: *const Session, i: usize) bool {
+    if (s.follows(i)) return false;
     const x = &s.strips.items[i];
     const id = if (x.launched) |scene| x.clips[scene].?.id() else 0;
     return x.current()[0] != id;
@@ -1074,7 +1282,7 @@ pub fn nextTake(s: *Session, i: usize) void {
 }
 /// In sixteenths. Notes past the end are kept for when the clip grows again.
 pub fn setLength(s: *Session, steps: i32) void {
-    const x = s.at(s.open) orelse return;
+    const x = s.opened() orelse return;
     if (x.recording() or Recorder.runOf(s, x.id()) != null) return;
     switch (x.body) {
         inline else => |*b| {
@@ -1127,13 +1335,22 @@ pub fn listens(s: *const Session) bool {
     for (s.patch.cables.items) |c| if (s.patch.find(c.from).?.kind == .input) return true;
     return false;
 }
-/// The open track records.
+/// The open track records, or something else does along the timeline.
 pub fn recording(s: *const Session) bool {
-    return s.capture or Recorder.running(s, s.open.strip) != null;
+    return s.capture or s.trail.state == .on or Recorder.running(s, s.open.strip) != null;
 }
 /// Records into the open clip, which starts if it does not play yet. A sound
-/// goes to the first empty place from the open one on, and ends with the bar.
+/// goes to the first empty place from the open one on, and ends with the bar. Whoever
+/// looks at the timeline records there.
 pub fn record(s: *Session) !void {
+    if (s.trail.state == .on) return Trail.end(s);
+    if (s.time.front) {
+        if (!s.recording()) return Trail.begin(s);
+        // What has begun in the grid ends from here as well.
+        if (Recorder.running(s, s.open.strip)) |spot| Recorder.end(s, spot);
+        s.capture = false;
+        return s.arm();
+    }
     if (s.strip().sort() == .audio) {
         if (Recorder.running(s, s.open.strip)) |spot| return Recorder.end(s, spot);
         const scene = for (0..scenes) |k| {
@@ -1144,6 +1361,7 @@ pub fn record(s: *Session) !void {
     if (!s.capture) {
         if (s.strip().sort() != .midi) return error.NeedsMidi;
         try s.newClip(s.open);
+        Timeline.countIn(s);
         if (s.strip().launched != s.open.scene) s.launch(s.open);
         s.engine.playing.store(true, .release);
     }
@@ -1155,6 +1373,7 @@ pub fn record(s: *Session) !void {
 pub fn recordTakes(s: *Session) !void {
     if (s.strip().sort() != .audio) return error.NeedsAudio;
     if (Recorder.running(s, s.open.strip)) |spot| return Recorder.end(s, spot);
+    if (s.time.front) return error.OnlyInGrid;
     if (s.at(s.open) == null) return Recorder.start(s, s.open);
     return Recorder.roll(s, s.open);
 }
@@ -1184,51 +1403,66 @@ pub fn tap(s: *Session, at_second: f64) void {
 }
 /// Files what was recorded since the last call. True if there was anything.
 pub fn collect(s: *Session) bool {
-    var changed = false;
+    var any = false;
     // The one that leads has stopped the song.
     if (s.capture and !s.engine.playing.load(.monotonic)) {
         s.capture = false;
         s.arm();
-        changed = true;
+        any = true;
     }
-    changed = s.tend() or changed;
-    return Scribe.collect(s) or changed;
+    any = s.tend() or any;
+    Chronicle.listen(s);
+    Trail.listen(s);
+    any = Scribe.collect(s) or any;
+    any = Trail.follow(s) or any;
+    return Chronicle.follow(s) or any;
 }
 /// Looks after the plug-ins. True if a knob has moved. This may happen while
 /// another thread launches the clips.
 pub fn tend(s: *Session) bool {
-    var changed = false;
-    for (s.patch.modules.items) |m| if (m.kind == .plugin) {
-        changed = m.state.plugin.watch(m) or changed;
+    var any = false;
+    for (s.patch.modules.items) |m| switch (m.state) {
+        .plugin => |p| any = p.watch(m) or any,
+        // Lists that playback is done with.
+        inline .track, .tape => |t| t.score.relay.collect(),
+        else => {},
     };
     // Something looks further ahead than before. Without memory, it stays as it
     // was until the next change.
     if (s.patch.lateness() != s.engine.lateness) s.engine.publish(&s.patch) catch {};
-    return changed;
+    return any;
 }
 /// Ticks since a clip began, or null while it does not play.
 pub fn progress(s: *const Session, spot: Spot) ?f64 {
+    return s.passed((s.at(spot) orelse return null).id());
+}
+/// The same for the clip with this number. That of a block began where it would have
+/// if nothing of it was left out.
+pub fn passed(s: *const Session, id: u32) ?f64 {
     const now = s.engine.where() orelse return null;
-    const c = s.at(spot) orelse return null;
-    const id, const began = s.strips.items[spot.strip].current();
-    if (id != c.id()) return null;
+    const i = s.trackBy(id) orelse return null;
+    const plays, const began = s.strips.items[i].current();
+    if (plays != id) return null;
+    const c = s.clipBy(id).?;
     const at_tick = @max(0, now - @as(f64, @floatFromInt(began)));
     // After its end, a clip that plays once does nothing any more.
-    if (c.body == .sound and !c.body.sound.loop and at_tick >= @as(f64, @floatFromInt(c.length())) and Recorder.runOf(s, c.id()) == null) return null;
+    if (c.body == .sound and !c.body.sound.loop and at_tick >= @as(f64, @floatFromInt(c.length())) and Recorder.runOf(s, id) == null) return null;
     return at_tick;
 }
 pub fn where(s: *const Session) ?f64 {
-    return s.progress(s.open);
+    return s.passed((s.opened() orelse return null).id());
 }
 /// It has played once, as it should, and does not go round.
 pub fn done(s: *const Session, spot: Spot) bool {
     const c = s.at(spot) orelse return false;
     return c.body == .sound and !c.recording() and s.engine.where() != null and s.strips.items[spot.strip].current()[0] == c.id() and s.progress(spot) == null;
 }
+/// Play and Stop. Only a recording has bars counted first.
 pub fn toggle(s: *Session) void {
     const on = !s.engine.playing.load(.monotonic);
     if (!on) s.capture = false;
     s.arm();
+    s.engine.click.count.store(0, .monotonic);
     s.engine.playing.store(on, .release);
 }
 /// Whether the picture changes by itself: the song plays or a tail still sounds.

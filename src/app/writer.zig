@@ -99,6 +99,17 @@ done: u64 = 0,
 random: u32 = 0x9e3779b9,
 room: [part * 8]u8 = undefined,
 
+/// Gives a finished file or folder its name, but never that of something that is
+/// there already.
+pub fn settle(io: std.Io, from: []const u8, to: []const u8) !void {
+    const dir = std.Io.Dir.cwd();
+    dir.renamePreserve(from, dir, to, io) catch |e| {
+        if (e != error.OperationUnsupported) return e;
+        // The disk cannot do both at once. Many memory sticks are like that.
+        if (dir.access(io, to, .{})) |_| return error.PathAlreadyExists else |_| try dir.rename(from, dir, to, io);
+    };
+}
+
 /// Writes over what is there. The file is only good after `finish`.
 pub fn create(io: std.Io, alloc: std.mem.Allocator, path: []const u8, spec: Spec) !*Writer {
     std.debug.assert(spec.bits == spec.format.bitsFor(spec.bits) and (spec.bits == 16 or spec.bits == 24 or spec.bits == 32));

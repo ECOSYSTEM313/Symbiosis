@@ -1,10 +1,13 @@
 //! An audio track. Its clip plays a part of a recorded sound, which goes at its
 //! own speed or follows the tempo of the song, or it records what the jack of the
 //! track brings. If the clip has several takes, it goes from one to the other. The
-//! audio thread owns everything here except where a comment says otherwise.
+//! clip comes from the grid, or one after the other from the timeline. The audio
+//! thread owns everything here except where a comment says otherwise.
 const std = @import("std");
 const sig = @import("signal.zig");
 const Track = @import("track.zig");
+const Score = @import("score.zig");
+const Diary = @import("diary.zig");
 const Module = @import("module.zig");
 const Curves = Track.Curves;
 pub const Sound = @import("recording.zig");
@@ -94,7 +97,17 @@ pub const Clip = struct {
     }
 };
 
-exchange: @import("exchange.zig").Exchange(Clip) = .{ .slots = @splat(.{}) },
+/// Plays while no clip does, and what stands in the place of a clip of the grid
+/// while the track follows the timeline.
+const nothing = Clip{};
+pub const along = Clip{ .id = Track.along.id };
+
+/// What the grid has for it, or `along`.
+exchange: @import("exchange.zig").Exchange(Clip) = .{ .slots = @splat(nothing) },
+/// What the timeline has for it.
+score: Score.Reader(Clip) = .{},
+/// What the grid plays, for whoever puts it on the timeline.
+diary: Diary = .{},
 /// Which track this is.
 number: Atomic(u32) = .init(0),
 /// Set by the main thread: the clip that `exchange` holds, and its version.
@@ -112,27 +125,42 @@ rides: Atomic(bool) = .init(true),
 /// it records is behind the song.
 armed: Atomic(bool) = .init(false),
 behind: Atomic(u32) = .init(0),
+/// Set by the main thread: a sound that the track records into while the song goes
+/// along the timeline. The audio thread takes it away once that is over.
+trail: Atomic(?*Sound) = .init(null),
+/// Main thread: holds that for as long as the track may still write to it.
+lent: ?*Sound = null,
 /// Read by the main thread: the clip that plays and the tick where it began, and
 /// the recent peak of what comes in, as float bits.
 current: Atomic(u32) = .init(0),
 began: Atomic(i64) = .init(0),
 level: Atomic(u32) = .init(0),
-/// Set by the main thread before the track joins a song: where the clip began
-/// that it goes on with.
+/// Set by the main thread before the track joins a song, or before it gets a clip
+/// that goes on with what another track has played so far: where that began.
 former: Atomic(i64) = .init(Track.never),
+/// Set by the main thread before that: the other track falls silent at the same
+/// moment, so this one comes in just as that goes out.
+gently: Atomic(bool) = .init(false),
 
 /// Not asked yet. A track that joins a song begins at the current bar, if it
 /// goes on with nothing.
 fresh: bool = true,
+/// What plays, wherever it is from, and its number.
+clip: *const Clip = &nothing,
+id: u32 = 0,
 rate: f32 = 48000,
 origin: i64 = 0,
+/// From this tick on it is heard. The timeline can begin in the middle of a clip.
+came: f64 = 0,
 /// Its clip has begun in this block.
 anew: bool = false,
 /// Times around the clip since then.
 pass: i64 = 0,
-/// The frame of this block where another clip takes over, and its tick.
-turn: ?usize = null,
+/// The frame of this block where another clip of the grid takes over, and its
+/// tick. And the first frame where anything does.
+launch: ?usize = null,
 goal: i64 = 0,
+turn: ?usize = null,
 /// Something of the clip sounds.
 active: bool = false,
 /// The one of the takes that is all there is to hear, whatever the clip says.
@@ -146,8 +174,10 @@ head: Head = .{},
 old: Head = .{},
 left: usize = 0,
 shared: usize = 1,
-/// Frames until a start in the middle of a sound has faded in.
+/// Frames until a start in the middle of a sound has faded in, and whether that
+/// goes along with what fades out elsewhere.
 rise: usize = 0,
+soft: bool = false,
 gain: Module.Glide = .{},
 random: u32 = 0x2545f491,
 /// The end of what was cut off.
@@ -158,6 +188,10 @@ now: i64 = 0,
 /// What is recorded, and what was right before that: if the sound comes in late,
 /// its end can still be on its way when the next one has begun.
 reels: [2]Reel = @splat(.{}),
+/// Nothing of the timeline is heard, because something is recorded there. And how
+/// far along it the last block went.
+hushed: bool = false,
+spot: f64 = 0,
 /// How much of what comes in is heard.
 through: Module.Glide = .{},
 const fade = 256;
@@ -165,7 +199,7 @@ const attack = 48;
 const never = std.math.maxInt(i64);
 /// A part of what comes in. Its first frame and the one after its last are
 /// counted like `now`, and lie as far behind the song as `late`.
-const Reel = struct { sound: ?*Sound = null, from: i64 = 0, to: i64 = never, late: i64 = 0, steps: u32 = 0, ticks: f64 = 0, rounds: bool = false };
+const Reel = struct { sound: ?*Sound = null, from: i64 = 0, to: i64 = never, late: i64 = 0, steps: u32 = 0, ticks: f64 = 0, rounds: bool = false, trails: bool = false };
 /// Whether what comes in is heard: never, always, or only while the track waits
 /// to record and plays nothing itself.
 pub const Monitor = enum { off, on, auto };
@@ -176,6 +210,12 @@ const Head = struct {
     /// is an edit.
     frames: []const Pair = &.{},
     onsets: []const u32 = &.{},
+    /// What decides where the grains go, and where in that the sound begins. This
+    /// is the sound itself, or the one that it was taken out of.
+    lead: []const Pair = &.{},
+    ahead: i64 = 0,
+    /// It has others beside it that were taken out of the same one.
+    part: bool = false,
     rate: f32 = 48000,
     from: u32 = 0,
     tempo: u32 = 12000,
@@ -207,6 +247,10 @@ const Head = struct {
         if (h.onsets.ptr != s.onsets.ptr) h.slice.to = @min(h.slice.to, h.nominal);
         h.frames = s.frames;
         h.onsets = s.onsets;
+        const lead = s.lead();
+        h.lead = lead.frames;
+        h.ahead = lead.from;
+        h.part = s.origin != null;
         h.rate = s.rate;
         h.from = x.from;
         h.tempo = x.tempo;
@@ -231,6 +275,27 @@ const Head = struct {
         // The first frame may lie a little after the onset.
         const late = h.nominal - h.slice.from;
         h.where = if (late < h.drift) h.slice.from + (if (h.speed == 1) 0 else late / h.drift * h.speed) else h.nominal;
+    }
+    /// To where it would be if it had played since the slice began: at its own
+    /// speed, and back and forth at the end if the slice was too short for that.
+    fn catchUp(h: *Head) void {
+        const s = &h.slice;
+        const since = @max(0, h.nominal - s.from) / h.drift;
+        var left = @floor(since);
+        if (left == 0) return;
+        h.where = s.from + (if (h.speed == 1) 0 else (since - left) * h.speed);
+        if (h.drift == h.speed) {
+            h.where += left * h.speed;
+            return;
+        }
+        for (0..1000) |_| {
+            const until = @max(1, if (s.back) @ceil((h.where - (s.from + s.to) / 2) / h.speed) else @floor((s.to - 1 - h.where) / h.speed) + 1);
+            const now = @min(until, left);
+            h.where += now * (if (s.back) -h.speed else h.speed);
+            if (now == until) s.back = !s.back;
+            left -= now;
+            if (left <= 0) return;
+        }
     }
     fn frameAt(h: *const Head, i: i64) Pair {
         const k = h.base + h.way * i;
@@ -299,8 +364,14 @@ const Head = struct {
     }
     /// Both sides, but not evenly, or else a wide sound could cancel itself.
     fn mono(h: *const Head, i: i64) f32 {
-        const x = h.frameAt(i);
+        const k = h.ahead + h.base + h.way * i;
+        const x = if (k < 0 or k >= h.lead.len) both(0) else h.lead[@intCast(k)];
         return x[0] + 0.6 * x[1];
+    }
+    /// Nothing sounds right before this, in whatever it is a part of.
+    fn begins(h: *const Head) bool {
+        const at = h.ahead + h.base;
+        return h.nominal < 1 and at == if (h.way > 0) 0 else @as(i64, @intCast(h.lead.len)) - 1;
     }
     fn folded(h: *const Head, i: i64, n: i64) f32 {
         var sum: f32 = 0;
@@ -334,27 +405,62 @@ pub fn give(t: *Tape, c: *const Clip) void {
     old.release();
     if (into) |s| s.release();
 }
+/// Seconds that can be silent at the beginning of what is recorded there.
+pub const silence = 60;
+/// Main thread: records into this from the next block of the timeline on. Whatever it
+/// was before has to be over, see `reclaim`.
+pub fn lend(t: *Tape, s: *Sound) void {
+    std.debug.assert(t.lent == null);
+    s.refs += 1;
+    t.lent = s;
+    t.trail.store(s, .release);
+}
+/// Main thread: lets go of what was recorded. False if the track can still write to it.
+pub fn reclaim(t: *Tape) bool {
+    const s = t.lent orelse return true;
+    if (!s.live.over.load(.acquire)) return false;
+    t.lent = null;
+    s.release();
+    return true;
+}
+/// Main thread, while playback does not know the track: it writes no more to this, even
+/// if it comes back. Then it begins as if it was new.
+pub fn forget(t: *Tape, s: *Sound) void {
+    for (&t.reels) |*k| if (k.sound == s) {
+        k.* = .{};
+    };
+    _ = t.trail.cmpxchgStrong(s, null, .release, .monotonic);
+    t.fresh = true;
+    s.live.over.store(true, .release);
+}
 /// Main thread, when nobody plays it any more.
 pub fn deinit(t: *Tape) void {
+    if (t.lent) |s| s.release();
     for (&t.exchange.slots) |*c| {
         c.comp.release();
         if (c.into) |s| s.release();
     }
+    t.score.relay.deinit();
 }
 
 /// After `look`, which comes once in every block.
 pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: usize) void {
     const armed = t.armed.load(.monotonic);
-    const c = t.exchange.current();
-    const length = fl(t.exchange.current().length());
+    const c = t.clip;
+    const length = fl(c.length());
     for (out[0].audio.data[0][from..to], out[phase].cv.data[0][from..to], from..) |*y, *p, i| {
         if (t.turn == i) {
-            t.turn = null;
-            t.cut();
-            t.close(ctx, i);
-            t.receive();
-            t.anew = true;
-            t.begin(ctx, t.goal, i);
+            if (t.launch == i) {
+                t.launch = null;
+                t.cut();
+                t.quit(ctx.place() + fl(i) * ctx.increment, i);
+                t.close(ctx, i);
+                t.receive();
+                t.anew = true;
+                t.begin(ctx, t.goal, i);
+                t.diary.turn(ctx, t.id, t.goal);
+            } else t.cross(ctx, i);
+            t.plan(ctx);
             // Everything else belongs to another clip now.
             return t.process(in, monitor, out, ctx, i, to);
         }
@@ -363,18 +469,18 @@ pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.
             t.cut();
             t.pass += 1;
             if (c.rounds()) t.round(ctx, i) else if (c.loop) t.enter(ctx, @max(0, local - length)) else t.active = false;
-        } else if (t.active and local >= t.edge - epsilon) t.cross(ctx, local);
+        } else if (t.active and local >= t.edge - epsilon) t.join(ctx, local);
         y.* = t.next(c);
         if (in.count[0] > 0) {
             const heard_now = switch (monitor) {
                 .off => false,
                 .on => true,
-                .auto => armed and !t.active,
+                .auto => (armed or t.hushed) and !t.active,
             };
             const share = t.through.next(@floatFromInt(@intFromBool(heard_now)), t.rate);
             if (share > 0) y.* += in.sum(0, i) * both(share);
         }
-        p.* = if (ctx.playing and c.id != 0 and local >= 0) @floatCast(@mod(local, length) / length) else 0;
+        p.* = if (ctx.playing and t.id != 0 and local >= 0) @floatCast(@mod(local, length) / length) else 0;
     }
 }
 /// What the jack brought in this block. Everything in the rack has run by then,
@@ -395,14 +501,14 @@ pub fn capture(t: *Tape, in: []const Pair) void {
         }
         if (until < @min(k.to, full)) continue;
         // Without any room left it ends by itself, and plays nothing for now.
-        if (i == 0 and k.to == never) t.mine().record = false;
+        if (i == 0 and k.to == never and !k.trails) t.mine().record = false;
         s.live.steps.store(k.steps, .monotonic);
         s.live.ticks.store(@bitCast(k.ticks), .monotonic);
         s.live.over.store(true, .release);
         k.* = .{};
     }
 }
-/// The clip that plays, which belongs to the audio thread until it takes another.
+/// The clip of the grid, which belongs to the audio thread until it takes another.
 fn mine(t: *Tape) *Clip {
     return &t.exchange.slots[t.exchange.front];
 }
@@ -439,48 +545,192 @@ fn shut(t: *Tape, ticks: f64) void {
 /// What this block has in store for its clips. At its start another one may take
 /// over, or an edit of the one that plays.
 pub fn look(t: *Tape, ctx: *const sig.Context) void {
-    t.turn = null;
+    t.launch = null;
     t.rate = @floatCast(ctx.rate);
+    t.arrive(ctx, t.pursue(ctx));
+    if (ctx.playing) t.diary.look(ctx, if (t.follows()) null else t.id, t.origin) else t.diary.close();
+    t.diary.pass(ctx);
+    if (ctx.playing and t.follows()) while (t.score.seam(ctx)) |p| if (!t.hushed) t.show(p.clip, p.id);
+    t.plan(ctx);
+    t.spot = ctx.place() + fl(ctx.frames) * ctx.increment;
+}
+/// Records along the timeline, from the first frame of a block on. Meanwhile nothing
+/// is heard of what lies there. True if that begins or ends here.
+fn pursue(t: *Tape, ctx: *const sig.Context) bool {
+    const k = &t.reels[0];
+    const wanted = t.trail.load(.acquire);
+    const enough_now = if (wanted) |s| s.live.enough.load(.acquire) else true;
+    const follows_now = t.follows() or t.exchange.waiting() and t.queued.load(.acquire) == along.id;
+    const goes = ctx.playing and ctx.takes and follows_now and !enough_now;
+    const rolls = k.trails and k.to == never;
+    if (rolls) {
+        const s = k.sound.?;
+        const n = s.live.rounds.load(.monotonic);
+        const leaps = ctx.leap or ctx.jump;
+        // There has to be room for what is still on its way.
+        const full = t.now + k.late + 2 * sig.block - k.from > s.frames.len or leaps and n == s.live.marks.len;
+        if (goes and !full) {
+            if (leaps) t.mark(ctx, s);
+            return false;
+        }
+        t.quit(t.spot, 0);
+    } else if (goes) {
+        const here = ctx.place();
+        // It begins with the bar, or with the loop if that is not long ago, however late
+        // somebody comes. Until then it is silent.
+        const line = @floor((here + epsilon) / bar) * bar;
+        const start = if (ctx.round) |x| (if ((here - fl(x)) / ctx.increment <= silence * ctx.rate) fl(x) else line) else line;
+        const before: i64 = @intFromFloat(@round((here - start) / ctx.increment));
+        // What it records in the grid is over with that.
+        t.close(ctx, 0);
+        t.roll(wanted.?, t.now - @max(0, before), false);
+        k.trails = true;
+        t.mark(ctx, wanted.?);
+    } else if (wanted) |s| if (enough_now) {
+        // It never began.
+        t.trail.store(null, .release);
+        s.live.over.store(true, .release);
+    };
+    defer t.hushed = goes and !rolls;
+    return t.hushed != (goes and !rolls);
+}
+/// What is recorded along the timeline is over with this frame, at this place there.
+fn quit(t: *Tape, place: f64, frame: usize) void {
+    const k = &t.reels[0];
+    if (!k.trails or k.to != never) return;
+    const s = k.sound.?;
+    s.live.ends[s.live.rounds.load(.monotonic) - 1].store(@bitCast(place), .monotonic);
+    k.to = t.now + @as(i64, @intCast(frame)) + k.late;
+    _ = t.trail.cmpxchgStrong(s, null, .release, .monotonic);
+}
+/// From this frame on it is another part of the timeline.
+fn mark(t: *Tape, ctx: *const sig.Context, s: *Sound) void {
+    const n = s.live.rounds.load(.monotonic);
+    if (n > 0) s.live.ends[n - 1].store(@bitCast(t.spot), .monotonic);
+    s.live.marks[n].store(@intCast(t.now + t.reels[0].late - t.reels[0].from), .monotonic);
+    s.live.places[n].store(@bitCast(ctx.place()), .monotonic);
+    s.live.rounds.store(n + 1, .release);
+}
+/// `turned` if what is heard of the timeline is another thing from here on.
+fn arrive(t: *Tape, ctx: *const sig.Context, turned: bool) void {
     if (!ctx.playing) {
         t.close(ctx, 0);
         t.cut();
         t.active = false;
         t.receive();
+        t.renew();
         return;
     }
-    if (ctx.jump or t.fresh) {
+    if (ctx.jump or t.fresh or t.exchange.waiting() and t.former.load(.acquire) != Track.never) {
         t.fresh = false;
         t.close(ctx, 0);
         t.cut();
         t.receive();
         t.anew = true;
-        return t.begin(ctx, Track.joins(&t.former, ctx), 0);
+        const gently = t.gently.swap(false, .acquire);
+        const this = Track.joins(&t.former, ctx);
+        if (!t.follows()) t.quit(ctx.place(), 0);
+        if (t.follows()) t.follow(ctx) else t.begin(ctx, this, 0);
+        t.soft = gently and t.rise > 0;
+        if (t.soft) t.rise = fade;
+        return;
+    }
+    if (t.follows()) {
+        if (ctx.leap or turned) {
+            t.cut();
+            t.follow(ctx);
+        } else if (t.score.relay.waiting()) t.rescore(ctx);
     }
     if (t.exchange.waiting()) {
-        if (t.queued.load(.acquire) == t.exchange.current().id and !t.again.load(.acquire)) t.edit(ctx) else t.wait(ctx);
-    } else if (t.enough() and !t.exchange.current().rounds()) t.wait(ctx);
+        const id = t.queued.load(.acquire);
+        if (id == along.id) {
+            // Nobody has to wait for the timeline.
+            const before = t.follows();
+            if (!before) {
+                t.close(ctx, 0);
+                t.cut();
+            }
+            t.receive();
+            if (!before) t.follow(ctx);
+        } else if (id == t.exchange.current().id and !t.again.load(.acquire)) t.edit(ctx) else t.wait(ctx);
+    } else if (t.enough() and !t.clip.rounds()) t.wait(ctx);
     // What has a length already need not wait for the bar.
-    if (t.enough() and t.exchange.current().rounds()) t.close(ctx, 0);
-    if (!t.exchange.current().record and t.sole != t.listening()) {
+    if (t.enough() and t.clip.rounds()) t.close(ctx, 0);
+    if (!t.clip.record and t.sole != t.listening()) {
         t.cut();
         t.sole = t.listening();
         t.begin(ctx, t.origin, 0);
     }
     t.tune(ctx);
 }
+/// The timeline has the track, until a clip of the grid takes over.
+fn follows(t: *const Tape) bool {
+    return t.exchange.current().id == along.id;
+}
+/// Goes by the newest list, from wherever the timeline is.
+fn follow(t: *Tape, ctx: *const sig.Context) void {
+    t.renew();
+    _ = t.score.go(ctx.place());
+    t.assume(ctx, 0, ctx.tick());
+}
+/// Another part of the timeline begins, or a gap.
+fn cross(t: *Tape, ctx: *const sig.Context, frame: usize) void {
+    const x = t.score.border(ctx).?;
+    _ = t.score.cross();
+    t.cut();
+    t.assume(ctx, frame, fl(x.tick));
+}
+/// Plays what the timeline has at this frame, as if it had been there all the time.
+fn assume(t: *Tape, ctx: *const sig.Context, frame: usize, tick: f64) void {
+    t.anew = true;
+    if (if (t.hushed) null else t.score.here()) |p| {
+        t.show(p.clip, p.id);
+        t.begin(ctx, p.origin + ctx.shift, frame);
+    } else {
+        t.show(&nothing, 0);
+        t.begin(ctx, ctx.shift + @as(i64, @intFromFloat(@floor((tick - fl(ctx.shift) + epsilon) / bar) * bar)), frame);
+    }
+    t.came = tick;
+}
+/// There is another list. What plays goes on if it is still there.
+fn rescore(t: *Tape, ctx: *const sig.Context) void {
+    const inside = t.score.inside;
+    const was = t.clip;
+    const old = t.score.relay.take();
+    // The old clip and its sounds may be gone after that.
+    defer t.score.relay.release(old);
+    const now = t.score.go(ctx.place());
+    if (t.hushed or now == null and !inside) return;
+    const same = if (now) |p| inside and p.origin + ctx.shift == t.origin and (p.id == t.id or p.clip == was) else false;
+    if (same and now.?.clip == was) return t.show(was, now.?.id);
+    const heads = t.keep();
+    const over = !same or now.?.clip.version != was.version;
+    t.cut();
+    if (!same) return t.assume(ctx, 0, ctx.tick());
+    t.show(now.?.clip, now.?.id);
+    if (over or !t.active or !t.carryOn(ctx, &heads)) t.begin(ctx, t.origin, 0);
+}
 /// Somebody has ended the recording.
 fn enough(t: *const Tape) bool {
-    return if (t.exchange.current().target()) |s| s.live.enough.load(.acquire) else false;
+    return if (t.clip.target()) |s| s.live.enough.load(.acquire) else false;
 }
 /// Something changes at the next bar, if that begins in this block.
 fn wait(t: *Tape, ctx: *const sig.Context) void {
-    const start = @ceil((ctx.position - epsilon) / bar) * bar;
-    const frame = @max(0, @ceil((start - ctx.position) / ctx.increment - epsilon));
-    if (frame >= fl(ctx.frames)) return;
-    t.turn = @intFromFloat(frame);
-    t.goal = @intFromFloat(start);
+    const x = Track.downbeat(ctx) orelse return;
+    t.launch = x.frame;
+    t.goal = x.tick;
 }
+/// What comes first in the rest of this block: another clip of the grid, or another
+/// part of the timeline.
+fn plan(t: *Tape, ctx: *const sig.Context) void {
+    t.turn = t.launch;
+    if (!ctx.playing or !t.follows()) return;
+    const x = t.score.border(ctx) orelse return;
+    t.turn = @min(x.frame, t.launch orelse x.frame);
+}
+/// What the grid has for the track counts, unless it still follows the timeline.
 fn receive(t: *Tape) void {
+    const before = t.follows();
     if (t.exchange.waiting()) {
         t.again.store(false, .release);
         const recorded = t.mine().target();
@@ -501,7 +751,18 @@ fn receive(t: *Tape) void {
             }
         }
     }
-    t.current.store(t.exchange.current().id, .release);
+    const now = t.exchange.current();
+    if (!t.follows()) t.show(now, now.id) else if (!before) t.show(&nothing, 0);
+}
+/// Takes the newest list. Nothing of the one before plays any more.
+fn renew(t: *Tape) void {
+    if (t.follows()) t.show(&nothing, 0);
+    t.score.relay.release(t.score.relay.take());
+}
+fn show(t: *Tape, clip: *const Clip, id: u32) void {
+    t.clip = clip;
+    t.id = id;
+    t.current.store(id, .release);
     t.sole = t.listening();
 }
 fn reelOf(t: *const Tape, s: *const Sound) ?*const Reel {
@@ -510,23 +771,23 @@ fn reelOf(t: *const Tape, s: *const Sound) ?*const Reel {
 }
 /// The take that somebody listens to instead of the whole clip.
 fn listening(t: *const Tape) ?u8 {
-    const c = t.exchange.current();
     const x = t.only.load(.monotonic);
-    return if (c.id != 0 and x >> 32 == c.id) c.comp.find(@truncate(x)) else null;
+    return if (t.id != 0 and x >> 32 == t.id) t.clip.comp.find(@truncate(x)) else null;
 }
 /// While the rack rests, a new clip takes over at once.
 pub fn idle(t: *Tape) void {
     if (t.exchange.waiting()) t.receive();
+    if (t.score.relay.waiting()) t.renew();
 }
 /// The clip that plays is another one now. What it does not touch goes on as if
 /// nothing had happened.
 fn edit(t: *Tape, ctx: *const sig.Context) void {
-    const over = t.edited.load(.acquire) != t.exchange.current().version;
-    const was = Was{ .head = t.head, .old = t.old, .left = t.left, .tail = t.tail, .tail_at = t.tail_at };
+    const over = t.edited.load(.acquire) != t.clip.version;
+    const was = t.keep();
     // The old sounds must not be touched once the new ones are here.
     t.cut();
     t.receive();
-    const c = t.exchange.current();
+    const c = t.clip;
     if (c.record and c.into == null) return if (over) t.begin(ctx, t.origin, 0);
     const k = &t.reels[0];
     if (k.rounds and k.to == never) {
@@ -541,8 +802,11 @@ fn edit(t: *Tape, ctx: *const sig.Context) void {
 }
 /// What sounded before an edit.
 const Was = struct { head: Head, old: Head, left: usize, tail: [fade]Pair, tail_at: usize };
+fn keep(t: *const Tape) Was {
+    return .{ .head = t.head, .old = t.old, .left = t.left, .tail = t.tail, .tail_at = t.tail_at };
+}
 fn carryOn(t: *Tape, ctx: *const sig.Context, was: *const Was) bool {
-    const c = t.exchange.current();
+    const c = t.clip;
     const k = t.sectionAt(ctx, ctx.position - fl(t.origin) - fl(t.pass) * fl(c.length()));
     const x = t.heard(k);
     if (!was.head.plays(x)) return false;
@@ -562,9 +826,10 @@ fn carryOn(t: *Tape, ctx: *const sig.Context, was: *const Was) bool {
     return true;
 }
 fn begin(t: *Tape, ctx: *const sig.Context, origin: i64, frame: usize) void {
-    const c = t.exchange.current();
+    const c = t.clip;
     if (c.record and c.into == null) return t.open(ctx, origin, frame);
     t.origin = origin;
+    t.came = fl(origin);
     t.began.store(origin, .release);
     t.gain = .{};
     const length = fl(c.length());
@@ -580,17 +845,21 @@ fn begin(t: *Tape, ctx: *const sig.Context, origin: i64, frame: usize) void {
 fn open(t: *Tape, ctx: *const sig.Context, this: i64, frame: usize) void {
     const at = ctx.position + fl(frame) * ctx.increment;
     t.origin = if (at - fl(this) < ctx.increment) this else this + bar;
+    t.came = fl(t.origin);
     t.began.store(t.origin, .release);
     t.pass = 0;
     t.active = false;
     const left: i64 = @intFromFloat(@max(0, @ceil((fl(t.origin) - at) / ctx.increment - epsilon)));
-    t.roll(t.exchange.current().comp.first().?, t.now + @as(i64, @intCast(frame)) + left, false);
+    t.roll(t.clip.comp.first().?, t.now + @as(i64, @intCast(frame)) + left, false);
 }
 /// Records into a sound, from a frame of the song on.
 fn roll(t: *Tape, s: *Sound, from: i64, rounds: bool) void {
     if (t.reels[0].sound != null) {
         if (t.reels[1].sound) |x| x.live.over.store(true, .release);
         t.reels[1] = t.reels[0];
+        if (@import("builtin").is_test) std.debug.assert(t.reels[1].to != never);
+        // Nothing goes on behind the back of another one.
+        if (t.reels[1].to == never) t.reels[1].to = t.now;
     }
     const late = t.behind.load(.monotonic);
     t.reels[0] = .{ .sound = s, .from = from + late, .late = late, .rounds = rounds };
@@ -616,7 +885,7 @@ fn tune(t: *Tape, ctx: *const sig.Context) void {
     t.edge = if (t.active and t.part + 1 < t.sections()) t.border(ctx, t.part + 1).at else std.math.inf(f64);
 }
 fn pitch(t: *const Tape, ctx: *const sig.Context, h: *Head) void {
-    const c = t.exchange.current();
+    const c = t.clip;
     const own = h.rate / ctx.rate * c.pitch();
     // Without warping, a sound does not care about the song, not even while that
     // catches up with another device.
@@ -628,11 +897,11 @@ fn pitch(t: *const Tape, ctx: *const sig.Context, h: *Head) void {
 }
 /// Who listens to one take hears nothing else.
 fn sections(t: *const Tape) usize {
-    return if (t.sole == null) t.exchange.current().sections() else 1;
+    return if (t.sole == null) t.clip.sections() else 1;
 }
 /// The take of a section, or null if that is silent.
 fn heard(t: *const Tape, k: usize) ?*const Take {
-    const c = t.exchange.current();
+    const c = t.clip;
     if (t.sole) |i| return &c.comp.takes[i];
     const i = c.comp.parts[c.section(k).part].take;
     return if (i >= c.comp.count or c.comp.takes[i].muted) null else &c.comp.takes[i];
@@ -641,7 +910,7 @@ fn heard(t: *const Tape, k: usize) ?*const Take {
 /// with the one before. Half of them lie on either side, so none gets more than
 /// the shorter one has.
 fn border(t: *const Tape, ctx: *const sig.Context, k: usize) struct { at: f64, frames: usize } {
-    const c = t.exchange.current();
+    const c = t.clip;
     const a = c.section(k - 1);
     const b = c.section(k);
     const n = @max(1, @floor(@min(fl(c.comp.fade) * t.rate / 1000, fl(@min(a.to - a.from, b.to - b.from)) / ctx.increment)));
@@ -651,7 +920,7 @@ fn border(t: *const Tape, ctx: *const sig.Context, k: usize) struct { at: f64, f
 fn sectionAt(t: *const Tape, ctx: *const sig.Context, local: f64) usize {
     const n = t.sections();
     if (n == 1) return 0;
-    const c = t.exchange.current();
+    const c = t.clip;
     const at: i64 = @intFromFloat(@floor(local + epsilon));
     const k = if (c.reverse) n - 1 - @min(n - 1, c.comp.partAt(c.length() - 1 - at)) else @min(n - 1, c.comp.partAt(at));
     // The next one may be coming in already.
@@ -659,21 +928,23 @@ fn sectionAt(t: *const Tape, ctx: *const sig.Context, local: f64) usize {
 }
 /// Starts to play, so many ticks into the clip.
 fn enter(t: *Tape, ctx: *const sig.Context, local: f64) void {
-    const c = t.exchange.current();
+    const c = t.clip;
     t.left = 0;
     t.active = c.comp.sounds();
     if (!t.active) return;
     t.part = t.sectionAt(ctx, local);
     t.head = t.cue(ctx, t.heard(t.part), local);
     const h = &t.head;
-    t.rise = if (h.frames.len == 0 or h.nominal < 1 and (h.base == 0 or c.reverse and h.base == h.frames.len - 1)) 0 else attack;
+    if (c.warp == .beats and h.frames.len > 0) h.catchUp();
+    t.rise = if (h.frames.len == 0 or h.begins()) 0 else attack;
+    t.soft = false;
     t.tune(ctx);
 }
 /// A take, read from where it belongs at this tick of the clip.
 fn cue(t: *const Tape, ctx: *const sig.Context, take: ?*const Take, local: f64) Head {
     const x = take orelse return .{};
     if (!x.here()) return .{};
-    const c = t.exchange.current();
+    const c = t.clip;
     var h = Head{ .base = x.from };
     h.adopt(x);
     t.pitch(ctx, &h);
@@ -681,7 +952,7 @@ fn cue(t: *const Tape, ctx: *const sig.Context, take: ?*const Take, local: f64) 
         const end = h.base + @as(i64, @intFromFloat(@round(c.span(x, ctx.tempo))));
         // Alone it begins with the last sound there is. Beside others it has to
         // stay where it belongs.
-        h.base = (if (t.sections() == 1) @min(@as(i64, @intCast(h.frames.len)), end) else end) - 1;
+        h.base = (if (t.sections() == 1) @min(@as(i64, @intCast(h.lead.len)) - h.ahead, end) else end) - 1;
         h.way = -1;
     }
     h.nominal = local * c.pace(x, ctx.tempo);
@@ -692,7 +963,7 @@ fn cue(t: *const Tape, ctx: *const sig.Context, take: ?*const Take, local: f64) 
     return h;
 }
 /// The next section comes in. If it has the same take, nobody hears that.
-fn cross(t: *Tape, ctx: *const sig.Context, local: f64) void {
+fn join(t: *Tape, ctx: *const sig.Context, local: f64) void {
     t.part += 1;
     const x = t.heard(t.part);
     if (!t.head.plays(x)) {
@@ -703,6 +974,7 @@ fn cross(t: *Tape, ctx: *const sig.Context, local: f64) void {
         t.head = t.cue(ctx, x, local);
         if (early) {
             t.rise = attack;
+            t.soft = false;
         } else {
             t.shared = t.border(ctx, t.part).frames;
             t.left = t.shared;
@@ -727,7 +999,7 @@ fn cut(t: *Tape) void {
 /// Only one of the two.
 fn shed(t: *Tape, h: *Head) void {
     if (h.frames.len == 0) return;
-    const level = t.loudness(t.exchange.current());
+    const level = t.loudness(t.clip);
     for (0..fade) |i| {
         const rest = if (t.tail_at + i < fade) t.tail[t.tail_at + i] else both(0);
         const x = @as(f32, @floatFromInt(i + 1)) / (fade + 1);
@@ -754,7 +1026,8 @@ fn next(t: *Tape, c: *const Clip) Pair {
         y *= both(t.gain.next(@exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206), t.rate));
         t.head.nominal += t.head.drift;
         if (t.rise > 0) {
-            y *= both(1 - @as(f32, @floatFromInt(t.rise)) / attack);
+            const left: f32 = @floatFromInt(t.rise);
+            y *= both(if (t.soft) 0.5 - 0.5 * @cos(std.math.pi * (fade + 1 - left) / (fade + 1)) else 1 - left / attack);
             t.rise -= 1;
         }
     }
@@ -766,7 +1039,7 @@ fn next(t: *Tape, c: *const Clip) Pair {
 }
 /// The song may have come to the next slice.
 fn keepUp(t: *Tape, h: *Head) void {
-    if (t.exchange.current().warp != .beats or h.nominal < h.slice.to or h.frames.len == 0) return;
+    if (t.clip.warp != .beats or h.nominal < h.slice.to or h.frames.len == 0) return;
     // At the sound's own tempo the slices follow each other by themselves.
     if (@abs(h.where - h.slice.to) > @max(1, h.speed) or h.slice.back) {
         t.shed(h);
@@ -780,7 +1053,7 @@ fn keepUp(t: *Tape, h: *Head) void {
 /// The next frame, without a look at where the song is.
 fn voice(t: *Tape, h: *Head, leaving: bool) Pair {
     if (h.frames.len == 0) return both(0);
-    const warp = t.exchange.current().warp;
+    const warp = t.clip.warp;
     switch (warp) {
         .off, .repitch => {
             defer h.where += h.speed;
@@ -806,7 +1079,7 @@ fn voice(t: *Tape, h: *Head, leaving: bool) Pair {
                 h.grains[0] = h.grains[1];
                 // The middle of a grain belongs where the song is by then.
                 const ideal = h.nominal + fl(half) * (h.drift - h.speed);
-                h.grains[1] = if (leaving) natural else if (warp == .tones) h.match(natural, ideal, half) else ideal + fl(half) * h.speed * 0.6 * (t.noise() - 0.5);
+                h.grains[1] = if (leaving) natural else if (warp == .tones) h.match(natural, ideal, half) else ideal + fl(half) * h.speed * 0.6 * ((if (h.part) chance(h.ahead + h.base + h.way * @as(i64, @intFromFloat(@round(ideal)))) else t.noise()) - 0.5);
                 h.age = 0;
             }
             const n = fl(h.age);
@@ -820,13 +1093,21 @@ fn voice(t: *Tape, h: *Head, leaving: bool) Pair {
 }
 /// Half a grain, in frames of the song.
 fn hop(t: *const Tape) usize {
-    return @intFromFloat(t.rate * @as(f32, if (t.exchange.current().warp == .texture) 0.045 else 0.03));
+    return @intFromFloat(t.rate * @as(f32, if (t.clip.warp == .texture) 0.045 else 0.03));
 }
 fn noise(t: *Tape) f64 {
     t.random ^= t.random << 13;
     t.random ^= t.random >> 17;
     t.random ^= t.random << 5;
     return fl(t.random) / fl(std.math.maxInt(u32));
+}
+/// As random as that, but always the same for one place in a sound, so that the
+/// grains of all its parts stay together.
+fn chance(place: i64) f64 {
+    var x: u64 = @bitCast(place);
+    x = (x ^ x >> 30) *% 0xbf58476d1ce4e5b9;
+    x = (x ^ x >> 27) *% 0x94d049bb133111eb;
+    return fl(@as(u32, @truncate(x ^ x >> 31))) / fl(std.math.maxInt(u32));
 }
 fn fl(v: anytype) f64 {
     return @floatFromInt(v);
@@ -868,4 +1149,5 @@ test {
     _ = Sound;
     _ = Comp;
     _ = @import("tape_tests.zig");
+    _ = @import("parts_tests.zig");
 }

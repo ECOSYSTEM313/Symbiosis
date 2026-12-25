@@ -95,4 +95,26 @@ pub const Context = struct {
     frames: usize,
     live: []const Live = &.{},
     input: ?Input = null,
+    /// So many ticks the timeline is behind the song. At the end of its loop it
+    /// starts over, while the song itself goes on, and with it all that keeps time.
+    shift: i64 = 0,
+    /// The timeline goes on elsewhere from the first frame on.
+    leap: bool = false,
+    /// What the grid plays is written down for the timeline.
+    writes: bool = false,
+    /// Whoever records takes along what comes in now.
+    takes: bool = true,
+    /// Where the loop of the timeline begins, for as long as the song is in it.
+    round: ?i64 = null,
+
+    /// The place on the timeline that belongs to the first frame, in ticks.
+    pub fn place(c: *const Context) f64 {
+        return c.position - @as(f64, @floatFromInt(c.shift));
+    }
+    /// The whole tick that is due with the first frame, if one is, and otherwise
+    /// where the song is.
+    pub fn tick(c: *const Context) f64 {
+        const whole = @floor(c.position + 0.000001);
+        return if (whole > c.position - c.increment) whole else c.position;
+    }
 };

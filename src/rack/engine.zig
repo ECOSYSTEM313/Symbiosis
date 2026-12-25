@@ -28,6 +28,15 @@ pub const Played = struct {
 /// `late` is only for devices that follow the song since a moment ago.
 pub const Sent = struct { time: u64, message: [3]u8, late: bool = false };
 pub const Clock = Inlet.Clock;
+/// The part of the timeline that is played round and round, in ticks. Without a
+/// length there is none.
+pub const Loop = packed struct(u64) {
+    from: u32 = 0,
+    to: u32 = 0,
+    pub fn on(l: Loop) bool {
+        return l.to > l.from;
+    }
+};
 
 alloc: std.mem.Allocator,
 rate: f64,
@@ -45,6 +54,18 @@ tempo: Atomic(u32) = .init(138),
 /// Song position in ticks, as float bits, and -1 while stopped.
 clock: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
 frames: Atomic(u64) = .init(0),
+/// Set by the main thread: the place on the timeline where Play begins, its
+/// `Loop`, and where it goes on from the next bar on, or -1.
+start: Atomic(i64) = .init(0),
+loop: Atomic(u64) = .init(0),
+hop: Atomic(i64) = .init(-1),
+/// Set by the main thread: what the grid plays is written down.
+writing: Atomic(bool) = .init(false),
+/// Set by the main thread: a `Loop` outside of which nobody records, if it has a
+/// length.
+punch: Atomic(u64) = .init(0),
+/// The place on the timeline in ticks, as float bits, and -1 while stopped.
+line: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
 /// From the thread that reads the MIDI devices, and to the one that writes to them.
 inbox: Ring(Played, 1024) = .{},
 outbox: Ring(Sent, 1024) = .{},
@@ -62,8 +83,9 @@ ticking: Atomic(bool) = .init(false),
 recall: Atomic(bool) = .init(false),
 /// Keys of the computer and of the piano roll, from the main thread.
 typed: Ring(Played, 256) = .{},
-/// What the browser plays, past the rack.
+/// What the browser plays, past the rack, and the metronome.
 preview: @import("preview.zig") = .{},
+click: @import("click.zig") = .{},
 /// Where a device writes what comes in from outside, if there is one. It is set
 /// before playback begins.
 inlet: ?*Inlet = null,
@@ -75,6 +97,8 @@ lost: Atomic(bool) = .init(false),
 plan: ?*Plan = null,
 running: bool = false,
 position: f64 = 0,
+/// So many ticks the timeline is behind that.
+shift: i64 = 0,
 transport: Transport = .{},
 time: ?Clock = null,
 live: [128]sig.Live = undefined,
@@ -139,9 +163,15 @@ pub fn detach(e: *Engine, o: *Outlet) void {
 pub fn rewind(e: *Engine) void {
     e.running = false;
 }
-/// Main thread: the position in ticks, or null while stopped.
+/// Main thread: the position in ticks, or null while stopped. It goes on and on,
+/// whatever the timeline does.
 pub fn where(e: *const Engine) ?f64 {
     const at: f64 = @bitCast(e.clock.load(.monotonic));
+    return if (at < 0) null else at;
+}
+/// Main thread: the place on the timeline, or null while stopped.
+pub fn place(e: *const Engine) ?f64 {
+    const at: f64 = @bitCast(e.line.load(.monotonic));
     return if (at < 0) null else at;
 }
 
@@ -154,6 +184,7 @@ pub fn speed(e: *const Engine) f64 {
 pub fn render(e: *Engine, out: []sig.Pair) void {
     e.play(out);
     e.preview.mix(@floatCast(e.rate), out);
+    e.click.mix(@floatCast(e.rate), out);
 }
 fn play(e: *Engine, out: []sig.Pair) void {
     // Another song waits until this one is gone, unless that is silent anyway.
@@ -175,6 +206,9 @@ fn play(e: *Engine, out: []sig.Pair) void {
     while (done < out.len) : (done += ctx.frames) {
         ctx.frames = @min(sig.block, out.len - done);
         e.transport.block(e, &ctx, done, playing);
+        // Before the song begins, somebody may want to hear some beats of it.
+        const counted = e.transport.ahead();
+        if (counted != null or ctx.playing and e.click.on.load(.monotonic)) e.click.look(counted orelse ctx.place(), ctx.increment, done, ctx.frames, e.behind());
         if (rests) continue;
         if (leaves and e.shade == 0) {
             e.change(done);
@@ -190,9 +224,11 @@ fn play(e: *Engine, out: []sig.Pair) void {
             e.share(p, done);
             if (outlet) |o| o.take(p, &ctx, out[done..][0..ctx.frames]);
         }
-        if (ctx.playing) e.position += @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
+        const ticks = @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
+        if (ctx.playing) e.position += ticks else if (e.transport.count) |*c| c.left -= ticks;
     }
     e.clock.store(@bitCast(if (e.running) e.position else -1), .monotonic);
+    e.line.store(@bitCast(if (e.running) @max(0, e.position - @as(f64, @floatFromInt(e.shift))) else -1), .monotonic);
     if (rests) return;
     for (out) |x| if (@reduce(.Max, @abs(x)) > 0.00001) {
         e.quiet = 0;

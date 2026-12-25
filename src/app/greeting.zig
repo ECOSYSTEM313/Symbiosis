@@ -41,8 +41,23 @@ const band = [_]Part{
     } },
 };
 
-/// Four tracks that play together, four scenes that are parts of one song, and
-/// two returns.
+/// The song on the timeline: so many bars of a scene, and which tracks play them.
+const Section = struct { name: []const u8, scene: usize, bars: i64, tracks: []const usize };
+const drums = 0;
+const bass = 1;
+const chords = 2;
+const melody = 3;
+const road = [_]Section{
+    .{ .name = "Intro", .scene = 0, .bars = 4, .tracks = &.{ drums, chords } },
+    .{ .name = "Acid", .scene = 0, .bars = 8, .tracks = &.{ drums, bass, chords, melody } },
+    .{ .name = "Lift", .scene = 1, .bars = 4, .tracks = &.{ drums, bass, chords, melody } },
+    .{ .name = "Break", .scene = 2, .bars = 4, .tracks = &.{ chords, melody } },
+    .{ .name = "Peak", .scene = 3, .bars = 8, .tracks = &.{ drums, bass, chords, melody } },
+    .{ .name = "Out", .scene = 0, .bars = 4, .tracks = &.{ bass, chords } },
+};
+
+/// Four tracks that play together, four scenes that are parts of one song, a timeline
+/// on which they already are one, and two returns.
 pub fn demo(alloc: std.mem.Allocator, rate: f64) !*Session {
     const s = try begin(alloc, rate, band.len);
     errdefer s.destroy();
@@ -71,6 +86,15 @@ pub fn demo(alloc: std.mem.Allocator, rate: f64) !*Session {
         }
     }
     try finish(s);
+    var at: i64 = 0;
+    for (&road) |*x| {
+        const long = x.bars * Track.bar;
+        for (x.tracks) |i| _ = try Session.Timeline.add(s, i, at, s.at(.{ .strip = i, .scene = x.scene }).?, long);
+        _ = try Session.Timeline.mark(s, at, .from(x.name));
+        at += long;
+    }
+    // The loudest part, for whoever tries the loop.
+    Session.Timeline.repeat(s, 20 * Track.bar, 28 * Track.bar);
     s.launchScene(0);
     s.engine.playing.store(false, .release);
     s.show(.{ .strip = 1, .scene = 0 });

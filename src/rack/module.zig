@@ -687,6 +687,10 @@ pub fn release(m: *Module) void {
             m.alloc.destroy(g);
         },
         .delay => |d| m.alloc.free(d.line),
+        .track => |t| {
+            t.score.relay.deinit();
+            m.alloc.destroy(t);
+        },
         .tape => |t| {
             t.deinit();
             m.alloc.destroy(t);

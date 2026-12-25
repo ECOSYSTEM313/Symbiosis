@@ -25,7 +25,9 @@ const style = @import("ui/style.zig");
 const panel = @import("ui/panel.zig");
 pub const Ports = @import("ui/ports.zig");
 pub const Exports = @import("ui/bounce.zig");
-pub const Timeline = @import("ui/versions.zig");
+pub const Streams = @import("ui/apart.zig");
+pub const Past = @import("ui/versions.zig");
+pub const Timeline = @import("ui/timeline.zig");
 pub const Map = @import("ui/map.zig");
 pub const Browser = @import("ui/browser.zig");
 pub const grid = @import("ui/grid.zig");
@@ -41,7 +43,7 @@ pub const devices = @import("ui/devices.zig");
 const Area = style.Area;
 const Ui = @This();
 
-pub const View = enum { grid, rack };
+pub const View = enum { grid, timeline, rack };
 pub const Tab = enum { clip, devices, midi, bounce, versions };
 pub const Jack = struct { id: u32, output: bool, index: u8 };
 pub const Setting = struct { id: u32, index: usize };
@@ -54,6 +56,9 @@ pub const Action = union(enum) {
     tap,
     /// The clock of another device leads.
     follow,
+    /// The metronome, and how many bars it counts before a recording.
+    click,
+    count,
     lane,
     keyboard,
     /// Shows the MIDI devices, or what was there before.
@@ -85,7 +90,9 @@ pub const Action = union(enum) {
     reveal,
 
     /// Something about the versions of the song.
-    version: Timeline.Press,
+    version: Past.Press,
+    /// Something on the timeline, or about it.
+    timeline: Timeline.Press,
 
     search,
     forget,
@@ -205,17 +212,19 @@ pub const Action = union(enum) {
     comp,
     seam: usize,
     hear_all,
+    /// The open sound clip is taken apart, or not any more.
+    apart: Streams.Press,
 };
 /// One end of the way that a control turns something.
 const Bound = struct { to: Remote.Target, high: bool };
 const Times = enum { half, double };
 pub const Hit = struct { at: Area, action: Action };
 /// What the mouse takes along.
-pub const Carried = union(enum) { pick: Browser.Pick, module: u32, cell: Session.Spot, track: usize };
+pub const Carried = union(enum) { pick: Browser.Pick, module: u32, cell: Session.Spot, block: u32, track: usize };
 pub const Drag = union(enum) {
     none,
     /// The setting as a share of the way, before it snaps to a value.
-    knob: struct { what: union(enum) { tempo, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false },
+    knob: struct { what: union(enum) { tempo, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false },
     stick: stick.Grip,
     carry: struct { what: Carried, x: i32, y: i32, moved: bool = false },
     /// One end is plugged in. The other follows the mouse.
@@ -230,12 +239,15 @@ pub const Drag = union(enum) {
     notes: notes.Grip,
     curve: editor.Grip,
     takes: takes.Grip,
+    timeline: Timeline.Grip,
     piano,
 };
 /// Where something goes that is let go of.
 pub const Target = union(enum) {
     chain: struct { strip: usize, before: ?u32 = null },
     cell: Session.Spot,
+    /// On the timeline.
+    lane: Timeline.Place,
     pad: Setting,
     sampler: u32,
     rack: struct { row: u8, before: ?u32 = null },
@@ -245,14 +257,15 @@ pub const Target = union(enum) {
     track: usize,
 };
 /// A target, the place that lights up for it, and whether it takes this.
-const Goal = struct { to: Target, at: Area, fits: bool = true };
+pub const Goal = struct { to: Target, at: Area, fits: bool = true };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version };
-pub const Mods = struct { shift: bool = false, text: []const u8 = "" };
+pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, click };
+pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
     sample: u32,
     sound: Session.Spot,
+    lay: Timeline.Place,
     folder,
     /// Where exports go, and that somebody wants to see them there.
     exports,
@@ -260,6 +273,8 @@ pub const Wish = union(enum) {
     /// The same for the chosen version, and that it should go to the Trash.
     versions,
     trash,
+    /// Where the network is that takes sounds apart.
+    network,
 };
 
 screen: Screen = .{},
@@ -273,12 +288,15 @@ fine: bool = false,
 /// With the Option key, clips and notes are copied instead of moved.
 twin: bool = false,
 view: View = .grid,
+/// The grid or the timeline, whichever the rack leads back to.
+page: View = .grid,
 tab: Tab = .clip,
 /// The device view shows the master instead of the open track.
 master: bool = false,
 /// What Delete, Duplicate and Rename are about.
-focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions } = .clip,
-typing: union(enum) { none, search, track: usize, clip: Session.Spot, bounce, draft, version } = .none,
+focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline } = .clip,
+/// A clip goes by its number, or by that of its block.
+typing: union(enum) { none, search, track: usize, clip: u32, bounce, draft, version, mark: usize } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -307,8 +325,9 @@ roll: notes.State = .{},
 curve: editor.State = .{},
 stack: takes.State = .{},
 auto: Automation = .{},
-/// A copy of a clip, for Paste. Without one, Paste is about notes.
-shelf: ?*Session.Copy = null,
+/// A copy of a clip or of a part of the timeline, for Paste. Without one, Paste is
+/// about notes.
+shelf: Shelf = .none,
 /// The computer's keys play notes.
 keys: struct { on: bool = false, octave: i32 = 4, velocity: u7 = 100, held: [note_keys.len]?u7 = @splat(null) } = .{},
 /// The plugin whose own window should open, until the window system asks.
@@ -319,7 +338,9 @@ io: ?std.Io = null,
 midi: ?*Midi = null,
 ports: Ports = .{},
 exports: Exports = .{},
+streams: Streams = .{},
 versions: Versions = .{},
+past: Past = .{},
 timeline: Timeline = .{},
 map: Map = .{},
 input: ?*Input = null,
@@ -339,21 +360,28 @@ const note_keys = "awsedftgyhujkolp;";
 const slowest = Session.slowest;
 const fastest = Session.fastest;
 
+const Shelf = union(enum) { none, clip: *Session.Copy, part: *Session.Timeline.Scrap };
 /// Before the session goes.
 pub fn deinit(ui: *Ui, s: *Session) void {
-    ui.shelve(s, null);
+    ui.shelve(s, .none);
+    ui.timeline.deinit(s.engine.alloc);
     ui.exports.deinit(s.engine.alloc);
-    ui.timeline.deinit(ui.versions.alloc);
+    ui.streams.deinit();
+    ui.past.deinit(ui.versions.alloc);
     ui.versions.deinit();
     ui.screen.deinit();
     ui.browser.deinit(s.engine.alloc);
 }
-fn shelve(ui: *Ui, s: *Session, x: ?*Session.Copy) void {
-    if (ui.shelf) |old| s.forget(old);
+pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
+    switch (ui.shelf) {
+        .none => {},
+        .clip => |old| s.forget(old),
+        .part => |old| Session.Timeline.forget(s, old),
+    }
     ui.shelf = x;
 }
 /// Another project is open.
-pub fn reset(ui: *Ui) void {
+pub fn reset(ui: *Ui, s: *Session) void {
     ui.drag = .none;
     ui.typing = .none;
     ui.focus = .clip;
@@ -368,8 +396,14 @@ pub fn reset(ui: *Ui) void {
     ui.auto.forget();
     ui.map = .{};
     ui.exports.known = null;
-    ui.timeline.deinit(ui.versions.alloc);
-    if (ui.shelf) |x| x.foreign = true;
+    ui.past.deinit(ui.versions.alloc);
+    ui.timeline.reset(s.engine.alloc);
+    if (ui.view == .timeline) Timeline.enter(ui, s);
+    switch (ui.shelf) {
+        .none => {},
+        .clip => |x| x.from.foreign = true,
+        .part => |x| x.estrange(),
+    }
 }
 /// Another version of the song is on the screen. What is open stays open.
 pub fn renew(ui: *Ui, s: *const Session) void {
@@ -485,6 +519,24 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NothingToTidy => "Every take is heard somewhere or is a favorite, so all of them stay.",
             error.NothingHeard => "Nothing is heard of this clip, so there is nothing to make a sound of.",
             error.TooMuch => "This clip is too long for a single sound.",
+            error.NoSoundClip => "Open a sound clip first. Only sounds can be taken apart.",
+            error.NeedsTracks => "There is no room for so many new tracks.",
+            error.OldSystem => "WATERSHED needs macOS 15 or later.",
+            error.NoNetwork => "The network that WATERSHED needs is not in its folder.",
+            error.OtherNetwork => "WATERSHED does not understand the network in this folder.",
+            error.NetworkFailed => "The network has failed, so the clip stays as it is.",
+            error.BrokenResult => "The network did not understand this sound, so the clip stays as it is.",
+            error.EarlierVersion => "This is an earlier version of the song. RESTORE makes it the song again, and a clip can be copied out of it.",
+            error.ClipGone => "The clip that was taken apart is not here any more.",
+            error.ClipChanged => "This clip plays something else by now. Take it apart once more.",
+            error.NoTrackThere => "There are not enough tracks below this one.",
+            error.TimelineFull => "The timeline has no room for that.",
+            error.EmptyScene => "This scene has no clips.",
+            error.TooManyMarks => "There is no room for another mark.",
+            error.Gone => "This clip is not there any more.",
+            error.OnlyInGrid => "On the timeline, REC records takes: one each time around, while LOOP is on.",
+            error.NothingToRecord => "Nothing here records. Choose a MIDI track or an audio track, or press ● on some audio tracks.",
+            error.PunchIsOver => "The song is behind the end of PUNCH already. Go before it, or switch LOOP on.",
             else => Project.explain(e),
         };
     };
@@ -492,21 +544,27 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
 /// The state after a gesture can be returned to.
 pub fn mark(ui: *Ui, s: *Session) void {
     // Once the export is out of sight, the keys are about the grid again.
-    if (ui.focus == .bounce and !ui.exporting() or ui.focus == .versions and !Timeline.inSight(ui)) ui.focus = .clip;
+    if (ui.focus == .bounce and !ui.exporting() or ui.focus == .versions and !Past.inSight(ui)) ui.focus = .clip;
     if (ui.focus == .lane and !Automation.inSight(ui, s) or ui.focus == .takes and !takes.inSight(ui, s)) ui.focus = .clip;
+    // The editor is about the page that is in sight.
+    if (ui.view == .grid and s.time.front) s.show(s.open);
+    if (ui.view == .timeline and !s.time.front) Session.Timeline.choose(s, s.open.strip);
+    if (ui.focus == .clip and s.time.front) ui.focus = .timeline;
+    if (ui.focus == .timeline and !s.time.front) ui.focus = .clip;
     s.remote.prune(s);
     s.prune();
     // Cables decide which lanes are heard.
     s.arm();
-    // What is written in one go comes back in one go.
-    if (!s.hands.writing()) s.history.mark(s) catch |e| ui.say(e);
+    // What is written or recorded in one go comes back in one go.
+    if (!s.hands.writing() and !s.trail.on()) s.history.mark(s) catch |e| ui.say(e);
 }
 /// Opens a track, or the master.
 pub fn select(ui: *Ui, s: *Session, i: usize) void {
     ui.master = i == s.strips.items.len;
     ui.device_x = 0;
-    if (!ui.master) s.show(.{ .strip = i, .scene = s.open.scene });
+    if (!ui.master) s.pick(i);
     if (ui.view == .grid) grid.reveal(ui, s);
+    if (ui.view == .timeline) Timeline.reveal(ui, s, i, ui.timeline.range.from, ui.timeline.range.from);
 }
 /// Shows a module wherever it can be seen.
 pub fn show(ui: *Ui, s: *Session, id: u32) void {
@@ -530,13 +588,15 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     // Notes come and go with every second click.
     const even = clicks % 2 == 0;
     switch (h.action) {
-        .play => s.toggle(),
+        .play => ui.playOrStop(s),
         .record => ui.say(s.record()),
         .tempo => if (s.engine.follow.load(.monotonic)) {
             ui.status = "The clock from outside decides about the tempo. EXT ends that.";
         } else ui.turn(.tempo, (@as(f32, @floatFromInt(s.engine.tempo.load(.monotonic))) - slowest) / (fastest - slowest), x, y, 180),
         .tap => s.tap(@as(f64, @floatFromInt(Midi.now())) / Midi.second()),
         .follow => ui.follow(s),
+        .click => ui.turn(.click, loudness(s.time.click.level), x, y, 120),
+        .count => ui.nextCount(s),
         .lane => {
             s.nextLane();
             notes.center(ui, s);
@@ -548,7 +608,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.low = true;
             ui.tab = t;
             if (t == .bounce) ui.focus = .bounce;
-            if (t == .versions) Timeline.open(ui);
+            if (t == .versions) Past.open(ui);
         },
         .show_browser => ui.side = !ui.side,
         .show_detail => ui.low = !ui.low,
@@ -595,7 +655,8 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .export_folder => ui.wants = .exports,
         .reveal => ui.wants = .reveal,
-        .version => |p| Timeline.press(ui, s, p, twice),
+        .version => |p| Past.press(ui, s, p, twice),
+        .timeline => |p| Timeline.press(ui, s, p, x, y, twice),
 
         .search => ui.typing = .search,
         .forget => {
@@ -705,7 +766,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (twice) ui.dial(s, m.shareAt(0, @floatFromInt(m.about.params[0].initial)));
         },
 
-        .new_clip, .open_sound => ui.fill(s, s.open),
+        .new_clip, .open_sound => ui.begin(s),
         .copy => ui.say(s.copyClip()),
         .delete => s.removeClip(),
         .voice => |i| s.toggleLane(i),
@@ -818,8 +879,9 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .hear_all => {
             ui.focus = .takes;
             Session.Takes.listen(s, null);
-            if (s.where() == null) ui.say(s.press(s.open));
+            if (s.where() == null) ui.start(s);
         },
+        .apart => |what| Streams.press(ui, s, what),
     }
 }
 /// More takes of the open sound clip, one each time around, until this is asked
@@ -847,9 +909,37 @@ pub fn arm(ui: *Ui, s: *Session, i: usize) void {
     ui.say(error.NoSource);
 }
 /// The whole row begins with the next bar.
-pub fn fire(_: *Ui, s: *Session, scene: usize) void {
-    s.show(.{ .strip = s.open.strip, .scene = scene });
+pub fn fire(ui: *Ui, s: *Session, scene: usize) void {
+    if (ui.view == .grid) s.show(.{ .strip = s.open.strip, .scene = scene });
     s.launchScene(scene);
+}
+/// Play and Stop. If the grid has every track, but somebody looks at the timeline
+/// and lets the song begin, the timeline is meant.
+pub fn playOrStop(ui: *Ui, s: *Session) void {
+    if (ui.view == .timeline and Session.Timeline.returns(s)) s.backAll();
+    s.toggle();
+}
+/// What is open plays: a clip of the grid from the next bar on, or the timeline from
+/// there.
+pub fn start(ui: *Ui, s: *Session) void {
+    if (s.time.front) Timeline.play(ui, s) else ui.say(s.press(s.open));
+}
+pub fn toggleClick(ui: *Ui, s: *Session) void {
+    Session.Timeline.toggleClick(s);
+    ui.status = if (s.time.click.on) "The metronome is on. No recording and no export has it. Drag it up or down to make it louder or softer." else "";
+}
+pub fn nextCount(ui: *Ui, s: *Session) void {
+    Session.Timeline.nextCount(s);
+    ui.status = switch (s.time.click.bars) {
+        0 => "REC lets the song begin at once.",
+        1 => "REC counts one bar before the song begins. PLAY does not count.",
+        else => "REC counts two bars before the song begins. PLAY does not count.",
+    };
+}
+/// Where the level of the metronome is on its way.
+fn loudness(level: i8) f32 {
+    const ends = Session.Timeline.Click.levels;
+    return @as(f32, @floatFromInt(level - ends[0])) / (ends[1] - ends[0]);
 }
 /// The song follows the clock of another device, or it goes its own way again.
 pub fn follow(ui: *Ui, s: *Session) void {
@@ -918,6 +1008,14 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
                     (if (b.high) &l.high else &l.low).* = k.value;
                 },
                 .start => Automation.setStart(ui, s, k.value),
+                .click => {
+                    // A click that trembles is still one.
+                    k.held = k.held or @abs(k.value - loudness(s.time.click.level)) * way > 3;
+                    if (!k.held) return;
+                    const ends = Session.Timeline.Click.levels;
+                    Session.Timeline.setClick(s, @intFromFloat(@round(ends[0] + k.value * (ends[1] - ends[0]))));
+                    ui.status = style.print(&ui.timeline.words, "The metronome is at {d} dB.{s}", .{ s.time.click.level, if (s.time.click.on) "" else " A click switches it on." });
+                },
             }
         },
         .carry => |*c| {
@@ -925,6 +1023,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             if (c.moved) {
                 c.x = x;
                 c.y = y;
+                ui.leaf(s, x, y);
             }
         },
         .cable => |*c| {
@@ -953,10 +1052,30 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .notes => notes.move(ui, s, x, y),
         .curve => editor.move(ui, s, x, y),
         .takes => takes.move(ui, s, x, y),
+        .timeline => {
+            Timeline.move(ui, s, x, y);
+            const g = ui.drag.timeline;
+            // It can also go to the grid.
+            const h = ui.over(x, y) orelse return;
+            if (g.how != .move or !g.moved or y >= top_h or h.action != .view or h.action.view != .grid) return;
+            ui.drag = .{ .carry = .{ .what = .{ .block = g.id }, .x = x, .y = y, .moved = true } };
+            ui.leaf(s, x, y);
+        },
         .stick => stick.move(ui, s, x, y),
         .piano => notes.press(ui, s, y),
         .slip => |d| clip.slip(s, d.from - @as(i64, @intFromFloat(@as(f64, @floatFromInt(x - d.x)) * clip.framesPer(ui, s) * @as(f64, if (s.sound() != null and s.sound().?.reverse) -1 else 1)))),
     }
+}
+/// Whatever the mouse carries over the name of a page turns to it.
+pub fn leaf(ui: *Ui, s: *Session, x: i32, y: i32) void {
+    const h = ui.over(x, y) orelse return;
+    if (h.action != .view or h.action.view == ui.view) return;
+    const was = ui.drag;
+    const to = h.action.view;
+    // Clips have no place in the rack, and tracks stay in order.
+    if (to == .rack and was.carry.what != .pick) return;
+    ui.visit(s, to);
+    ui.drag = was;
 }
 pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
     ui.unhand(s);
@@ -976,8 +1095,11 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .notes => |g| notes.drop(ui, s, g.how),
         .curve => |g| editor.drop(ui, s, &g),
         .takes => |g| takes.drop(s, &g),
+        .timeline => |g| Timeline.drop(ui, s, &g),
         .piano => notes.letGo(ui, s),
-        .knob => |k| if (k.what == .offset) if (ui.midi) |m| m.save(),
+        .knob => |k| if (k.what == .click) {
+            if (!k.held) ui.toggleClick(s);
+        } else if (k.what == .offset) if (ui.midi) |m| m.save(),
         else => {},
     }
     ui.mark(s);
@@ -1024,10 +1146,10 @@ pub fn unroll(ui: *Ui, s: *Session, on: bool) void {
     if (ui.view == .grid) grid.reveal(ui, s);
 }
 
-const Cargo = enum { file, synth, instrument, device, effect, part, clip, track };
+pub const Cargo = enum { file, synth, instrument, device, effect, part, clip, track };
 fn cargoOf(s: *const Session, what: Carried) Cargo {
     const item: Session.Item = switch (what) {
-        .cell => return .clip,
+        .cell, .block => return .clip,
         .track => return .track,
         .pick => |p| switch (p) {
             .file => return .file,
@@ -1060,7 +1182,7 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
         // A finished file may only have slipped a little.
         if (carries or ui.tab == .bounce or ui.tab == .versions) return null;
         const i = devices.strip(ui, s);
-        if (ui.tab == .clip) return if (cargo == .file and !ui.master and s.strip().sort() == .audio) .{ .to = .{ .cell = s.open }, .at = clip.roll(ui, s) } else ui.onto(s, cargo, i);
+        if (ui.tab == .clip) return if (cargo == .file and !ui.master and s.strip().sort() == .audio) .{ .to = if (s.time.front) .{ .lane = .{ .strip = i, .tick = ui.timeline.range.from } } else .{ .cell = s.open }, .at = clip.roll(ui, s) } else ui.onto(s, cargo, i);
         const role: Session.Item.Role = switch (cargo) {
             .effect => .effect,
             .device => .device,
@@ -1071,6 +1193,7 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
         return .{ .to = .{ .chain = .{ .strip = i, .before = g.before } }, .at = .{ .x = g.x, .y = a.detail.y + 28, .w = 3, .h = a.detail.h - 34 }, .fits = role == .effect or plays(s, i) };
     }
     if (!a.main.has(x, y)) return null;
+    if (ui.view == .timeline) return Timeline.aim(ui, s, what, cargo, x, y);
     if (ui.view == .rack) {
         if (carries) return null;
         const g = rack.gap(ui, s, x, y);
@@ -1080,7 +1203,10 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
         .fresh, .add_track => if (!carries and what != .module) return .{ .to = .fresh, .at = grid.free(ui, s), .fits = cargo != .part },
         .cell, .launch => |spot| {
             const sort = s.strips.items[spot.strip].sort();
-            if (cargo == .clip) return .{ .to = .{ .cell = spot }, .at = grid.cellAt(ui, s, spot), .fits = s.at(spot) == null and sort == s.strips.items[what.cell.strip].sort() };
+            if (cargo == .clip) {
+                const from = if (what == .cell) what.cell.strip else s.trackBy(what.block) orelse return null;
+                return .{ .to = .{ .cell = spot }, .at = grid.cellAt(ui, s, spot), .fits = s.at(spot) == null and sort == s.strips.items[from].sort() };
+            }
             if (cargo == .file and sort == .audio) return .{ .to = .{ .cell = spot }, .at = grid.cellAt(ui, s, spot) };
         },
         .slot => |q| if (cargo == .effect and !(what == .module and what.module == q.id)) {
@@ -1107,7 +1233,7 @@ fn plays(s: *const Session, i: usize) bool {
     return i < s.strips.items.len and s.strips.items[i].sort() == .midi;
 }
 /// The end of a track, or the place of its instrument.
-fn onto(ui: *Ui, s: *const Session, cargo: Cargo, i: usize) Goal {
+pub fn onto(ui: *Ui, s: *const Session, cargo: Cargo, i: usize) Goal {
     const fits = switch (cargo) {
         .effect => true,
         .file => i < s.strips.items.len and s.strips.items[i].sort() != .back,
@@ -1137,9 +1263,22 @@ fn deliver(ui: *Ui, s: *Session, what: Carried, to: Target) !void {
             .file => |f| try ui.receive(s, &.{f.path}, to),
             .item => |item| try ui.give(s, item, to),
         },
-        .cell => |from| if (to == .cell) {
+        .cell => |from| {
             const c = s.at(from) orelse return;
+            if (to == .lane) return Timeline.add(ui, s, c, to.lane);
+            if (to != .cell) return;
             if (ui.twin) try s.putClip(to.cell, c) else try s.moveClip(from, to.cell);
+        },
+        // The grid gets a copy of it.
+        .block => |id| switch (to) {
+            .cell => |spot| if (s.at(spot) == null) {
+                const i = s.trackBy(id) orelse return;
+                const x = try s.copyOf(Session.Timeline.inside(s, id).?, i);
+                defer s.forget(x);
+                try s.paste(spot, x);
+            },
+            .lane => |w| try Timeline.carry(ui, s, id, w),
+            else => {},
         },
         .track => |from| if (to == .track) s.moveStrip(from, to.track),
         .module => |id| switch (to) {
@@ -1184,7 +1323,7 @@ fn give(ui: *Ui, s: *Session, item: Session.Item, to: Target) !void {
             ui.show(s, m.id);
         },
         .cell => |spot| try ui.give(s, item, .{ .chain = .{ .strip = spot.strip } }),
-        .sampler, .track => {},
+        .sampler, .track, .lane => {},
     }
 }
 /// A double click puts something on the open track.
@@ -1232,11 +1371,24 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
             ui.focus = .clip;
             ui.tab = .clip;
         },
+        // One behind the other, for that is how the timeline goes.
+        .lane => |w| {
+            if (w.strip) |i| if (s.strips.items[i].sort() != .audio) return error.NeedsAudio;
+            var all: [Drum.pads]*Session.Slot = undefined;
+            var n: usize = 0;
+            defer for (all[0..n]) |c| s.discard(c);
+            for (paths[0..@min(paths.len, all.len)]) |path| {
+                all[n] = try s.wrap(try Sound.open(s.engine.alloc, path));
+                n += 1;
+            }
+            try Timeline.receive(ui, s, all[0..n], w);
+        },
         .chain => |c| {
             if (c.strip >= s.strips.items.len) return error.NoClips;
             switch (s.strips.items[c.strip].sort()) {
                 .back => return error.NoClips,
                 .audio => {
+                    if (s.time.front) return ui.receive(s, paths, .{ .lane = .{ .strip = c.strip, .tick = ui.timeline.range.from } });
                     const clips = &s.strips.items[c.strip].clips;
                     const from = if (c.strip == s.open.strip) s.open.scene else 0;
                     const scene = for (0..Session.scenes) |k| {
@@ -1255,6 +1407,7 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
             }
         },
         .fresh => {
+            if (s.time.front) return ui.receive(s, paths, .{ .lane = .{ .strip = null, .tick = ui.timeline.range.from } });
             const i = try s.addTrack(.audio);
             errdefer s.removeStrip(i) catch {};
             try ui.receive(s, paths, .{ .cell = .{ .strip = i, .scene = s.open.scene } });
@@ -1331,7 +1484,9 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     }
     if (ui.browser.plugins.tick()) changed = true;
     if (Exports.tick(ui, s)) changed = true;
-    if (Timeline.tick(ui, s)) changed = true;
+    if (Streams.tick(ui, s)) changed = true;
+    if (Past.tick(ui, s)) changed = true;
+    if (Timeline.pulse(ui, s)) changed = true;
     if (Recorder.follow(s)) {
         changed = true;
         ui.mark(s);
@@ -1366,6 +1521,10 @@ fn listen(ui: *Ui, s: *Session, path: []const u8) void {
     if (!ui.browser.hear) return;
     s.engine.preview.give(Sound.begin(s.engine.alloc, path, 30) catch |e| return ui.say(e));
 }
+/// Something new where the mark is, or in the open place.
+fn begin(ui: *Ui, s: *Session) void {
+    if (s.time.front) Timeline.new(ui, s) else ui.fill(s, s.open);
+}
 /// An empty place gets what its track plays.
 fn fill(ui: *Ui, s: *Session, spot: Session.Spot) void {
     switch (s.strips.items[spot.strip].sort()) {
@@ -1388,29 +1547,41 @@ fn removeTrack(ui: *Ui, s: *Session, i: usize) !void {
     ui.master = false;
     grid.scroll(ui, s, 0, 0);
 }
-/// Turns to the grid or to the rack, which opens at the open track.
-fn visit(ui: *Ui, s: *Session, to: View) void {
+/// Turns to another page. The rack opens at the open track.
+pub fn visit(ui: *Ui, s: *Session, to: View) void {
     if (ui.view == to) return;
-    ui.view = to;
     ui.empty(s);
-    if (to == .rack) {
-        rack.home(ui, s);
-        if (ui.focus == .device) rack.reveal(ui, s, ui.focus.device);
-    } else grid.reveal(ui, s);
+    ui.view = to;
+    if (to != .rack) ui.page = to;
+    switch (to) {
+        .rack => {
+            rack.home(ui, s);
+            if (ui.focus == .device) rack.reveal(ui, s, ui.focus.device);
+        },
+        .grid => {
+            if (s.time.front) Timeline.leave(ui, s);
+            grid.reveal(ui, s);
+        },
+        .timeline => Timeline.enter(ui, s),
+    }
 }
 
 pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     const a = ui.areas();
     // Drawing brings back what went too far.
     if (a.side.has(x, y)) (if (ui.map.on) &ui.map.under else &ui.browser.top).* += dy else if (a.main.has(x, y)) {
-        if (ui.view == .rack) rack.scroll(ui, s, dx, dy) else grid.wheel(ui, s, x, y, dx, dy);
+        switch (ui.view) {
+            .rack => rack.scroll(ui, s, dx, dy),
+            .grid => grid.wheel(ui, s, x, y, dx, dy),
+            .timeline => Timeline.wheel(ui, s, x, dx, dy),
+        }
     } else if (a.detail.has(x, y)) {
         switch (ui.tab) {
             .clip => if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
             .devices => devices.scroll(ui, s, if (@abs(dx) > @abs(dy)) dx else dy),
             .midi => ui.ports.under += dy,
             .bounce => ui.exports.under += dy,
-            .versions => Timeline.scroll(ui, x, dy),
+            .versions => Past.scroll(ui, x, dy),
         }
     }
     // What the mouse holds comes along.
@@ -1418,12 +1589,15 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         .notes => |g| notes.move(ui, s, g.to_x, g.to_y),
         .curve => |g| editor.move(ui, s, g.to_x, g.to_y),
         .takes => |g| takes.move(ui, s, g.to_x, g.to_y),
+        .timeline => |g| if (g.how != .scroll and g.how != .tall) Timeline.move(ui, s, g.to_x, g.to_y),
         else => {},
     }
 }
 /// Two fingers that move apart, or the wheel with the Command key.
 pub fn zoom(ui: *Ui, s: *const Session, x: i32, y: i32, by: f64) void {
-    if (ui.areas().detail.has(x, y) and ui.tab == .clip) clip.zoom(ui, s, x, by);
+    const a = ui.areas();
+    if (a.detail.has(x, y) and ui.tab == .clip) clip.zoom(ui, s, x, by);
+    if (a.main.has(x, y) and ui.view == .timeline) Timeline.pinch(ui, s, x, by);
 }
 
 /// Ends typing. What was typed counts, unless somebody thought better of it.
@@ -1436,11 +1610,15 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         .track => |i| if (i < s.strips.items.len) {
             s.strips.items[i].name = ui.text;
         },
-        .clip => |spot| if (spot.strip < s.strips.items.len) if (s.at(spot)) |c| {
+        .clip => |id| if (s.benchBy(id)) |c| {
             c.name = ui.text;
+            s.changed(id);
+        },
+        .mark => |i| if (i < s.time.marks.items.len) {
+            s.time.marks.items[i].name = ui.text;
         },
         .bounce => s.bounce.name = ui.text,
-        .draft => ui.timeline.draft = ui.text,
+        .draft => ui.past.draft = ui.text,
         .version => if (ui.versions.chosen()) |e| ui.say(ui.versions.rename(e, ui.text)),
     }
 }
@@ -1450,7 +1628,7 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
         '\r', '\t', 3 => {
             const keeps = ui.typing == .draft and ch != '\t';
             ui.finish(s, true);
-            return if (keeps) Timeline.act(ui, s, .keep);
+            return if (keeps) Past.act(ui, s, .keep);
         },
         0x1b => {
             if (ui.typing == .search) ui.browser.search_len = 0;
@@ -1487,18 +1665,20 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     }
     if (ui.keys.on and ui.play(s, ch)) return true;
     if (ui.focus == .takes and takes.key(ui, s, ch, mods.shift)) return true;
-    if (ui.focus == .versions and Timeline.inSight(ui) and Timeline.key(ui, s, ch, mods.shift)) return true;
+    if (ui.focus == .versions and Past.inSight(ui) and Past.key(ui, s, ch, mods.shift)) return true;
+    if (ui.view == .timeline and (ui.focus == .timeline or ui.focus == .clip) and Timeline.key(ui, s, ch, mods)) return true;
     switch (ch) {
         '\t' => ui.perform(s, if (mods.shift) .tab else .page),
         // Backwards, as some systems write it.
         0x19 => ui.perform(s, .tab),
-        '\r', 3 => if (!ui.exporting()) ui.say(s.press(s.open)) else if (ui.exports.job == null or ui.exports.job.?.live()) Exports.press(ui, s) else {
+        '\r', 3 => if (!ui.exporting()) ui.start(s) else if (ui.exports.job == null or ui.exports.job.?.live()) Exports.press(ui, s) else {
             ui.status = "Esc or CANCEL ends the export.";
         },
-        ' ' => s.toggle(),
+        ' ' => ui.playOrStop(s),
         'r', 'R' => if (mods.shift and s.strip().sort() == .audio) ui.recordTakes(s) else ui.say(s.record()),
         'n', 'N' => s.newSeed(),
         'm', 'M' => ui.perform(s, .keyboard),
+        'c', 'C' => if (mods.shift) ui.nextCount(s) else ui.perform(s, .click),
         'a', 'A' => ui.perform(s, .automation),
         '[', ']' => {
             const by: i32 = if (ch == '[') -1 else 1;
@@ -1522,7 +1702,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
             notes.none(s);
             if (ui.focus == .lane) return ui.closed(s);
             if (ui.focus == .takes) takes.leave(ui, s);
-            if (ui.focus == .notes) ui.focus = .clip;
+            if (ui.focus == .notes) ui.focus = .clip else if (ui.focus == .timeline) Timeline.none(ui, s);
         },
         0xf700, 0xf701 => ui.arrow(s, 0, if (ch == 0xf700) -1 else 1, mods.shift),
         0xf702, 0xf703 => ui.arrow(s, if (ch == 0xf702) -1 else 1, 0, mods.shift),
@@ -1582,8 +1762,9 @@ fn play(ui: *Ui, s: *Session, ch: u16) bool {
     }
     return true;
 }
-/// Goes to another place of the grid.
+/// Goes to another place of the grid, or to another track or clip of the timeline.
 pub fn step(ui: *Ui, s: *Session, right: i32, below: i32) void {
+    if (s.time.front) return Timeline.walkTo(ui, s, right, below);
     ui.master = false;
     ui.focus = .clip;
     const n: i32 = @intCast(s.strips.items.len);
@@ -1601,37 +1782,49 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
 }
 fn perform(ui: *Ui, s: *Session, what: Command) void {
     const alloc = s.engine.alloc;
+    // With the timeline in front, a clip is a part of it.
+    if (s.time.front and !ui.map.on and (ui.focus == .timeline or ui.focus == .clip) and Timeline.command(ui, s, what)) return;
     switch (what) {
         .undo, .redo => {
             ui.empty(s);
             const done = (if (what == .undo) s.history.undo(s) else s.history.redo(s)) catch |e| return ui.say(e);
             // Before the first change of an earlier version there is the song.
-            if (!done and what == .undo and ui.versions.waiting != null) return Timeline.back(ui, s);
+            if (!done and what == .undo and ui.versions.waiting != null) return Past.back(ui, s);
             if (!done) ui.status = if (what == .undo) "There is nothing to undo." else "There is nothing to redo.";
             if (ui.focus == .device and s.patch.find(ui.focus.device) == null) ui.focus = .track;
         },
         .cut, .copy => switch (ui.focus) {
             .notes => if (notes.copy(ui, s)) {
-                ui.shelve(s, null);
+                ui.shelve(s, .none);
                 ui.auto.shelf_count = 0;
                 if (what == .cut) notes.erase(s);
             },
             .lane => if (Automation.copy(ui, s)) {
-                ui.shelve(s, null);
+                ui.shelve(s, .none);
                 if (what == .cut) editor.wipe(ui, s);
             },
-            .clip, .takes => if (s.at(s.open) != null) {
+            .clip, .takes => if (s.opened()) |c| {
                 if (what == .cut and ui.focus == .takes) {
-                    ui.status = "Delete takes the chosen take away. To cut the whole clip, click it in the grid first.";
+                    ui.status = "Delete takes the chosen take away. To cut the whole clip, click it above first.";
                     return;
                 }
-                ui.shelve(s, s.copy(s.open) catch |e| return ui.say(e));
+                ui.shelve(s, .{ .clip = s.copyOf(c, s.open.strip) catch |e| return ui.say(e) });
                 if (what == .cut) s.removeClip();
             },
-            .track, .device, .bounce, .versions => ui.say(error.NoClipboard),
+            .track, .device, .bounce, .versions, .timeline => ui.say(error.NoClipboard),
         },
-        .paste => if (ui.shelf) |c| {
-            ui.say(s.paste(s.open, c));
+        .paste => if (ui.shelf != .none) {
+            if (s.time.front) {
+                ui.focus = .timeline;
+                _ = Timeline.command(ui, s, .paste);
+                return;
+            }
+            // Of a part of the timeline, the grid takes the first clip.
+            ui.say(switch (ui.shelf) {
+                .none => unreachable,
+                .clip => |c| s.paste(s.open, c),
+                .part => |x| ui.lift(s, x),
+            });
             ui.master = false;
             ui.focus = .clip;
         } else if (ui.auto.shelf_count > 0) {
@@ -1654,7 +1847,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             .clip, .takes => ui.say(s.copyClip()),
             .track => if (ui.master) ui.say(error.NoCopy) else ui.say(Project.copyTrack(alloc, s, s.open.strip)),
             .device => |id| ui.say(ui.copyDevice(s, id)),
-            .bounce, .versions, .lane => ui.say(error.NoCopy),
+            .bounce, .versions, .lane, .timeline => ui.say(error.NoCopy),
         },
         .delete => if (ui.map.on) {
             // Nothing on the screen goes by accident.
@@ -1669,22 +1862,22 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
                 ui.say(s.removeModule(id));
                 ui.focus = .track;
             },
-            .bounce => {},
-            .versions => Timeline.press(ui, s, .trash, false),
+            .bounce, .timeline => {},
+            .versions => Past.press(ui, s, .trash, false),
         },
         .rename => if (ui.exporting()) {
             ui.typing = .bounce;
             ui.text = s.bounce.name;
         } else if (ui.focus == .versions) {
-            Timeline.press(ui, s, .rename, false);
-        } else if ((ui.focus == .clip or ui.focus == .notes or ui.focus == .lane or ui.focus == .takes) and s.at(s.open) != null) {
-            ui.typing = .{ .clip = s.open };
-            ui.text = s.at(s.open).?.name;
+            Past.press(ui, s, .rename, false);
+        } else if ((ui.focus == .clip or ui.focus == .notes or ui.focus == .lane or ui.focus == .takes) and s.opened() != null) {
+            ui.typing = .{ .clip = s.opened().?.id() };
+            ui.text = s.opened().?.name;
         } else if (!ui.master) {
             ui.typing = .{ .track = s.open.strip };
             ui.text = s.strip().name;
         },
-        .new_clip => ui.fill(s, s.open),
+        .new_clip => ui.begin(s),
         .midi_track => ui.addTrack(s, .midi),
         .audio_track => ui.addTrack(s, .audio),
         .return_track => ui.addTrack(s, .back),
@@ -1695,7 +1888,21 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             if (ui.map.on) Map.flip(ui);
             ui.typing = .search;
         },
-        .page => ui.visit(s, if (ui.view == .rack) .grid else .rack),
+        .page => ui.visit(s, if (ui.view == .rack) ui.page else if (ui.view == .grid) .timeline else .grid),
+        .rack => ui.visit(s, if (ui.view == .rack) ui.page else .rack),
+        .split => if (ui.focus == .takes) ui.say(Session.Takes.do(s, .split)) else {
+            ui.status = "Clips are cut on the timeline. Click into one there, below its title.";
+        },
+        .loop_it => Timeline.loopIt(ui, s),
+        .write => Timeline.write(ui, s),
+        .add_scene => ui.say(Timeline.addScene(ui, s, s.open.scene)),
+        .to_timeline => {
+            for (0..s.strips.items.len) |i| {
+                if (s.astray(i)) break;
+            } else ui.status = "The timeline has all of its tracks already.";
+            s.backAll();
+        },
+        .add_mark => Timeline.press(ui, s, .add_mark, 0, 0, false),
         .tab => {
             ui.low = true;
             ui.tab = if (ui.tab == .clip) .devices else .clip;
@@ -1716,13 +1923,14 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             Map.flip(ui);
         },
         .follow => ui.follow(s),
+        .click => ui.toggleClick(s),
         .automation => {
             const on = !Automation.inSight(ui, s);
             ui.low = true;
             ui.tab = .clip;
             ui.master = false;
             ui.automate(s, on);
-            if (on and s.at(s.open) == null) ui.status = "Open a clip first. What is automated belongs to it.";
+            if (on and s.opened() == null) ui.status = "Open a clip first. What is automated belongs to it.";
         },
         .regain => {
             if (!Hands.stubborn(s)) ui.status = "The clips move all of their knobs already.";
@@ -1730,19 +1938,33 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         },
         .takes => ui.recordTakes(s),
         .flatten => ui.say(Session.Takes.do(s, .flatten)),
+        .apart => Streams.press(ui, s, .all),
+        .apart_voice => Streams.press(ui, s, .voice),
+        .network => ui.wants = .network,
         .bounce => {
             ui.low = true;
             ui.tab = .bounce;
             ui.focus = .bounce;
         },
-        .versions => if (Timeline.inSight(ui)) {
+        .versions => if (Past.inSight(ui)) {
             ui.tab = .clip;
-        } else Timeline.open(ui),
+        } else Past.open(ui),
         .keep_version => {
-            Timeline.open(ui);
-            Timeline.press(ui, s, .title, false);
+            Past.open(ui);
+            Past.press(ui, s, .title, false);
         },
     }
+}
+/// The first clip of a part of the timeline goes to the open place of the grid.
+fn lift(_: *Ui, s: *Session, x: *const Session.Timeline.Scrap) !void {
+    var first = &x.items[0];
+    for (x.items) |*y| if (y.track == first.track and y.at < first.at) {
+        first = y;
+    };
+    const y = &x.sheets[first.sheet];
+    const c = try s.aimed(&y.leaf.slot, &y.from, s.open.strip);
+    defer s.discard(c);
+    try s.putClip(s.open, c);
 }
 /// The same effect or MIDI device once more, right behind it.
 fn copyDevice(ui: *Ui, s: *Session, id: u32) !void {
@@ -1768,13 +1990,18 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (!g.ensure()) return;
     ui.count = 0;
     ui.window = null;
-    ui.beats = (s.engine.where() orelse 0) / 960;
+    // Whatever waits for the song blinks with the bars that are counted before it.
+    ui.beats = (s.engine.where() orelse @as(f64, @floatFromInt(Session.Timeline.counted(s) orelse 0))) / 960;
     g.rect(0, 0, g.w, g.h, style.back);
-    if (ui.view == .rack) rack.draw(ui, s) else grid.draw(ui, s);
+    switch (ui.view) {
+        .grid => grid.draw(ui, s),
+        .timeline => Timeline.draw(ui, s),
+        .rack => rack.draw(ui, s),
+    }
     if (ui.side and !ui.map.on) Browser.draw(ui);
     if (ui.low) ui.drawDetail(s);
     ui.drawTop(s);
-    if (ui.versions.waiting != null) Timeline.banner(ui, .{ .x = 0, .y = top_h, .w = g.w, .h = banner_h });
+    if (ui.versions.waiting != null) Past.banner(ui, .{ .x = 0, .y = top_h, .w = g.w, .h = banner_h });
     ui.drawFoot(s);
     // Its list cannot be mapped itself, so it comes after the blue.
     if (ui.map.on) {
@@ -1787,34 +2014,65 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     var buf: [96]u8 = undefined;
     const playing = s.engine.playing.load(.monotonic);
-    ui.button(8, 9, 78, if (playing) "■ STOP" else "▶ PLAY", style.teal, playing, .play);
-    ui.button(92, 9, 66, "● REC", style.red, s.recording(), .record);
-    const at: u64 = @intFromFloat(ui.beats);
-    g.text(.value, 172, 14, if (s.engine.where() != null) style.bright else style.dim, style.print(&buf, "{d}.{d}", .{ at / 4 + 1, at % 4 + 1 }));
+    ui.button(8, 9, 60, if (playing) "■ STOP" else "▶ PLAY", style.teal, playing, .play);
+    ui.button(72, 9, 50, "● REC", style.red, s.recording(), .record);
+    // While it waits for the song, only its frame is red.
+    ui.button(126, 9, 48, if (s.chronicle.state == .waits) "READY" else "WRITE", style.red, s.chronicle.state == .writes or s.chronicle.state == .ends, .{ .timeline = .write });
+    // Where the song is on the timeline. While bars are counted, how many are left.
+    const counted = Session.Timeline.counted(s);
+    const at = @divFloor(counted orelse Session.Timeline.place(s), 960);
+    const left = if (counted != null) @divFloor(s.time.start, Track.bar) - @divFloor(at, 4) else 0;
+    g.text(.value, 184, 14, if (counted != null) style.red else if (s.engine.where() != null) style.bright else style.dim, if (left > 0) style.print(&buf, "-{d}.{d}", .{ left, @mod(at, 4) + 1 }) else style.print(&buf, "{d}.{d}", .{ @divFloor(at, 4) + 1, @mod(at, 4) + 1 }));
     const follows = s.engine.follow.load(.monotonic);
-    ui.button(226, 9, 40, "EXT", style.cv, follows, .follow);
+    ui.button(236, 9, 32, "EXT", style.cv, follows, .follow);
     // Ticks come in, whether the song follows them or not.
-    if (ui.ports.clock.left > 0) Ports.dot(g, 261, 14, true, if (follows) style.back else style.cv);
+    if (ui.ports.clock.left > 0) Ports.dot(g, 264, 14, true, if (follows) style.back else style.cv);
     const measured: f32 = @bitCast(s.engine.measured.load(.monotonic));
     const tempo: f32 = @floatCast(s.engine.speed());
-    g.knob(290, 22, true, 0, std.math.clamp((tempo - slowest) / (fastest - slowest), 0, 1), style.edge, if (follows) style.dim else style.bright);
-    if (!follows) g.text(.body, 310, 15, style.bright, style.print(&buf, "{d} BPM", .{s.engine.tempo.load(.monotonic)})) else if (measured > 0) g.text(.body, 310, 15, style.cv, style.print(&buf, "{d:.1}", .{tempo})) else g.text(.body, 310, 15, style.dim, "NO CLOCK");
-    ui.hit(272, 4, 92, 36, .tempo);
-    ui.button(368, 9, 44, "TAP", if (follows) style.edge else style.dim, false, .tap);
+    g.knob(286, 22, true, 0, std.math.clamp((tempo - slowest) / (fastest - slowest), 0, 1), style.edge, if (follows) style.dim else style.bright);
+    if (!follows) g.text(.body, 304, 15, style.bright, style.print(&buf, "{d} BPM", .{s.engine.tempo.load(.monotonic)})) else if (measured > 0) g.text(.body, 304, 15, style.cv, style.print(&buf, "{d:.1}", .{tempo})) else g.text(.body, 304, 15, style.dim, "NO CLOCK");
+    ui.hit(270, 4, 86, 36, .tempo);
+    ui.button(358, 9, 32, "TAP", if (follows) style.edge else style.dim, false, .tap);
+    ui.drawClick(s, 394, 9);
     // Sounds and returns take no notes.
     const lane: ?usize = if (s.strip().sort() == .midi) s.lane() else null;
     var upper: [16]u8 = undefined;
-    ui.button(422, 9, 138, style.print(&buf, "KEYS → {s}", .{if (lane) |l| std.ascii.upperString(&upper, chrono.Pattern.names[l]) else "NO TRACK"}), if (lane) |l| style.lanes[l] else style.dim, false, .lane);
-    ui.drawPiano(566, 9);
+    ui.button(443, 9, 90, style.print(&buf, "KEYS → {s}", .{if (lane) |l| std.ascii.upperString(&upper, chrono.Pattern.names[l]) else "NONE"}), if (lane) |l| style.lanes[l] else style.dim, false, .lane);
+    ui.drawPiano(537, 9);
     const shown = ui.low and ui.tab == .midi;
-    ui.button(618, 9, 70, "MIDI ", if (ui.midi == null) style.edge else style.dim, shown, .midi);
-    for (std.enums.values(Midi.Side), [_]i32{ 17, 27 }) |side, y| Ports.dot(g, 679, y, Ports.lit(ui, side), if (shown) style.back else style.teal);
-    ui.button(694, 9, 56, "MAP", style.audio, ui.map.on, .map);
-    // Somebody has turned what a clip would move.
-    if (ui.map.on or Hands.stubborn(s)) ui.button(758, 9, 74, "RESUME", style.cv, false, .regain);
-    ui.button(g.w - 144, 9, 66, "GRID", style.bright, ui.view == .grid, .{ .view = .grid });
-    ui.button(g.w - 74, 9, 66, "RACK", style.bright, ui.view == .rack, .{ .view = .rack });
+    ui.button(589, 9, 56, "MIDI ", if (ui.midi == null) style.edge else style.dim, shown, .midi);
+    for (std.enums.values(Midi.Side), [_]i32{ 17, 27 }) |side, y| Ports.dot(g, 637, y, Ports.lit(ui, side), if (shown) style.back else style.teal);
+    ui.button(649, 9, 36, "MAP", style.audio, ui.map.on, .map);
+    // Somebody has turned what a clip would move, or the grid has tracks for which
+    // there is something on the timeline.
+    if (ui.map.on or Hands.stubborn(s)) ui.button(691, 9, 62, "RESUME", style.cv, false, .regain);
+    const astray = for (0..s.strips.items.len) |i| {
+        if (if (ui.view == .timeline) Timeline.away(s, i) else s.astray(i)) break true;
+    } else false;
+    if (ui.map.on or astray) ui.button(757, 9, 54, "← BACK", style.cv, astray, .{ .timeline = .back_all });
+    for ([_][]const u8{ "GRID", "TIMELINE", "RACK" }, [_]i32{ 178, 130, 52 }, [_]i32{ 44, 74, 44 }, std.enums.values(View)) |label, x, w, v| ui.button(g.w - x, 9, w, label, style.bright, ui.view == v, .{ .view = v });
     g.rect(0, top_h - 1, g.w, 1, style.edge);
+}
+/// A metronome, whose rod goes along with the song, and the bars that it counts.
+fn drawClick(ui: *Ui, s: *const Session, x: i32, y: i32) void {
+    const g = &ui.screen;
+    const c = &s.time.click;
+    const ink: u32 = if (c.on) style.back else style.dim;
+    g.rect(x, y, 26, 26, if (c.on) style.teal else style.panel);
+    g.frame(x, y, 26, 26, if (c.on) style.teal else style.dim);
+    // In device pixels: the body, its foot, and the rod, which is at one side with every
+    // beat.
+    const left: f32 = @floatFromInt(x * 2);
+    const top: f32 = @floatFromInt(y * 2);
+    const now: ?f64 = if (Session.Timeline.counted(s)) |at| @floatFromInt(at) else s.engine.place();
+    const lean: f32 = if (now) |at| @floatCast(@cos(at / 960 * std.math.pi)) else 0.6;
+    const corners = [_][2]f32{ .{ 14, 42 }, .{ 21, 11 }, .{ 31, 11 }, .{ 38, 42 }, .{ 14, 42 } };
+    for (corners[0..4], corners[1..]) |a, b| g.line(left + a[0], top + a[1], left + b[0], top + b[1], 2.5, ink);
+    g.line(left + 17, top + 32, left + 35, top + 32, 2, ink);
+    const tip = [2]f32{ left + 26 + 15 * lean, top + 33 - 25 * @sqrt(1 - 0.36 * lean * lean) };
+    g.line(left + 26, top + 32, tip[0], tip[1], 2.5, if (now != null and !c.on) style.bright else ink);
+    ui.hit(x, y, 26, 26, .click);
+    ui.button(x + 27, y, 16, &.{'0' + c.bars}, if (c.bars > 0) style.red else style.dim, false, .count);
 }
 /// A few piano keys, lit while the computer's keys play notes.
 fn drawPiano(ui: *Ui, x: i32, y: i32) void {
@@ -1837,7 +2095,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .devices => devices.draw(ui, s),
         .midi => Ports.draw(ui),
         .bounce => Exports.draw(ui, s),
-        .versions => Timeline.draw(ui, s),
+        .versions => Past.draw(ui, s),
     }
     g.rect(d.x, d.y, d.w, 25, style.panel);
     g.rect(d.x, d.y, d.w, 1, style.edge);
@@ -1848,7 +2106,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     const master = ui.master and ui.tab == .devices;
     const track = if (master) "Master" else s.title(s.open.strip, &buf);
     const says = switch (ui.tab) {
-        .clip => if (s.at(s.open)) |c| style.print(&more, "{s} · {d} · {s}", .{ track, s.open.scene + 1, grid.clipName(c, &name) }) else style.print(&more, "{s} · {d}", .{ track, s.open.scene + 1 }),
+        .clip => if (s.time.front) Timeline.titleOf(s, track, &more) else if (s.at(s.open)) |c| style.print(&more, "{s} · {d} · {s}", .{ track, s.open.scene + 1, grid.clipName(c, &name) }) else style.print(&more, "{s} · {d}", .{ track, s.open.scene + 1 }),
         .devices => track,
         .midi, .bounce, .versions => "",
     };
@@ -1876,8 +2134,14 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         g.text(.small, right, f.y + 3, if (ui.exports.job.?.live()) style.red else style.audio, x);
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .tab = .bounce });
     }
+    if (Streams.brief(ui, &little)) |x| {
+        const w = Screen.measure(.small, x, 0);
+        right -= w + 18;
+        g.text(.small, right, f.y + 3, style.audio, x);
+        ui.hit(right - 6, f.y, w + 12, f.h, .{ .apart = .show });
+    }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Timeline.inSight(ui)) Timeline.hint(ui) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         const st = &n.clip.settings;
         break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });
@@ -1908,12 +2172,14 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
         .module => |id| if (s.patch.find(id)) |m| m.title() else "",
         .track => |i| if (i < s.strips.items.len) s.title(i, &buf) else "",
         .cell => |spot| if (s.at(spot)) |x| grid.clipName(x, small_buf[0..32]) else "",
+        .block => |id| if (Session.Timeline.inside(s, id)) |x| grid.clipName(x, small_buf[0..32]) else "",
     };
     const color = switch (c.what) {
         .pick => |p| Browser.colorOf(p),
         .module => |id| if (s.patch.find(id)) |m| style.colorFor(m) else style.dim,
         .track => |i| grid.colorAt(s, @min(i, s.strips.items.len)),
         .cell => |spot| grid.colorAt(s, spot.strip),
+        .block => |id| grid.colorAt(s, s.trackBy(id) orelse s.strips.items.len),
     };
     const says = style.fit(name, 26);
     const w = Screen.measure(.body, says, 0) + 20;
@@ -1924,11 +2190,13 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
 
 test {
     _ = @import("ui/tests.zig");
+    _ = @import("ui/timeline_tests.zig");
     _ = @import("ui/map_tests.zig");
     _ = @import("ui/wheels_tests.zig");
     _ = @import("ui/automation_tests.zig");
     _ = @import("ui/files.zig");
     _ = @import("ui/bounce_tests.zig");
+    _ = @import("ui/apart_tests.zig");
     _ = @import("ui/versions_tests.zig");
     _ = @import("ui/stick_tests.zig");
     _ = @import("ui/takes_tests.zig");

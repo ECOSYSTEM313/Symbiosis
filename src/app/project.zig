@@ -11,14 +11,19 @@ const Tape = Module.Tape;
 const Plugin = Module.Plugin;
 const Sound = @import("sound.zig");
 const Remote = Session.Remote;
+const Timeline = Session.Timeline;
 const Options = @import("options.zig");
 const Drum = @import("../rack/drum.zig");
 const Own = @import("drums").Wolf16.Own;
 pub const extension = "symbiosis";
 /// Audio tracks and returns came with the second one, the jacks and curves of
-/// the wheels with the third, the lanes of the knobs with the fourth, and the
-/// takes of a sound clip with the fifth.
-const version = 5;
+/// the wheels with the third, the lanes of the knobs with the fourth, the takes of
+/// a sound clip with the fifth, and the timeline with the sixth. A song that has
+/// nothing on it is written as before, for whoever has an older program.
+const version = 6;
+const plain = 5;
+/// No file has more blocks than this.
+const most_blocks = 4 * Timeline.most;
 /// Enough for a sample of full length in every module.
 const max_size = 320 * 1024 * 1024;
 /// The end of the name of the folder where the earlier versions of a project are.
@@ -41,6 +46,7 @@ pub const File = struct {
     /// called then.
     @"export": []const Setting = &.{},
     export_name: []const u8 = "",
+    timeline: ?Road = null,
     pub const Setting = struct { name: []const u8, value: i32 };
     pub const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, off: bool = false, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null, sample: ?Sample = null };
     /// What stands on the pad of a drum rack.
@@ -69,11 +75,22 @@ pub const File = struct {
             return e;
         }
     };
-    pub const Column = struct { module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", made: ?[]const u8 = null, launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip };
+    pub const Column = struct { module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", made: ?[]const u8 = null, launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip, line: ?Laid = null, away: bool = false };
+    /// What a track has on the timeline. The clips have no scene there, and blocks
+    /// that have one in common show the same until somebody changes one of them.
+    pub const Laid = struct { clips: []const Clip, blocks: []const Block };
+    /// Ticks: where it begins, how long it is, and how much of its clip is left out
+    /// before that. `away` tells that the track is silent all the same.
+    pub const Block = struct { clip: u32, at: i64, long: i64, from: i64 = 0 };
+    /// Where the timeline begins, what is played round and round, and the names of
+    /// some places. With `punch`, only what is played inside of the loop is written.
+    /// And the metronome: whether it is on, the bars it counts, and its level.
+    pub const Road = struct { start: i64 = 0, loop: [2]i64, looping: bool = false, punch: bool = false, marks: []const Mark = &.{}, click: bool = false, count: u8 = 0, click_level: i8 = 0 };
+    pub const Mark = struct { at: i64, name: []const u8 = "" };
     /// The MIDI device that plays a track, or all of them, on one channel or on all.
     pub const From = struct { device: ?[]const u8 = null, always: bool = true, channel: u32 = 0 };
     pub const Clip = struct {
-        scene: u32,
+        scene: u32 = 0,
         name: []const u8 = "",
         steps: u16,
         /// On a MIDI track.
@@ -122,7 +139,23 @@ pub const File = struct {
         tempo: u32 = 12000,
     };
     /// A sound file, and where the clip begins in it.
-    pub const Take = struct { path: []const u8, from: u32 = 0, tempo: u32 = 12000, number: u32 = 1, muted: bool = false, liked: bool = false };
+    pub const Take = struct { path: []const u8, from: u32 = 0, tempo: u32 = 12000, number: u32 = 1, muted: bool = false, liked: bool = false, part: ?Part = null };
+    /// The file that this one was taken out of, the frame of that where it begins,
+    /// and what it is: the voice, the bass, the drums or the rest.
+    pub const Part = struct {
+        of: []const u8,
+        at: u32 = 0,
+        what: []const u8,
+        fn from(y: *const Tape.Sound) ?Part {
+            const o = y.origin orelse return null;
+            return .{ .of = o.sound.path, .at = o.from, .what = @tagName(o.stream) };
+        }
+        fn same(a: ?Part, b: ?Part) bool {
+            const p = a orelse return b == null;
+            const q = b orelse return false;
+            return p.at == q.at and std.mem.eql(u8, p.of, q.of) and std.mem.eql(u8, p.what, q.what);
+        }
+    };
 };
 
 /// How much of a project is written: all of it, or a sketch that only tells
@@ -273,22 +306,48 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
         // What comes from elsewhere goes to both.
         try s.patch.connect(ids.get(c.from) orelse s.patch.find(c.from).?, c.output, y, c.input);
     }
+    try s.follow(k, i);
     to.name = from.name;
     to.made = from.made;
     to.keys = from.keys;
     to.source = from.source;
     to.mode = from.mode;
+    // They move the knobs of the copy.
+    const rename = struct {
+        fn f(x: *const Session, map: *const @TypeOf(ids), c: *Session.Slot) void {
+            var it = map.iterator();
+            while (it.next()) |y| {
+                c.curves().rename(y.key_ptr.*, y.value_ptr.*.id);
+                if (y.value_ptr.*.kind == .drums) for (0..Drum.pads) |pad| if (x.patch.onPad(y.key_ptr.*, @intCast(pad))) |m| c.curves().rename(m.id, x.patch.onPad(y.value_ptr.*.id, @intCast(pad)).?.id);
+            }
+        }
+    }.f;
     for (from.clips, 0..) |entry, scene| if (entry) |x| if (!x.recording()) {
         const c = try s.twin(x);
         to.clips[scene] = c;
-        // They move the knobs of the copy.
-        var it = ids.iterator();
-        while (it.next()) |y| {
-            c.curves().rename(y.key_ptr.*, y.value_ptr.*.id);
-            if (y.value_ptr.*.kind == .drums) for (0..Drum.pads) |pad| if (s.patch.onPad(y.key_ptr.*, @intCast(pad))) |m| c.curves().rename(m.id, s.patch.onPad(y.value_ptr.*.id, @intCast(pad)).?.id);
-        }
+        rename(s, &ids, c);
     };
-    s.show(s.open);
+    // The blocks of the copy share what those of the original do.
+    var leaves = try Timeline.leavesOf(a, from.line.items);
+    const new_leaves = try a.alloc(*Timeline.Leaf, leaves.count());
+    var n: usize = 0;
+    defer for (new_leaves[0..n]) |l| l.release();
+    for (new_leaves, leaves.keys()) |*l, x| {
+        const c = try s.twin(&x.slot);
+        defer s.discard(c);
+        rename(s, &ids, c);
+        l.* = try .create(alloc, c);
+        n += 1;
+    }
+    try to.line.ensureTotalCapacity(alloc, from.line.items.len);
+    for (from.line.items) |b| {
+        var y = b;
+        y.id = Timeline.number(s);
+        y.leaf = new_leaves[leaves.getIndex(b.leaf).?].hold();
+        to.line.appendAssumeCapacity(y);
+    }
+    Timeline.settle(s, k);
+    s.attend();
     s.balance();
     try s.engine.publish(&s.patch);
 }
@@ -321,7 +380,7 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
     const id = switch (l.to) {
         .setting => |t| t.id,
         .clip => |t| t.id,
-        .power, .stop, .arm, .mode => |t| t,
+        .power, .stop, .arm, .home, .mode => |t| t,
         else => 0,
     };
     if (id != 0) {
@@ -333,7 +392,7 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
     switch (l.to) {
         .clip => |t| x.index = t.scene,
         inline .scene, .lane, .use => |i| x.index = i,
-        inline .takes, .version => |deed| x.setting = @tagName(deed),
+        inline .takes, .version, .time, .apart => |deed| x.setting = @tagName(deed),
         .handle => |h| x.setting = @tagName(h),
         .option => |i| x.setting = @tagName(@as(Options.Id, @fromBackingInt(@intCast(i)))),
         else => {},
@@ -355,9 +414,9 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
         .scene => .{ .scene = std.math.cast(u8, x.index) orelse return null },
         .lane => .{ .lane = std.math.cast(u2, x.index) orelse return null },
         .use => .{ .use = std.math.cast(u16, x.index) orelse return null },
-        inline .takes, .handle, .version => |t| @unionInit(Remote.Target, @tagName(t), std.meta.stringToEnum(@FieldType(Remote.Target, @tagName(t)), x.setting) orelse return null),
+        inline .takes, .handle, .version, .time, .apart => |t| @unionInit(Remote.Target, @tagName(t), std.meta.stringToEnum(@FieldType(Remote.Target, @tagName(t)), x.setting) orelse return null),
         .option => .{ .option = @backingInt(std.meta.stringToEnum(Options.Id, x.setting) orelse return null) },
-        inline .power, .stop, .arm, .mode => |t| @unionInit(Remote.Target, @tagName(t), id),
+        inline .power, .stop, .arm, .home, .mode => |t| @unionInit(Remote.Target, @tagName(t), id),
         inline else => |t| @unionInit(Remote.Target, @tagName(t), {}),
     };
     if (Remote.sortOf(s, to) == null or s.remote.find(to) != null) return null;
@@ -366,10 +425,10 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
 
 /// The caller frees the text.
 pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
-    return compose(alloc, s, .whole);
+    return compose(alloc, s, .whole, Timeline.place(s));
 }
 pub fn sketch(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
-    return compose(alloc, s, .sketch);
+    return compose(alloc, s, .sketch, Timeline.place(s));
 }
 /// The same number means the same song, whatever is selected and played.
 pub fn essence(alloc: std.mem.Allocator, s: *const Session) !u64 {
@@ -377,10 +436,10 @@ pub fn essence(alloc: std.mem.Allocator, s: *const Session) !u64 {
     defer alloc.free(text);
     return std.hash.Wyhash.hash(0, text);
 }
-fn compose(alloc: std.mem.Allocator, s: *const Session, extent: Extent) ![]u8 {
+fn compose(alloc: std.mem.Allocator, s: *const Session, extent: Extent, here: i64) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
-    return textOf(alloc, arena.allocator(), &try gather(arena.allocator(), s), extent);
+    return textOf(alloc, arena.allocator(), &try gather(arena.allocator(), s, here), extent);
 }
 /// A project as it was at one moment, which any thread can write. The main thread
 /// only has to copy it, and the slow part comes later.
@@ -392,7 +451,7 @@ pub const Draft = struct {
     pub fn init(alloc: std.mem.Allocator, s: *const Session) !Draft {
         var scrap = std.heap.ArenaAllocator.init(s.engine.alloc);
         defer scrap.deinit();
-        const now = try gather(scrap.allocator(), s);
+        const now = try gather(scrap.allocator(), s, Timeline.place(s));
         var d = Draft{ .arena = .init(alloc), .file = undefined };
         errdefer d.arena.deinit();
         d.file = try copied(d.arena.allocator(), now);
@@ -470,60 +529,41 @@ fn textOf(alloc: std.mem.Allocator, a: std.mem.Allocator, raw: *const File, exte
         for (tracks) |*t| {
             t.launched = null;
             t.keys = null;
+            t.away = false;
         }
         f.tracks = tracks;
+        if (f.timeline) |*t| {
+            t.start = 0;
+            t.click = false;
+            t.count = 0;
+            t.click_level = 0;
+        }
         f.keys = 0;
         f.open = .{ 0, 0 };
     }
     return std.json.Stringify.valueAlloc(alloc, f, .{});
 }
 /// The project as it will be in the file, but with samples and the states of
-/// plug-ins as they are. It belongs to the arena `a` and to the session.
-fn gather(a: std.mem.Allocator, s: *const Session) !File {
+/// plug-ins as they are. It belongs to the arena `a` and to the session. `here` is
+/// how far a performance has come that is still going on.
+fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     const modules = try a.alloc(File.Entry, s.places.items.len);
     for (modules, s.places.items) |*e, p| e.* = try entryOf(a, s, p);
     const cables = try a.alloc([4]u32, s.patch.cables.items.len);
     for (cables, s.patch.cables.items) |*x, c| x.* = .{ c.from, c.output, c.to, c.input };
     const tracks = try a.alloc(File.Column, s.strips.items.len);
-    for (tracks, s.strips.items) |*x, strip| {
+    var laid = s.time.marks.items.len > 0;
+    for (tracks, s.strips.items, 0..) |*x, strip, i| {
         var clips: std.ArrayList(File.Clip) = .empty;
         for (strip.clips, 0..) |entry, scene| {
             const slot = entry orelse continue;
             if (slot.recording()) continue;
-            var e = File.Clip{ .scene = @intCast(scene), .name = slot.name.text(), .steps = @intCast(slot.steps()), .knobs = try lanesOf(a, s, slot.curves()) };
-            switch (slot.body) {
-                .notes => |*own| {
-                    const c = &own.clip;
-                    const notes = try a.alloc([5]u32, c.count);
-                    for (notes, c.notes()) |*y, n| y.* = .{ n.start, n.length, n.lane, n.pitch, n.velocity };
-                    e.style = @tagName(own.style);
-                    e.seed = own.seed;
-                    e.part = @tagName(own.part);
-                    e.takes = own.takes;
-                    e.sequencer = c.sequencer;
-                    e.silent = c.silent;
-                    e.notes = notes;
-                    var wheels: std.ArrayList(File.Wheel) = .empty;
-                    var i: usize = 0;
-                    while (c.curves.from(i)) |curve| : (i += curve.len) {
-                        const w = curve[0].wheel;
-                        if (w.knob) break;
-                        try wheels.append(a, .{ .lane = w.lane, .number = w.number(), .key = w.key(), .corners = try cornersOf(a, curve) });
-                    }
-                    e.wheels = wheels.items;
-                },
-                .sound => |*c| {
-                    const comp = &c.comp;
-                    const all = try a.alloc(File.Take, comp.count);
-                    for (all, comp.takes[0..comp.count]) |*y, *t| y.* = .{ .path = if (t.sound) |z| z.path else "", .from = t.from, .tempo = t.tempo, .number = t.number, .muted = t.muted, .liked = t.liked };
-                    const parts = try a.alloc([2]u32, comp.cuts);
-                    for (parts, comp.parts[0..comp.cuts]) |*y, p| y.* = .{ p.at, if (p.take < comp.count) comp.takes[p.take].number else 0 };
-                    e.sound = .{ .warp = @tagName(c.warp), .gain = c.gain, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop, .fade = comp.fade, .last = comp.last, .takes = all, .parts = parts };
-                },
-            }
+            var e = try clipOf(a, s, slot);
+            e.scene = @intCast(scene);
             try clips.append(a, e);
         }
-        x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items };
+        x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away };
+        laid = laid or x.line != null;
         if (strip.sort() != .midi) continue;
         x.keys = strip.keys;
         const from = &strip.source;
@@ -533,8 +573,10 @@ fn gather(a: std.mem.Allocator, s: *const Session) !File {
     for (s.remote.links.items) |*l| if (try controlOf(a, s, l)) |x| try links.append(a, x);
     const choices = try a.alloc(File.Setting, std.enums.values(Options.Id).len);
     for (choices, std.enums.values(Options.Id)) |*x, id| x.* = .{ .name = @tagName(id), .value = s.bounce.get(id) };
+    const marks = try a.alloc(File.Mark, s.time.marks.items.len);
+    for (marks, s.time.marks.items) |*x, *m| x.* = .{ .at = m.at, .name = try a.dupe(u8, m.name.text()) };
     return .{
-        .symbiosis = version,
+        .symbiosis = if (laid) version else plain,
         .tempo = s.engine.tempo.load(.monotonic),
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -546,7 +588,55 @@ fn gather(a: std.mem.Allocator, s: *const Session) !File {
         .remote = links.items,
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
+        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level },
     };
+}
+/// A clip as it is written.
+fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !File.Clip {
+    var e = File.Clip{ .name = try a.dupe(u8, slot.name.text()), .steps = @intCast(slot.steps()), .knobs = try lanesOf(a, s, slot.lanes()) };
+    switch (slot.body) {
+        .notes => |*own| {
+            const c = &own.clip;
+            const notes = try a.alloc([5]u32, c.count);
+            for (notes, c.notes()) |*y, n| y.* = .{ n.start, n.length, n.lane, n.pitch, n.velocity };
+            e.style = @tagName(own.style);
+            e.seed = own.seed;
+            e.part = @tagName(own.part);
+            e.takes = own.takes;
+            e.sequencer = c.sequencer;
+            e.silent = c.silent;
+            e.notes = notes;
+            var wheels: std.ArrayList(File.Wheel) = .empty;
+            var i: usize = 0;
+            while (c.curves.from(i)) |curve| : (i += curve.len) {
+                const w = curve[0].wheel;
+                if (w.knob) break;
+                try wheels.append(a, .{ .lane = w.lane, .number = w.number(), .key = w.key(), .corners = try cornersOf(a, curve) });
+            }
+            e.wheels = wheels.items;
+        },
+        .sound => |*c| {
+            const comp = &c.comp;
+            const all = try a.alloc(File.Take, comp.count);
+            for (all, comp.takes[0..comp.count]) |*y, *t| y.* = .{ .path = if (t.sound) |z| z.path else "", .from = t.from, .tempo = t.tempo, .number = t.number, .muted = t.muted, .liked = t.liked, .part = if (t.sound) |z| .from(z) else null };
+            const parts = try a.alloc([2]u32, comp.cuts);
+            for (parts, comp.parts[0..comp.cuts]) |*y, p| y.* = .{ p.at, if (p.take < comp.count) comp.takes[p.take].number else 0 };
+            e.sound = .{ .warp = @tagName(c.warp), .gain = c.gain, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop, .fade = comp.fade, .last = comp.last, .takes = all, .parts = parts };
+        },
+    }
+    return e;
+}
+/// What a track has on the timeline, also what has only just been played onto it.
+fn lineOf(a: std.mem.Allocator, s: *const Session, i: usize, here: i64) !?File.Laid {
+    var line = try s.chronicle.kept(s, i, here);
+    defer Timeline.free(s.engine.alloc, &line);
+    if (line.items.len == 0) return null;
+    const leaves = try Timeline.leavesOf(a, line.items);
+    const clips = try a.alloc(File.Clip, leaves.count());
+    for (clips, leaves.keys()) |*x, l| x.* = try clipOf(a, s, &l.slot);
+    const blocks = try a.alloc(File.Block, line.items.len);
+    for (blocks, line.items) |*x, *b| x.* = .{ .clip = @intCast(leaves.getIndex(b.leaf).?), .at = b.at, .long = b.long, .from = b.from };
+    return .{ .clips = clips, .blocks = blocks };
 }
 
 /// A new project from a text, ready to play.
@@ -556,9 +646,11 @@ pub fn read(alloc: std.mem.Allocator, rate: f64, text: []const u8) !*Session {
 /// The same project once more at another rate, for whoever plays it into a file
 /// while this one goes on. It borrows the sounds of the audio tracks.
 pub fn fork(alloc: std.mem.Allocator, s: *const Session, rate: f64) !*Session {
-    const text = try write(alloc, s);
+    // The song goes on in the meantime.
+    const here = Timeline.place(s);
+    const text = try compose(alloc, s, .whole, here);
     defer alloc.free(text);
-    const copy = try parse(alloc, rate, text, .{ .like = s });
+    const copy = try parse(alloc, rate, text, .{ .like = s, .here = here });
     // The clock of a device may be what counts.
     copy.engine.tempo.store(@intFromFloat(@round(std.math.clamp(s.engine.speed(), Session.slowest, Session.fastest))), .monotonic);
     return copy;
@@ -566,22 +658,30 @@ pub fn fork(alloc: std.mem.Allocator, s: *const Session, rate: f64) !*Session {
 pub const Source = struct {
     /// Where the sounds are looked for that have moved.
     folders: []const []const u8 = &.{},
-    /// The project that this is a copy of.
+    /// The project that this is a copy of, and where that was when it was written.
     like: ?*const Session = null,
+    here: i64 = 0,
     /// The same song at another time. They share the sounds that both have, and
     /// what is new in either has a number that the other does not know.
     near: ?*const Session = null,
 };
+/// The other version of the song has it already.
+fn sharedAt(s: *const Session, path: []const u8, part: ?File.Part) ?*Tape.Sound {
+    var all = Session.Walk{ .s = s };
+    while (all.next()) |c| if (c.body == .sound and !c.recording()) {
+        const comp = &c.body.sound.comp;
+        for (comp.takes[0..comp.count]) |*t| {
+            var next = t.sound;
+            while (next) |y| : (next = if (y.origin) |o| o.sound else null) {
+                if (y.frames.len > 0 and std.mem.eql(u8, y.path, path) and File.Part.same(.from(y), part)) return y;
+            }
+        }
+    };
+    return null;
+}
 /// Sounds that have moved are looked for beside the project, by themselves or in
 /// the folder that they were in.
 fn soundAt(alloc: std.mem.Allocator, path: []const u8, source: *const Source) !*Tape.Sound {
-    if (source.near) |s| for (s.strips.items) |*x| for (x.clips) |entry| if (entry) |c| if (c.body == .sound and !c.recording()) {
-        const comp = &c.body.sound.comp;
-        for (comp.takes[0..comp.count]) |*t| if (t.sound) |y| if (y.frames.len > 0 and std.mem.eql(u8, y.path, path)) {
-            y.refs += 1;
-            return y;
-        };
-    };
     if (Sound.open(alloc, path)) |x| return x else |e| if (e == error.OutOfMemory) return e;
     const name = std.fs.path.basename(path);
     const inside = std.fs.path.basename(std.fs.path.dirname(path) orelse "");
@@ -622,7 +722,11 @@ const Shelf = struct {
     source: Source,
     paths: std.StringHashMapUnmanaged(*Tape.Sound) = .empty,
     lent: std.AutoHashMapUnmanaged(*Tape.Sound, *Tape.Sound) = .empty,
+    /// What was taken out of other sounds.
+    parts: std.ArrayList(*Tape.Sound) = .empty,
     fn deinit(x: *Shelf) void {
+        for (x.parts.items) |y| y.release();
+        x.parts.deinit(x.alloc);
         var a = x.paths.valueIterator();
         while (a.next()) |y| y.*.release();
         x.paths.deinit(x.alloc);
@@ -631,16 +735,40 @@ const Shelf = struct {
         x.lent.deinit(x.alloc);
     }
     /// Whoever gets it lets go of it. `like` is where a copy of a project gets it.
-    fn get(x: *Shelf, path: []const u8, like: ?*Tape.Sound) !*Tape.Sound {
-        const y = if (x.source.like == null) x.paths.get(path) else if (like) |z| x.lent.get(z) else null;
-        const s = y orelse blk: {
-            const new = if (x.source.like == null) try soundAt(x.alloc, path, &x.source) else if (like) |z| try z.lend() else return Tape.Sound.missing(x.alloc, path);
+    fn get(x: *Shelf, t: *const File.Take, like: ?*Tape.Sound) !*Tape.Sound {
+        const s = if (x.source.like == null) (if (t.part) |p| try x.partAt(t.path, p) else try x.wholeAt(t.path)) else if (like) |z| x.lent.get(z) orelse blk: {
+            const new = try z.lend();
             errdefer new.release();
-            if (x.source.like == null) try x.paths.put(x.alloc, path, new) else try x.lent.put(x.alloc, like.?, new);
+            try x.lent.put(x.alloc, z, new);
             break :blk new;
-        };
+        } else return Tape.Sound.missing(x.alloc, t.path);
         s.refs += 1;
         return s;
+    }
+    fn wholeAt(x: *Shelf, path: []const u8) !*Tape.Sound {
+        if (x.paths.get(path)) |y| return y;
+        const new = x.shared(path, null) orelse try soundAt(x.alloc, path, &x.source);
+        errdefer new.release();
+        try x.paths.put(x.alloc, path, new);
+        return new;
+    }
+    fn partAt(x: *Shelf, path: []const u8, part: File.Part) !*Tape.Sound {
+        for (x.parts.items) |y| if (std.mem.eql(u8, y.path, path) and File.Part.same(.from(y), part)) return y;
+        const new = x.shared(path, part) orelse blk: {
+            const origin = Tape.Sound.Origin{ .sound = try x.wholeAt(part.of), .from = part.at, .stream = std.meta.stringToEnum(Tape.Sound.Stream, part.what) orelse return error.NewerVersion };
+            const y = try soundAt(x.alloc, path, &x.source);
+            errdefer y.release();
+            try y.belong(origin);
+            break :blk y;
+        };
+        errdefer new.release();
+        try x.parts.append(x.alloc, new);
+        return new;
+    }
+    fn shared(x: *const Shelf, path: []const u8, part: ?File.Part) ?*Tape.Sound {
+        const y = sharedAt(x.source.near orelse return null, path, part) orelse return null;
+        y.refs += 1;
+        return y;
     }
 };
 /// All takes of a clip, and what is heard of them. A file that is gone leaves its
@@ -654,7 +782,7 @@ fn takeSounds(shelf: *Shelf, w: *const File.Audio, like: ?*const Tape.Comp) !Tap
     for (all, 0..) |*t, i| {
         const number = std.math.cast(u16, t.number) orelse return error.NotAProject;
         if (number <= x.last) return error.NotAProject;
-        const y = try shelf.get(t.path, if (like) |l| l.takes[i].sound else null);
+        const y = try shelf.get(t, if (like) |l| l.takes[i].sound else null);
         x.last = number - 1;
         _ = x.add(.{ .sound = y, .from = if (y.frames.len == 0) t.from else @min(t.from, y.frames.len - 1), .tempo = std.math.clamp(t.tempo, 1000, 99900), .muted = t.muted, .liked = t.liked }) catch unreachable;
     }
@@ -668,6 +796,78 @@ fn takeSounds(shelf: *Shelf, w: *const File.Audio, like: ?*const Tape.Comp) !Tap
         }
     }
     return x;
+}
+/// The clip that a file describes, for a track. It is in no place yet, and whoever
+/// gets it keeps it until `discard`. `like` is the one that it is a copy of.
+fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHashMapUnmanaged(u32, *Module), shelf: *Shelf, like: ?*const Session.Slot) !*Session.Slot {
+    const sort = s.strips.items[i].sort();
+    if (c.sound) |*w| {
+        if (sort != .audio) return error.NotAProject;
+        const x = try s.soundSlot(try takeSounds(shelf, w, if (like) |l| &l.body.sound.comp else null));
+        errdefer s.discard(x);
+        const y = &x.body.sound;
+        y.warp = std.meta.stringToEnum(Tape.Warp, w.warp) orelse return error.NewerVersion;
+        y.gain = std.math.clamp(w.gain, -70, 24);
+        y.transpose = std.math.clamp(w.transpose, -48, 48);
+        y.cents = std.math.clamp(w.cents, -50, 50);
+        y.reverse = w.reverse;
+        y.loop = w.loop;
+        y.steps = std.math.clamp(c.steps, 1, Tape.Clip.max_steps);
+        if (!takeLanes(s, ids, &y.curves, c.knobs)) return error.NotAProject;
+        x.name = .from(c.name);
+        return x;
+    }
+    if (sort != .midi) return error.NotAProject;
+    const style = std.meta.stringToEnum(Session.Style, c.style) orelse return error.NewerVersion;
+    const x = try s.blankSlot(i);
+    errdefer s.discard(x);
+    x.name = .from(c.name);
+    const slot = &x.body.notes;
+    slot.style = style;
+    slot.seed = c.seed;
+    slot.part = std.meta.stringToEnum(Session.Part, c.part) orelse return error.NewerVersion;
+    slot.takes = c.takes;
+    slot.clip.dress(.{ .id = style, .part = slot.part, .alts = slot.takes }, c.seed);
+    slot.clip.sequencer = c.sequencer;
+    slot.clip.silent = c.silent;
+    slot.clip.steps = std.math.clamp(c.steps, 1, Track.Clip.max_steps);
+    for (c.notes) |n| {
+        if (n[2] >= Track.lanes or n[3] > 127 or n[4] > 127 or n[0] >= Track.Clip.max_steps * Track.ticks_per_step) return error.NotAProject;
+        _ = slot.clip.add(.{ .start = n[0], .length = std.math.clamp(n[1], 1, Track.Clip.max_steps * Track.ticks_per_step), .lane = @intCast(n[2]), .pitch = @intCast(n[3]), .velocity = @intCast(@max(1, n[4])) });
+    }
+    for (c.wheels) |w| if (!takeWheel(&slot.clip.curves, &w)) return error.NotAProject;
+    if (!takeLanes(s, ids, &slot.clip.curves, c.knobs)) return error.NotAProject;
+    return x;
+}
+/// What a track has on the timeline. `left` is how many blocks the song may still
+/// have.
+fn takeLine(s: *Session, i: usize, l: *const File.Laid, ids: *const std.AutoHashMapUnmanaged(u32, *Module), shelf: *Shelf, source: *const Source, left: *usize) !void {
+    const alloc = s.engine.alloc;
+    if (l.blocks.len > left.* or l.clips.len > l.blocks.len) return error.NotAProject;
+    left.* -= l.blocks.len;
+    var old = if (source.like) |o| try o.chronicle.kept(o, i, source.here) else Timeline.Line.empty;
+    defer Timeline.free(alloc, &old);
+    var models = try Timeline.leavesOf(alloc, old.items);
+    defer models.deinit(alloc);
+    const leaves = try alloc.alloc(*Timeline.Leaf, l.clips.len);
+    defer alloc.free(leaves);
+    var n: usize = 0;
+    defer for (leaves[0..n]) |x| x.release();
+    for (leaves, l.clips, 0..) |*x, *c, k| {
+        const slot = try clipFrom(s, i, c, ids, shelf, if (source.like != null) &models.keys()[k].slot else null);
+        defer s.discard(slot);
+        x.* = try .create(alloc, slot);
+        n += 1;
+    }
+    const line = &s.strips.items[i].line;
+    try line.ensureTotalCapacity(alloc, l.blocks.len);
+    var last: i64 = 0;
+    for (l.blocks) |*b| {
+        if (b.clip >= leaves.len or b.at < last or b.at > Timeline.longest or b.long < Timeline.shortest or b.long > Timeline.longest - b.at or b.from < 0 or b.from > 1 << 40) return error.NotAProject;
+        last = b.at + b.long;
+        line.appendAssumeCapacity(.{ .id = Timeline.number(s), .at = b.at, .long = b.long, .from = b.from, .leaf = leaves[b.clip].hold() });
+    }
+    Timeline.settle(s, i);
 }
 fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) !*Session {
     const parsed = std.json.parseFromSlice(File, alloc, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
@@ -715,6 +915,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     if (f.tracks.len == 0 or f.tracks.len > Session.max_strips) return error.NotAProject;
     var numbers: u32 = 0;
     var sends: u32 = 0;
+    var left: usize = most_blocks;
     var shelf = Shelf{ .alloc = alloc, .source = source };
     defer shelf.deinit();
     for (f.tracks) |t| {
@@ -736,45 +937,25 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         };
         try s.strips.append(alloc, x);
         const i = s.strips.items.len - 1;
-        for (t.clips) |c| {
+        for (t.clips) |*c| {
             const spot = Session.Spot{ .strip = i, .scene = c.scene };
             if (c.scene >= Session.scenes or s.at(spot) != null) return error.NotAProject;
-            if (c.sound) |*w| {
-                if (x.sort() != .audio) return error.NotAProject;
-                const y = try s.addTakes(spot, try takeSounds(&shelf, w, if (source.like) |l| &l.at(spot).?.body.sound.comp else null));
-                y.warp = std.meta.stringToEnum(Tape.Warp, w.warp) orelse return error.NewerVersion;
-                y.gain = std.math.clamp(w.gain, -70, 24);
-                y.transpose = std.math.clamp(w.transpose, -48, 48);
-                y.cents = std.math.clamp(w.cents, -50, 50);
-                y.reverse = w.reverse;
-                y.loop = w.loop;
-                y.steps = std.math.clamp(c.steps, 1, Tape.Clip.max_steps);
-                if (!takeLanes(s, &ids, &y.curves, c.knobs)) return error.NotAProject;
-                s.at(spot).?.name = .from(c.name);
-                continue;
-            }
-            if (x.sort() != .midi) return error.NotAProject;
-            const style = std.meta.stringToEnum(Session.Style, c.style) orelse return error.NewerVersion;
-            try s.newClip(spot);
-            s.at(spot).?.name = .from(c.name);
-            const slot = &s.at(spot).?.body.notes;
-            slot.style = style;
-            slot.seed = c.seed;
-            slot.part = std.meta.stringToEnum(Session.Part, c.part) orelse return error.NewerVersion;
-            slot.takes = c.takes;
-            slot.clip.dress(.{ .id = style, .part = slot.part, .alts = slot.takes }, c.seed);
-            slot.clip.sequencer = c.sequencer;
-            slot.clip.silent = c.silent;
-            slot.clip.steps = std.math.clamp(c.steps, 1, Track.Clip.max_steps);
-            for (c.notes) |n| {
-                if (n[2] >= Track.lanes or n[3] > 127 or n[4] > 127 or n[0] >= Track.Clip.max_steps * Track.ticks_per_step) return error.NotAProject;
-                _ = slot.clip.add(.{ .start = n[0], .length = std.math.clamp(n[1], 1, Track.Clip.max_steps * Track.ticks_per_step), .lane = @intCast(n[2]), .pitch = @intCast(n[3]), .velocity = @intCast(@max(1, n[4])) });
-            }
-            for (c.wheels) |w| if (!takeWheel(&slot.clip.curves, &w)) return error.NotAProject;
-            if (!takeLanes(s, &ids, &slot.clip.curves, c.knobs)) return error.NotAProject;
+            const slot = try clipFrom(s, i, c, &ids, &shelf, if (source.like) |l| l.at(spot).? else null);
+            s.strips.items[i].clips[c.scene] = slot;
         }
+        if (t.line) |*l| try takeLine(s, i, l, &ids, &shelf, &source, &left);
         const launched = if (t.launched) |l| l < Session.scenes and s.at(.{ .strip = i, .scene = l }) != null else false;
-        if (launched) s.launch(.{ .strip = i, .scene = t.launched.? }) else s.stop(i);
+        if (launched) s.launch(.{ .strip = i, .scene = t.launched.? }) else if (t.away) s.stop(i) else s.back(i);
+    }
+    if (f.timeline) |*t| {
+        s.time.start = std.math.clamp(t.start, 0, Timeline.longest - Timeline.bar);
+        s.time.loop.on = t.looping;
+        s.time.punch = t.punch;
+        s.time.click = .{ .on = t.click, .bars = @min(t.count, Timeline.Click.most), .level = std.math.clamp(t.click_level, Timeline.Click.levels[0], Timeline.Click.levels[1]) };
+        Timeline.repeat(s, t.loop[0], t.loop[1]);
+        for (t.marks) |*m| if (m.at >= 0 and m.at <= Timeline.longest and s.time.marks.items.len < Timeline.most_marks) {
+            _ = try Timeline.mark(s, m.at, .from(m.name));
+        };
     }
     for (s.patch.modules.items) |m| if ((m.kind == .track or m.kind == .tape or m.kind == .channel) and !s.fixed(m.id)) return error.NotAProject;
     for (f.remote) |*x| if (s.remote.links.items.len < Remote.most) if (linkOf(s, &ids, x)) |l| try s.remote.links.append(alloc, l);

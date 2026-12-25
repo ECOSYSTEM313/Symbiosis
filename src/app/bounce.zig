@@ -18,6 +18,7 @@ const Session = @import("session.zig");
 const Project = @import("project.zig");
 const Writer = @import("writer.zig");
 pub const Options = @import("options.zig");
+const Timeline = Session.Timeline;
 const Pair = sig.Pair;
 const Atomic = std.atomic.Value;
 const Bounce = @This();
@@ -29,8 +30,9 @@ pub const State = enum(u8) { waits, plays, writes, done, failed, cancelled };
 pub const Wish = enum(u8) { none, bar, now };
 /// A finished file, and the highest value in it.
 pub const Made = struct { path: []const u8, seconds: f64, peak: f32 };
-/// A row of the grid, or the clips that play already, for so many ticks.
-pub const Part = struct { scene: ?usize, ticks: i64 };
+/// A row of the grid, a part of the timeline from this tick on, or the clips that
+/// play already, for so many ticks.
+pub const Part = struct { scene: ?usize = null, from: ?i64 = null, ticks: i64 };
 /// Where the files go and what they are called.
 pub const Place = struct {
     folder: []const u8,
@@ -130,14 +132,32 @@ pub fn plan(s: *const Session, room: *[Session.scenes]Part, bars: ?u32) ![]const
     var n: usize = 0;
     switch (o.what()) {
         .live => return room[0..0],
-        .clip => if (s.at(s.open)) |c| if (!c.recording()) {
+        .clip => if (s.time.front) {
+            if (Timeline.find(s, s.time.open orelse 0)) |r| {
+                const b = Timeline.at(s, r);
+                room[0] = .{ .from = b.at, .ticks = if (asked > 0) asked else b.long };
+                n = 1;
+            }
+        } else if (s.at(s.open)) |c| if (!c.recording()) {
             room[0] = .{ .scene = s.open.scene, .ticks = if (asked > 0) asked else c.length() };
             n = 1;
         },
-        .playing => for ([_]?usize{ null, s.open.scene }) |scene| if (longest(s, scene)) |ticks| {
+        // The timeline goes to its end if any track is with it.
+        .playing => if (lasts(s, along(s), 0, Timeline.longest)) |ticks| {
+            room[0] = .{ .from = 0, .ticks = if (asked > 0) asked else @max(ticks, if (along(s)) 0 else longest(s, null) orelse 0) };
+            n = 1;
+        } else for ([_]?usize{ null, s.open.scene }) |scene| if (longest(s, scene)) |ticks| {
             room[0] = .{ .scene = scene, .ticks = if (asked > 0) asked else ticks };
             n = 1;
             break;
+        },
+        .timeline => if (lasts(s, true, 0, Timeline.longest)) |ticks| {
+            room[0] = .{ .from = 0, .ticks = if (asked > 0) asked else ticks };
+            n = 1;
+        },
+        .loop => if (lasts(s, true, s.time.loop.from, s.time.loop.to) != null) {
+            room[0] = .{ .from = s.time.loop.from, .ticks = if (asked > 0) asked else s.time.loop.to - s.time.loop.from };
+            n = 1;
         },
         .scenes => {
             const a: usize = @intCast(@min(o.get(.from), o.get(.to)) - 1);
@@ -150,15 +170,36 @@ pub fn plan(s: *const Session, room: *[Session.scenes]Part, bars: ?u32) ![]const
     }
     return if (n == 0) error.NothingToExport else room[0..n];
 }
+/// Whether every track goes with the timeline, whatever the grid has. What plays is
+/// what Play begins with.
+fn along(s: *const Session) bool {
+    return switch (s.bounce.what()) {
+        .timeline, .loop => true,
+        .playing => s.time.front and Timeline.returns(s),
+        else => false,
+    };
+}
 /// The whole bars of the longest clip that is heard.
 fn longest(s: *const Session, scene: ?usize) ?i64 {
     var most: i64 = 0;
-    for (s.strips.items) |*x| {
-        if (x.channel.get(2) + x.channel.get(4) > 0) continue;
+    for (s.strips.items, 0..) |*x, i| {
+        if (x.channel.get(2) + x.channel.get(4) > 0 or s.drowned(i)) continue;
         const c = x.clips[scene orelse x.launched orelse continue] orelse continue;
         if (!c.recording()) most = @max(most, c.length());
     }
     return if (most == 0) null else @divTrunc(most + Track.bar - 1, Track.bar) * Track.bar;
+}
+/// Where the last block of the timeline ends that is heard between two ticks, on all
+/// tracks or only on those that the grid does not have.
+fn lasts(s: *const Session, all: bool, from: i64, to: i64) ?i64 {
+    var last: i64 = 0;
+    for (s.strips.items, 0..) |*x, i| {
+        if (x.channel.get(2) + x.channel.get(4) > 0 or s.drowned(i) or !all and !s.follows(i)) continue;
+        for (x.line.items) |*b| if (b.end() > from and b.at < to) {
+            last = @max(last, b.end());
+        };
+    }
+    return if (last == 0) null else last;
 }
 /// How many seconds the parts take, without what follows the last bar.
 pub fn long(s: *const Session, parts: []const Part) f64 {
@@ -183,13 +224,27 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
     }
     errdefer if (j.copy) |c| c.destroy();
     const from = j.copy orelse s;
+    if (j.copy) |c| {
+        c.time.loop.on = false;
+        Timeline.begin(c, j.parts[0].from orelse 0);
+        if (along(s)) c.backAll();
+    }
     if (what == .clip) {
         from.stopAll();
-        // Whoever wants this clip wants to hear it.
-        for ([_]usize{ 2, 4 }) |k| from.strip().channel.set(k, 0);
+        if (j.parts[0].from != null) from.back(from.open.strip);
+        // Whoever wants this clip wants to hear it, whatever it goes through.
+        const way = from.path(from.open.strip);
+        for (from.strips.items, 0..) |*x, i| if (way >> @intCast(i) & 1 != 0) for ([_]usize{ 2, 4 }) |k| x.channel.set(k, 0);
     }
     const master = j.how.files() != .stems;
-    const count = @intFromBool(master) + if (j.several) from.strips.items.len else 0;
+    var tracks: [Session.max_strips]usize = undefined;
+    var apart: usize = 0;
+    // A track that goes through another one is in the file of that.
+    if (j.several) for (0..from.strips.items.len) |i| if (!from.within(i)) {
+        tracks[apart] = i;
+        apart += 1;
+    };
+    const count = @intFromBool(master) + apart;
     const streams = try a.alloc(Stream, count);
     const taps = try a.alloc(Outlet.Tap, count);
     // A disk may take a moment.
@@ -198,7 +253,7 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
     errdefer alloc.free(j.rings);
     @memset(j.rings, sig.both(0));
     for (streams, taps, 0..) |*x, *t, k| {
-        const i: ?usize = if (!master) k else if (k > 0) k - 1 else null;
+        const i: ?usize = if (!master) tracks[k] else if (k > 0) tracks[k - 1] else null;
         x.* = .{ .name = if (i) |n| try j.stemName(s, n) else j.place.name, .stem = i != null };
         t.* = .{ .channel = if (i) |n| from.strips.items[n].channel else null, .ring = j.rings[k * each ..][0..each] };
     }
@@ -236,8 +291,8 @@ fn stemName(j: *Bounce, s: *const Session, i: usize) ![]const u8 {
     const track = s.called(i, &room);
     const clip: ?*const Session.Slot = switch (j.how.what()) {
         .live => null,
-        .clip => if (i == s.open.strip) s.at(s.open) else null,
-        else => if (j.parts.len > 1) null else if (j.parts[0].scene orelse x.launched) |scene| x.clips[scene] else null,
+        .clip => if (i == s.open.strip) s.opened() else null,
+        else => if (j.parts.len > 1 or along(s)) null else if (j.parts[0].scene orelse x.launched) |scene| x.clips[scene] else null,
     };
     const name = if (clip) |c| (if (c.name.len > 0) c.name.text() else if (c.body == .sound) (if (c.body.sound.comp.first()) |y| y.name.text() else "") else "") else "";
     return clean(a, try std.fmt.allocPrint(a, "{s} {d:0>2} {s}{s}{s}", .{ cut(j.place.name, 100), i + 1, track, if (name.len > 0) " - " else "", name }), 220);
@@ -250,7 +305,7 @@ fn cut(text: []const u8, most: usize) []const u8 {
     return std.mem.trimEnd(u8, text[0..n], " ");
 }
 /// What may stand in the name of a file, and not more than fits.
-fn clean(a: std.mem.Allocator, text: []const u8, most: usize) ![]const u8 {
+pub fn clean(a: std.mem.Allocator, text: []const u8, most: usize) ![]const u8 {
     const all = try a.dupe(u8, cut(std.mem.trim(u8, text, " "), most));
     for (all) |*c| if (c.* == '/' or c.* == ':' or c.* < ' ') {
         c.* = '-';
@@ -652,7 +707,7 @@ fn convert(j: *Bounce, x: *const Stream, total: u64, gain: f32, i: usize) !void 
     try w.finish();
     for (1..10_000) |n| {
         const to = try j.join(j.folder, x.name, n, "", end);
-        if (j.place.over) try dir.rename(path, dir, to, j.io) else dir.renamePreserve(path, dir, to, j.io) catch |e| if (e == error.PathAlreadyExists) continue else return e;
+        if (j.place.over) try dir.rename(path, dir, to, j.io) else Writer.settle(j.io, path, to) catch |e| if (e == error.PathAlreadyExists) continue else return e;
         j.made.appendAssumeCapacity(.{ .path = to, .seconds = @as(f64, @floatFromInt(total)) / j.engine.rate, .peak = x.peak * gain });
         return;
     }
@@ -663,12 +718,16 @@ fn ramp(k: u64, n: u64) f32 {
     if (k >= n) return 1;
     return 0.5 - 0.5 * @cos(std.math.pi * @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(n)));
 }
-/// Where each scene begins, and where the last one ends.
+/// Where each scene begins or a mark of the timeline is, and where the song ends.
 fn places(j: *Bounce, marks: *std.ArrayList(Writer.Mark), total: u64) ![]const Writer.Mark {
     const a = j.arena.allocator();
     var ticks: i64 = 0;
     for (j.parts) |p| {
         if (j.how.what() == .scenes) try marks.append(a, .{ .at = j.frameOf(ticks), .name = try std.fmt.allocPrint(a, "Scene {d}", .{p.scene.? + 1}) });
+        if (p.from) |from| if (j.how.what() != .clip) for (j.copy.?.time.marks.items, 0..) |*m, i| if (m.at >= from and m.at < from + p.ticks) {
+            var number: [8]u8 = undefined;
+            try marks.append(a, .{ .at = j.frameOf(ticks + m.at - from), .name = try a.dupe(u8, Timeline.markName(j.copy.?, i, &number)) });
+        };
         ticks += p.ticks;
     }
     const song = j.frameOf(ticks);

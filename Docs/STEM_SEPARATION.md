@@ -176,6 +176,8 @@ European applications of the same family were still open ([example](https://pate
 | **4. Switches for the parts inside one clip** | One clip instead of four tracks | No clicks; with all parts on, the original file itself plays |
 | **5. Later** | Pieces of the drum kit, guitar and piano, a version tuned to electronic music | Real finished tracks and a blind listening test |
 
+**Step 1 exists since 25 December 2026.** It is called Watershed, and its parts are called *streams* ([how to use it](../README.md#taking-a-sound-apart)). Solo, removing the old track and the export by tracks now follow the cables, so the three problems of section 5 are gone. Very quiet input was a real problem: the network hears little in it. So Watershed first brings every piece to the level of finished music, and the streams back to their own. The rest of section 10 is still open.
+
 The sum of the parts tests the joining and the timing, but not the network: it is exact by design, even if the network fails. Users of Cubase 16 describe parts that sound right together and broken alone ([forum](https://forums.steinberg.net/t/is-the-problem-with-distorted-stems-being-looked-into/1046333)). So each part needs its own check, and a short one can run on every user's Mac before the first job.
 
 Steps 1 and 2 do not depend on each other. If the legal answers take long, step 2 can come out first. Step 4 should wait for the answer about the patents. It is less urgent than it looks, because clips can already automate the mutes of the four tracks. For step 5, a light network with a free licence for guitar and piano is still missing: the one we found takes 1.37 GB ([Mega 53](https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/tag/v1.0.21)).

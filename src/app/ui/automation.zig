@@ -78,7 +78,7 @@ pub fn forget(x: *Automation) void {
 }
 /// The clip that this is about. Nobody can change one that is recorded.
 fn clipOf(s: *const Session) ?*Session.Slot {
-    const c = s.at(s.open) orelse return null;
+    const c = s.opened() orelse return null;
     return if (c.recording()) null else c;
 }
 /// Whether the open clip is shown like this.

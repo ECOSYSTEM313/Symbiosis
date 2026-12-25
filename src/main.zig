@@ -21,7 +21,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|rack] [clip|notes|automation|devices|midi|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack] [clip|notes|automation|devices|midi|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -163,7 +163,7 @@ fn render(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, wo
         }
     }
     if (s.bounce.what() == .live) {
-        std.debug.print("Live records what is played in the window. Here it is what=plays, scenes or clip.\n", .{});
+        std.debug.print("Live records what is played in the window. Here it is what=plays, timeline, loop, scenes or clip.\n", .{});
         return error.UnknownOption;
     }
     if (project == null) {
@@ -197,21 +197,26 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     defer ui.deinit(s);
     var beat: f64 = 0;
     for (how) |x| if (!isProject(x)) {
-        if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "automation")) ui.automate(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.view = v else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
+        if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "automation")) ui.automate(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.visit(s, v) else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
             ui.screen.resize(try std.fmt.parseInt(i32, x[0..k], 10), try std.fmt.parseInt(i32, x[k + 1 ..], 10));
         } else beat = try std.fmt.parseFloat(f64, x);
     };
     if (ui.view == .rack) Ui.rack.home(ui, s);
+    const lined = ui.view == .timeline;
     if (beat > 0) {
-        s.engine.playing.store(true, .release);
+        // As a click on PLAY would do it there, but from the first bar on.
+        if (lined) Session.Timeline.begin(s, 0);
+        ui.playOrStop(s);
         var buf: [256]Pair = undefined;
         while ((s.engine.where() orelse 0) < beat * 960) s.engine.render(&buf);
     }
+    // What plays there on the open track is open below.
+    if (lined) if (Session.Timeline.under(s, s.open.strip, Session.Timeline.place(s))) |b| Session.Timeline.show(s, b.id) catch {};
     if (ui.tab == .versions) {
         // Those beside the project.
         ui.versions.setup(init.io, alloc, "", "");
         try ui.versions.begin(s, project);
-        Ui.Timeline.wait(ui, s);
+        Ui.Past.wait(ui, s);
     }
     ui.draw(s);
     const pixels = std.mem.sliceAsBytes(ui.screen.pixels);
@@ -254,12 +259,19 @@ test {
     _ = @import("app/versions_tests.zig");
     _ = Plugins;
     _ = @import("app/session_tests.zig");
+    _ = @import("app/timeline_tests.zig");
+    _ = @import("app/trail_tests.zig");
     _ = @import("app/recorder_tests.zig");
     _ = @import("app/takes_tests.zig");
+    _ = @import("app/apart_tests.zig");
     _ = @import("app/ears_tests.zig");
     _ = @import("app/scribe_tests.zig");
     _ = @import("app/hands_tests.zig");
     _ = @import("rack/exchange.zig");
+    _ = @import("rack/score.zig");
+    _ = @import("rack/diary.zig");
+    _ = @import("rack/click.zig");
+    _ = @import("rack/click_tests.zig");
     _ = @import("rack/ring.zig");
     _ = @import("rack/sync.zig");
     _ = @import("rack/sync_tests.zig");
@@ -272,6 +284,8 @@ test {
     _ = @import("rack/prophet_tests.zig");
     _ = @import("rack/moog_tests.zig");
     _ = @import("rack/late_tests.zig");
+    _ = @import("rack/timeline_tests.zig");
+    _ = @import("rack/trail_tests.zig");
     _ = @import("rack/ride_tests.zig");
     _ = @import("rack/curves.zig");
     _ = @import("rack/wheel_tests.zig");

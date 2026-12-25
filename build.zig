@@ -28,6 +28,9 @@ pub fn build(b: *std.Build) void {
     for ([_][]const u8{ "elder", "wolf-space" }) |name| fx.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });
     const analog = module(b, "src/analog/root.zig", target, optimize);
     const midi = module(b, "src/midi/root.zig", target, optimize);
+    const watershed = module(b, "src/watershed/root.zig", target, optimize);
+    for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
+    watershed.linkSystemLibrary("objc", .{});
     const app = module(b, "src/main.zig", target, optimize);
     app.addImport("clip", clip);
     app.addImport("grain", grain);
@@ -36,6 +39,7 @@ pub fn build(b: *std.Build) void {
     app.addImport("fx", fx);
     app.addImport("analog", analog);
     app.addImport("midi", midi);
+    app.addImport("watershed", watershed);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
     for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "IOSurface" }) |name| app.linkFramework(name, .{});
     app.linkSystemLibrary("objc", .{});
@@ -86,7 +90,10 @@ pub fn build(b: *std.Build) void {
     share(b, circuits, analog, 4);
     const devices = b.step("test-midi", "Test the MIDI devices");
     share(b, devices, midi, 4);
+    const streams = b.step("test-watershed", "Test what takes a sound apart");
+    share(b, streams, watershed, 6);
     all.dependOn(devices);
+    all.dependOn(streams);
     all.dependOn(effects);
     all.dependOn(circuits);
     all.dependOn(sound);

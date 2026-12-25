@@ -1,400 +1,262 @@
-# Symbiosis Feature Proposals
+# Symbiosis Feature Review and Roadmap
+
+**Reviewed: 25 December 2026**
+
+This review uses the current Symbiosis README and worktree as the product
+baseline, and compares capability areas with Bitwig Studio and Ableton Live
+using their official feature pages. The comparison covers the major production,
+editing, sound-design, performance, plug-in, and interchange workflows; it is
+not a device-by-device inventory of bundled sounds, presets, or third-party
+ecosystems.
+
+## Executive summary
+
+Symbiosis already has a distinctive combination of a clip-launch grid, a
+patchable instrument rack, circuit-model instruments, extensive clip
+automation, audio take comping, project versions, render/stem export, and
+Watershed source separation. Several ideas in earlier versions of this
+roadmap—export, take comping, automation, and project backups—are now present
+and should not be treated as unbuilt headline features.
+
+The clearest remaining gaps, also visible in the current README's limits, are:
+
+1. A linear arrangement and transport that can move between arrangement and
+   clip launching.
+2. Track groups and a richer stem/mix workflow.
+3. Audio warp markers and a tempo map.
+4. Per-note expression (MPE), plus more flexible MIDI routing.
+5. Plug-in crash isolation and multi-output routing.
+6. Audio-to-MIDI, capture-after-playing, and cross-DAW project interchange.
+
+These are opportunity areas, not a feature-count contest. Symbiosis should
+build on what already sets it apart: its rack graph, circuit models,
+deterministic sequencer, project history, and local Watershed processing.
+
+## Current Symbiosis progress
+
+| Area | Current capability | Remaining opportunity |
+| --- | --- | --- |
+| Clip launching | Grid of scenes and clips, row launch, MIDI and audio clips, external MIDI clock following | A timeline arrangement that can record and replay clip-launch performances |
+| Automation | Clip lanes for instrument, effect, plug-in, rack, mixer, send, mute, and MIDI-wheel parameters; Read, Touch, Latch, and Off | Automation independent of a clip; more lanes and event automation in an arrangement |
+| Audio takes | Multiple takes, audition/mute/keep, section comping, fades, flattening, and MIDI controls | Compare/recover comp states and improve take organization |
+| Export | Master, stems, scenes, clips, and live capture; multiple formats, tails, fades, normalization, tags, and command-line rendering | Stem categories and batch workflows; preserve the current signal-path semantics |
+| Project versions | Timed and named versions, look/restore, recovery after an unexpected exit, and copy/paste of selected content | Copy tracks/devices and preserve referenced recordings across old versions |
+| Source separation | Watershed makes voice, drums, bass, and residual streams; local inference after model setup, with output tracks routed through the original track | Broader musical validation, batch processing, stem categories, and easier reruns |
+| Sound and synthesis | Patchable rack, broad effects, drum synths, samplers, and modeled Roland, Korg, Sequential/Oberheim, and Moog circuits | Keep adding focused capabilities only where they improve the workflow, rather than duplicating device catalogs |
+| MIDI | Sequencer, piano roll, MIDI effects, device mapping, sync, clock, and controller feedback | MPE/per-note expression and track-specific output routing |
+| Plug-ins | Audio Units, CLAP, and VST3 with parameter, notes, CV, and sidechain connections | Loaded plug-ins are in-process and only their first output is used; improve fault containment and bus support |
+
+## Feature-domain comparison
+
+The competitor columns summarize advertised capabilities in official product
+materials, not a claim that every feature is available in every edition or
+stable release. See [Research sources](#research-sources) for current-version
+notes.
+
+| Capability area | Symbiosis | Bitwig Studio | Ableton Live | Product implication |
+| --- | --- | --- | --- | --- |
+| Nonlinear clip performance | Clip/scene grid, row launch, MIDI mapping | Clip Launcher integrated with Arranger | Session View integrated with Arrangement | The grid is a solid foundation; add an arrangement without discarding it |
+| Linear arrangement | Not yet available | Arranger timeline and audio comping | Arrangement View, recording Session performances into the timeline, audio/MIDI comping | Highest-impact workflow gap |
+| Audio comping | Audio take lanes and section comping | Comping in Arranger and Clip Launcher | Audio and MIDI take comping | Current audio workflow is competitive; preserve non-destructive takes |
+| Audio timing/editing | Warp modes (Off, Re-pitch, Beats, Tones, Texture), loop, reverse, transpose | Multiple stretching algorithms, clip-level audio editing, onset splitting, aliases | Real-time warping, warp markers, tempo changes, and clip editing | Add visual warp points and project tempo changes before adding more stretch algorithms |
+| Source separation | Watershed separates voice, drums, bass, and rest; processing is local once the model is installed | Official materials advertise integrated stem separation and stem-oriented workflows; 6.2 beta notes describe up to six stems | Live 13 page does not list source separation among its launch highlights | Watershed is a strong feature, but quality validation and stem workflow matter as much as the model |
+| Tracks and mixing | MIDI/audio tracks, returns, mixer, rack routing; no groups | Audio, instrument, hybrid and group tracks; groups can nest | Audio/MIDI tracks, Group tracks, mixer routing | Groups and buses would simplify larger sessions; consider whether hybrid tracks fit the rack model |
+| MIDI editing and generation | Piano roll, deterministic sequencer, scale-aware generators, MIDI effects including chance/random/ratchet | Dynamic notes, per-note data, Operators, note editing and modulation | MIDI transformations/generators, scale-aware tools, Capture MIDI, audio-to-MIDI | Preserve Symbiosis's deterministic generator; add capture-after-playing and audio-to-MIDI where useful |
+| Expression | Pitch bend, modulation, pressure, pedal, and rack CV; MPE currently bends voices together | MPE/CV and per-note pitch, pressure, pan, and other note data | MPE input/editing and MPE-capable instruments | MPE/per-note expression is a high-value gap for modern controllers |
+| Automation and modulation | Clip-based lanes across rack, mixer, plug-ins, and MIDI wheels; rack CV/LFO | Clip and track automation plus an extensive audio-rate modulation system | Automation, MIDI mapping, Max for Live device ecosystem; Live 13 advertises Capture Automation | Add independent automation and reusable modulators; do not rebuild clip automation |
+| Modular sound design | Native cable-based rack and modeled circuits | The Grid for instruments, effects, and note devices; extensive modulators | Racks, macros, and Max for Live in Suite | Symbiosis has a strong native modular identity; improve patch reuse and modulation reach |
+| Plug-in reliability and routing | AU/CLAP/VST3; in-process load; first output only | VST/CLAP crash protection, sidechain, multi-out and 32/64-bit bridging | Plug-in ecosystem; Live 13 advertises ARA 2 | Process isolation, multi-bus routing, and ARA are concrete compatibility opportunities |
+| Hardware synchronization | CoreMIDI clock input/output, remote maps, device feedback, four audio-input channels | MIDI/CV, MIDI Clock, MIDI Timecode, Ableton Link, and broad I/O support | Ableton Link, external hardware, tempo following | Link and MTC are missing; deepen routing only after core reliability |
+| Projects and portability | Project files, collecting sounds, full project versions | Multiple open projects, drag-and-drop between projects, DAWproject interchange | Sets, Packs, and project collection workflows | DAWproject and safe cross-project reuse can lower migration friction |
+| Export | Master/stems, selected scenes/clips, live capture, formats and delivery controls | Multi-track audio export and stem workflows | Audio/video export and Live 13 tempo/time-signature export improvements | Export is already broad; next work should improve stem selection and handoff, not reimplement bounce |
+| Interface and browsing | Browser, grid, rack, clip/editor panels, keyboard shortcuts | Context-aware browser, flexible display profiles, multi-screen and touch support | Contextual browsing; Push hardware workflow | Favor focused browser actions, configurable layouts, and controller access over copying proprietary hardware |
+
+## Proposed features
+
+### 1. Arrangement view with performance capture
+
+Add a linear timeline that coexists with the clip grid. Users should be able
+to place clips, edit their boundaries, set loop and punch ranges, and record
+scene launches into the arrangement. The same transport and rack should serve
+both views.
+
+**MVP:** Timeline playback of clips, move/copy/duplicate, loop range, and
+recording a launched scene sequence into the timeline.
+
+**Why first:** This is the largest workflow gap relative to both competitors
+and makes composition, automation, and export ranges easier to manage.
+
+### 2. Track groups and stem mixer
+
+Add named groups with shared routing, effects, mute/solo, and level controls.
+Add optional stem types (for example voice, drums, bass, and other) so
+Watershed-created tracks can be managed as a coordinated set rather than only
+as independent tracks.
+
+**MVP:** One-level groups with shared mute, solo, level, and group export;
+Watershed outputs can be assigned a stem type automatically.
+
+**Design rule:** A track that routes through a group must be represented once
+in the exported signal path. Group effects and sends must not be double-counted
+in stems.
 
-This document proposes the next features for Symbiosis. The recommendations are
-based on the current clip-grid, rack, MIDI, audio, recording, plug-in, history,
-and device workflows already implemented in the application.
-
-## Current progress
+### 3. Audio warp markers and tempo map
 
-Recent implementation work has completed or substantially advanced several
-items from the original proposal:
+Show audio transients and editable beat/bar anchors in the clip waveform. Add
+tempo-map points and ramps so one project can change tempo without flattening
+clips or losing their source timing.
 
-| Area | Progress |
-| --- | --- |
-| Bounce and stem export | Implemented. The application exports the master and stems, including live export, tails, formats, rates, dither, fades, metadata, and command-line rendering |
-| Automation | Implemented. Clips can automate knobs, faders, sends, mutes, plug-ins, rack modules and MIDI wheels, with drawing, recording and MIDI mapping |
-| Audio takes and comping | Implemented. Audio clips support multiple takes, audible selections, section seams, fades, muting, tidy, flatten and MIDI take controls |
-| Patch and export engine | Improved. Plans, module reintegration and outlet taps now support synchronized stem capture and export without changing the live patch |
-| Analog modules | Expanded. The rack now includes additional Prophet and Oberheim circuits, including SSM oscillators and filters, CEM devices, vector mixing and vector paths |
+**MVP:** Manual warp markers, bar/beat alignment, and stepwise tempo points.
+Add transient detection and smooth ramps after the timing model is stable.
 
-## 1. Arrangement timeline
+### 4. Per-note expression and MPE
 
-**Description:** Add an optional linear arrangement view beneath or alongside
-the clip grid. Clips from the grid become movable blocks on a beat timeline,
-with copy, move, duplicate, split, and repeat operations.
+Extend notes and the event pipeline to carry per-note pitch, pressure,
+timbre, and note identity through MIDI input, piano-roll editing, plug-ins,
+and compatible rack voices.
 
-**Why it fits:** Symbiosis already has deterministic clip timing and a modular
-session model, so an arrangement can be a view over existing clips rather than
-a separate playback engine.
+**MVP:** MPE input with per-note pitch and pressure recorded into a clip and
+played back through compatible instruments; then add timbre mapping and
+per-note editing.
 
-**Requirements:**
-- Per-track or all-track timeline view
-- Scenes or grid clips can be placed at bar and beat positions
-- Loop region, punch, count-in, and pre-roll controls
-- Clip follow actions and return to the grid view
-- Arrangement state included in project saving and undo history
-- Timeline playback must preserve rack audio and MIDI timing
+### 5. Plug-in isolation, multiple buses, and ARA
 
-**MVP:** Bar-grid blocks, clip move/copy/duplicate, timeline loop, and
-solo/mute during playback.
+Move loaded plug-ins into a fault-contained host process, report crashes, and
+allow projects to reopen with the failed plug-in state intact. Discover and
+route supported audio/MIDI buses instead of silently limiting a module to
+its first output. Evaluate ARA 2 support for compatible audio-editing
+plug-ins.
 
-## 2. Bounce and stem export
+**MVP:** Process isolation for one plug-in instance, clear crash recovery,
+and user-selectable input/output buses; ARA is a separate compatibility
+milestone.
 
-**Status: Implemented in the current build, with opportunities for further
-improvement.**
+### 6. Reusable modulation sources
 
-**Description:** Render the master, individual tracks, or the selected
-arrangement range to audio files.
+Complement clip automation and rack CV with reusable modulators that can
+target multiple parameters at audio or control rates. Include per-voice and
+project/track scopes, visualization, smoothing, and modulation depth controls.
 
-**Why it fits:** Symbiosis has mature audio effects and a 32-bit recording
-pipeline, but it does not expose a complete offline export workflow.
+**MVP:** Reusable LFO and envelope-follower sources assignable to rack
+parameters and supported plug-in parameters, with per-voice operation where
+the target supports it.
 
-**Requirements:**
-- WAV, AIFF, FLAC, and M4A where supported by macOS
-- 16, 24, and 32-bit formats with selectable sample rates
-- Real-time or offline render modes
-- Normalize, tail, and fade controls
-- Stem export with file names derived from track and clip names
-- Optional embed of tempo, marker, and loop metadata
-- Export progress and cancellation
+### 7. Capture MIDI and audio-to-MIDI
 
-**Next improvements:** Per-track export presets, batch scene presets,
-project/clip marker round-trip, and louder/darker file-name collision
-handling.
+Provide a retrospective MIDI buffer so a performance can be committed after
+the player stops, plus audio-to-MIDI extraction for rhythmic, monophonic, and
+harmonic material.
 
-## 3. Audio take lanes and comping
+**MVP:** Capture the last played MIDI phrase into the open or a new clip.
+Audio-to-MIDI should follow as a separate project, with confidence display,
+editable results, and explicit local-processing/privacy choices.
 
-**Status: Implemented in the current build.**
+### 8. DAWproject and cross-project reuse
 
-**Description:** Record multiple passes for an audio clip and keep them in
-take lanes. Users can audition takes and create a comp from the best sections.
+Support an open project interchange format for tracks, clips, tempo, notes,
+automation, and supported plug-in state. Provide a clear import report for
+unsupported devices and keep the original file safe. Add cross-project
+copy/paste or drag for tracks, clips, and rack devices.
 
-**Why it fits:** Audio recording is already bar-aligned and quantized. Reusing
-the current recording and sound-clip system allows take lanes to remain
-non-destructive.
+**MVP:** Import/export a documented subset with a round-trip test project and
+non-destructive handling of unsupported modules.
 
-**Requirements:**
-- Automatic take numbering for repeated recordings
-- Take lanes that appear inside a clip
-- Audition, mute, and favorite actions
-- Split and drag boundaries to build a comp
-- Export or flatten the comp to a new sound clip
-- Crossfade control for comp boundaries
-- Recorded takes retained in project bundles
+### 9. Stem separation quality and workflow
 
-**Next improvements:** Pool-level comp history, crossfade-envelope editing,
-take colour labels, and comp versions that can be recalled or compared.
+Watershed is implemented; the next work is not simply to add a second
+separator. Create a repeatable evaluation set across speech, bands, acoustic
+recordings, electronic tracks, quiet sources, and transient-heavy material.
+Track artifact rates and bleed, particularly the known kick/bass confusion.
 
-## 4. Automation lanes
+Then add cancellation/retry/resume, batch processing, stem labels, source
+clip-to-stem navigation, and separated-stem export. Keep inference local and
+make model setup, provenance, and licensing explicit.
 
-**Status: Implemented as clip automation in the current build.**
+**MVP:** Automated quality checks for representative local fixtures and
+batch processing of selected clips with predictable output naming.
 
-**Description:** Add clip and timeline lanes for parameter, mixer, send, and
-MIDI automation with drawable curves.
+### 10. Improve project-version recovery and reuse
 
-**Why it fits:** The piano-roll curve editor and the existing parameter system
-already establish a strong interaction model. Automation should share those
-curve, undo, and MIDI-recording foundations.
+Project versions and crash recovery now exist. Improve them by preserving
+audio assets referenced only by older versions and allowing a user to copy a
+whole track or rack device from a prior version into the current project.
+Show a concise diff for tracks, routing, clips, and plug-in state before
+restoring.
 
-**Requirements:**
-- Reveal automation by device, mixer channel, rack module, or clip
-- Step, ramp, curve, and freehand drawing
-- Snap to bar, beat, or nearest step
-- Parameter-value readout and click-to-set initial value
-- Automation modes: read, touch, latch, and off
-- Preserve automation in project files and arrangement playback
-
-**Next improvements:** Automation independent of a clip, range/lane groups,
-curve preset libraries, and MIDI or keyboard assisted curve editing.
+**MVP:** Version asset retention and copy-track-from-version with a clear
+missing-plug-in report.
 
-## 5. Session snapshots and variation banks
+### 11. Controller and layout profiles
 
-**Description:** Let users capture named snapshots of the entire session,
-including mixer levels, sends, MIDI patterns, rack settings, and scene state.
-Snapshots can be recalled live or morphed into longer transitions.
+Make the existing keyboard/MIDI-first UI easier to adapt to different
+controllers, screens, and performance contexts. Save named layouts, controller
+assignments, and browser/detail visibility with the project or as reusable
+profiles.
 
-**Why it fits:** Symbiosis already stores performance macros and scenes, and
-projects already have a complete history and undo model.
+**MVP:** Named interface profiles plus import/export of MIDI maps. Keep
+hardware-specific support optional.
 
-**Requirements:**
-- Capture, recall, rename, and delete snapshots
-- Per-snapshot inclusion filters
-- Morph time and optional snap-to-beat recall
-- Compare snapshots visually
-- Keyboard and MIDI remote recall
-- Snapshot history integration for undo and redo
-
-**MVP:** Four named snapshots containing all mixer and rack parameter values.
+## Delivery order
 
-## 6. Project templates and quick starts
+### Foundation: composition and routing
 
-**Description:** Add reusable session templates for common workflows such as
-beat making, live performance, score sketching, podcasting, and sound design.
+1. Arrangement view and performance capture
+2. Track groups, routing, and stem mixer
+3. Audio warp markers and tempo map
 
-**Why it fits:** Projects are modular from creation onward, making templates
-especially useful for quickly establishing tracks, devices, routing, and
-recording sources.
+### Expression and interoperability
 
-**Requirements:**
-- Built-in templates with a preview
-- User-created templates
-- Template options for tempo, track count, rack setup, and I/O
-- Templates that retain sample and plug-in settings
-- Missing plug-ins retained as placeholders
-- Optional template folders in the browser
-
-**MVP:** A template picker on startup and save/reuse of the current session
-as a template.
+4. MPE/per-note expression
+5. Plug-in isolation and multi-bus routing
+6. Reusable modulation sources
+7. DAWproject and cross-project reuse
 
-## 7. Live performance cues and section control
+### Workflow differentiators
 
-**Description:** Expand scene launching into a performance mode with named
-song sections, cue counts, follow actions, and hands-off playback.
+8. Capture MIDI and audio-to-MIDI
+9. Watershed quality, batch, and stem workflows
+10. Version asset retention and track/device reuse
+11. Controller and layout profiles
 
-**Why it fits:** Session clips, scenes, macros, pads, and external clock
-controls already support performance workflows.
+The sequence is a recommendation, not a dependency graph. Each item should
+ship only after project save/load, undo/redo, playback, export, and MIDI
+control have been checked for the data it changes.
 
-**Requirements:**
-- Named sections containing scenes and arrangement markers
-- Cue points, count-in, and pre-roll
-- Clip and scene follow actions
-- Next, previous, and loop-current-section commands
-- Safety guards for stop and destructive commands
-- Large performance display
-- MIDI mapping for all section controls
-
-**MVP:** Named sections, next-section launch, and section repeat.
-
-## 8. Device and plug-in health dashboard
+## Research sources
 
-**Description:** Show a consolidated diagnostics panel for audio devices,
-external MIDI, plug-ins, CPU load, memory use, sample latency, and dropped
-callbacks.
+Official product pages reviewed on 25 December 2026:
 
-**Why it fits:** Symbiosis already reports audio callback load and plug-in
-scan or process state. A unified view would make those systems easier to
-troubleshoot.
+- [Bitwig Studio overview](https://www.bitwig.com/overview/) — editing,
+  comping, hybrid tracks, audio events, modulation, The Grid, hardware, and
+  project workflow.
+- [Bitwig Studio feature list](https://www.bitwig.com/feature-list/) —
+  track types, groups, plug-in formats, audio I/O, stretching, MPE, export,
+  and edition differences.
+- [Bitwig Studio What's New](https://www.bitwig.com/whats-new/) — describes
+  Bitwig 6.2 as public beta and advertises stem separation/workflows, ARA,
+  track presets, and modulation updates. Beta features are not treated here
+  as established stable-release parity.
+- [Ableton Live](https://www.ableton.com/en/live/) — Live 13 feature list
+  and release status. The official page says Live 13 is forthcoming in early
+  2027; its announced Step Sequencer, ARA 2, Capture Automation, and related
+  features are therefore identified as upcoming, not generally released.
+- [What is Live?](https://www.ableton.com/en/live/what-is-live/) — Session
+  and Arrangement workflows, comping, Capture MIDI, audio-to-MIDI, warping,
+  instruments, effects, performance, and tempo following.
+- [Compare Live editions](https://www.ableton.com/en/live/compare-editions/)
+  — edition-dependent capabilities such as Max for Live and included
+  instruments/effects.
 
-**Requirements:**
-- Live CPU and audio callback meters
-- Input and output device information
-- Current sample rate and buffer size
-- Plug-in state and process health
-- MIDI clock source and synchronization offset
-- Exportable diagnostics summary
-- Warning thresholds without interrupting playback
+## Cross-feature requirements
 
-**MVP:** CPU meter, callback overload indicator, current I/O sample rate,
-buffer size, and plug-in missing/crashed state.
-
-## 9. Versioned project backups
-
-**Description:** Keep automatic local backups and a project-side version
-timeline so users can compare or recover a previous save.
-
-**Why it fits:** The undo system protects the current session within memory,
-but on-disk project recovery is limited to the last saved file.
-
-**Requirements:**
-- Automatic timed snapshots
-- Labelled manual milestones
-- Preview and restore a project backup
-- Configurable backup count and interval
-- Preserve embedded audio and plug-in state
-- Never block saving or playback
-
-**MVP:** Automatic backups beside the project and restore from a backup
-browser.
-
-## 10. AI-assisted pattern and arrangement tools
-
-**Description:** Add opt-in generative actions to create or refine patterns
-without replacing the deterministic sequencer.
-
-**Why it fits:** The sequencer already has seeds, styles, song parts,
-deterministic random generation, and lane-level densities.
-
-**Requirements:**
-- Generate or vary melody, bass, chords, drums, and velocities
-- Keep the same seed and settings for deterministic reproduction
-- Humanize, thin, intensify, or reharmonize selected regions
-- Preview before applying
-- Apply as a normal editable gesture that supports undo
-- Optional on-device processing with no automatic network upload
-
-**MVP:** Generate a new variation from a selected pattern and undo in one
-gesture.
-
-## 11. Track groups and nested buses
-
-**Description:** Add track groups that own a shared mixer strip and can route
-drums, vocals, instruments, buses, or VCA-style control together.
-
-**Why it fits:** The rack already models mixer channels and returns, and the
-grid has up to sixteen tracks. A group would expose that existing graph more
-clearly and reduce repeated routing.
-
-**Requirements:**
-- Group creation and colour assignment
-- Nested group routing with clear cycle prevention
-- Shared mute, solo, level and pan controls
-- Optional VCA-style control that does not change signal routing
-- Group effects inserted before the output bus
-- Group state included in clips, projects and undo history
-- MIDI mapping for group controls
-
-**MVP:** One level of named groups with shared mute, solo and volume.
-
-## 12. Audio warp markers and tempo maps
-
-**Description:** Extend audio clips with beat and bar warp markers and allow
-the project to follow a tempo map with gradual or discrete tempo changes.
-
-**Why it fits:** Audio clips already support several warp modes, pitch,
-reverse and loop behaviour. The main missing production layer is a visual
-map of where sound events align to the song.
-
-**Requirements:**
-- Add, move and remove warp markers in the audio editor
-- Beat, bar and transient alignment modes
-- Tempo-map points at bar or tick positions
-- Smooth tempo ramps and hard tempo changes
-- Automatic transient detection
-- Clips update from the tempo map without replacing their sound files
-- Preserve marker and tempo-map state in project files
-
-**MVP:** Manual warp markers plus editable tempo points.
-
-## 13. Ableton Link and MTC
-
-**Description:** Add Ableton Link as a synchronization source and add MIDI
-Time Code as an input/output mode.
-
-**Why it fits:** Symbiosis already has a clock line, external MIDI clock
-support and precise audio/MIDI timing compensation.
-
-**Requirements:**
-- Enable or disable Link discovery and session participation
-- Quantized launch and configurable Link quantum
-- Show peer count and shared tempo
-- MTC input with start, stop and seek
-- MTC output synchronized to export and playback
-- Smooth handoff between Link, MTC and MIDI clock
-
-**MVP:** Ableton Link as a tempo source with bar-launch quantization.
-
-## 14. MPE and per-note expression
-
-**Description:** Add MIDI Polyphonic Expression support for pitch, pressure,
-timbre and slide on compatible devices.
-
-**Why it fits:** The rack already represents pitch, gate and pressure for
-polyphonic voices, while MIDI and the SH-101 have a foundation for wheels
-and expression.
-
-**Requirements:**
-- Configurable MPE member and master channels
-- Per-note pitch bend and pressure
-- Timbre routed to modulation or an assignable rack jack
-- Per-note expression visible in the piano roll
-- MPE pass-through to compatible plug-ins
-- Record and automation support for per-note expression
-
-**MVP:** MPE pitch and pressure with a selectable Timbre destination.
-
-## 15. Plug-in process isolation and multi-output routing
-
-**Description:** Run loaded plug-ins in isolated processes and expose multiple
-audio, MIDI and sidechain buses when the plug-in format supports them.
-
-**Why it fits:** Plug-in scanning already uses a separate process, but loaded
-instruments and effects currently share Symbiosis's process. A consistent
-isolation and routing model would improve reliability.
-
-**Requirements:**
-- Separate plug-in audio and UI processes
-- Crash and timeout reporting
-- Reload and safe project reopening after a crashed plug-in
-- Multiple plug-in output buses
-- MIDI routing by channel or device
-- Sidechain port discovery
-- Offline export support for all plug-in outputs
-
-**MVP:** Process isolation for instruments and effects with one sidechain
-input and up to four auxiliary outputs.
-
-## 16. Per-track MIDI destinations
-
-**Description:** Let each MIDI track choose a destination device or plug-in
-and select channels, instead of broadcasting every track to every MIDI output.
-
-**Why it fits:** MIDI routing already exists for devices and tracks, and the
-same track identity is used by the rack and grid. Destination routing is the
-missing edge for both hardware and software MIDI workflows.
-
-**Requirements:**
-- Device and channel picker per MIDI track
-- Multiple destinations for splitting parts or duplicating events
-- Destination state included in project saving
-- Monitor and mute behaviour that matches the track
-- MIDI map and live-performance controls
-- Clear fallback when a destination is disconnected
-
-**MVP:** One destination device plus 16 selectable channels per track.
-
-## 17. Track notes and session changelog
-
-**Description:** Attach notes, timestamps and user markers to tracks, clips,
-mix changes and project milestones.
-
-**Why it fits:** Symbiosis now has many evolving audio and MIDI workflows,
-but long sessions lack in-project collaboration and decision history.
-
-**Requirements:**
-- Rich text or plain-text notes in the clip and track editor
-- Session timeline entries for recordings, exports and mix milestones
-- File and clip attachment links
-- Optional author and timestamp metadata
-- Search across project notes
-- Export a changelog with the project
-
-**MVP:** Plain-text project notes and track/clip notes with search.
-
-## Recommended delivery order
-
-### Phase 1: Production workflow
-
-1. Arrange improvements for project/clip marker and export metadata round-trip
-2. Automation independent of a clip
-3. Track groups and nested buses
-4. Versioned project backups
-5. MPE and per-track MIDI destinations
-
-### Phase 2: Composition and time
-
-1. Arrangement timeline
-2. Audio warp markers and tempo maps
-3. Live performance cues and section control
-4. Session snapshots
-5. Project templates
-6. Track notes and session changelog
-
-### Phase 3: Connectivity and reliability
-
-1. Device and plug-in health dashboard
-2. Ableton Link and MTC
-3. Plug-in process isolation and multi-output routing
-4. AI-assisted pattern tools
-
-## Cross-feature implementation rules
-
-- New project data must be part of project save/load, undo history, and
-  session copying.
-- User-facing changes should have mouse, keyboard, and MIDI-mapping paths.
-- Playback and audio-thread code must remain deterministic and lock-free.
-- Previewing generated or live changes must never commit edits without
-  confirmation.
-- Export and offline processing must preserve 32-bit internal audio until
-  the output format requires conversion.
-- Missing plug-ins and sounds must remain recoverable and must not prevent a
-  project from opening.
+- New session data must survive project save/load, project versions,
+  undo/redo, crash recovery, and cross-project copying where applicable.
+- Do not block or allocate on the audio thread; keep timing deterministic
+  across playback, recording, and export.
+- Routing and stem exports must reflect the signal graph exactly once.
+- Preserve unsupported or missing plug-in state rather than silently
+  deleting devices, automation, or cables.
+- Make network use and model requirements visible; keep user audio local
+  unless the user explicitly chooses otherwise.
+- Validate accessibility through keyboard and MIDI mapping for performance
+  controls, without making mouse gestures the only workflow.

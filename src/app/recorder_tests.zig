@@ -63,7 +63,8 @@ pub const Rig = struct {
             left -= n;
             r.s.engine.collect();
             _ = r.s.collect();
-            if (Recorder.follow(r.s)) try r.s.history.mark(r.s);
+            // What is recorded along the timeline is one step once all of it is there.
+            if (Recorder.follow(r.s) and !r.s.trail.on()) try r.s.history.mark(r.s);
             try equal(null, r.s.recorder.trouble);
         }
     }
@@ -151,6 +152,35 @@ test "an armed track records what another one plays, and plays on with it" {
     try s.press(.{ .strip = Rig.track, .scene = 2 });
     try r.render(2 * bar);
     try equal(2, try r.files());
+}
+test "bars are counted before a sound and before more takes of it" {
+    var r = try Rig.init();
+    defer r.deinit();
+    const s = r.s;
+    const spot = Session.Spot{ .strip = Rig.track, .scene = 1 };
+    s.time.click = .{ .on = true, .bars = 1 };
+    Session.Timeline.tell(s);
+    try s.press(spot);
+    try r.render(bar - 64);
+    try expect(s.engine.where() == null and r.at(1).?.recording());
+    try equal(0, r.at(1).?.body.sound.comp.first().?.live.heard.load(.monotonic));
+    try r.render(bar + 20000);
+    try s.press(spot);
+    try r.render(bar);
+    // The other track has waited with it, and there are no knocks in it.
+    const c = &r.at(1).?.body.sound;
+    try expect(!c.record and c.steps == 32);
+    try same(r.noise[0 .. 2 * bar], c.comp.first().?.frames);
+    s.toggle();
+    try r.render(4096);
+    try s.recordTakes();
+    try r.render(bar - 64);
+    try expect(s.engine.where() == null and s.recording());
+    try r.render(2 * bar + 20000);
+    try s.recordTakes();
+    try r.render(4096);
+    try equal(2, c.comp.count);
+    try same(r.noise[0 .. 2 * bar], c.comp.takes[1].sound.?.frames[0 .. 2 * bar]);
 }
 test "a recording can end in many ways, and nothing is left behind" {
     const Way = enum { song, track, other, early, twice, erase, erase_track, undo, project, leave, nothing };

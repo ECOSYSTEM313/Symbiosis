@@ -173,9 +173,12 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
     } else {
         for (0..@intCast(p.rows)) |k| drawCell(ui, s, .{ .strip = i, .scene = k + @as(usize, @intCast(ui.scene)) }, x, p.cells + @as(i32, @intCast(k)) * row, color);
         const plays = strip.launched != null;
+        const lined = s.follows(i);
         g.frame(x, p.stops, wide, row, style.edge);
-        g.center(.small, x + wide / 2, p.stops + 11, if (plays) style.bright else style.edge, "■", 0);
+        // Without a clip of the grid, the timeline may have something for it.
+        if (lined) g.center(.small, x + wide / 2, p.stops + 11, if (strip.current()[0] != 0 and s.engine.playing.load(.monotonic)) color else style.dim, "TIMELINE", 0) else g.center(.small, x + wide / 2, p.stops + 11, if (plays) style.bright else style.edge, "■", 0);
         ui.hit(x, p.stops, wide, row, .{ .stop = i });
+        if (s.astray(i)) ui.small(x + wide - 25, p.stops + 3, 22, 17, "←", style.cv, true, .{ .timeline = .{ .back = i } });
         if (plays) if (s.progress(.{ .strip = i, .scene = strip.launched.? })) |t| {
             const long: f64 = @floatFromInt(strip.clips[strip.launched.?].?.length());
             g.rect(x + 1, p.stops + row - 3, @intFromFloat(@mod(t, long) / long * (wide - 2)), 2, color);
@@ -212,7 +215,7 @@ pub fn look(s: *const Session, spot: Session.Spot) Look {
 fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, color: u32) void {
     const g = &ui.screen;
     const h = row - 2;
-    const chosen = std.meta.eql(spot, s.open) and !ui.master;
+    const chosen = std.meta.eql(spot, s.open) and !ui.master and !s.time.front;
     defer if (chosen) g.frame(x, y, wide, h, if (ui.focus == .clip) style.bright else style.dim);
     ui.hit(x, y, wide, h, .{ .cell = spot });
     ui.hit(x, y, 22, h, .{ .launch = spot });
@@ -227,16 +230,20 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
     if (Recorder.runOf(s, entry.id())) |k| return drawTake(ui, s, spot, &k.sound.live, x, y, @as(u32, entry.body.sound.comp.last) + 1 + k.sound.live.rounds.load(.acquire));
     const state = look(s, spot);
     const plays = state == .plays;
-    g.rect(x, y, wide, h, Screen.mix(style.panel, color, if (plays) 5 else 2, 8));
+    // All of its takes are muted.
+    const quiet = entry.body == .sound and Session.Takes.quiet(&entry.body.sound);
+    g.rect(x, y, wide, h, Screen.mix(style.panel, color, if (quiet) 1 else if (plays) 5 else 2, 8));
     const hot = plays and chosen and s.recording();
     g.rect(x, y, 22, h, Screen.mix(style.panel, color, if (plays) 3 else 1, 8));
     const blink = state == .waits and @mod(ui.beats, 1) < 0.5;
     g.center(.body, x + 11, y + 10, if (hot) style.red else if (blink) style.bright else if (state == .waits) style.cv else if (plays) style.bright else color, if (hot) "●" else "▶", 0);
     var buf: [40]u8 = undefined;
     var more: [32]u8 = undefined;
-    const naming = ui.typing == .clip and std.meta.eql(ui.typing.clip, spot);
+    const naming = ui.typing == .clip and ui.typing.clip == entry.id();
     const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &more);
-    g.text(.small, x + 26, y + 4, if (plays) 0xffffff else style.bright, fit(name, style.small(wide - 30)));
+    const share = Ui.Streams.shareOf(ui, entry.id());
+    if (share) |n| Ui.Streams.drawCell(ui, .{ .x = x + 22, .y = y, .w = wide - 22, .h = h }, n);
+    g.text(.small, x + 26, y + 4, if (quiet) style.dim else if (plays) 0xffffff else style.bright, fit(name, style.small(wide - if (share != null) @as(i32, 46) else 30)));
 }
 /// A sound that is coming in: how long it is by now, or which take it is.
 fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.Tape.Sound.Live, x: i32, y: i32, number: ?u32) void {

@@ -175,8 +175,10 @@ pub fn nameOf(ui: *const Ui, s: *const Session, buf: *[longest]u8) []const u8 {
     return switch (o.what()) {
         .playing => song,
         .scenes => if (o.get(.from) == o.get(.to)) style.print(buf, "{s} scene {d}", .{ song, o.get(.from) }) else song,
-        .clip => if (s.at(s.open)) |c| style.print(buf, "{s} {s} - {s}", .{ song, s.called(s.open.strip, &room), grid.clipName(c, &more) }) else song,
+        .clip => if (s.opened()) |c| style.print(buf, "{s} {s} - {s}", .{ song, s.called(s.open.strip, &room), grid.clipName(c, &more) }) else song,
         .live => style.print(buf, "{s} live", .{song}),
+        .timeline => song,
+        .loop => style.print(buf, "{s} bar {d} to {d}", .{ song, @divFloor(s.time.loop.from, Track.bar) + 1, @divFloor(s.time.loop.to - 1, Track.bar) + 1 }),
     };
 }
 /// The next choice that matters, or another value for the chosen one.
@@ -319,7 +321,9 @@ fn drawStrip(ui: *Ui, s: *const Session, a: Area) void {
         g.center(.body, a.x + @divTrunc(a.w, 2), a.y + 18, style.bright, "There is nothing to export.", 0);
         g.center(.small, a.x + @divTrunc(a.w, 2), a.y + 34, style.dim, switch (s.bounce.what()) {
             .scenes => "The chosen scenes are empty.",
-            .clip => "Open a clip in the grid.",
+            .clip => "Open a clip first.",
+            .timeline => "The timeline is empty, or all of its tracks are muted.",
+            .loop => "Nothing is heard inside of the loop of the timeline.",
             else => "Launch some clips, or choose scenes: WHAT.",
         }, 0);
         return;
@@ -352,9 +356,34 @@ fn column(g: *Screen, a: Area, i: usize, all: usize, v: u8, color: u32) void {
     const tall = @max(1, @divTrunc(@as(i32, v) * (2 * a.h - 12), 255));
     g.fine(2 * a.x + 4 + from, 2 * a.y + a.h - @divTrunc(tall, 2), @max(1, to - from), tall, color);
 }
+/// The timeline from mark to mark.
+fn sections(s: *const Session, p: Bounce.Part, room: *[most_sections]Section) []const Section {
+    room[0] = .{ .ticks = p.ticks };
+    var n: usize = 1;
+    const from = p.from.?;
+    for (s.time.marks.items, 0..) |*m, i| {
+        if (m.at < from or m.at >= from + p.ticks) continue;
+        if (m.at > from) {
+            if (n == room.len) break;
+            room[n - 1].ticks -= from + p.ticks - m.at;
+            room[n] = .{ .ticks = from + p.ticks - m.at };
+            n += 1;
+        }
+        room[n - 1].mark = i;
+    }
+    return room[0..n];
+}
+const most_sections = 1 + Session.Timeline.most_marks;
+const Section = struct { ticks: i64, mark: ?usize = null };
 /// The parts one after the other, as wide as they are long, and what follows.
 fn drawParts(ui: *Ui, s: *const Session, a: Area, parts: []const Bounce.Part) void {
     const g = &ui.screen;
+    var pieces: [most_sections]Section = undefined;
+    const lined = parts.len == 1 and parts[0].from != null and s.bounce.what() != .clip;
+    const count = if (lined) sections(s, parts[0], &pieces).len else blk: {
+        for (parts, pieces[0..parts.len]) |p, *x| x.* = .{ .ticks = p.ticks };
+        break :blk parts.len;
+    };
     var ticks: i64 = 0;
     for (parts) |p| ticks += p.ticks;
     const tail = s.bounce.get(.tail);
@@ -363,16 +392,21 @@ fn drawParts(ui: *Ui, s: *const Session, a: Area, parts: []const Bounce.Part) vo
     const w: i64 = a.w - 4 - rest;
     var at: i64 = 0;
     var buf: [48]u8 = undefined;
-    for (parts, 0..) |p, i| {
+    for (pieces[0..count], 0..) |p, i| {
         const x0: i32 = a.x + 2 + @as(i32, @intCast(@divTrunc(w * at, ticks)));
         at += p.ticks;
         const x1: i32 = a.x + 2 + @as(i32, @intCast(@divTrunc(w * at, ticks)));
-        const wide = @max(1, x1 - x0 - 1);
+        // Two marks can stand side by side.
+        const wide: i32 = @max(1, x1 - x0 - 1);
         const color = style.tracks[i % style.tracks.len];
         g.rect(x0, a.y + 2, wide, a.h - 4, Screen.mix(style.panel, color, 3, 8));
         g.rect(x0, a.y + 2, wide, 3, color);
         const room = style.small(wide - 6);
-        const name = if (s.bounce.what() == .scenes) style.print(&buf, "{s}{d}", .{ if (room >= 8) "Scene " else "", p.scene.? + 1 }) else if (s.bounce.what() == .clip) (if (s.at(s.open)) |c| grid.clipName(c, buf[0..32]) else "") else "What plays";
+        const name = if (lined) (if (p.mark) |m| Session.Timeline.markName(s, m, buf[0..8]) else if (count > 1) "" else "Timeline") else switch (s.bounce.what()) {
+            .scenes => style.print(&buf, "{s}{d}", .{ if (room >= 8) "Scene " else "", parts[i].scene.? + 1 }),
+            .clip => if (s.opened()) |c| grid.clipName(c, buf[0..32]) else "",
+            else => "What plays",
+        };
         if (room > 0) g.text(.small, x0 + 4, a.y + 9, style.bright, style.fit(name, room));
         var more: [24]u8 = undefined;
         const bars = @as(f64, @floatFromInt(p.ticks)) / Track.bar;
