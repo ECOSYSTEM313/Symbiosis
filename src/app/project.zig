@@ -60,7 +60,9 @@ pub const File = struct {
     /// What stands on the pad of a drum rack.
     pub const Pad = struct { pad: u32, kind: []const u8, settings: []const Setting, sample: ?Sample = null };
     /// A sound that was loaded into a sampler, squeezed and then in base 64.
-    pub const Sample = struct { name: []const u8, rate: u32, samples: u32, data: []const u8 };
+    /// `data` is the sound in four bit blocks, and `pcm` the same in sixteen
+    /// bits, which projects from before the sampler had models do not have.
+    pub const Sample = struct { name: []const u8, rate: u32, samples: u32, data: []const u8, pcm: []const u8 = "" };
     /// A plug-in, the settings behind the knobs, and its state in base 64.
     pub const Unit = struct {
         format: Plugin.Format = .unit,
@@ -113,6 +115,9 @@ pub const File = struct {
         silent: u4 = 0,
         /// Start and length in ticks, lane, pitch, velocity.
         notes: []const [5]u32 = &.{},
+        /// What a tracker wrote on some of them: which note, chance, hits, sample start,
+        /// backwards and column.
+        cells: []const [6]u32 = &.{},
         wheels: []const Wheel = &.{},
         knobs: []const Lane = &.{},
         /// On an audio track.
@@ -206,14 +211,21 @@ fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
 }
 fn sampleOf(m: *const Module) ?File.Sample {
     const own = (Session.sampler(m) orelse return null).latest orelse return null;
-    return .{ .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = own.bytes };
+    return .{ .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = own.bytes, .pcm = own.pcm };
 }
 fn takeSample(alloc: std.mem.Allocator, m: *Module, sample: ?File.Sample) !void {
     const x = sample orelse return;
     const w = Session.sampler(m) orelse return error.NotAProject;
     const bytes = try decode(alloc, x.data);
     defer alloc.free(bytes);
-    w.load(Own.restore(alloc, x.name, x.rate, x.samples, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject);
+    const own = Own.restore(alloc, x.name, x.rate, x.samples, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+    errdefer own.destroy();
+    if (x.pcm.len > 0) {
+        const fine = try decode(alloc, x.pcm);
+        defer alloc.free(fine);
+        own.keep(fine) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+    }
+    w.load(own);
 }
 fn decode(alloc: std.mem.Allocator, text: []const u8) ![]u8 {
     const decoder = std.base64.standard.Decoder;
@@ -574,15 +586,17 @@ fn refers(comptime T: type) bool {
         else => false,
     };
 }
+fn dressSample(a: std.mem.Allocator, y: *File.Sample, extent: Extent) !void {
+    y.data = try extent.data(a, y.data);
+    if (y.pcm.len > 0) y.pcm = try extent.data(a, y.pcm);
+}
 /// The bytes in what was gathered become text.
 fn dressed(a: std.mem.Allocator, e: *const File.Entry, extent: Extent) !File.Entry {
     var x = e.*;
-    if (x.sample) |*y| y.data = try extent.data(a, y.data);
+    if (x.sample) |*y| try dressSample(a, y, extent);
     if (x.plugin) |*y| y.state = try extent.data(a, y.state);
     const pads = try a.dupe(File.Pad, x.pads);
-    for (pads) |*p| if (p.sample) |*y| {
-        y.data = try extent.data(a, y.data);
-    };
+    for (pads) |*p| if (p.sample) |*y| try dressSample(a, y, extent);
     x.pads = pads;
     return x;
 }
@@ -681,7 +695,12 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
         .notes => |*own| {
             const c = &own.clip;
             const notes = try a.alloc([5]u32, c.count);
-            for (notes, c.notes()) |*y, n| y.* = .{ n.start, n.length, n.lane, n.pitch, n.velocity };
+            var cells: std.ArrayList([6]u32) = .empty;
+            for (notes, c.notes(), 0..) |*y, n, at| {
+                y.* = .{ n.start, n.length, n.lane, n.pitch, n.velocity };
+                if (n.chance < 100 or n.repeats > 1 or n.offset > 0 or n.backwards or n.voice > 0) try cells.append(a, .{ @intCast(at), n.chance, n.repeats, n.offset, @intFromBool(n.backwards), n.voice });
+            }
+            e.cells = cells.items;
             e.style = @tagName(own.style);
             e.seed = own.seed;
             e.part = @tagName(own.part);
@@ -937,6 +956,15 @@ fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHash
     for (c.notes) |n| {
         if (n[2] >= Track.lanes or n[3] > 127 or n[4] > 127 or n[0] >= Track.Clip.max_steps * Track.ticks_per_step) return error.NotAProject;
         _ = slot.clip.add(.{ .start = n[0], .length = std.math.clamp(n[1], 1, Track.Clip.max_steps * Track.ticks_per_step), .lane = @intCast(n[2]), .pitch = @intCast(n[3]), .velocity = @intCast(@max(1, n[4])) });
+    }
+    for (c.cells) |cell| {
+        if (cell[0] >= slot.clip.count or cell[1] > 100 or cell[2] < 1 or cell[2] > 16 or cell[3] > 99 or cell[4] > 1 or cell[5] > 7) return error.NotAProject;
+        const n = &slot.clip.played[cell[0]];
+        n.chance = @intCast(cell[1]);
+        n.repeats = @intCast(cell[2]);
+        n.offset = @intCast(cell[3]);
+        n.backwards = cell[4] == 1;
+        n.voice = @intCast(cell[5]);
     }
     for (c.wheels) |w| if (!takeWheel(&slot.clip.curves, &w)) return error.NotAProject;
     if (!takeLanes(s, ids, &slot.clip.curves, c.knobs)) return error.NotAProject;

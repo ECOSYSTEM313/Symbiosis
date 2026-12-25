@@ -12,6 +12,7 @@ const style = @import("style.zig");
 const panel = @import("panel.zig");
 const grid = @import("grid.zig");
 const notes = @import("notes.zig");
+const tracker = @import("tracker.zig");
 const editor = @import("curve.zig");
 const Automation = @import("automation.zig");
 const takes = @import("takes.zig");
@@ -113,7 +114,7 @@ pub fn roll(ui: *const Ui, s: *const Session) Area {
 }
 /// Whether the open clip is shown as a piano roll.
 pub fn rolls(ui: *const Ui, s: *const Session) bool {
-    return ui.roll.on and !ui.auto.on and s.slot() != null;
+    return ui.roll.on and !ui.tracker.on and !ui.auto.on and s.slot() != null;
 }
 /// Which part of a clip is in sight. A clip is seen whole when it opens.
 pub const Sight = struct { id: u32 = 0, zoom: f64 = 1, from: f64 = 0 };
@@ -237,8 +238,11 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.button(x + 84, y, 56, "DELETE", style.dim, false, .delete);
     // What of the clip is in sight.
     const sound = entry.body == .sound;
-    ui.button(x + 148, y, 52, if (sound) "SOUND" else "NOTES", if (sound) style.audio else style.teal, !ui.auto.on and (sound or ui.roll.on), .roll);
-    ui.button(x + 204, y, 68, "AUTOMATE", style.cv, ui.auto.on, .automate);
+    const tracking = ui.tracker.on and !sound;
+    if (!tracking) {
+        ui.button(x + 148, y, 52, if (sound) "SOUND" else "NOTES", if (sound) style.audio else style.teal, !ui.auto.on and (sound or ui.roll.on), .roll);
+        ui.button(x + 204, y, 68, "AUTOMATE", style.cv, ui.auto.on, .automate);
+    }
     // The length, at the right.
     const right = d.x + d.w - 16;
     ui.button(right - 200, y, 28, "/2", style.dim, false, .{ .times = .half });
@@ -247,6 +251,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.center(.value, right - 102, y + 13, style.bright, style.print(&buf, "{d}.{d}.{d}", .{ n / 16, n % 16 / 4, n % 4 }), 0);
     ui.button(right - 62, y, 26, "+", style.dim, false, .{ .longer = 1 });
     ui.button(right - 32, y, 32, "×2", style.dim, false, .{ .times = .double });
+    if (tracking) return drawTracker(ui, s, entry, x, y);
     drawRuler(ui, s, r, color);
     if (ui.auto.on) {
         Automation.drawTools(ui, s, x + 280, y);
@@ -293,6 +298,28 @@ pub fn draw(ui: *Ui, s: *const Session) void {
             drawWave(ui, s, c, r, color);
         },
     }
+}
+/// The tracker's buttons beside those of the clip, and below them its grid.
+fn drawTracker(ui: *Ui, s: *const Session, entry: *const Session.Slot, x: i32, y: i32) void {
+    const c = &entry.body.notes.clip;
+    var buf: [32]u8 = undefined;
+    var at = x + 148;
+    for (chrono.Pattern.names, 0..) |name, i| {
+        var upper: [16]u8 = undefined;
+        ui.button(at, y, 54, std.ascii.upperString(&upper, name), style.lanes[i], i == s.lane(), .{ .lane_of = i });
+        at += 58;
+    }
+    ui.button(at, y, 96, style.print(&buf, "ROWS {s}", .{tracker.sizeName(ui)}), style.dim, false, .tracker_size);
+    ui.button(at + 102, y, 64, style.print(&buf, "STEP {d}", .{ui.tracker.step}), style.dim, false, .tracker_step);
+    ui.button(at + 172, y, 64, "FOLLOW", style.teal, ui.tracker.follow, .tracker_follow);
+    at += 242;
+    if (c.sequencer) {
+        ui.button(at, y, 76, "TO NOTES", style.teal, false, .freeze);
+        at += 82;
+    }
+    const room = x - 16 + ui.areas().detail.w - 222 - at;
+    if (room > 60 and ui.focus == .tracker) ui.screen.text(.small, at + 4, y + 8, style.dim, style.fit(tracker.says(ui), style.small(room - 8)));
+    tracker.draw(ui, s, c);
 }
 const beat = 4 * Track.ticks_per_step;
 fn drawRuler(ui: *Ui, s: *const Session, r: Area, color: u32) void {

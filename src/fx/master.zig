@@ -70,6 +70,9 @@ pub const Kingfisher = struct {
             var t = (b.fast - b.slow) / (b.fast + b.slow + 1e-4);
             // A steady tone ripples a little, which is neither.
             t = if (t > 0.08) (t - 0.08) / 0.92 else if (t < -0.08) (t + 0.08) / 0.92 else 0;
+            // A sound that dies away never makes the two followers as unlike as
+            // one that begins, so half of that counts for all of it.
+            t = std.math.clamp(t * 2, -1, 1);
             const db = (if (t > 0) s.attack * t else -s.sustain * t) * s.amount[k / 3];
             b.gain += (d.linear(db) - b.gain) * b.glide;
             change += y * both(b.gain - 1);
@@ -91,9 +94,9 @@ pub const Timberline = struct {
     delta: bool = false,
 
     pub const info = d.Info{ .name = "Timberline", .what = "Clipper", .words = "clip clipper loudness peak soft hard mastering kclip", .mix = 100, .params = &.{
-        d.tenths("DRIVE DB", 0, 240, 0),       d.tenths("CEILING", -240, 0, -3),
-        d.knob("SOFT", 30),                    d.knob("KEEP", 60),
-        d.curved("FROM HZ", 40, 2000, 200),    d.toggle("DELTA", false),
+        d.tenths("DRIVE DB", 0, 240, 0),    d.tenths("CEILING", -240, 0, -3),
+        d.knob("SOFT", 30),                 d.knob("KEEP", 60),
+        d.curved("FROM HZ", 40, 2000, 200), d.toggle("DELTA", false),
     } };
     pub fn init(alloc: std.mem.Allocator, _: f32) !Timberline {
         return .{ .past = try .init(alloc, d.Twice.delay + 1) };
@@ -146,6 +149,10 @@ pub const Bedrock = struct {
     cut_setup: [2]d.Svf.Setup = @splat(.{}),
     side: [2]d.Svf = @splat(.{}),
     side_setup: d.Svf.Setup = .{},
+    /// Turns the middle as far as the high pass turns the sides, so that left and
+    /// right stay as far apart as they were.
+    middle: d.Svf = .{},
+    middle_setup: d.Svf.Setup = .{},
     low: [2]d.Svf = @splat(.{}),
     low_setup: d.Svf.Setup = .{},
     above: d.Svf = .{},
@@ -170,10 +177,10 @@ pub const Bedrock = struct {
     rotate: usize = 0,
     out: f32 = 1,
 
-    pub const info = d.Info{ .name = "Bedrock", .what = "Bass management", .words = "low end mono subsonic harmonics missing fundamental octave sub phase rotator mastering", .params = &.{
-        d.range("CUT HZ", 0, 60, 0),        d.range("MONO HZ", 0, 400, 120),
-        d.knob("HARMONIC", 0),              d.knob("SUB", 0),
-        d.curved("FROM HZ", 40, 200, 100),  d.choice("ROTATE", &.{ "Off", "2", "4", "6" }, 0),
+    pub const info = d.Info{ .name = "Bedrock", .what = "Bass management", .words = "low end mono subsonic harmonics subharmonic missing fundamental octave sub phase rotator mastering", .params = &.{
+        d.range("CUT HZ", 0, 60, 0),       d.range("MONO HZ", 0, 400, 120),
+        d.knob("HARMONIC", 0),             d.knob("SUB", 0),
+        d.curved("FROM HZ", 40, 200, 100), d.choice("ROTATE", &.{ "Off", "2", "4", "6" }, 0),
         d.tenths("OUT DB", -240, 120, 0),
     } };
     pub fn begin(s: *Bedrock, p: Reader(info.params), c: *const Clock) void {
@@ -184,6 +191,7 @@ pub const Bedrock = struct {
         const mono = p.get("MONO HZ");
         s.narrow = mono > 0;
         s.side_setup = .init(.high, @max(5, mono), 0.707, 0, rate);
+        s.middle_setup = .init(.all, @max(5, mono), 0.707, 0, rate);
         const from = p.get("FROM HZ");
         s.low_setup = .init(.low, from, 0.707, 0, rate);
         // What is made of a tone lies above it, and not far above.
@@ -214,7 +222,7 @@ pub const Bedrock = struct {
             y = f.tick(setup, y);
         };
         if (s.narrow) {
-            const mid = (y[0] + y[1]) * 0.5;
+            const mid = s.middle.tick(&s.middle_setup, both((y[0] + y[1]) * 0.5))[0];
             var side = both((y[0] - y[1]) * 0.5);
             for (&s.side) |*f| side = f.tick(&s.side_setup, side);
             y = .{ mid + side[0], mid - side[0] };
@@ -227,8 +235,8 @@ pub const Bedrock = struct {
             s.env += (now - s.env) * if (now > s.env) s.rise else s.fall;
             // As a wave that just reaches 1, of which each overtone can be made.
             const u = std.math.clamp(b / @max(1e-6, s.env), -1, 1);
-            const u2 = u * u;
-            const made = 0.6 * (2 * u2 - 1) + 0.3 * (4 * u2 * u - 3 * u) + 0.1 * (8 * u2 * u2 - 8 * u2 + 1);
+            const sq = u * u;
+            const made = 0.6 * (2 * sq - 1) + 0.3 * (4 * sq * u - 3 * u) + 0.1 * (8 * sq * sq - 8 * sq + 1);
             const harmonics = s.below.tick(&s.below_setup, s.above.tick(&s.above_setup, both(made * s.env)));
             y += harmonics * both(s.over);
             if (b > s.env * 0.1 and !s.was) {

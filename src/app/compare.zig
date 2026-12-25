@@ -315,6 +315,8 @@ const Work = struct {
             if (more > 0 or less > 0) {
                 if (less == 0) try add(x, &text, "{d} note{s} more", .{ more, if (more == 1) "" else "s" }) else if (more == 0) try add(x, &text, "{d} note{s} less", .{ less, if (less == 1) "" else "s" }) else try add(x, &text, "notes", .{});
             }
+            // With the notes as they were, what a tracker wrote on them can still differ.
+            if (more == 0 and less == 0 and !alike(old.cells, new.cells)) try add(x, &text, "note settings", .{});
             if (!alike(old.wheels, new.wheels)) try add(x, &text, "wheels", .{});
         }
         if (old.steps != new.steps) try add(x, &text, "length {d} → {d}", .{ @as(f64, @floatFromInt(old.steps)) / 16, @as(f64, @floatFromInt(new.steps)) / 16 });

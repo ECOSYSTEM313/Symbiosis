@@ -9,11 +9,12 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
 - **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments.
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
+- **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which takes a sound apart into its voice. Stem Separation for Remixing. 
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **33 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
+- **36 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
@@ -185,6 +186,30 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 
 **← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve. **AUTOMATE** shows the same curves with more room and more tools.
 
+### The tracker
+
+The **TRACKER** tab is a second way into a MIDI clip: time runs downwards in rows, and you write with the keys. It edits the same notes as the piano roll, so what you do in one shows in the other.
+
+![The tracker: a beat on the pads of the drum rack, one column for each pad, with the column under the cursor opened to all of its fields](src/app/assets/tracker.png)
+
+With **KEYS →** on the drum lane of a track with a drum rack, each column is a pad. On the other lanes there are eight columns for voices. The column under the cursor shows all of its fields:
+
+| Field | |
+| --- | --- |
+| **KEY** | The key. **A** to **;** write notes, **Z** and **X** change the octave. Not on pads, where the column is the key |
+| **VEL** | Velocity |
+| **DL** | How late in its row the note begins, 0 to 99 |
+| **LEN** | Length in rows |
+| **CHN** | Chance: in how many of 100 times around it plays. The same every time the clip is started, so an export is what you heard |
+| **RT** | Retrigger: up to 16 hits, spread over its length |
+| **OF**, **<** | For a sampler: where in the sound it begins, and backwards |
+
+- Type a number into a field, or change it with **-** and **=**, with **Shift** by ten. **Delete** takes the note away, or puts another field back to where it rests.
+- The arrows move the cursor, with **Shift** by beats and columns. On a pad, type a velocity or press any key of the piano for a hit.
+- A click puts the cursor somewhere, and a double click writes a note or takes it away. **⌘X**, **⌘C** and **⌘V** work on the cell under the cursor.
+- **ROWS** chooses what a row is, from 1/32 to 1/8, also in triplets. **STEP** is how far the cursor goes down after a note. With **FOLLOW**, the rows go along while the clip plays.
+- A narrow column marks what it leaves out: **?** chance, **r** retrigger, **<** backwards, **o** a start point and **'** a delay. A red bar stands for more notes in one cell than it can show.
+
 ## Audio clips
 
 An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up to twelve minutes of each file. Symbiosis finds the tempo from the file's name, its length or its beats. If it is wrong, set it with the knob or with **/2** and **×2**.
@@ -337,8 +362,18 @@ All fifteen synths are ports of plug-ins by the same author, and each also works
 - The first sample turns **DROP** and **DRIVE** off and **SUSTAIN** and **CUTOFF** all the way up, so that you hear it as it is. The next ones leave the knobs alone.
 - On a pad, a sample plays to its end. Off the pads, it ends with its key, unless you switch **ONE SHOT** on.
 - On a pad, on the drum lane or with a **KEY** of its own, a Wolf 16 plays every note at the pitch of the sound itself. **TUNE** moves that.
-- Samples are mixed to one channel and squeezed to four bits per step, as in the original, which makes them rougher. They are up to 30 seconds long, or about 15 at 96 kHz.
-- The project keeps the samples, so it does not need the files any more.
+- Samples are mixed to one channel. They are up to 30 seconds long, or about 15 at 96 kHz.
+- **MODEL** chooses the machine that a sound seems to come from. They are sketches of how samplers of their day worked, not measured copies of any of them:
+
+| Model | How it plays |
+| --- | --- |
+| Console 4 | Squeezed to four bits per step, as in the original. What Wolf 16 began with |
+| Clean 16 | The sound as it came, in sixteen bits |
+| Home 8 | Eight bits, each frame held until the next, behind a gentle low pass |
+| Beat 12 | Twelve bits at 26 kHz. A higher or lower pitch leaves frames out or says them twice |
+| Rack 12 | Twelve bits, with a steep filter that follows the pitch, so that low notes are dark |
+| Early 8 | Eight bits that are finer where the sound is quiet, with a filter that follows the pitch |
+- The project keeps the samples, so it does not need the files any more. It keeps them in sixteen bits beside the squeezed blocks, which makes it larger. A sample that was saved by an earlier version, or read from `.brr` blocks, only has its four bits, under every model.
 
 ## MIDI effects
 
@@ -369,9 +404,12 @@ They stand in front of an instrument and change the notes that it gets.
 | Compass | Level and width | Level, width, side, mono bass, swapped or inverted channels |
 | Boa | Compressor | With a jack for a side chain, and one that sends what it does as CV |
 | Drawbridge | Gate | With the same two jacks |
-| Firmament | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING**. With **PEAKS** on **Between**, neither does what the wave does between two samples |
+| Firmament | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING**. With **PEAKS** on **Between**, neither does what the wave does between two samples. **AUTO** lets go quickly after a single peak and slowly in a loud passage, and **SPLIT** takes more from the band that causes a peak |
 | Chimera | 3-band compressor | Presses each band down from above and lifts it from below |
 | Stampede | Drum punch | Drive, crunch, transients and a low boom |
+| Kingfisher | Microdynamics | Makes starts and tails stronger or weaker, in nine bands by themselves. **DELTA** plays only what it changes |
+| Timberline | Clipper | Cuts peaks off at **CEILING**, and **KEEP** holds on to the detail that rides on top of the bass |
+| Bedrock | Bass management | A subsonic cut, mono below a chosen pitch, overtones and an octave below, and turned phases that even out a lopsided wave |
 | Tidemark | Loudness meter | Loudness in LUFS, its range, the true peak, and how alike the two sides are |
 | Confluence | Console | An amplifier for every track, a supply that they share, and the amplifier and transformer of the bus |
 | Glowworm | Preamp | Six circuits, from a triode to an op-amp, between two transformers |
@@ -709,6 +747,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 ## Limits
 
 - The tempo changes in steps and does not glide from one to the next. A sound that is recorded across such a step is not pinned to the beats by itself.
+- The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.

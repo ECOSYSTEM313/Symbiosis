@@ -274,7 +274,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "scale", .scale },               .{ "pitch", .pitch },             .{ "velocity", .velocity },       .{ "random", .random },
         .{ "chance", .chance },             .{ "note length", .note_length }, .{ "note echo", .note_echo },     .{ "ratchet", .ratchet },
         .{ "euclid", .euclid },             .{ "console", .console },         .{ "lufs", .loudness },           .{ "preamp", .preamp },
-        .{ "tape machine", .tape_machine },
+        .{ "tape machine", .tape_machine }, .{ "punch", .microdynamics },     .{ "clipper", .clipper },         .{ "subharmonic", .bass_manager },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

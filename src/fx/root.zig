@@ -12,6 +12,7 @@ const tone = @import("tone.zig");
 const motion = @import("motion.zig");
 const space = @import("space.zig");
 const pitch = @import("pitch.zig");
+const master = @import("master.zig");
 pub const Z1Chain = @import("z1.zig");
 pub const Cave = @import("cave.zig");
 pub const Wolf = @import("wolf.zig");
@@ -25,7 +26,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -38,6 +39,9 @@ fn Type(comptime kind: Kind) type {
         .gate => level.Gate,
         .limiter => level.Limiter,
         .multiband => level.Multiband,
+        .microdynamics => master.Kingfisher,
+        .clipper => master.Timberline,
+        .bass_manager => master.Bedrock,
         .drum_bus => level.DrumBus,
         .console => Console,
         .loudness => Loudness,

@@ -16,6 +16,7 @@ pub const StoneTemple = @import("stone_temple.zig");
 pub const NeutronDeath = @import("neutron_death.zig");
 pub const ButterflyNest = @import("butterfly_nest.zig");
 pub const Wolf16 = @import("wolf16.zig");
+pub const Cue = Wolf16.Cue;
 
 pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16 };
 pub const count = std.enums.values(Kind).len;

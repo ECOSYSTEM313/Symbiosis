@@ -2,6 +2,7 @@
 //! multiband dynamics and drum bus.
 const std = @import("std");
 const d = @import("dsp.zig");
+const bands = @import("bands.zig");
 const Pair = d.Pair;
 const Info = d.Info;
 const Clock = d.Clock;
@@ -176,10 +177,22 @@ pub const Limiter = struct {
     env: f32 = 0,
     between: d.Peaks = .{},
     exact: bool = false,
+    /// With an automatic release, what has been asked for over a longer while.
+    program: f32 = 1,
+    program_down: f32 = 1,
+    program_up: f32 = 1,
+    automatic: bool = false,
+    three: Three = .{},
+    loud: [3]f32 = @splat(0),
+    taken: [3]f32 = @splat(1),
+    attacks: [3]f32 = @splat(1),
+    releases: [3]f32 = @splat(1),
+    split: f32 = 0,
+    const Three = bands.Bank(&.{ 120, 2500 });
     const Low = struct { gain: f32, at: u32 };
     pub const info = Info{ .name = "Firmament", .what = "Limiter", .words = "ceiling maximizer loud", .env = "Reduce", .params = &.{
         d.tenths("GAIN DB", 0, 360, 0),                                                                   d.tenths("CEILING", -240, 0, -3), d.curved("RELEASE", 1, 3000, 100), .{ .name = "LOOK", .max = 2, .initial = 0, .labels = &.{ "1.5 ms", "3 ms", "6 ms" }, .fixed = true },
-        .{ .name = "PEAKS", .max = 1, .initial = 0, .labels = &.{ "Frames", "Between" }, .fixed = true },
+        .{ .name = "PEAKS", .max = 1, .initial = 0, .labels = &.{ "Frames", "Between" }, .fixed = true }, d.toggle("AUTO", false),          d.knob("SPLIT", 0),
     } };
     pub fn init(alloc: std.mem.Allocator, rate: f32) !Limiter {
         const most: usize = @intFromFloat(@ceil(rate * 0.006) + 3 + d.Peaks.delay);
@@ -199,6 +212,23 @@ pub const Limiter = struct {
         s.ceiling = p.gain("CEILING");
         s.release = d.reach(p.get("RELEASE"), c.rate);
         s.exact = p.on("PEAKS");
+        s.automatic = p.on("AUTO");
+        if (s.automatic) {
+            // Single peaks are let go of soon, and what stays loud slowly.
+            s.release = d.reach(p.get("RELEASE") * 0.3, c.rate);
+            s.program_down = d.reach(60, c.rate);
+            s.program_up = d.reach(p.get("RELEASE") * 6, c.rate);
+        }
+        s.split = p.part("SPLIT");
+        if (s.split > 0) {
+            s.three.set(c.rate);
+            // A low band moves no faster than its wave does.
+            for (&s.attacks, &s.releases, 0..) |*a, *r, k| {
+                const hz = Three.middle(k);
+                a.* = d.reach(@max(0.2, 250 / hz), c.rate);
+                r.* = d.reach(20 + 4000 / hz, c.rate);
+            }
+        }
         const look = ahead(p, c.rate);
         if (look == s.look) return;
         s.look = look;
@@ -215,7 +245,8 @@ pub const Limiter = struct {
         return ahead(p, rate) - 1 + if (p.on("PEAKS")) @as(u32, d.Peaks.delay) else 0;
     }
     pub fn tick(s: *Limiter, in: Pair, _: Pair, _: f32) Pair {
-        const x = in * both(s.gain);
+        var x = in * both(s.gain);
+        if (s.split > 0) x = s.spread(x);
         // What the wave does between the frames is known a little later.
         const peak = if (s.exact) d.loudest(s.between.next(x)) else d.loudest(x);
         const want = if (peak > s.ceiling) s.ceiling / peak else 1;
@@ -230,6 +261,10 @@ pub const Limiter = struct {
         s.count += 1;
         const low = s.queue[s.first].gain;
         s.follow = if (low < s.follow) low else s.follow + (low - s.follow) * s.release;
+        if (s.automatic) {
+            s.program += (low - s.program) * if (low < s.program) s.program_down else s.program_up;
+            s.follow = @min(s.follow, s.program);
+        }
         // The mean of this many frames is a ramp that arrives with the peak.
         s.sum += @as(f64, s.follow) - s.ramp[s.ramp_at];
         s.ramp[s.ramp_at] = s.follow;
@@ -238,6 +273,39 @@ pub const Limiter = struct {
         s.env = std.math.clamp(-d.decibels(gain) / 24, 0, 1);
         s.line.push(x);
         return d.limit(s.line.tap(s.look - 1 + if (s.exact) @as(usize, d.Peaks.delay) else 0) * both(gain), s.ceiling);
+    }
+    /// Where the three together would go over, the loudest of them gives way first, so
+    /// that a kick does not take the cymbals down with it. What is still over is for
+    /// the limiter behind this.
+    fn spread(s: *Limiter, x: Pair) Pair {
+        const parts = s.three.split(x);
+        var sum: f32 = 0;
+        for (parts, &s.loud) |y, *loud| {
+            loud.* = @max(d.loudest(y), loud.* * 0.9995);
+            sum += loud.*;
+        }
+        // The level that all have to stay under, so that they add up to the ceiling.
+        var level: f32 = 1e9;
+        if (sum > s.ceiling) {
+            var sorted = s.loud;
+            std.mem.sort(f32, &sorted, {}, std.sort.asc(f32));
+            var left = s.ceiling;
+            for (sorted, 0..) |v, i| {
+                const share = left / @as(f32, @floatFromInt(3 - i));
+                if (v >= share) {
+                    level = share;
+                    break;
+                }
+                left -= v;
+            }
+        }
+        var change = both(0);
+        for (parts, s.loud, &s.taken, s.attacks, s.releases) |y, loud, *taken, attack, release| {
+            const want = 1 - s.split * (1 - @min(1, level / @max(1e-6, loud)));
+            taken.* += (want - taken.*) * if (want < taken.*) attack else release;
+            change += y * both(taken.* - 1);
+        }
+        return x + change;
     }
 };
 
@@ -281,10 +349,10 @@ pub const Multiband = struct {
         }
     }
     pub fn tick(s: *Multiband, x: Pair, _: Pair, cv: f32) Pair {
-        const bands = s.split.tick(&s.setup, x * both(s.in));
+        const parts = s.split.tick(&s.setup, x * both(s.in));
         const amount = std.math.clamp(s.amount + cv, 0, 1);
         var out = both(0);
-        for (bands, 0..) |band, i| {
+        for (parts, 0..) |band, i| {
             const now = @reduce(.Add, band * band);
             s.power[i] += (now - s.power[i]) * if (now > s.power[i]) s.attack[i] else s.release[i];
             const level = d.decibels(@sqrt(s.power[i]));

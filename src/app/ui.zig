@@ -35,6 +35,7 @@ pub const grid = @import("ui/grid.zig");
 pub const rack = @import("ui/rack.zig");
 pub const clip = @import("ui/clip.zig");
 pub const notes = @import("ui/notes.zig");
+pub const Tracker = @import("ui/tracker.zig");
 pub const takes = @import("ui/takes.zig");
 const pins = @import("ui/pins.zig");
 const stick = @import("ui/stick.zig");
@@ -173,6 +174,12 @@ pub const Action = union(enum) {
     clip_end,
     /// Turns the piano roll on and off.
     roll,
+    /// The tracker: its tab, its grid, and what its buttons turn.
+    tracker_view,
+    tracker,
+    tracker_size,
+    tracker_step,
+    tracker_follow,
     /// A lane, by its button and in the picture of all four.
     lane_of: usize,
     notes_of: usize,
@@ -317,7 +324,7 @@ reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
 /// What Delete, Duplicate and Rename are about.
 /// The pin that Delete and the arrows are about, until the mouse goes down elsewhere.
 pinned: ?pins.Chosen = null,
-focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab } = .clip,
+focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab, tracker } = .clip,
 /// A clip goes by its number, or by that of its block.
 typing: union(enum) { none, search, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, code, field } = .none,
 text: Label = .{},
@@ -345,6 +352,7 @@ device_end: i32 = 0,
 patch_x: i32 = 0,
 sight: clip.Sight = .{},
 roll: notes.State = .{},
+tracker: Tracker.State = .{},
 curve: editor.State = .{},
 stack: takes.State = .{},
 auto: Automation = .{},
@@ -747,6 +755,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .tab => |t| {
             ui.low = true;
             ui.tab = t;
+            if (t == .clip and ui.tracker.on) ui.showTracker(s, false);
             if (t == .bounce) ui.focus = .bounce;
             if (t == .versions) Past.open(ui);
         },
@@ -950,6 +959,27 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (twice) ui.unroll(s, true);
         },
         .next_step => notes.nextStep(ui),
+        .tracker_view => {
+            ui.low = true;
+            ui.tab = .clip;
+            ui.showTracker(s, true);
+        },
+        .tracker => Tracker.touch(ui, s, x, y, even),
+        .tracker_size => {
+            const t = &ui.tracker;
+            // The cursor stays where it is in time.
+            const at = t.row * Tracker.rowTicks(ui);
+            t.size = (t.size + 1) % 5;
+            t.row = at / Tracker.rowTicks(ui);
+            t.top = t.row -| 4;
+        },
+        .tracker_step => ui.tracker.step = switch (ui.tracker.step) {
+            0 => 1,
+            1 => 2,
+            2 => 4,
+            else => 0,
+        },
+        .tracker_follow => ui.tracker.follow = !ui.tracker.follow,
         .freeze => {
             notes.freeze(ui, s);
             notes.center(ui, s);
@@ -1263,13 +1293,25 @@ pub fn empty(ui: *Ui, s: *Session) void {
     ui.unhand(s);
     ui.drag = .none;
 }
-/// The piano roll, the automation and takes like some room.
+/// Shows the tracker in place of the clip view, or leaves it.
+pub fn showTracker(ui: *Ui, s: *Session, on: bool) void {
+    if (on and ui.auto.on) ui.automate(s, false);
+    Tracker.letGo(ui, s);
+    ui.tracker.on = on;
+    ui.focus = if (on) .tracker else .clip;
+    ui.spread(s);
+}
+/// The piano roll, the tracker, the automation and takes like some room.
 fn spread(ui: *Ui, s: *const Session) void {
-    const on = ui.roll.on or ui.auto.on or takes.shows(ui, s);
+    const on = ui.roll.on or ui.tracker.on or ui.auto.on or takes.shows(ui, s);
     if (on and ui.tall.get(.clip) == least_detail) ui.tall.set(.clip, 360) else if (!on and ui.tall.get(.clip) == 360) ui.tall.set(.clip, least_detail);
 }
 /// Shows what moves with the open clip, or what was there before.
 pub fn automate(ui: *Ui, s: *Session, on: bool) void {
+    if (on) {
+        Tracker.letGo(ui, s);
+        ui.tracker.on = false;
+    }
     ui.auto.on = on;
     ui.focus = if (on) .lane else if (clip.rolls(ui, s)) .notes else .clip;
     ui.spread(s);
@@ -1292,6 +1334,7 @@ fn nextMode(ui: *Ui, s: *Session, i: usize) void {
 }
 /// Shows the piano roll, or all four lanes.
 pub fn unroll(ui: *Ui, s: *Session, on: bool) void {
+    ui.tracker.on = false;
     ui.roll.on = on;
     ui.focus = if (on) .notes else .clip;
     ui.spread(s);
@@ -1823,7 +1866,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         }
     } else if (a.detail.has(x, y)) {
         switch (ui.tab) {
-            .clip => if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
+            .clip => if (ui.tracker.on) Tracker.wheel(ui, s, dx, dy) else if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
             .devices => devices.scroll(ui, s, if (@abs(dx) > @abs(dy)) dx else dy),
             .midi => ui.ports.under += dy,
             .bounce => ui.exports.under += dy,
@@ -1842,7 +1885,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
 /// Two fingers that move apart, or the wheel with the Command key.
 pub fn zoom(ui: *Ui, s: *const Session, x: i32, y: i32, by: f64) void {
     const a = ui.areas();
-    if (a.detail.has(x, y) and ui.tab == .clip) clip.zoom(ui, s, x, by);
+    if (a.detail.has(x, y) and ui.tab == .clip and !ui.tracker.on) clip.zoom(ui, s, x, by);
     if (a.main.has(x, y) and ui.view == .timeline) Timeline.pinch(ui, s, x, by);
 }
 
@@ -1931,6 +1974,8 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         ui.letter(s, ch, mods.text);
         return true;
     }
+    // In the tracker the letters write, also while the keys of the computer play.
+    if (ui.focus == .tracker and Tracker.key(ui, s, ch, mods)) return true;
     if (ui.keys.on and ui.play(s, ch)) return true;
     if (pins.chosen(ui, s)) switch (ch) {
         0x7f, 0xf728 => {
@@ -1988,7 +2033,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
             notes.none(s);
             if (ui.focus == .lane) return ui.closed(s);
             if (ui.focus == .takes) takes.leave(ui, s);
-            if (ui.focus == .notes) ui.focus = .clip else if (ui.focus == .timeline) Timeline.none(ui, s);
+            if (ui.focus == .notes or ui.focus == .tracker) ui.focus = .clip else if (ui.focus == .timeline) Timeline.none(ui, s);
         },
         0xf700, 0xf701 => ui.arrow(s, 0, if (ch == 0xf700) -1 else 1, mods.shift),
         0xf702, 0xf703 => ui.arrow(s, if (ch == 0xf702) -1 else 1, 0, mods.shift),
@@ -2016,6 +2061,7 @@ fn exporting(ui: *const Ui) bool {
 /// Lets a note key go.
 pub fn release(ui: *Ui, s: *Session, ch: u16) void {
     const i = keyAt(ch) orelse return;
+    Tracker.letGo(ui, s);
     const pitch = ui.keys.held[i] orelse return;
     ui.keys.held[i] = null;
     _ = s.engine.typed.push(.{ .time = Midi.now(), .on = false, .pitch = pitch, .velocity = 0 });
@@ -2024,8 +2070,10 @@ pub fn release(ui: *Ui, s: *Session, ch: u16) void {
 pub fn letGo(ui: *Ui, s: *Session) void {
     for (note_keys) |c| ui.release(s, c);
     notes.letGo(ui, s);
+    Tracker.letGo(ui, s);
 }
-fn keyAt(ch: u16) ?usize {
+/// Which of the computer's piano keys this is.
+pub fn keyAt(ch: u16) ?usize {
     if (ch > 0x7f) return null;
     return std.mem.findScalar(u8, note_keys, std.ascii.toLower(@intCast(ch)));
 }
@@ -2090,6 +2138,9 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
                 ui.shelve(s, .none);
                 if (what == .cut) editor.wipe(ui, s);
             },
+            .tracker => if (Tracker.copy(ui, s)) {
+                if (what == .cut) Tracker.erase(ui, s);
+            },
             .clip, .takes => if (s.opened()) |c| {
                 if (what == .cut and ui.focus == .takes) {
                     ui.status = "Delete takes the chosen take away. To cut the whole clip, click it above first.";
@@ -2100,7 +2151,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             },
             .track, .device, .bounce, .versions, .timeline, .lab => ui.say(error.NoClipboard),
         },
-        .paste => if (ui.shelf != .none) {
+        .paste => if (ui.focus == .tracker and ui.tracker.shelf != null) Tracker.paste(ui, s) else if (ui.shelf != .none) {
             if (s.time.front) {
                 ui.focus = .timeline;
                 _ = Timeline.command(ui, s, .paste);
@@ -2134,13 +2185,14 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             .clip, .takes => ui.say(s.copyClip()),
             .track => ui.say(ui.copyTracks(s)),
             .device => |id| ui.say(ui.copyDevice(s, id)),
-            .bounce, .versions, .lane, .timeline, .lab => ui.say(error.NoCopy),
+            .bounce, .versions, .lane, .timeline, .lab, .tracker => ui.say(error.NoCopy),
         },
         .delete => if (ui.map.on) {
             // Nothing on the screen goes by accident.
             if (!Map.unlink(ui, s)) ui.status = "Choose something that has a control, and Delete takes it away.";
         } else if (pins.chosen(ui, s)) pins.remove(ui, s) else switch (ui.focus) {
             .notes => notes.erase(s),
+            .tracker => Tracker.erase(ui, s),
             .lane => Automation.erase(ui, s),
             .clip => s.removeClip(),
             .takes => ui.say(Session.Takes.do(s, .remove)),
@@ -2404,7 +2456,8 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     }
     g.rect(d.x, d.y, d.w, 25, style.panel);
     g.rect(d.x, d.y, d.w, 1, style.edge);
-    for ([_][]const u8{ "CLIP", "DEVICES", "MIDI", "EXPORT", "VERSIONS" }, [_]i32{ 16, 82, 168, 226, 298 }, [_]i32{ 62, 82, 54, 68, 82 }, std.enums.values(Tab)) |label, x, w, t| ui.small(d.x + x, d.y + 4, w, 18, label, style.bright, ui.tab == t, .{ .tab = t });
+    for ([_][]const u8{ "CLIP", "DEVICES", "MIDI", "EXPORT", "VERSIONS" }, [_]i32{ 16, 160, 246, 304, 376 }, [_]i32{ 62, 82, 54, 68, 82 }, std.enums.values(Tab)) |label, x, w, t| ui.small(d.x + x, d.y + 4, w, 18, label, style.bright, ui.tab == t and !(t == .clip and ui.tracker.on), .{ .tab = t });
+    ui.small(d.x + 82, d.y + 4, 74, 18, "TRACKER", style.bright, ui.tab == .clip and ui.tracker.on, .tracker_view);
     var buf: [Label.room + 8]u8 = undefined;
     var more: [Label.room + 40]u8 = undefined;
     var name: [32]u8 = undefined;
@@ -2415,7 +2468,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .devices => track,
         .midi, .bounce, .versions => "",
     };
-    g.text(.body, d.x + 394, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.w - 534)));
+    g.text(.body, d.x + 472, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.w - 612)));
     if (ui.tab == .midi) Ports.takeover(ui);
     if ((ui.tab == .clip or ui.tab == .devices) and !master and s.strip().sort() != .back) {
         const role = s.strip().stem;
@@ -2499,6 +2552,7 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
 
 test {
     _ = @import("ui/tests.zig");
+    _ = @import("ui/tracker_tests.zig");
     _ = @import("ui/timeline_tests.zig");
     _ = @import("ui/pins_tests.zig");
     _ = @import("ui/map_tests.zig");

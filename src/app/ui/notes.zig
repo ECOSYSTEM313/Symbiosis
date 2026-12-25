@@ -455,7 +455,7 @@ fn dark(pitch: i32) bool {
     };
 }
 /// The drum rack that hears the drums of the open track.
-fn kitOf(s: *const Session) ?*const Module {
+pub fn kitOf(s: *const Session) ?*const Module {
     var room: [Session.longest]u32 = undefined;
     for (s.instrument(s.open.strip, &room)) |id| {
         const m = s.patch.find(id).?;

@@ -5,6 +5,8 @@
 //! with. The other seven are new here, and so are ONE SHOT and `press`, which
 //! gives the keys of a keyboard their pitch and a voice each.
 //! Its echo and its reverb are an effect of their own.
+//! MODEL chooses the machine the sound seems to come from, and `Cue` lets a
+//! tracker say for one hit where the sound begins and which way it runs.
 const std = @import("std");
 const Control = @import("control.zig");
 const Random = @import("math.zig").Random;
@@ -14,6 +16,19 @@ const pi: f32 = std.math.pi;
 const tau: f32 = std.math.tau;
 
 pub const Source = enum(i32) { init_wolf, snare, closed_hat, open_hat, clap, tom, bell, howl, own };
+/// How a machine holds a sound and reads it back. Console is the four bit blocks
+/// that Wolf 16 began with. The others are sketches from what is known of the
+/// samplers of their day, not measured copies.
+pub const Model = enum(i32) { console, clean, home, beat, rack, early };
+/// What a tracker asks of one hit, over what the knobs say.
+pub const Cue = struct {
+    /// In percent of the sound. Zero leaves it to START.
+    offset: u8 = 0,
+    /// The other way round from what REVERSE says.
+    backwards: bool = false,
+};
+/// The rate of the memory of the drum machine.
+const beat_rate = 26040;
 /// Those that are built in.
 const sources = std.enums.values(Source).len - 1;
 pub const Parameters = struct {
@@ -36,6 +51,7 @@ pub const Parameters = struct {
     crush: f32 = 0,
     pan: f32 = 0,
     output: f32 = 0.82,
+    model: Model = .console,
 };
 pub const controls = [_]Control{
     .{ .field = "source", .name = "SOUND", .labels = &.{ "Init wolf", "Snare", "Closed hat", "Open hat", "Clap", "Tom", "Bell", "Howl", "Own sample" }, .initial = 0 },
@@ -57,19 +73,24 @@ pub const controls = [_]Control{
     share("crush", "CRUSH", 0),
     .{ .field = "pan", .name = "PAN", .min = -100, .initial = 0 },
     share("output", "OUTPUT", 82),
+    .{ .field = "model", .name = "MODEL", .labels = &.{ "Console 4", "Clean 16", "Home 8", "Beat 12", "Rack 12", "Early 8" }, .initial = 0 },
 };
 
 /// As much as the memory of the original holds beside its echo is 80,000. No
 /// sound here needs more than this.
 const room = 26000;
 pub const Sample = struct {
+    /// As Console holds it, in four bit blocks.
     data: []const i16 = &.{},
+    /// As it came, in sixteen bits, for the other models. Where only the blocks
+    /// were kept, it is `data`.
+    clean: []const i16 = &.{},
     rate: f32 = 44100,
     /// How far it swings, for a picture of it.
     outline: [200]u8 = @splat(0),
 
     fn init(data: []const i16, rate: f32) Sample {
-        var s = Sample{ .data = data, .rate = rate };
+        var s = Sample{ .data = data, .clean = data, .rate = rate };
         const n = s.outline.len;
         for (&s.outline, 0..) |*y, i| {
             const from = data.len * i / n;
@@ -82,13 +103,47 @@ pub const Sample = struct {
     fn at(s: *const Sample, i: i32) f32 {
         return @as(f32, @floatFromInt(s.data[@intCast(std.math.clamp(i, 0, @as(i32, @intCast(s.data.len)) - 1))])) / 32768;
     }
+    /// One frame of the sound as it came.
+    fn whole(s: *const Sample, i: i32) f32 {
+        return @as(f32, @floatFromInt(s.clean[@intCast(std.math.clamp(i, 0, @as(i32, @intCast(s.clean.len)) - 1))])) / 32768;
+    }
     /// On a curve through four samples.
     fn read(s: *const Sample, position: f64) f32 {
         const i: i32 = @intFromFloat(@floor(position));
-        const f: f32 = @floatCast(position - @floor(position));
+        return curve(.{ s.at(i - 1), s.at(i), s.at(i + 1), s.at(i + 2) }, @floatCast(position - @floor(position)));
+    }
+    fn curve(x: [4]f32, f: f32) f32 {
         const g = f * f;
         const h = g * f;
-        return s.at(i - 1) * (-0.5 * f + g - 0.5 * h) + s.at(i) * (1 - 2.5 * g + 1.5 * h) + s.at(i + 1) * (0.5 * f + 2 * g - 1.5 * h) + s.at(i + 2) * (-0.5 * g + 0.5 * h);
+        return x[0] * (-0.5 * f + g - 0.5 * h) + x[1] * (1 - 2.5 * g + 1.5 * h) + x[2] * (0.5 * f + 2 * g - 1.5 * h) + x[3] * (-0.5 * g + 0.5 * h);
+    }
+    /// What the converter of a model gives for this place.
+    fn fetch(s: *const Sample, model: Model, position: f64) f32 {
+        const i: i32 = @intFromFloat(@floor(position));
+        const f: f32 = @floatCast(position - @floor(position));
+        switch (model) {
+            .console => return s.read(position),
+            .clean => return curve(.{ s.whole(i - 1), s.whole(i), s.whole(i + 1), s.whole(i + 2) }, f),
+            // Eight bits, and each frame is held until the next.
+            .home => return steps(s.whole(i), 8),
+            // Memory at a low rate, and pitch by leaving frames out or saying
+            // them twice.
+            .beat => {
+                const per = @as(f64, s.rate) / beat_rate;
+                return steps(s.whole(@intFromFloat(@floor(@floor(position / per) * per))), 12);
+            },
+            .rack => return steps(s.whole(i) + (s.whole(i + 1) - s.whole(i)) * f, 12),
+            // Eight bits that are finer where the sound is quiet.
+            .early => {
+                const x = s.whole(i);
+                const code = steps(std.math.sign(x) * std.math.log1p(255 * @abs(x)) / std.math.log1p(@as(f32, 255)), 8);
+                return std.math.sign(code) * (std.math.pow(f32, 256, @abs(code)) - 1) / 255;
+            },
+        }
+    }
+    fn steps(x: f32, bits: u4) f32 {
+        const n: f32 = @floatFromInt(@as(i32, 1) << (bits - 1));
+        return std.math.clamp(@round(x * n) / n, -1, 1 - 1 / n);
     }
 };
 /// Sixteen samples become nine bytes: a step size that they share, and four
@@ -147,6 +202,9 @@ pub const Own = struct {
     letters: usize = 0,
     /// As the project keeps it.
     bytes: []u8,
+    /// The sound in sixteen bits, two bytes each, or nothing where only the
+    /// blocks are known.
+    pcm: []u8 = &.{},
     sample: Sample,
 
     pub const longest = 1_500_000;
@@ -160,7 +218,24 @@ pub const Own = struct {
         const bytes = try alloc.alloc(u8, Squeezed.size(part.len));
         defer alloc.free(bytes);
         Squeezed.write(part, bytes);
-        return restore(alloc, title, rate, part.len, bytes);
+        const pcm = try alloc.alloc(u8, 2 * part.len);
+        defer alloc.free(pcm);
+        for (part, 0..) |v, i| std.mem.writeInt(i16, pcm[2 * i ..][0..2], @intCast(Squeezed.whole(v)), .little);
+        const own = try restore(alloc, title, rate, part.len, bytes);
+        errdefer own.destroy();
+        try own.keep(pcm);
+        return own;
+    }
+    /// Takes the sixteen bits of the same sound, as a project has kept them.
+    pub fn keep(own: *Own, pcm: []const u8) !void {
+        const n = own.sample.data.len;
+        if (pcm.len != 2 * n or own.pcm.len > 0) return error.NotASound;
+        const kept = try own.alloc.dupe(u8, pcm);
+        errdefer own.alloc.free(kept);
+        const clean = try own.alloc.alloc(i16, n);
+        for (clean, 0..) |*y, i| y.* = std.mem.readInt(i16, pcm[2 * i ..][0..2], .little);
+        own.pcm = kept;
+        own.sample.clean = clean;
     }
     /// From squeezed bytes, which can come from anywhere.
     pub fn restore(alloc: std.mem.Allocator, called: []const u8, rate: u32, samples: usize, bytes: []const u8) !*Own {
@@ -185,6 +260,10 @@ pub const Own = struct {
         return own;
     }
     pub fn destroy(own: *Own) void {
+        if (own.pcm.len > 0) {
+            own.alloc.free(own.sample.clean);
+            own.alloc.free(own.pcm);
+        }
         own.alloc.free(own.sample.data);
         own.alloc.free(own.bytes);
         own.alloc.destroy(own);
@@ -301,6 +380,10 @@ const Voice = struct {
     held: [2]f32 = @splat(0),
     filters: [2][2]f32 = @splat(@splat(0)),
     blocked: [2][2]f32 = @splat(@splat(0)),
+    /// What this hit was asked to do.
+    cue: Cue = .{},
+    /// The two filters behind the converter of a model.
+    tone: [2][2]f32 = @splat(@splat(0)),
     /// What it gave last, and what is left of the note that it cut off.
     given: [2]f64 = @splat(0),
     rest: [2]f64 = @splat(0),
@@ -315,7 +398,7 @@ const Voice = struct {
         v.velocity = @floatCast(std.math.clamp(velocity, 0, 1));
         v.elapsed = 0;
         v.frame(w);
-        v.backwards = p.reverse != 0;
+        v.backwards = (p.reverse != 0) != v.cue.backwards;
         v.position = @floatFromInt(if (v.backwards) v.last else v.first);
         v.window = 0;
         v.steps = .{ .attack = w.perFrame(p.attack), .decay = w.perFrame(p.decay), .release = w.perFrame(p.release), .sustain = std.math.clamp(p.sustain, 0, 1) };
@@ -342,8 +425,12 @@ const Voice = struct {
         const p = &w.parameters;
         const end = @as(i32, @intCast(w.sound(v.sounding).data.len)) - 1;
         const e: f32 = @floatFromInt(end);
-        const a = std.math.clamp(@min(p.start, p.end), 0, 1);
-        const b = std.math.clamp(@max(p.start, p.end), 0, 1);
+        var a = std.math.clamp(@min(p.start, p.end), 0, 1);
+        var b = std.math.clamp(@max(p.start, p.end), 0, 1);
+        if (v.cue.offset > 0) {
+            a = @min(0.99, @as(f32, @floatFromInt(v.cue.offset)) / 100);
+            if (b <= a) b = 1;
+        }
         v.first = std.math.clamp(@as(i32, @intFromFloat(@floor(a * e))), 0, end);
         v.last = std.math.clamp(@as(i32, @intFromFloat(@ceil(b * e))), 0, end);
         if (v.last <= v.first + 8) v.last = @min(end, v.first + 8);
@@ -406,14 +493,42 @@ const Voice = struct {
             return @splat(0);
         }
         const s = w.sound(v.sounding);
-        const x = s.read(v.position) * v.window * level * v.velocity;
         const octaves = (@as(f64, p.tune) + w.bend + v.shift) / 12 + @as(f64, p.drop) * 2.25 * @exp(-@as(f64, v.elapsed) / 0.042);
         const speed = @as(f64, s.rate) / w.sample_rate * @exp2(octaves);
+        var heard = s.fetch(p.model, v.position);
+        if (p.model != .console) heard = v.shade(p.model, heard, @floatCast(speed), w.sample_rate);
+        const x = heard * v.window * level * v.velocity;
         v.position += if (v.backwards) -speed else speed;
         v.elapsed += 1 / w.sample_rate;
         if ((v.position < lo - 4 or v.position > hi + 4) and v.window <= 0.0001) v.playing = false;
         const pan = std.math.clamp(p.pan, -1, 1);
         return .{ x * @sqrt(0.5 * (1 - pan)), x * @sqrt(0.5 * (1 + pan)) };
+    }
+    /// The filters that follow the converter. A clean machine and the drum
+    /// machine at its best have next to none.
+    fn shade(v: *Voice, model: Model, x: f32, speed: f32, rate: f32) f32 {
+        // As many frames of the sound as pass in a second.
+        const clock = speed * rate;
+        const hz: f32, const damp: [2]f32, const count: usize = switch (model) {
+            .console, .clean => return x,
+            .home => .{ 4900, .{ 1.414, 0 }, 1 },
+            .beat => .{ 11000, .{ 1.6, 0 }, 1 },
+            // Four poles that follow the clock, so a sound played low is dark.
+            .rack => .{ 0.45 * clock, .{ 1.848, 0.765 }, 2 },
+            .early => .{ 0.42 * clock, .{ 1.414, 0 }, 1 },
+        };
+        const g = @tan(pi * std.math.clamp(hz, 40, rate * 0.45) / rate);
+        var y = x;
+        for (v.tone[0..count], damp[0..count]) |*f, k| {
+            const a1 = 1 / (1 + g * (g + k));
+            const a2 = g * a1;
+            const v3 = y - f[1];
+            const v1 = a1 * f[0] + a2 * v3;
+            const v2 = f[1] + a2 * f[0] + g * a2 * v3;
+            f.* = .{ 2 * v1 - f[0], 2 * v2 - f[1] };
+            y = v2;
+        }
+        return y;
     }
     fn filter(v: *Voice, side: usize, x: f32, g: f32, k: f32) f32 {
         const f = &v.filters[side];
@@ -484,6 +599,7 @@ const Built = struct {
     var state: std.atomic.Value(enum(u8) { none, busy, there }) = .init(.none);
     var samples: [sources]Sample = undefined;
     var store: [sources][room]i16 = undefined;
+    var fine: [sources][room]i16 = undefined;
     fn get() *const [sources]Sample {
         if (state.load(.acquire) == .there) return &samples;
         if (state.cmpxchgStrong(.none, .busy, .acquire, .acquire) != null) {
@@ -498,6 +614,8 @@ const Built = struct {
             Squeezed.write(x, &bytes);
             Squeezed.read(&bytes, data[0..x.len]);
             s.* = .init(data[0..x.len], own_rate);
+            for (x, fine[i][0..x.len]) |v, *y| y.* = @intCast(Squeezed.whole(v));
+            s.clean = fine[i][0..x.len];
         }
         state.store(.there, .release);
         return &samples;
@@ -543,17 +661,24 @@ fn perFrame(self: *const Self, ms: f32) f32 {
     return 1 / (self.sample_rate * ms * 0.001);
 }
 pub fn trigger(self: *Self, velocity: f64) void {
+    self.triggerAs(velocity, .{});
+}
+pub fn triggerAs(self: *Self, velocity: f64, cue: Cue) void {
     self.take();
+    self.voices[0].cue = cue;
     self.voices[0].start(self, velocity);
 }
 /// Plays the sound so many half steps higher, on one of the first `count`
 /// voices. `hand` tells what plays it, and `lift` wants to hear the same.
 pub fn press(self: *Self, hand: u16, shift: f32, velocity: f64, count: usize) void {
+    self.pressAs(hand, shift, velocity, count, .{});
+}
+pub fn pressAs(self: *Self, hand: u16, shift: f32, velocity: f64, count: usize, cue: Cue) void {
     self.take();
     self.turns += 1;
     const v = pick(self.voices[0..std.math.clamp(count, 1, polyphony)], hand);
     const cut = v.given;
-    v.* = .{ .hand = hand, .turn = self.turns, .shift = shift, .rest = cut };
+    v.* = .{ .hand = hand, .turn = self.turns, .shift = shift, .rest = cut, .cue = cue };
     v.start(self, velocity);
 }
 /// The voice that already plays for this hand, or the one that is missed least.

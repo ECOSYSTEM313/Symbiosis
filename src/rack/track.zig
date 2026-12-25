@@ -42,6 +42,25 @@ pub const Clip = struct {
         velocity: u7,
         /// Chosen in the piano roll. It plays no different.
         marked: bool = false,
+        /// How often it plays, in percent of the times around the clip.
+        chance: u7 = 100,
+        /// So many hits, evenly spread over its length.
+        repeats: u5 = 1,
+        /// Where in its sound a sampler begins, in percent. Zero leaves it to
+        /// the knob.
+        offset: u7 = 0,
+        /// A sampler runs the other way round.
+        backwards: bool = false,
+        /// The column of the tracker that it was written into. It plays no different.
+        voice: u3 = 0,
+
+        /// Whether it plays this time around. The same every time the clip is
+        /// started, so an export is what was heard.
+        pub fn comes(n: Played, pass: i64) bool {
+            if (n.chance >= 100) return true;
+            const x = @as(u64, @bitCast(pass)) *% 0x9e3779b97f4a7c15 ^ @as(u64, n.start) << 20 ^ @as(u64, n.pitch) << 8 ^ @as(u64, n.voice) << 4 ^ n.lane;
+            return std.hash.int(x) % 100 < n.chance;
+        }
     };
     pattern: Pattern = .{},
     settings: chrono.music.Settings = .{},
@@ -188,7 +207,7 @@ replaced: bool = false,
 /// The next played note, the time around the clip it belongs to, and those that sound.
 hand: usize = 0,
 pass: i64 = 0,
-held: [64]struct { lane: u2, pitch: u7, end: i64 } = undefined,
+held: [64]Held = undefined,
 holding: usize = 0,
 /// Keys that are down, and whether this block is recorded.
 keys: [lanes][128]?Key = @splat(@splat(null)),
@@ -219,6 +238,19 @@ lates: usize = 0,
 /// when it went down, whatever plays by the time that somebody lets go.
 const Key = struct { velocity: u7, port: u8, channel: u4, trial: bool, at: f64, take: ?struct { clip: u32, origin: i64, home: ?i64, start: f64 } = null };
 const Codes = std.StaticBitSet(Curves.codes);
+/// A played note that sounds, and the hits that it still has in store.
+const Held = struct {
+    lane: u2,
+    pitch: u7,
+    end: i64,
+    velocity: u7 = 0,
+    cue: Cue = .{},
+    left: u5 = 0,
+    next: f64 = 0,
+    every: f64 = 0,
+};
+/// What a sampler is asked to do for one hit.
+const Cue = struct { offset: u8 = 0, backwards: bool = false };
 /// Where a wheel is. What nobody knows yet is no number.
 const Spot = struct {
     /// On the device, and as the instruments were told last.
@@ -511,17 +543,22 @@ fn recall(t: *Track, out: []sig.Signal, frame: u16, tick: f64) void {
     var i: usize = 0;
     while (i < t.voices.count) {
         const n = t.voices.items[i].note;
-        if (t.press(out, frame, @intCast(n.channel), n.pitch, n.velocity)) i += 1 else t.voices.remove(i);
+        if (t.press(out, frame, @intCast(n.channel), n.pitch, n.velocity, .{})) i += 1 else t.voices.remove(i);
     }
     const long = c.length();
     const start = t.origin + @as(i64, @intFromFloat(@floor((tick - fl(t.origin) + epsilon) / fl(long)))) * long;
+    const pass = @divFloor(start - t.origin, long);
     for (c.notes()) |n| {
         const at = start + n.start;
         if (n.start >= long or fl(at) >= tick - epsilon) break;
         const end = @min(start + long, at + n.length);
         if (fl(end) < tick + ticks_per_step - epsilon or t.holding == t.held.len) continue;
-        if (!t.press(out, frame, n.lane, n.pitch, n.velocity)) continue;
-        t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = end };
+        const cue = Cue{ .offset = n.offset, .backwards = n.backwards };
+        if (!n.comes(pass) or !t.press(out, frame, n.lane, n.pitch, n.velocity, cue)) continue;
+        // Of the hits of a rolled note, those that are still to come.
+        const every = fl(n.length) / fl(@max(1, n.repeats));
+        const gone: u32 = @intFromFloat(@min(16, @max(1, @ceil((tick - fl(at)) / every))));
+        t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = end, .velocity = n.velocity, .cue = cue, .left = @intCast(@as(u32, n.repeats) -| gone), .next = fl(at) + fl(gone) * every, .every = every };
         t.holding += 1;
     }
 }
@@ -578,7 +615,7 @@ fn run(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: u
         if (t.cursor < t.pending.count) at = @min(at, fl(t.pending.items[t.cursor].tick + t.place.shift));
         if (t.voices.count > 0) at = @min(at, fl(t.voices.due));
         if (t.handDue()) |h| at = @min(at, h);
-        for (t.held[0..t.holding]) |h| at = @min(at, fl(h.end));
+        for (t.held[0..t.holding]) |h| at = @min(at, if (h.left > 0) @min(h.next, fl(h.end)) else fl(h.end));
         var wait = @ceil((at - ctx.position) / ctx.increment - epsilon);
         if (live < ctx.live.len) wait = @min(wait, fl(ctx.live[live].frame));
         if (wait >= fl(to)) return;
@@ -602,18 +639,30 @@ fn run(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: u
             for (group) |a| {
                 // Lanes keep their own channel here, so the channel names the jack.
                 if (a.note.channel >= lanes or t.voices.count == t.voices.items.len) continue;
-                if (t.press(out, f, @intCast(a.note.channel), a.note.pitch, a.note.velocity)) t.voices.add(a);
+                if (t.press(out, f, @intCast(a.note.channel), a.note.pitch, a.note.velocity, .{})) t.voices.add(a);
             }
         }
         while (t.handDue()) |h| {
             if (h > now) break;
             const n = c.played[t.hand];
             const end = t.origin + (t.pass + 1) * c.length();
-            if (t.holding < t.held.len and t.press(out, f, n.lane, n.pitch, n.velocity)) {
-                t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = @min(end, @as(i64, @intFromFloat(h)) + n.length) };
+            const cue = Cue{ .offset = n.offset, .backwards = n.backwards };
+            if (t.holding < t.held.len and n.comes(t.pass) and t.press(out, f, n.lane, n.pitch, n.velocity, cue)) {
+                const every = fl(n.length) / fl(@max(1, n.repeats));
+                t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = @min(end, @as(i64, @intFromFloat(h)) + n.length), .velocity = n.velocity, .cue = cue, .left = n.repeats -| 1, .next = h + every, .every = every };
                 t.holding += 1;
             }
             t.advance();
+        }
+        // The further hits of notes that are rolled.
+        for (t.held[0..t.holding]) |*x| {
+            if (x.left == 0 or x.next > now or x.next >= fl(x.end)) continue;
+            x.left -= 1;
+            x.next += x.every;
+            // Where it does not fit, the note that sounds goes on.
+            if (t.since[x.lane][x.pitch] == t.now + f) continue;
+            t.lift(out, f, x.lane, x.pitch);
+            if (!t.press(out, f, x.lane, x.pitch, x.velocity, x.cue)) x.end = std.math.minInt(i64);
         }
         while (live < ctx.live.len and ctx.live[live].frame <= frame) : (live += 1) t.key(out, ctx, &ctx.live[live]);
     }
@@ -649,13 +698,13 @@ fn expire(t: *Track, out: []sig.Signal, frame: u16, now: f64) void {
 }
 /// A note on, or false when there is no room for it. There is always room
 /// left to end every note that sounds, so none can hang.
-fn press(t: *Track, out: []sig.Signal, frame: u16, lane: u2, pitch: u7, velocity: u7) bool {
+fn press(t: *Track, out: []sig.Signal, frame: u16, lane: u2, pitch: u7, velocity: u7, cue: Cue) bool {
     const n = &t.sounding[lane][pitch];
     const since = &t.since[lane][pitch];
     if (out[all].notes.count + t.total + 3 > out[all].notes.items.len or n.* == 255) return false;
     if (n.* == 0 or since.* != t.now + frame) {
-        if (n.* > 0) send(out, frame, lane, pitch, 0) else t.total += 1;
-        send(out, frame, lane, pitch, @max(1, velocity));
+        if (n.* > 0) send(out, frame, lane, pitch, 0, .{}) else t.total += 1;
+        send(out, frame, lane, pitch, @max(1, velocity), cue);
         since.* = t.now + frame;
     }
     n.* += 1;
@@ -672,11 +721,11 @@ fn lift(t: *Track, out: []sig.Signal, frame: u16, lane: u2, pitch: u7) void {
     n.* -= 1;
     if (n.* > 0) return;
     t.total -= 1;
-    send(out, frame, lane, pitch, 0);
+    send(out, frame, lane, pitch, 0, .{});
 }
-fn send(out: []sig.Signal, frame: u16, lane: u2, pitch: u7, velocity: u7) void {
+fn send(out: []sig.Signal, frame: u16, lane: u2, pitch: u7, velocity: u7, cue: Cue) void {
     for ([_]usize{ all, first_lane + @as(usize, lane) }) |jack| {
-        _ = out[jack].notes.push(.{ .frame = frame, .on = velocity > 0, .lane = lane, .pitch = pitch, .velocity = velocity, .drum = lane == drum_lane });
+        _ = out[jack].notes.push(.{ .frame = frame, .on = velocity > 0, .lane = lane, .pitch = pitch, .velocity = velocity, .drum = lane == drum_lane, .offset = cue.offset, .backwards = cue.backwards });
     }
 }
 fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live) void {
@@ -689,7 +738,7 @@ fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live
     if (l.on) {
         const k = &t.keys[lane][l.pitch];
         // A second press without a release is an echo of our own output.
-        if (!heard_here or k.* != null or !t.press(out, frame, lane, l.pitch, l.velocity)) return;
+        if (!heard_here or k.* != null or !t.press(out, frame, lane, l.pitch, l.velocity, .{})) return;
         k.* = .{ .velocity = l.velocity, .port = l.port, .channel = l.channel, .trial = l.trial, .at = fl(t.now + l.frame) - l.late };
         t.down += 1;
         if (t.records and !l.trial) t.hold(&k.*.?, at);

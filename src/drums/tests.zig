@@ -130,7 +130,8 @@ test "Wolf 16 sounds like the original" {
         const s = synth.wolf16;
         var p = drums.Wolf16.Parameters{ .one_shot = 0 };
         inline for (@typeInfo(drums.Wolf16.Parameters).@"struct".field_names) |name| {
-            if (comptime std.mem.eql(u8, name, "source") or std.mem.eql(u8, name, "one_shot")) continue;
+            // The original has one machine only, which stays the default.
+            if (comptime std.mem.eql(u8, name, "source") or std.mem.eql(u8, name, "one_shot") or std.mem.eql(u8, name, "model")) continue;
             const word = words.next().?;
             const field = &@field(p, name);
             field.* = if (@TypeOf(field.*) == i32) try std.fmt.parseInt(i32, word, 10) else try std.fmt.parseFloat(f32, word);

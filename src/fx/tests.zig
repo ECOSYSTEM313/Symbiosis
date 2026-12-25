@@ -1246,3 +1246,151 @@ test "the limiter also finds the peaks between the frames" {
         if (exact == 1) try expect(top < 1.01);
     }
 }
+
+/// How high the wave is between two frames.
+fn highest(x: []const Pair) f32 {
+    var most: f32 = 0;
+    for (x) |v| most = @max(most, d.loudest(v));
+    return most;
+}
+test "bands add up to the sound they came from" {
+    const Three = @import("bands.zig").Bank(&.{ 120, 2500 });
+    var b = Three{};
+    b.set(rate);
+    var n = d.Noise{ .state = 9 };
+    for (0..4000) |_| {
+        const x = n.pair();
+        var sum = both(0);
+        for (b.split(x)) |y| sum += y;
+        try expect(d.loudest(sum - x) < 1e-5);
+    }
+}
+test "Kingfisher moves the starts and the tails, and leaves a steady tone alone" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    var a = try Rig.init(.microdynamics);
+    defer a.deinit();
+    a.set("ATTACK", 120);
+    a.set("SUSTAIN", 120);
+    for ([_]f32{ 60, 1000, 6000 }) |hz| {
+        sine(s.x, hz, 0.25);
+        a.run(s.x, s.y, .{});
+        errdefer std.debug.print("{d} Hz: {d}\n", .{ hz, power(s.y[24000..]) / power(s.x[24000..]) });
+        try near(0, d.decibels(power(s.y[24000..]) / power(s.x[24000..])), 0.5);
+    }
+    // A tone that begins and dies away again.
+    for (s.x, 0..) |*x, i| {
+        const t = @as(f32, @floatFromInt(i % 12000)) / rate;
+        x.* = both(0.25 * @exp(-t * 30) * @as(f32, @floatCast(@sin(std.math.tau * 1000.0 * @as(f64, @floatFromInt(i)) / rate))));
+    }
+    var start: [3]f32 = undefined;
+    var tail: [3]f32 = undefined;
+    for ([_][2]i32{ .{ 0, 0 }, .{ 120, 0 }, .{ 0, -120 } }, &start, &tail) |set, *first, *last| {
+        a.set("ATTACK", set[0]);
+        a.set("SUSTAIN", set[1]);
+        a.run(s.x, s.y, .{});
+        first.* = highest(s.y[24000..24400]);
+        last.* = power(s.y[24000 + 3000 .. 24000 + 6000]);
+    }
+    errdefer std.debug.print("{any} {any}\n", .{ start, tail });
+    try expect(start[1] > start[0] * 1.5);
+    try expect(tail[2] < tail[0] * 0.6);
+}
+test "Timberline never goes over its ceiling, and keeps the detail on the bass" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    var a = try Rig.init(.clipper);
+    defer a.deinit();
+    a.set("DRIVE DB", 120);
+    a.set("CEILING", -60);
+    hiss(s.x, 3, 0.8);
+    a.run(s.x, s.y, .{});
+    try expect(highest(s.y) <= d.linear(-6) + 1e-5);
+    // A loud low tone with a quiet high one on it, driven far over.
+    for (s.x, 0..) |*x, i| {
+        const t = std.math.tau * @as(f64, @floatFromInt(i)) / rate;
+        x.* = both(@floatCast(0.6 * @sin(60 * t) + 0.04 * @sin(3000 * t)));
+    }
+    var high: [2]f32 = undefined;
+    for ([_]i32{ 0, 100 }, &high) |keep, *to| {
+        a.set("KEEP", keep);
+        a.run(s.x, s.y, .{});
+        to.* = tone(s.y[24000..], 3000, 0);
+    }
+    errdefer std.debug.print("{any}\n", .{high});
+    try expect(high[1] > high[0] * 1.3);
+}
+test "Bedrock narrows the bass, adds overtones and an octave below, and turns phases" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    var a = try Rig.init(.bass_manager);
+    defer a.deinit();
+    // Only on one side: the bass goes to the middle, and the rest stays.
+    for ([_]f32{ 40, 4000 }, [_]f32{ 0.5, 1 }) |hz, apart| {
+        for (s.x, 0..) |*x, i| x.* = .{ @floatCast(0.5 * @sin(std.math.tau * @as(f64, hz) * @as(f64, @floatFromInt(i)) / rate)), 0 };
+        a.set("MONO HZ", 200);
+        a.run(s.x, s.y, .{});
+        const left = tone(s.y[24000..], hz, 0);
+        const right = tone(s.y[24000..], hz, 1);
+        errdefer std.debug.print("{d} Hz: {d} {d}\n", .{ hz, left, right });
+        const low = apart < 1;
+        try near(if (low) @as(f32, 0.25) else 0.5, left, 0.03);
+        try near(if (low) @as(f32, 0.25) else 0, right, 0.03);
+    }
+    a.set("MONO HZ", 0);
+    sine(s.x, 80, 0.4);
+    a.run(s.x, s.y, .{});
+    try near(0.4, tone(s.y[24000..], 80, 0), 0.002);
+    try expect(tone(s.y[24000..], 160, 0) < 0.001);
+    a.set("HARMONIC", 100);
+    a.run(s.x, s.y, .{});
+    try expect(tone(s.y[24000..], 160, 0) > 0.1);
+    a.set("HARMONIC", 0);
+    a.set("SUB", 100);
+    a.run(s.x, s.y, .{});
+    errdefer std.debug.print("{d}\n", .{tone(s.y[24000..], 40, 0)});
+    try expect(tone(s.y[24000..], 40, 0) > 0.1);
+    a.set("SUB", 0);
+    a.set("ROTATE", 2);
+    a.run(s.x, s.y, .{});
+    try near(0.4, tone(s.y[24000..], 80, 0), 0.002);
+    a.set("ROTATE", 0);
+    a.set("CUT HZ", 40);
+    sine(s.x, 15, 0.4);
+    a.run(s.x, s.y, .{});
+    try expect(tone(s.y[24000..], 15, 0) < 0.03);
+}
+test "the limiter lets the loudest band give way first, and can let go by itself" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    // A loud kick tone with a quiet high one.
+    for (s.x, 0..) |*x, i| {
+        const t = std.math.tau * @as(f64, @floatFromInt(i)) / rate;
+        x.* = both(@floatCast(1.2 * @sin(50 * t) + 0.1 * @sin(8000 * t)));
+    }
+    var high: [2]f32 = undefined;
+    for ([_]i32{ 0, 100 }, &high) |split, *to| {
+        var a = try Rig.init(.limiter);
+        defer a.deinit();
+        a.set("SPLIT", split);
+        a.set("RELEASE", 20);
+        a.run(s.x, s.y, .{});
+        to.* = tone(s.y[24000..], 8000, 0);
+        try expect(highest(s.y) <= d.linear(-0.3) + 1e-5);
+    }
+    errdefer std.debug.print("{any}\n", .{high});
+    try expect(high[1] > high[0] * 1.1);
+    // After a single click it is back at once, and after a loud stretch it takes a while.
+    var after: [2]f32 = undefined;
+    for ([_]usize{ 24, 24000 }, &after) |long, *to| {
+        var a = try Rig.init(.limiter);
+        defer a.deinit();
+        a.set("AUTO", 1);
+        sine(s.x, 1000, 0.3);
+        for (s.x[0..long]) |*x| x.* *= both(8);
+        a.run(s.x, s.y, .{});
+        to.* = power(s.y[long + 4800 ..][0..2400]);
+    }
+    errdefer std.debug.print("{any}\n", .{after});
+    try expect(after[0] > after[1] * 1.2);
+}

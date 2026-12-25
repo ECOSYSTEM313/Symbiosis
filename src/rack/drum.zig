@@ -72,10 +72,11 @@ fn wake(d: *Drum, m: *const Module) void {
     d.awake = true;
     d.faint = 0;
 }
-fn hit(d: *Drum, m: *const Module, velocity: f32, key: i32) void {
+fn hit(d: *Drum, m: *const Module, velocity: f32, key: i32, cue: drums.Cue) void {
     d.wake(m);
     const play = d.values[m.params.len - 2];
     switch (d.synth) {
+        .wolf16 => |s| s.triggerAs(velocity, cue),
         .monster_hat => d.synth.trigger(velocity, key, play == 2 or play == 0 and key == 46),
         .butterfly_snare => |s| if (play == 1) s.triggerVoice(key, velocity) else s.trigger(key, velocity),
         else => d.synth.trigger(velocity, key, false),
@@ -95,11 +96,11 @@ const Hand = struct {
 };
 /// Off the pads, a sampler follows the keys and gives each a voice. If only one
 /// key plays it, that one means no pitch either.
-fn press(d: *Drum, m: *const Module, velocity: f32, key: i32, hand: Hand) void {
-    if (d.synth != .wolf16) return d.hit(m, velocity, key);
+fn press(d: *Drum, m: *const Module, velocity: f32, key: i32, hand: Hand, cue: drums.Cue) void {
+    if (d.synth != .wolf16) return d.hit(m, velocity, key, cue);
     d.wake(m);
     const fixed, const count, const only = d.values[m.params.len - 3 ..][0..3].*;
-    d.synth.wolf16.press(hand.code, if (fixed != 0 or only > 0) 0 else @floatFromInt(hand.shift), velocity, @intCast(count));
+    d.synth.wolf16.pressAs(hand.code, if (fixed != 0 or only > 0) 0 else @floatFromInt(hand.shift), velocity, @intCast(count), cue);
 }
 fn lift(d: *Drum, hand: Hand) void {
     if (d.synth == .wolf16) d.synth.wolf16.lift(hand.code) else d.synth.release();
@@ -127,6 +128,9 @@ fn bend(d: *Drum, to: f32) void {
 fn strength(n: sig.Note) f32 {
     return @as(f32, @floatFromInt(n.velocity)) / 127;
 }
+fn cueOf(n: sig.Note) drums.Cue {
+    return .{ .offset = n.offset, .backwards = n.backwards };
+}
 /// How hard a pad is hit with the mouse.
 const click = 0.8;
 
@@ -140,16 +144,16 @@ pub fn process(d: *Drum, m: *Module, in: *const Inputs, from: usize, to: usize) 
             d.synth.release();
             d.bend(0);
         }
-        if (m.poked.swap(0, .monotonic) != 0) d.press(m, click, if (key > 0) key else first_key, .mouse);
+        if (m.poked.swap(0, .monotonic) != 0) d.press(m, click, if (key > 0) key else first_key, .mouse, .{});
     }
     for (from..to) |i| {
         for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == i and t.number == midi.bend) d.bend(t.value);
         for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
             if (n.frame != i or key > 0 and n.pitch != key) continue;
-            if (n.on) d.press(m, strength(n), n.pitch, .of(n)) else d.lift(.of(n));
+            if (n.on) d.press(m, strength(n), n.pitch, .of(n), cueOf(n)) else d.lift(.of(n));
         };
         switch (m.gate(in, 1, 0, i)) {
-            .rise => d.press(m, if (in.count[2] == 0) 1 else std.math.clamp(in.get(2, 0, i)[0], 0, 1), if (key > 0) key else first_key, .gate),
+            .rise => d.press(m, if (in.count[2] == 0) 1 else std.math.clamp(in.get(2, 0, i)[0], 0, 1), if (key > 0) key else first_key, .gate, .{}),
             .fall => d.lift(.gate),
             .none => {},
         }
@@ -193,7 +197,7 @@ const Pad = struct {
 pub const Kit = struct {
     state: [pads]Pad = @splat(.{}),
 
-    const Event = struct { frame: usize, pad: usize, on: bool, velocity: f32, key: i32 };
+    const Event = struct { frame: usize, pad: usize, on: bool, velocity: f32, key: i32, cue: drums.Cue = .{} };
 
     pub fn process(k: *Kit, m: *Module, in: *const Inputs, from: usize, to: usize) void {
         const out = m.out[0].audio.data[0][0..];
@@ -214,7 +218,7 @@ pub const Kit = struct {
         }
         for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
             if (!n.drum or n.frame < from or n.frame >= to or count == events.len) continue;
-            events[count] = .{ .frame = n.frame, .pad = padOf(n.pitch), .on = n.on, .velocity = strength(n), .key = n.pitch };
+            events[count] = .{ .frame = n.frame, .pad = padOf(n.pitch), .on = n.on, .velocity = strength(n), .key = n.pitch, .cue = cueOf(n) };
             count += 1;
         };
         // Several cables deliver their notes one after the other.
@@ -240,7 +244,7 @@ pub const Kit = struct {
                 } else if (e.on) {
                     p.choked = false;
                     p.fade = 1;
-                    d.hit(c, e.velocity, e.key);
+                    d.hit(c, e.velocity, e.key, e.cue);
                 } else d.synth.release();
             }
             peak = @max(peak, p.sound(m, d, i, out[at..to], fall));

@@ -164,6 +164,45 @@ fn play(c: *const Track.Clip, sizes: []const usize, frames: usize, increment: f6
     }
 }
 
+test "a note comes as often as its chance says, the same each time, and in as many hits as it is rolled into" {
+    const c = try alloc.create(Track.Clip);
+    defer alloc.destroy(c);
+    c.* = .{ .sequencer = false, .steps = 4 };
+    const passes = 200;
+    const perhaps = Track.Clip.Played{ .start = 0, .length = 100, .lane = 0, .pitch = 40, .velocity = 90, .chance = 50 };
+    try expect(c.add(perhaps));
+    try expect(c.add(.{ .start = 240, .length = 480, .lane = 1, .pitch = 41, .velocity = 80, .repeats = 4 }));
+    var once: [passes]bool = undefined;
+    for (0..2) |run| {
+        var l = Listener{};
+        defer l.deinit();
+        try play(c, &.{ 64, 9 }, passes * 960, 1, &l);
+        var came: [passes]bool = @splat(false);
+        var rolls: usize = 0;
+        for (try l.end()) |n| {
+            const at = @mod(n.start, 960);
+            if (n.pitch == 40) {
+                came[@intCast(@divFloor(n.start, 960))] = true;
+                try equal(0, at);
+                continue;
+            }
+            // Four hits, one after the other without a gap.
+            try equal(240 + 120 * @as(i64, @intCast(rolls % 4)), at);
+            try equal(120, n.end - n.start);
+            try equal(80, n.velocity);
+            rolls += 1;
+        }
+        try equal(4 * passes, rolls);
+        var count: usize = 0;
+        for (came, 0..) |x, pass| {
+            try equal(perhaps.comes(@intCast(pass)), x);
+            count += @intFromBool(x);
+        }
+        try expect(count > 70 and count < 130);
+        if (run == 0) once = came else try std.testing.expectEqualSlices(bool, &once, &came);
+    }
+}
+
 test "a clip plays exactly the notes that the original sequencer exports" {
     const d = try alloc.create(Track.Clip);
     defer alloc.destroy(d);
@@ -1672,6 +1711,9 @@ test "a loaded sample is saved with the project, on a pad and on its own" {
         const from = Session.sampler(if (m.parent == 0) alone else s.patch.onPad(kit.id, 5).?).?.latest.?;
         try std.testing.expectEqualStrings(from.name(), own.name());
         try std.testing.expectEqualSlices(i16, from.sample.data, own.sample.data);
+        // The sixteen bits that the other models read come back as well.
+        try std.testing.expectEqualSlices(i16, from.sample.clean, own.sample.clean);
+        try expect(!std.mem.eql(i16, own.sample.data, own.sample.clean));
         try equal(from.sample.rate, own.sample.rate);
         try equal(@as(i32, @backingInt(@import("drums").Wolf16.Source.own)), m.get(0));
         if (m.parent == 0) try equal(77, m.get(for (Module.describe(.wolf16).params, 0..) |p, i| {
@@ -1680,12 +1722,54 @@ test "a loaded sample is saved with the project, on a pad and on its own" {
     };
     try equal(2, found);
     // A damaged sample does not get in.
-    for ([_][2][]const u8{ .{ "\"samples\":5000", "\"samples\":5999" }, .{ "\"rate\":44100", "\"rate\":0" }, .{ "\"rate\":44100,\"samples\":5000,\"data\":\"", "\"rate\":44100,\"samples\":5000,\"data\":\"*" } }) |swap| {
+    for ([_][2][]const u8{ .{ "\"pcm\":\"", "\"pcm\":\"*" }, .{ "\"samples\":5000", "\"samples\":5999" }, .{ "\"rate\":44100", "\"rate\":0" }, .{ "\"rate\":44100,\"samples\":5000,\"data\":\"", "\"rate\":44100,\"samples\":5000,\"data\":\"*" } }) |swap| {
         const bad = try std.mem.replaceOwned(u8, alloc, text, swap[0], swap[1]);
         defer alloc.free(bad);
         try expect(!std.mem.eql(u8, bad, text));
         try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, bad));
     }
+}
+test "each model of the sampler reads the sound in its own way, and a hit can say where to begin" {
+    const Wolf16 = @import("drums").Wolf16;
+    const w = try alloc.create(Wolf16);
+    defer alloc.destroy(w);
+    w.* = .{};
+    w.prepare(48000);
+    var x: [16000]f32 = undefined;
+    for (&x, 0..) |*y, i| y.* = 0.02 * @sin(@as(f32, @floatFromInt(i)) * 0.05);
+    w.load(try .init(alloc, "Quiet", 32000, &x));
+    defer w.deinit();
+    w.parameters = .{ .source = .own, .drive = 0, .drop = 0, .cutoff = 1, .resonance = 0, .decay = 5000 };
+    var heard: [std.enums.values(Wolf16.Model).len][4000]f64 = undefined;
+    for (std.enums.values(Wolf16.Model), &heard) |model, *out| {
+        w.reset();
+        w.parameters.model = model;
+        w.trigger(1);
+        var most: f64 = 0;
+        for (out) |*y| {
+            y.* = w.next()[0];
+            try expect(std.math.isFinite(y.*) and @abs(y.*) < 1);
+            most = @max(most, @abs(y.*));
+        }
+        try expect(most > 0.005);
+    }
+    // No two of them give the same.
+    for (heard, 0..) |a, i| for (heard[i + 1 ..]) |b| {
+        var apart: f64 = 0;
+        for (a, b) |p, q| apart += @abs(p - q);
+        try expect(apart > 0.01);
+    };
+    w.parameters.model = .console;
+    w.reset();
+    w.triggerAs(1, .{ .offset = 50 });
+    try equal(7999, w.voices[0].position);
+    w.triggerAs(1, .{ .offset = 50, .backwards = true });
+    try equal(15999, w.voices[0].position);
+    _ = w.next();
+    try expect(w.voices[0].position < 15999);
+    // Without a cue it is the knobs that say.
+    w.trigger(1);
+    try equal(0, w.voices[0].position);
 }
 /// A sampler by itself, with a tone of 480 Hz that lasts for a second.
 const Pipe = struct {
