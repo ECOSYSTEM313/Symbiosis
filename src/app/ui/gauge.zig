@@ -1,5 +1,5 @@
-//! What some devices have to show beside their knobs: how loud it is, and how far the
-//! channels of a console are driven.
+//! What some devices have to show beside their knobs: how loud it is, how far the
+//! channels of a console are driven, and what a reverb is made of.
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
@@ -14,6 +14,9 @@ pub fn width(kind: Module.Kind) i32 {
     return switch (kind) {
         .loudness => 290,
         .console => 152,
+        .great_basin => 190,
+        .frozen_lake => 100,
+        .fossil => 178,
         else => 0,
     };
 }
@@ -25,7 +28,104 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
     switch (m.state.fx.fx) {
         .loudness => |e| loudness(ui, m, &e.state, x, y + 2, w, h),
         .console => |e| console(ui, &e.state, x, y + 2, w, h),
+        .great_basin => decay(ui, m, x, y + 2, w, h),
+        .frozen_lake => sheet(ui, m, x, y + 2, w, h),
+        .fossil => |e| response(ui, m, &e.state, x, y + 2, w, h),
         else => {},
+    }
+}
+/// How many seconds each frequency of Great Basin lasts.
+fn decay(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var values: [64]f32 = undefined;
+    for (values[0..m.params.len], 0..) |*v, i| v.* = @floatFromInt(m.nearest(i));
+    const settings = values[0..m.params.len];
+    const left = x + 6;
+    const wide = w - 12;
+    const top = y + 18;
+    const tall = h - 30;
+    // From 0.1 to 60 seconds, each step up as far for twice as long.
+    const Way = struct {
+        fn up(seconds: f32, room: i32) i32 {
+            return @intFromFloat(std.math.clamp(@log(@max(0.1, seconds) / 0.1) / @log(600.0), 0, 1) * @as(f32, @floatFromInt(room - 1)));
+        }
+    };
+    for ([_]f32{ 0.3, 1, 3, 10 }, [_][]const u8{ "", "1s", "", "10s" }) |line, words| {
+        const at = top + tall - 1 - Way.up(line, tall);
+        g.rect(left, at, wide, 1, style.back);
+        if (words.len > 0) g.text(.small, left + 2, at - 11, style.off, words);
+    }
+    var i: i32 = 0;
+    var before: ?i32 = null;
+    while (i < wide) : (i += 1) {
+        const hz = 30 * std.math.pow(f32, 600, @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(wide - 1)));
+        const at = top + tall - 1 - Way.up(fx.Basin.lasts(settings, hz, 48000), tall);
+        const from = before orelse at;
+        g.rect(left + i, @min(at, from), 1, @as(i32, @intCast(@abs(at - from))) + 2, style.teal);
+        before = at;
+    }
+    g.text(.small, left, y + 5, style.dim, "DECAY");
+    g.text(.small, left, y + h - 13, style.off, "30");
+    g.text(.small, left + @divTrunc(wide, 2) - 8, y + h - 13, style.off, "700");
+    g.text(.small, left + wide - 24, y + h - 13, style.off, "18k");
+}
+/// The sheet of Frozen Lake, with the driver and the two pickups on it.
+fn sheet(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var values: [64]f32 = undefined;
+    for (values[0..m.params.len], 0..) |*v, i| v.* = @floatFromInt(m.nearest(i));
+    const p = fx.dsp.Reader(fx.Lake.info.params){ .v = values[0..m.params.len] };
+    const across = p.get("WIDE M");
+    const along = p.get("LONG M");
+    // As large as fits, in its own shape.
+    const room_w: f32 = @floatFromInt(w - 16);
+    const room_h: f32 = @floatFromInt(h - 24);
+    const scale = @min(room_w / across, room_h / along);
+    const sw: i32 = @intFromFloat(across * scale);
+    const sh: i32 = @intFromFloat(along * scale);
+    const sx = x + @divTrunc(w - sw, 2);
+    const sy = y + 6 + @divTrunc(h - 24 - sh, 2);
+    g.rect(sx, sy, sw, sh, style.back);
+    g.frame(sx, sy, sw, sh, style.edge);
+    const Spot = struct { f32, f32, u32 };
+    const px = p.part("PICK X");
+    const py = p.part("PICK Y");
+    for ([_]Spot{ .{ p.part("DRIVE X"), p.part("DRIVE Y"), style.lanes[1] }, .{ px, py, style.teal }, .{ 1 - px * 0.93, py, style.teal } }) |spot| {
+        const cx = sx + @as(i32, @intFromFloat((0.02 + 0.96 * spot[0]) * @as(f32, @floatFromInt(sw))));
+        const cy = sy + @as(i32, @intFromFloat((0.02 + 0.96 * spot[1]) * @as(f32, @floatFromInt(sh))));
+        g.disc(@floatFromInt(cx * 2), @floatFromInt(cy * 2), 6, spot[2], 1);
+    }
+    g.text(.small, x + 6, y + h - 13, style.dim, fx.lake.metals[p.pick("METAL")].name);
+}
+/// The response of Fossil as it is played, and a button to load another.
+fn response(ui: *Ui, m: *const Module, t: *const fx.Fossil, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var values: [64]f32 = undefined;
+    for (values[0..m.params.len], 0..) |*v, i| v.* = @floatFromInt(m.nearest(i));
+    const p = fx.dsp.Reader(fx.Fossil.info.params){ .v = values[0..m.params.len] };
+    const shape = fx.Fossil.Shape{ .space = p.pick("SPACE"), .length = @round(p.get("LENGTH")), .fade = @round(p.get("FADE")), .stretch = @round(p.get("STRETCH")), .reverse = p.on("REVERSE") };
+    // A file can be dropped anywhere on the picture.
+    ui.hit(x, y, w, h, .{ .gauge = m.id });
+    ui.button(x + 4, y + 4, 52, "LOAD", style.drums, false, .{ .sample = m.id });
+    const own = shape.space == fx.Fossil.own;
+    const name = if (!own) fx.Fossil.spaces[shape.space].name else if (t.latest) |one| one.name() else "No file";
+    g.text(.small, x + 62, y + 7, style.bright, style.fit(name, 16));
+    var buf: [24]u8 = undefined;
+    const frames = shape.frames(t.latest, 48000);
+    g.text(.small, x + 62, y + 19, style.dim, style.print(&buf, "{d:.2} s", .{@as(f32, @floatFromInt(frames[0])) / 48000}));
+    var tops: [80]f32 = undefined;
+    const many: usize = @intCast(@min(tops.len * 2, @max(0, w - 12)) / 2);
+    const tall = h - 38;
+    if (own and t.latest == null) {
+        g.text(.small, x + 8, y + 34 + @divTrunc(tall, 2), style.dim, "Drop a sound file here");
+        return;
+    }
+    fx.Fossil.outline(shape, t.latest, 48000, tops[0..many]);
+    const mid = y + 32 + @divTrunc(tall, 2);
+    for (tops[0..many], 0..) |v, i| {
+        // By its root, so that the quiet end of a tail still shows.
+        const half: i32 = @intFromFloat(@sqrt(v) * @as(f32, @floatFromInt(@divTrunc(tall, 2))));
+        g.rect(x + 6 + @as(i32, @intCast(i)) * 2, mid - half, 1, half * 2 + 1, style.teal);
     }
 }
 /// It measures from the beginning again.

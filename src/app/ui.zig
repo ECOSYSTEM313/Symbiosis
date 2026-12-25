@@ -1371,7 +1371,7 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
     const h = ui.over(x, y) orelse return null;
     const a = ui.areas();
     if (cargo == .file or cargo == .synth) if (h.action == .pad) return .{ .to = .{ .pad = h.action.pad }, .at = h.at };
-    if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null) {
+    if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null or Session.convolver(m) != null) {
         return .{ .to = if (m.parent != 0) .{ .pad = .{ .id = m.parent, .index = m.pad } } else .{ .sampler = id }, .at = h.at };
     };
     const carries = cargo == .clip or cargo == .track;
@@ -1677,10 +1677,25 @@ fn settle(ui: *Ui, m: *Module, x: Sound.Loaded) void {
 /// can come back.
 pub fn loadSample(ui: *Ui, s: *Session, id: u32, path: []const u8) !void {
     const m = s.patch.find(id) orelse return;
+    if (Session.convolver(m) != null) return ui.loadSpace(s, id, path);
     if (Session.sampler(m) == null) return;
     const x = try Sound.read(ui.io orelse return, s.engine.alloc, path);
     errdefer x.own.destroy();
     ui.settle(try s.renew(id), x);
+}
+/// The same for the response of a convolution reverb.
+fn loadSpace(ui: *Ui, s: *Session, id: u32, path: []const u8) !void {
+    const Fossil = @import("fx").Fossil;
+    // One frame more than fits tells whether there is more.
+    const sound = try Sound.begin(s.engine.alloc, path, Fossil.seconds + 0.01);
+    defer sound.release();
+    const rate: u32 = @intFromFloat(@round(sound.rate));
+    const x = try Fossil.Impulse.init(s.engine.alloc, std.fs.path.stem(path), rate, sound.frames);
+    errdefer x.destroy();
+    const next = try s.renew(id);
+    Session.convolver(next).?.load(x);
+    std.debug.assert(next.setNamed("SPACE", Fossil.own));
+    if (sound.frames.len > @as(usize, rate) * 6) ui.status = "This file is too long. Its first six seconds were loaded.";
 }
 fn fillPad(ui: *Ui, s: *Session, id: u32, pad: u8, path: []const u8) !void {
     // Nothing on the pad changes if the file is no sound.

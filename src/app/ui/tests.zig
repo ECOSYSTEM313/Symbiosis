@@ -275,6 +275,8 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "chance", .chance },             .{ "note length", .note_length }, .{ "note echo", .note_echo },     .{ "ratchet", .ratchet },
         .{ "euclid", .euclid },             .{ "console", .console },         .{ "lufs", .loudness },           .{ "preamp", .preamp },
         .{ "tape machine", .tape_machine }, .{ "punch", .microdynamics },     .{ "clipper", .clipper },         .{ "subharmonic", .bass_manager },
+        .{ "decay eq", .great_basin },      .{ "dattorro", .cistern },        .{ "modal", .frozen_lake },       .{ "spring", .hot_spring },
+        .{ "convolution", .fossil },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;
@@ -546,6 +548,61 @@ test "sound files go to pads, samplers and tracks" {
     const pad = Action{ .pad = .{ .id = kit, .index = 2 } };
     try t.pull(try t.pick(.{ .kind = .ton618 }), pad);
     try equal(.ton618, s.patch.onPad(kit, 2).?.kind);
+}
+test "a sound file becomes the space of a convolution reverb, and stays with the song" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const paths = try t.files(&tmp);
+    defer for (paths) |p| std.testing.allocator.free(p);
+    const i = try s.addTrack(.audio);
+    t.ui.select(s, i);
+    t.ui.tab = .devices;
+    const first = (try s.load(i, .{ .kind = .fossil }, null)).id;
+    const Find = struct {
+        fn one(x: *const Session) *const Module {
+            for (x.patch.modules.items) |m| if (m.kind == .fossil) return m;
+            unreachable;
+        }
+        fn name(x: *const Session) []const u8 {
+            return Session.convolver(one(x)).?.latest.?.name();
+        }
+    };
+    // LOAD asks for a file.
+    try t.click(.{ .sample = first });
+    try equal(first, t.ui.wants.?.sample);
+    t.ui.wants = null;
+    // Dropped onto its picture, or onto a knob of it.
+    var at = try t.spot(.{ .gauge = first });
+    t.ui.drop(s, at[0], at[1], paths[0..1]);
+    try same("One", Find.name(s));
+    const space = Find.one(s);
+    try equal(8, space.get(0));
+    at = try t.spot(.{ .knob = .{ .id = space.id, .index = 1 } });
+    t.ui.drop(s, at[0], at[1], paths[1..2]);
+    try same("Two", Find.name(s));
+    t.ui.command(s, .undo);
+    try same("One", Find.name(s));
+    t.ui.command(s, .redo);
+    try same("Two", Find.name(s));
+    // What is no sound changes nothing.
+    at = try t.spot(.{ .gauge = Find.one(s).id });
+    t.ui.drop(s, at[0], at[1], paths[2..]);
+    try same("Two", Find.name(s));
+    try expect(t.ui.status.len > 0);
+    // The song carries the sound, not the name of its file.
+    const text = try Project.write(std.testing.allocator, s);
+    defer std.testing.allocator.free(text);
+    const again = try Project.read(std.testing.allocator, 48000, text);
+    defer again.destroy();
+    try same("Two", Find.name(again));
+    const was = Session.convolver(Find.one(s)).?.latest.?;
+    const now = Session.convolver(Find.one(again)).?.latest.?;
+    try equal(was.frames, now.frames);
+    try equal(was.rate, now.rate);
+    try std.testing.expectEqualSlices(u8, was.pcm, now.pcm);
 }
 test "folders of sounds open, are searched, and give their files away" {
     const t = try Test.init();

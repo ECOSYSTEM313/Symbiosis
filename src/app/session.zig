@@ -437,6 +437,16 @@ pub fn sampler(m: *const Module) ?*drums.Wolf16 {
         else => null,
     };
 }
+/// The convolution reverb that a module is, or null.
+pub fn convolver(m: *const Module) ?*@import("fx").Fossil {
+    return switch (m.state) {
+        .fx => |x| switch (x.fx) {
+            .fossil => |e| &e.state,
+            else => null,
+        },
+        else => null,
+    };
+}
 /// Gives a sampler a sound of its own, which belongs to it from here on.
 pub fn setSample(m: *Module, own: *drums.Wolf16.Own) void {
     const source = m.get(0);

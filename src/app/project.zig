@@ -210,11 +210,21 @@ fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
     return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try a.dupe(?u32, &p.targets()), .state = try p.save(a) };
 }
 fn sampleOf(m: *const Module) ?File.Sample {
+    if (Session.convolver(m)) |c| {
+        const x = c.latest orelse return null;
+        return .{ .name = x.name(), .rate = x.rate, .samples = @intCast(x.frames), .data = x.pcm };
+    }
     const own = (Session.sampler(m) orelse return null).latest orelse return null;
     return .{ .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = own.bytes, .pcm = own.pcm };
 }
 fn takeSample(alloc: std.mem.Allocator, m: *Module, sample: ?File.Sample) !void {
     const x = sample orelse return;
+    if (Session.convolver(m)) |c| {
+        const bytes = try decode(alloc, x.data);
+        defer alloc.free(bytes);
+        c.load(@import("fx").Fossil.Impulse.restore(alloc, x.name, x.rate, x.samples, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject);
+        return;
+    }
     const w = Session.sampler(m) orelse return error.NotAProject;
     const bytes = try decode(alloc, x.data);
     defer alloc.free(bytes);

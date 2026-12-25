@@ -83,7 +83,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .eq8, .eq3, .auto_filter, .filter_bank, .bass_manager => .tone,
         .console, .preamp, .tape_machine, .saturator, .pedal, .crusher, .erosion, .color => .drive,
         .chorus, .bbd_chorus, .flanger, .phaser, .auto_pan => .motion,
-        .echo, .twin_delay, .reverb, .crystal_caves, .wolf_space, .beat_repeat => .space,
+        .echo, .twin_delay, .reverb, .crystal_caves, .great_basin, .cistern, .frozen_lake, .hot_spring, .fossil, .wolf_space, .beat_repeat => .space,
         .shifter, .resonators, .body, .vocoder => .pitch,
         .elder_bus, .z1_chain => .strips,
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => .sources,

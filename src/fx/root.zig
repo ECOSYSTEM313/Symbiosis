@@ -19,6 +19,11 @@ pub const Wolf = @import("wolf.zig");
 pub const Elder = @import("elder.zig");
 pub const Console = @import("console.zig");
 pub const Loudness = @import("loudness.zig");
+pub const Basin = @import("basin.zig");
+pub const Fossil = @import("fossil.zig");
+pub const lake = @import("lake.zig");
+pub const Lake = lake;
+pub const Spring = @import("hotspring.zig");
 pub const Param = dsp.Param;
 pub const Info = dsp.Info;
 pub const Clock = dsp.Clock;
@@ -26,7 +31,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -64,6 +69,11 @@ fn Type(comptime kind: Kind) type {
         .vocoder => pitch.Vocoder,
         .z1_chain => Z1Chain,
         .crystal_caves => Cave,
+        .great_basin => Basin,
+        .cistern => @import("cistern.zig"),
+        .frozen_lake => Lake,
+        .hot_spring => Spring,
+        .fossil => Fossil,
         .flanger => motion.Flanger,
         .twin_delay => @import("delay.zig"),
         .wolf_space => Wolf,
@@ -193,4 +203,5 @@ test {
     _ = @import("studio.zig");
     _ = Loudness;
     _ = @import("tests.zig");
+    _ = @import("reverb_tests.zig");
 }

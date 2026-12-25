@@ -10,23 +10,23 @@ const near = std.testing.expectApproxEqAbs;
 const rate = 48000;
 
 /// One effect with a sound to run through it.
-const Rig = struct {
+pub const Rig = struct {
     kind: fx.Kind,
     fx: fx.Fx,
     values: [64]f32 = undefined,
     clock: fx.Clock = .{ .rate = rate },
-    fn init(kind: fx.Kind) !Rig {
+    pub fn init(kind: fx.Kind) !Rig {
         var r = Rig{ .kind = kind, .fx = try fx.create(alloc, kind, rate) };
         for (fx.params(kind), 0..) |p, i| r.values[i] = natural(p, p.initial);
         return r;
     }
-    fn deinit(r: *Rig) void {
+    pub fn deinit(r: *Rig) void {
         fx.destroy(r.fx, alloc);
     }
     fn natural(_: fx.Param, v: i32) f32 {
         return @floatFromInt(v);
     }
-    fn set(r: *Rig, name: []const u8, v: i32) void {
+    pub fn set(r: *Rig, name: []const u8, v: i32) void {
         for (fx.params(r.kind), 0..) |p, i| if (std.mem.eql(u8, p.name, name)) {
             std.debug.assert(v >= p.min and v <= p.max);
             r.values[i] = @floatFromInt(v);
@@ -35,7 +35,7 @@ const Rig = struct {
         unreachable;
     }
     const More = struct { side: ?[]const Pair = null, cv: ?f32 = null, env: ?[]f32 = null, block: usize = 64 };
-    fn run(r: *Rig, x: []const Pair, y: []Pair, more: More) void {
+    pub fn run(r: *Rig, x: []const Pair, y: []Pair, more: More) void {
         var cv: [64]f32 = @splat(more.cv orelse 0);
         const values = r.values[0..fx.params(r.kind).len];
         var i: usize = 0;
@@ -60,7 +60,7 @@ const Rig = struct {
 fn sine(x: []Pair, hz: f32, level: f32) void {
     for (x, 0..) |*y, i| y.* = both(@floatCast(level * @sin(std.math.tau * @as(f64, hz) * @as(f64, @floatFromInt(i)) / rate)));
 }
-fn hiss(x: []Pair, seed: u32, level: f32) void {
+pub fn hiss(x: []Pair, seed: u32, level: f32) void {
     var n = d.Noise{ .state = seed };
     for (x) |*y| y.* = n.pair() * both(level);
 }
@@ -84,20 +84,20 @@ fn on(x: Pair, side: usize) f32 {
     const sides: [2]f32 = x;
     return sides[side];
 }
-fn power(x: []const Pair) f32 {
+pub fn power(x: []const Pair) f32 {
     var sum: f64 = 0;
     for (x) |v| sum += @reduce(.Add, v * v);
     return @floatCast(@sqrt(sum / @as(f64, @floatFromInt(2 * x.len))));
 }
-const Sound = struct {
+pub const Sound = struct {
     x: []Pair,
     y: []Pair,
-    fn init(frames: usize) !Sound {
+    pub fn init(frames: usize) !Sound {
         const x = try alloc.alloc(Pair, frames);
         @memset(x, both(0));
         return .{ .x = x, .y = try alloc.alloc(Pair, frames) };
     }
-    fn deinit(s: Sound) void {
+    pub fn deinit(s: Sound) void {
         alloc.free(s.x);
         alloc.free(s.y);
     }

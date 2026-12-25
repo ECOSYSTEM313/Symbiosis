@@ -443,6 +443,11 @@ They stand in front of an instrument and change the notes that it gets.
 | Lost Valley | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
 | Twin delay | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
 | Sunken Temple | Reverb | Up to a minute long, and **FREEZE** holds it |
+| Great Basin | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
+| Cistern | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
+| Frozen Lake | Metal plate | A sheet of steel, aluminum, brass or gold, with a driver and two pickups that you move |
+| Hot Spring | Spring tank | Four springs that chirp. A pulse on **Kick** hits the tank |
+| Fossil | Convolution | Eight built-in spaces, or any sound file as one |
 | Crystal Caves | Reverb | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
 | Wolf 16 echo | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
 | Rattlesnake | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
@@ -453,6 +458,20 @@ They stand in front of an instrument and change the notes that it gets.
 | Z1 chain | Whole chain | The chorus, echo, reverb and distortion of [Z1](https://github.com/deastrobooking/Z1) |
 
 A return track is a good place for a reverb or a delay. Turn its **LEVEL** or **MIX** all the way up there.
+
+### The reverbs
+
+![Great Basin with its decay curve, Fossil with the response it plays and Frozen Lake with its sheet, Cistern and Hot Spring](src/app/assets/reverbs.png)
+
+Five of them work in ways of their own.
+
+- **Great Basin** is sixteen delays that feed each other. **LOW S**, **MID S** and **HIGH S** are how many seconds each band lasts, and **LOW HZ** and **HIGH HZ** are where the bands meet. The curve shows what that comes to at each frequency. **ROOM W**, **D** and **H** are a room in meters, and **EARLY** is its first echoes, worked out from where its walls mirror the sound.
+- **Cistern** is the tank of two halves from Jon Dattorro's paper on reverberators. **ERA** runs it at 29.8 kHz with 16 bits, or at 20 kHz with a 12-bit converter that changes its range, and both lose the top that such machines did not have.
+- **Frozen Lake** builds the modes of a thin metal sheet, 512 to 2048 of them: all the low ones and a share of the high ones. Size, thickness and metal set their pitches. Moving **DRIVE** or **PICK** changes which of them you hear. A signal on **Damper** shortens the ring.
+- **Hot Spring** holds low notes back less than high ones, as springs do, so a click comes back as a chirp.
+- **Fossil** plays a sound through the impulse response of a space. **LOAD**, or drop a file on it: up to six seconds, in stereo. The song keeps the sound itself. **LENGTH**, **FADE**, **STRETCH** and **REVERSE** reshape the response, which takes a moment to be worked out again. It adds no delay.
+
+On one core of an Apple Silicon Mac, Cistern takes about 0.3 %, Great Basin 0.7 %, Hot Spring 1 %, Frozen Lake 0.6 to 2 % by its **MODES**, and Fossil 1 to 8 % by the length of its space.
 
 ### The studio
 
