@@ -9,6 +9,7 @@ const Options = @import("options.zig");
 const Hands = @import("hands.zig");
 const Recorder = @import("recorder.zig");
 const Takes = @import("takes.zig");
+const Versions = @import("versions.zig");
 const grid = @import("ui/grid.zig");
 const clip = @import("ui/clip.zig");
 const style = @import("ui/style.zig");
@@ -127,6 +128,8 @@ pub const Target = union(enum) {
     /// Starts an export or ends it, and one of its choices by its number.
     bounce,
     option: u8,
+    /// What can be done with the versions of the song.
+    version: Versions.Deed,
     /// These go through the grid.
     left,
     right,
@@ -375,6 +378,7 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
             .record, .listen, .mute, .like => .onoff,
             else => .button,
         },
+        .version => |deed| return if (deed == .look) .onoff else .button,
         .tempo, .handle => return .knob,
         else => return .button,
     }
@@ -398,6 +402,7 @@ pub fn current(s: *const Session, to: Target) f32 {
         .play => return @floatFromInt(@intFromBool(s.engine.playing.load(.monotonic))),
         .record => return @floatFromInt(@intFromBool(s.recording())),
         .bounce => return @floatFromInt(@intFromBool(s.bouncing)),
+        .version => |deed| return @floatFromInt(@intFromBool(deed == .look and s.looking)),
         .option => |i| {
             const id: Options.Id = @fromBackingInt(@intCast(i));
             return @as(f32, @floatFromInt(s.bounce.picked.get(id))) / @as(f32, @floatFromInt(Options.about(id).values.len - 1));

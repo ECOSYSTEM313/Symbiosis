@@ -888,3 +888,162 @@ test "the BBD chorus bends the pitch as a Juno-60 does" {
     try near(-1.62, d.decibels(power(s.y[9600..]) / power(s.x[9600..])), 2);
     try expect(tone(s.y[9600..], 600, 0) > 0.01);
 }
+
+const Bank = @import("bank.zig");
+const Complex = std.math.Complex(f64);
+/// Admittances in a row: what a voltage becomes behind each pair of a resistor in
+/// the way and something to the ground.
+fn along(ways: []const Complex, grounds: []const Complex) Complex {
+    // From the end, where one volt is, back to where it comes from.
+    var volt = Complex.init(1, 0);
+    var amp = Complex.init(0, 0);
+    var i = ways.len;
+    while (i > 0) {
+        i -= 1;
+        amp = amp.add(volt.mul(grounds[i]));
+        volt = volt.add(amp.mul(ways[i]));
+    }
+    return volt.reciprocal();
+}
+fn number(x: f64) Complex {
+    return .init(x, 0);
+}
+test "each band of Causeway is the two coils of the 914 with their capacitors" {
+    var s = try Sound.init(24000);
+    defer s.deinit();
+    const names = [_][]const u8{ "LOW", "125", "175", "250", "350", "500", "700", "1K", "1.4K", "2K", "2.8K", "4K", "5.6K", "HIGH" };
+    for ([_]struct { usize, f64, [2]f64 }{ .{ 1, 125, .{ 3, 2.5 } }, .{ 6, 700, .{ 0.6, 0.4 } }, .{ 9, 2000, .{ 0.2, 0.15 } } }) |band| for ([_]i32{ 8, 40 }) |ring| {
+        const gain = struct {
+            fn f(hz: f64, middle: f64, coils: [2]f64, q: f64) f64 {
+                const w = Complex.init(0, std.math.tau * hz);
+                const at = std.math.tau * middle;
+                var tanks: [2]Complex = undefined;
+                for (&tanks, coils) |*y, henries| y.* = w.mul(number(henries)).reciprocal().add(w.mul(number(1 / (at * at * henries)))).add(number(1 / (q * at * henries)));
+                tanks[1] = tanks[1].add(number(1.0 / 33e3));
+                return along(&.{ number(47e3), number(22e3) }, &tanks).magnitude();
+            }
+        }.f;
+        for ([_]f64{ 0.5, 0.8, 0.95, 1, 1.1, 1.6 }) |times| {
+            var r = try Rig.init(.filter_bank);
+            defer r.deinit();
+            for (names, 0..) |name, i| r.set(name, if (i == band[0]) 100 else 0);
+            r.set("COILS", ring);
+            r.set("OUT DB", 0);
+            // The trapezoidal rule bends the frequencies above a little.
+            const hz = band[1] * times;
+            const bent = band[1] * @tan(std.math.pi * hz / rate) / @tan(std.math.pi * band[1] / rate);
+            sine(s.x, @floatCast(hz), 0.5);
+            r.run(s.x, s.y, .{});
+            const want = gain(bent, band[1], band[2], @floatFromInt(ring)) / gain(band[1], band[1], band[2], @floatFromInt(ring));
+            errdefer std.debug.print("{s}, coils {d}, {d} Hz\n", .{ names[band[0]], ring, hz });
+            try near(@as(f32, @floatCast(want)), tone(s.y[8000..], hz, 1) / 0.5, 0.004);
+        }
+    };
+}
+test "below and above its bands stand the two ends of the 907A, moved along" {
+    var s = try Sound.init(24000);
+    defer s.deinit();
+    for ([_]bool{ false, true }) |high| for ([_]f64{ 40, 90, 115, 250, 1000, 5000, 7000, 9000, 15000 }) |hz| {
+        var r = try Rig.init(.filter_bank);
+        defer r.deinit();
+        for (fx.params(.filter_bank)[0..14]) |p| r.set(p.name, 0);
+        r.set(if (high) "HIGH" else "LOW", 100);
+        r.set("OUT DB", 0);
+        sine(s.x, @floatCast(hz), 0.5);
+        r.run(s.x, s.y, .{});
+        // An octave below for the one, and above for the other.
+        const w = Complex.init(0, std.math.tau * hz * @as(f64, if (high) 0.5 else 2));
+        const coil = struct {
+            fn f(at: Complex, henries: f64, farads: f64) Complex {
+                return at.mul(number(henries)).add(number(@sqrt(henries / farads) / 20));
+            }
+        }.f;
+        const want = if (high) blk: {
+            const c = w.mul(number(0.003e-6)).reciprocal();
+            const l = coil(w, 0.3, 0.003e-6).reciprocal();
+            break :blk along(&.{ c.add(number(15e3)), c }, &.{ l, l.add(number(1.0 / 22e3)) }).magnitude() / 0.5946;
+        } else blk: {
+            const c = w.mul(number(0.27e-6));
+            const l = coil(w, 5, 0.27e-6);
+            break :blk along(&.{ l.add(number(6.8e3)), l }, &.{ c, c.add(number(1.0 / 6.8e3 + 1.0 / 22e3)) }).magnitude() / 0.4181;
+        };
+        errdefer std.debug.print("{}, {d} Hz\n", .{ high, hz });
+        // Near half the rate, a filter cannot follow the circuit all the way.
+        try near(@as(f32, @floatCast(want)), tone(s.y[8000..], hz, 0) / 0.5, @as(f32, if (high and hz >= 5000) 0.09 else 0.01));
+    };
+}
+test "Causeway plays its bands in patterns, and the same step always sounds the same" {
+    // Every band gets its turn, and none of them all the time.
+    for (1..11) |pattern| for (0..Bank.bands) |band| {
+        var turns: usize = 0;
+        for (0..840) |step| turns += @intFromBool(Bank.plays(pattern, @intCast(step), @intCast(band)));
+        errdefer std.debug.print("pattern {d}, band {d}: {d}\n", .{ pattern, band, turns });
+        try expect(turns >= 38 and turns <= 420);
+    };
+    var s = try Sound.init(48000);
+    defer s.deinit();
+    const again = try alloc.alloc(Pair, 48000);
+    defer alloc.free(again);
+    hiss(s.x, 5, 0.3);
+    const Run = struct {
+        fn f(x: []const Pair, y: []Pair, from: f64, before: usize) !void {
+            var r = try Rig.init(.filter_bank);
+            defer r.deinit();
+            r.set("PATTERN", 1);
+            r.set("DECAY", 30);
+            r.set("LOW", 0);
+            r.set("HIGH", 0);
+            r.clock = .{ .rate = rate, .tempo = 120, .playing = true, .position = from, .step = 2.0 / 48000.0 };
+            // Whatever it did before the song came here.
+            r.clock.position -= 2.0 / 48000.0 * @as(f64, @floatFromInt(before));
+            r.run(x[x.len - before ..], y[0..before], .{});
+            r.run(x, y, .{});
+        }
+    }.f;
+    try Run(s.x, s.y, 8, 6400);
+    try Run(s.x, again, 8, 12800);
+    // What rang before has died away after a tenth of a second.
+    for (s.y[4800..], again[4800..]) |a, b| try expect(d.loudest(a - b) < 1e-4);
+    // Sixteenths at 120 beats per minute take 6000 frames, and each step is
+    // a band above the one before. Eight beats are 32 steps, so it begins with
+    // the ninth.
+    for (0..8) |n| {
+        const part = s.y[n * 6000 + 200 ..][0..3000];
+        const band = (32 + n) % 12;
+        const hz = ([_]f64{ 125, 175, 250, 350, 500, 700, 1000, 1400, 2000, 2800, 4000, 5600 })[band];
+        // How often it goes up through nothing tells where most of it is.
+        var climbs: f64 = 0;
+        for (part[0 .. part.len - 1], part[1..]) |a, b| climbs += @floatFromInt(@intFromBool(a[0] <= 0 and b[0] > 0));
+        errdefer std.debug.print("step {d}: {d} Hz instead of {d}\n", .{ n, climbs * 16, hz });
+        try expect(climbs * 16 > hz * 0.8 and climbs * 16 < hz * 1.25);
+    }
+}
+test "SHIFT and its jack move all of Causeway, and COILS makes its bands ring longer" {
+    var s = try Sound.init(24000);
+    defer s.deinit();
+    for ([_]bool{ false, true }) |jack| {
+        var r = try Rig.init(.filter_bank);
+        defer r.deinit();
+        for (fx.params(.filter_bank)[0..14]) |p| r.set(p.name, 0);
+        r.set("1K", 100);
+        r.set("OUT DB", 0);
+        if (!jack) r.set("SHIFT", 12);
+        // Half of two octaves, by the knob that every CV has.
+        sine(s.x, 2000, 0.5);
+        r.run(s.x, s.y, .{ .cv = if (jack) 1 else null });
+        try near(0.5, tone(s.y[8000..], 2000, 0), 0.01);
+    }
+    var left: [2]f32 = undefined;
+    for ([_]i32{ 5, 80 }, &left) |ring, *x| {
+        var r = try Rig.init(.filter_bank);
+        defer r.deinit();
+        for (fx.params(.filter_bank)[0..14]) |p| r.set(p.name, 0);
+        r.set("250", 100);
+        r.set("COILS", ring);
+        @memset(s.x, both(0));
+        s.x[0] = both(1);
+        r.run(s.x, s.y, .{});
+        x.* = power(s.y[2400..4800]) / power(s.y[0..1200]);
+    }
+    try expect(left[1] > 10 * left[0]);
+}

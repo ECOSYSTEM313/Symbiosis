@@ -114,37 +114,65 @@ pub const Stages = struct {
 };
 
 /// Moog's ladder: the current through each pair of transistors follows the
-/// voltage below it, and what flows on is what the voltage above allows.
-pub const Ladder = struct {
-    s: Charges = .{},
-    pub const top = 4.4;
-    pub const bend = 1.0;
-    pub fn tick(f: *Ladder, x: V, g: V, c: *const Control) V {
-        var y = f.s.guess();
-        f.s.rounds = 0;
-        const k = c.k;
-        while (f.s.rounds < most) {
-            const in = w.tanh(x - k * y[3]);
-            var r: Four = undefined;
-            var q: Four = undefined;
-            var lead: Four = undefined;
-            var below = in;
-            var slope = all(0);
-            for (0..4) |i| {
-                const t = w.tanh(y[i]);
-                const d = g * (all(1) - t * t);
-                r[i] = f.s.held[i] + g * (below - t) - y[i];
-                q[i] = all(1) / (all(1) + d);
-                lead[i] = slope;
-                below = t;
-                slope = d;
+/// voltage below it, and what flows on is what the voltage above allows. The
+/// resonance goes back from the top, wherever the sound is taken out.
+pub const Ladder = Rungs(false);
+/// The same in the 904A of the modular system. There the last pair, which hands
+/// the sound out, is as easily overrun as the ladder itself, and the resonance
+/// comes from behind it.
+pub const Ladder904 = Rungs(true);
+fn Rungs(comptime paired: bool) type {
+    return struct {
+        s: Charges = .{},
+        /// How far the four capacitors of each voice are from what is printed on
+        /// them.
+        skew: Four = @splat(@splat(1)),
+        /// How much of the sound comes in once more with the resonance, which
+        /// otherwise takes the bass away.
+        bass: f32 = 0,
+        pub const Mode = enum { low24, low18, low12, low6 };
+        pub const top = 4.4;
+        pub const bend = 1.0;
+        const Self = @This();
+        pub fn tick(f: *Self, sound: V, g: V, c: *const Control) V {
+            var y = f.s.guess();
+            f.s.rounds = 0;
+            const k = c.k;
+            const x = sound + sound * all(f.bass) * k;
+            while (f.s.rounds < most) {
+                const end = if (paired) w.tanh(y[3]) else y[3];
+                const in = w.tanh(x - k * end);
+                var r: Four = undefined;
+                var q: Four = undefined;
+                var lead: Four = undefined;
+                var below = in;
+                var slope = all(0);
+                for (0..4) |i| {
+                    const own = g * f.skew[i];
+                    const t = w.tanh(y[i]);
+                    const pull = all(1) - t * t;
+                    r[i] = f.s.held[i] + own * (below - t) - y[i];
+                    q[i] = all(1) / (all(1) + own * pull);
+                    lead[i] = own * slope;
+                    below = t;
+                    slope = pull;
+                }
+                const back = g * f.skew[0] * k * (all(1) - in * in);
+                if (f.s.move(&y, solve(r, q, lead, if (paired) back * (all(1) - end * end) else back))) break;
             }
-            if (f.s.move(&y, solve(r, q, lead, g * k * (all(1) - in * in)))) break;
+            f.s.keep(&y);
+            const out = f.s.y[
+                switch (@as(Mode, @fromBackingInt(@intCast(c.mode)))) {
+                    .low24 => 3,
+                    .low18 => 2,
+                    .low12 => 1,
+                    .low6 => 0,
+                }
+            ];
+            return if (paired) w.tanh(out) else out;
         }
-        f.s.keep(&y);
-        return f.s.y[3];
-    }
-};
+    };
+}
 
 /// The TB-303's ladder of diodes. Every rung pulls on the ones beside it, and
 /// the lowest capacitor is half as large as the others, which gives the four

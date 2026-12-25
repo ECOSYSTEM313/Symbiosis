@@ -18,6 +18,7 @@ const per = 25;
 const Rig = struct {
     s: *Session,
     echo: *Module,
+    echo_id: u32,
     /// Which of its knobs says how loud it is, in percent.
     mix: usize,
     /// Ticks that were played so far.
@@ -33,7 +34,7 @@ const Rig = struct {
         const mix = for (m.about.params, 0..) |*p, i| {
             if (std.mem.eql(u8, p.name, "MIX")) break i;
         } else unreachable;
-        return .{ .s = s, .echo = m, .mix = mix };
+        return .{ .s = s, .echo = m, .echo_id = m.id, .mix = mix };
     }
     fn deinit(r: *Rig) void {
         r.s.destroy();
@@ -500,4 +501,58 @@ test "lanes go with their devices: copies, moves, new numbers and what is gone" 
     _ = hum.set(hum.place(.{ .id = s.strips.items[from].module.id }, true).?, 0, 0, 5).?;
     try s.moveClip(.{ .strip = from, .scene = 0 }, .{ .strip = to, .scene = 0 });
     try expect(hum.count == 1 and hum.lookup(.{ .id = s.strips.items[to].module.id }) != null);
+}
+test "a copied clip moves what plays the same part in another song, and not what has the same number there" {
+    var r = try Rig.init(.read);
+    defer r.deinit();
+    const s = r.s;
+    const first = Session.Spot{ .strip = 0, .scene = 0 };
+    const level = 1;
+    const elsewhere = try s.addTrack(.midi);
+    try r.draw(&.{ .{ 0, 10 }, .{ 1920, 90 } });
+    const c = s.at(first).?.curves();
+    for ([_]Hands.Knob{ .{ .id = s.strips.items[0].channel.id, .index = level }, .{ .id = s.out.id }, .{ .id = s.strips.items[elsewhere].channel.id, .index = level } }) |k| _ = c.set(c.place(k, false).?, 0, 0, 5).?;
+    const copy = try s.copy(first);
+    defer s.forget(copy);
+    try expect(copy.clip.id() != s.at(first).?.id());
+    // In the same song it does what the clip does, also on its own track.
+    try s.paste(.{ .strip = 0, .scene = 1 }, copy);
+    try expect(s.at(.{ .strip = 0, .scene = 1 }).?.curves().alike(c));
+    // On another track it moves the level of that one, and it does not have two
+    // lanes for it. There is no echo, until one comes.
+    const bare = Session.Spot{ .strip = elsewhere, .scene = 1 };
+    try s.paste(bare, copy);
+    var x = s.at(bare).?.curves();
+    try expect(x.count == 2 and x.lookup(.{ .id = s.out.id }) != null and x.lookup(.{ .id = s.strips.items[elsewhere].channel.id, .index = level }) != null);
+    const twin = try s.load(elsewhere, .{ .kind = .echo }, null);
+    try s.paste(bare, copy);
+    x = s.at(bare).?.curves();
+    try expect(x.count == 4 and x.lookup(.{ .id = twin.id, .index = @intCast(r.mix) }) != null and x.lookup(r.knob()) == null);
+    // Without the first echo, the other one of its track has its place.
+    const next = try s.load(0, .{ .kind = .echo }, null);
+    try s.removeModule(r.echo.id);
+    try s.paste(first, copy);
+    x = s.at(first).?.curves();
+    try expect(x.count == 5 and x.lookup(.{ .id = next.id, .index = @intCast(r.mix) }) != null);
+
+    // Another song, in which every number means something else.
+    const other = try Session.create(alloc, 48000);
+    s.become(other) catch |e| {
+        other.destroy();
+        return e;
+    };
+    copy.foreign = true;
+    const i = try s.addTrack(.midi);
+    const fx = [2]*Module{ try s.load(i, .{ .kind = .reverb }, null), try s.load(i, .{ .kind = .echo }, null) };
+    const channel = s.strips.items[i].channel;
+    const lanes = copy.clip.curves();
+    for (&lanes.knobs) |*k| k.id = if (k.id == r.echo_id) channel.id else if (k.id == 0) 0 else fx[1].id;
+    const spot = Session.Spot{ .strip = i, .scene = 2 };
+    try s.paste(spot, copy);
+    x = s.at(spot).?.curves();
+    try expect(x.count == 3);
+    try equal(2, x.of(x.lookup(.{ .id = fx[1].id, .index = @intCast(r.mix) }).?).len);
+    try equal(1, x.of(x.lookup(.{ .id = channel.id, .index = level }).?).len);
+    // An audio track does not want it, and nothing changes there.
+    try std.testing.expectError(error.NeedsAudio, s.paste(.{ .strip = try s.addTrack(.audio), .scene = 0 }, copy));
 }

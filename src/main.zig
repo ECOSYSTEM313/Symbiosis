@@ -21,7 +21,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|rack] [clip|notes|automation|devices|midi|export] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|rack] [clip|notes|automation|devices|midi|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -181,9 +181,10 @@ fn render(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, wo
     try file.interface.flush();
 }
 fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, how: []const []const u8) !void {
-    const s = for (how) |x| {
-        if (isProject(x)) break try Project.load(init.io, alloc, 48000, x);
-    } else try Greeting.demo(alloc, 48000);
+    const project = for (how) |x| {
+        if (isProject(x)) break x;
+    } else "";
+    const s = if (project.len > 0) try Project.load(init.io, alloc, 48000, project) else try Greeting.demo(alloc, 48000);
     defer s.destroy();
     // As if nothing were plugged in. This opens no MIDI device.
     const midi = try alloc.create(Midi);
@@ -205,6 +206,12 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         s.engine.playing.store(true, .release);
         var buf: [256]Pair = undefined;
         while ((s.engine.where() orelse 0) < beat * 960) s.engine.render(&buf);
+    }
+    if (ui.tab == .versions) {
+        // Those beside the project.
+        ui.versions.setup(init.io, alloc, "", "");
+        try ui.versions.begin(s, project);
+        Ui.Timeline.wait(ui, s);
     }
     ui.draw(s);
     const pixels = std.mem.sliceAsBytes(ui.screen.pixels);
@@ -242,6 +249,9 @@ test {
     _ = Writer;
     _ = Bounce.Options;
     _ = @import("app/bounce_tests.zig");
+    _ = @import("app/archive.zig");
+    _ = @import("app/marker.zig");
+    _ = @import("app/versions_tests.zig");
     _ = Plugins;
     _ = @import("app/session_tests.zig");
     _ = @import("app/recorder_tests.zig");
@@ -260,6 +270,7 @@ test {
     _ = @import("rack/tape_tests.zig");
     _ = @import("rack/vintage_tests.zig");
     _ = @import("rack/prophet_tests.zig");
+    _ = @import("rack/moog_tests.zig");
     _ = @import("rack/late_tests.zig");
     _ = @import("rack/ride_tests.zig");
     _ = @import("rack/curves.zig");

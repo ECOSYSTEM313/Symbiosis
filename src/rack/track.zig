@@ -16,6 +16,8 @@ const Atomic = std.atomic.Value;
 const Track = @This();
 pub const ticks_per_step = chrono.music.ticks_per_step;
 pub const bar = 16 * ticks_per_step;
+/// No tick at all.
+pub const never = std.math.maxInt(i64);
 /// Ticks. Larger than any rounding, much smaller than a frame.
 const epsilon = 0.000001;
 pub const lanes = 4;
@@ -135,8 +137,12 @@ rides: Atomic(bool) = .init(true),
 /// Read by the main thread: the clip that plays and the tick where it began.
 current: Atomic(u32) = .init(nothing.id),
 began: Atomic(i64) = .init(0),
+/// Set by the main thread before the track joins a song: where the clip began
+/// that it goes on with.
+former: Atomic(i64) = .init(never),
 
-/// Not asked yet. A track that joins a song begins at the current bar.
+/// Not asked yet. A track that joins a song begins at the current bar, if it
+/// goes on with nothing.
 fresh: bool = true,
 work: Stage.Workspace = undefined,
 pending: Pattern.Attacks = .{},
@@ -260,7 +266,7 @@ pub fn process(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
         t.fresh = false;
         t.receive();
         t.silence(out, 0);
-        t.begin(@intFromFloat(@floor((ctx.position + epsilon) / bar) * bar), ctx.position);
+        t.begin(joins(&t.former, ctx), ctx.position);
         t.settle(out, 0, true);
     }
     var from: usize = 0;
@@ -288,6 +294,12 @@ pub fn process(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
         }
     }
     t.run(out, ctx, from, ctx.frames);
+}
+/// Where the clip of a track begins that joins a song, or that jumps with it.
+pub fn joins(former: *Atomic(i64), ctx: *const sig.Context) i64 {
+    const at = former.swap(never, .acquire);
+    if (!ctx.jump and at != never and fl(at) <= ctx.position + epsilon) return at;
+    return @intFromFloat(@floor((ctx.position + epsilon) / bar) * bar);
 }
 fn receive(t: *Track) void {
     _ = t.exchange.take();

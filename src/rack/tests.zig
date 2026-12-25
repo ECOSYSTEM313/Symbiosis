@@ -331,7 +331,7 @@ pub const Hand = struct {
         for (&h.in.values[jack][voice]) |*x| x.* = sig.both(v);
     }
 };
-const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394 };
+const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394 };
 
 test "every oscillator is a module that plays the pitch it is given, on each voice" {
     const h = try alloc.create(Hand);
@@ -1050,6 +1050,51 @@ test "a saved project comes back the same, and sounds the same" {
         t.engine.render(&b);
         for (a, b) |x, y| try std.testing.expectApproxEqAbs(x[0], y[0], 0.0001);
     }
+}
+test "modules keep their numbers in a file, so that each circuit has the same parts again" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    // The first ones go, and a new one comes to stand before the others.
+    for ([_]usize{ 0, 0 }) |_| try s.removeModule(s.places.items[1].id);
+    try s.addStrip(.synth);
+    const own = s.strip().module.id;
+    _ = try s.load(s.open.strip, .{ .ready = .redwood }, null);
+    const early = try s.addModule(.delay, 0);
+    s.moveModule(early.id, 0, s.places.items[0].id);
+    s.launch(.{ .strip = 0, .scene = 0 });
+    try s.newClip(.{ .strip = s.open.strip, .scene = 0 });
+    s.slot().?.clip.sequencer = true;
+    s.dress();
+    s.launch(s.open);
+    s.engine.playing.store(false, .release);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const t = try Project.read(alloc, 48000, text);
+    defer t.destroy();
+    for (s.places.items, t.places.items) |x, y| {
+        try equal(x, y);
+        try equal(s.patch.find(x.id).?.kind, t.patch.find(y.id).?.kind);
+    }
+    try expect(t.stripOf(t.patch.find(own).?.id) != null);
+    // No number is there twice, and new modules get others.
+    for (t.patch.modules.items, 0..) |m, i| for (t.patch.modules.items[0..i]) |o| try expect(m.id != o.id);
+    const more = try t.addModule(.delay, 0);
+    for (t.patch.modules.items) |m| try expect(m == more or m.id < more.id);
+    try t.removeModule(more.id);
+    var a: [4096]Pair = undefined;
+    var b: [4096]Pair = undefined;
+    s.toggle();
+    t.toggle();
+    for (0..24) |_| {
+        s.engine.render(&a);
+        t.engine.render(&b);
+        for (a, b) |x, y| try std.testing.expectApproxEqAbs(x[0], y[0], 0.0001);
+    }
+    try expect(energy(&a) > 0.001);
+    // Whoever writes odd numbers gets others.
+    const odd = try std.mem.replaceOwned(u8, alloc, text, "\"output\":", "\"output\":4000000000");
+    defer alloc.free(odd);
+    try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, odd));
 }
 test "opening a project while another one plays" {
     const s = try Session.create(alloc, 48000);

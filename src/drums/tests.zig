@@ -301,6 +301,16 @@ fn pipe(hz: f64) !Synth {
     synth.wolf16.setParameters(.{ .source = .own, .drop = 0, .sustain = 1, .cutoff = 1, .drive = 0, .one_shot = 0 });
     return synth;
 }
+test "all samplers share the sounds that are built in, whichever of them comes first" {
+    var all: [8]drums.Wolf16 = @splat(.{});
+    var threads: [all.len]std.Thread = undefined;
+    for (&threads, &all) |*t, *x| t.* = try std.Thread.spawn(.{}, drums.Wolf16.prepare, .{ x, 48000 });
+    for (threads) |t| t.join();
+    for (&all) |*x| {
+        try std.testing.expectEqual(all[0].samples, x.samples);
+        x.deinit();
+    }
+}
 test "Wolf 16 plays every key at its pitch" {
     const synth = try pipe(480);
     defer synth.destroy(alloc);

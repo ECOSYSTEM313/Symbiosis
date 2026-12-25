@@ -20,7 +20,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, filter, z1_filter, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, ladder, korg35, adsr, rc_envelope, cem3310, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -330,13 +330,22 @@ pub fn player(m: *const Module) bool {
         else => device(m.kind),
     };
 }
-/// Whether another module has the same knobs for the same things.
-pub fn like(m: *const Module, other: *const Module) bool {
-    if (m.kind != other.kind) return false;
+/// What a module is, for whoever looks for one of the same sort when it may be
+/// gone itself.
+pub const Nature = struct {
+    kind: Kind,
+    /// A plug-in that is not loaded is like no other.
+    plugin: ?Plugin.Id = null,
+    pub fn of(m: *const Module) Nature {
+        return .{ .kind = m.kind, .plugin = if (m.kind == .plugin) if (m.state.plugin.entry) |*e| e.id else null else null };
+    }
+};
+/// Whether it has the same knobs for the same things.
+pub fn is(m: *const Module, x: *const Nature) bool {
+    if (m.kind != x.kind) return false;
     if (m.kind != .plugin) return true;
     const a = &(m.state.plugin.entry orelse return false);
-    const b = &(other.state.plugin.entry orelse return false);
-    return a.id.same(&b.id);
+    return a.id.same(&(x.plugin orelse return false));
 }
 /// Main thread: how many frames later the sound comes out than it goes in.
 pub fn late(m: *const Module) u32 {

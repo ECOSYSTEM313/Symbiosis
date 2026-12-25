@@ -460,8 +460,8 @@ bend: f32 = 0,
 sample_rate: f32 = 44100,
 /// How much of a note that was cut off is left after one more frame.
 fall: f64 = 0,
-samples: [sources]Sample = undefined,
-store: [sources][room]i16 = undefined,
+/// The built-in sounds.
+samples: *const [sources]Sample = undefined,
 /// The loaded sound that plays. The audio thread takes a new one with the next
 /// hit and gives the old one back, because it never frees memory.
 mine: ?*Own = null,
@@ -476,16 +476,33 @@ turns: u64 = 0,
 pub fn prepare(self: *Self, rate: f64) void {
     self.sample_rate = @floatCast(@max(1000, rate));
     self.fall = @exp(-1 / (0.001 * @as(f64, self.sample_rate)));
-    var work: [room]f32 = undefined;
-    var bytes: [Squeezed.size(room)]u8 = undefined;
-    for (&self.samples, &self.store, 0..) |*s, *data, i| {
-        const x, const own_rate = make(@fromBackingInt(@intCast(i)), &work);
-        Squeezed.write(x, &bytes);
-        Squeezed.read(&bytes, data[0..x.len]);
-        s.* = .init(data[0..x.len], own_rate);
-    }
+    self.samples = Built.get();
     self.reset();
 }
+/// All samplers share what is built in. The first one makes it.
+const Built = struct {
+    var state: std.atomic.Value(enum(u8) { none, busy, there }) = .init(.none);
+    var samples: [sources]Sample = undefined;
+    var store: [sources][room]i16 = undefined;
+    fn get() *const [sources]Sample {
+        if (state.load(.acquire) == .there) return &samples;
+        if (state.cmpxchgStrong(.none, .busy, .acquire, .acquire) != null) {
+            // Another thread is at it.
+            while (state.load(.acquire) != .there) std.Thread.yield() catch std.atomic.spinLoopHint();
+            return &samples;
+        }
+        var work: [room]f32 = undefined;
+        var bytes: [Squeezed.size(room)]u8 = undefined;
+        for (&samples, &store, 0..) |*s, *data, i| {
+            const x, const own_rate = make(@fromBackingInt(@intCast(i)), &work);
+            Squeezed.write(x, &bytes);
+            Squeezed.read(&bytes, data[0..x.len]);
+            s.* = .init(data[0..x.len], own_rate);
+        }
+        state.store(.there, .release);
+        return &samples;
+    }
+};
 pub fn deinit(self: *Self) void {
     for ([_]?*Own{ self.mine, self.incoming.raw, self.outgoing.raw }) |x| if (x) |own| own.destroy();
 }

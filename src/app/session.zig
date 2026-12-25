@@ -20,6 +20,7 @@ pub const Remote = @import("remote.zig");
 pub const Hands = @import("hands.zig");
 const Plugin = Module.Plugin;
 const drums = @import("drums");
+const voice = @import("voice.zig");
 const Clip = Track.Clip;
 const Curves = Track.Curves;
 const Session = @This();
@@ -40,8 +41,6 @@ pub const Slot = struct {
     /// Given by hand. Otherwise the clip is called after what is in it.
     name: Label = .{},
     body: union(enum) { notes: Notes, sound: Tape.Clip },
-    /// Of a copy that is in no place yet: the track where it was, by its module.
-    home: u32 = 0,
     pub fn id(x: *const Slot) u32 {
         return switch (x.body) {
             .notes => |*n| n.clip.id,
@@ -96,6 +95,8 @@ pub const Strip = struct {
     mode: Hands.Mode = .read,
     /// Given by hand.
     name: Label = .{},
+    /// The instrument, if it came as a patch. Some of its parts can be gone.
+    made: ?Item = null,
     pub fn sort(x: *const Strip) Kind {
         return switch (x.module.kind) {
             .track => .midi,
@@ -131,6 +132,8 @@ remote: Remote = .{},
 bounce: @import("options.zig") = .{},
 /// One is under way, for the lamps of the devices.
 bouncing: bool = false,
+/// An earlier version is here in the place of the song, for the same lamps.
+looking: bool = false,
 /// What can be taken back.
 history: @import("history.zig") = .{},
 recorder: Recorder = .{},
@@ -271,16 +274,61 @@ pub fn discard(s: *Session, x: *Slot) void {
     s.engine.alloc.destroy(x);
 }
 /// Takes over everything from another project, which is gone afterwards.
-/// Playback goes on and changes over by itself.
+/// Playback changes over by itself, and stops.
 pub fn become(s: *Session, other: *Session) !void {
-    try s.engine.publish(&other.patch);
+    try s.trade(other);
     s.engine.playing.store(false, .release);
     // Playback may still write what it records.
     s.recorder.leave();
-    s.engine.tempo.store(other.engine.tempo.load(.monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "open", "last_clip", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     other.destroy();
+}
+/// Changes places with another project, which then waits in there with all that
+/// it has. Playback goes on with the one that comes in.
+pub fn trade(s: *Session, other: *Session) !void {
+    try s.engine.publish(&other.patch);
+    other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
+    inline for (.{ "patch", "places", "strips", "open", "last_clip", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     s.arm();
+}
+/// Another version of the same song takes the place of this one, as `trade` does
+/// it, and what is open stays open. `returns` if it was here before.
+pub fn stand(s: *Session, other: *Session, returns: bool) !void {
+    succeed(other.strips.items, s.strips.items, returns);
+    for (other.strips.items, 0..) |*x, i| other.hand(i, if (x.launched) |scene| x.clips[scene] else null);
+    const me = s.strip().module.id;
+    const i = for (other.strips.items, 0..) |*x, i| {
+        if (x.module.id == me) break i;
+    } else @min(s.open.strip, other.strips.items.len - 1);
+    other.show(.{ .strip = i, .scene = s.open.scene });
+    try s.trade(other);
+}
+/// Tracks that take the place of others, because the song goes to another version
+/// of itself. Those with the same number are the same track at another time: they
+/// play the same scene, and go on from where its clip began. Tracks that come back
+/// and played something else before play that, unless a scene was launched in the
+/// meantime. And those that the others did not have join in with the scene that
+/// most of them play.
+pub fn succeed(new: []Strip, old: []const Strip, returns: bool) void {
+    var votes: [scenes]u8 = @splat(0);
+    for (old) |*y| if (y.launched) |scene| {
+        votes[scene] += 1;
+    };
+    const chief: ?usize = if (std.mem.max(u8, &votes) > 0) std.mem.findMax(u8, &votes) else null;
+    for (new) |*x| {
+        var scene = if (returns) x.launched else chief;
+        var began: i64 = Track.never;
+        for (old) |*y| if (x.module.id == y.module.id) {
+            const clip, const tick = y.current();
+            if (clip != 0) began = tick;
+            const given = if (x.launched) |l| if (y.clips[l] != null) x.launched else null else null;
+            if (!returns or !std.meta.eql(y.launched, given)) scene = y.launched;
+        };
+        x.launched = if (scene) |l| if (x.clips[l] != null) scene else null else null;
+        switch (x.module.state) {
+            inline .track, .tape => |t| t.former.store(began, .release),
+            else => {},
+        }
+    }
 }
 
 /// Adds a module at the end of a row. The caller publishes.
@@ -575,7 +623,13 @@ pub fn called(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 
     if (x.sort() == .audio) return "Audio";
     var room: [longest]u32 = undefined;
     const all = s.instrument(i, &room);
-    // A patch is called after what makes its sound.
+    // A synthesizer keeps its name for as long as all of it is there.
+    if (x.made) |made| if (made == .ready) {
+        var kinds: [longest]Module.Kind = undefined;
+        for (kinds[0..all.len], all) |*k, id| k.* = s.patch.find(id).?.kind;
+        if (made.patch().?.within(kinds[0..all.len])) return voice.about(made.ready).name;
+    };
+    // Other patches are called after what makes their sound.
     const name = for (all) |id| {
         const m = s.patch.find(id).?;
         if (all.len == 1 or Module.oscillates(m.kind)) break m.title();
@@ -760,7 +814,6 @@ pub fn twin(s: *Session, from: *const Slot) !*Slot {
     if (from.recording()) return error.Recording;
     const c = try s.engine.alloc.create(Slot);
     c.* = from.*;
-    if (s.spotOf(from.id())) |spot| c.home = s.strips.items[spot.strip].module.id;
     s.last_clip += 1;
     switch (c.body) {
         .notes => |*n| n.clip.id = s.last_clip,
@@ -773,57 +826,156 @@ pub fn twin(s: *Session, from: *const Slot) !*Slot {
 }
 /// Puts a copy of a clip on a place. What was there before goes.
 pub fn putClip(s: *Session, spot: Spot, from: *const Slot) !void {
-    const sort = s.strips.items[spot.strip].sort();
-    if (sort != @as(Kind, if (from.body == .notes) .midi else .audio)) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
+    try s.fits(spot.strip, from);
     const c = try s.twin(from);
-    for (s.strips.items, 0..) |*x, i| if (x.module.id == c.home) s.settle(c, i, spot.strip);
+    if (s.spotOf(from.id())) |x| s.settle(c, x.strip, spot.strip);
+    s.lay(spot, c);
+}
+fn fits(s: *const Session, strip_: usize, c: *const Slot) !void {
+    const sort = s.strips.items[strip_].sort();
+    if (sort != @as(Kind, if (c.body == .notes) .midi else .audio)) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
+}
+fn lay(s: *Session, spot: Spot, c: *Slot) void {
     const place = &s.strips.items[spot.strip].clips[spot.scene];
     if (place.*) |old| s.discard(old);
     place.* = c;
     if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, c);
     s.show(spot);
 }
+/// A copy of a clip that is in no place yet. When somebody wants it, the song can
+/// be an earlier version of itself, or another one, in which the numbers of the
+/// modules mean something else. So it knows what its lanes moved.
+pub const Copy = struct {
+    clip: *Slot,
+    /// The track that it is from, by its module.
+    home: u32,
+    /// For each place in the `knobs` of its curves.
+    roles: [Curves.room]?Role,
+    /// It is from another song.
+    foreign: bool = false,
+};
+/// For whoever keeps it until `forget`.
+pub fn copy(s: *Session, spot: Spot) !*Copy {
+    const from = s.at(spot) orelse return error.Gone;
+    const x = try s.engine.alloc.create(Copy);
+    errdefer s.engine.alloc.destroy(x);
+    x.* = .{ .clip = try s.twin(from), .home = s.strips.items[spot.strip].module.id, .roles = undefined };
+    for (&x.roles, &from.curves().knobs) |*role, k| role.* = s.roleOf(k.id, spot.strip);
+    return x;
+}
+pub fn forget(s: *Session, x: *Copy) void {
+    s.discard(x.clip);
+    s.engine.alloc.destroy(x);
+}
+/// Puts it on a place. What was there before goes.
+pub fn paste(s: *Session, spot: Spot, from: *const Copy) !void {
+    try s.fits(spot.strip, from.clip);
+    const c = try s.twin(from.clip);
+    const back = !from.foreign and s.strips.items[spot.strip].module.id == from.home;
+    var goals: [Curves.room]?u32 = undefined;
+    for (&goals, &from.roles, &c.curves().knobs) |*to, *role, k| {
+        to.* = null;
+        const r = &(role.* orelse continue);
+        // The device itself, as long as it is one and the same.
+        const it = if (from.foreign) null else if (s.patch.find(k.id)) |m| if (m.is(&r.nature)) m else null else null;
+        if (it) |m| if (r.place == .elsewhere or back and s.homeOf(m) == spot.strip) {
+            to.* = m.id;
+            continue;
+        };
+        to.* = s.inRole(r, spot.strip);
+    }
+    aim(c, &goals);
+    s.lay(spot, c);
+}
 /// A clip that comes from another track moves the knobs of its new one. What has
 /// no such knob there is left out. The returns, the master and other tracks go on
 /// as before.
 fn settle(s: *const Session, c: *Slot, from: usize, to: usize) void {
     if (from == to) return;
+    var goals: [Curves.room]?u32 = undefined;
+    for (&goals, &c.curves().knobs) |*id, k| id.* = s.counterpart(k.id, from, to);
+    aim(c, &goals);
+}
+/// Gives the lanes of a clip the modules that they move from now on. Those that
+/// get none go, and of two for one knob the one that moved it before stays.
+fn aim(c: *Slot, goals: *const [Curves.room]?u32) void {
     const all = c.curves();
-    var i = all.firstKnob();
-    while (all.from(i)) |curve| {
-        const w = curve[0].wheel;
-        const old = all.knobOf(w);
-        const id = s.counterpart(old.id, from, to);
-        if (id == null or id.? != old.id and all.lookup(.{ .id = id.?, .index = old.index }) != null) {
-            _ = all.put(w, &.{});
-            continue;
+    var taken: [Curves.room]Curves.Knob = undefined;
+    var n: usize = 0;
+    for ([_]bool{ true, false }) |stays| {
+        var i = all.firstKnob();
+        while (all.from(i)) |curve| {
+            const w = curve[0].wheel;
+            const k = &all.knobs[w.code];
+            const to = Curves.Knob{ .id = goals[w.code] orelse 0, .index = k.index };
+            if (std.meta.eql(to, k.*) != stays) {
+                i += curve.len;
+                continue;
+            }
+            if (to.id == 0 or !stays and for (taken[0..n]) |x| {
+                if (std.meta.eql(x, to)) break true;
+            } else false) {
+                _ = all.put(w, &.{});
+                continue;
+            }
+            k.* = to;
+            taken[n] = to;
+            n += 1;
+            i += curve.len;
         }
-        all.knobs[w.code].id = id.?;
-        i += curve.len;
     }
+}
+/// What a module is on its track, so that the one in its place can be found on
+/// another one.
+pub const Role = struct {
+    /// Of the module itself, also if it is a synth on a pad.
+    nature: Module.Nature,
+    /// So many of the same sort stand before it. What stands elsewhere than on the
+    /// track has no such place.
+    place: union(enum) { channel, device: usize, elsewhere },
+    /// The rack that the pad belongs to has the place then.
+    pad: ?u8 = null,
+};
+pub fn roleOf(s: *const Session, id: u32, strip_: usize) ?Role {
+    const m = s.patch.find(id) orelse return null;
+    if (m.parent != 0) {
+        const pads = s.roleOf(m.parent, strip_) orelse return null;
+        return .{ .nature = .of(m), .place = pads.place, .pad = m.pad };
+    }
+    const nature = Module.Nature.of(m);
+    if (s.stripOf(id) != strip_) return .{ .nature = nature, .place = .elsewhere };
+    if (m == s.strips.items[strip_].channel) return .{ .nature = nature, .place = .channel };
+    var n: usize = 0;
+    for (s.places.items) |p| {
+        if (p.id == id) break;
+        n += @intFromBool(p.owner == s.strips.items[strip_].module.id and s.patch.find(p.id).?.is(&nature));
+    }
+    return .{ .nature = nature, .place = .{ .device = n } };
+}
+/// The module that has a role on a track.
+pub fn inRole(s: *const Session, r: *const Role, strip_: usize) ?u32 {
+    const x = &s.strips.items[strip_];
+    const nature = if (r.pad == null) r.nature else Module.Nature{ .kind = .drums };
+    const id = switch (r.place) {
+        .elsewhere => return null,
+        .channel => x.channel.id,
+        .device => |before| blk: {
+            var n = before;
+            break :blk for (s.places.items) |p| {
+                if (p.owner != x.module.id or !s.patch.find(p.id).?.is(&nature)) continue;
+                if (n == 0) break p.id;
+                n -= 1;
+            } else return null;
+        },
+    };
+    const pad = s.patch.onPad(id, r.pad orelse return id) orelse return null;
+    return if (pad.is(&r.nature)) pad.id else null;
 }
 /// What stands on a track in the place of a module of another one: its channel,
 /// the first device of a kind for the first one, and the same synth on a pad.
 pub fn counterpart(s: *const Session, id: u32, from: usize, to: usize) ?u32 {
-    const m = s.patch.find(id) orelse return null;
-    if (m.parent != 0) {
-        const pad = s.patch.onPad(s.counterpart(m.parent, from, to) orelse return null, m.pad) orelse return null;
-        return if (pad.kind == m.kind) pad.id else null;
-    }
-    if (s.stripOf(id) != from) return id;
-    const a = &s.strips.items[from];
-    const b = &s.strips.items[to];
-    if (m == a.channel) return b.channel.id;
-    var n: usize = 0;
-    for (s.places.items) |p| {
-        if (p.id == id) break;
-        n += @intFromBool(p.owner == a.module.id and s.patch.find(p.id).?.like(m));
-    }
-    for (s.places.items) |p| if (p.owner == b.module.id and s.patch.find(p.id).?.like(m)) {
-        if (n == 0) return p.id;
-        n -= 1;
-    };
-    return null;
+    const r = s.roleOf(id, from) orelse return null;
+    return if (r.place == .elsewhere) id else s.inRole(&r, to);
 }
 pub fn removeClip(s: *Session) void {
     s.remove(s.open);

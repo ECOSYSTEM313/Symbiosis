@@ -305,6 +305,10 @@ pub const Plan = struct {
         }
         return if (lo < p.seats.len and p.seats[lo].module.id == id) &p.seats[lo] else null;
     }
+    /// Whether it belongs to another song, with a master of its own.
+    pub fn strange(p: *const Plan, other: *const Plan) bool {
+        return p.outputs.len > 0 and other.outputs.len > 0 and p.outputs[0] != other.outputs[0];
+    }
     /// Audio thread, once before the first `run`. A module can come back after
     /// it was away, and must not go on with what was happening then.
     pub fn enter(p: *Plan, before: ?*const Plan) void {

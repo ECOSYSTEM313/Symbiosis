@@ -21,6 +21,8 @@ const State = struct {
     settings: []i32,
     cables: []Patch.Cable,
     places: []Session.Place,
+    out: *Module,
+    snap: bool,
     /// Their clips are in `clips`.
     strips: []Session.Strip,
     clips: [][Session.scenes]?*Kept,
@@ -33,6 +35,8 @@ const State = struct {
 states: std.ArrayList(*State) = .empty,
 /// The state that the session is in.
 now: usize = 0,
+/// Goes up with every change, also with those that are taken back.
+count: u64 = 0,
 
 pub fn deinit(h: *History, alloc: std.mem.Allocator) void {
     for (h.states.items) |x| forget(alloc, x);
@@ -60,6 +64,7 @@ pub fn mark(h: *History, s: *const Session) !void {
     if (h.states.items.len == most) forget(alloc, h.states.orderedRemove(0));
     h.states.appendAssumeCapacity(x);
     h.now = h.states.items.len - 1;
+    h.count += 1;
 }
 /// What still came in after the end of a recording belongs to it. There is no
 /// way forward from here either.
@@ -69,6 +74,7 @@ pub fn amend(h: *History, s: *const Session) !void {
     const x = try h.keep(s);
     while (h.states.items.len > h.now) forget(alloc, h.states.pop().?);
     h.states.appendAssumeCapacity(x);
+    h.count += 1;
 }
 fn keep(h: *const History, s: *const Session) !*State {
     const alloc = s.engine.alloc;
@@ -87,6 +93,8 @@ fn keep(h: *const History, s: *const Session) !*State {
     x.settings = settings.items;
     x.cables = try a.dupe(Patch.Cable, s.patch.cables.items);
     x.places = try a.dupe(Session.Place, s.places.items);
+    x.out = s.out;
+    x.snap = s.snap;
     x.strips = try a.dupe(Session.Strip, s.strips.items);
     x.clips = try a.alloc([Session.scenes]?*Kept, x.strips.len);
     for (x.clips) |*row| row.* = @splat(null);
@@ -232,7 +240,8 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     var n: usize = 0;
     for (x.strips, x.clips) |*from, *row| {
         var strip = from.*;
-        strip.launched = null;
+        // Unless the whole song comes back.
+        if (x.out == s.out or strip.launched != null and row[strip.launched.?] == null) strip.launched = null;
         const before: ?*const Session.Strip = for (old[0..had]) |*o| {
             if (o.module == strip.module) break o;
         } else null;
@@ -277,12 +286,18 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     for (old[0..had], 0..) |*o, a| for (o.clips, 0..) |c, b| if (c) |slot| {
         if (!used.isSet(a * Session.scenes + b)) s.discard(slot);
     };
+    if (x.out != s.out) {
+        Session.succeed(s.strips.items, old[0..had], true);
+        s.snap = x.snap;
+        s.out = x.out;
+    }
     s.remote.links.clearRetainingCapacity();
     for (x.links) |*l| s.remote.links.appendAssumeCapacity(l.fresh());
     s.bounce = x.bounce;
     s.engine.tempo.store(x.tempo, .monotonic);
     s.open = .{ .strip = @min(s.open.strip, s.strips.items.len - 1), .scene = s.open.scene };
     h.now = to;
+    h.count += 1;
     for (s.strips.items, 0..) |*strip, k| s.hand(k, if (strip.launched) |l| strip.clips[l] else null);
     s.show(s.open);
     // The versions are newer than in the state. It takes over what is there now.

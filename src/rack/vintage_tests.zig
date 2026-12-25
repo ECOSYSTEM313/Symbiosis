@@ -105,7 +105,7 @@ test "a module sounds the same frame by frame, as in a loop, and in whole blocks
 }
 
 test "the voices of a circuit keep to themselves, and rest when nobody hears them" {
-    for ([_]Module.Kind{ .ir3109, .diode_ladder, .ladder, .korg35, .ssm2040, .cem3320, .sem_vcf, .ba662, .cem3360, .ring_mod, .vector_mixer }) |kind| {
+    for ([_]Module.Kind{ .ir3109, .diode_ladder, .ladder, .moog904, .korg35, .ssm2040, .cem3320, .sem_vcf, .ba662, .cem3360, .ring_mod, .vector_mixer }) |kind| {
         errdefer std.debug.print("{t}\n", .{kind});
         const alone = try Bench.init(kind);
         defer alone.deinit();
@@ -138,7 +138,7 @@ test "the voices of a circuit keep to themselves, and rest when nobody hears the
             for ([_]usize{ 0, 2, 4, 7 }) |v| try equal(0, energy(alone.audio(v)));
         }
     }
-    for ([_]Module.Kind{ .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394 }) |kind| {
+    for ([_]Module.Kind{ .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394 }) |kind| {
         errdefer std.debug.print("{t}\n", .{kind});
         const b = try Bench.init(kind);
         defer b.deinit();
@@ -159,7 +159,7 @@ test "the voices of a circuit keep to themselves, and rest when nobody hears the
 }
 
 test "filters of old synthesizers follow the cutoff and its jacks by octaves" {
-    for ([_]Module.Kind{ .ir3109, .ladder, .korg35, .ssm2040, .cem3320, .sem_vcf }) |kind| {
+    for ([_]Module.Kind{ .ir3109, .ladder, .moog904, .korg35, .ssm2040, .cem3320, .sem_vcf }) |kind| {
         errdefer std.debug.print("{t}\n", .{kind});
         // How much of a tone of 2 kHz is left, with the filter opened three
         // octaves above 250 Hz by its knob, its CV, or a key.

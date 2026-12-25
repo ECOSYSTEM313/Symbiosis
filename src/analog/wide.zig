@@ -25,6 +25,12 @@ pub fn exp2(x: V) V {
 pub fn exp(x: V) V {
     return exp2(x * all(1.0 / std.math.ln2));
 }
+/// What is gone of a way after so many halvings, also after very few.
+pub fn gone(halvings: V) V {
+    const x = halvings * all(std.math.ln2);
+    const few = x * (all(1) - x * (all(1.0 / 2.0) - x * (all(1.0 / 6.0) - x * (all(1.0 / 24.0) - x * all(1.0 / 120.0)))));
+    return @select(f32, x < all(0.2), few, all(1) - exp2(-halvings));
+}
 /// For angles from 0 to 0.8.
 pub fn tan(x: V) V {
     const s = x * x;

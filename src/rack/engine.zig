@@ -83,12 +83,17 @@ input: [sig.inputs][sig.block]f32 = undefined,
 outside: [16][128]u8 = @splat(@splat(0)),
 /// When the last message to a device is due. None overtakes another.
 due: u64 = 0,
+/// How much of the song is let through, up to `veil`. One goes before another
+/// one comes.
+shade: usize = veil,
 /// Seconds of silence while stopped, and the settings at that time.
 quiet: f64 = 0,
 settings: u64 = 0,
 /// Oscillators run even when nobody hears them. After this many seconds of
 /// silence the whole rack rests until a key, a knob, a cable or Play wakes it.
 const patience = 10;
+/// Frames.
+const veil = 256;
 
 pub fn deinit(e: *Engine) void {
     for (e.plans.items) |p| p.destroy();
@@ -151,15 +156,9 @@ pub fn render(e: *Engine, out: []sig.Pair) void {
     e.preview.mix(@floatCast(e.rate), out);
 }
 fn play(e: *Engine, out: []sig.Pair) void {
-    if (e.next.swap(null, .acq_rel)) |plan| {
-        if (e.plan) |old| for (old.tracks) |t| {
-            if (std.mem.findScalar(*Module, plan.tracks, t) == null) e.forget(t.state.track);
-        };
-        plan.enter(e.plan);
-        e.plan = plan;
-        e.seen.store(plan.serial, .release);
-        e.quiet = 0;
-    }
+    // Another song waits until this one is gone, unless that is silent anyway.
+    var leaves = e.quiet <= patience and e.parts();
+    if (!leaves) e.change(0);
     @memset(out, sig.both(0));
     const outlet = e.outlet.swap(null, .acquire);
     defer if (outlet) |o| e.outlet.store(o, .release);
@@ -177,12 +176,17 @@ fn play(e: *Engine, out: []sig.Pair) void {
         ctx.frames = @min(sig.block, out.len - done);
         e.transport.block(e, &ctx, done, playing);
         if (rests) continue;
+        if (leaves and e.shade == 0) {
+            e.change(done);
+            leaves = false;
+        }
         const first = heard;
         while (heard < live.len and live[heard].frame < done + ctx.frames) : (heard += 1) live[heard].frame -= @intCast(done);
         ctx.live = live[first..heard];
         ctx.input = if (e.inlet) |x| x.read(&e.input, ctx.frames) else null;
         if (e.plan) |p| {
             p.run(&ctx, out[done..]);
+            e.dim(out[done..][0..ctx.frames], leaves);
             e.share(p, done);
             if (outlet) |o| o.take(p, &ctx, out[done..][0..ctx.frames]);
         }
@@ -195,6 +199,33 @@ fn play(e: *Engine, out: []sig.Pair) void {
         return;
     };
     e.quiet += @as(f64, @floatFromInt(out.len)) / e.rate;
+}
+/// Whether the plan that waits is of another song. It stays in memory as long as
+/// no newer one is taken.
+fn parts(e: *const Engine) bool {
+    const new = e.next.load(.acquire) orelse return false;
+    return new.strange(e.plan orelse return false);
+}
+/// Goes on with the newest plan, if there is one.
+fn change(e: *Engine, done: usize) void {
+    const plan = e.next.swap(null, .acq_rel) orelse return;
+    if (e.plan) |old| {
+        for (old.tracks) |t| {
+            if (std.mem.findScalar(*Module, plan.tracks, t) == null) e.forget(t.state.track, done);
+        }
+        if (plan.strange(old)) e.shade = 0;
+    }
+    plan.enter(e.plan);
+    e.plan = plan;
+    e.seen.store(plan.serial, .release);
+    e.quiet = 0;
+}
+fn dim(e: *Engine, out: []sig.Pair, leaves: bool) void {
+    if (!leaves and e.shade == veil) return;
+    for (out) |*x| {
+        e.shade = if (leaves) e.shade -| 1 else @min(veil, e.shade + 1);
+        x.* *= sig.both(@as(f32, @floatFromInt(e.shade)) / veil);
+    }
 }
 /// Whether a pad was hit or any setting changed since the last buffer.
 fn turned(e: *Engine) bool {
@@ -227,16 +258,16 @@ fn listen(e: *Engine, frames: usize) []sig.Live {
     return e.live[0..n];
 }
 /// A track was removed. What it still plays elsewhere has to end.
-fn forget(e: *Engine, t: *Track) void {
+fn forget(e: *Engine, t: *Track, done: usize) void {
     for (t.sounding, 0..) |lane, i| for (lane, 0..) |n, pitch| if (n > 0 or t.pedals[Track.all].keeps(i, pitch)) {
-        e.send(t, .{ .frame = 0, .on = false, .lane = @intCast(i), .pitch = @intCast(pitch), .velocity = 0, .drum = i == Track.drum_lane }, 0);
+        e.send(t, .{ .frame = 0, .on = false, .lane = @intCast(i), .pitch = @intCast(pitch), .velocity = 0, .drum = i == Track.drum_lane }, done);
     };
     for (&t.wheels, 0..) |*codes, lane| for (codes, 0..) |*x, code| {
         const w = Track.Curves.Wheel{ .code = @intCast(code), .lane = @intCast(lane) };
         const rest = w.rest() orelse continue;
         if (x.given == rest) continue;
         x.given = rest;
-        e.turn(t, &w.turn(0, rest), 0);
+        e.turn(t, &w.turn(0, rest), done);
     };
 }
 /// Each track has three channels of its own, and all drums share channel 10.

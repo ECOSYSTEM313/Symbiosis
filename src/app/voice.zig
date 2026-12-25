@@ -15,7 +15,19 @@ pub const Part = struct {
 /// From a jack of one part to a jack of another.
 pub const Cable = struct { u8, []const u8, u8, []const u8 };
 /// The first part takes the notes, and the last one gives the sound.
-pub const Patch = struct { parts: []const Part = &.{}, cables: []const Cable = &.{} };
+pub const Patch = struct {
+    parts: []const Part = &.{},
+    cables: []const Cable = &.{},
+    /// Whether all of its parts are among these modules.
+    pub fn within(x: *const Patch, kinds: []const Module.Kind) bool {
+        return for (x.parts) |p| {
+            var missing: usize = 0;
+            for (x.parts) |q| missing += @intFromBool(q.kind == p.kind);
+            for (kinds) |k| missing -|= @intFromBool(k == p.kind);
+            if (missing > 0) break false;
+        } else true;
+    }
+};
 
 /// What stands around an oscillator when it becomes an instrument.
 const Recipe = struct {
@@ -43,6 +55,23 @@ fn plain(osc: []const Setting, comptime filter: [3]i32, comptime envelope: [4]i3
 }
 fn recipe(osc: Module.Kind) Recipe {
     return switch (osc) {
+        // A Minimoog with one of its three oscillators.
+        .model_d => .{
+            .osc = &.{.{ "LEVEL", 80 }},
+            .filters = &.{.{ .kind = .ladder, .set = &.{ .{ "CUTOFF", 330 }, .{ "RESO", 34 }, .{ "CV AMT", 44 }, .{ "KEY", 33 }, .{ "DRIVE DB", 7 }, .{ "AGE", 25 } } }},
+            .envelope = .{ .kind = .moog911, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 650 }, .{ "SUSTAIN", 30 }, .{ "RELEASE", 280 }, .{ "VELO", 35 } } },
+            .second = .{ .kind = .moog911, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 1200 }, .{ "SUSTAIN", 75 }, .{ "RELEASE", 250 } } },
+            .amp = .{ .kind = .cem3360, .set = &.{.{ "LEVEL", 38 }} },
+        },
+        // The modules of the modular system. Every note starts the wave at the
+        // same place.
+        .moog921 => .{
+            .osc = &.{ .{ "SINE", 45 }, .{ "SAW", 55 } },
+            .filters = &.{.{ .kind = .moog904, .set = &.{ .{ "MODE", 2 }, .{ "CUTOFF", 420 }, .{ "WIDTH", 45 }, .{ "RESO", 40 }, .{ "CV AMT", 38 }, .{ "KEY", 50 }, .{ "DRIVE DB", 4 } } }},
+            .envelope = .{ .kind = .moog911, .set = &.{ .{ "ATTACK", 5 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 35 }, .{ "RELEASE", 400 }, .{ "VELO", 30 } } },
+            .second = .{ .kind = .moog911, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 1500 }, .{ "SUSTAIN", 75 }, .{ "RELEASE", 350 } } },
+            .amp = .{ .kind = .cem3360, .set = &.{.{ "LEVEL", 60 }} },
+        },
         // What the first Prophet-5 was made of.
         .ssm2030 => .{
             .osc = &.{ .{ "SAW", 70 }, .{ "PULSE", 45 }, .{ "WIDTH", 40 } },
@@ -139,6 +168,7 @@ fn around(comptime osc: Module.Kind) Patch {
         const source: u8 = if (r.amp == null) lay.put(&parts, made, true) else first;
         lay.wire(&cables, parts, 0, "Pitch", source, "Pitch");
         lay.wire(&cables, parts, 0, "Gate", source, "Gate");
+        lay.wire(&cables, parts, 0, "Gate", source, "Start");
         if (lfo) |x| lay.wire(&cables, parts, x, "Out", source, "PWM");
         for ([_]u8{ envelope, second }, 0..) |e, i| if (i == 0 or e != envelope) {
             lay.wire(&cables, parts, 0, "Gate", e, "Gate");
@@ -184,7 +214,7 @@ pub fn name(osc: Module.Kind) []const u8 {
 }
 
 /// Whole synthesizers.
-pub const Ready = enum { delphi, kestrel, redwood, four_winds };
+pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds };
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn about(x: Ready) *const About {
     return ready.getPtrConst(x);
@@ -294,6 +324,118 @@ const ready = blk: {
             .{ .wheel, "Filter", .filter, "Cutoff" },
             .{ .a, "Out", .filter, "In" },
             .{ .b, "Out", .filter, "In" },
+            .{ .sweep, "Env", .filter, "Cutoff" },
+            .{ .filter, "Out", .amp, "In" },
+            .{ .swell, "Env", .amp, "CV" },
+        }) },
+        // One voice with three oscillators side by side, which are never quite in
+        // tune. The third one can also shake the others and the filter, by the
+        // wheel, and goes down to a slow vibrato for that.
+        .bison = .{ .name = "Bison", .what = "Basses and leads", .words = "moog minimoog model d mono one-voice bass lead fat analog", .patch = build(.{
+            .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 45 }, .{ "LEGATO", 1 } } },
+            .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 570 } } },
+            .three = Part{ .kind = .model_d, .set = &.{ .{ "OCTAVE", -1 }, .{ "FINE", -5 }, .{ "WAVE", 4 }, .{ "LEVEL", 55 }, .{ "SYNC", 0 } } },
+            .two = Part{ .kind = .model_d, .set = &.{ .{ "FINE", 6 }, .{ "LEVEL", 58 }, .{ "SYNC", 0 } } },
+            .one = Part{ .kind = .model_d, .set = &.{ .{ "LEVEL", 62 }, .{ "SYNC", 0 } } },
+            .sweep = Part{ .kind = .moog911, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 620 }, .{ "SUSTAIN", 28 }, .{ "RELEASE", 200 }, .{ "VELO", 45 } } },
+            .swell = Part{ .kind = .moog911, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 1000 }, .{ "SUSTAIN", 80 }, .{ "RELEASE", 130 } } },
+            .wheel = Part{ .kind = .poly_mod, .under = true, .set = &.{ .{ "OSC B", 0 }, .{ "AUX", 50 }, .{ "FREQ", 1 }, .{ "FILTER", 15 } } },
+            .filter = Part{ .kind = .ladder, .under = true, .set = &.{ .{ "CUTOFF", 280 }, .{ "RESO", 34 }, .{ "CV AMT", 54 }, .{ "KEY", 33 }, .{ "DRIVE DB", 9 }, .{ "BASS", 15 }, .{ "AGE", 20 } } },
+            .amp = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 26 }, .{ "VELO", 40 }, .{ "PAN AMT", 0 } } },
+        }, .{
+            .{ .voices, "Pitch", .one, "Pitch" },
+            .{ .voices, "Pitch", .two, "Pitch" },
+            .{ .voices, "Pitch", .three, "Pitch" },
+            .{ .voices, "Pitch", .filter, "Pitch" },
+            .{ .voices, "Gate", .sweep, "Gate" },
+            .{ .voices, "Gate", .swell, "Gate" },
+            .{ .voices, "Velo", .sweep, "Velo" },
+            .{ .voices, "Velo", .amp, "Velo" },
+            .{ .voices, "Mod", .wheel, "Depth" },
+            .{ .voices, "Press", .filter, "Cutoff" },
+            .{ .lfo, "Out", .wheel, "Aux" },
+            .{ .three, "Out", .wheel, "Osc B" },
+            .{ .one, "Saw", .two, "Sync" },
+            .{ .wheel, "Freq", .one, "Pitch" },
+            .{ .wheel, "Freq", .two, "Pitch" },
+            .{ .wheel, "Filter", .filter, "Cutoff" },
+            .{ .one, "Out", .filter, "In" },
+            .{ .two, "Out", .filter, "In" },
+            .{ .three, "Out", .filter, "In" },
+            .{ .sweep, "Env", .filter, "Cutoff" },
+            .{ .filter, "Out", .amp, "In" },
+            .{ .swell, "Env", .amp, "CV" },
+        }) },
+        // Two saws that beat, for the feet. Neither of its envelopes falls while a
+        // key is down, as the resistors behind the first button of the Taurus have
+        // it, and the loud one takes its time.
+        .mammoth = .{ .name = "Mammoth", .what = "Bass pedals", .words = "moog taurus minitaur mono one-voice deep sub drone analog", .patch = build(.{
+            .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 80 }, .{ "LEGATO", 1 } } },
+            .b = Part{ .kind = .model_d, .set = &.{ .{ "OCTAVE", -1 }, .{ "FINE", 8 }, .{ "LEVEL", 70 }, .{ "SYNC", 0 } } },
+            .a = Part{ .kind = .model_d, .set = &.{ .{ "OCTAVE", -1 }, .{ "LEVEL", 75 }, .{ "SYNC", 0 } } },
+            .sweep = Part{ .kind = .moog911, .set = &.{ .{ "ATTACK", 14 }, .{ "DECAY", 4300 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1500 }, .{ "VELO", 30 } } },
+            .swell = Part{ .kind = .moog911, .set = &.{ .{ "ATTACK", 90 }, .{ "DECAY", 1000 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 450 } } },
+            .filter = Part{ .kind = .ladder, .under = true, .set = &.{ .{ "CUTOFF", 150 }, .{ "RESO", 32 }, .{ "CV AMT", 30 }, .{ "KEY", 20 }, .{ "DRIVE DB", 10 }, .{ "BASS", 40 }, .{ "AGE", 20 } } },
+            .amp = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 22 }, .{ "VELO", 30 }, .{ "PAN AMT", 0 } } },
+        }, .{
+            .{ .voices, "Pitch", .a, "Pitch" },
+            .{ .voices, "Pitch", .b, "Pitch" },
+            .{ .voices, "Pitch", .filter, "Pitch" },
+            .{ .voices, "Gate", .sweep, "Gate" },
+            .{ .voices, "Gate", .swell, "Gate" },
+            .{ .voices, "Velo", .sweep, "Velo" },
+            .{ .voices, "Velo", .amp, "Velo" },
+            .{ .voices, "Mod", .filter, "Cutoff" },
+            .{ .voices, "Press", .filter, "Cutoff" },
+            .{ .a, "Saw", .b, "Sync" },
+            .{ .a, "Out", .filter, "In" },
+            .{ .b, "Out", .filter, "In" },
+            .{ .sweep, "Env", .filter, "Cutoff" },
+            .{ .filter, "Out", .amp, "In" },
+            .{ .swell, "Env", .amp, "CV" },
+        }) },
+        // Three oscillators and a ladder for each of its voices. The third one,
+        // an octave lower, can also bend the other two and the filter.
+        .thunderhead = .{ .name = "Thunderhead", .what = "Brass and strings", .words = "moog memorymoog polyphonic brass strings pad analog", .patch = build(.{
+            .voices = Part{ .kind = .voices, .set = &.{ .{ "GLIDE BY", 1 }, .{ "DETUNE", 14 } } },
+            .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 38 } } },
+            .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 550 } } },
+            .three = Part{ .kind = .cem3340, .set = &.{ .{ "OCTAVE", -1 }, .{ "FINE", -6 }, .{ "SAW", 0 }, .{ "PULSE", 45 }, .{ "WIDTH", 42 }, .{ "PWM AMT", 45 }, .{ "AGE", 35 }, .{ "SYNC", 0 } } },
+            .two = Part{ .kind = .cem3340, .set = &.{ .{ "FINE", 7 }, .{ "SAW", 48 }, .{ "AGE", 35 }, .{ "SYNC", 0 } } },
+            .one = Part{ .kind = .cem3340, .set = &.{ .{ "SAW", 52 }, .{ "AGE", 35 }, .{ "SYNC", 0 } } },
+            .sweep = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 45 }, .{ "DECAY", 1500 }, .{ "SUSTAIN", 42 }, .{ "RELEASE", 800 }, .{ "VELO", 40 } } },
+            .swell = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 22 }, .{ "DECAY", 2200 }, .{ "SUSTAIN", 80 }, .{ "RELEASE", 700 } } },
+            .poly = Part{ .kind = .poly_mod, .under = true, .set = &.{ .{ "ENV", 0 }, .{ "OSC B", 0 }, .{ "FREQ", 12 }, .{ "FILTER", 50 } } },
+            .wheel = Part{ .kind = .poly_mod, .under = true, .set = &.{ .{ "AUX", 50 }, .{ "FREQ", 1 }, .{ "FILTER", 15 } } },
+            .filter = Part{ .kind = .ladder, .under = true, .set = &.{ .{ "CUTOFF", 430 }, .{ "RESO", 24 }, .{ "CV AMT", 38 }, .{ "KEY", 50 }, .{ "DRIVE DB", 5 }, .{ "BASS", 25 }, .{ "AGE", 30 } } },
+            .amp = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 19 }, .{ "VELO", 45 }, .{ "PAN AMT", 55 } } },
+        }, .{
+            .{ .voices, "Pitch", .one, "Pitch" },
+            .{ .voices, "Pitch", .two, "Pitch" },
+            .{ .voices, "Pitch", .three, "Pitch" },
+            .{ .voices, "Pitch", .filter, "Pitch" },
+            .{ .voices, "Gate", .sweep, "Gate" },
+            .{ .voices, "Gate", .swell, "Gate" },
+            .{ .voices, "Velo", .sweep, "Velo" },
+            .{ .voices, "Velo", .amp, "Velo" },
+            .{ .voices, "Mod", .wheel, "Depth" },
+            .{ .voices, "Press", .filter, "Cutoff" },
+            .{ .voices, "Spread", .amp, "Pan" },
+            .{ .slow, "Out", .three, "PWM" },
+            .{ .lfo, "Out", .wheel, "Aux" },
+            .{ .one, "Saw", .two, "Sync" },
+            .{ .three, "Triangle", .poly, "Osc B" },
+            .{ .sweep, "Env", .poly, "Env" },
+            .{ .poly, "Freq", .one, "Pitch" },
+            .{ .poly, "Freq", .two, "Pitch" },
+            .{ .poly, "Filter", .filter, "Cutoff" },
+            .{ .wheel, "Freq", .one, "Pitch" },
+            .{ .wheel, "Freq", .two, "Pitch" },
+            .{ .wheel, "Freq", .three, "Pitch" },
+            .{ .wheel, "Filter", .filter, "Cutoff" },
+            .{ .one, "Out", .filter, "In" },
+            .{ .two, "Out", .filter, "In" },
+            .{ .three, "Out", .filter, "In" },
             .{ .sweep, "Env", .filter, "Cutoff" },
             .{ .filter, "Out", .amp, "In" },
             .{ .swell, "Env", .amp, "CV" },

@@ -11,6 +11,8 @@ const Greeting = @import("greeting.zig");
 const Recorder = @import("recorder.zig");
 const Collect = @import("collect.zig");
 const Editor = @import("editor.zig");
+const Archive = @import("archive.zig");
+const Marker = @import("marker.zig");
 const cocoa = @import("cocoa.zig");
 const Module = @import("../rack/module.zig");
 const Obj = cocoa.Obj;
@@ -47,9 +49,14 @@ var view: Obj = undefined;
 var window: Obj = undefined;
 var io: std.Io = undefined;
 var gpa: std.mem.Allocator = undefined;
-/// The file of the project, and its contents as they were last saved.
+/// The file of the project, and what the panel for Save offers without one, if
+/// the song is a version of something.
 var path: ?[:0]u8 = null;
-var saved: []u8 = &.{};
+var offer: ?[:0]u8 = null;
+/// What the title says.
+var titled: u64 = 0;
+/// Notices when the last start came to a sudden end.
+var marker: Marker = .{};
 /// Frames still to draw after the last thing that happened.
 var awake: u32 = 1;
 /// The pictures that the window shows. The system reads one of them while the
@@ -70,11 +77,12 @@ var activity: ?Obj = null;
 pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audio, input: ?*Input, midi: ?*Midi, file: ?[]const u8) !void {
     io = system;
     gpa = alloc;
-    saved = try Project.write(alloc, s);
-    defer {
-        alloc.free(saved);
-        if (path) |p| alloc.free(p);
-    }
+    defer for ([_]?[:0]u8{ path, offer }) |x| if (x) |p| alloc.free(p);
+    // The names of the folders outlive the interface. And nothing has ended as it
+    // should before the last version is written.
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    defer marker.close();
     session = s;
     audio = device;
     ui = try alloc.create(Ui);
@@ -125,24 +133,20 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     menu(app);
     folders();
     // Beside the user's music, and in the browser with it.
-    const home = call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string("Music/Symbiosis/Recordings")});
-    const recordings = try alloc.dupe(u8, std.mem.span(call(Text, home, "UTF8String", .{})));
-    defer alloc.free(recordings);
     s.recorder.io = system;
-    s.recorder.folder = recordings;
+    s.recorder.folder = try beside(arena.allocator(), "Music/Symbiosis/Recordings");
     defer s.recorder.folder = "";
     const chosen = call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(exports_key)});
-    exportTo(chosen orelse call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string("Music/Symbiosis/Exports")}));
+    exportTo(chosen orelse stringOf(try beside(arena.allocator(), "Music/Symbiosis/Exports")) orelse return error.OutOfMemory);
     defer alloc.free(exports);
     // Only the program itself knows how to look into plug-ins.
-    var arena = std.heap.ArenaAllocator.init(alloc);
-    defer arena.deinit();
     defer ui.browser.plugins.deinit();
     ui.browser.plugins.setup = plugins(system, arena.allocator()) catch null;
+    ui.versions.setup(system, alloc, try beside(arena.allocator(), "Music/Symbiosis"), try beside(arena.allocator(), support ++ "versions.json"));
+    marker = .open(system, alloc, try beside(arena.allocator(), support ++ "open.json"));
     if (midi) |m| {
         // What each device is there for.
-        const place_of = call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string("Library/Application Support/Symbiosis/midi.json")});
-        m.remember(system, alloc, try arena.allocator().dupe(u8, std.mem.span(call(Text, place_of, "UTF8String", .{}))));
+        m.remember(system, alloc, try beside(arena.allocator(), support ++ "midi.json"));
         var context = SourceContext{ .perform = &rung };
         bell = CFRunLoopSourceCreate(null, 0, &context);
         if (bell) |b| CFRunLoopAddSource(CFRunLoopGetMain(), b, kCFRunLoopCommonModes);
@@ -155,8 +159,11 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
         if (bell) |b| CFRunLoopRemoveSource(CFRunLoopGetMain(), b, kCFRunLoopCommonModes);
     };
     fit();
-    if (file) |f| open(f);
     try session.history.mark(session);
+    try ui.versions.begin(session, "");
+    rename(null);
+    // The program can be started from another folder the next time.
+    if (file) |f| open(std.mem.span(call(Text, call(Obj, call(Obj, objc_getClass("NSURL"), "fileURLWithPath:", .{stringOf(f) orelse return error.OutOfMemory}), "path", .{}), "UTF8String", .{})));
     const timer = call(Obj, objc_getClass("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", .{ @as(f64, 1.0 / 30.0), view, sel_registerName("refresh:"), @as(?Obj, null), true });
     // Keep drawing while the window is resized or a menu is open.
     call(void, call(Obj, objc_getClass("NSRunLoop"), "currentRunLoop", .{}), "addTimer:forMode:", .{ timer, string("NSEventTrackingRunLoopMode") });
@@ -166,6 +173,11 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     call(void, app, "activateIgnoringOtherApps:", .{true});
     call(void, app, "run", .{});
     call(void, timer, "invalidate", .{});
+}
+const support = "Library/Application Support/Symbiosis/";
+/// The path of something in the user's folder.
+fn beside(a: std.mem.Allocator, name: Text) ![]const u8 {
+    return a.dupe(u8, std.mem.span(call(Text, call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string(name)}), "UTF8String", .{})));
 }
 /// CoreMIDI's thread. A knob on a device should not wait for the next picture.
 fn ring() void {
@@ -180,11 +192,10 @@ fn plugins(system: std.Io, a: std.mem.Allocator) !@import("plugins.zig").Setup {
     var places: std.ArrayList([]const u8) = .empty;
     var buf: [1024]u8 = undefined;
     for ([_]bool{ true, false }) |own| for ([_]bool{ true, false }) |clap| try places.append(a, try a.dupe(u8, try Module.Plugin.place(&buf, own, clap)));
-    const home = call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string("Library/Application Support/Symbiosis/plugins.json")});
     return .{
         .io = system,
         .places = places.items,
-        .file = try a.dupe(u8, std.mem.span(call(Text, home, "UTF8String", .{}))),
+        .file = try beside(a, support ++ "plugins.json"),
         .program = try a.dupe([]const u8, &.{ try std.process.executablePathAlloc(system, a), "scan" }),
     };
 }
@@ -204,10 +215,10 @@ fn menu(app: Obj) void {
     const line: Item = .{ .title = null };
     for ([_]Text{ "Symbiosis", "File", "Edit", "Create", "View", "Window" }, [_][]const Item{
         &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
-        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce } },
+        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce } },
         &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All Notes", .key = "a", .what = .all }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
         &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten } },
-        &.{ .{ .title = "Grid or Rack", .key = "1", .what = .page }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
+        &.{ .{ .title = "Grid or Rack", .key = "1", .what = .page }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
         &.{ .{ .title = "Minimize", .action = "performMiniaturize:" }, .{ .title = "Zoom", .action = "performZoom:" } },
     }) |title, items| {
         const slot = new("NSMenuItem");
@@ -273,14 +284,42 @@ fn complain(title: Text, e: anyerror) void {
 /// Whether the project may be left: it is saved, or nobody wants it.
 fn settled() bool {
     Recorder.settle(session);
-    const now = Project.write(gpa, session) catch return false;
-    defer gpa.free(now);
-    if (std.mem.eql(u8, now, saved)) return true;
-    return switch (ask("Save the changes to this project?", "They are lost otherwise.", &.{ "Save", "Cancel", "Don't Save" })) {
-        .first => store(false),
-        .second => false,
-        .third => true,
+    const v = &ui.versions;
+    if (v.waiting != null) {
+        // The song is what counts. What was changed in the version is kept beside it.
+        Ui.Exports.part(ui);
+        v.leave(session) catch |e| {
+            complain("The song did not come back.", e);
+            return false;
+        };
+        ui.renew(session);
+        awake = 3;
+    }
+    if (!(v.dirty(session) catch return false)) return true;
+    switch (ask("Save the changes to this project?", if (v.most > 0) "Otherwise they stay in VERSIONS for a while, but not in the project." else "They are lost otherwise.", &.{ "Save", "Cancel", "Don't Save" })) {
+        .first => return store(false),
+        .second => return false,
+        .third => {},
+    }
+    if (v.most == 0) return true;
+    // Somebody relies on that, so it has to be true.
+    v.trouble = null;
+    v.snapshot(session) catch |e| {
+        v.trouble = e;
     };
+    v.finish();
+    const e = v.trouble orelse return true;
+    v.trouble = null;
+    var buf: [400]u8 = undefined;
+    const why = std.fmt.bufPrintSentinel(&buf, "{s} If you go on, they are lost.", .{Project.explain(e)}, 0) catch "If you go on, they are lost.";
+    return ask("The changes were not kept in VERSIONS.", why, &.{ "Cancel", "Go On" }) == .second;
+}
+/// Files and exports are about the song, not about what is in its place.
+fn away() bool {
+    if (ui.versions.waiting == null) return false;
+    ui.status = "This is an earlier version. RESTORE makes it the song, which you can save then. BACK TO THE SONG leads back to what was there.";
+    awake = 3;
+    return true;
 }
 /// The path that a panel ends with, which the caller frees.
 fn choose(panel: Obj, kinds: []const Text) ?[:0]u8 {
@@ -294,71 +333,114 @@ fn choose(panel: Obj, kinds: []const Text) ?[:0]u8 {
 }
 /// Null if it has no file yet.
 fn rename(to: ?[:0]u8) void {
-    if (path) |p| gpa.free(p);
+    for ([_]*?[:0]u8{ &path, &offer }) |x| {
+        if (x.*) |p| gpa.free(p);
+        x.* = null;
+    }
     path = to;
     ui.exports.song = if (to) |p| std.fs.path.stem(p) else "";
-    const name = if (to) |p| string(p) else string("Symbiosis");
-    call(void, window, "setTitle:", .{call(Obj, call(Obj, name, "lastPathComponent", .{}), "stringByDeletingPathExtension", .{})});
+    marker.note(to orelse "", ui.versions.seconds());
+    entitle();
+}
+/// The window is called after the song, and says so while a version is in its
+/// place.
+fn entitle() void {
+    var buf: [40]u8 = undefined;
+    var room: [400]u8 = undefined;
+    const song = if (path) |p| std.fs.path.stem(p) else "Symbiosis";
+    const text = if (Ui.Timeline.shownName(ui, &buf)) |x| std.fmt.bufPrint(&room, "{s} ({s})", .{ song, x }) catch song else song;
+    const now = std.hash.Wyhash.hash(1, text);
+    if (now == titled) return;
+    titled = now;
+    call(void, window, "setTitle:", .{stringOf(text) orelse return});
 }
 fn store(elsewhere: bool) bool {
+    if (away()) return false;
     var to = if (elsewhere) null else path;
     if (to == null) {
         const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
-        call(void, panel, "setNameFieldStringValue:", .{string("Untitled")});
+        // Beside the file that it was until now, or that it is a version of.
+        if (path orelse offer) |p| call(void, panel, "setDirectoryURL:", .{call(Obj, objc_getClass("NSURL"), "fileURLWithPath:isDirectory:", .{ call(Obj, string(p), "stringByDeletingLastPathComponent", .{}), true })});
+        call(void, panel, "setNameFieldStringValue:", .{call(Obj, call(Obj, string(path orelse offer orelse "Untitled"), "lastPathComponent", .{}), "stringByDeletingPathExtension", .{})});
         to = choose(panel, &.{Project.extension}) orelse return false;
     }
     const chosen = to.?.ptr != if (path) |p| p.ptr else null;
-    write(to.?) catch |e| {
+    ui.versions.save(session, to.?) catch |e| {
         if (chosen) gpa.free(to.?);
         complain("The project was not saved.", e);
         return false;
     };
     if (chosen) rename(to);
+    ui.status = "";
+    awake = 3;
     return true;
 }
-fn write(to: []const u8) !void {
-    const text = try Project.write(gpa, session);
-    errdefer gpa.free(text);
-    try Project.save(io, gpa, to, text);
-    gpa.free(saved);
-    saved = text;
-}
-fn begin(fresh: *Session) !void {
+/// Another project, and its file if it has one.
+fn begin(fresh: *Session, file: []const u8) !void {
     // The tracks that a performance is taken from are about to go.
     Ui.Exports.part(ui);
     session.become(fresh) catch |e| {
         fresh.destroy();
         return e;
     };
-    const text = try Project.write(gpa, session);
-    gpa.free(saved);
-    saved = text;
     ui.reset();
-    try session.history.mark(session);
     awake = 3;
+    try session.history.mark(session);
+    try ui.versions.begin(session, file);
 }
 fn open(from: []const u8) void {
-    const name = gpa.dupeSentinel(u8, from, 0) catch return;
-    const fresh = Project.load(io, gpa, session.engine.rate, from) catch |e| {
-        gpa.free(name);
-        return complain("The project was not opened.", e);
-    };
-    begin(fresh) catch |e| {
-        gpa.free(name);
-        return complain("The project was not opened.", e);
-    };
-    rename(name);
+    enter(from) catch |e| complain("The project was not opened.", e);
+}
+fn enter(from: []const u8) !void {
+    // A version stays as it is. Save asks where the song should go.
+    if (Archive.origin(from)) |x| {
+        const like = try std.fmt.allocPrintSentinel(gpa, "{s}{s}{s}." ++ Project.extension, .{ x.folder, if (x.folder.len > 1) "/" else "", x.title }, 0);
+        errdefer gpa.free(like);
+        try begin(try Project.load(io, gpa, session.engine.rate, from), "");
+        rename(null);
+        offer = like;
+        ui.status = "This is a version of a project. It stays as it is, and Save asks where the song should go.";
+        return;
+    }
+    const to = try gpa.dupeSentinel(u8, from, 0);
+    errdefer gpa.free(to);
+    try begin(try Project.load(io, gpa, session.engine.rate, from), from);
+    rename(to);
+    // Somebody has not saved the last changes.
+    ui.versions.finish();
+    if (ui.versions.unsaved()) |e| ui.status = Ui.Timeline.newer(ui, e);
+}
+/// The last start came to a sudden end, while somebody was at work.
+fn remember(left: Marker.Left) void {
+    const v = &ui.versions;
+    const stamp = (v.lost(left.project, left.since) catch null) orelse return;
+    const named = left.project.len > 0;
+    var room: [600]u8 = undefined;
+    var buf: [24]u8 = undefined;
+    const time = Ui.Timeline.timeOf(ui, &stamp, &buf);
+    const text = (if (named) std.fmt.bufPrintSentinel(&room, "The last version of {s} is from {s}, and it has something that was never saved. If you go on with it, the project itself stays as it is until you save.", .{ std.fs.path.stem(left.project), time }, 0) else std.fmt.bufPrintSentinel(&room, "The last version of a song without a name is from {s}. It was never saved.", .{time}, 0)) catch return;
+    if (ask("Symbiosis came to a sudden end the last time.", text, &.{ "Go On with It", "Not Now" }) != .first) {
+        ui.status = if (named) "It stays where it is. Open the project, and VERSIONS has it." else "It stays where it is, and VERSIONS has it for some time.";
+        return;
+    }
+    if (named) {
+        open(left.project);
+        if (path == null or !std.mem.eql(u8, path.?, left.project)) return;
+    }
+    v.recover(session, left.since) catch |e| complain("The last version did not come back.", e);
+    ui.renew(session);
+    ui.status = if (named) "This is the last version. Save makes it the project, and undo leads back to what is in there now." else "This is the last version. It has no name yet, and Save asks for one.";
 }
 fn newProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (!settled()) return;
-    begin(Greeting.empty(gpa, session.engine.rate) catch |e| return complain("There is no new project.", e)) catch |e| return complain("There is no new project.", e);
+    begin(Greeting.empty(gpa, session.engine.rate) catch |e| return complain("There is no new project.", e), "") catch |e| return complain("There is no new project.", e);
     rename(null);
 }
 fn openProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (!settled()) return;
-    const name = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{Project.extension}) orelse return;
-    defer gpa.free(name);
-    open(name);
+    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{Project.extension}) orelse return;
+    defer gpa.free(from);
+    open(from);
 }
 fn saveProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     _ = store(false);
@@ -368,7 +450,7 @@ fn saveProjectAs(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 }
 /// Copies all sounds into a folder beside the project, which is saved with that.
 fn collectSounds(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
-    if (path == null and !store(false)) return;
+    if (away() or path == null and !store(false)) return;
     const done = Collect.collect(io, gpa, session, path.?) catch |e| {
         if (e == error.Recording) return ui.say(e);
         return complain("Not all sounds were collected.", e);
@@ -502,6 +584,28 @@ fn reveal() void {
     if (file) |f| if (call(bool, space, "selectFile:inFileViewerRootedAtPath:", .{ f, string("") })) return;
     if (!call(bool, space, "openFile:", .{stringOf(exports) orelse return})) ui.status = "There is no export in this folder yet.";
 }
+/// Shows the chosen version in the Finder, or the folder of all of them.
+fn revealVersion() void {
+    const v = &ui.versions;
+    const space = call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{});
+    if (v.chosen()) |e| if (v.place.pathOf(gpa, e)) |file| {
+        defer gpa.free(file);
+        if (stringOf(file)) |f| if (call(bool, space, "selectFile:inFileViewerRootedAtPath:", .{ f, string("") })) return;
+    } else |_| {};
+    if (!call(bool, space, "openFile:", .{stringOf(v.place.folder) orelse return})) ui.say(error.NoVersion);
+}
+/// The chosen version can come back from there.
+fn trashVersion() void {
+    const v = &ui.versions;
+    const e = v.chosen() orelse return ui.say(error.NoVersion);
+    const file = v.place.pathOf(gpa, e) catch |x| return ui.say(x);
+    defer gpa.free(file);
+    const url = call(Obj, objc_getClass("NSURL"), "fileURLWithPath:", .{stringOf(file) orelse return});
+    const none: ?*?Obj = null;
+    const gone = call(bool, call(Obj, objc_getClass("NSFileManager"), "defaultManager", .{}), "trashItemAtURL:resultingItemURL:error:", .{ url, none, none });
+    ui.status = if (gone) "This version is in the Trash. From there it can come back into the folder." else "This version did not go to the Trash. Its disk may have none.";
+    v.refresh() catch |x| ui.say(x);
+}
 fn stringOf(text: []const u8) ?Obj {
     const z = gpa.dupeSentinel(u8, text, 0) catch return null;
     defer gpa.free(z);
@@ -546,6 +650,15 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (ui.tick(session)) awake = 3;
     stayAwake(ui.exports.job != null);
     Editor.refresh(session);
+    // Its knobs may move without a word to us. If nothing did, nothing is kept.
+    if (Editor.any()) ui.versions.touch();
+    entitle();
+    if (marker.left) |left| {
+        awake = 3;
+        marker.left = null;
+        defer gpa.free(left.project);
+        return remember(left);
+    }
     if (ui.asked) |id| {
         ui.asked = null;
         awake = 3;
@@ -556,16 +669,14 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (ui.wants) |what| {
         ui.wants = null;
         awake = 3;
-        // What macOS counts as sound, and the raw blocks of the console.
-        if (what == .folder) chooseFolder() else if (what == .exports) chooseExports() else if (what == .reveal) reveal() else if (choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ "public.audio", "brr" })) |name| {
-            defer gpa.free(name);
-            ui.status = "";
-            ui.receive(session, &.{name}, switch (what) {
-                .sample => |id| .{ .sampler = id },
-                .sound => |spot| .{ .cell = spot },
-                .folder, .exports, .reveal => unreachable,
-            }) catch |e| complain("The sound was not loaded.", e);
-            session.history.mark(session) catch {};
+        switch (what) {
+            .folder => chooseFolder(),
+            .exports => chooseExports(),
+            .reveal => reveal(),
+            .versions => revealVersion(),
+            .trash => trashVersion(),
+            .sample => |id| hearing(.{ .sampler = id }),
+            .sound => |spot| hearing(.{ .cell = spot }),
         }
     }
     if (session.busy()) awake = 3;
@@ -573,6 +684,15 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     awake -= 1;
     ui.draw(session);
     call(void, view, "setNeedsDisplay:", .{true});
+}
+/// Asks for a sound, and puts it there.
+fn hearing(to: Ui.Target) void {
+    // What macOS counts as sound, and the raw blocks of the console.
+    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ "public.audio", "brr" }) orelse return;
+    defer gpa.free(from);
+    ui.status = "";
+    ui.receive(session, &.{from}, to) catch |e| complain("The sound was not loaded.", e);
+    session.history.mark(session) catch {};
 }
 /// Files from the Finder. Shows where they would go. 1 asks for a copy, which
 /// is what the arrow shows.

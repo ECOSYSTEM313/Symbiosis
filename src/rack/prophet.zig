@@ -31,13 +31,13 @@ const Inputs = Module.Inputs;
 
 /// Settings that move evenly through each block, so that turning them makes no
 /// steps.
-fn Ramps(comptime n: usize) type {
+pub fn Ramps(comptime n: usize) type {
     return struct {
         at: [n]f32 = @splat(0),
         by: [n]f32 = @splat(0),
         end: [n]f32 = @splat(std.math.nan(f32)),
         const Self = @This();
-        fn begin(r: *Self, goals: [n]f32, frames: usize) void {
+        pub fn begin(r: *Self, goals: [n]f32, frames: usize) void {
             for (&r.at, &r.by, &r.end, goals) |*at, *by, *end, goal| {
                 at.* = if (std.math.isNan(end.*)) goal else end.*;
                 by.* = (goal - at.*) / @as(f32, @floatFromInt(frames));
@@ -47,7 +47,7 @@ fn Ramps(comptime n: usize) type {
         fn one(r: *const Self, k: usize, i: usize) f32 {
             return r.at[k] + r.by[k] * @as(f32, @floatFromInt(i + 1));
         }
-        fn get(r: *const Self, k: usize, i: usize) V {
+        pub fn get(r: *const Self, k: usize, i: usize) V {
             return all(r.one(k, i));
         }
     };
@@ -75,7 +75,7 @@ pub const Seen = struct {
 };
 /// What a voltage at the jack for the time does, in halvings of it. With the knob
 /// at 100, one makes everything sixteen times as long.
-fn hurry(jack: V, amount: f32) V {
+pub fn hurry(jack: V, amount: f32) V {
     return jack * all(-0.04 * amount);
 }
 

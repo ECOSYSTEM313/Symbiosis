@@ -41,6 +41,18 @@ pub const Item = union(enum) {
             .kind, .plugin => null,
         };
     }
+    /// How a project calls what has parts, and what it means by that.
+    pub fn word(x: Item) ?[]const u8 {
+        return switch (x) {
+            inline .voice, .ready => |k| @tagName(k),
+            .kind, .plugin => null,
+        };
+    }
+    pub fn from(text: []const u8) ?Item {
+        if (std.meta.stringToEnum(voice.Ready, text)) |k| return .{ .ready = k };
+        const k = std.meta.stringToEnum(Module.Kind, text) orelse return null;
+        return if (Module.oscillates(k)) .{ .voice = k } else null;
+    }
 };
 fn roleOf(m: *const Module) Item.Role {
     if (m.kind == .plugin) return if (m.state.plugin.entry) |*e| (Item{ .plugin = e }).role() else .part;
@@ -232,6 +244,7 @@ pub fn loose(s: *Session, i: usize, item: Item, row: u8) !*Module {
 /// Removes what makes the sound of a track. What something else listens to as
 /// well stays.
 fn clear(s: *Session, i: usize) void {
+    s.strips.items[i].made = null;
     const to = s.head(i);
     var set = makers(s, i);
     var shrinks = true;
@@ -269,6 +282,7 @@ fn replace(s: *Session, i: usize, item: Item) !*Module {
     const to = s.head(i);
     const from = source(s, i);
     clear(s, i);
+    if (item.patch() != null) s.strips.items[i].made = item;
     s.patch.connect(from, if (from.kind == .plugin) from.mouth() else jackFor(last), first, ear(first)) catch unreachable;
     s.patch.connect(last, 0, to, 0) catch unreachable;
     if (item.patch() == null) {

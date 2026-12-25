@@ -29,7 +29,7 @@ const line = 34;
 const more = 36;
 /// Commands that have no place on the screen. Those about takes only show up
 /// while a sound clip is open.
-const extra = [_]Target{ .left, .right, .up, .down, .launch } ++ about_takes;
+const extra = [_]Target{ .left, .right, .up, .down, .launch, .{ .version = .older }, .{ .version = .newer } } ++ about_takes;
 const about_takes = [_]Target{ .{ .takes = .earlier }, .{ .takes = .later }, .{ .takes = .back }, .{ .takes = .on }, .{ .takes = .use }, .{ .takes = .everywhere }, .{ .takes = .sooner }, .{ .takes = .farther }, .{ .use = 0 } };
 
 on: bool = false,
@@ -90,6 +90,12 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
         .option => |o| .{ .option = @backingInt(o.id) },
         .mode => .{ .mode = all[s.open.strip].module.id },
         .next_mode => |i| .{ .mode = all[i].module.id },
+        .version => |press_of| switch (press_of) {
+            .act => |deed| .{ .version = deed },
+            .back => .{ .version = .look },
+            .settle => .{ .version = .restore },
+            else => return null,
+        },
         .regain => .yield,
         .ride => |x| if (x == .knob) .{ .setting = .{ .id = x.knob.id, .index = x.knob.index } } else return null,
         else => return null,
@@ -133,6 +139,7 @@ pub fn visit(ui: *Ui, s: *Session, to: Target) void {
             ui.low = true;
             ui.tab = .bounce;
         },
+        .version => Ui.Timeline.open(ui),
         else => {},
     }
 }
@@ -238,8 +245,9 @@ fn passes(x: *Map, c: *const Call) bool {
     return c.value == 0;
 }
 fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
-    for (0..s.remote.links.items.len) |i| {
-        const l = &s.remote.links.items[i];
+    // Another version of the song has links of its own, so that comes last.
+    var after: std.EnumMap(@FieldType(Target, "version"), ?bool) = .{};
+    for (s.remote.links.items) |*l| {
         if (!fits(m, l, c)) continue;
         const sort = Remote.sortOf(s, l.to) orelse continue;
         ui.map.moved = Midi.now();
@@ -247,6 +255,14 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
         // The control shows this by itself, or it has switched off its lamp.
         l.lit = if (sort == .knob and l.way == .absolute and c.kind != .note) @intCast(c.value >> @as(u3, if (c.kind == .bend) 7 else 0)) else null;
         l.turned = c.time;
+        if (l.to == .version) {
+            switch (deed) {
+                .press => after.put(l.to.version, null),
+                .on => |to| after.put(l.to.version, to),
+                else => {},
+            }
+            continue;
+        }
         switch (deed) {
             .nothing => {},
             .press => press(ui, s, l.to, c),
@@ -256,6 +272,8 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
         }
         if (deed != .nothing and l.to == .setting) Ui.Automation.touch(ui, s, .{ .id = l.to.setting.id, .index = l.to.setting.index });
     }
+    var it = after.iterator();
+    while (it.next()) |x| if (x.value.*) |on| turn(ui, s, .{ .version = x.key }, on) else press(ui, s, .{ .version = x.key }, c);
 }
 fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
     switch (to) {
@@ -282,6 +300,7 @@ fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
             ui.stack.seek = true;
             ui.say(Session.Takes.use(s, number));
         },
+        .version => |deed| Ui.Timeline.act(ui, s, deed),
         else => {},
     }
 }
@@ -294,6 +313,7 @@ fn turn(ui: *Ui, s: *Session, to: Target, want: bool) void {
         .lane => |i| s.toggleLane(i),
         .takes => |deed| if (deed == .record) ui.recordTakes(s) else ui.say(Session.Takes.do(s, deed)),
         .bounce => Ui.Exports.press(ui, s),
+        .version => if (want) Ui.Timeline.act(ui, s, .look) else Ui.Timeline.back(ui, s),
         .arm => |id| if (stripOf(s, id)) |i| ui.arm(s, i),
         .power => |id| if (s.patch.find(id)) |m| m.off.store(!want, .monotonic),
         .setting, .option => Remote.put(s, to, @floatFromInt(@intFromBool(want)), Midi.now()),
@@ -392,6 +412,13 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .handle => |h| Ui.clip.handles.getPtrConst(h).name,
         .bounce => "Export or record",
         .option => |i| Options.about(@fromBackingInt(@intCast(i))).name,
+        .version => |deed| switch (deed) {
+            .keep => "Keep a version",
+            .look => "Look at a version",
+            .restore => "Restore a version",
+            .older => "Older version",
+            .newer => "Newer version",
+        },
         .left => "Track to the left",
         .right => "Track to the right",
         .up => "Scene above",
@@ -411,6 +438,7 @@ pub fn placeOf(s: *const Session, to: Target, buf: *[96]u8) []const u8 {
         .takes, .use => "The takes of the open clip",
         .scene, .stop_all, .left, .right, .up, .down => "The grid",
         .bounce, .option => "The export",
+        .version => "The versions of the song",
         else => "The song",
     };
 }

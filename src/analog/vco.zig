@@ -1,4 +1,4 @@
-//! Oscillators of four kinds of synthesizers, one voice each. All of them make
+//! Oscillators of five kinds of synthesizers, one voice each. All of them make
 //! a ramp and shape the other waves from it, so that steps and corners always
 //! fall on the same moments of the cycle. Their waves run from -1 to 1, and
 //! backwards if the pitch is below nothing.
@@ -19,6 +19,10 @@ pub const Model = enum {
     /// Single transistors as in Korg's MS series: the ramp may bend, and the
     /// triangle is the ramp folded in the middle.
     ramp,
+    /// Moog's, as in the 921 and the Minimoog. A transistor follows the ramp
+    /// upside down until it has no room left, and then goes up with it. So the
+    /// triangle is at its highest where the ramp jumps.
+    moog,
 };
 /// What the divider hands on: half the pitch, a quarter of it, or a quarter
 /// with narrow pulses.
@@ -37,7 +41,8 @@ pub const Sync = enum {
 /// The last part of the cycle, where a soft push is enough. The sheet of the
 /// SSM2033 gives it with the resistor that it draws.
 const soon = 0.098;
-/// The waves in the order of `Out`.
+/// The waves in the order of `Out`. Moog's have no divider, and give a sine in
+/// place of what it would make.
 pub const Wave = enum { saw, pulse, triangle, sub };
 pub const Out = [std.enums.values(Wave).len]f32;
 pub const Setup = struct {
@@ -45,12 +50,17 @@ pub const Setup = struct {
     sub: Sub = .octave,
     /// How far the ramp bends, from 0 to 0.9.
     bend: f32 = 0,
+    /// How much of the saw is round at both ends, as measured at a Voyager, from
+    /// 0 to 1.
+    round: f32 = 0,
     /// How far the parts are from what is printed on them, from 0 to 1.
     age: f32 = 0,
     /// The clock that a Juno counts, in counts per second. Its counter has 16
     /// bits, so lower ranges need a slower one.
     clock: f64 = 2e6,
     sync: Sync = .hard,
+    /// Where in the cycle a hard one puts it.
+    start: f64 = 0,
     /// Seconds that a ramp takes to fall back. High notes get flat from it.
     fall: f64 = 0,
 };
@@ -121,12 +131,18 @@ fn at(o: *const Vco, s: *const Setup, comptime wave: Wave, p: f64) Point {
                 const over = @max(0, r - round_from);
                 return .{ .value = r - round_by * over * over + round_mean, .slope = -2 + 4 * round_by * over };
             }
+            if (s.round > 0) {
+                const u = std.math.pi * p;
+                const r: f64 = s.round;
+                return .{ .value = (1 - r) * (2 * p - 1) - r * @cos(u), .slope = (1 - r) * 2 + r * std.math.pi * @sin(u) };
+            }
             return .{ .value = 2 * ramp(s, p) - 1 - s.bend / 3.0, .slope = 2 * pace(s, p) };
         },
         .triangle => {
             const r = 2 * ramp(s, p) - 1;
             const way = 4 * pace(s, p);
-            return .{ .value = 1 - 2 * @abs(r), .slope = if (r < 0) way else -way };
+            const point = Point{ .value = 1 - 2 * @abs(r), .slope = if (r < 0) way else -way };
+            return if (s.model == .moog) .{ .value = -point.value, .slope = -point.slope } else point;
         },
         .pulse => {
             if (s.model == .acid) {
@@ -136,9 +152,21 @@ fn at(o: *const Vco, s: *const Setup, comptime wave: Wave, p: f64) Point {
             // Without the voltage that stays, which a capacitor would keep back.
             return .{ .value = (if (o.high) @as(f64, 1) else -1) - (2 * o.edge - 1), .slope = 0 };
         },
-        .sub => return .{ .value = o.low(s), .slope = 0 },
+        .sub => return if (s.model == .moog) sine(o.at(s, .triangle, p)) else .{ .value = o.low(s), .slope = 0 },
     }
 }
+/// The 921 puts its triangle into a pair of transistors that cannot follow it up
+/// to its points. Trimmed as well as it goes, a hundredth is left of the
+/// overtones.
+fn sine(triangle: Point) Point {
+    const y = m.tanh(sine_drive * triangle.value);
+    return .{ .value = y / sine_first, .slope = (1 - y * y) * sine_drive / sine_first * triangle.slope };
+}
+const sine_drive = 1.4;
+/// The first partial of what comes out.
+const sine_first = 0.8574;
+/// How much is left of the triangle's corners.
+const sine_corner = 0.3530;
 fn low(o: *const Vco, s: *const Setup) f64 {
     return switch (s.sub) {
         .octave => if (o.first) 1 else -1,
@@ -203,7 +231,12 @@ fn follow(o: *Vco, s: *const Setup, part: f64, after: f64, edge: f64) f64 {
         }
     }
     const middle = reached(s, 0.5);
-    if ((from < middle) != (to < middle)) o.joints[@backingInt(Wave.triangle)].corner(@floatCast(-8 * pace(s, middle) * @abs(o.running)), @floatCast(ago(middle - from, part, way, after)));
+    if ((from < middle) != (to < middle)) {
+        const turn = 8 * pace(s, middle) * @abs(o.running);
+        const since: f32 = @floatCast(ago(middle - from, part, way, after));
+        o.joints[@backingInt(Wave.triangle)].corner(@floatCast(if (s.model == .moog) turn else -turn), since);
+        if (s.model == .moog) o.joints[@backingInt(Wave.sub)].corner(@floatCast(turn * sine_corner), since);
+    }
     o.phase = to;
     if (wraps) o.jump(s, end, 1 - end, true, left + after);
     return left;
@@ -234,7 +267,7 @@ pub fn tick(o: *Vco, s: *const Setup, cycles: f64, width: f32, reset: ?f64, rate
             if (part > 0) o.running = wanted;
         }
         switch (s.sync) {
-            .hard => o.jump(s, o.phase, 0, true, 1 - before),
+            .hard => o.jump(s, o.phase, s.start, true, 1 - before),
             .soft => if (o.phase > 1 - soon) o.jump(s, o.phase, 0, true, 1 - before),
             .turn => o.jump(s, o.phase, 1 - o.phase, false, 1 - before),
         }
@@ -248,4 +281,10 @@ pub fn tick(o: *Vco, s: *const Setup, cycles: f64, width: f32, reset: ?f64, rate
     var out: Out = undefined;
     inline for (comptime std.enums.values(Wave), &out) |w, *y| y.* = o.joints[@backingInt(w)].next(@floatCast(o.at(s, w, o.phase).value));
     return out;
+}
+
+/// The wave between triangle and saw that the Minimoog adds up from both, over
+/// 10k and 47k. Two volts are one, as in all of its waves.
+pub fn shark(saw: f32, triangle: f32) f32 {
+    return 0.1685 * saw + 0.7065 * triangle;
 }

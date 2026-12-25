@@ -42,7 +42,7 @@ pub const Adsr = struct {
         e.attacking = gate & (e.attacking | begins);
         const goal = @select(f32, gate, @select(f32, e.attacking, all(aim), s.sustain), all(0));
         const way = faster * @select(f32, gate, @select(f32, e.attacking, s.attack, s.decay), s.release);
-        const next = e.voltage + (wide(goal) - e.voltage) * wide(gone(way));
+        const next = e.voltage + (wide(goal) - e.voltage) * wide(w.gone(way));
         const there = e.attacking & (next >= @as(Fine, @splat(1)));
         e.attacking = e.attacking & ~there;
         // Nobody hears a hundred decibels down, and then a voice can rest.
@@ -52,12 +52,6 @@ pub const Adsr = struct {
     }
     fn wide(x: V) Fine {
         return x;
-    }
-    /// What is gone of the way after so many halvings, also after very few.
-    fn gone(halvings: V) V {
-        const x = halvings * all(std.math.ln2);
-        const few = x * (all(1) - x * (all(1.0 / 2.0) - x * (all(1.0 / 6.0) - x * (all(1.0 / 24.0) - x * all(1.0 / 120.0)))));
-        return @select(f32, x < all(0.2), few, all(1) - w.exp2(-halvings));
     }
 };
 

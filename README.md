@@ -7,13 +7,14 @@ the DAW's next production, arrangement, performance, and workflow features.
 
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
-- **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments modelled on the circuits of the SH-101 and of the Prophets
+- **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments modelled on the circuits of the SH-101, of the Prophets and of Moog's synthesizers
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **32 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
+- **33 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3
 - **Export** of scenes, clips or a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
+- **Earlier versions** of the song, kept while you work, to look at and to go back to
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
 
 ```sh
@@ -30,7 +31,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | --- | --- |
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
-| Below | The open **clip** and what moves with it, the **devices** of the open track, the **MIDI** devices, or the **export** |
+| Below | The open **clip** and what moves with it, the **devices** of the open track, the **MIDI** devices, the **export**, or the **versions** of the song |
 | Top | Play, record, the tempo and whose clock it follows, the lane that you play into, and the map mode. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
@@ -71,6 +72,7 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 | **⌘F** | Search the browser |
 | **⌘3**, **⌘M** | The MIDI devices. Map mode |
 | **⇧⌘R** | The export. There, the arrows go through the choices and turn them, **Return** starts and **Esc** cancels |
+| **⌘5**, **⌥⌘S** | The versions. A name for a new one. In the list, **↑ ↓** choose a version, **Return** looks at it and comes back, and **U** restores it |
 
 ## MIDI clips
 
@@ -177,12 +179,15 @@ The four buttons above the list say what the clips of a track do with the knobs,
 | Wolf 16 | A 16-bit sampler. Each key plays the sound at its own pitch, and middle C plays it as it is. **VOICES** says how many notes sound at a time, up to eight. **PITCH** can also be **Fixed**, so that all keys sound the same |
 | Delphi | Two oscillators for each of eight notes, with the chips of the later Prophet-5. Poly-Mod lets the second one and an envelope bend the first |
 | Kestrel | One voice for basses and leads, with the parts of the Pro-One. Notes that overlap slide |
+| Bison | Three oscillators, a ladder and one voice, after the Minimoog. The wheel lets a vibrato or the third oscillator shake the other two and the filter |
+| Mammoth | The deep bass of the Taurus pedals. Two saws beat against each other, and neither envelope falls while the key is down |
+| Thunderhead | Brass and strings for up to eight notes, each with three oscillators and a ladder, after the Memorymoog |
 | Redwood | Wide pads. Two voices for each key, two transistor oscillators whose waves never stand still, and the filter of the SEM |
 | Four Winds | A vector synth: four wavetables at the corners of a square, and a path that every note walks between them |
-| Voices | Sixteen patches of single modules, one for each oscillator, for up to eight notes at a time |
+| Voices | Eighteen patches of single modules, one for each oscillator, for up to eight notes at a time |
 | Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
-Delphi, Kestrel, Redwood, Four Winds and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything.
+The seven from Delphi to Four Winds and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything.
 
 ### Drums
 
@@ -236,6 +241,7 @@ They stand in front of an instrument and change the notes that it gets.
 | --- | --- | --- |
 | Eight Peaks | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave |
 | Three Rivers | 3-band EQ | With a switch to cut each band |
+| Causeway | Fixed filters | Twelve narrow bands between a low pass and a high pass, each with a level, after the 914 of Moog's modular system. A **PATTERN** plays the bands one after the other, free or in time with the song |
 | Moon Tide | Moving filter | Moved by the level of the sound and by a slow wave |
 | Compass | Level and width | Level, width, side, mono bass, swapped or inverted channels |
 | Boa | Compressor | With a jack for a side chain, and one that sends what it does as CV |
@@ -321,18 +327,22 @@ These follow what happens in the circuit instead of imitating its sound. The fil
 | Poly-Mod | An envelope and an oscillator that bend the pitch, the pulse and the filter, for each voice on its own |
 | Vector mixer | Four sounds and a stick between them |
 | Vector path | Moves the stick with every note, along up to five points and around a loop |
+| Model D VCO | The oscillator of the Minimoog with the waves of its switches, down to a slow vibrato. **ROUND** bends the saw as in the Voyager |
+| 921 VCO | The oscillator of Moog's modular system, with a sine that is made of its triangle. A gate on **Start** begins the wave at **START AT** |
+| 904 VCF | The filters of that system: the 904A, a ladder, the 904B, a high pass, and the 904C, which makes a band or a gap of the two |
+| 911 envelope | The envelope of that system, with the delay of the 911A in front of it. The hold and the loop are new |
 | Juno DCO | The digitally clocked oscillator of the Juno-6, -60 and -106 |
 | 303 VCO, 303 VCF | The TB-303's oscillator, and its ladder of diodes |
 | MS VCO, MS VCF | The oscillator of the MS-10 and MS-20, and both of their filters: the Korg-35 and the later one with OTAs |
 | IR3109 VCF | Roland's filter chip, as 24 or 12 dB low pass, band pass or high pass |
-| Ladder VCF | A ladder of transistors |
+| Ladder VCF | Moog's ladder of transistors, as in the Minimoog |
 | RC envelope, BA662 VCA | An envelope whose capacitor charges and discharges, and Roland's amplifier chip |
 | Noise + S&H, Ring mod | White and pink noise, and a held value. Four diodes |
 
 - **AGE** moves the parts of the eight voices a little apart, as in an instrument that was tuned a while ago. At 0 all voices are alike.
-- **SYNC** of the CEM3340 and of the Discrete VCO sets the oscillator back hard, softly or by turning it around. The SSM2030 knows the first two.
+- **SYNC** of the CEM3340 and of the Discrete VCO sets the oscillator back hard, softly or by turning it around. The SSM2030, the Model D and the 921 know the first two.
 - The jack **Lin FM** bends the pitch in cycles instead of octaves, even below zero, so that the note stays in tune.
-- The SSM2040 and the CEM3320 are low passes with 24, 18, 12 or 6 dB per octave, band passes or high passes. **BASS** gives back the low tones that resonance takes away.
+- The SSM2040 and the CEM3320 are low passes with 24, 18, 12 or 6 dB per octave, band passes or high passes. The ladder has the four low passes. **BASS** gives back the low tones that resonance takes away.
 
 ![Four Winds: the path of its stick at the left, with a light for each voice, and the vector mixer](src/app/assets/vector.png)
 
@@ -349,10 +359,17 @@ With these you can build:
 | Prophet-6 | 2 × Discrete VCO, SSM2040 VCF |
 | OB-6 | 2 × Discrete VCO, SEM VCF. Redwood is a patch of this kind |
 | Trigon-6 | 3 × Discrete VCO, Ladder VCF |
+| Moog modular | 921 VCO, 904 VCF, 911 envelope, CEM3360 VCA in place of the 902, Causeway for the 914 |
+| Minimoog | 3 × Model D VCO, Ladder VCF, 2 × 911 envelope. Bison is a patch of this kind |
+| Taurus | 2 × Model D VCO, Ladder VCF, 2 × 911 envelope. Mammoth is a patch of this kind |
+| Prodigy | 2 × Model D VCO with **SYNC**, Ladder VCF, 2 × 911 envelope |
+| Memorymoog | 3 × CEM3340 VCO, Ladder VCF, 2 × CEM3310 envelope. Thunderhead is a patch of this kind |
+| Voyager | 3 × Discrete VCO or Model D VCO with **ROUND**, 2 × Ladder VCF, one for each side |
 
 All of these are models of the circuits as published, not measurements of single instruments. The sources are
 
 - for Sequential and Oberheim, the data sheets of the [SSM2040](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2040.pdf), the [SSM2033](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2033.pdf), the [SSM2056](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2056.pdf) and the [V3320](https://akizukidenshi.com/goodsaffix/v3320.pdf), the [service manual of the Prophet-5](https://archive.org/stream/synthmanual-sequential-circuits-prophet-5-service-manual/sequentialcircuitsprophet-5servicemanual_djvu.txt), the [schematics of the SEM](https://archive.org/details/Oberheim_SEM_1A_Schematics), Electric Druid on the [CEM3320](https://electricdruid.net/cem3320-filter-designs/), and what MAME knows of the [CEM3310](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3310.cpp) and the [CEM3394](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3394.cpp)
+- for Moog, the [patent of the ladder and of the high pass](https://patents.google.com/patent/US3475623A/en), the [service manual of the modular system](https://synthfool.com/docs/Moog/modular/Moog_Modular_System_Service_Manual.pdf) with the drawings of the [904A](https://synthfool.com/docs/Moog/modular/moog_904a.gif), [904B](https://synthfool.com/docs/Moog/modular/moog_904b.gif), [904C](https://synthfool.com/docs/Moog/modular/moog_904c.gif), [914](https://synthfool.com/docs/Moog/modular/moog914schemo.gif) and [921](https://synthfool.com/docs/Moog/modular/moog_921.gif), the [service manual of the Minimoog](https://synthfool.com/docs/Moog/minimoog/Minimoog_Service_Manual.pdf), the [drawing of the Taurus](https://synthfool.com/docs/Moog/taurus1/Moog_Taurus_Schematic.jpg), the page of modularsynthesis.com on the [907A](https://modularsynthesis.com/moog/907/907.htm), a [measured saw of the Voyager](https://link.springer.com/article/10.1155/2011/785103), a [list of synthesizers by chip](https://sdiy.info/wiki/CEM), and Wikipedia on the parts of the [Memorymoog](https://en.wikipedia.org/wiki/Memorymoog), the [Prodigy](https://en.wikipedia.org/wiki/Moog_Prodigy) and the [Voyager](https://en.wikipedia.org/wiki/Minimoog_Voyager)
 - for the others, Roland's service notes for the SH-101, Tim Stinchcombe's studies of the [diode ladder](https://www.timstinchcombe.co.uk/index.php?pge=diode) and of the [MS-20 filter](http://www.timstinchcombe.co.uk/synth/MS20_study.pdf), Thea Flowers on the [Juno's oscillator](https://blog.thea.codes/the-design-of-the-juno-dco/), and measurements of the [Juno-60's chorus](https://github.com/pendragon-andyh/Juno60)
 
 ## MIDI devices
@@ -423,6 +440,29 @@ Everybody records at the same time. Each track writes into the clip that it play
 
 The project keeps the choices, and MIDI devices can turn them and press the button.
 
+## Versions
+
+Symbiosis keeps earlier versions of the song while you work. **VERSIONS** in the lower part lists them, and you can look at each one, take something from it or go back to it.
+
+![The versions of a song: the list in the middle, and at the right what has changed since the chosen one](src/app/assets/versions.png)
+
+| In the list | When it is kept |
+| --- | --- |
+| White | By itself, five minutes after you began to change something. The list says what it was |
+| **Saved** | When you save the song. This is what was in the project before |
+| Yellow | When you click **KEEP**, under the name that you typed |
+
+- Click a version, and the right side says what has changed **SINCE THEN**. In the small grid, bright clips are different now.
+- **LOOK** puts the version in the place of the song. You can play it, open everything and try things out, while the song waits. **BACK TO THE SONG** brings the song back as it was. If you changed something in the version, that becomes one more version.
+- To take something out of a version, copy a clip, notes or a lane there and paste them into the song. Tracks and devices cannot be copied like that.
+- **RESTORE** makes the version the song. Undo leads back to what was there before, and the project on the disk stays as it is until you save.
+- **ONE EVERY** says how many minutes lie between two versions, and **THAT MANY STAY** how many of them stay. Most of those are from the last hours, and some from the days before. A version with a name stays until you click **TRASH**.
+- If Symbiosis or the computer came to a sudden end, the next start offers to go on with the last version. What you do not save when you close a song is kept as a version, too.
+
+Every version is a project of its own, with your samples and the settings of the plug-ins in it. All of them are in the folder `Song Versions` beside `Song.symbiosis`, and **SHOW IN FINDER** opens it. As long as a song has no name, they are in `~/Music/Symbiosis/Untitled Versions`. Audio clips only name the files of their sounds, in a version as well, so an old version misses a recording that you have thrown out.
+
+In the [map mode](#map-mode), keys and pedals can keep a version, go through the list, look at a version and restore it.
+
 ## From the command line
 
 `Symbiosis` stands for `zig-out/Symbiosis.app/Contents/MacOS/Symbiosis`, or for `zig build run --`.
@@ -432,7 +472,7 @@ The project keeps the choices, and MIDI devices can turn them and press the butt
 | `Symbiosis song.symbiosis` | Opens a project |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=scenes files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it. Instead of the devices it can show the `clip`, its `notes` or its `automation`, the `midi` devices or the `export` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it. Instead of the devices it can show the `clip`, its `notes` or its `automation`, the `midi` devices, the `export` or the `versions` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
@@ -446,19 +486,21 @@ The project keeps the choices, and MIDI devices can turn them and press the butt
 | --- | --- |
 | [src/rack](src/rack) | Signals, modules, the tracks, the patch and its compiled plan, plug-ins, and the engine shared with the audio thread |
 | [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710, and the parts of Spectre-Filter and Z1 |
-| [src/analog](src/analog) | The circuits: the SH-101, and the chips of Roland, Korg, Sequential and Oberheim |
+| [src/analog](src/analog) | The circuits: the SH-101, those of Moog, and the chips of Roland, Korg, Sequential and Oberheim |
 | [src/fx](src/fx) | The effects |
 | [src/midi](src/midi) | The MIDI effects |
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
 | [src/grain](src/grain) | Grain's voice engine |
-| [src/app](src/app) | The project and its files, recording, automation, export, undo, audio and MIDI devices, the interface and the Mac window |
+| [src/app](src/app) | The project and its files, versions, recording, automation, export, undo, audio and MIDI devices, the interface and the Mac window |
 
 - **A patch compiles to a plan.** Editing cables never touches what is playing. The main thread compiles a new plan and the audio thread changes over at its next block.
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample. A plug-in in a loop adds 64 frames.
 - **Clips move knobs block by block.** Before each block, the audio thread looks up where the lanes of the clips are, and the modules glide there. The setting itself stays as it was, so a lane leaves nothing behind when it goes.
 - **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Knobs behind them move as late as the sound. Recordings, exports and MIDI out stay in time with what you hear.
 - **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
+- **A version is a copy, too.** The main thread copies the song, which takes a millisecond even with some megabytes of samples, and a thread of its own writes it down. Every file is written beside the old one and only takes its place once it is complete. When you look at a version, the two songs change places between two blocks, and what played before fades out within some milliseconds.
+- **Modules keep their numbers.** The number of a module decides how the parts of a vintage circuit scatter, and tells the lanes of a clip what to move. The project keeps it, so that a song sounds the same when you open it again, and so that two versions can be compared.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
 - **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them. Voices that nobody hears are skipped, and a pad only costs time while it sounds.

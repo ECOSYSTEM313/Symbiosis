@@ -117,8 +117,12 @@ behind: Atomic(u32) = .init(0),
 current: Atomic(u32) = .init(0),
 began: Atomic(i64) = .init(0),
 level: Atomic(u32) = .init(0),
+/// Set by the main thread before the track joins a song: where the clip began
+/// that it goes on with.
+former: Atomic(i64) = .init(Track.never),
 
-/// Not asked yet. A track that joins a song begins at the current bar.
+/// Not asked yet. A track that joins a song begins at the current bar, if it
+/// goes on with nothing.
 fresh: bool = true,
 rate: f32 = 48000,
 origin: i64 = 0,
@@ -450,7 +454,7 @@ pub fn look(t: *Tape, ctx: *const sig.Context) void {
         t.cut();
         t.receive();
         t.anew = true;
-        return t.begin(ctx, @intFromFloat(@floor((ctx.position + epsilon) / bar) * bar), 0);
+        return t.begin(ctx, Track.joins(&t.former, ctx), 0);
     }
     if (t.exchange.waiting()) {
         if (t.queued.load(.acquire) == t.exchange.current().id and !t.again.load(.acquire)) t.edit(ctx) else t.wait(ctx);

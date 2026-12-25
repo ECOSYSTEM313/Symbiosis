@@ -161,6 +161,12 @@ pub fn refresh(s: *const Session) void {
 fn differ(a: Size, b: Size) bool {
     return @abs(a.w - b.w) > 0.5 or @abs(a.h - b.h) > 0.5;
 }
+/// Whether there is one. What somebody does in there is only known to the plug-in.
+pub fn any() bool {
+    return for (editors) |e| {
+        if (e != null) break true;
+    } else false;
+}
 pub fn closeAll() void {
     part();
     for (editors, 0..) |e, i| if (e != null) close(i);

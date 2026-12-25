@@ -19,11 +19,13 @@ const drums = @import("drums");
 const Plugin = Module.Plugin;
 const Options = @import("options.zig");
 const Remote = @import("remote.zig");
+const Versions = @import("versions.zig");
 const Hands = @import("hands.zig");
 const style = @import("ui/style.zig");
 const panel = @import("ui/panel.zig");
 pub const Ports = @import("ui/ports.zig");
 pub const Exports = @import("ui/bounce.zig");
+pub const Timeline = @import("ui/versions.zig");
 pub const Map = @import("ui/map.zig");
 pub const Browser = @import("ui/browser.zig");
 pub const grid = @import("ui/grid.zig");
@@ -40,7 +42,7 @@ const Area = style.Area;
 const Ui = @This();
 
 pub const View = enum { grid, rack };
-pub const Tab = enum { clip, devices, midi, bounce };
+pub const Tab = enum { clip, devices, midi, bounce, versions };
 pub const Jack = struct { id: u32, output: bool, index: u8 };
 pub const Setting = struct { id: u32, index: usize };
 const Slot = struct { strip: usize, id: u32 };
@@ -81,6 +83,9 @@ pub const Action = union(enum) {
     name_files,
     export_folder,
     reveal,
+
+    /// Something about the versions of the song.
+    version: Timeline.Press,
 
     search,
     forget,
@@ -242,7 +247,7 @@ pub const Target = union(enum) {
 /// A target, the place that lights up for it, and whether it takes this.
 const Goal = struct { to: Target, at: Area, fits: bool = true };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten };
+pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version };
 pub const Mods = struct { shift: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -252,6 +257,9 @@ pub const Wish = union(enum) {
     /// Where exports go, and that somebody wants to see them there.
     exports,
     reveal,
+    /// The same for the chosen version, and that it should go to the Trash.
+    versions,
+    trash,
 };
 
 screen: Screen = .{},
@@ -269,8 +277,8 @@ tab: Tab = .clip,
 /// The device view shows the master instead of the open track.
 master: bool = false,
 /// What Delete, Duplicate and Rename are about.
-focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce } = .clip,
-typing: union(enum) { none, search, track: usize, clip: Session.Spot, bounce } = .none,
+focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions } = .clip,
+typing: union(enum) { none, search, track: usize, clip: Session.Spot, bounce, draft, version } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -300,7 +308,7 @@ curve: editor.State = .{},
 stack: takes.State = .{},
 auto: Automation = .{},
 /// A copy of a clip, for Paste. Without one, Paste is about notes.
-shelf: ?*Session.Slot = null,
+shelf: ?*Session.Copy = null,
 /// The computer's keys play notes.
 keys: struct { on: bool = false, octave: i32 = 4, velocity: u7 = 100, held: [note_keys.len]?u7 = @splat(null) } = .{},
 /// The plugin whose own window should open, until the window system asks.
@@ -311,6 +319,8 @@ io: ?std.Io = null,
 midi: ?*Midi = null,
 ports: Ports = .{},
 exports: Exports = .{},
+versions: Versions = .{},
+timeline: Timeline = .{},
 map: Map = .{},
 input: ?*Input = null,
 work: Track.Lister = .{},
@@ -321,6 +331,8 @@ load: f32 = 0,
 beats: f64 = 0,
 const least_detail = 240;
 const top_h = 44;
+/// While an earlier version is on the screen, this is between the top and the rest.
+const banner_h = 30;
 const foot_h = 20;
 /// White and black keys from C upwards.
 const note_keys = "awsedftgyhujkolp;";
@@ -331,11 +343,13 @@ const fastest = Session.fastest;
 pub fn deinit(ui: *Ui, s: *Session) void {
     ui.shelve(s, null);
     ui.exports.deinit(s.engine.alloc);
+    ui.timeline.deinit(ui.versions.alloc);
+    ui.versions.deinit();
     ui.screen.deinit();
     ui.browser.deinit(s.engine.alloc);
 }
-fn shelve(ui: *Ui, s: *Session, x: ?*Session.Slot) void {
-    if (ui.shelf) |old| s.discard(old);
+fn shelve(ui: *Ui, s: *Session, x: ?*Session.Copy) void {
+    if (ui.shelf) |old| s.forget(old);
     ui.shelf = x;
 }
 /// Another project is open.
@@ -354,19 +368,33 @@ pub fn reset(ui: *Ui) void {
     ui.auto.forget();
     ui.map = .{};
     ui.exports.known = null;
+    ui.timeline.deinit(ui.versions.alloc);
+    if (ui.shelf) |x| x.foreign = true;
+}
+/// Another version of the song is on the screen. What is open stays open.
+pub fn renew(ui: *Ui, s: *const Session) void {
+    ui.work.known = null;
+    ui.stack = .{};
+    ui.auto.forget();
+    ui.exports.known = null;
+    if (ui.focus == .device and s.patch.find(ui.focus.device) == null) ui.focus = .track;
+    if (ui.map.chosen) |to| if (Remote.sortOf(s, to) == null) {
+        ui.map.chosen = null;
+    };
 }
 
 pub const Areas = struct { side: Area, main: Area, detail: Area, foot: Area };
 pub fn areas(ui: *const Ui) Areas {
     const w = ui.screen.w;
     const h = ui.screen.h;
-    const low: i32 = if (ui.low) std.math.clamp(ui.tall.get(ui.tab), least_detail, h - top_h - foot_h - 180) else 0;
+    const top: i32 = if (ui.versions.waiting != null) top_h + banner_h else top_h;
+    const low: i32 = if (ui.low) std.math.clamp(ui.tall.get(ui.tab), least_detail, h - top - foot_h - 180) else 0;
     const left: i32 = if (ui.side or ui.map.on) 232 else 0;
-    const middle = h - top_h - foot_h - low;
+    const middle = h - top - foot_h - low;
     return .{
-        .side = .{ .x = 0, .y = top_h, .w = left, .h = middle },
-        .main = .{ .x = left, .y = top_h, .w = w - left, .h = middle },
-        .detail = .{ .x = 0, .y = top_h + middle, .w = w, .h = low },
+        .side = .{ .x = 0, .y = top, .w = left, .h = middle },
+        .main = .{ .x = left, .y = top, .w = w - left, .h = middle },
+        .detail = .{ .x = 0, .y = top + middle, .w = w, .h = low },
         .foot = .{ .x = 0, .y = h - foot_h, .w = w, .h = foot_h },
     };
 }
@@ -441,6 +469,10 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NothingToExport => "There is nothing to export. Launch some clips, or choose scenes.",
             error.Silent => "Nothing was heard, so there is no file.",
             error.NoFolder => "Choose a folder for the files first.",
+            error.NoVersion => "There is no version yet. KEEP makes one of what is here now.",
+            error.NoPlace => "There is no folder for versions.",
+            error.OwnFile => "This is the project itself. Its name and its place belong to the Finder.",
+            error.Performing => "A performance is being recorded, and this would end it. Stop it first.",
             error.NoOutput => "No audio device plays, so there is nothing to record.",
             error.SlowDisk => "The disk was too slow for a moment, so some of it is silent.",
             error.NoTakes => "Open a sound clip first. Takes belong to one.",
@@ -460,7 +492,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
 /// The state after a gesture can be returned to.
 pub fn mark(ui: *Ui, s: *Session) void {
     // Once the export is out of sight, the keys are about the grid again.
-    if (ui.focus == .bounce and !ui.exporting()) ui.focus = .clip;
+    if (ui.focus == .bounce and !ui.exporting() or ui.focus == .versions and !Timeline.inSight(ui)) ui.focus = .clip;
     if (ui.focus == .lane and !Automation.inSight(ui, s) or ui.focus == .takes and !takes.inSight(ui, s)) ui.focus = .clip;
     s.remote.prune(s);
     s.prune();
@@ -516,6 +548,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.low = true;
             ui.tab = t;
             if (t == .bounce) ui.focus = .bounce;
+            if (t == .versions) Timeline.open(ui);
         },
         .show_browser => ui.side = !ui.side,
         .show_detail => ui.low = !ui.low,
@@ -562,6 +595,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .export_folder => ui.wants = .exports,
         .reveal => ui.wants = .reveal,
+        .version => |p| Timeline.press(ui, s, p, twice),
 
         .search => ui.typing = .search,
         .forget => {
@@ -949,7 +983,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
     ui.mark(s);
 }
 /// The mouse holds nothing any more, whatever it did.
-fn empty(ui: *Ui, s: *Session) void {
+pub fn empty(ui: *Ui, s: *Session) void {
     notes.letGo(ui, s);
     ui.unhand(s);
     ui.drag = .none;
@@ -1024,7 +1058,7 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
     const carries = cargo == .clip or cargo == .track;
     if (ui.low and a.detail.has(x, y)) {
         // A finished file may only have slipped a little.
-        if (carries or ui.tab == .bounce) return null;
+        if (carries or ui.tab == .bounce or ui.tab == .versions) return null;
         const i = devices.strip(ui, s);
         if (ui.tab == .clip) return if (cargo == .file and !ui.master and s.strip().sort() == .audio) .{ .to = .{ .cell = s.open }, .at = clip.roll(ui, s) } else ui.onto(s, cargo, i);
         const role: Session.Item.Role = switch (cargo) {
@@ -1297,6 +1331,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     }
     if (ui.browser.plugins.tick()) changed = true;
     if (Exports.tick(ui, s)) changed = true;
+    if (Timeline.tick(ui, s)) changed = true;
     if (Recorder.follow(s)) {
         changed = true;
         ui.mark(s);
@@ -1375,6 +1410,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
             .devices => devices.scroll(ui, s, if (@abs(dx) > @abs(dy)) dx else dy),
             .midi => ui.ports.under += dy,
             .bounce => ui.exports.under += dy,
+            .versions => Timeline.scroll(ui, x, dy),
         }
     }
     // What the mouse holds comes along.
@@ -1391,7 +1427,7 @@ pub fn zoom(ui: *Ui, s: *const Session, x: i32, y: i32, by: f64) void {
 }
 
 /// Ends typing. What was typed counts, unless somebody thought better of it.
-fn finish(ui: *Ui, s: *Session, keep: bool) void {
+pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
     const was = ui.typing;
     ui.typing = .none;
     if (!keep) return;
@@ -1404,12 +1440,18 @@ fn finish(ui: *Ui, s: *Session, keep: bool) void {
             c.name = ui.text;
         },
         .bounce => s.bounce.name = ui.text,
+        .draft => ui.timeline.draft = ui.text,
+        .version => if (ui.versions.chosen()) |e| ui.say(ui.versions.rename(e, ui.text)),
     }
 }
 /// A key while something is typed. The others wait.
 fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
     switch (ch) {
-        '\r', '\t', 3 => return ui.finish(s, true),
+        '\r', '\t', 3 => {
+            const keeps = ui.typing == .draft and ch != '\t';
+            ui.finish(s, true);
+            return if (keeps) Timeline.act(ui, s, .keep);
+        },
         0x1b => {
             if (ui.typing == .search) ui.browser.search_len = 0;
             return ui.finish(s, false);
@@ -1445,6 +1487,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     }
     if (ui.keys.on and ui.play(s, ch)) return true;
     if (ui.focus == .takes and takes.key(ui, s, ch, mods.shift)) return true;
+    if (ui.focus == .versions and Timeline.inSight(ui) and Timeline.key(ui, s, ch, mods.shift)) return true;
     switch (ch) {
         '\t' => ui.perform(s, if (mods.shift) .tab else .page),
         // Backwards, as some systems write it.
@@ -1562,6 +1605,8 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .undo, .redo => {
             ui.empty(s);
             const done = (if (what == .undo) s.history.undo(s) else s.history.redo(s)) catch |e| return ui.say(e);
+            // Before the first change of an earlier version there is the song.
+            if (!done and what == .undo and ui.versions.waiting != null) return Timeline.back(ui, s);
             if (!done) ui.status = if (what == .undo) "There is nothing to undo." else "There is nothing to redo.";
             if (ui.focus == .device and s.patch.find(ui.focus.device) == null) ui.focus = .track;
         },
@@ -1575,18 +1620,18 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
                 ui.shelve(s, null);
                 if (what == .cut) editor.wipe(ui, s);
             },
-            .clip, .takes => if (s.at(s.open)) |c| {
+            .clip, .takes => if (s.at(s.open) != null) {
                 if (what == .cut and ui.focus == .takes) {
                     ui.status = "Delete takes the chosen take away. To cut the whole clip, click it in the grid first.";
                     return;
                 }
-                ui.shelve(s, s.twin(c) catch |e| return ui.say(e));
+                ui.shelve(s, s.copy(s.open) catch |e| return ui.say(e));
                 if (what == .cut) s.removeClip();
             },
-            .track, .device, .bounce => ui.say(error.NoClipboard),
+            .track, .device, .bounce, .versions => ui.say(error.NoClipboard),
         },
         .paste => if (ui.shelf) |c| {
-            ui.say(s.putClip(s.open, c));
+            ui.say(s.paste(s.open, c));
             ui.master = false;
             ui.focus = .clip;
         } else if (ui.auto.shelf_count > 0) {
@@ -1609,7 +1654,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             .clip, .takes => ui.say(s.copyClip()),
             .track => if (ui.master) ui.say(error.NoCopy) else ui.say(Project.copyTrack(alloc, s, s.open.strip)),
             .device => |id| ui.say(ui.copyDevice(s, id)),
-            .bounce, .lane => ui.say(error.NoCopy),
+            .bounce, .versions, .lane => ui.say(error.NoCopy),
         },
         .delete => if (ui.map.on) {
             // Nothing on the screen goes by accident.
@@ -1625,10 +1670,13 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
                 ui.focus = .track;
             },
             .bounce => {},
+            .versions => Timeline.press(ui, s, .trash, false),
         },
         .rename => if (ui.exporting()) {
             ui.typing = .bounce;
             ui.text = s.bounce.name;
+        } else if (ui.focus == .versions) {
+            Timeline.press(ui, s, .rename, false);
         } else if ((ui.focus == .clip or ui.focus == .notes or ui.focus == .lane or ui.focus == .takes) and s.at(s.open) != null) {
             ui.typing = .{ .clip = s.open };
             ui.text = s.at(s.open).?.name;
@@ -1687,6 +1735,13 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             ui.tab = .bounce;
             ui.focus = .bounce;
         },
+        .versions => if (Timeline.inSight(ui)) {
+            ui.tab = .clip;
+        } else Timeline.open(ui),
+        .keep_version => {
+            Timeline.open(ui);
+            Timeline.press(ui, s, .title, false);
+        },
     }
 }
 /// The same effect or MIDI device once more, right behind it.
@@ -1719,6 +1774,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (ui.side and !ui.map.on) Browser.draw(ui);
     if (ui.low) ui.drawDetail(s);
     ui.drawTop(s);
+    if (ui.versions.waiting != null) Timeline.banner(ui, .{ .x = 0, .y = top_h, .w = g.w, .h = banner_h });
     ui.drawFoot(s);
     // Its list cannot be mapped itself, so it comes after the blue.
     if (ui.map.on) {
@@ -1781,10 +1837,11 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .devices => devices.draw(ui, s),
         .midi => Ports.draw(ui),
         .bounce => Exports.draw(ui, s),
+        .versions => Timeline.draw(ui, s),
     }
     g.rect(d.x, d.y, d.w, 25, style.panel);
     g.rect(d.x, d.y, d.w, 1, style.edge);
-    for ([_][]const u8{ "CLIP", "DEVICES", "MIDI", "EXPORT" }, [_]i32{ 16, 82, 168, 226 }, [_]i32{ 62, 82, 54, 68 }, std.enums.values(Tab)) |label, x, w, t| ui.small(d.x + x, d.y + 4, w, 18, label, style.bright, ui.tab == t, .{ .tab = t });
+    for ([_][]const u8{ "CLIP", "DEVICES", "MIDI", "EXPORT", "VERSIONS" }, [_]i32{ 16, 82, 168, 226, 298 }, [_]i32{ 62, 82, 54, 68, 82 }, std.enums.values(Tab)) |label, x, w, t| ui.small(d.x + x, d.y + 4, w, 18, label, style.bright, ui.tab == t, .{ .tab = t });
     var buf: [Label.room + 8]u8 = undefined;
     var more: [Label.room + 40]u8 = undefined;
     var name: [32]u8 = undefined;
@@ -1793,9 +1850,9 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     const says = switch (ui.tab) {
         .clip => if (s.at(s.open)) |c| style.print(&more, "{s} · {d} · {s}", .{ track, s.open.scene + 1, grid.clipName(c, &name) }) else style.print(&more, "{s} · {d}", .{ track, s.open.scene + 1 }),
         .devices => track,
-        .midi, .bounce => "",
+        .midi, .bounce, .versions => "",
     };
-    g.text(.body, d.x + 306, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.w - 362)));
+    g.text(.body, d.x + 394, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.w - 450)));
     if (ui.tab == .midi) Ports.takeover(ui);
     style.arrow(g, d.x + d.w - 20, d.y + 13, true, style.dim);
     ui.hit(d.x + d.w - 34, d.y, 34, 25, .show_detail);
@@ -1820,7 +1877,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .tab = .bounce });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Timeline.inSight(ui)) Timeline.hint(ui) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         const st = &n.clip.settings;
         break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });
@@ -1872,6 +1929,7 @@ test {
     _ = @import("ui/automation_tests.zig");
     _ = @import("ui/files.zig");
     _ = @import("ui/bounce_tests.zig");
+    _ = @import("ui/versions_tests.zig");
     _ = @import("ui/stick_tests.zig");
     _ = @import("ui/takes_tests.zig");
     _ = takes;

@@ -3,6 +3,7 @@ const sig = @import("../rack/signal.zig");
 const Session = @import("session.zig");
 const Project = @import("project.zig");
 const Module = @import("../rack/module.zig");
+const voice = @import("voice.zig");
 const Patch = @import("../rack/patch.zig");
 const Track = @import("../rack/track.zig");
 const Tape = Module.Tape;
@@ -115,6 +116,53 @@ test "an instrument takes the place of the one before, and its clips follow" {
     };
     s.strips.items[i].name = .from("Bass");
     try std.testing.expectEqualStrings("Bass", s.title(i, &buf));
+}
+test "a track is called after its synthesizer for as long as all of it is there" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var buf: [104]u8 = undefined;
+    var room: [Session.longest]u32 = undefined;
+    const same_text = std.testing.expectEqualStrings;
+    for (std.enums.values(voice.Ready)) |x| {
+        const name = voice.about(x).name;
+        const voices = try s.load(0, .{ .ready = x }, null);
+        // Its settings do not matter, and neither does what is put beside it.
+        voices.set(0, 3);
+        _ = try s.load(0, .{ .kind = .arpeggiator }, null);
+        _ = try s.load(0, .{ .kind = .chorus }, null);
+        const more = try s.load(0, .{ .kind = .lfo }, null);
+        const all = s.instrument(0, &room);
+        const osc = for (all) |id| {
+            if (Module.oscillates(s.patch.find(id).?.kind)) break s.patch.find(id).?;
+        } else return error.NoOscillator;
+        try s.connect(.{ .from = more.id, .output = 0, .to = osc.id, .input = 2 });
+        try equal(all.len + 1, s.instrument(0, &room).len);
+        try same_text(name, s.called(0, &buf));
+        // Copies and projects know it as well.
+        try Project.copyTrack(alloc, s, 0);
+        try same_text(name, s.called(1, &buf));
+        try s.removeStrip(1);
+        const text = try Project.write(alloc, s);
+        defer alloc.free(text);
+        const again = try Project.read(alloc, 48000, text);
+        defer again.destroy();
+        try same_text(name, again.called(0, &buf));
+        for (s.instrument(0, &room)) |id| {
+            const kind = s.patch.find(id).?.kind;
+            if (kind != .cem3310 and kind != .moog911) continue;
+            try s.removeModule(id);
+            break;
+        } else return error.NoEnvelope;
+        try same_text(osc.title(), s.called(0, &buf));
+        try s.removeModule(more.id);
+    }
+    // One module alone, and the parts around an oscillator, are called as before.
+    _ = try s.load(0, .{ .voice = .juno_dco }, null);
+    try same_text("Juno DCO", s.called(0, &buf));
+    try equal(.juno_dco, s.strips.items[0].made.?.voice);
+    _ = try s.load(0, .{ .kind = .sh101 }, null);
+    try same_text("SH-101", s.called(0, &buf));
+    try equal(null, s.strips.items[0].made);
 }
 test "what something else listens to stays when the instrument goes" {
     const s = try Session.create(alloc, 48000);
