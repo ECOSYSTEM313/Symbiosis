@@ -376,7 +376,7 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
         },
         .mode => |id| {
             const i = stripOf(s, id) orelse return null;
-            return if (s.strips.items[i].sort() != .back) .choice else null;
+            return if (s.strips.items[i].sort().plays()) .choice else null;
         },
         .home => |id| {
             const i = stripOf(s, id) orelse return null;
@@ -544,7 +544,7 @@ pub fn lamp(s: *const Session, l: *const Link, beat: f64) u7 {
             return if (c.comp.parts[Takes.section(c)].take == take) 127 else 1;
         },
         // Something waits for the timeline, or is on its way there.
-        .home => |id| return if (stripOf(s, id)) |i| (if (s.astray(i)) 127 else 0) else 0,
+        .home => |id| return if (stripOf(s, id)) |i| (if (Session.Groups.astray(s, i)) 127 else 0) else 0,
         .time => |deed| switch (deed) {
             .back => return for (0..s.strips.items.len) |i| {
                 if (s.astray(i)) break 127;

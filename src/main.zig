@@ -259,6 +259,7 @@ test {
     _ = @import("app/versions_tests.zig");
     _ = Plugins;
     _ = @import("app/session_tests.zig");
+    _ = @import("app/groups_tests.zig");
     _ = @import("app/timeline_tests.zig");
     _ = @import("app/trail_tests.zig");
     _ = @import("app/recorder_tests.zig");

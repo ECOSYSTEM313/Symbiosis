@@ -191,7 +191,7 @@ fn same(x: *const State, s: *const Session) bool {
     for (x.places, s.places.items) |a, b| if (!std.meta.eql(a, b)) return false;
     for (x.links, s.remote.links.items) |*a, *b| if (!a.same(b)) return false;
     for (x.strips, x.clips, s.strips.items) |*a, *row, *b| {
-        if (a.module != b.module or a.number != b.number or a.send != b.send or a.mode != b.mode or !std.mem.eql(u8, a.name.text(), b.name.text()) or !a.source.same(&b.source)) return false;
+        if (a.module != b.module or a.number != b.number or a.send != b.send or a.mode != b.mode or a.leader != b.leader or a.stem != b.stem or !std.mem.eql(u8, a.name.text(), b.name.text()) or !a.source.same(&b.source)) return false;
         for (row, b.clips) |p, entry| {
             const q = if (entry) |c| (if (c.recording()) null else c) else null;
             if ((p == null) != (q == null)) return false;
@@ -309,6 +309,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
             strip.armed = o.armed;
             strip.keys = o.keys;
             strip.away = o.away;
+            strip.folded = o.folded;
             // What is recorded goes on, if its place is free.
             for (o.clips, &strip.clips, 0..) |c, *place, b| if (c) |slot| if (slot.recording() and place.* == null) {
                 used.set(a * Session.scenes + b);
@@ -338,7 +339,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     for (x.links) |*l| s.remote.links.appendAssumeCapacity(l.fresh());
     s.bounce = x.bounce;
     s.engine.tempo.store(x.tempo, .monotonic);
-    s.open = .{ .strip = @min(s.open.strip, s.strips.items.len - 1), .scene = s.open.scene };
+    s.open = .{ .strip = Session.Groups.shown(s, @min(s.open.strip, s.strips.items.len - 1)), .scene = s.open.scene };
     h.now = to;
     h.count += 1;
     for (0..s.strips.items.len) |k| {

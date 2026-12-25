@@ -206,6 +206,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
                 g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, if (lined) "Click a clip of the timeline to see it here, drop a sound onto its track, or record one." else "Drop a sound here, from the browser or the Finder, or record one.", 0);
             },
             .back => g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "A return plays what the other tracks send to it.", 0),
+            .group => g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "A group has no clips of its own. ▶ at its left launches those of its tracks.", 0),
         }
         return;
     };

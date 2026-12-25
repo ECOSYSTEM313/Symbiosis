@@ -56,7 +56,7 @@ pub fn wants(t: *const Trail, s: *const Session, i: usize) bool {
     return switch (x.sort()) {
         .midi => i == s.open.strip or x.source.from != .open,
         .audio => Recorder.along(s, i) != null,
-        .back => false,
+        .back, .group => false,
     };
 }
 
@@ -77,7 +77,7 @@ pub fn begin(s: *Session) !void {
             tapes[n] = i;
             n += 1;
         },
-        .back => {},
+        .back, .group => {},
     };
     if (!notes and n == 0) return error.NothingToRecord;
     const l = &s.time.loop;

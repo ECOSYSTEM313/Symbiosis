@@ -1,17 +1,16 @@
 # Symbiosis
 
-A music workstation for macOS in which every track is a modular rack. In the grid you play with clips, and along the timeline you make a song of them, much as in Ableton Live. One key turns the same song into a rack of modules with cables, much as in VCV Rack. Written in Zig.
-
+A DAW music workstation for macOS, Windows, Linux and Custom Hardware.
 See [the feature proposals](Docs/FEATURE_PROPOSALS.md) for reviewed ideas for
 the DAW's next production, arrangement, performance, and workflow features.
 
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
-- **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments modelled on the circuits of the SH-101, of the Prophets and of Moog's synthesizers
+- **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments.
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
-- **Watershed**, which takes a sound apart into its voice, its drums, its bass and the rest
+- **Watershed**, which takes a sound apart into its voice. Stem Separation for Remixing. 
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **33 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3

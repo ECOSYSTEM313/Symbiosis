@@ -135,6 +135,8 @@ const Work = struct {
     went: std.ArrayList([]const u8) = .empty,
     inside: bool = false,
     names: bool = false,
+    /// The channels of tracks that are in another group now, or in none.
+    regrouped: std.AutoHashMapUnmanaged(u32, void) = .empty,
     /// So many tracks have changed on the timeline, and the last of them.
     laid: usize = 0,
     line_of: []const u8 = "",
@@ -190,6 +192,13 @@ const Work = struct {
         if (!std.mem.eql(u8, old.name, new.name)) {
             try x.line(number, name, "It was called {s}", .{try x.titleOf(x.old, old)});
             x.names = true;
+        }
+        if (old.into != new.into) {
+            if (columnOf(x.new, new.into)) |t| try x.line(number, name, "It is in {s} now", .{try x.titleOf(x.new, t)}) else if (columnOf(x.old, old.into)) |t| try x.line(number, name, "It is not in {s} any more", .{try x.titleOf(x.old, t)});
+            try x.regrouped.put(x.a, new.channel, {});
+        }
+        if (!std.mem.eql(u8, old.stem orelse "", new.stem orelse "")) {
+            if (new.stem) |y| try x.line(number, name, "Marked as {s}", .{y}) else try x.line(number, name, "No longer marked as {s}", .{old.stem.?});
         }
         // One line for each clip, or one for all of them.
         var changed: std.ArrayList(u32) = .empty;
@@ -443,6 +452,8 @@ const Work = struct {
         }
     }
     fn stays(x: *const Work, c: [4]u32) bool {
+        // A group is a way of its own.
+        if (c[1] == 0 and x.regrouped.contains(c[0])) return false;
         return x.both.contains(c[0]) and x.both.contains(c[2]);
     }
     fn has(all: []const [4]u32, c: [4]u32) bool {
@@ -457,6 +468,7 @@ const Work = struct {
         if (x.knobs == 1) try x.say("{s}", .{x.knob}) else if (x.knobs > 1) try x.say("{d} knobs", .{x.knobs});
         if (x.inside) try x.say("sounds inside devices", .{});
         if (x.names) try x.say("names", .{});
+        if (x.regrouped.count() > 0) try x.say("groups", .{});
         try x.parts.appendSlice(x.a, x.tail.items);
         if (x.parts.items.len == 0) return if (x.lines.items.len > 0) "Small things" else nothing;
         const text = try std.mem.join(x.a, ", ", x.parts.items);
@@ -491,6 +503,7 @@ const Work = struct {
     fn titleOf(x: *Work, f: *const File, t: *const File.Column) ![]const u8 {
         if (t.name.len > 0) return t.name;
         const me = entryOf(f, t.module) orelse return "Track";
+        if (t.group) return "Group";
         if (std.mem.eql(u8, me.kind, @tagName(.channel))) return x.print("{c} Return", .{'A' + @as(u8, @intCast(@min(t.send, 25)))});
         if (std.mem.eql(u8, me.kind, @tagName(.tape))) return "Audio";
         if (try x.wholeOf(f, t)) |w| if (w.item == .ready) return w.name;

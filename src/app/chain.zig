@@ -123,7 +123,7 @@ pub fn bit(i: usize) u32 {
     return @as(u32, 1) << @intCast(i);
 }
 /// What comes in at this jack goes on from there.
-fn carries(m: *const Module, input: u8) bool {
+pub fn carries(m: *const Module, input: u8) bool {
     return m.kind != .tape and Module.describe(m.kind).in[input].type == .audio and (input == 0 or !m.effect());
 }
 /// A track and all that its sound goes through, in the same bits.
@@ -160,7 +160,7 @@ pub fn drowned(s: *const Session, i: usize) bool {
     return true;
 }
 /// The channel of another track that gives its sound to this one.
-fn feeds(s: *const Session, c: Patch.Cable, i: usize) bool {
+pub fn feeds(s: *const Session, c: Patch.Cable, i: usize) bool {
     var room: [longest]u32 = undefined;
     if (c.output != 0 or c.input != 0 or c.from == s.strips.items[i].channel.id) return false;
     if (c.to != s.strips.items[i].channel.id and std.mem.findScalar(u32, s.chain(i, &room), c.to) == null) return false;
@@ -178,20 +178,6 @@ pub fn release(s: *Session, i: usize) !void {
     for (all) |a| if (feeds(s, a, i)) for (all) |b| if (b.from == me.id and b.output == 0 and b.to != a.from) {
         // It may lead there already.
         s.patch.connect(s.patch.find(a.from).?, 0, s.patch.find(b.to).?, b.input) catch |e| if (e != error.AlreadyConnected) return e;
-    };
-}
-/// A copy of a track gives its sound to where the track gives it, and gets nothing
-/// from other tracks. The caller publishes.
-pub fn follow(s: *Session, copy: usize, i: usize) !void {
-    const me = s.strips.items[i].channel;
-    const other = s.strips.items[copy].channel;
-    const all = try s.patch.alloc.dupe(Patch.Cable, s.patch.cables.items);
-    defer s.patch.alloc.free(all);
-    errdefer restore(s, all);
-    for (all) |c| if (c.from == other.id and c.output == 0 or feeds(s, c, copy)) s.patch.disconnect(c);
-    for (all) |c| if (c.from == me.id and c.output == 0) {
-        const to = s.patch.find(c.to).?;
-        if (to.kind != .tape) try s.patch.connect(other, 0, to, c.input);
     };
 }
 /// The sound of a track goes to the head of another one, and nowhere else.
@@ -286,7 +272,8 @@ pub fn load(s: *Session, i: usize, item: Item, before: ?u32) !*Module {
     } else try s.engine.publish(&s.patch);
     return m;
 }
-fn restore(s: *Session, old: []const Patch.Cable) void {
+/// Puts back the cables that were there before, when something has failed.
+pub fn restore(s: *Session, old: []const Patch.Cable) void {
     s.patch.cables.shrinkRetainingCapacity(0);
     s.patch.cables.appendSliceAssumeCapacity(old);
 }

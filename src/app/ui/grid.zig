@@ -142,7 +142,7 @@ fn drawFree(ui: *Ui, f: Area) void {
     const g = &ui.screen;
     ui.hit(f.x, f.y, f.w, f.h, .fresh);
     const mid = f.x + @divTrunc(f.w, 2);
-    for ([_][]const u8{ "+ MIDI", "+ AUDIO", "+ RETURN" }, [_]u32{ style.teal, style.audio, style.dim }, std.enums.values(Session.Kind), 0..) |label, color, kind, k| {
+    for ([_][]const u8{ "+ MIDI", "+ AUDIO", "+ RETURN" }, [_]u32{ style.teal, style.audio, style.dim }, [_]Session.Kind{ .midi, .audio, .back }, 0..) |label, color, kind, k| {
         ui.button(mid - 52, f.y + @as(i32, @intCast(k)) * 31, 104, label, color, false, .{ .add_track = kind });
     }
     g.center(.small, mid, f.y + 112, style.dim, "Drop devices and", 0);

@@ -12,15 +12,18 @@ const Plugin = Module.Plugin;
 const Sound = @import("sound.zig");
 const Remote = Session.Remote;
 const Timeline = Session.Timeline;
+const Groups = Session.Groups;
 const Options = @import("options.zig");
 const Drum = @import("../rack/drum.zig");
 const Own = @import("drums").Wolf16.Own;
 pub const extension = "symbiosis";
 /// Audio tracks and returns came with the second one, the jacks and curves of
 /// the wheels with the third, the lanes of the knobs with the fourth, the takes of
-/// a sound clip with the fifth, and the timeline with the sixth. A song that has
-/// nothing on it is written as before, for whoever has an older program.
-const version = 6;
+/// a sound clip with the fifth, the timeline with the sixth, and the groups with the
+/// seventh. A song without them, or with nothing on the timeline, is written as
+/// before, for whoever has an older program.
+const version = 7;
+const lined = 6;
 const plain = 5;
 /// No file has more blocks than this.
 const most_blocks = 4 * Timeline.most;
@@ -75,7 +78,8 @@ pub const File = struct {
             return e;
         }
     };
-    pub const Column = struct { module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", made: ?[]const u8 = null, launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip, line: ?Laid = null, away: bool = false };
+    /// `into` is the module of the track or the group that it belongs to.
+    pub const Column = struct { module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", made: ?[]const u8 = null, launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip, line: ?Laid = null, away: bool = false, group: bool = false, into: u32 = 0, folded: bool = false, stem: ?[]const u8 = null };
     /// What a track has on the timeline. The clips have no scene there, and blocks
     /// that have one in common show the same until somebody changes one of them.
     pub const Laid = struct { clips: []const Clip, blocks: []const Block };
@@ -264,17 +268,48 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
     }
     return m;
 }
-/// Another track like this one, with its devices and its clips.
+/// Another track like this one, with its devices and its clips. It belongs to the
+/// same group, or else it goes behind all others. A group comes with its tracks.
 pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
     if (s.strips.items[i].sort() == .back) return error.NoCopy;
+    const last = if (s.strips.items[i].group) Groups.end(s, i) else i + 1;
+    const had = s.strips.items.len;
+    const first = Groups.tracks(s);
+    if (had + last - i > Session.max_strips) return error.TooManyTracks;
     var arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
     const a = arena.allocator();
-    const k = try s.addTrack(s.strips.items[i].sort());
-    errdefer s.removeStrip(k) catch {};
+    errdefer while (s.strips.items.len > had) s.removeStrip(first + s.strips.items.len - had - 1) catch break;
+    // What has become of the modules.
+    var ids: Copies = .empty;
+    for (i..last) |t| try copyDevices(alloc, a, s, t, try s.addTrack(s.strips.items[t].sort()), &ids);
+    try copyCables(a, s, i, last, first, &ids);
+    for (i..last, first..) |t, k| {
+        const from = s.strips.items[t];
+        const to = &s.strips.items[k];
+        to.name = from.name;
+        to.made = from.made;
+        to.keys = from.keys;
+        to.source = from.source;
+        to.mode = from.mode;
+        to.stem = from.stem;
+        to.leader = if (from.leader == 0) 0 else if (ids.get(from.leader)) |m| m.id else from.leader;
+        to.folded = from.folded and from.group;
+        try copyClips(alloc, a, s, t, k, &ids);
+    }
+    if (s.strips.items[i].leader != 0) {
+        std.mem.rotate(Session.Strip, s.strips.items[i + 1 .. first + 1], first - i - 1);
+        s.open.strip = i + 1;
+    } else s.pick(first);
+    s.attend();
+    s.balance();
+    try s.engine.publish(&s.patch);
+}
+const Copies = std.AutoHashMapUnmanaged(u32, *Module);
+/// Everything that stands on the track `i` stands on the empty track `k` as well.
+fn copyDevices(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: usize, k: usize, ids: *Copies) !void {
     const from = s.strips.items[i];
-    const to = &s.strips.items[k];
-    var ids: std.AutoHashMapUnmanaged(u32, *Module) = .empty;
+    const to = s.strips.items[k];
     for ([_]*Module{ from.module, from.channel }, [_]*Module{ to.module, to.channel }) |x, y| {
         try ids.put(a, x.id, y);
         for (0..x.params.len) |n| y.set(n, x.get(n));
@@ -300,21 +335,35 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
         };
         s.moveModule(y.id, row, null);
     }
-    if (from.sort() == .audio) s.patch.disconnect(.{ .from = to.module.id, .output = 0, .to = to.channel.id, .input = 0 });
-    for (try a.dupe(@import("../rack/patch.zig").Cable, s.patch.cables.items)) |c| {
-        const y = ids.get(c.to) orelse continue;
-        // What comes from elsewhere goes to both.
-        try s.patch.connect(ids.get(c.from) orelse s.patch.find(c.from).?, c.output, y, c.input);
+}
+/// The tracks from `i` up to `last` have copies from `first` on. Their sound goes
+/// where that of the tracks goes, or to the copy of that. They get no sound from
+/// tracks without a copy, but everything else that comes from elsewhere goes to both.
+fn copyCables(a: std.mem.Allocator, s: *Session, i: usize, last: usize, first: usize, ids: *const Copies) !void {
+    const all = try a.dupe(@import("../rack/patch.zig").Cable, s.patch.cables.items);
+    for (s.strips.items[first..][0 .. last - i]) |*x| {
+        if (x.sort() == .audio) s.patch.disconnect(.{ .from = x.module.id, .output = 0, .to = x.channel.id, .input = 0 });
+        for (all) |c| if (c.from == x.channel.id and c.output == 0) s.patch.disconnect(c);
     }
-    try s.follow(k, i);
-    to.name = from.name;
-    to.made = from.made;
-    to.keys = from.keys;
-    to.source = from.source;
-    to.mode = from.mode;
-    // They move the knobs of the copy.
+    for (all) |c| {
+        const from = ids.get(c.from);
+        if (ids.get(c.to)) |to| {
+            if (from == null and for (i..last) |t| {
+                if (@import("chain.zig").feeds(s, c, t)) break true;
+            } else false) continue;
+            try s.patch.connect(from orelse s.patch.find(c.from).?, c.output, to, c.input);
+        } else if (from) |x| {
+            const to = s.patch.find(c.to).?;
+            if (c.output == 0 and x.kind == .channel and to.kind != .tape) try s.patch.connect(x, 0, to, c.input);
+        }
+    }
+}
+/// The clips of the grid and of the timeline. They move the knobs of the copies.
+fn copyClips(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: usize, k: usize, ids: *const Copies) !void {
+    const from = s.strips.items[i];
+    const to = &s.strips.items[k];
     const rename = struct {
-        fn f(x: *const Session, map: *const @TypeOf(ids), c: *Session.Slot) void {
+        fn f(x: *const Session, map: *const Copies, c: *Session.Slot) void {
             var it = map.iterator();
             while (it.next()) |y| {
                 c.curves().rename(y.key_ptr.*, y.value_ptr.*.id);
@@ -325,7 +374,7 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
     for (from.clips, 0..) |entry, scene| if (entry) |x| if (!x.recording()) {
         const c = try s.twin(x);
         to.clips[scene] = c;
-        rename(s, &ids, c);
+        rename(s, ids, c);
     };
     // The blocks of the copy share what those of the original do.
     var leaves = try Timeline.leavesOf(a, from.line.items);
@@ -335,7 +384,7 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
     for (new_leaves, leaves.keys()) |*l, x| {
         const c = try s.twin(&x.slot);
         defer s.discard(c);
-        rename(s, &ids, c);
+        rename(s, ids, c);
         l.* = try .create(alloc, c);
         n += 1;
     }
@@ -347,9 +396,6 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
         to.line.appendAssumeCapacity(y);
     }
     Timeline.settle(s, k);
-    s.attend();
-    s.balance();
-    try s.engine.publish(&s.patch);
 }
 
 /// Corners as they are written, and the lanes of a clip by the names of their knobs.
@@ -530,6 +576,7 @@ fn textOf(alloc: std.mem.Allocator, a: std.mem.Allocator, raw: *const File, exte
             t.launched = null;
             t.keys = null;
             t.away = false;
+            t.folded = false;
         }
         f.tracks = tracks;
         if (f.timeline) |*t| {
@@ -553,6 +600,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     for (cables, s.patch.cables.items) |*x, c| x.* = .{ c.from, c.output, c.to, c.input };
     const tracks = try a.alloc(File.Column, s.strips.items.len);
     var laid = s.time.marks.items.len > 0;
+    var grouped = false;
     for (tracks, s.strips.items, 0..) |*x, strip, i| {
         var clips: std.ArrayList(File.Clip) = .empty;
         for (strip.clips, 0..) |entry, scene| {
@@ -562,8 +610,9 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
             e.scene = @intCast(scene);
             try clips.append(a, e);
         }
-        x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away };
+        x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away, .group = strip.group, .into = strip.leader, .folded = strip.folded, .stem = if (strip.stem) |y| @tagName(y) else null };
         laid = laid or x.line != null;
+        grouped = grouped or strip.group;
         if (strip.sort() != .midi) continue;
         x.keys = strip.keys;
         const from = &strip.source;
@@ -576,7 +625,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     const marks = try a.alloc(File.Mark, s.time.marks.items.len);
     for (marks, s.time.marks.items) |*x, *m| x.* = .{ .at = m.at, .name = try a.dupe(u8, m.name.text()) };
     return .{
-        .symbiosis = if (laid) version else plain,
+        .symbiosis = if (grouped) version else if (laid) lined else plain,
         .tempo = s.engine.tempo.load(.monotonic),
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -922,8 +971,9 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         const module = ids.get(t.module) orelse return error.NotAProject;
         const channel = ids.get(t.channel) orelse return error.NotAProject;
         if (channel.kind != .channel or s.fixed(module.id) or s.fixed(channel.id)) return error.NotAProject;
-        const x = Session.Strip{ .module = module, .channel = channel, .number = std.math.cast(u8, t.number) orelse return error.NotAProject, .send = std.math.cast(u8, t.send) orelse return error.NotAProject, .name = .from(t.name), .made = if (t.made) |y| .from(y) else null, .keys = @intCast(@min(t.keys orelse f.keys, Track.lanes - 1)), .source = if (t.from) |y| .{ .from = if (!y.always) .open else if (y.device == null) .all else .one, .device = .from(y.device orelse ""), .channel = @intCast(@min(y.channel, 16)) } else .{}, .mode = std.meta.stringToEnum(Session.Hands.Mode, t.mode) orelse return error.NewerVersion };
+        const x = Session.Strip{ .module = module, .channel = channel, .number = std.math.cast(u8, t.number) orelse return error.NotAProject, .send = std.math.cast(u8, t.send) orelse return error.NotAProject, .name = .from(t.name), .made = if (t.made) |y| .from(y) else null, .keys = @intCast(@min(t.keys orelse f.keys, Track.lanes - 1)), .source = if (t.from) |y| .{ .from = if (!y.always) .open else if (y.device == null) .all else .one, .device = .from(y.device orelse ""), .channel = @intCast(@min(y.channel, 16)) } else .{}, .mode = std.meta.stringToEnum(Session.Hands.Mode, t.mode) orelse return error.NewerVersion, .group = t.group, .leader = if (ids.get(t.into)) |m| m.id else 0, .folded = t.folded, .stem = if (t.stem) |y| std.meta.stringToEnum(Session.Stem, y) else null };
         if (module != channel and module.kind != .track and module.kind != .tape) return error.NotAProject;
+        if (t.group and module != channel) return error.NotAProject;
         if (x.number >= Session.max_strips or numbers >> @intCast(x.number) & 1 != 0) return error.NotAProject;
         numbers |= @as(u32, 1) << @intCast(x.number);
         if (x.sort() == .back) {
@@ -960,7 +1010,8 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     for (s.patch.modules.items) |m| if ((m.kind == .track or m.kind == .tape or m.kind == .channel) and !s.fixed(m.id)) return error.NotAProject;
     for (f.remote) |*x| if (s.remote.links.items.len < Remote.most) if (linkOf(s, &ids, x)) |l| try s.remote.links.append(alloc, l);
     s.engine.playing.store(false, .release);
-    s.show(.{ .strip = @min(f.open[0], s.strips.items.len - 1), .scene = @min(f.open[1], Session.scenes - 1) });
+    Groups.mend(s);
+    s.show(.{ .strip = Groups.shown(s, @min(f.open[0], s.strips.items.len - 1)), .scene = @min(f.open[1], Session.scenes - 1) });
     s.balance();
     s.engine.publish(&s.patch) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     return s;

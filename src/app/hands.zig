@@ -165,7 +165,7 @@ fn writer(s: *const Session, k: Knob) ?u32 {
         top = x.module.id;
     };
     const home = s.homeOf(m);
-    const own = if (home != null and s.strips.items[home.?].sort() != .back) home.? else s.open.strip;
+    const own = if (home != null and s.strips.items[home.?].sort().plays()) home.? else s.open.strip;
     const id = best orelse playing(s, own) orelse return null;
     return if (modeOf(s, id).writes()) id else null;
 }

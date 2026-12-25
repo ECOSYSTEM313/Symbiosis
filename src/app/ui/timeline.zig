@@ -721,7 +721,7 @@ fn fill(ui: *Ui, s: *Session, i: usize, tick: f64) void {
             look(ui);
         },
         .audio => ui.wants = .{ .lay = .{ .strip = i, .tick = at } },
-        .back => {},
+        .back, .group => {},
     }
 }
 /// The same where the mark is.

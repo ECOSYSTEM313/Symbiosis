@@ -19,6 +19,7 @@ pub const Ears = @import("ears.zig");
 pub const Remote = @import("remote.zig");
 pub const Hands = @import("hands.zig");
 pub const Timeline = @import("timeline.zig");
+pub const Groups = @import("groups.zig");
 pub const Chronicle = @import("chronicle.zig");
 pub const Trail = @import("trail.zig");
 const Plugin = Module.Plugin;
@@ -79,13 +80,30 @@ pub const Slot = struct {
 /// the track whose module `owner` names. The master's have no owner.
 pub const Place = struct { id: u32, row: u8, owner: u32 };
 /// A track plays notes or sounds. A return has no clips, and gets what the
-/// others send to it.
-pub const Kind = enum { midi, audio, back };
+/// others send to it. A group has none either, and its tracks go through it.
+pub const Kind = enum {
+    midi,
+    audio,
+    back,
+    group,
+    /// Whether it has clips.
+    pub fn plays(kind: Kind) bool {
+        return kind == .midi or kind == .audio;
+    }
+};
+/// What there is in a track, if somebody says so. Watershed does.
+pub const Stem = Tape.Sound.Stream;
 /// One column of the grid.
 pub const Strip = struct {
-    /// What plays the clips. A return only has its channel.
+    /// What plays the clips. A return and a group only have their channel.
     module: *Module,
     channel: *Module,
+    group: bool = false,
+    /// The one that leads it, by its module, if it belongs to a group.
+    leader: u32 = 0,
+    /// Those that it leads do not show.
+    folded: bool = false,
+    stem: ?Stem = null,
     clips: [scenes]?*Slot = @splat(null),
     /// The scene whose clip plays, or will from the next bar on.
     launched: ?usize = null,
@@ -112,7 +130,7 @@ pub const Strip = struct {
         return switch (x.module.kind) {
             .track => .midi,
             .tape => .audio,
-            else => .back,
+            else => if (x.group) .group else .back,
         };
     }
     /// The clip that plays, by number, and the tick where it began.
@@ -186,7 +204,6 @@ pub const leads = Chain.leads;
 pub const path = Chain.path;
 pub const within = Chain.within;
 pub const drowned = Chain.drowned;
-pub const follow = Chain.follow;
 pub const pour = Chain.pour;
 
 const Setting = struct { []const u8, i32 };
@@ -610,7 +627,8 @@ pub fn addStrip(s: *Session, sort: Sort) !void {
     _ = try s.load(i, if (sort == .drums) .{ .kind = .drums } else .{ .voice = kinds[s.strips.items[i].number % kinds.len] }, null);
     if (sort == .drums) s.strips.items[i].channel.set(0, 40);
 }
-/// An empty track behind the others, but before the returns. Tells which one.
+/// An empty track or group behind the others, but before the returns. Tells which
+/// one.
 pub fn addTrack(s: *Session, sort: Kind) !usize {
     if (s.strips.items.len == max_strips) return error.TooManyTracks;
     try s.strips.ensureUnusedCapacity(s.engine.alloc, 1);
@@ -632,18 +650,18 @@ pub fn addTrack(s: *Session, sort: Kind) !usize {
     const module = try s.put(switch (sort) {
         .midi => .track,
         .audio => .tape,
-        .back => .channel,
+        .back, .group => .channel,
     }, row, 0);
     const me = module.id;
     s.places.items[s.places.items.len - 1].owner = me;
     errdefer s.dropAll(me);
-    const channel = if (sort == .back) module else try s.put(.channel, row, me);
+    const channel = if (sort.plays()) try s.put(.channel, row, me) else module;
     if (sort == .audio) try s.patch.connect(module, 0, channel, 0);
     try s.patch.connect(channel, 0, s.head(s.strips.items.len), 0);
     for (s.strips.items, 0..) |*x, k| if (sort == .back) {
         if (x.sort() != .back) try s.patch.connect(x.channel, @intCast(1 + send), channel, 0);
     } else if (x.sort() == .back) try s.patch.connect(channel, 1 + x.send, s.head(k), 0);
-    const x = Strip{ .module = module, .channel = channel, .number = @intCast(@ctz(~used)), .send = if (sort == .back) @intCast(send) else 0 };
+    const x = Strip{ .module = module, .channel = channel, .group = sort == .group, .number = @intCast(@ctz(~used)), .send = if (sort == .back) @intCast(send) else 0 };
     if (sort == .midi) module.state.track.number.store(x.number, .monotonic);
     try s.engine.publish(&s.patch);
     const i = if (sort == .back) s.strips.items.len else tracks;
@@ -652,13 +670,23 @@ pub fn addTrack(s: *Session, sort: Kind) !usize {
     s.balance();
     return i;
 }
-/// Takes its clips and its modules along. The last track stays. Tracks that went
-/// through this one are still heard.
+/// Takes its clips and its modules along, and a group its tracks. The last track
+/// stays. Tracks that went through this one are still heard.
 pub fn removeStrip(s: *Session, i: usize) !void {
+    const last = if (s.strips.items[i].group) Groups.end(s, i) else i + 1;
     var others: usize = 0;
-    for (s.strips.items, 0..) |*x, k| others += @intFromBool(k != i and x.sort() != .back);
+    for (s.strips.items, 0..) |*x, k| others += @intFromBool((k < i or k >= last) and x.sort().plays());
     if (others == 0) return error.LastTrack;
+    var k = last;
+    while (k > i) {
+        k -= 1;
+        try s.erase(k);
+    }
+}
+/// The same for a single one. Those that it leads stay.
+pub fn erase(s: *Session, i: usize) !void {
     try Chain.release(s, i);
+    Groups.disband(s, i);
     Timeline.seal(s);
     var x = s.strips.orderedRemove(i);
     for (x.clips) |c| if (c) |y| s.discard(y);
@@ -670,7 +698,8 @@ pub fn removeStrip(s: *Session, i: usize) !void {
     s.balance();
     try s.engine.publish(&s.patch);
 }
-/// Puts a track where another one is. Returns stay behind the tracks.
+/// Puts a track where another one is. Returns stay behind the tracks. Whoever has
+/// groups asks `Groups.move`.
 pub fn moveStrip(s: *Session, from: usize, to: usize) void {
     if ((s.strips.items[from].sort() == .back) != (s.strips.items[to].sort() == .back)) return;
     const x = s.strips.orderedRemove(from);
@@ -679,18 +708,23 @@ pub fn moveStrip(s: *Session, from: usize, to: usize) void {
 }
 /// Solo silences every track that has none. Returns stay, for what is sent to
 /// them comes from the others. So do the tracks that one with solo goes through,
-/// and those that go through it.
+/// and those that go through it. Whoever leads others has its solo and its mute for
+/// all of them, so that a mute group sends nothing to the returns either.
 pub fn balance(s: *Session) void {
     var solo: u32 = 0;
-    for (s.strips.items, 0..) |*x, i| if (x.channel.get(3) == 1) {
-        solo |= Chain.bit(i);
-    };
+    var mute: u32 = 0;
+    for (s.strips.items, 0..) |*x, i| {
+        const who = if (Groups.over(s, i)) |k| s.strips.items[k].channel else x.channel;
+        if (x.channel.get(3) == 1 or who.get(3) == 1) solo |= Chain.bit(i);
+        if (who != x.channel and who.get(2) == 1) mute |= Chain.bit(i);
+    }
     var heard = solo;
     if (solo != 0) for (0..s.strips.items.len) |i| {
         const way = s.path(i);
         if (solo & Chain.bit(i) != 0) heard |= way else if (way & solo != 0) heard |= Chain.bit(i);
     };
-    for (s.strips.items, 0..) |*x, i| x.channel.set(4, @intFromBool(solo != 0 and x.sort() != .back and heard & Chain.bit(i) == 0));
+    if (solo == 0) heard = ~mute else heard &= ~mute;
+    for (s.strips.items, 0..) |*x, i| x.channel.set(4, @intFromBool(x.sort() != .back and heard & Chain.bit(i) == 0));
 }
 /// What it says at the head of a track.
 pub fn title(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
@@ -703,8 +737,12 @@ pub fn title(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
 pub fn called(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
     const x = &s.strips.items[i];
     if (x.name.len > 0) return std.fmt.bufPrint(buf, "{s}", .{x.name.text()}) catch "";
-    if (x.sort() == .back) return std.fmt.bufPrint(buf, "{c} Return", .{'A' + x.send}) catch "";
-    if (x.sort() == .audio) return "Audio";
+    switch (x.sort()) {
+        .back => return std.fmt.bufPrint(buf, "{c} Return", .{'A' + x.send}) catch "",
+        .group => return "Group",
+        .audio => return "Audio",
+        .midi => {},
+    }
     var room: [longest]u32 = undefined;
     const all = s.instrument(i, &room);
     // A synthesizer keeps its name for as long as all of it is there.
@@ -902,6 +940,7 @@ pub fn blankSlot(s: *Session, i: usize) !*Slot {
         .midi => {},
         .audio => return error.NeedsSound,
         .back => return error.NoClips,
+        .group => return error.NoGroupClips,
     }
     const c = try s.engine.alloc.create(Slot);
     s.last_clip += 1;
@@ -1012,7 +1051,16 @@ pub fn putClip(s: *Session, spot: Spot, from: *const Slot) !void {
 }
 pub fn fits(s: *const Session, strip_: usize, c: *const Slot) !void {
     const sort = s.strips.items[strip_].sort();
-    if (sort != @as(Kind, if (c.body == .notes) .midi else .audio)) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
+    if (sort != @as(Kind, if (c.body == .notes) .midi else .audio)) return needs(sort);
+}
+/// Why a clip of another sort cannot be on a track.
+fn needs(sort: Kind) error{ NeedsMidi, NeedsAudio, NoClips, NoGroupClips } {
+    return switch (sort) {
+        .midi => error.NeedsMidi,
+        .audio => error.NeedsAudio,
+        .back => error.NoClips,
+        .group => error.NoGroupClips,
+    };
 }
 fn lay(s: *Session, spot: Spot, c: *Slot) void {
     const place = &s.strips.items[spot.strip].clips[spot.scene];
@@ -1186,7 +1234,7 @@ pub fn moveClip(s: *Session, from: Spot, to: Spot) !void {
     if (s.at(to) != null) return;
     if (c.recording()) return error.Recording;
     const sort = s.strips.items[to.strip].sort();
-    if (s.strips.items[from.strip].sort() != sort) return if (sort == .midi) error.NeedsMidi else if (sort == .audio) error.NeedsAudio else error.NoClips;
+    if (s.strips.items[from.strip].sort() != sort) return needs(sort);
     const plays = s.strips.items[from.strip].launched == from.scene;
     if (from.strip != to.strip) {
         if (Recorder.runOf(s, c.id()) != null) Recorder.end(s, from);
@@ -1212,11 +1260,12 @@ pub fn launch(s: *Session, spot: Spot) void {
 }
 /// A click at the left of a place. Its clip starts, and one that is recorded
 /// ends with the bar. An armed track records into an empty place, any other
-/// falls silent.
+/// falls silent. Whoever leads others does it for all of them.
 pub fn press(s: *Session, spot: Spot) !void {
-    const x = &s.strips.items[spot.strip];
-    const c = s.at(spot) orelse return if (x.armed) Recorder.start(s, spot) else s.stop(spot.strip);
-    if (c.recording() or Recorder.runOf(s, c.id()) != null) Recorder.end(s, spot) else s.launch(spot);
+    if (s.at(spot)) |c| {
+        if (c.recording() or Recorder.runOf(s, c.id()) != null) return Recorder.end(s, spot);
+    } else if (s.strips.items[spot.strip].armed) return Recorder.start(s, spot);
+    Groups.launch(s, spot);
 }
 /// The timeline does not come back by itself.
 pub fn stop(s: *Session, i: usize) void {

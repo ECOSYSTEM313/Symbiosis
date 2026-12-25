@@ -44,7 +44,7 @@ pub fn place(ui: *Ui, s: *const Session) void {
     if (i < s.strips.items.len) switch (s.strips.items[i].sort()) {
         .midi => put(ui, s.strips.items[i].module.id, .part, &x, panel.ears_w + 16),
         .audio => put(ui, s.strips.items[i].module.id, .part, &x, 116),
-        .back => {},
+        .back, .group => {},
     };
     for (s.devices(i, &room)) |id| put(ui, id, .device, &x, width(s.patch.find(id).?, true));
     const made = s.instrument(i, &room);

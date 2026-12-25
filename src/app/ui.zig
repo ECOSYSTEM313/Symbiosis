@@ -1387,6 +1387,7 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
             if (c.strip >= s.strips.items.len) return error.NoClips;
             switch (s.strips.items[c.strip].sort()) {
                 .back => return error.NoClips,
+                .group => return error.NoGroupClips,
                 .audio => {
                     if (s.time.front) return ui.receive(s, paths, .{ .lane = .{ .strip = c.strip, .tick = ui.timeline.range.from } });
                     const clips = &s.strips.items[c.strip].clips;
