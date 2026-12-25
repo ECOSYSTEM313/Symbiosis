@@ -22,12 +22,12 @@ comptime {
 }
 const Lanes = [w.lanes]f32;
 
-pub const Kind = enum { model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, ladder, moog904, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, korg35, rc_envelope, cem3310, moog911, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod };
+pub const Kind = enum { model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, rc_envelope, cem3310, moog911, swoop, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod };
 pub const count = std.enums.values(Kind).len;
 /// Oscillators and filters, which are worth skipping when nobody listens. Those
 /// that only hand something on do so for the sake of what is in front of them.
 pub fn heavy(kind: Kind) bool {
-    return oscillates(kind) or filters(kind) or kind == .poly_mod or kind == .vector_mixer;
+    return oscillates(kind) or filters(kind) or kind == .poly_mod or kind == .vector_mixer or kind == .ring_mod;
 }
 pub fn oscillates(kind: Kind) bool {
     return switch (kind) {
@@ -37,7 +37,7 @@ pub fn oscillates(kind: Kind) bool {
 }
 pub fn filters(kind: Kind) bool {
     return switch (kind) {
-        .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .ir3109, .diode_ladder, .korg35 => true,
+        .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ir3109, .diode_ladder, .korg35 => true,
         else => false,
     };
 }
@@ -86,6 +86,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
         .ssm2040 = .{ .name = "SSM2040 VCF", .what = "First Prophet-5", .words = "sequential solid state music rossum e-mu filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{cell_modes} ++ cutoff ++ cell_ends) },
         .cem3320 = .{ .name = "CEM3320 VCF", .what = "Later Prophet-5", .words = "sequential curtis pro-one oberheim ob-xa filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{cell_modes} ++ cutoff ++ cell_ends) },
         .sem_vcf = .{ .name = "SEM VCF", .what = "Low, notch, high", .words = "oberheim ob-6 state variable expander filter", .in = &(filter_in ++ [_]Port{cv("Morph")}), .out = &.{ audio("Out"), audio("Low"), audio("Band"), audio("High") }, .params = &(cutoff ++ [_]Param{ knob("MORPH", 0), knob("BAND", 0), knob("AGE", 25) }) },
+        .pole_vcf = .{ .name = "Pole-mix VCF", .what = "Fifteen shapes", .words = "oberheim xpander matrix-12 multimode highpass bandpass notch phase allpass filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{choice("MODE", &cells.shape_names, 3)} ++ cutoff ++ cell_ends) },
         .cem3310 = Prophet.Adsr.about,
         .moog904 = Moog.Coupler.about,
         .moog911 = Moog.Contour.about,
@@ -101,6 +102,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
         .ladder = .{ .name = "Ladder VCF", .what = "Minimoog", .words = "moog voyager transistor filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &(cutoff ++ rungs) },
         .korg35 = .{ .name = "MS VCF", .words = "korg ms-20 sallen filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{ choice("MODE", &.{ "Low pass", "High pass" }, 0), choice("CIRCUIT", &.{ "Korg-35", "OTA" }, 0) } ++ cutoff) },
         .rc_envelope = .{ .name = "RC envelope", .words = "adsr roland", .in = &.{ cv("Gate"), cv("Velo") }, .out = &.{ cv("Env"), cv("Inverse") }, .params = &.{ curved("ATTACK", 1, 10000, 3), curved("DECAY", 1, 10000, 400), knob("SUSTAIN", 50), curved("RELEASE", 1, 10000, 250), knob("VELO", 0) } },
+        .swoop = .{ .name = "Swoop envelope", .what = "Yamaha CS filter", .words = "yamaha cs-80 gx-1 initial attack level dip peak", .in = &.{ cv("Gate"), cv("Velo") }, .out = &.{cv("Env")}, .params = &.{ curved("ATTACK", 1, 20000, 40), curved("DECAY", 1, 20000, 900), curved("RELEASE", 1, 20000, 700), knob("DIP", 30), knob("PEAK", 60), knob("VELO", 30) } },
         .ba662 = .{ .name = "BA662 VCA", .words = "roland amplifier", .in = &.{ audio("In"), cv("CV"), cv("Velo") }, .out = &.{audio("Out")}, .params = &.{ range("LEVEL", 0, 400, 100), knob("CV AMT", 100), knob("VELO", 60), range("DRIVE DB", -24, 24, 0) } },
         .noise = .{ .name = "Noise + S&H", .words = "random sample and hold", .in = &.{ audio("In"), cv("Clock") }, .out = &.{ audio("White"), audio("Pink"), cv("Held") }, .params = &.{ .{ .name = "RATE HZ", .min = 5, .max = 5000, .initial = 500, .log = true, .digits = 2 }, knob("SLEW", 0) } },
         .ring_mod = .{ .name = "Ring mod", .words = "multiply", .in = &.{ audio("X"), audio("Y") }, .out = &.{audio("Out")}, .params = &.{ range("DRIVE DB", -24, 24, 0), knob("LEAK", 5) } },
@@ -141,6 +143,7 @@ const State = union(enum) {
     ssm: Filter(cells.Ssm2040),
     cem: Filter(cells.Cem3320),
     sem: Filter(cells.Sem),
+    poles: Filter(cells.Poles),
     coupler: Moog.Coupler,
     adsr: Prophet.Adsr,
     contour: Moog.Contour,
@@ -150,6 +153,7 @@ const State = union(enum) {
     path: Prophet.Path,
     chip: Prophet.Chip,
     envelope: struct { circuit: small.Envelope = .{}, setup: small.Envelope.Setup = undefined },
+    swoop: struct { circuit: small.Swoop = .{}, setup: small.Swoop.Setup = undefined },
     amp: [4]Glide,
     noise: small.Noise,
     ring: [2]Glide,
@@ -179,6 +183,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, seed: u32) !*Vintage {
         .ssm2040 => .{ .ssm = .{ .own = chances(6, seed) } },
         .cem3320 => .{ .cem = .{ .own = chances(6, seed) } },
         .sem_vcf => .{ .sem = .{ .own = chances(6, seed) } },
+        .pole_vcf => .{ .poles = .{ .own = chances(6, seed) } },
         .cem3310 => .{ .adsr = .{ .own = chances(3, seed) } },
         .moog911 => .{ .contour = .{ .own = chances(3, seed) } },
         .cem3360 => .{ .vca = .{} },
@@ -190,6 +195,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, seed: u32) !*Vintage {
             break :blk .{ .chip = .{ .circuit = .init(seed *% 8), .own = chances(2, seed) } };
         },
         .rc_envelope => .{ .envelope = .{} },
+        .swoop => .{ .swoop = .{} },
         .ba662 => .{ .amp = @splat(.{}) },
         .noise => .{ .noise = .{ .random = .init(seed) } },
         .ring_mod => .{ .ring = @splat(.{}) },
@@ -260,7 +266,7 @@ pub fn process(x: *Vintage, m: *Module, in: *const Module.Inputs, ctx: *const si
     }
     switch (x.state) {
         .waves => |*o| x.oscillate(o, m, in, from, to),
-        inline .stages, .diodes, .ladder, .sallen, .ssm, .cem, .sem => |*f| {
+        inline .stages, .diodes, .ladder, .sallen, .ssm, .cem, .sem, .poles => |*f| {
             if (from == 0) {
                 m.start = if (std.math.isNan(before)) s[knobs(x.kind)] else before;
                 m.slope = (s[knobs(x.kind)] - m.start) / @as(f32, @floatFromInt(ctx.frames));
@@ -276,6 +282,14 @@ pub fn process(x: *Vintage, m: *Module, in: *const Module.Inputs, ctx: *const si
                 const touch = if (in.count[1] == 0) all(1) else all(1 - s[4] / 100) + first(in, 1, i) * all(s[4] / 100);
                 give(m, 0, in.voices, i, y * touch, y);
                 give(m, 1, in.voices, i, all(1) - y * touch, y);
+            }
+        },
+        .swoop => |*e| {
+            if (moved) e.setup = small.Swoop.setup(@exp2(s[0]) / 1000, @exp2(s[1]) / 1000, @exp2(s[2]) / 1000, s[3] / 100, s[4] / 100, m.rate);
+            for (from..to) |i| {
+                const y = e.circuit.tick(&e.setup, first(in, 0, i) >= all(0.5));
+                const touch = if (in.count[1] == 0) all(1) else all(1 - s[5] / 100) + first(in, 1, i) * all(s[5] / 100);
+                give(m, 0, in.voices, i, y * touch, y * touch);
             }
         },
         .amp => |*g| for (from..to) |i| {
@@ -336,7 +350,7 @@ pub fn closes(x: *const Vintage, m: *const Module) bool {
 /// Where the setting of a filter's cutoff is. The others follow it.
 fn knobs(kind: Kind) usize {
     return switch (kind) {
-        .ir3109, .ssm2040, .cem3320 => 1,
+        .ir3109, .ssm2040, .cem3320, .pole_vcf => 1,
         .korg35 => 2,
         else => 0,
     };
@@ -515,7 +529,7 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
 
 fn filter(x: *const Vintage, f: anytype, m: *Module, in: *const Module.Inputs, from: usize, to: usize) void {
     const Core = @TypeOf(f.banks[0].core);
-    const chip = Core == cells.Ssm2040 or Core == cells.Cem3320;
+    const chip = Core == cells.Ssm2040 or Core == cells.Cem3320 or Core == cells.Poles;
     const sem = Core == cells.Sem;
     const ladder = Core == vcf.Ladder;
     const s = m.smooth;
@@ -532,7 +546,7 @@ fn filter(x: *const Vintage, f: anytype, m: *Module, in: *const Module.Inputs, f
         vcf.Ladder => 0.3,
         vcf.Diodes => 0.35,
         vcf.Sallen => if (late) Core.late_reference else Core.early_reference,
-        cells.Ssm2040, cells.Cem3320, cells.Sem => Core.full,
+        cells.Ssm2040, cells.Cem3320, cells.Sem, cells.Poles => Core.full,
         else => @compileError("no such filter"),
     };
     // Where diodes hold the sound, it does not get louder with the drive.

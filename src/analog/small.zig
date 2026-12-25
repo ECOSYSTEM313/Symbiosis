@@ -53,6 +53,54 @@ pub const Envelope = struct {
     }
 };
 
+/// The envelope of a filter in Yamaha's CS-80, which swoops. It waits below
+/// where the filter is set, by `dip`, rises past it to `peak` above it, comes
+/// back to where the filter is set and stays there, and once the key is up goes
+/// down again to where it waited. Nothing of it is taken from a schematic: the
+/// curves are those of a capacitor, as in the other envelopes here.
+pub const Swoop = struct {
+    voltage: V = @splat(0),
+    /// Where the waiting began, which is only known once the knob is.
+    begun: Flags = @splat(false),
+    attacking: Flags = @splat(false),
+    open: Flags = @splat(false),
+    pub const Setup = struct { attack: f64, decay: f64, release: f64, dip: f32, peak: f32 };
+    pub fn tick(e: *Swoop, s: *const Setup, gate: Flags) V {
+        const f = struct {
+            fn f(x: f64) V {
+                return @splat(@floatCast(x));
+            }
+        }.f;
+        const low: V = @splat(-s.dip);
+        const high: V = @splat(s.peak);
+        e.voltage = @select(f32, e.begun, e.voltage, low);
+        e.begun = @splat(true);
+        e.attacking = @select(bool, gate, e.attacking | (gate & !e.open), @as(Flags, @splat(false)));
+        e.open = gate;
+        const v = e.voltage;
+        // As any capacitor, it heads past where the attack ends.
+        const aim = low + (high - low) * f(1.745);
+        const up = @min(high, aim + (v - aim) * f(s.attack));
+        const down = v * f(s.decay);
+        const away = low + (v - low) * f(s.release);
+        const held = @select(f32, e.attacking, up, down);
+        e.voltage = @select(f32, gate, held, @select(f32, @abs(away - low) > all(1e-5), away, low));
+        e.attacking = e.attacking & (e.voltage < high - all(1e-6));
+        return e.voltage;
+    }
+    /// Times in seconds, as those of the other envelopes.
+    pub fn setup(attack: f64, decay: f64, release: f64, dip: f32, peak: f32, rate: f64) Setup {
+        const stays = @import("math.zig").remains;
+        return .{
+            .attack = stays(1 / rate, attack / @log(1.745 / 0.745)),
+            .decay = stays(1 / rate, decay / 2.13),
+            .release = stays(1 / rate, release / 2.13),
+            .dip = dip,
+            .peak = peak,
+        };
+    }
+};
+
 /// White noise, the same with less treble, and a voltage that is taken now and
 /// then and held.
 pub const Noise = struct {

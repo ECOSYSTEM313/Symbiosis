@@ -8,6 +8,7 @@ pub const ba662 = @import("ba662.zig");
 pub const circuits = @import("circuits.zig");
 pub const Half = @import("decimate.zig").Half;
 pub const Sh101 = @import("sh101.zig");
+pub const Divider = @import("divider.zig");
 /// The parts of a modular synthesizer, for many voices.
 pub const wide = @import("wide.zig");
 pub const Vco = @import("vco.zig");
@@ -22,4 +23,5 @@ test {
     _ = @import("cells_tests.zig");
     _ = @import("prophet_tests.zig");
     _ = @import("moog_tests.zig");
+    _ = @import("divider_tests.zig");
 }

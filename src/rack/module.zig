@@ -13,6 +13,7 @@ const fx = @import("fx");
 const midi = @import("midi");
 const Drum = @import("drum.zig");
 const Sh101 = @import("sh101.zig");
+const Reef = @import("reef.zig");
 const Vintage = @import("vintage.zig");
 pub const Plugin = @import("plugin.zig");
 pub const Protein = @import("protein.zig");
@@ -21,7 +22,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -125,7 +126,7 @@ const protein_params = blk: {
 const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .in = &.{}, .out = &.{}, .params = &.{} }, .{
     .track = .{ .name = "MIDI track", .in = &.{}, .out = &.{ notes("All"), notes("Melody"), notes("Bass"), notes("Chords"), notes("Drums"), cv("Phase") }, .params = &.{} },
     .tape = .{ .name = "Audio track", .in = &.{audio("In")}, .out = &.{ audio("Out"), cv("Phase") }, .params = &.{choice("MONITOR", &.{ "Off", "On", "Auto" }, 1)} },
-    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press"), cv("Spread") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2), range("UNISON", 1, sig.voices, 1), range("DETUNE", 0, 100, 15), choice("GLIDE BY", &.{ "Time", "Rate" }, 0) } },
+    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press"), cv("Spread") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2), range("UNISON", 1, sig.voices, 1), range("DETUNE", 0, 100, 15), choice("GLIDE BY", &.{ "Time", "Rate" }, 0), choice("CARDS", &.{ "Rested", "In turn", "Lowest", "Random", "Same key" }, 0), choice("KEEP", &.{ "Last", "Low", "High", "First" }, 0) } },
     .analog = oscillator("Analog osc", "Shape", &.{
         choice("MODEL", &.{ "Native", "Moog", "Roland", "Oberheim", "Sequential" }, 0), range("SHAPE", 0, 500, 100), range("WIDTH", 5, 95, 50), knob("DETUNE", 12), range("UNISON", 1, synth.Analog.copies, 2), knob("SPREAD", 50), knob("RING", 0), knob("FOLD", 0),
     }),
@@ -227,6 +228,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
     .input = .{ .name = "Audio in", .in = &.{}, .out = &.{ audio("1/2"), audio("1"), audio("2"), audio("3/4"), audio("3"), audio("4") }, .params = &.{range("GAIN DB", -36, 36, 0)} },
     .delay = .{ .name = "Delay", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{range("TIME MS", 1, 1000, 330)} },
     .grain = .{ .name = "Grain", .what = "Granular synth", .words = "sample cloud", .in = &.{ notes("Notes"), cv("Position") }, .out = &.{audio("Out")}, .params = &grain_params },
+    .reef = .{ .name = "Coral Reef", .what = "Every key its own", .words = "korg ps-3100 ps-3200 ps-3300 divide down divider organ string machine fully polyphonic resonator", .in = &.{ notes("Notes"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &Reef.params },
     .sh101 = .{ .name = "SH-101", .what = "One-voice synth", .words = "analog mono bass roland", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
     // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
     .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &.{ audio("Out"), audio("Send A"), audio("Send B"), audio("Send C"), audio("Send D") }, .params = &.{ range("LEVEL", 0, 125, 100), range("PAN", -100, 100, 0), choice("MUTE", &.{ "Off", "On" }, 0), choice("SOLO", &.{ "Off", "On" }, 0), .{ .name = "CUT", .max = 1, .initial = 0, .hidden = true }, knob("SEND A", 0), knob("SEND B", 0), knob("SEND C", 0), knob("SEND D", 0) } },
@@ -326,7 +328,7 @@ pub fn inserts(kind: Kind) bool {
 }
 /// Plays notes by itself, so it can stand between the two.
 pub fn instrument(kind: Kind) bool {
-    return kind == .grain or kind == .sh101 or kind == .drums or synthOf(kind) != null;
+    return kind == .grain or kind == .sh101 or kind == .reef or kind == .drums or synthOf(kind) != null;
 }
 /// The same as `inserts` for a module that exists: a plugin says what it is once it is loaded.
 pub fn effect(m: *const Module) bool {
@@ -497,6 +499,7 @@ const State = union(enum) {
     delay: Delay,
     grain: *Grain,
     sh101: *Sh101,
+    reef: *Reef,
     vintage: *Vintage,
     channel: [2 + sends]Glide,
     out: Glide,
@@ -674,6 +677,11 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             const x = try alloc.create(Sh101);
             x.* = .init(rate, id);
             break :blk .{ .sh101 = x };
+        },
+        .reef => blk: {
+            const x = try alloc.create(Reef);
+            x.* = .init(rate, id);
+            break :blk .{ .reef = x };
         },
         .channel => .{ .channel = @splat(.{}) },
         .out => .{ .out = .{} },
@@ -896,6 +904,8 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             const glide = m.heard(1) / 1000;
             // By rate, the time is for one octave.
             const even = m.nearest(6) == 1 and glide > 0;
+            v.cards = m.pick(Voices.Cards, 7);
+            v.keep = m.pick(Voices.Keep, 8);
             v.process(&.{
                 .used = @intCast(m.nearest(0)),
                 .glide = if (glide == 0) 1 else if (even) 1 / (glide * m.rate) else 1 - @exp(-3 / (glide * m.rate)),
@@ -983,6 +993,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             m.out[0].audio.data[0][i] = if (m.offline) x else @max(both(-1), @min(both(1), x));
         },
         .sh101 => |x| x.process(m, in, ctx, from, to),
+        .reef => |x| x.process(m, in, ctx, from, to),
         .vintage => |x| x.process(m, in, ctx, from, to),
         .drums => |k| k.process(m, in, from, to),
         .drum => |d| d.process(m, in, from, to),

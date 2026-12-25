@@ -108,7 +108,7 @@ test "a module sounds the same frame by frame, as in a loop, and in whole blocks
 }
 
 test "the voices of a circuit keep to themselves, and rest when nobody hears them" {
-    for ([_]Module.Kind{ .ir3109, .diode_ladder, .ladder, .moog904, .korg35, .ssm2040, .cem3320, .sem_vcf, .ba662, .cem3360, .ring_mod, .vector_mixer }) |kind| {
+    for ([_]Module.Kind{ .ir3109, .diode_ladder, .ladder, .moog904, .korg35, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ba662, .cem3360, .ring_mod, .vector_mixer }) |kind| {
         errdefer std.debug.print("{t}\n", .{kind});
         const alone = try Bench.init(kind);
         defer alone.deinit();
@@ -162,7 +162,7 @@ test "the voices of a circuit keep to themselves, and rest when nobody hears the
 }
 
 test "filters of old synthesizers follow the cutoff and its jacks by octaves" {
-    for ([_]Module.Kind{ .ir3109, .ladder, .moog904, .korg35, .ssm2040, .cem3320, .sem_vcf }) |kind| {
+    for ([_]Module.Kind{ .ir3109, .ladder, .moog904, .korg35, .ssm2040, .cem3320, .sem_vcf, .pole_vcf }) |kind| {
         errdefer std.debug.print("{t}\n", .{kind});
         // How much of a tone of 2 kHz is left, with the filter opened three
         // octaves above 250 Hz by its knob, its CV, or a key.
@@ -191,6 +191,43 @@ test "filters of old synthesizers follow the cutoff and its jacks by octaves" {
         for (left[1..3]) |x| try std.testing.expectApproxEqRel(left[0], x, 0.01);
         try expect(left[3] < left[0] / 30);
     }
+}
+
+test "the swoop envelope waits below, shoots past, settles where the filter is, and goes back" {
+    const b = try Bench.init(.swoop);
+    defer b.deinit();
+    const gate = b.plug("Gate", 2);
+    b.set("ATTACK", 100);
+    b.set("DECAY", 200);
+    b.set("RELEASE", 200);
+    b.set("DIP", 40);
+    b.set("PEAK", 70);
+    const out = struct {
+        fn last(x: Bench, voice: usize) f32 {
+            return x.m.out[0].cv.data[voice][63];
+        }
+    };
+    b.run(2);
+    try std.testing.expectApproxEqAbs(-0.4, out.last(b, 0), 1e-4);
+    // One key: the other voice keeps waiting.
+    b.hand.hold(gate, 0, 1);
+    var high: f32 = -1;
+    var reached: usize = 0;
+    // 100 ms are 75 blocks of 64 frames.
+    for (0..600) |n| {
+        b.run(2);
+        for (b.m.out[0].cv.data[0]) |y| if (y > high) {
+            high = y;
+            reached = n;
+        };
+    }
+    try std.testing.expectApproxEqAbs(0.7, high, 1e-3);
+    try expect(reached > 70 and reached < 80);
+    try std.testing.expectApproxEqAbs(0, out.last(b, 0), 0.01);
+    try std.testing.expectApproxEqAbs(-0.4, out.last(b, 1), 1e-4);
+    b.hand.hold(gate, 0, 0);
+    for (0..600) |_| b.run(2);
+    try std.testing.expectApproxEqAbs(-0.4, out.last(b, 0), 1e-3);
 }
 
 test "with LEGATO a voice slides between keys that overlap, and otherwise starts afresh" {
@@ -273,6 +310,42 @@ test "the synthesizers with names do all of that as well" {
         try playsAndRests(.{ .ready = x });
     }
 }
+test "the wheel brings Condor's ring modulator in, and pressing a held key opens it" {
+    const Run = struct {
+        /// How loud it is, and how much of that is in quick changes.
+        fn f(move: ?sig.Move, out: []Pair) !f32 {
+            const s = try Session.create(alloc, 48000);
+            defer s.destroy();
+            _ = try s.load(0, .{ .ready = .condor }, null);
+            if (move) |m| _ = s.engine.inbox.push(.{ .time = 0, .move = m });
+            _ = s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 57, .velocity = 100 });
+            s.engine.render(out);
+            var quick: f32 = 0;
+            var all: f32 = 0;
+            for (out[12001..], out[12000 .. out.len - 1]) |x, before| {
+                quick += (x[0] - before[0]) * (x[0] - before[0]);
+                all += x[0] * x[0];
+            }
+            return quick / all;
+        }
+    };
+    const n = 24000;
+    const heard = try alloc.alloc(Pair, 3 * n);
+    defer alloc.free(heard);
+    const plain = try Run.f(null, heard[0..n]);
+    const wheel = try Run.f(.{ .number = 1, .value = 1 }, heard[n..][0..n]);
+    const pressed = try Run.f(.{ .number = 128, .value = 1 }, heard[2 * n ..]);
+    var apart: f32 = 0;
+    var all: f32 = 0;
+    for (heard[0..n], heard[n..][0..n]) |a, b| {
+        apart += (a[0] - b[0]) * (a[0] - b[0]);
+        all += a[0] * a[0];
+    }
+    errdefer std.debug.print("{d} {d} {d}, apart {d}\n", .{ plain, wheel, pressed, apart / all });
+    try expect(apart > 0.05 * all);
+    try expect(pressed > 1.5 * plain);
+}
+
 fn voicesFrom(first: usize) !void {
     var i: usize = 0;
     for (std.enums.values(Module.Kind)) |kind| if (Module.oscillates(kind)) {

@@ -76,7 +76,7 @@ pub const Shelf = enum {
 pub fn shelfOf(kind: Module.Kind) ?Shelf {
     return switch (kind) {
         .track, .tape, .channel, .out, .plugin => null,
-        .sh101, .grain, .wolf16 => .instruments,
+        .sh101, .reef, .grain, .wolf16 => .instruments,
         .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest => .drums,
         .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid => .midi,
         .compressor, .gate, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility => .dynamics,
@@ -89,7 +89,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => .sources,
         .protein_osc, .protein_filter, .protein_effect, .protein_control => .proteins,
         .filter, .z1_filter => .filters,
-        .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .ir3109, .diode_ladder, .korg35, .rc_envelope, .cem3310, .moog911, .ba662, .cem3360, .poly_mod, .vector_mixer, .vector_path, .noise, .ring_mod => .vintage,
+        .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ir3109, .diode_ladder, .korg35, .rc_envelope, .cem3310, .moog911, .swoop, .ba662, .cem3360, .poly_mod, .vector_mixer, .vector_path, .noise, .ring_mod => .vintage,
         .adsr, .lfo => .control,
         .voices, .amp, .mix, .delay, .input => .tools,
     };

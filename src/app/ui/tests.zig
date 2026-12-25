@@ -226,8 +226,8 @@ test "the browser lists every module once, and everything has a name" {
     }
     try equal(std.enums.values(voice.Ready).len, whole.count());
     t.ui.browser.top = 0;
-    t.ui.draw(t.s);
-    // Folders close again.
+    // Folders close again. This one is below what fits on the screen.
+    while (std.meta.isError(t.spot(.{ .fold = .{ .shelf = .modules } })) and t.ui.browser.top < 20_000) t.ui.browser.top += Browser.line;
     try t.click(.{ .fold = .{ .shelf = .modules } });
     try t.gone(.{ .pick = .{ .item = .{ .kind = .adsr } } });
 }

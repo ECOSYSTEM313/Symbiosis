@@ -18,7 +18,16 @@ const Voice = struct {
     /// How hard its own key is held, on keyboards that know.
     press: f32 = 0,
     pressed: f32 = 0,
+    /// The key it played last, also after its end.
+    last: ?Id = null,
 };
+/// Which of the voice cards that have nothing to do takes a new note: the one
+/// that has rested longest, the next one around, the first one, any one, or the
+/// one that played this key before.
+pub const Cards = enum { rested, turn, lowest, random, same };
+/// Which keys keep a card when there are more keys than cards: those pressed
+/// last, the lowest, the highest, or those that were there first.
+pub const Keep = enum { last, low, high, first };
 /// One value for each lane.
 const Lanes = @Vector(midi.lanes, f32);
 const Wheel = struct {
@@ -46,11 +55,19 @@ now: u64 = 0,
 bend: Wheel = .{},
 modulation: Wheel = .{},
 pressure: Wheel = .{},
+cards: Cards = .rested,
+keep: Keep = .last,
+/// The card after the one that began last, where they take turns.
+next: usize = 0,
+/// Where the chance for a random card comes from.
+chance: u32 = 0x2545f491,
 
 pub fn clear(v: *Voices) void {
     v.count = 0;
+    v.next = 0;
     for (&v.list) |*x| {
         x.note = null;
+        x.last = null;
         x.press = 0;
     }
     for ([_]*Wheel{ &v.bend, &v.modulation, &v.pressure }) |w| w.goal = @splat(0);
@@ -73,6 +90,7 @@ fn start(v: *Voices, x: *Voice, k: Key, fresh: bool) void {
     v.now += 1;
     x.low = x.note != null and fresh;
     x.note = k.id;
+    x.last = k.id;
     x.target = (@as(f32, @floatFromInt(k.id.pitch)) - 60) / 12;
     x.velocity = k.velocity;
     x.since = v.now;
@@ -88,28 +106,98 @@ fn on(v: *Voices, used: usize, legato: bool, k: Key) void {
         v.down[v.count] = k;
         v.count += 1;
     }
-    // The same note again, else the voice that has been free longest, else the oldest.
-    var best = &v.list[0];
-    for (v.list[0..used]) |*x| {
-        if (x.note) |n| if (std.meta.eql(n, k.id)) return v.start(x, k, true);
-        if ((x.note == null) != (best.note == null)) {
-            if (x.note == null) best = x;
-        } else if (x.since < best.since) best = x;
+    // The same note again, else a free card, else one that gives way.
+    for (v.list[0..used]) |*x| if (x.note) |n| if (std.meta.eql(n, k.id)) return v.start(x, k, true);
+    const best = v.free(used, k.id) orelse v.taken(used, k.id) orelse return;
+    v.next = (best + 1) % used;
+    const x = &v.list[best];
+    v.start(x, k, !(legato and slides and used == 1));
+    if (legato and !slides) x.pitch = x.target;
+}
+/// The card without a note that the rule gives this one.
+fn free(v: *Voices, used: usize, id: Id) ?usize {
+    var open: [sig.voices]usize = undefined;
+    var many: usize = 0;
+    var rested: usize = 0;
+    for (v.list[0..used], 0..) |x, i| if (x.note == null) {
+        if (many == 0 or x.since < v.list[rested].since) rested = i;
+        open[many] = i;
+        many += 1;
+    };
+    if (many == 0) return null;
+    switch (v.cards) {
+        .rested => return rested,
+        .lowest => return open[0],
+        .turn => {
+            for (0..used) |n| {
+                const i = (v.next + n) % used;
+                if (v.list[i].note == null) return i;
+            }
+            unreachable;
+        },
+        .random => {
+            v.chance ^= v.chance << 13;
+            v.chance ^= v.chance >> 17;
+            v.chance ^= v.chance << 5;
+            return open[v.chance % many];
+        },
+        .same => {
+            for (open[0..many]) |i| if (v.list[i].last) |n| if (std.meta.eql(n, id)) return i;
+            return rested;
+        },
     }
-    v.start(best, k, !(legato and slides and used == 1));
-    if (legato and !slides) best.pitch = best.target;
+}
+/// The card that gives its note up for this one, or none, if the notes that
+/// sound all go before it.
+fn taken(v: *Voices, used: usize, id: Id) ?usize {
+    var best: usize = 0;
+    for (v.list[0..used], 0..) |x, i| {
+        const y = v.list[best];
+        const further = switch (v.keep) {
+            .last, .first => x.since < y.since,
+            .low => x.note.?.pitch > y.note.?.pitch,
+            .high => x.note.?.pitch < y.note.?.pitch,
+        };
+        if (further) best = i;
+    }
+    const held = v.list[best].note.?.pitch;
+    return switch (v.keep) {
+        .last => best,
+        .low => if (id.pitch < held) best else null,
+        .high => if (id.pitch > held) best else null,
+        .first => null,
+    };
+}
+/// Of the keys that are down without a card, the one whose turn it is.
+fn waiting(v: *const Voices, used: usize) ?Key {
+    var best: ?Key = null;
+    var i = v.count;
+    find: while (i > 0) {
+        i -= 1;
+        const k = v.down[i];
+        for (v.list[0..used]) |y| if (y.note) |n| if (std.meta.eql(n, k.id)) continue :find;
+        const b = best orelse {
+            best = k;
+            continue;
+        };
+        // They are looked at from the newest to the oldest.
+        const better = switch (v.keep) {
+            .last => false,
+            .low => k.id.pitch < b.id.pitch,
+            .high => k.id.pitch > b.id.pitch,
+            .first => true,
+        };
+        if (better) best = k;
+    }
+    return best;
 }
 fn off(v: *Voices, used: usize, id: Id) void {
     v.forget(id);
     for (v.list[0..used]) |*x| {
         if (x.note == null or !std.meta.eql(x.note.?, id)) continue;
-        // A key that is still down and lost its voice gets this one.
-        var i = v.count;
-        find: while (i > 0) {
-            i -= 1;
-            for (v.list[0..used]) |*y| if (y.note) |n| if (std.meta.eql(n, v.down[i].id)) continue :find;
-            return v.start(x, v.down[i], false);
-        }
+        // A key that is still down without a card gets this one.
+        x.note = null;
+        if (v.waiting(used)) |k| return v.start(x, k, false);
         v.now += 1;
         x.since = v.now;
         x.note = null;

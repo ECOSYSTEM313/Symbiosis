@@ -62,13 +62,49 @@ pub const Ssm2040 = Cells(struct {
     /// Its fifth amplifier sees a seventeenth of the output.
     pub const limit = 17 * 2 * 0.02585;
     pub const full = 0.5;
-});
+}, false);
 
-/// Doug Curtis' CEM3320, which came with the third Prophet-5. One is 5.7 volts
-/// here: what the current that flows at rest makes at 91 kilohms. A cell gives
-/// this current minus what comes in, and that cannot get below nothing. So it
-/// is a straight line up to there, where the voltage cannot rise any faster.
-pub const Cem3320 = Cells(struct {
+/// Doug Curtis' CEM3320, which came with the third Prophet-5.
+pub const Cem3320 = Cells(Curtis, false);
+/// The filter of Oberheim's Xpander and Matrix-12: four cells in a row, and an
+/// amplifier that adds up some of what stands before and behind each of them.
+/// Their resonance comes from behind the last cell, whatever is taken out. The
+/// cells here are Curtis' ones, and the parts of each shape are the ideal ones,
+/// not those of the resistors in the instrument.
+pub const Poles = Cells(Curtis, true);
+
+/// How much of what goes into the first cell, and of what comes out of each, is
+/// in the sum. With one cell as L, a shape is that polynomial of L: 1 - L is a
+/// highpass, and 1 - 2L turns the phase without changing the level.
+pub const Shape = struct { name: []const u8, mix: [5]f32 };
+pub const shapes = [_]Shape{
+    .{ .name = "LP 6", .mix = .{ 0, 1, 0, 0, 0 } },
+    .{ .name = "LP 12", .mix = .{ 0, 0, 1, 0, 0 } },
+    .{ .name = "LP 18", .mix = .{ 0, 0, 0, 1, 0 } },
+    .{ .name = "LP 24", .mix = .{ 0, 0, 0, 0, 1 } },
+    .{ .name = "HP 6", .mix = .{ 1, -1, 0, 0, 0 } },
+    .{ .name = "HP 12", .mix = .{ 1, -2, 1, 0, 0 } },
+    .{ .name = "HP 18", .mix = .{ 1, -3, 3, -1, 0 } },
+    .{ .name = "BP 12", .mix = .{ 0, 1, -1, 0, 0 } },
+    .{ .name = "BP 24", .mix = .{ 0, 0, 1, -2, 1 } },
+    .{ .name = "HP12+LP6", .mix = .{ 0, 1, -2, 1, 0 } },
+    .{ .name = "HP18+LP6", .mix = .{ 0, 1, -3, 3, -1 } },
+    .{ .name = "Notch", .mix = .{ 1, -2, 2, 0, 0 } },
+    .{ .name = "Phase", .mix = .{ 1, -6, 12, -8, 0 } },
+    .{ .name = "Notch+LP6", .mix = .{ 0, 1, -2, 2, 0 } },
+    .{ .name = "Phase+LP6", .mix = .{ 0, 1, -6, 12, -8 } },
+};
+pub const shape_names = blk: {
+    var names: [shapes.len][]const u8 = undefined;
+    for (&names, shapes) |*n, s| n.* = s.name;
+    break :blk names;
+};
+
+/// One is 5.7 volts here: what the current that flows at rest makes at 91
+/// kilohms. A cell gives this current minus what comes in, and that cannot get
+/// below nothing. So it is a straight line up to there, where the voltage cannot
+/// rise any faster.
+const Curtis = struct {
     const corner = Rest(1, 0.05);
     pub fn law(u: V) Law {
         const x = u + all(1);
@@ -87,9 +123,9 @@ pub const Cem3320 = Cells(struct {
     /// 51k onto 3.6k, over twice the thermal voltage.
     pub const limit = 0.1376;
     pub const full = 0.14;
-});
+};
 
-fn Cells(comptime Chip: type) type {
+fn Cells(comptime Chip: type, comptime summed: bool) type {
     return struct {
         s: vcf.Charges = .{},
         /// How far the four capacitors of each voice are from what is printed on
@@ -109,6 +145,7 @@ fn Cells(comptime Chip: type) type {
 
         /// The cutoff is where it whistles, in all of the modes.
         pub fn tick(f: *Self, x: V, g: V, c: *const vcf.Control) V {
+            if (summed) return f.sum(x, g, c.k, &shapes[c.mode].mix);
             const mode: Mode = @fromBackingInt(@intCast(c.mode));
             return switch (mode) {
                 .low24, .low18, .low12, .low6 => blk: {
@@ -131,6 +168,14 @@ fn Cells(comptime Chip: type) type {
                 // whistles 2.414 times as high as they begin, and sooner.
                 .high => f.run(@splat(.high), held(x), g * all(0.41421), c.k * all(3.3137 / 4.0)),
             };
+        }
+        fn sum(f: *Self, x: V, g: V, k: V, mix: *const [5]f32) V {
+            const end = f.run(@splat(.low), x, g, k);
+            // What went into the first cell, with the resonance in it. Every
+            // cell turns the sound over, so every other one is turned back.
+            const in = x - k * all(Chip.limit) * w.tanh((end - x * all(f.bass)) * all(1.0 / Chip.limit));
+            const y = &f.s.y;
+            return in * all(mix[0]) - y[0] * all(mix[1]) + y[1] * all(mix[2]) - y[2] * all(mix[3]) + y[3] * all(mix[4]);
         }
         /// What reaches the foot of a capacitor has been through an amplifier
         /// with the same ends.

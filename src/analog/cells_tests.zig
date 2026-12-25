@@ -46,6 +46,28 @@ test "both chips have the four equal poles of their data sheets, in every wiring
         }
     };
 }
+test "the sum of the taps makes each of its fifteen shapes, with resonance too" {
+    for ([_]f64{ 400, 5000 }) |cutoff| for ([_]f32{ 0, 3.4 }) |k| for (cells.shapes, 0..) |shape, mode| {
+        const got = try bench.response(cells.Poles, .{ .k = all(k), .mode = @intCast(mode), .rate = inner }, cutoff, bench.tones);
+        for (bench.tones, got) |hz, y| {
+            errdefer std.debug.print("{s}, {d} Hz of {d}, resonance {d}\n", .{ shape.name, hz, cutoff, k });
+            // One cell is 1 / (1 + s).
+            const one = Complex.init(0, bench.bent(hz, cutoff)).add(.init(1, 0));
+            var over = Complex.init(0, 0);
+            var four = Complex.init(1, 0);
+            var n: usize = 5;
+            while (n > 0) {
+                n -= 1;
+                over = over.add(four.mul(.init(shape.mix[n], 0)));
+                if (n > 0) four = four.mul(one);
+            }
+            const want = gain(over.div(four.add(.init(k, 0))));
+            // Where much of the taps takes each other away, single precision
+            // has less left.
+            if (@abs(want - y) > 5e-4) try near(db(want), db(y), 0.06);
+        }
+    };
+}
 test "both chips whistle at the cutoff, in every wiring" {
     inline for (.{ Ssm2040, Cem3320 }) |Core| for ([_]Mode{ .low24, .low12, .band, .high }) |mode| for ([_]bool{ false, true }) |whistles| {
         errdefer std.debug.print("{s} {t} {}\n", .{ @typeName(Core), mode, whistles });

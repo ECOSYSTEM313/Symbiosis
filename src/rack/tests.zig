@@ -499,6 +499,98 @@ test "voices hand each note a pitch, a gate and a velocity, and take the oldest 
     try equal(0, gate[0][15] + gate[1][15]);
 }
 
+/// Keys that go down and up, and after each of them what each card has: the
+/// pitch in semitones from middle C, or nothing.
+const Cards = struct {
+    const Voices = @import("voices.zig");
+    v: Voices = .{},
+    out: [6]sig.Signal = @splat(.silent(.cv)),
+    used: usize = 3,
+
+    fn play(c: *Cards, down: bool, pitch: u7) [3]?i32 {
+        var notes = sig.Notes{};
+        _ = notes.push(.{ .frame = 0, .on = down, .lane = 0, .pitch = pitch, .velocity = 100, .drum = false });
+        c.v.process(&.{ .used = c.used, .glide = 1, .legato = false }, &.{&notes}, &c.out, 4);
+        var got: [3]?i32 = @splat(null);
+        for (0..c.used) |i| if (c.out[1].cv.data[i][3] > 0) {
+            got[i] = @intFromFloat(@round(c.out[0].cv.data[i][3] * 12));
+        };
+        return got;
+    }
+    /// Three keys one after another, and then up again, the first one last.
+    fn begin(c: *Cards) void {
+        for ([_]u7{ 60, 62, 64 }) |k| _ = c.play(true, k);
+        for ([_]u7{ 62, 64, 60 }) |k| _ = c.play(false, k);
+    }
+};
+
+test "of the cards that rest, CARDS says which one takes the next note" {
+    const expectCards = std.testing.expectEqualDeep;
+    for ([_]struct { Cards.Voices.Cards, [3]?i32 }{
+        // The second card was let go first, so it has rested longest.
+        .{ .rested, .{ null, 7, null } },
+        // The three began in turn, so the first one is next again.
+        .{ .turn, .{ 7, null, null } },
+        .{ .lowest, .{ 7, null, null } },
+        // None of them played this key, so it goes to the one that rested longest.
+        .{ .same, .{ null, 7, null } },
+    }) |case| {
+        var c = Cards{ .v = .{ .cards = case[0] } };
+        c.begin();
+        try expectCards(case[1], c.play(true, 67));
+    }
+    var c = Cards{ .v = .{ .cards = .same } };
+    c.begin();
+    try expectCards([3]?i32{ null, null, 4 }, c.play(true, 64));
+    // In turn, one key that is played over and over walks around all of them.
+    c = .{ .v = .{ .cards = .turn } };
+    for (0..7) |n| {
+        const got = c.play(true, 60);
+        for (got, 0..) |x, i| try equal(i == n % 3, x != null);
+        _ = c.play(false, 60);
+    }
+    // By chance, every card gets its share, and the same song gets the same cards.
+    var shares: [3]u32 = @splat(0);
+    c = .{ .v = .{ .cards = .random } };
+    var again = Cards{ .v = .{ .cards = .random } };
+    for (0..300) |_| {
+        const got = c.play(true, 60);
+        try expectCards(got, again.play(true, 60));
+        for (got, &shares) |x, *n| n.* += @intFromBool(x != null);
+        _ = c.play(false, 60);
+        _ = again.play(false, 60);
+    }
+    for (shares) |n| try expect(n > 60);
+}
+
+test "when all cards are busy, KEEP says which keys go on sounding" {
+    const expectCards = std.testing.expectEqualDeep;
+    for ([_]struct { Cards.Voices.Keep, [3]?i32, [3]?i32, [3]?i32 }{
+        // What the three cards have after a low key and after a high one, on top
+        // of 0, 2 and 4, and then once the key that is on the third card is let go.
+        .{ .last, .{ -5, 2, 4 }, .{ -5, 7, 4 }, .{ -5, 7, 2 } },
+        .{ .low, .{ 0, 2, -5 }, .{ 0, 2, -5 }, .{ 0, 2, 4 } },
+        .{ .high, .{ 0, 2, 4 }, .{ 7, 2, 4 }, .{ 7, 2, 0 } },
+        .{ .first, .{ 0, 2, 4 }, .{ 0, 2, 4 }, .{ 0, 2, -5 } },
+    }) |case| {
+        var c = Cards{ .v = .{ .keep = case[0] } };
+        for ([_]u7{ 60, 62, 64 }) |k| _ = c.play(true, k);
+        try expectCards(case[1], c.play(true, 55));
+        const full = c.play(true, 67);
+        try expectCards(case[2], full);
+        const third = full[2].?;
+        try expectCards(case[3], c.play(false, @intCast(60 + third)));
+    }
+    // With one card this is the order of keys of an old synthesizer.
+    var mono = Cards{ .used = 1, .v = .{ .keep = .low } };
+    try equal(4, mono.play(true, 64)[0].?);
+    try equal(0, mono.play(true, 60)[0].?);
+    try equal(0, mono.play(true, 67)[0].?);
+    try equal(4, mono.play(false, 60)[0].?);
+    try equal(7, mono.play(false, 64)[0].?);
+    try equal(null, mono.play(false, 67)[0]);
+}
+
 test "an ADSR opens a filter and an amp, voice by voice" {
     var r = Rig.init(48000);
     defer r.deinit();
@@ -560,6 +652,37 @@ test "a loop of modules with voices keeps them apart, and forgets them with thei
     for (0..10) |_| r.engine.render(&buf);
     try equal(1, amp.out[0].count());
     try expect(energy(&buf) < 0.0001);
+}
+
+test "Coral Reef takes the keys itself, bends with the wheel and ends with its cable" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const track = try r.patch.add(.track);
+    const reef = try r.patch.add(.reef);
+    const out = try r.patch.add(.out);
+    try r.patch.connect(track, 0, reef, 0);
+    try r.patch.connect(reef, 0, out, 0);
+    try expect(reef.setNamed("RELEASE", 100));
+    try r.engine.publish(&r.patch);
+    var buf: [4800]Pair = undefined;
+    r.engine.render(&buf);
+    try equal(0, energy(&buf));
+    // Twelve keys at once are more than the eight voices of any other instrument.
+    for (0..12) |n| _ = r.engine.inbox.push(.{ .time = 0, .on = true, .pitch = @intCast(48 + n), .velocity = 100 });
+    r.engine.render(&buf);
+    r.engine.render(&buf);
+    const voice = &reef.state.reef.voice;
+    for (48..60) |k| try expect(voice.level[k] > 0.1);
+    try expect(energy(&buf) > 1);
+    // Out of the middle of the chord only one key goes.
+    _ = r.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 53 });
+    for (0..20) |_| r.engine.render(&buf);
+    try equal(0, voice.level[53]);
+    try expect(voice.level[52] > 0.1 and voice.level[54] > 0.1);
+    r.patch.disconnect(r.patch.cables.items[0]);
+    try r.engine.publish(&r.patch);
+    for (0..3) |_| r.engine.render(&buf);
+    try equal(0, energy(&buf));
 }
 
 test "pulling a notes cable out ends the notes that came through it" {

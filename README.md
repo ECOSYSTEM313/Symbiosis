@@ -332,10 +332,24 @@ The four buttons above the list say what the clips of a track do with the knobs,
 | Thunderhead | Brass and strings for up to eight notes, each with three oscillators and a ladder, after the Memorymoog |
 | Redwood | Wide pads. Two voices for each key, two transistor oscillators whose waves never stand still, and the filter of the SEM |
 | Four Winds | A vector synth: four wavetables at the corners of a square, and a path that every note walks between them |
+| Banyan | A matrix synth after the Xpander: two oscillators into a filter that can take [fifteen shapes](#vintage-circuits), and a second Poly-Mod that moves the width of a pulse with a slow envelope. Its voice cards take turns |
+| Condor | Two layers under each key, after the CS-80, each with a high pass before its low pass and an envelope that swoops. Pressing a key that is held opens it, and the wheel brings in the two oscillators multiplied |
+| Coral Reef | [An instrument with a voice for every key](#coral-reef), after the PS series of Korg |
 | Voices | Eighteen patches of single modules, one for each oscillator, for up to eight notes at a time |
 | Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
-The seven from Delphi to Four Winds and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything.
+The nine from Delphi to Condor and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
+
+### Coral Reef
+
+![Coral Reef in the rack](src/app/assets/reef.png)
+
+Twelve oscillators run at the top, one for each note of the scale, and below each of them a divider halves it for every octave. Behind every key stand an envelope and a filter of its own, so no key is ever taken away to serve another one: all the keys of a piano sound at once. The octaves of a note never beat against each other, and different notes do, as far as **DRIFT** says.
+
+- **WAVE** is a saw, a square, a pulse whose **WIDTH** the slow wave moves by **PWM**, or a triangle.
+- **TEMPER** tunes the twelve: in even steps, with pure thirds or pure fifths over C, in quarter-comma meantone, or as Werckmeister did. With all but the first, only C stays where it was.
+- **PEAKS** mixes in three narrow bands above **PEAK HZ**, which wander up and down by **SWEEP**, as the resonators of the PS-3300 do.
+- Pressing a key that is held opens its own filter, on keyboards that feel that. Three of them side by side, set apart in pitch and wave, make something like the three sections of a PS-3300.
 
 ### Drums
 
@@ -472,7 +486,7 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 | Module | What it does |
 | --- | --- |
 | Clips | The clip's notes and the keys you play, on one jack for each lane and one for all. On an audio track, its sound |
-| Voices | Turns notes into pitch, gate and velocity, for up to eight voices, and the wheels of a keyboard into **Mod** and **Press**. **UNISON** gives several voices to each key, **DETUNE** and **Spread** move them apart in pitch and place. Glides take the same time for every step, or longer for larger ones |
+| Voices | Turns notes into pitch, gate and velocity, for up to eight voices, and the wheels of a keyboard into **Mod** and **Press**. **UNISON** gives several voices to each key, **DETUNE** and **Spread** move them apart in pitch and place. Glides take the same time for every step, or longer for larger ones. **CARDS** and **KEEP** [share the keys among the voices](#instruments) |
 | Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
 | Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
 | Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
@@ -495,10 +509,12 @@ These follow what happens in the circuit instead of imitating its sound. The fil
 | Discrete VCO | Transistors in place of a chip, as in the Prophet-6 and the OB-6. **SHAPE** glides from the triangle over the saw to the pulse |
 | CEM3320 VCF | The filter of the later Prophet-5, the Pro-One and the OB-Xa |
 | SEM VCF | Oberheim's filter, as in the SEM and the OB-6. **MORPH** goes from low pass over notch to high pass, and each of them has a jack |
+| Pole-mix VCF | The filter of the Xpander and the Matrix-12: four Curtis cells, and a sum of what stands before and behind each of them. **MODE** takes 15 shapes: low passes, high passes and band passes, notches, filters that only turn the phase, and several of these with a low pass behind |
 | CEM3394 | A whole voice on a chip, as in the Six-Trak: an oscillator, a filter that the oscillator can shake, and an amplifier |
 | CEM3310 envelope | A capacitor that charges and discharges. With **KEY** high notes are over sooner, and the jack **Time** hurries all of it |
 | CEM3360 VCA | An amplifier with pan, which follows its CV in a straight line or in decibels |
 | Poly-Mod | An envelope and an oscillator that bend the pitch, the pulse and the filter, for each voice on its own |
+| Swoop envelope | The filter envelope of the CS-80. It waits **DIP** below where the filter is set, rises to **PEAK** above it, comes back and stays, and goes down again once the key is up |
 | Vector mixer | Four sounds and a stick between them |
 | Vector path | Moves the stick with every note, along up to five points and around a loop |
 | Model D VCO | The oscillator of the Minimoog with the waves of its switches, down to a slow vibrato. **ROUND** bends the saw as in the Voyager |
@@ -532,6 +548,8 @@ With these you can build:
 | Prophet VS | 4 × Wavetable osc, Vector mixer, Vector path, CEM3320 VCF with **BASS** in place of its CEM3379, CEM3360 VCA |
 | Prophet-6 | 2 × Discrete VCO, SSM2040 VCF |
 | OB-6 | 2 × Discrete VCO, SEM VCF. Redwood is a patch of this kind |
+| Xpander, Matrix-12 | 2 × CEM3340 VCO, Pole-mix VCF, envelopes, LFOs and Poly-Mods as you need them. Banyan is a patch of this kind |
+| CS-80, CS-60 | Two layers, each with an oscillator, SEM VCF as a high pass, IR3109 VCF, Swoop envelope and CEM3310 envelope. Condor is a patch of this kind |
 | Trigon-6 | 3 × Discrete VCO, Ladder VCF |
 | Moog modular | 921 VCO, 904 VCF, 911 envelope, CEM3360 VCA in place of the 902, Causeway for the 914 |
 | Minimoog | 3 × Model D VCO, Ladder VCF, 2 × 911 envelope. Bison is a patch of this kind |
@@ -616,8 +634,8 @@ Everybody records at the same time. Each track writes into the clip that it play
 
 ### Wheels and pedals
 
-- **Pitch bend** moves the SH-101, Grain, Wolf 16 and Voices by two half steps. **BEND VCO** and **BEND** change that for the SH-101 and for Voices. **BEND VCF** also moves the filter of the SH-101.
-- **Modulation** is vibrato on the SH-101, as much as **MOD LFO** says. In the rack, Voices has it on the jack **Mod**, and the pressure of the keys on **Press**.
+- **Pitch bend** moves the SH-101, Grain, Wolf 16, Coral Reef and Voices by two half steps. **BEND VCO** and **BEND** change that for the SH-101, for Coral Reef and for Voices. **BEND VCF** also moves the filter of the SH-101.
+- **Modulation** is vibrato on the SH-101, as much as **MOD LFO** says, and adds vibrato on Coral Reef. In the rack, Voices has it on the jack **Mod**, and the pressure of the keys on **Press**.
 - **The pedal** holds the notes of every instrument.
 - Plug-ins and MIDI devices get all wheels, pedals and other controllers.
 
@@ -743,6 +761,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - **Crystal Caves** has neither the Custom IR model nor the presets of the original. Its EQ shapes the reverb alone unless **EQ ON** says otherwise.
 - **Wolf 16** is a drum with one voice in the original. Playing it by key, its voices, **ONE SHOT** and seven of its eight built-in sounds are new.
 - **Z1's** SEM and Formant filters differ at high cutoffs, where the original howls. The Arcade FM osc has no fixed pitches, key scaling or pitch envelope.
+- **The Pole-mix VCF** adds its taps in the ideal amounts, not with the resistor values of the Xpander, and does not make up for the levels of the shapes as that instrument does. **Coral Reef**, the **Swoop envelope** and Condor are built after how such instruments work, not from their circuits.
 
 ## Limits
 
@@ -760,7 +779,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - Confluence, Glowworm and Lodestone are built from the equations of such circuits and not measured from one device, so none of them is a copy of a certain console, preamp or tape machine. A console has 48 channels, and further tracks share the last one.
 - Effects work on all voices together, not on each alone.
 - The effects in the mixer begin after the last place where sounds meet, or after another kind of module.
-- A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent.
+- A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent. Coral Reef takes under 1 percent for 61 keys.
 - The Granular osc plays its built-in sound and cannot load a sample. The FM osc has one wave and one envelope for all ten operators.
 
 ## Licence

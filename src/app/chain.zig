@@ -322,7 +322,7 @@ fn build(s: *Session, item: Item, row: u8, owner: u32) !struct { *Module, *Modul
         const m = try make(s, item, row, owner);
         return .{ m, m };
     };
-    var made: [16]*Module = undefined;
+    var made: [longest]*Module = undefined;
     for (patch.parts, made[0..patch.parts.len]) |part, *m| {
         m.* = try s.put(part.kind, if (part.under) @min(row + 1, Session.rows - 1) else row, owner);
         for (part.set) |set| std.debug.assert(m.*.setNamed(set[0], set[1]));
