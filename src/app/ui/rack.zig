@@ -177,6 +177,12 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         g.center(.small, right - 25, y + 11, style.red, "MISSING", 0);
         right -= 50;
     };
+    if (m.state == .protein) {
+        const failed = m.state.protein.failed() != null;
+        g.center(.small, right - 15, y + 11, if (failed) style.red else style.teal, "EDIT", 0);
+        ui.hit(right - 30, y, 30, 20, .{ .lab = .{ .open = m.id } });
+        right -= 32;
+    }
     var buf: [128]u8 = undefined;
     const focused = ui.focus == .device and ui.focus.device == m.id;
     const name = if (m.kind == .track or m.kind == .tape or m.kind == .channel) blk: {
@@ -196,7 +202,7 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
 pub fn headWidth(m: *const Module, cross: bool) i32 {
     const what = Module.describe(m.kind).what;
     const more: i32 = if (m.kind == .plugin) 46 else if (what.len > 0) 8 + Screen.measure(.small, what, 0) else 0;
-    return Screen.measure(.body, m.title(), 0) + 14 + more + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0);
+    return Screen.measure(.body, m.title(), 0) + 14 + more + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0) + (if (m.state == .protein) @as(i32, 32) else 0);
 }
 fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
     const g = &ui.screen;

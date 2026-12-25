@@ -44,6 +44,88 @@ pub const all = [_]Entry{
     \\wind = band(noise(), hz(pitch) * 4, 0.6) * air
     \\out = high1(flock + wind, floor_hz) * 0.8
     },
+    .{ .what = "Struck, and lit by a lamp", .text =
+    \\protein osc Firefly
+    \\knob folds 0 to 1 at 0.35
+    \\knob glow 30 to 2000 at 260 log
+    \\knob ratio 1 to 7 at 3 whole
+    \\knob bend 0 to 1 at 0.2
+    \\
+    \\note = pitch + fm
+    \\hit = slope(gate, 1, 25)
+    \\other = sine(note + octaves(ratio)) * bend * (hit + 0.2)
+    \\# The harder it is folded, the more overtones there are
+    \\wave = fold(sine(note, other * 0.3) * (1 + (folds + mod) * 5))
+    \\out = lowgate(wave, hit * 1.5, glow) * 0.9
+    },
+    .{ .what = "A string that is plucked", .text =
+    \\protein osc Spider Silk
+    \\knob hold 0.9 to 0.999 at 0.99
+    \\knob bright 500 to 14000 at 5000 log
+    \\knob pick 1 to 30 at 6 log
+    \\
+    \\note = pitch + fm
+    \\hit = noise() * decay(gate, pick)
+    \\# Once around takes as long as one wave, but for the frame of prev
+    \\around = delay(hit + prev(tail) * hold, 1000 / hz(note) - 0.03)
+    \\tail = low1(around, max(bright, hz(note) * 2))
+    \\out = high1(tail, 30) * 1.4
+    },
+    .{ .what = "Wood, glass or metal", .text =
+    \\protein osc Basalt
+    \\knob rings 40 to 6000 at 700 log
+    \\knob metal 0 to 1 at 0.3
+    \\knob hard 0.3 to 12 at 2 log
+    \\
+    \\root = hz(pitch + fm)
+    \\strike = noise() * decay(gate, hard) * 14
+    \\# From the overtones of a bar to those of a bell
+    \\a = ring(strike, root, rings)
+    \\b = ring(strike, root * mix(3.93, 2.41, metal), rings * 0.6)
+    \\c = ring(strike, root * mix(9.2, 3.89, metal), rings * 0.35)
+    \\out = tanh((a + b * 0.6 + c * 0.4) * 0.8)
+    },
+    .{ .what = "A saw that is cut off", .text =
+    \\protein osc Swift
+    \\knob sweep 0 to 3 at 1.4
+    \\knob fall 20 to 4000 at 600 log
+    \\knob start 0 to 3 at 0.2
+    \\
+    \\note = pitch + fm
+    \\# How far above the note the other one is
+    \\above = start + mod + decay(gate, fall) * sweep
+    \\out = high1(sync(note + above, note), 20) * 0.6
+    },
+    .{ .what = "Tones that lie below", .text =
+    \\protein osc Barrow
+    \\knob second 1 to 12 at 2 whole
+    \\knob third 1 to 12 at 3 whole
+    \\knob fourth 1 to 12 at 5 whole
+    \\knob below 0 to 1 at 0.6
+    \\
+    \\# Not two and three times as fast, but half and a third
+    \\note = pitch + fm
+    \\a = saw(note)
+    \\b = saw(note - octaves(second))
+    \\c = saw(note - octaves(third))
+    \\d = saw(note - octaves(fourth))
+    \\out = (a * (1 - below * 0.7) + (b + c + d) * below * 0.6) * 0.5
+    },
+    .{ .what = "A deep drum", .text =
+    \\protein osc Boulder
+    \\knob deep 30 to 90 at 48 log
+    \\knob bend 0 to 5 at 2.6
+    \\knob snap 5 to 120 at 34 log
+    \\knob long 60 to 2500 at 420 log
+    \\knob click 0 to 1 at 0.25
+    \\knob drive 0 to 24 at 5
+    \\
+    \\# From high to low in a moment. The note moves it a little
+    \\where = octaves(deep / 261.6) + pitch * 0.25 + fm + decay(gate, snap) * bend
+    \\body = sine(where) * decay(gate, long)
+    \\tick = high1(noise(), 2500) * decay(gate, 8) * click
+    \\out = tanh((body + tick) * db(drive)) * 0.8
+    },
     .{ .what = "A lowpass to begin with", .text =
     \\protein filter Riverbed
     \\knob cut 30 to 16000 at 900 log
@@ -68,6 +150,28 @@ pub const all = [_]Entry{
     \\first = mix(pick(from, 730, 530, 270, 570), pick(from, 530, 270, 570, 570), t)
     \\second = mix(pick(from, 1090, 1840, 2290, 840), pick(from, 1840, 2290, 840, 840), t)
     \\out = band(in, first, sharp) * 1.6 + band(in, second, sharp) + in * 0.03
+    },
+    .{ .what = "Rings along with the note", .text =
+    \\protein filter Stalactites
+    \\knob rings 20 to 4000 at 500 log
+    \\knob apart 1 to 3 at 1.5
+    \\knob wet 0 to 1 at 0.7
+    \\
+    \\root = hz(pitch + cutoff * 2 + mod)
+    \\a = ring(in, root, rings)
+    \\b = ring(in, root * apart, rings * 0.7)
+    \\c = ring(in, root * apart * apart, rings * 0.5)
+    \\out = mix(in, tanh((a + b + c) * 0.25), wet)
+    },
+    .{ .what = "Hollow, like a pipe", .text =
+    \\protein filter Honeycomb
+    \\knob back 0 to 0.98 at 0.8
+    \\knob above -2 to 3 at 0
+    \\knob dark 400 to 16000 at 6000 log
+    \\
+    \\tube = 1000 / hz(pitch + above + cutoff * 2 + mod)
+    \\air = comb(low1(in, dark), clip(tube, 0.1, 60), back)
+    \\out = tanh(air * (1.1 - back))
     },
     .{ .what = "An echo that gets darker", .text =
     \\protein effect Canyon Wren
@@ -120,6 +224,84 @@ pub const all = [_]Entry{
     \\rough = thin(crush(hot, bits), rate)
     \\out = mix(in, high1(rough, 20) * 0.6, wet)
     },
+    .{ .what = "Holds down what is loud", .text =
+    \\protein effect Tortoise
+    \\knob from -50 to 0 at -24
+    \\knob ratio 1 to 20 at 4 log
+    \\knob rise 0.2 to 100 at 10 log
+    \\knob fall 20 to 1500 at 160 log
+    \\knob gain 0 to 24 at 6
+    \\
+    \\# How far it is above the line, in decibels
+    \\over = max(0, decibels(follow(in, 15)) - from)
+    \\goal = over * (1 / ratio - 1)
+    \\down = slew(goal, pick(goal < prev(down), fall, rise))
+    \\out = in * db(down + gain)
+    },
+    .{ .what = "Shuts when it is quiet", .text =
+    \\protein effect Clam
+    \\knob from -70 to 0 at -36
+    \\knob stay 5 to 1000 at 90 log
+    \\knob down 0 to 90 at 60
+    \\
+    \\loud = decibels(follow(in, stay))
+    \\# It shuts 4 dB lower than it opens, so that it does not flutter
+    \\open = loud > from - prev(open) * 4
+    \\out = in * db(slew(open - 1, 4) * down)
+    },
+    .{ .what = "Slides out of tune", .text =
+    \\protein effect Mirage
+    \\knob hz -400 to 400 at 35
+    \\knob time 5 to 900 at 160 log
+    \\knob back 0 to 0.9 at 0.55
+    \\knob wet 0 to 1 at 0.5
+    \\
+    \\# Each time around, everything is a few hertz further
+    \\moved = shift(in + prev(late) * back, hz + mod * 100)
+    \\late = delay(tanh(moved), slew(time, 60))
+    \\out = mix(in, late, wet)
+    },
+    .{ .what = "An echo that climbs", .text =
+    \\protein effect Aurora
+    \\knob up -12 to 12 at 12 whole
+    \\knob time 30 to 900 at 240 log
+    \\knob back 0 to 0.9 at 0.6
+    \\knob wet 0 to 1 at 0.35
+    \\
+    \\smear = diffuse(diffuse(in + prev(high) * back, 13.7), 22.3)
+    \\late = delay(smear, time)
+    \\high = low1(high1(tune(late, up, 80), 120), 6000)
+    \\out = mix(in, late + high * 0.5, wet)
+    },
+    .{ .what = "Holes that move", .text =
+    \\protein effect Eel
+    \\knob speed 0.03 to 8 at 0.3 log
+    \\knob depth 0 to 3 at 1.6
+    \\knob place 200 to 3000 at 800 log
+    \\knob back 0 to 0.9 at 0.5
+    \\
+    \\hz_ = place * db(stereo(lfo(speed), lfo(speed, 0.2)) * depth * 6)
+    \\# A lowpass twice minus the sound itself turns only its phase
+    \\a = in + prev(d) * back
+    \\b = low1(a, hz_) * 2 - a
+    \\c = low1(b, hz_) * 2 - b
+    \\e = low1(c, hz_) * 2 - c
+    \\d = tanh(low1(e, hz_) * 2 - e)
+    \\out = (in + d) * 0.6
+    },
+    .{ .what = "Chops in time", .text =
+    \\protein effect Woodpecker
+    \\knob hits 1 to 16 at 5 whole
+    \\knob of 2 to 16 at 8 whole
+    \\knob turned 0 to 15 at 0 whole
+    \\knob long 10 to 600 at 120 log
+    \\knob wet 0 to 1 at 1
+    \\
+    \\# Four times per beat, and only some of them open it
+    \\tick = beat(0.25) < 0.5
+    \\hit = euclid(tick, hits, of, turned)
+    \\out = in * mix(1, slope(hit, 2, long), wet)
+    },
     .{ .what = "A wave, a chance or both", .text =
     \\protein control Moth
     \\knob speed 0.05 to 20 at 1 log
@@ -143,6 +325,37 @@ pub const all = [_]Entry{
     \\
     \\place = floor(beat(beats) * 4)
     \\out = slew(pick(place, one, two, three, four), glide)
+    },
+    .{ .what = "Remembers its own notes", .text =
+    \\protein control Magpie
+    \\knob of 1 to 16 at 8 whole
+    \\knob change 0 to 1 at 0.05
+    \\knob beats 0.125 to 2 at 0.25 log
+    \\knob glide 1 to 300 at 3 log
+    \\knob range 0 to 2 at 1
+    \\
+    \\tick = beat(beats) < 0.5
+    \\# In steps of a semitone
+    \\note = floor(riff(tick, of, change) * range * 12 + 0.5) / 12
+    \\out = slew(note, glide)
+    },
+    .{ .what = "Up and down, once or often", .text =
+    \\protein control Tide Table
+    \\knob rise 1 to 8000 at 300 log
+    \\knob fall 1 to 8000 at 900 log
+    \\knob again 0 to 1 at 0 whole
+    \\knob round 0 to 1 at 0.3
+    \\
+    \\line = slope(gate, rise, fall, again)
+    \\out = mix(line, line * line * (3 - 2 * line), round)
+    },
+    .{ .what = "Wanders and circles", .text =
+    \\protein control Jellyfish
+    \\knob speed 0.02 to 20 at 0.8 log
+    \\knob wild 0 to 1 at 0.5
+    \\knob depth 0 to 1 at 0.6
+    \\
+    \\out = mix(drift(speed), chaos(speed), wild) * depth
     },
     .{ .what = "Follows how loud it is", .text =
     \\protein control Bloodhound

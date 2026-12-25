@@ -388,7 +388,8 @@ const Work = struct {
         for (old.pads) |*o| for (new.pads) |*p| {
             if (o.pad == p.pad) break;
         } else try x.line(number, name, "Pad {d}: gone", .{o.pad + 1});
-        if (old.protein != null and new.protein != null and !std.mem.eql(u8, old.protein.?, new.protein.?)) try x.within(number, name, me, "built differently");
+        // Where its boxes stand is nothing that anybody hears.
+        if (old.protein != null and new.protein != null and !Module.Protein.sameProgram(old.protein.?, new.protein.?)) try x.within(number, name, me, "built differently");
         const p = old.plugin orelse return;
         const q = new.plugin orelse return;
         if (!alike(p.knobs, q.knobs)) try x.within(number, name, me, "other knobs");

@@ -10,7 +10,7 @@ pub const Pair = @Vector(2, f32);
 pub const Ints = @Vector(2, i32);
 pub const block = 64;
 /// What a step remembers from frame to frame.
-const Cell = [8]Pair;
+const Cell = [14]Pair;
 const Line = struct { data: []Pair, at: usize = 0 };
 /// Louder than this is never let out. It is 12 dB more than full.
 pub const ceiling = 4;
@@ -227,6 +227,9 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
         .sqrt => for (out, a) |*y, u| {
             y.* = @sqrt(@max(both(0), u));
         },
+        .decibels => for (out, a) |*y, u| {
+            y.* = both(6.0206) * @log2(@max(both(1e-6), @abs(u)));
+        },
         .clip => for (out, a, b, c) |*y, u, v, w| {
             y.* = @max(v, @min(w, u));
         },
@@ -318,6 +321,43 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
             cell[7] = both(1);
             y.* = sum * both(0.3);
         },
+        .sync => for (out, a, b) |*y, pitch, base| {
+            const way = pace(hertz(pitch) * each);
+            const round = pace(hertz(base) * each);
+            // One frame late, so that both sides of each jump can be rounded off.
+            var held = cell[2];
+            var now: Pair = undefined;
+            inline for (0..2) |side| {
+                var phase = cell[0][side] + way[side];
+                var clock = cell[1][side] + round[side];
+                var bend: f32 = 0;
+                if (clock >= 1) {
+                    clock -= 1;
+                    // How long ago that was, as a share of a frame.
+                    const ago = @min(1, clock / round[side]);
+                    var there = phase - way[side] * ago;
+                    if (there >= 1) {
+                        there -= 1;
+                        const since = @min(1, ago + there / way[side]);
+                        held[side] -= since * since;
+                        bend += (1 - since) * (1 - since);
+                    }
+                    held[side] -= there * ago * ago;
+                    bend += there * (1 - ago) * (1 - ago);
+                    phase = way[side] * ago;
+                } else if (phase >= 1) {
+                    phase -= 1;
+                    const ago = @min(1, phase / way[side]);
+                    held[side] -= ago * ago;
+                    bend += (1 - ago) * (1 - ago);
+                }
+                cell[0][side] = phase;
+                cell[1][side] = clock;
+                now[side] = 2 * phase - 1 + bend;
+            }
+            y.* = held;
+            cell[2] = now;
+        },
         .noise => for (out) |*y| {
             y.* = .{ r.chance(cell, s.cell, voice), r.chance(cell, s.cell, voice) };
         },
@@ -356,6 +396,37 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
             }
             y.* = v;
         },
+        .ring => for (out, a, b, c) |*y, x, hz, ms| {
+            const g = slope(hz, each);
+            // After so many milliseconds a thousandth is left.
+            const k = @min(both(2), both(2198.8) / (@max(both(10), hz) * @max(both(1), ms)));
+            const d = both(1) / (both(1) + g * (g + k));
+            const v1 = (cell[0] + g * (x - cell[1])) * d;
+            const v2 = cell[1] + g * v1;
+            cell[0] = both(2) * v1 - cell[0];
+            cell[1] = both(2) * v2 - cell[1];
+            // A strike is as loud whether it rings for long or not.
+            y.* = v1 * @sqrt(k);
+        },
+        .lowgate => {
+            const down = fall(a_first(c) * 2, r.rate);
+            const up = fall(12, r.rate);
+            for (out, a, b) |*y, x, level| {
+                const goal = @max(both(0), @min(both(1), level));
+                // The darker it is, the longer the lamp glows.
+                const near = @select(f32, goal > cell[0], both(up), both(down) * (both(0.3) + both(2) * cell[0]));
+                cell[0] += (goal - cell[0]) * @min(both(1), near);
+                const g = slope(both(30) * exp2(cell[0] * both(9.3)), each);
+                const f = g / (both(1) + g);
+                const w = (x - cell[1]) * f;
+                const v = w + cell[1];
+                cell[1] = v + w;
+                const w2 = (v - cell[2]) * f;
+                const v2 = w2 + cell[2];
+                cell[2] = v2 + w2;
+                y.* = v2 * cell[0];
+            }
+        },
         .low1, .high1 => for (out, a, b) |*y, x, hz| {
             const g = slope(hz, each);
             const w = (x - cell[0]) * g / (both(1) + g);
@@ -382,12 +453,7 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
                 if (s.op == .delay) line.data[line.at] = x;
                 var was: Pair = undefined;
                 inline for (0..2) |side| {
-                    const far = std.math.clamp(finite(ms[side]) * per, least, longest);
-                    const whole: usize = @intFromFloat(far);
-                    const part = far - @as(f32, @floatFromInt(whole));
-                    const at = line.at + 2 * long - whole;
-                    const near = line.data[at % long][side];
-                    was[side] = near + (line.data[(at - 1) % long][side] - near) * part;
+                    was[side] = tap(line, side, std.math.clamp(finite(ms[side]) * per, least, longest));
                 }
                 const g = @max(both(-0.995), @min(both(0.995), back));
                 switch (s.op) {
@@ -403,6 +469,49 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
                     },
                 }
                 line.at = if (line.at + 1 == long) 0 else line.at + 1;
+            }
+        },
+
+        .tune => {
+            const line = &r.lines[@as(usize, s.line) * r.voices + voice];
+            const long = line.data.len;
+            // Two places in the last MS that move, each unheard when it jumps back.
+            const size = std.math.clamp(a_first(c) * r.rate / 1000, 32, @max(32, @as(f32, @floatFromInt(long)) - 4));
+            for (out, a, b) |*y, x, semitones| {
+                line.data[line.at] = x;
+                const way = (both(1) - exp2(@max(both(-48), @min(both(48), semitones)) / both(12))) / both(size);
+                const other = cell[0] + both(0.5);
+                const second = other - @floor(other);
+                const share = both(0.5) - both(0.5) * sine(cell[0] + both(0.25));
+                var one: Pair = undefined;
+                var two: Pair = undefined;
+                const most: f32 = @floatFromInt(long - 3);
+                inline for (0..2) |side| {
+                    one[side] = tap(line, side, std.math.clamp(finite(cell[0][side]) * size, 0, most));
+                    two[side] = tap(line, side, std.math.clamp(finite(second[side]) * size, 0, most));
+                }
+                y.* = two + (one - two) * share;
+                cell[0] = turnOn(cell[0], way);
+                line.at = if (line.at + 1 == long) 0 else line.at + 1;
+            }
+        },
+        .shift => {
+            // Two rows of six allpasses that are a quarter of a turn apart.
+            var bends: [12]Pair = undefined;
+            for (&bends, quarter) |*to_, p| {
+                const w = p * 15 * std.math.pi / r.rate / 2;
+                to_.* = both((w - 1) / (w + 1));
+            }
+            for (out, a, b) |*y, x, hz| {
+                var rows = [2]Pair{ x, x };
+                for (cell[0..12], bends, 0..) |*z, bend, i| {
+                    const v = &rows[i / 6];
+                    const w = bend * v.* + z.*;
+                    z.* = v.* - bend * w;
+                    v.* = w;
+                }
+                y.* = rows[0] * sine(cell[12] + both(0.25)) + rows[1] * sine(cell[12]);
+                cell[12] = turnOn(cell[12], @max(both(-0.49), @min(both(0.49), hz * each)));
             }
         },
 
@@ -436,6 +545,49 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
                 y.* = cell[1];
                 cell[1] = @select(f32, cell[1] < both(1e-6), both(0), cell[1] - cell[1] * both(down));
             }
+        },
+        .slope => {
+            const again = regs[s.in[3]][from..to];
+            const most = both(1000 / r.rate);
+            for (out, a, b, c, again) |*y, gate, rise, down, over| {
+                if (rises(cell, gate)) cell[2] = both(1);
+                const up = cell[2] == both(1);
+                const v = cell[1] + @select(f32, up, most / @max(both(0.05), rise), -most / @max(both(0.05), down));
+                const starts = @select(f32, over > both(0.5), both(1), both(0));
+                cell[2] = @select(f32, v >= both(1), both(0), @select(f32, v <= both(0), starts, cell[2]));
+                cell[1] = @max(both(0), @min(both(1), v));
+                y.* = cell[1];
+            }
+        },
+        .drift => for (out, a) |*y, hz| {
+            if (cell[4][0] == 0) {
+                cell[4] = both(1);
+                cell[2] = both(r.chance(cell, s.cell, voice));
+                cell[3] = both(r.chance(cell, s.cell, voice));
+            }
+            const t = cell[1];
+            y.* = cell[2] + (cell[3] - cell[2]) * t * t * (both(3) - both(2) * t);
+            const v = t[0] + std.math.clamp(finite(hz[0]) / r.rate, 0, 1);
+            cell[1] = both(v - @floor(v));
+            if (v >= 1) {
+                cell[2] = cell[3];
+                cell[3] = both(r.chance(cell, s.cell, voice));
+            }
+        },
+        .chaos => for (out, a) |*y, hz| {
+            // Three values that pull at each other, after Edward Lorenz.
+            if (cell[1][1] == 0) {
+                cell[0] = .{ 3 + r.chance(cell, s.cell, voice), 5 };
+                cell[1] = .{ 20, 1 };
+            }
+            // Once around takes about three quarters of a unit of time.
+            const dt = std.math.clamp(finite(hz[0]) * 0.75 / r.rate, 0, 0.01);
+            const u = cell[0][0] + 10 * (cell[0][1] - cell[0][0]) * dt;
+            const v = cell[0][1] + (u * (28 - cell[1][0]) - cell[0][1]) * dt;
+            const w = cell[1][0] + (u * v - 8.0 / 3.0 * cell[1][0]) * dt;
+            cell[0] = .{ std.math.clamp(u, -50, 50), std.math.clamp(v, -50, 50) };
+            cell[1][0] = std.math.clamp(w, 0, 80);
+            y.* = @max(both(-1), @min(both(1), cell[0] * Pair{ 1.0 / 20.0, 1.0 / 27.0 }));
         },
         .lfo => for (out, a, b) |*y, hz, shift| {
             y.* = sine(cell[0] + shift);
@@ -480,6 +632,39 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
             }
             y.* = cell[1];
         },
+        .euclid => {
+            const turned = regs[s.in[3]][from..to];
+            for (out, a, b, c, turned) |*y, gate, hits, of, off| {
+                if (rises(cell, gate)) {
+                    const n = @floor(std.math.clamp(finite(of[0]), 1, 64));
+                    const at = if (cell[2][0] == 0) 0 else @mod(cell[1][0] + 1, n);
+                    cell[2] = both(1);
+                    cell[1] = both(at);
+                    const place = @mod(at + @floor(std.math.clamp(finite(off[0]), -64, 64)), n);
+                    // Always as many, and the first of them on the first step.
+                    const many = @floor(std.math.clamp(finite(hits[0]), 0, n));
+                    cell[3] = both(if (@mod(place * many, n) < many) 1 else 0);
+                }
+                y.* = if (gate[0] > 0.5) cell[3] else both(0);
+            }
+        },
+        .riff => for (out, a, b, c) |*y, gate, of, change| {
+            if (rises(cell, gate)) {
+                const n = @floor(std.math.clamp(finite(of[0]), 1, 16));
+                const at = if (cell[2][0] == 0) 0 else @mod(cell[1][0] + 1, n);
+                const known = cell[2][0];
+                const i: usize = @intFromFloat(at);
+                const kept: *[2]f32 = @ptrCast(&cell[if (i < 4) 3 + i / 2 else 6 + i / 2]);
+                const value = &kept[i % 2];
+                const other = (r.chance(cell, s.cell, voice) + 1) / 2 < finite(change[0]);
+                // Those that nobody has heard yet are made on the way.
+                if (at >= known or other) value.* = r.chance(cell, s.cell, voice);
+                cell[2] = both(@max(known, at + 1));
+                cell[1] = both(at);
+                cell[5] = both(value.*);
+            }
+            y.* = cell[5];
+        },
         .load, .keep => unreachable,
     }
 }
@@ -490,6 +675,17 @@ pub fn both(v: f32) Pair {
 fn a_first(x: []const Pair) f32 {
     return finite(x[0][0]);
 }
+/// What went in so many frames ago.
+fn tap(line: *const Line, comptime side: usize, far: f32) f32 {
+    const long = line.data.len;
+    const whole: usize = @intFromFloat(far);
+    const part = far - @as(f32, @floatFromInt(whole));
+    const at = line.at + 2 * long - whole;
+    const near = line.data[at % long][side];
+    return near + (line.data[(at - 1) % long][side] - near) * part;
+}
+/// Where the allpasses of a shifter turn, from 17 Hz to 41 kHz.
+const quarter = [12]f32{ 0.3609, 2.7412, 11.1573, 44.7581, 179.6242, 798.4578, 1.2524, 5.5671, 22.3423, 89.6271, 364.7914, 2770.1114 };
 fn finite(v: f32) f32 {
     return if (std.math.isFinite(v)) v else 0;
 }
@@ -499,7 +695,7 @@ fn rises(cell: *Cell, gate: Pair) bool {
     defer cell[0] = both(if (open) 1 else 0);
     return open and cell[0][0] == 0;
 }
-/// From -1 to 1. The last pair of a cell keeps where the chain of numbers is.
+/// From -1 to 1. The eighth pair of a cell keeps where the chain of numbers is.
 fn chance(r: *const Run, cell: *Cell, number: u16, voice: usize) f32 {
     var x: u32 = @bitCast(cell[7][0]);
     if (x == 0) x = (r.seed *% 0x9e3779b9 ^ @as(u32, number) *% 0x85ebca6b ^ @as(u32, @intCast(voice)) *% 0xc2b2ae35) | 1;

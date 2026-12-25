@@ -109,6 +109,138 @@ test "a delay is as late as it says, and prev is one frame" {
         for (r.output(), at..) |x, i| try testing.expectApproxEqAbs(@as(f32, if (i == 1) 0.5 else if (i == 480) 1 else 0), x[0], 0.001);
     }
 }
+/// How much of a sound is at one frequency.
+fn at_(out: []const f32, hz: f32) f32 {
+    var c: f64 = 0;
+    var s: f64 = 0;
+    for (out, 0..) |x, i| {
+        const w = @as(f64, @floatFromInt(i)) * hz / rate * std.math.tau;
+        // Nothing begins or ends all at once.
+        const window = 1 - @cos(@as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(out.len)) * std.math.tau);
+        c += x * window * @cos(w);
+        s += x * window * @sin(w);
+    }
+    return @floatCast(2 * @sqrt(c * c + s * s) / @as(f64, @floatFromInt(out.len)));
+}
+test "tones move by hertz with one block, and by semitones with another" {
+    var out: [48000]f32 = undefined;
+    for ([_]f32{ 30, -45 }) |hz| for ([_]f32{ 100, 1000, 6000 }) |tone_| {
+        var buf: [120]u8 = undefined;
+        const r = try make(try std.fmt.bufPrint(&buf, "protein osc X\nout = shift(sine(octaves({d} / 261.625565)), {d})", .{ tone_, hz }));
+        defer r.destroy();
+        try play(r, &.{ 0, 1, 0, 0 }, &out, 64);
+        errdefer std.debug.print("{d} by {d}: {d} {d} {d}\n", .{ tone_, hz, at_(out[9600..], tone_ + hz), at_(out[9600..], tone_ - hz), at_(out[9600..], tone_) });
+        try testing.expectApproxEqAbs(1, at_(out[9600..], tone_ + hz), 0.03);
+        try testing.expect(at_(out[9600..], tone_ - hz) < 0.01 and at_(out[9600..], tone_) < 0.01);
+    };
+    for ([_]f32{ 12, -12, 7 }) |semitones| {
+        var buf: [120]u8 = undefined;
+        // A grain that a whole number of waves fits into, so that they meet.
+        const r = try make(try std.fmt.bufPrint(&buf, "protein osc X\nout = tune(sine(octaves(400 / 261.625565)), {d}, 50)", .{semitones}));
+        defer r.destroy();
+        try play(r, &.{ 0, 1, 0, 0 }, &out, 64);
+        try testing.expectApproxEqRel(400 * @exp2(semitones / 12), tone(out[9600..]), 0.01);
+    }
+}
+test "a synced saw has the pitch of its base, and hardly any tones between" {
+    var out: [48000]f32 = undefined;
+    const r = try make("protein osc X\nout = sync(octaves(2310 / 261.625565), octaves(1000 / 261.625565))");
+    defer r.destroy();
+    try play(r, &.{ 0, 1, 0, 0 }, &out, 64);
+    try testing.expect(at_(&out, 2000) > 0.3);
+    // Where its overtones would be folded to if its jumps were hard.
+    var most: f32 = 0;
+    for ([_]f32{ 500, 1500, 2310, 2500, 3500 }) |hz| most = @max(most, at_(&out, hz));
+    try testing.expect(most < 0.002);
+    // At its own pitch it is a plain saw.
+    const a = try make("protein osc X\nout = sync(pitch, pitch - 9) - prev(plain)\nplain = saw(pitch)");
+    defer a.destroy();
+    try play(a, &.{ 0, 1, 0, 0 }, out[0..20000], 64);
+    try testing.expect(loudness(out[4..20000]) < 0.2);
+}
+test "what is struck rings for as long as it should, and is as loud" {
+    var out: [48000]f32 = undefined;
+    for ([_]f32{ 100, 440, 3000 }) |hz| for ([_]f32{ 200, 800 }) |ms| {
+        var buf: [160]u8 = undefined;
+        const r = try make(try std.fmt.bufPrint(&buf, "protein osc X\nhit = gate - prev(hit2)\nhit2 = gate * 1\nout = ring(hit, {d}, {d})", .{ hz, ms }));
+        defer r.destroy();
+        try play(r, &.{ 0, 1, 0, 0 }, &out, 64);
+        const n: usize = @intFromFloat(ms * 48);
+        const first = loudness(out[0..960]);
+        const last = loudness(out[n..][0..960]);
+        errdefer std.debug.print("{d} Hz {d} ms: {d} {d}\n", .{ hz, ms, first, last });
+        try testing.expect(last < first * 0.0015 and last > first * 0.0005);
+        try testing.expectApproxEqRel(hz, tone(out[0 .. n / 2]), 0.01);
+    };
+}
+test "a low-pass gate gets darker as it gets quieter" {
+    var out: [24000]f32 = undefined;
+    const r = try make("protein osc X\nhit = decay(gate, 40)\nlow_ = sine(-1)\nhigh_ = sine(4.5)\nout = lowgate(low_ + high_, hit * 8, 200)");
+    defer r.destroy();
+    try play(r, &.{ 0, 1, 0, 0 }, &out, 64);
+    const low = 261.625565 / 2.0;
+    const high = 261.625565 * 22.627417;
+    const early = out[200..3000];
+    const late = out[9000..16000];
+    errdefer std.debug.print("early {d} {d} late {d} {d}\n", .{ at_(early, low), at_(early, high), at_(late, low), at_(late, high) });
+    try testing.expect(at_(early, high) > 0.05 and at_(early, low) > 0.1);
+    // Of the low tone more is left than of the high one.
+    try testing.expect(at_(late, low) / at_(early, low) > 5 * at_(late, high) / at_(early, high));
+    try testing.expect(loudness(out[22000..]) < 0.01);
+}
+/// The value while each of so many gates is open.
+fn gates(comptime word: []const u8, n: comptime_int) ![n]f32 {
+    const r = try make("protein control X\nout = " ++ word);
+    defer r.destroy();
+    var out: [n]f32 = undefined;
+    for (&out) |*y| for ([_]f32{ 1, 0 }) |open| {
+        @memset(r.input(0), both(open));
+        try testing.expect(r.go(0, &.{}, 0, 64));
+        if (open == 1) y.* = r.output()[63][0];
+    };
+    return out;
+}
+test "gates become rhythms and riffs" {
+    try testing.expectEqual([8]f32{ 1, 0, 0, 1, 0, 0, 1, 0 }, try gates("euclid(gate, 3, 8)", 8));
+    try testing.expectEqual([8]f32{ 0, 0, 1, 0, 0, 1, 0, 1 }, try gates("euclid(gate, 3, 8, 1)", 8));
+    try testing.expectEqual([8]f32{ 1, 1, 1, 1, 1, 1, 1, 1 }, try gates("euclid(gate, 9, 4)", 8));
+    try testing.expectEqual([4]f32{ 0, 0, 0, 0 }, try gates("euclid(gate, 0, 4)", 4));
+    const same = try gates("riff(gate, 16)", 48);
+    try testing.expectEqualSlices(f32, same[0..16], same[16..32]);
+    try testing.expectEqualSlices(f32, same[0..16], same[32..48]);
+    for (same[0..15], same[1..16]) |a, b| try testing.expect(a != b);
+    const other = try gates("riff(gate, 4, 1)", 8);
+    try testing.expect(other[0] != other[4] and other[1] != other[5]);
+}
+test "slopes take their time, and drift and chaos stay where they should" {
+    var out: [48000]f32 = undefined;
+    const r = try make("protein control X\nout = slope(gate, 100, 400)");
+    defer r.destroy();
+    try play(r, &.{ 1, 0, 0, 0 }, &out, 64);
+    try testing.expectApproxEqAbs(0.5, out[2400], 0.01);
+    try testing.expectApproxEqAbs(1, out[4800], 0.01);
+    try testing.expectApproxEqAbs(0.5, out[4800 + 9600], 0.01);
+    try testing.expectEqual(0, out[30000]);
+    // Over and over, without any gate, up to where it can be heard.
+    const a = try make("protein control X\nout = slope(0, 1, 1, 1) - 0.5");
+    defer a.destroy();
+    try play(a, &.{ 0, 0, 0, 0 }, &out, 64);
+    try testing.expectApproxEqRel(490, tone(&out), 0.03);
+    for ([_][]const u8{ "drift(5)", "chaos(5)", "right(chaos(300))" }) |word| {
+        var buf: [80]u8 = undefined;
+        const c = try make(try std.fmt.bufPrint(&buf, "protein control X\nout = {s}", .{word}));
+        defer c.destroy();
+        try play(c, &.{ 0, 0, 0, 0 }, &out, 64);
+        const low, const high = std.mem.minMax(f32, &out);
+        errdefer std.debug.print("{s} from {d} to {d}\n", .{ word, low, high });
+        try testing.expect(low >= -1 and high <= 1 and high - low > 0.7);
+        for (out[0..47999], out[1..]) |x, y| try testing.expect(@abs(x - y) < 0.35);
+    }
+}
+test "a line may be called what a block is called" {
+    const r = try make("protein effect X\nring = in * 0.5\nout = ring(ring, 400) + ring");
+    r.destroy();
+}
 test "whatever breaks is found, and does not stop anything" {
     const r = try make("protein effect X\nfine = in * 0.5\ngrows = in + prev(grows) * 1.5\nout = fine + grows");
     defer r.destroy();

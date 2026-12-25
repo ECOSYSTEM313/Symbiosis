@@ -1392,7 +1392,7 @@ fn gestures(seed: u64) !void {
         _ = t.ui.tick(s);
         try whole(s);
         try groups.whole(s);
-        try expect(s.time.front == (t.ui.view == .timeline) or t.ui.view == .rack);
+        try expect(s.time.front == (t.ui.view == .timeline) or t.ui.view == .rack or t.ui.view == .lab);
     }
     Session.Trail.settle(s);
     // A performance that is under way is in the file up to now.

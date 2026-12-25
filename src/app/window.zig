@@ -146,6 +146,8 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     const chosen = call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(exports_key)});
     exportTo(chosen orelse stringOf(try beside(arena.allocator(), "Music/Symbiosis/Exports")) orelse return error.OutOfMemory);
     defer alloc.free(exports);
+    ui.lab.shapes.folder = try beside(arena.allocator(), "Music/Symbiosis/Proteins");
+    ui.board = .{ .put = &putText, .get = &getText };
     ui.streams.usual = try beside(arena.allocator(), support ++ "Watershed");
     if (call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(network_key)})) |p| networkAt(alloc.dupe(u8, std.mem.span(call(Text, p, "UTF8String", .{}))) catch return error.OutOfMemory);
     defer alloc.free(network);
@@ -228,7 +230,7 @@ fn menu(app: Obj) void {
         &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce } },
         &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
         &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Group Tracks", .key = "g", .what = .group }, .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin }, .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
-        &.{ .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
+        &.{ .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
         &.{ .{ .title = "Minimize", .action = "performMiniaturize:" }, .{ .title = "Zoom", .action = "performZoom:" } },
     }) |title, items| {
         const slot = new("NSMenuItem");
@@ -500,6 +502,18 @@ fn resigned(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 fn command(_: Obj, _: Obj, item: Obj) callconv(.c) void {
     ui.command(session, @fromBackingInt(@intCast(call(isize, item, "tag", .{}))));
     awake = 3;
+}
+/// The pasteboard of the system, for text only.
+fn putText(text: []const u8) void {
+    const s = stringOf(text) orelse return;
+    const board = call(Obj, objc_getClass("NSPasteboard"), "generalPasteboard", .{});
+    _ = call(isize, board, "clearContents", .{});
+    _ = call(bool, board, "setString:forType:", .{ s, string("public.utf8-plain-text") });
+}
+fn getText(alloc: std.mem.Allocator) ?[]u8 {
+    const board = call(Obj, objc_getClass("NSPasteboard"), "generalPasteboard", .{});
+    const s = call(?Obj, board, "stringForType:", .{string("public.utf8-plain-text")}) orelse return null;
+    return alloc.dupe(u8, std.mem.span(call(?Text, s, "UTF8String", .{}) orelse return null)) catch null;
 }
 fn shifted(event: Obj) bool {
     return call(usize, event, "modifierFlags", .{}) & 1 << 17 != 0;

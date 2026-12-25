@@ -18,7 +18,8 @@ pub const longest_name = 16;
 /// How long a delay can be if its time is neither a number nor a knob.
 pub const usual_ms = 1000;
 pub const longest_ms = 10000;
-/// Behind this line stands where the boxes are, and nothing else.
+/// Behind this line stands where the boxes are, and which number a knob has if that is
+/// not its place in the text.
 pub const mark = "---";
 
 pub const Name = struct {
@@ -105,8 +106,13 @@ pub const Key = struct { hash: u64, index: u16 };
 arena: std.heap.ArenaAllocator,
 sort: Sort,
 title: Name,
+/// By their numbers. One without a name is not there.
 knobs: [most_knobs]Knob = @splat(.{}),
+/// One more than the highest number.
 knob_count: u8 = 0,
+/// The numbers of the knobs as they stand in the text, and how many there are.
+order: [most_knobs]u8 = @splat(0),
+many: u8 = 0,
 steps: []const Step = &.{},
 spans: []const Span = &.{},
 numbers: []const Number = &.{},
@@ -117,7 +123,7 @@ lines: []const f32 = &.{},
 cell_keys: []const Key = &.{},
 line_keys: []const Key = &.{},
 boxes: []const Box = &.{},
-knob_lines: [most_knobs]Part = undefined,
+knob_lines: [most_knobs]Part = @splat(.{}),
 out: u16 = nothing,
 pub const Number = struct { reg: u16, value: f32 };
 
@@ -126,6 +132,47 @@ pub fn deinit(p: *Program) void {
 }
 pub fn firstKnob(sort: Sort) u16 {
     return @intCast(sort.inputs().len);
+}
+/// The numbers of the knobs in the order of the text. They stay what they are when other
+/// knobs come and go, so that whatever moves a knob finds it again.
+fn numbersOf(text: []const u8) [most_knobs]u8 {
+    var out: [most_knobs]u8 = @splat(most_knobs);
+    var used: [most_knobs]bool = @splat(false);
+    var lines = std.mem.splitScalar(u8, body(text), '\n');
+    var n: usize = 0;
+    while (lines.next()) |line| {
+        const name = knobOn(line) orelse continue;
+        if (n == most_knobs) break;
+        if (numberIn(text, name)) |x| if (!used[x]) {
+            used[x] = true;
+            out[n] = x;
+        };
+        n += 1;
+    }
+    for (&out) |*x| if (x.* == most_knobs) {
+        x.* = for (&used, 0..) |*u, i| {
+            if (u.*) continue;
+            u.* = true;
+            break @intCast(i);
+        } else unreachable;
+    };
+    return out;
+}
+fn knobOn(line: []const u8) ?[]const u8 {
+    var words = std.mem.tokenizeAny(u8, line, " \t\r#");
+    if (!std.mem.eql(u8, words.next() orelse return null, "knob")) return null;
+    return words.next();
+}
+fn numberIn(text: []const u8, name: []const u8) ?u8 {
+    var lines = std.mem.splitScalar(u8, text[body(text).len..], '\n');
+    while (lines.next()) |line| {
+        if (!std.mem.eql(u8, knobOn(line) orelse continue, name)) continue;
+        var words = std.mem.tokenizeAny(u8, line, " \t\r");
+        for (0..2) |_| _ = words.next();
+        const x = std.fmt.parseInt(u8, words.next() orelse return null, 10) catch return null;
+        return if (x < most_knobs) x else null;
+    }
+    return null;
 }
 /// Without where the boxes are.
 pub fn body(text: []const u8) []const u8 {
@@ -449,14 +496,14 @@ const Work = struct {
         if (w.token != .name) return w.wrong(w.from, "A name begins with a letter.", .{});
         const name = w.word();
         if (name.len > longest_name) return w.wrong(w.from, "A name has at most {d} letters.", .{longest_name});
-        if (taken(name)) return w.wrong(w.from, "{s} means something already. Take another name.", .{name});
+        if (reserved(name)) return w.wrong(w.from, "{s} means something already. Take another name.", .{name});
         if (w.lookup(name) != null) return w.wrong(w.from, "There is a {s} already.", .{name});
         return name;
     }
     fn knob(w: *Work) !void {
         try w.next();
         const name = try w.fresh();
-        if (w.p.knob_count == most_knobs) return w.wrong(w.from, "Eight knobs are all there is room for.", .{});
+        if (w.p.many == most_knobs) return w.wrong(w.from, "Eight knobs are all there is room for.", .{});
         if (w.boxes.items.len > 0) return w.wrong(w.from, "Knobs come before everything else.", .{});
         try w.next();
         var k = Knob{ .name = .from(name), .low = try w.signed() };
@@ -473,10 +520,11 @@ const Work = struct {
         if (k.low == k.high) return w.wrong(at, "This knob goes nowhere.", .{});
         if (k.start < @min(k.low, k.high) or k.start > @max(k.low, k.high)) return w.wrong(at, "It has to start between its two ends.", .{});
         if (k.way == .log and (k.low <= 0 or k.high <= 0)) return w.wrong(at, "With log, both ends have to be above 0.", .{});
-        const n = w.p.knob_count;
+        const n = w.p.order[w.p.many];
         w.p.knobs[n] = k;
         w.p.knob_lines[n] = .{ .from = @intCast(w.start), .to = @intCast(w.end) };
-        w.p.knob_count += 1;
+        w.p.many += 1;
+        w.p.knob_count = @max(w.p.knob_count, n + 1);
         try w.known.append(w.a, .{ .name = name, .reg = firstKnob(w.p.sort) + n });
     }
     fn box(w: *Work) !void {
@@ -569,9 +617,16 @@ pub fn isName(x: []const u8) bool {
     return true;
 }
 /// Words that cannot be the name of a line. The inputs are found where they are known.
+fn reserved(name: []const u8) bool {
+    return for ([_][]const u8{ "prev", "knob", "protein", "to", "at" }) |x| {
+        if (std.mem.eql(u8, x, name)) break true;
+    } else false;
+}
+/// Those and the names of blocks, which nobody should give to a new line. A text may do
+/// so, since a block is always followed by a bracket. Otherwise each new block could be
+/// one that somebody has a line of the same name for.
 pub fn taken(name: []const u8) bool {
-    for ([_][]const u8{ "prev", "knob", "protein", "to", "at" }) |x| if (std.mem.eql(u8, x, name)) return true;
-    return blocks.find(name) != null;
+    return reserved(name) or blocks.find(name) != null;
 }
 /// Long words would push out what is said about them.
 fn cut(x: []const u8) []const u8 {
@@ -595,6 +650,7 @@ pub fn compile(alloc: std.mem.Allocator, whole: []const u8, fault: *Fault) error
     p.title = .from(if (title.len > 0) title else "Protein");
     for (sort.inputs(), 0..) |name, i| try w.known.append(w.a, .{ .name = name, .reg = @intCast(i) });
     p.registers = firstKnob(sort) + most_knobs;
+    p.order = numbersOf(whole);
     // First only the names, then everything else.
     for (0..2) |pass| {
         var first = true;
@@ -736,7 +792,7 @@ test "knobs reach both of their ends, evenly or by octaves" {
     try testing.expectEqual(-1, down.at(1));
     try testing.expectEqual(0.75, down.shareOf(-0.5));
 }
-fn many(comptime word: []const u8, comptime n: usize) []const u8 {
+fn often(comptime word: []const u8, comptime n: usize) []const u8 {
     comptime {
         @setEvalBranchQuota(10 * n);
         var all: [word.len * n]u8 = undefined;
@@ -764,7 +820,7 @@ test "what is wrong is said in words, with its line" {
     try says(head_line ++ "out = 1 2", 1, "should end here");
     try says(head_line ++ "out = 1.2.3", 1, "no number");
     try says(head_line ++ "out = 1 $ 2", 1, "means nothing");
-    try says(head_line ++ "saw = 1\nout = 1", 1, "another name");
+    try says(head_line ++ "prev = 1\nout = 1", 1, "another name");
     try says(head_line ++ "a = 1\na = 2\nout = a", 2, "already");
     try says(head_line ++ "gate = 1\nout = 1", 1, "already");
     try says(head_line ++ "knob a 0 to 1\nout = a", 1, "at");
@@ -773,9 +829,9 @@ test "what is wrong is said in words, with its line" {
     try says(head_line ++ "out = delay(gate, 20000)", 1, "Ten seconds");
     try says("protein filter X\nout = saw(pitch)", 1, "not for");
     try says(head_line ++ "a = delay(gate, 9000)\nb = delay(a, 9000)\nout = b", 2, "memory");
-    try says(head_line ++ "out = " ++ comptime many("(", 60) ++ "1", 1, "brackets");
-    try says(head_line ++ "out = " ++ comptime many("-", 60) ++ "1", 1, "brackets");
-    try says(head_line ++ "out = 1" ++ comptime many(" + gate", 450), 1, "Make two");
+    try says(head_line ++ "out = " ++ comptime often("(", 60) ++ "1", 1, "brackets");
+    try says(head_line ++ "out = " ++ comptime often("-", 60) ++ "1", 1, "brackets");
+    try says(head_line ++ "out = 1" ++ comptime often(" + gate", 450), 1, "Make two");
 }
 test "numbers are worked out beforehand" {
     var f = Fault{};

@@ -149,7 +149,7 @@ fn turnAll(part: usize) !void {
         for (Module.describe(kind).params, 0..) |*p, i| {
             if (p.hidden) continue;
             // A Protein has as many knobs as its text says.
-            if (m.state == .protein and i >= m.state.protein.count) continue;
+            if (m.state == .protein and m.state.protein.knobName(i) == null) continue;
             // A drum rack shows one pad at a time.
             if (kind == .drums) m.chosen = @intCast(i % Drum.pads);
             rack.reveal(t.ui, s, m.id);

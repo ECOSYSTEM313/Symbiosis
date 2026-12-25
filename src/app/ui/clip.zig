@@ -438,11 +438,16 @@ fn heard(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32, r
 /// From one tick of the clip to another, or as far as there is room. All that
 /// there is may end after so many frames. Backwards, a take that is alone begins
 /// with its last sound, and any other stays where it belongs.
-pub const Stretch = struct { from: i64 = 0, to: ?i64 = null, limit: ?usize = null, alone: bool = false,
+pub const Stretch = struct {
+    from: i64 = 0,
+    to: ?i64 = null,
+    limit: ?usize = null,
+    alone: bool = false,
     /// Without warping, the song can have had another tempo before: so many frames more
     /// than at this one have gone by then, and so many the whole clip has.
     ahead: f64 = 0,
-    whole: ?f64 = null };
+    whole: ?f64 = null,
+};
 /// What a take plays there.
 pub fn wave(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area, part: Stretch, color: u32) void {
     const at: ?i64 = if (s.time.open) |id| if (Session.Timeline.find(s, id)) |q| Session.Timeline.at(s, q).origin() else null else null;

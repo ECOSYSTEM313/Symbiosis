@@ -282,7 +282,7 @@ test "a clip that is full goes on as another one" {
     var r = try desk(keys);
     defer r.deinit();
     const s = r.s;
-    s.engine.tempo.store(300, .monotonic);
+    s.engine.tempo.store(200, .monotonic);
     try s.history.mark(s);
     // One can be sixty-four bars long.
     try s.record();

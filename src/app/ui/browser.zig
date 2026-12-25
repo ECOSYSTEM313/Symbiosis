@@ -5,6 +5,9 @@ const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Module = @import("../../rack/module.zig");
 const Files = @import("files.zig");
+const Shapes = @import("shapes.zig");
+const Lab = @import("lab.zig");
+pub const Shape = Shapes.Shape;
 const Catalogue = @import("../plugins.zig");
 const voice = @import("../voice.zig");
 const style = @import("style.zig");
@@ -94,7 +97,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
 /// What a click opens and closes.
 pub const Fold = union(enum) { shelf: Shelf, maker: u32, folder: *Files.Folder };
 /// What can be dragged out.
-pub const Pick = union(enum) { item: Session.Item, file: *const Files.File };
+pub const Pick = union(enum) { item: Session.Item, file: *const Files.File, protein: *const Shape };
 
 open: std.enums.EnumSet(Shelf) = .initMany(&.{ .instruments, .effects }),
 /// Those of the plug-ins, by the names of their makers.
@@ -123,6 +126,7 @@ pub fn turn(ui: *Ui, s: *const Session, what: Fold) !void {
     switch (what) {
         .shelf => |x| {
             b.open.toggle(x);
+            if (x == .proteins) try ui.lab.shapes.read(s.engine.alloc, ui.io);
             if (x == .plugins) try b.plugins.find(s.engine.alloc);
         },
         .maker => |k| if (!b.makers.remove(k)) try b.makers.put(s.engine.alloc, k, {}),
@@ -138,6 +142,7 @@ pub fn look(ui: *Ui, s: *const Session) !void {
     b.top = 0;
     if (b.search_len == 0) return;
     try b.plugins.find(s.engine.alloc);
+    try ui.lab.shapes.read(s.engine.alloc, ui.io);
     if (ui.io) |io| try b.files.index(s.engine.alloc, io);
 }
 pub fn makerKey(maker: []const u8) u32 {
@@ -149,6 +154,7 @@ pub fn makerKey(maker: []const u8) u32 {
 pub fn title(what: Pick, buf: *[64]u8) []const u8 {
     return switch (what) {
         .file => |f| std.fs.path.stem(f.name),
+        .protein => |x| x.name,
         .item => |item| switch (item) {
             .kind => |k| Module.describe(k).name,
             .voice => |k| style.print(buf, "{s} voice", .{voice.name(k)}),
@@ -160,6 +166,7 @@ pub fn title(what: Pick, buf: *[64]u8) []const u8 {
 pub fn colorOf(what: Pick) u32 {
     return switch (what) {
         .file => style.teal,
+        .protein => |x| Lab.colorOfSort(x.sort),
         .item => |item| switch (item) {
             .voice, .ready => style.lanes[1],
             .plugin => |e| style.colorOfSort(e.sort),
@@ -206,7 +213,7 @@ const Walk = struct {
             .ready => |k| .{ voice.about(k).what, voice.about(k).words },
             .voice => |k| .{ "", Module.describe(k).words },
             .plugin => .{ "", "" },
-        } else .{ "", "" };
+        } else if (what == .protein) .{ what.protein.what, what.protein.sort.name() } else .{ "", "" };
         if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(&.{ name, is, also, place }, w.words))) return;
         const y = w.next() orelse return;
         const g = &ui.screen;
@@ -269,6 +276,7 @@ const Walk = struct {
                     w.ui.screen.text(.small, w.left() + 14, y + 3, style.cv, style.print(&buf, "Looking at {d} of {d} new ones", .{ @min(p[0] + 1, p[1]), p[1] }));
                 };
             },
+            .proteins => for (w.ui.lab.shapes.all) |*y| w.item(.{ .protein = y }, x.name()),
             .sounds => {
                 for (b.files.places.items) |f| w.folder(f);
                 if (w.words.len == 0) if (w.next()) |y| {

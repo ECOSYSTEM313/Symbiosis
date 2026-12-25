@@ -2260,3 +2260,207 @@ Imagine a compressor with an optical detector controlling a physically modeled F
 That would give us a **modular dynamics laboratory**, not merely another collection of vintage compressor emulations.
 
 **Implementation status:** All Zig snippets are inline, uncompiled engineering prototypes. The vintage gain cells use reduced physical or behavioral equations, not complete verified hardware schematics. Actual component values, detector scaling, transformer behavior, feedback stability, anti-aliasing and hardware calibration remain to be implemented. The modern compressor is the most complete starting point and should be validated first before integrating the vintage circuit families.
+
+
+Building a high-end compressor plugin in Zig requires combining well-established dynamics-processing mathematics with Zig's systems-level performance and safety features. The core of any modeled compressor lies in its **envelope detector**, **gain computer**, and **ballistics (attack/release)**, with high-end character added through **soft-knee curves**, **program-dependent release**, and **analog-inspired detector models** (RMS, VCA, optical).
+
+Below is a technical overview of the key math and practical Zig implementations you can adapt.
+
+---
+
+### 1. Envelope Detection: Peak vs. RMS
+
+The foundation is converting the audio signal into a level that drives gain reduction.
+
+**Peak detection (branched one-pole)** – fast and transient-sensitive:
+
+```zig
+// From the JSFX dynamics reference, ported to Zig
+fn peakEnvelope(input: f32, envelope: *f32, attack_coeff: f32, release_coeff: f32) void {
+    const input_abs = @abs(input);
+    if (input_abs > envelope.*) {
+        envelope.* = attack_coeff * envelope.* + (1.0 - attack_coeff) * input_abs;
+    } else {
+        envelope.* = release_coeff * envelope.*;
+    }
+}
+```
+Coefficients are derived from sample rate and time constants:
+
+```zig
+const attack_coeff = @exp(-1.0 / (attack_ms * sample_rate / 1000.0));
+const release_coeff = @exp(-1.0 / (release_ms * sample_rate / 1000.0));
+```
+
+
+**RMS detection** – more musical, less sensitive to transients. A sliding-window RMS gives a smoother, "VU-like" response:
+
+```zig
+// Running sum of squares
+rms_sum -= rms_buffer[rms_pos];
+rms_sum += squared;
+rms_buffer[rms_pos] = squared;
+rms_pos = (rms_pos + 1) % rms_size;
+
+const envelope = @sqrt(rms_sum / @as(f32, @floatFromInt(rms_size)));
+```
+Window sizes typically range from 10–300 ms.
+
+**Stereo linking** is essential for a stable image. Use either the max of both channels or a true stereo peak:
+
+```zig
+const input_level = @max(@abs(left), @abs(right));
+// or
+const input_level = @sqrt(left * left + right * right);
+```
+The same gain reduction is then applied to both channels, so compression never moves the stereo image.
+
+---
+
+### 2. Gain Computer: Threshold, Ratio, and Soft Knee
+
+The gain computer translates the detected envelope (in linear or dB domain) into a gain-reduction factor.
+
+**Hard-knee gain calculation (linear domain):**
+
+```zig
+const over = envelope / threshold_lin;
+const gain = if (over > 1.0) @pow(over, ratio_inv) else 1.0;
+```
+where `ratio_inv = 1.0 / ratio`.
+
+**Soft-knee (quadratic interpolation)** – the key to high-end, transparent compression. Inside the knee region, the slope transitions smoothly:
+
+```zig
+// kneeLower = threshold - kneeWidth/2, kneeUpper = threshold + kneeWidth/2
+var slope: f32 = 1.0 - ratio_inv;
+
+if (knee > 0.0 and dBsample > kneeLower and dBsample < kneeUpper) {
+    slope *= ((dBsample - kneeLower) / knee) * 0.5;
+    dBReduction = slope * (kneeLower - dBsample);
+} else {
+    dBReduction = @min(0.0, slope * (threshold - dBsample));
+}
+const gain_factor = dBToGain(dBReduction);
+```
+This produces the characteristic "nice sonic transition" of classic bus compressors.
+
+---
+
+### 3. Ballistics: Program-Dependent Attack and Release
+
+High-end compressors often use **dual time-constant ballistics** (fast/slow) or **feedback** to emulate analog behavior.
+
+**Dual attack/release envelopes** – compute both a manual and an auto-release envelope, then select or blend:
+
+```zig
+// Both envelopes are updated every sample to avoid clicks when switching
+attRelTick(keyDecibels);
+attRelRelTick(keyDecibels);
+
+const envelope = if (release_ms < 6.0) attRel.envelope else attRelRel.envelope;
+```
+
+
+**Feedback compression** – the gain reduction is fed back into the detector, creating a natural, program-dependent response. A simple one-sample-delayed feedback factor:
+
+```zig
+const feedbackFactor = 1.0 - ((1.0 - GR) * feedback);
+const keyGain = sample * feedbackFactor;
+```
+This is the core of classic VCA/optical feedback topologies. The THAT Corp analysis shows that a feedback compressor's RMS detector time constant is effectively divided by the compression ratio, making it ~ratio times faster than a feedforward design for the same nominal time constant.
+
+**Look-ahead** – delay the audio while the detector runs ahead, so the gain is already down when a transient arrives. The detector window maximum can be maintained in **O(1) amortized time** using a sliding-window aggregation over two stacks (f32-only storage).
+
+---
+
+### 4. Analog-Inspired Detector Models
+
+For "modeled" plugins, the detector itself can be non-linear.
+
+**VCA (Voltage-Controlled Amplifier)** – the control voltage is exponential in dB, so the gain factor is `10^(dB/20)`. A soft-knee VCA compressor can be modeled as:
+
+```
+y[n] = x[n] * c[n] * M
+```
+where `c[n]` is the control voltage and `M` is the makeup gain. The THAT4305 datasheet notes that a **logarithmic RMS detector** followed by an **exponential VCA** is the classic pairing for high-end compressors.
+
+**Optical (LA-2A style)** – the attack/release is governed by a photo-cell's non-linear resistance. A common digital approximation is a **program-dependent two-stage release**: a fast initial release followed by a slower tail, modeled with two cascaded one-poles or a variable time-constant release.
+
+**Newton-Raphson parameter fitting** – a recent AES paper emulates the LA-2A by fitting a feedforward digital compressor's parameters (threshold, ratio, attack, release) to match the optical compressor's response. This gives interpretable, creative control over the model.
+
+---
+
+### 5. Zig Implementation Notes
+
+**Frameworks** – you can build on existing Zig audio plugin frameworks:
+- **z-plug** – write once, get VST3 and CLAP binaries; includes logarithmic gain smoothing, mid-side stereo width, SIMD, and denormal flushing.
+- **zig-vst3** – higher-level framework with reflected parameters, state, and automation.
+
+**Performance and safety patterns** – from a production Zig compressor implementation:
+- Precompute coefficients at construction; the per-sample loop has **no parameter checks**.
+- **Flush denormals** at block boundaries (state below ~1e-15 → 0) to avoid denormal arithmetic in silent tails.
+- **Bypass the detector entirely** when the signal is below threshold with a settled envelope, keeping `@log`/`@exp` off the common path.
+- For a limiter's release, store **`distance = 1 - gain`** rather than the gain itself; accumulating toward unity stalls in f32, but distance decays with full relative precision and lands on bit-exact unity.
+
+**Denormal-safe envelope follower** (complete, minimal Zig function):
+
+```zig
+const std = @import("std");
+
+const EnvelopeFollower = struct {
+    envelope: f32 = 0.0,
+    attack_coeff: f32,
+    release_coeff: f32,
+
+    pub fn init(sample_rate: f32, attack_ms: f32, release_ms: f32) EnvelopeFollower {
+        return .{
+            .attack_coeff = @exp(-1.0 / (attack_ms * sample_rate / 1000.0)),
+            .release_coeff = @exp(-1.0 / (release_ms * sample_rate / 1000.0)),
+        };
+    }
+
+    pub fn process(self: *EnvelopeFollower, input: f32) f32 {
+        const input_abs = @abs(input);
+        self.envelope = if (input_abs > self.envelope)
+            self.attack_coeff * self.envelope + (1.0 - self.attack_coeff) * input_abs
+        else
+            self.release_coeff * self.envelope;
+        return self.envelope;
+    }
+};
+```
+
+**Soft-knee gain computer** (dB-domain, complete):
+
+```zig
+fn computeGain(
+    dBsample: f32,
+    threshold: f32,
+    ratio: f32,
+    knee: f32,
+) f32 {
+    const ratio_inv = 1.0 / ratio;
+    const knee_width = knee * 0.5;
+    const knee_lower = threshold - knee_width;
+    const knee_upper = threshold + knee_width;
+
+    var slope: f32 = 1.0 - ratio_inv;
+    var dB_reduction: f32 = undefined;
+
+    if (knee > 0.0 and dBsample > knee_lower and dBsample < knee_upper) {
+        slope *= ((dBsample - knee_lower) / knee) * 0.5;
+        dB_reduction = slope * (knee_lower - dBsample);
+    } else {
+        dB_reduction = @min(0.0, slope * (threshold - dBsample));
+    }
+
+    return @exp(dB_reduction * 0.11512925464970228); // dBToGain via exp(dB * ln(10)/20)
+}
+```
+
+---
+
+### Bottom Line
+
+A high-end compressor in Zig is built from **layered, well-understood blocks**: a peak or RMS detector (often stereo-linked), a soft-knee gain computer, and program-dependent ballistics. The "modeling" comes from choosing detector topology (feedforward vs. feedback), non-linear detector curves (VCA/optical), and dual-time-constant release. Zig gives you the performance to run these per-sample with no compromise—precomputed coefficients, denormal flushing, and hot-path bypasses—while frameworks like z-plug handle the plugin-wrapper boilerplate.

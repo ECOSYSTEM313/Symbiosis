@@ -18,6 +18,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
+- **Proteins**: devices that you build yourself in the lab, from blocks and cables or as text, while the song plays
 
 ```sh
 zig build -Doptimize=ReleaseSafe   # zig-out/Symbiosis.app, needs Zig 0.17.1
@@ -35,7 +36,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
 | Below | The open **clip** and what moves with it, the **devices** of the open track, the **MIDI** devices, the **export**, or the **versions** of the song |
-| Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, the map mode, and the way to the grid, the timeline and the rack. The two lamps on **MIDI** show what comes in and what goes out |
+| Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, the map mode, and the way to the grid, the timeline, the rack and the lab. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
 
@@ -111,6 +112,7 @@ A clip on the timeline is a copy. What you change in it changes neither the one 
 | Draw in the strip above the numbers | This is the loop. A click switches it on and off |
 | Double-click the strip at the top | This place gets a name, such as "Break". Drag the name to move it, or click it to go there |
 
+- **The tempo** stands in the strip below the numbers. Double-click a place there, and another tempo begins from it. Drag a tempo to the side to move it, up or down to change it, or double-click it for a number such as 98.5. Clips, echoes and everything else in time with the song follow, and so does an export.
 - Everything sticks to the lines that **SNAP** chooses, and to the ends of other clips. Hold **Shift** while you drag, and it goes anywhere.
 - Fingers that move apart zoom, and over the heads of the tracks they make the tracks taller. So does the lower edge of a head.
 - A song has up to 10,000 bars.
@@ -194,6 +196,8 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 | Beats | Cut where something begins to sound, for drums |
 | Tones | In short grains that fit together, for voices and single instruments |
 | Texture | In larger grains that fall as they like, for pads and noise |
+
+**Pins** hold single beats of a sound where they belong in the song. **TO GRID** sets one wherever something begins to sound and pulls it to the nearest sixteenth. A double click on the wave sets one by hand. Drag it, with **Shift** off the grid, or move it with the arrows. Delete or a double click takes it away, and **NO PINS** all of them. What lies between two pins is stretched evenly. The file itself never changes.
 
 **LOOP**, **REVERSE**, **GAIN DB**, **TRANSP** and **CENTS** belong to the clip. Drag the wave to begin elsewhere in the sound, and click **WHOLE SOUND** to make the clip as long as its sound.
 
@@ -491,6 +495,53 @@ All of these are models of the circuits as published, not measurements of single
 - for Moog, the [patent of the ladder and of the high pass](https://patents.google.com/patent/US3475623A/en), the [service manual of the modular system](https://synthfool.com/docs/Moog/modular/Moog_Modular_System_Service_Manual.pdf) with the drawings of the [904A](https://synthfool.com/docs/Moog/modular/moog_904a.gif), [904B](https://synthfool.com/docs/Moog/modular/moog_904b.gif), [904C](https://synthfool.com/docs/Moog/modular/moog_904c.gif), [914](https://synthfool.com/docs/Moog/modular/moog914schemo.gif) and [921](https://synthfool.com/docs/Moog/modular/moog_921.gif), the [service manual of the Minimoog](https://synthfool.com/docs/Moog/minimoog/Minimoog_Service_Manual.pdf), the [drawing of the Taurus](https://synthfool.com/docs/Moog/taurus1/Moog_Taurus_Schematic.jpg), the page of modularsynthesis.com on the [907A](https://modularsynthesis.com/moog/907/907.htm), a [measured saw of the Voyager](https://link.springer.com/article/10.1155/2011/785103), a [list of synthesizers by chip](https://sdiy.info/wiki/CEM), and Wikipedia on the parts of the [Memorymoog](https://en.wikipedia.org/wiki/Memorymoog), the [Prodigy](https://en.wikipedia.org/wiki/Moog_Prodigy) and the [Voyager](https://en.wikipedia.org/wiki/Minimoog_Voyager)
 - for the others, Roland's service notes for the SH-101, Tim Stinchcombe's studies of the [diode ladder](https://www.timstinchcombe.co.uk/index.php?pge=diode) and of the [MS-20 filter](http://www.timstinchcombe.co.uk/synth/MS20_study.pdf), Thea Flowers on the [Juno's oscillator](https://blog.thea.codes/the-design-of-the-juno-dco/), and measurements of the [Juno-60's chorus](https://github.com/pendragon-andyh/Juno60)
 
+## The lab
+
+![The lab: an echo as boxes and cables, and the same echo as text](src/app/assets/lab.png)
+
+A **Protein** is a device that you build yourself. **LAB** at the top, or **⌘7**, is where that happens, while the song plays on.
+
+There are four types, and each of them only offers the blocks that make sense for it:
+
+| Type | What comes in | Where it goes |
+| --- | --- | --- |
+| Oscillator | `pitch`, `gate`, `fm`, `mod` | On a MIDI track, or into the rack. Eight voices |
+| Filter | `in`, `cutoff`, `pitch`, `mod` | Into the rack, one for each voice |
+| Effect | `in`, `side`, `mod` | On any track |
+| Modulator | `gate`, `pitch`, `in`, `mod` | Into the rack, where its cable moves other modules |
+
+Begin with an empty one, or copy one of the 29 that are there: plucked strings, bells and drums, a filter that speaks, a compressor, a gate, a phaser, echoes and a room, a sequencer that remembers its own notes, and more. **COPY** makes another one of what is open, so nothing is lost if you try something. They are also in the folder **Proteins** of the browser, and **EDIT** in the head of a Protein leads here.
+
+**The patch and the text are the same thing.** Whatever you do in one of them is there in the other. **PATCH**, **BOTH** and **CODE** choose what you see.
+
+- **With the mouse:** drag blocks from the left onto the sheet, and cables from dot to dot. Pull a cable out where it goes in. A double click on a bare place takes the name of a block or a formula, and one into a box writes a number or a formula there. Delete, Duplicate and Rename are about the chosen box.
+- **With the keys:** each line gives a name to something. **Tab** takes the word that is offered, and the line at the bottom says what the block at the cursor needs, or what is wrong. The text is tried as soon as you pause. Until it has no mistake, the last version plays on.
+
+```
+protein effect Canyon Wren
+knob time 20 to 1500 at 380 log
+knob back 0 to 0.95 at 0.5
+
+# What comes back goes around through a filter
+sum = in + prev(tail) * back
+late = delay(sum, slew(time, 80))
+tail = tanh(low1(late, 3000))
+out = mix(in, tail, 0.35)
+```
+
+- `knob NAME LOW to HIGH at START` makes one of up to eight knobs. `log` behind it is for hertz and times, `whole` for whole numbers. They can be automated and mapped like all others, and a lane still moves the same knob after others have come, gone or changed places.
+- `+ - * / < >` and brackets work as usual. A comparison gives 1 or 0.
+- `prev(name)` is what a line was one frame ago. This is how things go in circles, and a cable that you draw backwards writes it for you.
+- `out` is what comes out. `#` begins a comment.
+- Besides the usual oscillators, filters, delays and envelopes, there are blocks such as `lowgate` (a low-pass gate with a lamp), `ring` (something that rings when it is struck), `shift` and `tune` (other frequencies and other pitches), `slope`, `drift`, `chaos`, `euclid` and `riff`. The list on the left explains all of them.
+- Pitch is in octaves with 0 at middle C, and `hz` makes hertz of it. Every value has a left and a right side.
+
+Below, there are the knobs, a picture of the box that is chosen, and the result of the trial: whether it is silent, very loud or not around zero, and what its voices cost. **TEST** tries it again and shows what the trial has heard.
+
+**If a Protein breaks, only it falls silent**, or lets the sound through if it is a filter or an effect. The box that broke is red, and **WAKE** begins anew. The song and all other devices play on.
+
+A song keeps the texts of its Proteins, and Undo and the versions know them. **SAVE** also puts one into `Music/Symbiosis/Proteins` as a small text file that you can use in other songs or give to somebody.
+
 ## MIDI devices
 
 Plug in a keyboard and play: it plays the open track, with its wheels and pedals. Devices can come and go at any time. **MIDI** in the lower part lists them and says what each of them is there for. Symbiosis remembers that in `~/Library/Application Support/Symbiosis/midi.json`.
@@ -594,13 +645,13 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis song.symbiosis` | Opens a project |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes` or its `automation`, the `midi` devices, the `export` or the `versions` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes` or its `automation`, the `midi` devices, the `export` or the `versions` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
 | `Symbiosis device` | Runs the audio output without sound and says how much time is left. It names the input but does not open it |
 
-`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi` and `test-watershed` test the other parts.
+`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-watershed` and `test-protein` test the other parts.
 
 ## How it works
 
@@ -614,6 +665,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
 | [src/grain](src/grain) | Grain's voice engine |
+| [src/protein](src/protein) | What Proteins are made of: the blocks, the translator, what runs them, their trial, and what the mouse does to their text |
 | [src/watershed](src/watershed) | What takes a sound apart: the bands, the way to the network and the way back |
 | [src/app](src/app) | The project and its files, versions, recording, automation, export, undo, audio and MIDI devices, the interface and the Mac window |
 
@@ -625,6 +677,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
 - **A version is a copy, too.** The main thread copies the song, which takes a millisecond even with some megabytes of samples, and a thread of its own writes it down. Every file is written beside the old one and only takes its place once it is complete. When you look at a version, the two songs change places between two blocks, and what played before fades out within some milliseconds.
 - **A network hears, and Zig does the rest.** Watershed cuts a sound into pieces of two seconds, and each of them into 128 bands with short spectra. For every stream, the network answers with a mask that says how much of all this belongs to it. Core ML runs the network, mostly on the graphics chip. The pieces overlap and go over into each other. What belongs to nobody goes to the rest, so the streams add up to the sound again.
+- **A Protein cannot take the song along.** Its text has no loops, no jumps and no memory to reach into, so what it does in a block ends, and how much memory it takes is known beforehand. Before a new version plays, it is tried on a bench of its own, with loud and strange input and its knobs everywhere. If its sound ever turns into something that is no number, the audio thread notices it within the block, stops this one Protein, and says which line it was. Effects and filters let the sound through then. A changed text takes over between two blocks, with the echoes and envelopes of the lines that kept their names.
 - **Modules keep their numbers.** The number of a module decides how the parts of a vintage circuit scatter, and tells the lanes of a clip what to move. The project keeps it, so that a song sounds the same when you open it again, and so that two versions can be compared.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
 - **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed.
@@ -641,13 +694,14 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 ## Limits
 
-- There are no warp markers, and the tempo stays the same along the whole timeline.
+- The tempo changes in steps and does not glide from one to the next. A sound that is recorded across such a step is not pinned to the beats by itself.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.
-- The song follows a MIDI clock, but neither Ableton Link nor MIDI time code. Its own tempo is a whole number, and so is that of an export.
+- The song follows a MIDI clock, but neither Ableton Link nor MIDI time code.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](Docs/STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.
+- A Protein has up to 8 knobs, 120 lines and one output. It works on sound and control signals, and cannot make notes, load samples or draw a panel of its own. It is translated into steps that run in blocks and not into machine code, so it takes more of the processor than the same thing built in. The lab shows how much.
 - MIDI tracks cannot choose where they send their notes. Every device with **NOTES** gets all of them.
 - Keyboards that bend each key by itself (MPE) bend all of them at once.
 - Effects work on all voices together, not on each alone.

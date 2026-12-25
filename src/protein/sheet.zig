@@ -113,10 +113,10 @@ pub fn add(alloc: std.mem.Allocator, text: []const u8, op: ?Op, spot: ?Spot) Err
 pub fn addKnob(alloc: std.mem.Allocator, text: []const u8, spot: ?Spot) Error!Made {
     var p = try translate(alloc, text);
     defer p.deinit();
-    if (p.knob_count == Program.most_knobs) return error.NoRoom;
+    if (p.many == Program.most_knobs) return error.NoRoom;
     var room: [Program.longest_name]u8 = undefined;
     const name = try fresh(&p, text, "knob", &room);
-    const at = if (p.knob_count > 0) whole(text, p.knob_lines[p.knob_count - 1].from).to else whole(text, std.mem.find(u8, text, "protein").?).to;
+    const at = if (p.many > 0) whole(text, p.knob_lines[p.order[p.many - 1]].from).to else whole(text, std.mem.find(u8, text, "protein").?).to;
     var line: [80]u8 = undefined;
     const new = try put(alloc, text, .{ .from = at, .to = at }, std.fmt.bufPrint(&line, "knob {s} 0 to 1 at 0.5\n", .{name}) catch unreachable);
     errdefer alloc.free(new);
@@ -167,6 +167,62 @@ pub fn rename(alloc: std.mem.Allocator, text: []const u8, name: []const u8, new:
     const moved = try place(alloc, named, name, null);
     defer alloc.free(moved);
     return place(alloc, moved, new, old);
+}
+/// What a line says behind its name: the expression of a box, or the way of a knob.
+pub fn saysOf(p: *const Program, text: []const u8, name: []const u8) ?Part {
+    if (p.boxOf(text, name)) |b| return b.is;
+    for (p.knobs[0..p.knob_count], p.knob_lines[0..p.knob_count]) |*k, at| {
+        if (!std.mem.eql(u8, k.name.text(), name)) continue;
+        // The name follows the word at the beginning of the line.
+        const first = std.mem.findPos(u8, text, at.from, "knob").? + "knob".len;
+        var from = std.mem.findPos(u8, text, first, name).? + name.len;
+        while (from < at.to and (text[from] == ' ' or text[from] == '\t')) from += 1;
+        const line = whole(text, at.from);
+        const end = std.mem.findScalarPos(u8, text[0..line.to], from, '#') orelse line.to;
+        return .{ .from = @intCast(from), .to = @intCast(from + std.mem.trimEnd(u8, text[from..end], " \t\r\n").len) };
+    }
+    return null;
+}
+/// Another expression for a box, or another way for a knob. The name stays.
+pub fn write(alloc: std.mem.Allocator, text: []const u8, name: []const u8, new: []const u8) Error![]u8 {
+    var p = try translate(alloc, text);
+    defer p.deinit();
+    return put(alloc, text, saysOf(&p, text, name) orelse return error.NoSuchBox, new);
+}
+/// Another box or knob that says the same, right behind this one.
+pub fn twin(alloc: std.mem.Allocator, text: []const u8, name: []const u8, spot: ?Spot) Error!Made {
+    var p = try translate(alloc, text);
+    defer p.deinit();
+    const box = p.boxOf(text, name);
+    if (box == null and p.many == Program.most_knobs) return error.NoRoom;
+    const says = saysOf(&p, text, name) orelse return error.NoSuchBox;
+    var room: [Program.longest_name]u8 = undefined;
+    const bare = std.mem.trimEnd(u8, name, "0123456789");
+    const new = try fresh(&p, text, if (bare.len > 0) bare else "box", &room);
+    // What comes out stays the last line.
+    const old = whole(text, (try lineOf(&p, text, name)).from);
+    const at: Part = if (std.mem.eql(u8, name, "out")) .{ .from = old.from, .to = old.from } else .{ .from = old.to, .to = old.to };
+    const line = try std.fmt.allocPrint(alloc, "{s}{s}{s} {s}\n", .{ if (box == null) "knob " else "", new, if (box == null) "" else " =", text[says.from..says.to] });
+    defer alloc.free(line);
+    const all = try put(alloc, text, at, line);
+    errdefer alloc.free(all);
+    const made = Program.Name.from(new);
+    const there = spot orelse return .{ .text = all, .name = made };
+    defer alloc.free(all);
+    return .{ .text = try place(alloc, all, made.text(), there), .name = made };
+}
+/// What the Protein is called.
+pub fn entitle(alloc: std.mem.Allocator, text: []const u8, title: []const u8) Error![]u8 {
+    const bare = std.mem.trim(u8, title, " \t");
+    if (bare.len == 0 or std.mem.findAny(u8, bare, "#\n\r") != null) return error.BadName;
+    const now = (Program.head(text) orelse return error.Fault);
+    const from = std.mem.find(u8, text, "protein").?;
+    const line = whole(text, from);
+    const end = std.mem.findScalarPos(u8, text[0..line.to], from, '#') orelse line.to;
+    const kept = std.mem.trimEnd(u8, text[from..end], " \t\r\n").len + from;
+    var room: [80]u8 = undefined;
+    const said = std.fmt.bufPrint(&room, "protein {t} {s}", .{ now[0], Program.Name.from(bare).text() }) catch return error.BadName;
+    return put(alloc, text, .{ .from = @intCast(from), .to = @intCast(kept) }, said);
 }
 fn lineOf(p: *const Program, text: []const u8, name: []const u8) !Part {
     if (p.boxOf(text, name)) |b| return b.all;
@@ -353,6 +409,68 @@ pub fn retext(alloc: std.mem.Allocator, old: []const u8, body: []const u8) ![]u8
     return std.mem.concat(alloc, u8, &.{ body, line, spots });
 }
 
+/// The new text, in which every knob of the old one has the number that it had. `kept`
+/// says which numbers still belong to the same knob.
+pub const Kept = struct { text: []u8, kept: [Program.most_knobs]bool = @splat(false) };
+pub fn keep(alloc: std.mem.Allocator, old: []const u8, new: []const u8) Error!Kept {
+    var a = try translate(alloc, old);
+    defer a.deinit();
+    var b = try translate(alloc, new);
+    defer b.deinit();
+    const none = Program.most_knobs;
+    var to: [Program.most_knobs]u8 = @splat(none);
+    var used: [Program.most_knobs]bool = @splat(false);
+    var out = Kept{ .text = undefined };
+    for (b.order[0..b.many], to[0..b.many], 0..) |i, *x, k| {
+        const name = b.knobs[i].name.text();
+        x.* = for (a.order[0..a.many]) |j| {
+            if (std.mem.eql(u8, a.knobs[j].name.text(), name)) break j;
+        } else blk: {
+            // One in the same place may only have another name.
+            if (a.many != b.many) continue;
+            const j = a.order[k];
+            for (b.order[0..b.many]) |n| if (std.mem.eql(u8, b.knobs[n].name.text(), a.knobs[j].name.text())) continue;
+            break :blk j;
+        };
+        used[x.*] = true;
+        out.kept[x.*] = true;
+    }
+    // A new one takes a number that nobody had, so that it does not begin to move by
+    // itself.
+    for ([_]bool{ true, false }) |careful| for (to[0..b.many]) |*x| {
+        if (x.* != none) continue;
+        for (&used, 0..) |*u, i| {
+            if (u.* or careful and a.knobs[i].name.len > 0) continue;
+            u.* = true;
+            x.* = @intCast(i);
+            break;
+        }
+    };
+    var plain = true;
+    for (to[0..b.many], 0..) |x, k| plain = plain and x == k;
+    const body = Program.body(new);
+    var text: std.ArrayList(u8) = .empty;
+    errdefer text.deinit(alloc);
+    try text.appendSlice(alloc, body);
+    var marked = false;
+    var lines = std.mem.splitScalar(u8, new[body.len..], '\n');
+    _ = lines.next();
+    while (lines.next()) |line| {
+        var words = std.mem.tokenizeAny(u8, line, " \t\r");
+        const word = words.next() orelse continue;
+        if (std.mem.eql(u8, word, "knob")) continue;
+        if (!marked) try text.appendSlice(alloc, Program.mark ++ "\n");
+        marked = true;
+        try text.print(alloc, "{s}\n", .{std.mem.trim(u8, line, " \t\r")});
+    }
+    if (!plain) {
+        if (!marked) try text.print(alloc, "{s}{s}\n", .{ if (body.len > 0 and body[body.len - 1] != '\n') "\n" else "", Program.mark });
+        for (b.order[0..b.many], to[0..b.many]) |i, x| try text.print(alloc, "knob {s} {d}\n", .{ b.knobs[i].name.text(), x });
+    }
+    out.text = try text.toOwnedSlice(alloc);
+    return out;
+}
+
 const testing = std.testing;
 const sample =
     \\protein osc X
@@ -430,9 +548,81 @@ test "a new name is there everywhere" {
     try check(try rename(a, text, "k", "amount"), "protein osc X\nknob amount 0 to 1 at 0\nsoft = amount + prev(soft) * amount\nsofter = soft\nout = softer + soft\n---\nsoft 10 20\nsofter 5 5\n");
     for ([_][]const u8{ "", "2x", "low", "prev", "softer", "pitch", "out", "a b" }) |bad| try testing.expectError(error.BadName, rename(a, text, "soft", bad));
 }
+test "a line says something else, or stands there twice" {
+    const a = testing.allocator;
+    try check(try write(a, sample, "soft", "high(tone, cut)"), "protein osc X\nknob cut 100 to 9000 at 800 log\ntone = saw(pitch) # the source\nsoft = high(tone, cut)\nout = soft * 0.5\n");
+    try check(try write(a, "protein osc X\nknob knob1 0 to 1 at 0 # so\nout = knob1", "knob1", "1 to 2 at 1"), "protein osc X\nknob knob1 1 to 2 at 1 # so\nout = knob1");
+    try testing.expectError(error.NoSuchBox, write(a, sample, "nobody", "1"));
+    const box = try twin(a, sample, "tone", .{ .x = 1, .y = 2 });
+    try testing.expectEqualStrings("tone1", box.name.text());
+    try check(box.text, "protein osc X\nknob cut 100 to 9000 at 800 log\ntone = saw(pitch) # the source\ntone1 = saw(pitch)\nsoft = low(tone, cut)\nout = soft * 0.5\n---\ntone1 1 2\n");
+    const k = try twin(a, sample, "cut", null);
+    try testing.expectEqualStrings("cut1", k.name.text());
+    try check(k.text, "protein osc X\nknob cut 100 to 9000 at 800 log\nknob cut1 100 to 9000 at 800 log\ntone = saw(pitch) # the source\nsoft = low(tone, cut)\nout = soft * 0.5\n");
+    const last = try twin(a, "protein osc X\nout = 1", "out", null);
+    try check(last.text, "protein osc X\nout1 = 1\nout = 1");
+}
+test "a Protein gets another name" {
+    const a = testing.allocator;
+    try check(try entitle(a, "# mine\nprotein osc Old one # yes\nout = 1", " New one "), "# mine\nprotein osc New one # yes\nout = 1");
+    try check(try entitle(a, "protein osc\nout = 1", "New"), "protein osc New\nout = 1");
+    for ([_][]const u8{ "", "  ", "a # b", "a\nb" }) |bad| try testing.expectError(error.BadName, entitle(a, sample, bad));
+}
 test "numbers and formulas go into any input" {
     const a = testing.allocator;
     try check(try set(a, sample, "soft", 1, "440"), "protein osc X\nknob cut 100 to 9000 at 800 log\ntone = saw(pitch) # the source\nsoft = low(tone, 440)\nout = soft * 0.5\n");
     try check(try set(a, sample, "out", 0, "tone - soft"), "protein osc X\nknob cut 100 to 9000 at 800 log\ntone = saw(pitch) # the source\nsoft = low(tone, cut)\nout = (tone - soft) * 0.5\n");
     try testing.expectError(error.NoSuchBox, set(a, sample, "nobody", 0, "1"));
+}
+test "a knob keeps its number, whatever comes and goes around it" {
+    const a = testing.allocator;
+    const Case = struct { new: []const u8, names: []const []const u8, kept: usize };
+    const old = "protein effect X\nknob a 0 to 1 at 0\nknob b 0 to 1 at 0\nknob c 0 to 1 at 0\nout = in * a * b * c\n";
+    const rest = "out = in\n";
+    for ([_]Case{
+        .{ .new = "protein effect X\n" ++ "knob a 0 to 1 at 0\n" ++ "knob b 0 to 1 at 0\n" ++ "knob c 0 to 1 at 0\n" ++ rest, .names = &.{ "a", "b", "c" }, .kept = 3 },
+        .{ .new = "protein effect X\n" ++ "knob new 0 to 1 at 0\n" ++ "knob a 0 to 1 at 0\n" ++ "knob b 0 to 1 at 0\n" ++ "knob c 0 to 1 at 0\n" ++ rest, .names = &.{ "a", "b", "c", "new" }, .kept = 3 },
+        .{ .new = "protein effect X\n" ++ "knob b 0 to 1 at 0\n" ++ "knob c 0 to 1 at 0\n" ++ rest, .names = &.{ "", "b", "c" }, .kept = 2 },
+        .{ .new = "protein effect X\n" ++ "knob c 0 to 1 at 0\n" ++ "knob a 0 to 1 at 0\n" ++ "knob b 0 to 1 at 0\n" ++ rest, .names = &.{ "a", "b", "c" }, .kept = 3 },
+        .{ .new = "protein effect X\n" ++ "knob a 0 to 1 at 0\n" ++ "knob other 0 to 1 at 0\n" ++ "knob c 0 to 1 at 0\n" ++ rest, .names = &.{ "a", "other", "c" }, .kept = 3 },
+        // Nobody has moved the new one before, not even as another one.
+        .{ .new = "protein effect X\n" ++ "knob c 0 to 1 at 0\n" ++ "knob new 0 to 1 at 0\n" ++ rest, .names = &.{ "", "", "c", "new" }, .kept = 1 },
+    }) |c| {
+        const x = try keep(a, old, c.new);
+        defer a.free(x.text);
+        var p = try translate(a, x.text);
+        defer p.deinit();
+        errdefer std.debug.print("{s}\n", .{x.text});
+        try testing.expectEqual(c.names.len, p.knob_count);
+        for (c.names, 0..) |name, i| try testing.expectEqualStrings(name, p.knobs[i].name.text());
+        try testing.expectEqual(c.kept, std.mem.countScalar(bool, &x.kept, true));
+        // The same again changes nothing, and where the boxes are stays there.
+        const placed = try place(a, x.text, "out", .{ .x = 5, .y = 6 });
+        defer a.free(placed);
+        const again = try keep(a, x.text, placed);
+        defer a.free(again.text);
+        var q = try translate(a, again.text);
+        defer q.deinit();
+        try testing.expectEqualSlices(u8, p.order[0..p.many], q.order[0..q.many]);
+        try testing.expectEqual(Spot{ .x = 5, .y = 6 }, spotOf(again.text, "out").?);
+    }
+    // One goes, and another one comes: eight are still possible.
+    var all: std.ArrayList(u8) = .empty;
+    defer all.deinit(a);
+    try all.appendSlice(a, "protein effect X\n");
+    for (0..8) |i| try all.print(a, "knob k{d} 0 to 1 at 0\n", .{i});
+    try all.appendSlice(a, rest);
+    const less = try remove(a, all.items, "k3");
+    defer a.free(less);
+    const first = try keep(a, all.items, less);
+    defer a.free(first.text);
+    const more = try addKnob(a, first.text, null);
+    defer a.free(more.text);
+    const second = try keep(a, first.text, more.text);
+    defer a.free(second.text);
+    var p = try translate(a, second.text);
+    defer p.deinit();
+    try testing.expectEqualStrings("knob1", p.knobs[3].name.text());
+    try testing.expectEqualStrings("k7", p.knobs[7].name.text());
+    try testing.expectError(error.NoRoom, addKnob(a, second.text, null));
 }

@@ -110,7 +110,14 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines:
 }
 fn settings(ui: *Ui, s: *const Session, m: *const Module, params: []const Module.Param, x: i32, y: i32, lines: i32) void {
     var cells: [128]Cell = undefined;
-    for (arrange(params, lines, &cells)[0]) |c| setting(ui, s, m, c.index, x + c.x * unit, y + c.row * line);
+    const all = arrange(params, lines, &cells)[0];
+    if (m.state == .protein) {
+        // In the order of its text, and without gaps.
+        const p = m.state.protein;
+        for (p.order[0..p.many], all[0..p.many]) |i, c| setting(ui, s, m, i, x + c.x * unit, y + c.row * line);
+        return;
+    }
+    for (all) |c| setting(ui, s, m, c.index, x + c.x * unit, y + c.row * line);
 }
 /// The color of what a clip moves, which is that of control signals. It is grey
 /// while a hand is stronger, and red while that is written down.

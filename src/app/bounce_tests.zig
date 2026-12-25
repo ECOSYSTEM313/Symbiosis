@@ -191,6 +191,33 @@ test "a file has what the rack plays, bit by bit, and the project itself hears n
     try same(want, file.frames, 0);
     try r.holds("Song.wav");
 }
+test "what somebody has built sounds the same in a file" {
+    var r = try Rig.init(try Greeting.demo(alloc, 48000));
+    defer r.deinit();
+    const s = r.s;
+    s.engine.tempo.store(240, .monotonic);
+    try set(s, .{ .tail = 1 });
+    const track = try s.addTrack(.midi);
+    _ = try s.load(track, .{ .voice = .protein_osc }, null);
+    const c = s.at(.{ .strip = 1, .scene = 0 }) orelse s.at(.{ .strip = 0, .scene = 0 }).?;
+    try s.putClip(.{ .strip = track, .scene = 0 }, c);
+    // Noise, chance and time, which all have to begin at the same place.
+    const m = try s.load(track, .{ .kind = .protein_effect }, null);
+    var fault: @import("protein").Program.Fault = .{};
+    try m.state.protein.change(m, "protein effect Rain\nknob wet 0 to 1 at 0.5\nx = random(beat(0.25) < 0.5)\nout = in * (1 + x * 0.5) + noise() * follow(in) * wet + delay(in, 40) * beat(2)", true, &fault, null);
+    m.set(0, 800);
+    try s.history.mark(s);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const file = try r.one("Rain");
+    defer file.release();
+    const again = try Project.read(alloc, 48000, text);
+    defer again.destroy();
+    const want = try played(again, file.frames.len - 48000, 48000);
+    defer alloc.free(want);
+    try expect(top(want) > 0.2);
+    try same(want, file.frames, 0);
+}
 test "tracks begin with the same beat as the master, and together they are the master" {
     var r = try Rig.init(try Greeting.demo(alloc, 48000));
     defer r.deinit();

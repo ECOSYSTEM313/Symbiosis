@@ -48,6 +48,9 @@ text: *Text,
 name: Program.Name,
 turns: [knobs]Program.Knob = @splat(.{}),
 count: u8 = 0,
+/// Their numbers as they stand in the text.
+order: [knobs]u8 = @splat(0),
+many: u8 = 0,
 /// How the last trial went. Null if there was none, for a song that is being opened.
 trial: ?Trial = null,
 relay: Relay(Run) = .{},
@@ -116,6 +119,8 @@ fn start(p: *Protein, text: *Text, fault: *Program.Fault) !void {
     p.name = program.title;
     p.turns = program.knobs;
     p.count = program.knob_count;
+    p.order = program.order;
+    p.many = program.many;
     const r = try Run.create(p.alloc, program, p.rate, p.seed);
     p.version +%= 1;
     p.broken.store(whole, .release);
@@ -125,7 +130,7 @@ fn start(p: *Protein, text: *Text, fault: *Program.Fault) !void {
 /// known. One that cannot be translated is kept all the same, and nothing plays.
 pub fn restore(p: *Protein, text: *Text) !void {
     if (text == p.text) return;
-    if (!std.mem.eql(u8, text.bytes, p.text.bytes)) {
+    if (!sameProgram(text.bytes, p.text.bytes)) {
         var fault = Program.Fault{};
         try p.start(text, &fault);
         p.trial = null;
@@ -134,16 +139,42 @@ pub fn restore(p: *Protein, text: *Text) !void {
     p.text = text.hold();
     old.release();
 }
+/// Whether two texts differ at most in where their boxes are.
+pub fn sameProgram(a: []const u8, b: []const u8) bool {
+    // The numbers of knobs stand behind the text as well.
+    var x = std.mem.splitScalar(u8, a[Program.body(a).len..], '\n');
+    var y = std.mem.splitScalar(u8, b[Program.body(b).len..], '\n');
+    while (true) {
+        const one = numbered(&x);
+        const two = numbered(&y);
+        if (!std.mem.eql(u8, one orelse "", two orelse "")) return false;
+        if (one == null) break;
+    }
+    return std.mem.eql(u8, std.mem.trimEnd(u8, Program.body(a), "\n"), std.mem.trimEnd(u8, Program.body(b), "\n"));
+}
+fn numbered(lines: *std.mem.SplitIterator(u8, .scalar)) ?[]const u8 {
+    while (lines.next()) |line| if (std.mem.startsWith(u8, line, "knob ")) return line;
+    return null;
+}
 /// Main thread: a text that somebody has changed. It only plays if it can be translated
-/// and has survived its trial. Knobs that keep their names keep their places on their ways.
-pub fn change(p: *Protein, m: *Module, bytes: []const u8, fault: *Program.Fault, now: ?Trial.Clock) !void {
-    var program = try Program.compile(p.alloc, bytes, fault);
-    const sort = program.sort;
-    const same = blk: {
-        defer program.deinit();
-        break :blk sort == p.sort;
-    };
-    if (!same) return error.OtherSort;
+/// and has survived its trial. Knobs that keep their names keep their numbers and their places on their ways.
+/// `anew` makes another device of it, which has nothing to do with the last one.
+pub fn change(p: *Protein, m: *Module, wanted: []const u8, anew: bool, fault: *Program.Fault, now: ?Trial.Clock) !void {
+    {
+        // Says what is wrong with it, if something is.
+        var q = try Program.compile(p.alloc, wanted, fault);
+        defer q.deinit();
+        if (q.sort != p.sort) return error.OtherSort;
+    }
+    const next: protein.Sheet.Kept = if (anew) .{ .text = try p.alloc.dupe(u8, wanted) } else protein.Sheet.keep(p.alloc, p.text.bytes, wanted) catch |e| return if (e == error.OutOfMemory) error.OutOfMemory else error.Fault;
+    const bytes = next.text;
+    defer p.alloc.free(bytes);
+    if (sameProgram(bytes, p.text.bytes)) {
+        const text = try Text.create(p.alloc, bytes);
+        p.text.release();
+        p.text = text;
+        return;
+    }
     const trial = try Trial.hold(p.alloc, bytes, p.rate, now);
     if (trial.finding == .broken) {
         p.trial = trial;
@@ -152,19 +183,13 @@ pub fn change(p: *Protein, m: *Module, bytes: []const u8, fault: *Program.Fault,
     const text = try Text.create(p.alloc, bytes);
     errdefer text.release();
     const old = p.turns;
-    const had = p.count;
     var values: [knobs]f32 = undefined;
-    for (&values, old, 0..) |*v, *k, i| v.* = k.at(share(m, i));
+    for (&values, &old, 0..) |*v, *k, i| v.* = k.at(share(m, i));
     try p.start(text, fault);
     p.trial = trial;
     p.text.release();
     p.text = text;
-    for (p.turns[0..p.count], 0..) |*k, i| {
-        const v = for (old[0..had], values[0..had]) |*o, v| {
-            if (std.mem.eql(u8, o.name.text(), k.name.text())) break v;
-        } else k.start;
-        m.set(i, positionOf(k, v));
-    }
+    for (p.turns[0..p.count], next.kept[0..p.count], values[0..p.count], 0..) |*k, had, v, i| m.set(i, positionOf(k, if (had) v else k.start));
 }
 fn share(m: *const Module, i: usize) f32 {
     return @as(f32, @floatFromInt(m.get(i))) / full;
@@ -178,11 +203,11 @@ pub fn reset(p: *const Protein, m: *Module) void {
 }
 /// What a knob is called, or null if there is none.
 pub fn knobName(p: *const Protein, i: usize) ?[]const u8 {
-    return if (i < p.count) p.turns[i].name.text() else null;
+    return if (i < p.count and p.turns[i].name.len > 0) p.turns[i].name.text() else null;
 }
 /// What it says at a place on its way.
 pub fn shown(p: *const Protein, i: usize, position: i32, buf: *[16]u8) []const u8 {
-    if (i >= p.count) return "";
+    if (p.knobName(i) == null) return "";
     const v = p.turns[i].at(@as(f32, @floatFromInt(position)) / full);
     const size = @abs(v);
     const digits: usize = if (p.turns[i].way == .whole or size >= 1000) 0 else if (size >= 100) 1 else 2;
