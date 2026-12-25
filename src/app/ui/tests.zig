@@ -276,7 +276,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "euclid", .euclid },             .{ "console", .console },         .{ "lufs", .loudness },           .{ "preamp", .preamp },
         .{ "tape machine", .tape_machine }, .{ "punch", .microdynamics },     .{ "clipper", .clipper },         .{ "subharmonic", .bass_manager },
         .{ "decay eq", .great_basin },      .{ "dattorro", .cistern },        .{ "modal", .frozen_lake },       .{ "spring", .hot_spring },
-        .{ "convolution", .fossil },
+        .{ "convolution", .fossil },        .{ "pulsar", .katydid },          .{ "additive", .aspen_grove },    .{ "grain echo", .pollen },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;
@@ -603,6 +603,68 @@ test "a sound file becomes the space of a convolution reverb, and stays with the
     try equal(was.frames, now.frames);
     try equal(was.rate, now.rate);
     try std.testing.expectEqualSlices(u8, was.pcm, now.pcm);
+}
+test "a sound file gives the wavetable and granular oscillators a sound of their own, which stays with the song" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const paths = try t.files(&tmp);
+    defer for (paths) |p| std.testing.allocator.free(p);
+    const i = try s.addTrack(.midi);
+    t.ui.select(s, i);
+    t.ui.tab = .devices;
+    const Find = struct {
+        fn one(x: *const Session, kind: Module.Kind) *const Module {
+            for (x.patch.modules.items) |m| if (m.kind == kind) return m;
+            unreachable;
+        }
+        fn name(x: *const Session, kind: Module.Kind) []const u8 {
+            return switch (one(x, kind).state) {
+                .wavetable => |b| if (b.mine.raw) |own| own.name() else "",
+                .granular => |b| if (b.mine.raw) |own| own.name() else "",
+                else => unreachable,
+            };
+        }
+    };
+    for ([_]Module.Kind{ .wavetable, .granular }, [_][]const u8{ "TABLE", "SOURCE" }, [_]i32{ 15, 1 }) |kind, knob, own| {
+        _ = try s.load(i, .{ .voice = kind }, null);
+        const first = Find.one(s, kind).id;
+        t.ui.show(s, first);
+        try t.click(.{ .sample = first });
+        try equal(first, t.ui.wants.?.sample);
+        t.ui.wants = null;
+        var at = try t.spot(.{ .gauge = first });
+        t.ui.drop(s, at[0], at[1], paths[0..1]);
+        try same("One", Find.name(s, kind));
+        const index = for (Find.one(s, kind).about.params, 0..) |p, n| {
+            if (std.mem.eql(u8, p.name, knob)) break n;
+        } else unreachable;
+        try equal(own, Find.one(s, kind).get(index));
+        at = try t.spot(.{ .gauge = Find.one(s, kind).id });
+        t.ui.drop(s, at[0], at[1], paths[1..2]);
+        try same("Two", Find.name(s, kind));
+        t.ui.command(s, .undo);
+        try same("One", Find.name(s, kind));
+        t.ui.command(s, .redo);
+        try same("Two", Find.name(s, kind));
+        at = try t.spot(.{ .gauge = Find.one(s, kind).id });
+        t.ui.drop(s, at[0], at[1], paths[2..]);
+        try same("Two", Find.name(s, kind));
+        try expect(t.ui.status.len > 0);
+        const text = try Project.write(std.testing.allocator, s);
+        defer std.testing.allocator.free(text);
+        const again = try Project.read(std.testing.allocator, 48000, text);
+        defer again.destroy();
+        try same("Two", Find.name(again, kind));
+        try equal(own, Find.one(again, kind).get(index));
+        switch (Find.one(s, kind).state) {
+            .wavetable => |b| try std.testing.expectEqualSlices(u8, b.mine.raw.?.bytes, Find.one(again, kind).state.wavetable.mine.raw.?.bytes),
+            .granular => |b| try std.testing.expectEqualSlices(i16, b.mine.raw.?.data, Find.one(again, kind).state.granular.mine.raw.?.data),
+            else => unreachable,
+        }
+    }
 }
 test "folders of sounds open, are searched, and give their files away" {
     const t = try Test.init();

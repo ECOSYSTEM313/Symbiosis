@@ -2,6 +2,7 @@
 //! names, so that it survives new modules and new knobs. Files can come from
 //! anywhere, so nothing in them is trusted.
 const std = @import("std");
+const synth = @import("synth");
 const midi = @import("midi");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
@@ -214,6 +215,17 @@ fn sampleOf(m: *const Module) ?File.Sample {
         const x = c.latest orelse return null;
         return .{ .name = x.name(), .rate = x.rate, .samples = @intCast(x.frames), .data = x.pcm };
     }
+    switch (m.state) {
+        .wavetable => |b| {
+            const t = b.mine.raw orelse return null;
+            return .{ .name = t.name(), .rate = 48000, .samples = @intCast(t.bytes.len / 2), .data = t.bytes };
+        },
+        .granular => |b| {
+            const c = b.mine.raw orelse return null;
+            return .{ .name = c.name(), .rate = c.rate, .samples = @intCast(c.data.len), .data = c.bytes() };
+        },
+        else => {},
+    }
     const own = (Session.sampler(m) orelse return null).latest orelse return null;
     return .{ .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = own.bytes, .pcm = own.pcm };
 }
@@ -223,6 +235,22 @@ fn takeSample(alloc: std.mem.Allocator, m: *Module, sample: ?File.Sample) !void 
         const bytes = try decode(alloc, x.data);
         defer alloc.free(bytes);
         c.load(@import("fx").Fossil.Impulse.restore(alloc, x.name, x.rate, x.samples, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject);
+        return;
+    }
+    if (Session.takesSound(m)) {
+        const bytes = try decode(alloc, x.data);
+        defer alloc.free(bytes);
+        switch (m.state) {
+            .wavetable => |b| {
+                const t = synth.Table.restore(alloc, x.name, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+                if (b.mine.swap(t, .release)) |old| old.destroy();
+            },
+            .granular => |b| {
+                const c = synth.Clip.restore(alloc, x.name, x.rate, x.samples, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+                if (b.mine.swap(c, .release)) |old| old.destroy();
+            },
+            else => unreachable,
+        }
         return;
     }
     const w = Session.sampler(m) orelse return error.NotAProject;
@@ -304,9 +332,9 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
                 top.* += 1;
             },
         }
-        const synth = (try s.patch.setPad(m, @intCast(x.pad), what)).?;
-        try takeSample(alloc, synth, x.sample);
-        for (x.settings) |y| _ = synth.setNamed(y.name, y.value);
+        const voice = (try s.patch.setPad(m, @intCast(x.pad), what)).?;
+        try takeSample(alloc, voice, x.sample);
+        for (x.settings) |y| _ = voice.setNamed(y.name, y.value);
     }
     return m;
 }

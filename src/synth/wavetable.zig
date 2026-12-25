@@ -4,8 +4,12 @@ const std = @import("std");
 const m = @import("math.zig");
 const Pair = m.Pair;
 const Wavetable = @This();
+const Table = @import("table.zig");
 pub const copies = 8;
 pub const names = [_][]const u8{ "Sine", "Triangle", "Saw", "Square", "Pulse", "Half sine", "Abs sine", "Sine cube", "Hollow odd", "Even glass", "Vocal A", "Metallic", "Sync saw", "Reso fold", "Noisy" };
+/// The table that is made from a sound of your own comes after them.
+pub const own = names.len;
+pub const labels = names ++ [_][]const u8{"Own"};
 pub const Warp = enum { off, bend_up, bend_down, bend_both, mirror, sync, window_sync, quantize, fold, formant, pd_saw, pd_square, pd_pulse, pd_resonant, pd_formant };
 pub const Params = struct {
     table: usize = 0,
@@ -20,14 +24,16 @@ pub const Params = struct {
     phase: f32 = 0,
     random: f32 = 0,
     breakpoint: f32 = 0.75,
+    /// What `own` plays. Without it, `own` plays the saw.
+    mine: ?*const Table = null,
 };
 
-const size = 2048;
-const levels = 10;
+pub const size = 2048;
+pub const levels = 10;
 /// Each octave upwards has half the harmonics of the one below.
 var bank: [names.len][levels][size]f32 = undefined;
 var ready = false;
-const Complex = [2]f32;
+pub const Complex = [2]f32;
 /// Main thread, before the first use.
 pub fn prepare() void {
     if (ready) return;
@@ -81,7 +87,8 @@ fn partials(p: f32, list: []const [2]f32) f32 {
     for (list) |h| sum += h[1] * @sin(m.tau * h[0] * p);
     return sum;
 }
-fn transform(x: *[size]Complex, sign: f64) void {
+/// A Fourier transform in place, backwards with a `sign` of one, not divided.
+pub fn transform(x: *[size]Complex, sign: f64) void {
     for (0..size) |i| {
         const k = @as(usize, @bitReverse(@as(u11, @intCast(i))));
         if (k > i) std.mem.swap(Complex, &x[i], &x[k]);
@@ -110,7 +117,7 @@ pub const Setup = struct {
         var s = Setup{ .p = raw };
         const p = &s.p;
         p.copies = std.math.clamp(p.copies, 1, copies);
-        p.table = @min(p.table, names.len - 1);
+        p.table = @min(p.table, own);
         for (0..p.copies) |i| {
             const place = if (p.copies == 1) 0 else m.fl(i) / m.fl(p.copies - 1) * 2 - 1;
             s.ratio[i] = m.semitones(place * p.detune);
@@ -133,21 +140,39 @@ pub fn tick(v: *Wavetable, s: *const Setup, hz: f32, scan: f32, rate: f32) Pair 
     const f = m.clamp(hz, 1, rate * 0.49);
     var level: usize = 0;
     while (level < levels - 1 and f * m.fl(@as(usize, size / 2) >> @intCast(level)) > rate * 0.5) level += 1;
-    const top: f32 = names.len - 1;
-    const home = m.clamp(m.fl(p.table) + p.position + scan, 0, top);
+    const mine: ?*const Table = if (p.table == own) p.mine else null;
+    const table = if (p.table == own) 2 else p.table;
+    // A table of your own is scanned from end to end by the knob or by the
+    // jack. Among the built-in ones the knob only reaches the next.
+    const top: f32 = if (mine) |w| m.fl(w.data.len - 1) else names.len - 1;
+    const home = if (mine != null) m.clamp(p.position + scan * 0.25, 0, 1) * top else m.clamp(m.fl(table) + p.position + scan, 0, top);
+    const apart: f32 = if (mine != null) top * 0.25 else 1;
     var out = m.both(0);
     for (0..p.copies) |i| {
-        const at = m.clamp(home + s.offset[i], 0, top);
+        const at = m.clamp(home + s.offset[i] * apart, 0, top);
         const a: usize = @intFromFloat(at);
         const t = at - m.fl(a);
         const bent = bend(p, v.phase[i]);
-        var x = read(&bank[a][level], bent);
-        if (t > 0) x = m.lerp(x, read(&bank[a + 1][level], bent), t);
+        var x = read(if (mine) |w| &w.data[a][level] else &bank[a][level], bent);
+        if (t > 0) x = m.lerp(x, read(if (mine) |w| &w.data[a + 1][level] else &bank[a + 1][level], bent), t);
         x = m.clamp(shape(p, x * window(p, v.phase[i], bent)), -1.2, 1.2);
         out += m.both(x) * s.gain[i];
         v.phase[i] = m.wrap(v.phase[i] + f / rate * s.ratio[i]);
     }
     return @max(m.both(-1.5), @min(m.both(1.5), out));
+}
+/// One cycle of what is being played, for a picture of it, with the warp on it.
+pub fn picture(s: *const Setup, out: []f32) void {
+    var voice = Wavetable{};
+    var one = s.*;
+    one.p.copies = 1;
+    one.p.spread = 0;
+    one.ratio[0] = 1;
+    one.offset[0] = 0;
+    one.gain[0] = m.both(1);
+    // A rate that fits one cycle into the picture.
+    const rate: f32 = @floatFromInt(out.len * 100);
+    for (out) |*v| v.* = voice.tick(&one, 100, 0, rate)[0];
 }
 fn read(table: *const [size]f32, phase: f32) f32 {
     const at = phase * size;

@@ -138,6 +138,8 @@ fn recipe(osc: Module.Kind) Recipe {
         .granular => plain(&.{}, .{ 5000, 5, 25 }, .{ 120, 1000, 80, 900 }, 57),
         .string => plain(&.{ .{ "DECAY", 78 }, .{ "BRIGHT", 62 } }, .{ 9000, 0, 0 }, .{ 1, 6000, 70, 300 }, 60),
         .chip => plain(&.{}, .{ 12000, 0, 0 }, .{ 1, 300, 75, 30 }, 11),
+        .katydid => plain(&.{}, .{ 12000, 0, 0 }, .{ 2, 700, 60, 220 }, 45),
+        .aspen_grove => plain(&.{}, .{ 14000, 0, 10 }, .{ 6, 900, 60, 400 }, 45),
         else => unreachable,
     };
 }

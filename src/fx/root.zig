@@ -24,6 +24,7 @@ pub const Fossil = @import("fossil.zig");
 pub const lake = @import("lake.zig");
 pub const Lake = lake;
 pub const Spring = @import("hotspring.zig");
+pub const Pollen = @import("pollen.zig");
 pub const Param = dsp.Param;
 pub const Info = dsp.Info;
 pub const Clock = dsp.Clock;
@@ -31,7 +32,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, pollen, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -62,6 +63,7 @@ fn Type(comptime kind: Kind) type {
         .auto_pan => motion.AutoPan,
         .shifter => motion.Shifter,
         .echo => space.Echo,
+        .pollen => Pollen,
         .reverb => space.Reverb,
         .beat_repeat => space.BeatRepeat,
         .resonators => pitch.Resonators,
@@ -204,4 +206,5 @@ test {
     _ = Loudness;
     _ = @import("tests.zig");
     _ = @import("reverb_tests.zig");
+    _ = @import("pollen_tests.zig");
 }

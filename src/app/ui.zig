@@ -1371,7 +1371,7 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
     const h = ui.over(x, y) orelse return null;
     const a = ui.areas();
     if (cargo == .file or cargo == .synth) if (h.action == .pad) return .{ .to = .{ .pad = h.action.pad }, .at = h.at };
-    if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null or Session.convolver(m) != null) {
+    if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null or Session.convolver(m) != null or Session.takesSound(m)) {
         return .{ .to = if (m.parent != 0) .{ .pad = .{ .id = m.parent, .index = m.pad } } else .{ .sampler = id }, .at = h.at };
     };
     const carries = cargo == .clip or cargo == .track;
@@ -1678,6 +1678,7 @@ fn settle(ui: *Ui, m: *Module, x: Sound.Loaded) void {
 pub fn loadSample(ui: *Ui, s: *Session, id: u32, path: []const u8) !void {
     const m = s.patch.find(id) orelse return;
     if (Session.convolver(m) != null) return ui.loadSpace(s, id, path);
+    if (Session.takesSound(m)) return ui.loadWave(s, id, path);
     if (Session.sampler(m) == null) return;
     const x = try Sound.read(ui.io orelse return, s.engine.alloc, path);
     errdefer x.own.destroy();
@@ -1696,6 +1697,31 @@ fn loadSpace(ui: *Ui, s: *Session, id: u32, path: []const u8) !void {
     Session.convolver(next).?.load(x);
     std.debug.assert(next.setNamed("SPACE", Fossil.own));
     if (sound.frames.len > @as(usize, rate) * 6) ui.status = "This file is too long. Its first six seconds were loaded.";
+}
+/// A sound for an oscillator: the Wavetable osc cuts it into cycles, and the
+/// Granular osc takes grains of it.
+fn loadWave(ui: *Ui, s: *Session, id: u32, path: []const u8) !void {
+    const synth = @import("synth");
+    const alloc = s.engine.alloc;
+    const most = synth.Clip.seconds;
+    const sound = try Sound.begin(alloc, path, most + 0.01);
+    defer sound.release();
+    const rate: u32 = @intFromFloat(@round(sound.rate));
+    const mono = try alloc.alloc(f32, sound.frames.len);
+    defer alloc.free(mono);
+    for (mono, sound.frames) |*to, x| to.* = (x[0] + x[1]) * 0.5;
+    const called = std.fs.path.stem(path);
+    const wavetable = s.patch.find(id).?.kind == .wavetable;
+    if (wavetable) {
+        const own = try synth.Table.init(alloc, called, sound.rate, mono);
+        errdefer own.destroy();
+        Session.setTable(try s.renew(id), own);
+    } else {
+        const own = try synth.Clip.init(alloc, called, rate, mono);
+        errdefer own.destroy();
+        Session.setClip(try s.renew(id), own);
+    }
+    if (@as(f64, @floatFromInt(sound.frames.len)) > @as(f64, @floatFromInt(rate)) * most) ui.status = "This file is too long. Its first twenty seconds were loaded.";
 }
 fn fillPad(ui: *Ui, s: *Session, id: u32, pad: u8, path: []const u8) !void {
     // Nothing on the pad changes if the file is no sound.

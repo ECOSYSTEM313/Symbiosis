@@ -442,6 +442,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Passing Star | Frequency shift | Shifts every overtone by the same number of hertz, or rings |
 | Lost Valley | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
 | Twin delay | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
+| Pollen | Grain echo | Plays short pieces of what it heard again, each from a moment, at a pitch and on a side of its own. **CHORD** keeps scattered pitches in tune, **GLIDE** bends each grain, **FLOCK** has them follow one another in waves, and **FREEZE** holds the sound and goes on over it |
 | Sunken Temple | Reverb | Up to a minute long, and **FREEZE** holds it |
 | Great Basin | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
 | Cistern | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
@@ -507,6 +508,8 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 | Clips | The clip's notes and the keys you play, on one jack for each lane and one for all. On an audio track, its sound |
 | Voices | Turns notes into pitch, gate and velocity, for up to eight voices, and the wheels of a keyboard into **Mod** and **Press**. **UNISON** gives several voices to each key, **DETUNE** and **Spread** move them apart in pitch and place. Glides take the same time for every step, or longer for larger ones. **CARDS** and **KEEP** [share the keys among the voices](#instruments) |
 | Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
+| Katydid | A pulsar oscillator: a short burst of a higher tone once in every cycle of the note. [Described below](#sounds-of-your-own-and-two-more-oscillators) |
+| Aspen Grove | An additive oscillator of 64 partials, [described below](#sounds-of-your-own-and-two-more-oscillators) |
 | Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
 | Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
 | Filter | GLIESE_710's 31 filter models |
@@ -516,6 +519,20 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 | Audio in | What comes in from outside |
 
 LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobooking/Spectre-Filter), and Chip osc, Arcade FM osc and Z1 filter from [Z1](https://github.com/deastrobooking/Z1).
+
+### Sounds of your own, and two more oscillators
+
+![The Wavetable osc with a table made from a recording, the Granular osc with the sound it takes grains from, Katydid and Aspen Grove](src/app/assets/waves.png)
+
+The **Wavetable osc** and the **Granular osc** play a sound of yours. Press **LOAD** on the device, or drop a file on it. The song keeps the sound itself, and undo brings the one before back.
+
+- The Wavetable osc makes a table of up to 64 cycles of it, which becomes **Own**, the last of its tables. A sound with a pitch is cut into single cycles along its length, lined up so that they do not cancel as you scan. A file that is already a table, in cycles of 2048 frames, is taken as it is, and a very short one is a single cycle. **POSITION** and the jack **Scan** go from the first cycle to the last, and every **WARP** works on it.
+- The Granular osc takes its grains from up to twenty seconds of it, once **SOURCE** says **Own**. It finds the note of the sound, so that the keys play it in tune, and takes a sound without a pitch for a middle C. **POSITION** and **SCAN** move through it.
+
+Two oscillators have no original in another of these projects:
+
+- **Katydid** is pulsar synthesis: once in every cycle of the note comes a short burst of the **FORMANT**, so the key says how often and the formant says in what voice. **TRACK** lets the formant follow the keys, **GLIDE** slides it within a burst, **SECOND** and **LEVEL 2** add another, and **BURSTS** and **RESTS** leave gaps that are heard as lower notes or as rhythm.
+- **Aspen Grove** adds up to 64 partials. **FROM** and **INTO** are two of ten spectra, among them organ bars, two vowels and metal, and **MORPH** goes between them. **STRETCH** pulls the partials apart as in a stiff string, **SHIFT HZ** moves them all by the same number of cycles, **COMB** takes some out, **PEAK** raises those around the **FORMANT**, and **BLOOM** lets the upper ones come late or die early.
 
 ### Vintage circuits
 
@@ -799,7 +816,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - Effects work on all voices together, not on each alone.
 - The effects in the mixer begin after the last place where sounds meet, or after another kind of module.
 - A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent. Coral Reef takes under 1 percent for 61 keys.
-- The Granular osc plays its built-in sound and cannot load a sample. The FM osc has one wave and one envelope for all ten operators.
+- A table of your own is made when the file is loaded. It cannot be drawn or changed harmonic by harmonic. The FM osc has one wave and one envelope for all ten operators.
 
 ## Licence
 

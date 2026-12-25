@@ -4,6 +4,7 @@ const std = @import("std");
 const m = @import("math.zig");
 const Pair = m.Pair;
 const Granular = @This();
+const Clip = @import("clip.zig");
 pub const Trigger = enum { cloud, burst, audio };
 pub const Window = enum { hann, triangle, gauss, tukey, square, swell, decay };
 pub const Body = enum { off, glass, metal, wood, plate, string, drum, pipe, alien };
@@ -33,6 +34,8 @@ pub const Params = struct {
     body_mix: f32 = 0,
     body_spread: f32 = 0.5,
     body_modes: usize = 16,
+    /// Grains of this in place of the built-in sound, if it is there.
+    mine: ?*const Clip = null,
 };
 pub const max_grains = 96;
 const max_modes = 32;
@@ -74,6 +77,9 @@ const Grain = struct {
     age: u32 = 0,
     length: u32 = 0,
     gain: Pair = undefined,
+    /// A grain of your own sound counts `at` from here, in its frames.
+    from: f64 = 0,
+    own: bool = false,
 };
 const Mode = struct {
     b0: f32 = 0,
@@ -156,14 +162,27 @@ fn add(v: *Granular, p: *const Params, hz: f32, rate: f32) void {
     const at = m.clamp(m.wrap(home + m.bipolar(&v.seed) * p.spray * p.spray * 0.35), 0, 0.999999);
     const stretch = m.clamp(1 + m.bipolar(&v.seed) * p.jitter * 0.75, 0.2, 2);
     const shift = p.pitch + m.bipolar(&v.seed) * (p.cloud + p.jitter * 4);
-    const step = m.clamp(hz * m.semitones(shift), 1, 20000) * cycle / rate;
+    var step = m.clamp(hz * m.semitones(shift), 1, 20000) * cycle / rate;
     const back = m.unit(&v.seed) < p.reverse;
+    const length: u32 = @intFromFloat(m.clamp(@round(p.size_ms * 0.001 * rate * stretch), 8, rate * 1.5));
+    var from: f64 = 0;
+    if (p.mine) |c| {
+        // As fast as brings its note to the one that is played.
+        step = m.clamp(hz * m.semitones(shift) / c.root, 0.03, 32) * @as(f32, @floatFromInt(c.rate)) / rate;
+        const last: f64 = @floatFromInt(c.data.len - 1);
+        const travel = @as(f64, step) * m.fl(length);
+        // The whole grain lies in the sound, if the sound is long enough.
+        from = std.math.clamp(@as(f64, at) * last, 0, @max(0, last - travel));
+        if (back) from = @min(last, from + travel);
+    }
     slot.* = .{
         .frame = @intFromFloat(@round(at * (frames - 1))),
         .window = p.window,
-        .at = if (back) cycle - 1 else 0,
+        .at = if (back and p.mine == null) cycle - 1 else 0,
         .step = if (back) -step else step,
-        .length = @intFromFloat(m.clamp(@round(p.size_ms * 0.001 * rate * stretch), 8, rate * 1.5)),
+        .length = length,
+        .from = from,
+        .own = p.mine != null,
         .gain = m.pan(m.clamp(m.bipolar(&v.seed) * p.width, -1, 1)) * m.both(0.6 + 0.4 * v.velocity),
     };
 }
@@ -205,13 +224,25 @@ pub fn tick(v: *Granular, p: *const Params, hz: f32, rate: f32) Pair {
     var out = m.both(0);
     for (&v.grains) |*g| {
         if (g.length == 0) continue;
-        const from = &source[g.frame];
-        const i: usize = @intFromFloat(g.at);
-        const x = m.lerp(from[i], from[(i + 1) % cycle], g.at - m.fl(i));
+        var x: f32 = 0;
+        if (g.own) {
+            if (p.mine) |c| {
+                const where = g.from + g.at;
+                if (where >= 0 and where < @as(f64, @floatFromInt(c.data.len - 1))) {
+                    const i: usize = @intFromFloat(where);
+                    x = m.lerp(@floatFromInt(c.data[i]), @floatFromInt(c.data[i + 1]), @floatCast(where - @floor(where))) / 32768;
+                }
+            }
+            g.at += g.step;
+        } else {
+            const from = &source[g.frame];
+            const i: usize = @intFromFloat(g.at);
+            x = m.lerp(from[i], from[(i + 1) % cycle], g.at - m.fl(i));
+            g.at += g.step;
+            g.at -= cycle * @floor(g.at / cycle);
+            if (g.at >= cycle) g.at = 0;
+        }
         out += g.gain * m.both(x * envelope(g.window, m.fl(g.age) / m.fl(g.length)));
-        g.at += g.step;
-        g.at -= cycle * @floor(g.at / cycle);
-        if (g.at >= cycle) g.at = 0;
         g.age += 1;
         if (g.age >= g.length) g.length = 0;
     }

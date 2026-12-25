@@ -371,8 +371,41 @@ pub const Hand = struct {
         for (&h.in.values[jack][voice]) |*x| x.* = sig.both(v);
     }
 };
-const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394 };
+const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .katydid, .aspen_grove };
 
+test "an oscillator plays a sound of its own as soon as it has one" {
+    const synth = @import("synth");
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    // A square wave of a kilohertz, which no built-in table or grain is.
+    var x: [24000]f32 = undefined;
+    for (&x, 0..) |*v, i| v.* = if (i % 48 < 24) 0.8 else -0.8;
+    for ([_]Module.Kind{ .wavetable, .granular }) |kind| {
+        const m = try Module.create(alloc, kind, 1, 48000);
+        defer m.release();
+        h.in.count = @splat(0);
+        h.in.count[1] = 1;
+        h.hold(1, 0, 1);
+        var heard: [2][4800]f32 = undefined;
+        for (&heard, 0..) |*out, round| {
+            // The second time round it has a sound, and nothing else is turned.
+            if (round == 1) switch (kind) {
+                .wavetable => Session.setTable(m, try synth.Table.init(alloc, "square", 48000, x[0..48])),
+                else => Session.setClip(m, try synth.Clip.init(alloc, "square", 48000, &x)),
+            };
+            var i: usize = 0;
+            while (i < 9600) : (i += 64) {
+                h.run(m, 1, 64);
+                if (i >= 4800) for (m.out[0].audio.data[0], out[i - 4800 ..][0..64]) |from, *to| {
+                    to.* = from[0];
+                };
+            }
+        }
+        var moved: f32 = 0;
+        for (heard[0], heard[1]) |a, b| moved += @abs(a - b);
+        try expect(moved > 100);
+    }
+}
 test "every oscillator is a module that plays the pitch it is given, on each voice" {
     const h = try alloc.create(Hand);
     defer alloc.destroy(h);

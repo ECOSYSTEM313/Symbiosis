@@ -4,6 +4,7 @@
 const std = @import("std");
 const chrono = @import("clip");
 const library = @import("grain");
+const synth = @import("synth");
 const sig = @import("../rack/signal.zig");
 const Engine = @import("../rack/engine.zig");
 const Patch = @import("../rack/patch.zig");
@@ -446,6 +447,20 @@ pub fn convolver(m: *const Module) ?*@import("fx").Fossil {
         },
         else => null,
     };
+}
+/// Whether a module is an oscillator that can play a sound of its own.
+pub fn takesSound(m: *const Module) bool {
+    return m.state == .wavetable or m.state == .granular;
+}
+/// Gives an oscillator a sound of its own, which belongs to it from here on.
+/// The module is one that has none yet.
+pub fn setTable(m: *Module, own: *synth.Table) void {
+    m.state.wavetable.mine.store(own, .release);
+    std.debug.assert(m.setNamed("TABLE", synth.Wavetable.own));
+}
+pub fn setClip(m: *Module, own: *synth.Clip) void {
+    m.state.granular.mine.store(own, .release);
+    std.debug.assert(m.setNamed("SOURCE", 1));
 }
 /// Gives a sampler a sound of its own, which belongs to it from here on.
 pub fn setSample(m: *Module, own: *drums.Wolf16.Own) void {

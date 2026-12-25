@@ -1,10 +1,12 @@
 //! What some devices have to show beside their knobs: how loud it is, how far the
-//! channels of a console are driven, and what a reverb is made of.
+//! channels of a console are driven, what a reverb is made of, and what an
+//! oscillator plays.
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Module = @import("../../rack/module.zig");
 const fx = @import("fx");
+const synth = @import("synth");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
 const Loudness = fx.Loudness;
@@ -16,7 +18,9 @@ pub fn width(kind: Module.Kind) i32 {
         .console => 152,
         .great_basin => 190,
         .frozen_lake => 100,
-        .fossil => 178,
+        .fossil, .wavetable, .granular => 178,
+        .aspen_grove => 144,
+        .katydid => 130,
         else => 0,
     };
 }
@@ -25,14 +29,133 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
     const h = lines * panel.line - 6;
     ui.screen.rect(x, y + 2, w, h, style.deep);
     ui.screen.frame(x, y + 2, w, h, style.edge);
-    switch (m.state.fx.fx) {
-        .loudness => |e| loudness(ui, m, &e.state, x, y + 2, w, h),
-        .console => |e| console(ui, &e.state, x, y + 2, w, h),
-        .great_basin => decay(ui, m, x, y + 2, w, h),
-        .frozen_lake => sheet(ui, m, x, y + 2, w, h),
-        .fossil => |e| response(ui, m, &e.state, x, y + 2, w, h),
+    switch (m.state) {
+        .fx => |f| switch (f.fx) {
+            .loudness => |e| loudness(ui, m, &e.state, x, y + 2, w, h),
+            .console => |e| console(ui, &e.state, x, y + 2, w, h),
+            .great_basin => decay(ui, m, x, y + 2, w, h),
+            .frozen_lake => sheet(ui, m, x, y + 2, w, h),
+            .fossil => |e| response(ui, m, &e.state, x, y + 2, w, h),
+            else => {},
+        },
+        .wavetable => |b| cycle(ui, m, b.mine.raw, x, y + 2, w, h),
+        .granular => |b| taken(ui, m, b.mine.raw, x, y + 2, w, h),
+        .aspen_grove => partials(ui, m, x, y + 2, w, h),
+        .katydid => chirps(ui, m, x, y + 2, w, h),
         else => {},
     }
+}
+/// A setting by its name, as the panel shows it.
+fn setting(m: *const Module, name: []const u8) f32 {
+    for (m.about.params, 0..) |p, i| if (std.mem.eql(u8, p.name, name)) return @floatFromInt(m.nearest(i));
+    unreachable;
+}
+fn share(m: *const Module, name: []const u8) f32 {
+    return setting(m, name) * 0.01;
+}
+fn choice(comptime E: type, m: *const Module, name: []const u8) E {
+    return @fromBackingInt(@intCast(@as(u32, @intFromFloat(setting(m, name)))));
+}
+/// Lines from column to column, around the middle.
+fn trace(g: anytype, values: []const f32, x: i32, mid: i32, tall: i32) void {
+    var before: ?i32 = null;
+    for (values, 0..) |v, i| {
+        const at = mid - @as(i32, @intFromFloat(std.math.clamp(v, -1.2, 1.2) * @as(f32, @floatFromInt(tall)) / 2.4));
+        const from = before orelse at;
+        g.rect(x + @as(i32, @intCast(i)), @min(at, from), 1, @as(i32, @intCast(@abs(at - from))) + 2, style.teal);
+        before = at;
+    }
+}
+/// One cycle of the Wavetable osc, as TABLE, POSITION and WARP make it.
+fn cycle(ui: *Ui, m: *const Module, mine: ?*const synth.Table, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    // A file can be dropped anywhere on the picture.
+    ui.hit(x, y, w, h, .{ .gauge = m.id });
+    ui.button(x + 4, y + 4, 52, "LOAD", style.drums, false, .{ .sample = m.id });
+    const table: usize = @intFromFloat(setting(m, "TABLE"));
+    const own = table == synth.Wavetable.own;
+    const name = if (!own) synth.Wavetable.names[table] else if (mine) |t| t.name() else "No file";
+    g.text(.small, x + 62, y + 7, style.bright, style.fit(name, 16));
+    var buf: [24]u8 = undefined;
+    if (own) if (mine) |t| g.text(.small, x + 62, y + 19, style.dim, style.print(&buf, "{d} {s}", .{ t.data.len, if (t.data.len == 1) "cycle" else "cycles" }));
+    const tall = h - 38;
+    if (own and mine == null) {
+        g.text(.small, x + 8, y + 34 + @divTrunc(tall, 2), style.dim, "Drop a sound file here");
+        return;
+    }
+    const setup = synth.Wavetable.Setup.init(.{ .table = table, .position = share(m, "POSITION"), .warp = choice(synth.Wavetable.Warp, m, "WARP"), .amount = share(m, "AMOUNT"), .breakpoint = share(m, "BREAK"), .mine = mine });
+    var values: [200]f32 = undefined;
+    const many: usize = @intCast(std.math.clamp(w - 12, 1, values.len));
+    synth.Wavetable.picture(&setup, values[0..many]);
+    trace(g, values[0..many], x + 6, y + 33 + @divTrunc(tall, 2), tall - 4);
+}
+/// The sound that the Granular osc takes its grains from, and where.
+fn taken(ui: *Ui, m: *const Module, mine: ?*const synth.Clip, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    ui.hit(x, y, w, h, .{ .gauge = m.id });
+    ui.button(x + 4, y + 4, 52, "LOAD", style.drums, false, .{ .sample = m.id });
+    const own = setting(m, "SOURCE") == 1;
+    const name = if (!own) "Built in" else if (mine) |c| c.name() else "No file";
+    g.text(.small, x + 62, y + 7, style.bright, style.fit(name, 16));
+    const tall = h - 38;
+    const clip = (if (own) mine else null) orelse {
+        g.text(.small, x + 8, y + 34 + @divTrunc(tall, 2), style.dim, "Drop a sound file here");
+        return;
+    };
+    var buf: [24]u8 = undefined;
+    g.text(.small, x + 62, y + 19, style.dim, style.print(&buf, "{d:.2} s", .{@as(f32, @floatFromInt(clip.data.len)) / @as(f32, @floatFromInt(clip.rate))}));
+    const wide: usize = @intCast(@max(1, w - 12));
+    const mid = y + 33 + @divTrunc(tall, 2);
+    const step = @max(1, clip.data.len / wide);
+    for (0..wide) |i| {
+        const at = i * clip.data.len / wide;
+        var top: u16 = 0;
+        // Some of a long sound is enough for one column.
+        var k = at;
+        while (k < @min(clip.data.len, at + step)) : (k += @max(1, step / 64)) top = @max(top, @abs(clip.data[k]));
+        const half: i32 = @divTrunc(@as(i32, top) * @divTrunc(tall - 4, 2), 32768);
+        g.rect(x + 6 + @as(i32, @intCast(i)), mid - half, 1, half * 2 + 1, style.edge);
+    }
+    const place = x + 6 + @as(i32, @intFromFloat(share(m, "POSITION") * @as(f32, @floatFromInt(wide - 1))));
+    g.rect(place, y + 32, 1, tall - 2, style.teal);
+}
+/// How loud each partial of Aspen Grove is, for a low C.
+fn partials(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const p = synth.Additive.Params{ .from = choice(synth.Additive.Spectrum, m, "FROM"), .into = choice(synth.Additive.Spectrum, m, "INTO"), .morph = share(m, "MORPH"), .count = @intFromFloat(setting(m, "PARTIALS")), .tilt = share(m, "TILT"), .even = share(m, "EVEN"), .stretch = share(m, "STRETCH"), .shift = setting(m, "SHIFT HZ"), .comb = share(m, "COMB"), .teeth = setting(m, "TEETH"), .formant = setting(m, "FORMANT"), .peak = share(m, "PEAK") };
+    var levels: [synth.Additive.partials]f32 = undefined;
+    synth.Additive.amplitudes(&p, 130.8128, 0, 48000, &levels);
+    var top: f32 = 1e-6;
+    for (levels) |v| top = @max(top, v);
+    const tall = h - 24;
+    const wide = @divTrunc(w - 8, @as(i32, synth.Additive.partials));
+    const left = x + @divTrunc(w - wide * synth.Additive.partials, 2);
+    for (levels, 0..) |v, i| {
+        // Down to 48 decibels below the loudest.
+        const up = std.math.clamp(1 + 20 * std.math.log10(@max(v / top, 1e-6)) / 48, 0, 1);
+        const bar: i32 = @intFromFloat(up * @as(f32, @floatFromInt(tall - 4)));
+        if (bar > 0) g.rect(left + @as(i32, @intCast(i)) * wide, y + h - 6 - bar, @max(1, wide - 1), bar, if (i & 1 == 0) style.teal else style.dim);
+    }
+    g.text(.small, x + 6, y + 5, style.dim, "PARTIALS");
+}
+/// Two cycles of Katydid at a low C.
+fn chirps(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const p = synth.Pulsar.Params{ .wave = choice(synth.Pulsar.Wave, m, "WAVE"), .window = choice(synth.Pulsar.Window, m, "WINDOW"), .formant = setting(m, "FORMANT"), .track = share(m, "TRACK"), .cycles = setting(m, "CYCLES"), .glide = setting(m, "GLIDE"), .second = setting(m, "SECOND"), .level = share(m, "LEVEL 2") };
+    var voice = synth.Pulsar{};
+    var values: [200]f32 = @splat(0);
+    const many: usize = @intCast(std.math.clamp(w - 12, 1, values.len));
+    const frames = 734;
+    for (0..frames) |i| {
+        const v = voice.tick(&p, 130.8128, 0, 48000);
+        const at = i * many / frames;
+        const mono = v[0] + v[1];
+        // What swings furthest of the frames that share a column.
+        if (@abs(mono) > @abs(values[at])) values[at] = mono;
+    }
+    const tall = h - 24;
+    trace(g, values[0..many], x + 6, y + 18 + @divTrunc(tall, 2), tall - 6);
+    g.text(.small, x + 6, y + 5, style.dim, "BURSTS");
 }
 /// How many seconds each frequency of Great Basin lasts.
 fn decay(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {

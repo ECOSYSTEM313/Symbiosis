@@ -22,7 +22,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, pollen, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -58,6 +58,13 @@ fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) P
 const pitch_params = [_]Param{ range("OCTAVE", -4, 4, 0), range("TUNE", -12, 12, 0), range("FINE", -100, 100, 0), knob("FM AMT", 0), range("MOD AMT", -100, 100, 50) };
 const own = pitch_params.len;
 /// The last jack is named after what it moves.
+fn named(comptime name: []const u8, comptime what: []const u8, comptime words: []const u8, comptime plain: Descriptor) Descriptor {
+    var d = plain;
+    d.name = name;
+    d.what = what;
+    d.words = words;
+    return d;
+}
 fn oscillator(comptime name: []const u8, comptime target: []const u8, comptime params: []const Param) Descriptor {
     return .{ .name = name, .in = &.{ cv("Pitch"), cv("Gate"), cv("FM"), cv(target) }, .out = &.{audio("Out")}, .params = &(pitch_params ++ params[0..params.len].*) };
 }
@@ -146,7 +153,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         range("DRIVE", 25, 400, 100),
     }),
     .wavetable = oscillator("Wavetable osc", "Scan", &.{
-        choice("TABLE", &synth.Wavetable.names, 2),
+        choice("TABLE", &synth.Wavetable.labels, 2),
         choice("WARP", &.{ "Off", "Bend +", "Bend -", "Bend +/-", "Mirror", "Sync", "Win sync", "Quantize", "Fold", "Formant", "PD saw", "PD square", "PD pulse", "PD reso", "PD formant" }, 0),
         knob("POSITION", 0),
         knob("AMOUNT", 0),
@@ -195,6 +202,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         knob("RING", 50),
         knob("DAMP", 35),
         knob("BRIGHT", 60),
+        choice("SOURCE", &.{ "Built in", "Own" }, 0),
     }),
     .string = oscillator("String osc", "Bright", &.{ knob("DECAY", 60), knob("BRIGHT", 50), knob("STIFF", 0), knob("BURST", 0), range("PLUCK AT", 5, 95, 30) }),
     .chip = oscillator("Chip osc", "Color", &.{
@@ -216,6 +224,38 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         range("BITS", 4, 12, 7),
     }),
     .arcade = oscillator("Arcade FM osc", "Index", &arcade_params),
+    .katydid = named("Katydid", "Pulsar osc", "pulsar formant insect chirp fof vocal vowel roads microsound grain train", oscillator("Katydid", "Formant", &.{
+        choice("WAVE", &.{ "Sine", "Rich", "Hollow" }, 0),
+        choice("WINDOW", &.{ "Hann", "Gauss", "Strike", "Tukey" }, 0),
+        curved("FORMANT", 40, 8000, 900),
+        knob("TRACK", 0),
+        range("CYCLES", 1, 8, 2),
+        range("GLIDE", -36, 36, 0),
+        curved("SECOND", 40, 8000, 2400),
+        knob("LEVEL 2", 0),
+        knob("SCATTER", 0),
+        knob("SKIP", 0),
+        range("BURSTS", 1, 16, 1),
+        range("RESTS", 0, 16, 0),
+        knob("SPREAD", 0),
+    })),
+    .aspen_grove = named("Aspen Grove", "Additive osc", "additive harmonic partial spectrum drawbar organ vowel formant stretch comb razor harmor", oscillator("Aspen Grove", "Morph", &.{
+        choice("FROM", &synth.Additive.names, 0),
+        choice("INTO", &synth.Additive.names, 3),
+        knob("MORPH", 0),
+        range("PARTIALS", 1, synth.Additive.partials, 48),
+        range("TILT", -100, 100, 0),
+        knob("EVEN", 100),
+        range("STRETCH", -100, 100, 0),
+        range("SHIFT HZ", -500, 500, 0),
+        knob("COMB", 0),
+        range("TEETH", 2, 16, 4),
+        curved("FORMANT", 100, 8000, 1200),
+        knob("PEAK", 0),
+        range("BLOOM", -100, 100, 0),
+        knob("SHIMMER", 0),
+        knob("SPREAD", 40),
+    })),
     .z1_filter = .{ .name = "Z1 filter", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &synth.Z1Filter.names, 0), choice("MODE", &synth.Z1Filter.mode_names, 0), curved("CUTOFF", 20, 18000, 1200), knob("RESO", 28), range("CV AMT", -100, 100, 50), knob("KEY", 0), knob("DRIVE", 20), knob("MIX", 100),
     } },
@@ -313,7 +353,7 @@ pub fn vintageOf(kind: Kind) ?Vintage.Kind {
 pub fn oscillates(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.oscillates(k);
     return switch (kind) {
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .protein_osc => true,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .protein_osc => true,
         else => false,
     };
 }
@@ -447,6 +487,20 @@ const Grain = struct {
 fn Bank(comptime Voice: type, comptime Setup: type) type {
     return struct { voices: [sig.voices]Voice = @splat(.{}), setup: Setup = undefined };
 }
+/// The sound of its own is loaded once. Another takes a new module, so that
+/// the old one can come back.
+const Waves = struct {
+    voices: [sig.voices]synth.Wavetable = @splat(.{}),
+    setup: synth.Wavetable.Setup = undefined,
+    mine: std.atomic.Value(?*synth.Table) = .init(null),
+};
+const Clouds = struct {
+    voices: [sig.voices]synth.Granular = @splat(.{}),
+    setup: synth.Granular.Params = undefined,
+    mine: std.atomic.Value(?*synth.Clip) = .init(null),
+    /// SOURCE says to play it.
+    use: bool = false,
+};
 const Fm = struct {
     voices: [sig.voices]synth.Fm = @splat(.{}),
     /// The envelope of the modulators.
@@ -484,9 +538,11 @@ const State = union(enum) {
     analog: *Bank(synth.Analog, synth.Analog.Setup),
     fm: *Fm,
     space: *Bank(synth.Space, synth.Space.Setup),
-    wavetable: *Bank(synth.Wavetable, synth.Wavetable.Setup),
+    wavetable: *Waves,
     terrain: *Bank(synth.Terrain, synth.Terrain.Params),
-    granular: *Bank(synth.Granular, synth.Granular.Params),
+    granular: *Clouds,
+    katydid: *Bank(synth.Pulsar, synth.Pulsar.Params),
+    aspen_grove: *Bank(synth.Additive, synth.Additive.Params),
     string: *Bank(synth.String, synth.String.Params),
     chip: *Bank(synth.Chip, synth.Chip.Setup),
     arcade: *Bank(synth.Arcade, synth.Arcade.Setup),
@@ -640,7 +696,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .space => .{ .space = try make(alloc, @TypeOf(m.state.space.*)) },
         .wavetable => blk: {
             synth.Wavetable.prepare();
-            break :blk .{ .wavetable = try make(alloc, @TypeOf(m.state.wavetable.*)) };
+            break :blk .{ .wavetable = try make(alloc, Waves) };
         },
         .terrain => blk: {
             synth.Terrain.prepare();
@@ -648,11 +704,13 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         },
         .granular => blk: {
             synth.Granular.prepare();
-            break :blk .{ .granular = try make(alloc, @TypeOf(m.state.granular.*)) };
+            break :blk .{ .granular = try make(alloc, Clouds) };
         },
         .string => .{ .string = try make(alloc, @TypeOf(m.state.string.*)) },
         .chip => .{ .chip = try make(alloc, @TypeOf(m.state.chip.*)) },
         .arcade => .{ .arcade = try make(alloc, @TypeOf(m.state.arcade.*)) },
+        .katydid => .{ .katydid = try make(alloc, @TypeOf(m.state.katydid.*)) },
+        .aspen_grove => .{ .aspen_grove = try make(alloc, @TypeOf(m.state.aspen_grove.*)) },
         .z1_filter => .{ .z1_filter = try make(alloc, Z1Filter) },
         .filter => blk: {
             synth.Filter.prepare();
@@ -753,6 +811,14 @@ pub fn release(m: *Module) void {
             m.alloc.destroy(p);
         },
         .protein => |p| p.destroy(),
+        .wavetable => |b| {
+            if (b.mine.raw) |x| x.destroy();
+            m.alloc.destroy(b);
+        },
+        .granular => |b| {
+            if (b.mine.raw) |x| x.destroy();
+            m.alloc.destroy(b);
+        },
         .voices, .adsr, .amp, .mix, .input, .channel, .out, .lfo, .color, .transient => {},
         inline else => |p| m.alloc.destroy(p),
     }
@@ -917,7 +983,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 .even = even,
             }, in.notes[0..in.note_count], &m.out, ctx.frames);
         },
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => m.oscillate(in, ctx, from, to),
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove => m.oscillate(in, ctx, from, to),
         .z1_filter => m.z1Filter(in, ctx, from, to),
         .filter => m.filter(in, ctx, from, to),
         .adsr => |*e| {
@@ -1157,13 +1223,21 @@ fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize
     const amount = s[4] * 0.01;
     // These are lopsided, and would thump with every envelope.
     const creep: f32 = switch (m.kind) {
-        .space, .terrain, .chip, .string => std.math.tau * 5 / m.rate,
+        .space, .terrain, .chip, .string, .katydid => std.math.tau * 5 / m.rate,
         else => 0,
     };
     // Without FM most frames repeat the last pitch, and powers are slow.
     var known: f32 = std.math.nan(f32);
     var hz: f32 = 0;
     const out = &m.out[0].audio.data;
+    switch (m.state) {
+        .wavetable => |b| b.setup.p.mine = b.mine.load(.acquire),
+        else => {},
+    }
+    const clip: ?*const synth.Clip = switch (m.state) {
+        .granular => |b| if (b.use) b.mine.load(.acquire) else null,
+        else => null,
+    };
     for (0..in.voices) |v| if (m.skips(in, v, from, to)) @memset(out[v][from..to], both(0)) else for (from..to) |i| {
         const octaves = std.math.clamp(tune + in.cvAt(0, v, i) + in.cvAt(2, v, i) * bend, -12, 7);
         if (octaves != known) {
@@ -1197,14 +1271,24 @@ fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize
                 // Resonators and the playhead follow once per block.
                 if (i == 0 or edge == .rise) {
                     var p = b.setup;
+                    p.mine = clip;
                     p.position = unit(p.position + mod);
                     g.tune(&p, hz, m.rate);
                     if (edge == .rise) g.restart(&p, @intFromFloat(@round(60 + 12 * octaves)), 1, hz, m.rate);
                 }
                 if (edge == .fall) g.release();
                 var p = b.setup;
+                p.mine = clip;
                 p.position = g.known;
                 break :blk g.tick(&p, hz, m.rate);
+            },
+            .katydid => |b| blk: {
+                if (edge == .rise) b.voices[v].restart();
+                break :blk b.voices[v].tick(&b.setup, hz, mod * 3, m.rate);
+            },
+            .aspen_grove => |b| blk: {
+                if (edge == .rise) b.voices[v].restart();
+                break :blk b.voices[v].tick(&b.setup, hz, mod, m.rate);
             },
             .string => |b| blk: {
                 if (edge == .rise) b.voices[v].pluck(&b.setup, hz, 1, m.rate);
@@ -1248,8 +1332,13 @@ fn adjust(m: *Module) void {
         .space => |b| b.setup = .init(.{ .field = m.pick(synth.Space.Field, own), .path = m.pick(synth.Space.Path, own + 1), .radius = m.part(2), .depth = m.part(3), .warp = m.part(4), .rotation = m.part(5), .chaos = m.part(6), .morph = m.part(7), .density = m.part(8), .z_ratio = m.part(9), .fold = m.part(10), .drive = m.part(11) }),
         .wavetable => |b| b.setup = .init(.{ .table = @intCast(m.nearest(own)), .warp = m.pick(synth.Wavetable.Warp, own + 1), .position = m.part(2), .amount = m.part(3), .copies = @intCast(m.nearest(own + 4)), .detune = m.part(5), .spread = m.part(6), .scatter = m.part(7), .phase = m.part(8), .random = m.part(9), .breakpoint = m.part(10) }),
         .terrain => |b| b.setup = .{ .path = m.pick(synth.Terrain.Path, own), .quality = m.pick(synth.Terrain.Quality, own + 1), .x = m.part(2), .y = m.part(3), .radius_x = m.part(4), .radius_y = m.part(5), .zoom = m.part(6), .rotation = m.part(7), .size = m.part(8), .ratio_x = m.setting(9) / 4, .ratio_y = m.setting(10) / 4, .spiral = m.part(11), .drive = m.part(12), .offset = m.part(13), .smooth = m.part(14), .morph = m.part(15) },
-        .granular => |b| b.setup = .{ .trigger = m.pick(synth.Granular.Trigger, own), .window = m.pick(synth.Granular.Window, own + 1), .body = m.pick(synth.Granular.Body, own + 2), .position = m.part(3), .size_ms = @exp2(m.setting(4)), .density = @exp2(m.setting(5)), .cloud = m.setting(6), .spray = m.part(7), .jitter = m.part(8), .width = m.part(9), .reverse = m.part(10), .scan = m.part(11), .freeze = m.part(12), .body_mix = m.part(13), .body_size = m.part(14), .body_decay = m.part(15), .body_damping = m.part(16), .body_bright = m.part(17) },
+        .granular => |b| {
+            b.use = m.nearest(own + 18) == 1;
+            b.setup = .{ .trigger = m.pick(synth.Granular.Trigger, own), .window = m.pick(synth.Granular.Window, own + 1), .body = m.pick(synth.Granular.Body, own + 2), .position = m.part(3), .size_ms = @exp2(m.setting(4)), .density = @exp2(m.setting(5)), .cloud = m.setting(6), .spray = m.part(7), .jitter = m.part(8), .width = m.part(9), .reverse = m.part(10), .scan = m.part(11), .freeze = m.part(12), .body_mix = m.part(13), .body_size = m.part(14), .body_decay = m.part(15), .body_damping = m.part(16), .body_bright = m.part(17) };
+        },
         .chip => |b| b.setup = .{ .model = m.pick(synth.Chip.Model, own), .wave = m.pick(synth.Chip.Wave, own + 1), .duty = @intCast(m.nearest(own + 2)), .chords = @intCast(m.nearest(own + 3)), .volumes = @intCast(m.nearest(own + 4)), .duties = @intCast(m.nearest(own + 5)), .bends = @intCast(m.nearest(own + 6)), .speed = m.setting(7), .clock = @exp2(m.setting(8)), .color = m.part(9), .fold = m.part(10), .heat = m.part(11), .age = m.part(12), .morph = m.part(13), .sculpt = m.part(14), .bits = @intCast(m.nearest(own + 15)) },
+        .katydid => |b| b.setup = .{ .wave = m.pick(synth.Pulsar.Wave, own), .window = m.pick(synth.Pulsar.Window, own + 1), .formant = @exp2(m.setting(2)), .track = m.part(3), .cycles = m.setting(4), .glide = m.setting(5), .second = @exp2(m.setting(6)), .level = m.part(7), .scatter = m.part(8), .skip = m.part(9), .on = @intCast(m.nearest(own + 10)), .off = @intCast(m.nearest(own + 11)), .spread = m.part(12) },
+        .aspen_grove => |b| b.setup = .{ .from = m.pick(synth.Additive.Spectrum, own), .into = m.pick(synth.Additive.Spectrum, own + 1), .morph = m.part(2), .count = @intCast(m.nearest(own + 3)), .tilt = m.part(4), .even = m.part(5), .stretch = m.part(6), .shift = m.setting(7), .comb = m.part(8), .teeth = m.setting(9), .formant = @exp2(m.setting(10)), .peak = m.part(11), .bloom = m.part(12), .shimmer = m.part(13), .spread = m.part(14) },
         .arcade => |b| {
             var p = synth.Arcade.Params{ .model = @intCast(m.nearest(own)), .algorithm = @intCast(m.nearest(own + 1)), .index = m.setting(2) / 10, .feedback = m.part(3), .color = m.part(4), .spread = m.part(5) };
             const attack = pace(m.setting(6));
