@@ -131,6 +131,7 @@ fn recipe(osc: Module.Kind) Recipe {
         .wavetable => plain(&.{}, .{ 1200, 20, 55 }, .{ 5, 500, 50, 300 }, 31),
         .space => plain(&.{}, .{ 1800, 12, 50 }, .{ 8, 900, 55, 400 }, 28),
         .terrain => plain(&.{}, .{ 1800, 12, 50 }, .{ 8, 900, 55, 400 }, 27),
+        .protein_osc => plain(&.{}, .{ 6000, 5, 30 }, .{ 4, 900, 60, 350 }, 40),
         // These make their own harmonics come and go, so the filter stays open.
         .fm => plain(&.{ .{ "INDEX", 120 }, .{ "DECAY MS", 700 }, .{ "SUSTAIN", 20 } }, .{ 6000, 0, 25 }, .{ 2, 1200, 45, 350 }, 50),
         .arcade => plain(&.{.{ "INDEX", 60 }}, .{ 12000, 0, 0 }, .{ 1, 1500, 85, 300 }, 29),

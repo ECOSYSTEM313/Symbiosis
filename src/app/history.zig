@@ -8,6 +8,7 @@ const Session = @import("session.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Timeline = Session.Timeline;
+const Protein = Module.Protein;
 const Tempo = @import("../rack/tempo.zig");
 const History = @This();
 /// Gestures.
@@ -15,7 +16,11 @@ const most = 200;
 
 /// A clip, shared by all the states in which it is the same.
 const Kept = struct { refs: usize, slot: Session.Slot };
-const Entry = struct { module: *Module, parent: u32, pad: u8, off: bool };
+const Entry = struct { module: *Module, parent: u32, pad: u8, off: bool, text: ?*Protein.Text = null };
+/// What somebody has built, if that is what a module is.
+fn textOf(m: *const Module) ?*Protein.Text {
+    return if (m.state == .protein) m.state.protein.text else null;
+}
 const State = struct {
     arena: std.heap.ArenaAllocator,
     modules: []Entry,
@@ -50,7 +55,10 @@ pub fn deinit(h: *History, alloc: std.mem.Allocator) void {
     h.states.deinit(alloc);
 }
 fn forget(alloc: std.mem.Allocator, x: *State) void {
-    for (x.modules) |m| m.module.release();
+    for (x.modules) |m| {
+        if (m.text) |t| t.release();
+        m.module.release();
+    }
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
         k.refs -= 1;
         if (k.refs > 0) continue;
@@ -96,7 +104,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     var settings: std.ArrayList(i32) = .empty;
     const modules = try a.alloc(Entry, s.patch.modules.items.len);
     for (modules, s.patch.modules.items) |*e, m| {
-        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic) };
+        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic), .text = textOf(m) };
         for (0..m.params.len) |i| try settings.append(a, m.get(i));
     }
     x.modules = modules;
@@ -139,7 +147,10 @@ fn keep(h: *const History, s: *const Session) !*State {
     x.tempo = s.engine.tempo.load(.monotonic);
     x.open = s.open;
     // Nothing can fail from here on.
-    for (modules) |m| m.module.refs += 1;
+    for (modules) |m| {
+        m.module.refs += 1;
+        if (m.text) |t| _ = t.hold();
+    }
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
         if (k.refs == 1 and k.slot.body == .sound) k.slot.body.sound.comp.hold();
     };
@@ -186,7 +197,7 @@ fn same(x: *const State, s: *const Session) bool {
     if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
     for (x.modules, s.patch.modules.items) |e, m| {
-        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic)) return false;
+        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or e.text != textOf(m)) return false;
         for (0..m.params.len) |k| if (x.settings[i + k] != m.get(k)) return false;
         i += m.params.len;
     }
@@ -246,6 +257,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     var lines: [Session.max_strips]Timeline.Line = @splat(.empty);
     errdefer for (&lines) |*l| Timeline.free(alloc, l);
     for (x.lines, lines[0..x.lines.len]) |from, *l| l.* = try Timeline.copied(alloc, from);
+    for (x.modules) |e| if (e.text) |t| try e.module.state.protein.restore(t);
     // Nothing can fail from here on, but for the plan at the end.
     for (x.modules) |e| e.module.refs += 1;
     for (s.patch.modules.items) |m| m.release();

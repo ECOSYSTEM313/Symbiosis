@@ -134,7 +134,9 @@ test "backwards, among several takes and on the timeline a pin stays under the m
     ui.draw(s);
     var p = [2]i32{ px(t, 2500), (try t.spot(.wave))[1] };
     twice(t, p);
-    for (1..list(t).len) |n| {
+    // Its end is held as well, because that is where it begins.
+    try equal(3, list(t).len);
+    for (1..2) |n| {
         ui.draw(s);
         const q = try t.spot(.{ .pin = n });
         if (n == 1) try expect(@abs(q[0] - p[0]) < 12);

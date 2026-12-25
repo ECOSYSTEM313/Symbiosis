@@ -1471,6 +1471,7 @@ pub fn tend(s: *Session) bool {
         .plugin => |p| any = p.watch(m) or any,
         // Lists that playback is done with.
         inline .track, .tape => |t| t.score.relay.collect(),
+        .protein => |p| p.collect(),
         else => {},
     };
     // Something looks further ahead than before. Without memory, it stays as it

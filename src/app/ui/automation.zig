@@ -125,6 +125,7 @@ fn offers(s: *const Session, m: *const Module, i: usize) bool {
         } else false;
     }
     if (m.kind == .plugin and i >= Module.Plugin.first_knob) return m.state.plugin.knobName(i - Module.Plugin.first_knob) != null;
+    if (m.state == .protein) return m.state.protein.knobName(i) != null;
     return true;
 }
 /// The track whose knobs are listed, or the number after the last one.

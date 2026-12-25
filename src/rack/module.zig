@@ -15,12 +15,13 @@ const Drum = @import("drum.zig");
 const Sh101 = @import("sh101.zig");
 const Vintage = @import("vintage.zig");
 pub const Plugin = @import("plugin.zig");
+pub const Protein = @import("protein.zig");
 const Signal = sig.Signal;
 const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, multiband, drum_bus, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, reverb, crystal_caves, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -113,6 +114,12 @@ const grain_params = blk: {
         a[@backingInt(id)].name = name;
         a[@backingInt(id)].hidden = false;
     }
+    break :blk a;
+};
+/// What they are called, and what their numbers mean, is in the text of the Protein.
+const protein_params = blk: {
+    var a: [Protein.knobs]Param = undefined;
+    for (&a, 1..) |*p, n| p.* = range(std.fmt.comptimePrint("KNOB {d}", .{n}), 0, Protein.full, Protein.full / 2);
     break :blk a;
 };
 const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .in = &.{}, .out = &.{}, .params = &.{} }, .{
@@ -234,6 +241,10 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         choice("MODEL", &synth.Color.names, 0), .{ .name = "DRIVE DB", .max = 300, .initial = 60, .digits = 1 }, range("CV AMT", -100, 100, 50), range("TONE", -100, 100, 0), knob("CHAR", 50), knob("MIX", 100),
     } },
     .transient = .{ .name = "Transient", .words = "attack shaper punch", .in = &.{ audio("In"), cv("Amount") }, .out = &.{ audio("Out"), cv("Hit") }, .params = &.{ range("AMOUNT", -100, 100, 50), range("CV AMT", -100, 100, 50) } },
+    .protein_osc = .{ .name = "Protein osc", .what = "Build it yourself", .words = "protein code patch oscillator custom edit script", .in = &.{ cv("Pitch"), cv("Gate"), cv("FM"), cv("Mod") }, .out = &.{audio("Out")}, .params = &protein_params },
+    .protein_filter = .{ .name = "Protein filter", .what = "Build it yourself", .words = "protein code patch custom edit script", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Mod") }, .out = &.{audio("Out")}, .params = &protein_params },
+    .protein_effect = .{ .name = "Protein effect", .what = "Build it yourself", .words = "protein code patch custom edit script", .in = &.{ audio("In"), audio("Side"), cv("Mod") }, .out = &.{audio("Out")}, .params = &protein_params },
+    .protein_control = .{ .name = "Protein modulator", .what = "Build it yourself", .words = "protein code patch custom lfo envelope edit script", .in = &.{ cv("Gate"), cv("Pitch"), audio("In"), cv("Mod") }, .out = &.{cv("Out")}, .params = &protein_params },
     .plugin = .{ .name = "Plugin", .in = &.{ audio("In"), notes("Notes"), cv("CV 1"), cv("CV 2"), audio("Side") }, .out = &.{ audio("Out"), notes("Notes") }, .params = &Plugin.params },
     .drums = .{ .name = "Menagerie", .what = "16 drum pads", .words = "drum rack kit machine", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
 });
@@ -278,6 +289,7 @@ pub fn describe(kind: Kind) *const Descriptor {
 pub fn title(m: *const Module) []const u8 {
     return switch (m.state) {
         .plugin => |p| if (p.entry) |*e| e.name.text() else describe(m.kind).name,
+        .protein => |p| p.name.text(),
         else => describe(m.kind).name,
     };
 }
@@ -299,7 +311,7 @@ pub fn vintageOf(kind: Kind) ?Vintage.Kind {
 pub fn oscillates(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.oscillates(k);
     return switch (kind) {
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => true,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .protein_osc => true,
         else => false,
     };
 }
@@ -310,7 +322,7 @@ pub fn device(kind: Kind) bool {
 /// Sound goes in at the first jack and comes out changed at the first jack, so
 /// it can stand in the middle of a cable.
 pub fn inserts(kind: Kind) bool {
-    return kind == .color or kind == .transient or fxOf(kind) != null;
+    return kind == .color or kind == .transient or kind == .protein_effect or fxOf(kind) != null;
 }
 /// Plays notes by itself, so it can stand between the two.
 pub fn instrument(kind: Kind) bool {
@@ -336,13 +348,16 @@ pub const Nature = struct {
     kind: Kind,
     /// A plug-in that is not loaded is like no other.
     plugin: ?Plugin.Id = null,
+    /// Proteins of the same name are the same thing with other settings.
+    protein: u64 = 0,
     pub fn of(m: *const Module) Nature {
-        return .{ .kind = m.kind, .plugin = if (m.kind == .plugin) if (m.state.plugin.entry) |*e| e.id else null else null };
+        return .{ .kind = m.kind, .plugin = if (m.kind == .plugin) if (m.state.plugin.entry) |*e| e.id else null else null, .protein = if (m.state == .protein) std.hash.Wyhash.hash(0, m.title()) else 0 };
     }
 };
 /// Whether it has the same knobs for the same things.
 pub fn is(m: *const Module, x: *const Nature) bool {
     if (m.kind != x.kind) return false;
+    if (m.state == .protein) return Nature.of(m).protein == x.protein;
     if (m.kind != .plugin) return true;
     const a = &(m.state.plugin.entry orelse return false);
     return a.id.same(&(x.plugin orelse return false));
@@ -374,7 +389,7 @@ pub fn drum(kind: drums.Kind) Kind {
 /// Runs once per voice of what is plugged in. The others add all voices up.
 pub fn poly(kind: Kind) bool {
     return oscillates(kind) or vintageOf(kind) != null or switch (kind) {
-        .filter, .z1_filter, .adsr, .amp, .lfo => true,
+        .filter, .z1_filter, .adsr, .amp, .lfo, .protein_filter, .protein_control => true,
         else => false,
     };
 }
@@ -382,7 +397,7 @@ pub fn poly(kind: Kind) bool {
 /// Worth skipping when nobody listens.
 pub fn heavy(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.heavy(k);
-    return oscillates(kind) or kind == .filter or kind == .z1_filter;
+    return oscillates(kind) or kind == .filter or kind == .z1_filter or kind == .protein_filter;
 }
 /// The jack that shuts out voices whose envelope is at rest. What is shut out is
 /// what comes in at the first jack, or what a chip makes itself.
@@ -488,6 +503,7 @@ const State = union(enum) {
     drums: *Drum.Kit,
     drum: *Drum,
     plugin: *Plugin,
+    protein: *Protein,
     lfo: [sig.voices]f32,
     color: struct { channels: [2]synth.Color = @splat(.{}), setup: synth.Color.Setup = undefined },
     transient: struct { stage: synth.Transient = .{}, setup: synth.Transient.Setup },
@@ -650,6 +666,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .lfo => .{ .lfo = @splat(0) },
         .color => .{ .color = .{} },
         .transient => .{ .transient = .{ .setup = .init(rate) } },
+        .protein_osc, .protein_filter, .protein_effect, .protein_control => .{ .protein = try .create(alloc, Protein.sortOf(kind).?, rate, id) },
         // Empty until somebody loads a unit.
         .plugin => blk: {
             const p = try alloc.create(Plugin);
@@ -676,6 +693,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             break :blk .{ .drum = x };
         },
     };
+    if (m.state == .protein) m.state.protein.reset(m);
     return m;
 }
 pub fn release(m: *Module) void {
@@ -711,6 +729,7 @@ pub fn release(m: *Module) void {
             p.deinit();
             m.alloc.destroy(p);
         },
+        .protein => |p| p.destroy(),
         .voices, .adsr, .amp, .mix, .input, .channel, .out, .lfo, .color, .transient => {},
         inline else => |p| m.alloc.destroy(p),
     }
@@ -723,6 +742,11 @@ pub fn release(m: *Module) void {
 pub fn set(m: *Module, i: usize, v: i32) void {
     const spec = &describe(m.kind).params[i];
     m.params[i].store(std.math.clamp(v, spec.min, spec.max), .monotonic);
+}
+/// Where a knob goes with a double click.
+pub fn begins(m: *const Module, i: usize) i32 {
+    if (m.state == .protein) if (i < m.state.protein.count) return Protein.positionOf(&m.state.protein.turns[i], m.state.protein.turns[i].start);
+    return m.about.params[i].initial;
 }
 /// By name, for settings that are written down somewhere.
 pub fn setNamed(m: *Module, name: []const u8, v: i32) bool {
@@ -948,6 +972,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .drums => |k| k.process(m, in, from, to),
         .drum => |d| d.process(m, in, from, to),
         .plugin => |p| p.process(m, in, ctx, from, to),
+        .protein => |p| p.process(m, in, ctx, from, to),
         .fx => |x| m.effects(x, in, ctx, from, to),
         // Notes never run in a loop, so this is a whole block.
         .midi => |x| {
@@ -980,8 +1005,8 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         },
     }
     switch (m.state) {
-        .fx, .color, .transient, .plugin => {
-            if (m.kind == .plugin and !m.effect()) return;
+        .fx, .color, .transient, .plugin, .protein => {
+            if ((m.kind == .plugin or m.kind != .protein_effect and m.state == .protein) and !m.effect()) return;
             const goal: f32 = if (m.off.load(.monotonic)) 0 else 1;
             // A glide starts at its first goal, which has to be this one.
             if (goal == 1 and m.through.value < 0) m.through.value = 1;
@@ -1056,7 +1081,7 @@ fn unit(x: f32) f32 {
     return std.math.clamp(x, 0, 1);
 }
 /// One bad sample would otherwise circle in a feedback loop for good.
-fn finite(x: Pair) Pair {
+pub fn finite(x: Pair) Pair {
     return if (std.math.isFinite(x[0]) and std.math.isFinite(x[1])) x else both(0);
 }
 const Edge = enum { none, rise, fall };
@@ -1069,7 +1094,7 @@ pub fn gate(m: *Module, in: *const Inputs, jack: usize, voice: usize, i: usize) 
 
 /// A voice that nobody hears can stand still, unless a gate arrives. That may
 /// start something which is only heard later.
-fn skips(m: *const Module, in: *const Inputs, voice: usize, from: usize, to: usize) bool {
+pub fn skips(m: *const Module, in: *const Inputs, voice: usize, from: usize, to: usize) bool {
     if (in.asleep >> @intCast(voice) & 1 == 0 or m.gates[voice]) return false;
     for (from..to) |i| if (in.cvAt(1, voice, i) >= 0.5) return false;
     return true;

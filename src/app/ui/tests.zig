@@ -148,6 +148,8 @@ fn turnAll(part: usize) !void {
         const m = own orelse try s.loose(0, .{ .kind = kind }, 2);
         for (Module.describe(kind).params, 0..) |*p, i| {
             if (p.hidden) continue;
+            // A Protein has as many knobs as its text says.
+            if (m.state == .protein and i >= m.state.protein.count) continue;
             // A drum rack shows one pad at a time.
             if (kind == .drums) m.chosen = @intCast(i % Drum.pads);
             rack.reveal(t.ui, s, m.id);
@@ -176,7 +178,7 @@ fn turnAll(part: usize) !void {
             t.ui.move(s, at[0], at[1]);
             try equal(p.min, m.get(i));
             t.ui.down(s, at[0], at[1], 2);
-            try equal(p.initial, m.get(i));
+            try equal(m.begins(i), m.get(i));
         }
         if (own == null) try s.removeModule(m.id);
     }

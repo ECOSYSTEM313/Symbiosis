@@ -76,8 +76,10 @@ test "a module sounds the same frame by frame, as in a loop, and in whole blocks
                     for (&h.in.values[jack][v]) |*x| x.* = if (rough) .{ r.float(f32) - 0.5, r.float(f32) - 0.5 } else sig.both(still);
                 }
             }
-            // The mix of an effect glides in steps, which are smaller here.
-            if (n == 0 or n % 8 == 7 and !Module.inserts(kind)) for (Module.describe(kind).params, 0..) |p, i| {
+            // The mix of an effect glides in steps, which are smaller here, and a
+            // Protein asks for a time once in each step.
+            const steps = Module.inserts(kind) or Module.Protein.sortOf(kind) != null;
+            if (n == 0 or n % 8 == 7 and !steps) for (Module.describe(kind).params, 0..) |p, i| {
                 const v = r.intRangeAtMost(i32, p.min, p.max);
                 a.set(i, v);
                 b.set(i, v);

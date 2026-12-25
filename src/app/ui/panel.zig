@@ -142,9 +142,10 @@ fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y
     // While a knob turns, its value takes the place of its name.
     var buf: [16]u8 = undefined;
     const own: ?usize = if (m.kind == .plugin and index >= Plugin.first_knob) index - Plugin.first_knob else null;
+    const built: ?*const Module.Protein = if (m.state == .protein) m.state.protein else null;
     const learning = own != null and m.state.plugin.learning == own;
-    const name = if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
-    const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else shown(p, v, &buf);
+    const name = if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
+    const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else shown(p, v, &buf);
     knob(ui, x + unit / 2, y, fit(says, 8), if (learning) style.cv else if (turning) style.bright else style.dim, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
     dot(ui, s, m, index, x + unit / 2, y + 43);
     ui.hit(x, y, unit, 50, .{ .knob = what });
@@ -177,6 +178,7 @@ pub fn worded(m: *const Module, index: usize, share: f32, buf: *[16]u8) []const 
     const v: i32 = @intFromFloat(@round(m.valueAt(index, share)));
     if (p.labels) |all| return all[@intCast(v)];
     if (m.kind == .plugin and index >= Plugin.first_knob) return actual(m.state.plugin, index - Plugin.first_knob, v, buf);
+    if (m.state == .protein) return m.state.protein.shown(index, v, buf);
     return if (m.fades(index)) style.decibels(v, buf) else shown(p, v, buf);
 }
 pub fn shown(p: *const Module.Param, v: i32, buf: *[16]u8) []const u8 {

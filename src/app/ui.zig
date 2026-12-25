@@ -810,7 +810,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .knob => |k| if (s.patch.find(k.id)) |m| {
             ui.turn(.{ .setting = k }, m.shareAt(k.index, m.heard(k.index)), x, y, 180);
             Automation.touch(ui, s, knobOf(k));
-            if (twice) ui.dial(s, m.shareAt(k.index, @floatFromInt(m.about.params[k.index].initial)));
+            if (twice) ui.dial(s, m.shareAt(k.index, @floatFromInt(m.begins(k.index))));
         },
         .choice => |c| if (s.patch.find(c.setting.id)) |m| {
             const n: i32 = @intCast(m.about.params[c.setting.index].labels.?.len);
@@ -2203,6 +2203,7 @@ fn copyDevice(ui: *Ui, s: *Session, id: u32) !void {
     const k = std.mem.findScalar(u32, all, id).?;
     const item: Session.Item = if (m.kind == .plugin) .{ .plugin = &(m.state.plugin.entry orelse return error.NoCopy) } else .{ .kind = m.kind };
     const new = try s.load(i, item, if (k + 1 < all.len) all[k + 1] else null);
+    if (m.state == .protein) try new.state.protein.restore(m.state.protein.text);
     if (m.kind == .plugin) {
         const state = try m.state.plugin.save(s.engine.alloc);
         defer s.engine.alloc.free(state);

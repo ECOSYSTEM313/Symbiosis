@@ -35,6 +35,16 @@ fn ready(c: *Tape.Clip, x: *const Take) !void {
 fn begin(x: *const Take) Pin {
     return .{ .frame = @intFromFloat(@round(List.frameOf(x.list(), fl(x.from)))), .at = fl(x.from) };
 }
+/// Where a clip that is played backwards begins. If that were not held as well, all of it
+/// would move as soon as one of its beats does.
+fn end(c: *const Tape.Clip, x: *const Take) ?Pin {
+    const y = x.sound orelse return null;
+    const old = x.list();
+    const at = fl(x.from) + fl(c.length()) * pace(x);
+    const last = @min(fl(y.frames.len), List.frameOf(old, at));
+    const frame: i64 = @intFromFloat(@round(last));
+    return .{ .frame = frame, .at = List.clean(List.placeOf(old, fl(frame))) };
+}
 /// Pins a frame to where it is now, so nothing changes yet. The first time, the
 /// beginning of the clip is pinned as well, for that is where it should stay.
 pub fn add(s: *Session, c: *Tape.Clip, take: u8, frame: i64) !usize {
@@ -42,7 +52,7 @@ pub fn add(s: *Session, c: *Tape.Clip, take: u8, frame: i64) !usize {
     if (!x.here()) return error.NothingToPin;
     const old = x.list();
     if (find(x, frame)) |n| return n;
-    var room = try s.engine.alloc.alloc(Pin, old.len + 2);
+    var room = try s.engine.alloc.alloc(Pin, old.len + 3);
     defer s.engine.alloc.free(room);
     const new = Pin{ .frame = frame, .at = List.clean(List.placeOf(old, fl(frame))) };
     @memcpy(room[0..old.len], old);
@@ -50,6 +60,10 @@ pub fn add(s: *Session, c: *Tape.Clip, take: u8, frame: i64) !usize {
     if (n == 0) {
         room[0] = begin(x);
         n = 1;
+        if (c.reverse) if (end(c, x)) |p| if (p.frame > frame and List.near(room[0], p)) {
+            room[1] = p;
+            n = 2;
+        };
     }
     const k = for (room[0..n], 0..) |p, i| {
         if (p.frame > frame) break i;
@@ -75,6 +89,14 @@ pub fn move(s: *Session, c: *Tape.Clip, take: u8, n: usize, tick: f64) !void {
     const old = x.list();
     if (n >= old.len) return;
     const p = old[n];
+    if (c.reverse and n + 1 == old.len and old.len < List.most) if (end(c, x)) |q| if (q.frame > p.frame and List.near(p, q)) {
+        const more = try s.engine.alloc.alloc(Pin, old.len + 1);
+        defer s.engine.alloc.free(more);
+        @memcpy(more[0..old.len], old);
+        more[old.len] = q;
+        try give(s, c, x, more);
+        return move(s, c, take, n, tick);
+    };
     // A little less than the most that is possible, because places are rounded.
     const reach = List.reach * 0.99;
     var lo = -std.math.inf(f64);
@@ -129,7 +151,7 @@ pub fn fit(s: *Session, c: *Tape.Clip, take: u8) !usize {
     const y = x.sound.?;
     const each = pace(x);
     const start = begin(x);
-    const end = List.frameOf(old, fl(x.from) + fl(c.length()) * each);
+    const stop = List.frameOf(old, fl(x.from) + fl(c.length()) * each);
     var all: std.ArrayList(Pin) = .empty;
     defer all.deinit(s.engine.alloc);
     try all.append(s.engine.alloc, start);
@@ -138,7 +160,7 @@ pub fn fit(s: *Session, c: *Tape.Clip, take: u8) !usize {
     var now: f64 = 0;
     for (y.onsets) |o| {
         if (@as(i64, o) <= start.frame) continue;
-        if (fl(o) >= end) break;
+        if (fl(o) >= stop) break;
         const tick = (List.placeOf(old, fl(o)) - fl(x.from)) / each;
         const by = @round((tick - was) / grid) * grid;
         // The first one has it, and the rest of a roll goes along.

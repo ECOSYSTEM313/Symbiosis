@@ -56,7 +56,7 @@ pub const File = struct {
     export_name: []const u8 = "",
     timeline: ?Road = null,
     pub const Setting = struct { name: []const u8, value: i32 };
-    pub const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, off: bool = false, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null, sample: ?Sample = null };
+    pub const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, off: bool = false, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null, sample: ?Sample = null, protein: ?[]const u8 = null };
     /// What stands on the pad of a drum rack.
     pub const Pad = struct { pad: u32, kind: []const u8, settings: []const Setting, sample: ?Sample = null };
     /// A sound that was loaded into a sampler, squeezed and then in base 64.
@@ -228,7 +228,7 @@ fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.Entr
     if (m.kind == .drums) for (0..Drum.pads) |i| if (s.patch.onPad(m.id, @intCast(i))) |x| {
         try pads.append(a, .{ .pad = @intCast(i), .kind = @tagName(x.kind), .settings = try settingsOf(a, s, x), .sample = sampleOf(x) });
     };
-    return .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .off = m.off.load(.monotonic), .settings = try settingsOf(a, s, m), .pads = pads.items, .plugin = try unitOf(a, m), .sample = sampleOf(m) };
+    return .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .off = m.off.load(.monotonic), .settings = try settingsOf(a, s, m), .pads = pads.items, .plugin = try unitOf(a, m), .sample = sampleOf(m), .protein = if (m.state == .protein) try a.dupe(u8, m.state.protein.text.bytes) else null };
 }
 /// Which numbers modules get: the next ones that are free, those of the project
 /// that this is a copy of, or the ones in the file. What stands on a pad has none
@@ -254,6 +254,17 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
         const state = try decode(alloc, u.state);
         defer alloc.free(state);
         try m.state.plugin.restore(m, &try u.entry(), u.knobs, state);
+    }
+    if (e.protein) |bytes| {
+        if (m.state != .protein) return error.NotAProject;
+        const text = try Module.Protein.Text.create(alloc, bytes);
+        defer text.release();
+        m.state.protein.restore(text) catch |x| return switch (x) {
+            error.OutOfMemory => error.OutOfMemory,
+            // It may come from a version that knows more blocks.
+            error.Fault => error.NewerVersion,
+            error.OtherSort => error.NotAProject,
+        };
     }
     try takeSample(alloc, m, e.sample);
     // All keys of a sampler had one pitch and one voice before it had these.

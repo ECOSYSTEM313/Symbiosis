@@ -139,7 +139,7 @@ seen: ?f64 = null,
 left: ?u32 = null,
 sketches: blocks.Sketches = .{},
 /// Room for what is said.
-words: [80]u8 = undefined,
+words: [160]u8 = undefined,
 
 pub fn deinit(t: *View, alloc: std.mem.Allocator) void {
     t.sketches.deinit(alloc);

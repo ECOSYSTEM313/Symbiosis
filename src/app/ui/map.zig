@@ -407,6 +407,7 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .setting => |x| blk: {
             const m = s.patch.find(x.id) orelse break :blk "";
             if (m.kind == .plugin and x.index >= Plugin.first_knob) if (m.state.plugin.knobName(x.index - Plugin.first_knob)) |name| break :blk style.print(buf, "{s}", .{style.fit(name, 30)});
+            if (m.state == .protein) break :blk style.print(buf, "{s}", .{m.state.protein.knobName(x.index) orelse "-"});
             break :blk Module.describe(m.kind).params[x.index].name;
         },
         .power => "On and off",

@@ -7,6 +7,7 @@ const Project = @import("project.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const voice = @import("voice.zig");
+const Proteins = @import("protein");
 const File = Project.File;
 const Atomic = std.atomic.Value;
 const scenes = Session.scenes;
@@ -387,6 +388,7 @@ const Work = struct {
         for (old.pads) |*o| for (new.pads) |*p| {
             if (o.pad == p.pad) break;
         } else try x.line(number, name, "Pad {d}: gone", .{o.pad + 1});
+        if (old.protein != null and new.protein != null and !std.mem.eql(u8, old.protein.?, new.protein.?)) try x.within(number, name, me, "built differently");
         const p = old.plugin orelse return;
         const q = new.plugin orelse return;
         if (!alike(p.knobs, q.knobs)) try x.within(number, name, me, "other knobs");
@@ -560,6 +562,7 @@ fn numberOf(t: *const File.Column) u8 {
 }
 fn nameOf(e: *const Entry) []const u8 {
     if (e.plugin) |*u| return u.name;
+    if (e.protein) |text| return Proteins.library.nameOf(text);
     return if (std.meta.stringToEnum(Module.Kind, e.kind)) |kind| Module.describe(kind).name else e.kind;
 }
 fn paramOf(kind: []const u8, name: []const u8) ?*const Module.Param {

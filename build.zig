@@ -31,6 +31,7 @@ pub fn build(b: *std.Build) void {
     const watershed = module(b, "src/watershed/root.zig", target, optimize);
     for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
     watershed.linkSystemLibrary("objc", .{});
+    const protein = module(b, "src/protein/root.zig", target, optimize);
     const app = module(b, "src/main.zig", target, optimize);
     app.addImport("clip", clip);
     app.addImport("grain", grain);
@@ -39,6 +40,7 @@ pub fn build(b: *std.Build) void {
     app.addImport("fx", fx);
     app.addImport("analog", analog);
     app.addImport("midi", midi);
+    app.addImport("protein", protein);
     app.addImport("watershed", watershed);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
     for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "IOSurface" }) |name| app.linkFramework(name, .{});
@@ -92,6 +94,9 @@ pub fn build(b: *std.Build) void {
     share(b, devices, midi, 4);
     const streams = b.step("test-watershed", "Test what takes a sound apart");
     share(b, streams, watershed, 6);
+    const proteins = b.step("test-protein", "Test what runs the devices that people build");
+    share(b, proteins, protein, 4);
+    all.dependOn(proteins);
     all.dependOn(devices);
     all.dependOn(streams);
     all.dependOn(effects);

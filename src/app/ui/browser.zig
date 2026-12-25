@@ -21,6 +21,7 @@ pub const Shelf = enum {
     midi,
     effects,
     modules,
+    proteins,
     plugins,
     sounds,
     dynamics,
@@ -42,6 +43,7 @@ pub const Shelf = enum {
             .midi => "MIDI effects",
             .effects => "Audio effects",
             .modules => "Modules",
+            .proteins => "Proteins",
             .plugins => "Plug-ins",
             .sounds => "Sounds",
             .dynamics => "Dynamics",
@@ -61,7 +63,7 @@ pub const Shelf = enum {
     /// The folder that this one is in.
     pub fn above(x: Shelf) ?Shelf {
         return switch (x) {
-            .instruments, .drums, .midi, .effects, .modules, .plugins, .sounds => null,
+            .instruments, .drums, .midi, .effects, .modules, .proteins, .plugins, .sounds => null,
             .dynamics, .tone, .drive, .motion, .space, .pitch, .strips => .effects,
             .sources, .filters, .vintage, .control, .tools => .modules,
         };
@@ -82,6 +84,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .shifter, .resonators, .body, .vocoder => .pitch,
         .elder_bus, .z1_chain => .strips,
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade => .sources,
+        .protein_osc, .protein_filter, .protein_effect, .protein_control => .proteins,
         .filter, .z1_filter => .filters,
         .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .ir3109, .diode_ladder, .korg35, .rc_envelope, .cem3310, .moog911, .ba662, .cem3360, .poly_mod, .vector_mixer, .vector_path, .noise, .ring_mod => .vintage,
         .adsr, .lfo => .control,
