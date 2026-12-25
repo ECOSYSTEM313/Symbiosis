@@ -10,6 +10,7 @@ const Track = @import("../../rack/track.zig");
 const Screen = @import("../screen.zig");
 const style = @import("style.zig");
 const clip = @import("clip.zig");
+const pins = @import("pins.zig");
 const Takes = Session.Takes;
 const Tape = Module.Tape;
 const Comp = Tape.Comp;
@@ -121,6 +122,7 @@ pub fn touch(ui: *Ui, s: *Session, i: u8, part: Part, x: i32, y: i32, twice: boo
     switch (part) {
         .lane => {
             Takes.choose(s, i);
+            if (twice) return pins.add(ui, s, x);
             const tick = tickAt(ui, s, c, x);
             c.comp.at = own(c, tick);
             ui.drag = if (ui.twin) .{ .slip = .{ .from = take.from, .x = x } } else grip(c, .draw, i, tick, x, y);
@@ -460,6 +462,7 @@ fn drawLane(ui: *Ui, s: *const Session, c: *const Tape.Clip, i: u8, a: Area, lon
             clip.wave(ui, s, c, take, a, .{ .from = part.from, .to = part.to }, if (lit) color else dim);
         }
         clip.wave(ui, s, c, take, a, .{ .from = c.length() }, style.edge);
+        if (chosen) pins.draw(ui, s, c, a);
     }
     // The section that the keys are about.
     if (chosen and ui.focus == .takes) around(ui, s, open(c), a, style.dim);

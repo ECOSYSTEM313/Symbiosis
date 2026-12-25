@@ -1,6 +1,7 @@
 //! What travels through a cable.
 const std = @import("std");
 const midi = @import("midi");
+const Tempo = @import("tempo.zig");
 /// The rack works in blocks of at most this many frames.
 pub const block = 64;
 /// Audio and CV cables carry up to this many voices side by side.
@@ -106,7 +107,27 @@ pub const Context = struct {
     takes: bool = true,
     /// Where the loop of the timeline begins, for as long as the song is in it.
     round: ?i64 = null,
+    /// The tempo at every place of the timeline, unless another device decides about
+    /// that, and where the song was before this block.
+    course: ?Tempo.Course = null,
+    past: ?*const Tempo.Past = null,
 
+    /// From one tick of the song to another, as if the timeline had been as it is now all
+    /// the time.
+    pub fn seconds(c: *const Context, from: f64, to: f64) f64 {
+        const shift: f64 = @floatFromInt(c.shift);
+        return (c.course orelse Tempo.Course{ .base = c.tempo }).seconds(from - shift, to - shift);
+    }
+    /// From the beginning of the timeline.
+    pub fn secondsTo(c: *const Context, to: f64) f64 {
+        return c.seconds(@floatFromInt(c.shift), to);
+    }
+    /// Where the song is with a frame of this block, or where it was so many frames
+    /// before it.
+    pub fn at(c: *const Context, frame: f64) f64 {
+        const p = c.past orelse return c.position + frame * c.increment;
+        return if (frame >= 0 or !c.playing) c.position + frame * c.increment else p.ago(-frame).position;
+    }
     /// The place on the timeline that belongs to the first frame, in ticks.
     pub fn place(c: *const Context) f64 {
         return c.position - @as(f64, @floatFromInt(c.shift));

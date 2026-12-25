@@ -13,6 +13,7 @@ const clip = @import("clip.zig");
 const grid = @import("grid.zig");
 const blocks = @import("blocks.zig");
 const Timeline = Session.Timeline;
+const Groups = Session.Groups;
 const Chronicle = Session.Chronicle;
 const Range = Timeline.Range;
 const Block = Timeline.Block;
@@ -25,15 +26,17 @@ const beat = 4 * Track.ticks_per_step;
 
 /// The heads of the tracks stand at the left, and the bars above them.
 pub const heads = 172;
-pub const rule = 42;
-/// In the ruler: the marks, below them the loop, and the numbers.
+pub const rule = flags + brace + digits + paces;
+/// In the ruler: the marks, below them the loop, the numbers, and the tempo.
 pub const flags = 14;
 pub const brace = 10;
+pub const digits = 18;
+pub const paces = 18;
 /// The title of a clip.
 pub const title = 14;
 /// Returns and the master have no clips.
 const low = 24;
-const gap = 2;
+pub const gap = 2;
 /// The bare part below the tracks. What is dropped on it gets a new one.
 const bare = 58;
 const least_tall = 24;
@@ -57,6 +60,8 @@ pub const Press = union(enum) {
     body: u32,
     first: u32,
     last: u32,
+    /// What the tracks of a group have there, one behind the other.
+    piece: struct { strip: usize, from: i64, to: i64 },
     /// The lower edge of a head. All tracks are as tall.
     tall,
 
@@ -69,6 +74,10 @@ pub const Press = union(enum) {
     loop_last,
     marks,
     mark: usize,
+    /// How fast the song goes there, and the places where that changes. They are counted
+    /// like the tempos of the timeline.
+    paces,
+    pace: usize,
 
     /// The buttons.
     looping,
@@ -76,6 +85,7 @@ pub const Press = union(enum) {
     follow,
     step,
     add_mark,
+    add_tempo,
     walk: i32,
     write,
     lay_out,
@@ -86,7 +96,7 @@ pub const Press = union(enum) {
 };
 /// What the mouse holds, where it took hold of it, and where it is.
 pub const Grip = struct {
-    how: enum { draw, move, first, last, scroll, band, loop, loop_first, loop_last, mark, tall },
+    how: enum { draw, move, first, last, scroll, band, loop, loop_first, loop_last, mark, pace, tall },
     x: i32,
     y: i32,
     to_x: i32,
@@ -103,6 +113,8 @@ pub const Grip = struct {
     /// What it holds, as it was then.
     base: Range,
     was: i32 = 0,
+    /// A tempo is moved sideways or turned up and down, whichever comes first.
+    way: enum { any, along, up } = .any,
 };
 
 /// The first tick in sight, and device pixels for a tick.
@@ -117,6 +129,8 @@ tall: i32 = 58,
 range: Range = .{ .from = 0, .to = 0, .first = 0, .last = 0 },
 /// The mark that was touched last.
 flagged: ?usize = null,
+/// The same for a tempo.
+paced: ?usize = null,
 step: usize = 0,
 /// The picture follows the song, and where that was the last time.
 follow: bool = true,
@@ -150,37 +164,59 @@ pub fn shape(ui: *const Ui) Shape {
         .field = .{ .x = m.x + heads, .y = m.y + rule, .w = m.w - heads, .h = h },
     };
 }
-/// The tracks that can have clips. The returns come after them.
-pub fn tracks(s: *const Session) usize {
-    var n: usize = 0;
-    for (s.strips.items) |*x| n += @intFromBool(x.sort() != .back);
-    return n;
+/// The tracks and groups. The returns come after them.
+pub const tracks = Groups.tracks;
+/// A group whose tracks show needs little room, for they have the clips.
+pub fn grows(s: *const Session, i: usize) bool {
+    return i < tracks(s) and (!s.strips.items[i].group or Groups.folded(s, i));
 }
 fn tallOf(ui: *const Ui, s: *const Session, i: usize) i32 {
-    return if (i < tracks(s)) ui.timeline.tall else low;
+    return if (grows(s, i)) ui.timeline.tall else low;
+}
+/// How far down the line of a track begins, if nothing is scrolled.
+fn above(ui: *const Ui, s: *const Session, i: usize) i32 {
+    var y: i32 = 0;
+    for (0..i) |k| if (k >= tracks(s) or !Groups.hidden(s, k)) {
+        y += tallOf(ui, s, k) + gap;
+    };
+    return y;
 }
 /// How tall everything is, with the returns and the master.
 fn total(ui: *const Ui, s: *const Session) i32 {
-    var h: i32 = bare;
-    for (0..s.strips.items.len + 1) |i| h += tallOf(ui, s, i) + gap;
-    return h;
+    return above(ui, s, s.strips.items.len + 1) + bare;
 }
-/// The line of a track, or of the master. The returns stand at the bottom if there is
-/// room.
+/// The line of a track, or of the master. What hides is where its group is. The returns
+/// stand at the bottom if there is room.
 pub fn rowOf(ui: *const Ui, s: *const Session, i: usize) Area {
     const f = shape(ui).field;
-    const n = tracks(s);
-    var y = f.y - ui.timeline.under;
-    for (0..i) |k| y += tallOf(ui, s, k) + gap;
-    if (i >= n) y += bare + @max(0, f.h - total(ui, s));
-    return .{ .x = f.x, .y = y, .w = f.w, .h = tallOf(ui, s, i) };
+    const k = if (i < tracks(s)) Groups.shown(s, i) else i;
+    var y = f.y - ui.timeline.under + above(ui, s, k);
+    if (i >= tracks(s)) y += bare + @max(0, f.h - total(ui, s));
+    return .{ .x = f.x, .y = y, .w = f.w, .h = tallOf(ui, s, k) };
 }
 /// Below the last track.
 pub fn free(ui: *const Ui, s: *const Session) Area {
     const f = shape(ui).field;
     const n = tracks(s);
-    const top = rowOf(ui, s, 0).y + @as(i32, @intCast(n)) * (ui.timeline.tall + gap);
+    const top = f.y - ui.timeline.under + above(ui, s, n);
     return .{ .x = f.x, .y = top, .w = f.w, .h = rowOf(ui, s, n).y - gap - top };
+}
+/// Whether this line stands for those of several tracks.
+pub fn several(s: *const Session, i: usize) bool {
+    return i < tracks(s) and (s.strips.items[i].group or Groups.folded(s, i));
+}
+/// The last track that a mark on this line is about.
+fn lastOf(s: *const Session, i: usize) usize {
+    return if (several(s, i)) Groups.end(s, i) - 1 else i;
+}
+/// Something has come out of a group or gone into it. Nothing is marked that nobody
+/// sees.
+pub fn refold(ui: *Ui, s: *const Session) void {
+    const r = &ui.timeline.range;
+    const n = tracks(s);
+    r.last = @min(r.last, n - 1);
+    r.first = Groups.shown(s, @min(r.first, r.last));
+    r.last = @max(r.last, lastOf(s, Groups.shown(s, r.last)));
 }
 /// The track there, or the master.
 pub fn rowAt(ui: *const Ui, s: *const Session, y: i32) ?usize {
@@ -190,9 +226,10 @@ pub fn rowAt(ui: *const Ui, s: *const Session, y: i32) ?usize {
     }
     return null;
 }
-/// The nearest track that can have clips.
+/// The nearest track or group.
 fn lineAt(ui: *const Ui, s: *const Session, y: i32) usize {
-    return @min(rowAt(ui, s, y) orelse if (y < rowOf(ui, s, 0).y) 0 else tracks(s) - 1, tracks(s) - 1);
+    const last = tracks(s) - 1;
+    return Groups.shown(s, @min(rowAt(ui, s, y) orelse if (y < rowOf(ui, s, 0).y) 0 else last, last));
 }
 pub fn scale(ui: *const Ui) clip.Scale {
     const t = &ui.timeline;
@@ -326,6 +363,7 @@ fn near(ui: *const Ui, s: *const Session, tick: f64) i64 {
         n.look(b.end());
     };
     for (s.time.marks.items) |*m| n.look(m.at);
+    for (s.time.tempos.items) |*m| n.look(m.at);
     for ([_]i64{ s.time.loop.from, s.time.loop.to, s.time.start }) |at| n.look(at);
     // A line that is nearer still counts.
     n.look(line);
@@ -350,10 +388,11 @@ fn attend(ui: *Ui) void {
     ui.focus = .timeline;
     ui.master = false;
     ui.timeline.flagged = null;
+    ui.timeline.paced = null;
 }
-/// A place on a track. The song begins there the next time.
+/// A place on a track, or on all of a group. The song begins there the next time.
 fn put(ui: *Ui, s: *Session, i: usize, tick: i64) void {
-    ui.timeline.range = .{ .from = tick, .to = tick, .first = i, .last = i };
+    ui.timeline.range = .{ .from = tick, .to = tick, .first = i, .last = lastOf(s, i) };
     Timeline.begin(s, tick);
 }
 /// Opens a block below, and nothing else is marked.
@@ -379,6 +418,7 @@ fn mark(ui: *Ui, s: *Session, r: Range) void {
 pub fn none(ui: *Ui, s: *Session) void {
     ui.timeline.range.to = ui.timeline.range.from;
     ui.timeline.flagged = null;
+    ui.timeline.paced = null;
     Timeline.choose(s, s.open.strip);
 }
 /// Nobody hears what this track has on the timeline.
@@ -408,6 +448,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
                 else => unreachable,
             };
             attend(ui);
+            if (twice and several(s, i)) return ui.foldTrack(s, i);
             if (twice) return if (what == .line) fill(ui, s, i, tick) else look(ui);
             const at = near(ui, s, tick);
             const old = t.range;
@@ -417,7 +458,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             } else if (!ui.fine) Timeline.choose(s, i);
             put(ui, s, i, at);
             // With Shift, as far as here.
-            if (ui.fine) t.range = .{ .from = @min(old.from, at), .to = @max(old.to, at), .first = @min(old.first, i), .last = @max(@min(old.last, tracks(s) - 1), i) };
+            if (ui.fine) t.range = .{ .from = @min(old.from, at), .to = @max(old.to, at), .first = @min(old.first, i), .last = @max(@min(old.last, tracks(s) - 1), lastOf(s, i)) };
             hold(ui, s, .draw, 0, if (ui.fine) old else t.range, x, y);
             ui.drag.timeline.grows = ui.fine;
         },
@@ -441,6 +482,24 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             ui.tab = .clip;
             hold(ui, s, if (what == .first) .first else .last, id, extent(s, id) orelse return, x, y);
         },
+        .piece => |p| {
+            attend(ui);
+            if (twice) return ui.foldTrack(s, p.strip);
+            const all = Range{ .from = p.from, .to = p.to, .first = p.strip, .last = lastOf(s, p.strip) };
+            const o = t.range;
+            if (ui.fine) {
+                t.range = .{ .from = @min(o.from, all.from), .to = @max(o.to, all.to), .first = @min(o.first, all.first), .last = @max(@min(o.last, tracks(s) - 1), all.last) };
+                return Timeline.begin(s, t.range.from);
+            }
+            // What is marked goes along as a whole, also if it is only a part of this.
+            const inside = o.long() > 0 and o.first <= all.first and o.last >= all.last and tick >= @as(f64, @floatFromInt(o.from)) and tick <= @as(f64, @floatFromInt(o.to));
+            if (!inside) {
+                Timeline.choose(s, p.strip);
+                t.range = all;
+                Timeline.begin(s, all.from);
+            }
+            hold(ui, s, .move, 0, if (inside) o else all, x, y);
+        },
         .tall => hold(ui, s, .tall, 0, t.range, x, y),
 
         .ruler => if (twice) frame(ui, s, 0, @max(Timeline.end(s), 16 * bar)) else hold(ui, s, .scroll, 0, t.range, x, y),
@@ -461,6 +520,20 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             hold(ui, s, .mark, @intCast(i), .{ .from = at, .to = at, .first = 0, .last = 0 }, x, y);
         },
 
+        .paces => {
+            // Where nothing changes yet, it can be turned as well.
+            if (twice) return addPace(ui, s, stuck(ui, s, tick));
+            grasp(ui, s, Timeline.tempoAt(s, @intFromFloat(tick)), x, y);
+            ui.drag.timeline.way = .up;
+        },
+        .pace => |n| if (n <= s.time.tempos.items.len) {
+            grasp(ui, s, n, x, y);
+            if (!twice) return;
+            ui.drag = .none;
+            ui.typeTempo(s, n);
+        },
+        .add_tempo => addPace(ui, s, if (s.engine.where() != null) here(ui, s) else t.range.from),
+
         .looping => Timeline.toggleLoop(s),
         .punch => {
             Timeline.togglePunch(s);
@@ -475,7 +548,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
         .walk => |by| walk(ui, s, by),
         .write => write(ui, s),
         .lay_out => layOut(ui, s),
-        .back => |i| s.back(i),
+        .back => |i| Groups.back(s, i),
         .back_all => s.backAll(),
         .hear => play(ui, s),
     }
@@ -501,6 +574,34 @@ fn here(ui: *const Ui, s: *const Session) i64 {
 fn addMark(ui: *Ui, s: *Session, tick: i64) void {
     attend(ui);
     if (flag(ui, s, tick)) rename(ui, s);
+}
+/// The mouse has a tempo.
+fn grasp(ui: *Ui, s: *Session, n: usize, x: i32, y: i32) void {
+    attend(ui);
+    ui.timeline.paced = n;
+    const at = if (n == 0) 0 else s.time.tempos.items[n - 1].at;
+    hold(ui, s, .pace, @intCast(n), .{ .from = at, .to = at, .first = 0, .last = 0 }, x, y);
+    ui.drag.timeline.was = @intFromFloat(@round(Timeline.tempoOf(s, n) * 100));
+    if (n == 0) ui.drag.timeline.way = .up;
+}
+/// Another tempo from there on, which is typed at once.
+fn addPace(ui: *Ui, s: *Session, tick: i64) void {
+    attend(ui);
+    const n = pace(ui, s, tick) orelse return;
+    ui.typeTempo(s, n);
+    reveal(ui, s, ui.timeline.range.first, tick, tick);
+}
+/// It is the same as before until somebody turns it.
+fn pace(ui: *Ui, s: *Session, tick: i64) ?usize {
+    ui.timeline.paced = Timeline.addTempo(s, tick, Timeline.tempoOf(s, Timeline.tempoAt(s, tick))) catch |e| {
+        ui.say(e);
+        return null;
+    };
+    return ui.timeline.paced;
+}
+/// Where the song is, or where it would begin.
+pub fn paceHere(ui: *Ui, s: *Session) void {
+    _ = pace(ui, s, if (s.engine.where() != null) here(ui, s) else s.time.start);
 }
 /// Without a name. False if there is no room for one.
 fn flag(ui: *Ui, s: *Session, tick: i64) bool {
@@ -572,7 +673,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .draw => {
             const at = if (g.grows) near(ui, s, @max(0, tick)) else stuck(ui, s, @max(0, tick));
             const i = lineAt(ui, s, y);
-            t.range = .{ .from = @min(g.base.from, at), .to = @max(g.base.to, at), .first = @min(g.base.first, i), .last = @max(@min(g.base.last, tracks(s) - 1), i) };
+            t.range = .{ .from = @min(g.base.from, at), .to = @max(g.base.to, at), .first = @min(g.base.first, i), .last = @max(@min(g.base.last, tracks(s) - 1), lastOf(s, i)) };
             Timeline.begin(s, t.range.from);
         },
         // They are where they were until the mouse lets go.
@@ -603,9 +704,19 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             g.id = @intCast(Timeline.moveMark(s, g.id, at));
             t.flagged = g.id;
         },
+        .pace => {
+            if (g.way == .any) g.way = if (@abs(x - g.x) > @abs(y - g.y)) .along else .up;
+            if (g.way == .along) return Timeline.moveTempo(s, g.id, snapped(ui, @as(f64, @floatFromInt(g.base.from)) + by));
+            // Two points for each beat per minute, and with Shift for a tenth of it.
+            const up = @as(f64, @floatFromInt(g.y - y)) / 2;
+            const was = @as(f64, @floatFromInt(g.was)) / 100;
+            Timeline.setTempo(s, g.id, if (ui.fine) @round((was + up / 10) * 10) / 10 else @round(was + up));
+        },
         .tall => {
-            const row: i32 = @intCast(g.row + 1);
-            t.tall = std.math.clamp(g.was + @divTrunc(y - g.y, row), least_tall, most_tall);
+            // The edge stays below the mouse, whatever is above it.
+            var rows: i32 = 0;
+            for (0..g.row + 1) |i| rows += @intFromBool(grows(s, i) and !Groups.hidden(s, i));
+            if (rows > 0) t.tall = std.math.clamp(g.was + @divTrunc(y - g.y, rows), least_tall, most_tall);
         },
     }
 }
@@ -614,16 +725,22 @@ pub const Goal = struct { at: i64, first: usize, fits: bool };
 pub fn goalOf(ui: *const Ui, s: *const Session, g: *const Grip) Goal {
     const base = &g.base;
     const last = tracks(s) - 1;
-    const by = @as(i64, @intCast(lineAt(ui, s, g.to_y))) - @as(i64, @intCast(g.row));
+    const by = if (holdsGroup(s, base)) 0 else @as(i64, @intCast(lineAt(ui, s, g.to_y))) - @as(i64, @intCast(g.row));
     const most = @max(0, @as(i64, @intCast(last)) - @as(i64, @intCast(@min(base.last, last) - base.first)));
     const first: usize = @intCast(std.math.clamp(@as(i64, @intCast(base.first)) + by, 0, most));
     // Straight up or down, it keeps its place in time.
     const at = if (@abs(g.to_x - g.x) <= sure) base.from else stuck(ui, s, @as(f64, @floatFromInt(base.from)) + scale(ui).tickAt(g.to_x) - g.tick);
     var fits = true;
-    for (base.first..@min(base.last, last) + 1, first..) |a, b| if (s.strips.items[a].sort() != s.strips.items[b].sort()) for (s.strips.items[a].line.items) |*x| {
+    for (base.first..@min(base.last, last) + 1, first..) |a, b| if (a != b and (Groups.hidden(s, b) or s.strips.items[a].sort() != s.strips.items[b].sort())) for (s.strips.items[a].line.items) |*x| {
         if (x.end() > base.from and x.at < base.to) fits = false;
     };
     return .{ .at = @min(at, longest - bar), .first = first, .fits = fits };
+}
+/// What a group has stays on its tracks.
+fn holdsGroup(s: *const Session, r: *const Range) bool {
+    return for (r.first..@min(r.last + 1, tracks(s))) |i| {
+        if (s.strips.items[i].group or Groups.hidden(s, i)) break true;
+    } else false;
 }
 /// How a block is while the mouse pulls at one of its ends.
 pub fn pulled(ui: *const Ui, s: *const Session, g: *const Grip, b: *const Block) Block {
@@ -641,9 +758,9 @@ pub fn drop(ui: *Ui, s: *Session, g: *const Grip) void {
         .draw => if (ui.timeline.range.long() > 0 and s.time.open == null) Timeline.choose(s, ui.timeline.range.first),
         .move => {
             // Only one of several was meant.
-            if (!g.moved) return if (ui.timeline.range.long() > 0) open(ui, s, g.id);
+            if (!g.moved) return if (ui.timeline.range.long() > 0 and g.id != 0) open(ui, s, g.id);
             const to = goalOf(ui, s, g);
-            if (!to.fits) return ui.say(if (s.strips.items[to.first].sort() == .midi) error.NeedsMidi else error.NeedsAudio);
+            if (!to.fits) return ui.say(if (several(s, to.first)) error.NoGroupClips else if (s.strips.items[to.first].sort() == .midi) error.NeedsMidi else error.NeedsAudio);
             shift(ui, s, g.base, to.at - g.base.from, @as(i64, @intCast(to.first)) - @as(i64, @intCast(g.base.first)), ui.twin);
         },
         .first, .last => if (Timeline.find(s, g.id)) |r| {
@@ -654,7 +771,7 @@ pub fn drop(ui: *Ui, s: *Session, g: *const Grip) void {
         .scroll => if (!g.moved) go(ui, s, snapped(ui, @max(0, g.tick))),
         .loop => if (!g.moved) Timeline.toggleLoop(s),
         .mark => if (!g.moved and g.id < s.time.marks.items.len) go(ui, s, s.time.marks.items[g.id].at),
-        .band, .loop_first, .loop_last, .tall => {},
+        .band, .loop_first, .loop_last, .pace, .tall => {},
     }
 }
 /// Brings what lies in a range somewhere else, or a copy of it, and marks it there.
@@ -721,7 +838,8 @@ fn fill(ui: *Ui, s: *Session, i: usize, tick: f64) void {
             look(ui);
         },
         .audio => ui.wants = .{ .lay = .{ .strip = i, .tick = at } },
-        .back, .group => {},
+        .group => ui.say(error.NoGroupClips),
+        .back => {},
     }
 }
 /// The same where the mark is.
@@ -828,7 +946,10 @@ pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
             if (t.range.long() > 0) mark(ui, s, there) else if (Timeline.under(s, there.first, there.from)) |b| open(ui, s, b.id);
             reveal(ui, s, there.first, there.from, there.to);
         },
-        .delete => if (t.flagged) |i| {
+        .delete => if (t.paced) |n| {
+            t.paced = null;
+            if (n == 0) ui.status = "The song always begins at some tempo. Drag it up or down, or double-click it for a number." else Timeline.dropTempo(s, n);
+        } else if (t.flagged) |i| {
             t.flagged = null;
             if (i < s.time.marks.items.len) Timeline.unmark(s, i);
         } else erase(ui, s, about orelse return true),
@@ -850,6 +971,7 @@ fn erase(ui: *Ui, s: *Session, r: Range) void {
 }
 /// Gives the mark that was touched last another name, or the open clip.
 fn rename(ui: *Ui, s: *Session) void {
+    if (ui.timeline.paced) |n| if (n <= s.time.tempos.items.len) return ui.typeTempo(s, n);
     if (ui.timeline.flagged) |i| if (i < s.time.marks.items.len) {
         ui.typing = .{ .mark = i };
         ui.text = s.time.marks.items[i].name;
@@ -900,6 +1022,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
         'l', 'L' => loopIt(ui, s),
         'f', 'F' => press(ui, s, .follow, 0, 0, false),
         'k', 'K' => press(ui, s, .add_mark, 0, 0, false),
+        'p', 'P' => press(ui, s, .add_tempo, 0, 0, false),
         ',' => walk(ui, s, -1),
         '.' => walk(ui, s, 1),
         'b', 'B' => s.backAll(),
@@ -936,9 +1059,20 @@ fn arrow(ui: *Ui, s: *Session, right: i64, below: i64, mods: Ui.Mods) void {
     const by = right * @as(i64, if (mods.shift) @max(bar, stepOf(ui)) else @max(1, stepOf(ui)));
     if (subject(ui, s)) |r| {
         const last = tracks(s) - 1;
-        const to = @as(i64, @intCast(r.first)) + below;
-        if (to < 0 or to + @as(i64, @intCast(@min(r.last, last) - r.first)) > last) return;
-        return shift(ui, s, .{ .from = r.from, .to = r.to, .first = r.first, .last = @min(r.last, last) }, by, below, false);
+        const all = Range{ .from = r.from, .to = r.to, .first = r.first, .last = @min(r.last, last) };
+        if (below == 0) return shift(ui, s, all, by, 0, false);
+        if (holdsGroup(s, &all)) return;
+        // Past what cannot have clips.
+        var to = r.first;
+        while (true) {
+            const k = Groups.beside(s, to, below);
+            if (k == to or k > last) return;
+            to = k;
+            if (!several(s, to)) break;
+        }
+        const down = @as(i64, @intCast(to)) - @as(i64, @intCast(r.first));
+        if (@as(i64, @intCast(all.last)) + down > last) return;
+        return shift(ui, s, all, by, down, false);
     }
     if (below != 0) return track(ui, s, below);
     const at = std.math.clamp(t.range.from + by, 0, longest - bar);
@@ -947,9 +1081,10 @@ fn arrow(ui: *Ui, s: *Session, right: i64, below: i64, mods: Ui.Mods) void {
 }
 /// To the track above or below. The mark comes along.
 fn track(ui: *Ui, s: *Session, by: i64) void {
-    const i: usize = @intCast(std.math.clamp(@as(i64, @intCast(s.open.strip)) + by, 0, @as(i64, @intCast(tracks(s) - 1))));
+    const to = Groups.beside(s, s.open.strip, by);
+    const i = if (to < tracks(s)) to else @min(s.open.strip, tracks(s) - 1);
     Timeline.choose(s, i);
-    ui.timeline.range = .{ .from = ui.timeline.range.from, .to = ui.timeline.range.from, .first = i, .last = i };
+    ui.timeline.range = .{ .from = ui.timeline.range.from, .to = ui.timeline.range.from, .first = i, .last = lastOf(s, i) };
     reveal(ui, s, i, ui.timeline.range.from, ui.timeline.range.from);
 }
 /// To the clip before or behind.
@@ -979,8 +1114,9 @@ pub fn enter(ui: *Ui, s: *Session) void {
     const t = &ui.timeline;
     if (ui.focus == .clip or ui.focus == .notes and s.slot() == null) ui.focus = .timeline;
     if (s.time.open == null) {
+        // What was open before is open again, unless it hides in a group by now.
         const again = if (t.left) |id| Timeline.find(s, id) else null;
-        if (again != null) Timeline.show(s, t.left.?) catch {} else Timeline.choose(s, s.open.strip);
+        if (again != null and !Groups.hidden(s, again.?.strip)) Timeline.show(s, t.left.?) catch {} else Timeline.choose(s, s.open.strip);
     }
     t.left = null;
     t.seen = null;
@@ -1001,10 +1137,20 @@ pub fn aim(ui: *Ui, s: *const Session, what: Ui.Carried, cargo: Ui.Cargo, x: i32
     if (y < f.y) return null;
     const head = Area{ .x = f.x - heads, .y = 0, .w = heads + f.w, .h = 0 };
     if (cargo == .track) {
-        const to = i orelse return null;
+        const line = struct {
+            fn at(all: Area, down: i32) Area {
+                return .{ .x = all.x, .y = down, .w = all.w, .h = 3 };
+            }
+        }.at;
+        const to = i orelse return ui.between(s, what.track, .{ .before = tracks(s) }, line(head, free(ui, s).y - 2), free(ui, s));
         if (to >= n) return null;
         const r = rowOf(ui, s, to);
-        return .{ .to = .{ .track = to }, .at = .{ .x = head.x, .y = r.y, .w = head.w, .h = r.h }, .fits = (s.strips.items[to].sort() == .back) == (s.strips.items[what.track].sort() == .back) };
+        const w = Groups.gap(s, what.track, to, @as(f32, @floatFromInt(y - r.y)) / @as(f32, @floatFromInt(r.h + gap)));
+        const at = if (w.before > to) blk: {
+            const last = rowOf(ui, s, w.before - 1);
+            break :blk last.y + last.h;
+        } else rowOf(ui, s, w.before).y - 3;
+        return ui.between(s, what.track, w, line(head, at), .{ .x = head.x, .y = r.y, .w = head.w, .h = r.h });
     }
     const at = stuck(ui, s, @max(0, scale(ui).tickAt(@max(x, f.x))));
     const left = std.math.clamp(@divFloor(scale(ui).x(@floatFromInt(at)), 2), f.x, f.x + f.w - 3);
@@ -1065,6 +1211,7 @@ pub fn records(s: *const Session, buf: *[160]u8) []const u8 {
 pub fn hint(ui: *const Ui, s: *const Session) []const u8 {
     if (Timeline.empty(s)) return "Drag clips and sounds here. TIMELINE also opens while you hold a clip of the grid. Or press WRITE, launch clips in the grid, and they come here as you play them.";
     for (0..s.strips.items.len) |i| if (away(s, i)) return "The grid has the grey tracks. BACK gives them back to the timeline, and so does ← at the head of each.";
+    if (ui.timeline.paced != null) return "Drag a tempo up or down, with Shift by tenths, or along the bars. A double click types a number, and Delete takes it away.";
     if (ui.timeline.range.long() > 0) return "This part can be moved, copied, deleted or looped. The arrows move it, with Shift by bars. Z looks closer, and X goes back.";
     return "Drag a clip by its title, with Option a copy of it, or pull at its ends. Below the titles, draw across time to mark a part. A double click makes a new clip.";
 }

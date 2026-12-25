@@ -16,6 +16,7 @@ const Patch = @import("../../rack/patch.zig");
 const Drum = @import("../../rack/drum.zig");
 const Pair = @import("../../rack/signal.zig").Pair;
 const Desk = @import("map_tests.zig").Desk;
+const groups = @import("../groups_tests.zig");
 const Midi = @import("../midi.zig");
 const Browser = Ui.Browser;
 const Plugin = Module.Plugin;
@@ -50,7 +51,7 @@ pub const Test = struct {
         for (t.ui.hits[0..t.ui.count]) |*h| if (std.meta.eql(h.action, action)) {
             const x = h.at.x + @divTrunc(h.at.w, 2);
             const y = h.at.y + @divTrunc(h.at.h, 2);
-            for ([_][2]i32{ .{ x, y }, .{ h.at.x + 1, h.at.y + 1 }, .{ h.at.x + 1, h.at.y + h.at.h - 1 } }) |p| {
+            for ([_][2]i32{ .{ x, y }, .{ h.at.x + 1, h.at.y + 1 }, .{ h.at.x + 1, h.at.y + h.at.h - 1 }, .{ x, h.at.y + 3 } }) |p| {
                 if (t.ui.over(p[0], p[1])) |top| if (std.meta.eql(top.action, action)) return p;
             }
         };
@@ -971,7 +972,7 @@ test "what the sequencer plays becomes notes that sound the same" {
     var heard: [2]std.ArrayList(Event) = @splat(.empty);
     defer for (&heard) |*h| h.deinit(std.testing.allocator);
     const c = &s.slot().?.clip;
-    const long: usize = @intFromFloat(@as(f64, @floatFromInt(c.length())) / 960 * 60 / @as(f64, @floatFromInt(s.engine.tempo.load(.monotonic))) * 48000);
+    const long: usize = @intFromFloat(@as(f64, @floatFromInt(c.length())) / 960 * 60 / s.engine.tempo.load(.monotonic) * 48000);
     for (&heard, 0..) |*h, k| {
         if (k == 1) {
             const before = t.ui.work.sequence(c, 0).len;
@@ -1388,7 +1389,7 @@ test "the computer's keys play the open track" {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
-    try expect(!t.ui.key(s, 'g', .{}) and s.engine.typed.pop() == null);
+    try expect(!t.ui.key(s, 'h', .{}) and s.engine.typed.pop() == null);
     try t.click(.keyboard);
     const notes = struct {
         fn f(x: Test) usize {
@@ -1550,6 +1551,11 @@ fn gestures(seed: u64) !void {
     t.ui.browser.open = .full;
     t.ui.browser.open.remove(.plugins);
     t.ui.browser.hear = false;
+    // Every second time there is a group from the beginning.
+    if (seed % 2 == 0) {
+        for ([_]Session.Kind{ .midi, .audio, .back }) |kind| _ = try s.addTrack(kind);
+        _ = try Session.Groups.gather(s, Session.bit(1) | Session.bit(2));
+    }
     var n: usize = 0;
     while (n < 600) : (n += 1) {
         t.ui.draw(s);
@@ -1581,7 +1587,7 @@ fn gestures(seed: u64) !void {
                 t.drag(p, .{ to.x + @divTrunc(to.w, 2), to.y + @divTrunc(to.h, 2) });
             },
             8 => {
-                const all = "\r rnm[]\x7f\x1b\tazx.";
+                const all = "\r rnm[]\x7f\x1b\tazx.g";
                 const ch = all[r.uintLessThan(usize, all.len)];
                 _ = t.ui.key(s, if (r.boolean()) ch else 0xf700 + r.uintLessThan(u16, 4), .{ .text = &.{ch} });
                 t.ui.wheel(s, p[0], p[1], r.intRangeAtMost(i32, -300, 300), r.intRangeAtMost(i32, -300, 300));
@@ -1600,6 +1606,7 @@ fn gestures(seed: u64) !void {
         }
         _ = t.ui.tick(s);
         try expect(s.strips.items.len > 0 and s.open.strip < s.strips.items.len);
+        try groups.whole(s);
         if (n % 60 == 0) {
             var buf: [256]Pair = undefined;
             s.engine.render(&buf);

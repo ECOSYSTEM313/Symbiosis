@@ -6,11 +6,14 @@ const Session = @import("session.zig");
 const Writer = @import("writer.zig");
 const Options = @This();
 
-pub const Id = enum { what, from, to, bars, tail, files, format, bits, rate, level, dither, fade_in, fade_out, tags };
+pub const Id = enum { what, from, to, bars, tail, files, stems, format, bits, rate, level, dither, fade_in, fade_out, tags };
 /// The clips that play, some scenes one after the other, the open clip all by
 /// itself, whatever is played from now on, all of the timeline, or its loop.
 pub const What = enum(i32) { playing, scenes, clip, live, timeline, loop };
 pub const Files = enum(i32) { master, stems, both };
+/// What has a file of its own: whatever goes into the master, so that a group is one
+/// file, every single track, or the voice, the drums, the bass and the rest.
+pub const Stems = enum(i32) { groups, tracks, roles };
 /// The longest clip decides.
 pub const auto = 0;
 /// What follows the last bar: so many seconds, or as long as something sounds. A
@@ -49,6 +52,7 @@ pub fn about(id: Id) Choice {
         .bars => .{ .name = "BARS", .values = lengths, .words = numbers(lengths, "{d}", "Auto") },
         .tail => .{ .name = "TAIL", .values = &.{ quiet, 0, 1, 2, 4, 8, loop }, .words = &.{ "Till quiet", "None", "1 s", "2 s", "4 s", "8 s", "Loop" } },
         .files => .{ .name = "FILES", .values = &.{ 0, 1, 2 }, .words = &.{ "Master", "Stems", "Both" } },
+        .stems => .{ .name = "STEMS", .values = &.{ 0, 1, 2 }, .words = &.{ "Groups", "Tracks", "Roles" } },
         .format => .{ .name = "FORMAT", .values = &.{ 0, 1, 2, 3, 4 }, .words = &.{ "WAV", "AIFF", "FLAC", "M4A ALAC", "M4A AAC" } },
         .bits => .{ .name = "BITS", .values = &.{ 16, 24, 32 }, .words = &.{ "16", "24", "32 float" }, .initial = 1 },
         .rate => .{ .name = "RATE", .values = &.{ 44100, 48000, 88200, 96000 }, .words = &.{ "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz" }, .initial = 1 },
@@ -161,6 +165,9 @@ pub fn what(o: *const Options) What {
 pub fn files(o: *const Options) Files {
     return @fromBackingInt(o.get(.files));
 }
+pub fn stems(o: *const Options) Stems {
+    return @fromBackingInt(o.get(.stems));
+}
 pub fn format(o: *const Options) Writer.Format {
     return @fromBackingInt(@intCast(o.get(.format)));
 }
@@ -179,6 +186,7 @@ pub fn loops(o: *const Options) bool {
 pub fn matters(o: *const Options, id: Id) bool {
     return switch (id) {
         .from, .to => o.what() == .scenes,
+        .stems => o.files() != .master,
         .bits => o.format() != .aac,
         // The audio device decides.
         .rate => o.what() != .live,
@@ -230,6 +238,7 @@ test "choices are read as words" {
         .{ "tail=2s", .tail, 2 },          .{ "tail=loop", .tail, loop },     .{ "format=aac", .format, 4 },   .{ "format=alac", .format, 3 },       .{ "bits=32", .bits, 32 },
         .{ "rate=44.1", .rate, 44100 },    .{ "rate=48kHz", .rate, 48000 },   .{ "level=-1", .level, -1 },     .{ "level=0", .level, 0 },            .{ "level=asitis", .level, same_level },
         .{ "fade-in=0.5", .fade_in, 500 }, .{ "fade_out=20", .fade_out, 20 }, .{ "dither=off", .dither, 0 },   .{ "tags=on", .tags, 1 },             .{ "files=both", .files, 2 },
+        .{ "stems=tracks", .stems, 1 },
     }) |c| {
         errdefer std.debug.print("{s}\n", .{c[0]});
         try std.testing.expect(o.read(c[0]));
@@ -270,6 +279,7 @@ test "a format takes the nearest that it can do" {
         try std.testing.expectEqualStrings(c[4], o.says(.rate));
     }
     try std.testing.expect(o.set(.rate, 88200) and o.rate() == 44100);
+    try std.testing.expect(!o.matters(.stems) and o.set(.files, 1) and o.matters(.stems));
     try std.testing.expect(!o.matters(.bits) and !o.matters(.dither) and !o.matters(.from) and o.matters(.fade_in));
     try std.testing.expect(o.set(.format, 0) and o.set(.bits, 16) and o.set(.what, 1) and o.set(.tail, loop));
     try std.testing.expect(o.matters(.bits) and o.matters(.dither) and o.matters(.from) and !o.matters(.fade_in));

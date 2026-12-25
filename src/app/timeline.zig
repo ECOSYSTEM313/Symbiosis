@@ -8,6 +8,7 @@ const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const Label = @import("../rack/label.zig");
 const Score = @import("../rack/score.zig").Score;
+const Tempo = @import("../rack/tempo.zig");
 const Session = @import("session.zig");
 const History = @import("history.zig");
 const Tape = Module.Tape;
@@ -112,8 +113,8 @@ pub const Click = struct {
 };
 /// What a MIDI device can do here: what is repeated, whether only that is written, and
 /// whether anything is, all tracks back from the grid, the marks around, and a new one.
-/// Also the metronome, and how many bars it counts.
-pub const Deed = enum { loop, punch, write, back, before, after, mark, click, count };
+/// Also the metronome, how many bars it counts, and another tempo from here on.
+pub const Deed = enum { loop, punch, write, back, before, after, mark, click, count, tempo };
 /// A copy of what is in a block, for whoever changes it.
 const Bench = struct { id: u32, slot: *Slot };
 
@@ -126,6 +127,9 @@ loop: Loop = .{},
 punch: bool = false,
 /// In the order of their places.
 marks: std.ArrayList(Mark) = .empty,
+/// The places from which on the song has another tempo, in the same order. Until the
+/// first one it has the tempo that it begins with, and none is at the beginning itself.
+tempos: std.ArrayList(Tempo.Step) = .empty,
 click: Click = .{},
 /// The editor is about the timeline, and not about the open place of the grid.
 front: bool = false,
@@ -137,6 +141,7 @@ pub fn deinit(t: *Timeline, s: *Session) void {
     for (t.benches.items) |b| s.discard(b.slot);
     t.benches.deinit(s.engine.alloc);
     t.marks.deinit(s.engine.alloc);
+    t.tempos.deinit(s.engine.alloc);
 }
 /// Lets go of some blocks.
 pub fn free(alloc: std.mem.Allocator, line: *Line) void {
@@ -310,10 +315,12 @@ fn publish(s: *Session, i: usize) !void {
         else => {},
     }
 }
-/// Tells playback where it begins, what it repeats, where it records, and what the
-/// metronome does.
+/// Tells playback where it begins, what it repeats, where it records, how fast it goes,
+/// and what the metronome does.
 pub fn tell(s: *Session) void {
     const t = &s.time;
+    // Without memory it goes on as before.
+    s.engine.chart(t.tempos.items) catch {};
     s.engine.start.store(t.start, .release);
     const part = Engine.Loop{ .from = @intCast(t.loop.from), .to = @intCast(t.loop.to) };
     s.engine.loop.store(@bitCast(if (t.loop.on) part else Engine.Loop{}), .release);
@@ -835,6 +842,76 @@ pub fn moveMark(s: *Session, i: usize, tick: i64) usize {
     } else all.items.len;
     if (k < all.items.len and all.items[k].at == m.at) all.items[k] = m else all.insertAssumeCapacity(k, m);
     return k;
+}
+/// Which tempo the song has at a place: 0 is the one that it begins with, and after that
+/// they are counted like `tempos`.
+pub fn tempoAt(s: *const Session, tick: i64) usize {
+    return for (s.time.tempos.items, 0..) |*x, i| {
+        if (x.at > tick) break i;
+    } else s.time.tempos.items.len;
+}
+/// The one that somebody means who does not say which: where the song is, or where it
+/// would begin.
+pub fn tempoHere(s: *const Session) usize {
+    return tempoAt(s, place(s));
+}
+/// How fast the song goes where a clip begins. In the grid, that is wherever the song is.
+pub fn speedOf(s: *const Session, id: u32) f64 {
+    const r = find(s, id) orelse return s.engine.speed();
+    return if (s.engine.measured.load(.monotonic) != 0) s.engine.speed() else tempoOf(s, tempoAt(s, at(s, r).at));
+}
+/// The slowest that it goes as long as this clip lies there.
+pub fn slowestOf(s: *const Session, id: u32) f64 {
+    const r = find(s, id) orelse return s.engine.speed();
+    var bpm = speedOf(s, id);
+    if (s.engine.measured.load(.monotonic) == 0) for (s.time.tempos.items, 1..) |*x, n| {
+        if (x.at > at(s, r).at and x.at < at(s, r).end()) bpm = @min(bpm, tempoOf(s, n));
+    };
+    return bpm;
+}
+/// In beats per minute.
+pub fn tempoOf(s: *const Session, n: usize) f64 {
+    return Tempo.clean(if (n == 0) s.engine.tempo.load(.monotonic) else s.time.tempos.items[n - 1].bpm);
+}
+fn tempered(bpm: f64) f32 {
+    return @floatCast(@round(std.math.clamp(bpm, Session.slowest, Session.fastest) * 100) / 100);
+}
+pub fn setTempo(s: *Session, n: usize, bpm: f64) void {
+    if (n > s.time.tempos.items.len) return;
+    if (n == 0) return s.engine.tempo.store(tempered(bpm), .monotonic);
+    s.time.tempos.items[n - 1].bpm = tempered(bpm);
+    tell(s);
+}
+/// Another tempo from this place on. If there is one already, it gets this one. Tells
+/// which it is.
+pub fn addTempo(s: *Session, tick: i64, bpm: f64) !usize {
+    const n = tempoAt(s, tick);
+    const all = &s.time.tempos;
+    if (tick <= 0 or n > 0 and all.items[n - 1].at == tick) {
+        setTempo(s, n, bpm);
+        return n;
+    }
+    if (all.items.len == Tempo.most) return error.TooManyTempos;
+    try all.insert(s.engine.alloc, n, .{ .at = @min(tick, longest), .bpm = tempered(bpm) });
+    tell(s);
+    return n + 1;
+}
+/// From there on the song goes at the tempo from before. The one that it begins with
+/// stays.
+pub fn dropTempo(s: *Session, n: usize) void {
+    if (n == 0 or n > s.time.tempos.items.len) return;
+    _ = s.time.tempos.orderedRemove(n - 1);
+    tell(s);
+}
+/// It begins elsewhere, but not before or behind its neighbors.
+pub fn moveTempo(s: *Session, n: usize, tick: i64) void {
+    const all = s.time.tempos.items;
+    if (n == 0 or n > all.len) return;
+    const lo = (if (n > 1) all[n - 2].at else 0) + shortest;
+    const hi = if (n < all.len) all[n].at - shortest else longest;
+    if (lo > hi) return;
+    all[n - 1].at = std.math.clamp(tick, lo, hi);
+    tell(s);
 }
 /// What it is called. Those without a name have a number.
 pub fn markName(s: *const Session, i: usize, buf: *[8]u8) []const u8 {

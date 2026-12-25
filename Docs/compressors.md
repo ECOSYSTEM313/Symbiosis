@@ -1,0 +1,2262 @@
+# **MEGA Dynamics — Vintage & Modern Compressor Library in Zig**
+
+For our native Zig DAW, we should build an entire **dynamics processing and analog compressor modeling library**, rather than a single general-purpose compressor.
+
+Compressors have dramatically different sonic characteristics depending on their gain-control element, detector circuit, feedback topology, timing network, transformers and amplifier stages.
+
+We can combine vintage hardware-inspired circuit models with modern digital compression, spectral dynamics, intelligent sidechaining and spatial processing.
+
+The architecture should allow every compressor to operate as an independent rack device, a mixer channel component, a standalone CLAP plugin or a module inside SuperRack.
+
+## **1. Master compressor collection**
+
+| Compressor family        | Gain-control architecture       | Primary application        |
+| ------------------------ | ------------------------------- | -------------------------- |
+| 1176-style               | FET                             | Drums, bass, vocals        |
+| LA-2A-style              | Optical / tube                  | Vocals, bass, leveling     |
+| LA-3A-style              | Optical / solid-state           | Guitar, synths             |
+| Fairchild 670-style      | Variable-mu tube                | Mastering, stereo buses    |
+| Manley Vari-Mu-style     | Variable-mu tube                | Mix buses, mastering       |
+| SSL G-style              | VCA                             | Mix bus, drum bus          |
+| API 2500-style           | VCA                             | Punchy drums, buses        |
+| dbx 160-style            | VCA / RMS                       | Percussion, bass           |
+| Distressor-style         | Configurable nonlinear dynamics | Creative compression       |
+| Neve 2254-style          | Diode bridge                    | Vintage coloration         |
+| Neve 33609-style         | Diode bridge                    | Stereo buses               |
+| Pultec-inspired dynamics | Frequency-shaped detector       | Musical compression        |
+| Digital precision        | Mathematical gain computer      | Transparent compression    |
+| Multiband                | Independent crossover bands     | Mixing, mastering          |
+| Spectral                 | STFT-domain dynamics            | Resonance control          |
+| Transient                | Attack/sustain processing       | Percussion shaping         |
+| Spatial                  | Mid/side and multichannel       | Stereo mastering           |
+| Intelligent              | Adaptive detector and analysis  | Assisted mixing            |
+| Stem compressor          | Instrument-specific dynamics    | Mixed-recording processing |
+| Lookahead limiter        | Predictive peak control         | Mastering                  |
+
+The Pultec-inspired entry is an original combination of musical EQ and dynamics, not a claim that the classic Pultec equalizer is a compressor.
+
+# **Part I — Vintage compressor circuit architecture**
+
+## **2. Five fundamental analog compression families**
+
+The most important engineering decision is to separate the **gain-reduction element** from the **detector and timing circuit**.
+
+Analog compressors generally use FETs, optical cells, variable-mu tubes, VCAs or diode bridges to control gain. Their sound also depends heavily on their surrounding circuitry.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://www.soundonsound.com\&sz=32)
+
+Sound on Sound+1
+
+
+
+**FET**
+
+Fast, nonlinear, aggressive
+
+Voltage-controlled resistance
+
+**Optical**
+
+Smooth, program-dependent leveling
+
+Light source → photoresistor
+
+**Variable-Mu**
+
+Progressive compression and tube coloration
+
+Grid bias → tube transconductance
+
+**VCA**
+
+Precise, punchy and versatile
+
+Control voltage → exponential gain
+
+**Diode bridge**
+
+Colored, dense vintage compression
+
+Bias current → junction resistance
+
+Conceptual component diagrams, not complete electrical schematics.
+
+## **3. Vintage hardware reference catalog**
+
+| Hardware reference            | Technology              | Modeling priorities                                 |
+| ----------------------------- | ----------------------- | --------------------------------------------------- |
+| UREI 1176LN                   | FET                     | Fast timing, nonlinear attenuation, ratio switching |
+| Teletronix LA-2A              | Optical/tube            | Photocell memory, dual release, tube amplifier      |
+| UREI LA-3A                    | Optical/solid-state     | Optical dynamics, transistor amplifier              |
+| Fairchild 670                 | Variable-mu             | Tube bias, timing networks, lateral/vertical modes  |
+| Manley Variable Mu            | Variable-mu             | Progressive ratio, tube stages                      |
+| SSL G Series Bus Compressor   | VCA                     | Stereo linking, auto release, bus compression       |
+| API 2500                      | VCA                     | Detector weighting, selectable feedback topology    |
+| dbx 160                       | VCA                     | RMS detection, characteristic knee                  |
+| Empirical Labs Distressor EL8 | Hybrid analog           | Distortion modes, ratio-dependent behavior          |
+| Neve 2254                     | Diode bridge            | Bias-dependent attenuation, transformer coloration  |
+| Neve 33609                    | Diode bridge            | Stereo compression and limiting                     |
+| Chandler Limited TG1          | Diode-based             | Aggressive nonlinear dynamics                       |
+| Universal Audio 175B          | Variable-mu             | Tube limiting and fast timing                       |
+| Tube-Tech CL 1B               | Optical/tube            | Adjustable optical dynamics                         |
+| Drawmer 1960                  | Tube/soft-knee dynamics | Musical leveling and amplifier coloration           |
+
+Each hardware reference should ultimately receive its own schematic analysis and calibration profile.
+
+# **Part II — Modern compressor research**
+
+## **4. Modern digital compressor feature inventory**
+
+| Software reference       | Features worth implementing                                       |
+| ------------------------ | ----------------------------------------------------------------- |
+| FabFilter Pro-C 2        | Multiple compression styles, knee, range, lookahead, sidechain EQ |
+| FabFilter Pro-MB         | Flexible frequency-band dynamics                                  |
+| Ableton Glue Compressor  | Bus compression, soft clipping, parallel processing               |
+| Ableton Compressor       | Peak/RMS detection, sidechain routing, envelope modes             |
+| Ableton OTT              | Upward and downward multiband compression                         |
+| Xfer OTT                 | Aggressive multiband dynamics                                     |
+| DMG Audio Compassion     | Highly configurable dynamics architecture                         |
+| TDR Kotelnikov           | Transparent mastering dynamics                                    |
+| Tokyo Dawn Labs Molot GE | Colored dynamics and nonlinear processing                         |
+| Waves C6                 | Multiband and floating-band dynamics                              |
+| Waves MV2                | Low-level and high-level compression                              |
+| iZotope Neutron          | Intelligent mixing and multiband dynamics                         |
+| Sonible smart:comp 2     | Spectral compression and adaptive processing                      |
+| oeksound soothe2         | Frequency-selective resonance suppression                         |
+| Cableguys ShaperBox      | Drawable rhythmic gain envelopes                                  |
+
+These are selected design references, not an exhaustive audit of their current versions.
+
+## **5. MEGA Dynamics professional feature list**
+
+| Subsystem   | Features                                      |
+| ----------- | --------------------------------------------- |
+| Compression | Downward, upward, parallel, serial            |
+| Expansion   | Downward and upward expansion                 |
+| Limiting    | Peak, lookahead, true peak                    |
+| Gating      | Threshold, hysteresis, hold, range            |
+| Detection   | Peak, RMS, average, transient, spectral       |
+| Topology    | Feedforward, feedback, hybrid                 |
+| Timing      | Attack, release, hold, dual release, adaptive |
+| Knee        | Hard, soft, variable, progressive             |
+| Sidechain   | Internal, external, filtered, multiband       |
+| Stereo      | Dual mono, stereo link, mid/side              |
+| Analog      | FET, optical, VCA, tube, diode bridge         |
+| Coloration  | Transformers, saturation, noise, bandwidth    |
+| Multiband   | Independent compression and expansion         |
+| Spectral    | Per-frequency-bin gain reduction              |
+| Spatial     | Frequency-dependent stereo dynamics           |
+| Stem        | Instrument-specific compression               |
+| Modulation  | CV, LFO, envelopes, MIDI, automation          |
+| Performance | Rhythmic ducking and parameter locks          |
+| Metering    | Gain reduction, peak, RMS, LUFS, crest factor |
+| Intelligent | Suggested settings and adaptive timing        |
+| Routing     | Multiple compressors in serial or parallel    |
+
+# **Part III — Universal compressor mathematics**
+
+## **6. Static compression transfer function**
+
+Let:
+
+- \\(X\\) be the detected input level in dB.
+- \\(T\\) be the threshold.
+- \\(R\\) be the compression ratio.
+- \\(Y\\) be the resulting output level.
+
+\\[ Y= \begin{cases} X & X\leq T\\\ T+\frac{X-T}{R} & X>T \end{cases} \\]
+
+The gain reduction is:
+
+\\[ G\_{\mathrm{dB}}=Y-X \\]
+
+Convert it into linear amplitude:
+
+\\[ g=10^{G\_{\mathrm{dB}}/20} \\]
+
+### **Interactive compressor transfer laboratory**
+
+### **Compression curve designer**
+
+DownwardUpwardExpander
+
+Threshold
+
+-24 dB
+
+Ratio
+
+4.0:1
+
+Soft knee
+
+6 dB
+
+Makeup gain
+
+0 dB
+
+Input level
+
+-10 dB
+
+Dynamics gain
+
+# **-10.50 dB**
+
+Output level
+
+# **-20.50 dB**
+
+Static transfer function. Attack, release and circuit coloration are not included. Knee applies to downward mode in this prototype.
+
+## **7. Universal gain computer in Zig**
+
+### `gain_computer.zig`
+
+```zig
+const std = @import("std");
+
+pub const Mode = enum {
+    downward_compression,
+    upward_compression,
+    downward_expansion,
+    upward_expansion,
+};
+
+pub inline fn dbToLinear(db: f64) f64 {
+    return @exp(db * 0.11512925464970229);
+}
+
+pub inline fn linearToDb(x: f64) f64 {
+    return 20.0 * @log10(
+        @max(@abs(x), 1e-12),
+    );
+}
+
+pub fn softPositive(
+    x: f64,
+    knee: f64,
+) f64 {
+    if (knee <= 1e-9)
+        return @max(x, 0.0);
+
+    const half = knee * 0.5;
+
+    if (x <= -half) return 0.0;
+    if (x >= half) return x;
+
+    const d = x + half;
+
+    return d * d / (2.0 * knee);
+}
+
+pub fn computeGain(
+    level_db: f64,
+    threshold_db: f64,
+    ratio: f64,
+    knee_db: f64,
+    range_db: f64,
+    mode: Mode,
+) f64 {
+    const r = @max(ratio, 1.0);
+
+    const above = softPositive(
+        level_db - threshold_db,
+        knee_db,
+    );
+
+    const below = softPositive(
+        threshold_db - level_db,
+        knee_db,
+    );
+
+    const gain = switch (mode) {
+        .downward_compression =>
+            -above * (1.0 - 1.0 / r),
+
+        .upward_compression =>
+            below * (1.0 - 1.0 / r),
+
+        .downward_expansion =>
+            -below * (r - 1.0),
+
+        .upward_expansion =>
+            above * (r - 1.0),
+    };
+
+    const range = @abs(range_db);
+
+    return std.math.clamp(
+        gain, -range, range,
+    );
+}
+```
+
+This is the foundation for most modern digital dynamics processors.
+
+# **Part IV — Detector circuits and timing networks**
+
+## **8. Feedforward versus feedback compression**
+
+**Feedforward**
+
+Measures the uncompressed input. Suitable for precise modern dynamics and lookahead.
+
+**Feedback**
+
+Measures the gain-reduced signal. Useful for vintage program-dependent behavior.
+
+Feedback and feedforward architectures require different gain-computer scaling. The distinction is documented extensively in the compressor design literature.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://eecs.qmul.ac.uk\&sz=32)
+
+eecs.qmul.ac.uk+1
+
+
+
+For feedforward compression:
+
+\\[ G=-\left(1-\frac1R\right)(X-T) \\]
+
+For an ideal feedback compressor measuring output level \\(Y\\):
+
+\\[ G=-(R-1)(Y-T) \\]
+
+Using the feedforward coefficient in a feedback circuit would produce the wrong steady-state compression ratio.
+
+## **9. Detector mathematics**
+
+### **Peak detection**
+
+\\[ p[n]=|x[n]| \\]
+
+### **RMS detection**
+
+\\[ p[n]=\sqrt{ \frac1N\sum\_{i=0}^{N-1}x[n-i]^2 } \\]
+
+### **Exponential power detection**
+
+\\[ E[n]=aE[n-1]+(1-a)x[n]^2 \\]
+
+\\[ a=e^{-1/(f_s\tau)} \\]
+
+### `detector.zig`
+
+```zig
+pub const Detector = struct {
+    pub const Mode = enum {
+        peak,
+        rms,
+        average,
+    };
+
+    mode: Mode = .rms,
+
+    state: f64 = 0.0,
+
+    attack_coefficient: f64 = 0.0,
+    release_coefficient: f64 = 0.0,
+
+    pub fn configure(
+        self: *Detector,
+        sample_rate: f64,
+        attack_seconds: f64,
+        release_seconds: f64,
+    ) void {
+        self.attack_coefficient = @exp(
+            -1.0 /
+            (sample_rate *
+                @max(attack_seconds, 1e-9)),
+        );
+
+        self.release_coefficient = @exp(
+            -1.0 /
+            (sample_rate *
+                @max(release_seconds, 1e-9)),
+        );
+    }
+
+    pub fn process(
+        self: *Detector,
+        input: f64,
+    ) f64 {
+        const target = switch (self.mode) {
+            .peak, .average => @abs(input),
+            .rms => input * input,
+        };
+
+        const a =
+            if (target > self.state)
+                self.attack_coefficient
+            else
+                self.release_coefficient;
+
+        self.state =
+            target + a * (self.state - target);
+
+        return switch (self.mode) {
+            .peak, .average => self.state,
+            .rms => @sqrt(
+                @max(self.state, 0.0),
+            ),
+        };
+    }
+};
+```
+
+The peak and average modes currently share the same rectifier. Different timing coefficients or dedicated detector algorithms should distinguish their final behavior.
+
+## **10. Attack and release response**
+
+### **Compressor timing laboratory**
+
+Attack time constant
+
+10.00 ms
+
+Release time constant
+
+150 ms
+
+Target reduction
+
+12 dB
+
+Exponential gain-reduction response. One time constant reaches approximately 63.2% of the target change.
+
+Hardware manufacturers do not all define attack and release measurements identically. We should maintain explicit timing conventions in our DSP engine and calibrate vintage front-panel controls separately.
+
+# **Part V — FET compressor modeling**
+
+## **11. 1176-inspired FET compressor**
+
+The FET family should be our first vintage compressor implementation.
+
+### **Design targets**
+
+| Parameter     | Initial modeling target            |
+| ------------- | ---------------------------------- |
+| Attack        | 20–800 microseconds                |
+| Release       | 50–1,100 milliseconds              |
+| Ratios        | 4:1, 8:1, 12:1, 20:1               |
+| Detector      | Feedback                           |
+| Gain element  | JFET variable resistance           |
+| Input         | Drive-dependent compression        |
+| Output        | Makeup amplifier                   |
+| Extended mode | All-ratio-buttons behavior         |
+| Color         | Gain-dependent harmonic distortion |
+
+These are classic-style design targets; actual timing and behavior depend on the hardware revision and operating conditions.
+
+### **JFET channel model**
+
+In the approximate ohmic region:
+
+\\[ I_D= \beta \left[ 2(V\_{GS}-V_P)V\_{DS} - V\_{DS}^2 \right] \\]
+
+The small-signal channel conductance is:
+
+\\[ g\_{DS}\approx2\beta(V\_{GS}-V_P) \\]
+
+\\[ R\_{DS}\approx\frac1{g\_{DS}} \\]
+
+A simplified shunt attenuator can then be represented by:
+
+\\[ G=\frac{R\_{DS}}{R_S+R\_{DS}} \\]
+
+## **12. FET gain-cell prototype**
+
+```zig
+// fet_cell.zig
+
+pub const FETCell = struct {
+    beta: f64 = 0.002,
+
+    pinch_off_voltage: f64 = -2.0,
+
+    series_resistance: f64 = 10000.0,
+
+    minimum_conductance: f64 = 1e-9,
+
+    pub fn conductance(
+        self: *const FETCell,
+        gate_voltage: f64,
+    ) f64 {
+        return @max(
+            self.minimum_conductance,
+            2.0 * self.beta *
+                @max(
+                    gate_voltage -
+                    self.pinch_off_voltage,
+                    0.0,
+                ),
+        );
+    }
+
+    pub fn attenuation(
+        self: *const FETCell,
+        gate_voltage: f64,
+    ) f64 {
+        const g = self.conductance(
+            gate_voltage,
+        );
+
+        return 1.0 /
+            (1.0 + self.series_resistance * g);
+    }
+
+    pub fn process(
+        self: *const FETCell,
+        input: f64,
+        gate_voltage: f64,
+    ) f64 {
+        return input *
+            self.attenuation(gate_voltage);
+    }
+};
+```
+
+This models control-dependent attenuation but not the complete signal-dependent nonlinear JFET current. The production circuit model should solve the voltage-divider node using Kirchhoff's current law.
+
+\\[ \frac{V\_{\text{in}}-V_o}{R_S} -I\_{\text{FET}}(V_o,V_G)=0 \\]
+
+A bounded Newton solver can calculate the instantaneous output voltage, allowing distortion to emerge naturally from the device model.
+
+## **13. All-buttons-inspired compression**
+
+Rather than merely adding another ratio preset, create an experimental mode with:
+
+- Variable effective ratio.
+- Increased detector distortion.
+- Altered attack and release.
+- Gain-dependent saturation.
+- Program-dependent recovery.
+- Additional transient overshoot.
+
+The actual 1176 all-buttons behavior must be characterized from its switching network and measured hardware.
+
+# **Part VI — Optical compressor modeling**
+
+## **14. LA-2A-inspired optical leveling amplifier**
+
+The optical compressor is fundamentally a system with memory.
+
+The classic optical architecture uses an electrically driven light source and a light-dependent gain-control element. Its recovery depends on the preceding signal history.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://www.soundonsound.com\&sz=32)
+
+Sound on Sound+1
+
+
+
+Reduced electro-optical feedback architecture.
+
+## **15. Photocell memory mathematics**
+
+Use two independent optical response states:
+
+\\[ \dot L_f=\frac{u-L_f}{\tau_f} \\]
+
+\\[ \dot L_s=\frac{u-L_s}{\tau_s} \\]
+
+The effective optical excitation is:
+
+\\[ L=w_fL_f+w_sL_s \\]
+
+Photoconductance can be approximated by:
+
+\\[ g\_{\text{photo}}= g\_{\text{dark}}+kL^\gamma \\]
+
+### `optical_cell.zig`
+
+```zig
+const std = @import("std");
+
+pub const OpticalCell = struct {
+    fast_state: f64 = 0.0,
+    slow_state: f64 = 0.0,
+
+    attack: f64 = 0.010,
+
+    fast_release: f64 = 0.060,
+    slow_release: f64 = 2.5,
+
+    slow_weight: f64 = 0.45,
+
+    dark_conductance: f64 = 1e-9,
+    sensitivity: f64 = 0.0002,
+
+    gamma: f64 = 0.75,
+
+    series_resistance: f64 = 10000.0,
+
+    fn step(
+        current: f64,
+        target: f64,
+        tau: f64,
+        dt: f64,
+    ) f64 {
+        return target +
+            (current - target) *
+            @exp(-dt / @max(tau, 1e-9));
+    }
+
+    pub fn process(
+        self: *OpticalCell,
+        illumination: f64,
+        dt: f64,
+    ) f64 {
+        const light = @max(
+            illumination, 0.0,
+        );
+
+        self.fast_state = step(
+            self.fast_state,
+            light,
+            if (light > self.fast_state)
+                self.attack
+            else
+                self.fast_release,
+            dt,
+        );
+
+        self.slow_state = step(
+            self.slow_state,
+            light,
+            if (light > self.slow_state)
+                self.attack * 8.0
+            else
+                self.slow_release,
+            dt,
+        );
+
+        const w = std.math.clamp(
+            self.slow_weight, 0.0, 1.0,
+        );
+
+        const effective =
+            self.fast_state * (1.0 - w) +
+            self.slow_state * w;
+
+        const conductance =
+            self.dark_conductance +
+            self.sensitivity *
+            std.math.pow(
+                f64,
+                effective,
+                self.gamma,
+            );
+
+        return 1.0 /
+            (1.0 +
+                self.series_resistance *
+                conductance);
+    }
+};
+```
+
+The parameter values are illustrative. This is a two-state photocell model, not a calibrated T4 optical attenuator.
+
+## **16. Optical versus conventional release**
+
+### **Optical recovery laboratory**
+
+┄ Single release━ Dual release
+
+Fast recovery
+
+60 ms
+
+Slow recovery
+
+2.50 s
+
+Slow memory contribution
+
+45%
+
+Illustrative two-exponential gain-reduction recovery, not measured LA-2A data.
+
+# **Part VII — Variable-mu tube compressors**
+
+## **17. Fairchild and Manley-inspired architecture**
+
+Variable-mu compressors change the amplification characteristics of a tube through its grid bias.
+
+Unlike a perfectly linear digital gain multiplier, changing the control voltage can also change harmonic distortion and the effective compression curve.
+
+A simplified tube current law is:
+
+\\[ I_p=K \left[ \max\left( V_g+\frac{V_p}{\mu},0 \right) \right]^{3/2} \\]
+
+The small-signal transconductance is:
+
+\\[ g_m= \frac32K \sqrt{ \max\left( V_g+\frac{V_p}{\mu},0 \right) } \\]
+
+This gives us a physical starting point for bias-dependent amplification.
+
+## **18. Push-pull variable-mu gain cell**
+
+```zig
+// variable_mu.zig
+
+const std = @import("std");
+
+pub const VariableMu = struct {
+    amplification_factor: f64 = 20.0,
+
+    plate_voltage: f64 = 150.0,
+
+    grid_bias: f64 = -2.0,
+
+    current_scale: f64 = 0.001,
+
+    input_scale: f64 = 0.25,
+
+    output_resistance: f64 = 1000.0,
+
+    mismatch: f64 = 0.0,
+
+    fn plateCurrent(
+        self: *const VariableMu,
+        grid: f64,
+    ) f64 {
+        const effective = @max(
+            grid +
+                self.plate_voltage /
+                self.amplification_factor,
+            0.0,
+        );
+
+        return self.current_scale *
+            effective * @sqrt(effective);
+    }
+
+    pub fn process(
+        self: *const VariableMu,
+        input: f64,
+        reduction_voltage: f64,
+    ) f64 {
+        const bias =
+            self.grid_bias -
+            @max(reduction_voltage, 0.0);
+
+        const x = input * self.input_scale;
+
+        const positive =
+            self.plateCurrent(bias + x);
+
+        const negative =
+            self.plateCurrent(bias - x);
+
+        const imbalance =
+            1.0 + self.mismatch;
+
+        const dc =
+            self.plateCurrent(bias) *
+            (1.0 - imbalance);
+
+        return (
+            positive -
+            negative * imbalance -
+            dc
+        ) * self.output_resistance;
+    }
+};
+```
+
+This is a simplified push-pull tube stage with fixed plate voltage. It is not a complete remote-cutoff tube model.
+
+For hardware-level accuracy, we need measured tube curves, plate-load interaction, grid current, cathode bias, transformers and the actual feedback network.
+
+## **19. Progressive compression ratio**
+
+A variable-mu-inspired gain computer can use a ratio that increases as the signal exceeds threshold.
+
+\\[ R(d)=1+ (R\_{\max}-1) (1-e^{-d/s}) \\]
+
+Where \\(d\\) is the amount above threshold.
+
+For the local compression slope to follow this ratio, integrate the reciprocal ratio rather than simply substituting it into a conventional fixed-ratio equation.
+
+```zig
+pub fn progressiveGainDb(
+    level_db: f64,
+    threshold_db: f64,
+    maximum_ratio: f64,
+    softness_db: f64,
+) f64 {
+    const d = @max(
+        level_db - threshold_db,
+        0.0,
+    );
+
+    const r = @max(maximum_ratio, 1.0);
+    const s = @max(softness_db, 0.001);
+
+    const output_above =
+        d / r +
+        s / r *
+        @log(
+            r -
+            (r - 1.0) * @exp(-d / s),
+        );
+
+    return output_above - d;
+}
+```
+
+This is an original progressive-knee mathematical model, useful for musical mastering compression even without tube coloration.
+
+# **Part VIII — VCA compressors**
+
+## **20. SSL, API and dbx-inspired gain cells**
+
+The VCA compressor should become the primary workhorse of our mixing environment.
+
+An exponential VCA gain law can be expressed as:
+
+\\[ G(V_C)=e^{-kV_C} \\]
+
+Or, using decibel control:
+
+\\[ G=10^{-A\_{\mathrm{dB}}/20} \\]
+
+### `vca_cell.zig`
+
+```zig
+const std = @import("std");
+
+pub const VCA = struct {
+    drive: f64 = 0.0,
+
+    control_feedthrough: f64 = 0.0,
+
+    gain_error_db: f64 = 0.0,
+
+    pub fn process(
+        self: *const VCA,
+        input: f64,
+        gain_db: f64,
+    ) f64 {
+        const gain = @exp(
+            (gain_db + self.gain_error_db) *
+            0.11512925464970229,
+        );
+
+        const x = input * gain;
+
+        const shaped =
+            if (self.drive > 1e-8)
+                std.math.tanh(
+                    x * self.drive,
+                ) / self.drive
+            else
+                x;
+
+        return shaped +
+            self.control_feedthrough *
+            gain_db;
+    }
+};
+```
+
+The initial VCA is a behavioral model. A more detailed THAT/dbx-style gain cell would model its translinear circuitry, control scaling, noise and gain-dependent distortion.
+
+## **21. SSL-style bus compressor configuration**
+
+| Parameter      | Proposed settings                 |
+| -------------- | --------------------------------- |
+| Ratios         | 2:1, 4:1, 10:1                    |
+| Attack         | 0.1, 0.3, 1, 3, 10, 30 ms         |
+| Release        | 0.1, 0.3, 0.6, 1.2 s, auto        |
+| Stereo linking | 0–100% extended control           |
+| Sidechain HPF  | 20–500 Hz extended control        |
+| Makeup         | Manual or compensated             |
+| Mix            | Parallel compression              |
+| Color          | Clean, vintage, transformer       |
+| Clip           | Optional oversampled soft clipper |
+
+Some controls are modern extensions rather than features of the original hardware.
+
+## **22. API-inspired detector weighting**
+
+The API architecture is particularly useful because it supports selectable feedback/feedforward detection and frequency-weighted sidechain processing. Its Thrust circuit reduces the influence of low-frequency energy on the detector.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://apiaudio.com\&sz=32)
+
+API: Automated Processes, Inc.+1
+
+
+
+We can implement an original sidechain weighting system using our MEGA EQ filters.
+
+### **Frequency-weighted compressor detector**
+
+FlatMediumStrong
+
+Illustrative detector weighting curves. The main audio path is not directly equalized.
+
+This would be excellent for drum buses because heavy kick-drum energy would not necessarily dominate the gain-reduction envelope.
+
+# **Part IX — Diode bridge compressors**
+
+## **23. Neve-inspired diode bridge**
+
+Diode bridge compression is an important addition because it produces a different nonlinear gain-control mechanism from a FET or VCA.
+
+The Shockley diode equation is:
+
+\\[ I=I_S(e^{V/(nV_T)}-1) \\]
+
+The incremental junction resistance is approximately:
+
+\\[ r_d=\frac{nV_T}{I_D} \\]
+
+A diode bridge uses bias current to alter its effective attenuation.
+
+### `diode_bridge.zig`
+
+```zig
+pub const DiodeBridge = struct {
+    temperature_kelvin: f64 = 298.15,
+
+    ideality: f64 = 1.5,
+
+    load_resistance: f64 = 600.0,
+
+    bias_current: f64 = 0.001,
+
+    pub fn junctionResistance(
+        self: *const DiodeBridge,
+    ) f64 {
+        const vt =
+            8.617333262e-5 *
+            self.temperature_kelvin;
+
+        return self.ideality * vt /
+            @max(self.bias_current, 1e-12);
+    }
+
+    pub fn equivalentAttenuation(
+        self: *const DiodeBridge,
+    ) f64 {
+        const resistance =
+            2.0 * self.junctionResistance();
+
+        return self.load_resistance /
+            (self.load_resistance + resistance);
+    }
+
+    pub fn process(
+        self: *const DiodeBridge,
+        input: f64,
+    ) f64 {
+        return input *
+            self.equivalentAttenuation();
+    }
+};
+```
+
+This is an illustrative equivalent-resistance attenuator. It is not the actual four-diode bridge circuit.
+
+A proper implementation should use modified nodal analysis with four nonlinear junctions, bias-current sources and transformer coupling.
+
+# **Part X — Analog coloration library**
+
+## **24. Compressor amplifier stages**
+
+Vintage compressor modeling should not end at gain reduction.
+
+| Component          | Required behavior                     |
+| ------------------ | ------------------------------------- |
+| Input transformer  | Bandwidth, saturation, phase shift    |
+| Output transformer | Load-dependent response               |
+| Tube amplifier     | Bias-dependent nonlinear transfer     |
+| Discrete op-amp    | Slew rate, clipping, finite bandwidth |
+| FET                | Voltage-dependent channel resistance  |
+| VCA                | Control feedthrough and distortion    |
+| Diode bridge       | Nonlinear junction conduction         |
+| Capacitor          | Frequency response and memory         |
+| Power supply       | Optional voltage sag                  |
+| Noise              | Thermal, shot, flicker and hum        |
+
+### **Slew-rate limited amplifier**
+
+\\[ \left|\frac{dV_o}{dt}\right|\leq SR \\]
+
+```zig
+pub const Amplifier = struct {
+    state: f64 = 0.0,
+
+    gain: f64 = 1.0,
+
+    positive_rail: f64 = 12.0,
+    negative_rail: f64 = -12.0,
+
+    slew_volts_per_second: f64 = 500000.0,
+
+    bandwidth_hz: f64 = 50000.0,
+
+    pub fn process(
+        self: *Amplifier,
+        input: f64,
+        dt: f64,
+    ) f64 {
+        const target = @max(
+            self.negative_rail,
+            @min(
+                self.positive_rail,
+                input * self.gain,
+            ),
+        );
+
+        const a = @exp(
+            -6.283185307179586 *
+            self.bandwidth_hz * dt,
+        );
+
+        const desired =
+            target +
+            (self.state - target) * a;
+
+        const maximum_change =
+            self.slew_volts_per_second * dt;
+
+        self.state += @max(
+            -maximum_change,
+            @min(
+                maximum_change,
+                desired - self.state,
+            ),
+        );
+
+        return self.state;
+    }
+};
+```
+
+This amplifier uses electrical voltage units. We should establish a consistent conversion between normalized digital audio and modeled circuit voltages.
+
+For example, a selectable calibration of −18 dBFS RMS to +4 dBu could provide a useful nominal studio operating level.
+
+# **Part XI — Complete modern stereo compressor**
+
+## **25. Native Zig compression engine**
+
+This prototype combines the gain computer with stereo linking, sidechain filtering, selectable topology and parallel processing.
+
+### `compressor.zig`
+
+```zig
+const std = @import("std");
+const gc = @import("gain_computer.zig");
+
+pub const Stereo = [2]f64;
+
+pub const Topology = enum {
+    feedforward,
+    feedback,
+};
+
+pub const Parameters = struct {
+    threshold_db: f64 = -18.0,
+    ratio: f64 = 4.0,
+    knee_db: f64 = 6.0,
+    range_db: f64 = 60.0,
+
+    attack_seconds: f64 = 0.010,
+    release_seconds: f64 = 0.150,
+
+    makeup_db: f64 = 0.0,
+
+    stereo_link: f64 = 1.0,
+
+    sidechain_hpf: f64 = 80.0,
+
+    mix: f64 = 1.0,
+
+    topology: Topology = .feedforward,
+};
+
+pub const Compressor = struct {
+    params: Parameters = .{},
+
+    gain_db: Stereo = .{ 0.0, 0.0 },
+
+    feedback_signal: Stereo =
+        .{ 0.0, 0.0 },
+
+    sidechain_low: Stereo =
+        .{ 0.0, 0.0 },
+
+    attack_coefficient: f64 = 0.0,
+    release_coefficient: f64 = 0.0,
+    hpf_coefficient: f64 = 0.0,
+
+    makeup_gain: f64 = 1.0,
+
+    pub fn configure(
+        self: *Compressor,
+        parameters: Parameters,
+        sample_rate: f64,
+    ) void {
+        self.params = parameters;
+
+        self.attack_coefficient = @exp(
+            -1.0 /
+            (sample_rate *
+                @max(
+                    parameters.attack_seconds,
+                    1e-9,
+                )),
+        );
+
+        self.release_coefficient = @exp(
+            -1.0 /
+            (sample_rate *
+                @max(
+                    parameters.release_seconds,
+                    1e-9,
+                )),
+        );
+
+        self.hpf_coefficient = @exp(
+            -2.0 * std.math.pi *
+            @max(parameters.sidechain_hpf, 0.0) /
+            sample_rate,
+        );
+
+        self.makeup_gain = gc.dbToLinear(
+            parameters.makeup_db,
+        );
+    }
+
+    fn detector(
+        self: *Compressor,
+        channel: usize,
+        input: f64,
+    ) f64 {
+        if (self.params.sidechain_hpf <= 0.0)
+            return @abs(input);
+
+        const a = self.hpf_coefficient;
+
+        self.sidechain_low[channel] =
+            a * self.sidechain_low[channel] +
+            (1.0 - a) * input;
+
+        return @abs(
+            input - self.sidechain_low[channel],
+        );
+    }
+
+    fn targetGain(
+        self: *const Compressor,
+        level_db: f64,
+        feedback: bool,
+    ) f64 {
+        const r = @max(
+            self.params.ratio, 1.0,
+        );
+
+        const slope =
+            if (feedback)
+                r - 1.0
+            else
+                1.0 - 1.0 / r;
+
+        const excess = gc.softPositive(
+            level_db -
+                self.params.threshold_db,
+            self.params.knee_db,
+        );
+
+        return -@min(
+            @abs(self.params.range_db),
+            slope * excess,
+        );
+    }
+
+    pub fn process(
+        self: *Compressor,
+        input: Stereo,
+        external_sidechain: ?Stereo,
+    ) Stereo {
+        const feedback =
+            self.params.topology == .feedback and
+            external_sidechain == null;
+
+        const detector_input =
+            external_sidechain orelse
+            if (feedback)
+                self.feedback_signal
+            else
+                input;
+
+        const left = self.detector(
+            0, detector_input[0],
+        );
+
+        const right = self.detector(
+            1, detector_input[1],
+        );
+
+        const linked = @max(left, right);
+
+        const link = std.math.clamp(
+            self.params.stereo_link,
+            0.0, 1.0,
+        );
+
+        const levels: Stereo = .{
+            left + (linked - left) * link,
+            right + (linked - right) * link,
+        };
+
+        var output: Stereo = undefined;
+
+        const mix = std.math.clamp(
+            self.params.mix, 0.0, 1.0,
+        );
+
+        for (0..2) |channel| {
+            const target = self.targetGain(
+                gc.linearToDb(levels[channel]),
+                feedback,
+            );
+
+            const a =
+                if (target < self.gain_db[channel])
+                    self.attack_coefficient
+                else
+                    self.release_coefficient;
+
+            self.gain_db[channel] =
+                target +
+                a * (
+                    self.gain_db[channel] -
+                    target
+                );
+
+            const gain = gc.dbToLinear(
+                self.gain_db[channel],
+            );
+
+            const compressed =
+                input[channel] * gain;
+
+            // Feedback excludes makeup gain
+            // and the parallel dry signal.
+            self.feedback_signal[channel] =
+                compressed;
+
+            output[channel] =
+                input[channel] * (1.0 - mix) +
+                compressed *
+                    self.makeup_gain * mix;
+        }
+
+        return output;
+    }
+};
+```
+
+This is our first complete stereo compressor prototype. It implements a peak-derived detector and gain-domain smoothing.
+
+High-ratio feedback modes need additional stability testing, particularly at very short attack times. Production feedback designs may require detector smoothing, calibrated loop gain or an implicit solver.
+
+# **Part XII — Modern multiband compression**
+
+## **26. MEGA Multiband**
+
+The multiband compressor should use our shared MEGA EQ crossover architecture.
+
+Five independently configurable dynamics bands.
+
+### **Proposed crossover modes**
+
+| Mode              | Purpose                                         |
+| ----------------- | ----------------------------------------------- |
+| Complementary IIR | Exact neutral reconstruction with shallow bands |
+| Linkwitz–Riley    | Professional multiband splitting                |
+| Linear-phase FIR  | Mastering and phase-aligned reconstruction      |
+| FFT spectral      | Flexible frequency-bin dynamics                 |
+| Dynamic bands     | Process only selected frequency regions         |
+| Hybrid            | IIR bass and spectral mid/high processing       |
+
+Each band can select its own compressor architecture.
+
+For example:
+
+| Frequency band | Compressor          |
+| -------------- | ------------------- |
+| 20–80 Hz       | Transparent RMS     |
+| 80–250 Hz      | VCA                 |
+| 250–1,000 Hz   | Optical             |
+| 1–5 kHz        | FET                 |
+| 5–20 kHz       | Spectral compressor |
+
+This is a particularly interesting hybrid mastering device.
+
+## **27. Generic multiband processor**
+
+```zig
+pub fn Multiband(
+    comptime Bands: usize,
+    comptime Dynamics: type,
+) type {
+    return struct {
+        const Self = @This();
+
+        processors: [Bands]Dynamics =
+            [_]Dynamics{.{}} ** Bands,
+
+        pub fn process(
+            self: *Self,
+            inputs: [Bands][2]f64,
+        ) [2]f64 {
+            var output = [2]f64{ 0.0, 0.0 };
+
+            for (0..Bands) |i| {
+                const y =
+                    self.processors[i].process(
+                        inputs[i], null,
+                    );
+
+                output[0] += y[0];
+                output[1] += y[1];
+            }
+
+            return output;
+        }
+    };
+}
+```
+
+The crossover must supply appropriately reconstructed, latency-aligned bands. This function handles the dynamics and summation portion only.
+
+# **Part XIII — OTT-style upward and downward compression**
+
+## **28. Dual-direction compression**
+
+OTT-style processing combines downward compression of louder signals with upward compression of quieter signals.
+
+\\[ G\_{\text{total}}= G\_{\text{up}}+G\_{\text{down}} \\]
+
+This is particularly effective for aggressive synthesizers, metallic percussion and heavily textured electronic sounds.
+
+### **OTT dynamics laboratory**
+
+Upper threshold
+
+-18 dB
+
+Lower threshold
+
+-42 dB
+
+Upward ratio
+
+3.0:1
+
+Downward ratio
+
+4.0:1
+
+Amount
+
+70%
+
+Static dual-direction compression with a 24 dB upward-gain limit.
+
+### `ott.zig`
+
+```zig
+pub fn ottGain(
+    level_db: f64,
+    lower_threshold: f64,
+    upper_threshold: f64,
+    upward_ratio: f64,
+    downward_ratio: f64,
+    maximum_boost: f64,
+    amount: f64,
+) f64 {
+    const up =
+        @max(lower_threshold - level_db, 0.0) *
+        (1.0 - 1.0 /
+            @max(upward_ratio, 1.0));
+
+    const down =
+        @max(level_db - upper_threshold, 0.0) *
+        (1.0 - 1.0 /
+            @max(downward_ratio, 1.0));
+
+    return (
+        @min(up, @abs(maximum_boost)) -
+        down
+    ) * @max(0.0, @min(1.0, amount));
+}
+```
+
+Upward compression should include a noise-floor gate and maximum gain limit. Otherwise, quiet noise and unwanted ambience can become excessively loud.
+
+# **Part XIV — Spectral compression**
+
+## **29. MEGA Spectral Dynamics**
+
+Instead of applying gain reduction to an entire audio channel, spectral compression operates independently on frequency regions.
+
+\\[ Y[m,k]=G[m,k]X[m,k] \\]
+
+\\[ G[m,k]=10^{D[m,k]/20} \\]
+
+The threshold can be a function of frequency:
+
+\\[ T=T(k) \\]
+
+The ratio can also vary across the spectrum:
+
+\\[ R=R(k) \\]
+
+### `spectral_compressor.zig`
+
+```zig
+pub fn spectralCompression(
+    magnitude_db: []const f32,
+    thresholds_db: []const f32,
+    ratios: []const f32,
+    previous_gain_db: []f32,
+    attack_coefficient: f32,
+    release_coefficient: f32,
+    maximum_cut_db: f32,
+) void {
+    for (
+        magnitude_db,
+        thresholds_db,
+        ratios,
+        previous_gain_db,
+    ) |level, threshold, ratio, *state| {
+        const r = @max(ratio, 1.0);
+
+        const target = -@min(
+            @abs(maximum_cut_db),
+            @max(level - threshold, 0.0) *
+                (1.0 - 1.0 / r),
+        );
+
+        const a =
+            if (target < state.*)
+                attack_coefficient
+            else
+                release_coefficient;
+
+        state.* =
+            target +
+            a * (state.* - target);
+    }
+}
+```
+
+The timing coefficients must be calculated using the STFT hop duration, not the audio sample duration.
+
+\\[ a=e^{-H/(f_s\tau)} \\]
+
+A professional implementation additionally requires frequency smoothing, normalized spectral magnitudes, stereo-linked masks and transient protection.
+
+# **Part XV — Advanced kick and bass sidechain compression**
+
+## **30. Electronic music sidechain engine**
+
+For techno, electro and house, we should support several fundamentally different ducking architectures.
+
+| Mode         | Behavior                                  |
+| ------------ | ----------------------------------------- |
+| Classic      | Entire bass signal ducks                  |
+| Low-band     | Only bass fundamentals duck               |
+| Spectral     | Only overlapping frequencies duck         |
+| Transient    | Duck primarily during the kick attack     |
+| Envelope     | Follow a custom drawn curve               |
+| MIDI trigger | Trigger without needing kick audio        |
+| Lookahead    | Anticipate incoming percussion            |
+| Stem         | Extract kick/drum energy from a recording |
+| Mid/side     | Duck center or stereo field independently |
+
+## **31. Frequency-selective sidechain**
+
+Let the bass signal be:
+
+\\[ x=x_L+x_H \\]
+
+Apply compression only to the low-frequency component:
+
+\\[ y=g(t)x_L+x_H \\]
+
+Using our complementary band architecture:
+
+\\[ y=x+(g(t)-1)x_L \\]
+
+```zig
+pub inline fn frequencySelectiveDuck(
+    original: f64,
+    extracted_band: f64,
+    gain: f64,
+) f64 {
+    return original +
+        (gain - 1.0) * extracted_band;
+}
+```
+
+This preserves the upper harmonics of a TB-303 or SH-101 bass while making room for the kick's fundamental.
+
+## **32. Tempo-synchronized sidechain designer**
+
+### **Kick-to-bass sidechain designer**
+
+Tempo
+
+132 BPM
+
+Maximum ducking
+
+12 dB
+
+Hold
+
+25 ms
+
+Recovery time constant
+
+180 ms
+
+Quarter-note duration
+
+# **454.5 ms**
+
+Reduction before next kick
+
+# **1.10 dB**
+
+Copy sidechain preset
+
+# **Part XVI — Modern transient processing**
+
+## **33. Transient compressor and sustain shaper**
+
+A transient processor should compare fast and slow signal envelopes rather than rely exclusively on an absolute threshold.
+
+\\[ D=20\log\_{10} \left( \frac{E_f+\epsilon}{E_s+\epsilon} \right) \\]
+
+Positive \\(D\\) indicates rising transient energy.
+
+```zig
+pub const TransientShaper = struct {
+    fast: f64 = 0.0,
+    slow: f64 = 0.0,
+
+    fast_coefficient: f64 = 0.95,
+    slow_coefficient: f64 = 0.999,
+
+    attack_amount: f64 = 0.0,
+    sustain_amount: f64 = 0.0,
+
+    pub fn process(
+        self: *TransientShaper,
+        input: f64,
+    ) f64 {
+        const x = @abs(input);
+
+        self.fast =
+            x + self.fast_coefficient *
+            (self.fast - x);
+
+        self.slow =
+            x + self.slow_coefficient *
+            (self.slow - x);
+
+        const difference =
+            20.0 * @log10(
+                (self.fast + 1e-8) /
+                (self.slow + 1e-8),
+            );
+
+        const transient =
+            @max(difference, 0.0);
+
+        const sustain =
+            @max(-difference, 0.0);
+
+        const gain_db = @max(
+            -24.0,
+            @min(
+                24.0,
+                transient * self.attack_amount +
+                sustain * self.sustain_amount,
+            ),
+        );
+
+        return input *
+            @exp(
+                gain_db *
+                0.11512925464970229,
+            );
+    }
+};
+```
+
+This is a relative-envelope transient shaper. The coefficients should be configured from time constants, and the gain should receive additional smoothing in production.
+
+# **Part XVII — Lookahead and mastering limiting**
+
+## **34. Predictive peak limiting**
+
+A lookahead limiter delays the audio while analyzing upcoming samples.
+
+\\[ g[n]=\min\left(1,\frac{C}{P[n]}\right) \\]
+
+Where \\(C\\) is the output ceiling and \\(P[n]\\) is the maximum absolute sample magnitude within the lookahead window.
+
+\\[ y[n]=g[n]x[n-D] \\]
+
+### **Reference sample-peak limiter**
+
+```zig
+pub fn LookaheadLimiter(
+    comptime Delay: usize,
+) type {
+    if (Delay == 0)
+        @compileError("Delay must be positive");
+
+    return struct {
+        const Self = @This();
+
+        buffer: [Delay + 1][2]f64 =
+            [_][2]f64{
+                .{ 0.0, 0.0 },
+            } ** (Delay + 1),
+
+        write: usize = 0,
+
+        gain: f64 = 1.0,
+
+        ceiling: f64 = 0.891250938,
+
+        release_coefficient: f64 = 0.999,
+
+        pub fn process(
+            self: *Self,
+            input: [2]f64,
+        ) [2]f64 {
+            self.buffer[self.write] = input;
+
+            var peak: f64 = 1e-12;
+
+            for (self.buffer) |frame| {
+                peak = @max(
+                    peak,
+                    @max(
+                        @abs(frame[0]),
+                        @abs(frame[1]),
+                    ),
+                );
+            }
+
+            const target = @min(
+                1.0,
+                self.ceiling / peak,
+            );
+
+            if (target < self.gain) {
+                self.gain = target;
+            } else {
+                self.gain =
+                    target +
+                    self.release_coefficient *
+                    (self.gain - target);
+            }
+
+            const read =
+                (self.write + 1) %
+                (Delay + 1);
+
+            const delayed = self.buffer[read];
+
+            self.write = read;
+
+            return .{
+                delayed[0] * self.gain,
+                delayed[1] * self.gain,
+            };
+        }
+    };
+}
+```
+
+This reference implementation scans the entire lookahead window on every sample. A production implementation should use a monotonic maximum queue for amortized constant-time peak tracking.
+
+It also applies instantaneous gain decreases, which can introduce distortion. A more advanced limiter needs predictive attack shaping.
+
+**This is a sample-peak limiter, not a true-peak limiter.** True-peak control requires oversampled peak estimation and verification of the reconstructed output.
+
+# **Part XVIII — Parallel and serial compression racks**
+
+## **35. Multiple compressor architectures in one device**
+
+Taking inspiration from our Reason-style SuperRack, we can allow multiple compressor engines to operate together.
+
+**Vintage vocal chain**
+
+FET peak control
+
+Optical leveling
+
+Tube output
+
+**Techno drum bus**
+
+VCA compression
+
+Parallel FET
+
+Soft clipper
+
+**Mastering chain**
+
+Variable-mu
+
+Spectral dynamics
+
+True-peak limiter
+
+**Electro bass chain**
+
+RMS leveling
+
+Spectral sidechain
+
+Transformer color
+
+## **36. Hybrid compression**
+
+A particularly interesting original design is to combine two detectors and two gain-control elements.
+
+\\[ G\_{\text{total}}= G\_{\text{peak}}+ G\_{\text{RMS}} \\]
+
+A fast FET-style stage catches transients while a slow optical-style stage controls overall level.
+
+Alternatively, use parallel processing:
+
+\\[ y=g_dx+ g_fF(x)+ g_oO(x)+ g_vV(x) \\]
+
+Where \\(F\\), \\(O\\) and \\(V\\) represent FET, optical and VCA processing paths.
+
+Every parallel path must be latency-aligned.
+
+# **Part XIX — Unified compressor interface**
+
+## **37. Vintage and modern processing workspaces**
+
+Original vintage-style front-panel concept for the native rack.
+
+### **MEGA Dynamics engine selector**
+
+Vintage FET
+
+Optical leveler
+
+Variable-mu tube
+
+Studio VCA
+
+Diode bridge
+
+Digital precision
+
+Spectral dynamics
+
+Fast feedback compression and FET coloration.
+
+Proposed attack**0.02–0.8 ms**
+
+Proposed release**50–1100 ms**
+
+# **Part XX — Factory presets for electronic music**
+
+## **38. Professional compression starting points**
+
+| Application    | Engine        | Ratio   | Attack   | Release  | Target GR    |
+| -------------- | ------------- | ------- | -------- | -------- | ------------ |
+| Techno kick    | VCA           | 4:1     | 20 ms    | 80 ms    | 2–4 dB       |
+| Electro snare  | FET           | 8:1     | 0.8 ms   | 70 ms    | 3–6 dB       |
+| Drum bus       | VCA           | 4:1     | 30 ms    | 100 ms   | 2–4 dB       |
+| Parallel drums | FET           | 12:1    | 0.1 ms   | 50 ms    | 10–15 dB     |
+| Acid bass      | FET           | 4:1     | 0.8 ms   | 100 ms   | 2–5 dB       |
+| SH-101 bass    | Optical       | Program | Program  | Dual     | 2–5 dB       |
+| Sub bass       | RMS digital   | 3:1     | 30 ms    | 150 ms   | 2–3 dB       |
+| Kick/bass duck | Spectral      | 4:1     | 1 ms     | 120 ms   | 3–8 dB       |
+| FM percussion  | FET           | 8:1     | 0.5 ms   | 60 ms    | 3–6 dB       |
+| Dub chords     | Optical       | Program | Program  | Dual     | 1–3 dB       |
+| Analog pads    | Variable-mu   | 2:1     | 30 ms    | 500 ms   | 1–3 dB       |
+| Vocals         | FET + optical | Serial  | Variable | Variable | 3–6 dB total |
+| Mix bus        | VCA           | 2:1     | 30 ms    | Auto     | 1–2 dB       |
+| Mastering      | Variable-mu   | 1.5:1   | 30 ms    | 500 ms   | 0.5–2 dB     |
+
+These are auditioning starting points, not universal rules. Thresholds should be adjusted to achieve the desired gain reduction.
+
+## **39. Intelligent release timing**
+
+For rhythmic electronic music, the release time can be derived from tempo.
+
+\\[ t\_{\text{quarter}}=\frac{60}{BPM} \\]
+
+\\[ t\_{\text{release}}= \frac{60}{BPM}r \\]
+
+### **Compressor tempo timing calculator**
+
+Tempo
+
+## **128 BPM**
+
+| Musical division   | Duration  |
+| ------------------ | --------- |
+| Half note          | 937.50 ms |
+| Quarter note       | 468.75 ms |
+| Dotted eighth      | 351.56 ms |
+| Eighth note        | 234.38 ms |
+| Eighth triplet     | 156.25 ms |
+| Sixteenth note     | 117.19 ms |
+| Thirty-second note | 58.59 ms  |
+| Sixty-fourth note  | 29.30 ms  |
+
+A compressor's exponential release does not necessarily complete within one time constant.
+
+# **Part XXI — Native Zig source architecture**
+
+## **40. Master dynamics library**
+
+```plaintext
+packages/
+└── mega-dynamics/
+    ├── src/
+    │   ├── core/
+    │   │   ├── compressor.zig
+    │   │   ├── gain_computer.zig
+    │   │   ├── parameters.zig
+    │   │   └── topology.zig
+    │   │
+    │   ├── detectors/
+    │   │   ├── peak.zig
+    │   │   ├── rms.zig
+    │   │   ├── average.zig
+    │   │   ├── crest_factor.zig
+    │   │   ├── transient.zig
+    │   │   └── spectral.zig
+    │   │
+    │   ├── timing/
+    │   │   ├── attack_release.zig
+    │   │   ├── dual_release.zig
+    │   │   ├── adaptive_release.zig
+    │   │   ├── hold.zig
+    │   │   └── optical_memory.zig
+    │   │
+    │   ├── circuits/
+    │   │   ├── fet_cell.zig
+    │   │   ├── optical_cell.zig
+    │   │   ├── variable_mu.zig
+    │   │   ├── diode_bridge.zig
+    │   │   ├── vca_cell.zig
+    │   │   ├── transformer.zig
+    │   │   ├── tube.zig
+    │   │   └── amplifier.zig
+    │   │
+    │   ├── vintage/
+    │   │   ├── fet_76.zig
+    │   │   ├── optical_2.zig
+    │   │   ├── optical_3.zig
+    │   │   ├── tube_670.zig
+    │   │   ├── variable_mu_bus.zig
+    │   │   ├── vca_bus.zig
+    │   │   ├── vca_2500.zig
+    │   │   ├── rms_160.zig
+    │   │   └── diode_33609.zig
+    │   │
+    │   ├── modern/
+    │   │   ├── precision.zig
+    │   │   ├── multiband.zig
+    │   │   ├── ott.zig
+    │   │   ├── spectral.zig
+    │   │   ├── transient.zig
+    │   │   ├── expander.zig
+    │   │   ├── gate.zig
+    │   │   ├── limiter.zig
+    │   │   └── true_peak.zig
+    │   │
+    │   ├── sidechain/
+    │   │   ├── filter.zig
+    │   │   ├── frequency_weighting.zig
+    │   │   ├── spectral_ducking.zig
+    │   │   ├── midi_trigger.zig
+    │   │   └── motion_curve.zig
+    │   │
+    │   ├── routing/
+    │   │   ├── stereo_link.zig
+    │   │   ├── mid_side.zig
+    │   │   ├── parallel.zig
+    │   │   ├── serial.zig
+    │   │   └── latency_alignment.zig
+    │   │
+    │   ├── analysis/
+    │   │   ├── gain_reduction.zig
+    │   │   ├── loudness.zig
+    │   │   ├── crest_factor.zig
+    │   │   └── intelligent_settings.zig
+    │   │
+    │   └── integration/
+    │       ├── rack_device.zig
+    │       ├── channel_strip.zig
+    │       └── clap.zig
+    │
+    ├── reference/
+    │   ├── schematics/
+    │   ├── spice/
+    │   └── measurements/
+    ├── presets/
+    ├── tests/
+    └── benchmarks/
+```
+
+The semiconductor models, oversampling, FFT, convolution, delay lines and EQ filters should remain shared dependencies across the entire DAW.
+
+# **Part XXII — Testing and hardware validation**
+
+## **41. Static compression ratio test**
+
+```zig
+const std = @import("std");
+const gc = @import("gain_computer.zig");
+
+test "four to one compression ratio" {
+    const gain = gc.computeGain(
+        -4.0,  // Input level
+        -20.0, // Threshold
+        4.0,   // Ratio
+        0.0,   // Hard knee
+        60.0,  // Range
+        .downward_compression,
+    );
+
+    try std.testing.expectApproxEqAbs(
+        @as(f64, -12.0),
+        gain,
+        1e-10,
+    );
+}
+
+test "unity ratio is transparent" {
+    const gain = gc.computeGain(
+        0.0,
+        -40.0,
+        1.0,
+        12.0,
+        60.0,
+        .downward_compression,
+    );
+
+    try std.testing.expectApproxEqAbs(
+        @as(f64, 0.0),
+        gain,
+        1e-10,
+    );
+}
+```
+
+## **42. Hardware measurement protocol**
+
+For each vintage compressor, capture the following measurements before claiming circuit accuracy.
+
+| Measurement               | Purpose                      |
+| ------------------------- | ---------------------------- |
+| Input/output level sweep  | Static compression curve     |
+| Sine burst                | Attack and release response  |
+| Multiple burst durations  | Program-dependent memory     |
+| Frequency sweep           | Audio bandwidth              |
+| Sidechain frequency sweep | Detector sensitivity         |
+| THD versus input level    | Amplifier distortion         |
+| THD versus gain reduction | Gain-cell distortion         |
+| Two-tone test             | Intermodulation              |
+| Impulse response          | Transient overshoot          |
+| Noise spectrum            | Noise and hum                |
+| Stereo test               | Linking and channel matching |
+| Temperature test          | Component drift              |
+| Ratio switching           | Circuit transition behavior  |
+| Bypass null test          | Neutral signal integrity     |
+
+We should compare hardware, SPICE simulation and Zig output using the same calibrated input signals.
+
+# **Part XXIII — Performance engineering**
+
+## **43. Oversampling strategy**
+
+Vintage nonlinear processing needs oversampling to reduce aliasing. Transparent linear gain processing generally does not need the same treatment.
+
+| Processing engine         | Starting quality mode       |
+| ------------------------- | --------------------------- |
+| Clean digital compressor  | 1×                          |
+| VCA with mild coloration  | 2×                          |
+| Optical/tube              | 4×                          |
+| FET nonlinear circuit     | 4×                          |
+| Variable-mu               | 4–8×                        |
+| Diode bridge              | 4–8×                        |
+| Soft clipping             | 4–8×                        |
+| True-peak analysis        | 4× or validated equivalent  |
+| Offline circuit reference | 16× or adaptive integration |
+
+These are proposed engineering defaults, not guaranteed alias-suppression specifications.
+
+The control envelope can often operate at a different rate from the nonlinear audio circuit, provided we preserve timing accuracy and interpolate the gain-control signal appropriately.
+
+## **44. Real-time processing budget**
+
+### **Compressor processing workload**
+
+Stereo compressor instances
+
+32
+
+Bands per compressor
+
+1
+
+Oversampling
+
+1×2×4×8×16×
+
+Sample rate
+
+44.1k48k96k
+
+# **12.29 million**
+
+Channel-band sample evaluations per secondExcludes crossovers, detectors, nonlinear solver iterations and resampling. This is not a measured CPU benchmark.
+
+# **Part XXIV — Development roadmap**
+
+## **45. Master implementation checklist**
+
+### **MEGA Dynamics development tracker**
+
+0/48
+
+Core dynamics
+
+0/8
+
+Gain computer
+
+Peak and RMS detectors
+
+Soft knee
+
+Attack and release
+
+Feedback/feedforward topology
+
+Stereo linking
+
+Sidechain filters
+
+Parallel mix
+
+Vintage circuits
+
+0/8
+
+FET gain cell
+
+Optical memory cell
+
+Variable-mu tube
+
+VCA gain cell
+
+Diode bridge
+
+Transformer model
+
+Amplifier stages
+
+Hardware calibration
+
+Vintage devices
+
+0/9
+
+76 FET
+
+Optical 2
+
+Optical 3
+
+Tube 670
+
+Variable-mu bus
+
+VCA bus
+
+2500-style VCA
+
+160-style RMS
+
+Diode bridge compressor
+
+Modern dynamics
+
+0/9
+
+Multiband compressor
+
+OTT
+
+Spectral compression
+
+Transient shaper
+
+Upward compressor
+
+Expander
+
+Noise gate
+
+Lookahead limiter
+
+True-peak limiter
+
+Creative dynamics
+
+0/7
+
+MIDI sidechain
+
+Spectral ducking
+
+Stem compressor
+
+Rhythmic gain curves
+
+Mid/side dynamics
+
+Serial compressor rack
+
+Parallel compressor rack
+
+Production
+
+0/7
+
+Oversampling
+
+Latency compensation
+
+SIMD optimization
+
+CLAP integration
+
+Native rack panels
+
+Hardware measurement tests
+
+Real-time benchmarks
+
+&#x20;Copy master checklist
+
+## **46. Recommended implementation order**
+
+| Phase | Deliverable                          | Estimated effort |
+| ----- | ------------------------------------ | ---------------- |
+| 1     | Universal stereo compressor          | 1–2 weeks        |
+| 2     | VCA and bus compressor               | 2–3 weeks        |
+| 3     | FET compressor                       | 3–5 weeks        |
+| 4     | Optical compressor                   | 3–5 weeks        |
+| 5     | Variable-mu and diode bridge         | 4–8 weeks        |
+| 6     | Multiband and OTT                    | 3–5 weeks        |
+| 7     | Advanced sidechain engine            | 2–4 weeks        |
+| 8     | Spectral dynamics                    | 4–8 weeks        |
+| 9     | Mastering limiter                    | 3–6 weeks        |
+| 10    | Hardware measurement and calibration | 8–24+ weeks      |
+
+# **Part XXV — Engineering research library**
+
+| Reference                                                                                                                                                                   | Engineering application             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| [Digital Dynamic Range Compressor Design](https://eecs.qmul.ac.uk/~josh/documents/2012/GiannoulisMassbergReiss-dynamicrangecompression-JAES2012.pdf?utm_source=chatgpt.com) | Essential compressor mathematics    |
+| [Compressor Topology](https://www.soundonsound.com/sound-advice/compressor-topology?utm_source=chatgpt.com)                                                                 | Feedback and feedforward designs    |
+| [Classic Compressors](https://www.soundonsound.com/techniques/classic-compressors?utm_source=chatgpt.com)                                                                   | Vintage gain-control architectures  |
+| [API 2500+ Manual](https://apiaudio.com/docs/manuals/2500%2B_user_23-01-09.pdf?utm_source=chatgpt.com#page=15)                                                              | Detector weighting and topology     |
+| [Universal Audio](https://www.uaudio.com/?utm_source=chatgpt.com)                                                                                                           | FET and optical hardware references |
+| [THAT Corporation](https://thatcorp.com/?utm_source=chatgpt.com)                                                                                                            | VCA and RMS detector datasheets     |
+| [Manley Laboratories](https://www.manley.com/?utm_source=chatgpt.com)                                                                                                       | Variable-mu hardware                |
+| [AMS Neve](https://www.ams-neve.com/?utm_source=chatgpt.com)                                                                                                                | Diode bridge compressor references  |
+| [ngspice](https://ngspice.sourceforge.io/?utm_source=chatgpt.com)                                                                                                           | Nonlinear circuit simulation        |
+| [Physical Audio Signal Processing](https://www.dsprelated.com/freebooks/pasp/?utm_source=chatgpt.com)                                                                       | Numerical and physical modeling     |
+| [ITU Recommendations](https://www.itu.int/rec/R-REC-BS.1770/en?utm_source=chatgpt.com)                                                                                      | Loudness and true-peak measurement  |
+
+# **Final product collection**
+
+I would release MEGA Dynamics as a family of interconnected rack devices.
+
+**MEGA FET**
+
+Fast vintage transistor compression.
+
+**MEGA Optical**
+
+Program-dependent optical leveling.
+
+**MEGA Tube**
+
+Variable-mu compression and tube coloration.
+
+**MEGA VCA**
+
+Professional channel and bus compression.
+
+**MEGA Bridge**
+
+Vintage diode bridge dynamics.
+
+**MEGA Precision**
+
+Transparent digital dynamics.
+
+**MEGA Multiband**
+
+Independent frequency-band compression.
+
+**MEGA Spectral**
+
+Adaptive frequency-selective dynamics.
+
+**MEGA Transient**
+
+Attack and sustain shaping.
+
+**MEGA Sidechain**
+
+Rhythmic, spectral and MIDI-triggered ducking.
+
+**MEGA Limit**
+
+Mastering and predictive peak limiting.
+
+**MEGA Dynamics Rack**
+
+Serial, parallel and hybrid compressor chains.
+
+The most powerful original feature would be combining vintage compressor circuits with modern frequency-selective processing.
+
+Imagine a compressor with an optical detector controlling a physically modeled FET, a variable-mu tube output stage, MEGA EQ spectral sidechain detection and a Reason-inspired CV modulation panel. Every component could be independently replaced or rerouted.
+
+That would give us a **modular dynamics laboratory**, not merely another collection of vintage compressor emulations.
+
+**Implementation status:** All Zig snippets are inline, uncompiled engineering prototypes. The vintage gain cells use reduced physical or behavioral equations, not complete verified hardware schematics. Actual component values, detector scaling, transformer behavior, feedback stability, anti-aliasing and hardware calibration remain to be implemented. The modern compressor is the most complete starting point and should be validated first before integrating the vintage circuit families.

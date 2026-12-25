@@ -198,7 +198,7 @@ const Work = struct {
             try x.regrouped.put(x.a, new.channel, {});
         }
         if (!std.mem.eql(u8, old.stem orelse "", new.stem orelse "")) {
-            if (new.stem) |y| try x.line(number, name, "Marked as {s}", .{y}) else try x.line(number, name, "No longer marked as {s}", .{old.stem.?});
+            if (new.stem) |y| try x.line(number, name, "Its role is {s} now", .{y}) else try x.line(number, name, "It has no role any more", .{});
         }
         // One line for each clip, or one for all of them.
         var changed: std.ArrayList(u32) = .empty;
@@ -282,7 +282,20 @@ const Work = struct {
         if (old.sound != null or new.sound != null) {
             const p = old.sound orelse return "changed";
             const q = new.sound orelse return "changed";
-            if (!alike(p.takes, q.takes) or !std.mem.eql(u8, p.path, q.path) or p.from != q.from) try add(x, &text, "takes", .{});
+            const same, const pinned = blk: {
+                if (p.takes.len != q.takes.len) break :blk .{ false, false };
+                var others = true;
+                var pins = true;
+                for (p.takes, q.takes) |k, l| {
+                    pins = pins and alike(k.pins, l.pins);
+                    var m = k;
+                    m.pins = l.pins;
+                    others = others and alike(m, l);
+                }
+                break :blk .{ others, !pins };
+            };
+            if (!same or !std.mem.eql(u8, p.path, q.path) or p.from != q.from) try add(x, &text, "takes", .{});
+            if (pinned) try add(x, &text, "pins", .{});
             if (!alike(p.parts, q.parts)) try add(x, &text, "parts of the takes", .{});
             var a = p;
             var b = q;
@@ -413,11 +426,26 @@ const Work = struct {
         try x.line(number, name, "{s}: {s}", .{ me, text.items });
     }
 
+    /// Bar and beat, as in the ruler.
+    fn bar(x: *Work, at: i64) ![]const u8 {
+        const beats: u64 = @intCast(@divFloor(@max(0, at), Track.bar / 4));
+        return if (beats % 4 == 0) x.print("{d}", .{beats / 4 + 1}) else x.print("{d}.{d}", .{ beats / 4 + 1, beats % 4 + 1 });
+    }
+    fn tempoAt(all: []const File.Turn, at: i64) ?f64 {
+        for (all) |t| if (t.at == at) return t.bpm;
+        return null;
+    }
     /// The loop, the marks, cables, controls and the export.
     fn rest(x: *Work) !void {
         const was = x.old.timeline orelse File.Road{ .loop = .{ 0, 4 * Track.bar } };
         const now = x.new.timeline orelse File.Road{ .loop = .{ 0, 4 * Track.bar } };
         if (!alike(was.loop, now.loop) or was.looping != now.looping or was.punch != now.punch) try x.line(null, "", "The loop of the timeline", .{});
+        for (now.tempos) |t| {
+            const old = tempoAt(was.tempos, t.at);
+            if (old == null) try x.line(null, "", "From bar {s} on, the tempo is {d}", .{ try x.bar(t.at), t.bpm }) else if (old.? != t.bpm) try x.line(null, "", "From bar {s} on, the tempo is {d}, and not {d}", .{ try x.bar(t.at), t.bpm, old.? });
+        }
+        for (was.tempos) |t| if (tempoAt(now.tempos, t.at) == null) try x.line(null, "", "At bar {s}, the tempo does not change any more", .{try x.bar(t.at)});
+        if (!alike(was.tempos, now.tempos)) try x.tail.append(x.a, "tempo changes");
         if (!alike(was.marks, now.marks)) {
             try x.line(null, "", "Marks: {d} → {d}", .{ was.marks.len, now.marks.len });
             try x.tail.append(x.a, "marks");

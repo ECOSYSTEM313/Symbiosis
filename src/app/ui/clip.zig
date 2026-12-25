@@ -15,6 +15,7 @@ const notes = @import("notes.zig");
 const editor = @import("curve.zig");
 const Automation = @import("automation.zig");
 const takes = @import("takes.zig");
+const pins = @import("pins.zig");
 const Tape = Module.Tape;
 const Area = style.Area;
 
@@ -84,14 +85,16 @@ pub fn slip(s: *Session, to: i64) void {
     const c = s.sound() orelse return;
     const x = &c.comp.takes[c.comp.chosen];
     const y = x.sound orelse return;
-    const from: u32 = @intCast(std.math.clamp(to, 0, @max(0, @as(i64, @intCast(y.frames.len)) - 1)));
+    // Which place its last frame has.
+    const end: i64 = @intFromFloat(@min(std.math.maxInt(u32), @max(0, Tape.Pins.placeOf(x.list(), @floatFromInt(y.frames.len -| 1)))));
+    const from: u32 = @intCast(std.math.clamp(to, 0, end));
     if (from == x.from) return;
     x.from = from;
     c.version +%= 1;
     s.commit();
 }
-fn tempoOf(s: *const Session) f64 {
-    return s.engine.speed();
+pub fn tempoOf(s: *const Session) f64 {
+    return if (s.time.open) |id| Session.Timeline.speedOf(s, id) else s.engine.speed();
 }
 pub fn steps(s: *const Session) i32 {
     return if (s.opened()) |x| x.steps() else 16;
@@ -206,7 +209,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
                 g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, if (lined) "Click a clip of the timeline to see it here, drop a sound onto its track, or record one." else "Drop a sound here, from the browser or the Finder, or record one.", 0);
             },
             .back => g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "A return plays what the other tracks send to it.", 0),
-            .group => g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, "A group has no clips of its own. ▶ at its left launches those of its tracks.", 0),
+            .group => g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, if (s.time.front) "A group has no clips of its own. The bars at the top of its line move those of its tracks, all at once." else "A group has no clips of its own. ▶ at its left launches those of its tracks.", 0),
         }
         return;
     };
@@ -285,6 +288,8 @@ pub fn draw(ui: *Ui, s: *const Session) void {
                 return takes.draw(ui, s, c);
             }
             ui.button(x + 496, y, 104, "WHOLE SOUND", style.dim, false, .fill_clip);
+            ui.button(x + 606, y, 66, "TO GRID", style.dim, false, .{ .pins = .fit });
+            ui.button(x + 678, y, 66, "NO PINS", if (c.comp.open().pins != null) style.cv else style.edge, false, .{ .pins = .clear });
             drawWave(ui, s, c, r, color);
         },
     }
@@ -394,6 +399,7 @@ fn drawWave(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32
     if (y.frames.len == 0) return missing(ui, y, r);
     ui.within(r);
     heard(ui, s, c, r, color, style.edge);
+    pins.draw(ui, s, c, r);
     drawHead(ui, s, r);
     ui.whole();
 }
@@ -427,43 +433,72 @@ fn heard(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32, r
         what.from = part.to;
         what.to = null;
         wave(ui, s, c, x, r, what, rest);
-        // Beats are cut at these places.
-        if (c.warp == .beats and !c.reverse) for (y.onsets) |o| {
-            if (o < x.from) continue;
-            const at = scale(ui, s).x(@as(f64, @floatFromInt(o - x.from)) / c.pace(x, tempoOf(s)));
-            if (at >= (r.x + r.w) * 2) break;
-            ui.screen.fine(at, r.y * 2, 2, 12, style.cv);
-        };
     }
 }
 /// From one tick of the clip to another, or as far as there is room. All that
 /// there is may end after so many frames. Backwards, a take that is alone begins
 /// with its last sound, and any other stays where it belongs.
-pub const Stretch = struct { from: i64 = 0, to: ?i64 = null, limit: ?usize = null, alone: bool = false };
+pub const Stretch = struct { from: i64 = 0, to: ?i64 = null, limit: ?usize = null, alone: bool = false,
+    /// Without warping, the song can have had another tempo before: so many frames more
+    /// than at this one have gone by then, and so many the whole clip has.
+    ahead: f64 = 0,
+    whole: ?f64 = null };
 /// What a take plays there.
 pub fn wave(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area, part: Stretch, color: u32) void {
-    paint(&ui.screen, c, x, r, scale(ui, s), tempoOf(s), part, color);
+    const at: ?i64 = if (s.time.open) |id| if (Session.Timeline.find(s, id)) |q| Session.Timeline.at(s, q).origin() else null else null;
+    lay(&ui.screen, s, c, x, r, scale(ui, s), at, part, color);
+}
+/// The same for a clip that begins at a place of the timeline. Without warping, a sound
+/// does not go along if the tempo changes, so its picture has other widths there.
+pub fn lay(g: *Screen, s: *const Session, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area, k: Scale, at: ?i64, part: Stretch, color: u32) void {
+    const Timeline = Session.Timeline;
+    const place = at orelse return paint(g, c, x, r, k, s.engine.speed(), part, color);
+    if (s.engine.measured.load(.monotonic) != 0) return paint(g, c, x, r, k, s.engine.speed(), part, color);
+    const from = place + part.from;
+    // What is behind the clip goes on as far as the picture does.
+    const to = if (part.to) |t| place + t else @max(from, place + @as(i64, @intFromFloat(k.tickAt(r.x + r.w))) + 1);
+    var n = Timeline.tempoAt(s, @max(0, from));
+    if (c.warp != .off or s.time.tempos.items.len == 0) return paint(g, c, x, r, k, Timeline.tempoOf(s, n), part, color);
+    const course = s.engine.course();
+    const rate = c.pace(x, 60) * 960;
+    const start: f64 = @floatFromInt(place);
+    const whole = course.seconds(start, start + @as(f64, @floatFromInt(c.length()))) * rate;
+    var one = from;
+    while (one < to) : (n += 1) {
+        const two = if (n < s.time.tempos.items.len) @min(to, s.time.tempos.items[n].at) else to;
+        const tempo = Timeline.tempoOf(s, n);
+        var piece = part;
+        piece.from = one - place;
+        piece.to = two - place;
+        piece.whole = whole;
+        piece.ahead = course.seconds(start, @floatFromInt(one)) * rate - @as(f64, @floatFromInt(one - place)) * c.pace(x, tempo);
+        paint(g, c, x, r, k, tempo, piece, color);
+        one = two;
+    }
 }
 /// The same at any place, for a song that goes this fast.
 pub fn paint(g: *Screen, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area, k: Scale, tempo: f64, part: Stretch, color: u32) void {
     const y = x.sound orelse return;
     const pace = c.pace(x, tempo);
-    const each = pace / k.per;
-    // Frames from where the clip begins to the left edge.
-    const before = k.tickAt(r.x) * pace;
+    const list: []const Tape.Pins.Pin = if (c.warp == .off) &.{} else x.list();
     const length: i64 = @intCast(part.limit orelse y.frames.len);
-    const end = @as(i64, x.from) + @as(i64, @intFromFloat(@round(c.span(x, tempo))));
-    const last = (if (part.alone) @min(length, end) else end) - 1;
+    const first = c.frameAt(x, tempo, 0);
+    const end = @round(if (part.whole) |w| first + w else c.frameAt(x, tempo, @floatFromInt(c.length())));
+    const last = if (part.alone) @min(@as(f64, @floatFromInt(length)), end) else end;
+    // Even frames from where the pass begins, and what is there.
+    const start = if (c.reverse) Tape.Pins.placeOf(list, last) else if (c.warp == .off) first else @as(f64, @floatFromInt(x.from));
+    const way: f64 = if (c.reverse) -1 else 1;
     const mid = r.y * 2 + r.h;
     const tall: f32 = @floatFromInt(r.h - 6);
     const loud = @exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206);
     var i = @max(0, k.x(@floatFromInt(part.from)) - r.x * 2);
     const stop = if (part.to) |t| @min(r.w * 2, k.x(@floatFromInt(t)) - r.x * 2) else r.w * 2;
     while (i < stop) : (i += 1) {
-        const a: i64 = @intFromFloat(before + @as(f64, @floatFromInt(i)) * each);
-        const b: i64 = @intFromFloat(before + @as(f64, @floatFromInt(i + 1)) * each);
-        const from = if (c.reverse) last - b else x.from + a;
-        const to = if (c.reverse) last - a else x.from + b;
+        const left = (@as(f64, @floatFromInt(r.x * 2 + i)) - k.left) / k.per;
+        const a = Tape.Pins.frameOf(list, start + way * (left * pace + part.ahead));
+        const b = Tape.Pins.frameOf(list, start + way * ((left + 1 / k.per) * pace + part.ahead));
+        const from: i64 = @intFromFloat(@floor(@min(a, b)));
+        const to: i64 = @intFromFloat(@floor(@max(a, b)));
         if (from >= length or to < 0) continue;
         const p = y.peaks(from, @min(to, length));
         const hi: i32 = @intFromFloat(@min(1, p[1] * loud) * tall);

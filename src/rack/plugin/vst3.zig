@@ -386,7 +386,7 @@ pub fn run(x: *Vst3, frames: usize) bool {
     const song = C{
         .state = C.has_beats | C.has_tempo | C.has_bar | C.has_signature | C.has_continuous | (if (d.playing.load(.monotonic)) @as(u32, C.playing) else 0),
         .rate = d.rate,
-        .samples = @intFromFloat(@round(beat * 60 / tempo * d.rate)),
+        .samples = @intFromFloat(@round(d.second.load(.monotonic) * d.rate)),
         .continuous = x.sample,
         .beats = beat,
         .bar = @floor(beat / 4) * 4,

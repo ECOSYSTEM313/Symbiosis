@@ -21,6 +21,7 @@ const Options = @import("options.zig");
 const Remote = @import("remote.zig");
 const Versions = @import("versions.zig");
 const Hands = @import("hands.zig");
+const Groups = Session.Groups;
 const style = @import("ui/style.zig");
 const panel = @import("ui/panel.zig");
 pub const Ports = @import("ui/ports.zig");
@@ -35,6 +36,7 @@ pub const rack = @import("ui/rack.zig");
 pub const clip = @import("ui/clip.zig");
 pub const notes = @import("ui/notes.zig");
 pub const takes = @import("ui/takes.zig");
+const pins = @import("ui/pins.zig");
 const stick = @import("ui/stick.zig");
 pub const wheels = @import("ui/wheels.zig");
 pub const Automation = @import("ui/automation.zig");
@@ -127,6 +129,10 @@ pub const Action = union(enum) {
     add_track: Session.Kind,
     remove_track: usize,
     header: usize,
+    /// Shows the tracks of a group, or only the group.
+    fold_track: usize,
+    /// What the open track is in the song: the voice, the drums, the bass or the rest.
+    role,
     /// The bare parts of a track in the mixer and in the device view.
     strip: usize,
     cell: Session.Spot,
@@ -203,6 +209,9 @@ pub const Action = union(enum) {
     fill_clip,
     clip_knob: clip.Handle,
     wave,
+    /// One of the pins of the chosen take, and what can be done with all of them.
+    pin: usize,
+    pins: pins.Deed,
     /// What can be done with the chosen take or the open section, and the parts of
     /// one lane.
     takes: Session.Takes.Deed,
@@ -224,7 +233,7 @@ pub const Carried = union(enum) { pick: Browser.Pick, module: u32, cell: Session
 pub const Drag = union(enum) {
     none,
     /// The setting as a share of the way, before it snaps to a value.
-    knob: struct { what: union(enum) { tempo, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false },
+    knob: struct { what: union(enum) { tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false },
     stick: stick.Grip,
     carry: struct { what: Carried, x: i32, y: i32, moved: bool = false },
     /// One end is plugged in. The other follows the mouse.
@@ -239,6 +248,7 @@ pub const Drag = union(enum) {
     notes: notes.Grip,
     curve: editor.Grip,
     takes: takes.Grip,
+    pin: pins.Grip,
     timeline: Timeline.Grip,
     piano,
 };
@@ -253,13 +263,14 @@ pub const Target = union(enum) {
     rack: struct { row: u8, before: ?u32 = null },
     /// A new track.
     fresh,
-    /// In front of or behind another track.
-    track: usize,
+    /// Between other tracks, and in their group or not.
+    gap: Groups.Gap,
 };
-/// A target, the place that lights up for it, and whether it takes this.
-pub const Goal = struct { to: Target, at: Area, fits: bool = true };
+/// A target, the place that lights up for it, and whether it takes this. For a place in
+/// a group that is the color of the group.
+pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, click };
+pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -293,10 +304,15 @@ page: View = .grid,
 tab: Tab = .clip,
 /// The device view shows the master instead of the open track.
 master: bool = false,
+/// The menu is about all tracks from the open one up to another one. Both go by the
+/// numbers of their modules, so that this is over once another track is open.
+reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
 /// What Delete, Duplicate and Rename are about.
+/// The pin that Delete and the arrows are about, until the mouse goes down elsewhere.
+pinned: ?pins.Chosen = null,
 focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline } = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, search, track: usize, clip: u32, bounce, draft, version, mark: usize } = .none,
+typing: union(enum) { none, search, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -347,6 +363,8 @@ input: ?*Input = null,
 work: Track.Lister = .{},
 /// Device problems and what did not work.
 status: []const u8 = "",
+/// Room for what is said.
+words: [160]u8 = undefined,
 /// The share of time that audio takes.
 load: f32 = 0,
 beats: f64 = 0,
@@ -493,6 +511,10 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NeedsDrum => "Only drum synths and sounds go on a pad.",
             error.NeedsRack => "This is a part for the rack. Drop it there and connect it with cables.",
             error.NoClips => "Returns and the master have no clips.",
+            error.NoGroupClips => "A group has no clips of its own. Put them on one of its tracks.",
+            error.NoGroup => "Only tracks go into a group. Returns and the master stay where they are.",
+            error.Nested => "There are no groups inside of groups.",
+            error.GoesRound => "This group goes through that track already, so the track cannot go through the group.",
             error.NoCopy => "This cannot be duplicated.",
             error.NoClipboard => "Only clips and notes can be copied. Duplicate works for tracks and devices, too.",
             error.LastTrack => "The last track stays.",
@@ -516,6 +538,9 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.TooManySections => "This clip has no room for more sections.",
             error.TooShort => "There is no room for two sections here.",
             error.FirstSection => "The first section begins with the clip.",
+            error.PinTooNear => "There is a pin right beside this place already.",
+            error.TooManyPins => "This sound has no room for more pins.",
+            error.NothingToPin => "Nothing begins to sound within this clip, so there is nothing to pin.",
             error.NothingToTidy => "Every take is heard somewhere or is a favorite, so all of them stay.",
             error.NothingHeard => "Nothing is heard of this clip, so there is nothing to make a sound of.",
             error.TooMuch => "This clip is too long for a single sound.",
@@ -533,6 +558,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.TimelineFull => "The timeline has no room for that.",
             error.EmptyScene => "This scene has no clips.",
             error.TooManyMarks => "There is no room for another mark.",
+            error.TooManyTempos => "There is no room for another tempo.",
             error.Gone => "This clip is not there any more.",
             error.OnlyInGrid => "On the timeline, REC records takes: one each time around, while LOOP is on.",
             error.NothingToRecord => "Nothing here records. Choose a MIDI track or an audio track, or press ● on some audio tracks.",
@@ -551,6 +577,8 @@ pub fn mark(ui: *Ui, s: *Session) void {
     if (ui.view == .timeline and !s.time.front) Session.Timeline.choose(s, s.open.strip);
     if (ui.focus == .clip and s.time.front) ui.focus = .timeline;
     if (ui.focus == .timeline and !s.time.front) ui.focus = .clip;
+    // What is open shows, whoever has opened it.
+    if (Groups.hidden(s, s.open.strip)) Groups.fold(s, Groups.over(s, s.open.strip).?, false);
     s.remote.prune(s);
     s.prune();
     // Cables decide which lanes are heard.
@@ -562,9 +590,92 @@ pub fn mark(ui: *Ui, s: *Session) void {
 pub fn select(ui: *Ui, s: *Session, i: usize) void {
     ui.master = i == s.strips.items.len;
     ui.device_x = 0;
-    if (!ui.master) s.pick(i);
+    ui.reach = .{};
+    if (!ui.master) {
+        if (Groups.hidden(s, i)) Groups.fold(s, Groups.over(s, i).?, false);
+        s.pick(i);
+    }
     if (ui.view == .grid) grid.reveal(ui, s);
     if (ui.view == .timeline) Timeline.reveal(ui, s, i, ui.timeline.range.from, ui.timeline.range.from);
+}
+/// The tracks that the menu is about, one bit for each: the open one, or all of those
+/// that somebody has chosen with Shift, or marked on the timeline.
+pub fn picked(ui: *const Ui, s: *const Session) Session.Bits {
+    if (ui.master) return 0;
+    const n = Groups.tracks(s);
+    var ends = [2]usize{ s.open.strip, s.open.strip };
+    if (ui.focus == .track and ui.reach.from == s.strip().module.id) {
+        for (s.strips.items[0..n], 0..) |*x, i| if (x.module.id == ui.reach.to) {
+            ends[1] = i;
+        };
+    } else if (ui.focus == .timeline and ui.view == .timeline and ui.timeline.range.long() > 0) {
+        ends = .{ @min(ui.timeline.range.first, n - 1), @min(ui.timeline.range.last, n - 1) };
+    }
+    var all: Session.Bits = 0;
+    for (@min(ends[0], ends[1])..@max(ends[0], ends[1]) + 1) |i| if (!Groups.hidden(s, i)) {
+        all |= Session.bit(i);
+    };
+    return all;
+}
+/// With Shift, a click on a name goes as far as that track. False if there is no way to
+/// go.
+fn extend(ui: *Ui, s: *Session, i: usize) bool {
+    const n = Groups.tracks(s);
+    if (ui.master or i >= n or s.open.strip >= n) return false;
+    ui.reach = .{ .from = s.strip().module.id, .to = s.strips.items[i].module.id };
+    ui.focus = .track;
+    return true;
+}
+/// Shows the tracks of a group, or only the group. With Option all groups do the same.
+pub fn foldTrack(ui: *Ui, s: *Session, i: usize) void {
+    if (!Groups.holds(s, i)) return;
+    const on = !Groups.folded(s, i);
+    const was = s.open.strip;
+    for (0..s.strips.items.len) |k| if (k == i or ui.twin) Groups.fold(s, k, on);
+    Timeline.refold(ui, s);
+    if (s.open.strip != was) ui.focus = .track;
+    if (ui.view == .grid) grid.reveal(ui, s);
+}
+/// The tracks that somebody has chosen go through a new group.
+fn group(ui: *Ui, s: *Session) !void {
+    ui.select(s, try Groups.gather(s, ui.picked(s)));
+    ui.focus = .track;
+    ui.status = "Its tracks go through this group now, with its level, its mute and solo, and its effects. G folds it.";
+}
+/// Takes tracks out of their group, or a group away. Its tracks stay.
+fn ungroup(ui: *Ui, s: *Session) !void {
+    if (ui.master) return error.NoGroup;
+    const all = ui.picked(s);
+    var many: usize = 0;
+    var gone = false;
+    var i = s.strips.items.len;
+    // The last one first, so that they stay in order.
+    while (i > 0) {
+        i -= 1;
+        if (all & Session.bit(i) == 0) continue;
+        if (Groups.holds(s, i)) {
+            try Groups.dissolve(s, i);
+            gone = true;
+        } else if (Groups.over(s, i)) |k| {
+            // Without its group it is on its own anyway.
+            if (all & Session.bit(k) != 0) continue;
+            _ = try Groups.move(s, i, .{ .before = Groups.end(s, k) });
+            many += 1;
+        }
+    }
+    ui.focus = .track;
+    ui.status = if (gone) "This is no group any more. Its tracks stay, and go where it went." else switch (many) {
+        0 => "This track is in no group.",
+        1 => "This track is in no group any more. It stands behind it now.",
+        else => "These tracks are in no group any more. They stand behind it now.",
+    };
+}
+/// What the open track is in the song. WATERSHED says it by itself.
+fn nextRole(s: *Session) void {
+    const x = s.strip();
+    const all = Streams.roles;
+    const now = if (x.stem) |role| std.mem.findScalar(Session.Stem, &all, role).? + 1 else 0;
+    x.stem = if (now < all.len) all[now] else null;
 }
 /// Shows a module wherever it can be seen.
 pub fn show(ui: *Ui, s: *Session, id: u32) void {
@@ -581,6 +692,7 @@ fn carry(ui: *Ui, what: Carried, x: i32, y: i32) void {
 pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     ui.status = "";
     ui.finish(s, true);
+    ui.pinned = null;
     const h = ui.over(x, y) orelse return;
     const twice = clicks > 1;
     // In map mode, what can be mapped is chosen and nothing else.
@@ -592,7 +704,10 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .record => ui.say(s.record()),
         .tempo => if (s.engine.follow.load(.monotonic)) {
             ui.status = "The clock from outside decides about the tempo. EXT ends that.";
-        } else ui.turn(.tempo, (@as(f32, @floatFromInt(s.engine.tempo.load(.monotonic))) - slowest) / (fastest - slowest), x, y, 180),
+        } else {
+            const n = Session.Timeline.tempoHere(s);
+            if (twice) ui.typeTempo(s, n) else ui.turn(.{ .tempo = n }, @floatCast((Session.Timeline.tempoOf(s, n) - slowest) / (fastest - slowest)), x, y, 180);
+        },
         .tap => s.tap(@as(f64, @floatFromInt(Midi.now())) / Midi.second()),
         .follow => ui.follow(s),
         .click => ui.turn(.click, loudness(s.time.click.level), x, y, 120),
@@ -722,8 +837,11 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
 
         .fresh => {},
         .add_track => |kind| ui.addTrack(s, kind),
-        .remove_track => |i| ui.say(ui.removeTrack(s, i)),
+        .remove_track => |i| ui.say(ui.removeTracks(s, if (ui.picked(s) & Session.bit(i) != 0) ui.picked(s) else Session.bit(i))),
+        .fold_track => |i| ui.foldTrack(s, i),
+        .role => nextRole(s),
         .header => |i| {
+            if (ui.fine and ui.extend(s, i)) return;
             ui.select(s, i);
             ui.focus = .track;
             ui.tab = .devices;
@@ -741,7 +859,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (there) {
                 ui.tab = .clip;
                 ui.carry(.{ .cell = spot }, x, y);
-            } else if (twice) ui.fill(s, spot);
+            } else if (twice) if (s.strips.items[spot.strip].group) ui.foldTrack(s, spot.strip) else ui.fill(s, spot);
         },
         .launch => |spot| ui.say(s.press(spot)),
         .arm => |i| ui.arm(s, i),
@@ -753,7 +871,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (Recorder.source(s, c.strip) == .input) ui.status = "MONITOR lets you hear it. Auto does so while the track is armed. Without headphones it may howl.";
         },
         .scene => |i| ui.fire(s, i),
-        .stop => |i| s.stop(i),
+        .stop => |i| Groups.stop(s, i),
         .stop_all => s.stopAll(),
         .slot => |q| {
             if (q.strip != devices.strip(ui, s)) ui.select(s, q.strip);
@@ -865,9 +983,11 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (twice) return clip.set(s, k, if (k == .tempo and c.comp.open().sound != null) @intFromFloat(@round(c.comp.open().sound.?.tempo * 100)) else p.initial);
             ui.turn(.{ .clip = k }, style.share(p, clip.valueOf(c, k)), x, y, 180);
         },
-        .wave => if (s.sound()) |c| {
+        .wave => if (even) pins.add(ui, s, x) else if (s.sound()) |c| {
             ui.drag = .{ .slip = .{ .from = c.comp.open().from, .x = x } };
         },
+        .pin => |n| pins.touch(ui, s, n, x, even),
+        .pins => |what| pins.press(ui, s, what),
         .takes => |deed| {
             if (deed == .record) return ui.recordTakes(s);
             ui.focus = .takes;
@@ -1000,7 +1120,10 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             };
             k.value = std.math.clamp(k.value + by, 0, 1);
             switch (k.what) {
-                .tempo => s.engine.tempo.store(@intFromFloat(@round(slowest + k.value * (fastest - slowest))), .monotonic),
+                .tempo => |n| {
+                    const bpm = slowest + k.value * (fastest - slowest);
+                    if (by != 0) Session.Timeline.setTempo(s, n, if (ui.fine) @round(bpm * 10) / 10 else @round(bpm));
+                },
                 .setting, .fader => {},
                 .clip => |h| clip.set(s, h, style.valueAt(clip.handles.getPtrConst(h), k.value)),
                 .offset => |w| if (ui.midi) |m| m.shift(w.side, w.index, @intFromFloat(@round(Midi.offsets[0] + k.value * (Midi.offsets[1] - Midi.offsets[0])))),
@@ -1057,12 +1180,13 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             const g = ui.drag.timeline;
             // It can also go to the grid.
             const h = ui.over(x, y) orelse return;
-            if (g.how != .move or !g.moved or y >= top_h or h.action != .view or h.action.view != .grid) return;
+            if (g.how != .move or !g.moved or g.id == 0 or y >= top_h or h.action != .view or h.action.view != .grid) return;
             ui.drag = .{ .carry = .{ .what = .{ .block = g.id }, .x = x, .y = y, .moved = true } };
             ui.leaf(s, x, y);
         },
         .stick => stick.move(ui, s, x, y),
         .piano => notes.press(ui, s, y),
+        .pin => pins.move(ui, s, x),
         .slip => |d| clip.slip(s, d.from - @as(i64, @intFromFloat(@as(f64, @floatFromInt(x - d.x)) * clip.framesPer(ui, s) * @as(f64, if (s.sound() != null and s.sound().?.reverse) -1 else 1)))),
     }
 }
@@ -1219,15 +1343,29 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
         },
         else => {},
     }
+    if (cargo == .track) {
+        const f = grid.free(ui, s);
+        if (f.has(x, y)) return ui.between(s, what.track, .{ .before = Groups.tracks(s) }, .{ .x = f.x - 4, .y = f.y, .w = 3, .h = f.h }, f);
+    }
     const i = for (0..s.strips.items.len + 1) |i| {
         if (grid.column(ui, s, i).has(x, y)) break i;
     } else return null;
     if (cargo == .track) {
-        const to = if (i < s.strips.items.len) i else return null;
-        return .{ .to = .{ .track = to }, .at = grid.column(ui, s, i), .fits = (s.strips.items[to].sort() == .back) == (s.strips.items[what.track].sort() == .back) };
+        if (i == s.strips.items.len) return null;
+        const c = grid.column(ui, s, i);
+        const to = Groups.gap(s, what.track, i, @as(f32, @floatFromInt(x - c.x)) / @as(f32, @floatFromInt(c.w)));
+        return ui.between(s, what.track, to, if (to.before > i) grid.lineBehind(ui, s, to.before - 1) else grid.lineBefore(ui, s, to.before), c);
     }
     if (cargo == .clip) return null;
     return ui.onto(s, cargo, i);
+}
+/// A place for a track, by the line that shows it and by the track below the mouse. A
+/// folded group shows itself.
+pub fn between(_: *Ui, s: *const Session, from: usize, to: Groups.Gap, at: Area, below: Area) Goal {
+    const lead: ?usize = for (s.strips.items, 0..) |*x, i| {
+        if (to.into != 0 and x.module.id == to.into) break i;
+    } else null;
+    return .{ .to = .{ .gap = to }, .at = if (lead != null and Groups.folded(s, lead.?)) below else at, .fits = Groups.fits(s, from, to), .ink = if (lead) |i| grid.colorAt(s, i) else null };
 }
 fn plays(s: *const Session, i: usize) bool {
     return i < s.strips.items.len and s.strips.items[i].sort() == .midi;
@@ -1236,7 +1374,7 @@ fn plays(s: *const Session, i: usize) bool {
 pub fn onto(ui: *Ui, s: *const Session, cargo: Cargo, i: usize) Goal {
     const fits = switch (cargo) {
         .effect => true,
-        .file => i < s.strips.items.len and s.strips.items[i].sort() != .back,
+        .file => i < s.strips.items.len and s.strips.items[i].sort().plays(),
         .part, .clip, .track => false,
         else => plays(s, i),
     };
@@ -1280,7 +1418,7 @@ fn deliver(ui: *Ui, s: *Session, what: Carried, to: Target) !void {
             .lane => |w| try Timeline.carry(ui, s, id, w),
             else => {},
         },
-        .track => |from| if (to == .track) s.moveStrip(from, to.track),
+        .track => |from| if (to == .gap) try ui.place(s, from, to.gap),
         .module => |id| switch (to) {
             .rack => |r| s.moveModule(id, r.row, r.before),
             .chain => |c| {
@@ -1293,6 +1431,16 @@ fn deliver(ui: *Ui, s: *Session, what: Carried, to: Target) !void {
             else => {},
         },
     }
+}
+/// Puts a track between others. If that is in another group, it is heard through that
+/// from now on.
+fn place(ui: *Ui, s: *Session, from: usize, to: Groups.Gap) !void {
+    const was = s.strips.items[from].leader;
+    const i = try Groups.move(s, from, to);
+    if (was == to.into) return;
+    var names: [2][Label.room + 8]u8 = undefined;
+    const it = style.fit(s.title(i, &names[0]), 28);
+    ui.status = if (Groups.over(s, i)) |k| style.print(&ui.words, "{s} is in {s} now, and goes through it.", .{ it, style.fit(s.title(k, &names[1]), 28) }) else style.print(&ui.words, "{s} is in no group any more.", .{it});
 }
 /// Puts something from the browser where it was let go of.
 fn give(ui: *Ui, s: *Session, item: Session.Item, to: Target) !void {
@@ -1323,14 +1471,14 @@ fn give(ui: *Ui, s: *Session, item: Session.Item, to: Target) !void {
             ui.show(s, m.id);
         },
         .cell => |spot| try ui.give(s, item, .{ .chain = .{ .strip = spot.strip } }),
-        .sampler, .track, .lane => {},
+        .sampler, .gap, .lane => {},
     }
 }
 /// A double click puts something on the open track.
 fn put(ui: *Ui, s: *Session, p: Browser.Pick) !void {
     const i = devices.strip(ui, s);
     switch (p) {
-        .file => |f| try ui.receive(s, &.{f.path}, if (i < s.strips.items.len and s.strips.items[i].sort() != .back) .{ .chain = .{ .strip = i } } else .fresh),
+        .file => |f| try ui.receive(s, &.{f.path}, if (i < s.strips.items.len and s.strips.items[i].sort().plays()) .{ .chain = .{ .strip = i } } else .fresh),
         .item => |item| switch (item.role()) {
             .effect => try ui.give(s, item, .{ .chain = .{ .strip = i } }),
             .device, .instrument => try ui.give(s, item, if (plays(s, i)) .{ .chain = .{ .strip = i } } else .fresh),
@@ -1421,7 +1569,7 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
             ui.settle(m, x);
             ui.show(s, m.id);
         },
-        .track => {},
+        .gap => {},
     }
 }
 fn settle(ui: *Ui, m: *Module, x: Sound.Loaded) void {
@@ -1542,11 +1690,50 @@ fn addTrack(ui: *Ui, s: *Session, kind: Session.Kind) void {
     ui.focus = .track;
     ui.tab = .devices;
 }
-fn removeTrack(ui: *Ui, s: *Session, i: usize) !void {
-    if (i >= s.strips.items.len) return;
-    try s.removeStrip(i);
+/// Takes tracks away, one bit for each, and with a group all that are in it.
+fn removeTracks(ui: *Ui, s: *Session, which: Session.Bits) !void {
+    const n = s.strips.items.len;
+    var all = which & Session.bit(n) - 1;
+    for (0..n) |i| if (all & Session.bit(i) != 0 and s.strips.items[i].group) {
+        all |= Session.bit(Groups.end(s, i)) - Session.bit(i);
+    };
+    for (s.strips.items, 0..) |*x, i| {
+        if (all & Session.bit(i) == 0 and x.sort().plays()) break;
+    } else return error.LastTrack;
+    var i = n;
+    while (i > 0) {
+        i -= 1;
+        if (all & Session.bit(i) != 0) try s.removeStrip(i);
+    }
     ui.master = false;
     grid.scroll(ui, s, 0, 0);
+}
+/// Another one like each of the chosen tracks. A group brings its own along.
+fn copyTracks(ui: *Ui, s: *Session) !void {
+    const all = ui.picked(s);
+    if (all == 0) return error.NoCopy;
+    var ids: [Session.max_strips]u32 = undefined;
+    var n: usize = 0;
+    var more: usize = 0;
+    for (s.strips.items, 0..) |*x, i| if (all & Session.bit(i) != 0) {
+        if (Groups.over(s, i)) |k| if (s.strips.items[k].group and all & Session.bit(k) != 0) continue;
+        ids[n] = x.module.id;
+        n += 1;
+        more += if (x.group) Groups.end(s, i) - i else 1;
+    };
+    if (s.strips.items.len + more > Session.max_strips) return error.TooManyTracks;
+    var first: ?u32 = null;
+    for (ids[0..n]) |id| {
+        const i = for (s.strips.items, 0..) |*x, i| {
+            if (x.module.id == id) break i;
+        } else unreachable;
+        try Project.copyTrack(s.engine.alloc, s, i);
+        if (first == null and s.strip().leader == 0) first = s.strip().module.id;
+    }
+    // Those that are new are chosen now, if they stand side by side.
+    if (first) |id| if (s.strip().leader == 0) {
+        ui.reach = .{ .from = s.strip().module.id, .to = id };
+    };
 }
 /// Turns to another page. The rack opens at the open track.
 pub fn visit(ui: *Ui, s: *Session, to: View) void {
@@ -1601,6 +1788,16 @@ pub fn zoom(ui: *Ui, s: *const Session, x: i32, y: i32, by: f64) void {
     if (a.main.has(x, y) and ui.view == .timeline) Timeline.pinch(ui, s, x, by);
 }
 
+/// The tempo is typed as a number.
+pub fn typeTempo(ui: *Ui, s: *Session, n: usize) void {
+    var buf: [16]u8 = undefined;
+    ui.typing = .{ .tempo = n };
+    ui.text = .from(tempoName(Session.Timeline.tempoOf(s, n), &buf));
+}
+/// Without zeros that say nothing.
+pub fn tempoName(bpm: f64, buf: *[16]u8) []const u8 {
+    return std.mem.trimEnd(u8, std.mem.trimEnd(u8, style.print(buf, "{d:.2}", .{bpm}), "0"), ".");
+}
 /// Ends typing. What was typed counts, unless somebody thought better of it.
 pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
     const was = ui.typing;
@@ -1617,6 +1814,12 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         },
         .mark => |i| if (i < s.time.marks.items.len) {
             s.time.marks.items[i].name = ui.text;
+        },
+        .tempo => |n| if (n <= s.time.tempos.items.len) {
+            var buf = ui.text;
+            std.mem.replaceScalar(u8, buf.bytes[0..buf.len], ',', '.');
+            const bpm = std.fmt.parseFloat(f64, std.mem.trim(u8, buf.text(), " ")) catch std.math.nan(f64);
+            if (bpm >= slowest and bpm <= fastest) Session.Timeline.setTempo(s, n, bpm) else ui.status = style.print(&ui.timeline.words, "A tempo is a number from {d} to {d}, such as 120 or 98.5.", .{ slowest, fastest });
         },
         .bounce => s.bounce.name = ui.text,
         .draft => ui.past.draft = ui.text,
@@ -1665,6 +1868,22 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         return true;
     }
     if (ui.keys.on and ui.play(s, ch)) return true;
+    if (pins.chosen(ui, s)) switch (ch) {
+        0x7f, 0xf728 => {
+            ui.perform(s, .delete);
+            return true;
+        },
+        0xf702, 0xf703 => {
+            pins.nudge(ui, s, if (ch == 0xf702) -1 else 1, mods.shift);
+            return true;
+        },
+        0x1b => {
+            ui.empty(s);
+            ui.pinned = null;
+            return true;
+        },
+        else => {},
+    };
     if (ui.focus == .takes and takes.key(ui, s, ch, mods.shift)) return true;
     if (ui.focus == .versions and Past.inSight(ui) and Past.key(ui, s, ch, mods.shift)) return true;
     if (ui.view == .timeline and (ui.focus == .timeline or ui.focus == .clip) and Timeline.key(ui, s, ch, mods)) return true;
@@ -1681,6 +1900,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         'm', 'M' => ui.perform(s, .keyboard),
         'c', 'C' => if (mods.shift) ui.nextCount(s) else ui.perform(s, .click),
         'a', 'A' => ui.perform(s, .automation),
+        'g', 'G' => ui.perform(s, .fold),
         '[', ']' => {
             const by: i32 = if (ch == '[') -1 else 1;
             if (ui.focus == .lane) Automation.next(ui, s, by) else s.nextStyle(by);
@@ -1768,9 +1988,8 @@ pub fn step(ui: *Ui, s: *Session, right: i32, below: i32) void {
     if (s.time.front) return Timeline.walkTo(ui, s, right, below);
     ui.master = false;
     ui.focus = .clip;
-    const n: i32 = @intCast(s.strips.items.len);
     s.show(.{
-        .strip = @intCast(std.math.clamp(@as(i32, @intCast(s.open.strip)) + right, 0, n - 1)),
+        .strip = Groups.beside(s, s.open.strip, right),
         .scene = @intCast(std.math.clamp(@as(i32, @intCast(s.open.scene)) + below, 0, Session.scenes - 1)),
     });
     if (ui.view == .grid) grid.reveal(ui, s);
@@ -1782,9 +2001,8 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     ui.mark(s);
 }
 fn perform(ui: *Ui, s: *Session, what: Command) void {
-    const alloc = s.engine.alloc;
     // With the timeline in front, a clip is a part of it.
-    if (s.time.front and !ui.map.on and (ui.focus == .timeline or ui.focus == .clip) and Timeline.command(ui, s, what)) return;
+    if (s.time.front and !ui.map.on and (ui.focus == .timeline or ui.focus == .clip) and !(what == .delete and pins.chosen(ui, s)) and Timeline.command(ui, s, what)) return;
     switch (what) {
         .undo, .redo => {
             ui.empty(s);
@@ -1846,19 +2064,19 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .duplicate => switch (ui.focus) {
             .notes => notes.duplicate(ui, s),
             .clip, .takes => ui.say(s.copyClip()),
-            .track => if (ui.master) ui.say(error.NoCopy) else ui.say(Project.copyTrack(alloc, s, s.open.strip)),
+            .track => ui.say(ui.copyTracks(s)),
             .device => |id| ui.say(ui.copyDevice(s, id)),
             .bounce, .versions, .lane, .timeline => ui.say(error.NoCopy),
         },
         .delete => if (ui.map.on) {
             // Nothing on the screen goes by accident.
             if (!Map.unlink(ui, s)) ui.status = "Choose something that has a control, and Delete takes it away.";
-        } else switch (ui.focus) {
+        } else if (pins.chosen(ui, s)) pins.remove(ui, s) else switch (ui.focus) {
             .notes => notes.erase(s),
             .lane => Automation.erase(ui, s),
             .clip => s.removeClip(),
             .takes => ui.say(Session.Takes.do(s, .remove)),
-            .track => if (!ui.master) ui.say(ui.removeTrack(s, s.open.strip)),
+            .track => if (!ui.master) ui.say(ui.removeTracks(s, ui.picked(s))),
             .device => |id| {
                 ui.say(s.removeModule(id));
                 ui.focus = .track;
@@ -1882,6 +2100,12 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .midi_track => ui.addTrack(s, .midi),
         .audio_track => ui.addTrack(s, .audio),
         .return_track => ui.addTrack(s, .back),
+        .group => ui.say(ui.group(s)),
+        .ungroup => ui.say(ui.ungroup(s)),
+        .fold => {
+            const i = Groups.over(s, s.open.strip) orelse s.open.strip;
+            if (ui.master or !Groups.holds(s, i)) ui.status = "This track is in no group. GROUP TRACKS, in the menu Create, makes one." else ui.foldTrack(s, i);
+        },
         .browser => ui.side = !ui.side,
         .detail => ui.low = !ui.low,
         .search => {
@@ -1903,7 +2127,10 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             } else ui.status = "The timeline has all of its tracks already.";
             s.backAll();
         },
+        .pin => pins.press(ui, s, .fit),
+        .unpin => pins.press(ui, s, .clear),
         .add_mark => Timeline.press(ui, s, .add_mark, 0, 0, false),
+        .add_tempo => Timeline.press(ui, s, .add_tempo, 0, 0, false),
         .tab => {
             ui.low = true;
             ui.tab = if (ui.tab == .clip) .devices else .clip;
@@ -2031,7 +2258,13 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     const measured: f32 = @bitCast(s.engine.measured.load(.monotonic));
     const tempo: f32 = @floatCast(s.engine.speed());
     g.knob(286, 22, true, 0, std.math.clamp((tempo - slowest) / (fastest - slowest), 0, 1), style.edge, if (follows) style.dim else style.bright);
-    if (!follows) g.text(.body, 304, 15, style.bright, style.print(&buf, "{d} BPM", .{s.engine.tempo.load(.monotonic)})) else if (measured > 0) g.text(.body, 304, 15, style.cv, style.print(&buf, "{d:.1}", .{tempo})) else g.text(.body, 304, 15, style.dim, "NO CLOCK");
+    var digits: [16]u8 = undefined;
+    const here = Session.Timeline.tempoHere(s);
+    // Two digits behind the point leave no room for more.
+    if (!follows) g.text(.body, 304, 15, style.bright, if (ui.typing == .tempo and ui.typing.tempo == here) style.print(&buf, "{s}_", .{style.fit(ui.text.text(), 7)}) else blk: {
+        const says = tempoName(tempo, &digits);
+        break :blk style.print(&buf, "{s}{s}", .{ says, if (says.len < 5) " BPM" else "" });
+    }) else if (measured > 0) g.text(.body, 304, 15, style.cv, style.print(&buf, "{d:.1}", .{tempo})) else g.text(.body, 304, 15, style.dim, "NO CLOCK");
     ui.hit(270, 4, 86, 36, .tempo);
     ui.button(358, 9, 32, "TAP", if (follows) style.edge else style.dim, false, .tap);
     ui.drawClick(s, 394, 9);
@@ -2111,8 +2344,12 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .devices => track,
         .midi, .bounce, .versions => "",
     };
-    g.text(.body, d.x + 394, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.w - 450)));
+    g.text(.body, d.x + 394, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.w - 534)));
     if (ui.tab == .midi) Ports.takeover(ui);
+    if ((ui.tab == .clip or ui.tab == .devices) and !master and s.strip().sort() != .back) {
+        const role = s.strip().stem;
+        ui.small(d.x + d.w - 132, d.y + 4, 92, 18, if (role) |x| style.print(&buf, "ROLE {s}", .{std.ascii.upperString(&name, Streams.nameOf(x))}) else "NO ROLE", if (role != null) style.audio else style.off, false, .role);
+    }
     style.arrow(g, d.x + d.w - 20, d.y + 13, true, style.dim);
     ui.hit(d.x + d.w - 34, d.y, 34, 25, .show_detail);
     ui.hit(d.x, d.y - 3, d.w, 7, .split);
@@ -2162,7 +2399,7 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
     var small_buf: [64]u8 = undefined;
     const goal = ui.aim(s, c.what, c.x, c.y);
     if (goal) |to| {
-        const color: u32 = if (to.fits) style.bright else style.red;
+        const color: u32 = if (to.fits) to.ink orelse style.bright else style.red;
         if (to.at.w <= 3 or to.at.h <= 3) g.rect(to.at.x, to.at.y, to.at.w, to.at.h, color) else {
             g.frame(to.at.x, to.at.y, to.at.w, to.at.h, color);
             g.frame(to.at.x + 1, to.at.y + 1, to.at.w - 2, to.at.h - 2, color);
@@ -2192,12 +2429,14 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
 test {
     _ = @import("ui/tests.zig");
     _ = @import("ui/timeline_tests.zig");
+    _ = @import("ui/pins_tests.zig");
     _ = @import("ui/map_tests.zig");
     _ = @import("ui/wheels_tests.zig");
     _ = @import("ui/automation_tests.zig");
     _ = @import("ui/files.zig");
     _ = @import("ui/bounce_tests.zig");
     _ = @import("ui/apart_tests.zig");
+    _ = @import("ui/groups_tests.zig");
     _ = @import("ui/versions_tests.zig");
     _ = @import("ui/stick_tests.zig");
     _ = @import("ui/takes_tests.zig");

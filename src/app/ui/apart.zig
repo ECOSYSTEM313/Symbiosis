@@ -14,6 +14,11 @@ const grid = @import("grid.zig");
 const Timeline = Session.Timeline;
 const Streams = @This();
 pub const Want = Apart.Want;
+/// What tracks can be for: the same that comes out of it.
+pub const roles = Apart.order;
+pub fn nameOf(role: Session.Stem) []const u8 {
+    return Apart.names.get(role);
+}
 
 /// What somebody asks for: the open clip in one of two ways, the end of that, or
 /// to see the clip that it is about.

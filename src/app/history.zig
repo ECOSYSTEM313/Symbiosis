@@ -8,6 +8,7 @@ const Session = @import("session.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Timeline = Session.Timeline;
+const Tempo = @import("../rack/tempo.zig");
 const History = @This();
 /// Gestures.
 const most = 200;
@@ -31,9 +32,10 @@ const State = struct {
     loop: Timeline.Loop,
     punch: bool,
     marks: []Timeline.Mark,
+    tempos: []Tempo.Step,
     links: []Session.Remote.Link,
     bounce: @FieldType(Session, "bounce"),
-    tempo: u32,
+    tempo: f32,
     open: Session.Spot,
 };
 
@@ -118,6 +120,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     x.loop = s.time.loop;
     x.punch = s.time.punch;
     x.marks = try a.dupe(Timeline.Mark, s.time.marks.items);
+    x.tempos = try a.dupe(Tempo.Step, s.time.tempos.items);
     for (x.strips, x.clips) |*strip, *row| for (&strip.clips, row) |*from, *to| {
         const slot = from.* orelse continue;
         from.* = null;
@@ -198,7 +201,8 @@ fn same(x: *const State, s: *const Session) bool {
             if (p) |k| if (!alike(&k.slot, q.?, true)) return false;
         }
     }
-    if (!std.meta.eql(x.loop, s.time.loop) or x.punch != s.time.punch or x.marks.len != s.time.marks.items.len) return false;
+    if (!std.meta.eql(x.loop, s.time.loop) or x.punch != s.time.punch or x.marks.len != s.time.marks.items.len or x.tempos.len != s.time.tempos.items.len) return false;
+    for (x.tempos, s.time.tempos.items) |a, b| if (!std.meta.eql(a, b)) return false;
     for (x.marks, s.time.marks.items) |*a, *b| if (a.at != b.at or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
     for (x.lines, s.strips.items) |line, *strip| {
         if (line.len != strip.line.items.len) return false;
@@ -238,6 +242,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         fresh.appendAssumeCapacity(try alloc.create(Session.Slot));
     };
     try s.time.marks.ensureTotalCapacity(alloc, x.marks.len);
+    try s.time.tempos.ensureTotalCapacity(alloc, x.tempos.len);
     var lines: [Session.max_strips]Timeline.Line = @splat(.empty);
     errdefer for (&lines) |*l| Timeline.free(alloc, l);
     for (x.lines, lines[0..x.lines.len]) |from, *l| l.* = try Timeline.copied(alloc, from);
@@ -329,6 +334,8 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     s.time.punch = x.punch;
     s.time.marks.clearRetainingCapacity();
     s.time.marks.appendSliceAssumeCapacity(x.marks);
+    s.time.tempos.clearRetainingCapacity();
+    s.time.tempos.appendSliceAssumeCapacity(x.tempos);
     Timeline.tell(s);
     if (x.out != s.out) {
         Session.succeed(s.strips.items, old[0..had], true);

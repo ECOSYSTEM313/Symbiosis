@@ -377,7 +377,7 @@ test "one Symbiosis follows the other" {
         if (i < 270 or i >= 400 and i < 520) continue;
         const ours, const when = leader.heard();
         const theirs, const then = other.heard();
-        const bpm: f64 = @floatFromInt(a.tempo.load(.monotonic));
+        const bpm: f64 = a.tempo.load(.monotonic);
         try near(ours - (when - then) * bpm / 60, theirs, 0.0004 * bpm / 60);
     }
     try equal(1, other.begun);

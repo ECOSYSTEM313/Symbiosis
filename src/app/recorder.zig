@@ -10,6 +10,7 @@ const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const Label = @import("../rack/label.zig");
+const Tempo = @import("../rack/tempo.zig");
 const Pair = @import("../rack/signal.zig").Pair;
 const Tape = Module.Tape;
 const Comp = Tape.Comp;
@@ -262,9 +263,11 @@ pub fn go(s: *Session, here: i64) void {
     // The sound begins before that: with the loop, or with the bar.
     const l = &s.time.loop;
     const bar_line = @divFloor(here, Track.bar) * Track.bar;
-    const minute = 60.0 / (960.0 * s.engine.speed());
-    const inside = l.on and here >= l.from and here < l.to and @as(f64, @floatFromInt(here - l.from)) * minute <= Tape.silence;
-    const before = @as(f64, @floatFromInt(here - if (inside) l.from else bar_line)) * minute;
+    const led = s.engine.measured.load(.monotonic) != 0;
+    const course = if (led) Tempo.Course{ .base = s.engine.speed() } else s.engine.course();
+    const at: f64 = @floatFromInt(here);
+    const inside = l.on and here >= l.from and here < l.to and course.seconds(@floatFromInt(l.from), at) <= Tape.silence;
+    const before = course.seconds(@floatFromInt(if (inside) l.from else bar_line), at);
     for (s.recorder.reels.items) |*k| if (k.trails and !k.left) {
         const first: usize = @intFromFloat(before * k.sound.rate);
         k.sound.ready(first, first + ahead(k.sound));

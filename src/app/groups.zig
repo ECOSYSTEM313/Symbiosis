@@ -9,6 +9,7 @@ const Chain = @import("chain.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const bit = Chain.bit;
+const Bits = Chain.Bits;
 
 /// Who leads a track, if somebody does.
 pub fn over(s: *const Session, i: usize) ?usize {
@@ -32,6 +33,10 @@ pub fn end(s: *const Session, i: usize) usize {
 pub fn holds(s: *const Session, i: usize) bool {
     return s.strips.items[i].group or end(s, i) > i + 1;
 }
+/// Only the one that leads them shows.
+pub fn folded(s: *const Session, i: usize) bool {
+    return s.strips.items[i].folded and holds(s, i);
+}
 /// The one that shows in the place of a track: itself, or the one that leads it if
 /// that is folded.
 pub fn shown(s: *const Session, i: usize) usize {
@@ -41,6 +46,21 @@ pub fn shown(s: *const Session, i: usize) usize {
 pub fn hidden(s: *const Session, i: usize) bool {
     return shown(s, i) != i;
 }
+/// So many steps to the right, or to the left, over all that is hidden, but no further
+/// than there is anything.
+pub fn beside(s: *const Session, i: usize, by: i64) usize {
+    var at = i;
+    var k: i64 = @intCast(i);
+    var left = @abs(by);
+    while (left > 0) {
+        k += std.math.sign(by);
+        if (k < 0 or k >= s.strips.items.len) break;
+        if (hidden(s, @intCast(k))) continue;
+        at = @intCast(k);
+        left -= 1;
+    }
+    return at;
+}
 /// How many there are before the returns.
 pub fn tracks(s: *const Session) usize {
     var n: usize = 0;
@@ -48,16 +68,19 @@ pub fn tracks(s: *const Session) usize {
     return n;
 }
 /// The tracks of a group and the one that leads them, one bit for each.
-fn family(s: *const Session, i: usize) u32 {
+fn family(s: *const Session, i: usize) Bits {
     return bit(end(s, i)) - bit(i);
 }
 
-/// Shows the tracks of a group, or only the one that leads them. Whoever stands on
-/// one that hides goes there.
+/// Shows the tracks of a group, or only the one that leads them.
 pub fn fold(s: *Session, i: usize, on: bool) void {
     if (!holds(s, i)) return;
     s.strips.items[i].folded = on;
-    if (hidden(s, s.open.strip)) s.pick(i);
+    emerge(s);
+}
+/// Whoever stands on a track that hides goes to the one that leads it.
+pub fn emerge(s: *Session) void {
+    if (hidden(s, s.open.strip)) s.pick(shown(s, s.open.strip));
 }
 /// Launches the clips of a scene on a track and on all that it leads. Those without
 /// one fall silent.
@@ -77,6 +100,37 @@ pub fn astray(s: *const Session, i: usize) bool {
     } else false;
 }
 
+/// What the tracks of a group have on the timeline, in pieces that can be moved without
+/// cutting a clip. Asked again and again, it tells where each of them begins and ends.
+pub const Pieces = struct {
+    s: *const Session,
+    first: usize,
+    last: usize,
+    next: [Session.max_strips]usize = @splat(0),
+
+    pub fn of(s: *const Session, i: usize) Pieces {
+        return .{ .s = s, .first = i, .last = end(s, i) };
+    }
+    pub fn step(p: *Pieces) ?[2]i64 {
+        const all = p.s.strips.items[p.first..p.last];
+        var from: i64 = std.math.maxInt(i64);
+        for (all, p.next[0..all.len]) |*x, k| if (k < x.line.items.len) {
+            from = @min(from, x.line.items[k].at);
+        };
+        if (from == std.math.maxInt(i64)) return null;
+        var to = from + 1;
+        var more = true;
+        while (more) {
+            more = false;
+            for (all, p.next[0..all.len]) |*x, *k| while (k.* < x.line.items.len and x.line.items[k.*].at < to) : (k.* += 1) {
+                to = @max(to, x.line.items[k.*].end());
+                more = true;
+            };
+        }
+        return .{ from, to };
+    }
+};
+
 /// Where a cable from the channel of a track leads, if it gives all of its sound to
 /// another one or to the master: to the first effect there, or to one behind it.
 /// Whatever else somebody has wired in the rack is no such way.
@@ -89,7 +143,7 @@ fn way(s: *const Session, c: Patch.Cable) ?usize {
 }
 /// Takes away the ways of a track that lead to one of these. Tells whether there
 /// were any.
-fn cut(s: *Session, i: usize, from: u32) !bool {
+fn cut(s: *Session, i: usize, from: Bits) !bool {
     const me = s.strips.items[i].channel;
     var gone: std.ArrayList(Patch.Cable) = .empty;
     defer gone.deinit(s.engine.alloc);
@@ -105,7 +159,7 @@ fn join(s: *Session, from: *const Module, to: *const Module, input: u8) !void {
 /// The track goes through another one instead of where it went. What it gives to
 /// those that belong there as well, one bit for each, it gives them from now on. A
 /// track that nobody hears stays like that.
-fn enter(s: *Session, i: usize, to: usize, inside: u32) !void {
+fn enter(s: *Session, i: usize, to: usize, inside: Bits) !void {
     if (s.path(to) & bit(i) != 0) return error.GoesRound;
     const all = (bit(s.strips.items.len) << 1) - 1;
     if (try cut(s, i, all & ~inside)) try join(s, s.strips.items[i].channel, s.head(to), 0);
@@ -125,7 +179,7 @@ fn leave(s: *Session, i: usize, from: usize) !void {
 /// A new group over some tracks, one bit for each. They come together where the
 /// first of them is, and go through it from now on. It goes where all of them went,
 /// if that was the same place. Tells where the group is.
-pub fn gather(s: *Session, which: u32) !usize {
+pub fn gather(s: *Session, which: Bits) !usize {
     const many = s.strips.items.len;
     if (which == 0 or which >> @intCast(tracks(s)) != 0) return error.NoGroup;
     for (0..many) |i| if (which & bit(i) != 0 and (holds(s, i) or s.strips.items[i].leader != 0)) return error.Nested;
@@ -169,8 +223,8 @@ fn add(all: *[Session.max_strips]Session.Strip, n: *usize, x: Session.Strip) voi
 }
 /// The one other track that all of these lead to, or null if that is the master or
 /// not the same for all.
-fn common(s: *const Session, which: u32) !?*const Module {
-    var to: u32 = 0;
+fn common(s: *const Session, which: Bits) !?*const Module {
+    var to: Bits = 0;
     for (s.patch.cables.items) |c| for (s.strips.items, 0..) |*x, i| {
         if (which & bit(i) != 0 and c.from == x.channel.id) if (way(s, c)) |k| {
             to |= bit(k);
@@ -221,6 +275,36 @@ pub fn fits(s: *const Session, from: usize, to: Gap) bool {
     const next = s.strips.items[to.before].leader;
     return next == 0 or next == x.module.id;
 }
+/// Where a track goes that somebody lets go of over another one, and `share` of the way
+/// through that. Between the tracks of a group is a place in that group, also right
+/// behind the one that leads them, and in the middle of a folded one is its last place.
+/// Whoever leads others goes past the whole of it.
+pub fn gap(s: *const Session, from: usize, i: usize, share: f32) Gap {
+    const lead = over(s, i) orelse i;
+    if (!holds(s, lead)) return .{ .before = side(s, from, i, i + 1, share) };
+    const last = end(s, lead);
+    const into = s.strips.items[lead].module.id;
+    if (holds(s, from)) {
+        if (from == lead) return .{ .before = from };
+        const long: f32 = if (folded(s, lead)) 1 else @floatFromInt(last - lead);
+        return .{ .before = side(s, from, lead, last, (@as(f32, @floatFromInt(i - lead)) + share) / long) };
+    }
+    if (folded(s, lead)) {
+        if (@abs(share - 0.5) < 0.2) return .{ .before = last, .into = into };
+        return .{ .before = if (share < 0.5) lead else last };
+    }
+    if (i == lead) return if (share < 0.5) .{ .before = i } else .{ .before = i + 1, .into = into };
+    return .{ .before = side(s, from, i, i + 1, share), .into = into };
+}
+/// Before the tracks from `first` up to `last`, or behind them. Whoever stands right
+/// beside them goes to their other side, for on this one it is already.
+fn side(s: *const Session, from: usize, first: usize, last: usize, share: f32) usize {
+    if (s.strips.items[from].leader == s.strips.items[first].leader) {
+        if (end(s, from) == first) return last;
+        if (from == last) return first;
+    }
+    return if (share < 0.5) first else last;
+}
 /// Puts a track there. If it comes to another group or leaves its own, it goes
 /// another way as well. Tells where it is then.
 pub fn move(s: *Session, from: usize, to: Gap) !usize {
@@ -245,6 +329,7 @@ pub fn move(s: *Session, from: usize, to: Gap) !usize {
         s.open.strip = i;
     };
     if (was != to.into) s.balance();
+    emerge(s);
     return at;
 }
 /// Lets go of what cannot be. A project may come from somewhere else.

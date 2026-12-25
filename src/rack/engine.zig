@@ -10,6 +10,8 @@ const Inlet = @import("inlet.zig");
 const Transport = @import("transport.zig");
 const Follower = @import("sync.zig");
 const Outlet = @import("outlet.zig");
+const Tempo = @import("tempo.zig");
+const Relay = @import("score.zig").Relay;
 const Plan = Patch.Plan;
 const Engine = @This();
 const Atomic = std.atomic.Value;
@@ -45,12 +47,17 @@ plans: std.ArrayList(*Plan) = .empty,
 serial: u64 = 0,
 /// How late the modules were when the last plan was made.
 lateness: u64 = 0,
+/// What `steps` was given last. It lives until that gets another one.
+map: ?*const Tempo.Map = null,
 // Shared.
 next: Atomic(?*Plan) = .init(null),
 /// The plan in use. Older ones are no longer touched.
 seen: Atomic(u64) = .init(0),
 playing: Atomic(bool) = .init(false),
-tempo: Atomic(u32) = .init(138),
+/// Beats per minute, in hundredths. That is the tempo until the timeline has another one.
+tempo: Atomic(f32) = .init(138),
+/// The places from which on it does.
+steps: Relay(Tempo.Map) = .{},
 /// Song position in ticks, as float bits, and -1 while stopped.
 clock: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
 frames: Atomic(u64) = .init(0),
@@ -100,6 +107,7 @@ position: f64 = 0,
 /// So many ticks the timeline is behind that.
 shift: i64 = 0,
 transport: Transport = .{},
+past: Tempo.Past = .{},
 time: ?Clock = null,
 live: [128]sig.Live = undefined,
 input: [sig.inputs][sig.block]f32 = undefined,
@@ -123,6 +131,7 @@ pub fn deinit(e: *Engine) void {
     for (e.plans.items) |p| p.destroy();
     e.plans.deinit(e.alloc);
     e.preview.deinit();
+    e.steps.deinit();
 }
 /// Main thread: the audio thread changes over at its next block.
 pub fn publish(e: *Engine, patch: *const Patch) !void {
@@ -175,10 +184,26 @@ pub fn place(e: *const Engine) ?f64 {
     return if (at < 0) null else at;
 }
 
-/// Main thread: the beats in a minute that the song goes by now.
+/// Main thread: the tempo of the timeline changes at these places from now on.
+pub fn chart(e: *Engine, steps: []const Tempo.Step) !void {
+    const old: []const Tempo.Step = if (e.map) |m| m.steps else &.{};
+    const same = old.len == steps.len and for (old, steps) |a, b| {
+        if (!std.meta.eql(a, b)) break false;
+    } else true;
+    if (same) return e.steps.collect();
+    const new = try Tempo.Map.create(e.alloc, steps);
+    e.map = new;
+    e.steps.give(new);
+}
+/// Main thread: the tempo of the timeline.
+pub fn course(e: *const Engine) Tempo.Course {
+    return .{ .base = Tempo.clean(e.tempo.load(.monotonic)), .steps = if (e.map) |m| m.steps else &.{} };
+}
+/// Main thread: the beats in a minute that the song goes by now, or with which it
+/// begins.
 pub fn speed(e: *const Engine) f64 {
     const v: f32 = @bitCast(e.measured.load(.monotonic));
-    return if (v == 0) @floatFromInt(e.tempo.load(.monotonic)) else @abs(v);
+    return if (v == 0) e.course().at(e.place() orelse @floatFromInt(e.start.load(.monotonic))) else @abs(v);
 }
 
 pub fn render(e: *Engine, out: []sig.Pair) void {
@@ -201,11 +226,13 @@ fn play(e: *Engine, out: []sig.Pair) void {
     if (rests) if (e.plan) |p| p.rest();
     defer _ = e.frames.fetchAdd(out.len, .monotonic);
     var heard: usize = 0;
-    var ctx = sig.Context{ .rate = e.rate, .tempo = 0, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = 0 };
+    var ctx = sig.Context{ .rate = e.rate, .tempo = 0, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = 0, .past = &e.past };
     var done: usize = 0;
     while (done < out.len) : (done += ctx.frames) {
         ctx.frames = @min(sig.block, out.len - done);
         e.transport.block(e, &ctx, done, playing);
+        if (ctx.playing) e.past.note(ctx.jump, ctx.position, ctx.increment, ctx.tempo);
+        defer e.past.pass(ctx.frames);
         // Before the song begins, somebody may want to hear some beats of it.
         const counted = e.transport.ahead();
         if (counted != null or ctx.playing and e.click.on.load(.monotonic)) e.click.look(counted orelse ctx.place(), ctx.increment, done, ctx.frames, e.behind());

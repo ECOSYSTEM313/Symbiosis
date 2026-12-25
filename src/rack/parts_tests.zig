@@ -25,7 +25,7 @@ const Rig = struct {
             try r.patch.connect(m, 0, out, 0);
             t.* = m.state.tape;
         }
-        r.engine.tempo.store(tempo, .monotonic);
+        r.engine.tempo.store(@floatFromInt(tempo), .monotonic);
         try r.engine.publish(&r.patch);
     }
     fn deinit(r: *Rig) void {
@@ -82,11 +82,20 @@ fn apart(a: []const Pair, b: []const Pair) f64 {
     }
     return 10 * @log10(@max(off, 1e-30) / all);
 }
+const Pin = Tape.Pins.Pin;
+const bends = [_]Pin{ .{ .frame = 100, .at = 50 }, .{ .frame = 60_000, .at = 52_000.25 }, .{ .frame = 81_000, .at = 90_000 }, .{ .frame = 150_000, .at = 141_000 }, .{ .frame = 390_000, .at = 400_000 } };
 test "the parts of a sound add up to it in every mode, at every tempo, in both directions" {
-    const Case = struct { tempo: u32, up: i32 = 0, back: bool = false, rate: f32 = 48000, at: u32 = 33_000 };
-    for ([_]Case{ .{ .tempo = 124 }, .{ .tempo = 140 }, .{ .tempo = 97 }, .{ .tempo = 130, .up = 3 }, .{ .tempo = 118, .back = true }, .{ .tempo = 133, .rate = 44100 }, .{ .tempo = 104, .at = 90_000 } }) |c| {
+    const Case = struct { tempo: u32, up: i32 = 0, back: bool = false, rate: f32 = 48000, at: u32 = 33_000, pins: []const Pin = &.{} };
+    for ([_]Case{ .{ .tempo = 124 }, .{ .tempo = 140 }, .{ .tempo = 97 }, .{ .tempo = 130, .up = 3 }, .{ .tempo = 118, .back = true }, .{ .tempo = 133, .rate = 44100 }, .{ .tempo = 104, .at = 90_000 }, .{ .tempo = 124, .pins = &bends }, .{ .tempo = 131, .pins = &bends }, .{ .tempo = 109, .pins = &bends, .back = true } }) |c| {
         const song = try Song.init(c.rate);
         defer song.deinit();
+        const list = try Tape.Pins.create(alloc, c.pins);
+        defer if (list) |p| p.release();
+        // A part has them where the whole does.
+        var own: [bends.len]Pin = undefined;
+        for (c.pins, own[0..c.pins.len]) |p, *q| q.* = .{ .frame = p.frame - Song.from, .at = p.at - Song.from };
+        const lists = try Tape.Pins.create(alloc, own[0..c.pins.len]);
+        defer if (lists) |p| p.release();
         for (std.enums.values(Tape.Warp)) |warp| {
             var clip = Tape.Clip{ .id = 1, .steps = 32, .warp = warp, .transpose = c.up, .reverse = c.back };
             var sounds: [2][]Pair = undefined;
@@ -99,7 +108,7 @@ test "the parts of a sound add up to it in every mode, at every tempo, in both d
                 const alike = try Sound.part(alloc, "All of it", c.rate, try alloc.dupe(Pair, song.whole.frames), .{ .sound = song.whole, .stream = .rest });
                 defer alike.release();
                 for (r.tapes[0..if (together == 1) 3 else 1], 0..) |t, k| {
-                    clip.comp = .one(.{ .sound = if (together == 1) song.parts[k] else if (warp == .texture) alike else song.whole, .from = if (together == 1) c.at - Song.from else c.at, .tempo = 12400 });
+                    clip.comp = .one(.{ .sound = if (together == 1) song.parts[k] else if (warp == .texture) alike else song.whole, .from = if (together == 1) c.at - Song.from else c.at, .tempo = 12400, .pins = if (together == 1) lists else list });
                     // It has played something else before.
                     t.random +%= @intCast(k * 77);
                     t.give(&clip);

@@ -1,5 +1,5 @@
 //! Takes along what the rack plays, for whoever writes it to files: the master,
-//! and the tracks one by one. What comes late through effects that look ahead is
+//! and the tracks one by one, or whatever else gives sound. What comes late through effects that look ahead is
 //! moved back to its place in the song, so that all of them begin with the same
 //! beat. The audio thread fills the rings, and one other thread empties them.
 const std = @import("std");
@@ -13,8 +13,9 @@ const Outlet = @This();
 const never = std.math.maxInt(u64);
 
 pub const Tap = struct {
-    /// The channel that is heard here. Null for the master.
-    channel: ?*Module,
+    /// What is heard here, with all of its voices. Null for the master.
+    module: ?*Module,
+    output: u8 = 0,
     ring: []Pair,
     /// How many frames have gone in and come out.
     given: Atomic(u64) = .init(0),
@@ -50,6 +51,16 @@ pub const Tap = struct {
         }
         t.given.store(w + n, .release);
         return n;
+    }
+    /// What the module gives in this block. `room` is for whoever has several voices.
+    fn sound(t: *const Tap, m: *const Module, room: *[sig.block]Pair, frames: usize) []const Pair {
+        const from = &m.out[t.output];
+        if (from.* == .audio and from.count() == 1) return from.audio.data[0][0..frames];
+        @memset(room, sig.both(0));
+        for (0..from.count()) |v| for (room[0..frames], 0..) |*x, i| {
+            x.* += from.at(v, i);
+        };
+        return room[0..frames];
     }
     fn fill(t: *Tap, o: *Outlet, from: ?[]const Pair, frames: usize, end: u64) void {
         const before: usize = @intCast(std.math.clamp(t.skip, 0, @as(i64, @intCast(frames))));
@@ -127,7 +138,8 @@ pub fn take(o: *Outlet, p: *const Plan, ctx: *const sig.Context, master: []const
     }
     if (ctx.playing) o.stopped.store(never, .release) else if (o.stopped.load(.monotonic) == never) o.stopped.store(count, .release);
     const end = o.end.load(.acquire);
-    for (o.taps) |*t| t.fill(o, if (t.channel) |m| (if (t.here) m.out[0].audio.data[0][0..ctx.frames] else null) else master, ctx.frames, end);
+    var room: [sig.block]Pair = undefined;
+    for (o.taps) |*t| t.fill(o, if (t.module) |m| (if (t.here) t.sound(m, &room, ctx.frames) else null) else master, ctx.frames, end);
     o.count.store(count + ctx.frames - from, .release);
 }
 /// Another plan is in use. Some are later than before, or earlier.
@@ -135,11 +147,11 @@ fn meet(o: *Outlet, p: *const Plan) void {
     o.serial = p.serial;
     for (o.taps) |*t| {
         var late = t.late;
-        if (t.channel) |m| {
+        if (t.module) |m| {
             t.here = false;
             for (p.groups) |g| for (g.nodes) |n| if (n.module == m) {
                 t.here = true;
-                late = n.late;
+                late = n.ready;
             };
         } else late = p.late;
         if (o.runs.load(.monotonic)) t.skip += @as(i64, late) - t.late;

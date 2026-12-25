@@ -8,10 +8,12 @@ const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const Curves = Track.Curves;
 const Tape = Module.Tape;
+const Pins = Tape.Pins;
 const Plugin = Module.Plugin;
 const Sound = @import("sound.zig");
 const Remote = Session.Remote;
 const Timeline = Session.Timeline;
+const Tempo = @import("../rack/tempo.zig");
 const Groups = Session.Groups;
 const Options = @import("options.zig");
 const Drum = @import("../rack/drum.zig");
@@ -19,10 +21,13 @@ const Own = @import("drums").Wolf16.Own;
 pub const extension = "symbiosis";
 /// Audio tracks and returns came with the second one, the jacks and curves of
 /// the wheels with the third, the lanes of the knobs with the fourth, the takes of
-/// a sound clip with the fifth, the timeline with the sixth, and the groups with the
-/// seventh. A song without them, or with nothing on the timeline, is written as
-/// before, for whoever has an older program.
-const version = 7;
+/// a sound clip with the fifth, the timeline with the sixth, the groups with the
+/// seventh, more than sixteen tracks with the eighth, and with the ninth a tempo that
+/// changes or is no whole number. A song without them, or with
+/// nothing on the timeline, is written as before, for whoever has an older program.
+const version = 9;
+const crowded = 8;
+const gathered = 7;
 const lined = 6;
 const plain = 5;
 /// No file has more blocks than this.
@@ -34,7 +39,7 @@ pub const versions = " Versions";
 
 pub const File = struct {
     symbiosis: u32,
-    tempo: u32,
+    tempo: f64,
     snap: bool = true,
     /// What the keys play on the open track. Now each track has one of its own.
     keys: u32 = 0,
@@ -89,7 +94,9 @@ pub const File = struct {
     /// Where the timeline begins, what is played round and round, and the names of
     /// some places. With `punch`, only what is played inside of the loop is written.
     /// And the metronome: whether it is on, the bars it counts, and its level.
-    pub const Road = struct { start: i64 = 0, loop: [2]i64, looping: bool = false, punch: bool = false, marks: []const Mark = &.{}, click: bool = false, count: u8 = 0, click_level: i8 = 0 };
+    pub const Road = struct { start: i64 = 0, loop: [2]i64, looping: bool = false, punch: bool = false, marks: []const Mark = &.{}, click: bool = false, count: u8 = 0, click_level: i8 = 0, tempos: []const Turn = &.{} };
+    /// From a tick on the song has another tempo.
+    pub const Turn = struct { at: i64, bpm: f64 };
     pub const Mark = struct { at: i64, name: []const u8 = "" };
     /// The MIDI device that plays a track, or all of them, on one channel or on all.
     pub const From = struct { device: ?[]const u8 = null, always: bool = true, channel: u32 = 0 };
@@ -143,7 +150,9 @@ pub const File = struct {
         tempo: u32 = 12000,
     };
     /// A sound file, and where the clip begins in it.
-    pub const Take = struct { path: []const u8, from: u32 = 0, tempo: u32 = 12000, number: u32 = 1, muted: bool = false, liked: bool = false, part: ?Part = null };
+    pub const Take = struct { path: []const u8, from: u32 = 0, tempo: u32 = 12000, number: u32 = 1, muted: bool = false, liked: bool = false, part: ?Part = null, pins: []const Pin = &.{} };
+    /// A frame of the sound, and the frame that would be there if it were even.
+    pub const Pin = struct { frame: i64, at: f64 };
     /// The file that this one was taken out of, the frame of that where it begins,
     /// and what it is: the voice, the bass, the drums or the rest.
     pub const Part = struct {
@@ -300,6 +309,7 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
     if (s.strips.items[i].leader != 0) {
         std.mem.rotate(Session.Strip, s.strips.items[i + 1 .. first + 1], first - i - 1);
         s.open.strip = i + 1;
+        Groups.emerge(s);
     } else s.pick(first);
     s.attend();
     s.balance();
@@ -600,6 +610,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     for (cables, s.patch.cables.items) |*x, c| x.* = .{ c.from, c.output, c.to, c.input };
     const tracks = try a.alloc(File.Column, s.strips.items.len);
     var laid = s.time.marks.items.len > 0;
+    var pinned = false;
     var grouped = false;
     for (tracks, s.strips.items, 0..) |*x, strip, i| {
         var clips: std.ArrayList(File.Clip) = .empty;
@@ -608,10 +619,14 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
             if (slot.recording()) continue;
             var e = try clipOf(a, s, slot);
             e.scene = @intCast(scene);
+            pinned = pinned or bent(&e);
             try clips.append(a, e);
         }
         x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away, .group = strip.group, .into = strip.leader, .folded = strip.folded, .stem = if (strip.stem) |y| @tagName(y) else null };
         laid = laid or x.line != null;
+        if (x.line) |l| for (l.clips) |*y| {
+            pinned = pinned or bent(y);
+        };
         grouped = grouped or strip.group;
         if (strip.sort() != .midi) continue;
         x.keys = strip.keys;
@@ -624,9 +639,12 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     for (choices, std.enums.values(Options.Id)) |*x, id| x.* = .{ .name = @tagName(id), .value = s.bounce.get(id) };
     const marks = try a.alloc(File.Mark, s.time.marks.items.len);
     for (marks, s.time.marks.items) |*x, *m| x.* = .{ .at = m.at, .name = try a.dupe(u8, m.name.text()) };
+    const tempos = try a.alloc(File.Turn, s.time.tempos.items.len);
+    for (tempos, s.time.tempos.items, 1..) |*x, *t, n| x.* = .{ .at = t.at, .bpm = Timeline.tempoOf(s, n) };
+    const tempo = Timeline.tempoOf(s, 0);
     return .{
-        .symbiosis = if (grouped) version else if (laid) lined else plain,
-        .tempo = s.engine.tempo.load(.monotonic),
+        .symbiosis = if (pinned or tempos.len > 0 or tempo != @round(tempo)) version else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
         .open = .{ @intCast(s.open.strip), @intCast(s.open.scene) },
@@ -637,8 +655,13 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
         .remote = links.items,
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
-        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level },
+        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .tempos = tempos },
     };
+}
+fn bent(c: *const File.Clip) bool {
+    return if (c.sound) |*w| for (w.takes) |*t| {
+        if (t.pins.len > 0) break true;
+    } else false else false;
 }
 /// A clip as it is written.
 fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !File.Clip {
@@ -667,7 +690,11 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
         .sound => |*c| {
             const comp = &c.comp;
             const all = try a.alloc(File.Take, comp.count);
-            for (all, comp.takes[0..comp.count]) |*y, *t| y.* = .{ .path = if (t.sound) |z| z.path else "", .from = t.from, .tempo = t.tempo, .number = t.number, .muted = t.muted, .liked = t.liked, .part = if (t.sound) |z| .from(z) else null };
+            for (all, comp.takes[0..comp.count]) |*y, *t| {
+                const pins = try a.alloc(File.Pin, t.list().len);
+                for (pins, t.list()) |*p, q| p.* = .{ .frame = q.frame, .at = q.at };
+                y.* = .{ .path = if (t.sound) |z| z.path else "", .from = t.from, .tempo = t.tempo, .number = t.number, .muted = t.muted, .liked = t.liked, .part = if (t.sound) |z| .from(z) else null, .pins = pins };
+            }
             const parts = try a.alloc([2]u32, comp.cuts);
             for (parts, comp.parts[0..comp.cuts]) |*y, p| y.* = .{ p.at, if (p.take < comp.count) comp.takes[p.take].number else 0 };
             e.sound = .{ .warp = @tagName(c.warp), .gain = c.gain, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop, .fade = comp.fade, .last = comp.last, .takes = all, .parts = parts };
@@ -701,8 +728,14 @@ pub fn fork(alloc: std.mem.Allocator, s: *const Session, rate: f64) !*Session {
     defer alloc.free(text);
     const copy = try parse(alloc, rate, text, .{ .like = s, .here = here });
     // The clock of a device may be what counts.
-    copy.engine.tempo.store(@intFromFloat(@round(std.math.clamp(s.engine.speed(), Session.slowest, Session.fastest))), .monotonic);
+    if (s.engine.measured.load(.monotonic) != 0) steady(copy, s.engine.speed());
     return copy;
+}
+/// The same tempo from the beginning to the end.
+pub fn steady(s: *Session, bpm: f64) void {
+    s.time.tempos.clearRetainingCapacity();
+    Timeline.setTempo(s, 0, bpm);
+    Timeline.tell(s);
 }
 pub const Source = struct {
     /// Where the sounds are looked for that have moved.
@@ -820,6 +853,13 @@ const Shelf = struct {
         return y;
     }
 };
+fn pinsFrom(alloc: std.mem.Allocator, all: []const File.Pin) !?*Pins {
+    if (all.len > Pins.most) return error.NotAProject;
+    const room = try alloc.alloc(Pins.Pin, all.len);
+    defer alloc.free(room);
+    for (room, all) |*p, q| p.* = .{ .frame = q.frame, .at = if (@abs(q.at) < 1e12) Pins.clean(q.at) else return error.NotAProject };
+    return if (Pins.fits(room)) .create(alloc, room) else error.NotAProject;
+}
 /// All takes of a clip, and what is heard of them. A file that is gone leaves its
 /// place, and what does not fit together is left out.
 fn takeSounds(shelf: *Shelf, w: *const File.Audio, like: ?*const Tape.Comp) !Tape.Comp {
@@ -833,7 +873,10 @@ fn takeSounds(shelf: *Shelf, w: *const File.Audio, like: ?*const Tape.Comp) !Tap
         if (number <= x.last) return error.NotAProject;
         const y = try shelf.get(t, if (like) |l| l.takes[i].sound else null);
         x.last = number - 1;
-        _ = x.add(.{ .sound = y, .from = if (y.frames.len == 0) t.from else @min(t.from, y.frames.len - 1), .tempo = std.math.clamp(t.tempo, 1000, 99900), .muted = t.muted, .liked = t.liked }) catch unreachable;
+        const at = x.add(.{ .sound = y, .from = t.from, .tempo = std.math.clamp(t.tempo, 1000, 99900), .muted = t.muted, .liked = t.liked }) catch unreachable;
+        const take = &x.takes[at];
+        if (t.pins.len > 0) take.pins = try pinsFrom(shelf.alloc, t.pins);
+        if (y.frames.len > 0) take.from = @min(t.from, @as(u32, @intFromFloat(std.math.clamp(Pins.placeOf(take.list(), @floatFromInt(y.frames.len - 1)), 0, std.math.maxInt(u32)))));
     }
     x.last = @max(x.last, std.math.lossyCast(u16, w.last));
     x.fade = @intCast(std.math.clamp(w.fade, 1, Tape.Comp.longest));
@@ -925,7 +968,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     if (f.symbiosis > version) return error.NewerVersion;
     const s = try Session.blank(alloc, rate);
     errdefer s.destroy();
-    s.engine.tempo.store(std.math.clamp(f.tempo, Session.slowest, Session.fastest), .monotonic);
+    Timeline.setTempo(s, 0, f.tempo);
     s.snap = f.snap;
     s.patch.offline = source.like != null;
     s.bounce.name = .from(f.export_name);
@@ -962,7 +1005,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     if (s.out.kind != .out) return error.NotAProject;
 
     if (f.tracks.len == 0 or f.tracks.len > Session.max_strips) return error.NotAProject;
-    var numbers: u32 = 0;
+    var numbers: Session.Bits = 0;
     var sends: u32 = 0;
     var left: usize = most_blocks;
     var shelf = Shelf{ .alloc = alloc, .source = source };
@@ -975,7 +1018,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         if (module != channel and module.kind != .track and module.kind != .tape) return error.NotAProject;
         if (t.group and module != channel) return error.NotAProject;
         if (x.number >= Session.max_strips or numbers >> @intCast(x.number) & 1 != 0) return error.NotAProject;
-        numbers |= @as(u32, 1) << @intCast(x.number);
+        numbers |= Session.bit(x.number);
         if (x.sort() == .back) {
             if (x.send >= Module.sends or sends >> @intCast(x.send) & 1 != 0 or s.strips.items.len == 0) return error.NotAProject;
             sends |= @as(u32, 1) << @intCast(x.send);
@@ -1003,6 +1046,9 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         s.time.punch = t.punch;
         s.time.click = .{ .on = t.click, .bars = @min(t.count, Timeline.Click.most), .level = std.math.clamp(t.click_level, Timeline.Click.levels[0], Timeline.Click.levels[1]) };
         Timeline.repeat(s, t.loop[0], t.loop[1]);
+        for (t.tempos) |*x| if (x.at > 0 and x.at <= Timeline.longest and s.time.tempos.items.len < Tempo.most) {
+            _ = try Timeline.addTempo(s, x.at, x.bpm);
+        };
         for (t.marks) |*m| if (m.at >= 0 and m.at <= Timeline.longest and s.time.marks.items.len < Timeline.most_marks) {
             _ = try Timeline.mark(s, m.at, .from(m.name));
         };

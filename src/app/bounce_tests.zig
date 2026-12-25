@@ -270,6 +270,169 @@ test "a track that goes through another one is in the file of that, and is as mu
     try equal(4 * bar, more.frames.len);
     try expect(top(more.frames[2 * bar ..]) > 0.01);
 }
+/// The files of an export by the ends of their names, all of them and in this order.
+fn named(j: *const Bounce, comptime names: []const []const u8) ![names.len]*Sound {
+    var all: [names.len]*Sound = undefined;
+    errdefer for (j.made.items) |m| std.debug.print("{s}\n", .{m.path});
+    try equal(names.len, j.made.items.len);
+    for (names, j.made.items) |name, m| try expect(std.mem.endsWith(u8, m.path, name));
+    for (&all, 0..) |*x, i| x.* = try look(j, i);
+    return all;
+}
+/// A mix of sounds, each with its level.
+fn mixed(parts: []const []const Pair, levels: []const f32) ![]Pair {
+    const all = try alloc.alloc(Pair, parts[0].len);
+    @memset(all, sig.both(0));
+    for (parts, levels) |x, level| for (all, x) |*v, w| {
+        v.* += w * sig.both(level);
+    };
+    return all;
+}
+fn is(file: *const Sound, parts: []const []const Pair, levels: []const f32) !void {
+    const want = try mixed(parts, levels);
+    defer alloc.free(want);
+    try same(want, file.frames, 0.00001);
+}
+test "a group is one file, or its tracks have files of their own, and nothing is there twice" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    _ = try s.addTrack(.audio);
+    _ = try s.addTrack(.audio);
+    // The third is late, which nobody may hear.
+    _ = try s.load(4, .{ .kind = .limiter }, null);
+    const a = try hiss(s, 2, 0, 1);
+    const b = try hiss(s, 3, 0, 1);
+    const c = try hiss(s, 4, 0, 1);
+    const d = try hiss(s, 5, 0, 1);
+    for (2..6) |i| s.strips.items[i].channel.set(0, 40);
+    // The first and the third, at half their level, and a bit of the group goes to a
+    // return. That has a level of its own.
+    const g = try Session.Groups.gather(s, 1 << 2 | 1 << 4);
+    s.strips.items[g].channel.set(0, 50);
+    s.strips.items[g].channel.set(5, 20);
+    s.strips.items[7].channel.set(0, 100);
+    s.strips.items[g].name = .from("Pair");
+    s.launchScene(0);
+    s.engine.playing.store(false, .release);
+    try set(s, .{ .files = 2 });
+    const master = [_]f32{ 0.24, 0.4, 0.24, 0.4 };
+    {
+        const j = try r.run("One");
+        defer j.destroy();
+        const x = try named(j, &.{ "One.wav", "One 03 Pair.wav", "One 06 Audio - noise.wav", "One 07 Audio - noise.wav", "One 08 A Caves.wav" });
+        defer for (x) |y| y.release();
+        try is(x[0], &.{ a, b, c, d }, &master);
+        try is(x[1], &.{ a, c }, &.{ 0.2, 0.2 });
+        try is(x[2], &.{b}, &.{0.4});
+        try is(x[3], &.{d}, &.{0.4});
+        try is(x[4], &.{ a, c }, &.{ 0.04, 0.04 });
+    }
+    // Every track by itself. What the group does with them is not in there, but for
+    // what it sends.
+    try set(s, .{ .stems = 1 });
+    {
+        const j = try r.run("Two");
+        defer j.destroy();
+        const x = try named(j, &.{ "Two.wav", "Two 04 Audio - noise.wav", "Two 05 Audio - noise.wav", "Two 06 Audio - noise.wav", "Two 07 Audio - noise.wav", "Two 08 A Caves.wav" });
+        defer for (x) |y| y.release();
+        try is(x[0], &.{ a, b, c, d }, &master);
+        for (x[1..5], [_][]const Pair{ a, c, b, d }) |y, z| try is(y, &.{z}, &.{0.4});
+        try is(x[5], &.{ a, c }, &.{ 0.04, 0.04 });
+    }
+    // Voice, drums, bass and the rest. A group that says what it is goes as a whole.
+    try set(s, .{ .stems = 2 });
+    s.strips.items[g].stem = .drums;
+    s.strips.items[3].stem = .voice;
+    s.strips.items[5].stem = .voice;
+    s.strips.items[7].stem = .drums;
+    {
+        const j = try r.run("Three");
+        defer j.destroy();
+        const x = try named(j, &.{ "Three.wav", "Three Voice.wav", "Three Drums.wav", "Three Rest.wav" });
+        defer for (x) |y| y.release();
+        try is(x[1], &.{b}, &.{0.4});
+        try is(x[2], &.{ a, c }, &.{ 0.24, 0.24 });
+        try is(x[3], &.{d}, &.{0.4});
+    }
+    // If only its tracks say it, they go where they belong.
+    s.strips.items[g].stem = null;
+    s.strips.items[4].stem = .bass;
+    {
+        const j = try r.run("Four");
+        defer j.destroy();
+        const x = try named(j, &.{ "Four.wav", "Four Voice.wav", "Four Drums.wav", "Four Bass.wav", "Four Rest.wav" });
+        defer for (x) |y| y.release();
+        try is(x[1], &.{ a, b }, &.{ 0.4, 0.4 });
+        try is(x[2], &.{ a, c }, &.{ 0.04, 0.04 });
+        try is(x[3], &.{c}, &.{0.4});
+        try is(x[4], &.{d}, &.{0.4});
+    }
+    // While the group is mute, its tracks are.
+    s.strips.items[g].channel.set(2, 1);
+    s.balance();
+    try set(s, .{ .stems = 1, .files = 1 });
+    const j = try r.run("Five");
+    defer j.destroy();
+    for (try named(j, &.{ "Five 06 Audio - noise.wav", "Five 07 Audio - noise.wav" })) |x| x.release();
+}
+test "a track that others go through has only its own clips in its own file" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    const part = try s.addTrack(.audio);
+    const a = try hiss(s, first, 0, 1);
+    const b = try hiss(s, part, 0, 1);
+    _ = try s.load(part, .{ .kind = .limiter }, null);
+    _ = try Session.Groups.move(s, part, .{ .before = first + 1, .into = s.strips.items[first].module.id });
+    // An effect of both of them, and a send that belongs to both.
+    const crusher = try s.load(first, .{ .kind = .limiter }, null);
+    // Together they stay below what the limiter lets pass.
+    s.strips.items[first].channel.set(0, 50);
+    s.strips.items[first + 1].channel.set(0, 40);
+    s.launchScene(0);
+    s.engine.playing.store(false, .release);
+    try set(s, .{ .files = 2, .stems = 1 });
+    {
+        const j = try r.run("One");
+        defer j.destroy();
+        const x = try named(j, &.{ "One.wav", "One 03 Audio - noise.wav", "One 04 Audio - noise.wav" });
+        defer for (x) |y| y.release();
+        try is(x[0], &.{ a, b }, &.{ 0.5, 0.2 });
+        try is(x[1], &.{a}, &.{1});
+        try is(x[2], &.{b}, &.{0.4});
+    }
+    s.strips.items[first + 1].stem = .bass;
+    try set(s, .{ .stems = 2 });
+    {
+        const j = try r.run("Two");
+        defer j.destroy();
+        const x = try named(j, &.{ "Two.wav", "Two Bass.wav", "Two Rest.wav" });
+        defer for (x) |y| y.release();
+        try is(x[1], &.{b}, &.{0.4});
+        try is(x[2], &.{a}, &.{1});
+    }
+    // Two oscillators and a mixer of its own are its own sound as well, but not a
+    // mixer that has the other track in it.
+    try s.removeModule(crusher.id);
+    const channel = s.strips.items[first].channel;
+    const tape = s.strips.items[first].module;
+    const mix = try s.addModule(.mix, 20);
+    const both = try s.addModule(.mix, 20);
+    try s.disconnect(.{ .from = tape.id, .output = 0, .to = channel.id, .input = 0 });
+    try s.connect(.{ .from = tape.id, .output = 0, .to = mix.id, .input = 0 });
+    try s.connect(.{ .from = mix.id, .output = 0, .to = channel.id, .input = 0 });
+    try s.connect(.{ .from = s.strips.items[first + 1].channel.id, .output = 0, .to = both.id, .input = 0 });
+    try s.connect(.{ .from = both.id, .output = 0, .to = channel.id, .input = 0 });
+    try set(s, .{ .stems = 1, .files = 1 });
+    const j = try r.run("Three");
+    defer j.destroy();
+    const x = try named(j, &.{ "Three 03 Audio - noise.wav", "Three 04 Audio - noise.wav" });
+    defer for (x) |y| y.release();
+    const level = @as(f32, @floatFromInt(mix.get(0))) / 100;
+    try is(x[0], &.{a}, &.{level});
+    try is(x[1], &.{b}, &.{0.4});
+}
 test "scenes follow one another without a gap, and what is empty is left out" {
     var r = try Rig.init(try quiet());
     defer r.deinit();
@@ -693,6 +856,37 @@ test "a performance is taken along from the next bar on until somebody ends it, 
     // The song goes on as if nothing had been.
     try expect(s.engine.playing.load(.monotonic) and s.engine.outlet.load(.monotonic) == null);
 }
+test "several sounds in one file keep the same time, however late each of them is" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    const a = try hiss(s, first, 0, 4);
+    const b = try hiss(s, second, 0, 4);
+    const limiter = try s.load(second, .{ .kind = .limiter }, null);
+    for ([_]usize{ first, second }) |i| {
+        s.strips.items[i].channel.set(0, 50);
+        s.strips.items[i].stem = .drums;
+        s.launch(.{ .strip = i, .scene = 0 });
+    }
+    try set(s, .{ .what = 3, .files = 2, .stems = 2, .bars = 2 });
+    const j = try r.begin("Live");
+    defer j.destroy();
+    try meet(j);
+    try go(s, j, 50000);
+    // It becomes earlier on the way, and what comes out of that is a small gap.
+    try s.removeModule(limiter.id);
+    try go(s, j, 200000);
+    try wait(j);
+    try good(j);
+    const x = try named(j, &.{ "Live.wav", "Live Drums.wav" });
+    defer for (x) |y| y.release();
+    for (x) |y| {
+        const want = try mixed(&.{ a[0 .. 2 * bar], b[0 .. 2 * bar] }, &.{ 0.5, 0.5 });
+        defer alloc.free(want);
+        try same(want[0..49000], y.frames[0..49000], 0.00001);
+        try same(want[52000..], y.frames[52000..], 0.00001);
+    }
+}
 test "a performance ends after its bars, or with what sounds after the song has stopped" {
     var r = try Rig.init(try quiet());
     defer r.deinit();
@@ -805,7 +999,7 @@ test "sounds stay in their place if the rack changes while they are taken along"
     s.launch(.{ .strip = first, .scene = 0 });
     s.engine.playing.store(false, .release);
     var rings: [2][3 * bar]Pair = undefined;
-    var taps = [_]Outlet.Tap{ .{ .channel = null, .ring = &rings[0] }, .{ .channel = s.strips.items[first].channel, .ring = &rings[1] } };
+    var taps = [_]Outlet.Tap{ .{ .module = null, .ring = &rings[0] }, .{ .module = s.strips.items[first].channel, .ring = &rings[1] } };
     var o = Outlet{ .taps = &taps };
     s.engine.attach(&o);
     o.begin();
@@ -841,7 +1035,7 @@ test "a ring that was full for a while has silence there, and goes on in time" {
     s.launch(.{ .strip = first, .scene = 0 });
     s.engine.playing.store(true, .release);
     var ring: [4000]Pair = undefined;
-    var taps = [_]Outlet.Tap{.{ .channel = null, .ring = &ring }};
+    var taps = [_]Outlet.Tap{.{ .module = null, .ring = &ring }};
     var o = Outlet{ .taps = &taps };
     s.engine.attach(&o);
     o.begin();

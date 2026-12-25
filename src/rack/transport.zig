@@ -5,6 +5,7 @@ const std = @import("std");
 const sig = @import("signal.zig");
 const Engine = @import("engine.zig");
 const Follower = @import("sync.zig");
+const Tempo = @import("tempo.zig");
 const Transport = @This();
 const step = Follower.step;
 const bar = @import("track.zig").bar;
@@ -33,9 +34,12 @@ late: bool = false,
 /// The last block has ended where the timeline leaps: at the end of its loop, which
 /// was here, or where somebody wants to go elsewhere.
 due: struct { end: u32 = 0, hop: bool = false } = .{},
+/// Ticks for each frame of the last block, if the song has played.
+was: f64 = 0,
 
 /// Once for every buffer: listens to the leader. Tells whether the song plays.
 pub fn begin(x: *Transport, e: *Engine) bool {
+    if (e.steps.waiting()) e.steps.release(e.steps.take());
     if (e.time != null and e.follow.load(.acquire)) {
         const t = e.time.?;
         if (x.follower == null) x.follower = .init(t.frame * e.rate, e.speed());
@@ -66,9 +70,10 @@ fn moment(_: *const Transport, e: *const Engine, frame: usize) f64 {
 /// Says how the song goes on in the next block, which ends early if something
 /// changes in it.
 pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing: bool) void {
-    ctx.tempo = fl(e.tempo.load(.monotonic));
-    ctx.increment = ctx.tempo * 960 / (60 * e.rate);
+    ctx.course = .{ .base = Tempo.clean(e.tempo.load(.monotonic)), .steps = if (e.steps.now) |m| m.steps else &.{} };
+    x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else fl(@max(0, e.start.load(.monotonic))));
     if (x.follower) |*f| {
+        ctx.course = null;
         ctx.tempo = f.calm;
         ctx.increment = step * e.time.?.frame / f.slow.long;
     }
@@ -87,6 +92,7 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing:
     ctx.round = null;
     ctx.writes = e.writing.load(.acquire);
     if (ctx.playing) x.wind(e, ctx);
+    x.was = if (ctx.playing) ctx.increment else 0;
     ctx.shift = e.shift;
     e.click.left.store(if (x.count) |c| @intFromFloat(@ceil(c.left)) else 0, .monotonic);
     if (x.sent and (!ctx.playing or ctx.jump)) {
@@ -95,6 +101,11 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing:
         x.cue = null;
     }
     x.tell(e, ctx, done);
+}
+/// Goes at the tempo of a place on the timeline.
+fn pace(_: *const Transport, e: *const Engine, ctx: *sig.Context, place: f64) void {
+    ctx.tempo = ctx.course.?.at(place);
+    ctx.increment = ctx.tempo * Tempo.unit / e.rate;
 }
 /// While bars are counted: the place on the timeline where the song would be if it had
 /// begun with them. That can be before all of it.
@@ -109,18 +120,37 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
     const loop: Engine.Loop = @bitCast(e.loop.load(.monotonic));
     const due = x.due;
     x.due = .{};
+    // Where another part of the timeline has begun, if one has.
+    var edge: ?f64 = null;
     if (!ctx.jump) {
         const hop = if (due.hop) e.hop.swap(-1, .acq_rel) else -1;
         if (hop >= 0) {
             e.shift = @as(i64, @intFromFloat(@floor(ctx.position + epsilon))) - hop;
             ctx.leap = true;
+            edge = @floor(ctx.position + epsilon);
         } else if (loop.on() and due.end == loop.to) {
+            edge = fl(e.shift + loop.to);
             e.shift += loop.to - loop.from;
             ctx.leap = true;
         }
     }
+    if (ctx.course) |c| {
+        x.pace(e, ctx, ctx.position - fl(e.shift));
+        if (edge == null) if (c.before(ctx.position - fl(e.shift))) |at| {
+            edge = fl(at + e.shift);
+        };
+        // The new tempo has begun a little before this frame.
+        if (edge) |at| if (!ctx.jump and x.was > 0 and x.was != ctx.increment and ctx.position > at and ctx.position - at < x.was) {
+            e.position = at + (ctx.position - at) / x.was * ctx.increment;
+            ctx.position = e.position;
+        };
+    }
     const here = ctx.position - fl(e.shift);
     var end = fl(ctx.frames);
+    // Each block has a single tempo.
+    if (ctx.course) |c| if (c.after(here)) |at| {
+        end = @min(end, @ceil((fl(at) - here) / ctx.increment - epsilon));
+    };
     // Recording begins and ends with the first frame of a block.
     const punch: Engine.Loop = @bitCast(e.punch.load(.monotonic));
     if (punch.on()) {

@@ -19,10 +19,10 @@ const Exports = @This();
 /// The choices, as they stand below each other.
 const columns = [_][3]?Id{
     .{ .what, .from, .to },
-    .{ .bars, .tail, .files },
+    .{ .bars, .tail, .level },
+    .{ .files, .stems, .tags },
     .{ .format, .bits, .rate },
-    .{ .level, .dither, .tags },
-    .{ .fade_in, .fade_out, null },
+    .{ .dither, .fade_in, .fade_out },
 };
 const top = 33;
 const step = 104;

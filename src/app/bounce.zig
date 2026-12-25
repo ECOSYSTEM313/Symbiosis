@@ -14,8 +14,11 @@ const Outlet = @import("../rack/outlet.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const Label = @import("../rack/label.zig");
+const Tempo = @import("../rack/tempo.zig");
 const Session = @import("session.zig");
 const Project = @import("project.zig");
+const Apart = @import("apart.zig");
+const Chain = @import("chain.zig");
 const Writer = @import("writer.zig");
 pub const Options = @import("options.zig");
 const Timeline = Session.Timeline;
@@ -44,10 +47,12 @@ pub const Place = struct {
     /// The length of every part, whatever the project says.
     bars: ?u32 = null,
 };
-/// One file: the master, or a track by itself.
+/// One file: the master, or a part of the song by itself.
 const Stream = struct {
     name: []const u8,
     stem: bool,
+    /// What is in it, all together.
+    taps: []Outlet.Tap,
     file: ?std.Io.File = null,
     path: []const u8 = "",
     frames: u64 = 0,
@@ -203,9 +208,11 @@ fn lasts(s: *const Session, all: bool, from: i64, to: i64) ?i64 {
 }
 /// How many seconds the parts take, without what follows the last bar.
 pub fn long(s: *const Session, parts: []const Part) f64 {
-    var ticks: i64 = 0;
-    for (parts) |p| ticks += p.ticks;
-    return @as(f64, @floatFromInt(ticks)) / 960 * 60 / s.engine.speed();
+    var ticks: f64 = 0;
+    for (parts) |p| ticks += @floatFromInt(p.ticks);
+    // Only the timeline changes its tempo, and only if no other device does that.
+    if (parts.len > 0 and s.engine.measured.load(.monotonic) == 0) if (parts[0].from) |from| return s.engine.course().seconds(@floatFromInt(from), @as(f64, @floatFromInt(from)) + ticks);
+    return ticks / Tempo.unit / s.engine.speed();
 }
 
 /// Main thread. The files get their names from the project as it is now.
@@ -228,6 +235,8 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
         c.time.loop.on = false;
         Timeline.begin(c, j.parts[0].from orelse 0);
         if (along(s)) c.backAll();
+        // The grid has the tempo that it is heard at just now.
+        if (j.parts[0].from == null) Project.steady(c, s.engine.speed());
     }
     if (what == .clip) {
         from.stopAll();
@@ -237,25 +246,26 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
         for (from.strips.items, 0..) |*x, i| if (way >> @intCast(i) & 1 != 0) for ([_]usize{ 2, 4 }) |k| x.channel.set(k, 0);
     }
     const master = j.how.files() != .stems;
-    var tracks: [Session.max_strips]usize = undefined;
-    var apart: usize = 0;
-    // A track that goes through another one is in the file of that.
-    if (j.several) for (0..from.strips.items.len) |i| if (!from.within(i)) {
-        tracks[apart] = i;
-        apart += 1;
-    };
-    const count = @intFromBool(master) + apart;
-    const streams = try a.alloc(Stream, count);
+    const stems = if (j.several) try j.apart(s, from) else &.{};
+    const streams = try a.alloc(Stream, @intFromBool(master) + stems.len);
+    var count: usize = @intFromBool(master);
+    for (stems) |*x| count += x.from.items.len;
     const taps = try a.alloc(Outlet.Tap, count);
     // A disk may take a moment.
     const each = if (what == .live) 4 * @as(usize, @intFromFloat(from.engine.rate)) else 1 << 15;
     j.rings = try alloc.alloc(Pair, count * each);
     errdefer alloc.free(j.rings);
     @memset(j.rings, sig.both(0));
-    for (streams, taps, 0..) |*x, *t, k| {
-        const i: ?usize = if (!master) tracks[k] else if (k > 0) tracks[k - 1] else null;
-        x.* = .{ .name = if (i) |n| try j.stemName(s, n) else j.place.name, .stem = i != null };
-        t.* = .{ .channel = if (i) |n| from.strips.items[n].channel else null, .ring = j.rings[k * each ..][0..each] };
+    for (taps, 0..) |*t, k| t.* = .{ .module = null, .ring = j.rings[k * each ..][0..each] };
+    if (master) streams[0] = .{ .name = j.place.name, .stem = false, .taps = taps[0..1] };
+    var at: usize = @intFromBool(master);
+    for (streams[at..], stems) |*x, *y| {
+        x.* = .{ .name = y.name, .stem = true, .taps = taps[at..][0..y.from.items.len] };
+        for (x.taps, y.from.items) |*t, z| {
+            t.module = z.module;
+            t.output = z.output;
+        }
+        at += x.taps.len;
     }
     j.streams = streams;
     j.outlet = .{ .taps = taps, .bar = what == .live, .ticks = if (what == .live and j.how.get(.bars) > 0) @floatFromInt(j.how.get(.bars) * Track.bar) else null };
@@ -267,7 +277,7 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
         try j.warm(c);
     }
     // Nothing can fail from here on.
-    for (taps) |*t| if (t.channel) |m| {
+    for (taps) |*t| if (t.module) |m| {
         m.refs += 1;
     };
     return j;
@@ -276,11 +286,82 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
 pub fn destroy(j: *Bounce) void {
     j.wish.store(.now, .monotonic);
     if (j.thread) |t| t.join();
-    for (j.outlet.taps) |*t| if (t.channel) |m| m.release();
+    for (j.outlet.taps) |*t| if (t.module) |m| m.release();
     if (j.copy) |c| c.destroy();
     j.alloc.free(j.rings);
     j.arena.deinit();
     j.alloc.destroy(j);
+}
+/// A sound of the rack.
+const Source = struct { module: *Module, output: u8 = 0 };
+/// A file besides the master, and what is in it.
+const Stem = struct { name: []const u8, from: std.ArrayList(Source) = .empty };
+/// All of them, in the order of the tracks. No sound of a track is in two. `s` is the
+/// song, and `from` is what plays.
+fn apart(j: *Bounce, s: *const Session, from: *const Session) ![]Stem {
+    const a = j.arena.allocator();
+    var all: std.ArrayList(Stem) = .empty;
+    const many = from.strips.items.len;
+    switch (j.how.stems()) {
+        // A track that goes through another one is in the file of that.
+        .groups => for (0..many) |i| if (!from.within(i)) {
+            try all.append(a, .{ .name = try j.stemName(s, i) });
+            try all.items[all.items.len - 1].from.append(a, .{ .module = from.strips.items[i].channel });
+        },
+        .tracks => for (0..many) |i| {
+            var x = Stem{ .name = try j.stemName(s, i) };
+            try single(a, from, i, &x.from);
+            if (x.from.items.len > 0) try all.append(a, x);
+        },
+        .roles => {
+            var files = std.EnumArray(Session.Stem, std.ArrayList(Source)).initFill(.empty);
+            var done: Chain.Bits = 0;
+            for (0..many) |i| if (!from.within(i)) {
+                const role = from.strips.items[i].stem;
+                // As a whole, unless only its tracks say what they are.
+                if (role != null or for (0..many) |k| {
+                    if (k != i and from.strips.items[k].stem != null and from.path(k) & Session.bit(i) != 0) break false;
+                } else true) {
+                    try files.getPtr(role orelse .rest).append(a, .{ .module = from.strips.items[i].channel });
+                    continue;
+                }
+                for (0..many) |k| if (from.path(k) & Session.bit(i) != 0 and done & Session.bit(k) == 0) {
+                    done |= Session.bit(k);
+                    try single(a, from, k, files.getPtr(from.strips.items[k].stem orelse .rest));
+                };
+            };
+            for (Apart.order) |role| if (files.get(role).items.len > 0) {
+                const name = try std.fmt.allocPrint(a, "{s} {s}", .{ cut(j.place.name, 100), Apart.names.get(role) });
+                try all.append(a, .{ .name = try clean(a, name, 160), .from = files.get(role) });
+            };
+        },
+    }
+    return all.items;
+}
+/// What a track has besides others that go through it: all of its sound, or what
+/// comes in there from its own clips.
+fn single(a: std.mem.Allocator, s: *const Session, i: usize, to: *std.ArrayList(Source)) !void {
+    const x = &s.strips.items[i];
+    if (for (0..s.strips.items.len) |k| {
+        if (k != i and s.leads(k) & Session.bit(i) != 0) break false;
+    } else true) return if (!s.stifled(i)) to.append(a, .{ .module = x.channel });
+    if (x.channel.get(2) + x.channel.get(4) > 0 or s.stifled(i)) return;
+    const first = s.head(i).id;
+    for (s.patch.cables.items) |c| if (c.to == first and c.input == 0) {
+        if (!try foreign(a, s, c.from, c.output)) try to.append(a, .{ .module = s.patch.find(c.from).?, .output = c.output });
+    };
+}
+/// The sound of a track is in what comes out here.
+fn foreign(a: std.mem.Allocator, s: *const Session, module: u32, output: u8) !bool {
+    var seen: std.array_hash_map.Auto(u32, void) = .empty;
+    try seen.put(a, module, {});
+    var k: usize = 0;
+    while (k < seen.count()) : (k += 1) {
+        const id = seen.keys()[k];
+        for (s.strips.items) |*x| if (x.channel.id == id) return k > 0 or output == 0;
+        for (s.patch.cables.items) |c| if (c.to == id and Chain.carries(s.patch.find(id).?, c.input)) try seen.put(a, c.from, {});
+    }
+    return false;
 }
 /// The song, the number of the track and what it is called, and its clip if only
 /// one plays and has a name of its own.
@@ -455,8 +536,12 @@ fn clear(j: *Bounce, why: anyerror) void {
 
 /// The frame of the song at which so many ticks have passed.
 fn frameOf(j: *const Bounce, ticks: i64) u64 {
-    const tempo: f64 = @floatFromInt(j.engine.tempo.load(.monotonic));
-    return @intFromFloat(@as(f64, @floatFromInt(ticks)) / 16 / tempo * j.engine.rate);
+    const from = j.begins();
+    return @intFromFloat(j.engine.course().seconds(from, from + @as(f64, @floatFromInt(ticks))) * j.engine.rate + 0.0001);
+}
+/// The place on the timeline that all of it begins with.
+fn begins(j: *const Bounce) f64 {
+    return (if (j.copy == null) j.engine.place() else null) orelse @floatFromInt(j.engine.start.load(.monotonic));
 }
 /// Frames after the song. Till it is quiet, that is only a guess.
 fn tail(j: *const Bounce) u64 {
@@ -552,15 +637,22 @@ fn play(j: *Bounce, n: usize) !void {
 }
 /// Moves what has come in to the files, as soon as there is enough of it.
 fn drain(j: *Bounce, least: usize) !void {
-    for (j.outlet.taps, j.streams) |*t, *x| {
-        if (t.given.load(.acquire) - x.frames < least) continue;
+    for (j.streams) |*x| {
+        var ready: u64 = never;
+        for (x.taps) |*t| ready = @min(ready, t.given.load(.acquire));
+        if (ready - x.frames < least) continue;
         while (true) {
-            const some = t.next();
+            // As much as all of them have in one piece.
+            var some = x.taps[0].next();
+            for (x.taps[1..]) |*t| some.len = @min(some.len, t.next().len);
             if (some.len == 0) break;
+            for (x.taps[1..]) |*t| for (some, t.next()[0..some.len]) |*v, w| {
+                v.* += w;
+            };
             j.measure(x, some);
             try x.file.?.writePositionalAll(j.io, std.mem.sliceAsBytes(some), front + 8 * x.frames);
             x.frames += some.len;
-            t.drop(some.len);
+            for (x.taps) |*t| t.drop(some.len);
         }
         if (j.copy == null) try j.head(x);
     }
@@ -684,7 +776,7 @@ fn convert(j: *Bounce, x: *const Stream, total: u64, gain: f32, i: usize) !void 
     const end = if (j.place.end.len > 0) j.place.end else format.extension();
     const rate: u32 = @intFromFloat(j.engine.rate);
     var marks: std.ArrayList(Writer.Mark) = .empty;
-    const spec = Writer.Spec{ .format = format, .bits = j.how.bits(), .rate = rate, .frames = total, .dither = j.how.get(.dither) == 1, .tags = if (j.how.get(.tags) == 1) .{ .title = x.name, .tempo = j.engine.speed(), .beats = @as(f64, @floatFromInt(total)) / j.engine.rate * j.engine.speed() / 60, .loop = j.how.loops(), .marks = try j.places(&marks, total) } else null };
+    const spec = Writer.Spec{ .format = format, .bits = j.how.bits(), .rate = rate, .frames = total, .dither = j.how.get(.dither) == 1, .tags = if (j.how.get(.tags) == 1) .{ .title = x.name, .tempo = j.engine.speed(), .beats = (j.engine.course().later(j.begins(), @as(f64, @floatFromInt(total)) / j.engine.rate) - j.begins()) / 960, .loop = j.how.loops(), .marks = try j.places(&marks, total) } else null };
     const path = try j.join(j.folder, x.name, 1, ".writing", end);
     const w = try Writer.create(j.io, j.alloc, path, spec);
     {

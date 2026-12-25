@@ -261,6 +261,7 @@ test {
     _ = @import("app/session_tests.zig");
     _ = @import("app/groups_tests.zig");
     _ = @import("app/timeline_tests.zig");
+    _ = @import("app/pins_tests.zig");
     _ = @import("app/trail_tests.zig");
     _ = @import("app/recorder_tests.zig");
     _ = @import("app/takes_tests.zig");
@@ -270,6 +271,9 @@ test {
     _ = @import("app/hands_tests.zig");
     _ = @import("rack/exchange.zig");
     _ = @import("rack/score.zig");
+    _ = @import("rack/tempo.zig");
+    _ = @import("rack/pins.zig");
+    _ = @import("rack/pins_tests.zig");
     _ = @import("rack/diary.zig");
     _ = @import("rack/click.zig");
     _ = @import("rack/click_tests.zig");
@@ -286,6 +290,7 @@ test {
     _ = @import("rack/moog_tests.zig");
     _ = @import("rack/late_tests.zig");
     _ = @import("rack/timeline_tests.zig");
+    _ = @import("rack/tempo_tests.zig");
     _ = @import("rack/trail_tests.zig");
     _ = @import("rack/ride_tests.zig");
     _ = @import("rack/curves.zig");

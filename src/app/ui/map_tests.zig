@@ -310,7 +310,7 @@ test "every command can be given from a device" {
     _ = try d.link(.tempo, .{ 0xb0, 1 }, null);
     for ([_]u7{ 0, 64, 127 }, [_]u32{ 60, 124, 187 }) |v, bpm| {
         d.say(Desk.knobs, &.{ 0xb0, 1, v });
-        try equal(bpm, e.tempo.load(.monotonic));
+        try equal(@as(f32, @floatFromInt(bpm)), e.tempo.load(.monotonic));
     }
     // A key goes to the next choice, and round.
     const modes = Module.describe(.echo).params;
@@ -396,7 +396,7 @@ test "links go with what they turn, are taken back and come back from a file" {
     try expect(fx.off.load(.monotonic) != off);
     // A track that has moved keeps its clips on the same keys.
     try s.newClip(.{ .strip = 1, .scene = 7 });
-    s.moveStrip(1, 0);
+    try equal(0, try Session.Groups.move(s, 1, .{ .before = 0 }));
     d.say(Desk.knobs, &.{ 0xb9, 4, 127 });
     try equal(7, s.strips.items[0].launched.?);
 }

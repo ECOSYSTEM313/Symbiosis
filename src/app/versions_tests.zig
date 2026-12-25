@@ -778,7 +778,7 @@ test "every change counts, and so does what is taken back" {
     try expect(!try h.undo(s) and !try h.redo(s));
     try equal(first, h.count);
     for (0..3) |i| {
-        s.engine.tempo.store(100 + @as(u32, @intCast(i)), .monotonic);
+        s.engine.tempo.store(@floatFromInt(100 + i), .monotonic);
         try h.mark(s);
     }
     try equal(first + 3, h.count);

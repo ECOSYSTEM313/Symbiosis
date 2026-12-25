@@ -42,6 +42,8 @@ pub const Desk = struct {
     // Audio thread. Some units ask from threads of their own.
     beat: Atomic(f64) = .init(0),
     tempo: Atomic(f64) = .init(120),
+    /// How long the song has been going by then.
+    second: Atomic(f64) = .init(0),
     playing: Atomic(bool) = .init(false),
     /// The song started, stopped or moved since the last block.
     changed: Atomic(bool) = .init(false),

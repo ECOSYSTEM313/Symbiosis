@@ -7,6 +7,7 @@ const Track = @import("../rack/track.zig");
 const Session = @import("session.zig");
 const Project = @import("project.zig");
 const Compare = @import("compare.zig");
+const Tempo = @import("../rack/tempo.zig");
 const Timeline = Session.Timeline;
 const Chronicle = Session.Chronicle;
 const Hands = Session.Hands;
@@ -146,6 +147,15 @@ pub fn whole(s: *const Session) !void {
     for (s.time.benches.items) |*b| try expect(Timeline.find(s, b.id) != null);
     for (s.time.marks.items, 0..) |*m, i| try expect(m.at >= 0 and (i == 0 or m.at > s.time.marks.items[i - 1].at));
     try expect(s.time.loop.from >= 0 and s.time.loop.to - s.time.loop.from >= Timeline.shortest and s.time.loop.to <= Timeline.longest);
+    for (0..s.time.tempos.items.len + 1) |n| {
+        const bpm = Timeline.tempoOf(s, n);
+        try expect(bpm >= Session.slowest and bpm <= Session.fastest);
+        if (n == 0) continue;
+        const at = s.time.tempos.items[n - 1].at;
+        try expect(at > (if (n > 1) s.time.tempos.items[n - 2].at else 0) and at <= Timeline.longest);
+    }
+    // Playback knows of all of them.
+    try std.testing.expectEqualSlices(Tempo.Step, s.time.tempos.items, s.engine.course().steps);
 }
 
 test "no block lies on another one, wherever it is put" {
@@ -558,6 +568,122 @@ test "a file that says something impossible about the timeline is refused" {
     try whole(t);
     try expect(t.time.start == 0 and t.time.marks.items.len == 2);
 }
+test "the song gets another tempo from a place on, which can be moved, turned and taken away" {
+    var b = try Band.init();
+    defer b.deinit();
+    const s = b.s;
+    try equal(1, try Timeline.addTempo(s, 4 * bar, 90));
+    try equal(1, try Timeline.addTempo(s, 2 * bar, 174.256));
+    try equal(3, try Timeline.addTempo(s, 5 * bar, 1000));
+    // Where one is already, that one gets it, and at the beginning there is always one.
+    try equal(2, try Timeline.addTempo(s, 4 * bar, 91));
+    try equal(0, try Timeline.addTempo(s, 0, 100));
+    try equal(0, try Timeline.addTempo(s, -5, 101));
+    const all = struct {
+        fn f(x: *const Session, want: []const [2]f64) !void {
+            try whole(x);
+            try equal(want.len, x.time.tempos.items.len);
+            for (want, x.time.tempos.items, 1..) |w, t, n| try equal(w, [2]f64{ @floatFromInt(t.at), Timeline.tempoOf(x, n) });
+        }
+    }.f;
+    try all(s, &.{ .{ 2 * bar, 174.26 }, .{ 4 * bar, 91 }, .{ 5 * bar, Session.fastest } });
+    try equal(101, Timeline.tempoOf(s, 0));
+    for ([_]i64{ 0, 2 * bar - 1, 2 * bar, 5 * bar, 99 * bar }, [_]usize{ 0, 0, 1, 3, 3 }) |tick, n| try equal(n, Timeline.tempoAt(s, tick));
+    // It stays between its neighbors.
+    Timeline.moveTempo(s, 2, 9 * bar);
+    Timeline.moveTempo(s, 1, -bar);
+    try all(s, &.{ .{ Timeline.shortest, 174.26 }, .{ 5 * bar - Timeline.shortest, 91 }, .{ 5 * bar, Session.fastest } });
+    // Each step can be taken back, and playback hears of that.
+    try s.history.mark(s);
+    Timeline.dropTempo(s, 2);
+    Timeline.setTempo(s, 1, 60.5);
+    try s.history.mark(s);
+    try all(s, &.{ .{ Timeline.shortest, 60.5 }, .{ 5 * bar, Session.fastest } });
+    try expect(try s.history.undo(s));
+    try all(s, &.{ .{ Timeline.shortest, 174.26 }, .{ 5 * bar - Timeline.shortest, 91 }, .{ 5 * bar, Session.fastest } });
+    try expect(try s.history.redo(s));
+    try all(s, &.{ .{ Timeline.shortest, 60.5 }, .{ 5 * bar, Session.fastest } });
+    // Nothing happens with those that are not there.
+    for ([_]usize{ 0, 3, 99 }) |n| {
+        Timeline.dropTempo(s, n);
+        Timeline.moveTempo(s, n, bar);
+    }
+    for ([_]usize{ 3, 99 }) |n| Timeline.setTempo(s, n, 60);
+    try all(s, &.{ .{ Timeline.shortest, 60.5 }, .{ 5 * bar, Session.fastest } });
+    // The one that somebody turns or taps is that where the song would begin.
+    Timeline.begin(s, 6 * bar);
+    try equal(2, Timeline.tempoHere(s));
+    // There is room for many of them, but not for any number.
+    while (s.time.tempos.items.len < Tempo.most) _ = try Timeline.addTempo(s, Timeline.longest - @as(i64, @intCast(s.time.tempos.items.len)) * bar, 70);
+    try failure(error.TooManyTempos, Timeline.addTempo(s, 7 * bar, 70));
+    _ = try Timeline.addTempo(s, 5 * bar, 70);
+    try whole(s);
+}
+test "tempos are in the file of the song, which stays one for older programs without them" {
+    var b = try Band.init();
+    defer b.deinit();
+    const s = b.s;
+    const plain = try Project.write(alloc, s);
+    defer alloc.free(plain);
+    // An older program wants a number without a point.
+    try expect(std.mem.startsWith(u8, plain, "{\"symbiosis\":5,\"tempo\":120,"));
+    Timeline.setTempo(s, 0, 98.55);
+    const odd = try Project.write(alloc, s);
+    defer alloc.free(odd);
+    try expect(std.mem.startsWith(u8, odd, "{\"symbiosis\":9,\"tempo\":98.55,"));
+    Timeline.setTempo(s, 0, 99);
+    _ = try Timeline.addTempo(s, 4 * bar, 140.1);
+    _ = try Timeline.addTempo(s, 6 * bar + 7, 60);
+    const written = try Project.write(alloc, s);
+    defer alloc.free(written);
+    const turns = "\"tempos\":[{\"at\":15360,\"bpm\":140.1},{\"at\":23047,\"bpm\":60}]";
+    const at = std.mem.find(u8, written, turns) orelse return error.TestExpectedEqual;
+    for ([_][]const u8{ odd, written }) |x| {
+        const t = try Project.read(alloc, 48000, x);
+        defer t.destroy();
+        try whole(t);
+        const again = try Project.write(alloc, t);
+        defer alloc.free(again);
+        try text(x, again);
+    }
+    const now = try Project.essence(alloc, s);
+    Timeline.setTempo(s, 2, 60.01);
+    try expect(now != try Project.essence(alloc, s));
+    // What makes no sense there becomes something that does.
+    const wild = try std.mem.concat(alloc, u8, &.{ written[0..at], "\"tempos\":[{\"at\":-5,\"bpm\":70},{\"at\":7680,\"bpm\":1e30},{\"at\":960,\"bpm\":-3},{\"at\":7680,\"bpm\":80},{\"at\":999999999999,\"bpm\":80}]", written[at + turns.len ..] });
+    defer alloc.free(wild);
+    const t = try Project.read(alloc, 48000, wild);
+    defer t.destroy();
+    try whole(t);
+}
+test "a copy for an export follows the tempos of the timeline, and a clip of the grid has the one of now" {
+    var b = try Band.init();
+    defer b.deinit();
+    const s = b.s;
+    _ = try Timeline.addScene(s, 0, 0);
+    _ = try Timeline.addScene(s, 2, bar);
+    _ = try Timeline.addTempo(s, bar + 500, 61);
+    _ = try Timeline.addTempo(s, 2 * bar, 188.5);
+    const Bounce = @import("bounce.zig");
+    const seconds = (@as(f64, bar + 500) / 120 + @as(f64, bar - 500) / 61 + @as(f64, bar) / 188.5) / 16;
+    try std.testing.expectApproxEqAbs(seconds, Bounce.long(s, &.{.{ .from = 0, .ticks = 3 * bar }}), 0.000001);
+    try std.testing.expectApproxEqAbs(@as(f64, bar) / 120 / 16, Bounce.long(s, &.{.{ .scene = 0, .ticks = bar }}), 0.000001);
+    Timeline.begin(s, 2 * bar);
+    try std.testing.expectApproxEqAbs(@as(f64, bar) / 188.5 / 16, Bounce.long(s, &.{.{ .scene = 0, .ticks = bar }}), 0.000001);
+    Timeline.begin(s, 0);
+    const copy = try Project.fork(alloc, s, 48000);
+    var other = Band{ .s = copy };
+    defer other.deinit();
+    copy.engine.sending.store(true, .release);
+    try whole(copy);
+    const frames: usize = @intFromFloat(seconds * 48000);
+    try b.play(frames);
+    try other.play(frames);
+    try std.testing.expectApproxEqAbs(3 * bar, s.engine.place().?, 0.07);
+    try expect(b.heard.items.len > 50);
+    try std.testing.expectEqualSlices(Heard, b.heard.items, other.heard.items);
+    for (b.sound.items, other.sound.items) |x, y| try equal(x, y);
+}
 test "the metronome comes along with the song, but is no change of it" {
     var b = try Band.init();
     defer b.deinit();
@@ -804,7 +930,7 @@ test "clips change, tracks go, and Undo works while a performance is written" {
     try s.removeStrip(1);
     try s.history.mark(s);
     try b.play(per * bar);
-    s.moveStrip(0, 1);
+    try equal(1, try Session.Groups.move(s, 0, .{ .before = 2 }));
     try b.play(per * bar);
     try expect(try s.history.undo(s) and try s.history.undo(s) and try s.history.undo(s) and try s.history.undo(s));
     try b.play(4800);
@@ -1068,7 +1194,15 @@ test "a comparison says what is different on the timeline" {
     try says(a, two, same, Compare.nothing, &.{});
     _ = try Timeline.mark(s, bar, .{});
     Timeline.toggleLoop(s);
-    try says(a, two, try Project.sketch(a, s), "Marks", &.{ "The loop of the timeline", "Marks: 0 → 1" });
+    const marked = try Project.sketch(a, s);
+    try says(a, two, marked, "Marks", &.{ "The loop of the timeline", "Marks: 0 → 1" });
+    _ = try Timeline.addTempo(s, 4 * bar, 90.5);
+    _ = try Timeline.addTempo(s, 5 * bar, 91);
+    const fast = try Project.sketch(a, s);
+    try says(a, marked, fast, "Tempo changes", &.{ "From bar 5 on, the tempo is 90.5", "From bar 6 on, the tempo is 91" });
+    Timeline.setTempo(s, 1, 92);
+    Timeline.dropTempo(s, 2);
+    try says(a, fast, try Project.sketch(a, s), "Tempo changes", &.{ "From bar 5 on, the tempo is 92, and not 90.5", "At bar 6, the tempo does not change any more" });
 }
 
 test "whatever somebody does on the timeline, and takes back, all of it stays whole" {
@@ -1147,7 +1281,7 @@ pub fn deed(b: *Band, r: std.Random, scrap: *?*Timeline.Scrap) !void {
         break :blk if (line.len > 0) line[r.uintLessThan(usize, line.len)].id else null;
     };
     const spot = Session.Spot{ .strip = r.uintLessThan(usize, n), .scene = r.uintLessThan(usize, 4) };
-    switch (r.uintLessThan(u32, 34)) {
+    switch (r.uintLessThan(u32, 37)) {
         0, 1, 2 => if (s.at(spot)) |c| {
             _ = try Timeline.add(s, if (r.boolean()) spot.strip else r.uintLessThan(usize, n), tick, c, if (r.boolean()) null else r.intRangeLessThan(i64, 1, 6 * bar));
         },
@@ -1185,7 +1319,7 @@ pub fn deed(b: *Band, r: std.Random, scrap: *?*Timeline.Scrap) !void {
         29 => switch (r.uintLessThan(u32, 4)) {
             0 => _ = try s.addTrack(if (r.boolean()) .midi else .audio),
             1 => try s.removeStrip(spot.strip),
-            2 => s.moveStrip(spot.strip, r.uintLessThan(usize, n)),
+            2 => if (Session.Groups.move(s, spot.strip, .{ .before = r.uintAtMost(usize, n) })) |_| {} else |e| try expect(e == error.Nested),
             else => try Project.copyTrack(alloc, s, spot.strip),
         },
         30 => _ = Timeline.mark(s, @max(0, tick), .{}) catch |e| if (e != error.TooManyMarks) return e,
@@ -1198,6 +1332,9 @@ pub fn deed(b: *Band, r: std.Random, scrap: *?*Timeline.Scrap) !void {
             if (r.boolean()) Timeline.toggleLoop(s);
             if (r.uintLessThan(u32, 4) == 0) Timeline.togglePunch(s);
         },
+        33 => _ = Timeline.addTempo(s, tick, 20 + 300 * r.float(f64)) catch |e| if (e != error.TooManyTempos) return e,
+        34 => Timeline.moveTempo(s, r.uintAtMost(usize, s.time.tempos.items.len), tick),
+        35 => if (r.boolean()) Timeline.dropTempo(s, r.uintLessThan(usize, 5)) else Timeline.setTempo(s, r.uintLessThan(usize, 5), 20 + 300 * r.float(f64)),
         else => Timeline.go(s, tick),
     }
 }

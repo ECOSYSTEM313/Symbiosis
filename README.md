@@ -10,6 +10,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments.
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
+- **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which takes a sound apart into its voice. Stem Separation for Remixing. 
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **33 audio effects**, return tracks, and sixteen pads for fifteen drum synths and your own samples
@@ -52,7 +53,7 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 - Double-click an empty place for a new clip. Drag a clip to move it, and hold **Option** to copy it.
 - The arrows walk through the grid. Double-click the head of a track to see its modules in the rack.
 - In the mixer, the number switches a track off, **S** plays it alone, **A** to **D** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer. **READ** is about [automation](#automation).
-- There are up to 16 tracks, returns included, with 16 clips each.
+- There are up to 48 tracks, groups and returns included, with 16 clips each.
 
 ### The metronome
 
@@ -78,6 +79,7 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **⌥⌘A**, **⌃⌘A** | Takes the open audio clip [apart](#taking-a-sound-apart) into voice, drums, bass and rest, or only into voice and rest |
 | **⌘X**, **⌘C**, **⌘V** | Clips, notes in the piano roll, and lanes in the automation |
 | **⌘D**, **⌘R**, **Delete** | Duplicate, rename or delete what you touched last: a clip, a track, a device or notes |
+| **⌘G**, **⇧⌘G**, **G** | The chosen tracks go into a [group](#groups). They leave it. The group folds and opens |
 | **⌘T**, **⇧⌘T**, **⌥⌘T**, **⇧⌘M** | A new audio track, MIDI track, return or clip |
 | **⌘F** | Search the browser |
 | **⌘J**, **⇧⌘B** | The open row of the grid goes onto the timeline. All tracks go back to it. [More keys](#keys-on-the-timeline) are only for the timeline |
@@ -141,6 +143,30 @@ Click **● REC** while the timeline is in front. If the song stands still, it b
 | **Z**, **X**, **W** | Look closer at the marked part, go back, and see the whole song. **+** and **-** zoom |
 | **Home**, **End** | The beginning and the end of the song |
 | **F**, **B**, **⌥⌘R** | The picture follows the song. All tracks go back to the timeline. **WRITE** |
+
+## Groups
+
+The tracks of a group go through it. So one fader, one mute and the same effects are enough for all of them.
+
+![Two groups on the timeline. The upper one is folded. The lower one is open, with its two tracks below it and its effects in the lower part](src/app/assets/groups.png)
+
+To make one, click the head of a track, click another head with **Shift**, and press **⌘G**. These two and all between them go into the group. On the timeline you can also mark a part, and its tracks go into the group. **+ GROUP** makes an empty one.
+
+| With the mouse | |
+| --- | --- |
+| Click the triangle in its head | The group folds, and its tracks hide. Once more, and they are back. With **Option**, all groups do the same |
+| Drag a track by its head | It goes into the group between the tracks there, or over the middle of a folded group. It leaves the group in the same way |
+| Drag the head of the group | Its tracks come along |
+| **▶** and **■** of the group in the grid | They launch and stop the clips of all its tracks. In its places, every clip has a mark |
+| Drag a bar at the top of its line on the timeline | The clips of all its tracks move. What you mark on this line is marked on all of them |
+
+- **⇧⌘G** takes the chosen tracks out of their group. For a group itself, it takes the group away, and its tracks stay. **Delete** takes away both.
+- **S** on a group plays all of its tracks. If you switch the group off, they do not reach the returns either.
+- A group has no clips of its own, but those of its tracks can [automate](#automation) its fader and its effects.
+- The streams that [Watershed](#taking-a-sound-apart) makes fold with the track that they come from.
+- There are no groups inside of groups, and returns are in none.
+
+**NO ROLE** above the lower part, at the right, says what a track is in the song: the voice, the drums, the bass or the rest. Watershed does that by itself. The [export](#export) can then write one file for each role.
 
 ## MIDI clips
 
@@ -206,7 +232,7 @@ Nothing here changes a recording, and the files stay on the disk even if you del
 ![A song that was taken apart. Its four streams have tracks of their own beside it, and the voice is open below](src/app/assets/apart.png)
 
 - You can play on and change things in the meantime. The clip shows how far it is, and **×** there or **CANCEL** below ends it.
-- Every stream gets a track of its own beside the old one, and **goes through the old track**. So the effects, the fader and the automation there still work on all of them. **S** on a stream plays it alone, and **S** on the old track plays them together.
+- Every stream gets a track of its own beside the old one, and **goes through the old track**. So the effects, the fader and the automation there still work on all of them. **S** on a stream plays it alone, and **S** on the old track plays them together. The triangle in the head of the old track hides them, as in a [group](#groups).
 - The old clip falls silent and stays where it is. Undo brings back what was there before.
 - If the clip plays, its streams go on in the middle of it. If not, launch the whole row to hear them. The streams of a clip on the timeline lie there, below it.
 - Together, the streams are the sound of before. What is not in the sound gets no track, and a clip with nothing but drums stays as it is.
@@ -519,7 +545,8 @@ Everybody records at the same time. Each track writes into the clip that it play
 | **WHAT** | The **Timeline** from its beginning to its end, only **The loop** of it, **What plays** now, **Scenes** one after the other, the **Open clip** alone, or **Live** |
 | **BARS** | With **Auto**, the timeline goes to its end, and otherwise the longest clip decides. For scenes, this is the length of each one |
 | **TAIL** | What follows the last bar: some seconds, or **Till quiet**, for up to 20 seconds. A **Loop** goes round without a gap, because the echoes of its end are already at its beginning |
-| **FILES** | The **Master**, **Stems** with each track by itself, or **Both** |
+| **FILES** | The **Master**, **Stems**, which are the parts of the song, or **Both** |
+| **STEMS** | One file for each of the **Groups** and for each track outside of them, one for each of the **Tracks**, or one for each of the **Roles**: voice, drums, bass and rest |
 | **FORMAT**, **BITS**, **RATE** | WAV and AIFF with 16, 24 or 32 bits, FLAC and ALAC with 16 or 24, from 44.1 to 96 kHz. AAC goes up to 48 kHz |
 | **LEVEL** | Brings the loudest moment to 0, -1, -3 or -6 dB. All stems move by the same amount, so that they still fit together |
 | **DITHER** | Hides the steps of 16 bits behind a little noise |
@@ -527,7 +554,8 @@ Everybody records at the same time. Each track writes into the clip that it play
 | **TAGS** | Puts the title, the tempo, the scenes or the names on the timeline as markers and the loop into the file, as far as its format has a place for them |
 
 - **Live** records whatever you play, turn and launch. It begins with the next bar. Press the button again and it ends with the bar, press it twice and it ends at once. It also ends after the chosen **BARS**, or when you stop the song.
-- **Stems** are what the tracks and returns send to the master, with their effects, levels and pans. A track that goes through another one is in the file of that one. Added up, they are the master before its own effects and level. Silent tracks get no file.
+- **Stems** are what the groups, tracks and returns send to the master, with their effects, levels and pans. A track that goes through a group or through another track is in the file of that one, and in no other. Added up, they are the master before its own effects and level. Silent tracks get no file.
+- With **Tracks**, those in a group have files of their own, without the fader and the effects of the group. With **Roles**, a group that has a role is in that file with all of its tracks and effects. Otherwise each of its tracks goes by its own role, without those effects. The returns and all that has no role are in **Rest**.
 - **NAME** comes from the project and from what is exported, until you type another one. Stems add the number of the track, its name and its clip, as in `Song 01 Bass - Riff.wav`, and get a folder of their own. No file is written over. The next one is called `Song 2.wav`.
 - **FOLDER** is `~/Music/Symbiosis/Exports` until you choose another one, and **SHOW** opens it in the Finder.
 - Finished files are listed at the right. A click plays one, and you can drag it onto a track.
@@ -613,7 +641,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 ## Limits
 
-- There are no track groups and no warp markers, and the tempo stays the same along the whole timeline.
+- There are no warp markers, and the tempo stays the same along the whole timeline.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.

@@ -7,6 +7,7 @@ const Recorder = @import("recorder.zig");
 const Collect = @import("collect.zig");
 const Module = @import("../rack/module.zig");
 const Apart = @import("apart.zig");
+const Groups = Session.Groups;
 const Track = @import("../rack/track.zig");
 const Tape = Module.Tape;
 const Sound = Tape.Sound;
@@ -324,6 +325,9 @@ test "a clip is taken apart onto four tracks, which sound together as it did, in
             try expect(std.mem.endsWith(u8, part.path, file) and std.mem.startsWith(u8, part.path, r.folder));
             try std.Io.Dir.cwd().access(io, part.path, .{});
         }
+        // They belong to the track that the clip is on, and are told apart.
+        for (streams, 2..) |stream, i| try expect(Groups.over(s, i) == 1 and s.strips.items[i].stem == stream);
+        try expect(s.strips.items[1].stem == null and !s.strips.items[1].folded and Groups.end(s, 1) == 6);
         try expect(c.comp.takes[0].muted and @import("takes.zig").quiet(c) and s.open.strip == 1 and s.open.scene == 0);
         // One step back, and one forward.
         try expect(try s.history.undo(s));
@@ -348,6 +352,34 @@ test "a clip is taken apart onto four tracks, which sound together as it did, in
         try expect(try s.history.undo(s));
     }
     try expect(long[1] > long[0]);
+}
+test "the parts of a pinned clip are pinned at the same places" {
+    var r = try Rig.init(960_000);
+    defer r.deinit();
+    const s = r.s;
+    const c = r.clip(1, 0);
+    c.steps = 32;
+    c.comp.takes[0].from = 500_000;
+    s.engine.tempo.store(131, .monotonic);
+    // One of them lies before the frames that are taken apart, and one behind them.
+    for ([_]i64{ 20_000, 520_000, 570_500, 940_000 }) |frame| _ = try Session.Pins.add(s, c, 0, frame);
+    try Session.Pins.move(s, c, 0, 3, 960);
+    try Session.Pins.move(s, c, 0, 2, 200);
+    try s.history.mark(s);
+    for ([_]Tape.Warp{ .beats, .tones, .repitch, .texture }) |warp| {
+        r.clip(1, 0).warp = warp;
+        const want = try r.sounds(0);
+        defer alloc.free(want);
+        _ = try r.go(0, .all, "network");
+        const got = try r.sounds(0);
+        defer alloc.free(got);
+        errdefer std.debug.print("{t}: {d}\n", .{ warp, apart(want, got) });
+        // Grains that fall as they like fall elsewhere now.
+        if (warp != .texture) try expect(apart(want, got) < -100);
+        const x = r.clip(2, 0).comp.open();
+        try expect(x.pins != null and x.sound.?.origin.?.from > 20_000);
+        try expect(try s.history.undo(s));
+    }
 }
 test "other clips share the tracks, and the same clip once more gets new parts" {
     var r = try Rig.init(960_000);
@@ -383,6 +415,52 @@ test "other clips share the tracks, and the same clip once more gets new parts" 
     try equal(7, s.strips.items.len);
     try std.testing.expectEqualStrings("Mine is 1", r.clip(3, 0).comp.first().?.name.text());
     try equal(Sound.Stream.voice, r.clip(2, 0).comp.first().?.origin.?.stream);
+    for (2..7) |i| try equal(1, Groups.over(s, i));
+}
+test "in a group, the parts of a clip stand behind its track, and folded or not they are heard once" {
+    var r = try Rig.init(960_000);
+    defer r.deinit();
+    const s = r.s;
+    r.clip(1, 0).steps = 16;
+    const last = try s.addTrack(.midi);
+    const others = s.strips.items[last].module;
+    try equal(1, try Groups.gather(s, Session.bit(1) | Session.bit(last)));
+    Groups.fold(s, 1, true);
+    try s.history.mark(s);
+    const c = s.at(.{ .strip = 2, .scene = 0 }).?;
+    const want = try r.sounds(0);
+    defer alloc.free(want);
+    const j = try Apart.create(io, s, c.id(), .all, Turns.network("network"));
+    defer j.destroy();
+    try j.start();
+    while (!j.over()) try io.sleep(.fromMilliseconds(1), .awake);
+    try j.insert(s);
+    // The group, the track of the clip, its four parts, and the other track.
+    try expect(s.strips.items.len == 8 and s.strips.items[7].module == others and Groups.end(s, 1) == 8);
+    for (streams, 3..) |stream, i| {
+        try expect(Groups.over(s, i) == 1 and s.strips.items[i].stem == stream and s.leads(i) == Session.bit(2));
+        try equal(stream, r.clip(i, 0).comp.first().?.origin.?.stream);
+    }
+    try expect(!s.strips.items[1].folded and s.leads(2) == Session.bit(1) and s.leads(7) == Session.bit(1));
+    const got = try r.sounds(0);
+    defer alloc.free(got);
+    try expect(apart(want, got) < -110);
+    // A track that is there for the voice gets it, also if it has none of it yet.
+    try s.history.mark(s);
+    s.remove(.{ .strip = 3, .scene = 0 });
+    s.strips.items[3].name = .from("Singer");
+    const singer = s.strips.items[3].module;
+    try j.insert(s);
+    try expect(s.strips.items.len == 8 and s.strips.items[3].module == singer);
+    try equal(Sound.Stream.voice, r.clip(3, 0).comp.first().?.origin.?.stream);
+    // Somebody has taken it out of the way of the old track. Then it is another one.
+    try expect(try s.history.undo(s));
+    try s.pour(3, 0);
+    try j.insert(s);
+    try expect(s.strips.items.len == 9 and Groups.end(s, 1) == 9);
+    // All of it goes away with one step.
+    try expect(try s.history.undo(s));
+    try expect(s.strips.items.len == 8);
 }
 test "while the clip plays, its parts go on in the middle of it" {
     var r = try Rig.init(960_000);
@@ -660,7 +738,7 @@ test "a part can be taken apart as well, and all of it is still cut at the same 
     try expect(s.strips.items.len == 8 or s.strips.items.len == 7);
     for (4..s.strips.items.len) |i| {
         const o = r.clip(i, 0).comp.first().?.origin.?;
-        try expect(o.sound == r.clip(1, 0).comp.first().? and s.leads(i) == Session.bit(3));
+        try expect(o.sound == r.clip(1, 0).comp.first().? and s.leads(i) == Session.bit(3) and Groups.over(s, i) == 1);
         try equal(200_000, o.from + r.clip(i, 0).comp.takes[0].from);
     }
     const got = try r.sounds(0);

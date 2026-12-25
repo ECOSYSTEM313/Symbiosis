@@ -56,7 +56,7 @@ fn now(s: *const Session) u64 {
 /// Plays one key after the other: the pitch, and the ticks where it goes down and up,
 /// counted from where the song began. Then the song goes on up to a tick.
 fn play(r: *Rig, from: *i64, notes: []const struct { u7, i64, i64 }, to: i64) !void {
-    const each = @divExact(3000, r.s.engine.tempo.load(.monotonic));
+    const each = @divExact(3000, @as(usize, @intFromFloat(r.s.engine.tempo.load(.monotonic))));
     while (true) {
         var next = to;
         for (notes) |x| for ([_]i64{ x[1], x[2] }) |at| if (at >= from.*) {

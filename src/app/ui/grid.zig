@@ -1,5 +1,6 @@
 //! The session: tracks side by side with their clips, their effects and the
-//! mixer, then the returns and the master with the scenes.
+//! mixer, then the returns and the master with the scenes. The tracks of a group
+//! have its color around them, or only the group shows, with a mark for each clip.
 const std = @import("std");
 const chrono = @import("clip");
 const Ui = @import("../ui.zig");
@@ -11,6 +12,7 @@ const Screen = @import("../screen.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
 const Map = @import("map.zig");
+const Groups = Session.Groups;
 const Area = style.Area;
 const fit = style.fit;
 
@@ -46,29 +48,27 @@ pub fn shape(ui: *const Ui) Shape {
     const levels = stops + 27 + with;
     return .{ .area = .{ .x = m.x, .y = m.y, .w = m.w - master_w, .h = m.h }, .rows = rows, .cells = m.y + head, .stops = stops, .slots = if (with > 0) stops + 27 else null, .levels = levels, .tall = @min(220, m.y + m.h - levels - 4) };
 }
-fn tracks(s: *const Session) i32 {
+/// How many tracks show before this one.
+fn seenBefore(s: *const Session, i: usize) i32 {
     var n: i32 = 0;
-    for (s.strips.items) |*x| n += @intFromBool(x.sort() != .back);
+    for (0..i) |k| n += @intFromBool(!Groups.hidden(s, k));
     return n;
 }
 /// How wide everything is that scrolls sideways.
 pub fn total(s: *const Session) i32 {
-    return 8 + bare + step * @as(i32, @intCast(s.strips.items.len));
+    return 8 + bare + step * seenBefore(s, s.strips.items.len);
 }
-/// The left edge of a track. Returns stand at the right if there is room.
+/// The left edge of a track, or of the one that it hides in. Returns stand at the right
+/// if there is room.
 pub fn left(ui: *const Ui, s: *const Session, i: usize) i32 {
     const a = shape(ui).area;
-    const n: i32 = @intCast(i);
-    const k = tracks(s);
-    if (n < k) return a.x + 8 + n * step - ui.grid_x;
-    const spare = @max(0, a.w - total(s));
-    return a.x + 8 + n * step + bare + spare - ui.grid_x;
+    const x = a.x + 8 + seenBefore(s, if (i < s.strips.items.len) Groups.shown(s, i) else i) * step - ui.grid_x;
+    return if (i < Groups.tracks(s)) x else x + bare + @max(0, a.w - total(s));
 }
 /// Between the last track and the first return.
 pub fn free(ui: *const Ui, s: *const Session) Area {
     const p = shape(ui);
-    const k = tracks(s);
-    const from = p.area.x + 8 + k * step - ui.grid_x;
+    const from = p.area.x + 8 + seenBefore(s, Groups.tracks(s)) * step - ui.grid_x;
     return .{ .x = from, .y = p.area.y + 4, .w = bare - 4 + @max(0, p.area.w - total(s)), .h = p.levels + p.tall - p.area.y - 4 };
 }
 pub fn cellAt(ui: *const Ui, s: *const Session, spot: Session.Spot) Area {
@@ -83,6 +83,16 @@ pub fn column(ui: *const Ui, s: *const Session, i: usize) Area {
     const p = shape(ui);
     const x = if (i == s.strips.items.len) p.area.x + p.area.w + 4 else left(ui, s, i);
     return .{ .x = x, .y = p.area.y + 4, .w = if (i == s.strips.items.len) master_w - 8 else wide, .h = p.levels + p.tall - p.area.y - 4 };
+}
+
+/// The edges of a track, where another one can go.
+pub fn lineBefore(ui: *const Ui, s: *const Session, i: usize) Area {
+    const c = column(ui, s, i);
+    return .{ .x = c.x - 4, .y = c.y, .w = 3, .h = c.h };
+}
+pub fn lineBehind(ui: *const Ui, s: *const Session, i: usize) Area {
+    const c = column(ui, s, i);
+    return .{ .x = c.x + c.w + 1, .y = c.y, .w = 3, .h = c.h };
 }
 
 pub fn scroll(ui: *Ui, s: *const Session, dx: i32, rows_down: i32) void {
@@ -126,7 +136,9 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.within(p.area);
     const f = free(ui, s);
     drawFree(ui, f);
+    for (0..s.strips.items.len) |i| if (Groups.holds(s, i)) drawBand(ui, s, i, &p);
     for (s.strips.items, 0..) |*strip, i| {
+        if (Groups.hidden(s, i)) continue;
         const x = left(ui, s, i);
         if (x + wide < p.area.x or x > p.area.x + p.area.w) continue;
         drawTrack(ui, s, strip, i, x, &p);
@@ -142,27 +154,42 @@ fn drawFree(ui: *Ui, f: Area) void {
     const g = &ui.screen;
     ui.hit(f.x, f.y, f.w, f.h, .fresh);
     const mid = f.x + @divTrunc(f.w, 2);
-    for ([_][]const u8{ "+ MIDI", "+ AUDIO", "+ RETURN" }, [_]u32{ style.teal, style.audio, style.dim }, [_]Session.Kind{ .midi, .audio, .back }, 0..) |label, color, kind, k| {
+    for ([_][]const u8{ "+ MIDI", "+ AUDIO", "+ GROUP", "+ RETURN" }, [_]u32{ style.teal, style.audio, style.bright, style.dim }, [_]Session.Kind{ .midi, .audio, .group, .back }, 0..) |label, color, kind, k| {
         ui.button(mid - 52, f.y + @as(i32, @intCast(k)) * 31, 104, label, color, false, .{ .add_track = kind });
     }
-    g.center(.small, mid, f.y + 112, style.dim, "Drop devices and", 0);
-    g.center(.small, mid, f.y + 126, style.dim, "sounds here for", 0);
-    g.center(.small, mid, f.y + 140, style.dim, "a new track", 0);
+    g.center(.small, mid, f.y + 143, style.dim, "Drop devices and", 0);
+    g.center(.small, mid, f.y + 157, style.dim, "sounds here for", 0);
+    g.center(.small, mid, f.y + 171, style.dim, "a new track", 0);
+}
+/// A line above the tracks of a group, and its color between them.
+fn drawBand(ui: *Ui, s: *const Session, i: usize, p: *const Shape) void {
+    const g = &ui.screen;
+    const x = left(ui, s, i);
+    const w = left(ui, s, Groups.end(s, i) - 1) + wide - x;
+    const color = colorAt(s, i);
+    g.rect(x - 2, p.area.y, w + 4, p.levels + p.tall + 2 - p.area.y, Screen.mix(style.deep, color, 1, 7));
+    g.rect(x, p.area.y, w, 3, color);
 }
 fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, x: i32, p: *const Shape) void {
     const g = &ui.screen;
     const color = colorAt(s, i);
-    const chosen = i == s.open.strip and !ui.master;
+    const chosen = ui.picked(s) & Session.bit(i) != 0;
     const y = p.area.y + 4;
     const back = strip.sort() == .back;
+    const holds = Groups.holds(s, i);
     g.rect(x, y, wide, 26, if (chosen) color else Screen.mix(style.panel, color, 1, 6));
     g.rect(x, y, wide, 2, color);
     var buf: [Label.room + 8]u8 = undefined;
     const naming = ui.typing == .track and ui.typing.track == i;
     const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else s.title(i, &buf);
-    const cross = chosen and !naming and (back or tracks(s) > 1);
-    g.text(.body, x + 7, y + 7, if (chosen) style.back else color, fit(name, style.body(wide - (if (cross) @as(i32, 26) else 12))));
+    const cross = chosen and i == s.open.strip and !naming and (back or Groups.tracks(s) > 1);
+    const more: i32 = if (holds) 12 else 0;
+    g.text(.body, x + 7 + more, y + 7, if (chosen) style.back else color, fit(name, style.body(wide - more - (if (cross) @as(i32, 26) else 12))));
     ui.hit(x, y, wide, 26, .{ .header = i });
+    if (holds) {
+        style.arrow(g, x + 10, y + 14, !Groups.folded(s, i), if (chosen) style.back else color);
+        ui.hit(x, y, 19, 26, .{ .fold_track = i });
+    }
     if (cross) {
         g.center(.body, x + wide - 11, y + 14, style.back, "×", 0);
         ui.hit(x + wide - 20, y, 20, 26, .{ .remove_track = i });
@@ -172,14 +199,21 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
         ui.hit(x, p.cells, wide, p.rows * row, .{ .header = i });
     } else {
         for (0..@intCast(p.rows)) |k| drawCell(ui, s, .{ .strip = i, .scene = k + @as(usize, @intCast(ui.scene)) }, x, p.cells + @as(i32, @intCast(k)) * row, color);
-        const plays = strip.launched != null;
-        const lined = s.follows(i);
+        // Whoever leads others stops them all.
+        var plays = false;
+        var lined = false;
+        var runs = false;
+        for (s.strips.items[i..Groups.end(s, i)], i..) |*one, k| {
+            plays = plays or one.launched != null;
+            lined = lined or s.follows(k);
+            runs = runs or s.follows(k) and one.current()[0] != 0;
+        }
         g.frame(x, p.stops, wide, row, style.edge);
         // Without a clip of the grid, the timeline may have something for it.
-        if (lined) g.center(.small, x + wide / 2, p.stops + 11, if (strip.current()[0] != 0 and s.engine.playing.load(.monotonic)) color else style.dim, "TIMELINE", 0) else g.center(.small, x + wide / 2, p.stops + 11, if (plays) style.bright else style.edge, "■", 0);
+        if (lined and !plays) g.center(.small, x + wide / 2, p.stops + 11, if (runs and s.engine.playing.load(.monotonic)) color else style.dim, "TIMELINE", 0) else g.center(.small, x + wide / 2, p.stops + 11, if (plays) style.bright else style.edge, "■", 0);
         ui.hit(x, p.stops, wide, row, .{ .stop = i });
-        if (s.astray(i)) ui.small(x + wide - 25, p.stops + 3, 22, 17, "←", style.cv, true, .{ .timeline = .{ .back = i } });
-        if (plays) if (s.progress(.{ .strip = i, .scene = strip.launched.? })) |t| {
+        if (Groups.astray(s, i)) ui.small(x + wide - 25, p.stops + 3, 22, 17, "←", style.cv, true, .{ .timeline = .{ .back = i } });
+        if (strip.launched != null) if (s.progress(.{ .strip = i, .scene = strip.launched.? })) |t| {
             const long: f64 = @floatFromInt(strip.clips[strip.launched.?].?.length());
             g.rect(x + 1, p.stops + row - 3, @intFromFloat(@mod(t, long) / long * (wide - 2)), 2, color);
         };
@@ -205,12 +239,55 @@ pub fn styleName(which: Session.Style, out: *[32]u8) []const u8 {
     for (name, 0..) |ch, i| out[i] = if (ch == '_') ' ' else if (i == 0) std.ascii.toUpper(ch) else ch;
     return out[0..name.len];
 }
-pub const Look = enum { empty, idle, waits, plays };
+pub const Look = enum { empty, idle, plays, waits };
+/// A group shows what the clips of its tracks do, and so does whoever else is folded.
 pub fn look(s: *const Session, spot: Session.Spot) Look {
+    var most = Look.empty;
+    const last = if (several(s, spot.strip)) Groups.end(s, spot.strip) else spot.strip + 1;
+    for (spot.strip..last) |i| most = @fromBackingInt(@max(@backingInt(most), @backingInt(alone(s, .{ .strip = i, .scene = spot.scene }))));
+    return most;
+}
+fn alone(s: *const Session, spot: Session.Spot) Look {
     if (s.at(spot) == null) return .empty;
     if (s.strips.items[spot.strip].launched != spot.scene) return .idle;
     if (s.waits(spot.strip)) return .waits;
     return if (s.engine.playing.load(.monotonic)) .plays else .idle;
+}
+/// The places of this track stand for those of others.
+fn several(s: *const Session, i: usize) bool {
+    return s.strips.items[i].group or Groups.folded(s, i);
+}
+/// The clips that hide behind a place, a mark for each.
+fn drawMarks(ui: *Ui, s: *const Session, spot: Session.Spot, a: Area) void {
+    const last = Groups.end(s, spot.strip);
+    const own: usize = @intFromBool(s.strips.items[spot.strip].group or s.at(spot) != null);
+    const first = spot.strip + own;
+    if (first == last) return;
+    const by = std.math.clamp(@divTrunc(a.w, @as(i32, @intCast(last - first))), 2, 14);
+    for (first..last, 0..) |i, n| {
+        const c = s.at(.{ .strip = i, .scene = spot.scene }) orelse continue;
+        const state = alone(s, .{ .strip = i, .scene = spot.scene });
+        const color = if (c.recording()) style.red else colorAt(s, i);
+        const lit = state == .plays or state == .waits and @mod(ui.beats, 1) < 0.5;
+        ui.screen.rect(a.x + @as(i32, @intCast(n)) * by, a.y, @max(2, by - 2), a.h, if (lit) color else Screen.mix(style.panel, color, 4, 8));
+    }
+}
+/// The place of a group, or of a track with others in it that has no clip here.
+fn drawSet(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, color: u32) void {
+    const g = &ui.screen;
+    const h = row - 2;
+    const state = look(s, spot);
+    g.rect(x, y, wide, h, style.panel);
+    if (state == .empty) {
+        const armed = s.strips.items[spot.strip].armed;
+        return g.center(.small, x + 11, y + 10, if (armed) Screen.mix(style.panel, style.red, 5, 8) else style.edge, if (armed) "●" else "■", 0);
+    }
+    const plays = state == .plays;
+    g.rect(x, y, wide, h, Screen.mix(style.panel, color, if (plays) 2 else 1, 8));
+    g.rect(x, y, 22, h, Screen.mix(style.panel, color, if (plays) 3 else 1, 8));
+    const blink = state == .waits and @mod(ui.beats, 1) < 0.5;
+    g.center(.body, x + 11, y + 10, if (blink or plays) style.bright else if (state == .waits) style.cv else color, "▶", 0);
+    drawMarks(ui, s, spot, .{ .x = x + 26, .y = y + 5, .w = wide - 28, .h = h - 10 });
 }
 fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, color: u32) void {
     const g = &ui.screen;
@@ -219,6 +296,9 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
     defer if (chosen) g.frame(x, y, wide, h, if (ui.focus == .clip) style.bright else style.dim);
     ui.hit(x, y, wide, h, .{ .cell = spot });
     ui.hit(x, y, 22, h, .{ .launch = spot });
+    const more = several(s, spot.strip);
+    if (more and s.at(spot) == null) return drawSet(ui, s, spot, x, y, color);
+    defer if (more) drawMarks(ui, s, spot, .{ .x = x + 26, .y = y + h - 4, .w = wide - 28, .h = 3 });
     const entry = s.at(spot) orelse {
         g.rect(x, y, wide, h, style.panel);
         const armed = s.strips.items[spot.strip].armed;
@@ -238,9 +318,9 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
     const blink = state == .waits and @mod(ui.beats, 1) < 0.5;
     g.center(.body, x + 11, y + 10, if (hot) style.red else if (blink) style.bright else if (state == .waits) style.cv else if (plays) style.bright else color, if (hot) "●" else "▶", 0);
     var buf: [40]u8 = undefined;
-    var more: [32]u8 = undefined;
+    var little: [32]u8 = undefined;
     const naming = ui.typing == .clip and ui.typing.clip == entry.id();
-    const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &more);
+    const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &little);
     const share = Ui.Streams.shareOf(ui, entry.id());
     if (share) |n| Ui.Streams.drawCell(ui, .{ .x = x + 22, .y = y, .w = wide - 22, .h = h }, n);
     g.text(.small, x + 26, y + 4, if (quiet) style.dim else if (plays) 0xffffff else style.bright, fit(name, style.small(wide - if (share != null) @as(i32, 46) else 30)));
@@ -341,7 +421,7 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
         n += 1;
     }
     // What the clips do with the knobs. The last of six places is always free.
-    if (strip.sort() != .back) ui.small(x + 39, @min(y + 93, foot - 20), 34, 18, Map.modes[@backingInt(strip.mode)], if (strip.mode.writes()) style.red else if (strip.mode == .off) style.off else style.dim, strip.mode.writes(), .{ .next_mode = i });
+    if (strip.sort().plays()) ui.small(x + 39, @min(y + 93, foot - 20), 34, 18, Map.modes[@backingInt(strip.mode)], if (strip.mode.writes()) style.red else if (strip.mode == .off) style.off else style.dim, strip.mode.writes(), .{ .next_mode = i });
     drawFader(ui, s, m, x + 76, y);
     var buf: [8]u8 = undefined;
     const on = m.nearest(2) == 0;

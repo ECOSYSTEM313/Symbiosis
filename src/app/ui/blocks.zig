@@ -14,6 +14,7 @@ const grid = @import("grid.zig");
 const clip = @import("clip.zig");
 const View = @import("timeline.zig");
 const Timeline = Session.Timeline;
+const Groups = Session.Groups;
 const Block = Timeline.Block;
 const Leaf = Timeline.Leaf;
 const Tape = Module.Tape;
@@ -110,15 +111,15 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const p = View.shape(ui);
     const n = s.strips.items.len;
     ui.within(p.field);
-    for (0..n + 1) |i| if (sees(p.field, View.rowOf(ui, s, i))) |r| drawLine(ui, s, i, r);
+    for (0..n + 1) |i| if (sees(ui, s, p.field, i)) |r| drawLine(ui, s, i, r);
     drawBars(ui, s, p.field);
-    for (0..View.tracks(s)) |i| if (sees(p.field, View.rowOf(ui, s, i)) != null) drawTrack(ui, s, i, View.rowOf(ui, s, i));
+    for (0..View.tracks(s)) |i| if (sees(ui, s, p.field, i)) |r| if (View.several(s, i)) drawSet(ui, s, i, r) else drawTrack(ui, s, i, r);
     drawFree(ui, s, p.field);
     drawRange(ui, s, p.field);
     drawHeld(ui, s);
     drawHead(ui, s, p.field, true);
     ui.within(p.heads);
-    for (0..n + 1) |i| if (sees(p.heads, View.rowOf(ui, s, i)) != null) drawTitle(ui, s, i, View.rowOf(ui, s, i));
+    for (0..n + 1) |i| if (sees(ui, s, p.heads, i)) |r| drawTitle(ui, s, i, r);
     drawAdders(ui, s, p.heads);
     ui.whole();
     drawRuler(ui, s, p.ruler);
@@ -126,7 +127,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     drawSight(ui, s, p.field);
     ui.timeline.sketches.tidy(s.engine.alloc);
 }
-fn sees(a: Area, r: Area) ?Area {
+/// The line of a track if it is in sight.
+fn sees(ui: *const Ui, s: *const Session, a: Area, i: usize) ?Area {
+    if (i < s.strips.items.len and Groups.hidden(s, i)) return null;
+    const r = View.rowOf(ui, s, i);
     return if (r.y + r.h > a.y and r.y < a.y + a.h) r else null;
 }
 fn line(ui: *const Ui, tick: i64) i32 {
@@ -226,6 +230,83 @@ fn drawTrack(ui: *Ui, s: *const Session, i: usize, r: Area) void {
     for (s.chronicle.played(s, i)) |*b| drawNew(ui, s, b, r, color);
     if (s.chronicle.playing(s, i)) |b| drawNew(ui, s, &b, r, color);
     drawComing(ui, s, i, r);
+}
+/// What the tracks of a group have: a line for each, and above those what can be moved
+/// as one.
+fn drawSet(ui: *Ui, s: *const Session, i: usize, r: Area) void {
+    const g = &ui.screen;
+    const first = if (s.strips.items[i].group) i + 1 else i;
+    const last = Groups.end(s, i);
+    if (first == last) return;
+    const right = (r.x + r.w) * 2;
+    const own = grid.colorAt(s, i);
+    const range = &ui.timeline.range;
+    const band = @min(View.title, @divTrunc(r.h, 2));
+    const now = if (s.engine.playing.load(.monotonic)) s.engine.place() else null;
+    const grey = for (first..last) |k| {
+        if (!View.away(s, k) and s.strips.items[k].line.items.len > 0) break false;
+    } else true;
+    var pieces = Groups.Pieces.of(s, i);
+    while (pieces.step()) |p| {
+        const x0 = @max(line(ui, p[0]), r.x * 2);
+        const x1 = @min(@max(line(ui, p[0]) + 2, line(ui, p[1]) - 1), right);
+        if (x0 >= right) break;
+        if (x0 >= x1) continue;
+        const marked = range.long() > 0 and range.has(i) and p[0] < range.to and p[1] > range.from;
+        const plays = if (now) |at| at >= @as(f64, @floatFromInt(p[0])) and at < @as(f64, @floatFromInt(p[1])) else false;
+        const color = if (grey) Screen.mix(style.panel, style.dim, 5, 8) else own;
+        g.fine(x0, r.y * 2, x1 - x0, r.h * 2, Screen.mix(style.deep, color, if (plays) 2 else 1, 12));
+        g.fine(x0, r.y * 2, x1 - x0, band * 2, Screen.mix(style.panel, color, if (marked) 7 else if (plays) 5 else 4, 8));
+        const at = points(x0);
+        const w = @max(2, points(x1) - at);
+        if (ui.count <= ui.hits.len - 1500) ui.hit(at, r.y, w, band, .{ .timeline = .{ .piece = .{ .strip = i, .from = p[0], .to = p[1] } } });
+    }
+    // As many lines as there are tracks, in device pixels. If they are tall enough, they
+    // show what is in the clips.
+    const top = (r.y + band + 1) * 2;
+    const room = (r.h - band - 2) * 2;
+    const many: i32 = @intCast(last - first);
+    const each = @divTrunc(room, 2 * many);
+    for (first..last, 0..) |k, n| {
+        const y = if (each >= 7) top + 2 * each * @as(i32, @intCast(n)) else top + @divTrunc(room * @as(i32, @intCast(n)), many);
+        const h = if (each >= 7) 2 * each - 2 else @max(1, @divTrunc(room * @as(i32, @intCast(n + 1)), many) - @divTrunc(room * @as(i32, @intCast(n)), many) - 1);
+        const strip = &s.strips.items[k];
+        const away = View.away(s, k);
+        const plays = if (now != null and !away) strip.current()[0] else 0;
+        for (strip.line.items) |*b| {
+            const c = &b.leaf.slot;
+            const quiet = away or c.body == .sound and Session.Takes.quiet(&c.body.sound);
+            const color = if (quiet) Screen.mix(style.panel, style.dim, 5, 8) else grid.colorAt(s, k);
+            const lost = c.body == .sound and (c.body.sound.comp.first() orelse continue).frames.len == 0;
+            const full = each >= 7 and !lost;
+            if (!drawBar(ui, b, r, y, h, if (full) Screen.mix(style.deep, color, if (b.id == plays) 4 else 3, 12) else Screen.mix(style.panel, color, if (b.id == plays) 7 else 5, 8))) break;
+            const x0 = @max(line(ui, b.at), r.x * 2);
+            const x1 = @min(line(ui, b.end()) - 1, right);
+            if (!full or x0 >= x1) continue;
+            const a = Area{ .x = r.x, .y = points(y), .w = r.w, .h = points(h) };
+            const ink = Screen.mix(color, if (quiet) style.panel else 0xffffff, 2, 8);
+            switch (c.body) {
+                .notes => drawNotes(ui, s, b, a, x0, x1, ink),
+                .sound => |*x| drawSound(ui, s, b, x, a, x0, x1, ink),
+            }
+        }
+        // What is played and recorded right now.
+        for (s.chronicle.played(s, k)) |*b| _ = drawBar(ui, b, r, y, h, if (s.chronicle.sounds(b.leaf)) style.red else style.deep);
+        if (s.chronicle.playing(s, k)) |b| _ = drawBar(ui, &b, r, y, h, style.red);
+        if (Session.Trail.coming(s, k, 0)) |x| {
+            const x0 = @max(View.scale(ui).x(x.from), r.x * 2);
+            const x1 = @min(View.scale(ui).x(x.to), right);
+            if (x0 < x1) g.fine(x0, y, x1 - x0, h, style.red);
+        }
+    }
+}
+/// False if it is beyond the right edge, like all that come after it.
+fn drawBar(ui: *Ui, b: *const Block, r: Area, y: i32, h: i32, color: u32) bool {
+    const x0 = @max(line(ui, b.at), r.x * 2);
+    const x1 = @min(@max(line(ui, b.at) + 1, line(ui, b.end()) - 1), (r.x + r.w) * 2);
+    if (x0 >= (r.x + r.w) * 2) return false;
+    if (x0 < x1) ui.screen.fine(x0, y, x1 - x0, h, color);
+    return true;
 }
 /// Where the mouse can take hold of it.
 fn touch(ui: *Ui, b: *const Block, r: Area) void {
@@ -352,7 +433,7 @@ fn drawSound(ui: *Ui, s: *const Session, b: *const Block, c: *const Tape.Clip, a
             if (take >= c.comp.count or c.comp.takes[take].muted) continue;
             const from = @max(part.from, b.at - start);
             const to = @min(part.to, b.end() - start);
-            if (from < to) clip.paint(&ui.screen, c, &c.comp.takes[take], area, own, s.engine.speed(), .{ .from = from, .to = to, .alone = n == 1 }, color);
+            if (from < to) clip.lay(&ui.screen, s, c, &c.comp.takes[take], area, own, start, .{ .from = from, .to = to, .alone = n == 1 }, color);
         }
     }
 }
@@ -440,18 +521,19 @@ fn drawHeld(ui: *Ui, s: *const Session) void {
     const to = View.goalOf(ui, s, h);
     const color: u32 = if (to.fits) style.bright else style.red;
     const last = @min(h.base.last, View.tracks(s) - 1);
+    // Of a folded group, all of it at once.
+    var done: ?usize = null;
     for (h.base.first..last + 1, to.first..) |a, b| {
         const r = View.rowOf(ui, s, b);
-        for (s.strips.items[a].line.items) |*x| {
-            const from = @max(x.at, h.base.from);
-            const till = @min(x.end(), h.base.to);
-            if (from >= till) continue;
-            const left = std.math.clamp(points(line(ui, to.at + from - h.base.from)), r.x, r.x + r.w);
-            const right = std.math.clamp(points(line(ui, to.at + till - h.base.from)), r.x, r.x + r.w);
-            if (right <= left) continue;
-            g.tint(left, r.y, right - left, r.h, grid.colorAt(s, a), 110);
-            g.frame(left, r.y, @max(2, right - left), r.h, color);
+        if (View.several(s, Groups.shown(s, b))) {
+            const k = Groups.shown(s, b);
+            if (done == k) continue;
+            done = k;
+            var pieces = Groups.Pieces.of(s, Groups.shown(s, a));
+            if (Groups.folded(s, k)) while (pieces.step()) |x| drawShade(ui, s, h, to.at, x, r, grid.colorAt(s, k), color);
+            continue;
         }
+        for (s.strips.items[a].line.items) |*x| drawShade(ui, s, h, to.at, .{ x.at, x.end() }, r, grid.colorAt(s, a), color);
     }
     // Where that is, and that it is a copy.
     var buf: [40]u8 = undefined;
@@ -464,6 +546,17 @@ fn drawHeld(ui: *Ui, s: *const Session) void {
     g.rect(x, y, w, 15, style.raised);
     g.frame(x, y, w, 15, color);
     g.text(.small, x + 5, y + 1, style.bright, says);
+}
+/// Where a part of what the mouse holds would be.
+fn drawShade(ui: *Ui, _: *const Session, h: *const View.Grip, at: i64, x: [2]i64, r: Area, color: u32, edge: u32) void {
+    const from = @max(x[0], h.base.from);
+    const till = @min(x[1], h.base.to);
+    if (from >= till) return;
+    const left = std.math.clamp(points(line(ui, at + from - h.base.from)), r.x, r.x + r.w);
+    const right = std.math.clamp(points(line(ui, at + till - h.base.from)), r.x, r.x + r.w);
+    if (right <= left) return;
+    ui.screen.tint(left, r.y, right - left, r.h, color, 110);
+    ui.screen.frame(left, r.y, @max(2, right - left), r.h, edge);
 }
 /// Bars, beats and sixteenths, as many as it takes.
 pub fn position(tick: i64, buf: *[24]u8) []const u8 {
@@ -493,9 +586,17 @@ fn drawTitle(ui: *Ui, s: *const Session, i: usize, row: Area) void {
     const w = View.heads - 2;
     const r = Area{ .x = x, .y = row.y, .w = w, .h = row.h };
     const color = grid.colorAt(s, i);
-    const chosen = if (ui.master) i == n else i == s.open.strip;
+    const chosen = if (ui.master) i == n else i < n and ui.picked(s) & Session.bit(i) != 0;
+    // The color of a group goes down along its tracks.
+    const over = if (i < n) Groups.over(s, i) else null;
+    const holds = i < n and Groups.holds(s, i);
+    const in: i32 = if (over != null) 7 else 0;
     g.rect(r.x, r.y, r.w, r.h, if (chosen) Screen.mix(style.panel, color, 3, 8) else style.panel);
-    g.rect(r.x, r.y, 4, r.h, color);
+    if (over) |k| {
+        g.rect(r.x, r.y - View.gap, 4, r.h + View.gap, grid.colorAt(s, k));
+        g.rect(r.x + 4, r.y, 3, r.h, style.deep);
+    }
+    g.rect(r.x + in, r.y, 4, r.h, color);
     ui.hit(r.x, r.y, r.w, r.h, .{ .header = i });
     const m = if (i < n) s.strips.items[i].channel else s.out;
     var buf: [Label.room + 8]u8 = undefined;
@@ -504,14 +605,19 @@ fn drawTitle(ui: *Ui, s: *const Session, i: usize, row: Area) void {
     const ink = if (chosen) style.bright else color;
     // In a low row everything stands side by side.
     const two = r.h >= 46;
-    const back = i < n and View.away(s, i);
+    const back = i < n and !Timeline.returns(s) and Groups.astray(s, i);
     const top = if (two) r.y + 6 else r.y + @divTrunc(r.h - 14, 2);
-    g.text(.body, r.x + 11, top, ink, style.fit(name, style.body(if (two) r.w - (if (back) @as(i32, 46) else 18) else 58)));
+    const at_name = in + if (holds) @as(i32, 13) else 0;
+    g.text(.body, r.x + 11 + at_name, top, ink, style.fit(name, style.body((if (two) r.w - (if (back) @as(i32, 46) else 18) else 58) - at_name)));
+    if (holds) {
+        style.arrow(g, r.x + 14, top + 7, !Groups.folded(s, i), ink);
+        ui.hit(r.x, r.y, 24, if (two) 24 else r.h, .{ .fold_track = i });
+    }
     if (back) ui.small(r.x + (if (two) r.w - 32 else 72), if (two) r.y + 5 else r.y + @divTrunc(r.h - 16, 2), if (two) 26 else 16, 16, "←", style.cv, true, .{ .timeline = .{ .back = i } });
     const y = if (two) r.y + 27 else r.y + @divTrunc(r.h - 18, 2);
     if (i < n) {
         const strip = &s.strips.items[i];
-        const at = if (two) r.x + 11 else r.x + 92;
+        const at = if (two) r.x + 11 + in else r.x + 92;
         const on = m.nearest(2) == 0;
         const label = if (strip.sort() == .back) style.print(&buf, "{c}", .{'A' + strip.send}) else style.print(&buf, "{d}", .{i + 1});
         ui.small(at, y, 22, 18, label, color, on, .{ .choice = .{ .setting = .{ .id = m.id, .index = 2 }, .by = 1 } });
@@ -519,7 +625,8 @@ fn drawTitle(ui: *Ui, s: *const Session, i: usize, row: Area) void {
         if (two and strip.sort() == .audio) ui.small(at + 48, y, 20, 18, "●", style.red, strip.armed, .{ .arm = i });
         if (two and strip.sort() == .midi) ui.small(at + 48, y, 20, 18, "●", style.red, i == s.open.strip or strip.source.from != .open, .{ .header = i });
     }
-    drawLevel(ui, s, m, if (two) r.x + 83 else if (i < n) r.x + 142 else r.x + 92, y, if (two) r.w - 90 else if (i < n) 24 else 74, 18);
+    drawLevel(ui, s, m, if (two) r.x + 83 + in else if (i < n) r.x + 142 else r.x + 92, y, if (two) r.w - 90 - in else if (i < n) 24 else 74, 18);
+    if (i < n and View.grows(s, i)) ui.hit(r.x, r.y + r.h - 3, r.w, 3 + View.gap, .{ .timeline = .tall });
 }
 /// Shows how loud a track is, and turns it.
 fn drawLevel(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
@@ -545,7 +652,8 @@ fn drawAdders(ui: *Ui, s: *const Session, heads: Area) void {
     const y = at.y + 6;
     ui.small(at.x + 4, y, 80, 21, "+ MIDI", style.teal, false, .{ .add_track = .midi });
     ui.small(at.x + 88, y, 80, 21, "+ AUDIO", style.audio, false, .{ .add_track = .audio });
-    ui.small(at.x + 4, y + 25, 164, 21, "+ RETURN", style.dim, false, .{ .add_track = .back });
+    ui.small(at.x + 4, y + 25, 80, 21, "+ GROUP", style.bright, false, .{ .add_track = .group });
+    ui.small(at.x + 88, y + 25, 80, 21, "+ RETURN", style.dim, false, .{ .add_track = .back });
 }
 
 fn drawRuler(ui: *Ui, s: *const Session, r: Area) void {
@@ -560,7 +668,7 @@ fn drawRuler(ui: *Ui, s: *const Session, r: Area) void {
     const numbers = line_y + View.brace;
     ui.hit(r.x, r.y, r.w, View.flags, .{ .timeline = .marks });
     ui.hit(r.x, line_y, r.w, View.brace, .{ .timeline = .band });
-    ui.hit(r.x, numbers, r.w, r.h - View.flags - View.brace, .{ .timeline = .ruler });
+    ui.hit(r.x, numbers, r.w, View.digits, .{ .timeline = .ruler });
     g.rect(r.x, line_y, r.w, View.brace, style.deep);
     // What is played round and round.
     const l = &s.time.loop;
@@ -580,15 +688,16 @@ fn drawRuler(ui: *Ui, s: *const Session, r: Area) void {
     const last = k.tickAt(r.x + r.w);
     while (@as(f64, @floatFromInt(at)) < last) : (at += by) {
         const x = line(ui, at);
-        g.fine(x, numbers * 2 + 4, 1, (r.y + r.h - numbers) * 2 - 4, style.dim);
+        g.fine(x, numbers * 2 + 4, 1, View.digits * 2 - 4, style.dim);
         g.text(.small, points(x) + 3, numbers + 1, if (@mod(at, bar) == 0) style.bright else style.dim, position(at, &little));
     }
     // Where Play begins, below the numbers.
     const start = line(ui, s.time.start);
     for (0..10) |i| {
         const down: i32 = @intCast(i);
-        g.fine(start, (r.y + r.h) * 2 - 12 + down, 2 + 2 * (if (down < 5) down else 9 - down), 1, style.teal);
+        g.fine(start, (numbers + View.digits) * 2 - 12 + down, 2 + 2 * (if (down < 5) down else 9 - down), 1, style.teal);
     }
+    drawPaces(ui, s, .{ .x = r.x, .y = numbers + View.digits, .w = r.w, .h = View.paces });
     // Places that have a name.
     for (s.time.marks.items, 0..) |*m, n| {
         const x = points(line(ui, m.at));
@@ -608,6 +717,39 @@ fn drawRuler(ui: *Ui, s: *const Session, r: Area) void {
     ui.whole();
     g.rect(r.x, r.y + r.h - 1, r.w, 1, style.edge);
 }
+/// How fast the song goes: the higher the faster, with the number where it begins.
+fn drawPaces(ui: *Ui, s: *const Session, r: Area) void {
+    const g = &ui.screen;
+    const led = s.engine.follow.load(.monotonic);
+    ui.hit(r.x, r.y, r.w, r.h, .{ .timeline = .paces });
+    g.rect(r.x, r.y, r.w, r.h, style.deep);
+    const all = s.time.tempos.items;
+    for (0..all.len + 1) |n| {
+        const bpm = Timeline.tempoOf(s, n);
+        const x = if (n == 0) line(ui, 0) else line(ui, all[n - 1].at);
+        const next = if (n < all.len) line(ui, all[n].at) else (r.x + r.w) * 2;
+        const from = @max(x, r.x * 2);
+        if (next <= from or from >= (r.x + r.w) * 2) continue;
+        const chosen = ui.timeline.paced == n and ui.focus == .timeline;
+        const share = (bpm - Session.slowest) / (Session.fastest - Session.slowest);
+        const high = 4 + @as(i32, @intFromFloat(share * @as(f64, @floatFromInt(r.h * 2 - 10))));
+        const top = (r.y + r.h) * 2 - high;
+        const color: u32 = if (led) style.off else if (chosen) style.bright else style.cv;
+        g.fine(from, top, next - from, high, Screen.mix(style.deep, color, 2, 8));
+        g.fine(from, top, next - from, 2, Screen.mix(style.deep, color, 5, 8));
+        if (n > 0 and x >= r.x * 2) g.fine(x, r.y * 2, 2, r.h * 2, color);
+        var digits: [16]u8 = undefined;
+        var buf: [40]u8 = undefined;
+        const typing = ui.typing == .tempo and ui.typing.tempo == n;
+        const says = if (typing) style.print(&buf, "{s}_", .{ui.text.text()}) else Ui.tempoName(bpm, &digits);
+        const left = points(from) + 4;
+        const wide = Screen.measure(.small, says, 0);
+        const free = points(next) - left;
+        if (typing) g.rect(left - 2, r.y + 1, wide + 4, r.h - 2, style.raised);
+        if (typing or wide <= free) g.text(.small, left, r.y + 2, if (led) style.dim else style.bright, says);
+        ui.hit(points(from) - 2, r.y, @max(6, @min(wide, free) + 8), r.h, .{ .timeline = .{ .pace = n } });
+    }
+}
 fn drawCorner(ui: *Ui, s: *const Session, a: Area) void {
     const g = &ui.screen;
     g.rect(a.x, a.y, a.w, a.h, style.panel);
@@ -619,6 +761,7 @@ fn drawCorner(ui: *Ui, s: *const Session, a: Area) void {
     ui.small(a.x + 27, a.y + 22, 20, 17, "→", style.dim, false, .{ .timeline = .{ .walk = 1 } });
     ui.small(a.x + 51, a.y + 22, 52, 17, "+ MARK", style.dim, false, .{ .timeline = .add_mark });
     ui.small(a.x + 106, a.y + 22, 60, 17, View.stepName(ui), style.dim, false, .{ .timeline = .step });
+    ui.small(a.x + 4, a.y + 41, 162, 16, "+ TEMPO", style.dim, false, .{ .timeline = .add_tempo });
 }
 /// Which part of the song is in sight, below everything else.
 fn drawSight(ui: *Ui, s: *const Session, f: Area) void {

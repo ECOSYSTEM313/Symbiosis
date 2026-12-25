@@ -365,13 +365,17 @@ test "tracks change places, and the open one stays open" {
     _ = try s.addTrack(.back);
     var names: [5]u32 = undefined;
     for (&names, s.strips.items) |*n, x| n.* = x.module.id;
-    for ([_][3]usize{ .{ 0, 2, 0 }, .{ 3, 1, 2 }, .{ 2, 2, 1 }, .{ 0, 3, 3 } }) |m| {
+    // From, before, open, and where it is then.
+    for ([_][4]usize{ .{ 0, 3, 0, 2 }, .{ 3, 1, 2, 1 }, .{ 2, 2, 1, 2 }, .{ 2, 3, 1, 2 }, .{ 0, 4, 3, 3 } }) |m| {
         s.open.strip = m[2];
         const open = s.strip().module;
-        s.moveStrip(m[0], m[1]);
-        try equal(open, s.strip().module);
+        const x = s.strips.items[m[0]].module;
+        try equal(m[3], try Session.Groups.move(s, m[0], .{ .before = m[1] }));
+        try expect(open == s.strip().module and x == s.strips.items[m[3]].module);
     }
-    s.moveStrip(0, 4);
+    // Returns stay behind the tracks.
+    try std.testing.expectError(error.Nested, Session.Groups.move(s, 0, .{ .before = 5 }));
+    try std.testing.expectError(error.Nested, Session.Groups.move(s, 4, .{ .before = 3 }));
     try equal(names[4], s.strips.items[4].module.id);
 }
 test "whatever is put on tracks, moved and taken away, the rack stays whole" {
@@ -519,8 +523,8 @@ test "every gesture can be taken back and done again" {
                 if (m.switches()) m.off.store(r.boolean(), .monotonic);
             },
             else => {
-                s.moveStrip(i, r.uintLessThan(usize, many));
-                s.engine.tempo.store(r.intRangeAtMost(u32, 60, 180), .monotonic);
+                if (Session.Groups.move(s, i, .{ .before = r.uintAtMost(usize, many) })) |_| {} else |e| try expect(e == error.Nested);
+                s.engine.tempo.store(@floatFromInt(r.intRangeAtMost(u32, 60, 180)), .monotonic);
             },
         }
         s.engine.render(&buf);
@@ -684,13 +688,13 @@ test "tracks can go through another one, which has their effects, and stay when 
 
     // Solo keeps whatever a track goes through, and what goes through it.
     const cut = struct {
-        fn f(x: *const Session) u32 {
-            var all: u32 = 0;
-            for (x.strips.items, 0..) |*y, i| all |= @as(u32, @intCast(y.channel.get(4))) << @intCast(i);
+        fn f(x: *const Session) Session.Bits {
+            var all: Session.Bits = 0;
+            for (x.strips.items, 0..) |*y, i| all |= @as(Session.Bits, @intCast(y.channel.get(4))) << @intCast(i);
             return all;
         }
     }.f;
-    for ([_][2]u32{ .{ bit(a), bit(0) | bit(b) }, .{ bit(bus), bit(0) }, .{ bit(0), bit(bus) | bit(a) | bit(b) }, .{ bit(a) | bit(b), bit(0) }, .{ 0, 0 } }) |x| {
+    for ([_][2]Session.Bits{ .{ bit(a), bit(0) | bit(b) }, .{ bit(bus), bit(0) }, .{ bit(0), bit(bus) | bit(a) | bit(b) }, .{ bit(a) | bit(b), bit(0) }, .{ 0, 0 } }) |x| {
         for (s.strips.items, 0..) |*y, i| y.channel.set(3, @intCast(x[0] >> @intCast(i) & 1));
         s.balance();
         try equal(x[1], cut(s));

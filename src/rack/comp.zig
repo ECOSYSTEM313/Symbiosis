@@ -2,6 +2,7 @@
 //! is heard from where on. The takes stay as they are, whatever is chosen.
 const std = @import("std");
 const Sound = @import("recording.zig");
+pub const Pins = @import("pins.zig");
 const Comp = @This();
 
 pub const most = 64;
@@ -16,6 +17,7 @@ pub const longest = 500;
 pub const Take = struct {
     sound: ?*Sound = null,
     /// Where the clip begins in it, in frames. It goes on as far as there is sound.
+    /// With pins, that is the even place of the first frame.
     from: u32 = 0,
     /// Of the sound itself, in hundredths of a beat per minute.
     tempo: u32 = 12000,
@@ -24,7 +26,26 @@ pub const Take = struct {
     muted: bool = false,
     /// It stays when the others are tidied up.
     liked: bool = false,
+    /// Where its beats lie, if it does not keep that tempo by itself.
+    pins: ?*Pins = null,
 
+    pub fn list(t: *const Take) []const Pins.Pin {
+        return Pins.listOf(t.pins);
+    }
+    /// It uses its sound and its pins, until it lets go of them.
+    pub fn hold(t: *const Take) void {
+        if (t.sound) |s| s.refs += 1;
+        if (t.pins) |p| p.refs += 1;
+    }
+    pub fn release(t: *const Take) void {
+        if (t.sound) |s| s.release();
+        if (t.pins) |p| p.release();
+    }
+    pub fn alike(a: *const Take, b: *const Take) bool {
+        var x = a.*;
+        x.pins = b.pins;
+        return std.meta.eql(x, b.*) and Pins.alike(a.pins, b.pins);
+    }
     pub fn here(t: *const Take) bool {
         return if (t.sound) |s| s.frames.len > 0 else false;
     }
@@ -57,14 +78,11 @@ pub fn one(t: Take) Comp {
     x.takes[0] = t;
     return x;
 }
-/// Each take uses its sound.
 pub fn hold(x: *const Comp) void {
-    for (x.takes[0..x.count]) |*t| if (t.sound) |s| {
-        s.refs += 1;
-    };
+    for (x.takes[0..x.count]) |*t| t.hold();
 }
 pub fn release(x: *const Comp) void {
-    for (x.takes[0..x.count]) |*t| if (t.sound) |s| s.release();
+    for (x.takes[0..x.count]) |*t| t.release();
 }
 /// The sound that gives the clip its name.
 pub fn first(x: *const Comp) ?*Sound {
@@ -91,7 +109,7 @@ pub fn uses(x: *const Comp, take: u8) bool {
 /// All but what only counts for the screen.
 pub fn alike(a: *const Comp, b: *const Comp) bool {
     if (a.count != b.count or a.last != b.last or a.cuts != b.cuts or a.fade != b.fade) return false;
-    for (a.takes[0..a.count], b.takes[0..b.count]) |s, t| if (!std.meta.eql(s, t)) return false;
+    for (a.takes[0..a.count], b.takes[0..b.count]) |*s, *t| if (!s.alike(t)) return false;
     for (a.parts[0..a.cuts], b.parts[0..b.cuts]) |p, q| if (!std.meta.eql(p, q)) return false;
     return true;
 }
@@ -193,7 +211,7 @@ pub fn everywhere(x: *Comp, take: u8) void {
     x.cuts = 1;
 }
 /// Its sections go to the take that is heard before them, or else after them. The
-/// caller lets go of its sound.
+/// caller lets go of it.
 pub fn remove(x: *Comp, k: u8) error{LastTake}!Take {
     if (x.count == 1) return error.LastTake;
     const gone = x.takes[k];

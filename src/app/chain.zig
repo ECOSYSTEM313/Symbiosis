@@ -95,13 +95,13 @@ pub fn head(s: *const Session, i: usize) *Module {
 /// The tracks that the sound of one gets to next, one bit for each, and the one
 /// after the last for the master. What it only sends to a return, what records it
 /// and what it ducks do not count.
-pub fn leads(s: *const Session, i: usize) u32 {
+pub fn leads(s: *const Session, i: usize) Bits {
     var seen = Set.empty;
     var queue: [Patch.max_modules]*const Module = undefined;
     queue[0] = s.strips.items[i].channel;
     var n: usize = 1;
     var k: usize = 0;
-    var out: u32 = 0;
+    var out: Bits = 0;
     while (k < n) : (k += 1) for (s.patch.cables.items) |c| {
         if (c.from != queue[k].id or k == 0 and c.output != 0) continue;
         const at = s.patch.indexOf(c.to).?;
@@ -119,15 +119,17 @@ pub fn leads(s: *const Session, i: usize) u32 {
     };
     return out;
 }
-pub fn bit(i: usize) u32 {
-    return @as(u32, 1) << @intCast(i);
+/// One for each track, and one more for the master.
+pub const Bits = u64;
+pub fn bit(i: usize) Bits {
+    return @as(Bits, 1) << @intCast(i);
 }
 /// What comes in at this jack goes on from there.
 pub fn carries(m: *const Module, input: u8) bool {
     return m.kind != .tape and Module.describe(m.kind).in[input].type == .audio and (input == 0 or !m.effect());
 }
 /// A track and all that its sound goes through, in the same bits.
-pub fn path(s: *const Session, i: usize) u32 {
+pub fn path(s: *const Session, i: usize) Bits {
     const master = bit(s.strips.items.len);
     var all = bit(i);
     var done = master;
@@ -147,10 +149,14 @@ pub fn within(s: *const Session, i: usize) bool {
 /// to a return is heard all the same.
 pub fn drowned(s: *const Session, i: usize) bool {
     for (5..9) |k| if (s.strips.items[i].channel.get(k) > 0) return false;
+    return s.stifled(i);
+}
+/// The same, whatever it sends.
+pub fn stifled(s: *const Session, i: usize) bool {
     const master = bit(s.strips.items.len);
     var all = s.leads(i);
     if (all == 0) return false;
-    var done: u32 = 0;
+    var done: Bits = 0;
     while (all & ~done != 0) {
         const k = @ctz(all & ~done);
         if (bit(k) == master) return false;

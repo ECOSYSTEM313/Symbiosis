@@ -786,7 +786,7 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
             6 => try s.record(),
             7 => s.nextLane(),
             8 => if (r.uintLessThan(u32, 4) == 0) s.toggle(),
-            9 => e.tempo.store(r.intRangeAtMost(u32, 40, 240), .monotonic),
+            9 => e.tempo.store(@floatFromInt(r.intRangeAtMost(u32, 40, 240)), .monotonic),
             10 => s.clearPlayed(),
             11...40 => _ = e.inbox.push(.{ .time = 0, .on = r.boolean(), .pitch = r.intRangeAtMost(u7, 50, 60), .velocity = 90, .port = if (r.boolean()) 0 else sig.computer, .channel = if (r.boolean()) 0 else 9 }),
             44 => {
@@ -799,7 +799,7 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
         _ = s.collect();
         // Only the track runs, so that a long session passes quickly.
         const playing = e.playing.load(.monotonic);
-        const increment = @as(f64, @floatFromInt(e.tempo.load(.monotonic))) * 960 / (60 * 48000.0) * 8;
+        const increment = @as(f64, e.tempo.load(.monotonic)) * 960 / (60 * 48000.0) * 8;
         var live: [16]sig.Live = undefined;
         var n: usize = 0;
         while (n < live.len) : (n += 1) {

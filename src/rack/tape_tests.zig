@@ -22,7 +22,7 @@ pub const Rig = struct {
         out.set(0, 100);
         try r.patch.connect(m, 0, out, 0);
         r.tape = m.state.tape;
-        r.engine.tempo.store(tempo, .monotonic);
+        r.engine.tempo.store(@floatFromInt(tempo), .monotonic);
         try r.engine.publish(&r.patch);
     }
     pub fn deinit(r: *Rig) void {
@@ -275,7 +275,7 @@ pub const Studio = struct {
         try r.patch.connect(b, 0, out, 0);
         r.player = a.state.tape;
         r.tape = b.state.tape;
-        r.engine.tempo.store(tempo, .monotonic);
+        r.engine.tempo.store(@floatFromInt(tempo), .monotonic);
         try r.engine.publish(&r.patch);
     }
     pub fn deinit(r: *Studio) void {

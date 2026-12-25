@@ -164,8 +164,9 @@ pub const Node = struct {
     pads: *const [Drum.pads]?*Module = &@splat(null),
     /// Position in the plan.
     order: usize = 0,
-    /// How many frames what comes in is behind the song.
+    /// How many frames what comes in is behind the song, and what goes out.
     late: u32 = 0,
+    ready: u32 = 0,
     loop: bool = false,
     /// An audio track records it.
     tapped: bool = false,
@@ -255,7 +256,7 @@ pub const Plan = struct {
             else => ctx.frames,
         });
         for (p.seats) |*x| if (x.module.ridden) {
-            const at = ctx.position + (fl(ctx.frames - 1) - fl(x.late)) * ctx.increment + epsilon;
+            const at = ctx.at(fl(ctx.frames - 1) - fl(x.late)) + epsilon;
             var left = false;
             for (x.module.rides, 0..) |*r, i| {
                 // What is late keeps them until it hears the end of the clip.
@@ -285,7 +286,7 @@ pub const Plan = struct {
             const r = &x.module.rides[knob.index];
             // Nobody holds on to it any more.
             if (t.anew) _ = r.hand.cmpxchgStrong(.was, .away, .monotonic, .monotonic);
-            const at = ctx.position + (fl(to) - 1 - fl(x.late)) * ctx.increment - t.origin + epsilon;
+            const at = ctx.at(fl(to) - 1 - fl(x.late)) - t.origin + epsilon;
             // Where the song stands still, so do the knobs. And what is late still
             // hears what came before this clip.
             if (!ctx.playing or at < t.since - t.origin and x.module.led(knob.index) != null) {
@@ -415,7 +416,12 @@ pub const Plan = struct {
         if (n.late == 0) return n.module.process(in, ctx, from, to);
         // Whatever keeps time with the song has to do so with what it hears.
         var own = ctx.*;
-        own.position -= @as(f64, @floatFromInt(n.late)) * ctx.increment;
+        own.position = ctx.at(-fl(n.late));
+        if (ctx.playing) if (ctx.past) |x| {
+            const was = x.ago(fl(n.late));
+            own.increment = was.increment;
+            own.tempo = was.tempo;
+        };
         n.module.process(in, &own, from, to);
     }
 };
@@ -609,7 +615,8 @@ fn hold(a: std.mem.Allocator, plan: *Plan, groups: []const Group) !void {
                 n.late = @max(n.late, h.late.get(e.from).?);
             };
             const block: u32 = if (g.loop and n.module.kind == .plugin) sig.block else 0;
-            try h.late.put(a, n.module, n.late + n.module.late() + block);
+            n.ready = n.late + n.module.late() + block;
+            try h.late.put(a, n.module, n.ready);
         }
     }
     for (plan.taps) |*t| {

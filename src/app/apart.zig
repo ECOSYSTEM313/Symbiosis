@@ -12,6 +12,7 @@ const Recorder = @import("recorder.zig");
 const Bounce = @import("bounce.zig");
 const Writer = @import("writer.zig");
 const Takes = @import("takes.zig");
+const Groups = Session.Groups;
 const Timeline = Session.Timeline;
 const read = @import("sound.zig");
 const Module = @import("../rack/module.zig");
@@ -19,6 +20,7 @@ const Track = @import("../rack/track.zig");
 const Pair = @import("../rack/signal.zig").Pair;
 const Tape = Module.Tape;
 const Comp = Tape.Comp;
+const Pins = Tape.Pins;
 const Sound = Tape.Sound;
 const Stream = Sound.Stream;
 const Set = Watershed.Set;
@@ -116,14 +118,15 @@ pub fn create(io: std.Io, s: *Session, clip: ?u32, want: Want, network: Network)
     if (s.strips.items.len + missing(s, .of(s, id), want) > Session.max_strips) return error.NeedsTracks;
     const j = try alloc.create(Apart);
     errdefer alloc.destroy(j);
-    j.* = .{ .io = io, .alloc = alloc, .arena = .init(alloc), .network = network, .want = want, .clip = id, .was = try plain(&slot.body.sound), .song = s.engine.speed(), .take = undefined, .whole = null, .folder = "", .title = "" };
+    j.* = .{ .io = io, .alloc = alloc, .arena = .init(alloc), .network = network, .want = want, .clip = id, .was = try plain(&slot.body.sound), .song = Timeline.speedOf(s, id), .take = undefined, .whole = null, .folder = "", .title = "" };
     errdefer j.arena.deinit();
     const a = j.arena.allocator();
     j.take = only(&j.was);
     if (j.take) |t| {
         const x = &j.was.comp.takes[t];
-        j.from, j.to = around(&j.was, x, j.song);
-        if (j.to <= x.from) return error.NothingHeard;
+        const slow = Timeline.slowestOf(s, id);
+        j.from, j.to = around(&j.was, x, slow);
+        if (j.to <= heard(&j.was, x, slow)[0]) return error.NothingHeard;
     }
     j.network.folder = try a.dupe(u8, network.folder);
     if (s.recorder.io != null) j.folder = try a.dupe(u8, s.recorder.folder);
@@ -188,9 +191,9 @@ fn only(c: *const Tape.Clip) ?u8 {
 }
 /// The frames of a take that a clip plays.
 fn heard(c: *const Tape.Clip, t: *const Comp.Take, song: f64) [2]usize {
-    const n = t.sound.?.frames.len;
-    const from = @min(t.from, n);
-    return .{ from, from + @as(usize, @intFromFloat(@min(@as(f64, @floatFromInt(n - from)), @ceil(c.span(t, song))))) };
+    const n: f64 = @floatFromInt(t.sound.?.frames.len);
+    const from = std.math.clamp(@floor(c.frameAt(t, song, 0)), 0, n);
+    return .{ @intFromFloat(from), @intFromFloat(std.math.clamp(@ceil(c.frameAt(t, song, @floatFromInt(c.length()))), from, n)) };
 }
 /// Those that are taken apart. They are a few more, in case that the clip gets a
 /// little longer or the song slower. They begin and end where something new begins,
@@ -357,12 +360,13 @@ fn save(j: *Apart, home: []const u8, to: *const [count][]Pair, rate: f32, mixed:
 }
 
 /// The track that a stream of a clip goes to, if there is one already: it goes
-/// through that of the clip, has more of the same stream, and has room for it in
-/// this row. What was taken out of the clip before makes room.
+/// through that of the clip, is there for this stream or has more of it, and has room
+/// for it in this row. What was taken out of the clip before makes room.
 fn homeFor(s: *const Session, p: Place, stream: Stream) ?*Module {
     const me = p.strip();
     for (s.strips.items, 0..) |*x, k| {
         if (k == me or x.sort() != .audio or s.leads(k) != Session.bit(me) or !p.free(s, x, stream)) continue;
+        if (x.stem == stream) return x.module;
         for (x.clips) |entry| if (holds(s, entry orelse continue, stream)) return x.module;
         for (x.line.items) |*b| if (holds(s, &b.leaf.slot, stream)) return x.module;
     }
@@ -433,12 +437,12 @@ pub fn insert(j: *Apart, s: *Session) !void {
     const whole = if (j.take) |_| blk: {
         const t = only(&now) orelse return error.ClipChanged;
         const x = &now.comp.takes[t];
-        const from, const to = heard(&now, x, s.engine.speed());
+        const from, const to = heard(&now, x, Timeline.slowestOf(s, j.clip));
         if (!same(x.sound.?, j.whole.?) or from < j.from or to > j.to) return error.ClipChanged;
         break :blk x.sound.?;
     } else blk: {
         const free = now.warp == .off;
-        if (!now.comp.alike(&j.was.comp) or now.steps != j.was.steps or now.warp != j.was.warp or free and (now.transpose != j.was.transpose or now.cents != j.was.cents or s.engine.speed() != j.song)) return error.ClipChanged;
+        if (!now.comp.alike(&j.was.comp) or now.steps != j.was.steps or now.warp != j.was.warp or free and (now.transpose != j.was.transpose or now.cents != j.was.cents or Timeline.speedOf(s, j.clip) != j.song)) return error.ClipChanged;
         break :blk j.whole.?;
     };
     const place = Place.of(s, j.clip);
@@ -452,13 +456,17 @@ pub fn insert(j: *Apart, s: *Session) !void {
     errdefer for (clips.values) |x| if (x) |y| s.discard(y);
     for (order) |stream| if (j.parts.get(stream)) |part| {
         if (part.origin == null) try part.belong(rootOf(whole, j.from, stream));
-        const x = try s.twin(slot);
+        const comp = if (only(&now)) |t| try like(&now.comp, if (j.take == null) null else t, part, j.from) else Comp.one(.{ .sound = part, .tempo = Takes.leadOf(&now).?.tempo });
+        const x = s.twin(slot) catch |e| {
+            if (comp.takes[0].pins) |p| p.release();
+            return e;
+        };
         const c = &x.body.sound;
         // Its track says which stream it is.
         if (x.name.len == 0) x.name = c.comp.first().?.name;
         c.comp.release();
         c.curves = .{};
-        c.comp = if (only(&now)) |t| like(&now.comp, if (j.take == null) null else t, part, j.from) else .one(.{ .sound = part, .tempo = Takes.leadOf(&now).?.tempo });
+        c.comp = comp;
         part.refs += 1;
         clips.set(stream, x);
     };
@@ -482,7 +490,12 @@ pub fn insert(j: *Apart, s: *Session) !void {
             mine.* = x.module;
             x.name = .from(names.get(stream));
             try s.pour(i, indexOf(s, old));
-            s.moveStrip(i, indexOf(s, beside) + 1);
+            // Whoever leads the old track leads them all, and otherwise that does.
+            const lead = Groups.over(s, indexOf(s, old)) orelse indexOf(s, old);
+            const end = Groups.end(s, lead);
+            const k = indexOf(s, beside);
+            _ = try Groups.move(s, i, .{ .before = if (k >= lead and k < end) k + 1 else end, .into = s.strips.items[lead].module.id });
+            s.strips.items[lead].folded = false;
             break :blk mine.*.?;
         };
         homes.set(stream, m);
@@ -504,6 +517,7 @@ pub fn insert(j: *Apart, s: *Session) !void {
         clips.set(stream, null);
         const i = indexOf(s, homes.get(stream));
         const y = &s.strips.items[i];
+        if (y.stem == null) y.stem = stream;
         const to = y.module.state.tape;
         switch (place) {
             .grid => |spot| {
@@ -557,9 +571,18 @@ const Look = struct {
 };
 /// What the clip of a part plays: its sound wherever that of the clip was heard,
 /// from the same place on.
-fn like(comp: *const Comp, take: ?u8, part: *Sound, from: usize) Comp {
+fn like(comp: *const Comp, take: ?u8, part: *Sound, from: usize) !Comp {
     const t = &comp.takes[take orelse return .one(.{ .sound = part, .tempo = comp.takes[0].tempo })];
-    var x = Comp.one(.{ .sound = part, .from = t.from - @as(u32, @intCast(from)), .tempo = t.tempo });
+    // Its pins are the same, and those outside of the part still count.
+    const first: i64 = @intCast(from);
+    const place: i64 = @intFromFloat(@floor(Pins.placeOf(t.list(), @floatFromInt(first))));
+    var x = Comp.one(.{ .sound = part, .from = @intCast(t.from - place), .tempo = t.tempo });
+    if (t.pins) |old| {
+        const own = try old.alloc.dupe(Pins.Pin, old.items);
+        defer old.alloc.free(own);
+        for (own) |*p| p.* = .{ .frame = p.frame - first, .at = p.at - @as(f64, @floatFromInt(place)) };
+        x.takes[0].pins = try .create(old.alloc, own);
+    }
     x.fade = comp.fade;
     x.cuts = comp.cuts;
     for (x.parts[0..x.cuts], comp.parts[0..x.cuts]) |*p, q| p.* = .{ .at = q.at, .take = if (q.take == take) 0 else Comp.silence };

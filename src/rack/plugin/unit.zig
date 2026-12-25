@@ -358,7 +358,7 @@ fn tellTransport2(x: *Unit, playing: ?*u8, recording: ?*u8, changed: ?*u8, sampl
     if (playing) |to| to.* = @intFromBool(d.playing.load(.monotonic));
     if (recording) |to| to.* = 0;
     if (changed) |to| to.* = @intFromBool(d.changed.load(.monotonic));
-    if (sample) |to| to.* = d.beat.load(.monotonic) * 60 / d.tempo.load(.monotonic) * d.rate;
+    if (sample) |to| to.* = d.second.load(.monotonic) * d.rate;
     if (cycling) |to| to.* = 0;
     if (start) |to| to.* = 0;
     if (end) |to| to.* = 0;

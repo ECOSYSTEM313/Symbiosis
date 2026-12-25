@@ -70,7 +70,7 @@ const Rig = struct {
     /// The song is another one afterwards, and so much later.
     fn change(r: *const Rig, tempo: u32) void {
         r.v.clock.? += 60;
-        r.t.s.engine.tempo.store(tempo, .monotonic);
+        r.t.s.engine.tempo.store(@floatFromInt(tempo), .monotonic);
         r.t.ui.mark(r.t.s);
         _ = r.t.ui.tick(r.t.s);
     }
@@ -85,7 +85,7 @@ const Rig = struct {
         return Project.essence(alloc, r.t.s);
     }
     fn tempo_(r: *const Rig) u32 {
-        return r.t.s.engine.tempo.load(.monotonic);
+        return @intFromFloat(r.t.s.engine.tempo.load(.monotonic));
     }
     fn place(r: *const Rig, label: []const u8) !usize {
         for (r.v.entries(), 0..) |*e, i| if (std.mem.eql(u8, e.label, label)) return i;

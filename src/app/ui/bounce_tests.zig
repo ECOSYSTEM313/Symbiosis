@@ -298,7 +298,7 @@ test "a pedal begins and ends a performance, and its lamp says so" {
     try equal(0, Session.Remote.lamp(t.s, l, 0));
     try expect(try r.there("Song live.wav"));
     // Whole bars.
-    const bars = x.made.items[0].seconds * @as(f64, @floatFromInt(t.s.engine.tempo.load(.monotonic))) / 240;
+    const bars = x.made.items[0].seconds * t.s.engine.tempo.load(.monotonic) / 240;
     try std.testing.expectApproxEqAbs(@round(bars), bars, 0.0001);
     try expect(bars >= 1 and t.s.engine.playing.load(.monotonic));
 }

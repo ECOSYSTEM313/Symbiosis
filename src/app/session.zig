@@ -15,6 +15,7 @@ const Drum = @import("../rack/drum.zig");
 const Recorder = @import("recorder.zig");
 const Scribe = @import("scribe.zig");
 pub const Takes = @import("takes.zig");
+pub const Pins = @import("pins.zig");
 pub const Ears = @import("ears.zig");
 pub const Remote = @import("remote.zig");
 pub const Hands = @import("hands.zig");
@@ -29,7 +30,8 @@ const Clip = Track.Clip;
 const Curves = Track.Curves;
 const Session = @This();
 pub const Style = chrono.Flavor.Id;
-pub const max_strips = 16;
+/// Groups and returns are among them.
+pub const max_strips = 48;
 pub const scenes = 16;
 pub const rows = 2 * max_strips;
 pub const slowest = 40;
@@ -199,11 +201,13 @@ pub const unload = Chain.unload;
 pub const takeOut = Chain.takeOut;
 pub const chainOf = Chain.chainOf;
 pub const moveEffect = Chain.moveEffect;
+pub const Bits = Chain.Bits;
 pub const bit = Chain.bit;
 pub const leads = Chain.leads;
 pub const path = Chain.path;
 pub const within = Chain.within;
 pub const drowned = Chain.drowned;
+pub const stifled = Chain.stifled;
 pub const pour = Chain.pour;
 
 const Setting = struct { []const u8, i32 };
@@ -349,8 +353,8 @@ pub fn stand(s: *Session, other: *Session, returns: bool) !void {
     const i = for (other.strips.items, 0..) |*x, i| {
         if (x.module.id == me) break i;
     } else @min(s.open.strip, other.strips.items.len - 1);
-    other.show(.{ .strip = i, .scene = s.open.scene });
-    if (s.time.front) Timeline.choose(other, i);
+    other.show(.{ .strip = Groups.shown(other, i), .scene = s.open.scene });
+    if (s.time.front) Timeline.choose(other, other.open.strip);
     if (s.time.open) |id| if (Timeline.find(other, id) != null) try Timeline.show(other, id);
     other.time.start = s.time.start;
     other.time.click = s.time.click;
@@ -632,20 +636,20 @@ pub fn addStrip(s: *Session, sort: Sort) !void {
 pub fn addTrack(s: *Session, sort: Kind) !usize {
     if (s.strips.items.len == max_strips) return error.TooManyTracks;
     try s.strips.ensureUnusedCapacity(s.engine.alloc, 1);
-    var used: u32 = 0;
+    var used: Chain.Bits = 0;
     var sends: u32 = 0;
     var tracks: usize = 0;
     for (s.strips.items) |*x| {
-        used |= @as(u32, 1) << @intCast(x.number);
+        used |= Chain.bit(x.number);
         if (x.sort() == .back) sends |= @as(u32, 1) << @intCast(x.send) else tracks += 1;
     }
     const send = @ctz(~sends);
     if (sort == .back and send >= Module.sends) return error.TooManyReturns;
     // Two empty rows, if there are any left.
-    var busy_rows: u32 = 0;
-    for (s.places.items) |p| busy_rows |= @as(u32, 1) << @intCast(p.row);
+    var taken = std.StaticBitSet(rows).empty;
+    for (s.places.items) |p| taken.set(p.row);
     const row: u8 = for (0..rows - 1) |r| {
-        if (busy_rows >> @intCast(r) & 3 == 0) break @intCast(r);
+        if (!taken.isSet(r) and !taken.isSet(r + 1)) break @intCast(r);
     } else rows - 2;
     const module = try s.put(switch (sort) {
         .midi => .track,
@@ -693,26 +697,19 @@ pub fn erase(s: *Session, i: usize) !void {
     Timeline.free(s.engine.alloc, &x.line);
     s.dropAll(x.module.id);
     if (s.open.strip > i or s.open.strip == s.strips.items.len) s.open.strip -= 1;
+    s.open.strip = Groups.shown(s, s.open.strip);
     Timeline.freshen(s);
     s.attend();
     s.balance();
     try s.engine.publish(&s.patch);
-}
-/// Puts a track where another one is. Returns stay behind the tracks. Whoever has
-/// groups asks `Groups.move`.
-pub fn moveStrip(s: *Session, from: usize, to: usize) void {
-    if ((s.strips.items[from].sort() == .back) != (s.strips.items[to].sort() == .back)) return;
-    const x = s.strips.orderedRemove(from);
-    s.strips.insertAssumeCapacity(to, x);
-    if (s.open.strip == from) s.open.strip = to else if (s.open.strip > from and s.open.strip <= to) s.open.strip -= 1 else if (s.open.strip < from and s.open.strip >= to) s.open.strip += 1;
 }
 /// Solo silences every track that has none. Returns stay, for what is sent to
 /// them comes from the others. So do the tracks that one with solo goes through,
 /// and those that go through it. Whoever leads others has its solo and its mute for
 /// all of them, so that a mute group sends nothing to the returns either.
 pub fn balance(s: *Session) void {
-    var solo: u32 = 0;
-    var mute: u32 = 0;
+    var solo: Chain.Bits = 0;
+    var mute: Chain.Bits = 0;
     for (s.strips.items, 0..) |*x, i| {
         const who = if (Groups.over(s, i)) |k| s.strips.items[k].channel else x.channel;
         if (x.channel.get(3) == 1 or who.get(3) == 1) solo |= Chain.bit(i);
@@ -1448,7 +1445,7 @@ pub fn tap(s: *Session, at_second: f64) void {
     x.count += 1;
     if (x.count < 2) return;
     const tempo = 60 * @as(f64, @floatFromInt(x.count - 1)) / (x.at[x.count - 1] - x.at[0]);
-    s.engine.tempo.store(@intFromFloat(@round(std.math.clamp(tempo, slowest, fastest))), .monotonic);
+    Timeline.setTempo(s, Timeline.tempoHere(s), @round(tempo));
 }
 /// Files what was recorded since the last call. True if there was anything.
 pub fn collect(s: *Session) bool {

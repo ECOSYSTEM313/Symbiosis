@@ -21,8 +21,18 @@ pub const cv = 0xffd23f;
 /// The lanes of a clip.
 pub const lanes = [4]u32{ teal, 0xff9a3c, 0xa77cff, red };
 pub const drums = lanes[Track.drum_lane];
-/// A track keeps its color wherever it goes.
-pub const tracks = [Session.max_strips]u32{ teal, 0xff9a3c, 0xa77cff, audio, 0xff8fd8, 0x8fdc5a, cv, red, 0x5ad1ff, 0xc5e85a, 0xff8364, 0xc9a6ff, 0x7fe8b0, 0xe0b252, 0x8fb8ff, 0xff7fa6 };
+const hues = [16]u32{ teal, 0xff9a3c, 0xa77cff, audio, 0xff8fd8, 0x8fdc5a, cv, red, 0x5ad1ff, 0xc5e85a, 0xff8364, 0xc9a6ff, 0x7fe8b0, 0xe0b252, 0x8fb8ff, 0xff7fa6 };
+/// A track keeps its color wherever it goes. After sixteen of them they begin again,
+/// first lighter and then darker.
+pub const tracks = blk: {
+    var all: [Session.max_strips]u32 = undefined;
+    for (&all, 0..) |*x, i| x.* = switch (i / hues.len) {
+        0 => hues[i],
+        1 => Screen.mix(hues[i % hues.len], 0xffffff, 3, 8),
+        else => Screen.mix(hues[i % hues.len], back, 3, 8),
+    };
+    break :blk all;
+};
 
 pub const Area = struct {
     x: i32,

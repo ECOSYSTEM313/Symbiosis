@@ -119,7 +119,7 @@ fn join(c: *Tape.Clip) void {
 pub fn remove(s: *Session, c: *Tape.Clip, take: u8) !void {
     const gone = try c.comp.remove(take);
     if (heard(s) == gone.number) listen(s, null);
-    if (gone.sound) |y| y.release();
+    gone.release();
 }
 
 fn tapeOf(s: *const Session, i: usize) ?*Tape {
@@ -187,7 +187,7 @@ fn flatten(s: *Session) !void {
 fn bake(s: *Session) !Comp.Take {
     const from = s.opened().?;
     const lead = leadOf(&from.body.sound) orelse return error.NothingHeard;
-    const frames = try render(s.engine.alloc, &from.body.sound, lead, s.engine.speed());
+    const frames = try render(s.engine.alloc, &from.body.sound, lead, Session.Timeline.speedOf(s, from.id()));
     var buf: [Label.room + 8]u8 = undefined;
     const made = try s.recorder.store(s.engine.alloc, if (from.name.len > 0) from.name.text() else s.title(s.open.strip, &buf), "comp", lead.sound.?.rate, frames);
     return .{ .sound = made, .tempo = lead.tempo };

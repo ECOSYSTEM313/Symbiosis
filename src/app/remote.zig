@@ -444,7 +444,7 @@ pub fn current(s: *const Session, to: Target) f32 {
             }));
         },
         .handle => |h| return if (s.sound()) |c| style.share(clip.handles.getPtrConst(h), clip.valueOf(c, h)) else 0,
-        .tempo => return tempoShare(@floatFromInt(s.engine.tempo.load(.monotonic))),
+        .tempo => return tempoShare(@floatCast(Timeline.tempoOf(s, Timeline.tempoHere(s)))),
         else => return 0,
     }
 }
@@ -464,7 +464,7 @@ pub fn put(s: *Session, to: Target, share: f32, at: u64) void {
             s.balance();
         },
         .mode => |id| if (stripOf(s, id)) |i| s.setMode(i, @fromBackingInt(@intFromFloat(@round(std.math.clamp(share, 0, 1) * (modes - 1))))),
-        .tempo => s.engine.tempo.store(tempoAt(share), .monotonic),
+        .tempo => Timeline.setTempo(s, Timeline.tempoHere(s), @floatFromInt(tempoAt(share))),
         .handle => |h| clip.set(s, h, style.valueAt(clip.handles.getPtrConst(h), std.math.clamp(share, 0, 1))),
         .option => |i| {
             const id: Options.Id = @fromBackingInt(@intCast(i));
@@ -532,7 +532,7 @@ pub fn lamp(s: *const Session, l: *const Link, beat: f64) u7 {
             const c = s.at(.{ .strip = i, .scene = x.scene });
             return switch (grid.look(s, .{ .strip = i, .scene = x.scene })) {
                 .empty => 0,
-                .idle => if (c.?.recording()) 127 else 1,
+                .idle => if (c != null and c.?.recording()) 127 else 1,
                 .waits => if (@mod(beat, 1) < 0.5) 127 else 0,
                 .plays => 127,
             };

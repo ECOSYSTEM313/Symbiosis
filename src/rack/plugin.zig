@@ -509,6 +509,7 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
         // Not every plug-in knows that there is a time before the song.
         d.beat.store(@max(0, ctx.place() / 960), .monotonic);
         d.tempo.store(ctx.tempo, .monotonic);
+        d.second.store(@max(0, ctx.secondsTo(ctx.position)), .monotonic);
         if (ctx.playing != d.playing.load(.monotonic) or ctx.jump or ctx.leap) d.changed.store(true, .monotonic);
         d.playing.store(ctx.playing, .monotonic);
         if (!in.loop) p.fill = 0;

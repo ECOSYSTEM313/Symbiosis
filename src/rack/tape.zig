@@ -13,6 +13,7 @@ const Curves = Track.Curves;
 pub const Sound = @import("recording.zig");
 pub const Comp = @import("comp.zig");
 const Take = Comp.Take;
+pub const Pins = Comp.Pins;
 const Pair = sig.Pair;
 const both = sig.both;
 const Atomic = std.atomic.Value;
@@ -60,7 +61,7 @@ pub const Clip = struct {
         inline for (.{ "steps", "loop", "warp", "gain", "transpose", "cents", "reverse", "record", "into" }) |f| if (@field(a, f) != @field(b, f)) return false;
         return a.comp.alike(&b.comp);
     }
-    /// Frames of a take that belong to a tick of the song.
+    /// Frames of a take that belong to a tick of the song, if it is even.
     pub fn pace(c: *const Clip, x: *const Take, song: f64) f64 {
         return if (x.sound) |s| c.stride(s.rate, x.tempo, song) else 0;
     }
@@ -72,14 +73,26 @@ pub const Clip = struct {
     fn pitch(c: *const Clip) f64 {
         return @exp2((fl(c.transpose) + fl(c.cents) / 100) / 12);
     }
+    /// The frame of a take that a tick of the clip has, if it goes forward. Pins only
+    /// count with warping, but without it the clip begins with the same frame.
+    pub fn frameAt(c: *const Clip, x: *const Take, song: f64, tick: f64) f64 {
+        const from = fl(x.from);
+        const long = tick * c.pace(x, song);
+        return if (c.warp == .off) Pins.frameOf(x.list(), from) + long else Pins.frameOf(x.list(), from + long);
+    }
+    /// The tick that a frame of a take has.
+    pub fn tickAt(c: *const Clip, x: *const Take, song: f64, frame: f64) f64 {
+        const from = fl(x.from);
+        return (if (c.warp == .off) frame - Pins.frameOf(x.list(), from) else Pins.placeOf(x.list(), frame) - from) / c.pace(x, song);
+    }
     /// Frames of a take that one time around the clip covers.
     pub fn span(c: *const Clip, x: *const Take, song: f64) f64 {
-        return fl(c.length()) * c.pace(x, song);
+        return c.frameAt(x, song, fl(c.length())) - c.frameAt(x, song, 0);
     }
     /// The sixteenths that hold a take from its beginning to its end.
     pub fn whole(c: *const Clip, x: *const Take, song: f64) f64 {
         const s = x.sound orelse return 16;
-        return @max(0, fl(s.frames.len) - fl(x.from)) / (c.pace(x, song) * Track.ticks_per_step);
+        return @max(0, c.tickAt(x, song, fl(s.frames.len))) / Track.ticks_per_step;
     }
     pub fn sections(c: *const Clip) usize {
         return c.comp.sections(c.length());
@@ -226,6 +239,17 @@ const Head = struct {
     /// Frames of the sound per frame of the song: as it is read, and as the song goes.
     speed: f64 = 1,
     drift: f64 = 1,
+    /// The pins, and whether the song goes by them. If so, the pass begins at `start`,
+    /// which is an even place, and at `zero`, which is a frame. `even` is what `drift`
+    /// would be without them. It plays one of the stretches between them, and the next
+    /// one begins once `nominal` has come to `edge`.
+    pins: []const Pins.Pin = &.{},
+    bent: bool = false,
+    start: f64 = 0,
+    zero: f64 = 0,
+    even: f64 = 1,
+    leg: usize = 0,
+    edge: f64 = std.math.inf(f64),
     /// Where the sound is read, and where the song is.
     where: f64 = 0,
     nominal: f64 = 0,
@@ -239,7 +263,7 @@ const Head = struct {
     fn plays(h: *const Head, take: ?*const Take) bool {
         const x = take orelse return h.frames.len == 0;
         if (!x.here()) return h.frames.len == 0;
-        return h.frames.len > 0 and h.frames.ptr == x.sound.?.frames.ptr and h.from == x.from;
+        return h.frames.len > 0 and h.frames.ptr == x.sound.?.frames.ptr and h.from == x.from and h.pins.ptr == x.list().ptr;
     }
     fn adopt(h: *Head, x: *const Take) void {
         const s = x.sound orelse return;
@@ -254,6 +278,57 @@ const Head = struct {
         h.rate = s.rate;
         h.from = x.from;
         h.tempo = x.tempo;
+        h.pins = x.list();
+    }
+    /// Where the song is in the pass, if it has come so far from its beginning. That is
+    /// counted in even frames.
+    fn nominalAt(h: *const Head, gone: f64) f64 {
+        return if (h.bent) fl(h.way) * (Pins.frameOf(h.pins, h.start + fl(h.way) * gone) - h.zero) else gone;
+    }
+    /// The other way round.
+    fn goneAt(h: *const Head, nominal: f64) f64 {
+        return if (h.bent) fl(h.way) * (Pins.placeOf(h.pins, h.zero + fl(h.way) * nominal) - h.start) else nominal;
+    }
+    /// Where the song will be after so many frames.
+    fn soon(h: *const Head, frames: f64) f64 {
+        const there = h.nominal + frames * h.drift;
+        return if (there <= h.edge) there else h.nominalAt(h.goneAt(h.nominal) + frames * h.even);
+    }
+    /// How many frames of the song ago it was there.
+    fn since(h: *const Head, nominal: f64) f64 {
+        return if (h.bent) (h.goneAt(h.nominal) - h.goneAt(nominal)) / h.even else (h.nominal - nominal) / h.drift;
+    }
+    /// Finds out between which pins it is, once it is known how far the song has come.
+    fn settle(h: *Head, gone: f64) void {
+        h.nominal = h.nominalAt(gone);
+        if (!h.bent) return;
+        h.leg = Pins.leg(h.pins, h.start + fl(h.way) * gone, h.way > 0);
+        h.bound();
+    }
+    fn bound(h: *Head) void {
+        const k = h.leg;
+        h.edge = if (h.way > 0) (if (k + 2 < h.pins.len) fl(h.pins[k + 1].frame) - h.zero else std.math.inf(f64)) else if (k > 0) h.zero - fl(h.pins[k].frame) else std.math.inf(f64);
+    }
+    /// How fast it goes from here on, without and with warping.
+    fn go(h: *Head, own: f64, tied: bool) void {
+        h.drift = if (h.bent) h.even * Pins.slope(h.pins, h.leg) else h.even;
+        h.speed = if (tied) h.drift else own;
+        // Rounding must not keep a sound from passing through as it is.
+        if (@abs(h.speed - 1) < 1e-9) h.speed = 1;
+        if (@abs(h.drift - 1) < 1e-9) h.drift = 1;
+    }
+    /// One frame of the song goes by.
+    fn tread(h: *Head, warp: Warp) void {
+        h.nominal += h.drift;
+        while (h.nominal >= h.edge) {
+            const rest = (h.nominal - h.edge) / h.drift;
+            h.nominal = h.edge;
+            if (h.way > 0) h.leg += 1 else h.leg -= 1;
+            h.bound();
+            h.go(h.speed, warp == .repitch);
+            h.nominal += rest * h.drift;
+            if (warp == .repitch) h.where = h.nominal;
+        }
     }
     /// The slice that the song is in. It begins where something begins to sound.
     fn cutAt(h: *Head) void {
@@ -280,10 +355,10 @@ const Head = struct {
     /// speed, and back and forth at the end if the slice was too short for that.
     fn catchUp(h: *Head) void {
         const s = &h.slice;
-        const since = @max(0, h.nominal - s.from) / h.drift;
-        var left = @floor(since);
+        const gone = @max(0, h.since(s.from));
+        var left = @floor(gone);
         if (left == 0) return;
-        h.where = s.from + (if (h.speed == 1) 0 else (since - left) * h.speed);
+        h.where = s.from + (if (h.speed == 1) 0 else (gone - left) * h.speed);
         if (h.drift == h.speed) {
             h.where += left * h.speed;
             return;
@@ -889,11 +964,8 @@ fn pitch(t: *const Tape, ctx: *const sig.Context, h: *Head) void {
     const own = h.rate / ctx.rate * c.pitch();
     // Without warping, a sound does not care about the song, not even while that
     // catches up with another device.
-    h.drift = if (c.warp == .off) own else c.stride(h.rate, h.tempo, ctx.tempo) * ctx.increment;
-    h.speed = if (c.warp == .repitch) h.drift else own;
-    // Rounding must not keep a sound from passing through as it is.
-    if (@abs(h.speed - 1) < 1e-9) h.speed = 1;
-    if (@abs(h.drift - 1) < 1e-9) h.drift = 1;
+    h.even = if (c.warp == .off) own else c.stride(h.rate, h.tempo, ctx.tempo) * ctx.increment;
+    h.go(own, c.warp == .repitch);
 }
 /// Who listens to one take hears nothing else.
 fn sections(t: *const Tape) usize {
@@ -945,22 +1017,37 @@ fn cue(t: *const Tape, ctx: *const sig.Context, take: ?*const Take, local: f64) 
     const x = take orelse return .{};
     if (!x.here()) return .{};
     const c = t.clip;
-    var h = Head{ .base = x.from };
+    var h = Head{ .start = fl(x.from) };
     h.adopt(x);
-    t.pitch(ctx, &h);
+    h.bent = h.pins.len > 0 and c.warp != .off;
+    h.zero = Pins.frameOf(h.pins, h.start);
     if (c.reverse) {
-        const end = h.base + @as(i64, @intFromFloat(@round(c.span(x, ctx.tempo))));
         // Alone it begins with the last sound there is. Beside others it has to
         // stay where it belongs.
-        h.base = (if (t.sections() == 1) @min(@as(i64, @intCast(h.lead.len)) - h.ahead, end) else end) - 1;
+        const long = t.framesTo(ctx, x, fl(c.length()));
+        const last = fl(h.lead.len) - fl(h.ahead);
+        const end = if (h.bent) Pins.frameOf(h.pins, h.start + long) else h.zero + long;
+        const early = t.sections() == 1 and last < end;
+        h.start = if (!early) h.start + long else if (h.bent) Pins.placeOf(h.pins, last) else last;
+        h.zero = if (early) last else end;
         h.way = -1;
     }
-    h.nominal = local * c.pace(x, ctx.tempo);
-    if (h.drift == 1) h.nominal = @round(h.nominal);
+    h.base = @as(i64, @intFromFloat(@round(h.zero))) - @intFromBool(c.reverse);
+    h.settle(t.framesTo(ctx, x, local));
+    t.pitch(ctx, &h);
+    if (h.drift == 1 and !h.bent) h.nominal = @round(h.nominal);
     h.where = h.nominal;
     if (c.warp == .beats) h.cutAt();
     h.grains = .{ h.where - fl(t.hop()) * h.speed, h.where };
     return h;
+}
+/// So far into a take is a tick of the clip, if it is even. Without warping that is a matter of the
+/// time that has gone by since then.
+fn framesTo(t: *const Tape, ctx: *const sig.Context, x: *const Take, local: f64) f64 {
+    const c = t.clip;
+    if (c.warp != .off) return local * c.pace(x, ctx.tempo);
+    const start = fl(t.origin + t.pass * c.length());
+    return ctx.seconds(start, start + local) * x.sound.?.rate * c.pitch();
 }
 /// The next section comes in. If it has the same take, nobody hears that.
 fn join(t: *Tape, ctx: *const sig.Context, local: f64) void {
@@ -1020,11 +1107,11 @@ fn next(t: *Tape, c: *const Clip) Pair {
             t.keepUp(&t.old);
             const new, const old = t.shares(0);
             y = y * both(new) + t.voice(&t.old, false) * both(old);
-            t.old.nominal += t.old.drift;
+            t.old.tread(c.warp);
             t.left -= 1;
         }
         y *= both(t.gain.next(@exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206), t.rate));
-        t.head.nominal += t.head.drift;
+        t.head.tread(c.warp);
         if (t.rise > 0) {
             const left: f32 = @floatFromInt(t.rise);
             y *= both(if (t.soft) 0.5 - 0.5 * @cos(std.math.pi * (fade + 1 - left) / (fade + 1)) else 1 - left / attack);
@@ -1078,7 +1165,7 @@ fn voice(t: *Tape, h: *Head, leaving: bool) Pair {
                 const natural = h.grains[1] + fl(half) * h.speed;
                 h.grains[0] = h.grains[1];
                 // The middle of a grain belongs where the song is by then.
-                const ideal = h.nominal + fl(half) * (h.drift - h.speed);
+                const ideal = h.soon(fl(half)) - fl(half) * h.speed;
                 h.grains[1] = if (leaving) natural else if (warp == .tones) h.match(natural, ideal, half) else ideal + fl(half) * h.speed * 0.6 * ((if (h.part) chance(h.ahead + h.base + h.way * @as(i64, @intFromFloat(@round(ideal)))) else t.noise()) - 0.5);
                 h.age = 0;
             }

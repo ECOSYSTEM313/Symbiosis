@@ -14,6 +14,7 @@ const Pair = @import("../../rack/signal.zig").Pair;
 const Test = @import("tests.zig").Test;
 const Desk = @import("map_tests.zig").Desk;
 const model = @import("../timeline_tests.zig");
+const groups = @import("../groups_tests.zig");
 const style = @import("style.zig");
 const Timeline = Session.Timeline;
 const Range = Timeline.Range;
@@ -472,6 +473,105 @@ test "the ruler goes to a place, moves the picture and has the loop and the mark
     try equal(5 * bar, s.time.start);
     try expect(t.ui.key(s, 0xf729, .{}));
     try equal(0, s.time.start);
+    try whole(s);
+}
+test "the tempo is drawn, typed, moved and taken away in the ruler" {
+    const t = try init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const lane = View.shape(ui).ruler.y + View.flags + View.brace + View.digits + View.paces / 2;
+    const x = struct {
+        fn at(w: Test, tick: i64) i32 {
+            return point(w, 0, tick, .title)[0];
+        }
+    }.at;
+    const step = x(t, bar) - x(t, 0);
+    // Where nothing changes yet, the tempo of the whole song is turned.
+    t.drag(.{ x(t, 6 * bar), lane }, .{ x(t, 6 * bar), lane - 20 });
+    try equal(130, s.engine.tempo.load(.monotonic));
+    // A double click is another one from there on, with a number.
+    clicks(t, .{ x(t, 4 * bar), lane }, 2);
+    try equal(1, ui.typing.tempo);
+    for (0..8) |_| _ = ui.key(s, 0x7f, .{});
+    t.type_("87,25");
+    ui.draw(s);
+    try expect(ui.key(s, '\r', .{}));
+    try equal(1, s.time.tempos.items.len);
+    try equal(4 * bar, s.time.tempos.items[0].at);
+    try equal(87.25, Timeline.tempoOf(s, 1));
+    // Up and down, by whole beats or by tenths of them.
+    ui.draw(s);
+    const p = try t.spot(.{ .timeline = .{ .pace = 1 } });
+    t.drag(p, .{ p[0] + 1, p[1] - 40 });
+    try equal(107, Timeline.tempoOf(s, 1));
+    ui.fine = true;
+    t.drag(p, .{ p[0] + 1, p[1] + 40 });
+    ui.fine = false;
+    try equal(105, Timeline.tempoOf(s, 1));
+    try equal(4 * bar, s.time.tempos.items[0].at);
+    // Along the bars.
+    t.drag(p, .{ p[0] + 2 * step, p[1] - 9 });
+    try equal(6 * bar, s.time.tempos.items[0].at);
+    try equal(105, Timeline.tempoOf(s, 1));
+    // One undo for each.
+    ui.command(s, .undo);
+    try equal(4 * bar, s.time.tempos.items[0].at);
+    ui.command(s, .undo);
+    try equal(107, Timeline.tempoOf(s, 1));
+    // What is no tempo leaves it as it is.
+    for ([_][]const u8{ "", "fast", "1000", "-120", "nan", "inf" }) |word| {
+        ui.draw(s);
+        clicks(t, try t.spot(.{ .timeline = .{ .pace = 1 } }), 2);
+        for (0..8) |_| _ = ui.key(s, 0x7f, .{});
+        t.type_(word);
+        ui.status = "";
+        try expect(ui.key(s, '\r', .{}));
+        try expect(ui.status.len > 0);
+        try equal(107, Timeline.tempoOf(s, 1));
+    }
+    // P is for the place where the song would begin, and so is a device. The knob above
+    // turns the tempo of that place.
+    clicks(t, .{ x(t, 8 * bar), lane - 14 }, 1);
+    try equal(8 * bar, s.time.start);
+    try expect(ui.key(s, 'p', .{}));
+    try equal(2, s.time.tempos.items.len);
+    try equal(8 * bar, s.time.tempos.items[1].at);
+    ui.draw(s);
+    const knob = try t.spot(.tempo);
+    t.drag(knob, .{ knob[0], knob[1] - 20 });
+    try expect(Timeline.tempoOf(s, 2) > 107 and Timeline.tempoOf(s, 1) == 107 and s.engine.tempo.load(.monotonic) == 130);
+    clicks(t, knob, 2);
+    try equal(2, ui.typing.tempo);
+    for (0..8) |_| _ = ui.key(s, 0x7f, .{});
+    t.type_("150.5");
+    try expect(ui.key(s, '\r', .{}));
+    try equal(150.5, Timeline.tempoOf(s, 2));
+    clicks(t, .{ x(t, 10 * bar), lane - 14 }, 1);
+    try equal(10 * bar, s.time.start);
+    _ = try d.link(.{ .time = .tempo }, .{ 0xb0, 50 }, null);
+    for ([_]u8{ 127, 0 }) |v| d.say(Desk.knobs, &.{ 0xb0, 50, v });
+    try equal(3, s.time.tempos.items.len);
+    try equal(150.5, Timeline.tempoOf(s, 3));
+    clicks(t, .{ x(t, 12 * bar), lane - 14 }, 1);
+    try equal(12 * bar, s.time.start);
+    ui.command(s, .add_tempo);
+    try equal(4, s.time.tempos.items.len);
+    // Delete is about the tempo that was touched, and not about the clips.
+    try expect(ui.key(s, 0x1b, .{}));
+    ui.draw(s);
+    clicks(t, try t.spot(.{ .timeline = .{ .pace = 3 } }), 1);
+    try expect(ui.key(s, 0x7f, .{}));
+    try equal(3, s.time.tempos.items.len);
+    try equal(12 * bar, s.time.tempos.items[2].at);
+    try lies(s, 0, &.{ .{ 0, 2 * bar, 0 }, .{ 3 * bar, 2 * bar, 0 } });
+    // The first one stays.
+    clicks(t, .{ x(t, bar), lane }, 1);
+    _ = ui.key(s, 0x7f, .{});
+    try equal(3, s.time.tempos.items.len);
+    try lies(s, 0, &.{ .{ 0, 2 * bar, 0 }, .{ 3 * bar, 2 * bar, 0 } });
     try whole(s);
 }
 test "the picture is closer, farther, taller, and follows the song" {
@@ -1165,6 +1265,7 @@ test "everything about the timeline stays inside of a window of any size" {
         _ = try Timeline.add(s, k, @intCast(i * 700), s.at(.{ .strip = 0, .scene = 0 }).?, bar * @as(i64, @intCast(i + 1)));
     }
     for (0..12) |i| _ = try Timeline.mark(s, @intCast(i * i * bar), if (i % 2 == 0) .from("A place with quite a long name") else .{});
+    for (0..12) |i| _ = try Timeline.addTempo(s, @intCast(i * i * 900), 100.25 + @as(f64, @floatFromInt(i * 17)));
     Timeline.repeat(s, 3 * bar, 9 * bar);
     Timeline.toggleLoop(s);
     // Notes and a sound come in, for the third time around by now.
@@ -1225,6 +1326,8 @@ fn gestures(seed: u64) !void {
     // One more track, which records what the other one plays.
     s.strips.items[try mike(t)].armed = seed % 2 == 0;
     s.arm();
+    // Later ones begin with a group of two tracks.
+    if (seed > 2) _ = try Session.Groups.gather(s, Session.bit(1) | Session.bit(2));
     var prng = std.Random.DefaultPrng.init(seed);
     const r = prng.random();
     for (0..300) |n| {
@@ -1265,7 +1368,7 @@ fn gestures(seed: u64) !void {
                 t.ui.up(s, to[0], to[1]);
             },
             8, 9 => {
-                const all = "\r ,.lfkbzxw+-\x7f\x1brn\t";
+                const all = "\r ,.lfkbzxw+-\x7f\x1brn\tggpp";
                 const ch = all[r.uintLessThan(usize, all.len)];
                 _ = t.ui.key(s, if (r.boolean()) ch else 0xf700 + r.uintLessThan(u16, 4), .{ .text = &.{ch}, .shift = r.boolean(), .option = r.boolean() });
             },
@@ -1288,6 +1391,7 @@ fn gestures(seed: u64) !void {
         t.render(if (s.trail.on()) r.uintLessThan(usize, 40) else r.uintLessThan(usize, 5));
         _ = t.ui.tick(s);
         try whole(s);
+        try groups.whole(s);
         try expect(s.time.front == (t.ui.view == .timeline) or t.ui.view == .rack);
     }
     Session.Trail.settle(s);

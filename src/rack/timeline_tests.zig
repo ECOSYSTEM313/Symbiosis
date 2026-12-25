@@ -72,7 +72,7 @@ pub const Rig = struct {
 
     pub fn init(r: *Rig, tempo: u32) !void {
         r.* = .{ .engine = .{ .alloc = alloc, .rate = 48000 }, .patch = .{ .alloc = alloc, .rate = 48000 } };
-        r.engine.tempo.store(tempo, .monotonic);
+        r.engine.tempo.store(@floatFromInt(tempo), .monotonic);
         r.engine.sending.store(true, .release);
         r.track = try r.patch.add(.track);
         r.tape = try r.patch.add(.tape);
