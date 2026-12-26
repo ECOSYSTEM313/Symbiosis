@@ -7,10 +7,12 @@ the DAW's next production, arrangement, performance, and workflow features.
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
-- **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments.
+- **MIDI tracks** with a built-in sequencer, a piano roll, twelve MIDI effects and instruments.
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Grids and mixers**: 31 control surfaces from Launchpad to Mackie Control that work when you plug them in, and a workshop to build your own
 - **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
+- **A score** for the same clips: write on staves with the mouse or the keys, and take the notes to other programs and back as MusicXML or MIDI
+- **Chords** for the whole song, by name, from the scale, out of a clip or proposed, with an effect that keeps any track in tune with them
 - **An Xbox controller** writes and changes the notes of a clip, and goes through its loop bar by bar
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
@@ -39,7 +41,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
-| Below | The open **clip** and what moves with it, the **devices** of the open track, the **MIDI** devices, the **export**, or the **versions** of the song |
+| Below | The open **clip** as a pattern, a piano roll, a tracker or a **score**, and what moves with it, the **chords** of the song, the **devices** of the open track, the **MIDI** devices, the **export**, or the **versions** of the song |
 | Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, the map mode, and the way to the grid, the timeline, the rack and the lab. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
@@ -77,6 +79,7 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **M** or **⌘K** | Play notes on the computer's keys, from **A** to **;**. **Z** and **X** change the octave, **C** and **V** how hard they are hit |
 | **⌘Z**, **⇧⌘Z** | Undo and redo |
 | **A** or **⌘4** | The automation of the open clip. There, **1** to **4** choose a tool, **[ ]** another knob, **{ }** another device and **T** the mode. The arrows go along the lane and set corners, with **Shift** in larger steps |
+| **⌘8**, **⌘9** | The [score](#the-score) of the open clip. The [chords](#chords) of the song |
 | **,** **.** or **Page Up**, **Page Down** | The [segment](#segments-of-the-loop) before and the next one. **⌘[** and **⌘]** do the same |
 | **⇧⌘A** | All knobs go back to their clips |
 | **⇧R** or **⇧⌘E** | Record more [takes](#takes) of the open audio clip |
@@ -247,6 +250,46 @@ With **KEYS →** on the drum lane of a track with a drum rack, each column is a
 - A click puts the cursor somewhere, and a double click writes a note or takes it away. **⌘X**, **⌘C** and **⌘V** work on the cell under the cursor.
 - **ROWS** chooses what a row is, from 1/32 to 1/8, also in triplets. **STEP** is how far the cursor goes down after a note. With **FOLLOW**, the rows go along while the clip plays.
 - A narrow column marks what it leaves out: **?** chance, **r** retrigger, **<** backwards, **o** a start point and **'** a delay. A red bar stands for more notes in one cell than it can show.
+
+### The score
+
+**SCORE**, or **⌘8**, shows a MIDI clip on staves. These are the notes of the piano roll again: only the picture is tidied, and what you played keeps its exact time. What the sequencer adds is dim. **TO NOTES** writes it down, so that you can change it.
+
+![The score: the beginning of a minuet in G on two staves, with the chords of the song above it](src/app/assets/score.png)
+
+| Key | |
+| --- | --- |
+| **A** to **G** | Writes the note of this name that is nearest to the last one. With **Shift** it joins the chord at the cursor |
+| **1** to **6** | The value, from a whole note to a thirty-second. **.** adds a dot and **T** makes triplets |
+| **R** | A rest |
+| **-**, **=**, **N** | Flat, sharp, natural |
+| **S**, **L**, **V**, **M** | Staccato, tenuto, accent, marcato. You hear them, too |
+| **← →** | From note to note |
+| **↑ ↓** | Moves the marked notes along the scale, with **Shift** by octaves and with **Option** by semitones |
+
+- Double-click a staff to write a note there, and drag a note to move it. All of the keys above are also buttons, with the levels from *pp* to *ff* beside them.
+- **KEY** leads to the [chords](#chords), where you choose the key of the song. As long as you choose none, Symbiosis finds one in the notes. The button beside it changes the time signature, from 4/4 to 12/8.
+- **AUTO** chooses the clef, or two staves if the notes need them. **HIGH**, **LOW** and **TWO STAVES** decide it by hand. **FINE** is the shortest value that is written, and **SWING** lets every second eighth come late but writes it as an even one.
+- On the drum lane there is a drum staff.
+
+**To other programs and back.** **SAVE XML** writes MusicXML, which programs like MuseScore, Dorico and Sibelius can open and print, and **SAVE MIDI** a MIDI file. Both are in the **File** menu, too. With the timeline in front they save all of it, and with **Option** only the open clip. They go into the folder of the [export](#export), and no file is written over.
+
+**File > Open Notes from MIDI or MusicXML** brings such files in. You can also drop them on the grid or the timeline, from the Finder or from the browser. Every part becomes a track with an instrument, and a long part becomes several clips. If the song is still empty, it takes the tempo, the key and the chords of the file. Otherwise it keeps its own, and the line at the bottom tells you both tempos.
+
+### Chords
+
+**CHORDS**, or **⌘9**, holds the chords and the key of the song. They are one round of bars that repeats for as long as the song plays. The score writes them above the staff, and the piano roll lights up the keys that belong to them.
+
+![The chords of a song: eight bars with their names and steps, the chords of the scale, what could stand in the place of the chosen one, and the part that writes new ones](src/app/assets/chords.png)
+
+- **Type a name** such as `Am7`, `F#m7b5` or `G7/B`. **Return** takes it and goes on to the next bar. **1** to **7** are the chords of the scale, and the same number again makes it a seventh chord.
+- **Click a chord** below the bars. The first two rows come from the scale, and the third is borrowed from its major or minor sister. The color says what a chord does: at home, on the way, pulling back, leading elsewhere, borrowed or from far away. The bar at its right edge shows how much tension it has.
+- **COULD COME HERE** proposes what fits between the neighbours, and **IN ITS PLACE** what could replace the chosen chord. Each comes with the reason.
+- **WRITE NEW** writes a whole round, and **FILL GAPS** only what is missing. The curve is how the tension should go, and **DARING** how far from the scale it may lead. Below that is a list of 118 well-known progressions. **USE** takes one in your key.
+- **FROM CLIP** hears the chords in the open clip. **TO NOTES** writes them into it, voiced so that each voice moves as little as it can. **VOICES**, **CLOSE**, **OPEN** or **WIDE**, and **BASS** decide how they are laid.
+- **▶ LISTEN** or **L** goes through the chords. **↑ ↓** move one by semitones, and **-1** and **+1** all of them. A click with **Shift** goes to a beat inside the bar, for more than one chord in it. Drag the beginning of a chord to move it.
+
+The MIDI effect **Flyway** makes a track follow the chords. Put it in front of any instrument, and whatever you play or the sequencer writes lands on a note of the chord that sounds. It can also play the bass, or the whole chord from one key, and take held notes along when the chord changes.
 
 ## Audio clips
 
@@ -490,6 +533,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Hourglass | Note length | Gives every note the same length, in time with the song or in milliseconds |
 | Cuckoo Clock | Note echo | Repeats each note up to 16 times, softer and higher or lower each time |
 | Hailstorm | Ratchet | Turns some of the notes into rolls of up to twelve hits |
+| Flyway | Follows the chords | Moves every note onto the [chords](#chords) of the song or their scale, plays their bass, or the whole chord from one key |
 | Fairy Ring | Euclidean beat | Repeats the keys that are down on beats that lie as evenly as they can on up to 32 steps |
 
 ## Audio effects
@@ -1055,13 +1099,13 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis song.symbiosis` | Opens a project |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes` or its `automation`, the `midi` devices, the `export` or the `versions` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes`, its `tracker`, its `score` or its `automation`, the `chords`, the `midi` devices, the `export` or the `versions` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
 | `Symbiosis device` | Runs the audio output without sound and says how much time is left. It names the input but does not open it |
 
-`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-watershed`, `test-starling` and `test-protein` test the other parts.
+`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-watershed`, `test-starling` and `test-protein` test the other parts.
 
 ## How it works
 
@@ -1072,6 +1116,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | [src/analog](src/analog) | The circuits: the SH-101, those of Moog, and the chips of Roland, Korg, Sequential and Oberheim |
 | [src/fx](src/fx) | The effects |
 | [src/midi](src/midi) | The MIDI effects |
+| [src/theory](src/theory) | Keys, chords and what follows them, how a score is engraved, and the MIDI and MusicXML files |
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
 | [src/grain](src/grain) | Grain's voice engine |
@@ -1114,6 +1159,8 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
 - Mockingbird moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
 - The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.
+- The time signature is one of the score only. The bars of the grid, the timeline and the chords stay 4/4. The score is one long line: it has no pages, no printing and no tablature, and triplets of quarters are written with ties. A compressed score (.mxl) has to be unpacked first.
+- The chords go round for the whole song, so a verse and a chorus cannot have rounds of their own. What is proposed follows common rules of harmony and does not know the style of your song.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.
@@ -1139,4 +1186,4 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 ## Licence
 
-Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](Docs/STEM_SEPARATION.md) says more about that.
+Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](src/app/assets/SIGNS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](Docs/STEM_SEPARATION.md) says more about that.

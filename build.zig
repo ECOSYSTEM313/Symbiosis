@@ -29,7 +29,10 @@ pub fn build(b: *std.Build) void {
     const analog = module(b, "src/analog/root.zig", target, optimize);
     // The drive circuits run at four times the rate, as the analog filters do.
     fx.addImport("analog", analog);
+    const theory = module(b, "src/theory/root.zig", target, optimize);
+    theory.addImport("chrono", music);
     const midi = module(b, "src/midi/root.zig", target, optimize);
+    midi.addImport("theory", theory);
     const watershed = module(b, "src/watershed/root.zig", target, optimize);
     for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
     watershed.linkSystemLibrary("objc", .{});
@@ -46,6 +49,7 @@ pub fn build(b: *std.Build) void {
     app.addImport("protein", protein);
     app.addImport("watershed", watershed);
     app.addImport("starling", starling);
+    app.addImport("theory", theory);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
     for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface" }) |name| app.linkFramework(name, .{});
     app.linkSystemLibrary("objc", .{});
@@ -57,6 +61,7 @@ pub fn build(b: *std.Build) void {
         .{ "LICENSE", "Resources/LICENSE.txt" },
         .{ "src/grain/LICENSE", "Resources/GRAIN-LICENSE.txt" },
         .{ "src/app/assets/FONT-LICENSE.txt", "Resources/FONT-LICENSE.txt" },
+        .{ "src/app/assets/SIGNS-LICENSE.txt", "Resources/SIGNS-LICENSE.txt" },
         .{ "src/rack/plugin/CLAP-LICENSE.txt", "Resources/CLAP-LICENSE.txt" },
         .{ "src/rack/plugin/VST3-LICENSE.txt", "Resources/VST3-LICENSE.txt" },
     }) |file| install.step.dependOn(&b.addInstallFile(b.path(file[0]), b.fmt("Symbiosis.app/Contents/{s}", .{file[1]})).step);
@@ -100,12 +105,15 @@ pub fn build(b: *std.Build) void {
     share(b, streams, watershed, 6);
     const birds = b.step("test-starling", "Test what hears notes in a sound");
     share(b, birds, starling, 4);
+    const scores = b.step("test-theory", "Test keys, chords and scores");
+    share(b, scores, theory, 4);
     const proteins = b.step("test-protein", "Test what runs the devices that people build");
     share(b, proteins, protein, 4);
     all.dependOn(proteins);
     all.dependOn(devices);
     all.dependOn(streams);
     all.dependOn(birds);
+    all.dependOn(scores);
     all.dependOn(effects);
     all.dependOn(circuits);
     all.dependOn(sound);

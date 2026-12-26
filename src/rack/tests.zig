@@ -203,6 +203,36 @@ test "a note comes as often as its chance says, the same each time, and in as ma
     }
 }
 
+test "a note is as short and as loud as the score says it is touched" {
+    const c = try alloc.create(Track.Clip);
+    defer alloc.destroy(c);
+    c.* = .{ .sequencer = false, .steps = 16 };
+    const touches = std.enums.values(Track.Touch);
+    for (touches, 0..) |t, i| try expect(c.add(.{ .start = @intCast(i * 480), .length = 400, .lane = 0, .pitch = @intCast(40 + i), .velocity = 90, .touch = t }));
+    // A rolled one spreads its hits over what is left of it.
+    try expect(c.add(.{ .start = 3000, .length = 400, .lane = 1, .pitch = 70, .velocity = 120, .touch = .staccato, .repeats = 2 }));
+    var l = Listener{};
+    defer l.deinit();
+    try play(c, &.{ 64, 9 }, 3840, 1, &l);
+    const heard = try l.end();
+    try equal(touches.len + 2, heard.len);
+    for (touches, heard[0..touches.len]) |t, h| {
+        const long: i64, const loud: u8 = switch (t) {
+            .plain, .tenuto => .{ 400, 90 },
+            .staccato => .{ 200, 90 },
+            .accent => .{ 400, 108 },
+            .marcato => .{ 300, 118 },
+            .staccatissimo => .{ 100, 90 },
+        };
+        try equal(long, h.end - h.start);
+        try equal(loud, h.velocity);
+    }
+    for (heard[touches.len..], [_]i64{ 3000, 3100 }) |h, at| {
+        try equal(at, h.start);
+        try equal(100, h.end - h.start);
+    }
+}
+
 test "a clip plays exactly the notes that the original sequencer exports" {
     const d = try alloc.create(Track.Clip);
     defer alloc.destroy(d);

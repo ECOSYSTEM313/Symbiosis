@@ -8,6 +8,7 @@
 const std = @import("std");
 const chrono = @import("clip");
 const midi = @import("midi");
+const theory = @import("theory");
 const sig = @import("signal.zig");
 const Score = @import("score.zig");
 const Diary = @import("diary.zig");
@@ -30,6 +31,7 @@ pub const all = 0;
 pub const first_lane = 1;
 pub const phase = first_lane + lanes;
 
+pub const Touch = theory.write.Touch;
 pub const Clip = struct {
     pub const max_steps = 64 * 16;
     pub const max_played = 1024;
@@ -53,7 +55,26 @@ pub const Clip = struct {
         backwards: bool = false,
         /// The column of the tracker that it was written into. It plays no different.
         voice: u3 = 0,
+        /// How it is meant to be played, as the score writes it.
+        touch: Touch = .plain,
+        /// The name that somebody gave it in the score. It plays no different.
+        sign: theory.write.Sign = .auto,
 
+        /// Its length and its velocity as they are heard.
+        pub fn sounds(n: Played) struct { long: u32, loud: u7 } {
+            const long: u32 = switch (n.touch) {
+                .plain, .tenuto, .accent => n.length,
+                .marcato => n.length - n.length / 4,
+                .staccato => n.length / 2,
+                .staccatissimo => n.length / 4,
+            };
+            const more: u8 = switch (n.touch) {
+                .accent => 18,
+                .marcato => 28,
+                else => 0,
+            };
+            return .{ .long = @max(1, @min(n.length, long)), .loud = @intCast(@min(127, n.velocity + more)) };
+        }
         /// Whether it plays this time around. The same every time the clip is
         /// started, so an export is what was heard.
         pub fn comes(n: Played, pass: i64) bool {
@@ -69,6 +90,11 @@ pub const Clip = struct {
     silent: u4 = 0,
     /// Sixteenths. The sequencer repeats or stops short to fit.
     steps: u16 = 16,
+    /// How the score counts it, as a number in the list of meters, and whether that
+    /// writes eighths as even ones that are played long and short. Both change nothing
+    /// that is heard.
+    meter: u3 = 0,
+    swing: bool = false,
     /// Notes played by hand, in order of their start.
     played: [max_played]Played = undefined,
     count: usize = 0,
@@ -615,14 +641,15 @@ fn recall(t: *Track, out: []sig.Signal, frame: u16, tick: f64) void {
     for (c.notes()) |n| {
         const at = start + n.start;
         if (n.start >= long or fl(at) >= tick - epsilon) break;
-        const end = @min(start + long, at + n.length);
+        const how = n.sounds();
+        const end = @min(start + long, at + how.long);
         if (fl(end) < tick + ticks_per_step - epsilon or t.holding == t.held.len) continue;
         const cue = Cue{ .offset = n.offset, .backwards = n.backwards };
-        if (!n.comes(pass) or !t.press(out, frame, n.lane, n.pitch, n.velocity, cue)) continue;
+        if (!n.comes(pass) or !t.press(out, frame, n.lane, n.pitch, how.loud, cue)) continue;
         // Of the hits of a rolled note, those that are still to come.
-        const every = fl(n.length) / fl(@max(1, n.repeats));
+        const every = fl(how.long) / fl(@max(1, n.repeats));
         const gone: u32 = @intFromFloat(@min(16, @max(1, @ceil((tick - fl(at)) / every))));
-        t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = end, .velocity = n.velocity, .cue = cue, .left = @intCast(@as(u32, n.repeats) -| gone), .next = fl(at) + fl(gone) * every, .every = every };
+        t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = end, .velocity = how.loud, .cue = cue, .left = @intCast(@as(u32, n.repeats) -| gone), .next = fl(at) + fl(gone) * every, .every = every };
         t.holding += 1;
     }
 }
@@ -711,9 +738,10 @@ fn run(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: u
             const n = c.played[t.hand];
             const end = t.origin + (t.pass + 1) * c.length();
             const cue = Cue{ .offset = n.offset, .backwards = n.backwards };
-            if (t.holding < t.held.len and n.comes(t.pass) and t.press(out, f, n.lane, n.pitch, n.velocity, cue)) {
-                const every = fl(n.length) / fl(@max(1, n.repeats));
-                t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = @min(end, @as(i64, @intFromFloat(h)) + n.length), .velocity = n.velocity, .cue = cue, .left = n.repeats -| 1, .next = h + every, .every = every };
+            const how = n.sounds();
+            if (t.holding < t.held.len and n.comes(t.pass) and t.press(out, f, n.lane, n.pitch, how.loud, cue)) {
+                const every = fl(how.long) / fl(@max(1, n.repeats));
+                t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = @min(end, @as(i64, @intFromFloat(h)) + how.long), .velocity = how.loud, .cue = cue, .left = n.repeats -| 1, .next = h + every, .every = every };
                 t.holding += 1;
             }
             t.advance();

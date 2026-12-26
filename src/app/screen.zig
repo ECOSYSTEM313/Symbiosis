@@ -2,6 +2,7 @@
 //! points. The surface holds two pixels per point, which is one to one on a Retina display.
 const std = @import("std");
 const font = @import("font.zig");
+const signs = @import("signs.zig");
 const alloc = std.heap.page_allocator;
 pub const Face = font.Face;
 const Screen = @This();
@@ -127,6 +128,12 @@ fn stamp(s: *Screen, x: i32, y: i32, size: font.Cell, mask: []const u8, color: u
         const px = &s.pixels[row * s.columns + col];
         px.* = over(px.*, color, a + (a >> 7));
     };
+}
+/// A sign of the score with its origin at a point, in device pixels, and in one of its
+/// three sizes.
+pub fn sign(s: *Screen, x: i32, y: i32, size: usize, what: signs.Sign, color: u32) void {
+    const m = signs.mask(size, what);
+    s.stamp(x + m.left, y + m.top, .{ .w = @intCast(m.w), .h = @intCast(m.h) }, m.bits, color);
 }
 /// Width in points. Spacing is extra device pixels after each letter.
 pub fn measure(face: Face, str: []const u8, spacing: i32) i32 {

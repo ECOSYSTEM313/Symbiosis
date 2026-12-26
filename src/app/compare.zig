@@ -316,7 +316,8 @@ const Work = struct {
                 if (less == 0) try add(x, &text, "{d} note{s} more", .{ more, if (more == 1) "" else "s" }) else if (more == 0) try add(x, &text, "{d} note{s} less", .{ less, if (less == 1) "" else "s" }) else try add(x, &text, "notes", .{});
             }
             // With the notes as they were, what a tracker wrote on them can still differ.
-            if (more == 0 and less == 0 and !alike(old.cells, new.cells)) try add(x, &text, "note settings", .{});
+            if (more == 0 and less == 0 and !(alike(old.cells, new.cells) and alike(old.touches, new.touches))) try add(x, &text, "note settings", .{});
+            if (old.meter != new.meter or old.swing != new.swing) try add(x, &text, "meter", .{});
             if (!alike(old.wheels, new.wheels)) try add(x, &text, "wheels", .{});
         }
         if (old.steps != new.steps) try add(x, &text, "length {d} → {d}", .{ @as(f64, @floatFromInt(old.steps)) / 16, @as(f64, @floatFromInt(new.steps)) / 16 });
@@ -451,6 +452,11 @@ const Work = struct {
         }
         for (was.tempos) |t| if (tempoAt(now.tempos, t.at) == null) try x.line(null, "", "At bar {s}, the tempo does not change any more", .{try x.bar(t.at)});
         if (!alike(was.tempos, now.tempos)) try x.tail.append(x.a, "tempo changes");
+        const chords = [2]usize{ if (x.old.harmony) |h| h.chords.len else 0, if (x.new.harmony) |h| h.chords.len else 0 };
+        if (!alike(x.old.harmony, x.new.harmony)) {
+            if (chords[0] != chords[1]) try x.line(null, "", "Chords: {d} → {d}", .{ chords[0], chords[1] }) else try x.line(null, "", "Other chords, or another key", .{});
+            try x.tail.append(x.a, "chords");
+        }
         if (!alike(was.marks, now.marks)) {
             try x.line(null, "", "Marks: {d} → {d}", .{ was.marks.len, now.marks.len });
             try x.tail.append(x.a, "marks");

@@ -113,6 +113,8 @@ pub const Context = struct {
     /// that, and where the song was before this block.
     course: ?Tempo.Course = null,
     past: ?*const Tempo.Past = null,
+    /// The chords of the song, if it has some.
+    harmony: ?*const @import("theory").Harmony = null,
 
     /// From one tick of the song to another, as if the timeline had been as it is now all
     /// the time.

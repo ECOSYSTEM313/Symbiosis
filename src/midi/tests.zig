@@ -3,6 +3,7 @@ const midi = @import("root.zig");
 const flow = @import("flow.zig");
 const steps = @import("steps.zig");
 const shape = @import("shape.zig");
+const theory = @import("theory");
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const alloc = std.testing.allocator;
@@ -22,6 +23,7 @@ const Bench = struct {
     off: bool = false,
     rewired: bool = false,
     now: usize = 0,
+    chords: ?*const theory.Harmony = null,
     /// The size of the next blocks.
     block: usize = 64,
     heard: std.ArrayList(Event) = .empty,
@@ -58,7 +60,7 @@ const Bench = struct {
             var out: [1 + midi.lanes]midi.Notes = @splat(.{});
             var to: midi.Out = undefined;
             for (&to, &out) |*a, *o| a.* = o;
-            const clock = midi.Clock{ .rate = rate, .playing = b.playing, .jump = b.playing and !b.started, .position = @as(f64, @floatFromInt(b.now)) / tick, .step = 1.0 / @as(f64, tick), .frames = n };
+            const clock = midi.Clock{ .rate = rate, .playing = b.playing, .jump = b.playing and !b.started, .position = @as(f64, @floatFromInt(b.now)) / tick, .step = 1.0 / @as(f64, tick), .frames = n, .place = @as(f64, @floatFromInt(b.now)) / tick, .chords = b.chords };
             b.started = b.playing;
             midi.run(b.device, b.values[0..midi.params(b.kind).len], &.{&in}, &clock, b.rewired, b.off, &to);
             b.rewired = false;
@@ -136,6 +138,11 @@ test "no device leaves a note hanging, whatever the settings, the keys and the b
         var b = try Bench.init(kind);
         defer b.deinit();
         b.playing = round % 3 != 0;
+        // Only one of them hears the chords. They change every few hundred frames.
+        var chords = theory.Harmony{ .long = 640 };
+        for (0..40) |_| _ = chords.put(r.uintLessThan(u32, 640), .{ .root = r.uintLessThan(u4, 12), .kind = r.enumValue(theory.Chord.Kind) });
+        chords.long = 640;
+        if (round % 4 != 0) b.chords = &chords;
         var events: [400]Event = undefined;
         var n: usize = 0;
         var at: usize = 0;
@@ -623,4 +630,100 @@ test "a wheel as a device sends it" {
         .{ .{ .frame = 0, .lane = 0, .number = midi.pressure, .value = 1 }, .{ 0xd3, 127, 0 } },
         .{ .{ .frame = 0, .lane = 0, .number = midi.pressure, .value = 1, .pitch = 5 }, .{ 0xa3, 5, 127 } },
     }) |x| try expectEqual(x[1], x[0].message(3));
+}
+
+fn song(comptime text: []const []const u8) theory.Harmony {
+    var h = theory.Harmony{};
+    for (text, 0..) |x, i| std.debug.assert(h.put(@intCast(i * 3840), theory.Chord.read(x).?));
+    return h;
+}
+const bar = 3840 * tick;
+test "Flyway plays the notes of the chord that sounds, and what is held goes along" {
+    var chords = song(&.{ "C", "F", "G7", "Am" });
+    var out: [16]u7 = undefined;
+    var b = try Bench.init(.flyway);
+    defer b.deinit();
+    b.chords = &chords;
+    // F sharp is no note of any of them. It is held over all four bars.
+    try b.run(&held(&.{66}, 10, 4 * bar - 10), 4 * bar);
+    try std.testing.expectEqualSlices(u7, &.{ 67, 65, 64 }, b.melody(&out));
+    // The F of G7 was there already.
+    try expectEqual(3 * bar, b.begins(2).at);
+    try expectEqual(bar, b.begins(1).at);
+    try expect(b.silent());
+}
+test "with HOLD a note stays until its key goes up, and with AGAIN each chord strikes it once more" {
+    var chords = song(&.{ "C", "Am" });
+    for ([_]i32{ 0, 1, 2 }, [_]usize{ 1, 1, 2 }) |change, many| {
+        var b = try Bench.init(.flyway);
+        defer b.deinit();
+        b.chords = &chords;
+        b.set("CHANGE", change);
+        try b.run(&held(&.{60}, 0, 2 * bar - 10), 2 * bar);
+        var out: [16]u7 = undefined;
+        try expectEqual(many, b.melody(&out).len);
+        try expect(b.silent());
+    }
+}
+test "one key plays a whole chord, and its voices go short ways to the next" {
+    var chords = song(&.{ "C", "F", "G7", "C" });
+    var b = try Bench.init(.flyway);
+    defer b.deinit();
+    b.chords = &chords;
+    b.set("PLAYS", 3);
+    b.set("VOICES", 3);
+    b.set("DEEP BASS", 1);
+    try b.run(&held(&.{60}, 0, 4 * bar - 10), 4 * bar);
+    // What is down at the middle of each bar, from the lowest up.
+    const wanted = [4][]const u7{ &.{ 36, 55, 60, 64 }, &.{ 41, 57, 60, 65 }, &.{ 43, 55, 59, 65 }, &.{ 36, 55, 60, 64 } };
+    for (wanted, 0..) |w, i| {
+        var down: [128]bool = @splat(false);
+        for (b.heard.items) |e| if (e.at <= i * bar + bar / 2) {
+            down[e.pitch] = e.on;
+        };
+        var n: usize = 0;
+        for (down, 0..) |on, p| if (on) {
+            try expect(n < w.len);
+            try expectEqual(w[n], p);
+            n += 1;
+        };
+        try expectEqual(w.len, n);
+    }
+}
+test "somebody who is a little early means the next chord, and without chords all goes through" {
+    var chords = song(&.{ "C", "Db" });
+    for ([_]i32{ 0, 2 }, [_]u7{ 60, 61 }) |early, wanted| {
+        var b = try Bench.init(.flyway);
+        defer b.deinit();
+        b.chords = &chords;
+        b.set("CHANGE", 0);
+        b.set("EARLY", early);
+        try b.run(&held(&.{60}, bar - 100 * tick, bar + 500), 2 * bar);
+        try expectEqual(wanted, b.begins(0).pitch);
+    }
+    var b = try Bench.init(.flyway);
+    defer b.deinit();
+    try b.run(&held(&.{61}, 0, 500), 1000);
+    try expectEqual(61, b.begins(0).pitch);
+}
+test "a melody moves along with the roots, within the key" {
+    var chords = song(&.{ "C", "F", "G" });
+    chords.key = .{};
+    chords.touched();
+    var b = try Bench.init(.flyway);
+    defer b.deinit();
+    b.chords = &chords;
+    b.set("PLAYS", 4);
+    b.set("CHANGE", 0);
+    // The same three notes in each bar: the tonic, the third and the fifth.
+    var events: [18]Event = undefined;
+    for (0..3) |i| for ([_]u7{ 60, 64, 67 }, 0..) |p, k| {
+        const at = i * bar + k * 960 * tick;
+        events[2 * (3 * i + k)] = .{ .at = at, .on = true, .pitch = p };
+        events[2 * (3 * i + k) + 1] = .{ .at = at + 480 * tick, .on = false, .pitch = p };
+    };
+    try b.run(&events, 3 * bar);
+    var out: [16]u7 = undefined;
+    // Up a fourth, and down a fourth.
+    try std.testing.expectEqualSlices(u7, &.{ 60, 64, 67, 65, 69, 72, 55, 59, 62 }, b.melody(&out));
 }

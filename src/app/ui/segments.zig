@@ -10,6 +10,7 @@ const Track = @import("../../rack/track.zig");
 const style = @import("style.zig");
 const clip = @import("clip.zig");
 const Tracker = @import("tracker.zig");
+const Score = @import("score.zig");
 const Segments = @This();
 
 pub const h = 26;
@@ -58,6 +59,7 @@ pub fn chosen(ui: *const Ui, s: *const Session) ?u32 {
 /// The one that the keys are about.
 fn here(ui: *const Ui, s: *const Session) u32 {
     if (ui.tracker.on) return of(ui, s, ui.tracker.row * Tracker.rowTicks(ui));
+    if (ui.score.on) return of(ui, s, ui.roll.at);
     return chosen(ui, s) orelse of(ui, s, ui.roll.at);
 }
 fn playing(ui: *const Ui, s: *const Session) ?u32 {
@@ -74,6 +76,7 @@ pub fn pick(ui: *Ui, s: *const Session, i: u32) void {
     ui.roll.at = start(ui, s, to);
     ui.roll.whole = true;
     if (ui.tracker.on) Tracker.goTo(ui, s, start(ui, s, to));
+    if (ui.score.on) Score.goTo(ui, start(ui, s, to));
 }
 /// On to the next one. A loop goes around at its ends.
 pub fn turn(ui: *Ui, s: *const Session, by: i32) void {
@@ -83,14 +86,14 @@ pub fn turn(ui: *Ui, s: *const Session, by: i32) void {
     }
     // Out of the whole clip, the first step leads to where the hand is.
     const from: i32 = @intCast(here(ui, s));
-    const next = if (chosen(ui, s) == null and !ui.tracker.on) from else @mod(from + by, @as(i32, @intCast(count(ui, s))));
+    const next = if (chosen(ui, s) == null and !ui.listed()) from else @mod(from + by, @as(i32, @intCast(count(ui, s))));
     pick(ui, s, @intCast(next));
 }
 pub fn press(ui: *Ui, s: *const Session, what: Press) void {
     const x = &ui.segments;
     // From now on, copying is about its notes, and not about the clip.
     if (what == .pick or what == .by) {
-        if (ui.tracker.on and s.slot() != null) ui.focus = .tracker else if (clip.rolls(ui, s)) ui.focus = .notes;
+        if (ui.tracker.on and s.slot() != null) ui.focus = .tracker else if (ui.score.on and s.slot() != null) ui.focus = .score else if (clip.rolls(ui, s)) ui.focus = .notes;
     } else if (!shows(s)) return;
     switch (what) {
         .pick => |i| {
@@ -151,7 +154,7 @@ pub fn go(ui: *Ui, s: *const Session) void {
 pub fn draw(ui: *Ui, s: *const Session, left: i32, y: i32, w: i32) void {
     const g = &ui.screen;
     const n = count(ui, s);
-    const track = ui.tracker.on;
+    const track = ui.listed();
     const now = if (track) here(ui, s) else chosen(ui, s);
     const bars = @divTrunc(long(ui, s), 16);
     var buf: [16]u8 = undefined;

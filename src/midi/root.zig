@@ -23,7 +23,7 @@ const shape = @import("shape.zig");
 const time = @import("time.zig");
 
 /// The order of the menu.
-pub const Kind = enum { arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid };
+pub const Kind = enum { arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway };
 pub const count = std.enums.values(Kind).len;
 pub fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -38,6 +38,7 @@ pub fn Type(comptime kind: Kind) type {
         .note_echo => time.NoteEcho,
         .ratchet => time.Ratchet,
         .euclid => steps.Euclid,
+        .flyway => @import("flyway.zig"),
     };
 }
 /// Every note, then one output for each lane.

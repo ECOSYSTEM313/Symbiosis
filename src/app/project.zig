@@ -24,9 +24,11 @@ pub const extension = "symbiosis";
 /// the wheels with the third, the lanes of the knobs with the fourth, the takes of
 /// a sound clip with the fifth, the timeline with the sixth, the groups with the
 /// seventh, more than sixteen tracks with the eighth, and with the ninth a tempo that
-/// changes or is no whole number. A song without them, or with
+/// changes or is no whole number. The tenth has chords, and what a score says about
+/// notes. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-const version = 9;
+const version = 10;
+const paced = 9;
 const crowded = 8;
 const gathered = 7;
 const lined = 6;
@@ -56,6 +58,11 @@ pub const File = struct {
     @"export": []const Setting = &.{},
     export_name: []const u8 = "",
     timeline: ?Road = null,
+    harmony: ?Harmony = null,
+    /// The chords of the song, how long they go on before the first one comes again,
+    /// and the key, by its tonic and the name of its scale, if somebody has chosen it.
+    pub const Harmony = struct { long: u32, tonic: ?u4 = null, scale: []const u8 = "", chords: []const Chord = &.{} };
+    pub const Chord = struct { at: u32, root: u4, kind: []const u8, bass: ?u4 = null };
     pub const Setting = struct { name: []const u8, value: i32 };
     pub const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, off: bool = false, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null, sample: ?Sample = null, protein: ?[]const u8 = null };
     /// What stands on the pad of a drum rack.
@@ -119,6 +126,12 @@ pub const File = struct {
         /// What a tracker wrote on some of them: which note, chance, hits, sample start,
         /// backwards and column.
         cells: []const [6]u32 = &.{},
+        /// What a score says about some of them: which note, how it is touched, and
+        /// whether it is written as a sharp or a flat.
+        touches: []const [3]u32 = &.{},
+        /// The meter that the score counts in, and whether its eighths swing.
+        meter: u3 = 0,
+        swing: bool = false,
         wheels: []const Wheel = &.{},
         knobs: []const Lane = &.{},
         /// On an audio track.
@@ -676,6 +689,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     const tracks = try a.alloc(File.Column, s.strips.items.len);
     var laid = s.time.marks.items.len > 0;
     var pinned = false;
+    var scored = false;
     var grouped = false;
     for (tracks, s.strips.items, 0..) |*x, strip, i| {
         var clips: std.ArrayList(File.Clip) = .empty;
@@ -685,12 +699,14 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
             var e = try clipOf(a, s, slot);
             e.scene = @intCast(scene);
             pinned = pinned or bent(&e);
+            scored = scored or marked(&e);
             try clips.append(a, e);
         }
         x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away, .group = strip.group, .into = strip.leader, .folded = strip.folded, .stem = if (strip.stem) |y| @tagName(y) else null };
         laid = laid or x.line != null;
         if (x.line) |l| for (l.clips) |*y| {
             pinned = pinned or bent(y);
+            scored = scored or marked(y);
         };
         grouped = grouped or strip.group;
         if (strip.sort() != .midi) continue;
@@ -708,7 +724,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     for (tempos, s.time.tempos.items, 1..) |*x, *t, n| x.* = .{ .at = t.at, .bpm = Timeline.tempoOf(s, n) };
     const tempo = Timeline.tempoOf(s, 0);
     return .{
-        .symbiosis = if (pinned or tempos.len > 0 or tempo != @round(tempo)) version else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (scored or s.chords.count > 0 or s.chords.key != null) version else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -721,7 +737,34 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
         .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .tempos = tempos },
+        .harmony = if (s.chords.count > 0 or s.chords.key != null) try harmonyOf(a, &s.chords) else null,
     };
+}
+const theory = @import("theory");
+fn harmonyOf(a: std.mem.Allocator, h: *const theory.Harmony) !File.Harmony {
+    const all = try a.alloc(File.Chord, h.count);
+    for (all, h.list()) |*x, y| x.* = .{ .at = y.at, .root = y.chord.root, .kind = @tagName(y.chord.kind), .bass = y.chord.bass };
+    return .{ .long = h.long, .tonic = if (h.key) |k| k.tonic else null, .scale = if (h.key) |k| theory.key.scales[k.scale].name else "", .chords = all };
+}
+fn takeHarmony(h: *theory.Harmony, f: *const File.Harmony) !void {
+    if (f.long > theory.Harmony.longest) return error.NotAProject;
+    for (f.chords) |*x| {
+        if (x.root > 11 or (x.bass orelse 0) > 11 or x.at >= f.long) return error.NotAProject;
+        const kind = std.meta.stringToEnum(theory.Chord.Kind, x.kind) orelse return error.NewerVersion;
+        if (!h.put(x.at, .{ .root = x.root, .kind = kind, .bass = x.bass })) return error.NotAProject;
+    }
+    if (f.tonic) |tonic| {
+        if (tonic > 11) return error.NotAProject;
+        const scale = for (&theory.key.scales, 0..) |*x, i| {
+            if (std.mem.eql(u8, x.name, f.scale)) break i;
+        } else return error.NewerVersion;
+        h.key = .{ .tonic = tonic, .scale = @intCast(scale) };
+    }
+    h.resize(f.long);
+}
+/// Whether a score has written something on it.
+fn marked(c: *const File.Clip) bool {
+    return c.touches.len > 0 or c.meter != 0 or c.swing;
 }
 fn bent(c: *const File.Clip) bool {
     return if (c.sound) |*w| for (w.takes) |*t| {
@@ -736,11 +779,16 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
             const c = &own.clip;
             const notes = try a.alloc([5]u32, c.count);
             var cells: std.ArrayList([6]u32) = .empty;
+            var touches: std.ArrayList([3]u32) = .empty;
             for (notes, c.notes(), 0..) |*y, n, at| {
                 y.* = .{ n.start, n.length, n.lane, n.pitch, n.velocity };
                 if (n.chance < 100 or n.repeats > 1 or n.offset > 0 or n.backwards or n.voice > 0) try cells.append(a, .{ @intCast(at), n.chance, n.repeats, n.offset, @intFromBool(n.backwards), n.voice });
+                if (n.touch != .plain or n.sign != .auto) try touches.append(a, .{ @intCast(at), @backingInt(n.touch), @backingInt(n.sign) });
             }
             e.cells = cells.items;
+            e.touches = touches.items;
+            e.meter = c.meter;
+            e.swing = c.swing;
             e.style = @tagName(own.style);
             e.seed = own.seed;
             e.part = @tagName(own.part);
@@ -993,6 +1041,8 @@ fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHash
     slot.clip.sequencer = c.sequencer;
     slot.clip.silent = c.silent;
     slot.clip.steps = std.math.clamp(c.steps, 1, Track.Clip.max_steps);
+    slot.clip.meter = c.meter;
+    slot.clip.swing = c.swing;
     for (c.notes) |n| {
         if (n[2] >= Track.lanes or n[3] > 127 or n[4] > 127 or n[0] >= Track.Clip.max_steps * Track.ticks_per_step) return error.NotAProject;
         _ = slot.clip.add(.{ .start = n[0], .length = std.math.clamp(n[1], 1, Track.Clip.max_steps * Track.ticks_per_step), .lane = @intCast(n[2]), .pitch = @intCast(n[3]), .velocity = @intCast(@max(1, n[4])) });
@@ -1005,6 +1055,12 @@ fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHash
         n.offset = @intCast(cell[3]);
         n.backwards = cell[4] == 1;
         n.voice = @intCast(cell[5]);
+    }
+    for (c.touches) |t| {
+        if (t[0] >= slot.clip.count or t[1] >= std.enums.values(Track.Touch).len or t[2] > 3) return error.NotAProject;
+        const n = &slot.clip.played[t[0]];
+        n.touch = @fromBackingInt(@intCast(t[1]));
+        n.sign = @fromBackingInt(@intCast(t[2]));
     }
     for (c.wheels) |w| if (!takeWheel(&slot.clip.curves, &w)) return error.NotAProject;
     if (!takeLanes(s, ids, &slot.clip.curves, c.knobs)) return error.NotAProject;
@@ -1118,6 +1174,10 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         if (t.line) |*l| try takeLine(s, i, l, &ids, &shelf, &source, &left);
         const launched = if (t.launched) |l| l < Session.scenes and s.at(.{ .strip = i, .scene = l }) != null else false;
         if (launched) s.launch(.{ .strip = i, .scene = t.launched.? }) else if (t.away) s.stop(i) else s.back(i);
+    }
+    if (f.harmony) |*h| {
+        try takeHarmony(&s.chords, h);
+        Timeline.tell(s);
     }
     if (f.timeline) |*t| {
         s.time.start = std.math.clamp(t.start, 0, Timeline.longest - Timeline.bar);

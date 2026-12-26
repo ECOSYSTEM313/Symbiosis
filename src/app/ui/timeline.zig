@@ -1158,12 +1158,12 @@ pub fn aim(ui: *Ui, s: *const Session, what: Ui.Carried, cargo: Ui.Cargo, x: i32
         // A new track, and on it the sounds from there on.
         const a = free(ui, s);
         if (cargo == .clip or what == .module) return null;
-        if (cargo == .file and x >= f.x) return .{ .to = .{ .lane = .{ .strip = null, .tick = at } }, .at = .{ .x = left, .y = a.y + 4, .w = 3, .h = a.h - 8 } };
+        if ((cargo == .file or cargo == .paper) and x >= f.x) return .{ .to = .{ .lane = .{ .strip = null, .tick = at } }, .at = .{ .x = left, .y = a.y + 4, .w = 3, .h = a.h - 8 } };
         return .{ .to = .fresh, .at = .{ .x = head.x + 2, .y = a.y + 2, .w = head.w - 4, .h = a.h - 4 }, .fits = cargo != .part };
     };
     const r = rowOf(ui, s, to);
     const sort: ?Session.Kind = if (to < n) s.strips.items[to].sort() else null;
-    if (cargo == .file and sort == .audio) return .{ .to = .{ .lane = .{ .strip = to, .tick = if (x >= f.x) at else Timeline.place(s) } }, .at = .{ .x = left, .y = r.y, .w = 3, .h = r.h } };
+    if (cargo == .file and sort == .audio or cargo == .paper and sort == .midi) return .{ .to = .{ .lane = .{ .strip = to, .tick = if (x >= f.x) at else Timeline.place(s) } }, .at = .{ .x = left, .y = r.y, .w = 3, .h = r.h } };
     if (cargo == .clip) {
         if (sort == null or sort == .back or x < f.x) return null;
         const from: usize, const long: i64 = switch (what) {

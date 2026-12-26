@@ -1,6 +1,7 @@
 const std = @import("std");
 const sig = @import("../rack/signal.zig");
 const Session = @import("session.zig");
+const theory = @import("theory");
 const Project = @import("project.zig");
 const Module = @import("../rack/module.zig");
 const voice = @import("voice.zig");
@@ -832,4 +833,49 @@ test "a console on the master hears every track by itself, and a track only its 
     _ = try s.load(n, .{ .kind = .eq3 }, master.id);
     _ = energy(s, 0.2);
     try equal(1, all.count);
+}
+
+test "chords and what a score says come back with a project and with Undo" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    try s.newClip(s.open);
+    try std.testing.expect(s.slot().?.clip.add(.{ .start = 0, .length = 300, .lane = 0, .pitch = 61, .velocity = 99 }));
+    s.commit();
+    try s.history.mark(s);
+    const plain = try Project.write(alloc, s);
+    defer alloc.free(plain);
+    const c = &s.slot().?.clip;
+    c.played[0].touch = .marcato;
+    c.played[0].sign = .flat;
+    c.meter = 4;
+    c.swing = true;
+    s.commit();
+    try s.history.mark(s);
+    for ([_][]const u8{ "Dm7", "G13", "Cmaj9/E" }, 0..) |x, i| try std.testing.expect(s.chords.put(@intCast(i * 1920), theory.Chord.read(x).?));
+    s.chords.key = .{ .tonic = 7, .scale = 5 };
+    s.chords.touched();
+    Session.Timeline.tell(s);
+    try s.history.mark(s);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    try std.testing.expect(std.mem.startsWith(u8, text, "{\"symbiosis\":10,"));
+    const t = try Project.read(alloc, 48000, text);
+    defer t.destroy();
+    try std.testing.expect(t.chords.same(&s.chords));
+    try std.testing.expect(t.engine.chords.same(&s.chords));
+    const d = &t.slot().?.clip;
+    try std.testing.expectEqual(c.played[0], d.played[0]);
+    try std.testing.expectEqual(4, d.meter);
+    try std.testing.expect(d.swing);
+    try std.testing.expect(try s.history.undo(s));
+    try std.testing.expectEqual(0, s.chords.count);
+    try std.testing.expect(!s.engine.chords.on());
+    try std.testing.expect(try s.history.undo(s));
+    try std.testing.expectEqual(.plain, s.slot().?.clip.played[0].touch);
+    // Without any of that the file is as it was before there were scores.
+    const again = try Project.write(alloc, s);
+    defer alloc.free(again);
+    try std.testing.expectEqualStrings(plain, again);
+    try std.testing.expect(try s.history.redo(s) and try s.history.redo(s));
+    try std.testing.expect(t.chords.same(&s.chords));
 }

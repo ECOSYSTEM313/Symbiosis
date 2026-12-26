@@ -1,0 +1,353 @@
+//! Notes on their way out of a song and into it, as MusicXML for programs that print
+//! scores and as MIDI files for everything else. One track becomes one part for each
+//! lane that it uses, and a part becomes one track.
+const std = @import("std");
+const chrono = @import("clip");
+const theory = @import("theory");
+const Ui = @import("ui.zig");
+const Session = @import("session.zig");
+const Groups = @import("groups.zig");
+const Track = @import("../rack/track.zig");
+const Label = @import("../rack/label.zig");
+const Score = @import("ui/score.zig");
+const grid = @import("ui/grid.zig");
+const style = @import("ui/style.zig");
+const Song = theory.Song;
+const Timeline = Session.Timeline;
+const Clip = Track.Clip;
+
+pub const Form = enum { xml, midi };
+const endings = [_][]const u8{ "mid", "midi", "smf", "kar", "musicxml", "xml", "mxl" };
+/// Files are not larger than this.
+const heaviest = 64 << 20;
+/// So many ticks fit into a clip.
+const longest = Clip.max_steps * Track.ticks_per_step;
+
+/// Whether a file has notes instead of sound, by its name.
+pub fn isPaper(path: []const u8) bool {
+    const end = std.fs.path.extension(path);
+    if (end.len < 2) return false;
+    for (endings) |k| if (std.ascii.eqlIgnoreCase(end[1..], k)) return true;
+    return false;
+}
+
+/// The open clip as it is played the first time, or the timeline from its beginning to
+/// its end.
+pub fn collect(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Lister, whole: bool, form: Form) !Song {
+    var song = Song.init(alloc);
+    errdefer song.deinit();
+    const a = song.arena.allocator();
+    song.key = Score.keyOf(s);
+    lister.known = null;
+    defer lister.known = null;
+    if (!whole) {
+        const c = &(s.slot() orelse return error.NothingToWrite).clip;
+        try voices(&song, s, s.open.strip, lister, form, &.{.{ .clip = c, .at = 0, .from = 0, .to = c.length() }});
+        song.meter = theory.write.meters[c.meter];
+        try song.speeds.append(a, .{ .at = 0, .bpm = if (s.time.open) |id| Timeline.speedOf(s, id) else s.engine.speed() });
+        try chordsOf(&song, s, Score.placeOf(s), @intCast(c.length()));
+    } else {
+        for (s.strips.items, 0..) |*x, i| if (x.sort() == .midi) {
+            var pieces: std.ArrayList(Piece) = .empty;
+            for (x.line.items) |*b| if (b.leaf.slot.body == .notes) {
+                const c = &b.leaf.slot.body.notes.clip;
+                if (song.meter == null) song.meter = theory.write.meters[c.meter];
+                try pieces.append(a, .{ .clip = c, .at = b.origin(), .from = b.at, .to = b.end() });
+            };
+            try voices(&song, s, i, lister, form, pieces.items);
+        };
+        try song.speeds.append(a, .{ .at = 0, .bpm = Timeline.tempoOf(s, 0) });
+        for (s.time.tempos.items) |t| try song.speeds.append(a, .{ .at = @intCast(t.at), .bpm = t.bpm });
+        const end = song.end();
+        if (end > 0) try chordsOf(&song, s, 0, full(end, Track.bar));
+    }
+    song.settle();
+    if (song.parts.items.len == 0) return error.NothingToWrite;
+    return song;
+}
+/// A clip that goes round from one tick to another. `at` is where it would begin.
+const Piece = struct { clip: *const Clip, at: i64, from: i64, to: i64 };
+fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, form: Form, pieces: []const Piece) !void {
+    const a = song.arena.allocator();
+    var parts: [Track.lanes]Song.Part = @splat(.{});
+    var total: usize = 0;
+    for (pieces) |p| {
+        const long = p.clip.length();
+        var pass = @divFloor(p.from - p.at, long);
+        while (p.at + pass * long < p.to) : (pass += 1) {
+            const base = p.at + pass * long;
+            for (p.clip.notes()) |m| if (m.start < long and m.comes(pass)) {
+                const heard = m.sounds();
+                try put(a, &parts[m.lane], p, base + m.start, if (form == .midi) heard.long else m.length, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = if (form == .midi) heard.loud else m.velocity, .touch = m.touch, .sign = m.sign });
+            };
+            if (p.clip.sequencer) for (lister.sequence(p.clip, pass)) |m| {
+                // The one that is drawn begins with the clip, and this one with its pass.
+                try put(a, &parts[m.lane], p, p.at + m.tick, m.end - m.tick, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = m.velocity });
+            };
+            total = 0;
+            for (parts) |x| total += x.notes.items.len;
+            if (total > Song.most_notes) return error.TooManyNotes;
+        }
+    }
+    var used: usize = 0;
+    for (parts) |x| used += @intFromBool(x.notes.items.len > 0);
+    var room: [Label.room + 8]u8 = undefined;
+    const name = s.called(strip, &room);
+    for (&parts, 0..) |*x, lane| if (x.notes.items.len > 0) {
+        if (song.parts.items.len == Song.most_parts) return error.TooManyParts;
+        x.drums = lane == Track.drum_lane;
+        x.name = if (used == 1) try a.dupe(u8, name) else try std.fmt.allocPrint(a, "{s} - {s}", .{ name, chrono.Pattern.names[lane] });
+        try song.parts.append(a, x.*);
+    };
+}
+fn put(a: std.mem.Allocator, to: *Song.Part, p: Piece, start: i64, long: i64, note: theory.write.Note) !void {
+    if (start < p.from or start >= p.to) return;
+    var n = note;
+    n.start = @intCast(start);
+    n.length = @intCast(std.math.clamp(long, 1, p.to - start));
+    try to.notes.append(a, n);
+}
+fn chordsOf(song: *Song, s: *const Session, from: f64, long: u32) !void {
+    if (!s.chords.on()) return;
+    const a = song.arena.allocator();
+    // The round comes again and again, and a file has it as often as it is heard.
+    var at: u32 = 0;
+    const room = try a.alloc(theory.write.At, theory.Harmony.most);
+    var last: ?theory.Chord = null;
+    while (at < long) : (at += s.chords.long) {
+        for (s.chords.over(from + @as(f64, @floatFromInt(at)), @min(s.chords.long, long - at), room)) |x| {
+            if (last) |y| if (x.at == 0 and std.meta.eql(x.chord, y)) continue;
+            last = x.chord;
+            try song.chords.append(a, .{ .at = at + x.at, .chord = x.chord });
+        }
+    }
+}
+
+/// Writes a file into the folder for exports. With the timeline in front it is about all
+/// of it, and with Option only about the open clip.
+pub fn save(ui: *Ui, s: *const Session, form: Form) !void {
+    const io = ui.io orelse return error.NoFolder;
+    if (ui.exports.folder.len == 0) return error.NoFolder;
+    const alloc = s.engine.alloc;
+    const whole = s.time.front and !ui.twin;
+    var song = try collect(alloc, s, &ui.work, whole, form);
+    defer song.deinit();
+    // As it is on the screen.
+    if (ui.score.on and !whole) song.key = Score.keyIn(ui, s);
+    const tune = if (ui.exports.song.len > 0) ui.exports.song else "Untitled";
+    var small: [32]u8 = undefined;
+    var room: [Label.room + 8]u8 = undefined;
+    const a = song.arena.allocator();
+    song.title = if (whole) tune else try std.fmt.allocPrint(a, "{s} {s} - {s}", .{ tune, s.called(s.open.strip, &room), grid.clipName(s.opened().?, &small) });
+    const fine = ui.score.fine;
+    const text = switch (form) {
+        .midi => try theory.midi.write(alloc, &song),
+        .xml => try theory.xml.write(alloc, &song, .{ .key = song.key.?, .meter = song.meter orelse .{}, .long = full(@max(1, song.end()), (song.meter orelse theory.write.Meter{}).bar()), .fine = fine, .swing = !whole and s.slot().?.clip.swing }),
+    };
+    defer alloc.free(text);
+    const base = try a.dupe(u8, song.title);
+    // A name is no path.
+    for (base) |*ch| if (ch.* == '/' or ch.* == ':' or ch.* < 32) {
+        ch.* = '-';
+    };
+    const end = if (form == .xml) "musicxml" else "mid";
+    // Before the first export, there is no such folder.
+    try std.Io.Dir.cwd().createDirPath(io, ui.exports.folder);
+    for (1..1000) |k| {
+        const name = if (k == 1) try std.fmt.allocPrint(a, "{s}.{s}", .{ base, end }) else try std.fmt.allocPrint(a, "{s} {d}.{s}", .{ base, k, end });
+        const path = try std.fs.path.join(a, &.{ ui.exports.folder, name });
+        const file = std.Io.Dir.cwd().createFile(io, path, .{ .exclusive = true }) catch |e| switch (e) {
+            error.PathAlreadyExists => continue,
+            else => return e,
+        };
+        {
+            defer file.close(io);
+            errdefer std.Io.Dir.cwd().deleteFile(io, path) catch {};
+            try file.writeStreamingAll(io, text);
+        }
+        ui.status = style.print(&ui.words, "{s} is in the folder {s}.", .{ style.fit(name, 70), style.fit(std.fs.path.basename(ui.exports.folder), 40) });
+        return;
+    }
+    return error.PathAlreadyExists;
+}
+
+/// Brings the notes of files into the song, one new track for each part. If there is
+/// only one, it can go to a MIDI track that is there already.
+pub fn open(ui: *Ui, s: *Session, paths: []const []const u8, to: Ui.Target) !void {
+    const io = ui.io orelse return;
+    const alloc = s.engine.alloc;
+    for (paths) |path| {
+        if (!isPaper(path)) continue;
+        const text = std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(heaviest)) catch |e| return if (e == error.OutOfMemory) e else error.UnreadableNotes;
+        defer alloc.free(text);
+        var song = read(alloc, text) catch |e| return if (e == error.NoNotes) error.EmptyFile else e;
+        defer song.deinit();
+        try bring(ui, s, &song, to);
+        const count = song.parts.items.len;
+        const own = Timeline.tempoOf(s, 0);
+        const its = if (song.speeds.items.len > 0) song.speeds.items[0].bpm else own;
+        const name = style.fit(std.fs.path.basename(path), 50);
+        ui.status = if (@abs(own - its) < 0.5)
+            style.print(&ui.words, "{s}: {d} part{s} at {d:.0} BPM.", .{ name, count, if (count == 1) "" else "s", own })
+        else
+            style.print(&ui.words, "{s}: {d} part{s}. The file goes at {d:.0} BPM, and this song stays at {d:.0}.", .{ name, count, if (count == 1) "" else "s", its, own });
+    }
+}
+/// The beginning tells what a file is, and not its name.
+fn read(alloc: std.mem.Allocator, text: []const u8) !Song {
+    const start = std.mem.trimStart(u8, text, "\xef\xbb\xbf \t\r\n");
+    if (std.mem.startsWith(u8, start, "<") or std.mem.startsWith(u8, start, "PK")) return theory.xml.read(alloc, start);
+    return theory.midi.read(alloc, text);
+}
+fn bring(ui: *Ui, s: *Session, song: *Song, to: Ui.Target) !void {
+    const parts = song.parts.items;
+    // Whether nothing was here before that the tempo and the chords belong to.
+    const virgin = isBlank(s);
+    var place: ?usize = null;
+    var scene = if (s.time.front) 0 else s.open.scene;
+    var tick: i64 = if (s.time.front) @divFloor(@max(0, ui.timeline.range.from), Track.bar) * Track.bar else 0;
+    switch (to) {
+        .cell => |x| {
+            place = x.strip;
+            scene = x.scene;
+        },
+        .lane => |x| {
+            place = x.strip;
+            tick = x.tick;
+        },
+        .chain => |x| place = x.strip,
+        else => {},
+    }
+    if (parts.len > 1) place = null;
+    const added = if (place == null) parts.len else 0;
+    if (s.strips.items.len + added > Session.max_strips) return error.TooManyTracks;
+    const bar = (song.meter orelse theory.write.Meter{}).bar();
+    // A clip has room for so many bars and so many notes.
+    var chunk: u32 = longest / bar * bar;
+    while (chunk > bar and crowded(parts, chunk)) chunk = full(chunk / 2, bar);
+    if (crowded(parts, chunk)) return error.TooManyInClip;
+    const pieces = @max(1, std.math.divCeil(u32, song.end(), chunk) catch unreachable);
+    // Every place is known before anything changes.
+    if (!s.time.front) {
+        if (to == .chain) if (place) |i| {
+            scene = for (0..Session.scenes) |k| {
+                const from = if (i == s.open.strip) s.open.scene else 0;
+                if (s.strips.items[i].clips[(from + k) % Session.scenes] == null) break (from + k) % Session.scenes;
+            } else return error.TooManyClips;
+        };
+        if (scene + pieces > Session.scenes) scene = Session.scenes -| pieces;
+        if (pieces > Session.scenes) return error.TooLongForGrid;
+        if (place) |i| for (s.strips.items[i].clips[scene..][0..pieces]) |c| {
+            if (c != null) return error.NotesNeedRoom;
+        };
+    } else try Timeline.room(s, parts.len * pieces);
+    var modules: [Song.most_parts]u32 = undefined;
+    var made: usize = 0;
+    errdefer for (modules[0..made]) |id| if (stripOf(s, id)) |i| s.removeStrip(i) catch {};
+    var first: ?u32 = null;
+    for (parts, 0..) |*p, k| {
+        const i = place orelse blk: {
+            const i = try s.addTrack(.midi);
+            modules[made] = s.strips.items[i].module.id;
+            made += 1;
+            _ = try s.load(i, instrument(p), null);
+            s.strips.items[i].name = .from(if (p.name.len > 0) p.name else if (song.title.len > 0) song.title else "Notes");
+            break :blk i;
+        };
+        for (0..pieces) |n| {
+            const from: u32 = @intCast(n * chunk);
+            const slot = try s.blankSlot(i);
+            var kept = false;
+            defer if (!kept) s.discard(slot);
+            const c = &slot.body.notes.clip;
+            c.silent = 0;
+            const last = p.end();
+            // All parts of a song go round together.
+            const rest = @min(chunk, @max(bar, song.end() -| from));
+            c.steps = @intCast(full(rest, bar) / Track.ticks_per_step);
+            if (last <= from) if (s.time.front) continue;
+            if (song.meter) |m| for (theory.write.meters, 0..) |x, j| if (std.meta.eql(x, m)) {
+                c.meter = @intCast(j);
+            };
+            for (p.notes.items) |x| if (x.start >= from and x.start < from + chunk) {
+                _ = c.add(.{ .start = x.start - from, .length = @min(x.length, @as(u32, @intCast(c.length())) - (x.start - from)), .lane = if (p.drums) Track.drum_lane else 0, .pitch = x.pitch, .velocity = @max(1, x.velocity), .touch = x.touch, .sign = x.sign });
+            };
+            if (s.time.front) {
+                const id = try Timeline.add(s, i, tick + from, slot, null);
+                if (first == null) first = id;
+            } else {
+                const spot = Session.Spot{ .strip = i, .scene = scene + n };
+                s.strips.items[i].clips[spot.scene] = slot;
+                kept = true;
+                if (k == 0 and n == 0) first = s.strips.items[i].module.id;
+            }
+        }
+    }
+    // The first song that comes brings its tempo, its key and its chords along.
+    if (virgin) {
+        for (song.speeds.items, 0..) |x, n| {
+            const bpm = std.math.clamp(x.bpm, Session.slowest, Session.fastest);
+            if (n == 0) Timeline.setTempo(s, 0, bpm) else if (s.time.front) _ = Timeline.addTempo(s, tick + x.at, bpm) catch break;
+        }
+        if (song.key) |x| s.chords.key = x;
+        if (song.chords.items.len > 0 and tick == 0) s.chords.take(full(@max(1, song.end()), Track.bar), song.chords.items);
+        Timeline.tell(s);
+    }
+    s.balance();
+    ui.master = false;
+    ui.low = true;
+    ui.tab = .clip;
+    if (s.time.front) {
+        if (first) |id| try Timeline.show(s, id);
+        ui.focus = .timeline;
+    } else {
+        if (first) |id| s.show(.{ .strip = stripOf(s, id).?, .scene = scene });
+        ui.focus = .clip;
+    }
+}
+/// The next multiple of `by`.
+fn full(x: u32, by: u32) u32 {
+    return (x + by - 1) / by * by;
+}
+/// The track with this module.
+fn stripOf(s: *const Session, id: u32) ?usize {
+    for (s.strips.items, 0..) |*x, i| if (x.module.id == id) return i;
+    return null;
+}
+fn isBlank(s: *const Session) bool {
+    for (s.strips.items) |*x| {
+        if (x.line.items.len > 0) return false;
+        for (x.clips) |c| if (c) |y| if (y.body == .sound or y.body.notes.clip.count > 0 or y.body.notes.clip.sequencer) return false;
+    }
+    return true;
+}
+/// Whether some clip would get more notes than it has room for.
+fn crowded(parts: []const Song.Part, chunk: u32) bool {
+    for (parts) |*p| {
+        var piece: u32 = 0;
+        var n: usize = 0;
+        for (p.notes.items) |x| {
+            if (x.start / chunk != piece) {
+                piece = x.start / chunk;
+                n = 0;
+            }
+            n += 1;
+            if (n > Clip.max_played) return true;
+        }
+    }
+    return false;
+}
+/// Something that plays the part: drums, one voice, or many.
+fn instrument(p: *const Song.Part) Session.Item {
+    if (p.drums) return .{ .kind = .drums };
+    var many = false;
+    var until: u32 = 0;
+    for (p.notes.items) |n| {
+        many = many or n.start + 60 < until;
+        until = @max(until, n.start + n.length);
+    }
+    return .{ .kind = if (many) .reef else .sh101 };
+}
+test "files are told apart by their names" {
+    try std.testing.expect(isPaper("/a/Tune.MID") and isPaper("b.musicxml") and !isPaper("c.wav") and !isPaper("mid") and !isPaper(""));
+}

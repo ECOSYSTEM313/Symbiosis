@@ -13,6 +13,7 @@ const panel = @import("panel.zig");
 const grid = @import("grid.zig");
 const notes = @import("notes.zig");
 const tracker = @import("tracker.zig");
+const score = @import("score.zig");
 const editor = @import("curve.zig");
 const Automation = @import("automation.zig");
 const takes = @import("takes.zig");
@@ -124,7 +125,8 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
     // What of the clip is in sight.
     const sound = entry.body == .sound;
     const tracking = ui.tracker.on and !sound;
-    if (!tracking) {
+    const scoring = ui.score.on and !sound;
+    if (!tracking and !scoring) {
         t.add(.{ .group = .view, .least = 74, .label = if (sound) "SOUND" else "NOTES", .color = if (sound) style.audio else style.teal, .lit = !ui.auto.on and (sound or ui.roll.on), .action = .roll });
         t.add(.{ .group = .view, .least = 90, .label = "AUTOMATE", .color = style.cv, .lit = ui.auto.on, .action = .automate });
     }
@@ -138,7 +140,7 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
     switch (entry.body) {
         .notes => |*own| {
             const c = &own.clip;
-            if (tracking or ui.roll.on) for (chrono.Pattern.names, 0..) |name, i| {
+            if (tracking or scoring or ui.roll.on) for (chrono.Pattern.names, 0..) |name, i| {
                 t.add(.{ .group = .tools, .least = 80, .label = t.upper(name), .color = style.lanes[i], .lit = i == s.lane(), .action = .{ .lane_of = i } });
             };
             const freeze: Tools.Item = .{ .group = .tools, .least = 90, .label = "TO NOTES", .color = style.teal, .action = if (c.sequencer) .freeze else null };
@@ -146,6 +148,10 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
                 t.add(.{ .group = .tools, .least = 116, .label = t.print("ROWS {s}", .{tracker.sizeName(ui)}), .action = .tracker_size, .apart = true });
                 t.add(.{ .group = .tools, .least = 76, .label = t.print("STEP {d}", .{ui.tracker.step}), .action = .tracker_step });
                 t.add(.{ .group = .tools, .least = 78, .label = "FOLLOW", .color = style.teal, .lit = ui.tracker.follow, .action = .tracker_follow });
+                return t.add(freeze);
+            }
+            if (scoring) {
+                score.equip(t, ui, s, c);
                 return t.add(freeze);
             }
             if (ui.roll.on) {
@@ -198,7 +204,7 @@ pub fn roll(ui: *const Ui, s: *const Session) Area {
 }
 /// Whether the open clip is shown as a piano roll.
 pub fn rolls(ui: *const Ui, s: *const Session) bool {
-    return ui.roll.on and !ui.tracker.on and !ui.auto.on and s.slot() != null;
+    return ui.roll.on and !ui.listed() and !ui.auto.on and s.slot() != null;
 }
 /// Which part of a clip is in sight. A clip is seen whole when it opens.
 pub const Sight = struct { id: u32 = 0, zoom: f64 = 1, from: f64 = 0 };
@@ -335,6 +341,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const below = under(ui, s);
     if (Segments.shows(s)) Segments.draw(ui, s, x, below - Segments.h - 4, d.w - 32);
     if (ui.tracker.on and entry.body == .notes) return tracker.draw(ui, s, &entry.body.notes.clip);
+    if (ui.score.on and entry.body == .notes) return score.draw(ui, s, &entry.body.notes.clip);
     drawRuler(ui, s, r, color);
     if (ui.auto.on) return Automation.draw(ui, s);
     switch (entry.body) {

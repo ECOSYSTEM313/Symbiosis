@@ -542,6 +542,32 @@ pub fn kitOf(s: *const Session) ?*const Module {
     }
     return null;
 }
+/// The notes of the chords of the song are lit, so that it can be seen what fits.
+fn drawChords(ui: *Ui, s: *const Session, f: Area, k: clip.Scale, long: i64, what: enum { notes, names }) void {
+    const g = &ui.screen;
+    const Harmony = Ui.Chords.Harmony;
+    var room: [Harmony.most]@import("theory").write.At = undefined;
+    const list = s.chords.over(Ui.Score.placeOf(s), @intCast(long), &room);
+    const its = Ui.Score.keyOf(s);
+    var behind = f.x;
+    for (list, 0..) |x, i| {
+        const from = @max(f.x, @divFloor(k.x(fl(x.at)), 2));
+        const to = @min(f.x + f.w, @divFloor(k.x(if (i + 1 < list.len) fl(list[i + 1].at) else @floatFromInt(long)), 2));
+        if (to <= from) continue;
+        const color = Ui.Chords.colorOf(x.chord, its);
+        if (what == .notes) {
+            const bits = x.chord.mask();
+            var pitch = ui.roll.low;
+            while (pitch < 128 and pitch <= ui.roll.low + rows(f)) : (pitch += 1) if (bits >> @intCast(@mod(pitch, 12)) & 1 != 0) g.tint(from, yOf(f, ui.roll.low, pitch), to - from, row - 1, color, if (@mod(pitch, 12) == x.chord.root) 52 else 30);
+            continue;
+        }
+        var buf: [@import("theory").Chord.longest]u8 = undefined;
+        const says = x.chord.text(its, &buf);
+        if (from + 4 < behind) continue;
+        g.text(.small, from + 4, f.y + 1, color, says);
+        behind = from + 8 + Screen.measure(.small, says, 0);
+    }
+}
 pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
     const g = &ui.screen;
     const n = &ui.roll;
@@ -559,7 +585,9 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
         g.rect(f.x, y, f.w, row, if (dark(pitch)) style.deep else style.panel);
         if (@mod(pitch, 12) == 0) g.rect(f.x, y + row - 1, f.w, 1, style.edge);
     }
+    if (lane != Track.drum_lane) drawChords(ui, s, f, k, long, .notes);
     clip.lines(ui, s, f, stepOf(ui));
+    if (lane != Track.drum_lane) drawChords(ui, s, f, k, long, .names);
     ui.hit(f.x, f.y, f.w, f.h, .notes);
     // What the sequencer adds, and the other lanes, stay behind.
     const pass = clip.passOf(s, c);

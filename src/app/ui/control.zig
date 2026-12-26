@@ -86,7 +86,7 @@ fn wayOf(at: [2]f32, was: [2]i32) [2]i32 {
 const Place = enum { roll, tracker, clips };
 fn placeOf(ui: *const Ui, s: *const Session) Place {
     if (ui.control.out or !ui.low or ui.tab != .clip or ui.auto.on or s.slot() == null) return .clips;
-    return if (ui.tracker.on) .tracker else if (ui.roll.on) .roll else .clips;
+    return if (ui.tracker.on) .tracker else if (ui.score.on) .clips else if (ui.roll.on) .roll else .clips;
 }
 /// The key under the cursor, if there is one to be shown.
 pub fn cursor(ui: *const Ui, s: *const Session) ?i32 {

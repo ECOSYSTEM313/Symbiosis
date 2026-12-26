@@ -67,6 +67,7 @@ var sheets: [3]?Sheet = @splat(null);
 const Sheet = struct { surface: Obj, w: usize, h: usize };
 /// The first of the files that are dragged in from the Finder.
 var guest: @import("ui/files.zig").File = .{ .path = "", .name = "" };
+var guest_path: [1024]u8 = undefined;
 /// While there is a game controller, it is asked more often than the window is drawn,
 /// so that no short press is lost. Without one, this looks for one now and then.
 var pads: ?Obj = null;
@@ -236,10 +237,10 @@ fn menu(app: Obj) void {
     const line: Item = .{ .title = null };
     for ([_]Text{ "Symbiosis", "File", "Edit", "Create", "View", "Window" }, [_][]const Item{
         &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
-        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce } },
+        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce }, line, .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes }, .{ .title = "Save Notes as MusicXML", .what = .save_xml }, .{ .title = "Save Notes as MIDI", .what = .save_midi } },
         &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
         &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Group Tracks", .key = "g", .what = .group }, .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin }, .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
-        &.{ .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Next Segment of the Loop", .key = "]", .what = .next_segment }, .{ .title = "Segment Before It", .key = "[", .what = .last_segment }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
+        &.{ .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Score", .key = "8", .what = .score }, .{ .title = "Chords", .key = "9", .what = .chords }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Next Segment of the Loop", .key = "]", .what = .next_segment }, .{ .title = "Segment Before It", .key = "[", .what = .last_segment }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
         &.{ .{ .title = "Minimize", .action = "performMiniaturize:" }, .{ .title = "Zoom", .action = "performZoom:" } },
     }) |title, items| {
         const slot = new("NSMenuItem");
@@ -760,6 +761,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .folder => chooseFolder(),
             .exports => chooseExports(),
             .reveal => reveal(),
+            .notes => openNotes(),
             .versions => revealVersion(),
             .trash => trashVersion(),
             .network => chooseNetwork(),
@@ -783,10 +785,24 @@ fn hearing(to: Ui.Target) void {
     ui.receive(session, &.{from}, to) catch |e| complain("The sound was not loaded.", e);
     session.history.mark(session) catch {};
 }
+/// Asks for a file with notes, which go to new tracks.
+fn openNotes() void {
+    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ "public.midi-audio", "mid", "midi", "kar", "musicxml", "xml" }) orelse return;
+    defer gpa.free(from);
+    ui.status = "";
+    ui.say(ui.receive(session, &.{from}, .fresh));
+    session.history.mark(session) catch {};
+}
 /// Files from the Finder. Shows where they would go. 1 asks for a copy, which
 /// is what the arrow shows.
 fn dragOver(_: Obj, _: Obj, info: Obj) callconv(.c) usize {
     const at = place(call(Point, info, "draggingLocation", .{}));
+    // What it is decides where it can go.
+    var first: [1][]const u8 = undefined;
+    const known = pathsOf(info, &first);
+    const long = if (known.len > 0) @min(known[0].len, guest_path.len) else 0;
+    if (long > 0) @memcpy(guest_path[0..long], known[0][known[0].len - long ..]);
+    guest.path = guest_path[0..long];
     ui.drag = .{ .carry = .{ .what = .{ .pick = .{ .file = &guest } }, .x = at[0], .y = at[1], .moved = true } };
     ui.leaf(session, at[0], at[1]);
     awake = 3;
@@ -799,9 +815,17 @@ fn dragOut(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 fn dropped(_: Obj, _: Obj, info: Obj) callconv(.c) bool {
     const at = place(call(Point, info, "draggingLocation", .{}));
     ui.drag = .none;
+    var room: [@import("../rack/drum.zig").pads][]const u8 = undefined;
+    const paths = pathsOf(info, &room);
+    if (paths.len == 0) return false;
+    ui.drop(session, at[0], at[1], paths);
+    awake = 3;
+    return true;
+}
+/// The files that somebody drags over the window.
+fn pathsOf(info: Obj, paths: [][]const u8) []const []const u8 {
     const classes = call(Obj, objc_getClass("NSArray"), "arrayWithObject:", .{objc_getClass("NSURL")});
-    const urls = call(?Obj, call(Obj, info, "draggingPasteboard", .{}), "readObjectsForClasses:options:", .{ classes, @as(?Obj, null) }) orelse return false;
-    var paths: [@import("../rack/drum.zig").pads][]const u8 = undefined;
+    const urls = call(?Obj, call(Obj, info, "draggingPasteboard", .{}), "readObjectsForClasses:options:", .{ classes, @as(?Obj, null) }) orelse return paths[0..0];
     var n: usize = 0;
     for (0..call(usize, urls, "count", .{})) |i| {
         const url = call(Obj, urls, "objectAtIndex:", .{i});
@@ -810,10 +834,7 @@ fn dropped(_: Obj, _: Obj, info: Obj) callconv(.c) bool {
         paths[n] = std.mem.span(call(Text, name, "UTF8String", .{}));
         n += 1;
     }
-    if (n == 0) return false;
-    ui.drop(session, at[0], at[1], paths[0..n]);
-    awake = 3;
-    return true;
+    return paths[0..n];
 }
 /// Hands the picture over to the system, which only has to show it.
 fn updateLayer(obj: Obj, _: Obj) callconv(.c) void {

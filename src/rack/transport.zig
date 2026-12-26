@@ -40,6 +40,7 @@ was: f64 = 0,
 /// Once for every buffer: listens to the leader. Tells whether the song plays.
 pub fn begin(x: *Transport, e: *Engine) bool {
     if (e.steps.waiting()) e.steps.release(e.steps.take());
+    _ = e.harmony.take();
     if (e.time != null and e.follow.load(.acquire)) {
         const t = e.time.?;
         if (x.follower == null) x.follower = .init(t.frame * e.rate, e.speed());
@@ -71,6 +72,7 @@ fn moment(_: *const Transport, e: *const Engine, frame: usize) f64 {
 /// changes in it.
 pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing: bool) void {
     ctx.course = .{ .base = Tempo.clean(e.tempo.load(.monotonic)), .steps = if (e.steps.now) |m| m.steps else &.{} };
+    ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
     x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else fl(@max(0, e.start.load(.monotonic))));
     if (x.follower) |*f| {
         ctx.course = null;

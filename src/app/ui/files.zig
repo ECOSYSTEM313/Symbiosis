@@ -1,4 +1,4 @@
-//! Folders of sound files, as the browser shows them. A folder is read when
+//! Folders of sound files and of files with notes, as the browser shows them. A folder is read when
 //! somebody opens it, or searches for the first time.
 const std = @import("std");
 const Sound = @import("../sound.zig");
@@ -25,6 +25,11 @@ whole: bool = false,
 pub fn deinit(f: *Files) void {
     if (f.arena) |*a| a.deinit();
     f.* = .{};
+}
+/// Files with notes that are sure to be music. Many others end in .xml.
+fn hasNotes(name: []const u8) bool {
+    for ([_][]const u8{ ".mid", ".midi", ".musicxml" }) |x| if (std.ascii.endsWithIgnoreCase(name, x)) return true;
+    return false;
 }
 fn memory(f: *Files, alloc: std.mem.Allocator) std.mem.Allocator {
     if (f.arena == null) f.arena = .init(alloc);
@@ -76,7 +81,7 @@ pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !v
             const x = try a.create(Folder);
             x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name) };
             try folders.append(a, x);
-        } else if (Sound.isSound(e.name)) {
+        } else if (Sound.isSound(e.name) or hasNotes(e.name)) {
             const x = try a.create(File);
             x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name) };
             try files.append(a, x);

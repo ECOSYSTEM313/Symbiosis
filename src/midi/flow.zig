@@ -153,6 +153,9 @@ pub const Clock = struct {
     position: f64 = 0,
     step: f64,
     frames: usize,
+    /// Where on the timeline that is, and the chords of the song.
+    place: f64 = 0,
+    chords: ?*const @import("theory").Harmony = null,
 };
 pub const Key = struct { lane: u4, pitch: u7, drum: bool = false };
 /// A pitch that is moved, or null if there is no such key.

@@ -321,6 +321,7 @@ pub fn tell(s: *Session) void {
     const t = &s.time;
     // Without memory it goes on as before.
     s.engine.chart(t.tempos.items) catch {};
+    s.engine.harmonize(&s.chords);
     s.engine.start.store(t.start, .release);
     const part = Engine.Loop{ .from = @intCast(t.loop.from), .to = @intCast(t.loop.to) };
     s.engine.loop.store(@bitCast(if (t.loop.on) part else Engine.Loop{}), .release);

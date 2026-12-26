@@ -38,6 +38,7 @@ const State = struct {
     punch: bool,
     marks: []Timeline.Mark,
     tempos: []Tempo.Step,
+    chords: @FieldType(Session, "chords"),
     links: []Session.Remote.Link,
     bounce: @FieldType(Session, "bounce"),
     tempo: f32,
@@ -129,6 +130,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     x.punch = s.time.punch;
     x.marks = try a.dupe(Timeline.Mark, s.time.marks.items);
     x.tempos = try a.dupe(Tempo.Step, s.time.tempos.items);
+    x.chords = s.chords;
     for (x.strips, x.clips) |*strip, *row| for (&strip.clips, row) |*from, *to| {
         const slot = from.* orelse continue;
         from.* = null;
@@ -181,7 +183,7 @@ pub fn alike(a: *const Session.Slot, b: *const Session.Slot, numbers: bool) bool
             const p = &x.clip;
             const q = &y.clip;
             // Every change of the pattern counts the version up.
-            if (x.style != y.style or x.seed != y.seed or p.version != q.version or p.sequencer != q.sequencer or p.silent != q.silent or p.steps != q.steps or p.count != q.count) return false;
+            if (x.style != y.style or x.seed != y.seed or p.version != q.version or p.sequencer != q.sequencer or p.silent != q.silent or p.steps != q.steps or p.meter != q.meter or p.swing != q.swing or p.count != q.count) return false;
             // Which ones are marked is no change.
             for (p.notes(), q.notes()) |m, n| {
                 var twin = n;
@@ -214,6 +216,7 @@ fn same(x: *const State, s: *const Session) bool {
     }
     if (!std.meta.eql(x.loop, s.time.loop) or x.punch != s.time.punch or x.marks.len != s.time.marks.items.len or x.tempos.len != s.time.tempos.items.len) return false;
     for (x.tempos, s.time.tempos.items) |a, b| if (!std.meta.eql(a, b)) return false;
+    if (!x.chords.same(&s.chords)) return false;
     for (x.marks, s.time.marks.items) |*a, *b| if (a.at != b.at or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
     for (x.lines, s.strips.items) |line, *strip| {
         if (line.len != strip.line.items.len) return false;
@@ -348,6 +351,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     s.time.marks.appendSliceAssumeCapacity(x.marks);
     s.time.tempos.clearRetainingCapacity();
     s.time.tempos.appendSliceAssumeCapacity(x.tempos);
+    s.chords = x.chords;
     Timeline.tell(s);
     if (x.out != s.out) {
         Session.succeed(s.strips.items, old[0..had], true);

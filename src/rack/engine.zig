@@ -12,6 +12,7 @@ const Follower = @import("sync.zig");
 const Outlet = @import("outlet.zig");
 const Tempo = @import("tempo.zig");
 const Relay = @import("score.zig").Relay;
+const Harmony = @import("theory").Harmony;
 const Plan = Patch.Plan;
 const Engine = @This();
 const Atomic = std.atomic.Value;
@@ -49,6 +50,8 @@ serial: u64 = 0,
 lateness: u64 = 0,
 /// What `steps` was given last. It lives until that gets another one.
 map: ?*const Tempo.Map = null,
+/// What `harmony` was given last.
+chords: Harmony = .{},
 // Shared.
 next: Atomic(?*Plan) = .init(null),
 /// The plan in use. Older ones are no longer touched.
@@ -58,6 +61,8 @@ playing: Atomic(bool) = .init(false),
 tempo: Atomic(f32) = .init(138),
 /// The places from which on it does.
 steps: Relay(Tempo.Map) = .{},
+/// The chords of the song.
+harmony: @import("exchange.zig").Exchange(Harmony) = .{ .slots = @splat(.{}) },
 /// Song position in ticks, as float bits, and -1 while stopped.
 clock: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
 frames: Atomic(u64) = .init(0),
@@ -194,6 +199,15 @@ pub fn chart(e: *Engine, steps: []const Tempo.Step) !void {
     const new = try Tempo.Map.create(e.alloc, steps);
     e.map = new;
     e.steps.give(new);
+}
+/// Main thread: the song has these chords from now on.
+pub fn harmonize(e: *Engine, chords: *const Harmony) void {
+    if (e.chords.same(chords) and std.meta.eql(e.chords.home, chords.home)) return;
+    // Two songs can have come to the same number.
+    const serial = e.chords.serial +% 1;
+    e.chords = chords.*;
+    e.chords.serial = serial;
+    e.harmony.publish(&e.chords);
 }
 /// Main thread: the tempo of the timeline.
 pub fn course(e: *const Engine) Tempo.Course {
