@@ -14,6 +14,7 @@ const Editor = @import("editor.zig");
 const Archive = @import("archive.zig");
 const Marker = @import("marker.zig");
 const cocoa = @import("cocoa.zig");
+const Gamepad = @import("gamepad.zig");
 const Module = @import("../rack/module.zig");
 const Watershed = @import("watershed");
 const Obj = cocoa.Obj;
@@ -66,6 +67,11 @@ var sheets: [3]?Sheet = @splat(null);
 const Sheet = struct { surface: Obj, w: usize, h: usize };
 /// The first of the files that are dragged in from the Finder.
 var guest: @import("ui/files.zig").File = .{ .path = "", .name = "" };
+/// While there is a game controller, it is asked more often than the window is drawn,
+/// so that no short press is lost. Without one, this looks for one now and then.
+var pads: ?Obj = null;
+var pads_at: u64 = 0;
+var looked: u32 = 0;
 /// Rings when a MIDI device turns something.
 var bell: ?Obj = null;
 /// Where the folders of the browser are remembered, the one for exports, and the
@@ -105,7 +111,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     _ = call(bool, app, "setActivationPolicy:", .{@as(isize, 0)});
 
     const class = objc_allocateClassPair(objc_getClass("NSView"), "SymbiosisView", 0) orelse return error.Window;
-    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "command:", &command }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
+    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "command:", &command }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
     inline for (.{ "acceptsFirstResponder", "isFlipped", "isOpaque", "wantsUpdateLayer" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&yes), "B@:");
     _ = class_addMethod(class, sel_registerName("acceptsFirstMouse:"), @ptrCast(&yesTo), "B@:@");
     _ = class_addMethod(class, sel_registerName("windowShouldClose:"), @ptrCast(&shouldClose), "B@:@");
@@ -185,6 +191,8 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     call(void, app, "activateIgnoringOtherApps:", .{true});
     call(void, app, "run", .{});
     call(void, timer, "invalidate", .{});
+    if (pads) |t| call(void, t, "invalidate", .{});
+    pads = null;
 }
 const support = "Library/Application Support/Symbiosis/";
 /// The path of something in the user's folder.
@@ -230,7 +238,7 @@ fn menu(app: Obj) void {
         &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce } },
         &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
         &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Group Tracks", .key = "g", .what = .group }, .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin }, .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
-        &.{ .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
+        &.{ .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Next Segment of the Loop", .key = "]", .what = .next_segment }, .{ .title = "Segment Before It", .key = "[", .what = .last_segment }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
         &.{ .{ .title = "Minimize", .action = "performMiniaturize:" }, .{ .title = "Zoom", .action = "performZoom:" } },
     }) |title, items| {
         const slot = new("NSMenuItem");
@@ -700,6 +708,19 @@ fn yes(_: Obj, _: Obj) callconv(.c) bool {
 fn yesTo(_: Obj, _: Obj, _: ?Obj) callconv(.c) bool {
     return true;
 }
+/// What a game controller does. It is silent while another program is in front.
+fn hearPad(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    const now = Midi.now();
+    const pad = Gamepad.read(ui.control.id);
+    // After a pause nothing repeats at once.
+    const passed = @min(0.1, @as(f64, @floatFromInt(now -| pads_at)) / Midi.second());
+    pads_at = now;
+    if (Ui.Control.update(ui, session, pad, @floatCast(passed))) awake = 3;
+    if (pad.id == 0) if (pads) |t| {
+        pads = null;
+        call(void, t, "invalidate", .{});
+    };
+}
 fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     session.engine.collect();
     if (audio) |a| {
@@ -707,6 +728,11 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         ui.load = @max(now, ui.load * 0.97);
     }
     if (ui.tick(session)) awake = 3;
+    looked +%= 1;
+    if (pads == null and looked % 30 == 0 and Gamepad.read(0).id != 0) {
+        pads_at = Midi.now();
+        pads = call(Obj, objc_getClass("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", .{ @as(f64, 1.0 / 120.0), view, sel_registerName("hearPad:"), @as(?Obj, null), true });
+    }
     stayAwake(ui.exports.job != null or ui.streams.job != null);
     Editor.refresh(session);
     // Its knobs may move without a word to us. If nothing did, nothing is kept.

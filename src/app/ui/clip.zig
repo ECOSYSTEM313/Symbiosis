@@ -17,6 +17,9 @@ const editor = @import("curve.zig");
 const Automation = @import("automation.zig");
 const takes = @import("takes.zig");
 const pins = @import("pins.zig");
+const Tools = @import("tools.zig");
+const Segments = @import("segments.zig");
+const Control = @import("control.zig");
 const Tape = Module.Tape;
 const Area = style.Area;
 
@@ -105,11 +108,92 @@ pub fn span(s: *const Session) i32 {
     const n = steps(s);
     return @divTrunc(n + @divTrunc(n, 8) + 16, 16) * 16;
 }
+/// What is on the buttons above the clip. The automation has a sheet, but
+/// how wide its buttons are does not depend on it.
+pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.Slot, sheet: ?*const editor.Sheet) void {
+    if (s.time.front) {
+        // The song plays from here on, or ends.
+        const plays = s.where() != null;
+        t.add(.{ .group = .clip, .least = 56, .label = if (plays) "■" else "▶", .color = style.teal, .lit = plays, .action = if (plays) .play else .{ .timeline = .hear } });
+    } else {
+        const state = grid.look(s, s.open);
+        t.add(.{ .group = .clip, .least = 56, .label = if (state == .plays) "■" else "▶", .color = if (state == .waits) style.cv else style.teal, .lit = state == .plays, .action = if (state == .plays) .{ .stop = s.open.strip } else .{ .launch = s.open } });
+    }
+    t.add(.{ .group = .clip, .least = 64, .label = "COPY", .action = .copy });
+    t.add(.{ .group = .clip, .least = 74, .label = "DELETE", .action = .delete });
+    // What of the clip is in sight.
+    const sound = entry.body == .sound;
+    const tracking = ui.tracker.on and !sound;
+    if (!tracking) {
+        t.add(.{ .group = .view, .least = 74, .label = if (sound) "SOUND" else "NOTES", .color = if (sound) style.audio else style.teal, .lit = !ui.auto.on and (sound or ui.roll.on), .action = .roll });
+        t.add(.{ .group = .view, .least = 90, .label = "AUTOMATE", .color = style.cv, .lit = ui.auto.on, .action = .automate });
+    }
+    const n: u32 = @intCast(steps(s));
+    t.add(.{ .group = .length, .least = 42, .label = "/2", .action = .{ .times = .half } });
+    t.add(.{ .group = .length, .least = 42, .label = "-", .action = .{ .longer = -1 } });
+    t.add(.{ .group = .length, .least = 60, .label = t.print("{d}.{d}.{d}", .{ n / 16, n % 16 / 4, n % 4 }), .color = style.bright, .sort = .words });
+    t.add(.{ .group = .length, .least = 42, .label = "+", .action = .{ .longer = 1 } });
+    t.add(.{ .group = .length, .least = 42, .label = "×2", .action = .{ .times = .double } });
+    if (ui.auto.on) return Automation.addTools(t, ui, s, sheet);
+    switch (entry.body) {
+        .notes => |*own| {
+            const c = &own.clip;
+            if (tracking or ui.roll.on) for (chrono.Pattern.names, 0..) |name, i| {
+                t.add(.{ .group = .tools, .least = 80, .label = t.upper(name), .color = style.lanes[i], .lit = i == s.lane(), .action = .{ .lane_of = i } });
+            };
+            const freeze: Tools.Item = .{ .group = .tools, .least = 90, .label = "TO NOTES", .color = style.teal, .action = if (c.sequencer) .freeze else null };
+            if (tracking) {
+                t.add(.{ .group = .tools, .least = 116, .label = t.print("ROWS {s}", .{tracker.sizeName(ui)}), .action = .tracker_size, .apart = true });
+                t.add(.{ .group = .tools, .least = 76, .label = t.print("STEP {d}", .{ui.tracker.step}), .action = .tracker_step });
+                t.add(.{ .group = .tools, .least = 78, .label = "FOLLOW", .color = style.teal, .lit = ui.tracker.follow, .action = .tracker_follow });
+                return t.add(freeze);
+            }
+            if (ui.roll.on) {
+                t.add(.{ .group = .tools, .least = 112, .label = t.print("GRID {s}", .{notes.stepName(ui)}), .action = .next_step, .apart = true });
+                return t.add(freeze);
+            }
+            const seq: u32 = if (c.sequencer) style.dim else style.edge;
+            var name: [32]u8 = undefined;
+            t.add(.{ .group = .tools, .least = 38, .label = "←", .color = seq, .action = .{ .style = -1 } });
+            t.add(.{ .group = .tools, .least = 96, .label = t.print("{s}", .{grid.styleName(own.style, &name)}), .color = if (c.sequencer) style.bright else style.dim, .sort = .words });
+            t.add(.{ .group = .tools, .least = 38, .label = "→", .color = seq, .action = .{ .style = 1 } });
+            t.add(.{ .group = .tools, .least = 64, .label = chrono.Flavor.part_names[@backingInt(own.part)], .color = seq, .action = .part });
+            t.add(.{ .group = .tools, .least = 78, .label = "NEW SEED", .color = seq, .action = .seed });
+            t.add(.{ .group = .tools, .least = 90, .label = "SEQUENCER", .color = style.teal, .lit = c.sequencer, .action = .sequencer });
+            t.add(.{ .group = .tools, .least = 72, .label = "SNAP 16", .lit = s.snap, .action = .snap });
+            t.add(.{ .group = .tools, .least = 62, .label = "CLEAR", .color = style.red, .action = if (Session.played(c)) .clear else null });
+        },
+        .sound => |*c| {
+            const runs = Recorder.runOf(s, c.id) != null;
+            t.add(.{ .group = .tools, .least = 64, .label = "LOOP", .color = style.teal, .lit = c.loop, .action = .{ .turn_clip = .loop } });
+            t.add(.{ .group = .tools, .least = 80, .label = "REVERSE", .color = style.teal, .lit = c.reverse, .action = .{ .turn_clip = .reverse } });
+            t.add(.{ .group = .tools, .least = 72, .label = if (runs) "● END" else "● TAKE", .color = style.red, .lit = runs, .action = .{ .takes = .record } });
+            if (takes.shows(ui, s)) {
+                for ([_][]const u8{ "SPLIT", "JOIN", "TIDY", "FLATTEN" }, [_]Session.Takes.Deed{ .split, .join, .tidy, .flatten }, 0..) |label, deed, i| t.add(.{ .group = .tools, .least = if (deed == .flatten) 78 else 60, .label = label, .action = .{ .takes = deed }, .apart = i == 0 });
+                return;
+            }
+            t.add(.{ .group = .tools, .least = 106, .label = "WHOLE SOUND", .action = .fill_clip, .apart = true });
+            t.add(.{ .group = .tools, .least = 76, .label = "TO GRID", .action = .{ .pins = .fit } });
+            t.add(.{ .group = .tools, .least = 76, .label = "NO PINS", .color = style.cv, .action = if (c.comp.open().pins != null) .{ .pins = .clear } else null });
+        },
+    }
+}
+/// The place below the buttons and the segments, where the ruler begins.
+pub fn under(ui: *const Ui, s: *const Session) i32 {
+    const d = ui.areas().detail;
+    var rows: i32 = 1;
+    if (s.opened()) |entry| if (!entry.recording()) {
+        var t = Tools{};
+        equip(&t, ui, s, entry, null);
+        rows = t.rows(d.w - 32);
+    };
+    return d.y + top + rows * Tools.row_h + if (Segments.shows(s)) @as(i32, Segments.h + 4) else 0;
+}
 /// Where the notes or the sound are.
 pub fn roll(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
     const left: i32 = if (takes.shows(ui, s)) side + takes.heads else if (s.sound() != null or Automation.shows(ui, s)) side else if (rolls(ui, s)) notes.keys_w + 8 else 16;
-    const y = d.y + top + 30 + 20;
+    const y = under(ui, s) + 20;
     return .{ .x = d.x + left, .y = y, .w = d.w - left - 16, .h = d.y + d.h - y - 8 };
 }
 /// Whether the open clip is shown as a piano roll.
@@ -134,18 +218,31 @@ pub fn scale(ui: *const Ui, s: *const Session) Scale {
     if (ui.drag == .length) return ui.drag.length;
     const r = roll(ui, s);
     const per = @as(f64, @floatFromInt(r.w * 2)) / (seen(ui, s) * Track.ticks_per_step);
-    return .{ .left = @as(f64, @floatFromInt(r.x * 2)) - ui.sight.from * Track.ticks_per_step * per, .per = per };
+    const from: f64 = if (Segments.chosen(ui, s)) |i| @floatFromInt(@as(i32, @intCast(i)) * Segments.long(ui, s)) else ui.sight.from;
+    return .{ .left = @as(f64, @floatFromInt(r.x * 2)) - from * Track.ticks_per_step * per, .per = per };
 }
 /// Sixteenths in sight.
 fn seen(ui: *const Ui, s: *const Session) f64 {
+    if (Segments.chosen(ui, s) != null) return @floatFromInt(Segments.long(ui, s));
     return @as(f64, @floatFromInt(span(s))) / ui.sight.zoom;
+}
+/// From a segment to the free view, with the same time in sight.
+fn free(ui: *Ui, s: *const Session) void {
+    const i = Segments.chosen(ui, s) orelse return;
+    const long = Segments.long(ui, s);
+    ui.segments.at = null;
+    ui.segments.follow = false;
+    ui.sight.zoom = @max(1, @as(f64, @floatFromInt(span(s))) / @as(f64, @floatFromInt(long)));
+    ui.sight.from = @floatFromInt(@as(i32, @intCast(i)) * long);
 }
 /// In sixteenths.
 pub fn scroll(ui: *Ui, s: *const Session, by: f64) void {
+    if (by != 0) free(ui, s) else if (Segments.chosen(ui, s) != null) return;
     ui.sight.from = std.math.clamp(ui.sight.from + by, 0, @as(f64, @floatFromInt(span(s))) - seen(ui, s));
 }
 /// The time under the mouse stays where it is.
 pub fn zoom(ui: *Ui, s: *const Session, x: i32, by: f64) void {
+    free(ui, s);
     const r = roll(ui, s);
     const at = std.math.clamp(x, r.x, r.x + r.w);
     const tick = scale(ui, s).tickAt(at);
@@ -153,7 +250,7 @@ pub fn zoom(ui: *Ui, s: *const Session, x: i32, by: f64) void {
     scroll(ui, s, (tick - scale(ui, s).tickAt(at)) / Track.ticks_per_step);
 }
 pub fn wheel(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
-    if (@abs(dx) > @abs(dy)) return scroll(ui, s, @as(f64, @floatFromInt(dx)) * 2 / scale(ui, s).per / Track.ticks_per_step);
+    if (@abs(dx) > @abs(dy)) return if (Segments.chosen(ui, s) != null) Segments.wheel(ui, s, dx) else scroll(ui, s, @as(f64, @floatFromInt(dx)) * 2 / scale(ui, s).per / Track.ticks_per_step);
     // Drawing brings back what went too far.
     if (takes.shows(ui, s)) ui.stack.under += dy;
     if (!rolls(ui, s)) return;
@@ -180,8 +277,11 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const id = if (s.opened()) |c| c.id() else 0;
     if (ui.sight.id != id) {
         ui.sight = .{ .id = id };
+        ui.segments.at = null;
         notes.center(ui, s);
+        Control.meet(ui, s);
     }
+    Segments.go(ui, s);
     scroll(ui, s, 0);
     if (rolls(ui, s)) notes.scroll(ui, s, 0);
     const r = roll(ui, s);
@@ -195,17 +295,17 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         const lined = s.time.front;
         switch (s.strip().sort()) {
             .midi => {
-                ui.button(x, y, 110, "+ NEW CLIP", style.teal, false, .new_clip);
+                wide(ui, x, y, 160, "+ NEW CLIP", style.teal, false, .new_clip);
                 g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, if (lined) "Click a clip of the timeline to see it here, or double-click an empty place for a new one." else "This place is empty. Double-click it in the grid for a new clip.", 0);
             },
             .audio => {
-                ui.button(x, y, 118, "OPEN A SOUND", style.audio, false, .open_sound);
+                wide(ui, x, y, 118, "OPEN A SOUND", style.audio, false, .open_sound);
                 const runs = Session.Trail.coming(s, s.open.strip, 0) != null;
-                ui.button(x + 126, y, 82, if (runs) "● END" else "● RECORD", style.red, runs, .record);
-                ui.button(x + 214, y, 24, "←", style.dim, false, .{ .source = .{ .strip = s.open.strip, .by = -1 } });
+                wide(ui, x + 126, y, 82, if (runs) "● END" else "● RECORD", style.red, runs, .record);
+                wide(ui, x + 214, y, 24, "←", style.dim, false, .{ .source = .{ .strip = s.open.strip, .by = -1 } });
                 var name: [@import("../../rack/label.zig").room + 8]u8 = undefined;
-                g.center(.body, x + 311, y + 13, style.bright, style.fit(style.print(&buf, "from {s}", .{Recorder.sourceName(s, s.open.strip, &name)}), style.body(138)), 0);
-                ui.button(x + 384, y, 24, "→", style.dim, false, .{ .source = .{ .strip = s.open.strip, .by = 1 } });
+                g.center(.body, x + 311, y + 15, style.bright, style.fit(style.print(&buf, "from {s}", .{Recorder.sourceName(s, s.open.strip, &name)}), style.body(138)), 0);
+                wide(ui, x + 384, y, 24, "→", style.dim, false, .{ .source = .{ .strip = s.open.strip, .by = 1 } });
                 if (!lined) ui.hit(r.x, r.y, r.w, r.h, .{ .cell = s.open });
                 g.center(.body, mid, r.y + @divTrunc(r.h, 2), style.dim, if (lined) "Click a clip of the timeline to see it here, drop a sound onto its track, or record one." else "Drop a sound here, from the browser or the Finder, or record one.", 0);
             },
@@ -219,107 +319,36 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         const c = &entry.body.sound;
         const live = &c.comp.first().?.live;
         const ends = live.enough.load(.monotonic) or s.strip().launched != s.open.scene;
-        ui.button(x, y, 62, if (ends) "ENDS" else "● END", style.red, !ends, .{ .launch = s.open });
-        ui.button(x + 98, y, 66, "DELETE", style.dim, false, .delete);
+        wide(ui, x, y, 84, if (ends) "ENDS" else "● END", style.red, !ends, .{ .launch = s.open });
+        wide(ui, x + 90, y, 82, "DELETE", style.dim, false, .delete);
         var name: [@import("../../rack/label.zig").room + 8]u8 = undefined;
-        g.text(.body, x + 180, y + 7, style.bright, style.print(&buf, "Records from {s}. {s}", .{ Recorder.sourceName(s, s.open.strip, &name), if (live.heard.load(.monotonic) == 0) "It begins with the next bar." else if (ends) "It ends with this bar." else "It goes round when it ends." }));
+        g.text(.body, x + 188, y + 9, style.bright, style.print(&buf, "Records from {s}. {s}", .{ Recorder.sourceName(s, s.open.strip, &name), if (live.heard.load(.monotonic) == 0) "It begins with the next bar." else if (ends) "It ends with this bar." else "It goes round when it ends." }));
         drawRuler(ui, s, r, style.red);
         return drawWave(ui, s, c, r, style.red);
     }
-    if (s.time.front) {
-        // The song plays from here on, or ends.
-        const plays = s.where() != null;
-        ui.button(x, y, 30, if (plays) "■" else "▶", style.teal, plays, if (plays) .play else .{ .timeline = .hear });
-    } else {
-        const state = grid.look(s, s.open);
-        if (state == .plays) ui.button(x, y, 30, "■", style.teal, true, .{ .stop = s.open.strip }) else ui.button(x, y, 30, "▶", if (state == .waits) style.cv else style.teal, false, .{ .launch = s.open });
-    }
-    ui.button(x + 36, y, 44, "COPY", style.dim, false, .copy);
-    ui.button(x + 84, y, 56, "DELETE", style.dim, false, .delete);
-    // What of the clip is in sight.
-    const sound = entry.body == .sound;
-    const tracking = ui.tracker.on and !sound;
-    if (!tracking) {
-        ui.button(x + 148, y, 52, if (sound) "SOUND" else "NOTES", if (sound) style.audio else style.teal, !ui.auto.on and (sound or ui.roll.on), .roll);
-        ui.button(x + 204, y, 68, "AUTOMATE", style.cv, ui.auto.on, .automate);
-    }
-    // The length, at the right.
-    const right = d.x + d.w - 16;
-    ui.button(right - 200, y, 28, "/2", style.dim, false, .{ .times = .half });
-    ui.button(right - 168, y, 26, "-", style.dim, false, .{ .longer = -1 });
-    const n: u32 = @intCast(steps(s));
-    g.center(.value, right - 102, y + 13, style.bright, style.print(&buf, "{d}.{d}.{d}", .{ n / 16, n % 16 / 4, n % 4 }), 0);
-    ui.button(right - 62, y, 26, "+", style.dim, false, .{ .longer = 1 });
-    ui.button(right - 32, y, 32, "×2", style.dim, false, .{ .times = .double });
-    if (tracking) return drawTracker(ui, s, entry, x, y);
+    const sheet = if (ui.auto.on) Automation.sheet(ui, s) else null;
+    var t = Tools{};
+    equip(&t, ui, s, entry, if (sheet) |*z| z else null);
+    t.place(x, y, d.w - 32);
+    t.draw(ui);
+    if (sheet) |*z| if (t.own()) |at| Automation.drawStart(ui, s, at, z);
+    const below = under(ui, s);
+    if (Segments.shows(s)) Segments.draw(ui, s, x, below - Segments.h - 4, d.w - 32);
+    if (ui.tracker.on and entry.body == .notes) return tracker.draw(ui, s, &entry.body.notes.clip);
     drawRuler(ui, s, r, color);
-    if (ui.auto.on) {
-        Automation.drawTools(ui, s, x + 280, y);
-        return Automation.draw(ui, s);
-    }
+    if (ui.auto.on) return Automation.draw(ui, s);
     switch (entry.body) {
-        .notes => |*own| {
-            const c = &own.clip;
-            if (ui.roll.on) {
-                for (chrono.Pattern.names, 0..) |name, i| {
-                    var upper: [16]u8 = undefined;
-                    ui.button(x + 280 + @as(i32, @intCast(i)) * 58, y, 54, std.ascii.upperString(&upper, name), style.lanes[i], i == s.lane(), .{ .lane_of = i });
-                }
-                ui.button(x + 520, y, 88, style.print(&buf, "GRID {s}", .{notes.stepName(ui)}), style.dim, false, .next_step);
-                if (c.sequencer) ui.button(x + 614, y, 76, "TO NOTES", style.teal, false, .freeze);
-                return notes.draw(ui, s, c);
-            }
-            const seq: u32 = if (c.sequencer) style.dim else style.edge;
-            ui.button(x + 280, y, 24, "←", seq, false, .{ .style = -1 });
-            var name: [32]u8 = undefined;
-            g.center(.body, x + 349, y + 13, if (c.sequencer) style.bright else style.dim, grid.styleName(own.style, &name), 0);
-            ui.button(x + 394, y, 24, "→", seq, false, .{ .style = 1 });
-            ui.button(x + 424, y, 54, chrono.Flavor.part_names[@backingInt(own.part)], seq, false, .part);
-            ui.button(x + 484, y, 64, "NEW SEED", seq, false, .seed);
-            ui.button(x + 554, y, 76, "SEQUENCER", style.teal, c.sequencer, .sequencer);
-            ui.button(x + 636, y, 58, "SNAP 16", style.dim, s.snap, .snap);
-            if (Session.played(c)) ui.button(x + 700, y, 56, "CLEAR", style.red, false, .clear);
-            drawNotes(ui, s, own, r);
-        },
+        .notes => |*own| if (ui.roll.on) notes.draw(ui, s, &own.clip) else drawNotes(ui, s, own, r),
         .sound => |*c| {
-            ui.button(x + 280, y, 60, "LOOP", style.teal, c.loop, .{ .turn_clip = .loop });
-            ui.button(x + 346, y, 76, "REVERSE", style.teal, c.reverse, .{ .turn_clip = .reverse });
-            const runs = Recorder.runOf(s, c.id) != null;
-            ui.button(x + 428, y, 62, if (runs) "● END" else "● TAKE", style.red, runs, .{ .takes = .record });
-            drawKnobs(ui, c, x, y + 36, takes.shows(ui, s));
-            Ui.Streams.draw(ui, c, x, y + 152);
-            if (takes.shows(ui, s)) {
-                for ([_][]const u8{ "SPLIT", "JOIN", "TIDY", "FLATTEN" }, [_]Session.Takes.Deed{ .split, .join, .tidy, .flatten }, [_]i32{ 496, 550, 598, 646 }, [_]i32{ 50, 44, 44, 68 }) |label, deed, dx, w| ui.button(x + dx, y, w, label, style.dim, false, .{ .takes = deed });
-                return takes.draw(ui, s, c);
-            }
-            ui.button(x + 496, y, 104, "WHOLE SOUND", style.dim, false, .fill_clip);
-            ui.button(x + 606, y, 66, "TO GRID", style.dim, false, .{ .pins = .fit });
-            ui.button(x + 678, y, 66, "NO PINS", if (c.comp.open().pins != null) style.cv else style.edge, false, .{ .pins = .clear });
+            drawKnobs(ui, c, x, below + 6, takes.shows(ui, s));
+            Ui.Streams.draw(ui, c, x, below + 122);
+            if (takes.shows(ui, s)) return takes.draw(ui, s, c);
             drawWave(ui, s, c, r, color);
         },
     }
 }
-/// The tracker's buttons beside those of the clip, and below them its grid.
-fn drawTracker(ui: *Ui, s: *const Session, entry: *const Session.Slot, x: i32, y: i32) void {
-    const c = &entry.body.notes.clip;
-    var buf: [32]u8 = undefined;
-    var at = x + 148;
-    for (chrono.Pattern.names, 0..) |name, i| {
-        var upper: [16]u8 = undefined;
-        ui.button(at, y, 54, std.ascii.upperString(&upper, name), style.lanes[i], i == s.lane(), .{ .lane_of = i });
-        at += 58;
-    }
-    ui.button(at, y, 96, style.print(&buf, "ROWS {s}", .{tracker.sizeName(ui)}), style.dim, false, .tracker_size);
-    ui.button(at + 102, y, 64, style.print(&buf, "STEP {d}", .{ui.tracker.step}), style.dim, false, .tracker_step);
-    ui.button(at + 172, y, 64, "FOLLOW", style.teal, ui.tracker.follow, .tracker_follow);
-    at += 242;
-    if (c.sequencer) {
-        ui.button(at, y, 76, "TO NOTES", style.teal, false, .freeze);
-        at += 82;
-    }
-    const room = x - 16 + ui.areas().detail.w - 222 - at;
-    if (room > 60 and ui.focus == .tracker) ui.screen.text(.small, at + 4, y + 8, style.dim, style.fit(tracker.says(ui), style.small(room - 8)));
-    tracker.draw(ui, s, c);
+fn wide(ui: *Ui, x: i32, y: i32, w: i32, label: []const u8, color: u32, lit: bool, action: Ui.Action) void {
+    ui.plate(x, y, w, Tools.button_h, .body, label, color, lit, action);
 }
 const beat = 4 * Track.ticks_per_step;
 fn drawRuler(ui: *Ui, s: *const Session, r: Area, color: u32) void {
@@ -351,7 +380,7 @@ fn drawRuler(ui: *Ui, s: *const Session, r: Area, color: u32) void {
     g.rect(at - 8, r.y - 5, 9, 5, color);
     ui.hit(at - 9, r.y - 20, 14, 20, .clip_end);
     ui.whole();
-    if (ui.sight.zoom > 1) {
+    if (ui.sight.zoom > 1 and Segments.chosen(ui, s) == null) {
         // Where in the clip this is.
         const long: i32 = @max(12, @as(i32, @intFromFloat(@as(f64, @floatFromInt(r.w)) / ui.sight.zoom)));
         const share = ui.sight.from / (@as(f64, @floatFromInt(span(s))) - seen(ui, s));

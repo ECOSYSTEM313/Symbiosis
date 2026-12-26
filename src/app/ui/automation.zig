@@ -12,6 +12,7 @@ const Screen = @import("../screen.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
 const clip = @import("clip.zig");
+const Tools = @import("tools.zig");
 const grid = @import("grid.zig");
 const notes = @import("notes.zig");
 const wheels = @import("wheels.zig");
@@ -401,14 +402,15 @@ pub fn paste(ui: *Ui, s: *Session) void {
     if (!editor.replace(s, &x, ui.auto.shelf[0..ui.auto.shelf_count])) ui.status = editor.taken;
 }
 
-fn listArea(ui: *const Ui) Area {
+fn listArea(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
-    const y = d.y + 84;
+    const y = clip.under(ui, s) + 26;
     return .{ .x = d.x + 16, .y = y, .w = clip.side - 24, .h = d.y + d.h - y - 8 };
 }
 /// Whether the wheel of the mouse turns the list.
 pub fn scrolls(ui: *Ui, s: *const Session, x: i32, dy: i32) bool {
-    if (!shows(ui, s) or x >= listArea(ui).x + listArea(ui).w) return false;
+    const a = listArea(ui, s);
+    if (!shows(ui, s) or x >= a.x + a.w) return false;
     // Drawing brings it back if it went too far.
     ui.auto.under += dy;
     return true;
@@ -432,37 +434,39 @@ fn placeOf(s: *const Session, x: Which, buf: *[96]u8) []const u8 {
     }
 }
 
-/// The buttons above the picture, from the free place on at the left.
-pub fn drawTools(ui: *Ui, s: *const Session, x: i32, y: i32) void {
-    const g = &ui.screen;
-    const a = sheet(ui, s) orelse return;
-    var buf: [96]u8 = undefined;
-    for (std.enums.values(editor.Tool), [_][]const u8{ "STEP", "LINE", "CURVE", "FREE" }, 0..) |tool, label, i| {
+/// The buttons above the picture. Without a sheet it is only about how wide they are.
+pub fn addTools(t: *Tools, ui: *const Ui, s: *const Session, a: ?*const editor.Sheet) void {
+    for (std.enums.values(editor.Tool), [_][]const u8{ "STEP", "LINE", "CURVE", "FREE" }) |tool, label| {
         // What has only a few positions knows nothing but steps.
-        const works = !a.holds() or tool == .step or tool == .free;
-        ui.button(x + @as(i32, @intCast(i)) * 42, y, 40, label, if (works) style.cv else style.off, ui.auto.tool == tool and works, .{ .tool = tool });
+        const works = a != null and (!a.?.holds() or tool == .step or tool == .free);
+        t.add(.{ .group = .tools, .least = 62, .label = label, .color = if (works) style.cv else style.off, .lit = ui.auto.tool == tool and works, .action = .{ .tool = tool } });
     }
-    ui.button(x + 175, y, 84, style.print(&buf, "GRID {s}", .{notes.stepName(ui)}), style.dim, false, .next_step);
-    // The value at the beginning. It turns like a knob.
+    t.add(.{ .group = .tools, .least = 112, .label = t.print("GRID {s}", .{notes.stepName(ui)}), .action = .next_step, .apart = true });
+    t.add(.{ .group = .tools, .least = 110, .sort = .own });
+    const any = a != null and has(clipOf(s).?.curves(), a.?.which);
+    t.add(.{ .group = .tools, .least = 66, .label = "CLEAR", .color = style.red, .action = if (any) .wipe else null });
+}
+/// The value at the beginning. It turns like a knob.
+pub fn drawStart(ui: *Ui, s: *const Session, at: Area, a: *const editor.Sheet) void {
+    const g = &ui.screen;
     var little: [16]u8 = undefined;
     const held = ui.drag == .knob and ui.drag.knob.what == .start;
-    g.rect(x + 267, y, 100, 26, style.deep);
-    g.frame(x + 267, y, 100, 26, if (held) style.bright else style.edge);
+    g.rect(at.x, at.y, at.w, at.h, style.deep);
+    g.frame(at.x, at.y, at.w, at.h, if (held) style.bright else style.edge);
     const v = start(ui, s);
-    g.rect(x + 268, y + 23, @intFromFloat(98 * std.math.clamp(v, 0, 1)), 2, a.color);
-    g.text(.small, x + 273, y + 6, style.dim, "START");
+    g.rect(at.x + 1, at.y + at.h - 3, @intFromFloat(@as(f32, @floatFromInt(at.w - 2)) * std.math.clamp(v, 0, 1)), 2, a.color);
+    g.text(.small, at.x + 6, at.y + 8, style.dim, "START");
     const says = a.says(a.at(v), &little);
-    g.text(.small, x + 361 - Screen.measure(.small, says, 0), y + 6, if (held) 0xffffff else style.bright, says);
-    ui.hit(x + 267, y, 100, 26, .start);
-    if (has(clipOf(s).?.curves(), a.which)) ui.button(x + 375, y, 52, "CLEAR", style.red, false, .wipe);
+    g.text(.small, at.x + at.w - 6 - Screen.measure(.small, says, 0), at.y + 8, if (held) 0xffffff else style.bright, says);
+    ui.hit(at.x, at.y, at.w, at.h, .start);
 }
 pub fn draw(ui: *Ui, s: *const Session) void {
     const d = ui.areas().detail;
     for (std.enums.values(Mode), Map.modes, 0..) |mode, label, i| {
         const now = s.strip().mode == mode;
-        ui.small(d.x + 16 + @as(i32, @intCast(i)) * 50, d.y + 62, 49, 18, label, if (mode.writes()) style.red else if (mode == .read) style.teal else style.dim, now, .{ .mode = mode });
+        ui.small(d.x + 16 + @as(i32, @intCast(i)) * 50, clip.under(ui, s) + 4, 49, 18, label, if (mode.writes()) style.red else if (mode == .read) style.teal else style.dim, now, .{ .mode = mode });
     }
-    drawList(ui, s, listArea(ui));
+    drawList(ui, s, listArea(ui, s));
     const x = sheet(ui, s) orelse return;
     editor.draw(ui, s, &x);
     drawTitle(ui, s, &x);

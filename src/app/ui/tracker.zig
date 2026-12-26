@@ -104,7 +104,7 @@ fn first(s: *const Session) Field {
     return if (drums(s)) .vel else .note;
 }
 /// Keeps the cursor inside of what there is.
-fn settle(ui: *Ui, s: *const Session) void {
+pub fn settle(ui: *Ui, s: *const Session) void {
     const t = &ui.tracker;
     const c = openClip(s) orelse return;
     t.row = @min(t.row, rows(ui, c) -| 1);
@@ -150,6 +150,10 @@ fn lineOf(ui: *const Ui, s: *const Session, c: *const Track.Clip, row: u32) Line
 pub fn chosen(ui: *const Ui, s: *const Session) ?usize {
     const c = openClip(s) orelse return null;
     return lineOf(ui, s, c, ui.tracker.row).at[ui.tracker.column];
+}
+
+pub fn noteHere(ui: *const Ui, s: *const Session) ?Note {
+    return openClip(s).?.played[chosen(ui, s) orelse return null];
 }
 
 fn top_of(n: Field, ui: *const Ui) u32 {
@@ -219,7 +223,7 @@ fn change(ui: *Ui, s: *Session, index: usize, field: Field, value: u32) void {
     write(s, c);
 }
 /// Writes a new note into the cell under the cursor.
-fn put(ui: *Ui, s: *Session, pitch: u7, velocity: u7) bool {
+pub fn put(ui: *Ui, s: *Session, pitch: u7, velocity: u7) bool {
     const c = openClip(s) orelse return false;
     const by = rowTicks(ui);
     const t = &ui.tracker;
@@ -271,7 +275,7 @@ pub fn paste(ui: *Ui, s: *Session) void {
 }
 
 /// Lets the key sound that was written, or the pad of the column.
-fn hear(ui: *Ui, s: *Session, pitch: u7, velocity: u7) void {
+pub fn hear(ui: *Ui, s: *Session, pitch: u7, velocity: u7) void {
     letGo(ui, s);
     ui.tracker.held = pitch;
     _ = s.engine.typed.push(.{ .time = Midi.now(), .on = true, .pitch = pitch, .velocity = velocity, .trial = true });
@@ -285,11 +289,11 @@ pub fn letGo(ui: *Ui, s: *Session) void {
 /// Turns to the cursor.
 fn reveal(ui: *Ui, s: *const Session) void {
     const t = &ui.tracker;
-    const see = visible(ui);
+    const see = visible(ui, s);
     if (t.row < t.top) t.top = t.row;
     if (t.row >= t.top + see) t.top = t.row + 1 - see;
     if (t.column < t.left) t.left = t.column;
-    const a = area(ui);
+    const a = area(ui, s);
     while (t.left < t.column and xOf(ui, s, t.column) + widthOf(ui, s, t.column) > a.x + a.w) t.left += 1;
 }
 /// Rows up or down. It goes round at both ends.
@@ -300,8 +304,29 @@ fn move(ui: *Ui, s: *Session, by: i64) void {
     ui.tracker.typed = null;
     reveal(ui, s);
 }
+/// The same in rows and in beats.
+pub fn walk(ui: *Ui, s: *Session, by: i32, beats: i32) void {
+    settle(ui, s);
+    move(ui, s, by + beats * @as(i64, sizes[ui.tracker.size].per_beat));
+}
+/// Puts the row of a tick at the top, with the cursor in it.
+pub fn goTo(ui: *Ui, s: *const Session, tick: u32) void {
+    const t = &ui.tracker;
+    t.row = tick / rowTicks(ui);
+    t.typed = null;
+    settle(ui, s);
+    t.top = t.row;
+}
+/// The next size of a row. The cursor stays where it is in time.
+pub fn nextSize(ui: *Ui) void {
+    const t = &ui.tracker;
+    const at = t.row * rowTicks(ui);
+    t.size = (t.size + 1) % sizes.len;
+    t.row = at / rowTicks(ui);
+    t.top = t.row -| 4;
+}
 /// Fields to the left or right, and on into the next column.
-fn across(ui: *Ui, s: *const Session, by: i32) void {
+pub fn across(ui: *Ui, s: *const Session, by: i32) void {
     const t = &ui.tracker;
     const low: i32 = @backingInt(first(s));
     const count = @as(i32, fields.len) - low;
@@ -312,7 +337,7 @@ fn across(ui: *Ui, s: *const Session, by: i32) void {
     t.typed = null;
     reveal(ui, s);
 }
-fn sideways(ui: *Ui, s: *const Session, by: i32) void {
+pub fn sideways(ui: *Ui, s: *const Session, by: i32) void {
     const n: i32 = @intCast(columns(s));
     ui.tracker.column = @intCast(@mod(@as(i32, @intCast(ui.tracker.column)) + by, n));
     ui.tracker.typed = null;
@@ -341,9 +366,12 @@ fn digit(ui: *Ui, s: *Session, d: u32) void {
 }
 /// One more or one less, or ten.
 fn nudge(ui: *Ui, s: *Session, by: i64) void {
+    turn(ui, s, ui.tracker.field, by);
+}
+/// The same for any field of the cell under the cursor.
+pub fn turn(ui: *Ui, s: *Session, field: Field, by: i64) void {
     const c = openClip(s) orelse return;
     const i = chosen(ui, s) orelse return;
-    const field = ui.tracker.field;
     const v: i64 = valueOf(ui, c.played[i], field);
     ui.tracker.typed = null;
     change(ui, s, i, field, @intCast(std.math.clamp(v + by, 0, top_of(field, ui))));
@@ -402,13 +430,13 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
 }
 
 /// Where the grid is: under the buttons of the clip and the names of the columns.
-pub fn area(ui: *const Ui) Area {
+pub fn area(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
-    const y = d.y + 28 + 30 + 16;
+    const y = clip.under(ui, s) + 16;
     return .{ .x = d.x + 16, .y = y, .w = d.w - 32, .h = @max(0, d.y + d.h - y - 6) };
 }
-fn visible(ui: *const Ui) u32 {
-    return @intCast(@max(1, @divTrunc(area(ui).h, row_h)));
+fn visible(ui: *const Ui, s: *const Session) u32 {
+    return @intCast(@max(1, @divTrunc(area(ui, s).h, row_h)));
 }
 fn narrow(s: *const Session) i32 {
     const letters: i32 = if (drums(s)) 6 else 9;
@@ -422,7 +450,7 @@ fn widthOf(ui: *const Ui, s: *const Session, column: usize) i32 {
     return w;
 }
 fn xOf(ui: *const Ui, s: *const Session, column: usize) i32 {
-    var x = area(ui).x + number_w;
+    var x = area(ui, s).x + number_w;
     var i = ui.tracker.left;
     while (i < column) : (i += 1) x += widthOf(ui, s, i);
     return x;
@@ -433,7 +461,7 @@ fn xOf(ui: *const Ui, s: *const Session, column: usize) i32 {
 pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
     const c = openClip(s) orelse return;
     settle(ui, s);
-    const a = area(ui);
+    const a = area(ui, s);
     const t = &ui.tracker;
     ui.focus = .tracker;
     t.typed = null;
@@ -484,7 +512,7 @@ pub fn wheel(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
     t.turned += dy;
     const by = @divTrunc(t.turned, row_h);
     t.turned -= by * row_h;
-    t.top = @intCast(std.math.clamp(@as(i64, t.top) - by, 0, @as(i64, rows(ui, c) -| visible(ui))));
+    t.top = @intCast(std.math.clamp(@as(i64, t.top) - by, 0, @as(i64, rows(ui, c) -| visible(ui, s))));
 }
 
 fn pitchName(buf: []u8, pitch: u7) []const u8 {
@@ -518,10 +546,10 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
     const g = &ui.screen;
     settle(ui, s);
     const t = &ui.tracker;
-    const a = area(ui);
+    const a = area(ui, s);
     const by = rowTicks(ui);
     const total = rows(ui, c);
-    const see = visible(ui);
+    const see = visible(ui, s);
     const long = c.length();
     const playing: ?u32 = if (s.where()) |at| @intCast(@divFloor(@as(i64, @intFromFloat(@mod(at, @as(f64, @floatFromInt(long))))), by)) else null;
     if (playing) |p| if (t.follow and t.held == null) {

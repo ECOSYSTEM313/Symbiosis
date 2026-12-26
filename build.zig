@@ -45,7 +45,7 @@ pub fn build(b: *std.Build) void {
     app.addImport("protein", protein);
     app.addImport("watershed", watershed);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
-    for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "IOSurface" }) |name| app.linkFramework(name, .{});
+    for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface" }) |name| app.linkFramework(name, .{});
     app.linkSystemLibrary("objc", .{});
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });

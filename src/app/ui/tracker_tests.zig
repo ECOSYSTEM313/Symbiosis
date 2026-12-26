@@ -35,7 +35,7 @@ test "the tracker writes notes with the keys into the clip that the piano roll s
     const ui = t.ui;
     var c = try open(t);
     try expect(ui.tracker.on and ui.focus == .tracker);
-    try equal(360, ui.tall.get(.clip));
+    try equal(396, ui.tall.get(.clip));
     // C and D, a row each, and the cursor goes on.
     try typed(t, "as");
     try equal(2, c.count);
@@ -167,7 +167,7 @@ test "on a drum rack each pad is a column of the tracker" {
     try equal(1, ui.tracker.row);
     // The grid can be clicked, and twice puts a hit or takes it away.
     ui.draw(s);
-    const a = Ui.Tracker.area(ui);
+    const a = Ui.Tracker.area(ui, t.s);
     ui.down(s, a.x + 200, a.y + 5 * 13 + 4, 1);
     ui.up(s, a.x + 200, a.y + 5 * 13 + 4);
     try equal(5, ui.tracker.row);

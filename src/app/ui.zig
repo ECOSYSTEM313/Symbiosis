@@ -37,6 +37,9 @@ pub const clip = @import("ui/clip.zig");
 pub const notes = @import("ui/notes.zig");
 pub const Tracker = @import("ui/tracker.zig");
 pub const takes = @import("ui/takes.zig");
+pub const Segments = @import("ui/segments.zig");
+pub const Control = @import("ui/control.zig");
+pub const Tools = @import("ui/tools.zig");
 const pins = @import("ui/pins.zig");
 const stick = @import("ui/stick.zig");
 const bars = @import("ui/bars.zig");
@@ -174,6 +177,8 @@ pub const Action = union(enum) {
     longer: i32,
     times: Times,
     ruler,
+    /// The segments of a loop, above its ruler.
+    segment: Segments.Press,
     clip_end,
     /// Turns the piano roll on and off.
     roll,
@@ -288,7 +293,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab };
+pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -336,7 +341,7 @@ text: Label = .{},
 side: bool = true,
 low: bool = true,
 /// How tall the lower part is, for the clip and for the devices.
-tall: std.enums.EnumArray(Tab, i32) = .initFill(least_detail),
+tall: std.enums.EnumArray(Tab, i32) = .initDefault(least_detail, .{ .clip = clip_h }),
 browser: Browser = .{},
 grid_x: i32 = 0,
 /// The first scene in sight.
@@ -355,6 +360,9 @@ device_x: i32 = 0,
 device_end: i32 = 0,
 patch_x: i32 = 0,
 sight: clip.Sight = .{},
+segments: Segments = .{},
+/// A game controller.
+control: Control = .{},
 roll: notes.State = .{},
 tracker: Tracker.State = .{},
 curve: editor.State = .{},
@@ -391,6 +399,9 @@ words: [160]u8 = undefined,
 load: f32 = 0,
 beats: f64 = 0,
 const least_detail = 240;
+/// The clip with its four lanes, and with something that likes more room.
+const clip_h = 276;
+const roll_h = 396;
 const top_h = 44;
 /// While an earlier version is on the screen, this is between the top and the rest.
 const banner_h = 30;
@@ -433,6 +444,9 @@ pub fn reset(ui: *Ui, s: *Session) void {
     // Another project can reuse the numbers of the last one's clips.
     ui.work.known = null;
     ui.sight = .{};
+    ui.segments = .{};
+    // Its hand holds nothing of the new song.
+    ui.control = .{ .id = ui.control.id, .stale = true };
     ui.stack = .{};
     ui.auto.forget();
     ui.map = .{};
@@ -725,6 +739,7 @@ fn carry(ui: *Ui, what: Carried, x: i32, y: i32) void {
 
 pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     ui.status = "";
+    Control.yield(ui, s);
     // What was written may have moved everything.
     const wrote = ui.typing == .code or ui.typing == .field;
     ui.finish(s, true);
@@ -938,10 +953,12 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .longer => |by| s.setLength(clip.steps(s) + by),
         .times => |t| s.setLength(if (t == .half) @divTrunc(clip.steps(s), 2) else clip.steps(s) * 2),
         .ruler => if (twice) {
+            Segments.press(ui, s, .all);
             ui.sight.zoom = 1;
         } else {
             ui.drag = .{ .time = .{ .tick = clip.scale(ui, s).tickAt(x), .y = y } };
         },
+        .segment => |what| Segments.press(ui, s, what),
         .clip_end => {
             // Asked before the mouse holds the end, for then it stays.
             const k = clip.scale(ui, s);
@@ -970,14 +987,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.showTracker(s, true);
         },
         .tracker => Tracker.touch(ui, s, x, y, even),
-        .tracker_size => {
-            const t = &ui.tracker;
-            // The cursor stays where it is in time.
-            const at = t.row * Tracker.rowTicks(ui);
-            t.size = (t.size + 1) % 5;
-            t.row = at / Tracker.rowTicks(ui);
-            t.top = t.row -| 4;
-        },
+        .tracker_size => Tracker.nextSize(ui),
         .tracker_step => ui.tracker.step = switch (ui.tracker.step) {
             0 => 1,
             1 => 2,
@@ -1296,6 +1306,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
 }
 /// The mouse holds nothing any more, whatever it did.
 pub fn empty(ui: *Ui, s: *Session) void {
+    Control.end(ui, s);
     notes.letGo(ui, s);
     ui.unhand(s);
     ui.drag = .none;
@@ -1311,7 +1322,7 @@ pub fn showTracker(ui: *Ui, s: *Session, on: bool) void {
 /// The piano roll, the tracker, the automation and takes like some room.
 fn spread(ui: *Ui, s: *const Session) void {
     const on = ui.roll.on or ui.tracker.on or ui.auto.on or takes.shows(ui, s);
-    if (on and ui.tall.get(.clip) == least_detail) ui.tall.set(.clip, 360) else if (!on and ui.tall.get(.clip) == 360) ui.tall.set(.clip, least_detail);
+    if (on and ui.tall.get(.clip) == clip_h) ui.tall.set(.clip, roll_h) else if (!on and ui.tall.get(.clip) == roll_h) ui.tall.set(.clip, clip_h);
 }
 /// Shows what moves with the open clip, or what was there before.
 pub fn automate(ui: *Ui, s: *Session, on: bool) void {
@@ -1743,7 +1754,7 @@ fn fillPad(ui: *Ui, s: *Session, id: u32, pad: u8, path: []const u8) !void {
 /// Called again and again. True if there is something new to see.
 pub fn tick(ui: *Ui, s: *Session) bool {
     // What was played waits while the mouse holds notes or a curve.
-    var changed = ui.drag != .notes and ui.drag != .curve and s.collect();
+    var changed = ui.drag != .notes and ui.drag != .curve and !ui.control.holds() and s.collect();
     if (s.scribe.belated) {
         s.scribe.belated = false;
         s.history.amend(s) catch |e| ui.say(e);
@@ -2047,6 +2058,9 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     if (ui.focus == .lab and Lab.key(ui, s, ch, mods)) return true;
     if (ui.view == .timeline and (ui.focus == .timeline or ui.focus == .clip) and Timeline.key(ui, s, ch, mods)) return true;
     switch (ch) {
+        // The segments of the loop, as the pages of a book.
+        0xf72c, ',' => ui.perform(s, .last_segment),
+        0xf72d, '.' => ui.perform(s, .next_segment),
         '\t' => ui.perform(s, if (mods.shift) .tab else .page),
         // Backwards, as some systems write it.
         0x19 => ui.perform(s, .tab),
@@ -2118,6 +2132,7 @@ pub fn release(ui: *Ui, s: *Session, ch: u16) void {
 /// Lets them all go, when the window is not in front any more.
 pub fn letGo(ui: *Ui, s: *Session) void {
     for (note_keys) |c| ui.release(s, c);
+    Control.yield(ui, s);
     notes.letGo(ui, s);
     Tracker.letGo(ui, s);
 }
@@ -2225,9 +2240,12 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             ui.focus = .notes;
             notes.paste(ui, s);
         },
+        .next_segment, .last_segment => if (ui.low and ui.tab == .clip) Segments.press(ui, s, .{ .by = if (what == .next_segment) 1 else -1 }) else {
+            ui.status = "The segments are those of the clip below. CLIP shows it.";
+        },
         .all => if (clip.rolls(ui, s)) {
             ui.focus = .notes;
-            notes.all(s);
+            notes.all(ui, s);
         },
         .duplicate => switch (ui.focus) {
             .notes => notes.duplicate(ui, s),
@@ -2552,7 +2570,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .apart = .show });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         const st = &n.clip.settings;
         break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });
@@ -2602,6 +2620,9 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
 test {
     _ = @import("ui/tests.zig");
     _ = @import("ui/tracker_tests.zig");
+    _ = @import("ui/control_tests.zig");
+    _ = @import("gamepad.zig");
+    _ = Tools;
     _ = @import("ui/timeline_tests.zig");
     _ = @import("ui/pins_tests.zig");
     _ = @import("ui/map_tests.zig");
