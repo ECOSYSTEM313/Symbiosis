@@ -15,6 +15,7 @@ const Drum = @import("drum.zig");
 const Sh101 = @import("sh101.zig");
 const Reef = @import("reef.zig");
 const Vintage = @import("vintage.zig");
+const West = @import("west.zig");
 pub const Plugin = @import("plugin.zig");
 pub const Protein = @import("protein.zig");
 const Signal = sig.Signal;
@@ -22,7 +23,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, pollen, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, pollen, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -256,6 +257,36 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         knob("SHIMMER", 0),
         knob("SPREAD", 40),
     })),
+    .lyrebird = named("Lyrebird", "Complex osc", "west coast buchla 259 208 easel dpo brenso wavefolder through zero fm sync modulator", oscillator("Lyrebird", "Fold", &.{
+        choice("MOD", &.{ "Tracks", "Free" }, 0),
+        range("RATIO", -36, 48, 12),
+        .{ .name = "RATE HZ", .min = 10, .max = 500000, .initial = 400, .log = true, .digits = 2 },
+        choice("WAVE", &.{ "Sine", "Triangle", "Saw", "Square" }, 0),
+        knob("FM", 0),
+        knob("AM", 0),
+        knob("STIR", 0),
+        knob("SHAPE", 0),
+        choice("FOLDER", &synth.fold.names, 0),
+        knob("FOLD", 20),
+        range("SYMMETRY", -100, 100, 0),
+        choice("SYNC", &.{ "Off", "Hard", "Soft" }, 0),
+        knob("BLEND", 0),
+    })),
+    .taproot = named("Taproot", "Subharmonic osc", "trautonium mixtur sala subharmonicon undertone divider formant", oscillator("Taproot", "Formant", &.{
+        choice("WAVE", &synth.Sub.wave_names, 0),
+        range("DIV 1", 1, synth.Sub.most, 2),
+        range("DIV 2", 1, synth.Sub.most, 3),
+        range("DIV 3", 1, synth.Sub.most, 4),
+        range("DIV 4", 1, synth.Sub.most, 5),
+        knob("NOTE", 80),
+        knob("LEVEL 1", 60),
+        knob("LEVEL 2", 40),
+        knob("LEVEL 3", 0),
+        knob("LEVEL 4", 0),
+        curved("FORMANT", 100, 8000, 1200),
+        knob("PEAK", 30),
+        knob("SPREAD", 40),
+    })),
     .z1_filter = .{ .name = "Z1 filter", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &synth.Z1Filter.names, 0), choice("MODE", &synth.Z1Filter.mode_names, 0), curved("CUTOFF", 20, 18000, 1200), knob("RESO", 28), range("CV AMT", -100, 100, 50), knob("KEY", 0), knob("DRIVE", 20), knob("MIX", 100),
     } },
@@ -325,6 +356,7 @@ pub fn describe(kind: Kind) *const Descriptor {
     if (fxOf(kind)) |k| return &fx_table[@intCast(@backingInt(k))];
     if (midiOf(kind)) |k| return &midi_table[@intCast(@backingInt(k))];
     if (vintageOf(kind)) |k| return Vintage.describe(k);
+    if (westOf(kind)) |k| return West.describe(k);
     return if (synthOf(kind)) |k| &drum_table[@intCast(@backingInt(k))] else table.getPtrConst(kind);
 }
 /// What it says on the panel.
@@ -346,6 +378,9 @@ fn midiOf(kind: Kind) ?midi.Kind {
     return std.meta.stringToEnum(midi.Kind, @tagName(kind));
 }
 /// The circuit of an old synthesizer.
+pub fn westOf(kind: Kind) ?West.Kind {
+    return std.meta.stringToEnum(West.Kind, @tagName(kind));
+}
 pub fn vintageOf(kind: Kind) ?Vintage.Kind {
     return std.meta.stringToEnum(Vintage.Kind, @tagName(kind));
 }
@@ -353,7 +388,7 @@ pub fn vintageOf(kind: Kind) ?Vintage.Kind {
 pub fn oscillates(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.oscillates(k);
     return switch (kind) {
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .protein_osc => true,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .protein_osc => true,
         else => false,
     };
 }
@@ -364,7 +399,7 @@ pub fn device(kind: Kind) bool {
 /// Sound goes in at the first jack and comes out changed at the first jack, so
 /// it can stand in the middle of a cable.
 pub fn inserts(kind: Kind) bool {
-    return kind == .color or kind == .transient or kind == .protein_effect or fxOf(kind) != null;
+    return kind == .color or kind == .transient or kind == .protein_effect or kind == .fiddlehead or kind == .moonflower or fxOf(kind) != null;
 }
 /// Plays notes by itself, so it can stand between the two.
 pub fn instrument(kind: Kind) bool {
@@ -430,7 +465,7 @@ pub fn drum(kind: drums.Kind) Kind {
 }
 /// Runs once per voice of what is plugged in. The others add all voices up.
 pub fn poly(kind: Kind) bool {
-    return oscillates(kind) or vintageOf(kind) != null or switch (kind) {
+    return oscillates(kind) or vintageOf(kind) != null or westOf(kind) != null or switch (kind) {
         .filter, .z1_filter, .adsr, .amp, .lfo, .protein_filter, .protein_control => true,
         else => false,
     };
@@ -439,7 +474,7 @@ pub fn poly(kind: Kind) bool {
 /// Worth skipping when nobody listens.
 pub fn heavy(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.heavy(k);
-    return oscillates(kind) or kind == .filter or kind == .z1_filter or kind == .protein_filter;
+    return oscillates(kind) or kind == .filter or kind == .z1_filter or kind == .protein_filter or kind == .fiddlehead or kind == .moonflower;
 }
 /// The jack that shuts out voices whose envelope is at rest. What is shut out is
 /// what comes in at the first jack, or what a chip makes itself.
@@ -543,6 +578,8 @@ const State = union(enum) {
     granular: *Clouds,
     katydid: *Bank(synth.Pulsar, synth.Pulsar.Params),
     aspen_grove: *Bank(synth.Additive, synth.Additive.Params),
+    lyrebird: *Bank(synth.Complex, synth.Complex.Params),
+    taproot: *Bank(synth.Sub, synth.Sub.Params),
     string: *Bank(synth.String, synth.String.Params),
     chip: *Bank(synth.Chip, synth.Chip.Setup),
     arcade: *Bank(synth.Arcade, synth.Arcade.Setup),
@@ -557,6 +594,7 @@ const State = union(enum) {
     sh101: *Sh101,
     reef: *Reef,
     vintage: *Vintage,
+    west: *West,
     channel: [2 + sends]Glide,
     out: Glide,
     drums: *Drum.Kit,
@@ -711,6 +749,12 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .arcade => .{ .arcade = try make(alloc, @TypeOf(m.state.arcade.*)) },
         .katydid => .{ .katydid = try make(alloc, @TypeOf(m.state.katydid.*)) },
         .aspen_grove => .{ .aspen_grove = try make(alloc, @TypeOf(m.state.aspen_grove.*)) },
+        .lyrebird => blk: {
+            synth.fold.prepare();
+            break :blk .{ .lyrebird = try make(alloc, @TypeOf(m.state.lyrebird.*)) };
+        },
+        .taproot => .{ .taproot = try make(alloc, @TypeOf(m.state.taproot.*)) },
+        .fiddlehead, .moonflower, .foothills, .dandelion => .{ .west = try West.create(alloc, westOf(kind).?) },
         .z1_filter => .{ .z1_filter = try make(alloc, Z1Filter) },
         .filter => blk: {
             synth.Filter.prepare();
@@ -983,7 +1027,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 .even = even,
             }, in.notes[0..in.note_count], &m.out, ctx.frames);
         },
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove => m.oscillate(in, ctx, from, to),
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot => m.oscillate(in, ctx, from, to),
         .z1_filter => m.z1Filter(in, ctx, from, to),
         .filter => m.filter(in, ctx, from, to),
         .adsr => |*e| {
@@ -1061,6 +1105,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .sh101 => |x| x.process(m, in, ctx, from, to),
         .reef => |x| x.process(m, in, ctx, from, to),
         .vintage => |x| x.process(m, in, ctx, from, to),
+        .west => |x| x.process(m, in, ctx, from, to),
         .drums => |k| k.process(m, in, from, to),
         .drum => |d| d.process(m, in, from, to),
         .plugin => |p| p.process(m, in, ctx, from, to),
@@ -1290,6 +1335,14 @@ fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize
                 if (edge == .rise) b.voices[v].restart();
                 break :blk b.voices[v].tick(&b.setup, hz, mod, m.rate);
             },
+            .lyrebird => |b| blk: {
+                if (edge == .rise) b.voices[v].restart();
+                break :blk b.voices[v].tick(&b.setup, hz, mod, m.rate);
+            },
+            .taproot => |b| blk: {
+                if (edge == .rise) b.voices[v].restart();
+                break :blk b.voices[v].tick(&b.setup, hz, mod * 3, m.rate);
+            },
             .string => |b| blk: {
                 if (edge == .rise) b.voices[v].pluck(&b.setup, hz, 1, m.rate);
                 var p = b.setup;
@@ -1339,6 +1392,13 @@ fn adjust(m: *Module) void {
         .chip => |b| b.setup = .{ .model = m.pick(synth.Chip.Model, own), .wave = m.pick(synth.Chip.Wave, own + 1), .duty = @intCast(m.nearest(own + 2)), .chords = @intCast(m.nearest(own + 3)), .volumes = @intCast(m.nearest(own + 4)), .duties = @intCast(m.nearest(own + 5)), .bends = @intCast(m.nearest(own + 6)), .speed = m.setting(7), .clock = @exp2(m.setting(8)), .color = m.part(9), .fold = m.part(10), .heat = m.part(11), .age = m.part(12), .morph = m.part(13), .sculpt = m.part(14), .bits = @intCast(m.nearest(own + 15)) },
         .katydid => |b| b.setup = .{ .wave = m.pick(synth.Pulsar.Wave, own), .window = m.pick(synth.Pulsar.Window, own + 1), .formant = @exp2(m.setting(2)), .track = m.part(3), .cycles = m.setting(4), .glide = m.setting(5), .second = @exp2(m.setting(6)), .level = m.part(7), .scatter = m.part(8), .skip = m.part(9), .on = @intCast(m.nearest(own + 10)), .off = @intCast(m.nearest(own + 11)), .spread = m.part(12) },
         .aspen_grove => |b| b.setup = .{ .from = m.pick(synth.Additive.Spectrum, own), .into = m.pick(synth.Additive.Spectrum, own + 1), .morph = m.part(2), .count = @intCast(m.nearest(own + 3)), .tilt = m.part(4), .even = m.part(5), .stretch = m.part(6), .shift = m.setting(7), .comb = m.part(8), .teeth = m.setting(9), .formant = @exp2(m.setting(10)), .peak = m.part(11), .bloom = m.part(12), .shimmer = m.part(13), .spread = m.part(14) },
+        .lyrebird => |b| b.setup = .{ .mode = m.pick(synth.Complex.Mode, own), .ratio = m.setting(1), .rate = @exp2(m.setting(2)) * 0.01, .wave = m.pick(synth.Complex.Wave, own + 3), .fm = m.part(4), .am = m.part(5), .stir = m.part(6), .shape = m.part(7), .model = m.pick(synth.fold.Model, own + 8), .fold = m.part(9), .symmetry = m.part(10), .sync = m.pick(synth.Complex.Sync, own + 11), .blend = m.part(12) },
+        .taproot => |b| {
+            var p = synth.Sub.Params{ .wave = m.pick(synth.Sub.Wave, own), .formant = @exp2(m.setting(10)), .peak = m.part(11), .spread = m.part(12) };
+            for (&p.divide, 0..) |*d, i| d.* = @intCast(m.nearest(own + 1 + i));
+            for (&p.level, 0..) |*l, i| l.* = m.part(5 + i);
+            b.setup = p;
+        },
         .arcade => |b| {
             var p = synth.Arcade.Params{ .model = @intCast(m.nearest(own)), .algorithm = @intCast(m.nearest(own + 1)), .index = m.setting(2) / 10, .feedback = m.part(3), .color = m.part(4), .spread = m.part(5) };
             const attack = pace(m.setting(6));

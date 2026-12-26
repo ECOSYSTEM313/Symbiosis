@@ -335,10 +335,11 @@ The four buttons above the list say what the clips of a track do with the knobs,
 | Banyan | A matrix synth after the Xpander: two oscillators into a filter that can take [fifteen shapes](#vintage-circuits), and a second Poly-Mod that moves the width of a pulse with a slow envelope. Its voice cards take turns |
 | Condor | Two layers under each key, after the CS-80, each with a high pass before its low pass and an envelope that swoops. Pressing a key that is held opens it, and the wheel brings in the two oscillators multiplied |
 | Coral Reef | [An instrument with a voice for every key](#coral-reef), after the PS series of Korg |
-| Voices | Eighteen patches of single modules, one for each oscillator, for up to eight notes at a time |
+| Kelp Forest | A [West Coast](#west-coast-and-undertones) synth that does not quite repeat itself: a complex oscillator through a low-pass gate, with random voltages that move its folding |
+| Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
 | Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
-The nine from Delphi to Condor and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
+Those from Delphi to Condor, Kelp Forest and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
 
 ### Coral Reef
 
@@ -434,6 +435,8 @@ They stand in front of an instrument and change the notes that it gets.
 | Rust Dragon | Drive and fuzz | Overdrive, distortion and fuzz with tone controls |
 | Crusher | Fewer bits | Fewer bits and fewer samples |
 | Dust Devil | Noise and grit | Noise or a tone that roughens the sound |
+| Fiddlehead | Wave folder | [Turns the tops of a wave back on themselves](#west-coast-and-undertones), so that a plain tone grows overtones |
+| Moonflower | Low-pass gate | [Opens and darkens as one thing](#west-coast-and-undertones), and rings out like something that was struck |
 | Murmuration | Chorus | Chorus, string ensemble, vibrato, a wide one that hardly wavers, and a choir of several voices |
 | BBD chorus | Chorus | Two bucket-brigade delays with the clocks of the Juno-60's chorus, or an ensemble |
 | Jetstream | Flanger | Classic, through zero, or rising or falling without end. Free or in time with the song |
@@ -510,6 +513,9 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 | Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
 | Katydid | A pulsar oscillator: a short burst of a higher tone once in every cycle of the note. [Described below](#sounds-of-your-own-and-two-more-oscillators) |
 | Aspen Grove | An additive oscillator of 64 partials, [described below](#sounds-of-your-own-and-two-more-oscillators) |
+| Lyrebird, Taproot | A complex oscillator and a subharmonic one, [described below](#west-coast-and-undertones) |
+| Fiddlehead, Moonflower | A wave folder and a low-pass gate, [described below](#west-coast-and-undertones) |
+| Foothills, Dandelion | A slope generator and random voltages, [described below](#west-coast-and-undertones) |
 | Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
 | Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
 | Filter | GLIESE_710's 31 filter models |
@@ -533,6 +539,19 @@ Two oscillators have no original in another of these projects:
 
 - **Katydid** is pulsar synthesis: once in every cycle of the note comes a short burst of the **FORMANT**, so the key says how often and the formant says in what voice. **TRACK** lets the formant follow the keys, **GLIDE** slides it within a burst, **SECOND** and **LEVEL 2** add another, and **BURSTS** and **RESTS** leave gaps that are heard as lower notes or as rhythm.
 - **Aspen Grove** adds up to 64 partials. **FROM** and **INTO** are two of ten spectra, among them organ bars, two vowels and metal, and **MORPH** goes between them. **STRETCH** pulls the partials apart as in a stiff string, **SHIFT HZ** moves them all by the same number of cycles, **COMB** takes some out, **PEAK** raises those around the **FORMANT**, and **BLOOM** lets the upper ones come late or die early.
+
+### West Coast and undertones
+
+![Lyrebird and Moonflower, Taproot and Fiddlehead, Dandelion and Foothills](src/app/assets/west.png)
+
+Where most synthesizers begin with a bright wave and take from it, the instruments of Don Buchla and Serge Tcherepnin often begin with a plain one and add to it. These six come from that way of building, and from the Trautonium.
+
+- **Lyrebird** is a complex oscillator, after the Buchla 259. A second oscillator, the modulator, goes with the keys at a **RATIO** or runs by itself at **RATE HZ**. **FM** moves the pitch through zero, **AM** takes from the loudness and **STIR** moves the folding. **SHAPE** brightens the wave before it goes into the **FOLDER**, and **SYNC** ties the two together, hard or soft.
+- **Taproot** builds downwards, after the Mixtur-Trautonium of Oskar Sala. Beside the note stand up to four parts of it, a half, a third, down to a twenty-fourth, each as loud as its **LEVEL**. A formant gives them a mouth. The picture names the notes that they make of a middle C, and how many cents they are off the piano.
+- **Fiddlehead** is a wave folder: the five cells side by side of the 259, four stages one after the other, a triangle or a sine. **FOLD** drives it, **SYMMETRY** leans it to one side, and the jack **Fold** moves it.
+- **Moonflower** is a low-pass gate, after the Buchla 292: a filter and an amplifier that open as one, so that what gets quieter also gets darker. A gate on **Strike** hits it. An **Optical** cell lets go slowly at the end, as the lamp and light cell of the original do, and a **Diode** one quickly.
+- **Foothills** goes up and down, after the slope generator of Serge. **Trigger** makes it an envelope, **Cycle** a slow wave, **Hold** stays up as long as the gate does, and **Slew** slows down what comes in at **In**. **Rise end** and **End** say where it is, so that one can set off the next.
+- **Dandelion** makes random voltages, after the Source of Uncertainty. At each tick there is a new value, in steps and gliding, while another wanders by itself, and **CHANCE** says how many ticks come out at **Gate**. **SCALE** keeps the steps on notes. **LOOP** goes round a stretch of them, and **CHANGE** replaces some each time. The same **SEED** always gives the same numbers.
 
 ### Vintage circuits
 
@@ -817,6 +836,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - The effects in the mixer begin after the last place where sounds meet, or after another kind of module.
 - A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent. Coral Reef takes under 1 percent for 61 keys.
 - A table of your own is made when the file is loaded. It cannot be drawn or changed harmonic by harmonic. The FM osc has one wave and one envelope for all ten operators.
+- Fiddlehead's **Parallel** model is worked out from published resistor values of the 259's folder. The other models, Moonflower, Foothills and Dandelion are built after how such modules behave, not from their circuits, and nothing here was measured from the hardware.
 
 ## Licence
 

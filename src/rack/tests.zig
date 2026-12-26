@@ -2186,3 +2186,81 @@ test "the audio input gives each jack its channels, and keeps the rack awake" {
         try expect(r.engine.quiet > 10 and inlet.delay.load(.monotonic) == 0);
     }
 }
+test "one slope sets off the next, and both go to the output as any voltage does" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const round = try r.patch.add(.foothills);
+    const answer = try r.patch.add(.foothills);
+    const out = try r.patch.add(.out);
+    out.set(0, 100);
+    try expect(round.setNamed("MODE", 1));
+    try expect(round.setNamed("RISE MS", 100));
+    try expect(round.setNamed("FALL MS", 100));
+    try expect(answer.setNamed("RISE MS", 10));
+    try expect(answer.setNamed("FALL MS", 40));
+    // Its top is reached, and the second one starts.
+    try r.patch.connect(round, 1, answer, 1);
+    try r.patch.connect(answer, 0, out, 0);
+    try r.engine.publish(&r.patch);
+    const buf = try alloc.alloc(Pair, 48000);
+    defer alloc.free(buf);
+    r.engine.render(buf);
+    var tops: u32 = 0;
+    var up = false;
+    for (buf) |x| {
+        if (x[0] > 0.9 and !up) tops += 1;
+        if (x[0] > 0.9) up = true;
+        if (x[0] < 0.1) up = false;
+    }
+    // Five rounds of a fifth of a answer.
+    try equal(5, tops);
+}
+test "random voltages keep the time of the song" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const chance = try r.patch.add(.dandelion);
+    const out = try r.patch.add(.out);
+    out.set(0, 100);
+    // Quarter notes, and no gliding.
+    try expect(chance.setNamed("SYNC", 4));
+    try r.patch.connect(chance, 0, out, 0);
+    try r.engine.publish(&r.patch);
+    r.engine.playing.store(true, .release);
+    const buf = try alloc.alloc(Pair, 48000 * 4);
+    defer alloc.free(buf);
+    r.engine.render(buf);
+    var changes: u32 = 0;
+    for (buf[1..], buf[0 .. buf.len - 1], 1..) |x, last, i| if (x[0] != last[0]) {
+        const beat = 48000.0 * 60.0 / @as(f64, r.engine.tempo.load(.monotonic));
+        // Each new value falls on a beat.
+        try expect(@abs(@as(f64, @floatFromInt(i)) - beat * @round(@as(f64, @floatFromInt(i)) / beat)) < 4);
+        changes += 1;
+    };
+    try expect(changes >= 5);
+}
+test "a wave folder and a gate that are switched off let the sound through" {
+    for ([_]Module.Kind{ .fiddlehead, .moonflower }) |kind| {
+        var r = Rig.init(48000);
+        defer r.deinit();
+        const source = try r.patch.add(.delay);
+        const m = try r.patch.add(kind);
+        const out = try r.patch.add(.out);
+        out.set(0, 100);
+        source.set(0, 1000);
+        for (source.state.delay.line, 0..) |*x, i| x.* = sig.both(if (i / 48 % 2 == 0) 0.5 else -0.5);
+        if (kind == .fiddlehead) try expect(m.setNamed("FOLD", 80)) else try expect(m.setNamed("OPEN", 0));
+        try r.patch.connect(source, 0, m, 0);
+        try r.patch.connect(m, 0, out, 0);
+        try r.engine.publish(&r.patch);
+        var buf: [4096]Pair = undefined;
+        r.engine.render(&buf);
+        const changed = for (buf[2048..]) |x| {
+            if (@abs(@abs(x[0]) - 0.5) > 0.05) break true;
+        } else false;
+        try expect(changed);
+        m.off.store(true, .monotonic);
+        r.engine.render(&buf);
+        r.engine.render(&buf);
+        for (buf[3000..]) |x| try std.testing.expectApproxEqAbs(0.5, @abs(x[0]), 0.001);
+    }
+}

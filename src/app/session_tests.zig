@@ -95,7 +95,7 @@ test "an instrument takes the place of the one before, and its clips follow" {
     const modules = s.patch.modules.items.len;
     _ = try s.load(i, .{ .kind = .velocity }, null);
     _ = try s.load(i, .{ .kind = .chorus }, null);
-    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .voice = .cem3394 }, .{ .ready = .delphi }, .{ .ready = .four_winds }, .{ .kind = .sh101 } }) |item| {
+    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .voice = .cem3394 }, .{ .ready = .delphi }, .{ .ready = .four_winds }, .{ .voice = .lyrebird }, .{ .voice = .taproot }, .{ .ready = .kelp_forest }, .{ .kind = .sh101 } }) |item| {
         const m = try s.load(i, item, null);
         const pads: usize = if (m.kind == .drums) 16 else 0;
         const parts: usize = if (item.patch()) |x| x.parts.len else 1;
@@ -117,6 +117,20 @@ test "an instrument takes the place of the one before, and its clips follow" {
     };
     s.strips.items[i].name = .from("Bass");
     try std.testing.expectEqualStrings("Bass", s.title(i, &buf));
+}
+test "the West Coast voices are struck by their notes, and a gate stands where a filter would" {
+    for ([_]Session.Item{ .{ .voice = .lyrebird }, .{ .ready = .kelp_forest } }) |item| {
+        const s = try Session.create(alloc, 48000);
+        defer s.destroy();
+        _ = try s.load(0, item, null);
+        for (s.patch.modules.items) |m| try expect(m.kind != .filter);
+        s.toggle();
+        try expect(energy(s, 1) > 20);
+        s.toggle();
+        // Long enough for the slowest resistor.
+        _ = energy(s, 6);
+        try expect(energy(s, 0.5) < 0.01);
+    }
 }
 test "a track is called after its synthesizer for as long as all of it is there" {
     const s = try Session.create(alloc, 48000);
@@ -150,7 +164,7 @@ test "a track is called after its synthesizer for as long as all of it is there"
         try same_text(name, again.called(0, &buf));
         for (s.instrument(0, &room)) |id| {
             const kind = s.patch.find(id).?.kind;
-            if (kind != .cem3310 and kind != .moog911) continue;
+            if (kind != .cem3310 and kind != .moog911 and kind != .adsr) continue;
             try s.removeModule(id);
             break;
         } else return error.NoEnvelope;

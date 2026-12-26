@@ -277,6 +277,8 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "tape machine", .tape_machine }, .{ "punch", .microdynamics },     .{ "clipper", .clipper },         .{ "subharmonic", .bass_manager },
         .{ "decay eq", .great_basin },      .{ "dattorro", .cistern },        .{ "modal", .frozen_lake },       .{ "spring", .hot_spring },
         .{ "convolution", .fossil },        .{ "pulsar", .katydid },          .{ "additive", .aspen_grove },    .{ "grain echo", .pollen },
+        .{ "complex osc", .lyrebird },      .{ "trautonium", .taproot },      .{ "wave folder", .fiddlehead },  .{ "low-pass gate", .moonflower },
+        .{ "slope gen", .foothills },       .{ "uncertainty", .dandelion },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

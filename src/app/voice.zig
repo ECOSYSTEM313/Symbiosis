@@ -140,6 +140,17 @@ fn recipe(osc: Module.Kind) Recipe {
         .chip => plain(&.{}, .{ 12000, 0, 0 }, .{ 1, 300, 75, 30 }, 11),
         .katydid => plain(&.{}, .{ 12000, 0, 0 }, .{ 2, 700, 60, 220 }, 45),
         .aspen_grove => plain(&.{}, .{ 14000, 0, 10 }, .{ 6, 900, 60, 400 }, 45),
+        .taproot => plain(&.{}, .{ 6000, 10, 25 }, .{ 5, 800, 70, 300 }, 45),
+        // The West Coast way: no filter, but a gate that is struck by every
+        // note and held by the envelope. The amplifier behind it only opens
+        // with the key and shuts long after the gate has, so that a voice that
+        // is over can rest.
+        .lyrebird => .{
+            .filters = &.{.{ .kind = .moonflower, .set = &.{ .{ "OPEN", 0 }, .{ "CV AMT", 75 }, .{ "STRIKE", 80 }, .{ "DECAY MS", 500 } } }},
+            .envelope = .{ .kind = .adsr, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 700 }, .{ "SUSTAIN", 45 }, .{ "RELEASE", 300 } } },
+            .second = .{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1800 } } },
+            .amp = .{ .kind = .amp, .set = &.{ .{ "LEVEL", 100 }, .{ "VELO", 0 } } },
+        },
         else => unreachable,
     };
 }
@@ -189,6 +200,11 @@ fn around(comptime osc: Module.Kind) Patch {
         lay.wire(&cables, parts, envelope, "Env", opens, "Cutoff");
         // The wheel of a keyboard opens it.
         lay.wire(&cables, parts, 0, "Mod", opens, "Cutoff");
+        // A low-pass gate is opened by the same, and struck as well.
+        lay.wire(&cables, parts, envelope, "Env", opens, "CV");
+        lay.wire(&cables, parts, 0, "Mod", opens, "CV");
+        lay.wire(&cables, parts, 0, "Gate", opens, "Strike");
+        lay.wire(&cables, parts, 0, "Velo", opens, "Velo");
         if (r.amp) |x| {
             const amp = lay.put(&parts, x, true);
             lay.wire(&cables, parts, last, "Out", amp, "In");
@@ -217,7 +233,7 @@ pub fn name(osc: Module.Kind) []const u8 {
 }
 
 /// Whole synthesizers.
-pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor };
+pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest };
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn about(x: Ready) *const About {
     return ready.getPtrConst(x);
@@ -249,7 +265,7 @@ fn build(comptime parts: anytype, comptime cables: anytype) Patch {
     }
 }
 const ready = blk: {
-    @setEvalBranchQuota(1_000_000);
+    @setEvalBranchQuota(4_000_000);
     break :blk std.enums.EnumArray(Ready, About).init(.{
         // Two oscillators, and all that they can do to each other. The second one
         // may set back the first, or bend it together with the filter's envelope.
@@ -615,6 +631,34 @@ const ready = blk: {
             .{ .later, "Env", .second, "CV" },
             .{ .amp, "Out", .both, "A" },
             .{ .second, "Out", .both, "B" },
+        }) },
+        // A West Coast voice: a folded wave through a low-pass gate. Each key
+        // draws a number that says how far it is folded, and its own slope lets
+        // the gate fall shut.
+        .kelp_forest = .{ .name = "Kelp Forest", .what = "West Coast synth", .words = "buchla serge easel wavefolder low-pass gate bongo pluck complex random", .patch = build(.{
+            .voices = Part{ .kind = .voices },
+            .chance = Part{ .kind = .dandelion, .set = &.{ .{ "OCTAVES", 1 }, .{ "SPREAD", 70 }, .{ "SEED", 26 } } },
+            .fall = Part{ .kind = .foothills, .set = &.{ .{ "RISE MS", 3 }, .{ "FALL MS", 900 }, .{ "CURVE", 55 } } },
+            .wander = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 26 }, .{ "RATE HZ", 12 } } },
+            .bird = Part{ .kind = .lyrebird, .under = true, .set = &.{ .{ "RATIO", 19 }, .{ "STIR", 20 }, .{ "FOLD", 18 }, .{ "SYMMETRY", 12 }, .{ "MOD AMT", 40 } } },
+            .gate = Part{ .kind = .moonflower, .under = true, .set = &.{ .{ "OPEN", 0 }, .{ "CV AMT", 70 }, .{ "STRIKE", 85 }, .{ "DECAY MS", 450 }, .{ "RESO", 18 } } },
+            .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1800 } } },
+            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 90 }, .{ "VELO", 0 } } },
+        }, .{
+            .{ .voices, "Pitch", .bird, "Pitch" },
+            .{ .voices, "Gate", .bird, "Gate" },
+            .{ .voices, "Gate", .chance, "Clock" },
+            .{ .chance, "Stepped", .bird, "Fold" },
+            .{ .voices, "Mod", .bird, "Fold" },
+            .{ .voices, "Gate", .fall, "Trig" },
+            .{ .wander, "Out", .fall, "Time" },
+            .{ .bird, "Out", .gate, "In" },
+            .{ .fall, "Out", .gate, "CV" },
+            .{ .voices, "Gate", .gate, "Strike" },
+            .{ .voices, "Velo", .gate, "Velo" },
+            .{ .voices, "Gate", .rest, "Gate" },
+            .{ .gate, "Out", .amp, "In" },
+            .{ .rest, "Env", .amp, "CV" },
         }) },
     });
 };

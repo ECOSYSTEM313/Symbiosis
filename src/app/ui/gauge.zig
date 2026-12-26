@@ -1,6 +1,6 @@
 //! What some devices have to show beside their knobs: how loud it is, how far the
-//! channels of a console are driven, what a reverb is made of, and what an
-//! oscillator plays.
+//! channels of a console are driven, what a reverb is made of, what an
+//! oscillator plays and what a module does to a voltage.
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
@@ -20,7 +20,11 @@ pub fn width(kind: Module.Kind) i32 {
         .frozen_lake => 100,
         .fossil, .wavetable, .granular => 178,
         .aspen_grove => 144,
-        .katydid => 130,
+        .katydid, .lyrebird => 130,
+        .moonflower, .foothills => 124,
+        .fiddlehead => 110,
+        .dandelion => 140,
+        .taproot => 108,
         else => 0,
     };
 }
@@ -42,6 +46,14 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .granular => |b| taken(ui, m, b.mine.raw, x, y + 2, w, h),
         .aspen_grove => partials(ui, m, x, y + 2, w, h),
         .katydid => chirps(ui, m, x, y + 2, w, h),
+        .lyrebird => folded(ui, m, x, y + 2, w, h),
+        .taproot => undertones(ui, m, x, y + 2, w, h),
+        .west => |b| switch (b.state) {
+            .fiddlehead => transfer(ui, m, x, y + 2, w, h),
+            .moonflower => dying(ui, m, x, y + 2, w, h),
+            .foothills => slope(ui, m, x, y + 2, w, h),
+            .dandelion => draws(ui, m, x, y + 2, w, h),
+        },
         else => {},
     }
 }
@@ -156,6 +168,130 @@ fn chirps(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const tall = h - 24;
     trace(g, values[0..many], x + 6, y + 18 + @divTrunc(tall, 2), tall - 6);
     g.text(.small, x + 6, y + 5, style.dim, "BURSTS");
+}
+/// Two cycles of Lyrebird at a low C, as they come out of the folder.
+fn folded(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var p = synth.Complex.Params{ .mode = choice(synth.Complex.Mode, m, "MOD"), .ratio = setting(m, "RATIO"), .rate = setting(m, "RATE HZ") * 0.01, .wave = choice(synth.Complex.Wave, m, "WAVE"), .fm = share(m, "FM"), .am = share(m, "AM"), .stir = share(m, "STIR"), .shape = share(m, "SHAPE"), .model = choice(synth.fold.Model, m, "FOLDER"), .fold = share(m, "FOLD"), .symmetry = share(m, "SYMMETRY"), .sync = choice(synth.Complex.Sync, m, "SYNC"), .blend = share(m, "BLEND") };
+    var bird = synth.Complex{};
+    var values: [200]f32 = @splat(0);
+    const many: usize = @intCast(std.math.clamp(w - 12, 1, values.len));
+    const hz = 130.8128;
+    // As many samples as there are columns, at whatever rate that takes.
+    const rate: f32 = hz * @as(f32, @floatFromInt(many)) / 2;
+    for (0..many) |_| _ = bird.tick(&p, hz, 0, rate);
+    // The blocker of standing voltage would lean the picture.
+    for (values[0..many]) |*v| v.* = bird.tick(&p, hz, 0, rate)[0];
+    const tall = h - 24;
+    trace(g, values[0..many], x + 6, y + 18 + @divTrunc(tall, 2), tall - 6);
+    g.text(.small, x + 6, y + 5, style.dim, "WAVE");
+}
+/// What comes out of Fiddlehead for what goes in, from left to right.
+fn transfer(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const model = choice(synth.fold.Model, m, "MODEL");
+    var values: [200]f32 = undefined;
+    const many: usize = @intCast(std.math.clamp(w - 12, 2, values.len));
+    for (values[0..many], 0..) |*v, i| {
+        const in = @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(many - 1)) * 2 - 1;
+        var f = synth.fold.Folder{};
+        // Twice, so that it stands there.
+        _ = f.tick(model, in, share(m, "FOLD"), share(m, "SYMMETRY"));
+        v.* = f.tick(model, in, share(m, "FOLD"), share(m, "SYMMETRY"));
+    }
+    const tall = h - 24;
+    const mid = y + 18 + @divTrunc(tall, 2);
+    g.rect(x + 6, mid, @intCast(many), 1, style.back);
+    g.rect(x + 6 + @as(i32, @intCast(many / 2)), y + 18, 1, tall, style.back);
+    trace(g, values[0..many], x + 6, mid, tall - 6);
+    g.text(.small, x + 6, y + 5, style.dim, "OUT BY IN");
+}
+/// How Moonflower falls shut after it has been struck.
+fn dying(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const p = synth.Lpg.Params{ .cell = choice(synth.Lpg.Cell, m, "CELL"), .decay = setting(m, "DECAY MS") / 1000 };
+    var cell = synth.Lpg{};
+    cell.strike(share(m, "STRIKE"));
+    const wide: usize = @intCast(@max(1, w - 12));
+    // The width is twice the decay.
+    const frames = 1000;
+    const rate: f32 = 500 / @max(0.02, p.decay);
+    const tall = h - 38;
+    const base = y + h - 18;
+    for (0..wide) |i| {
+        for (0..frames / wide) |_| _ = cell.tick(&p, @splat(0), 1e-5, rate);
+        const up: i32 = @intFromFloat(cell.open(&p) * @as(f32, @floatFromInt(tall)));
+        if (up > 0) g.rect(x + 6 + @as(i32, @intCast(i)), base - up, 1, up, style.teal);
+    }
+    var buf: [24]u8 = undefined;
+    g.text(.small, x + 6, y + 5, style.dim, "STRUCK");
+    g.text(.small, x + 6, y + h - 13, style.off, style.print(&buf, "{d:.2} s across", .{p.decay * 2}));
+}
+/// One rise and fall of Foothills.
+fn slope(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const rise = setting(m, "RISE MS") / 1000;
+    const fall = setting(m, "FALL MS") / 1000;
+    const wide: usize = @intCast(@max(2, w - 12));
+    const rate = @as(f32, @floatFromInt(wide)) / (rise + fall);
+    const p = synth.Slope.Params{ .rise = rise, .fall = fall, .curve = share(m, "CURVE") };
+    var s = synth.Slope{};
+    const tall = h - 38;
+    const base = y + h - 18;
+    var before: ?i32 = null;
+    for (0..wide) |i| {
+        const o = s.tick(&p, i == 0, 0, rate);
+        const at = base - @as(i32, @intFromFloat(o.value * @as(f32, @floatFromInt(tall))));
+        const from = before orelse base;
+        g.rect(x + 6 + @as(i32, @intCast(i)), @min(at, from), 1, @as(i32, @intCast(@abs(at - from))) + 2, style.teal);
+        before = at;
+    }
+    var buf: [32]u8 = undefined;
+    g.text(.small, x + 6, y + 5, style.dim, "SHAPE");
+    g.text(.small, x + 6, y + h - 13, style.off, style.print(&buf, "{d:.2} s", .{rise + fall}));
+}
+/// The first sixteen values that Dandelion draws from its seed, and which of
+/// them let a gate through.
+fn draws(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const p = synth.Uncertainty.Params{ .spread = share(m, "SPREAD"), .bias = share(m, "BIAS"), .scale = choice(synth.Uncertainty.Scale, m, "SCALE"), .range = setting(m, "OCTAVES"), .loop = @intFromFloat(setting(m, "LOOP")), .change = share(m, "CHANGE"), .chance = share(m, "CHANCE"), .seed = @intFromFloat(setting(m, "SEED")) };
+    var source = synth.Uncertainty{};
+    const step = @max(1, @divTrunc(w - 12, synth.Uncertainty.longest));
+    const tall = h - 34;
+    const base = y + h - 14;
+    for (0..synth.Uncertainty.longest) |i| {
+        const o = source.next(&p, true, 1000);
+        const up = 1 + @as(i32, @intFromFloat(std.math.clamp(o.stepped / p.range, 0, 1) * @as(f32, @floatFromInt(tall - 1))));
+        const at = x + 6 + @as(i32, @intCast(i)) * step;
+        // What comes round again is paler.
+        g.rect(at, base - up, @max(1, step - 1), up, if (p.loop >= 2 and i >= p.loop) style.dim else style.teal);
+        if (source.through) g.rect(at, base + 3, @max(1, step - 1), 3, style.cv);
+    }
+    g.text(.small, x + 6, y + 5, style.dim, "STEPS AND GATES");
+}
+/// Which notes Taproot sounds for a middle C.
+fn undertones(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    g.text(.small, x + 6, y + 5, style.dim, "FOR A C4");
+    const names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    const parts = [_]struct { []const u8, []const u8 }{ .{ "", "NOTE" }, .{ "DIV 1", "LEVEL 1" }, .{ "DIV 2", "LEVEL 2" }, .{ "DIV 3", "LEVEL 3" }, .{ "DIV 4", "LEVEL 4" } };
+    const step = @max(11, @divTrunc(h - 22, @as(i32, parts.len)));
+    for (parts, 0..) |part_of, i| {
+        const n: f32 = if (part_of[0].len == 0) 1 else setting(m, part_of[0]);
+        const level = share(m, part_of[1]);
+        const key = 60 - 12 * std.math.log2(n);
+        const whole = @round(key);
+        const off: i32 = @intFromFloat(@round((key - whole) * 100));
+        const k: i32 = @intFromFloat(whole);
+        var buf: [32]u8 = undefined;
+        const at = y + 20 + @as(i32, @intCast(i)) * step;
+        const ink: u32 = if (level > 0) style.bright else style.off;
+        const note = names[@intCast(@mod(k, 12))];
+        const words = if (off == 0) style.print(&buf, "/{d} {s}{d}", .{ @as(u32, @intFromFloat(n)), note, @divFloor(k, 12) - 1 }) else style.print(&buf, "/{d} {s}{d} {s}{d}", .{ @as(u32, @intFromFloat(n)), note, @divFloor(k, 12) - 1, if (off > 0) "+" else "-", @abs(off) });
+        g.text(.small, x + 6, at, ink, words);
+        const long: i32 = @intFromFloat(level * @as(f32, @floatFromInt(w - 74)));
+        if (long > 0) g.rect(x + 68, at + 2, long, 5, style.teal);
+    }
 }
 /// How many seconds each frequency of Great Basin lasts.
 fn decay(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
