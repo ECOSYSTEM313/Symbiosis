@@ -827,7 +827,7 @@ pub fn letter(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) void {
         }
     }
     const a = parts(ui).code;
-    const done = l.script.key(s.engine.alloc, ch, mods, if (a) |x| Script.page(x) else 10) catch |e| return ui.say(e);
+    const done = l.script.key(s.engine.alloc, ch, mods, if (a) |x| l.script.page(x) else 10) catch |e| return ui.say(e);
     if (done == .changed) touched(l);
     if (a) |x| l.script.reveal(x);
 }

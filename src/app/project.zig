@@ -25,9 +25,10 @@ pub const extension = "symbiosis";
 /// a sound clip with the fifth, the timeline with the sixth, the groups with the
 /// seventh, more than sixteen tracks with the eighth, and with the ninth a tempo that
 /// changes or is no whole number. The tenth has chords, and what a score says about
-/// notes. A song without them, or with
+/// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-const version = 10;
+const version = 11;
+const scored_first = 10;
 const paced = 9;
 const crowded = 8;
 const gathered = 7;
@@ -59,6 +60,8 @@ pub const File = struct {
     export_name: []const u8 = "",
     timeline: ?Road = null,
     harmony: ?Harmony = null,
+    /// The words of the song.
+    lyrics: []const u8 = "",
     /// The chords of the song, how long they go on before the first one comes again,
     /// and the key, by its tonic and the name of its scale, if somebody has chosen it.
     pub const Harmony = struct { long: u32, tonic: ?u4 = null, scale: []const u8 = "", chords: []const Chord = &.{} };
@@ -129,6 +132,8 @@ pub const File = struct {
         /// What a score says about some of them: which note, how it is touched, and
         /// whether it is written as a sharp or a flat.
         touches: []const [3]u32 = &.{},
+        /// What is sung on some of them.
+        words: []const Sung = &.{},
         /// The meter that the score counts in, and whether its eighths swing.
         meter: u3 = 0,
         swing: bool = false,
@@ -142,6 +147,8 @@ pub const File = struct {
     /// have a tick and a value, from 0 to 8192 or from -8192. A third number says
     /// how the line is bent that begins there.
     pub const Wheel = struct { lane: u2, number: u8, key: ?u7 = null, corners: Corners };
+    /// Which note, its syllable, and what comes behind that.
+    pub const Sung = struct { note: u32, text: []const u8, after: u2 = 0 };
     pub const Corners = []const []const i32;
     /// How a knob of the rack moves, by its name. What stands on a pad goes by its
     /// rack. The values go from 0 to 8192, one end of the knob to the other.
@@ -690,6 +697,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     var laid = s.time.marks.items.len > 0;
     var pinned = false;
     var scored = false;
+    var sung = false;
     var grouped = false;
     for (tracks, s.strips.items, 0..) |*x, strip, i| {
         var clips: std.ArrayList(File.Clip) = .empty;
@@ -700,6 +708,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
             e.scene = @intCast(scene);
             pinned = pinned or bent(&e);
             scored = scored or marked(&e);
+            sung = sung or e.words.len > 0;
             try clips.append(a, e);
         }
         x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away, .group = strip.group, .into = strip.leader, .folded = strip.folded, .stem = if (strip.stem) |y| @tagName(y) else null };
@@ -707,6 +716,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
         if (x.line) |l| for (l.clips) |*y| {
             pinned = pinned or bent(y);
             scored = scored or marked(y);
+            sung = sung or y.words.len > 0;
         };
         grouped = grouped or strip.group;
         if (strip.sort() != .midi) continue;
@@ -724,7 +734,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     for (tempos, s.time.tempos.items, 1..) |*x, *t, n| x.* = .{ .at = t.at, .bpm = Timeline.tempoOf(s, n) };
     const tempo = Timeline.tempoOf(s, 0);
     return .{
-        .symbiosis = if (scored or s.chords.count > 0 or s.chords.key != null) version else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (sung or s.lyrics.on()) version else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -738,6 +748,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
         .export_name = s.bounce.name.text(),
         .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .tempos = tempos },
         .harmony = if (s.chords.count > 0 or s.chords.key != null) try harmonyOf(a, &s.chords) else null,
+        .lyrics = try a.dupe(u8, s.lyrics.text.items),
     };
 }
 const theory = @import("theory");
@@ -780,13 +791,16 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
             const notes = try a.alloc([5]u32, c.count);
             var cells: std.ArrayList([6]u32) = .empty;
             var touches: std.ArrayList([3]u32) = .empty;
+            var sung: std.ArrayList(File.Sung) = .empty;
             for (notes, c.notes(), 0..) |*y, n, at| {
                 y.* = .{ n.start, n.length, n.lane, n.pitch, n.velocity };
                 if (n.chance < 100 or n.repeats > 1 or n.offset > 0 or n.backwards or n.voice > 0) try cells.append(a, .{ @intCast(at), n.chance, n.repeats, n.offset, @intFromBool(n.backwards), n.voice });
                 if (n.touch != .plain or n.sign != .auto) try touches.append(a, .{ @intCast(at), @backingInt(n.touch), @backingInt(n.sign) });
+                if (n.sung.on()) try sung.append(a, .{ .note = @intCast(at), .text = try a.dupe(u8, n.sung.text()), .after = @backingInt(n.sung.after) });
             }
             e.cells = cells.items;
             e.touches = touches.items;
+            e.words = sung.items;
             e.meter = c.meter;
             e.swing = c.swing;
             e.style = @tagName(own.style);
@@ -1062,6 +1076,10 @@ fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHash
         n.touch = @fromBackingInt(@intCast(t[1]));
         n.sign = @fromBackingInt(@intCast(t[2]));
     }
+    for (c.words) |*w| {
+        if (w.note >= slot.clip.count or w.after > 2 or !std.unicode.utf8ValidateSlice(w.text)) return error.NotAProject;
+        slot.clip.played[w.note].sung = .of(w.text, @fromBackingInt(w.after));
+    }
     for (c.wheels) |w| if (!takeWheel(&slot.clip.curves, &w)) return error.NotAProject;
     if (!takeLanes(s, ids, &slot.clip.curves, c.knobs)) return error.NotAProject;
     return x;
@@ -1175,6 +1193,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         const launched = if (t.launched) |l| l < Session.scenes and s.at(.{ .strip = i, .scene = l }) != null else false;
         if (launched) s.launch(.{ .strip = i, .scene = t.launched.? }) else if (t.away) s.stop(i) else s.back(i);
     }
+    s.lyrics.set(alloc, f.lyrics) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     if (f.harmony) |*h| {
         try takeHarmony(&s.chords, h);
         Timeline.tell(s);

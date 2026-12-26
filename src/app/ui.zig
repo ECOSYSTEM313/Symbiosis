@@ -41,6 +41,8 @@ pub const notes = @import("ui/notes.zig");
 pub const Tracker = @import("ui/tracker.zig");
 pub const Score = @import("ui/score.zig");
 pub const Chords = @import("ui/chords.zig");
+pub const Verse = @import("ui/verse.zig");
+const Stage = @import("ui/stage.zig");
 const Trial = @import("ui/trial.zig");
 const papers = @import("papers.zig");
 pub const takes = @import("ui/takes.zig");
@@ -60,7 +62,7 @@ const Area = style.Area;
 const Ui = @This();
 
 pub const View = enum { grid, timeline, rack, lab };
-pub const Tab = enum { clip, chords, devices, midi, bounce, versions };
+pub const Tab = enum { clip, chords, lyrics, devices, midi, bounce, versions };
 pub const Jack = struct { id: u32, output: bool, index: u8 };
 pub const Setting = struct { id: u32, index: usize };
 const Slot = struct { strip: usize, id: u32 };
@@ -204,6 +206,9 @@ pub const Action = union(enum) {
     score: Score.Press,
     /// The key and the chords of the song.
     chords: Chords.Press,
+    /// The words of the song, and the stage where they are large.
+    verse: Verse.Press,
+    stage: Stage.Press,
     /// A lane, by its button and in the picture of all four.
     lane_of: usize,
     notes_of: usize,
@@ -288,6 +293,7 @@ pub const Drag = union(enum) {
     notes: notes.Grip,
     score: Score.Grip,
     chords: Chords.Grip,
+    verse: Verse.Grip,
     curve: editor.Grip,
     takes: takes.Grip,
     pin: pins.Grip,
@@ -314,7 +320,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, open_notes, save_xml, save_midi };
+pub const Command = enum { undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, words, open_notes, save_xml, save_midi };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -356,15 +362,15 @@ reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
 /// What Delete, Duplicate and Rename are about.
 /// The pin that Delete and the arrows are about, until the mouse goes down elsewhere.
 pinned: ?pins.Chosen = null,
-focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab, tracker, score, chords } = .clip,
+focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab, tracker, score, chords, lyrics } = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, search, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, code, field, surface, chord } = .none,
+typing: union(enum) { none, search, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, code, field, surface, chord, verse, sung } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
 low: bool = true,
 /// How tall the lower part is, for the clip and for the devices.
-tall: std.enums.EnumArray(Tab, i32) = .initDefault(least_detail, .{ .clip = clip_h, .chords = chords_h }),
+tall: std.enums.EnumArray(Tab, i32) = .initDefault(least_detail, .{ .clip = clip_h, .chords = chords_h, .lyrics = lyrics_h }),
 browser: Browser = .{},
 grid_x: i32 = 0,
 /// The first scene in sight.
@@ -390,6 +396,8 @@ roll: notes.State = .{},
 tracker: Tracker.State = .{},
 score: Score = .{},
 chords: Chords = .{},
+verse: Verse = .{},
+stage: Stage = .{},
 /// What was written just now, heard for a moment.
 trial: Trial = .{},
 curve: editor.State = .{},
@@ -433,6 +441,7 @@ const least_detail = 240;
 const clip_h = 276;
 const roll_h = 396;
 const chords_h = 316;
+const lyrics_h = 380;
 const top_h = 44;
 /// While an earlier version is on the screen, this is between the top and the rest.
 const banner_h = 30;
@@ -453,6 +462,8 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     ui.exports.deinit(s.engine.alloc);
     ui.streams.deinit();
     ui.birds.deinit();
+    ui.verse.deinit(s.engine.alloc);
+    ui.stage.deinit();
     ui.past.deinit(ui.versions.alloc);
     ui.versions.deinit();
     ui.screen.deinit();
@@ -485,6 +496,8 @@ pub fn reset(ui: *Ui, s: *Session) void {
     ui.auto.forget();
     ui.score.forget(s.engine.alloc);
     ui.chords.reset();
+    ui.verse.reset(s.engine.alloc);
+    Stage.close(ui);
     ui.map = .{};
     ui.surfaces.reset();
     ui.exports.known = null;
@@ -659,7 +672,10 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NoSuchBox => "This box is not there any more.",
             error.BadName => "A name has letters, digits and _, begins with a letter, and is not used yet.",
             error.NoRoom => "There is no room for more of that in one Protein.",
-            error.TextTooLong => "This is more text than a Protein can have.",
+            error.NoWords => "There are no words yet.",
+            error.NoTimes => "No notes have words yet, so nothing says when they come. TO CLIP lays them on a melody.",
+            error.NoText => "This is no text that can be read.",
+            error.TextTooLong => "This is more text than there is room for.",
             error.OtherSort => "This Protein is of another type.",
             error.Broken => "This Protein would get out of hand, so it was not loaded.",
             error.Fault => "The text of this Protein has a mistake.",
@@ -679,7 +695,7 @@ pub fn mark(ui: *Ui, s: *Session) void {
     if (ui.focus == .clip and s.time.front) ui.focus = .timeline;
     if (ui.focus == .timeline and !s.time.front) ui.focus = .clip;
     if (ui.focus == .lab and !Lab.inSight(ui, s)) ui.focus = .clip;
-    if (ui.focus == .chords and !(ui.low and ui.tab == .chords) or ui.focus == .score and !(ui.low and ui.tab == .clip and ui.score.on and s.slot() != null)) ui.focus = if (s.time.front) .timeline else .clip;
+    if (ui.focus == .lyrics and !Verse.inSight(ui) or ui.focus == .chords and !(ui.low and ui.tab == .chords) or ui.focus == .score and !(ui.low and ui.tab == .clip and ui.score.on and s.slot() != null)) ui.focus = if (s.time.front) .timeline else .clip;
     if (ui.view == .lab) Lab.sync(ui, s);
     // What is open shows, whoever has opened it.
     if (Groups.hidden(s, s.open.strip)) Groups.fold(s, Groups.over(s, s.open.strip).?, false);
@@ -832,6 +848,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.tab = t;
             if (t == .clip and ui.listed()) ui.showClip(s);
             if (t == .chords) ui.focus = .chords;
+            if (t == .lyrics) ui.focus = .lyrics;
             if (t == .bounce) ui.focus = .bounce;
             if (t == .versions) Past.open(ui);
         },
@@ -1052,6 +1069,8 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .score => |what| Score.press(ui, s, what, x, y, twice),
         .chords => |what| Chords.press(ui, s, what, x, y, twice),
+        .verse => |what| Verse.press(ui, s, what, x, y, twice),
+        .stage => Stage.close(ui),
         .tracker => Tracker.touch(ui, s, x, y, even),
         .tracker_size => Tracker.nextSize(ui),
         .tracker_step => ui.tracker.step = switch (ui.tracker.step) {
@@ -1315,6 +1334,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .notes => notes.move(ui, s, x, y),
         .score => Score.move(ui, s, x, y),
         .chords => Chords.move(ui, s, x),
+        .verse => Verse.move(ui, x, y),
         .curve => editor.move(ui, s, x, y),
         .takes => takes.move(ui, s, x, y),
         .timeline => {
@@ -2047,6 +2067,7 @@ pub fn visit(ui: *Ui, s: *Session, to: View) void {
 }
 
 pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
+    if (ui.stage.on) return Stage.wheel(ui, s, dy);
     const a = ui.areas();
     // Drawing brings back what went too far.
     if (a.side.has(x, y)) (if (ui.map.on) &ui.map.under else if (Lab.shelves(ui, s)) &ui.lab.top else &ui.browser.top).* += dy else if (a.main.has(x, y)) {
@@ -2060,6 +2081,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         switch (ui.tab) {
             .clip => if (ui.tracker.on) Tracker.wheel(ui, s, dx, dy) else if (ui.score.on and s.slot() != null) Score.wheel(ui, dx, dy) else if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
             .chords => Chords.wheel(ui, dx, dy),
+            .lyrics => Verse.wheel(ui, x, dx, dy),
             .devices => devices.scroll(ui, s, if (@abs(dx) > @abs(dy)) dx else dy),
             .midi => if (ui.maker.open) Maker.scroll(ui, x, dy) else {
                 ui.ports.under += dy;
@@ -2126,12 +2148,16 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
             Chords.typed(ui, s, text_.text());
         },
         .code => _ = Lab.flush(ui, s),
+        // The song has all of it already.
+        .verse => {},
+        .sung => Verse.typed(ui, s, null),
         .field => Lab.finish(ui, s),
         .surface => Maker.finish(ui, s),
     }
 }
 /// A key while something is typed. The others wait.
 fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
+    if (ui.typing == .sung and Verse.syllable(ui, s, ch)) return;
     switch (ch) {
         '\r', '\t', 3 => {
             const keeps = ui.typing == .draft and ch != '\t';
@@ -2168,6 +2194,14 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     ui.status = "";
     defer ui.mark(s);
+    if (ui.stage.on) {
+        Stage.key(ui, s, ch);
+        return true;
+    }
+    if (ui.typing == .verse) {
+        Verse.letter(ui, s, ch, mods);
+        return true;
+    }
     if (ui.typing == .code) {
         Lab.letter(ui, s, ch, mods);
         return true;
@@ -2180,6 +2214,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     if (ui.focus == .tracker and Tracker.key(ui, s, ch, mods)) return true;
     if (ui.focus == .score and Score.key(ui, s, ch, mods)) return true;
     if (ui.focus == .chords and Chords.key(ui, s, ch, mods)) return true;
+    if (ui.focus == .lyrics and Verse.key(ui, s, ch, mods)) return true;
     if (ui.keys.on and ui.play(s, ch)) return true;
     if (pins.chosen(ui, s)) switch (ch) {
         0x7f, 0xf728 => {
@@ -2219,6 +2254,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         'c', 'C' => if (mods.shift) ui.nextCount(s) else ui.perform(s, .click),
         'a', 'A' => ui.perform(s, .automation),
         'g', 'G' => ui.perform(s, .fold),
+        'w', 'W' => if (ui.focus == .notes and clip.rolls(ui, s)) Verse.sing(ui, s) else return false,
         '[', ']' => {
             const by: i32 = if (ch == '[') -1 else 1;
             if (ui.focus == .lane) Automation.next(ui, s, by) else s.nextStyle(by);
@@ -2241,7 +2277,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
             notes.none(s);
             if (ui.focus == .lane) return ui.closed(s);
             if (ui.focus == .takes) takes.leave(ui, s);
-            if (ui.focus == .notes or ui.focus == .tracker or ui.focus == .score or ui.focus == .chords) ui.focus = .clip else if (ui.focus == .timeline) Timeline.none(ui, s);
+            if (ui.focus == .notes or ui.focus == .tracker or ui.focus == .score or ui.focus == .chords or ui.focus == .lyrics) ui.focus = .clip else if (ui.focus == .timeline) Timeline.none(ui, s);
         },
         0xf700, 0xf701 => ui.arrow(s, 0, if (ch == 0xf700) -1 else 1, mods.shift),
         0xf702, 0xf703 => ui.arrow(s, if (ch == 0xf702) -1 else 1, 0, mods.shift),
@@ -2322,8 +2358,13 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     // Undo, Copy and Paste are about the text, as long as it has the keys.
     if (ui.typing == .code and Lab.edits(ui, s, what)) return;
     if (ui.typing == .surface and Maker.edits(ui, s, what)) return;
+    const wrote = ui.typing == .verse;
+    if (ui.stage.on and what != .undo and what != .redo) Stage.close(ui);
+    if ((wrote or ui.typing == .none and ui.focus == .lyrics and Verse.inSight(ui) and !ui.map.on) and Verse.edits(ui, s, what)) return;
     ui.finish(s, true);
     ui.perform(s, what);
+    // Whoever takes a word back writes on.
+    if (wrote and (what == .undo or what == .redo) and Verse.inSight(ui)) ui.typing = .verse;
     ui.mark(s);
 }
 fn perform(ui: *Ui, s: *Session, what: Command) void {
@@ -2362,7 +2403,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
                 ui.shelve(s, .{ .clip = s.copyOf(c, s.open.strip) catch |e| return ui.say(e) });
                 if (what == .cut) s.removeClip();
             },
-            .track, .device, .bounce, .versions, .timeline, .lab, .chords => ui.say(error.NoClipboard),
+            .track, .device, .bounce, .versions, .timeline, .lab, .chords, .lyrics => ui.say(error.NoClipboard),
         },
         .paste => if (ui.focus == .tracker and ui.tracker.shelf != null) Tracker.paste(ui, s) else if (ui.shelf != .none) {
             if (s.time.front) {
@@ -2401,7 +2442,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             .clip, .takes => ui.say(s.copyClip()),
             .track => ui.say(ui.copyTracks(s)),
             .device => |id| ui.say(ui.copyDevice(s, id)),
-            .bounce, .versions, .lane, .timeline, .lab, .tracker, .chords => ui.say(error.NoCopy),
+            .bounce, .versions, .lane, .timeline, .lab, .tracker, .chords, .lyrics => ui.say(error.NoCopy),
         },
         .delete => if (ui.map.on) {
             // Nothing on the screen goes by accident.
@@ -2419,7 +2460,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
                 ui.say(s.removeModule(id));
                 ui.focus = .track;
             },
-            .bounce, .timeline, .lab => {},
+            .bounce, .timeline, .lab, .lyrics => {},
             .versions => Past.press(ui, s, .trash, false),
         },
         .rename => if (ui.exporting()) {
@@ -2519,6 +2560,16 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             ui.tab = .chords;
             ui.focus = .chords;
         },
+        .lyrics => {
+            ui.low = true;
+            ui.tab = .lyrics;
+            ui.focus = .lyrics;
+            ui.typing = .verse;
+        },
+        .stage => ui.stage.open(ui, s),
+        .words => if (ui.focus == .score or clip.rolls(ui, s)) Verse.sing(ui, s) else {
+            ui.status = "Words are typed on the notes of a clip, in the score or in the piano roll.";
+        },
         .open_notes => ui.wants = .notes,
         .save_xml => ui.saveNotes(s, .xml),
         .save_midi => ui.saveNotes(s, .midi),
@@ -2572,6 +2623,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (!g.ensure()) return;
     ui.count = 0;
     ui.window = null;
+    if (ui.stage.on) return Stage.draw(ui, s);
     // Whatever waits for the song blinks with the bars that are counted before it.
     ui.beats = (s.engine.where() orelse @as(f64, @floatFromInt(Session.Timeline.counted(s) orelse 0))) / 960;
     g.rect(0, 0, g.w, g.h, style.back);
@@ -2682,6 +2734,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     switch (ui.tab) {
         .clip => clip.draw(ui, s),
         .chords => Chords.draw(ui, s),
+        .lyrics => Verse.draw(ui, s),
         .devices => devices.draw(ui, s),
         .midi => if (ui.maker.open) Maker.draw(ui) else Ports.draw(ui),
         .bounce => Exports.draw(ui, s),
@@ -2697,6 +2750,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .{ "TRACKER", 66, clips and ui.tracker.on, .tracker_view },
         .{ "SCORE", 52, clips and ui.score.on, .score_view },
         .{ "CHORDS", 60, ui.tab == .chords, .{ .tab = .chords } },
+        .{ "LYRICS", 54, ui.tab == .lyrics, .{ .tab = .lyrics } },
         .{ "DEVICES", 66, ui.tab == .devices, .{ .tab = .devices } },
         .{ "MIDI", 44, ui.tab == .midi, .{ .tab = .midi } },
         .{ "EXPORT", 58, ui.tab == .bounce, .{ .tab = .bounce } },
@@ -2713,7 +2767,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     const says = switch (ui.tab) {
         .clip => if (s.time.front) Timeline.titleOf(s, track, &more) else if (s.at(s.open)) |c| style.print(&more, "{s} · {d} · {s}", .{ track, s.open.scene + 1, grid.clipName(c, &name) }) else style.print(&more, "{s} · {d}", .{ track, s.open.scene + 1 }),
         .devices => track,
-        .chords => "",
+        .chords, .lyrics => "",
         .midi, .bounce, .versions => "",
     };
     g.text(.body, at + 8, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.x + d.w - 148 - at)));
@@ -2751,7 +2805,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .apart = .show });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (Maker.inSight(ui)) Maker.hint(ui) else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (Maker.inSight(ui)) Maker.hint(ui) else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         const st = &n.clip.settings;
         break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });
@@ -2802,6 +2856,8 @@ test {
     _ = @import("ui/tests.zig");
     _ = @import("ui/tracker_tests.zig");
     _ = @import("ui/score_tests.zig");
+    _ = @import("ui/verse_tests.zig");
+    _ = @import("sung.zig");
     _ = papers;
     _ = @import("ui/control_tests.zig");
     _ = @import("gamepad.zig");

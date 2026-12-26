@@ -33,6 +33,8 @@ pub fn build(b: *std.Build) void {
     theory.addImport("chrono", music);
     const midi = module(b, "src/midi/root.zig", target, optimize);
     midi.addImport("theory", theory);
+    const words = module(b, "src/words/root.zig", target, optimize);
+    words.addImport("theory", theory);
     const watershed = module(b, "src/watershed/root.zig", target, optimize);
     for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
     watershed.linkSystemLibrary("objc", .{});
@@ -50,6 +52,7 @@ pub fn build(b: *std.Build) void {
     app.addImport("watershed", watershed);
     app.addImport("starling", starling);
     app.addImport("theory", theory);
+    app.addImport("words", words);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
     for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface" }) |name| app.linkFramework(name, .{});
     app.linkSystemLibrary("objc", .{});
@@ -62,6 +65,7 @@ pub fn build(b: *std.Build) void {
         .{ "src/grain/LICENSE", "Resources/GRAIN-LICENSE.txt" },
         .{ "src/app/assets/FONT-LICENSE.txt", "Resources/FONT-LICENSE.txt" },
         .{ "src/app/assets/SIGNS-LICENSE.txt", "Resources/SIGNS-LICENSE.txt" },
+        .{ "src/words/WORDS-LICENSE.txt", "Resources/WORDS-LICENSE.txt" },
         .{ "src/rack/plugin/CLAP-LICENSE.txt", "Resources/CLAP-LICENSE.txt" },
         .{ "src/rack/plugin/VST3-LICENSE.txt", "Resources/VST3-LICENSE.txt" },
     }) |file| install.step.dependOn(&b.addInstallFile(b.path(file[0]), b.fmt("Symbiosis.app/Contents/{s}", .{file[1]})).step);
@@ -107,6 +111,8 @@ pub fn build(b: *std.Build) void {
     share(b, birds, starling, 4);
     const scores = b.step("test-theory", "Test keys, chords and scores");
     share(b, scores, theory, 4);
+    const lyrics = b.step("test-words", "Test how words sound, rhyme and lie on notes");
+    share(b, lyrics, words, 4);
     const proteins = b.step("test-protein", "Test what runs the devices that people build");
     share(b, proteins, protein, 4);
     all.dependOn(proteins);
@@ -114,6 +120,7 @@ pub fn build(b: *std.Build) void {
     all.dependOn(streams);
     all.dependOn(birds);
     all.dependOn(scores);
+    all.dependOn(lyrics);
     all.dependOn(effects);
     all.dependOn(circuits);
     all.dependOn(sound);

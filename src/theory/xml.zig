@@ -195,9 +195,28 @@ fn item(w: *std.Io.Writer, p: *const Song.Part, score: *const engraver.Score, x:
                 if (touch.len > 0) try w.print("<articulations><{s}/></articulations>", .{touch});
                 try w.writeAll("</notations>");
             }
+            if (i == 0) for (x.slice()) |*z| if (!z.held and p.notes.items[z.note].sung.on()) {
+                try lyric(w, p, z.note);
+                break;
+            };
         }
         try w.writeAll("</note>\n");
     }
+}
+fn lyric(w: *std.Io.Writer, p: *const Song.Part, i: u32) !void {
+    const s = &p.notes.items[i].sung;
+    // Whether a word was left open before it.
+    var k = i;
+    const open = while (k > 0) {
+        k -= 1;
+        if (p.notes.items[k].sung.on()) break p.notes.items[k].sung.after == .more;
+    } else false;
+    const more = s.after == .more;
+    try w.print("<lyric number=\"1\"><syllabic>{s}</syllabic><text>", .{if (open) (if (more) "middle" else "end") else if (more) "begin" else "single"});
+    try escaped(w, s.text());
+    try w.writeAll("</text>");
+    if (s.after == .line) try w.writeAll("<end-line/>");
+    try w.writeAll("</lyric>");
 }
 fn beamsOf(w: *std.Io.Writer, score: *const engraver.Score, x: *const engraver.Item) !void {
     var before: ?*const engraver.Item = null;
@@ -296,7 +315,7 @@ pub fn read(alloc: std.mem.Allocator, text: []const u8) !Song {
     var mode: []const u8 = "";
     var beats: u8 = 0;
     var ties: std.ArrayList(struct { pitch: u7, note: usize }) = .empty;
-    var note: struct { step: ?u3 = null, alter: i32 = 0, octave: i32 = 4, long: f64 = 0, chord: bool = false, rest: bool = false, grace: bool = false, tie: bool = false, held: bool = false, drums: bool = false, touch: engraver.Touch = .plain, loud: f64 = 100 } = .{};
+    var note: struct { step: ?u3 = null, alter: i32 = 0, octave: i32 = 4, long: f64 = 0, chord: bool = false, rest: bool = false, grace: bool = false, tie: bool = false, held: bool = false, drums: bool = false, touch: engraver.Touch = .plain, loud: f64 = 100, verse: u32 = 0, words: [48]u8 = undefined, letters: usize = 0, more: bool = false, line: bool = false } = .{};
     var chord: struct { root: keys.Name = .{}, bass: ?keys.Name = null, kind: Chord.Kind = .major, sign: []const u8 = "" } = .{};
     var inside: enum { nothing, note, harmony } = .nothing;
     var offset: f64 = 0;
@@ -397,6 +416,9 @@ pub fn read(alloc: std.mem.Allocator, text: []const u8) !Song {
                 if (is(tag.name, "rest")) note.rest = true;
                 if (is(tag.name, "grace")) note.grace = true;
                 if (is(tag.name, "unpitched")) note.drums = true;
+                // Only the first verse is read.
+                if (is(tag.name, "lyric")) note.verse += 1;
+                if (is(tag.name, "end-line") and note.verse == 1) note.line = true;
                 if (is(tag.name, "tie")) if (Tags.value(tag, "type")) |x| {
                     if (is(x, "start")) note.tie = true else note.held = true;
                 };
@@ -407,6 +429,15 @@ pub fn read(alloc: std.mem.Allocator, text: []const u8) !Song {
                 if (keys.Name.read(std.mem.trim(u8, words, " \r\n\t"))) |n| note.step = n[0].step;
             } else if (is(tag.name, "alter")) {
                 note.alter = @intFromFloat(@round(std.math.clamp(number(words), -2, 2)));
+            } else if (note.verse == 1 and is(tag.name, "syllabic")) {
+                const how = std.mem.trim(u8, words, " \r\n\t");
+                note.more = is(how, "begin") or is(how, "middle");
+            } else if (note.verse == 1 and (is(tag.name, "text") or is(tag.name, "elision"))) {
+                // Two that are drawn together come one after the other.
+                const says = if (tag.name[0] == 'e') " " else std.mem.trim(u8, try plain(a, words), " \r\n\t");
+                const n = @min(says.len, note.words.len - note.letters);
+                @memcpy(note.words[note.letters..][0..n], says[0..n]);
+                note.letters += n;
             } else if (is(tag.name, "octave") or is(tag.name, "display-octave")) {
                 note.octave = @intFromFloat(std.math.clamp(number(words), -1, 10));
             } else if (is(tag.name, "notehead")) {
@@ -442,6 +473,7 @@ pub fn read(alloc: std.mem.Allocator, text: []const u8) !Song {
                     .pitch = pitch,
                     .velocity = @intFromFloat(std.math.clamp(@round(note.loud * 0.9), 1, 127)),
                     .touch = note.touch,
+                    .sung = .of(note.words[0..note.letters], if (note.line) .line else if (note.more) .more else .word),
                     // The names stay as they were written, where the key would choose others.
                     .sign = if (note.drums or (song.key orelse Key{}).spell(@intCast(pitch % 12), .nowhere).step == note.step.?) .auto else switch (note.alter) {
                         1 => .sharp,
@@ -480,7 +512,7 @@ test "a score comes back as it was written" {
         try equal(x.drums, y.drums);
         try equal(x.notes.items.len, y.notes.items.len);
         for (x.notes.items, y.notes.items) |n, m| {
-            try expect(n.start == m.start and n.pitch == m.pitch and n.velocity == m.velocity and n.touch == m.touch);
+            try expect(n.start == m.start and n.pitch == m.pitch and n.velocity == m.velocity and n.touch == m.touch and std.meta.eql(n.sung, m.sung));
             if (!x.drums) try equal(n.length, m.length);
         }
     }

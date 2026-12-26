@@ -18,10 +18,21 @@ const line = 15;
 /// The numbers of the lines, and the line below that explains.
 const gutter = 30;
 pub const foot = 18;
+/// How somebody else shows a text of this kind.
+pub const Form = struct {
+    /// The width of a letter, in device pixels.
+    letter: i32 = 2 * letter,
+    line: i32 = line,
+    gutter: i32 = gutter,
+    foot: i32 = foot,
+};
 pub const most_offers = 6;
 const most_steps = 100;
 
 text: std.ArrayList(u8) = .empty,
+/// So many bytes have room.
+most: usize = Program.most_text - 4096,
+form: Form = .{},
 /// The cursor, and the other end of what is marked.
 at: usize = 0,
 other: usize = 0,
@@ -46,7 +57,7 @@ pub fn deinit(s: *Script, alloc: Alloc) void {
     s.past.deinit(alloc);
     s.undone.deinit(alloc);
     s.text.deinit(alloc);
-    s.* = .{};
+    s.* = .{ .most = s.most, .form = s.form };
 }
 fn drop(alloc: Alloc, steps: *std.ArrayList(Step)) void {
     for (steps.items) |x| alloc.free(x.text);
@@ -149,7 +160,7 @@ fn rowEnd(s: *const Script, i: usize) usize {
 pub fn rowOf(s: *const Script, i: usize) usize {
     return std.mem.countScalar(u8, s.text.items[0..i], '\n');
 }
-fn columnOf(s: *const Script, i: usize) usize {
+pub fn columnOf(s: *const Script, i: usize) usize {
     var n: usize = 0;
     for (s.text.items[s.rowStart(i)..i]) |c| n += @intFromBool(c & 0xc0 != 0x80);
     return n;
@@ -191,7 +202,7 @@ pub fn insert(s: *Script, alloc: Alloc, new: []const u8, sort: Sort) !bool {
         '\t' => try clean.appendSlice(alloc, "  "),
         else => if (c >= ' ' and c != 0x7f) try clean.append(alloc, c),
     };
-    if (s.text.items.len - (to - from) + clean.items.len > Program.most_text - 4096) return error.TextTooLong;
+    if (s.text.items.len - (to - from) + clean.items.len > s.most) return error.TextTooLong;
     try s.keep(alloc, if (from == to) sort else .other);
     try s.text.replaceRange(alloc, from, to - from, clean.items);
     s.at = from + clean.items.len;
@@ -332,17 +343,24 @@ fn around(s: *const Script) struct { ?blocks.Op, usize } {
 
 /// Where things are.
 fn field(a: Area) Area {
-    return .{ .x = a.x + gutter, .y = a.y + 4, .w = a.w - gutter, .h = a.h - foot - 4 };
+    return inside(.{}, a);
 }
-pub fn page(a: Area) usize {
-    return @intCast(@max(1, @divTrunc(field(a).h, line) - 1));
+pub fn inside(o: Form, a: Area) Area {
+    return .{ .x = a.x + o.gutter, .y = a.y + 4, .w = a.w - o.gutter, .h = a.h - o.foot - 4 };
+}
+pub fn page(s: *const Script, a: Area) usize {
+    return @intCast(@max(1, @divTrunc(inside(s.form, a).h, s.form.line) - 1));
+}
+/// From the left edge of the text to a letter, in points.
+pub fn wide(s: *const Script, letters: usize) i32 {
+    return @divTrunc(@as(i32, @intCast(letters)) * s.form.letter, 2);
 }
 /// Between which letters the mouse is.
 pub fn find(s: *const Script, a: Area, x: i32, y: i32) usize {
-    const f = field(a);
-    const row = @divFloor(y - f.y + s.top, line);
+    const f = inside(s.form, a);
+    const row = @divFloor(y - f.y + s.top, s.form.line);
     if (row < 0) return 0;
-    return s.placeOf(@intCast(row), @intCast(@max(0, @divFloor(x - f.x + s.left + letter / 2, letter))));
+    return s.placeOf(@intCast(row), @intCast(@max(0, @divFloor((x - f.x + s.left) * 2 + @divTrunc(s.form.letter, 2), s.form.letter))));
 }
 pub fn press(s: *Script, a: Area, x: i32, y: i32, mark: bool, twice: bool) void {
     s.go(s.find(a, x, y), mark);
@@ -357,20 +375,21 @@ pub fn drag(s: *Script, a: Area, x: i32, y: i32) void {
     s.reveal(a);
 }
 pub fn scroll(s: *Script, a: Area, dx: i32, dy: i32) void {
-    const f = field(a);
-    var wide: usize = 0;
+    const f = inside(s.form, a);
+    var most_letters: usize = 0;
     var lines = std.mem.splitScalar(u8, s.text.items, '\n');
-    while (lines.next()) |x| wide = @max(wide, x.len);
-    s.top = std.math.clamp(s.top + dy, 0, @max(0, @as(i32, @intCast(s.rows())) * line - f.h + line));
-    s.left = std.math.clamp(s.left + dx, 0, @max(0, @as(i32, @intCast(wide + 2)) * letter - f.w));
+    while (lines.next()) |x| most_letters = @max(most_letters, x.len);
+    s.top = std.math.clamp(s.top + dy, 0, @max(0, @as(i32, @intCast(s.rows() + 1)) * s.form.line - f.h));
+    s.left = std.math.clamp(s.left + dx, 0, @max(0, s.wide(most_letters + 2) - f.w));
 }
 /// Brings the cursor into sight.
 pub fn reveal(s: *Script, a: Area) void {
-    const f = field(a);
-    const y = @as(i32, @intCast(s.rowOf(s.at))) * line;
-    const x = @as(i32, @intCast(s.columnOf(s.at))) * letter;
-    s.top = @max(@min(s.top, y), y + line - f.h);
-    s.left = @max(@min(s.left, @max(0, x - 2 * letter)), x + 2 * letter - f.w);
+    const f = inside(s.form, a);
+    const y = @as(i32, @intCast(s.rowOf(s.at))) * s.form.line;
+    const x = s.wide(s.columnOf(s.at));
+    const one = s.form.letter;
+    s.top = @max(@min(s.top, y), y + s.form.line - f.h);
+    s.left = @max(@min(s.left, @max(0, x - one)), x + one - f.w);
     s.scroll(a, 0, 0);
 }
 

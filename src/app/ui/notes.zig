@@ -610,6 +610,14 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
         const left = @divFloor(x, 2);
         const wide = @divTrunc(w + 1, 2);
         ui.hit(left, y, wide, row, .{ .note = i });
+        const writes = ui.typing == .sung and m.marked;
+        if (m.sung.on() or writes) {
+            // What is sung stands over its note.
+            var room: [@import("../../rack/label.zig").room + 1]u8 = undefined;
+            const says = if (writes) style.print(&room, "{s}_", .{ui.text.text()}) else m.sung.text();
+            if (writes) g.rect(left - 2, y - 13, Screen.measure(.small, says, 0) + 5, 13, style.raised);
+            g.text(.small, left + 1, y - 13, if (writes) style.cv else if (m.marked) style.bright else Screen.mix(style.panel, style.bright, 3, 4), if (writes) says else style.fit(says, style.small(@max(wide + 12, 20))));
+        }
         // Its end can be moved, if there is something left to hold on to.
         const tip: i32 = if (wide >= 14) 5 else if (wide >= 8) 3 else 1;
         ui.hit(left + wide - tip, y, tip + 2, row, .{ .note_end = i });

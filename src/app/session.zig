@@ -159,6 +159,8 @@ last_clip: u32 = 0,
 time: Timeline = .{},
 /// The chords of the song. They go round in the grid and on the timeline.
 chords: theory.Harmony = .{},
+/// What is sung.
+lyrics: @import("lyrics.zig") = .{},
 /// Puts on the timeline what is played in the grid.
 chronicle: Chronicle = .{},
 /// Records straight onto it.
@@ -316,6 +318,7 @@ pub fn destroy(s: *Session) void {
     s.remote.deinit(alloc);
     s.patch.deinit();
     s.chronicle.deinit(alloc);
+    s.lyrics.deinit(alloc);
     s.trail.deinit(alloc);
     s.time.deinit(s);
     for (s.strips.items) |*x| {
@@ -344,7 +347,7 @@ pub fn become(s: *Session, other: *Session) !void {
 pub fn trade(s: *Session, other: *Session) !void {
     try s.engine.publish(&other.patch);
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "open", "last_clip", "time", "chords", "chronicle", "trail", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     Timeline.tell(s);
     s.arm();
 }

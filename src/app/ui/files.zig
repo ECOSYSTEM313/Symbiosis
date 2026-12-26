@@ -26,9 +26,9 @@ pub fn deinit(f: *Files) void {
     if (f.arena) |*a| a.deinit();
     f.* = .{};
 }
-/// Files with notes that are sure to be music. Many others end in .xml.
+/// Files with notes or timed words. Many that end in .xml are neither.
 fn hasNotes(name: []const u8) bool {
-    for ([_][]const u8{ ".mid", ".midi", ".musicxml" }) |x| if (std.ascii.endsWithIgnoreCase(name, x)) return true;
+    for ([_][]const u8{ ".mid", ".midi", ".musicxml", ".lrc" }) |x| if (std.ascii.endsWithIgnoreCase(name, x)) return true;
     return false;
 }
 fn memory(f: *Files, alloc: std.mem.Allocator) std.mem.Allocator {

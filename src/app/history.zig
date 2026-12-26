@@ -39,6 +39,8 @@ const State = struct {
     marks: []Timeline.Mark,
     tempos: []Tempo.Step,
     chords: @FieldType(Session, "chords"),
+    lyrics: []const u8,
+    burst: u32,
     links: []Session.Remote.Link,
     bounce: @FieldType(Session, "bounce"),
     tempo: f32,
@@ -73,7 +75,16 @@ fn forget(alloc: std.mem.Allocator, x: *State) void {
 /// Keeps the session as it is now, if a gesture has changed it.
 pub fn mark(h: *History, s: *Session) !void {
     Timeline.seal(s);
-    if (h.states.items.len > 0 and same(h.states.items[h.now], s)) return;
+    if (h.states.items.len > 0) {
+        const last = h.states.items[h.now];
+        const spoken = std.mem.eql(u8, last.lyrics, s.lyrics.text.items);
+        // Letters of the lyrics that are typed in one go are one change.
+        const goes_on = !spoken and s.lyrics.burst != 0 and s.lyrics.burst == last.burst and h.now + 1 == h.states.items.len and h.now > 0;
+        if (same(last, s)) {
+            if (spoken) return;
+            if (goes_on) return h.replace(s);
+        }
+    }
     const alloc = s.engine.alloc;
     try h.states.ensureUnusedCapacity(alloc, 1);
     const x = try h.keep(s);
@@ -88,7 +99,10 @@ pub fn mark(h: *History, s: *Session) !void {
 /// way forward from here either.
 pub fn amend(h: *History, s: *Session) !void {
     Timeline.seal(s);
-    if (h.states.items.len == 0 or same(h.states.items[h.now], s)) return;
+    if (h.states.items.len == 0 or same(h.states.items[h.now], s) and std.mem.eql(u8, h.states.items[h.now].lyrics, s.lyrics.text.items)) return;
+    try h.replace(s);
+}
+fn replace(h: *History, s: *Session) !void {
     const alloc = s.engine.alloc;
     const x = try h.keep(s);
     while (h.states.items.len > h.now) forget(alloc, h.states.pop().?);
@@ -131,6 +145,8 @@ fn keep(h: *const History, s: *const Session) !*State {
     x.marks = try a.dupe(Timeline.Mark, s.time.marks.items);
     x.tempos = try a.dupe(Tempo.Step, s.time.tempos.items);
     x.chords = s.chords;
+    x.lyrics = try a.dupe(u8, s.lyrics.text.items);
+    x.burst = s.lyrics.burst;
     for (x.strips, x.clips) |*strip, *row| for (&strip.clips, row) |*from, *to| {
         const slot = from.* orelse continue;
         from.* = null;
@@ -194,6 +210,7 @@ pub fn alike(a: *const Session.Slot, b: *const Session.Slot, numbers: bool) bool
         },
     }
 }
+/// All but the lyrics.
 fn same(x: *const State, s: *const Session) bool {
     if (x.tempo != s.engine.tempo.load(.monotonic) or !x.bounce.same(&s.bounce)) return false;
     if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
@@ -256,6 +273,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         fresh.appendAssumeCapacity(try alloc.create(Session.Slot));
     };
     try s.time.marks.ensureTotalCapacity(alloc, x.marks.len);
+    try s.lyrics.text.ensureTotalCapacity(alloc, x.lyrics.len);
     try s.time.tempos.ensureTotalCapacity(alloc, x.tempos.len);
     var lines: [Session.max_strips]Timeline.Line = @splat(.empty);
     errdefer for (&lines) |*l| Timeline.free(alloc, l);
@@ -352,6 +370,10 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     s.time.tempos.clearRetainingCapacity();
     s.time.tempos.appendSliceAssumeCapacity(x.tempos);
     s.chords = x.chords;
+    // There is room for it already.
+    s.lyrics.text.clearRetainingCapacity();
+    s.lyrics.text.appendSliceAssumeCapacity(x.lyrics);
+    s.lyrics.burst = 0;
     Timeline.tell(s);
     if (x.out != s.out) {
         Session.succeed(s.strips.items, old[0..had], true);

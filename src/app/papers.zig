@@ -4,12 +4,14 @@
 const std = @import("std");
 const chrono = @import("clip");
 const theory = @import("theory");
+const words = @import("words");
 const Ui = @import("ui.zig");
 const Session = @import("session.zig");
 const Groups = @import("groups.zig");
 const Track = @import("../rack/track.zig");
 const Label = @import("../rack/label.zig");
 const Score = @import("ui/score.zig");
+const Sung = @import("sung.zig");
 const grid = @import("ui/grid.zig");
 const style = @import("ui/style.zig");
 const Song = theory.Song;
@@ -17,7 +19,7 @@ const Timeline = Session.Timeline;
 const Clip = Track.Clip;
 
 pub const Form = enum { xml, midi };
-const endings = [_][]const u8{ "mid", "midi", "smf", "kar", "musicxml", "xml", "mxl" };
+const endings = [_][]const u8{ "mid", "midi", "smf", "kar", "musicxml", "xml", "mxl", "lrc" };
 /// Files are not larger than this.
 const heaviest = 64 << 20;
 /// So many ticks fit into a clip.
@@ -29,6 +31,10 @@ pub fn isPaper(path: []const u8) bool {
     if (end.len < 2) return false;
     for (endings) |k| if (std.ascii.eqlIgnoreCase(end[1..], k)) return true;
     return false;
+}
+
+fn isWords(path: []const u8) bool {
+    return std.ascii.endsWithIgnoreCase(path, ".lrc");
 }
 
 /// The open clip as it is played the first time, or the timeline from its beginning to
@@ -78,7 +84,7 @@ fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, f
             const base = p.at + pass * long;
             for (p.clip.notes()) |m| if (m.start < long and m.comes(pass)) {
                 const heard = m.sounds();
-                try put(a, &parts[m.lane], p, base + m.start, if (form == .midi) heard.long else m.length, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = if (form == .midi) heard.loud else m.velocity, .touch = m.touch, .sign = m.sign });
+                try put(a, &parts[m.lane], p, base + m.start, if (form == .midi) heard.long else m.length, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = if (form == .midi) heard.loud else m.velocity, .touch = m.touch, .sign = m.sign, .sung = m.sung });
             };
             if (p.clip.sequencer) for (lister.sequence(p.clip, pass)) |m| {
                 // The one that is drawn begins with the clip, and this one with its pass.
@@ -145,12 +151,15 @@ pub fn save(ui: *Ui, s: *const Session, form: Form) !void {
         .xml => try theory.xml.write(alloc, &song, .{ .key = song.key.?, .meter = song.meter orelse .{}, .long = full(@max(1, song.end()), (song.meter orelse theory.write.Meter{}).bar()), .fine = fine, .swing = !whole and s.slot().?.clip.swing }),
     };
     defer alloc.free(text);
-    const base = try a.dupe(u8, song.title);
+    try keep(ui, io, a, song.title, if (form == .xml) "musicxml" else "mid", text);
+}
+/// Writes a file into the folder for exports, and never over another one.
+fn keep(ui: *Ui, io: std.Io, a: std.mem.Allocator, title: []const u8, end: []const u8, text: []const u8) !void {
+    const base = try a.dupe(u8, title);
     // A name is no path.
     for (base) |*ch| if (ch.* == '/' or ch.* == ':' or ch.* < 32) {
         ch.* = '-';
     };
-    const end = if (form == .xml) "musicxml" else "mid";
     // Before the first export, there is no such folder.
     try std.Io.Dir.cwd().createDirPath(io, ui.exports.folder);
     for (1..1000) |k| {
@@ -170,6 +179,26 @@ pub fn save(ui: *Ui, s: *const Session, form: Form) !void {
     }
     return error.PathAlreadyExists;
 }
+/// Writes the words with their times, or as they stand in the text. With the timeline in
+/// front they are those of the whole song, and with Option those of the open clip.
+pub fn saveWords(ui: *Ui, s: *const Session, form: words.timed.Form) !void {
+    const io = ui.io orelse return error.NoFolder;
+    if (ui.exports.folder.len == 0) return error.NoFolder;
+    const alloc = s.engine.alloc;
+    const tune = if (ui.exports.song.len > 0) ui.exports.song else "Untitled";
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const title = try std.fmt.allocPrint(a, "{s} - Lyrics", .{tune});
+    if (form == .txt) {
+        if (!s.lyrics.on()) return error.NoWords;
+        return keep(ui, io, a, title, "txt", s.lyrics.text.items);
+    }
+    var all = try Sung.gather(alloc, s, &ui.work, s.time.front and !ui.twin);
+    defer all.deinit();
+    if (all.items.len == 0) return error.NoTimes;
+    try keep(ui, io, a, title, form.extension(), try words.timed.write(a, all.items, tune, form));
+}
 
 /// Brings the notes of files into the song, one new track for each part. If there is
 /// only one, it can go to a MIDI track that is there already.
@@ -178,11 +207,27 @@ pub fn open(ui: *Ui, s: *Session, paths: []const []const u8, to: Ui.Target) !voi
     const alloc = s.engine.alloc;
     for (paths) |path| {
         if (!isPaper(path)) continue;
+        if (isWords(path)) {
+            const text = std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(words.Sheet.longest * 4)) catch |e| return if (e == error.OutOfMemory) e else error.UnreadableNotes;
+            defer alloc.free(text);
+            const lines = try words.timed.bare(alloc, text);
+            defer alloc.free(lines);
+            if (!std.unicode.utf8ValidateSlice(lines)) return error.NoText;
+            try Ui.Verse.take(ui, s, lines);
+            ui.status = style.print(&ui.words, "The words of {s} stand at the end of the text.", .{style.fit(std.fs.path.basename(path), 50)});
+            continue;
+        }
         const text = std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(heaviest)) catch |e| return if (e == error.OutOfMemory) e else error.UnreadableNotes;
         defer alloc.free(text);
         var song = read(alloc, text) catch |e| return if (e == error.NoNotes) error.EmptyFile else e;
         defer song.deinit();
         try bring(ui, s, &song, to);
+        // Its words are those of the song, unless that has some already.
+        if (!s.lyrics.on()) if (try Sung.textOf(alloc, &song)) |lines| {
+            defer alloc.free(lines);
+            s.lyrics.set(alloc, std.mem.trimEnd(u8, lines, "\n")) catch {};
+            s.lyrics.burst = 0;
+        };
         const count = song.parts.items.len;
         const own = Timeline.tempoOf(s, 0);
         const its = if (song.speeds.items.len > 0) song.speeds.items[0].bpm else own;
@@ -270,7 +315,7 @@ fn bring(ui: *Ui, s: *Session, song: *Song, to: Ui.Target) !void {
                 c.meter = @intCast(j);
             };
             for (p.notes.items) |x| if (x.start >= from and x.start < from + chunk) {
-                _ = c.add(.{ .start = x.start - from, .length = @min(x.length, @as(u32, @intCast(c.length())) - (x.start - from)), .lane = if (p.drums) Track.drum_lane else 0, .pitch = x.pitch, .velocity = @max(1, x.velocity), .touch = x.touch, .sign = x.sign });
+                _ = c.add(.{ .start = x.start - from, .length = @min(x.length, @as(u32, @intCast(c.length())) - (x.start - from)), .lane = if (p.drums) Track.drum_lane else 0, .pitch = x.pitch, .velocity = @max(1, x.velocity), .touch = x.touch, .sign = x.sign, .sung = x.sung });
             };
             if (s.time.front) {
                 const id = try Timeline.add(s, i, tick + from, slot, null);

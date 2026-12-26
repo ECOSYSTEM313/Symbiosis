@@ -16,6 +16,7 @@ const style = @import("style.zig");
 const clip = @import("clip.zig");
 const notes = @import("notes.zig");
 const Tools = @import("tools.zig");
+const Verse = @import("verse.zig");
 const Area = style.Area;
 const Sign = signs.Sign;
 const write = theory.write;
@@ -98,6 +99,8 @@ const Page = struct {
     /// The top line of each staff, from the top of the picture, and all of it.
     tops: [2]i32,
     height: i32,
+    /// Where the words are, if there are any.
+    words: ?i32,
 
     fn x(p: *const Page, tick: f64) i32 {
         return xIn(p.columns, tick);
@@ -195,6 +198,7 @@ fn meterOf(c: *const Track.Clip) write.Meter {
 /// The palette is under the buttons of the clip, and the music fills the rest.
 const strip_h = 28;
 const names_h = 34;
+const words_h = 34;
 fn field(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
     const y = clip.under(ui, s) + strip_h + 6;
@@ -211,7 +215,7 @@ fn engrave(ui: *Ui, s: *const Session, c: *const Track.Clip, f: Area) !*Page {
     const tmp = arena.allocator();
     var list: std.ArrayList(write.Note) = .empty;
     for (c.notes(), 0..) |m, i| if (m.lane == s.lane() and m.start < long) {
-        try list.append(tmp, .{ .start = m.start, .length = @min(m.length, long - m.start), .pitch = m.pitch, .velocity = m.velocity, .touch = m.touch, .sign = m.sign, .index = @intCast(i) });
+        try list.append(tmp, .{ .start = m.start, .length = @min(m.length, long - m.start), .pitch = m.pitch, .velocity = m.velocity, .touch = m.touch, .sign = m.sign, .sung = m.sung, .index = @intCast(i) });
     };
     if (c.sequencer) {
         const pass = clip.passOf(s, c);
@@ -224,7 +228,10 @@ fn engrave(ui: *Ui, s: *const Session, c: *const Track.Clip, f: Area) !*Page {
     const chords = s.chords.over(placeOf(s), long, try tmp.alloc(write.At, theory.Harmony.most));
     const how = write.Options{ .key = keyIn(ui, s), .meter = meterOf(c), .staves = t.staves, .drums = drums(s), .fine = t.fine, .swing = c.swing, .long = long, .chords = chords };
     var h = std.hash.Wyhash.init(0);
-    for (list.items) |n| for ([_]u32{ n.start, n.length, n.pitch, @backingInt(n.touch), @backingInt(n.sign), n.index }) |v| h.update(std.mem.asBytes(&v));
+    for (list.items) |*n| {
+        for ([_]u32{ n.start, n.length, n.pitch, @backingInt(n.touch), @backingInt(n.sign), n.index, @backingInt(n.sung.after) }) |v| h.update(std.mem.asBytes(&v));
+        h.update(&n.sung.letters);
+    }
     for (chords) |x| for ([_]u32{ x.at, x.chord.root, @backingInt(x.chord.kind), if (x.chord.bass) |b| b else 99 }) |v| h.update(std.mem.asBytes(&v));
     for ([_]u32{ how.key.tonic, how.key.scale, c.meter, @backingInt(how.staves), @intFromBool(how.drums), how.fine, @intFromBool(how.swing), long, @intCast(f.w), @intCast(f.h), @bitCast(t.zoom), c.id }) |v| h.update(std.mem.asBytes(&v));
     const seed = h.final();
@@ -238,14 +245,14 @@ fn engrave(ui: *Ui, s: *const Session, c: *const Track.Clip, f: Area) !*Page {
     for (score.items) |*x| for (x.heads[0..x.count]) |*y| {
         y.note = list.items[y.note].index;
     };
-    p.* = try lay(score, f, t.zoom);
+    p.* = try lay(score, c, f, t.zoom, ui.typing == .sung);
     p.seed = seed;
     t.forget(alloc);
     t.page = p;
     return p;
 }
 /// Finds a size that fits, and a place for everything.
-fn lay(from: write.Score, f: Area, zoom: f32) !Page {
+fn lay(from: write.Score, own: *const Track.Clip, f: Area, zoom: f32, typing: bool) !Page {
     var score = from;
     const a = score.arena.allocator();
     const bar = score.meter.bar();
@@ -263,7 +270,12 @@ fn lay(from: write.Score, f: Area, zoom: f32) !Page {
     const two = score.staves > 1;
     const between = if (two) @max(5, @max(below[0] + 1, over[1] + 1, @divTrunc(3 * (below[0] + over[1]), 4))) else 0;
     const spaces = over[0] + 4 + if (two) between + 4 + below[1] else below[0];
-    const room = f.h * 2 - names_h;
+    // Words have a row of their own below the first staff.
+    const sings = typing or for (score.items) |*x| {
+        if (wordsOf(own, x) != null) break true;
+    } else false;
+    const row: i32 = if (sings) words_h else 0;
+    const room = f.h * 2 - names_h - row;
     var size: usize = signs.spaces.len - 1;
     while (size > 0 and spaces * signs.spaces[size] > room) size -= 1;
     const sp = signs.spaces[size];
@@ -289,23 +301,30 @@ fn lay(from: write.Score, f: Area, zoom: f32) !Page {
     for (0..score.bars) |b| {
         const start: u32 = @intCast(b * bar);
         var last: ?usize = null;
+        // What the words of a column need, and those of the one before it.
+        var least: f32 = 0;
+        var held: f32 = 0;
         try cells.append(a, .{ .tick = start, .fixed = 1.3 * unit, .soft = 0, .opens = true });
         while (i < score.items.len and score.items[i].at < start + bar) {
             const at = score.items[i].at;
             var marks: i32 = 0;
             var wide: f32 = 0;
+            var says: f32 = 0;
             while (i < score.items.len and score.items[i].at == at) : (i += 1) {
                 var n: i32 = 0;
                 for (score.items[i].slice()) |y| n += @intFromBool(y.shown);
                 marks = @max(marks, @min(n, 3));
                 if (score.items[i].value.dotted) wide = 0.5 * unit;
+                if (wordsOf(own, &score.items[i])) |q| says = @floatFromInt((Screen.measure(.small, q.text(), 0) + 10) * 2);
             }
             const need = @as(f32, @floatFromInt(marks)) * 1.05 * unit;
             if (at != start) try cells.append(a, .{ .tick = at, .fixed = 0, .soft = 0, .opens = false });
             const cell = &cells.items[cells.items.len - 1];
             cell.fixed += need;
-            if (last) |k| cells.items[k].soft = widthOf(at - cells.items[k].tick) * unit;
-            cell.soft = widthOf(start + bar - at) * unit + wide;
+            least = says;
+            if (last) |k| cells.items[k].soft = @max(widthOf(at - cells.items[k].tick) * unit, held);
+            cell.soft = @max(widthOf(start + bar - at) * unit + wide, least);
+            held = least;
             last = cells.items.len - 1;
         }
         const k = last orelse cells.items.len - 1;
@@ -333,7 +352,7 @@ fn lay(from: write.Score, f: Area, zoom: f32) !Page {
     lines[b] = @intFromFloat(@round(x));
     columns[cells.items.len] = .{ .tick = score.bars * bar, .x = lines[b] };
 
-    var p = Page{ .score = undefined, .seed = 0, .size = size, .space = sp, .columns = columns, .bars = lines, .parted = parted, .spots = &.{}, .left = left, .width = lines[b], .tops = .{ top, top + (4 + between) * sp }, .height = names_h + spaces * sp };
+    var p = Page{ .score = undefined, .seed = 0, .size = size, .space = sp, .columns = columns, .bars = lines, .parted = parted, .spots = &.{}, .left = left, .width = lines[b], .tops = .{ top, top + (4 + between) * sp + row }, .height = names_h + spaces * sp + row, .words = if (sings) top + (4 + if (two) @min(below[0], between - over[1]) else below[0]) * sp else null };
     p.score = score;
     var spots: std.ArrayList(Spot) = .empty;
     for (score.items) |*y| for (y.slice()) |n| if (!n.held) try spots.append(a, .{ .note = n.note, .x = p.x(fl(y.at)), .y = p.y(y.staff, n.place) });
@@ -751,6 +770,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
         'l', 'L' => touch(ui, s, .tenuto),
         'v', 'V' => touch(ui, s, .accent),
         'm', 'M' => touch(ui, s, .marcato),
+        'w', 'W' => Verse.sing(ui, s),
         0x7f, 0xf728 => erase(ui, s),
         0xf702, 0xf703 => walk(ui, s, if (ch == 0xf702) -1 else 1),
         0xf729 => {
@@ -788,6 +808,9 @@ pub fn goTo(ui: *Ui, tick: u32) void {
     t.from = p.x(fl(tick)) - 2 * p.space;
 }
 /// Turns to the cursor.
+pub fn show(ui: *Ui, s: *const Session) void {
+    reveal(ui, s);
+}
 fn reveal(ui: *Ui, s: *const Session) void {
     const t = &ui.score;
     const c = openClip(s) orelse return;
@@ -850,6 +873,7 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
     if (ui.focus == .score) o.cursor(ui.roll.at);
     o.music();
     o.chords(s);
+    if (p.words) |y| o.words(y);
     if (now) |at| g.fine(o.x + p.x(at), f.y * 2 + names_h, 3, f.h * 2 - names_h, if (s.recording()) style.red else style.cv);
     o.clefs(f);
     if (ui.drag == .score and ui.drag.score.how == .band) {
@@ -1017,6 +1041,48 @@ const Pen = struct {
             group = x.group;
             o.triplet(i);
         };
+    }
+    /// The words, each below its note. A line goes on while a syllable does, and a hyphen
+    /// joins those of one word.
+    fn words(o: *const Pen, row: i32) void {
+        const p = o.p;
+        const y = o.y + row + 4;
+        const typed = if (o.ui.typing == .sung) Verse.aimed_in(o.c) else null;
+        // From the syllable before: where its letters end, whether its word goes on, and
+        // where the last of its notes is.
+        var open: ?struct { x: i32, more: bool, to: i32 } = null;
+        var at: u32 = std.math.maxInt(u32);
+        for (p.score.items) |*x| {
+            if (x.count == 0) continue;
+            const left = o.x + p.x(fl(x.at));
+            const own = for (x.slice()) |*n| {
+                if (typed != null and n.note == typed.? and !n.held) break true;
+            } else false;
+            const q = wordsOf(o.c, x);
+            if (q == null and !own) {
+                if (open) |*z| if (x.at != at) {
+                    z.to = left + p.head();
+                };
+                continue;
+            }
+            at = x.at;
+            o.join(open, left, y);
+            var buf: [@import("../../rack/label.zig").room + 1]u8 = undefined;
+            const str = if (own) style.print(&buf, "{s}_", .{o.ui.text.text()}) else q.?.text();
+            const wide = Screen.measure(.small, str, 0) * 2;
+            if (own) o.g.fine(left - 6, y - 3, wide + 12, 30, style.raised);
+            const sounds = if (o.now) |z| z >= fl(x.at) and z < fl(x.end()) else false;
+            if (left + wide > o.left and left < o.right) o.g.text(.small, @divFloor(left, 2), @divFloor(y, 2), if (own or sounds) style.cv else style.bright, str);
+            open = .{ .x = left + wide, .more = if (q) |z| z.after == .more else false, .to = left };
+        }
+        o.join(open, o.x + p.width, y);
+    }
+    fn join(o: *const Pen, open: anytype, next: i32, y: i32) void {
+        const z = open orelse return;
+        if (z.more) {
+            const mid = @divTrunc(z.x + next, 2);
+            if (next - z.x > 14 and mid > o.left) o.g.fine(mid - 5, y + 14, 10, 2, style.dim);
+        } else if (z.to > z.x + 6) o.g.fine(z.x + 4, y + 21, z.to - z.x - 4, 2, style.dim);
     }
     fn rest(o: *const Pen, x: *const write.Item, at: i32) void {
         const p = o.p;
@@ -1290,6 +1356,11 @@ const Pen = struct {
         o.sign(at + @divTrunc(p.head() - m.w, 2) - m.left, to, what, o.itemColor(x));
     }
 };
+/// The syllable of the first note of these that has one.
+fn wordsOf(c: *const Track.Clip, x: *const write.Item) ?*const theory.Syllable {
+    for (x.slice()) |*n| if (!n.held and n.note < c.count and c.played[n.note].sung.on()) return &c.played[n.note].sung;
+    return null;
+}
 fn ff(x: anytype) f32 {
     return @floatFromInt(x);
 }
@@ -1401,5 +1472,5 @@ pub fn equip(b: *Tools, ui: *const Ui, s: *const Session, c: *const Track.Clip) 
 pub fn hint(ui: *const Ui, s: *const Session) []const u8 {
     if (drums(s)) return "Double-click writes a drum. 1 to 6 value, . dot, T triplet, R rest, S V L M touch. Arrows walk, Delete takes away.";
     _ = ui;
-    return "A to G write, Shift: into the chord. 1 to 6 value, . dot, T triplet, R rest, - = N signs, S V L M touch. Arrows walk and move.";
+    return "A to G write, Shift: into the chord. 1 to 6 value, . dot, T triplet, R rest, - = N signs, S V L M touch, W words. Arrows walk and move.";
 }

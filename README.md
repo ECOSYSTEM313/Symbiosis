@@ -13,6 +13,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
 - **A score** for the same clips: write on staves with the mouse or the keys, and take the notes to other programs and back as MusicXML or MIDI
 - **Chords** for the whole song, by name, from the scale, out of a clip or proposed, with an effect that keeps any track in tune with them
+- **Lyrics** with syllables, meter and rhymes as you write, laid on the notes of a melody or given a new one, and in large letters on a stage while the song plays
 - **An Xbox controller** writes and changes the notes of a clip, and goes through its loop bar by bar
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
@@ -41,7 +42,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
-| Below | The open **clip** as a pattern, a piano roll, a tracker or a **score**, and what moves with it, the **chords** of the song, the **devices** of the open track, the **MIDI** devices, the **export**, or the **versions** of the song |
+| Below | The open **clip** as a pattern, a piano roll, a tracker or a **score**, and what moves with it, the **chords** and the [**lyrics**](#lyrics) of the song, the **devices** of the open track, the **MIDI** devices, the **export**, or the **versions** of the song |
 | Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, the map mode, and the way to the grid, the timeline, the rack and the lab. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
@@ -80,6 +81,7 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **⌘Z**, **⇧⌘Z** | Undo and redo |
 | **A** or **⌘4** | The automation of the open clip. There, **1** to **4** choose a tool, **[ ]** another knob, **{ }** another device and **T** the mode. The arrows go along the lane and set corners, with **Shift** in larger steps |
 | **⌘8**, **⌘9** | The [score](#the-score) of the open clip. The [chords](#chords) of the song |
+| **⌘0**, **⇧⌘0** | The [lyrics](#lyrics) of the song. The stage with its words in large letters |
 | **,** **.** or **Page Up**, **Page Down** | The [segment](#segments-of-the-loop) before and the next one. **⌘[** and **⌘]** do the same |
 | **⇧⌘A** | All knobs go back to their clips |
 | **⇧R** or **⇧⌘E** | Record more [takes](#takes) of the open audio clip |
@@ -262,6 +264,7 @@ With **KEYS →** on the drum lane of a track with a drum rack, each column is a
 | **A** to **G** | Writes the note of this name that is nearest to the last one. With **Shift** it joins the chord at the cursor |
 | **1** to **6** | The value, from a whole note to a thirty-second. **.** adds a dot and **T** makes triplets |
 | **R** | A rest |
+| **W** | Types [words](#lyrics) on the notes, in the piano roll too |
 | **-**, **=**, **N** | Flat, sharp, natural |
 | **S**, **L**, **V**, **M** | Staccato, tenuto, accent, marcato. You hear them, too |
 | **← →** | From note to note |
@@ -290,6 +293,32 @@ With **KEYS →** on the drum lane of a track with a drum rack, each column is a
 - **▶ LISTEN** or **L** goes through the chords. **↑ ↓** move one by semitones, and **-1** and **+1** all of them. A click with **Shift** goes to a beat inside the bar, for more than one chord in it. Drag the beginning of a chord to move it.
 
 The MIDI effect **Flyway** makes a track follow the chords. Put it in front of any instrument, and whatever you play or the sequencer writes lands on a note of the chord that sounds. It can also play the bass, or the whole chord from one key, and take held notes along when the chord changes.
+
+### Lyrics
+
+**LYRICS**, or **⌘0**, holds the text of the song.
+
+![The lyrics of a song: a verse and a chorus with their syllables, their rhymes in color and the words that rhyme with the one at the cursor](src/app/assets/lyrics.png)
+
+Below each line, a wide mark is a syllable with stress and a dot one without. At the left are the number of syllables and a letter for the rhyme, and lines that rhyme share a color. A dotted line is below words that the dictionary does not know. Symbiosis guesses how those are said.
+
+| In the text | |
+| --- | --- |
+| `[Verse 1]` | Begins a part. A second `[Chorus]` without any lines repeats the first one |
+| `~ another line` | Another way to say the line above. **SWAP ~** changes the two |
+| `# a remark` | A note to yourself, which nobody sings |
+| `fi\|re` | Cuts the syllables of a word by hand |
+
+- **RHYMES** and **RELATED** list words for the one at the cursor, and a click writes one. Green words rhyme, orange ones nearly do, and grey ones share the vowel. **1** to **4** choose the syllables, **HOLD** or **Tab** stays with the word while you go elsewhere, and **RARE WORDS** adds those that hardly anybody uses.
+- **LINE** tells how long the line and its part are, what meter they have, and how well the accents would fall on the melody of the open clip.
+- **TO CLIP** lays the part at the cursor, or the lines that you marked, on the notes of the open clip. It puts strong syllables on strong notes, and a syllable may get several notes. **FROM CLIP** brings the words of the notes back into the text.
+- **MELODY** writes notes for the words, in the key and on the [chords](#chords) of the song, and another melody each time. **SPEAK** writes them in the manner of speech, for a rap. Both only replace what they wrote before.
+
+**Words on notes** are shown in the score and in the piano roll. **W** types them there: **Space** goes on to the next word, **-** to the next syllable of the same one, and **Return** ends a line. **←** and **→** pass notes by. The words stay with their notes when you move or copy them, and MusicXML and MIDI files carry them.
+
+**▶ STAGE**, or **⇧⌘0**, fills the window with the words and colors each syllable when it comes. **Space** plays, the arrows go from line to line, and **Esc** leaves. Without words on notes it shows the text, and the arrows turn it.
+
+**LRC**, **SRT** and **VTT** save the words with their times, for players and for videos, and **TXT** saves the text. They go into the folder of the [export](#export). Open an LRC file, or drop it on the grid, and its words are added to the text.
 
 ## Audio clips
 
@@ -1099,13 +1128,13 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis song.symbiosis` | Opens a project |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes`, its `tracker`, its `score` or its `automation`, the `chords`, the `midi` devices, the `export` or the `versions` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes`, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `midi` devices, the `export` or the `versions` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
 | `Symbiosis device` | Runs the audio output without sound and says how much time is left. It names the input but does not open it |
 
-`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-watershed`, `test-starling` and `test-protein` test the other parts.
+`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-words`, `test-watershed`, `test-starling` and `test-protein` test the other parts.
 
 ## How it works
 
@@ -1117,6 +1146,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | [src/fx](src/fx) | The effects |
 | [src/midi](src/midi) | The MIDI effects |
 | [src/theory](src/theory) | Keys, chords and what follows them, how a score is engraved, and the MIDI and MusicXML files |
+| [src/words](src/words) | How English words sound, where their syllables are, what rhymes, and how words lie on notes |
 | [src/drums](src/drums) | The drum synths, ported from their plug-ins |
 | [src/chrono](src/chrono) | The sequencer's patterns and generators |
 | [src/grain](src/grain) | Grain's voice engine |
@@ -1135,6 +1165,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - **A version is a copy, too.** The main thread copies the song, which takes a millisecond even with some megabytes of samples, and a thread of its own writes it down. Every file is written beside the old one and only takes its place once it is complete. When you look at a version, the two songs change places between two blocks, and what played before fades out within some milliseconds.
 - **A network hears, and Zig does the rest.** Watershed cuts a sound into pieces of two seconds, and each of them into 128 bands with short spectra. For every stream, the network answers with a mask that says how much of all this belongs to it. Core ML runs the network, mostly on the graphics chip. The pieces overlap and go over into each other. What belongs to nobody goes to the rest, so the streams add up to the sound again.
 - **Starling hears without a network.** For a melody it compares the sound with itself, shifted by the length of one wave, and picks the most likely way through all the pitches that come into question. For chords it lays out the spectrum by notes, takes the strongest tone with its overtones away, and looks at what is left. A beat is sorted by where its strikes have their energy.
+- **Words are looked up by their sound.** A dictionary of 2 MB says how English words are spoken, so *though* rhymes with *snow* and not with *cough*. It is made by [tools/words.py](tools/words.py). Nothing you write leaves the computer.
 - **A Protein cannot take the song along.** Its text has no loops, no jumps and no memory to reach into, so what it does in a block ends, and how much memory it takes is known beforehand. Before a new version plays, it is tried on a bench of its own, with loud and strange input and its knobs everywhere. If its sound ever turns into something that is no number, the audio thread notices it within the block, stops this one Protein, and says which line it was. Effects and filters let the sound through then. A changed text takes over between two blocks, with the echoes and envelopes of the lines that kept their names.
 - **Modules keep their numbers.** The number of a module decides how the parts of a vintage circuit scatter, and tells the lanes of a clip what to move. The project keeps it, so that a song sounds the same when you open it again, and so that two versions can be compared.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
@@ -1161,6 +1192,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.
 - The time signature is one of the score only. The bars of the grid, the timeline and the chords stay 4/4. The score is one long line: it has no pages, no printing and no tablature, and triplets of quarters are written with ties. A compressed score (.mxl) has to be unpacked first.
 - The chords go round for the whole song, so a verse and a chorus cannot have rounds of their own. What is proposed follows common rules of harmony and does not know the style of your song.
+- The lyrics know how English is spoken, in its American way. In other languages the syllables, stresses and rhymes are guesses, and letters outside of the Latin alphabet cannot be shown. Nothing sings the words, and they cannot be matched to a recorded voice by themselves. From MusicXML only the first verse is read. The stage is in the main window and not on a second screen.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.
@@ -1186,4 +1218,4 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 ## Licence
 
-Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](src/app/assets/SIGNS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](Docs/STEM_SEPARATION.md) says more about that.
+Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](src/app/assets/SIGNS-LICENSE.txt). The words come from the CMU Pronouncing Dictionary and from WordNet, which have [their own licences](src/words/WORDS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](Docs/STEM_SEPARATION.md) says more about that.

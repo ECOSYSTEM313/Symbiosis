@@ -59,6 +59,8 @@ pub const Clip = struct {
         touch: Touch = .plain,
         /// The name that somebody gave it in the score. It plays no different.
         sign: theory.write.Sign = .auto,
+        /// What is sung on it.
+        sung: theory.Syllable = .{},
 
         /// Its length and its velocity as they are heard.
         pub fn sounds(n: Played) struct { long: u32, loud: u7 } {

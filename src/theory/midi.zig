@@ -4,6 +4,7 @@ const std = @import("std");
 const Song = @import("song.zig");
 const engraver = @import("write.zig");
 const Key = @import("key.zig").Key;
+const Syllable = @import("syllable.zig");
 const beat = engraver.beat;
 
 pub fn write(alloc: std.mem.Allocator, s: *const Song) ![]u8 {
@@ -44,7 +45,7 @@ pub fn write(alloc: std.mem.Allocator, s: *const Song) ![]u8 {
         }
     }
     try close(w, &track);
-    const Event = struct { at: u32, on: bool, pitch: u7, velocity: u7 };
+    const Event = struct { at: u32, on: bool, pitch: u7, velocity: u7, sung: Syllable = .{} };
     var events: std.ArrayList(Event) = .empty;
     defer events.deinit(alloc);
     var channel: u8 = 0;
@@ -53,7 +54,7 @@ pub fn write(alloc: std.mem.Allocator, s: *const Song) ![]u8 {
         try text(t, 3, p.name);
         events.clearRetainingCapacity();
         for (p.notes.items) |n| {
-            try events.append(alloc, .{ .at = n.start, .on = true, .pitch = n.pitch, .velocity = @max(1, n.velocity) });
+            try events.append(alloc, .{ .at = n.start, .on = true, .pitch = n.pitch, .velocity = @max(1, n.velocity), .sung = n.sung });
             try events.append(alloc, .{ .at = n.start + @max(1, n.length), .on = false, .pitch = n.pitch, .velocity = 64 });
         }
         std.mem.sort(Event, events.items, {}, struct {
@@ -67,6 +68,18 @@ pub fn write(alloc: std.mem.Allocator, s: *const Song) ![]u8 {
         for (events.items) |e| {
             try length(t, e.at - at);
             at = e.at;
+            if (e.sung.on()) {
+                // A word ends with a space, and a line with a return.
+                const end: []const u8 = switch (e.sung.after) {
+                    .word => " ",
+                    .more => "",
+                    .line => "\r",
+                };
+                try t.writeAll(&.{ 0xff, 5, @intCast(e.sung.len + end.len) });
+                try t.writeAll(e.sung.text());
+                try t.writeAll(end);
+                try t.writeByte(0);
+            }
             try t.writeAll(&.{ (if (e.on) @as(u8, 0x90) else 0x80) | own, e.pitch, e.velocity });
         }
         try close(w, &track);
@@ -126,14 +139,16 @@ pub fn read(alloc: std.mem.Allocator, data: []const u8) !Song {
     var song = Song.init(alloc);
     errdefer song.deinit();
     var total: usize = 0;
+    var words: std.ArrayList(Sung) = .empty;
     // A file of the third kind has songs one after the other. They come side by side.
     while (b.take(8)) |h| {
         const n = @min(data.len - b.at, std.mem.readInt(u32, h[4..8], .big));
         const body = b.take(n).?;
         if (!std.mem.eql(u8, h[0..4], "MTrk")) continue;
-        try readTrack(&song, body, per_beat, &total);
+        try readTrack(&song, body, per_beat, &total, &words);
     }
     song.settle();
+    try sing(&song, words.items);
     std.mem.sort(Song.Speed, song.speeds.items, {}, struct {
         fn before(_: void, x: Song.Speed, y: Song.Speed) bool {
             return x.at < y.at;
@@ -142,7 +157,108 @@ pub fn read(alloc: std.mem.Allocator, data: []const u8) !Song {
     if (song.parts.items.len == 0) return error.NoNotes;
     return song;
 }
-fn readTrack(song: *Song, body: []const u8, per_beat: u64, total: *usize) !void {
+/// Words that came along, with the part of their track if it has one.
+const Sung = struct { at: u32, says: []const u8, part: ?u32, track: u32, lyric: bool };
+/// Puts the words on the notes that begin with them.
+fn sing(song: *Song, words: []const Sung) !void {
+    const a = song.arena.allocator();
+    // Files for karaoke have plain texts, which begin with signs of their own.
+    var lyrics = false;
+    var karaoke = false;
+    for (words) |x| {
+        lyrics = lyrics or x.lyric;
+        karaoke = karaoke or !x.lyric and x.says.len > 0 and (x.says[0] == '\\' or x.says[0] == '/' or std.mem.startsWith(u8, x.says, "@K"));
+    }
+    if (!lyrics and !karaoke) return;
+    var from: usize = 0;
+    while (from < words.len) {
+        var to = from;
+        while (to < words.len and words[to].track == words[from].track) to += 1;
+        defer from = to;
+        const own = words[from..to];
+        // Whether the file says at all where a word ends.
+        var spaces = false;
+        var n: usize = 0;
+        for (own) |x| if (x.lyric == lyrics) {
+            n += 1;
+            spaces = spaces or std.mem.findAny(u8, x.says, " \r\n\\/") != null;
+        };
+        if (n == 0) continue;
+        const index = own[0].part orelse blk: {
+            // They have a track without notes, so they belong to the part that goes along
+            // with them.
+            var best: ?u32 = null;
+            var most: usize = 0;
+            for (song.parts.items, 0..) |*p, i| {
+                if (p.drums) continue;
+                var hits: usize = 0;
+                for (own) |x| hits += @intFromBool(x.lyric == lyrics and noteAt(p, x.at) != null);
+                // Of two that fit alike, the one with fewer notes is the melody.
+                if (hits > most or hits > 0 and hits == most and p.notes.items.len < song.parts.items[best.?].notes.items.len) {
+                    best = @intCast(i);
+                    most = hits;
+                }
+            }
+            break :blk best orelse continue;
+        };
+        const p = &song.parts.items[index];
+        var last: ?*Syllable = null;
+        for (own) |x| {
+            if (x.lyric != lyrics or x.says.len == 0 or x.says[0] == '@') continue;
+            var says = x.says;
+            // Here a line or a verse begins, so the one before is over.
+            if (says[0] == '\\' or says[0] == '/' or says[0] == '\r' or says[0] == '\n') {
+                if (last) |l| l.after = .line;
+                says = says[1..];
+            }
+            if (says.len > 0 and says[0] == ' ') if (last) |l| if (l.after == .more) {
+                l.after = .word;
+            };
+            const ends = says.len > 0 and (says[says.len - 1] == '\r' or says[says.len - 1] == '\n');
+            const space = says.len > 0 and says[says.len - 1] == ' ';
+            var bare = std.mem.trim(u8, says, " \r\n\t\x00");
+            const hyphen = bare.len > 1 and bare[bare.len - 1] == '-';
+            if (hyphen) bare = bare[0 .. bare.len - 1];
+            if (bare.len == 0) {
+                if (ends) if (last) |l| {
+                    l.after = .line;
+                };
+                continue;
+            }
+            const note = noteAt(p, x.at) orelse continue;
+            note.sung = .of(try clean(a, bare), if (ends) .line else if (hyphen or spaces and !space) .more else .word);
+            if (note.sung.on()) last = &note.sung;
+        }
+        // The last word is over, whatever the file says.
+        if (last) |l| if (l.after == .more) {
+            l.after = .word;
+        };
+    }
+}
+/// The highest note that begins there, or a moment later or earlier. The notes are in
+/// order by now.
+fn noteAt(p: *Song.Part, at: u32) ?*engraver.Note {
+    var low: usize = 0;
+    var high = p.notes.items.len;
+    while (low < high) {
+        const m = (low + high) / 2;
+        if (p.notes.items[m].start + 40 < at) low = m + 1 else high = m;
+    }
+    var best: ?*engraver.Note = null;
+    for (p.notes.items[low..]) |*n| {
+        if (n.start > at + 40) break;
+        const far = @max(n.start, at) - @min(n.start, at);
+        if (best) |b| {
+            const old = @max(b.start, at) - @min(b.start, at);
+            if (far > old or far == old and n.pitch < b.pitch) continue;
+        }
+        best = n;
+    }
+    return best;
+}
+fn readTrack(song: *Song, body: []const u8, per_beat: u64, total: *usize, words: *std.ArrayList(Sung)) !void {
+    const own = words.items.len;
+    const which: u32 = if (own > 0) words.items[own - 1].track + 1 else 0;
     const a = song.arena.allocator();
     var b = Bytes{ .data = body };
     var parts: [16]?usize = @splat(null);
@@ -193,6 +309,7 @@ fn readTrack(song: *Song, body: []const u8, per_beat: u64, total: *usize) !void 
                 if (x > 0xf0 and x < 0xf7) break;
                 const says = b.take(b.number() orelse break) orelse break;
                 if (x == 0xff) switch (kind) {
+                    1, 5 => if (words.items.len < 50_000) try words.append(a, .{ .at = tick, .says = says, .part = null, .track = which, .lyric = kind == 5 }),
                     3 => name = try clean(a, says),
                     6 => if (@import("chord.zig").read(says)) |c| if (song.chords.items.len < 4096) try song.chords.append(a, .{ .at = tick, .chord = c }),
                     0x2f => break,
@@ -213,6 +330,9 @@ fn readTrack(song: *Song, body: []const u8, per_beat: u64, total: *usize) !void 
             else => break,
         }
     }
+    if (song.parts.items.len > first) for (words.items[own..]) |*w| {
+        w.part = @intCast(first);
+    };
     if (song.parts.items.len == first and song.title.len == 0) song.title = name;
     for (song.parts.items[first..]) |*p| p.name = name;
 }
@@ -241,6 +361,7 @@ pub fn example(alloc: std.mem.Allocator) !Song {
     try s.chords.appendSlice(a, &.{ .{ .at = 0, .chord = .{ .root = 3, .kind = .maj7 } }, .{ .at = 2880, .chord = .{ .root = 10, .kind = .seventh, .bass = 2 } } });
     var one = Song.Part{ .name = "Flute" };
     for ([_]u7{ 75, 79, 82, 80, 78, 77 }, 0..) |p, i| try one.notes.append(a, .{ .start = @intCast(i * 960), .length = if (i == 5) 960 else 480, .pitch = p, .velocity = @intCast(60 + i * 10), .touch = @fromBackingInt(@intCast(i)), .sign = if (p == 78) .sharp else .auto });
+    for (one.notes.items[0..5], [_][]const u8{ "Her", "on", "&", "caf\xc3\xa9", "lake." }, [_]Syllable.After{ .more, .word, .word, .line, .word }) |*n, x, y| n.sung = .of(x, y);
     try one.notes.append(a, .{ .start = 0, .length = 2 * 2880, .pitch = 39, .velocity = 90 });
     var two = Song.Part{ .name = "Kit", .drums = true };
     for (0..6) |i| try two.notes.append(a, .{ .start = @intCast(i * 960), .length = 240, .pitch = if (i % 3 == 0) 36 else 42 });
@@ -264,10 +385,34 @@ test "a MIDI file comes back as it was written" {
     for (s.parts.items, t.parts.items) |*x, *y| {
         try std.testing.expectEqualStrings(x.name, y.name);
         try equal(x.notes.items.len, y.notes.items.len);
-        for (x.notes.items, y.notes.items) |n, m| try expect(n.start == m.start and n.length == m.length and n.pitch == m.pitch and n.velocity == m.velocity);
+        for (x.notes.items, y.notes.items) |n, m| try expect(n.start == m.start and n.length == m.length and n.pitch == m.pitch and n.velocity == m.velocity and std.meta.eql(n.sung, m.sung));
     }
     for (s.speeds.items, t.speeds.items) |x, y| try expect(x.at == y.at and @abs(x.bpm - y.bpm) < 0.001);
     for (s.chords.items, t.chords.items) |x, y| try expect(x.at == y.at and x.chord.same(y.chord));
+}
+test "the words of a karaoke file find the melody" {
+    // One track with texts, one with the melody and one with an organ under it.
+    const words = "\x00\xff\x01\x05@KMID\x00\xff\x01\x04\\Hel\x83\x60\xff\x01\x02lo\x83\x60\xff\x01\x03/my\x83\x60\xff\x01\x05 dear\x00\xff\x2f\x00";
+    const tune = "\x00\x90\x48\x50\x83\x60\x80\x48\x00\x00\x90\x4a\x50\x83\x60\x80\x4a\x00\x00\x90\x4c\x50\x83\x60\x80\x4c\x00\x00\x90\x4d\x50\x83\x60\x80\x4d\x00\x00\xff\x2f\x00";
+    const organ = "\x00\x91\x30\x50\x8f\x00\x81\x30\x00\x00\xff\x2f\x00";
+    var file: std.Io.Writer.Allocating = .init(alloc_t);
+    defer file.deinit();
+    const w = &file.writer;
+    try w.writeAll("MThd\x00\x00\x00\x06\x00\x01\x00\x03\x01\xe0");
+    for ([_][]const u8{ words, organ, tune }) |x| {
+        try w.writeAll("MTrk");
+        try w.writeInt(u32, @intCast(x.len), .big);
+        try w.writeAll(x);
+    }
+    var s = try read(alloc_t, file.written());
+    defer s.deinit();
+    const p = &s.parts.items[1];
+    try equal(4, p.notes.items.len);
+    try expect(!s.parts.items[0].notes.items[0].sung.on());
+    for (p.notes.items, [_][]const u8{ "Hel", "lo", "my", "dear" }, [_]Syllable.After{ .more, .line, .word, .word }) |*n, x, y| {
+        try std.testing.expectEqualStrings(x, n.sung.text());
+        try equal(y, n.sung.after);
+    }
 }
 test "a broken MIDI file does no harm" {
     var s = try example(alloc_t);

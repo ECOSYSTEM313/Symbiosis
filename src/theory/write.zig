@@ -26,6 +26,7 @@ pub const Note = struct {
     velocity: u7 = 100,
     touch: Touch = .plain,
     sign: Sign = .auto,
+    sung: @import("syllable.zig") = .{},
     /// Which note of the clip this is.
     index: u32 = 0,
 };

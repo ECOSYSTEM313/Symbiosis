@@ -457,6 +457,11 @@ const Work = struct {
             if (chords[0] != chords[1]) try x.line(null, "", "Chords: {d} → {d}", .{ chords[0], chords[1] }) else try x.line(null, "", "Other chords, or another key", .{});
             try x.tail.append(x.a, "chords");
         }
+        if (!std.mem.eql(u8, x.old.lyrics, x.new.lyrics)) {
+            const lines = [2]usize{ countLines(x.old.lyrics), countLines(x.new.lyrics) };
+            if (lines[0] != lines[1]) try x.line(null, "", "Lyrics: {d} → {d} lines", .{ lines[0], lines[1] }) else try x.line(null, "", "Other lyrics", .{});
+            try x.tail.append(x.a, "lyrics");
+        }
         if (!alike(was.marks, now.marks)) {
             try x.line(null, "", "Marks: {d} → {d}", .{ was.marks.len, now.marks.len });
             try x.tail.append(x.a, "marks");
@@ -625,4 +630,11 @@ fn alike(a: anytype, b: @TypeOf(a)) bool {
         },
         else => return a == b,
     }
+}
+/// Lines with something on them.
+fn countLines(text: []const u8) usize {
+    var it = std.mem.splitScalar(u8, text, '\n');
+    var n: usize = 0;
+    while (it.next()) |x| n += @intFromBool(std.mem.trim(u8, x, " \r\t").len > 0);
+    return n;
 }
