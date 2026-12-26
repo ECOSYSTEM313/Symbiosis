@@ -25,6 +25,12 @@ pub const lake = @import("lake.zig");
 pub const Lake = lake;
 pub const Spring = @import("hotspring.zig");
 pub const Pollen = @import("pollen.zig");
+pub const Porcupine = @import("porcupine.zig");
+pub const Elk = @import("elk.zig");
+pub const Canyon = @import("canyon.zig");
+pub const Cricket = @import("cricket.zig");
+pub const Hollow = @import("hollow.zig");
+pub const Mockingbird = @import("mockingbird.zig");
 pub const Param = dsp.Param;
 pub const Info = dsp.Info;
 pub const Clock = dsp.Clock;
@@ -32,7 +38,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, pollen, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -55,6 +61,12 @@ fn Type(comptime kind: Kind) type {
         .tape_machine => @import("tape.zig"),
         .saturator => tone.Saturator,
         .pedal => tone.Pedal,
+        .porcupine => @import("porcupine.zig"),
+        .bull_elk => Elk,
+        .hollow_log => @import("hollow.zig"),
+        .echo_canyon => Canyon,
+        .cricket => Cricket,
+        .mockingbird => @import("mockingbird.zig"),
         .crusher => tone.Crusher,
         .erosion => tone.Erosion,
         .chorus => motion.Chorus,
@@ -207,4 +219,5 @@ test {
     _ = @import("tests.zig");
     _ = @import("reverb_tests.zig");
     _ = @import("pollen_tests.zig");
+    _ = @import("drive_tests.zig");
 }

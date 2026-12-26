@@ -7,6 +7,7 @@ pub const Ir3109 = @import("ir3109.zig");
 pub const ba662 = @import("ba662.zig");
 pub const circuits = @import("circuits.zig");
 pub const Half = @import("decimate.zig").Half;
+pub const Band = @import("decimate.zig").Band;
 pub const Sh101 = @import("sh101.zig");
 pub const Divider = @import("divider.zig");
 /// The parts of a modular synthesizer, for many voices.

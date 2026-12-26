@@ -27,6 +27,8 @@ pub fn build(b: *std.Build) void {
     fx.addAnonymousImport("caves", .{ .root_source_file = b.path("tests/caves.txt") });
     for ([_][]const u8{ "elder", "wolf-space" }) |name| fx.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });
     const analog = module(b, "src/analog/root.zig", target, optimize);
+    // The drive circuits run at four times the rate, as the analog filters do.
+    fx.addImport("analog", analog);
     const midi = module(b, "src/midi/root.zig", target, optimize);
     const watershed = module(b, "src/watershed/root.zig", target, optimize);
     for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});

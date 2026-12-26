@@ -57,7 +57,7 @@ pub const Rig = struct {
         }
     }
 };
-fn sine(x: []Pair, hz: f32, level: f32) void {
+pub fn sine(x: []Pair, hz: f32, level: f32) void {
     for (x, 0..) |*y, i| y.* = both(@floatCast(level * @sin(std.math.tau * @as(f64, hz) * @as(f64, @floatFromInt(i)) / rate)));
 }
 pub fn hiss(x: []Pair, seed: u32, level: f32) void {
@@ -65,7 +65,7 @@ pub fn hiss(x: []Pair, seed: u32, level: f32) void {
     for (x) |*y| y.* = n.pair() * both(level);
 }
 /// How loud one frequency is on one side, as the peak of a sine.
-fn tone(x: []const Pair, hz: f64, side: usize) f32 {
+pub fn tone(x: []const Pair, hz: f64, side: usize) f32 {
     var re: f64 = 0;
     var im: f64 = 0;
     var sum: f64 = 0;

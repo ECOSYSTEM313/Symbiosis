@@ -25,6 +25,10 @@ pub fn width(kind: Module.Kind) i32 {
         .fiddlehead => 110,
         .dandelion => 140,
         .taproot => 108,
+        .porcupine, .mockingbird => 124,
+        .bull_elk, .hollow_log => 150,
+        .echo_canyon => 136,
+        .cricket => 170,
         else => 0,
     };
 }
@@ -40,6 +44,12 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .great_basin => decay(ui, m, x, y + 2, w, h),
             .frozen_lake => sheet(ui, m, x, y + 2, w, h),
             .fossil => |e| response(ui, m, &e.state, x, y + 2, w, h),
+            .porcupine => wave(ui, m, x, y + 2, w, h),
+            .bull_elk => tone(ui, m, x, y + 2, w, h),
+            .hollow_log => speaker(ui, m, x, y + 2, w, h),
+            .echo_canyon => heads(ui, m, x, y + 2, w, h),
+            .cricket => taps(ui, m, x, y + 2, w, h),
+            .mockingbird => voices(ui, m, x, y + 2, w, h),
             else => {},
         },
         .wavetable => |b| cycle(ui, m, b.mine.raw, x, y + 2, w, h),
@@ -292,6 +302,152 @@ fn undertones(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
         const long: i32 = @intFromFloat(level * @as(f32, @floatFromInt(w - 74)));
         if (long > 0) g.rect(x + 68, at + 2, long, 5, style.teal);
     }
+}
+/// The last wave that was worked out. A frame is drawn far more often than a
+/// knob is turned, and the germanium fuzz takes a while.
+var waved: struct { settings: [4]f32 = @splat(-1), values: [114]f32 = undefined } = .{};
+/// What Porcupine makes of one cycle of a tone.
+fn wave(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const settings = [4]f32{ setting(m, "CIRCUIT"), share(m, "GAIN"), share(m, "TONE"), share(m, "PICKUP") };
+    if (!std.mem.eql(f32, &settings, &waved.settings)) {
+        waved.settings = settings;
+        fx.Porcupine.picture(choice(fx.Porcupine.Circuit, m, "CIRCUIT"), settings[1], settings[2], settings[3], &waved.values);
+    }
+    const many: usize = @intCast(std.math.clamp(w - 12, 2, waved.values.len));
+    const tall = h - 24;
+    const mid = y + 18 + @divTrunc(tall, 2);
+    g.rect(x + 6, mid, @intCast(many), 1, style.back);
+    trace(g, waved.values[0..many], x + 6, mid, tall - 4);
+    g.text(.small, x + 6, y + 5, style.dim, "A TONE, OUT");
+}
+/// How loud each frequency of a short answer to a click is, from 40 Hz to 12 kHz
+/// on the way across, drawn against `zero`: `range` dB from the top to the
+/// bottom.
+fn spectrum(g: anytype, impulse: []const f32, rate: f32, x: i32, y: i32, w: i32, tall: i32, zero: f32, range: f32) void {
+    var before: ?i32 = null;
+    for (0..@intCast(@max(0, w))) |i| {
+        const hz = 40 * std.math.pow(f64, 300, @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(@max(1, w - 1))));
+        // A turning arrow, so that no sine has to be worked out at every step.
+        const turn = std.math.tau * hz / rate;
+        const step = [2]f64{ @cos(turn), @sin(turn) };
+        var arrow = [2]f64{ 1, 0 };
+        var sum = [2]f64{ 0, 0 };
+        for (impulse) |v| {
+            sum[0] += v * arrow[0];
+            sum[1] += v * arrow[1];
+            arrow = .{ arrow[0] * step[0] - arrow[1] * step[1], arrow[0] * step[1] + arrow[1] * step[0] };
+        }
+        const db: f32 = @floatCast(10 * std.math.log10(@max(1e-12, sum[0] * sum[0] + sum[1] * sum[1])));
+        const at = y + @as(i32, @intFromFloat(std.math.clamp((zero - db) / range, 0, 1) * @as(f32, @floatFromInt(tall - 1))));
+        const from = before orelse at;
+        g.rect(x + @as(i32, @intCast(i)), @min(at, from), 1, @as(i32, @intCast(@abs(at - from))) + 1, style.teal);
+        before = at;
+    }
+}
+/// Lines at 100 Hz, 1 kHz and 10 kHz under a spectrum.
+fn decades(g: anytype, x: i32, y: i32, w: i32, tall: i32) void {
+    for ([_]f32{ 100, 1000, 10000 }) |hz| {
+        const at: i32 = @intFromFloat(std.math.log(f32, 300, hz / 40) * @as(f32, @floatFromInt(w - 1)));
+        g.rect(x + at, y, 1, tall, style.back);
+    }
+}
+/// What the tone knobs of Bull Elk leave of each frequency.
+fn tone(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var impulse: [3072]f32 = undefined;
+    fx.Elk.network(choice(fx.Elk.Model, m, "MODEL"), share(m, "BASS"), share(m, "MID"), share(m, "TREBLE"), 48000, &impulse);
+    const tall = h - 24;
+    decades(g, x + 6, y + 18, w - 12, tall);
+    spectrum(g, &impulse, 48000, x + 6, y + 18, w - 12, tall, 3, 33);
+    g.text(.small, x + 6, y + 5, style.dim, "TONE CONTROLS");
+}
+/// The response of the speaker and microphone of Hollow Log.
+fn speaker(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var impulse: [2048]f32 = undefined;
+    fx.Hollow.impulse(choice(fx.Hollow.Cab, m, "CAB"), choice(fx.Hollow.Mic, m, "MIC"), share(m, "EDGE"), setting(m, "DIST CM"), 48000, &impulse);
+    const tall = h - 24;
+    decades(g, x + 6, y + 18, w - 12, tall);
+    spectrum(g, &impulse, 48000, x + 6, y + 18, w - 12, tall, 12, 42);
+    g.text(.small, x + 6, y + 5, style.dim, "RESPONSE");
+}
+/// Where the heads of Echo Canyon stand, the ones that play filled in.
+fn heads(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const far = fx.Canyon.distances(choice(fx.Canyon.Model, m, "MODEL"));
+    const on = fx.Canyon.playing[@intFromFloat(setting(m, "HEADS"))];
+    const sync: usize = @intFromFloat(setting(m, "SYNC"));
+    const tall = h - 42;
+    const base = y + h - 24;
+    g.rect(x + 6, base, w - 12, 1, style.edge);
+    for (far, 0..) |distance, k| {
+        const at = x + 6 + @as(i32, @intFromFloat(distance / far[3] * @as(f32, @floatFromInt(w - 20))));
+        const plays = on >> @intCast(k) & 1 != 0;
+        if (plays) g.rect(at, base - tall, 7, tall, style.teal) else g.frame(at, base - tall, 7, tall, style.off);
+        var buf: [4]u8 = undefined;
+        g.text(.small, at + 1, base + 4, if (plays) style.bright else style.off, style.print(&buf, "{d}", .{k + 1}));
+    }
+    var buf: [32]u8 = undefined;
+    const words = if (setting(m, "STOP") == 1) "STOPPED" else if (sync == 0) style.print(&buf, "HEAD 1 AT {d} ms", .{@as(u32, @intFromFloat(setting(m, "TIME MS")))}) else style.print(&buf, "HEAD 1 AT {s}", .{fx.dsp.sync_names[sync]});
+    g.text(.small, x + 6, y + 5, style.dim, words);
+}
+/// Where the taps of Cricket fall in their time, what goes left above the line
+/// and what goes right below it.
+fn taps(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var table = fx.Cricket.Table{};
+    table.make(.{ .taps = @intFromFloat(setting(m, "TAPS")), .pattern = choice(fx.Cricket.Pattern, m, "PATTERN"), .shape = share(m, "SHAPE"), .pan = @intFromFloat(setting(m, "PAN")), .tilt = share(m, "TILT"), .drop = share(m, "DROP"), .seed = @intFromFloat(setting(m, "SEED")), .rate = 48000 });
+    const tall = h - 24;
+    const half = @divTrunc(tall, 2);
+    const mid = y + 18 + half;
+    const wide: f32 = @floatFromInt(w - 14);
+    g.rect(x + 6, mid, w - 12, 1, style.edge);
+    for (1..4) |k| g.rect(x + 6 + @as(i32, @intFromFloat(wide * @as(f32, @floatFromInt(k)) / 4)), y + 18, 1, tall, style.back);
+    // The loudest one fills its half.
+    var most: f32 = 1e-6;
+    for (table.taps[0..table.count]) |tap| most = @max(most, @max(tap.gain[0], tap.gain[1]));
+    for (table.taps[0..table.count]) |tap| {
+        const at = x + 6 + @as(i32, @intFromFloat(tap.at * wide));
+        const up: i32 = @intFromFloat(tap.gain[0] / most * @as(f32, @floatFromInt(half - 1)));
+        const down: i32 = @intFromFloat(tap.gain[1] / most * @as(f32, @floatFromInt(half - 1)));
+        if (up + down > 0) g.rect(at, mid - up, 2, up + down + 1, style.teal);
+    }
+    g.text(.small, x + 6, y + 5, style.dim, "TAPS  L OVER R");
+}
+/// What Mockingbird answers with: the half steps of each tap or repeat over what
+/// was played.
+fn voices(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const mode = choice(fx.Mockingbird.Mode, m, "MODE");
+    const interval = setting(m, "INTERVAL");
+    const chord = fx.Mockingbird.chords[@intFromFloat(setting(m, "CHORD"))];
+    var steps: [4]f32 = undefined;
+    for (&steps, 0..) |*s, k| s.* = switch (mode) {
+        .climb => interval * @as(f32, @floatFromInt(k + 1)),
+        .chord => @floatFromInt(chord[k]),
+        .reverse => interval,
+    };
+    var most: f32 = 12;
+    for (steps) |s| most = @max(most, @abs(s));
+    const half = @divTrunc(h - 40, 2);
+    const mid = y + 30 + half;
+    g.rect(x + 6, mid, w - 12, 1, style.edge);
+    const column = @divTrunc(w - 12, 4);
+    for (steps, 0..) |s, k| {
+        const at = x + 6 + @as(i32, @intCast(k)) * column;
+        const up: i32 = @intFromFloat(s / most * @as(f32, @floatFromInt(half - 8)));
+        g.rect(at + 4, @min(mid, mid - up), column - 8, @as(i32, @intCast(@abs(up))) + 2, style.teal);
+        var buf: [8]u8 = undefined;
+        const n: i32 = @intFromFloat(s);
+        const words = if (n > 0) style.print(&buf, "+{d}", .{n}) else style.print(&buf, "{d}", .{n});
+        g.text(.small, at + 4, if (up >= 0) mid - up - 11 else mid - up + 4, style.bright, words);
+    }
+    g.text(.small, x + 6, y + 5, style.dim, switch (mode) {
+        .climb => "EACH REPEAT",
+        .chord => "THE FOUR TAPS",
+        .reverse => "BACKWARDS",
+    });
 }
 /// How many seconds each frequency of Great Basin lasts.
 fn decay(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {

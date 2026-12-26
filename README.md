@@ -433,6 +433,9 @@ They stand in front of an instrument and change the notes that it gets.
 | Color | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
 | Hearth | Saturation | Eight curves, from a warm one to folds and a hard clip |
 | Rust Dragon | Drive and fuzz | Overdrive, distortion and fuzz with tone controls |
+| Porcupine | Circuit pedals | [Six drive and fuzz pedals](#pedals-amplifier-and-cabinet), each solved as its circuit |
+| Bull Elk | Amplifier | [Six kinds of amplifier](#pedals-amplifier-and-cabinet), with the tone network solved and a supply that sags |
+| Hollow Log | Speaker cabinet | [Six boxes and three microphones](#pedals-amplifier-and-cabinet) that you move |
 | Crusher | Fewer bits | Fewer bits and fewer samples |
 | Dust Devil | Noise and grit | Noise or a tone that roughens the sound |
 | Fiddlehead | Wave folder | [Turns the tops of a wave back on themselves](#west-coast-and-undertones), so that a plain tone grows overtones |
@@ -446,6 +449,9 @@ They stand in front of an instrument and change the notes that it gets.
 | Lost Valley | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
 | Twin delay | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
 | Pollen | Grain echo | Plays short pieces of what it heard again, each from a moment, at a pitch and on a side of its own. **CHORD** keeps scattered pitches in tune, **GLIDE** bends each grain, **FLOCK** has them follow one another in waves, and **FREEZE** holds the sound and goes on over it |
+| Echo Canyon | Tape head echo | [Four heads on a tape or a drum](#three-more-echoes). Turning the time bends the echoes, and **STOP** drags them down |
+| Cricket | Multitap echo | [Up to 32 taps in a pattern](#three-more-echoes) |
+| Mockingbird | Pitch echo | [Answers in another voice](#three-more-echoes): climbing, in chords or backwards |
 | Sunken Temple | Reverb | Up to a minute long, and **FREEZE** holds it |
 | Great Basin | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
 | Cistern | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
@@ -476,6 +482,24 @@ Five of them work in ways of their own.
 - **Fossil** plays a sound through the impulse response of a space. **LOAD**, or drop a file on it: up to six seconds, in stereo. The song keeps the sound itself. **LENGTH**, **FADE**, **STRETCH** and **REVERSE** reshape the response, which takes a moment to be worked out again. It adds no delay.
 
 On one core of an Apple Silicon Mac, Cistern takes about 0.3 %, Great Basin 0.7 %, Hot Spring 1 %, Frozen Lake 0.6 to 2 % by its **MODES**, and Fossil 1 to 8 % by the length of its space.
+
+### Pedals, amplifier and cabinet
+
+![Porcupine with the wave of a clipped tone, Bull Elk with the curve of its tone controls and Hollow Log with the response of its cabinet](src/app/assets/drive.png)
+
+Put them in this order for a guitar or a synthesizer that should sound like one.
+
+- **Porcupine** holds six circuits: **Mid drive** and **Uneven** with diodes around an op-amp, **Clear blend** with germanium diodes beside the untouched sound, **Hard** with diodes to ground behind a great gain, **Wall** with two clipping stages and a tone knob that leaves out the middle, and **Germanium**, a fuzz of two transistors. Where diodes or transistors bend the wave, the circuit is solved at every step, at four times the sample rate. **PICKUP** is the resistance of what plays into the germanium fuzz, which cleans up when less comes in. On one core of an Apple Silicon Mac, a pedal takes 1 to 5 % and Bull Elk about 2 %. The germanium fuzz costs more, since its two transistors are solved together: about 6 % on a mono sound, and up to 27 % on two different sides full of noise.
+- **Bull Elk** runs two to four triode stages into a tone network, two output tubes and a transformer. **BASS**, **MID** and **TREBLE** are one circuit, so each changes what the others do, as the curve shows. **SAG** lets the supply give way under loud notes. **Solid state** has transistors and no transformer.
+- **Hollow Log** is the speaker and the microphone. **EDGE** moves the microphone from the middle of the cone, **DIST CM** moves it away, **PUSH** drives the cone hard and **SPREAD** adds a second one further out on the right.
+
+### Three more echoes
+
+![Echo Canyon with its four heads, Cricket with its taps and Mockingbird with the notes of its chord](src/app/assets/echoes.png)
+
+- **Echo Canyon** keeps its tape by the length and not by the time. A change of **TIME MS** changes the speed of the motor, so what is already recorded bends until it has passed the heads, and **INERTIA** says how slowly the motor follows. A slow tape loses treble. A jack on **Speed** moves the motor from outside.
+- **Cricket** puts its taps into one bar, one beat or a time of your own: evenly, rushing, dragging, by the golden ratio, at prime numbers, as a Euclidean rhythm, swung or scattered. **SHAPE** fades them in or out, **TILT** dulls or thins the later ones, and **DROP** leaves some out. The same **SEED** always gives the same pattern.
+- **Mockingbird** shifts what comes back. In **Climb** every repeat goes up or down by **INTERVAL** again, in **Chord** four taps play the notes of a chord one after the other, and **Reverse** plays each echo backwards.
 
 ### The studio
 
@@ -821,6 +845,8 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 ## Limits
 
 - The tempo changes in steps and does not glide from one to the next. A sound that is recorded across such a step is not pinned to the beats by itself.
+- Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
+- Mockingbird moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
 - The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
