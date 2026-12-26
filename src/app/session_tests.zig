@@ -95,7 +95,7 @@ test "an instrument takes the place of the one before, and its clips follow" {
     const modules = s.patch.modules.items.len;
     _ = try s.load(i, .{ .kind = .velocity }, null);
     _ = try s.load(i, .{ .kind = .chorus }, null);
-    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .voice = .cem3394 }, .{ .ready = .delphi }, .{ .ready = .four_winds }, .{ .voice = .lyrebird }, .{ .voice = .taproot }, .{ .ready = .kelp_forest }, .{ .kind = .sh101 } }) |item| {
+    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .voice = .cem3394 }, .{ .ready = .delphi }, .{ .ready = .four_winds }, .{ .voice = .lyrebird }, .{ .voice = .taproot }, .{ .voice = .driftwood }, .{ .ready = .kelp_forest }, .{ .ready = .bluebell }, .{ .kind = .sh101 } }) |item| {
         const m = try s.load(i, item, null);
         const pads: usize = if (m.kind == .drums) 16 else 0;
         const parts: usize = if (item.patch()) |x| x.parts.len else 1;
@@ -129,6 +129,20 @@ test "the West Coast voices are struck by their notes, and a gate stands where a
         s.toggle();
         // Long enough for the slowest resistor.
         _ = energy(s, 6);
+        try expect(energy(s, 0.5) < 0.01);
+    }
+}
+test "struck voices ring out after their keys and then rest" {
+    for ([_]Session.Item{ .{ .voice = .driftwood }, .{ .ready = .bluebell } }) |item| {
+        const s = try Session.create(alloc, 48000);
+        defer s.destroy();
+        _ = try s.load(0, item, null);
+        s.toggle();
+        const loud = energy(s, 1);
+        errdefer std.debug.print("{any}: {d}\n", .{ item, loud });
+        try expect(loud > 20 and loud < 6000);
+        s.toggle();
+        _ = energy(s, 4);
         try expect(energy(s, 0.5) < 0.01);
     }
 }

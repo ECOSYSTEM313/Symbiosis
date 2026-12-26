@@ -26,6 +26,7 @@ pub const fold = @import("fold.zig");
 pub const Complex = @import("complex.zig");
 pub const Sub = @import("sub.zig");
 pub const Lpg = @import("lpg.zig");
+pub const Modal = @import("modal.zig");
 pub const Slope = @import("slope.zig");
 pub const Uncertainty = @import("uncertainty.zig");
 test {
@@ -35,4 +36,5 @@ test {
     _ = @import("z1_tests.zig");
     _ = @import("own_tests.zig");
     _ = @import("west_tests.zig");
+    _ = @import("modal_tests.zig");
 }

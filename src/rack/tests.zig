@@ -371,7 +371,7 @@ pub const Hand = struct {
         for (&h.in.values[jack][voice]) |*x| x.* = sig.both(v);
     }
 };
-const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .katydid, .aspen_grove };
+const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .katydid, .aspen_grove, .driftwood };
 
 test "an oscillator plays a sound of its own as soon as it has one" {
     const synth = @import("synth");

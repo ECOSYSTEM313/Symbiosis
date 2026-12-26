@@ -336,10 +336,11 @@ The four buttons above the list say what the clips of a track do with the knobs,
 | Condor | Two layers under each key, after the CS-80, each with a high pass before its low pass and an envelope that swoops. Pressing a key that is held opens it, and the wheel brings in the two oscillators multiplied |
 | Coral Reef | [An instrument with a voice for every key](#coral-reef), after the PS series of Korg |
 | Kelp Forest | A [West Coast](#west-coast-and-undertones) synth that does not quite repeat itself: a complex oscillator through a low-pass gate, with random voltages that move its folding |
+| Bluebell | An electric piano: a [struck tine](#driftwood) in front of a magnet. The harder the key, the more it barks |
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
 | Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
-Those from Delphi to Condor, Kelp Forest and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
+Those from Delphi to Condor, Kelp Forest, Bluebell and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
 
 ### Coral Reef
 
@@ -414,10 +415,13 @@ They stand in front of an instrument and change the notes that it gets.
 | --- | --- | --- |
 | Eight Peaks | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave |
 | Three Rivers | 3-band EQ | With a switch to cut each band |
+| Sandstone | Passive EQ | [One network for all of its knobs](#compressor-equalizer-and-what-listens-to-the-spectrum), so that lifting and cutting the bass at once does something of its own |
 | Causeway | Fixed filters | Twelve narrow bands between a low pass and a high pass, each with a level, after the 914 of Moog's modular system. A **PATTERN** plays the bands one after the other, free or in time with the song |
 | Moon Tide | Moving filter | Moved by the level of the sound and by a slow wave |
 | Compass | Level and width | Level, width, side, mono bass, swapped or inverted channels |
 | Boa | Compressor | With a jack for a side chain, and one that sends what it does as CV |
+| Old Badger | Vintage compressor | [Five kinds of compressor](#compressor-equalizer-and-what-listens-to-the-spectrum): transistor, optical, tube, VCA and diodes |
+| River Stone | Peak smoother | [Turns down only the tones that stick out](#compressor-equalizer-and-what-listens-to-the-spectrum), or those that a second sound needs |
 | Drawbridge | Gate | With the same two jacks |
 | Firmament | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING**. With **PEAKS** on **Between**, neither does what the wave does between two samples. **AUTO** lets go quickly after a single peak and slowly in a loud passage, and **SPLIT** takes more from the band that causes a peak |
 | Chimera | 3-band compressor | Presses each band down from above and lifts it from below |
@@ -436,6 +440,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Porcupine | Circuit pedals | [Six drive and fuzz pedals](#pedals-amplifier-and-cabinet), each solved as its circuit |
 | Bull Elk | Amplifier | [Six kinds of amplifier](#pedals-amplifier-and-cabinet), with the tone network solved and a supply that sags |
 | Hollow Log | Speaker cabinet | [Six boxes and three microphones](#pedals-amplifier-and-cabinet) that you move |
+| Wildfire | 3-band drive | [Bends bass, middle and treble each for itself](#compressor-equalizer-and-what-listens-to-the-spectrum), and can follow how loud they are |
 | Crusher | Fewer bits | Fewer bits and fewer samples |
 | Dust Devil | Noise and grit | Noise or a tone that roughens the sound |
 | Fiddlehead | Wave folder | [Turns the tops of a wave back on themselves](#west-coast-and-undertones), so that a plain tone grows overtones |
@@ -445,6 +450,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Jetstream | Flanger | Classic, through zero, or rising or falling without end. Free or in time with the song |
 | Quicksilver | Phaser | Up to twelve notches |
 | Weathervane | Pan and tremolo | Free or in time with the song |
+| Caterpillar | Drawn steps | [Sixteen steps that you draw](#time-that-is-drawn-stopped-and-held) move the level, a filter, the place or the drive |
 | Passing Star | Frequency shift | Shifts every overtone by the same number of hertz, or rings |
 | Lost Valley | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
 | Twin delay | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
@@ -457,10 +463,12 @@ They stand in front of an instrument and change the notes that it gets.
 | Cistern | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
 | Frozen Lake | Metal plate | A sheet of steel, aluminum, brass or gold, with a driver and two pickups that you move |
 | Hot Spring | Spring tank | Four springs that chirp. A pulse on **Kick** hits the tank |
+| Hoarfrost | Spectral freeze | [Holds, blurs and delays a sound frequency by frequency](#time-that-is-drawn-stopped-and-held) |
 | Fossil | Convolution | Eight built-in spaces, or any sound file as one |
 | Crystal Caves | Reverb | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
 | Wolf 16 echo | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
 | Rattlesnake | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
+| Oxbow | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
 | Wind Harp | Tuned strings | Five strings that the sound makes ring. **Pitch** plays them |
 | Sarcophagus | Resonant body | A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays it |
 | Ventriloquist | Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
@@ -501,6 +509,25 @@ Put them in this order for a guitar or a synthesizer that should sound like one.
 - **Cricket** puts its taps into one bar, one beat or a time of your own: evenly, rushing, dragging, by the golden ratio, at prime numbers, as a Euclidean rhythm, swung or scattered. **SHAPE** fades them in or out, **TILT** dulls or thins the later ones, and **DROP** leaves some out. The same **SEED** always gives the same pattern.
 - **Mockingbird** shifts what comes back. In **Climb** every repeat goes up or down by **INTERVAL** again, in **Chord** four taps play the notes of a chord one after the other, and **Reverse** plays each echo backwards.
 
+### Compressor, equalizer and what listens to the spectrum
+
+![Old Badger with its curve and Sandstone with its response, River Stone and Wildfire](src/app/assets/badger.png)
+
+- **Old Badger** is five compressors by what turns the sound down in them. **Transistor** is fast and listens to its own output, and **ALL IN** presses all of its buttons. **Optical** lets go in two steps, the second one slower the longer it was lit. **Tube** gets steeper the louder it is. **VCA** is clean, and **Diodes** are slow and thick. The picture shows the curve and what **ATTACK** and **RELEASE** mean in milliseconds for that kind. **COLOR** is how far the part bends what goes through it. **KEY CUT** and **KEY TILT** change only what it listens to, **LINK** ties the sides together, and **SIDES** can press the middle and the difference instead.
+- **Sandstone** solves coils, capacitors and pots as one network, after the passive equalizers of the fifties. Turn up **LOW LIFT** and **LOW CUT** together: the bass rises, and a dip appears above it. The curve shows it. **MID DB** is a bell of its own that gets narrower the more it does.
+- **River Stone** looks at the sound 94 times a second in about a thousand bands. **Resonances** turns down what sticks out from its surroundings by more than **SPARE DB**. **Side ducks** makes room for the sound on **Side**, only where the two meet. **HEAR** plays what it takes away.
+- **Wildfire** has seven curves, two of which add only a second or a third overtone. **FOLLOW** drives a band more, or less, the louder it is, and **SIDES** drives only the middle or only the difference.
+
+River Stone and Hoarfrost need 2048 frames, 43 ms at 48 kHz, to look at a sound. Tracks beside them wait for that. Each of these takes less than 1 % of a processor core.
+
+### Time that is drawn, stopped and held
+
+![Caterpillar with its steps, Hoarfrost and Oxbow](src/app/assets/oxbow.png)
+
+- **Caterpillar** moves something in time with the song. Draw its steps with the mouse, in one stroke if you like. Two clicks bring a step back. **MOVES** says what they move, and the jack **Steps** sends them to anything else in the rack.
+- **Oxbow** plays what it heard at another **SPEED**, for as long as **LENGTH**, then catches up. **Backwards** turns each stretch around, **Stop** lets the tape or record run down, and **Scratch** moves the needle by hand or by the clip. With **RUN** on **Jack**, a gate on **Hold** says when. **KEEP HZ** leaves the bass below it alone.
+- **Hoarfrost** freezes the spectrum: **FREEZE** holds the moment and lets it live, **BLUR** and **SMEAR** soften it in time and in pitch. **ECHO** delays each frequency by a time of its own. **CURVE** says which ones come later, and **SPREAD** by how much.
+
 ### The studio
 
 ![A console, a tape machine and a loudness meter on the master](src/app/assets/studio.png)
@@ -540,6 +567,8 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 | Lyrebird, Taproot | A complex oscillator and a subharmonic one, [described below](#west-coast-and-undertones) |
 | Fiddlehead, Moonflower | A wave folder and a low-pass gate, [described below](#west-coast-and-undertones) |
 | Foothills, Dandelion | A slope generator and random voltages, [described below](#west-coast-and-undertones) |
+| Driftwood | A body that is [struck or bowed](#driftwood) |
+| Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River | A sequencer, a clock, a quantizer, logic, a voltage mixer, chaos and a matrix, [described below](#clocks-steps-and-decisions) |
 | Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
 | Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
 | Filter | GLIESE_710's 31 filter models |
@@ -576,6 +605,30 @@ Where most synthesizers begin with a bright wave and take from it, the instrumen
 - **Moonflower** is a low-pass gate, after the Buchla 292: a filter and an amplifier that open as one, so that what gets quieter also gets darker. A gate on **Strike** hits it. An **Optical** cell lets go slowly at the end, as the lamp and light cell of the original do, and a **Diode** one quickly.
 - **Foothills** goes up and down, after the slope generator of Serge. **Trigger** makes it an envelope, **Cycle** a slow wave, **Hold** stays up as long as the gate does, and **Slew** slows down what comes in at **In**. **Rise end** and **End** say where it is, so that one can set off the next.
 - **Dandelion** makes random voltages, after the Source of Uncertainty. At each tick there is a new value, in steps and gliding, while another wanders by itself, and **CHANCE** says how many ticks come out at **Gate**. **SCALE** keeps the steps on notes. **LOOP** goes round a stretch of them, and **CHANGE** replaces some each time. The same **SEED** always gives the same numbers.
+
+### Driftwood
+
+![Driftwood with the tones of a metal bar](src/app/assets/driftwood.png)
+
+**Driftwood** is a thing that you strike or bow. **BODY** is a bar of wood or metal, a tine, a reed, a tube, a plate, a bowl or a string, and the picture shows its tones: how far to the right, how high; how tall, how loud; and how wide the top, how long it rings.
+
+- With **Mallet**, a weight with a soft tip bounces off the body. **HARD** and **WEIGHT** are the mallet, **PLACE** is where it lands. The harder the key, the harder the tip gets, so the sound is also brighter and not only louder. **VELO** says how much of that the keys do.
+- With **Bow**, a tone lasts as long as the key. **HARD** is the pressure and **WEIGHT** the speed. The jack **Hard** moves the pressure.
+- **PICKUP** listens through the air, through a **Magnet** as in a Rhodes, or through a charged **Plate** as in a Wurlitzer. **NEAR** brings it closer, and then loud notes bend. With **ASIDE** at 0, a magnet hears the tine twice in every swing, an octave up.
+
+### Clocks, steps and decisions
+
+![Orb Weaver, Cicada and Whirlpool, Stepping Stones, Beaver, Estuary and Braided River](src/app/assets/works.png)
+
+These seven make and change voltages. In time with the song, a sequence lies on the same step wherever you start.
+
+- **Orb Weaver** is a sequencer of up to 16 steps. Draw the **NOTES** and how often each of them sounds, its **CHANCES**. It walks forward, backward, to and fro, by chance or on a **Grid** of four by four, where the clock moves it sideways and every **DOWN** ticks, or a gate on **Down**, move it to the next row.
+- **Cicada** is a clock with four hands. Each divides it, and plays **HITS** out of **OF** as evenly as possible, turned by **TURN**. **SWING** delays every second step, and **Ramp** rises once in each.
+- **Stepping Stones** puts any voltage on a note of a scale. **STEADY** keeps a note until another one is clearly nearer. With a cable on **Trig** it only looks when a gate comes.
+- **Beaver** says when **A** and **B** are over their lines, joins the two by its **LOGIC**, and **Flip** turns over each time. **Higher** and **Lower** give the greater and the smaller of the two.
+- **Estuary** scales, turns over and moves four voltages, and adds them. Without a cable, **PLUS** makes a voltage that stands still.
+- **Whirlpool** is chaos: the equations of Lorenz, Rössler and Chua, which never repeat, or a plain circle, whose **X** and **Y** are a quarter apart.
+- **Braided River** sends four sounds to four outputs, in any amounts, also turned over. A cable from an output back to an input makes a feedback loop.
 
 ### Vintage circuits
 
@@ -863,6 +916,9 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent. Coral Reef takes under 1 percent for 61 keys.
 - A table of your own is made when the file is loaded. It cannot be drawn or changed harmonic by harmonic. The FM osc has one wave and one envelope for all ten operators.
 - Fiddlehead's **Parallel** model is worked out from published resistor values of the 259's folder. The other models, Moonflower, Foothills and Dandelion are built after how such modules behave, not from their circuits, and nothing here was measured from the hardware.
+- Old Badger, Sandstone and Driftwood are built from the equations of such parts and from published figures, not measured from a compressor, an equalizer or an instrument. The seven modules for clocks and voltages know nothing smaller than one frame, and a cable that leads back to an earlier module is one frame late.
+- The steps of Caterpillar and Orb Weaver are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
+- Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin.
 
 ## Licence
 

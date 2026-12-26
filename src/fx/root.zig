@@ -31,6 +31,12 @@ pub const Canyon = @import("canyon.zig");
 pub const Cricket = @import("cricket.zig");
 pub const Hollow = @import("hollow.zig");
 pub const Mockingbird = @import("mockingbird.zig");
+pub const Badger = @import("badger.zig");
+pub const Sandstone = @import("sandstone.zig");
+pub const Caterpillar = @import("caterpillar.zig");
+pub const Hoarfrost = @import("hoarfrost.zig");
+pub const Oxbow = @import("oxbow.zig");
+pub const spectrum = @import("spectrum.zig");
 pub const Param = dsp.Param;
 pub const Info = dsp.Info;
 pub const Clock = dsp.Clock;
@@ -38,7 +44,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, auto_filter, filter_bank, utility, compressor, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, beat_repeat, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, utility, compressor, old_badger, river_stone, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, oxbow, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -49,6 +55,13 @@ fn Type(comptime kind: Kind) type {
         .utility => level.Utility,
         .compressor => level.Compressor,
         .gate => level.Gate,
+        .old_badger => Badger,
+        .river_stone => @import("river.zig"),
+        .sandstone => Sandstone,
+        .wildfire => @import("wildfire.zig"),
+        .caterpillar => Caterpillar,
+        .hoarfrost => Hoarfrost,
+        .oxbow => Oxbow,
         .limiter => level.Limiter,
         .multiband => level.Multiband,
         .microdynamics => master.Kingfisher,
@@ -220,4 +233,5 @@ test {
     _ = @import("reverb_tests.zig");
     _ = @import("pollen_tests.zig");
     _ = @import("drive_tests.zig");
+    _ = @import("gap_tests.zig");
 }

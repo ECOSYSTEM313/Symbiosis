@@ -29,6 +29,9 @@ pub fn width(kind: Module.Kind) i32 {
         .bull_elk, .hollow_log => 150,
         .echo_canyon => 136,
         .cricket => 170,
+        .sandstone => 150,
+        .old_badger, .driftwood => 124,
+        .whirlpool => 130,
         else => 0,
     };
 }
@@ -49,6 +52,8 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .hollow_log => speaker(ui, m, x, y + 2, w, h),
             .echo_canyon => heads(ui, m, x, y + 2, w, h),
             .cricket => taps(ui, m, x, y + 2, w, h),
+            .sandstone => passive(ui, m, x, y + 2, w, h),
+            .old_badger => squeeze(ui, m, x, y + 2, w, h),
             .mockingbird => voices(ui, m, x, y + 2, w, h),
             else => {},
         },
@@ -58,6 +63,8 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .katydid => chirps(ui, m, x, y + 2, w, h),
         .lyrebird => folded(ui, m, x, y + 2, w, h),
         .taproot => undertones(ui, m, x, y + 2, w, h),
+        .driftwood => rings(ui, m, x, y + 2, w, h),
+        .works => whirl(ui, m, x, y + 2, w, h),
         .west => |b| switch (b.state) {
             .fiddlehead => transfer(ui, m, x, y + 2, w, h),
             .moonflower => dying(ui, m, x, y + 2, w, h),
@@ -361,6 +368,81 @@ fn tone(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     decades(g, x + 6, y + 18, w - 12, tall);
     spectrum(g, &impulse, 48000, x + 6, y + 18, w - 12, tall, 3, 33);
     g.text(.small, x + 6, y + 5, style.dim, "TONE CONTROLS");
+}
+/// What the knobs of Sandstone do together, which is seldom what their names say.
+fn passive(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var impulse: [4096]f32 = undefined;
+    const p = fx.Sandstone;
+    p.impulse(.{ .low = p.lows[@intFromFloat(setting(m, "LOW HZ"))], .low_lift = share(m, "LOW LIFT"), .low_cut = share(m, "LOW CUT"), .high = p.highs[@intFromFloat(setting(m, "HIGH HZ"))], .high_lift = share(m, "HI LIFT"), .width = share(m, "WIDTH"), .top = p.tops[@intFromFloat(setting(m, "TOP HZ"))], .top_cut = share(m, "TOP CUT") }, setting(m, "MID HZ"), setting(m, "MID DB") / 10, 48000, &impulse);
+    const tall = h - 24;
+    decades(g, x + 6, y + 18, w - 12, tall);
+    spectrum(g, &impulse, 48000, x + 6, y + 18, w - 12, tall, 20, 40);
+    g.rect(x + 6, y + 18 + @divTrunc(tall, 2), w - 12, 1, style.edge);
+    g.text(.small, x + 6, y + 5, style.dim, "+20 TO -20 dB");
+}
+/// How loud Old Badger lets a sound out for how loud it comes in, and what its
+/// two knobs for time mean for the cell that is chosen.
+fn squeeze(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const cell = choice(fx.Badger.Cell, m, "CELL");
+    const t = cell.times();
+    var buf: [40]u8 = undefined;
+    const attack = fx.Badger.between(t[0], t[1], share(m, "ATTACK"));
+    const release = fx.Badger.between(t[2], t[3], share(m, "RELEASE"));
+    g.text(.small, x + 6, y + 5, style.dim, if (attack < 1) style.print(&buf, "IN {d:.2} ms", .{attack}) else style.print(&buf, "IN {d:.1} ms", .{attack}));
+    g.text(.small, x + 6, y + 17, style.dim, if (cell == .optical) "OUT BY ITSELF" else style.print(&buf, "OUT {d:.0} ms", .{release}));
+    const wide = w - 12;
+    const tall = h - 38;
+    const top = y + 32;
+    const all = cell == .transistor and setting(m, "ALL IN") == 1;
+    const threshold = setting(m, "THRESH") / 10;
+    const ratio = if (all) 20 else setting(m, "RATIO") / 10;
+    const room: f32 = 60;
+    var before: ?i32 = null;
+    for (0..@intCast(@max(1, wide))) |i| {
+        const in = -room + room * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(wide - 1));
+        const at = top + @as(i32, @intFromFloat(std.math.clamp(-(in - fx.Badger.rests(cell, threshold, ratio, in)) / room, 0, 1) * @as(f32, @floatFromInt(tall - 2))));
+        const from = before orelse at;
+        g.rect(x + 6 + @as(i32, @intCast(i)), @min(at, from), 1, @as(i32, @intCast(@abs(at - from))) + 2, style.teal);
+        before = at;
+        // Without it, everything would come out as it went in.
+        if (i % 4 == 0) g.rect(x + 6 + @as(i32, @intCast(i)), top + @as(i32, @intFromFloat(-in / room * @as(f32, @floatFromInt(tall - 2)))), 1, 1, style.dim);
+    }
+}
+/// The tones that Driftwood has for a middle C, how loud each of them is where it
+/// is struck, and how long it rings.
+fn rings(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var lines: [synth.Modal.most]synth.Modal.Line = undefined;
+    const p = synth.Modal.Params{ .body = choice(synth.Modal.Body, m, "BODY"), .place = share(m, "PLACE"), .ring = setting(m, "RING MS") / 1000, .damp = share(m, "DAMP") };
+    const many = synth.Modal.picture(&p, &lines);
+    const tall: f32 = @floatFromInt(h - 26);
+    const base = y + h - 6;
+    for (lines[0..many]) |l| {
+        const at = x + 8 + @as(i32, @intFromFloat(std.math.log2(l.hz / 100) / 6.7 * @as(f32, @floatFromInt(w - 24))));
+        if (at < x + 6 or at > x + w - 8) continue;
+        const up: i32 = @intFromFloat(@max(2, @sqrt(l.level) * tall));
+        g.rect(at, base - up, 2, up, style.teal);
+        // As wide as it is long in time.
+        const long: i32 = @intFromFloat(std.math.clamp(6 + 5 * std.math.log2(l.time), 1, 24));
+        g.rect(at, base - up, @min(long, x + w - 6 - at), 2, style.cv);
+    }
+    g.text(.small, x + 6, y + 5, style.dim, "ITS TONES");
+}
+/// The way of Whirlpool, seen from one side.
+fn whirl(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var way: [700][2]f32 = undefined;
+    Module.Works.Eddy.picture(@intFromFloat(setting(m, "SHAPE")), share(m, "CHAOS"), &way);
+    const wide: f32 = @floatFromInt(2 * (w - 14));
+    const tall: f32 = @floatFromInt(2 * (h - 14));
+    var before: ?[2]f32 = null;
+    for (way) |p| {
+        const at = [2]f32{ @as(f32, @floatFromInt(2 * (x + 7))) + (p[0] + 1) / 2 * wide, @as(f32, @floatFromInt(2 * (y + 7))) + (1 - p[1]) / 2 * tall };
+        if (before) |b| g.line(b[0], b[1], at[0], at[1], 1, style.teal);
+        before = at;
+    }
 }
 /// The response of the speaker and microphone of Hollow Log.
 fn speaker(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {

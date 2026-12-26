@@ -140,6 +140,11 @@ fn recipe(osc: Module.Kind) Recipe {
         .chip => plain(&.{}, .{ 12000, 0, 0 }, .{ 1, 300, 75, 30 }, 11),
         .katydid => plain(&.{}, .{ 12000, 0, 0 }, .{ 2, 700, 60, 220 }, 45),
         .aspen_grove => plain(&.{}, .{ 14000, 0, 10 }, .{ 6, 900, 60, 400 }, 45),
+        // It dies away by itself, and the key lets go of it.
+        .driftwood => .{
+            .envelope = .{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1200 } } },
+            .amp = .{ .kind = .amp, .set = &.{ .{ "LEVEL", 80 }, .{ "VELO", 0 } } },
+        },
         .taproot => plain(&.{}, .{ 6000, 10, 25 }, .{ 5, 800, 70, 300 }, 45),
         // The West Coast way: no filter, but a gate that is struck by every
         // note and held by the envelope. The amplifier behind it only opens
@@ -216,7 +221,7 @@ fn around(comptime osc: Module.Kind) Patch {
     }
 }
 const each = blk: {
-    @setEvalBranchQuota(2_000_000);
+    @setEvalBranchQuota(6_000_000);
     var a: std.enums.EnumArray(Module.Kind, Patch) = .initFill(.{});
     for (std.enums.values(Module.Kind)) |k| if (Module.oscillates(k)) a.set(k, around(k));
     break :blk a;
@@ -233,7 +238,7 @@ pub fn name(osc: Module.Kind) []const u8 {
 }
 
 /// Whole synthesizers.
-pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest };
+pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest, bluebell };
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn about(x: Ready) *const About {
     return ready.getPtrConst(x);
@@ -659,6 +664,34 @@ const ready = blk: {
             .{ .voices, "Gate", .rest, "Gate" },
             .{ .gate, "Out", .amp, "In" },
             .{ .rest, "Env", .amp, "CV" },
+        }) },
+        // An electric piano: a tine before a magnet, with the short knock of a
+        // wooden bar for the hammer, and a wave that sways the loudness a little.
+        .bluebell = .{ .name = "Bluebell", .what = "Electric piano", .words = "rhodes wurlitzer tine reed e-piano keys stage suitcase tremolo physical modeling", .patch = build(.{
+            .voices = Part{ .kind = .voices },
+            .sway = Part{ .kind = .lfo, .set = &.{ .{ "RATE HZ", 450 }, .{ "RANGE", 1 } } },
+            .turned = Part{ .kind = .estuary, .set = &.{ .{ "AMT 1", -30 }, .{ "PLUS 1", 100 } } },
+            .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 900 } } },
+            .tine = Part{ .kind = .driftwood, .under = true, .set = &.{ .{ "BODY", 2 }, .{ "HARD", 32 }, .{ "WEIGHT", 45 }, .{ "PLACE", 20 }, .{ "RING MS", 2600 }, .{ "DAMP", 35 }, .{ "RELEASE", 160 }, .{ "PICKUP", 1 }, .{ "NEAR", 62 }, .{ "ASIDE", 42 }, .{ "VELO", 85 } } },
+            .knock = Part{ .kind = .driftwood, .under = true, .set = &.{ .{ "BODY", 0 }, .{ "HARD", 40 }, .{ "RING MS", 90 }, .{ "VELO", 90 }, .{ "SPREAD", 0 } } },
+            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 90 }, .{ "B", 9 } } },
+            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 100 }, .{ "VELO", 0 } } },
+            .tremolo = Part{ .kind = .amp, .set = &.{ .{ "LEVEL", 55 }, .{ "VELO", 0 } } },
+        }, .{
+            .{ .voices, "Gate", .rest, "Gate" },
+            .{ .voices, "Pitch", .tine, "Pitch" },
+            .{ .voices, "Gate", .tine, "Gate" },
+            .{ .voices, "Velo", .tine, "Velo" },
+            .{ .voices, "Pitch", .knock, "Pitch" },
+            .{ .voices, "Gate", .knock, "Gate" },
+            .{ .voices, "Velo", .knock, "Velo" },
+            .{ .tine, "Out", .both, "A" },
+            .{ .knock, "Out", .both, "B" },
+            .{ .sway, "Out", .turned, "1" },
+            .{ .both, "Out", .amp, "In" },
+            .{ .rest, "Env", .amp, "CV" },
+            .{ .amp, "Out", .tremolo, "In" },
+            .{ .turned, "1", .tremolo, "CV" },
         }) },
     });
 };

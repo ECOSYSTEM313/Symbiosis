@@ -39,6 +39,7 @@ pub const Tracker = @import("ui/tracker.zig");
 pub const takes = @import("ui/takes.zig");
 const pins = @import("ui/pins.zig");
 const stick = @import("ui/stick.zig");
+const bars = @import("ui/bars.zig");
 const gauge = @import("ui/gauge.zig");
 pub const wheels = @import("ui/wheels.zig");
 pub const Automation = @import("ui/automation.zig");
@@ -119,6 +120,8 @@ pub const Action = union(enum) {
     choice: struct { setting: Setting, by: i32 },
     /// Two settings at once, by the number of the first one.
     stick: stick.Point,
+    /// A row of bars that a stroke of the mouse sets.
+    bars: bars.Place,
     /// The display of a loudness meter, which begins again.
     gauge: u32,
     pad: Setting,
@@ -248,6 +251,7 @@ pub const Drag = union(enum) {
     /// The setting as a share of the way, before it snaps to a value.
     knob: struct { what: union(enum) { tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false },
     stick: stick.Grip,
+    bars: bars.Grip,
     carry: struct { what: Carried, x: i32, y: i32, moved: bool = false },
     /// One end is plugged in. The other follows the mouse.
     cable: struct { end: Jack, x: i32, y: i32 },
@@ -856,6 +860,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .gauge => |id| gauge.again(s, id),
         .stick => |p| stick.down(ui, s, p, h.at, x, y, twice),
+        .bars => |p| bars.down(ui, s, p, x, y, twice),
         .pad => |p| if (s.patch.find(p.id)) |m| {
             m.chosen = @intCast(p.index);
             _ = m.poked.fetchOr(@as(u32, 1) << @intCast(p.index), .monotonic);
@@ -1158,6 +1163,7 @@ pub fn owns(ui: *Ui, s: *const Session, k: Hands.Knob) void {
 fn unhand(ui: *Ui, s: *Session) void {
     if (ui.inHand()) |k| if (ui.drag.knob.held) Hands.leave(s, k);
     if (ui.drag == .stick) stick.leave(s, &ui.drag.stick);
+    if (ui.drag == .bars) bars.leave(s, &ui.drag.bars);
 }
 /// Up and right both turn a knob clockwise.
 pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
@@ -1243,6 +1249,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         },
         .lab => Lab.move(ui, s, x, y),
         .stick => stick.move(ui, s, x, y),
+        .bars => bars.move(ui, s, x, y),
         .piano => notes.press(ui, s, y),
         .pin => pins.move(ui, s, x),
         .slip => |d| clip.slip(s, d.from - @as(i64, @intFromFloat(@as(f64, @floatFromInt(x - d.x)) * clip.framesPer(ui, s) * @as(f64, if (s.sound() != null and s.sound().?.reverse) -1 else 1)))),
@@ -1464,6 +1471,7 @@ fn moduleOf(action: Action) ?u32 {
         .knob => |k| k.id,
         .choice => |c| c.setting.id,
         .stick => |k| k.id,
+        .bars => |k| k.id,
         .jack => |j| j.id,
         else => null,
     };
@@ -2605,6 +2613,7 @@ test {
     _ = @import("ui/groups_tests.zig");
     _ = @import("ui/versions_tests.zig");
     _ = @import("ui/stick_tests.zig");
+    _ = @import("ui/bars_tests.zig");
     _ = @import("ui/gauge_tests.zig");
     _ = @import("ui/takes_tests.zig");
     _ = takes;
