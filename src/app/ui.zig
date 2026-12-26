@@ -30,6 +30,8 @@ pub const Streams = @import("ui/apart.zig");
 pub const Past = @import("ui/versions.zig");
 pub const Timeline = @import("ui/timeline.zig");
 pub const Map = @import("ui/map.zig");
+pub const Surfaces = @import("ui/surfaces.zig");
+pub const Maker = @import("ui/maker.zig");
 pub const Browser = @import("ui/browser.zig");
 pub const grid = @import("ui/grid.zig");
 pub const rack = @import("ui/rack.zig");
@@ -83,6 +85,8 @@ pub const Action = union(enum) {
     use: struct { port: Ports.Port, what: Midi.What },
     offset: Ports.Port,
     takeover: Remote.Takeover,
+    /// Which control surface a device is, and the workshop for them.
+    maker: Maker.Press,
     /// Map mode, and what is in its list.
     map,
     link: Remote.Target,
@@ -273,6 +277,7 @@ pub const Drag = union(enum) {
     pin: pins.Grip,
     timeline: Timeline.Grip,
     lab: Lab.Grip,
+    maker: Maker.Grip,
     piano,
 };
 /// Where something goes that is let go of.
@@ -335,7 +340,7 @@ reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
 pinned: ?pins.Chosen = null,
 focus: union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab, tracker } = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, search, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, code, field } = .none,
+typing: union(enum) { none, search, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, code, field, surface } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -389,6 +394,8 @@ lab: Lab = .{},
 /// The pasteboard of the system. Without it, text stays inside of Symbiosis.
 board: ?struct { put: *const fn ([]const u8) void, get: *const fn (std.mem.Allocator) ?[]u8 } = null,
 map: Map = .{},
+surfaces: Surfaces = .{},
+maker: Maker = .{},
 input: ?*Input = null,
 work: Track.Lister = .{},
 /// Device problems and what did not work.
@@ -414,6 +421,7 @@ const fastest = Session.fastest;
 const Shelf = union(enum) { none, clip: *Session.Copy, part: *Session.Timeline.Scrap };
 /// Before the session goes.
 pub fn deinit(ui: *Ui, s: *Session) void {
+    Surfaces.deinit(ui, s.engine.alloc);
     ui.shelve(s, .none);
     ui.timeline.deinit(s.engine.alloc);
     ui.lab.deinit(s.engine.alloc);
@@ -450,6 +458,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
     ui.stack = .{};
     ui.auto.forget();
     ui.map = .{};
+    ui.surfaces.reset();
     ui.exports.known = null;
     ui.past.deinit(ui.versions.alloc);
     ui.timeline.reset(s.engine.alloc);
@@ -799,6 +808,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
                 .scale => "A control and its knob on the screen reach the end of their ways together.",
             };
         },
+        .maker => |p| Maker.press(ui, s, p, x, y, twice),
         .map => ui.perform(s, .map),
         .link => |to| {
             Map.choose(ui, to);
@@ -1258,6 +1268,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             ui.leaf(s, x, y);
         },
         .lab => Lab.move(ui, s, x, y),
+        .maker => Maker.move(ui, s, x, y),
         .stick => stick.move(ui, s, x, y),
         .bars => bars.move(ui, s, x, y),
         .piano => notes.press(ui, s, y),
@@ -1777,6 +1788,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         }
         if (Map.hear(ui, s)) changed = true;
         if (Ports.tick(ui, m)) changed = true;
+        if (Maker.tick(ui, s, m)) changed = true;
         Map.tick(ui, s, m);
     }
     if (ui.input) |x| {
@@ -1928,7 +1940,9 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         switch (ui.tab) {
             .clip => if (ui.tracker.on) Tracker.wheel(ui, s, dx, dy) else if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
             .devices => devices.scroll(ui, s, if (@abs(dx) > @abs(dy)) dx else dy),
-            .midi => ui.ports.under += dy,
+            .midi => if (ui.maker.open) Maker.scroll(ui, x, dy) else {
+                ui.ports.under += dy;
+            },
             .bounce => ui.exports.under += dy,
             .versions => Past.scroll(ui, x, dy),
         }
@@ -1987,6 +2001,7 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         .version => if (ui.versions.chosen()) |e| ui.say(ui.versions.rename(e, ui.text)),
         .code => _ = Lab.flush(ui, s),
         .field => Lab.finish(ui, s),
+        .surface => Maker.finish(ui, s),
     }
 }
 /// A key while something is typed. The others wait.
@@ -2011,6 +2026,7 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
         };
         return ui.say(Browser.look(ui, s));
     }
+    if (ui.typing == .surface) return Maker.letter(ui, ch, text);
     if (ch == 0x7f) {
         var n = ui.text.len;
         while (n > 0) {
@@ -2053,6 +2069,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         },
         else => {},
     };
+    if (Maker.inSight(ui) and !ui.map.on and Maker.key(ui, s, ch)) return true;
     if (ui.focus == .takes and takes.key(ui, s, ch, mods.shift)) return true;
     if (ui.focus == .versions and Past.inSight(ui) and Past.key(ui, s, ch, mods.shift)) return true;
     if (ui.focus == .lab and Lab.key(ui, s, ch, mods)) return true;
@@ -2175,6 +2192,7 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     ui.status = "";
     // Undo, Copy and Paste are about the text, as long as it has the keys.
     if (ui.typing == .code and Lab.edits(ui, s, what)) return;
+    if (ui.typing == .surface and Maker.edits(ui, s, what)) return;
     ui.finish(s, true);
     ui.perform(s, what);
     ui.mark(s);
@@ -2517,7 +2535,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     switch (ui.tab) {
         .clip => clip.draw(ui, s),
         .devices => devices.draw(ui, s),
-        .midi => Ports.draw(ui),
+        .midi => if (ui.maker.open) Maker.draw(ui) else Ports.draw(ui),
         .bounce => Exports.draw(ui, s),
         .versions => Past.draw(ui, s),
     }
@@ -2570,7 +2588,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .apart = .show });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (Maker.inSight(ui)) Maker.hint(ui) else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         const st = &n.clip.settings;
         break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });
@@ -2639,6 +2657,8 @@ test {
     _ = @import("ui/takes_tests.zig");
     _ = takes;
     _ = Lab;
+    _ = Surfaces;
+    _ = Maker;
     _ = @import("ui/script.zig");
     _ = @import("ui/shapes.zig");
     _ = @import("ui/lab_tests.zig");

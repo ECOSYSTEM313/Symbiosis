@@ -44,6 +44,8 @@ moved: ?u64 = null,
 /// What the message before was, to tell the second half of a message from a
 /// control of its own.
 ear: struct { last: ?Call = null, key: ?Call = null, key_time: u64 = 0, number: ?Call = null } = .{},
+/// Puts together what comes in several messages.
+ears: [Midi.most][16]Remote.Ear = @splat(@splat(.{})),
 /// Whose lamps are lit by us.
 lights: u32 = 0,
 
@@ -188,6 +190,7 @@ pub fn nextWay(s: *const Session, l: *Link) void {
         .control => if (sort == .onoff) &.{ .toggle, .absolute } else &.{ .absolute, .toggle, .relative },
         .note => &.{ .toggle, .absolute },
         .program => &.{.toggle},
+        .fine, .nrpn, .rpn => if (sort == .onoff) &.{ .toggle, .absolute } else &.{ .absolute, .toggle },
         .bend, .pressure => &.{ .absolute, .toggle },
     };
     const now = std.mem.findScalar(Remote.Way, all, l.way) orelse all.len - 1;
@@ -215,7 +218,12 @@ pub fn hear(ui: *Ui, s: *Session) bool {
     var any = false;
     while (m.calls.pop()) |c| {
         any = true;
-        if (ui.map.on and ui.map.chosen != null) learn(ui, s, m, &c) else obey(ui, s, m, &c);
+        if (Ui.Maker.hear(ui, s, &c)) continue;
+        const learns = ui.map.on and ui.map.chosen != null;
+        // What the song says about a control comes before what its device does with it.
+        if (learns) learn(ui, s, m, &c) else if (!obey(ui, s, m, &c)) _ = Ui.Surfaces.hear(ui, s, m, &c);
+        const whole = ui.map.ears[c.port][c.channel].hear(&c) orelse continue;
+        if (learns) refine(ui, s, m, &whole) else _ = obey(ui, s, m, &whole);
     }
     return any;
 }
@@ -223,10 +231,45 @@ fn learn(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
     const to = ui.map.chosen.?;
     const sort = Remote.sortOf(s, to) orelse return;
     if (ui.map.passes(c)) return;
+    // The number of a parameter need not come again with every value.
+    if (c.kind == .control and (c.number == 6 or c.number == 38)) if (s.remote.find(to)) |l| if (l.from.kind.numbered() and l.from.channel == c.channel) return;
     const l = s.remote.join(s.engine.alloc, .{ .device = m.slots.getPtr(.in).items[c.port].name, .channel = c.channel, .kind = c.kind, .number = c.number }, to, sort) catch |e| return ui.say(e);
     l.sense(c);
+    l.before_time = c.time;
     ui.map.seek = true;
     ui.map.moved = Midi.now();
+}
+/// Several messages were one. The first of them may have been taken for a knob.
+fn refine(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
+    const to = ui.map.chosen.?;
+    const sort = Remote.sortOf(s, to) orelse return;
+    const device = &m.slots.getPtr(.in).items[c.port].name;
+    if (c.kind == .fine) {
+        const l = s.remote.find(to) orelse return;
+        const first = Remote.Source{ .device = device.*, .channel = c.channel, .kind = .control, .number = c.number };
+        // Its other half has to come at once, or this is a knob of its own.
+        const at = l.before_time orelse return;
+        if (!l.from.same(&first) or @as(f64, @floatFromInt(c.time -| at)) > 0.01 * Midi.second()) return;
+        l.from.kind = .fine;
+        if (l.way == .relative) l.way = .absolute;
+        return;
+    }
+    const from = Remote.Source{ .device = device.*, .channel = c.channel, .kind = c.kind, .number = c.number, .top = 127 };
+    // Whoever has asked for a parameter long ago may turn an ordinary knob now.
+    const asked = if (ui.map.ear.number) |x| @as(f64, @floatFromInt(c.time -| x.time)) < 0.05 * Midi.second() else false;
+    if (!asked and (s.remote.find(to) == null or !s.remote.find(to).?.from.same(&from))) return;
+    const l = s.remote.join(s.engine.alloc, from, to, sort) catch |e| return ui.say(e);
+    grow(l, c.value);
+    ui.map.seek = true;
+    ui.map.moved = Midi.now();
+}
+/// Nobody says how far a parameter goes. It is learned from the largest value.
+fn grow(l: *Link, value: u14) void {
+    if (value <= l.from.top) return;
+    // One that only sends its coarse half goes all the way.
+    l.from.top = for ([_]u14{ 127, 255, 1023, 4095 }) |x| {
+        if (value <= x and value & 127 != 0) break x;
+    } else 16383;
 }
 /// Whether a message is only part of another one, or the end of one.
 fn passes(x: *Map, c: *const Call) bool {
@@ -265,16 +308,23 @@ fn passes(x: *Map, c: *const Call) bool {
     // Something was let go of.
     return c.value == 0;
 }
-fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
+fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) bool {
+    var any = false;
     // Another version of the song has links of its own, so that comes last.
     var after: std.EnumMap(@FieldType(Target, "version"), ?bool) = .{};
     for (s.remote.links.items) |*l| {
         if (!fits(m, l, c)) continue;
+        any = true;
         const sort = Remote.sortOf(s, l.to) orelse continue;
         ui.map.moved = Midi.now();
-        const deed = Remote.read(l, c, sort, Remote.current(s, l.to), m.takeover);
+        var here = c.*;
+        if (c.kind.numbered()) {
+            grow(l, c.value);
+            here.value = @intCast((@as(u32, c.value) * 16383 + l.from.top / 2) / l.from.top);
+        }
+        const deed = Remote.read(l, &here, sort, Remote.current(s, l.to), m.takeover);
         // The control shows this by itself, or it has switched off its lamp.
-        l.lit = if (sort == .knob and l.way == .absolute and c.kind != .note) @intCast(c.value >> @as(u3, if (c.kind == .bend) 7 else 0)) else null;
+        l.lit = if (sort == .knob and l.way == .absolute and c.kind != .note) here.value else null;
         l.turned = c.time;
         if (l.to == .version) {
             switch (deed) {
@@ -295,6 +345,7 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
     }
     var it = after.iterator();
     while (it.next()) |x| if (x.value.*) |on| turn(ui, s, .{ .version = x.key }, on) else press(ui, s, .{ .version = x.key }, c);
+    return any;
 }
 fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
     switch (to) {
@@ -362,16 +413,18 @@ fn turn(ui: *Ui, s: *Session, to: Target, want: bool) void {
 /// Called again and again: tells the MIDI thread which messages belong here, and
 /// lights the lamps of the devices.
 pub fn tick(ui: *Ui, s: *Session, m: *Midi) void {
-    m.learning.store(ui.map.on and ui.map.chosen != null, .monotonic);
+    m.learning.store(ui.map.on and ui.map.chosen != null or Ui.Maker.listens(ui), .monotonic);
     var taken: [Midi.most][16][Remote.words]u64 = @splat(@splat(@splat(0)));
     for (s.remote.links.items) |*l| {
-        const k = (Call{ .kind = l.from.kind, .number = l.from.number, .value = 0 }).key();
+        var room: [6]usize = undefined;
+        const parts = Remote.claims(&l.from, &room);
         const own = m.find(.in, &l.from.device);
         for (m.slots.getPtr(.in).slice(), 0..) |*x, port| {
             if (x.endpoint == 0 or !x.use.remote or own != null and own.? != port) continue;
-            taken[port][l.from.channel][k / 64] |= @as(u64, 1) << @intCast(k % 64);
+            for (parts) |k| taken[port][l.from.channel][k / 64] |= @as(u64, 1) << @intCast(k % 64);
         }
     }
+    Ui.Surfaces.tick(ui, s, m, &taken);
     for (&taken, &m.taken) |*from, *to| for (from, to) |*a, *b| for (a, b) |v, *x| if (x.load(.monotonic) != v) x.store(v, .monotonic);
     shine(ui, s, m);
     const rests = if (ui.map.moved) |t| @as(f64, @floatFromInt(Midi.now() -| t)) > 0.5 * Midi.second() else false;
@@ -394,10 +447,14 @@ fn shine(ui: *Ui, s: *Session, m: *Midi) void {
         const out = m.find(.out, &l.from.device) orelse continue;
         // Nothing pulls at a fader that somebody holds.
         if (l.lit != null and @as(f64, @floatFromInt(Midi.now() -| l.turned)) < 0.4 * Midi.second()) continue;
-        const v = Remote.lamp(s, l, ui.beats);
+        const v = Remote.level(s, l, ui.beats);
         if (l.lit == v) continue;
+        var parts: [4][3]u8 = undefined;
+        const all = Remote.messages(&l.from, v, &parts);
         // What does not fit into the queue comes the next time.
-        if (m.light(out, Remote.message(&l.from, v))) l.lit = v;
+        if (m.lights.free() < all.len) continue;
+        for (all) |x| _ = m.light(out, x);
+        l.lit = v;
     }
 }
 

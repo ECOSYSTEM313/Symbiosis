@@ -17,7 +17,29 @@ const clip = @import("ui/clip.zig");
 const style = @import("ui/style.zig");
 const Remote = @This();
 
-pub const Kind = enum { note, control, program, bend, pressure };
+/// The last three are put together from several messages: a knob that speaks in two
+/// halves, and what synths call their parameters, free ones or those that all of them
+/// share.
+pub const Kind = enum {
+    note,
+    control,
+    program,
+    bend,
+    pressure,
+    fine,
+    nrpn,
+    rpn,
+    /// Whether it has more than 128 steps.
+    pub fn wide(k: Kind) bool {
+        return switch (k) {
+            .bend, .fine, .nrpn, .rpn => true,
+            else => false,
+        };
+    }
+    pub fn numbered(k: Kind) bool {
+        return k == .nrpn or k == .rpn;
+    }
+};
 /// One bit for everything on a channel that can be mapped.
 pub const words = (3 * 128 + 2 + 63) / 64;
 /// A message that belongs to the mapping. Releases have the value zero.
@@ -26,7 +48,7 @@ pub const Call = struct {
     port: u8 = 0,
     channel: u4 = 0,
     kind: Kind,
-    number: u7 = 0,
+    number: u14 = 0,
     value: u14,
 
     pub fn from(port: u8, time: u64, x: [3]u8) ?Call {
@@ -56,15 +78,17 @@ pub const Call = struct {
                 c.value = @as(u14, b) << 7 | a;
                 c.number = 0;
             },
+            .fine, .nrpn, .rpn => unreachable,
         }
         return c;
     }
+    /// Only for what is a message of its own.
     pub fn key(c: *const Call) usize {
-        return bit(c.kind, c.number);
+        return bit(c.kind, @intCast(c.number));
     }
     /// How far it is turned or pressed, from 0 to 1.
     pub fn share(c: *const Call) f32 {
-        return @as(f32, @floatFromInt(c.value)) / @as(f32, if (c.kind == .bend) 16383 else 127);
+        return @as(f32, @floatFromInt(c.value)) / @as(f32, if (c.kind.wide()) 16383 else 127);
     }
 };
 fn bit(kind: Kind, number: u7) usize {
@@ -72,8 +96,96 @@ fn bit(kind: Kind, number: u7) usize {
         .note, .control, .program => @as(usize, @backingInt(kind)) * 128 + number,
         .bend => 384,
         .pressure => 385,
+        .fine, .nrpn, .rpn => unreachable,
     };
 }
+/// The messages that a control is made of, by the bits of `Midi.taken`.
+pub fn claims(x: *const Source, buf: *[6]usize) []const usize {
+    const numbers: []const u7 = switch (x.kind) {
+        .fine => &.{ @intCast(x.number & 31), @intCast(x.number & 31 | 32) },
+        .nrpn => &.{ 98, 99, 6, 38, 96, 97 },
+        .rpn => &.{ 100, 101, 6, 38, 96, 97 },
+        else => {
+            buf[0] = bit(x.kind, @intCast(x.number & 127));
+            return buf[0..1];
+        },
+    };
+    for (numbers, buf[0..numbers.len]) |n, *b| b.* = bit(.control, n);
+    return buf[0..numbers.len];
+}
+/// Puts together what comes in several messages, on one channel of one device.
+pub const Ear = struct {
+    /// The coarse halves of the first 32 controls.
+    half: [32]u7 = @splat(0),
+    /// Which parameter is meant, if one is, and where it was last.
+    parts: [2]u7 = .{ 127, 127 },
+    shared: bool = false,
+    value: u14 = 0,
+    /// This device sends the fine half as well, so the coarse one alone means nothing yet.
+    both: bool = false,
+    /// A coarse half has come, and the fine one has not.
+    waits: bool = false,
+
+    /// What this message completes, if it does.
+    pub fn hear(e: *Ear, c: *const Call) ?Call {
+        if (c.kind != .control) return null;
+        const v: u7 = @intCast(c.value);
+        switch (c.number) {
+            98...101 => {
+                const late = e.finishes(c);
+                const before = .{ e.parts, e.shared };
+                e.shared = c.number >= 100;
+                e.parts[if (c.number & 1 == 1) 0 else 1] = v;
+                if (!std.meta.eql(before, .{ e.parts, e.shared })) e.value = 0;
+                return late;
+            },
+            6 => {
+                const late = e.finishes(c);
+                e.value = @as(u14, v) << 7 | (e.value & 127);
+                if (e.both) {
+                    e.waits = true;
+                    return late;
+                }
+                e.value &= ~@as(u14, 127);
+                return e.parameter(c);
+            },
+            38 => {
+                // Without a parameter this is the finer half of knob 6.
+                if (e.parts[0] == 127 and e.parts[1] == 127) return .{ .time = c.time, .port = c.port, .channel = c.channel, .kind = .fine, .number = 6, .value = e.value & ~@as(u14, 127) | v };
+                e.both = true;
+                e.waits = false;
+                e.value = e.value & ~@as(u14, 127) | v;
+                return e.parameter(c);
+            },
+            96, 97 => {
+                if (c.number == 96) e.value +|= 1 else e.value -|= 1;
+                return e.parameter(c);
+            },
+            0...5, 7...31 => {
+                e.half[@intCast(c.number)] = v;
+                return null;
+            },
+            32...37, 39...63 => {
+                const n: u5 = @intCast(c.number - 32);
+                return .{ .time = c.time, .port = c.port, .channel = c.channel, .kind = .fine, .number = n, .value = @as(u14, e.half[n]) << 7 | v };
+            },
+            else => return null,
+        }
+    }
+    /// If the fine half never came, the coarse one was all of it.
+    fn finishes(e: *Ear, c: *const Call) ?Call {
+        if (!e.waits) return null;
+        e.waits = false;
+        e.both = false;
+        e.value &= ~@as(u14, 127);
+        return e.parameter(c);
+    }
+    fn parameter(e: *const Ear, c: *const Call) ?Call {
+        // Both at their end: nothing is meant any more.
+        if (e.parts[0] == 127 and e.parts[1] == 127) return null;
+        return .{ .time = c.time, .port = c.port, .channel = c.channel, .kind = if (e.shared) .rpn else .nrpn, .number = @as(u14, e.parts[0]) << 7 | e.parts[1], .value = e.value };
+    }
+};
 
 /// What is turned or pressed.
 pub const Source = struct {
@@ -81,7 +193,9 @@ pub const Source = struct {
     device: Label = .{},
     channel: u4 = 0,
     kind: Kind = .control,
-    number: u7 = 0,
+    number: u14 = 0,
+    /// The largest value of a parameter, for not all of them use all the way.
+    top: u14 = 16383,
     pub fn same(a: *const Source, b: *const Source) bool {
         return a.channel == b.channel and a.kind == b.kind and a.number == b.number and std.mem.eql(u8, a.device.text(), b.device.text());
     }
@@ -90,6 +204,9 @@ pub const Source = struct {
         const names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
         return switch (x.kind) {
             .note => std.fmt.bufPrint(buf, "{s}{d}", .{ names[x.number % 12], @as(i32, x.number / 12) - 1 }),
+            .fine => std.fmt.bufPrint(buf, "CC{d}+", .{x.number}),
+            .nrpn => std.fmt.bufPrint(buf, "NR{d}", .{x.number}),
+            .rpn => std.fmt.bufPrint(buf, "RP{d}", .{x.number}),
             .control => std.fmt.bufPrint(buf, "CC{d}", .{x.number}),
             .program => std.fmt.bufPrint(buf, "PC{d}", .{@as(u32, x.number) + 1}),
             .bend => std.fmt.bufPrint(buf, "Bend", .{}),
@@ -148,7 +265,7 @@ pub const Way = enum { absolute, toggle, relative };
 pub const Takeover = enum { jump, pickup, scale };
 /// How endless knobs say how far they were turned back: as 127, 126, or as 63,
 /// 62, or as 65, 66.
-const Code = enum { unknown, two, offset, sign };
+pub const Code = enum { unknown, two, offset, sign };
 pub const Link = struct {
     from: Source,
     to: Target,
@@ -172,8 +289,9 @@ pub const Link = struct {
     /// How often the same small number came twice, and which one it was.
     again: u8 = 0,
     before: ?u14 = null,
+    before_time: ?u64 = null,
     /// What the lamp shows, if it is known, and when the control was moved last.
-    lit: ?u7 = null,
+    lit: ?u14 = null,
     turned: u64 = 0,
 
     pub fn same(a: *const Link, b: *const Link) bool {
@@ -182,6 +300,13 @@ pub const Link = struct {
     /// The same link, but nothing is known of where its control is.
     pub fn fresh(l: *const Link) Link {
         return .{ .from = l.from, .to = l.to, .low = l.low, .high = l.high, .way = l.way, .code = l.code, .sure = l.sure, .small = l.small };
+    }
+    /// How far a new one goes.
+    pub fn bound(l: *Link) void {
+        // So that each step of a knob is one beat in a minute.
+        if (l.to != .tempo) return;
+        l.low = tempoShare(60);
+        l.high = tempoShare(187);
     }
     /// An endless knob says 1, 1, 1, but no other knob says anything twice.
     pub fn sense(l: *Link, c: *const Call) void {
@@ -195,7 +320,7 @@ pub const Link = struct {
         if (l.again > 1) l.way = .relative;
     }
     /// Steps of an endless knob. It cannot always be told at first how it speaks.
-    fn steps(l: *Link, value: u14) i32 {
+    pub fn steps(l: *Link, value: u14) i32 {
         const v: i32 = value;
         switch (v) {
             1...32 => {
@@ -308,11 +433,7 @@ pub fn join(r: *Remote, alloc: std.mem.Allocator, from: Source, to: Target, sort
     if (r.links.items.len == most) return error.TooManyLinks;
     try r.links.append(alloc, .{ .from = from, .to = to, .way = wayFor(from.kind, sort) });
     const l = &r.links.items[r.links.items.len - 1];
-    // So that each step of a knob is one beat in a minute.
-    if (to == .tempo) {
-        l.low = tempoShare(60);
-        l.high = tempoShare(187);
-    }
+    l.bound();
     return l;
 }
 fn wayFor(kind: Kind, sort: Sort) Way {
@@ -320,6 +441,7 @@ fn wayFor(kind: Kind, sort: Sort) Way {
         .note, .program => .toggle,
         .control => if (sort == .onoff) .toggle else .absolute,
         .bend, .pressure => .absolute,
+        .fine, .nrpn, .rpn => if (sort == .onoff) .toggle else .absolute,
     };
 }
 /// A module got another number.
@@ -565,15 +687,41 @@ pub fn lamp(s: *const Session, l: *const Link, beat: f64) u7 {
         },
     }
 }
-/// The message that lights it.
-pub fn message(x: *const Source, v: u7) [3]u8 {
-    return switch (x.kind) {
-        .note => .{ 0x90 | @as(u8, x.channel), x.number, v },
-        .control => .{ 0xb0 | @as(u8, x.channel), x.number, v },
-        .program => .{ 0xc0 | @as(u8, x.channel), x.number, 0 },
-        .pressure => .{ 0xd0 | @as(u8, x.channel), v, 0 },
-        .bend => .{ 0xe0 | @as(u8, x.channel), v, v },
-    };
+/// The same in as many steps as the control has, so that a motor finds its place.
+pub fn level(s: *const Session, l: *const Link, beat: f64) u14 {
+    if (!l.from.kind.wide()) return lamp(s, l, beat);
+    if (sortOf(s, l.to) == .knob) {
+        const width = l.high - l.low;
+        if (@abs(width) < 0.001) return 0;
+        return @intFromFloat(@round(std.math.clamp((current(s, l.to) - l.low) / width, 0, 1) * 16383));
+    }
+    const v: u14 = lamp(s, l, beat);
+    return v << 7 | v;
+}
+/// The messages that light it.
+pub fn messages(x: *const Source, v: u14, out: *[4][3]u8) []const [3]u8 {
+    const channel: u8 = x.channel;
+    const a: u8 = @intCast(x.number & 127);
+    const high: u8 = @intCast(v >> 7);
+    const low: u8 = @intCast(v & 127);
+    switch (x.kind) {
+        .note => out[0] = .{ 0x90 | channel, a, low },
+        .control => out[0] = .{ 0xb0 | channel, a, low },
+        .program => out[0] = .{ 0xc0 | channel, a, 0 },
+        .pressure => out[0] = .{ 0xd0 | channel, low, 0 },
+        .bend => out[0] = .{ 0xe0 | channel, low, high },
+        .fine => {
+            out[0..2].* = .{ .{ 0xb0 | channel, a & 31, high }, .{ 0xb0 | channel, a & 31 | 32, low } };
+            return out[0..2];
+        },
+        .nrpn, .rpn => {
+            const y: u32 = (@as(u32, v) * x.top + 8191) / 16383;
+            const first: u8 = if (x.kind == .nrpn) 99 else 101;
+            out.* = .{ .{ 0xb0 | channel, first, @intCast(x.number >> 7) }, .{ 0xb0 | channel, first - 1, a }, .{ 0xb0 | channel, 6, @intCast(y >> 7) }, .{ 0xb0 | channel, 38, @intCast(y & 127) } };
+            return out;
+        },
+    }
+    return out[0..1];
 }
 
 const expect = std.testing.expect;
@@ -591,11 +739,62 @@ test "messages become calls" {
     try equal(null, Call.from(0, 0, .{ 0xb0, 123, 0 }));
     try equal(null, Call.from(0, 0, .{ 0xa0, 60, 10 }));
     var used = std.StaticBitSet(words * 64).empty;
-    for (std.enums.values(Kind)) |k| for (0..if (k == .bend or k == .pressure) 1 else 128) |n| {
+    for ([_]Kind{ .note, .control, .program, .bend, .pressure }) |k| for (0..if (k == .bend or k == .pressure) 1 else 128) |n| {
         const b = bit(k, @intCast(n));
         try expect(!used.isSet(b));
         used.set(b);
     };
+}
+test "halves and numbers are put together, whoever sends them and in whatever way" {
+    var e = Ear{};
+    const say = struct {
+        fn f(x: *Ear, number: u7, value: u7) ?Call {
+            return x.hear(&.{ .kind = .control, .channel = 2, .number = number, .value = value });
+        }
+    }.f;
+    // A knob in two halves. Later only the finer one comes.
+    try equal(null, say(&e, 20, 64));
+    try equal(Call{ .kind = .fine, .channel = 2, .number = 20, .value = 64 << 7 | 5 }, say(&e, 52, 5).?);
+    try equal(64 << 7 | 6, say(&e, 52, 6).?.value);
+    // Without a number, 6 and 38 are such a knob as well.
+    try equal(null, say(&e, 6, 1));
+    try equal(Call{ .kind = .fine, .channel = 2, .number = 6, .value = 1 << 7 | 9 }, say(&e, 38, 9).?);
+    // A parameter with a coarse value only.
+    try equal(null, say(&e, 99, 1));
+    try equal(null, say(&e, 98, 8));
+    try equal(Call{ .kind = .nrpn, .channel = 2, .number = 136, .value = 40 << 7 }, say(&e, 6, 40).?);
+    // One with both. From the second time on nothing jumps in between.
+    for (0..3) |i| {
+        const coarse = say(&e, 6, 41);
+        if (i > 0) try equal(null, coarse);
+        try equal(41 << 7 | 3, say(&e, 38, 3).?.value);
+    }
+    try equal(41 << 7 | 4, say(&e, 96, 0).?.value);
+    try equal(41 << 7 | 3, say(&e, 97, 0).?.value);
+    // Another parameter of the same device does not jump either.
+    _ = say(&e, 98, 9);
+    try equal(null, say(&e, 6, 0));
+    try equal(Call{ .kind = .nrpn, .channel = 2, .number = 137, .value = 77 }, say(&e, 38, 77).?);
+    // If the fine half does not come after all, the next message tells.
+    try equal(null, say(&e, 6, 5));
+    try equal(Call{ .kind = .nrpn, .channel = 2, .number = 137, .value = 5 << 7 }, say(&e, 101, 0).?);
+    // The shared ones are others with the same number, and nothing is known of them.
+    _ = say(&e, 100, 0);
+    try equal(Call{ .kind = .rpn, .channel = 2, .number = 0, .value = 12 << 7 }, say(&e, 6, 12).?);
+    _ = say(&e, 101, 127);
+    _ = say(&e, 100, 127);
+    try equal(null, say(&e, 6, 12));
+    // What is sent comes back as the same.
+    var out: [4][3]u8 = undefined;
+    for ([_]Source{ .{ .kind = .fine, .number = 9, .channel = 4 }, .{ .kind = .nrpn, .number = 1000, .channel = 4 }, .{ .kind = .rpn, .number = 1, .channel = 4 } }) |x| {
+        var ear = Ear{};
+        for ([_]u14{ 0, 1, 127, 128, 9000, 16383 }) |v| {
+            var got: ?Call = null;
+            for (messages(&x, v, &out)) |m| got = ear.hear(&Call.from(0, 0, m).?) orelse got;
+            try equal(Call{ .kind = x.kind, .number = x.number, .channel = 4, .value = v }, got.?);
+        }
+    }
+    try equal([3]u8{ 0xb4, 38, 127 }, messages(&.{ .kind = .nrpn, .channel = 4, .top = 127 }, 16383, &out)[3]);
 }
 test "buttons, switches and knobs understand the same control in their own way" {
     var l = Link{ .from = .{}, .to = .play, .way = .toggle };

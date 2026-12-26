@@ -165,6 +165,24 @@ fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y
     // Its name asks for another parameter.
     if (own != null and m.state.plugin.core != null) ui.hit(x, y, unit, 14, .{ .learn = what });
 }
+/// What a knob is called, or null if there is nothing to turn.
+pub fn nameOf(m: *const Module, index: usize) ?[]const u8 {
+    const p = &m.about.params[index];
+    if (p.hidden) return null;
+    if (m.kind == .plugin and index >= Plugin.first_knob) return m.state.plugin.knobName(index - Plugin.first_knob);
+    if (m.state == .protein) return m.state.protein.knobName(index);
+    if (m.kind == .drums) return if (std.mem.findScalar(u8, p.name, ' ')) |i| p.name[0..i] else p.name;
+    return p.name;
+}
+/// Where it is, as its knob says it.
+pub fn valueOf(m: *const Module, index: usize, buf: *[16]u8) []const u8 {
+    const p = &m.about.params[index];
+    const v = m.nearest(index);
+    if (p.labels) |labels| return labels[@intCast(v)];
+    if (m.kind == .plugin and index >= Plugin.first_knob) return actual(m.state.plugin, index - Plugin.first_knob, v, buf);
+    if (m.state == .protein) return m.state.protein.shown(index, v, buf);
+    return shown(p, v, buf);
+}
 /// A name with a knob below. The caller says what it does.
 pub fn knob(ui: *Ui, x: i32, y: i32, name: []const u8, ink: u32, from: f32, value: f32, color: u32) void {
     ui.screen.center(.small, x, y + 7, ink, name, 0);

@@ -135,7 +135,7 @@ pub const File = struct {
     pub const Lane = struct { module: u32, pad: ?u32 = null, setting: []const u8, corners: Corners };
     /// A control of a MIDI device, and what it turns. What stands on a pad goes by
     /// its rack, and `index` is a scene, a lane or the number of a take.
-    pub const Control = struct { device: []const u8 = "", kind: []const u8, channel: u32, number: u32 = 0, to: []const u8, module: u32 = 0, pad: ?u32 = null, setting: []const u8 = "", index: u32 = 0, low: f32 = 0, high: f32 = 1, way: []const u8 = "absolute" };
+    pub const Control = struct { device: []const u8 = "", kind: []const u8, channel: u32, number: u32 = 0, top: u32 = 0, to: []const u8, module: u32 = 0, pad: ?u32 = null, setting: []const u8 = "", index: u32 = 0, low: f32 = 0, high: f32 = 1, way: []const u8 = "absolute" };
     /// The takes of a clip, how all of them are played, and where each section begins
     /// that one of them has: a tick and the number of the take, or 0 for silence.
     /// Before there were takes, a clip was a part of a single file.
@@ -493,7 +493,7 @@ fn knobAt(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
     return null;
 }
 fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?File.Control {
-    var x = File.Control{ .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
+    var x = File.Control{ .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .top = if (l.from.kind.numbered()) l.from.top else 0, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
     const id = switch (l.to) {
         .setting => |t| t.id,
         .clip => |t| t.id,
@@ -518,7 +518,9 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
 }
 /// Null for what this version does not know, or what is not there.
 fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), x: *const File.Control) ?Remote.Link {
-    const from = Remote.Source{ .device = .from(x.device), .channel = std.math.cast(u4, x.channel -% 1) orelse return null, .kind = std.meta.stringToEnum(Remote.Kind, x.kind) orelse return null, .number = std.math.cast(u7, x.number) orelse return null };
+    var from = Remote.Source{ .device = .from(x.device), .channel = std.math.cast(u4, x.channel -% 1) orelse return null, .kind = std.meta.stringToEnum(Remote.Kind, x.kind) orelse return null, .number = std.math.cast(u14, x.number) orelse return null };
+    if (from.number > @as(u14, if (from.kind.numbered()) 16383 else if (from.kind == .fine) 31 else 127)) return null;
+    if (from.kind.numbered() and x.top > 0) from.top = std.math.cast(u14, x.top) orelse return null;
     const rack = ids.get(x.module);
     const m = if (x.pad) |p| s.patch.onPad((rack orelse return null).id, std.math.cast(u8, p) orelse return null) else rack;
     const id = if (m) |y| y.id else 0;

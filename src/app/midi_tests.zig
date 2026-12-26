@@ -428,3 +428,107 @@ test "two programs play and lead each other through their ports" {
     const later: f64 = 0.02 * Midi.second();
     for ([_]u64{ heard.items[0].time, pulses.items[0].time, pulses.items[1].time, heard.items[1].time, pulses.items[2].time }, 0..) |t, i| try std.testing.expectApproxEqAbs(@as(f64, @floatFromInt(at + 1000 * i)) + later, @as(f64, @floatFromInt(t)), 2);
 }
+test "long data arrives whole, over several packets and with a clock in it" {
+    const d = try Desk.init();
+    defer d.deinit();
+    const m = d.m;
+    var room: [Midi.longest]u8 = undefined;
+    d.say(1, &.{ 0x90, 60, 100, 0xf0, 0x7e, 1 });
+    // Another device goes its own way in the meantime.
+    d.say(2, &.{ 0xf0, 9, 0xf7 });
+    d.say(1, &.{ 2, 0xf8, 3 });
+    d.say(1, &.{ 0xf7, 0x80, 60, 0 });
+    for ([_]u8{ 2, 1 }, [_][]const u8{ &.{ 0xf0, 9, 0xf7 }, &.{ 0xf0, 0x7e, 1, 2, 3, 0xf7 } }) |port, want| {
+        const h = m.heard.pop().?;
+        try equal(port, h.port);
+        try std.testing.expectEqualSlices(u8, want, m.fetch(&h, &room));
+    }
+    try d.on(1, 0, 60, 100);
+    try d.off(1, 0, 60);
+    try equal(1, m.ticks.load(.monotonic));
+    // One that breaks off is forgotten, and what broke it off counts.
+    d.say(1, &.{ 0xf0, 1, 2, 0x90, 61, 5, 7, 8, 0xf7 });
+    try d.on(1, 0, 61, 5);
+    try equal(null, m.heard.pop());
+    // Too much is as good as nothing, and the next one is whole again.
+    d.say(1, &.{0xf0});
+    for (0..Midi.longest / 64) |_| d.say(1, &@as([64]u8, @splat(5)));
+    d.say(1, &.{0xf7});
+    d.say(1, &.{ 0xf0, 4, 5, 6, 0xf7 });
+    const h = m.heard.pop().?;
+    try std.testing.expectEqualSlices(u8, &.{ 0xf0, 4 }, m.fetch(&h, room[0..2]));
+    try equal(null, m.heard.pop());
+    try d.nothing();
+    // Everything else is only told if somebody wants to see it.
+    m.watched.store(2, .monotonic);
+    d.say(1, &.{ 0x90, 60, 1 });
+    d.say(2, &.{ 0xb0, 7, 1, 0xf8 });
+    try equal([3]u8{ 0xb0, 7, 1 }, m.heard.pop().?.message);
+    try equal(null, m.heard.pop());
+}
+test "messages to a device keep their order, whether they are short or long" {
+    const d = try Desk.init();
+    defer d.deinit();
+    const m = d.m;
+    const long: [1000]u8 = @splat(1);
+    try expect(m.send(1, &.{ 0xf0, 1, 2, 0xf7 }, true) and m.light(1, .{ 0x90, 1, 2 }) and m.send(1, &.{ 0xc0, 5 }, false) and m.send(1, &.{}, false));
+    var want = [_]Midi.Light{ .{ .port = 1, .long = 4, .firm = true }, .{ .port = 1, .message = .{ 0x90, 1, 2 } }, .{ .port = 1, .message = .{ 0xc0, 5, 0 } } };
+    for (&want) |*x| try equal(x.*, m.lights.pop().?);
+    try equal(null, m.lights.pop());
+    var four: [4]u8 = undefined;
+    m.letters.pop(&four);
+    try equal([4]u8{ 0xf0, 1, 2, 0xf7 }, four);
+    // What finds no room says so, and leaves nothing behind.
+    var n: usize = 0;
+    while (m.send(1, &long, false)) n += 1;
+    try equal((1 << 17) / 1000, n);
+    while (m.lights.pop()) |l| m.letters.skip(l.long);
+    n = 0;
+    while (m.send(1, &.{ 1, 2, 3, 4 }, false)) n += 1;
+    try equal(1024, n);
+}
+test "pads can be keys, and two of them the same one" {
+    const d = try Desk.init();
+    defer d.deinit();
+    const m = d.m;
+    const pad = struct {
+        fn f(x: *Midi, number: u7, to: ?u7, channel: u4) void {
+            x.pads[2][5][number].store(if (to) |p| @bitCast(Midi.Pad{ .pitch = p, .channel = channel, .on = true }) else 0, .monotonic);
+        }
+    }.f;
+    pad(m, 11, 60, 0);
+    pad(m, 12, 60, 0);
+    pad(m, 13, 40, 9);
+    // This also works for a device whose keys play nothing by themselves.
+    m.flip(.in, 2, .notes);
+    d.say(2, &.{ 0x95, 11, 90, 0x95, 14, 1, 0x95, 13, 70, 0xa5, 11, 127 });
+    try d.on(2, 0, 60, 90);
+    try d.on(2, 9, 40, 70);
+    const pressed = d.engine.inbox.pop().?;
+    try each(.{ 60, midi.pressure }, .{ pressed.move.?.pitch.?, pressed.move.?.number });
+    // The second pad strikes it anew, and it ends with the last one.
+    d.say(2, &.{ 0x95, 12, 50 });
+    try d.off(2, 0, 60);
+    try d.on(2, 0, 60, 50);
+    d.say(2, &.{ 0x85, 11, 0 });
+    try d.nothing();
+    // It is another key by now, but what it began has to end.
+    pad(m, 12, 72, 0);
+    pad(m, 13, null, 0);
+    d.say(2, &.{ 0x95, 12, 0, 0x85, 13, 0 });
+    try d.off(2, 0, 60);
+    try d.off(2, 9, 40);
+    try d.nothing();
+    d.say(2, &.{ 0x95, 12, 5, 0x95, 13, 5 });
+    try d.on(2, 0, 72, 5);
+    try d.nothing();
+    // The device is gone, and so is what it holds.
+    // The pressure goes back first.
+    m.settle(.in, &.{found(10, 1, "Keys")});
+    var ends: usize = 0;
+    while (d.engine.inbox.pop()) |p| if (p.move) |x| try equal(0, x.value) else {
+        try expect(!p.on and p.pitch == 72 and p.channel == 0);
+        ends += 1;
+    };
+    try equal(1, ends);
+}

@@ -61,7 +61,8 @@ pub const Desk = struct {
     fn press(d: Desk, to: Target) !void {
         if (d.t.s.remote.find(to) == null) _ = try d.link(to, .{ 0x95, @intCast(d.t.s.remote.links.items.len) }, null);
         const l = d.t.s.remote.find(to).?;
-        d.say(knobs, &.{ 0x95, l.from.number, 100, 0x85, l.from.number, 0 });
+        const key: u8 = @intCast(l.from.number);
+        d.say(knobs, &.{ 0x95, key, 100, 0x85, key, 0 });
     }
 };
 
@@ -215,11 +216,17 @@ test "half a message, a release and a held key are not learned" {
         }
     }.f;
     // The number of a knob, and then where it is.
-    try equal(null, at(d, &time, second, &.{ 0xb0, 99, 1, 0xb0, 98, 5, 0xb0, 6, 64, 0xb0, 38, 3 }));
+    const by_number = at(d, &time, second, &.{ 0xb0, 99, 1, 0xb0, 98, 5, 0xb0, 6, 64, 0xb0, 38, 3 }).?;
+    try equal(Remote.Kind.nrpn, by_number.kind);
+    try equal(133, by_number.number);
+    try equal(16383, by_number.top);
     // Something that was pressed before is let go.
+    s.remote.remove(.tempo);
     try equal(null, at(d, &time, second, &.{ 0x80, 60, 0, 0xb0, 20, 0 }));
     // Both halves of a fine knob, and later the second one alone.
-    try equal(1, at(d, &time, second, &.{ 0xb0, 1, 64, 0xb0, 33, 12 }).?.number);
+    const halves = at(d, &time, second, &.{ 0xb0, 1, 64, 0xb0, 33, 12 }).?;
+    try equal(Remote.Kind.fine, halves.kind);
+    try equal(1, halves.number);
     try equal(33, at(d, &time, second, &.{ 0xb0, 33, 12 }).?.number);
     try equal(6, at(d, &time, second, &.{ 0xb0, 6, 12 }).?.number);
     // A key is pressed down while it is held.
@@ -303,7 +310,7 @@ test "every command can be given from a device" {
     e.playing.store(false, .monotonic);
     const l = try d.link(.tap, .{ 0x95, 90 }, null);
     const time = Midi.now();
-    for (0..2) |k| d.m.parse(Desk.knobs, time + k * @as(u64, @intFromFloat(Midi.second() / 2)), &.{ 0x95, l.from.number, 9, 0x85, l.from.number, 0 });
+    for (0..2) |k| d.m.parse(Desk.knobs, time + k * @as(u64, @intFromFloat(Midi.second() / 2)), &.{ 0x95, @as(u8, @intCast(l.from.number)), 9, 0x85, @as(u8, @intCast(l.from.number)), 0 });
     d.tick();
     try equal(120, e.tempo.load(.monotonic));
     // Each step of a knob is a beat in a minute.

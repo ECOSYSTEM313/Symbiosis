@@ -9,7 +9,9 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
 - **MIDI tracks** with a built-in sequencer, a piano roll, eleven MIDI effects and instruments.
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
+- **Grids and mixers**: 31 control surfaces from Launchpad to Mackie Control that work when you plug them in, and a workshop to build your own
 - **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
+- **An Xbox controller** writes and changes the notes of a clip, and goes through its loop bar by bar
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which takes a sound apart into its voice. Stem Separation for Remixing. 
@@ -74,6 +76,7 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **M** or **⌘K** | Play notes on the computer's keys, from **A** to **;**. **Z** and **X** change the octave, **C** and **V** how hard they are hit |
 | **⌘Z**, **⇧⌘Z** | Undo and redo |
 | **A** or **⌘4** | The automation of the open clip. There, **1** to **4** choose a tool, **[ ]** another knob, **{ }** another device and **T** the mode. The arrows go along the lane and set corners, with **Shift** in larger steps |
+| **,** **.** or **Page Up**, **Page Down** | The [segment](#segments-of-the-loop) before and the next one. **⌘[** and **⌘]** do the same |
 | **⇧⌘A** | All knobs go back to their clips |
 | **⇧R** or **⇧⌘E** | Record more [takes](#takes) of the open audio clip |
 | **T** on an audio clip | Its takes. The arrows choose a take and a section, **U** puts the one into the other, **1** to **9** do that by number, and **0** makes the section silent. **S** splits, **J** joins, **L** listens, **X** mutes and **F** keeps. **Shift** and an arrow move the beginning of the section. **T** or **Esc** goes back to the grid |
@@ -185,6 +188,40 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 **NOTES** opens the piano roll. Double-click to write or delete a note, drag to move it, drag its end to change its length, and drag its line at the bottom for its velocity. Drag a frame or hold **Shift** to mark several. The arrows move marked notes, with **Shift** by octaves. On the drum lane, the keys show what is on the pads.
 
 **← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve. **AUTOMATE** shows the same curves with more room and more tools.
+
+### Segments of the loop
+
+A clip that is longer than a bar has a row of segments above its ruler, each with a small picture of its notes. Click one, and it fills the whole width.
+
+![The second bar of four in the piano roll. The yellow frame is the cursor of the controller](src/app/assets/segments.png)
+
+- **←** and **→** beside the row go to the segment before and to the next one, and so does the wheel over the row. The keys are **,** and **.**, or **Page Up** and **Page Down**.
+- **ALL** shows the whole clip again. Zooming with the mouse also leaves the segment.
+- **1 BAR** chooses how long a segment is: 1, 2, 4 or 8 bars. There are at most 16 of them, so those of a very long clip are longer.
+- With **FOLLOW**, the view goes along while the clip plays.
+- **⌘A** marks the notes of this segment only. Copy them, go to another segment and paste, and they land in the same places there.
+- The automation has the same row. In the tracker, a segment is where the rows begin.
+
+### With a controller
+
+Connect an Xbox controller to your Mac, by Bluetooth or cable, and it works on the open MIDI clip. Other controllers that macOS knows have the same buttons under other names. The foot of the window says what they do.
+
+| Button | In the piano roll | In the tracker |
+| --- | --- | --- |
+| **Cross**, **left stick** | One step of the grid, or one key | One row, or one field |
+| **Right stick** | A beat, or an octave | A beat, or a column |
+| **A** | Writes a note. Hold it and move to carry the note | Writes a note. Hold it and move to change the field |
+| **B** | Takes a note away. Hold it and move to take away more | Takes a note away |
+| **Y**, held | Left and right for the length, up and down for the velocity | The same |
+| **LB**, **RB** | The segment before, and the next one | The same |
+| **LT**, **RT** | The lane before, and the next one | The same |
+| **X** | Play and stop | The same |
+| **View** | Undo | The same |
+| **Menu** | Out to the clips | The same |
+| **Left stick**, pressed | Another grid | Other rows |
+| **Right stick**, pressed | Record | The same |
+
+Out among the clips, the cross goes from one to the next, **A** opens one or makes a new one in an empty place, and **Y** launches it.
 
 ### The tracker
 
@@ -846,7 +883,7 @@ Plug in a keyboard and play: it plays the open track, with its wheels and pedals
 | **SYNC**, **CLOCK** | The song can follow its clock | It follows the song |
 | **MAP**, **LIGHTS** | Its knobs and keys can turn what is on the screen | Its lamps and motor faders show where that is |
 
-- At first, every device may do all three. Nothing is sent to it until you switch it on here.
+- At first, every device may do all three. Nothing is sent to it until you switch it on here. Only control surfaces that Symbiosis knows get their lamps at once.
 - **Other programs** is Symbiosis itself. They see it as a device called "Symbiosis", which they can play and listen to.
 - **LATER BY** makes up for devices that sound too early or too late. It delays what a device gets by up to 300 ms, or the song behind the clock of a device. Negative values make it earlier, by up to 50 ms.
 - The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10.
@@ -880,6 +917,48 @@ Everybody records at the same time. Each track writes into the clip that it play
 - The modes of the automation and **RESUME** can be mapped too, and so can every knob in its list.
 - On the timeline, keys can switch **LOOP**, **PUNCH** and **WRITE**, name a place, go from one name to the next, and give the tracks back.
 - A key that is mapped no longer plays. While a device is not there, the same knob or key of another one does its work.
+
+- Knobs with 14 bits work too, as pairs of controllers and as numbered parameters (NRPN and RPN).
+
+### Grids and mixers
+
+Plug in a Launchpad, an APC, a Push or a mixer that speaks Mackie Control, and it shows the song at once. The button beside **NOTES** in the list of devices says what Symbiosis takes it for. Click it to choose another one, or none. A frame in the grid shows which clips the pads are about.
+
+![A Launchpad X in the workshop: its lamps as they are now, and what the chosen button does](src/app/assets/surfaces.png)
+
+| Maker | Known devices |
+| --- | --- |
+| Novation | Launchpad, MK2, X, Mini MK3, Pro and Pro MK3. Launchkey MK3, Mini MK3 and MK4. Launch Control XL and XL 3 |
+| Akai | APC40 and mkII, APC mini and mk2, APC Key 25 and mk2, Fire |
+| Ableton | Push, Push 2 and Push 3 as a controller, without their displays |
+| Mixers | Mackie Control and what speaks like it, with its extender, X-Touch Compact and Mini, FaderPort 8 |
+| Others | nanoKONTROL2, Midi Fighter 64, Twister and Spectra, MiniLab 3, and any sixteen drum pads |
+
+The pads have four pages. A device without a button for the mixer gets there with a second press on the button for the clips.
+
+| Page | |
+| --- | --- |
+| **Clips** | A pad launches its clip, and an empty one stops the track. What plays is green, what waits blinks, and what records is red |
+| **Keys** | The open track is played in the key of its clip, and the root is lit. A drum rack has its sixteen pads, sixteen degrees of how hard, and the steps of the chosen drum |
+| **Steps** | One column for each step of the open clip. A pad writes a note or takes it away. Hold one and press another one to its right, and the note goes on until there |
+| **Mixer** | A bar of pads for each track: its level, its side, two sends, or its switches. The buttons beside the rows choose which |
+
+- The buttons at the side launch scenes. On the page of the steps they go through the clip.
+- Knobs turn the sides, the sends or the open device, eight at a time. Motor faders and rings go where the values are, and hold still while your hand is on them.
+- A second mixer without buttons for the banks stands to the right of the first one.
+- What you have mapped to a control in the map mode comes before all of this.
+
+### Build your own
+
+**SURFACES** opens the workshop. **NEW** begins with nothing and **COPY** with a device that is there, and both can be changed while they work.
+
+- **+ PADS** asks for four pads: the one at the top left, its neighbors to the right and below, and the one at the bottom right. That is enough for the whole grid. **+ BUTTONS**, **+ KNOBS** and **+ FADERS** ask for the first and the last one of a row, and **+ ONE** for a single button. Endless knobs are recognised while you turn them.
+- Click a control in the picture and then what it should do. The whole row does it, counted from the first one. A double click takes one control out of its row. Drag controls to where they are on the device.
+- The kind of lamp beside it goes from on and off to 128 colors. **TRY IT** lights the chosen ones, each in another color.
+- **DEVICE** has what it is told at the beginning and at the end, how one color is sent, and what stands on its displays. All of it is text: `F0 00 20 29 02 0D 03 03 {num} {r} {g} {b} F7`.
+- **MONITOR** shows every message that comes in, also long ones. **WHO IS IT** asks a device for its maker, and **SEND** tells it anything you write.
+
+Each surface of your own is a small text file in `Music/Symbiosis/Surfaces` that you can give to somebody. [The study](Docs/CONTROL.md) says how such devices speak, and what could come next.
 
 ## Export
 
@@ -990,6 +1069,8 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 ## Limits
 
+- The control surfaces follow the papers of their makers and what others have measured. None of them was here, so what a real one does was not yet tried. Displays that are no MIDI devices, such as those of the Pushes, stay dark.
+- One controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
 - The tempo changes in steps and does not glide from one to the next. A sound that is recorded across such a step is not pinned to the beats by itself.
 - Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
 - Mockingbird moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.

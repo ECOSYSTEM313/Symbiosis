@@ -8,6 +8,7 @@ const sig = @import("../rack/signal.zig");
 const Engine = @import("../rack/engine.zig");
 const Label = @import("../rack/label.zig");
 const Ring = @import("../rack/ring.zig").Ring;
+const Stream = @import("../rack/ring.zig").Stream;
 const Follower = @import("../rack/sync.zig");
 const Remote = @import("remote.zig");
 const Project = @import("project.zig");
@@ -45,6 +46,7 @@ extern fn MIDIGetDestination(usize) u32;
 extern fn MIDIObjectGetStringProperty(u32, Text, *?Text) i32;
 extern fn MIDIObjectGetIntegerProperty(u32, Text, *i32) i32;
 extern fn MIDIReceived(u32, *const List) i32;
+extern "c" fn usleep(u32) c_int;
 extern fn MIDISend(u32, u32, *const List) i32;
 extern const kMIDIPropertyDisplayName: Text;
 extern const kMIDIPropertyUniqueID: Text;
@@ -73,6 +75,11 @@ pub const Slot = struct {
     /// How the system tells two devices of the same kind apart.
     unique: i32 = 0,
     use: Use = .{},
+    /// The control surface that this is, if somebody has chosen one. Without that it goes
+    /// by the name, and `-` says that it is none.
+    surface: Label = .{},
+    /// Its lamps have been switched on once, because it is such a device.
+    met: bool = false,
     /// In milliseconds: how much later than this leader the song is heard, or
     /// how much later than the song this device plays.
     offset: i32 = 0,
@@ -90,7 +97,24 @@ pub const own_name = "Other programs";
 pub const offsets = [2]i32{ -50, 300 };
 /// Another program or device that plays now, with what the threads need of it.
 const Port = struct { endpoint: Atomic(u32) = .init(0), use: Atomic(u8) = .init(0), offset: Atomic(i32) = .init(0), seen: Atomic(u32) = .init(0) };
-pub const Light = struct { port: u8, message: [3]u8 };
+/// A message to one device alone. A longer one says how many bytes of `letters` belong
+/// to it. A firm one also goes to a device whose lamps have just been switched off,
+/// because it says goodbye.
+pub const Light = struct { port: u8, message: [3]u8 = @splat(0), long: u32 = 0, firm: bool = false };
+/// Something that came in, for whoever wants to see all of it. A longer one has its
+/// bytes in `tales`.
+pub const Heard = struct { port: u8, time: u64, message: [3]u8 = @splat(0), long: u32 = 0 };
+/// The longest data that is taken from a device in one piece.
+pub const longest = 1 << 15;
+/// The key that a pad plays instead of its own number, the channel, and how hard, unless
+/// that is up to the pad.
+pub const Pad = packed struct(u32) {
+    pitch: u7 = 0,
+    channel: u4 = 0,
+    on: bool = false,
+    velocity: u7 = 0,
+    _: u13 = 0,
+};
 
 engine: *Engine,
 client: u32 = 0,
@@ -103,6 +127,8 @@ destination: u32 = 0,
 slots: std.enums.EnumArray(Side, Slots) = .initFill(.{}),
 /// Something has changed about which device plays what.
 news: bool = true,
+/// Counts these changes.
+turns: u32 = 1,
 takeover: Remote.Takeover = .jump,
 /// Where the switches are remembered.
 io: ?std.Io = null,
@@ -120,6 +146,13 @@ calls: Ring(Remote.Call, 1024) = .{},
 bell: Atomic(?*const fn () void) = .init(null),
 /// From the main thread to the lamps of devices.
 lights: Ring(Light, 1024) = .{},
+letters: Stream(1 << 17) = .{},
+/// What pads play while they are keys. See `Pad`.
+pads: [most][16][128]Atomic(u32) = @splat(@splat(@splat(.init(0)))),
+/// Everything that this device says is also `heard`. Long data always is.
+watched: Atomic(u8) = .init(nobody),
+heard: Ring(Heard, 512) = .{},
+tales: Stream(1 << 17) = .{},
 /// Who leads, if anybody does, and how many ticks have come from there.
 lead: Atomic(u8) = .init(nobody),
 ticks: Atomic(u32) = .init(0),
@@ -130,6 +163,10 @@ quit: Atomic(bool) = .init(false),
 lock: std.c.os_unfair_lock = .{},
 // Behind the lock.
 hands: [most][16]Hand = @splat(@splat(.{})),
+/// What every pad began, so that it can end that.
+began: [most][16][128]Pad = @splat(@splat(@splat(.{}))),
+/// Long data that has begun and not ended.
+tale: [most]struct { bytes: [longest]u8 = undefined, count: usize = 0, on: bool = false } = @splat(.{}),
 /// When the leader was heard last, and whether it plays.
 led: u64 = 0,
 rolls: bool = false,
@@ -184,6 +221,8 @@ pub fn close(m: *Midi, alloc: std.mem.Allocator) void {
     m.quit.store(true, .release);
     m.wake();
     m.thread.?.join();
+    // What was just sent, such as the goodbye to a grid, still has to leave the system.
+    _ = usleep(50_000);
     _ = MIDIClientDispose(m.client);
     dispatch_release(m.semaphore.?);
     alloc.destroy(m);
@@ -317,6 +356,7 @@ pub fn tell(m: *Midi) void {
     const lead = m.lead.load(.monotonic);
     if (lead != nobody) m.engine.nudge.store(m.slots.getPtr(.in).items[lead].offset, .monotonic);
     m.news = true;
+    m.turns +%= 1;
     m.wake();
 }
 /// Turns one of the switches of a device.
@@ -359,13 +399,36 @@ pub fn light(m: *Midi, port: usize, message: [3]u8) bool {
     m.wake();
     return true;
 }
+/// Any message to one device, also a long one. They arrive in the order in which they
+/// were sent, together with the lamps. False if there is no more room.
+pub fn send(m: *Midi, port: usize, bytes: []const u8, firm: bool) bool {
+    if (bytes.len == 0) return true;
+    if (m.lights.free() == 0) return false;
+    var l = Light{ .port = @intCast(port), .firm = firm };
+    if (bytes.len <= 3 and bytes[0] >= 0x80 and bytes[0] < 0xf0 and sizeOf(bytes[0]) == bytes.len) {
+        @memcpy(l.message[0..bytes.len], bytes);
+    } else {
+        if (!m.letters.push(bytes)) return false;
+        l.long = @intCast(bytes.len);
+    }
+    _ = m.lights.push(l);
+    m.wake();
+    return true;
+}
+/// The bytes of something long that was `heard`, into `out`. The rest is passed over.
+pub fn fetch(m: *Midi, h: *const Heard, out: []u8) []u8 {
+    const n = @min(out.len, h.long);
+    m.tales.pop(out[0..n]);
+    m.tales.skip(h.long - n);
+    return out[0..n];
+}
 
 const File = struct {
     symbiosis: u32 = 1,
     takeover: []const u8 = "jump",
     inputs: []const Entry = &.{},
     outputs: []const Entry = &.{},
-    const Entry = struct { name: []const u8, notes: bool = false, sync: bool = false, map: bool = false, offset: i32 = 0 };
+    const Entry = struct { name: []const u8, notes: bool = false, sync: bool = false, map: bool = false, offset: i32 = 0, surface: []const u8 = "", met: bool = false };
 };
 /// Main thread: remembers the switches here from now on, and takes over those of
 /// the last time.
@@ -385,6 +448,8 @@ pub fn remember(m: *Midi, io: std.Io, alloc: std.mem.Allocator, file: []const u8
         } else if (all.count < most) m.make(side, name, &.empty).? else continue;
         all.items[i].use = .{ .notes = e.notes, .sync = e.sync, .remote = e.map };
         all.items[i].offset = std.math.clamp(e.offset, offsets[0], offsets[1]);
+        all.items[i].surface = .from(e.surface);
+        all.items[i].met = e.met;
     };
     m.tell();
 }
@@ -397,7 +462,7 @@ fn write(m: *Midi, io: std.Io) !void {
     var fixed = std.heap.FixedBufferAllocator.init(&room);
     var lists: [2][most]File.Entry = undefined;
     for (std.enums.values(Side), &lists) |side, *list| for (m.slots.getPtr(side).slice(), list[0..m.slots.getPtr(side).count]) |*s, *e| {
-        e.* = .{ .name = s.name.text(), .notes = s.use.notes, .sync = s.use.sync, .map = s.use.remote, .offset = s.offset };
+        e.* = .{ .name = s.name.text(), .notes = s.use.notes, .sync = s.use.sync, .map = s.use.remote, .offset = s.offset, .surface = s.surface.text(), .met = s.met };
     };
     const said = try std.json.Stringify.valueAlloc(fixed.allocator(), File{ .takeover = @tagName(m.takeover), .inputs = lists[0][0..m.slots.getPtr(.in).count], .outputs = lists[1][0..m.slots.getPtr(.out).count] }, .{ .whitespace = .indent_1 });
     if (std.fs.path.dirname(m.file)) |folder| try std.Io.Dir.cwd().createDirPath(io, folder);
@@ -438,15 +503,41 @@ pub fn parse(m: *Midi, port: u8, time: u64, data: []const u8) void {
     std.c.os_unfair_lock_lock(&m.lock);
     defer std.c.os_unfair_lock_unlock(&m.lock);
     var i: usize = 0;
+    const tale = &m.tale[port];
     while (i < data.len) {
-        const size = sizeOf(data[i]);
+        const c = data[i];
+        // Long data goes on over several packets, and a clock may tick within it.
+        if (c == 0xf0) {
+            tale.on = true;
+            tale.count = 0;
+        }
+        if (tale.on and (c < 0x80 or c == 0xf0 or c == 0xf7)) {
+            // Behind the longest one nothing is kept, not even its end.
+            if (tale.count < longest) tale.bytes[tale.count] = c;
+            tale.count += 1;
+            i += 1;
+            if (c == 0xf7) m.finish(port, time);
+            continue;
+        }
+        // Without an end it was broken off.
+        if (c < 0xf8) tale.on = false;
+        const size = sizeOf(c);
         defer i += size;
         if (i + size > data.len) return;
         var x: [3]u8 = @splat(0);
         @memcpy(x[0..size], data[i..][0..size]);
         if (x[0] < 0x80 or x[1] > 127 or x[2] > 127) continue;
+        if (x[0] < 0xf8 and m.watched.load(.monotonic) == port) _ = m.heard.push(.{ .port = port, .time = time, .message = x });
         if (x[0] >= 0xf0) m.beat(port, time, x) else m.hear(port, time, x);
     }
+}
+/// Long data is complete. The main thread looks at it.
+fn finish(m: *Midi, port: u8, time: u64) void {
+    const x = &m.tale[port];
+    x.on = false;
+    _ = m.ports.getPtr(.in)[port].seen.fetchAdd(1, .monotonic);
+    if (x.count > longest or m.heard.free() == 0 or !m.tales.push(x.bytes[0..x.count])) return;
+    _ = m.heard.push(.{ .port = port, .time = time, .long = @intCast(x.count) });
 }
 fn useOf(m: *const Midi, side: Side, port: u8) Use {
     return @bitCast(m.ports.getPtrConst(side)[port].use.load(.monotonic));
@@ -484,6 +575,7 @@ fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
     const b: u7 = @intCast(x[2]);
     const use = m.useOf(.in, port);
     const ours = use.remote and m.call(port, time, x);
+    if (m.tap(port, time, x)) return;
     if (!use.notes) return;
     const hand = &m.hands[port][channel];
     const bit = @as(u128, 1) << a;
@@ -517,6 +609,35 @@ fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
         else => {},
     }
 }
+/// Pads that are keys for now, whatever number they have. True if this is about one of
+/// them.
+fn tap(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
+    const what = x[0] & 0xf0;
+    if (what != 0x90 and what != 0x80 and what != 0xa0) return false;
+    const old = &m.began[port][x[0] & 15][x[1]];
+    const ends = what == 0x80 or what == 0x90 and x[2] == 0;
+    const p: Pad = if (ends or what == 0xa0) old.* else @bitCast(m.pads[port][x[0] & 15][x[1]].load(.monotonic));
+    if (!p.on or !ends and what != 0xa0 and m.learning.load(.monotonic)) return false;
+    const from = Engine.Played{ .time = time, .port = port, .channel = p.channel };
+    if (what == 0xa0) {
+        m.move(from, midi.pressure, unit(@intCast(x[2])), p.pitch);
+        return true;
+    }
+    const hand = &m.hands[port][p.channel];
+    const bit = @as(u128, 1) << p.pitch;
+    old.* = if (ends) .{} else p;
+    // Two pads can be the same key. The last one that is let go ends it.
+    const also = ends and for (&m.began[port]) |*all| {
+        if (std.mem.findScalar(Pad, all, p) != null) break true;
+    } else false;
+    if (also) return true;
+    if (hand.down & bit != 0) m.play(from, false, p.pitch, 0);
+    hand.down &= ~bit;
+    if (ends) return true;
+    hand.down |= bit;
+    m.play(from, true, p.pitch, if (p.velocity > 0) p.velocity else @intCast(x[2]));
+    return true;
+}
 fn unit(v: u7) f32 {
     return @as(f32, @floatFromInt(v)) / 127;
 }
@@ -549,6 +670,8 @@ fn move(m: *Midi, from: Engine.Played, number: u8, value: f32, pitch: ?u7) void 
 fn quiet(m: *Midi, port: u8) void {
     std.c.os_unfair_lock_lock(&m.lock);
     defer std.c.os_unfair_lock_unlock(&m.lock);
+    m.began[port] = @splat(@splat(.{}));
+    m.tale[port].on = false;
     for (&m.hands[port], 0..) |*hand, channel| {
         const from = Engine.Played{ .time = now(), .port = port, .channel = @intCast(channel) };
         m.rest(from, hand);
@@ -567,14 +690,17 @@ fn call(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
 
 /// What the writing thread knows of a device: the notes that it began there, and
 /// it ends them itself before it goes elsewhere.
-pub const Mouth = struct { endpoint: u32 = 0, use: Use = .{}, held: [16]u128 = @splat(0), moved: u16 = 0, plays: bool = false };
+pub const Mouth = struct { endpoint: u32 = 0, use: Use = .{}, held: [16]u128 = @splat(0), moved: u16 = 0, plays: bool = false, busy: u64 = 0 };
 fn deliver(m: *Midi) void {
     var mouths: [most]Mouth = @splat(.{});
     var last: u64 = 0;
+    var room: [1 << 17]u8 = undefined;
     while (true) {
         _ = dispatch_semaphore_wait(m.semaphore.?, std.math.maxInt(u64));
         const quits = m.quit.load(.acquire);
         const lost = m.engine.lost.swap(false, .acq_rel);
+        // Whoever has a greeting for the end still gets it.
+        if (quits) m.shine(&mouths, &room);
         for (&mouths, m.ports.getPtr(.out)) |*x, *p| {
             const end = if (quits) 0 else p.endpoint.load(.acquire);
             const use: Use = if (quits) .{} else @bitCast(p.use.load(.acquire));
@@ -601,16 +727,52 @@ fn deliver(m: *Midi) void {
                 const by: i64 = @intFromFloat(@as(f64, @floatFromInt(p.offset.load(.monotonic))) / 1000 * second());
                 const at: u64 = @intCast(@max(1, @as(i64, @intCast(if (s.message[0] < 0xf0) last else time)) + by));
                 if (if (s.message[0] < 0xf0) take(x, s.message) else goes(x, &s)) {
-                    m.put(x.endpoint, at, s.message);
+                    // Only a clock may come in the middle of long data.
+                    m.put(x.endpoint, if (s.message[0] >= 0xf8) at else @max(at, x.busy), s.message);
                     if (s.message[0] != 0xf8) _ = p.seen.fetchAdd(1, .monotonic);
                 }
             };
         }
-        while (m.lights.pop()) |l| {
-            const x = &mouths[l.port];
-            if (x.endpoint != 0 and x.use.remote) m.put(x.endpoint, now(), l.message);
-        }
+        m.shine(&mouths, &room);
     }
+}
+/// The messages for single devices.
+fn shine(m: *Midi, mouths: *[most]Mouth, room: []u8) void {
+    while (m.lights.pop()) |l| {
+        const x = &mouths[l.port];
+        const goes_out = x.endpoint != 0 and (x.use.remote or l.firm);
+        if (l.long == 0) {
+            if (goes_out) m.put(x.endpoint, @max(now(), x.busy), l.message);
+            continue;
+        }
+        const n = @min(l.long, room.len);
+        m.letters.pop(room[0..n]);
+        if (goes_out) x.busy = m.putLong(x.endpoint, @max(now(), x.busy), room[0..n]);
+        if (goes_out) _ = m.ports.getPtr(.out)[l.port].seen.fetchAdd(1, .monotonic);
+    }
+}
+/// Data of any length, in packets that every driver takes. The system does not wait for
+/// slow cables, so what is really long is spread out over the time that one needs. The
+/// answer is when all of it is through.
+fn putLong(m: *Midi, endpoint: u32, at: u64, bytes: []const u8) u64 {
+    const most_bytes = 255;
+    const Long = extern struct { count: u32 = 1, packet: [10 + most_bytes]u8 = undefined };
+    var l = Long{};
+    var from: usize = 0;
+    while (from < bytes.len) {
+        const n = @min(most_bytes, bytes.len - from);
+        std.mem.writeInt(u64, l.packet[0..8], at + timeFor(from), .little);
+        std.mem.writeInt(u16, l.packet[8..10], @intCast(n), .little);
+        @memcpy(l.packet[10..][0..n], bytes[from..][0..n]);
+        const list: *const List = @ptrCast(&l);
+        _ = if (endpoint == m.source) MIDIReceived(m.source, list) else MIDISend(m.out_port, endpoint, list);
+        from += n;
+    }
+    return if (bytes.len > most_bytes) at + timeFor(bytes.len) else at;
+}
+/// How long a cable with five pins takes for so many bytes.
+fn timeFor(bytes: usize) u64 {
+    return @intFromFloat(@as(f64, @floatFromInt(bytes)) / 3125 * second());
 }
 /// Whether a device gets this note or this wheel.
 pub fn take(x: *Mouth, message: [3]u8) bool {
@@ -654,4 +816,6 @@ fn put(m: *Midi, endpoint: u32, time: u64, message: [3]u8) void {
 }
 test {
     _ = @import("midi_tests.zig");
+    _ = @import("surface/model.zig");
+    _ = @import("surface/makers.zig");
 }

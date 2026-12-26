@@ -119,6 +119,12 @@ fn row(ui: *Ui, m: *const Midi, p: Port, x: i32, y: i32, w: i32) void {
         at -= 52;
         ui.small(at, y + 2, 48, line - 7, if (leads) "LEADS" else word(p.side, what), if (on) color else style.dim, on, .{ .use = .{ .port = p, .what = what } });
     }
+    if (p.side == .in and p.index != Midi.own) {
+        // Which control surface it is, if it is one.
+        const e = Ui.Surfaces.entryOf(&ui.surfaces, s);
+        at -= 126;
+        ui.small(at, y + 2, 122, line - 7, if (e) |k| style.fit(k.model.name.text(), 19) else "SURFACE", if (e != null) style.lanes[2] else style.dim, e != null and s.use.remote, .{ .maker = .{ .open = p.index } });
+    }
     g.text(.body, x + 22, y + 4, style.bright, style.fit(s.name.text(), style.body(at - x - 28)));
 }
 /// How a knob takes over what stands elsewhere, beside the title.
@@ -138,4 +144,5 @@ pub fn takeover(ui: *Ui) void {
         }, style.audio, m.takeover == all[i], .{ .takeover = all[i] });
     }
     ui.screen.text(.small, x - 62, d.y + 7, style.dim, "TAKEOVER");
+    ui.small(x - 148, d.y + 4, 74, 18, "SURFACES", style.lanes[2], ui.maker.open, .{ .maker = if (ui.maker.open) .close else .{ .open = null } });
 }

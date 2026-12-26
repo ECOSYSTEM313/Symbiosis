@@ -14,6 +14,7 @@ pub const pressure = flow.pressure;
 pub const bend = flow.bend;
 pub const numbers = flow.numbers;
 pub const Pedal = @import("pedal.zig");
+pub const Phrase = @import("phrase.zig");
 pub const Clock = flow.Clock;
 pub const Param = flow.Param;
 pub const lanes = flow.lanes;
@@ -141,4 +142,5 @@ pub fn params(kind: Kind) []const Param {
 test {
     _ = @import("tests.zig");
     _ = Pedal;
+    _ = Phrase;
 }

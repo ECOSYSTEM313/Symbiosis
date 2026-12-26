@@ -1,0 +1,489 @@
+//! Tests of what grids and mixers do, with devices that are only names.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Midi = @import("../midi.zig");
+const Remote = Session.Remote;
+const Label = @import("../../rack/label.zig");
+const Drum = @import("../../rack/drum.zig");
+const Shelf = @import("../surface/shelf.zig");
+const makers = @import("../surface/makers.zig");
+const Test = @import("tests.zig").Test;
+const Surfaces = @import("surfaces.zig");
+const equal = std.testing.expectEqual;
+const expect = std.testing.expect;
+const same = std.testing.expectEqualStrings;
+const near = std.testing.expectApproxEqAbs;
+const alloc = std.testing.allocator;
+
+/// Some devices, and everything that they were told.
+pub const Bench = struct {
+    t: Test,
+    m: *Midi,
+    /// The last value of each lamp, by port, first byte and number.
+    lamps: *[8][256][128]?u7,
+    /// The last long messages of all, one after the other.
+    long: *std.ArrayList(u8),
+    count: *usize,
+
+    pub fn init(names: []const []const u8) !Bench {
+        const t = try Test.init();
+        const m = try alloc.create(Midi);
+        m.init(&t.s.engine);
+        const b = Bench{ .t = t, .m = m, .lamps = try alloc.create([8][256][128]?u7), .long = try alloc.create(std.ArrayList(u8)), .count = try alloc.create(usize) };
+        b.lamps.* = @splat(@splat(@splat(null)));
+        b.long.* = .empty;
+        t.ui.midi = m;
+        b.plug(names);
+        b.settle();
+        return b;
+    }
+    pub fn deinit(b: Bench) void {
+        Surfaces.leave(b.t.ui, alloc);
+        b.t.ui.midi = null;
+        b.t.deinit();
+        b.long.deinit(alloc);
+        alloc.destroy(b.long);
+        alloc.destroy(b.count);
+        alloc.destroy(b.lamps);
+        alloc.destroy(b.m);
+    }
+    pub fn plug(b: Bench, names: []const []const u8) void {
+        var in: [8]Midi.Found = undefined;
+        var out: [8]Midi.Found = undefined;
+        for (names, in[0..names.len], out[0..names.len], 0..) |n, *i, *o, k| {
+            i.* = .{ .endpoint = 10 + @as(u32, @intCast(k)), .unique = 10 + @as(i32, @intCast(k)), .name = .from(n) };
+            o.* = .{ .endpoint = 50 + @as(u32, @intCast(k)), .unique = 50 + @as(i32, @intCast(k)), .name = .from(n) };
+        }
+        b.m.settle(.in, in[0..names.len]);
+        b.m.settle(.out, out[0..names.len]);
+        b.m.tell();
+    }
+    /// Once, and everything that goes out is noted.
+    pub fn tick(b: Bench) void {
+        for (b.t.ui.surfaces.live) |x| if (x) |l| {
+            l.ready = 0;
+        };
+        _ = b.t.ui.tick(b.t.s);
+        b.collect();
+    }
+    pub fn collect(b: Bench) void {
+        b.count.* = 0;
+        while (b.m.lights.pop()) |l| {
+            b.count.* += 1;
+            if (l.long > 0) {
+                var room: [4096]u8 = undefined;
+                b.m.letters.pop(room[0..l.long]);
+                b.long.appendSlice(alloc, room[0..l.long]) catch unreachable;
+            } else b.lamps[l.port][l.message[0]][l.message[1]] = @intCast(l.message[2]);
+        }
+    }
+    /// Until nothing more goes out.
+    pub fn settle(b: Bench) void {
+        b.t.ui.beats = 0.1;
+        for (0..40) |_| b.tick();
+    }
+    pub fn say(b: Bench, port: u8, bytes: []const u8) void {
+        b.m.parse(port, Midi.now(), bytes);
+        b.tick();
+    }
+    pub fn hit(b: Bench, port: u8, status: u8, number: u8) void {
+        b.say(port, &.{ status, number, 100 });
+        b.say(port, &.{ status, number, 0 });
+        b.settle();
+    }
+    pub fn live(b: Bench, port: u8) *Surfaces.Live {
+        return b.t.ui.surfaces.live[port].?;
+    }
+    fn told(b: Bench, bytes: []const u8) bool {
+        return std.mem.find(u8, b.long.items, bytes) != null;
+    }
+};
+const lpx = "Launchpad X LPX MIDI";
+/// The pad of a Launchpad by its column and row from the top left.
+fn pad(column: u8, row: u8) u8 {
+    return 81 - row * 10 + column;
+}
+
+test "a grid is known by its name, greeted, lit, and left dark" {
+    const b = try Bench.init(&.{ lpx, "Piano", "Launchpad X LPX DAW" });
+    defer b.deinit();
+    const s = b.t.s;
+    try same("Launchpad X", b.live(1).entry.model.name.text());
+    try expect(b.t.ui.surfaces.live[2] == null and b.t.ui.surfaces.live[3] == null);
+    // Its lamps are on without anybody asking, and those of the piano are not.
+    const out = b.m.slots.getPtr(.out);
+    try expect(out.items[1].use.remote and out.items[1].met and !out.items[2].use.remote);
+    try expect(b.told(&.{ 0xf0, 0, 0x20, 0x29, 2, 0x0c, 0x0e, 1, 0xf7 }));
+    // The clip that is there, the track beside it, and the page. What waits blinks.
+    const lamps = &b.lamps[1];
+    s.stop(0);
+    b.settle();
+    try expect(lamps[0x90][pad(0, 0)].? != 0);
+    try equal(0, lamps[0x90][pad(7, 7)].?);
+    try expect(lamps[0xb0][95].? != 0);
+    // Nothing changes, so nothing is said.
+    b.tick();
+    try equal(0, b.count.*);
+    // Whoever switches the lamps off is left alone, also after it was unplugged.
+    b.long.clearRetainingCapacity();
+    b.m.flip(.out, 1, .remote);
+    b.tick();
+    try expect(b.told(&.{ 0xf0, 0, 0x20, 0x29, 2, 0x0c, 0x0e, 0, 0xf7 }));
+    try equal(0, lamps[0x90][pad(0, 0)].?);
+    b.plug(&.{});
+    b.tick();
+    try expect(b.t.ui.surfaces.live[1] == null);
+    b.plug(&.{lpx});
+    b.settle();
+    try expect(b.live(1).out == null and !out.items[1].use.remote);
+    // The pads work all the same.
+    try equal(null, s.strips.items[0].launched);
+    b.hit(1, 0x90, pad(0, 0));
+    try equal(0, s.strips.items[0].launched);
+}
+test "pads launch clips, stop them, copy them and take them away" {
+    const b = try Bench.init(&.{lpx});
+    defer b.deinit();
+    const s = b.t.s;
+    const from = Session.Spot{ .strip = 0, .scene = 0 };
+    b.hit(1, 0x90, pad(0, 0));
+    try equal(0, s.strips.items[0].launched);
+    const own = &b.live(1).entry.model;
+    // Something is held together with a pad.
+    own.controls[own.seek(.{ .kind = .control, .number = 95 }).?].job = .double;
+    own.controls[own.seek(.{ .kind = .control, .number = 96 }).?].job = .delete;
+    own.controls[own.seek(.{ .kind = .control, .number = 97 }).?].job = .shift;
+    b.say(1, &.{ 0xb0, 95, 127 });
+    b.hit(1, 0x90, pad(0, 0));
+    b.say(1, &.{ 0xb0, 95, 0 });
+    const copy = for (1..Session.scenes) |i| {
+        if (s.at(.{ .strip = 0, .scene = i }) != null) break i;
+    } else return error.NoCopy;
+    try equal(0, s.strips.items[0].launched);
+    b.say(1, &.{ 0xb0, 97, 127 });
+    b.hit(1, 0x90, pad(0, @intCast(copy)));
+    b.say(1, &.{ 0xb0, 97, 0 });
+    try equal(copy, s.open.scene);
+    try equal(0, s.strips.items[0].launched);
+    b.say(1, &.{ 0xb0, 96, 127 });
+    b.hit(1, 0x90, pad(0, @intCast(copy)));
+    b.say(1, &.{ 0xb0, 96, 0 });
+    try expect(s.at(.{ .strip = 0, .scene = copy }) == null and s.at(from) != null);
+    // An empty place stops the track, a whole scene launches.
+    b.hit(1, 0xb0, 89);
+    try equal(0, s.strips.items[0].launched);
+    // What is far away comes into sight.
+    b.hit(1, 0xb0, 92);
+    try equal(1, b.live(1).y);
+    try equal(0, b.lamps[1][0x90][pad(0, 0)].?);
+    b.hit(1, 0xb0, 91);
+    b.hit(1, 0xb0, 91);
+    try equal(0, b.live(1).y);
+    // Past the last track there is nothing to press.
+    b.hit(1, 0x90, pad(7, 0));
+    b.hit(1, 0xb0, 94);
+    try equal(0, b.live(1).x);
+}
+test "on the page of the keys the pads play the scale, and the lamps show the root" {
+    const b = try Bench.init(&.{lpx});
+    defer b.deinit();
+    const s = b.t.s;
+    const m = b.m;
+    // On the page of the clips nothing plays.
+    try equal(@as(u32, 0), m.pads[1][0][pad(0, 7)].load(.monotonic));
+    b.hit(1, 0xb0, 96);
+    try equal(.keys, b.live(1).page);
+    const st = &s.slot().?.clip.settings;
+    const first: Midi.Pad = @bitCast(m.pads[1][0][pad(0, 7)].load(.monotonic));
+    try equal(48 + @as(i32, st.root), first.pitch);
+    // The first pad of the next row is the fourth one of this row.
+    const fourth: Midi.Pad = @bitCast(m.pads[1][0][pad(3, 7)].load(.monotonic));
+    const above: Midi.Pad = @bitCast(m.pads[1][0][pad(0, 6)].load(.monotonic));
+    try equal(fourth, above);
+    try expect(b.lamps[1][0x90][pad(0, 7)].? != b.lamps[1][0x90][pad(1, 7)].?);
+    // It sounds, as hard as it was hit, and lights up while it is held.
+    b.say(1, &.{ 0x90, pad(0, 7), 77 });
+    const n = s.engine.inbox.pop().?;
+    try expect(n.on and n.pitch == first.pitch and n.velocity == 77);
+    try expect(b.lamps[1][0x90][pad(0, 7)].? != b.lamps[1][0x90][pad(7, 7)].?);
+    b.say(1, &.{ 0x80, pad(0, 7), 0 });
+    // An octave higher.
+    b.hit(1, 0xb0, 91);
+    const higher: Midi.Pad = @bitCast(m.pads[1][0][pad(0, 7)].load(.monotonic));
+    try equal(@as(u32, first.pitch) + 12, higher.pitch);
+    b.hit(1, 0xb0, 95);
+    try equal(@as(u32, 0), m.pads[1][0][pad(0, 7)].load(.monotonic));
+}
+test "on the page of the steps notes come, grow and go" {
+    const b = try Bench.init(&.{lpx});
+    defer b.deinit();
+    const s = b.t.s;
+    b.hit(1, 0xb0, 97);
+    try equal(.steps, b.live(1).page);
+    const c = &s.slot().?.clip;
+    const had = c.notes().len;
+    b.hit(1, 0x90, pad(2, 7));
+    try equal(had + 1, c.notes().len);
+    const step = Ui.notes.stepOf(b.t.ui);
+    const mine = for (c.notes()) |n| {
+        if (n.start == 2 * step and n.lane == s.lane()) break n;
+    } else return error.NoNote;
+    try equal(48 + @as(i32, c.settings.root), mine.pitch);
+    // One is held, and another one says how far it goes.
+    b.say(1, &.{ 0x90, pad(2, 7), 100 });
+    b.say(1, &.{ 0x90, pad(5, 7), 100 });
+    b.say(1, &.{ 0x90, pad(5, 7), 0 });
+    b.say(1, &.{ 0x90, pad(2, 7), 0 });
+    try equal(had + 1, c.notes().len);
+    const longer = for (c.notes()) |n| {
+        if (n.start == 2 * step and n.pitch == mine.pitch) break n;
+    } else return error.NoNote;
+    try equal(4 * step, longer.length);
+    // A new one can be drawn like that at once.
+    b.say(1, &.{ 0x90, pad(0, 5), 100 });
+    b.say(1, &.{ 0x90, pad(1, 5), 100 });
+    b.say(1, &.{ 0x90, pad(1, 5), 0 });
+    b.say(1, &.{ 0x90, pad(0, 5), 0 });
+    try equal(had + 2, c.notes().len);
+    // Pressed again, it goes.
+    b.hit(1, 0x90, pad(2, 7));
+    try equal(had + 1, c.notes().len);
+    // The buttons at the side are pages of steps, and there is nothing behind the last.
+    b.hit(1, 0xb0, 79);
+    try equal(8 * step, b.live(1).at);
+    b.hit(1, 0xb0, 19);
+    try expect(b.live(1).at < c.length());
+    b.hit(1, 0xb0, 94);
+    try expect(b.live(1).at < c.length());
+}
+test "a drum rack has its pads, how hard, and the steps of one pad" {
+    const b = try Bench.init(&.{lpx});
+    defer b.deinit();
+    const s = b.t.s;
+    try s.addStrip(.drums);
+    b.t.ui.select(s, s.strips.items.len - 1);
+    b.hit(1, 0xb0, 96);
+    try expect(Ui.Tracker.drums(s));
+    const key: Midi.Pad = @bitCast(b.m.pads[1][0][pad(1, 7)].load(.monotonic));
+    try equal(Drum.first_key + 1, key.pitch);
+    b.hit(1, 0x90, pad(1, 7));
+    try equal(1, b.live(1).pad);
+    const loud: Midi.Pad = @bitCast(b.m.pads[1][0][pad(7, 4)].load(.monotonic));
+    try expect(loud.pitch == key.pitch and loud.velocity == 127);
+    // The upper half has no keys. It makes a clip if there is none.
+    try equal(@as(u32, 0), b.m.pads[1][0][pad(0, 0)].load(.monotonic));
+    b.hit(1, 0x90, pad(4, 0));
+    const c = &s.slot().?.clip;
+    try equal(1, c.notes().len);
+    try equal(Drum.first_key + 1, c.notes()[0].pitch);
+    try equal(4 * Ui.notes.stepOf(b.t.ui), c.notes()[0].start);
+    try expect(b.lamps[1][0x90][pad(4, 0)].? != 0);
+}
+test "the mixer page is a row of bars" {
+    const b = try Bench.init(&.{lpx});
+    defer b.deinit();
+    const s = b.t.s;
+    const m = s.strips.items[0].channel;
+    // The page of the clips has the mixer behind it, if there is no button for that.
+    b.hit(1, 0xb0, 95);
+    try equal(.mixer, b.live(1).page);
+    b.hit(1, 0x90, pad(0, 0));
+    try equal(100, m.nearest(0));
+    b.hit(1, 0x90, pad(0, 7));
+    try equal(0, m.nearest(0));
+    try equal(0, b.lamps[1][0x90][pad(0, 3)].?);
+    b.hit(1, 0xb0, 79);
+    try equal(.pan, b.live(1).board);
+    b.hit(1, 0x90, pad(0, 0));
+    try equal(100, m.nearest(1));
+    b.hit(1, 0x90, pad(0, 7));
+    try equal(-100, m.nearest(1));
+    for ([_]u8{ 3, 4 }) |r| {
+        b.hit(1, 0x90, pad(0, r));
+        try equal(0, m.nearest(1));
+    }
+    b.hit(1, 0xb0, 39);
+    try equal(.mute, b.live(1).board);
+    b.hit(1, 0x90, pad(0, 4));
+    try equal(1, m.nearest(2));
+    b.hit(1, 0x90, pad(0, 4));
+    try equal(0, m.nearest(2));
+}
+test "motors go where the value is, and hold still in a hand" {
+    const b = try Bench.init(&.{"X-Touch"});
+    defer b.deinit();
+    const s = b.t.s;
+    const m = s.strips.items[0].channel;
+    const live = b.live(1);
+    try same("Mackie Control", live.entry.model.name.text());
+    // Names and values stand on it.
+    try expect(b.told(&.{ 0xf0, 0, 0, 0x66, 0x14, 0x12, 0 }));
+    m.set(0, 0);
+    b.settle();
+    try equal(0, b.lamps[1][0xe0][0].?);
+    m.set(0, 100);
+    b.settle();
+    // In one bend the lower half comes first.
+    const full: u32 = @intFromFloat(@round(m.shareAt(0, 100) * 16383));
+    var found = false;
+    for (0..128) |low| if (b.lamps[1][0xe0][low]) |high| {
+        found = found or @as(u32, high) * 128 + low == full;
+    };
+    try expect(found);
+    // It is moved: only the letters say so at once, and nothing pulls at it.
+    b.lamps[1][0xe0] = @splat(null);
+    b.say(1, &.{ 0xe0, 0, 32 });
+    try near(@as(f32, 32 * 128) / 16383, m.shareAt(0, m.heard(0)), 0.02);
+    for (b.lamps[1][0xe0]) |x| try equal(null, x);
+    // The endless knobs above turn the sides, a step back with 65.
+    m.set(1, 0);
+    b.say(1, &.{ 0xb0, 16, 5 });
+    const there = m.nearest(1);
+    try expect(there > 0);
+    b.say(1, &.{ 0xb0, 16, 65 });
+    try expect(m.nearest(1) < there);
+    // Mute has its button and its lamp, one lamp for each state.
+    b.hit(1, 0x90, 16);
+    try equal(1, m.nearest(2));
+    try equal(127, b.lamps[1][0x90][16].?);
+}
+test "an extension stands to the right of its mixer" {
+    const b = try Bench.init(&.{ "X-Touch", "X-Touch Ext" });
+    defer b.deinit();
+    const s = b.t.s;
+    for (0..12) |_| _ = try s.addTrack(.midi);
+    b.settle();
+    try equal(0, b.live(1).x);
+    try equal(8, b.live(2).x);
+    s.strips.items[9].channel.set(0, 0);
+    b.say(2, &.{ 0xe1, 0, 64 });
+    try expect(s.strips.items[9].channel.nearest(0) > 0);
+    // The banks move both.
+    const model = &b.live(1).entry.model;
+    const i = for (model.all(), 0..) |*c, i| {
+        if (c.job == .right) break i;
+    } else return error.NoButton;
+    b.hit(1, 0x90, model.controls[i].at.number);
+    try equal(1, b.live(1).x);
+    try equal(9, b.live(2).x);
+}
+test "what the song has given to a control comes first" {
+    const b = try Bench.init(&.{lpx});
+    defer b.deinit();
+    const s = b.t.s;
+    const l = try s.remote.join(alloc, .{ .device = .from(lpx), .channel = 0, .kind = .note, .number = pad(0, 0) }, .play, .onoff);
+    _ = l;
+    b.settle();
+    const played = s.engine.playing.load(.monotonic);
+    s.stop(0);
+    const was = s.strips.items[0].launched;
+    b.say(1, &.{ 0x90, pad(0, 0), 100 });
+    try expect(s.engine.playing.load(.monotonic) != played);
+    try equal(was, s.strips.items[0].launched);
+    b.say(1, &.{ 0x90, pad(0, 0), 0 });
+    // It lets go of it again.
+    s.remote.remove(.play);
+    b.settle();
+    b.hit(1, 0x90, pad(0, 0));
+    try equal(0, s.strips.items[0].launched);
+}
+test "knobs turn the open device, eight at a time" {
+    const b = try Bench.init(&.{"X-Touch Mini"});
+    defer b.deinit();
+    const s = b.t.s;
+    const live = b.live(1);
+    live.dials = .device;
+    b.settle();
+    var room: [Session.longest]u32 = undefined;
+    const m = s.patch.find(s.instrument(0, &room)[0]).?;
+    const before = m.heard(0);
+    for (0..6) |_| b.say(1, &.{ 0xb0, 16, 3 });
+    for (0..3) |_| b.say(1, &.{ 0xb0, 16, 67 });
+    try expect(m.heard(0) != before);
+    // The next eight, and not further than there are.
+    const model = &live.entry.model;
+    for (model.all()) |*c| if (c.job == .next_knobs) {
+        for (0..60) |_| b.hit(1, 0x90, c.at.number);
+    };
+    try expect(live.bank > 0 and live.bank * 8 < m.params.len);
+    for (0..4) |_| b.say(1, &.{ 0xb0, 23, 1 });
+}
+test "every built-in device stands whatever comes in, and says only what MIDI allows" {
+    for (&makers.all, 0..) |*made, k| {
+        // Two devices at once, so that there is time for all of them.
+        if (k % 2 == 1) continue;
+        const b = try Bench.init(&.{ "One", "Two" });
+        defer b.deinit();
+        const s = b.t.s;
+        _ = try s.addTrack(.audio);
+        _ = try s.addTrack(.back);
+        const in = b.m.slots.getPtr(.in);
+        in.items[1].surface = .from(made.name);
+        if (k + 1 < makers.all.len) in.items[2].surface = .from(makers.all[k + 1].name);
+        for (in.slice()) |*x| x.use.remote = true;
+        for (b.m.slots.getPtr(.out).slice()) |*x| x.met = false;
+        b.m.tell();
+        b.settle();
+        try same(made.name, b.live(1).entry.model.name.text());
+        var random = std.Random.DefaultPrng.init(k);
+        const r = random.random();
+        for (0..600) |_| {
+            const port = r.intRangeAtMost(u8, 1, 2);
+            const live = b.t.ui.surfaces.live[port] orelse continue;
+            const all = live.entry.model.all();
+            const c = all[r.uintLessThan(usize, all.len)];
+            // Whatever ends the test is not what it is about.
+            if (c.job == .record or c.job == .write) continue;
+            const v = r.int(u7);
+            b.say(port, &.{ @as(u8, switch (c.at.kind) {
+                .note => 0x90,
+                .control => 0xb0,
+                .bend => 0xe0,
+                .pressure => 0xa0,
+            }) | c.at.channel, if (c.at.kind == .bend) r.int(u7) else c.at.number, if (r.boolean()) 0 else v });
+            try expect(live.x >= 0 and live.y >= 0 and live.y < Session.scenes);
+            if (r.uintLessThan(u32, 20) == 0) b.t.ui.draw(s);
+        }
+        // Between the ends of long data there are only small bytes.
+        var inside = false;
+        for (b.long.items) |x| {
+            if (x == 0xf0) {
+                try expect(!inside);
+                inside = true;
+            } else if (x == 0xf7) {
+                try expect(inside);
+                inside = false;
+            } else if (inside) try expect(x < 0x80);
+        }
+        try expect(!inside);
+    }
+}
+test "the file says which surface a port is, and that it was met" {
+    const b = try Bench.init(&.{ "Piano", lpx });
+    defer b.deinit();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/midi.json", .{tmp.sub_path});
+    defer alloc.free(file);
+    b.m.remember(std.testing.io, alloc, file);
+    b.m.slots.getPtr(.in).items[1].surface = .from("Push 2");
+    b.m.slots.getPtr(.in).items[2].surface = .from("-");
+    b.m.tell();
+    b.settle();
+    try same("Push 2", b.live(1).entry.model.name.text());
+    try expect(b.t.ui.surfaces.live[2] == null);
+    b.m.save();
+    const back = try alloc.create(Midi);
+    defer alloc.destroy(back);
+    back.init(&b.t.s.engine);
+    back.remember(std.testing.io, alloc, file);
+    const n = for (back.slots.getPtr(.in).slice()) |*x| {
+        if (std.mem.eql(u8, x.name.text(), "Piano")) break x;
+    } else return error.Forgotten;
+    try same("Push 2", n.surface.text());
+    const o = for (back.slots.getPtr(.out).slice()) |*x| {
+        if (std.mem.eql(u8, x.name.text(), "Piano")) break x;
+    } else return error.Forgotten;
+    try expect(o.met);
+}

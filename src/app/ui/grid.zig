@@ -144,6 +144,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         drawTrack(ui, s, strip, i, x, &p);
     }
     ui.whole();
+    Ui.Surfaces.draw(ui, s);
     drawMaster(ui, s, &p);
     if (total(s) > p.area.w) {
         const long = @divTrunc(p.area.w * p.area.w, total(s));
