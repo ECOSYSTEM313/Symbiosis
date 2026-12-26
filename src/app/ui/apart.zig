@@ -253,11 +253,11 @@ pub fn brief(ui: *const Ui, buf: *[32]u8) ?[]const u8 {
 const wide = 130;
 const narrow = 66;
 /// Below the knobs of a sound clip.
-pub fn draw(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32) void {
+pub fn draw(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, heading: bool) void {
     const g = &ui.screen;
     const j = current(ui);
     const mine = j != null and j.?.clip == c.id;
-    g.text(.small, x, y, style.dim, if (mine) "WATERSHED takes it apart" else "WATERSHED takes it apart into");
+    if (heading) g.text(.small, x, y, style.dim, if (mine) "WATERSHED takes it apart" else "WATERSHED takes it apart into");
     if (!mine) {
         const color: u32 = if (j == null) style.audio else style.off;
         ui.small(x, y + 14, wide, 20, "VOICE DRUMS BASS REST", color, false, .{ .apart = .all });

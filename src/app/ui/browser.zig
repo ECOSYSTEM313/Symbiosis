@@ -84,7 +84,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .console, .preamp, .tape_machine, .saturator, .pedal, .porcupine, .bull_elk, .hollow_log, .wildfire, .crusher, .termite, .erosion, .color, .fiddlehead => .drive,
         .chorus, .bbd_chorus, .flanger, .phaser, .auto_pan, .maple_seed, .caterpillar => .motion,
         .echo, .twin_delay, .pollen, .echo_canyon, .cricket, .mockingbird, .reverb, .crystal_caves, .great_basin, .cistern, .frozen_lake, .hot_spring, .fossil, .wolf_space, .hoarfrost, .beat_repeat, .packrat, .oxbow => .space,
-        .shifter, .resonators, .cobweb, .body, .vocoder => .pitch,
+        .shifter, .resonators, .cobweb, .body, .vocoder, .starling => .pitch,
         .elder_bus, .z1_chain => .strips,
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .chameleon => .sources,
         .protein_osc, .protein_filter, .protein_effect, .protein_control => .proteins,

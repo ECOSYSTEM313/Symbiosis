@@ -16,6 +16,8 @@ pub const Note = struct {
     offset: u8 = 0,
     /// A sampler runs the other way round.
     backwards: bool = false,
+    /// So many frames ago it was really played.
+    late: u32 = 0,
 };
 /// A wheel, a lever or a knob of a keyboard that moved. It is meant for the
 /// notes of one lane. Up to 127 the numbers are those of MIDI's controllers.

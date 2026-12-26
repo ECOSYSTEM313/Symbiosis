@@ -84,24 +84,24 @@ test "the list of devices goes round, and one that is gone can be left" {
     const x = &s.strips.items[0].source;
     try equal(4, Ears.count(s));
     for ([_][]const u8{ "All devices", "Keys", "Pads", "When open" }) |name| {
-        Ears.next(s, 0, 1);
+        try Ears.next(s, 0, 1);
         try same(name, Ears.name(x));
     }
-    Ears.next(s, 0, -1);
+    try Ears.next(s, 0, -1);
     try same("Pads", Ears.name(x));
     Ears.setChannel(s, 0, 16);
     try equal(1 << 15, heard(s, 0, 1));
-    Ears.next(s, 0, -1);
+    try Ears.next(s, 0, -1);
     try expect(x.channel == 16 and std.mem.eql(u8, "Keys", Ears.name(x)));
     Ears.setChannel(s, 0, 17);
     try equal(0, x.channel);
     Ears.setChannel(s, 0, -1);
     try equal(16, x.channel);
     x.device = .from("Gone");
-    Ears.next(s, 0, 1);
+    try Ears.next(s, 0, 1);
     try same("Keys", Ears.name(x));
     x.device = .from("Gone");
-    Ears.next(s, 0, -1);
+    try Ears.next(s, 0, -1);
     try same("All devices", Ears.name(x));
 }
 test "a project keeps the device of each track, a copy has the same, and it can be taken back" {

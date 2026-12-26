@@ -54,7 +54,7 @@ pub fn wants(t: *const Trail, s: *const Session, i: usize) bool {
     if (!t.begun) return false;
     const x = &s.strips.items[i];
     return switch (x.sort()) {
-        .midi => i == s.open.strip or x.source.from != .open,
+        .midi => i == s.open.strip or Session.Ears.own(s, i),
         .audio => Recorder.along(s, i) != null,
         .back, .group => false,
     };
@@ -72,7 +72,7 @@ pub fn begin(s: *Session) !void {
     } else false;
     var notes = false;
     for (s.strips.items, 0..) |*x, i| switch (x.sort()) {
-        .midi => notes = notes or i == s.open.strip or x.source.from != .open,
+        .midi => notes = notes or i == s.open.strip or Session.Ears.own(s, i),
         .audio => if (x.armed or !armed and i == s.open.strip) {
             tapes[n] = i;
             n += 1;

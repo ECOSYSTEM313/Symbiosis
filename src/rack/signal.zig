@@ -59,7 +59,9 @@ pub const Signal = union(Type) {
 /// its keyboard and its mouse.
 pub const devices = 32;
 pub const computer = devices;
-pub const ports = devices + 1;
+pub const ports = devices + 2;
+/// What comes to a track by a cable, and not from any device.
+pub const cable = devices + 1;
 /// A wheel, a lever or a knob of a device, and where it is now.
 pub const Move = struct { number: u8, value: f32, pitch: ?u7 = null };
 /// A key played on a MIDI device.

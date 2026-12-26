@@ -137,7 +137,7 @@ pub fn nextSource(s: *Session, i: usize, by: i32) !void {
 /// Tells the tracks how far behind the song they get what they record, so that
 /// it lies where it belongs. Who plays along follows what they hear, and what
 /// they play takes its time to come in.
-fn adjust(s: *Session) void {
+pub fn adjust(s: *Session) void {
     const late = if (s.engine.inlet) |x| blk: {
         const delay = x.delay.load(.acquire);
         break :blk if (delay == 0) 0 else delay + x.converters.load(.monotonic);
@@ -147,6 +147,23 @@ fn adjust(s: *Session) void {
     if (std.meta.eql(now, s.recorder.known)) return;
     s.recorder.known = now;
     for (plan.taps) |*t| t.tape.state.tape.behind.store(t.late + if (late > 0 and outside(s, t.tape.id)) late + plan.late else 0, .monotonic);
+    for (plan.feeds) |*x| {
+        const far = late > 0 and for (x.edges) |*e| {
+            if (outside(s, ofNotes(s, e.from).id)) break true;
+        } else false;
+        x.track.state.track.behind.store(if (far) late + plan.late else 0, .monotonic);
+    }
+}
+/// What the notes come from that pass MIDI devices on their way.
+fn ofNotes(s: *const Session, last: *const Module) *const Module {
+    var m = last;
+    for (0..Session.longest) |_| {
+        if (!m.player()) break;
+        m = for (s.patch.cables.items) |c| {
+            if (c.to == m.id and Module.describe(m.kind).in[c.input].type == .notes) break s.patch.find(c.from) orelse return m;
+        } else break;
+    }
+    return m;
 }
 /// Has a sound of its own, whatever comes in.
 fn sounds(m: *const Module) bool {

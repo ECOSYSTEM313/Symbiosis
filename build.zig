@@ -33,6 +33,7 @@ pub fn build(b: *std.Build) void {
     const watershed = module(b, "src/watershed/root.zig", target, optimize);
     for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
     watershed.linkSystemLibrary("objc", .{});
+    const starling = module(b, "src/starling/root.zig", target, optimize);
     const protein = module(b, "src/protein/root.zig", target, optimize);
     const app = module(b, "src/main.zig", target, optimize);
     app.addImport("clip", clip);
@@ -44,6 +45,7 @@ pub fn build(b: *std.Build) void {
     app.addImport("midi", midi);
     app.addImport("protein", protein);
     app.addImport("watershed", watershed);
+    app.addImport("starling", starling);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
     for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface" }) |name| app.linkFramework(name, .{});
     app.linkSystemLibrary("objc", .{});
@@ -96,11 +98,14 @@ pub fn build(b: *std.Build) void {
     share(b, devices, midi, 4);
     const streams = b.step("test-watershed", "Test what takes a sound apart");
     share(b, streams, watershed, 6);
+    const birds = b.step("test-starling", "Test what hears notes in a sound");
+    share(b, birds, starling, 4);
     const proteins = b.step("test-protein", "Test what runs the devices that people build");
     share(b, proteins, protein, 4);
     all.dependOn(proteins);
     all.dependOn(devices);
     all.dependOn(streams);
+    all.dependOn(birds);
     all.dependOn(effects);
     all.dependOn(circuits);
     all.dependOn(sound);

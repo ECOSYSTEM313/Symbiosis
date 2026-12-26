@@ -1482,6 +1482,7 @@ pub fn collect(s: *Session) bool {
         any = true;
     }
     any = s.tend() or any;
+    Recorder.adjust(s);
     Chronicle.listen(s);
     Trail.listen(s);
     any = Scribe.collect(s) or any;

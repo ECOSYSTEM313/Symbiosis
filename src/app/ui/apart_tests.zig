@@ -413,7 +413,7 @@ test "whatever goes wrong is told, and the song stays as it is" {
     s.remove(r.spot);
     Turns.gate.store(true, .monotonic);
     try r.wait();
-    try r.says("The clip that was taken apart is not here any more.");
+    try r.says("The clip that this was about is not here any more.");
     try equal(2, r.tracks());
 }
 test "nothing of it comes into another project, and nobody waits for its end" {

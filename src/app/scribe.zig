@@ -129,9 +129,9 @@ fn early(s: *Session, i: usize, n: *const Track.Take.Note) ?u32 {
     const x = &s.strips.items[i];
     if (x.launched) |scene| {
         const ahead = Track.bar - @mod(n.start, Track.bar);
-        return if (x.source.from != .open or ahead <= Track.ticks_per_step) x.clips[scene].?.id() else null;
+        return if (Session.Ears.own(s, i) or ahead <= Track.ticks_per_step) x.clips[scene].?.id() else null;
     }
-    if (x.source.from == .open) return null;
+    if (!Session.Ears.own(s, i)) return null;
     const scene = for (0..Session.scenes) |k| {
         if (x.clips[(s.open.scene + k) % Session.scenes] == null) break (s.open.scene + k) % Session.scenes;
     } else return null;

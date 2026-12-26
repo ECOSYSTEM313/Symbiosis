@@ -165,6 +165,9 @@ number: Atomic(u32) = .init(0),
 /// for channel 10, where devices have their drums, and whether it is recorded.
 queued: Atomic(u32) = .init(nothing.id),
 hears: [sig.ports]Atomic(u16) = @splat(.init(0xffff)),
+/// Set by the main thread: so many frames what a cable brings has been on its way
+/// before it got to the rack.
+behind: Atomic(u32) = .init(0),
 lane: Atomic(u8) = .init(0),
 tenth: Atomic(u8) = .init(0),
 recording: Atomic(bool) = .init(false),
@@ -231,6 +234,14 @@ last: f64 = 0,
 /// Frames so far, as this block begins, and when each note began.
 now: u64 = 0,
 since: [lanes][128]u64 = @splat(@splat(0)),
+/// What cables have brought in the last block, and that together with what was played.
+fed: [192]sig.Live = undefined,
+feeding: usize = 0,
+/// One of them holds the wheel.
+bent: bool = false,
+/// There was more than fits, so an end may be missing.
+flood: bool = false,
+merged: [320]sig.Live = undefined,
 /// Notes that ended on the frame where they began. That takes one more block.
 late: [128]struct { lane: u2, pitch: u7 } = undefined,
 lates: usize = 0,
@@ -302,6 +313,59 @@ fn heard(c: *const Clip, place: Clip.Place, step: *Pattern.Attacks, i: *usize, o
 }
 
 pub fn process(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
+    if (t.flood) t.unplug();
+    if (t.feeding == 0) return t.go(out, ctx);
+    // Both are in the order of time.
+    const last = @as(u32, @intCast(ctx.frames)) - 1;
+    var n: usize = 0;
+    var k: usize = 0;
+    for (t.fed[0..t.feeding]) |*x| {
+        x.frame = @min(x.frame, last);
+        while (k < ctx.live.len and k < 128 and ctx.live[k].frame <= x.frame) : (k += 1) {
+            t.merged[n] = ctx.live[k];
+            n += 1;
+        }
+        t.merged[n] = x.*;
+        n += 1;
+    }
+    for (ctx.live[k..@min(ctx.live.len, 128)]) |x| {
+        t.merged[n] = x;
+        n += 1;
+    }
+    t.feeding = 0;
+    var own = ctx.*;
+    own.live = t.merged[0..n];
+    t.go(out, &own);
+}
+/// The notes that a cable has brought in this block, for the next one. They began so
+/// many frames earlier.
+pub fn feed(t: *Track, from: *const sig.Notes, late: u32) void {
+    const delay = fl(late + t.behind.load(.monotonic));
+    for (from.moves()) |*x| t.bring(.{ .frame = x.frame, .late = @floatCast(delay), .port = sig.cable, .move = .{ .number = x.number, .value = x.value, .pitch = x.pitch } });
+    for (from.slice()) |*x| t.bring(.{ .frame = x.frame, .on = x.on, .pitch = x.pitch, .velocity = x.velocity, .late = @floatCast(delay + fl(x.late)), .port = sig.cable, .channel = if (x.drum) 9 else 0 });
+}
+fn bring(t: *Track, x: sig.Live) void {
+    const room: usize = if (x.on or x.move != null) 96 else t.fed.len;
+    if (t.feeding >= room) {
+        t.flood = true;
+        return;
+    }
+    var i = t.feeding;
+    while (i > 0 and t.fed[i - 1].frame > x.frame) : (i -= 1) t.fed[i] = t.fed[i - 1];
+    t.fed[i] = x;
+    t.feeding += 1;
+}
+/// A cable came or went, so whatever they hold is let go of.
+pub fn unplug(t: *Track) void {
+    t.feeding = 0;
+    t.flood = false;
+    for (&t.keys) |*lane| for (lane, 0..) |*k, pitch| if (k.*) |*x| {
+        if (x.port == sig.cable) t.bring(.{ .frame = 0, .pitch = @intCast(pitch), .port = sig.cable, .channel = x.channel });
+    };
+    if (t.bent) t.bring(.{ .frame = 0, .port = sig.cable, .move = .{ .number = midi.bend, .value = 0 } });
+    t.bent = false;
+}
+fn go(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
     for (out[0..phase]) |*o| o.notes.clear();
     // The clip and the hand move wheels one after the other. One of them can be
     // the pedal.
@@ -734,6 +798,9 @@ fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live
     const frame: u16 = @intCast(l.frame);
     // What the player heard at that moment, not what plays by now.
     const at = ctx.position + (fl(l.frame) - l.late) * ctx.increment;
+    if (l.move) |*m| if (l.port == sig.cable and m.number == midi.bend) {
+        t.bent = m.value != 0;
+    };
     if (l.move) |*m| return t.steer(out, ctx, l, m, lane, at - fl(t.origin), heard_here);
     if (l.on) {
         const k = &t.keys[lane][l.pitch];

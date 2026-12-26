@@ -1,0 +1,154 @@
+//! Starling on the screen: it hears the notes in the open sound clip and puts them on
+//! a track of their own. How that is done is in `app/starling.zig`.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Recorder = @import("../recorder.zig");
+const Ear = @import("../starling.zig");
+const Tape = @import("../../rack/module.zig").Tape;
+const Label = @import("../../rack/label.zig");
+const style = @import("style.zig");
+const grid = @import("grid.zig");
+const Birds = @This();
+
+/// What to listen for, more or less of what was heard, the wheel, and the end of it.
+pub const Press = enum {
+    melody,
+    chords,
+    hits,
+    fewer,
+    more,
+    bends,
+    stop,
+    fn way(p: Press) ?Ear.Way {
+        return switch (p) {
+            .melody => .melody,
+            .chords => .chords,
+            .hits => .hits,
+            else => null,
+        };
+    }
+};
+/// Under way, and what was heard last.
+job: ?*Ear = null,
+last: ?*Ear = null,
+/// Another project is open by now.
+left: bool = false,
+title: Label = .{},
+words: [200]u8 = undefined,
+seen: u32 = 0,
+
+pub fn deinit(x: *Birds) void {
+    if (x.job) |j| j.destroy();
+    if (x.last) |j| j.destroy();
+    x.* = .{};
+}
+/// Another project comes.
+pub fn part(ui: *Ui) void {
+    const x = &ui.birds;
+    if (x.last) |j| j.destroy();
+    x.last = null;
+    const j = x.job orelse return;
+    j.watch.enough.store(true, .monotonic);
+    x.left = true;
+}
+pub fn press(ui: *Ui, s: *Session, what: Press) void {
+    const x = &ui.birds;
+    if (what.way()) |way| return ui.say(begin(ui, s, way));
+    if (what == .stop) {
+        if (x.job) |j| j.watch.enough.store(true, .monotonic);
+        return;
+    }
+    const j = x.last orelse return;
+    const by: f32 = switch (what) {
+        .fewer => -0.1,
+        .more => 0.1,
+        else => 0,
+    };
+    j.again(s, j.sense + by, if (what == .bends) !j.bends else j.bends) catch |e| return ui.say(e);
+    x.tell(ui, s, j);
+}
+fn begin(ui: *Ui, s: *Session, way: Ear.Way) !void {
+    const x = &ui.birds;
+    if (x.job != null) return error.StillListening;
+    // What comes out of it goes into the song, and this is not the song.
+    if (s.looking) return error.EarlierVersion;
+    const j = try Ear.create(s, if (s.opened()) |c| c.id() else null, way);
+    errdefer j.destroy();
+    var buf: [32]u8 = undefined;
+    x.title = .from(grid.clipName(s.clipBy(j.clip).?, &buf));
+    try j.start();
+    x.job = j;
+    x.left = false;
+    x.seen = 0;
+    ui.status = style.print(&x.words, "STARLING listens to {s}.", .{style.fit(x.title.text(), 40)});
+}
+/// Called again and again. True if there is something new to see.
+pub fn tick(ui: *Ui, s: *Session) bool {
+    const x = &ui.birds;
+    const j = x.job orelse return false;
+    if (!j.over()) {
+        const now = j.share();
+        defer x.seen = now;
+        return x.seen != now;
+    }
+    // The song stays as it is while somebody holds something.
+    if (!x.left and j.trouble == null and (s.looking or s.hands.writing() or ui.drag != .none or ui.typing == .track or ui.typing == .clip or Recorder.runOf(s, j.clip) != null)) return false;
+    x.job = null;
+    if (x.left or j.trouble != null) {
+        defer j.destroy();
+        if (x.left) return false;
+        if (j.trouble.? == error.Enough) ui.status = "Nobody listens any more." else ui.say(j.trouble.?);
+        return true;
+    }
+    j.insert(s) catch |e| {
+        j.destroy();
+        ui.say(e);
+        return true;
+    };
+    if (x.last) |old| old.destroy();
+    x.last = j;
+    x.tell(ui, s, j);
+    ui.mark(s);
+    return true;
+}
+fn tell(x: *Birds, ui: *Ui, s: *const Session, j: *const Ear) void {
+    const n = s.clipBy(j.made).?.body.notes.clip.count;
+    const spot = s.spotOf(j.made);
+    var buf: [48]u8 = undefined;
+    const after = if (spot) |k| if (s.strips.items[k.strip].launched != k.scene) style.print(&buf, " Launch scene {d} to hear both.", .{k.scene + 1}) else "" else "";
+    ui.status = style.print(&x.words, "{d} {s} of {s} on the track {s}.{s}", .{ n, if (n == 1) "note" else "notes", style.fit(x.title.text(), 30), Ear.names.get(j.way), after });
+}
+
+const wide = 64;
+/// Below what takes a sound apart. Fewer, more and the wheel are beside the heading,
+/// so they need the room for it.
+pub fn draw(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: i32, y: i32, heading: bool) void {
+    const g = &ui.screen;
+    const b = &ui.birds;
+    const mine = if (b.job) |j| !b.left and j.clip == c.id else false;
+    var buf: [64]u8 = undefined;
+    if (mine) {
+        const j = b.job.?;
+        if (heading) g.text(.small, x, y, style.dim, "STARLING listens");
+        g.rect(x, y + 14, 132, 20, style.deep);
+        g.tint(x + 1, y + 15, @intCast(130 * j.share() / 1000), 18, style.teal, 110);
+        g.frame(x, y + 14, 132, 20, style.teal);
+        ui.small(x + 134, y + 14, 66, 20, "CANCEL", style.teal, false, .{ .bird_job = .stop });
+        return;
+    }
+    const heard: ?*const Ear = if (b.last) |j| if (j.clip == c.id and j.state(s) != .gone) j else null else null;
+    if (!heading) {} else if (heard) |j| {
+        const n = s.clipBy(j.made).?.body.notes.clip.count;
+        g.text(.small, x, y, style.dim, style.print(&buf, "Heard {d} {s}", .{ n, if (n == 1) "note" else "notes" }));
+        const there = j.state(s) == .there;
+        const color: u32 = if (there) style.teal else style.off;
+        ui.small(x + 90, y - 5, 36, 16, "FEWER", color, false, .{ .bird_job = .fewer });
+        ui.small(x + 129, y - 5, 32, 16, "MORE", color, false, .{ .bird_job = .more });
+        if (j.way == .melody) ui.small(x + 164, y - 5, 36, 16, "BENDS", color, j.bends, .{ .bird_job = .bends });
+    } else g.text(.small, x, y, style.dim, "STARLING hears its notes as");
+    const color: u32 = if (b.job == null) style.teal else style.off;
+    for ([_][]const u8{ "MELODY", "CHORDS", "DRUMS" }, [_]Press{ .melody, .chords, .hits }, 0..) |label, way, i| {
+        ui.small(x + @as(i32, @intCast(i)) * (wide + 4), y + 14, wide, 20, label, color, false, .{ .bird_job = way });
+    }
+}

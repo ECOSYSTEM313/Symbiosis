@@ -15,8 +15,9 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which takes a sound apart into its voice. Stem Separation for Remixing. 
+- **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **71 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
+- **72 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
@@ -316,6 +317,41 @@ You can also download the folder `coreml/base-4stem-perceptual-200k-fp16-v1` fro
 
 In the [map mode](#map-mode), a key can do the same as the buttons.
 
+### Notes from a sound
+
+**Starling** listens to a sound clip and writes down its notes. Click what it should listen for, below the buttons of Watershed:
+
+| Button | For | The new track plays |
+| --- | --- | --- |
+| **MELODY** | One note at a time: a voice, a bass, a flute, a lead | SH-101 |
+| **CHORDS** | Several notes at once: a piano, a guitar, bells, pads | Coral Reef |
+| **DRUMS** | A beat. It tells kick, snare and hats apart | The drum rack |
+
+![A flute with the melody that Starling heard in it, on a track of its own beside it](src/app/assets/starling.png)
+
+- The notes lie on a new MIDI track beside the sound, in a clip of the same length, and are notes like any others. Launch the row to hear both, or mute the sound and keep the notes.
+- It hears the clip as it plays: transposed, backwards, warped, with its takes and in time with the song.
+- **FEWER** and **MORE** decide how sure it has to be of a note. They work at once and do not listen again.
+- **BENDS** writes how a melody slides and shakes into the pitch wheel. Without it, every note is straight.
+- As soon as you change one of the notes, the three buttons rest and leave your work alone.
+- A song with everything in it is hard to hear. [Take it apart](#taking-a-sound-apart) first and let Starling listen to the streams.
+
+If the lower part is low, the headings and these three buttons are not there. Pull its upper edge up.
+
+**While you play.** Starling is also an audio effect, on the shelf **Pitch and resonance**. Put it on a track with a sound or an input and click **PLAY A TRACK**. That makes a synth track that plays along. Any other MIDI track can listen too: choose the Starling under **FROM** in its devices. Arm the track to record the notes.
+
+| Setting | What it does |
+| --- | --- |
+| **HEARS** | What it expects: anything, a voice, a guitar, a bass, a whistle or a beat. It is quicker and surer if it knows |
+| **FLOOR DB** | Nothing below this level is a note |
+| **STEADY** | How many milliseconds a new pitch has to last before it counts |
+| **BENDS** | Whether the pitch wheel follows what lies between the keys |
+| **VELO** | How much the loudness of the sound decides that of the notes |
+| **OCTAVE** | Moves the notes |
+| **SOUND** | Lets the sound through, or only the notes |
+
+It hears one voice at a time this way, 25 to 45 ms late in the middle of the keyboard and 50 to 70 ms in the bass, because a low tone needs that long to be one. In the [rack](#the-rack) it has jacks for the notes, the pitch, a gate, the level and how bright the sound is, so a voice can also move a filter.
+
 ## Automation
 
 ![The automation view: the cutoff of the SH-101 rises with its clip and falls back in steps. The list at the left shows what else moves](src/app/assets/automation.png)
@@ -513,6 +549,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Echo Canyon | Tape head echo | [Four heads on a tape or a drum](#three-more-echoes). Turning the time bends the echoes, and **STOP** drags them down |
 | Cricket | Multitap echo | [Up to 32 taps in a pattern](#three-more-echoes) |
 | Mockingbird | Pitch echo | [Answers in another voice](#three-more-echoes): climbing, in chords or backwards |
+| Starling | Sound to notes | [Hears the notes in a sound](#notes-from-a-sound) and plays a MIDI track with them |
 | Sunken Temple | Reverb | Up to a minute long, and **FREEZE** holds it |
 | Great Basin | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
 | Cistern | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
@@ -1024,7 +1061,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
 | `Symbiosis device` | Runs the audio output without sound and says how much time is left. It names the input but does not open it |
 
-`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-watershed` and `test-protein` test the other parts.
+`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-watershed`, `test-starling` and `test-protein` test the other parts.
 
 ## How it works
 
@@ -1040,6 +1077,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | [src/grain](src/grain) | Grain's voice engine |
 | [src/protein](src/protein) | What Proteins are made of: the blocks, the translator, what runs them, their trial, and what the mouse does to their text |
 | [src/watershed](src/watershed) | What takes a sound apart: the bands, the way to the network and the way back |
+| [src/starling](src/starling) | What hears notes: one voice, chords, beats, and the ear that listens while you play |
 | [src/app](src/app) | The project and its files, versions, recording, automation, export, undo, audio and MIDI devices, the interface and the Mac window |
 
 - **A patch compiles to a plan.** Editing cables never touches what is playing. The main thread compiles a new plan and the audio thread changes over at its next block.
@@ -1051,6 +1089,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
 - **A version is a copy, too.** The main thread copies the song, which takes a millisecond even with some megabytes of samples, and a thread of its own writes it down. Every file is written beside the old one and only takes its place once it is complete. When you look at a version, the two songs change places between two blocks, and what played before fades out within some milliseconds.
 - **A network hears, and Zig does the rest.** Watershed cuts a sound into pieces of two seconds, and each of them into 128 bands with short spectra. For every stream, the network answers with a mask that says how much of all this belongs to it. Core ML runs the network, mostly on the graphics chip. The pieces overlap and go over into each other. What belongs to nobody goes to the rest, so the streams add up to the sound again.
+- **Starling hears without a network.** For a melody it compares the sound with itself, shifted by the length of one wave, and picks the most likely way through all the pitches that come into question. For chords it lays out the spectrum by notes, takes the strongest tone with its overtones away, and looks at what is left. A beat is sorted by where its strikes have their energy.
 - **A Protein cannot take the song along.** Its text has no loops, no jumps and no memory to reach into, so what it does in a block ends, and how much memory it takes is known beforehand. Before a new version plays, it is tried on a bench of its own, with loud and strange input and its knobs everywhere. If its sound ever turns into something that is no number, the audio thread notices it within the block, stops this one Protein, and says which line it was. Effects and filters let the sound through then. A changed text takes over between two blocks, with the echoes and envelopes of the lines that kept their names.
 - **Modules keep their numbers.** The number of a module decides how the parts of a vintage circuit scatter, and tells the lanes of a clip what to move. The project keeps it, so that a song sounds the same when you open it again, and so that two versions can be compared.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
@@ -1081,6 +1120,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - The song follows a MIDI clock, but neither Ableton Link nor MIDI time code.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](Docs/STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.
+- Starling was measured with made-up pieces for the sampled instruments that come with macOS, where the right notes are known, and not with recordings of people. With instruments that it was not tuned on, the balance of missed and wrong notes (F1, 100 is perfect) was 87 for melodies, 74 for chords and 88 for beats, and 82 for melodies while playing. For chords, one of its settings was chosen with a look at these instruments too. It has trouble with ringing instruments such as a marimba under **MELODY** (take **CHORDS**), with chords that swell slowly, with voices that slide into each note, and with a hat that is hidden under a kick. While playing, every hat is a closed one.
 - A Protein has up to 8 knobs, 120 lines and one output. It works on sound and control signals, and cannot make notes, load samples or draw a panel of its own. It is translated into steps that run in blocks and not into machine code, so it takes more of the processor than the same thing built in. The lab shows how much.
 - MIDI tracks cannot choose where they send their notes. Every device with **NOTES** gets all of them.
 - Keyboards that bend each key by itself (MPE) bend all of them at once.

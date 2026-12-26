@@ -8,6 +8,7 @@ const Module = @import("../../rack/module.zig");
 const Drum = @import("../../rack/drum.zig");
 const chrono = @import("clip");
 const drums = @import("drums");
+const Label = @import("../../rack/label.zig");
 const style = @import("style.zig");
 const stick = @import("stick.zig");
 const gauge = @import("gauge.zig");
@@ -94,8 +95,9 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
     const from = &strip.source;
     var buf: [8]u8 = undefined;
     var upper: [16]u8 = undefined;
+    var long: [Label.room + 24]u8 = undefined;
     // A device that is not there is still remembered.
-    pick(ui, x, y, ears_w, "FROM", Session.Ears.name(from), if (Session.Ears.there(s, from)) style.bright else style.red);
+    pick(ui, x, y, ears_w, "FROM", Session.Ears.from(s, i, &long), if (Session.Ears.there(s, from)) style.bright else style.red);
     pick(ui, x, y + line, ears_w, "CHANNEL", if (from.channel == 0) "All" else style.print(&buf, "{d}", .{from.channel}), style.bright);
     pick(ui, x, y + 2 * line, ears_w, "PLAYS", std.ascii.upperString(&upper, chrono.Pattern.names[strip.keys]), style.lanes[strip.keys]);
     const half = ears_w / 2;

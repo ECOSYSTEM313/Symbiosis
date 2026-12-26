@@ -341,7 +341,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         .notes => |*own| if (ui.roll.on) notes.draw(ui, s, &own.clip) else drawNotes(ui, s, own, r),
         .sound => |*c| {
             drawKnobs(ui, c, x, below + 6, takes.shows(ui, s));
-            Ui.Streams.draw(ui, c, x, below + 122);
+            // With little room the two are without their headings.
+            const roomy = d.y + d.h - below >= 204;
+            Ui.Streams.draw(ui, c, x, below + @as(i32, if (roomy) 122 else 98), roomy);
+            Ui.Birds.draw(ui, s, c, x, below + @as(i32, if (roomy) 166 else 122), roomy);
             if (takes.shows(ui, s)) return takes.draw(ui, s, c);
             drawWave(ui, s, c, r, color);
         },

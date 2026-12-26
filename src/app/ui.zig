@@ -27,6 +27,7 @@ const panel = @import("ui/panel.zig");
 pub const Ports = @import("ui/ports.zig");
 pub const Exports = @import("ui/bounce.zig");
 pub const Streams = @import("ui/apart.zig");
+pub const Birds = @import("ui/starling.zig");
 pub const Past = @import("ui/versions.zig");
 pub const Timeline = @import("ui/timeline.zig");
 pub const Map = @import("ui/map.zig");
@@ -159,6 +160,8 @@ pub const Action = union(enum) {
     /// Which device plays a MIDI track, on which channel, and which lane.
     ear: struct { strip: usize, by: i32 },
     channel: struct { strip: usize, by: i32 },
+    /// A new track plays what this Starling hears.
+    bird: u32,
     keys: i32,
     scene: usize,
     stop: usize,
@@ -246,6 +249,8 @@ pub const Action = union(enum) {
     hear_all,
     /// The open sound clip is taken apart, or not any more.
     apart: Streams.Press,
+    /// Starling listens to the open sound clip.
+    bird_job: Birds.Press,
     /// Something in the lab, where Proteins are made.
     lab: Lab.Press,
 };
@@ -387,6 +392,7 @@ midi: ?*Midi = null,
 ports: Ports = .{},
 exports: Exports = .{},
 streams: Streams = .{},
+birds: Birds = .{},
 versions: Versions = .{},
 past: Past = .{},
 timeline: Timeline = .{},
@@ -427,6 +433,7 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     ui.lab.deinit(s.engine.alloc);
     ui.exports.deinit(s.engine.alloc);
     ui.streams.deinit();
+    ui.birds.deinit();
     ui.past.deinit(ui.versions.alloc);
     ui.versions.deinit();
     ui.screen.deinit();
@@ -593,6 +600,12 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NothingHeard => "Nothing is heard of this clip, so there is nothing to make a sound of.",
             error.TooMuch => "This clip is too long for a single sound.",
             error.NoSoundClip => "Open a sound clip first. Only sounds can be taken apart.",
+            error.NoSoundToHear => "Open a sound clip first. Starling hears the notes of sounds.",
+            error.NoNotes => "Starling hears no notes in this clip.",
+            error.StillListening => "Starling is still listening to another clip.",
+            error.TooLongForNotes => "A clip with notes has room for 64 bars. Shorten this one first.",
+            error.NotesGone => "These notes are not here any more.",
+            error.NotesChanged => "Somebody has changed these notes, so they stay as they are.",
             error.NeedsTracks => "There is no room for so many new tracks.",
             error.OldSystem => "WATERSHED needs macOS 15 or later.",
             error.NoNetwork => "The network that WATERSHED needs is not in its folder.",
@@ -600,8 +613,8 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NetworkFailed => "The network has failed, so the clip stays as it is.",
             error.BrokenResult => "The network did not understand this sound, so the clip stays as it is.",
             error.EarlierVersion => "This is an earlier version of the song. RESTORE makes it the song again, and a clip can be copied out of it.",
-            error.ClipGone => "The clip that was taken apart is not here any more.",
-            error.ClipChanged => "This clip plays something else by now. Take it apart once more.",
+            error.ClipGone => "The clip that this was about is not here any more.",
+            error.ClipChanged => "This clip plays something else by now. Try it once more.",
             error.NoTrackThere => "There are not enough tracks below this one.",
             error.TimelineFull => "The timeline has no room for that.",
             error.EmptyScene => "This scene has no clips.",
@@ -928,7 +941,8 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .launch => |spot| ui.say(s.press(spot)),
         .arm => |i| ui.arm(s, i),
-        .ear => |c| Session.Ears.next(s, c.strip, c.by),
+        .ear => |c| ui.say(Session.Ears.next(s, c.strip, c.by)),
+        .bird => |id| ui.say(Session.Ears.follow(s, id)),
         .channel => |c| Session.Ears.setChannel(s, c.strip, @as(i32, s.strips.items[c.strip].source.channel) + c.by),
         .keys => |by| s.pickLane(@intCast(@mod(@as(i32, @intCast(s.lane())) + by, Track.lanes))),
         .source => |c| {
@@ -1083,6 +1097,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (s.where() == null) ui.start(s);
         },
         .apart => |what| Streams.press(ui, s, what),
+        .bird_job => |what| Birds.press(ui, s, what),
         .lab => |what| Lab.press(ui, s, what, x, y, twice),
     }
 }
@@ -1803,6 +1818,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     if (ui.browser.plugins.tick()) changed = true;
     if (Exports.tick(ui, s)) changed = true;
     if (Streams.tick(ui, s)) changed = true;
+    if (Birds.tick(ui, s)) changed = true;
     if (Past.tick(ui, s)) changed = true;
     if (Timeline.pulse(ui, s)) changed = true;
     if (Lab.tick(ui, s)) changed = true;
@@ -2649,6 +2665,7 @@ test {
     _ = @import("ui/files.zig");
     _ = @import("ui/bounce_tests.zig");
     _ = @import("ui/apart_tests.zig");
+    _ = @import("ui/starling_tests.zig");
     _ = @import("ui/groups_tests.zig");
     _ = @import("ui/versions_tests.zig");
     _ = @import("ui/stick_tests.zig");

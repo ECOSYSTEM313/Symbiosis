@@ -290,7 +290,7 @@ fn shuffle(seed: u64) !void {
             10 => s.clearPlayed(),
             11 => s.toggle(),
             12 => s.pickLane(r.uintLessThan(usize, 4)),
-            13 => Session.Ears.next(s, 0, 1),
+            13 => try Session.Ears.next(s, 0, 1),
             14 => Session.Ears.setChannel(s, 0, r.uintLessThan(u2, 3)),
             15 => {
                 s.ports[1] = if (s.ports[1].len > 0) .{} else .from("Pads");

@@ -6,6 +6,9 @@
 //! Audio tracks record after everything else has run. So a cable that leads back
 //! to one, as from the master, only takes the sound there and closes no loop.
 //!
+//! Notes that a cable brings to a MIDI track wait there for the next block, as if
+//! somebody had played them on a keyboard.
+//!
 //! Some effects and plug-ins look ahead, so their sound comes late. Whatever
 //! meets it further on is held back for as long, and then all is in time again.
 //! Only inside a loop nothing waits, for that would make the loop longer.
@@ -177,6 +180,8 @@ pub const Node = struct {
 pub const Group = struct { nodes: []Node, loop: bool };
 /// An audio track and what leads to it, which is so many frames behind the song.
 const Tap = struct { tape: *Module, edges: []Edge, late: u32 = 0 };
+/// A MIDI track and the notes that lead to it, with how far each is behind the song.
+pub const Feed = struct { track: *Module, edges: []Edge, late: []u32 };
 /// A module whose knobs a clip can move, and how many frames what it hears is
 /// behind the song.
 const Seat = struct { module: *Module, late: u32 };
@@ -187,6 +192,7 @@ pub const Plan = struct {
     outputs: []*Module = &.{},
     tracks: []*Module = &.{},
     taps: []Tap = &.{},
+    feeds: []Feed = &.{},
     /// All tracks that play clips, and all modules. Both by their numbers.
     players: []*Module = &.{},
     seats: []Seat = &.{},
@@ -227,6 +233,10 @@ pub const Plan = struct {
         }
         for (p.groups) |g| for (g.nodes) |n| if (n.module.parent == 0) n.module.finish(ctx.frames);
         for (p.taps) |*x| p.tap(x, ctx.frames);
+        for (p.feeds) |*x| {
+            const t = x.track.state.track;
+            for (x.edges, x.late) |*e, late_by| t.feed(&e.from.out[e.output].notes, late_by + @as(u32, @intCast(ctx.frames)));
+        }
         for (p.outputs) |m| for (out[0..ctx.frames], m.out[0].audio.data[0][0..ctx.frames]) |*a, b| {
             a.* += b;
         };
@@ -521,6 +531,9 @@ pub fn compile(p: *const Patch) !*Plan {
     for (p.cables.items, 0..) |c, i| {
         if (p.find(c.to).?.kind == .tape and p.leads(c.to, c.from, &loose)) loose.set(i);
     }
+    // Whoever listens to itself would hold its notes for good.
+    for (p.cables.items) |c| if (p.find(c.to).?.kind == .track and p.leads(c.to, c.from, &loose)) return error.NoteLoop;
+    for (p.cables.items, 0..) |c, i| if (p.find(c.to).?.kind == .track) loose.set(i);
     var w = Walk{ .p = p, .loose = &loose };
     // Begin at the sources, so that a loop is entered where signal enters it.
     for (0..2) |pass| for (items, 0..) |m, v| {
@@ -542,6 +555,7 @@ pub fn compile(p: *const Patch) !*Plan {
     var outputs: std.ArrayList(*Module) = .empty;
     var tracks: std.ArrayList(*Module) = .empty;
     var taps: std.ArrayList(Tap) = .empty;
+    var feeds: std.ArrayList(Feed) = .empty;
     for (groups, 0..) |*g, k| {
         const id = w.groups - k;
         var members: std.ArrayList(u16) = .empty;
@@ -574,7 +588,15 @@ pub fn compile(p: *const Patch) !*Plan {
                 };
                 n.pads = pads;
             }
-            if (items[v].kind == .track) try tracks.append(a, items[v]);
+            if (items[v].kind == .track) {
+                try tracks.append(a, items[v]);
+                var in: std.ArrayList(Edge) = .empty;
+                for (p.cables.items) |c| if (c.to == items[v].id) {
+                    try in.append(a, .{ .from = p.find(c.from).?, .output = c.output, .input = c.input, .inside = false, .late = false });
+                    n.wiring +%= (@as(u64, c.from) << 8 | c.output) *% 0x9e3779b97f4a7c15;
+                };
+                if (in.items.len > 0) try feeds.append(a, .{ .track = items[v], .edges = in.items, .late = try a.alloc(u32, in.items.len) });
+            }
             if (items[v].kind == .tape) {
                 var in: std.ArrayList(Edge) = .empty;
                 for (p.cables.items) |c| if (c.to == items[v].id) try in.append(a, .{ .from = p.find(c.from).?, .output = c.output, .input = c.input, .inside = false, .late = false });
@@ -588,6 +610,7 @@ pub fn compile(p: *const Patch) !*Plan {
     plan.outputs = outputs.items;
     plan.tracks = tracks.items;
     plan.taps = taps.items;
+    plan.feeds = feeds.items;
     try hold(a, plan, groups);
     try arrange(a, groups);
     try seatAll(a, plan, groups);
@@ -628,6 +651,9 @@ fn hold(a: std.mem.Allocator, plan: *Plan, groups: []const Group) !void {
         t.late = h.latest(t.edges);
         try h.wait(t.tape, t.edges, t.late);
     }
+    for (plan.feeds) |*x| for (x.edges, x.late) |*e, *y| {
+        y.* = h.late.get(e.from).?;
+    };
     for (plan.outputs) |m| plan.late = @max(plan.late, h.late.get(m).?);
     plan.lines = h.lines.items;
 }

@@ -9,6 +9,7 @@ const fx = @import("fx");
 const synth = @import("synth");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
+const notes = @import("tracker.zig");
 const Loudness = fx.Loudness;
 
 /// How much room it takes in front of the knobs.
@@ -35,6 +36,7 @@ pub fn width(kind: Module.Kind) i32 {
         .switchback => 150,
         .damselfly, .water_strider => 130,
         .sapsucker => 124,
+        .starling => 136,
         .geode => 178,
         .badlands => 140,
         .whirlpool => 130,
@@ -80,6 +82,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .switchback => stretches(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
             else => {},
         },
+        .starling => |b| tuned(ui, m, b, x, y + 2, w, h),
         .marsh => |b| switch (b.state) {
             .sapsucker => hits(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
             .water_strider => fourLegs(ui, m, x, y + 2, w, h),
@@ -543,6 +546,26 @@ fn whirl(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
         if (before) |b| g.line(b[0], b[1], at[0], at[1], 1, style.teal);
         before = at;
     }
+}
+/// The note that Starling hears, and how far it is from its key.
+fn tuned(ui: *Ui, m: *const Module, b: *const Module.Starling, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    ui.button(x + 4, y + 4, w - 8, "PLAY A TRACK", style.teal, false, .{ .bird = m.id });
+    const mid = x + @divTrunc(w, 2);
+    const base = y + h - 16;
+    for (0..11) |i| {
+        const k: i32 = @as(i32, @intCast(i)) - 5;
+        const tall: i32 = if (k == 0) 12 else if (@mod(k, 5) == 0) 8 else 4;
+        g.rect(mid + k * 11, base - tall, 1, tall, if (k == 0) style.bright else style.edge);
+    }
+    const beats = setting(m, "HEARS") == @as(f32, @floatFromInt(@backingInt(@TypeOf(b.live.set.ear).beats)));
+    const p = b.hears() orelse return g.text(.small, x + 8, y + 32, style.dim, if (beats) "Kick, snare, hat" else "Listening");
+    const key = @round(std.math.clamp(p, 0, 127));
+    var buf: [16]u8 = undefined;
+    g.text(.value, x + 8, y + 30, style.bright, notes.pitchName(&buf, @intFromFloat(key)));
+    const cents: i32 = @intFromFloat(@round((p - key) * 100));
+    g.text(.small, x + 56, y + 34, style.dim, style.print(&buf, "{s}{d} ct", .{ if (cents > 0) "+" else "", cents }));
+    g.rect(mid + @divTrunc(cents * 11, 10) - 1, base - 18, 3, 18, if (@abs(cents) < 6) style.teal else style.cv);
 }
 /// The response of the speaker and microphone of Hollow Log.
 fn speaker(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {

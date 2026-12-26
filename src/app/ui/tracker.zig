@@ -515,7 +515,7 @@ pub fn wheel(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
     t.top = @intCast(std.math.clamp(@as(i64, t.top) - by, 0, @as(i64, rows(ui, c) -| visible(ui, s))));
 }
 
-fn pitchName(buf: []u8, pitch: u7) []const u8 {
+pub fn pitchName(buf: []u8, pitch: u7) []const u8 {
     const name = notes.names[pitch % 12];
     return style.print(buf, "{s}{s}{d}", .{ name, if (name.len == 1) "-" else "", @as(i32, pitch / 12) - 1 });
 }

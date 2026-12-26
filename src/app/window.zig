@@ -405,6 +405,7 @@ fn begin(fresh: *Session, file: []const u8) !void {
     // clip that is taken apart.
     Ui.Exports.part(ui);
     Ui.Streams.part(ui, session);
+    Ui.Birds.part(ui);
     session.become(fresh) catch |e| {
         fresh.destroy();
         return e;
@@ -734,7 +735,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         pads_at = Midi.now();
         pads = call(Obj, objc_getClass("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", .{ @as(f64, 1.0 / 120.0), view, sel_registerName("hearPad:"), @as(?Obj, null), true });
     }
-    stayAwake(ui.exports.job != null or ui.streams.job != null);
+    stayAwake(ui.exports.job != null or ui.streams.job != null or ui.birds.job != null);
     Editor.refresh(session);
     // Its knobs may move without a word to us. If nothing did, nothing is kept.
     if (Editor.any()) ui.versions.touch();
