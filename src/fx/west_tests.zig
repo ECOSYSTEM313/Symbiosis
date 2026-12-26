@@ -142,6 +142,71 @@ test "Packrat plays on untouched without a chance, and each of its tricks moves 
     try play(.packrat, &(any ++ [_]Setting{.{ "SEED", 2 }}), s);
     try expect(!std.mem.eql(u8, std.mem.sliceAsBytes(first), std.mem.sliceAsBytes(s.y)));
 }
+test "Packrat repeats every piece at any tempo, and a long stretch still runs backward to its end" {
+    const s = try t.Sound.init(rate * 2);
+    defer s.deinit();
+    for (s.x, 0..) |*x, i| x.* = both(@as(f32, @floatFromInt(i)) / 200000);
+    for ([_]f32{ 120, 125, 130, 140, 174 }) |tempo| for ([_]i32{ 7, 8, 32 }) |parts| {
+        var r = try rig(.packrat, &.{ .{ "DOES", 1 }, .{ "CHANCE", 100 }, .{ "PARTS", parts }, .{ "SMOOTH", 1 }, .{ "SYNC", 9 } });
+        defer r.deinit();
+        r.clock.playing = true;
+        r.clock.tempo = tempo;
+        r.clock.step = tempo / 60.0 / rate;
+        r.run(s.x, s.y, .{});
+        const beats = fx.dsp.lengths[8];
+        const long = beats * 60 / tempo * rate;
+        const each = long / @as(f32, @floatFromInt(parts));
+        // In the second stretch, every piece is one of the first four of it.
+        for (0..@intCast(parts)) |j| {
+            const at = long + (@as(f32, @floatFromInt(j)) + 0.6) * each;
+            const from = s.y[@intFromFloat(at)][0] * 200000;
+            errdefer std.debug.print("{d} bpm, {d} parts, piece {d}: from {d}, stretch at {d}\n", .{ tempo, parts, j, from, long });
+            try expect(from >= long - 2 and from < long + 4 * each + 2);
+        }
+    };
+    // Four bars at 60 bpm are too long for the memory, so it turns half of that.
+    const u = try t.Sound.init(rate * 20);
+    defer u.deinit();
+    for (u.x, 0..) |*x, i| x.* = both(@as(f32, @floatFromInt(i)) / 1000000);
+    var r = try rig(.packrat, &.{ .{ "DOES", 2 }, .{ "CHANCE", 100 }, .{ "SMOOTH", 1 }, .{ "SYNC", @intCast(fx.dsp.lengths.len) } });
+    defer r.deinit();
+    r.clock.playing = true;
+    r.clock.tempo = 60;
+    r.clock.step = 1.0 / @as(f64, rate);
+    r.run(u.x, u.y, .{});
+    var back: usize = 0;
+    var i: usize = 10 * rate;
+    while (i < 20 * rate) : (i += 100) back += @intFromBool(u.y[i][0] < u.y[i - 50][0]);
+    try expect(back > 95 * rate / 1000);
+}
+test "Packrat jumps back into the same stretch as if it had just begun, and its fades end in time" {
+    const s = try t.Sound.init(rate * 2);
+    defer s.deinit();
+    t.sine(s.x, 220, 0.5);
+    // The quickest pieces with the longest fade: no step is larger than a fade's.
+    var steps: [2]f32 = undefined;
+    for (&steps, [_]i32{ 100, 300 }) |*most, smooth| {
+        try play(.packrat, &.{ .{ "SYNC", 0 }, .{ "LENGTH", 500 }, .{ "DOES", 8 }, .{ "CHANCE", 100 }, .{ "PARTS", 32 }, .{ "SMOOTH", smooth } }, s);
+        most.* = 0;
+        for (s.y[1..], s.y[0 .. s.y.len - 1]) |a, b| most.* = @max(most.*, @abs(a[0] - b[0]));
+    }
+    errdefer std.debug.print("{any}\n", .{steps});
+    try expect(steps[0] < 0.03 and steps[1] < 0.03);
+    // Always the same beat of a song: what is read stays as near as it was.
+    for (s.x, 0..) |*x, i| x.* = both(@as(f32, @floatFromInt(i)) / 200000);
+    var r = try rig(.packrat, &.{ .{ "DOES", 1 }, .{ "CHANCE", 100 }, .{ "PARTS", 4 }, .{ "SMOOTH", 1 }, .{ "SYNC", 9 } });
+    defer r.deinit();
+    r.clock.playing = true;
+    r.clock.step = 2.0 / @as(f64, rate);
+    const part = 6000;
+    for (0..s.x.len / part) |k| {
+        r.clock.position = 0;
+        r.run(s.x[k * part ..][0..part], s.y[k * part ..][0..part], .{});
+        const far = (s.x[k * part + part - 1][0] - s.y[k * part + part - 1][0]) * 200000;
+        errdefer std.debug.print("round {d}: {d} frames back\n", .{ k, far });
+        try expect(far < part + 2);
+    }
+}
 test "Packrat does the same at the same place of a song, wherever the song starts" {
     const s = try t.Sound.init(rate * 2);
     defer s.deinit();

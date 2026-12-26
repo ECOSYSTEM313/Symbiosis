@@ -2,6 +2,7 @@
 //! another transformer, as it does in front of a tape machine. There are nine kinds of
 //! stage, and each of them is its own circuit and not another setting of the same curve.
 //! Up to three of them stand in a row, and what comes out may be led back to hold them.
+//! It minds what is plugged into it, how warm it is and what comes out of the wall.
 const std = @import("std");
 const d = @import("dsp.zig");
 const studio = @import("studio.zig");
@@ -17,13 +18,22 @@ stages: [most]studio.Stage,
 /// What keeps the standing voltage of one stage away from the next.
 between: [most - 1]Pair = @splat(both(0)),
 many: usize = 1,
-/// The circuit with its output led back, if it is.
+/// The circuit with its output led back or at another temperature, if it is.
 held: studio.Curve = undefined,
 back: f32 = 0,
+heat: f32 = studio.room,
 irons: [2]studio.Iron = @splat(.{}),
 iron_setups: [2]?studio.Iron.Setup = @splat(null),
 kinds: [2]usize = @splat(0),
 load: f32 = 0.5,
+source: f32 = 0,
+/// What the grid of the first stage takes from the top, if the source is weak.
+dull: f32 = 1,
+dulled: Pair = both(0),
+hum: f32 = 0,
+/// Where the mains are, in rounds, and how far they go with every frame.
+mains: f32 = 0,
+turns: f32 = 0,
 cut: usize = 0,
 cut_setup: d.Svf.Setup = .{},
 cutter: d.Svf = .{},
@@ -47,6 +57,13 @@ const lift = 1.5;
 /// With FEEDBACK all the way up, this many times the output is taken from the input.
 const strongest = 12;
 const cuts = [_]f32{ 0, 45, 80, 160, 300 };
+/// How many octaves of the top each circuit takes from the weakest source: a tube with
+/// much gain has a large capacitor between what goes in and what comes out.
+const grids = [studio.Circuit.count]f32{ 4.2, 1.5, 1.9, 2.4, 1.7, 0.4, 3.4, 1.3, 0.8 };
+/// How loud the mains and twice, three and four times that are. Tubes are heated with
+/// them, and the others only get what the rectifier leaves over.
+const tubes_hum = [4]f32{ 0.8, 0.45, 0.25, 0.1 };
+const others_hum = [4]f32{ 0.2, 0.8, 0.1, 0.45 };
 
 pub const info = d.Info{ .name = "Glowworm", .what = "Preamp", .words = "preamplifier tube valve transistor transformer console channel saturation warm neve api 1073 312 v72 v76 redd 610 microphone push-pull harmonics", .cv = "Drive", .mix = 100, .params = &.{
     d.choice("CIRCUIT", &studio.Circuit.names, 2),                 d.tenths("DRIVE DB", -120, 480, 60),
@@ -55,7 +72,9 @@ pub const info = d.Info{ .name = "Glowworm", .what = "Preamp", .words = "preampl
     d.tenths("OUT DB", -360, 120, 0),                              d.range("STAGES", 1, most, 1),
     d.knob("FEEDBACK", 0),                                         d.knob("LOAD", 50),
     d.choice("LOW CUT", &.{ "Off", "45", "80", "160", "300" }, 0), d.choice("LEVEL", &.{ "Kept", "Driven" }, 0),
-    d.choice("PHASE", &.{ "Normal", "Turned" }, 0),
+    d.choice("PHASE", &.{ "Normal", "Turned" }, 0),                d.knob("SOURCE", 0),
+    d.range("HEAT C", 0, studio.hottest, studio.room),             d.tenths("HUM DB", -1000, -300, -1000),
+    d.choice("MAINS", &.{ "50 Hz", "60 Hz" }, 0),
 } };
 pub fn init(alloc: std.mem.Allocator, _: f32) !Preamp {
     return .{ .past = try .init(alloc, d.Twice.delay + 1), .stages = @splat(.{ .curve = &studio.curves()[2] }) };
@@ -68,23 +87,26 @@ pub fn begin(s: *Preamp, p: Reader(info.params), c: *const Clock) void {
     const kind = p.pick("CIRCUIT");
     const bias = p.part("BIAS") * 0.9;
     const back = p.part("FEEDBACK") * p.part("FEEDBACK") * strongest;
-    const anew = kind != s.circuit or back != s.back;
+    const heat = p.get("HEAT C");
+    const anew = kind != s.circuit or back != s.back or heat != s.heat;
     if (anew or bias != s.bias) {
-        const plain = &studio.curves()[kind];
-        if (anew and back > 0) s.held = plain.held(back);
+        const own = back > 0 or heat != studio.room;
+        if (anew and own) s.held = curveOf(kind, heat, back);
         for (&s.stages) |*stage| {
-            stage.curve = if (back > 0) &s.held else plain;
+            stage.curve = if (own) &s.held else &studio.curves()[kind];
             stage.set(@fromBackingInt(@intCast(kind)), bias, rate);
             // What is led back also holds the working point.
             stage.give /= 1 + back;
         }
     }
     s.back = back;
+    s.heat = heat;
     s.many = std.math.clamp(p.pick("STAGES"), 1, most);
     s.drive_to = p.gain("DRIVE DB");
     s.out_to = p.gain("OUT DB");
     if (p.pick("LEVEL") == 0) s.out_to *= s.level(s.drive_to);
-    if (p.on("PHASE")) s.out_to = -s.out_to;
+    // Every stage turns the sound over for the next, so two of them have to be turned back.
+    if (p.on("PHASE") != (s.many % 2 == 0)) s.out_to = -s.out_to;
     if (s.circuit == std.math.maxInt(usize)) {
         s.drive = s.drive_to;
         s.out = s.out_to;
@@ -92,17 +114,28 @@ pub fn begin(s: *Preamp, p: Reader(info.params), c: *const Clock) void {
     s.circuit = kind;
     s.bias = bias;
     const load = p.part("LOAD");
+    const source = p.part("SOURCE");
     for (&s.iron_setups, &s.kinds, [2]usize{ p.pick("IRON IN"), p.pick("IRON OUT") }) |*setup, *was, now| {
-        if (now != was.* or load != s.load) setup.* = if (now == 0) null else .loaded(now, load, rate);
+        // Only the first one sees what is plugged in.
+        const first = setup == &s.iron_setups[0];
+        if (now != was.* or load != s.load or first and source != s.source) setup.* = if (now == 0) null else .between(now, load, if (first) source else 0, rate);
         was.* = now;
     }
     s.load = load;
+    s.source = source;
+    s.dull = if (source == 0) 1 else d.corner(60000 * @exp2(-source * grids[kind]), rate);
     s.cut = p.pick("LOW CUT");
     if (s.cut > 0) s.cut_setup = .init(.high, cuts[s.cut], 0.7071, 0, c.rate);
     s.hiss = if (p.get("HISS DB") <= -100) 0 else p.gain("HISS DB");
+    s.hum = if (p.get("HUM DB") <= -100) 0 else p.gain("HUM DB");
+    s.turns = (if (p.pick("MAINS") == 0) @as(f32, 50) else 60) / c.rate;
     s.near = d.reach(8, c.rate);
     s.creep = d.corner(3, c.rate);
     s.seep = d.corner(8, rate);
+}
+fn curveOf(kind: usize, heat: f32, back: f32) studio.Curve {
+    const plain = if (heat == studio.room) studio.curves()[kind] else studio.Curve.warmed(@fromBackingInt(@intCast(kind)), heat);
+    return if (back > 0) plain.held(back) else plain;
 }
 /// One time around a tone, after all stages, as they are once the capacitors between
 /// them have settled.
@@ -143,14 +176,16 @@ pub const Picture = struct {
     /// The wave of a tone at the usual level, as loud as it can get.
     wave: [128]f32 = @splat(0),
     overtones: [8]f32 = @splat(0),
-    pub fn of(kind: usize, drive: f32, bias: f32, many: usize, feedback: f32) Picture {
+    pub fn of(kind: usize, drive: f32, bias: f32, many: usize, feedback: f32, heat: f32) Picture {
         var p = Picture{};
         const back = feedback * feedback * strongest;
-        const plain = &studio.curves()[kind];
-        const curve = if (back > 0) plain.held(back) else plain.*;
+        const curve = curveOf(kind, heat, back);
         var stages: [most]studio.Stage = @splat(.{ .curve = &curve });
         for (&stages) |*s| s.set(@fromBackingInt(@intCast(kind)), bias * 0.9, 96000);
         round(stages[0..std.math.clamp(many, 1, most)], drive, &p.wave);
+        if (many % 2 == 0) for (&p.wave) |*y| {
+            y.* = -y.*;
+        };
         var first: f32 = 1;
         for (0..p.overtones.len + 1) |k| {
             var re: f32 = 0;
@@ -177,6 +212,10 @@ pub const Picture = struct {
 fn circuitOf(s: *Preamp, x: Pair) Pair {
     var y = x;
     if (s.iron_setups[0]) |*i| y = s.irons[0].tick(i, y);
+    if (s.dull < 1) {
+        s.dulled += (y - s.dulled) * both(s.dull);
+        y = s.dulled;
+    }
     y = s.stages[0].tick(y);
     for (s.stages[1..s.many], s.between[0 .. s.many - 1]) |*stage, *rest| {
         rest.* += (y - rest.*) * both(s.seep);
@@ -193,6 +232,13 @@ pub fn tick(s: *Preamp, x: Pair, _: Pair, cv: f32) Pair {
     const drive = if (cv == 0) s.drive else s.drive * d.linear(cv * 24);
     var in = (if (s.cut == 0) x else s.cutter.tick(&s.cut_setup, x)) * both(drive);
     if (s.hiss > 0) in += s.noise.pair() * both(s.hiss * drive);
+    if (s.hum > 0) {
+        s.mains += s.turns;
+        if (s.mains >= 1) s.mains -= 1;
+        var sum: f32 = 0;
+        for (if (s.stages[0].tube) tubes_hum else others_hum, 1..) |a, k| sum += a * @sin(std.math.tau * s.mains * @as(f32, @floatFromInt(k)));
+        in += both(sum * s.hum * drive);
+    }
     const y = s.twice.run(in, s, circuitOf);
     s.steady += (y - s.steady) * both(s.creep);
     return (y - s.steady) * both(s.out);

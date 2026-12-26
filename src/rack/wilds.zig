@@ -174,6 +174,11 @@ pub const Wing = struct {
     }
     /// For the panel: how loud a frequency is, given as so many times the cutoff.
     pub fn response(blend: f32, reso: f32, times: f32) f32 {
+        const y = turned(blend, reso, times);
+        return @sqrt(y[0] * y[0] + y[1] * y[1]);
+    }
+    /// The same with how far it is turned, as a point.
+    pub fn turned(blend: f32, reso: f32, times: f32) [2]f32 {
         const k = std.math.clamp(reso, 0, 1) * 4.6;
         // One step of the row, and then two and four of them.
         const long = 1 / (1 + times * times);
@@ -187,7 +192,8 @@ pub const Wing = struct {
             for (&sum, way) |*to, x| to.* += a * x;
         }
         const under = [2]f32{ 1 + k * way[0], k * way[1] };
-        return (1 + 0.5 * k) * @sqrt((sum[0] * sum[0] + sum[1] * sum[1]) / @max(1e-4, under[0] * under[0] + under[1] * under[1]));
+        const by = (1 + 0.5 * k) / @max(1e-4, under[0] * under[0] + under[1] * under[1]);
+        return [2]f32{ by * (sum[0] * under[0] + sum[1] * under[1]), by * (sum[1] * under[0] - sum[0] * under[1]) };
     }
     pub fn tick(w: *Wing, x: Pair, octave: Pair, reso: f32, blend: f32, rate: f32) All {
         // So quickly that nobody hears it glide, and so slowly that it does not click.
@@ -258,15 +264,102 @@ pub const Bits = struct {
     pub fn step(b: *Bits, rule: Rule, long: u5, in: bool, change: f32, dice: [2]f32) void {
         const last = b.row >> @intCast(long - 1) & 1 != 0;
         var new = switch (rule) {
-            .loop => last,
+            .loop => if (redraws(change, dice[0])) dice[1] < 0.5 else last != (change > 0.5),
             .input => last != in,
             .dice => dice[1] < 0.5,
             .feedback => @popCount(b.row & taps[long]) & 1 != 0,
         };
-        if (dice[0] < change) new = !new;
+        if (rule != .loop and dice[0] < change) new = !new;
         b.row = (b.row << 1 | @intFromBool(new)) & mask(long);
         // Nothing but zeros would stay so for ever.
         if (rule == .feedback and b.row == 0) b.row = 1;
+    }
+    /// A bit that turns over now and then is as good as one that is thrown anew twice as
+    /// often. It then no longer matters what it was before, and so its past can be found.
+    fn redraws(change: f32, dice: f32) bool {
+        return dice < 2 * @min(change, 1 - change);
+    }
+    /// The row as it is after the n-th step, without going through all of them. With
+    /// `input`, what came in before is not known, and it is as if it had been the same.
+    pub fn after(rule: Rule, long: u5, seed: u64, voice: usize, in: bool, change: f32, n: u64) Bits {
+        var b = Bits{};
+        b.begin(long, seed, voice);
+        switch (rule) {
+            .loop => {
+                const first = b.row;
+                b.row = 0;
+                for (0..long) |i| {
+                    var turned = false;
+                    var bit: ?bool = null;
+                    // Backward from round to round, to where it was thrown.
+                    var k = @as(i64, @intCast(n)) - @as(i64, @intCast(i));
+                    var left: u32 = 4096;
+                    while (k > 0 and change > 0) : (k -= long) {
+                        const dice = throw(@intCast(k), voice, seed);
+                        if (redraws(change, dice[0])) {
+                            bit = dice[1] < 0.5;
+                            break;
+                        }
+                        turned = turned != (change > 0.5);
+                        left -= 1;
+                        if (left == 0) break;
+                    }
+                    if (bit == null and k > 0) {
+                        const rounds = @divFloor(k + long - 1, long);
+                        turned = turned != (change > 0.5 and @mod(rounds, 2) == 1);
+                        k -= rounds * long;
+                    }
+                    const was = bit orelse (first >> @intCast(-k) & 1 != 0);
+                    b.row |= @as(u16, @intFromBool(was != turned)) << @intCast(i);
+                }
+            },
+            .feedback => {
+                const start = n - n % again;
+                b.row = orbit(b.row, long, start);
+                for (start + 1..n + 1) |k| b.step(rule, long, in, change, throw(k, voice, seed));
+            },
+            // The last ones are all there is.
+            .dice => for (n -| 16..n + 1) |k| if (k > 0) b.step(rule, long, in, change, throw(k, voice, seed)),
+            .input => for (n -| 1024..n + 1) |k| if (k > 0) b.step(rule, long, in, change, throw(k, voice, seed)),
+        }
+        return b;
+    }
+    /// After so many steps, FEEDBACK is back on its own way, however often it was
+    /// thrown off it.
+    const again = 1024;
+    /// One step of a row that comes from `after` or from this.
+    pub fn go(b: *Bits, rule: Rule, long: u5, seed: u64, voice: usize, in: bool, change: f32, n: u64) void {
+        if (rule == .feedback and n % again == 0) {
+            b.begin(long, seed, voice);
+            b.row = orbit(b.row, long, n);
+        } else if (n > 0) b.step(rule, long, in, change, throw(n, voice, seed));
+    }
+    fn throw(n: u64, voice: usize, seed: u64) [2]f32 {
+        return .{ Works.lot(n, voice, seed *% 64 +% 51), Works.lot(n, voice, seed *% 64 +% 52) };
+    }
+    /// Many steps of FEEDBACK at once: a step is a matrix of bits, and that is squared.
+    fn orbit(row: u16, long: u5, n: u64) u16 {
+        var way: [16]u16 = undefined;
+        for (&way, 0..) |*w, i| {
+            const one = @as(u16, 1) << @intCast(i);
+            w.* = if (i >= long) 0 else (one << 1 | @as(u16, @popCount(one & taps[long]) & 1)) & mask(long);
+        }
+        var y = row;
+        var left = n;
+        while (left > 0) : (left >>= 1) {
+            if (left & 1 != 0) y = through(&way, y);
+            var twice: [16]u16 = undefined;
+            for (&twice, way) |*t, w| t.* = through(&way, w);
+            way = twice;
+        }
+        return y;
+    }
+    fn through(way: *const [16]u16, row: u16) u16 {
+        var y: u16 = 0;
+        for (way, 0..) |w, i| if (row >> @intCast(i) & 1 != 0) {
+            y ^= w;
+        };
+        return y;
     }
     /// The newest eight as a number from 0 to 1.
     pub fn value(b: Bits, long: u5) f32 {
@@ -285,7 +378,7 @@ pub fn bend(curve: f32, t: f32) f32 {
 pub const Path = struct {
     stage: ?u32 = null,
     /// How far this stretch has gone, and from where it came.
-    t: f32 = 0,
+    t: f64 = 0,
     from: f32 = 0,
     value: f32 = 0,
     high: bool = false,
@@ -314,9 +407,9 @@ pub const Path = struct {
             return true;
         }
         const goal = plan.levels[s];
-        p.t += 1 / @max(2, plan.times[s] * faster * rate);
+        p.t += 1 / @max(2, @as(f64, plan.times[s] * faster) * rate);
         if (p.t < 1) {
-            p.value = p.from + (goal - p.from) * bend(plan.curves[s], p.t);
+            p.value = p.from + (goal - p.from) * bend(plan.curves[s], @floatCast(p.t));
             return false;
         }
         p.value = goal;
@@ -333,7 +426,19 @@ pub const Path = struct {
     }
 };
 
-const Cell = struct { beat: Beat = .{}, ups: [2]u64 = .{ 0, 0 }, high: [2]bool = .{ false, false }, tick: ?u64 = null, seen: [2]u64 = .{ 0, 0 }, cell: u32 = 0, pitch: f32 = 0, goal: f32 = 0, value: f32 = 0, sounds: bool = false, fresh: bool = true };
+/// How long a step has been going on for its gate. A key that starts a row in the middle
+/// of a step gets all of a gate, or what is left of the step.
+pub const Opening = struct {
+    since: f64 = 0,
+    pub fn share(o: *Opening, at: f64, anew: bool) f32 {
+        if (anew) o.since = @max(0, at);
+        if (at < o.since or at >= 1) o.since = 0;
+        // Shut for a moment, so that an envelope hears the next one.
+        if (at < 0 or anew) return 1;
+        return @floatCast(at - @floor(at) - o.since);
+    }
+};
+const Cell = struct { beat: Beat = .{}, opening: Opening = .{}, ups: [2]u64 = .{ 0, 0 }, high: [2]bool = .{ false, false }, tick: ?u64 = null, seen: [2]u64 = .{ 0, 0 }, cell: u32 = 0, pitch: f32 = 0, goal: f32 = 0, value: f32 = 0, sounds: bool = false, fresh: bool = true };
 /// As many values as the last of four hands can be behind.
 const memory = 32;
 const Legs = struct { beat: Beat = .{}, bits: Bits = .{}, tick: ?u64 = null, held: [memory]f32 = @splat(0), head: usize = 0, at: [lanes]f32 = @splat(0), new: bool = false, fresh: bool = true };
@@ -422,13 +527,15 @@ pub fn process(w: *Wilds, m: *Module, in: *const Module.Inputs, ctx: *const sig.
             for (0..in.voices) |v| {
                 const x = &voices[v];
                 for (from..to) |i| {
+                    const held = x.beat.again;
                     const at = x.beat.next(&.{ .clock = if (in.count[0] > 0) in.cvAt(0, v, i) else null, .reset = in.cvAt(3, v, i), .cycle = if (sync > 0) Works.beats[sync - 1] else null, .hz = hz, .rate = rate, .ctx = ctx }, i);
                     for (&x.ups, &x.high, 1..) |*n, *was, jack| {
                         const up = in.cvAt(jack, v, i) >= 0.5;
                         if (up and !was.*) n.* += 1;
                         was.* = up;
                     }
-                    if (in.cvAt(3, v, i) >= 0.5) x.ups = .{ 0, 0 };
+                    const anew = x.beat.again and !held;
+                    if (anew) x.ups = .{ 0, 0 };
                     if (at < 0) {
                         x.tick = null;
                         x.sounds = false;
@@ -464,9 +571,9 @@ pub fn process(w: *Wilds, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                     if (x.fresh) x.pitch = x.goal;
                     if (x.sounds) x.fresh = false;
                     x.pitch += (x.goal - x.pitch) * glide;
-                    const share: f32 = if (at < 0) 1 else @floatCast(at - @floor(at));
+                    const share = x.opening.share(at, anew);
                     m.out[0].cv.data[v][i] = x.pitch + finite(in.cvAt(4, v, i));
-                    m.out[1].cv.data[v][i] = flag(x.sounds and (length >= 0.995 or share < length));
+                    m.out[1].cv.data[v][i] = flag(x.sounds and !anew and (length >= 0.995 or share < length));
                     m.out[2].cv.data[v][i] = x.value;
                     m.out[3].cv.data[v][i] = flag(at >= 0 and share < 0.5 and x.tick.? % (sizes[0] * sizes[1] * sizes[2]) == 0);
                 }
@@ -491,20 +598,24 @@ pub fn process(w: *Wilds, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                         const n: u64 = @intFromFloat(@floor(at));
                         if (x.tick != n) {
                             const value = finite(in.cvAt(0, v, i));
-                            // After a jump, what lies before is gone through again, so that
-                            // the same place of a song always sounds the same.
+                            // After a jump, the last values are worked out again, so that
+                            // the same place of a song always sounds the same. Only what
+                            // came in by cable before is not known.
                             const follows = x.tick != null and x.tick.? + 1 == n;
-                            const least = if (follows) n else n -| 1024;
-                            if (!follows) x.bits.begin(long, seed, v);
+                            const least = if (follows) n else n -| (memory - 1);
+                            const change = s[4] * 0.01;
+                            // Nothing is known of what was before the first of them.
+                            var fill = x.fresh or !follows and !cabled;
                             var k = least;
                             while (k <= n) : (k += 1) {
-                                const salt = seed *% 64;
-                                if (k > 0) x.bits.step(rule, long, value > 0, s[4] * 0.01, .{ Works.lot(k, v, salt + 51), Works.lot(k, v, salt + 52) });
+                                const anew = !follows and k == least;
+                                if (anew) x.bits = Bits.after(rule, long, seed, v, value > 0, change, k) else x.bits.go(rule, long, seed, v, value > 0, change, k);
                                 if (cabled and k < n) continue;
                                 var held = if (cabled) value else x.bits.value(long) * s[6] / 12;
                                 if (scale > 0) held = Works.nearest(held, Works.scales[scale - 1][1], root, null, 0);
                                 x.head = (x.head + 1) % memory;
-                                if (x.fresh) x.held = @splat(held);
+                                if (fill) x.held = @splat(held);
+                                fill = false;
                                 x.held[x.head] = held;
                             }
                             x.tick = n;
@@ -525,7 +636,12 @@ pub fn process(w: *Wilds, m: *Module, in: *const Module.Inputs, ctx: *const sig.
             }
         },
         .switchback => |*voices| {
-            const plan = planOf(m);
+            var plan = planOf(m);
+            // While it waits it stands on its level, so a knob must not make it jump.
+            for (&plan.levels, &plan.curves, 0..) |*l, *c, i| {
+                l.* = s[first_stage + 3 * i] * 0.01;
+                c.* = s[first_stage + 3 * i + 2] * 0.01;
+            }
             for (0..in.voices) |v| {
                 const x = &voices[v];
                 for (from..to) |i| {
@@ -556,7 +672,7 @@ pub fn process(w: *Wilds, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                     const at = if (!cable and by == 0) 0 else x.beat.next(&.{ .clock = if (cable) in.cvAt(4, v, i) else null, .reset = 0, .cycle = if (by > 0) Works.beats[by - 1] else null, .hz = 1, .rate = rate, .ctx = ctx }, i);
                     // Before the first tick, the first way is open.
                     const n: u64 = if (at < 0) 0 else @intFromFloat(@floor(at));
-                    const step: f32 = @floatFromInt(along(way, n, ways, v, 61));
+                    const step: f32 = if (at < 0 or !cable and by == 0) 0 else @floatFromInt(along(way, n, ways, v, 61));
                     const place = @mod(step + std.math.clamp(s[3] * 0.01 + finite(in.cvAt(5, v, i)) * s[4] * 0.01, -8, 8) * (around - 1), around);
                     if (v == 0) w.shown.store(@as(u32, @intFromFloat(@round(place))) % ways, .monotonic);
                     var sum = both(0);

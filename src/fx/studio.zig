@@ -28,16 +28,22 @@ pub const Curve = struct {
     const count = 4096;
     const reach = 12;
     pub fn init(kind: Circuit) Curve {
+        return at_(kind, room);
+    }
+    /// The same at so many degrees Celsius.
+    fn at_(kind: Circuit, heat: f64) Curve {
         // How far it goes in volts, found where the slope has halved.
-        const around = slopeOf(kind, 0);
+        const cool = slopeOf(kind, 0, room);
         var volts: f64 = 0.0005;
-        while (volts < 400 and slopeOf(kind, volts) / around > 0.5 and slopeOf(kind, -volts) / around > 0.5) volts *= 1.02;
+        while (volts < 400 and slopeOf(kind, volts, room) / cool > 0.5 and slopeOf(kind, -volts, room) / cool > 0.5) volts *= 1.02;
+        // Heat moves where it clips, so the volts stay those of a cool one.
         const unit = volts / 1.4;
-        const rest = solve(kind, 0);
+        const around = slopeOf(kind, 0, heat);
+        const rest = solve(kind, 0, heat);
         var c: Curve = undefined;
         for (&c.points, 0..) |*y, i| {
             const x = (@as(f64, @floatFromInt(i)) / count * 2 - 1) * reach;
-            y.* = @floatCast((solve(kind, x * unit) - rest) / (around * unit));
+            y.* = @floatCast((solve(kind, x * unit, heat) - rest) / (around * unit));
         }
         return c;
     }
@@ -77,29 +83,60 @@ pub const Curve = struct {
         }
         return out;
     }
-    fn slopeOf(kind: Circuit, volts: f64) f64 {
+    fn slopeOf(kind: Circuit, volts: f64, heat: f64) f64 {
         const h = 0.0002;
-        return (solve(kind, volts + h) - solve(kind, volts - h)) / (2 * h);
+        return (solve(kind, volts + h, heat) - solve(kind, volts - h, heat)) / (2 * h);
+    }
+    /// How a circuit is at a temperature, between what it is when it is freezing, in a
+    /// room and hot. Only transistors ask for it. Tubes heat themselves.
+    pub fn warmed(kind: Circuit, heat: f32) Curve {
+        const plain = &curves()[@backingInt(kind)];
+        const which = std.mem.indexOfScalar(Circuit, &moody, kind) orelse return plain.*;
+        const other = &all()[Circuit.count + which + @as(usize, if (heat < room) 0 else moody.len)];
+        const far = std.math.clamp(if (heat < room) (room - heat) / (room - freezing) else (heat - room) / (hottest - room), 0, 1);
+        var out: Curve = undefined;
+        for (&out.points, plain.points, other.points) |*y, a, b| y.* = a + (b - a) * far;
+        return out;
     }
 };
-/// All of them. They are always the same, so they are worked out once for everybody.
+pub const room = 25;
+const freezing = 0;
+pub const hottest = 60;
+/// Those that change with the temperature.
+const moody = [_]Circuit{ .class_a, .germanium, .class_ab };
+/// All of them, as they are in a room.
 pub fn curves() *const [Circuit.count]Curve {
-    const all = struct {
-        var data: [Circuit.count]Curve = undefined;
+    return all()[0..Circuit.count];
+}
+/// After those in a room come the ones that are cold, and then the ones that are hot.
+/// They are always the same, so they are worked out once for everybody. That is when a
+/// device is made, and not while it plays.
+fn all() *const [Circuit.count + 2 * moody.len]Curve {
+    const kept = struct {
+        var data: [Circuit.count + 2 * moody.len]Curve = undefined;
         var state: std.atomic.Value(u8) = .init(0);
+        fn one(i: usize) void {
+            data[i] = if (i < Circuit.count) .init(@fromBackingInt(@intCast(i))) else .at_(moody[(i - Circuit.count) % moody.len], if (i < Circuit.count + moody.len) freezing else hottest);
+        }
     };
-    if (all.state.load(.acquire) != 2) {
-        if (all.state.cmpxchgStrong(0, 1, .acquire, .acquire) == null) {
-            for (&all.data, std.enums.values(Circuit)) |*c, kind| c.* = .init(kind);
-            all.state.store(2, .release);
-        } else while (all.state.load(.acquire) != 2) std.atomic.spinLoopHint();
+    if (kept.state.load(.acquire) != 2) {
+        if (kept.state.cmpxchgStrong(0, 1, .acquire, .acquire) == null) {
+            // Side by side, so that nobody has to wait for the sum of them.
+            var helpers: [kept.data.len]?std.Thread = undefined;
+            for (&helpers, 0..) |*h, i| {
+                h.* = std.Thread.spawn(.{}, kept.one, .{i}) catch null;
+                if (h.* == null) kept.one(i);
+            }
+            for (helpers) |h| if (h) |x| x.join();
+            kept.state.store(2, .release);
+        } else while (kept.state.load(.acquire) != 2) std.atomic.spinLoopHint();
     }
-    return &all.data;
+    return &kept.data;
 }
 /// The output in volts, turned so that it rises with the input. Each of them is a
 /// current through the part that amplifies, and the same current through its load: the
 /// voltage where both agree is found by halving.
-fn solve(kind: Circuit, in: f64) f64 {
+fn solve(kind: Circuit, in: f64, heat: f64) f64 {
     switch (kind) {
         // Half of a 12AX7 with 100k to 250 V, after Norman Koren.
         .triode => return -triode(in - 1.3),
@@ -118,9 +155,9 @@ fn solve(kind: Circuit, in: f64) f64 {
             return -plate;
         },
         // One silicon transistor on 24 V, held by its emitter resistor.
-        .class_a => return -transistor(in + 1.45, 24, 3300, 240, 1e-14, 0.02585),
+        .class_a => return -transistor(in + 1.45, 24, 3300, 240, 1e-14, 0.02585, 1.11, 0.9, heat),
         // One of germanium: leaky, and held by less.
-        .germanium => return -transistor(in + 0.2, 9, 4700, 33, 2e-6, 0.0262),
+        .germanium => return -transistor(in + 0.2, 9, 4700, 33, 2e-6, 0.0262, 0.67, 0.7, heat),
         .jfet => {
             // The source resistor holds it, so gate and current are found together.
             var low: f64 = 0;
@@ -159,6 +196,9 @@ fn solve(kind: Circuit, in: f64) f64 {
         .class_ab => {
             const rail = 12.0;
             const over = 0.11;
+            // The warmer it is, the more current stands in both, and the smaller is the
+            // place where neither of them holds.
+            const stands = @exp2((heat - room) / 20);
             var low: f64 = -rail;
             var high: f64 = rail;
             for (0..60) |_| {
@@ -166,7 +206,7 @@ fn solve(kind: Circuit, in: f64) f64 {
                 const u = 5 * (in - 0.7 * y);
                 // What the two let through into the load, for the voltage across them.
                 const across = rail * std.math.tanh(u / rail) - y;
-                if (0.12 * over * std.math.sinh(@max(-60, @min(60, across / over))) * 8 > y) low = y else high = y;
+                if (0.12 * stands * over * std.math.sinh(@max(-60, @min(60, across / over))) * 8 > y) low = y else high = y;
             }
             return (low + high) / 2;
         },
@@ -211,7 +251,16 @@ fn agree(supply: f64, load: f64, grid: f64, comptime current: fn (f64, f64) f64)
     }
     return (low + high) / 2;
 }
-fn transistor(base: f64, supply: f64, load: f64, emitter: f64, leak: f64, heat: f64) f64 {
+/// `leak` and `volts` are those in a room, and `gap` is the energy of its crystal in
+/// electron volts: the smaller it is, the more leaks with every degree. The resistors
+/// that set it to work hold back a part of that, which is `holds`.
+fn transistor(cool: f64, supply: f64, load: f64, emitter: f64, still: f64, volts: f64, gap: f64, holds: f64, celsius: f64) f64 {
+    const kelvin = 273.15;
+    const ratio = (celsius + kelvin) / (room + kelvin);
+    const heat = volts * ratio;
+    const more = 3 * @log(ratio) + gap / volts * (1 - 1 / ratio);
+    const leak = still * @exp(more);
+    const base = cool - holds * (more * heat - (ratio - 1) * volts * @log(0.001 / still));
     var low: f64 = 0;
     var high: f64 = supply / (load + emitter);
     for (0..60) |_| {
@@ -296,15 +345,22 @@ pub const Iron = struct {
         /// much to 1 for nothing at all. In the middle it is as above. A winding that
         /// nothing holds rings at the top, and one that has to give too much is dull.
         pub fn loaded(kind: usize, load: f32, rate: f32) Setup {
+            return between(kind, load, 0, rate);
+        }
+        /// With what feeds it as well, from 0 for something that gives any current to 1
+        /// for something that can hardly give any. What the core draws then takes away
+        /// from the sound itself: the lows get thin and bend sooner, and the top is dull.
+        pub fn between(kind: usize, load: f32, source: f32, rate: f32) Setup {
             var s = init(kind, rate);
-            if (load == 0.5) return s;
+            if (load == 0.5 and source == 0) return s;
             const steel = kind == 2;
             const off = load * 2 - 1;
-            const hz: f32 = (if (steel) @as(f32, 27000) else 40000) * @exp2(if (off > 0) -0.9 * off else 2.2 * off);
-            const q: f32 = (if (steel) @as(f32, 0.85) else 0.7) * @exp2(if (off > 0) 1.9 * off else 0.6 * off);
+            const hz: f32 = (if (steel) @as(f32, 27000) else 40000) * @exp2((if (off > 0) -0.9 * off else 2.2 * off) - 2 * source);
+            const q: f32 = (if (steel) @as(f32, 0.85) else 0.7) * @exp2((if (off > 0) 1.9 * off else 0.6 * off) - source);
             s.top = .init(.low, hz, q, 0, rate);
             // The coil passes less of the lowest tones to a heavy load.
             if (off < 0) s.corner *= 1 - 5 * off;
+            s.corner *= 1 + 5 * source;
             return s;
         }
     };

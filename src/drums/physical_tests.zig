@@ -239,3 +239,12 @@ test "the physical drums stay finite and end at any setting, and sound alike at 
         try expect(@abs(@log(peaks[0] / peaks[1])) < 0.3);
     }
 }
+test "LEVEL is for all of Scorpion, its click as well" {
+    var loud: [3]f64 = undefined;
+    for (&loud, [_]f64{ 0, 0.4, 0.8 }) |*l, level| {
+        play(drums.Scorpion, .{ .level = level, .click = 1 }, 1);
+        l.* = peak(&held);
+    }
+    try expect(loud[0] == 0);
+    try std.testing.expectApproxEqRel(loud[2], 2 * loud[1], 0.001);
+}

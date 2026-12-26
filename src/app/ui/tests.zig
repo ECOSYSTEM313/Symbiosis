@@ -289,7 +289,8 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "tam-tam", .comet },                .{ "tambourine", .pine_cone },       .{ "morpheus", .geode },             .{ "chord bands", .rainbow },
         .{ "bit logic", .termite },            .{ "data bender", .packrat },        .{ "macro oscillator", .chameleon }, .{ "basimilus", .scorpion },
         .{ "multiphase", .dragonfly },         .{ "3d sequencer", .beehive },       .{ "turing", .centipede },           .{ "multistage", .switchback },
-        .{ "sequential switch", .crossroads },
+        .{ "sequential switch", .crossroads }, .{ "burst", .sapsucker },            .{ "markov", .bowerbird },           .{ "quadrature oscillator", .water_strider },
+        .{ "linked pair", .damselfly },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

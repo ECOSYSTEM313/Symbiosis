@@ -170,7 +170,7 @@ pub fn next(s: *Self) [2]f64 {
     const gain = @as(f32, @floatCast(p.level)) * s.velocity;
     var out: [2]f64 = undefined;
     for (&out, sum, &s.before, &s.rest, &s.last) |*o, x, *b, *rest, *last| {
-        const y = gain * (0.5 * (x + b.*) + hiss) + click * 0.5;
+        const y = gain * (0.5 * (x + b.*) + hiss) + click * 0.625 * @as(f32, @floatCast(p.level));
         b.* = x;
         // A folded wave that leans stands off centre.
         rest.* = y - last.* + (1 - std.math.tau * 8 / s.rate) * rest.*;

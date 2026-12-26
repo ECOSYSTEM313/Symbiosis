@@ -344,10 +344,11 @@ The four buttons above the list say what the clips of a track do with the knobs,
 | Red Fox | An acid bass with one voice that slides: [a folded wave](#west-coast-and-undertones) through a ladder of diodes. Hard keys bite |
 | Luna Moth | A pad that never sounds twice alike: [two Chameleons](#chameleon) into [Dragonfly](#a-cube-a-register-and-a-switch), led by the same slow chaos |
 | Ant Colony | Each key sends [a sequence through a cube](#a-cube-a-register-and-a-switch) of 64 cells and moves it to where the key is |
+| Marsh Frogs | Each key wakes [a melody that chooses its own way](#bursts-wandering-melodies-four-phases-and-tied-filters) around that note, with notes that croak in bursts |
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
 | Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
-Those from Delphi to Condor, Kelp Forest, those from Bluebell to Ant Colony, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
+Those from Delphi to Condor, Kelp Forest, those from Bluebell to Marsh Frogs, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
 
 ### Coral Reef
 
@@ -579,6 +580,9 @@ These four are after modules of modular systems.
   - **CIRCUIT** has three more: **Push-pull** tubes and **Class AB** transistors, which take turns and so make hardly any even overtones, and **Discrete** ones.
   - **STAGES** puts up to three of them in a row. **FEEDBACK** leads the output back, which makes the circuit straighter and its edge harder. **LOAD** is what hangs on the transformers, and **LOW CUT** a cut before all of it.
   - With **LEVEL** on **Driven**, **DRIVE DB** also makes it louder.
+  - **SOURCE** is how weak the thing is that you plug in. A tube then loses the top, and an input transformer the lowest tones, which bend sooner as well.
+  - **HEAT C** is the temperature. **Germanium** changes most: hot, it clips much sooner on one side. **Class A** changes a little, and **Class AB** gets smoother with warmth. The other circuits do not care.
+  - **HUM DB** lets in the mains, with 50 or 60 Hz. **DRIVE DB** makes them louder, as it does the hiss.
 - **Lodestone** magnetizes a tape that remembers what was there before. The slower it runs, the more of the highs get lost and the lower the bump in the bass is. More **BIAS** makes it cleaner and duller. **AGE** wears off the coating.
 - **Tidemark** measures as streaming services and broadcasters do, after ITU-R BS.1770 and EBU R 128. It begins again with every **Play**, or when you click it. **TARGET** is only a line to aim at. It changes nothing about the sound.
 
@@ -617,6 +621,7 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 | Chameleon | [Eighteen sound engines](#chameleon) behind the same three knobs |
 | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River | A sequencer, a clock, a quantizer, logic, a voltage mixer, chaos and a matrix, [described below](#clocks-steps-and-decisions) |
 | Dragonfly, Beehive, Centipede, Switchback, Crossroads | A filter with six outputs, a sequencer in three directions, a shift register, an envelope of up to six stretches and a switch, [described below](#a-cube-a-register-and-a-switch) |
+| Sapsucker, Bowerbird, Water Strider, Damselfly | Bursts of hits, a melody that chooses its next note by the one before, one slow wave at four places, and two filters that are tied to each other, [described below](#bursts-wandering-melodies-four-phases-and-tied-filters) |
 | Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
 | Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
 | Filter | GLIESE_710's 31 filter models |
@@ -705,9 +710,18 @@ These seven make and change voltages. In time with the song, a sequence lies on 
 
 - **Dragonfly** is four gentle slopes in a row that are heard at several places at once: **Low**, **Soft**, **Band**, **High** and **Notch** have a jack each. **BLEND** moves **Out** from one to the next without a hole between them, by hand or by cable. With **RESO** all the way up it sings by itself, and with **KEY** at 100 it follows the keys.
 - **Beehive** is a sequencer of four floors with four rows of four cells. Draw them. A bar all the way down is a rest. With one clock, it goes through a row, then the next row, then the next floor. With cables on **Y** and **Z**, each direction has a clock of its own. **SIZE** and **WAY** say how far and which way it goes in each, and **STRAY** sends it somewhere else now and then.
-- **Centipede** passes values along: what is at **In** goes to **A** with a tick, and **APART** steps later to **B**, **C** and **D**, so that one melody becomes a canon. Without a cable at **In**, it makes its own from a row of **LONG** bits. As a **Loop** it repeats, and **CHANGE** turns a bit over now and then.
-- **Switchback** goes through up to six stretches, each with a level, a time and a curve. It waits at the end of **HOLD AT** until the key is let go. **LOOP** goes round while the key is held, or always. The yellow line shows where it waits.
+- **Centipede** passes values along: what is at **In** goes to **A** with a tick, and **APART** steps later to **B**, **C** and **D**, so that one melody becomes a canon. Without a cable at **In**, it makes its own from a row of **LONG** bits. As a **Loop** it repeats, and **CHANGE** turns a bit over now and then. In time with a song, the same place always sounds the same, unless **RULE** is **With In**: then it depends on what came in before.
+- **Switchback** goes through up to six stretches, each with a level, a time and a curve. It waits at the end of **HOLD AT** until the key is let go. **LOOP** goes round while the key is held, or always. The yellow line shows where it waits. If that is the last stretch, nothing comes after it, and it stays where it is when you let go.
 - **Crossroads** plays one of four sounds after the other, with every gate on **Step** or in time with the song. **PLACE** moves between them, and **BLEND** fades instead of switching. The jacks **A** to **D** do the opposite, and send one sound to four places.
+
+### Bursts, wandering melodies, four phases and tied filters
+
+![Sapsucker with a burst, Bowerbird with its notes, Water Strider with its four legs and Damselfly with its response](src/app/assets/marsh.png)
+
+- **Sapsucker** answers a gate with a burst of up to 32 hits, a time in milliseconds or a part of a beat apart. **HURRY** makes them come faster and faster, as a ball that stops bouncing, or slower. **FADE** makes them softer or louder, for whatever you connect to **Level**. **CHANCE** leaves some out and **SCATTER** moves them, but the first one always comes. **MODE** says what a second gate does.
+- **Bowerbird** chooses each note by the one before. Draw the notes it knows. **STAY** repeats the one it has, **HOME** goes back to the first, and otherwise it goes to a neighbour, or further with **LEAP**. **RULE** on **Growth** follows a crowd that grows and starves instead, which is regular with a small **GROWTH** and chaos with a large one. After **PHRASE** steps it begins anew, and **REPEAT** says how often it then sings the first phrase again. The same place of a song always sounds the same.
+- **Water Strider** is one slow wave at four places. **APART** at 25 puts them a quarter of a round from each other. **LEGS** can also make each one slower than the first or faster, by two, three and four times. A round takes up to eight bars, or runs freely up to 1,000 Hz.
+- **Damselfly** is two of the filters in Dragonfly, **APART** half steps from each other around **CUTOFF**. **SHAPE** makes each a low-pass, a band, a high-pass or a notch. They stand in a row or beside each other, or one is taken from the other, and then **BALANCE** says how much of each you hear. **CROSS** leads each back into the other. The yellow lines show where the two are.
 
 ### Vintage circuits
 
@@ -1000,7 +1014,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
 - Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
 - Wolverine and Badlands use the same five cells as Old Badger. Undertow starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
-- Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Geode, Rainbow, Termite, Packrat and Scorpion follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Rainbow and the cells of Beehive are drawn with the mouse, and clips cannot move them.
+- Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Geode, Rainbow, Termite, Packrat, Scorpion, Sapsucker, Bowerbird, Water Strider and Damselfly follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Rainbow, the cells of Beehive and the notes of Bowerbird are drawn with the mouse, and clips cannot move them.
 
 ## Licence
 

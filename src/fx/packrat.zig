@@ -26,8 +26,8 @@ pub const Does = enum {
 };
 pub const info = d.Info{ .name = "Packrat", .what = "Memory scrambler", .words = "glitch data bender buffer corruption stutter shuffle slice cd skip dropout bit flip address random", .cv = "Chance", .mix = 100, .params = &.{
     d.choice("SYNC", &d.sync_names, 9), d.curved("LENGTH", 20, 4000, 500), d.choice("DOES", &Does.names, 0), d.knob("CHANCE", 60),
-    d.range("PARTS", 1, 32, 8),         d.knob("BITS", 0),                    d.knob("LOSS", 0),                d.range("AGAIN", 0, 95, 0),
-    d.fine("SMOOTH", 1, 300, 20),    d.range("SEED", 0, 999, 1),
+    d.range("PARTS", 1, 32, 8),         d.knob("BITS", 0),                 d.knob("LOSS", 0),                d.range("AGAIN", 0, 95, 0),
+    d.fine("SMOOTH", 1, 300, 20),       d.range("SEED", 0, 999, 1),
 } };
 
 /// From where a frame is read: a place and a way, or the present.
@@ -62,9 +62,10 @@ old: Way = .{},
 /// How far the way from the old one to the new one has gone.
 fade: f32 = 1,
 fade_by: f32 = 1,
-/// The stretch and the piece that are on.
+/// The stretch and the piece that are on, and how far the stretch has come.
 stretch: ?i64 = null,
 piece: usize = 0,
+share: f64 = 0,
 begun: f64 = 0,
 does: ?Does = null,
 /// Where a piece that skips keeps going back to.
@@ -96,8 +97,14 @@ pub fn begin(s: *Packrat, p: Reader(info.params), c: *const Clock) void {
     const sync = p.pick("SYNC");
     s.beats = if (sync == 0) 0 else d.lengths[sync - 1];
     s.long = if (sync == 0) p.get("LENGTH") * 0.001 * c.rate else s.beats * 60 / c.tempo * c.rate;
-    // Not more than the memory holds, with room to go back over it once.
-    s.long = std.math.clamp(s.long, 64, @as(f64, s.line.most()) / 2 - 8);
+    // Not more than the memory holds, with room to go back over it once. A stretch that
+    // is too long is cut in half until it fits, so that it stays in time.
+    const room = @as(f64, s.line.most()) / 2 - 8;
+    while (s.long > room) {
+        s.long /= 2;
+        s.beats /= 2;
+    }
+    s.long = @max(64, s.long);
     s.place = c.position;
     s.wish = @fromBackingInt(@intCast(p.pick("DOES")));
     s.chance = p.part("CHANCE");
@@ -105,7 +112,8 @@ pub fn begin(s: *Packrat, p: Reader(info.params), c: *const Clock) void {
     s.bits = p.part("BITS");
     s.loss = p.part("LOSS");
     s.again = p.part("AGAIN");
-    s.fade_by = 1 / @max(1, p.get("SMOOTH") * 0.001 * c.rate);
+    // One fade has to be over when the next piece begins.
+    s.fade_by = @floatCast(1 / std.math.clamp(p.get("SMOOTH") * 0.001 * c.rate, 1, @max(1, s.long / @as(f64, @floatFromInt(s.parts)) - 1)));
     s.seed = p.pick("SEED");
 }
 /// The same number from 0 to 1 for the same place in a song.
@@ -126,8 +134,9 @@ fn go(s: *Packrat, w: Way) void {
     s.way = w;
     s.fade = 0;
 }
-/// A piece begins.
-fn cut(s: *Packrat, k: i64, j: usize) void {
+/// A piece begins. The first one need not be the one a stretch begins with, for a song
+/// can jump into the middle.
+fn cut(s: *Packrat, k: i64, j: usize, first: bool) void {
     const now: f64 = @floatFromInt(s.now);
     const each = s.long / @as(f64, @floatFromInt(s.parts));
     var w = Way{ .since = now, .from = now };
@@ -136,20 +145,18 @@ fn cut(s: *Packrat, k: i64, j: usize) void {
         return;
     };
     w.live = false;
-    const index: f64 = @floatFromInt(j);
     switch (does) {
         .anything => w.live = true,
         // The first pieces of the stretch over and over.
         .repeat => {
-            const many: f64 = @floatFromInt(@as(usize, 1) << @intCast(s.number(k, 0, 3, 3)));
-            const round = @min(many * each, s.long);
-            const passed = @mod(index * each, round);
-            if (j > 0 and passed > each * 0.5) return;
-            w.from = s.begun;
+            const many = @as(usize, 1) << @intCast(s.number(k, 0, 3, 3));
+            const inside = j % many;
+            if (inside > 0 and !first) return;
+            w.from = s.begun + each * @as(f64, @floatFromInt(inside));
         },
         // Back from where it began. The whole stretch is one piece.
         .backward => {
-            if (j > 0) return;
+            if (!first) return;
             w.speed = -1;
         },
         .shuffle => w.from = now - each * @as(f64, @floatFromInt(s.number(k, j, 4, s.parts))),
@@ -159,14 +166,14 @@ fn cut(s: *Packrat, k: i64, j: usize) void {
             w.from = s.begun - s.long + each * @as(f64, @floatFromInt((j ^ mask) % s.parts));
         },
         .skip => {
-            if (j == 0 or s.lot(k, j, 6) < 0.3) s.stuck = now - each * 0.5 * s.lot(k, j, 7);
+            if (first or s.lot(k, j, 6) < 0.3) s.stuck = now - each * 0.5 * s.lot(k, j, 7);
             w.from = s.stuck;
             w.round = each * (0.3 + 0.7 * @as(f64, s.lot(k, j, 8)));
         },
         // Like the present, but only some of the frames.
         .stepped => w.step = @floatFromInt(@as(usize, 4) << @intCast(s.number(k, j, 9, 5))),
         .speed => {
-            if (j > 0) return;
+            if (!first) return;
             const ways = [_]f64{ 0.5, 0.25, 0.75, 1.5, 2, -2 };
             w.speed = ways[s.number(k, 0, 10, ways.len)];
             // Those that hurry have to begin further back.
@@ -222,16 +229,20 @@ pub fn tick(s: *Packrat, x: Pair, _: Pair, cv: f32) Pair {
         s.free += 1 / s.long;
     }
     const j: usize = @min(s.parts - 1, @as(usize, @intFromFloat(share * @as(f64, @floatFromInt(s.parts)))));
-    if (s.stretch != k) {
+    // Back to a place in the same stretch is a jump too. The song and this one's own
+    // count may only differ by a hair.
+    const back = share < s.share - 0.01;
+    s.share = share;
+    if (s.stretch != k or back) {
         s.stretch = k;
         s.piece = j;
-        s.begun = @floatFromInt(s.now);
+        s.begun = @as(f64, @floatFromInt(s.now)) - if (j == 0) 0 else share * s.long;
         const all = std.enums.values(Does).len - 1;
         s.does = if (s.lot(k, 0, 1) >= std.math.clamp(s.chance + cv, 0, 1)) null else if (s.wish != .anything) s.wish else @fromBackingInt(@intCast(1 + s.number(k, 0, 2, all)));
-        s.cut(k, j);
+        s.cut(k, j, true);
     } else if (j != s.piece) {
         s.piece = j;
-        if (s.does != null) s.cut(k, j);
+        if (s.does != null) s.cut(k, j, false);
     }
     var y = s.read(&s.way);
     if (s.fade < 1) {

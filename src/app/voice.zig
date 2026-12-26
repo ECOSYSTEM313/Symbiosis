@@ -251,7 +251,7 @@ pub fn name(osc: Module.Kind) []const u8 {
 }
 
 /// Whole synthesizers.
-pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest, bluebell, ivory_gull, nightjar, loon, trumpeter, red_fox, luna_moth, ant_colony };
+pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest, bluebell, ivory_gull, nightjar, loon, trumpeter, red_fox, luna_moth, ant_colony, marsh_frogs };
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn about(x: Ready) *const About {
     return ready.getPtrConst(x);
@@ -832,34 +832,39 @@ const ready = blk: {
         }) },
         // A pad whose sound and filter are led by two sides of the same slow chaos,
         // so that they always move together and never twice alike.
-        .luna_moth = .{ .name = "Luna Moth", .what = "Drifting pad", .words = "pad ambient chaos lorenz evolving macro oscillator multiphase filter drone soft", .patch = build(.{
-            .voices = Part{ .kind = .voices },
-            .chaos = Part{ .kind = .whirlpool, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 14 }, .{ "CHAOS", 40 }, .{ "AMOUNT", 100 } } },
-            .swell = Part{ .kind = .switchback, .set = &.{ .{ "STAGES", 4 }, .{ "HOLD AT", 3 }, .{ "LEVEL 1", 75 }, .{ "MS 1", 240 }, .{ "CURVE 1", 30 }, .{ "LEVEL 2", 100 }, .{ "MS 2", 1600 }, .{ "CURVE 2", 0 }, .{ "LEVEL 3", 80 }, .{ "MS 3", 3000 }, .{ "LEVEL 4", 0 }, .{ "MS 4", 1900 } } },
-            .chords = Part{ .kind = .chameleon, .under = true, .set = &.{ .{ "ENGINE", 1 }, .{ "HARMON", 35 }, .{ "TIMBRE", 28 }, .{ "MORPH", 40 }, .{ "SPREAD", 80 }, .{ "MOD AMT", 25 }, .{ "LEVEL", 80 } } },
-            .flock = Part{ .kind = .chameleon, .under = true, .set = &.{ .{ "ENGINE", 8 }, .{ "HARMON", 12 }, .{ "TIMBRE", 40 }, .{ "SPREAD", 100 }, .{ "MOD AMT", 20 }, .{ "LEVEL", 60 } } },
-            .wings = Part{ .kind = .dragonfly, .under = true, .set = &.{ .{ "CUTOFF", 900 }, .{ "RESO", 38 }, .{ "CV AMT", 30 }, .{ "KEY", 40 }, .{ "BLEND", 6 }, .{ "SPREAD", 25 } } },
-            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 60 }, .{ "VELO", 35 } } },
-        }, .{
-            .{ .voices, "Pitch", .chords, "Pitch" },
-            .{ .voices, "Gate", .chords, "Gate" },
-            .{ .voices, "Pitch", .flock, "Pitch" },
-            .{ .voices, "Gate", .flock, "Gate" },
-            .{ .voices, "Pitch", .chaos, "Rate" },
-            .{ .chaos, "X", .chords, "Timbre" },
-            .{ .chaos, "Z", .flock, "Timbre" },
-            .{ .chaos, "Y", .wings, "Cutoff" },
-            .{ .voices, "Mod", .wings, "Cutoff" },
-            .{ .voices, "Pitch", .wings, "Pitch" },
-            .{ .voices, "Gate", .swell, "Gate" },
-            // Straight into the filter: a mixer would add up all voices, and those that
-            // rest do not stop by themselves.
-            .{ .chords, "Out", .wings, "In" },
-            .{ .flock, "Out", .wings, "In" },
-            .{ .wings, "Out", .amp, "In" },
-            .{ .swell, "Out", .amp, "CV" },
-            .{ .voices, "Velo", .amp, "Velo" },
-        }) },
+        .luna_moth = .{
+            .name = "Luna Moth",
+            .what = "Drifting pad",
+            .words = "pad ambient chaos lorenz evolving macro oscillator multiphase filter drone soft",
+            .patch = build(.{
+                .voices = Part{ .kind = .voices },
+                .chaos = Part{ .kind = .whirlpool, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 14 }, .{ "CHAOS", 40 }, .{ "AMOUNT", 100 } } },
+                .swell = Part{ .kind = .switchback, .set = &.{ .{ "STAGES", 4 }, .{ "HOLD AT", 3 }, .{ "LEVEL 1", 75 }, .{ "MS 1", 240 }, .{ "CURVE 1", 30 }, .{ "LEVEL 2", 100 }, .{ "MS 2", 1600 }, .{ "CURVE 2", 0 }, .{ "LEVEL 3", 80 }, .{ "MS 3", 3000 }, .{ "LEVEL 4", 0 }, .{ "MS 4", 1900 } } },
+                .chords = Part{ .kind = .chameleon, .under = true, .set = &.{ .{ "ENGINE", 1 }, .{ "HARMON", 35 }, .{ "TIMBRE", 28 }, .{ "MORPH", 40 }, .{ "SPREAD", 80 }, .{ "MOD AMT", 25 }, .{ "LEVEL", 80 } } },
+                .flock = Part{ .kind = .chameleon, .under = true, .set = &.{ .{ "ENGINE", 8 }, .{ "HARMON", 12 }, .{ "TIMBRE", 40 }, .{ "SPREAD", 100 }, .{ "MOD AMT", 20 }, .{ "LEVEL", 60 } } },
+                .wings = Part{ .kind = .dragonfly, .under = true, .set = &.{ .{ "CUTOFF", 900 }, .{ "RESO", 38 }, .{ "CV AMT", 30 }, .{ "KEY", 40 }, .{ "BLEND", 6 }, .{ "SPREAD", 25 } } },
+                .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 60 }, .{ "VELO", 35 } } },
+            }, .{
+                .{ .voices, "Pitch", .chords, "Pitch" },
+                .{ .voices, "Gate", .chords, "Gate" },
+                .{ .voices, "Pitch", .flock, "Pitch" },
+                .{ .voices, "Gate", .flock, "Gate" },
+                .{ .voices, "Pitch", .chaos, "Rate" },
+                .{ .chaos, "X", .chords, "Timbre" },
+                .{ .chaos, "Z", .flock, "Timbre" },
+                .{ .chaos, "Y", .wings, "Cutoff" },
+                .{ .voices, "Mod", .wings, "Cutoff" },
+                .{ .voices, "Pitch", .wings, "Pitch" },
+                .{ .voices, "Gate", .swell, "Gate" },
+                // Straight into the filter: a mixer would add up all voices, and those that
+                // rest do not stop by themselves.
+                .{ .chords, "Out", .wings, "In" },
+                .{ .flock, "Out", .wings, "In" },
+                .{ .wings, "Out", .amp, "In" },
+                .{ .swell, "Out", .amp, "CV" },
+                .{ .voices, "Velo", .amp, "Velo" },
+            }),
+        },
         // Each key sends a sequence through a cube of 64 cells on its way, and moves all
         // of it to where the key is.
         .ant_colony = .{ .name = "Ant Colony", .what = "Keys play a cube", .words = "sequence generative arpeggio cartesian 3d berlin school pluck modular", .patch = build(.{
@@ -882,6 +887,39 @@ const ready = blk: {
             .{ .voices, "Mod", .wings, "Cutoff" },
             .{ .legs, "Out", .wings, "In" },
             .{ .wings, "Out", .step, "In" },
+            .{ .strike, "Env", .step, "CV" },
+            .{ .step, "Out", .amp, "In" },
+            .{ .voices, "Gate", .hold, "Gate" },
+            .{ .hold, "Env", .amp, "CV" },
+            .{ .voices, "Velo", .amp, "Velo" },
+        }) },
+        // Each key wakes a frog that sings its own way around that note, croaks some notes
+        // in bursts, and has a mouth of two filters that open against each other.
+        .marsh_frogs = .{ .name = "Marsh Frogs", .what = "Keys wake a chorus", .words = "generative markov sequence burst ratchet formant arpeggio modular pluck", .patch = build(.{
+            .voices = Part{ .kind = .voices },
+            .bird = Part{ .kind = .bowerbird, .set = &.{ .{ "SYNC", 3 }, .{ "CHOICES", 6 }, .{ "HOME", 30 }, .{ "REST", 25 }, .{ "PHRASE", 16 }, .{ "REPEAT", 65 } } },
+            .legs = Part{ .kind = .water_strider, .set = &.{ .{ "SYNC", 7 }, .{ "APART", 25 } } },
+            .croak = Part{ .kind = .sapsucker, .set = &.{ .{ "HITS", 3 }, .{ "SYNC", 1 }, .{ "FADE", 60 }, .{ "CHANCE", 45 }, .{ "WIDTH", 50 } } },
+            .strike = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 130 }, .{ "SUSTAIN", 0 }, .{ "RELEASE", 130 } } },
+            .hold = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 160 } } },
+            .throat = Part{ .kind = .lyrebird, .under = true, .set = &.{ .{ "FOLD", 30 }, .{ "SYMMETRY", 25 }, .{ "MOD AMT", 30 } } },
+            .mouth = Part{ .kind = .damselfly, .under = true, .set = &.{ .{ "CUTOFF", 620 }, .{ "APART", 22 }, .{ "SHAPE A", 33 }, .{ "SHAPE B", 33 }, .{ "RESO A", 55 }, .{ "RESO B", 50 }, .{ "TIED", 1 }, .{ "CV AMT", 30 }, .{ "KEY", 30 } } },
+            .step = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 150 }, .{ "VELO", 60 } } },
+            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 100 }, .{ "VELO", 55 } } },
+        }, .{
+            .{ .voices, "Pitch", .bird, "Add" },
+            .{ .voices, "Gate", .bird, "Reset" },
+            .{ .bird, "Pitch", .throat, "Pitch" },
+            .{ .bird, "Gate", .throat, "Gate" },
+            .{ .bird, "Pitch", .mouth, "Pitch" },
+            .{ .bird, "Gate", .croak, "Trig" },
+            .{ .croak, "Pulse", .strike, "Gate" },
+            .{ .croak, "Level", .step, "Velo" },
+            .{ .legs, "A", .mouth, "Cutoff" },
+            .{ .voices, "Mod", .mouth, "Cutoff" },
+            .{ .legs, "B", .throat, "Fold" },
+            .{ .throat, "Out", .mouth, "In" },
+            .{ .mouth, "Out", .step, "In" },
             .{ .strike, "Env", .step, "CV" },
             .{ .step, "Out", .amp, "In" },
             .{ .voices, "Gate", .hold, "Gate" },

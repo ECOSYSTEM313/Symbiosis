@@ -82,6 +82,8 @@ seed: u32 = 0x3c6ef372,
 level: f32 = 0,
 keep: f32 = 0,
 hard: f32 = 1,
+/// What does not die away is as loud as the key was hard, without a step.
+loud: f32 = 1,
 /// Frames since it was struck.
 age: f32 = 0,
 fresh: bool = true,
@@ -169,6 +171,8 @@ pub fn release(_: *Macro) void {}
 fn enter(v: *Macro, e: Engine) void {
     if (v.engine == e) return;
     v.engine = e;
+    // Chaos counts its values there.
+    v.phases[1] = m.wrap(v.phases[1]);
     v.fresh = true;
     v.turn = 0;
     v.level = 0;
@@ -235,6 +239,8 @@ pub fn tick(v: *Macro, given: *const Params, hz: f32, cable: f32, rate: f32) Pai
     const slow = v.turn == 0;
     v.turn = (v.turn + 1) % pace;
     const dt = m.clamp(hz / rate, 0, 0.45);
+    v.loud += (v.hard - v.loud) * @min(1, 500 / rate);
+    const own = trim(p.engine) * if (p.engine.struck()) 1 else v.loud;
     const y = switch (p.engine) {
         .pair => m.both(v.pair(&p, dt)),
         .folded => m.both(v.folded(&p, dt)),
@@ -254,7 +260,7 @@ pub fn tick(v: *Macro, given: *const Params, hz: f32, cable: f32, rate: f32) Pai
         .kick => m.both(v.kick(&p, hz, rate)),
         .snare => m.both(v.snare(&p, hz, rate, slow)),
         .hat => m.both(v.hat(&p, hz, rate, slow)),
-    } * m.both(trim(p.engine));
+    } * m.both(own);
     v.age += 1;
     v.fresh = false;
     v.out = y - v.in + m.both(1 - m.tau * 6 / rate) * v.out;

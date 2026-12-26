@@ -95,7 +95,7 @@ test "an instrument takes the place of the one before, and its clips follow" {
     const modules = s.patch.modules.items.len;
     _ = try s.load(i, .{ .kind = .velocity }, null);
     _ = try s.load(i, .{ .kind = .chorus }, null);
-    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .voice = .cem3394 }, .{ .ready = .delphi }, .{ .ready = .four_winds }, .{ .voice = .lyrebird }, .{ .voice = .taproot }, .{ .voice = .driftwood }, .{ .voice = .gossamer }, .{ .voice = .bulrush }, .{ .ready = .kelp_forest }, .{ .ready = .bluebell }, .{ .ready = .ivory_gull }, .{ .ready = .nightjar }, .{ .ready = .loon }, .{ .ready = .trumpeter }, .{ .voice = .chameleon }, .{ .ready = .red_fox }, .{ .ready = .luna_moth }, .{ .ready = .ant_colony }, .{ .kind = .bullfrog }, .{ .kind = .sh101 } }) |item| {
+    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .voice = .cem3394 }, .{ .ready = .delphi }, .{ .ready = .four_winds }, .{ .voice = .lyrebird }, .{ .voice = .taproot }, .{ .voice = .driftwood }, .{ .voice = .gossamer }, .{ .voice = .bulrush }, .{ .ready = .kelp_forest }, .{ .ready = .bluebell }, .{ .ready = .ivory_gull }, .{ .ready = .nightjar }, .{ .ready = .loon }, .{ .ready = .trumpeter }, .{ .voice = .chameleon }, .{ .ready = .red_fox }, .{ .ready = .luna_moth }, .{ .ready = .ant_colony }, .{ .ready = .marsh_frogs }, .{ .kind = .bullfrog }, .{ .kind = .sh101 } }) |item| {
         const m = try s.load(i, item, null);
         const pads: usize = if (m.kind == .drums) 16 else 0;
         const parts: usize = if (item.patch()) |x| x.parts.len else 1;
@@ -133,7 +133,7 @@ test "the West Coast voices are struck by their notes, and a gate stands where a
     }
 }
 test "struck voices ring out after their keys and then rest" {
-    for ([_]Session.Item{ .{ .voice = .driftwood }, .{ .ready = .bluebell }, .{ .voice = .gossamer }, .{ .voice = .bulrush }, .{ .ready = .ivory_gull }, .{ .ready = .nightjar }, .{ .ready = .loon }, .{ .ready = .trumpeter }, .{ .voice = .chameleon }, .{ .ready = .red_fox }, .{ .ready = .luna_moth }, .{ .ready = .ant_colony } }) |item| {
+    for ([_]Session.Item{ .{ .voice = .driftwood }, .{ .ready = .bluebell }, .{ .voice = .gossamer }, .{ .voice = .bulrush }, .{ .ready = .ivory_gull }, .{ .ready = .nightjar }, .{ .ready = .loon }, .{ .ready = .trumpeter }, .{ .voice = .chameleon }, .{ .ready = .red_fox }, .{ .ready = .luna_moth }, .{ .ready = .ant_colony }, .{ .ready = .marsh_frogs } }) |item| {
         const s = try Session.create(alloc, 48000);
         defer s.destroy();
         _ = try s.load(0, item, null);

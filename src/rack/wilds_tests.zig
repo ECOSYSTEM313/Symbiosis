@@ -231,20 +231,98 @@ test "Centipede hands what comes in from A to D, each some steps later" {
         if (i < 5) first[i] = half else try near(first[i % 5], half, 0.001);
     }
 }
+test "the row of Centipede is found for any step without going there" {
+    for ([_]Wilds.Rule{ .loop, .dice, .feedback }) |rule| for ([_]u5{ 5, 8, 16 }) |long| for ([_]f32{ 0, 0.01, 0.08, 0.5, 0.9, 1 }) |change| for (0..2) |voice| {
+        var b = Bits.after(rule, long, 7, voice, false, change, 0);
+        for (1..5000) |n| {
+            b.go(rule, long, 7, voice, false, change, n);
+            if (n % 331 != 0 and n % 1024 > 1) continue;
+            errdefer std.debug.print("{t}, {d} bits, change {d}, step {d}\n", .{ rule, long, change, n });
+            try equal(b.row, Bits.after(rule, long, 7, voice, false, change, n).row);
+        }
+    };
+    // Without a change, the row of FEEDBACK runs on over the place where it is set right.
+    var b = Bits{};
+    b.begin(11, 3, 0);
+    for (1..3000) |n| {
+        b.step(.feedback, 11, false, 0, .{ 1, 1 });
+        if (n % 500 == 0) try equal(b.row, Bits.after(.feedback, 11, 3, 0, false, 0, n).row);
+    }
+    // And one that changes a little does so about as often as it says.
+    b = Bits.after(.loop, 8, 1, 0, false, 0.1, 0);
+    var turned: f32 = 0;
+    for (1..4000) |n| {
+        const last = b.row >> 7 & 1;
+        b.go(.loop, 8, 1, 0, false, 0.1, n);
+        turned += @floatFromInt(@intFromBool(b.row & 1 != last));
+    }
+    try near(400, turned, 60);
+}
 test "Centipede plays the same at the same place of a song, wherever it starts" {
     var heard: [2][4]f32 = undefined;
-    for (&heard, [_]f64{ 0, 960 * 5.5 }) |*h, start| {
-        const b = try Bench.init(.centipede, &.{ .{ "CHANGE", 50 }, .{ "APART", 3 } });
+    // So far in that a loop of seven has gone round for more than a thousand steps.
+    for (&heard, [_]f64{ 0, 960 * 300.5 }) |*h, start| {
+        const b = try Bench.init(.centipede, &.{ .{ "CHANGE", 5 }, .{ "APART", 3 }, .{ "LONG", 7 } });
         defer b.deinit();
-        const step = 960.0 * 2 / @as(f64, rate);
+        const step = 960.0 * 20 / @as(f64, rate);
         var position = start;
-        while (position < 960 * 9.1) : (position += step * sig.block) {
+        while (position < 960 * 303.1) : (position += step * sig.block) {
             b.hand.in.voices = 1;
-            b.m.process(&b.hand.in, &.{ .rate = rate, .tempo = 120, .playing = true, .jump = position == start, .position = position, .increment = step, .frames = sig.block }, 0, sig.block);
+            b.m.process(&b.hand.in, &.{ .rate = rate, .tempo = 1200, .playing = true, .jump = position == start, .position = position, .increment = step, .frames = sig.block }, 0, sig.block);
         }
         for (h, 0..) |*v, k| v.* = b.at(k, 0);
     }
     try equal(heard[0], heard[1]);
+}
+test "Centipede knows all four of its values when a song starts in the middle" {
+    var heard: [2][4]f32 = undefined;
+    for (&heard, [_]f64{ 0, 960 * 25 }) |*h, start| {
+        const b = try Bench.init(.centipede, &.{ .{ "APART", 6 }, .{ "SCALE", 0 } });
+        defer b.deinit();
+        const step = 960.0 * 20 / @as(f64, rate);
+        var position = start;
+        while (position < 960 * 25.2) : (position += step * sig.block) {
+            b.hand.in.voices = 1;
+            b.m.process(&b.hand.in, &.{ .rate = rate, .tempo = 1200, .playing = true, .jump = position == start, .position = position, .increment = step, .frames = sig.block }, 0, sig.block);
+        }
+        for (h, 0..) |*v, k| v.* = b.at(k, 0);
+    }
+    try equal(heard[0], heard[1]);
+    try expect(heard[0][0] != heard[0][1] or heard[0][1] != heard[0][2]);
+}
+test "the clocks for the rows of Beehive go on while its reset is held" {
+    const b = try Bench.init(.beehive, &.{});
+    defer b.deinit();
+    b.put(3, 1);
+    b.put(1, 0);
+    b.tick(0);
+    for ([_]u32{ 4, 8 }) |want| {
+        b.tick(1);
+        try equal(want, b.m.state.wilds.shown.load(.monotonic));
+    }
+}
+test "Switchback glides when its level is turned while it waits, and ends its longest stretch in time" {
+    const b = try Bench.init(.switchback, &.{ .{ "STAGES", 1 }, .{ "HOLD AT", 1 }, .{ "MS 1", 1 } });
+    defer b.deinit();
+    b.put(0, 1);
+    for (0..50) |_| b.go();
+    try near(1, b.at(0, 5), 0.0001);
+    try expect(b.m.setNamed("LEVEL 1", 20));
+    var was = b.at(0, sig.block - 1);
+    for (0..400) |_| {
+        b.go();
+        for (0..sig.block) |i| {
+            try expect(@abs(b.at(0, i) - was) < 0.15);
+            was = b.at(0, i);
+        }
+    }
+    try near(0.2, was, 0.001);
+    // Twenty seconds, sixteen times as slow.
+    const plan = Path.Plan{ .many = 1, .hold = 0, .loop = .off, .to = 1, .levels = @splat(1), .times = @splat(20), .curves = @splat(0) };
+    var p = Path{};
+    var n: usize = 0;
+    while (!p.next(&plan, true, 16, 8000)) : (n += 1) try expect(n < 2_600_000);
+    try near(2_560_000, @as(f32, @floatFromInt(n)), 100);
 }
 test "Switchback goes up and down through its stretches, waits for the key, and goes on when it is let go" {
     const plan = Path.Plan{ .many = 4, .hold = 2, .loop = .off, .to = 1, .levels = .{ 1, 0.5, -0.5, 0, 0, 0 }, .times = .{ 0.01, 0.02, 0.01, 0.03, 1, 1 }, .curves = @splat(0) };
@@ -324,6 +402,14 @@ test "Crossroads opens one way after the other, and BLEND lets two of them sound
         try near(@as(f32, @floatFromInt(want + 1)) / 10, b.at(0, 5), 0.0001);
         // The first sound goes out at the jack of the same way.
         for (0..4) |k| try near(if (k == want) @as(f32, 0.1) else 0, b.at(1 + k, 5), 0.0001);
+    }
+    // Whichever way it walks, the first is open until something moves it.
+    for (1..4) |way| {
+        const e = try Bench.init(.crossroads, &.{.{ "WALK", @intCast(way) }});
+        defer e.deinit();
+        for (0..4) |k| e.put(k, @as(f32, @floatFromInt(k + 1)) / 10);
+        for (0..20) |_| e.go();
+        try near(0.1, e.at(0, 5), 0.0001);
     }
     // Between the first two.
     const c = try Bench.init(.crossroads, &.{ .{ "BLEND", 100 }, .{ "WAYS", 2 }, .{ "PLACE", 50 }, .{ "SENDS", 1 } });

@@ -33,6 +33,8 @@ pub fn width(kind: Module.Kind) i32 {
         .old_badger, .driftwood, .gossamer, .bulrush, .chameleon => 124,
         .preamp, .dragonfly => 130,
         .switchback => 150,
+        .damselfly, .water_strider => 130,
+        .sapsucker => 124,
         .geode => 178,
         .badlands => 140,
         .whirlpool => 130,
@@ -77,6 +79,12 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .dragonfly => wings(ui, m, x, y + 2, w, h),
             .switchback => stretches(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
             else => {},
+        },
+        .marsh => |b| switch (b.state) {
+            .sapsucker => hits(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
+            .water_strider => fourLegs(ui, m, x, y + 2, w, h),
+            .damselfly => tied(ui, m, x, y + 2, w, h),
+            .bowerbird => {},
         },
         .west => |b| switch (b.state) {
             .fiddlehead => transfer(ui, m, x, y + 2, w, h),
@@ -795,11 +803,11 @@ fn console(ui: *Ui, t: *const fx.Console, x: i32, y: i32, w: i32, h: i32) void {
 var glow: struct { key: u64 = 0, picture: fx.Preamp.Picture = .{} } = .{};
 fn harmonics(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
-    const names = [_][]const u8{ "CIRCUIT", "DRIVE DB", "BIAS", "STAGES", "FEEDBACK" };
+    const names = [_][]const u8{ "CIRCUIT", "DRIVE DB", "BIAS", "STAGES", "FEEDBACK", "HEAT C" };
     var hash = std.hash.Wyhash.init(1);
     for (names) |n| hash.update(std.mem.asBytes(&setting(m, n)));
     const key = hash.final();
-    if (key != glow.key) glow = .{ .key = key, .picture = .of(@intFromFloat(setting(m, "CIRCUIT")), @exp2(setting(m, "DRIVE DB") / 60.206), share(m, "BIAS"), @intFromFloat(setting(m, "STAGES")), share(m, "FEEDBACK")) };
+    if (key != glow.key) glow = .{ .key = key, .picture = .of(@intFromFloat(setting(m, "CIRCUIT")), @exp2(setting(m, "DRIVE DB") / 60.206), share(m, "BIAS"), @intFromFloat(setting(m, "STAGES")), share(m, "FEEDBACK"), setting(m, "HEAT C")) };
     const p = &glow.picture;
     const tall = @divTrunc(h - 24, 2);
     const many: usize = @intCast(std.math.clamp(w - 12, 2, p.wave.len));
@@ -876,6 +884,68 @@ fn wings(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     g.rect(x + 6, y + 18 + @divTrunc(tall, 2), w - 12, 1, style.back);
     curveOf(g, values[0..many], 36, x + 6, y + 18, tall);
     g.text(.small, x + 6, y + 5, style.dim, "OUT");
+}
+/// What comes out at the first jack of Damselfly, and where its two filters stand.
+fn tied(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const s = Module.Marsh.pairOf(m);
+    const apart = @exp2(m.heard(1) / 24);
+    const middle = setting(m, "CUTOFF");
+    const cutoffs = [2]f32{ middle / apart, middle * apart };
+    var values: [160]f32 = undefined;
+    const many: usize = @intCast(std.math.clamp(w - 12, 2, values.len));
+    for (values[0..many], 0..) |*v, i| {
+        const hz = 40 * std.math.pow(f32, 300, @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(many - 1)));
+        v.* = 20 * std.math.log10(@max(1e-6, Module.Marsh.Two.response(&s, .{ hz / cutoffs[0], hz / cutoffs[1] }, hz / m.rate)));
+    }
+    const tall = h - 24;
+    decades(g, x + 6, y + 18, w - 12, tall);
+    g.rect(x + 6, y + 18 + @divTrunc(tall, 2), w - 12, 1, style.back);
+    for (cutoffs) |hz| {
+        const at = std.math.log(f32, 300, hz / 40);
+        if (at < 0 or at > 1) continue;
+        g.rect(x + 6 + @as(i32, @intFromFloat(at * @as(f32, @floatFromInt(many - 1)))), y + 18, 1, tall, style.cv);
+    }
+    curveOf(g, values[0..many], 36, x + 6, y + 18, tall);
+    g.text(.small, x + 6, y + 5, style.dim, "OUT");
+}
+/// Two rounds of Water Strider, and what each of its legs does in the meantime.
+fn fourLegs(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const Leg = Module.Marsh.Leg;
+    var values: [160]f32 = undefined;
+    const many: usize = @intCast(std.math.clamp(w - 12, 2, values.len));
+    const each = @divTrunc(h - 22, Module.Marsh.legs);
+    for (0..Module.Marsh.legs) |k| {
+        for (values[0..many], 0..) |*v, i| {
+            const at = 2 * @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(many)) * Leg.ratio(@intCast(m.nearest(3)), k) + @as(f64, @floatFromInt(k)) * m.heard(4) * 0.01;
+            v.* = Leg.at(@intCast(m.nearest(5)), m.heard(6) * 0.01, @min(0.999999, @as(f32, @floatCast(at - @floor(at))))) * share(m, "AMOUNT");
+        }
+        const mid = y + 18 + @as(i32, @intCast(k)) * each + @divTrunc(each, 2);
+        g.rect(x + 6, mid, @intCast(many), 1, style.back);
+        trace(g, values[0..many], x + 6, mid, each - 4);
+    }
+    g.text(.small, x + 6, y + 5, style.dim, "A TO D");
+}
+/// The hits of Sapsucker, as far apart and as loud as they come. With SCATTER, each
+/// row is another one, so this is the row without.
+fn hits(ui: *Ui, m: *const Module, now: u32, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const Burst = Module.Marsh.Burst;
+    const plan = Module.Marsh.burstOf(m, 1);
+    const tall = h - 26;
+    const base = y + h - 5;
+    g.rect(x + 6, base, w - 12, 1, style.edge);
+    var sum: f32 = 0;
+    for (0..plan.hits) |k| sum += Burst.pace(&plan, @intCast(k));
+    var at: f32 = 0;
+    for (0..plan.hits) |k| {
+        const loud = std.math.clamp(Burst.loud(&plan, @intCast(k)), 0, 1);
+        const up: i32 = @intFromFloat(@max(1, loud * @as(f32, @floatFromInt(tall))));
+        g.rect(x + 6 + @as(i32, @intFromFloat(at / sum * @as(f32, @floatFromInt(w - 14)))), base - up, 2, up, if (now == k) style.bright else style.teal);
+        at += Burst.pace(&plan, @intCast(k));
+    }
+    g.text(.small, x + 6, y + 5, style.dim, "ONE BURST");
 }
 /// The way of Switchback. Long stretches are drawn shorter than they are, so that
 /// the quick ones can be seen.

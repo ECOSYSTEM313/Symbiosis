@@ -1116,6 +1116,13 @@ test "the preamp led back is straighter, more stages bend more, and its other kn
     }
     errdefer std.debug.print("{any}\n", .{odd});
     try expect(odd[1] > odd[0] + 4 and odd[2] > odd[1]);
+    // However many there are, the sound is not turned over.
+    for (1..4) |n| {
+        try heard(s, &.{ .{ "STAGES", @intCast(n) }, .{ "DRIVE DB", 0 } });
+        var way: f64 = 0;
+        for (s.y[24000..], 24000 - d.Twice.delay..) |y, i| way += y[0] * s.x[i][0];
+        try expect(way > 0);
+    }
     // Louder by what it is driven, and the other way up.
     try heard(s, &.{ .{ "CIRCUIT", 5 }, .{ "LEVEL", 1 } });
     try near(6, d.decibels(tone(s.y[24000..], 200, 0) / 0.25), 0.3);
@@ -1138,6 +1145,76 @@ test "the preamp led back is straighter, more stages bend more, and its other kn
     }
     errdefer std.debug.print("{any}\n", .{top});
     try expect(top[0] < top[1] - 3 and top[2] > top[1] + 2 and top[2] < 14);
+}
+test "the preamp minds a weak source, the temperature and the mains" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    const Case = struct { []const u8, i32 };
+    const heard = struct {
+        fn f(sound: Sound, settings: []const Case) !void {
+            var a = try Rig.init(.preamp);
+            defer a.deinit();
+            for ([_]Case{ .{ "IRON IN", 0 }, .{ "IRON OUT", 0 } }) |v| a.set(v[0], v[1]);
+            for (settings) |v| a.set(v[0], v[1]);
+            a.run(sound.x, sound.y, .{});
+        }
+    }.f;
+    // A weak source loses its top at a tube, and hardly any at an amplifier with
+    // much feedback.
+    sine(s.x, 12000, 0.05);
+    var top: [4]f32 = undefined;
+    for (&top, [_][2]i32{ .{ 0, 0 }, .{ 0, 50 }, .{ 0, 100 }, .{ 5, 100 } }) |*x, c| {
+        try heard(s, &.{ .{ "CIRCUIT", c[0] }, .{ "SOURCE", c[1] } });
+        x.* = d.decibels(tone(s.y[24000..], 12000, 0) / 0.05);
+    }
+    errdefer std.debug.print("top {any}\n", .{top});
+    try expect(top[1] < top[0] - 1 and top[2] < top[1] - 4 and top[3] > -1.5);
+    // Through a transformer it also loses the lowest, and a loud one bends more.
+    var low: [2]f32 = undefined;
+    var bent: [2]f32 = undefined;
+    for (&low, &bent, [_]i32{ 0, 100 }) |*x, *b, source| {
+        sine(s.x, 30, 0.1);
+        try heard(s, &.{ .{ "CIRCUIT", 5 }, .{ "IRON IN", 2 }, .{ "SOURCE", source } });
+        x.* = d.decibels(tone(s.y[24000..], 30, 0) / 0.1);
+        sine(s.x, 80, 0.9);
+        try heard(s, &.{ .{ "CIRCUIT", 5 }, .{ "IRON IN", 2 }, .{ "DRIVE DB", 0 }, .{ "SOURCE", source } });
+        b.* = overtone(s.y[24000..], 80, 3);
+    }
+    errdefer std.debug.print("low {any}, bent {any}\n", .{ low, bent });
+    try expect(low[1] < low[0] - 3 and bent[1] > bent[0] + 3);
+    // Germanium is another amplifier when it is hot, silicon a little, and a tube is not.
+    sine(s.x, 200, 0.25);
+    var moved: [3]f32 = undefined;
+    for (&moved, [_]i32{ 3, 2, 0 }) |*m, kind| {
+        var second: [3]f32 = undefined;
+        for (&second, [_]i32{ 0, 25, 60 }) |*b, heat| {
+            try heard(s, &.{ .{ "CIRCUIT", kind }, .{ "HEAT C", heat }, .{ "DRIVE DB", 120 } });
+            try near(0, d.decibels(power(s.y[24000..]) / power(s.x[24000..])), 1.5);
+            b.* = overtone(s.y[24000..], 200, 2);
+        }
+        m.* = @abs(second[0] - second[1]) + @abs(second[1] - second[2]);
+        errdefer std.debug.print("circuit {d}: {any}\n", .{ kind, second });
+        try expect(kind == 0 or m.* > 0.2);
+    }
+    errdefer std.debug.print("moved {any}\n", .{moved});
+    try expect(moved[0] > 2 and moved[0] > moved[1] and moved[2] == 0);
+    // Where the two halves of an output hand over, warmth closes the gap.
+    sine(s.x, 200, 0.02);
+    var gap: [3]f32 = undefined;
+    for (&gap, [_]i32{ 0, 25, 60 }) |*g, heat| {
+        try heard(s, &.{ .{ "CIRCUIT", 7 }, .{ "HEAT C", heat } });
+        g.* = overtone(s.y[24000..], 200, 3);
+    }
+    errdefer std.debug.print("gap {any}\n", .{gap});
+    try expect(gap[0] > gap[1] and gap[1] > gap[2]);
+    // The mains are as loud as they are set, at their own pitch.
+    @memset(s.x, both(0));
+    for ([_]i32{ 0, 1 }, [_]f64{ 50, 60 }) |mains, hz| {
+        try heard(s, &.{ .{ "CIRCUIT", 0 }, .{ "HUM DB", -500 }, .{ "MAINS", mains }, .{ "DRIVE DB", 0 } });
+        errdefer std.debug.print("{d} Hz: {d}\n", .{ hz, d.decibels(tone(s.y[24000..], hz, 0)) });
+        try near(-52, d.decibels(tone(s.y[24000..], hz, 0)), 1);
+        try expect(tone(s.y[24000..], 110 - hz, 0) < 0.05 * tone(s.y[24000..], hz, 0));
+    }
 }
 test "tape loses its highs the slower it runs, hums nothing, and comes out even in time" {
     const s = try Sound.init(48000);

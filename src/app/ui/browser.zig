@@ -88,9 +88,9 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .elder_bus, .z1_chain => .strips,
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .chameleon => .sources,
         .protein_osc, .protein_filter, .protein_effect, .protein_control => .proteins,
-        .filter, .z1_filter, .dragonfly => .filters,
+        .filter, .z1_filter, .dragonfly, .damselfly => .filters,
         .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ir3109, .diode_ladder, .korg35, .rc_envelope, .cem3310, .moog911, .swoop, .ba662, .cem3360, .poly_mod, .vector_mixer, .vector_path, .noise, .ring_mod => .vintage,
-        .adsr, .lfo, .foothills, .dandelion, .orb_weaver, .cicada, .stepping_stones, .beaver, .whirlpool, .beehive, .centipede, .switchback => .control,
+        .adsr, .lfo, .foothills, .dandelion, .orb_weaver, .cicada, .stepping_stones, .beaver, .whirlpool, .beehive, .centipede, .switchback, .sapsucker, .bowerbird, .water_strider => .control,
         .voices, .amp, .mix, .delay, .input, .estuary, .braided_river, .crossroads => .tools,
     };
 }

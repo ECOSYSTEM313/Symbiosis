@@ -114,3 +114,30 @@ test "changing the engine in the middle of a note leaves nothing behind and stay
         for (0..200) |_| for (@as([2]f32, v.tick(&p, hz, dice.float(f32) * 2 - 1, r))) |y| try expect(std.math.isFinite(y) and @abs(y) <= 1.5);
     }
 }
+test "a softer key is softer with every engine, and Chaos leaves no spike to the next one" {
+    for (std.enums.values(Macro.Engine)) |e| {
+        const p = Macro.Params{ .engine = e };
+        var loud: [2]f32 = undefined;
+        for (&loud, [_]f32{ 1, 0.25 }) |*l, velocity| {
+            var v = Macro{};
+            v.strike(&p, 220, velocity, rate);
+            for (sound[0..12000]) |*y| y.* = v.tick(&p, 220, 0, rate)[0];
+            l.* = rms(sound[1000..12000]);
+        }
+        errdefer std.debug.print("{t}: {any}\n", .{ e, loud });
+        try expect(loud[1] < 0.5 * loud[0] and loud[1] > 0.02 * loud[0]);
+    }
+    for (std.enums.values(Macro.Engine)) |e| {
+        var v = Macro{};
+        const chaos = Macro.Params{ .engine = .chaos, .harmonics = 1 };
+        v.strike(&chaos, 220, 1, rate);
+        for (0..5000) |i| {
+            _ = v.tick(&chaos, 220, 0, rate);
+            if (i % 97 != 0) continue;
+            var w = v;
+            const y = w.tick(&.{ .engine = e }, 220, 0, rate);
+            for (@as([2]f32, w.phases[0..2].*)) |x| try expect(e == .chaos or x >= 0 and x <= 1);
+            try expect(@abs(y[0]) < 1.5);
+        }
+    }
+}

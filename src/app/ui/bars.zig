@@ -1,6 +1,6 @@
 //! Rows of bars that are drawn with the mouse: the steps of Caterpillar, the curve
-//! of Undertow, the bands of Rainbow, the notes and chances of Orb Weaver, and the
-//! four floors of Beehive. A stroke across them sets every bar on its
+//! of Undertow, the bands of Rainbow, the notes and chances of Orb Weaver, the
+//! notes of Bowerbird, and the four floors of Beehive. A stroke across them sets every bar on its
 //! way, two clicks bring one back to where it began. One stroke is one thing to
 //! undo.
 const std = @import("std");
@@ -10,6 +10,7 @@ const Module = @import("../../rack/module.zig");
 const fx = @import("fx");
 const Works = Module.Works;
 const Wilds = Module.Wilds;
+const Marsh = Module.Marsh;
 const Automation = @import("automation.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
@@ -21,6 +22,7 @@ fn rows(kind: Module.Kind) []const Row {
         .caterpillar => &.{.{ .first = fx.Caterpillar.first, .name = "STEPS" }},
         .undertow => &.{.{ .first = fx.Undertow.first, .name = "CURVE" }},
         .orb_weaver => &.{ .{ .first = Works.first_note, .name = "NOTES" }, .{ .first = Works.first_chance, .name = "CHANCES" } },
+        .bowerbird => &.{.{ .first = Marsh.first_note, .name = "NOTES" }},
         .rainbow => &.{.{ .first = fx.Rainbow.first, .name = "BANDS" }},
         .beehive => &.{ .{ .first = Wilds.first_cell, .name = "FLOOR 1" }, .{ .first = Wilds.first_cell + 16, .name = "FLOOR 2" }, .{ .first = Wilds.first_cell + 32, .name = "FLOOR 3" }, .{ .first = Wilds.first_cell + 48, .name = "FLOOR 4" } },
         else => &.{},
@@ -106,6 +108,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
     const now: ?usize = switch (m.state) {
         .works => |b| b.shown.load(.monotonic),
         .wilds => |b| b.shown.load(.monotonic),
+        .marsh => |b| b.shown.load(.monotonic),
         .fx => |f| switch (f.fx) {
             .caterpillar => |e| e.state.shown.load(.monotonic),
             .undertow => |e| e.state.shown.load(.monotonic),
