@@ -39,10 +39,11 @@ pub const pads = struct {
     }
 };
 /// Lays the settings out in so many lines, and returns how many units they take.
-pub fn arrange(params: []const Module.Param, lines: i32, cells: *[128]Cell) struct { []const Cell, i32 } {
+/// Those that have no place on the panel of this module right now are left out.
+pub fn arrange(m: ?*const Module, params: []const Module.Param, lines: i32, cells: *[128]Cell) struct { []const Cell, i32 } {
     var total: i32 = 0;
     var widest: i32 = 0;
-    for (params) |*p| if (!p.hidden) {
+    for (params, 0..) |*p, i| if (!hides(m, p, i)) {
         total += units(p);
         widest = @max(widest, units(p));
     };
@@ -51,8 +52,10 @@ pub fn arrange(params: []const Module.Param, lines: i32, cells: *[128]Cell) stru
         var n: usize = 0;
         var x: i32 = 0;
         var row: i32 = 0;
-        for (params, 0..) |*p, i| {
-            if (p.hidden) continue;
+        for (0..params.len) |k| {
+            const i = if (m != null and m.?.kind == .plugin) Plugin.order[k] else k;
+            const p = &params[i];
+            if (hides(m, p, i)) continue;
             if (x + units(p) > across) {
                 x = 0;
                 row += 1;
@@ -64,14 +67,24 @@ pub fn arrange(params: []const Module.Param, lines: i32, cells: *[128]Cell) stru
         if (row < lines) return .{ cells[0..n], across };
     }
 }
+fn hides(m: ?*const Module, p: *const Module.Param, i: usize) bool {
+    return if (m) |x| x.hides(i) else p.hidden;
+}
 fn units(p: *const Module.Param) i32 {
     return if (p.labels == null) 1 else 2;
 }
 /// How wide the controls of a module are.
-pub fn width(kind: Module.Kind, lines: i32) i32 {
+pub fn width(m: *const Module, lines: i32) i32 {
+    return wide(m.kind, m, lines);
+}
+/// The same for a module that does not exist yet.
+pub fn widthOf(kind: Module.Kind, lines: i32) i32 {
+    return wide(kind, null, lines);
+}
+fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (kind == .drums) return pads.w;
     var cells: [128]Cell = undefined;
-    const w = arrange(Module.describe(kind).params, lines, &cells)[1] * unit;
+    const w = arrange(m, Module.describe(kind).params, lines, &cells)[1] * unit;
     return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + bars.width(kind) + gauge.width(kind) + w;
 }
 /// What an audio track records, whether it is heard, and how loud it is.
@@ -118,7 +131,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines:
 }
 fn settings(ui: *Ui, s: *const Session, m: *const Module, params: []const Module.Param, x: i32, y: i32, lines: i32) void {
     var cells: [128]Cell = undefined;
-    const all = arrange(params, lines, &cells)[0];
+    const all = arrange(m, params, lines, &cells)[0];
     if (m.state == .protein) {
         // In the order of its text, and without gaps.
         const p = m.state.protein;
@@ -156,22 +169,30 @@ fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y
     const turning = ui.turns(what);
     // While a knob turns, its value takes the place of its name.
     var buf: [16]u8 = undefined;
-    const own: ?usize = if (m.kind == .plugin and index >= Plugin.first_knob) index - Plugin.first_knob else null;
+    const own = if (m.kind == .plugin) Plugin.knobAt(index) else null;
+    var push: [Label.room + 8]u8 = undefined;
+    var brief: [64]u8 = undefined;
     const built: ?*const Module.Protein = if (m.state == .protein) m.state.protein else null;
     const learning = own != null and m.state.plugin.learning == own;
-    const name = if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
+    const name = if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
     const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else shown(p, v, &buf);
-    knob(ui, x + unit / 2, y, fit(says, 8), if (learning) style.cv else if (turning) style.bright else style.dim, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
+    knob(ui, x + unit / 2, y, if (own != null) style.brief(&brief, says, 8) else fit(says, 8), if (learning) style.cv else if (turning) style.bright else style.dim, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
     dot(ui, s, m, index, x + unit / 2, y + 43);
     ui.hit(x, y, unit, 50, .{ .knob = what });
     // Its name asks for another parameter.
     if (own != null and m.state.plugin.core != null) ui.hit(x, y, unit, 14, .{ .learn = what });
 }
+/// The setting that this one is about, if it only says how far a jack moves another.
+fn amount(m: *const Module, index: usize) ?[]const u8 {
+    if (m.kind != .plugin) return null;
+    const k = Plugin.amountOf(index) orelse return null;
+    return m.state.plugin.knobName(k);
+}
 /// What a knob is called, or null if there is nothing to turn.
 pub fn nameOf(m: *const Module, index: usize) ?[]const u8 {
     const p = &m.about.params[index];
-    if (p.hidden) return null;
-    if (m.kind == .plugin and index >= Plugin.first_knob) return m.state.plugin.knobName(index - Plugin.first_knob);
+    if (m.hides(index)) return null;
+    if (m.kind == .plugin) if (Plugin.knobAt(index)) |k| return m.state.plugin.knobName(k);
     if (m.state == .protein) return m.state.protein.knobName(index);
     if (m.kind == .drums) return if (std.mem.findScalar(u8, p.name, ' ')) |i| p.name[0..i] else p.name;
     return p.name;
@@ -181,7 +202,7 @@ pub fn valueOf(m: *const Module, index: usize, buf: *[16]u8) []const u8 {
     const p = &m.about.params[index];
     const v = m.nearest(index);
     if (p.labels) |labels| return labels[@intCast(v)];
-    if (m.kind == .plugin and index >= Plugin.first_knob) return actual(m.state.plugin, index - Plugin.first_knob, v, buf);
+    if (m.kind == .plugin) if (Plugin.knobAt(index)) |k| return actual(m.state.plugin, k, v, buf);
     if (m.state == .protein) return m.state.protein.shown(index, v, buf);
     return shown(p, v, buf);
 }
@@ -210,7 +231,7 @@ pub fn worded(m: *const Module, index: usize, share: f32, buf: *[16]u8) []const 
     const p = &m.about.params[index];
     const v: i32 = @intFromFloat(@round(m.valueAt(index, share)));
     if (p.labels) |all| return all[@intCast(v)];
-    if (m.kind == .plugin and index >= Plugin.first_knob) return actual(m.state.plugin, index - Plugin.first_knob, v, buf);
+    if (m.kind == .plugin) if (Plugin.knobAt(index)) |k| return actual(m.state.plugin, k, v, buf);
     if (m.state == .protein) return m.state.protein.shown(index, v, buf);
     return if (m.fades(index)) style.decibels(v, buf) else shown(p, v, buf);
 }

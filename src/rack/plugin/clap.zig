@@ -53,6 +53,7 @@ const kind = struct {
     const off = 1;
     const expression = 4;
     const value = 5;
+    const sway = 6;
     const midi = 10;
 };
 
@@ -114,8 +115,13 @@ silence: [sig.block]f32 = @splat(0),
 waste: [sig.block]f32 = @splat(0),
 single: [sig.block]f32 = @splat(0),
 single_side: [sig.block]f32 = @splat(0),
+/// The same for the jacks after the side.
+singles: [common.more_ins][sig.block]f32 = @splat(@splat(0)),
 main_in: ?usize = null,
 main_out: ?usize = null,
+side: ?usize = null,
+/// What has a jack of its own besides those.
+buses: common.Buses = .{},
 
 main: std.Thread.Id,
 /// The thread that renders a block right now.
@@ -131,6 +137,9 @@ awake: bool = false,
 sample: i64 = 0,
 moves: [64]abi.ParamValue = undefined,
 move_count: usize = 0,
+/// How far cables push settings away from where they stand.
+sways: [64]abi.ParamValue = undefined,
+sway_count: usize = 0,
 keys: [256]Event = undefined,
 key_count: usize = 0,
 // Main thread.
@@ -232,6 +241,7 @@ fn wire(x: *Clap) !void {
         // The next one listens to the side.
         for (x.inputs, 0..) |b, k| if (k != i and b.channels > 0) {
             feed(x.ours(b), &x.desk.side, &x.single_side);
+            x.side = k;
             break;
         };
     }
@@ -239,6 +249,17 @@ fn wire(x: *Clap) !void {
         const all = x.ours(x.outputs[i]);
         for (all[0..@min(all.len, 2)], x.desk.output[0..@min(all.len, 2)]) |*c, *to| c.* = to;
     }
+    // Everything else gets jacks too, two channels for each.
+    for ([_]bool{ true, false }, [_][]Audio{ x.inputs, x.outputs }) |input, list| for (list, 0..) |b, i| {
+        _ = ports.get(p, @intCast(i), input, &info);
+        const all = x.ours(b);
+        const taken = if (input) x.main_in == i or x.side == i else x.main_out == i;
+        for (@intFromBool(taken)..(all.len + 1) / 2) |k| {
+            const pair = all[2 * k .. @min(all.len, 2 * k + 2)];
+            const j = x.buses.add(input, .from(std.mem.sliceTo(&info.name, 0)), k, pair.len) orelse break;
+            if (input) feed(pair, &x.desk.more_in[j], &x.singles[j]) else for (pair, x.desk.more_out[j][0..pair.len]) |*c, *to| c.* = to;
+        }
+    };
 }
 fn feed(all: [][*]f32, pair: *[2][sig.block]f32, one: *[sig.block]f32) void {
     if (all.len == 1) all[0] = one else for (all[0..2], pair) |*c, *from| c.* = from;
@@ -271,8 +292,9 @@ pub fn survey(x: *Clap) ![]Parameter {
     if (x.params) |q| for (0..q.count(x.plugin)) |i| {
         var info: abi.ParamInfo = undefined;
         if (!q.get_info(x.plugin, @intCast(i), &info)) continue;
-        // Hidden ones and those that only show something.
-        if (info.flags & (1 << 2 | 1 << 3) != 0 or info.flags & 1 << 5 == 0 or !(info.max > info.min) or !std.math.isFinite(info.max - info.min)) continue;
+        // Hidden ones, and those that only its own window may turn.
+        const reads = info.flags & 1 << 3 != 0;
+        if (info.flags & 1 << 2 != 0 or !reads and info.flags & 1 << 5 == 0 or !(info.max > info.min) or !std.math.isFinite(info.max - info.min)) continue;
         const steps = info.max - info.min;
         try cookies.append(x.alloc, info.cookie);
         try out.append(x.alloc, .{
@@ -281,6 +303,8 @@ pub fn survey(x: *Clap) ![]Parameter {
             .max = @floatCast(info.max),
             .steps = if (info.flags & 1 != 0 and steps <= 1000) @intFromFloat(@round(steps)) else 0,
             .name = .from(std.mem.sliceTo(&info.name, 0)),
+            .reads = reads,
+            .sways = !reads and info.flags & 1 << 10 != 0,
         });
     };
     x.values = try .init(x.alloc, out.items);
@@ -314,6 +338,12 @@ pub fn set(x: *Clap, i: usize, v: f32) void {
     if (x.move_count == x.moves.len) return;
     x.moves[x.move_count] = event;
     x.move_count += 1;
+}
+/// Audio thread: a cable pushes a setting this far away from where it stands.
+pub fn sway(x: *Clap, i: usize, by: f32) void {
+    if (x.sway_count == x.sways.len) return;
+    x.sways[x.sway_count] = .{ .header = .{ .size = @sizeOf(abi.ParamValue), .kind = kind.sway }, .id = x.parameters[i].id, .cookie = x.cookies[i], .value = by };
+    x.sway_count += 1;
 }
 /// The plug-in's window hears about it from the plug-in.
 pub fn tell(_: *Clap, _: usize) void {}
@@ -365,12 +395,14 @@ pub fn run(x: *Clap, frames: usize) bool {
         x.awake = x.up and p.start_processing(p);
         if (!x.awake) {
             x.move_count = 0;
+            x.sway_count = 0;
             x.key_count = 0;
             return false;
         }
     }
     Desk.mono(&d.input, x.single[0..frames]);
     Desk.mono(&d.side, x.single_side[0..frames]);
+    for (x.buses.ins[0..x.buses.in_count], 0..) |*b, j| if (b.channels == 1) Desk.mono(&d.more_in[j], x.singles[j][0..frames]);
     @memset(&x.silence, 0);
     const beat = fixed(d.beat.load(.monotonic));
     // Of what it gets to see. Just before a bar line that may be the line itself.
@@ -397,8 +429,10 @@ pub fn run(x: *Clap, frames: usize) bool {
     });
     x.sample += @intCast(frames);
     x.move_count = 0;
+    x.sway_count = 0;
     x.key_count = 0;
-    const m = x.main_out orelse return false;
+    for (x.buses.outs[0..x.buses.out_count], 0..) |*b, j| if (b.channels == 1) @memcpy(d.more_out[j][1][0..frames], d.more_out[j][0][0..frames]);
+    const m = x.main_out orelse return x.buses.out_count > 0 and status != 0;
     if (x.outputs[m].channels == 1) @memcpy(d.output[1][0..frames], d.output[0][0..frames]);
     return status != 0;
 }
@@ -407,13 +441,16 @@ fn fixed(beat: f64) i64 {
 }
 fn countEvents(from: *const abi.Input) callconv(.c) u32 {
     const x: *const Clap = @ptrCast(@alignCast(from.ctx.?));
-    return @intCast(x.move_count + x.key_count);
+    return @intCast(x.move_count + x.sway_count + x.key_count);
 }
 /// Settings first, then the notes in their order.
 fn getEvent(from: *const abi.Input, i: u32) callconv(.c) ?*const abi.Header {
     const x: *const Clap = @ptrCast(@alignCast(from.ctx.?));
     if (i < x.move_count) return &x.moves[i].header;
-    return if (i - x.move_count < x.key_count) &x.keys[i - x.move_count].header else null;
+    var k = i - x.move_count;
+    if (k < x.sway_count) return &x.sways[k].header;
+    k -= x.sway_count;
+    return if (k < x.key_count) &x.keys[k].header else null;
 }
 /// Something that the plug-in did itself, or that was done in its window.
 fn hear(to: *const abi.Output, event: *const abi.Header) callconv(.c) bool {
@@ -430,8 +467,18 @@ fn hear(to: *const abi.Output, event: *const abi.Header) callconv(.c) bool {
         },
         kind.midi => {
             const m: *const abi.Midi = @alignCast(@fieldParentPtr("header", event));
-            const what = m.data[0] & 0xf0;
-            if (what == 0x90 or what == 0x80) x.desk.sound(what == 0x90 and m.data[2] > 0, m.data[1], @as(f64, @floatFromInt(m.data[2])) / 127, event.time);
+            x.desk.message(m.data, event.time);
+        },
+        kind.expression => {
+            const e: *const Expression = @alignCast(@fieldParentPtr("header", event));
+            const pitch: ?u7 = if (e.key >= 0 and e.key < 128) @intCast(e.key) else null;
+            const v: f32 = @floatCast(e.value);
+            switch (e.what) {
+                Expression.tuning => x.desk.wheel(midi.bend, std.math.clamp(v / 2, -1, 1), pitch, event.time),
+                Expression.vibrato => x.desk.wheel(midi.modulation, std.math.clamp(v, 0, 1), pitch, event.time),
+                Expression.pressure => x.desk.wheel(midi.pressure, std.math.clamp(v, 0, 1), pitch, event.time),
+                else => {},
+            }
         },
         else => {},
     }
@@ -445,13 +492,13 @@ pub fn rest(x: *Clap) void {
     x.awake = false;
 }
 /// While it rests. It hears the side in any case.
-pub fn restart(x: *Clap, _: bool) void {
+pub fn restart(x: *Clap, _: common.Plugs) void {
     x.wants_restart.store(false, .monotonic);
     if (x.up) x.plugin.deactivate(x.plugin);
     x.start();
 }
-/// It would have to start again to hear a side input.
-pub fn sided(_: *const Clap) bool {
+/// Whether it would have to start again because of a cable that came or went.
+pub fn minds(_: *const Clap, _: common.Plugs, _: common.Plugs) bool {
     return false;
 }
 /// Several times a second. True if it has to rest and start again.

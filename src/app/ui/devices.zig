@@ -21,7 +21,7 @@ fn lines(kind: Module.Kind) i32 {
     return if (kind == .wolf16) 2 else 3;
 }
 fn width(m: *const Module, cross: bool) i32 {
-    return @max(panel.width(m.kind, lines(m.kind)) + 8, rack.headWidth(m, cross));
+    return @max(panel.width(m, lines(m.kind)) + 8, rack.headWidth(m, cross));
 }
 /// A patch of several modules has a strip of its own in front.
 const patch_w = 74;

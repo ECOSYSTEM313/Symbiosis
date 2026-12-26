@@ -50,7 +50,7 @@ const Desk = struct {
     }
     fn block(d: *Desk, frames: usize, live: []const sig.Live) !void {
         const playing = d.s.engine.playing.load(.monotonic);
-        d.m.state.track.process(&d.m.out, &.{ .rate = 48000, .tempo = 120, .playing = playing, .jump = playing and d.jump, .position = @as(f64, @floatFromInt(d.frame)) / per, .increment = 1.0 / @as(f64, per), .frames = frames, .live = live });
+        d.m.state.track.process(d.m.out, &.{ .rate = 48000, .tempo = 120, .playing = playing, .jump = playing and d.jump, .position = @as(f64, @floatFromInt(d.frame)) / per, .increment = 1.0 / @as(f64, per), .frames = frames, .live = live });
         d.jump = !playing;
         for (d.m.out[Track.all].notes.moves()) |*t| try d.seen.append(alloc, .{ .tick = @intCast((d.frame + t.frame) / per), .wheel = .of(@intCast(t.lane), t.number, t.pitch), .value = t.value });
         if (playing) d.frame += frames;

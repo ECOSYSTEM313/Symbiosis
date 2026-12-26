@@ -292,7 +292,7 @@ pub const Plan = struct {
         while (t.curves.from(i)) |curve| : (i += curve.len) {
             const knob = t.curves.knobOf(curve[0].wheel);
             const x = p.seat(knob.id) orelse continue;
-            if (!x.module.moves(knob.index)) continue;
+            if (!x.module.movable(knob.index)) continue;
             const r = &x.module.rides[knob.index];
             // Nobody holds on to it any more.
             if (t.anew) _ = r.hand.cmpxchgStrong(.was, .away, .monotonic, .monotonic);
@@ -306,6 +306,10 @@ pub const Plan = struct {
             const local = if (t.loops) @mod(@max(0, at), t.long) else std.math.clamp(at, 0, t.long);
             x.module.ride(knob.index, Curves.shareOf(Curves.at(curve, local)), p.block, m.id);
         }
+    }
+    /// Audio thread.
+    pub fn moduleOf(p: *const Plan, id: u32) ?*Module {
+        return if (p.seat(id)) |x| x.module else null;
     }
     fn seat(p: *const Plan, id: u32) ?*Seat {
         var lo: usize = 0;
@@ -395,14 +399,15 @@ pub const Plan = struct {
         }
         in.note_count = 0;
         in.part_count = 0;
-        in.count = @splat(0);
+        const jacks = n.module.about.in.len;
+        @memset(in.count[0..jacks], 0);
         for (n.edges) |e| {
             const have = e.from.out[e.output].count();
             // A module that adds voices up takes them as they come.
             const want = if (have > 1 and poly) in.voices else have;
             in.count[e.input] = @max(in.count[e.input], want);
         }
-        for (0..Module.max_in) |k| for (0..in.count[k]) |v| @memset(in.values[k][v][from..to], sig.both(0));
+        for (0..jacks) |k| for (0..in.count[k]) |v| @memset(in.values[k][v][from..to], sig.both(0));
         const mixes = n.module.kind == .console;
         for (n.edges) |e| switch (e.from.out[e.output]) {
             .notes => |*notes| {

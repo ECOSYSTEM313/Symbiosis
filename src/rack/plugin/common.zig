@@ -1,5 +1,6 @@
 //! What an Audio Unit, a CLAP and a VST3 have in common.
 const std = @import("std");
+const midi = @import("midi");
 const sig = @import("../signal.zig");
 const Label = @import("../label.zig");
 const Atomic = std.atomic.Value;
@@ -13,6 +14,10 @@ pub const Parameter = struct {
     /// Steps from one end to the other, or 0 if it moves freely.
     steps: u32 = 0,
     name: Label = .{},
+    /// It only shows something, such as a level. No knob turns it.
+    reads: bool = false,
+    /// A cable can move it without the knob, on top of where that stands.
+    sways: bool = false,
     /// Positions of a knob.
     pub const full = 1000;
     pub fn at(p: *const Parameter, f: f32) f32 {
@@ -20,11 +25,53 @@ pub const Parameter = struct {
         const x = if (p.steps > 0) @round(f * n) / n else f;
         return if (p.log) p.min * std.math.pow(f32, p.max / p.min, x) else p.min + x * (p.max - p.min);
     }
-    /// As a position of the knob.
-    pub fn knob(p: *const Parameter, v: f32) i32 {
+    /// How far on its way a value is, from 0 to 1.
+    pub fn share(p: *const Parameter, v: f32) f32 {
         if (!std.math.isFinite(v)) return 0;
         const f = if (p.log) @log(@max(v, p.min) / p.min) / @log(p.max / p.min) else (v - p.min) / (p.max - p.min);
-        return @intFromFloat(@round(std.math.clamp(f, 0, 1) * full));
+        return std.math.clamp(f, 0, 1);
+    }
+    /// The same as a position of the knob.
+    pub fn knob(p: *const Parameter, v: f32) i32 {
+        return @intFromFloat(@round(p.share(v) * full));
+    }
+};
+/// So many inputs and outputs have a jack besides the main ones and the side.
+pub const more_ins = 6;
+pub const more_outs = 15;
+/// Two channels of a plug-in, or the only one of them, that have a jack of their own.
+pub const Bus = struct { name: Label = .{}, channels: u8 = 2 };
+pub const Buses = struct {
+    ins: [more_ins]Bus = undefined,
+    in_count: u8 = 0,
+    outs: [more_outs]Bus = undefined,
+    out_count: u8 = 0,
+    /// Takes down another one, and tells which jack it gets.
+    pub fn add(b: *Buses, input: bool, name: Label, pair: usize, channels: usize) ?usize {
+        const n = if (input) &b.in_count else &b.out_count;
+        const list: []Bus = if (input) &b.ins else &b.outs;
+        if (n.* == list.len) return null;
+        var bus = Bus{ .name = name, .channels = @intCast(@min(channels, 2)) };
+        var buf: [Label.room + 16]u8 = undefined;
+        // The third and the fourth channel of the same one, and so on.
+        if (pair > 0) bus.name = .from(std.fmt.bufPrint(&buf, "{d}-{d} {s}", .{ 2 * pair + 1, 2 * pair + bus.channels, name.text() }) catch name.text());
+        list[n.*] = bus;
+        defer n.* += 1;
+        return n.*;
+    }
+};
+/// Which of the jacks have a cable, one bit each. The side is the first input.
+pub const Plugs = packed struct {
+    ins: u8 = 0,
+    outs: u16 = 0,
+    pub fn side(p: Plugs) bool {
+        return p.ins & 1 != 0;
+    }
+    pub fn in(p: Plugs, i: usize) bool {
+        return p.ins >> @intCast(i + 1) & 1 != 0;
+    }
+    pub fn out(p: Plugs, i: usize) bool {
+        return p.outs >> @intCast(i) & 1 != 0;
     }
 };
 
@@ -52,11 +99,34 @@ pub const Desk = struct {
     /// A second sound that it only listens to.
     side: [2][sig.block]f32 = @splat(@splat(0)),
     output: [2][sig.block]f32 = @splat(@splat(0)),
+    more_in: [more_ins][2][sig.block]f32 = @splat(@splat(@splat(0))),
+    more_out: [more_outs][2][sig.block]f32 = @splat(@splat(@splat(0))),
     /// What the plug-in plays itself during a block.
     notes: sig.Notes = .{},
     pub fn sound(d: *Desk, on: bool, pitch: i32, velocity: f64, frame: u32) void {
         if (pitch < 0 or pitch > 127) return;
         _ = d.notes.push(.{ .frame = @intCast(@min(frame, sig.block - 1)), .on = on, .lane = 0, .drum = false, .pitch = @intCast(pitch), .velocity = if (on) @intFromFloat(@round(std.math.clamp(velocity, 1.0 / 127.0, 1) * 127)) else 0 });
+    }
+    /// A wheel, a pedal or a knob that the plug-in itself moves.
+    pub fn wheel(d: *Desk, number: u8, v: f32, pitch: ?u7, frame: u32) void {
+        if (number >= midi.numbers) return;
+        _ = d.notes.turn(.{ .frame = @intCast(@min(frame, sig.block - 1)), .lane = 0, .number = number, .value = v, .pitch = pitch });
+    }
+    /// What the bytes of a MIDI message say.
+    pub fn message(d: *Desk, bytes: [3]u8, frame: u32) void {
+        const a = bytes[1] & 127;
+        const b = bytes[2] & 127;
+        switch (bytes[0] & 0xf0) {
+            0x80, 0x90 => d.sound(bytes[0] & 0xf0 == 0x90 and b > 0, a, @as(f64, @floatFromInt(b)) / 127, frame),
+            0xa0 => d.wheel(midi.pressure, fl(b) / 127, @intCast(a), frame),
+            0xb0 => if (a < 120) d.wheel(a, fl(b) / 127, null, frame),
+            0xd0 => d.wheel(midi.pressure, fl(a) / 127, null, frame),
+            0xe0 => d.wheel(midi.bend, @max(-1, (fl(b) * 128 + fl(a) - 8192) / 8191), null, frame),
+            else => {},
+        }
+    }
+    fn fl(v: u8) f32 {
+        return @floatFromInt(v);
     }
     pub fn mono(from: *const [2][sig.block]f32, out: []f32) void {
         for (out, from[0][0..out.len], from[1][0..out.len]) |*x, l, r| x.* = (l + r) * 0.5;

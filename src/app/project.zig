@@ -82,6 +82,11 @@ pub const File = struct {
         path: []const u8 = "",
         name: []const u8,
         knobs: []const ?u32,
+        /// The settings that have a jack that tells them, and the names of the jacks
+        /// that somebody has put on the panel.
+        taps: []const ?u32 = &.{},
+        ins: []const []const u8 = &.{},
+        outs: []const []const u8 = &.{},
         state: []const u8,
         /// How the first files named Audio Units.
         type: ?u32 = null,
@@ -94,6 +99,15 @@ pub const File = struct {
                 e.sort = if (t == Plugin.Unit.code("aumu")) .instrument else .effect;
             } else e.id = Plugin.Id.parse(u.format, u.id) orelse return error.NotAProject;
             return e;
+        }
+        /// Jacks of a later version are left out.
+        fn face(u: *const Unit) Plugin.Face {
+            var f = Plugin.Face.aimed(u.knobs);
+            for (0..@min(f.taps.len, u.taps.len)) |k| f.taps[k] = u.taps[k];
+            for ([_][]const []const u8{ u.ins, u.outs }, [_][]const Module.Port{ &Plugin.ins, &Plugin.outs }, 0..) |names, ports, output| for (names) |name| for (ports, 0..) |*port, i| {
+                if (std.mem.eql(u8, port.name, name)) f.jacks.put(output == 1, i, true);
+            };
+            return f;
         }
     };
     /// `into` is the module of the track or the group that it belongs to.
@@ -228,7 +242,20 @@ fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
     if (m.kind != .plugin) return null;
     const p = m.state.plugin;
     const e = if (p.entry) |*x| x else return null;
-    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try a.dupe(?u32, &p.targets()), .state = try p.save(a) };
+    const f = p.face();
+    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try trimmed(a, &f.knobs, Plugin.plain), .taps = try trimmed(a, &f.taps, 0), .ins = try namesOf(a, &f.jacks, false), .outs = try namesOf(a, &f.jacks, true), .state = try p.save(a) };
+}
+/// Without the empty places at the end, but at least so many.
+fn trimmed(a: std.mem.Allocator, all: []const ?u32, least: usize) ![]const ?u32 {
+    var n = all.len;
+    while (n > least and all[n - 1] == null) n -= 1;
+    return a.dupe(?u32, all[0..n]);
+}
+/// Those that are not on every panel.
+fn namesOf(a: std.mem.Allocator, jacks: *const Plugin.Jacks, output: bool) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    for (@as([]const Module.Port, if (output) &Plugin.outs else &Plugin.ins), 0..) |*port, i| if (jacks.has(output, i) and !Plugin.Jacks.always.has(output, i)) try out.append(a, port.name);
+    return out.items;
 }
 fn sampleOf(m: *const Module) ?File.Sample {
     if (Session.convolver(m)) |c| {
@@ -323,7 +350,7 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
         if (kind != .plugin) return error.NotAProject;
         const state = try decode(alloc, u.state);
         defer alloc.free(state);
-        try m.state.plugin.restore(m, &try u.entry(), u.knobs, state);
+        try m.state.plugin.restore(m, &try u.entry(), &u.face(), state);
     }
     if (e.protein) |bytes| {
         if (m.state != .protein) return error.NotAProject;
@@ -924,7 +951,7 @@ fn takeLanes(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Modul
     for (lanes) |*x| {
         const k = knobAt(s, ids, x.module, x.pad, x.setting) orelse continue;
         const m = s.patch.find(k.id).?;
-        if (!m.moves(k.index) or x.corners.len == 0) continue;
+        if (!m.movable(k.index) or x.corners.len == 0) continue;
         if (!takeCorners(c, c.place(k, m.about.params[k.index].labels != null) orelse return false, x.corners)) return false;
     }
     return true;

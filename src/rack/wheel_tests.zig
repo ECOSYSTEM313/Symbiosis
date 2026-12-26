@@ -25,7 +25,7 @@ const Solo = struct {
         return .{ .m = m };
     }
     fn play(x: Solo, live: []const sig.Live) *const sig.Notes {
-        x.m.state.track.process(&x.m.out, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0.04, .frames = 64, .live = live });
+        x.m.state.track.process(x.m.out, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0.04, .frames = 64, .live = live });
         return &x.m.out[Track.all].notes;
     }
     fn key(x: Solo, port: u8, channel: u4, on: bool, pitch: u7) []const sig.Note {
@@ -153,7 +153,7 @@ const Reel = struct {
                 moves[n] = .{ .frame = @intCast(l[0] * 25 - x.frame), .move = .{ .number = l[1], .value = l[2] } };
                 n += 1;
             };
-            x.m.state.track.process(&x.m.out, &.{ .rate = 48000, .tempo = 120, .playing = playing, .jump = x.frame == 0, .position = @as(f64, @floatFromInt(x.frame)) * 0.04, .increment = 0.04, .frames = frames, .live = moves[0..n] });
+            x.m.state.track.process(x.m.out, &.{ .rate = 48000, .tempo = 120, .playing = playing, .jump = x.frame == 0, .position = @as(f64, @floatFromInt(x.frame)) * 0.04, .increment = 0.04, .frames = frames, .live = moves[0..n] });
             const list = x.m.out[Track.all].notes.moves();
             for (list, 0..) |*y, i| {
                 try expect(y.frame < frames and (i == 0 or list[i - 1].frame <= y.frame));
@@ -267,7 +267,7 @@ test "wheels go back to where they belong when their clip ends" {
         x.frame = 0;
         const t = x.m.state.track;
         const before = [_]sig.Live{ .{ .frame = 0, .move = .{ .number = midi.modulation, .value = 0.25 } }, .{ .frame = 0, .move = .{ .number = 71, .value = 0.75 } } };
-        t.process(&x.m.out, &.{ .rate = 48000, .tempo = 150, .playing = false, .jump = false, .position = 0, .increment = 0.04, .frames = 64, .live = &before });
+        t.process(x.m.out, &.{ .rate = 48000, .tempo = 150, .playing = false, .jump = false, .position = 0, .increment = 0.04, .frames = 64, .live = &before });
         x.launch();
         try x.play(true, 3000, &.{});
         for ([_]Wheel{ bent, lever, foot, knob, known }) |w| try equal(1, x.last(w).?);

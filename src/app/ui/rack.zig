@@ -28,7 +28,7 @@ pub fn place(ui: *Ui, s: *const Session) void {
         const d = Module.describe(kind);
         // The name of a plugin may be cut off, but not those of our own.
         const head = if (kind == .plugin) 0 else headWidth(m, true);
-        const w = @max(panel.width(kind, 2) + 8, @as(i32, @intCast(d.in.len + d.out.len)) * unit + 8, head);
+        const w = @max(panel.width(m, 2) + 8, (many(m, false, d.in.len) + many(m, true, d.out.len)) * unit + 8, head);
         ui.boxes[ui.box_count] = .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = a.y + 4 - ui.scroll_y + @as(i32, p.row) * step, .w = w, .row = p.row };
         ui.box_count += 1;
         ends[p.row] += w + 6;
@@ -38,9 +38,15 @@ pub fn box(ui: *const Ui, id: u32) ?*const Box {
     for (ui.boxes[0..ui.box_count]) |*b| if (b.id == id) return b;
     return null;
 }
-fn jackAt(b: *const Box, output: bool, index: usize) [2]i32 {
-    const n: i32 = @intCast(Module.describe(b.kind).out.len);
-    const i: i32 = @intCast(index);
+/// How many of the first jacks are on the panel.
+fn many(m: *const Module, output: bool, first: usize) i32 {
+    var n: i32 = 0;
+    for (0..first) |i| n += @intFromBool(m.shows(output, i));
+    return n;
+}
+fn jackAt(m: *const Module, b: *const Box, output: bool, index: usize) [2]i32 {
+    const n = if (output) many(m, true, m.about.out.len) else 0;
+    const i = many(m, output, index);
     return .{ if (output) b.x + b.w - 4 - unit * (n - i) + unit / 2 else b.x + 4 + unit * i + unit / 2, b.y + 146 };
 }
 fn portOf(s: *const Session, j: Jack) ?Module.Port {
@@ -143,12 +149,13 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     for (s.patch.cables.items) |c| {
         const from = box(ui, c.from) orelse continue;
         const to = box(ui, c.to) orelse continue;
-        drawCable(g, jackAt(from, true, c.output), jackAt(to, false, c.input), colorOf(s.patch.find(c.from).?, c.output));
+        const giver = s.patch.find(c.from).?;
+        drawCable(g, jackAt(giver, from, true, c.output), jackAt(s.patch.find(c.to).?, to, false, c.input), colorOf(giver, c.output));
     }
     if (ui.drag == .cable) {
         const c = ui.drag.cable;
         const b = box(ui, c.end.id) orelse return;
-        const fixed = jackAt(b, c.end.output, c.end.index);
+        const fixed = jackAt(s.patch.find(c.end.id) orelse return, b, c.end.output, c.end.index);
         const loose = [2]i32{ c.x, c.y };
         if (c.end.output) drawCable(g, fixed, loose, style.bright) else drawCable(g, loose, fixed, style.bright);
     }
@@ -173,6 +180,11 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         g.center(.small, right - 23, y + 11, style.teal, "WINDOW", 0);
         ui.hit(right - 46, y, 46, 20, .{ .edit = m.id });
         right -= 46;
+        const open = ui.bay.of == m.id;
+        if (open) g.rect(right - 40, y + 3, 36, 16, style.cv);
+        g.center(.small, right - 22, y + 11, if (open) style.back else style.cv, "JACKS", 0);
+        ui.hit(right - 42, y, 42, 20, .{ .bay = .{ .open = m.id } });
+        right -= 44;
     } else {
         g.center(.small, right - 25, y + 11, style.red, "MISSING", 0);
         right -= 50;
@@ -201,7 +213,7 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
 /// How much a title needs, with what the module is.
 pub fn headWidth(m: *const Module, cross: bool) i32 {
     const what = Module.describe(m.kind).what;
-    const more: i32 = if (m.kind == .plugin) 46 else if (what.len > 0) 8 + Screen.measure(.small, what, 0) else 0;
+    const more: i32 = if (m.kind == .plugin) 90 else if (what.len > 0) 8 + Screen.measure(.small, what, 0) else 0;
     return Screen.measure(.body, m.title(), 0) + 14 + more + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0) + (if (m.state == .protein) @as(i32, 32) else 0);
 }
 fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
@@ -216,8 +228,10 @@ fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
     panel.draw(ui, s, m, b.x + 4, b.y + 24, 2);
     if (b.kind == .wolf16) panel.drawSample(ui, m, b.x + 4 + 3 * unit + 8, b.y + 134);
     for ([_]bool{ false, true }) |output| for (if (output) d.out else d.in, 0..) |port, i| {
+        if (!m.shows(output, i)) continue;
+        var buf: [64]u8 = undefined;
         const j = Jack{ .id = b.id, .output = output, .index = @intCast(i) };
-        const at = jackAt(b, output, i);
+        const at = jackAt(m, b, output, i);
         const color: u32 = if (output) colorOf(m, i) else switch (port.type) {
             .notes => style.bright,
             .audio => style.audio,
@@ -231,7 +245,7 @@ fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
         g.disc(x, y, 14, if (fits) style.bright else style.dim, 1);
         g.disc(x, y, 11, style.back, 1);
         g.disc(x, y, 5, color, 1);
-        g.center(.small, at[0], at[1] + 18, if (fits) style.bright else style.dim, port.name, 0);
+        g.center(.small, at[0], at[1] + 18, if (fits) style.bright else style.dim, if (b.kind == .plugin) style.brief(&buf, m.jackName(output, i), 8) else port.name, 0);
         ui.hit(at[0] - unit / 2, at[1] - 14, unit, 42, .{ .jack = j });
     };
 }

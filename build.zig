@@ -41,21 +41,26 @@ pub fn build(b: *std.Build) void {
     const starling = module(b, "src/starling/root.zig", target, optimize);
     const protein = module(b, "src/protein/root.zig", target, optimize);
     const app = module(b, "src/main.zig", target, optimize);
-    app.addImport("clip", clip);
-    app.addImport("grain", grain);
-    app.addImport("synth", synth);
-    app.addImport("drums", drums);
-    app.addImport("fx", fx);
-    app.addImport("analog", analog);
-    app.addImport("midi", midi);
-    app.addImport("protein", protein);
-    app.addImport("watershed", watershed);
-    app.addImport("starling", starling);
-    app.addImport("theory", theory);
-    app.addImport("words", words);
+    // The same devices for other programs.
+    const plug = module(b, "src/plug.zig", target, optimize);
+    const plist = module(b, "src/plist.zig", target, .Debug);
+    for ([_]*std.Build.Module{ app, plug, plist }) |m| {
+        m.addImport("clip", clip);
+        m.addImport("grain", grain);
+        m.addImport("synth", synth);
+        m.addImport("drums", drums);
+        m.addImport("fx", fx);
+        m.addImport("analog", analog);
+        m.addImport("midi", midi);
+        m.addImport("protein", protein);
+        m.addImport("watershed", watershed);
+        m.addImport("starling", starling);
+        m.addImport("theory", theory);
+        m.addImport("words", words);
+        for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface" }) |name| m.linkFramework(name, .{});
+        m.linkSystemLibrary("objc", .{});
+    }
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
-    for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface" }) |name| app.linkFramework(name, .{});
-    app.linkSystemLibrary("objc", .{});
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
     const install = b.addInstallFile(exe.getEmittedBin(), "Symbiosis.app/Contents/MacOS/Symbiosis");
@@ -73,6 +78,8 @@ pub fn build(b: *std.Build) void {
     sign.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = "Symbiosis.app" } });
     sign.step.dependOn(&install.step);
     b.getInstallStep().dependOn(&sign.step);
+
+    guest(b, plug, plist);
 
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();
@@ -115,6 +122,17 @@ pub fn build(b: *std.Build) void {
     share(b, lyrics, words, 4);
     const proteins = b.step("test-protein", "Test what runs the devices that people build");
     share(b, proteins, protein, 4);
+    const guests = b.step("test-plug", "Test the devices as plug-ins of other programs");
+    // The tests of the rack belong to the app.
+    const visits = b.addTest(.{ .root_module = plug, .filters = &.{"plug."}, .test_runner = .{ .path = b.path("tests/runner.zig"), .mode = .simple } });
+    for (0..16) |i| {
+        const part = b.addRunArtifact(visits);
+        part.addArgs(&.{ b.fmt("{d}", .{i}), "16" });
+        part.addPassthruArgs();
+        part.expectExitCode(0);
+        guests.dependOn(&part.step);
+    }
+    all.dependOn(guests);
     all.dependOn(proteins);
     all.dependOn(devices);
     all.dependOn(streams);
@@ -126,4 +144,40 @@ pub fn build(b: *std.Build) void {
     all.dependOn(sound);
     all.dependOn(quick);
     for ([_]*std.Build.Module{ engines, music, clip, grain }) |m| share(b, all, m, 4);
+}
+/// The plug-ins: one program with all devices, in a bundle for each format.
+fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module) void {
+    const step = b.step("plugins", "Build the devices as VST3, CLAP and Audio Unit plug-ins");
+    const put = b.step("install-plugins", "Copy the plug-ins to where the programs of this user look for them");
+    const all = b.addObject(.{ .name = "SymbiosisPlugins", .root_module = plug });
+    const about = std.Build.Module.CreateOptions{ .target = plug.resolved_target, .optimize = plug.optimize };
+    const lib = b.addLibrary(.{ .name = "SymbiosisPlugins", .linkage = .dynamic, .root_module = b.createModule(about) });
+    // A class for the window, that only this format needs.
+    const unit = b.addLibrary(.{ .name = "SymbiosisUnits", .linkage = .dynamic, .root_module = b.createModule(about) });
+    unit.root_module.root_source_file = b.path("src/plug/class.zig");
+    for ([_]*std.Build.Step.Compile{ lib, unit }) |x| x.root_module.addObject(all);
+    const lister = b.addExecutable(.{ .name = "plist", .root_module = plist });
+    for ([_][2][]const u8{ .{ "vst3", "VST3" }, .{ "clap", "CLAP" }, .{ "component", "Components" } }) |kind| {
+        const bundle = b.fmt("Symbiosis.{s}", .{kind[0]});
+        const install = b.addInstallFile((if (std.mem.eql(u8, kind[0], "component")) unit else lib).getEmittedBin(), b.fmt("{s}/Contents/MacOS/Symbiosis", .{bundle}));
+        const list = b.addRunArtifact(lister);
+        list.addArg(kind[0]);
+        install.step.dependOn(&b.addInstallFile(list.captureStdOut(.{}), b.fmt("{s}/Contents/Info.plist", .{bundle})).step);
+        for ([_][2][]const u8{
+            .{ "LICENSE", "LICENSE.txt" },
+            .{ "src/grain/LICENSE", "GRAIN-LICENSE.txt" },
+            .{ "src/app/assets/FONT-LICENSE.txt", "FONT-LICENSE.txt" },
+            .{ "src/rack/plugin/CLAP-LICENSE.txt", "CLAP-LICENSE.txt" },
+            .{ "src/rack/plugin/VST3-LICENSE.txt", "VST3-LICENSE.txt" },
+        }) |file| install.step.dependOn(&b.addInstallFile(b.path(file[0]), b.fmt("{s}/Contents/Resources/{s}", .{ bundle, file[1] })).step);
+        const sign = b.addSystemCommand(&.{ "/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none" });
+        sign.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = bundle } });
+        sign.step.dependOn(&install.step);
+        step.dependOn(&sign.step);
+        // The home of the user is only known when it runs.
+        const copy = b.addSystemCommand(&.{ "/bin/sh", "-c", b.fmt("mkdir -p \"$HOME/Library/Audio/Plug-Ins/{s}\" && rsync -a --delete \"$0/\" \"$HOME/Library/Audio/Plug-Ins/{s}/{s}/\"", .{ kind[1], kind[1], bundle }) });
+        copy.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = bundle } });
+        copy.step.dependOn(&sign.step);
+        put.dependOn(&copy.step);
+    }
 }

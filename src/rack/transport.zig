@@ -41,6 +41,11 @@ was: f64 = 0,
 pub fn begin(x: *Transport, e: *Engine) bool {
     if (e.steps.waiting()) e.steps.release(e.steps.take());
     _ = e.harmony.take();
+    if (e.host) |h| {
+        while (e.pulses.pop()) |_| {}
+        // Before the first bar there is only the count.
+        return h.playing and std.math.isFinite(h.position) and h.position >= 0;
+    }
     if (e.time != null and e.follow.load(.acquire)) {
         const t = e.time.?;
         if (x.follower == null) x.follower = .init(t.frame * e.rate, e.speed());
@@ -71,6 +76,7 @@ fn moment(_: *const Transport, e: *const Engine, frame: usize) f64 {
 /// Says how the song goes on in the next block, which ends early if something
 /// changes in it.
 pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing: bool) void {
+    if (e.host) |h| return hosted(h, e, ctx, done, playing);
     ctx.course = .{ .base = Tempo.clean(e.tempo.load(.monotonic)), .steps = if (e.steps.now) |m| m.steps else &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
     x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else fl(@max(0, e.start.load(.monotonic))));
@@ -103,6 +109,27 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing:
         x.cue = null;
     }
     x.tell(e, ctx, done);
+}
+/// The song is that of another program, which says anew with each buffer where it is.
+fn hosted(h: *const Engine.Host, e: *Engine, ctx: *sig.Context, done: usize, playing: bool) void {
+    ctx.tempo = h.pace();
+    ctx.increment = ctx.tempo * Tempo.unit / e.rate;
+    ctx.course = .{ .base = ctx.tempo, .steps = &.{} };
+    ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
+    ctx.jump = false;
+    if (playing) {
+        const at = h.position + fl(done) * ctx.increment;
+        // It rounds, and it may have changed its tempo within the last buffer.
+        if (!e.running or @abs(at - e.position) > @max(4, 2 * ctx.increment)) jump(e, ctx, at) else e.position = at;
+    }
+    e.running = playing;
+    ctx.playing = playing;
+    ctx.position = e.position;
+    ctx.leap = false;
+    ctx.takes = true;
+    ctx.round = null;
+    ctx.writes = false;
+    ctx.shift = 0;
 }
 /// Goes at the tempo of a place on the timeline.
 fn pace(_: *const Transport, e: *const Engine, ctx: *sig.Context, place: f64) void {

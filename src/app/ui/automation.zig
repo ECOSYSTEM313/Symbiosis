@@ -125,7 +125,7 @@ fn offers(s: *const Session, m: *const Module, i: usize) bool {
             if (x.sort() == .back and x.send == i - Module.first_send) break true;
         } else false;
     }
-    if (m.kind == .plugin and i >= Module.Plugin.first_knob) return m.state.plugin.knobName(i - Module.Plugin.first_knob) != null;
+    if (m.kind == .plugin) if (Module.Plugin.knobAt(i)) |k| return m.state.plugin.knobName(k) != null;
     if (m.state == .protein) return m.state.protein.knobName(i) != null;
     return true;
 }

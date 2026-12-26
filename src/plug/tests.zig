@@ -1,0 +1,296 @@
+const std = @import("std");
+const Core = @import("core.zig");
+const Shelf = @import("shelf.zig");
+const Module = @import("../rack/module.zig");
+const alloc = std.testing.allocator;
+const expect = std.testing.expect;
+const equal = std.testing.expectEqual;
+
+fn plays(c: *Core, song: Core.Song, frames: usize, in: ?*const [2][512]f32) !f32 {
+    var out: [2][512]f32 = undefined;
+    var peak: f32 = 0;
+    var beat = song.beat;
+    var left = frames;
+    while (left > 0) {
+        const n = @min(left, 512);
+        c.run(n, .{ .playing = song.playing, .beat = beat, .tempo = song.tempo }, if (in) |x| &.{ &x[0], &x[1] } else &.{}, &.{ &out[0], &out[1] });
+        for (out) |ch| for (ch[0..n]) |x| {
+            try expect(std.math.isFinite(x));
+            peak = @max(peak, @abs(x));
+        };
+        beat += @as(f64, @floatFromInt(n)) / 48000 * song.tempo / 60;
+        left -= n;
+    }
+    return peak;
+}
+const parts = 8;
+/// Every plug-in starts, is heard, and comes back from what it has saved.
+fn tour(comptime share: usize) !void {
+    var in: [2][512]f32 = undefined;
+    var random = std.Random.DefaultPrng.init(5);
+    var quiet = false;
+    for (&in) |*c| for (c) |*x| {
+        x.* = (random.random().float(f32) - 0.5) * 0.5;
+    };
+    for (Shelf.all, 0..) |*d, number| {
+        if (number % parts != share) continue;
+        errdefer std.debug.print("{s}\n", .{d.word});
+        const c = try Core.create(alloc, d, 48000);
+        defer c.destroy();
+        for (c.params, 0..) |*p, i| {
+            for (c.params[0..i]) |*q| if (p.id == q.id) {
+                std.debug.print("{s} and {s}\n", .{ p.name.text(), q.name.text() });
+                return error.Twice;
+            };
+            var buf: [16]u8 = undefined;
+            try expect(c.say(i, c.shareOf(i), &buf).len > 0);
+        }
+        // Low and high, for whatever drum is where.
+        if (d.instrument()) for ([_]u7{ 36, 38, 42, 60 }) |k| c.note(10, true, 0, k, 0.9);
+        const peak = try plays(c, .{ .playing = true }, 48000, &in);
+        if (peak < 0.001) {
+            std.debug.print("{s} is silent\n", .{d.word});
+            quiet = true;
+        }
+        for (0..c.params.len) |k| c.set(k, random.random().float(f32));
+        const text = try c.save(alloc);
+        defer alloc.free(text);
+        const other = try Core.create(alloc, d, 44100);
+        defer other.destroy();
+        try other.load(text);
+        for (c.params, c.told, other.told) |*p, *a, *b| if (a.load(.monotonic) != b.load(.monotonic)) {
+            std.debug.print("{s}: {d} became {d}\n", .{ p.name.text(), a.load(.monotonic), b.load(.monotonic) });
+            return error.Changed;
+        };
+    }
+    if (quiet) return error.Silent;
+}
+test "the plug-ins of share 0 start, are heard, and come back from what they have saved" {
+    try tour(0);
+}
+test "the plug-ins of share 1 start, are heard, and come back from what they have saved" {
+    try tour(1);
+}
+test "the plug-ins of share 2 start, are heard, and come back from what they have saved" {
+    try tour(2);
+}
+test "the plug-ins of share 3 start, are heard, and come back from what they have saved" {
+    try tour(3);
+}
+test "the plug-ins of share 4 start, are heard, and come back from what they have saved" {
+    try tour(4);
+}
+test "the plug-ins of share 5 start, are heard, and come back from what they have saved" {
+    try tour(5);
+}
+test "the plug-ins of share 6 start, are heard, and come back from what they have saved" {
+    try tour(6);
+}
+test "the plug-ins of share 7 start, are heard, and come back from what they have saved" {
+    try tour(7);
+}
+test "with nothing to do an effect hands on what comes, at any length of a buffer" {
+    var random = std.Random.DefaultPrng.init(7);
+    const r = random.random();
+    const c = try Core.create(alloc, Shelf.byWord("utility").?, 48000);
+    defer c.destroy();
+    var in: [2][700]f32 = undefined;
+    var out: [2][700]f32 = undefined;
+    // The gain of the channel glides to where it is.
+    _ = try plays(c, .{}, 24000, null);
+    for (0..60) |_| {
+        const n = 1 + r.uintLessThan(usize, 700);
+        for (&in) |*x| for (x) |*y| {
+            y.* = r.float(f32) * 4 - 2;
+        };
+        c.run(n, .{}, &.{ &in[0], &in[1] }, &.{ &out[0], &out[1] });
+        for (in, out) |a, b| for (a[0..n], b[0..n]) |x, y| try std.testing.expectApproxEqAbs(x, y, 0.0001);
+    }
+    // The same place for both, as many hosts do it.
+    const was = in;
+    c.run(700, .{}, &.{ &in[0], &in[1] }, &.{ &in[0], &in[1] });
+    for (in, was) |a, b| for (a, b) |x, y| try std.testing.expectApproxEqAbs(x, y, 0.0001);
+}
+test "a key begins on its frame, wherever the buffers end" {
+    var first: ?usize = null;
+    for ([_]usize{ 1000, 64, 333, 1 }) |size| {
+        const c = try Core.create(alloc, Shelf.byWord("sh101").?, 48000);
+        defer c.destroy();
+        const at = 777;
+        var done: usize = 0;
+        var began: ?usize = null;
+        var out: [2][1000]f32 = undefined;
+        while (done < 4000) : (done += size) {
+            if (at >= done and at < done + size) c.note(at - done, true, 0, 60, 1);
+            c.run(size, .{}, &.{}, &.{ &out[0], &out[1] });
+            for (out[0][0..size], done..) |x, i| if (began == null and @abs(x) > 0.0001) {
+                began = i;
+            };
+        }
+        try expect(began.? >= at and began.? < at + 200);
+        // A block ends with the buffer, so that is not the same to the last frame.
+        if (first) |f| try expect(@max(f, began.?) - @min(f, began.?) <= 4) else first = began;
+    }
+}
+test "the host turns a knob between its steps, and a hand in the window is told to the host" {
+    const c = try Core.create(alloc, Shelf.byWord("utility").?, 48000);
+    defer c.destroy();
+    const Heard = struct {
+        log: [64]u8 = undefined,
+        n: usize = 0,
+        share: f32 = 0,
+        k: usize = 0,
+        fn put(x: *anyopaque, ch: u8, k: usize) void {
+            const h: *@This() = @ptrCast(@alignCast(x));
+            h.log[h.n] = ch;
+            h.n += 1;
+            h.k = k;
+        }
+        fn hold(x: *anyopaque, k: usize) void {
+            put(x, '(', k);
+        }
+        fn turn(x: *anyopaque, k: usize, v: f32) void {
+            put(x, 't', k);
+            const h: *@This() = @ptrCast(@alignCast(x));
+            h.share = v;
+        }
+        fn let(x: *anyopaque, k: usize) void {
+            put(x, ')', k);
+        }
+        fn renewed(x: *anyopaque) void {
+            put(x, 'n', 0);
+        }
+        fn changed(x: *anyopaque) void {
+            put(x, 'c', 0);
+        }
+        fn late(x: *anyopaque) void {
+            put(x, 'l', 0);
+        }
+    };
+    var h = Heard{};
+    c.pulse(false);
+    c.host = .{ .context = &h, .hold = &Heard.hold, .turn = &Heard.turn, .leave = &Heard.let, .renewed = &Heard.renewed, .changed = &Heard.changed, .late = &Heard.late };
+    const k = for (c.params, 0..) |*p, i| {
+        if (p.steps() == 0) break i;
+    } else unreachable;
+    const p = &c.params[k];
+    const m = c.module(0).?;
+    // A third of a step.
+    const step = m.shareAt(p.index, @floatFromInt(p.about.min + 7)) - m.shareAt(p.index, @floatFromInt(p.about.min + 6));
+    const share = m.shareAt(p.index, @floatFromInt(p.about.min + 6)) + step / 3;
+    c.turn(10, k, share);
+    _ = try plays(c, .{}, 512, null);
+    try equal(p.about.min + 6, m.get(p.index));
+    try std.testing.expectApproxEqAbs(@as(f32, @floatFromInt(p.about.min)) + 6.333, m.heard(p.index), 0.01);
+    try std.testing.expectApproxEqAbs(share, c.shareOf(k), 0.00001);
+    // The host knows that by itself.
+    c.pulse(false);
+    try equal(0, h.n);
+    // After a while it rests on the whole value.
+    _ = try plays(c, .{}, 60000, null);
+    try equal(@as(f32, @floatFromInt(p.about.min + 6)), m.heard(p.index));
+    // Somebody turns it in the window, holds it and lets go.
+    m.set(p.index, p.about.min + 20);
+    c.pulse(true);
+    m.set(p.index, p.about.min + 21);
+    c.pulse(true);
+    c.pulse(false);
+    try std.testing.expectEqualStrings("(tt)", h.log[0..4]);
+    try equal(k, h.k);
+    try std.testing.expectApproxEqAbs(m.shareAt(p.index, @floatFromInt(p.about.min + 21)), h.share, 0.00001);
+    // The switch goes both ways as well.
+    h.n = 0;
+    c.turn(0, c.params.len, 1);
+    _ = try plays(c, .{}, 512, null);
+    try expect(m.off.load(.monotonic));
+    c.pulse(false);
+    try equal(0, h.n);
+    m.off.store(false, .monotonic);
+    c.pulse(false);
+    try std.testing.expectEqualStrings("(t)", h.log[0..3]);
+    try equal(c.params.len, h.k);
+}
+test "a gate listens to its side as soon as something is there, and that is saved" {
+    const c = try Core.create(alloc, Shelf.byWord("gate").?, 48000);
+    defer c.destroy();
+    var loud: [512]f32 = undefined;
+    for (&loud, 0..) |*x, i| x.* = @sin(@as(f32, @floatFromInt(i)) * 0.1);
+    const still: [512]f32 = @splat(0);
+    var out: [2][512]f32 = undefined;
+    const peak = struct {
+        fn f(x: *const [2][512]f32) f32 {
+            var v: f32 = 0;
+            for (x[0]) |y| v = @max(v, @abs(y));
+            return v;
+        }
+    }.f;
+    // Silence at the side is no side.
+    for (0..100) |_| c.run(512, .{}, &.{ &loud, &loud, &still, &still }, &.{ &out[0], &out[1] });
+    try expect(peak(&out) > 0.5);
+    c.run(512, .{}, &.{ &loud, &loud, &loud, &loud }, &.{ &out[0], &out[1] });
+    // From now on silence there closes it.
+    for (0..200) |_| c.run(512, .{}, &.{ &loud, &loud, &still, &still }, &.{ &out[0], &out[1] });
+    try expect(peak(&out) < 0.1);
+    const text = try c.save(alloc);
+    defer alloc.free(text);
+    const other = try Core.create(alloc, c.device, 48000);
+    defer other.destroy();
+    try other.load(text);
+    try expect(other.sided.load(.monotonic));
+}
+test "what is saved by another plug-in or damaged changes nothing" {
+    const c = try Core.create(alloc, Shelf.byWord("echo").?, 48000);
+    defer c.destroy();
+    const other = try Core.create(alloc, Shelf.byWord("reverb").?, 48000);
+    defer other.destroy();
+    const wrong = try other.save(alloc);
+    defer alloc.free(wrong);
+    const right = try c.save(alloc);
+    defer alloc.free(right);
+    const s = c.session;
+    try std.testing.expectError(error.NotAProject, c.load(wrong));
+    try std.testing.expectError(error.NotAProject, c.load(""));
+    // The word of this one, and the song of that one.
+    const cut = std.mem.findScalarPos(u8, wrong, 19, '\n').?;
+    const mixed = try std.mem.concat(alloc, u8, &.{ "Symbiosis device 1\necho", wrong[cut..] });
+    defer alloc.free(mixed);
+    try std.testing.expectError(error.NotAProject, c.load(mixed));
+    var random = std.Random.DefaultPrng.init(3);
+    for (0..60) |_| {
+        const bad = try alloc.dupe(u8, right);
+        defer alloc.free(bad);
+        for (0..3) |_| bad[random.random().uintLessThan(usize, bad.len)] = random.random().int(u8);
+        // Either it is taken as a whole or not at all.
+        c.load(bad) catch {};
+        _ = try plays(c, .{ .playing = true }, 700, null);
+        try expect(c.module(0).?.kind == .echo);
+    }
+    try expect(c.session == s);
+    try c.load(right);
+}
+test "the song of the host leads, wherever it jumps and however it goes" {
+    var random = std.Random.DefaultPrng.init(11);
+    const r = random.random();
+    var in: [2][512]f32 = undefined;
+    for (&in) |*x| for (x) |*y| {
+        y.* = r.float(f32) - 0.5;
+    };
+    for ([_][]const u8{ "echo", "auto_pan", "beat_repeat", "twin_delay", "undertow", "sh101", "grain", "katydid" }) |word| {
+        errdefer std.debug.print("{s}\n", .{word});
+        const c = try Core.create(alloc, Shelf.byWord(word).?, 48000);
+        defer c.destroy();
+        for (0..60) |_| {
+            for (0..3) |_| c.turn(r.uintLessThan(usize, 512), r.uintLessThan(usize, c.params.len + 1), r.float(f64));
+            c.message(r.uintLessThan(usize, 100), .{ 0x80 | r.int(u8), r.int(u7), r.int(u7) });
+            const odd = [_]f64{ std.math.nan(f64), std.math.inf(f64), -4, 0, 1e9 };
+            const song = Core.Song{ .playing = r.boolean(), .beat = if (r.uintLessThan(u8, 4) == 0) odd[r.uintLessThan(usize, odd.len)] else r.float(f64) * 400 - 20, .tempo = if (r.uintLessThan(u8, 6) == 0) odd[r.uintLessThan(usize, odd.len)] else 20 + r.float(f64) * 400 };
+            _ = try plays(c, song, 1 + r.uintLessThan(usize, 3000), &in);
+        }
+        c.silence();
+        _ = try plays(c, .{}, 512, null);
+        for (c.down) |x| try equal(0, x);
+        // While it stands, the engine is at the beat of the host.
+        _ = try plays(c, .{ .playing = true, .beat = 16, .tempo = 90 }, 512, &in);
+        try std.testing.expectApproxEqAbs(@as(f64, 16 * 960 + 512 * 90 * 16.0 / 48000.0), c.session.engine.where().?, 0.1);
+    }
+}

@@ -85,6 +85,12 @@ mono: [sig.block]f32 = @splat(0),
 mono_side: [sig.block]f32 = @splat(0),
 /// The input that listens to the side.
 side: ?usize = null,
+/// What has a jack of its own besides the main ones and the side: which bus it belongs to,
+/// and memory for those with one channel.
+buses: common.Buses = .{},
+in_bus: [common.more_ins]u8 = undefined,
+out_bus: [common.more_outs]u8 = undefined,
+singles: [common.more_ins][sig.block]f32 = @splat(@splat(0)),
 /// Frames by which its sound comes out late. That is fixed while it is active.
 late: u32 = 0,
 main_in: ?usize = null,
@@ -246,7 +252,16 @@ fn wire(x: *Vst3) !void {
         for (all) |*c| c.* = if (d == 0) &x.silence else &x.waste;
         const first = if (d == 0) &x.main_in else &x.main_out;
         const main_one = first.* == null and info.kind == 0;
-        if (n == 0 or !main_one and (d == 1 or x.side != null)) continue;
+        const taken = n > 0 and (main_one or d == 0 and x.side == null);
+        for (@intFromBool(taken)..(n + 1) / 2) |k| {
+            const pair = all[2 * k .. @min(n, 2 * k + 2)];
+            const j = x.buses.add(d == 0, labelOf(&info.name), k, pair.len) orelse break;
+            (if (d == 0) &x.in_bus[j] else &x.out_bus[j]).* = @intCast(i);
+            const there = if (d == 0) &x.desk.more_in[j] else &x.desk.more_out[j];
+            for (pair, there[0..pair.len]) |*c, *ours| c.* = ours;
+            if (d == 0 and pair.len == 1) pair[0] = &x.singles[j];
+        }
+        if (!taken) continue;
         const pair = if (d == 1) &x.desk.output else if (main_one) &x.desk.input else &x.desk.side;
         for (all[0..@min(n, 2)], pair[0..@min(n, 2)]) |*c, *ours| c.* = ours;
         if (d == 0 and n == 1) all[0] = if (main_one) &x.mono else &x.mono_side;
@@ -289,9 +304,10 @@ pub fn survey(x: *Vst3) ![]Parameter {
     if (x.controller) |c| for (0..@intCast(@max(0, c.call(8, fn (*Object) callconv(.c) i32)(c)))) |i| {
         var info = std.mem.zeroes(abi.Parameter);
         if (c.call(9, fn (*Object, i32, *abi.Parameter) callconv(.c) Result)(c, @intCast(i), &info) != ok) continue;
-        // Those that a host may move, and that are neither hidden nor only shown.
-        if (info.flags & 1 == 0 or info.flags & (1 << 1 | 1 << 4) != 0) continue;
-        try out.append(x.alloc, .{ .id = info.id, .steps = if (info.steps > 0 and info.steps <= 1000) @intCast(info.steps) else 0, .name = labelOf(&info.title) });
+        // Those that a host may move, and those that show something. None that are hidden.
+        const reads = info.flags & 1 << 1 != 0;
+        if (info.flags & 1 == 0 and !reads or info.flags & 1 << 4 != 0) continue;
+        try out.append(x.alloc, .{ .id = info.id, .steps = if (info.steps > 0 and info.steps <= 1000) @intCast(info.steps) else 0, .name = labelOf(&info.title), .reads = reads });
     };
     x.values = try .init(x.alloc, out.items);
     const all = try out.toOwnedSlice(x.alloc);
@@ -379,6 +395,7 @@ pub fn run(x: *Vst3, frames: usize) bool {
     }
     Desk.mono(&d.input, x.mono[0..frames]);
     Desk.mono(&d.side, x.mono_side[0..frames]);
+    for (x.buses.ins[0..x.buses.in_count], 0..) |*b, j| if (b.channels == 1) Desk.mono(&d.more_in[j], x.singles[j][0..frames]);
     @memset(&x.silence, 0);
     const beat = d.beat.load(.monotonic);
     const tempo = d.tempo.load(.monotonic);
@@ -414,7 +431,8 @@ pub fn run(x: *Vst3, frames: usize) bool {
         _ = x.reports.push(.{ .id = q.id, .value = q.value });
     }
     x.moved.clear();
-    const m = x.main_out orelse return false;
+    for (x.buses.outs[0..x.buses.out_count], 0..) |*b, j| if (b.channels == 1) @memcpy(d.more_out[j][1][0..frames], d.more_out[j][0][0..frames]);
+    const m = x.main_out orelse return x.buses.out_count > 0 and result == ok;
     if (x.outputs[m].channels == 1) @memcpy(d.output[1][0..frames], d.output[0][0..frames]);
     return result == ok;
 }
@@ -423,16 +441,26 @@ pub fn rest(x: *Vst3) void {
     if (x.awake) x.processing(false);
     x.awake = false;
 }
-/// While it rests. Something is plugged into the side, or not.
-pub fn restart(x: *Vst3, side: bool) void {
+/// While it rests. Cables came or went, and only what has one is switched on.
+pub fn restart(x: *Vst3, plugs: common.Plugs) void {
     x.wants_restart.store(false, .monotonic);
     x.active(false);
-    if (x.side) |i| x.activate(media.sound, 0, i, side);
+    if (x.side) |i| x.activate(media.sound, 0, i, plugs.side());
+    for ([_][]const u8{ x.in_bus[0..x.buses.in_count], x.out_bus[0..x.buses.out_count] }, 0..) |list, k| for (list, 0..) |bus, j| {
+        // More channels of one that is on already.
+        if (k == 0 and (x.main_in == bus or x.side == bus) or k == 1 and x.main_out == bus) continue;
+        // Several jacks may share one.
+        if (j > 0 and list[j - 1] == bus) continue;
+        const on = for (list, 0..) |other, i| {
+            if (other == bus and (if (k == 0) plugs.in(i) else plugs.out(i))) break true;
+        } else false;
+        x.activate(media.sound, @intCast(k), bus, on);
+    };
     x.start();
 }
-/// It would have to start again to hear a side input.
-pub fn sided(x: *const Vst3) bool {
-    return x.side != null;
+/// Whether it has to start again because of a cable that came or went.
+pub fn minds(x: *const Vst3, a: common.Plugs, b: common.Plugs) bool {
+    return x.side != null and a.side() != b.side() or a.ins >> 1 != b.ins >> 1 or a.outs != b.outs;
 }
 /// Several times a second. True if it has to rest and start again.
 pub fn tick(x: *Vst3) bool {
@@ -850,6 +878,19 @@ const Keys = struct {
         switch (e.kind) {
             0 => x.desk.sound(e.data.on.velocity > 0, e.data.on.pitch, e.data.on.velocity, frame),
             1 => x.desk.sound(false, e.data.off.pitch, 0, frame),
+            3 => if (e.data.pressure.pitch >= 0 and e.data.pressure.pitch < 128) x.desk.wheel(midi.pressure, std.math.clamp(e.data.pressure.value, 0, 1), @intCast(e.data.pressure.pitch), frame),
+            abi.Event.control => {
+                const c = &e.data.control;
+                const low: u8 = @intCast(@max(0, c.value));
+                const high: u8 = @intCast(@max(0, c.value2));
+                switch (c.number) {
+                    0...127 => x.desk.message(.{ 0xb0, c.number, low }, frame),
+                    midi.pressure => x.desk.message(.{ 0xd0, low, 0 }, frame),
+                    midi.bend => x.desk.message(.{ 0xe0, low, high }, frame),
+                    131 => x.desk.message(.{ 0xa0, low, high }, frame),
+                    else => {},
+                }
+            },
             else => {},
         }
         return ok;

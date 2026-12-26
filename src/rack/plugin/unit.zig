@@ -68,6 +68,8 @@ const property = struct {
     const host = 27;
     const text = 33;
     const offline = 37;
+    const names = 30;
+    const midi_out = 48;
 };
 const scope = struct {
     const global = 0;
@@ -82,9 +84,10 @@ fn labelOf(r: Ref) Label {
 /// What names a unit on any computer.
 pub const Id = struct { type: u32, subtype: u32, maker: u32 };
 
-/// Adds every effect and instrument that is installed, without loading any.
+/// Adds everything that is installed and makes or changes sounds or notes, without
+/// loading any. What only mixes, pans, converts or plays to a speaker is no part of a rack.
 pub fn list(alloc: std.mem.Allocator, all: *std.ArrayList(Entry)) !void {
-    for ([_]u32{ code("aumu"), code("aumf"), code("aufx") }) |t| {
+    for ([_]u32{ code("aumu"), code("augn"), code("aumi"), code("aumf"), code("aufx") }) |t| {
         var c: ?Component = null;
         while (true) {
             c = AudioComponentFindNext(c, &.{ .type = t, .subtype = 0, .maker = 0 }) orelse break;
@@ -92,11 +95,13 @@ pub fn list(alloc: std.mem.Allocator, all: *std.ArrayList(Entry)) !void {
             if (AudioComponentGetDescription(c.?, &d) != 0) continue;
             // These can only be loaded in a way that lets the caller go on meanwhile.
             if (d.flags & 8 != 0) continue;
+            // Apple's own generators wait for a program that hands them files or words.
+            if (d.type == code("augn") and d.maker == code("appl")) continue;
             const whole = nameOf(c.?);
             const cut = std.mem.find(u8, whole.text(), ": ");
             try all.append(alloc, .{
                 .id = .{ .unit = .{ .type = d.type, .subtype = d.subtype, .maker = d.maker } },
-                .sort = if (t == code("aumu")) .instrument else .effect,
+                .sort = if (t == code("aumu") or t == code("augn")) .instrument else if (t == code("aumi")) .player else .effect,
                 .maker = .from(if (cut) |i| whole.text()[0..i] else ""),
                 .name = .from(if (cut) |i| whole.text()[i + 2 ..] else whole.text()),
             });
@@ -129,7 +134,11 @@ ins: u32 = 0,
 outs: u32 = 0,
 /// It has a second input, which listens to the side, and that is switched on.
 side: bool = false,
-listens: bool = false,
+plugs: common.Plugs = .{},
+/// What has a jack of its own besides those, one for each element.
+buses: common.Buses = .{},
+/// Channels of each output after the first.
+wide: [common.more_outs]u8 = @splat(2),
 /// Frames by which its sound comes out late, and what it said when it was
 /// asked last.
 late: u32 = 0,
@@ -159,13 +168,14 @@ pub fn open(alloc: std.mem.Allocator, id: Id, desk: *Desk) !*Unit {
         .desk = desk,
         .handle = u,
         .name = .from(if (std.mem.find(u8, whole.text(), ": ")) |i| whole.text()[i + 2 ..] else whole.text()),
-        .hears = id.type != code("aufx"),
+        .hears = id.type != code("aufx") and id.type != code("augn"),
     };
-    if (id.type != code("aumu")) {
+    if (id.type == code("aumf") or id.type == code("aufx")) {
         get(u, property.elements, scope.input, &x.ins) catch {
             x.ins = 1;
         };
         x.side = x.ins > 1;
+        for (2..@max(2, @min(x.ins, 64))) |i| _ = x.buses.add(true, x.called(scope.input, i), 0, 2);
         x.ins = @min(x.ins, 1);
     }
     // Stereo if it can, or else mono.
@@ -174,17 +184,38 @@ pub fn open(alloc: std.mem.Allocator, id: Id, desk: *Desk) !*Unit {
         if (x.ins > 0) put(u, property.format, scope.input, &f) catch continue;
         put(u, property.format, scope.output, &f) catch continue;
         break n;
-    } else return error.Plugin;
+        // One that only gives notes may have no sound at all.
+    } else if (id.type == code("aumi")) 0 else return error.Plugin;
     if (x.ins > 0) x.ins = x.outs;
+    var many: u32 = 1;
+    get(u, property.elements, scope.output, &many) catch {};
+    for (1..@max(1, @min(many, 64))) |i| {
+        if (i > common.more_outs) break;
+        const n: u8 = for ([_]u8{ 2, 1 }) |n| {
+            putAt(u, property.format, scope.output, @intCast(i), &Format{ .rate = desk.rate, .channels = n }) catch continue;
+            break n;
+        } else break;
+        x.wide[x.buses.add(false, x.called(scope.output, i), 0, n).?] = n;
+    }
     try put(u, property.longest, scope.global, &@as(u32, 512));
     if (x.ins > 0) try put(u, property.input, scope.input, &Callback{ .run = &feed, .context = x });
     // Not every unit asks where the song is.
     put(u, property.host, scope.global, &Host{ .context = x }) catch {};
+    put(u, property.midi_out, scope.global, &Speaker{ .context = x }) catch {};
     if (desk.offline) put(u, property.offline, scope.global, &@as(u32, 1)) catch {};
     x.up = AudioUnitInitialize(u) == 0;
     if (!x.up) return error.Plugin;
     x.late = x.latency();
     return x;
+}
+/// What an input or an output is called, if it has a name.
+fn called(x: *const Unit, s: u32, element: usize) Label {
+    var r: ?Ref = null;
+    var size: u32 = @sizeOf(?Ref);
+    if (AudioUnitGetProperty(x.handle, property.names, s, @intCast(element), @ptrCast(&r), &size) != 0) return .{};
+    const name = r orelse return .{};
+    defer CFRelease(name);
+    return labelOf(name);
 }
 fn latency(x: *const Unit) u32 {
     var seconds: f64 = 0;
@@ -219,12 +250,12 @@ pub fn survey(x: *Unit) ![]Parameter {
         const readable = info.flags & 1 << 30 != 0;
         const writable = info.flags & 1 << 31 != 0;
         const meter = info.flags & 1 << 15 != 0;
-        if (!readable or !writable or meter or !(info.max > info.min) or !std.math.isFinite(info.max - info.min)) continue;
+        if (!readable or !(info.max > info.min) or !std.math.isFinite(info.max - info.min)) continue;
         if (info.flags & 1 << 21 != 0) x.worded.set(out.items.len);
         const log = info.flags & 1 << 22 != 0 and info.min > 0;
         // Counted things and switches go in whole steps.
         const counted = (info.unit == 1 or info.unit == 2) and info.max - info.min <= 1000;
-        try out.append(x.alloc, .{ .id = id, .min = info.min, .max = info.max, .log = log, .steps = if (counted and !log) @intFromFloat(@round(info.max - info.min)) else 0, .name = label });
+        try out.append(x.alloc, .{ .id = id, .min = info.min, .max = info.max, .log = log, .steps = if (counted and !log) @intFromFloat(@round(info.max - info.min)) else 0, .name = label, .reads = !writable or meter });
     }
     const all = try out.toOwnedSlice(x.alloc);
     x.parameters = all;
@@ -269,13 +300,29 @@ pub fn run(x: *Unit, frames: usize) bool {
     var buffers = Buffers{ .count = x.outs, .list = .{ .{ .bytes = bytes, .data = &d.output[0] }, .{ .bytes = bytes, .data = &d.output[1] } } };
     var flags: u32 = 0;
     const ok = AudioUnitRender(x.handle, &flags, &.{ .sample = x.sample }, 0, @intCast(frames), &buffers) == 0;
-    x.sample += @floatFromInt(frames);
-    if (!ok) return false;
+    if (!ok) {
+        x.sample += @floatFromInt(frames);
+        return false;
+    }
     // A unit may answer in memory of its own.
     for (0..2) |c| {
-        const source = buffers.list[@min(c, x.outs - 1)].data;
+        const source = if (x.outs == 0) null else buffers.list[@min(c, x.outs - 1)].data;
         if (source == null) @memset(d.output[c][0..frames], 0) else if (source.? != &d.output[c]) @memcpy(d.output[c][0..frames], source.?[0..frames]);
     }
+    // The others are asked for the same frames, as long as somebody listens.
+    for (0..x.buses.out_count) |j| {
+        const to = &d.more_out[j];
+        if (!x.plugs.out(j)) continue;
+        const n = x.wide[j];
+        var more = Buffers{ .count = n, .list = .{ .{ .bytes = bytes, .data = &to[0] }, .{ .bytes = bytes, .data = &to[1] } } };
+        flags = 0;
+        const fine = AudioUnitRender(x.handle, &flags, &.{ .sample = x.sample }, @intCast(j + 1), @intCast(frames), &more) == 0;
+        for (0..2) |c| {
+            const source = more.list[@min(c, n - 1)].data;
+            if (!fine or source == null) @memset(to[c][0..frames], 0) else if (source.? != &to[c]) @memcpy(to[c][0..frames], source.?[0..frames]);
+        }
+    }
+    x.sample += @floatFromInt(frames);
     return true;
 }
 /// This has nothing to do for a unit.
@@ -287,26 +334,29 @@ pub fn tick(x: *Unit) bool {
     x.said = x.latency();
     return x.said == before and x.said != x.late;
 }
-/// While it rests. Something is plugged into the side, or not, or it only comes
-/// earlier or later than before.
-pub fn restart(x: *Unit, side: bool) void {
+/// While it rests. Cables came or went, or it only comes earlier or later than before.
+pub fn restart(x: *Unit, plugs: common.Plugs) void {
     const u = x.handle;
     defer x.late = x.latency();
-    if (x.up and side == x.listens) return;
-    x.listens = side;
+    const old = x.plugs;
+    x.plugs = plugs;
+    if (x.up and plugs.ins == old.ins) return;
     if (x.up) _ = AudioUnitUninitialize(u);
-    if (x.side) {
-        if (side) for ([_]u32{ 2, 1 }) |n| {
-            putAt(u, property.format, scope.input, 1, &Format{ .rate = x.desk.rate, .channels = n }) catch continue;
+    for (0..x.buses.in_count + @intFromBool(x.side)) |i| {
+        const on = plugs.ins >> @intCast(i) & 1 != 0;
+        if (on == (old.ins >> @intCast(i) & 1 != 0)) continue;
+        const element: u32 = @intCast(i + 1);
+        if (on) for ([_]u32{ 2, 1 }) |n| {
+            putAt(u, property.format, scope.input, element, &Format{ .rate = x.desk.rate, .channels = n }) catch continue;
             break;
         };
-        putAt(u, property.input, scope.input, 1, &Callback{ .run = if (side) &feed else null, .context = x }) catch {};
+        putAt(u, property.input, scope.input, element, &Callback{ .run = if (on) &feed else null, .context = x }) catch {};
     }
     x.up = AudioUnitInitialize(u) == 0;
 }
-/// It would have to start again to hear a side input.
-pub fn sided(x: *const Unit) bool {
-    return x.side;
+/// Whether it has to rest because of a cable that came or went.
+pub fn minds(x: *const Unit, a: common.Plugs, b: common.Plugs) bool {
+    return x.side and a.side() != b.side() or a.ins >> 1 != b.ins >> 1 or a.outs != b.outs;
 }
 /// Everything the unit wants to have saved.
 pub fn save(x: *const Unit, alloc: std.mem.Allocator) ![]u8 {
@@ -329,11 +379,41 @@ pub fn restore(x: *Unit, state: []const u8) !void {
 fn feed(x: *Unit, _: *u32, _: *const Stamp, element: u32, frames: u32, data: ?*Buffers) callconv(.c) i32 {
     const to_unit = data orelse return -50;
     if (frames > sig.block) return -10874;
-    const input = if (element == 0) &x.desk.input else &x.desk.side;
+    if (element > 1 + common.more_ins) return -10877;
+    const input = if (element == 0) &x.desk.input else if (element == 1) &x.desk.side else &x.desk.more_in[element - 2];
     for (0..@min(to_unit.count, 2)) |c| {
         const b = &to_unit.list[c];
         b.bytes = frames * 4;
         if (to_unit.count == 1) Desk.mono(input, (b.data orelse return -50)[0..frames]) else if (b.data) |to| @memcpy(to[0..frames], input[c][0..frames]) else b.data = &input[c];
+    }
+    return 0;
+}
+/// Notes and wheels that the unit plays itself.
+const Speaker = extern struct { run: *const fn (*Unit, *const Stamp, u32, *const Packets) callconv(.c) i32 = &spoken, context: *Unit };
+const Packets = extern struct { count: u32, first: [4]u8 align(4) };
+/// Each one is eight bytes of time and two for its length, and then the bytes themselves.
+/// On newer Macs the next one begins where a number of four bytes may.
+fn spoken(x: *Unit, _: *const Stamp, _: u32, list_: *const Packets) callconv(.c) i32 {
+    var at: [*]const u8 = &list_.first;
+    for (0..list_.count) |_| {
+        const time = std.mem.readInt(u64, at[0..8], .native);
+        const n = std.mem.readInt(u16, at[8..10], .native);
+        const bytes = at[10..][0..n];
+        // Here a time is a frame of the block.
+        const frame: u32 = @intCast(@min(time, sig.block - 1));
+        var i: usize = 0;
+        while (i < n) {
+            const long: usize = switch (bytes[i]) {
+                0x80...0xbf, 0xe0...0xef => 3,
+                0xc0...0xdf => 2,
+                // The rest is nothing that a cable carries.
+                else => break,
+            };
+            if (i + long > n) break;
+            x.desk.message(.{ bytes[i], bytes[i + 1], if (long == 3) bytes[i + 2] else 0 }, frame);
+            i += long;
+        }
+        at = @ptrFromInt(std.mem.alignForward(usize, @intFromPtr(at) + 10 + n, if (@import("builtin").cpu.arch == .aarch64) 4 else 1));
     }
     return 0;
 }

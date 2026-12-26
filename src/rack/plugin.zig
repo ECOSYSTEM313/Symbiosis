@@ -1,15 +1,19 @@
 //! Runs a plug-in from another maker as a module of the rack.
 //!
 //! The main thread loads and frees it and talks to its window. The audio thread
-//! renders it. Eight knobs of the panel point at settings of the plug-in, and
-//! follow when those are moved in its own window. If it is not installed, the
-//! module keeps its place and everything that was saved with it. What differs
-//! between Audio Units, CLAP and VST3 is in a file for each of them.
+//! renders it. Knobs of the panel point at settings of the plug-in, and follow
+//! when those are moved in its own window. Every knob can have a jack that moves
+//! it, every setting one that tells where it is, and so can every sound that goes
+//! in or comes out. Only those that somebody wants to see are on the panel. If the
+//! plug-in is not installed, the module keeps its place and everything that was
+//! saved with it. What differs between Audio Units, CLAP and VST3 is in a file for
+//! each of them.
 const std = @import("std");
 const midi = @import("midi");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const common = @import("plugin/common.zig");
+const Ring = @import("ring.zig").Ring;
 pub const Unit = @import("plugin/unit.zig");
 pub const Clap = @import("plugin/clap.zig");
 pub const Vst3 = @import("plugin/vst3.zig");
@@ -119,22 +123,122 @@ pub fn look(alloc: std.mem.Allocator, path: []const u8) ![]Entry {
     return all.toOwnedSlice(alloc);
 }
 
-pub const knobs = 8;
-/// The first two knobs also have a jack.
-pub const jacks = 2;
-/// The jack of the second sound that some plug-ins listen to.
-pub const side_jack = 2 + jacks;
+pub const knobs = 32;
+/// So many of them are always there, and the others once they point at something.
+pub const plain = 8;
 /// Where they begin among the module's own settings.
 pub const first_knob = 4;
 pub const full = Parameter.full;
+/// Each knob has a jack, and how far that moves it. The first two are always there.
+pub const steady = 2;
+pub fn amountAt(k: usize) usize {
+    return if (k < steady) 2 + k else first_knob + knobs + k - steady;
+}
+pub fn cvJack(k: usize) usize {
+    return if (k < steady) 2 + k else first_ins + k - steady;
+}
+/// The knob that a setting of the module is, and the one whose jack it is about.
+pub fn knobAt(setting: usize) ?usize {
+    return if (setting >= first_knob and setting < first_knob + knobs) setting - first_knob else null;
+}
+pub fn amountOf(setting: usize) ?usize {
+    return if (setting >= first_knob + knobs) setting - first_knob - knobs + steady else null;
+}
+/// How the panel is read: each knob, and then how far its jack moves it.
+pub const order = blk: {
+    var a: [first_knob + 2 * knobs - steady]u8 = undefined;
+    for (0..first_knob) |i| a[i] = i;
+    var n: usize = first_knob;
+    for (0..knobs) |k| {
+        a[n] = first_knob + k;
+        n += 1;
+        if (k < steady) continue;
+        a[n] = amountAt(k);
+        n += 1;
+    }
+    break :blk a;
+};
+/// The knob that a jack moves.
+pub fn knobOf(jack: usize) ?usize {
+    return if (jack >= 2 and jack < side_jack) jack - 2 else if (jack >= first_ins and jack < first_more) jack - first_ins + steady else null;
+}
+/// The jack of the second sound that some plug-ins listen to.
+pub const side_jack = 2 + steady;
+/// The jacks of all versions so far, and then those that are there on demand.
+const first_ins = side_jack + 1;
+pub const first_more = first_ins + knobs - steady;
+/// Outputs after the main one, and then settings as CV.
+pub const first_out = 2;
+pub const first_tap = first_out + common.more_outs;
+pub const taps = 8;
+fn amount(comptime k: usize) Module.Param {
+    return .{ .name = std.fmt.comptimePrint("CV {d} AMT", .{k + 1}), .min = -100, .initial = 50 };
+}
 pub const params = blk: {
-    var a: [first_knob + knobs]Module.Param = undefined;
+    @setEvalBranchQuota(20000);
+    var a: [first_knob + 2 * knobs - steady]Module.Param = undefined;
     a[0] = .{ .name = "MIX", .initial = 100 };
     a[1] = .{ .name = "LEVEL", .max = 200, .initial = 100 };
-    a[2] = .{ .name = "CV 1 AMT", .min = -100, .initial = 50 };
-    a[3] = .{ .name = "CV 2 AMT", .min = -100, .initial = 50 };
-    for (a[first_knob..], 0..) |*p, i| p.* = .{ .name = std.fmt.comptimePrint("KNOB {d}", .{i + 1}), .max = full, .initial = 0 };
+    for (a[first_knob..][0..knobs], 0..) |*p, i| p.* = .{ .name = std.fmt.comptimePrint("KNOB {d}", .{i + 1}), .max = full, .initial = 0 };
+    for (0..knobs) |k| a[amountAt(k)] = amount(k);
     break :blk a;
+};
+pub const ins = blk: {
+    @setEvalBranchQuota(20000);
+    var a: [first_more + common.more_ins]Module.Port = undefined;
+    a[0] = .{ .name = "In", .type = .audio };
+    a[1] = .{ .name = "Notes", .type = .notes };
+    a[side_jack] = .{ .name = "Side", .type = .audio };
+    for (0..knobs) |k| a[cvJack(k)] = .{ .name = std.fmt.comptimePrint("CV {d}", .{k + 1}), .type = .cv };
+    // The side is the second.
+    for (a[first_more..], 3..) |*p, i| p.* = .{ .name = std.fmt.comptimePrint("In {d}", .{i}), .type = .audio };
+    break :blk a;
+};
+pub const outs = blk: {
+    @setEvalBranchQuota(20000);
+    var a: [first_tap + taps]Module.Port = undefined;
+    a[0] = .{ .name = "Out", .type = .audio };
+    a[1] = .{ .name = "Notes", .type = .notes };
+    for (a[first_out..first_tap], 2..) |*p, i| p.* = .{ .name = std.fmt.comptimePrint("Out {d}", .{i}), .type = .audio };
+    for (a[first_tap..], 1..) |*p, i| p.* = .{ .name = std.fmt.comptimePrint("CV {d}", .{i}), .type = .cv };
+    break :blk a;
+};
+/// Some jacks, one bit each.
+pub const Jacks = struct {
+    in: std.StaticBitSet(ins.len) = .empty,
+    out: std.StaticBitSet(outs.len) = .empty,
+    /// Those that every plug-in has on its panel.
+    pub const always: Jacks = blk: {
+        var j = Jacks{};
+        j.in.setRangeValue(.{ .start = 0, .end = first_ins }, true);
+        j.out.setRangeValue(.{ .start = 0, .end = first_out }, true);
+        break :blk j;
+    };
+    pub fn has(j: *const Jacks, output: bool, i: usize) bool {
+        return if (output) j.out.isSet(i) else j.in.isSet(i);
+    }
+    pub fn put(j: *Jacks, output: bool, i: usize, on: bool) void {
+        if (output) j.out.setValue(i, on) else j.in.setValue(i, on);
+    }
+    fn plugs(j: *const Jacks) common.Plugs {
+        var p = common.Plugs{ .ins = @intFromBool(j.in.isSet(side_jack)) };
+        for (0..common.more_ins) |i| p.ins |= @as(u8, @intFromBool(j.in.isSet(first_more + i))) << @intCast(i + 1);
+        for (0..common.more_outs) |i| p.outs |= @as(u16, @intFromBool(j.out.isSet(first_out + i))) << @intCast(i);
+        return p;
+    }
+};
+/// What somebody has made of the panel: the settings behind the knobs and behind the
+/// jacks that tell them, by their numbers in the plug-in, and the jacks to be seen.
+pub const Face = struct {
+    knobs: [knobs]?u32 = @splat(null),
+    taps: [taps]?u32 = @splat(null),
+    jacks: Jacks = .always,
+    /// Only the knobs. Those of a later version are left out.
+    pub fn aimed(at: []const ?u32) Face {
+        var f = Face{};
+        for (0..@min(knobs, at.len)) |k| f.knobs[k] = at[k];
+        return f;
+    }
 };
 
 pub const Core = union(Format) {
@@ -150,6 +254,10 @@ pub const Core = union(Format) {
         switch (c) {
             inline else => |x| x.set(i, v),
         }
+    }
+    /// Only for settings that can.
+    fn sway(c: Core, i: usize, by: f32) void {
+        if (c == .clap) c.clap.sway(i, by);
     }
     fn note(c: Core, on: bool, pitch: usize, velocity: u7, offset: usize) void {
         switch (c) {
@@ -176,21 +284,29 @@ entry: ?Entry = null,
 parameters: []Parameter = &.{},
 /// The state of a plug-in that is missing, as it was saved.
 kept: []u8 = &.{},
-/// What the knobs of a missing one pointed at.
-missed: [knobs]?u32 = @splat(null),
+/// What the panel of a missing one showed.
+missed: Face = .{},
 /// Main thread: the knob that waits for a setting to move, and where all of
 /// them were when it began to wait.
 learning: ?usize = null,
 before: []f32 = &.{},
 /// Main thread: what the plug-in's window last heard about.
 told: [knobs]i32 = @splat(-1),
-/// Main thread: whether a cable leads to the side, and whether the plug-in
-/// started knowing that.
-side: bool = false,
-sided: bool = false,
+/// Main thread: the jacks on the panel. One that gets a cable stays there.
+shown_jacks: Jacks = .always,
+/// Main thread: where cables lead now, and what the plug-in has started with.
+plugs: common.Plugs = .{},
+plugged: common.Plugs = .{},
+/// Main thread: the setting that somebody has moved without a knob, and that the
+/// plug-in's window has not heard about.
+asked: ?usize = null,
 // Shared.
 /// The setting behind each knob, or -1.
 aims: [knobs]Atomic(i32) = @splat(.init(-1)),
+/// The setting behind each jack that tells one, or -1.
+tapped: [taps]Atomic(i32) = @splat(.init(-1)),
+/// Settings that are to move without a knob.
+asks: Ring(Ask, 256) = .{},
 /// The knob positions that the plug-in has received.
 sent: [knobs]Atomic(i32) = @splat(.init(-1)),
 /// Where a knob went only because its setting did. The setting may be elsewhere
@@ -205,6 +321,10 @@ desk: Desk = .{},
 // Audio thread.
 /// Where a clip has moved each knob last, and to which setting that went.
 ridden: [knobs]struct { usize, f32 } = @splat(.{ 0, -1 }),
+/// How far the cable of each knob pushes which setting, if that can be pushed.
+swayed: [knobs]struct { usize, f32 } = @splat(.{ 0, 0 }),
+/// What each jack that tells a setting has said last.
+told_last: [taps]f32 = @splat(0),
 /// Notes go past it, because it is off or missing.
 past: bool = false,
 /// It renders blocks. Otherwise the main thread has it, or is about to.
@@ -231,6 +351,7 @@ dry: []Pair = &.{},
 dry_at: usize = 0,
 
 const Turn = enum(u8) { runs, waits, rests };
+const Ask = struct { index: u32, value: f32 };
 
 pub fn deinit(p: *Plugin) void {
     if (p.core) |c| c.close();
@@ -300,15 +421,105 @@ pub fn adopt(p: *Plugin, m: *Module, core: Core, e: *const Entry) !void {
     p.entry.?.path = path;
     if (name.len > 0) p.entry.?.name = name;
     p.wait();
-    for (&p.aims, 0..) |*a, k| a.store(if (k < found.len) @intCast(k) else -1, .monotonic);
+    // The first ones that can be turned.
+    var k: usize = 0;
+    for (found, 0..) |*x, i| if (!x.reads and k < plain) {
+        p.aims[k].store(@intCast(i), .monotonic);
+        k += 1;
+    };
     p.follow(m);
+}
+/// What goes in and comes out besides the main sounds and the side.
+pub fn buses(p: *const Plugin) *const common.Buses {
+    return switch (p.core orelse return &.{}) {
+        inline else => |x| &x.buses,
+    };
 }
 fn value(p: *const Plugin, i: usize) f32 {
     return p.core.?.value(i);
 }
-fn aim(p: *const Plugin, k: usize) ?usize {
+/// The setting behind a knob, and behind a jack that tells one.
+pub fn aim(p: *const Plugin, k: usize) ?usize {
     const i = p.aims[k].load(.acquire);
     return if (i < 0) null else @intCast(i);
+}
+pub fn tap(p: *const Plugin, k: usize) ?usize {
+    const i = p.tapped[k].load(.monotonic);
+    return if (i < 0) null else @intCast(i);
+}
+pub fn knobFor(p: *const Plugin, i: usize) ?usize {
+    return for (0..knobs) |k| {
+        if (p.aim(k) == i) break k;
+    } else null;
+}
+pub fn tapFor(p: *const Plugin, i: usize) ?usize {
+    return for (0..taps) |k| {
+        if (p.tap(k) == i) break k;
+    } else null;
+}
+/// Main thread: gives a setting a knob of its own, if one is free. Those that are
+/// always there come last, because somebody may want to teach them something.
+pub fn expose(p: *Plugin, m: *Module, i: usize) ?usize {
+    if (p.parameters[i].reads) return null;
+    if (p.knobFor(i)) |k| return k;
+    const k = for (0..knobs) |n| {
+        const k = (n + plain) % knobs;
+        if (p.aim(k) == null and p.learning != k) break k;
+    } else return null;
+    p.point(m, k, i);
+    return k;
+}
+/// Main thread: gives a setting a jack that tells where it is.
+pub fn tell(p: *Plugin, i: usize) ?usize {
+    const k = p.tapFor(i) orelse for (0..taps) |k| {
+        if (p.tap(k) == null) break k;
+    } else return null;
+    p.tapped[k].store(@intCast(i), .monotonic);
+    p.shown_jacks.out.set(first_tap + k);
+    return k;
+}
+/// Main thread, once no cable is left at it: takes a jack from the panel.
+pub fn hide(p: *Plugin, output: bool, jack: usize) void {
+    p.shown_jacks.put(output, jack, false);
+    if (output and jack >= first_tap) p.tapped[jack - first_tap].store(-1, .monotonic);
+}
+/// Main thread: moves a setting, whether it has a knob or not.
+pub fn ask(p: *Plugin, i: usize, share: f32) void {
+    if (p.core == null or p.parameters[i].reads) return;
+    if (p.asked != null and p.asked != i) p.inform(p.asked.?);
+    if (p.asks.push(.{ .index = @intCast(i), .value = p.parameters[i].at(std.math.clamp(share, 0, 1)) })) p.asked = i;
+}
+fn inform(p: *Plugin, i: usize) void {
+    p.asked = null;
+    switch (p.core.?) {
+        inline else => |x| x.tell(i),
+    }
+}
+/// Main thread: how far a setting is on its way, and how the plug-in says it.
+pub fn shareOf(p: *const Plugin, i: usize) f32 {
+    return p.parameters[i].share(p.value(i));
+}
+pub fn sayOf(p: *const Plugin, i: usize, share: f32) Label {
+    return switch (p.core orelse return .{}) {
+        inline else => |x| x.says(i, p.parameters[i].at(share)),
+    };
+}
+/// Whether a knob or an amount has a place on the panel.
+pub fn shows(p: *const Plugin, setting: usize) bool {
+    if (setting < first_knob + plain) return true;
+    if (amountOf(setting)) |k| return p.shown_jacks.in.isSet(cvJack(k));
+    const k = knobAt(setting).?;
+    return p.learning == k or if (p.core == null) p.missed.knobs[k] != null else p.aim(k) != null;
+}
+/// What a jack is called on this panel.
+pub fn jackName(p: *const Plugin, output: bool, i: usize) []const u8 {
+    const usual = if (output) outs[i].name else ins[i].name;
+    const b = p.buses();
+    const own = if (output) blk: {
+        if (i >= first_tap) break :blk if (p.tap(i - first_tap)) |x| p.parameters[x].name.text() else "";
+        break :blk if (i >= first_out and i - first_out < b.out_count) b.outs[i - first_out].name.text() else "";
+    } else if (i >= first_more) (if (i - first_more < b.in_count) b.ins[i - first_more].name.text() else "") else if (i > side_jack) p.knobName(knobOf(i).?) orelse "" else "";
+    return if (own.len > 0) own else usual;
 }
 /// Puts every knob where its setting is.
 fn follow(p: *Plugin, m: *Module) void {
@@ -334,17 +545,19 @@ pub fn learn(p: *Plugin, k: usize) void {
     p.learning = k;
     for (p.before, 0..) |*v, i| v.* = p.value(i);
 }
-/// Main thread: whether a cable leads to the side now. Many plug-ins do
-/// something else as soon as they have a side input, so they only get one then.
-/// A `fresh` one is in no plan yet.
-pub fn listen(p: *Plugin, side: bool, fresh: bool) void {
-    p.side = side;
-    if (fresh and p.aside()) p.restart();
+/// Main thread: these jacks have a cable now. Many plug-ins do something else as
+/// soon as they have a side input, and some work more for every output, so they only
+/// get what is used. A `fresh` one is in no plan yet.
+pub fn listen(p: *Plugin, cabled: *const Jacks, fresh: bool) void {
+    p.shown_jacks.in.setUnion(cabled.in);
+    p.shown_jacks.out.setUnion(cabled.out);
+    p.plugs = cabled.plugs();
+    if (fresh and p.replugged()) p.restart();
 }
-/// It has not heard yet that something was plugged into the side, or out of it.
-fn aside(p: *const Plugin) bool {
-    return p.side != p.sided and switch (p.core orelse return false) {
-        inline else => |x| x.sided(),
+/// It has not heard yet that something was plugged in or out.
+fn replugged(p: *const Plugin) bool {
+    return p.plugs != p.plugged and switch (p.core orelse return false) {
+        inline else => |x| x.minds(p.plugged, p.plugs),
     };
 }
 /// Whoever plays for a file, between two blocks: gives it to the main thread if
@@ -362,10 +575,12 @@ fn yield(p: *Plugin) void {
     p.turn.store(.rests, .release);
 }
 fn restart(p: *Plugin) void {
-    p.sided = p.side;
+    p.plugged = p.plugs;
     switch (p.core.?) {
-        inline else => |x| x.restart(p.side),
+        inline else => |x| x.restart(p.plugs),
     }
+    // Nobody writes to an output that is off.
+    p.desk.more_out = @splat(@splat(@splat(0)));
     p.wait();
 }
 /// Main thread, several times per second. Tells the plug-in's window about the
@@ -376,13 +591,14 @@ pub fn watch(p: *Plugin, m: *Module) bool {
         inline else => |x| x.tick(),
     };
     switch (p.turn.load(.acquire)) {
-        .runs => if (again or p.aside()) p.turn.store(.waits, .release),
+        .runs => if (again or p.replugged()) p.turn.store(.waits, .release),
         .waits => {},
         .rests => {
             p.restart();
             p.turn.store(.runs, .release);
         },
     }
+    if (p.asked) |i| if (p.asks.free() == 256) p.inform(i);
     var moved = false;
     if (p.learning) |k| for (p.before, 0..) |*old, i| {
         // What a knob or a cable does is not what it waits for.
@@ -392,7 +608,7 @@ pub fn watch(p: *Plugin, m: *Module) bool {
             old.* = p.parameters[i].at(@as(f32, @floatFromInt(position)) / full);
             break true;
         } else false;
-        if (steered or p.value(i) == old.*) continue;
+        if (steered or p.parameters[i].reads or p.value(i) == old.*) continue;
         p.point(m, k, i);
         p.learning = null;
         moved = true;
@@ -435,14 +651,17 @@ pub fn says(p: *const Plugin, k: usize, position: i32) Label {
     };
 }
 
-/// What the knobs point at, for a file.
-pub fn targets(p: *const Plugin) [knobs]?u32 {
-    if (p.core == null) return p.missed;
-    var out: [knobs]?u32 = @splat(null);
-    for (&out, 0..) |*x, k| if (p.aim(k)) |i| {
+/// The panel, for a file.
+pub fn face(p: *const Plugin) Face {
+    if (p.core == null) return .{ .knobs = p.missed.knobs, .taps = p.missed.taps, .jacks = p.shown_jacks };
+    var f = Face{ .jacks = p.shown_jacks };
+    for (&f.knobs, 0..) |*x, k| if (p.aim(k)) |i| {
         x.* = p.parameters[i].id;
     };
-    return out;
+    for (&f.taps, 0..) |*x, k| if (p.tap(k)) |i| {
+        x.* = p.parameters[i].id;
+    };
+    return f;
 }
 /// Main thread: everything the plug-in wants to have saved.
 pub fn save(p: *const Plugin, alloc: std.mem.Allocator) ![]u8 {
@@ -452,7 +671,7 @@ pub fn save(p: *const Plugin, alloc: std.mem.Allocator) ![]u8 {
 }
 /// Main thread, before the module is in any plan. The entry may come from
 /// anywhere. A plug-in that is missing leaves a module that holds its place.
-pub fn restore(p: *Plugin, m: *Module, e: *const Entry, aimed: []const ?u32, state: []const u8) !void {
+pub fn restore(p: *Plugin, m: *Module, e: *const Entry, f: *const Face, state: []const u8) !void {
     std.debug.assert(p.entry == null);
     var buf: [1024]u8 = undefined;
     var here = e.*;
@@ -464,22 +683,25 @@ pub fn restore(p: *Plugin, m: *Module, e: *const Entry, aimed: []const ?u32, sta
         p.kept = try p.alloc.dupe(u8, state);
         p.entry = e.*;
         p.entry.?.path = path;
-        for (p.missed[0..@min(knobs, aimed.len)], aimed[0..@min(knobs, aimed.len)]) |*a, b| a.* = b;
+        p.missed = f.*;
+        p.shown_jacks = f.jacks;
         return;
     };
-    try p.take(m, aimed, state);
+    try p.take(m, f, state);
 }
 /// Main thread: becomes what was saved.
-pub fn take(p: *Plugin, m: *Module, aimed: []const ?u32, state: []const u8) !void {
+pub fn take(p: *Plugin, m: *Module, f: *const Face, state: []const u8) !void {
     if (state.len > 0) switch (p.core.?) {
         inline else => |x| try x.restore(state),
     };
-    for (0..knobs) |k| {
-        const wanted = if (k < aimed.len) aimed[k] else null;
-        p.point(m, k, if (wanted) |id| for (p.parameters, 0..) |*x, i| {
-            if (x.id == id) break i;
-        } else null else null);
-    }
+    for (f.knobs, 0..) |id, k| p.point(m, k, p.find(id));
+    for (f.taps, &p.tapped) |id, *x| x.store(if (p.find(id)) |i| @intCast(i) else -1, .monotonic);
+    p.shown_jacks = f.jacks;
+}
+fn find(p: *const Plugin, id: ?u32) ?usize {
+    return for (p.parameters, 0..) |*x, i| {
+        if (x.id == id orelse return null) break i;
+    } else null;
 }
 
 /// Audio thread.
@@ -490,8 +712,9 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
     if (from == 0) {
         notes.clear();
         const past = p.sort() == .player and (p.core == null or m.off.load(.monotonic));
-        // Whoever stands behind hears the wheels in any case.
-        if (p.sort() == .player) for (in.notes[0..in.note_count]) |list| for (list.moves()) |t| {
+        // Whoever stands behind hears the wheels in any case. A unit gets them like any
+        // other message, and gives on what it wants to.
+        if (p.sort() == .player and (past or p.core.? != .unit)) for (in.notes[0..in.note_count]) |list| for (list.moves()) |t| {
             _ = notes.turn(t);
         };
         if (in.rewired or past != p.past) p.quiet();
@@ -502,6 +725,10 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
     if (p.core == null) {
         // Whatever is missing lets everything through that it would have changed.
         for (from..to) |i| out[i] = if (p.sort() == .effect) in.sum(0, i) else both(0);
+        if (from == 0) for (m.out[first_out..]) |*o| switch (o.*) {
+            .notes => {},
+            inline else => |*x| x.data[0] = @splat(if (@TypeOf(x.data[0][0]) == f32) 0 else both(0)),
+        };
         if (p.past and !in.loop) p.skip(in, notes, to);
         return;
     }
@@ -515,11 +742,12 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
         if (!in.loop) p.fill = 0;
     }
     if (!p.awake and p.fill == 0 and p.turn.load(.acquire) == .runs) p.wake();
+    p.inspect(m, from, to, ctx.frames);
     if (in.note_count > 0 and !p.past and p.hears()) for (from..to) |i| p.play(in, i, p.fill + i - from);
     if (!in.loop) {
         for (from..to) |i| p.gather(i - from, in, i);
         p.render(m, in, from, to - from);
-        for (from..to) |i| out[i] = .{ d.output[0][i - from], d.output[1][i - from] };
+        for (from..to) |i| p.hand(m, i, i - from);
         if (p.past) p.skip(in, notes, to) else p.pass(notes, to);
         return;
     }
@@ -531,7 +759,7 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
         p.pass(notes, to);
     }
     for (from..to) |i| {
-        out[i] = .{ d.output[0][p.fill], d.output[1][p.fill] };
+        p.hand(m, i, p.fill);
         p.gather(p.fill, in, i);
         p.fill += 1;
         if (p.fill < sig.block) continue;
@@ -541,8 +769,28 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
     }
 }
 fn gather(p: *Plugin, i: usize, in: *const Module.Inputs, frame: usize) void {
-    for ([_]*[2][sig.block]f32{ &p.desk.input, &p.desk.side }, [_]usize{ 0, side_jack }) |all, jack| {
-        for (all, @as([2]f32, in.sum(jack, frame))) |*to, v| to[i] = if (std.math.isFinite(v)) v else 0;
+    put(&p.desk.input, i, in.sum(0, frame));
+    put(&p.desk.side, i, in.sum(side_jack, frame));
+    for (p.desk.more_in[0..p.buses().in_count], first_more..) |*to, jack| put(to, i, in.sum(jack, frame));
+}
+fn put(to: *[2][sig.block]f32, i: usize, x: Pair) void {
+    for (to, @as([2]f32, x)) |*c, v| c[i] = if (std.math.isFinite(v)) v else 0;
+}
+/// One frame of what it has rendered goes to the jacks.
+fn hand(p: *const Plugin, m: *Module, frame: usize, i: usize) void {
+    const d = &p.desk;
+    m.out[0].audio.data[0][frame] = .{ d.output[0][i], d.output[1][i] };
+    for (d.more_out[0..p.buses().out_count], m.out[first_out..][0..p.buses().out_count]) |*from, *o| o.audio.data[0][frame] = .{ from[0][i], from[1][i] };
+}
+/// Tells where settings are, on the way from the last block to this one.
+fn inspect(p: *Plugin, m: *Module, from: usize, to: usize, frames: usize) void {
+    for (0..taps) |k| {
+        const i = p.tap(k);
+        const out = &m.out[first_tap + k].cv.data[0];
+        const now = if (i) |x| p.shareOf(x) else 0;
+        const step = (now - p.told_last[k]) / @as(f32, @floatFromInt(frames));
+        for (from..to) |n| out[n] = p.told_last[k] + step * @as(f32, @floatFromInt(n + 1));
+        if (to == frames) p.told_last[k] = now;
     }
 }
 /// Notes that come in go out again.
@@ -581,6 +829,10 @@ fn key(p: *Plugin, on: bool, pitch: usize, velocity: u7, offset: usize) void {
 /// those that are still down are struck again.
 fn wake(p: *Plugin) void {
     p.awake = true;
+    // Who knows how far it still thinks that it is pushed.
+    for (&p.swayed) |*x| if (x[1] != 0) {
+        x[1] = std.math.nan(f32);
+    };
     if (p.past) return;
     for (p.wheels, 0..) |v, i| if (v != 0) {
         _ = p.keys.turn(.{ .frame = 0, .lane = 0, .number = @intCast(i), .value = v });
@@ -608,6 +860,9 @@ fn pass(p: *Plugin, to: *sig.Notes, frames: usize) void {
     p.late = .empty;
     var it = waiting.iterator(.{});
     while (it.next()) |k| p.lift(to, @intCast(k), 0, frames);
+    for (all.moves()) |t| if (t.frame < frames) {
+        _ = to.turn(t);
+    };
     if (all.count == 0) return;
     // They should come in order, but who knows.
     std.sort.insertion(sig.Note, all.items[0..all.count], {}, struct {
@@ -641,6 +896,7 @@ fn lift(p: *Plugin, to: *sig.Notes, pitch: u7, frame: usize, frames: usize) void
 /// Sends knobs that were turned and cables that move.
 fn steer(p: *Plugin, m: *const Module, in: *const Module.Inputs, at: usize) void {
     const c = p.core.?;
+    while (p.asks.pop()) |x| c.set(x.index, x.value);
     for (0..knobs) |k| {
         const i = p.aim(k) orelse continue;
         const position = m.params[first_knob + k].load(.acquire);
@@ -648,11 +904,9 @@ fn steer(p: *Plugin, m: *const Module, in: *const Module.Inputs, at: usize) void
         const x = &p.parameters[i];
         const led = m.led(first_knob + k);
         const base = (led orelse @as(f32, @floatFromInt(position))) / full;
-        if (k < jacks and in.count[2 + k] > 0) {
+        if (in.count[cvJack(k)] > 0 and !x.sways) {
             p.driven[k].store(true, .release);
-            const cv = in.sum(2 + k, at)[0];
-            const f = base + (if (std.math.isFinite(cv)) cv else 0) * m.heard(2 + k) * 0.01;
-            c.set(i, x.at(std.math.clamp(f, 0, 1)));
+            c.set(i, x.at(std.math.clamp(base + p.pull(m, in, k, at), 0, 1)));
             p.sent[k].store(position, .release);
             continue;
         }
@@ -672,6 +926,28 @@ fn steer(p: *Plugin, m: *const Module, in: *const Module.Inputs, at: usize) void
         p.sent[k].store(position, .release);
         if (freed) p.driven[k].store(false, .release);
     }
+    // Some settings can be pushed away from where they stand. Then the knob stays free,
+    // for a hand or for the plug-in's own window.
+    for (0..knobs) |k| {
+        const aimed = p.aim(k);
+        const push = &p.swayed[k];
+        if (push[1] != 0 and push[0] != aimed) {
+            c.sway(push[0], 0);
+            push.* = .{ 0, 0 };
+        }
+        const i = aimed orelse continue;
+        const x = &p.parameters[i];
+        if (!x.sways or in.count[cvJack(k)] == 0 and push[1] == 0) continue;
+        const now = p.value(i);
+        const by = x.at(std.math.clamp(x.share(now) + p.pull(m, in, k, at), 0, 1)) - now;
+        if (by != push[1]) c.sway(i, by);
+        push.* = .{ i, by };
+    }
+}
+/// How far the jack of a knob moves it, as a share of its way.
+fn pull(_: *const Plugin, m: *const Module, in: *const Module.Inputs, k: usize, at: usize) f32 {
+    const cv = in.sum(cvJack(k), at)[0];
+    return (if (std.math.isFinite(cv)) cv else 0) * m.heard(amountAt(k)) * 0.01;
 }
 fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: usize) void {
     const d = &p.desk;
@@ -684,6 +960,7 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
         if (turn == .waits) p.yield();
         p.awake = false;
         for (out) |*c| @memset(c[0..frames], 0);
+        for (d.more_out[0..p.buses().out_count]) |*o| for (o) |*c| @memset(c[0..frames], 0);
         p.late = p.plays;
         return;
     }
@@ -708,6 +985,9 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
         inline else => |x| x.run(frames),
     };
     if (!done) for (out) |*c| @memset(c[0..frames], 0);
+    for (d.more_out[0..p.buses().out_count]) |*o| for (o) |*c| for (c[0..frames]) |*v| {
+        if (!done or !std.math.isFinite(v.*)) v.* = 0;
+    };
     d.changed.store(false, .monotonic);
     const dry = !p.alone();
     for (0..frames) |i| {

@@ -13,6 +13,8 @@ const Outlet = @import("outlet.zig");
 const Tempo = @import("tempo.zig");
 const Relay = @import("score.zig").Relay;
 const Harmony = @import("theory").Harmony;
+const Calm = @import("calm.zig");
+pub const Host = @import("host.zig");
 const Plan = Patch.Plan;
 const Engine = @This();
 const Atomic = std.atomic.Value;
@@ -105,6 +107,9 @@ inlet: ?*Inlet = null,
 outlet: Atomic(?*Outlet) = .init(null),
 /// The outbox was full, so what sounds outside is no longer known.
 lost: Atomic(bool) = .init(false),
+/// Another program that all of this plays inside of. It is set before playback begins,
+/// and only the audio thread looks into it.
+host: ?*Host = null,
 // Audio thread.
 plan: ?*Plan = null,
 running: bool = false,
@@ -147,10 +152,12 @@ pub fn publish(e: *Engine, patch: *const Patch) !void {
     e.lateness = patch.lateness();
     for (patch.modules.items) |m| {
         if (m.kind == .plugin) {
-            const side = for (patch.cables.items) |c| {
-                if (c.to == m.id and c.input == Module.Plugin.side_jack) break true;
-            } else false;
-            m.state.plugin.listen(side, !m.planned);
+            var cabled = Module.Plugin.Jacks{};
+            for (patch.cables.items) |c| {
+                if (c.to == m.id) cabled.in.set(c.input);
+                if (c.from == m.id) cabled.out.set(c.output);
+            }
+            m.state.plugin.listen(&cabled, !m.planned);
         }
         m.planned = true;
     }
@@ -221,6 +228,8 @@ pub fn speed(e: *const Engine) f64 {
 }
 
 pub fn render(e: *Engine, out: []sig.Pair) void {
+    const calm = Calm.hold();
+    defer calm.drop();
     e.play(out);
     e.preview.mix(@floatCast(e.rate), out);
     e.click.mix(@floatCast(e.rate), out);
@@ -234,7 +243,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
     defer if (outlet) |o| e.outlet.store(o, .release);
     const playing = e.transport.begin(e);
     const live = e.listen(out.len);
-    const open = if (e.inlet) |x| x.begin(e.time, out.len) else false;
+    const open = if (e.host) |h| h.loud(out.len) else if (e.inlet) |x| x.begin(e.time, out.len) else false;
     if (playing or live.len > 0 or open or outlet != null or e.turned()) e.quiet = 0;
     const rests = e.quiet > patience;
     if (rests) if (e.plan) |p| p.rest();
@@ -258,8 +267,9 @@ fn play(e: *Engine, out: []sig.Pair) void {
         const first = heard;
         while (heard < live.len and live[heard].frame < done + ctx.frames) : (heard += 1) live[heard].frame -= @intCast(done);
         ctx.live = live[first..heard];
-        ctx.input = if (e.inlet) |x| x.read(&e.input, ctx.frames) else null;
+        ctx.input = if (e.host) |h| h.read(&e.input, done, ctx.frames) else if (e.inlet) |x| x.read(&e.input, ctx.frames) else null;
         if (e.plan) |p| {
+            if (e.host) |h| h.turn(p, done + ctx.frames, ctx.frames, e.rate);
             p.run(&ctx, out[done..]);
             e.dim(out[done..][0..ctx.frames], leaves);
             e.share(p, done);
@@ -310,7 +320,7 @@ fn turned(e: *Engine) bool {
     var sum: u64 = 0;
     var poked = false;
     for (p.groups) |g| for (g.nodes) |n| {
-        poked = poked or n.module.poked.load(.monotonic) != 0;
+        poked = poked or n.module.poked.load(.monotonic) != 0 or n.module.state == .plugin and !n.module.state.plugin.asks.empty();
         for (n.module.params) |*v| sum = (sum ^ @as(u32, @bitCast(v.load(.monotonic)))) *% 0x100000001b3;
     };
     defer e.settings = sum;

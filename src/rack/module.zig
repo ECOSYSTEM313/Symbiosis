@@ -35,8 +35,7 @@ pub const Descriptor = struct { name: []const u8, what: []const u8 = "", words: 
 /// Jacks of a channel that lead to the returns, and the first of their knobs.
 pub const sends = 4;
 pub const first_send = 5;
-pub const max_in = 6;
-pub const max_out = Track.phase + 1;
+pub const max_in = Plugin.ins.len;
 
 fn cv(name: []const u8) Port {
     return .{ .name = name, .type = .cv };
@@ -390,7 +389,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
     .protein_effect = .{ .name = "Protein effect", .what = "Build it yourself", .words = "protein code patch custom edit script", .in = &.{ audio("In"), audio("Side"), cv("Mod") }, .out = &.{audio("Out")}, .params = &protein_params },
     .protein_control = .{ .name = "Protein modulator", .what = "Build it yourself", .words = "protein code patch custom lfo envelope edit script", .in = &.{ cv("Gate"), cv("Pitch"), audio("In"), cv("Mod") }, .out = &.{cv("Out")}, .params = &protein_params },
     .starling = Starling.about,
-    .plugin = .{ .name = "Plugin", .in = &.{ audio("In"), notes("Notes"), cv("CV 1"), cv("CV 2"), audio("Side") }, .out = &.{ audio("Out"), notes("Notes") }, .params = &Plugin.params },
+    .plugin = .{ .name = "Plugin", .in = &Plugin.ins, .out = &Plugin.outs, .params = &Plugin.params },
     .drums = .{ .name = "Menagerie", .what = "16 drum pads", .words = "drum rack kit machine", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
 });
 const drum_table = blk: {
@@ -778,9 +777,10 @@ wiring: u64 = 0,
 planned: bool = false,
 /// Fixed from the beginning: it plays for a file and not for loudspeakers.
 offline: bool = false,
-out: [max_out]Signal,
+/// One for each jack.
+out: []Signal,
 /// The last frame of the block before, for cables that run backwards.
-tail: [max_out][sig.voices]Pair = @splat(@splat(both(0))),
+tail: [][sig.voices]Pair,
 /// Main thread: the drum rack that this stands in, or 0, and on which pad.
 parent: u32 = 0,
 pad: u8 = 0,
@@ -812,8 +812,13 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
     const smooth = try alloc.alloc(f32, d.params.len);
     errdefer alloc.free(smooth);
     @memset(smooth, std.math.nan(f32));
-    m.* = .{ .alloc = alloc, .id = id, .kind = kind, .about = d, .rate = rate, .params = params, .rides = rides, .smooth = smooth, .out = undefined, .state = undefined };
-    for (&m.out, 0..) |*o, i| o.* = .silent(if (i < d.out.len) d.out[i].type else .cv);
+    const out = try alloc.alloc(Signal, d.out.len);
+    errdefer alloc.free(out);
+    for (out, d.out) |*o, port| o.* = .silent(port.type);
+    const tail = try alloc.alloc([sig.voices]Pair, d.out.len);
+    errdefer alloc.free(tail);
+    @memset(tail, @splat(both(0)));
+    m.* = .{ .alloc = alloc, .id = id, .kind = kind, .about = d, .rate = rate, .params = params, .rides = rides, .smooth = smooth, .out = out, .tail = tail, .state = undefined };
     m.state = switch (kind) {
         .track => .{ .track = try make(alloc, Track) },
         .tape => blk: {
@@ -969,6 +974,8 @@ pub fn release(m: *Module) void {
     m.alloc.free(m.params);
     m.alloc.free(m.rides);
     m.alloc.free(m.smooth);
+    m.alloc.free(m.out);
+    m.alloc.free(m.tail);
     m.alloc.destroy(m);
 }
 /// Main thread.
@@ -1015,9 +1022,25 @@ pub fn heard(m: *const Module, i: usize) f32 {
 pub fn nearest(m: *const Module, i: usize) i32 {
     return if (m.led(i)) |v| @intFromFloat(@round(v)) else m.get(i);
 }
+/// Main thread: whether a setting has no place on the panel, at least not now.
+pub fn hides(m: *const Module, i: usize) bool {
+    return m.about.params[i].hidden or m.state == .plugin and !m.state.plugin.shows(i);
+}
+/// The same for a jack, and what it is called.
+pub fn shows(m: *const Module, output: bool, jack: usize) bool {
+    return m.state != .plugin or m.state.plugin.shown_jacks.has(output, jack);
+}
+pub fn jackName(m: *const Module, output: bool, jack: usize) []const u8 {
+    if (m.state == .plugin) return m.state.plugin.jackName(output, jack);
+    return (if (output) m.about.out else m.about.in)[jack].name;
+}
 /// Whether a clip may move a setting. It cannot if the rack has to make room for
 /// it first, or if others follow from it.
 pub fn moves(m: *const Module, i: usize) bool {
+    return m.movable(i) and !m.hides(i);
+}
+/// The same for any thread, whether it is on the panel right now or not.
+pub fn movable(m: *const Module, i: usize) bool {
     if (i >= m.params.len) return false;
     const p = &m.about.params[i];
     // SOLO belongs to all tracks together.
@@ -1103,16 +1126,16 @@ pub fn follow(m: *Module, frames: usize) bool {
 /// loop is asked for one frame at a time, any other for the whole block.
 pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     // Every jack, not only the first one, has all the voices.
-    if (poly(m.kind)) for (m.out[0..m.about.out.len]) |*jack| switch (jack.*) {
+    if (poly(m.kind)) for (m.out) |*jack| switch (jack.*) {
         .notes => {},
         inline else => |*o| o.voices = in.voices,
     };
     switch (m.state) {
         .track => |t| if (from == 0) {
             if (in.rewired) t.unplug();
-            t.process(&m.out, ctx);
+            t.process(m.out, ctx);
         },
-        .tape => |t| t.process(in, m.pick(Tape.Monitor, 0), &m.out, ctx, from, to),
+        .tape => |t| t.process(in, m.pick(Tape.Monitor, 0), m.out, ctx, from, to),
         .voices => |*v| if (from == 0) {
             if (in.rewired) v.clear();
             const glide = m.heard(1) / 1000;
@@ -1129,7 +1152,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 .each = @intCast(m.nearest(4)),
                 .detune = m.heard(5) / 1200,
                 .even = even,
-            }, in.notes[0..in.note_count], &m.out, ctx.frames);
+            }, in.notes[0..in.note_count], m.out, ctx.frames);
         },
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .chameleon => m.oscillate(in, ctx, from, to),
         .z1_filter => m.z1Filter(in, ctx, from, to),
@@ -1160,6 +1183,9 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         },
         .input => |*g| {
             const goal = @exp2(m.heard(0) / 6.0206);
+            if (ctx.input) |*x| if (x.bare) for (ways, m.out[0..ways.len]) |way, *o| {
+                o.audio.voices = @intFromBool(way[0] < @max(1, x.count));
+            };
             for (from..to) |i| {
                 const gain = both(g.next(goal, m.rate));
                 for (ways, m.out[0..ways.len]) |way, *o| o.audio.data[0][i] = if (ctx.input) |*x| channelsOf(x, way, i) * gain else both(0);
@@ -1635,7 +1661,7 @@ fn filter(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, t
 /// Audio thread, after the whole block.
 pub fn finish(m: *Module, frames: usize) void {
     var peak: f32 = 0;
-    for (&m.tail, &m.out) |*t, *o| for (0..o.count()) |v| {
+    for (m.tail, m.out) |*t, *o| for (0..o.count()) |v| {
         t[v] = o.at(v, frames - 1);
     };
     switch (m.out[0]) {

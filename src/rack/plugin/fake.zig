@@ -12,8 +12,17 @@ const vst = @import("vst3_abi.zig");
 const Atomic = std.atomic.Value;
 
 /// An effect with a side input, an instrument, something that only takes and
-/// gives notes, and an effect with one channel everywhere.
-pub const Kind = enum { effect, instrument, player, small };
+/// gives notes, an effect with one channel everywhere, and one with many ways in and
+/// out. What leaves that at another output than the first is what enters at the first
+/// input, a tenth as loud, two tenths and so on, and what enters at the input after
+/// the side.
+pub const Kind = enum { effect, instrument, player, small, wide };
+/// Their channels, and what the ones after the first and the side are called. A unit
+/// has no more than two channels anywhere.
+pub const wide_ins = [_]u8{ 2, 2, 2, 1 };
+pub const wide_outs = [_]u8{ 2, 2, 1, 4 };
+const in_names = [_][:0]const u8{ "", "", "Third", "Fourth" };
+const out_names = [_][:0]const u8{ "", "Drums", "Bass", "Room" };
 pub const Stage = enum { none, made, active, running, gone };
 pub const Note = struct { at: u64, on: bool, pitch: u8, velocity: f32 = 0 };
 /// What a wheel said, from 0 to 1, or from -1 for the bend.
@@ -34,6 +43,18 @@ pub const Body = struct {
     look: u8 = 0,
     /// The side input is switched on.
     side: bool = false,
+    /// The same for all of them, one bit each.
+    on_in: u8 = 0,
+    on_out: u8 = 0,
+    /// How far a cable pushes GAIN, and how often it said so.
+    sway: f32 = 0,
+    sways: usize = 0,
+    /// The loudest that has come in during the last block. It has a setting that shows it.
+    meter: f32 = 0,
+    /// Wheels that it moves by itself in the next block.
+    own_wheels: []const Wheel = &.{},
+    /// What a unit keeps until somebody asks for its other outputs.
+    more: [3][2][sig.block]f32 = undefined,
     /// It was told that it plays for a file.
     patient: bool = false,
     rate: f64 = 0,
@@ -162,12 +183,12 @@ pub const Body = struct {
             else => b.wrong("strange MIDI"),
         }
     }
-    const Sound = struct { in: []const [*]const f32 = &.{}, side: []const [*]const f32 = &.{}, out: []const [*]f32 = &.{}, other: []const [*]f32 = &.{} };
+    const Sound = struct { in: []const [*]const f32 = &.{}, side: []const [*]const f32 = &.{}, out: []const [*]f32 = &.{}, other: []const [*]f32 = &.{}, more_in: []const []const [*]const f32 = &.{}, more_out: []const []const [*]f32 = &.{} };
     fn end(b: *Body, n: usize, s: Sound) void {
         for ([_][]const [*]const f32{ s.in, s.side }) |list| for (list) |x| for (x[0..n]) |v| b.want(std.math.isFinite(v), "a strange sound");
         for (s.out, 0..) |out, c| for (0..n) |i| {
             var y: f32 = 0;
-            if (s.in.len > 0) y += s.in[c][i] * b.gain;
+            if (s.in.len > 0) y += s.in[c][i] * (b.gain + b.sway);
             if (b.side and s.side.len > 0) y += s.side[c][i] * 10;
             out[i] = y;
         };
@@ -186,6 +207,16 @@ pub const Body = struct {
         };
         // Nobody listens here, but there has to be room for it.
         for (s.other) |out| @memset(out[0..n], 9);
+        b.meter = 0;
+        for (s.in) |x| for (x[0..n]) |v| {
+            b.meter = @min(1, @max(b.meter, @abs(v)));
+        };
+        for (s.more_out, 0..) |list, z| for (list, 0..) |out, c| for (0..n) |i| {
+            var y = s.in[c % 2][i] * 0.1 * @as(f32, @floatFromInt(z + 1));
+            if (z < s.more_in.len and s.more_in[z].len > 0) y += s.more_in[z][@min(c, s.more_in[z].len - 1)][i];
+            // So that the third channel is no copy of the first.
+            out[i] = if (c < 2) y else -y;
+        };
         b.frames += n;
         b.blocks += 1;
         b.busy.store(false, .release);
@@ -223,6 +254,7 @@ fn names(kind: Kind) [:0]const u8 {
         .instrument => "Fake instrument",
         .player => "Fake player",
         .small => "Fake small",
+        .wide => "Fake wide",
     };
 }
 
@@ -245,7 +277,7 @@ fn install() !void {
 }
 /// Which formats have this kind.
 pub fn exists(format: Plugin.Format, kind: Kind) bool {
-    return kind != .player or format == .clap;
+    return kind != .player or format != .vst3;
 }
 pub fn entry(format: Plugin.Format, kind: Kind) Plugin.Entry {
     return .{
@@ -255,7 +287,7 @@ pub fn entry(format: Plugin.Format, kind: Kind) Plugin.Entry {
             .vst3 => .{ .vst3 = Vst.idOf(kind) },
         },
         .sort = switch (kind) {
-            .effect, .small => .effect,
+            .effect, .small, .wide => .effect,
             .instrument => .instrument,
             .player => .player,
         },
@@ -269,6 +301,16 @@ pub fn entry(format: Plugin.Format, kind: Kind) Plugin.Entry {
     };
 }
 
+/// As a message of MIDI.
+fn bytesOf(w: *const Wheel) [3]u8 {
+    const v: u8 = @intFromFloat(@round(@abs(w.value) * 127));
+    if (w.pitch) |p| return .{ 0xa0, p, v };
+    if (w.number == 128) return .{ 0xd0, v, 0 };
+    if (w.number != 129) return .{ 0xb0, w.number, v };
+    const wide: u16 = @intFromFloat(@round(8192 + w.value * 8191));
+    return .{ 0xe0, @intCast(wide & 127), @intCast(wide >> 7) };
+}
+
 const Clap = struct {
     plugin: clap.Plugin,
     host: *const clap.Host,
@@ -280,7 +322,7 @@ const Clap = struct {
 
     var objects: [64]Clap = undefined;
     var made: usize = 0;
-    const ids = [_][*:0]const u8{ "fake.effect", "fake.instrument", "fake.player", "fake.small" };
+    const ids = [_][*:0]const u8{ "fake.effect", "fake.instrument", "fake.player", "fake.small", "fake.wide" };
     const factory = clap.Factory{ .count = &count, .descriptor = &descriptor, .create = &create };
     const descriptors = blk: {
         const features = [_][*]const ?clap.String{
@@ -288,6 +330,7 @@ const Clap = struct {
             &[_:null]?clap.String{ "instrument", "note-effect" },
             &[_:null]?clap.String{ "note-effect", "stereo" },
             &[_:null]?clap.String{"audio-effect"},
+            &[_:null]?clap.String{ "audio-effect", "mixing" },
         };
         var d: [ids.len]clap.Descriptor = undefined;
         for (&d, ids, features, std.enums.values(Kind)) |*x, id, f, kind| x.* = .{ .id = id, .name = names(kind), .vendor = "Nobody", .version = "1", .description = "", .features = f };
@@ -417,6 +460,13 @@ const Clap = struct {
                     b.want(h.size == @sizeOf(clap.ParamValue) and v.id == 10 and v.cookie == @as(?*anyopaque, @ptrCast(&b.gain)) or v.id == 11 and v.cookie == null, "a strange setting");
                     b.turn(v.id == 10, v.value);
                 },
+                6 => {
+                    const v: *const clap.ParamValue = @alignCast(@fieldParentPtr("header", h));
+                    b.want(b.kind == .wide and h.size == @sizeOf(clap.ParamValue) and v.id == 10 and v.cookie == @as(?*anyopaque, @ptrCast(&b.gain)), "it cannot be pushed");
+                    b.want(b.gain + v.value > -0.0001 and b.gain + v.value < 2.0001, "pushed beyond its end");
+                    b.sway = @floatCast(v.value);
+                    b.sways += 1;
+                },
                 0, 1 => {
                     const k: *const clap.Note = @alignCast(@fieldParentPtr("header", h));
                     b.want(b.kind != .small and k.port == 0, "a note for somebody who only knows MIDI");
@@ -450,6 +500,12 @@ const Clap = struct {
             }
         }
         for (b.plays) |k| c.play(x, @intCast(k.at), k.on, k.pitch, k.velocity);
+        for (b.own_wheels) |w| if (w.pitch) |pitch| {
+            _ = x.out_events.push(x.out_events, &(Host.Expression{ .header = .{ .size = @sizeOf(Host.Expression), .kind = 4, .time = @intCast(w.at) }, .what = 6, .key = pitch, .value = w.value }).header);
+        } else {
+            _ = x.out_events.push(x.out_events, &(clap.Midi{ .header = .{ .size = @sizeOf(clap.Midi), .kind = 10, .time = @intCast(w.at) }, .data = bytesOf(&w) }).header);
+        };
+        b.own_wheels = &.{};
         b.plays = &.{};
         if (b.own) |v| {
             b.gain = v;
@@ -470,8 +526,11 @@ const Clap = struct {
             .in = if (in.len > 0) @ptrCast(channels(in, k)) else &.{},
             .side = if (in.len > 1) @ptrCast(channels(in, 1 - k)) else &.{},
             .out = if (out.len > 0) channels(out, k) else &.{},
-            .other = if (out.len > 1) channels(out, 1 - k) else &.{},
+            .other = if (b.kind == .effect) channels(out, 1 - k) else &.{},
+            .more_in = if (b.kind == .wide) &.{ @ptrCast(channels(in, 2)), @ptrCast(channels(in, 3)) } else &.{},
+            .more_out = if (b.kind == .wide) &.{ channels(out, 1), channels(out, 2), channels(out, 3) } else &.{},
         });
+        if (b.kind == .wide) _ = x.out_events.push(x.out_events, &(clap.ParamValue{ .id = 13, .value = b.meter * 3 }).header);
         return 1;
     }
     fn play(c: *Clap, x: *const clap.Process, at: u32, on: bool, pitch: i16, velocity: f64) void {
@@ -481,6 +540,7 @@ const Clap = struct {
         return switch (kind) {
             .effect => 2,
             .small => if (input) 2 else 1,
+            .wide => 4,
             .instrument => if (input) 0 else 1,
             .player => 0,
         };
@@ -520,10 +580,16 @@ const Clap = struct {
         const main_one = i == @intFromBool(kind == .effect);
         if (i >= Clap.ports(kind, input)) return false;
         out.* = .{ .id = i, .flags = @intFromBool(main_one and kind == .effect), .channels = if (kind == .small or !input and !main_one) 1 else 2 };
+        if (kind == .wide) {
+            out.flags = @intFromBool(i == 0);
+            out.channels = (if (input) &wide_ins else &wide_outs)[i];
+            const name = (if (input) &in_names else &out_names)[i];
+            @memcpy(out.name[0..name.len], name);
+        }
         return true;
     }
     fn noteCount(p: *const clap.Plugin, input: bool) callconv(.c) u32 {
-        return @intFromBool(of(p).body.kind != .effect and (input or of(p).body.kind != .small));
+        return @intFromBool(of(p).body.kind != .effect and of(p).body.kind != .wide and (input or of(p).body.kind != .small));
     }
     fn noteInfo(p: *const clap.Plugin, _: u32, _: bool, out: *clap.PortInfo) callconv(.c) bool {
         const dialects: u32 = switch (of(p).body.kind) {
@@ -540,7 +606,7 @@ const Clap = struct {
     fn paramInfo(p: *const clap.Plugin, i: u32, out: *clap.ParamInfo) callconv(.c) bool {
         const b = of(p).body;
         const automatic = 1 << 5;
-        const flags = [_]u32{ automatic | 1 << 2, automatic, 1 << 3 | automatic, automatic | 1, 0 };
+        const flags = [_]u32{ automatic | 1 << 2, automatic | @as(u32, if (b.kind == .wide) 1 << 10 else 0), 1 << 3 | automatic, automatic | 1, 0 };
         const ids_ = [_]u32{ 12, 10, 13, 11, 14 };
         out.* = .{ .id = ids_[i], .flags = flags[i], .cookie = if (i == 1) &b.gain else null, .max = if (i == 1) 2 else 3, .default = 0 };
         const name = ([_][]const u8{ "Hidden", "Gain", "Meter", "Mode", "Fixed" })[i];
@@ -549,7 +615,7 @@ const Clap = struct {
     }
     fn paramValue(p: *const clap.Plugin, id: u32, out: *f64) callconv(.c) bool {
         const b = of(p).body;
-        out.* = if (id == 10) b.gain else if (id == 11) b.mode else return false;
+        out.* = if (id == 10) b.gain else if (id == 11) b.mode else if (id == 13) b.meter * 3 else return false;
         return true;
     }
     fn paramText(_: *const clap.Plugin, id: u32, v: f64, out: [*]u8, room: u32) callconv(.c) bool {
@@ -668,6 +734,7 @@ const Vst = struct {
         .{ .kind = .effect, .name = names(.effect), .categories = "Fx|Dynamics" },
         .{ .kind = .instrument, .name = names(.instrument), .categories = "Instrument|Synth" },
         .{ .kind = .small, .name = names(.small), .categories = "Fx" },
+        .{ .kind = .wide, .name = names(.wide), .categories = "Fx|Mixing" },
     };
     fn cid(i: usize) vst.Id {
         var id: vst.Id = "A fake plug-in 0".*;
@@ -848,6 +915,7 @@ const Vst = struct {
             .small => if (i == 0 or i == 1 and input) 1 else null,
             .instrument => if (i == 0 and !input) 2 else null,
             .player => null,
+            .wide => if (input) (if (i < wide_ins.len) wide_ins[i] else null) else if (i < wide_outs.len) wide_outs[i] else null,
         };
     }
     fn busCount(o: *Object, media: i32, direction: i32) callconv(.c) i32 {
@@ -861,6 +929,9 @@ const Vst = struct {
         const kind = Face("component").of(o).body.?.kind;
         const n = if (media == 1) 16 else channels(kind, direction == 0, @intCast(i)) orelse return vst.invalid;
         out.* = .{ .media = media, .direction = direction, .channels = n, .kind = @intFromBool(i > 0), .flags = @intFromBool(i == 0) };
+        if (kind == .wide and media == 0) for ((if (direction == 0) &in_names else &out_names)[@intCast(i)], 0..) |ch, k| {
+            out.name[k] = ch;
+        };
         return vst.ok;
     }
     fn routing(_: *Object, _: *anyopaque, _: *anyopaque) callconv(.c) Result {
@@ -871,6 +942,11 @@ const Vst = struct {
         b.want(b.stage == .made, "busses changed while it was active");
         b.want(media == 1 or channels(b.kind, direction == 0, @intCast(i)) != null, "a strange bus");
         if (media == 0 and direction == 0 and i == 1) b.side = on != 0;
+        if (media == 0) {
+            const list = if (direction == 0) &b.on_in else &b.on_out;
+            const bit = @as(u8, 1) << @intCast(i);
+            list.* = if (on != 0) list.* | bit else list.* & ~bit;
+        }
         return vst.ok;
     }
     fn activate(o: *Object, on: u8) callconv(.c) Result {
@@ -925,7 +1001,7 @@ const Vst = struct {
     };
     fn speakers(kind: Kind, input: bool, i: usize) ?u64 {
         const n = channels(kind, input, i) orelse return null;
-        return if (n == 1) 1 << 19 else 3;
+        return if (n == 1) 1 << 19 else if (n == 4) 0x33 else 3;
     }
     fn arrange(o: *Object, in: [*]const u64, ins: i32, out: [*]const u64, outs: i32) callconv(.c) Result {
         const b = Face("processor").of(o).body.?;
@@ -1008,6 +1084,16 @@ const Vst = struct {
             if (!b.mute and b.kind == .instrument) v.play(x, e.offset, on, pitch + 12, if (on) e.data.on.velocity else 0);
         }
         for (b.plays) |k| v.play(x, @intCast(k.at), k.on, k.pitch, k.velocity);
+        for (b.own_wheels) |w| {
+            const m = bytesOf(&w);
+            const e = vst.Event{ .offset = @intCast(w.at), .kind = if (w.pitch == null) vst.Event.control else 3, .data = if (w.pitch) |pitch| .{ .pressure = .{ .channel = 0, .pitch = pitch, .value = @floatCast(w.value), .id = -1 } } else .{ .control = switch (m[0]) {
+                0xe0 => .{ .number = 129, .value = @intCast(m[1]), .value2 = @intCast(m[2]) },
+                0xd0 => .{ .number = 128, .value = @intCast(m[1]) },
+                else => .{ .number = m[1], .value = @intCast(m[2]) },
+            } } };
+            _ = x.events.?.call(5, fn (*Object, *const vst.Event) callconv(.c) Result)(x.events.?, &e);
+        }
+        b.own_wheels = &.{};
         b.plays = &.{};
         if (b.own) |to| {
             b.gain = to;
@@ -1024,8 +1110,16 @@ const Vst = struct {
             .in = if (in.len > 0) sounds(&in[0]) else &.{},
             .side = if (in.len > 1) sounds(&in[1]) else &.{},
             .out = if (out.len > 0) sounds(&out[0]) else &.{},
-            .other = if (out.len > 1) sounds(&out[1]) else &.{},
+            .other = if (b.kind == .effect) sounds(&out[1]) else &.{},
+            .more_in = if (b.kind == .wide) &.{ sounds(&in[2]), sounds(&in[3]) } else &.{},
+            .more_out = if (b.kind == .wide) &.{ sounds(&out[1]), sounds(&out[2]), sounds(&out[3]) } else &.{},
         });
+        if (b.kind == .wide) {
+            var i: i32 = -1;
+            const list = x.output_changes.?;
+            const q = list.call(5, fn (*Object, *const u32, *i32) callconv(.c) ?*Object)(list, &103, &i).?;
+            _ = q.call(6, fn (*Object, i32, f64, *i32) callconv(.c) Result)(q, 0, b.meter, &i);
+        }
         return vst.ok;
     }
     fn sounds(a: *const vst.Audio) []const [*]f32 {
@@ -1084,7 +1178,7 @@ const Vst = struct {
     }
     fn setParam(o: *Object, id: u32, to: f64) callconv(.c) Result {
         const v = Face("controller").of(o);
-        if (id == 100) v.gain = to else if (id == 101) v.mode = to else if (id == 102) v.bend = to else v.body.?.wrong("a strange setting");
+        if (id == 100) v.gain = to else if (id == 101) v.mode = to else if (id == 102) v.bend = to else if (id != 103) v.body.?.wrong("a strange setting");
         return vst.ok;
     }
     fn setHandler(o: *Object, h: ?*Object) callconv(.c) Result {
@@ -1224,19 +1318,23 @@ extern fn CFStringCreateWithCString(alloc: ?Ref, s: [*:0]const u8, encoding: u32
 const Description = extern struct { type: u32, subtype: u32, maker: u32, flags: u32 = 0, mask: u32 = 0 };
 extern fn AudioComponentRegister(d: *const Description, name: Ref, version: u32, make: *const fn (*const Description) callconv(.c) ?*Unit) ?Ref;
 /// An Audio Unit, which only exists in this process. It has no state, because
-/// units from Apple show that already, and plays no notes.
+/// units from Apple show that already, and only the player gives notes.
 const Unit = extern struct {
     open_: *const fn (*Unit, Ref) callconv(.c) i32 = &opened,
     close_: *const fn (*Unit) callconv(.c) i32 = &closed,
     lookup: *const fn (i16) callconv(.c) ?*const anyopaque = &method,
     reserved: ?Ref = null,
     body: *Body,
-    feeds: [2]Feed = @splat(.{}),
+    feeds: [4]Feed = @splat(.{}),
     host: Calls = .{},
+    speaker: Speaker = .{},
 
     const Buffer = extern struct { channels: u32 = 1, bytes: u32, data: ?[*]f32 };
     const Buffers = extern struct { count: u32, list: [2]Buffer };
     const Feed = extern struct { run: ?*const fn (?Ref, *u32, *const anyopaque, u32, u32, *Buffers) callconv(.c) i32 = null, context: ?Ref = null };
+    const Speaker = extern struct { run: ?*const fn (?Ref, *const anyopaque, u32, *const Packets) callconv(.c) i32 = null, context: ?Ref = null };
+    /// Two of them: a time, a length and the bytes, on places that four divides.
+    const Packets = extern struct { count: u32, bytes: [128]u8 align(4) };
     const Info = extern struct { name: [52]u8 = @splat(0), unit_name: ?Ref = null, clump: u32 = 0, cf_name: ?Ref = null, unit: u32, min: f32 = 0, max: f32, initial: f32 = 0, flags: u32 };
     const Said = extern struct { id: u32, value: *const f32, text: ?Ref };
     const Calls = extern struct {
@@ -1249,11 +1347,13 @@ const Unit = extern struct {
     var objects: [64]Unit = undefined;
     var made: usize = 0;
     const maker = Plugin.Unit.code("Nobo");
-    const kinds = [_]Kind{ .effect, .instrument, .small };
+    const kinds = [_]Kind{ .effect, .instrument, .small, .wide, .player };
     const descriptions = [_]Description{
         .{ .type = Plugin.Unit.code("aufx"), .subtype = Plugin.Unit.code("Fefx"), .maker = maker },
         .{ .type = Plugin.Unit.code("aumu"), .subtype = Plugin.Unit.code("Fins"), .maker = maker },
         .{ .type = Plugin.Unit.code("aumf"), .subtype = Plugin.Unit.code("Fsml"), .maker = maker },
+        .{ .type = Plugin.Unit.code("aufx"), .subtype = Plugin.Unit.code("Fwid"), .maker = maker },
+        .{ .type = Plugin.Unit.code("aumi"), .subtype = Plugin.Unit.code("Fply"), .maker = maker },
     };
     fn idOf(kind: Kind) Plugin.Unit.Id {
         for (kinds, descriptions) |k, d| if (k == kind) return .{ .type = d.type, .subtype = d.subtype, .maker = d.maker };
@@ -1339,13 +1439,17 @@ const Unit = extern struct {
                 @memcpy(info.name[0..name.len], name);
             },
             11 => {
-                const n: u32 = if (scope == 1) (if (u.body.kind == .instrument) 0 else 2) else 1;
+                const n: u32 = if (u.body.kind == .wide) 4 else if (scope == 1) (if (u.body.kind == .instrument) 0 else 2) else 1;
                 @as(*u32, @ptrCast(@alignCast(out))).* = n;
             },
             12 => {
                 // Some do not even know the question.
                 if (scope != 0 or element != 0 or u.body.late == 0) return -10879;
                 @as(*f64, @ptrCast(@alignCast(out))).* = @as(f64, @floatFromInt(u.body.late)) / u.body.rate;
+            },
+            30 => {
+                if (u.body.kind != .wide or scope == 0) return -10879;
+                @as(*?Ref, @ptrCast(@alignCast(out))).* = CFStringCreateWithCString(null, (if (scope == 1) &in_names else &out_names)[element], 0x08000100);
             },
             33 => {
                 const said: *Said = @ptrCast(@alignCast(out));
@@ -1365,14 +1469,18 @@ const Unit = extern struct {
                 b.want(b.stage == .made, "arranged while it was active");
                 const n = @as([*]const u32, @ptrCast(@alignCast(data)))[7];
                 b.rate = @as(*const f64, @ptrCast(@alignCast(data))).*;
-                if (n != @as(u32, if (b.kind == .small) 1 else 2)) return -10868;
+                // One that only gives notes has no sound.
+                if (b.kind == .player or n != @as(u32, if (b.kind == .small or b.kind == .wide and (scope == 1 and element == 3 or scope == 2 and element == 2)) 1 else 2)) return -10868;
             },
             14 => b.want(@as(*const u32, @ptrCast(@alignCast(data))).* >= sig.block, "strange block lengths"),
             23 => {
-                b.want(b.stage == .made and scope == 1 and element < 2, "a strange input");
+                b.want(b.stage == .made and scope == 1 and element < u.feeds.len, "a strange input");
                 u.feeds[element] = @as(*const Feed, @ptrCast(@alignCast(data))).*;
                 if (element == 1) b.side = u.feeds[1].run != null;
+                b.on_in = 0;
+                for (u.feeds, 0..) |f, i| b.on_in |= @as(u8, @intFromBool(f.run != null)) << @intCast(i);
             },
+            48 => u.speaker = @as(*const Speaker, @ptrCast(@alignCast(data))).*,
             27 => u.host = @as(*const Calls, @ptrCast(@alignCast(data))).*,
             37 => {
                 b.want(b.stage == .made and scope == 0, "a strange way to render");
@@ -1383,7 +1491,7 @@ const Unit = extern struct {
         return 0;
     }
     fn getParameter(u: *Unit, id: u32, _: u32, _: u32, out: *f32) callconv(.c) i32 {
-        out.* = if (id == 201) u.body.gain else if (id == 202) u.body.mode else return -10878;
+        out.* = if (id == 201) u.body.gain else if (id == 202) u.body.mode else if (id == 203) u.body.meter else return -10878;
         return 0;
     }
     fn setParameter(u: *Unit, id: u32, _: u32, _: u32, v: f32, _: u32) callconv(.c) i32 {
@@ -1405,9 +1513,25 @@ const Unit = extern struct {
         b.note(sig.block, offset, status == 0x90, @intCast(a), @as(f64, @floatFromInt(v)) / 127);
         return 0;
     }
+    fn speak(u: *Unit, stamp: *const anyopaque, at: u64, m: [3]u8) void {
+        var list = Packets{ .count = 1, .bytes = undefined };
+        std.mem.writeInt(u64, list.bytes[0..8], at, .native);
+        std.mem.writeInt(u16, list.bytes[8..10], if (m[0] & 0xf0 == 0xd0) 2 else 3, .native);
+        list.bytes[10..13].* = m;
+        _ = u.speaker.run.?(u.speaker.context, stamp, 0, &list);
+    }
     fn render(u: *Unit, _: *u32, stamp: *const anyopaque, bus: u32, frames: u32, out: *Buffers) callconv(.c) i32 {
         const b = u.body;
         const n: usize = frames;
+        if (bus > 0) {
+            // It made all of them along with the first one.
+            b.want(b.kind == .wide and bus < 4 and out.count == @as(u32, if (bus == 2) 1 else 2), "a strange output");
+            b.want(@as(*const f64, @ptrCast(@alignCast(stamp))).* == @as(f64, @floatFromInt(b.frames - n)), "another time than the first output");
+            for (out.list[0..out.count], b.more[bus - 1][0..out.count]) |*to, *from| @memcpy(to.data.?[0..n], from[0..n]);
+            b.on_out |= @as(u8, 1) << @intCast(bus);
+            return 0;
+        }
+        b.on_out = 1;
         // Its notes came before the block, so they are in order already.
         const last = b.last;
         b.begin(n);
@@ -1423,12 +1547,12 @@ const Unit = extern struct {
         b.want(bar <= beat and beat - bar < 4, "a strange bar");
         b.song(playing != 0, beat, tempo);
         const mono = b.kind == .small;
-        b.want(out.count == @as(u32, if (mono) 1 else 2), "strange buffers");
-        var room: [2][2][sig.block]f32 = undefined;
-        var got: [2][2][*]const f32 = undefined;
+        b.want(out.count == @as(u32, if (b.kind == .player) 0 else if (mono) 1 else 2), "strange buffers");
+        var room: [4][2][sig.block]f32 = undefined;
+        var got: [4][2][*]const f32 = undefined;
         for (&u.feeds, 0..) |*f, i| if (f.run) |ask_| {
             var flags: u32 = 0;
-            var list = Buffers{ .count = out.count, .list = .{ .{ .bytes = frames * 4, .data = &room[i][0] }, .{ .bytes = frames * 4, .data = &room[i][1] } } };
+            var list = Buffers{ .count = if (i == 3) 1 else out.count, .list = .{ .{ .bytes = frames * 4, .data = &room[i][0] }, .{ .bytes = frames * 4, .data = &room[i][1] } } };
             b.want(ask_(f.context, &flags, stamp, @intCast(i), frames, &list) == 0, "no input");
             for (&got[i], list.list) |*x, y| x.* = y.data.?;
         };
@@ -1439,7 +1563,28 @@ const Unit = extern struct {
             .in = if (u.feeds[0].run != null) got[0][0..chans] else &.{},
             .side = if (u.feeds[1].run != null) got[1][0..chans] else &.{},
             .out = to[0..chans],
+            .more_in = &.{ if (u.feeds[2].run != null) &got[2] else &.{}, if (u.feeds[3].run != null) got[3][0..1] else &.{} },
+            .more_out = if (b.kind == .wide) &.{ &.{ &b.more[0][0], &b.more[0][1] }, &.{&b.more[1][0]}, &.{ &b.more[2][0], &b.more[2][1] } } else &.{},
         });
+        if (b.kind == .player and !b.mute) for (b.heard[0..b.count]) |x| {
+            if (x.at + n < b.frames) continue;
+            u.speak(stamp, x.at + n - b.frames, .{ if (x.on) 0x90 else 0x80, x.pitch + 12, @intFromFloat(@round(x.velocity * 127)) });
+        };
+        if (b.kind == .player) for (b.wheels[0..b.turns]) |*w| if (w.at + n >= b.frames) u.speak(stamp, w.at + n - b.frames, bytesOf(w));
+        if (b.own_wheels.len > 0) {
+            var list = Packets{ .count = @intCast(b.own_wheels.len), .bytes = undefined };
+            var at: usize = 0;
+            for (b.own_wheels) |w| {
+                const m = bytesOf(&w);
+                const long: u16 = if (m[0] & 0xf0 == 0xd0) 2 else 3;
+                std.mem.writeInt(u64, list.bytes[at..][0..8], w.at, .native);
+                std.mem.writeInt(u16, list.bytes[at + 8 ..][0..2], long, .native);
+                list.bytes[at + 10 ..][0..3].* = m;
+                at = std.mem.alignForward(usize, at + 10 + long, if (@import("builtin").cpu.arch == .aarch64) 4 else 1);
+            }
+            _ = u.speaker.run.?(u.speaker.context, stamp, 0, &list);
+        }
+        b.own_wheels = &.{};
         return 0;
     }
 };

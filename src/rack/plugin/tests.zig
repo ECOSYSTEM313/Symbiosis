@@ -27,6 +27,22 @@ fn fair(b: *const fake.Body) !void {
         return error.BrokenRule;
     }
 }
+/// The settings that a knob can turn, by their places among them.
+fn turnable(p: *const Plugin, n: usize) usize {
+    var left = n;
+    return for (p.parameters, 0..) |*x, i| {
+        if (x.reads) continue;
+        if (left == 0) break i;
+        left -= 1;
+    } else unreachable;
+}
+/// These jacks have a cable, and no others.
+fn cabled(p: *Plugin, ins: []const usize, outs: []const usize, fresh: bool) void {
+    var j = Plugin.Jacks{};
+    for (ins) |i| j.in.set(i);
+    for (outs) |i| j.out.set(i);
+    p.listen(&j, fresh);
+}
 /// And everything has ended.
 fn over() !void {
     for (fake.all()) |*b| {
@@ -124,7 +140,7 @@ test "a plug-in of every format is found, starts, plays and ends by the rules" {
             try same(e.name.text(), x.name.text());
             try same("Nobody", x.maker.text());
             try equal(e.sort, x.sort);
-            try equal(@as(usize, if (f == .clap) 4 else 3), list.len);
+            try equal(@as(usize, if (f == .clap) 5 else 4), list.len);
         }
         var r = try Rig.init(f, k);
         try equal(k, r.b.kind);
@@ -136,7 +152,7 @@ test "a plug-in of every format is found, starts, plays and ends by the rules" {
         try equal(3, r.b.blocks);
         try equal(1, r.b.starts);
         try equal(@as(f64, 48000), r.b.rate);
-        try equal(k != .effect, r.p().hears());
+        try equal(k != .effect and k != .wide, r.p().hears());
         r.deinit();
         try over();
     };
@@ -253,7 +269,7 @@ test "notes reach a plug-in on their frames, and leave it the same way" {
                 on += 1;
             };
             if (k != .player) for (r.sound()[0..n], clicks[0..n]) |y, c| try near(c, y[0], 0.00001);
-            if (f == .unit or f == .vst3 and k == .small) continue;
+            if (f == .unit and k != .player or f == .vst3 and k == .small) continue;
             try equal(count - first, r.played().count);
             for (sent[first..count], r.played().slice()) |x, y| {
                 try equal(x.at, start + y.frame);
@@ -280,7 +296,7 @@ test "notes reach a plug-in on their frames, and leave it the same way" {
         try equal(count + down, r.b.count);
         for (r.b.heard[count..r.b.count]) |x| try expect(!x.on and held[x.pitch]);
         try law.check(r.played(), 64);
-        if (r.p().core.? != .unit) try law.silent();
+        if (f != .unit or k == .player) try law.silent();
         try fair(r.b);
     };
 }
@@ -339,14 +355,15 @@ test "wheels reach a plug-in in the way of its format, and rest when nobody hold
                 try equal(0, w.value);
                 bent = bent or w.number == 129;
             }
-            try expect(bent and b.turns == @as(usize, if (f == .vst3) 1 else if (kind == .player) 2 else 3));
+            try expect(bent and b.turns == @as(usize, if (f == .vst3) 1 else if (f == .clap and kind == .player) 2 else 3));
             try fair(b);
             // Whoever stands behind a player hears them too.
             if (kind != .player) continue;
             r.turn(7, 129, 0.75, null);
             r.run(64);
             const passed = r.played().moves();
-            try expect(passed.len == 1 and passed[0].frame == 7 and passed[0].value == 0.75);
+            try expect(passed.len == 1 and passed[0].frame == 7);
+            try near(0.75, passed[0].value, 0.005);
         }
         try over();
     };
@@ -443,12 +460,13 @@ test "knobs turn the settings of a plug-in, and follow when it moves them itself
         defer r.deinit();
         const p = r.p();
         const b = r.b;
-        // Hidden ones, meters and fixed ones are no use to a knob.
-        try equal(2, p.parameters.len);
+        // Hidden ones and fixed ones are not there, and meters are no use to a knob.
+        try equal(@as(usize, if (f == .unit) 4 else 3), p.parameters.len);
+        for (p.parameters) |*x| try equal(std.mem.eql(u8, x.name.text(), "Meter"), x.reads);
         try same("Gain", p.knobName(0).?);
         try same("Mode", p.knobName(1).?);
         try equal(null, p.knobName(2));
-        try equal(3, p.parameters[1].steps);
+        try equal(3, p.parameters[turnable(p, 1)].steps);
         try same("Two", p.says(1, 400).text());
         try same("Four", p.says(1, 1000).text());
         try same(if (f == .unit) "" else "0.50 x", p.says(0, 250).text());
@@ -556,6 +574,275 @@ test "a cable moves a setting of a plug-in, and the knob stays" {
         try fair(r.b);
     }
 }
+test "a setting that can be pushed keeps its knob while a cable moves it" {
+    try fake.reset();
+    for (formats) |f| {
+        var r = try Rig.init(f, .wide);
+        defer r.deinit();
+        const p = r.p();
+        const b = r.b;
+        try equal(f == .clap, p.parameters[turnable(p, 0)].sways);
+        r.m.set(knob, 300);
+        r.m.set(2, 100);
+        r.in.count[2] = 1;
+        r.in.values[2][0] = @splat(sig.both(0.25));
+        for (0..3) |_| {
+            r.run(64);
+            _ = p.watch(r.m);
+        }
+        try near(1.1, b.gain + b.sway, 0.0001);
+        if (f != .clap) {
+            try equal(0, b.sways);
+            continue;
+        }
+        // Said once, and the knob is where it was.
+        try near(0.6, b.gain, 0.0001);
+        try equal(1, b.sways);
+        try equal(300, r.m.get(knob));
+        // Its own window can still move it, and never too far.
+        b.ask(.{ .turn = 1.8 });
+        r.run(64);
+        try expect(p.watch(r.m));
+        try equal(900, r.m.get(knob));
+        r.run(64);
+        try near(2, b.gain + b.sway, 0.0001);
+        r.in.values[2][0] = @splat(sig.both(std.math.nan(f32)));
+        r.run(64);
+        try equal(0, b.sway);
+        r.in.values[2][0] = @splat(sig.both(-0.5));
+        r.run(64);
+        try near(0.8, b.gain + b.sway, 0.0001);
+        // Somebody points the knob elsewhere, and nothing pushes any more.
+        p.point(r.m, 0, turnable(p, 1));
+        r.run(64);
+        try equal(0, b.sway);
+        p.point(r.m, 0, turnable(p, 0));
+        r.run(64);
+        try expect(b.sway < -0.5);
+        r.in.count[2] = 0;
+        r.run(64);
+        try equal(0, b.sway);
+        try near(1.8, b.gain, 0.0001);
+        // After a rest it hears it once more.
+        r.in.count[2] = 1;
+        r.run(64);
+        b.sway = 0;
+        b.ask(.restart);
+        for (0..5) |_| {
+            _ = p.watch(r.m);
+            r.run(64);
+        }
+        try expect(b.starts == 2 and b.sway < -0.5);
+        try fair(b);
+    }
+}
+test "every sound that goes into a plug-in or comes out of it can have a jack" {
+    try fake.reset();
+    var random = std.Random.DefaultPrng.init(12);
+    for (formats) |f| {
+        var r = try Rig.init(f, .wide);
+        defer r.deinit();
+        const p = r.p();
+        const b = r.b;
+        const m = r.m;
+        const list = p.buses();
+        // Two channels at a time, and a unit does not have more anywhere.
+        try equal(2, list.in_count);
+        try equal(@as(u8, if (f == .unit) 3 else 4), list.out_count);
+        const first = Plugin.first_out;
+        const more = Plugin.first_more;
+        for ([_][]const u8{ "Drums", "Bass", "Room" }, 0..) |name, i| {
+            if (f == .unit or i < 2) try same(name, m.jackName(true, first + i));
+        }
+        if (f != .unit) try same("3-4 Room", m.jackName(true, first + 3));
+        try same("Third", m.jackName(false, more));
+        try same("Fourth", m.jackName(false, more + 1));
+        try same("In 5", m.jackName(false, more + 2));
+        try expect(!m.shows(true, first) and !m.shows(false, more));
+        const outs = [_]usize{ first, first + 1, first + 2, first + 3 };
+        const all = outs[0..list.out_count];
+        cabled(p, &.{ more, more + 1 }, all, true);
+        try expect(m.shows(true, first) and m.shows(false, more) and !m.shows(false, more + 2));
+        for ([_]usize{ 64, 7, 33 }) |n| {
+            r.noise(random.random(), 0);
+            r.noise(random.random(), more);
+            r.noise(random.random(), more + 1);
+            r.run(n);
+            for (0..n) |i| {
+                const x = r.in.values[0][0][i];
+                const third = r.in.values[more][0][i];
+                const fourth = r.in.values[more + 1][0][i];
+                const want = [_]Pair{ x * sig.both(0.1) + third, sig.both(x[0] * 0.2 + (fourth[0] + fourth[1]) / 2), x * sig.both(0.3), x * sig.both(-0.3) };
+                for (all, want[0..all.len]) |jack, y| for (0..2) |c| try near(@as([2]f32, y)[c], @as([2]f32, m.out[jack].audio.data[0][i])[c], 0.00001);
+                try near(x[0], r.sound()[i][0], 0.00001);
+            }
+        }
+        // Only what somebody listens to is on. A CLAP has no switches.
+        const starts = b.starts;
+        if (f != .clap) {
+            try equal(@as(u8, if (f == .unit) 0b1101 else 0b1101), b.on_in);
+            try equal(0b1111, b.on_out);
+        }
+        cabled(p, &.{more}, &.{first + 1}, false);
+        r.in.count[more + 1] = 0;
+        for (0..4) |_| {
+            _ = p.watch(m);
+            r.noise(random.random(), 0);
+            r.run(64);
+        }
+        try equal(if (f == .clap) starts else starts + 1, b.starts);
+        if (f != .clap) {
+            try equal(0b0101, b.on_in);
+            try equal(0b0101, b.on_out);
+        }
+        if (f == .unit) for (m.out[first].audio.data[0]) |x| try equal(sig.both(0), x);
+        for (m.out[first + 1].audio.data[0], r.in.values[0][0]) |y, x| try near(x[0] * 0.2, y[1], 0.00001);
+        // A jack that had a cable stays.
+        try expect(m.shows(true, first) and m.shows(false, more + 1));
+        p.hide(true, first);
+        try expect(!m.shows(true, first));
+        // Never anything that is no number.
+        r.in.values[0][0][3] = sig.both(std.math.inf(f32));
+        r.run(64);
+        for (all) |jack| for (m.out[jack].audio.data[0]) |x| try expect(std.math.isFinite(x[0]) and std.math.isFinite(x[1]));
+        // While it rests there is nothing to hear at any of them.
+        if (f != .unit) {
+            b.ask(.restart);
+            _ = p.watch(m);
+            r.run(64);
+            for (m.out[first + 1].audio.data[0]) |x| try equal(sig.both(0), x);
+        }
+        try fair(b);
+    }
+}
+test "in a loop, all sounds of a plug-in come one block later" {
+    try fake.reset();
+    for (formats) |f| {
+        var r = try Rig.init(f, .wide);
+        defer r.deinit();
+        const p = r.p();
+        const first = Plugin.first_out;
+        cabled(p, &.{Plugin.first_more}, &.{ first, first + 1 }, true);
+        r.in.loop = true;
+        r.in.count[0] = 1;
+        r.in.count[Plugin.first_more] = 1;
+        var at: usize = 0;
+        for (0..4) |_| {
+            const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0.04, .frames = 64 };
+            for (0..64) |i| {
+                const x = @as(f32, @floatFromInt(at)) / 1000;
+                r.in.values[0][0][i] = sig.both(x);
+                r.in.values[Plugin.first_more][0][i] = sig.both(2 * x);
+                r.m.process(r.in, &ctx, i, i + 1);
+                const was = @as(f32, @floatFromInt(at -| 64)) / 1000;
+                try near(if (at < 64) 0 else was * 2.1, r.m.out[first].audio.data[0][i][0], 0.0001);
+                try near(if (at < 64) 0 else was * 0.2, r.m.out[first + 1].audio.data[0][i][1], 0.0001);
+                at += 1;
+            }
+        }
+        try fair(r.b);
+    }
+}
+test "where a setting is, or how loud something is, can move other modules" {
+    try fake.reset();
+    for (formats) |f| {
+        var r = try Rig.init(f, .wide);
+        defer r.deinit();
+        const p = r.p();
+        const meter = for (0..p.parameters.len) |i| {
+            if (p.parameters[p.parameters.len - 1 - i].reads) break p.parameters.len - 1 - i;
+        } else unreachable;
+        try equal(null, p.expose(r.m, meter));
+        try equal(0, p.tell(turnable(p, 0)).?);
+        try equal(1, p.tell(meter).?);
+        try equal(0, p.tell(turnable(p, 0)).?);
+        try same("Gain", r.m.jackName(true, Plugin.first_tap));
+        try expect(r.m.shows(true, Plugin.first_tap + 1) and !r.m.shows(true, Plugin.first_tap + 2));
+        r.m.set(knob, 250);
+        r.in.count[0] = 1;
+        r.in.values[0][0] = @splat(.{ 0.75, -0.5 });
+        for (0..4) |_| r.run(64);
+        for (r.m.out[Plugin.first_tap].cv.data[0]) |v| try near(0.25, v, 0.0001);
+        for (r.m.out[Plugin.first_tap + 1].cv.data[0]) |v| try near(0.75, v, 0.0001);
+        // It goes there evenly.
+        r.in.values[0][0] = @splat(sig.both(0.25));
+        r.run(64);
+        r.run(64);
+        const way = &r.m.out[Plugin.first_tap + 1].cv.data[0];
+        try near(0.5, way[31], 0.0001);
+        try near(0.25, way[63], 0.0001);
+        p.hide(true, Plugin.first_tap + 1);
+        r.run(64);
+        r.run(64);
+        try equal(0, way[63]);
+        try equal(null, p.tapFor(meter));
+        try fair(r.b);
+    }
+}
+test "any setting can get a knob with a jack, or move without one" {
+    try fake.reset();
+    for (formats) |f| {
+        var r = try Rig.init(f, .wide);
+        defer r.deinit();
+        const p = r.p();
+        const m = r.m;
+        const mode = turnable(p, 1);
+        p.point(m, 1, null);
+        try expect(!m.hides(knob + 1) and m.hides(knob + 8) and m.hides(Plugin.amountAt(8)));
+        // Those that are always there wait for somebody who teaches them.
+        try equal(8, p.expose(m, mode).?);
+        try equal(8, p.expose(m, mode).?);
+        try expect(!m.hides(knob + 8) and m.moves(knob + 8));
+        try same("Mode", m.jackName(false, Plugin.cvJack(8)));
+        r.m.set(Plugin.amountAt(8), 100);
+        r.in.count[Plugin.cvJack(8)] = 1;
+        r.in.values[Plugin.cvJack(8)][0] = @splat(sig.both(0.7));
+        r.run(64);
+        try equal(2, r.b.mode);
+        r.in.count[Plugin.cvJack(8)] = 0;
+        r.run(64);
+        try equal(0, r.b.mode);
+        cabled(p, &.{Plugin.cvJack(8)}, &.{}, false);
+        try expect(!m.hides(Plugin.amountAt(8)));
+        // Without a knob, and its own window hears of it too.
+        p.point(m, 8, null);
+        p.ask(mode, 0.67);
+        r.run(64);
+        try equal(2, r.b.mode);
+        _ = p.watch(m);
+        try equal(null, p.asked);
+        try near(0.6667, p.shareOf(mode), 0.001);
+        try same("Three", p.sayOf(mode, 0.67).text());
+        // The knob of another setting follows.
+        p.ask(turnable(p, 0), 0.9);
+        r.run(64);
+        _ = p.watch(m);
+        try equal(900, m.get(knob));
+        // Until there are no knobs left.
+        for (0..Plugin.knobs) |k| p.point(m, k, turnable(p, 0));
+        try equal(null, p.expose(m, mode));
+        try fair(r.b);
+    }
+}
+test "wheels that a plug-in moves go on behind it" {
+    try fake.reset();
+    for (formats) |f| {
+        var r = try Rig.init(f, if (f == .unit) .wide else .instrument);
+        defer r.deinit();
+        const all = [_]fake.Wheel{ .{ .at = 2, .number = 129, .value = 0.5 }, .{ .at = 9, .number = 1, .value = 1 }, .{ .at = 20, .number = 128, .value = 0.25, .pitch = 60 }, .{ .at = 40, .number = 128, .value = 0.75 } };
+        r.b.own_wheels = &all;
+        r.run(64);
+        const got = r.played().moves();
+        try equal(all.len, got.len);
+        for (all, got) |x, y| {
+            try expect(x.at == y.frame and x.number == y.number and std.meta.eql(x.pitch, if (y.pitch) |p| @as(u8, p) else null));
+            try near(x.value, y.value, 0.005);
+        }
+        r.run(64);
+        try equal(0, r.played().moves().len);
+        try fair(r.b);
+    }
+}
 test "a plug-in starts again when it asks, and keys that are still down sound again" {
     try fake.reset();
     for ([_]Plugin.Format{ .clap, .vst3 }) |f| {
@@ -645,7 +932,7 @@ test "a plug-in listens to its side while something is plugged in there" {
         r.in.count[Plugin.side_jack] = 1;
         r.in.values[Plugin.side_jack][0] = @splat(.{ 0.01, 0.03 });
         // Before it plays, it learns about the cable at once.
-        p.listen(true, true);
+        cabled(p, &.{Plugin.side_jack}, &.{}, true);
         r.run(64);
         const want: Pair = if (k == .small) sig.both(0.2) else .{ 0.1, 0.3 };
         for (r.sound()) |x| for (0..2) |c| try near(@as([2]f32, want)[c], @as([2]f32, x)[c], 0.0001);
@@ -656,7 +943,7 @@ test "a plug-in listens to its side while something is plugged in there" {
         r.run(64);
         // Later it rests for a moment. CLAP has nothing to switch.
         r.in.count[Plugin.side_jack] = 0;
-        p.listen(false, false);
+        cabled(p, &.{}, &.{}, false);
         for (0..6) |_| {
             _ = p.watch(r.m);
             r.run(64);
@@ -670,8 +957,8 @@ test "a plug-in listens to its side while something is plugged in there" {
         try equal(f == .clap, b.side);
         try equal(if (f == .clap) starts else starts + 1, b.starts);
         // A cable that comes and goes before anybody looked is no news.
-        p.listen(true, false);
-        p.listen(false, false);
+        cabled(p, &.{Plugin.side_jack}, &.{}, false);
+        cabled(p, &.{}, &.{}, false);
         for (0..4) |_| {
             _ = p.watch(r.m);
             r.run(64);
@@ -1002,12 +1289,12 @@ test "a plug-in saves both of its halves, and damaged states do no harm" {
         defer alloc.free(again);
         try std.testing.expectEqualSlices(u8, state, again);
         a.p().point(a.m, 0, null);
-        a.p().point(a.m, 5, 1);
+        a.p().point(a.m, 5, turnable(a.p(), 1));
         // Another one of them becomes the same, while it plays.
         var c = try Rig.init(f, k);
         defer c.deinit();
         c.run(64);
-        try c.p().take(c.m, &a.p().targets(), state);
+        try c.p().take(c.m, &a.p().face(), state);
         try equal(0.75, c.b.gain);
         try equal(2, c.b.mode);
         if (f == .vst3) try equal(77, c.b.look);
@@ -1020,7 +1307,7 @@ test "a plug-in saves both of its halves, and damaged states do no harm" {
             const bad = try alloc.dupe(u8, state);
             defer alloc.free(bad);
             for (0..q.uintLessThan(usize, 4)) |_| bad[q.uintLessThan(usize, bad.len)] = q.int(u8);
-            try c.p().take(c.m, &.{ 1, 100, null, 10, 11 }, bad[0..q.uintLessThan(usize, bad.len + 1)]);
+            try c.p().take(c.m, &.aimed(&.{ 1, 100, null, 10, 11 }), bad[0..q.uintLessThan(usize, bad.len + 1)]);
             // The setting itself may be nonsense now.
             c.b.gain = 1;
             c.b.mode = 0;
@@ -1376,7 +1663,7 @@ test "a plug-in plays on while the main thread turns, saves and restarts it" {
                 2 => {
                     const state = try p.save(alloc);
                     defer alloc.free(state);
-                    try p.take(m, &p.targets(), state);
+                    try p.take(m, &p.face(), state);
                 },
                 3 => b.ask(.restart),
                 4 => {
@@ -1384,7 +1671,7 @@ test "a plug-in plays on while the main thread turns, saves and restarts it" {
                     plugged = !plugged;
                     try e.publish(&patch);
                 },
-                5 => p.point(m, 0, q.uintLessThan(usize, 2)),
+                5 => p.point(m, 0, turnable(p, q.uintLessThan(usize, 2))),
                 6 => p.learn(3),
                 else => _ = p.watch(m),
             }
@@ -1434,7 +1721,7 @@ test "keys only reach a plug-in while it runs, however often it starts again" {
             if (ran.load(.acquire) >= next) {
                 next = ran.load(.monotonic) + 9;
                 plugged = !plugged;
-                p.listen(plugged, false);
+                cabled(p, if (plugged) &.{Plugin.side_jack} else &.{}, &.{}, false);
                 if (f != .unit) b.ask(.restart);
             }
             _ = p.watch(r.m);

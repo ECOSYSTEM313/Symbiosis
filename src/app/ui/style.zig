@@ -70,6 +70,27 @@ pub fn body(points: i32) usize {
 pub fn print(buf: []u8, comptime format: []const u8, args: anytype) []const u8 {
     return std.fmt.bufPrint(buf, format, args) catch "";
 }
+/// The same as `fit`, but a short last word stays, such as the number of a band. It is
+/// often all that tells one name from the next.
+pub fn brief(buf: *[64]u8, str: []const u8, room: usize) []const u8 {
+    const cut = fit(str, room);
+    if (cut.len == str.len) return str;
+    const last = std.mem.trimStart(u8, str[(std.mem.findScalarLast(u8, str, ' ') orelse return cut)..], " ");
+    const long = std.unicode.utf8CountCodepoints(last) catch return cut;
+    if (long == 0 or long > 3 or long + 3 > room) return cut;
+    const first = std.mem.trimEnd(u8, fit(str, room - long - 1), " ");
+    return if (first.len + 1 + last.len > buf.len) cut else print(buf, "{s} {s}", .{ first, last });
+}
+test "a name that is cut keeps its number" {
+    var buf: [64]u8 = undefined;
+    const same = std.testing.expectEqualStrings;
+    try same("Crosso 2", brief(&buf, "Crossover 2", 8));
+    try same("Attack 1", brief(&buf, "Attack 1", 8));
+    try same("Release", brief(&buf, "Release Time", 7));
+    try same("Low Hz", brief(&buf, "Low Frequency Hz", 7));
+    try same("Threshol", brief(&buf, "Thresholds", 8));
+    try same("Käse 12", brief(&buf, "Käsereien 12", 7));
+}
 /// A small triangle around a point: down for what is open, right for the rest.
 pub fn arrow(g: *Screen, x: i32, y: i32, open: bool, color: u32) void {
     var i: i32 = 0;

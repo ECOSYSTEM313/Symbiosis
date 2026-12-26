@@ -396,6 +396,7 @@ const Work = struct {
         const p = old.plugin orelse return;
         const q = new.plugin orelse return;
         if (!alike(p.knobs, q.knobs)) try x.within(number, name, me, "other knobs");
+        if (!alike(p.taps, q.taps) or !alike(p.ins, q.ins) or !alike(p.outs, q.outs)) try x.within(number, name, me, "other jacks");
         if (!std.mem.eql(u8, p.state, q.state) and !std.mem.eql(u8, try Project.digest(x.a, p.state), try Project.digest(x.a, q.state))) try x.within(number, name, me, "changed inside");
     }
     fn within(x: *Work, number: ?u8, name: []const u8, what: []const u8, how: []const u8) !void {

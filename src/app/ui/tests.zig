@@ -147,7 +147,8 @@ fn turnAll(part: usize) !void {
         };
         const m = own orelse try s.loose(0, .{ .kind = kind }, 2);
         for (Module.describe(kind).params, 0..) |*p, i| {
-            if (p.hidden) continue;
+            // A plug-in shows the settings that were given a knob.
+            if (p.hidden or m.hides(i)) continue;
             // A Protein has as many knobs as its text says.
             if (m.state == .protein and m.state.protein.knobName(i) == null) continue;
             // A drum rack shows one pad at a time.
@@ -815,7 +816,7 @@ test "pads are chosen, played, and get another synth" {
         // All of its knobs fit into the panel.
         const params = Module.describe(synth.kind).params;
         var cells: [128]Panel.Cell = undefined;
-        try expect(Panel.pads.synth + Panel.arrange(params[0 .. params.len - 1], 2, &cells)[1] * Panel.unit <= Panel.pads.w);
+        try expect(Panel.pads.synth + Panel.arrange(null, params[0 .. params.len - 1], 2, &cells)[1] * Panel.unit <= Panel.pads.w);
         for (cells[0..1]) |c| if (params[c.index].labels == null) {
             _ = try t.spot(.{ .knob = .{ .id = synth.id, .index = c.index } });
         };

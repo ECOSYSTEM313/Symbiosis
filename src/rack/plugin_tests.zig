@@ -313,7 +313,7 @@ test "a plugin comes back from a file with its state, its knobs and its sound" {
     const q = n.state.plugin;
     try equal(p.entry.?.id, q.entry.?.id);
     try near(target, try current(q, 1), 0.001);
-    try equal(p.targets(), q.targets());
+    try equal(p.face(), q.face());
     for (0..n.params.len) |i| if (i != knob + 1) try equal(m.get(i), n.get(i));
     // The knob was never sent before the file was written, but is now.
     var buf: [256]Pair = undefined;
@@ -328,11 +328,16 @@ test "a plugin that is missing keeps its place, its cables and its state" {
     try std.testing.expectError(error.PluginMissing, s.addPlugin(&nobody, 2));
     try equal(before, s.patch.modules.items.len);
     const m = try s.addModule(.plugin, 2);
-    var aims: [Plugin.knobs]?u32 = @splat(null);
-    aims[3] = 77;
+    var face = Plugin.Face{};
+    face.knobs[3] = 77;
+    face.knobs[20] = 78;
+    face.taps[1] = 79;
+    face.jacks.in.set(Plugin.cvJack(20));
+    face.jacks.out.set(Plugin.first_out + 4);
+    face.jacks.out.set(Plugin.first_tap + 1);
     var gone = nobody;
     gone.name = .from("Gone \"Reverb\"");
-    try m.state.plugin.restore(m, &gone, &aims, "\x00\xffanything");
+    try m.state.plugin.restore(m, &gone, &face, "\x00\xffanything");
     m.set(knob + 3, 640);
     const source = for (s.patch.modules.items) |x| {
         if (x.kind == .grain) break x;
@@ -353,7 +358,10 @@ test "a plugin that is missing keeps its place, its cables and its state" {
     const q = n.state.plugin;
     try std.testing.expectEqualStrings("Gone \"Reverb\"", n.title());
     try std.testing.expectEqualStrings("\x00\xffanything", q.kept);
-    try equal(aims, q.targets());
+    try equal(face, q.face());
+    // Its panel is still as it was.
+    try expect(n.shows(false, Plugin.cvJack(20)) and !n.shows(false, Plugin.cvJack(21)) and n.shows(true, Plugin.first_out + 4));
+    try expect(!n.hides(knob + 20) and n.hides(knob + 21) and !n.hides(Plugin.amountAt(20)));
     try equal(640, n.get(knob + 3));
     const kept = t.at(t.open).?.curves();
     try equal(4000, kept.of(kept.lookup(.{ .id = n.id, .index = knob + 3 }).?)[0].value);
@@ -383,7 +391,7 @@ test "a damaged state or a strange file does not stop a plugin" {
         defer alloc.free(bad);
         for (0..4) |_| bad[r.uintLessThan(usize, bad.len)] = r.int(u8);
         const m = try rig.patch.add(.plugin);
-        try m.state.plugin.restore(m, &echo, &.{ 0, null, 999 }, bad);
+        try m.state.plugin.restore(m, &echo, &.aimed(&.{ 0, null, 999 }), bad);
         try rig.patch.connect(rig.source, 0, m, 0);
         try rig.patch.connect(m, 0, rig.out, 0);
         try rig.engine.publish(&rig.patch);

@@ -21,7 +21,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **72 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
-- **Plug-ins** as Audio Units, CLAP and VST3
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, and its own 139 instruments and effects as such plug-ins for other programs
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
@@ -31,6 +31,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 zig build -Doptimize=ReleaseSafe   # zig-out/Symbiosis.app, needs Zig 0.17.1
 zig build run                      # open the window
 zig build test                     # every test
+zig build plugins -Doptimize=ReleaseFast   # the devices as plug-ins for other programs
 ```
 
 It opens with a small song to play with. **File > New** gives you two empty MIDI tracks and two audio tracks.
@@ -738,10 +739,44 @@ These four are after modules of modular systems.
 The folder **Plug-ins** lists what is installed by maker, with its format: Audio Units (AU), CLAP and VST3. When you open it for the first time, Symbiosis looks into every CLAP and VST3 bundle. Each one runs in a process of its own for that, so one that crashes or hangs takes nothing with it. What was found is kept in `~/Library/Application Support/Symbiosis/plugins.json`, and later only new and changed bundles are looked at.
 
 - **WINDOW** opens the plug-in's own window.
-- **Knobs:** the last eight knobs turn parameters of the plug-in, at first its first eight. Click the name of a knob and move a control in the plug-in's window to give the knob that parameter. Click the name again to cancel.
-- **Jacks:** **CV 1** and **CV 2** move the first two of those knobs, **Side** is the side chain, and **Notes** gives and takes notes. A plug-in that only makes notes goes in front of the instrument, like a MIDI effect.
+- **Knobs:** up to 32 knobs turn settings of the plug-in, at first its first eight. Click the name of a knob and move a control in the plug-in's window to give the knob that parameter. Click the name again to cancel.
+- **Jacks:** **CV 1** and **CV 2** move the first two of those knobs, **Side** is the side chain, and **Notes** gives and takes notes and wheels. A plug-in that only makes notes goes in front of the instrument, like a MIDI effect.
+- **JACKS** opens the [patch bay](#the-patch-bay-of-a-plug-in), where everything else that the plug-in has gets a knob or a jack.
 - A project keeps the state of its plug-ins. If one is not installed, its module says **MISSING** and keeps its settings, its state and its cables until it is.
 - A project can only load CLAP and VST3 plug-ins from the usual folders in `Library/Audio/Plug-Ins`.
+
+### The patch bay of a plug-in
+
+![The patch bay at the left lists the settings of a compressor. Three of them have a jack that moves them, and one tells the rack where it is](src/app/assets/patchbay.png)
+
+**JACKS** in the head of a plug-in lists everything that it has. Search for a name, or press **USED** to see only what is on the module already.
+
+- **KNOB** puts a setting on the module. A clip, a MIDI control or your hand can turn it there like any other knob.
+- **IN** gives the setting a jack. A cable from an LFO, an envelope or a sequencer moves it, and the knob with **±** in front of its name says how far.
+- **OUT** gives it a jack that tells where it is, for up to eight settings at a time. Meters that a plug-in shows, such as how much a compressor holds back, can move something else in the rack this way.
+- **JACK** beside a sound opens one more input or output: the single drums of a drum machine, the voices of a sampler, a second side chain. There is room for 6 more inputs and 15 more outputs, in stereo. A wider one of a CLAP or VST3 plug-in is split into pairs with a jack each, and of an Audio Unit you hear the first two channels.
+- Drag the bar of a setting to move it without giving it a knob.
+
+A CLAP plug-in that allows it is pushed by the cable while its own knob stays where it is. In the other formats the cable turns the knob itself. If you close a jack, its cables go too, and the song keeps all of this.
+
+### Its own devices in other programs
+
+![Bison as a plug-in: the ten parts of the synth in three rows, below its name](src/app/assets/guest.png)
+
+68 instruments and drums and 71 audio effects of Symbiosis also work as plug-ins in other programs, as **VST3**, **Audio Unit** and **CLAP**. They play exactly what they play in the rack, because they are the same devices.
+
+```sh
+zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
+zig build install-plugins -Doptimize=ReleaseFast   # copies them to ~/Library/Audio/Plug-Ins
+```
+
+Each of the three is one file with all devices in it. Your program lists them one by one, by the maker Symbiosis.
+
+- **The window** shows the panels that the device has in the rack. It can be made smaller and larger, and has an undo of its own. **Shift** turns a knob slowly.
+- **Knobs:** the program can automate and store all of them, with the names from the panels.
+- **Your own sounds** go into the samplers, the drum rack and Fossil. Drop a file on the window, or click where the panel asks for one.
+- **In time:** echoes, LFOs and steps with a note value follow the tempo and the place in the song of the program.
+- **Side chain:** compressors and other devices with a **Side** jack have a second input for it.
 
 ## The rack
 
@@ -1134,7 +1169,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
 | `Symbiosis device` | Runs the audio output without sound and says how much time is left. It names the input but does not open it |
 
-`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-words`, `test-watershed`, `test-starling` and `test-protein` test the other parts.
+`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-words`, `test-watershed`, `test-starling`, `test-protein` and `test-plug` test the other parts.
 
 ## How it works
 
@@ -1153,6 +1188,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | [src/protein](src/protein) | What Proteins are made of: the blocks, the translator, what runs them, their trial, and what the mouse does to their text |
 | [src/watershed](src/watershed) | What takes a sound apart: the bands, the way to the network and the way back |
 | [src/starling](src/starling) | What hears notes: one voice, chords, beats, and the ear that listens while you play |
+| [src/plug](src/plug) | The devices as plug-ins: what each one is, its window, and the three formats |
 | [src/app](src/app) | The project and its files, versions, recording, automation, export, undo, audio and MIDI devices, the interface and the Mac window |
 
 - **A patch compiles to a plan.** Editing cables never touches what is playing. The main thread compiles a new plan and the audio thread changes over at its next block.
@@ -1195,7 +1231,8 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - The lyrics know how English is spoken, in its American way. In other languages the syllables, stresses and rhymes are guesses, and letters outside of the Latin alphabet cannot be shown. Nothing sings the words, and they cannot be matched to a recorded voice by themselves. From MusicXML only the first verse is read. The stage is in the main window and not on a second screen.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
-- Plug-ins run inside Symbiosis, so one that crashes takes it along. They use their first output only. VST2 is not supported, and neither are Audio Units that can only load in the background.
+- As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one.
+- Plug-ins run inside Symbiosis, so one that crashes takes it along. Their cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
 - The song follows a MIDI clock, but neither Ableton Link nor MIDI time code.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](Docs/STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.

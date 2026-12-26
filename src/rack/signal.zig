@@ -83,7 +83,12 @@ pub const Live = struct {
 /// Channels of the audio input. A device may have more, but nobody hears them.
 pub const inputs = 4;
 /// What comes in from outside during one block.
-pub const Input = struct { count: usize, data: *const [inputs][block]f32 };
+pub const Input = struct {
+    count: usize,
+    data: *const [inputs][block]f32,
+    /// Jacks whose channels are not there are as good as unplugged.
+    bare: bool = false,
+};
 /// Where the song is during one block.
 pub const Context = struct {
     rate: f64,

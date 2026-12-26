@@ -158,7 +158,7 @@ fn play(c: *const Track.Clip, sizes: []const usize, frames: usize, increment: f6
     while (at < frames + 1) : (i += 1) {
         const n = @min(sizes[i % sizes.len], frames - @min(frames, at));
         const last = n == 0;
-        t.process(&m.out, &.{ .rate = 48000, .tempo = 120, .playing = !last, .jump = at == 0, .position = @as(f64, @floatFromInt(at)) * increment, .increment = increment, .frames = @max(1, n) });
+        t.process(m.out, &.{ .rate = 48000, .tempo = 120, .playing = !last, .jump = at == 0, .position = @as(f64, @floatFromInt(at)) * increment, .increment = increment, .frames = @max(1, n) });
         try l.hear(m, at, @max(1, n));
         at += @max(1, n);
     }
@@ -1036,7 +1036,7 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
         const jump = playing and !e.running;
         if (jump) e.position = 0;
         e.running = playing;
-        m.state.track.process(&m.out, &.{ .rate = 48000, .tempo = 120, .playing = playing, .jump = jump, .position = e.position, .increment = increment, .frames = 64, .live = live[0..n] });
+        m.state.track.process(m.out, &.{ .rate = 48000, .tempo = 120, .playing = playing, .jump = jump, .position = e.position, .increment = increment, .frames = 64, .live = live[0..n] });
         if (playing) e.position += 64 * increment;
         try l.hear(m, at, 64);
         at += 64;
@@ -1046,7 +1046,7 @@ test "keys, clips, lengths and seeds changed at random leave no note hanging" {
     var live: [44]sig.Live = undefined;
     for (&live, 0..) |*x, p| x.* = .{ .frame = 0, .on = false, .pitch = @intCast(50 + p / 4), .velocity = 0, .port = if (p % 2 == 0) 0 else sig.computer, .channel = if (p % 4 < 2) 0 else 9 };
     for ([_][]const sig.Live{ &live, &.{} }) |keys| {
-        s.strip().module.state.track.process(&s.strip().module.out, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 1, .frames = 64, .live = keys });
+        s.strip().module.state.track.process(s.strip().module.out, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 1, .frames = 64, .live = keys });
         try l.hear(s.strip().module, at, 64);
         at += 64;
     }
