@@ -195,7 +195,7 @@ test "a shaken thing settles as fast as it is told, the smaller the higher" {
 test "the physical drums stay finite and end at any setting, and sound alike at any rate" {
     var random = std.Random.DefaultPrng.init(9);
     const dice = random.random();
-    for ([_]drums.Kind{ .bullfrog, .comet, .pine_cone }) |kind| {
+    for ([_]drums.Kind{ .bullfrog, .comet, .pine_cone, .scorpion }) |kind| {
         for (0..40) |turn| {
             const r: f64 = ([_]f64{ 44100, 48000, 96000, 192000 })[turn % 4];
             const s = try drums.Synth.create(std.testing.allocator, kind, r);
@@ -207,6 +207,7 @@ test "the physical drums stay finite and end at any setting, and sound alike at 
                 v.* = dice.intRangeAtMost(i32, c.min * @intFromBool(c.labels == null), top);
                 // Nobody wants to wait here until a gong is silent.
                 if (std.mem.eql(u8, c.name, "RING MS")) v.* = @min(v.*, 300);
+                if (kind == .scorpion and std.mem.eql(u8, c.name, "DECAY MS")) v.* = @min(v.*, 150);
                 if (std.mem.eql(u8, c.name, "SETTLE") or std.mem.eql(u8, c.name, "MOVE MS")) v.* = @min(v.*, 200);
             }
             s.set(values[0..about.len]);

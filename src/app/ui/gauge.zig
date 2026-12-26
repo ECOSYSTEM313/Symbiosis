@@ -30,7 +30,10 @@ pub fn width(kind: Module.Kind) i32 {
         .echo_canyon => 136,
         .cricket => 170,
         .sandstone => 150,
-        .old_badger, .driftwood, .gossamer, .bulrush => 124,
+        .old_badger, .driftwood, .gossamer, .bulrush, .chameleon => 124,
+        .preamp, .dragonfly => 130,
+        .switchback => 150,
+        .geode => 178,
         .badlands => 140,
         .whirlpool => 130,
         else => 0,
@@ -57,6 +60,8 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .old_badger => squeeze(ui, m, x, y + 2, w, h),
             .badlands => |e| lands(ui, m, &e.state, x, y + 2, w, h),
             .mockingbird => voices(ui, m, x, y + 2, w, h),
+            .preamp => harmonics(ui, m, x, y + 2, w, h),
+            .geode => |e| cube(ui, m, &e.state, x, y + 2, w, h),
             else => {},
         },
         .wavetable => |b| cycle(ui, m, b.mine.raw, x, y + 2, w, h),
@@ -66,8 +71,13 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .lyrebird => folded(ui, m, x, y + 2, w, h),
         .taproot => undertones(ui, m, x, y + 2, w, h),
         .driftwood => rings(ui, m, x, y + 2, w, h),
-        .gossamer, .bulrush => sounded(ui, m, x, y + 2, w, h),
+        .gossamer, .bulrush, .chameleon => sounded(ui, m, x, y + 2, w, h),
         .works => whirl(ui, m, x, y + 2, w, h),
+        .wilds => |b| switch (b.state) {
+            .dragonfly => wings(ui, m, x, y + 2, w, h),
+            .switchback => stretches(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
+            else => {},
+        },
         .west => |b| switch (b.state) {
             .fiddlehead => transfer(ui, m, x, y + 2, w, h),
             .moonflower => dying(ui, m, x, y + 2, w, h),
@@ -346,7 +356,9 @@ fn spectrum(g: anytype, impulse: []const f32, rate: f32, x: i32, y: i32, w: i32,
         for (impulse) |v| {
             sum[0] += v * arrow[0];
             sum[1] += v * arrow[1];
-            arrow = .{ arrow[0] * step[0] - arrow[1] * step[1], arrow[0] * step[1] + arrow[1] * step[0] };
+            // Put aside first, because the old one is read twice.
+            const next = [2]f64{ arrow[0] * step[0] - arrow[1] * step[1], arrow[0] * step[1] + arrow[1] * step[0] };
+            arrow = next;
         }
         const db: f32 = @floatCast(10 * std.math.log10(@max(1e-12, sum[0] * sum[0] + sum[1] * sum[1])));
         const at = y + @as(i32, @intFromFloat(std.math.clamp((zero - db) / range, 0, 1) * @as(f32, @floatFromInt(tall - 1))));
@@ -438,6 +450,7 @@ fn rings(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
 var played: struct { key: u64 = 0, values: [200]f32 = @splat(0) } = .{};
 var string: synth.Strand = .{};
 var pipe: synth.Pipe = .{};
+var macro: synth.Macro = .{};
 fn sounded(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
     const many: usize = @intCast(std.math.clamp(w - 12, 2, played.values.len));
@@ -459,6 +472,12 @@ fn sounded(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
             string.strike(&p, 220, 0.8, rate);
             for (0..if (p.with == .bow) many * 12 else many / 2) |_| _ = string.tick(&p, 220, 0, rate);
             for (played.values[0..many]) |*v| v.* = string.tick(&p, 220, 0, rate)[0];
+        } else if (m.kind == .chameleon) {
+            const p = synth.Macro.Params{ .engine = choice(synth.Macro.Engine, m, "ENGINE"), .harmonics = share(m, "HARMON"), .timbre = share(m, "TIMBRE"), .morph = share(m, "MORPH"), .spread = 0 };
+            macro = .{};
+            macro.strike(&p, 220, 0.8, rate);
+            for (0..if (p.engine.struck()) many / 4 else many * 12) |_| _ = macro.tick(&p, 220, 0, rate);
+            for (played.values[0..many]) |*v| v.* = macro.tick(&p, 220, 0, rate)[0];
         } else {
             const p = synth.Pipe.Params{ .blown = choice(synth.Pipe.Blown, m, "BLOWN"), .bore = choice(synth.Pipe.Bore, m, "BORE"), .breath = share(m, "BREATH"), .mouth = share(m, "MOUTH"), .air = 0, .bell = share(m, "BELL"), .blare = share(m, "BLARE"), .attack = 0.005, .sway = 0 };
             pipe = .{};
@@ -770,4 +789,126 @@ fn console(ui: *Ui, t: *const fx.Console, x: i32, y: i32, w: i32, h: i32) void {
         g.rect(at, y + 20, @max(1, step - 2), tall, style.back);
         g.rect(at, y + 20 + tall - lit, @max(1, step - 2), lit, if (v > 1.4) style.red else if (v > 0.5) style.lanes[1] else style.teal);
     }
+}
+/// What Glowworm makes of a tone, and how loud the second to the ninth overtone are
+/// beside it. Kept until a knob is turned.
+var glow: struct { key: u64 = 0, picture: fx.Preamp.Picture = .{} } = .{};
+fn harmonics(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const names = [_][]const u8{ "CIRCUIT", "DRIVE DB", "BIAS", "STAGES", "FEEDBACK" };
+    var hash = std.hash.Wyhash.init(1);
+    for (names) |n| hash.update(std.mem.asBytes(&setting(m, n)));
+    const key = hash.final();
+    if (key != glow.key) glow = .{ .key = key, .picture = .of(@intFromFloat(setting(m, "CIRCUIT")), @exp2(setting(m, "DRIVE DB") / 60.206), share(m, "BIAS"), @intFromFloat(setting(m, "STAGES")), share(m, "FEEDBACK")) };
+    const p = &glow.picture;
+    const tall = @divTrunc(h - 24, 2);
+    const many: usize = @intCast(std.math.clamp(w - 12, 2, p.wave.len));
+    var values: [p.wave.len]f32 = undefined;
+    for (values[0..many], 0..) |*v, i| v.* = p.wave[i * p.wave.len / many];
+    const mid = y + 18 + @divTrunc(tall, 2);
+    g.rect(x + 6, mid, @intCast(many), 1, style.back);
+    trace(g, values[0..many], x + 6, mid, tall - 2);
+    g.text(.small, x + 6, y + 5, style.dim, "WAVE, OVERTONES");
+    const base = y + h - 5;
+    const step = @divTrunc(w - 12, @as(i32, p.overtones.len));
+    for (p.overtones, 0..) |a, i| {
+        // From 1 to a thousandth of the tone.
+        const up: i32 = @intFromFloat(std.math.clamp(1 + std.math.log10(@max(1e-9, a)) / 3, 0, 1) * @as(f32, @floatFromInt(tall - 4)));
+        const left = x + 6 + @as(i32, @intCast(i)) * step;
+        g.rect(left, base, step - 3, 1, style.edge);
+        // The even ones are what makes it warm.
+        g.rect(left, base - up, step - 3, up, if (i % 2 == 0) style.cv else style.teal);
+    }
+}
+/// Decibels from 40 Hz on, against a line in the middle.
+fn curveOf(g: anytype, values: []const f32, room: f32, x: i32, y: i32, tall: i32) void {
+    var before: ?i32 = null;
+    for (values, 0..) |db, i| {
+        const at = y + @as(i32, @intFromFloat(std.math.clamp(0.5 - db / (2 * room), 0, 1) * @as(f32, @floatFromInt(tall - 2))));
+        const from = before orelse at;
+        g.rect(x + @as(i32, @intCast(i)), @min(at, from), 1, @as(i32, @intCast(@abs(at - from))) + 2, style.teal);
+        before = at;
+    }
+}
+/// The response of Geode where its point is now, and the point in its cube.
+fn cube(ui: *Ui, m: *const Module, s: *const fx.Geode, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var point: [3]f32 = undefined;
+    for (&point, &s.shown) |*p, *v| p.* = std.math.clamp(@as(f32, @bitCast(v.load(.monotonic))), 0, 1);
+    const wide = w - 62;
+    var values: [160]f32 = undefined;
+    const many: usize = @intCast(std.math.clamp(wide, 2, values.len));
+    fx.Geode.picture(choice(fx.Geode.Cube, m, "CUBE"), point, setting(m, "FREQ"), share(m, "RESO"), values[0..many]);
+    const tall = h - 24;
+    g.rect(x + 6, y + 18 + @divTrunc(tall, 2), wide, 1, style.back);
+    curveOf(g, values[0..many], 36, x + 6, y + 18, tall);
+    g.text(.small, x + 6, y + 5, style.dim, "+36 TO -36 dB");
+    // The cube from the front and a little from above.
+    const size: f32 = 56;
+    const left: f32 = @floatFromInt(2 * (x + w - 50));
+    const base: f32 = @floatFromInt(2 * (y + 18 + @divTrunc(tall, 2)) + 40);
+    const seen = struct {
+        fn at(p: [3]f32, l: f32, b: f32, z: f32) [2]f32 {
+            return .{ l + p[0] * z + p[2] * z * 0.45, b - p[1] * z - p[2] * z * 0.4 };
+        }
+    }.at;
+    for (0..8) |a| for (0..3) |axis| {
+        if (a >> @intCast(axis) & 1 != 0) continue;
+        const b = a | @as(usize, 1) << @intCast(axis);
+        var ends: [2][2]f32 = undefined;
+        for (&ends, [_]usize{ a, b }) |*e, c| e.* = seen(.{ @floatFromInt(c & 1), @floatFromInt(c >> 1 & 1), @floatFromInt(c >> 2) }, left, base, size);
+        g.line(ends[0][0], ends[0][1], ends[1][0], ends[1][1], 1, style.edge);
+    };
+    const dot = seen(point, left, base, size);
+    g.rect(@as(i32, @intFromFloat(dot[0] / 2)) - 2, @as(i32, @intFromFloat(dot[1] / 2)) - 2, 5, 5, style.cv);
+}
+/// What comes out at the first jack of Dragonfly.
+fn wings(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var values: [160]f32 = undefined;
+    const many: usize = @intCast(std.math.clamp(w - 12, 2, values.len));
+    for (values[0..many], 0..) |*v, i| {
+        const hz = 40 * std.math.pow(f32, 300, @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(many - 1)));
+        v.* = 20 * std.math.log10(@max(1e-6, Module.Wilds.Wing.response(share(m, "BLEND"), share(m, "RESO"), hz / setting(m, "CUTOFF"))));
+    }
+    const tall = h - 24;
+    decades(g, x + 6, y + 18, w - 12, tall);
+    g.rect(x + 6, y + 18 + @divTrunc(tall, 2), w - 12, 1, style.back);
+    curveOf(g, values[0..many], 36, x + 6, y + 18, tall);
+    g.text(.small, x + 6, y + 5, style.dim, "OUT");
+}
+/// The way of Switchback. Long stretches are drawn shorter than they are, so that
+/// the quick ones can be seen.
+fn stretches(ui: *Ui, m: *const Module, now: u32, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const plan = Module.Wilds.planOf(m);
+    const tall = h - 24;
+    const top = y + 18;
+    var sum: f32 = 0;
+    for (plan.times[0..plan.many]) |t| sum += std.math.pow(f32, t, 0.35);
+    const row = struct {
+        fn f(v: f32, a: i32, b: i32) i32 {
+            return a + @as(i32, @intFromFloat((1 - std.math.clamp(v, -1, 1)) / 2 * @as(f32, @floatFromInt(b - 2))));
+        }
+    }.f;
+    g.rect(x + 6, row(0, top, tall), w - 12, 1, style.back);
+    var left: f32 = @floatFromInt(x + 6);
+    var level: f32 = 0;
+    var before = row(0, top, tall);
+    for (0..plan.many) |k| {
+        const wide = std.math.pow(f32, plan.times[k], 0.35) / sum * @as(f32, @floatFromInt(w - 12));
+        const many: usize = @intFromFloat(@max(1, @round(left + wide) - @round(left)));
+        const start: i32 = @intFromFloat(@round(left));
+        for (0..many) |i| {
+            const t = @as(f32, @floatFromInt(i + 1)) / @as(f32, @floatFromInt(many));
+            const at = row(level + (plan.levels[k] - level) * Module.Wilds.bend(plan.curves[k], t), top, tall);
+            g.rect(start + @as(i32, @intCast(i)), @min(at, before), 1, @as(i32, @intCast(@abs(at - before))) + 2, if (now == k) style.bright else style.teal);
+            before = at;
+        }
+        level = plan.levels[k];
+        left += wide;
+        // Here it waits for the key.
+        if (k + 1 == plan.hold and plan.loop != .always) g.rect(@as(i32, @intFromFloat(@round(left))) - 1, top, 1, tall, style.cv);
+    }
+    g.text(.small, x + 6, y + 5, style.dim, if (plan.loop == .off) "ITS WAY" else "ROUND AND ROUND");
 }

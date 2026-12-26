@@ -1,4 +1,4 @@
-//! Eighteen drum synths behind one front.
+//! Nineteen drum synths behind one front.
 const std = @import("std");
 pub const Control = @import("control.zig");
 pub const Vampyre = @import("vampyre.zig");
@@ -19,9 +19,10 @@ pub const Wolf16 = @import("wolf16.zig");
 pub const Bullfrog = @import("bullfrog.zig");
 pub const Comet = @import("comet.zig");
 pub const PineCone = @import("pine_cone.zig");
+pub const Scorpion = @import("scorpion.zig");
 pub const Cue = Wolf16.Cue;
 
-pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone };
+pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion };
 pub const count = std.enums.values(Kind).len;
 
 pub fn name(kind: Kind) []const u8 {
@@ -44,6 +45,7 @@ pub fn name(kind: Kind) []const u8 {
         .bullfrog => "Bullfrog",
         .comet => "Comet",
         .pine_cone => "Pine Cone",
+        .scorpion => "Scorpion",
     };
 }
 /// What it sounds like, where the name does not say.
@@ -63,6 +65,7 @@ pub fn what(kind: Kind) []const u8 {
         .bullfrog => "Drum skin",
         .comet => "Cymbals, gongs",
         .pine_cone => "Shakers, bells",
+        .scorpion => "Added tones",
         .mutant_snare, .monster_clap, .monster_hat => "",
     };
 }
@@ -76,6 +79,7 @@ pub fn words(kind: Kind) []const u8 {
         .bullfrog => "physical modeling membrane tom timpani kettledrum snare conga tabla kick bass drum",
         .comet => "physical modeling cymbal crash ride gong tam-tam china plate metal hat",
         .pine_cone => "physical modeling maraca shaker cabasa tambourine sleigh bells guiro rain stick wind chimes percussion phisem",
+        .scorpion => "additive percussion basimilus noise engineering partials fold kick tom metal cowbell zap electro laser",
         else => "",
     };
 }
@@ -100,6 +104,7 @@ pub fn short(kind: Kind) []const u8 {
         .bullfrog => "BULLFROG",
         .comet => "COMET",
         .pine_cone => "PINE",
+        .scorpion => "SCORPION",
     };
 }
 /// Brings the synths to about the same peak with the settings they start with.
@@ -121,6 +126,7 @@ pub fn trim(synth: Synth) f32 {
         .wolf16 => 1,
         .bullfrog => 0.25,
         .comet => 0.7,
+        .scorpion => 0.8,
         .pine_cone => |s| switch (s.parameters.thing) {
             .maraca => 2.4,
             .shaker => 1.3,
@@ -172,6 +178,7 @@ pub const Synth = union(Kind) {
     bullfrog: *Bullfrog,
     comet: *Comet,
     pine_cone: *PineCone,
+    scorpion: *Scorpion,
 
     pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f64) !Synth {
         switch (kind) {
@@ -238,7 +245,7 @@ pub const Synth = union(Kind) {
                 const x = s.next();
                 break :blk .{ x.left, x.right };
             },
-            inline .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple, .wolf16, .bullfrog, .comet, .pine_cone => |s| s.next(),
+            inline .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple, .wolf16, .bullfrog, .comet, .pine_cone, .scorpion => |s| s.next(),
             inline else => |s| @splat(s.next()),
         };
     }

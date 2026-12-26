@@ -1059,8 +1059,8 @@ test "each circuit of the preamp bends in its own way, and none changes how loud
     const s = try Sound.init(48000);
     defer s.deinit();
     sine(s.x, 200, 0.25);
-    var second: [6]f32 = undefined;
-    var third: [6]f32 = undefined;
+    var second: [9]f32 = undefined;
+    var third: [9]f32 = undefined;
     for (&second, &third, 0..) |*b, *c, i| {
         var a = try Rig.init(.preamp);
         defer a.deinit();
@@ -1081,7 +1081,63 @@ test "each circuit of the preamp bends in its own way, and none changes how loud
     errdefer std.debug.print("{any} {any}\n", .{ second, third });
     // The tubes make an octave, and an amplifier with feedback hardly anything.
     try expect(second[0] > -40 and second[0] > third[0] + 15 and second[2] < second[0] - 10 and second[5] < -70);
-    for (second[0..5], second[1..], third[0..5], third[1..]) |a, b, x, y| try expect(@abs(a - b) + @abs(x - y) > 2);
+    for (0..second.len) |i| for (0..i) |k| try expect(@abs(second[i] - second[k]) + @abs(third[i] - third[k]) > 2);
+    // Two tubes that pull in turns have no octave, and neither has an even output.
+    try expect(second[6] < -70 and third[6] > -75 and second[7] < -70);
+}
+test "the preamp led back is straighter, more stages bend more, and its other knobs do what they say" {
+    const s = try Sound.init(48000);
+    defer s.deinit();
+    const Case = struct { []const u8, i32 };
+    const heard = struct {
+        fn f(sound: Sound, settings: []const Case) !void {
+            var a = try Rig.init(.preamp);
+            defer a.deinit();
+            for ([_]Case{ .{ "CIRCUIT", 0 }, .{ "IRON IN", 0 }, .{ "IRON OUT", 0 }, .{ "DRIVE DB", 60 } }) |v| a.set(v[0], v[1]);
+            for (settings) |v| a.set(v[0], v[1]);
+            a.run(sound.x, sound.y, .{});
+        }
+    }.f;
+    sine(s.x, 200, 0.25);
+    var bent: [3]f32 = undefined;
+    for (&bent, [_]Case{ .{ "FEEDBACK", 0 }, .{ "FEEDBACK", 50 }, .{ "FEEDBACK", 100 } }) |*b, c| {
+        try heard(s, &.{c});
+        try near(0, d.decibels(power(s.y[24000..]) / power(s.x[24000..])), 1);
+        b.* = overtone(s.y[24000..], 200, 2);
+    }
+    errdefer std.debug.print("{any}\n", .{bent});
+    // It takes back about as much as it gives.
+    try expect(bent[1] < bent[0] - 8 and bent[2] < bent[1] - 6);
+    var odd: [3]f32 = undefined;
+    for (&odd, 1..) |*o, n| {
+        try heard(s, &.{ .{ "STAGES", @intCast(n) }, .{ "DRIVE DB", 120 } });
+        try near(0, d.decibels(power(s.y[24000..]) / power(s.x[24000..])), 1.5);
+        o.* = overtone(s.y[24000..], 200, 3);
+    }
+    errdefer std.debug.print("{any}\n", .{odd});
+    try expect(odd[1] > odd[0] + 4 and odd[2] > odd[1]);
+    // Louder by what it is driven, and the other way up.
+    try heard(s, &.{ .{ "CIRCUIT", 5 }, .{ "LEVEL", 1 } });
+    try near(6, d.decibels(tone(s.y[24000..], 200, 0) / 0.25), 0.3);
+    var up: f64 = 0;
+    for (s.y[24000..], 24000 - d.Twice.delay..) |y, i| up += y[0] * s.x[i][0];
+    try expect(up > 0);
+    try heard(s, &.{ .{ "CIRCUIT", 5 }, .{ "PHASE", 1 } });
+    up = 0;
+    for (s.y[24000..], 24000 - d.Twice.delay..) |y, i| up += y[0] * s.x[i][0];
+    try expect(up < 0);
+    sine(s.x, 40, 0.1);
+    try heard(s, &.{.{ "LOW CUT", 2 }});
+    try near(-12.3, d.decibels(tone(s.y[24000..], 40, 0) / 0.1), 1);
+    // A transformer with nothing behind it rings at the top, and too much makes it dull.
+    sine(s.x, 15000, 0.05);
+    var top: [3]f32 = undefined;
+    for (&top, [_]i32{ 0, 50, 100 }) |*x, load| {
+        try heard(s, &.{ .{ "IRON IN", 2 }, .{ "LOAD", load } });
+        x.* = d.decibels(tone(s.y[24000..], 15000, 0) / 0.05);
+    }
+    errdefer std.debug.print("{any}\n", .{top});
+    try expect(top[0] < top[1] - 3 and top[2] > top[1] + 2 and top[2] < 14);
 }
 test "tape loses its highs the slower it runs, hums nothing, and comes out even in time" {
     const s = try Sound.init(48000);

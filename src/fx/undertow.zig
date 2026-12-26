@@ -132,7 +132,7 @@ pub fn tick(s: *Undertow, in: Pair, side: Pair, cv: f32) Pair {
     var gain = both(g);
     // With the middle and the edges apart, only one of the two moves.
     if (s.sides > 0) {
-        x = .{ (x[0] + x[1]) * 0.5, (x[0] - x[1]) * 0.5 };
+        x = Pair{ (x[0] + x[1]) * 0.5, (x[0] - x[1]) * 0.5 };
         gain = if (s.sides == 1) .{ g, 1 } else .{ 1, g };
     }
     if (s.on > 0) {

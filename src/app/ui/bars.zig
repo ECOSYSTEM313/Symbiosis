@@ -1,5 +1,6 @@
 //! Rows of bars that are drawn with the mouse: the steps of Caterpillar, the curve
-//! of Undertow, and the notes and chances of Orb Weaver. A stroke across them sets every bar on its
+//! of Undertow, the bands of Rainbow, the notes and chances of Orb Weaver, and the
+//! four floors of Beehive. A stroke across them sets every bar on its
 //! way, two clicks bring one back to where it began. One stroke is one thing to
 //! undo.
 const std = @import("std");
@@ -8,6 +9,7 @@ const Session = @import("../session.zig");
 const Module = @import("../../rack/module.zig");
 const fx = @import("fx");
 const Works = Module.Works;
+const Wilds = Module.Wilds;
 const Automation = @import("automation.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
@@ -19,6 +21,8 @@ fn rows(kind: Module.Kind) []const Row {
         .caterpillar => &.{.{ .first = fx.Caterpillar.first, .name = "STEPS" }},
         .undertow => &.{.{ .first = fx.Undertow.first, .name = "CURVE" }},
         .orb_weaver => &.{ .{ .first = Works.first_note, .name = "NOTES" }, .{ .first = Works.first_chance, .name = "CHANCES" } },
+        .rainbow => &.{.{ .first = fx.Rainbow.first, .name = "BANDS" }},
+        .beehive => &.{ .{ .first = Wilds.first_cell, .name = "FLOOR 1" }, .{ .first = Wilds.first_cell + 16, .name = "FLOOR 2" }, .{ .first = Wilds.first_cell + 32, .name = "FLOOR 3" }, .{ .first = Wilds.first_cell + 48, .name = "FLOOR 4" } },
         else => &.{},
     };
 }
@@ -27,7 +31,11 @@ const many = 16;
 const step = 11;
 pub const w = many * step + 9;
 pub fn width(kind: Module.Kind) i32 {
-    return if (rows(kind).len == 0) 0 else w + 6;
+    return if (rows(kind).len == 0) 0 else columns(kind) * (w + 6);
+}
+/// Four rows would be too low to draw in, so they stand two by two.
+fn columns(kind: Module.Kind) i32 {
+    return if (rows(kind).len > 2) 2 else 1;
 }
 
 /// A row on the screen: whose it is, the number of its first setting, and where
@@ -87,15 +95,17 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
     const g = &ui.screen;
     const all = rows(m.kind);
     const tall = lines * panel.line - 6;
-    const each = @divTrunc(tall, @as(i32, @intCast(all.len)));
+    const beside = columns(m.kind);
+    const each = @divTrunc(tall * beside, @as(i32, @intCast(all.len)));
     // Steps that are not played are dim, and the one that is on now is bright.
     const count: usize = switch (m.kind) {
-        .undertow => many,
+        .undertow, .rainbow, .beehive => many,
         .caterpillar => @intCast(m.nearest(fx.Caterpillar.count)),
         else => @intCast(m.nearest(3)),
     };
     const now: ?usize = switch (m.state) {
         .works => |b| b.shown.load(.monotonic),
+        .wilds => |b| b.shown.load(.monotonic),
         .fx => |f| switch (f.fx) {
             .caterpillar => |e| e.state.shown.load(.monotonic),
             .undertow => |e| e.state.shown.load(.monotonic),
@@ -104,20 +114,23 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         else => null,
     };
     for (all, 0..) |r, k| {
-        const top = y + 2 + @as(i32, @intCast(k)) * each;
+        const place: i32 = @intCast(k);
+        const across = x + @rem(place, beside) * (w + 6);
+        const top = y + 2 + @divTrunc(place, beside) * each;
         const h = each - @as(i32, if (all.len > 1) 4 else 0);
-        g.rect(x, top, w, h, style.deep);
-        g.frame(x, top, w, h, style.edge);
-        g.text(.small, x + 5, top + 4, style.dim, r.name);
-        const p = Place{ .id = m.id, .first = r.first, .x = x + 5, .y = top + 17, .h = h - 22 };
+        g.rect(across, top, w, h, style.deep);
+        g.frame(across, top, w, h, style.edge);
+        g.text(.small, across + 5, top + 4, style.dim, r.name);
+        const p = Place{ .id = m.id, .first = r.first, .x = across + 5, .y = top + 17, .h = h - 22 };
         const spec = &m.about.params[r.first];
         const both = spec.min < 0;
+        const hive = m.kind == .beehive;
         const held = ui.drag == .bars and ui.drag.bars.place.id == m.id and ui.drag.bars.place.first == r.first;
         if (held) if (ui.drag.bars.last) |i| {
             var buf: [24]u8 = undefined;
             const value = m.nearest(r.first + @as(usize, @intCast(i)));
-            const words = if (both) style.print(&buf, "{d}: {s}{d}", .{ i + 1, if (value > 0) "+" else "", value }) else style.print(&buf, "{d}: {d} %", .{ i + 1, value });
-            g.text(.small, x + 60, top + 4, style.bright, words);
+            const words = if (hive and value == Wilds.rest) style.print(&buf, "{d}: rest", .{i + 1}) else if (both) style.print(&buf, "{d}: {s}{d}", .{ i + 1, if (value > 0) "+" else "", value }) else style.print(&buf, "{d}: {d} %", .{ i + 1, value });
+            g.text(.small, across + 60, top + 4, style.bright, words);
         };
         const mid = p.y + @divTrunc(p.h, 2);
         if (both) g.rect(p.x, mid, many * step - 2, 1, style.edge);
@@ -125,8 +138,13 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             const left = p.x + @as(i32, @intCast(i)) * step;
             const share = m.shareAt(r.first + i, m.heard(r.first + i));
             const at = p.y + p.h - 1 - @as(i32, @intFromFloat(@round(share * @as(f32, @floatFromInt(p.h - 1)))));
-            const ink: u32 = if (i >= count) style.off else if (now == i) style.bright else if (k == 0) style.teal else style.cv;
-            if (both) {
+            // Outside of the sizes, a cell is never reached.
+            const idle = i >= count or hive and (i % 4 >= m.nearest(5) or i / 4 >= m.nearest(6) or k >= m.nearest(7));
+            const on = if (hive) now == k * many + i else now == i;
+            const ink: u32 = if (idle) style.off else if (on) style.bright else if (k == 0) style.teal else style.cv;
+            if (hive and m.nearest(r.first + i) == Wilds.rest) {
+                g.rect(left + 3, mid - 1, 3, 3, if (on) style.bright else style.off);
+            } else if (both) {
                 g.rect(left, @min(at, mid), step - 2, @max(2, @as(i32, @intCast(@abs(at - mid)))), ink);
             } else {
                 g.rect(left, at, step - 2, p.y + p.h - at, ink);
@@ -134,6 +152,19 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             // Beats of four.
             if (i % 4 == 0) g.rect(left, p.y + p.h + 2, step - 2, 1, style.dim);
         }
-        ui.hit(x, top, w, h, .{ .bars = p });
+        // Where the row of levels has wandered to.
+        if (m.state == .fx and m.state.fx.fx == .rainbow) {
+            const moved = @as(f32, @floatFromInt(m.state.fx.fx.rainbow.state.shown.load(.monotonic))) / 100;
+            if (@abs(moved) > 0.02) for (0..many) |i| {
+                const from = @mod(@as(f32, @floatFromInt(i)) - moved, many);
+                const whole: usize = @min(many - 1, @as(usize, @intFromFloat(from)));
+                const next = (whole + 1) % many;
+                const a = m.shareAt(r.first + whole, m.heard(r.first + whole));
+                const b = m.shareAt(r.first + next, m.heard(r.first + next));
+                const share = a + (b - a) * (from - @floor(from));
+                g.rect(p.x + @as(i32, @intCast(i)) * step, p.y + p.h - 2 - @as(i32, @intFromFloat(share * @as(f32, @floatFromInt(p.h - 2)))), step - 2, 2, style.bright);
+            };
+        }
+        ui.hit(across, top, w, h, .{ .bars = p });
     }
 }

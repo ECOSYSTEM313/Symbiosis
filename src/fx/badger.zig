@@ -76,9 +76,11 @@ pub fn tick(s: *Badger, in: Pair, side: Pair, cv: f32) Pair {
     s.past.push(in);
     var x = in;
     var key = if (s.sided) side else in;
+    // With its type, a pair is whole before it is put back. Without, its second half
+    // would already read the new first one.
     if (s.middle) {
-        x = .{ (x[0] + x[1]) * 0.5, (x[0] - x[1]) * 0.5 };
-        key = .{ (key[0] + key[1]) * 0.5, (key[0] - key[1]) * 0.5 };
+        x = Pair{ (x[0] + x[1]) * 0.5, (x[0] - x[1]) * 0.5 };
+        key = Pair{ (key[0] + key[1]) * 0.5, (key[0] - key[1]) * 0.5 };
     }
     key = s.key.tick(&s.setups[0], key);
     if (s.tilted) key = s.tilts[1].tick(&s.setups[2], s.tilts[0].tick(&s.setups[1], key));
@@ -95,7 +97,7 @@ pub fn tick(s: *Badger, in: Pair, side: Pair, cv: f32) Pair {
     s.last = now;
     s.steady += (y - s.steady) * both(s.creep);
     y -= s.steady;
-    if (s.middle) y = .{ y[0] + y[1], y[0] - y[1] };
+    if (s.middle) y = Pair{ y[0] + y[1], y[0] - y[1] };
     return y * both(s.gain);
 }
 pub fn dry(s: *const Badger, _: Pair) Pair {

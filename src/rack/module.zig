@@ -17,6 +17,7 @@ const Reef = @import("reef.zig");
 const Vintage = @import("vintage.zig");
 const West = @import("west.zig");
 pub const Works = @import("works.zig");
+pub const Wilds = @import("wilds.zig");
 pub const Plugin = @import("plugin.zig");
 pub const Protein = @import("protein.zig");
 const Signal = sig.Signal;
@@ -24,7 +25,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -345,6 +346,16 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         knob("VELO", 70),
         range("LEVEL", 0, 200, 100),
     })),
+    .chameleon = named("Chameleon", "18 sound engines", "macro oscillator plaits braids modular fm chord formant vowel speech swarm supersaw granular noise dust chaos bytebeat pluck bell kick snare hat", struck("Timbre", &.{
+        choice("ENGINE", &synth.Macro.names, 0),
+        knob("HARMON", 30),
+        knob("TIMBRE", 50),
+        knob("MORPH", 50),
+        curved("DECAY MS", 10, 10000, 600),
+        knob("SPREAD", 40),
+        knob("VELO", 70),
+        range("LEVEL", 0, 200, 100),
+    })),
     .z1_filter = .{ .name = "Z1 filter", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &synth.Z1Filter.names, 0), choice("MODE", &synth.Z1Filter.mode_names, 0), curved("CUTOFF", 20, 18000, 1200), knob("RESO", 28), range("CV AMT", -100, 100, 50), knob("KEY", 0), knob("DRIVE", 20), knob("MIX", 100),
     } },
@@ -416,6 +427,7 @@ pub fn describe(kind: Kind) *const Descriptor {
     if (vintageOf(kind)) |k| return Vintage.describe(k);
     if (westOf(kind)) |k| return West.describe(k);
     if (worksOf(kind)) |k| return Works.describe(k);
+    if (wildsOf(kind)) |k| return Wilds.describe(k);
     return if (synthOf(kind)) |k| &drum_table[@intCast(@backingInt(k))] else table.getPtrConst(kind);
 }
 /// What it says on the panel.
@@ -440,6 +452,9 @@ fn midiOf(kind: Kind) ?midi.Kind {
 pub fn worksOf(kind: Kind) ?Works.Kind {
     return std.meta.stringToEnum(Works.Kind, @tagName(kind));
 }
+pub fn wildsOf(kind: Kind) ?Wilds.Kind {
+    return std.meta.stringToEnum(Wilds.Kind, @tagName(kind));
+}
 pub fn westOf(kind: Kind) ?West.Kind {
     return std.meta.stringToEnum(West.Kind, @tagName(kind));
 }
@@ -450,7 +465,7 @@ pub fn vintageOf(kind: Kind) ?Vintage.Kind {
 pub fn oscillates(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.oscillates(k);
     return switch (kind) {
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .protein_osc => true,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .chameleon, .protein_osc => true,
         else => false,
     };
 }
@@ -527,7 +542,7 @@ pub fn drum(kind: drums.Kind) Kind {
 }
 /// Runs once per voice of what is plugged in. The others add all voices up.
 pub fn poly(kind: Kind) bool {
-    return oscillates(kind) or vintageOf(kind) != null or westOf(kind) != null or worksOf(kind) != null or switch (kind) {
+    return oscillates(kind) or vintageOf(kind) != null or westOf(kind) != null or worksOf(kind) != null or wildsOf(kind) != null or switch (kind) {
         .filter, .z1_filter, .adsr, .amp, .lfo, .protein_filter, .protein_control => true,
         else => false,
     };
@@ -536,7 +551,7 @@ pub fn poly(kind: Kind) bool {
 /// Worth skipping when nobody listens.
 pub fn heavy(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.heavy(k);
-    return oscillates(kind) or kind == .filter or kind == .z1_filter or kind == .protein_filter or kind == .fiddlehead or kind == .moonflower;
+    return oscillates(kind) or kind == .filter or kind == .z1_filter or kind == .protein_filter or kind == .fiddlehead or kind == .moonflower or kind == .dragonfly;
 }
 /// The jack that shuts out voices whose envelope is at rest. What is shut out is
 /// what comes in at the first jack, or what a chip makes itself.
@@ -645,6 +660,7 @@ const State = union(enum) {
     driftwood: *Bank(synth.Modal, synth.Modal.Params),
     gossamer: *Bank(synth.Strand, synth.Strand.Params),
     bulrush: *Bank(synth.Pipe, synth.Pipe.Params),
+    chameleon: *Bank(synth.Macro, synth.Macro.Params),
     string: *Bank(synth.String, synth.String.Params),
     chip: *Bank(synth.Chip, synth.Chip.Setup),
     arcade: *Bank(synth.Arcade, synth.Arcade.Setup),
@@ -661,6 +677,7 @@ const State = union(enum) {
     vintage: *Vintage,
     west: *West,
     works: *Works,
+    wilds: *Wilds,
     channel: [2 + sends]Glide,
     out: Glide,
     drums: *Drum.Kit,
@@ -823,8 +840,10 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .driftwood => .{ .driftwood = try make(alloc, @TypeOf(m.state.driftwood.*)) },
         .gossamer => .{ .gossamer = try make(alloc, @TypeOf(m.state.gossamer.*)) },
         .bulrush => .{ .bulrush = try make(alloc, @TypeOf(m.state.bulrush.*)) },
+        .chameleon => .{ .chameleon = try make(alloc, @TypeOf(m.state.chameleon.*)) },
         .fiddlehead, .moonflower, .foothills, .dandelion => .{ .west = try West.create(alloc, westOf(kind).?) },
         .orb_weaver, .cicada, .stepping_stones, .beaver, .estuary, .whirlpool, .braided_river => .{ .works = try Works.create(alloc, worksOf(kind).?) },
+        .dragonfly, .beehive, .centipede, .switchback, .crossroads => .{ .wilds = try Wilds.create(alloc, wildsOf(kind).?) },
         .z1_filter => .{ .z1_filter = try make(alloc, Z1Filter) },
         .filter => blk: {
             synth.Filter.prepare();
@@ -1072,7 +1091,8 @@ pub fn follow(m: *Module, frames: usize) bool {
 /// Audio thread: compute the frames from `from` up to `to`. A module inside a
 /// loop is asked for one frame at a time, any other for the whole block.
 pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
-    if (poly(m.kind)) switch (m.out[0]) {
+    // Every jack, not only the first one, has all the voices.
+    if (poly(m.kind)) for (m.out[0..m.about.out.len]) |*jack| switch (jack.*) {
         .notes => {},
         inline else => |*o| o.voices = in.voices,
     };
@@ -1097,7 +1117,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 .even = even,
             }, in.notes[0..in.note_count], &m.out, ctx.frames);
         },
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush => m.oscillate(in, ctx, from, to),
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .chameleon => m.oscillate(in, ctx, from, to),
         .z1_filter => m.z1Filter(in, ctx, from, to),
         .filter => m.filter(in, ctx, from, to),
         .adsr => |*e| {
@@ -1177,6 +1197,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .vintage => |x| x.process(m, in, ctx, from, to),
         .west => |x| x.process(m, in, ctx, from, to),
         .works => |x| x.process(m, in, ctx, from, to),
+        .wilds => |x| x.process(m, in, ctx, from, to),
         .drums => |k| k.process(m, in, from, to),
         .drum => |d| d.process(m, in, from, to),
         .plugin => |p| p.process(m, in, ctx, from, to),
@@ -1439,6 +1460,16 @@ fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize
                 if (edge == .fall) b.voices[v].release();
                 break :blk b.voices[v].tick(&b.setup, hz, mod, m.rate) * both(m.setting(12) / 100);
             },
+            .chameleon => |b| blk: {
+                const touch = if (in.count[4] == 0) 0 else m.part(6);
+                if (edge == .rise) {
+                    var p = b.setup;
+                    p.timbre = unit(p.timbre + mod);
+                    b.voices[v].strike(&p, hz, 1 - touch + touch * unit(in.cvAt(4, v, i)), m.rate);
+                }
+                if (edge == .fall) b.voices[v].release();
+                break :blk b.voices[v].tick(&b.setup, hz, mod, m.rate) * both(m.setting(7) / 100);
+            },
             .string => |b| blk: {
                 if (edge == .rise) b.voices[v].pluck(&b.setup, hz, 1, m.rate);
                 var p = b.setup;
@@ -1498,6 +1529,7 @@ fn adjust(m: *Module) void {
         .driftwood => |b| b.setup = .{ .body = m.pick(synth.Modal.Body, own), .with = m.pick(synth.Modal.With, own + 1), .hard = m.part(2), .weight = m.part(3), .place = m.part(4), .ring = @exp2(m.setting(5)) / 1000, .damp = m.part(6), .split = m.part(7), .release = @exp2(m.setting(8)) / 1000, .pickup = m.pick(synth.Modal.Pickup, own + 9), .near = m.part(10), .aside = m.part(11), .spread = m.part(13) },
         .gossamer => |b| b.setup = .{ .with = m.pick(synth.Strand.With, own), .hard = m.part(1), .weight = m.part(2), .place = m.part(3), .strings = @intCast(m.nearest(own + 4)), .split = m.part(5), .bridge = m.part(6), .ring = @exp2(m.setting(7)) / 1000, .damp = m.part(8), .stiff = m.part(9), .release = @exp2(m.setting(10)) / 1000, .pickup = m.pick(synth.Strand.Pickup, own + 11), .at = m.part(12), .body = m.pick(synth.Strand.Body, own + 13), .wood = m.part(14), .spread = m.part(16) },
         .bulrush => |b| b.setup = .{ .blown = m.pick(synth.Pipe.Blown, own), .bore = m.pick(synth.Pipe.Bore, own + 1), .breath = m.part(2), .mouth = m.part(3), .air = m.part(4), .bell = m.part(5), .blare = m.part(6), .attack = @exp2(m.setting(7)) / 1000, .release = @exp2(m.setting(8)) / 1000, .sway = m.part(9), .sway_hz = @exp2(m.setting(10)) },
+        .chameleon => |b| b.setup = .{ .engine = m.pick(synth.Macro.Engine, own), .harmonics = m.part(1), .timbre = m.part(2), .morph = m.part(3), .decay = @exp2(m.setting(4)) / 1000, .spread = m.part(5) },
         .arcade => |b| {
             var p = synth.Arcade.Params{ .model = @intCast(m.nearest(own)), .algorithm = @intCast(m.nearest(own + 1)), .index = m.setting(2) / 10, .feedback = m.part(3), .color = m.part(4), .spread = m.part(5) };
             const attack = pace(m.setting(6));

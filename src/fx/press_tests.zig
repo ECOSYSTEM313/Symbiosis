@@ -351,3 +351,19 @@ test "Maple Seed turns at the speed it is given, takes its time, and bends the p
     // A tone that is bent all the time has less at its own place.
     try expect(spread < still - 6 or spread < -20);
 }
+test "a sound on the left stays on the left where the middle and the edges are worked on apart" {
+    const s = try t.Sound.init(rate);
+    defer s.deinit();
+    for (s.x, 0..) |*x, i| x.* = .{ 0.01 * @sin(std.math.tau * 440 * @as(f32, @floatFromInt(i)) / rate), 0 };
+    // Nothing is loud enough to be turned down, so both have to come out as they were.
+    for ([_]struct { fx.Kind, i32 }{ .{ .old_badger, 1 }, .{ .undertow, 1 }, .{ .undertow, 2 } }) |c| {
+        var r = try rig(c[0], &.{.{ "SIDES", c[1] }});
+        defer r.deinit();
+        if (c[0] == .undertow) r.set("DEPTH DB", 0) else for ([_][]const u8{ "COLOR", "THRESH", "MAKEUP" }) |n| r.set(n, 0);
+        r.run(s.x, s.y, .{});
+        const y = s.y[rate / 2 ..];
+        errdefer std.debug.print("{t}: {d} and {d}\n", .{ c[0], t.tone(y, 440, 0), t.tone(y, 440, 1) });
+        try near(0.01, t.tone(y, 440, 0), 0.0006);
+        try expect(t.tone(y, 440, 1) < 0.0002);
+    }
+}

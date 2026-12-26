@@ -15,7 +15,11 @@ pub const Circuit = enum {
     germanium,
     jfet,
     opamp,
-    pub const names = [_][]const u8{ "Triode", "Pentode", "Class A", "Germanium", "JFET", "Op-amp" };
+    push_pull,
+    class_ab,
+    discrete,
+    pub const names = [_][]const u8{ "Triode", "Pentode", "Class A", "Germanium", "JFET", "Op-amp", "Push-pull", "Class AB", "Discrete" };
+    pub const count = names.len;
 };
 /// The output of a stage for each input. Where it clips sooner, the input is 1.4, the
 /// slope around rest is 1, and rest is at 0.
@@ -49,15 +53,39 @@ pub const Curve = struct {
         }
         return out;
     }
+    /// The same stage with some of its output taken back from its input. What is left
+    /// is just as loud, and straighter until it clips, which it then does at once.
+    pub fn held(c: *const Curve, back: f32) Curve {
+        var out: Curve = undefined;
+        const grid = struct {
+            fn at(i: usize) f32 {
+                return (@as(f32, @floatFromInt(i)) / count * 2 - 1) * reach;
+            }
+        }.at;
+        // Both rise with the point inside, so one walk finds all of them.
+        var j: usize = 0;
+        for (&out.points, 0..) |*y, i| {
+            const wish = grid(i) * (1 + back);
+            while (j < count and grid(j + 1) + back * c.points[j + 1] < wish) j += 1;
+            if (j == count) {
+                y.* = c.points[count];
+                continue;
+            }
+            const low = grid(j) + back * c.points[j];
+            const high = grid(j + 1) + back * c.points[j + 1];
+            y.* = c.points[j] + (c.points[j + 1] - c.points[j]) * std.math.clamp((wish - low) / (high - low), 0, 1);
+        }
+        return out;
+    }
     fn slopeOf(kind: Circuit, volts: f64) f64 {
         const h = 0.0002;
         return (solve(kind, volts + h) - solve(kind, volts - h)) / (2 * h);
     }
 };
 /// All of them. They are always the same, so they are worked out once for everybody.
-pub fn curves() *const [6]Curve {
+pub fn curves() *const [Circuit.count]Curve {
     const all = struct {
-        var data: [6]Curve = undefined;
+        var data: [Circuit.count]Curve = undefined;
         var state: std.atomic.Value(u8) = .init(0);
     };
     if (all.state.load(.acquire) != 2) {
@@ -74,16 +102,10 @@ pub fn curves() *const [6]Curve {
 fn solve(kind: Circuit, in: f64) f64 {
     switch (kind) {
         // Half of a 12AX7 with 100k to 250 V, after Norman Koren.
-        .triode => {
-            const grid = grid_(in - 1.3);
-            const plate = agree(250, 100e3, grid, struct {
-                fn current(vg: f64, vp: f64) f64 {
-                    const e = vp / 600 * std.math.log1p(@exp(@min(300, 600 * (0.01 + vg / @sqrt(300 + vp * vp)))));
-                    return 2 * std.math.pow(f64, @max(0, e), 1.4) / 1060;
-                }
-            }.current);
-            return -plate;
-        },
+        .triode => return -triode(in - 1.3),
+        // Two of them that pull a transformer in turns. Each has less current at rest
+        // than one alone, and what both do in the same way cancels out.
+        .push_pull => return (triode(-in - 1.7) - triode(in - 1.7)) / 2,
         // An EF86 with a steady screen: the current hardly asks what the plate does.
         .pentode => {
             const grid = grid_(in - 2.0);
@@ -132,7 +154,47 @@ fn solve(kind: Circuit, in: f64) f64 {
             }
             return (low + high) / 2;
         },
+        // An output of two transistors that hardly overlap, with little feedback around
+        // it: small sounds have to climb over the place where one hands over.
+        .class_ab => {
+            const rail = 12.0;
+            const over = 0.11;
+            var low: f64 = -rail;
+            var high: f64 = rail;
+            for (0..60) |_| {
+                const y = (low + high) / 2;
+                const u = 5 * (in - 0.7 * y);
+                // What the two let through into the load, for the voltage across them.
+                const across = rail * std.math.tanh(u / rail) - y;
+                if (0.12 * over * std.math.sinh(@max(-60, @min(60, across / over))) * 8 > y) low = y else high = y;
+            }
+            return (low + high) / 2;
+        },
+        // An amplifier of single parts: less gain to hold it than a chip has, and a way
+        // up that ends sooner than the way down.
+        .discrete => {
+            const gain = 45.0;
+            var low: f64 = -15;
+            var high: f64 = 13;
+            for (0..60) |_| {
+                const y = (low + high) / 2;
+                const u = gain * (in - 0.1 * y) + 0.6;
+                const rail: f64 = if (u > 0) 13 else 15;
+                const bent = u / std.math.pow(f64, 1 + std.math.pow(f64, @abs(u) / rail, 2.4), 1.0 / 2.4);
+                if (bent > y) low = y else high = y;
+            }
+            return (low + high) / 2;
+        },
     }
+}
+/// The plate of half a 12AX7 with its grid at so many volts.
+fn triode(volts: f64) f64 {
+    return agree(250, 100e3, grid_(volts), struct {
+        fn current(vg: f64, vp: f64) f64 {
+            const e = vp / 600 * std.math.log1p(@exp(@min(300, 600 * (0.01 + vg / @sqrt(300 + vp * vp)))));
+            return 2 * std.math.pow(f64, @max(0, e), 1.4) / 1060;
+        }
+    }.current);
 }
 /// Above the cathode, a grid draws current, and what feeds it gives way.
 fn grid_(v: f64) f64 {
@@ -181,13 +243,15 @@ pub const Stage = struct {
         s.rest = s.curve.at(both(bias))[0];
         const near = s.curve.at(.{ bias - 0.01, bias + 0.01 });
         s.even = 1 / @max(0.05, (near[1] - near[0]) / 0.02);
-        s.tube = kind == .triode or kind == .pentode;
+        s.tube = kind == .triode or kind == .pentode or kind == .push_pull;
         s.give = switch (kind) {
             .triode => 0.25,
             .pentode => 0.15,
             .class_a, .jfet => 0.08,
             .germanium => 0.3,
-            .opamp => 0,
+            .opamp, .class_ab => 0,
+            .push_pull => 0.12,
+            .discrete => 0.04,
         };
         s.hold = d.reach(33, rate);
         s.let = d.reach(90, rate);
@@ -227,6 +291,21 @@ pub const Iron = struct {
                 .drag = if (steel) 9 else 2.5,
                 .top = .init(.low, if (steel) 27000 else 40000, if (steel) 0.85 else 0.7, 0, rate),
             };
+        }
+        /// With something else at its winding than it was made for, from 0 for far too
+        /// much to 1 for nothing at all. In the middle it is as above. A winding that
+        /// nothing holds rings at the top, and one that has to give too much is dull.
+        pub fn loaded(kind: usize, load: f32, rate: f32) Setup {
+            var s = init(kind, rate);
+            if (load == 0.5) return s;
+            const steel = kind == 2;
+            const off = load * 2 - 1;
+            const hz: f32 = (if (steel) @as(f32, 27000) else 40000) * @exp2(if (off > 0) -0.9 * off else 2.2 * off);
+            const q: f32 = (if (steel) @as(f32, 0.85) else 0.7) * @exp2(if (off > 0) 1.9 * off else 0.6 * off);
+            s.top = .init(.low, hz, q, 0, rate);
+            // The coil passes less of the lowest tones to a heavy load.
+            if (off < 0) s.corner *= 1 - 5 * off;
+            return s;
         }
     };
     pub fn tick(t: *Iron, s: *const Setup, x: Pair) Pair {

@@ -14,7 +14,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which takes a sound apart into its voice. Stem Separation for Remixing. 
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **67 audio effects**, return tracks, and sixteen pads for eighteen drum synths and your own samples
+- **71 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
@@ -341,10 +341,13 @@ The four buttons above the list say what the clips of a track do with the knobs,
 | Nightjar | Bowed strings: a [violin and a cello](#strings-pipes-and-things-that-are-hit) on the same notes, a few cents apart |
 | Loon | A woodwind: a [clarinet](#strings-pipes-and-things-that-are-hit) with a little of a flute beside it. The mod wheel blows harder |
 | Trumpeter | Brass: [two horns](#strings-pipes-and-things-that-are-hit) that blare when you play hard |
+| Red Fox | An acid bass with one voice that slides: [a folded wave](#west-coast-and-undertones) through a ladder of diodes. Hard keys bite |
+| Luna Moth | A pad that never sounds twice alike: [two Chameleons](#chameleon) into [Dragonfly](#a-cube-a-register-and-a-switch), led by the same slow chaos |
+| Ant Colony | Each key sends [a sequence through a cube](#a-cube-a-register-and-a-switch) of 64 cells and moves it to where the key is |
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
 | Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
-Those from Delphi to Condor, Kelp Forest, those from Bluebell to Trumpeter, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
+Those from Delphi to Condor, Kelp Forest, those from Bluebell to Ant Colony, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
 
 ### Coral Reef
 
@@ -376,7 +379,7 @@ Fifteen of the synths are ports of plug-ins by the same author. Each of them als
 | [Butterfly Nest](https://github.com/deastrobooking/BUTTERFLY_NEST) | 28 drums in one, chosen with **MODEL**: struck objects, a plucked string, a bongo, and kits after classic analog machines, the 606 and others. Without its output filter. Box Elder has the same 28 |
 | [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) | A 16-bit sampler voice with eight built-in sounds, and your own samples |
 
-Three more are [physical models](#strings-pipes-and-things-that-are-hit) and have no original: **Bullfrog**, a drum skin, **Comet**, cymbals and gongs, and **Pine Cone**, things that are shaken.
+Three more are [physical models](#strings-pipes-and-things-that-are-hit) and have no original: **Bullfrog**, a drum skin, **Comet**, cymbals and gongs, and **Pine Cone**, things that are shaken. **Scorpion** adds up to eight tones that fall and fade, each in its own time, and folds them together. **TONES OF** lays them as those of a string, a skin, metal or glass. It makes kicks, toms, cowbells and hats, and much between them.
 
 **Your own samples:** drop them on the pads or on a Wolf 16, or open them with **LOAD**. Several files fill the pads that follow. Besides sound files it reads the raw `.brr` blocks of the console.
 
@@ -423,6 +426,8 @@ They stand in front of an instrument and change the notes that it gets.
 | Three Rivers | 3-band EQ | With a switch to cut each band |
 | Sandstone | Passive EQ | [One network for all of its knobs](#compressor-equalizer-and-what-listens-to-the-spectrum), so that lifting and cutting the bass at once does something of its own |
 | Causeway | Fixed filters | Twelve narrow bands between a low pass and a high pass, each with a level, after the 914 of Moog's modular system. A **PATTERN** plays the bands one after the other, free or in time with the song |
+| Geode | Filter cube | [Eight filters at the corners of a cube](#cubes-bands-bits-and-memory), and a point that moves between them |
+| Rainbow | Tuned bands | [Sixteen bands that ring](#cubes-bands-bits-and-memory), tuned to a chord, and that can trade their loudness |
 | Moon Tide | Moving filter | Moved by the level of the sound and by a slow wave |
 | Compass | Level and width | Level, width, side, mono bass, swapped or inverted channels |
 | Boa | Compressor | [Presses what is loud, or lifts what is quiet](#more-compressors), and the other way round. With a jack for a side chain, and one that sends what it does as CV |
@@ -441,7 +446,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Bedrock | Bass management | A subsonic cut, mono below a chosen pitch, overtones and an octave below, and turned phases that even out a lopsided wave |
 | Tidemark | Loudness meter | Loudness in LUFS, its range, the true peak, and how alike the two sides are |
 | Confluence | Console | An amplifier for every track, a supply that they share, and the amplifier and transformer of the bus |
-| Glowworm | Preamp | Six circuits, from a triode to an op-amp, between two transformers |
+| Glowworm | Preamp | [Nine circuits](#the-studio), from a triode to discrete transistors, one to three in a row, between two transformers |
 | Lodestone | Tape machine | Three kinds of tape at five speeds, with wow, flutter, hiss and age |
 | Transient | Attack shaper | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
 | Color | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
@@ -452,6 +457,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Hollow Log | Speaker cabinet | [Six boxes and three microphones](#pedals-amplifier-and-cabinet) that you move |
 | Wildfire | 3-band drive | [Bends bass, middle and treble each for itself](#compressor-equalizer-and-what-listens-to-the-spectrum), and can follow how loud they are |
 | Crusher | Fewer bits | Fewer bits and fewer samples |
+| Termite | Bit logic | [Treats each sample as eight bits](#cubes-bands-bits-and-memory), and turns, swaps and compares them |
 | Dust Devil | Noise and grit | Noise or a tone that roughens the sound |
 | Fiddlehead | Wave folder | [Turns the tops of a wave back on themselves](#west-coast-and-undertones), so that a plain tone grows overtones |
 | Moonflower | Low-pass gate | [Opens and darkens as one thing](#west-coast-and-undertones), and rings out like something that was struck |
@@ -479,6 +485,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Crystal Caves | Reverb | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
 | Wolf 16 echo | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
 | Rattlesnake | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
+| Packrat | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
 | Oxbow | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
 | Wind Harp | Tuned strings | Five strings that the sound makes ring. **Pitch** plays them |
 | Cobweb | Singing strings | Up to sixteen strings on one bridge that sing along with what they hear, as in a sitar or a piano with the pedal down. **BUZZ** lets them rattle on the bridge |
@@ -552,12 +559,26 @@ Tundra needs 2048 frames, as River Stone does, and Undertow as long as **AHEAD**
 - **Oxbow** plays what it heard at another **SPEED**, for as long as **LENGTH**, then catches up. **Backwards** turns each stretch around, **Stop** lets the tape or record run down, and **Scratch** moves the needle by hand or by the clip. With **RUN** on **Jack**, a gate on **Hold** says when. **KEEP HZ** leaves the bass below it alone.
 - **Hoarfrost** freezes the spectrum: **FREEZE** holds the moment and lets it live, **BLUR** and **SMEAR** soften it in time and in pitch. **ECHO** delays each frequency by a time of its own. **CURVE** says which ones come later, and **SPREAD** by how much.
 
+### Cubes, bands, bits and memory
+
+![Geode with its response and the point in its cube, Rainbow with the levels of its bands, Termite and Packrat](src/app/assets/cube.png)
+
+These four are after modules of modular systems.
+
+- **Geode** has a filter at each corner of a cube, and **X**, **Y** and **Z** say where between them you are. There are six cubes: vowels, passes, stones, overtones, combs and hollows. **MOVE** walks the point around by itself, free or in time with the song, and **Morph** is a jack for it.
+- **Rainbow** splits a sound into sixteen bands. Draw their levels. **TUNED** puts them on a chord, on the overtones of **ROOT**, or as an ear hears them, and **RING MS** says how long they sing. **SHIFT** and **MOVE** let the row of levels wander over the bands, which the light marks show. **TRADE** gives each band the loudness of another one, and with a cable on **Side**, the loudness of a second sound.
+- **Termite** writes every sample as eight bits. **BIT 1** to **BIT 8** leave them out or turn them over, **TURN** and **ORDER** move them around, and **LOGIC** joins them with the bits of the sound on **Side**, of the sound itself before all that, of a counter or of noise. **CODE** decides what a bit is worth, and that changes everything. **FOLLOW** keeps the loudness of the original, so that silence stays silent.
+- **Packrat** cuts time into stretches of **SYNC** or **LENGTH**. With **CHANCE**, one of them is repeated, turned around, shuffled, skipped or lost, and **DOES** says which of these. The same **SEED** does the same at the same place of a song. None of it makes the sound late.
+
 ### The studio
 
 ![A console, a tape machine and a loudness meter on the master](src/app/assets/studio.png)
 
 - **Confluence** mixes the tracks itself if it is the first effect of a group or of the master. Every track then has a channel of its own, and only the bus behind them bends the sum. **SPREAD** says how much the channels differ, and a track keeps its channel when you open the song again. With **SAG**, a loud moment on one track leaves less room for the others. **BLEED** lets the two sides hear a little of each other. **Precise** only adds up. Behind another effect, or on a single track, the console has one channel.
-- **Glowworm** changes the sound and hardly the level: **DRIVE DB** is made up for at the output. Its tubes and transistors are solved from their load lines. The transformers fill up with loud, low tones long before they do with high ones.
+- **Glowworm** changes the sound and hardly the level: **DRIVE DB** is made up for at the output. Its tubes and transistors are solved from their load lines. The transformers fill up with loud, low tones long before they do with high ones. The picture shows what becomes of a tone, and how loud its overtones are, the even ones in yellow.
+  - **CIRCUIT** has three more: **Push-pull** tubes and **Class AB** transistors, which take turns and so make hardly any even overtones, and **Discrete** ones.
+  - **STAGES** puts up to three of them in a row. **FEEDBACK** leads the output back, which makes the circuit straighter and its edge harder. **LOAD** is what hangs on the transformers, and **LOW CUT** a cut before all of it.
+  - With **LEVEL** on **Driven**, **DRIVE DB** also makes it louder.
 - **Lodestone** magnetizes a tape that remembers what was there before. The slower it runs, the more of the highs get lost and the lower the bump in the bass is. More **BIAS** makes it cleaner and duller. **AGE** wears off the coating.
 - **Tidemark** measures as streaming services and broadcasters do, after ITU-R BS.1770 and EBU R 128. It begins again with every **Play**, or when you click it. **TARGET** is only a line to aim at. It changes nothing about the sound.
 
@@ -593,7 +614,9 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 | Foothills, Dandelion | A slope generator and random voltages, [described below](#west-coast-and-undertones) |
 | Driftwood | A body that is [struck or bowed](#driftwood) |
 | Gossamer, Bulrush | A string and a pipe, [described below](#strings-pipes-and-things-that-are-hit) |
+| Chameleon | [Eighteen sound engines](#chameleon) behind the same three knobs |
 | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River | A sequencer, a clock, a quantizer, logic, a voltage mixer, chaos and a matrix, [described below](#clocks-steps-and-decisions) |
+| Dragonfly, Beehive, Centipede, Switchback, Crossroads | A filter with six outputs, a sequencer in three directions, a shift register, an envelope of up to six stretches and a switch, [described below](#a-cube-a-register-and-a-switch) |
 | Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
 | Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
 | Filter | GLIESE_710's 31 filter models |
@@ -653,6 +676,15 @@ Nothing in these is a recording or a wave from a table. Each works out how a thi
 - **Comet** is thin metal with 64 tones. **WASH** lets the wide swing of the low ones pass their strength on to higher ones. So a hard hit gets brighter after it has begun, a soft mallet makes a tam-tam open slowly, and a soft hit does neither. **GLIDE** bends a gong, and **SIZZLE** adds rivets.
 - **Pine Cone** is what beads do in a gourd: a shake puts something in, and they hit at random until it is used up. **THING** is a maraca, a shaker, a cabasa, a tambourine, sleigh bells, a guiro, a rain stick or wind chimes. **MOVE MS** is how long the hand takes, **BACK** how strong the way back is.
 
+### Chameleon
+
+![Glowworm with a pair of tubes, and Chameleon with a folded wave](src/app/assets/glow.png)
+
+One oscillator with eighteen engines, after the idea of the macro oscillators in modular systems. **HARMON** chooses what the sound is made of, **TIMBRE** how bright it is and **MORPH** its character, and what that means is different for each engine. The picture shows the wave.
+
+- **Two waves**, **Folded**, **FM**, **Formants**, **Overtones**, **Bent phase**, **Chord**, **Vowels**, **Swarm**, **Noise**, **Dust**, **Chaos** and **Bits** sound for as long as the envelope behind them is open.
+- **String**, **Bell**, **Kick**, **Snare** and **Hat** are struck by the gate and die away by themselves, after **DECAY MS**.
+
 ### Clocks, steps and decisions
 
 ![Orb Weaver, Cicada and Whirlpool, Stepping Stones, Beaver, Estuary and Braided River](src/app/assets/works.png)
@@ -666,6 +698,16 @@ These seven make and change voltages. In time with the song, a sequence lies on 
 - **Estuary** scales, turns over and moves four voltages, and adds them. Without a cable, **PLUS** makes a voltage that stands still.
 - **Whirlpool** is chaos: the equations of Lorenz, Rössler and Chua, which never repeat, or a plain circle, whose **X** and **Y** are a quarter apart.
 - **Braided River** sends four sounds to four outputs, in any amounts, also turned over. A cable from an output back to an input makes a feedback loop.
+
+### A cube, a register and a switch
+
+![Beehive with its four floors and Scorpion, Dragonfly with its response and Centipede, Switchback with its way and Crossroads](src/app/assets/wilds.png)
+
+- **Dragonfly** is four gentle slopes in a row that are heard at several places at once: **Low**, **Soft**, **Band**, **High** and **Notch** have a jack each. **BLEND** moves **Out** from one to the next without a hole between them, by hand or by cable. With **RESO** all the way up it sings by itself, and with **KEY** at 100 it follows the keys.
+- **Beehive** is a sequencer of four floors with four rows of four cells. Draw them. A bar all the way down is a rest. With one clock, it goes through a row, then the next row, then the next floor. With cables on **Y** and **Z**, each direction has a clock of its own. **SIZE** and **WAY** say how far and which way it goes in each, and **STRAY** sends it somewhere else now and then.
+- **Centipede** passes values along: what is at **In** goes to **A** with a tick, and **APART** steps later to **B**, **C** and **D**, so that one melody becomes a canon. Without a cable at **In**, it makes its own from a row of **LONG** bits. As a **Loop** it repeats, and **CHANGE** turns a bit over now and then.
+- **Switchback** goes through up to six stretches, each with a level, a time and a curve. It waits at the end of **HOLD AT** until the key is let go. **LOOP** goes round while the key is held, or always. The yellow line shows where it waits.
+- **Crossroads** plays one of four sounds after the other, with every gate on **Step** or in time with the song. **PLACE** moves between them, and **BLEND** fades instead of switching. The jacks **A** to **D** do the opposite, and send one sound to four places.
 
 ### Vintage circuits
 
@@ -953,11 +995,12 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent. Coral Reef takes under 1 percent for 61 keys.
 - A table of your own is made when the file is loaded. It cannot be drawn or changed harmonic by harmonic. The FM osc has one wave and one envelope for all ten operators.
 - Fiddlehead's **Parallel** model is worked out from published resistor values of the 259's folder. The other models, Moonflower, Foothills and Dandelion are built after how such modules behave, not from their circuits, and nothing here was measured from the hardware.
-- Old Badger, Sandstone and Driftwood are built from the equations of such parts and from published figures, not measured from a compressor, an equalizer or an instrument. The seven modules for clocks and voltages know nothing smaller than one frame, and a cable that leads back to an earlier module is one frame late.
+- Old Badger, Sandstone and Driftwood are built from the equations of such parts and from published figures, not measured from a compressor, an equalizer or an instrument. The modules for clocks, steps and voltages know nothing smaller than one frame, and a cable that leads back to an earlier module is one frame late.
 - The steps of Caterpillar and Orb Weaver are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
 - Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
 - Wolverine and Badlands use the same five cells as Old Badger. Undertow starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
+- Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Geode, Rainbow, Termite, Packrat and Scorpion follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Rainbow and the cells of Beehive are drawn with the mouse, and clips cannot move them.
 
 ## Licence
 

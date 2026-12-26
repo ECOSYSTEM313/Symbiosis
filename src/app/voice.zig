@@ -155,6 +155,8 @@ fn recipe(osc: Module.Kind) Recipe {
             .envelope = .{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1200 } } },
             .amp = .{ .kind = .amp, .set = &.{ .{ "LEVEL", 70 }, .{ "VELO", 0 } } },
         },
+        // A tone goes on until the key is let go, and what is struck has died away before.
+        .chameleon => plain(&.{}, .{ 14000, 0, 10 }, .{ 2, 1200, 70, 350 }, 45),
         .taproot => plain(&.{}, .{ 6000, 10, 25 }, .{ 5, 800, 70, 300 }, 45),
         // The West Coast way: no filter, but a gate that is struck by every
         // note and held by the envelope. The amplifier behind it only opens
@@ -249,7 +251,7 @@ pub fn name(osc: Module.Kind) []const u8 {
 }
 
 /// Whole synthesizers.
-pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest, bluebell, ivory_gull, nightjar, loon, trumpeter };
+pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest, bluebell, ivory_gull, nightjar, loon, trumpeter, red_fox, luna_moth, ant_colony };
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn about(x: Ready) *const About {
     return ready.getPtrConst(x);
@@ -801,6 +803,90 @@ const ready = blk: {
             .{ .both, "Out", .amp, "In" },
             .{ .rest, "Env", .amp, "CV" },
             .{ .voices, "Gate", .rest, "Gate" },
+        }) },
+        // One voice that slides: a folded wave into a ladder of diodes, and hard keys
+        // bite. Each note folds the wave open and shut again.
+        .red_fox = .{ .name = "Red Fox", .what = "Acid bass", .words = "303 acid mono bass slide squelch wavefolder diode ladder west coast", .patch = build(.{
+            .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 60 }, .{ "LEGATO", 1 } } },
+            .slope = Part{ .kind = .foothills, .set = &.{ .{ "RISE MS", 2 }, .{ "FALL MS", 260 }, .{ "CURVE", 60 } } },
+            .sweep = Part{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 380 }, .{ "SUSTAIN", 0 }, .{ "RELEASE", 300 }, .{ "VELO", 80 } } },
+            .swell = Part{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 2400 }, .{ "SUSTAIN", 20 }, .{ "RELEASE", 20 } } },
+            .bird = Part{ .kind = .lyrebird, .under = true, .set = &.{ .{ "WAVE", 1 }, .{ "FOLD", 26 }, .{ "SYMMETRY", 35 }, .{ "MOD AMT", 38 } } },
+            .ladder = Part{ .kind = .diode_ladder, .under = true, .set = &.{ .{ "CUTOFF", 300 }, .{ "RESO", 76 }, .{ "CV AMT", 48 }, .{ "KEY", 10 }, .{ "DRIVE DB", 4 } } },
+            .amp = Part{ .kind = .ba662, .under = true, .set = &.{ .{ "LEVEL", 150 }, .{ "VELO", 45 } } },
+        }, .{
+            .{ .voices, "Pitch", .bird, "Pitch" },
+            .{ .voices, "Gate", .bird, "Gate" },
+            .{ .voices, "Gate", .slope, "Trig" },
+            .{ .slope, "Out", .bird, "Fold" },
+            .{ .voices, "Mod", .bird, "Fold" },
+            .{ .voices, "Pitch", .ladder, "Pitch" },
+            .{ .voices, "Gate", .sweep, "Gate" },
+            .{ .voices, "Velo", .sweep, "Velo" },
+            .{ .sweep, "Env", .ladder, "Cutoff" },
+            .{ .bird, "Out", .ladder, "In" },
+            .{ .voices, "Gate", .swell, "Gate" },
+            .{ .voices, "Velo", .amp, "Velo" },
+            .{ .ladder, "Out", .amp, "In" },
+            .{ .swell, "Env", .amp, "CV" },
+        }) },
+        // A pad whose sound and filter are led by two sides of the same slow chaos,
+        // so that they always move together and never twice alike.
+        .luna_moth = .{ .name = "Luna Moth", .what = "Drifting pad", .words = "pad ambient chaos lorenz evolving macro oscillator multiphase filter drone soft", .patch = build(.{
+            .voices = Part{ .kind = .voices },
+            .chaos = Part{ .kind = .whirlpool, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 14 }, .{ "CHAOS", 40 }, .{ "AMOUNT", 100 } } },
+            .swell = Part{ .kind = .switchback, .set = &.{ .{ "STAGES", 4 }, .{ "HOLD AT", 3 }, .{ "LEVEL 1", 75 }, .{ "MS 1", 240 }, .{ "CURVE 1", 30 }, .{ "LEVEL 2", 100 }, .{ "MS 2", 1600 }, .{ "CURVE 2", 0 }, .{ "LEVEL 3", 80 }, .{ "MS 3", 3000 }, .{ "LEVEL 4", 0 }, .{ "MS 4", 1900 } } },
+            .chords = Part{ .kind = .chameleon, .under = true, .set = &.{ .{ "ENGINE", 1 }, .{ "HARMON", 35 }, .{ "TIMBRE", 28 }, .{ "MORPH", 40 }, .{ "SPREAD", 80 }, .{ "MOD AMT", 25 }, .{ "LEVEL", 80 } } },
+            .flock = Part{ .kind = .chameleon, .under = true, .set = &.{ .{ "ENGINE", 8 }, .{ "HARMON", 12 }, .{ "TIMBRE", 40 }, .{ "SPREAD", 100 }, .{ "MOD AMT", 20 }, .{ "LEVEL", 60 } } },
+            .wings = Part{ .kind = .dragonfly, .under = true, .set = &.{ .{ "CUTOFF", 900 }, .{ "RESO", 38 }, .{ "CV AMT", 30 }, .{ "KEY", 40 }, .{ "BLEND", 6 }, .{ "SPREAD", 25 } } },
+            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 60 }, .{ "VELO", 35 } } },
+        }, .{
+            .{ .voices, "Pitch", .chords, "Pitch" },
+            .{ .voices, "Gate", .chords, "Gate" },
+            .{ .voices, "Pitch", .flock, "Pitch" },
+            .{ .voices, "Gate", .flock, "Gate" },
+            .{ .voices, "Pitch", .chaos, "Rate" },
+            .{ .chaos, "X", .chords, "Timbre" },
+            .{ .chaos, "Z", .flock, "Timbre" },
+            .{ .chaos, "Y", .wings, "Cutoff" },
+            .{ .voices, "Mod", .wings, "Cutoff" },
+            .{ .voices, "Pitch", .wings, "Pitch" },
+            .{ .voices, "Gate", .swell, "Gate" },
+            // Straight into the filter: a mixer would add up all voices, and those that
+            // rest do not stop by themselves.
+            .{ .chords, "Out", .wings, "In" },
+            .{ .flock, "Out", .wings, "In" },
+            .{ .wings, "Out", .amp, "In" },
+            .{ .swell, "Out", .amp, "CV" },
+            .{ .voices, "Velo", .amp, "Velo" },
+        }) },
+        // Each key sends a sequence through a cube of 64 cells on its way, and moves all
+        // of it to where the key is.
+        .ant_colony = .{ .name = "Ant Colony", .what = "Keys play a cube", .words = "sequence generative arpeggio cartesian 3d berlin school pluck modular", .patch = build(.{
+            .voices = Part{ .kind = .voices },
+            .hive = Part{ .kind = .beehive, .set = &.{ .{ "SYNC", 2 }, .{ "LENGTH", 45 }, .{ "WAY Y", 2 } } },
+            .strike = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 170 }, .{ "SUSTAIN", 0 }, .{ "RELEASE", 170 } } },
+            .hold = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 180 } } },
+            .legs = Part{ .kind = .chameleon, .under = true, .set = &.{ .{ "ENGINE", 0 }, .{ "HARMON", 22 }, .{ "TIMBRE", 55 }, .{ "MORPH", 45 } } },
+            .wings = Part{ .kind = .dragonfly, .under = true, .set = &.{ .{ "CUTOFF", 420 }, .{ "RESO", 45 }, .{ "CV AMT", 70 }, .{ "KEY", 40 } } },
+            .step = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 100 }, .{ "VELO", 0 } } },
+            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 80 }, .{ "VELO", 55 } } },
+        }, .{
+            .{ .voices, "Pitch", .hive, "Add" },
+            .{ .voices, "Gate", .hive, "Reset" },
+            .{ .hive, "Pitch", .legs, "Pitch" },
+            .{ .hive, "Gate", .legs, "Gate" },
+            .{ .hive, "Pitch", .wings, "Pitch" },
+            .{ .hive, "Gate", .strike, "Gate" },
+            .{ .strike, "Env", .wings, "Cutoff" },
+            .{ .voices, "Mod", .wings, "Cutoff" },
+            .{ .legs, "Out", .wings, "In" },
+            .{ .wings, "Out", .step, "In" },
+            .{ .strike, "Env", .step, "CV" },
+            .{ .step, "Out", .amp, "In" },
+            .{ .voices, "Gate", .hold, "Gate" },
+            .{ .hold, "Env", .amp, "CV" },
+            .{ .voices, "Velo", .amp, "Velo" },
         }) },
     });
 };

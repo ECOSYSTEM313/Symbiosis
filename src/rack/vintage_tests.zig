@@ -391,7 +391,8 @@ fn playsAndRests(item: Session.Item) !void {
         }
     }
     errdefer std.debug.print("{d} at {d} cents\n", .{ best, cents });
-    const scattered = item == .voice and item.voice == .granular;
+    // One of them plays a melody for each key.
+    const scattered = item == .voice and item.voice == .granular or item == .ready and item.ready == .ant_colony;
     if (!scattered) for ([_]f32{ -100, 100 }) |c| try expect(best > 0.85 and best > again(x, period * @exp2(-c / 1200)) + 0.01);
     _ = s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57, .velocity = 0 });
     for (0..9) |_| s.engine.render(heard);

@@ -29,6 +29,7 @@ pub const Lpg = @import("lpg.zig");
 pub const Modal = @import("modal.zig");
 pub const Strand = @import("strand.zig");
 pub const Pipe = @import("pipe.zig");
+pub const Macro = @import("macro.zig");
 pub const Slope = @import("slope.zig");
 pub const Uncertainty = @import("uncertainty.zig");
 test {
@@ -40,4 +41,5 @@ test {
     _ = @import("west_tests.zig");
     _ = @import("modal_tests.zig");
     _ = @import("blown_tests.zig");
+    _ = @import("macro_tests.zig");
 }

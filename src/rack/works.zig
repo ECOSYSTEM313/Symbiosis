@@ -14,22 +14,22 @@ const Works = @This();
 pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river };
 
 /// Clock divisions, in beats.
-const beats = [_]f64{ 0.125, 0.25, 0.5, 1, 2, 4 };
-const division_names = [_][]const u8{ "Off", "1/32", "1/16", "1/8", "1/4", "1/2", "1 bar" };
+pub const beats = [_]f64{ 0.125, 0.25, 0.5, 1, 2, 4 };
+pub const division_names = [_][]const u8{ "Off", "1/32", "1/16", "1/8", "1/4", "1/2", "1 bar" };
 /// Notes of a scale, the lowest bit for its root.
-const scales = [_]struct { []const u8, u12 }{
+pub const scales = [_]struct { []const u8, u12 }{
     .{ "Chromatic", 0xfff },           .{ "Major", 0b101010110101 },      .{ "Minor", 0b010110101101 },
     .{ "Harmonic", 0b100110101101 },   .{ "Dorian", 0b011010101101 },     .{ "Phrygian", 0b010110101011 },
     .{ "Lydian", 0b101011010101 },     .{ "Mixolydian", 0b011010110101 }, .{ "Pent major", 0b001010010101 },
     .{ "Pent minor", 0b010010101001 }, .{ "Blues", 0b010011101001 },      .{ "Whole tone", 0b010101010101 },
     .{ "Fifths", 0b000010000001 },     .{ "Octaves", 0b000000000001 },
 };
-const scale_names = blk: {
+pub const scale_names = blk: {
     var a: [scales.len][]const u8 = undefined;
     for (&a, scales) |*n, s| n.* = s[0];
     break :blk a;
 };
-const root_names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+pub const root_names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
 
 fn audio(name: []const u8) Module.Port {
     return .{ .name = name, .type = .audio };
@@ -49,7 +49,7 @@ fn curved(name: []const u8, min: i32, max: i32, initial: i32) Param {
 fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) Param {
     return .{ .name = name, .max = labels.len - 1, .initial = initial, .labels = labels };
 }
-const rate_hz = Param{ .name = "RATE HZ", .min = 5, .max = 5000, .initial = 400, .log = true, .digits = 2 };
+pub const rate_hz = Param{ .name = "RATE HZ", .min = 5, .max = 5000, .initial = 400, .log = true, .digits = 2 };
 
 /// Steps of Orb Weaver. Their notes come first and then how often they sound,
 /// both drawn on the panel and not turned.
@@ -157,8 +157,8 @@ pub const Beat = struct {
     /// It has gone by the song, so what came before does not count.
     locked: bool = false,
 
-    const Source = struct { clock: ?f32, reset: f32, cycle: ?f64, hz: f64, rate: f64, ctx: *const sig.Context };
-    fn next(b: *Beat, s: *const Source, i: usize) f64 {
+    pub const Source = struct { clock: ?f32, reset: f32, cycle: ?f64, hz: f64, rate: f64, ctx: *const sig.Context };
+    pub fn next(b: *Beat, s: *const Source, i: usize) f64 {
         const reset = s.reset >= 0.5;
         const anew = reset and !b.again;
         b.again = reset;
@@ -199,7 +199,7 @@ pub const Beat = struct {
 };
 
 /// A number from 0 to 1 that is always the same for the same step.
-fn lot(step: u64, voice: usize, salt: u64) f32 {
+pub fn lot(step: u64, voice: usize, salt: u64) f32 {
     var x = step *% 0x9e3779b97f4a7c15 +% (@as(u64, voice) << 40) +% salt *% 0xbf58476d1ce4e5b9;
     x = (x ^ (x >> 30)) *% 0xbf58476d1ce4e5b9;
     x = (x ^ (x >> 27)) *% 0x94d049bb133111eb;
@@ -232,7 +232,7 @@ pub fn falls(step: u64, hits: u32, of: u32, turn: u32) bool {
 }
 /// The nearest note of a scale, in octaves. `held` is the one before, which
 /// keeps its place until another is nearer by more than `steady` half steps.
-fn nearest(x: f32, mask: u12, root: u32, held: ?f32, steady: f32) f32 {
+pub fn nearest(x: f32, mask: u12, root: u32, held: ?f32, steady: f32) f32 {
     const half = std.math.clamp(x, -12, 12) * 12;
     const middle: i32 = @intFromFloat(@round(half));
     var best: f32 = half;
