@@ -145,6 +145,16 @@ fn recipe(osc: Module.Kind) Recipe {
             .envelope = .{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1200 } } },
             .amp = .{ .kind = .amp, .set = &.{ .{ "LEVEL", 80 }, .{ "VELO", 0 } } },
         },
+        .gossamer => .{
+            .osc = &.{ .{ "BODY", 1 }, .{ "LEVEL", 70 } },
+            .envelope = .{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1200 } } },
+            .amp = .{ .kind = .amp, .set = &.{ .{ "LEVEL", 80 }, .{ "VELO", 0 } } },
+        },
+        // The breath is all the envelope that it needs, and the wheel blows.
+        .bulrush => .{
+            .envelope = .{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1200 } } },
+            .amp = .{ .kind = .amp, .set = &.{ .{ "LEVEL", 70 }, .{ "VELO", 0 } } },
+        },
         .taproot => plain(&.{}, .{ 6000, 10, 25 }, .{ 5, 800, 70, 300 }, 45),
         // The West Coast way: no filter, but a gate that is struck by every
         // note and held by the envelope. The amplifier behind it only opens
@@ -188,6 +198,7 @@ fn around(comptime osc: Module.Kind) Patch {
         lay.wire(&cables, parts, 0, "Pitch", source, "Pitch");
         lay.wire(&cables, parts, 0, "Gate", source, "Gate");
         lay.wire(&cables, parts, 0, "Gate", source, "Start");
+        lay.wire(&cables, parts, 0, "Mod", source, "Breath");
         if (lfo) |x| lay.wire(&cables, parts, x, "Out", source, "PWM");
         for ([_]u8{ envelope, second }, 0..) |e, i| if (i == 0 or e != envelope) {
             lay.wire(&cables, parts, 0, "Gate", e, "Gate");
@@ -238,7 +249,7 @@ pub fn name(osc: Module.Kind) []const u8 {
 }
 
 /// Whole synthesizers.
-pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest, bluebell };
+pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest, bluebell, ivory_gull, nightjar, loon, trumpeter };
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn about(x: Ready) *const About {
     return ready.getPtrConst(x);
@@ -692,6 +703,104 @@ const ready = blk: {
             .{ .rest, "Env", .amp, "CV" },
             .{ .amp, "Out", .tremolo, "In" },
             .{ .turned, "1", .tremolo, "CV" },
+        }) },
+        // A piano: a hammer of felt on three strings that share a bridge and a
+        // soundboard, with the short knock of the key itself.
+        .ivory_gull = .{ .name = "Ivory Gull", .what = "Piano", .words = "grand piano upright keys hammer strings felt physical modeling", .patch = build(.{
+            .voices = Part{ .kind = .voices },
+            .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 900 } } },
+            .strings = Part{ .kind = .gossamer, .under = true, .set = &.{ .{ "WITH", 1 }, .{ "HARD", 42 }, .{ "WEIGHT", 45 }, .{ "PLACE", 18 }, .{ "STRINGS", 3 }, .{ "SPLIT", 12 }, .{ "BRIDGE", 45 }, .{ "RING MS", 9000 }, .{ "DAMP", 35 }, .{ "STIFF", 42 }, .{ "RELEASE", 160 }, .{ "BODY", 4 }, .{ "WOOD", 45 }, .{ "VELO", 85 }, .{ "SPREAD", 40 } } },
+            .knock = Part{ .kind = .driftwood, .under = true, .set = &.{ .{ "BODY", 0 }, .{ "HARD", 25 }, .{ "RING MS", 60 }, .{ "OCTAVE", -1 }, .{ "VELO", 90 }, .{ "SPREAD", 0 } } },
+            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 90 }, .{ "B", 6 } } },
+            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 40 }, .{ "VELO", 0 } } },
+        }, .{
+            .{ .voices, "Pitch", .strings, "Pitch" },
+            .{ .voices, "Gate", .strings, "Gate" },
+            .{ .voices, "Velo", .strings, "Velo" },
+            .{ .voices, "Pitch", .knock, "Pitch" },
+            .{ .voices, "Gate", .knock, "Gate" },
+            .{ .voices, "Velo", .knock, "Velo" },
+            .{ .strings, "Out", .both, "A" },
+            .{ .knock, "Out", .both, "B" },
+            .{ .both, "Out", .amp, "In" },
+            .{ .rest, "Env", .amp, "CV" },
+            .{ .voices, "Gate", .rest, "Gate" },
+        }) },
+        // Two players on one part, a violin and a cello of the same pitch, a few
+        // cents apart. A slow wave moves both hands.
+        .nightjar = .{ .name = "Nightjar", .what = "Bowed strings", .words = "violin viola cello orchestra ensemble section arco physical modeling", .patch = build(.{
+            .voices = Part{ .kind = .voices },
+            .hand = Part{ .kind = .lfo, .set = &.{.{ "RATE HZ", 540 }} },
+            .little = Part{ .kind = .estuary, .set = &.{ .{ "AMT 1", 35 }, .{ "AMT 2", -28 } } },
+            .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 70 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 900 } } },
+            .first = Part{ .kind = .gossamer, .under = true, .set = &.{ .{ "FM AMT", 1 }, .{ "WITH", 2 }, .{ "HARD", 38 }, .{ "WEIGHT", 50 }, .{ "PLACE", 14 }, .{ "STIFF", 10 }, .{ "DAMP", 35 }, .{ "RELEASE", 280 }, .{ "BODY", 2 }, .{ "WOOD", 60 }, .{ "VELO", 70 } } },
+            .second = Part{ .kind = .gossamer, .under = true, .set = &.{ .{ "FM AMT", 1 }, .{ "FINE", 6 }, .{ "WITH", 2 }, .{ "HARD", 45 }, .{ "WEIGHT", 40 }, .{ "PLACE", 20 }, .{ "STIFF", 10 }, .{ "DAMP", 45 }, .{ "RELEASE", 320 }, .{ "BODY", 3 }, .{ "WOOD", 60 }, .{ "VELO", 70 } } },
+            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 60 }, .{ "B", 55 } } },
+            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 46 }, .{ "VELO", 0 } } },
+        }, .{
+            .{ .voices, "Pitch", .first, "Pitch" },
+            .{ .voices, "Gate", .first, "Gate" },
+            .{ .voices, "Velo", .first, "Velo" },
+            .{ .voices, "Pitch", .second, "Pitch" },
+            .{ .voices, "Gate", .second, "Gate" },
+            .{ .voices, "Velo", .second, "Velo" },
+            .{ .hand, "Out", .little, "1" },
+            .{ .hand, "Out", .little, "2" },
+            .{ .little, "1", .first, "FM" },
+            .{ .little, "2", .second, "FM" },
+            .{ .voices, "Mod", .first, "Hard" },
+            .{ .voices, "Mod", .second, "Hard" },
+            .{ .first, "Out", .both, "A" },
+            .{ .second, "Out", .both, "B" },
+            .{ .both, "Out", .amp, "In" },
+            .{ .rest, "Env", .amp, "CV" },
+            .{ .voices, "Gate", .rest, "Gate" },
+        }) },
+        // A clarinet with a little of a flute beside it. The wheel blows harder.
+        .loon = .{ .name = "Loon", .what = "Woodwind", .words = "clarinet flute oboe reed pipe breath physical modeling", .patch = build(.{
+            .voices = Part{ .kind = .voices },
+            .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 700 } } },
+            .reed = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "BREATH", 45 }, .{ "MOUTH", 45 }, .{ "AIR", 25 }, .{ "BELL", 52 }, .{ "ATTACK", 40 }, .{ "RELEASE", 90 }, .{ "SWAY", 20 }, .{ "VELO", 75 } } },
+            .air = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "BLOWN", 2 }, .{ "BREATH", 40 }, .{ "MOUTH", 60 }, .{ "AIR", 60 }, .{ "BELL", 45 }, .{ "ATTACK", 55 }, .{ "RELEASE", 110 }, .{ "SWAY", 30 }, .{ "VELO", 60 } } },
+            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 85 }, .{ "B", 22 } } },
+            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 46 }, .{ "VELO", 0 } } },
+        }, .{
+            .{ .voices, "Pitch", .reed, "Pitch" },
+            .{ .voices, "Gate", .reed, "Gate" },
+            .{ .voices, "Velo", .reed, "Velo" },
+            .{ .voices, "Pitch", .air, "Pitch" },
+            .{ .voices, "Gate", .air, "Gate" },
+            .{ .voices, "Velo", .air, "Velo" },
+            .{ .voices, "Mod", .reed, "Breath" },
+            .{ .voices, "Mod", .air, "Breath" },
+            .{ .reed, "Out", .both, "A" },
+            .{ .air, "Out", .both, "B" },
+            .{ .both, "Out", .amp, "In" },
+            .{ .rest, "Env", .amp, "CV" },
+            .{ .voices, "Gate", .rest, "Gate" },
+        }) },
+        // Two horns a few cents apart. Hard keys and the wheel make them blare.
+        .trumpeter = .{ .name = "Trumpeter", .what = "Brass", .words = "trumpet trombone horn tuba section fanfare physical modeling", .patch = build(.{
+            .voices = Part{ .kind = .voices },
+            .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 700 } } },
+            .first = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "BLOWN", 1 }, .{ "BREATH", 50 }, .{ "MOUTH", 45 }, .{ "AIR", 12 }, .{ "BELL", 72 }, .{ "BLARE", 60 }, .{ "ATTACK", 35 }, .{ "RELEASE", 90 }, .{ "SWAY", 12 }, .{ "VELO", 90 } } },
+            .second = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "FINE", 7 }, .{ "BLOWN", 1 }, .{ "BREATH", 45 }, .{ "MOUTH", 60 }, .{ "AIR", 12 }, .{ "BELL", 60 }, .{ "BLARE", 50 }, .{ "ATTACK", 55 }, .{ "RELEASE", 110 }, .{ "SWAY", 18 }, .{ "VELO", 85 } } },
+            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 55 }, .{ "B", 45 } } },
+            .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 36 }, .{ "VELO", 0 } } },
+        }, .{
+            .{ .voices, "Pitch", .first, "Pitch" },
+            .{ .voices, "Gate", .first, "Gate" },
+            .{ .voices, "Velo", .first, "Velo" },
+            .{ .voices, "Pitch", .second, "Pitch" },
+            .{ .voices, "Gate", .second, "Gate" },
+            .{ .voices, "Velo", .second, "Velo" },
+            .{ .voices, "Mod", .first, "Breath" },
+            .{ .voices, "Mod", .second, "Breath" },
+            .{ .first, "Out", .both, "A" },
+            .{ .second, "Out", .both, "B" },
+            .{ .both, "Out", .amp, "In" },
+            .{ .rest, "Env", .amp, "CV" },
+            .{ .voices, "Gate", .rest, "Gate" },
         }) },
     });
 };

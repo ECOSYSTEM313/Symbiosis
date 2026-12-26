@@ -72,7 +72,8 @@ test "the drum synths sound like the originals" {
             std.debug.print("{t} {d}: off by {e} at {d}\n", .{ kind, turn % 7, worst, at });
         }
     }
-    try testing.expectEqual((drums.count - 2) * 7, turn);
+    // All that were ported, but for the two that have files of their own.
+    try testing.expectEqual(13 * 7, turn);
     try testing.expect(!bad);
 }
 

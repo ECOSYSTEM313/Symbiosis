@@ -24,7 +24,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, utility, compressor, old_badger, river_stone, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, oxbow, resonators, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, mix, delay, input, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, protein_osc, protein_filter, protein_effect, protein_control, plugin };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -71,9 +71,9 @@ fn oscillator(comptime name: []const u8, comptime target: []const u8, comptime p
     return .{ .name = name, .in = &.{ cv("Pitch"), cv("Gate"), cv("FM"), cv(target) }, .out = &.{audio("Out")}, .params = &(pitch_params ++ params[0..params.len].*) };
 }
 /// An oscillator that also hears how hard a key was hit.
-fn struck(comptime params: []const Param) Descriptor {
-    var d = oscillator("", "Hard", params);
-    d.in = &.{ cv("Pitch"), cv("Gate"), cv("FM"), cv("Hard"), cv("Velo") };
+fn struck(comptime target: []const u8, comptime params: []const Param) Descriptor {
+    var d = oscillator("", target, params);
+    d.in = &.{ cv("Pitch"), cv("Gate"), cv("FM"), cv(target), cv("Velo") };
     return d;
 }
 const fm_first_ratio = own + 9;
@@ -294,7 +294,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         knob("PEAK", 30),
         knob("SPREAD", 40),
     })),
-    .driftwood = named("Driftwood", "Struck and bowed", "modal physical modeling marimba vibraphone electric piano rhodes wurlitzer tine reed kalimba bell bowl gong mallet bow pickup", struck(&.{
+    .driftwood = named("Driftwood", "Struck and bowed", "modal physical modeling marimba vibraphone electric piano rhodes wurlitzer tine reed kalimba bell bowl gong mallet bow pickup", struck("Hard", &.{
         choice("BODY", &synth.Modal.body_names, 0),
         choice("WITH", &.{ "Mallet", "Bow" }, 0),
         knob("HARD", 50),
@@ -309,6 +309,41 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
         knob("ASIDE", 30),
         knob("VELO", 70),
         knob("SPREAD", 30),
+    })),
+    .gossamer = named("Gossamer", "Modelled string", "physical modeling waveguide string piano guitar violin cello bass banjo harp clavichord hammer felt bow pluck hammered fiddle", struck("Hard", &.{
+        choice("WITH", &synth.Strand.with_names, 0),
+        knob("HARD", 50),
+        knob("WEIGHT", 50),
+        knob("PLACE", 30),
+        range("STRINGS", 1, synth.Strand.most, 1),
+        knob("SPLIT", 20),
+        knob("BRIDGE", 30),
+        curved("RING MS", 50, 30000, 4000),
+        knob("DAMP", 40),
+        knob("STIFF", 20),
+        curved("RELEASE", 4, 10000, 150),
+        choice("PICKUP", &.{ "Bridge", "Magnet" }, 0),
+        knob("NEAR", 30),
+        choice("BODY", &synth.Strand.body_names, 0),
+        knob("WOOD", 50),
+        knob("VELO", 70),
+        knob("SPREAD", 30),
+        range("LEVEL", 0, 200, 100),
+    })),
+    .bulrush = named("Bulrush", "Blown pipe", "physical modeling waveguide wind woodwind brass reed clarinet saxophone oboe trumpet trombone horn tuba flute recorder pan pipe organ breath lips", struck("Breath", &.{
+        choice("BLOWN", &synth.Pipe.blown_names, 0),
+        choice("BORE", &synth.Pipe.bore_names, 0),
+        knob("BREATH", 50),
+        knob("MOUTH", 50),
+        knob("AIR", 20),
+        knob("BELL", 50),
+        knob("BLARE", 0),
+        curved("ATTACK", 2, 2000, 30),
+        curved("RELEASE", 4, 4000, 80),
+        knob("SWAY", 15),
+        curved("SWAY HZ", 1, 12, 5),
+        knob("VELO", 70),
+        range("LEVEL", 0, 200, 100),
     })),
     .z1_filter = .{ .name = "Z1 filter", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &synth.Z1Filter.names, 0), choice("MODE", &synth.Z1Filter.mode_names, 0), curved("CUTOFF", 20, 18000, 1200), knob("RESO", 28), range("CV AMT", -100, 100, 50), knob("KEY", 0), knob("DRIVE", 20), knob("MIX", 100),
@@ -415,7 +450,7 @@ pub fn vintageOf(kind: Kind) ?Vintage.Kind {
 pub fn oscillates(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.oscillates(k);
     return switch (kind) {
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .protein_osc => true,
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .protein_osc => true,
         else => false,
     };
 }
@@ -608,6 +643,8 @@ const State = union(enum) {
     lyrebird: *Bank(synth.Complex, synth.Complex.Params),
     taproot: *Bank(synth.Sub, synth.Sub.Params),
     driftwood: *Bank(synth.Modal, synth.Modal.Params),
+    gossamer: *Bank(synth.Strand, synth.Strand.Params),
+    bulrush: *Bank(synth.Pipe, synth.Pipe.Params),
     string: *Bank(synth.String, synth.String.Params),
     chip: *Bank(synth.Chip, synth.Chip.Setup),
     arcade: *Bank(synth.Arcade, synth.Arcade.Setup),
@@ -784,6 +821,8 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         },
         .taproot => .{ .taproot = try make(alloc, @TypeOf(m.state.taproot.*)) },
         .driftwood => .{ .driftwood = try make(alloc, @TypeOf(m.state.driftwood.*)) },
+        .gossamer => .{ .gossamer = try make(alloc, @TypeOf(m.state.gossamer.*)) },
+        .bulrush => .{ .bulrush = try make(alloc, @TypeOf(m.state.bulrush.*)) },
         .fiddlehead, .moonflower, .foothills, .dandelion => .{ .west = try West.create(alloc, westOf(kind).?) },
         .orb_weaver, .cicada, .stepping_stones, .beaver, .estuary, .whirlpool, .braided_river => .{ .works = try Works.create(alloc, worksOf(kind).?) },
         .z1_filter => .{ .z1_filter = try make(alloc, Z1Filter) },
@@ -1058,7 +1097,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 .even = even,
             }, in.notes[0..in.note_count], &m.out, ctx.frames);
         },
-        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood => m.oscillate(in, ctx, from, to),
+        .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush => m.oscillate(in, ctx, from, to),
         .z1_filter => m.z1Filter(in, ctx, from, to),
         .filter => m.filter(in, ctx, from, to),
         .adsr => |*e| {
@@ -1384,6 +1423,22 @@ fn oscillate(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize
                 // Without a gate there is nobody to strike it.
                 break :blk b.voices[v].tick(&b.setup, hz, mod, m.rate);
             },
+            .gossamer => |b| blk: {
+                const touch = if (in.count[4] == 0) 0 else m.part(15);
+                if (edge == .rise) {
+                    var p = b.setup;
+                    if (p.with != .bow) p.hard = unit(p.hard + mod);
+                    b.voices[v].strike(&p, hz, 1 - touch + touch * unit(in.cvAt(4, v, i)), m.rate);
+                }
+                if (edge == .fall) b.voices[v].release();
+                break :blk b.voices[v].tick(&b.setup, hz, mod, m.rate) * both(m.setting(17) / 100);
+            },
+            .bulrush => |b| blk: {
+                const touch = if (in.count[4] == 0) 0 else m.part(11);
+                if (edge == .rise) b.voices[v].start(1 - touch + touch * unit(in.cvAt(4, v, i)));
+                if (edge == .fall) b.voices[v].release();
+                break :blk b.voices[v].tick(&b.setup, hz, mod, m.rate) * both(m.setting(12) / 100);
+            },
             .string => |b| blk: {
                 if (edge == .rise) b.voices[v].pluck(&b.setup, hz, 1, m.rate);
                 var p = b.setup;
@@ -1441,6 +1496,8 @@ fn adjust(m: *Module) void {
             b.setup = p;
         },
         .driftwood => |b| b.setup = .{ .body = m.pick(synth.Modal.Body, own), .with = m.pick(synth.Modal.With, own + 1), .hard = m.part(2), .weight = m.part(3), .place = m.part(4), .ring = @exp2(m.setting(5)) / 1000, .damp = m.part(6), .split = m.part(7), .release = @exp2(m.setting(8)) / 1000, .pickup = m.pick(synth.Modal.Pickup, own + 9), .near = m.part(10), .aside = m.part(11), .spread = m.part(13) },
+        .gossamer => |b| b.setup = .{ .with = m.pick(synth.Strand.With, own), .hard = m.part(1), .weight = m.part(2), .place = m.part(3), .strings = @intCast(m.nearest(own + 4)), .split = m.part(5), .bridge = m.part(6), .ring = @exp2(m.setting(7)) / 1000, .damp = m.part(8), .stiff = m.part(9), .release = @exp2(m.setting(10)) / 1000, .pickup = m.pick(synth.Strand.Pickup, own + 11), .at = m.part(12), .body = m.pick(synth.Strand.Body, own + 13), .wood = m.part(14), .spread = m.part(16) },
+        .bulrush => |b| b.setup = .{ .blown = m.pick(synth.Pipe.Blown, own), .bore = m.pick(synth.Pipe.Bore, own + 1), .breath = m.part(2), .mouth = m.part(3), .air = m.part(4), .bell = m.part(5), .blare = m.part(6), .attack = @exp2(m.setting(7)) / 1000, .release = @exp2(m.setting(8)) / 1000, .sway = m.part(9), .sway_hz = @exp2(m.setting(10)) },
         .arcade => |b| {
             var p = synth.Arcade.Params{ .model = @intCast(m.nearest(own)), .algorithm = @intCast(m.nearest(own + 1)), .index = m.setting(2) / 10, .feedback = m.part(3), .color = m.part(4), .spread = m.part(5) };
             const attack = pace(m.setting(6));

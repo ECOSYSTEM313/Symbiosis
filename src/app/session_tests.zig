@@ -95,7 +95,7 @@ test "an instrument takes the place of the one before, and its clips follow" {
     const modules = s.patch.modules.items.len;
     _ = try s.load(i, .{ .kind = .velocity }, null);
     _ = try s.load(i, .{ .kind = .chorus }, null);
-    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .voice = .cem3394 }, .{ .ready = .delphi }, .{ .ready = .four_winds }, .{ .voice = .lyrebird }, .{ .voice = .taproot }, .{ .voice = .driftwood }, .{ .ready = .kelp_forest }, .{ .ready = .bluebell }, .{ .kind = .sh101 } }) |item| {
+    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .voice = .fm }, .{ .kind = .drums }, .{ .kind = .grain }, .{ .kind = .wolf16 }, .{ .kind = .vampyre }, .{ .voice = .chip }, .{ .voice = .cem3394 }, .{ .ready = .delphi }, .{ .ready = .four_winds }, .{ .voice = .lyrebird }, .{ .voice = .taproot }, .{ .voice = .driftwood }, .{ .voice = .gossamer }, .{ .voice = .bulrush }, .{ .ready = .kelp_forest }, .{ .ready = .bluebell }, .{ .ready = .ivory_gull }, .{ .ready = .nightjar }, .{ .ready = .loon }, .{ .ready = .trumpeter }, .{ .kind = .bullfrog }, .{ .kind = .sh101 } }) |item| {
         const m = try s.load(i, item, null);
         const pads: usize = if (m.kind == .drums) 16 else 0;
         const parts: usize = if (item.patch()) |x| x.parts.len else 1;
@@ -103,7 +103,7 @@ test "an instrument takes the place of the one before, and its clips follow" {
         try equal(modules + 2 + parts + pads, s.patch.modules.items.len);
         try kinds(s, s.devices(i, &room), &.{.velocity});
         try kinds(s, s.chain(i, &room), &.{.chorus});
-        try equal(@as(u4, if (m.kind == .drums or m.kind == .vampyre) 0b0111 else if (m.kind == .grain) 0 else 0b1000), s.slot().?.clip.silent);
+        try equal(@as(u4, if (m.kind == .drums or m.kind == .vampyre or m.kind == .bullfrog) 0b0111 else if (m.kind == .grain) 0 else 0b1000), s.slot().?.clip.silent);
         s.engine.playing.store(false, .release);
         _ = energy(s, 0.2);
         s.toggle();
@@ -133,7 +133,7 @@ test "the West Coast voices are struck by their notes, and a gate stands where a
     }
 }
 test "struck voices ring out after their keys and then rest" {
-    for ([_]Session.Item{ .{ .voice = .driftwood }, .{ .ready = .bluebell } }) |item| {
+    for ([_]Session.Item{ .{ .voice = .driftwood }, .{ .ready = .bluebell }, .{ .voice = .gossamer }, .{ .voice = .bulrush }, .{ .ready = .ivory_gull }, .{ .ready = .nightjar }, .{ .ready = .loon }, .{ .ready = .trumpeter } }) |item| {
         const s = try Session.create(alloc, 48000);
         defer s.destroy();
         _ = try s.load(0, item, null);

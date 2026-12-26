@@ -1,4 +1,5 @@
-//! Tests of the rows of bars: the steps of Caterpillar in a chain, and the notes
+//! Tests of the rows of bars: the steps of Caterpillar in a chain, the curve of
+//! Undertow, and the notes
 //! and chances of Orb Weaver in the rack.
 const std = @import("std");
 const Ui = @import("../ui.zig");
@@ -71,4 +72,21 @@ test "the notes of Orb Weaver go up and down from the middle, and its chances st
     ui.down(s, chances.x + 4 * 11 + 1, chances.y + chances.h - 1, 1);
     ui.up(s, chances.x + 4 * 11 + 1, chances.y + chances.h - 1);
     try equal(0, m.get(Works.first_chance + 4));
+}
+test "a curve that is drawn into Undertow is what it ducks by" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const id = (try s.load(0, .{ .kind = .undertow }, null)).id;
+    t.ui.tab = .devices;
+    t.ui.low = true;
+    t.ui.draw(s);
+    devices.reveal(t.ui, s, id);
+    const first = fx.Undertow.first;
+    const p = try row(t, id, first);
+    // Flat along the top: nothing is pulled down any more.
+    t.ui.down(s, p.x + 2, p.y, 1);
+    t.ui.move(s, p.x + 15 * 11 + 2, p.y);
+    t.ui.up(s, p.x + 15 * 11 + 2, p.y);
+    for (0..16) |i| try equal(100, s.patch.find(id).?.get(first + i));
 }

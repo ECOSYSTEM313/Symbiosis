@@ -75,11 +75,49 @@ pub const Compressor = struct {
     held: f32 = 0,
     reduction: f32 = 0,
     env: f32 = 0,
-    pub const info = Info{ .name = "Boa", .what = "Compressor", .words = "dynamics sidechain ducking", .side = "Side", .cv = "Thresh", .env = "Reduce", .mix = 100, .params = &.{
-        d.tenths("THRESH", -600, 0, -180), d.fine("RATIO", 10, 1000, 40),              d.fine("ATTACK", 1, 5000, 100),
-        d.curved("RELEASE", 5, 3000, 120), d.range("KNEE", 0, 24, 6),                  d.tenths("GAIN DB", -240, 360, 0),
-        d.toggle("MAKEUP", true),          d.choice("DETECT", &.{ "Peak", "RMS" }, 0), d.curved("KEY CUT", 20, 2000, 20),
+    /// All that follows is only used once one of the later knobs is turned.
+    wide: bool = false,
+    work: Work = .presses,
+    ratio: f32 = 1,
+    furthest: f32 = 60,
+    hold: u32 = 0,
+    automatic: bool = false,
+    back: bool = false,
+    link: f32 = 1,
+    top: d.Svf = .{},
+    top_setup: ?d.Svf.Setup = null,
+    squares: Pair = both(0),
+    /// What is added to each side in dB, quickly and slowly, and how long it stays.
+    moves: [2]f32 = @splat(0),
+    stays: [2]f32 = @splat(0),
+    slow: [2]f32 = @splat(0),
+    left: [2]u32 = @splat(0),
+    slows: [2]f32 = @splat(1),
+    pub const info = Info{ .name = "Boa", .what = "Compressor", .words = "dynamics sidechain ducking expander upward downward feedback", .side = "Side", .cv = "Thresh", .env = "Reduce", .mix = 100, .params = &.{
+        d.tenths("THRESH", -600, 0, -180),      d.fine("RATIO", 10, 1000, 40),                 d.fine("ATTACK", 1, 5000, 100),
+        d.curved("RELEASE", 5, 3000, 120),      d.range("KNEE", 0, 24, 6),                     d.tenths("GAIN DB", -240, 360, 0),
+        d.toggle("MAKEUP", true),               d.choice("DETECT", &.{ "Peak", "RMS" }, 0),    d.curved("KEY CUT", 20, 2000, 20),
+        d.choice("DOES", &works, 0),            d.tenths("RANGE DB", 0, 600, 600),             d.range("HOLD MS", 0, 500, 0),
+        d.toggle("AUTO", false),                d.choice("LISTENS", &.{ "Ahead", "Back" }, 0), d.knob("LINK", 100),
+        d.curved("KEY TOP", 200, 20000, 20000),
     } };
+    pub const Work = enum { presses, lifts_quiet, drops_quiet, lifts_loud };
+    const works = [_][]const u8{ "Presses", "Lifts quiet", "Drops quiet", "Lifts loud" };
+    /// How many dB are added at a level, below nothing where it is turned down.
+    pub fn gives(work: Work, level: f32, threshold: f32, ratio: f32, knee: f32) f32 {
+        const over = switch (work) {
+            .presses, .lifts_loud => level - threshold,
+            .lifts_quiet, .drops_quiet => threshold - level,
+        };
+        const by = if (2 * over <= -knee) 0 else if (2 * over < knee) (over + knee / 2) * (over + knee / 2) / (2 * knee) else over;
+        const gentle = if (ratio > 99) 1 else 1 - 1 / ratio;
+        return switch (work) {
+            .presses => -by * gentle,
+            .lifts_quiet => by * gentle,
+            .drops_quiet => -by * (ratio - 1),
+            .lifts_loud => by * (ratio - 1),
+        };
+    }
     pub fn begin(s: *Compressor, p: Reader(info.params), c: *const Clock) void {
         s.threshold = p.get("THRESH");
         // The end of the knob is a limiter.
@@ -93,8 +131,69 @@ pub const Compressor = struct {
         s.root = p.pick("DETECT") == 1;
         s.sided = c.sided;
         s.key_setup = .init(.high, p.get("KEY CUT"), std.math.sqrt1_2, 0, c.rate);
+        s.work = @fromBackingInt(@intCast(p.pick("DOES")));
+        s.furthest = p.get("RANGE DB");
+        s.automatic = p.on("AUTO");
+        s.back = p.on("LISTENS");
+        s.link = p.part("LINK");
+        const wide = s.work != .presses or s.furthest < 60 or p.get("HOLD MS") > 0 or s.automatic or s.back or s.link < 1 or !d.open(p.get("KEY TOP"));
+        // It goes on from where the other way of working has been.
+        if (wide and !s.wide) {
+            s.moves = @splat(-s.reduction);
+            s.stays = @splat(-s.held);
+            s.squares = both(s.square);
+        } else if (!wide and s.wide) {
+            s.reduction = @max(0, -@min(s.moves[0], s.moves[1]));
+            s.held = @max(0, -@min(s.stays[0], s.stays[1]));
+        }
+        s.wide = wide;
+        if (!wide) return;
+        s.ratio = p.get("RATIO");
+        s.hold = @intFromFloat(p.get("HOLD MS") * c.rate / 1000);
+        s.top_setup = if (d.open(p.get("KEY TOP"))) null else .init(.low, p.get("KEY TOP"), std.math.sqrt1_2, 0, c.rate);
+        s.slows = .{ d.reach(@max(120, 8 * p.get("ATTACK")), c.rate), d.reach(p.get("RELEASE") * 10, c.rate) };
+        if (s.work != .presses) s.gain = p.get("GAIN DB");
+    }
+    fn widely(s: *Compressor, x: Pair, side: Pair, cv: f32) Pair {
+        var key = s.key.tick(&s.key_setup, if (s.sided) side else x);
+        if (s.top_setup) |*t| key = s.top.tick(t, key);
+        var heard = @abs(key);
+        if (s.root) {
+            s.squares += (key * key - s.squares) * both(s.average);
+            heard = @sqrt(@max(both(0), s.squares));
+        }
+        const levels = [2]f32{ d.decibels(heard[0]), d.decibels(heard[1]) };
+        const loudest = @max(levels[0], levels[1]);
+        var gains: [2]f32 = undefined;
+        for (&s.moves, &s.stays, &s.slow, &s.left, levels, &gains) |*m, *stays, *slow, *left, level, *g| {
+            const now = level + (loudest - level) * s.link;
+            var want = gives(s.work, now - cv * 24, s.threshold, s.ratio, s.knee);
+            // What is nearly silent is not lifted, or it would be noise.
+            if (s.work == .lifts_quiet) want *= std.math.clamp((now + 90) / 20, 0, 1);
+            want = std.math.clamp(want, -s.furthest, s.furthest);
+            // What a loud sound asks for holds at once, and is let go of slowly. The
+            // attack only rounds that off.
+            const down = s.work == .presses or s.work == .lifts_quiet;
+            if (if (down) want <= stays.* else want >= stays.*) {
+                stays.* = want;
+                left.* = s.hold;
+            } else if (left.* > 0) left.* -= 1 else stays.* += (want - stays.*) * s.release;
+            var share = s.attack;
+            if (s.back and s.work == .presses and stays.* < m.*) {
+                // It hears itself, and so it turns faster the higher the ratio.
+                const pull = @min(99, s.ratio) - 1;
+                share = share * (1 + pull) / (1 + share * pull);
+            }
+            m.* += (stays.* - m.*) * share;
+            slow.* += (want - slow.*) * if (@abs(want) > @abs(slow.*)) s.slows[0] else s.slows[1];
+            // Single peaks are let go of soon, and what stays loud slowly.
+            g.* = if (s.automatic and s.work == .presses) @min(m.*, 0.8 * slow.*) else m.*;
+        }
+        s.env = @min(1, @max(@abs(gains[0]), @abs(gains[1])) / 24);
+        return x * Pair{ d.linear(s.gain + gains[0]), d.linear(s.gain + gains[1]) };
     }
     pub fn tick(s: *Compressor, x: Pair, side: Pair, cv: f32) Pair {
+        if (s.wide) return s.widely(x, side, cv);
         const key = s.key.tick(&s.key_setup, if (s.sided) side else x);
         const level = if (s.root) blk: {
             const power = key * key;

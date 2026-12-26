@@ -30,7 +30,8 @@ pub fn width(kind: Module.Kind) i32 {
         .echo_canyon => 136,
         .cricket => 170,
         .sandstone => 150,
-        .old_badger, .driftwood => 124,
+        .old_badger, .driftwood, .gossamer, .bulrush => 124,
+        .badlands => 140,
         .whirlpool => 130,
         else => 0,
     };
@@ -54,6 +55,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .cricket => taps(ui, m, x, y + 2, w, h),
             .sandstone => passive(ui, m, x, y + 2, w, h),
             .old_badger => squeeze(ui, m, x, y + 2, w, h),
+            .badlands => |e| lands(ui, m, &e.state, x, y + 2, w, h),
             .mockingbird => voices(ui, m, x, y + 2, w, h),
             else => {},
         },
@@ -64,6 +66,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .lyrebird => folded(ui, m, x, y + 2, w, h),
         .taproot => undertones(ui, m, x, y + 2, w, h),
         .driftwood => rings(ui, m, x, y + 2, w, h),
+        .gossamer, .bulrush => sounded(ui, m, x, y + 2, w, h),
         .works => whirl(ui, m, x, y + 2, w, h),
         .west => |b| switch (b.state) {
             .fiddlehead => transfer(ui, m, x, y + 2, w, h),
@@ -388,8 +391,8 @@ fn squeeze(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const cell = choice(fx.Badger.Cell, m, "CELL");
     const t = cell.times();
     var buf: [40]u8 = undefined;
-    const attack = fx.Badger.between(t[0], t[1], share(m, "ATTACK"));
-    const release = fx.Badger.between(t[2], t[3], share(m, "RELEASE"));
+    const attack = fx.Badger.Core.between(t[0], t[1], share(m, "ATTACK"));
+    const release = fx.Badger.Core.between(t[2], t[3], share(m, "RELEASE"));
     g.text(.small, x + 6, y + 5, style.dim, if (attack < 1) style.print(&buf, "IN {d:.2} ms", .{attack}) else style.print(&buf, "IN {d:.1} ms", .{attack}));
     g.text(.small, x + 6, y + 17, style.dim, if (cell == .optical) "OUT BY ITSELF" else style.print(&buf, "OUT {d:.0} ms", .{release}));
     const wide = w - 12;
@@ -402,7 +405,7 @@ fn squeeze(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     var before: ?i32 = null;
     for (0..@intCast(@max(1, wide))) |i| {
         const in = -room + room * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(wide - 1));
-        const at = top + @as(i32, @intFromFloat(std.math.clamp(-(in - fx.Badger.rests(cell, threshold, ratio, in)) / room, 0, 1) * @as(f32, @floatFromInt(tall - 2))));
+        const at = top + @as(i32, @intFromFloat(std.math.clamp(-(in - fx.Badger.Core.rests(cell, threshold, ratio, in)) / room, 0, 1) * @as(f32, @floatFromInt(tall - 2))));
         const from = before orelse at;
         g.rect(x + 6 + @as(i32, @intCast(i)), @min(at, from), 1, @as(i32, @intCast(@abs(at - from))) + 2, style.teal);
         before = at;
@@ -429,6 +432,76 @@ fn rings(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
         g.rect(at, base - up, @min(long, x + w - 6 - at), 2, style.cv);
     }
     g.text(.small, x + 6, y + 5, style.dim, "ITS TONES");
+}
+/// Two turns of what a string or a pipe gives with these settings. It has to be
+/// played for that, so what it gave is kept until a knob is turned.
+var played: struct { key: u64 = 0, values: [200]f32 = @splat(0) } = .{};
+var string: synth.Strand = .{};
+var pipe: synth.Pipe = .{};
+fn sounded(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const many: usize = @intCast(std.math.clamp(w - 12, 2, played.values.len));
+    var hash = std.hash.Wyhash.init(many);
+    hash.update(@tagName(m.kind));
+    for (m.about.params) |p| hash.update(std.mem.asBytes(&setting(m, p.name)));
+    const key = hash.final();
+    if (key != played.key) {
+        played.key = key;
+        // As many frames as there are columns.
+        const hz: f32 = 48000 * 2 / @as(f32, @floatFromInt(many));
+        // A note of that height would be a very short string, so it stands for a
+        // lower one that is played slower.
+        const rate: f32 = 48000 * 220 / hz;
+        var top: f32 = 0;
+        if (m.kind == .gossamer) {
+            const p = synth.Strand.Params{ .with = choice(synth.Strand.With, m, "WITH"), .hard = share(m, "HARD"), .weight = share(m, "WEIGHT"), .place = share(m, "PLACE"), .strings = 1, .bridge = 0, .damp = share(m, "DAMP"), .stiff = share(m, "STIFF"), .pickup = choice(synth.Strand.Pickup, m, "PICKUP"), .at = share(m, "NEAR"), .body = choice(synth.Strand.Body, m, "BODY"), .wood = share(m, "WOOD"), .spread = 0 };
+            string = .{};
+            string.strike(&p, 220, 0.8, rate);
+            for (0..if (p.with == .bow) many * 12 else many / 2) |_| _ = string.tick(&p, 220, 0, rate);
+            for (played.values[0..many]) |*v| v.* = string.tick(&p, 220, 0, rate)[0];
+        } else {
+            const p = synth.Pipe.Params{ .blown = choice(synth.Pipe.Blown, m, "BLOWN"), .bore = choice(synth.Pipe.Bore, m, "BORE"), .breath = share(m, "BREATH"), .mouth = share(m, "MOUTH"), .air = 0, .bell = share(m, "BELL"), .blare = share(m, "BLARE"), .attack = 0.005, .sway = 0 };
+            pipe = .{};
+            pipe.start(0.8);
+            for (0..many * 25) |_| _ = pipe.tick(&p, 220, 0, rate);
+            for (played.values[0..many]) |*v| v.* = pipe.tick(&p, 220, 0, rate)[0];
+        }
+        for (played.values[0..many]) |v| top = @max(top, @abs(v));
+        for (played.values[0..many]) |*v| v.* /= @max(0.001, top);
+    }
+    const tall = h - 24;
+    const mid = y + 18 + @divTrunc(tall, 2);
+    g.rect(x + 6, mid, @intCast(many), 1, style.back);
+    trace(g, played.values[0..many], x + 6, mid, tall - 4);
+    g.text(.small, x + 6, y + 5, style.dim, "ITS WAVE");
+}
+/// The five bands of Badlands between their edges: how high the threshold of each
+/// stands, and how far it is turned down at the moment.
+fn lands(ui: *Ui, m: *const Module, s: *const fx.Badlands, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const wide = w - 12;
+    const tall = h - 24;
+    const top = y + 18;
+    const across = struct {
+        fn f(hz: f32, over: i32) i32 {
+            return @intFromFloat(std.math.clamp(std.math.log2(hz / 20) / 10, 0, 1) * @as(f32, @floatFromInt(over)));
+        }
+    }.f;
+    var from: i32 = 0;
+    for (0..fx.Badlands.bands) |k| {
+        const to = if (k + 1 < fx.Badlands.bands) @max(from + 2, across(m.heard(k), wide)) else wide;
+        const room = @max(1, to - from - 2);
+        const threshold = @as(f32, @floatFromInt(m.nearest(fx.Badlands.first + k * fx.Badlands.each + 1))) / 10;
+        const at = top + @as(i32, @intFromFloat(std.math.clamp(-threshold / 60, 0, 1) * @as(f32, @floatFromInt(tall - 2))));
+        g.rect(x + 6 + from, at, room, top + tall - at, style.back);
+        g.rect(x + 6 + from, at, room, 2, style.teal);
+        // From the top down, a whole panel for 24 dB.
+        const less = @as(f32, @floatFromInt(s.shown[k].load(.monotonic))) / 240;
+        const down: i32 = @intFromFloat(@min(1, less) * @as(f32, @floatFromInt(tall)));
+        if (down > 0) g.rect(x + 6 + from, top, room, down, style.cv);
+        from = to;
+    }
+    g.text(.small, x + 6, y + 5, style.dim, "BANDS");
 }
 /// The way of Whirlpool, seen from one side.
 fn whirl(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {

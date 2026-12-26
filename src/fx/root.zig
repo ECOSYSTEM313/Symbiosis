@@ -33,6 +33,13 @@ pub const Hollow = @import("hollow.zig");
 pub const Mockingbird = @import("mockingbird.zig");
 pub const Badger = @import("badger.zig");
 pub const Sandstone = @import("sandstone.zig");
+pub const Wolverine = @import("wolverine.zig");
+pub const Badlands = @import("badlands.zig");
+pub const Tundra = @import("tundra.zig");
+pub const Undertow = @import("undertow.zig");
+pub const Seed = @import("mapleseed.zig");
+pub const Cobweb = @import("cobweb.zig");
+pub const Boa = level.Compressor;
 pub const Caterpillar = @import("caterpillar.zig");
 pub const Hoarfrost = @import("hoarfrost.zig");
 pub const Oxbow = @import("oxbow.zig");
@@ -44,7 +51,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, utility, compressor, old_badger, river_stone, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, oxbow, resonators, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -56,6 +63,12 @@ fn Type(comptime kind: Kind) type {
         .compressor => level.Compressor,
         .gate => level.Gate,
         .old_badger => Badger,
+        .wolverine => Wolverine,
+        .badlands => Badlands,
+        .tundra => Tundra,
+        .undertow => Undertow,
+        .maple_seed => Seed,
+        .cobweb => Cobweb,
         .river_stone => @import("river.zig"),
         .sandstone => Sandstone,
         .wildfire => @import("wildfire.zig"),
@@ -234,4 +247,5 @@ test {
     _ = @import("pollen_tests.zig");
     _ = @import("drive_tests.zig");
     _ = @import("gap_tests.zig");
+    _ = @import("press_tests.zig");
 }

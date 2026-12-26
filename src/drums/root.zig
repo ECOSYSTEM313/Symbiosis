@@ -1,4 +1,4 @@
-//! Fifteen drum synths behind one front.
+//! Eighteen drum synths behind one front.
 const std = @import("std");
 pub const Control = @import("control.zig");
 pub const Vampyre = @import("vampyre.zig");
@@ -16,9 +16,12 @@ pub const StoneTemple = @import("stone_temple.zig");
 pub const NeutronDeath = @import("neutron_death.zig");
 pub const ButterflyNest = @import("butterfly_nest.zig");
 pub const Wolf16 = @import("wolf16.zig");
+pub const Bullfrog = @import("bullfrog.zig");
+pub const Comet = @import("comet.zig");
+pub const PineCone = @import("pine_cone.zig");
 pub const Cue = Wolf16.Cue;
 
-pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16 };
+pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone };
 pub const count = std.enums.values(Kind).len;
 
 pub fn name(kind: Kind) []const u8 {
@@ -38,6 +41,9 @@ pub fn name(kind: Kind) []const u8 {
         .neutron_death => "Neutron Death",
         .butterfly_nest => "Butterfly Nest",
         .wolf16 => "Wolf 16",
+        .bullfrog => "Bullfrog",
+        .comet => "Comet",
+        .pine_cone => "Pine Cone",
     };
 }
 /// What it sounds like, where the name does not say.
@@ -54,6 +60,9 @@ pub fn what(kind: Kind) []const u8 {
         .stone_temple => "Struck stone",
         .butterfly_nest => "28 drums",
         .wolf16 => "Sampler",
+        .bullfrog => "Drum skin",
+        .comet => "Cymbals, gongs",
+        .pine_cone => "Shakers, bells",
         .mutant_snare, .monster_clap, .monster_hat => "",
     };
 }
@@ -64,6 +73,9 @@ pub fn words(kind: Kind) []const u8 {
         .monster_hat => "hi-hat hihat cymbal",
         .butterfly_nest => "606 kit percussion",
         .wolf16 => "sample simpler one-shot",
+        .bullfrog => "physical modeling membrane tom timpani kettledrum snare conga tabla kick bass drum",
+        .comet => "physical modeling cymbal crash ride gong tam-tam china plate metal hat",
+        .pine_cone => "physical modeling maraca shaker cabasa tambourine sleigh bells guiro rain stick wind chimes percussion phisem",
         else => "",
     };
 }
@@ -85,6 +97,9 @@ pub fn short(kind: Kind) []const u8 {
         .neutron_death => "NEUTRON",
         .butterfly_nest => "NEST",
         .wolf16 => "WOLF 16",
+        .bullfrog => "BULLFROG",
+        .comet => "COMET",
+        .pine_cone => "PINE",
     };
 }
 /// Brings the synths to about the same peak with the settings they start with.
@@ -104,6 +119,16 @@ pub fn trim(synth: Synth) f32 {
         .stone_temple => 0.7,
         .neutron_death => 2,
         .wolf16 => 1,
+        .bullfrog => 0.25,
+        .comet => 0.7,
+        .pine_cone => |s| switch (s.parameters.thing) {
+            .maraca => 2.4,
+            .shaker => 1.3,
+            .cabasa, .rain => 0.8,
+            .tambourine => 0.45,
+            .sleigh, .chimes => 0.35,
+            .guiro => 1.5,
+        },
         .butterfly_nest => |s| switch (s.parameters.model) {
             .physical => 0.4,
             .analog_kick, .analog_snare, .analog_clap => 1.3,
@@ -144,6 +169,9 @@ pub const Synth = union(Kind) {
     neutron_death: *NeutronDeath,
     butterfly_nest: *ButterflyNest,
     wolf16: *Wolf16,
+    bullfrog: *Bullfrog,
+    comet: *Comet,
+    pine_cone: *PineCone,
 
     pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f64) !Synth {
         switch (kind) {
@@ -210,7 +238,7 @@ pub const Synth = union(Kind) {
                 const x = s.next();
                 break :blk .{ x.left, x.right };
             },
-            inline .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple, .wolf16 => |s| s.next(),
+            inline .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple, .wolf16, .bullfrog, .comet, .pine_cone => |s| s.next(),
             inline else => |s| @splat(s.next()),
         };
     }
@@ -226,4 +254,5 @@ fn scaled(value: i32, per: i32) f64 {
 test {
     _ = @import("math.zig");
     _ = @import("tests.zig");
+    _ = @import("physical_tests.zig");
 }

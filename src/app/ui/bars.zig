@@ -1,5 +1,5 @@
-//! Rows of bars that are drawn with the mouse: the steps of Caterpillar, and the
-//! notes and chances of Orb Weaver. A stroke across them sets every bar on its
+//! Rows of bars that are drawn with the mouse: the steps of Caterpillar, the curve
+//! of Undertow, and the notes and chances of Orb Weaver. A stroke across them sets every bar on its
 //! way, two clicks bring one back to where it began. One stroke is one thing to
 //! undo.
 const std = @import("std");
@@ -17,6 +17,7 @@ const Row = struct { first: u8, name: []const u8 };
 fn rows(kind: Module.Kind) []const Row {
     return switch (kind) {
         .caterpillar => &.{.{ .first = fx.Caterpillar.first, .name = "STEPS" }},
+        .undertow => &.{.{ .first = fx.Undertow.first, .name = "CURVE" }},
         .orb_weaver => &.{ .{ .first = Works.first_note, .name = "NOTES" }, .{ .first = Works.first_chance, .name = "CHANCES" } },
         else => &.{},
     };
@@ -88,10 +89,18 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
     const tall = lines * panel.line - 6;
     const each = @divTrunc(tall, @as(i32, @intCast(all.len)));
     // Steps that are not played are dim, and the one that is on now is bright.
-    const count: usize = @intCast(m.nearest(if (m.kind == .caterpillar) fx.Caterpillar.count else 3));
+    const count: usize = switch (m.kind) {
+        .undertow => many,
+        .caterpillar => @intCast(m.nearest(fx.Caterpillar.count)),
+        else => @intCast(m.nearest(3)),
+    };
     const now: ?usize = switch (m.state) {
         .works => |b| b.shown.load(.monotonic),
-        .fx => |f| f.fx.caterpillar.state.shown.load(.monotonic),
+        .fx => |f| switch (f.fx) {
+            .caterpillar => |e| e.state.shown.load(.monotonic),
+            .undertow => |e| e.state.shown.load(.monotonic),
+            else => null,
+        },
         else => null,
     };
     for (all, 0..) |r, k| {
