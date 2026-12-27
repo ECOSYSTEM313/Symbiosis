@@ -200,6 +200,9 @@ part: usize = 0,
 edge: f64 = 0,
 /// The take of this section. The one before goes out beside it for so many more
 /// frames, out of all that they have together.
+/// The outgoing head is borrowed only while both parts belong to the
+/// current score. A seek or replacement score starts it at the new position.
+outgoing: ?Head = null,
 head: Head = .{},
 old: Head = .{},
 left: usize = 0,
@@ -541,6 +544,7 @@ pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.
     const armed = t.armed.load(.monotonic);
     const c = t.clip;
     const length = fl(c.length());
+    const part = if (ctx.playing and t.follows() and !t.hushed) t.score.here() else null;
     for (out[0].audio.data[0][from..to], out[phase].cv.data[0][from..to], from..) |*y, *p, i| {
         if (t.turn == i) {
             if (t.launch == i) {
@@ -564,7 +568,17 @@ pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.
             if (c.rounds()) t.round(ctx, i) else if (c.loop) t.enter(ctx, @max(0, local - length)) else t.active = false;
         } else if (t.active and local >= t.edge - epsilon) t.join(ctx, local);
         if (t.active) t.envelope_level = c.envelope(if (c.fade_in == 0 and c.fade_out == 0) 0 else @mod(@max(0, local), length) / length);
+        const song = ctx.place() + fl(i) * ctx.increment;
+        if (part) |b| {
+            if (b.fade_in > 0) t.envelope_level *= ramp((song - fl(b.at)) / fl(b.fade_in));
+            if (b.fade_out > 0) t.envelope_level *= ramp((fl(b.end) - song) / fl(b.fade_out));
+        }
         y.* = t.next(c);
+        if (part) |b| if (b.blend > 0 and song < fl(b.at + b.blend)) {
+            const share = std.math.clamp((song - fl(b.at)) / fl(b.blend), 0, 1);
+            const tail = t.overhang(ctx, song, i == from);
+            y.* = y.* * both(ramp(share)) + tail * both(ramp(1 - share));
+        };
         if (in.count[0] > 0) {
             const heard_now = switch (monitor) {
                 .off => false,
@@ -576,6 +590,43 @@ pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.
         }
         p.* = if (ctx.playing and t.id != 0 and local >= 0) @floatCast(@mod(local, length) / length) else 0;
     }
+}
+fn ramp(share: f64) f32 {
+    if (share >= 1) return 1;
+    if (share <= 0) return 0;
+    return @floatCast(@sin(share * (std.math.pi / 2.0)));
+}
+/// Both heads read immutable material in this score. Continue the outgoing
+/// take beyond its edit point. Seeking into a blend cues that head directly.
+fn overhang(t: *Tape, ctx: *const sig.Context, song: f64, first: bool) Pair {
+    const previous = &t.score.relay.now.?.parts[t.score.part - 1];
+    const c = previous.clip;
+    const active = t.clip;
+    defer t.clip = active;
+    t.clip = c;
+    const local = @mod(@max(0, song - fl(previous.origin)), fl(c.length()));
+    if (t.outgoing == null) {
+        const origin = t.origin;
+        const pass = t.pass;
+        const sole = t.sole;
+        defer {
+            t.origin = origin;
+            t.pass = pass;
+            t.sole = sole;
+        }
+        t.sole = null;
+        t.origin = previous.origin + ctx.shift;
+        t.pass = @intFromFloat(@floor((song - fl(previous.origin) + epsilon) / fl(c.length())));
+        t.outgoing = t.cue(ctx, t.heard(t.sectionAt(ctx, local)), local);
+        if (c.warp == .beats and t.outgoing.?.frames.len != 0) t.outgoing.?.catchUp();
+    }
+    const h = &t.outgoing.?;
+    if (h.frames.len == 0) return both(0);
+    if (first) t.pitch(ctx, h);
+    if (c.warp == .beats and h.nominal >= h.slice.to) h.cutAt();
+    const value = t.voice(h, false);
+    h.tread(c.warp);
+    return value * both(@exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206) * c.envelope(local / fl(c.length())));
 }
 /// What the jack brought in this block. Everything in the rack has run by then,
 /// so it is what was heard at these frames.
@@ -774,9 +825,16 @@ fn follow(t: *Tape, ctx: *const sig.Context) void {
 /// Another part of the timeline begins, or a gap.
 fn cross(t: *Tape, ctx: *const sig.Context, frame: usize) void {
     const x = t.score.border(ctx).?;
-    _ = t.score.cross();
-    t.cut();
+    const next_part = t.score.cross();
+    const blend = if (next_part) |b| !t.hushed and b.blend > 0 else false;
+    const carry = blend and t.active and @mod(x.tick - t.origin, t.clip.length()) != 0;
+    const prior = t.head;
+    if (!blend) t.cut();
     t.assume(ctx, frame, fl(x.tick));
+    if (blend) {
+        if (carry) t.outgoing = prior;
+        t.rise = 0;
+    }
 }
 /// Plays what the timeline has at this frame, as if it had been there all the time.
 fn assume(t: *Tape, ctx: *const sig.Context, frame: usize, tick: f64) void {
@@ -858,6 +916,7 @@ fn renew(t: *Tape) void {
     t.score.relay.release(t.score.relay.take());
 }
 fn show(t: *Tape, clip: *const Clip, id: u32) void {
+    t.outgoing = null;
     t.clip = clip;
     t.id = id;
     t.current.store(id, .release);

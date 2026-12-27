@@ -26,6 +26,7 @@ const beat = 4 * Track.ticks_per_step;
 
 /// The heads of the tracks stand at the left, and the bars above them.
 pub const heads = 172;
+pub const toolbar = 24;
 pub const rule = flags + brace + digits + paces;
 /// In the ruler: the marks, below them the loop, the numbers, and the tempo.
 pub const flags = 14;
@@ -60,6 +61,9 @@ pub const Press = union(enum) {
     body: u32,
     first: u32,
     last: u32,
+    fade_in: u32,
+    fade_out: u32,
+    edit: Timeline.Deed,
     /// What the tracks of a group have there, one behind the other.
     piece: struct { strip: usize, from: i64, to: i64 },
     /// The lower edge of a head. All tracks are as tall.
@@ -98,7 +102,7 @@ pub const Press = union(enum) {
 };
 /// What the mouse holds, where it took hold of it, and where it is.
 pub const Grip = struct {
-    how: enum { draw, move, first, last, scroll, band, loop, loop_first, loop_last, mark, pace, tall },
+    how: enum { draw, move, first, last, fade_in, fade_out, scroll, band, loop, loop_first, loop_last, mark, pace, tall },
     x: i32,
     y: i32,
     to_x: i32,
@@ -128,6 +132,7 @@ before: ?[2]f64 = null,
 under: i32 = 0,
 tall: i32 = 58,
 /// What somebody has marked. Without a length it is a place on some tracks.
+pending: ?*Timeline.Edit = null,
 range: Range = .{ .from = 0, .to = 0, .first = 0, .last = 0 },
 /// The mark that was touched last.
 flagged: ?usize = null,
@@ -144,10 +149,12 @@ sketches: blocks.Sketches = .{},
 words: [160]u8 = undefined,
 
 pub fn deinit(t: *View, alloc: std.mem.Allocator) void {
+    if (t.pending) |p| p.deinit(alloc);
     t.sketches.deinit(alloc);
 }
 /// Another song is open. Its blocks have numbers that mean something else.
 pub fn reset(t: *View, alloc: std.mem.Allocator) void {
+    if (t.pending) |p| p.deinit(alloc);
     t.sketches.deinit(alloc);
     t.* = .{ .tall = t.tall, .step = t.step, .follow = t.follow };
 }
@@ -158,12 +165,12 @@ pub const Shape = struct { corner: Area, ruler: Area, heads: Area, field: Area }
 pub fn shape(ui: *const Ui) Shape {
     const m = ui.areas().main;
     // The last points show which part of the song this is.
-    const h = m.h - rule - 5;
+    const h = @max(1, m.h - rule - toolbar - 5);
     return .{
-        .corner = .{ .x = m.x, .y = m.y, .w = heads, .h = rule },
-        .ruler = .{ .x = m.x + heads, .y = m.y, .w = m.w - heads, .h = rule },
-        .heads = .{ .x = m.x, .y = m.y + rule, .w = heads, .h = h },
-        .field = .{ .x = m.x + heads, .y = m.y + rule, .w = m.w - heads, .h = h },
+        .corner = .{ .x = m.x, .y = m.y + toolbar, .w = heads, .h = rule },
+        .ruler = .{ .x = m.x + heads, .y = m.y + toolbar, .w = m.w - heads, .h = rule },
+        .heads = .{ .x = m.x, .y = m.y + rule + toolbar, .w = heads, .h = h },
+        .field = .{ .x = m.x + heads, .y = m.y + rule + toolbar, .w = m.w - heads, .h = h },
     };
 }
 /// The tracks and groups. The returns come after them.
@@ -443,11 +450,112 @@ fn heed(s: *Session, r: Range) void {
 fn hold(ui: *Ui, s: *const Session, how: @FieldType(Grip, "how"), id: u32, base: Range, x: i32, y: i32) void {
     ui.drag = .{ .timeline = .{ .how = how, .id = id, .base = base, .x = x, .y = y, .to_x = x, .to_y = y, .tick = scale(ui).tickAt(x), .row = lineAt(ui, s, y), .was = ui.timeline.tall } };
 }
+pub fn cancel(ui: *Ui, s: *Session) void {
+    if (ui.timeline.pending) |p| p.close(s);
+    ui.timeline.pending = null;
+}
+pub const tools = [_]Timeline.Deed{ .select_track, .trim, .crop, .ripple, .insert, .fade_in, .fade_out, .xfade, .listen, .accept, .discard };
+pub const labels = [_][]const u8{ "TRACK", "TRIM", "CROP", "RIPPLE", "INSERT", "FADE IN", "FADE OUT", "XFADE", "HEAR", "KEEP", "CANCEL" };
+
+pub fn edit(ui: *Ui, s: *Session, action: Timeline.Deed) void {
+    const t = &ui.timeline;
+    attend(ui);
+    if (action == .discard) {
+        cancel(ui, s);
+        ui.status = "Edit cancelled.";
+        return;
+    }
+    if (action == .accept or action == .listen) {
+        const p = t.pending orelse return;
+        if (action == .listen) {
+            p.listen(s) catch |e| return ui.say(e);
+            return;
+        }
+        p.apply(s) catch |e| {
+            cancel(ui, s);
+            return ui.say(e);
+        };
+        t.range = p.range;
+        if (p.kind == .ripple) t.range.to = t.range.from;
+        cancel(ui, s);
+        ui.status = "Timeline edit kept. Undo restores the previous arrangement.";
+        return;
+    }
+    cancel(ui, s);
+    if (action == .select_track) {
+        const i = s.open.strip;
+        const last = lastOf(s, i);
+        var first: i64 = longest;
+        var end: i64 = 0;
+        for (s.strips.items[i .. last + 1]) |*row| if (row.line.items.len > 0) {
+            first = @min(first, row.line.items[0].at);
+            end = @max(end, row.line.items[row.line.items.len - 1].end());
+        };
+        if (end <= first) {
+            ui.status = "No blocks on this track.";
+            return;
+        }
+        t.range = .{ .from = first, .to = end, .first = i, .last = last };
+        Timeline.begin(s, first);
+        return;
+    }
+    if (action == .fade_in or action == .fade_out or action == .xfade) {
+        const id = s.time.open orelse {
+            ui.status = "Open an audio block. For a crossfade choose the incoming block.";
+            return;
+        };
+        const ref = Timeline.find(s, id) orelse return;
+        const b = Timeline.at(s, ref);
+        var e = b.edges;
+        const value = if (action == .fade_out) e.down else if (action == .xfade) e.blend else e.up;
+        const limit = if (action == .fade_out) b.long - @max(e.up, e.blend) else b.long - e.down;
+        const n = if (value >= @min(limit, 960)) 0 else @min(limit, if (value == 0) @as(i64, 120) else value * 2);
+        if (action == .fade_out) e.down = n else {
+            e.blend = if (action == .xfade) n else 0;
+            e.up = if (action == .fade_in) n else 0;
+        }
+        Timeline.setEdges(s, id, e) catch |err| return ui.say(err);
+        ui.status = style.print(&t.words, "{d} ticks. Drag the waveform handles to adjust.", .{n});
+        return;
+    }
+    const kind: Timeline.Edit.Kind = switch (action) {
+        .trim => .trim,
+        .crop => .crop,
+        .ripple => .ripple,
+        .insert => .insert,
+        else => return,
+    };
+    const r = subject(ui, s) orelse {
+        ui.status = "Drag across the tracks to select a time range first.";
+        return;
+    };
+    t.pending = Timeline.Edit.create(s, r, kind) catch |e| return ui.say(e);
+    t.range = r;
+    ui.status = switch (kind) {
+        .trim => "Trim crossing blocks to the selection. Other blocks stay in place.",
+        .crop => "Crop removes everything outside the range on these tracks. Source files stay intact.",
+        .ripple => "Remove the highlighted time and close the gap on selected tracks.",
+        .insert => "Open a gap of the selected duration starting at its left edge.",
+    };
+}
+pub fn previewKey(ui: *Ui, s: *Session, ch: u16) void {
+    edit(ui, s, switch (ch) {
+        ' ' => .listen,
+        13, 3 => .accept,
+        27 => .discard,
+        else => return,
+    });
+}
 pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) void {
     const t = &ui.timeline;
     const tick = @max(0, scale(ui).tickAt(x));
     const loop = Range{ .from = s.time.loop.from, .to = s.time.loop.to, .first = 0, .last = 0 };
     switch (what) {
+        .edit => |action| edit(ui, s, action),
+        .fade_in, .fade_out => |id| {
+            open(ui, s, id);
+            hold(ui, s, if (what == .fade_in) .fade_in else .fade_out, id, extent(s, id) orelse return, x, y);
+        },
         .line, .body => {
             const i = switch (what) {
                 .line => |i| i,
@@ -701,7 +809,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             Timeline.begin(s, t.range.from);
         },
         // They are where they were until the mouse lets go.
-        .move, .first, .last => {},
+        .move, .first, .last, .fade_in, .fade_out => {},
         .scroll => {
             zoom(ui, s, x, @exp(@as(f64, @floatFromInt(y - g.y)) / 60));
             // What was taken hold of stays under the mouse.
@@ -771,6 +879,19 @@ pub fn pulled(ui: *const Ui, s: *const Session, g: *const Grip, b: *const Block)
     if (!g.moved) return b.*;
     const tick = scale(ui).tickAt(g.to_x) - g.tick;
     return switch (g.how) {
+        .fade_in, .fade_out => blk: {
+            var z = b.*;
+            const up = g.how == .fade_in;
+            const value = if (up) @max(b.edges.up, b.edges.blend) else b.edges.down;
+            const limit = if (up) b.long - b.edges.down else b.long - @max(b.edges.up, b.edges.blend);
+            const distance = @as(f64, @floatFromInt(value)) + if (up) tick else -tick;
+            const n = std.math.clamp(rounded(distance, if (ui.fine) 1 else @min(stepOf(ui), 120)), 0, limit);
+            if (!up) z.edges.down = n else if (b.edges.blend != 0 or ui.twin) {
+                z.edges.up = 0;
+                z.edges.blend = n;
+            } else z.edges.up = n;
+            break :blk z;
+        },
         .first => Timeline.trimmed(b, stuck(ui, s, @as(f64, @floatFromInt(b.at)) + tick), b.end()),
         .last => Timeline.trimmed(b, b.at, stuck(ui, s, @as(f64, @floatFromInt(b.end())) + tick)),
         else => b.*,
@@ -786,6 +907,10 @@ pub fn drop(ui: *Ui, s: *Session, g: *const Grip) void {
             const to = goalOf(ui, s, g);
             if (!to.fits) return ui.say(if (several(s, to.first)) error.NoGroupClips else if (s.strips.items[to.first].sort() == .midi) error.NeedsMidi else error.NeedsAudio);
             shift(ui, s, g.base, to.at - g.base.from, @as(i64, @intCast(to.first)) - @as(i64, @intCast(g.base.first)), ui.twin);
+        },
+        .fade_in, .fade_out => if (Timeline.find(s, g.id)) |r| {
+            const b = pulled(ui, s, g, Timeline.at(s, r));
+            Timeline.setEdges(s, b.id, b.edges) catch |e| return ui.say(e);
         },
         .first, .last => if (Timeline.find(s, g.id)) |r| {
             const b = pulled(ui, s, g, Timeline.at(s, r));
@@ -1043,6 +1168,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
     const t = &ui.timeline;
     switch (ch) {
         '\r', 3 => play(ui, s),
+        '1'...'8' => edit(ui, s, tools[ch - '1']),
         'l', 'L' => loopIt(ui, s),
         'f', 'F' => press(ui, s, .follow, 0, 0, false),
         'k', 'K' => press(ui, s, .add_mark, 0, 0, false),

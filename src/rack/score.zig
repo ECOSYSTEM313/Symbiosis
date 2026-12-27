@@ -22,6 +22,9 @@ pub fn Score(comptime Clip: type) type {
             id: u32,
             /// It goes on right where the one before ends, as if they were one.
             joined: bool = false,
+            fade_in: i64 = 0,
+            fade_out: i64 = 0,
+            blend: i64 = 0,
             clip: *const Clip,
             /// What the clip is in, and what it lives as long as.
             owner: *anyopaque,

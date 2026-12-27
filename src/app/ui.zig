@@ -495,6 +495,7 @@ const fastest = Session.fastest;
 const Shelf = union(enum) { none, clip: *Session.Copy, part: *Session.Timeline.Scrap };
 /// Before the session goes.
 pub fn deinit(ui: *Ui, s: *Session) void {
+    Timeline.cancel(ui, s);
     WarpEdit.close(ui, s);
     Recall.close(ui, s);
     Surfaces.deinit(ui, s.engine.alloc);
@@ -721,6 +722,12 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.ClipGone => "The clip that this was about is not here any more.",
             error.ClipChanged => "This clip plays something else by now. Try it once more.",
             error.NoTrackThere => "There are not enough tracks below this one.",
+            error.EditTooShort => "Leave at least 120 ticks on each side of a cut, or snap to the block edge.",
+            error.NoChange => "This selection would leave no material or make no change.",
+            error.InvalidFade => "Choose an audio block with space for a fade.",
+            error.NoHandle => "Crossfades need adjacent audio, unused outgoing material and no fade out at the cut.",
+            error.GridPlaying => "Return the selected tracks to the timeline before auditioning.",
+            error.BadRange => "Select at least 120 ticks on the timeline.",
             error.TimelineFull => "The timeline has no room for that.",
             error.EmptyScene => "This scene has no clips.",
             error.TooManyMarks => "There is no room for another mark.",
@@ -881,6 +888,10 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     // In map mode, what can be mapped is chosen and nothing else.
     if (ui.map.on) if (Map.targetOf(s, h.action)) |to| return Map.choose(ui, to);
     // The same while a macro waits for what it should lead.
+    if (ui.timeline.pending != null and (h.action != .timeline or h.action.timeline != .edit)) {
+        Timeline.cancel(ui, s);
+        return;
+    }
     if (Reins.take(ui, s, h.action)) return;
     // Notes come and go with every second click.
     const even = clicks % 2 == 0;
@@ -1487,6 +1498,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
 }
 /// The mouse holds nothing any more, whatever it did.
 pub fn empty(ui: *Ui, s: *Session) void {
+    Timeline.cancel(ui, s);
     WarpEdit.close(ui, s);
     Recall.close(ui, s);
     Control.end(ui, s);
@@ -2336,6 +2348,10 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         Stage.key(ui, s, ch);
         return true;
     }
+    if (ui.timeline.pending != null) {
+        Timeline.previewKey(ui, s, ch);
+        return true;
+    }
     if (ui.warp_edit != null) {
         WarpEdit.key(ui, s, ch);
         return true;
@@ -2545,6 +2561,10 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     ui.mark(s);
 }
 fn perform(ui: *Ui, s: *Session, what: Command) void {
+    if (ui.timeline.pending != null) {
+        Timeline.cancel(ui, s);
+        return;
+    }
     // With the timeline in front, a clip is a part of it.
     if (s.time.front and !ui.map.on and (ui.focus == .timeline or ui.focus == .clip) and !(what == .delete and pins.chosen(ui, s)) and Timeline.command(ui, s, what)) return;
     if (ui.focus == .lab and !ui.map.on and Lab.command(ui, s, what)) return;

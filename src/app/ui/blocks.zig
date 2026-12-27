@@ -123,9 +123,39 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.whole();
     drawRuler(ui, s, p.ruler);
     drawCorner(ui, s, p.corner);
+    drawEdits(ui, m);
     drawSight(ui, s, p.field);
     ui.timeline.sketches.tidy(s.engine.alloc);
 }
+/// Preview buttons are always available in mapping mode.
+fn drawEdits(ui: *Ui, m: Area) void {
+    const g = &ui.screen;
+    const pending = ui.timeline.pending;
+    g.rect(m.x, m.y, m.w, View.toolbar, style.panel);
+    const all = ui.map.on;
+    const n: i32 = if (all) 11 else if (pending != null) 3 else 8;
+    const w = @min(90, @divFloor(m.w - 6, n));
+    var x = m.x + 3;
+    var buf: [72]u8 = undefined;
+    for (View.tools, View.labels, 0..) |action, label, i| {
+        if (!all and (i >= 8) != (pending != null)) continue;
+        const on = if (pending) |p| action == .listen and p.listening else false;
+        const color: u32 = if (i == 2 or i == 3 or action == .discard) style.red else if (i >= 5) style.teal else style.bright;
+        const text = if (on) "BACK" else label;
+        ui.small(x, m.y + 2, w - 3, 19, style.fit(text, style.small(w - 7)), color, on or action == .accept, .{ .timeline = .{ .edit = action } });
+        x += w;
+    }
+    const room = m.x + m.w - x - 10;
+    if (room < 72) return;
+    const hint = if (pending) |p| style.print(&buf, "{s} preview    {d} blocks    Space hear    Return keep    Esc cancel", .{ @tagName(p.kind), p.changed }) else "1–8    Drag below the clip titles to select time";
+    g.text(.small, x + 5, m.y + 5, if (pending != null) style.cv else style.dim, style.fit(hint, style.small(room)));
+}
+
+fn visible(ui: *const Ui, s: *const Session, i: usize) []const Block {
+    if (ui.timeline.pending) |p| if (p.range.has(i)) return p.blocks(i);
+    return s.strips.items[i].line.items;
+}
+
 /// The line of a track if it is in sight.
 fn sees(ui: *const Ui, s: *const Session, a: Area, i: usize) ?Area {
     if (i < s.strips.items.len and Groups.hidden(s, i)) return null;
@@ -203,8 +233,8 @@ fn drawTrack(ui: *Ui, s: *const Session, i: usize, r: Area) void {
     const now = strip.current()[0];
     const range = &ui.timeline.range;
     const records = strip.sort() == .midi and s.trail.wants(s, i) and s.engine.where() != null;
-    const held: ?*const View.Grip = if (ui.drag == .timeline and (ui.drag.timeline.how == .first or ui.drag.timeline.how == .last)) &ui.drag.timeline else null;
-    for (strip.line.items) |*b| {
+    const held: ?*const View.Grip = if (ui.drag == .timeline and (ui.drag.timeline.how == .first or ui.drag.timeline.how == .last or ui.drag.timeline.how == .fade_in or ui.drag.timeline.how == .fade_out)) &ui.drag.timeline else null;
+    for (visible(ui, s, i)) |*b| {
         const look = Look{
             .color = color,
             .plays = !grey and b.id == now and s.engine.playing.load(.monotonic),
@@ -273,7 +303,7 @@ fn drawSet(ui: *Ui, s: *const Session, i: usize, r: Area) void {
         const strip = &s.strips.items[k];
         const away = View.away(s, k);
         const plays = if (now != null and !away) strip.current()[0] else 0;
-        for (strip.line.items) |*b| {
+        for (visible(ui, s, k)) |*b| {
             const c = &b.leaf.slot;
             const quiet = away or c.body == .sound and Session.Takes.quiet(&c.body.sound);
             const color = if (quiet) Screen.mix(style.panel, style.dim, 5, 8) else grid.colorAt(s, k);
@@ -323,6 +353,12 @@ fn touch(ui: *Ui, b: *const Block, r: Area) void {
     const tall = if (low) r.h else @min(r.h, View.title + 8);
     ui.hit(x, r.y, end, tall, .{ .timeline = .{ .first = b.id } });
     ui.hit(x + w - end, r.y, end, tall, .{ .timeline = .{ .last = b.id } });
+    if (!low and w >= 24 and b.leaf.slot.body == .sound) {
+        const a = points(line(ui, b.at + @max(b.edges.up, b.edges.blend)));
+        const z = points(line(ui, b.end() - b.edges.down));
+        ui.hit(a - 1, r.y + View.title + 1, 9, 9, .{ .timeline = .{ .fade_in = b.id } });
+        ui.hit(z - 8, r.y + View.title + 1, 9, 9, .{ .timeline = .{ .fade_out = b.id } });
+    }
 }
 fn drawBlock(ui: *Ui, s: *const Session, b: *const Block, r: Area, look: Look) void {
     const g = &ui.screen;
@@ -349,6 +385,7 @@ fn drawBlock(ui: *Ui, s: *const Session, b: *const Block, r: Area, look: Look) v
             .sound => |*x| drawSound(ui, s, b, x, body, left, right, ink),
         }
         drawRounds(ui, b, r, left, right, Screen.mix(back, color, 5, 8));
+        if (c.body == .sound) drawFades(ui, b, body);
     }
     // The name stays in sight for as long as the clip does.
     const at = points(left) + 4;
@@ -365,6 +402,39 @@ fn drawBlock(ui: *Ui, s: *const Session, b: *const Block, r: Area, look: Look) v
         g.frame(x, r.y, @max(2, points(right) - x), r.h, style.bright);
     }
     if (look.records) g.fine(left, r.y * 2, right - left, 4, style.red);
+}
+fn drawFades(ui: *Ui, b: *const Block, a: Area) void {
+    const g = &ui.screen;
+    const e = b.edges;
+    const h = @max(1, a.h - 2);
+    for ([_]bool{ true, false }) |incoming| {
+        const duration = if (incoming) @max(e.up, e.blend) else e.down;
+        const edge = if (incoming) b.at else b.end();
+        const tip = if (incoming) edge + duration else edge - duration;
+        const x = line(ui, edge);
+        const z = line(ui, tip);
+        const blend = incoming and e.blend > 0;
+        const color: u32 = if (blend) style.cv else style.bright;
+        if (duration > 0) {
+            // The same equal-power law that the two playback heads use.
+            for (0..16) |k| {
+                const a0 = @as(f32, @floatFromInt(k)) / 16;
+                const a1 = @as(f32, @floatFromInt(k + 1)) / 16;
+                const left: f32 = @floatFromInt(x);
+                const by: f32 = @floatFromInt(z - x);
+                const base: f32 = @floatFromInt((a.y + h) * 2);
+                const tall: f32 = @floatFromInt(h * 2);
+                const angle: f32 = std.math.pi / 2.0;
+                g.line(left + by * a0, base - tall * @sin(angle * a0), left + by * a1, base - tall * @sin(angle * a1), 2, color);
+                if (blend) g.line(left + by * a0, base - tall * @cos(angle * a0), left + by * a1, base - tall * @cos(angle * a1), 2, style.teal);
+            }
+        }
+        if (points(line(ui, b.end()) - line(ui, b.at)) >= 24) {
+            const px = points(z) - @as(i32, if (incoming) 0 else 7);
+            g.rect(px, a.y + 1, 7, 7, style.deep);
+            g.frame(px, a.y + 1, 7, 7, color);
+        }
+    }
 }
 /// Where its clip begins again.
 fn drawRounds(ui: *Ui, b: *const Block, r: Area, left: i32, right: i32, color: u32) void {

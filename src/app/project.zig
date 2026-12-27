@@ -27,7 +27,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-const version = 13; // Independent song automation.
+const version = 14; // Timeline fades and crossfades.
+const automated = 13; // Independent song automation.
 const mixed = 12; // Mix memories, extended channel settings and Touch/Latch.
 const words_first = 11;
 const scored_first = 10;
@@ -127,7 +128,26 @@ pub const File = struct {
     pub const Laid = struct { clips: []const Clip, blocks: []const Block };
     /// Ticks: where it begins, how long it is, and how much of its clip is left out
     /// before that. `away` tells that the track is silent all the same.
-    pub const Block = struct { clip: u32, at: i64, long: i64, from: i64 = 0 };
+    pub const Block = struct {
+        clip: u32,
+        at: i64,
+        long: i64,
+        from: i64 = 0,
+        edges: ?Timeline.Edges = null,
+        /// Keep the original representation for projects without block fades.
+        pub fn jsonStringify(b: Block, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            inline for (.{ "clip", "at", "long", "from" }) |field| {
+                try w.objectField(field);
+                try w.write(@field(b, field));
+            }
+            if (b.edges) |edges| {
+                try w.objectField("edges");
+                try w.write(edges);
+            }
+            try w.endObject();
+        }
+    };
     /// Where the timeline begins, what is played round and round, and the names of
     /// some places. With `punch`, only what is played inside of the loop is written.
     /// And the metronome: whether it is on, the bars it counts, and its level.
@@ -995,6 +1015,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     for (cables, s.patch.cables.items) |*x, c| x.* = .{ c.from, c.output, c.to, c.input };
     const tracks = try a.alloc(File.Column, s.strips.items.len);
     var laid = s.time.marks.items.len > 0;
+    var fades = false;
     var pinned = false;
     var scored = false;
     var sung = false;
@@ -1013,6 +1034,10 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
         }
         x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away, .group = strip.group, .into = strip.leader, .folded = strip.folded, .stem = if (strip.stem) |y| @tagName(y) else null };
         laid = laid or x.line != null;
+        if (x.line) |l| for (l.blocks) |*b| if (b.edges != null) {
+            fades = true;
+            break;
+        };
         if (x.line) |l| for (l.clips) |*y| {
             pinned = pinned or bent(y);
             scored = scored or marked(y);
@@ -1067,7 +1092,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (s.time.lanes.count > 0) version else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (fades) version else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1177,7 +1202,7 @@ fn lineOf(a: std.mem.Allocator, s: *const Session, i: usize, here: i64) !?File.L
     const clips = try a.alloc(File.Clip, leaves.count());
     for (clips, leaves.keys()) |*x, l| x.* = try clipOf(a, s, &l.slot);
     const blocks = try a.alloc(File.Block, line.items.len);
-    for (blocks, line.items) |*x, *b| x.* = .{ .clip = @intCast(leaves.getIndex(b.leaf).?), .at = b.at, .long = b.long, .from = b.from };
+    for (blocks, line.items) |*x, *b| x.* = .{ .clip = @intCast(leaves.getIndex(b.leaf).?), .at = b.at, .long = b.long, .from = b.from, .edges = if (b.edges.any()) b.edges else null };
     return .{ .clips = clips, .blocks = blocks };
 }
 
@@ -1460,7 +1485,9 @@ fn takeLine(s: *Session, i: usize, l: *const File.Laid, ids: *const std.AutoHash
     for (l.blocks) |*b| {
         if (b.clip >= leaves.len or b.at < last or b.at > Timeline.longest or b.long < Timeline.shortest or b.long > Timeline.longest - b.at or b.from < 0 or b.from > 1 << 40) return error.NotAProject;
         last = b.at + b.long;
-        line.appendAssumeCapacity(.{ .id = Timeline.number(s), .at = b.at, .long = b.long, .from = b.from, .leaf = leaves[b.clip].hold() });
+        const edges = b.edges orelse Timeline.Edges{};
+        if (!edges.valid(b.long) or (edges.any() and leaves[b.clip].slot.body != .sound)) return error.NotAProject;
+        line.appendAssumeCapacity(.{ .id = Timeline.number(s), .edges = edges, .at = b.at, .long = b.long, .from = b.from, .leaf = leaves[b.clip].hold() });
     }
     Timeline.settle(s, i);
 }

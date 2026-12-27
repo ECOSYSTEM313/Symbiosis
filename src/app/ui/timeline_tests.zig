@@ -1514,3 +1514,137 @@ test "mixed meter render ranges follow the timeline or loop origin" {
     try expect(s.bounce.set(.what, 5));
     try equal(9120, (try Bounce.plan(s, &room, 2))[0].ticks);
 }
+
+fn operation(t: Test, action: Timeline.Deed) !void {
+    try t.click(.{ .timeline = .{ .edit = action } });
+}
+
+test "timeline edit previews ripple across MIDI and audio then keeps or cancels as one" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.timeline.range = .{ .from = bar, .to = 3 * bar, .first = 0, .last = 2 };
+    const original = try Project.write(alloc, s);
+    defer alloc.free(original);
+    try operation(t, .ripple);
+    const p = ui.timeline.pending.?;
+    try equal(2, p.blocks(0).len);
+    try equal(bar, p.blocks(0)[1].at);
+    try equal(bar, p.blocks(2)[0].from);
+    try equal(bar, p.blocks(2)[0].at);
+    try operation(t, .listen);
+    try expect(p.listening);
+    const during = try Project.write(alloc, s);
+    defer alloc.free(during);
+    try same(original, during);
+    var buf: [200]Pair = undefined;
+    s.engine.render(&buf);
+    try expect(ui.key(s, 27, .{}));
+    try expect(ui.timeline.pending == null and !s.engine.playing.load(.acquire));
+    const after = try Project.write(alloc, s);
+    defer alloc.free(after);
+    try same(original, after);
+    ui.focus = .timeline;
+    try expect(ui.key(s, '4', .{}));
+    try expect(ui.key(s, 13, .{}));
+    try lies(s, 0, &.{ .{ 0, bar, 0 }, .{ bar, 2 * bar, 0 } });
+    try lies(s, 2, &.{.{ bar, bar, bar }});
+    ui.command(s, .undo);
+    try lies(s, 0, &.{ .{ 0, 2 * bar, 0 }, .{ 3 * bar, 2 * bar, 0 } });
+    try lies(s, 2, &.{.{ 2 * bar, 2 * bar, 0 }});
+    ui.command(s, .redo);
+    try lies(s, 2, &.{.{ bar, bar, bar }});
+    try whole(s);
+}
+test "timeline edit trims crossing edges, crops tracks and inserts silence across a take" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    View.lookAt(ui, s, block(t, 0, 0).id);
+    try operation(t, .select_track);
+    try equal(5 * bar, ui.timeline.range.long());
+    const r = Range{ .first = 0, .last = 0, .from = 240, .to = bar };
+    ui.timeline.range = r;
+    try operation(t, .trim);
+    try equal(2, ui.timeline.pending.?.blocks(0).len);
+    try operation(t, .accept);
+    try lies(s, 0, &.{ .{ 240, bar - 240, 240 }, .{ 3 * bar, 2 * bar, 0 } });
+    ui.command(s, .undo);
+    ui.timeline.range = r;
+    try operation(t, .crop);
+    try equal(1, ui.timeline.pending.?.blocks(0).len);
+    try operation(t, .accept);
+    try lies(s, 0, &.{.{ 240, bar - 240, 240 }});
+    try lies(s, 2, &.{.{ 2 * bar, 2 * bar, 0 }});
+    ui.timeline.range = .{ .first = 2, .last = 2, .from = 3 * bar, .to = 4 * bar };
+    try operation(t, .insert);
+    try operation(t, .accept);
+    try lies(s, 2, &.{ .{ 2 * bar, bar, 0 }, .{ 4 * bar, bar, bar } });
+    try expect(block(t, 2, 0).id != block(t, 2, 1).id);
+    try whole(s);
+}
+test "timeline edit rejects slivers, overflow and stale previews" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    try std.testing.expectError(error.EditTooShort, Timeline.Edit.create(s, .{ .first = 0, .last = 2, .from = 10, .to = bar }, .insert));
+    try std.testing.expectError(error.TimelineFull, Timeline.Edit.create(s, .{ .first = 0, .last = 2, .from = 0, .to = Timeline.longest }, .insert));
+    const p = try Timeline.Edit.create(s, .{ .first = 0, .last = 2, .from = 0, .to = bar }, .ripple);
+    defer p.close(s);
+    Timeline.remove(s, block(t, 0, 0).id);
+    try std.testing.expectError(error.ChangedTrack, p.apply(s));
+    try lies(s, 0, &.{.{ 3 * bar, 2 * bar, 0 }});
+}
+test "timeline edit drags block fades independently of the source, duplicates and reloads them" {
+    const t = try init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    const id = block(t, 2, 0).id;
+    View.lookAt(ui, s, id);
+    const h = try t.spot(.{ .timeline = .{ .fade_in = id } });
+    t.drag(h, .{ h[0] + 10, h[1] });
+    const n = block(t, 2, 0).edges.up;
+    try expect(n > 0);
+    try equal(0, s.sound().?.fade_in);
+    try operation(t, .fade_out);
+    try equal(120, block(t, 2, 0).edges.down);
+    ui.command(s, .undo);
+    try equal(0, block(t, 2, 0).edges.down);
+    _ = try Timeline.duplicate(s, .{ .first = 2, .last = 2, .from = 2 * bar, .to = 4 * bar });
+    try equal(n, block(t, 2, 1).edges.up);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const loaded = try Project.read(alloc, 48000, text);
+    defer loaded.destroy();
+    try equal(n, loaded.strips.items[2].line.items[1].edges.up);
+    const copy = try Project.fork(alloc, s, 44100);
+    defer copy.destroy();
+    try equal(n, copy.strips.items[2].line.items[1].edges.up);
+}
+
+test "timeline edit crossfades an adjacent pair and keeps a single fade after moving it away" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const prior = block(t, 2, 0).id;
+    try Timeline.trim(s, prior, 2 * bar, 3 * bar);
+    const id = try Timeline.add(s, 2, 3 * bar, s.at(.{ .strip = 2, .scene = 0 }).?, bar);
+    View.lookAt(ui, s, id);
+    try s.history.mark(s);
+    try operation(t, .xfade);
+    try equal(120, block(t, 2, 1).edges.blend);
+    try expect(ui.key(s, '8', .{}));
+    try equal(240, block(t, 2, 1).edges.blend);
+    const copy = try Project.fork(alloc, s, 48000);
+    defer copy.destroy();
+    try equal(240, copy.strips.items[2].line.items[1].edges.blend);
+    _ = try Timeline.move(s, .{ .first = 2, .last = 2, .from = 3 * bar, .to = 4 * bar }, bar, 0, false);
+    try equal(0, block(t, 2, 1).edges.blend);
+    try equal(240, block(t, 2, 1).edges.up);
+    try std.testing.expectError(error.NoHandle, Timeline.setEdges(s, id, .{ .blend = 120 }));
+    try whole(s);
+}

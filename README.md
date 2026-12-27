@@ -138,6 +138,34 @@ A clip on the timeline is a copy. What you change in it changes neither the one 
 - Fingers that move apart zoom, and over the heads of the tracks they make the tracks taller. So does the lower edge of a head.
 - A song has up to 10,000 bars.
 
+### Editing a performance across tracks
+
+On **TIMELINE**, drag below the clip titles across the MIDI and audio tracks you want to edit. Shift-click extends the selection. Click a title to work on that block alone. With the timeline focused, the number keys match the first eight buttons from left to right.
+
+| Key | Action | Result |
+| --- | --- | --- |
+| **1** | **TRACK** | Select from the first block to the last on the current track, including the gaps |
+| **2** | **TRIM** | Shorten blocks crossing the selection boundaries. Separate blocks elsewhere stay put |
+| **3** | **CROP** | Keep only the selected time on those tracks. Remove blocks and portions outside it |
+| **4** | **RIPPLE** | Delete the selected duration and move everything later on those tracks to the left |
+| **5** | **INSERT** | Open a gap of that duration at the left boundary. A block crossing the boundary splits and resumes after the gap |
+| **6**, **7** | **FADE IN**, **FADE OUT** | Cycle the fade length on the open audio block |
+| **8** | **XFADE** | Blend the previous block into this one at their shared edge |
+
+**TRIM**, **CROP**, **RIPPLE** and **INSERT** show the proposed arrangement first. Press **Space** or **HEAR** to listen. A running transport stays in place. From rest, Ripple and Insert include up to a quarter note of lead-in. Press **Space** again to return to the original playback, **Return** to keep the edit or **Esc** to cancel. Give any selected tracks playing grid clips back to the timeline with **B** before auditioning.
+
+For example, to shorten a pause across a band recording, mark the pause across every instrument and the MIDI tracks. Press **4**, then **Space** to listen through the join. **Return** keeps all the cuts as one undo step. The tempo map, meters, markers and song automation keep their absolute positions. Clip automation travels with its block.
+
+Crop removes material from the arrangement. Source files and the other copies of each clip stay intact. Dragging the end of a trimmed block can reveal its source again. Edits that would leave fragments under 120 ticks are refused.
+
+### Fades between audio blocks
+
+Drag the small squares just below the title of an audio block. Hold **Shift** for single-tick adjustment, or **Option** while dragging the incoming handle to make a crossfade. The title ends still trim the block. Zoom in or make the track taller if there is no room for the handles.
+
+For a crossfade, place two audio blocks edge to edge and open the second. The first needs sound beyond the cut and no separate fade-out there. Press **8** or click **XFADE**. The outgoing sound continues under the incoming one with equal-power gains. Drag the incoming handle to change the length. Moving the blocks apart leaves the incoming fade in place. The buttons cycle through 120, 240, 480 and 960 ticks and back to zero when space permits.
+
+Fades belong to each timeline block. They follow whole-block copies, combine with the clip's own envelope and are included in exports. Saving a project with block fades requires project format 14.
+
 ### The grid takes over
 
 A track plays what lies on the timeline until you launch a clip for it in the grid, or end it there with **■**. Then the grid has the track, and the timeline shows it in grey. **←** at its head gives it back at once, and **← BACK** at the top gives back all of them. So you can try another bass in the grid while the rest of the song goes on.

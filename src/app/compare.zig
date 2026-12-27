@@ -243,7 +243,7 @@ const Work = struct {
             while (i < p.len and p[i].at < b.at) i += 1;
             if (i == p.len) break;
             const a = &p[i];
-            if (a.at != b.at or a.long != b.long or a.from != b.from) continue;
+            if (a.at != b.at or a.long != b.long or a.from != b.from or !std.meta.eql(a.edges, b.edges)) continue;
             const one = blockClip(old, a) orelse continue;
             const two = blockClip(new, b) orelse continue;
             if (alike(one.*, two.*)) same += 1;

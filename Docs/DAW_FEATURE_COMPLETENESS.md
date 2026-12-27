@@ -33,9 +33,12 @@ and chord analysis uses signal processing.
   waveforms and lets the player exclude individual attacks.
 - [Song automation](../README.md#song-automation) follows the transport
   across clips and empty bars in the grid and timeline.
-- Next editor priorities include track-wide selection, ripple edits,
-  crossfade handles and trim preview. Crash recovery, missing-asset
-  reporting and mixed meter within notation remain open.
+- [Track editing](../README.md#editing-a-performance-across-tracks) shares
+  one selection across MIDI and audio. The player can preview, audition and
+  keep trim, crop, ripple or insert edits. Timeline audio blocks have their
+  own [fade handles and crossfades](../README.md#fades-between-audio-blocks).
+- Next performance priority is MPE and per-note expression. Crash recovery,
+  missing-asset reporting and mixed meter within notation remain open.
 
 ### Checking the performance tools
 
@@ -48,6 +51,7 @@ zig build test-app -Doptimize=ReleaseSafe -- 'performance counters'
 zig build test-app -Doptimize=ReleaseSafe -- 'mixed meter'
 zig build test-app -Doptimize=ReleaseSafe -- 'warp edit'
 zig build test-app -Doptimize=ReleaseSafe -- 'song lanes'
+zig build test-app -Doptimize=ReleaseSafe -- 'timeline edit'
 ```
 
 The automated checks cover simulated input, held keys, pedal, bend, pressure,
@@ -160,9 +164,22 @@ cannot establish a safe hardware latency.
      sharing 4,096 points.
 
 8. **Track-wide MIDI and audio event editing**
-   - Add unified selection across clips, track commands, selection ripple,
-     crossfade editing, and clip/fade handles.
-   - Add destructive and non-destructive trim with preview.
+   - [Range edits](../src/app/timeline.zig) prepare the selected tracks on
+     private copies. Track selection, trim, crop, ripple delete and insert
+     time are available from the toolbar, keyboard and mapped buttons.
+   - Trim leaves unrelated blocks in place. Crop removes everything outside
+     the selection on those tracks. Neither writes over the source recording.
+     Destructive file trimming and moving song automation with a range
+     remain outside this implementation.
+   - [Block fades](../src/rack/tape.zig) use tick-based equal-power curves.
+     An incoming block can overlap one outgoing take at a contiguous cut.
+     Separated blocks keep their individual fades. These edits use project
+     format 14 when present.
+   - [Interface tests](../src/app/ui/timeline_tests.zig) cover mixed selections,
+     preview cancellation, stale edits, undo, copies and reloads. [Render
+     tests](../src/rack/tape_tests.zig) measure each channel through the join
+     and on a seek into it. Listening checks on real multi-take performances
+     remain open.
 
 ### P1 — Expressive performance
 

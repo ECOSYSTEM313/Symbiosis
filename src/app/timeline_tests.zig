@@ -534,6 +534,10 @@ test "a file that says something impossible about the timeline is refused" {
     const line = "\"blocks\":[{\"clip\":0,\"at\":0,\"long\":7680,\"from\":0},{\"clip\":1,\"at\":7680,\"long\":7680,\"from\":0}]";
     try expect(std.mem.count(u8, good, line) == 4);
     const cases = [_]struct { []const u8, bool }{
+        .{ "\"blocks\":[{\"clip\":0,\"at\":0,\"long\":7680,\"edges\":{\"up\":-1}},{\"clip\":1,\"at\":7680,\"long\":7680}]", false },
+        .{ "\"blocks\":[{\"clip\":0,\"at\":0,\"long\":7680,\"edges\":{\"down\":7681}},{\"clip\":1,\"at\":7680,\"long\":7680}]", false },
+        .{ "\"blocks\":[{\"clip\":0,\"at\":0,\"long\":7680,\"edges\":{\"up\":5000,\"down\":3000}},{\"clip\":1,\"at\":7680,\"long\":7680}]", false },
+        .{ "\"blocks\":[{\"clip\":0,\"at\":0,\"long\":7680,\"edges\":{\"up\":240,\"blend\":240}},{\"clip\":1,\"at\":7680,\"long\":7680}]", false },
         .{ "\"blocks\":[]", true },
         .{ "\"blocks\":[{\"clip\":1,\"at\":0,\"long\":7680}]", true },
         .{ "\"blocks\":[{\"clip\":2,\"at\":0,\"long\":7680},{\"clip\":0,\"at\":7680,\"long\":7680}]", false },

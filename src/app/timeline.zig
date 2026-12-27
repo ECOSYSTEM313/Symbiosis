@@ -51,6 +51,24 @@ pub const Leaf = struct {
         @as(*Leaf, @ptrCast(@alignCast(x))).release();
     }
 };
+pub const Edges = struct {
+    up: i64 = 0,
+    down: i64 = 0,
+    blend: i64 = 0,
+
+    pub fn slice(e: Edges, first: bool, last: bool, long: i64) Edges {
+        const up = if (first) @min(e.up, long) else 0;
+        const blend = if (first) @min(e.blend, long) else 0;
+        return .{ .up = up, .blend = blend, .down = if (last) @min(e.down, long - @max(up, blend)) else 0 };
+    }
+    pub fn valid(e: Edges, long: i64) bool {
+        return e.up >= 0 and e.down >= 0 and e.blend >= 0 and (e.up == 0 or e.blend == 0) and e.down <= long and @max(e.up, e.blend) <= long - e.down;
+    }
+    pub fn any(e: Edges) bool {
+        return e.up != 0 or e.down != 0 or e.blend != 0;
+    }
+};
+
 /// Lies on a track from one tick to another.
 pub const Block = struct {
     /// Playback knows it by this number, and so does the editor.
@@ -61,6 +79,18 @@ pub const Block = struct {
     /// have done so before.
     from: i64 = 0,
     leaf: *Leaf,
+    edges: Edges = .{},
+
+    /// Keep a fade only at the edge it belongs to. A split must not
+    /// introduce two new fades in the middle of a continuous take.
+    pub fn section(b: *const Block, first: i64, last: i64) Block {
+        var z = b.*;
+        z.at = first;
+        z.long = last - first;
+        z.from += first - b.at;
+        z.edges = b.edges.slice(first == b.at, last == b.end(), z.long);
+        return z;
+    }
 
     pub fn end(b: *const Block) i64 {
         return b.at + b.long;
@@ -115,7 +145,7 @@ pub const Click = struct {
 /// What a MIDI device can do here: what is repeated, whether only that is written, and
 /// whether anything is, all tracks back from the grid, the marks around, and a new one.
 /// Also the metronome, how many bars it counts, and another tempo from here on.
-pub const Deed = enum { loop, punch, write, back, before, after, mark, click, count, tempo, meter, clear_meter };
+pub const Deed = enum { loop, punch, write, back, before, after, mark, click, count, tempo, meter, clear_meter, select_track, trim, crop, ripple, insert, fade_in, fade_out, xfade, listen, accept, discard };
 /// A copy of what is in a block, for whoever changes it.
 const Bench = struct { id: u32, slot: *Slot };
 
@@ -225,12 +255,9 @@ pub fn wipe(alloc: std.mem.Allocator, line: *Line, from: i64, to: i64, s: ?*Sess
         // Splinters go as well.
         const left = if (from - b.at >= shortest) from - b.at else 0;
         const right = if (b.end() - to >= shortest) b.end() - to else 0;
-        var rest = b.*;
-        rest.from += to - b.at;
-        rest.at = to;
-        rest.long = right;
+        var rest = if (right > 0) b.section(to, b.end()) else b.*;
         if (left > 0) {
-            b.long = left;
+            b.* = b.section(b.at, from);
             i += 1;
             if (right == 0) continue;
             if (s) |x| rest.id = number(x);
@@ -283,9 +310,155 @@ const Before = struct {
     }
 };
 
+/// Prepare all affected tracks privately. A failed edit never publishes half
+/// a selection, and a preview never changes project or version contents.
+pub const Edit = struct {
+    pub const Kind = enum { trim, crop, ripple, insert };
+    range: Range,
+    kind: Kind,
+    lines: Before,
+    generation: u64,
+    changed: usize = 0,
+    listening: bool = false,
+    started: bool = false,
+    start: i64 = 0,
+
+    pub fn create(s: *Session, r: Range, kind: Kind) !*Edit {
+        if (r.from < 0 or r.to > longest or r.long() < shortest or r.last >= s.strips.items.len or r.first > r.last) return error.BadRange;
+        if (busy(s)) return error.Recording;
+        try s.history.mark(s);
+        const alloc = s.engine.alloc;
+        const x = try alloc.create(Edit);
+        errdefer alloc.destroy(x);
+        x.* = .{ .range = r, .kind = kind, .generation = s.history.count, .lines = .{ .first = r.first, .count = r.last - r.first + 1 } };
+        errdefer x.lines.drop(alloc);
+        var total: usize = 0;
+        var kept: usize = 0;
+        for (s.strips.items, 0..) |*track, i| {
+            if (!r.has(i)) {
+                total += track.line.items.len;
+                continue;
+            }
+            const line = &x.lines.lines[i - r.first];
+            try line.ensureTotalCapacity(alloc, track.line.items.len + 1);
+            for (track.line.items) |*b| {
+                const intersects = b.at < r.to and b.end() > r.from;
+                switch (kind) {
+                    .crop, .trim => {
+                        if (!intersects) {
+                            if (kind == .trim) try append(line, b.*, 0) else x.changed += 1;
+                            continue;
+                        }
+                        const a = @max(r.from, b.at);
+                        const z = @min(r.to, b.end());
+                        if (z - a < shortest) return error.EditTooShort;
+                        kept += 1;
+                        if (a != b.at or z != b.end()) x.changed += 1;
+                        try append(line, b.section(a, z), 0);
+                    },
+                    .ripple => {
+                        if (b.end() <= r.from) {
+                            try append(line, b.*, 0);
+                            continue;
+                        }
+                        x.changed += 1;
+                        if (b.at >= r.to) {
+                            try append(line, b.*, -r.long());
+                            continue;
+                        }
+                        const left = b.at < r.from;
+                        if (left) try append(line, b.section(b.at, r.from), 0);
+                        if (b.end() > r.to) {
+                            var next = b.section(r.to, b.end());
+                            if (left) next.id = number(s);
+                            try append(line, next, -r.long());
+                        }
+                    },
+                    .insert => {
+                        if (b.end() <= r.from) {
+                            try append(line, b.*, 0);
+                            continue;
+                        }
+                        if (b.end() > longest - r.long()) return error.TimelineFull;
+                        x.changed += 1;
+                        if (b.at >= r.from) {
+                            try append(line, b.*, r.long());
+                            continue;
+                        }
+                        try append(line, b.section(b.at, r.from), 0);
+                        var next = b.section(r.from, b.end());
+                        next.id = number(s);
+                        try append(line, next, r.long());
+                    },
+                }
+            }
+            mendEdges(line.items);
+            total += line.items.len;
+        }
+        if (total > most) return error.TimelineFull;
+        if (x.changed == 0 or (kind == .crop and kept == 0)) return error.NoChange;
+        return x;
+    }
+    fn busy(s: *const Session) bool {
+        return s.recording() or s.trail.on() or s.chronicle.on() or s.hands.writing();
+    }
+    fn append(line: *Line, b: Block, by: i64) !void {
+        if (b.long < shortest) return error.EditTooShort;
+        var z = b;
+        z.at += by;
+        _ = z.leaf.hold();
+        line.appendAssumeCapacity(z);
+    }
+    pub fn blocks(x: *const Edit, i: usize) []const Block {
+        return x.lines.lines[i - x.range.first].items;
+    }
+    fn check(x: *const Edit, s: *Session) !void {
+        if (busy(s)) return error.Recording;
+        try s.history.mark(s);
+        if (s.history.count != x.generation or x.range.last >= s.strips.items.len) return error.ChangedTrack;
+    }
+    pub fn listen(x: *Edit, s: *Session) !void {
+        if (x.listening) return x.restore(s);
+        try x.check(s);
+        for (x.range.first..x.range.last + 1) |i| if (s.astray(i)) return error.GridPlaying;
+        x.listening = true;
+        errdefer x.restore(s);
+        x.start = s.engine.start.load(.acquire);
+        x.started = false;
+        for (x.range.first..x.range.last + 1) |i| try publishBlocks(s, i, x.blocks(i));
+        x.started = !s.engine.playing.load(.acquire);
+        // A live transport stays in place. Starting an audition from rest
+        // changes only the engine, never the saved project cursor.
+        if (x.started) s.engine.start.store(if (x.kind == .ripple or x.kind == .insert) @max(0, x.range.from - 960) else x.range.from, .release);
+        s.engine.playing.store(true, .release);
+    }
+    fn restore(x: *Edit, s: *Session) void {
+        if (!x.listening) return;
+        x.listening = false;
+        if (x.started and !busy(s)) s.engine.playing.store(false, .release);
+        if (x.started) s.engine.start.store(x.start, .release);
+        for (x.range.first..x.range.end(s)) |i| settle(s, i);
+    }
+    pub fn apply(x: *Edit, s: *Session) !void {
+        try x.check(s);
+        x.restore(s);
+        x.lines.back(s);
+        x.lines.done(s);
+    }
+    pub fn deinit(x: *Edit, alloc: std.mem.Allocator) void {
+        x.lines.drop(alloc);
+        alloc.destroy(x);
+    }
+    pub fn close(x: *Edit, s: *Session) void {
+        x.restore(s);
+        x.deinit(s.engine.alloc);
+    }
+};
+
 /// After every change of what lies on a track: playback hears it, and whoever
 /// follows the timeline goes on doing so.
 pub fn settle(s: *Session, i: usize) void {
+    mendEdges(s.strips.items[i].line.items);
     publish(s, i) catch {};
     if (s.follows(i) != s.led(i)) s.lead(i);
 }
@@ -301,6 +474,10 @@ fn publish(s: *Session, i: usize) !void {
     var mixed: ?Line = if (s.chronicle.has(s, i)) try s.chronicle.over(s, i, null) else null;
     defer if (mixed) |*m| free(alloc, m);
     const blocks = if (mixed) |*m| m.items else s.strips.items[i].line.items;
+    try publishBlocks(s, i, blocks);
+}
+fn publishBlocks(s: *Session, i: usize, blocks: []const Block) !void {
+    const alloc = s.engine.alloc;
     switch (s.strips.items[i].module.state) {
         inline .track, .tape => |t| {
             const midi = @TypeOf(t) == *Track;
@@ -309,9 +486,14 @@ fn publish(s: *Session, i: usize) !void {
             defer alloc.free(parts);
             for (parts, blocks, 0..) |*p, *b, k| {
                 p.* = .{ .at = b.at, .end = b.end(), .origin = b.origin(), .id = b.id, .clip = if (midi) &b.leaf.slot.body.notes.clip else &b.leaf.slot.body.sound, .owner = b.leaf };
+                p.fade_in = b.edges.up;
+                p.fade_out = b.edges.down;
                 if (k == 0) continue;
                 const a = &blocks[k - 1];
-                p.joined = a.leaf == b.leaf and a.end() == b.at and a.origin() == b.origin();
+                if (!midi and b.edges.blend > 0 and a.end() == b.at and a.edges.down == 0) {
+                    p.blend = overlap(a, b.edges.blend);
+                }
+                p.joined = !a.edges.any() and !b.edges.any() and a.leaf == b.leaf and a.end() == b.at and a.origin() == b.origin();
             }
             const new = try S.create(alloc, parts, Leaf.drop);
             for (blocks) |*b| _ = b.leaf.hold();
@@ -320,6 +502,38 @@ fn publish(s: *Session, i: usize) !void {
         else => {},
     }
 }
+/// When an edit separates two blocks, retain the incoming ramp. It must
+/// never start blending with unrelated material moved there later.
+fn mendEdges(blocks: []Block) void {
+    for (blocks, 0..) |*b, i| {
+        b.edges = b.edges.slice(true, true, b.long);
+        if (b.edges.blend == 0) continue;
+        const n = if (i > 0 and blocks[i - 1].end() == b.at and blocks[i - 1].edges.down == 0) overlap(&blocks[i - 1], b.edges.blend) else 0;
+        if (n == 0) b.edges.up = b.edges.blend;
+        b.edges.blend = n;
+    }
+}
+/// Extra audio to the right of the cut, bounded by one pass of the outgoing take.
+pub fn overlap(a: *const Block, want: i64) i64 {
+    if (a.leaf.slot.body != .sound) return 0;
+    const c = &a.leaf.slot.body.sound;
+    const past = a.from + a.long;
+    const room_left = if (c.loop) c.length() - @mod(past, c.length()) else @max(0, c.length() - past);
+    return @min(want, room_left);
+}
+pub fn setEdges(s: *Session, id: u32, edges: Edges) !void {
+    const r = find(s, id) orelse return error.Gone;
+    const b = at(s, r);
+    if (b.leaf.slot.body != .sound or !edges.valid(b.long)) return error.InvalidFade;
+    if (edges.blend > 0) {
+        if (r.index == 0) return error.NoHandle;
+        const a = &s.strips.items[r.strip].line.items[r.index - 1];
+        if (a.end() != b.at or a.edges.down != 0 or overlap(a, edges.blend) < edges.blend) return error.NoHandle;
+    }
+    b.edges = edges;
+    settle(s, r.strip);
+}
+
 /// Tells playback where it begins, what it repeats, where it records, how fast it goes,
 /// and what the metronome does.
 pub fn tell(s: *Session) void {
@@ -367,8 +581,10 @@ pub fn split(s: *Session, r: Range) !bool {
         for ([_]i64{ r.from, r.to }) |tick| {
             const b = under(s, i, tick) orelse continue;
             if (tick - b.at < shortest or b.end() - tick < shortest) continue;
-            const second = Block{ .id = number(s), .at = tick, .long = b.end() - tick, .from = b.from + tick - b.at, .leaf = b.leaf.hold() };
-            b.long = tick - b.at;
+            var second = b.section(tick, b.end());
+            second.id = number(s);
+            _ = second.leaf.hold();
+            b.* = b.section(b.at, tick);
             line.insertAssumeCapacity(find(s, b.id).?.index + 1, second);
             done = true;
         }
@@ -400,6 +616,8 @@ pub fn trimmed(old: *const Block, from: i64, to: i64) Block {
     const first = if (from == old.at) from else std.math.clamp(from, low, @max(low, last - shortest));
     b.at = first;
     b.long = last - first;
+    b.edges = b.edges.slice(true, true, b.long);
+    if (first != old.at) b.edges.blend = 0;
     b.from += first - old.at;
     // It has gone round before that.
     if (b.from < 0) b.from = @mod(b.from, old.leaf.slot.length());
@@ -415,7 +633,7 @@ pub const Scrap = struct {
     sheets: []Sheet,
     /// `track` and `at` count from where the part begins. The number is that of the
     /// block, if all of it is here.
-    pub const Item = struct { track: usize, at: i64, long: i64, from: i64, id: u32, sheet: usize };
+    pub const Item = struct { track: usize, at: i64, long: i64, from: i64, id: u32, sheet: usize, edges: Edges = .{} };
     /// What some of them have in them.
     pub const Sheet = struct { leaf: *Leaf, from: Session.Roots, track: usize };
     /// Another song is open.
@@ -442,7 +660,7 @@ pub fn take(s: *Session, r: Range) !*Scrap {
             try sheets.append(alloc, .{ .leaf = b.leaf, .from = s.rootsOf(&b.leaf.slot, i), .track = track });
             break :blk sheets.items.len - 1;
         };
-        try items.append(alloc, .{ .track = track, .at = from - r.from, .long = to - from, .from = b.from + from - b.at, .id = if (to - from == b.long) b.id else 0, .sheet = sheet });
+        try items.append(alloc, .{ .track = track, .at = from - r.from, .long = to - from, .from = b.from + from - b.at, .id = if (to - from == b.long) b.id else 0, .sheet = sheet, .edges = b.edges.slice(from == b.at, to == b.end(), to - from) });
     };
     const x = try alloc.create(Scrap);
     errdefer alloc.destroy(x);
@@ -501,7 +719,7 @@ fn insert(s: *Session, x: *const Scrap, strip: usize, tick: i64, moves: bool) !R
         const id = if (moves and y.id != 0 and find(s, y.id) == null) y.id else number(s);
         const leaf = new[y.sheet].hold();
         errdefer leaf.release();
-        try lay(alloc, &s.strips.items[strip + y.track].line, .{ .id = id, .at = tick + y.at, .long = long, .from = y.from, .leaf = leaf }, s);
+        try lay(alloc, &s.strips.items[strip + y.track].line, .{ .id = id, .at = tick + y.at, .long = long, .from = y.from, .leaf = leaf, .edges = y.edges.slice(true, long == y.long, long) }, s);
     }
     return r;
 }

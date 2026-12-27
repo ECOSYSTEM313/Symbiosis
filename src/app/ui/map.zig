@@ -113,6 +113,7 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
         .click => .{ .time = .click },
         .count => .{ .time = .count },
         .timeline => |what| switch (what) {
+            .edit => |operation| .{ .time = operation },
             .looping => .{ .time = .loop },
             .punch => .{ .time = .punch },
             .write => .{ .time = .write },
@@ -396,6 +397,7 @@ fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
             .tempo => Ui.Timeline.paceHere(ui, s),
             .count => ui.nextCount(s),
             .loop, .punch, .write, .click => {},
+            else => Ui.Timeline.edit(ui, s, deed),
         },
         else => {},
     }
@@ -551,6 +553,9 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
             .clear_meter => "Remove meter change",
             .click => "Metronome",
             .count => "Bars to count",
+            else => for (Ui.Timeline.tools, Ui.Timeline.labels) |action, label| {
+                if (action == deed) break label;
+            } else unreachable,
         },
         .left => "Track before",
         .right => "Next track",

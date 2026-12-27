@@ -475,3 +475,42 @@ test "mix desk clip envelope tracks song time and preserves source polarity" {
     }
     try near(-@sqrt(@as(f32, 0.5)), c.envelope(0.25), 0.00001);
 }
+
+test "timeline edit renders equal power on both sides of the cut and seeks into a crossfade" {
+    const S = @import("score.zig").Score(Tape.Clip);
+    const drop = struct {
+        fn f(_: *anyopaque) void {}
+    }.f;
+    const left = try noise(48000);
+    defer left.release();
+    const right = try noise(48000);
+    defer right.release();
+    @memset(left.frames, Pair{ 0.25, 0 });
+    @memset(right.frames, Pair{ 0, 0.25 });
+    var a = Tape.Clip{ .id = 1, .comp = .one(.{ .sound = left, .tempo = 12000 }) };
+    var b = Tape.Clip{ .id = 2, .comp = .one(.{ .sound = right, .tempo = 12000 }) };
+    for ([_]i64{ 0, 360 }) |start| {
+        var r: Rig = undefined;
+        try r.init(120);
+        defer r.deinit();
+        r.tape.score.relay.give(try S.create(alloc, &.{
+            .{ .at = 0, .end = 240, .origin = 0, .id = 1, .clip = &a, .owner = &a, .fade_in = 120 },
+            .{ .at = 240, .end = 720, .origin = 240, .id = 2, .clip = &b, .owner = &b, .blend = 240, .fade_out = 120 },
+        }, drop));
+        r.tape.give(&Tape.along);
+        r.engine.start.store(start, .release);
+        const out = try alloc.alloc(Pair, @intCast((720 - start) * 25));
+        defer alloc.free(out);
+        r.render(out, 137);
+        for (out, 0..) |sample, j| {
+            if (start != 0 and j < 64) continue;
+            const tick = @as(f64, @floatFromInt(start)) + @as(f64, @floatFromInt(j)) / 25;
+            const u = std.math.clamp((tick - 240) / 240, 0, 1);
+            const angle = u * std.math.pi / 2.0;
+            const in = @sin(@min(1, tick / 120) * std.math.pi / 2.0);
+            const down = @sin(@min(1, (720 - tick) / 120) * std.math.pi / 2.0);
+            try near(0.25 * in * @cos(angle), @as(f64, sample[0]), 0.0001);
+            try near(0.25 * down * @sin(angle), @as(f64, sample[1]), 0.0001);
+        }
+    }
+}
