@@ -53,11 +53,12 @@ pub fn close(ui: *Ui) void {
 /// Asks the song again if it has changed. False if nobody sings.
 fn fresh(ui: *Ui, s: *const Session) bool {
     const t = &ui.stage;
-    const now = [3]u64{ s.history.count + 1, s.history.now, if (s.time.front) 0 else if (s.opened()) |c| c.id() else 0 };
-    if (!std.mem.eql(u64, &now, &t.seen) or t.whole != s.time.front) {
+    const whole = s.time.front or ui.set_list.on;
+    const now = [3]u64{ s.history.count + 1, s.history.now, if (whole) 0 else if (s.opened()) |c| c.id() else 0 };
+    if (!std.mem.eql(u64, &now, &t.seen) or t.whole != whole) {
         t.deinit();
         t.seen = now;
-        t.whole = s.time.front;
+        t.whole = whole;
         t.all = Sung.gather(s.engine.alloc, s, &ui.work, t.whole) catch null;
     }
     return if (t.all) |*x| x.items.len > 0 else false;
@@ -125,6 +126,12 @@ fn lineAt(all: *const Sung, now: f64) usize {
     return line -| 1;
 }
 
+pub fn panel(ui: *Ui, s: *const Session, a: Area) void {
+    const g = &ui.screen;
+    g.within(a.x, a.y, a.w, a.h);
+    defer g.whole();
+    if (fresh(ui, s)) drawSong(ui, s, a) else if (s.lyrics.on()) drawText(ui, s, a) else g.center(.body, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), style.dim, "Add lyrics or words on notes to follow along here.", 0);
+}
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     const t = &ui.stage;

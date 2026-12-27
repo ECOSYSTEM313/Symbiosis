@@ -360,6 +360,7 @@ pub fn become(s: *Session, other: *Session) !void {
 /// it has. Playback goes on with the one that comes in.
 pub fn trade(s: *Session, other: *Session) !void {
     try s.engine.publish(&other.patch);
+    s.engine.releaseSection();
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
     inline for (.{ "patch", "places", "strips", "mix", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     Timeline.tell(s);

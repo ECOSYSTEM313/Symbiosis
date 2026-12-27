@@ -504,6 +504,8 @@ test "whatever is blue can be chosen, and nothing else happens to it" {
     // The same clips lie on the timeline, and the grid has taken a track from it.
     const notes = try Timeline.add(s, 0, 0, s.at(.{ .strip = 0, .scene = 0 }).?, null);
     const takes = try Timeline.add(s, 1, 0, s.at(sung).?, null);
+    const row = try s.time.set.add(0, .from("Intro"));
+    const section = s.time.set.all()[row].id;
     s.launch(.{ .strip = 0, .scene = 0 });
     try expect(s.astray(0));
     s.show(.{ .strip = 0, .scene = 0 });
@@ -539,6 +541,19 @@ test "whatever is blue can be chosen, and nothing else happens to it" {
         if (k == 3) t.ui.songLanes(s);
     };
     try equal(deeds.count(), std.enums.values(Timeline.Deed).len);
+    // Stage covers the whole window, independently of the view and tab.
+    t.ui.command(s, .set_list);
+    for (std.enums.values(Remote.Show)) |op| {
+        try t.click(.{ .set_list = .{ .control = op } });
+        try equal(Target{ .show = op }, t.ui.map.chosen.?);
+        kinds.insert(t.ui.map.chosen.?);
+    }
+    for ([_]Ui.Show.Action{ .{ .select = section }, .{ .launch = section } }) |action| {
+        try t.click(.{ .set_list = action });
+        try equal(Target{ .section = section }, t.ui.map.chosen.?);
+        kinds.insert(t.ui.map.chosen.?);
+    }
+    try t.click(.{ .set_list = .close });
     // All but those that are only in the list.
     for (std.enums.values(std.meta.Tag(Target))) |to| switch (to) {
         .left, .right, .up, .down, .launch => {},

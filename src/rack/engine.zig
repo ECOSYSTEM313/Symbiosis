@@ -51,6 +51,22 @@ pub const Loop = packed struct(u64) {
     }
 };
 
+/// A stage launch is copied once. The audio thread never reads the editable
+/// set list. A zero id releases the stage and restores the ordinary loop.
+pub const Section = struct {
+    id: u32 = 0,
+    from: u32 = 0,
+    to: u32 = 0,
+    stop: bool = false,
+    count: u8 = 0,
+    restart: bool = false,
+};
+sections: @import("exchange.zig").Exchange(Section) = .{ .slots = @splat(.{}) },
+on_stage: Atomic(u32) = .init(0),
+queued_section: Atomic(u32) = .init(0),
+/// High half is the section id, low half is the direct backup channel.
+backup: Atomic(u64) = .init(0),
+
 alloc: std.mem.Allocator,
 rate: f64,
 // Main thread.
@@ -281,9 +297,29 @@ pub fn enableLink(e: *Engine, yes: bool) !void {
     try e.link.enable(yes, e.speed());
     if (yes) e.follow.store(false, .release);
 }
+pub fn launchSection(e: *Engine, section: Section) void {
+    var copy = section;
+    copy.restart = !e.playing.load(.acquire) or e.where() == null;
+    if (copy.restart) e.click.count.store(copy.count, .release);
+    e.hop.store(-1, .release);
+    e.queued_section.store(copy.id, .release);
+    e.sections.publish(&copy);
+    e.perform(true);
+}
+pub fn releaseSection(e: *Engine) void {
+    e.sections.publish(&.{});
+    e.on_stage.store(0, .release);
+    e.queued_section.store(0, .release);
+    e.backup.store(0, .release);
+}
+
 /// Explicit transport gestures may be shared with peers. Auditions, imports
 /// and automatic stops are local and write playing directly.
 pub fn perform(e: *Engine, play_now: bool) void {
+    if (!play_now) {
+        e.click.count.store(0, .release);
+        e.releaseSection();
+    }
     if (e.playing.swap(play_now, .acq_rel) != play_now) e.link.announce(play_now);
 }
 /// Main thread. Allocate once, after opening the performance view.

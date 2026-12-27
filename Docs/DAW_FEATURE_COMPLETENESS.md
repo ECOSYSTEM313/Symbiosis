@@ -297,9 +297,12 @@ cannot establish a safe hardware latency.
 ### P2: next-generation differentiation
 
 21. **Performer-authored set lists**
-    - Mark song sections, keys, count-ins, transitions, cue text and backups.
-    - Save set order and assign section launches to pedals or buttons. Let the
-      musician decide when a transition happens.
+    - [Set List and Stage](STAGE.md) saves the running order, section keys,
+      cues, count-ins, loop or stop boundaries and backup assignments on one
+      project timeline. Mapped buttons follow sections through reordering.
+    - [Stage Practice](Stage%20Practice.symbiosis) exercises the metronome
+      and a repeated break. Rehearse the controls with a physical pedal and
+      monitor outputs before relying on them live.
 
 22. **Continuous project and patch search**
     - Search all text, clips, notes, devices, patches, chord changes, routing,

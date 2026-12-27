@@ -133,7 +133,7 @@ fn drawEdits(ui: *Ui, m: Area) void {
     const pending = ui.timeline.pending;
     g.rect(m.x, m.y, m.w, View.toolbar, style.panel);
     const all = ui.map.on;
-    const n: i32 = if (all) 11 else if (pending != null) 3 else 8;
+    const n: i32 = if (all) 11 else if (pending != null) 3 else 9;
     const w = @min(90, @divFloor(m.w - 6, n));
     var x = m.x + 3;
     var buf: [72]u8 = undefined;
@@ -143,6 +143,10 @@ fn drawEdits(ui: *Ui, m: Area) void {
         const color: u32 = if (i == 2 or i == 3 or action == .discard) style.red else if (i >= 5) style.teal else style.bright;
         const text = if (on) "BACK" else label;
         ui.small(x, m.y + 2, w - 3, 19, style.fit(text, style.small(w - 7)), color, on or action == .accept, .{ .timeline = .{ .edit = action } });
+        x += w;
+    }
+    if (!all and pending == null) {
+        ui.small(x, m.y + 2, w - 3, 19, "SET LIST", style.cv, false, .{ .set_list = .open });
         x += w;
     }
     const room = m.x + m.w - x - 10;

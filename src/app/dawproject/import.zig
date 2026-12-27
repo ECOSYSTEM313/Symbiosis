@@ -202,6 +202,7 @@ const Job = struct {
     drums: [Session.max_strips]bool = @splat(false),
     pitched: [Session.max_strips]bool = @splat(false),
     installed: ?Installed = null,
+    state_room: usize = Archive.max_total,
     /// Tracks with an instrument of their own.
     voiced: [Session.max_strips]bool = @splat(false),
     last: [Session.max_strips]i64 = @splat(0),
@@ -224,7 +225,7 @@ const Job = struct {
                     j.master = x.get("id");
                     if (x.child("Volume")) |f| j.s.out.set(0, try j.gain(f, 100, "Master"));
                     if (x.child("Mute") != null and x.child("Mute").?.flag("value", false)) try j.r.warn("Master mute is not transferred.", .{});
-                    try j.devices(x, "Master", master_row, .back);
+                    try j.devices(x, "Master", master_row, .back, n.flag("loaded", true));
                 }
                 try j.structure(n, null);
                 continue;
@@ -237,13 +238,25 @@ const Job = struct {
             try j.structure(n, if (ch) |x| x.attr("id") else parent);
         }
     }
-    fn devices(j: *Job, ch: *const Node, title: Text, row: usize, kind: Session.Kind) !void {
+    fn devices(j: *Job, ch: *const Node, title: Text, row: usize, kind: Session.Kind, loaded: bool) !void {
         const list = ch.child("Devices") orelse return;
+        var inactive_instrument = false;
         for (list.children.items) |dev| {
             const name = dev.attr("deviceName") orelse dev.get("name");
             const foreign = dev.is("ClapPlugin") or dev.is("Vst3Plugin") or dev.is("AuPlugin");
             const known = if (j.installed) |x| x.all else &.{};
-            const wanted = (if (foreign) try Devices.find(j.a, dev, &j.files, known) else null) orelse {
+            const active = loaded and dev.flag("loaded", true);
+            const found = if (foreign and active and known.len != 0) try Devices.find(j.a, dev, &j.files, known, &j.state_room) else null;
+            const instrument = if (found) |p| p.entry.sort == .instrument else eq(dev.get("deviceRole"), "instrument");
+            const off = if (dev.child("Enabled")) |x| !x.flag("value", true) else false;
+            // Instruments cannot be bypassed in the native rack. Keep the
+            // slot free for a later active instrument on the same track.
+            if (!active or (instrument and off)) {
+                inactive_instrument = inactive_instrument or instrument;
+                try j.r.warn("{s} · “{s}” {s}.", .{ title, name, if (active) "is bypassed and stays in the source file" else "stays unloaded" });
+                continue;
+            }
+            const wanted = found orelse {
                 const why: Text = if (!foreign) "" else if (j.installed == null) " Import it with the File menu to load installed plug-ins." else if (j.installed.?.looking) " Symbiosis is still looking through your plug-ins. Try again in a minute." else " The plug-in is not installed here.";
                 try j.r.warn("{s} · {s} “{s}” and its state stay in the source file.{s}", .{ title, dev.name, name, why });
                 continue;
@@ -261,6 +274,10 @@ const Job = struct {
             try j.result.plugs.append(j.a, .{ .row = row, .wanted = wanted, .title = try j.a.dupe(u8, title) });
             const shown = wanted.entry.name.text();
             if (wanted.state == null) try j.r.warn("{s} · {s} opens with its own defaults. The file has no state that it can read.", .{ title, shown }) else try j.r.note("{s} · {s} loads with its saved state.", .{ title, shown });
+        }
+        if (loaded and inactive_instrument and kind == .midi and !j.voiced[row]) {
+            j.s.strips.items[row].channel.set(2, 1);
+            try j.r.warn("{s} · no active instrument remains. The track opens muted.", .{title});
         }
     }
     fn gain(j: *Job, f: *const Node, max: i32, title: Text) !i32 {
@@ -294,7 +311,7 @@ const Job = struct {
                 }
                 if (ch.child("Mute")) |f| m.set(2, @intFromBool(f.flag("value", false)));
                 m.set(3, @intFromBool(ch.flag("solo", false)));
-                try j.devices(ch, title, i, row.kind);
+                try j.devices(ch, title, i, row.kind, row.node.flag("loaded", true));
             }
             if (!row.node.flag("loaded", true)) {
                 s.strips.items[i].channel.set(2, 1);

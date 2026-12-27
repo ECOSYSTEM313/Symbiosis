@@ -29,7 +29,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = 19; // Tempo ramps between points on the timeline.
+pub const version = 20; // Performance sets and their MIDI controls.
+const ramped = 19; // Tempo ramps between points on the timeline.
 const frozen_version = 18; // Tracks that are frozen below their own sound.
 const packed_version = 17; // Samplers with a sound for every key.
 const decked = 16; // Modular DJ decks.
@@ -200,7 +201,43 @@ pub const File = struct {
     /// Where the timeline begins, what is played round and round, and the names of
     /// some places. With `punch`, only what is played inside of the loop is written.
     /// And the metronome: whether it is on, the bars it counts, and its level.
-    pub const Road = struct { start: i64 = 0, loop: [2]i64, looping: bool = false, punch: bool = false, marks: []const Mark = &.{}, click: bool = false, count: u8 = 0, click_level: i8 = 0, automation: []const Lane = &.{}, meters: []const Timeline.Meter.Point = &.{}, tempos: []const Turn = &.{} };
+    pub const Road = struct {
+        start: i64 = 0,
+        loop: [2]i64,
+        looping: bool = false,
+        punch: bool = false,
+        marks: []const Mark = &.{},
+        click: bool = false,
+        count: u8 = 0,
+        click_level: i8 = 0,
+        automation: []const Lane = &.{},
+        meters: []const Timeline.Meter.Point = &.{},
+        tempos: []const Turn = &.{},
+        set_list: ?Set = null,
+
+        // Ordinary songs keep the same bytes, including their version hashes.
+        pub fn jsonStringify(t: Road, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            inline for (comptime std.meta.fieldNames(Road)) |name| {
+                if (!std.mem.eql(u8, name, "set_list") or t.set_list != null) {
+                    try w.objectField(name);
+                    try w.write(@field(t, name));
+                }
+            }
+            try w.endObject();
+        }
+    };
+    pub const Set = struct { last: u32 = 0, sections: []const Section };
+    pub const Section = struct {
+        id: u32,
+        at: i64,
+        title: []const u8 = "",
+        key: []const u8 = "",
+        cue: []const u8 = "",
+        count: u8 = 0,
+        transition: Timeline.SetList.Transition = .through,
+        backup: u32 = 0,
+    };
     /// A ramp reaches this tempo at this tick, starting at the preceding point.
     pub const Turn = struct {
         at: i64,
@@ -1015,8 +1052,12 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
             x.setting = @tagName(t.op);
         },
         .clip => |t| x.index = t.scene,
+        .section => |section| {
+            if (s.time.set.index(section) == null) return null;
+            x.index = section;
+        },
         inline .scene, .lane, .use => |i| x.index = i,
-        inline .takes, .version, .time, .apart => |deed| x.setting = @tagName(deed),
+        inline .takes, .version, .time, .apart, .show => |deed| x.setting = @tagName(deed),
         .handle => |h| x.setting = @tagName(h),
         .option => |i| x.setting = @tagName(@as(Options.Id, @fromBackingInt(@intCast(i)))),
         else => {},
@@ -1055,10 +1096,11 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
         },
         .dj => .{ .dj = .{ .number = if (x.index < 6) @intCast(x.index) else return null, .op = std.meta.stringToEnum(@import("decks.zig").Op, x.setting) orelse return null } },
         .clip => .{ .clip = .{ .id = id, .scene = std.math.cast(u8, x.index) orelse return null } },
+        .section => .{ .section = x.index },
         .scene => .{ .scene = std.math.cast(u8, x.index) orelse return null },
         .lane => .{ .lane = std.math.cast(u2, x.index) orelse return null },
         .use => .{ .use = std.math.cast(u16, x.index) orelse return null },
-        inline .takes, .handle, .version, .time, .apart => |t| @unionInit(Remote.Target, @tagName(t), std.meta.stringToEnum(@FieldType(Remote.Target, @tagName(t)), x.setting) orelse return null),
+        inline .takes, .handle, .version, .time, .apart, .show => |t| @unionInit(Remote.Target, @tagName(t), std.meta.stringToEnum(@FieldType(Remote.Target, @tagName(t)), x.setting) orelse return null),
         .option => .{ .option = @backingInt(std.meta.stringToEnum(Options.Id, x.setting) orelse return null) },
         inline .power, .stop, .arm, .home, .mode => |t| @unionInit(Remote.Target, @tagName(t), id),
         inline else => |t| @unionInit(Remote.Target, @tagName(t), {}),
@@ -1206,6 +1248,8 @@ pub fn textOf(alloc: std.mem.Allocator, a: std.mem.Allocator, raw: *const File, 
             t.click = false;
             t.count = 0;
             t.click_level = 0;
+            // An undo can reserve numbers for a later edit without changing the set.
+            if (t.set_list) |*set| set.last = 0;
         }
         f.keys = 0;
         f.open = .{ 0, 0 };
@@ -1283,7 +1327,12 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         if (from.from != .open or from.channel != 0 or from.zone.mode != .off) x.from = .{ .zone = from.zone, .device = if (from.from == .one) try a.dupe(u8, from.device.text()) else null, .always = from.from != .open, .channel = from.channel };
     }
     var links: std.ArrayList(File.Control) = .empty;
-    for (s.remote.links.items) |*l| if (try controlOf(a, s, l)) |x| try links.append(a, x);
+    const set_list = try setOf(a, s);
+    var performs = set_list != null;
+    for (s.remote.links.items) |*l| if (try controlOf(a, s, l)) |x| {
+        performs = performs or l.to == .show;
+        try links.append(a, x);
+    };
     const choices = try a.alloc(File.Setting, std.enums.values(Options.Id).len);
     for (choices, std.enums.values(Options.Id)) |*x, id| x.* = .{ .name = @tagName(id), .value = s.bounce.get(id) };
     const marks = try a.alloc(File.Mark, s.time.marks.items.len);
@@ -1336,7 +1385,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (ramps) version else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (performs) version else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1349,10 +1398,33 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         .macros = try reinsOf(a, s),
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
-        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos },
+        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos, .set_list = set_list },
         .harmony = if (s.chords.count > 0 or s.chords.key != null) try harmonyOf(a, &s.chords) else null,
         .lyrics = try a.dupe(u8, s.lyrics.text.items),
     };
+}
+/// Keep a missing assignment visible. A reused module number in a later
+/// version of the song must not silently provide a different backup.
+fn backupOf(s: *const Session, id: u32) u32 {
+    if (id == 0) return 0;
+    for (s.strips.items) |*x| if (x.module.id == id) return id;
+    return Timeline.SetList.missing_backup;
+}
+fn setOf(a: std.mem.Allocator, s: *const Session) !?File.Set {
+    const set = &s.time.set;
+    if (set.all().len == 0) return null;
+    const sections = try a.alloc(File.Section, set.all().len);
+    for (sections, set.all()) |*x, *c| x.* = .{
+        .id = c.id,
+        .at = c.at,
+        .title = try a.dupe(u8, c.title.text()),
+        .key = try a.dupe(u8, c.key.text()),
+        .cue = try a.dupe(u8, c.cue.text()),
+        .count = c.count,
+        .transition = c.transition,
+        .backup = backupOf(s, c.backup),
+    };
+    return .{ .last = set.last, .sections = sections };
 }
 const theory = @import("theory");
 fn harmonyOf(a: std.mem.Allocator, h: *const theory.Harmony) !File.Harmony {
@@ -1799,6 +1871,37 @@ pub fn stripFrom(t: *const File.Column, module: *Module, channel: *Module, ids: 
     if (zone.reserved != 0 or zone.members == 0 or zone.range == 0 or zone.range > 96 or (zone.mode != .off and module.kind != .track)) return error.NotAProject;
     return x;
 }
+fn stageText(value: []const u8) !Label {
+    const result = Label.from(value);
+    if (!std.mem.eql(u8, value, result.text())) return error.NotAProject;
+    return result;
+}
+fn takeSet(s: *Session, ids: *const Copies, show: File.Set) !void {
+    if (show.sections.len > Timeline.SetList.most) return error.NotAProject;
+    const set = &s.time.set;
+    set.last = show.last;
+    for (show.sections) |*entry| {
+        if (entry.id == 0 or set.index(entry.id) != null or entry.at < 0 or entry.at > Timeline.longest or entry.count > Timeline.Click.most) return error.NotAProject;
+        const backup = if (entry.backup == 0 or entry.backup == Timeline.SetList.missing_backup)
+            entry.backup
+        else if (ids.get(entry.backup)) |m|
+            backupOf(s, m.id)
+        else
+            Timeline.SetList.missing_backup;
+        set.rows[set.len] = .{
+            .id = entry.id,
+            .at = entry.at,
+            .title = try stageText(entry.title),
+            .key = try stageText(entry.key),
+            .cue = try stageText(entry.cue),
+            .count = entry.count,
+            .transition = entry.transition,
+            .backup = backup,
+        };
+        set.len += 1;
+        set.last = @max(set.last, entry.id);
+    }
+}
 fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*Session {
     if (f.symbiosis > version) return error.NewerVersion;
     const s = try Session.blank(alloc, rate);
@@ -1924,6 +2027,7 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
         Timeline.tell(s);
     }
     if (f.timeline) |*t| {
+        if (t.set_list) |set| try takeSet(s, &ids, set);
         s.time.start = std.math.clamp(t.start, 0, Timeline.longest - Timeline.bar);
         s.time.loop.on = t.looping;
         s.time.punch = t.punch;

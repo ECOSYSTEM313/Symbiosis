@@ -1,0 +1,125 @@
+# Set List and Stage
+
+A set lives on one Symbiosis timeline. Put the songs or sections side by side
+in the project so their instruments, audio and mix are ready before you play.
+Use [cross-project copy](../README.md#taking-tracks-and-devices-into-another-song)
+to assemble material from different projects.
+
+## Rehearse with the practice set
+
+Open [Stage Practice](Stage%20Practice.symbiosis). Choose **View → Set List
+and Stage** or press **⌥⌘0**. The practice set uses the metronome and an
+empty instrument track so you can play along with your own parts.
+
+1. Press **Return** on **Opening**. After a one-bar count, the tempo climbs
+   from 90 to 126 BPM.
+2. Select **Break** with the down arrow. Press **Return** while playing.
+   The change waits for the next bar. The two-bar break loops until you move on.
+3. Select **Return** and launch it. The tempo eases back. **Break reprise**
+   goes back to the same music with a different cue.
+4. Launch **Outro**. The last two bars play once and the transport stops.
+   The **End** marker sets the stopping point.
+
+![Symbiosis showing the stage with its running order and current cue](../src/app/assets/set-list.png)
+
+## Prepare a set
+
+On the timeline use **+ MARK** where a song or section begins. Open **SET LIST**
+and use **+ MARKS** to append each marker that has no matching entry. **+ HERE**
+adds the current playhead position, or the transport start when stopped.
+A set holds up to 128 entries.
+
+Select a row to edit the **name**, **key** and **cue**. Type to replace the
+field, press Return to keep the change, or Esc to cancel. The key is a reminder
+for the players. It leaves the pitch of the instruments alone.
+
+Use **MOVE UP**, **MOVE DOWN** and **DUPLICATE** to arrange the order. A
+duplicate gets its own identity and can carry different text, a different
+ending and a separate controller assignment. Moving a timeline marker moves
+entries at that position. Deleting the marker keeps the entries at their last
+position. Removing an entry leaves the timeline intact.
+
+**IN** cycles through no count, one bar and two bars. The count uses the
+meter map and the metronome output. Count-ins apply when starting from
+rest. Launching during playback keeps the beat going.
+
+| Ending | What happens |
+| --- | --- |
+| **CONTINUE** | Playback follows the underlying timeline until you intervene. |
+| **LOOP** | The section repeats until you launch another section or stop. |
+| **STOP** | Playback stops at the section end unless a new launch takes priority. |
+
+A section ends at the next marker or section start in **timeline order**.
+For the last one, the end of the last timeline block sets the boundary.
+Add an end marker for any extra bars. A loop or stop needs at least 120 ticks.
+The position of a row in the running order never changes a section's length.
+
+## Play and navigate
+
+Select a row to prepare it. The large cue stays with the section on air.
+Press **▶ GO** on a row to launch it directly. **LAUNCH** plays the selection.
+A new launch during playback takes effect at the next bar or the current
+loop or stop boundary, whichever comes first. The last request wins.
+Launching returns tracks with arranged material to the timeline. The ordinary
+timeline loop and start stay saved for when the show ends.
+
+**LOCK** keeps the stage open and protects the running order. Select, launch,
+stop, backup and lyric controls remain live. Stop the show and unlock to
+edit. **LYRICS** shows the project's words. Lyrics attached to notes follow
+the timeline. **CUES** returns to the section text.
+
+| Keyboard | Action |
+| --- | --- |
+| **Arrows** | Select the previous or next row |
+| **Return** | Launch the selected row |
+| **1–9** | Launch one of the first nine rows |
+| **Space** | Stop playback or launch from rest |
+| **B** | Switch to the backup mix or back to the live mix |
+| **L** | Switch between cues and lyrics |
+| **A**, **Shift+A** | Add the playhead position or add markers |
+| **N**, **K**, **C** | Edit name, key or cue |
+| **I**, **T**, **F** | Cycle count-in, ending or backup track |
+| **Shift+arrows**, **D**, **Delete** | Move, duplicate or remove the selection |
+| **M** | Enter or exit MIDI mapping |
+| **⌥⌘L** | Lock or unlock the view |
+| **Esc** | Cancel typing, leave mapping or leave the unlocked stage |
+
+For hands-free control, turn on **MAP**, click a section or one of the five
+bottom buttons, then move a pedal or press a controller button. End **MAP**
+before playing. Mapping a row launches that section even if you move it.
+Mapping **NEXT** selects the next row and leaves the launch to you. Select a
+mapped target in **MAP** and press Delete to unlink it.
+
+Finish recording and turn off external MIDI clock following before launching.
+A playing DJ deck is independent of the song transport. The stage **STOP**
+control stops the song. Pause live decks separately.
+
+## Rehearse the backup
+
+1. Put a continuous stereo recording of the show on an audio track, aligned
+   with the timeline. Route the track channel straight to the master, outside
+   a group. Mute it and set a suitable level. Keep the channel mute free of
+   automation.
+2. Stop the show. On each section, cycle **BACKUP** to that track. Verify
+   the material at the start and through the end of each section. Use
+   **File → Find Missing Sounds…** for moved recordings.
+3. Launch the section and press **BACKUP MIX**. Symbiosis brings up the
+   assigned channel and fades the other mixer channels down. The master
+   stays in the signal path. Press **LIVE MIX** to return. The original
+   mute, solo and fader settings remain intact.
+4. Test both directions in rehearsal, including late switches. The check
+   looks at the playing take at the instant you switch. A later gap or
+   silent passage in the recording will sound silent. A new section launch
+   or a stop clears the backup. Return to the live mix or stop before
+   leaving the stage.
+
+## Save and verify
+
+Save in `.symbiosis` format to keep the set and MIDI assignments. Projects
+with set lists or stage mappings use format 20. Earlier projects remain
+readable. Undo, redo and project versions retain the running order. DAWproject
+export transfers timeline markers and reports that stage settings stay local.
+
+Run `zig build test-app -- 'set list'` and `zig build test-app -- 'stage transport'`
+for the software checks. They exercise 7/8 count-ins, tempo ramps, launches on
+stop boundaries, simulated controller traffic and rendered audio. Rehearse the actual pedal, interface and monitor routing before a show.

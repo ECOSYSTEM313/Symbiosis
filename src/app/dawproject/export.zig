@@ -122,6 +122,7 @@ const Job = struct {
             } else try j.r.warn("Automation for device {d}, parameter {d} stays in Symbiosis.", .{ knob.id, knob.index + 1 });
         }
         if (s.time.loop.on or s.time.punch) try j.r.warn("The timeline loop and punch settings are local to this song.", .{});
+        if (s.time.set.all().len != 0) try j.r.warn("Set order, stage cues and backup assignments stay in Symbiosis. Timeline markers transfer.", .{});
         if (s.chords.count > 0 or s.lyrics.on()) try j.r.warn("The chord and lyric lanes are omitted.", .{});
         if (s.remote.links.items.len > 0) try j.r.warn("{d} controller mappings are omitted.", .{s.remote.links.items.len});
     }

@@ -119,6 +119,44 @@ test "of several files with one name, the folder decides, then what is in them, 
     try same("/gone/Copy.wav", found.moved[1].from);
 }
 
+test "a missing sound with a shared name needs a unique folder or an explicit clip" {
+    const gone = [_][]const u8{ "/old/Drums/Hit.wav", "/old/Keys/Hit.wav" };
+    try std.testing.expectError(error.WhichSound, Lost.which(&gone, "/new/Hit.wav", 0));
+    try same(gone[1], try Lost.which(&gone, "/new/Keys/Hit.wav", 0));
+    try same(gone[0], try Lost.which(&gone, "/new/Keys/Hit.wav", Lost.number(gone[0])));
+    try std.testing.expectError(error.WhichSound, Lost.which(&gone, "/new/Keys/Hit.wav", Lost.number("/stale")));
+    var d: Desk = undefined;
+    try d.init(try Session.create(alloc, 48000));
+    defer d.deinit();
+    const a = d.arena.allocator();
+    (try tone(try d.path("New/Keys/Hit.wav"), 80)).release();
+    const single = try Lost.search(io, a, d.folder, &gone);
+    try equal(1, single.doubtful);
+    try equal(1, single.moved.len);
+    try same(gone[1], single.moved[0].from);
+    // Reaching the candidate limit cannot turn an incomplete list of
+    // identical files into a confirmed match for either original.
+    for (0..17) |n| {
+        (try tone(try d.path(try std.fmt.allocPrint(a, "Files/{d}/Hit.wav", .{n})), 60)).release();
+    }
+    const found = try Lost.search(io, a, d.folder, &gone);
+    try equal(2, found.doubtful);
+    try equal(0, found.moved.len);
+}
+
+test "a missing source of a separated sound is listed even when all playable clips are there" {
+    var d: Desk = undefined;
+    try d.init(try Session.create(alloc, 48000));
+    defer d.deinit();
+    _ = try song(&d);
+    try d.tmp.dir.deleteFile(io, "Old/Drums/All.wav");
+    try reopen(&d);
+    var buf: [400]u8 = undefined;
+    const report = (try @import("collect.zig").absent(alloc, d.s, &buf)).?;
+    try expect(std.mem.find(u8, report, "All.wav") != null);
+    try equal(1, (try Lost.missing(d.arena.allocator(), d.s)).len);
+}
+
 test "a single file that has another name now shows the way to those beside it" {
     var d: Desk = undefined;
     try d.init(try Session.create(alloc, 48000));
@@ -132,6 +170,36 @@ test "a single file that has another name now shows the way to those beside it" 
     try same(try d.path("New/Set/Hat.wav"), found.moved[1].to);
     try same(try d.path("New/Other/Clap.wav"), found.moved[2].to);
     try std.testing.expectError(error.NotASound, Lost.beside(a, gone[0], try d.path("New/Set/None.wav"), &gone));
+    // A renamed take must not also stand in for a different lost take
+    // that had that name. Sibling guesses stay under the chosen folder.
+    (try tone(try d.path("Outside.wav"), 60)).release();
+    const renamed = try Lost.beside(a, gone[0], try d.path("New/Set/Bass 2.wav"), &.{ gone[0], "/Old/Set/Bass 2.wav", "/Old/../Outside.wav" });
+    try equal(1, renamed.moved.len);
+}
+
+test "finding a missing sound cannot stop another live DJ deck" {
+    var d: Desk = undefined;
+    try d.init(try Session.create(alloc, 48000));
+    defer d.deinit();
+    const s = d.s;
+    const decks = @import("decks.zig");
+    const t = try decks.ensure(s, 0);
+    const src = try tone(try d.path("New/Beat.wav"), 100);
+    defer src.release();
+    try t.deck.load(alloc, src);
+    const i = try s.addTrack(.audio);
+    try s.addSound(.{ .strip = i, .scene = 0 }, try .missing(alloc, "/old/Beat.wav"));
+    t.deck.send(.{ .play = true });
+    d.play(4);
+    const moved = [_]Lost.Moved{.{ .from = "/old/Beat.wav", .to = src.path }};
+    try std.testing.expectError(error.DeckPlaying, Lost.point(alloc, &d.v, s, &moved));
+    const at = t.deck.status().seconds;
+    d.play(4);
+    try expect(t.deck.status().playing and t.deck.status().seconds > at);
+    try expect(Lost.any(alloc, s));
+    decks.stop(s);
+    d.play(4);
+    try equal(0, try Lost.point(alloc, &d.v, s, &moved));
 }
 
 test "sounds are not looked for in an earlier version or while something is recorded" {

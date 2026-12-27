@@ -20,7 +20,8 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | Grid and timeline | The same tracks in both, scenes, launch quantization, writing a performance into the timeline |
 | Editing | Piano roll, step sequencer, tracker, score, chords, lyrics, drum grid, edits across tracks, fades and crossfades |
 | Audio | Recording, takes and comping, warp pins and warp edit, block fades |
-| Time | Mixed meter and a stepwise tempo map |
+| Time | Mixed meter, stepped tempo changes and ramps |
+| [Set lists and stage view](STAGE.md) | Sections, cues, keys, count-ins, endings, lyric display, lock, MIDI pedal assignments and a backup mix |
 | Automation | Clip lanes and song lanes, with Read, Touch, Latch and Write |
 | Mixer | Groups, four sends, VCAs, mix scenes, cue mixes, control room, reference |
 | Expression | Bend, modulation, pedal, channel and polyphonic aftertouch: recorded, drawn, played, mapped and exchanged as MIDI files |
@@ -44,6 +45,7 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | Aftertouch | A keyboard with channel and one with polyphonic pressure. The curve of **TOUCH** was chosen without one |
 | MPE | Ten fingers with bends on a real controller, and the bend range of a commercial instrument |
 | [Ableton Link](../README.md#ableton-link) | Join a second machine already playing. Check a four-beat launch against its click, change tempo from each side and try deck cues with the song stopped. Turn on shared Start/Stop on both sides, then stop from the other machine |
+| [Stage controls](STAGE.md) | Rehearse pedal presses, count-ins, loops and switching to a continuous backup through the stage interface. Tests use simulated MIDI ports and rendered audio |
 | Grids, mixers and DJ controllers | One session with each model. All profiles follow papers |
 | Homing Pigeon | A real synth, played by a clip and by hand, with its sound coming back. So far only a simulated one |
 | Audio interfaces | More than two channels, unplugging while recording, the smallest stable buffer |
@@ -78,7 +80,7 @@ Value is for somebody who makes and plays their own music. Effort is a compariso
 | 8 | **Loops inside samples** and samples across the keyboard. Done since | Medium | Done |
 | 9 | [Tempo ramps](../README.md#tempo-ramps) between timeline points, with stepped MIDI and MusicXML export | Medium | Done |
 | 10 | [DAWproject 1.0](DAWPROJECT.md) import and export with a [test song](Exchange%20Check.dawproject). See Partial for remaining work | Medium | Core done |
-| 11 | **Set lists and a stage view** for whole shows | Medium | Medium |
+| 11 | [Set lists and stage view](STAGE.md) for a whole show on one timeline. [Practice set](Stage%20Practice.symbiosis) | Medium | Core done |
 | 12 | **CV outputs** with calibration, by the rules in [CONTROL.md](CONTROL.md) | Medium for modular systems | Large |
 | 13 | **Accessibility**: spoken values, high contrast, larger text | High for those who need it | Large |
 | 14 | **Linux and Windows** | High | Very large |

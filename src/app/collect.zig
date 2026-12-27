@@ -65,6 +65,11 @@ pub fn collect(io: std.Io, alloc: std.mem.Allocator, s: *Session, path: []const 
             y.path = own;
         }
     }
+    // A collected song on another machine can use this list for every
+    // recording in every version. Read and index it once for this pass.
+    const copies = try Project.copiesIn(io, a, folder);
+    var previous: std.StringHashMapUnmanaged([]const u8) = .empty;
+    if (earlier.len > 0) for (copies) |m| try previous.put(a, m.from, m.to);
     for (earlier) |file| {
         // One after another, for each holds the sounds of its samplers.
         var other = std.heap.ArenaAllocator.init(alloc);
@@ -76,15 +81,18 @@ pub fn collect(io: std.Io, alloc: std.mem.Allocator, s: *Session, path: []const 
             if (place.found_existing) continue;
             place.key_ptr.* = try a.dupe(u8, from);
             place.value_ptr.* = null;
+            if (previous.get(from)) |to| {
+                if (isThere(io, to) and (!there or try alike(io, a, from, to))) continue;
+            }
             if (there) {
                 try Dir.cwd().createDirPath(io, folder);
                 place.value_ptr.* = try bring(io, a, folder, place.key_ptr.*, null);
                 report.copied += 1;
                 report.old += 1;
-            } else if (!try found(io, a, home, folder, from)) report.gone += 1;
+            } else if (!try found(io, a, home, from)) report.gone += 1;
         }
     }
-    try remember(io, a, folder, &known);
+    try remember(io, a, folder, &known, copies);
     return report;
 }
 /// The sounds that a version names. None if it cannot be read, for then nobody can
@@ -107,20 +115,19 @@ fn named(io: std.Io, a: std.mem.Allocator, file: []const u8) ![]const []const u8
     return all.keys();
 }
 /// Whether an earlier version finds it all the same, as it does when it is opened.
-fn found(io: std.Io, a: std.mem.Allocator, home: []const u8, folder: []const u8, from: []const u8) !bool {
-    for (try Project.copiesIn(io, a, folder)) |m| if (std.mem.eql(u8, m.from, from) and isThere(io, m.to)) return true;
+fn found(io: std.Io, a: std.mem.Allocator, home: []const u8, from: []const u8) !bool {
     const name = std.fs.path.basename(from);
     const inside = std.fs.path.basename(std.fs.path.dirname(from) orelse "");
     for ([_][]const u8{ "", inside }) |x| if (isThere(io, try std.fs.path.join(a, &.{ home, x, name }))) return true;
     return false;
 }
 /// Adds what was copied now to the list of the folder.
-fn remember(io: std.Io, a: std.mem.Allocator, folder: []const u8, known: *const std.StringHashMapUnmanaged(?[]const u8)) !void {
+fn remember(io: std.Io, a: std.mem.Allocator, folder: []const u8, known: *const std.StringHashMapUnmanaged(?[]const u8), copies: []const Project.Moved) !void {
     var all: std.ArrayList(Project.Moved) = .empty;
     var it = known.iterator();
     while (it.next()) |x| if (x.value_ptr.*) |to| try all.append(a, .{ .from = x.key_ptr.*, .to = to });
     if (all.items.len == 0) return;
-    for (try Project.copiesIn(io, a, folder)) |m| if ((known.get(m.from) orelse null) == null) try all.append(a, m);
+    for (copies) |m| if ((known.get(m.from) orelse null) == null) try all.append(a, m);
     try Project.noteCopies(io, a, folder, all.items);
 }
 fn isThere(io: std.Io, path: []const u8) bool {
@@ -130,29 +137,20 @@ fn isThere(io: std.Io, path: []const u8) bool {
 /// What a song needs and this computer does not have, in one line to read right after
 /// it was opened. Null if everything is there.
 pub fn absent(alloc: std.mem.Allocator, s: *const Session, buf: []u8) !?[]const u8 {
-    var paths: std.StringHashMapUnmanaged(void) = .empty;
-    defer paths.deinit(alloc);
-    for (s.strips.items) |x| if (x.module.state == .tape) {
-        if (x.module.state.tape.sourceOf()) |y| if (y.frames.len == 0) try paths.put(alloc, y.path, {});
-    };
-    var all = Session.Walk{ .s = s };
-    while (all.next()) |c| {
-        if (c.body != .sound) continue;
-        const comp = &c.body.sound.comp;
-        for (comp.takes[0..comp.count]) |*t| if (t.sound) |y| if (y.frames.len == 0) try paths.put(alloc, y.path, {});
-    }
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const paths = try @import("lost.zig").missing(arena.allocator(), s);
     var plugins: usize = 0;
     var name: []const u8 = "";
     for (s.patch.modules.items) |m| if (m.kind == .plugin and m.state.plugin.core == null) {
         plugins += 1;
         name = m.title();
     };
-    const sounds = paths.count();
+    const sounds = paths.len;
     if (sounds + plugins == 0) return null;
     var one: [160]u8 = undefined;
     var two: [160]u8 = undefined;
-    var it = paths.keyIterator();
-    const files = if (sounds == 0) "" else if (sounds == 1) try std.fmt.bufPrint(&one, "the sound {s}", .{shortened(std.fs.path.basename(it.next().?.*))}) else try std.fmt.bufPrint(&one, "{d} sounds", .{sounds});
+    const files = if (sounds == 0) "" else if (sounds == 1) try std.fmt.bufPrint(&one, "the sound {s}", .{shortened(std.fs.path.basename(paths[0]))}) else try std.fmt.bufPrint(&one, "{d} sounds", .{sounds});
     const others = if (plugins == 0) "" else if (plugins == 1) try std.fmt.bufPrint(&two, "the plug-in {s}", .{shortened(name)}) else try std.fmt.bufPrint(&two, "{d} plug-ins", .{plugins});
     return try std.fmt.bufPrint(buf, "Missing here: {s}{s}{s}. {s} in the song, and nothing is lost.{s}", .{ files, if (sounds > 0 and plugins > 0) " and " else "", others, if (sounds + plugins == 1) "Its place stays" else "Their places stay", if (sounds > 0) " File, Find Missing Sounds looks for them." else "" });
 }

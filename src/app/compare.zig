@@ -503,6 +503,21 @@ const Work = struct {
             if (lines[0] != lines[1]) try x.line(null, "", "Lyrics: {d} → {d} lines", .{ lines[0], lines[1] }) else try x.line(null, "", "Other lyrics", .{});
             try x.tail.append(x.a, "lyrics");
         }
+        const before = if (was.set_list) |set| set.sections else &[_]File.Section{};
+        const after = if (now.set_list) |set| set.sections else &[_]File.Section{};
+        if (!alike(before, after)) {
+            try x.tail.append(x.a, "set list");
+            const changed = for (0..@min(before.len, after.len)) |i| {
+                if (!alike(before[i], after[i])) break i;
+            } else @min(before.len, after.len);
+            if (before.len != after.len) {
+                try x.line(null, "", "Set list changed from {d} to {d} sections", .{ before.len, after.len });
+            } else if (before[changed].id != after[changed].id) {
+                try x.line(null, "", "Set order changed from section {d}", .{changed + 1});
+            } else {
+                try x.line(null, "", "Changed section {d} in the set list", .{changed + 1});
+            }
+        }
         if (!alike(was.marks, now.marks)) {
             try x.line(null, "", "Marks: {d} → {d}", .{ was.marks.len, now.marks.len });
             try x.tail.append(x.a, "marks");

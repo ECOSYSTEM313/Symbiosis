@@ -74,7 +74,9 @@ fn sendsSettled(s: *const Strip, levels: [4][2]f32) bool {
 
 pub fn process(s: *Strip, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     const rate = m.rate;
-    const on: f32 = if (m.nearest(2) + m.nearest(4) > 0) 0 else 1;
+    // Use the channel's normal smoothing without touching stored mutes,
+    // automation, solos or the master level.
+    const on: f32 = if (ctx.backup != 0) @floatFromInt(@intFromBool(ctx.backup == m.id)) else if (m.nearest(2) + m.nearest(4) > 0) 0 else 1;
     const mono = m.nearest(format) != 0;
     const pan = m.heard(1) * 0.01;
     const theta = (pan + 1) * std.math.pi / 4;

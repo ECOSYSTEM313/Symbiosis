@@ -281,3 +281,48 @@ test "DAWproject import names plug-ins without a usable state and those in the w
     defer s.destroy();
     try testing.expect(std.mem.find(u8, job.trouble.items, "did not take its settings") != null);
 }
+
+test "DAWproject import leaves inactive plug-ins unloaded and keeps bypassed instruments quiet" {
+    const fake = @import("../rack/plugin/fake.zig");
+    try fake.reset();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try file(&tmp);
+    defer a.free(path);
+    const synth = fake.entry(.clap, .instrument);
+    const effect = fake.entry(.clap, .effect);
+    const xml = try std.fmt.allocPrint(a,
+        \\<Project version="1.0"><Structure>
+        \\<Track contentType="notes"><Channel><Devices>
+        \\<ClapPlugin deviceID="{0s}" deviceRole="instrument" deviceName="Bypassed"><Enabled value="false"/></ClapPlugin>
+        \\<ClapPlugin deviceID="{1s}" deviceRole="audioFX" loaded="false" deviceName="Unload"/>
+        \\</Devices></Channel></Track>
+        \\<Track contentType="notes"><Channel><Devices>
+        \\<ClapPlugin deviceID="{0s}" deviceRole="instrument" loaded="false" deviceName="Inactive"/>
+        \\<ClapPlugin deviceID="{0s}" deviceRole="instrument" deviceName="Active"/>
+        \\<ClapPlugin deviceID="{1s}" deviceRole="audioFX"><Enabled value="false"/></ClapPlugin>
+        \\</Devices></Channel></Track>
+        \\<Track contentType="audio" loaded="false"><Channel><Devices>
+        \\<ClapPlugin deviceID="{1s}" deviceRole="audioFX" deviceName="Unloaded track"/>
+        \\</Devices></Channel></Track>
+        \\</Structure></Project>
+    , .{ synth.id.clap.text(), effect.id.clap.text() });
+    defer a.free(xml);
+    try Archive.write(io, a, path, &.{.{ .name = "project.xml", .data = xml }});
+    var job = try Daw.read(io, a, 48000, path, .{ .all = &.{ &synth, &effect } });
+    defer job.deinit();
+    try testing.expectEqual(0, fake.all().len);
+    try testing.expectEqual(2, job.plugs.items.len);
+    try testing.expect(std.mem.find(u8, job.report(), "Inactive") != null);
+    try testing.expect(std.mem.find(u8, job.report(), "Bypassed") != null);
+    const s = try job.take();
+    defer s.destroy();
+    try testing.expectEqual(2, fake.all().len);
+    try testing.expectEqual(1, s.strips.items[0].channel.get(2));
+    try testing.expectEqual(0, s.strips.items[1].channel.get(2));
+    try testing.expectEqual(1, s.strips.items[2].channel.get(2));
+    var room: [Session.longest]u32 = undefined;
+    const effects = s.chain(1, &room);
+    try testing.expectEqual(1, effects.len);
+    try testing.expect(s.patch.find(effects[0]).?.off.load(.monotonic));
+}

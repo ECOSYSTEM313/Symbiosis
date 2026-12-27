@@ -15,6 +15,9 @@ const early = 0.001;
 
 /// Null while the song goes its own way.
 follower: ?Follower = null,
+section: Engine.Section = .{},
+queued: Engine.Section = .{},
+halted: bool = false,
 /// For those who follow us: where the song is. While it stands still, the beat
 /// goes on from there, for many devices want to know the tempo at all times.
 beat: f64 = 0,
@@ -66,7 +69,36 @@ pub fn begin(x: *Transport, e: *Engine) bool {
         x.follower = null;
         if (!linked) e.measured.store(0, .monotonic);
     }
+    x.halted = false;
     const playing = e.playing.load(.acquire);
+    if (playing) {
+        if (e.sections.take()) |request| {
+            if (request.id == 0 or request.restart or !e.running) {
+                x.section = request.*;
+                x.queued = .{};
+                if (request.id != 0) {
+                    e.running = false;
+                    x.count = null;
+                    x.link_bars = 0;
+                    e.click.count.store(request.count, .release);
+                }
+                x.due = .{};
+            } else x.queued = request.*;
+        }
+    } else {
+        // A peer can stop the transport without a local button press.
+        // Discard launches left over from that run, but never take the first
+        // launch while the main thread is still starting a stopped song.
+        if (e.running or x.section.id != 0 or x.queued.id != 0) {
+            _ = e.sections.take();
+            e.queued_section.store(0, .release);
+            e.click.count.store(0, .release);
+        }
+        x.section = .{};
+        x.queued = .{};
+        e.on_stage.store(0, .release);
+        e.backup.store(0, .release);
+    }
     // Stopped here while it still waited for the leader.
     if (!playing) if (x.follower) |*f| {
         f.begin = null;
@@ -80,14 +112,16 @@ fn moment(_: *const Transport, e: *const Engine, frame: usize) f64 {
 }
 /// Says how the song goes on in the next block, which ends early if something
 /// changes in it.
-pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing: bool) void {
+pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, requested: bool) void {
+    const playing = requested and !x.halted;
+    ctx.backup = 0;
     ctx.slope = 0;
     ctx.meters = e.meters.current();
     ctx.arrangement = if (e.lanes.current().count == 0) null else e.lanes.current();
     if (e.host) |h| return hosted(h, e, ctx, done, playing);
     ctx.course = .{ .base = Tempo.clean(e.tempo.load(.monotonic)), .steps = if (e.steps.now) |m| m.steps else &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
-    x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else fl(@max(0, e.start.load(.monotonic))));
+    x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else x.startAt(e));
     if (e.link.live) {
         ctx.course = null;
         ctx.tempo = e.link.bpm;
@@ -126,6 +160,10 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing:
     ctx.round = null;
     ctx.writes = e.writing.load(.acquire);
     if (ctx.playing) x.wind(e, ctx);
+    if (ctx.playing and x.section.id != 0) {
+        const backup = e.backup.load(.acquire);
+        if (backup >> 32 == x.section.id) ctx.backup = @truncate(backup);
+    }
     x.previous = if (ctx.playing and ctx.course != null) ctx.span() else .{ .bpm = 0 };
     x.previous.bpm += ctx.slope * ctx.increment * fl(ctx.frames);
     ctx.shift = e.shift;
@@ -169,22 +207,56 @@ pub fn ahead(x: *const Transport) ?f64 {
     const c = x.count orelse return null;
     return c.to - c.left;
 }
+fn startAt(x: *const Transport, e: *const Engine) f64 {
+    return if (x.section.id != 0) fl(x.section.from) else fl(@max(0, e.start.load(.monotonic)));
+}
+fn range(x: *const Transport, e: *const Engine) Engine.Loop {
+    return if (x.section.id == 0) @bitCast(e.loop.load(.monotonic)) else .{ .from = x.section.from, .to = x.section.to };
+}
+fn arrived(x: *Transport, e: *Engine) void {
+    e.on_stage.store(x.section.id, .release);
+    _ = e.queued_section.cmpxchgStrong(x.section.id, 0, .acq_rel, .acquire);
+}
 /// The timeline goes along with the song until its loop ends, or up to the bar
 /// after which somebody wants to be elsewhere. There it leaps, and the song itself
 /// goes on. The block ends where that happens.
 fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
-    const loop: Engine.Loop = @bitCast(e.loop.load(.monotonic));
+    var loop = x.range(e);
     const due = x.due;
     x.due = .{};
     // Where another part of the timeline has begun, if one has.
     var edge: ?f64 = null;
+    if (ctx.jump and x.section.id != 0) x.arrived(e);
     if (!ctx.jump) {
-        const hop = if (due.hop) e.hop.swap(-1, .acq_rel) else -1;
+        var hop = if (due.hop) e.hop.swap(-1, .acq_rel) else -1;
+        if ((due.hop or due.end != 0) and x.queued.id != 0) {
+            x.section = x.queued;
+            x.queued = .{};
+            e.backup.store(0, .release);
+            x.arrived(e);
+            hop = x.section.from;
+            loop = x.range(e);
+        } else if (hop >= 0 and x.section.id != 0) {
+            x.section = .{};
+            x.arrived(e);
+            e.backup.store(0, .release);
+            loop = x.range(e);
+        }
         if (hop >= 0) {
             e.shift = @as(i64, @intFromFloat(@floor(ctx.position + epsilon))) - hop;
             ctx.leap = true;
             edge = @floor(ctx.position + epsilon);
         } else if (loop.on() and due.end == loop.to) {
+            if (x.section.stop) {
+                x.section = .{};
+                x.halted = true;
+                ctx.playing = false;
+                e.running = false;
+                e.playing.store(false, .release);
+                e.on_stage.store(0, .release);
+                e.backup.store(0, .release);
+                return;
+            }
             edge = fl(e.shift + loop.to);
             e.shift += loop.to - loop.from;
             ctx.leap = true;
@@ -228,7 +300,7 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
     }
     // Whoever is behind the end already goes on from there.
     if (loop.on() and here < fl(loop.to) - epsilon) {
-        if (here >= fl(loop.from) - epsilon) ctx.round = loop.from;
+        if (!x.section.stop and here >= fl(loop.from) - epsilon) ctx.round = loop.from;
         const left = boundary.frame(fl(loop.to));
         if (left <= end) {
             end = left;
@@ -236,7 +308,7 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
         }
     }
     // The end of the loop is as good as a bar.
-    if (e.hop.load(.acquire) >= 0) {
+    if (x.queued.id != 0 or e.hop.load(.acquire) >= 0) {
         const bar = ctx.meters.at(@intFromFloat(@floor(here + epsilon))).end;
         const left = boundary.frame(fl(bar));
         x.due.hop = left <= end or x.due.end != 0;
@@ -266,7 +338,7 @@ fn leader(x: *Transport, e: *const Engine) ?*Follower {
 }
 /// The song begins, or it goes on elsewhere.
 fn start(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize) void {
-    var to = fl(@max(0, e.start.load(.monotonic)));
+    var to = x.startAt(e);
     // Frames until then. It is better to be less than one too early.
     var wait: f64 = 0;
     const bars = @max(x.link_bars, e.click.count.swap(0, .acquire));
@@ -316,8 +388,8 @@ fn start(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize) void {
 }
 /// The song goes on so many ticks later, or earlier. The timeline does not leave
 /// its loop for that.
-fn skip(_: *Transport, e: *Engine, ctx: *sig.Context, ticks: f64) void {
-    const loop: Engine.Loop = @bitCast(e.loop.load(.monotonic));
+fn skip(x: *Transport, e: *Engine, ctx: *sig.Context, ticks: f64) void {
+    const loop = x.range(e);
     const before = e.position - fl(e.shift);
     var shift = e.shift;
     const over = before + ticks - fl(loop.from);

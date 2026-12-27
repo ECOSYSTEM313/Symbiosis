@@ -54,6 +54,11 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
     const all = s.strips.items;
     const to: Target = switch (action) {
         .dj => |a| if (a == .deck) .{ .dj = a.deck } else if (a == .wave) .{ .dj = .{ .op = .jog, .number = a.wave } } else return null,
+        .set_list => |a| switch (a) {
+            .control => |op| .{ .show = op },
+            .select, .launch => |id| .{ .section = id },
+            else => return null,
+        },
         .play => .play,
         .record => .record,
         .song_lanes => .song_lanes,
@@ -153,6 +158,10 @@ pub fn unlink(ui: *Ui, s: *Session) bool {
 pub fn visit(ui: *Ui, s: *Session, to: Target) void {
     if (ui.navigationBlocked()) return;
     switch (to) {
+        .show, .section => {
+            if (to == .section) ui.set_list.selected = to.section;
+            Ui.Show.open(ui, s);
+        },
         .setting => |x| open(ui, s, x.id),
         .power => |id| open(ui, s, id),
         .clip => |x| if (stripOf(s, x.id)) |i| {
@@ -364,6 +373,8 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) bool {
 }
 fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
     switch (to) {
+        .section => |id| Ui.Show.launch(ui, s, id),
+        .show => |what| Ui.Show.control(ui, s, what),
         .clip => |x| if (stripOf(s, x.id)) |i| ui.say(s.press(.{ .strip = i, .scene = x.scene })),
         .stop => |id| if (stripOf(s, id)) |i| Session.Groups.stop(s, i),
         .home => |id| if (stripOf(s, id)) |i| Session.Groups.back(s, i),
@@ -492,6 +503,14 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
             if (m.state == .protein) break :blk style.print(buf, "{s}", .{m.state.protein.knobName(x.index) orelse "-"});
             break :blk Module.describe(m.kind).params[x.index].name;
         },
+        .section => |id| if (s.time.set.index(id)) |i| style.print(buf, "Launch {d} {s}", .{ i + 1, style.fit(s.time.set.all()[i].title.text(), 22) }) else "Missing section",
+        .show => |op| switch (op) {
+            .previous => "Previous section",
+            .next => "Next section",
+            .launch => "Launch selected",
+            .stop => "Stop show",
+            .backup => "Backup mix",
+        },
         .power => "On and off",
         .clip => |x| style.print(buf, "Clip in scene {d}", .{@as(u32, x.scene) + 1}),
         .stop => "Stop",
@@ -583,6 +602,7 @@ pub fn placeOf(s: *const Session, to: Target, buf: *[96]u8) []const u8 {
         .stop, .arm, .home, .mode => |id| if (stripOf(s, id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
         .seed, .part, .earlier, .later, .lane, .launch, .handle => "The open clip",
         .takes, .use => "The takes of the open clip",
+        .show, .section => "Set list",
         .scene, .stop_all => "The grid",
         .left, .right, .up, .down => "The grid or the timeline",
         .time => |deed| if (deed == .click or deed == .count) "The song" else "The timeline",

@@ -50,16 +50,40 @@ pub fn any(alloc: Allocator, s: *const Session) bool {
 pub fn number(file: []const u8) u64 {
     return @max(1, std.hash.Wyhash.hash(0, file));
 }
+/// A clip selects its own path, even when the file has a new name. From the
+/// File menu a name shared by several recordings needs a unique folder match.
+pub fn which(gone: []const []const u8, spot: []const u8, target: u64) ![]const u8 {
+    if (target != 0) {
+        for (gone) |p| if (number(p) == target) return p;
+        return error.WhichSound;
+    }
+    if (gone.len == 1) return gone[0];
+    var best: ?[]const u8 = null;
+    var most: usize = 0;
+    for (gone) |p| {
+        const n = likeness(p, spot);
+        if (n > most) {
+            best = p;
+            most = n;
+        } else if (n == most) best = null;
+    }
+    return best orelse error.WhichSound;
+}
 
 /// Files with one name that are looked at, and how deep and how far a search goes.
 const most_alike = 16;
 const deepest = 12;
 const most_files = 400_000;
 const Search = struct {
+    const Candidates = struct {
+        originals: std.ArrayList([]const u8) = .empty,
+        paths: std.ArrayList([]const u8) = .empty,
+        overflow: bool = false,
+    };
     a: Allocator,
     io: std.Io,
     /// By the name of the file: where files with it are.
-    wanted: std.StringHashMapUnmanaged(std.ArrayList([]const u8)) = .empty,
+    wanted: std.StringHashMapUnmanaged(Candidates) = .empty,
     left: usize = most_files,
 
     fn walk(x: *Search, folder: []const u8, depth: usize) !void {
@@ -73,9 +97,13 @@ const Search = struct {
             x.left -= 1;
             if (e.kind == .directory) {
                 try x.walk(try path.join(x.a, &.{ folder, e.name }), depth + 1);
-            } else if (x.wanted.getPtr(e.name)) |list| if (list.items.len < most_alike) {
-                try list.append(x.a, try path.join(x.a, &.{ folder, e.name }));
-            };
+            } else if (x.wanted.getPtr(e.name)) |list| {
+                if (list.paths.items.len >= most_alike) {
+                    list.overflow = true;
+                    continue;
+                }
+                try list.paths.append(x.a, try path.join(x.a, &.{ folder, e.name }));
+            }
         }
     }
 };
@@ -83,15 +111,26 @@ const Search = struct {
 /// several, the one counts whose folders are called as before.
 pub fn search(io: std.Io, a: Allocator, folder: []const u8, gone: []const []const u8) !Found {
     var x = Search{ .a = a, .io = io };
-    for (gone) |p| try x.wanted.put(a, path.basename(p), .empty);
+    for (gone) |p| {
+        const names = try x.wanted.getOrPut(a, path.basename(p));
+        if (!names.found_existing) names.value_ptr.* = .{};
+        try names.value_ptr.originals.append(a, p);
+    }
     try x.walk(folder, 0);
     var moved: std.ArrayList(Moved) = .empty;
     var doubtful: usize = 0;
     for (gone) |p| {
+        const matches = x.wanted.get(path.basename(p)).?;
+        // A match outside the search budget may be just as good or better.
+        // Do not choose a take based on the order of directory enumeration.
+        if (matches.overflow or x.left == 0) {
+            doubtful += 1;
+            continue;
+        }
         var best: []const u8 = "";
         var most: usize = 0;
         var tie = false;
-        for (x.wanted.get(path.basename(p)).?.items) |q| {
+        for (matches.paths.items) |q| {
             if (!Files.readable(q)) continue;
             const n = likeness(p, q);
             if (n > most) {
@@ -102,7 +141,10 @@ pub fn search(io: std.Io, a: Allocator, folder: []const u8, gone: []const []cons
             } else if (n == most and !try Collect.alike(io, a, best, q)) tie = true;
         }
         if (most == 0) continue;
-        if (tie) doubtful += 1 else try moved.append(a, .{ .from = p, .to = best });
+        // A lone file named "Take 1" cannot stand in for every missing
+        // recording with that name. Match the other direction as well.
+        const original = which(matches.originals.items, best, 0) catch "";
+        if (tie or !std.mem.eql(u8, p, original)) doubtful += 1 else try moved.append(a, .{ .from = p, .to = best });
     }
     return .{ .moved = moved.items, .doubtful = doubtful };
 }
@@ -129,11 +171,14 @@ pub fn beside(a: Allocator, from: []const u8, to: []const u8, gone: []const []co
         old = path.dirname(old) orelse "";
         new = path.dirname(new) orelse "";
     }
-    for (gone) |p| {
+    others: for (gone) |p| {
         if (std.mem.eql(u8, p, from)) continue;
         const rest = std.mem.cutPrefix(u8, p, old) orelse continue;
         if (rest.len == 0 or rest[0] != '/' and !std.mem.endsWith(u8, old, "/")) continue;
+        var parts = std.mem.splitScalar(u8, rest, '/');
+        while (parts.next()) |part| if (std.mem.eql(u8, part, "..")) continue :others;
         const there = try path.join(a, &.{ new, rest });
+        if (std.mem.eql(u8, there, to)) continue;
         if (Files.readable(there)) try moved.append(a, .{ .from = p, .to = there });
     }
     return .{ .moved = moved.items };
@@ -141,6 +186,14 @@ pub fn beside(a: Allocator, from: []const u8, to: []const u8, gone: []const []co
 /// The song is read once more with the new places, and goes on playing. That can be
 /// undone. Tells how many are still missing.
 pub fn point(alloc: Allocator, v: *Versions, s: *Session, moved: []const Moved) !usize {
+    // Rebuilding a session restores clips at their playback positions, but
+    // the DJ playheads and quantized launches live only on the audio thread.
+    for (s.strips.items) |*strip| if (strip.module.state == .tape) {
+        const t = strip.module.state.tape;
+        if (t.deck_number == null) continue;
+        const state = t.deck.status();
+        if (state.playing or state.queued or state.touching) return error.DeckPlaying;
+    };
     try v.still(s);
     const text = try Project.write(alloc, s);
     defer alloc.free(text);

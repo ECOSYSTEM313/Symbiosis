@@ -115,6 +115,7 @@ pub fn goesRound(c: *const Slot) bool {
 }
 /// The blocks of a track, one after the other. None lies on another one.
 pub const Line = std.ArrayList(Block);
+pub const SetList = @import("setlist.zig");
 /// A place that has a name.
 pub const Mark = struct { at: i64, name: Label = .{} };
 /// From one tick to another on some tracks, the last one included. Without a length
@@ -162,6 +163,8 @@ loop: Loop = .{},
 punch: bool = false,
 /// In the order of their places.
 marks: std.ArrayList(Mark) = .empty,
+/// The order the player chose, including repeated sections.
+set: SetList = .{},
 /// The places from which on the song has another tempo, in the same order. Until the
 /// first one it has the tempo that it begins with, and none is at the beginning itself.
 meters: Meter = .{},
@@ -1100,7 +1103,11 @@ pub fn unmark(s: *Session, i: usize) void {
 pub fn moveMark(s: *Session, i: usize, tick: i64) usize {
     const all = &s.time.marks;
     var m = all.orderedRemove(i);
+    const before = m.at;
     m.at = std.math.clamp(tick, 0, longest);
+    for (s.time.set.items()) |*section| if (section.at == before) {
+        section.at = m.at;
+    };
     const k = for (all.items, 0..) |*x, n| {
         if (x.at >= m.at) break n;
     } else all.items.len;

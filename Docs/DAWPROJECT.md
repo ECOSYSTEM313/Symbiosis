@@ -21,6 +21,10 @@ versions. The converter reads and writes a subset of
 
 If an instrument plug-in does not start, the track keeps Coral Reef or DRUM
 CANYON, and the line at the bottom of the window names the plug-in.
+Unloaded devices stay unloaded. A bypassed effect stays bypassed. When the
+only instrument is inactive or bypassed, the replacement track opens muted.
+A conflicting VST3 preset cannot select another instrument. The named
+plug-in opens with defaults when its state belongs to a different device.
 
 Imported audio lives in `~/Music/Symbiosis/Imports` as stereo floating-point
 WAV files. Repeated references share the same recording. An identical copy
@@ -46,9 +50,9 @@ plug-in state can reference other files. Check the material before sharing.
 | Area | What travels | What to check |
 | --- | --- | --- |
 | Timeline | Clip positions, lengths, trims, whole loops, audio edge fades and markers | A track has one row of clips. Later overlaps replace earlier material. Crossfades become incoming fades. Nested loops transfer their first pass. |
-| Clock | Tempo, steps, linear ramps, supported time signatures and changes | Positions use 960 ticks per quarter note. Meter changes snap to sixteenths. The transport loop and punch range stay local. |
+| Clock | Tempo, steps, linear ramps, supported time signatures and changes | Positions use 960 ticks per quarter note. Meter changes snap to sixteenths. The transport loop, punch range, set order, stage cues and backup assignments stay local. Markers transfer. |
 | Grid | Clips at their scene and track positions, including gaps before later scenes | Scenes use numbers. Each cell takes one clip, starting at the beginning. Launch behavior stays local. |
-| Notes | Start, duration, pitch, velocity and four native lanes | MIDI channel 10 maps to the drum lane. Other channels fold into four lanes. A drum-only track uses DRUM CANYON. Other note tracks use Coral Reef. Reassign the instrument to change the sound. |
+| Notes | Start, duration, pitch, velocity and four native lanes | MIDI channel 10 maps to the drum lane. Other channels fold into four lanes. Without a compatible instrument, drum-only tracks use DRUM CANYON and other note tracks use Coral Reef. Reassign the instrument to change the sound. |
 | Performance | Sequencer patterns export as notes from the first pass | Note expressions, release velocity, conditional playback, sampler controls, lyrics, chord lanes and controller mappings stay in the original song. |
 | Audio | Embedded WAV, AIFF, FLAC and CAF on import. Export writes stereo 32-bit float WAV. Simple warp maps retain their start and rate. | External, missing or unsupported recordings are skipped and listed. Intermediate warp pins, clip processing and alternate takes stay local. Flatten a comp first to include its edits. |
 | Mixer | Levels, pan, mute, solo, master level, single-level groups, returns and pre/post sends | Group members must follow their group. Complex routing can fall back to the master. Cue mixes, independent send pan, VCAs and arbitrary patch cables do not transfer. |
@@ -88,7 +92,8 @@ verify another DAW's playback or plug-in recall.
 
 Omit the destination to print the preview. With a destination, the command
 prints the report and converts in one pass. The command refuses an existing
-output file. It does not start plug-ins, so import in the window to get them.
+output file. Command-line import leaves plug-ins unloaded. Use the File menu
+for installed plug-in recall. Export opens the native project with its devices.
 
 ```sh
 app=zig-out/Symbiosis.app/Contents/MacOS/Symbiosis

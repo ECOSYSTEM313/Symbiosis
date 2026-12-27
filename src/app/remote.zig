@@ -224,7 +224,10 @@ pub const Source = struct {
 };
 /// What it does. Tracks and effects go by the numbers of their modules, so that
 /// a link stays with them wherever they move.
+pub const Show = enum { previous, next, launch, stop, backup };
 pub const Target = union(enum) {
+    show: Show,
+    section: u32,
     dj: @import("decks.zig").Target,
     setting: struct { id: u32, index: u16 },
     power: u32,
@@ -525,6 +528,7 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
             const i = stripOf(s, id) orelse return null;
             return if (s.strips.items[i].sort() != .back) .button else null;
         },
+        .section => |id| return if (s.time.set.index(id) != null) .button else null,
         .scene => |i| return if (i < Session.scenes) .button else null,
         .option => |i| return if (i >= std.enums.values(Options.Id).len) null else if (Options.about(@fromBackingInt(@intCast(i))).values.len == 2) .onoff else .choice,
         .play, .record, .follow, .lane, .bounce, .apart => return .onoff,
@@ -677,6 +681,11 @@ pub fn place(s: *Session, l: *Link, share: f32) void {
 /// What a lamp beside the control shows. Clips blink while they wait.
 pub fn lamp(s: *const Session, l: *const Link, beat: f64) u7 {
     switch (l.to) {
+        .section => |id| {
+            if (s.engine.queued_section.load(.acquire) == id) return if (@mod(beat, 1) < 0.5) 127 else 0;
+            return if (s.engine.on_stage.load(.acquire) == id) 127 else 1;
+        },
+        .show => |action| if (action == .backup) return if (s.engine.backup.load(.acquire) != 0) 127 else 0,
         .clip => |x| {
             const i = stripOf(s, x.id) orelse return 0;
             const c = s.at(.{ .strip = i, .scene = x.scene });

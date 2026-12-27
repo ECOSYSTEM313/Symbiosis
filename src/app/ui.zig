@@ -49,7 +49,8 @@ pub const Tracker = @import("ui/tracker.zig");
 pub const Score = @import("ui/score.zig");
 pub const Chords = @import("ui/chords.zig");
 pub const Verse = @import("ui/verse.zig");
-const Stage = @import("ui/stage.zig");
+pub const Stage = @import("ui/stage.zig");
+pub const Show = @import("ui/show.zig");
 const Trial = @import("ui/trial.zig");
 const papers = @import("papers.zig");
 pub const takes = @import("ui/takes.zig");
@@ -256,6 +257,7 @@ pub const Action = union(enum) {
     /// The words of the song, and the stage where they are large.
     verse: Verse.Press,
     stage: Stage.Press,
+    set_list: Show.Action,
     /// A lane, by its button and in the picture of all four.
     lane_of: usize,
     notes_of: usize,
@@ -377,7 +379,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -429,7 +431,7 @@ reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
 pinned: ?pins.Chosen = null,
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, courier: CourierPanel.Edit } = .none,
+typing: union(enum) { none, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, courier: CourierPanel.Edit, set_entry: Show.Edit } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -468,6 +470,7 @@ score: Score = .{},
 chords: Chords = .{},
 verse: Verse = .{},
 stage: Stage = .{},
+set_list: Show = .{},
 /// What was written just now, heard for a moment.
 trial: Trial = .{},
 curve: editor.State = .{},
@@ -589,6 +592,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
     ui.chords.reset();
     ui.verse.reset(s.engine.alloc);
     Stage.close(ui);
+    ui.set_list = .{};
     ui.map = .{};
     ui.bay = .{};
     ui.reins = .{};
@@ -687,6 +691,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.SamePad => "Choose a different destination pad.",
             error.TrimTooShort => "The selected part of this sample is too short for that many slices.",
             error.OccupiedPads => "Some destinations already have sounds. Confirm replacement or cancel.",
+            error.DeckPlaying => "Pause the live DJ decks before finding missing sounds. Your mix keeps playing.",
             error.DeckOnTimeline => "This deck already follows the timeline. Stop its Grid lane or pause the transport before appending.",
             error.DeckMoving => "Pause this deck before replacing its source.",
             error.NoRecord => "Select a song in the DJ library first.",
@@ -1025,7 +1030,10 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .midi => ui.perform(s, .midi),
         .view => |v| ui.visit(s, v),
         .workspace => |mode| Workspace.open(ui, s, mode),
-        .view_lock => if (!twice) Workspace.toggle(ui),
+        .view_lock => if (!twice) {
+            if (ui.set_list.on and ui.map.on) Map.flip(ui);
+            Workspace.toggle(ui);
+        },
         .clip_step => |direction| Workspace.step(ui, s, direction),
         .canyon => |p| Canyon.press(ui, s, p, y, twice),
         .tab => |t| {
@@ -1060,7 +1068,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             };
         },
         .maker => |p| Maker.press(ui, s, p, x, y, twice),
-        .map => ui.perform(s, .map),
+        .map => if (ui.set_list.on) Map.flip(ui) else ui.perform(s, .map),
         .link => |to| {
             Map.choose(ui, to);
             if (twice) Map.visit(ui, s, to);
@@ -1277,6 +1285,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .chords => |what| Chords.press(ui, s, what, x, y, twice),
         .verse => |what| Verse.press(ui, s, what, x, y, twice),
         .stage => Stage.close(ui),
+        .set_list => |a| Show.press(ui, s, a),
         .tracker => Tracker.touch(ui, s, x, y, even),
         .tracker_size => Tracker.nextSize(ui),
         .tracker_step => ui.tracker.step = switch (ui.tracker.step) {
@@ -2320,11 +2329,7 @@ pub fn findSounds(ui: *Ui, s: *Session, io: std.Io, spot: []const u8, folder: bo
         return;
     }
     const found: Lost.Found = if (folder) try Lost.search(io, a, spot, gone) else found: {
-        const from = for (gone) |p| {
-            if (Lost.number(p) == which) break p;
-        } else for (gone) |p| {
-            if (std.mem.eql(u8, std.fs.path.basename(p), std.fs.path.basename(spot))) break p;
-        } else if (gone.len == 1) gone[0] else return error.WhichSound;
+        const from = try Lost.which(gone, spot, which);
         break :found try Lost.beside(a, from, spot, gone);
     };
     var left = gone.len;
@@ -2338,7 +2343,7 @@ pub fn findSounds(ui: *Ui, s: *Session, io: std.Io, spot: []const u8, folder: bo
     ui.status = if (back == 0 and found.doubtful == 0)
         style.print(&ui.words, "{s} there.", .{if (gone.len == 1) "The missing sound is not" else "None of the missing sounds are"})
     else
-        style.print(&ui.words, "{d} {s} back.{s}{s}", .{ back, if (back == 1) "sound is" else "sounds are", rest, if (found.doubtful > 0) " Several files have the same name. Choose the right one in the clip." else "" });
+        style.print(&ui.words, "{d} {s} back.{s}{s}", .{ back, if (back == 1) "sound is" else "sounds are", rest, if (found.doubtful > 0) " Some matches need a narrower folder or an explicit file in the clip." else "" });
 }
 /// Writes the open clip or the timeline into a file with notes.
 pub fn saveNotes(ui: *Ui, s: *Session, form: papers.Form) void {
@@ -2434,6 +2439,7 @@ pub fn visit(ui: *Ui, s: *Session, to: View) void {
 }
 
 pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
+    if (ui.set_list.on) return Show.wheel(ui, s, dy);
     if (ui.stage.on) return Stage.wheel(ui, s, dy);
     if (ui.expandedClip() and ui.areas().main.has(x, y)) return;
     const a = ui.areas();
@@ -2532,6 +2538,7 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         .sung => Verse.typed(ui, s, null),
         .field => Lab.finish(ui, s),
         .surface => Maker.finish(ui, s),
+        .set_entry => |edit| Show.finish(ui, s, edit),
     }
 }
 /// A key while something is typed. The others wait.
@@ -2561,6 +2568,10 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
     if (ui.typing == .surface) return Maker.letter(ui, ch, text);
     if (ui.typing == .courier and ui.typing.courier.replace and (ch == 0x7f or (ch < 0xf700 and text.len > 0))) {
         ui.typing.courier.replace = false;
+        ui.text = .{};
+    }
+    if (ui.typing == .set_entry and ui.typing.set_entry.replace and (ch == 0x7f or (ch < 0xf700 and text.len > 0))) {
+        ui.typing.set_entry.replace = false;
         ui.text = .{};
     }
     const to = if (ui.typing == .bay) &ui.bay.words else &ui.text;
@@ -2605,6 +2616,10 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     }
     if (ui.typing != .none) {
         ui.letter(s, ch, mods.text);
+        return true;
+    }
+    if (ui.set_list.on) {
+        Show.key(ui, s, ch, mods);
         return true;
     }
     if (ui.view == .dj and DJ.key(ui, s, ch, mods)) return true;
@@ -2795,6 +2810,7 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     if (ui.typing == .code and Lab.edits(ui, s, what)) return;
     if (ui.typing == .surface and Maker.edits(ui, s, what)) return;
     if (ui.typing == .courier and CourierPanel.edits(ui, s, what)) return;
+    if (ui.set_list.on and Show.command(ui, s, what)) return;
     const wrote = ui.typing == .verse;
     if (ui.stage.on and what != .undo and what != .redo) Stage.close(ui);
     if ((wrote or ui.typing == .none and ui.focus == .lyrics and Verse.inSight(ui) and !ui.map.on) and Verse.edits(ui, s, what)) return;
@@ -2810,7 +2826,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         return;
     }
     if (ui.view_locked) switch (what) {
-        .studio_view, .clip_view, .session_view, .dj_view, .page, .rack, .lab, .stage, .tab, .detail, .browser, .search, .map, .midi, .score, .chords, .lyrics, .bounce, .versions, .automation => {
+        .studio_view, .clip_view, .session_view, .dj_view, .page, .rack, .lab, .stage, .set_list, .tab, .detail, .browser, .search, .map, .midi, .score, .chords, .lyrics, .bounce, .versions, .automation => {
             _ = ui.navigationBlocked();
             return;
         },
@@ -3034,6 +3050,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             ui.typing = .verse;
         },
         .stage => ui.stage.open(ui, s),
+        .set_list => Show.open(ui, s),
         .words => if (ui.focus == .score or clip.rolls(ui, s)) Verse.sing(ui, s) else {
             ui.status = "Words are typed on the notes of a clip, in the score or in the piano roll.";
         },
@@ -3139,6 +3156,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.count = 0;
     ui.window = null;
     if (ui.stage.on) return Stage.draw(ui, s);
+    if (ui.set_list.on) return Show.draw(ui, s);
     Bay.check(ui, s);
     // Whatever waits for the song blinks with the bars that are counted before it.
     ui.beats = (s.engine.where() orelse @as(f64, @floatFromInt(Session.Timeline.counted(s) orelse 0))) / 960;
@@ -3447,6 +3465,9 @@ test {
     _ = @import("ui/lab_tests.zig");
     _ = @import("ui/dj_tests.zig");
     _ = @import("ui/workspace_tests.zig");
+    _ = @import("ui/show_tests.zig");
+    _ = @import("ui/show_backup_tests.zig");
+    _ = @import("setlist.zig");
     _ = style;
     _ = grid;
 }

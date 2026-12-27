@@ -55,27 +55,37 @@ pub const Wanted = struct {
     state: ?[]const u8,
     off: bool,
 };
-/// The number of the plug-in itself. A VST3 preset says whose it is, and that is safer
-/// than the many ways to write the number down.
+/// Prefer the device the musician placed on the track. A VST3 preset
+/// can identify it when the XML omits a usable ID, but a stale preset
+/// from another device must not change which plug-in gets launched.
 fn idOf(a: Allocator, dev: *const Xml.Node, data: ?[]const u8) !?Plugin.Id {
     const said = dev.get("deviceID");
     if (dev.is("ClapPlugin")) return Plugin.Id.parse(.clap, said);
     if (dev.is("AuPlugin")) return Plugin.Id.parse(.unit, said);
     if (!dev.is("Vst3Plugin")) return null;
+    if (Plugin.Id.parse(.vst3, try std.mem.replaceOwned(u8, a, said, "-", ""))) |id| return id;
     if (data) |x| if (x.len >= 48 and std.mem.eql(u8, x[0..4], "VST3")) return Plugin.Id.parse(.vst3, x[8..40]);
-    return Plugin.Id.parse(.vst3, try std.mem.replaceOwned(u8, a, said, "-", ""));
+    return null;
 }
 /// Null if the plug-in is not among these. The state belongs to the arena.
-pub fn find(a: Allocator, dev: *const Xml.Node, files: *const std.StringHashMapUnmanaged([]const u8), installed: []const *const Plugin.Entry) !?Wanted {
+/// Count each use of a preset because a host makes a private copy for each
+/// instance, even if the archive stores it only once.
+pub fn find(a: Allocator, dev: *const Xml.Node, files: *const std.StringHashMapUnmanaged([]const u8), installed: []const *const Plugin.Entry, room: *usize) !?Wanted {
     const data = if (dev.child("State")) |x| (if (x.flag("external", false)) null else files.get(x.get("path"))) else null;
     const id = try idOf(a, dev, data) orelse return null;
     const entry = for (installed) |e| {
         if (e.id.same(&id)) break e;
     } else return null;
+    if (data) |x| if (x.len > room.*) return error.ProjectTooLarge;
     const state: ?[]const u8 = if (data) |x| switch (id) {
         .clap, .unit => if (x.len > 0) x else null,
         .vst3 => |v| Plugin.Vst3.unpack(a, &v, x) catch |e| if (e == error.OutOfMemory) return e else null,
     } else null;
+    if (state) |x| {
+        const used = @max(data.?.len, x.len);
+        if (used > room.*) return error.ProjectTooLarge;
+        room.* -= used;
+    }
     return .{ .entry = entry, .state = state, .off = if (dev.child("Enabled")) |x| !x.flag("value", true) else false };
 }
 
@@ -176,7 +186,7 @@ test "DAWproject devices embed the CLAP stream and reversible VST3 state without
     try testing.expectEqual(2, entries.items.len);
 }
 
-test "DAWproject devices save Apple's low pass Audio Unit as an embedded property list" {
+test "DAWproject devices save and restore Apple's low pass Audio Unit as an embedded property list" {
     var patch = Patch{ .alloc = testing.allocator, .rate = 48000 };
     defer patch.deinit();
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
@@ -194,5 +204,40 @@ test "DAWproject devices save Apple's low pass Audio Unit as an embedded propert
     try testing.expectEqualStrings("audioFX", element.get("deviceRole"));
     try testing.expectEqualStrings("617566786c7061736170706c", element.get("deviceID"));
     try testing.expect(std.mem.endsWith(u8, entries.items[0].name, ".aupreset"));
-    try testing.expect(std.mem.startsWith(u8, entries.items[0].data, "bplist00"));
+    const blob = entries.items[0];
+    try testing.expect(std.mem.startsWith(u8, blob.data, "bplist00"));
+    var files: std.StringHashMapUnmanaged([]const u8) = .empty;
+    try files.put(a, blob.name, blob.data);
+    var room = blob.data.len;
+    const wanted = (try find(a, element, &files, &.{&e}, &room)).?;
+    const copy = try patch.add(.plugin);
+    const p = copy.state.plugin;
+    try p.load(copy, wanted.entry);
+    try p.take(copy, &p.face(), wanted.state.?);
+    try testing.expectEqualSlices(u8, blob.data, try p.save(a));
+    try testing.expectError(error.ProjectTooLarge, find(a, element, &files, &.{&e}, &room));
+}
+
+test "DAWproject VST3 preset for another plug-in cannot redirect a named device" {
+    const fake = @import("../../rack/plugin/fake.zig");
+    const declared = fake.entry(.vst3, .effect);
+    const other = fake.entry(.vst3, .instrument);
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const raw = [_]u8{ 1, 0, 0, 0, 123 };
+    const data = (try preset(a, other.id.vst3, &raw)).?;
+    var files: std.StringHashMapUnmanaged([]const u8) = .empty;
+    try files.put(a, "saved", data);
+    const dev = try Xml.parse(a, try std.fmt.allocPrint(a,
+        \\<Vst3Plugin deviceID="{s}"><State path="saved"/></Vst3Plugin>
+    , .{try identifier(a, &declared.id)}));
+    var room = data.len;
+    const wanted = (try find(a, dev, &files, &.{ &other, &declared }, &room)).?;
+    try testing.expect(wanted.entry == &declared);
+    try testing.expect(wanted.state == null);
+    try testing.expect(try find(a, dev, &files, &.{&other}, &room) == null);
+    const missing_id = try Xml.parse(a, "<Vst3Plugin><State path=\"saved\"/></Vst3Plugin>");
+    const recovered = (try find(a, missing_id, &files, &.{&other}, &room)).?;
+    try testing.expectEqualSlices(u8, &raw, recovered.state.?);
 }

@@ -27,7 +27,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|lab|studio|clip-view|session|dj] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|lab|studio|clip-view|session|dj|set-list] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -267,6 +267,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     const ui = try alloc.create(Ui);
     defer alloc.destroy(ui);
     ui.* = .{ .io = init.io, .midi = midi };
+    if (project.len > 0) ui.exports.song = std.fs.path.stem(project);
     defer ui.deinit(s);
     var beat: f64 = 0;
     for (how) |x| if (!isProject(x)) {
@@ -281,7 +282,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
                 }
             }
             Ui.Canyon.open(ui, s, null);
-        } else if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "automation")) ui.automate(s, true) else if (std.mem.eql(u8, x, "score")) ui.showScore(s) else if (std.mem.eql(u8, x, "tracker")) ui.showTracker(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.mem.eql(u8, x, "clip-view")) ui.command(s, .clip_view) else if (std.mem.eql(u8, x, "session")) ui.command(s, .session_view) else if (std.mem.eql(u8, x, "studio")) ui.command(s, .studio_view) else if (std.mem.eql(u8, x, "locked")) ui.view_locked = true else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.visit(s, v) else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
+        } else if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "automation")) ui.automate(s, true) else if (std.mem.eql(u8, x, "score")) ui.showScore(s) else if (std.mem.eql(u8, x, "tracker")) ui.showTracker(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.mem.eql(u8, x, "set-list")) ui.command(s, .set_list) else if (std.mem.eql(u8, x, "clip-view")) ui.command(s, .clip_view) else if (std.mem.eql(u8, x, "session")) ui.command(s, .session_view) else if (std.mem.eql(u8, x, "studio")) ui.command(s, .studio_view) else if (std.mem.eql(u8, x, "locked")) ui.view_locked = true else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.visit(s, v) else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
             ui.screen.resize(try std.fmt.parseInt(i32, x[0..k], 10), try std.fmt.parseInt(i32, x[k + 1 ..], 10));
         } else beat = try std.fmt.parseFloat(f64, x);
     };
@@ -291,9 +292,11 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     if (beat > 0) {
         // As a click on PLAY would do it there, but from the first bar on.
         if (lined) Session.Timeline.begin(s, 0);
-        ui.playOrStop(s);
+        if (ui.set_list.on and s.time.set.all().len > 0) {
+            Ui.Show.control(ui, s, .launch);
+        } else ui.playOrStop(s);
         var buf: [256]Pair = undefined;
-        while ((s.engine.where() orelse 0) < beat * 960) s.engine.render(&buf);
+        while (s.engine.playing.load(.acquire) and (s.engine.where() orelse 0) < beat * 960) s.engine.render(&buf);
     }
     // What plays there on the open track is open below.
     if (lined) if (Session.Timeline.under(s, s.open.strip, Session.Timeline.place(s))) |b| Session.Timeline.show(s, b.id) catch {};
@@ -370,6 +373,7 @@ test {
     _ = @import("app/scribe_tests.zig");
     _ = @import("app/hands_tests.zig");
     _ = @import("rack/exchange.zig");
+    _ = @import("rack/section_tests.zig");
     _ = @import("rack/score.zig");
     _ = @import("rack/tempo.zig");
     _ = Daw;

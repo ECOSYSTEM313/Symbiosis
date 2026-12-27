@@ -597,6 +597,8 @@ test "collecting the sounds takes along what only an earlier version plays, also
     try Project.save(io, alloc, path, try Project.write(a, s));
     // Once more copies nothing, and forgets nothing.
     const again = try Collect.collect(io, alloc, s, path, &earlier);
+    try equal(0, again.copied);
+    try equal(0, again.old);
     try equal(0, again.missing);
     try equal(1, again.gone);
     // Another computer has neither the folders nor the names of this one.

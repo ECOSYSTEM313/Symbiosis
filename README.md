@@ -10,6 +10,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
+- [**Set lists and stage view**](#set-lists-and-stage-view) for cueing a whole show by keyboard or pedal, with count-ins, lyrics and a backup mix
 - [**DJ decks**](#dj-decks) for two, four or six players, a searchable music library, custom effect chains and live remix capture
 - [**MPE**](#mpe-and-per-note-expression) to record and edit pitch, pressure, timbre, slide and release separately for each note
 - **MIDI tracks** with a built-in sequencer, a piano roll, MIDI effects including [MIDI Control](#midi-control), eight [programmable sequencers](#motion) and instruments.
@@ -114,6 +115,7 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **Shift+A** | Open or close song automation. **5** selects the timeline range or loop, **6** smooths it, **7** resets it |
 | **A** or **⌘4** | The automation of the open clip. There, **1** to **4** choose a tool, **[ ]** another knob, **{ }** another device and **T** the mode. The arrows go along the lane and set corners, with **Shift** in larger steps |
 | **⌘8**, **⌘9** | The [score](#the-score) of the open clip. The [chords](#chords) of the song |
+| **⌥⌘0** | [Set List and Stage](#set-lists-and-stage-view) |
 | **⌘0**, **⇧⌘0** | The [lyrics](#lyrics) of the song. The stage with its words in large letters |
 | **,** **.** or **Page Up**, **Page Down** | The [segment](#segments-of-the-loop) before and the next one. **⌘[** and **⌘]** do the same |
 | **⇧⌘A** | All knobs go back to their clips |
@@ -246,6 +248,18 @@ Click **● REC** while the timeline is in front. If the song stands still, it b
 | **Z**, **X**, **W** | Look closer at the marked part, go back, and see the whole song. **+** and **-** zoom |
 | **Home**, **End** | The beginning and the end of the song |
 | **F**, **B**, **⌥⌘R** | The picture follows the song. All tracks go back to the timeline. **WRITE** |
+
+## Set lists and stage view
+
+Arrange the show on one timeline. Place a marker at each song or section you want to cue. Click **SET LIST** on the timeline or choose **View → Set List and Stage** (**⌥⌘0**). **+ MARKS** adds the markers in time order. Use **+ HERE** for the playhead or **DUPLICATE** for a reprise.
+
+![Set list with the running order, current cue and performance controls](src/app/assets/set-list.png)
+
+Choose a row to edit its name, key, cue text, count-in and ending. **Return** launches the selection. While playing, the next launch waits for a bar line or an earlier section ending. **CONTINUE** follows the timeline, **LOOP** repeats the section and **STOP** ends playback at the boundary. The order of the list never triggers a launch on its own.
+
+**MAP** links a pedal or a controller button to a section or transport control. **LOCK** keeps the stage open and protects the order while you play. **LYRICS** replaces the cue text with the words of the song.
+
+Try [Stage Practice](Docs/Stage%20Practice.symbiosis) with the metronome on. The [stage guide](Docs/STAGE.md) covers backups, keyboard shortcuts, controller setup and rehearsal checks.
 
 ## Groups
 
@@ -548,7 +562,7 @@ Open an audio clip and choose **WARP EDIT** or press **Shift+Q**. The upper wave
 
 A project remembers where the files are. If one has moved, it looks beside the project, also in a folder with the name of its old one. **File > Collect Sounds** copies all of them, with every take, into a folder beside the project, so that both can go to another computer. Sounds that only an earlier version plays come along too. Take the folder of versions with you as well.
 
-If a sound is still missing, click **FIND IT…** where its wave would be, or choose **File > Find Missing Sounds…**. Choose the folder they went to and Symbiosis looks through everything in it. You can also choose one file, even if it has a new name, and the others that moved with it are found too. If several different files fit equally well, the song leaves the choice to you. One undo step takes it all back.
+If a sound is still missing, click **FIND IT…** where its wave would be, or choose **File > Find Missing Sounds…**. Choose the folder they went to and Symbiosis looks through everything in it. You can also choose one file, even if it has a new name, and the others that moved with it are found too. If several different files fit equally well, the song leaves the choice to you. One undo step takes it all back. Pause any playing or queued DJ decks before relinking. For ambiguous filenames, choose a narrower folder or use **FIND IT…** on the exact clip.
 
 ### Recording
 
@@ -1646,7 +1660,7 @@ Choose **File → Import DAWproject…**, use **Open…**, or drop a single `.da
 
 **File → Export DAWproject…** packages a copy of the grid, timeline and mix with the audio they use. Check the preview before choosing a destination. Keep the native song for the rack, alternative takes and performance settings. To preserve the exact sound of a device, [freeze its track](#freezing-a-track) first.
 
-Try [Exchange Check](Docs/Exchange%20Check.dawproject), a short test with a tempo ramp, meter change, group, send, notes and audio. Plug-ins that are installed here open with their saved state, and the preview lists the others. See [what transfers](Docs/DAWPROJECT.md) for limits, plug-in handling and verification.
+Try [Exchange Check](Docs/Exchange%20Check.dawproject), a short test with a tempo ramp, meter change, group, send, notes and audio. The import preview lists which installed plug-ins can restore their state, which need defaults and which stay unloaded. See [what transfers](Docs/DAWPROJECT.md) for limits, plug-in handling and verification.
 
 ## Versions
 
@@ -1682,7 +1696,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis dawproject export song.symbiosis copy.dawproject` | Writes an exchange copy. Omit the destination to preview it |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the `export` or the `versions` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid`, the `timeline` or the `set-list` stage. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the `export` or the `versions` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
