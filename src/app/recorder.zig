@@ -11,7 +11,8 @@ const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const Label = @import("../rack/label.zig");
 const Tempo = @import("../rack/tempo.zig");
-const Pair = @import("../rack/signal.zig").Pair;
+const sig = @import("../rack/signal.zig");
+const Pair = sig.Pair;
 const Tape = Module.Tape;
 const Comp = Tape.Comp;
 const Sound = Tape.Sound;
@@ -49,7 +50,7 @@ pub const Reel = struct {
 /// Shorter ones are nothing.
 const least = 64;
 
-/// What an audio track records.
+/// What an audio track records. An input is one of `Module.wayOf`.
 pub const Source = union(enum) { none, input: u8, master, track: usize, other: u32, several };
 pub fn source(s: *const Session, i: usize) Source {
     const me = s.strips.items[i].module.id;
@@ -61,13 +62,14 @@ pub fn source(s: *const Session, i: usize) Source {
     const c = found orelse return .none;
     if (c.from == s.out.id) return .master;
     for (s.strips.items, 0..) |*x, k| if (x.channel.id == c.from and c.output == 0) return .{ .track = k };
-    if (s.patch.find(c.from).?.kind == .input) return .{ .input = c.output };
+    const from = s.patch.find(c.from).?;
+    if (from.kind == .input) return .{ .input = @intCast(@as(usize, @intCast(from.get(1))) * Module.ways.len + c.output) };
     return .{ .other = c.from };
 }
 pub fn sourceName(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
     return switch (source(s, i)) {
         .none => "Nothing",
-        .input => |jack| std.fmt.bufPrint(buf, "Input {s}", .{Module.describe(.input).out[jack].name}) catch "",
+        .input => |n| std.fmt.bufPrint(buf, "Input {s}", .{Module.wayName(n)}) catch "",
         .master => "Master",
         .track => |k| s.title(k, buf),
         .other => |id| s.patch.find(id).?.title(),
@@ -103,7 +105,8 @@ pub fn setSource(s: *Session, i: usize, to: Source) !void {
     try s.patch.cables.ensureUnusedCapacity(s.patch.alloc, 1);
     s.unplug(me.id);
     if (from) |m| {
-        s.patch.connect(m, if (to == .input) to.input else 0, me, 0) catch unreachable;
+        if (to == .input) m.set(1, @intCast(to.input / Module.ways.len));
+        s.patch.connect(m, if (to == .input) @intCast(to.input % Module.ways.len) else 0, me, 0) catch unreachable;
         me.set(0, @backingInt(Tape.Monitor.off));
     }
     made = null;
@@ -115,11 +118,12 @@ pub fn setSource(s: *Session, i: usize, to: Source) !void {
 /// The next one: nothing, what the device brings in, the master, and all tracks
 /// but this one.
 pub fn nextSource(s: *Session, i: usize, by: i32) !void {
-    var all: [2 + Module.ways.len + Session.max_strips]Source = undefined;
+    const banks = sig.inputs / Module.bank;
+    var all: [2 + banks * Module.ways.len + Session.max_strips]Source = undefined;
     var n: usize = 1;
     all[0] = .none;
-    for (Module.ways, 0..) |way, jack| if (way[1] < s.inputs) {
-        all[n] = .{ .input = @intCast(jack) };
+    for (0..banks * Module.ways.len) |k| if (Module.wayOf(@intCast(k))[1] < s.inputs) {
+        all[n] = .{ .input = @intCast(k) };
         n += 1;
     };
     all[n] = .master;

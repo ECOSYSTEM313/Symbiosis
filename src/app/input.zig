@@ -1,4 +1,4 @@
-//! The audio input of the Mac, which has a clock of its own. What it hears
+//! The audio input, which has a clock of its own. What it hears
 //! waits in an `Inlet` until playback fetches it. macOS asks the user before a
 //! program may listen, so nothing is opened until the rack has a use for it.
 //! Main thread, except for the callback.
@@ -6,19 +6,15 @@ const std = @import("std");
 const cocoa = @import("cocoa.zig");
 const Audio = @import("audio.zig");
 const Midi = @import("midi.zig");
+const Hardware = @import("hardware.zig");
+const one = Hardware.one;
 const Inlet = @import("../rack/inlet.zig");
 const Input = @This();
 const Obj = cocoa.Obj;
 const Text = cocoa.Text;
 const call = cocoa.call;
-const code = Audio.code;
 
-const Address = extern struct { what: u32, scope: u32, element: u32 = 0 };
-extern fn AudioObjectGetPropertyData(object: u32, address: *const Address, qualifier_size: u32, qualifier: ?*const anyopaque, size: *u32, data: *anyopaque) i32;
-extern fn AudioObjectSetPropertyData(object: u32, address: *const Address, qualifier_size: u32, qualifier: ?*const anyopaque, size: u32, data: *const anyopaque) i32;
 extern fn AudioUnitRender(unit: Audio.Unit, flags: *u32, stamp: *const Audio.Stamp, bus: u32, frames: u32, data: *Audio.Buffers) i32;
-extern fn CFStringGetCString(Obj, [*]u8, isize, u32) u8;
-extern fn CFRelease(Obj) void;
 extern fn dlopen(path: Text, mode: c_int) ?Obj;
 extern fn objc_lookUpClass(name: Text) ?Obj;
 extern const _NSConcreteGlobalBlock: [32]?*anyopaque;
@@ -37,7 +33,7 @@ pub const Setup = struct {
 pub const Permission = enum { unknown, impossible, refused, given };
 /// What the system is asked for. Tests take its place.
 pub const System = struct {
-    look: *const fn (rate: f64) ?Setup = look,
+    look: *const fn (*const Input) ?Setup = look,
     allowed: *const fn () Permission = allowed,
     ask: *const fn () void = ask,
     start: *const fn (*Input) anyerror!void = start,
@@ -70,6 +66,14 @@ const room = 4096;
 rate: f64,
 system: System = .{},
 state: State = .off,
+/// The device to listen to, or 0 for the one that the Mac has chosen. It is `away` if
+/// that is another one than somebody wants.
+wish: u32 = 0,
+away: bool = false,
+/// The one that plays, or 0 for the Mac's choice, and how much of the sound this one
+/// hands over at once if it is another one.
+output: u32 = 0,
+frames: u32 = 128,
 /// The device that there is, open or not.
 found: ?Setup = null,
 inlet: Inlet = .{},
@@ -100,6 +104,12 @@ pub fn destroy(x: *Input, alloc: std.mem.Allocator) void {
     x.close();
     alloc.destroy(x);
 }
+/// Another rate for the rack, which must not run. The device begins anew.
+pub fn pace(x: *Input, rate: f64) void {
+    x.close();
+    x.rate = rate;
+    x.rest = 0;
+}
 /// How many channels there are to choose from.
 pub fn channels(x: *const Input) usize {
     return if (x.found) |f| f.count else 0;
@@ -108,11 +118,11 @@ pub fn channels(x: *const Input) usize {
 pub fn text(x: *const Input) []const u8 {
     return switch (x.state) {
         .off, .starting, .open => "",
-        .missing => "There is no audio input. Connect one, or choose one in the Sound settings of your Mac.",
+        .missing => if (x.away) "The interface that you listen to is not there. Connect it, or choose another one in the AUDIO tab." else "There is no audio input. Connect one, or choose one in the AUDIO tab.",
         .asking => "macOS asks whether Symbiosis may listen to your audio input.",
         .refused => "macOS does not let Symbiosis listen. Allow it in System Settings, Privacy & Security, Microphone, and open Symbiosis again.",
         .bare => "Only Symbiosis.app may listen to an audio input. Open it from the Finder.",
-        .broken => "The audio input does not work. Choose another one in the Sound settings of your Mac.",
+        .broken => "The audio input does not work. Choose another one in the AUDIO tab.",
     };
 }
 
@@ -123,7 +133,7 @@ pub fn tick(x: *Input, wanted: bool) bool {
     if (wanted == x.wanted and x.rest > 0) return false;
     x.wanted = wanted;
     x.rest = pause;
-    x.found = x.system.look(x.rate);
+    x.found = x.system.look(x);
     const old = x.state;
     x.state = x.next();
     return x.state != old;
@@ -177,56 +187,33 @@ fn close(x: *Input) void {
     x.running = false;
 }
 
-fn ofObject(comptime T: type, object: u32, comptime what: *const [4]u8, scope: u32, all: []T) []T {
-    var size: u32 = @intCast(all.len * @sizeOf(T));
-    if (AudioObjectGetPropertyData(object, &.{ .what = code(what), .scope = scope }, 0, null, &size, @ptrCast(all.ptr)) != 0) return &.{};
-    return all[0..@min(all.len, size / @sizeOf(T))];
-}
-fn one(comptime T: type, object: u32, comptime what: *const [4]u8, scope: u32) ?T {
-    var value: [1]T = undefined;
-    return if (ofObject(T, object, what, scope, &value).len == 1) value[0] else null;
-}
-const global = code("glob");
-const inward = code("inpt");
-const outward = code("outp");
-/// Seconds between the converter and what a device says about its time.
-fn way(object: u32, scope: u32, rate: f64) f64 {
-    var streams: [64]u32 = undefined;
-    var frames: f64 = @floatFromInt(one(u32, object, "ltnc", scope) orelse 0);
-    const all = ofObject(u32, object, "stm#", scope, &streams);
-    if (all.len > 0) frames += @floatFromInt(one(u32, all[0], "ltnc", global) orelse 0);
-    return if (rate > 0) @min(2, frames / rate) else 0;
-}
-/// The devices that the user has chosen for all programs.
-pub fn look(rate: f64) ?Setup {
-    const device = one(u32, 1, "dIn ", global) orelse return null;
+pub fn look(x: *const Input) ?Setup {
+    if (x.away) return null;
+    const device = if (x.wish != 0) x.wish else Hardware.usual(Hardware.inward);
     if (device == 0) return null;
-    // A list of buffers, one for each stream: how many there are, and for each
-    // its channels, its size and where it is.
-    var list: [2 + 4 * 64]u32 align(8) = undefined;
-    const got = ofObject(u32, device, "slay", inward, &list);
-    var count: u32 = 0;
-    if (got.len >= 2) for (0..@min(got[0], (got.len - 2) / 4)) |i| {
-        count += got[2 + 4 * i];
-    };
-    const pace = one(f64, device, "nsrt", global) orelse 0;
-    if (count == 0 or !(pace >= 1000 and pace <= 1e6)) return null;
-    const output = one(u32, 1, "dOut", global) orelse 0;
-    const other = one(f64, output, "nsrt", global) orelse 0;
+    const count = Hardware.channels(device, Hardware.inward);
+    const speed = one(f64, device, "nsrt", Hardware.global) orelse 0;
+    if (count == 0 or !(speed >= 1000 and speed <= 1e6)) return null;
+    const output = x.player();
+    const other = one(f64, output, "nsrt", Hardware.global) orelse 0;
     return .{
         .device = device,
-        .rate = pace,
+        .rate = speed,
         .count = count,
-        .same = device == output and pace == rate and other == rate,
-        .converters = @intFromFloat(@round((way(device, inward, pace) + way(output, outward, other)) * rate)),
+        .same = device == output and speed == x.rate and other == x.rate,
+        .converters = @intFromFloat(@round((way(device, Hardware.inward, speed) + way(output, Hardware.outward, other)) * x.rate)),
     };
+}
+fn player(x: *const Input) u32 {
+    return if (x.output != 0) x.output else Hardware.usual(Hardware.outward);
+}
+/// Seconds between the converter and what a device says about its time.
+fn way(object: u32, scope: u32, rate: f64) f64 {
+    return if (rate > 0) @min(2, @as(f64, @floatFromInt(Hardware.way(object, scope))) / rate) else 0;
 }
 /// The name of a device, as the Sound settings show it.
 pub fn nameOf(device: u32, buf: []u8) []const u8 {
-    const name = one(Obj, device, "lnam", global) orelse return "";
-    defer CFRelease(name);
-    if (CFStringGetCString(name, buf.ptr, @intCast(buf.len), 0x08000100) == 0) return "";
-    return buf[0 .. std.mem.findScalar(u8, buf, 0) orelse 0];
+    return Hardware.says(device, "lnam", buf);
 }
 
 /// A piece of code the way Objective-C hands it around.
@@ -272,10 +259,7 @@ fn start(x: *Input) !void {
     try Audio.set(unit, 2003, 1, 1, &@as(u32, 1));
     try Audio.set(unit, 2003, 2, 0, &@as(u32, 0));
     // Short buffers come sooner. Playback keeps its own if it has this device, too.
-    if (x.setup.device != one(u32, 1, "dOut", global)) {
-        const frames: u32 = 128;
-        _ = AudioObjectSetPropertyData(x.setup.device, &.{ .what = code("fsiz"), .scope = global }, 0, null, 4, &frames);
-    }
+    if (x.setup.device != x.player()) _ = Hardware.setFrames(x.setup.device, x.frames);
     try Audio.set(unit, 2000, 0, 0, &x.setup.device);
     // It cannot change the rate, only the format.
     const actual = Audio.get(Audio.Format, unit, 8, 1, 1) orelse return error.AudioDevice;
@@ -319,8 +303,8 @@ pub const Fake = struct {
     pub var works = true;
     pub const system = System{ .look = find, .allowed = may, .ask = question, .start = begin, .stop = end };
     pub const first = Setup{ .device = 7, .rate = 44100, .count = 6, .same = false, .converters = 99 };
-    fn find(rate: f64) ?Setup {
-        std.debug.assert(rate == 48000);
+    fn find(x: *const Input) ?Setup {
+        std.debug.assert(x.rate == 48000);
         return there;
     }
     fn may() Permission {
@@ -382,8 +366,7 @@ test "the input opens while somebody listens, and asks only once" {
     try std.testing.expect(x.state == .open and x.text().len == 0);
     for (0..5) |_| try equal(0, wait(x, true, true));
     try equal([3]usize{ 1, 1, 0 }, .{ Fake.questions, Fake.starts, Fake.stops });
-    // No more channels than the rack has room for.
-    try std.testing.expect(x.device.run == 1 and x.device.count == Inlet.channels and !x.device.same);
+    try std.testing.expect(x.device.run == 1 and x.device.count == 6 and !x.device.same);
     try std.testing.expectApproxEqRel(Midi.second() / 44100, x.device.frame, 1e-12);
     // Nobody listens any more, and then somebody does again.
     try std.testing.expect(x.tick(false) and x.state == .off);
@@ -430,7 +413,7 @@ test "the input follows the device that the user chooses, and one that fails is 
         try equal(1, wait(x, true, true));
         try equal(State.starting, x.state);
         try equal([2]usize{ i + 1, i }, .{ Fake.starts, Fake.stops });
-        try std.testing.expect(x.device.run == i + 1 and x.device.same == other.same and x.device.count == @min(4, other.count));
+        try std.testing.expect(x.device.run == i + 1 and x.device.same == other.same and x.device.count == other.count);
         try equal(1, wait(x, true, true));
         try equal(State.open, x.state);
     }
@@ -516,7 +499,7 @@ test "what the device hands over gets into the rack with its time" {
         }
         for (0..900) |i| for (0..Inlet.channels) |c| {
             const want = if (c < count) Source.value(i, c) else 0;
-            const have = @as([Inlet.channels]f32, x.inlet.ring[@intCast(from + i)])[c];
+            const have = @as([8]f32, x.inlet.ring[@intCast(from + i)][c / 8])[c % 8];
             // One channel can be all of them together. This unit takes the first.
             if (@abs(have - want) > 0.00001) {
                 std.debug.print("{d} channels, frame {d}, channel {d}: {d} instead of {d}\n", .{ count, i, c, have, want });
@@ -543,7 +526,9 @@ test "the system calls the code that it is given, and tells about its devices" {
     try std.testing.expectEqual(1, Said.times);
     // Neither of these asks the user for anything.
     _ = allowed();
-    const found = look(48000) orelse return;
+    const x = try create(std.testing.allocator, 48000);
+    defer x.destroy(std.testing.allocator);
+    const found = look(x) orelse return;
     try std.testing.expect(found.count > 0 and found.rate >= 1000);
     var buf: [128]u8 = undefined;
     try std.testing.expect(nameOf(found.device, &buf).len > 0);

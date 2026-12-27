@@ -237,9 +237,14 @@ pub const Plan = struct {
             const t = x.track.state.track;
             for (x.edges, x.late) |*e, late_by| t.feed(&e.from.out[e.output].notes, late_by + @as(u32, @intCast(ctx.frames)));
         }
-        for (p.outputs) |m| for (out[0..ctx.frames], m.out[0].audio.data[0][0..ctx.frames]) |*a, b| {
-            a.* += b;
-        };
+        for (p.outputs) |m| {
+            const sound = m.out[0].audio.data[0][0..ctx.frames];
+            if (m.kind == .outward) {
+                if (ctx.sides) |s| s.add(@intCast(m.get(0)), sound);
+            } else for (out[0..ctx.frames], sound) |*a, b| {
+                a.* += b;
+            }
+        }
     }
     /// Gives an audio track what arrives at its jack, with all voices together.
     fn tap(p: *Plan, x: *const Tap, frames: usize) void {
@@ -607,7 +612,7 @@ pub fn compile(p: *const Patch) !*Plan {
                 for (p.cables.items) |c| if (c.to == items[v].id) try in.append(a, .{ .from = p.find(c.from).?, .output = c.output, .input = c.input, .inside = false, .late = false });
                 try taps.append(a, .{ .tape = items[v], .edges = in.items });
             }
-            if (items[v].kind == .out) try outputs.append(a, items[v]);
+            if (items[v].kind == .out or items[v].kind == .outward) try outputs.append(a, items[v]);
         }
         for (nodes) |*n| n.loop = loop;
         g.* = .{ .nodes = nodes, .loop = loop };
@@ -634,8 +639,10 @@ pub fn lateness(p: *const Patch) u64 {
 /// be too early where several sounds meet. The groups come in order of flow.
 fn hold(a: std.mem.Allocator, plan: *Plan, groups: []const Group) !void {
     var h = Hold{ .a = a };
-    for (groups) |g| {
-        var most: u32 = 0;
+    // What leaves by another output comes last, for it waits for the master.
+    for ([_]bool{ false, true }) |last| for (groups) |g| {
+        if (last != ends(groups, g)) continue;
+        var most: u32 = if (last) plan.late else 0;
         // An audio track plays its clips in time, whatever comes in meanwhile.
         if (g.nodes[0].module.kind != .tape) {
             for (g.nodes) |*n| most = @max(most, h.latest(n.edges));
@@ -650,8 +657,9 @@ fn hold(a: std.mem.Allocator, plan: *Plan, groups: []const Group) !void {
             const block: u32 = if (g.loop and n.module.kind == .plugin) sig.block else 0;
             n.ready = n.late + n.module.late() + block;
             try h.late.put(a, n.module, n.ready);
+            if (n.module.kind == .out) plan.late = @max(plan.late, n.ready);
         }
-    }
+    };
     for (plan.taps) |*t| {
         t.late = h.latest(t.edges);
         try h.wait(t.tape, t.edges, t.late);
@@ -659,8 +667,15 @@ fn hold(a: std.mem.Allocator, plan: *Plan, groups: []const Group) !void {
     for (plan.feeds) |*x| for (x.edges, x.late) |*e, *y| {
         y.* = h.late.get(e.from).?;
     };
-    for (plan.outputs) |m| plan.late = @max(plan.late, h.late.get(m).?);
     plan.lines = h.lines.items;
+}
+/// It goes to the outputs of the device, and nothing in the rack comes after it.
+fn ends(groups: []const Group, g: Group) bool {
+    if (g.loop or g.nodes[0].module.kind != .outward) return false;
+    for (groups) |other| for (other.nodes) |*n| for (n.edges) |*e| {
+        if (e.from == g.nodes[0].module) return false;
+    };
+    return true;
 }
 const Hold = struct {
     a: std.mem.Allocator,

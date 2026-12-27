@@ -1,9 +1,12 @@
-//! Core Audio's default output. It follows the system's choice of device and
-//! converts from the rate the engine was opened at.
+//! What plays the rack: a unit of Core Audio that hands sound to one device, on as many
+//! channels as that has, and converts from the rate of the rack if it has to. Which
+//! device that is gets decided in `interface.zig`.
 const std = @import("std");
 const builtin = @import("builtin");
 const Engine = @import("../rack/engine.zig");
 const Midi = @import("midi.zig");
+const Hardware = @import("hardware.zig");
+const sig = @import("../rack/signal.zig");
 const Pair = @import("../rack/signal.zig").Pair;
 const Audio = @This();
 pub const Unit = *anyopaque;
@@ -68,52 +71,118 @@ pub fn dispose(unit: Unit) void {
     _ = AudioComponentInstanceDispose(unit);
 }
 
-unit: Unit,
+/// Of the rack.
 rate: f64,
 engine: ?*Engine = null,
 midi: ?*Midi = null,
+/// What runs, if anything does, and on which device.
+unit: ?Unit = null,
+device: u32 = 0,
+/// Channels of the device that are used, and the pair that plays the master.
+channels: u32 = 0,
+main: std.atomic.Value(u8) = .init(0),
 /// How long a frame lasts on the computer's clock.
 frame: f64,
 /// Only for tests of the device: everything runs, but nothing is heard.
 silent: bool = false,
 /// One buffer of the device, whole if possible, because what comes in from
 /// outside is late by as much as is asked for at once.
-scratch: [4096]Pair = undefined,
+scratch: [sig.Sides.room]Pair = undefined,
+sides: sig.Sides = .{},
 /// Longest share of its deadline that a callback has used, in thousandths.
 load: std.atomic.Value(u32) = .init(0),
 peak: std.atomic.Value(u32) = .init(0),
+/// Callbacks so far, and how often the device went without.
+calls: std.atomic.Value(u32) = .init(0),
+drops: std.atomic.Value(u32) = .init(0),
 
-pub fn open(alloc: std.mem.Allocator) !*Audio {
-    const unit = try make("def ");
-    errdefer dispose(unit);
-    // The rate on the device's side of the unit.
-    const found = get(f64, unit, 2, 2, 0) orelse 0;
-    const rate = if (found >= 8000 and found <= 384000) found else 48000;
-    try set(unit, 8, 1, 0, &Format{ .rate = rate });
+pub fn create(alloc: std.mem.Allocator, rate: f64) !*Audio {
     const self = try alloc.create(Audio);
-    self.* = .{ .unit = unit, .rate = rate, .frame = Midi.second() / rate };
+    self.* = .{ .rate = rate, .frame = Midi.second() / rate };
     return self;
 }
-pub fn start(self: *Audio, engine: *Engine, midi: ?*Midi) !void {
+/// Another rate for the rack. Nothing may run.
+pub fn pace(self: *Audio, rate: f64) void {
+    std.debug.assert(self.unit == null);
+    self.rate = rate;
+    self.frame = Midi.second() / rate;
+}
+/// Before anything runs.
+pub fn feed(self: *Audio, engine: *Engine, midi: ?*Midi) void {
     self.engine = engine;
     self.midi = midi;
-    try set(self.unit, 23, 1, 0, &Callback{ .run = &render, .context = self });
-    try run(self.unit);
+    engine.sides = &self.sides;
+}
+/// From now on the device plays what the rack does.
+pub fn start(self: *Audio, device: u32, outs: u32) !void {
+    std.debug.assert(self.unit == null and outs > 0);
+    const unit = try make("ahal");
+    errdefer dispose(unit);
+    try set(unit, 2000, 0, 0, &device);
+    const n: u32 = @min(outs, 2 * sig.pairs);
+    try set(unit, 8, 1, 0, &Format{ .rate = self.rate, .packet_bytes = 4 * n, .frame_bytes = 4 * n, .channels = n });
+    // Some devices ask for more at once than a unit expects.
+    set(unit, 14, 0, 0, &@as(u32, sig.Sides.room)) catch {};
+    try set(unit, 23, 1, 0, &Callback{ .run = &render, .context = self });
+    self.channels = n;
+    self.sides.count = (n + 1) / 2;
+    self.device = device;
+    try run(unit);
+    self.unit = unit;
+    Hardware.heed(device, &self.drops);
 }
 /// Returns once the last callback has finished.
-pub fn close(self: *Audio, alloc: std.mem.Allocator) void {
-    dispose(self.unit);
+pub fn stop(self: *Audio) void {
+    const unit = self.unit orelse return;
+    Hardware.leave(self.device, &self.drops);
+    dispose(unit);
+    self.unit = null;
+}
+pub fn destroy(self: *Audio, alloc: std.mem.Allocator) void {
+    self.stop();
+    if (self.engine) |e| e.sides = null;
     alloc.destroy(self);
+}
+/// Puts the master and all other pairs on their channels, one after the other in every
+/// frame. Returns the loudest of it.
+pub fn spread(sides: *const sig.Sides, master: []const Pair, main: usize, channels: usize, to: []f32) f32 {
+    const n = channels;
+    var peak: f32 = 0;
+    @memset(to[0 .. master.len * n], 0);
+    const put = struct {
+        fn f(from: []const Pair, pair: usize, many: usize, out: []f32, most: *f32) void {
+            const c = 2 * pair;
+            if (c >= many) return;
+            for (from, 0..) |x, i| {
+                most.* = @max(most.*, @reduce(.Max, @abs(x)));
+                // The last channel may stand alone, and gets both.
+                if (c + 1 == many) {
+                    out[i * many + c] += (x[0] + x[1]) * 0.5;
+                } else {
+                    out[i * many + c] += x[0];
+                    out[i * many + c + 1] += x[1];
+                }
+            }
+        }
+    }.f;
+    // A device with fewer channels than the one before plays the master first.
+    put(master, if (2 * main < n) main else 0, n, to, &peak);
+    if (sides.used == 0) return peak;
+    for (&sides.data, 0..) |*pair, k| if (sides.used >> @intCast(k) & 1 != 0) put(pair[0..master.len], k, n, to, &peak);
+    for (to[0 .. master.len * n]) |*y| y.* = std.math.clamp(y.*, -1, 1);
+    return peak;
 }
 fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32, list: ?*Buffers) callconv(.c) i32 {
     const self: *Audio = @ptrCast(@alignCast(context));
     const began = clock_gettime_nsec_np(8);
+    _ = self.calls.fetchAdd(1, .monotonic);
     // Decaying echoes reach numbers so small that the processor slows down.
     if (builtin.cpu.arch == .aarch64) asm volatile ("msr fpcr, %[v]"
         :
         : [v] "r" (@as(u64, 1 << 24)),
     );
     const data = (list orelse return 0).data orelse return 0;
+    const wide: usize = self.channels;
     var peak: f32 = 0;
     var done: usize = 0;
     while (done < frames) {
@@ -125,11 +194,9 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
         const offset: u64 = @intFromFloat(@as(f64, @floatFromInt(done)) * self.frame);
         engine.time = .{ .now = now, .heard = heard + offset, .frame = self.frame };
         engine.render(part);
-        for (part, done..) |x, i| {
-            peak = @max(peak, @reduce(.Max, @abs(x)));
-            data[2 * i] = if (self.silent) 0 else x[0];
-            data[2 * i + 1] = if (self.silent) 0 else x[1];
-        }
+        const to = data[done * wide ..][0 .. n * wide];
+        peak = @max(peak, spread(&self.sides, part, self.main.load(.monotonic), wide, to));
+        if (self.silent) @memset(to, 0);
         done += n;
     }
     if (self.midi) |m| if (!self.engine.?.outbox.empty()) m.wake();
@@ -137,4 +204,40 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
     const spent: f64 = @floatFromInt(clock_gettime_nsec_np(8) - began);
     _ = self.load.fetchMax(@intFromFloat(@min(1e6, spent * self.rate / (@as(f64, @floatFromInt(frames)) * 1e6))), .monotonic);
     return 0;
+}
+
+test "every pair gets to its own channels, and the master to the ones that were chosen" {
+    const expect = std.testing.expect;
+    const alloc = std.testing.allocator;
+    const s = try alloc.create(sig.Sides);
+    defer alloc.destroy(s);
+    s.* = .{ .count = 3 };
+    s.begin(4);
+    const master: [4]Pair = @splat(.{ 0.1, 0.2 });
+    var to: [4 * 6]f32 = undefined;
+    // Nothing but the master, on the second pair.
+    try std.testing.expectApproxEqAbs(0.2, spread(s, &master, 1, 6, &to), 0.0001);
+    for (0..4) |i| try std.testing.expectEqualSlices(f32, &.{ 0, 0, 0.1, 0.2, 0, 0 }, to[i * 6 ..][0..6]);
+    // Two sounds come to the third pair, and one to that of the master.
+    s.at = 0;
+    s.add(2, &@as([2]Pair, @splat(.{ 0.25, 0.5 })));
+    s.at = 2;
+    s.add(2, &@as([2]Pair, @splat(.{ 0.25, 0.75 })));
+    s.at = 0;
+    s.add(2, &@as([4]Pair, @splat(.{ 0.25, 0.5 })));
+    s.add(1, &@as([4]Pair, @splat(.{ 0.4, 0.3 })));
+    // There is no such pair.
+    s.add(3, &@as([4]Pair, @splat(.{ 1, 1 })));
+    try expect(s.used == 0b110 and s.of(3) == null);
+    _ = spread(s, &master, 1, 6, &to);
+    for (0..4) |i| for ([_]f32{ 0, 0, 0.5, 0.5, 0.5, 1 }, to[i * 6 ..][0..6]) |want, have| try std.testing.expectApproxEqAbs(want, have, 0.0001);
+    // One loudspeaker plays both sides. The pair of the master is not there any more.
+    _ = spread(s, &master, 1, 1, &to);
+    for (to[0..4]) |x| try std.testing.expectApproxEqAbs(0.15, x, 0.0001);
+    // Three channels: the last one stands alone.
+    _ = spread(s, &master, 0, 3, &to);
+    for (0..4) |i| for ([_]f32{ 0.1, 0.2, 0.35 }, to[i * 3 ..][0..3]) |want, have| try std.testing.expectApproxEqAbs(want, have, 0.0001);
+    // The next buffer begins without them.
+    s.begin(4);
+    try expect(s.used == 0 and s.of(2).?[3][0] == 0);
 }

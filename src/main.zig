@@ -3,6 +3,8 @@ const chrono = @import("clip");
 const Audio = @import("app/audio.zig");
 const Midi = @import("app/midi.zig");
 const Input = @import("app/input.zig");
+const Interface = @import("app/interface.zig");
+const Window = @import("app/window.zig");
 const Session = @import("app/session.zig");
 const Project = @import("app/project.zig");
 const Greeting = @import("app/greeting.zig");
@@ -26,7 +28,7 @@ const usage =
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
     \\Symbiosis scan PLUG-IN             say what is in a CLAP or VST3 bundle
-    \\Symbiosis device [SECONDS]         run the audio output without sound, and name the input
+    \\Symbiosis device [SECONDS]         list the audio interfaces and run one without sound
     \\
 ;
 pub fn main(init: std.process.Init) !void {
@@ -109,23 +111,31 @@ fn isProject(name: []const u8) bool {
 }
 fn window(init: std.process.Init, alloc: std.mem.Allocator, path: ?[]const u8) !void {
     // Without a device the editor still opens, and says what is wrong.
-    var audio: ?*Audio = Audio.open(alloc) catch null;
-    const s = try Greeting.demo(alloc, if (audio) |a| a.rate else 48000);
+    const audio = try Audio.create(alloc, 48000);
+    var interface = Interface{ .audio = audio };
+    var folders = std.heap.ArenaAllocator.init(alloc);
+    defer folders.deinit();
+    interface.remember(init.io, alloc, try Window.beside(folders.allocator(), Window.support ++ "audio.json"));
+    // The song begins at the rate of the device, or the one that it is about to have.
+    if (interface.begins()) |rate| audio.pace(rate);
+    const s = try Greeting.demo(alloc, audio.rate);
     defer s.destroy();
     // Without MIDI everything else still works. It outlives the audio device,
     // whose last notes it has to end.
     const midi: ?*Midi = Midi.open(alloc, &s.engine) catch null;
     defer if (midi) |m| m.close(alloc);
     // Playback reads what comes in until it has stopped.
-    const input: ?*Input = if (audio) |a| try Input.create(alloc, a.rate) else null;
-    defer if (input) |x| x.destroy(alloc);
-    if (input) |x| s.engine.inlet = &x.inlet;
-    defer if (audio) |a| a.close(alloc);
-    if (audio) |a| a.start(&s.engine, midi) catch {
-        a.close(alloc);
-        audio = null;
-    };
-    try @import("app/window.zig").run(init.io, alloc, s, audio, if (audio != null) input else null, midi, path);
+    const input = try Input.create(alloc, audio.rate);
+    defer input.destroy(alloc);
+    s.engine.inlet = &input.inlet;
+    interface.input = input;
+    defer {
+        interface.close();
+        audio.destroy(alloc);
+    }
+    audio.feed(&s.engine, midi);
+    _ = interface.look();
+    try Window.run(init.io, alloc, s, &interface, midi, path);
 }
 fn render(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, words: []const [:0]const u8) !void {
     const project = for (words) |w| {
@@ -233,16 +243,23 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = path, .data = file });
 }
 fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32) !void {
-    const audio = try Audio.open(alloc);
-    defer audio.close(alloc);
+    const audio = try Audio.create(alloc, 48000);
+    defer audio.destroy(alloc);
     audio.silent = true;
+    var interface = Interface{ .audio = audio };
+    defer interface.close();
+    if (interface.begins()) |rate| audio.pace(rate);
     const s = try Session.create(alloc, audio.rate);
-    try audio.start(&s.engine, null);
+    audio.feed(&s.engine, null);
+    _ = interface.look();
+    for (interface.devices[0..interface.count]) |*d| std.debug.print("{s}{s}: {d} in, {d} out, {d} Hz, {d} frames\n", .{ if (interface.now != null and interface.now.?.id == d.id) "* " else "  ", d.name.text(), d.ins, d.outs, d.rate, d.frames });
     s.toggle();
     try init.io.sleep(.fromSeconds(seconds), .awake);
     std.debug.print("{d} Hz, {d} frames in {d} s, peak {d:.3}, longest callback used {d:.1}% of its time\n", .{ audio.rate, s.engine.frames.load(.monotonic), seconds, @as(f64, @floatFromInt(audio.peak.load(.monotonic))) / 1000, @as(f64, @floatFromInt(audio.load.load(.monotonic))) / 10 });
     // Only its name is asked for. It is not opened.
-    const x = Input.look(audio.rate) orelse return std.debug.print("There is no audio input\n", .{});
+    const listens = try Input.create(alloc, audio.rate);
+    defer listens.destroy(alloc);
+    const x = Input.look(listens) orelse return std.debug.print("There is no audio input\n", .{});
     var buf: [128]u8 = undefined;
     std.debug.print("The input would be {s}, {d} Hz, channels: {d}, {s} clock, converters take {d:.1} ms\n", .{ Input.nameOf(x.device, &buf), x.rate, x.count, if (x.same) "the same" else "another", @as(f64, @floatFromInt(x.converters)) / audio.rate * 1000 });
 }
@@ -251,7 +268,10 @@ test {
     _ = Session;
     _ = Greeting;
     _ = Project;
-    _ = @import("app/window.zig");
+    _ = Window;
+    _ = Interface;
+    _ = @import("app/hardware.zig");
+    _ = Audio;
     _ = Midi;
     _ = Input;
     _ = @import("app/sound.zig");

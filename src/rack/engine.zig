@@ -33,6 +33,7 @@ pub const Played = struct {
 /// `late` is only for devices that follow the song since a moment ago.
 pub const Sent = struct { time: u64, message: [3]u8, late: bool = false };
 pub const Clock = Inlet.Clock;
+pub const no_cue = 255;
 /// The part of the timeline that is played round and round, in ticks. Without a
 /// length there is none.
 pub const Loop = packed struct(u64) {
@@ -103,6 +104,11 @@ click: @import("click.zig") = .{},
 /// Where a device writes what comes in from outside, if there is one. It is set
 /// before playback begins.
 inlet: ?*Inlet = null,
+/// The outputs of the device beside the master, if there is one, and which of its pairs
+/// plays the metronome and the browser. Without that pair, the master does. The first is
+/// set before playback begins.
+sides: ?*sig.Sides = null,
+cue: Atomic(u8) = .init(no_cue),
 /// Takes along what is played. See `attach`.
 outlet: Atomic(?*Outlet) = .init(null),
 /// The outbox was full, so what sounds outside is no longer known.
@@ -164,6 +170,12 @@ pub fn publish(e: *Engine, patch: *const Patch) !void {
     e.plans.appendAssumeCapacity(plan);
     e.next.store(plan, .release);
     e.collect();
+}
+/// Main thread, and only while nothing renders: from now on it has another rate. What
+/// still sounded is over.
+pub fn pace(e: *Engine, rate: f64) void {
+    e.rate = rate;
+    e.quiet = 2 * patience;
 }
 /// Main thread: free the plans that playback has left behind.
 pub fn collect(e: *Engine) void {
@@ -230,9 +242,11 @@ pub fn speed(e: *const Engine) f64 {
 pub fn render(e: *Engine, out: []sig.Pair) void {
     const calm = Calm.hold();
     defer calm.drop();
+    if (e.sides) |s| s.begin(out.len);
     e.play(out);
-    e.preview.mix(@floatCast(e.rate), out);
-    e.click.mix(@floatCast(e.rate), out);
+    const ear = if (e.sides) |s| s.of(e.cue.load(.monotonic)) orelse out else out;
+    e.preview.mix(@floatCast(e.rate), ear);
+    e.click.mix(@floatCast(e.rate), ear);
 }
 fn play(e: *Engine, out: []sig.Pair) void {
     // Another song waits until this one is gone, unless that is silent anyway.
@@ -268,10 +282,12 @@ fn play(e: *Engine, out: []sig.Pair) void {
         while (heard < live.len and live[heard].frame < done + ctx.frames) : (heard += 1) live[heard].frame -= @intCast(done);
         ctx.live = live[first..heard];
         ctx.input = if (e.host) |h| h.read(&e.input, done, ctx.frames) else if (e.inlet) |x| x.read(&e.input, ctx.frames) else null;
+        if (e.sides) |s| s.at = done;
+        ctx.sides = e.sides;
         if (e.plan) |p| {
             if (e.host) |h| h.turn(p, done + ctx.frames, ctx.frames, e.rate);
             p.run(&ctx, out[done..]);
-            e.dim(out[done..][0..ctx.frames], leaves);
+            e.dim(out[done..][0..ctx.frames], done, leaves);
             e.share(p, done);
             if (outlet) |o| o.take(p, &ctx, out[done..][0..ctx.frames]);
         }
@@ -282,6 +298,10 @@ fn play(e: *Engine, out: []sig.Pair) void {
     e.line.store(@bitCast(if (e.running) @max(0, e.position - @as(f64, @floatFromInt(e.shift))) else -1), .monotonic);
     if (rests) return;
     for (out) |x| if (@reduce(.Max, @abs(x)) > 0.00001) {
+        e.quiet = 0;
+        return;
+    };
+    if (e.sides) |s| for (&s.data, 0..) |*pair, k| if (s.used >> @intCast(k) & 1 != 0) for (pair[0..s.frames]) |x| if (@reduce(.Max, @abs(x)) > 0.00001) {
         e.quiet = 0;
         return;
     };
@@ -307,11 +327,15 @@ fn change(e: *Engine, done: usize) void {
     e.seen.store(plan.serial, .release);
     e.quiet = 0;
 }
-fn dim(e: *Engine, out: []sig.Pair, leaves: bool) void {
+fn dim(e: *Engine, out: []sig.Pair, done: usize, leaves: bool) void {
     if (!leaves and e.shade == veil) return;
-    for (out) |*x| {
+    for (out, done..) |*x, i| {
         e.shade = if (leaves) e.shade -| 1 else @min(veil, e.shade + 1);
-        x.* *= sig.both(@as(f32, @floatFromInt(e.shade)) / veil);
+        const gain = sig.both(@as(f32, @floatFromInt(e.shade)) / veil);
+        x.* *= gain;
+        if (e.sides) |s| for (&s.data, 0..) |*pair, k| if (s.used >> @intCast(k) & 1 != 0) {
+            pair[i] *= gain;
+        };
     }
 }
 /// Whether a pad was hit or any setting changed since the last buffer.

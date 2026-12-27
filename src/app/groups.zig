@@ -6,6 +6,7 @@
 const std = @import("std");
 const Session = @import("session.zig");
 const Chain = @import("chain.zig");
+const Outlets = @import("outlets.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const bit = Chain.bit;
@@ -172,7 +173,7 @@ fn leave(s: *Session, i: usize, from: usize) !void {
     defer s.engine.alloc.free(all);
     for (all) |c| if (c.from == s.strips.items[from].channel.id and c.output == 0) {
         const to = s.patch.find(c.to).?;
-        if (to != me and Chain.carries(to, c.input)) try join(s, me, to, c.input);
+        if (to != me and Chain.carries(to, c.input)) try join(s, me, try Outlets.like(s, i, to), c.input);
     };
 }
 

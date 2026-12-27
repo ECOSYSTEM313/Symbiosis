@@ -5,7 +5,7 @@ const Screen = @import("screen.zig");
 const Session = @import("session.zig");
 const Audio = @import("audio.zig");
 const Midi = @import("midi.zig");
-const Input = @import("input.zig");
+const Interface = @import("interface.zig");
 const Project = @import("project.zig");
 const Greeting = @import("greeting.zig");
 const Recorder = @import("recorder.zig");
@@ -88,7 +88,7 @@ const network_page = "https://github.com/ECOSYSTEM313/Symbiosis#taking-a-sound-a
 /// under way.
 var activity: ?Obj = null;
 
-pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audio, input: ?*Input, midi: ?*Midi, file: ?[]const u8) !void {
+pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Interface, midi: ?*Midi, file: ?[]const u8) !void {
     io = system;
     gpa = alloc;
     defer for ([_]?[:0]u8{ path, offer }) |x| if (x) |p| alloc.free(p);
@@ -98,14 +98,13 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     defer arena.deinit();
     defer marker.close();
     session = s;
-    audio = device;
+    audio = sockets.audio;
     ui = try alloc.create(Ui);
-    ui.* = .{ .midi = midi, .input = input, .io = system };
+    ui.* = .{ .midi = midi, .input = sockets.input, .interface = sockets, .io = system };
     defer {
         ui.deinit(s);
         alloc.destroy(ui);
     }
-    if (device == null) ui.status = "No audio output. Connect one and open Symbiosis again.";
     const pool = call(Obj, call(Obj, objc_getClass("NSAutoreleasePool"), "alloc", .{}), "init", .{});
     defer call(void, pool, "drain", .{});
     const app = call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{});
@@ -196,9 +195,9 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, device: ?*Audi
     if (pads) |t| call(void, t, "invalidate", .{});
     pads = null;
 }
-const support = "Library/Application Support/Symbiosis/";
+pub const support = "Library/Application Support/Symbiosis/";
 /// The path of something in the user's folder.
-fn beside(a: std.mem.Allocator, name: Text) ![]const u8 {
+pub fn beside(a: std.mem.Allocator, name: Text) ![]const u8 {
     return a.dupe(u8, std.mem.span(call(Text, call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string(name)}), "UTF8String", .{})));
 }
 /// CoreMIDI's thread. A knob on a device should not wait for the next picture.
@@ -765,6 +764,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .versions => revealVersion(),
             .trash => trashVersion(),
             .network => chooseNetwork(),
+            .pace => pace(),
             .sample => |id| hearing(.{ .sampler = id }),
             .sound => |spot| hearing(.{ .cell = spot }),
             .lay => |to| hearing(.{ .lane = to }),
@@ -775,6 +775,18 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     awake -= 1;
     ui.draw(session);
     call(void, view, "setNeedsDisplay:", .{true});
+}
+/// The song is built anew at the rate of the audio interface.
+fn pace() void {
+    if (away()) return;
+    if (ui.exports.job != null or ui.streams.job != null or ui.birds.job != null) {
+        ui.status = "Something is still being worked out from this song. Wait until it is done.";
+        return;
+    }
+    ui.interface.?.pace(session) catch |e| return complain("The song keeps its rate.", e);
+    ui.renew(session);
+    session.history.mark(session) catch {};
+    ui.status = "The song plays at the rate of the interface now. Undo begins anew from here.";
 }
 /// Asks for a sound, and puts it there.
 fn hearing(to: Ui.Target) void {

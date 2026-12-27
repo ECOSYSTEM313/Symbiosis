@@ -3,6 +3,7 @@
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
+const Outlets = @import("../outlets.zig");
 const Bounce = @import("../bounce.zig");
 const Screen = @import("../screen.zig");
 const Track = @import("../../rack/track.zig");
@@ -94,7 +95,13 @@ fn begin(ui: *Ui, s: *Session) !void {
     x.job = j;
     x.known = null;
     s.bouncing = true;
-    ui.status = if (j.live()) soon[@intFromBool(!s.engine.playing.load(.monotonic))] else if (hears(s)) "Nothing comes in from outside during an export. WHAT: Live records that as well." else "";
+    ui.status = if (j.live()) soon[@intFromBool(!s.engine.playing.load(.monotonic))] else if (hears(s)) "Nothing comes in from outside during an export. WHAT: Live records that as well." else if (strays(s)) "Tracks with outputs of their own are not in the master. FILES can give them files of their own." else "";
+}
+/// Some track goes to outputs of the audio interface, and the master lacks it.
+fn strays(s: *const Session) bool {
+    return for (0..s.strips.items.len) |i| {
+        if (Outlets.goal(s, i) == .pair) break true;
+    } else false;
 }
 /// Something in the rack listens to the audio input.
 fn hears(s: *const Session) bool {

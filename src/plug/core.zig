@@ -181,6 +181,8 @@ pub fn destroy(c: *Core) void {
     alloc.free(c.turned_at);
     alloc.destroy(c);
 }
+/// Channels that go in: the sound, and what comes at the side.
+const ways = 4;
 /// A song with one track and the device on it.
 fn stage(alloc: std.mem.Allocator, d: *const Device, rate: f64) !*Session {
     const s = try Session.blank(alloc, rate);
@@ -656,13 +658,13 @@ pub fn run(c: *Core, frames: usize, song: Song, input: []const ?[*]const f32, ou
         g.playing = song.playing;
         g.position = song.beat * 960 + @as(f64, @floatFromInt(done)) * speed;
         g.count = @min(2, input.len);
-        for (0..sig.inputs) |i| {
+        for (0..ways) |i| {
             const x = if (i < input.len) input[i] else null;
             g.input[i] = if (x) |p| p + done else &nothing;
         }
         if (input.len > 2) {
-            if (!c.sided.load(.monotonic)) for (g.input[2..]) |x| for (x[0..n]) |v| if (@abs(v) > 0.00001) c.sided.store(true, .monotonic);
-            if (c.sided.load(.monotonic)) g.count = sig.inputs;
+            if (!c.sided.load(.monotonic)) for (g.input[2..ways]) |x| for (x[0..n]) |v| if (@abs(v) > 0.00001) c.sided.store(true, .monotonic);
+            if (c.sided.load(.monotonic)) g.count = ways;
         }
         var upto: usize = 0;
         while (upto < turns.len and (turns[upto].frame < done + n or done + n == frames)) : (upto += 1) turns[upto].frame -|= @intCast(done);

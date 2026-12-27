@@ -5,6 +5,7 @@
 //! means the master.
 const std = @import("std");
 const Session = @import("session.zig");
+const Outlets = @import("outlets.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
@@ -182,8 +183,11 @@ pub fn release(s: *Session, i: usize) !void {
     defer s.patch.alloc.free(all);
     errdefer restore(s, all);
     for (all) |a| if (feeds(s, a, i)) for (all) |b| if (b.from == me.id and b.output == 0 and b.to != a.from) {
+        const k = for (s.strips.items, 0..) |*x, k| {
+            if (x.channel.id == a.from) break k;
+        } else unreachable;
         // It may lead there already.
-        s.patch.connect(s.patch.find(a.from).?, 0, s.patch.find(b.to).?, b.input) catch |e| if (e != error.AlreadyConnected) return e;
+        s.patch.connect(s.patch.find(a.from).?, 0, try Outlets.like(s, k, s.patch.find(b.to).?), b.input) catch |e| if (e != error.AlreadyConnected) return e;
     };
 }
 /// The sound of a track goes to the head of another one, and nowhere else.

@@ -1,0 +1,334 @@
+//! The audio interface: which one plays and listens, how fast, and which track has which
+//! of its channels. Every row is a track and every column a pair of jacks.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Interface = @import("../interface.zig");
+const Recorder = @import("../recorder.zig");
+const Outlets = @import("../outlets.zig");
+const Module = @import("../../rack/module.zig");
+const Engine = @import("../../rack/engine.zig");
+const Screen = @import("../screen.zig");
+const sig = @import("../../rack/signal.zig");
+const panel = @import("panel.zig");
+const grid = @import("grid.zig");
+const style = @import("style.zig");
+const Area = style.Area;
+const Wires = @This();
+
+const top = 26;
+const left = 404;
+const names_w = 116;
+const cell = 46;
+const line = 22;
+const head = 28;
+
+pub const Press = union(enum) {
+    device: struct { side: Interface.Side, by: i32 },
+    rate: i32,
+    frames: i32,
+    main: i32,
+    cue: i32,
+    /// The song takes on the rate of the device.
+    pace,
+    /// Nothing is missing so far.
+    calm,
+    side: Interface.Side,
+    /// From the mixer to here.
+    show,
+    /// A track goes to a pair, or to where it belongs.
+    out: struct { strip: usize, pair: ?u8 },
+    /// A channel for an audio track, or none any more.
+    in: struct { strip: usize, channel: u8 },
+};
+pub const hint = "Click where a track and a pair of outputs meet, and it goes there instead of the master. IN does the same for what audio tracks record: one channel, or two neighbors as a pair.";
+
+side: Interface.Side = .out,
+/// How far the table is scrolled.
+under: i32 = 0,
+beside: i32 = 0,
+drops: u32 = 0,
+/// What the channels that come in were at last, for the lamps.
+loud: [sig.inputs]f32 = @splat(0),
+said: [200]u8 = undefined,
+
+pub fn inSight(ui: *const Ui) bool {
+    return ui.low and ui.tab == .audio;
+}
+pub fn tick(ui: *Ui, s: *Session) bool {
+    const x = ui.interface orelse return false;
+    const w = &ui.wires;
+    var changed = false;
+    const was = .{ x.misses(.out), x.state };
+    if (x.tick()) {
+        changed = true;
+        if (!std.meta.eql(was, .{ x.misses(.out), x.state })) tell(ui, x);
+    }
+    const drops = x.audio.drops.load(.monotonic);
+    if (drops != w.drops) changed = changed or inSight(ui);
+    w.drops = drops;
+    if (s.engine.inlet) |i| for (&w.loud, &i.levels) |*to, *level| {
+        const now: f32 = @bitCast(level.swap(0, .monotonic));
+        const next = @max(now, to.* * 0.85);
+        if (inSight(ui) and w.side == .in and (next > 0.01) != (to.* > 0.01)) changed = true;
+        to.* = next;
+    };
+    return changed;
+}
+/// What has become of the device that plays.
+fn tell(ui: *Ui, x: *const Interface) void {
+    const buf = &ui.wires.said;
+    ui.status = switch (x.state) {
+        .missing => "There is no audio output. Connect one, or choose one in the AUDIO tab.",
+        .broken => "The audio output does not work. Another program may have it to itself. It is tried again in a moment.",
+        .turning => "",
+        .open => if (x.misses(.out)) std.fmt.bufPrint(buf, "{s} is not there. {s} plays until it is back.", .{ x.wish.name[1].text(), x.now.?.name.text() }) catch "" else "",
+    };
+}
+pub fn press(ui: *Ui, s: *Session, what: Press) void {
+    const w = &ui.wires;
+    switch (what) {
+        .side => |side| {
+            w.side = side;
+            w.under = 0;
+            w.beside = 0;
+        },
+        .show => {
+            ui.low = true;
+            ui.tab = .audio;
+            w.side = .out;
+        },
+        .out => |o| ui.say(Outlets.send(s, o.strip, if (o.pair != null and std.meta.eql(Outlets.goal(s, o.strip), .{ .pair = o.pair.? })) null else o.pair)),
+        .in => |c| {
+            ui.say(Recorder.setSource(s, c.strip, turned(Recorder.source(s, c.strip), c.channel)));
+            if (Recorder.source(s, c.strip) == .input) ui.status = "MONITOR lets you hear it. Auto does so while the track is armed. Without headphones it may howl.";
+        },
+        else => {
+            const x = ui.interface orelse return;
+            switch (what) {
+                .device => |d| {
+                    // A take would end in the middle, or go on with another sound.
+                    if (s.recording()) return ui.say(error.Recording);
+                    x.choose(d.side, d.by);
+                    if (d.side == .out) tell(ui, x);
+                },
+                .rate => |by| if (s.recording()) ui.say(error.Recording) else x.chooseRate(by),
+                .frames => |by| if (s.recording()) ui.say(error.Recording) else x.chooseFrames(by),
+                .main => |by| x.choosePair(false, by),
+                .cue => |by| x.choosePair(true, by),
+                .calm => x.audio.drops.store(0, .monotonic),
+                .pace => if (s.recording()) ui.say(error.Recording) else {
+                    ui.wants = .pace;
+                },
+                else => unreachable,
+            }
+        },
+    }
+}
+/// What a track records after a click on a channel. Two that belong together become a
+/// pair, and a click on one of a pair leaves the other.
+pub fn turned(now: Recorder.Source, channel: u8) Recorder.Source {
+    const mate = channel ^ 1;
+    if (now == .input) {
+        const a, const b = Module.wayOf(now.input);
+        if (a == b and a == channel) return .none;
+        if (a == b and a == mate) return .{ .input = Module.wayFor(@min(channel, mate), @max(channel, mate)) };
+        if (a != b and (channel == a or channel == b)) return .{ .input = Module.wayFor(mate, mate) };
+    }
+    return .{ .input = Module.wayFor(channel, channel) };
+}
+pub fn wheel(ui: *Ui, dx: i32, dy: i32) void {
+    ui.wires.beside += dx;
+    ui.wires.under += dy;
+}
+
+pub fn draw(ui: *Ui, s: *const Session) void {
+    const g = &ui.screen;
+    const d = ui.areas().detail;
+    const a = Area{ .x = d.x, .y = d.y + top, .w = d.w, .h = d.h - top };
+    g.rect(a.x, a.y, a.w, a.h, style.deep);
+    ui.within(.{ .x = a.x, .y = a.y, .w = left - 8, .h = a.h });
+    if (ui.interface) |x| choices(ui, x, a.x + 8, a.y + 4) else g.text(.body, a.x + 16, a.y + 14, style.dim, "No audio interface is open.");
+    ui.whole();
+    g.rect(a.x + left - 6, a.y, 1, a.h, style.edge);
+    table(ui, s, .{ .x = a.x + left, .y = a.y, .w = a.w - left, .h = a.h });
+}
+fn option(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, word: []const u8, ink: u32, comptime make: fn (i32) Press) void {
+    panel.pick(ui, x, y, w, name, word, ink);
+    const half = @divTrunc(w, 2);
+    ui.hit(x, y, half, 42, .{ .wire = make(-1) });
+    ui.hit(x + half, y, w - half, 42, .{ .wire = make(1) });
+}
+fn choices(ui: *Ui, x: *const Interface, x0: i32, y0: i32) void {
+    const g = &ui.screen;
+    const half = @divTrunc(left - 24, 2);
+    var buf: [160]u8 = undefined;
+    const make = struct {
+        fn out(by: i32) Press {
+            return .{ .device = .{ .side = .out, .by = by } };
+        }
+        fn in(by: i32) Press {
+            return .{ .device = .{ .side = .in, .by = by } };
+        }
+        fn rate(by: i32) Press {
+            return .{ .rate = by };
+        }
+        fn frames(by: i32) Press {
+            return .{ .frames = by };
+        }
+        fn main(by: i32) Press {
+            return .{ .main = by };
+        }
+        fn cue(by: i32) Press {
+            return .{ .cue = by };
+        }
+    };
+    const w = &x.wish;
+    // One that is not there is still remembered.
+    option(ui, x0, y0, half, "PLAYS THROUGH", chosen(x, .out, &buf), if (x.misses(.out) or x.state == .broken or x.state == .missing) style.red else style.bright, make.out);
+    option(ui, x0 + half, y0, half, "LISTENS TO", chosen(x, .in, &buf), if (x.misses(.in)) style.red else style.bright, make.in);
+    const now = x.now;
+    const rate: f64 = if (now) |d| d.rate else 0;
+    option(ui, x0, y0 + 42, half, "RATE", if (w.rate == 0) style.print(&buf, "{d} kHz, as it is", .{rate / 1000}) else style.print(&buf, "{d} kHz", .{@as(f64, @floatFromInt(w.rate)) / 1000}), if (w.rate != 0 and now != null and rate != @as(f64, @floatFromInt(w.rate))) style.red else style.bright, make.rate);
+    const frames = if (x.player()) |d| d.frames else 0;
+    option(ui, x0 + half, y0 + 42, half, "BUFFER", if (w.frames == 0) style.print(&buf, "{d} frames, as it is", .{frames}) else style.print(&buf, "{d} frames", .{w.frames}), style.bright, make.frames);
+    const pairs = x.pairs();
+    option(ui, x0, y0 + 84, half, "MASTER ON", Module.pair_names[w.main], if (w.main < pairs) style.bright else style.red, make.main);
+    option(ui, x0 + half, y0 + 84, half, "CLICK AND BROWSER ON", if (w.cue == Engine.no_cue) "The master" else Module.pair_names[w.cue], if (w.cue == Engine.no_cue or w.cue < pairs) style.bright else style.red, make.cue);
+    const y = y0 + 132;
+    const late = if (x.input) |i| i.inlet.delay.load(.monotonic) else 0;
+    const all = if (late > 0) late + x.input.?.inlet.converters.load(.monotonic) else 0;
+    const ways = if (all > 0) style.print(&buf, "{d:.1} ms to the jacks, {d:.1} ms from in to out", .{ x.delay(), @as(f64, @floatFromInt(all)) / x.audio.rate * 1000 }) else style.print(&buf, "{d:.1} ms to the jacks", .{x.delay()});
+    g.text(.small, x0 + 4, y, style.dim, switch (x.state) {
+        .missing => "There is no audio output.",
+        .broken => "The device does not work. It is tried again in a moment.",
+        .turning => "The device takes on another rate.",
+        .open => ways,
+    });
+    if (ui.wires.drops > 0) ui.small(x0 + left - 146, y - 5, 122, 18, style.print(&buf, "{d} DROPOUTS", .{ui.wires.drops}), style.red, false, .{ .wire = .calm });
+    if (now != null and rate != x.audio.rate) {
+        g.text(.small, x0 + 4, y + 22, style.cv, style.print(&buf, "The song plays at {d} kHz and is converted.", .{x.audio.rate / 1000}));
+        ui.small(x0 + left - 146, y + 17, 122, 18, style.print(&buf, "PLAY IT AT {d}", .{rate / 1000}), style.teal, false, .{ .wire = .pace });
+    }
+}
+fn chosen(x: *const Interface, side: Interface.Side, buf: []u8) []const u8 {
+    const k = @backingInt(side);
+    if (x.wish.uid[k].len > 0) return x.wish.name[k].text();
+    const d = (if (side == .out) x.player() else x.listener()) orelse return "Nothing";
+    return std.fmt.bufPrint(buf, "Mac: {s}", .{d.name.text()}) catch "Mac";
+}
+
+/// The rows: every track, or only those that record sounds.
+fn rows(s: *const Session, side: Interface.Side, to: *[Session.max_strips]usize) []usize {
+    var n: usize = 0;
+    for (s.strips.items, 0..) |*x, i| if (side == .out or x.sort() == .audio) {
+        to[n] = i;
+        n += 1;
+    };
+    return to[0..n];
+}
+/// How many pairs the table shows: those of the device, and whatever is in use beyond.
+fn columns(ui: *const Ui, s: *const Session, side: Interface.Side) struct { usize, usize } {
+    const there = if (side == .in) (s.inputs + 1) / 2 else if (ui.interface) |x| x.pairs() else 0;
+    var most: usize = @min(there, sig.pairs);
+    for (0..s.strips.items.len) |i| switch (side) {
+        .out => switch (Outlets.goal(s, i)) {
+            .pair => |p| most = @max(most, @as(usize, p) + 1),
+            else => {},
+        },
+        .in => switch (Recorder.source(s, i)) {
+            .input => |n| most = @max(most, @as(usize, Module.wayOf(n)[0]) / 2 + 1),
+            else => {},
+        },
+    };
+    return .{ @min(there, sig.pairs), most };
+}
+fn table(ui: *Ui, s: *const Session, a: Area) void {
+    const g = &ui.screen;
+    const w = &ui.wires;
+    var room: [Session.max_strips]usize = undefined;
+    const all = rows(s, w.side, &room);
+    const there, const many = columns(ui, s, w.side);
+    // Tracks may also go where they belong. That has a column of its own.
+    const first: i32 = if (w.side == .out) cell + 14 else 0;
+    const body = Area{ .x = a.x + names_w + first, .y = a.y + head, .w = a.w - names_w - first - 6, .h = a.h - head };
+    const long = @as(i32, @intCast(all.len)) * line + 4;
+    const wide = @as(i32, @intCast(many)) * cell;
+    w.under = std.math.clamp(w.under, 0, @max(0, long - body.h));
+    w.beside = std.math.clamp(w.beside, 0, @max(0, wide - body.w));
+    for ([_]Interface.Side{ .out, .in }, [_][]const u8{ "OUT", "IN" }, 0..) |side, name, k| ui.small(a.x + 4 + @as(i32, @intCast(k)) * 48, a.y + 5, 44, 18, name, style.audio, w.side == side, .{ .wire = .{ .side = side } });
+    if (w.side == .out) g.center(.small, a.x + names_w + @divTrunc(first - 6, 2), a.y + 11, style.dim, "INSIDE", 0);
+    var buf: [@import("../../rack/label.zig").room + 8]u8 = undefined;
+    ui.within(.{ .x = body.x, .y = a.y, .w = body.w, .h = a.h });
+    for (0..many) |p| {
+        const x = body.x + @as(i32, @intCast(p)) * cell - w.beside;
+        g.center(.small, x + cell / 2, a.y + 11, if (p < there) style.bright else style.red, Module.pair_names[p], 0);
+        if (w.side == .in) for (0..2) |c| {
+            const loud = w.loud[2 * p + c];
+            g.rect(x + 3 + @as(i32, @intCast(c)) * 21, a.y + 20, 18, 3, if (loud > 0.98) style.red else if (loud > 0.01) style.teal else style.edge);
+        };
+    }
+    ui.whole();
+    if (all.len == 0) return g.text(.body, a.x + 12, body.y + 12, style.dim, "Only audio tracks record. + AUDIO in the grid makes one.");
+    if (w.side == .in and many == 0) g.text(.body, body.x + 8, body.y + 8, style.dim, "The interface that Symbiosis listens to has no inputs.");
+    for (all, 0..) |i, r| {
+        const y = body.y + @as(i32, @intCast(r)) * line - w.under;
+        if (y + line <= body.y or y >= body.y + body.h) continue;
+        const ink = grid.colorAt(s, i);
+        ui.within(.{ .x = a.x, .y = body.y, .w = a.w, .h = body.h });
+        g.rect(a.x + 4, y, names_w - 8, line - 2, if (i == s.open.strip) style.raised else style.panel);
+        g.rect(a.x + 4, y, 3, line - 2, ink);
+        g.text(.small, a.x + 12, y + 5, style.bright, style.fit(s.title(i, &buf), style.small(names_w - 22)));
+        ui.hit(a.x + 4, y, names_w - 8, line - 2, .{ .header = i });
+        const goal = Outlets.goal(s, i);
+        if (w.side == .out) {
+            const on = goal == .inside or goal == .several;
+            ui.small(a.x + names_w, y, first - 6, line - 2, if (Session.Groups.over(s, i) != null) "GROUP" else "MASTER", if (on) ink else style.dim, on, .{ .wire = .{ .out = .{ .strip = i, .pair = null } } });
+        }
+        ui.within(.{ .x = body.x, .y = body.y, .w = body.w, .h = body.h });
+        const from = if (w.side == .in) Recorder.source(s, i) else .none;
+        for (0..many) |p| {
+            const x = body.x + @as(i32, @intCast(p)) * cell - w.beside;
+            if (x + cell <= body.x or x >= body.x + body.w) continue;
+            const good = p < there;
+            if (w.side == .out) {
+                const on = goes(s, i, @intCast(p));
+                square(g, x + 2, y, cell - 4, on, if (good) ink else style.red);
+                ui.hit(x, y, cell, line, .{ .wire = .{ .out = .{ .strip = i, .pair = @intCast(p) } } });
+                continue;
+            }
+            for (0..2) |c| {
+                const n: u8 = @intCast(2 * p + c);
+                const on = from == .input and blk: {
+                    const l, const rr = Module.wayOf(from.input);
+                    break :blk n == l or n == rr;
+                };
+                const at = x + 2 + @as(i32, @intCast(c)) * 21;
+                square(g, at, y, 20, on, if (n < s.inputs) ink else style.red);
+                if (n < s.inputs or on) ui.hit(at, y, 21, line, .{ .wire = .{ .in = .{ .strip = i, .channel = n } } });
+            }
+        }
+        ui.whole();
+    }
+    if (wide > body.w) {
+        const size = @divTrunc(body.w * body.w, wide);
+        g.rect(body.x + @divTrunc((body.w - size) * w.beside, wide - body.w), a.y + a.h - 3, size, 3, style.edge);
+    }
+    if (long > body.h) {
+        const size = @divTrunc(body.h * body.h, long);
+        g.rect(a.x + a.w - 5, body.y + @divTrunc((body.h - size) * w.under, long - body.h), 3, size, style.edge);
+    }
+}
+/// One of the pairs that a track goes to, if there are several.
+fn goes(s: *const Session, i: usize, pair: u8) bool {
+    const from = s.strips.items[i].channel.id;
+    return for (s.patch.cables.items) |c| {
+        if (c.from != from or c.output != 0) continue;
+        const m = s.patch.find(c.to).?;
+        if (m.kind == .outward and m.get(0) == pair) break true;
+    } else false;
+}
+fn square(g: *Screen, x: i32, y: i32, w: i32, on: bool, ink: u32) void {
+    g.rect(x, y, w, line - 2, if (on) ink else style.panel);
+    if (!on) g.rect(x + @divTrunc(w, 2) - 1, y + line / 2 - 2, 3, 3, style.edge);
+}

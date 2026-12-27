@@ -303,10 +303,10 @@ test "what a track records goes round all that it can hear" {
     try equal((@as(usize, 1) << @intCast(n)) - 1 - (1 << Rig.track), seen);
     try equal(0b111, jacks);
     // With one channel, and with three.
-    for ([_]usize{ 0, 1, 3, 9 }, [_]usize{ 0, 0b10, 0b10111, 0b111111 }) |channels, want| {
+    for ([_]usize{ 0, 1, 3, 9 }, [_]usize{ 0, 0b10, 0b10111, 0b10_1111_1111_1111 }) |channels, want| {
         s.inputs = channels;
         jacks = 0;
-        for (0..12) |_| {
+        for (0..24) |_| {
             try Recorder.nextSource(s, Rig.track, 1);
             if (Recorder.source(s, Rig.track) == .input) jacks |= @as(usize, 1) << @intCast(Recorder.source(s, Rig.track).input);
         }

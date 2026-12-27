@@ -8,7 +8,11 @@ const Atomic = std.atomic.Value;
 const Inlet = @This();
 
 pub const channels = sig.inputs;
-pub const Frame = @Vector(channels, f32);
+/// Channels are worked on eight at a time, and only as many as the device has.
+const lanes = 8;
+const Lane = @Vector(lanes, f32);
+pub const Frame = [channels / lanes]Lane;
+const nothing: Frame = @splat(@splat(0));
 /// When a buffer was asked for, when it will be heard, and how long a frame of
 /// it lasts. All times are ticks of the computer's clock.
 pub const Clock = struct { now: u64, heard: u64, frame: f64 };
@@ -34,7 +38,7 @@ var kernel: [reach * fine + 2]f32 = undefined;
 const rise = 256;
 
 // Written by the thread of the device.
-ring: [room]Frame = @splat(@splat(0)),
+ring: [room]Frame = @splat(nothing),
 written: Atomic(u64) = .init(0),
 marks: Ring(Mark, 64) = .{},
 // Read by the main thread.
@@ -45,6 +49,9 @@ delay: Atomic(u32) = .init(0),
 converters: Atomic(u32) = .init(0),
 /// How often something was missing.
 gaps: Atomic(u32) = .init(0),
+
+/// The loudest of each channel since the main thread has asked last, as float bits.
+levels: [channels]Atomic(u32) = @splat(.init(0)),
 
 // Audio thread.
 last: ?Mark = null,
@@ -67,8 +74,10 @@ risen: usize = 0,
 /// How many channels there are, or were at the end.
 heard: usize = 0,
 /// What was heard last fades out if the sound stops in the middle.
-ghost: Frame = @splat(0),
-value: Frame = @splat(0),
+ghost: Frame = nothing,
+value: Frame = nothing,
+/// What `at` has found.
+tween: Frame = nothing,
 
 /// Main thread, before anything is read.
 pub fn prepare() void {
@@ -96,18 +105,30 @@ fn bessel(x: f64) f64 {
 pub fn write(x: *Inlet, d: *const Device, heard: u64, here: u64, data: []const f32, stride: usize) void {
     const first = x.written.load(.monotonic);
     const frames = data.len / stride;
+    for (x.levels[0..@min(channels, d.count, stride)], 0..) |*level, c| {
+        var peak: f32 = @bitCast(level.load(.monotonic));
+        for (0..frames) |i| peak = @max(peak, @abs(data[i * stride + c]));
+        level.store(@bitCast(peak), .monotonic);
+    }
     for (0..frames) |i| {
-        var f: Frame = @splat(0);
-        inline for (0..channels) |c| if (c < d.count and c < stride) {
-            const v = data[i * stride + c];
-            f[c] = if (std.math.isFinite(v)) v else 0;
-        };
-        x.ring[@intCast((first + i) % room)] = f;
+        const f = &x.ring[@intCast((first + i) % room)];
+        for (f[0..groups(d.count)], 0..) |*g, k| {
+            var part: [lanes]f32 = @splat(0);
+            for (&part, k * lanes..) |*y, c| if (c < d.count and c < stride) {
+                const v = data[i * stride + c];
+                y.* = if (std.math.isFinite(v)) v else 0;
+            };
+            g.* = part;
+        }
     }
     x.written.store(first + frames, .release);
     _ = x.marks.push(.{ .device = d.*, .first = first, .heard = heard, .here = here, .frames = @intCast(frames) });
 }
 
+/// How many lanes so many channels need.
+fn groups(count: usize) usize {
+    return (@min(count, channels) + lanes - 1) / lanes;
+}
 fn between(from: u64, to: u64) f64 {
     return @floatFromInt(@as(i64, @bitCast(to -% from)));
 }
@@ -174,9 +195,12 @@ fn stop(x: *Inlet) bool {
 pub fn read(x: *Inlet, out: *[channels][sig.block]f32, frames: usize) ?sig.Input {
     const cut: f32 = @floatCast(@min(1, 1 / x.step));
     const wide = reach * @max(1, x.step) + 1;
-    if (!x.following and x.risen == 0 and @reduce(.Max, @abs(x.ghost)) < 1e-9) {
-        x.ghost = @splat(0);
-        x.value = @splat(0);
+    const some = groups(x.heard);
+    if (!x.following and x.risen == 0 and for (x.ghost[0..some]) |g| {
+        if (@reduce(.Max, @abs(g)) >= 1e-9) break false;
+    } else true) {
+        x.ghost = nothing;
+        x.value = nothing;
         return null;
     }
     for (0..frames) |i| {
@@ -189,34 +213,37 @@ pub fn read(x: *Inlet, out: *[channels][sig.block]f32, frames: usize) ?sig.Input
             x.risen = 0;
             if (over) _ = x.gaps.fetchAdd(1, .monotonic);
         }
-        var y = x.ghost;
-        x.ghost *= @splat(0.98);
-        if (here) {
-            const f = @as(f32, @floatFromInt(@min(rise, x.risen))) / rise;
-            y += x.at(cut) * @as(Frame, @splat(f));
-            x.risen = @min(rise, x.risen + 1);
+        if (here) x.at(cut, some);
+        const f = @as(f32, @floatFromInt(@min(rise, x.risen))) / rise;
+        for (0..some) |g| {
+            const y = x.ghost[g] + if (here) x.tween[g] * @as(Lane, @splat(f)) else @as(Lane, @splat(0));
+            x.ghost[g] *= @splat(0.98);
+            x.value[g] = y;
+            for (out[g * lanes ..][0..lanes], @as([lanes]f32, y)) |*to, v| to[i] = v;
         }
-        x.value = y;
-        for (out, @as([channels]f32, y)) |*to, v| to[i] = v;
+        if (here) x.risen = @min(rise, x.risen + 1);
         x.where += x.step;
     }
     return .{ .count = x.heard, .data = out };
 }
-fn at(x: *const Inlet, cut: f32) Frame {
+/// What is between the frames, for so many lanes.
+fn at(x: *Inlet, cut: f32, some: usize) void {
     const whole = @floor(x.where);
     const n: u64 = @intFromFloat(whole);
     const f: f32 = @floatCast(x.where - whole);
-    if (f == 0 and cut == 1) return x.ring[@intCast(n % room)];
-    var sum: Frame = @splat(0);
+    const sum = x.tween[0..some];
+    if (f == 0 and cut == 1) return @memcpy(sum, x.ring[@intCast(n % room)][0..some]);
+    @memset(sum, @splat(0));
     const side: usize = @intFromFloat(@ceil(reach / cut));
     for (0..side) |k| {
         const d: f32 = @floatFromInt(k);
-        sum += x.ring[@intCast((n - k) % room)] * weight((d + f) * cut);
-        sum += x.ring[@intCast((n + 1 + k) % room)] * weight((d + 1 - f) * cut);
+        const before = weight((d + f) * cut);
+        const after = weight((d + 1 - f) * cut);
+        for (sum, x.ring[@intCast((n - k) % room)][0..some], x.ring[@intCast((n + 1 + k) % room)][0..some]) |*y, a, b| y.* += a * before + b * after;
     }
-    return sum * @as(Frame, @splat(cut));
+    for (sum) |*y| y.* *= @splat(cut);
 }
-fn weight(d: f32) Frame {
+fn weight(d: f32) Lane {
     if (d >= reach) return @splat(0);
     const p = d * fine;
     const i: usize = @intFromFloat(p);
@@ -248,7 +275,7 @@ const Room = struct {
     frozen: f64 = 0,
     begins: f64 = 100,
 
-    fn sound(t: f64) Frame {
+    fn sound(t: f64) [4]f32 {
         return .{ @floatCast(0.5 * @sin(2 * std.math.pi * 997 * t)), @floatCast(0.3 * @sin(2 * std.math.pi * 5003 * t)), 0.25, 0 };
     }
     fn heardIn(r: *const Room, i: u64) f64 {
@@ -263,9 +290,9 @@ const Room = struct {
             const n = r.in_block;
             const here = r.heardIn(r.in_at + n) + r.after + 0.0003 * r.random.random().float(f64);
             if (here > now) break;
-            var data: [2048 * channels]f32 = undefined;
-            for (0..n) |i| data[i * channels ..][0..channels].* = sound(r.heardIn(r.in_at + i));
-            if (here >= r.frozen) r.x.write(&r.in, @intFromFloat(@round(r.heardIn(r.in_at) * second)), @intFromFloat(here * second), data[0 .. n * channels], channels);
+            var data: [2048 * 4]f32 = undefined;
+            for (0..n) |i| data[i * 4 ..][0..4].* = sound(r.heardIn(r.in_at + i));
+            if (here >= r.frozen) r.x.write(&r.in, @intFromFloat(@round(r.heardIn(r.in_at) * second)), @intFromFloat(here * second), data[0 .. n * 4], 4);
             r.in_at += n;
         }
         const live = r.x.begin(.{ .now = @intFromFloat(now * second), .heard = @intFromFloat(@round(heard * second)), .frame = second / r.out_rate }, r.out_block);
@@ -320,7 +347,7 @@ test "what comes in is heard at a fixed distance, whatever the two clocks do" {
             const distance = fl(x.delay.load(.monotonic)) / c.out;
             for (out[0..c.out_block], 0..) |y, i| {
                 const want = Room.sound(heard + fl(i) / c.out - distance);
-                for (0..3) |ch| worst = @max(worst, @abs(@as([channels]f32, want)[ch] - y[ch]));
+                for (0..3) |ch| worst = @max(worst, @abs(want[ch] - y[ch]));
                 try expect(y[3] == 0);
                 level = @max(level, @abs(y[0]));
             }

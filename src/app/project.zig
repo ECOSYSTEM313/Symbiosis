@@ -890,6 +890,14 @@ pub fn fork(alloc: std.mem.Allocator, s: *const Session, rate: f64) !*Session {
     if (s.engine.measured.load(.monotonic) != 0) steady(copy, s.engine.speed());
     return copy;
 }
+/// The same project once more at another rate, which takes its place. They share the
+/// sounds.
+pub fn again(alloc: std.mem.Allocator, s: *const Session, rate: f64) !*Session {
+    const here = Timeline.place(s);
+    const text = try compose(alloc, s, .whole, here);
+    defer alloc.free(text);
+    return parse(alloc, rate, text, .{ .like = s, .here = here, .stays = true });
+}
 /// The same tempo from the beginning to the end.
 pub fn steady(s: *Session, bpm: f64) void {
     s.time.tempos.clearRetainingCapacity();
@@ -902,6 +910,8 @@ pub const Source = struct {
     /// The project that this is a copy of, and where that was when it was written.
     like: ?*const Session = null,
     here: i64 = 0,
+    /// The copy outlives it, and somebody hears that one.
+    stays: bool = false,
     /// The same song at another time. They share the sounds that both have, and
     /// what is new in either has a number that the other does not know.
     near: ?*const Session = null,
@@ -978,7 +988,8 @@ const Shelf = struct {
     /// Whoever gets it lets go of it. `like` is where a copy of a project gets it.
     fn get(x: *Shelf, t: *const File.Take, like: ?*Tape.Sound) !*Tape.Sound {
         const s = if (x.source.like == null) (if (t.part) |p| try x.partAt(t.path, p) else try x.wholeAt(t.path)) else if (like) |z| x.lent.get(z) orelse blk: {
-            const new = try z.lend();
+            const new = if (x.source.stays) z else try z.lend();
+            if (x.source.stays) z.refs += 1;
             errdefer new.release();
             try x.lent.put(x.alloc, z, new);
             break :blk new;
@@ -1150,7 +1161,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     errdefer s.destroy();
     Timeline.setTempo(s, 0, f.tempo);
     s.snap = f.snap;
-    s.patch.offline = source.like != null;
+    s.patch.offline = source.like != null and !source.stays;
     s.bounce.name = .from(f.export_name);
     for (f.@"export") |x| if (std.meta.stringToEnum(Options.Id, x.name)) |id| {
         _ = s.bounce.set(id, x.value);

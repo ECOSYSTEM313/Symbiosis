@@ -16,6 +16,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **Lyrics** with syllables, meter and rhymes as you write, laid on the notes of a melody or given a new one, and in large letters on a stage while the song plays
 - **An Xbox controller** writes and changes the notes of a clip, and goes through its loop bar by bar
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
+- **Audio interfaces** with up to 64 inputs and outputs: each track records from the channel you choose, or plays straight to a pair of outputs
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which takes a sound apart into its voice. Stem Separation for Remixing. 
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
@@ -43,7 +44,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
-| Below | The open **clip** as a pattern, a piano roll, a tracker or a **score**, and what moves with it, the **chords** and the [**lyrics**](#lyrics) of the song, the **devices** of the open track, the **MIDI** devices, the **export**, or the **versions** of the song |
+| Below | The open **clip** as a pattern, a piano roll, a tracker or a **score**, and what moves with it, the **chords** and the [**lyrics**](#lyrics) of the song, the **devices** of the open track, the **MIDI** devices, the [**audio interface**](#audio-interfaces), the **export**, or the **versions** of the song |
 | Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, the map mode, and the way to the grid, the timeline, the rack and the lab. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
@@ -348,7 +349,7 @@ A project remembers where the files are. If one has moved, it looks beside the p
 
 Recordings are 32-bit WAV files in `~/Music/Symbiosis/Recordings`, up to twelve minutes long. They lie on the beat, because everything that comes late is made up for.
 
-**From outside** means the audio input chosen in the Sound settings of your Mac, and its first four channels. macOS asks whether Symbiosis may listen when you choose an input for the first time. That only works in `Symbiosis.app`, not from the command line. **MONITOR** lets you hear the input: never, always, or while the track is armed. Use headphones, or it may howl.
+**From outside** means the audio interface that Symbiosis listens to. Without a choice, that is the input in the Sound settings of your Mac. All of its channels are there, one by one or as pairs, and the [AUDIO tab](#audio-interfaces) shows them side by side. macOS asks whether Symbiosis may listen when you choose an input for the first time. That only works in `Symbiosis.app`, not from the command line. **MONITOR** lets you hear the input: never, always, or while the track is armed. Use headphones, or it may howl.
 
 ### Takes
 
@@ -810,7 +811,8 @@ Each of the three is one file with all devices in it. Your program lists them on
 | Z1 filter | 20 more: both SID chips, ladders after the Junos, Jupiters and Prophets, acid, formant and comb |
 | ADSR, LFO | An envelope. 36 slow shapes, free or in time with the song. A gate on **Reset** starts them again, for each voice on its own |
 | Amp, Mix, Delay | Level, sum and echo |
-| Audio in | What comes in from outside |
+| Audio in | What comes in from outside, four channels at a time. **CHANNELS** says which |
+| Audio out | Sends a sound straight to a pair of outputs of the [audio interface](#audio-interfaces), past the master. **CV 1** and **CV 2** go to the same two outputs, for an interface whose outputs carry steady voltages |
 
 LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobooking/Spectre-Filter), and Chip osc, Arcade FM osc and Z1 filter from [Z1](https://github.com/deastrobooking/Z1).
 
@@ -1105,6 +1107,31 @@ The pads have four pages. A device without a button for the mixer gets there wit
 
 Each surface of your own is a small text file in `Music/Symbiosis/Surfaces` that you can give to somebody. [The study](Docs/CONTROL.md) says how such devices speak, and what could come next.
 
+## Audio interfaces
+
+**AUDIO** in the lower part shows what plays and listens, and which track has which of its channels. Symbiosis remembers it in `~/Library/Application Support/Symbiosis/audio.json`.
+
+![The AUDIO tab: the choices of the interface at the left, and tracks against pairs of outputs at the right](src/app/assets/audio.png)
+
+| Choice | |
+| --- | --- |
+| **PLAYS THROUGH**, **LISTENS TO** | Two devices or the same one. **Mac** follows the Sound settings |
+| **RATE** | As the device is, or any rate that it has from 44.1 to 192 kHz |
+| **BUFFER** | How much sound the device takes at once. Less of it is quicker to answer and leaves the computer less time |
+| **MASTER ON** | The pair of outputs with the master |
+| **CLICK AND BROWSER ON** | Another pair for the metronome and what you listen to in the browser, for headphones that only you wear |
+
+Below that is how long a sound takes to the jacks, and from the input to the output while a track listens. **DROPOUTS** counts how often the device went without sound. Click it to begin at zero.
+
+**OUT** has a row for each track and a column for each pair of outputs. Click where they meet, and the track goes there instead of the master, with its effects, its level and its pan. Click again, or on **MASTER**, and it is back. Groups and returns can do the same. A track in a group goes back to its **GROUP**. The mixer shows the pair beside **READ**, and a click on it leads here.
+
+**IN** has the audio tracks and all the inputs, with a lamp that shows where something comes in while a track listens. Click one input for a track in mono, and its neighbor as well for a pair.
+
+- **A device that you unplug** is not forgotten. The Mac's own output plays until it is back, and red says what is missing. No other microphone is opened in its place.
+- **A song keeps its rate** while it is open. If the device has another one, the song is converted, and **PLAY IT AT** builds it anew at the rate of the device. It stops for that, and undo begins anew.
+- **Two devices have two clocks.** The input is resampled to follow the output, so they do not drift apart. For several devices as one, make an aggregate device in the Audio MIDI Setup of your Mac.
+- **The master does not have** what goes to outputs of its own, and neither does its export. The files of single tracks do.
+
 ## Export
 
 **EXPORT** in the lower part writes the song to sound files. A copy of the project plays for this as fast as the computer can, so you can play on and change things in the meantime. What the clips automate also moves in the files. If you cancel, no files are left behind.
@@ -1167,7 +1194,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
-| `Symbiosis device` | Runs the audio output without sound and says how much time is left. It names the input but does not open it |
+| `Symbiosis device` | Lists the audio interfaces with their channels and rates, runs the output without sound and says how much time is left. It names the input but does not open it |
 
 `zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-words`, `test-watershed`, `test-starling`, `test-protein` and `test-plug` test the other parts.
 
@@ -1234,6 +1261,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. Their cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
 - The song follows a MIDI clock, but neither Ableton Link nor MIDI time code.
+- Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. What leaves by **CV 1** and **CV 2** has no scale for volts, because every interface is different.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](Docs/STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.
 - Starling was measured with made-up pieces for the sampled instruments that come with macOS, where the right notes are known, and not with recordings of people. With instruments that it was not tuned on, the balance of missed and wrong notes (F1, 100 is perfect) was 87 for melodies, 74 for chords and 88 for beats, and 82 for melodies while playing. For chords, one of its settings was chosen with a look at these instruments too. It has trouble with ringing instruments such as a marimba under **MELODY** (take **CHORDS**), with chords that swell slowly, with voices that slide into each note, and with a hat that is hidden under a kick. While playing, every hat is a closed one.

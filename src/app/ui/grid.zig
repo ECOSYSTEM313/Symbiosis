@@ -5,6 +5,7 @@ const std = @import("std");
 const chrono = @import("clip");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
+const Outlets = @import("../outlets.zig");
 const Recorder = @import("../recorder.zig");
 const Label = @import("../../rack/label.zig");
 const Module = @import("../../rack/module.zig");
@@ -423,6 +424,17 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
     }
     // What the clips do with the knobs. The last of six places is always free.
     if (strip.sort().plays()) ui.small(x + 39, @min(y + 93, foot - 20), 34, 18, Map.modes[@backingInt(strip.mode)], if (strip.mode.writes()) style.red else if (strip.mode == .off) style.off else style.dim, strip.mode.writes(), .{ .next_mode = i });
+    // Beside it stands where the track goes, if that is not the usual way.
+    if (n < 5) {
+        const goal = Outlets.goal(s, i);
+        const y0 = @min(y + 93, foot - 20);
+        switch (goal) {
+            .inside => {},
+            .pair => |k| ui.small(x + 3, y0, 34, 18, Module.pair_names[k], style.audio, false, .{ .wire = .show }),
+            .none => ui.small(x + 3, y0, 34, 18, "NONE", style.dim, false, .{ .wire = .show }),
+            .several => ui.small(x + 3, y0, 34, 18, "SOME", style.audio, false, .{ .wire = .show }),
+        }
+    }
     drawFader(ui, s, m, x + 76, y);
     var buf: [8]u8 = undefined;
     const on = m.nearest(2) == 0;

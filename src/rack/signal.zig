@@ -81,7 +81,44 @@ pub const Live = struct {
     move: ?Move = null,
 };
 /// Channels of the audio input. A device may have more, but nobody hears them.
-pub const inputs = 4;
+pub const inputs = 64;
+/// Pairs of channels that can go out.
+pub const pairs = 32;
+/// What goes out beside the master, pair by pair, during one buffer. Several things may
+/// go to the same pair, which adds them up.
+pub const Sides = struct {
+    /// Frames of the longest buffer.
+    pub const room = 4096;
+    /// How many pairs the device has. Whatever goes to others is not heard.
+    count: usize = 0,
+    /// Where the block begins in the buffer, and how long that is.
+    at: usize = 0,
+    frames: usize = 0,
+    /// The pairs that something has gone to, one bit each. The others hold nothing.
+    used: u32 = 0,
+    data: [pairs][room]Pair = undefined,
+
+    pub fn begin(s: *Sides, frames: usize) void {
+        s.used = 0;
+        s.at = 0;
+        s.frames = @min(frames, room);
+    }
+    /// All of a pair in this buffer. Null if the device has no such pair.
+    pub fn of(s: *Sides, pair: usize) ?[]Pair {
+        if (pair >= @min(s.count, pairs)) return null;
+        const to = s.data[pair][0..s.frames];
+        const bit = @as(u32, 1) << @intCast(pair);
+        if (s.used & bit == 0) @memset(to, both(0));
+        s.used |= bit;
+        return to;
+    }
+    /// One block of a sound goes to a pair.
+    pub fn add(s: *Sides, pair: usize, from: []const Pair) void {
+        const to = s.of(pair) orelse return;
+        if (s.at + from.len > to.len) return;
+        for (to[s.at..][0..from.len], from) |*y, x| y.* += x;
+    }
+};
 /// What comes in from outside during one block.
 pub const Input = struct {
     count: usize,
@@ -103,6 +140,8 @@ pub const Context = struct {
     frames: usize,
     live: []const Live = &.{},
     input: ?Input = null,
+    /// Where sound goes that does not go through the master.
+    sides: ?*Sides = null,
     /// So many ticks the timeline is behind the song. At the end of its loop it
     /// starts over, while the song itself goes on, and with it all that keeps time.
     shift: i64 = 0,

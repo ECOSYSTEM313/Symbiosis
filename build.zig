@@ -3,6 +3,7 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    const mac = target.result.os.tag == .macos;
     const module = struct {
         fn f(owner: *std.Build, path: []const u8, t: std.Build.ResolvedTarget, o: std.builtin.OptimizeMode) *std.Build.Module {
             return owner.createModule(.{ .root_source_file = owner.path(path), .target = t, .optimize = o });
@@ -36,8 +37,10 @@ pub fn build(b: *std.Build) void {
     const words = module(b, "src/words/root.zig", target, optimize);
     words.addImport("theory", theory);
     const watershed = module(b, "src/watershed/root.zig", target, optimize);
-    for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
-    watershed.linkSystemLibrary("objc", .{});
+    if (mac) {
+        for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
+        watershed.linkSystemLibrary("objc", .{});
+    }
     const starling = module(b, "src/starling/root.zig", target, optimize);
     const protein = module(b, "src/protein/root.zig", target, optimize);
     const app = module(b, "src/main.zig", target, optimize);
@@ -57,6 +60,10 @@ pub fn build(b: *std.Build) void {
         m.addImport("starling", starling);
         m.addImport("theory", theory);
         m.addImport("words", words);
+        if (!mac) {
+            m.link_libc = true;
+            continue;
+        }
         for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface" }) |name| m.linkFramework(name, .{});
         m.linkSystemLibrary("objc", .{});
     }
