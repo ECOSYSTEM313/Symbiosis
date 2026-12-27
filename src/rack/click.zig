@@ -32,9 +32,15 @@ level: f32 = 0,
 /// Finds the beats in the next frames, which begin at a place on the timeline. Like a
 /// note, a beat comes with the first frame that is not before it.
 pub fn look(c: *Click, place: f64, increment: f64, done: usize, frames: usize, late: usize) void {
-    c.lookIn(&.{}, place, increment, done, frames, late);
+    c.schedule(&.{}, place, increment, done, frames, late, null);
 }
 pub fn lookIn(c: *Click, meters: *const @import("meter.zig"), place: f64, increment: f64, done: usize, frames: usize, late: usize) void {
+    c.schedule(meters, place, increment, done, frames, late, null);
+}
+pub fn lookAt(c: *Click, ctx: *const sig.Context, place: f64, done: usize, late: usize) void {
+    c.schedule(ctx.meters, place, ctx.increment, done, ctx.frames, late, ctx);
+}
+fn schedule(c: *Click, meters: *const @import("meter.zig"), place: f64, increment: f64, done: usize, frames: usize, late: usize, context: ?*const sig.Context) void {
     // Include a pulse between the previous sample and this block's first.
     if (increment <= 0) return;
     var tick: i64 = @as(i64, @intFromFloat(@floor(place - increment * (1 - epsilon)))) + 1;
@@ -42,7 +48,9 @@ pub fn lookIn(c: *Click, meters: *const @import("meter.zig"), place: f64, increm
         const b = meters.at(tick);
         const pulse: i64 = @import("meter.zig").choices[b.meter].pulse();
         const at = @min(b.end, b.start + @divFloor(tick - b.start + pulse - 1, pulse) * pulse);
-        const frame = @max(0, @ceil((@as(f64, @floatFromInt(at)) - place) / increment - epsilon));
+        const ticks = @as(f64, @floatFromInt(at)) - place;
+        const offset = if (context) |ctx| ctx.frameOf(ctx.position + ticks) else ticks / increment;
+        const frame = @max(0, @ceil(offset - epsilon));
         if (frame >= @as(f64, @floatFromInt(frames))) return;
         c.due[c.waiting] = .{ .at = c.now + done + @as(u64, @intFromFloat(frame)) + late, .first = at == b.start or at == b.end };
         c.waiting += 1;

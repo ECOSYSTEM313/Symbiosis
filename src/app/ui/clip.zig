@@ -585,6 +585,15 @@ pub const Stretch = struct {
     /// than at this one have gone by then, and so many the whole clip has.
     ahead: f64 = 0,
     whole: ?f64 = null,
+    ramp: ?struct { course: @import("../../rack/tempo.zig").Course, origin: f64, rate: f64 } = null,
+
+    fn offset(part: Stretch, tick: f64, pace: f64) f64 {
+        if (part.ramp) |r| {
+            const begin = r.origin + @as(f64, @floatFromInt(part.from));
+            return part.ahead + r.course.seconds(begin, r.origin + tick) * r.rate;
+        }
+        return tick * pace + part.ahead;
+    }
 };
 /// What a take plays there.
 pub fn wave(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area, part: Stretch, color: u32) void {
@@ -614,7 +623,10 @@ pub fn lay(g: *Screen, s: *const Session, c: *const Tape.Clip, x: *const Tape.Co
         piece.from = one - place;
         piece.to = two - place;
         piece.whole = whole;
-        piece.ahead = course.seconds(start, @floatFromInt(one)) * rate - @as(f64, @floatFromInt(one - place)) * c.pace(x, tempo);
+        piece.ahead = course.seconds(start, @floatFromInt(one)) * rate;
+        if (n < course.steps.len and course.steps[n].ramp) {
+            piece.ramp = .{ .course = course, .origin = start, .rate = rate };
+        } else piece.ahead -= @as(f64, @floatFromInt(one - place)) * c.pace(x, tempo);
         paint(g, c, x, r, k, tempo, piece, color);
         one = two;
     }
@@ -638,8 +650,8 @@ pub fn paint(g: *Screen, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area,
     const stop = if (part.to) |t| @min(r.w * 2, k.x(@floatFromInt(t)) - r.x * 2) else r.w * 2;
     while (i < stop) : (i += 1) {
         const left = (@as(f64, @floatFromInt(r.x * 2 + i)) - k.left) / k.per;
-        const a = Tape.Pins.frameOf(list, start + way * (left * pace + part.ahead));
-        const b = Tape.Pins.frameOf(list, start + way * ((left + 1 / k.per) * pace + part.ahead));
+        const a = Tape.Pins.frameOf(list, start + way * part.offset(left, pace));
+        const b = Tape.Pins.frameOf(list, start + way * part.offset(left + 1 / k.per, pace));
         const from: i64 = @intFromFloat(@floor(@min(a, b)));
         const to: i64 = @intFromFloat(@floor(@max(a, b)));
         if (from >= length or to < 0) continue;

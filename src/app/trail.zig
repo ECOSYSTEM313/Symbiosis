@@ -7,6 +7,7 @@ const std = @import("std");
 const Session = @import("session.zig");
 const Timeline = @import("timeline.zig");
 const Recorder = @import("recorder.zig");
+const Tempo = @import("../rack/tempo.zig");
 const Scribe = @import("scribe.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
@@ -339,8 +340,11 @@ const Stretch = struct {
     last: f64,
     from: f64,
     to: f64,
+    course: ?Tempo.Course = null,
+
     fn at(x: *const Stretch, place: f64) f64 {
-        return x.first + (place - x.from) / (x.to - x.from) * (x.last - x.first);
+        const ratio = if (x.course) |c| c.seconds(x.from, place) / c.seconds(x.from, x.to) else (place - x.from) / (x.to - x.from);
+        return x.first + ratio * (x.last - x.first);
     }
 };
 /// Ticks. Places that are closer than that are the same.
@@ -356,6 +360,8 @@ pub fn lay(s: *Session, k: *const Recorder.Reel, frames: usize) !void {
     } else return;
     const live = &k.sound.live;
     const marks = live.rounds.load(.acquire);
+    const course = s.engine.course();
+    const local = s.engine.measured.load(.monotonic) == 0;
     var all: [live.marks.len]Stretch = undefined;
     var n: usize = 0;
     for (0..marks) |j| {
@@ -364,8 +370,15 @@ pub fn lay(s: *Session, k: *const Recorder.Reel, frames: usize) !void {
         if (last <= first) break;
         var x = Stretch{ .first = fl(first), .last = fl(last), .from = @bitCast(live.places[j].load(.monotonic)), .to = @bitCast(live.ends[j].load(.monotonic)) };
         // Nobody has said yet where it ends.
-        if (j + 1 == marks and !live.over.load(.acquire)) x.to = x.from + (x.last - x.first) / k.sound.rate / 60 * s.engine.speed() * 960;
+        if (j + 1 == marks and !live.over.load(.acquire)) {
+            const seconds = (x.last - x.first) / k.sound.rate;
+            x.to = if (local) course.later(x.from, seconds) else x.from + seconds * s.engine.speed() * Tempo.unit;
+        }
         if (x.to - x.from < 1) continue;
+        // The first take can include silence back to the bar or the loop.
+        const start = s.time.meters.at(@intFromFloat(@floor(@max(0, x.from)))).start;
+        const before = if (s.time.loop.on and x.from >= fl(s.time.loop.from)) @min(start, s.time.loop.from) else start;
+        if (local and course.ramps(fl(before), x.to)) x.course = course;
         all[n] = x;
         n += 1;
     }
@@ -443,7 +456,7 @@ fn circle(s: *Session, k: *const Recorder.Reel, sound: *Sound, line: *Line, run:
     const old: ?*const Session.Slot = for (line.items) |*b| {
         if (b.at != l.from or b.long != long or b.from != 0) continue;
         const c = &b.leaf.slot.body.sound;
-        if (!c.loop and c.warp == .beats and !c.reverse and c.steps == steps and c.comp.count + n <= Comp.most) break &b.leaf.slot;
+        if (!c.loop and c.warp == recordedWarp(s, l.from, l.to) and !c.reverse and c.steps == steps and c.comp.count + n <= Comp.most) break &b.leaf.slot;
     } else null;
     if (old == null) sound.refs += 1;
     const c = if (old) |x| try s.twin(x) else try s.soundSlot(.one(.{ .sound = sound, .from = takes[0].from, .tempo = takes[0].tempo }));
@@ -463,9 +476,14 @@ fn circle(s: *Session, k: *const Recorder.Reel, sound: *Sound, line: *Line, run:
     if (comp.count > 1) s.trail.news = true;
     try block(s, line, c, l.from, long, 0, long);
 }
+/// Keep original time for a ramped take. Warping it to one average BPM
+/// would move every beat inside the take on the very first playback.
+fn recordedWarp(s: *const Session, from: i64, to: i64) @FieldType(Tape.Clip, "warp") {
+    return if (s.engine.measured.load(.monotonic) == 0 and s.engine.course().ramps(fl(from), fl(to))) .off else .beats;
+}
 fn block(s: *Session, line: *Line, c: *Session.Slot, at: i64, long: i64, from: i64, whole: i64) !void {
     const x = &c.body.sound;
-    x.warp = .beats;
+    x.warp = recordedWarp(s, at - from, at + long);
     x.loop = false;
     x.steps = @intCast(@divFloor(whole + step - 1, step));
     const leaf = try Leaf.create(s.engine.alloc, c);

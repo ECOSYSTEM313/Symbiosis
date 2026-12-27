@@ -31,7 +31,13 @@ pub const Move = struct {
     pub const bend = 129;
 };
 pub const Signature = struct { at: u32, meter: u3 };
-pub const Speed = struct { at: u32, bpm: f64 };
+pub const Speed = struct {
+    at: u32,
+    bpm: f64,
+    /// The notation for a gradual change belongs at its start. The steps
+    /// between its endpoints are only there to drive playback.
+    mark: enum { normal, faster, slower, hidden } = .normal,
+};
 /// Files come from anywhere, so all of this has a limit.
 pub const most_parts = 64;
 pub const most_notes = 200_000;

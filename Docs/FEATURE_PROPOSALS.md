@@ -106,8 +106,8 @@ Show audio transients and editable beat/bar anchors in the clip waveform. Add
 tempo-map points and ramps so one project can change tempo without flattening
 clips or losing their source timing.
 
-**MVP:** Manual warp markers, bar/beat alignment, and stepwise tempo points.
-Add transient detection and smooth ramps after the timing model is stable.
+Manual warp markers, bar/beat alignment, stepwise tempo points and
+[linear tempo ramps](../README.md#tempo-ramps) are available.
 
 ### 4. Per-note expression and MPE
 

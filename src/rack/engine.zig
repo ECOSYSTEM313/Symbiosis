@@ -324,11 +324,14 @@ fn play(e: *Engine, out: []sig.Pair) void {
         e.transport.block(e, &ctx, done, playing);
         ctx.performance = e.performance;
         e.performance += ctx.increment * @as(f64, @floatFromInt(ctx.frames));
-        if (ctx.playing) e.past.note(ctx.jump, ctx.position, ctx.increment, ctx.tempo);
+        if (ctx.playing) {
+            const initial = if (ctx.slope == 0) ctx.increment else ctx.tempo * Tempo.unit / ctx.rate;
+            e.past.record(ctx.jump, ctx.position, initial, ctx.span());
+        }
         defer e.past.pass(ctx.frames);
         // Before the song begins, somebody may want to hear some beats of it.
         const counted = e.transport.ahead();
-        if (counted != null or ctx.playing and e.click.on.load(.monotonic)) e.click.lookIn(ctx.meters, counted orelse ctx.place(), ctx.increment, done, ctx.frames, e.behind());
+        if (counted != null or ctx.playing and e.click.on.load(.monotonic)) e.click.lookAt(&ctx, counted orelse ctx.place(), done, e.behind());
         if (rests) {
             if (history) |p| p.push(&ctx, out[done..][0..ctx.frames]);
             continue;

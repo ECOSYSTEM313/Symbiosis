@@ -143,3 +143,64 @@ test "what is heard late follows a tempo that changes just as late" {
         }
     }
 }
+
+const bends = [_]Tempo.Step{
+    .{ .at = 2400, .bpm = 220, .ramp = true },
+    .{ .at = 3840, .bpm = 79.35, .ramp = true },
+    .{ .at = 4409, .bpm = 170 },
+    .{ .at = 4410, .bpm = 45, .ramp = true },
+    .{ .at = 5120, .bpm = 210, .ramp = true },
+    .{ .at = 7300, .bpm = 105.7, .ramp = true },
+};
+const ramped = Tempo.Course{ .base = 120, .steps = &bends };
+
+test "tempo ramps schedule every MIDI note on the correct frame through seeks and buffer changes" {
+    const notes = try ladder();
+    defer Notes.drop(notes);
+    for ([_]usize{ 512, 17, 1 }) |size| for ([_]i64{ 0, 1423, 3869 }) |from| {
+        if (size == 1 and from > 0) continue;
+        var r: Rig = undefined;
+        try r.init(120);
+        defer r.deinit();
+        try r.engine.chart(&bends);
+        try r.line(Notes, &.{.{ notes, 0, 3 * bar, 0, 1 }});
+        r.follow();
+        r.engine.start.store(from, .release);
+        const start: f64 = @floatFromInt(from);
+        const duration = ramped.seconds(start, 8000);
+        const frames: usize = @intFromFloat(@ceil(48000 * duration));
+        try r.go(frames, size);
+        var n = @divFloor(from + 119, 120);
+        for (r.heard.items) |x| if (x.on) {
+            const tick: f64 = @floatFromInt(n * 120);
+            try equal(n + 20, @as(i64, x.pitch));
+            try equal(@as(i64, @intFromFloat(@ceil(48000 * ramped.seconds(start, tick) - 1e-6))), x.frame);
+            n += 1;
+        };
+        try equal(67, n);
+        try near(ramped.later(start, @as(f64, @floatFromInt(frames)) / 48000), r.engine.place().?, 0.00001);
+        const past = &r.engine.past;
+        try expect(past.count < 20);
+        for ([_]f64{ 1, 29999, 56000 }) |late| {
+            if (late >= @as(f64, @floatFromInt(frames))) continue;
+            const spot = past.ago(late);
+            const tick = ramped.later(start, (@as(f64, @floatFromInt(frames)) - late) / 48000);
+            try near(tick, spot.position, 0.00001);
+            try near(ramped.at(tick), spot.tempo, 0.00001);
+        }
+    };
+}
+test "a loop between two points of a tempo ramp retains fractional frames on every wrap" {
+    var r: Rig = undefined;
+    try r.init(120);
+    defer r.deinit();
+    try r.engine.chart(&bends);
+    r.engine.start.store(800, .release);
+    r.loop(800, 1417);
+    const seconds = ramped.seconds(800, 1417);
+    const total: usize = @intFromFloat(@ceil((27 * seconds + ramped.seconds(800, 1017)) * 48000));
+    try r.go(total, 307);
+    const target = ramped.later(800, @as(f64, @floatFromInt(total)) / 48000 - 27 * seconds);
+    try near(target, r.engine.place().?, 1e-5);
+    try near(target + 27 * 617, r.engine.where().?, 1e-5);
+}

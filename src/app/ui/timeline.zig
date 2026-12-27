@@ -82,6 +82,8 @@ pub const Press = union(enum) {
     /// like the tempos of the timeline.
     paces,
     pace: usize,
+    /// The segment leading into this tempo point.
+    ramp: usize,
 
     /// The buttons.
     looping,
@@ -648,6 +650,22 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             ui.drag = .none;
             ui.typeTempo(s, n);
         },
+        .ramp => |n| {
+            if (n == 0 or n > s.time.tempos.items.len) {
+                ui.status = "Select a tempo point after the start of the song. Shift+P changes how the song reaches that tempo.";
+                return;
+            }
+            attend(ui);
+            t.paced = n;
+            const ramp = !s.time.tempos.items[n - 1].ramp;
+            Timeline.setRamp(s, n, ramp);
+            ui.status = if (s.engine.link.on() or s.engine.follow.load(.monotonic))
+                "Tempo map updated. Leave Link or turn off EXT to hear the song’s tempo changes."
+            else if (ramp)
+                "The tempo changes gradually from the previous point. Shift+P switches back to a step."
+            else
+                "The tempo changes at this point. Shift+P ramps from the previous tempo.";
+        },
         .meter, .clear_meter => {
             const map = &s.time.meters;
             const b = map.at(Timeline.place(s));
@@ -727,7 +745,7 @@ fn addPace(ui: *Ui, s: *Session, tick: i64) void {
 }
 /// It is the same as before until somebody turns it.
 fn pace(ui: *Ui, s: *Session, tick: i64) ?usize {
-    ui.timeline.paced = Timeline.addTempo(s, tick, Timeline.tempoOf(s, Timeline.tempoAt(s, tick))) catch |e| {
+    ui.timeline.paced = Timeline.addTempo(s, tick, Timeline.bpmAt(s, tick)) catch |e| {
         ui.say(e);
         return null;
     };
@@ -1188,7 +1206,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
         'f', 'F' => press(ui, s, .follow, 0, 0, false),
         'k', 'K' => press(ui, s, .add_mark, 0, 0, false),
         'y', 'Y' => press(ui, s, if (mods.shift) .clear_meter else .meter, 0, 0, false),
-        'p', 'P' => press(ui, s, .add_tempo, 0, 0, false),
+        'p', 'P' => press(ui, s, if (mods.shift) .{ .ramp = t.paced orelse 0 } else .add_tempo, 0, 0, false),
         ',' => walk(ui, s, -1),
         '.' => walk(ui, s, 1),
         'b', 'B' => s.backAll(),
@@ -1377,9 +1395,12 @@ pub fn records(s: *const Session, buf: *[160]u8) []const u8 {
 }
 /// What the foot of the window says.
 pub fn hint(ui: *const Ui, s: *const Session) []const u8 {
+    if (ui.timeline.paced) |n| {
+        if (n == 0) return "Drag the starting tempo up or down. Double-click later in this lane to add a tempo point, then click STEP to ramp to it.";
+        return "Shift+P switches between a step and a ramp into this point. Drag to move or adjust, Shift for tenths. Double-click to type. Delete removes it.";
+    }
     if (Timeline.empty(s)) return "Drag clips and sounds here. TIMELINE also opens while you hold a clip of the grid. Or press WRITE, launch clips in the grid, and they come here as you play them.";
     for (0..s.strips.items.len) |i| if (away(s, i)) return "The grid has the grey tracks. BACK gives them back to the timeline, and so does ← at the head of each.";
-    if (ui.timeline.paced != null) return "Drag a tempo up or down, with Shift by tenths, or along the bars. A double click types a number, and Delete takes it away.";
     if (ui.timeline.range.long() > 0) return "This part can be moved, copied, deleted or looped. The arrows move it, with Shift by bars. Z looks closer, and X goes back.";
     return "Drag a clip by its title, with Option a copy of it, or pull at its ends. Below the titles, draw across time to mark a part. A double click makes a new clip.";
 }

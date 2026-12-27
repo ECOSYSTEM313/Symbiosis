@@ -535,12 +535,13 @@ pub const Plan = struct {
         if (n.late == 0) return n.module.process(in, ctx, from, to);
         // Whatever keeps time with the song has to do so with what it hears.
         var own = ctx.*;
-        own.position = ctx.at(-fl(n.late));
-        if (ctx.playing) if (ctx.past) |x| {
-            const was = x.ago(fl(n.late));
+        if (ctx.playing and ctx.past != null) {
+            const was = ctx.past.?.ago(fl(n.late));
+            own.position = was.position;
             own.increment = was.increment;
             own.tempo = was.tempo;
-        };
+            own.slope = was.slope;
+        } else own.position = ctx.at(-fl(n.late));
         n.module.process(in, &own, from, to);
     }
 };

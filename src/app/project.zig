@@ -29,7 +29,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = 18; // Tracks that are frozen below their own sound.
+pub const version = 19; // Tempo ramps between points on the timeline.
+const frozen_version = 18; // Tracks that are frozen below their own sound.
 const packed_version = 17; // Samplers with a sound for every key.
 const decked = 16; // Modular DJ decks.
 const expressive_version = 15; // MPE member zones and per-note expression.
@@ -195,8 +196,26 @@ pub const File = struct {
     /// some places. With `punch`, only what is played inside of the loop is written.
     /// And the metronome: whether it is on, the bars it counts, and its level.
     pub const Road = struct { start: i64 = 0, loop: [2]i64, looping: bool = false, punch: bool = false, marks: []const Mark = &.{}, click: bool = false, count: u8 = 0, click_level: i8 = 0, automation: []const Lane = &.{}, meters: []const Timeline.Meter.Point = &.{}, tempos: []const Turn = &.{} };
-    /// From a tick on the song has another tempo.
-    pub const Turn = struct { at: i64, bpm: f64 };
+    /// A ramp reaches this tempo at this tick, starting at the preceding point.
+    pub const Turn = struct {
+        at: i64,
+        bpm: f64,
+        ramp: bool = false,
+
+        /// Keep step-only tempo maps byte-for-byte compatible with earlier songs.
+        pub fn jsonStringify(t: Turn, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            try w.objectField("at");
+            try w.write(t.at);
+            try w.objectField("bpm");
+            try w.write(t.bpm);
+            if (t.ramp) {
+                try w.objectField("ramp");
+                try w.write(true);
+            }
+            try w.endObject();
+        }
+    };
     pub const Mark = struct { at: i64, name: []const u8 = "" };
     /// The MIDI device that plays a track, or all of them, on one channel or on all.
     pub const From = struct {
@@ -1265,7 +1284,11 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     const marks = try a.alloc(File.Mark, s.time.marks.items.len);
     for (marks, s.time.marks.items) |*x, *m| x.* = .{ .at = m.at, .name = try a.dupe(u8, m.name.text()) };
     const tempos = try a.alloc(File.Turn, s.time.tempos.items.len);
-    for (tempos, s.time.tempos.items, 1..) |*x, *t, n| x.* = .{ .at = t.at, .bpm = Timeline.tempoOf(s, n) };
+    var ramps = false;
+    for (tempos, s.time.tempos.items, 1..) |*x, *t, n| {
+        x.* = .{ .at = t.at, .bpm = Timeline.tempoOf(s, n), .ramp = t.ramp };
+        ramps = ramps or t.ramp;
+    }
     const tempo = Timeline.tempoOf(s, 0);
     var mixes: std.ArrayList(File.Memory) = .empty;
     for (s.mix.scenes, 0..) |scene, slot| for (scene.items) |v| {
@@ -1308,7 +1331,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (frozen) version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (ramps) version else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1881,10 +1904,20 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
         Timeline.publishLanes(s);
         if (t.meters.len > Timeline.Meter.most) return error.NotAProject;
         for (t.meters) |p| s.time.meters.set(p.at, p.meter) catch return error.NotAProject;
+        // Restore each incoming segment literally. Inserting a point by hand
+        // splits a ramp, which would change an out-of-order file on load.
+        const points = &s.time.tempos;
+        try points.ensureTotalCapacity(alloc, @min(t.tempos.len, Tempo.most));
+        for (t.tempos) |x| {
+            if (points.items.len == Tempo.most) break;
+            if (x.at <= 0 or x.at > Timeline.longest) continue;
+            const point = Tempo.Step{ .at = x.at, .bpm = Timeline.tempered(x.bpm), .ramp = x.ramp };
+            const n = if (points.items.len == 0 or points.items[points.items.len - 1].at < x.at) points.items.len else Timeline.tempoAt(s, x.at);
+            if (n > 0 and points.items[n - 1].at == x.at) {
+                points.items[n - 1] = point;
+            } else points.insertAssumeCapacity(n, point);
+        }
         Timeline.tell(s);
-        for (t.tempos) |*x| if (x.at > 0 and x.at <= Timeline.longest and s.time.tempos.items.len < Tempo.most) {
-            _ = try Timeline.addTempo(s, x.at, x.bpm);
-        };
         for (t.marks) |*m| if (m.at >= 0 and m.at <= Timeline.longest and s.time.marks.items.len < Timeline.most_marks) {
             _ = try Timeline.mark(s, m.at, .from(m.name));
         };
@@ -1969,4 +2002,5 @@ pub fn explain(e: anyerror) [:0]const u8 {
 
 test {
     _ = @import("courier_tests.zig");
+    _ = @import("project_tests.zig");
 }

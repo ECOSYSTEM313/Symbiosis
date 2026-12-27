@@ -999,7 +999,12 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
                 var buf: [16]u8 = undefined;
                 ui.typing = .link_tempo;
                 ui.text = .from(tempoName(s.engine.speed(), &buf));
-            } else if (twice) ui.typeTempo(s, n) else ui.turn(.{ .tempo = n }, @floatCast(std.math.clamp((s.engine.speed() - slowest) / (fastest - slowest), 0, 1)), x, y, 180);
+            } else if (twice) ui.typeTempo(s, n) else {
+                // The display moves through a ramp. Start the drag at the
+                // value of the point being edited so it doesn't jump.
+                const bpm = if (s.engine.link.on()) s.engine.speed() else Session.Timeline.tempoOf(s, n);
+                ui.turn(.{ .tempo = n }, @floatCast(std.math.clamp((bpm - slowest) / (fastest - slowest), 0, 1)), x, y, 180);
+            }
         },
         .tap => s.tap(@as(f64, @floatFromInt(Midi.now())) / Midi.second()),
         .follow => ui.follow(s),

@@ -574,6 +574,55 @@ test "the tempo is drawn, typed, moved and taken away in the ruler" {
     try lies(s, 0, &.{ .{ 0, 2 * bar, 0 }, .{ 3 * bar, 2 * bar, 0 } });
     try whole(s);
 }
+test "tempo ramp buttons change only their incoming segment and undo as one gesture" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    _ = try Timeline.addTempo(s, 4 * bar, 180);
+    _ = try Timeline.addTempo(s, 8 * bar, 80);
+    try s.history.mark(s);
+    try t.gone(.{ .timeline = .{ .ramp = 0 } });
+    try t.click(.{ .timeline = .{ .ramp = 1 } });
+    try equal(1, ui.timeline.paced.?);
+    try equal(150, Timeline.bpmAt(s, 2 * bar));
+    try equal(180, Timeline.bpmAt(s, 6 * bar));
+    ui.command(s, .undo);
+    try equal(120, Timeline.bpmAt(s, 2 * bar));
+    ui.command(s, .redo);
+    try equal(150, Timeline.bpmAt(s, 2 * bar));
+    try t.click(.{ .timeline = .{ .ramp = 2 } });
+    try equal(130, Timeline.bpmAt(s, 6 * bar));
+    try t.click(.{ .timeline = .{ .ramp = 1 } });
+    try equal(120, Timeline.bpmAt(s, 2 * bar));
+    try equal(130, Timeline.bpmAt(s, 6 * bar));
+    // Even when the transition label cannot fit, the point still accepts Shift+P.
+    ui.timeline.per = 20.0 / @as(comptime_float, bar);
+    try t.gone(.{ .timeline = .{ .ramp = 2 } });
+    try t.click(.{ .timeline = .{ .pace = 2 } });
+    try expect(ui.key(s, 'P', .{ .shift = true }));
+    try equal(180, Timeline.bpmAt(s, 6 * bar));
+    try equal(2, s.time.tempos.items.len);
+    try whole(s);
+}
+test "adding a tempo point in the ruler splits a ramp at its interpolated BPM" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    _ = try Timeline.addTempo(s, 4 * bar, 180);
+    try t.click(.{ .timeline = .{ .ramp = 1 } });
+    const lane = View.shape(ui).ruler.y + View.flags + View.brace + View.digits + View.paces / 2;
+    clicks(t, .{ point(t, 0, 2 * bar, .title)[0], lane }, 2);
+    try equal(1, ui.typing.tempo);
+    try same("150", ui.text.text());
+    try expect(ui.key(s, '\r', .{}));
+    try equal(2, s.time.tempos.items.len);
+    for (s.time.tempos.items) |p| try expect(p.ramp);
+    try equal(135, Timeline.bpmAt(s, bar));
+    try equal(165, Timeline.bpmAt(s, 3 * bar));
+    try whole(s);
+}
 test "the picture is closer, farther, taller, and follows the song" {
     const t = try init();
     defer t.deinit();

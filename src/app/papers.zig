@@ -9,6 +9,7 @@ const Ui = @import("ui.zig");
 const Session = @import("session.zig");
 const Groups = @import("groups.zig");
 const Track = @import("../rack/track.zig");
+const Tempo = @import("../rack/tempo.zig");
 const Label = @import("../rack/label.zig");
 const Score = @import("ui/score.zig");
 const Sung = @import("sung.zig");
@@ -69,14 +70,74 @@ pub fn collect(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Liste
                 try song.signatures.append(a, .{ .at = @intCast(p.at), .meter = p.meter });
             };
         }
-        try song.speeds.append(a, .{ .at = 0, .bpm = Timeline.tempoOf(s, 0) });
-        for (s.time.tempos.items) |t| try song.speeds.append(a, .{ .at = @intCast(t.at), .bpm = t.bpm });
+        try speedsOf(&song, .{ .base = Timeline.tempoOf(s, 0), .steps = s.time.tempos.items });
         const end = song.end();
         if (end > 0) try chordsOf(&song, s, 0, full(end, Track.bar));
     }
     song.settle();
     if (song.parts.items.len == 0) return error.NothingToWrite;
     return song;
+}
+
+/// Both file formats play discrete tempo events. Keep every point the player
+/// wrote, then share the remaining timeline slots between the ramps. Even a
+/// very long score can come back without losing its last tempo changes.
+fn speedsOf(song: *Song, course: Tempo.Course) !void {
+    const a = song.arena.allocator();
+    var wanted: [Tempo.most]usize = @splat(0);
+    var total: usize = 0;
+    var ramps: usize = 0;
+    var from: i64 = 0;
+    for (course.steps, 0..) |x, i| {
+        defer from = x.at;
+        if (!x.ramp or x.at <= from + 1) continue;
+        const span = course.span(@floatFromInt(from));
+        if (span.slope == 0) continue;
+        // At equal time intervals the timing error falls with the square
+        // of the number of intervals. Aim for a fraction of a millisecond.
+        const duration = span.seconds(@floatFromInt(x.at - from));
+        const change = @abs(@log(Tempo.clean(x.bpm) / span.bpm));
+        wanted[i] = @min(@as(usize, @intCast(x.at - from - 1)), @as(usize, @intFromFloat(@ceil(@sqrt(duration * change * 1000)))));
+        total += wanted[i];
+        ramps += 1;
+    }
+    var room = Tempo.most - course.steps.len;
+    try song.speeds.ensureTotalCapacity(a, 1 + course.steps.len + @min(room, total));
+    song.speeds.appendAssumeCapacity(.{ .at = 0, .bpm = course.base });
+    for (course.steps, 0..) |x, i| {
+        const prev = &song.speeds.items[song.speeds.items.len - 1];
+        const bpm = Tempo.clean(x.bpm);
+        if (x.ramp and prev.bpm != bpm) prev.mark = if (bpm > prev.bpm) .faster else .slower;
+        if (wanted[i] > 0) {
+            // Leave one event for every later ramp whenever possible.
+            const count = if (room < ramps) @as(usize, @intFromBool(room > 0)) else @min(wanted[i], room - ramps + 1, @max(1, room * wanted[i] / total));
+            total -= wanted[i];
+            room -= count;
+            ramps -= 1;
+            if (count > 0) addSamples(song, course.span(@floatFromInt(prev.at)), prev.at, @intCast(x.at), count);
+        }
+        song.speeds.appendAssumeCapacity(.{ .at = @intCast(x.at), .bpm = bpm });
+    }
+}
+
+/// Leave the exact starting tempo on its tick. Each subsequent step covers
+/// the same elapsed time as the corresponding part of the real curve.
+fn addSamples(song: *Song, span: Tempo.Span, start: u32, end: u32, count: usize) void {
+    const length = end - start;
+    const duration = span.seconds(@floatFromInt(length));
+    const last = span.bpm + span.slope * @as(f64, @floatFromInt(length));
+    var at: u32 = 1;
+    var elapsed = 1 / (Tempo.unit * span.bpm);
+    for (1..count + 1) |i| {
+        const time = duration * @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(count));
+        const next = std.math.clamp(@as(u32, @intFromFloat(@round(span.ticks(time)))), at + 1, length - @as(u32, @intCast(count - i)));
+        const remaining = span.seconds(@floatFromInt(next)) - elapsed;
+        const ticks: f64 = @floatFromInt(next - at);
+        const bpm = if (remaining <= 0) last else std.math.clamp(ticks / (Tempo.unit * remaining), @min(span.bpm, last), @max(span.bpm, last));
+        song.speeds.appendAssumeCapacity(.{ .at = start + at, .bpm = bpm, .mark = .hidden });
+        elapsed += ticks / (Tempo.unit * bpm);
+        at = next;
+    }
 }
 /// A clip that goes round from one tick to another. `at` is where it would begin.
 const Piece = struct { clip: *const Clip, at: i64, from: i64, to: i64 };
@@ -560,4 +621,80 @@ test "wheels, pedals and aftertouch go into a MIDI file and come back" {
     for (back.parts.items) |*p| p.moves.clearRetainingCapacity();
     try bring(t.ui, s, &back, .fresh);
     try std.testing.expectEqual(0, s.slot().?.clip.curves.count);
+}
+
+test "tempo ramp export in MIDI and MusicXML tracks song time and prints only the endpoints" {
+    const alloc = std.testing.allocator;
+    const t = try @import("ui/tests.zig").Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.newClip(.{ .strip = 0, .scene = 3 });
+    s.setLength(32);
+    const clip = &s.slot().?.clip;
+    try std.testing.expect(clip.add(.{ .start = 511, .length = 751, .pitch = 65, .lane = 0, .velocity = 100, .sung = .of("here", .line) }));
+    try std.testing.expect(clip.add(.{ .start = 7200, .length = 240, .pitch = 63, .lane = 0, .velocity = 100 }));
+    s.commit();
+    _ = try Timeline.add(s, 0, 0, s.at(.{ .strip = 0, .scene = 3 }).?, null);
+    Timeline.setTempo(s, 0, 60);
+    Timeline.setRamp(s, try Timeline.addTempo(s, 1920, 180), true);
+    Timeline.setRamp(s, try Timeline.addTempo(s, 4800, 90), true);
+    _ = try Timeline.addTempo(s, 5400, 120);
+    const c = s.engine.course();
+    var lyrics = try Sung.gather(alloc, s, &t.ui.work, true);
+    defer lyrics.deinit();
+    try std.testing.expectEqual(1, lyrics.items.len);
+    try std.testing.expectApproxEqAbs(c.seconds(0, 511), lyrics.items[0].from, 1e-10);
+    try std.testing.expectApproxEqAbs(c.seconds(0, 1262), lyrics.items[0].to, 1e-10);
+
+    for ([_]Form{ .midi, .xml }) |form| {
+        var song = try collect(alloc, s, &t.ui.work, true, form);
+        defer song.deinit();
+        const file = if (form == .midi) try theory.midi.write(alloc, &song) else try theory.xml.write(alloc, &song, .{ .long = 7680 });
+        defer alloc.free(file);
+        if (form == .xml) {
+            try std.testing.expectEqual(4, std.mem.count(u8, file, "<metronome>"));
+            try std.testing.expectEqual(1, std.mem.count(u8, file, "<words>accel.</words>"));
+            try std.testing.expectEqual(1, std.mem.count(u8, file, "<words>rit.</words>"));
+        }
+        var back = try read(alloc, file);
+        defer back.deinit();
+        const speeds = back.speeds.items;
+        try std.testing.expect(speeds.len > 4 and speeds.len <= Tempo.most + 1);
+        try std.testing.expectEqual(song.speeds.items.len, speeds.len);
+        var elapsed: f64 = 0;
+        for (speeds, 0..) |point, i| {
+            try std.testing.expectEqual(song.speeds.items[i].at, point.at);
+            const end = if (i + 1 == speeds.len) 7680 else speeds[i + 1].at;
+            try std.testing.expect(end > point.at);
+            const from: f64 = @floatFromInt(point.at);
+            const duration = @as(f64, @floatFromInt(end - point.at)) / (point.bpm * Tempo.unit);
+            try std.testing.expectApproxEqAbs(c.seconds(0, from + @as(f64, @floatFromInt(end - point.at)) / 2), elapsed + duration / 2, 0.00025);
+            elapsed += duration;
+            try std.testing.expectApproxEqAbs(c.seconds(0, @floatFromInt(end)), elapsed, 0.00001);
+        }
+    }
+}
+
+test "tempo ramp export always fits the timeline and keeps the authored changes" {
+    const alloc = std.testing.allocator;
+    var points: [Tempo.most]Tempo.Step = undefined;
+    for (&points, 0..) |*p, i| p.* = .{ .at = @intCast((i + 1) * 64000), .bpm = if (i % 2 == 0) 240 else 40, .ramp = true };
+    for ([_]usize{ 1, 9, 300, Tempo.most - 1, Tempo.most }) |n| {
+        var song = Song.init(alloc);
+        defer song.deinit();
+        try speedsOf(&song, .{ .base = 40, .steps = points[0..n] });
+        try std.testing.expect(song.speeds.items.len <= Tempo.most + 1);
+        if (n > 1) try std.testing.expectEqual(Tempo.most + 1, song.speeds.items.len);
+        var point: usize = 0;
+        var last: u32 = 0;
+        for (song.speeds.items[1..]) |speed| {
+            try std.testing.expect(speed.at > last and speed.bpm >= 40 - 1e-7 and speed.bpm <= 240 + 1e-7);
+            last = speed.at;
+            if (speed.mark == .hidden) continue;
+            try std.testing.expectEqual(points[point].at, speed.at);
+            try std.testing.expectEqual(points[point].bpm, speed.bpm);
+            point += 1;
+        }
+        try std.testing.expectEqual(n, point);
+    }
 }

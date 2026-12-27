@@ -32,6 +32,7 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | Songs among each other | Tracks and devices go from one to another by copying, and out of the browser |
 | Samplers | Loops, sounds across the keyboard and in layers, pressure. Grain takes sounds of your own |
 | Watershed and Starling | Four streams from a sound, and notes from a sound |
+| [Tempo](../README.md#tempo-ramps) | Steps and linear ramps, tempo-aware recording and export, [practice loop](Tempo%20Practice.symbiosis) |
 | DJ decks | Two to six decks, library, key lock, capture |
 | Versions and export | Recovery after a sudden end, stems, roles, live capture |
 
@@ -56,7 +57,6 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | Missing files | Shown where they lie, counted when a song is opened, kept in the song | A way to point the song to where they are now |
 | Failure tests | Lost workers, damaged songs, unplugged devices, random gestures with saving and opening | Faults on purpose in memory, disk and audio device, in every place |
 | Notation | Eight signatures on the timeline | A change of meter within one clip or one MusicXML file, printed pages |
-| Tempo | Steps | Ramps |
 | Watershed | Separation, cancelling, reuse of finished work | Several clips at once, going on after a stop, measured quality with real recordings |
 | Sync | MIDI Clock in and out, Ableton Link tempo and beat with optional Start/Stop | MIDI time code, machine control |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
@@ -76,7 +76,7 @@ Value is for somebody who makes and plays their own music. Effort is a compariso
 | 6 | **Copying tracks and devices between songs** and out of versions. Done since: [Taking tracks and devices into another song](../README.md#taking-tracks-and-devices-into-another-song) | Medium | Done |
 | 7 | **Pressure for Wolf 16, Grain and drum pads**. Done since. The other drum synths still do not listen to it | Medium | Done |
 | 8 | **Loops inside samples** and samples across the keyboard. Done since | Medium | Done |
-| 9 | **Tempo ramps** | Medium | Medium |
+| 9 | [Tempo ramps](../README.md#tempo-ramps) between timeline points, with stepped MIDI and MusicXML export | Medium | Done |
 | 10 | **DAWproject** import and export | Medium | Large |
 | 11 | **Set lists and a stage view** for whole shows | Medium | Medium |
 | 12 | **CV outputs** with calibration, by the rules in [CONTROL.md](CONTROL.md) | Medium for modular systems | Large |

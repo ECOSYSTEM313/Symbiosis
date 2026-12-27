@@ -157,7 +157,7 @@ A clip on the timeline is a copy. What you change in it changes neither the one 
 | Draw in the strip above the numbers | This is the loop. A click switches it on and off |
 | Double-click the strip at the top | This place gets a name, such as "Break". Drag the name to move it, or click it to go there |
 
-- **The tempo** stands in the strip below the numbers. Double-click a place there, and another tempo begins from it. Drag a tempo to the side to move it, up or down to change it, or double-click it for a number such as 98.5. Clips, echoes and everything else in time with the song follow, and so does an export.
+- **The tempo** stands in the strip below the numbers. Double-click a place there, and another tempo begins from it. Drag a tempo to the side to move it, up or down to change it, or double-click it for a number such as 98.5. Use [tempo ramps](#tempo-ramps) for a gradual change. Playback and timeline exports follow the same map.
 - Everything sticks to the lines that **SNAP** chooses, and to the ends of other clips. Hold **Shift** while you drag, and it goes anywhere.
 - Fingers that move apart zoom, and over the heads of the tracks they make the tracks taller. So does the lower edge of a head.
 - A song has up to 10,000 bars.
@@ -195,6 +195,20 @@ Fades belong to each timeline block. They follow whole-block copies, combine wit
 A track plays what lies on the timeline until you launch a clip for it in the grid, or end it there with **■**. Then the grid has the track, and the timeline shows it in grey. **←** at its head gives it back at once, and **← BACK** at the top gives back all of them. So you can try another bass in the grid while the rest of the song goes on.
 
 With **PUNCH**, **WRITE** only writes what you play inside of the loop. Everything else stays as it is.
+
+### Tempo ramps
+
+![Timeline for Tempo Practice, rising from 90 to 126 BPM, holding steady and easing back to 90](src/app/assets/tempo-ramps.png)
+
+Open [Tempo Practice](Docs/Tempo%20Practice.symbiosis), choose **TIMELINE** and press **Space**. Play along with the click. Over twelve bars it speeds up from 90 to 126 BPM, holds for two bars, slows back down and holds for two more. The empty synth track is ready for a keyboard. Recording has a one-bar count-in.
+
+1. Double-click the tempo strip below the bar numbers to add the point where the new tempo should arrive. **P** adds a point at the cursor.
+2. Drag the number up or down to change the BPM, or double-click it to type a value. Drag sideways to move the point.
+3. Click **STEP** just before that number to switch to **RAMP**. The line rises or falls from the previous point, or from bar 1 for the first change. Click **RAMP** to switch back to a jump. When the points are too close to show the button, select the destination BPM and press **Shift+P**.
+
+BPM changes evenly over beats. To start a slowdown halfway through a song, add a point at the current BPM where the slowdown should begin, then ramp to a lower BPM. Adding a point on a ramp splits it at the tempo you hear there. The header shows the current BPM. While [Link](#ableton-link) or **EXT** leads, you can edit the map and hear it when you return to the song’s clock.
+
+A timeline take recorded across a ramp starts with warp off to keep the original performance in time. A song with ramps needs project format 19. Songs with steps alone keep their earlier format. Whole-song MIDI and MusicXML exports approximate ramps with tempo steps, sharing a limit of 512 changes with your own points. Importing those files brings back steps. MusicXML also marks the acceleration or slowdown on the score.
 
 ### Changing meter
 
@@ -1717,7 +1731,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 - The control surfaces follow the papers of their makers and what others have measured. None of them was here, so what a real one does was not yet tried. Displays that are no MIDI devices, such as those of the Pushes, stay dark.
 - One controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
-- The tempo changes in steps and does not glide from one to the next. A sound that is recorded across such a step is not pinned to the beats by itself.
+- Recordings across tempo changes have no automatic warp pins. Add pins if you want to stretch a take after changing the tempo map.
 - Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
 - Mockingbird moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
 - The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.

@@ -549,7 +549,7 @@ pub const Bar = struct { frame: usize, tick: i64 };
 pub fn downbeat(ctx: *const sig.Context) ?Bar {
     if (ctx.leap) return .{ .frame = 0, .tick = @intFromFloat(@floor(ctx.position + epsilon)) };
     const start = fl(ctx.meters.ceil(@intFromFloat(@ceil(ctx.place() - epsilon)))) + fl(ctx.shift);
-    const frame = @max(0, @ceil((start - ctx.position) / ctx.increment - epsilon));
+    const frame = @max(0, @ceil(ctx.frameOf(start) - epsilon));
     return if (frame < fl(ctx.frames)) .{ .frame = @intFromFloat(frame), .tick = @intFromFloat(start) } else null;
 }
 /// The timeline has the track, until a clip of the grid takes over.
@@ -778,13 +778,13 @@ fn run(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: u
         if (t.voices.count > 0) at = @min(at, fl(t.voices.due));
         if (t.handDue()) |h| at = @min(at, h);
         for (t.held[0..t.holding]) |*h| at = @min(at, h.nextPoint(), if (h.left > 0) @min(h.next, fl(h.end)) else fl(h.end));
-        var wait = @ceil((at - ctx.position) / ctx.increment - epsilon);
+        var wait = @ceil(ctx.frameOf(at) - epsilon);
         if (live < ctx.live.len) wait = @min(wait, fl(ctx.live[live].frame));
         if (wait >= fl(to)) return;
         frame = @max(frame, @as(usize, @intFromFloat(@max(0, wait))));
         if (frame >= to) return;
         const f: u16 = @intCast(frame);
-        const now = ctx.position + fl(frame) * ctx.increment + epsilon;
+        const now = ctx.at(fl(frame)) + epsilon;
         if (t.due(t.next) <= now) {
             if (t.replaced) t.voices.cut(0xffff, @intFromFloat(t.due(t.next)));
             t.replaced = false;
@@ -1053,7 +1053,7 @@ fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live
     const lane: u2 = @intCast((if (l.channel == 9 and l.port != sig.computer) &t.tenth else &t.lane).load(.monotonic));
     const frame: u16 = @intCast(l.frame);
     // What the player heard at that moment, not what plays by now.
-    const at = ctx.position + (fl(l.frame) - l.late) * ctx.increment;
+    const at = ctx.at(fl(l.frame) - l.late);
     if (t.memberKey(out, ctx, l, at, heard_here)) return;
     if (l.move) |*m| if (l.port == sig.cable and m.number == midi.bend) {
         t.bent = m.value != 0;
@@ -1173,7 +1173,7 @@ fn follow(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to
 }
 /// The frame of this block that belongs to a tick of the clip, if it has one.
 fn frameOf(t: *const Track, ctx: *const sig.Context, tick: f64, from: usize) ?usize {
-    const frame = @ceil((tick + fl(t.origin) - ctx.position) / ctx.increment - epsilon);
+    const frame = @ceil(ctx.frameOf(tick + fl(t.origin)) - epsilon);
     return if (frame < fl(ctx.frames)) @intFromFloat(@max(fl(from), frame)) else null;
 }
 /// Gives back the wheels that the clip has moved and leaves alone from now on.

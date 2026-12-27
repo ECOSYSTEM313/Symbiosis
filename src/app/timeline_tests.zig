@@ -1343,3 +1343,36 @@ pub fn deed(b: *Band, r: std.Random, scrap: *?*Timeline.Scrap) !void {
         else => Timeline.go(s, tick),
     }
 }
+
+test "tempo ramp editing keeps the same elapsed time for the timeline and its offline export" {
+    var b = try Band.init();
+    defer b.deinit();
+    const s = b.s;
+    _ = try Timeline.addScene(s, 0, 0);
+    _ = try Timeline.addScene(s, 2, bar);
+    Timeline.setRamp(s, try Timeline.addTempo(s, 2 * bar, 60), true);
+    const duration = 8 * @log(@as(f64, 2));
+    try equal(90, Timeline.bpmAt(s, bar));
+    Timeline.begin(s, bar);
+    try equal(90, s.engine.speed());
+    const middle = try Timeline.addTempo(s, bar, Timeline.bpmAt(s, bar));
+    try expect(s.time.tempos.items[0].ramp and s.time.tempos.items[1].ramp);
+    try equal(105, Timeline.bpmAt(s, bar / 2));
+    try equal(75, Timeline.bpmAt(s, 3 * bar / 2));
+    Timeline.dropTempo(s, middle);
+    Timeline.begin(s, 0);
+    const Bounce = @import("bounce.zig");
+    try std.testing.expectApproxEqAbs(duration, Bounce.long(s, &.{.{ .from = 0, .ticks = 2 * bar }}), 1e-9);
+    const copy = try Project.fork(alloc, s, 48000);
+    var other = Band{ .s = copy };
+    defer other.deinit();
+    copy.engine.sending.store(true, .release);
+    try whole(copy);
+    const frames: usize = @intFromFloat(duration * 48000);
+    try b.play(frames);
+    try other.play(frames);
+    try std.testing.expectApproxEqAbs(2 * bar, s.engine.place().?, 0.021);
+    try expect(b.heard.items.len > 10);
+    try std.testing.expectEqualSlices(Heard, b.heard.items, other.heard.items);
+    for (b.sound.items, other.sound.items) |x, y| try equal(x, y);
+}

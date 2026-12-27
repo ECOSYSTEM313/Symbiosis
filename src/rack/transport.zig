@@ -35,8 +35,9 @@ late: bool = false,
 /// The last block has ended where the timeline leaps: at the end of its loop, which
 /// was here, or where somebody wants to go elsewhere.
 due: struct { end: u32 = 0, hop: bool = false } = .{},
-/// Ticks for each frame of the last block, if the song has played.
-was: f64 = 0,
+/// Speed at the far edge of the preceding block. At a tempo point or a
+/// loop boundary part of the last frame belongs to the next segment.
+previous: Tempo.Span = .{ .bpm = 0 },
 
 /// Once for every buffer: listens to the leader. Tells whether the song plays.
 pub fn begin(x: *Transport, e: *Engine) bool {
@@ -80,6 +81,7 @@ fn moment(_: *const Transport, e: *const Engine, frame: usize) f64 {
 /// Says how the song goes on in the next block, which ends early if something
 /// changes in it.
 pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing: bool) void {
+    ctx.slope = 0;
     ctx.meters = e.meters.current();
     ctx.arrangement = if (e.lanes.current().count == 0) null else e.lanes.current();
     if (e.host) |h| return hosted(h, e, ctx, done, playing);
@@ -124,7 +126,8 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing:
     ctx.round = null;
     ctx.writes = e.writing.load(.acquire);
     if (ctx.playing) x.wind(e, ctx);
-    x.was = if (ctx.playing) ctx.increment else 0;
+    x.previous = if (ctx.playing and ctx.course != null) ctx.span() else .{ .bpm = 0 };
+    x.previous.bpm += ctx.slope * ctx.increment * fl(ctx.frames);
     ctx.shift = e.shift;
     e.click.left.store(if (x.count) |c| @intFromFloat(@ceil(c.left)) else 0, .monotonic);
     if (x.sent and (!ctx.playing or ctx.jump)) {
@@ -187,35 +190,46 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
             ctx.leap = true;
         }
     }
+    var next: ?i64 = null;
     if (ctx.course) |c| {
-        x.pace(e, ctx, ctx.position - fl(e.shift));
-        if (edge == null) if (c.before(ctx.position - fl(e.shift))) |at| {
+        const shift = fl(e.shift);
+        if (edge == null) if (c.before(ctx.position - shift)) |at| {
             edge = fl(at + e.shift);
         };
-        // The new tempo has begun a little before this frame.
-        if (edge) |at| if (!ctx.jump and x.was > 0 and x.was != ctx.increment and ctx.position > at and ctx.position - at < x.was) {
-            e.position = at + (ctx.position - at) / x.was * ctx.increment;
-            ctx.position = e.position;
+        // Carry the fraction of a frame across the boundary in seconds.
+        if (edge) |at| if (!ctx.jump and x.previous.bpm > 0 and ctx.position > at) {
+            const over = ctx.position - at;
+            if (over < -x.previous.ticks(-1 / e.rate)) {
+                const elapsed = -x.previous.seconds(-over);
+                e.position = at + c.span(at - shift).ticks(elapsed);
+                ctx.position = e.position;
+            }
         };
+        const span = c.span(ctx.position - shift);
+        ctx.tempo = span.bpm;
+        ctx.slope = span.slope;
+        ctx.increment = span.bpm * Tempo.unit / e.rate;
+        next = c.after(ctx.position - shift);
     }
     const here = ctx.position - fl(e.shift);
     var end = fl(ctx.frames);
-    // Each block has a single tempo.
-    if (ctx.course) |c| if (c.after(here)) |at| {
-        end = @min(end, @ceil((fl(at) - here) / ctx.increment - epsilon));
-    };
+    // Events use the exact frame offset. Keep the linear approximation for
+    // devices that read a single increment within a fraction of a sample.
+    if (ctx.slope != 0) end = @min(end, @max(1, @floor(@sqrt(0.25 * e.rate / (Tempo.unit * @abs(ctx.slope))))));
+    const boundary = Boundary{ .ctx = ctx, .here = here, .next = next };
+    if (next) |at| end = @min(end, boundary.frame(fl(at)));
     // Recording begins and ends with the first frame of a block.
     const punch: Engine.Loop = @bitCast(e.punch.load(.monotonic));
     if (punch.on()) {
         const from = here >= fl(punch.from) - epsilon;
         const over = here >= fl(punch.to) - epsilon;
         ctx.takes = from and !over;
-        if (!over) end = @min(end, @ceil((fl(if (from) punch.to else punch.from) - here) / ctx.increment - epsilon));
+        if (!over) end = @min(end, boundary.frame(fl(if (from) punch.to else punch.from)));
     }
     // Whoever is behind the end already goes on from there.
     if (loop.on() and here < fl(loop.to) - epsilon) {
         if (here >= fl(loop.from) - epsilon) ctx.round = loop.from;
-        const left = @ceil((fl(loop.to) - here) / ctx.increment - epsilon);
+        const left = boundary.frame(fl(loop.to));
         if (left <= end) {
             end = left;
             x.due.end = loop.to;
@@ -223,13 +237,28 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
     }
     // The end of the loop is as good as a bar.
     if (e.hop.load(.acquire) >= 0) {
-        const next = fl(ctx.meters.at(@intFromFloat(@floor(here + epsilon))).end);
-        const left = @ceil((next - here) / ctx.increment - epsilon);
+        const bar = ctx.meters.at(@intFromFloat(@floor(here + epsilon))).end;
+        const left = boundary.frame(fl(bar));
         x.due.hop = left <= end or x.due.end != 0;
         end = @min(end, left);
     }
     ctx.frames = @intFromFloat(@max(1, end));
+    if (ctx.slope != 0) ctx.increment = ctx.span().ticks(fl(ctx.frames) / e.rate) / fl(ctx.frames);
 }
+
+const Boundary = struct {
+    ctx: *const sig.Context,
+    here: f64,
+    next: ?i64,
+
+    fn frame(b: Boundary, tick: f64) f64 {
+        // The current slope is only defined as far as the next point.
+        if (b.next) |n| if (tick > fl(n)) return std.math.inf(f64);
+        const distance = tick - b.here;
+        const frames = if (b.ctx.slope == 0) distance / b.ctx.increment else b.ctx.span().seconds(distance) * b.ctx.rate;
+        return @ceil(frames - epsilon);
+    }
+};
 /// The leader, as long as its clock ticks.
 fn leader(x: *Transport, e: *const Engine) ?*Follower {
     const f = if (x.follower) |*y| y else return null;
@@ -331,7 +360,7 @@ fn tell(x: *Transport, e: *Engine, ctx: *const sig.Context, done: usize) void {
         }
     }
     while (true) {
-        const frame = (fl(x.next * step) - x.beat) / speed;
+        const frame = if (ctx.slope != 0) ctx.frameOf(fl(x.next * step)) else (fl(x.next * step) - x.beat) / speed;
         if (frame >= fl(ctx.frames)) break;
         const at = fl(done) + @max(0, frame);
         // The first tick of the song takes the place of one that comes with it.

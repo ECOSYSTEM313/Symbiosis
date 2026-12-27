@@ -454,8 +454,8 @@ const Work = struct {
         const beat = b.beat(tick);
         return if (beat == 0) x.print("{d}", .{b.number + 1}) else x.print("{d}.{d}", .{ b.number + 1, beat + 1 });
     }
-    fn tempoAt(all: []const File.Turn, at: i64) ?f64 {
-        for (all) |t| if (t.at == at) return t.bpm;
+    fn tempoAt(all: []const File.Turn, at: i64) ?File.Turn {
+        for (all) |t| if (t.at == at) return t;
         return null;
     }
     /// The loop, the marks, cables, controls and the export.
@@ -476,9 +476,22 @@ const Work = struct {
         }
         for (now.tempos) |t| {
             const old = tempoAt(was.tempos, t.at);
-            if (old == null) try x.line(null, "", "From bar {s} on, the tempo is {d}", .{ try x.bar(t.at), t.bpm }) else if (old.? != t.bpm) try x.line(null, "", "From bar {s} on, the tempo is {d}, and not {d}", .{ try x.bar(t.at), t.bpm, old.? });
+            if (old != null and alike(old.?, t)) continue;
+            if (t.ramp) {
+                try x.line(null, "", "Tempo ramps to {d} BPM at bar {s}", .{ t.bpm, try x.bar(t.at) });
+            } else if (old == null) {
+                try x.line(null, "", "From bar {s} on, the tempo is {d}", .{ try x.bar(t.at), t.bpm });
+            } else if (old.?.ramp) {
+                try x.line(null, "", "Tempo steps to {d} BPM at bar {s}", .{ t.bpm, try x.bar(t.at) });
+            } else {
+                try x.line(null, "", "From bar {s} on, the tempo is {d}, and not {d}", .{ try x.bar(t.at), t.bpm, old.?.bpm });
+            }
         }
-        for (was.tempos) |t| if (tempoAt(now.tempos, t.at) == null) try x.line(null, "", "At bar {s}, the tempo does not change any more", .{try x.bar(t.at)});
+        for (was.tempos) |t| if (tempoAt(now.tempos, t.at) == null) {
+            if (t.ramp) {
+                try x.line(null, "", "Removed the tempo ramp to {d} BPM at bar {s}", .{ t.bpm, try x.bar(t.at) });
+            } else try x.line(null, "", "At bar {s}, the tempo does not change any more", .{try x.bar(t.at)});
+        };
         if (!alike(was.tempos, now.tempos)) try x.tail.append(x.a, "tempo changes");
         const chords = [2]usize{ if (x.old.harmony) |h| h.chords.len else 0, if (x.new.harmony) |h| h.chords.len else 0 };
         if (!alike(x.old.harmony, x.new.harmony)) {

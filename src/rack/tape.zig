@@ -745,8 +745,12 @@ fn pursue(t: *Tape, ctx: *const sig.Context) bool {
         // It begins with the bar, or with the loop if that is not long ago, however late
         // somebody comes. Until then it is silent.
         const line = fl(ctx.meters.at(@intFromFloat(@floor(here + epsilon))).start);
-        const start = if (ctx.round) |x| (if ((here - fl(x)) / ctx.increment <= silence * ctx.rate) fl(x) else line) else line;
-        const before: i64 = @intFromFloat(@round((here - start) / ctx.increment));
+        const since_bar = ctx.seconds(line + fl(ctx.shift), ctx.position);
+        const since = if (ctx.round) |x| at_loop: {
+            const since_loop = ctx.seconds(fl(x + ctx.shift), ctx.position);
+            break :at_loop if (since_loop <= silence) since_loop else since_bar;
+        } else since_bar;
+        const before: i64 = @intFromFloat(@round(since * ctx.rate));
         // What it records in the grid is over with that.
         t.close(ctx, 0);
         t.roll(wanted.?, t.now - @max(0, before), false);

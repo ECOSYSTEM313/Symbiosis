@@ -1119,25 +1119,37 @@ pub fn tempoAt(s: *const Session, tick: i64) usize {
 pub fn tempoHere(s: *const Session) usize {
     return tempoAt(s, place(s));
 }
+/// The song's own tempo, including the part of a ramp before this tick.
+pub fn bpmAt(s: *const Session, tick: i64) f64 {
+    return s.engine.course().at(@floatFromInt(tick));
+}
 /// How fast the song goes where a clip begins. In the grid, that is wherever the song is.
 pub fn speedOf(s: *const Session, id: u32) f64 {
     const r = find(s, id) orelse return s.engine.speed();
-    return if (s.engine.measured.load(.monotonic) != 0) s.engine.speed() else tempoOf(s, tempoAt(s, at(s, r).at));
+    return if (s.engine.measured.load(.monotonic) != 0) s.engine.speed() else bpmAt(s, at(s, r).at);
 }
 /// The slowest that it goes as long as this clip lies there.
 pub fn slowestOf(s: *const Session, id: u32) f64 {
     const r = find(s, id) orelse return s.engine.speed();
     var bpm = speedOf(s, id);
-    if (s.engine.measured.load(.monotonic) == 0) for (s.time.tempos.items, 1..) |*x, n| {
-        if (x.at > at(s, r).at and x.at < at(s, r).end()) bpm = @min(bpm, tempoOf(s, n));
-    };
+    if (s.engine.measured.load(.monotonic) != 0) return bpm;
+    const part = at(s, r);
+    for (s.time.tempos.items, 1..) |*x, n| {
+        if (x.at <= part.at) continue;
+        if (x.at < part.end()) {
+            bpm = @min(bpm, tempoOf(s, n));
+        } else {
+            if (x.ramp) bpm = @min(bpm, bpmAt(s, part.end()));
+            break;
+        }
+    }
     return bpm;
 }
 /// In beats per minute.
 pub fn tempoOf(s: *const Session, n: usize) f64 {
     return Tempo.clean(if (n == 0) s.engine.tempo.load(.monotonic) else s.time.tempos.items[n - 1].bpm);
 }
-fn tempered(bpm: f64) f32 {
+pub fn tempered(bpm: f64) f32 {
     return @floatCast(@round(std.math.clamp(bpm, Session.slowest, Session.fastest) * 100) / 100);
 }
 /// The header, Tap and control surfaces act on the current clock. Edits
@@ -1152,9 +1164,18 @@ pub fn setTempo(s: *Session, n: usize, bpm: f64) void {
     s.time.tempos.items[n - 1].bpm = tempered(bpm);
     tell(s);
 }
+/// Point zero sets the initial BPM. Other points own the segment into them.
+pub fn setRamp(s: *Session, n: usize, ramp: bool) void {
+    if (n == 0 or n > s.time.tempos.items.len) return;
+    const point = &s.time.tempos.items[n - 1];
+    if (point.ramp == ramp) return;
+    point.ramp = ramp;
+    tell(s);
+}
 /// Another tempo from this place on. If there is one already, it gets this one. Tells
 /// which it is.
-pub fn addTempo(s: *Session, tick: i64, bpm: f64) !usize {
+pub fn addTempo(s: *Session, where: i64, bpm: f64) !usize {
+    const tick = @min(where, longest);
     const n = tempoAt(s, tick);
     const all = &s.time.tempos;
     if (tick <= 0 or n > 0 and all.items[n - 1].at == tick) {
@@ -1162,7 +1183,9 @@ pub fn addTempo(s: *Session, tick: i64, bpm: f64) !usize {
         return n;
     }
     if (all.items.len == Tempo.most) return error.TooManyTempos;
-    try all.insert(s.engine.alloc, n, .{ .at = @min(tick, longest), .bpm = tempered(bpm) });
+    // Splitting a ramp preserves the shape on both sides of the new point.
+    const ramp = n < all.items.len and all.items[n].ramp;
+    try all.insert(s.engine.alloc, n, .{ .at = tick, .bpm = tempered(bpm), .ramp = ramp });
     tell(s);
     return n + 1;
 }

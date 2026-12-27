@@ -103,7 +103,9 @@ fn at_end(score: *const engraver.Score, from: u32, bar: u32) u32 {
 /// what belongs elsewhere says how far away that is.
 fn above(w: *std.Io.Writer, s: *const Song, score: *const engraver.Score, from: u32, to: u32, here: u32) !void {
     for (s.speeds.items) |x| if (x.at >= from and x.at < to) {
-        try w.print("<direction placement=\"above\"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>{d}</per-minute></metronome></direction-type><offset sound=\"yes\">{d}</offset><sound tempo=\"{d}\"/></direction>\n", .{ x.bpm, @as(i64, x.at) - here, x.bpm });
+        try w.print("<direction placement=\"above\"><direction-type><metronome{s}><beat-unit>quarter</beat-unit><per-minute>{d}</per-minute></metronome></direction-type>", .{ if (x.mark == .hidden) " print-object=\"no\"" else "", x.bpm });
+        if (x.mark == .faster or x.mark == .slower) try w.print("<direction-type><words>{s}</words></direction-type>", .{if (x.mark == .faster) "accel." else "rit."});
+        try w.print("<offset sound=\"yes\">{d}</offset><sound tempo=\"{d}\"/></direction>\n", .{ @as(i64, x.at) - here, x.bpm });
     };
     for (s.chords.items) |x| if (x.at >= from and x.at < to) {
         const n = x.chord.rootName(score.key);

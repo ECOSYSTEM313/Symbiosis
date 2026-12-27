@@ -1037,3 +1037,28 @@ fn jam(seed: u64) !void {
     s.snap = false;
     try equal(before, try Project.essence(alloc, s));
 }
+
+test "audio recorded partway through a tempo ramp keeps its real lead-in and duration" {
+    var r = try desk(mike);
+    defer r.deinit();
+    const s = r.s;
+    Timeline.setRamp(s, try Timeline.addTempo(s, bar, 60), true);
+    Timeline.begin(s, 960);
+    const before: usize = @intFromFloat(@round(48000 * s.engine.course().seconds(0, 960)));
+    try s.record();
+    const recorded = 24000;
+    try r.render(recorded);
+    try end(&r);
+    const line = blocks(s, mike);
+    try equal(1, line.len);
+    try equal(960, line[0].at);
+    try equal(960, line[0].from);
+    const c = &line[0].leaf.slot.body.sound;
+    try expect(c.warp == .off and !c.loop);
+    const take = c.comp.open();
+    try equal(0, take.from);
+    const audio = take.sound.?.frames;
+    try equal(before + recorded, audio.len);
+    for (audio[0..before]) |x| try expect(@reduce(.Max, @abs(x)) == 0);
+    try other.same(r.noise[before + 1000 .. audio.len], audio[before + 1000 ..]);
+}

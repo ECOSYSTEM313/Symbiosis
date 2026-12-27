@@ -56,9 +56,12 @@ pub fn gather(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Lister
         try ticks.append(a, .{ n.start, end });
         try items.append(a, .{ .from = 0, .to = 0, .text = try a.dupe(u8, n.sung.text()), .more = n.sung.after == .more, .last = n.sung.after == .line });
     }
+    // The stage and lyric files can use exact timeline times, even if the
+    // exported MIDI file has to approximate the same ramp with tempo events.
+    const course = s.engine.course();
     for (items.items, ticks.items) |*x, t| {
-        x.from = seconds(&song, t[0]);
-        x.to = seconds(&song, t[1]);
+        x.from = if (whole) course.seconds(0, @floatFromInt(t[0])) else seconds(&song, t[0]);
+        x.to = if (whole) course.seconds(0, @floatFromInt(t[1])) else seconds(&song, t[1]);
     }
     all.items = items.items;
     all.ticks = ticks.items;

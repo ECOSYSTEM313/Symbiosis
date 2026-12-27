@@ -141,8 +141,10 @@ pub const Context = struct {
     link_ticks: ?f64 = null,
     /// Song position of the first frame, in ticks of 1/960 beat.
     position: f64,
-    /// Ticks per frame.
+    /// Average ticks per frame across this block.
     increment: f64,
+    /// Change in BPM per tick on this part of a timeline ramp.
+    slope: f64 = 0,
     frames: usize,
     live: []const Live = &.{},
     input: ?Input = null,
@@ -184,8 +186,20 @@ pub const Context = struct {
     /// Where the song is with a frame of this block, or where it was so many frames
     /// before it.
     pub fn at(c: *const Context, frame: f64) f64 {
-        const p = c.past orelse return c.position + frame * c.increment;
-        return if (frame >= 0 or !c.playing) c.position + frame * c.increment else p.ago(-frame).position;
+        if (frame < 0 and c.playing) if (c.past) |p| return p.ago(-frame).position;
+        if (c.slope != 0 and frame >= 0) return c.position + c.span().ticks(frame / c.rate);
+        return c.position + frame * c.increment;
+    }
+    pub fn span(c: *const Context) Tempo.Span {
+        return .{ .bpm = c.tempo, .slope = c.slope };
+    }
+    /// Exact frame offset for an event within this block. For a later
+    /// event the caller only needs to know that it lies beyond this block.
+    pub fn frameOf(c: *const Context, when: f64) f64 {
+        const distance = when - c.position;
+        const estimate = distance / c.increment;
+        if (c.slope == 0 or estimate <= 0 or estimate >= @as(f64, @floatFromInt(c.frames))) return estimate;
+        return c.span().seconds(distance) * c.rate;
     }
     /// The place on the timeline that belongs to the first frame, in ticks.
     pub fn place(c: *const Context) f64 {

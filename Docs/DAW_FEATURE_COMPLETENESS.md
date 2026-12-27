@@ -94,7 +94,7 @@ cannot establish a safe hardware latency.
 | Audio and MIDI recording | [recorder.zig](../src/app/recorder.zig), input/audio/MIDI modules | Complete core |
 | Audio take lanes and comping | [takes.zig](../src/app/takes.zig), comp tests | Complete core |
 | Clip and lane automation | [automation UI](../src/app/ui/automation.zig), session automation fields | Complete core |
-| Step tempo map | [tempo.zig](../src/rack/tempo.zig), timeline tempo operations | Complete core |
+| Tempo map | [Steps and ramps](../README.md#tempo-ramps), [musical time](../src/rack/tempo.zig), recording and offline export | Complete core |
 | Mixer, sends, VCA, mix scenes | [mix.zig](../src/app/mix.zig), mix UI | Complete core |
 | Native rack and macros/zones | [rack/](../src/rack), [macros.zig](../src/rack/macros.zig), zones | Complete core |
 | Audio instrument/effect library | Synth, analog, FX, drum, rack, and tape modules | Complete core |

@@ -799,6 +799,46 @@ fn drawRuler(ui: *Ui, s: *const Session, r: Area) void {
     ui.whole();
     g.rect(r.x, r.y + r.h - 1, r.w, 1, style.edge);
 }
+/// Modest accelerations are easy to miss over the full 40–240 BPM scale.
+/// Use the range of the whole song so that scrolling leaves the heights alone.
+const PaceScale = struct {
+    low: f64,
+    span: f64,
+
+    fn of(s: *const Session) PaceScale {
+        var low = Timeline.tempoOf(s, 0);
+        var high = low;
+        var ramps = false;
+        for (s.time.tempos.items, 1..) |point, n| {
+            const bpm = Timeline.tempoOf(s, n);
+            low = @min(low, bpm);
+            high = @max(high, bpm);
+            ramps = ramps or point.ramp;
+        }
+        if (!ramps) return .{ .low = Session.slowest, .span = Session.fastest - Session.slowest };
+        const span = @max(high - low, 32);
+        return .{ .low = (low + high - span) / 2, .span = span };
+    }
+    fn height(scale: PaceScale, bpm: f64) i32 {
+        return 4 + @as(i32, @intFromFloat((bpm - scale.low) / scale.span * (View.paces * 2 - 10)));
+    }
+};
+/// Fill only as many strips as the ramp is tall. Use the actual endpoints,
+/// even when the beginning or end of the segment is outside the window.
+fn paceBand(g: *Screen, bottom: i32, x: i32, next: i32, a: i32, b: i32, color: u32) void {
+    const shade = Screen.mix(style.deep, color, 2, 8);
+    const edge = Screen.mix(style.deep, color, 5, 8);
+    const low = @min(a, b);
+    g.fine(x, bottom - low, next - x, low, shade);
+    if (a == b) return g.fine(x, bottom - a, next - x, 2, edge);
+    const rise = @max(a, b) - low;
+    var row: i32 = 0;
+    while (row < rise) : (row += 1) {
+        const width = @divTrunc((next - x) * (2 * (rise - row) - 1), 2 * rise);
+        g.fine(if (a < b) next - width else x, bottom - low - row - 1, width, 1, shade);
+    }
+    g.line(@floatFromInt(x), @floatFromInt(bottom - a + 1), @floatFromInt(next), @floatFromInt(bottom - b + 1), 2, edge);
+}
 /// How fast the song goes: the higher the faster, with the number where it begins.
 fn drawPaces(ui: *Ui, s: *const Session, r: Area) void {
     const g = &ui.screen;
@@ -806,6 +846,7 @@ fn drawPaces(ui: *Ui, s: *const Session, r: Area) void {
     ui.hit(r.x, r.y, r.w, r.h, .{ .timeline = .paces });
     g.rect(r.x, r.y, r.w, r.h, style.deep);
     const all = s.time.tempos.items;
+    const scale = PaceScale.of(s);
     for (0..all.len + 1) |n| {
         const bpm = Timeline.tempoOf(s, n);
         const x = if (n == 0) line(ui, 0) else line(ui, all[n - 1].at);
@@ -813,12 +854,10 @@ fn drawPaces(ui: *Ui, s: *const Session, r: Area) void {
         const from = @max(x, r.x * 2);
         if (next <= from or from >= (r.x + r.w) * 2) continue;
         const chosen = ui.timeline.paced == n and ui.focus == .timeline;
-        const share = (bpm - Session.slowest) / (Session.fastest - Session.slowest);
-        const high = 4 + @as(i32, @intFromFloat(share * @as(f64, @floatFromInt(r.h * 2 - 10))));
-        const top = (r.y + r.h) * 2 - high;
+        const ramp = n < all.len and all[n].ramp;
+        const high = scale.height(bpm);
         const color: u32 = if (led) style.off else if (chosen) style.bright else style.cv;
-        g.fine(from, top, next - from, high, Screen.mix(style.deep, color, 2, 8));
-        g.fine(from, top, next - from, 2, Screen.mix(style.deep, color, 5, 8));
+        paceBand(g, (r.y + r.h) * 2, x, next, high, if (ramp) scale.height(Timeline.tempoOf(s, n + 1)) else high, color);
         if (n > 0 and x >= r.x * 2) g.fine(x, r.y * 2, 2, r.h * 2, color);
         var digits: [16]u8 = undefined;
         var buf: [40]u8 = undefined;
@@ -830,6 +869,11 @@ fn drawPaces(ui: *Ui, s: *const Session, r: Area) void {
         if (typing) g.rect(left - 2, r.y + 1, wide + 4, r.h - 2, style.raised);
         if (typing or wide <= free) g.text(.small, left, r.y + 2, if (led) style.dim else style.bright, says);
         ui.hit(points(from) - 2, r.y, @max(6, @min(wide, free) + 8), r.h, .{ .timeline = .{ .pace = n } });
+        // Leave both the number and part of the lane free for dragging and
+        // double-clicking. Shift+P also works at close-spaced tempo points.
+        if (n < all.len and points(next) <= r.x + r.w and free >= wide + 52) {
+            ui.small(points(next) - 37, r.y + 1, 34, r.h - 2, if (ramp) "RAMP" else "STEP", if (led or !ramp) style.dim else style.cv, ramp, .{ .timeline = .{ .ramp = n + 1 } });
+        }
     }
 }
 fn drawCorner(ui: *Ui, s: *const Session, a: Area) void {

@@ -1,18 +1,34 @@
-//! How fast the song goes at each place of the timeline: at one tempo from the
-//! beginning on, and from some places on at another one. Whoever needs to know how
-//! many seconds lie between two places asks here.
+//! Musical time in ticks. A point can change tempo at its tick or reach it
+//! gradually, with BPM linear in beat position from the preceding point.
 const std = @import("std");
 const Tempo = @This();
 
 /// From this tick on the song goes at this tempo, in beats per minute.
-pub const Step = struct { at: i64, bpm: f32 };
+pub const Step = struct { at: i64, bpm: f32, ramp: bool = false };
 pub const most = 512;
 /// Ticks in a second, for each beat per minute.
 pub const unit = 960.0 / 60.0;
 /// Ticks. Larger than any rounding, much smaller than a frame.
 const epsilon = 0.000001;
 
-/// The tempo until the first step, and the steps in the order of their places.
+/// A point on one segment. The derivative is BPM per tick. Integrating
+/// d(ticks)/dt = unit * bpm gives a logarithm, with an exponential inverse.
+/// log1p and expm1 keep tiny moves along a long, shallow ramp accurate.
+pub const Span = struct {
+    bpm: f64,
+    slope: f64 = 0,
+
+    pub fn seconds(s: Span, distance: f64) f64 {
+        if (s.slope == 0) return distance / (s.bpm * unit);
+        return std.math.log1p(distance * s.slope / s.bpm) / (unit * s.slope);
+    }
+    pub fn ticks(s: Span, duration: f64) f64 {
+        if (s.slope == 0) return duration * s.bpm * unit;
+        return std.math.expm1(duration * unit * s.slope) * s.bpm / s.slope;
+    }
+};
+
+/// The initial tempo and all subsequent points in timeline order.
 pub const Course = struct {
     base: f64,
     steps: []const Step = &.{},
@@ -30,8 +46,31 @@ pub const Course = struct {
     fn of(c: Course, n: usize) f64 {
         return if (n == 0) c.base else clean(c.steps[n - 1].bpm);
     }
+    fn segment(c: Course, n: usize, place: f64) Span {
+        const bpm = c.of(n);
+        if (n == c.steps.len or !c.steps[n].ramp) return .{ .bpm = bpm };
+        const start = if (n == 0) 0 else fl(c.steps[n - 1].at);
+        const length = fl(c.steps[n].at) - start;
+        if (length <= 0) return .{ .bpm = bpm };
+        const slope = (c.of(n + 1) - bpm) / length;
+        return .{ .bpm = bpm + @max(0, place - start) * slope, .slope = slope };
+    }
+    pub fn span(c: Course, place: f64) Span {
+        if (place < 0) return .{ .bpm = c.base };
+        return c.segment(c.count(place), place);
+    }
     pub fn at(c: Course, place: f64) f64 {
-        return c.of(c.count(place));
+        return c.span(place).bpm;
+    }
+    /// A recording across a sloped segment has no single original BPM.
+    pub fn ramps(c: Course, from: f64, to: f64) bool {
+        if (to <= @max(0, from)) return false;
+        var n = c.count(from);
+        while (n < c.steps.len) : (n += 1) {
+            if (c.steps[n].ramp and c.of(n) != c.of(n + 1)) return true;
+            if (fl(c.steps[n].at) >= to) break;
+        }
+        return false;
     }
     /// Where the tempo changes next.
     pub fn after(c: Course, place: f64) ?i64 {
@@ -46,23 +85,45 @@ pub const Course = struct {
     /// From one place to another. Below zero if that one is earlier.
     pub fn seconds(c: Course, from: f64, to: f64) f64 {
         if (to < from) return -c.seconds(to, from);
-        var sum: f64 = 0;
-        var here = from;
-        var n = c.count(from);
+        if (to <= 0) return (to - from) / (c.base * unit);
+        var here = @max(0, from);
+        var sum = (here - from) / (c.base * unit);
+        var n = c.count(here);
         while (n < c.steps.len and fl(c.steps[n].at) < to) : (n += 1) {
-            sum += (fl(c.steps[n].at) - here) / (c.of(n) * unit);
+            sum += c.segment(n, here).seconds(fl(c.steps[n].at) - here);
             here = fl(c.steps[n].at);
         }
-        return sum + (to - here) / (c.of(n) * unit);
+        return sum + c.segment(n, here).seconds(to - here);
     }
-    /// The place so many seconds later.
+    /// The place so many seconds later, or earlier for a negative duration.
     pub fn later(c: Course, from: f64, long: f64) f64 {
+        if (long == 0) return from;
         var left = long;
         var here = from;
         var n = c.count(from);
+        if (long < 0) {
+            while (here > 0) {
+                const start = if (n == 0) 0 else fl(c.steps[n - 1].at);
+                const s = c.segment(n, here);
+                const prev = s.seconds(start - here);
+                if (left >= prev) return here + s.ticks(left);
+                left -= prev;
+                here = start;
+                if (n == 0) break;
+                n -= 1;
+            }
+            return here + left * c.base * unit;
+        }
+        if (here < 0) {
+            const lead_in = -here / (c.base * unit);
+            if (left <= lead_in) return here + left * c.base * unit;
+            left -= lead_in;
+            here = 0;
+        }
         while (n < c.steps.len) : (n += 1) {
-            const next = (fl(c.steps[n].at) - here) / (c.of(n) * unit);
-            if (next > left) break;
+            const s = c.segment(n, here);
+            const next = s.seconds(fl(c.steps[n].at) - here);
+            if (next > left) return here + s.ticks(left);
             left -= next;
             here = fl(c.steps[n].at);
         }
@@ -97,8 +158,27 @@ pub const Map = struct {
 /// the rest and still has to keep time with it. Only the audio thread is here.
 pub const Past = struct {
     const room = 512;
-    pub const Spot = struct { frame: u64 = 0, position: f64 = 0, increment: f64 = 0, tempo: f64 = 0 };
-    /// The song goes evenly from each of them to the next one. The newest one is the
+    pub const Spot = struct {
+        frame: u64 = 0,
+        position: f64 = 0,
+        increment: f64 = 0,
+        tempo: f64 = 0,
+        slope: f64 = 0,
+
+        fn shifted(s: Spot, frames: f64) Spot {
+            var r = s;
+            if (s.slope == 0 or frames <= 0) {
+                r.position += frames * s.increment;
+            } else {
+                const growth = std.math.expm1(frames * s.increment / s.tempo * s.slope);
+                r.position += s.tempo * growth / s.slope;
+                r.tempo *= 1 + growth;
+                r.increment *= 1 + growth;
+            }
+            return r;
+        }
+    };
+    /// One entry per continuous segment, even during a long ramp. The newest one is the
     /// last that was written, and there is none from before the song has jumped.
     spots: [room]Spot = @splat(.{}),
     count: usize = 0,
@@ -108,14 +188,20 @@ pub const Past = struct {
 
     /// A block begins.
     pub fn note(p: *Past, jump: bool, position: f64, increment: f64, tempo: f64) void {
+        p.record(jump, position, increment, .{ .bpm = tempo });
+    }
+    pub fn record(p: *Past, jump: bool, position: f64, increment: f64, span: Span) void {
         if (jump) p.count = 0;
         if (p.count > 0) {
             const s = &p.spots[p.last];
-            if (s.increment == increment and s.tempo == tempo and @abs(s.position + fl(p.now - s.frame) * increment - position) < epsilon) return;
+            if (s.slope == span.slope) {
+                const next = s.shifted(fl(p.now - s.frame));
+                if (@abs(next.position - position) < epsilon and @abs(next.tempo - span.bpm) < 1e-9 and @abs(next.increment - increment) < 1e-12) return;
+            }
         }
         p.last = (p.last + 1) % room;
         p.count = @min(room, p.count + 1);
-        p.spots[p.last] = .{ .frame = p.now, .position = position, .increment = increment, .tempo = tempo };
+        p.spots[p.last] = .{ .frame = p.now, .position = position, .increment = increment, .tempo = span.bpm, .slope = span.slope };
     }
     pub fn pass(p: *Past, frames: usize) void {
         p.now += frames;
@@ -127,9 +213,8 @@ pub const Past = struct {
             if (fl(p.now - p.spots[i].frame) >= frames) break;
             i = (i + room - 1) % room;
         }
-        var s = p.spots[i];
-        s.position += (fl(p.now - s.frame) - frames) * s.increment;
-        return s;
+        const s = p.spots[i];
+        return s.shifted(fl(p.now - s.frame) - frames);
     }
 };
 fn fl(v: anytype) f64 {
@@ -187,4 +272,27 @@ test "what is heard later still knows where the song was" {
     // Before the song has begun it goes on in the same way.
     p.note(true, 0, 0.5, 1);
     try testing.expectEqual(-50, p.ago(100).position);
+}
+
+test "tempo ramps are linear in beats and their durations invert across steps and zero" {
+    const c = Course{ .base = 120, .steps = &.{
+        .{ .at = 3840, .bpm = 60, .ramp = true },
+        .{ .at = 4800, .bpm = 190.37 },
+        .{ .at = 4801, .bpm = 40, .ramp = true },
+        .{ .at = 4900, .bpm = 240, .ramp = true },
+        .{ .at = 5000, .bpm = 240, .ramp = true },
+        .{ .at = 38_400_000, .bpm = 239.99, .ramp = true },
+    } };
+    try testing.expectEqual(120, c.at(-200));
+    try testing.expectEqual(90, c.at(1920));
+    try testing.expectEqual(60, c.at(4500));
+    try testing.expectEqual(190.37, c.at(4800));
+    try testing.expectApproxEqAbs(4 * @log(@as(f64, 2)), c.seconds(0, 3840), 1e-12);
+    try testing.expectApproxEqAbs(0.5 + 4 * @log(@as(f64, 2)), c.seconds(-960, 3840), 1e-12);
+    const ticks = [_]f64{ -1200, -0.1, 0, 0.3, 960, 3840, 4000, 4800, 4800.6, 4801, 4900, 4950, 9000, 37400000.125, 38400000, 42000000 };
+    for (ticks) |a| for (ticks) |b| {
+        const d = c.seconds(a, b);
+        try testing.expectApproxEqAbs(b, c.later(a, d), 1e-6);
+        try testing.expectApproxEqAbs(d, -c.seconds(b, a), 1e-10);
+    };
 }
