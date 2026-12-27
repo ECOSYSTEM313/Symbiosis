@@ -264,10 +264,10 @@ test "a song keeps the snapshots of a plug-in, also while that is missing" {
     const s = r.t.s;
     const a = std.testing.allocator;
     r.t.render(2);
-    r.p.snap(1);
+    try r.p.snap(1);
     r.p.ask(r.find("Gain"), 1);
     r.t.render(2);
-    r.p.snap(2);
+    try r.p.snap(2);
     r.m.set(Plugin.first_morph, 300);
     const text = try Project.write(a, s);
     defer a.free(text);

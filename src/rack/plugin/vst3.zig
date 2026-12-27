@@ -108,6 +108,8 @@ played: Object = .{ .vt = &Keys.out },
 edits: Ring(Move, 512) = .{},
 editing: Atomic(bool) = .init(false),
 reports: Ring(Move, 1024) = .{},
+wants_io: Atomic(bool) = .init(false),
+up: bool = false,
 wants_restart: Atomic(bool) = .init(false),
 wants_values: Atomic(bool) = .init(false),
 wants_wheels: Atomic(bool) = .init(false),
@@ -154,16 +156,23 @@ pub fn make(alloc: std.mem.Allocator, factory: *Object, id: Id, desk: *Desk) !*V
     x.link(factory);
     errdefer x.unlink();
     errdefer x.forget();
+    try x.configure();
+    x.start();
+    if (!x.up) return error.Plugin;
+    return x;
+}
+fn configure(x: *Vst3) !void {
     try x.wire();
+    const desk = x.desk;
+    const processor = x.processor;
     const setup = abi.Setup{ .mode = if (desk.offline) abi.offline else 0, .max_frames = sig.block, .rate = desk.rate };
     if (processor.call(7, fn (*Object, *const abi.Setup) callconv(.c) Result)(processor, &setup) != ok) return error.Plugin;
-    x.start();
-    return x;
 }
 fn start(x: *Vst3) void {
     x.starting = true;
     x.active(true);
     x.starting = false;
+    if (!x.up) return;
     x.late = common.latency(@floatFromInt(x.processor.call(6, fn (*Object) callconv(.c) u32)(x.processor)), x.desk.rate);
 }
 fn nameOf(factory: *Object, id: *const Id) Label {
@@ -276,21 +285,34 @@ fn wire(x: *Vst3) !void {
     if (x.busses(media.notes, 1) > 0) x.activate(media.notes, 1, 0, true);
 }
 fn active(x: *Vst3, on: bool) void {
-    _ = x.component.call(11, fn (*Object, u8) callconv(.c) Result)(x.component, @intFromBool(on));
+    const r = x.component.call(11, fn (*Object, u8) callconv(.c) Result)(x.component, @intFromBool(on));
+    x.up = on and r == ok;
 }
 fn processing(x: *Vst3, on: bool) void {
     _ = x.processor.call(8, fn (*Object, u8) callconv(.c) Result)(x.processor, @intFromBool(on));
 }
 fn forget(x: *Vst3) void {
     x.values.deinit(x.alloc);
+    x.unwire();
+}
+fn unwire(x: *Vst3) void {
     x.alloc.free(x.inputs);
     x.alloc.free(x.outputs);
     x.alloc.free(x.channels);
+    x.inputs = &.{};
+    x.outputs = &.{};
+    x.channels = &.{};
+    x.buses = .{};
+    x.main_in = null;
+    x.main_out = null;
+    x.side = null;
+    x.ins = 0;
+    x.hears = false;
 }
 /// Nobody renders it any more.
 pub fn close(x: *Vst3) void {
     x.rest();
-    x.active(false);
+    if (x.up) x.active(false);
     x.unlink();
     x.processor.release();
     end(x.component);
@@ -377,7 +399,7 @@ pub fn bend(x: *Vst3, t: *const sig.Turn, time: u32) void {
     const id = x.wheels[t.number].load(.monotonic);
     if (id == nobody) return;
     const v: f64 = if (t.number == midi.bend) (@as(f64, t.value) + 1) / 2 else t.value;
-    if (!x.moves.put(id, v)) return;
+    if (!x.moves.putAt(id, v, time)) return;
     x.values.hear(id, v);
     // The other half hears about it too.
     _ = x.reports.push(.{ .id = id, .value = v });
@@ -385,6 +407,11 @@ pub fn bend(x: *Vst3, t: *const sig.Turn, time: u32) void {
 /// Audio thread. False if nothing came out.
 pub fn run(x: *Vst3, frames: usize) bool {
     const d = x.desk;
+    if (!x.up) {
+        x.moves.clear();
+        x.keys.count = 0;
+        return false;
+    }
     if (!x.awake) {
         x.processing(true);
         x.awake = true;
@@ -444,7 +471,16 @@ pub fn rest(x: *Vst3) void {
 /// While it rests. Cables came or went, and only what has one is switched on.
 pub fn restart(x: *Vst3, plugs: common.Plugs) void {
     x.wants_restart.store(false, .monotonic);
-    x.active(false);
+    const rewire = x.wants_io.swap(false, .acq_rel) or !x.up;
+    if (x.up) x.active(false);
+    if (rewire) {
+        x.unwire();
+        x.configure() catch {
+            x.unwire();
+            x.late = 0;
+            return;
+        };
+    }
     if (x.side) |i| x.activate(media.sound, 0, i, plugs.side());
     for ([_][]const u8{ x.in_bus[0..x.buses.in_count], x.out_bus[0..x.buses.out_count] }, 0..) |list, k| for (list, 0..) |bus, j| {
         // More channels of one that is on already.
@@ -475,7 +511,9 @@ pub fn save(x: *const Vst3, alloc: std.mem.Allocator) ![]u8 {
     defer s.bytes.deinit(alloc);
     try s.bytes.appendNTimes(alloc, 0, 4);
     s.from = 4;
-    if (x.component.call(13, fn (*Object, *Object) callconv(.c) Result)(x.component, &s.object) != ok) s.bytes.shrinkRetainingCapacity(4);
+    const result = x.component.call(13, fn (*Object, *Object) callconv(.c) Result)(x.component, &s.object);
+    if (s.failed) return error.OutOfMemory;
+    if (result == abi.missing) s.bytes.shrinkRetainingCapacity(4) else if (result != ok) return error.PluginState;
     const n = s.bytes.items.len - 4;
     s.from += n;
     s.at = 0;
@@ -512,9 +550,9 @@ pub fn unpack(alloc: std.mem.Allocator, id: *const Id, file: []const u8) ![]u8 {
     return out;
 }
 pub fn restore(x: *Vst3, state: []const u8) !void {
-    if (state.len < 4) return;
+    if (state.len < 4) return error.PluginState;
     const n = std.mem.readInt(u32, state[0..4], .little);
-    if (n > state.len - 4) return;
+    if (n > state.len - 4) return error.PluginState;
     const parts = [_][]const u8{ state[4..][0..n], state[4 + n ..] };
     var s = Stream{ .alloc = x.alloc };
     defer s.bytes.deinit(x.alloc);
@@ -523,7 +561,9 @@ pub fn restore(x: *Vst3, state: []const u8) !void {
             from.at = 0;
             from.bytes.clearRetainingCapacity();
             try from.bytes.appendSlice(from.alloc, bytes);
-            _ = to.call(slot, fn (*Object, *Object) callconv(.c) Result)(to, &from.object);
+            const result = to.call(slot, fn (*Object, *Object) callconv(.c) Result)(to, &from.object);
+            // A combined controller can omit the mirror of the component state.
+            if (result != ok and !(slot == 5 and result == abi.missing)) return error.PluginState;
         }
     }.f;
     if (parts[0].len > 0) try give(x.component, 12, &s, parts[0]);
@@ -800,7 +840,8 @@ const Stream = struct {
         return ok;
     }
 };
-/// Settings that move with a block, each at most once.
+/// One queue per parameter, with one point per sample. Knob edits arrive at
+/// zero and MIDI mappings keep their offsets even when the wheel moves twice.
 const Changes = struct {
     object: Object = .{ .vt = &abi.table(.{ asks(&.{abi.changes}), one, one, countAll, at, add }) },
     all: [128]Queue = @splat(.{}),
@@ -811,7 +852,8 @@ const Changes = struct {
         object: Object = .{ .vt = &abi.table(.{ asks(&.{abi.queue}), one, one, which, points, point, addPoint }) },
         id: u32 = 0,
         value: f64 = 0,
-        set: bool = false,
+        frames: u64 = 0,
+        values: [sig.block]f64 = undefined,
         fn me(o: *Object) *Queue {
             return @alignCast(@fieldParentPtr("object", o));
         }
@@ -819,18 +861,23 @@ const Changes = struct {
             return me(o).id;
         }
         fn points(o: *Object) callconv(.c) i32 {
-            return @intFromBool(me(o).set);
+            return @popCount(me(o).frames);
         }
         fn point(o: *Object, i: i32, frame: *i32, v: *f64) callconv(.c) Result {
-            if (i != 0 or !me(o).set) return abi.invalid;
-            frame.* = 0;
-            v.* = me(o).value;
+            const q = me(o);
+            var mask = q.frames;
+            if (i < 0 or i >= @popCount(mask)) return abi.invalid;
+            for (0..@intCast(i)) |_| mask &= mask - 1;
+            const offset = @ctz(mask);
+            frame.* = offset;
+            v.* = q.values[offset];
             return ok;
         }
         /// Only the last one counts.
         fn addPoint(o: *Object, _: i32, v: f64, i: ?*i32) callconv(.c) Result {
             me(o).value = v;
-            me(o).set = true;
+            me(o).values[0] = v;
+            me(o).frames = 1;
             if (i) |x| x.* = 0;
             return ok;
         }
@@ -848,14 +895,18 @@ const Changes = struct {
         for (c.all[0..c.count], 0..) |*q, i| if (q.id == id) return i;
         if (!c.room()) return null;
         c.all[c.count].id = id;
-        c.all[c.count].set = false;
+        c.all[c.count].frames = 0;
         c.count += 1;
         return c.count - 1;
     }
     fn put(c: *Changes, id: u32, v: f64) bool {
+        return c.putAt(id, v, 0);
+    }
+    fn putAt(c: *Changes, id: u32, v: f64, time: u32) bool {
+        if (time >= sig.block) return false;
         const q = &c.all[c.place(id) orelse return false];
-        q.value = v;
-        q.set = true;
+        q.values[time] = v;
+        q.frames |= @as(u64, 1) << @intCast(time);
         return true;
     }
     fn countAll(o: *Object) callconv(.c) i32 {
@@ -959,6 +1010,7 @@ fn restartAs(o: *Object, flags: i32) callconv(.c) Result {
     const x: *Vst3 = @alignCast(@fieldParentPtr("handler", o));
     const now = std.Thread.getCurrentId() == x.main and x.starting;
     // Other busses, another latency, or everything.
+    if (!now and flags & (1 << 0 | 1 << 1) != 0) x.wants_io.store(true, .release);
     if (!now and flags & (1 << 0 | 1 << 1 | 1 << 3) != 0) x.wants_restart.store(true, .release);
     if (flags & (1 << 0 | 1 << 2) != 0) x.wants_values.store(true, .release);
     if (flags & (1 << 0 | 1 << 5) != 0) x.wants_wheels.store(true, .release);

@@ -104,6 +104,10 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32) void {
     }
     const m = module(ui, s) orelse return;
     const p = m.state.plugin;
+    switch (what) {
+        .knob, .in, .out, .value => |i| if (i >= p.parameters.len) return,
+        else => {},
+    }
     // The module may have grown out of sight.
     defer if (what != .value and what != .recall) {
         if (ui.view == .rack) Rack.reveal(ui, s, m.id);
@@ -141,12 +145,19 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32) void {
             ui.turn(.{ .setting = setting }, m.shareAt(setting.index, m.heard(setting.index)), x, y, bar);
         } else ui.turn(.{ .inside = .{ .id = m.id, .index = i } }, p.shareOf(i), x, y, bar),
         .recall => |k| if (p.has(k)) {
+            p.recallState(m, k) catch {
+                ui.status = "The plug-in could not restore this snapshot.";
+                return;
+            };
             go(ui, s, m, k);
             // Also if it was there, for somebody may have turned something since.
             p.recall.store(true, .release);
         },
         .snap => |k| {
-            p.snap(k);
+            p.snap(k) catch {
+                ui.status = "The plug-in could not save this snapshot.";
+                return;
+            };
             go(ui, s, m, k);
             ui.status = if (p.morphs()) "Drag the point to go from one snapshot to another. MORPH X and MORPH Y do the same, for clips, macros and cables." else "Kept. Take another one, and you can go from one to the other.";
         },

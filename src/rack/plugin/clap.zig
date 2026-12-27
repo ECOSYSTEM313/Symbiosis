@@ -145,6 +145,7 @@ key_count: usize = 0,
 // Main thread.
 timers: [8]?Timer = @splat(null),
 wants_call: Atomic(bool) = .init(false),
+needs_scan: Atomic(bool) = .init(false),
 wants_restart: Atomic(bool) = .init(false),
 /// It is being activated, so what it asks for on the way just happens.
 starting: bool = false,
@@ -284,7 +285,25 @@ pub fn close(x: *Clap) void {
     x.forget();
     x.alloc.destroy(x);
 }
+/// Collect into independent storage. The module remaps all controls by ID
+/// before freeing its old parameter list.
+pub const Survey = struct {
+    parameters: []Parameter,
+    cookies: []?*anyopaque,
+    values: common.Values,
+
+    pub fn deinit(s: *Survey, alloc: std.mem.Allocator) void {
+        alloc.free(s.parameters);
+        alloc.free(s.cookies);
+        s.values.deinit(alloc);
+    }
+};
 pub fn survey(x: *Clap) ![]Parameter {
+    const s = try x.collect();
+    x.install(s);
+    return s.parameters;
+}
+pub fn collect(x: *Clap) !Survey {
     var out: std.ArrayList(Parameter) = .empty;
     errdefer out.deinit(x.alloc);
     var cookies: std.ArrayList(?*anyopaque) = .empty;
@@ -307,12 +326,23 @@ pub fn survey(x: *Clap) ![]Parameter {
             .sways = !reads and info.flags & 1 << 10 != 0,
         });
     };
-    x.values = try .init(x.alloc, out.items);
-    x.cookies = try cookies.toOwnedSlice(x.alloc);
     const all = try out.toOwnedSlice(x.alloc);
-    x.parameters = all;
+    errdefer x.alloc.free(all);
+    const cache = try cookies.toOwnedSlice(x.alloc);
+    errdefer x.alloc.free(cache);
+    return .{ .parameters = all, .cookies = cache, .values = try .init(x.alloc, all) };
+}
+pub fn install(x: *Clap, s: Survey) void {
+    x.values.deinit(x.alloc);
+    x.alloc.free(x.cookies);
+    x.parameters = s.parameters;
+    x.values = s.values;
+    x.cookies = s.cookies;
+    x.needs_scan.store(false, .release);
     x.refresh();
-    return all;
+}
+fn cookie(x: *const Clap, i: usize) ?*anyopaque {
+    return if (x.needs_scan.load(.acquire)) null else x.cookies[i];
 }
 /// Asks for all values once more.
 fn refresh(x: *Clap) void {
@@ -329,7 +359,7 @@ pub fn value(x: *const Clap, i: usize) f32 {
 /// Audio thread. It arrives with the next block.
 pub fn set(x: *Clap, i: usize, v: f32) void {
     x.values.set(i, v);
-    const event = abi.ParamValue{ .id = x.parameters[i].id, .cookie = x.cookies[i], .value = v };
+    const event = abi.ParamValue{ .id = x.parameters[i].id, .cookie = x.cookie(i), .value = v };
     // Turned again before the block began.
     for (x.moves[0..x.move_count]) |*m| if (m.id == event.id) {
         m.* = event;
@@ -342,7 +372,7 @@ pub fn set(x: *Clap, i: usize, v: f32) void {
 /// Audio thread: a cable pushes a setting this far away from where it stands.
 pub fn sway(x: *Clap, i: usize, by: f32) void {
     if (x.sway_count == x.sways.len) return;
-    x.sways[x.sway_count] = .{ .header = .{ .size = @sizeOf(abi.ParamValue), .kind = kind.sway }, .id = x.parameters[i].id, .cookie = x.cookies[i], .value = by };
+    x.sways[x.sway_count] = .{ .header = .{ .size = @sizeOf(abi.ParamValue), .kind = kind.sway }, .id = x.parameters[i].id, .cookie = x.cookie(i), .value = by };
     x.sway_count += 1;
 }
 /// The plug-in's window hears about it from the plug-in.
@@ -508,20 +538,21 @@ pub fn tick(x: *Clap) bool {
         y.next = now() + y.every;
         if (x.get(Timers, "clap.timer-support")) |mine| mine.ring(x.plugin, @intCast(i));
     };
-    return x.wants_restart.load(.acquire);
+    return x.wants_restart.load(.acquire) or x.needs_scan.load(.acquire);
 }
 pub fn save(x: *const Clap, alloc: std.mem.Allocator) ![]u8 {
     const s = x.get(abi.State, "clap.state") orelse return alloc.alloc(u8, 0);
     var file = File{ .alloc = alloc };
     defer file.bytes.deinit(alloc);
-    if (!s.save(x.plugin, &.{ .ctx = &file, .write = &File.write })) return alloc.alloc(u8, 0);
+    const saved = s.save(x.plugin, &.{ .ctx = &file, .write = &File.write });
     if (file.failed) return error.OutOfMemory;
+    if (!saved) return error.PluginState;
     return file.bytes.toOwnedSlice(alloc);
 }
 pub fn restore(x: *Clap, state: []const u8) !void {
-    const s = x.get(abi.State, "clap.state") orelse return;
+    const s = x.get(abi.State, "clap.state") orelse return error.PluginState;
     var file = Reader{ .left = state };
-    _ = s.load(x.plugin, &.{ .ctx = &file, .read = &Reader.read });
+    if (!s.load(x.plugin, &.{ .ctx = &file, .read = &Reader.read })) return error.PluginState;
     x.refresh();
 }
 const File = struct {
@@ -636,8 +667,12 @@ fn endTimer(h: *const abi.Host, id: u32) callconv(.c) bool {
     return true;
 }
 fn rescan(h: *const abi.Host, flags: u32) callconv(.c) void {
-    // Only the values. A plug-in must not change its list while it is active.
-    if (flags & 1 != 0) of(h).refresh();
+    const x = of(h);
+    // RESCAN_ALL invalidates every cookie, including those for surviving IDs.
+    // INFO changes can also alter names, flags and ranges.
+    if (flags & (4 | 8) != 0) {
+        x.needs_scan.store(true, .release);
+    } else if (flags & 1 != 0 and !x.needs_scan.load(.acquire)) x.refresh();
 }
 fn clear(_: *const abi.Host, _: u32, _: u32) callconv(.c) void {}
 fn resize(h: *const abi.Host, w: u32, height: u32) callconv(.c) bool {

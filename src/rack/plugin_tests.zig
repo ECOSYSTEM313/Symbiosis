@@ -400,3 +400,203 @@ test "a damaged state or a strange file does not stop a plugin" {
         rig.patch.remove(m.id);
     }
 }
+
+extern fn getenv(name: [*:0]const u8) ?[*:0]const u8;
+
+// Supply the just-built app executable to test the real child protocol.
+test "an isolated export matches local AU processing and detects a dead worker" {
+    const exe = std.mem.span(getenv("SYMBIOSIS_TEST_WORKER") orelse return error.SkipZigTest);
+    try compareWorker(exe, &lowpass);
+}
+fn compareWorker(exe: []const u8, entry: *const Plugin.Entry) !void {
+    const local = try Module.create(alloc, .plugin, 1, 48000);
+    defer local.release();
+    local.offline = true;
+    const source = local.state.plugin;
+    try source.load(local, entry);
+    const state = try source.save(alloc);
+    defer alloc.free(state);
+    const remote = try Module.create(alloc, .plugin, 2, 48000);
+    defer remote.release();
+    remote.offline = true;
+    const p = remote.state.plugin;
+    const previous = Plugin.Worker.setup;
+    Plugin.Worker.setup = .{ .io = std.testing.io, .exe = exe };
+    defer Plugin.Worker.setup = previous;
+    try p.restore(remote, entry, &source.face(), state);
+    const w = p.worker orelse return error.NoWorker;
+    try source.take(local, &source.face(), state);
+    for (local.params, 0..) |_, i| remote.set(i, local.get(i));
+    try source.snap(0);
+    const shot = try source.shotOf(alloc, 0);
+    defer alloc.free(shot);
+    try p.takeShot(0, shot, source.shot_states[0]);
+    const in = try alloc.create(Module.Inputs);
+    defer alloc.destroy(in);
+    in.* = .{ .values = @splat(@splat(@splat(sig.both(0)))), .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 0, .rewired = false };
+    in.count[0] = 1;
+    var random = std.Random.DefaultPrng.init(15);
+    var ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = 0, .increment = 0.04, .frames = 64 };
+    var loud: f32 = 0;
+    for (0..64) |k| {
+        ctx.frames = 1 + (17 * k) % sig.block;
+        for (&in.values[0][0]) |*frame| frame.* = sig.both(random.random().float(f32) / 8);
+        for ([_]*Module{ local, remote }) |m| {
+            if (k == 8) m.set(knob, 750);
+            if (k == 35) m.ride(knob, 0.35, 1, 1);
+            m.process(in, &ctx, 0, ctx.frames);
+        }
+        try expect(!w.failed.load(.acquire));
+        try equal(source.behind(), p.behind());
+        for (0..ctx.frames) |i| inline for (0..2) |c| {
+            try near(local.out[0].audio.data[0][i][c], remote.out[0].audio.data[0][i][c], 0.00001);
+        };
+        loud += energy(remote.out[0].audio.data[0][0..ctx.frames]);
+        ctx.position += @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
+    }
+    try expect(loud > 0);
+    w.child.kill(w.io);
+    remote.process(in, &ctx, 0, ctx.frames);
+    try expect(w.failed.load(.acquire));
+    try equal(0, energy(remote.out[0].audio.data[0][0..ctx.frames]));
+}
+
+test "isolated live audio is time aligned and restores the AU after a crash" {
+    const exe = std.mem.span(getenv("SYMBIOSIS_TEST_WORKER") orelse return error.SkipZigTest);
+    try compareLive(exe, &lowpass);
+}
+extern "c" fn usleep(u32) c_int;
+fn drainLive(x: *Plugin.Live) !void {
+    // Only the test waits. It drives the graph much faster than a device.
+    for (0..5000) |_| {
+        if (x.shared.done.load(.acquire) == x.shared.sent.load(.acquire)) return;
+        _ = usleep(200);
+    }
+    return error.WorkerStalled;
+}
+fn compareLive(exe: []const u8, entry: *const Plugin.Entry) !void {
+    const local = try Module.create(alloc, .plugin, 1, 48000);
+    defer local.release();
+    const source = local.state.plugin;
+    try source.load(local, entry);
+    const state = try source.save(alloc);
+    defer alloc.free(state);
+    const remote = try Module.create(alloc, .plugin, 2, 48000);
+    defer remote.release();
+    const p = remote.state.plugin;
+    const previous = Plugin.Live.setup;
+    Plugin.Live.setup = .{ .io = std.testing.io, .exe = exe };
+    defer Plugin.Live.setup = previous;
+    try p.load(remote, entry);
+    try p.take(remote, &source.face(), state);
+    try source.take(local, &source.face(), state);
+    const x = p.core.?.live;
+    const latency = Plugin.Live.delay;
+    try equal(source.behind() + latency, p.behind());
+    const in = try alloc.create(Module.Inputs);
+    defer alloc.destroy(in);
+    in.* = .{ .values = @splat(@splat(@splat(sig.both(0)))), .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 0, .rewired = false };
+    in.count[0] = 1;
+    var random = std.Random.DefaultPrng.init(15);
+    var ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = 0, .increment = 0.04, .frames = 64 };
+    var reference: [latency]Pair = @splat(sig.both(0));
+    var cursor: usize = 0;
+    var loud: f32 = 0;
+    for (0..190) |k| {
+        ctx.frames = if (k >= 50 and k < 130) 1 else 1 + (17 * k) % sig.block;
+        for (&in.values[0][0]) |*frame| frame.* = sig.both(random.random().float(f32) / 8);
+        for ([_]*Module{ local, remote }) |m| {
+            if (k == 8) m.set(knob, 750);
+            if (k == 35) m.set(knob, 350);
+            m.process(in, &ctx, 0, ctx.frames);
+        }
+        try drainLive(x);
+        for (0..ctx.frames) |i| {
+            inline for (0..2) |j| try near(reference[cursor][j], remote.out[0].audio.data[0][i][j], 0.00001);
+            reference[cursor] = local.out[0].audio.data[0][i];
+            cursor = (cursor + 1) % latency;
+        }
+        loud += energy(remote.out[0].audio.data[0][0..ctx.frames]);
+        ctx.position += @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
+    }
+    try expect(loud > 0);
+    try equal(0, x.missed.load(.acquire));
+    const programs = try p.programs(alloc);
+    defer alloc.free(programs);
+    try p.snap(0);
+    remote.set(knob, 650);
+    remote.process(in, &ctx, 0, ctx.frames);
+    try drainLive(x);
+    const position = p.shareOf(p.aim(0).?);
+    x.connection.child.kill(std.testing.io);
+    _ = p.watch(remote);
+    try expect(x.failed.load(.acquire));
+    remote.process(in, &ctx, 0, ctx.frames);
+    try equal(0, energy(remote.out[0].audio.data[0][0..ctx.frames]));
+    _ = p.watch(remote);
+    try expect(!x.failed.load(.acquire));
+    try equal(1, x.attempts);
+    try near(position, p.shareOf(p.aim(0).?), 0.001);
+    ctx.frames = sig.block;
+    loud = 0;
+    for (0..32) |_| {
+        remote.process(in, &ctx, 0, ctx.frames);
+        try drainLive(x);
+        loud += energy(remote.out[0].audio.data[0][0..ctx.frames]);
+    }
+    try expect(loud > 0);
+}
+
+test "isolated live instrument recovers a held key, bounds retries and keeps the last saved state" {
+    const exe = std.mem.span(getenv("SYMBIOSIS_TEST_WORKER") orelse return error.SkipZigTest);
+    const previous = Plugin.Live.setup;
+    Plugin.Live.setup = .{ .io = std.testing.io, .exe = exe };
+    defer Plugin.Live.setup = previous;
+    const m = try Module.create(alloc, .plugin, 1, 48000);
+    defer m.release();
+    const p = m.state.plugin;
+    try p.load(m, &piano);
+    const x = p.core.?.live;
+    const saved = try p.save(alloc);
+    defer alloc.free(saved);
+    try expect(saved.len != 0);
+    const in = try alloc.create(Module.Inputs);
+    defer alloc.destroy(in);
+    in.* = .{ .values = @splat(@splat(@splat(sig.both(0)))), .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 1, .rewired = false };
+    var notes = sig.Notes{};
+    _ = notes.push(.{ .lane = 0, .pitch = 64, .velocity = 112, .frame = 15, .on = true, .drum = false });
+    in.notes[0] = &notes;
+    const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = 0, .increment = 0.04, .frames = sig.block };
+    m.process(in, &ctx, 0, ctx.frames);
+    try drainLive(x);
+    notes.clear();
+    // Stop the child without closing its socket. The callback must finish
+    // even when the queue fills and playback cannot get a single response.
+    try equal(0, std.c.kill(x.connection.child.id.?, .STOP));
+    for (0..96) |_| m.process(in, &ctx, 0, ctx.frames);
+    try expect(x.failed.load(.acquire));
+    try equal(0, energy(m.out[0].audio.data[0][0..ctx.frames]));
+    for (0..2) |step| {
+        _ = p.watch(m);
+        m.process(in, &ctx, 0, ctx.frames);
+        _ = p.watch(m);
+        try expect(!x.failed.load(.acquire));
+        try equal(step + 1, x.attempts);
+        var loud: f32 = 0;
+        for (0..45) |_| {
+            m.process(in, &ctx, 0, ctx.frames);
+            try drainLive(x);
+            loud += energy(m.out[0].audio.data[0][0..ctx.frames]);
+        }
+        try expect(loud > 0);
+        x.connection.child.kill(std.testing.io);
+    }
+    _ = p.watch(m);
+    m.process(in, &ctx, 0, ctx.frames);
+    _ = p.watch(m);
+    try expect(x.failed.load(.acquire));
+    try equal(2, x.attempts);
+    const fallback = try p.save(alloc);
+    defer alloc.free(fallback);
+    try std.testing.expectEqualSlices(u8, saved, fallback);
+}

@@ -74,6 +74,8 @@ pub const Body = struct {
     plays: []const Note = &.{},
     /// It does not start any more.
     refuses: bool = false,
+    change_params: bool = false,
+    changed_params: bool = false,
     /// It only listens, and plays nothing an octave higher.
     mute: bool = false,
     /// Something that is not a number comes out of it.
@@ -99,6 +101,7 @@ pub const Body = struct {
     pub const Ask = union(enum) {
         /// It wants to start again, or to be called on the main thread.
         restart,
+        layout,
         call,
         /// Somebody turns GAIN in the window.
         turn: f32,
@@ -373,6 +376,10 @@ const Clap = struct {
     fn ask(b: *Body, what: Body.Ask) void {
         for (objects[0..Clap.made]) |*c| if (c.body == b) switch (what) {
             .restart => c.host.request_restart(c.host),
+            .layout => {
+                b.change_params = true;
+                c.host.request_restart(c.host);
+            },
             .call => c.host.request_callback(c.host),
             .turn => |v| b.own = v,
             .late => |v| {
@@ -419,7 +426,14 @@ const Clap = struct {
     }
     fn deactivate(p: *const clap.Plugin) callconv(.c) void {
         of(p).onAudio(false);
-        of(p).body.go(.active, .made, "deactivated while it ran");
+        const c = of(p);
+        c.body.go(.active, .made, "deactivated while it ran");
+        if (c.body.change_params) {
+            c.body.change_params = false;
+            c.body.changed_params = true;
+            const params: *const clap.HostParams = @ptrCast(@alignCast(c.host.get_extension(c.host, "clap.params").?));
+            params.rescan(c.host, 8);
+        }
     }
     fn start(p: *const clap.Plugin) callconv(.c) bool {
         of(p).onAudio(true);
@@ -458,12 +472,12 @@ const Clap = struct {
             switch (h.kind) {
                 5 => {
                     const v: *const clap.ParamValue = @alignCast(@fieldParentPtr("header", h));
-                    b.want(h.size == @sizeOf(clap.ParamValue) and v.id == 10 and v.cookie == @as(?*anyopaque, @ptrCast(&b.gain)) or v.id == 11 and v.cookie == null, "a strange setting");
+                    b.want(h.size == @sizeOf(clap.ParamValue) and v.id == 10 and v.cookie == gainCookie(b) or v.id == 11 and v.cookie == null, "a strange setting");
                     b.turn(v.id == 10, v.value);
                 },
                 6 => {
                     const v: *const clap.ParamValue = @alignCast(@fieldParentPtr("header", h));
-                    b.want(b.kind == .wide and h.size == @sizeOf(clap.ParamValue) and v.id == 10 and v.cookie == @as(?*anyopaque, @ptrCast(&b.gain)), "it cannot be pushed");
+                    b.want(b.kind == .wide and h.size == @sizeOf(clap.ParamValue) and v.id == 10 and v.cookie == gainCookie(b), "it cannot be pushed");
                     b.want(b.gain + v.value > -0.0001 and b.gain + v.value < 2.0001, "pushed beyond its end");
                     b.sway = @floatCast(v.value);
                     b.sways += 1;
@@ -601,15 +615,19 @@ const Clap = struct {
         out.* = .{ .id = 0, .supported = dialects, .preferred = dialects };
         return true;
     }
-    fn paramCount(_: *const clap.Plugin) callconv(.c) u32 {
-        return 5;
+    fn gainCookie(b: *Body) *anyopaque {
+        return if (b.changed_params) &b.changed_params else &b.gain;
     }
-    fn paramInfo(p: *const clap.Plugin, i: u32, out: *clap.ParamInfo) callconv(.c) bool {
+    fn paramCount(p: *const clap.Plugin) callconv(.c) u32 {
+        return if (of(p).body.changed_params) 2 else 5;
+    }
+    fn paramInfo(p: *const clap.Plugin, slot: u32, out: *clap.ParamInfo) callconv(.c) bool {
         const b = of(p).body;
+        const i = if (b.changed_params) 2 - slot else slot;
         const automatic = 1 << 5;
         const flags = [_]u32{ automatic | 1 << 2, automatic | @as(u32, if (b.kind == .wide) 1 << 10 else 0), 1 << 3 | automatic, automatic | 1, 0 };
         const ids_ = [_]u32{ 12, 10, 13, 11, 14 };
-        out.* = .{ .id = ids_[i], .flags = flags[i], .cookie = if (i == 1) &b.gain else null, .max = if (i == 1) 2 else 3, .default = 0 };
+        out.* = .{ .id = ids_[i], .flags = flags[i], .cookie = if (i == 1) gainCookie(b) else null, .max = if (i == 1) 2 else 3, .default = 0 };
         const name = ([_][]const u8{ "Hidden", "Gain", "Meter", "Mode", "Fixed" })[i];
         @memcpy(out.name[0..name.len], name);
         return true;
@@ -826,6 +844,7 @@ const Vst = struct {
         const v = half(b);
         const h = v.handler.?;
         switch (what) {
+            .layout => _ = h.call(6, fn (*Object, i32) callconv(.c) Result)(h, 1 << 1),
             .restart => _ = h.call(6, fn (*Object, i32) callconv(.c) Result)(h, 1 << 3),
             .call => {},
             .late => |x| {
@@ -1057,18 +1076,25 @@ const Vst = struct {
         for (0..@intCast(moves.call(3, fn (*Object) callconv(.c) i32)(moves))) |i| {
             const q = moves.call(4, fn (*Object, i32) callconv(.c) ?*Object)(moves, @intCast(i)).?;
             const id = q.call(3, fn (*Object) callconv(.c) u32)(q);
-            b.want(q.call(4, fn (*Object) callconv(.c) i32)(q) == 1, "an empty move");
+            const count = q.call(4, fn (*Object) callconv(.c) i32)(q);
+            b.want(count > 0, "an empty move");
             var at: i32 = -1;
-            var to: f64 = -1;
-            _ = q.call(5, fn (*Object, i32, *i32, *f64) callconv(.c) Result)(q, 0, &at, &to);
-            if (id == 102) {
-                b.want(b.kind == .instrument and at == 0, "a strange setting");
-                b.wheel(n, 0, 129, to * 2 - 1, null);
-                continue;
+            for (0..@intCast(count)) |j| {
+                const last = at;
+                var to: f64 = -1;
+                _ = q.call(5, fn (*Object, i32, *i32, *f64) callconv(.c) Result)(q, @intCast(j), &at, &to);
+                b.want(at > last and at < n, "a setting out of time");
+                if (id == 102) {
+                    b.want(b.kind == .instrument, "a strange setting");
+                    b.wheel(n, @intCast(at), 129, to * 2 - 1, null);
+                    continue;
+                }
+                b.want(id == 100 or id == 101, "a strange setting");
+                b.turn(id == 100, to * @as(f64, if (id == 100) 2 else 3));
             }
-            b.want(at == 0 and (id == 100 or id == 101), "a strange setting");
-            b.turn(id == 100, to * @as(f64, if (id == 100) 2 else 3));
         }
+        // VST3 supplies the note event list separately from the parameter queues.
+        b.last = b.frames;
         const keys = x.input_events.?;
         for (0..@intCast(keys.call(3, fn (*Object) callconv(.c) i32)(keys))) |i| {
             var e: vst.Event = undefined;

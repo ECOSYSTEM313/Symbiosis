@@ -223,11 +223,11 @@ test "a clip, a macro or a cable goes from one snapshot to another, and what one
         };
         p.ask(gain, 0);
         r.go(1);
-        p.snap(0);
+        try p.snap(0);
         p.ask(gain, 1);
         p.ask(mode, 1);
         r.go(1);
-        p.snap(1);
+        try p.snap(1);
         // Nothing goes back by itself.
         r.go(3);
         try equal(@as(f32, 2), b.gain);

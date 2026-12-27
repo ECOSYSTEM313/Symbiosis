@@ -34,6 +34,20 @@ const usage =
 pub fn main(init: std.process.Init) !void {
     const alloc = std.heap.smp_allocator;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (args.len >= 2 and std.mem.eql(u8, args[1], "live-worker")) {
+        try Module.Plugin.Live.serve(alloc, args[2..], @import("app/editor.zig"));
+        _exit(0);
+    }
+    if (args.len >= 2 and std.mem.eql(u8, args[1], "export-worker")) {
+        try Module.Plugin.Worker.serve(alloc, args[2..]);
+        _exit(0);
+    }
+    if (init.environ_map.get("SYMBIOSIS_ISOLATE_EXPORT")) |enabled| {
+        if (std.mem.eql(u8, enabled, "1")) Module.Plugin.Worker.setup = .{
+            .io = init.io,
+            .exe = try std.process.executablePathAlloc(init.io, init.arena.allocator()),
+        };
+    }
     // Finder may add an argument of its own.
     if (args.len < 2 or args[1][0] == '-' and !std.mem.eql(u8, args[1], "--help")) return window(init, alloc, null);
     if (isProject(args[1])) return window(init, alloc, args[1]);
@@ -110,6 +124,12 @@ fn isProject(name: []const u8) bool {
     return std.mem.endsWith(u8, name, "." ++ Project.extension);
 }
 fn window(init: std.process.Init, alloc: std.mem.Allocator, path: ?[]const u8) !void {
+    if (init.environ_map.get("SYMBIOSIS_ISOLATE_LIVE")) |enabled| {
+        if (std.mem.eql(u8, enabled, "1")) Module.Plugin.Live.setup = .{
+            .io = init.io,
+            .exe = try std.process.executablePathAlloc(init.io, init.arena.allocator()),
+        };
+    }
     // Without a device the editor still opens, and says what is wrong.
     const audio = try Audio.create(alloc, 48000);
     var interface = Interface{ .audio = audio };

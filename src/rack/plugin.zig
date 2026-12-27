@@ -14,6 +14,8 @@ const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const common = @import("plugin/common.zig");
 const Ring = @import("ring.zig").Ring;
+pub const Live = @import("plugin/live.zig");
+pub const Worker = @import("plugin/worker.zig");
 pub const Unit = @import("plugin/unit.zig");
 pub const Clap = @import("plugin/clap.zig");
 pub const Vst3 = @import("plugin/vst3.zig");
@@ -257,7 +259,8 @@ pub const corners = 4;
 const looks = 512;
 const sends = 32;
 
-pub const Core = union(Format) {
+pub const Core = union(enum) {
+    live: *Live,
     unit: *Unit,
     clap: *Clap,
     vst3: *Vst3,
@@ -274,6 +277,7 @@ pub const Core = union(Format) {
     /// Only for settings that can.
     fn sway(c: Core, i: usize, by: f32) void {
         if (c == .clap) c.clap.sway(i, by);
+        if (c == .live) c.live.sway(i, by);
     }
     fn note(c: Core, on: bool, pitch: usize, velocity: u7, offset: usize) void {
         switch (c) {
@@ -295,15 +299,25 @@ pub const Core = union(Format) {
 alloc: std.mem.Allocator,
 // Main thread, and fixed once the module plays.
 core: ?Core = null,
+/// Only in an offline copy with process isolation enabled.
+worker: ?*Worker = null,
+/// Seconds computed from the parent timeline before an offline transfer.
+worker_second: ?f64 = null,
 /// What it is, even if it is missing.
 entry: ?Entry = null,
 parameters: []Parameter = &.{},
 /// The state of a plug-in that is missing, as it was saved.
 kept: []u8 = &.{},
+rejected: bool = false,
+// State changes own the plug-in between render calls. Only the main thread waits.
+changing: Atomic(bool) = .init(false),
+rendering: Atomic(bool) = .init(false),
 /// What the panel of a missing one showed.
 missed: Face = .{},
 /// The snapshots of a missing one.
 missed_shots: [corners][]u8 = @splat(&.{}),
+/// Opaque state is only used for explicit recalls on the main thread.
+shot_states: [corners][]u8 = @splat(&.{}),
 /// Main thread: what the window knows of all settings, since they went from one
 /// snapshot to another.
 known: []f32 = &.{},
@@ -367,6 +381,9 @@ awake: bool = false,
 /// How many cables hold each key, and how hard it was struck.
 held: [128]u8 = @splat(0),
 struck: [128]u7 = @splat(0),
+/// What reached a processor that remained active across a pause.
+delivered: std.StaticBitSet(128) = .empty,
+pedals: [midi.numbers]f32 = @splat(0),
 /// What goes to the plug-in with its next block.
 keys: sig.Notes = .{},
 /// Where the wheels are that are not at rest.
@@ -389,12 +406,14 @@ const Turn = enum(u8) { runs, waits, rests };
 const Ask = struct { index: u32, value: f32 };
 
 pub fn deinit(p: *Plugin) void {
+    if (p.worker) |w| w.close(p.alloc);
     if (p.core) |c| c.close();
     if (p.entry) |e| p.alloc.free(e.path);
     p.alloc.free(p.parameters);
     p.alloc.free(p.kept);
     p.alloc.free(p.before);
     p.alloc.free(p.known);
+    for (p.shot_states) |state| p.alloc.free(state);
     for (p.shots, p.missed_shots) |a, b| {
         p.alloc.free(a);
         p.alloc.free(b);
@@ -402,6 +421,7 @@ pub fn deinit(p: *Plugin) void {
     p.alloc.free(p.dry);
 }
 pub fn hears(p: *const Plugin) bool {
+    if (p.worker) |w| return w.hears;
     return switch (p.core orelse return false) {
         inline else => |x| x.hears,
     };
@@ -411,6 +431,7 @@ pub fn sort(p: *const Plugin) ?Entry.Sort {
 }
 /// By how many frames its sound comes out late, as it says itself.
 pub fn behind(p: *const Plugin) u32 {
+    if (p.worker) |w| return w.late.load(.acquire);
     return switch (p.core orelse return 0) {
         inline else => |x| x.late,
     };
@@ -437,7 +458,7 @@ fn alone(p: *const Plugin) bool {
 pub fn load(p: *Plugin, m: *Module, e: *const Entry) !void {
     p.desk.rate = m.rate;
     p.desk.offline = m.offline;
-    const core: Core = switch (e.id) {
+    const core: Core = if (!m.offline and Live.setup != null) .{ .live = try Live.open(p.alloc, Live.setup.?, e, &p.desk) } else switch (e.id) {
         .unit => |id| .{ .unit = try .open(p.alloc, id, &p.desk) },
         .clap => |id| .{ .clap = try .open(p.alloc, id, e.path, &p.desk) },
         .vst3 => |id| .{ .vst3 = try .open(p.alloc, id, e.path, &p.desk) },
@@ -475,6 +496,10 @@ pub fn adopt(p: *Plugin, m: *Module, core: Core, e: *const Entry) !void {
     p.entry.?.path = path;
     if (name.len > 0) p.entry.?.name = name;
     p.wait();
+    for (known, before, 0..) |*v, *previous, i| {
+        v.* = p.value(i);
+        previous.* = v.*;
+    }
     // The first ones that can be turned.
     var k: usize = 0;
     for (found, 0..) |*x, i| if (!x.reads and k < plain) {
@@ -539,7 +564,7 @@ pub fn hide(p: *Plugin, output: bool, jack: usize) void {
 }
 /// Main thread: moves a setting, whether it has a knob or not.
 pub fn ask(p: *Plugin, i: usize, share: f32) void {
-    if (p.core == null or p.parameters[i].reads) return;
+    if (p.core == null or i >= p.parameters.len or p.parameters[i].reads) return;
     if (p.asked != null and p.asked != i) p.inform(p.asked.?);
     if (p.asks.push(.{ .index = @intCast(i), .value = p.parameters[i].at(std.math.clamp(share, 0, 1)) })) p.asked = i;
 }
@@ -560,7 +585,7 @@ pub fn sayOf(p: *const Plugin, i: usize, share: f32) Label {
 }
 /// Whether there is a snapshot in a corner.
 pub fn has(p: *const Plugin, corner: usize) bool {
-    return if (p.core == null) p.missed_shots[corner].len > 0 else p.filled.load(.monotonic) >> @intCast(corner) & 1 != 0;
+    return if (p.core == null) p.missed_shots[corner].len > 0 or p.shot_states[corner].len > 0 else p.filled.load(.monotonic) >> @intCast(corner) & 1 != 0;
 }
 /// There are two of them at least, so there is a way between them.
 pub fn morphs(p: *const Plugin) bool {
@@ -573,13 +598,37 @@ pub fn cornerAt(corner: usize) [2]f32 {
     return .{ @floatFromInt(corner & 1), @floatFromInt(corner >> 1) };
 }
 /// Main thread: keeps where all settings are now.
-pub fn snap(p: *Plugin, corner: usize) void {
-    if (p.core == null) return;
+pub fn snap(p: *Plugin, corner: usize) !void {
+    if (p.core == null) return error.PluginMissing;
+    const state = try p.save(p.alloc);
+    p.alloc.free(p.shot_states[corner]);
+    p.shot_states[corner] = state;
+    p.capture(corner);
+}
+/// Explicit recall restores private data too. Continuous morphing only uses
+/// exposed parameters and never calls a plug-in state API on the audio thread.
+pub fn recallState(p: *Plugin, m: *Module, corner: usize) !void {
+    if (p.core == null or !p.has(corner)) return error.NoPreset;
+    p.beginChange();
+    defer p.endChange();
+    try p.replaceState(p.shot_states[corner]);
+    if (p.shot_states[corner].len > 0) {
+        for (0..knobs) |k| {
+            if (p.driven[k].load(.acquire)) continue;
+            if (p.aim(k)) |i| p.point(m, k, i);
+        }
+    }
+}
+fn capture(p: *Plugin, corner: usize) void {
     for (p.shots[corner], 0..) |*x, i| x.store(p.shareOf(i), .monotonic);
     _ = p.filled.fetchOr(@as(u8, 1) << @intCast(corner), .release);
     p.reveal();
 }
 pub fn forget(p: *Plugin, corner: usize) void {
+    p.alloc.free(p.shot_states[corner]);
+    p.shot_states[corner] = &.{};
+    p.alloc.free(p.missed_shots[corner]);
+    p.missed_shots[corner] = &.{};
     _ = p.filled.fetchAnd(~(@as(u8, 1) << @intCast(corner)), .release);
 }
 fn reveal(p: *Plugin) void {
@@ -602,18 +651,24 @@ pub fn shotOf(p: *const Plugin, alloc: std.mem.Allocator, corner: usize) ![]u8 {
 }
 /// Main thread: gets one from a file. A setting that is not in there stays where it is
 /// now.
-pub fn takeShot(p: *Plugin, corner: usize, bytes: []const u8) !void {
-    if (bytes.len == 0) return p.forget(corner);
+pub fn takeShot(p: *Plugin, corner: usize, bytes: []const u8, opaque_state: []const u8) !void {
+    if (bytes.len == 0 and opaque_state.len == 0) return p.forget(corner);
+    if (p.worker) |w| try w.snapshot(corner, bytes);
+    const state = try p.alloc.dupe(u8, opaque_state);
+    errdefer p.alloc.free(state);
     if (p.core == null) {
         const own = try p.alloc.dupe(u8, bytes);
-        p.alloc.free(p.missed_shots[corner]);
+        p.forget(corner);
+        p.shot_states[corner] = state;
         p.missed_shots[corner] = own;
         return;
     }
     var at: std.AutoHashMapUnmanaged(u32, u32) = .empty;
     defer at.deinit(p.alloc);
     try at.ensureTotalCapacity(p.alloc, @intCast(p.parameters.len));
-    p.snap(corner);
+    p.alloc.free(p.shot_states[corner]);
+    p.shot_states[corner] = state;
+    p.capture(corner);
     for (p.parameters, 0..) |*x, i| at.putAssumeCapacity(x.id, @intCast(i));
     var left = bytes;
     while (left.len >= 8) : (left = left[8..]) {
@@ -696,6 +751,7 @@ pub fn heed(p: *Plugin, on: bool) void {
 pub fn listen(p: *Plugin, cabled: *const Jacks, fresh: bool) void {
     p.shown_jacks.in.setUnion(cabled.in);
     p.shown_jacks.out.setUnion(cabled.out);
+    if (p.worker) |w| w.listen(cabled);
     p.plugs = cabled.plugs();
     if (fresh and p.replugged()) p.restart();
 }
@@ -719,7 +775,14 @@ fn yield(p: *Plugin) void {
     p.late = p.plays;
     p.turn.store(.rests, .release);
 }
-fn restart(p: *Plugin) void {
+pub fn restart(p: *Plugin) void {
+    // AU keeps running on latency-only changes and output cable changes.
+    const c = p.core.?;
+    const unit = c == .unit or (c == .live and c.live.format == .unit and !c.live.failed.load(.acquire));
+    if (!unit or p.plugged.ins != p.plugs.ins) {
+        p.delivered = .empty;
+        p.pedals = @splat(0);
+    }
     p.plugged = p.plugs;
     switch (p.core.?) {
         inline else => |x| x.restart(p.plugs),
@@ -728,6 +791,54 @@ fn restart(p: *Plugin) void {
     p.desk.more_out = @splat(@splat(@splat(0)));
     p.wait();
 }
+/// Audio has relinquished the adapter. Allocate first so that even a failed
+/// rescan leaves a consistent panel. No old cookie is used while retrying.
+pub fn remap(p: *Plugin, m: *Module, x: anytype) !void {
+    const f = p.face();
+    var next = try x.collect();
+    errdefer next.deinit(p.alloc);
+    const n = next.parameters.len;
+    const before = try p.alloc.alloc(f32, n);
+    errdefer p.alloc.free(before);
+    const known = try p.alloc.alloc(f32, n);
+    errdefer p.alloc.free(known);
+    var shots: [corners][]Atomic(f32) = @splat(&.{});
+    errdefer for (shots) |shot| p.alloc.free(shot);
+    for (&shots) |*shot| shot.* = try p.alloc.alloc(Atomic(f32), n);
+
+    // Old indices are meaningless after this point.
+    p.discardEdits();
+    p.swayed = @splat(.{ 0, 0 });
+    p.noticed = null;
+    p.learning = null;
+    var index = x.values.index;
+    x.values.index = .empty;
+    defer index.deinit(p.alloc);
+    x.install(next);
+    p.alloc.free(p.parameters);
+    p.parameters = next.parameters;
+    for (p.parameters, 0..) |param, i| {
+        before[i] = p.value(i);
+        known[i] = before[i];
+        const current = param.share(before[i]);
+        for (shots, p.shots, 0..) |shot, old, k| {
+            const v = if (index.get(param.id)) |j| (if (p.has(k)) old[j].load(.monotonic) else current) else current;
+            shot[i] = .init(v);
+        }
+    }
+    for (p.shots) |old| p.alloc.free(old);
+    p.shots = shots;
+    p.alloc.free(p.before);
+    p.alloc.free(p.known);
+    p.before = before;
+    p.known = known;
+    for (f.knobs, 0..) |id, k| {
+        const i = p.find(id);
+        p.point(m, k, if (i != null and !p.parameters[i.?].reads) i else null);
+        p.driven[k].store(false, .release);
+    }
+    for (f.taps, &p.tapped) |id, *tap_| tap_.store(if (p.find(id)) |i| @intCast(i) else -1, .monotonic);
+}
 /// Main thread, several times per second. Tells the plug-in's window about the
 /// knobs, and the knobs about the window. True if a knob has moved.
 pub fn watch(p: *Plugin, m: *Module) bool {
@@ -735,16 +846,31 @@ pub fn watch(p: *Plugin, m: *Module) bool {
     const again = switch (c) {
         inline else => |x| x.tick(),
     };
+    if (c == .live) {
+        const x = c.live;
+        const open_window = !x.failed.load(.acquire) and x.shared.editor.load(.acquire);
+        m.poked.store(@intFromBool(open_window or again or p.turn.load(.acquire) != .runs), .monotonic);
+    }
     switch (p.turn.load(.acquire)) {
         .runs => if (again or p.replugged()) p.turn.store(.waits, .release),
         .waits => {},
         .rests => {
             p.restart();
+            if (c == .live and c.live.next != null) {
+                p.remap(m, c.live) catch return false;
+                p.turn.store(.runs, .release);
+                return true;
+            }
+            if (c == .clap and c.clap.needs_scan.load(.acquire)) {
+                p.remap(m, c.clap) catch return false;
+                p.turn.store(.runs, .release);
+                return true;
+            }
             p.turn.store(.runs, .release);
         },
     }
     if (p.asked) |i| if (p.asks.free() == 256) p.inform(i);
-    var moved = false;
+    var moved = c == .live and c.live.shared.formatted.swap(false, .acq_rel);
     const went = p.morphed.swap(false, .acquire);
     if (went) for (p.known, p.before, 0..) |*old, *b, i| {
         const now = p.value(i);
@@ -836,24 +962,84 @@ pub fn restore(p: *Plugin, m: *Module, e: *const Entry, f: *const Face, state: [
     var buf: [1024]u8 = undefined;
     var here = e.*;
     if (e.id != .unit) here.path = common.installed(e.path, &buf) orelse "";
-    (if (e.id != .unit and here.path.len == 0) error.PluginMissing else p.load(m, &here)) catch |problem| {
-        if (problem == error.OutOfMemory) return problem;
-        const path = try p.alloc.dupe(u8, e.path);
-        errdefer p.alloc.free(path);
-        p.kept = try p.alloc.dupe(u8, state);
-        p.entry = e.*;
-        p.entry.?.path = path;
-        p.missed = f.*;
-        p.shown_jacks = f.jacks;
-        return;
-    };
-    try p.take(m, f, state);
+    if (e.id == .unit or here.path.len > 0) {
+        if (m.offline) if (Worker.setup) |config| {
+            // Failure must cancel this export, never fall back to loading the
+            // same bundle in the process that owns the user's session.
+            try p.placeholder(e, f, state);
+            p.worker = try Worker.open(p.alloc, config, &here, m.rate, f, state);
+            return;
+        };
+        if (p.load(m, &here)) {
+            p.applyState(state) catch |problem| {
+                if (problem == error.OutOfMemory) return problem;
+                // Never replace a rejected state with the plug-in's defaults on save.
+                const alloc = p.alloc;
+                p.deinit();
+                p.* = .{ .alloc = alloc, .rejected = true };
+                return p.placeholder(e, f, state);
+            };
+            p.setFace(m, f);
+            return;
+        } else |problem| if (problem == error.OutOfMemory) return problem;
+    }
+    try p.placeholder(e, f, state);
 }
-/// Main thread: becomes what was saved.
-pub fn take(p: *Plugin, m: *Module, f: *const Face, state: []const u8) !void {
+fn placeholder(p: *Plugin, e: *const Entry, f: *const Face, state: []const u8) !void {
+    const path = try p.alloc.dupe(u8, e.path);
+    errdefer p.alloc.free(path);
+    p.kept = try p.alloc.dupe(u8, state);
+    p.entry = e.*;
+    p.entry.?.path = path;
+    p.missed = f.*;
+    p.shown_jacks = f.jacks;
+}
+
+fn beginChange(p: *Plugin) void {
+    p.changing.store(true, .seq_cst);
+    while (p.rendering.load(.seq_cst)) std.Thread.yield() catch {};
+}
+fn endChange(p: *Plugin) void {
+    p.changing.store(false, .seq_cst);
+}
+fn discardEdits(p: *Plugin) void {
+    while (p.asks.pop() != null) {}
+    p.asked = null;
+    p.recall.store(false, .monotonic);
+    p.morph = .{};
+    p.morphed.store(false, .monotonic);
+    p.ridden = @splat(.{ 0, -1 });
+    if (p.core.? == .vst3) {
+        const x = p.core.?.vst3;
+        while (x.edits.pop() != null) {}
+        while (x.reports.pop() != null) {}
+    }
+}
+fn applyState(p: *Plugin, state: []const u8) !void {
     if (state.len > 0) switch (p.core.?) {
         inline else => |x| try x.restore(state),
     };
+}
+/// A controller can reject its chunk after the processor accepted its own.
+fn replaceState(p: *Plugin, state: []const u8) !void {
+    if (state.len > 0) {
+        const previous = try p.save(p.alloc);
+        defer p.alloc.free(previous);
+        p.applyState(state) catch |problem| {
+            p.applyState(previous) catch return error.RollbackFailed;
+            return problem;
+        };
+    }
+    p.discardEdits();
+}
+/// Main thread: becomes what was saved.
+pub fn take(p: *Plugin, m: *Module, f: *const Face, state: []const u8) !void {
+    p.beginChange();
+    defer p.endChange();
+    try p.replaceState(state);
+    p.setFace(m, f);
+}
+fn setFace(p: *Plugin, m: *Module, f: *const Face) void {
     for (f.knobs, 0..) |id, k| p.point(m, k, p.find(id));
     for (f.taps, &p.tapped) |id, *x| x.store(if (p.find(id)) |i| @intCast(i) else -1, .monotonic);
     p.shown_jacks = f.jacks;
@@ -863,6 +1049,7 @@ pub fn programs(p: *const Plugin, alloc: std.mem.Allocator) ![]Label {
     var out: std.ArrayList(Label) = .empty;
     errdefer out.deinit(alloc);
     switch (p.core orelse return &.{}) {
+        .live => |x| return x.programs(alloc),
         .unit => |x| try x.programs(alloc, &out),
         .vst3 => if (p.programAt()) |i| for (0..p.parameters[i].steps + 1) |k| {
             try out.append(alloc, p.sayOf(i, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(p.parameters[i].steps))));
@@ -879,13 +1066,30 @@ fn programAt(p: *const Plugin) ?usize {
 }
 /// Main thread: becomes one of them. The panel stays as it is.
 pub fn program(p: *Plugin, m: *Module, k: usize) !void {
+    p.beginChange();
+    defer p.endChange();
     switch (p.core orelse return error.PluginMissing) {
+        .live => |x| {
+            if (x.format == .vst3) {
+                const i = p.programAt() orelse return error.NoPreset;
+                if (k > p.parameters[i].steps) return error.NoPreset;
+                p.discardEdits();
+                p.ask(i, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(p.parameters[i].steps)));
+                return;
+            }
+            try x.program(k);
+            p.discardEdits();
+            p.refresh(m);
+        },
         .unit => |x| {
             try x.program(k);
+            p.discardEdits();
             p.refresh(m);
         },
         .vst3 => {
             const i = p.programAt() orelse return error.Plugin;
+            if (k > p.parameters[i].steps) return error.NoPreset;
+            p.discardEdits();
             p.ask(i, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(p.parameters[i].steps)));
         },
         .clap => return error.Plugin,
@@ -894,15 +1098,18 @@ pub fn program(p: *Plugin, m: *Module, k: usize) !void {
 /// Main thread: becomes what is in a file that this or another program has written for
 /// this kind of plug-in. The panel stays as it is.
 pub fn open(p: *Plugin, m: *Module, file: []const u8) !void {
-    switch (p.core orelse return error.PluginMissing) {
-        .unit => |x| {
+    p.beginChange();
+    defer p.endChange();
+    if (p.core == null) return error.PluginMissing;
+    switch (p.entry.?.id) {
+        .unit => {
             if (file.len == 0) return error.NoPreset;
-            try x.restore(file);
+            try p.replaceState(file);
         },
-        .vst3 => |x| {
+        .vst3 => {
             const state = try Vst3.unpack(p.alloc, &p.entry.?.id.vst3, file);
             defer p.alloc.free(state);
-            try x.restore(state);
+            try p.replaceState(state);
         },
         .clap => return error.NoPreset,
     }
@@ -920,6 +1127,7 @@ fn find(p: *const Plugin, id: ?u32) ?usize {
 
 /// Audio thread.
 pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
+    if (p.worker) |w| return w.render(m, in, ctx, from, to);
     const out = &m.out[0].audio.data[0];
     const notes = &m.out[1].notes;
     const d = &p.desk;
@@ -928,7 +1136,7 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
         const past = p.sort() == .player and (p.core == null or m.off.load(.monotonic));
         // Whoever stands behind hears the wheels in any case. A unit gets them like any
         // other message, and gives on what it wants to.
-        if (p.sort() == .player and (past or p.core.? != .unit)) for (in.notes[0..in.note_count]) |list| for (list.moves()) |t| {
+        if (p.sort() == .player and (past or p.entry.?.id != .unit)) for (in.notes[0..in.note_count]) |list| for (list.moves()) |t| {
             _ = notes.turn(t);
         };
         if (in.rewired or past != p.past) p.quiet();
@@ -946,11 +1154,35 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
         if (p.past and !in.loop) p.skip(in, notes, to);
         return;
     }
+    // A loader owns all adapter pointers while changing or rebuilding them.
+    // Keep tracking the keyboard and emit silence without blocking audio.
+    p.rendering.store(true, .seq_cst);
+    defer p.rendering.store(false, .seq_cst);
+    if (p.changing.load(.seq_cst) or p.turn.load(.acquire) == .rests) {
+        p.awake = false;
+        p.keys.clear();
+        p.fill = 0;
+        if (p.past) {
+            if (!in.loop) p.skip(in, notes, to);
+        } else {
+            if (in.note_count > 0) for (from..to) |i| p.play(in, i, 0);
+            p.late = p.plays;
+            p.desk.notes.clear();
+            p.pass(notes, to);
+        }
+        @memset(out[from..to], both(0));
+        for (m.out[first_out..]) |*o| switch (o.*) {
+            .notes => {},
+            inline else => |*x| @memset(x.data[0][from..to], if (@TypeOf(x.data[0][0]) == f32) 0 else both(0)),
+        };
+        return;
+    }
+    defer if (p.turn.load(.acquire) == .waits and !d.offline and !p.awake) p.yield();
     if (from == 0) {
         // Not every plug-in knows that there is a time before the song.
         d.beat.store(@max(0, ctx.place() / 960), .monotonic);
         d.tempo.store(ctx.tempo, .monotonic);
-        d.second.store(@max(0, ctx.secondsTo(ctx.position)), .monotonic);
+        d.second.store(@max(0, p.worker_second orelse ctx.secondsTo(ctx.position)), .monotonic);
         if (ctx.playing != d.playing.load(.monotonic) or ctx.jump or ctx.leap) d.changed.store(true, .monotonic);
         d.playing.store(ctx.playing, .monotonic);
         if (!in.loop) p.fill = 0;
@@ -994,7 +1226,11 @@ fn put(to: *[2][sig.block]f32, i: usize, x: Pair) void {
 fn hand(p: *const Plugin, m: *Module, frame: usize, i: usize) void {
     const d = &p.desk;
     m.out[0].audio.data[0][frame] = .{ d.output[0][i], d.output[1][i] };
-    for (d.more_out[0..p.buses().out_count], m.out[first_out..][0..p.buses().out_count]) |*from, *o| o.audio.data[0][frame] = .{ from[0][i], from[1][i] };
+    // Existing cables to buses removed by a layout change must hear silence.
+    const count = p.buses().out_count;
+    for (m.out[first_out..first_tap], &d.more_out, 0..) |*o, *from, j| {
+        o.audio.data[0][frame] = if (j < count) .{ from[0][i], from[1][i] } else both(0);
+    }
 }
 /// Tells where settings are, on the way from the last block to this one.
 fn inspect(p: *Plugin, m: *Module, from: usize, to: usize, frames: usize) void {
@@ -1039,8 +1275,8 @@ fn key(p: *Plugin, on: bool, pitch: usize, velocity: u7, offset: usize) void {
         p.desk.sound(on, @intCast(pitch), @as(f64, @floatFromInt(velocity)) / 127, @intCast(offset));
     } else if (p.awake) _ = p.keys.push(.{ .frame = @intCast(offset), .on = on, .lane = 0, .pitch = @intCast(pitch), .velocity = velocity, .drum = false });
 }
-/// The plug-in starts, or is back after a rest. It has forgotten all keys, so
-/// those that are still down are struck again.
+/// Reconcile the keyboard with what actually reached the processor. An AU
+/// that stayed initialized may still be playing a key released in the gap.
 fn wake(p: *Plugin) void {
     p.awake = true;
     // Who knows how far it still thinks that it is pushed.
@@ -1048,10 +1284,12 @@ fn wake(p: *Plugin) void {
         x[1] = std.math.nan(f32);
     };
     if (p.past) return;
-    for (p.wheels, 0..) |v, i| if (v != 0) {
+    for (p.wheels, 0..) |v, i| if (v != p.pedals[i]) {
         _ = p.keys.turn(.{ .frame = 0, .lane = 0, .number = @intCast(i), .value = v });
     };
-    for (p.held, p.struck, 0..) |h, v, k| if (h > 0) p.key(true, k, v, 0);
+    for (p.held, p.struck, 0..) |h, v, k| {
+        if ((h > 0) != p.delivered.isSet(k)) p.key(h > 0, k, v, 0);
+    }
 }
 /// Lets go of all keys, because nobody else may do so any more.
 fn quiet(p: *Plugin) void {
@@ -1242,7 +1480,6 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
     const turn = p.turn.load(.acquire);
     // For a file, only `leave` lets go of it.
     if (!p.awake or turn != .runs and !(turn == .waits and d.offline)) {
-        if (turn == .waits) p.yield();
         p.awake = false;
         for (out) |*c| @memset(c[0..frames], 0);
         for (d.more_out[0..p.buses().out_count]) |*o| for (o) |*c| @memset(c[0..frames], 0);
@@ -1253,6 +1490,9 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
     // Those from a loop that is gone may lie behind the end of this block.
     var last: usize = 0;
     var turns = p.keys.moves();
+    for (turns) |t| if (t.pitch == null) {
+        p.pedals[t.number] = t.value;
+    };
     for (p.keys.slice()) |n| {
         // A wheel that moves with a key moves first.
         while (turns.len > 0 and turns[0].frame <= n.frame) : (turns = turns[1..]) {
@@ -1261,6 +1501,7 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
         }
         last = @max(last, @min(n.frame, frames - 1));
         p.core.?.note(n.on, n.pitch, n.velocity, last);
+        p.delivered.setValue(n.pitch, n.on);
     }
     for (turns) |*t| {
         last = @max(last, @min(t.frame, frames - 1));
@@ -1269,6 +1510,7 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
     const done = switch (p.core.?) {
         inline else => |x| x.run(frames),
     };
+    if (!done and p.core.? == .live) p.late = p.plays;
     if (!done) for (out) |*c| @memset(c[0..frames], 0);
     for (d.more_out[0..p.buses().out_count]) |*o| for (o) |*c| for (c[0..frames]) |*v| {
         if (!done or !std.math.isFinite(v.*)) v.* = 0;

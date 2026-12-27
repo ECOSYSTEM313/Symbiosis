@@ -841,7 +841,7 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 - **Knobs:** up to 32 knobs turn settings of the plug-in, at first its first eight. Click the name of a knob and move a control in the plug-in's window to give the knob that parameter. Click the name again to cancel.
 - **Jacks:** **CV 1** and **CV 2** move the first two of those knobs, **Side** is the side chain, and **Notes** gives and takes notes and wheels. A plug-in that only makes notes goes in front of the instrument, like a MIDI effect.
 - **JACKS** opens the [patch bay](#the-patch-bay-of-a-plug-in), where everything else that the plug-in has gets a knob or a jack.
-- A project keeps the state of its plug-ins. If one is not installed, its module says **MISSING** and keeps its settings, its state and its cables until it is.
+- A project keeps the state of its plug-ins. **MISSING** means the plug-in could not be opened. **BAD STATE** means it rejected the saved data. In either case the module keeps the original data, snapshots and cables so you can save the song and try again later.
 - A project can only load CLAP and VST3 plug-ins from the usual folders in `Library/Audio/Plug-Ins`.
 
 ### The patch bay of a plug-in
@@ -856,9 +856,44 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 - **JACK** beside a sound opens one more input or output: the single drums of a drum machine, the voices of a sampler, a second side chain. There is room for 6 more inputs and 15 more outputs, in stereo. A wider one of a CLAP or VST3 plug-in is split into pairs with a jack each, and of an Audio Unit you hear the first two channels.
 - Drag the bar of a setting to move it without giving it a knob.
 
-**SNAPSHOTS** above the list remember all settings of the plug-in at once, one at each corner of a square. **KEEP** beside a letter takes one, and the letter brings it back. With two or more of them, drag the point in the square to go from one to the other. **MORPH X** and **MORPH Y** on the module do the same, with knobs and jacks for clips, macros and cables. What has only a few positions jumps half way, and settings that a clip, a macro or a cable moves are left alone.
+**SNAPSHOTS** above the list keep four versions of a plug-in. **KEEP** saves the exposed controls and any private state the plug-in provides, including its own choices of samples or programs. Click the letter to restore both. Older snapshots and plug-ins without a state interface recall the exposed controls alone. A snapshot still needs any external files that its plug-in references.
+
+Morphing between corners moves exposed controls only. With two or more of them, drag the point in the square to go from one to the other. **MORPH X** and **MORPH Y** on the module do the same, with knobs and jacks for clips, macros and cables. What has only a few positions jumps half way, and settings that a clip, a macro or a cable moves are left alone.
 
 A CLAP plug-in that allows it is pushed by the cable while its own knob stays where it is. In the other formats the cable turns the knob itself. If you close a jack, its cables go too, and the song keeps all of this.
+
+### Isolated playback and editor windows (experimental)
+
+To run each AU, CLAP and VST3 in its own process, start the app from the source folder with
+
+```sh
+SYMBIOSIS_ISOLATE_LIVE=1 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis
+```
+
+**WINDOW** opens the plug-in's native editor in that process. The rack, cables, macros and snapshots still work in Symbiosis. A control may show its numeric value briefly while the worker gets the plug-in's own wording.
+
+The mixer compensates for 1,024 extra samples per instance, about 21 ms at 48 kHz. This delay adds up through a chain and is audible when monitoring an input or playing an instrument. Late audio leaves a gap. Other tracks keep playing. For the lowest monitoring latency, launch normally.
+
+If the worker exits or its queue fills, Symbiosis silences that instance and tries to reopen it. It restores the last successfully loaded or saved state, reapplies exposed settings by parameter ID and sends held keys again. Recent edits to private plug-in data may be lost. Reopen **WINDOW** after a restart. After two automatic attempts for the instance, use **RETRY** in its header to try again. Bypass the module to keep working without it.
+
+The option is off by default. It applies to project playback and live recording. For offline bounces, enable the export option too. Isolation protects against process crashes. Plug-ins still run with your user account's permissions.
+
+### Isolated offline exports (experimental)
+
+Launch Symbiosis with `SYMBIOSIS_ISOLATE_EXPORT=1` to give each AU, CLAP or VST3 instance in the offline export copy its own process. For example, from the source folder run
+
+```sh
+SYMBIOSIS_ISOLATE_EXPORT=1 zig build run -Doptimize=ReleaseSafe
+```
+
+A worker that exits unexpectedly or stops responding cancels the export. The song stays open. The extra communication can slow down exports, especially for plug-ins in feedback loops. This option is off by default and independent of the playback option.
+
+After building the app, run the worker integration tests against that same build with
+
+```sh
+SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
+  zig build test-app -Doptimize=ReleaseSafe -- 'isolated'
+```
 
 ### Its own devices in other programs
 
@@ -1361,7 +1396,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - The preset lists of CLAP plug-ins are not read yet. For those there are your own presets and whatever the plug-in has in its window. A whole chain of devices cannot be kept as one preset.
 - A way between snapshots moves up to 32 settings of a plug-in in each block of 64 frames, and looks at the first 512 of them.
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one.
-- Plug-ins run inside Symbiosis, so one that crashes takes it along. Their cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
+- By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
 - The song follows a MIDI clock, but neither Ableton Link nor MIDI time code.
 - Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. What leaves by **CV 1** and **CV 2** has no scale for volts, because every interface is different.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.

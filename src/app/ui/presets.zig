@@ -62,6 +62,8 @@ fn load(ui: *Ui, s: *Session, k: usize) void {
     if (k >= x.list.all.len) return;
     const now = x.list.load(s.engine.alloc, ui.io, s, id, k) catch |e| {
         ui.status = switch (e) {
+            error.PluginState => "The plug-in rejected this preset.",
+            error.RollbackFailed => "The plug-in rejected the preset and could not restore its previous state.",
             error.NoPreset => "This file is no preset that Symbiosis can read.",
             error.OtherPlugin, error.OtherDevice => "This preset is for another device.",
             error.Gone => "This file is not there any more.",

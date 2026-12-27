@@ -95,6 +95,8 @@ pub const File = struct {
         state: []const u8,
         /// Its snapshots, in base 64. An empty one is none.
         shots: []const []const u8 = &.{},
+        /// Optional for projects with parameter-only snapshots.
+        shot_states: []const []const u8 = &.{},
         /// How the first files named Audio Units.
         type: ?u32 = null,
         subtype: ?u32 = null,
@@ -262,7 +264,12 @@ fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
         while (shots.items.len < k) try shots.append(a, "");
         try shots.append(a, try p.shotOf(a, k));
     };
-    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try trimmed(a, &f.knobs, Plugin.plain), .taps = try trimmed(a, &f.taps, 0), .ins = try namesOf(a, &f.jacks, false), .outs = try namesOf(a, &f.jacks, true), .state = try p.save(a), .shots = shots.items };
+    var states: std.ArrayList([]const u8) = .empty;
+    for (p.shot_states, 0..) |state, k| if (state.len > 0) {
+        while (states.items.len < k) try states.append(a, "");
+        try states.append(a, try a.dupe(u8, state));
+    };
+    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try trimmed(a, &f.knobs, Plugin.plain), .taps = try trimmed(a, &f.taps, 0), .ins = try namesOf(a, &f.jacks, false), .outs = try namesOf(a, &f.jacks, true), .state = try p.save(a), .shots = shots.items, .shot_states = states.items };
 }
 /// Without the empty places at the end, but at least so many.
 fn trimmed(a: std.mem.Allocator, all: []const ?u32, least: usize) ![]const ?u32 {
@@ -373,7 +380,9 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
         for (u.shots[0..@min(u.shots.len, Plugin.corners)], 0..) |text, k| {
             const shot = try decode(alloc, text);
             defer alloc.free(shot);
-            try m.state.plugin.takeShot(k, shot);
+            const extra = try decode(alloc, if (k < u.shot_states.len) u.shot_states[k] else "");
+            defer alloc.free(extra);
+            try m.state.plugin.takeShot(k, shot, extra);
         }
     }
     if (e.protein) |bytes| {
@@ -453,14 +462,20 @@ pub fn takePreset(alloc: std.mem.Allocator, s: *Session, id: u32, text: []const 
         } else false;
         // No jack goes, because it could have a cable.
         const jacks = p.shown_jacks;
+        // Validate every attachment before changing the live device.
+        var arena = std.heap.ArenaAllocator.init(alloc);
+        defer arena.deinit();
+        var shots: [Plugin.corners][]const u8 = undefined;
+        var states: [Plugin.corners][]const u8 = undefined;
+        for (&shots, &states, 0..) |*shot, *extra, k| {
+            shot.* = try decode(arena.allocator(), if (k < u.shots.len) u.shots[k] else "");
+            if (shot.len % 8 != 0) return error.NoPreset;
+            extra.* = try decode(arena.allocator(), if (k < u.shot_states.len) u.shot_states[k] else "");
+        }
         try p.take(old, &if (settled) p.face() else u.face(), state);
         p.shown_jacks.in.setUnion(jacks.in);
         p.shown_jacks.out.setUnion(jacks.out);
-        for (0..Plugin.corners) |k| {
-            const shot = decode(alloc, if (k < u.shots.len) u.shots[k] else "") catch |x| return if (x == error.OutOfMemory) x else error.NoPreset;
-            defer alloc.free(shot);
-            try p.takeShot(k, shot);
-        }
+        for (shots, states, 0..) |shot, extra, k| try p.takeShot(k, shot, extra);
         if (!settled) for (e.settings) |x| {
             _ = old.setNamed(x.name, x.value);
         };
@@ -816,6 +831,11 @@ fn dressed(a: std.mem.Allocator, e: *const File.Entry, extent: Extent) !File.Ent
             z.* = try extent.data(a, z.*);
         };
         y.shots = shots;
+        const states = try a.dupe([]const u8, y.shot_states);
+        for (states) |*z| if (z.len > 0) {
+            z.* = try extent.data(a, z.*);
+        };
+        y.shot_states = states;
     }
     const pads = try a.dupe(File.Pad, x.pads);
     for (pads) |*p| if (p.sample) |*y| try dressSample(a, y, extent);
@@ -1489,6 +1509,7 @@ pub fn replace(io: std.Io, alloc: std.mem.Allocator, path: []const u8, text: []c
 }
 pub fn explain(e: anyerror) [:0]const u8 {
     return switch (e) {
+        error.PluginState => "A plug-in could not save its state. The project was not written.",
         error.NotAProject => "This file is damaged or is not a Symbiosis project.",
         error.NewerVersion => "This project was made with a newer version of Symbiosis.",
         error.NotASound => "This file has no sound that Symbiosis can read.",

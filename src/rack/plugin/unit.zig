@@ -387,19 +387,24 @@ pub fn program(x: *Unit, i: usize) !void {
 }
 pub fn save(x: *const Unit, alloc: std.mem.Allocator) ![]u8 {
     var state: ?Ref = null;
-    get(x.handle, property.state, scope.global, &state) catch return alloc.alloc(u8, 0);
-    const s = state orelse return alloc.alloc(u8, 0);
+    get(x.handle, property.state, scope.global, &state) catch {
+        var size: u32 = 0;
+        if (AudioUnitGetPropertyInfo(x.handle, property.state, scope.global, 0, &size, null) != 0) return &.{};
+        return error.PluginState;
+    };
+    const s = state orelse return error.PluginState;
     defer CFRelease(s);
-    const data = CFPropertyListCreateData(null, s, 200, 0, null) orelse return alloc.alloc(u8, 0);
+    const data = CFPropertyListCreateData(null, s, 200, 0, null) orelse return error.PluginState;
     defer CFRelease(data);
     return alloc.dupe(u8, CFDataGetBytePtr(data)[0..@intCast(CFDataGetLength(data))]);
 }
 pub fn restore(x: *Unit, state: []const u8) !void {
     const data = CFDataCreate(null, state.ptr, @intCast(state.len)) orelse return error.OutOfMemory;
     defer CFRelease(data);
-    const s = CFPropertyListCreateWithData(null, data, 0, null, null) orelse return;
+    const s = CFPropertyListCreateWithData(null, data, 0, null, null) orelse return error.NoPreset;
     defer CFRelease(s);
-    if (CFGetTypeID(s) == CFDictionaryGetTypeID()) put(x.handle, property.state, scope.global, &s) catch {};
+    if (CFGetTypeID(s) != CFDictionaryGetTypeID()) return error.NoPreset;
+    put(x.handle, property.state, scope.global, &s) catch return error.PluginState;
 }
 
 fn feed(x: *Unit, _: *u32, _: *const Stamp, element: u32, frames: u32, data: ?*Buffers) callconv(.c) i32 {

@@ -1204,3 +1204,39 @@ test "an export waits for a plug-in that starts again, and nothing is missed" {
         for (0..bars) |k| try same(a, x.frames[k * bar ..][0..bar], 0.00001);
     }
 }
+
+extern fn getenv(name: [*:0]const u8) ?[*:0]const u8;
+
+test "an isolated export writes the same file and cancels safely after worker loss" {
+    const exe = std.mem.span(getenv("SYMBIOSIS_TEST_WORKER") orelse return error.SkipZigTest);
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    _ = try hiss(s, first, 0, 1);
+    s.launch(.{ .strip = first, .scene = 0 });
+    s.engine.playing.store(false, .release);
+    const code = Module.Plugin.Unit.code;
+    const e = Module.Plugin.Entry{ .id = .{ .unit = .{ .type = code("aufx"), .subtype = code("lpas"), .maker = code("appl") } } };
+    const live = try s.load(first, .{ .plugin = &e }, null);
+    try set(s, .{ .bars = 1 });
+    const a = try r.one("Local");
+    defer a.release();
+    const previous = Module.Plugin.Worker.setup;
+    Module.Plugin.Worker.setup = .{ .io = io, .exe = exe };
+    defer Module.Plugin.Worker.setup = previous;
+    const b = try r.one("Isolated");
+    defer b.release();
+    try same(a.frames, b.frames, 0.00001);
+    try expect(top(b.frames) > 0);
+    const j = try r.begin("Interrupted");
+    defer j.destroy();
+    const w = j.copy.?.patch.find(live.id).?.state.plugin.worker.?;
+    w.child.kill(w.io);
+    j.run();
+    try std.testing.expectError(error.PluginWorker, good(j));
+    try equal(0, j.made.items.len);
+    try expect(live.state.plugin.core != null and live.state.plugin.worker == null);
+    const files = try r.list();
+    defer alloc.free(files);
+    try expect(std.mem.find(u8, files, "Interrupted") == null);
+}

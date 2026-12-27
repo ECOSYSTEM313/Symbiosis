@@ -316,11 +316,11 @@ test "wheels reach a plug-in in the way of its format, and rest when nobody hold
             r.key(30, false, 60);
             r.turn(40, 74, 0.5, null);
             r.run(64);
-            // A VST3 has settings instead, and they count from the start of the
-            // block. MODE has three steps, and it is no wheel for the fake.
+            // A VST3 reads the bend queue before its separate event list.
+            // MODE has three steps, and it is no wheel for the fake.
             const Seen = struct { u64, u8, f64, ?u8 };
             const all: []const Seen = switch (f) {
-                .vst3 => &.{ .{ 0, 129, 1, null }, .{ 9, 128, 0.25, 60 } },
+                .vst3 => &.{ .{ 0, 129, -0.5, null }, .{ 20, 129, 1, null }, .{ 9, 128, 0.25, 60 } },
                 .unit => &.{ .{ 0, 129, -0.5, null }, .{ 3, 1, 1, null }, .{ 9, 128, 0.25, 60 }, .{ 20, 129, 1, null }, .{ 40, 74, 0.5, null } },
                 .clap => if (kind == .player) &.{ .{ 0, 129, -0.5, null }, .{ 3, 1, 1, null }, .{ 9, 128, 0.25, 60 }, .{ 20, 129, 1, null } } else &.{ .{ 0, 129, -0.5, null }, .{ 3, 1, 1, null }, .{ 9, 128, 0.25, 60 }, .{ 20, 129, 1, null }, .{ 40, 74, 0.5, null } },
             };
@@ -1307,7 +1307,7 @@ test "a plug-in saves both of its halves, and damaged states do no harm" {
             const bad = try alloc.dupe(u8, state);
             defer alloc.free(bad);
             for (0..q.uintLessThan(usize, 4)) |_| bad[q.uintLessThan(usize, bad.len)] = q.int(u8);
-            try c.p().take(c.m, &.aimed(&.{ 1, 100, null, 10, 11 }), bad[0..q.uintLessThan(usize, bad.len + 1)]);
+            c.p().take(c.m, &.aimed(&.{ 1, 100, null, 10, 11 }), bad[0..q.uintLessThan(usize, bad.len + 1)]) catch |err| try equal(error.PluginState, err);
             // The setting itself may be nonsense now.
             c.b.gain = 1;
             c.b.mode = 0;
@@ -1348,7 +1348,7 @@ test "a project brings a plug-in back, but only from where plug-ins belong" {
         const b = for (fake.all()[before..]) |*b| {
             if (b.kind == .effect and b.format == formats[i]) break b;
         } else unreachable;
-        try equal(formats[i], std.meta.activeTag(m.state.plugin.core.?));
+        try std.testing.expectEqualStrings(@tagName(formats[i]), @tagName(m.state.plugin.core.?));
         try near(0.6, b.gain, 0.0001);
         try equal(2, b.mode);
         if (formats[i] == .vst3) try equal(9, b.look);
@@ -1568,7 +1568,7 @@ test "a plug-in's window opens, changes its size and closes by the rules" {
         var view: u32 = 0;
         const frame = common.Frame{ .context = &seen, .resize = &Seen.resize };
         const opened = switch (r.p().core.?) {
-            .unit => unreachable,
+            .unit, .live => unreachable,
             inline else => |x| x.attach(&view, frame),
         };
         if (k == .small) {
@@ -1582,12 +1582,12 @@ test "a plug-in's window opens, changes its size and closes by the rules" {
         r.b.ask(.{ .size = .{ .w = 450, .h = 250 } });
         try equal(common.Size{ .w = 450, .h = 250 }, seen.got.?);
         const stretches = switch (r.p().core.?) {
-            .unit => unreachable,
+            .unit, .live => unreachable,
             inline else => |x| x.stretches(),
         };
         try equal(k == .effect, stretches);
         const now = switch (r.p().core.?) {
-            .unit => unreachable,
+            .unit, .live => unreachable,
             inline else => |x| x.stretch(.{ .w = 512, .h = 333 }),
         };
         try equal(common.Size{ .w = 500, .h = 300 }, now);
@@ -1595,17 +1595,17 @@ test "a plug-in's window opens, changes its size and closes by the rules" {
         // It opens again after it was closed.
         for (0..2) |_| {
             switch (r.p().core.?) {
-                .unit => unreachable,
+                .unit, .live => unreachable,
                 inline else => |x| x.detach(),
             }
             try expect(r.b.window == null and !r.b.shown);
             _ = switch (r.p().core.?) {
-                .unit => unreachable,
+                .unit, .live => unreachable,
                 inline else => |x| try x.attach(&view, frame),
             };
         }
         switch (r.p().core.?) {
-            .unit => unreachable,
+            .unit, .live => unreachable,
             inline else => |x| x.detach(),
         }
         try fair(r.b);
@@ -1733,4 +1733,138 @@ test "keys only reach a plug-in while it runs, however often it starts again" {
         try equal(200, b.starts);
         try expect(b.count > 100);
     }
+}
+
+test "an AU keeps sounding through a latency change and receives releases from the gap" {
+    try fake.reset();
+    var r = try Rig.init(.unit, .instrument);
+    defer r.deinit();
+    const p = r.p();
+    r.key(0, true, 60);
+    r.key(1, true, 64);
+    r.turn(2, 64, 1, null);
+    r.run(64);
+    r.b.ask(.{ .late = 96 });
+    _ = p.watch(r.m);
+    _ = p.watch(r.m);
+    r.key(4, false, 60);
+    r.run(64);
+    r.turn(8, 64, 0, null);
+    r.run(64);
+    _ = p.watch(r.m);
+    r.run(64);
+    r.run(64);
+    try fair(r.b);
+    try equal(1, r.b.starts);
+    try equal(3, r.b.count);
+    try expect(!r.b.heard[2].on and r.b.heard[2].pitch == 60);
+    try equal(2, r.b.turns);
+    try equal(0, r.b.wheels[1].value);
+}
+
+test "a preset supersedes earlier edits even before the next block" {
+    try fake.reset();
+    for (formats) |f| {
+        var r = try Rig.init(f, .effect);
+        defer r.deinit();
+        const p = r.p();
+        r.run(64);
+        const state = try p.save(alloc);
+        defer alloc.free(state);
+        p.ask(turnable(p, 0), 0.125);
+        if (f == .vst3) r.b.ask(.{ .turn = 0.5 });
+        if (f == .unit) try p.program(r.m, 1) else try p.take(r.m, &p.face(), state);
+        r.run(64);
+        try equal(@as(f32, if (f == .unit) 2 else 1), r.b.gain);
+        try fair(r.b);
+    }
+}
+
+test "a rejected plug-in state survives a project save and a broken preset rolls back" {
+    try fake.reset();
+    for (formats) |f| {
+        const m = try Module.create(alloc, .plugin, 1, 48000);
+        defer m.release();
+        const p = m.state.plugin;
+        const data = "broken state";
+        const face = Plugin.Face.aimed(&.{ 10, null, 100 });
+        try p.restore(m, &fake.entry(f, .effect), &face, data);
+        try expect(p.core == null and p.rejected);
+        const kept = try p.save(alloc);
+        defer alloc.free(kept);
+        try same(data, kept);
+        try equal(face, p.face());
+    }
+    var r = try Rig.init(.vst3, .effect);
+    defer r.deinit();
+    const p = r.p();
+    const damaged = try p.save(alloc);
+    defer alloc.free(damaged);
+    damaged[damaged.len - 5] = 'X';
+    r.b.gain = 1.75;
+    r.b.look = 5;
+    try std.testing.expectError(error.PluginState, p.take(r.m, &p.face(), damaged));
+    try equal(1.75, r.b.gain);
+    try equal(5, r.b.look);
+    try fair(r.b);
+}
+
+test "snapshots retain private VST3 controller state and accept old parameter-only corners" {
+    try fake.reset();
+    var r = try Rig.init(.vst3, .effect);
+    defer r.deinit();
+    const p = r.p();
+    r.b.look = 37;
+    try p.snap(0);
+    const shot = try p.shotOf(alloc, 0);
+    defer alloc.free(shot);
+    try p.takeShot(1, shot, "");
+    r.b.look = 99;
+    try p.recallState(r.m, 1);
+    try equal(99, r.b.look);
+    try p.recallState(r.m, 0);
+    try equal(37, r.b.look);
+    try fair(r.b);
+}
+
+test "a VST3 I/O change renegotiates the buses and drops removed outputs" {
+    try fake.reset();
+    var r = try Rig.init(.vst3, .effect);
+    defer r.deinit();
+    const p = r.p();
+    try equal(1, p.buses().out_count);
+    r.run(64);
+    r.b.kind = .small;
+    r.b.ask(.layout);
+    _ = p.watch(r.m);
+    r.run(64);
+    _ = p.watch(r.m);
+    try equal(0, p.buses().out_count);
+    try equal(1, p.core.?.vst3.ins);
+    r.run(64);
+    try fair(r.b);
+}
+
+test "a CLAP full rescan replaces cookies and remaps the panel and snapshots by ID" {
+    try fake.reset();
+    var r = try Rig.init(.clap, .wide);
+    defer r.deinit();
+    const p = r.p();
+    const meter = p.tell(1).?;
+    try p.snap(0);
+    r.run(64);
+    r.b.ask(.layout);
+    _ = p.watch(r.m);
+    r.run(64);
+    p.ask(2, 1);
+    _ = p.watch(r.m);
+    try equal(2, p.parameters.len);
+    try equal(1, p.aim(0).?);
+    try equal(null, p.aim(1));
+    try equal(0, p.tap(meter).?);
+    try equal(0.5, p.shots[0][1].load(.monotonic));
+    p.ask(1, 0.875);
+    r.run(64);
+    try equal(1.75, r.b.gain);
+    try fair(r.b);
 }

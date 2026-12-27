@@ -656,6 +656,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NoSource => "Choose what this track records: FROM, in its device view.",
             error.NoInput => if (ui.input) |x| (if (x.text().len > 0) x.text() else "The audio input is starting. Try again in a moment.") else "Nothing comes in from outside.",
             error.Recording => "This is still being recorded.",
+            error.PluginWorker => "A plug-in process stopped responding. Export cancelled.",
             error.NothingToExport => "There is nothing to export. Launch some clips, or choose scenes.",
             error.Silent => "Nothing was heard, so there is no file.",
             error.NoFolder => "Choose a folder for the files first.",
@@ -2695,6 +2696,11 @@ fn copyDevice(ui: *Ui, s: *Session, id: u32) !void {
         const state = try m.state.plugin.save(s.engine.alloc);
         defer s.engine.alloc.free(state);
         try new.state.plugin.take(new, &m.state.plugin.face(), state);
+        for (m.state.plugin.shot_states, 0..) |extra, corner| {
+            const shot = try m.state.plugin.shotOf(s.engine.alloc, corner);
+            defer s.engine.alloc.free(shot);
+            try new.state.plugin.takeShot(corner, shot, extra);
+        }
     }
     for (0..m.params.len) |n| new.set(n, m.get(n));
     new.off.store(m.off.load(.monotonic), .monotonic);

@@ -33,6 +33,17 @@ fn rectOf(s: Size) Rect {
     return .{ .origin = .{ .x = 0, .y = 0 }, .size = s };
 }
 pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
+    const core = m.state.plugin.core orelse return error.NoWindow;
+    if (core == .live) {
+        if (core.live.failed.load(.acquire)) {
+            core.live.attempts = 0;
+            m.poked.store(1, .monotonic);
+            return;
+        }
+        try core.live.editor();
+        m.poked.store(1, .monotonic);
+        return;
+    }
     var free: ?*?Editor = null;
     for (&editors) |*slot| if (slot.*) |e| {
         if (e.module == m) return call(void, e.window, "makeKeyAndOrderFront:", .{@as(?Obj, null)});
@@ -40,7 +51,6 @@ pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
         free = free orelse slot;
     };
     const slot = free orelse return error.NoWindow;
-    const core = m.state.plugin.core orelse return error.NoWindow;
     const title = try alloc.dupeSentinel(u8, m.title(), 0);
     defer alloc.free(title);
     const own: ?Obj = if (core == .unit) (try custom(core.unit.handle, alloc)) orelse generic(core.unit.handle) orelse return error.NoWindow else null;
@@ -58,6 +68,7 @@ pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
     call(void, content, "addSubview:", .{view});
     slot.* = .{ .module = m, .window = window, .view = view, .size = first };
     switch (core) {
+        .live => unreachable,
         .unit => {},
         inline .clap, .vst3 => |x| {
             const wants = x.attach(view, .{ .context = slot, .resize = &resize }) catch |e| {
@@ -114,9 +125,10 @@ fn generic(unit: Unit) ?Obj {
 }
 fn close(i: usize) void {
     const e = editors[i].?;
-    const pool = call(Obj, class("NSAutoreleasePool"), "new", .{});
-    defer call(void, pool, "drain", .{});
+    const local_pool = call(Obj, class("NSAutoreleasePool"), "new", .{});
+    defer call(void, local_pool, "drain", .{});
     if (e.module.state.plugin.core) |core| switch (core) {
+        .live => unreachable,
         .unit => {},
         inline .clap, .vst3 => |x| x.detach(),
     };
@@ -136,17 +148,18 @@ fn part() void {
 }
 /// Follows views that change their size and windows that are pulled, and lets go
 /// of windows that were closed and of modules that left the rack.
-pub fn refresh(s: *const Session) void {
+pub fn refresh(s: ?*const Session) void {
     part();
     for (&editors, 0..) |*slot, i| {
         const e = if (slot.*) |*x| x else continue;
-        const gone = s.patch.find(e.module.id) != e.module;
+        const gone = s != null and s.?.patch.find(e.module.id) != e.module;
         if (gone or !call(bool, e.window, "isVisible", .{}) and !call(bool, e.window, "isMiniaturized", .{})) {
             close(i);
             continue;
         }
         const have = call(Rect, call(Obj, e.window, "contentView", .{}), "frame", .{}).size;
         switch (e.module.state.plugin.core.?) {
+            .live => unreachable,
             .unit => {
                 const want = call(Rect, e.view, "frame", .{}).size;
                 if (want.w >= 40 and want.h >= 20 and differ(want, have)) call(void, e.window, "setContentSize:", .{want});
@@ -162,6 +175,14 @@ fn differ(a: Size, b: Size) bool {
     return @abs(a.w - b.w) > 0.5 or @abs(a.h - b.h) > 0.5;
 }
 /// Whether there is one. What somebody does in there is only known to the plug-in.
+pub fn remote(s: *const Session) bool {
+    for (s.patch.modules.items) |m| {
+        if (m.state != .plugin) continue;
+        const c = m.state.plugin.core orelse continue;
+        if (c == .live and !c.live.failed.load(.acquire) and c.live.shared.editor.load(.acquire)) return true;
+    }
+    return false;
+}
 pub fn any() bool {
     return for (editors) |e| {
         if (e != null) break true;
@@ -171,4 +192,32 @@ pub fn closeAll() void {
     part();
     for (editors, 0..) |e, i| if (e != null) close(i);
     part();
+}
+
+/// The worker has a native window and its own AppKit event queue. Rendering
+/// continues on a separate thread during menu tracking and window drags.
+var application: ?Obj = null;
+pub fn start() void {
+    if (application != null) return;
+    const app = call(Obj, class("NSApplication"), "sharedApplication", .{});
+    _ = call(bool, app, "setActivationPolicy:", .{@as(isize, 1)});
+    call(void, app, "finishLaunching", .{});
+    application = app;
+}
+pub fn pump() void {
+    const app = application orelse return;
+    const mode = cocoa.string("kCFRunLoopDefaultMode");
+    const past = call(Obj, class("NSDate"), "distantPast", .{});
+    for (0..64) |_| {
+        const event = call(?Obj, app, "nextEventMatchingMask:untilDate:inMode:dequeue:", .{ @as(usize, std.math.maxInt(usize)), past, mode, true }) orelse break;
+        call(void, app, "sendEvent:", .{event});
+    }
+    call(void, app, "updateWindows", .{});
+    refresh(null);
+}
+pub fn pool() Obj {
+    return call(Obj, class("NSAutoreleasePool"), "new", .{});
+}
+pub fn drain(p: Obj) void {
+    call(void, p, "drain", .{});
 }

@@ -403,12 +403,13 @@ pub fn clean(a: std.mem.Allocator, text: []const u8, most: usize) ![]const u8 {
 /// only then how late they are. That should be over before the song begins.
 fn warm(j: *Bounce, c: *Session) !void {
     const any = for (c.patch.modules.items) |m| {
-        if (m.kind == .plugin and m.state.plugin.core != null) break true;
+        if (m.kind == .plugin and (m.state.plugin.core != null or m.state.plugin.worker != null)) break true;
     } else false;
     if (!any) return;
     j.slice = sig.block;
     for (0..50) |_| {
         c.engine.render(j.frames[0..sig.block]);
+        try checkWorkers(c);
         _ = c.tend();
         for (c.patch.modules.items) |m| if (m.kind == .plugin and m.state.plugin.leave()) {
             _ = c.tend();
@@ -625,9 +626,15 @@ fn playTo(j: *Bounce, at: *u64, to: u64) !void {
         at.* += n;
     }
 }
+fn checkWorkers(s: *const Session) !void {
+    for (s.patch.modules.items) |m| if (m.kind == .plugin) {
+        if (m.state.plugin.worker) |w| if (w.failed.load(.acquire)) return error.PluginWorker;
+    };
+}
 fn play(j: *Bounce, n: usize) !void {
     if (j.wish.load(.monotonic) == .now) return error.Cancelled;
     j.engine.render(j.frames[0..n]);
+    try checkWorkers(j.copy.?);
     if (j.alone) _ = j.copy.?.tend();
     // One that starts again does so on the main thread, and the song waits.
     for (j.copy.?.patch.modules.items) |m| if (m.kind == .plugin) while (m.state.plugin.leave()) {

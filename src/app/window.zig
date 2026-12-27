@@ -740,7 +740,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     stayAwake(ui.exports.job != null or ui.streams.job != null or ui.birds.job != null);
     Editor.refresh(session);
     // Its knobs may move without a word to us. If nothing did, nothing is kept.
-    if (Editor.any()) ui.versions.touch();
+    if (Editor.any() or Editor.remote(session)) ui.versions.touch();
     entitle();
     if (marker.left) |left| {
         awake = 3;

@@ -188,7 +188,9 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         right -= 18;
     }
     if (m.kind == .plugin and m.state.plugin.entry != null) if (m.state.plugin.core != null) {
-        g.center(.small, right - 23, y + 11, style.teal, "WINDOW", 0);
+        const core = m.state.plugin.core.?;
+        const retry = core == .live and core.live.failed.load(.acquire);
+        g.center(.small, right - 23, y + 11, if (retry) style.red else style.teal, if (retry) "RETRY" else "WINDOW", 0);
         ui.hit(right - 46, y, 46, 20, .{ .edit = m.id });
         right -= 46;
         const open = ui.bay.of == m.id and ui.bay.page == .jacks;
@@ -197,7 +199,7 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         ui.hit(right - 42, y, 42, 20, .{ .bay = .{ .open = m.id } });
         right -= 44;
     } else {
-        g.center(.small, right - 25, y + 11, style.red, "MISSING", 0);
+        g.center(.small, right - 25, y + 11, style.red, if (m.state.plugin.rejected) "BAD STATE" else "MISSING", 0);
         right -= 50;
     };
     if (m.kind == .macros) {
