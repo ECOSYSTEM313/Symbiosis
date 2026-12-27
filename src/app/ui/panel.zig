@@ -13,6 +13,8 @@ const style = @import("style.zig");
 const stick = @import("stick.zig");
 const gauge = @import("gauge.zig");
 const bars = @import("bars.zig");
+const Reins = @import("reins.zig");
+const Zones = @import("zones.zig");
 const Plugin = Module.Plugin;
 const fit = style.fit;
 
@@ -83,6 +85,7 @@ pub fn widthOf(kind: Module.Kind, lines: i32) i32 {
 }
 fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (kind == .drums) return pads.w;
+    if (kind == .zones) return Zones.width;
     var cells: [128]Cell = undefined;
     const w = arrange(m, Module.describe(kind).params, lines, &cells)[1] * unit;
     return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + bars.width(kind) + gauge.width(kind) + w;
@@ -123,6 +126,7 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
 /// Everything that can be turned on a module, from the top left corner.
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
+    if (m.kind == .zones) return Zones.draw(ui, s, m, x, y, lines);
     const front = stick.width(m.kind, lines) + bars.width(m.kind) + gauge.width(m.kind);
     if (stick.width(m.kind, lines) > 0) stick.draw(ui, m, x + 2, y, lines);
     if (bars.width(m.kind) > 0) bars.draw(ui, m, x + 2, y, lines);
@@ -145,6 +149,8 @@ fn settings(ui: *Ui, s: *const Session, m: *const Module, params: []const Module
 pub fn mark(s: *const Session, m: *const Module, index: usize) ?u32 {
     const k = Session.Hands.Knob{ .id = m.id, .index = @intCast(index) };
     if (s.hands.writes(k)) return style.red;
+    // What a macro leads has its color, for as long as that is stronger.
+    if (s.patch.leader(m.id, index)) |r| if (s.patch.find(r.from)) |from| return if (m.led(index) != null) style.colorFor(from) else style.dim;
     if (m.rides[index].preview.load(.monotonic) != Module.Ride.none) return style.audio;
     if (m.wanted(index)) return if (m.led(index) != null) style.cv else style.dim;
     // The clip that is open does not have to play.
@@ -161,6 +167,11 @@ fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y
     // What a clip makes of it is what is heard.
     const v = m.nearest(index);
     const what = Ui.Setting{ .id = m.id, .index = index };
+    if (Reins.mark(ui, s, m, index)) |has| {
+        const w: i32 = if (p.labels == null) unit else 2 * unit;
+        if (has) ui.screen.rect(x + 1, y, w - 2, 49, style.raised);
+        ui.screen.frame(x + 1, y, w - 2, 49, if (has) style.teal else style.edge);
+    }
     if (p.labels) |labels| {
         choice(ui, x, y, if (m.kind == .drums) "CHOKE" else p.name, labels[@intCast(v)]);
         dot(ui, s, m, index, x + 2 * unit - 9, y + 8);
@@ -175,7 +186,8 @@ fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y
     var brief: [64]u8 = undefined;
     const built: ?*const Module.Protein = if (m.state == .protein) m.state.protein else null;
     const learning = own != null and m.state.plugin.learning == own;
-    const name = if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
+    var led: [48]u8 = undefined;
+    const name = if (m.kind == .macros) (if (index < Module.Macros.count) Reins.nameOf(s, m.id, index, &led) else null) orelse p.name else if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
     const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else shown(p, v, &buf);
     knob(ui, x + unit / 2, y, if (own != null) style.brief(&brief, says, 8) else fit(says, 8), if (learning) style.cv else if (turning) style.bright else style.dim, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
     dot(ui, s, m, index, x + unit / 2, y + 43);
@@ -205,7 +217,15 @@ pub fn valueOf(m: *const Module, index: usize, buf: *[16]u8) []const u8 {
     if (p.labels) |labels| return labels[@intCast(v)];
     if (m.kind == .plugin) if (Plugin.knobAt(index)) |k| return actual(m.state.plugin, k, v, buf);
     if (m.state == .protein) return m.state.protein.shown(index, v, buf);
-    return shown(p, v, buf);
+    return keyOf(m, index, v, buf) orelse shown(p, v, buf);
+}
+/// A key as musicians call it.
+fn keyOf(m: *const Module, index: usize, v: i32, buf: *[16]u8) ?[]const u8 {
+    if (m.kind != .zones) return null;
+    const x = Module.Zones.partOf(index) orelse return null;
+    if (x.part != .low and x.part != .high) return null;
+    const names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    return style.print(buf, "{s}{d}", .{ names[@intCast(@mod(v, 12))], @divFloor(v, 12) - 1 });
 }
 /// A name with a knob below. The caller says what it does.
 pub fn knob(ui: *Ui, x: i32, y: i32, name: []const u8, ink: u32, from: f32, value: f32, color: u32) void {
@@ -234,7 +254,7 @@ pub fn worded(m: *const Module, index: usize, share: f32, buf: *[16]u8) []const 
     if (p.labels) |all| return all[@intCast(v)];
     if (m.kind == .plugin) if (Plugin.knobAt(index)) |k| return actual(m.state.plugin, k, v, buf);
     if (m.state == .protein) return m.state.protein.shown(index, v, buf);
-    return if (m.fades(index)) style.decibels(v, buf) else shown(p, v, buf);
+    return if (m.fades(index)) style.decibels(v, buf) else keyOf(m, index, v, buf) orelse shown(p, v, buf);
 }
 pub fn shown(p: *const Module.Param, v: i32, buf: *[16]u8) []const u8 {
     if (p.digits == 0) return style.print(buf, "{d}", .{v});

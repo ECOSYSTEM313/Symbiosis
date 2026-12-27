@@ -142,11 +142,13 @@ pub fn knobAt(setting: usize) ?usize {
     return if (setting >= first_knob and setting < first_knob + knobs) setting - first_knob else null;
 }
 pub fn amountOf(setting: usize) ?usize {
-    return if (setting >= first_knob + knobs) setting - first_knob - knobs + steady else null;
+    return if (setting >= first_knob + knobs and setting < first_morph) setting - first_knob - knobs + steady else null;
 }
+/// Where it stands between its snapshots, sideways and upwards.
+pub const first_morph = first_knob + 2 * knobs - steady;
 /// How the panel is read: each knob, and then how far its jack moves it.
 pub const order = blk: {
-    var a: [first_knob + 2 * knobs - steady]u8 = undefined;
+    var a: [first_morph + 2]u8 = undefined;
     for (0..first_knob) |i| a[i] = i;
     var n: usize = first_knob;
     for (0..knobs) |k| {
@@ -156,6 +158,7 @@ pub const order = blk: {
         a[n] = amountAt(k);
         n += 1;
     }
+    a[n..][0..2].* = .{ first_morph, first_morph + 1 };
     break :blk a;
 };
 /// The knob that a jack moves.
@@ -167,6 +170,7 @@ pub const side_jack = 2 + steady;
 /// The jacks of all versions so far, and then those that are there on demand.
 const first_ins = side_jack + 1;
 pub const first_more = first_ins + knobs - steady;
+pub const morph_jack = first_more + common.more_ins;
 /// Outputs after the main one, and then settings as CV.
 pub const first_out = 2;
 pub const first_tap = first_out + common.more_outs;
@@ -176,22 +180,24 @@ fn amount(comptime k: usize) Module.Param {
 }
 pub const params = blk: {
     @setEvalBranchQuota(20000);
-    var a: [first_knob + 2 * knobs - steady]Module.Param = undefined;
+    var a: [first_morph + 2]Module.Param = undefined;
     a[0] = .{ .name = "MIX", .initial = 100 };
     a[1] = .{ .name = "LEVEL", .max = 200, .initial = 100 };
     for (a[first_knob..][0..knobs], 0..) |*p, i| p.* = .{ .name = std.fmt.comptimePrint("KNOB {d}", .{i + 1}), .max = full, .initial = 0 };
     for (0..knobs) |k| a[amountAt(k)] = amount(k);
+    for (a[first_morph..], [_][]const u8{ "MORPH X", "MORPH Y" }) |*p, name| p.* = .{ .name = name, .max = full, .initial = 0, .digits = 1 };
     break :blk a;
 };
 pub const ins = blk: {
     @setEvalBranchQuota(20000);
-    var a: [first_more + common.more_ins]Module.Port = undefined;
+    var a: [morph_jack + 2]Module.Port = undefined;
     a[0] = .{ .name = "In", .type = .audio };
     a[1] = .{ .name = "Notes", .type = .notes };
     a[side_jack] = .{ .name = "Side", .type = .audio };
     for (0..knobs) |k| a[cvJack(k)] = .{ .name = std.fmt.comptimePrint("CV {d}", .{k + 1}), .type = .cv };
     // The side is the second.
-    for (a[first_more..], 3..) |*p, i| p.* = .{ .name = std.fmt.comptimePrint("In {d}", .{i}), .type = .audio };
+    for (a[first_more..morph_jack], 3..) |*p, i| p.* = .{ .name = std.fmt.comptimePrint("In {d}", .{i}), .type = .audio };
+    for (a[morph_jack..], [_][]const u8{ "Morph X", "Morph Y" }) |*p, name| p.* = .{ .name = name, .type = .cv };
     break :blk a;
 };
 pub const outs = blk: {
@@ -241,6 +247,16 @@ pub const Face = struct {
     }
 };
 
+/// Four pictures of the whole panel, one in each corner of a square: the first is at the
+/// bottom left, the second at the right of it, and the other two are above them.
+/// MORPH X and MORPH Y go from one to the other, and everything goes along that is not
+/// alike in all of them.
+pub const corners = 4;
+/// So many settings are looked at in a block, and so many may move. The rest comes with
+/// the next ones.
+const looks = 512;
+const sends = 32;
+
 pub const Core = union(Format) {
     unit: *Unit,
     clap: *Clap,
@@ -286,10 +302,18 @@ parameters: []Parameter = &.{},
 kept: []u8 = &.{},
 /// What the panel of a missing one showed.
 missed: Face = .{},
+/// The snapshots of a missing one.
+missed_shots: [corners][]u8 = @splat(&.{}),
+/// Main thread: what the window knows of all settings, since they went from one
+/// snapshot to another.
+known: []f32 = &.{},
 /// Main thread: the knob that waits for a setting to move, and where all of
 /// them were when it began to wait.
 learning: ?usize = null,
 before: []f32 = &.{},
+/// Main thread: somebody wants to know what moves in its window, and what did.
+heeds: bool = false,
+noticed: ?usize = null,
 /// Main thread: what the plug-in's window last heard about.
 told: [knobs]i32 = @splat(-1),
 /// Main thread: the jacks on the panel. One that gets a cable stays there.
@@ -305,6 +329,14 @@ asked: ?usize = null,
 aims: [knobs]Atomic(i32) = @splat(.init(-1)),
 /// The setting behind each jack that tells one, or -1.
 tapped: [taps]Atomic(i32) = @splat(.init(-1)),
+/// How far each setting is on its way in each of the snapshots, and which of them there
+/// are, one bit each.
+shots: [corners][]Atomic(f32) = @splat(&.{}),
+filled: Atomic(u8) = .init(0),
+/// Everything goes to where MORPH is, also what somebody has turned since.
+recall: Atomic(bool) = .init(false),
+/// Settings have gone from one to another, and the window has not heard about it.
+morphed: Atomic(bool) = .init(false),
 /// Settings that are to move without a knob.
 asks: Ring(Ask, 256) = .{},
 /// The knob positions that the plug-in has received.
@@ -323,6 +355,9 @@ desk: Desk = .{},
 ridden: [knobs]struct { usize, f32 } = @splat(.{ 0, -1 }),
 /// How far the cable of each knob pushes which setting, if that can be pushed.
 swayed: [knobs]struct { usize, f32 } = @splat(.{ 0, 0 }),
+/// Where it was between the snapshots, how many settings have still to go there, and
+/// which one is next. `all` means that they do so even if they are alike in all.
+morph: struct { at: [2]f32 = @splat(std.math.nan(f32)), left: usize = 0, next: usize = 0, all: bool = false } = .{},
 /// What each jack that tells a setting has said last.
 told_last: [taps]f32 = @splat(0),
 /// Notes go past it, because it is off or missing.
@@ -359,6 +394,11 @@ pub fn deinit(p: *Plugin) void {
     p.alloc.free(p.parameters);
     p.alloc.free(p.kept);
     p.alloc.free(p.before);
+    p.alloc.free(p.known);
+    for (p.shots, p.missed_shots) |a, b| {
+        p.alloc.free(a);
+        p.alloc.free(b);
+    }
     p.alloc.free(p.dry);
 }
 pub fn hears(p: *const Plugin) bool {
@@ -414,7 +454,21 @@ pub fn adopt(p: *Plugin, m: *Module, core: Core, e: *const Entry) !void {
     errdefer p.alloc.free(found);
     const path = try p.alloc.dupe(u8, e.path);
     errdefer p.alloc.free(path);
-    p.before = try p.alloc.alloc(f32, found.len);
+    const before = try p.alloc.alloc(f32, found.len);
+    errdefer p.alloc.free(before);
+    const known = try p.alloc.alloc(f32, found.len);
+    errdefer p.alloc.free(known);
+    var got: usize = 0;
+    errdefer for (p.shots[0..got]) |*x| {
+        p.alloc.free(x.*);
+        x.* = &.{};
+    };
+    for (&p.shots) |*x| {
+        x.* = try p.alloc.alloc(Atomic(f32), found.len);
+        got += 1;
+    }
+    p.before = before;
+    p.known = known;
     p.parameters = found;
     p.core = core;
     p.entry = e.*;
@@ -504,8 +558,91 @@ pub fn sayOf(p: *const Plugin, i: usize, share: f32) Label {
         inline else => |x| x.says(i, p.parameters[i].at(share)),
     };
 }
+/// Whether there is a snapshot in a corner.
+pub fn has(p: *const Plugin, corner: usize) bool {
+    return if (p.core == null) p.missed_shots[corner].len > 0 else p.filled.load(.monotonic) >> @intCast(corner) & 1 != 0;
+}
+/// There are two of them at least, so there is a way between them.
+pub fn morphs(p: *const Plugin) bool {
+    var n: usize = 0;
+    for (0..corners) |k| n += @intFromBool(p.has(k));
+    return n > 1;
+}
+/// Where a corner is, as shares of MORPH X and MORPH Y.
+pub fn cornerAt(corner: usize) [2]f32 {
+    return .{ @floatFromInt(corner & 1), @floatFromInt(corner >> 1) };
+}
+/// Main thread: keeps where all settings are now.
+pub fn snap(p: *Plugin, corner: usize) void {
+    if (p.core == null) return;
+    for (p.shots[corner], 0..) |*x, i| x.store(p.shareOf(i), .monotonic);
+    _ = p.filled.fetchOr(@as(u8, 1) << @intCast(corner), .release);
+    p.reveal();
+}
+pub fn forget(p: *Plugin, corner: usize) void {
+    _ = p.filled.fetchAnd(~(@as(u8, 1) << @intCast(corner)), .release);
+}
+fn reveal(p: *Plugin) void {
+    if (p.morphs()) p.shown_jacks.in.setRangeValue(.{ .start = morph_jack, .end = morph_jack + 2 }, true);
+}
+/// A snapshot for a file: the number of each setting and where it is, or nothing. It
+/// belongs to the caller.
+pub fn shotOf(p: *const Plugin, alloc: std.mem.Allocator, corner: usize) ![]u8 {
+    if (p.core == null) return alloc.dupe(u8, p.missed_shots[corner]);
+    if (!p.has(corner)) return &.{};
+    var all: std.ArrayList(u8) = .empty;
+    errdefer all.deinit(alloc);
+    for (p.parameters, p.shots[corner]) |*x, *v| if (!x.reads) {
+        var b: [8]u8 = undefined;
+        std.mem.writeInt(u32, b[0..4], x.id, .little);
+        std.mem.writeInt(u32, b[4..], @bitCast(v.load(.monotonic)), .little);
+        try all.appendSlice(alloc, &b);
+    };
+    return all.toOwnedSlice(alloc);
+}
+/// Main thread: gets one from a file. A setting that is not in there stays where it is
+/// now.
+pub fn takeShot(p: *Plugin, corner: usize, bytes: []const u8) !void {
+    if (bytes.len == 0) return p.forget(corner);
+    if (p.core == null) {
+        const own = try p.alloc.dupe(u8, bytes);
+        p.alloc.free(p.missed_shots[corner]);
+        p.missed_shots[corner] = own;
+        return;
+    }
+    var at: std.AutoHashMapUnmanaged(u32, u32) = .empty;
+    defer at.deinit(p.alloc);
+    try at.ensureTotalCapacity(p.alloc, @intCast(p.parameters.len));
+    p.snap(corner);
+    for (p.parameters, 0..) |*x, i| at.putAssumeCapacity(x.id, @intCast(i));
+    var left = bytes;
+    while (left.len >= 8) : (left = left[8..]) {
+        const v: f32 = @bitCast(std.mem.readInt(u32, left[4..8], .little));
+        const i = at.get(std.mem.readInt(u32, left[0..4], .little)) orelse continue;
+        if (std.math.isFinite(v)) p.shots[corner][i].store(std.math.clamp(v, 0, 1), .monotonic);
+    }
+}
+/// How much each corner counts at a place. The first are those that there are.
+fn weigh(filled: u8, at: [2]f32) ?[corners]f32 {
+    // Where only empty corners are near, whatever is next to them counts.
+    for ([_]f32{ 0, 0.0001 }) |edge| {
+        const x = std.math.clamp(at[0], edge, 1 - edge);
+        const y = std.math.clamp(at[1], edge, 1 - edge);
+        var w = [corners]f32{ (1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y };
+        var sum: f32 = 0;
+        for (&w, 0..) |*v, k| {
+            if (filled >> @intCast(k) & 1 == 0) v.* = 0;
+            sum += v.*;
+        }
+        if (sum == 0) continue;
+        for (&w) |*v| v.* /= sum;
+        return w;
+    }
+    return null;
+}
 /// Whether a knob or an amount has a place on the panel.
 pub fn shows(p: *const Plugin, setting: usize) bool {
+    if (setting >= first_morph) return p.morphs();
     if (setting < first_knob + plain) return true;
     if (amountOf(setting)) |k| return p.shown_jacks.in.isSet(cvJack(k));
     const k = knobAt(setting).?;
@@ -544,6 +681,14 @@ pub fn learn(p: *Plugin, k: usize) void {
     }
     p.learning = k;
     for (p.before, 0..) |*v, i| v.* = p.value(i);
+}
+/// Main thread: from now on `noticed` is the setting that has moved in its window last.
+pub fn heed(p: *Plugin, on: bool) void {
+    p.noticed = null;
+    p.heeds = on and p.core != null;
+    if (p.heeds) for (p.before, 0..) |*v, i| {
+        v.* = p.value(i);
+    };
 }
 /// Main thread: these jacks have a cable now. Many plug-ins do something else as
 /// soon as they have a side input, and some work more for every output, so they only
@@ -600,7 +745,17 @@ pub fn watch(p: *Plugin, m: *Module) bool {
     }
     if (p.asked) |i| if (p.asks.free() == 256) p.inform(i);
     var moved = false;
-    if (p.learning) |k| for (p.before, 0..) |*old, i| {
+    const went = p.morphed.swap(false, .acquire);
+    if (went) for (p.known, p.before, 0..) |*old, *b, i| {
+        const now = p.value(i);
+        b.* = now;
+        if (old.* == now) continue;
+        old.* = now;
+        switch (c) {
+            inline else => |x| x.tell(i),
+        }
+    };
+    if (!went and (p.learning != null or p.heeds)) for (p.before, 0..) |*old, i| {
         // What a knob or a cable does is not what it waits for.
         const steered = for (0..knobs) |j| {
             const position = m.get(first_knob + j);
@@ -609,8 +764,13 @@ pub fn watch(p: *Plugin, m: *Module) bool {
             break true;
         } else false;
         if (steered or p.parameters[i].reads or p.value(i) == old.*) continue;
-        p.point(m, k, i);
-        p.learning = null;
+        if (p.learning) |k| {
+            p.point(m, k, i);
+            p.learning = null;
+        } else {
+            old.* = p.value(i);
+            p.noticed = i;
+        }
         moved = true;
         break;
     };
@@ -697,6 +857,60 @@ pub fn take(p: *Plugin, m: *Module, f: *const Face, state: []const u8) !void {
     for (f.knobs, 0..) |id, k| p.point(m, k, p.find(id));
     for (f.taps, &p.tapped) |id, *x| x.store(if (p.find(id)) |i| @intCast(i) else -1, .monotonic);
     p.shown_jacks = f.jacks;
+}
+/// What the presets are called that it brings along. It belongs to the caller.
+pub fn programs(p: *const Plugin, alloc: std.mem.Allocator) ![]Label {
+    var out: std.ArrayList(Label) = .empty;
+    errdefer out.deinit(alloc);
+    switch (p.core orelse return &.{}) {
+        .unit => |x| try x.programs(alloc, &out),
+        .vst3 => if (p.programAt()) |i| for (0..p.parameters[i].steps + 1) |k| {
+            try out.append(alloc, p.sayOf(i, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(p.parameters[i].steps))));
+        },
+        .clap => {},
+    }
+    return out.toOwnedSlice(alloc);
+}
+/// The setting that is a list of presets.
+fn programAt(p: *const Plugin) ?usize {
+    return for (p.parameters, 0..) |*x, i| {
+        if (x.program and !x.reads) break i;
+    } else null;
+}
+/// Main thread: becomes one of them. The panel stays as it is.
+pub fn program(p: *Plugin, m: *Module, k: usize) !void {
+    switch (p.core orelse return error.PluginMissing) {
+        .unit => |x| {
+            try x.program(k);
+            p.refresh(m);
+        },
+        .vst3 => {
+            const i = p.programAt() orelse return error.Plugin;
+            p.ask(i, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(p.parameters[i].steps)));
+        },
+        .clap => return error.Plugin,
+    }
+}
+/// Main thread: becomes what is in a file that this or another program has written for
+/// this kind of plug-in. The panel stays as it is.
+pub fn open(p: *Plugin, m: *Module, file: []const u8) !void {
+    switch (p.core orelse return error.PluginMissing) {
+        .unit => |x| {
+            if (file.len == 0) return error.NoPreset;
+            try x.restore(file);
+        },
+        .vst3 => |x| {
+            const state = try Vst3.unpack(p.alloc, &p.entry.?.id.vst3, file);
+            defer p.alloc.free(state);
+            try x.restore(state);
+        },
+        .clap => return error.NoPreset,
+    }
+    p.refresh(m);
+}
+/// Everything may be somewhere else now, and the knobs go there as well.
+fn refresh(p: *Plugin, m: *Module) void {
+    for (0..knobs) |k| if (p.aim(k)) |i| p.point(m, k, i);
 }
 fn find(p: *const Plugin, id: ?u32) ?usize {
     return for (p.parameters, 0..) |*x, i| {
@@ -896,7 +1110,11 @@ fn lift(p: *Plugin, to: *sig.Notes, pitch: u7, frame: usize, frames: usize) void
 /// Sends knobs that were turned and cables that move.
 fn steer(p: *Plugin, m: *const Module, in: *const Module.Inputs, at: usize) void {
     const c = p.core.?;
-    while (p.asks.pop()) |x| c.set(x.index, x.value);
+    for (0..sends) |_| {
+        const x = p.asks.pop() orelse break;
+        c.set(x.index, x.value);
+    }
+    p.wander(m, in, at);
     for (0..knobs) |k| {
         const i = p.aim(k) orelse continue;
         const position = m.params[first_knob + k].load(.acquire);
@@ -943,6 +1161,73 @@ fn steer(p: *Plugin, m: *const Module, in: *const Module.Inputs, at: usize) void
         if (by != push[1]) c.sway(i, by);
         push.* = .{ i, by };
     }
+}
+/// Goes to another place between the snapshots, if MORPH has moved. As long as that rests,
+/// everything can be turned as ever.
+fn wander(p: *Plugin, m: *const Module, in: *const Module.Inputs, frame: usize) void {
+    const filled = p.filled.load(.acquire);
+    const w = &p.morph;
+    // First of all, for MORPH went there before somebody asked for it.
+    const recall = p.recall.swap(false, .acquire);
+    if (@popCount(filled) < 2 and !recall and w.left == 0) {
+        w.* = .{ .next = w.next };
+        return;
+    }
+    var to: [2]f32 = undefined;
+    var led = false;
+    for (&to, first_morph.., morph_jack..) |*t, setting, jack| {
+        const cv = if (in.count[jack] > 0) in.sum(jack, frame)[0] else 0;
+        t.* = std.math.clamp(m.heard(setting) / full + (if (std.math.isFinite(cv)) cv else 0), 0, 1);
+        led = led or m.led(setting) != null or in.count[jack] > 0;
+    }
+    if (recall) {
+        w.* = .{ .at = to, .left = p.parameters.len, .next = w.next, .all = true };
+    } else if (std.math.isNan(w.at[0]) and !led) {
+        // It has only just been loaded, or there was one snapshot before. Everything is
+        // where somebody has left it.
+        w.at = to;
+    } else if (!std.meta.eql(w.at, to)) {
+        w.at = to;
+        w.left = p.parameters.len;
+    }
+    if (w.left == 0) return;
+    const weights = weigh(filled, w.at) orelse return;
+    var best: usize = 0;
+    for (weights, 0..) |x, k| if (x > weights[best]) {
+        best = k;
+    };
+    var sent: usize = 0;
+    for (0..@min(w.left, looks)) |_| {
+        if (sent == sends) break;
+        const i = w.next % p.parameters.len;
+        w.next = i + 1;
+        w.left -= 1;
+        const x = &p.parameters[i];
+        if (x.reads) continue;
+        var v: f32 = 0;
+        var low: f32 = 1;
+        var high: f32 = 0;
+        for (weights, p.shots, 0..) |share, shot, k| if (filled >> @intCast(k) & 1 != 0) {
+            const there = shot[i].load(.monotonic);
+            low = @min(low, there);
+            high = @max(high, there);
+            v += share * there;
+        };
+        if (low == high) {
+            if (!w.all) continue;
+            v = low;
+        }
+        // What has steps goes from the one to the other half way.
+        if (x.steps > 0 or weights[best] == 1) v = p.shots[best][i].load(.monotonic);
+        const next = x.at(v);
+        if (@abs(x.share(next) - x.share(p.value(i))) <= 0.00001) continue;
+        // A cable, a clip or a macro has this one.
+        if (p.knobFor(i)) |k| if (p.driven[k].load(.monotonic)) continue;
+        p.core.?.set(i, next);
+        sent += 1;
+    }
+    if (sent > 0) p.morphed.store(true, .release);
+    if (w.left == 0) w.all = false;
 }
 /// How far the jack of a knob moves it, as a share of its way.
 fn pull(_: *const Plugin, m: *const Module, in: *const Module.Inputs, k: usize, at: usize) f32 {

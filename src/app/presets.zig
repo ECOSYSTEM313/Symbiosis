@@ -1,0 +1,200 @@
+//! Presets of one device: those that somebody has kept, those that a plug-in brings
+//! along, and the files that other programs and the makers of plug-ins have put where
+//! Audio Units and VST3 plug-ins look for them.
+const std = @import("std");
+const Session = @import("session.zig");
+const Project = @import("project.zig");
+const Module = @import("../rack/module.zig");
+const Label = @import("../rack/label.zig");
+const Plugin = Module.Plugin;
+const Alloc = std.mem.Allocator;
+const Presets = @This();
+
+pub const ending = ".symbiosis-preset";
+/// No more than so many are listed, and no file is larger.
+const most = 4000;
+const longest = 320 * 1024 * 1024;
+/// How deep a maker's folders go.
+const deepest = 4;
+
+pub const Sort = enum { own, brought, file };
+pub const Preset = struct {
+    sort: Sort,
+    name: []const u8,
+    /// The file, or which one of those that the plug-in brings along.
+    path: []const u8 = "",
+    index: usize = 0,
+};
+
+arena: ?std.heap.ArenaAllocator = null,
+/// The own ones come first, then those of the maker.
+all: []const Preset = &.{},
+/// The folder of all own ones. Without it there are none.
+folder: []const u8 = "",
+/// Where plug-ins have theirs, for this user and for everybody.
+shared: [2][]const u8 = .{ "", "" },
+/// The module that `all` is about, and what that is.
+of: u32 = 0,
+
+pub fn deinit(x: *Presets) void {
+    if (x.arena) |*a| a.deinit();
+    x.* = .{ .folder = x.folder, .shared = x.shared };
+}
+/// What the folder of a device is called.
+fn folderOf(m: *const Module, buf: *[Label.room + 16]u8) []const u8 {
+    if (m.state != .plugin) return clean(m.about.name, buf);
+    const e = m.state.plugin.entry orelse return clean(m.title(), buf);
+    var room: [Label.room]u8 = undefined;
+    const name = clean(m.title(), &room);
+    // Two formats of the same plug-in do not understand each other.
+    return std.fmt.bufPrint(buf, "{s} ({s})", .{ name, std.meta.activeTag(e.id).name() }) catch unreachable;
+}
+/// Without what a file cannot be called.
+fn clean(name: []const u8, buf: []u8) []const u8 {
+    var n: usize = 0;
+    for (std.mem.trim(u8, name, " ")) |c| {
+        if (n == buf.len) break;
+        buf[n] = if (c == '/' or c == ':' or c < ' ' or c == '.' and n == 0) '-' else c;
+        n += 1;
+    }
+    // No half letters.
+    while (n > 0 and !std.unicode.utf8ValidateSlice(buf[0..n])) n -= 1;
+    return buf[0..n];
+}
+/// Looks for all that there are.
+pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
+    x.deinit();
+    x.arena = .init(alloc);
+    errdefer x.deinit();
+    const a = x.arena.?.allocator();
+    var list: std.ArrayList(Preset) = .empty;
+    x.of = m.id;
+    var buf: [Label.room + 16]u8 = undefined;
+    if (io) |i| if (x.folder.len > 0) {
+        try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, folderOf(m, &buf) }), "", ending, 0);
+        order(list.items);
+    };
+    if (m.state == .plugin) {
+        const p = m.state.plugin;
+        const first = list.items.len;
+        for (try p.programs(a), 0..) |l, i| {
+            const name = std.mem.trim(u8, l.text(), " ");
+            try list.append(a, .{ .sort = .brought, .name = if (name.len > 0) try a.dupe(u8, name) else try std.fmt.allocPrint(a, "Program {d}", .{i + 1}), .index = i });
+            if (list.items.len - first == most) break;
+        }
+        const end: ?[]const u8 = switch (std.meta.activeTag((p.entry orelse return).id)) {
+            .unit => ".aupreset",
+            .vst3 => ".vstpreset",
+            .clap => null,
+        };
+        if (io != null and end != null) for (x.shared) |root| if (root.len > 0) {
+            const from = list.items.len;
+            try makers(a, io.?, &list, root, p.entry.?.name.text(), end.?);
+            order(list.items[from..]);
+        };
+    }
+    x.all = list.items;
+}
+fn order(all: []Preset) void {
+    std.mem.sort(Preset, all, {}, struct {
+        fn before(_: void, p: Preset, q: Preset) bool {
+            return std.ascii.lessThanIgnoreCase(p.name, q.name);
+        }
+    }.before);
+}
+/// Below a folder for each maker there is one for each plug-in. How exactly a maker is
+/// called there is anybody's guess, so all of them are looked through.
+fn makers(a: Alloc, io: std.Io, list: *std.ArrayList(Preset), root: []const u8, name: []const u8, end: []const u8) !void {
+    var dir = std.Io.Dir.cwd().openDir(io, root, .{ .iterate = true }) catch return;
+    defer dir.close(io);
+    var it = dir.iterate();
+    while (it.next(io) catch null) |maker| {
+        if (maker.kind != .directory or maker.name[0] == '.') continue;
+        const path = try std.fs.path.join(a, &.{ root, maker.name });
+        var inner = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch continue;
+        defer inner.close(io);
+        var k = inner.iterate();
+        while (k.next(io) catch null) |e| if (e.kind == .directory and alike(e.name, name)) try scan(a, io, list, .file, try std.fs.path.join(a, &.{ path, e.name }), "", end, 0);
+    }
+}
+/// Whether two names have the same letters and numbers.
+fn alike(p: []const u8, q: []const u8) bool {
+    var i: usize = 0;
+    var k: usize = 0;
+    var any = false;
+    while (true) {
+        while (i < p.len and !std.ascii.isAlphanumeric(p[i])) i += 1;
+        while (k < q.len and !std.ascii.isAlphanumeric(q[k])) k += 1;
+        if (i == p.len or k == q.len) return i == p.len and k == q.len and any;
+        if (std.ascii.toLower(p[i]) != std.ascii.toLower(q[k])) return false;
+        any = true;
+        i += 1;
+        k += 1;
+    }
+}
+fn scan(a: Alloc, io: std.Io, list: *std.ArrayList(Preset), sort: Sort, path: []const u8, under: []const u8, end: []const u8, deep: usize) !void {
+    var dir = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch return;
+    defer dir.close(io);
+    var it = dir.iterate();
+    while (it.next(io) catch null) |e| {
+        if (list.items.len >= most) return;
+        if (e.name.len == 0 or e.name[0] == '.' or !std.unicode.utf8ValidateSlice(e.name)) continue;
+        if (e.kind == .directory) {
+            if (deep < deepest) try scan(a, io, list, sort, try std.fs.path.join(a, &.{ path, e.name }), try std.fmt.allocPrint(a, "{s}{s} / ", .{ under, e.name }), end, deep + 1);
+            continue;
+        }
+        if (!std.ascii.endsWithIgnoreCase(e.name, end)) continue;
+        try list.append(a, .{ .sort = sort, .name = try std.fmt.allocPrint(a, "{s}{s}", .{ under, e.name[0 .. e.name.len - end.len] }), .path = try std.fs.path.join(a, &.{ path, e.name }) });
+    }
+}
+pub const Kept = enum { new, replaced, there };
+/// Keeps a device as it is now. If there is a preset of that name, it only goes if
+/// `over` says so.
+pub fn save(x: *Presets, alloc: Alloc, io: std.Io, s: *const Session, m: *const Module, name: []const u8, over: bool) !Kept {
+    if (x.folder.len == 0) return error.NoPlace;
+    if (m.state == .plugin and m.state.plugin.core == null) return error.PluginMissing;
+    var one: [Label.room + 16]u8 = undefined;
+    var two: [Label.room]u8 = undefined;
+    const title = clean(name, &two);
+    if (title.len == 0) return error.NoName;
+    const folder = try std.fs.path.join(alloc, &.{ x.folder, folderOf(m, &one) });
+    defer alloc.free(folder);
+    const path = try std.mem.concat(alloc, u8, &.{ folder, "/", title, ending });
+    defer alloc.free(path);
+    const dir = std.Io.Dir.cwd();
+    try dir.createDirPath(io, folder);
+    const there = if (dir.access(io, path, .{})) true else |_| false;
+    if (there and !over) return .there;
+    const text = try Project.writePreset(alloc, s, m.id);
+    defer alloc.free(text);
+    // A file is there as a whole or not at all.
+    const half = try std.mem.concat(alloc, u8, &.{ path, ".part" });
+    defer alloc.free(half);
+    errdefer dir.deleteFile(io, half) catch {};
+    try dir.writeFile(io, .{ .sub_path = half, .data = text });
+    try dir.rename(half, dir, path, io);
+    try x.read(alloc, io, m);
+    return if (there) .replaced else .new;
+}
+/// A device becomes one of the presets, and tells which module it is now.
+pub fn load(x: *Presets, alloc: Alloc, io: ?std.Io, s: *Session, id: u32, k: usize) !u32 {
+    const p = &x.all[k];
+    const m = s.patch.find(id) orelse return error.Gone;
+    if (p.sort == .brought) {
+        try m.state.plugin.program(m, p.index);
+        return id;
+    }
+    const text = std.Io.Dir.cwd().readFileAlloc(io orelse return error.Gone, p.path, alloc, .limited(longest)) catch |e| return if (e == error.OutOfMemory) e else error.Gone;
+    defer alloc.free(text);
+    if (p.sort == .own) {
+        x.of = try Project.takePreset(alloc, s, id, text);
+        return x.of;
+    }
+    try m.state.plugin.open(m, text);
+    return id;
+}
+
+test "the folder of a plug-in is found under any maker, however its name is written" {
+    try std.testing.expect(alike("PPG Wave 2_V", "PPG Wave 2.V") and alike("ValhallaSupermassive", "Valhalla Supermassive"));
+    try std.testing.expect(!alike("Attack", "Attack 2") and !alike("", "") and !alike("--", "."));
+}

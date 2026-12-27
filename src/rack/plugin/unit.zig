@@ -50,6 +50,8 @@ extern fn CFStringGetCString(s: Ref, out: [*]u8, size: isize, encoding: u32) u8;
 extern fn CFDataCreate(alloc: ?Ref, bytes: [*]const u8, n: isize) ?Ref;
 extern fn CFDataGetBytePtr(d: Ref) [*]const u8;
 extern fn CFDataGetLength(d: Ref) isize;
+extern fn CFArrayGetCount(list: Ref) isize;
+extern fn CFArrayGetValueAtIndex(list: Ref, i: isize) ?*const Preset;
 extern fn CFPropertyListCreateData(alloc: ?Ref, list: Ref, format: isize, options: usize, e: ?*?Ref) ?Ref;
 extern fn CFPropertyListCreateWithData(alloc: ?Ref, data: Ref, options: usize, format: ?*isize, e: ?*?Ref) ?Ref;
 
@@ -64,6 +66,8 @@ const property = struct {
     const elements = 11;
     const latency = 12;
     const longest = 14;
+    const presets = 24;
+    const preset = 36;
     const input = 23;
     const host = 27;
     const text = 33;
@@ -359,6 +363,28 @@ pub fn minds(x: *const Unit, a: common.Plugs, b: common.Plugs) bool {
     return x.side and a.side() != b.side() or a.ins >> 1 != b.ins >> 1 or a.outs != b.outs;
 }
 /// Everything the unit wants to have saved.
+const Preset = extern struct { number: i32 = 0, name: ?Ref = null };
+fn factory(x: *const Unit) ?Ref {
+    var list_: ?Ref = null;
+    get(x.handle, property.presets, scope.global, &list_) catch return null;
+    return list_;
+}
+/// Adds what the presets that it comes with are called.
+pub fn programs(x: *const Unit, alloc: std.mem.Allocator, out: *std.ArrayList(Label)) !void {
+    const all = x.factory() orelse return;
+    defer CFRelease(all);
+    for (0..@intCast(@max(0, @min(CFArrayGetCount(all), 4096)))) |i| {
+        const p = CFArrayGetValueAtIndex(all, @intCast(i));
+        try out.append(alloc, if (p) |y| (if (y.name) |n| labelOf(n) else .{}) else .{});
+    }
+}
+pub fn program(x: *Unit, i: usize) !void {
+    const all = x.factory() orelse return error.Plugin;
+    defer CFRelease(all);
+    if (i >= CFArrayGetCount(all)) return error.Plugin;
+    const p = CFArrayGetValueAtIndex(all, @intCast(i)) orelse return error.Plugin;
+    try put(x.handle, property.preset, scope.global, p);
+}
 pub fn save(x: *const Unit, alloc: std.mem.Allocator) ![]u8 {
     var state: ?Ref = null;
     get(x.handle, property.state, scope.global, &state) catch return alloc.alloc(u8, 0);

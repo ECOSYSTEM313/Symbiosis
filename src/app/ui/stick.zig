@@ -1,7 +1,8 @@
 //! The stick of a vector synth: a square that stands on one of its corners, with
 //! a sound at each of them. The mouse drags the stick, or the points of the path
 //! that moves it, and lights show where the voices are. The same settings have
-//! knobs beside it, for the keys and for MIDI.
+//! knobs beside it, for the keys and for MIDI. The snapshots of a plug-in stand around
+//! such a square as well, which `bay.zig` draws.
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
@@ -48,7 +49,7 @@ pub fn down(ui: *Ui, s: *Session, p: Point, area: style.Area, x: i32, y: i32, tw
     const g = &ui.drag.stick;
     if (twice) {
         for (&g.at, p.first..) |*a, i| a.* = m.shareAt(i, @floatFromInt(m.about.params[i].initial));
-    } else if (m.kind == .vector_mixer) {
+    } else if (m.kind == .vector_mixer or m.kind == .plugin) {
         g.at = .{ part(x - area.x, p.size), 1 - part(y - area.y, p.size) };
     } else return;
     turn(ui, s);

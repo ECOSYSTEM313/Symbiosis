@@ -307,7 +307,7 @@ pub fn survey(x: *Vst3) ![]Parameter {
         // Those that a host may move, and those that show something. None that are hidden.
         const reads = info.flags & 1 << 1 != 0;
         if (info.flags & 1 == 0 and !reads or info.flags & 1 << 4 != 0) continue;
-        try out.append(x.alloc, .{ .id = info.id, .steps = if (info.steps > 0 and info.steps <= 1000) @intCast(info.steps) else 0, .name = labelOf(&info.title), .reads = reads });
+        try out.append(x.alloc, .{ .id = info.id, .steps = if (info.steps > 0 and info.steps <= 1000) @intCast(info.steps) else 0, .name = labelOf(&info.title), .reads = reads, .program = info.flags & 1 << 15 != 0 and info.steps > 0 and info.steps <= 1000 });
     };
     x.values = try .init(x.alloc, out.items);
     const all = try out.toOwnedSlice(x.alloc);
@@ -483,6 +483,33 @@ pub fn save(x: *const Vst3, alloc: std.mem.Allocator) ![]u8 {
     if (s.failed) return error.OutOfMemory;
     std.mem.writeInt(u32, s.bytes.items[0..4], @intCast(n), .little);
     return s.bytes.toOwnedSlice(alloc);
+}
+/// What a file with a preset holds, in the way that `restore` takes it. It belongs to the
+/// caller. The file begins with whose it is and where its list of parts is.
+pub fn unpack(alloc: std.mem.Allocator, id: *const Id, file: []const u8) ![]u8 {
+    if (file.len < 48 or !std.mem.eql(u8, file[0..4], "VST3")) return error.NoPreset;
+    var whose: Id = undefined;
+    _ = std.fmt.hexToBytes(&whose, file[8..40]) catch return error.NoPreset;
+    if (!std.mem.eql(u8, &whose, id)) return error.OtherPlugin;
+    const at = std.math.cast(usize, std.mem.readInt(i64, file[40..48], .little)) orelse return error.NoPreset;
+    if (at > file.len or file.len - at < 8 or !std.mem.eql(u8, file[at..][0..4], "List")) return error.NoPreset;
+    var parts = [2][]const u8{ "", "" };
+    var left = file[at + 8 ..];
+    for (0..std.mem.readInt(u32, file[at + 4 ..][0..4], .little)) |_| {
+        if (left.len < 20) return error.NoPreset;
+        defer left = left[20..];
+        const k: usize = if (std.mem.eql(u8, left[0..4], "Comp")) 0 else if (std.mem.eql(u8, left[0..4], "Cont")) 1 else continue;
+        const from = std.math.cast(usize, std.mem.readInt(i64, left[4..12], .little)) orelse return error.NoPreset;
+        const long = std.math.cast(usize, std.mem.readInt(i64, left[12..20], .little)) orelse return error.NoPreset;
+        if (from > file.len or long > file.len - from) return error.NoPreset;
+        parts[k] = file[from..][0..long];
+    }
+    if (parts[0].len == 0) return error.NoPreset;
+    const out = try alloc.alloc(u8, 4 + parts[0].len + parts[1].len);
+    std.mem.writeInt(u32, out[0..4], @intCast(parts[0].len), .little);
+    @memcpy(out[4..][0..parts[0].len], parts[0]);
+    @memcpy(out[4 + parts[0].len ..], parts[1]);
+    return out;
 }
 pub fn restore(x: *Vst3, state: []const u8) !void {
     if (state.len < 4) return;
@@ -776,7 +803,7 @@ const Stream = struct {
 /// Settings that move with a block, each at most once.
 const Changes = struct {
     object: Object = .{ .vt = &abi.table(.{ asks(&.{abi.changes}), one, one, countAll, at, add }) },
-    all: [64]Queue = @splat(.{}),
+    all: [128]Queue = @splat(.{}),
     count: usize = 0,
     /// The plug-in may add some.
     open: bool = false,

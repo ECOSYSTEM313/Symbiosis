@@ -135,7 +135,7 @@ late: u32 = 0,
 awake: bool = false,
 /// The last frame of the plug-in's own time.
 sample: i64 = 0,
-moves: [64]abi.ParamValue = undefined,
+moves: [128]abi.ParamValue = undefined,
 move_count: usize = 0,
 /// How far cables push settings away from where they stand.
 sways: [64]abi.ParamValue = undefined,

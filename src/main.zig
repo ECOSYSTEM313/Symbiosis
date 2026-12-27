@@ -319,6 +319,8 @@ test {
     _ = @import("rack/tempo_tests.zig");
     _ = @import("rack/trail_tests.zig");
     _ = @import("rack/ride_tests.zig");
+    _ = @import("rack/macros_tests.zig");
+    _ = @import("rack/zones_tests.zig");
     _ = @import("rack/curves.zig");
     _ = @import("rack/wheel_tests.zig");
     _ = @import("rack/label.zig");

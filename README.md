@@ -23,7 +23,8 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **73 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, and its own 139 instruments and effects as such plug-ins for other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and its own 139 instruments and effects as such plug-ins for other programs
+- **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
@@ -609,7 +610,22 @@ They stand in front of an instrument and change the notes that it gets.
 | Cuckoo Clock | Note echo | Repeats each note up to 16 times, softer and higher or lower each time |
 | Hailstorm | Ratchet | Turns some of the notes into rolls of up to twelve hits |
 | Flyway | Follows the chords | Moves every note onto the [chords](#chords) of the song or their scale, plays their bass, or the whole chord from one key |
+| Zones | Splits and layers | Gives each of up to four instruments its own keys and strengths, [described below](#zones-splits-and-layers) |
 | Fairy Ring | Euclidean beat | Repeats the keys that are down on beats that lie as evenly as they can on up to 32 steps |
+
+### Zones: splits and layers
+
+![Zones with three instruments: a bass below middle C, an FM synth above it, and a sampler that is switched off](src/app/assets/zones.png)
+
+Put **Zones** from the browser on a track, and the instrument that is there becomes layer A. **+ LAYER** on another line makes that line wait: double-click an instrument in the browser, or drop an instrument or a sound on the line. Plug-ins work as layers like everything else.
+
+- **LOW** and **HIGH** say which keys a layer plays, and **SOFT** and **LOUD** how hard they have to be struck. **SHIFT** moves its notes by half steps. Drag the numbers like knobs. Clips, macros and MIDI controls can move them too.
+- The letter in front of a line switches the layer off and on. **×** removes it.
+- **WHO PLAYS** decides what happens where layers overlap: all of them play, they take turns, chance picks one, or only the first one plays.
+- A note always ends in the layer in which it began, whatever you turn in between.
+- **Blend** stands behind the layers and sets the level and the side of each one.
+
+In the rack, each zone is a jack with notes, so it can also lead to a MIDI effect, or to other zones if four are not enough. An instrument that you put on the track in the usual way replaces all layers.
 
 ## Audio effects
 
@@ -794,6 +810,29 @@ These four are after modules of modular systems.
 - **Lodestone** magnetizes a tape that remembers what was there before. The slower it runs, the more of the highs get lost and the lower the bump in the bass is. More **BIAS** makes it cleaner and duller. **AGE** wears off the coating.
 - **Tidemark** measures as streaming services and broadcasters do, after ITU-R BS.1770 and EBU R 128. It begins again with every **Play**, or when you click it. **TARGET** is only a line to aim at. It changes nothing about the sound.
 
+## Macros
+
+![Macros at the lower right, and at the left the list of what each of them turns](src/app/assets/macros.png)
+
+**Macros** has eight knobs, and each of them turns as many others as you like, anywhere in the song: on any track, on the pads of a drum rack and in plug-ins. It is in the browser with the audio effects. The sound goes through it as it is.
+
+- **+ LINK** below a knob makes it wait. Click the knobs that it should turn, or move something in the window of a plug-in. A second click on a knob takes the link away, and **Esc** ends the waiting.
+- **LINKS** opens the list. Each link has a value where the macro begins and one where it ends. Drag both, also the wrong way round, so that one macro opens a filter while it takes a reverb back. Drag the line between them to bend the way.
+- **CV 1** to **CV 8** are jacks, so an LFO or an envelope can move a macro with all that it turns. Clips and MIDI controls can move macros as well.
+- If you turn a knob that a macro leads, your hand is stronger until the macro moves again.
+
+There is room for 512 links in a song.
+
+## Presets
+
+The arrow in the head of every device opens its presets, in the place of the browser. A click loads one, and so do the arrow keys up and down.
+
+- **Your own:** give it a name and press **KEEP**. If there is one of that name, **KEEP** once more replaces it. They are files in `Music/Symbiosis/Presets`, in a folder for each device, and you can hand them on. Drum racks keep their pads, and samplers their samples.
+- **Come with it:** the presets that an Audio Unit or a VST3 plug-in brings along.
+- **Files on this Mac:** `.aupreset` and `.vstpreset` files from the folders `Library/Audio/Presets`, where plug-ins put theirs. Symbiosis only reads them.
+
+The cables, clips and macros of the device stay as they are, and loading a preset can be undone.
+
 ## Plug-ins
 
 The folder **Plug-ins** lists what is installed by maker, with its format: Audio Units (AU), CLAP and VST3. When you open it for the first time, Symbiosis looks into every CLAP and VST3 bundle. Each one runs in a process of its own for that, so one that crashes or hangs takes nothing with it. What was found is kept in `~/Library/Application Support/Symbiosis/plugins.json`, and later only new and changed bundles are looked at.
@@ -816,6 +855,8 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 - **OUT** gives it a jack that tells where it is, for up to eight settings at a time. Meters that a plug-in shows, such as how much a compressor holds back, can move something else in the rack this way.
 - **JACK** beside a sound opens one more input or output: the single drums of a drum machine, the voices of a sampler, a second side chain. There is room for 6 more inputs and 15 more outputs, in stereo. A wider one of a CLAP or VST3 plug-in is split into pairs with a jack each, and of an Audio Unit you hear the first two channels.
 - Drag the bar of a setting to move it without giving it a knob.
+
+**SNAPSHOTS** above the list remember all settings of the plug-in at once, one at each corner of a square. **KEEP** beside a letter takes one, and the letter brings it back. With two or more of them, drag the point in the square to go from one to the other. **MORPH X** and **MORPH Y** on the module do the same, with knobs and jacks for clips, macros and cables. What has only a few positions jumps half way, and settings that a clip, a macro or a cable moves are left alone.
 
 A CLAP plug-in that allows it is pushed by the cable while its own knob stays where it is. In the other formats the cable turns the knob itself. If you close a jack, its cables go too, and the song keeps all of this.
 
@@ -1317,6 +1358,8 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - The lyrics know how English is spoken, in its American way. In other languages the syllables, stresses and rhymes are guesses, and letters outside of the Latin alphabet cannot be shown. Nothing sings the words, and they cannot be matched to a recorded voice by themselves. From MusicXML only the first verse is read. The stage is in the main window and not on a second screen.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
+- The preset lists of CLAP plug-ins are not read yet. For those there are your own presets and whatever the plug-in has in its window. A whole chain of devices cannot be kept as one preset.
+- A way between snapshots moves up to 32 settings of a plug-in in each block of 64 frames, and looks at the first 512 of them.
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one.
 - Plug-ins run inside Symbiosis, so one that crashes takes it along. Their cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
 - The song follows a MIDI clock, but neither Ableton Link nor MIDI time code.
@@ -1329,6 +1372,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - Keyboards that bend each key by itself (MPE) bend all of them at once.
 - Confluence, Glowworm and Lodestone are built from the equations of such circuits and not measured from one device, so none of them is a copy of a certain console, preamp or tape machine. A console has 48 channels, and further tracks share the last one.
 - Effects work on all voices together, not on each alone.
+- Zones have no soft edges: a key is either in a zone or not.
 - The effects in the mixer begin after the last place where sounds meet, or after another kind of module.
 - A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent. Coral Reef takes under 1 percent for 61 keys.
 - A table of your own is made when the file is loaded. It cannot be drawn or changed harmonic by harmonic. The FM osc has one wave and one envelope for all ten operators.

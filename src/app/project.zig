@@ -64,6 +64,8 @@ pub const File = struct {
     harmony: ?Harmony = null,
     /// The words of the song.
     lyrics: []const u8 = "",
+    /// What the macros lead.
+    macros: []const Rein = &.{},
     /// The chords of the song, how long they go on before the first one comes again,
     /// and the key, by its tonic and the name of its scale, if somebody has chosen it.
     pub const Harmony = struct { long: u32, tonic: ?u4 = null, scale: []const u8 = "", chords: []const Chord = &.{} };
@@ -91,6 +93,8 @@ pub const File = struct {
         ins: []const []const u8 = &.{},
         outs: []const []const u8 = &.{},
         state: []const u8,
+        /// Its snapshots, in base 64. An empty one is none.
+        shots: []const []const u8 = &.{},
         /// How the first files named Audio Units.
         type: ?u32 = null,
         subtype: ?u32 = null,
@@ -173,6 +177,9 @@ pub const File = struct {
     /// A control of a MIDI device, and what it turns. What stands on a pad goes by
     /// its rack, and `index` is a scene, a lane or the number of a take.
     pub const Control = struct { device: []const u8 = "", kind: []const u8, channel: u32, number: u32 = 0, top: u32 = 0, to: []const u8, module: u32 = 0, pad: ?u32 = null, setting: []const u8 = "", index: u32 = 0, low: f32 = 0, high: f32 = 1, way: []const u8 = "absolute" };
+    /// The macro `knob` of the module `from` leads a setting, from one share of its
+    /// way to another. What stands on a pad goes by its rack.
+    pub const Rein = struct { from: u32, knob: u32, module: u32, pad: ?u32 = null, setting: []const u8, low: f32 = 0, high: f32 = 1, bend: f32 = 0 };
     /// The takes of a clip, how all of them are played, and where each section begins
     /// that one of them has: a tick and the number of the take, or 0 for silence.
     /// Before there were takes, a clip was a part of a single file.
@@ -250,7 +257,12 @@ fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
     const p = m.state.plugin;
     const e = if (p.entry) |*x| x else return null;
     const f = p.face();
-    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try trimmed(a, &f.knobs, Plugin.plain), .taps = try trimmed(a, &f.taps, 0), .ins = try namesOf(a, &f.jacks, false), .outs = try namesOf(a, &f.jacks, true), .state = try p.save(a) };
+    var shots: std.ArrayList([]const u8) = .empty;
+    for (0..Plugin.corners) |k| if (p.has(k)) {
+        while (shots.items.len < k) try shots.append(a, "");
+        try shots.append(a, try p.shotOf(a, k));
+    };
+    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try trimmed(a, &f.knobs, Plugin.plain), .taps = try trimmed(a, &f.taps, 0), .ins = try namesOf(a, &f.jacks, false), .outs = try namesOf(a, &f.jacks, true), .state = try p.save(a), .shots = shots.items };
 }
 /// Without the empty places at the end, but at least so many.
 fn trimmed(a: std.mem.Allocator, all: []const ?u32, least: usize) ![]const ?u32 {
@@ -358,6 +370,11 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
         const state = try decode(alloc, u.state);
         defer alloc.free(state);
         try m.state.plugin.restore(m, &try u.entry(), &u.face(), state);
+        for (u.shots[0..@min(u.shots.len, Plugin.corners)], 0..) |text, k| {
+            const shot = try decode(alloc, text);
+            defer alloc.free(shot);
+            try m.state.plugin.takeShot(k, shot);
+        }
     }
     if (e.protein) |bytes| {
         if (m.state != .protein) return error.NotAProject;
@@ -392,6 +409,80 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
     }
     return m;
 }
+/// One device with everything in it, for a file of its own.
+const Preset = struct { symbiosis_preset: u32, device: File.Entry };
+const preset_version = 1;
+/// The caller frees the text.
+pub fn writePreset(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const place = for (s.places.items) |p| {
+        if (p.id == id) break p;
+    } else return error.Gone;
+    var e = try dressed(a, &try entryOf(a, s, place), .whole);
+    e.id = 0;
+    e.row = 0;
+    e.track = 0;
+    e.off = false;
+    return std.json.Stringify.valueAlloc(alloc, Preset{ .symbiosis_preset = preset_version, .device = e }, .{});
+}
+/// A device becomes what a file says, and tells which module it is then. A plug-in stays
+/// the same one and only changes what is in it. Everything else is a new module in the
+/// place of the old one, so that this can be undone.
+pub fn takePreset(alloc: std.mem.Allocator, s: *Session, id: u32, text: []const u8) !u32 {
+    const parsed = std.json.parseFromSlice(Preset, alloc, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NoPreset;
+    defer parsed.deinit();
+    if (parsed.value.symbiosis_preset > preset_version) return error.NewerVersion;
+    const e = &parsed.value.device;
+    const old = s.patch.find(id) orelse return error.Gone;
+    if (s.fixed(id) or old.parent != 0) return error.Gone;
+    if (!std.mem.eql(u8, e.kind, @tagName(old.kind))) return error.OtherDevice;
+    if (old.kind == .plugin) {
+        const u = &(e.plugin orelse return error.NoPreset);
+        const p = old.state.plugin;
+        if (p.core == null) return error.PluginMissing;
+        const whose = u.entry() catch return error.NoPreset;
+        if (!whose.id.same(&p.entry.?.id)) return error.OtherPlugin;
+        const state = decode(alloc, u.state) catch |x| return if (x == error.OutOfMemory) x else error.NoPreset;
+        defer alloc.free(state);
+        // The knobs come along, unless something moves one of them already. Then it would
+        // move something else from now on.
+        const settled = for (0..old.params.len) |i| {
+            if (s.moved(old, i)) break true;
+        } else false;
+        // No jack goes, because it could have a cable.
+        const jacks = p.shown_jacks;
+        try p.take(old, &if (settled) p.face() else u.face(), state);
+        p.shown_jacks.in.setUnion(jacks.in);
+        p.shown_jacks.out.setUnion(jacks.out);
+        for (0..Plugin.corners) |k| {
+            const shot = decode(alloc, if (k < u.shots.len) u.shots[k] else "") catch |x| return if (x == error.OutOfMemory) x else error.NoPreset;
+            defer alloc.free(shot);
+            try p.takeShot(k, shot);
+        }
+        if (!settled) for (e.settings) |x| {
+            _ = old.setNamed(x.name, x.value);
+        };
+        return id;
+    }
+    const m = blk: {
+        const last = s.patch.last_id;
+        errdefer s.patch.last_id = last;
+        const places = s.places.items.len;
+        errdefer while (s.places.items.len > places) s.drop(s.places.items[s.places.items.len - 1].id);
+        var numbers: Numbers = .next;
+        break :blk build(alloc, s, e, &numbers) catch |x| return switch (x) {
+            error.OutOfMemory, error.NewerVersion, error.TooManyModules => x,
+            else => error.NoPreset,
+        };
+    };
+    m.off.store(old.off.load(.monotonic), .monotonic);
+    // It gets the place of the old one.
+    _ = s.places.pop();
+    try s.replace(old, m);
+    return m.id;
+}
 /// Another track like this one, with its devices and its clips. It belongs to the
 /// same group, or else it goes behind all others. A group comes with its tracks.
 pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
@@ -408,6 +499,7 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
     var ids: Copies = .empty;
     for (i..last) |t| try copyDevices(alloc, a, s, t, try s.addTrack(s.strips.items[t].sort()), &ids);
     try copyCables(a, s, i, last, first, &ids);
+    try copyReins(a, s, &ids);
     for (i..last, first..) |t, k| {
         const from = s.strips.items[t];
         const to = &s.strips.items[k];
@@ -481,6 +573,18 @@ fn copyCables(a: std.mem.Allocator, s: *Session, i: usize, last: usize, first: u
             const to = s.patch.find(c.to).?;
             if (c.output == 0 and x.kind == .channel and to.kind != .tape) try s.patch.connect(x, 0, to, c.input);
         }
+    }
+}
+/// The macros of a copy lead what stands in the copy. A macro that led something here
+/// from elsewhere leads both.
+fn copyReins(a: std.mem.Allocator, s: *Session, ids: *const Copies) !void {
+    for (try a.dupe(@import("../rack/patch.zig").Rein, s.patch.reins.items)) |r| {
+        const m = s.patch.find(r.to).?;
+        const home = ids.get(if (m.parent != 0) m.parent else m.id) orelse continue;
+        var x = r;
+        if (ids.get(r.from)) |from| x.from = from.id;
+        x.to = if (m.parent != 0) (s.patch.onPad(home.id, m.pad) orelse continue).id else home.id;
+        try s.patch.lead(x);
     }
 }
 /// The clips of the grid and of the timeline. They move the knobs of the copies.
@@ -569,6 +673,23 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
         else => {},
     }
     return x;
+}
+fn reinsOf(a: std.mem.Allocator, s: *const Session) ![]const File.Rein {
+    var list: std.ArrayList(File.Rein) = .empty;
+    for (s.patch.reins.items) |*r| {
+        const m = s.patch.find(r.to) orelse continue;
+        try list.append(a, .{ .from = r.from, .knob = r.macro + 1, .module = if (m.parent != 0) m.parent else m.id, .pad = if (m.parent != 0) m.pad else null, .setting = m.about.params[r.index].name, .low = r.low, .high = r.high, .bend = r.bend });
+    }
+    return list.items;
+}
+/// What does not fit is left out, for a setting may be gone in this version.
+fn takeReins(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), all: []const File.Rein) !void {
+    for (all) |*x| {
+        const from = ids.get(x.from) orelse continue;
+        const to = knobAt(s, ids, x.module, x.pad, x.setting) orelse continue;
+        const n = std.math.cast(u8, x.knob -% 1) orelse continue;
+        s.patch.lead(.{ .from = from.id, .macro = n, .to = to.id, .index = to.index, .low = std.math.clamp(x.low, 0, 1), .high = std.math.clamp(x.high, 0, 1), .bend = std.math.clamp(x.bend, -1, 1) }) catch |e| if (e == error.OutOfMemory) return error.OutOfMemory;
+    }
 }
 /// Null for what this version does not know, or what is not there.
 fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), x: *const File.Control) ?Remote.Link {
@@ -688,7 +809,14 @@ fn dressSample(a: std.mem.Allocator, y: *File.Sample, extent: Extent) !void {
 fn dressed(a: std.mem.Allocator, e: *const File.Entry, extent: Extent) !File.Entry {
     var x = e.*;
     if (x.sample) |*y| try dressSample(a, y, extent);
-    if (x.plugin) |*y| y.state = try extent.data(a, y.state);
+    if (x.plugin) |*y| {
+        y.state = try extent.data(a, y.state);
+        const shots = try a.dupe([]const u8, y.shots);
+        for (shots) |*z| if (z.len > 0) {
+            z.* = try extent.data(a, z.*);
+        };
+        y.shots = shots;
+    }
     const pads = try a.dupe(File.Pad, x.pads);
     for (pads) |*p| if (p.sample) |*y| try dressSample(a, y, extent);
     x.pads = pads;
@@ -811,6 +939,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
         .cables = cables,
         .tracks = tracks,
         .remote = links.items,
+        .macros = try reinsOf(a, s),
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
         .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .tempos = tempos },
@@ -1236,6 +1365,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         const to = ids.get(c[2]) orelse return error.NotAProject;
         s.patch.connect(from, std.math.cast(u8, c[1]) orelse return error.NotAProject, to, std.math.cast(u8, c[3]) orelse return error.NotAProject) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     }
+    try takeReins(s, &ids, f.macros);
     s.out = ids.get(f.output) orelse return error.NotAProject;
     if (s.out.kind != .out) return error.NotAProject;
     for (f.mixes) |v| {

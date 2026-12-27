@@ -8,6 +8,7 @@ const Patch = @import("../../rack/patch.zig");
 const Screen = @import("../screen.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
+const Presets = @import("presets.zig");
 const Jack = Ui.Jack;
 const unit = panel.unit;
 const fit = style.fit;
@@ -130,7 +131,7 @@ pub fn pull(ui: *Ui, s: *Session, j: Jack, x: i32, y: i32) void {
 
 fn colorOf(m: *const Module, output: usize) u32 {
     return switch (Module.describe(m.kind).out[output].type) {
-        .notes => if (output >= Track.first_lane and output < Track.first_lane + Track.lanes) style.lanes[output - Track.first_lane] else style.bright,
+        .notes => if (m.kind == .zones) style.lanes[output] else if (output >= Track.first_lane and output < Track.first_lane + Track.lanes) style.lanes[output - Track.first_lane] else style.bright,
         .audio => style.audio,
         .cv => style.cv,
     };
@@ -176,11 +177,21 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         ui.hit(right - 18, y, 18, 20, .{ .power = m.id });
         right -= 18;
     }
+    if (Presets.suits(m)) {
+        const open = ui.bay.of == m.id and ui.bay.page == .presets;
+        if (open) g.rect(right - 15, y + 3, 15, 16, style.teal);
+        for (0..5) |i| {
+            const k: i32 = @intCast(i);
+            g.rect(right - 12 + k, y + 9 + k, 9 - 2 * k, 1, if (open) style.back else style.dim);
+        }
+        ui.hit(right - 17, y, 17, 20, .{ .preset = .{ .open = m.id } });
+        right -= 18;
+    }
     if (m.kind == .plugin and m.state.plugin.entry != null) if (m.state.plugin.core != null) {
         g.center(.small, right - 23, y + 11, style.teal, "WINDOW", 0);
         ui.hit(right - 46, y, 46, 20, .{ .edit = m.id });
         right -= 46;
-        const open = ui.bay.of == m.id;
+        const open = ui.bay.of == m.id and ui.bay.page == .jacks;
         if (open) g.rect(right - 40, y + 3, 36, 16, style.cv);
         g.center(.small, right - 22, y + 11, if (open) style.back else style.cv, "JACKS", 0);
         ui.hit(right - 42, y, 42, 20, .{ .bay = .{ .open = m.id } });
@@ -189,6 +200,13 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         g.center(.small, right - 25, y + 11, style.red, "MISSING", 0);
         right -= 50;
     };
+    if (m.kind == .macros) {
+        const open = ui.bay.of == m.id and ui.bay.page == .jacks;
+        if (open) g.rect(right - 38, y + 3, 34, 16, style.teal);
+        g.center(.small, right - 21, y + 11, if (open) style.back else style.teal, "LINKS", 0);
+        ui.hit(right - 40, y, 40, 20, .{ .bay = .{ .open = m.id } });
+        right -= 42;
+    }
     if (m.state == .protein) {
         const failed = m.state.protein.failed() != null;
         g.center(.small, right - 15, y + 11, if (failed) style.red else style.teal, "EDIT", 0);
@@ -214,7 +232,7 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
 pub fn headWidth(m: *const Module, cross: bool) i32 {
     const what = Module.describe(m.kind).what;
     const more: i32 = if (m.kind == .plugin) 90 else if (what.len > 0) 8 + Screen.measure(.small, what, 0) else 0;
-    return Screen.measure(.body, m.title(), 0) + 14 + more + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0) + (if (m.state == .protein) @as(i32, 32) else 0);
+    return Screen.measure(.body, m.title(), 0) + 14 + more + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0) + (if (m.state == .protein) @as(i32, 32) else 0) + (if (m.kind == .macros) @as(i32, 42) else 0) + (if (Presets.suits(m)) @as(i32, 18) else 0);
 }
 fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
     const g = &ui.screen;

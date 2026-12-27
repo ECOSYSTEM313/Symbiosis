@@ -78,8 +78,8 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .track, .tape, .channel, .out, .plugin => null,
         .sh101, .reef, .grain, .wolf16 => .instruments,
         .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion => .drums,
-        .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway => .midi,
-        .compressor, .old_badger, .wolverine, .badlands, .tundra, .river_stone, .undertow, .gate, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility => .dynamics,
+        .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway, .zones => .midi,
+        .compressor, .old_badger, .wolverine, .badlands, .tundra, .river_stone, .undertow, .gate, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility, .macros => .dynamics,
         .eq8, .eq3, .sandstone, .auto_filter, .filter_bank, .geode, .rainbow, .bass_manager, .moonflower => .tone,
         .console, .preamp, .tape_machine, .saturator, .pedal, .porcupine, .bull_elk, .hollow_log, .wildfire, .crusher, .termite, .erosion, .color, .fiddlehead => .drive,
         .chorus, .bbd_chorus, .flanger, .phaser, .auto_pan, .maple_seed, .caterpillar => .motion,
@@ -91,7 +91,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .filter, .z1_filter, .dragonfly, .damselfly => .filters,
         .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ir3109, .diode_ladder, .korg35, .rc_envelope, .cem3310, .moog911, .swoop, .ba662, .cem3360, .poly_mod, .vector_mixer, .vector_path, .noise, .ring_mod => .vintage,
         .adsr, .lfo, .foothills, .dandelion, .orb_weaver, .cicada, .stepping_stones, .beaver, .whirlpool, .beehive, .centipede, .switchback, .sapsucker, .bowerbird, .water_strider => .control,
-        .voices, .amp, .mix, .delay, .input, .outward, .estuary, .braided_river, .crossroads => .tools,
+        .voices, .amp, .mix, .delay, .input, .outward, .estuary, .braided_river, .crossroads, .blend => .tools,
     };
 }
 /// What a click opens and closes.

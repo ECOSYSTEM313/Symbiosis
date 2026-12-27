@@ -347,7 +347,7 @@ fn turned(e: *Engine) bool {
     var sum: u64 = 0;
     var poked = false;
     for (p.groups) |g| for (g.nodes) |n| {
-        poked = poked or n.module.poked.load(.monotonic) != 0 or n.module.state == .plugin and !n.module.state.plugin.asks.empty();
+        poked = poked or n.module.poked.load(.monotonic) != 0 or n.module.state == .plugin and (!n.module.state.plugin.asks.empty() or n.module.state.plugin.recall.load(.monotonic));
         for (n.module.params, n.module.rides) |*v, *r| {
             const trial = r.preview.load(.monotonic);
             const value = if (trial == Module.Ride.none) v.load(.monotonic) else trial;

@@ -18,6 +18,8 @@ pub const Parameter = struct {
     reads: bool = false,
     /// A cable can move it without the knob, on top of where that stands.
     sways: bool = false,
+    /// Each of its steps is a preset of the maker.
+    program: bool = false,
     /// Positions of a knob.
     pub const full = 1000;
     pub fn at(p: *const Parameter, f: f32) f32 {

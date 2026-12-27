@@ -879,3 +879,20 @@ test "chords and what a score says come back with a project and with Undo" {
     try std.testing.expect(try s.history.redo(s) and try s.history.redo(s));
     try std.testing.expect(t.chords.same(&s.chords));
 }
+test "the keys leave the drums when nothing plays those any more" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    const drums = try s.load(i, .{ .kind = .drums }, null);
+    s.pick(i);
+    try equal(Track.drum_lane, s.strip().keys);
+    const c = for (s.patch.cables.items) |c| {
+        if (c.to == drums.id) break c;
+    } else unreachable;
+    try s.disconnect(c);
+    try expect(s.strip().keys != Track.drum_lane);
+    try s.connect(c);
+    try equal(Track.drum_lane, s.strip().keys);
+    try s.removeModule(drums.id);
+    try expect(s.strip().keys != Track.drum_lane);
+}

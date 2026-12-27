@@ -204,3 +204,91 @@ test "a song keeps the jacks of a plug-in and the cables at them" {
     defer a.free(second);
     try same(text, second);
 }
+test "the patch bay keeps four snapshots of a plug-in, and a point goes from one to the other" {
+    for (std.enums.values(Plugin.Format)) |f| {
+        const r = try Rig.init(f);
+        defer r.deinit();
+        const t = r.t;
+        const s = t.s;
+        const near = std.testing.expectApproxEqAbs;
+        const gain = r.find("Gain");
+        const mode = r.find("Mode");
+        const x = Plugin.first_morph;
+        const pad = Action{ .stick = .{ .id = r.m.id, .first = x, .size = 64 } };
+        try s.connect(.{ .from = r.m.id, .output = 0, .to = s.out.id, .input = 0 });
+        try r.click(.{ .open = r.m.id });
+        t.render(2);
+        r.p.ask(gain, 0.25);
+        r.p.ask(mode, 0);
+        t.render(2);
+        _ = r.p.watch(r.m);
+        try t.gone(.{ .bay = .{ .recall = 0 } });
+        try r.click(.{ .snap = 0 });
+        // There is no way yet, and no knob for it.
+        try t.gone(pad);
+        try expect(r.m.hides(x) and !r.m.moves(x));
+        r.p.ask(gain, 0.75);
+        r.p.ask(mode, 1);
+        t.render(2);
+        _ = r.p.watch(r.m);
+        try r.click(.{ .snap = 3 });
+        t.render(2);
+        try expect(r.m.get(x) == 1000 and r.m.get(x + 1) == 1000 and !r.m.hides(x) and r.m.shows(false, Plugin.morph_jack));
+        try equal(@as(f32, 1.5), fake.body(0).gain);
+        // Half way on both knobs is half way between the two.
+        t.drag(try t.spot(pad), try t.spot(pad));
+        t.render(2);
+        try near(1, fake.body(0).gain, 0.02);
+        try r.click(.{ .recall = 0 });
+        t.render(2);
+        try expect(fake.body(0).mode == 0 and @abs(fake.body(0).gain - 0.5) < 0.0001);
+        // A knob on the panel has followed, and can be turned as ever.
+        _ = r.p.watch(r.m);
+        const k = r.p.knobFor(gain).?;
+        try equal(250, r.m.get(Plugin.first_knob + k));
+        r.m.set(Plugin.first_knob + k, 900);
+        t.render(4);
+        try near(1.8, fake.body(0).gain, 0.0001);
+        // The same snapshot once more.
+        try r.click(.{ .recall = 0 });
+        t.render(2);
+        try near(0.5, fake.body(0).gain, 0.0001);
+        try r.click(.{ .drop = 3 });
+        try t.gone(pad);
+        try equal(null, fake.body(0).fault);
+    }
+}
+test "a song keeps the snapshots of a plug-in, also while that is missing" {
+    const r = try Rig.init(.clap);
+    defer r.deinit();
+    const s = r.t.s;
+    const a = std.testing.allocator;
+    r.t.render(2);
+    r.p.snap(1);
+    r.p.ask(r.find("Gain"), 1);
+    r.t.render(2);
+    r.p.snap(2);
+    r.m.set(Plugin.first_morph, 300);
+    const text = try Project.write(a, s);
+    defer a.free(text);
+    const again = try Project.read(a, 48000, text);
+    defer again.destroy();
+    const n = for (again.patch.modules.items) |x| {
+        if (x.kind == .plugin) break x.state.plugin;
+    } else unreachable;
+    try expect(!n.has(0) and n.has(1) and n.has(2) and !n.has(3));
+    const gain = r.find("Gain");
+    try equal(@as(f32, 0.5), n.shots[1][gain].load(.monotonic));
+    try equal(@as(f32, 1), n.shots[2][gain].load(.monotonic));
+    const second = try Project.write(a, again);
+    defer a.free(second);
+    try same(text, second);
+    // Somebody who does not have it hands everything on.
+    const strange = try std.mem.replaceOwned(u8, a, text, "fake.wide", "fake.gone");
+    defer a.free(strange);
+    const without = try Project.read(a, 48000, strange);
+    defer without.destroy();
+    const third = try Project.write(a, without);
+    defer a.free(third);
+    try same(strange, third);
+}

@@ -269,6 +269,7 @@ fn install() !void {
     try common.Bundle.keep(@ptrCast(&bodies), clap_path, &Clap.factory);
     try common.Bundle.keep(@ptrCast(&bodies), vst3_path, &Vst.factory);
     try common.Bundle.keep(@ptrCast(&bodies), outside, &Vst.factory);
+    Unit.prepare();
     for (&Unit.descriptions) |*d| {
         const name = CFStringCreateWithCString(null, "Nobody: Fake", 0x08000100) orelse return error.OutOfMemory;
         defer CFRelease(name);
@@ -1154,7 +1155,8 @@ const Vst = struct {
     }
     fn paramInfo(_: *Object, i: i32, out: *vst.Parameter) callconv(.c) Result {
         const k: usize = @intCast(i);
-        const flags = [_]i32{ 1 | 1 << 4, 1, 1 | 1 << 1, 1, 0 };
+        // The modes are a list of presets, as far as the host can tell.
+        const flags = [_]i32{ 1 | 1 << 4, 1, 1 | 1 << 1, 1 | 1 << 15, 0 };
         out.* = .{ .id = ([_]u32{ 102, 100, 103, 101, 104 })[k], .steps = if (k == 3) 3 else 0, .initial = 0, .flags = flags[k] };
         for (([_][]const u8{ "Hidden", "Gain", "Meter", "Mode", "Fixed" })[k], 0..) |ch, j| out.title[j] = ch;
         return vst.ok;
@@ -1313,6 +1315,7 @@ const Vst = struct {
 };
 
 const Ref = *anyopaque;
+extern fn CFArrayCreate(alloc: ?Ref, all: [*]const *const anyopaque, n: isize, calls: ?Ref) ?Ref;
 extern fn CFRelease(r: Ref) void;
 extern fn CFStringCreateWithCString(alloc: ?Ref, s: [*:0]const u8, encoding: u32) ?Ref;
 const Description = extern struct { type: u32, subtype: u32, maker: u32, flags: u32 = 0, mask: u32 = 0 };
@@ -1344,6 +1347,9 @@ const Unit = extern struct {
         transport: ?*const fn (?Ref, ?*u8, ?*u8, ?*f64, ?*u8, ?*f64, ?*f64) callconv(.c) i32 = null,
         transport2: ?*const anyopaque = null,
     };
+    const Preset = extern struct { number: i32, name: ?Ref };
+    /// A soft one and a loud one. Their names are never given back.
+    var presets: [2]Preset = undefined;
     var objects: [64]Unit = undefined;
     var made: usize = 0;
     const maker = Plugin.Unit.code("Nobo");
@@ -1358,6 +1364,9 @@ const Unit = extern struct {
     fn idOf(kind: Kind) Plugin.Unit.Id {
         for (kinds, descriptions) |k, d| if (k == kind) return .{ .type = d.type, .subtype = d.subtype, .maker = d.maker };
         return .{ .type = 0, .subtype = 0, .maker = 0 };
+    }
+    fn prepare() void {
+        presets = .{ .{ .number = 1, .name = CFStringCreateWithCString(null, "Soft", 0x08000100) }, .{ .number = 5, .name = CFStringCreateWithCString(null, "Loud", 0x08000100) } };
     }
     fn create(d: *const Description) callconv(.c) ?*Unit {
         for (kinds, descriptions) |k, x| if (x.subtype == d.subtype) {
@@ -1447,6 +1456,7 @@ const Unit = extern struct {
                 if (scope != 0 or element != 0 or u.body.late == 0) return -10879;
                 @as(*f64, @ptrCast(@alignCast(out))).* = @as(f64, @floatFromInt(u.body.late)) / u.body.rate;
             },
+            24 => @as(*?Ref, @ptrCast(@alignCast(out))).* = CFArrayCreate(null, &.{ &presets[0], &presets[1] }, 2, null),
             30 => {
                 if (u.body.kind != .wide or scope == 0) return -10879;
                 @as(*?Ref, @ptrCast(@alignCast(out))).* = CFStringCreateWithCString(null, (if (scope == 1) &in_names else &out_names)[element], 0x08000100);
@@ -1482,6 +1492,11 @@ const Unit = extern struct {
             },
             48 => u.speaker = @as(*const Speaker, @ptrCast(@alignCast(data))).*,
             27 => u.host = @as(*const Calls, @ptrCast(@alignCast(data))).*,
+            36 => {
+                const p: *const Preset = @ptrCast(@alignCast(data));
+                b.want(p.number == 1 or p.number == 5, "a strange preset");
+                b.turn(true, if (p.number == 1) 0.5 else 2);
+            },
             37 => {
                 b.want(b.stage == .made and scope == 0, "a strange way to render");
                 b.patient = @as(*const u32, @ptrCast(@alignCast(data))).* == 1;

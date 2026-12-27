@@ -150,7 +150,7 @@ pub fn pick(s: *Session, k: Knob, v: i32) void {
         return m.rides[k.index].preview.store(std.math.clamp(v, p.min, p.max), .release);
     }
     if (m.moves(k.index)) {
-        if (writer(s, k)) |id| {
+        if (if (s.patch.leader(k.id, k.index) == null) writer(s, k) else null) |id| {
             const share = m.shareAt(k.index, @floatFromInt(v));
             if (modeOf(s, id).latches(m, k.index)) {
                 hold(s, k, null);
@@ -213,7 +213,8 @@ fn modeOf(s: *const Session, clip: u32) Mode {
     return if (s.trackBy(clip)) |i| s.strips.items[i].mode else .off;
 }
 fn start(s: *Session, x: *Held) void {
-    if (x.full) return;
+    // What a macro leads belongs into no clip. The macro itself does.
+    if (x.full or s.patch.leader(x.knob.id, x.knob.index) != null) return;
     const id = writer(s, x.knob) orelse return;
     const c = s.benchBy(id) orelse return;
     // Nothing is written yet.

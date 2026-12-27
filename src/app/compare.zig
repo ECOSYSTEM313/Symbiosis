@@ -481,6 +481,10 @@ const Work = struct {
             try x.line(null, "", "Cables: {d} new, {d} gone", .{ more, less });
             try x.tail.append(x.a, "cables");
         }
+        if (!alike(x.old.macros, x.new.macros)) {
+            try x.line(null, "", "Macros: {d} → {d} links", .{ x.old.macros.len, x.new.macros.len });
+            try x.tail.append(x.a, "macros");
+        }
         var links: usize = 0;
         for (x.new.remote) |*p| for (x.old.remote) |*q| {
             if (alike(p.*, q.*)) break;

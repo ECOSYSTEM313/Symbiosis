@@ -14,12 +14,15 @@
 //! Only inside a loop nothing waits, for that would make the loop longer.
 //!
 //! The clips that play also move knobs, anywhere in the rack. That happens once
-//! in every block, and in time with what each module hears.
+//! in every block, and in time with what each module hears. After them the macros
+//! move theirs, and where both want a knob, the macro has it.
 const std = @import("std");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const Drum = @import("drum.zig");
 const Curves = @import("curves.zig");
+const Macros = Module.Macros;
+pub const Rein = Macros.Rein;
 const Patch = @This();
 
 pub const Cable = struct { from: u32, output: u8, to: u32, input: u8 };
@@ -29,6 +32,8 @@ alloc: std.mem.Allocator,
 rate: f32,
 modules: std.ArrayList(*Module) = .empty,
 cables: std.ArrayList(Cable) = .empty,
+/// What the macros lead.
+reins: std.ArrayList(Rein) = .empty,
 last_id: u32 = 0,
 /// Nobody waits for its sound, because it goes to a file.
 offline: bool = false,
@@ -37,6 +42,7 @@ pub fn deinit(p: *Patch) void {
     for (p.modules.items) |m| m.release();
     p.modules.deinit(p.alloc);
     p.cables.deinit(p.alloc);
+    p.reins.deinit(p.alloc);
 }
 pub fn add(p: *Patch, kind: Module.Kind) !*Module {
     if (p.modules.items.len == max_modules) return error.TooManyModules;
@@ -74,6 +80,35 @@ pub fn remove(p: *Patch, id: u32) void {
         const c = p.cables.items[k];
         if (c.from == id or c.to == id) _ = p.cables.orderedRemove(k) else k += 1;
     }
+    k = 0;
+    while (k < p.reins.items.len) {
+        const r = &p.reins.items[k];
+        if (r.from == id or r.to == id) _ = p.reins.orderedRemove(k) else k += 1;
+    }
+}
+/// A macro leads a setting from now on, and nobody else does.
+pub fn lead(p: *Patch, r: Rein) !void {
+    const from = p.find(r.from) orelse return error.NoSuchModule;
+    const to = p.find(r.to) orelse return error.NoSuchModule;
+    if (from.kind != .macros or r.macro >= Macros.count or from == to or !to.movable(r.index)) return error.CannotLead;
+    if (p.leader(r.to, r.index)) |old| {
+        old.* = r;
+        return;
+    }
+    if (p.reins.items.len == Macros.most) return error.TooManyReins;
+    try p.reins.append(p.alloc, r);
+}
+/// The rein of a setting, if a macro leads it.
+pub fn leader(p: *const Patch, id: u32, index: usize) ?*Rein {
+    return for (p.reins.items) |*r| {
+        if (r.holds(id, index)) break r;
+    } else null;
+}
+pub fn unlead(p: *Patch, id: u32, index: usize) void {
+    for (p.reins.items, 0..) |*r, i| if (r.holds(id, index)) {
+        _ = p.reins.orderedRemove(i);
+        return;
+    };
 }
 pub fn find(p: *const Patch, id: u32) ?*Module {
     return p.modules.items[p.indexOf(id) orelse return null];
@@ -171,6 +206,8 @@ pub const Node = struct {
     late: u32 = 0,
     ready: u32 = 0,
     loop: bool = false,
+    /// Its jacks that have a cable, one bit for each of the first eight.
+    fed: u8 = 0,
     /// An audio track records it.
     tapped: bool = false,
     /// The voices that somebody hears, and the block for which that is known.
@@ -185,6 +222,8 @@ pub const Feed = struct { track: *Module, edges: []Edge, late: []u32 };
 /// A module whose knobs a clip can move, and how many frames what it hears is
 /// behind the song.
 const Seat = struct { module: *Module, late: u32 };
+/// A rein with both of its ends, and where the macro was in the last block.
+const Pull = struct { rein: Rein, from: *Module, to: *Module, last: f32 = std.math.nan(f32) };
 pub const Plan = struct {
     arena: std.heap.ArenaAllocator,
     serial: u64 = 0,
@@ -196,6 +235,7 @@ pub const Plan = struct {
     /// All tracks that play clips, and all modules. Both by their numbers.
     players: []*Module = &.{},
     seats: []Seat = &.{},
+    pulls: []Pull = &.{},
     lines: []*Line = &.{},
     /// How many frames the output is behind the song.
     late: u32 = 0,
@@ -278,6 +318,7 @@ pub const Plan = struct {
             .tape => |t| t.turn orelse ctx.frames,
             else => ctx.frames,
         });
+        for (p.pulls) |*x| p.pull(x);
         for (p.seats) |*x| if (x.module.ridden) {
             const at = ctx.at(fl(ctx.frames - 1) - fl(x.late)) + epsilon;
             var left = false;
@@ -290,6 +331,16 @@ pub const Plan = struct {
             }
             x.module.ridden = left;
         };
+    }
+    /// A macro moves what it leads. Whoever has turned that by hand keeps it until the
+    /// macro moves again.
+    fn pull(p: *Plan, x: *Pull) void {
+        if (x.from.off.load(.monotonic)) return;
+        const now = x.from.state.macros.at(x.from, x.rein.macro);
+        if (@abs(now - x.last) > 0.0005) _ = x.to.rides[x.rein.index].hand.cmpxchgStrong(.was, .away, .monotonic, .monotonic);
+        // So a slow way adds up as well.
+        if (!(@abs(now - x.last) <= 0.0005)) x.last = now;
+        x.to.ride(x.rein.index, x.rein.at(now), p.block, x.from.id);
     }
     /// What the clip of a track does with the knobs up to a frame of this block.
     /// A knob has to be there before the notes that begin together with it, so it
@@ -403,6 +454,7 @@ pub const Plan = struct {
         const poly = Module.poly(n.module.kind);
         in.rewired = n.module.wiring != n.wiring;
         n.module.wiring = n.wiring;
+        if (n.module.state == .zones) n.module.state.zones.fed = n.fed;
         in.asleep = 0;
         in.loop = n.loop;
         in.pads = n.pads;
@@ -597,7 +649,10 @@ pub fn compile(p: *const Patch) !*Plan {
                 if (items[u].out[c.output] == .notes) wiring +%= (@as(u64, c.from) << 8 | c.output) *% 0x9e3779b97f4a7c15;
             }
             n.* = .{ .module = items[v], .edges = edges.items, .wiring = wiring };
-            for (p.cables.items, 0..) |c, i| n.tapped = n.tapped or c.from == items[v].id and loose.isSet(i);
+            for (p.cables.items, 0..) |c, i| {
+                n.tapped = n.tapped or c.from == items[v].id and loose.isSet(i);
+                if (c.from == items[v].id and c.output < 8) n.fed |= @as(u8, 1) << @intCast(c.output);
+            }
             if (items[v].kind == .drums) {
                 const pads = try a.create([Drum.pads]?*Module);
                 pads.* = @splat(null);
@@ -632,6 +687,9 @@ pub fn compile(p: *const Patch) !*Plan {
     try hold(a, plan, groups);
     try arrange(a, groups);
     try seatAll(a, plan, groups);
+    const pulls = try a.alloc(Pull, p.reins.items.len);
+    for (pulls, p.reins.items) |*x, r| x.* = .{ .rein = r, .from = p.find(r.from).?, .to = p.find(r.to).? };
+    plan.pulls = pulls;
     for (items) |m| m.refs += 1;
     plan.groups = groups;
     return plan;

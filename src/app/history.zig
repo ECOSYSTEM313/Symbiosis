@@ -28,6 +28,7 @@ const State = struct {
     settings: []i32,
     mix: Session.Mix.Snapshot,
     cables: []Patch.Cable,
+    reins: []Patch.Rein,
     places: []Session.Place,
     out: *Module,
     snap: bool,
@@ -127,6 +128,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     x.settings = settings.items;
     x.mix = try s.mix.save(a);
     x.cables = try a.dupe(Patch.Cable, s.patch.cables.items);
+    x.reins = try a.dupe(Patch.Rein, s.patch.reins.items);
     x.places = try a.dupe(Session.Place, s.places.items);
     x.out = s.out;
     x.snap = s.snap;
@@ -216,7 +218,7 @@ pub fn alike(a: *const Session.Slot, b: *const Session.Slot, numbers: bool) bool
 fn same(x: *const State, s: *const Session) bool {
     if (!s.mix.same(x.mix)) return false;
     if (x.tempo != s.engine.tempo.load(.monotonic) or !x.bounce.same(&s.bounce)) return false;
-    if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
+    if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.reins.len != s.patch.reins.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
     for (x.modules, s.patch.modules.items) |e, m| {
         if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or e.text != textOf(m)) return false;
@@ -224,6 +226,7 @@ fn same(x: *const State, s: *const Session) bool {
         i += m.params.len;
     }
     for (x.cables, s.patch.cables.items) |a, b| if (!std.meta.eql(a, b)) return false;
+    for (x.reins, s.patch.reins.items) |a, b| if (!std.meta.eql(a, b)) return false;
     for (x.places, s.places.items) |a, b| if (!std.meta.eql(a, b)) return false;
     for (x.links, s.remote.links.items) |*a, *b| if (!a.same(b)) return false;
     for (x.strips, x.clips, s.strips.items) |*a, *row, *b| {
@@ -264,6 +267,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     for (&s.mix.scenes, x.mix) |*scene, saved| try scene.ensureTotalCapacity(alloc, saved.len);
     try s.patch.modules.ensureTotalCapacity(alloc, x.modules.len);
     try s.patch.cables.ensureTotalCapacity(alloc, x.cables.len);
+    try s.patch.reins.ensureTotalCapacity(alloc, x.reins.len);
     try s.places.ensureTotalCapacity(alloc, x.places.len);
     try s.strips.ensureTotalCapacity(alloc, x.strips.len);
     try s.remote.links.ensureTotalCapacity(alloc, x.links.len);
@@ -308,6 +312,8 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     }
     s.patch.cables.clearRetainingCapacity();
     s.patch.cables.appendSliceAssumeCapacity(x.cables);
+    s.patch.reins.clearRetainingCapacity();
+    s.patch.reins.appendSliceAssumeCapacity(x.reins);
     s.places.clearRetainingCapacity();
     s.places.appendSliceAssumeCapacity(x.places);
     var old: [Session.max_strips]Session.Strip = undefined;

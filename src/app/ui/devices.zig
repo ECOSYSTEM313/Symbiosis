@@ -7,6 +7,7 @@ const Module = @import("../../rack/module.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
 const rack = @import("rack.zig");
+const Reins = @import("reins.zig");
 const Area = style.Area;
 const Role = Session.Item.Role;
 
@@ -17,8 +18,9 @@ pub fn strip(ui: *const Ui, s: *const Session) usize {
     return if (ui.master) s.strips.items.len else s.open.strip;
 }
 fn lines(kind: Module.Kind) i32 {
-    // The sound of a sampler needs the room of the third line.
-    return if (kind == .wolf16) 2 else 3;
+    // The sound of a sampler needs the room of the third line, and so do the links of
+    // the macros.
+    return if (kind == .wolf16 or kind == .macros) 2 else 3;
 }
 fn width(m: *const Module, cross: bool) i32 {
     return @max(panel.width(m, lines(m.kind)) + 8, rack.headWidth(m, cross));
@@ -135,6 +137,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
             .track => panel.ears(ui, s, i, x.x + 8, y + 25),
             else => panel.draw(ui, s, m, x.x + 4, y + 25, lines(m.kind)),
         }
+        if (m.kind == .macros) Reins.buttons(ui, s, m, x.x + 4, y + 25 + 2 * panel.line + 4);
         if (m.kind == .wolf16) panel.drawSample(ui, m, x.x + 4, y + 25 + 2 * panel.line + 6);
     }
     if (ui.shown_count == 0 or ui.shown[ui.shown_count - 1].role != .effect) g.text(.small, ui.device_end + 10, y + @divTrunc(h, 2) - 6, style.dim, "Drop effects here");

@@ -31,7 +31,7 @@ pub const Item = union(enum) {
                 .effect => .effect,
                 .player => .device,
             },
-            .kind => |k| if (Module.device(k)) .device else if (Module.inserts(k)) .effect else if (Module.instrument(k)) .instrument else .part,
+            .kind => |k| if (Module.device(k) or k == .zones) .device else if (Module.inserts(k)) .effect else if (Module.instrument(k)) .instrument else .part,
         };
     }
     /// What it is made of, if that is more than one module.
@@ -264,6 +264,174 @@ pub fn instrument(s: *const Session, i: usize, out: *[longest]u32) []const u32 {
     return out[0..n];
 }
 
+/// The module that splits a track's notes among its layers.
+pub fn zonesOf(s: *const Session, i: usize) ?*Module {
+    var room: [longest]u32 = undefined;
+    return for (s.instrument(i, &room)) |id| {
+        const m = s.patch.find(id).?;
+        if (m.kind == .zones) break m;
+    } else null;
+}
+/// Where the sounds of the layers meet.
+fn blendOf(s: *const Session, i: usize) ?*Module {
+    var room: [longest]u32 = undefined;
+    return for (s.instrument(i, &room)) |id| {
+        const m = s.patch.find(id).?;
+        if (m.kind == .blend) break m;
+    } else null;
+}
+/// What makes the sound of one layer and of no other.
+fn layerSet(s: *const Session, i: usize, k: u8) Set {
+    var set = Set.empty;
+    const zones = s.zonesOf(i) orelse return set;
+    const blend = blendOf(s, i) orelse return set;
+    const all = makers(s, i);
+    var grows = true;
+    while (grows) {
+        grows = false;
+        for (s.patch.cables.items) |c| {
+            if (c.from == zones.id or c.from == blend.id) continue;
+            if ((c.to != blend.id or c.input != k) and !set.isSet(s.patch.indexOf(c.to).?)) continue;
+            const from = s.patch.indexOf(c.from).?;
+            if (set.isSet(from) or !all.isSet(from)) continue;
+            set.set(from);
+            grows = true;
+        }
+    }
+    keepShared(s, &set, blend.id, k);
+    return set;
+}
+/// Takes those out of a set that something outside of it hears as well, apart from one
+/// jack.
+fn keepShared(s: *const Session, set: *Set, to: u32, input: u8) void {
+    var shrinks = true;
+    while (shrinks) {
+        shrinks = false;
+        for (s.patch.cables.items) |c| {
+            const from = s.patch.indexOf(c.from).?;
+            if (!set.isSet(from) or c.to == to and c.input == input or set.isSet(s.patch.indexOf(c.to).?)) continue;
+            set.unset(from);
+            shrinks = true;
+        }
+    }
+}
+fn dropAll(s: *Session, set: *const Set) void {
+    // Numbers move when a module goes, so the last one goes first.
+    var k = s.patch.modules.items.len;
+    while (k > 0) {
+        k -= 1;
+        if (set.isSet(k)) s.drop(s.patch.modules.items[k].id);
+    }
+}
+/// What a zone plays: the module that somebody would call it by.
+pub fn heardBy(s: *const Session, zones: u32, k: u8) ?*Module {
+    var first: ?*Module = null;
+    for (s.patch.cables.items) |c| if (c.from == zones and c.output == k) {
+        const m = s.patch.find(c.to).?;
+        if (m.kind != .voices) return m;
+        first = first orelse m;
+    };
+    // The voices of a patch are called after the oscillator that they play.
+    const voices = first orelse return null;
+    for (s.patch.cables.items) |c| if (c.from == voices.id) {
+        const m = s.patch.find(c.to).?;
+        if (Module.oscillates(m.kind)) return m;
+    };
+    return voices;
+}
+/// Puts zones between the notes of a track and its instrument, which becomes the first
+/// layer. If there are some already, it tells which.
+pub fn divide(s: *Session, i: usize) !*Module {
+    if (i >= s.strips.items.len or s.strips.items[i].sort() != .midi) return error.NeedsMidi;
+    if (s.zonesOf(i)) |m| return m;
+    const silent = s.unheard(i);
+    const me = s.strips.items[i].module.id;
+    const from = source(s, i);
+    const to = s.head(i);
+    const row = rowOf(s, from.id);
+    const set = makers(s, i);
+    const count = s.places.items.len;
+    const old = try s.patch.alloc.dupe(Patch.Cable, s.patch.cables.items);
+    defer s.patch.alloc.free(old);
+    errdefer {
+        restore(s, old);
+        while (s.places.items.len > count) s.drop(s.places.items[s.places.items.len - 1].id);
+    }
+    const zones = try s.put(.zones, row, me);
+    const blend = try s.put(.blend, row, me);
+    // Drums go on hearing nothing but drums.
+    var ear_of: ?u8 = null;
+    for (s.patch.cables.items) |*c| {
+        if (c.from == from.id and from.speaks(c.output) and set.isSet(s.patch.indexOf(c.to).?)) {
+            ear_of = if (ear_of == null or ear_of == c.output) c.output else from.mouth();
+            c.from = zones.id;
+            c.output = 0;
+        } else if (c.to == to.id and c.input == 0 and set.isSet(s.patch.indexOf(c.from).?)) {
+            c.to = blend.id;
+            c.input = 0;
+        }
+    }
+    try s.patch.connect(from, ear_of orelse from.mouth(), zones, 0);
+    try s.patch.connect(blend, 0, to, 0);
+    try s.engine.publish(&s.patch);
+    // They stand on both sides of what they hold together.
+    const next = after(s, from.id, zones.id);
+    s.moveModule(zones.id, row, next);
+    var room: [longest]u32 = undefined;
+    var last = zones.id;
+    for (s.instrument(i, &room)) |id| if (id != blend.id and rowOf(s, id) == row) {
+        last = id;
+    };
+    s.moveModule(blend.id, row, after(s, last, blend.id));
+    settle(s, i, silent);
+    try s.engine.publish(&s.patch);
+    return zones;
+}
+/// Puts an instrument behind one of the zones, instead of what was there.
+pub fn layer(s: *Session, i: usize, k: u8, item: Item) !*Module {
+    if (item.role() != .instrument) return error.NeedsInstrument;
+    const zones = s.zonesOf(i) orelse return error.Gone;
+    const blend = blendOf(s, i) orelse return error.Gone;
+    const silent = s.unheard(i);
+    const row = rowOf(s, zones.id);
+    const count = s.places.items.len;
+    const first, const last = try build(s, item, row, s.strips.items[i].module.id);
+    {
+        errdefer while (s.places.items.len > count) s.drop(s.places.items[s.places.items.len - 1].id);
+        try s.patch.cables.ensureUnusedCapacity(s.patch.alloc, 2);
+    }
+    const added = s.places.items.len - count;
+    empty(s, i, k);
+    s.patch.connect(zones, k, first, ear(first)) catch unreachable;
+    s.patch.connect(last, 0, blend, k) catch unreachable;
+    // It goes in front of where the sounds meet, in the order in which it was built.
+    var new: [longest]u32 = undefined;
+    for (new[0..added], s.places.items[s.places.items.len - added ..]) |*id, *p| id.* = p.id;
+    for (new[0..added]) |id| s.moveModule(id, rowOf(s, id), if (rowOf(s, id) == row) blend.id else null);
+    settle(s, i, silent);
+    try s.engine.publish(&s.patch);
+    return first;
+}
+fn empty(s: *Session, i: usize, k: u8) void {
+    const set = layerSet(s, i, k);
+    dropAll(s, &set);
+    const zones = s.zonesOf(i) orelse return;
+    // What is shared stays, but not for this zone.
+    var n = s.patch.cables.items.len;
+    while (n > 0) {
+        n -= 1;
+        const c = s.patch.cables.items[n];
+        if (c.from == zones.id and c.output == k) _ = s.patch.cables.orderedRemove(n);
+    }
+}
+/// Removes what a zone plays.
+pub fn unlayer(s: *Session, i: usize, k: u8) !void {
+    const silent = s.unheard(i);
+    empty(s, i, k);
+    settle(s, i, silent);
+    try s.engine.publish(&s.patch);
+}
+
 /// Puts something on a track: an effect before another one or at the end, a
 /// MIDI device likewise, and an instrument instead of the one that was there.
 pub fn load(s: *Session, i: usize, item: Item, before: ?u32) !*Module {
@@ -271,6 +439,7 @@ pub fn load(s: *Session, i: usize, item: Item, before: ?u32) !*Module {
     const midi = i < s.strips.items.len and s.strips.items[i].sort() == .midi;
     if ((role == .device or role == .instrument) and !midi) return error.NeedsMidi;
     if (role == .instrument) return replace(s, i, item);
+    if (item == .kind and item.kind == .zones) return divide(s, i);
     const m = try make(s, item, rowOf(s, s.goal(i).id), if (i < s.strips.items.len) s.strips.items[i].module.id else 0);
     errdefer s.drop(m.id);
     if (role != .part) {
@@ -356,22 +525,8 @@ fn clear(s: *Session, i: usize) void {
     s.strips.items[i].made = null;
     const to = s.head(i);
     var set = makers(s, i);
-    var shrinks = true;
-    while (shrinks) {
-        shrinks = false;
-        for (s.patch.cables.items) |c| {
-            const from = s.patch.indexOf(c.from).?;
-            if (!set.isSet(from) or c.to == to.id and c.input == 0 or set.isSet(s.patch.indexOf(c.to).?)) continue;
-            set.unset(from);
-            shrinks = true;
-        }
-    }
-    // Numbers move when a module goes, so the last one goes first.
-    var k = s.patch.modules.items.len;
-    while (k > 0) {
-        k -= 1;
-        if (set.isSet(k)) s.drop(s.patch.modules.items[k].id);
-    }
+    keepShared(s, &set, to.id, 0);
+    dropAll(s, &set);
 }
 /// Leaves a track without an instrument.
 pub fn unload(s: *Session, i: usize) !void {
@@ -397,7 +552,12 @@ fn replace(s: *Session, i: usize, item: Item) !*Module {
     if (item.patch() == null) {
         s.moveModule(first.id, rowOf(s, from.id), after(s, from.id, first.id));
     }
-    // Clips that left out what nobody heard follow the new instrument.
+    settle(s, i, silent);
+    try s.engine.publish(&s.patch);
+    return first;
+}
+/// Clips that left out what nobody heard follow a new instrument.
+fn settle(s: *Session, i: usize, silent: u4) void {
     const now = s.unheard(i);
     for (s.strips.items[i].clips) |entry| if (entry) |x| {
         const c = &x.body.notes.clip;
@@ -419,8 +579,17 @@ fn replace(s: *Session, i: usize, item: Item) !*Module {
     }.f) catch {};
     if (s.strips.items[i].launched) |scene| s.hand(i, s.strips.items[i].clips[scene]);
     if (s.open.strip == i) s.attend();
-    try s.engine.publish(&s.patch);
-    return first;
+}
+/// Zones or a blend goes, and whatever was behind it hears what was in front of it.
+fn pass(s: *Session, m: *const Module) void {
+    const cables = &s.patch.cables;
+    const all = cables.items.len;
+    for (0..all) |a| for (0..all) |b| {
+        const in = cables.items[a];
+        const out = cables.items[b];
+        if (in.to != m.id or out.from != m.id or in.from == m.id or in.from == out.to) continue;
+        s.patch.connect(s.patch.find(in.from).?, in.output, s.patch.find(out.to).?, out.input) catch {};
+    };
 }
 /// The module that stands behind another one on its row.
 fn after(s: *const Session, id: u32, but: u32) ?u32 {
@@ -489,7 +658,7 @@ fn bridge(s: *Session, m: *const Module) void {
 /// Removes a module.
 pub fn takeOut(s: *Session, id: u32) void {
     const m = s.patch.find(id) orelse return;
-    if (m.switches()) bridge(s, m);
+    if (m.switches()) bridge(s, m) else if (m.kind == .zones or m.kind == .blend) pass(s, m);
     s.drop(id);
 }
 /// Which track's chain an effect or a MIDI device stands in.

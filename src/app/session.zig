@@ -204,6 +204,11 @@ pub const head = Chain.head;
 pub const devices = Chain.devices;
 pub const instrument = Chain.instrument;
 pub const load = Chain.load;
+pub const divide = Chain.divide;
+pub const layer = Chain.layer;
+pub const unlayer = Chain.unlayer;
+pub const zonesOf = Chain.zonesOf;
+pub const heardBy = Chain.heardBy;
 pub const loose = Chain.loose;
 pub const unload = Chain.unload;
 pub const takeOut = Chain.takeOut;
@@ -491,11 +496,23 @@ pub fn renew(s: *Session, id: u32) !*Module {
     const m = try s.patch.add(old.kind);
     for (0..old.params.len) |i| m.set(i, old.get(i));
     m.off.store(old.off.load(.monotonic), .monotonic);
+    try s.replace(old, m);
+    return m;
+}
+/// A module takes the place of another one of its kind, with the cables, the lanes, the
+/// macros and the controls of that. It has no place of its own yet.
+pub fn replace(s: *Session, old: *Module, m: *Module) !void {
+    const id = old.id;
     m.parent = old.parent;
     m.pad = old.pad;
+    m.chosen = old.chosen;
     for (s.patch.cables.items) |*c| {
         if (c.from == id) c.from = m.id;
         if (c.to == id) c.to = m.id;
+    }
+    for (s.patch.reins.items) |*r| {
+        if (r.from == id) r.from = m.id;
+        if (r.to == id) r.to = m.id;
     }
     for (s.places.items) |*p| if (p.id == id) {
         p.id = m.id;
@@ -503,9 +520,28 @@ pub fn renew(s: *Session, id: u32) !*Module {
     s.mix.renew(old, m);
     s.remote.rename(id, m.id);
     s.rename(id, m.id);
+    if (old.kind == .drums) for (0..Drum.pads) |pad| {
+        const x = s.patch.onPad(id, @intCast(pad)) orelse continue;
+        const y = s.patch.onPad(m.id, @intCast(pad)) orelse continue;
+        if (x.kind != y.kind) continue;
+        for (s.patch.reins.items) |*r| if (r.to == x.id) {
+            r.to = y.id;
+        };
+        s.mix.renew(x, y);
+        s.remote.rename(x.id, y.id);
+        s.rename(x.id, y.id);
+    };
     s.patch.remove(id);
     try s.engine.publish(&s.patch);
-    return m;
+}
+/// Whether a clip, a macro or a MIDI control moves a setting. If it was about something
+/// else all of a sudden, nobody would know why.
+pub fn moved(s: *const Session, m: *const Module, index: usize) bool {
+    const k = Hands.Knob{ .id = m.id, .index = @intCast(index) };
+    if (s.remote.find(.{ .setting = .{ .id = k.id, .index = k.index } }) != null or s.patch.leader(k.id, k.index) != null) return true;
+    var clips = Walk{ .s = s };
+    while (clips.next()) |c| if (!c.recording() and c.lanes().lookup(k) != null) return true;
+    return false;
 }
 /// A module got another number, and the clips that move its knobs have to know.
 fn rename(s: *Session, old: u32, new: u32) void {
@@ -606,6 +642,7 @@ pub fn fixed(s: *const Session, id: u32) bool {
 pub fn removeModule(s: *Session, id: u32) !void {
     if (s.fixed(id)) return;
     s.takeOut(id);
+    s.attend();
     try s.engine.publish(&s.patch);
 }
 /// Puts a module before another one, or at the end of a row.
@@ -630,10 +667,12 @@ pub fn connect(s: *Session, cable: Patch.Cable) !void {
     errdefer s.patch.disconnect(cable);
     try s.engine.publish(&s.patch);
     s.balance();
+    s.attend();
 }
 pub fn disconnect(s: *Session, cable: Patch.Cable) !void {
     s.patch.disconnect(cable);
     s.balance();
+    s.attend();
     try s.engine.publish(&s.patch);
 }
 /// Takes away all cables that lead to a module. The caller publishes.
@@ -805,6 +844,8 @@ pub fn called(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 
     // Other patches are called after what makes their sound.
     const name = for (all) |id| {
         const m = s.patch.find(id).?;
+        // The first layer stands for all of them.
+        if (m.kind == .zones) break if (s.heardBy(id, 0)) |first| first.title() else m.title();
         if (all.len == 1 or Module.oscillates(m.kind)) break m.title();
     } else "MIDI";
     return std.fmt.bufPrint(buf, "{s}", .{name}) catch "";
@@ -1055,9 +1096,11 @@ fn listeners(s: *const Session, from: u32, depth: usize, out: *Heard) void {
     for (s.patch.cables.items) |c| if (c.from == from and source.speaks(c.output)) {
         const to = s.patch.find(c.to).?;
         const kind = to.kind;
-        if (to.player()) {
+        if (to.kind == .zones and source.kind == .track and c.output == Track.first_lane + Track.drum_lane) {
+            out.pads = true;
+        } else if (to.player() or to.kind == .zones) {
             s.listeners(c.to, depth + 1, out);
-        } else if (kind == .drums or Module.synthOf(kind) != null and kind != .wolf16 or c.output == Track.first_lane + Track.drum_lane) {
+        } else if (kind == .drums or Module.synthOf(kind) != null and kind != .wolf16 or source.kind != .zones and c.output == Track.first_lane + Track.drum_lane) {
             out.pads = true;
         } else {
             out.rest = true;
