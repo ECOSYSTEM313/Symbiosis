@@ -50,10 +50,13 @@ pub fn write(s: *const Capture, clip: *Track.Clip) !void {
     const start = @max(first, stop -| room);
     if (start >= stop) return error.NoMotion;
     const last = s.end.load(.acquire);
+    const origin = s.origin.load(.acquire);
     var records: [room]Record = undefined;
     for (records[0 .. stop - start], start..) |*r, i| r.* = @bitCast(s.data[i % room].load(.acquire));
     if (s.first.load(.acquire) != first or s.head.load(.acquire) > start + room) return error.MotionBusy;
-    const begin = @max(if (start > first) records[0].tick else s.origin.load(.acquire), last -| span);
+    const oldest = @max(if (start > first) records[0].tick else origin, last -| span);
+    // What no longer fits goes in whole bars, so that the clip keeps the beat.
+    const begin = @min(last, origin + (oldest -| origin + Track.bar - 1) / Track.bar * Track.bar);
     const duration = @max(1, last -| begin);
     clip.steps = @intCast(@min(64, (duration + Track.ticks_per_step - 1) / Track.ticks_per_step));
     var points: [3][258]Track.Curves.Point = undefined;

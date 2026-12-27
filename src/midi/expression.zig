@@ -81,6 +81,20 @@ pub const Gesture = struct {
     pub fn fraction(tick: f64, duration: f64) u16 {
         return @intFromFloat(@round(std.math.clamp(tick / @max(1, duration), 0, 1) * last));
     }
+    /// The same movement in a note of another length: a shorter one ends where it is by
+    /// then, and in a longer one it stays there.
+    pub fn over(g: *const Gesture, was: f64, now: f64) Gesture {
+        var x = Gesture{ .member = g.member, .release = g.release };
+        for (axes) |axis| {
+            var cut = false;
+            for (g.points()) |p| if (p.axis == axis) {
+                const tick = @as(f64, @floatFromInt(p.at)) / last * was;
+                if (tick > now) cut = true else x.put(.{ .axis = axis, .at = fraction(tick, now), .value = p.value });
+            };
+            if (cut) x.put(.{ .axis = axis, .at = last, .value = axis.unit(g.at(axis, fraction(now, was))) });
+        }
+        return x;
+    }
     pub fn at(g: *const Gesture, axis: Axis, pos: u16) f32 {
         var prev: ?Point = null;
         for (g.points()) |p| if (p.axis == axis) {

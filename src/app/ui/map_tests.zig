@@ -680,3 +680,37 @@ test "recall MIDI from a mapped pedal keeps the take in a new slot and preserves
     defer other.destroy();
     try expect(other.remote.find(.recall) != null);
 }
+test "a knob follows how hard one key is held, and goes back when it is let go" {
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    const s = t.s;
+    // The volume of a track.
+    const osc = s.strips.items[0].channel;
+    const to = Target{ .setting = .{ .id = osc.id, .index = 0 } };
+    const p = osc.about.params[0];
+    const l = try d.link(to, .{ 0x90, 60 }, .press);
+    d.say(Desk.knobs, &.{ 0x90, 60, 100 });
+    try equal(p.min, osc.get(0));
+    d.say(Desk.knobs, &.{ 0xa0, 61, 127 });
+    try equal(p.min, osc.get(0));
+    d.say(Desk.knobs, &.{ 0xa0, 60, 127 });
+    try equal(p.max, osc.get(0));
+    d.say(Desk.knobs, &.{ 0x80, 60, 0 });
+    try equal(p.min, osc.get(0));
+    // Within its own limits, and it comes back from a file.
+    l.low = 0.5;
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const again = try Project.read(alloc, 48000, text);
+    defer again.destroy();
+    try equal(.press, again.remote.find(to).?.way);
+    d.say(Desk.knobs, &.{ 0x90, 60, 100 });
+    try expect(osc.get(0) > p.min);
+    // Any other way does not care.
+    l.way = .toggle;
+    const was = osc.get(0);
+    d.say(Desk.knobs, &.{ 0xa0, 60, 90 });
+    try equal(was, osc.get(0));
+}

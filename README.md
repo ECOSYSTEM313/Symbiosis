@@ -4,7 +4,8 @@ A DAW music workstation for macOS, Windows, Linux and Custom Hardware.
 The [performance roadmap](Docs/DAW_FEATURE_COMPLETENESS.md) puts the musician in control of timing, dynamics and arrangement. Optional, local stem separation is the only built-in use of AI in scope. The sequencers and modulation devices run musician-set rules and signal processing.
 
 See [the feature proposals](Docs/FEATURE_PROPOSALS.md) for reviewed ideas for
-the DAW's next production, arrangement, performance, and workflow features.
+the DAW's next production, arrangement, performance, and workflow features,
+and [feature readiness](Docs/READINESS.md) for what is done, untried and missing.
 
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
@@ -12,6 +13,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - [**DJ decks**](#dj-decks) for two, four or six players, a searchable music library, custom effect chains and live remix capture
 - [**MPE**](#mpe-and-per-note-expression) to record and edit pitch, pressure, timbre, slide and release separately for each note
 - **MIDI tracks** with a built-in sequencer, a piano roll, twelve MIDI effects, eight [programmable sequencers](#motion) and instruments.
+- [**Aftertouch**](#aftertouch) of the whole keyboard and of each key, for instruments, plug-ins, clips and mapped knobs
 - [**Recall and timing**](#recall-and-timing) to keep a part after playing it, or copy the feel of one performance to another
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Grids and mixers** with built-in control surface profiles and a workshop to build your own
@@ -282,7 +284,7 @@ With computer keys off and the detail panel closed, A–F select decks, Space to
 | **+ GRID** | An editable loop in the first empty slot on this strip. Uses the current loop or the next eight source beats |
 | **+ LINE** | The same slice on the timeline, at the cursor or after the last block on the strip |
 | **KEEP 8** | Eight contiguous source beats from each playing deck, aligned on separate timeline lanes in one undoable edit. After a jump or scratch let all decks run for eight beats first |
-| **PRINT 8** | The last eight complete project beats of the stereo master, including fader moves, effects and other playing tracks. Creates a new, unlaunched Grid track and leaves the click, preview and headphone cue out |
+| **PRINT 8** | The last eight complete project beats of the stereo master, including fader moves, effects and other playing tracks. While the song plays, these are its own beats, so starting, stopping or jumping needs eight new ones. Creates a new, unlaunched Grid track and leaves the click, preview and headphone cue out |
 
 The editable slices reference the source files and play through the current inserts. Use **PRINT 8** to keep the sound of the performance. Open DJ before the passage you want to print. During playback, new timeline lanes wait for **← BACK**. If a deck already follows the running timeline, stop its Grid lane or pause the transport before appending. Stop live decks before listening to the arrangement.
 
@@ -355,7 +357,7 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 
 **NOTES** opens the piano roll. Double-click to write or delete a note, drag to move it, drag its end to change its length, and drag its line at the bottom for its velocity. Drag a frame or hold **Shift** to mark several. The arrows move marked notes, with **Shift** by octaves. On the drum lane, the keys show what is on the pads.
 
-**← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve. **AUTOMATE** shows the same curves with more room and more tools.
+**← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. If the marked notes are all on one key, the pressure of that key alone is among them. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve. **AUTOMATE** shows the same curves with more room and more tools.
 
 ### Segments of the loop
 
@@ -452,7 +454,7 @@ With **KEYS →** on the drum lane of a track with a drum rack, each column is a
 - **AUTO** chooses the clef, or two staves if the notes need them. **HIGH**, **LOW** and **TWO STAVES** decide it by hand. **FINE** is the shortest value that is written, and **SWING** lets every second eighth come late but writes it as an even one.
 - On the drum lane there is a drum staff.
 
-**To other programs and back.** **SAVE XML** writes MusicXML, which programs like MuseScore, Dorico and Sibelius can open and print, and **SAVE MIDI** a MIDI file. Both are in the **File** menu, too. With the timeline in front they save all of it, and with **Option** only the open clip. They go into the folder of the [export](#export), and no file is written over.
+**To other programs and back.** **SAVE XML** writes MusicXML, which programs like MuseScore, Dorico and Sibelius can open and print, and **SAVE MIDI** a MIDI file. Both are in the **File** menu, too. With the timeline in front they save all of it, and with **Option** only the open clip. They go into the folder of the [export](#export), and no file is written over. MIDI files carry wheels, pedals and both kinds of aftertouch in both directions, but not the gestures of [MPE](#mpe-and-per-note-expression) notes.
 
 **File > Open Notes from MIDI or MusicXML** brings such files in. You can also drop them on the grid or the timeline, from the Finder or from the browser. Every part becomes a track with an instrument, and a long part becomes several clips. If the song is still empty, it takes the tempo, the key and the chords of the file. Otherwise it keeps its own, and the line at the bottom tells you both tempos.
 
@@ -1008,7 +1010,7 @@ Click **CAPTURE TO CLIP** during playback or after stopping. Symbiosis opens an 
 
 - Sequencers capture their generated notes. Bypass the sequencer when playing the clip back on the same track to avoid a second performance.
 - Other devices capture up to three outputs from the first voice as editable CC 1, 2 and 3 curves on the melody lane. A value of −1 maps to the bottom, 0 to the middle and +1 to the top. Samples are 60 ticks apart, so very fast signals and short pulses can be missed.
-- The buffer holds up to 16 beats or 2,048 events. Starting playback again or jumping starts a new take. The project saves the clip, device settings, drawings, cables and seeds. It does not save the live buffer or freeze a simulation mid-flight.
+- The buffer holds up to 16 beats or 2,048 events. What no longer fits goes in whole bars, so a clip from a longer passage has the last three to four bars and stays on the beat. Starting playback again or jumping starts a new take. The project saves the clip, device settings, drawings, cables and seeds. It does not save the live buffer or freeze a simulation mid-flight.
 
 ## Macros
 
@@ -1070,9 +1072,11 @@ Morphing between corners moves exposed controls only. With two or more of them, 
 
 A CLAP plug-in that allows it is pushed by the cable while its own knob stays where it is. In the other formats the cable turns the knob itself. If you close a jack, its cables go too, and the song keeps all of this.
 
+If a plug-in does not give its state when the song is saved, everything else is saved as usual. The file then holds the last state of it that Symbiosis knows, and the line at the bottom names the plug-in.
+
 ### Isolated playback and editor windows (experimental)
 
-To run each AU, CLAP and VST3 in its own process, start the app from the source folder with
+To run each AU, CLAP and VST3 in its own process, click **PLUG-INS INSIDE** in the [AUDIO tab](#audio-interfaces), so that it says **PLUG-INS APART**. That is remembered, and holds for every plug-in that is loaded from then on and for offline exports. Open the song again to move the ones that are already there. To try it for a single start, without the exports, use
 
 ```sh
 SYMBIOSIS_ISOLATE_LIVE=1 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis
@@ -1082,19 +1086,19 @@ SYMBIOSIS_ISOLATE_LIVE=1 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis
 
 The mixer compensates for two audio buffers per isolated instance, with a minimum of 256 samples. At 48 kHz, a 128-frame buffer adds about 5.3 ms per instance, a 256-frame buffer adds 10.7 ms and a 512-frame buffer adds 21.3 ms. The delay follows changes to the output device’s buffer size. This delay adds up through a chain and is audible when monitoring an input or playing an instrument. Late audio leaves a gap. Other tracks keep playing. For the lowest monitoring latency, launch normally.
 
-If the worker exits or its queue fills, Symbiosis silences that instance and tries to reopen it. It restores the last successfully loaded or saved state, reapplies exposed settings by parameter ID and sends held keys again. Recent edits to private plug-in data may be lost. Reopen **WINDOW** after a restart. After two automatic attempts for the instance, use **RETRY** in its header to try again. Bypass the module to keep working without it.
+A worker may stall for up to a third of a second at 48 kHz. If it exits or stays silent for longer, Symbiosis silences that instance and tries to reopen it. It restores the last successfully loaded or saved state, reapplies exposed settings by parameter ID and sends held keys again. Recent edits to private plug-in data may be lost. Reopen **WINDOW** after a restart. After two automatic attempts for the instance, use **RETRY** in its header to try again. Bypass the module to keep working without it.
 
-The option is off by default. It applies to project playback and live recording. For offline bounces, enable the export option too. Isolation protects against process crashes. Plug-ins still run with your user account's permissions.
+Saving the song asks each plug-in for its state while its sound goes on. The option is off by default. Isolation protects against process crashes. Plug-ins still run with your user account's permissions.
 
 ### Isolated offline exports (experimental)
 
-Launch Symbiosis with `SYMBIOSIS_ISOLATE_EXPORT=1` to give each AU, CLAP or VST3 instance in the offline export copy its own process. For example, from the source folder run
+**PLUG-INS APART** does this as well. To use it for exports only, launch Symbiosis with `SYMBIOSIS_ISOLATE_EXPORT=1`. It gives each AU, CLAP or VST3 instance in the offline export copy its own process. From the source folder run
 
 ```sh
 SYMBIOSIS_ISOLATE_EXPORT=1 zig build run -Doptimize=ReleaseSafe
 ```
 
-A worker that exits unexpectedly or stops responding cancels the export. The song stays open. The extra communication can slow down exports, especially for plug-ins in feedback loops. This option is off by default and independent of the playback option.
+A worker that exits unexpectedly or stops responding cancels the export. The song stays open. The extra communication can slow down exports, especially for plug-ins in feedback loops. It is off by default.
 
 After building the app, run the worker integration tests against that same build with
 
@@ -1135,7 +1139,7 @@ Each of the three is one file with all devices in it. Your program lists them on
 | Module | What it does |
 | --- | --- |
 | Clips | The clip's notes and the keys you play, on one jack for each lane and one for all. On an audio track, its sound |
-| Voices | Turns notes into pitch, gate and velocity, for up to eight voices, and the wheels of a keyboard into **Mod** and **Press**. **UNISON** gives several voices to each key, **DETUNE** and **Spread** move them apart in pitch and place. Glides take the same time for every step, or longer for larger ones. **CARDS** and **KEEP** [share the keys among the voices](#instruments) |
+| Voices | Turns notes into pitch, gate and velocity, for up to eight voices, and the wheels of a keyboard into **Mod** and **Press**. **UNISON** gives several voices to each key, **DETUNE** and **Spread** move them apart in pitch and place. Glides take the same time for every step, or longer for larger ones. **TOUCH**, **VIBRATO** and **VIB HZ** say what [pressure](#aftertouch) does. **CARDS** and **KEEP** [share the keys among the voices](#instruments) |
 | Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
 | Katydid | A pulsar oscillator: a short burst of a higher tone once in every cycle of the note. [Described below](#sounds-of-your-own-and-two-more-oscillators) |
 | Aspen Grove | An additive oscillator of 64 partials, [described below](#sounds-of-your-own-and-two-more-oscillators) |
@@ -1392,10 +1396,24 @@ Record or use [Recall](#recall-and-timing). Select a note in the piano roll and 
 
 **Voices** exposes per-note pitch, pressure, timbre, slide and release to the rack. External MIDI and compatible plug-ins can receive the gestures. A MIDI processor that discards member channels and note IDs can break the association. Verify the receiver's bend range and channel configuration before playing. The plug-in checks use test devices.
 
+### Aftertouch
+
+Symbiosis understands both kinds: the pressure of the whole keyboard (channel aftertouch) and that of each single key (polyphonic aftertouch). Nothing has to be switched on. Both are recorded, drawn, played back and sent on like the wheels.
+
+- **Voices** has the pressure of each voice on the jack **Press**. **TOUCH** makes a light finger go further, above zero, or asks for a firmer one, below. **VIBRATO** lets a pressed key sway in pitch, up to a half step, and **VIB HZ** says how fast.
+- **The ready sounds** open up, get louder or change their tone, and a **voice** around an oscillator opens its filter. Tracks in songs from before keep their cables: join **Press** to **Cutoff** there. Nightjar, Loon and Trumpeter also get a vibrato. Bluebell and Ivory Gull are pianos and stay as they are.
+- **The SH-101** opens its filter, as far as **PRESS** says. It has one voice, so the hardest key counts. Songs from before have **PRESS** at zero and sound as they did.
+- **Coral Reef** opens the filter of the pressed key.
+- **MIDI effects** pass the pressure of a key on to every note that they make of it: a transposed note, a whole chord, or the steps of an arpeggio.
+- **Plug-ins** and devices outside get it as well, each key by itself.
+- In [map mode](#map-mode), a knob that belongs to a key can follow the **PRESSURE** of that key.
+
+If a key and the whole keyboard are pressed, the harder one counts. Drum pads, Wolf 16 and Grain do not listen to pressure.
+
 ### Wheels and pedals
 
 - **Pitch bend** moves the SH-101, Grain, Wolf 16, Coral Reef and Voices by two half steps. **BEND VCO** and **BEND** change that for the SH-101, for Coral Reef and for Voices. **BEND VCF** also moves the filter of the SH-101.
-- **Modulation** is vibrato on the SH-101, as much as **MOD LFO** says, and adds vibrato on Coral Reef. In the rack, Voices has it on the jack **Mod**, and the pressure of the keys on **Press**.
+- **Modulation** is vibrato on the SH-101, as much as **MOD LFO** says, and adds vibrato on Coral Reef. In the rack, Voices has it on the jack **Mod**.
 - **The pedal** holds the notes of every instrument.
 - Plug-ins and MIDI devices get all wheels, pedals and other controllers.
 
@@ -1410,7 +1428,7 @@ Record or use [Recall](#recall-and-timing). Select a note in the piano roll and 
 **MAP** shows everything that a device can turn or press in blue. Click something, then move a knob, a fader or a wheel, or press a key. The song plays on in the meantime, and the project keeps the map.
 
 - The list at the left shows the whole map. At its end are commands that have no button, such as going through the grid and launching the clip there. **×** or **Delete** takes a control away.
-- Click an entry of the list to set it up. **MIN** and **MAX** are the ends of the way, and a control turns the other way round if **MIN** is the larger one. The button beside them says how the control works: a **KNOB** or **ENDLESS**, a **SWITCH**, or only as long as you **HOLD** it. Symbiosis usually recognises endless knobs by itself.
+- Click an entry of the list to set it up. **MIN** and **MAX** are the ends of the way, and a control turns the other way round if **MIN** is the larger one. The button beside them says how the control works: a **KNOB** or **ENDLESS**, a **SWITCH**, or only as long as you **HOLD** it. A key on a knob can also be **PRESSURE**: the knob follows how hard the key is held, and goes back when you let go. Symbiosis usually recognises endless knobs by itself.
 - **TAKEOVER**, above the list of devices, is for knobs that are not where the screen says. **JUMP** goes there at once, **PICK UP** waits until the knob comes past, and **SCALE** brings both together on the way.
 - The modes of the automation and **RESUME** can be mapped too, and so can every knob in its list.
 - On the timeline, keys can switch **LOOP**, **PUNCH** and **WRITE**, name a place, go from one name to the next, and give the tracks back.

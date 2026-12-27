@@ -148,6 +148,7 @@ pub const Arpeggiator = struct {
     }
     fn up(f: *Flow, h: Chord.Held, octave: usize, frames: f64) void {
         const pitch = flow.shift(h.key.pitch, @intCast(12 * octave)) orelse return;
+        f.source = h.key.pitch;
         f.play(0, frames, .{ .lane = h.key.lane, .pitch = pitch }, h.velocity);
     }
 };
@@ -188,6 +189,7 @@ pub const Euclid = struct {
         const loud = @mod(k, v.get("STEPS")) == 0;
         for (&d.chords) |*c| for (c.list[0..c.count]) |h| {
             const strength = @as(f64, @floatFromInt(h.velocity)) * if (loud) 1 else 1 - 0.7 * v.part("ACCENT");
+            f.source = h.key.pitch;
             f.play(0, length / clock.step * v.part("GATE"), h.key, @intFromFloat(@max(1, strength)));
         };
     }

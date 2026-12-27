@@ -543,6 +543,8 @@ pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
 }
 /// Another project is open.
 pub fn reset(ui: *Ui, s: *Session) void {
+    WarpEdit.close(ui, s);
+    Recall.close(ui, s);
     s.engine.room.talk.store(false, .release);
     ui.mix = .{};
     ui.drag = .none;
@@ -718,7 +720,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NoSource => "Choose what this track records: FROM, in its device view.",
             error.NoInput => if (ui.input) |x| (if (x.text().len > 0) x.text() else "The audio input is starting. Try again in a moment.") else "Nothing comes in from outside.",
             error.Recording => "This is still being recorded.",
-            error.PluginWorker => "A plug-in process stopped responding. Export cancelled.",
+            error.PluginWorker => "A plug-in process stopped responding, so this was cancelled.",
             error.NothingToExport => "There is nothing to export. Launch some clips, or choose scenes.",
             error.Silent => "Nothing was heard, so there is no file.",
             error.NoFolder => "Choose a folder for the files first.",
@@ -2447,7 +2449,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         return true;
     }
     if (ui.view == .dj and DJ.key(ui, s, ch, mods)) return true;
-    if (mods.shift and (ch == 'a' or ch == 'A') and ui.focus != .tracker and ui.focus != .score and !ui.keys.on) {
+    if (mods.shift and (ch == 'a' or ch == 'A') and ui.focus != .tracker and ui.focus != .score and ui.focus != .chords and !ui.keys.on) {
         ui.songLanes(s);
         return true;
     }

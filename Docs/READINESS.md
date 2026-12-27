@@ -1,0 +1,92 @@
+# Feature readiness
+
+**27 December 2026, after commit f822f6b and the review that followed it.**
+
+This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the [feature proposals](FEATURE_PROPOSALS.md) and the other documents in this folder ask for with what the code does. The proposals were written before the timeline, groups, warp pins, MPE and plug-in isolation existed, so their list of gaps is out of date.
+
+- **Ready**: works, is saved with the song, can be undone, and has tests.
+- **Needs hardware**: finished in software, but never tried with the real thing.
+- **Partial**: useful today, with a known hole.
+- **Missing**: nothing of it is in the code.
+
+## In short
+
+Writing, recording, arranging, mixing and exporting a song inside Symbiosis is ready. The largest risk is not a missing feature. No real MPE keyboard, grid, multichannel interface or commercial plug-in has been tried yet. The largest missing pieces are external instruments with MIDI routing per track, freezing a track, Ableton Link, and exchange with other DAWs.
+
+## Ready
+
+| Area | What there is |
+| --- | --- |
+| Grid and timeline | The same tracks in both, scenes, launch quantization, writing a performance into the timeline |
+| Editing | Piano roll, step sequencer, tracker, score, chords, lyrics, drum grid, edits across tracks, fades and crossfades |
+| Audio | Recording, takes and comping, warp pins and warp edit, block fades |
+| Time | Mixed meter and a stepwise tempo map |
+| Automation | Clip lanes and song lanes, with Read, Touch, Latch and Write |
+| Mixer | Groups, four sends, VCAs, mix scenes, cue mixes, control room, reference |
+| Expression | Bend, modulation, pedal, channel and polyphonic aftertouch: recorded, drawn, played, mapped and exchanged as MIDI files |
+| Recall | Keeps a part after it was played, with timing that can be adjusted |
+| Rack | Instruments, effects, circuits, macros, zones, presets, chains, Motion, Proteins |
+| Plug-in hosting | AU, VST3 and CLAP with parameters, modulation, extra inputs and outputs, side chains, snapshots and presets |
+| Own devices as plug-ins | VST3, AU and CLAP on macOS |
+| Watershed and Starling | Four streams from a sound, and notes from a sound |
+| DJ decks | Two to six decks, library, key lock, capture |
+| Versions and export | Recovery after a sudden end, stems, roles, live capture |
+
+## Needs hardware
+
+| Area | What to try first |
+| --- | --- |
+| Aftertouch | A keyboard with channel and one with polyphonic pressure. The curve of **TOUCH** was chosen without one |
+| MPE | Ten fingers with bends on a real controller, and the bend range of a commercial instrument |
+| Grids, mixers and DJ controllers | One session with each model. All profiles follow papers |
+| Audio interfaces | More than two channels, unplugging while recording, the smallest stable buffer |
+| Xbox controller | Any |
+| Plug-ins | Large commercial instruments, inside and apart. Only Apple's units, test plug-ins and our own were run |
+
+## Partial
+
+| Area | What works | What is missing |
+| --- | --- | --- |
+| Plug-ins in their own process | Playback, windows, saving, restarting after a crash | Off by default and marked experimental. Two buffers of delay for each plug-in in a chain |
+| Missing files | Shown where they lie, counted when a song is opened, kept in the song | A way to point the song to where they are now |
+| Failure tests | Lost workers, damaged songs, unplugged devices, random gestures with saving and opening | Faults on purpose in memory, disk and audio device, in every place |
+| Notation | Eight signatures on the timeline | A change of meter within one clip or one MusicXML file, printed pages |
+| Tempo | Steps | Ramps |
+| Watershed | Separation, cancelling, reuse of finished work | Several clips at once, going on after a stop, measured quality with real recordings |
+| MIDI sync | Clock in and out | Link, MIDI time code, machine control |
+| Aftertouch | See above | Wolf 16, Grain and drum pads do not listen to it |
+| Grain | Six built-in sources | A seventh, **Sample**, can be chosen but nothing fills it, so it is silent |
+| Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
+| Versions | Whole songs, single clips, notes and lanes | Copying a track or device out of a version, and keeping recordings that only an old version uses |
+
+## Missing, in the suggested order
+
+Value is for somebody who makes and plays their own music. Effort is a comparison between these rows.
+
+| | Feature | Value | Effort |
+| --- | --- | --- | --- |
+| 1 | **MIDI output for each track, and an external instrument**: notes to one device and channel, its sound back on the same track, its delay made up for | High | Medium |
+| 2 | **Freeze and commit** a track, so that heavy plug-ins rest | High | Medium |
+| 3 | **Sample source of Grain**, or taking the choice away | Medium | Small |
+| 4 | **A device that sends** CC, NRPN and SysEx from its knobs, moved by clips | High | Medium |
+| 5 | **Ableton Link** | High | Medium |
+| 6 | **Copying tracks and devices between songs** and out of versions | Medium | Medium |
+| 7 | **Pressure for Wolf 16, Grain and drum pads** | Medium | Small |
+| 8 | **Loops inside samples** and samples across the keyboard | Medium | Medium |
+| 9 | **Tempo ramps** | Medium | Medium |
+| 10 | **DAWproject** import and export | Medium | Large |
+| 11 | **Set lists and a stage view** for whole shows | Medium | Medium |
+| 12 | **CV outputs** with calibration, by the rules in [CONTROL.md](CONTROL.md) | Medium for modular systems | Large |
+| 13 | **Accessibility**: spoken values, high contrast, larger text | High for those who need it | Large |
+| 14 | **Linux and Windows** | High | Very large |
+| 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |
+
+Sound ideas from the other documents that are still open: a phase vocoder, a looper, a drawbar organ as an instrument, wavetables that you draw, a tape sampler, a spectrum analyzer while mixing, and slides and arpeggios as tracker commands.
+
+## Before anybody calls it 1.0
+
+1. Rehearse with a real interface and keyboard, as described under [checking the performance tools](DAW_FEATURE_COMPLETENESS.md#checking-the-performance-tools).
+2. Run the plug-ins that you use every day for an hour, inside and apart.
+3. Decide whether plug-ins run apart by default. That trades delay for safety.
+4. Sign and notarize the app.
+5. Settle the licence questions about the Watershed network in [STEM_SEPARATION.md](STEM_SEPARATION.md).

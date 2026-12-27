@@ -87,20 +87,27 @@ fn place(s: *Session, i: usize, n: *const Track.Take.Note) ?u32 {
     const at = Trail.goal(s, i, n.clip, n.home.?, n.start, long) orelse return null;
     var id = Trail.reach(s, i, at) orelse return null;
     for (0..2) |_| {
-        const b = Timeline.at(s, Timeline.find(s, id).?).*;
-        const c = clipBy(s, id) orelse return null;
-        const most = @min(c.length(), b.end() - at);
-        if (c.addGesture(.{
-            .start = @intCast(@mod(at - b.origin(), c.length())),
-            .length = @intFromFloat(std.math.clamp(@round(long), fl(@min(30, most)), fl(most))),
-            .lane = n.lane,
-            .pitch = n.pitch,
-            .velocity = n.velocity,
-        }, &n.expression)) return id;
+        if (lay(s, id, at, n, &n.expression) orelse return null) return id;
         id = Trail.part(s, id, at) orelse break;
     }
+    // There may still be room for the note without its gestures.
     s.scribe.brimful = true;
+    _ = lay(s, id, at, n, &.{ .member = n.expression.member, .release = n.expression.release }) orelse return null;
     return id;
+}
+fn lay(s: *Session, id: u32, at: i64, n: *const Track.Take.Note, moves: *const Track.Mpe.Gesture) ?bool {
+    const long = n.end - n.start;
+    const b = Timeline.at(s, Timeline.find(s, id).?).*;
+    const c = clipBy(s, id) orelse return null;
+    const most = @min(c.length(), b.end() - at);
+    const length = std.math.clamp(@round(long), fl(@min(30, most)), fl(most));
+    return c.addGesture(.{
+        .start = @intCast(@mod(at - b.origin(), c.length())),
+        .length = @intFromFloat(length),
+        .lane = n.lane,
+        .pitch = n.pitch,
+        .velocity = n.velocity,
+    }, &moves.over(long, length));
 }
 /// All of these tell which clip has changed.
 fn note(s: *Session, i: usize, n: *const Track.Take.Note) ?u32 {
@@ -108,13 +115,19 @@ fn note(s: *Session, i: usize, n: *const Track.Take.Note) ?u32 {
     const c = clipBy(s, id) orelse return null;
     const length: f64 = @floatFromInt(c.length());
     const start = if (s.snap) @round(n.start / step) * step else @round(n.start);
-    if (!c.addGesture(.{
+    const long = std.math.clamp(@round(n.end - n.start), 30, length);
+    const y = Track.Clip.Played{
         .start = @intFromFloat(@mod(start, length)),
-        .length = @intFromFloat(std.math.clamp(@round(n.end - n.start), 30, length)),
+        .length = @intFromFloat(long),
         .lane = n.lane,
         .pitch = n.pitch,
         .velocity = n.velocity,
-    }, &n.expression)) s.scribe.brimful = true;
+    };
+    if (!c.addGesture(y, &n.expression.over(n.end - n.start, long))) {
+        // There may still be room for the note without its gestures.
+        s.scribe.brimful = true;
+        _ = c.addGesture(y, &.{ .member = n.expression.member, .release = n.expression.release });
+    }
     return id;
 }
 fn clipBy(s: *Session, id: u32) ?*Track.Clip {

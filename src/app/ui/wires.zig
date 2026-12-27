@@ -7,6 +7,7 @@ const Interface = @import("../interface.zig");
 const Recorder = @import("../recorder.zig");
 const Outlets = @import("../outlets.zig");
 const Module = @import("../../rack/module.zig");
+const Live = Module.Plugin.Live;
 const Engine = @import("../../rack/engine.zig");
 const Screen = @import("../screen.zig");
 const sig = @import("../../rack/signal.zig");
@@ -34,6 +35,8 @@ pub const Press = union(enum) {
     pace,
     /// Nothing is missing so far.
     calm,
+    /// Plug-ins in processes of their own, or in this one.
+    part,
     side: Interface.Side,
     /// From the mixer to here.
     show,
@@ -128,6 +131,10 @@ pub fn press(ui: *Ui, s: *Session, what: Press) void {
                     ui.wires.stats = .{};
                     ui.status = "Cleared audio and MIDI performance counters.";
                 },
+                .part => {
+                    x.choosePart();
+                    ui.status = if (Live.setup != null) "Plug-ins that are loaded from now on run in a process of their own, a little later. Open the song again to move those that are here." else "Plug-ins that are loaded from now on run inside Symbiosis. Open the song again to move those that are here.";
+                },
                 .pace => if (s.recording()) ui.say(error.Recording) else {
                     ui.wants = .pace;
                 },
@@ -220,7 +227,9 @@ fn choices(ui: *Ui, x: *const Interface, x0: i32, y0: i32) void {
     const stats = ui.wires.stats;
     const status = style.print(&buf, "MAX {d} us   LATE {d}   MIDI LOST {d}", .{ stats.worst, stats.late, stats.midi });
     ui.small(x0 + 4, y + 37, left - 30, 19, status, if (stats.late > 0 or stats.midi > 0) style.red else style.dim, false, .{ .wire = .calm });
-    ui.small(x0 + 4, y + 58, left - 30, 18, style.print(&buf, "INVALID {d}   TINY {d}     RESET", .{ stats.bad, stats.tiny }), if (stats.bad != 0) style.red else style.dim, false, .{ .wire = .calm });
+    const wide: i32 = if (x.exe.len > 0) left - 162 else left - 30;
+    ui.small(x0 + 4, y + 58, wide, 18, style.print(&buf, "INVALID {d}   TINY {d}     RESET", .{ stats.bad, stats.tiny }), if (stats.bad != 0) style.red else style.dim, false, .{ .wire = .calm });
+    if (x.exe.len > 0) ui.small(x0 + 8 + wide, y + 58, left - 34 - wide, 18, if (Live.setup != null) "PLUG-INS APART" else "PLUG-INS INSIDE", style.teal, Live.setup != null, .{ .wire = .part });
     if (now != null and rate != x.audio.rate) {
         g.text(.small, x0 + 4, y + 22, style.cv, style.print(&buf, "The song plays at {d} kHz and is converted.", .{x.audio.rate / 1000}));
         ui.small(x0 + left - 146, y + 17, 122, 18, style.print(&buf, "PLAY IT AT {d}", .{rate / 1000}), style.teal, false, .{ .wire = .pace });

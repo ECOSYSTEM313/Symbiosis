@@ -488,3 +488,33 @@ test "performance counters distinguish late callbacks from driver dropouts and r
     try equal(0, a.invalid.load(.monotonic));
     try equal(0, a.overruns.load(.monotonic));
 }
+
+test "a click gives plug-ins a process of their own, and that is remembered" {
+    const Plugin = Module.Plugin;
+    const r = try Rig.init();
+    defer r.deinit();
+    const before = .{ Plugin.Live.setup, Plugin.Worker.setup };
+    defer Plugin.Live.setup, Plugin.Worker.setup = before;
+    Plugin.Live.setup, Plugin.Worker.setup = .{ null, null };
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const io = std.testing.io;
+    const file = try std.fs.path.join(arena.allocator(), &.{ try tmp.dir.realPathFileAlloc(io, ".", arena.allocator()), "audio.json" });
+    // Where the program does not know itself, there is no button.
+    try r.t.gone(.{ .wire = .part });
+    r.x.remember(io, alloc, file);
+    r.x.exe = "/nowhere/Symbiosis";
+    r.t.ui.draw(r.t.s);
+    try r.click(.part);
+    try same("/nowhere/Symbiosis", Plugin.Live.setup.?.exe);
+    try expect(Plugin.Worker.setup != null and r.t.ui.status.len > 0);
+    var next = Interface{ .audio = r.x.audio, .system = Fake.system };
+    next.remember(io, alloc, file);
+    try expect(next.wish.apart);
+    try r.click(.part);
+    try expect(Plugin.Live.setup == null and Plugin.Worker.setup == null);
+    next.remember(io, alloc, file);
+    try expect(!next.wish.apart);
+}

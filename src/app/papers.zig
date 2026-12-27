@@ -17,6 +17,7 @@ const style = @import("ui/style.zig");
 const Song = theory.Song;
 const Timeline = Session.Timeline;
 const Clip = Track.Clip;
+const Curves = Track.Curves;
 
 pub const Form = enum { xml, midi };
 const endings = [_][]const u8{ "mid", "midi", "smf", "kar", "musicxml", "xml", "mxl", "lrc" };
@@ -96,6 +97,7 @@ fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, f
                 // The one that is drawn begins with the clip, and this one with its pass.
                 try put(a, &parts[m.lane], p, p.at + m.tick, m.end - m.tick, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = m.velocity });
             };
+            if (form == .midi) try movesOf(a, &parts, &p, base);
             total = 0;
             for (parts) |x| total += x.notes.items.len;
             if (total > Song.most_notes) return error.TooManyNotes;
@@ -103,6 +105,12 @@ fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, f
     }
     var used: usize = 0;
     for (parts) |x| used += @intFromBool(x.notes.items.len > 0);
+    // The passes of one clip come one after the other, but its wheels side by side.
+    for (&parts) |*x| std.mem.sort(Song.Move, x.moves.items, {}, struct {
+        fn before(_: void, m: Song.Move, n: Song.Move) bool {
+            return m.at < n.at;
+        }
+    }.before);
     var room: [Label.room + 8]u8 = undefined;
     const name = s.called(strip, &room);
     for (&parts, 0..) |*x, lane| if (x.notes.items.len > 0) {
@@ -110,6 +118,71 @@ fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, f
         x.drums = lane == Track.drum_lane;
         x.name = if (used == 1) try a.dupe(u8, name) else try std.fmt.allocPrint(a, "{s} - {s}", .{ name, chrono.Pattern.names[lane] });
         try song.parts.append(a, x.*);
+    };
+}
+/// What the wheels of a clip do in one pass, as often as somebody can hear it.
+fn movesOf(a: std.mem.Allocator, parts: *[Track.lanes]Song.Part, p: *const Piece, base: i64) !void {
+    const every = 10;
+    const first = @max(base, p.from);
+    const last = @min(base + p.clip.length(), p.to);
+    if (first >= last) return;
+    var i: usize = 0;
+    while (p.clip.curves.from(i)) |curve| : (i += curve.len) {
+        const w = curve[0].wheel;
+        // The knobs of the rack come after all wheels.
+        if (w.knob) break;
+        const to = &parts[w.lane].moves;
+        const fine: f32 = if (w.number() == Song.Move.bend) 8192 else 127;
+        var said: ?f32 = null;
+        var tick = first;
+        while (tick < last) : (tick += every) {
+            const v = @round(Curves.shareOf(Curves.at(curve, @floatFromInt(tick - base))) * fine) / fine;
+            if (v == said) continue;
+            // A wheel that rests needs no word until it moves.
+            if (said == null and v == 0 and Curves.springs(w.number())) continue;
+            if (to.items.len >= Song.most_moves / Song.most_parts) return;
+            said = v;
+            try to.append(a, .{ .at = @intCast(tick), .number = w.number(), .key = w.key(), .value = v });
+        }
+        // What nobody holds goes back.
+        if (Curves.springs(w.number()) and (said orelse 0) != 0) try to.append(a, .{ .at = @intCast(last), .number = w.number(), .key = w.key(), .value = 0 });
+    }
+}
+/// Draws into a clip what moves in a part from one tick on.
+fn draw(alloc: std.mem.Allocator, c: *Clip, p: *const Song.Part, from: u32) !void {
+    const lane: u2 = if (p.drums) Track.drum_lane else 0;
+    const long: u32 = @intCast(c.length());
+    var pens: [Curves.codes]?Curves.Pen = @splat(null);
+    defer for (&pens) |*x| if (x.*) |*pen| pen.deinit(alloc);
+    var stands: [Curves.codes]?i16 = @splat(null);
+    for (p.moves.items) |x| {
+        if (x.at >= from + long) break;
+        const w = Curves.Wheel.of(lane, x.number, x.key);
+        const value = Curves.valueOf(x.value);
+        const springs = Curves.springs(x.number);
+        const pen = &pens[w.code];
+        if (x.at < from) {
+            stands[w.code] = value;
+            continue;
+        }
+        if (pen.* == null) {
+            const rest: i16 = stands[w.code] orelse if (springs) 0 else value;
+            // A wheel that rests and is told so says nothing.
+            if (springs and rest == 0 and value == 0) continue;
+            pen.* = try .init(alloc, c.id, w, if (springs) 0 else rest, &c.curves);
+            if (rest != 0 or !springs) try pen.*.?.to(alloc, 0, rest, 60);
+        }
+        try pen.*.?.to(alloc, x.at - from, value, 60);
+    }
+    // What stood somewhere before, and does not move here.
+    for (&pens, stands, 0..) |*pen, value, code| if (pen.* == null) if (value) |v| if (v != 0) {
+        const w = Curves.Wheel{ .lane = lane, .code = @intCast(code) };
+        pen.* = try .init(alloc, c.id, w, if (Curves.springs(w.number())) 0 else v, &c.curves);
+        try pen.*.?.to(alloc, 0, v, 60);
+    };
+    for (&pens) |*x| if (x.*) |*pen| {
+        // One that finds no room is left out, and the notes still come.
+        if (!try pen.write(alloc, &c.curves, long, long - 1)) return;
     };
 }
 fn put(a: std.mem.Allocator, to: *Song.Part, p: Piece, start: i64, long: i64, note: theory.write.Note) !void {
@@ -280,7 +353,11 @@ fn bring(ui: *Ui, s: *Session, song: *Song, to: Ui.Target) !void {
         if (song.meter) |m| for (theory.write.meters, 0..) |x, j| {
             if (std.meta.eql(m, x)) try meters.set(tick, @intCast(j));
         };
-        for (song.signatures.items) |p| try meters.set(tick + p.at, p.meter);
+        // One that says nothing new needs no place, and one that this timeline cannot
+        // hold is no reason to leave the notes out.
+        for (song.signatures.items) |p| if (meters.at(tick + p.at).meter != p.meter) {
+            meters.set(tick + p.at, p.meter) catch {};
+        };
     }
     const bar = (song.meter orelse theory.write.Meter{}).bar();
     // A clip has room for so many bars and so many notes.
@@ -335,6 +412,7 @@ fn bring(ui: *Ui, s: *Session, song: *Song, to: Ui.Target) !void {
             for (p.notes.items) |x| if (x.start >= from and x.start < from + chunk) {
                 _ = c.add(.{ .start = x.start - from, .length = @min(x.length, @as(u32, @intCast(c.length())) - (x.start - from)), .lane = if (p.drums) Track.drum_lane else 0, .pitch = x.pitch, .velocity = @max(1, x.velocity), .touch = x.touch, .sign = x.sign, .sung = x.sung });
             };
+            try draw(s.engine.alloc, c, p, from);
             if (s.time.front) {
                 const id = try Timeline.add(s, i, tick + from, slot, null);
                 if (first == null) first = id;
@@ -436,4 +514,50 @@ test "mixed meter MIDI import adopts signatures only on an empty timeline" {
     song.signatures.items[0].meter = 4;
     try bring(t.ui, s, &song, .fresh);
     try std.testing.expectEqual(5, s.time.meters.at(2880).meter);
+}
+test "wheels, pedals and aftertouch go into a MIDI file and come back" {
+    const t = try @import("ui/tests.zig").Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const midi = @import("midi");
+    const c = &s.slot().?.clip;
+    c.sequencer = false;
+    c.count = 0;
+    c.curves = .{};
+    try std.testing.expect(c.add(.{ .start = 0, .length = 1900, .pitch = 60, .velocity = 90, .lane = 0 }));
+    const W = Curves.Wheel;
+    const all = [_]W{ .of(0, midi.bend, null), .of(0, midi.modulation, null), .of(0, midi.pressure, null), .of(0, midi.pressure, 60), .of(0, midi.pedal, null), .of(0, 74, null) };
+    for (all) |w| try std.testing.expect(c.curves.put(w, &.{ .{ .at = 0, .value = 0, .wheel = w }, .{ .at = 960, .value = Curves.full, .wheel = w }, .{ .at = 1440, .value = Curves.full / 4, .wheel = w } }));
+    const was = c.curves;
+    const long = c.length();
+    var song = try collect(std.testing.allocator, s, &t.ui.work, false, .midi);
+    defer song.deinit();
+    const bytes = try theory.midi.write(std.testing.allocator, &song);
+    defer std.testing.allocator.free(bytes);
+    var back = try theory.midi.read(std.testing.allocator, bytes);
+    defer back.deinit();
+    try bring(t.ui, s, &back, .fresh);
+    const d = &s.slot().?.clip;
+    try std.testing.expect(d != c);
+    for (all) |w| {
+        errdefer std.debug.print("{any}\n", .{w});
+        const x = was.of(w);
+        const y = d.curves.of(w);
+        try std.testing.expect(y.len > 0 and y.len < 40);
+        var tick: u32 = 25;
+        while (tick < @min(long, d.length()) - 25) : (tick += 50) {
+            const p = Curves.at(x, @floatFromInt(tick));
+            const q = Curves.at(y, @floatFromInt(tick));
+            // The pedal is up or down, a few ticks sooner or later.
+            if (w.steps()) {
+                if (@abs(@as(i64, tick) - 960) > 30) try std.testing.expectEqual(p >= Curves.full / 2, q >= Curves.full / 2);
+                continue;
+            }
+            try std.testing.expectApproxEqAbs(p, q, 250);
+        }
+    }
+    // A song without them brings none.
+    for (back.parts.items) |*p| p.moves.clearRetainingCapacity();
+    try bring(t.ui, s, &back, .fresh);
+    try std.testing.expectEqual(0, s.slot().?.clip.curves.count);
 }

@@ -508,7 +508,8 @@ pub fn edit(ui: *Ui, s: *Session, action: Timeline.Deed) void {
         const b = Timeline.at(s, ref);
         var e = b.edges;
         const value = if (action == .fade_out) e.down else if (action == .xfade) e.blend else e.up;
-        const limit = if (action == .fade_out) b.long - @max(e.up, e.blend) else b.long - e.down;
+        const most = if (action == .fade_out) b.long - @max(e.up, e.blend) else b.long - e.down;
+        const limit = if (action == .xfade) handle(s, ref, most) else most;
         const n = if (value >= @min(limit, 960)) 0 else @min(limit, if (value == 0) @as(i64, 120) else value * 2);
         if (action == .fade_out) e.down = n else {
             e.blend = if (action == .xfade) n else 0;
@@ -889,7 +890,7 @@ pub fn pulled(ui: *const Ui, s: *const Session, g: *const Grip, b: *const Block)
             const n = std.math.clamp(rounded(distance, if (ui.fine) 1 else @min(stepOf(ui), 120)), 0, limit);
             if (!up) z.edges.down = n else if (b.edges.blend != 0 or ui.twin) {
                 z.edges.up = 0;
-                z.edges.blend = n;
+                z.edges.blend = if (Timeline.find(s, b.id)) |r| @min(n, handle(s, r, limit)) else n;
             } else z.edges.up = n;
             break :blk z;
         },
@@ -897,6 +898,13 @@ pub fn pulled(ui: *const Ui, s: *const Session, g: *const Grip, b: *const Block)
         .last => Timeline.trimmed(b, b.at, stuck(ui, s, @as(f64, @floatFromInt(b.end())) + tick)),
         else => b.*,
     };
+}
+/// How long a crossfade can be: as far as the sound before goes on past the cut.
+/// Where there is nothing at all it stays as it was asked, so that somebody is told.
+fn handle(s: *const Session, r: Timeline.Ref, most: i64) i64 {
+    if (r.index == 0) return most;
+    const n = Timeline.overlap(&s.strips.items[r.strip].line.items[r.index - 1], most);
+    return if (n > 0) n else most;
 }
 /// The mouse lets go.
 pub fn drop(ui: *Ui, s: *Session, g: *const Grip) void {
@@ -1167,6 +1175,12 @@ pub fn loopIt(ui: *Ui, s: *Session) void {
 /// Keys that mean something here. False for all others.
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
     const t = &ui.timeline;
+    // The big clip editor covers it. Nothing is changed there that nobody can see.
+    if (ui.expandedClip()) switch (ch) {
+        '\r', 3, ',', '.', 'b', 'B', 0xf729, 0xf72b => {},
+        0xf700...0xf703 => if (!mods.option) return false,
+        else => return false,
+    };
     switch (ch) {
         '\r', 3 => play(ui, s),
         '1'...'8' => edit(ui, s, tools[ch - '1']),

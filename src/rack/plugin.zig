@@ -306,8 +306,11 @@ worker_second: ?f64 = null,
 /// What it is, even if it is missing.
 entry: ?Entry = null,
 parameters: []Parameter = &.{},
-/// The state of a plug-in that is missing, as it was saved.
+/// The state of a plug-in that is missing, as it was saved. Of one that is here, the
+/// last state that is known, for the day when it does not give another.
 kept: []u8 = &.{},
+/// It did not give its state when the song was last saved.
+silent: bool = false,
 rejected: bool = false,
 // State changes own the plug-in between render calls. Only the main thread waits.
 changing: Atomic(bool) = .init(false),
@@ -963,6 +966,26 @@ pub fn save(p: *const Plugin, alloc: std.mem.Allocator) ![]u8 {
         inline else => |x| x.save(alloc),
     };
 }
+/// The state for the file of a song. One plug-in that does not give its own must not
+/// keep the rest of the song from being saved, so the last one that is known goes
+/// into the file instead.
+pub fn saveForSong(p: *Plugin, alloc: std.mem.Allocator) ![]u8 {
+    const state = p.save(alloc) catch |e| {
+        if (e == error.OutOfMemory) return e;
+        p.silent = true;
+        return alloc.dupe(u8, p.kept);
+    };
+    p.silent = false;
+    if (p.core != null) p.keep(state);
+    return state;
+}
+/// If there is no room for it, the one before it stays.
+fn keep(p: *Plugin, state: []const u8) void {
+    if (state.len == 0 or std.mem.eql(u8, p.kept, state)) return;
+    const own = p.alloc.dupe(u8, state) catch return;
+    p.alloc.free(p.kept);
+    p.kept = own;
+}
 /// Main thread, before the module is in any plan. The entry may come from
 /// anywhere. A plug-in that is missing leaves a module that holds its place.
 pub fn restore(p: *Plugin, m: *Module, e: *const Entry, f: *const Face, state: []const u8) !void {
@@ -987,6 +1010,7 @@ pub fn restore(p: *Plugin, m: *Module, e: *const Entry, f: *const Face, state: [
                 p.* = .{ .alloc = alloc, .rejected = true };
                 return p.placeholder(e, f, state);
             };
+            p.keep(state);
             p.setFace(m, f);
             return;
         } else |problem| if (problem == error.OutOfMemory) return problem;
@@ -1045,6 +1069,7 @@ pub fn take(p: *Plugin, m: *Module, f: *const Face, state: []const u8) !void {
     p.beginChange();
     defer p.endChange();
     try p.replaceState(state);
+    p.keep(state);
     p.setFace(m, f);
 }
 fn setFace(p: *Plugin, m: *Module, f: *const Face) void {
@@ -1579,8 +1604,9 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
         p.pedals[t.number] = t.value;
     };
     for (p.keys.slice()) |n| {
-        // A wheel that moves with a key moves first.
-        while (turns.len > 0 and (turns[0].frame < n.frame or (turns[0].frame == n.frame and turns[0].member.id == 0))) : (turns = turns[1..]) {
+        // A wheel that moves with a key moves first. How hard one key is held makes sense
+        // only once it is down.
+        while (turns.len > 0 and (turns[0].frame < n.frame or (turns[0].frame == n.frame and turns[0].member.id == 0 and turns[0].pitch == null))) : (turns = turns[1..]) {
             last = @max(last, @min(turns[0].frame, frames - 1));
             p.core.?.bend(&turns[0], last);
         }

@@ -1648,3 +1648,139 @@ test "timeline edit crossfades an adjacent pair and keeps a single fade after mo
     try std.testing.expectError(error.NoHandle, Timeline.setEdges(s, id, .{ .blend = 120 }));
     try whole(s);
 }
+
+/// Three blocks beside each other on the audio track, the last one blended with the
+/// one in the middle. Gives their numbers.
+fn blended(t: Test) ![3]u32 {
+    const s = t.s;
+    const slot = s.at(.{ .strip = 2, .scene = 0 }).?;
+    const a = block(t, 2, 0).id;
+    try Timeline.trim(s, a, 2 * bar, 3 * bar);
+    const b = try Timeline.add(s, 2, 3 * bar, slot, bar);
+    const c = try Timeline.add(s, 2, 4 * bar, slot, bar);
+    try Timeline.setEdges(s, c, .{ .blend = 240 });
+    return .{ a, b, c };
+}
+test "the crossfade button comes back to nothing when there is little sound left" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const cut = 4 * bar - 300;
+    try Timeline.trim(s, block(t, 2, 0).id, 2 * bar, cut);
+    const id = try Timeline.add(s, 2, cut, s.at(.{ .strip = 2, .scene = 0 }).?, bar);
+    View.lookAt(t.ui, s, id);
+    for ([_]i64{ 120, 240, 300, 0, 120 }) |n| {
+        try operation(t, .xfade);
+        try equal(n, block(t, 2, 1).edges.blend);
+    }
+    // The mouse stops at the same place.
+    t.ui.draw(s);
+    const h = try t.spot(.{ .timeline = .{ .fade_in = id } });
+    t.drag(h, .{ h[0] + 200, h[1] });
+    try equal(300, block(t, 2, 1).edges.blend);
+}
+test "a crossfaded block that is trimmed keeps its fade" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const ids = try blended(t);
+    try Timeline.trim(s, ids[2], 4 * bar + 240, 5 * bar);
+    try equal(240, block(t, 2, 2).edges.up);
+    try equal(0, block(t, 2, 2).edges.blend);
+}
+test "a crossfade does not catch on to another neighbour" {
+    // The one before goes, and the gap closes.
+    {
+        const t = try init();
+        defer t.deinit();
+        _ = try blended(t);
+        t.ui.timeline.range = .{ .from = 3 * bar, .to = 4 * bar, .first = 2, .last = 2 };
+        try operation(t, .ripple);
+        try operation(t, .accept);
+        try equal(0, block(t, 2, 1).edges.blend);
+        try equal(240, block(t, 2, 1).edges.up);
+    }
+    // It goes to another one by itself.
+    {
+        const t = try init();
+        defer t.deinit();
+        const s = t.s;
+        _ = try blended(t);
+        _ = try Timeline.add(s, 2, 7 * bar, s.at(.{ .strip = 2, .scene = 0 }).?, bar);
+        _ = try Timeline.move(s, .{ .first = 2, .last = 2, .from = 4 * bar, .to = 5 * bar }, 4 * bar, 0, false);
+        try equal(0, block(t, 2, 3).edges.blend);
+        try equal(240, block(t, 2, 3).edges.up);
+    }
+    // Something else takes the place of the one before.
+    {
+        const t = try init();
+        defer t.deinit();
+        const s = t.s;
+        _ = try blended(t);
+        _ = try Timeline.add(s, 2, 3 * bar, s.at(.{ .strip = 2, .scene = 0 }).?, bar);
+        try equal(0, block(t, 2, 2).edges.blend);
+        try equal(240, block(t, 2, 2).edges.up);
+    }
+}
+test "a crossfade stays when both blocks move, or the one before begins elsewhere" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const ids = try blended(t);
+    try Timeline.trim(s, ids[1], 3 * bar + 960, 4 * bar);
+    try equal(240, block(t, 2, 2).edges.blend);
+    _ = try Timeline.move(s, .{ .first = 2, .last = 2, .from = 3 * bar, .to = 5 * bar }, 4 * bar, 0, false);
+    try equal(240, block(t, 2, 2).edges.blend);
+    _ = try Timeline.split(s, .{ .first = 2, .last = 2, .from = 7 * bar + 1920, .to = 7 * bar + 1920 });
+    try equal(240, block(t, 2, 3).edges.blend);
+}
+test "the big clip editor takes no timeline edits that nobody sees" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    try Timeline.show(s, block(t, 0, 0).id);
+    ui.timeline.range = .{ .from = 0, .to = bar, .first = 0, .last = 0 };
+    try t.click(.{ .workspace = .clip });
+    ui.draw(s);
+    for ([_]u16{ '1', '4', 'p', 'k', 'y', 'l', 0xf703, 0xf701 }) |ch| {
+        _ = ui.key(s, ch, .{});
+        ui.draw(s);
+    }
+    try expect(ui.timeline.pending == null and !s.time.loop.on);
+    try equal(0, s.time.marks.items.len);
+    try equal(0, s.time.tempos.items.len);
+    try equal(0, s.time.meters.items().len);
+    try lies(s, 0, &.{ .{ 0, 2 * bar, 0 }, .{ 3 * bar, 2 * bar, 0 } });
+}
+test "a capital A begins a chord in the chords" {
+    const t = try init();
+    defer t.deinit();
+    try t.click(.{ .tab = .chords });
+    _ = t.ui.key(t.s, 'A', .{ .shift = true, .text = "A" });
+    try expect(!t.s.time.write_song and t.ui.typing != .none);
+}
+test "another project closes the warp editor" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    try Timeline.show(s, block(t, 2, 0).id);
+    ui.tab = .clip;
+    ui.low = true;
+    ui.draw(s);
+    Ui.WarpEdit.press(ui, s, .open, 0);
+    try expect(ui.warp_edit != null);
+    try s.become(try Session.create(alloc, 48000));
+    ui.reset(s);
+    try expect(ui.warp_edit == null);
+}
+test "bars of another length raise the number of the project" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    try s.time.meters.set(0, 5);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    try expect(std.mem.find(u8, text, "\"symbiosis\": 12") != null or std.mem.find(u8, text, "\"symbiosis\":12") != null);
+}

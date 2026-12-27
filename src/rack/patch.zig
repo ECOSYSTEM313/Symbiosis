@@ -131,6 +131,17 @@ pub fn connect(p: *Patch, from: *const Module, output: u8, to: *const Module, in
     if (b[input].type == .notes and notes == Module.Inputs.max_notes) return error.TooManyCables;
     try p.cables.append(p.alloc, cable);
 }
+/// After the ends of cables were moved, two of them may have become the same. One stays.
+pub fn untwin(p: *Patch) void {
+    var i: usize = 0;
+    next: while (i < p.cables.items.len) {
+        for (p.cables.items[0..i]) |c| if (std.meta.eql(c, p.cables.items[i])) {
+            _ = p.cables.orderedRemove(i);
+            continue :next;
+        };
+        i += 1;
+    }
+}
 pub fn disconnect(p: *Patch, cable: Cable) void {
     for (p.cables.items, 0..) |c, i| if (std.meta.eql(c, cable)) {
         _ = p.cables.orderedRemove(i);

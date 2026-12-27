@@ -331,7 +331,7 @@ fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
         while (states.items.len < k) try states.append(a, "");
         try states.append(a, try a.dupe(u8, state));
     };
-    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try trimmed(a, &f.knobs, Plugin.plain), .taps = try trimmed(a, &f.taps, 0), .ins = try namesOf(a, &f.jacks, false), .outs = try namesOf(a, &f.jacks, true), .state = try p.save(a), .shots = shots.items, .shot_states = states.items };
+    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try trimmed(a, &f.knobs, Plugin.plain), .taps = try trimmed(a, &f.taps, 0), .ins = try namesOf(a, &f.jacks, false), .outs = try namesOf(a, &f.jacks, true), .state = try p.saveForSong(a), .shots = shots.items, .shot_states = states.items };
 }
 /// Without the empty places at the end, but at least so many.
 fn trimmed(a: std.mem.Allocator, all: []const ?u32, least: usize) ![]const ?u32 {
@@ -461,6 +461,8 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
     try takeSample(alloc, m, e.sample);
     // All keys of a sampler had one pitch and one voice before it had these.
     if (kind == .wolf16) for ([_][]const u8{ "PITCH", "VOICES" }) |name| std.debug.assert(m.setNamed(name, 1));
+    // It did not feel how hard a key is held.
+    if (kind == .sh101) std.debug.assert(m.setNamed("PRESS", 0));
     for (e.settings) |x| _ = m.setNamed(x.name, x.value);
     m.off.store(e.off and m.switches(), .monotonic);
     for (e.pads) |x| {
@@ -916,6 +918,11 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
     return .{ .from = from, .to = to, .low = std.math.clamp(x.low, 0, 1), .high = std.math.clamp(x.high, 0, 1), .way = std.meta.stringToEnum(Remote.Way, x.way) orelse return null };
 }
 
+/// A plug-in that did not give its state when the song was last written.
+pub fn silent(s: *const Session) ?*const Module {
+    for (s.patch.modules.items) |m| if (m.kind == .plugin and m.state.plugin.silent) return m;
+    return null;
+}
 /// The caller frees the text.
 pub fn write(alloc: std.mem.Allocator, s: *const Session) ![]u8 {
     return compose(alloc, s, .whole, Timeline.place(s));
@@ -1123,7 +1130,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
         const m = s.patch.find(v.id) orelse continue;
         try mixes.append(a, .{ .slot = @intCast(slot), .module = m.id, .setting = m.about.params[v.index].name, .value = v.value });
     };
-    var extended = mixes.items.len > 0;
+    var extended = mixes.items.len > 0 or s.time.meters.items().len > 0;
     var walk = Session.Walk{ .s = s };
     while (walk.next()) |clip| {
         if (extended) break;
@@ -1604,7 +1611,12 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     for (f.cables) |c| {
         const from = ids.get(c[0]) orelse return error.NotAProject;
         const to = ids.get(c[2]) orelse return error.NotAProject;
-        s.patch.connect(from, std.math.cast(u8, c[1]) orelse return error.NotAProject, to, std.math.cast(u8, c[3]) orelse return error.NotAProject) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+        s.patch.connect(from, std.math.cast(u8, c[1]) orelse return error.NotAProject, to, std.math.cast(u8, c[3]) orelse return error.NotAProject) catch |e| switch (e) {
+            error.OutOfMemory => return e,
+            // Earlier versions could write a cable twice.
+            error.AlreadyConnected => {},
+            else => return error.NotAProject,
+        };
     }
     try takeReins(s, &ids, f.macros);
     s.out = ids.get(f.output) orelse return error.NotAProject;
@@ -1680,6 +1692,8 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         if (t.line) |*l| try takeLine(s, i, l, &ids, &shelf, &source, &left);
         const launched = if (t.launched) |l| l < Session.scenes and s.at(.{ .strip = i, .scene = l }) != null else false;
         if (launched) s.launch(.{ .strip = i, .scene = t.launched.? }) else if (t.away) s.stop(i) else s.back(i);
+        // It stays with the grid even where the timeline has nothing yet.
+        if (t.away) s.strips.items[i].away = true;
     }
     s.lyrics.set(alloc, f.lyrics) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     if (f.harmony) |*h| {
@@ -1761,7 +1775,7 @@ pub fn replace(io: std.Io, alloc: std.mem.Allocator, path: []const u8, text: []c
 }
 pub fn explain(e: anyerror) [:0]const u8 {
     return switch (e) {
-        error.PluginState => "A plug-in could not save its state. The project was not written.",
+        error.PluginState => "A plug-in could not give or take its state.",
         error.NotAProject => "This file is damaged or is not a Symbiosis project.",
         error.NewerVersion => "This project was made with a newer version of Symbiosis.",
         error.NotASound => "This file has no sound that Symbiosis can read.",

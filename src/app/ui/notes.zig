@@ -101,6 +101,16 @@ fn clipOf(s: *const Session) ?*Track.Clip {
 fn on(s: *const Session, m: Note) bool {
     return m.marked and m.lane == s.lane();
 }
+/// The key of the marked notes, if they all lie on the same one.
+pub fn keyOf(s: *const Session) ?u7 {
+    const c = clipOf(s) orelse return null;
+    var key: ?u7 = null;
+    for (c.notes()) |n| if (on(s, n)) {
+        if (key != null and key != n.pitch) return null;
+        key = n.pitch;
+    };
+    return key;
+}
 /// Whether there is anything that the keys would change.
 pub fn any(s: *const Session) bool {
     const c = clipOf(s) orelse return false;
@@ -732,11 +742,22 @@ fn assign(c: *const Track.Clip, n: *const Note, zone: Mpe.Zone) ?Mpe.Member {
             break;
         }
     }
+    // The one that has been quiet for the longest time. Notes in a row on one channel
+    // would end each other while the pedal holds them.
+    var best: ?u4 = null;
+    var quiet: u64 = 0;
     for (0..zone.members) |i| {
         const ch = zone.channel(@intCast(i));
-        if (used >> ch & 1 == 0) return .{ .id = id, .channel = ch, .range = zone.range };
+        if (used >> ch & 1 != 0) continue;
+        var until: u64 = 0;
+        for (c.notes()) |*m| if (m.expression.member.id != 0 and m.expression.member.channel == ch and m.start < n.start) {
+            until = @max(until, @as(u64, m.start) + m.length);
+        };
+        if (best != null and until >= quiet) continue;
+        best = ch;
+        quiet = until;
     }
-    return null;
+    return .{ .id = id, .channel = best orelse return null, .range = zone.range };
 }
 pub fn drawGesture(ui: *Ui, s: *Session, index: usize, x: i32, y: i32, twice: bool) void {
     const c = clipOf(s) orelse return;

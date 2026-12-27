@@ -896,3 +896,86 @@ test "the keys leave the drums when nothing plays those any more" {
     try s.removeModule(drums.id);
     try expect(s.strip().keys != Track.drum_lane);
 }
+/// A track that holds one note, whose key is pressed or not.
+fn leaned(item: Session.Item, key: ?u7, value: i16, out: []Pair) !void {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    _ = try s.load(0, item, null);
+    const c = &s.slot().?.clip;
+    c.sequencer = false;
+    c.count = 0;
+    c.curves = .{};
+    try expect(c.add(.{ .start = 0, .length = 1900, .pitch = 60, .velocity = 90, .lane = 0 }));
+    try expect(c.curves.put(.of(0, @import("midi").pressure, key), &.{ .{ .at = 0, .value = 0, .wheel = undefined }, .{ .at = 240, .value = value, .wheel = undefined } }));
+    s.commit();
+    s.toggle();
+    var i: usize = 0;
+    while (i < out.len) : (i += 480) s.engine.render(out[i..][0..480]);
+}
+test "a voice around an oscillator opens its filter when a key is held down harder" {
+    const a = try alloc.alloc(Pair, 14400);
+    defer alloc.free(a);
+    const b = try alloc.alloc(Pair, 14400);
+    defer alloc.free(b);
+    for ([_]Module.Kind{ .analog, .juno_dco, .cem3394 }) |x| {
+        try leaned(.{ .voice = x }, 60, 0, a);
+        try leaned(.{ .voice = x }, 60, Track.Curves.full, b);
+        var sum: f32 = 0;
+        var other: f32 = 0;
+        for (a, b) |p, q| {
+            sum += @reduce(.Add, p * p);
+            other += @reduce(.Add, (p - q) * (p - q));
+        }
+        try expect(other > 0.02 * sum);
+    }
+}
+test "aftertouch is heard in every ready sound but the pianos, from one key as from all" {
+    const a = try alloc.alloc(Pair, 14400);
+    defer alloc.free(a);
+    const b = try alloc.alloc(Pair, 14400);
+    defer alloc.free(b);
+    for (std.enums.values(voice.Ready)) |x| {
+        errdefer std.debug.print("{t}\n", .{x});
+        try leaned(.{ .ready = x }, 60, 0, a);
+        // They all take it from the same voices, so all keys at once are tried with two.
+        for ([_]?u7{ 60, null }) |key| {
+            if (key == null and x != .delphi and x != .loon) continue;
+            try leaned(.{ .ready = x }, key, Track.Curves.full, b);
+            var sum: f32 = 0;
+            var other: f32 = 0;
+            for (a, b) |p, q| {
+                sum += @reduce(.Add, p * p);
+                other += @reduce(.Add, (p - q) * (p - q));
+            }
+            try expect(sum > 0.0001);
+            if (x == .bluebell or x == .ivory_gull) try equal(0, other) else try expect(other > 0.02 * sum);
+        }
+    }
+}
+/// No two cables are the same.
+fn single(s: *const Session) !void {
+    const all = s.patch.cables.items;
+    for (all, 0..) |c, i| for (all[0..i]) |d| try expect(!std.meta.eql(c, d));
+}
+test "an instrument that hears two outputs of its track gets one cable from its zones, and the song opens" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const synth = try s.load(0, .{ .kind = .grain }, null);
+    try s.connect(.{ .from = s.strips.items[0].module.id, .output = 2, .to = synth.id, .input = 0 });
+    _ = try @import("chain.zig").divide(s, 0);
+    try single(s);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const again = try Project.read(alloc, 48000, text);
+    defer again.destroy();
+    try same(s.patch.cables.items, again.patch.cables.items);
+    // A file from before, which says one of them twice, opens as well.
+    const mark = "\"cables\":[";
+    const at = std.mem.find(u8, text, mark).? + mark.len;
+    const end = std.mem.findScalarPos(u8, text, at, ']').? + 1;
+    const double = try std.mem.concat(alloc, u8, &.{ text[0..end], ",", text[at..end], text[end..] });
+    defer alloc.free(double);
+    const old = try Project.read(alloc, 48000, double);
+    defer old.destroy();
+    try same(s.patch.cables.items, old.patch.cables.items);
+}

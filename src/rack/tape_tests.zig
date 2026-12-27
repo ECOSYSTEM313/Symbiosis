@@ -514,3 +514,48 @@ test "timeline edit renders equal power on both sides of the cut and seeks into 
         }
     }
 }
+
+/// The largest step from one frame to the next.
+fn largestStep(x: []const Pair) f32 {
+    var most: f32 = 0;
+    for (x[1..], x[0 .. x.len - 1]) |b, a| most = @max(most, @max(@abs(b[0] - a[0]), @abs(b[1] - a[1])));
+    return most;
+}
+/// Two steady sounds, one on each side, with a crossfade from tick 240 to 480. Playback
+/// stops or begins again at a tick.
+fn stepAt(how: enum { stop, loop }, at: i64) !f32 {
+    const S = @import("score.zig").Score(Tape.Clip);
+    const drop = struct {
+        fn f(_: *anyopaque) void {}
+    }.f;
+    const left = try noise(48000);
+    defer left.release();
+    const right = try noise(48000);
+    defer right.release();
+    @memset(left.frames, Pair{ 0.25, 0 });
+    @memset(right.frames, Pair{ 0, 0.25 });
+    var a = Tape.Clip{ .id = 1, .comp = .one(.{ .sound = left, .tempo = 12000 }) };
+    var b = Tape.Clip{ .id = 2, .comp = .one(.{ .sound = right, .tempo = 12000 }) };
+    var r: Rig = undefined;
+    try r.init(120);
+    defer r.deinit();
+    r.tape.score.relay.give(try S.create(alloc, &.{
+        .{ .at = 0, .end = 240, .origin = 0, .id = 1, .clip = &a, .owner = &a, .fade_in = 120 },
+        .{ .at = 240, .end = 1440, .origin = 240, .id = 2, .clip = &b, .owner = &b, .blend = 240 },
+    }, drop));
+    r.tape.give(&Tape.along);
+    if (how == .loop) r.engine.loop.store(@bitCast(Engine.Loop{ .from = 0, .to = @intCast(at) }), .release);
+    const n: usize = @intCast(at * 25);
+    const out = try alloc.alloc(Pair, n + 4000);
+    defer alloc.free(out);
+    r.render(out[0..n], 100);
+    if (how == .stop) r.engine.playing.store(false, .release);
+    var i: usize = n;
+    while (i < out.len) : (i += 100) r.engine.render(out[i..@min(out.len, i + 100)]);
+    return largestStep(out);
+}
+test "playback that stops or jumps inside a crossfade does not click" {
+    inline for (.{ .stop, .loop }) |how| for ([_]i64{ 260, 360, 460, 600 }) |at| {
+        try expect(try stepAt(how, at) < 0.02);
+    };
+}

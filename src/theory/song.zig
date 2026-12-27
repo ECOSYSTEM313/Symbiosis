@@ -10,17 +10,32 @@ pub const Part = struct {
     name: []const u8 = "",
     drums: bool = false,
     notes: std.ArrayList(engraver.Note) = .empty,
+    /// In the order of time.
+    moves: std.ArrayList(Move) = .empty,
     pub fn end(p: *const Part) u32 {
         var x: u32 = 0;
         for (p.notes.items) |n| x = @max(x, n.start + n.length);
         return x;
     }
 };
+/// A wheel, a pedal or a key that is pressed further. Up to 127 the numbers are those of
+/// MIDI's controllers.
+pub const Move = struct {
+    at: u32,
+    number: u8,
+    /// Only this key.
+    key: ?u7 = null,
+    /// From 0 to 1, and for the bend from -1 to 1.
+    value: f32,
+    pub const pressure = 128;
+    pub const bend = 129;
+};
 pub const Signature = struct { at: u32, meter: u3 };
 pub const Speed = struct { at: u32, bpm: f64 };
 /// Files come from anywhere, so all of this has a limit.
 pub const most_parts = 64;
 pub const most_notes = 200_000;
+pub const most_moves = 1_000_000;
 pub const latest = 1 << 26;
 arena: std.heap.ArenaAllocator,
 title: []const u8 = "",

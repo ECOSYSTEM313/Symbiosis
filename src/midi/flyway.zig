@@ -79,6 +79,8 @@ pub fn tick(d: *Flyway, f: *Flow, v: anytype, clock: *const Clock) void {
         fit(&new, v, h, chord, @intCast(pitch));
         const old = s.*;
         s.* = new;
+        // The new notes belong to the key that is held, and with them its pressure.
+        f.source = @intCast(pitch);
         for (old.pitch[0..old.count]) |p| if (change == .again or std.mem.findScalar(u7, new.pitch[0..new.count], p) == null) f.lift(.{ .lane = @intCast(i), .pitch = p });
         for (new.pitch[0..new.count]) |p| if (change == .again or std.mem.findScalar(u7, old.pitch[0..old.count], p) == null) f.press(.{ .lane = @intCast(i), .pitch = p }, s.velocity);
     };

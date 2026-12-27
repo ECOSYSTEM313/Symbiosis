@@ -65,6 +65,42 @@ fn isThere(io: std.Io, path: []const u8) bool {
     Dir.cwd().access(io, path, .{}) catch return false;
     return true;
 }
+/// What a song needs and this computer does not have, in one line to read right after
+/// it was opened. Null if everything is there.
+pub fn absent(alloc: std.mem.Allocator, s: *const Session, buf: []u8) !?[]const u8 {
+    var paths: std.StringHashMapUnmanaged(void) = .empty;
+    defer paths.deinit(alloc);
+    for (s.strips.items) |x| if (x.module.state == .tape) {
+        if (x.module.state.tape.sourceOf()) |y| if (y.frames.len == 0) try paths.put(alloc, y.path, {});
+    };
+    var all = Session.Walk{ .s = s };
+    while (all.next()) |c| {
+        if (c.body != .sound) continue;
+        const comp = &c.body.sound.comp;
+        for (comp.takes[0..comp.count]) |*t| if (t.sound) |y| if (y.frames.len == 0) try paths.put(alloc, y.path, {});
+    }
+    var plugins: usize = 0;
+    var name: []const u8 = "";
+    for (s.patch.modules.items) |m| if (m.kind == .plugin and m.state.plugin.core == null) {
+        plugins += 1;
+        name = m.title();
+    };
+    const sounds = paths.count();
+    if (sounds + plugins == 0) return null;
+    var one: [160]u8 = undefined;
+    var two: [160]u8 = undefined;
+    var it = paths.keyIterator();
+    const files = if (sounds == 0) "" else if (sounds == 1) try std.fmt.bufPrint(&one, "the sound {s}", .{shortened(std.fs.path.basename(it.next().?.*))}) else try std.fmt.bufPrint(&one, "{d} sounds", .{sounds});
+    const others = if (plugins == 0) "" else if (plugins == 1) try std.fmt.bufPrint(&two, "the plug-in {s}", .{shortened(name)}) else try std.fmt.bufPrint(&two, "{d} plug-ins", .{plugins});
+    return try std.fmt.bufPrint(buf, "Missing here: {s}{s}{s}. {s} in the song, and nothing is lost.", .{ files, if (sounds > 0 and plugins > 0) " and " else "", others, if (sounds + plugins == 1) "Its place stays" else "Their places stay" });
+}
+/// Not in the middle of a letter.
+fn shortened(x: []const u8) []const u8 {
+    if (x.len <= 100) return x;
+    var n: usize = 100;
+    while (n > 0 and x[n] & 0xc0 == 0x80) n -= 1;
+    return x[0..n];
+}
 /// A project finds these again wherever it goes: right beside it, or one folder
 /// further down.
 fn near(home: []const u8, path: []const u8) bool {

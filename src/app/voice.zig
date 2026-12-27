@@ -201,6 +201,7 @@ fn around(comptime osc: Module.Kind) Patch {
         lay.wire(&cables, parts, 0, "Gate", source, "Gate");
         lay.wire(&cables, parts, 0, "Gate", source, "Start");
         lay.wire(&cables, parts, 0, "Mod", source, "Breath");
+        lay.wire(&cables, parts, 0, "Press", source, "Breath");
         if (lfo) |x| lay.wire(&cables, parts, x, "Out", source, "PWM");
         for ([_]u8{ envelope, second }, 0..) |e, i| if (i == 0 or e != envelope) {
             lay.wire(&cables, parts, 0, "Gate", e, "Gate");
@@ -216,11 +217,13 @@ fn around(comptime osc: Module.Kind) Patch {
             opens = f;
         }
         lay.wire(&cables, parts, envelope, "Env", opens, "Cutoff");
-        // The wheel of a keyboard opens it.
+        // The wheel of a keyboard opens it, and so does a key that is held down harder.
         lay.wire(&cables, parts, 0, "Mod", opens, "Cutoff");
+        lay.wire(&cables, parts, 0, "Press", opens, "Cutoff");
         // A low-pass gate is opened by the same, and struck as well.
         lay.wire(&cables, parts, envelope, "Env", opens, "CV");
         lay.wire(&cables, parts, 0, "Mod", opens, "CV");
+        lay.wire(&cables, parts, 0, "Press", opens, "CV");
         lay.wire(&cables, parts, 0, "Gate", opens, "Strike");
         lay.wire(&cables, parts, 0, "Velo", opens, "Velo");
         if (r.amp) |x| {
@@ -668,6 +671,7 @@ const ready = blk: {
             .{ .voices, "Gate", .chance, "Clock" },
             .{ .chance, "Stepped", .bird, "Fold" },
             .{ .voices, "Mod", .bird, "Fold" },
+            .{ .voices, "Press", .bird, "Fold" },
             .{ .voices, "Gate", .fall, "Trig" },
             .{ .wander, "Out", .fall, "Time" },
             .{ .bird, "Out", .gate, "In" },
@@ -731,7 +735,7 @@ const ready = blk: {
         // Two players on one part, a violin and a cello of the same pitch, a few
         // cents apart. A slow wave moves both hands.
         .nightjar = .{ .name = "Nightjar", .what = "Bowed strings", .words = "violin viola cello orchestra ensemble section arco physical modeling", .patch = build(.{
-            .voices = Part{ .kind = .voices },
+            .voices = Part{ .kind = .voices, .set = &.{.{ "VIBRATO", 14 }} },
             .hand = Part{ .kind = .lfo, .set = &.{.{ "RATE HZ", 540 }} },
             .little = Part{ .kind = .estuary, .set = &.{ .{ "AMT 1", 35 }, .{ "AMT 2", -28 } } },
             .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 70 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 900 } } },
@@ -751,7 +755,9 @@ const ready = blk: {
             .{ .little, "1", .first, "FM" },
             .{ .little, "2", .second, "FM" },
             .{ .voices, "Mod", .first, "Hard" },
+            .{ .voices, "Press", .first, "Hard" },
             .{ .voices, "Mod", .second, "Hard" },
+            .{ .voices, "Press", .second, "Hard" },
             .{ .first, "Out", .both, "A" },
             .{ .second, "Out", .both, "B" },
             .{ .both, "Out", .amp, "In" },
@@ -760,7 +766,7 @@ const ready = blk: {
         }) },
         // A clarinet with a little of a flute beside it. The wheel blows harder.
         .loon = .{ .name = "Loon", .what = "Woodwind", .words = "clarinet flute oboe reed pipe breath physical modeling", .patch = build(.{
-            .voices = Part{ .kind = .voices },
+            .voices = Part{ .kind = .voices, .set = &.{.{ "VIBRATO", 18 }} },
             .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 700 } } },
             .reed = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "BREATH", 45 }, .{ "MOUTH", 45 }, .{ "AIR", 25 }, .{ "BELL", 52 }, .{ "ATTACK", 40 }, .{ "RELEASE", 90 }, .{ "SWAY", 20 }, .{ "VELO", 75 } } },
             .air = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "BLOWN", 2 }, .{ "BREATH", 40 }, .{ "MOUTH", 60 }, .{ "AIR", 60 }, .{ "BELL", 45 }, .{ "ATTACK", 55 }, .{ "RELEASE", 110 }, .{ "SWAY", 30 }, .{ "VELO", 60 } } },
@@ -774,7 +780,9 @@ const ready = blk: {
             .{ .voices, "Gate", .air, "Gate" },
             .{ .voices, "Velo", .air, "Velo" },
             .{ .voices, "Mod", .reed, "Breath" },
+            .{ .voices, "Press", .reed, "Breath" },
             .{ .voices, "Mod", .air, "Breath" },
+            .{ .voices, "Press", .air, "Breath" },
             .{ .reed, "Out", .both, "A" },
             .{ .air, "Out", .both, "B" },
             .{ .both, "Out", .amp, "In" },
@@ -783,7 +791,7 @@ const ready = blk: {
         }) },
         // Two horns a few cents apart. Hard keys and the wheel make them blare.
         .trumpeter = .{ .name = "Trumpeter", .what = "Brass", .words = "trumpet trombone horn tuba section fanfare physical modeling", .patch = build(.{
-            .voices = Part{ .kind = .voices },
+            .voices = Part{ .kind = .voices, .set = &.{.{ "VIBRATO", 12 }} },
             .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 700 } } },
             .first = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "BLOWN", 1 }, .{ "BREATH", 50 }, .{ "MOUTH", 45 }, .{ "AIR", 12 }, .{ "BELL", 72 }, .{ "BLARE", 60 }, .{ "ATTACK", 35 }, .{ "RELEASE", 90 }, .{ "SWAY", 12 }, .{ "VELO", 90 } } },
             .second = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "FINE", 7 }, .{ "BLOWN", 1 }, .{ "BREATH", 45 }, .{ "MOUTH", 60 }, .{ "AIR", 12 }, .{ "BELL", 60 }, .{ "BLARE", 50 }, .{ "ATTACK", 55 }, .{ "RELEASE", 110 }, .{ "SWAY", 18 }, .{ "VELO", 85 } } },
@@ -797,7 +805,9 @@ const ready = blk: {
             .{ .voices, "Gate", .second, "Gate" },
             .{ .voices, "Velo", .second, "Velo" },
             .{ .voices, "Mod", .first, "Breath" },
+            .{ .voices, "Press", .first, "Breath" },
             .{ .voices, "Mod", .second, "Breath" },
+            .{ .voices, "Press", .second, "Breath" },
             .{ .first, "Out", .both, "A" },
             .{ .second, "Out", .both, "B" },
             .{ .both, "Out", .amp, "In" },
@@ -820,6 +830,7 @@ const ready = blk: {
             .{ .voices, "Gate", .slope, "Trig" },
             .{ .slope, "Out", .bird, "Fold" },
             .{ .voices, "Mod", .bird, "Fold" },
+            .{ .voices, "Press", .bird, "Fold" },
             .{ .voices, "Pitch", .ladder, "Pitch" },
             .{ .voices, "Gate", .sweep, "Gate" },
             .{ .voices, "Velo", .sweep, "Velo" },
@@ -854,6 +865,7 @@ const ready = blk: {
                 .{ .chaos, "Z", .flock, "Timbre" },
                 .{ .chaos, "Y", .wings, "Cutoff" },
                 .{ .voices, "Mod", .wings, "Cutoff" },
+                .{ .voices, "Press", .wings, "Cutoff" },
                 .{ .voices, "Pitch", .wings, "Pitch" },
                 .{ .voices, "Gate", .swell, "Gate" },
                 // Straight into the filter: a mixer would add up all voices, and those that
@@ -885,6 +897,7 @@ const ready = blk: {
             .{ .hive, "Gate", .strike, "Gate" },
             .{ .strike, "Env", .wings, "Cutoff" },
             .{ .voices, "Mod", .wings, "Cutoff" },
+            .{ .voices, "Press", .wings, "Cutoff" },
             .{ .legs, "Out", .wings, "In" },
             .{ .wings, "Out", .step, "In" },
             .{ .strike, "Env", .step, "CV" },
@@ -917,6 +930,7 @@ const ready = blk: {
             .{ .croak, "Level", .step, "Velo" },
             .{ .legs, "A", .mouth, "Cutoff" },
             .{ .voices, "Mod", .mouth, "Cutoff" },
+            .{ .voices, "Press", .mouth, "Cutoff" },
             .{ .legs, "B", .throat, "Fold" },
             .{ .throat, "Out", .mouth, "In" },
             .{ .mouth, "Out", .step, "In" },

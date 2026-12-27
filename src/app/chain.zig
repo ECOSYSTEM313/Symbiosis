@@ -371,6 +371,8 @@ pub fn divide(s: *Session, i: usize) !*Module {
             c.input = 0;
         }
     }
+    // An instrument may have heard two outputs of the track.
+    s.patch.untwin();
     try s.patch.connect(from, ear_of orelse from.mouth(), zones, 0);
     try s.patch.connect(blend, 0, to, 0);
     try s.engine.publish(&s.patch);

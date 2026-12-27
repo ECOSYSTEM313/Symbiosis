@@ -260,6 +260,8 @@ touches: usize = 0,
 serial: u21 = 0,
 pre: [sig.ports][16][4]f32 = @splat(@splat(@splat(0))),
 last_zone: Mpe.Zone = .{},
+/// The wheels have gone to rest for another zone, which begins with the next block.
+parting: bool = false,
 records: bool = false,
 wheels: [lanes][Curves.codes]Spot = @splat(resting),
 /// Those that the clip has moved, and those that are being recorded.
@@ -279,6 +281,9 @@ last: f64 = 0,
 /// Frames so far, as this block begins, and when each note began.
 now: u64 = 0,
 since: [lanes][128]u64 = @splat(@splat(0)),
+/// On which MIDI channel each note began outside, counted from 1. It ends there, whatever
+/// has become of the track since.
+lines: [lanes][128]u8 = @splat(@splat(0)),
 /// What cables have brought in the last block, and that together with what was played.
 fed: [192]sig.Live = undefined,
 feeding: usize = 0,
@@ -286,7 +291,7 @@ feeding: usize = 0,
 bent: bool = false,
 /// There was more than fits, so an end may be missing.
 flood: bool = false,
-merged: [320]sig.Live = undefined,
+merged: [192 + 1024]sig.Live = undefined,
 /// Notes that ended on the frame where they began. That takes one more block.
 late: [128]struct { lane: u2, pitch: u7, member: Mpe.Member = .{}, release: u7 = 0 } = undefined,
 lates: usize = 0,
@@ -385,14 +390,14 @@ pub fn process(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
     var k: usize = 0;
     for (t.fed[0..t.feeding]) |*x| {
         x.frame = @min(x.frame, last);
-        while (k < ctx.live.len and k < 128 and ctx.live[k].frame <= x.frame) : (k += 1) {
+        while (k < ctx.live.len and ctx.live[k].frame <= x.frame) : (k += 1) {
             t.merged[n] = ctx.live[k];
             n += 1;
         }
         t.merged[n] = x.*;
         n += 1;
     }
-    for (ctx.live[k..@min(ctx.live.len, 128)]) |x| {
+    for (ctx.live[k..]) |x| {
         t.merged[n] = x;
         n += 1;
     }
@@ -405,8 +410,16 @@ pub fn process(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
 /// many frames earlier.
 pub fn feed(t: *Track, from: *const sig.Notes, late: u32) void {
     const delay = fl(late + t.behind.load(.monotonic));
-    for (from.moves()) |*x| t.bring(.{ .frame = x.frame, .member = x.member, .channel = x.member.channel, .late = @floatCast(delay), .port = sig.cable, .move = .{ .number = x.number, .value = x.value, .pitch = x.pitch } });
+    const move = struct {
+        fn f(to: *Track, x: *const sig.Turn, wait: f64) void {
+            to.bring(.{ .frame = x.frame, .member = x.member, .channel = x.member.channel, .late = @floatCast(wait), .port = sig.cable, .move = .{ .number = x.number, .value = x.value, .pitch = x.pitch } });
+        }
+    }.f;
+    // A pedal goes down before the notes of its frame. What belongs to one note only
+    // comes after them, for the note before it on this channel has to end first.
+    for (from.moves()) |*x| if (x.member.id == 0) move(t, x, delay);
     for (from.slice()) |*x| t.bring(.{ .frame = x.frame, .on = x.on, .pitch = x.pitch, .velocity = x.velocity, .late = @floatCast(delay + fl(x.late)), .port = sig.cable, .member = x.member, .channel = if (x.drum) 9 else x.member.channel });
+    for (from.moves()) |*x| if (x.member.id != 0) move(t, x, delay);
 }
 fn bring(t: *Track, x: sig.Live) void {
     const room: usize = if (x.on or x.move != null) 96 else t.fed.len;
@@ -454,8 +467,13 @@ fn go(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
     } else t.lift(out, 0, k.lane, k.pitch);
     const zone: Mpe.Zone = @bitCast(t.zone.load(.acquire));
     if (zone != t.last_zone) {
-        t.pre = @splat(@splat(@splat(0)));
-        t.last_zone = zone;
+        // Outside they go back on the channel where they were moved, so the new zone
+        // begins a block later.
+        t.parting = !t.parting and zone.mode != t.last_zone.mode and t.straighten(out);
+        if (!t.parting) {
+            t.pre = @splat(@splat(@splat(0)));
+            t.last_zone = zone;
+        }
     }
     if (!ctx.playing) {
         t.finish(ctx.position);
@@ -827,6 +845,21 @@ fn silence(t: *Track, out: []sig.Signal, frame: u16) void {
     for (t.held[0..t.holding]) |*h| h.end = std.math.minInt(i64);
     t.expire(out, frame, 0);
 }
+/// Whoever turns MPE on has heard before how the bends of single notes move the whole
+/// track. That one must not stay bent. False if no wheel was away from its rest.
+fn straighten(t: *Track, out: []sig.Signal) bool {
+    var any = false;
+    for (&t.wheels, 0..) |*codes, lane| for (codes, 0..) |*x, code| {
+        const w = Wheel{ .code = @intCast(code), .lane = @intCast(lane) };
+        // The pedal is the same one before and after.
+        if (Mpe.Axis.of(w.number()) == null or !Curves.springs(w.number()) or std.math.isNan(x.hand) or x.hand == 0) continue;
+        x.hand = 0;
+        x.until = free;
+        t.tell(out, 0, w, 0);
+        any = true;
+    };
+    return any;
+}
 fn expire(t: *Track, out: []sig.Signal, frame: u16, now: f64) void {
     while (t.voices.ended(now)) |i| {
         const n = t.voices.items[i].note;
@@ -988,8 +1021,11 @@ fn memberKey(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const si
         t.storeFinger(f, at, event.velocity);
         t.touches -= 1;
         t.fingers[index] = t.fingers[t.touches];
-        pre.* = @splat(0);
-        if (!l.on) return true;
+        if (!l.on) {
+            pre.* = @splat(0);
+            return true;
+        }
+        // The channel is bent already for the note that begins now.
     }
     if (!l.on or !member) return routed;
     if (!hears or t.touches == t.fingers.len) return true;

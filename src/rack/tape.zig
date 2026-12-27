@@ -210,6 +210,10 @@ edge: f64 = 0,
 /// The outgoing head is borrowed only while both parts belong to the
 /// current score. A seek or replacement score starts it at the new position.
 outgoing: ?Head = null,
+/// Its clip and its level without the blend, and the share of the incoming part.
+leaving: *const Clip = &nothing,
+leaving_level: f32 = 0,
+blended: f64 = 1,
 head: Head = .{},
 old: Head = .{},
 left: usize = 0,
@@ -586,12 +590,10 @@ pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.
             if (b.fade_in > 0) t.envelope_level *= ramp((song - fl(b.at)) / fl(b.fade_in));
             if (b.fade_out > 0) t.envelope_level *= ramp((fl(b.end) - song) / fl(b.fade_out));
         }
+        const blends = if (part) |b| b.blend > 0 and song < fl(b.at + b.blend) else false;
+        t.blended = if (blends) std.math.clamp((song - fl(part.?.at)) / fl(part.?.blend), 0, 1) else 1;
         y.* = t.next(c);
-        if (part) |b| if (b.blend > 0 and song < fl(b.at + b.blend)) {
-            const share = std.math.clamp((song - fl(b.at)) / fl(b.blend), 0, 1);
-            const tail = t.overhang(ctx, song, i == from);
-            y.* = y.* * both(ramp(share)) + tail * both(ramp(1 - share));
-        };
+        if (blends) y.* += t.overhang(ctx, song, i == from) * both(ramp(1 - t.blended));
         if (in.count[0] > 0) {
             const heard_now = switch (monitor) {
                 .off => false,
@@ -634,12 +636,14 @@ fn overhang(t: *Tape, ctx: *const sig.Context, song: f64, first: bool) Pair {
         if (c.warp == .beats and t.outgoing.?.frames.len != 0) t.outgoing.?.catchUp();
     }
     const h = &t.outgoing.?;
+    t.leaving = c;
     if (h.frames.len == 0) return both(0);
     if (first) t.pitch(ctx, h);
     if (c.warp == .beats and h.nominal >= h.slice.to) h.cutAt();
     const value = t.voice(h, false);
     h.tread(c.warp);
-    return value * both(@exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206) * c.envelope(local / fl(c.length())));
+    t.leaving_level = @exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206) * c.envelope(local / fl(c.length()));
+    return value * both(t.leaving_level);
 }
 /// What the jack brought in this block. Everything in the rack has run by then,
 /// so it is what was heard at these frames.
@@ -1173,15 +1177,27 @@ fn shares(t: *const Tape, ahead: usize) [2]f32 {
 }
 /// Lets what plays now fade out beside what comes next.
 fn cut(t: *Tape) void {
-    if (!t.active) return;
-    if (t.left > 0) t.shed(&t.old);
-    t.shed(&t.head);
-    t.left = 0;
+    if (t.active) {
+        if (t.left > 0) t.shed(&t.old);
+        t.shed(&t.head);
+        t.left = 0;
+    }
+    // The other side of a crossfade goes the same way.
+    if (t.blended < 1) if (t.outgoing) |*h| if (h.frames.len > 0) {
+        const c = t.clip;
+        defer t.clip = c;
+        t.clip = t.leaving;
+        t.fall(h, t.leaving_level * ramp(1 - t.blended));
+    };
+    t.outgoing = null;
+    t.blended = 1;
 }
 /// Only one of the two.
 fn shed(t: *Tape, h: *Head) void {
+    t.fall(h, t.loudness(t.clip) * t.envelope_level * ramp(t.blended));
+}
+fn fall(t: *Tape, h: *Head, level: f32) void {
     if (h.frames.len == 0) return;
-    const level = t.loudness(t.clip) * t.envelope_level;
     for (0..fade) |i| {
         const rest = if (t.tail_at + i < fade) t.tail[t.tail_at + i] else both(0);
         const x = @as(f32, @floatFromInt(i + 1)) / (fade + 1);
@@ -1205,7 +1221,7 @@ fn next(t: *Tape, c: *const Clip) Pair {
             t.old.tread(c.warp);
             t.left -= 1;
         }
-        y *= both(t.envelope_level * t.gain.next(@exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206), t.rate));
+        y *= both(ramp(t.blended) * t.envelope_level * t.gain.next(@exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206), t.rate));
         t.head.tread(c.warp);
         if (t.rise > 0) {
             const left: f32 = @floatFromInt(t.rise);

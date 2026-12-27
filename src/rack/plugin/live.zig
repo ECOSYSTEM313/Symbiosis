@@ -19,7 +19,9 @@ pub var setup: ?Worker.Setup = null;
 /// The default is for hosts without a device, including the test harness.
 pub const delay = 512;
 const max_delay = 8192;
-const slots = 128;
+/// A worker that falls further behind than this many blocks, a third of a second at
+/// 48 kHz, is taken for one that hangs.
+const slots = 256;
 var target: u32 = delay;
 pub fn buffer(frames: u32) void {
     target = if (frames == 0) delay else std.math.clamp(frames *| 2, 256, max_delay);
@@ -97,6 +99,18 @@ extern "c" fn shm_open([*:0]const u8, c_int, ...) c_int;
 extern "c" fn shm_unlink([*:0]const u8) c_int;
 extern "c" fn arc4random() u32;
 extern "c" fn usleep(u32) c_int;
+extern "c" fn pthread_mach_thread_np(c.pthread_t) c_uint;
+extern "c" fn thread_policy_set(c_uint, c_uint, *const [4]u32, c_uint) c_int;
+extern "c" fn mach_timebase_info(*[2]u32) c_int;
+/// Asks macOS to wake this thread in time, as it does for the thread of the audio
+/// device. Without that a busy computer lets it wait behind everything else.
+fn hurry() void {
+    var base: [2]u32 = undefined;
+    if (mach_timebase_info(&base) != 0 or base[0] == 0) return;
+    const ms: u32 = @intCast(@as(u64, 1_000_000) * base[1] / base[0]);
+    // Up to 2 of every 5 milliseconds, and finished within these 5.
+    _ = thread_policy_set(pthread_mach_thread_np(c.pthread_self()), 2, &.{ 5 * ms, 2 * ms, 5 * ms, 1 }, 4);
+}
 fn map(name_: [*:0]const u8, create: bool) !*Shared {
     const flags = c.O{ .ACCMODE = .RDWR, .CREAT = create, .EXCL = create };
     const fd = shm_open(name_, @bitCast(flags), @as(c_int, 0o600));
@@ -523,6 +537,7 @@ const Server = struct {
     paused: Atomic(bool) = .init(false),
 
     fn audio(self: *Server) void {
+        hurry();
         const s = self.s;
         var i: usize = 0;
         var idle: u8 = 0;
@@ -565,7 +580,7 @@ const Server = struct {
         }
         var turns = b.edits.keys.moves();
         for (b.edits.keys.slice()) |n| {
-            while (turns.len != 0 and (turns[0].frame < n.frame or (turns[0].frame == n.frame and turns[0].member.id == 0))) : (turns = turns[1..]) x.bend(&turns[0], turns[0].frame);
+            while (turns.len != 0 and (turns[0].frame < n.frame or (turns[0].frame == n.frame and turns[0].member.id == 0 and turns[0].pitch == null))) : (turns = turns[1..]) x.bend(&turns[0], turns[0].frame);
             x.memberNote(n.on, n.pitch, n.velocity, n.frame, n.member);
         }
         for (turns) |*t| x.bend(t, t.frame);
@@ -614,11 +629,14 @@ const Server = struct {
         try self.link.put(&Info{ .name = p.entry.?.name, .ins = ins, .buses = p.buses().*, .hears = p.hears(), .late = p.behind(), .count = p.parameters.len });
         try self.link.send(std.mem.sliceAsBytes(p.parameters));
     }
-    fn suspendAudio(self: *Server) void {
-        // The parent has stopped submitting for state changes. A save during
-        // playback takes a consistent snapshot after all prior edits.
+    /// Waits until everything that was turned before this moment has arrived.
+    fn settle(self: *Server) void {
         const boundary = self.s.sent.load(.acquire);
         while (self.s.done.load(.acquire) < boundary) _ = usleep(100);
+    }
+    fn suspendAudio(self: *Server) void {
+        // The parent has stopped submitting for state changes.
+        self.settle();
         self.pause.store(true, .release);
         while (!self.paused.load(.acquire)) _ = usleep(100);
     }
@@ -666,15 +684,14 @@ const Server = struct {
                     continue;
                 },
                 .save => {
-                    self.suspendAudio();
+                    // As in the host itself, the sound goes on meanwhile. A large
+                    // state would hold it up for longer than the queue lasts.
+                    self.settle();
                     const data = p.save(alloc) catch {
-                        self.resumeAudio();
                         try link.put(&@as(usize, std.math.maxInt(usize)));
                         continue;
                     };
                     defer alloc.free(data);
-                    self.resumeAudio();
-
                     try link.put(&data.len);
                     try link.send(data);
                     continue;

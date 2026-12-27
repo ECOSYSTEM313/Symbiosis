@@ -52,6 +52,9 @@ pub const params = blk: {
 };
 
 voice: Divider,
+/// How hard each key is held, and how hard all of them are.
+weights: [128]f32 = @splat(0),
+weight: f32 = 0,
 /// The wheels, and where the one for the pitch is heard to be.
 lever: [2]f32 = @splat(0),
 bent: f32 = 0,
@@ -102,10 +105,11 @@ fn turn(x: *Self, t: *const sig.Turn) void {
     switch (t.number) {
         midi.bend => x.lever[0] = t.value,
         midi.modulation => x.lever[1] = t.value,
-        midi.pressure => if (t.pitch) |key| {
-            x.voice.press[key] = t.value;
-        } else for (&x.voice.press, x.voice.held) |*p, held| {
-            if (held > 0) p.* = t.value;
+        midi.pressure => {
+            if (t.pitch) |key| x.weights[key] = t.value else x.weight = t.value;
+            for (&x.voice.press, &x.weights, x.voice.held) |*p, own, held| {
+                if (held > 0) p.* = @max(own, x.weight);
+            }
         },
         else => {},
     }
@@ -115,6 +119,8 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         if (in.rewired) {
             x.voice.clear();
             x.lever = @splat(0);
+            x.weights = @splat(0);
+            x.weight = 0;
         }
         _ = m.follow(ctx.frames);
     }
@@ -133,7 +139,13 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             if (n.drum) continue;
             if (n.frame > at) end = @min(end, n.frame);
             if (n.frame != at or n.on != on) continue;
-            if (on) x.voice.down(n.pitch, @as(f32, @floatFromInt(n.velocity)) / 127) else x.voice.up(n.pitch);
+            if (on) {
+                x.voice.down(n.pitch, @as(f32, @floatFromInt(n.velocity)) / 127);
+                x.voice.press[n.pitch] = @max(x.weights[n.pitch], x.weight);
+            } else {
+                x.voice.up(n.pitch);
+                x.weights[n.pitch] = 0;
+            }
         };
         const long: f32 = @floatFromInt(end - at);
         x.bent += (x.lever[0] - x.bent) * (1 - @exp(-long / (0.004 * m.rate)));

@@ -28,8 +28,9 @@ pub fn sheet(ui: *const Ui, s: *const Session) ?editor.Sheet {
     return .of(s, .{ .wheel = seen(ui, s) orelse return null }, notes.shape(ui, s).strip orelse return null);
 }
 pub const most = Curves.codes;
-/// What can move on a lane: what does so already, and then the usual ones.
-pub fn choices(c: *const Track.Clip, lane: u2, out: *[most]u9) []const u9 {
+/// What can move on a lane: what does so already, then the usual ones, and the pressure
+/// of the key that is chosen.
+pub fn choices(c: *const Track.Clip, lane: u2, key: ?u7, out: *[most]u9) []const u9 {
     var n: usize = 0;
     var i: usize = 0;
     while (c.curves.from(i)) |curve| : (i += curve.len) {
@@ -44,13 +45,20 @@ pub fn choices(c: *const Track.Clip, lane: u2, out: *[most]u9) []const u9 {
         out[n] = code;
         n += 1;
     };
+    if (key) |k| {
+        const w = Wheel.of(lane, midi.pressure, k);
+        if (c.curves.of(w).len == 0) {
+            out[n] = w.code;
+            n += 1;
+        }
+    }
     return out[0..n];
 }
 /// The velocities come first, and after the last wheel.
 pub fn next(ui: *Ui, s: *const Session, by: i32) void {
     const c = clipOf(s) orelse return;
     var room: [most]u9 = undefined;
-    const list = choices(c, @intCast(s.lane()), &room);
+    const list = choices(c, @intCast(s.lane()), notes.keyOf(s), &room);
     const n: i32 = if (notes.expressive(s, c)) notes.axes.len else 0;
     const now: i32 = if (ui.curve.shows == null and n != 0 and ui.roll.expression != null) @as(i32, ui.roll.expression.?) + 1 else for (list, 1..) |x, i| {
         if (x == ui.curve.shows) break @as(i32, @intCast(i)) + n;

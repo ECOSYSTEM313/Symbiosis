@@ -57,7 +57,9 @@ pub fn write(alloc: std.mem.Allocator, s: *const Song) ![]u8 {
         }
     }
     try close(w, &track);
-    const Event = struct { at: u32, on: bool, pitch: u7, velocity: u7, sung: Syllable = .{} };
+    // On one tick notes end first, then the wheels move, then notes begin, and a key can
+    // only be pressed further once it is down.
+    const Event = struct { at: u32, rank: enum(u2) { off, move, on, press }, status: u8, data: [2]u7, sung: Syllable = .{} };
     var events: std.ArrayList(Event) = .empty;
     defer events.deinit(alloc);
     var channel: u8 = 0;
@@ -66,12 +68,25 @@ pub fn write(alloc: std.mem.Allocator, s: *const Song) ![]u8 {
         try text(t, 3, p.name);
         events.clearRetainingCapacity();
         for (p.notes.items) |n| {
-            try events.append(alloc, .{ .at = n.start, .on = true, .pitch = n.pitch, .velocity = @max(1, n.velocity), .sung = n.sung });
-            try events.append(alloc, .{ .at = n.start + @max(1, n.length), .on = false, .pitch = n.pitch, .velocity = 64 });
+            try events.append(alloc, .{ .at = n.start, .rank = .on, .status = 0x90, .data = .{ n.pitch, @max(1, n.velocity) }, .sung = n.sung });
+            try events.append(alloc, .{ .at = n.start + @max(1, n.length), .rank = .off, .status = 0x80, .data = .{ n.pitch, 64 } });
+        }
+        for (p.moves.items) |x| {
+            const seven: u7 = @intFromFloat(@round(std.math.clamp(x.value, 0, 1) * 127));
+            try events.append(alloc, switch (x.number) {
+                Song.Move.bend => blk: {
+                    const v = std.math.clamp(x.value, -1, 1);
+                    const wide: u14 = @intFromFloat(@round(8192 + v * @as(f32, if (v < 0) 8192 else 8191)));
+                    break :blk .{ .at = x.at, .rank = .move, .status = 0xe0, .data = .{ @truncate(wide), @truncate(wide >> 7) } };
+                },
+                Song.Move.pressure => if (x.key) |k| .{ .at = x.at, .rank = .press, .status = 0xa0, .data = .{ k, seven } } else .{ .at = x.at, .rank = .move, .status = 0xd0, .data = .{ seven, 0 } },
+                0...127 => |n| .{ .at = x.at, .rank = .move, .status = 0xb0, .data = .{ @intCast(n), seven } },
+                else => continue,
+            });
         }
         std.mem.sort(Event, events.items, {}, struct {
             fn before(_: void, a: Event, b: Event) bool {
-                return if (a.at != b.at) a.at < b.at else !a.on and b.on;
+                return if (a.at != b.at) a.at < b.at else @backingInt(a.rank) < @backingInt(b.rank);
             }
         }.before);
         const own: u8 = if (p.drums) 9 else channel;
@@ -92,7 +107,9 @@ pub fn write(alloc: std.mem.Allocator, s: *const Song) ![]u8 {
                 try t.writeAll(end);
                 try t.writeByte(0);
             }
-            try t.writeAll(&.{ (if (e.on) @as(u8, 0x90) else 0x80) | own, e.pitch, e.velocity });
+            try t.writeByte(e.status | own);
+            // The pressure of all keys has only one byte.
+            try t.writeAll(@as([]const u8, &.{ e.data[0], e.data[1] })[0..if (e.status == 0xd0) 1 else 2]);
         }
         try close(w, &track);
     }
@@ -281,6 +298,10 @@ fn readTrack(song: *Song, body: []const u8, per_beat: u64, total: *usize, words:
     var parts: [16]?usize = @splat(null);
     const Down = struct { at: u32, velocity: u7 };
     var down: [16][128]?Down = @splat(@splat(null));
+    // What moves on a channel belongs to its part, which may begin only later.
+    var moves: [16]std.ArrayList(Song.Move) = @splat(.empty);
+    var moved: usize = 0;
+    for (song.parts.items) |*p| moved += p.moves.items.len;
     var name: []const u8 = "";
     var now: u64 = 0;
     var status: u8 = 0;
@@ -319,8 +340,29 @@ fn readTrack(song: *Song, body: []const u8, per_beat: u64, total: *usize, words:
                 }
                 if (x >> 4 == 9 and v > 0) d.* = .{ .at = tick, .velocity = @truncate(@max(1, v)) };
             },
-            10, 11, 14 => _ = b.take(2) orelse break,
-            12, 13 => _ = b.byte() orelse break,
+            10, 11, 14 => {
+                const two = b.take(2) orelse break;
+                const first_: u7 = @truncate(two[0]);
+                const second: u7 = @truncate(two[1]);
+                // The last eight controllers are about the whole channel, and the first is
+                // the number of a bank.
+                if (x >> 4 == 11 and (first_ >= 120 or first_ == 0) or moved == Song.most_moves) continue;
+                const seven = @as(f32, @floatFromInt(second)) / 127;
+                const wide = @as(f32, @floatFromInt(@as(i32, second) << 7 | first_)) - 8192;
+                try moves[channel].append(a, switch (x >> 4) {
+                    10 => .{ .at = tick, .number = Song.Move.pressure, .key = first_, .value = seven },
+                    11 => .{ .at = tick, .number = first_, .value = seven },
+                    else => .{ .at = tick, .number = Song.Move.bend, .value = wide / @as(f32, if (wide > 0) 8191 else 8192) },
+                });
+                moved += 1;
+            },
+            12 => _ = b.byte() orelse break,
+            13 => {
+                const v: u7 = @truncate(b.byte() orelse break);
+                if (moved == Song.most_moves) continue;
+                try moves[channel].append(a, .{ .at = tick, .number = Song.Move.pressure, .value = @as(f32, @floatFromInt(v)) / 127 });
+                moved += 1;
+            },
             15 => {
                 const kind = if (x == 0xff) b.byte() orelse break else 0;
                 if (x > 0xf0 and x < 0xf7) break;
@@ -349,6 +391,9 @@ fn readTrack(song: *Song, body: []const u8, per_beat: u64, total: *usize, words:
             else => break,
         }
     }
+    for (&parts, &moves) |i, list| if (i) |k| {
+        song.parts.items[k].moves = list;
+    };
     if (song.parts.items.len > first) for (words.items[own..]) |*w| {
         w.part = @intCast(first);
     };
@@ -384,6 +429,7 @@ pub fn example(alloc: std.mem.Allocator) !Song {
     try one.notes.append(a, .{ .start = 0, .length = 2 * 2880, .pitch = 39, .velocity = 90 });
     var two = Song.Part{ .name = "Kit", .drums = true };
     for (0..6) |i| try two.notes.append(a, .{ .start = @intCast(i * 960), .length = 240, .pitch = if (i % 3 == 0) 36 else 42 });
+    try one.moves.appendSlice(a, &.{ .{ .at = 0, .number = 1, .value = 0 }, .{ .at = 100, .number = 1, .value = 1 }, .{ .at = 200, .number = Song.Move.bend, .value = -1 }, .{ .at = 300, .number = Song.Move.bend, .value = 1 }, .{ .at = 400, .number = Song.Move.bend, .value = 0 }, .{ .at = 500, .number = Song.Move.pressure, .value = 1 }, .{ .at = 960, .number = Song.Move.pressure, .key = 79, .value = 1 } });
     try s.parts.append(a, one);
     try s.parts.append(a, two);
     s.settle();
@@ -405,6 +451,8 @@ test "a MIDI file comes back as it was written" {
         try std.testing.expectEqualStrings(x.name, y.name);
         try equal(x.notes.items.len, y.notes.items.len);
         for (x.notes.items, y.notes.items) |n, m| try expect(n.start == m.start and n.length == m.length and n.pitch == m.pitch and n.velocity == m.velocity and std.meta.eql(n.sung, m.sung));
+        try equal(x.moves.items.len, y.moves.items.len);
+        for (x.moves.items, y.moves.items) |n, m| try expect(std.meta.eql(n, m));
     }
     for (s.speeds.items, t.speeds.items) |x, y| try expect(x.at == y.at and @abs(x.bpm - y.bpm) < 0.001);
     for (s.chords.items, t.chords.items) |x, y| try expect(x.at == y.at and x.chord.same(y.chord));

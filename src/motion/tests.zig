@@ -257,3 +257,49 @@ test "motion export has a duration even before a generator is captured" {
     m.off.store(true, .release);
     try std.testing.expectError(error.NothingToExport, bounce.plan(s, &room, 2));
 }
+
+test "motion capture keeps the grid after more than four bars" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const m = try s.load(s.open.strip, .{ .kind = .memory_seq }, null);
+    s.toggle();
+    var out: [256]sig.Pair = undefined;
+    for (0..2) |_| {
+        for (0..900) |_| s.engine.render(&out);
+        const clip = try alloc.create(Track.Clip);
+        defer alloc.destroy(clip);
+        clip.* = .{ .sequencer = false };
+        try m.state.motion.capture.write(clip);
+        try expect(clip.count > 8);
+        for (clip.played[0..clip.count]) |n| try expect((n.start + 1) % 240 < 2);
+    }
+}
+test "motion reaction never comes to rest" {
+    for ([_]i32{ 0, 25, 50, 75, 100 }) |amount| for ([_]i32{ 100, 1000 }) |rate| {
+        const b = try Bench.init(.reaction);
+        defer b.deinit();
+        b.set("AMOUNT", amount);
+        b.set("RATE HZ", rate);
+        const in = &b.hand.in;
+        in.voices = 1;
+        in.note_count = 0;
+        in.rewired = false;
+        var last: [4]f32 = @splat(9);
+        var moved: [4]usize = @splat(0);
+        const blocks = 48000 * 40 / 64;
+        for (0..blocks) |j| {
+            const ctx = sig.Context{ .position = @as(f64, @floatFromInt(j * 64)) * 0.04, .tempo = 120, .rate = 48000, .increment = 0.04, .frames = 64, .playing = true, .jump = j == 0 };
+            b.m.process(in, &ctx, 0, 64);
+            for (&last, &moved, 0..) |*x, *at, k| {
+                const z = b.m.out[k].cv.data[0][0];
+                try expect(z >= -1 and z <= 1);
+                if (@abs(z - x.*) > 0.002) {
+                    x.* = z;
+                    at.* = j;
+                }
+            }
+        }
+        for (moved) |at| try expect(at > blocks * 3 / 4);
+    };
+}

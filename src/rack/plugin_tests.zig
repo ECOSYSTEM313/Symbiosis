@@ -324,6 +324,8 @@ test "a plugin comes back from a file with its state, its knobs and its sound" {
 test "a plugin that is missing keeps its place, its cables and its state" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
+    var full: [400]u8 = undefined;
+    try expect(try @import("../app/collect.zig").absent(alloc, s, &full) == null);
     const before = s.patch.modules.items.len;
     try std.testing.expectError(error.PluginMissing, s.addPlugin(&nobody, 2));
     try equal(before, s.patch.modules.items.len);
@@ -339,6 +341,8 @@ test "a plugin that is missing keeps its place, its cables and its state" {
     gone.name = .from("Gone \"Reverb\"");
     try m.state.plugin.restore(m, &gone, &face, "\x00\xffanything");
     m.set(knob + 3, 640);
+    var says: [400]u8 = undefined;
+    try std.testing.expectEqualStrings("Missing here: the plug-in Gone \"Reverb\". Its place stays in the song, and nothing is lost.", (try @import("../app/collect.zig").absent(alloc, s, &says)).?);
     const source = for (s.patch.modules.items) |x| {
         if (x.kind == .grain) break x;
     } else unreachable;
@@ -625,4 +629,43 @@ test "isolated live latency follows the hardware buffer at a render boundary" {
     try expect(p.leave());
     _ = p.watch(m);
     try equal(intrinsic + 256, p.behind());
+}
+
+test "isolated live audio outlasts a short stall and does not start the plug-in again" {
+    const exe = std.mem.span(getenv("SYMBIOSIS_TEST_WORKER") orelse return error.SkipZigTest);
+    const previous = Plugin.Live.setup;
+    Plugin.Live.setup = .{ .io = std.testing.io, .exe = exe };
+    defer Plugin.Live.setup = previous;
+    const m = try Module.create(alloc, .plugin, 1, 48000);
+    defer m.release();
+    const p = m.state.plugin;
+    try p.load(m, &piano);
+    const x = p.core.?.live;
+    const in = try alloc.create(Module.Inputs);
+    defer alloc.destroy(in);
+    in.* = .{ .values = @splat(@splat(@splat(sig.both(0)))), .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 1, .rewired = false };
+    var notes = sig.Notes{};
+    _ = notes.push(.{ .lane = 0, .pitch = 64, .velocity = 112, .frame = 0, .on = true, .drum = false });
+    in.notes[0] = &notes;
+    const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = 0, .increment = 0.04, .frames = sig.block };
+    m.process(in, &ctx, 0, ctx.frames);
+    try drainLive(x);
+    notes.clear();
+    // A quarter of a second, as when it reads a sample from the disk.
+    try equal(0, std.c.kill(x.connection.child.id.?, .STOP));
+    for (0..190) |_| m.process(in, &ctx, 0, ctx.frames);
+    try equal(0, std.c.kill(x.connection.child.id.?, .CONT));
+    try drainLive(x);
+    _ = p.watch(m);
+    try expect(!x.failed.load(.acquire));
+    try expect(x.missed.load(.acquire) > 0);
+    try equal(0, x.attempts);
+    // The note that is held sounds again, in its old place in time.
+    var loud: f32 = 0;
+    for (0..45) |_| {
+        m.process(in, &ctx, 0, ctx.frames);
+        try drainLive(x);
+        loud += energy(m.out[0].audio.data[0][0..ctx.frames]);
+    }
+    try expect(loud > 0);
 }

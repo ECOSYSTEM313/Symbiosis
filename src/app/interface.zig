@@ -11,6 +11,7 @@ const Label = @import("../rack/label.zig");
 const Project = @import("project.zig");
 const Session = @import("session.zig");
 const sig = @import("../rack/signal.zig");
+const Plugin = @import("../rack/plugin.zig");
 const Interface = @This();
 pub const Device = Hardware.Device;
 pub const Uid = Hardware.Uid;
@@ -26,6 +27,8 @@ pub const Wish = struct {
     /// The pairs that play the master, and the metronome and the browser.
     main: u8 = 0,
     cue: u8 = Engine.no_cue,
+    /// Every plug-in in a process of its own.
+    apart: bool = false,
 };
 /// What the system is asked for. Tests take its place.
 pub const System = struct {
@@ -70,6 +73,8 @@ asked: struct { id: u32 = 0, rate: u32 = 0, looks: u32 = 0 } = .{},
 /// Where the wish is kept, once it is known.
 io: ?std.Io = null,
 file: []const u8 = "",
+/// This program, which a plug-in's own process runs once more. Empty where there are none.
+exe: []const u8 = "",
 
 fn usual(side: Side) u32 {
     return Hardware.usual(if (side == .in) Hardware.inward else Hardware.outward);
@@ -143,8 +148,7 @@ pub fn look(x: *Interface) bool {
     for (x.devices[0..x.count], before[0..x.count]) |*d, *id| id.* = d.id;
     x.count = x.system.list(&x.devices);
     x.state = x.next();
-    const Live = @import("../rack/plugin/live.zig");
-    if (Live.setup != null) Live.buffer(if (x.player()) |device| device.frames else 0);
+    if (Plugin.Live.setup != null) Plugin.Live.buffer(if (x.player()) |device| device.frames else 0);
     if (x.input) |i| {
         // Both ways lead through the same computer, but not always through one clock.
         i.wish = if (x.listener()) |d| d.id else 0;
@@ -299,6 +303,20 @@ pub fn choosePair(x: *Interface, cue: bool, by: i32) void {
     x.pass();
     x.save();
 }
+/// Whether plug-ins that are loaded from now on get a process of their own, in the song
+/// and in the copy that is exported. Those that are here stay where they are.
+pub fn part(x: *Interface, on: bool) void {
+    const io = x.io orelse return;
+    if (x.exe.len == 0) return;
+    x.wish.apart = on;
+    Plugin.Live.setup = if (on) .{ .io = io, .exe = x.exe } else null;
+    Plugin.Worker.setup = if (on) .{ .io = io, .exe = x.exe } else null;
+    _ = x.look();
+}
+pub fn choosePart(x: *Interface) void {
+    x.part(Plugin.Live.setup == null);
+    x.save();
+}
 fn step(all: []const u32, now: u32, by: i32) u32 {
     const at: i32 = @intCast(std.mem.findScalar(u32, all, now) orelse 0);
     return all[@intCast(@mod(at + by, @as(i32, @intCast(all.len))))];
@@ -325,6 +343,7 @@ const File = struct {
     frames: u32 = 0,
     master: u8 = 0,
     cue: ?u8 = null,
+    plugins_apart: bool = false,
     const Entry = struct { uid: []const u8 = "", name: []const u8 = "" };
 };
 /// Remembers what is chosen here from now on, and takes over what was last time.
@@ -343,6 +362,7 @@ pub fn remember(x: *Interface, io: std.Io, alloc: std.mem.Allocator, file: []con
         .frames = if (f.frames >= 16 and f.frames <= 4096 and std.math.isPowerOfTwo(f.frames)) f.frames else 0,
         .main = if (f.master < sig.pairs) f.master else 0,
         .cue = if (f.cue) |c| (if (c < sig.pairs) c else Engine.no_cue) else Engine.no_cue,
+        .apart = f.plugins_apart,
     };
 }
 fn save(x: *const Interface) void {
@@ -360,6 +380,7 @@ fn write(x: *const Interface, io: std.Io) !void {
         .frames = w.frames,
         .master = w.main,
         .cue = if (w.cue == Engine.no_cue) null else w.cue,
+        .plugins_apart = w.apart,
     }, .{ .whitespace = .indent_1 });
     if (std.fs.path.dirname(x.file)) |folder| try std.Io.Dir.cwd().createDirPath(io, folder);
     var more: [4096]u8 = undefined;

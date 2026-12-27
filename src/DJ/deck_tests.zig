@@ -359,3 +359,75 @@ test "DJ deck concurrent loads, commands and collection keep both recordings ali
     try equal(1, a.refs);
     try equal(1, b.refs);
 }
+
+test "DJ deck loops with key lock without a click" {
+    for ([_]f32{ 48000, 44100 }) |rate| {
+        const data = try alloc.alloc(sig.Pair, @intFromFloat(rate * 8));
+        for (data, 0..) |*p, i| p.* = sig.both(@floatCast(0.5 * @sin(2 * std.math.pi * 200 * @as(f64, @floatFromInt(i)) / rate)));
+        const a = try Sound.init(alloc, "tone", rate, data);
+        defer a.release();
+        for ([_]f64{ 0.8, 0.92, 1, 1.08 }) |speed| {
+            var d = Deck{};
+            defer d.deinit();
+            try d.load(alloc, a);
+            d.set(.{ .bpm = 124.7, .speed = speed, .lock = true });
+            d.send(.{ .launch = 1 });
+            d.send(.{ .loop = 1 });
+            var ctx = context(48000);
+            var last: f32 = 0;
+            for (0..7500) |_| {
+                var out: [64]sig.Pair = @splat(sig.both(0));
+                d.mix(&ctx, 0, &out);
+                for (out) |x| {
+                    try expect(@abs(x[0] - last) < 0.08);
+                    last = x[0];
+                }
+            }
+        }
+    }
+}
+test "DJ deck goes on playing when the jog wheel sends more than fits" {
+    const data = try alloc.alloc(sig.Pair, 48000 * 4);
+    @memset(data, sig.both(0.5));
+    const a = try Sound.init(alloc, "flat", 48000, data);
+    defer a.release();
+    var d = Deck{};
+    defer d.deinit();
+    try d.load(alloc, a);
+    d.set(.{});
+    var ctx = context(48000);
+    var out: [64]sig.Pair = @splat(sig.both(0));
+    d.send(.toggle);
+    d.mix(&ctx, 0, &out);
+    for (0..70) |_| d.send(.{ .jog = 0.002 });
+    d.mix(&ctx, 0, &out);
+    try expect(d.status().playing);
+}
+test "DJ scratch begins without a step in level" {
+    const data = try alloc.alloc(sig.Pair, 48000 * 4);
+    @memset(data, sig.both(0.5));
+    const a = try Sound.init(alloc, "flat", 48000, data);
+    defer a.release();
+    for ([_]f64{ 1, 12, 36 }) |pixels| {
+        var d = Deck{};
+        defer d.deinit();
+        try d.load(alloc, a);
+        d.set(.{});
+        var ctx = context(48000);
+        d.send(.{ .seek = 2 });
+        d.send(.{ .touch = true });
+        var last: f32 = 0;
+        var most: f32 = 0;
+        for (0..60) |k| {
+            if (k == 40) d.send(.{ .jog = -pixels / 180 });
+            var out: [64]sig.Pair = @splat(sig.both(0));
+            d.mix(&ctx, 0, &out);
+            for (out) |x| {
+                try expect(@abs(x[0] - last) < 0.03);
+                last = x[0];
+                most = @max(most, last);
+            }
+        }
+        try expect(most > 0.2);
+    }
+}

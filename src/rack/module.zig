@@ -187,7 +187,7 @@ const protein_params = blk: {
 const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .in = &.{}, .out = &.{}, .params = &.{} }, .{
     .track = .{ .name = "MIDI track", .in = &.{notes("In")}, .out = &.{ notes("All"), notes("Melody"), notes("Bass"), notes("Chords"), notes("Drums"), cv("Phase") }, .params = &.{} },
     .tape = .{ .name = "Audio track", .in = &.{audio("In")}, .out = &.{ audio("Out"), cv("Phase") }, .params = &.{choice("MONITOR", &.{ "Off", "On", "Auto" }, 1)} },
-    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press"), cv("Spread"), cv("Timbre"), cv("Slide"), cv("Release") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2), range("UNISON", 1, sig.voices, 1), range("DETUNE", 0, 100, 15), choice("GLIDE BY", &.{ "Time", "Rate" }, 0), choice("CARDS", &.{ "Rested", "In turn", "Lowest", "Random", "Same key" }, 0), choice("KEEP", &.{ "Last", "Low", "High", "First" }, 0) } },
+    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press"), cv("Spread"), cv("Timbre"), cv("Slide"), cv("Release") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2), range("UNISON", 1, sig.voices, 1), range("DETUNE", 0, 100, 15), choice("GLIDE BY", &.{ "Time", "Rate" }, 0), choice("CARDS", &.{ "Rested", "In turn", "Lowest", "Random", "Same key" }, 0), choice("KEEP", &.{ "Last", "Low", "High", "First" }, 0), range("TOUCH", -100, 100, 0), range("VIBRATO", 0, 100, 0), .{ .name = "VIB HZ", .min = 50, .max = 1200, .initial = 550, .log = true, .digits = 2 } } },
     .analog = oscillator("Analog osc", "Shape", &.{
         choice("MODEL", &.{ "Native", "Moog", "Roland", "Oberheim", "Sequential" }, 0), range("SHAPE", 0, 500, 100), range("WIDTH", 5, 95, 50), knob("DETUNE", 12), range("UNISON", 1, synth.Analog.copies, 2), knob("SPREAD", 50), knob("RING", 0), knob("FOLD", 0),
     }),
@@ -1237,6 +1237,9 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 .each = @intCast(m.nearest(4)),
                 .detune = m.heard(5) / 1200,
                 .even = even,
+                .curve = if (m.nearest(9) == 0) 1 else @exp2(-m.heard(9) / 66),
+                .sway = m.heard(10) / 1200,
+                .pace = m.heard(11) / 100 / m.rate,
             }, in.notes[0..in.note_count], m.out, ctx.frames);
         },
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .chameleon => m.oscillate(in, ctx, from, to),

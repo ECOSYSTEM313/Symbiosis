@@ -9,7 +9,7 @@ const Synth = analog.Sh101;
 const Param = Module.Param;
 const Self = @This();
 
-const Id = enum { rate, sync, wave, vibrato, range, tune, width, width_from, pulse, saw, sub, sub_shape, noise, cutoff, resonance, envelope, wobble, keys, cv, vca, trigger, attack, decay, sustain, release, glide, slide, volume, touch, age, bend, open, shake };
+const Id = enum { rate, sync, wave, vibrato, range, tune, width, width_from, pulse, saw, sub, sub_shape, noise, cutoff, resonance, envelope, wobble, keys, cv, vca, trigger, attack, decay, sustain, release, glide, slide, volume, touch, age, bend, open, shake, press };
 fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) Param {
     return .{ .name = name, .max = labels.len - 1, .initial = initial, .labels = labels };
 }
@@ -56,6 +56,8 @@ pub const params = blk: {
         .bend = .{ .name = "BEND VCO", .max = 12, .initial = 2 },
         .open = knob("BEND VCF", 0),
         .shake = knob("MOD LFO", 30),
+        // A key that is held down harder opens the filter, by four octaves at most.
+        .press = knob("PRESS", 25),
     });
     break :blk all.values;
 };
@@ -64,6 +66,10 @@ voice: Synth,
 /// Where the lever is, and where it is heard to be.
 lever: [2]f32 = @splat(0),
 bent: f64 = 0,
+/// How hard each key is held, and after those how hard all of them are, and what the
+/// filter has followed of that.
+weights: [129]f32 = @splat(0),
+pressed: f64 = 0,
 pushed: bool = false,
 
 pub fn init(rate: f32, seed: u32) Self {
@@ -120,6 +126,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             x.voice.clear();
             x.pushed = x.lever[1] != 0;
             x.lever = @splat(0);
+            x.weights = @splat(0);
         }
         for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| switch (t.number) {
             midi.bend => x.lever[0] = t.value,
@@ -127,6 +134,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
                 x.lever[1] = t.value;
                 x.pushed = true;
             },
+            midi.pressure => x.weights[if (t.pitch) |k| k else 128] = t.value,
             else => {},
         };
         const moved = m.follow(ctx.frames);
@@ -139,15 +147,22 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
     const amount = m.smooth[@backingInt(Id.cv)] * 0.04;
     const octaves = m.smooth[@backingInt(Id.bend)] / 12;
     const wide = m.smooth[@backingInt(Id.open)] * 0.04;
+    const heavy = m.smooth[@backingInt(Id.press)] * 0.04;
+    var weight: f32 = 0;
+    for (x.weights) |v| weight = @max(weight, v);
     const reach = 1 - @exp(-1 / (0.004 * m.rate));
     for (from..to) |i| {
         x.bent += (x.lever[0] - x.bent) * reach;
+        x.pressed += (weight - x.pressed) * reach;
         // Releases come before attacks when several cables deliver on one frame.
         for ([_]bool{ false, true }) |on| for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
             if (n.frame != i or n.on != on or n.drum) continue;
-            if (on) x.voice.on(n.pitch, @as(f64, @floatFromInt(n.velocity)) / 127) else x.voice.off(n.pitch);
+            if (on) x.voice.on(n.pitch, @as(f64, @floatFromInt(n.velocity)) / 127) else {
+                x.voice.off(n.pitch);
+                x.weights[n.pitch] = 0;
+            }
         };
-        const y = x.voice.tick(std.math.clamp(in.cvAt(1, 0, i) + x.bent * octaves, -10, 10), std.math.clamp(in.cvAt(2, 0, i) * amount + x.bent * wide, -12, 12));
+        const y = x.voice.tick(std.math.clamp(in.cvAt(1, 0, i) + x.bent * octaves, -10, 10), std.math.clamp(in.cvAt(2, 0, i) * amount + x.bent * wide + x.pressed * heavy, -12, 12));
         // As loud as the other instruments.
         m.out[0].audio.data[0][i] = sig.both(2 * y);
         m.out[1].cv.data[0][i] = @floatCast(x.voice.envelope.voltage);

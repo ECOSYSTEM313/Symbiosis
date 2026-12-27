@@ -237,6 +237,42 @@ test "a plug-in in every format has the presets of its maker and those that some
         for (fake.all()) |*b| try equal(null, b.fault);
     }
 }
+test "a plug-in that does not give its state does not keep the song from being saved" {
+    try fake.reset();
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    const s = r.t.s;
+    const m = try s.addPlugin(&fake.entry(.clap, .wide), 2);
+    try s.connect(.{ .from = m.id, .output = 0, .to = s.out.id, .input = 0 });
+    const p = m.state.plugin;
+    p.ask(for (p.parameters, 0..) |*x, i| {
+        if (std.mem.eql(u8, x.name.text(), "Gain")) break i;
+    } else unreachable, 0.75);
+    r.t.render(2);
+    const Project = @import("../project.zig");
+    const a = r.room.allocator();
+    const before = try Project.write(a, s);
+    try equal(null, Project.silent(s));
+    fake.reject_save = true;
+    // It is still an error for whoever wants the state itself.
+    try std.testing.expectError(error.PluginState, p.save(a));
+    s.engine.tempo.store(97, .monotonic);
+    const after = try Project.write(a, s);
+    try equal(m.id, Project.silent(s).?.id);
+    try expect(!std.mem.eql(u8, before, after));
+    const stateOf = struct {
+        fn f(text: []const u8) []const u8 {
+            const from = std.mem.find(u8, text, "\"state\":").? + 8;
+            return text[from..][0..std.mem.findScalar(u8, text[from..], ',').?];
+        }
+    }.f;
+    try expect(stateOf(before).len > 8);
+    try std.testing.expectEqualStrings(stateOf(before), stateOf(after));
+    fake.reject_save = false;
+    _ = try Project.write(a, s);
+    try equal(null, Project.silent(s));
+}
 test "files of other programs are found under their maker, and those that are broken change nothing" {
     try fake.reset();
     var r: Rig = undefined;

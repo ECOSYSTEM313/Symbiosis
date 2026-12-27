@@ -182,6 +182,11 @@ fn replace(l: *Library, old: *[]const u8, text: []const u8) !void {
     l.changed();
 }
 
+/// The same for the same recording, wherever its file is.
+pub fn signatureOf(sound: *const Sound) u64 {
+    return std.hash.Wyhash.hash(@as(u32, @bitCast(sound.rate)), std.mem.sliceAsBytes(sound.frames));
+}
+
 pub fn setTags(l: *Library, id: u64, tags: []const u8) !void {
     const song = l.get(id) orelse return error.NoRecord;
     try l.replace(&song.tags, tags);

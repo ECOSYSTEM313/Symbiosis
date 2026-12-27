@@ -381,6 +381,7 @@ fn entitle() void {
     titled = now;
     call(void, window, "setTitle:", .{stringOf(text) orelse return});
 }
+var told: [400]u8 = undefined;
 fn store(elsewhere: bool) bool {
     if (away()) return false;
     var to = if (elsewhere) null else path;
@@ -398,7 +399,7 @@ fn store(elsewhere: bool) bool {
         return false;
     };
     if (chosen) rename(to);
-    ui.status = "";
+    ui.status = if (Project.silent(session)) |m| std.fmt.bufPrint(&told, "Saved. {s} did not give its state, so the file has the last one that is known.", .{m.title()}) catch "" else "";
     awake = 3;
     return true;
 }
@@ -409,6 +410,8 @@ fn begin(fresh: *Session, file: []const u8) !void {
     Ui.Exports.part(ui);
     Ui.Streams.part(ui, session);
     Ui.Birds.part(ui);
+    Ui.WarpEdit.close(ui, session);
+    Ui.Recall.close(ui, session);
     session.become(fresh) catch |e| {
         fresh.destroy();
         return e;
@@ -436,6 +439,7 @@ fn enter(from: []const u8) !void {
     errdefer gpa.free(to);
     try begin(try Project.load(io, gpa, session.engine.rate, from), from);
     rename(to);
+    if (Collect.absent(gpa, session, &told) catch null) |x| ui.status = x;
     // Somebody has not saved the last changes.
     ui.versions.finish();
     if (ui.versions.unsaved()) |e| ui.status = Ui.Past.newer(ui, e);

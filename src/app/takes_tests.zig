@@ -511,6 +511,9 @@ test "a project takes its sounds along into a folder beside it" {
     // The noise of the other track was never a file, so it is written from memory.
     // The second clip there has lost its file, and with it all there was.
     try s.addSound(.{ .strip = Rig.player, .scene = 1 }, try .missing(alloc, "/not/there/Voice.wav"));
+    // Whoever opens the song reads that at once.
+    var says: [400]u8 = undefined;
+    try std.testing.expectEqualStrings("Missing here: the sound Voice.wav. Its place stays in the song, and nothing is lost.", (try Collect.absent(alloc, s, &says)).?);
     // Another file with the name of the first take is there already.
     const folder = try std.mem.concat(a, u8, &.{ home, "/My Song Sounds" });
     try cwd.createDirPath(io, folder);

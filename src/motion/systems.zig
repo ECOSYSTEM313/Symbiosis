@@ -15,6 +15,8 @@ a: [16]f32 = @splat(1),
 b: [16]f32 = @splat(0),
 genes: [8]u16 = undefined,
 branches: [64]u8 = @splat(0),
+/// For how many turns of the clock nothing has moved in a reaction.
+calm: f32 = 0,
 cursor: usize = 0,
 fn derivative(system: usize, q: V, drive: f32) V {
     const x = q[0];
@@ -61,6 +63,7 @@ pub fn integrate(s: *Systems, k: c.Kind, p: *const c.Params, hz: f32, mod: f32) 
             }
             const a = s.a;
             const b = s.b;
+            var most: f32 = 0;
             for (0..16) |i| {
                 const l = (i + 15) % 16;
                 const r = (i + 1) % 16;
@@ -68,6 +71,17 @@ pub fn integrate(s: *Systems, k: c.Kind, p: *const c.Params, hz: f32, mod: f32) 
                 const react = a[i] * b[i] * b[i];
                 s.a[i] = c.unit(a[i] + dt * 50 * (0.16 * (a[l] + a[r] - 2 * a[i]) - react + feed * (1 - a[i])));
                 s.b[i] = c.unit(b[i] + dt * 50 * (0.08 * (b[l] + b[r] - 2 * b[i]) + react - (feed + 0.056) * b[i]));
+                most = @max(most, @abs(s.b[i] - b[i]));
+            }
+            // Once everything has evened out, nothing would ever happen again. Then
+            // one place gets what it lacks.
+            s.calm = if (most < dt * 0.05) s.calm + dt else 0;
+            if (s.calm > 0.25) {
+                const i = s.generation % 16;
+                const full = s.b[i] > 0.3;
+                s.a[i] = if (full) 1 else 0.2;
+                s.b[i] = if (full) 0 else 0.8;
+                s.calm = 0;
             }
             out = .{ s.b[0] * 2, s.b[2] * 2, s.b[4] * 2, s.b[6] * 2 };
         },

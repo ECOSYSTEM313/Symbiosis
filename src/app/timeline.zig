@@ -61,6 +61,10 @@ pub const Edges = struct {
         const blend = if (first) @min(e.blend, long) else 0;
         return .{ .up = up, .blend = blend, .down = if (last) @min(e.down, long - @max(up, blend)) else 0 };
     }
+    /// The same without a neighbour: what was a crossfade rises from silence.
+    pub fn alone(e: Edges) Edges {
+        return .{ .up = @max(e.up, e.blend), .down = e.down };
+    }
     pub fn valid(e: Edges, long: i64) bool {
         return e.up >= 0 and e.down >= 0 and e.blend >= 0 and (e.up == 0 or e.blend == 0) and e.down <= long and @max(e.up, e.blend) <= long - e.down;
     }
@@ -251,7 +255,11 @@ pub fn wipe(alloc: std.mem.Allocator, line: *Line, from: i64, to: i64, s: ?*Sess
             i += 1;
             continue;
         }
-        if (b.at >= to) return;
+        if (b.at >= to) {
+            // What it was blended with is gone, even if something else takes that place.
+            if (b.at == to) b.edges = b.edges.alone();
+            return;
+        }
         // Splinters go as well.
         const left = if (from - b.at >= shortest) from - b.at else 0;
         const right = if (b.end() - to >= shortest) b.end() - to else 0;
@@ -363,7 +371,9 @@ pub const Edit = struct {
                         }
                         x.changed += 1;
                         if (b.at >= r.to) {
-                            try append(line, b.*, -r.long());
+                            var next = b.*;
+                            if (b.at == r.to) next.edges = b.edges.alone();
+                            try append(line, next, -r.long());
                             continue;
                         }
                         const left = b.at < r.from;
@@ -601,9 +611,13 @@ pub fn trim(s: *Session, id: u32, from: i64, to: i64) !void {
     const b = trimmed(&line.items[r.index], from, to);
     if (std.meta.eql(b, line.items[r.index])) return;
     try line.ensureUnusedCapacity(s.engine.alloc, 2);
+    const old_end = line.items[r.index].end();
     // It must not cut itself.
     _ = line.orderedRemove(r.index);
+    // Whoever is blended with its end still is, if that has not moved.
+    const next = if (b.end() == old_end and r.index < line.items.len) line.items[r.index] else null;
     lay(s.engine.alloc, line, b, s) catch unreachable;
+    if (next) |x| line.items[find(s, x.id).?.index].edges = x.edges;
     settle(s, r.strip);
     freshen(s);
 }
@@ -617,7 +631,7 @@ pub fn trimmed(old: *const Block, from: i64, to: i64) Block {
     b.at = first;
     b.long = last - first;
     b.edges = b.edges.slice(true, true, b.long);
-    if (first != old.at) b.edges.blend = 0;
+    if (first != old.at) b.edges = b.edges.alone();
     b.from += first - old.at;
     // It has gone round before that.
     if (b.from < 0) b.from = @mod(b.from, old.leaf.slot.length());
@@ -654,13 +668,17 @@ pub fn take(s: *Session, r: Range) !*Scrap {
         const to = @min(b.end(), r.to);
         if (to - from < shortest) continue;
         const track = i - r.first;
+        // Without the one before, there is nothing to blend with where it goes.
+        const last = if (items.items.len > 0) &items.items[items.items.len - 1] else null;
+        const beside = last != null and last.?.track == track and last.?.at + last.?.long == from - r.from;
+        const edges = b.edges.slice(from == b.at, to == b.end(), to - from);
         const sheet = for (sheets.items, 0..) |*x, k| {
             if (x.leaf == b.leaf and x.track == track) break k;
         } else blk: {
             try sheets.append(alloc, .{ .leaf = b.leaf, .from = s.rootsOf(&b.leaf.slot, i), .track = track });
             break :blk sheets.items.len - 1;
         };
-        try items.append(alloc, .{ .track = track, .at = from - r.from, .long = to - from, .from = b.from + from - b.at, .id = if (to - from == b.long) b.id else 0, .sheet = sheet, .edges = b.edges.slice(from == b.at, to == b.end(), to - from) });
+        try items.append(alloc, .{ .track = track, .at = from - r.from, .long = to - from, .from = b.from + from - b.at, .id = if (to - from == b.long) b.id else 0, .sheet = sheet, .edges = if (beside) edges else edges.alone() });
     };
     const x = try alloc.create(Scrap);
     errdefer alloc.destroy(x);

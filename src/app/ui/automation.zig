@@ -179,7 +179,7 @@ fn inside(s: *const Session, x: Fold, out: *[most_knobs]Which) []const Which {
         .midi => if (s.slot()) |c| {
             var room: [wheels.most]u9 = undefined;
             const lane: u2 = @intCast(s.lane());
-            for (wheels.choices(&c.clip, lane, &room)) |code| if (n < out.len) {
+            for (wheels.choices(&c.clip, lane, notes.keyOf(s), &room)) |code| if (n < out.len) {
                 out[n] = .{ .wheel = .{ .code = code, .lane = lane } };
                 n += 1;
             };

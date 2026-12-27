@@ -199,10 +199,10 @@ pub fn nextWay(s: *const Session, l: *Link) void {
     const sort = Remote.sortOf(s, l.to) orelse return;
     const all: []const Remote.Way = switch (l.from.kind) {
         .control => if (sort == .onoff) &.{ .toggle, .absolute } else &.{ .absolute, .toggle, .relative },
-        .note => &.{ .toggle, .absolute },
+        .note => if (sort == .knob) &.{ .toggle, .absolute, .press } else &.{ .toggle, .absolute },
         .program => &.{.toggle},
         .fine, .nrpn, .rpn => if (sort == .onoff) &.{ .toggle, .absolute } else &.{ .absolute, .toggle },
-        .bend, .pressure => &.{ .absolute, .toggle },
+        .bend, .pressure, .touch => &.{ .absolute, .toggle },
     };
     const now = std.mem.findScalar(Remote.Way, all, l.way) orelse all.len - 1;
     l.way = all[(now + 1) % all.len];
@@ -213,6 +213,7 @@ fn wayName(l: *const Link, sort: Remote.Sort) []const u8 {
         .absolute => if (l.from.kind == .note) "HOW HARD" else "KNOB",
         .toggle => if (sort == .choice) "NEXT ONE" else "SWITCH",
         .relative => "ENDLESS",
+        .press => "PRESSURE",
     };
 }
 
@@ -220,7 +221,8 @@ fn wayName(l: *const Link, sort: Remote.Sort) []const u8 {
 /// any other one will do.
 fn fits(m: *const Midi, l: *const Link, c: *const Call) bool {
     const f = &l.from;
-    if (f.kind != c.kind or f.channel != c.channel or f.number != c.number) return false;
+    const presses = l.way == .press and f.kind == .note and c.kind == .touch;
+    if (f.kind != c.kind and !presses or f.channel != c.channel or f.number != c.number) return false;
     return (m.find(.in, &f.device) orelse c.port) == c.port;
 }
 /// Does what devices ask for. True if there was anything.
@@ -303,6 +305,7 @@ fn passes(x: *Map, c: *const Call) bool {
             ear.key = if (c.value > 0) c.* else null;
         },
         // A key that is held is also pressed.
+        .touch => return true,
         .pressure => if (ear.key != null or since(ear.key_time, c) < 0.3) return true,
         .control => {
             // The finer half of a knob that speaks twice.
@@ -336,7 +339,7 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) bool {
         if (l.to == .dj and here.value == 0) Ui.DJ.letGo(s, l.to.dj);
         const deed = Remote.read(l, &here, sort, Remote.current(s, l.to), m.takeover);
         // The control shows this by itself, or it has switched off its lamp.
-        l.lit = if (sort == .knob and l.way == .absolute and c.kind != .note) here.value else null;
+        l.lit = if (sort == .knob and l.way == .absolute and c.kind != .note and c.kind != .touch) here.value else null;
         l.turned = c.time;
         if (l.to == .version) {
             switch (deed) {
@@ -443,6 +446,7 @@ pub fn tick(ui: *Ui, s: *Session, m: *Midi) void {
         for (m.slots.getPtr(.in).slice(), 0..) |*x, port| {
             if (x.endpoint == 0 or !x.use.remote or own != null and own.? != port) continue;
             for (parts) |k| taken[port][l.from.channel][k / 64] |= @as(u64, 1) << @intCast(k % 64);
+            if (Remote.further(l)) |k| taken[port][l.from.channel][k / 64] |= @as(u64, 1) << @intCast(k % 64);
         }
     }
     Ui.Surfaces.tick(ui, s, m, &taken);

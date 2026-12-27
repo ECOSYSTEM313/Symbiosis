@@ -148,7 +148,8 @@ pub fn send(d: *Deck, command: Command) void {
         .seek, .jump, .launch, .jog, .loop, .roll => |x| if (!std.math.isFinite(x)) return,
         else => {},
     }
-    if (!d.events.push(.{ .serial = d.serial, .command = command })) d.lost.store(d.serial, .release);
+    // A turn of the jog wheel holds nothing that would have to be let go again.
+    if (!d.events.push(.{ .serial = d.serial, .command = command }) and command != .jog) d.lost.store(d.serial, .release);
 }
 
 /// One coherent snapshot even if the callback is already on the next block.
@@ -189,6 +190,8 @@ const Head = struct {
     target: f64 = 0,
     shadow: f64 = 0,
     velocity: f64 = 0,
+    /// How much of a scratch is heard. It rises from nothing, or else it would click.
+    grip: f32 = 0,
     bend: f64 = 0,
     speed: f64 = 0,
     grains: Grains = .{},
@@ -287,6 +290,7 @@ const Head = struct {
                     h.target = h.at;
                     h.shadow = h.at;
                     h.velocity = 0;
+                    h.grip = 0;
                     h.touching = true;
                 } else h.release(c);
                 return true;
@@ -378,12 +382,10 @@ const Grains = struct {
         return fl(position) - fl(r.ahead) - @round(delta / step) * r.speed;
     }
 
-    fn sample(r: *const Tape.Head, x: f64, loop: ?Head.Loop) Pair {
-        if (loop) |l| if (x < l.start or x >= l.end) return r.read(l.start + @mod(x - l.start, l.end - l.start));
-        return r.read(x);
-    }
-
-    fn read(g: *Grains, r: *const Tape.Head, at: f64, step: f64, half: usize, loop: ?Head.Loop) Pair {
+    /// Grains run ahead of the deck or behind it, so near the end of a loop they
+    /// read a little past it. Going back there would jump in the middle of a grain.
+    /// The deck itself goes back with a short fade, and the grains begin again.
+    fn read(g: *Grains, r: *const Tape.Head, at: f64, step: f64, half: usize) Pair {
         if (g.hop != half) {
             g.* = .{ .hop = half, .older = at, .newer = at };
         } else if (g.age == half) {
@@ -395,9 +397,9 @@ const Grains = struct {
         const offset = fl(g.age) * r.speed;
         const x: f32 = @floatCast(fl(g.age) / fl(half));
         g.age += 1;
-        const a = sample(r, g.older + offset, loop);
+        const a = r.read(g.older + offset);
         if (g.older == g.newer) return a;
-        const b = sample(r, g.newer + offset, loop);
+        const b = r.read(g.newer + offset);
         return a + (b - a) * both(x * x * (3 - 2 * x));
     }
 };
@@ -568,17 +570,19 @@ fn render(d: *Deck, ctx: *const sig.Context, tick: f64, out: []Pair, s: *const S
         if (h.touching) {
             const want = std.math.clamp((h.target - h.at) / (0.006 * s.rate), -4, 4);
             h.velocity += (want - h.velocity) * chase;
-            if (@abs(h.velocity) >= 0.001) {
-                r.speed = @abs(h.velocity) * natural;
-                frame = r.read(h.at) * both(@floatCast(@min(1, @abs(h.velocity) * 15)));
+            // Also while the record turns around, or there would be a hole of one frame.
+            if (h.grip > 0) {
+                r.speed = @max(0.001, @abs(h.velocity)) * natural;
+                frame = r.read(h.at) * both(h.grip);
             }
+            Output.glide(&h.grip, @floatCast(@min(1, @abs(h.velocity) * 15)), @min(1, 4 * glide));
             h.at = std.math.clamp(h.at + h.velocity * natural, 0, end);
         } else if (h.playing and h.at < end) {
             const locked = c.lock and step >= (0.5 - 1e-8) * natural and step <= (2 + 1e-8) * natural;
             if (locked) {
                 if (h.grains.hop == 0) o.cut();
                 r.speed = natural;
-                frame = h.grains.read(&r, h.at, step, half, h.loop);
+                frame = h.grains.read(&r, h.at, step, half);
             } else {
                 if (h.grains.hop != 0) {
                     h.grains = .{};

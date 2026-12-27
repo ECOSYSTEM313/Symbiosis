@@ -263,3 +263,102 @@ test "DJ live timeline capture waits for BACK and deleting then restoring a deck
     try expect(!a.deck.status().playing and !a.deck.settings.cue);
     try equal(@as(f32, 0.8), a.deck.settings.cross);
 }
+
+test "DJ print starts on a beat of the song that plays" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    t.ui.visit(s, .dj);
+    _ = run(s, 256 * 53);
+    s.toggle();
+    _ = run(s, 256 * 900);
+    const h = s.engine.dj.load(.acquire).?;
+    const w = (h.complete.take() orelse h.complete.current()).*;
+    try expect(w.end != w.first);
+    const inc = s.engine.speed() * 960 / 60 / s.engine.rate;
+    const tick = s.engine.position - @as(f64, @floatFromInt(h.written - w.first)) * inc;
+    try expect(@mod(tick + 1, 960) < 2);
+}
+test "DJ tags being typed stay with their song" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.visit(s, .dj);
+    const l = &ui.dj.library;
+    const one = try l.add("/a/one.wav");
+    const two = try l.add("/a/two.wav");
+    try l.setTags(two, "keep these");
+    ui.dj.selected = one;
+    try t.click(.{ .dj = .tags });
+    _ = ui.key(s, 'x', .{ .text = "warm" });
+    Ui.DJ.browse(ui, 1);
+    _ = ui.key(s, 13, .{});
+    try std.testing.expectEqualStrings("warm", l.get(one).?.tags);
+    try std.testing.expectEqualStrings("keep these", l.get(two).?.tags);
+}
+test "DJ deck and library stay together when the sounds are collected" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var other = std.testing.tmpDir(.{});
+    defer other.cleanup();
+    const path = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/test.wav", .{tmp.sub_path});
+    defer alloc.free(path);
+    const home = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/song.symbiosis", .{other.sub_path});
+    defer alloc.free(home);
+    const data = try alloc.alloc(i16, 48000);
+    defer alloc.free(data);
+    @memset(data, 0);
+    for (0..12) |i| @memset(data[i * 4000 ..][0..100], 1200);
+    try wav.write(io, path, .{ .rate = 8000, .channels = 1, .data = data });
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.visit(s, .dj);
+    const at = try t.spot(.{ .dj = .{ .wave = 0 } });
+    ui.drop(s, at[0], at[1], &.{path});
+    for (0..8000) |_| {
+        _ = ui.tick(s);
+        if (!ui.dj.library.busy()) break;
+        try io.sleep(.fromMilliseconds(1), .awake);
+    }
+    const d = Decks.get(s, 0).?;
+    const song = ui.dj.library.get(d.song).?;
+    _ = run(s, 512);
+    _ = try @import("../collect.zig").collect(io, alloc, s, home);
+    try expect(!std.mem.eql(u8, d.deck.sound.?.path, song.path));
+    try t.click(.{ .dj = .{ .deck = .{ .number = 0, .op = .pad2 } } });
+    try expect(song.cues[1] != null);
+    // Another recording that has the same number in the library of somebody else.
+    song.signature +%= 1;
+    try t.click(.{ .dj = .{ .deck = .{ .number = 0, .op = .pad3 } } });
+    try expect(d.pads[2] != null and song.cues[2] == null);
+    // The same song in a library that has not looked at it yet.
+    const copy = try alloc.dupe(u8, d.deck.sound.?.path);
+    alloc.free(song.path);
+    song.path = copy;
+    song.seconds = 0;
+    song.signature = 0;
+    d.deck.send(.{ .seek = 2 });
+    _ = run(s, 512);
+    try t.click(.{ .dj = .{ .deck = .{ .number = 0, .op = .anchor } } });
+    try expect(song.manual and song.anchor > 1.5 and song.seconds == d.deck.sound.?.time());
+    ui.dj.library.dirty = false;
+}
+test "DJ library goes on with the songs that nobody has looked at yet" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/library.json", .{tmp.sub_path});
+    defer alloc.free(path);
+    var l = @import("../../DJ/library.zig"){ .alloc = alloc };
+    defer l.deinit();
+    _ = try l.add("/nowhere/one.wav");
+    try l.save(io, path);
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.io = io;
+    t.ui.dj.path = path;
+    t.ui.visit(t.s, .dj);
+    try expect(t.ui.dj.library.busy());
+}

@@ -29,6 +29,8 @@ pub const Kind = enum {
     fine,
     nrpn,
     rpn,
+    /// How hard one key is held. It belongs to the link of that key.
+    touch,
     /// Whether it has more than 128 steps.
     pub fn wide(k: Kind) bool {
         return switch (k) {
@@ -41,7 +43,7 @@ pub const Kind = enum {
     }
 };
 /// One bit for everything on a channel that can be mapped.
-pub const words = (3 * 128 + 2 + 63) / 64;
+pub const words = (4 * 128 + 2 + 63) / 64;
 /// A message that belongs to the mapping. Releases have the value zero.
 pub const Call = struct {
     time: u64 = 0,
@@ -60,6 +62,7 @@ pub const Call = struct {
             // The last eight are about the whole channel.
             0xb0 => if (a < 120) .control else return null,
             0xc0 => .program,
+            0xa0 => .touch,
             0xd0 => .pressure,
             0xe0 => .bend,
             else => return null,
@@ -68,7 +71,7 @@ pub const Call = struct {
             .note => if (x[0] & 0xf0 == 0x80) {
                 c.value = 0;
             },
-            .control => {},
+            .control, .touch => {},
             .program => c.value = 127,
             .pressure => {
                 c.value = a;
@@ -96,6 +99,7 @@ fn bit(kind: Kind, number: u7) usize {
         .note, .control, .program => @as(usize, @backingInt(kind)) * 128 + number,
         .bend => 384,
         .pressure => 385,
+        .touch => 386 + @as(usize, number),
         .fine, .nrpn, .rpn => unreachable,
     };
 }
@@ -112,6 +116,10 @@ pub fn claims(x: *const Source, buf: *[6]usize) []const usize {
     };
     for (numbers, buf[0..numbers.len]) |n, *b| b.* = bit(.control, n);
     return buf[0..numbers.len];
+}
+/// What a link needs besides: a key that is pressed further.
+pub fn further(l: *const Link) ?usize {
+    return if (l.from.kind == .note and l.way == .press) bit(.touch, @intCast(l.from.number & 127)) else null;
 }
 /// Puts together what comes in several messages, on one channel of one device.
 pub const Ear = struct {
@@ -210,7 +218,7 @@ pub const Source = struct {
             .control => std.fmt.bufPrint(buf, "CC{d}", .{x.number}),
             .program => std.fmt.bufPrint(buf, "PC{d}", .{@as(u32, x.number) + 1}),
             .bend => std.fmt.bufPrint(buf, "Bend", .{}),
-            .pressure => std.fmt.bufPrint(buf, "Press", .{}),
+            .pressure, .touch => std.fmt.bufPrint(buf, "Press", .{}),
         } catch unreachable;
     }
 };
@@ -268,7 +276,9 @@ pub const Target = union(enum) {
     down,
     launch,
 };
-pub const Way = enum { absolute, toggle, relative };
+/// The last one is for keys: it follows how hard the key is held, and goes back when it
+/// is let go.
+pub const Way = enum { absolute, toggle, relative, press };
 pub const Takeover = enum { jump, pickup, scale };
 /// How endless knobs say how far they were turned back: as 127, 126, or as 63,
 /// 62, or as 65, 66.
@@ -361,6 +371,10 @@ pub const Sort = enum { knob, choice, onoff, button };
 pub const Deed = union(enum) { nothing, press, on: bool, set: f32, by: i32 };
 /// What a call means for a target that is at `now`.
 pub fn read(l: *Link, c: *const Call, sort: Sort, now: f32, takeover: Takeover) Deed {
+    if (l.way == .press) {
+        const v = if (c.kind == .touch) c.share() else 0;
+        return if (sort == .knob) .{ .set = l.low + v * (l.high - l.low) } else .nothing;
+    }
     const v = c.share();
     const down = if (c.kind == .note) c.value > 0 else v >= 0.5;
     const pressed = down and (!l.held or c.kind == .note or c.kind == .program);
@@ -447,7 +461,7 @@ fn wayFor(kind: Kind, sort: Sort) Way {
     return switch (kind) {
         .note, .program => .toggle,
         .control => if (sort == .onoff) .toggle else .absolute,
-        .bend, .pressure => .absolute,
+        .bend, .pressure, .touch => .absolute,
         .fine, .nrpn, .rpn => if (sort == .onoff) .toggle else .absolute,
     };
 }
@@ -723,6 +737,7 @@ pub fn messages(x: *const Source, v: u14, out: *[4][3]u8) []const [3]u8 {
         .control => out[0] = .{ 0xb0 | channel, a, low },
         .program => out[0] = .{ 0xc0 | channel, a, 0 },
         .pressure => out[0] = .{ 0xd0 | channel, low, 0 },
+        .touch => out[0] = .{ 0xa0 | channel, a, low },
         .bend => out[0] = .{ 0xe0 | channel, low, high },
         .fine => {
             out[0..2].* = .{ .{ 0xb0 | channel, a & 31, high }, .{ 0xb0 | channel, a & 31 | 32, low } };
@@ -751,9 +766,9 @@ test "messages become calls" {
     try near(1, Call.from(0, 0, .{ 0xe0, 127, 127 }).?.share(), 1e-6);
     try equal(33, Call.from(0, 0, .{ 0xd0, 33, 0 }).?.value);
     try equal(null, Call.from(0, 0, .{ 0xb0, 123, 0 }));
-    try equal(null, Call.from(0, 0, .{ 0xa0, 60, 10 }));
+    try equal(Call{ .kind = .touch, .number = 60, .value = 10 }, Call.from(0, 0, .{ 0xa0, 60, 10 }).?);
     var used = std.StaticBitSet(words * 64).empty;
-    for ([_]Kind{ .note, .control, .program, .bend, .pressure }) |k| for (0..if (k == .bend or k == .pressure) 1 else 128) |n| {
+    for ([_]Kind{ .note, .control, .program, .bend, .pressure, .touch }) |k| for (0..if (k == .bend or k == .pressure) 1 else 128) |n| {
         const b = bit(k, @intCast(n));
         try expect(!used.isSet(b));
         used.set(b);

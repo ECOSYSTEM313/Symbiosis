@@ -78,7 +78,10 @@ pub const Notes = struct {
     /// Without room, what is on its way already takes the new value, for the
     /// place where a wheel comes to rest matters most. False if nobody learns it.
     pub fn turn(n: *Notes, t: Turn) bool {
-        if (n.turns < n.turned.len) {
+        // The gestures of single notes leave room for the pedal. They are told again
+        // when they find none.
+        const room = n.turned.len - @as(usize, if (t.member.id != 0) 8 else 0);
+        if (n.turns < room) {
             n.turned[n.turns] = t;
             n.turns += 1;
             return true;
@@ -187,7 +190,7 @@ pub const Random = struct {
 
 /// Sends notes on, now or later, and makes sure that each of them ends.
 pub const Flow = struct {
-    const Event = struct { at: u64, serial: u32, on: bool, key: Key, velocity: u7 };
+    const Event = struct { at: u64, serial: u32, on: bool, key: Key, velocity: u7, source: u7 = 0 };
     /// Frames since the start, at the beginning of the block.
     now: u64 = 0,
     /// The frame that is being worked on.
@@ -203,6 +206,11 @@ pub const Flow = struct {
     sounding: [lanes][128]u8 = @splat(@splat(0)),
     since: [lanes][128]u64 = @splat(@splat(0)),
     total: usize = 0,
+    /// The key that comes in and makes the notes that go out now, and the one that made
+    /// each note that sounds. How hard it is held counts for all of them.
+    source: u7 = 0,
+    origin: [lanes][128]u7 = @splat(@splat(0)),
+    weight: [lanes][128]f32 = @splat(@splat(0)),
     members: [64]Note = undefined,
     member_count: usize = 0,
     pub fn memberIndex(f: *const Flow, lane: u4, member: Member) ?usize {
@@ -241,7 +249,7 @@ pub const Flow = struct {
             f.full = f.full or !on;
             return;
         }
-        f.queue[i] = .{ .at = at, .serial = f.serial, .on = on, .key = key, .velocity = velocity };
+        f.queue[i] = .{ .at = at, .serial = f.serial, .on = on, .key = key, .velocity = velocity, .source = f.source };
         f.serial +%= 1;
         f.count += 1;
         while (i > 0) {
@@ -271,6 +279,7 @@ pub const Flow = struct {
         if (f.full) f.silence();
         while (f.count > 0 and f.queue[0].at <= f.time()) {
             const e = f.pop();
+            f.source = e.source;
             if (e.on) f.press(e.key, e.velocity) else f.lift(e.key);
         }
     }
@@ -296,7 +305,22 @@ pub const Flow = struct {
         if (n.* > 0) f.send(key, 0) else f.total += 1;
         n.* += 1;
         since.* = f.time();
+        f.origin[key.lane][key.pitch] = f.source;
         f.send(key, @max(1, velocity));
+        const held = f.weight[key.lane][f.source];
+        if (held > 0) f.lean(key.lane, key.pitch, held);
+    }
+    fn lean(f: *Flow, lane: u4, pitch: u7, value: f32) void {
+        const t = Turn{ .frame = f.frame, .lane = lane, .number = pressure, .value = value, .pitch = pitch };
+        _ = f.out[0].turn(t);
+        _ = f.out[1 + @as(usize, lane)].turn(t);
+    }
+    /// Somebody presses a key that is down. Every note that it made feels that.
+    pub fn squeeze(f: *Flow, lane: u4, key: u7, value: f32) void {
+        f.weight[lane][key] = value;
+        for (&f.sounding[lane], &f.origin[lane], 0..) |n, from, pitch| {
+            if (n > 0 and from == key) f.lean(lane, @intCast(pitch), value);
+        }
     }
     pub fn lift(f: *Flow, key: Key) void {
         const n = &f.sounding[key.lane][key.pitch];

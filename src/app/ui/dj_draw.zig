@@ -137,7 +137,7 @@ fn row(ui: *Ui, s: *const Session, n: u3, a: Area) void {
         g.center(.small, wave.x + @divTrunc(wave.w, 2), y + 21, if (active) tint else style.dim, if (j.pending[n].id != 0) "CHECKING GRID AND KEY" else "DROP AUDIO OR PRESS LOAD", 0);
     }
     const song = if (t) |z| j.library.get(z.song) else null;
-    const code = if (song != null and snd != null and std.mem.eql(u8, song.?.path, snd.?.path)) song.?.camelot else "";
+    const code = if (song != null and j.owns(t.?, song.?)) song.?.camelot else "";
     const speed = if (settings.sync) s.engine.speed() else settings.bpm * settings.speed;
     g.text(.small, at, y + 4, tint, if (snd != null) style.print(&b, "{d:.2} {s}", .{ speed, code }) else "— BPM");
     if (snd != null) {

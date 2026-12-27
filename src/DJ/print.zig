@@ -22,6 +22,8 @@ complete: Exchange(Window) = .{ .slots = @splat(.{}) },
 written: usize = 0,
 expected: ?f64 = null,
 boundary: f64 = 0,
+/// How far the beats of the song are from those of the performance clock, in ticks.
+phase: f64 = 0,
 starts: [beats]usize = undefined,
 count: usize = 0,
 oldest: usize = 0,
@@ -76,7 +78,19 @@ pub fn push(p: *Print, ctx: *const sig.Context, out: []const sig.Pair) void {
     if (p.expected) |at| {
         if (@abs(start - at) > epsilon) p.reset();
     }
-    if (p.expected == null) p.boundary = @ceil((start - epsilon) / ticks) * ticks;
+    // While the song plays, its beats count. They move against the performance
+    // clock when it starts, stops or jumps, and then eight new ones are needed.
+    const phase = if (ctx.playing) ctx.position - start else 0;
+    const turned = @abs(@mod(phase - p.phase + ticks / 2, ticks) - ticks / 2) > 1;
+    if (p.expected == null or turned) {
+        if (turned) {
+            p.complete.publish(&.{});
+            p.count = 0;
+            p.oldest = 0;
+        }
+        p.phase = phase;
+        p.boundary = @ceil((start + phase - epsilon) / ticks) * ticks - phase;
+    }
 
     // Reserve before writing. Each stereo frame is one atomic word. A
     // reader that observes even one replacement also observes this claim

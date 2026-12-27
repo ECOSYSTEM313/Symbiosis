@@ -184,7 +184,7 @@ const Load = struct {
         const sound = try Reader.begin(x.alloc, x.path, Sound.seconds + 1);
         errdefer sound.release();
         if (duration(sound) > Sound.seconds) return error.SongTooLong;
-        x.signature = std.hash.Wyhash.hash(@as(u32, @bitCast(sound.rate)), std.mem.sliceAsBytes(sound.frames));
+        x.signature = Library.signatureOf(sound);
         if (x.signature != x.cached or x.cached == 0) {
             const src = Source.init(sound);
             x.grid = try Beats.detectStream(x.alloc, src);

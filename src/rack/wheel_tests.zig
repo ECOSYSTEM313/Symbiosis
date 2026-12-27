@@ -703,3 +703,278 @@ test "MPE a cable preserves the original ID for gestures, release and unplug aft
     try equal(source, x.key(0, 2, false, 64)[0].member);
     try equal(0, t.total);
 }
+
+test "a track is not bent any more once MPE is turned on" {
+    const x = try Solo.init();
+    defer x.m.release();
+    const t = x.m.state.track;
+    t.hears[0].store(0xffff, .monotonic);
+    // MPE is off, the controller already sends per-note bends on its member channels.
+    _ = x.turn(0, 2, midi.bend, 0.5);
+    const zone = midi.Mpe.Zone{ .mode = .lower };
+    t.hears[0].store(zone.mask(), .monotonic);
+    t.zone.store(@bitCast(zone), .release);
+    // The finger comes back to the middle on its own channel.
+    _ = x.turn(0, 2, midi.bend, 0);
+    try equal(0, t.wheels[0][midi.bend].given);
+}
+
+test "a key that is held while MPE is turned on still ends outside" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.ports[0] = .from("Keys");
+    const i = s.open.strip;
+    s.arm();
+    const e = &s.engine;
+    // Make the track use a channel that is not the manager's.
+    s.strips.items[i].module.state.track.number.store(1, .monotonic);
+    e.sending.store(true, .release);
+    try expect(e.inbox.push(.{ .time = 0, .on = true, .pitch = 61, .velocity = 92, .port = 0, .channel = 0 }));
+    var buf: [64]Pair = undefined;
+    e.render(&buf);
+    s.strip().source.zone = .{ .mode = .lower };
+    s.arm();
+    e.render(&buf);
+    try expect(e.inbox.push(.{ .time = 0, .on = false, .pitch = 61, .port = 0, .channel = 0 }));
+    e.render(&buf);
+    e.render(&buf);
+    var held: [16]i32 = @splat(0);
+    while (e.outbox.pop()) |m| {
+        if (m.message[0] & 0xf0 == 0x90) held[m.message[0] & 15] += 1;
+        if (m.message[0] & 0xf0 == 0x80) held[m.message[0] & 15] -= 1;
+    }
+    for (held) |h| try equal(0, h);
+}
+
+test "the next note on an MPE channel begins with the bend that the channel has" {
+    const x = try Solo.init();
+    defer x.m.release();
+    const t = x.m.state.track;
+    const zone = midi.Mpe.Zone{ .mode = .lower };
+    t.hears[0].store(zone.mask(), .monotonic);
+    t.zone.store(@bitCast(zone), .release);
+    const n = x.play(&.{
+        .{ .frame = 0, .port = 0, .channel = 2, .on = true, .pitch = 60, .velocity = 90 },
+        .{ .frame = 5, .port = 0, .channel = 2, .move = .{ .number = midi.bend, .value = 0.5 } },
+        .{ .frame = 9, .port = 0, .channel = 2, .on = true, .pitch = 64, .velocity = 90 },
+    });
+    var last: f32 = -9;
+    for (n.moves()) |m| if (m.number == midi.bend) {
+        last = m.value;
+    };
+    try equal(0.5, last);
+}
+
+test "the pedal comes up while the MPE gestures of many notes move" {
+    const x = try Solo.init();
+    defer x.m.release();
+    const t = x.m.state.track;
+    t.hears[0].store(0xffff, .monotonic);
+    const c = try alloc.create(Track.Clip);
+    defer alloc.destroy(c);
+    c.* = .{ .sequencer = false, .id = 42 };
+    for (0..17) |i| {
+        var g = midi.Mpe.Gesture{ .member = .{ .id = @intCast(i + 1), .channel = @intCast(1 + i % 15) } };
+        for (midi.Mpe.axes) |a| {
+            g.put(.{ .axis = a, .at = 0, .value = 0 });
+            g.put(.{ .axis = a, .at = 65535, .value = 16383 });
+        }
+        try expect(c.addGesture(.{ .start = 0, .length = 1000, .pitch = @intCast(40 + i), .velocity = 90, .lane = 0 }, &g));
+    }
+    t.queued.store(c.id, .monotonic);
+    t.exchange.publish(c);
+    _ = x.turn(0, 0, midi.pedal, 1);
+    _ = x.key(0, 0, true, 90);
+    _ = x.key(0, 0, false, 90);
+    try expect(t.pedals[0].keeps(0, 90));
+    var ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = true, .position = 0, .increment = 0.04, .frames = 64, .live = &.{} };
+    const Step = struct { on: ?bool = null, pedal: ?f32 = null };
+    for ([_]Step{ .{}, .{ .pedal = 0 }, .{}, .{} }) |s| {
+        const live = [_]sig.Live{if (s.pedal) |v| .{ .frame = 9, .port = 0, .channel = 0, .move = .{ .number = midi.pedal, .value = v } } else .{ .frame = 9, .port = 0, .channel = 0, .on = s.on orelse false, .pitch = 90, .velocity = if (s.on orelse false) 80 else 0 }};
+        ctx.live = if (s.on == null and s.pedal == null) &.{} else &live;
+        t.process(x.m.out, &ctx);
+        ctx.jump = false;
+        ctx.position += 64 * 0.04;
+    }
+    try expect(!t.pedals[0].keeps(0, 90));
+}
+
+test "ten fingers on an MPE controller leave no note behind at a large buffer" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.ports[0] = .from("Keys");
+    s.strip().source.zone = .{ .mode = .lower };
+    s.arm();
+    const e = &s.engine;
+    var buf: [2048]Pair = undefined;
+    for (0..10) |f| try expect(e.inbox.push(.{ .time = 0, .on = true, .pitch = @intCast(50 + f), .velocity = 92, .port = 0, .channel = @intCast(1 + f) }));
+    e.render(&buf);
+    // 200 messages a second for each of three axes of ten fingers: 256 in 2048 frames.
+    for (0..47) |b| { // two seconds
+        for (0..256) |i| {
+            _ = e.inbox.push(.{ .time = 0, .port = 0, .channel = @intCast(1 + i % 10), .move = .{ .number = ([_]u8{ midi.bend, midi.pressure, 74 })[i / 10 % 3], .value = @as(f32, @floatFromInt((b * 256 + i) % 100)) / 100 } });
+        }
+        if (b == 46) for (0..10) |f| {
+            _ = e.inbox.push(.{ .time = 0, .pitch = @intCast(50 + f), .port = 0, .channel = @intCast(1 + f) });
+        };
+        e.render(&buf);
+    }
+    for (0..40) |_| e.render(&buf);
+    try equal(0, s.strip().module.state.track.touches);
+}
+
+test "an MPE note over a cable keeps its first bend when another ends on the same frame" {
+    const x = try Solo.init();
+    defer x.m.release();
+    const t = x.m.state.track;
+    t.hears[sig.cable].store(0xffff, .monotonic);
+    const a = midi.Mpe.Member{ .id = 1, .channel = 3 };
+    const b = midi.Mpe.Member{ .id = 2, .channel = 3 };
+    var in = sig.Notes{};
+    _ = in.push(.{ .frame = 0, .pitch = 64, .velocity = 95, .lane = 0, .drum = false, .on = true, .member = a });
+    t.feed(&in, 0);
+    _ = x.play(&.{});
+    in.clear();
+    _ = in.push(.{ .frame = 4, .pitch = 64, .velocity = 0, .lane = 0, .drum = false, .on = false, .member = a });
+    _ = in.push(.{ .frame = 4, .pitch = 66, .velocity = 95, .lane = 0, .drum = false, .on = true, .member = b });
+    _ = in.turn(.{ .frame = 4, .number = midi.bend, .value = 0.5, .pitch = 66, .lane = 0, .member = b });
+    t.feed(&in, 0);
+    const n = x.play(&.{});
+    var last: f32 = -9;
+    for (n.moves()) |m| if (m.number == midi.bend) {
+        last = m.value;
+    };
+    try equal(0.5, last);
+}
+
+test "later notes on a key end outside after MPE was turned on and off" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.ports[0] = .from("Keys");
+    s.strip().module.state.track.number.store(1, .monotonic);
+    s.arm();
+    const e = &s.engine;
+    e.sending.store(true, .release);
+    var buf: [64]Pair = undefined;
+    try expect(e.inbox.push(.{ .time = 0, .on = true, .pitch = 61, .velocity = 92, .port = 0 }));
+    e.render(&buf);
+    s.strip().source.zone = .{ .mode = .lower };
+    s.arm();
+    e.render(&buf);
+    try expect(e.inbox.push(.{ .time = 0, .pitch = 61, .port = 0 }));
+    e.render(&buf);
+    s.strip().source.zone = .{};
+    s.arm();
+    e.render(&buf);
+    while (e.outbox.pop()) |_| {}
+    for ([_]bool{ true, false }) |on| {
+        try expect(e.inbox.push(.{ .time = 0, .on = on, .pitch = 61, .velocity = 92, .port = 0 }));
+        e.render(&buf);
+    }
+    var last: u8 = 0;
+    while (e.outbox.pop()) |m| if (m.message[0] < 0xa0) {
+        last = m.message[0];
+    };
+    try equal(0x83, last);
+}
+/// What the voices give out for one key that is held as hard as this.
+fn pressed(how: *const Voices.Manner, key: ?u7, value: f32, before: bool) [6]sig.Signal {
+    var v = Voices{};
+    var out: [6]sig.Signal = @splat(.silent(.cv));
+    var notes = sig.Notes{};
+    const t = sig.Turn{ .frame = 0, .lane = 0, .number = midi.pressure, .value = value, .pitch = key };
+    if (before) _ = notes.turn(t);
+    _ = notes.push(.{ .frame = 0, .on = true, .lane = 0, .pitch = 60, .velocity = 127, .drum = false });
+    v.process(how, &.{&notes}, &out, 16);
+    notes.clear();
+    if (!before) _ = notes.turn(t);
+    for (0..40) |_| {
+        v.process(how, &.{&notes}, &out, 64);
+        notes.clear();
+    }
+    return out;
+}
+test "voices feel a key and the whole keyboard alike, softly or firmly, and sway when they are pressed" {
+    var how = Voices.Manner{ .used = 1, .glide = 1, .legato = false, .bend = 0.5, .reach = 1 };
+    for ([_]?u7{ 60, null }) |key| {
+        try near(0.25, pressed(&how, key, 0.25, false)[4].cv.data[0][15], 0.001);
+        // A light finger is enough, or a heavy one is needed.
+        how.curve = 0.5;
+        try near(0.5, pressed(&how, key, 0.25, false)[4].cv.data[0][15], 0.001);
+        how.curve = 2;
+        try near(0.0625, pressed(&how, key, 0.25, false)[4].cv.data[0][15], 0.001);
+        how.curve = 1;
+        // The end of the way stays the end.
+        try near(1, pressed(&how, key, 1, false)[4].cv.data[0][15], 0.001);
+    }
+    try equal(0, pressed(&how, 61, 1, false)[4].cv.data[0][15]);
+    how.sway = 0.1;
+    how.pace = 1.0 / 64.0;
+    for ([_]struct { f32, f32 }{ .{ 0, 0 }, .{ 0.5, 0.05 }, .{ 1, 0.1 } }) |x| {
+        const out = pressed(&how, 60, x[0], false);
+        var most: f32 = -9;
+        var least: f32 = 9;
+        for (out[0].cv.data[0][0..64]) |y| {
+            most = @max(most, y);
+            least = @min(least, y);
+        }
+        try near(x[1], most, 0.001);
+        try near(-x[1], least, 0.001);
+    }
+}
+test "a key that is held down harder opens the filter of the SH-101" {
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    var loud: [4]f32 = undefined;
+    for (&loud, [_]struct { i32, ?u7, f32 }{ .{ 100, null, 0 }, .{ 100, 48, 1 }, .{ 100, null, 1 }, .{ 0, 48, 1 } }) |*to, how| {
+        const m = try Module.create(alloc, .sh101, 1, 48000);
+        defer m.release();
+        for ([_]struct { []const u8, i32 }{ .{ "PRESS", how[0] }, .{ "VCA", 1 }, .{ "AGE", 0 }, .{ "RESO", 0 } }) |x| try expect(m.setNamed(x[0], x[1]));
+        var notes = sig.Notes{};
+        _ = notes.push(.{ .frame = 0, .on = true, .lane = 0, .pitch = 48, .velocity = 100, .drum = false });
+        h.in = .{ .values = @splat(@splat(@splat(sig.both(0)))), .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 1, .rewired = true };
+        h.in.notes[0] = &notes;
+        to.* = 0;
+        for (0..300) |n| {
+            m.process(&h.in, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0.04, .frames = 64 }, 0, 64);
+            h.in.rewired = false;
+            notes.clear();
+            if (n == 0) _ = notes.turn(.{ .frame = 0, .lane = 0, .number = midi.pressure, .value = how[2], .pitch = how[1] });
+            if (n > 100) for (m.out[0].audio.data[0]) |y| {
+                to.* += y[0] * y[0];
+            };
+        }
+    }
+    try expect(loud[1] > 1.1 * loud[0]);
+    try near(loud[1], loud[2], 0.001 * loud[1]);
+    try near(loud[0], loud[3], 0.001 * loud[0]);
+}
+test "a plug-in hears how hard a key is held once the key is down" {
+    const Plugin = Module.Plugin;
+    const fake = @import("plugin/fake.zig");
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    for (std.enums.values(Plugin.Format)) |f| {
+        try fake.reset();
+        const m = try Module.create(alloc, .plugin, 1, 48000);
+        defer m.release();
+        try m.state.plugin.load(m, &fake.entry(f, .instrument));
+        var notes = sig.Notes{};
+        h.in = .{ .values = @splat(@splat(@splat(sig.both(0)))), .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 1, .rewired = false };
+        h.in.notes[0] = &notes;
+        _ = notes.push(.{ .frame = 5, .on = true, .lane = 0, .pitch = 48, .velocity = 100, .drum = false });
+        _ = notes.turn(.{ .frame = 5, .lane = 0, .number = midi.pressure, .value = 1, .pitch = 48 });
+        _ = notes.turn(.{ .frame = 7, .lane = 0, .number = midi.pressure, .value = 0.5 });
+        m.process(&h.in, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0.04, .frames = 64 }, 0, 64);
+        const b = fake.body(0);
+        try equal(1, b.count);
+        // This one, as a VST3, has no setting for the pressure of all keys.
+        const both = f != .vst3;
+        try equal(@as(usize, if (both) 2 else 1), b.turns);
+        try equal(48, b.wheels[0].pitch);
+        try near(1, b.wheels[0].value, 0.001);
+        if (both) try near(0.5, b.wheels[1].value, 0.005);
+        if (both) try equal(null, b.wheels[1].pitch);
+        try equal(null, b.fault);
+    }
+}

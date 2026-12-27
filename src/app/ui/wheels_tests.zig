@@ -442,3 +442,23 @@ test "MPE copy between clips rehomes expression and leaves the source unchanged"
     try expect(b.gestures.put(b.played[0..2], &b.played[1].expression, &other));
     try equal(5400, a.played[0].expression.points(&a.gestures)[0].value);
 }
+test "the pressure of a chosen key has a strip of its own" {
+    const x = try Strip.init(midi.bend);
+    defer x.deinit();
+    const t = x.t;
+    const c = x.r.clip();
+    for ([_]u7{ 61, 61, 64 }, 0..) |p, i| try expect(c.add(.{ .start = @intCast(i * 480), .length = 240, .lane = 1, .pitch = p, .velocity = 90 }));
+    var room: [Ui.wheels.most]u9 = undefined;
+    for (c.played[0..c.count]) |*n| n.marked = true;
+    const without = Ui.wheels.choices(c, 1, Ui.notes.keyOf(t.s), &room).len;
+    for (c.played[0..c.count]) |*n| n.marked = n.pitch == 61;
+    try equal(61, Ui.notes.keyOf(t.s));
+    try equal(without + 1, Ui.wheels.choices(c, 1, Ui.notes.keyOf(t.s), &room).len);
+    while (t.ui.curve.shows != @as(?u9, midi.numbers + 61)) try t.click(.{ .shows = 1 });
+    try equal(Wheel.of(1, midi.pressure, 61), x.wheel());
+    x.drag(&.{ .{ 0, 0.1 }, .{ 480, 0.8 } });
+    try expect(x.curve().len > 1);
+    try equal(61, x.curve()[0].wheel.key());
+    // It is there once and not twice.
+    try equal(without + 1, Ui.wheels.choices(c, 1, 61, &room).len);
+}

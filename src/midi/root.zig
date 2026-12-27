@@ -55,15 +55,17 @@ pub fn Device(comptime kind: Kind) type {
         const Self = @This();
         fn clear(d: *Self) void {
             d.flow.silence();
+            d.flow.weight = @splat(@splat(0));
             if (@hasDecl(T, "clear")) d.state.clear();
         }
         fn run(d: *Self, values: []const i32, in: []const *const Notes, clock: *const Clock, rewired: bool, off: bool, out: *const Out) void {
             const f = &d.flow;
             for (out) |o| o.clear();
-            // Ordinary wheels go straight through. Member turns follow the note.
+            // Ordinary wheels go straight through. What belongs to one key follows the
+            // notes that it makes.
             var gestures = false;
             for (in) |list| for (list.moves()) |t| {
-                if (t.member.id != 0) {
+                if (t.member.id != 0 or t.pitch != null) {
                     gestures = true;
                     continue;
                 }
@@ -102,10 +104,16 @@ pub fn Device(comptime kind: Kind) type {
                         continue;
                     }
                     const key = flow.Key{ .lane = @min(n.lane, lanes - 1), .pitch = n.pitch, .drum = n.drum };
+                    f.source = n.pitch;
+                    f.weight[key.lane][n.pitch] = 0;
                     if (!off) d.state.note(f, v, clock, key, on, n.velocity) else if (on) f.press(key, n.velocity) else f.lift(key);
                 };
                 if (gestures) for (in) |list| for (list.moves()) |t| {
-                    if (t.frame != i or t.member.id == 0) continue;
+                    if (t.frame != i) continue;
+                    if (t.member.id == 0) {
+                        if (t.pitch) |k| f.squeeze(@min(t.lane, lanes - 1), k, t.value);
+                        continue;
+                    }
                     const index = f.memberIndex(t.lane, t.member) orelse continue;
                     var y = t;
                     y.pitch = f.members[index].pitch;

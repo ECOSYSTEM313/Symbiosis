@@ -174,7 +174,11 @@ pub fn preview(r: *Recall) void {
         } else if (e.kind == .down and first == null) {
             first = e.tick;
             const pos = r.raw.positions[i];
-            if (pos != Performance.free and song != Performance.free) phase = @min(@as(u32, @intCast(pos - r.meters.at(pos).start)), span - age);
+            // What was played before the song began gets the place that it would have had.
+            if (song != Performance.free) {
+                const at: i64 = if (pos != Performance.free) pos else finish - age;
+                phase = @min(@as(u32, @intCast(at - r.meters.at(at).start)), span - age);
+            }
         }
     }
     var origin = if (first) |a| a -% phase else end -% @min(span, end -% items[0].tick);

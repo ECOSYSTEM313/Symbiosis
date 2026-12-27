@@ -235,6 +235,8 @@ var made: usize = 0;
 /// How late the next ones are.
 pub var preset_folder: ?clap.String = null;
 pub var reject_preset = false;
+/// The CLAP plug-ins do not give their state.
+pub var reject_save = false;
 pub var lateness: u32 = 0;
 /// Every test begins with this, for it may be the first one of its process.
 pub fn reset() !void {
@@ -243,6 +245,7 @@ pub fn reset() !void {
     lateness = 0;
     preset_folder = null;
     reject_preset = false;
+    reject_save = false;
     Clap.made = 0;
     Vst.made = 0;
     Unit.made = 0;
@@ -721,6 +724,7 @@ const Clap = struct {
     fn save(p: *const clap.Plugin, to: *const clap.OutStream) callconv(.c) bool {
         const c = of(p);
         c.onAudio(false);
+        if (reject_save) return false;
         const v = [_]f32{ c.body.gain, c.body.mode };
         for ([_][]const u8{ "FAKE", std.mem.asBytes(&v) }) |part| if (to.write(to, part.ptr, part.len) != part.len) return false;
         return true;

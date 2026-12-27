@@ -124,18 +124,18 @@ fn isProject(name: []const u8) bool {
     return std.mem.endsWith(u8, name, "." ++ Project.extension);
 }
 fn window(init: std.process.Init, alloc: std.mem.Allocator, path: ?[]const u8) !void {
-    if (init.environ_map.get("SYMBIOSIS_ISOLATE_LIVE")) |enabled| {
-        if (std.mem.eql(u8, enabled, "1")) Module.Plugin.Live.setup = .{
-            .io = init.io,
-            .exe = try std.process.executablePathAlloc(init.io, init.arena.allocator()),
-        };
-    }
     // Without a device the editor still opens, and says what is wrong.
     const audio = try Audio.create(alloc, 48000);
     var interface = Interface{ .audio = audio };
     var folders = std.heap.ArenaAllocator.init(alloc);
     defer folders.deinit();
     interface.remember(init.io, alloc, try Window.beside(folders.allocator(), Window.support ++ "audio.json"));
+    interface.exe = std.process.executablePathAlloc(init.io, folders.allocator()) catch "";
+    if (interface.wish.apart) interface.part(true);
+    // For one start, whatever the AUDIO tab says.
+    if (init.environ_map.get("SYMBIOSIS_ISOLATE_LIVE")) |enabled| if (std.mem.eql(u8, enabled, "1")) {
+        Module.Plugin.Live.setup = .{ .io = init.io, .exe = interface.exe };
+    };
     // The song begins at the rate of the device, or the one that it is about to have.
     if (interface.begins()) |rate| audio.pace(rate);
     const s = try Greeting.demo(alloc, audio.rate);

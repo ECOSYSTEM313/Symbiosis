@@ -57,6 +57,12 @@ now: u64 = 0,
 bend: Wheel = .{},
 modulation: Wheel = .{},
 pressure: Wheel = .{},
+/// How hard each key is held, on keyboards that know, also while no card plays it.
+weights: [midi.lanes][128]f32 = @splat(@splat(0)),
+/// The exponent of the pressure: below 1 a light finger is enough.
+curve: f32 = 1,
+/// Where the vibrato is that a pressed key gets.
+wave: f32 = 0,
 cards: Cards = .rested,
 keep: Keep = .last,
 /// The card after the one that began last, where they take turns.
@@ -75,12 +81,16 @@ pub fn clear(v: *Voices) void {
         x.press = 0;
     }
     for ([_]*Wheel{ &v.bend, &v.modulation, &v.pressure }) |w| w.goal = @splat(0);
+    v.weights = @splat(@splat(0));
+}
+fn felt(v: *const Voices, value: f32) f32 {
+    return if (v.curve == 1) value else std.math.pow(f32, std.math.clamp(value, 0, 1), v.curve);
 }
 fn turn(v: *Voices, t: *const sig.Turn) void {
     if (t.member.id != 0) {
         const axis = midi.Mpe.Axis.of(t.number) orelse return;
         const i = @backingInt(axis);
-        const value = if (axis == .pitch) t.value * @as(f32, @floatFromInt(t.member.range)) / 12 else t.value;
+        const value = if (axis == .pitch) t.value * @as(f32, @floatFromInt(t.member.range)) / 12 else if (axis == .pressure) v.felt(t.value) else t.value;
         for (v.down[0..v.count]) |*k| if (k.id.member == t.member and k.id.lane == t.lane) {
             k.axes[i] = value;
         };
@@ -94,9 +104,11 @@ fn turn(v: *Voices, t: *const sig.Turn) void {
         midi.bend => v.bend.set(lane, t.value),
         midi.modulation => v.modulation.set(lane, t.value),
         midi.pressure => {
-            const k = t.pitch orelse return v.pressure.set(lane, t.value);
+            const value = v.felt(t.value);
+            const k = t.pitch orelse return v.pressure.set(lane, value);
+            v.weights[lane][k] = value;
             for (&v.list) |*x| if (x.note) |n| {
-                if (n.pitch == k and n.lane == t.lane) x.press = t.value;
+                if (n.pitch == k and n.lane == t.lane and n.member.id == 0) x.press = value;
             };
         },
         else => {},
@@ -114,7 +126,7 @@ fn start(v: *Voices, x: *Voice, k: Key, fresh: bool) void {
     if (k.id.member.id != 0) x.pressed = 0;
     x.since = v.now;
     x.lane = @min(k.id.lane, midi.lanes - 1);
-    x.press = 0;
+    x.press = if (k.id.member.id == 0) v.weights[x.lane][k.id.pitch] else 0;
 }
 /// With `legato`, a key only slides from another one that is still down, and
 /// then a single voice goes on without a new start.
@@ -212,6 +224,7 @@ fn waiting(v: *const Voices, used: usize) ?Key {
 }
 fn off(v: *Voices, used: usize, id: Id, release: u7) void {
     v.forget(id);
+    if (id.member.id == 0) v.weights[@min(id.lane, midi.lanes - 1)][id.pitch] = 0;
     for (v.list[0..used]) |*x| {
         if (x.note == null or !std.meta.eql(x.note.?, id)) continue;
         // A key that is still down without a card gets this one.
@@ -248,6 +261,12 @@ pub const Manner = struct {
     /// Far steps take longer: `glide` is a way in octaves. This is an amplifier
     /// that cannot give more current than that, and only slows down at the end.
     even: bool = false,
+    /// See `curve`.
+    curve: f32 = 1,
+    /// How far a key that is fully pressed sways in pitch, in octaves, and which share
+    /// of a wave goes by in a frame.
+    sway: f32 = 0,
+    pace: f32 = 0,
 };
 /// Where voices stand that play alone, so that the next note is on the other side.
 const places = [sig.voices]f32{ -1, 1, -3.0 / 7.0, 3.0 / 7.0, -5.0 / 7.0, 5.0 / 7.0, -1.0 / 7.0, 1.0 / 7.0 };
@@ -260,6 +279,7 @@ pub fn process(v: *Voices, how: *const Manner, inputs: []const *const sig.Notes,
     const each = @min(how.each, how.used);
     const used = how.used / each;
     const legato = how.legato;
+    v.curve = how.curve;
     for (v.list[used..]) |*x| x.note = null;
     for (out) |*o| o.cv.voices = used * each;
     for (0..frames) |i| {
@@ -275,17 +295,21 @@ pub fn process(v: *Voices, how: *const Manner, inputs: []const *const sig.Notes,
         const bend = v.bend.next(how.reach);
         const modulation = v.modulation.next(how.reach);
         const pressure = v.pressure.next(how.reach);
+        v.wave += how.pace;
+        v.wave -= @floor(v.wave);
+        const sway = if (how.sway > 0) how.sway * @sin(2 * std.math.pi * v.wave) else 0;
         for (v.list[0..used], 0..) |*x, n| {
             x.pitch += step(how, x.target - x.pitch);
             x.pressed += (x.press - x.pressed) * how.reach;
+            const pressed = @max(pressure[x.lane], x.pressed, x.axes[1]);
             for (0..each) |c| {
                 const k = n * each + c;
                 const place = if (each == 1) places[n] else @as(f32, @floatFromInt(2 * c)) / @as(f32, @floatFromInt(each - 1)) - 1;
-                out[0].cv.data[k][i] = x.pitch + x.axes[0] + bend[x.lane] * how.bend + if (each == 1) 0 else place * how.detune / 2;
+                out[0].cv.data[k][i] = x.pitch + x.axes[0] + bend[x.lane] * how.bend + sway * pressed + if (each == 1) 0 else place * how.detune / 2;
                 out[1].cv.data[k][i] = if (x.note != null and !x.low) 1 else 0;
                 out[2].cv.data[k][i] = x.velocity;
                 out[3].cv.data[k][i] = modulation[x.lane];
-                out[4].cv.data[k][i] = @max(pressure[x.lane], x.pressed, x.axes[1]);
+                out[4].cv.data[k][i] = pressed;
                 out[5].cv.data[k][i] = place;
                 if (out.len >= 9) {
                     out[6].cv.data[k][i] = x.axes[2];

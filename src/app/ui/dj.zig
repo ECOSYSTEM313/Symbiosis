@@ -64,9 +64,13 @@ visible: i32 = 1,
 
 relink: u64 = 0,
 remove: u64 = 0,
+/// The song whose tags are being typed.
+tagged: u64 = 0,
 due: ?u64 = null,
 
 views: [6]Paint.Overview = @splat(.{}),
+/// What `owns` has found out about the sounds of the decks.
+known: [6]struct { frames: ?*const anyopaque = null, count: usize = 0, signature: u64 = 0 } = @splat(.{}),
 
 pub fn init(ui: *Ui, s: *Session) bool {
     const j = &ui.dj;
@@ -77,6 +81,8 @@ pub fn init(ui: *Ui, s: *Session) bool {
             ui.status = "Cannot read DJ Library.json. The original file is protected.";
             return false;
         };
+        // Songs that the last session had no time for.
+        for (j.library.songs.items) |*x| if (x.signature == 0) ui.say(j.library.start(x.id, Library.analyze));
     };
     j.initialized = true;
     return true;
@@ -105,6 +111,7 @@ pub fn reset(j: *DJ, s: *const Session) void {
     j.focus = 0;
     j.pair = 0;
     j.views = @splat(.{});
+    j.known = @splat(.{});
     refresh(j, s);
 }
 pub fn leave(ui: *Ui) void {
@@ -185,6 +192,7 @@ fn load(ui: *Ui, s: *Session, n: u3, wanted: Pending, source: *Tape.Sound) !void
     t.song = song.id;
     t.pads = song.cues;
     j.views[n] = .{};
+    j.known[n] = .{};
     if (song.bpm == 0) ui.status = "Grid unknown. Drag BPM and set ONE at a downbeat." else ui.status = "Loaded. Press PLAY or use a hot cue.";
     ui.mark(s);
 }
@@ -249,18 +257,29 @@ fn cancel(j: *DJ, id: u64) void {
         p.* = .{};
     };
 }
+/// Whether a deck has the very recording of this song. A project that has collected
+/// its sounds plays a copy of it, so what is in it counts as well.
+pub fn owns(j: *DJ, t: *const Tape, song: *const Library.Song) bool {
+    const snd = t.deck.sound orelse return false;
+    if (std.mem.eql(u8, song.path, snd.path)) return true;
+    if (song.signature == 0) return false;
+    const k = &j.known[t.deck_number orelse return false];
+    if (k.frames != @as(*const anyopaque, snd.frames.ptr) or k.count != snd.frames.len) k.* = .{ .frames = snd.frames.ptr, .count = snd.frames.len, .signature = Library.signatureOf(snd) };
+    return k.signature == song.signature;
+}
 fn store(j: *DJ, s: *Session, t: *Tape, pad: ?u3) void {
     const snd = t.deck.sound orelse return;
     const song = j.library.get(t.song) orelse return;
     // IDs are local to a collection. Opening somebody else's project must
     // never write to a different recording with the same local number.
-    if (!std.mem.eql(u8, song.path, snd.path)) return;
+    if (!j.owns(t, song)) return;
+    // One that nobody has looked at yet does not know how long it is.
+    if (song.seconds == 0) song.seconds = snd.time();
     if (pad) |i| {
         song.cues[i] = if (t.pads[i]) |at| @min(at, song.seconds) else null;
         for (s.strips.items) |x| if (x.module.state == .tape) {
             const other = x.module.state.tape;
-            const file = other.deck.sound orelse continue;
-            if (other.song == song.id and std.mem.eql(u8, file.path, song.path)) other.pads[i] = song.cues[i];
+            if (other.song == song.id and j.owns(other, song)) other.pads[i] = song.cues[i];
         };
     } else {
         song.anchor = @min(t.deck.settings.anchor, song.seconds);
@@ -405,7 +424,7 @@ fn act(ui: *Ui, s: *Session, k: Target, clear: bool) !void {
 }
 pub fn finish(ui: *Ui, tags: bool) void {
     const j = &ui.dj;
-    if (tags) ui.say(j.library.setTags(j.selected, ui.text.text())) else {
+    if (tags) ui.say(j.library.setTags(j.tagged, ui.text.text())) else {
         j.query = ui.text;
         j.top = 0;
         browse(ui, 0);
@@ -488,6 +507,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, area: Area, x: i32, y: i32, twice: 
         .tags => {
             const song = l.get(j.selected) orelse return;
             ui.text = .from(song.tags);
+            j.tagged = song.id;
             ui.typing = .dj_tags;
         },
         .song => |id| {

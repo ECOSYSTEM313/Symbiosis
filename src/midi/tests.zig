@@ -760,3 +760,101 @@ test "MPE member notes keep identity through sustain, transpose and note generat
         try expect(!out[0].items[0].on);
     }
 }
+/// Presses a key further while a device plays it, in blocks of 64 frames.
+const Finger = struct {
+    b: Bench,
+    in: midi.Notes = .{},
+    out: [1 + midi.lanes]midi.Notes = @splat(.{}),
+    n: usize = 0,
+    fn init(kind: midi.Kind) !Finger {
+        return .{ .b = try .init(kind) };
+    }
+    fn note(x: *Finger, on: bool, pitch: u7) !void {
+        try expect(x.in.push(.{ .frame = 1, .on = on, .pitch = pitch, .velocity = 90, .drum = false, .lane = 1 }));
+    }
+    fn press(x: *Finger, pitch: u7, value: f32) !void {
+        try expect(x.in.turn(.{ .frame = 9, .lane = 1, .number = midi.pressure, .value = value, .pitch = pitch }));
+    }
+    fn go(x: *Finger) void {
+        for (&x.out) |*o| o.clear();
+        var to: midi.Out = undefined;
+        for (&to, &x.out) |*a, *o| a.* = o;
+        const clock = midi.Clock{ .rate = rate, .playing = true, .jump = x.n == 0, .position = @as(f64, @floatFromInt(x.n * 64)) / tick, .step = 1.0 / @as(f64, tick), .frames = 64, .place = @as(f64, @floatFromInt(x.n * 64)) / tick };
+        midi.run(x.b.device, x.b.values[0..midi.params(x.b.kind).len], &.{&x.in}, &clock, false, x.b.off, &to);
+        x.in.clear();
+        x.n += 1;
+    }
+    /// The keys that were pressed further, and how far all of them were.
+    fn felt(x: *const Finger, value: f32) !std.StaticBitSet(128) {
+        var keys = std.StaticBitSet(128).empty;
+        try expectEqual(x.out[0].moves().len, x.out[2].moves().len);
+        for (x.out[0].moves()) |t| {
+            try expectEqual(midi.pressure, t.number);
+            try expectEqual(value, t.value);
+            try expectEqual(1, t.lane);
+            keys.set(t.pitch.?);
+        }
+        return keys;
+    }
+};
+test "how hard a key is held reaches every note that a device makes of it, and no other" {
+    for ([_]midi.Kind{ .pitch, .chord, .scale }) |kind| {
+        var x = try Finger.init(kind);
+        defer x.b.deinit();
+        if (kind == .pitch) x.b.set("SHIFT", 12);
+        try x.note(true, 60);
+        x.go();
+        var first = std.StaticBitSet(128).empty;
+        for (x.out[0].slice()) |n| if (n.on) first.set(n.pitch);
+        try expect(first.count() > 0);
+        try expect(kind != .pitch or first.isSet(72) and first.count() == 1);
+        try x.note(true, 90);
+        x.go();
+        try x.press(60, 0.5);
+        x.go();
+        try expect((try x.felt(0.5)).eql(first));
+        // A key that nobody holds presses nothing.
+        try x.press(33, 0.7);
+        x.go();
+        try expectEqual(0, x.out[0].moves().len);
+    }
+    // A device that is off leaves the key as it is.
+    var x = try Finger.init(.pitch);
+    defer x.b.deinit();
+    x.b.set("SHIFT", 12);
+    x.b.off = true;
+    try x.note(true, 60);
+    x.go();
+    try x.press(60, 0.5);
+    x.go();
+    try expect((try x.felt(0.5)).isSet(60));
+}
+test "the notes of an arpeggio begin as hard as their key is held, and a key that comes again begins without" {
+    var x = try Finger.init(.arpeggiator);
+    defer x.b.deinit();
+    try x.note(true, 60);
+    try x.note(true, 64);
+    x.go();
+    try x.press(64, 0.75);
+    x.go();
+    var begun: usize = 0;
+    for (0..400) |_| {
+        x.go();
+        for (x.out[0].slice()) |n| if (n.on) {
+            begun += 1;
+            const keys = try x.felt(0.75);
+            try expectEqual(n.pitch % 12 == 4, keys.isSet(n.pitch));
+        };
+    }
+    try expect(begun > 3);
+    for ([_]u7{ 60, 64 }) |k| try x.note(false, k);
+    for (0..400) |_| x.go();
+    try x.note(true, 64);
+    begun = 0;
+    for (0..400) |_| {
+        x.go();
+        try expectEqual(0, x.out[0].moves().len);
+        for (x.out[0].slice()) |n| begun += @intFromBool(n.on);
+    }
+    try expect(begun > 0);
+}

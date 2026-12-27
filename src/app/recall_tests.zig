@@ -412,3 +412,65 @@ test "MPE recall keeps independent unisons, expression edits and zone in a versi
     try std.testing.expectEqualDeep(r.notes[0].expression.read(&r.expression), copy.slot().?.clip.played[0].expression.read(&copy.slot().?.clip.gestures));
     try std.testing.expectEqualDeep(r.notes[1].expression.read(&r.expression), copy.slot().?.clip.played[1].expression.read(&copy.slot().?.clip.gestures));
 }
+
+test "an MPE recording keeps its notes when there is no more room for gestures" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const clip = &s.slot().?.clip;
+    clip.steps = 1024;
+    s.capture = true;
+    const t = s.strip().module.state.track;
+    for (0..300) |i| {
+        var g = Track.Mpe.Gesture{ .member = .{ .id = @intCast(i + 1), .channel = 1 } };
+        for (0..16) |k| g.put(.{ .axis = .pitch, .at = @intCast(k * 4000), .value = @intCast(i * 16 + k) });
+        try expect(t.takes.push(.{ .note = .{ .clip = clip.id, .lane = 0, .pitch = 60, .velocity = 90, .start = @floatFromInt(i * 240), .end = @floatFromInt(i * 240 + 200), .expression = g } }));
+    }
+    @import("scribe.zig").settle(s);
+    try equal(300, clip.count);
+}
+
+test "recall MIDI keeps the beat although something was played before the song began" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const p = &s.strip().module.state.track.performance;
+    var ctx = sig.Context{ .rate = 48000, .tempo = 120, .increment = 0.04, .position = 0, .performance = 1000, .jump = false, .playing = false, .frames = 32, .meters = &s.time.meters };
+    p.note(&ctx, &.{ .frame = 0, .on = true, .pitch = 40, .velocity = 90 }, 0);
+    ctx.performance = 1100;
+    p.note(&ctx, &.{ .frame = 0, .pitch = 40 }, 0);
+    ctx.playing = true;
+    // The song begins at 2310 of the performance. A key on each beat of the first two bars.
+    for (0..8) |i| {
+        ctx.position = @floatFromInt(i * 960);
+        ctx.performance = ctx.position + 2310;
+        p.note(&ctx, &.{ .frame = 0, .on = true, .pitch = 60, .velocity = 90 }, 0);
+        ctx.position += 400;
+        ctx.performance += 400;
+        p.note(&ctx, &.{ .frame = 0, .pitch = 60 }, 0);
+    }
+    var r = Recall{};
+    try r.read(s);
+    for (r.notes[0..r.count]) |n| std.debug.print(" {d}", .{n.start});
+    try equal(0, r.notes[1].start % 960);
+}
+
+test "an MPE note that is cut by the end of a clip keeps the time of its gesture" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const slot = s.at(s.open).?;
+    const id = try Session.Timeline.add(s, 0, 0, slot, null);
+    const b = Session.Timeline.at(s, Session.Timeline.find(s, id).?).*;
+    _ = try Session.Timeline.add(s, 0, b.long, slot, null);
+    const t = s.strip().module.state.track;
+    var g = Track.Mpe.Gesture{ .member = .{ .id = 1, .channel = 1 } };
+    // Half a bar into a note four times as long as the clip.
+    g.put(.{ .axis = .pitch, .at = Track.Mpe.Gesture.fraction(1920, @floatFromInt(4 * b.long)), .value = 12000 });
+    try expect(t.takes.push(.{ .note = .{ .clip = id, .home = 0, .lane = 0, .pitch = 60, .velocity = 90, .start = 0, .end = @floatFromInt(4 * b.long), .expression = g } }));
+    @import("scribe.zig").settle(s);
+    try Session.Timeline.show(s, id);
+    const c = &s.slot().?.clip;
+    try equal(1, c.count);
+    const n = c.played[0];
+    const p = n.expression.points(&c.gestures)[0];
+    const tick = @as(f64, @floatFromInt(p.at)) / 65535 * @as(f64, @floatFromInt(n.length));
+    try std.testing.expectApproxEqAbs(@as(f64, 1920), tick, 2);
+}

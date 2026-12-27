@@ -136,7 +136,9 @@ shift: i64 = 0,
 transport: Transport = .{},
 past: Tempo.Past = .{},
 time: ?Clock = null,
-live: [128]sig.Live = undefined,
+/// A controller with MPE sends thousands of messages in a second, and large buffers
+/// bring all of them at once.
+live: [1024]sig.Live = undefined,
 input: [sig.inputs][sig.block]f32 = undefined,
 /// How many tracks hold each note on each MIDI channel.
 outside: [16][128]u8 = @splat(@splat(0)),
@@ -463,12 +465,24 @@ fn share(e: *Engine, p: *const Plan, done: usize) void {
 /// Nobody listens, but what is held has to be known once somebody does.
 fn count(e: *Engine, p: *const Plan) void {
     for (p.tracks) |t| for (t.out[Track.all].notes.slice()) |n| {
-        const held = &e.outside[if (n.member.id != 0) n.member.channel else channelOf(t.state.track, n.lane)][n.pitch];
+        const held = &e.outside[lineOf(t.state.track, &n)][n.pitch];
         if (n.on) held.* +|= 1 else held.* -|= 1;
     };
 }
-fn send(e: *Engine, t: *const Track, n: sig.Note, done: usize) void {
-    const channel = if (n.member.id != 0) n.member.channel else channelOf(t, n.lane);
+/// The channel of a note. It ends where it began, even if somebody has turned MPE on or
+/// off meanwhile.
+fn lineOf(t: *Track, n: *const sig.Note) u8 {
+    if (n.member.id != 0) return n.member.channel;
+    const line = &t.lines[n.lane][n.pitch];
+    if (n.on) {
+        line.* = channelOf(t, n.lane) + 1;
+        return line.* - 1;
+    }
+    defer line.* = 0;
+    return if (line.* > 0) line.* - 1 else channelOf(t, n.lane);
+}
+fn send(e: *Engine, t: *Track, n: sig.Note, done: usize) void {
+    const channel = lineOf(t, &n);
     const held = &e.outside[channel][n.pitch];
     const off = [3]u8{ 0x80 | channel, n.pitch, if (n.member.id != 0 and !n.on) n.velocity else 64 };
     if (n.on) {
