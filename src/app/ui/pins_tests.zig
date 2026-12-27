@@ -174,3 +174,93 @@ test "backwards, among several takes and on the timeline a pin stays under the m
     s.sound().?.reverse = true;
     ui.draw(s);
 }
+
+test "warp edit auditions a private copy, keeps a hit and commits once" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    s.engine.playing.store(false, .release);
+    try t.click(.{ .warp_edit = .open });
+    const w = t.ui.warp_edit.?;
+    try expect(w.count >= 14 and w.changed > 0);
+    try t.click(.{ .warp_edit = .next });
+    const i = w.selected;
+    try t.click(.{ .warp_edit = .lock });
+    try expect(w.hits[i].locked);
+    try near(w.hits[i].before, w.hits[i].after, 0.01);
+    try t.click(.{ .warp_edit = .hear });
+    var audio: [256]@Vector(2, f32) = undefined;
+    s.engine.render(&audio);
+    try expect(w.listening and s.engine.playing.load(.acquire));
+    try equal(0, list(t).len);
+    try t.click(.{ .warp_edit = .cancel });
+    try expect(!s.engine.playing.load(.acquire));
+    try equal(0, list(t).len);
+    try t.click(.{ .warp_edit = .open });
+    try t.click(.{ .warp_edit = .mode });
+    try t.click(.{ .warp_edit = .apply });
+    try expect(list(t).len > 10 and Tape.Pins.fits(list(t)));
+    try equal(.tones, s.sound().?.warp);
+    t.ui.command(s, .undo);
+    try equal(.beats, s.sound().?.warp);
+    try equal(0, list(t).len);
+    t.ui.command(s, .redo);
+    try expect(list(t).len > 10);
+}
+
+test "warp edit preserves anchors in reverse and refuses a stale take" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    twice(t, .{ px(t, 976) + 5, (try t.spot(.wave))[1] });
+    const anchor = list(t)[1];
+    const c = s.sound().?;
+    c.reverse = true;
+    c.transpose = 5;
+    const w = try @import("../warp.zig").create(s, 120);
+    defer w.destroy(s);
+    w.natural = true;
+    w.timing.strength = 100;
+    try w.refresh(s);
+    try equal(0, w.trial.transpose);
+    try equal(5, c.transpose);
+    try expect(w.hits[0].after > w.hits[1].after);
+    const pins = w.trial.comp.open().list();
+    try expect(Tape.Pins.fits(pins));
+    for (pins) |p| {
+        if (p.frame == anchor.frame) {
+            try equal(anchor.at, p.at);
+            break;
+        }
+    } else return error.LostAnchor;
+    c.version +%= 1;
+    try std.testing.expectError(error.ChangedTrack, w.apply(s));
+    try equal(2, list(t).len);
+}
+
+test "warp edit follows a duplicated block into the offline render session" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const i = s.open.strip;
+    const c = s.opened().?;
+    const long = c.length();
+    const id = try Timeline.add(s, i, 0, c, null);
+    t.ui.visit(s, .timeline);
+    try Timeline.show(s, id);
+    try t.click(.{ .warp_edit = .open });
+    try t.click(.{ .warp_edit = .apply });
+    const n = list(t).len;
+    try expect(n > 10);
+    try equal(0, c.body.sound.comp.open().list().len);
+    _ = try Timeline.duplicate(s, .{ .from = 0, .to = long, .first = i, .last = i });
+    const copy = try @import("../project.zig").fork(std.testing.allocator, s, 48000);
+    defer copy.destroy();
+    const line = copy.strips.items[i].line.items;
+    try equal(2, line.len);
+    for (line) |block| {
+        const pins = block.leaf.slot.body.sound.comp.open().list();
+        try equal(n, pins.len);
+        try expect(Tape.Pins.fits(pins));
+    }
+}

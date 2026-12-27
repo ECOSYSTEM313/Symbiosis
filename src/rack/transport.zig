@@ -41,6 +41,7 @@ pub fn begin(x: *Transport, e: *Engine) bool {
     if (e.steps.waiting()) e.steps.release(e.steps.take());
     _ = e.harmony.take();
     _ = e.meters.take();
+    _ = e.lanes.take();
     if (e.host) |h| {
         while (e.pulses.pop()) |_| {}
         // Before the first bar there is only the count.
@@ -77,6 +78,7 @@ fn moment(_: *const Transport, e: *const Engine, frame: usize) f64 {
 /// changes in it.
 pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing: bool) void {
     ctx.meters = e.meters.current();
+    ctx.arrangement = if (e.lanes.current().count == 0) null else e.lanes.current();
     if (e.host) |h| return hosted(h, e, ctx, done, playing);
     ctx.course = .{ .base = Tempo.clean(e.tempo.load(.monotonic)), .steps = if (e.steps.now) |m| m.steps else &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;

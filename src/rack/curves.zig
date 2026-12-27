@@ -274,6 +274,30 @@ fn lineAt(curve: []const Point, i: usize) ?[2]Point {
 fn piece(x: [2]Point, ticks: u32) i8 {
     return @intFromFloat(@round(fl(x[0].bend) * fl(ticks) / fl(x[1].at - x[0].at)));
 }
+/// Extract an inclusive interval, keeping both boundary values and the
+/// appropriate fraction of every intersecting bend. Times start at zero.
+pub fn section(curve: []const Point, first: u32, last: u32, out: *[most]Point) ?[]Point {
+    if (curve.len == 0 or first > last) return null;
+    var n: usize = 0;
+    var tick = first;
+    var i = later(curve, fl(tick));
+    while (true) {
+        if (n == most) return null;
+        const next = if (i < curve.len) @min(curve[i].at, last) else last;
+        out[n] = .{ .at = tick - first, .wheel = curve[0].wheel, .value = round(at(curve, fl(tick))), .bend = if (lineAt(curve, i)) |line| piece(line, next - tick) else 0 };
+        n += 1;
+        if (tick == last) return out[0..n];
+        tick = next;
+        if (i < curve.len and tick == curve[i].at) i += 1;
+    }
+}
+/// Replace only the interval spanned by the supplied absolute points.
+pub fn overlay(c: *Curves, w: Wheel, rest: i16, long: i64, points: []const Point) bool {
+    if (points.len == 0 or points[points.len - 1].at >= long) return false;
+    var d = Draft{};
+    over(c.of(w), rest, w, points, long, &d);
+    return !d.brimful and c.put(w, d.points());
+}
 /// Draws a line from one tick to another. `rest` is where the wheel stands while
 /// it has no curve. False without room.
 pub fn draw(c: *Curves, w: Wheel, rest: i16, long: i64, a: u32, a_value: i16, b: u32, b_value: i16) bool {

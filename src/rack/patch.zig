@@ -318,6 +318,24 @@ pub const Plan = struct {
             .tape => |t| t.turn orelse ctx.frames,
             else => ctx.frames,
         });
+        // Song lanes follow the transport across clips, gaps and loop turns.
+        // They take priority over clip lanes targeting the same knob.
+        if (ctx.arrangement) |lanes| {
+            var i = lanes.firstKnob();
+            while (lanes.from(i)) |curve| : (i += curve.len) {
+                const k = lanes.knobOf(curve[0].wheel);
+                const x = p.seat(k.id) orelse continue;
+                if (!x.module.movable(k.index)) continue;
+                const r = &x.module.rides[k.index];
+                if (!ctx.playing) {
+                    r.block = p.block;
+                    continue;
+                }
+                if (ctx.jump) _ = r.hand.cmpxchgStrong(.was, .away, .monotonic, .monotonic);
+                const at = ctx.at(fl(ctx.frames - 1) - fl(x.late)) - fl(ctx.shift) + epsilon;
+                x.module.ride(k.index, Curves.shareOf(Curves.at(curve, @max(0, at))), p.block, 0);
+            }
+        }
         for (p.pulls) |*x| p.pull(x);
         for (p.seats) |*x| if (x.module.ridden) {
             const at = ctx.at(fl(ctx.frames - 1) - fl(x.late)) + epsilon;

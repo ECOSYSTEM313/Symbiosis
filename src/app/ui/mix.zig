@@ -102,7 +102,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
             ui.status = "Wrote the open track's preview into the clip. Other tracks returned to their previous settings.";
         },
         .write => {
-            if (!Session.Hands.writeAll(s)) ui.status = "Choose LATCH and play a clip with automation to write its lanes from here.";
+            if (!Session.Hands.writeAll(s)) ui.status = if (s.time.write_song) "Choose LATCH and play the song to write existing lanes on this track." else "Choose LATCH and play a clip with automation to write its lanes from here.";
         },
         .slide => |what| {
             const start = switch (what) {

@@ -161,6 +161,7 @@ pub const Context = struct {
     round: ?i64 = null,
     /// The tempo at every place of the timeline, unless another device decides about
     /// that, and where the song was before this block.
+    arrangement: ?*const @import("curves.zig") = null,
     meters: *const @import("meter.zig") = &.{},
     course: ?Tempo.Course = null,
     past: ?*const Tempo.Past = null,

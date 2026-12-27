@@ -39,6 +39,7 @@ const State = struct {
     loop: Timeline.Loop,
     punch: bool,
     marks: []Timeline.Mark,
+    lanes: ?*@import("../rack/curves.zig"),
     meters: Timeline.Meter,
     tempos: []Tempo.Step,
     chords: @FieldType(Session, "chords"),
@@ -149,6 +150,8 @@ fn keep(h: *const History, s: *const Session) !*State {
     x.punch = s.time.punch;
     x.marks = try a.dupe(Timeline.Mark, s.time.marks.items);
     x.meters = s.time.meters;
+    x.lanes = if (s.time.lanes.count != 0) try a.create(@TypeOf(s.time.lanes)) else null;
+    if (x.lanes) |lanes| lanes.* = s.time.lanes;
     x.tempos = try a.dupe(Tempo.Step, s.time.tempos.items);
     x.chords = s.chords;
     x.lyrics = try a.dupe(u8, s.lyrics.text.items);
@@ -240,6 +243,9 @@ fn same(x: *const State, s: *const Session) bool {
         }
     }
     if (!std.meta.eql(x.loop, s.time.loop) or x.punch != s.time.punch or x.marks.len != s.time.marks.items.len or x.tempos.len != s.time.tempos.items.len) return false;
+    if (x.lanes) |lanes| {
+        if (!lanes.alike(&s.time.lanes)) return false;
+    } else if (s.time.lanes.count != 0) return false;
     if (!x.meters.same(&s.time.meters)) return false;
     for (x.tempos, s.time.tempos.items) |a, b| if (!std.meta.eql(a, b)) return false;
     if (!x.chords.same(&s.chords)) return false;
@@ -386,6 +392,8 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     s.time.marks.clearRetainingCapacity();
     s.time.marks.appendSliceAssumeCapacity(x.marks);
     s.time.meters = x.meters;
+    s.time.lanes = if (x.lanes) |lanes| lanes.* else .{};
+    Timeline.publishLanes(s);
     s.time.tempos.clearRetainingCapacity();
     s.time.tempos.appendSliceAssumeCapacity(x.tempos);
     s.chords = x.chords;

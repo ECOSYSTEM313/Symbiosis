@@ -513,10 +513,13 @@ test "whatever is blue can be chosen, and nothing else happens to it" {
     t.ui.command(s, .map);
     var kinds = std.EnumSet(std.meta.Tag(Target)).empty;
     var deeds = std.EnumSet(Timeline.Deed).empty;
-    for (std.enums.values(Ui.View)) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..3) |k| {
+    for (std.enums.values(Ui.View)) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..@as(usize, if (tab == .clip) 4 else 3)) |k| {
         t.ui.visit(s, view);
         t.ui.tab = tab;
-        if (view != .timeline) s.show(if (k == 0) .{ .strip = 0, .scene = 0 } else .{ .strip = 1, .scene = k - 1 }) else if (k == 1) Timeline.choose(s, 1) else try Timeline.show(s, if (k == 0) notes else takes);
+        if (k == 3) {
+            t.ui.songLanes(s);
+            Ui.Automation.change(t.ui, s, .range);
+        } else if (view != .timeline) s.show(if (k == 0) .{ .strip = 0, .scene = 0 } else .{ .strip = 1, .scene = k - 1 }) else if (k == 1) Timeline.choose(s, 1) else try Timeline.show(s, if (k == 0) notes else takes);
         t.ui.draw(s);
         const n = t.ui.count;
         const hits = try alloc.dupe(@TypeOf(t.ui.hits[0]), t.ui.hits[0..n]);
@@ -533,12 +536,16 @@ test "whatever is blue can be chosen, and nothing else happens to it" {
             kinds.insert(to);
             if (to == .time) deeds.insert(to.time);
         }
+        if (k == 3) t.ui.songLanes(s);
     };
     try equal(deeds.count(), std.enums.values(Timeline.Deed).len);
     // All but those that are only in the list.
     for (std.enums.values(std.meta.Tag(Target))) |to| switch (to) {
         .left, .right, .up, .down, .launch => {},
-        else => try expect(kinds.contains(to)),
+        else => if (!kinds.contains(to)) {
+            std.debug.print("Missing mapped control {s}\n", .{@tagName(to)});
+            return error.MissingMappedControl;
+        },
     };
     t.ui.visit(s, .grid);
     s.show(.{ .strip = 0, .scene = 0 });

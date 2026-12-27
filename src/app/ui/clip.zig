@@ -192,6 +192,7 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
                 .power => "POWER",
             }, .action = .{ .turn_clip = .shape } });
             t.add(.{ .group = .tools, .least = 72, .label = if (runs) "● END" else "● TAKE", .color = style.red, .lit = runs, .action = .{ .takes = .record } });
+            t.add(.{ .group = .tools, .least = 86, .label = "WARP EDIT", .action = .{ .warp_edit = .open } });
             if (takes.shows(ui, s)) {
                 for ([_][]const u8{ "SPLIT", "JOIN", "TIDY", "FLATTEN" }, [_]Session.Takes.Deed{ .split, .join, .tidy, .flatten }, 0..) |label, deed, i| t.add(.{ .group = .tools, .least = if (deed == .flatten) 78 else 60, .label = label, .action = .{ .takes = deed }, .apart = i == 0 });
                 return;
@@ -205,6 +206,11 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
 /// The place below the buttons and the segments, where the ruler begins.
 pub fn under(ui: *const Ui, s: *const Session) i32 {
     const d = ui.areas().detail;
+    if (s.time.write_song) {
+        var t = Tools{};
+        songTools(&t, ui, s, null);
+        return d.y + top + t.rows(d.w - 32) * Tools.row_h;
+    }
     var rows: i32 = 1;
     if (s.opened()) |entry| if (!entry.recording()) {
         var t = Tools{};
@@ -216,7 +222,7 @@ pub fn under(ui: *const Ui, s: *const Session) i32 {
 /// Where the notes or the sound are.
 pub fn roll(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
-    const left: i32 = if (takes.shows(ui, s)) side + takes.heads else if (s.sound() != null or Automation.shows(ui, s)) side else if (rolls(ui, s)) notes.keys_w + 8 else 16;
+    const left: i32 = if (s.time.write_song and ui.view == .timeline) @max(side, Ui.Timeline.shape(ui).field.x - d.x) else if (takes.shows(ui, s)) side + takes.heads else if (s.sound() != null or Automation.shows(ui, s)) side else if (rolls(ui, s)) notes.keys_w + 8 else 16;
     const y = under(ui, s) + 20;
     return .{ .x = d.x + left, .y = y, .w = d.w - left - 16, .h = d.y + d.h - y - 8 };
 }
@@ -238,6 +244,7 @@ pub const Scale = struct {
     }
 };
 pub fn scale(ui: *const Ui, s: *const Session) Scale {
+    if (s.time.write_song) return .{ .left = @as(f64, @floatFromInt(roll(ui, s).x * 2)) - ui.timeline.from * ui.timeline.per, .per = ui.timeline.per };
     // It stays while the mouse changes the length.
     if (ui.drag == .length) return ui.drag.length;
     const r = roll(ui, s);
@@ -266,6 +273,7 @@ pub fn scroll(ui: *Ui, s: *const Session, by: f64) void {
 }
 /// The time under the mouse stays where it is.
 pub fn zoom(ui: *Ui, s: *const Session, x: i32, by: f64) void {
+    if (s.time.write_song) return Ui.Timeline.zoom(ui, s, x, by);
     free(ui, s);
     const r = roll(ui, s);
     const at = std.math.clamp(x, r.x, r.x + r.w);
@@ -274,6 +282,7 @@ pub fn zoom(ui: *Ui, s: *const Session, x: i32, by: f64) void {
     scroll(ui, s, (tick - scale(ui, s).tickAt(at)) / Track.ticks_per_step);
 }
 pub fn wheel(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
+    if (s.time.write_song) return Ui.Timeline.scroll(ui, s, @as(f64, @floatFromInt(if (@abs(dx) > @abs(dy)) dx else dy)) * 2 / ui.timeline.per, 0);
     if (@abs(dx) > @abs(dy)) return if (Segments.chosen(ui, s) != null) Segments.wheel(ui, s, dx) else scroll(ui, s, @as(f64, @floatFromInt(dx)) * 2 / scale(ui, s).per / Track.ticks_per_step);
     // Drawing brings back what went too far.
     if (takes.shows(ui, s)) ui.stack.under += dy;
@@ -294,10 +303,44 @@ pub fn passOf(s: *const Session, c: *const Track.Clip) i64 {
     return @intFromFloat(@floor(at / @as(f64, @floatFromInt(c.length()))));
 }
 
+fn songTools(t: *Tools, ui: *const Ui, s: *const Session, a: ?*const @import("curve.zig").Sheet) void {
+    t.add(.{ .group = .view, .least = 96, .label = "SONG AUTO", .lit = true, .color = style.cv, .action = .song_lanes });
+    Automation.addTools(t, ui, s, a);
+    t.add(.{ .group = .tools, .least = 63, .label = "RANGE", .lit = ui.auto.span != null, .action = .lane_range });
+    t.add(.{ .group = .tools, .least = 68, .label = "SMOOTH", .action = if (ui.auto.span != null) .lane_smooth else null });
+    t.add(.{ .group = .tools, .least = 62, .label = "RESET", .action = if (ui.auto.span != null) .lane_reset else null });
+}
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     const d = ui.areas().detail;
     Automation.follow(ui, s);
+    if (s.time.write_song) {
+        g.rect(d.x, d.y + top - 2, d.w, d.h - top + 2, style.back);
+        const lane = Automation.sheet(ui, s) orelse return;
+        var tools = Tools{};
+        songTools(&tools, ui, s, &lane);
+        tools.place(d.x + 16, d.y + top, d.w - 32);
+        tools.draw(ui);
+        if (tools.own()) |at| Automation.drawStart(ui, s, at, &lane);
+        const k = scale(ui, s);
+        const z = lane.z;
+        ui.within(.{ .x = z.x, .y = z.y - 19, .w = z.w, .h = 19 });
+        ui.hit(z.x, z.y - 19, z.w, 19, .lane_cursor);
+        var tick = s.time.meters.at(@intFromFloat(ui.timeline.from)).start;
+        var last_x: i32 = -100;
+        var num: [16]u8 = undefined;
+        while (@as(f64, @floatFromInt(tick)) < k.tickAt(z.x + z.w) and tick < Session.Timeline.longest) {
+            const b = s.time.meters.at(tick);
+            const left = @divFloor(k.x(@floatFromInt(tick)), 2);
+            if (left >= last_x + 42) {
+                g.text(.small, left + 2, z.y - 16, style.dim, style.print(&num, "{d}", .{b.number + 1}));
+                last_x = left;
+            }
+            tick = b.end;
+        }
+        ui.whole();
+        return Automation.draw(ui, s);
+    }
     const id = if (s.opened()) |c| c.id() else 0;
     if (ui.sight.id != id) {
         ui.sight = .{ .id = id };
@@ -423,6 +466,15 @@ pub fn lines(ui: *Ui, s: *const Session, a: Area, every: u32) void {
     const g = &ui.screen;
     const k = scale(ui, s);
     var by: i32 = @intCast(every);
+    if (s.time.write_song) {
+        while (@as(f64, @floatFromInt(by)) * k.per < 16) by *= 2;
+        var at = s.time.meters.grid(@intFromFloat(ui.timeline.from), by)[0];
+        while (@as(f64, @floatFromInt(at)) <= k.tickAt(a.x + a.w) and at < Session.Timeline.longest) {
+            g.fine(k.x(@floatFromInt(at)), a.y * 2, 1, a.h * 2, if (s.time.meters.at(at).start == at) style.dim else style.edge);
+            at = s.time.meters.grid(at, by)[1];
+        }
+        return;
+    }
     if (@as(f64, @floatFromInt(by)) * k.per < 16) by = beat;
     while (@as(f64, @floatFromInt(by)) * k.per < 16) by *= if (by == beat) 4 else 2;
     var i = @divFloor(@as(i32, @intFromFloat(@max(0, k.tickAt(a.x)))), by) * by;
@@ -600,6 +652,10 @@ pub fn paint(g: *Screen, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area,
 }
 /// Where the clip plays.
 pub fn drawHead(ui: *Ui, s: *const Session, r: Area) void {
+    if (s.time.write_song) {
+        const tick = s.engine.place() orelse return;
+        return ui.screen.fine(scale(ui, s).x(tick), r.y * 2, 3, r.h * 2, style.bright);
+    }
     const at = s.where() orelse return;
     const long: f64 = @floatFromInt(s.opened().?.length());
     ui.screen.fine(scale(ui, s).x(@mod(at, long)), r.y * 2, 3, r.h * 2, if (s.recording()) style.red else style.bright);

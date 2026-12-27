@@ -131,6 +131,9 @@ marks: std.ArrayList(Mark) = .empty,
 /// The places from which on the song has another tempo, in the same order. Until the
 /// first one it has the tempo that it begins with, and none is at the beginning itself.
 meters: Meter = .{},
+lanes: Track.Curves = .{},
+write_song: bool = false,
+
 tempos: std.ArrayList(Tempo.Step) = .empty,
 click: Click = .{},
 /// The editor is about the timeline, and not about the open place of the grid.
@@ -934,4 +937,22 @@ pub fn nextMark(s: *const Session, tick: i64, by: i32) ?usize {
         if (by < 0 and m.at < tick) best = i;
     }
     return best;
+}
+
+/// Publish a bounded, immutable copy. Disabled tracks keep their edits.
+pub fn publishLanes(s: *Session) void {
+    var playing = s.time.lanes;
+    var i = playing.firstKnob();
+    while (playing.from(i)) |curve| {
+        const k = playing.knobOf(curve[0].wheel);
+        if (s.patch.find(k.id)) |m| {
+            const enabled = if (s.homeOf(m)) |j| s.strips.items[j].mode != .off else true;
+            if (enabled and m.moves(k.index)) {
+                i += curve.len;
+                continue;
+            }
+        }
+        _ = playing.put(curve[0].wheel, &.{});
+    }
+    s.engine.lanes.publish(&playing);
 }

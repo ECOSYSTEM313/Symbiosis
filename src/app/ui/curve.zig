@@ -96,7 +96,7 @@ pub const Sheet = struct {
         };
     }
     /// The same, with a new name if there is one left.
-    fn place(x: *const Sheet, c: *Curves) ?Wheel {
+    pub fn place(x: *const Sheet, c: *Curves) ?Wheel {
         return switch (x.which) {
             .wheel => |w| w,
             .knob => |k| c.place(k, x.holds()),
@@ -195,9 +195,25 @@ pub fn colorOf(s: *const Session, m: *const Module) u32 {
     return if (m.kind == .channel or m.kind == .out) grid.colorAt(s, s.homeOf(m) orelse s.strips.items.len) else style.colorFor(m);
 }
 /// The clip whose curve is drawn. Nobody can change one that is recorded.
-fn clipOf(s: *const Session) ?*Session.Slot {
+pub const Document = struct {
+    all: *Curves,
+    number: u32,
+    ticks: i64,
+    pub fn id(d: Document) u32 {
+        return d.number;
+    }
+    pub fn length(d: Document) i64 {
+        return d.ticks;
+    }
+    pub fn curves(d: Document) *Curves {
+        return d.all;
+    }
+};
+pub fn clipOf(s: *const Session) ?Document {
+    if (s.time.write_song) return .{ .all = @constCast(&s.time.lanes), .number = 0, .ticks = Session.Timeline.longest };
     const c = s.opened() orelse return null;
-    return if (c.recording()) null else c;
+    if (c.recording()) return null;
+    return .{ .all = c.curves(), .number = c.id(), .ticks = c.length() };
 }
 /// The curve that the mouse finds, wherever it is.
 pub fn sheet(ui: *const Ui, s: *const Session) ?Sheet {
@@ -227,13 +243,17 @@ fn toolOf(ui: *const Ui, x: *const Sheet) Tool {
 fn stepOf(ui: *const Ui, tool: Tool) u32 {
     return if (ui.fine or tool == .free) 1 else notes.gridOf(ui);
 }
-pub fn snap(ui: *const Ui, tick: f64) f64 {
+pub fn snap(ui: *const Ui, s: *const Session, tick: f64) f64 {
+    if (s.time.write_song and tick >= 0) {
+        const pair = s.time.meters.grid(@intFromFloat(tick), stepOf(ui, ui.auto.tool));
+        return if (tick - fl(pair[0]) < fl(pair[1]) - tick) fl(pair[0]) else fl(pair[1]);
+    }
     const by = fl(stepOf(ui, if (ui.auto.on) ui.auto.tool else .step));
     return @round(tick / by) * by;
 }
 /// What was drawn is heard, whoever has turned the knob before.
-fn done(s: *Session, which: Which) void {
-    s.commit();
+pub fn done(s: *Session, which: Which) void {
+    if (s.time.write_song) Session.Timeline.publishLanes(s) else s.commit();
     if (which == .knob) if (s.patch.find(which.knob.id)) |m| m.yield(which.knob.index);
 }
 
@@ -248,7 +268,7 @@ pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
         ui.status = "The clip ends before this. Make it longer first.";
         return;
     }
-    const on: u32 = @intFromFloat(@min(snap(ui, tick), last));
+    const on: u32 = @intFromFloat(@min(snap(ui, s, tick), last));
     ui.auto.at = on;
     const at = Mark{ .tick = @min(tick, last), .value = valueAt(ui, &a, y) };
     if (!twice) return hold(ui, c, &a, .draw, 0, x, y, at);
@@ -292,7 +312,7 @@ fn halfway(curve: []const Point, index: usize) Mark {
     const tick = (fl(curve[index].at) + fl(curve[index + 1].at)) / 2;
     return .{ .tick = tick, .value = round(Curves.at(curve, tick)) };
 }
-fn hold(ui: *Ui, c: *Session.Slot, a: *const Sheet, how: @FieldType(Grip, "how"), index: usize, x: i32, y: i32, at: Mark) void {
+fn hold(ui: *Ui, c: Document, a: *const Sheet, how: @FieldType(Grip, "how"), index: usize, x: i32, y: i32, at: Mark) void {
     const curve = a.curve(c.curves());
     @memcpy(ui.curve.base[0..curve.len], curve);
     ui.curve.count = curve.len;
@@ -319,6 +339,7 @@ pub fn unset(s: *Session, which: Which, index: usize) void {
 /// before, whatever it moves now. False if there is no room.
 pub fn replace(s: *Session, x: *const Sheet, from: []const Point) bool {
     const c = (clipOf(s) orelse return false).curves();
+    if (from.len > 0 and from[from.len - 1].at >= Track.Clip.max_steps * Track.ticks_per_step and !s.time.write_song) return false;
     const w = x.place(c) orelse return false;
     var list: [most]Point = undefined;
     for (list[0..from.len], from) |*to, p| {
@@ -356,17 +377,17 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     const last = c.length() - 1;
     // Its place may have been lost, if somebody else has cleared the lane.
     const fits = if (a.place(c.curves())) |w| switch (g.how) {
-        .corner => shift(ui, c.curves(), w, last, g, tick, y, &a),
+        .corner => shift(ui, s, c.curves(), w, last, g, tick, y, &a),
         .bend => bends(ui, c.curves(), g, y, &a),
-        .draw => draws(ui, c.curves(), w, last, g, .{ .tick = std.math.clamp(tick, 0, fl(last)), .value = valueAt(ui, &a, y) }, &a),
+        .draw => draws(ui, s, c.curves(), w, last, g, .{ .tick = std.math.clamp(tick, 0, fl(last)), .value = valueAt(ui, &a, y) }, &a),
     } else false;
     if (!fits) ui.status = taken;
-    if (ui.auto.on and g.how != .bend) ui.auto.at = @intFromFloat(std.math.clamp(snap(ui, g.to.tick), 0, fl(last)));
+    if (ui.auto.on and g.how != .bend) ui.auto.at = @intFromFloat(std.math.clamp(snap(ui, s, g.to.tick), 0, fl(last)));
     done(s, a.which);
 }
 /// Moves a corner, but not past its neighbours. The two corners of a jump go
 /// together, unless Shift sets one of them free.
-fn shift(ui: *const Ui, c: *Curves, w: Wheel, last: i64, g: *Grip, tick: f64, y: i32, x: *const Sheet) bool {
+fn shift(ui: *const Ui, s: *const Session, c: *Curves, w: Wheel, last: i64, g: *Grip, tick: f64, y: i32, x: *const Sheet) bool {
     const base = ui.curve.base[0..ui.curve.count];
     const k = g.index;
     var a = k;
@@ -383,8 +404,8 @@ fn shift(ui: *const Ui, c: *Curves, w: Wheel, last: i64, g: *Grip, tick: f64, y:
     var by: f64 = 0;
     if (@abs(g.to_x - g.x) >= 3 and largest >= least) {
         // Right before a line of the grid is on it, too.
-        const beside = fl(old.at) - snap(ui, fl(old.at));
-        by = snap(ui, fl(old.at) + tick - g.from.tick) + (if (@abs(beside) <= 1) beside else 0) - fl(old.at);
+        const beside = fl(old.at) - snap(ui, s, fl(old.at));
+        by = snap(ui, s, fl(old.at) + tick - g.from.tick) + (if (@abs(beside) <= 1) beside else 0) - fl(old.at);
         by = std.math.clamp(by, least, largest);
     }
     var list: [most]Point = undefined;
@@ -415,7 +436,7 @@ fn bend(c: *Curves, x: *const Sheet, base: []const Point, index: usize, by: i8) 
     return c.put(x.place(c) orelse return false, list[0..base.len]);
 }
 /// Goes on from where the pencil was.
-fn draws(ui: *const Ui, c: *Curves, w: Wheel, last: i64, g: *Grip, to: Mark, x: *const Sheet) bool {
+fn draws(ui: *const Ui, s: *const Session, c: *Curves, w: Wheel, last: i64, g: *Grip, to: Mark, x: *const Sheet) bool {
     const end: u32 = @intCast(last);
     const tool = toolOf(ui, x);
     defer g.to = to;
@@ -424,12 +445,26 @@ fn draws(ui: *const Ui, c: *Curves, w: Wheel, last: i64, g: *Grip, to: Mark, x: 
         _ = c.put(w, ui.curve.base[0..ui.curve.count]);
         g.first = std.math.maxInt(u32);
         g.last = 0;
-        const a: u32 = @intFromFloat(@min(snap(ui, g.from.tick), fl(end)));
-        const b: u32 = @intFromFloat(@min(snap(ui, to.tick), fl(end)));
+        const a: u32 = @intFromFloat(@min(snap(ui, s, g.from.tick), fl(end)));
+        const b: u32 = @intFromFloat(@min(snap(ui, s, to.tick), fl(end)));
         return a == b or line(c, w, end, g, a, g.from.value, b, to.value, tool == .curve, x);
     }
     const by = stepOf(ui, tool);
     if (by == 1) return line(c, w, end, g, @intFromFloat(@round(g.to.tick)), g.to.value, @intFromFloat(@round(to.tick)), to.value, false, x);
+    if (s.time.write_song) {
+        const map = &s.time.meters;
+        const a = map.grid(@intFromFloat(g.to.tick), by)[0];
+        const b = map.grid(@intFromFloat(to.tick), by)[0];
+        var k = a;
+        while (true) {
+            const pair = map.grid(k, by);
+            const share = if (a == b) 1 else fl(k - a) / fl(b - a);
+            const value = x.tidy(ui.fine, fl(g.to.value) + fl(to.value - g.to.value) * share);
+            if (!line(c, w, end, g, @intCast(k), value, @intCast(@min(pair[1] - 1, end)), value, false, x)) return false;
+            if (k == b) return true;
+            k = if (b > a) pair[1] else map.grid(k - 1, by)[0];
+        }
+    }
     const a: i64 = @as(u32, @intFromFloat(g.to.tick)) / by;
     const b: i64 = @as(u32, @intFromFloat(to.tick)) / by;
     var k = a;
@@ -460,7 +495,7 @@ pub fn drop(ui: *Ui, s: *Session, g: *const Grip) void {
     // With the two corners beside it, from which the old line goes on. The mouse
     // points no better than this.
     c.curves().thin(a.find(c.curves()) orelse return, g.first -| 1, g.last + 1, worth(&a));
-    s.commit();
+    if (s.time.write_song) Session.Timeline.publishLanes(s) else s.commit();
 }
 
 /// Draws the sheet: the curve, its corners and where it is played.
@@ -483,9 +518,14 @@ pub fn draw(ui: *Ui, s: *const Session, x: *const Sheet) void {
             g.fine(i, @min(y, base), 1, @intCast(@abs(y - base)), Screen.mix(style.deep, x.color, 1, 6));
         }
     }
-    if (large) clip.shadow(ui, s, z);
+    if (large and !s.time.write_song) clip.shadow(ui, s, z);
     clip.lines(ui, s, z, notes.stepOf(ui));
     if (if (x.param()) |p| p.labels else null) |all| choices(ui, x, all) else g.fine(z.x * 2, base, z.w * 2, 1, 0x3d4459);
+    if (s.time.write_song) if (ui.auto.span) |r| {
+        const a = std.math.clamp(@divFloor(k.x(fl(r[0])), 2), z.x, z.x + z.w);
+        const b = std.math.clamp(@divFloor(k.x(fl(r[1])), 2), z.x, z.x + z.w);
+        if (b > a) g.tint(a, z.y, b - a, z.h, style.cv, 40);
+    };
     ui.hit(z.x, z.y, z.w, z.h, .curve);
     if (curve.len > 0) trace(ui, curve, k, z, x.color, 3);
     if (right < (z.x + z.w) * 2) g.tint(@divFloor(right, 2), z.y, z.x + z.w - @divFloor(right, 2), z.h, style.back, 150);
@@ -551,7 +591,7 @@ fn hint(ui: *Ui, x: *const Sheet) void {
     var i = z.x * 2;
     while (i < (z.x + z.w) * 2) : (i += 12) g.fine(i, y, 6, 2, Screen.mix(style.deep, x.color, 5, 8));
     // Not where the line is.
-    say(g, z, @divFloor(y, 2) + @as(i32, if (@divFloor(y, 2) > z.y + @divTrunc(z.h, 2)) -22 else 22), "Nothing moves it in this clip. Draw here, or turn it while the song plays, with TOUCH or LATCH.");
+    say(g, z, @divFloor(y, 2) + @as(i32, if (@divFloor(y, 2) > z.y + @divTrunc(z.h, 2)) -22 else 22), "This lane is empty. Draw here, or turn it while the song plays, with TOUCH or LATCH.");
 }
 /// Words in the middle, which notes and lines leave alone.
 fn say(g: *Screen, z: Area, y: i32, words: []const u8) void {

@@ -538,6 +538,7 @@ pub fn replace(s: *Session, old: *Module, m: *Module) !void {
 /// else all of a sudden, nobody would know why.
 pub fn moved(s: *const Session, m: *const Module, index: usize) bool {
     const k = Hands.Knob{ .id = m.id, .index = @intCast(index) };
+    if (s.time.lanes.lookup(k) != null) return true;
     if (s.remote.find(.{ .setting = .{ .id = k.id, .index = k.index } }) != null or s.patch.leader(k.id, k.index) != null) return true;
     var clips = Walk{ .s = s };
     while (clips.next()) |c| if (!c.recording() and c.lanes().lookup(k) != null) return true;
@@ -545,6 +546,10 @@ pub fn moved(s: *const Session, m: *const Module, index: usize) bool {
 }
 /// A module got another number, and the clips that move its knobs have to know.
 fn rename(s: *Session, old: u32, new: u32) void {
+    if (s.time.lanes.turnsIn(old)) {
+        s.time.lanes.rename(old, new);
+        Timeline.publishLanes(s);
+    }
     const Names = struct { old: u32, new: u32 };
     Timeline.remake(s, Names{ .old = old, .new = new }, struct {
         fn concerns(x: Names, c: *const Slot, _: usize) bool {
@@ -564,6 +569,7 @@ fn rename(s: *Session, old: u32, new: u32) void {
 }
 /// Lets go of lanes whose knobs are gone.
 pub fn prune(s: *Session) void {
+    if (s.thinLanes(&s.time.lanes)) Timeline.publishLanes(s);
     for (s.strips.items, 0..) |*x, i| for (x.clips, 0..) |entry, scene| if (entry) |c| {
         if (!c.recording() and s.thin(c) and x.launched == scene) s.hand(i, c);
     };
@@ -585,7 +591,9 @@ fn turns(s: *const Session, k: Curves.Knob) bool {
     return if (s.patch.find(k.id)) |m| m.moves(k.index) else false;
 }
 fn thin(s: *const Session, c: *Slot) bool {
-    const all = c.curves();
+    return s.thinLanes(c.curves());
+}
+fn thinLanes(s: *const Session, all: *Curves) bool {
     var k = all.firstKnob();
     var any = false;
     while (all.from(k)) |curve| {
@@ -1024,6 +1032,7 @@ pub fn arm(s: *Session) void {
 /// What the clips of a track do with the knobs from now on.
 pub fn setMode(s: *Session, i: usize, mode: Hands.Mode) void {
     s.strips.items[i].mode = mode;
+    if (s.time.lanes.count != 0) Timeline.publishLanes(s);
     s.arm();
 }
 /// An empty bar, for the keys or the sequencer to fill.

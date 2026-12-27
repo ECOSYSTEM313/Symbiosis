@@ -455,6 +455,7 @@ const Work = struct {
         const was = x.old.timeline orelse File.Road{ .loop = .{ 0, 4 * Track.bar } };
         const now = x.new.timeline orelse File.Road{ .loop = .{ 0, 4 * Track.bar } };
         if (!alike(was.loop, now.loop) or was.looping != now.looping or was.punch != now.punch) try x.line(null, "", "The loop of the timeline", .{});
+        if (!alike(was.automation, now.automation)) try x.line(null, "", "Changed song automation ({d} lanes, previously {d})", .{ now.automation.len, was.automation.len });
         if (!alike(was.meters, now.meters)) {
             try x.tail.append(x.a, "meter changes");
             const prior = meterMap(x.old);

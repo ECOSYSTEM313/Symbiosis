@@ -87,6 +87,7 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **C** or **⇧⌘K**, **⇧C** | The metronome. How many bars it counts before a recording |
 | **M** or **⌘K** | Play notes on the computer's keys, from **A** to **;**. **Z** and **X** change the octave, **C** and **V** how hard they are hit |
 | **⌘Z**, **⇧⌘Z** | Undo and redo |
+| **Shift+A** | Open or close song automation. **5** selects the timeline range or loop, **6** smooths it, **7** resets it |
 | **A** or **⌘4** | The automation of the open clip. There, **1** to **4** choose a tool, **[ ]** another knob, **{ }** another device and **T** the mode. The arrows go along the lane and set corners, with **Shift** in larger steps |
 | **⌘8**, **⌘9** | The [score](#the-score) of the open clip. The [chords](#chords) of the song |
 | **⌘0**, **⇧⌘0** | The [lyrics](#lyrics) of the song. The stage with its words in large letters |
@@ -409,6 +410,15 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 
 **Pins** hold single beats of a sound where they belong in the song. **TO GRID** sets one wherever something begins to sound and pulls it to the nearest sixteenth. A double click on the wave sets one by hand. Drag it, with **Shift** off the grid, or move it with the arrows. Delete or a double click takes it away, and **NO PINS** all of them. What lies between two pins is stretched evenly. The file itself never changes.
 
+### Warp edit
+
+Open an audio clip and choose **WARP EDIT** or press **Shift+Q**. The upper waveform shows the recording at its current timing. The lower one shows the proposed edit. Click an attack in either wave or step through with **← →** to see its source frame, milliseconds and both tick positions.
+
+- **Q** cycles the grid. **[ ]** change the amount and **− +** change swing. Each adjustment starts from the original take. Set the amount to zero for a change of stretch mode alone.
+- **X** protects an attack from timing correction. Existing pins stay fixed. The editor skips moves that would cross another attack or exceed the stretch limits.
+- **M** switches between Beats, Tones, Texture and Re-pitch. **P** resets transpose and cents in the preview and excludes Re-pitch. Opening an unwarped clip starts the proposal in Beats.
+- **Space** auditions the proposal through the track. Press it again to restore playback. **Esc** discards the edit. **Return** keeps it as one undo step. Timing pins belong to the selected take. Stretch mode and pitch apply to the whole clip.
+
 **LOOP**, **REVERSE**, **GAIN DB**, **TRANSP** and **CENTS** belong to the clip. Drag the wave to begin elsewhere in the sound, and click **WHOLE SOUND** to make the clip as long as its sound.
 
 **INVERT** reverses the clip’s polarity. Drag **IN** or **OUT** to fade over a percentage of the clip. Click **LINEAR** to cycle through linear, smooth and equal-power curves. The waveform shows the result. The source recording stays untouched.
@@ -522,6 +532,20 @@ The list at the left begins with what moves already. Below that are the mixer an
 - What has only a few positions, such as the shape of an LFO, goes in steps.
 - **CLEAR** takes the lane away. A copied lane can go to any other knob, and into any other clip.
 
+### Song automation
+
+Use **SONG AUTO** in the footer or **Shift+A** for a ride that continues through empty bars and across clip changes. Choose a track, device or master control in the list. Draw with the same tools as clip automation. The ruler uses song bars, and you can click it to set the edit cursor. The timeline and the lane share zoom and scrolling.
+
+**SONG ON** in the footer means Touch, Latch and T/L write to song lanes, including when you switch to the mixer. Set the mode on the target track. For master controls, use the selected track. **WRITE** in **MIX** starts a Latch pass over that track's existing song lanes. Press **Shift+A** again to finish the pass and return writing to clips. Playback continues to read song lanes in both the grid and timeline. When two lanes target the same knob, the song lane takes precedence over the clip lane. Clearing the song lane reveals the clip lane again.
+
+To edit one passage, select time in the timeline and press **RANGE** or **5**. Without a timeline selection this uses the loop boundaries. The shaded interval stays fixed until you toggle **RANGE** off.
+
+- **⌘C** copies that part of the current lane. Click the lane ruler and press **⌘V** to place it there. **⌘X** also resets the source interval to the knob's underlying value.
+- **SMOOTH** or **6** softens changes between adjacent corners while keeping both ends. Stepped controls keep their values.
+- **RESET** or **7** holds the underlying value throughout the interval. **CLEAR** removes the entire lane, including points outside the selection.
+
+Song automation currently holds up to 64 knob lanes and 4,096 points in total. MIDI keyboard expression stays with its clip. Song lanes keep their absolute times when you copy or move a clip. The song writing destination always starts off when you load a project. Projects containing song lanes require a version that understands project format 13.
+
 ### While the song plays
 
 The five buttons above the list say what the clips of a track do with the knobs, and so does the button in the mixer.
@@ -534,7 +558,7 @@ The five buttons above the list say what the clips of a track do with the knobs,
 | **OFF** | The knobs stay where you put them, and the lanes wait |
 | **T/L** | Level faders use Touch. Other controls use Latch |
 
-In **LATCH**, click **WRITE** in [**MIX**](#mixing) to start writing the playing clip’s existing control lanes from their current values. This replaces the automation ahead as playback advances. Each pass starts with a fresh click.
+With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**](#mixing) to start writing the playing clip’s existing control lanes from their current values. This replaces the automation ahead as playback advances. Each pass starts with a fresh click.
 
 - A dot beside a knob is blue during preview, yellow if a clip moves it, red while you write, and grey if you have taken it over.
 - In **READ**, your hand is stronger than the clip until the clip starts again. **RESUME** at the top gives all knobs back at once.

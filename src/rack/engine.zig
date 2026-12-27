@@ -66,6 +66,7 @@ tempo: Atomic(f32) = .init(138),
 /// The places from which on it does.
 steps: Relay(Tempo.Map) = .{},
 /// Last signature map sent to the audio thread.
+lanes: @import("exchange.zig").Exchange(@import("curves.zig")) = .{ .slots = @splat(.{}) },
 sent_meters: Meter = .{},
 meters: @import("exchange.zig").Exchange(Meter) = .{ .slots = @splat(.{}) },
 harmony: @import("exchange.zig").Exchange(Harmony) = .{ .slots = @splat(.{}) },

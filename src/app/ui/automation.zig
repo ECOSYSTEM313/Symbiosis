@@ -66,6 +66,9 @@ seek: enum { no, knob, lane } = .no,
 /// A copied lane.
 shelf: [Curves.most]Curves.Point = undefined,
 shelf_count: usize = 0,
+partial: bool = false,
+/// The highlighted half-open song interval.
+span: ?[2]u32 = null,
 
 /// Another project is open. The tool and the view stay.
 pub fn forget(x: *Automation) void {
@@ -76,12 +79,9 @@ pub fn forget(x: *Automation) void {
     x.entry = 0;
     x.home = 0;
     x.at = 0;
+    x.span = null;
 }
-/// The clip that this is about. Nobody can change one that is recorded.
-fn clipOf(s: *const Session) ?*Session.Slot {
-    const c = s.opened() orelse return null;
-    return if (c.recording()) null else c;
-}
+const clipOf = editor.clipOf;
 /// Whether the open clip is shown like this.
 pub fn shows(ui: *const Ui, s: *const Session) bool {
     return ui.auto.on and clipOf(s) != null;
@@ -95,7 +95,7 @@ pub fn inSight(ui: *const Ui, s: *const Session) bool {
 pub fn seen(ui: *const Ui, s: *const Session) Which {
     if (ui.auto.chosen) |x| switch (x) {
         // It is about the lane of the keys, as in the piano roll.
-        .wheel => |w| if (s.slot() != null) return .{ .wheel = .{ .code = w.code, .lane = @intCast(s.lane()) } },
+        .wheel => |w| if (!s.time.write_song and s.slot() != null) return .{ .wheel = .{ .code = w.code, .lane = @intCast(s.lane()) } },
         .knob => |k| if (s.patch.find(k.id)) |m| if (m.moves(k.index)) return x,
     };
     if (clipOf(s)) |y| {
@@ -146,7 +146,7 @@ fn mixerOf(s: *const Session, i: usize) *Module {
 /// sound. Every pad of a drum rack counts as one.
 fn folds(s: *const Session, i: usize, out: *[most_folds]Fold) []const Fold {
     var n: usize = 0;
-    if (i == s.open.strip and s.slot() != null) add(.midi, out, &n);
+    if (!s.time.write_song and i == s.open.strip and s.slot() != null) add(.midi, out, &n);
     addModule(s, mixerOf(s, i).id, out, &n);
     var room: [Session.longest]u32 = undefined;
     for (s.devices(i, &room)) |id| addModule(s, id, out, &n);
@@ -221,7 +221,7 @@ fn rows(ui: *const Ui, s: *const Session, out: *[most_rows]Row) []const Row {
         }
     }.f;
     const c = clipOf(s).?.curves();
-    if (c.count > 0) put(out, &n, .{ .title = "IN THIS CLIP" });
+    if (c.count > 0) put(out, &n, .{ .title = if (s.time.write_song) "IN THIS SONG" else "IN THIS CLIP" });
     var i: usize = 0;
     while (c.from(i)) |curve| : (i += curve.len) if (n < most_rows / 3) put(out, &n, .{ .lane = laneOf(c, curve[0].wheel) });
     put(out, &n, .track);
@@ -337,6 +337,10 @@ pub fn enter(ui: *Ui, s: *const Session) void {
 }
 pub fn setMode(ui: *Ui, s: *Session, i: usize, mode: Mode) void {
     s.setMode(i, mode);
+    if (s.time.write_song and mode.writes()) {
+        ui.status = "Song automation writes to the timeline while playing. Shift+A exits song automation.";
+        return;
+    }
     ui.status = switch (mode) {
         .read => "READ: the knobs follow the lanes of the clips. What you turn yourself is yours until RESUME.",
         .touch => "TOUCH: while the song plays, what you turn goes into the clip, as long as you hold it.",
@@ -371,9 +375,17 @@ pub fn nudge(ui: *Ui, s: *Session, right: i32, up: i32, far: bool) void {
     const last = c.length() - 1;
     const by: i64 = if (far) Track.bar else notes.stepOf(ui);
     var to: i64 = @min(ui.auto.at, last);
-    if (right > 0) to = (@divFloor(to, by) + 1) * by;
-    if (right < 0) to = -(@divFloor(-to, by) + 1) * by;
+    if (s.time.write_song and right != 0) {
+        const pair = s.time.meters.grid(@max(0, to - @as(i64, @intFromBool(right < 0))), by);
+        to = if (right > 0) pair[1] else pair[0];
+    } else if (right > 0) to = (@divFloor(to, by) + 1) * by;
+    if (!s.time.write_song and right < 0) to = -(@divFloor(-to, by) + 1) * by;
     ui.auto.at = @intCast(std.math.clamp(to, 0, last));
+    if (s.time.write_song) {
+        const k = clip.scale(ui, s);
+        const at: f64 = @floatFromInt(ui.auto.at);
+        if (at < k.tickAt(x.z.x) or at >= k.tickAt(x.z.x + x.z.w)) Ui.Timeline.scroll(ui, s, at - k.tickAt(x.z.x + @divTrunc(x.z.w, 2)), 0);
+    }
     if (up == 0) return;
     const curve = x.curve(c.curves());
     const now: f64 = if (curve.len > 0) Curves.at(curve, @floatFromInt(ui.auto.at)) else @floatFromInt(x.rest orelse 0);
@@ -388,11 +400,82 @@ pub fn erase(ui: *Ui, s: *Session) void {
     editor.remove(s, x.which);
     ui.status = "The whole lane is gone. Undo brings it back.";
 }
+pub const Change = enum { range, smooth, reset };
+pub fn change(ui: *Ui, s: *Session, how: Change) void {
+    if (!s.time.write_song) return;
+    ui.focus = .lane;
+    const a = &ui.auto;
+    if (how == .range) {
+        if (a.span != null) {
+            a.span = null;
+            ui.status = "Editing the whole lane.";
+            return;
+        }
+        const selected = ui.timeline.range;
+        const marked = s.time.front and selected.to > selected.from;
+        const first = if (marked) selected.from else s.time.loop.from;
+        const to = if (marked) selected.to else s.time.loop.to;
+        if (first < 0 or to <= first or to > Session.Timeline.longest) return;
+        a.span = .{ @intCast(first), @intCast(to) };
+        a.at = @intCast(first);
+        ui.status = if (marked) "Using the highlighted timeline selection. Click the lane ruler to place a copy." else "Using the loop interval. Click the lane ruler to place a copy.";
+        return;
+    }
+    const r = a.span orelse {
+        ui.status = "Select RANGE first to edit just part of this lane.";
+        return;
+    };
+    const x = sheet(ui, s) orelse return;
+    const all = &s.time.lanes;
+    const curve = x.curve(all);
+    if (curve.len == 0) return;
+    const w = curve[0].wheel;
+    const rest = x.rest orelse 0;
+    const fits = switch (how) {
+        .range => unreachable,
+        .reset => all.draw(w, rest, Session.Timeline.longest, r[0], rest, r[1] - 1, rest),
+        .smooth => blk: {
+            if (w.steps()) {
+                ui.status = "Stepped controls keep their exact values.";
+                return;
+            }
+            var buffer: [Curves.most]Curves.Point = undefined;
+            const part = Curves.section(curve, r[0], r[1] - 1, &buffer) orelse break :blk false;
+            if (part.len < 3) return;
+            // A single triangular smoothing pass. Keep the two edges fixed.
+            var prev = part[0].value;
+            for (part, 0..) |*p, i| {
+                const v = p.value;
+                if (i > 0 and i + 1 < part.len) p.value = @intCast(@divFloor(@as(i32, prev) + 2 * @as(i32, v) + part[i + 1].value + 2, 4));
+                prev = v;
+                p.at += r[0];
+            }
+            break :blk all.overlay(w, rest, Session.Timeline.longest, part);
+        },
+    };
+    if (!fits) {
+        ui.status = editor.taken;
+        return;
+    }
+    editor.done(s, x.which);
+}
 /// Keeps the lane for `paste`. False if there is none.
 pub fn copy(ui: *Ui, s: *const Session) bool {
     const x = sheet(ui, s) orelse return false;
     const curve = x.curve(clipOf(s).?.curves());
     if (curve.len == 0) return false;
+    if (s.time.write_song) if (ui.auto.span) |r| {
+        var buf: [Curves.most]Curves.Point = undefined;
+        const part = Curves.section(curve, r[0], r[1] - 1, &buf) orelse {
+            ui.status = editor.taken;
+            return false;
+        };
+        @memcpy(ui.auto.shelf[0..part.len], part);
+        ui.auto.shelf_count = part.len;
+        ui.auto.partial = true;
+        return true;
+    };
+    ui.auto.partial = false;
     @memcpy(ui.auto.shelf[0..curve.len], curve);
     ui.auto.shelf_count = curve.len;
     return true;
@@ -400,13 +483,39 @@ pub fn copy(ui: *Ui, s: *const Session) bool {
 /// Puts it in the place of the lane in sight, whatever that belongs to.
 pub fn paste(ui: *Ui, s: *Session) void {
     const x = sheet(ui, s) orelse return;
+    if (ui.auto.shelf_count == 0) return;
+    if (ui.auto.partial) {
+        const doc = clipOf(s) orelse return;
+        const source = ui.auto.shelf[0..ui.auto.shelf_count];
+        if (@as(i64, ui.auto.at) + source[source.len - 1].at >= doc.length() or x.which != .knob) {
+            ui.status = "Choose a knob lane with enough space after the cursor.";
+            return;
+        }
+        const all = doc.curves();
+        const w = x.place(all) orelse {
+            ui.status = editor.taken;
+            return;
+        };
+        var buffer: [Curves.most]Curves.Point = undefined;
+        const part = buffer[0..source.len];
+        for (part, source) |*p, q| p.* = .{ .at = q.at + ui.auto.at, .wheel = w, .value = x.tidy(true, q.value), .bend = if (w.steps()) 0 else q.bend };
+        if (!all.overlay(w, x.rest orelse 0, doc.length(), part)) {
+            ui.status = editor.taken;
+            return;
+        }
+        return editor.done(s, x.which);
+    }
+    if (!s.time.write_song and ui.auto.shelf[ui.auto.shelf_count - 1].at >= Track.Clip.max_steps * Track.ticks_per_step) {
+        ui.status = "This lane extends beyond the maximum clip length.";
+        return;
+    }
     if (!editor.replace(s, &x, ui.auto.shelf[0..ui.auto.shelf_count])) ui.status = editor.taken;
 }
 
 fn listArea(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
     const y = clip.under(ui, s) + 26;
-    return .{ .x = d.x + 16, .y = y, .w = clip.side - 24, .h = d.y + d.h - y - 8 };
+    return .{ .x = d.x + 16, .y = y, .w = if (s.time.write_song) clip.roll(ui, s).x - d.x - 24 else clip.side - 24, .h = d.y + d.h - y - 8 };
 }
 /// Whether the wheel of the mouse turns the list.
 pub fn scrolls(ui: *Ui, s: *const Session, x: i32, dy: i32) bool {
@@ -482,7 +591,7 @@ fn drawTitle(ui: *Ui, s: *const Session, x: *const editor.Sheet) void {
     const curve = x.curve(clipOf(s).?.curves());
     const held = editor.holding(ui, s, x);
     const long: f64 = @floatFromInt(clipOf(s).?.length());
-    const value = if (held) |h| @as(f64, @floatFromInt(h.to.value)) else if (x.heard()) |v| v else if (curve.len > 0) Curves.at(curve, if (s.where()) |t| @mod(t, long) else @floatFromInt(ui.auto.at)) else @as(f64, @floatFromInt(x.rest orelse 0));
+    const value = if (held) |h| @as(f64, @floatFromInt(h.to.value)) else if (x.heard()) |v| v else if (curve.len > 0) Curves.at(curve, if (if (s.time.write_song) s.engine.place() else s.where()) |t| @mod(t, long) else @floatFromInt(ui.auto.at)) else @as(f64, @floatFromInt(x.rest orelse 0));
     const parts = [_][]const u8{ style.fit(nameOf(s, x.which, &name), 24), style.fit(placeOf(s, x.which, &place), 36), x.says(value, &buf) };
     var at = z.x + 7;
     var wide: i32 = 7;
@@ -499,7 +608,8 @@ fn drawTitle(ui: *Ui, s: *const Session, x: *const editor.Sheet) void {
     var more: [40]u8 = undefined;
     const tick: u32 = @intFromFloat(@max(0, h.to.tick));
     const steps = tick / Track.ticks_per_step;
-    const says = style.print(&more, "{s} · {d}.{d}.{d}", .{ parts[2], steps / 16 + 1, steps % 16 / 4 + 1, steps % 4 + 1 });
+    const bar = s.time.meters.at(tick);
+    const says = if (s.time.write_song) style.print(&more, "{s} · bar {d} + {d} ticks", .{ parts[2], bar.number + 1, tick - bar.start }) else style.print(&more, "{s} · {d}.{d}.{d}", .{ parts[2], steps / 16 + 1, steps % 16 / 4 + 1, steps % 4 + 1 });
     const w = Screen.measure(.small, says, 0) + 10;
     const left = std.math.clamp(h.to_x + 12, z.x, @max(z.x, z.x + z.w - w));
     const y = std.math.clamp(h.to_y - 22, z.y, z.y + z.h - 16);

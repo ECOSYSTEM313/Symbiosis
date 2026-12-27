@@ -27,7 +27,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-const version = 12; // Mix memories, extended channel settings and Touch/Latch.
+const version = 13; // Independent song automation.
+const mixed = 12; // Mix memories, extended channel settings and Touch/Latch.
 const words_first = 11;
 const scored_first = 10;
 const paced = 9;
@@ -130,7 +131,7 @@ pub const File = struct {
     /// Where the timeline begins, what is played round and round, and the names of
     /// some places. With `punch`, only what is played inside of the loop is written.
     /// And the metronome: whether it is on, the bars it counts, and its level.
-    pub const Road = struct { start: i64 = 0, loop: [2]i64, looping: bool = false, punch: bool = false, marks: []const Mark = &.{}, click: bool = false, count: u8 = 0, click_level: i8 = 0, meters: []const Timeline.Meter.Point = &.{}, tempos: []const Turn = &.{} };
+    pub const Road = struct { start: i64 = 0, loop: [2]i64, looping: bool = false, punch: bool = false, marks: []const Mark = &.{}, click: bool = false, count: u8 = 0, click_level: i8 = 0, automation: []const Lane = &.{}, meters: []const Timeline.Meter.Point = &.{}, tempos: []const Turn = &.{} };
     /// From a tick on the song has another tempo.
     pub const Turn = struct { at: i64, bpm: f64 };
     pub const Mark = struct { at: i64, name: []const u8 = "" };
@@ -1066,7 +1067,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (extended) version else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (s.time.lanes.count > 0) version else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1079,7 +1080,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
         .macros = try reinsOf(a, s),
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
-        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos },
+        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos },
         .harmony = if (s.chords.count > 0 or s.chords.key != null) try harmonyOf(a, &s.chords) else null,
         .lyrics = try a.dupe(u8, s.lyrics.text.items),
     };
@@ -1252,13 +1253,13 @@ fn soundAt(alloc: std.mem.Allocator, path: []const u8, source: *const Source) !*
 }
 fn takeWheel(c: *Curves, w: *const File.Wheel) bool {
     if (w.number >= midi.numbers or w.key != null and w.number != midi.pressure) return false;
-    return takeCorners(c, Curves.Wheel.of(w.lane, w.number, w.key), w.corners);
+    return takeCorners(c, Curves.Wheel.of(w.lane, w.number, w.key), w.corners, Track.Clip.max_steps * Track.ticks_per_step);
 }
-fn takeCorners(c: *Curves, w: Curves.Wheel, corners: File.Corners) bool {
+fn takeCorners(c: *Curves, w: Curves.Wheel, corners: File.Corners, limit: i64) bool {
     if (corners.len > Curves.most or c.of(w).len > 0) return false;
     var points: [Curves.most]Curves.Point = undefined;
     for (points[0..corners.len], corners, 0..) |*p, x, i| {
-        if (x.len < 2 or x.len > 3 or x[0] < 0 or x[0] >= Track.Clip.max_steps * Track.ticks_per_step or i > 0 and x[0] <= corners[i - 1][0]) return false;
+        if (x.len < 2 or x.len > 3 or x[0] < 0 or x[0] >= limit or i > 0 and x[0] <= corners[i - 1][0]) return false;
         p.* = .{ .at = @intCast(x[0]), .value = @intCast(std.math.clamp(x[1], w.least(), Curves.full)), .wheel = w, .bend = if (x.len < 3 or w.steps()) 0 else @intCast(std.math.clamp(x[2], -Curves.bent, Curves.bent)) };
     }
     return c.put(w, points[0..corners.len]);
@@ -1269,7 +1270,7 @@ fn takeLanes(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Modul
         const k = knobAt(s, ids, x.module, x.pad, x.setting) orelse continue;
         const m = s.patch.find(k.id).?;
         if (!m.movable(k.index) or x.corners.len == 0) continue;
-        if (!takeCorners(c, c.place(k, m.about.params[k.index].labels != null) orelse return false, x.corners)) return false;
+        if (!takeCorners(c, c.place(k, m.about.params[k.index].labels != null) orelse return false, x.corners, if (c == &s.time.lanes) Timeline.longest else Track.Clip.max_steps * Track.ticks_per_step)) return false;
     }
     return true;
 }
@@ -1563,6 +1564,8 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         s.time.punch = t.punch;
         s.time.click = .{ .on = t.click, .bars = @min(t.count, Timeline.Click.most), .level = std.math.clamp(t.click_level, Timeline.Click.levels[0], Timeline.Click.levels[1]) };
         Timeline.repeat(s, t.loop[0], t.loop[1]);
+        if (!takeLanes(s, &ids, &s.time.lanes, t.automation)) return error.NotAProject;
+        Timeline.publishLanes(s);
         if (t.meters.len > Timeline.Meter.most) return error.NotAProject;
         for (t.meters) |p| s.time.meters.set(p.at, p.meter) catch return error.NotAProject;
         Timeline.tell(s);

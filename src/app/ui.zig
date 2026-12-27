@@ -64,6 +64,7 @@ pub const Lab = @import("ui/lab.zig");
 pub const Bay = @import("ui/bay.zig");
 pub const Reins = @import("ui/reins.zig");
 pub const Presets = @import("ui/presets.zig");
+pub const WarpEdit = @import("ui/warp.zig");
 pub const Recall = @import("ui/recall.zig");
 pub const Zones = @import("ui/zones.zig");
 const Area = style.Area;
@@ -78,6 +79,12 @@ const Slot = struct { strip: usize, id: u32 };
 pub const Action = union(enum) {
     play,
     record,
+    song_lanes,
+    lane_range,
+    lane_smooth,
+    lane_reset,
+    lane_cursor,
+    warp_edit: WarpEdit.Press,
     recall: Recall.Press,
     tempo,
     tap,
@@ -462,6 +469,7 @@ input: ?*Input = null,
 work: Track.Lister = .{},
 /// Device problems and what did not work.
 groove: ?@import("recall.zig").Groove = null,
+warp_edit: ?*@import("warp.zig") = null,
 recall: ?*@import("recall.zig") = null,
 status: []const u8 = "",
 /// Room for what is said.
@@ -487,6 +495,7 @@ const fastest = Session.fastest;
 const Shelf = union(enum) { none, clip: *Session.Copy, part: *Session.Timeline.Scrap };
 /// Before the session goes.
 pub fn deinit(ui: *Ui, s: *Session) void {
+    WarpEdit.close(ui, s);
     Recall.close(ui, s);
     Surfaces.deinit(ui, s.engine.alloc);
     ui.shelve(s, .none);
@@ -878,6 +887,15 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     switch (h.action) {
         .play => ui.playOrStop(s),
         .record => ui.say(s.record()),
+        .song_lanes => ui.songLanes(s),
+        .lane_range => Automation.change(ui, s, .range),
+        .lane_smooth => Automation.change(ui, s, .smooth),
+        .lane_reset => Automation.change(ui, s, .reset),
+        .lane_cursor => {
+            ui.focus = .lane;
+            ui.auto.at = @intFromFloat(std.math.clamp(editor.snap(ui, s, clip.scale(ui, s).tickAt(x)), 0, Session.Timeline.longest - 1));
+        },
+        .warp_edit => |action| WarpEdit.press(ui, s, action, x),
         .recall => |action| Recall.press(ui, s, action),
         .tempo => if (s.engine.follow.load(.monotonic)) {
             ui.status = "The clock from outside decides about the tempo. EXT ends that.";
@@ -1469,6 +1487,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
 }
 /// The mouse holds nothing any more, whatever it did.
 pub fn empty(ui: *Ui, s: *Session) void {
+    WarpEdit.close(ui, s);
     Recall.close(ui, s);
     Control.end(ui, s);
     notes.letGo(ui, s);
@@ -1507,12 +1526,34 @@ fn spread(ui: *Ui, s: *const Session) void {
     const on = ui.roll.on or ui.listed() or ui.auto.on or takes.shows(ui, s);
     if (on and ui.tall.get(.clip) == clip_h) ui.tall.set(.clip, roll_h) else if (!on and ui.tall.get(.clip) == roll_h) ui.tall.set(.clip, clip_h);
 }
+/// Shift+A and the mapped song button share one explicit writing destination.
+pub fn songLanes(ui: *Ui, s: *Session) void {
+    if (s.time.write_song) {
+        ui.automate(s, false);
+        ui.status = "Song lanes keep playing. Automation writes go to clips.";
+        return;
+    }
+    Hands.end(s);
+    ui.low = true;
+    ui.tab = .clip;
+    ui.master = false;
+    s.time.write_song = true;
+    ui.auto.at = @intFromFloat(std.math.clamp(s.engine.place() orelse ui.timeline.from, 0, Session.Timeline.longest - 1));
+    ui.automate(s, true);
+    ui.status = "Song automation follows the transport across clips. Shift+A returns to clip editing.";
+}
 /// Shows what moves with the open clip, or what was there before.
 pub fn automate(ui: *Ui, s: *Session, on: bool) void {
     if (on) {
         Tracker.letGo(ui, s);
         ui.tracker.on = false;
         ui.score.on = false;
+    }
+    if (!on and s.time.write_song) {
+        Hands.end(s);
+        s.time.write_song = false;
+        ui.auto.at = 0;
+        ui.auto.span = null;
     }
     ui.auto.on = on;
     ui.focus = if (on) .lane else if (clip.rolls(ui, s)) .notes else .clip;
@@ -2295,6 +2336,10 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         Stage.key(ui, s, ch);
         return true;
     }
+    if (ui.warp_edit != null) {
+        WarpEdit.key(ui, s, ch);
+        return true;
+    }
     if (ui.recall != null) {
         Recall.key(ui, s, ch);
         return true;
@@ -2309,6 +2354,14 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     }
     if (ui.typing != .none) {
         ui.letter(s, ch, mods.text);
+        return true;
+    }
+    if (mods.shift and (ch == 'a' or ch == 'A') and ui.focus != .tracker and ui.focus != .score and !ui.keys.on) {
+        ui.songLanes(s);
+        return true;
+    }
+    if (mods.shift and (ch == 'q' or ch == 'Q') and s.sound() != null) {
+        WarpEdit.press(ui, s, .open, 0);
         return true;
     }
     if (mods.shift and (ch == 'q' or ch == 'Q') and ui.tab == .clip and ui.low and ui.roll.on and s.slot() != null) {
@@ -2370,6 +2423,11 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
             if (ui.focus == .lane) Automation.next(ui, s, by) else s.nextStyle(by);
         },
         '{', '}' => if (ui.focus == .lane) Automation.leap(ui, s, if (ch == '{') -1 else 1) else return false,
+        '5'...'7' => if (ui.focus == .lane and s.time.write_song) Automation.change(ui, s, switch (ch) {
+            '5' => .range,
+            '6' => .smooth,
+            else => .reset,
+        }) else return false,
         '1'...'4' => if (ui.focus == .lane) ui.pickTool(@fromBackingInt(@intCast(ch - '1'))) else return false,
         't', 'T' => if (ui.focus == .lane) ui.nextMode(s, s.open.strip) else if (s.sound() != null) takes.enter(ui, s) else return false,
         0x7f, 0xf728 => ui.perform(s, .delete),
@@ -2509,7 +2567,9 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             },
             .lane => if (Automation.copy(ui, s)) {
                 ui.shelve(s, .none);
-                if (what == .cut) editor.wipe(ui, s);
+                if (what == .cut) {
+                    if (s.time.write_song and ui.auto.span != null) Automation.change(ui, s, .reset) else editor.wipe(ui, s);
+                }
             },
             .tracker => if (Tracker.copy(ui, s)) {
                 if (what == .cut) Tracker.erase(ui, s);
@@ -2660,7 +2720,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             ui.tab = .clip;
             ui.master = false;
             ui.automate(s, on);
-            if (on and s.opened() == null) ui.status = "Open a clip first. What is automated belongs to it.";
+            if (on and s.opened() == null and !s.time.write_song) ui.status = "Open a clip for clip lanes or press Shift+A for song automation.";
         },
         .regain => {
             if (!Hands.stubborn(s)) ui.status = "The clips move all of their knobs already.";
@@ -2773,6 +2833,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     }
     ui.drawCarried(s);
     Recall.draw(ui);
+    WarpEdit.draw(ui);
 }
 fn drawTop(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
@@ -2926,7 +2987,9 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
     ui.toggle(f.x + 70, f.y + 3, "DETAIL", ui.low, .show_detail);
     const timing = ui.tab == .clip and ui.low and ui.roll.on and s.slot() != null and !ui.master;
     if (timing) ui.toggle(f.x + 180, f.y + 3, "TIMING", true, .{ .recall = .timing });
-    const message_x = f.x + @as(i32, if (timing) 236 else 182);
+    const song_x = f.x + @as(i32, if (timing) 236 else 182);
+    ui.toggle(song_x, f.y + 3, if (s.time.write_song) "SONG ON" else "SONG AUTO", s.time.write_song, .song_lanes);
+    const message_x = song_x + 78;
     ui.toggle(f.x + 124, f.y + 3, "RECALL", s.strip().sort() == .midi and !ui.master, .{ .recall = .open });
     const load = style.print(&buf, "audio {d:.1} %", .{ui.load * 100});
     var right = f.x + f.w - 8 - Screen.measure(.small, load, 0);

@@ -797,3 +797,159 @@ test "sounds move as well, and what they play is seen behind the lane" {
     try expect(!t.ui.auto.on);
     _ = try t.spot(.wave);
 }
+
+test "song lanes draw without clips, survive undo, project reload and export copy" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.visit(s, .timeline);
+    try expect(s.opened() == null);
+    try t.click(.song_lanes);
+    try expect(s.time.write_song and Automation.inSight(ui, s));
+    const z = Ui.clip.roll(ui, s);
+    try t.click(.{ .tool = .line });
+    t.drag(.{ z.x + 30, z.y + 22 }, .{ z.x + 268, z.y + z.h - 40 });
+    try expect(s.time.lanes.count >= 2);
+    ui.command(s, .undo);
+    try equal(0, s.time.lanes.count);
+    ui.command(s, .redo);
+    try expect(s.time.lanes.count >= 2);
+    const sheet = Automation.sheet(ui, s).?;
+    const long = Track.Clip.max_steps * Track.ticks_per_step + 960;
+    try expect(Ui.editor.set(s, &sheet, long, full) != null);
+    const Project = @import("../project.zig");
+    const a = std.testing.allocator;
+    const text = try Project.write(a, s);
+    defer a.free(text);
+    const loaded = try Project.read(a, 48000, text);
+    defer loaded.destroy();
+    try expect(!loaded.time.write_song);
+    const copy = try Project.fork(a, s, 44100);
+    defer copy.destroy();
+    Project.steady(copy, 115);
+    for ([_]*Session{ loaded, copy }) |other| {
+        const lane = other.time.lanes.of(other.time.lanes.lookup(.{ .id = other.strip().channel.id }).?);
+        try equal(long, lane[lane.len - 1].at);
+        try equal(full, lane[lane.len - 1].value);
+    }
+    try expect(ui.key(s, 'A', .{ .shift = true }));
+    try expect(!s.time.write_song);
+}
+
+test "song lanes play across empty bars, respect OFF and record touch and latch" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    t.ui.visit(s, .timeline);
+    try t.click(.song_lanes);
+    const m = s.strip().channel;
+    const key = Curves.Knob{ .id = m.id };
+    const sheet = Automation.sheet(t.ui, s).?;
+    try expect(Ui.editor.set(s, &sheet, 0, full) != null);
+    try expect(Ui.editor.set(s, &sheet, Track.bar * 4, 0) != null);
+    var audio: [256]Pair = undefined;
+    s.engine.playing.store(true, .release);
+    s.engine.render(&audio);
+    try expect(m.led(0) != null);
+    try near(m.valueAt(0, 1), m.led(0).?, 2);
+    s.setMode(s.open.strip, .off);
+    s.engine.render(&audio);
+    try expect(m.led(0) == null);
+    s.setMode(s.open.strip, .touch);
+    s.engine.render(&audio);
+    const before = m.get(0);
+    Hands.hold(s, key, null);
+    Hands.turn(s, key, 0.3);
+    s.engine.render(&audio);
+    Hands.leave(s, key);
+    try expect(!s.hands.writing());
+    try equal(before, m.get(0));
+    try expect(s.time.lanes.count > 2);
+    s.setMode(s.open.strip, .latch);
+    try expect(Hands.writeAll(s));
+    try expect(s.hands.writing());
+    s.engine.render(&audio);
+    try expect(Hands.follow(s));
+    t.ui.songLanes(s);
+    try expect(!s.hands.writing() and !s.time.write_song);
+}
+
+test "song lanes take priority while a clip retains its own curve" {
+    const v = try View.init();
+    defer v.deinit();
+    const t = v.t;
+    const s = t.s;
+    const m = s.strip().channel;
+    v.show(.{ .knob = .{ .id = m.id } });
+    Automation.setStart(t.ui, s, 0.25);
+    const before = v.curve()[0].value;
+    try expect(Automation.copy(t.ui, s));
+    try t.click(.song_lanes);
+    Automation.paste(t.ui, s);
+    try equal(before, s.time.lanes.points[0].value);
+    Automation.setStart(t.ui, s, 0.8);
+    t.ui.songLanes(s);
+    try equal(before, v.curve()[0].value);
+    s.launch(s.open);
+    s.engine.playing.store(true, .release);
+    var audio: [256]Pair = undefined;
+    s.engine.render(&audio);
+    try near(m.valueAt(0, 0.8), m.led(0).?, 2);
+    t.ui.songLanes(s);
+    Ui.editor.remove(s, .{ .knob = .{ .id = m.id } });
+    s.engine.render(&audio);
+    try near(m.valueAt(0, 0.25), m.led(0).?, 2);
+}
+
+test "song lanes move and smooth a selected interval without losing neighbouring points" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.visit(s, .timeline);
+    try t.click(.song_lanes);
+    const sheet = Automation.sheet(ui, s).?;
+    for ([_]i16{ 0, 0, full, 0, 0, full }, [_]u32{ 0, 960, 1440, 1919, 1920, 6000 }) |v, tick| try expect(Ui.editor.set(s, &sheet, tick, v) != null);
+    ui.timeline.range = .{ .first = 0, .last = 0, .from = 960, .to = 1920 };
+    try t.click(.lane_range);
+    try t.click(.lane_smooth);
+    const lane = &s.time.lanes;
+    try equal(full / 2, sheet.curve(lane)[2].value);
+    try equal(0, sheet.curve(lane)[0].value);
+    const before = Curves.at(sheet.curve(lane), 2300);
+    ui.command(s, .cut);
+    try equal(@as(f64, @floatFromInt(sheet.rest.?)), Curves.at(sheet.curve(lane), 1440));
+    try near(before, Curves.at(sheet.curve(lane), 2300), 1);
+    ui.auto.at = 3000;
+    ui.command(s, .paste);
+    try equal(@as(f64, full / 2), Curves.at(sheet.curve(lane), 3480));
+    try equal(@as(f64, full), Curves.at(sheet.curve(lane), 6000));
+    const n = lane.count;
+    ui.auto.at = Session.Timeline.longest - 1;
+    Automation.paste(ui, s);
+    try equal(n, lane.count);
+    try expect(ui.key(s, '5', .{}));
+    try expect(ui.auto.span == null);
+}
+
+test "song lanes follow meter changes and let go of an unplugged device" {
+    const v = try View.init();
+    defer v.deinit();
+    const t = v.t;
+    const s = t.s;
+    try t.click(.song_lanes);
+    const k = v.knob("MIX");
+    v.show(k);
+    t.ui.roll.step = 5; // Eighth-note triplets restart at the shortened bar.
+    try s.time.meters.set(1200, 1);
+    try equal(@as(f64, 1200), Ui.editor.snap(t.ui, s, 1201));
+    Automation.setStart(t.ui, s, 0.75);
+    try expect(s.time.lanes.lookup(k.knob) != null);
+    try s.history.mark(s);
+    try s.removeModule(v.echo.id);
+    t.ui.mark(s);
+    try equal(0, s.time.lanes.count);
+    t.ui.command(s, .undo);
+    try expect(s.time.lanes.lookup(k.knob) != null);
+}

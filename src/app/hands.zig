@@ -107,19 +107,20 @@ pub fn turn(s: *Session, k: Knob, share: f32) void {
     lift(s, x);
 }
 fn latched(s: *Session, x: *const Held) bool {
-    return modeOf(s, x.pen.?.clip).latches(s.patch.find(x.knob.id) orelse return false, x.knob.index);
+    return modeOf(s, x.pen.?.clip, x.knob).latches(s.patch.find(x.knob.id) orelse return false, x.knob.index);
 }
 /// Start a write pass on the existing lanes of the playing clip. Explicitly
 /// armed on each pass so opening a project can never erase automation.
 pub fn writeAll(s: *Session) bool {
     if (s.mix.preview or s.strip().mode != .latch) return false;
-    const id = playing(s, s.open.strip) orelse return false;
-    const lanes = s.clipBy(id).?.lanes();
+    const id: u32 = if (s.time.write_song) 0 else playing(s, s.open.strip) orelse return false;
+    const lanes = if (id == 0) &s.time.lanes else s.clipBy(id).?.lanes();
     var keys: [Curves.room]Knob = undefined;
     var n: usize = 0;
     var i = lanes.firstKnob();
     while (lanes.from(i)) |curve| : (i += curve.len) {
         const k = lanes.knobOf(curve[0].wheel);
+        if (id == 0 and (s.homeOf(s.patch.find(k.id) orelse continue) orelse s.open.strip) != s.open.strip) continue;
         if (s.hands.find(k) != null or writer(s, k) != id) continue;
         keys[n] = k;
         n += 1;
@@ -152,20 +153,20 @@ pub fn pick(s: *Session, k: Knob, v: i32) void {
     if (m.moves(k.index)) {
         if (if (s.patch.leader(k.id, k.index) == null) writer(s, k) else null) |id| {
             const share = m.shareAt(k.index, @floatFromInt(v));
-            if (modeOf(s, id).latches(m, k.index)) {
+            if (modeOf(s, id, k).latches(m, k.index)) {
                 hold(s, k, null);
                 turn(s, k, share);
                 return leave(s, k);
             }
             // From here to the next step that the clip has.
-            if (s.benchBy(id)) |c| {
-                const all = c.curves();
+            if (target(s, id)) |c| {
+                const all = c.all;
                 const rest = Curves.valueOf(m.shareAt(k.index, @floatFromInt(m.get(k.index))));
-                const tick: u32 = @intCast(@mod(tickOf(s, id).?, c.length()));
+                const tick: u32 = @intCast(@mod(tickOf(s, id).?, c.ticks));
                 const fits = if (all.place(k, true)) |w| all.set(w, rest, tick, Curves.valueOf(share)) != null else false;
                 if (fits) {
                     m.rides[k.index].hand.store(.away, .release);
-                    return s.changed(id);
+                    return changed(s, id);
                 }
             }
             s.scribe.brimful = true;
@@ -188,6 +189,11 @@ fn playing(s: *const Session, i: usize) ?u32 {
 }
 /// Ticks since a clip began, if it plays.
 fn tickOf(s: *const Session, id: u32) ?i64 {
+    if (id == 0) {
+        if (!s.time.write_song or !s.engine.playing.load(.acquire)) return null;
+        const at = @round(s.engine.place() orelse return null);
+        return if (at < Session.Timeline.longest) @intFromFloat(at) else null;
+    }
     return @intFromFloat(@round(s.passed(id) orelse return null));
 }
 /// The clip that keeps what is turned now, if its track writes. Where several
@@ -195,6 +201,7 @@ fn tickOf(s: *const Session, id: u32) ?i64 {
 /// knob's own track, or of the open one if the knob belongs to none that has clips.
 fn writer(s: *const Session, k: Knob) ?u32 {
     const m = s.patch.find(k.id) orelse return null;
+    if (s.time.write_song) return if (modeOf(s, 0, k).writes() and tickOf(s, 0) != null) 0 else null;
     var best: ?u32 = null;
     var top: u32 = 0;
     for (s.strips.items, 0..) |*x, i| if (x.mode != .off) if (playing(s, i)) |id| {
@@ -206,22 +213,33 @@ fn writer(s: *const Session, k: Knob) ?u32 {
     const home = s.homeOf(m);
     const own = if (home != null and s.strips.items[home.?].sort().plays()) home.? else s.open.strip;
     const id = best orelse playing(s, own) orelse return null;
-    return if (modeOf(s, id).writes()) id else null;
+    return if (modeOf(s, id, k).writes()) id else null;
 }
 /// What the track of a clip does with the knobs.
-fn modeOf(s: *const Session, clip: u32) Mode {
+fn modeOf(s: *const Session, clip: u32, k: Knob) Mode {
+    if (clip == 0) return s.strips.items[s.homeOf(s.patch.find(k.id) orelse return .off) orelse s.open.strip].mode;
     return if (s.trackBy(clip)) |i| s.strips.items[i].mode else .off;
+}
+// Zero is reserved for the song. Clips retain copy-on-write semantics.
+const Target = struct { all: *Curves, ticks: i64 };
+fn target(s: *Session, id: u32) ?Target {
+    if (id == 0) return .{ .all = &s.time.lanes, .ticks = Session.Timeline.longest };
+    const c = s.benchBy(id) orelse return null;
+    return .{ .all = c.curves(), .ticks = c.length() };
+}
+fn changed(s: *Session, id: u32) void {
+    if (id == 0) Session.Timeline.publishLanes(s) else s.changed(id);
 }
 fn start(s: *Session, x: *Held) void {
     // What a macro leads belongs into no clip. The macro itself does.
     if (x.full or s.patch.leader(x.knob.id, x.knob.index) != null) return;
     const id = writer(s, x.knob) orelse return;
-    const c = s.benchBy(id) orelse return;
+    const c = target(s, id) orelse return;
     // Nothing is written yet.
-    defer s.changed(id);
+    defer changed(s, id);
     const m = s.patch.find(x.knob.id).?;
     const rest = Curves.valueOf(m.shareAt(x.knob.index, @floatFromInt(x.before)));
-    if (c.curves().place(x.knob, m.about.params[x.knob.index].labels != null)) |w| x.pen = Curves.Pen.init(s.engine.alloc, c.id(), w, rest, c.curves()) catch null;
+    if (c.all.place(x.knob, m.about.params[x.knob.index].labels != null)) |w| x.pen = Curves.Pen.init(s.engine.alloc, id, w, rest, c.all) catch null;
     if (x.pen == null) tell(s, x);
     x.at = 0;
 }
@@ -240,12 +258,12 @@ fn stroke(s: *Session, x: *Held, moved: bool) Outcome {
     const alloc = s.engine.alloc;
     const p = &x.pen.?;
     const at = tickOf(s, p.clip) orelse return .over;
-    if (at < x.at or !modeOf(s, p.clip).writes()) return .over;
+    if (at < x.at or !modeOf(s, p.clip, x.knob).writes()) return .over;
     x.at = at;
-    const c = s.benchBy(p.clip) orelse return .full;
-    defer s.changed(p.clip);
+    const c = target(s, p.clip) orelse return .full;
+    defer changed(s, p.clip);
     // Somebody may have cleared the lane, and another knob got its place.
-    p.wheel = c.curves().place(x.knob, p.wheel.holds) orelse {
+    p.wheel = c.all.place(x.knob, p.wheel.holds) orelse {
         tell(s, x);
         return .full;
     };
@@ -253,7 +271,7 @@ fn stroke(s: *Session, x: *Held, moved: bool) Outcome {
     // without a change they rest.
     const pause = 0.08 * s.engine.speed() / 60 * 960;
     if (moved) p.to(alloc, at, x.value, @intFromFloat(pause)) catch return .full;
-    if (!(p.write(alloc, c.curves(), c.length(), at) catch false)) {
+    if (!(p.write(alloc, c.all, c.ticks, at) catch false)) {
         tell(s, x);
         return .full;
     }

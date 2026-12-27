@@ -17,6 +17,7 @@ pub fn close(ui: *Ui, s: *Session) void {
     ui.recall = null;
 }
 pub fn press(ui: *Ui, s: *Session, action: Press) void {
+    if (ui.warp_edit != null) return;
     if ((action == .open or action == .timing) and ui.recall == null) {
         if (ui.master or s.strip().sort() != .midi) {
             ui.status = "Select the MIDI track you played.";

@@ -29,8 +29,13 @@ and chord analysis uses signal processing.
 - [Mixed meter](../README.md#changing-meter) now drives the ruler, bar
   snapping, metronome, count-in, launch quantization, Recall and export ranges.
   Timeline MIDI files carry supported changes across projects.
-- Next priorities include crash recovery, missing-asset reporting,
-  mixed meter in notation and waveform editing.
+- [Warp edit](../README.md#warp-edit) compares the original and proposed
+  waveforms and lets the player exclude individual attacks.
+- [Song automation](../README.md#song-automation) follows the transport
+  across clips and empty bars in the grid and timeline.
+- Next editor priorities include track-wide selection, ripple edits,
+  crossfade handles and trim preview. Crash recovery, missing-asset
+  reporting and mixed meter within notation remain open.
 
 ### Checking the performance tools
 
@@ -41,6 +46,8 @@ on one phrase per invocation.
 zig build test-app -Doptimize=ReleaseSafe -- 'recall MIDI'
 zig build test-app -Doptimize=ReleaseSafe -- 'performance counters'
 zig build test-app -Doptimize=ReleaseSafe -- 'mixed meter'
+zig build test-app -Doptimize=ReleaseSafe -- 'warp edit'
+zig build test-app -Doptimize=ReleaseSafe -- 'song lanes'
 ```
 
 The automated checks cover simulated input, held keys, pedal, bend, pressure,
@@ -127,16 +134,30 @@ cannot establish a safe hardware latency.
      file, custom beat grouping and additional signatures.
 
 6. **Visual transient and warp editing**
-   - Add waveform transient detection and draggable warp/beat anchors.
-   - Implement clip-relative stretch modes and source-position display.
-   - Preserve clip edits in undo, copy/paste, versions, and export.
-   - Add keep-source-pitch, transient, and monotonic time guarantees.
+   - [Warp edit](../src/app/warp.zig) builds an audition copy from detected
+     attacks, hand-placed pins and the take boundaries. The waveform editor
+     shows source frames and time, adjustable grid strength, swing, individual
+     attack locks and an option to keep source pitch.
+   - [Tests](../src/app/ui/pins_tests.zig) cover cancellation, stale takes,
+     reverse playback, existing anchors, undo/redo, timeline duplication and
+     the offline render copy. A pin map has room for 4,000 anchors.
+   - Listening checks with recorded performances and multi-take comps remain
+     open. The preview changes one take's timing at a time.
 
 7. **Independent, persistent automation**
-   - Keep current clip automation while adding track, arrangement, and session
-     automation that is not owned by a clip.
-   - Support copy/move, snap, smoothing, range folds, automation breaks,
-     envelopes, Touch/Latch/Write modes, and parameter grouping.
+   - [Song lanes](../src/app/ui/automation.zig) target track, device and
+     master controls. They follow absolute transport ticks across the grid
+     and timeline. The engine receives a bounded copy between audio blocks.
+   - Clip and song lanes share the drawing tools, snap, bends, parameter
+     groups, Touch, Latch, T/L and explicit Write passes. A highlighted
+     range can be copied, cut, reset, pasted at the cursor or smoothed.
+   - [Tests](../src/app/ui/automation_tests.zig) cover empty tracks, scope
+     priority, long projects, offline copies, undo, mode changes and edits
+     inside a selected interval.
+   - Remaining work includes foldable time ranges, gaps that hand control
+     back to a clip within a song lane and multi-lane range editing. Reset
+     currently writes a fixed value. The project limit is 64 song lanes
+     sharing 4,096 points.
 
 8. **Track-wide MIDI and audio event editing**
    - Add unified selection across clips, track commands, selection ripple,

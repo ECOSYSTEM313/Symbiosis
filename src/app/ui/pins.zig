@@ -82,7 +82,14 @@ fn grab(ui: *Ui, s: *Session, p: Chosen, x: i32) void {
     const t = &q.clip.comp.takes[q.take];
     ui.pinned = p;
     ui.drag = .{ .pin = .{ .pin = p, .tick = seen(s, q.clip, t, @floatFromInt(p.frame)), .x = x } };
-    ui.status = "Drag this beat to where it belongs, with Shift off the grid. The arrows move it as well, and Delete or a double click takes the pin away.";
+    report(ui, s, p);
+}
+fn report(ui: *Ui, s: *const Session, p: Chosen) void {
+    const q = find(s, p) orelse return;
+    const t = &q.clip.comp.takes[q.take];
+    const frame: f64 = @floatFromInt(p.frame);
+    const rate = (t.sound orelse return).rate;
+    ui.status = style.print(&ui.timeline.words, "Source {d:.2} ms  Frame {d}  Clip tick {d:.2}   Shift moves freely. Delete removes the pin.", .{ frame * 1000 / rate, p.frame, seen(s, q.clip, t, frame) });
 }
 pub fn move(ui: *Ui, s: *Session, x: i32) void {
     const g = &ui.drag.pin;
@@ -97,7 +104,8 @@ fn put(ui: *Ui, s: *Session, p: Chosen, tick: f64) void {
         return;
     };
     const t = &q.clip.comp.takes[q.take];
-    ui.say(Pins.move(s, q.clip, q.take, q.index, if (q.clip.reverse) turned(q.clip, t, clip.tempoOf(s)) - tick else tick));
+    Pins.move(s, q.clip, q.take, q.index, if (q.clip.reverse) turned(q.clip, t, clip.tempoOf(s)) - tick else tick) catch |e| return ui.say(e);
+    report(ui, s, p);
 }
 /// An arrow: to the next sixteenth, or with Shift a little.
 pub fn nudge(ui: *Ui, s: *Session, by: i32, little: bool) void {
