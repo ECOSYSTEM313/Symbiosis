@@ -399,6 +399,7 @@ const Work = struct {
         for (old.pads) |*o| for (new.pads) |*p| {
             if (o.pad == p.pad) break;
         } else try x.line(number, name, "Pad {d}: gone", .{o.pad + 1});
+        if (!std.mem.eql(u8, old.device, new.device)) try x.within(number, name, me, "another MIDI device");
         // Where its boxes stand is nothing that anybody hears.
         if (old.protein != null and new.protein != null and !Module.Protein.sameProgram(old.protein.?, new.protein.?)) try x.within(number, name, me, "built differently");
         const p = old.plugin orelse return;
@@ -580,7 +581,7 @@ const Work = struct {
         for (f.modules) |*e| if (e.track == t.module) {
             const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse continue;
             if (kind == .plugin) if (e.plugin) |*u| if (u.sort == .instrument) return u.name;
-            if (Module.oscillates(kind) or Module.synthOf(kind) != null or kind == .drums or kind == .grain or kind == .sh101) return Module.describe(kind).name;
+            if (Module.oscillates(kind) or Module.synthOf(kind) != null or kind == .drums or kind == .grain or kind == .sh101 or kind == .pigeon) return Module.describe(kind).name;
         };
         return "MIDI";
     }

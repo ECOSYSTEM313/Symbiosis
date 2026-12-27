@@ -9,6 +9,7 @@ const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Timeline = Session.Timeline;
 const Protein = Module.Protein;
+const Label = @import("../rack/label.zig");
 const Tempo = @import("../rack/tempo.zig");
 const History = @This();
 /// Gestures.
@@ -16,10 +17,14 @@ const most = 200;
 
 /// A clip, shared by all the states in which it is the same.
 const Kept = struct { refs: usize, slot: Session.Slot };
-const Entry = struct { module: *Module, parent: u32, pad: u8, off: bool, text: ?*Protein.Text = null };
+const Entry = struct { module: *Module, parent: u32, pad: u8, off: bool, text: ?*Protein.Text = null, goal: Label = .{} };
 /// What somebody has built, if that is what a module is.
 fn textOf(m: *const Module) ?*Protein.Text {
     return if (m.state == .protein) m.state.protein.text else null;
+}
+/// The MIDI device that it plays.
+fn goalOf(m: *const Module) Label {
+    return if (m.state == .pigeon) m.state.pigeon.name else .{};
 }
 const State = struct {
     arena: std.heap.ArenaAllocator,
@@ -123,7 +128,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     var settings: std.ArrayList(i32) = .empty;
     const modules = try a.alloc(Entry, s.patch.modules.items.len);
     for (modules, s.patch.modules.items) |*e, m| {
-        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic), .text = textOf(m) };
+        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic), .text = textOf(m), .goal = goalOf(m) };
         for (0..m.params.len) |i| try settings.append(a, m.get(i));
     }
     x.modules = modules;
@@ -227,7 +232,7 @@ fn same(x: *const State, s: *const Session) bool {
     if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.reins.len != s.patch.reins.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
     for (x.modules, s.patch.modules.items) |e, m| {
-        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or e.text != textOf(m)) return false;
+        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or e.text != textOf(m) or !std.mem.eql(u8, e.goal.text(), goalOf(m).text())) return false;
         for (0..m.params.len) |k| if (x.settings[i + k] != m.get(k)) return false;
         i += m.params.len;
     }
@@ -309,7 +314,10 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         scene.clearRetainingCapacity();
         scene.appendSliceAssumeCapacity(saved);
     }
-    for (x.modules) |e| e.module.refs += 1;
+    for (x.modules) |*e| {
+        e.module.refs += 1;
+        if (e.module.state == .pigeon) e.module.state.pigeon.name = e.goal;
+    }
     for (s.patch.modules.items) |m| m.release();
     s.patch.modules.clearRetainingCapacity();
     var i: usize = 0;

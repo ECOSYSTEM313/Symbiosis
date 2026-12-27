@@ -16,6 +16,7 @@ const motion = @import("motion.zig");
 const bars = @import("bars.zig");
 const Reins = @import("reins.zig");
 const Zones = @import("zones.zig");
+const Pigeon = @import("pigeon.zig");
 const Plugin = Module.Plugin;
 const fit = style.fit;
 
@@ -90,7 +91,7 @@ fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     var cells: [128]Cell = undefined;
     const params = Module.describe(kind).params;
     const w = arrange(m, if (m == null and kind == .mod_matrix) params[0..11] else params, lines, &cells)[1] * unit;
-    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + bars.width(kind) + motion.width(kind) + gauge.width(kind) + w;
+    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + bars.width(kind) + motion.width(kind) + gauge.width(kind) + (if (kind == .pigeon) Pigeon.width else 0) + w;
 }
 /// What an audio track records, whether it is heard, and how loud it is.
 pub fn input(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
@@ -168,11 +169,12 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
     if (m.kind == .zones) return Zones.draw(ui, s, m, x, y, lines);
-    const front = stick.width(m.kind, lines) + bars.width(m.kind) + motion.width(m.kind) + gauge.width(m.kind);
+    const front = stick.width(m.kind, lines) + bars.width(m.kind) + motion.width(m.kind) + gauge.width(m.kind) + (if (m.kind == .pigeon) Pigeon.width else 0);
     if (stick.width(m.kind, lines) > 0) stick.draw(ui, m, x + 2, y, lines);
     if (m.state == .motion) motion.draw(ui, m, x + 2 + bars.width(m.kind), y, lines);
     if (bars.width(m.kind) > 0) bars.draw(ui, m, x + 2, y, lines);
     if (gauge.width(m.kind) > 0) gauge.draw(ui, m, x + 2, y, lines);
+    if (m.kind == .pigeon) Pigeon.draw(ui, s, m, x + 2, y, lines);
     settings(ui, s, m, Module.describe(m.kind).params, x + front, y, lines);
 }
 fn settings(ui: *Ui, s: *const Session, m: *const Module, params: []const Module.Param, x: i32, y: i32, lines: i32) void {

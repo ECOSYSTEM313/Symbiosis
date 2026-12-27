@@ -427,6 +427,31 @@ test "two programs play and lead each other through their ports" {
     // All of them come when they were meant to come, twenty milliseconds later.
     const later: f64 = 0.02 * Midi.second();
     for ([_]u64{ heard.items[0].time, pulses.items[0].time, pulses.items[1].time, heard.items[1].time, pulses.items[2].time }, 0..) |t, i| try std.testing.expectApproxEqAbs(@as(f64, @floatFromInt(at + 1000 * i)) + later, @as(f64, @floatFromInt(t)), 2);
+    // A Homing Pigeon has the device to itself, and gets there at its own time.
+    try expect(a.claim(1 << Midi.own));
+    const soon = Midi.now() + @as(u64, @intFromFloat(0.05 * Midi.second()));
+    try expect(engines[0].outbox.push(.{ .time = soon + 5000, .message = .{ 0x90, 61, 50 } }));
+    for ([_][3]u8{ .{ 0x95, 61, 88 }, .{ 0x85, 61, 0 }, .{ 0x96, 61, 99 } }, 0..) |x, i| try expect(engines[0].outbox.push(.{ .time = soon + 1000 * i, .message = x, .to = Midi.own }));
+    a.wake();
+    heard.clearRetainingCapacity();
+    for (0..tries) |_| {
+        while (engines[1].inbox.pop()) |p| if (p.pitch == 61) try heard.append(alloc, p);
+        if (heard.items.len > 2) break;
+        try std.testing.io.sleep(.fromMilliseconds(5), .awake);
+    }
+    try equal(3, heard.items.len);
+    for (heard.items, [_]u4{ 5, 5, 6 }, [_]bool{ true, false, true }, 0..) |p, channel, on, i| {
+        try each(.{ channel, on }, .{ p.channel, p.on });
+        try std.testing.expectApproxEqAbs(@as(f64, @floatFromInt(soon + 1000 * i)), @as(f64, @floatFromInt(p.time)), 2);
+    }
+    // What it still holds ends when messages were lost.
+    engines[0].lost.store(true, .release);
+    a.wake();
+    const end = for (0..tries) |_| {
+        if (engines[1].inbox.pop()) |p| if (p.pitch == 61) break p;
+        try std.testing.io.sleep(.fromMilliseconds(5), .awake);
+    } else return error.StillHeld;
+    try expect(!end.on and end.channel == 6);
 }
 test "long data arrives whole, over several packets and with a clock in it" {
     const d = try Desk.init();

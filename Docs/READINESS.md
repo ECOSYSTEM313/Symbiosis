@@ -11,7 +11,7 @@ This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the 
 
 ## In short
 
-Writing, recording, arranging, mixing and exporting a song inside Symbiosis is ready. The largest risk is not a missing feature. No real MPE keyboard, grid, multichannel interface or commercial plug-in has been tried yet. The largest missing pieces are external instruments with MIDI routing per track, freezing a track, Ableton Link, and exchange with other DAWs.
+Writing, recording, arranging, mixing and exporting a song inside Symbiosis is ready. The largest risk is not a missing feature. No real MPE keyboard, grid, multichannel interface or commercial plug-in has been tried yet. The largest missing pieces are freezing a track, Ableton Link, and exchange with other DAWs.
 
 ## Ready
 
@@ -39,6 +39,7 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | Aftertouch | A keyboard with channel and one with polyphonic pressure. The curve of **TOUCH** was chosen without one |
 | MPE | Ten fingers with bends on a real controller, and the bend range of a commercial instrument |
 | Grids, mixers and DJ controllers | One session with each model. All profiles follow papers |
+| Homing Pigeon | A real synth, played by a clip and by hand, with its sound coming back. So far only a simulated one |
 | Audio interfaces | More than two channels, unplugging while recording, the smallest stable buffer |
 | Xbox controller | Any |
 | Plug-ins | Large commercial instruments, inside and apart. Only Apple's units, test plug-ins and our own were run |
@@ -65,7 +66,7 @@ Value is for somebody who makes and plays their own music. Effort is a compariso
 
 | | Feature | Value | Effort |
 | --- | --- | --- | --- |
-| 1 | **MIDI output for each track, and an external instrument**: notes to one device and channel, its sound back on the same track, its delay made up for | High | Medium |
+| 1 | **MIDI output for each track, and an external instrument**. Done since: [Homing Pigeon](../README.md#instruments-outside-the-computer). It still needs a trial with a real synth | High | Done |
 | 2 | **Freeze and commit** a track, so that heavy plug-ins rest | High | Medium |
 | 3 | **Sample source of Grain**, or taking the choice away | Medium | Small |
 | 4 | **A device that sends** CC, NRPN and SysEx from its knobs, moved by clips | High | Medium |

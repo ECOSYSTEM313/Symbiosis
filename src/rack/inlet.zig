@@ -47,6 +47,8 @@ marks: Ring(Mark, 64) = .{},
 delay: Atomic(u32) = .init(0),
 /// Set by the main thread: the frames that the converters take on both ways.
 converters: Atomic(u32) = .init(0),
+/// And those of the one that listens alone.
+inward: Atomic(u32) = .init(0),
 /// How often something was missing.
 gaps: Atomic(u32) = .init(0),
 

@@ -127,6 +127,8 @@ destination: u32 = 0,
 slots: std.enums.EnumArray(Side, Slots) = .initFill(.{}),
 /// Something has changed about which device plays what.
 news: bool = true,
+/// The outputs that a Homing Pigeon plays, one bit each. They get no other notes.
+claimed: u32 = 0,
 /// Counts these changes.
 turns: u32 = 1,
 takeover: Remote.Takeover = .jump,
@@ -340,16 +342,17 @@ fn make(m: *Midi, side: Side, name: Label, here: *const std.StaticBitSet(most)) 
 pub fn tell(m: *Midi) void {
     var notes = false;
     var sync = false;
-    for (std.enums.values(Side)) |side| for (m.slots.getPtr(side).slice(), m.ports.getPtr(side)[0..m.slots.getPtr(side).count]) |*s, *p| {
+    for (std.enums.values(Side)) |side| for (m.slots.getPtr(side).slice(), m.ports.getPtr(side)[0..m.slots.getPtr(side).count], 0..) |*s, *p, i| {
         const was: Use = @bitCast(p.use.load(.monotonic));
+        const use = m.useNow(side, i);
         const began = side == .out and s.endpoint != 0 and s.use.sync and (!was.sync or p.endpoint.load(.monotonic) != s.endpoint);
         p.endpoint.store(s.endpoint, .release);
         p.offset.store(s.offset, .monotonic);
-        p.use.store(@bitCast(if (s.endpoint == 0) Use{} else s.use), .release);
+        p.use.store(@bitCast(use), .release);
         if (began) m.engine.recall.store(true, .release);
         if (side == .in or s.endpoint == 0) continue;
-        notes = notes or s.use.notes;
-        sync = sync or s.use.sync;
+        notes = notes or use.notes;
+        sync = sync or use.sync;
     };
     m.engine.sending.store(notes, .release);
     m.engine.ticking.store(sync, .release);
@@ -358,6 +361,25 @@ pub fn tell(m: *Midi) void {
     m.news = true;
     m.turns +%= 1;
     m.wake();
+}
+/// What a device is there for right now.
+fn useNow(m: *const Midi, side: Side, i: usize) Use {
+    const s = &m.slots.getPtrConst(side).items[i];
+    if (s.endpoint == 0) return .{};
+    var use = s.use;
+    if (side == .out and m.takes(i)) use.notes = false;
+    return use;
+}
+/// Whether a Homing Pigeon plays this output.
+pub fn takes(m: *const Midi, i: usize) bool {
+    return m.claimed >> @intCast(i) & 1 != 0;
+}
+/// Which outputs they play from now on. True if that is something new.
+pub fn claim(m: *Midi, all: u32) bool {
+    if (all == m.claimed) return false;
+    m.claimed = all;
+    m.tell();
+    return true;
 }
 /// Turns one of the switches of a device.
 pub fn flip(m: *Midi, side: Side, i: usize, what: What) void {
@@ -380,6 +402,14 @@ pub fn names(m: *Midi, to: *[most]Label) void {
     m.news = false;
     to.* = @splat(.{});
     for (m.slots.getPtr(.in).slice(), to[0..m.slots.getPtr(.in).count]) |*s, *l| if (s.endpoint != 0 and s.use.notes) {
+        l.* = s.name;
+    };
+}
+/// The names of the outputs that are there, by their ports.
+pub fn outs(m: *const Midi, to: *[most]Label) void {
+    to.* = @splat(.{});
+    const all = m.slots.getPtrConst(.out);
+    for (all.items[0..all.count], to[0..all.count]) |*s, *l| if (s.endpoint != 0) {
         l.* = s.name;
     };
 }
@@ -690,7 +720,7 @@ fn call(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
 
 /// What the writing thread knows of a device: the notes that it began there, and
 /// it ends them itself before it goes elsewhere.
-pub const Mouth = struct { endpoint: u32 = 0, use: Use = .{}, held: [16]u128 = @splat(0), moved: u16 = 0, plays: bool = false, busy: u64 = 0 };
+pub const Mouth = struct { endpoint: u32 = 0, use: Use = .{}, held: [16]u128 = @splat(0), moved: u16 = 0, plays: bool = false, busy: u64 = 0, due: [16]u64 = @splat(0) };
 fn deliver(m: *Midi) void {
     var mouths: [most]Mouth = @splat(.{});
     var last: u64 = 0;
@@ -705,7 +735,7 @@ fn deliver(m: *Midi) void {
             const end = if (quits) 0 else p.endpoint.load(.acquire);
             const use: Use = if (quits) .{} else @bitCast(p.use.load(.acquire));
             if (x.endpoint != end or lost or x.use.notes and !use.notes) {
-                const at = @max(last, now());
+                const at = @max(last, now(), std.mem.max(u64, &x.due));
                 for (&x.held, 0..) |*keys, channel| while (keys.* != 0) : (keys.* &= keys.* - 1) {
                     m.put(x.endpoint, at, .{ 0x80 | @as(u8, @intCast(channel)), @ctz(keys.*), 64 });
                 };
@@ -721,6 +751,16 @@ fn deliver(m: *Midi) void {
         if (quits) return;
         while (m.engine.outbox.pop()) |s| {
             const time = if (s.time == 0) now() else s.time;
+            if (s.to != Engine.everybody) {
+                const x = &mouths[s.to];
+                // Nothing on its channel overtakes anything else.
+                const due = &x.due[s.message[0] & 15];
+                due.* = @max(due.*, time);
+                if (x.endpoint == 0 or !holds(x, s.message)) continue;
+                m.put(x.endpoint, @max(due.*, x.busy), s.message);
+                _ = m.ports.getPtr(.out)[s.to].seen.fetchAdd(1, .monotonic);
+                continue;
+            }
             // A release must never overtake its attack.
             if (s.message[0] < 0xf0) last = @max(last, time);
             for (&mouths, m.ports.getPtr(.out)) |*x, *p| if (x.endpoint != 0) {
@@ -776,7 +816,10 @@ fn timeFor(bytes: usize) u64 {
 }
 /// Whether a device gets this note or this wheel.
 pub fn take(x: *Mouth, message: [3]u8) bool {
-    if (!x.use.notes) return false;
+    return x.use.notes and holds(x, message);
+}
+/// Remembers what sounds there. A note that it does not know has no end.
+fn holds(x: *Mouth, message: [3]u8) bool {
     const channel: u4 = @truncate(message[0]);
     const keys = &x.held[channel];
     const bit = @as(u128, 1) << @intCast(message[1]);

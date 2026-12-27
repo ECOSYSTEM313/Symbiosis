@@ -32,8 +32,10 @@ pub const Played = struct {
     channel: u4 = 0,
     move: ?sig.Move = null,
 };
-/// `late` is only for devices that follow the song since a moment ago.
-pub const Sent = struct { time: u64, message: [3]u8, late: bool = false };
+/// `late` is only for devices that follow the song since a moment ago. A message is for
+/// all devices that play what the tracks play, or for a single one.
+pub const Sent = struct { time: u64, message: [3]u8, late: bool = false, to: u8 = everybody };
+pub const everybody = 255;
 pub const Clock = Inlet.Clock;
 pub const no_cue = 255;
 /// The part of the timeline that is played round and round, in ticks. Without a
@@ -124,6 +126,9 @@ room: @import("room.zig") = .{},
 outlet: Atomic(?*Outlet) = .init(null),
 /// The outbox was full, so what sounds outside is no longer known.
 lost: Atomic(bool) = .init(false),
+/// How many frames before it is heard a buffer is surely worked out, as long as nothing
+/// changes. So much earlier something can leave that takes a while outside.
+lead: Atomic(u32) = .init(0),
 /// Another program that all of this plays inside of. It is set before playback begins,
 /// and only the audio thread looks into it.
 host: ?*Host = null,
@@ -136,6 +141,8 @@ shift: i64 = 0,
 transport: Transport = .{},
 past: Tempo.Past = .{},
 time: ?Clock = null,
+/// That time in the last buffers.
+ahead: struct { sum: f64 = 0, count: u32 = 0 } = .{},
 /// A controller with MPE sends thousands of messages in a second, and large buffers
 /// bring all of them at once.
 live: [1024]sig.Live = undefined,
@@ -281,6 +288,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
     @memset(out, sig.both(0));
     const outlet = e.outlet.swap(null, .acquire);
     defer if (outlet) |o| e.outlet.store(o, .release);
+    e.measure();
     const history = e.dj.load(.acquire);
     const playing = e.transport.begin(e);
     const live = e.listen(out.len);
@@ -324,6 +332,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
             e.dim(out[done..][0..ctx.frames], done, leaves);
             if (history) |bus| bus.push(&ctx, out[done..][0..ctx.frames]);
             e.share(p, done);
+            for (p.pigeons) |m| e.fly(m, done);
             if (outlet) |o| o.take(p, &ctx, out[done..][0..ctx.frames]);
         }
         const ticks = @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
@@ -356,6 +365,10 @@ fn change(e: *Engine, done: usize) void {
         for (old.tracks) |t| {
             if (std.mem.findScalar(*Module, plan.tracks, t) == null) e.forget(t.state.track, done);
         }
+        for (old.pigeons) |m| if (std.mem.findScalar(*Module, plan.pigeons, m) == null) {
+            m.state.pigeon.leave();
+            e.fly(m, done);
+        };
         if (plan.strange(old)) {
             e.shade = 0;
             if (e.dj.load(.acquire)) |p| p.reset();
@@ -497,6 +510,35 @@ fn send(e: *Engine, t: *Track, n: sig.Note, done: usize) void {
 }
 fn turn(e: *Engine, t: *const Track, x: *const sig.Turn, done: usize) void {
     e.deliver(x.message(@intCast(channelOf(t, x.lane))), x.frame, done);
+}
+/// What an instrument outside gets, each message at its own time.
+fn fly(e: *Engine, m: *Module, done: usize) void {
+    const p = m.state.pigeon;
+    const after = p.after(m, e.behind());
+    for (p.said[0..p.count]) |*s| if (s.port != Module.Pigeon.nobody) {
+        const time = if (e.time) |t| blk: {
+            const wait = @as(f64, @floatFromInt(@as(i64, @intCast(done + s.frame)) + after)) * t.frame;
+            break :blk @max(p.due, t.now, @as(u64, @intFromFloat(@max(1, @as(f64, @floatFromInt(t.heard)) + wait))));
+        } else 0;
+        p.due = time;
+        if (!e.outbox.push(.{ .time = time, .message = s.message, .to = s.port })) p.spilt = true;
+    };
+    p.count = 0;
+    if (p.spilt) e.lost.store(true, .release);
+    p.spilt = false;
+}
+/// How long before it is heard a buffer is asked for. A single one that comes late does
+/// not count, and small differences change nothing.
+fn measure(e: *Engine) void {
+    const t = e.time orelse return;
+    e.ahead.sum += @as(f64, @floatFromInt(t.heard -| t.now)) / t.frame;
+    e.ahead.count += 1;
+    if (e.ahead.count < 64) return;
+    const safe = @max(0, e.ahead.sum / 64 - 96);
+    e.ahead = .{};
+    const new: u32 = @intFromFloat(@floor(@min(safe, 1 << 20) / 64) * 64);
+    const old = e.lead.load(.monotonic);
+    if (new >= old + 128 or old >= new + 128 or old == 0) e.lead.store(new, .monotonic);
 }
 /// How many frames after the song the rack is heard.
 pub fn behind(e: *const Engine) u32 {

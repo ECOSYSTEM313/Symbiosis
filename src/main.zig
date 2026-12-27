@@ -225,6 +225,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     defer alloc.destroy(midi);
     midi.init(&s.engine);
     for (std.enums.values(Midi.Side)) |side| midi.slots.getPtr(side).items[Midi.own].endpoint = 1;
+    midi.outs(&s.goals);
     const ui = try alloc.create(Ui);
     defer alloc.destroy(ui);
     ui.* = .{ .io = init.io, .midi = midi };

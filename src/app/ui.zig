@@ -70,6 +70,7 @@ pub const Presets = @import("ui/presets.zig");
 pub const WarpEdit = @import("ui/warp.zig");
 pub const Recall = @import("ui/recall.zig");
 pub const Zones = @import("ui/zones.zig");
+const PigeonPanel = @import("ui/pigeon.zig");
 const Area = style.Area;
 const Ui = @This();
 
@@ -160,6 +161,7 @@ pub const Action = union(enum) {
     preset: Presets.Press,
     zone: Zones.Press,
     wire: Wires.Press,
+    pigeon: PigeonPanel.Press,
     mix: Mix.Press,
     /// Asks for a sound file, and plays the sound.
     sample: u32,
@@ -1069,6 +1071,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .preset => |p| Presets.press(ui, s, p),
         .zone => |p| Zones.press(ui, s, p),
+        .pigeon => |p| PigeonPanel.press(ui, s, p),
         .rein => |p| Reins.press(ui, s, p, x, y, twice),
         .wire => |p| Wires.press(ui, s, p),
         .mix => |p| Mix.press(ui, s, p, x, y, twice),
@@ -2126,10 +2129,12 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         if (m.stale.load(.acquire)) m.scan();
         if (m.news) {
             m.names(&s.ports);
+            m.outs(&s.goals);
             s.arm();
             changed = true;
         }
         if (Map.hear(ui, s)) changed = true;
+        if (m.claim(Session.Pigeons.tend(s))) changed = true;
         if (Ports.tick(ui, m)) changed = true;
         if (Maker.tick(ui, s, m)) changed = true;
         Map.tick(ui, s, m);

@@ -1764,3 +1764,36 @@ fn gestures(seed: u64) !void {
     try equal(s.strips.items.len, again.strips.items.len);
     try equal(s.patch.cables.items.len, again.patch.cables.items.len);
 }
+test "arrows choose the device that a Homing Pigeon plays, and one that is gone stays red" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    s.goals[0] = .from("Other programs");
+    s.goals[3] = .from("Synth");
+    const m = try s.load(0, .{ .kind = .pigeon }, null);
+    const p = m.state.pigeon;
+    t.ui.low = true;
+    t.ui.tab = .devices;
+    const click = struct {
+        fn f(x: Test, id: u32, by: i32) !void {
+            const at = try x.spot(.{ .pigeon = .{ .id = id, .by = by } });
+            x.ui.down(x.s, at[0], at[1], 1);
+            x.ui.up(x.s, at[0], at[1]);
+        }
+    }.f;
+    try click(t, m.id, 1);
+    try std.testing.expectEqualStrings("Other programs", p.name.text());
+    try click(t, m.id, 1);
+    try std.testing.expectEqualStrings("Synth", p.name.text());
+    try equal(3, p.port.load(.monotonic));
+    // Beyond the last one comes none.
+    try click(t, m.id, 1);
+    try equal(0, p.name.len);
+    try click(t, m.id, -1);
+    s.goals[3] = .{};
+    _ = s.tend();
+    try equal(Module.Pigeon.nobody, p.port.load(.monotonic));
+    t.ui.draw(s);
+    try click(t, m.id, 1);
+    try std.testing.expectEqualStrings("Other programs", p.name.text());
+}

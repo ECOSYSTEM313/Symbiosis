@@ -29,6 +29,8 @@ pub const Setup = struct {
     same: bool,
     /// Frames of the rack that the converters take on both ways together.
     converters: u32,
+    /// And the one that listens alone.
+    inward: u32 = 0,
 };
 pub const Permission = enum { unknown, impossible, refused, given };
 /// What the system is asked for. Tests take its place.
@@ -148,7 +150,7 @@ fn next(x: *Input) State {
         return .off;
     }
     if (x.running) {
-        x.inlet.converters.store(now.converters, .monotonic);
+        x.tell(&now);
         const heard = x.inlet.written.load(.acquire);
         x.still = if (heard == x.heard) x.still + 1 else 0;
         x.heard = heard;
@@ -173,10 +175,14 @@ fn next(x: *Input) State {
     x.device = .{ .run = x.runs, .frame = Midi.second() / now.rate, .count = @min(now.count, Inlet.channels), .same = now.same };
     x.heard = x.inlet.written.load(.monotonic);
     x.still = 0;
-    x.inlet.converters.store(now.converters, .monotonic);
+    x.tell(&now);
     x.system.start(x) catch return x.fail();
     x.running = true;
     return .starting;
+}
+fn tell(x: *Input, now: *const Setup) void {
+    x.inlet.converters.store(now.converters, .monotonic);
+    x.inlet.inward.store(now.inward, .monotonic);
 }
 fn fail(x: *Input) State {
     x.rest = penance * pause;
@@ -201,6 +207,7 @@ pub fn look(x: *const Input) ?Setup {
         .rate = speed,
         .count = count,
         .same = device == output and speed == x.rate and other == x.rate,
+        .inward = @intFromFloat(@round(way(device, Hardware.inward, speed) * x.rate)),
         .converters = @intFromFloat(@round((way(device, Hardware.inward, speed) + way(output, Hardware.outward, other)) * x.rate)),
     };
 }

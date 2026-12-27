@@ -103,10 +103,12 @@ fn strays(s: *const Session) bool {
         if (Outlets.goal(s, i) == .pair) break true;
     } else false;
 }
-/// Something in the rack listens to the audio input.
+/// Something in the rack listens to the audio input, or plays an instrument outside.
 fn hears(s: *const Session) bool {
     for (s.patch.cables.items) |c| if (s.patch.find(c.from).?.kind == .input) return true;
-    return false;
+    return for (s.patch.modules.items) |m| {
+        if (m.kind == .pigeon and m.state.pigeon.name.len > 0) break true;
+    } else false;
 }
 /// Another project comes, and the tracks go. What was played until now is kept.
 pub fn part(ui: *Ui) void {

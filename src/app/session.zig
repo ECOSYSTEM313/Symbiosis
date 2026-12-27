@@ -19,6 +19,7 @@ const Scribe = @import("scribe.zig");
 pub const Takes = @import("takes.zig");
 pub const Pins = @import("pins.zig");
 pub const Ears = @import("ears.zig");
+pub const Pigeons = @import("pigeons.zig");
 pub const Remote = @import("remote.zig");
 pub const Mix = @import("mix.zig");
 pub const Hands = @import("hands.zig");
@@ -170,6 +171,8 @@ capture: bool = false,
 /// The names of the MIDI inputs, by their ports. Where none is plugged in, it is
 /// empty. They belong to the computer and not to the project.
 ports: [sig.devices]Label = @splat(.{}),
+/// The names of the MIDI devices that can be played, in the same way.
+goals: [sig.devices]Label = @splat(.{}),
 /// What MIDI devices turn on the screen.
 remote: Remote = .{},
 /// What an export makes of this, and how.
@@ -1520,7 +1523,7 @@ pub fn pickLane(s: *Session, i: usize) void {
 pub fn listens(s: *const Session) bool {
     if (s.engine.room.talk.load(.monotonic)) return true;
     for (s.patch.cables.items) |c| if (s.patch.find(c.from).?.kind == .input) return true;
-    return false;
+    return Pigeons.listens(s);
 }
 /// The open track records, or something else does along the timeline.
 pub fn recording(s: *const Session) bool {
@@ -1620,6 +1623,7 @@ pub fn tend(s: *Session) bool {
         .protein => |p| p.collect(),
         else => {},
     };
+    _ = Pigeons.tend(s);
     // Something looks further ahead than before. Without memory, it stays as it
     // was until the next change.
     if (s.patch.lateness() != s.engine.lateness) s.engine.publish(&s.patch) catch {};

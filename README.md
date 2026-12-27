@@ -16,6 +16,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - [**Aftertouch**](#aftertouch) of the whole keyboard and of each key, for instruments, plug-ins, clips and mapped knobs
 - [**Recall and timing**](#recall-and-timing) to keep a part after playing it, or copy the feel of one performance to another
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
+- [**Synths outside**](#instruments-outside-the-computer) as instruments of a track: notes to one device and channel, and the sound back in time with the song
 - **Grids and mixers** with built-in control surface profiles and a workshop to build your own
 - **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
 - **A score** for the same clips: write on staves with the mouse or the keys, and take the notes to other programs and back as MusicXML or MIDI
@@ -687,6 +688,7 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 | Banyan | A matrix synth after the Xpander: two oscillators into a filter that can take [fifteen shapes](#vintage-circuits), and a second Poly-Mod that moves the width of a pulse with a slow envelope. Its voice cards take turns |
 | Condor | Two layers under each key, after the CS-80, each with a high pass before its low pass and an envelope that swoops. Pressing a key that is held opens it, and the wheel brings in the two oscillators multiplied |
 | Coral Reef | [An instrument with a voice for every key](#coral-reef), after the PS series of Korg |
+| Homing Pigeon | [A synth outside of the computer](#instruments-outside-the-computer), as if it were one of these |
 | Kelp Forest | A [West Coast](#west-coast-and-undertones) synth that does not quite repeat itself: a complex oscillator through a low-pass gate, with random voltages that move its folding |
 | Bluebell | An electric piano: a [struck tine](#driftwood) in front of a magnet. The harder the key, the more it barks |
 | Ivory Gull | A piano: [three strings](#strings-pipes-and-things-that-are-hit) under one hammer of felt, on a bridge and a soundboard |
@@ -1380,7 +1382,27 @@ Plug in a keyboard and play: it plays the open track, with its wheels and pedals
 - At first, every device may do all three. Nothing is sent to it until you switch it on here. Only control surfaces that Symbiosis knows get their lamps at once.
 - **Other programs** is Symbiosis itself. They see it as a device called "Symbiosis", which they can play and listen to.
 - **LATER BY** makes up for devices that sound too early or too late. It delays what a device gets by up to 300 ms, or the song behind the clock of a device. Negative values make it earlier, by up to 50 ms.
-- The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10.
+- The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10. To play one device from one track, on a channel you choose, use a [Homing Pigeon](#instruments-outside-the-computer).
+
+### Instruments outside the computer
+
+![Homing Pigeon on a MIDI track](src/app/assets/pigeon.png)
+
+**Homing Pigeon**, among the instruments in the browser, makes a hardware synth the instrument of a track. The notes fly out to it, and its sound comes home by the audio interface.
+
+1. Put it on a MIDI track. **PLAYS** chooses the device, and **CHANNEL** the MIDI channel that the synth listens to.
+2. Connect the audio outputs of the synth to the interface. **RETURN** is the input or the pair where its sound arrives. That opens the audio input chosen in **AUDIO**.
+3. Put effects behind it, mix it and automate it like any other track.
+
+- **It is in time.** The way out and back takes some milliseconds, and the panel says how many. The rest of the song waits for that long. If the synth itself is slow to answer, **DELAY MS** makes up for it.
+- With **RETURN** at None, the sound stays outside, for a synth on a mixing desk. The notes then arrive together with what you hear from Symbiosis.
+- **PROGRAM** and **BANK** ask the synth for one of its sounds. They count from 1, and 0 leaves the synth as it is. A clip can move them.
+- Pitch bend, the mod wheel, pedals and both kinds of aftertouch go along, also those that a clip moves.
+- **MPE**, behind channel 16, gives each note of an expressive keyboard its own channel. The synth must be in MPE mode with the same bend range. On a single channel, only the pressure of each key is kept.
+- A device with a Pigeon gets no notes from other tracks, and its **NOTES** switch in the MIDI tab says **PIGEON**. Several Pigeons can play different channels of one device.
+- **Other programs** as the device plays another program that listens to "Symbiosis".
+- The song keeps the name of the device. If it is unplugged, its name is red until it is back.
+- An export renders faster than a synth can play, so the synth is missing there. **WHAT: Live** records it, or record the track into an audio track first.
 
 ### Several players
 

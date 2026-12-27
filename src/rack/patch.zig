@@ -241,6 +241,8 @@ pub const Plan = struct {
     groups: []Group = &.{},
     outputs: []*Module = &.{},
     tracks: []*Module = &.{},
+    /// Those that play instruments outside.
+    pigeons: []*Module = &.{},
     taps: []Tap = &.{},
     feeds: []Feed = &.{},
     /// All tracks that play clips, and all modules. Both by their numbers.
@@ -653,6 +655,7 @@ pub fn compile(p: *const Patch) !*Plan {
     const groups = try a.alloc(Group, w.groups);
     var outputs: std.ArrayList(*Module) = .empty;
     var tracks: std.ArrayList(*Module) = .empty;
+    var pigeons: std.ArrayList(*Module) = .empty;
     var taps: std.ArrayList(Tap) = .empty;
     var feeds: std.ArrayList(Feed) = .empty;
     for (groups, 0..) |*g, k| {
@@ -704,6 +707,7 @@ pub fn compile(p: *const Patch) !*Plan {
                 for (p.cables.items) |c| if (c.to == items[v].id) try in.append(a, .{ .from = p.find(c.from).?, .output = c.output, .input = c.input, .inside = false, .late = false });
                 try taps.append(a, .{ .tape = items[v], .edges = in.items });
             }
+            if (items[v].kind == .pigeon) try pigeons.append(a, items[v]);
             if (items[v].kind == .out or items[v].kind == .outward) try outputs.append(a, items[v]);
         }
         for (nodes) |*n| n.loop = loop;
@@ -711,6 +715,7 @@ pub fn compile(p: *const Patch) !*Plan {
     }
     plan.outputs = outputs.items;
     plan.tracks = tracks.items;
+    plan.pigeons = pigeons.items;
     plan.taps = taps.items;
     plan.feeds = feeds.items;
     try hold(a, plan, groups);
