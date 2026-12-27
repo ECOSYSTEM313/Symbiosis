@@ -1,15 +1,21 @@
-//! Folders of sound files and of files with notes, as the browser shows them. A folder is read when
-//! somebody opens it, or searches for the first time.
+//! Folders of sound files and of files with notes, or of songs, as the browser shows them.
+//! A folder is read when somebody opens it, or searches for the first time. A song is one
+//! as well, with its tracks in it.
 const std = @import("std");
 const Sound = @import("../sound.zig");
+const Project = @import("../project.zig");
+const Luggage = @import("../luggage.zig");
 const Files = @This();
 
-pub const File = struct { path: []const u8, name: []const u8 };
+/// With `track` it is one of the tracks of a song, by its place there.
+pub const File = struct { path: []const u8, name: []const u8, track: ?usize = null, what: []const u8 = "" };
 pub const Folder = struct {
     path: []const u8,
     name: []const u8,
     open: bool = false,
     known: bool = false,
+    /// It is a project.
+    song: bool = false,
     folders: []*Folder = &.{},
     files: []*File = &.{},
 };
@@ -19,12 +25,14 @@ const deepest = 12;
 
 arena: ?std.heap.ArenaAllocator = null,
 places: std.ArrayList(*Folder) = .empty,
+/// These are folders of songs, and not of sounds.
+songs: bool = false,
 /// Everything was looked through.
 whole: bool = false,
 
 pub fn deinit(f: *Files) void {
     if (f.arena) |*a| a.deinit();
-    f.* = .{};
+    f.* = .{ .songs = f.songs };
 }
 /// Files with notes or timed words. Many that end in .xml are neither.
 fn hasNotes(name: []const u8) bool {
@@ -68,6 +76,7 @@ pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !v
     if (folder.known) return;
     const a = f.memory(alloc);
     folder.known = true;
+    if (folder.song) return f.open(alloc, a, io, folder);
     var dir = std.Io.Dir.cwd().openDir(io, folder.path, .{ .iterate = true }) catch return;
     defer dir.close(io);
     var folders: std.ArrayList(*Folder) = .empty;
@@ -80,6 +89,11 @@ pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !v
             if (std.mem.endsWith(u8, e.name, ".app") or std.mem.endsWith(u8, e.name, "library")) continue;
             const x = try a.create(Folder);
             x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name) };
+            try folders.append(a, x);
+        } else if (f.songs) {
+            if (!std.ascii.endsWithIgnoreCase(e.name, "." ++ Project.extension)) continue;
+            const x = try a.create(Folder);
+            x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, std.fs.path.stem(e.name)), .song = true };
             try folders.append(a, x);
         } else if (Sound.isSound(e.name) or hasNotes(e.name)) {
             const x = try a.create(File);
@@ -103,7 +117,25 @@ pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !v
     folder.folders = folders.items;
     folder.files = files.items;
 }
-/// Reads everything below the places, so that a search finds it.
+/// The tracks of a song. One that cannot be read has none.
+fn open(_: *Files, alloc: std.mem.Allocator, a: std.mem.Allocator, io: std.Io, folder: *Folder) !void {
+    folder.files = &.{};
+    const text = Project.readText(io, alloc, folder.path) catch |e| return if (e == error.OutOfMemory) error.OutOfMemory;
+    defer alloc.free(text);
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const all = Luggage.list(arena.allocator(), text) catch |e| return if (e == error.OutOfMemory) error.OutOfMemory;
+    const files = try a.alloc(*File, all.len);
+    for (files, all) |*y, *t| {
+        const x = try a.create(File);
+        const n = t.clips + t.blocks;
+        x.* = .{ .path = folder.path, .name = try legible(a, t.name), .track = t.index, .what = if (t.sort == .group) "group" else try std.fmt.allocPrint(a, "{d} clip{s}", .{ n, if (n == 1) "" else "s" }) };
+        y.* = x;
+    }
+    folder.files = files;
+}
+/// Reads everything below the places, so that a search finds it. Songs only go by their
+/// own names, for all of them together can be large.
 pub fn index(f: *Files, alloc: std.mem.Allocator, io: std.Io) !void {
     if (f.whole) return;
     f.whole = true;
@@ -111,7 +143,7 @@ pub fn index(f: *Files, alloc: std.mem.Allocator, io: std.Io) !void {
     for (f.places.items) |p| try f.descend(alloc, io, p, 0, &left);
 }
 fn descend(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder, depth: usize, left: *usize) !void {
-    if (depth > deepest or left.* == 0) return;
+    if (depth > deepest or left.* == 0 or folder.song) return;
     try f.read(alloc, io, folder);
     left.* -|= folder.files.len + 1;
     for (folder.folders) |x| try f.descend(alloc, io, x, depth + 1, left);

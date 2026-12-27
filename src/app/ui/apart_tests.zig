@@ -318,7 +318,7 @@ test "a clip of an earlier version has to wait until that is the song again" {
     s.show(r.spot);
     const id = s.at(r.spot).?.id();
     ui.command(s, .apart);
-    try r.says("This is an earlier version of the song. RESTORE makes it the song again, and a clip can be copied out of it.");
+    try r.says("This is an earlier version of the song. RESTORE makes it the song again, and tracks, devices and clips can be copied out of it.");
     try expect(r.job() == null and id > last);
     // Back in the song, nothing new gets the number of a clip that was there.
     Ui.Past.back(ui, s);

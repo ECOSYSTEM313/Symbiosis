@@ -3,6 +3,7 @@ const drums = @import("root.zig");
 const Synth = drums.Synth;
 const testing = std.testing;
 const alloc = testing.allocator;
+const expect = testing.expect;
 
 /// Sets every control to a number from the reference, which has them in order.
 fn configure(s: anytype, words: anytype) !void {
@@ -132,7 +133,10 @@ test "Wolf 16 sounds like the original" {
         var p = drums.Wolf16.Parameters{ .one_shot = 0 };
         inline for (@typeInfo(drums.Wolf16.Parameters).@"struct".field_names) |name| {
             // The original has one machine only, which stays the default.
-            if (comptime std.mem.eql(u8, name, "source") or std.mem.eql(u8, name, "one_shot") or std.mem.eql(u8, name, "model")) continue;
+            const newer = comptime for ([_][]const u8{ "source", "one_shot", "model", "loop", "loop_from", "loop_to", "loop_fade", "touch" }) |x| {
+                if (std.mem.eql(u8, name, x)) break true;
+            } else false;
+            if (newer) continue;
             const word = words.next().?;
             const field = &@field(p, name);
             field.* = if (@TypeOf(field.*) == i32) try std.fmt.parseInt(i32, word, 10) else try std.fmt.parseFloat(f32, word);
@@ -405,4 +409,131 @@ test "a note of Wolf 16 is like a hit of the original, but does not click where 
         errdefer std.debug.print("{t}: a step of {d} where it cuts, {d} elsewhere\n", .{ source, cut, steepest });
         try testing.expect(cut < 0.05);
     }
+}
+fn sine(s: *drums.Wolf16, hz: f32, frames: usize) !void {
+    const x = try alloc.alloc(f32, frames);
+    defer alloc.free(x);
+    for (x, 0..) |*v, i| v.* = 0.5 * @sin(std.math.tau * hz * @as(f32, @floatFromInt(i)) / 48000);
+    s.load(try .init(alloc, "Sine", 48000, x));
+}
+const flat = drums.Wolf16.Parameters{ .source = .own, .model = .clean, .drop = 0, .sustain = 1, .release = 20, .cutoff = 1, .drive = 0, .one_shot = 0, .touch = 1 };
+test "a loop holds a short sound for as long as its key, without a click, either way round" {
+    const synth = try Synth.create(alloc, .wolf16, 48000);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    try sine(s, 440, 9600);
+    for ([_]drums.Wolf16.Loop{ .forward, .swing }) |way| for ([_]i32{ 0, 1 }) |reverse| for ([_]f32{ 0, 0.2 }) |fades| {
+        var p = flat;
+        p.loop = way;
+        p.reverse = reverse;
+        // The ends lie anywhere in a cycle.
+        p.loop_from = 0.313;
+        p.loop_to = 0.777;
+        p.loop_fade = fades;
+        s.setParameters(p);
+        s.press(1, 0, 1, 8);
+        var last: f64 = 0;
+        var jump: f64 = 0;
+        var quiet: usize = 0;
+        for (0..96000) |i| {
+            const y = s.next()[0];
+            if (i > 1000) jump = @max(jump, @abs(y - last));
+            quiet = if (@abs(y) < 0.01) quiet + 1 else 0;
+            try expect(quiet < 200);
+            last = y;
+        }
+        // The sine itself moves by up to 0.06 of its height in one frame.
+        try expect(jump < 0.06);
+        s.lift(1);
+        for (0..2000) |_| _ = s.next();
+        for (0..200) |_| try expect(@abs(s.next()[0]) < 0.001);
+    };
+    // A click with the mouse is never let go, so it does not go round.
+    s.triggerAs(1, .{ .once = true });
+    for (0..12000) |_| _ = s.next();
+    try expect(!s.voices[0].playing);
+}
+test "the loop that a file knows counts to the frame, until somebody moves its ends" {
+    const synth = try Synth.create(alloc, .wolf16, 48000);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    try sine(s, 480, 9600);
+    s.latest.?.loop = .{ 1000, 1100 };
+    var p = flat;
+    p.loop = .forward;
+    s.setParameters(p);
+    s.press(1, 0, 1, 1);
+    for (0..3000) |_| _ = s.next();
+    try expect(s.voices[0].position >= 1000 and s.voices[0].position < 1100);
+    p.loop_from = 0.5;
+    s.setParameters(p);
+    for (0..9600) |_| _ = s.next();
+    try expect(s.voices[0].position >= 4799);
+}
+test "a sampler gets louder and brighter as its keys are held harder, each on its own" {
+    const synth = try Synth.create(alloc, .wolf16, 48000);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    try sine(s, 2000, 48000);
+    var p = flat;
+    p.cutoff = 0.5;
+    p.output = 0.5;
+    s.setParameters(p);
+    var loud: [3]f64 = @splat(0);
+    for (&loud, 0..) |*most, turn| {
+        s.reset();
+        s.press(1, 0, 0.3, 8);
+        if (turn == 1) s.hold(2, 1);
+        if (turn == 2) s.hold(1, 1);
+        for (0..9600) |i| {
+            const y = @abs(s.next()[0]);
+            if (i > 4800) most.* = @max(most.*, y);
+        }
+    }
+    try expect(@abs(loud[0] - loud[1]) < 1e-9);
+    try expect(loud[2] > 3 * loud[0]);
+}
+test "a pack finds the sound for the key and the strength, at its pitch, and equal ones take turns" {
+    const W = drums.Wolf16;
+    const synth = try Synth.create(alloc, .wolf16, 48000);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    var owns: [3]*W.Own = undefined;
+    // Each is another cycle, so that it can be told apart.
+    for (&owns, [_]usize{ 100, 200, 50 }) |*own, cycle| {
+        var x: [48000]f32 = undefined;
+        for (&x, 0..) |*v, i| v.* = 0.5 * @sin(std.math.tau * @as(f32, @floatFromInt(i % cycle)) / @as(f32, @floatFromInt(cycle)));
+        own.* = try .init(alloc, "Part", 48000, &x);
+    }
+    s.give(try .create(alloc, &.{
+        .{ .own = owns[0], .low = 0, .high = 59, .loud = 60, .root = 48 },
+        .{ .own = owns[1], .low = 0, .high = 59, .soft = 61, .root = 48 },
+        .{ .own = owns[2], .low = 60, .high = 70, .root = 60 },
+        .{ .own = owns[1], .low = 60, .high = 70, .root = 60 },
+    }));
+    for (owns) |own| own.destroy();
+    s.setParameters(flat);
+    const Case = struct { shift: f32, velocity: f64, cycle: f64 };
+    for ([_]Case{
+        .{ .shift = -12, .velocity = 0.3, .cycle = 100 }, .{ .shift = -12, .velocity = 0.9, .cycle = 200 },
+        // An octave below its own key.
+        .{ .shift = -24, .velocity = 0.3, .cycle = 200 }, .{ .shift = 0, .velocity = 0.5, .cycle = 50 },
+        .{ .shift = 0, .velocity = 0.5, .cycle = 200 },
+    }) |c| {
+        s.reset();
+        s.press(1, c.shift, c.velocity, 8);
+        var ups: usize = 0;
+        var was: f64 = 0;
+        for (0..24000) |i| {
+            const y = s.next()[0];
+            if (i > 0 and was <= 0 and y > 0) ups += 1;
+            was = y;
+        }
+        const want: f64 = 24000 / c.cycle;
+        try expect(@abs(@as(f64, @floatFromInt(ups)) - want) <= 2);
+    }
+    // No sound is there for the keys above.
+    s.reset();
+    s.press(1, 30, 1, 8);
+    try expect(!s.isActive());
 }

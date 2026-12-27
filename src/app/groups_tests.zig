@@ -68,9 +68,20 @@ pub fn whole(s: *const Session) !void {
     errdefer for (s.strips.items, 0..) |*x, i| std.debug.print("{d}: {t} {d} in {d}\n", .{ i, x.sort(), x.module.id, x.leader });
     var leader: usize = 0;
     var returns = false;
+    // Frozen ones that nobody sees stand between the tracks and the returns, each with
+    // an audio track of its own that stands for it.
+    var below = false;
     for (s.strips.items, 0..) |*x, i| {
         returns = returns or x.sort() == .back;
         try equal(returns, x.sort() == .back);
+        below = below or x.under != 0;
+        try equal(below and !returns, x.under != 0);
+        if (x.under != 0) {
+            const k = Groups.awake(s, i);
+            try expect(k < i and s.strips.items[k].sort() == .audio and s.strips.items[k].under == 0);
+            try equal(i, Groups.below(s, k).?);
+        }
+        try equal(x.under != 0, x.channel.cold);
         if (x.leader == 0) {
             leader = i;
             try equal(null, Groups.over(s, i));

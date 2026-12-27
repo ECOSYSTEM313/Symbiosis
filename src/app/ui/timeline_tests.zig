@@ -1328,6 +1328,8 @@ fn gestures(seed: u64) !void {
     s.arm();
     // Later ones begin with a group of two tracks.
     if (seed > 2) _ = try Session.Groups.gather(s, Session.bit(1) | Session.bit(2));
+    // And every third one with a frozen track.
+    if (seed % 3 == 0) try @import("freeze_tests.zig").cool(t, 0);
     var prng = std.Random.DefaultPrng.init(seed);
     const r = prng.random();
     for (0..300) |n| {

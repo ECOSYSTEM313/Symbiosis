@@ -14,6 +14,7 @@ const stick = @import("stick.zig");
 const gauge = @import("gauge.zig");
 const motion = @import("motion.zig");
 const bars = @import("bars.zig");
+const Packs = @import("pack.zig");
 const Reins = @import("reins.zig");
 const Zones = @import("zones.zig");
 const Pigeon = @import("pigeon.zig");
@@ -34,7 +35,7 @@ pub const pads = struct {
     const controls = 4 * step + 8;
     pub const synth = controls + 3 * unit + 8;
     /// Wide enough for the synth with the most knobs.
-    pub const w = synth + 14 * unit + 8;
+    pub const w = synth + 16 * unit + 8;
     pub const tall = 2 * line + sample;
     fn at(x: i32, y: i32, i: usize) [2]i32 {
         const k: i32 = @intCast(i);
@@ -364,7 +365,16 @@ pub fn drawSample(ui: *Ui, m: *const Module, x: i32, y: i32) void {
     ui.button(x, y + 4, 52, "LOAD", style.drums, false, .{ .sample = m.id });
     const wave = x + 60;
     const own = m.nearest(0) == @backingInt(drums.Wolf16.Source.own);
-    const sound = w.seen(@fromBackingInt(m.nearest(0))) orelse {
+    var buf: [48]u8 = undefined;
+    const zone = Packs.chosen(ui, m);
+    if (zone) |z| {
+        const n = z.own.name();
+        g.text(.small, wave + 208, y + 4, style.bright, fit(n, 24));
+        g.text(.small, wave + 208, y + 18, style.dim, Packs.tell(ui, m, &buf));
+        Packs.buttons(ui, m, wave + 372, y);
+        if (Packs.shows(ui, m)) return Packs.draw(ui, m, wave, y);
+    }
+    const sound = if (zone) |z| &z.own.sample else w.seen(@fromBackingInt(m.nearest(0))) orelse {
         g.text(.small, wave, y + 11, style.dim, "Drop a sound file here");
         return;
     };
@@ -379,7 +389,7 @@ pub fn drawSample(ui: *Ui, m: *const Module, x: i32, y: i32) void {
         g.rect(wave + at, y + @divTrunc(h - tall, 2), 1, tall, if (inside) style.drums else style.edge);
     }
     ui.hit(wave, y, n, h, .{ .hear = m.id });
-    var buf: [32]u8 = undefined;
+    if (zone != null) return;
     g.text(.small, wave + n + 8, y + 4, style.bright, fit(if (own) w.latest.?.name() else "Built in", 14));
     g.text(.small, wave + n + 8, y + 18, style.dim, style.print(&buf, "{d:.2} s", .{@as(f32, @floatFromInt(sound.data.len)) / sound.rate}));
 }

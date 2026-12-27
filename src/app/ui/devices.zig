@@ -48,6 +48,10 @@ pub fn place(ui: *Ui, s: *const Session) void {
         .audio => put(ui, s.strips.items[i].module.id, .part, &x, 116),
         .back, .group => {},
     };
+    if (i < s.strips.items.len and Session.Groups.below(s, i) != null) {
+        ui.patch_x = x;
+        x += Ui.Ice.wide;
+    }
     for (s.devices(i, &room)) |id| put(ui, id, .device, &x, width(s.patch.find(id).?, true));
     const made = s.instrument(i, &room);
     if (made.len > 1) {
@@ -114,6 +118,8 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         g.center(.small, ui.patch_x + 76, y + @divTrunc(h, 2) - 8, style.dim, "Drop an instrument", 0);
         g.center(.small, ui.patch_x + 76, y + @divTrunc(h, 2) + 8, style.dim, "or a sound here", 0);
     }
+    if (i < s.strips.items.len and Session.Groups.below(s, i) != null) Ui.Ice.draw(ui, s, i, ui.patch_x, y, h);
+    Ui.Ice.drawButton(ui, s, i, ui.device_end + 10, y + 4);
     if (made > 1) {
         const x = ui.patch_x;
         g.rect(x, y, patch_w - 4, h, style.raised);

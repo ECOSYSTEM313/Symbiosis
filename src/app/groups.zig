@@ -41,8 +41,20 @@ pub fn folded(s: *const Session, i: usize) bool {
 /// The one that shows in the place of a track: itself, or the one that leads it if
 /// that is folded.
 pub fn shown(s: *const Session, i: usize) usize {
-    const k = over(s, i) orelse return i;
-    return if (s.strips.items[k].folded) k else i;
+    const me = awake(s, i);
+    const k = over(s, me) orelse return me;
+    return if (s.strips.items[k].folded) k else me;
+}
+/// The track that stands for one that is frozen, or itself.
+pub fn awake(s: *const Session, i: usize) usize {
+    return indexOf(s, s.strips.items[i].under) orelse i;
+}
+/// The frozen one that a track stands for, if it does.
+pub fn below(s: *const Session, i: usize) ?usize {
+    const id = s.strips.items[i].module.id;
+    return for (s.strips.items, 0..) |*x, k| {
+        if (x.under == id) break k;
+    } else null;
 }
 pub fn hidden(s: *const Session, i: usize) bool {
     return shown(s, i) != i;
@@ -62,10 +74,11 @@ pub fn beside(s: *const Session, i: usize, by: i64) usize {
     }
     return at;
 }
-/// How many there are before the returns.
+/// How many there are. Behind them stand those that are frozen, which nobody sees, and
+/// then the returns.
 pub fn tracks(s: *const Session) usize {
     var n: usize = 0;
-    for (s.strips.items) |*x| n += @intFromBool(x.sort() != .back);
+    for (s.strips.items) |*x| n += @intFromBool(x.sort() != .back and x.under == 0);
     return n;
 }
 /// The tracks of a group and the one that leads them, one bit for each.
@@ -336,7 +349,17 @@ pub fn move(s: *Session, from: usize, to: Gap) !usize {
 /// Lets go of what cannot be. A project may come from somewhere else.
 pub fn mend(s: *Session) void {
     var leader: u32 = 0;
-    for (s.strips.items) |*x| {
+    for (s.strips.items, 0..) |*x, i| {
+        if (x.under != 0) {
+            // One audio track stands for one frozen track, and that one is behind all
+            // that show.
+            const k = indexOf(s, x.under) orelse i;
+            const y = &s.strips.items[k];
+            const early = for (s.strips.items[i + 1 ..]) |*z| {
+                if (z.sort() != .back and z.under == 0) break true;
+            } else false;
+            if (early or k == i or y.sort() != .audio or y.under != 0 or !x.sort().plays() or below(s, k) != i) x.under = 0 else x.leader = 0;
+        }
         if (x.leader != 0 and (x.leader != leader or !x.sort().plays())) x.leader = 0;
         if (x.leader == 0) leader = if (x.sort() == .back) 0 else x.module.id;
     }

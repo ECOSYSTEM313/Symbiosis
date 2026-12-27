@@ -18,7 +18,8 @@ const Tempo = @import("../rack/tempo.zig");
 const Groups = Session.Groups;
 const Options = @import("options.zig");
 const Drum = @import("../rack/drum.zig");
-const Own = @import("drums").Wolf16.Own;
+const Wolf = @import("drums").Wolf16;
+const Own = Wolf.Own;
 pub const extension = "symbiosis";
 /// Audio tracks and returns came with the second one, the jacks and curves of
 /// the wheels with the third, the lanes of the knobs with the fourth, the takes of
@@ -27,7 +28,9 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-const version = 16; // Modular DJ decks.
+pub const version = 18; // Tracks that are frozen below their own sound.
+const packed_version = 17; // Samplers with a sound for every key.
+const decked = 16; // Modular DJ decks.
 const expressive_version = 15; // MPE member zones and per-note expression.
 const faded = 14; // Timeline fades and crossfades.
 const automated = 13; // Independent song automation.
@@ -40,7 +43,7 @@ const gathered = 7;
 const lined = 6;
 const plain = 5;
 /// No file has more blocks than this.
-const most_blocks = 4 * Timeline.most;
+pub const most_blocks = 4 * Timeline.most;
 /// Enough for a sample of full length in every module.
 const max_size = 320 * 1024 * 1024;
 /// The end of the name of the folder where the earlier versions of a project are.
@@ -82,7 +85,10 @@ pub const File = struct {
     /// A sound that was loaded into a sampler, squeezed and then in base 64.
     /// `data` is the sound in four bit blocks, and `pcm` the same in sixteen
     /// bits, which projects from before the sampler had models do not have.
-    pub const Sample = struct { name: []const u8, rate: u32, samples: u32, data: []const u8, pcm: []const u8 = "" };
+    pub const Sample = struct { name: []const u8, rate: u32, samples: u32, data: []const u8, pcm: []const u8 = "", loop: ?[2]u32 = null, zones: []const Zone = &.{} };
+    /// One of many sounds of a sampler, in sixteen bits, and the keys and strengths that
+    /// it is there for.
+    pub const Zone = struct { name: []const u8, rate: u32, pcm: []const u8, loop: ?[2]u32 = null, low: u7 = 0, high: u7 = 127, soft: u7 = 1, loud: u7 = 127, root: f32 = 60 };
     /// A plug-in, the settings behind the knobs, and its state in base 64.
     pub const Unit = struct {
         format: Plugin.Format = .unit,
@@ -105,7 +111,7 @@ pub const File = struct {
         type: ?u32 = null,
         subtype: ?u32 = null,
         maker: ?u32 = null,
-        fn entry(u: *const Unit) !Plugin.Entry {
+        pub fn entry(u: *const Unit) !Plugin.Entry {
             var e = Plugin.Entry{ .id = undefined, .name = .from(u.name), .sort = u.sort, .path = u.path };
             if (u.type) |t| {
                 e.id = .{ .unit = .{ .type = t, .subtype = u.subtype orelse 0, .maker = u.maker orelse 0 } };
@@ -131,7 +137,7 @@ pub const File = struct {
         path: []const u8 = "",
         pads: [8]?f64 = @splat(null),
     };
-    pub const Column = struct { deck: ?Deck = null, module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", made: ?[]const u8 = null, launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip, line: ?Laid = null, away: bool = false, group: bool = false, into: u32 = 0, folded: bool = false, stem: ?[]const u8 = null };
+    pub const Column = struct { deck: ?Deck = null, module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", made: ?[]const u8 = null, launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip, line: ?Laid = null, away: bool = false, group: bool = false, into: u32 = 0, under: u32 = 0, folded: bool = false, stem: ?[]const u8 = null };
     /// What a track has on the timeline. The clips have no scene there, and blocks
     /// that have one in common show the same until somebody changes one of them.
     pub const Laid = struct { clips: []const Clip, blocks: []const Block };
@@ -345,7 +351,7 @@ fn namesOf(a: std.mem.Allocator, jacks: *const Plugin.Jacks, output: bool) ![]co
     for (@as([]const Module.Port, if (output) &Plugin.outs else &Plugin.ins), 0..) |*port, i| if (jacks.has(output, i) and !Plugin.Jacks.always.has(output, i)) try out.append(a, port.name);
     return out.items;
 }
-fn sampleOf(m: *const Module) ?File.Sample {
+fn sampleOf(a: std.mem.Allocator, m: *const Module) !?File.Sample {
     if (Session.convolver(m)) |c| {
         const x = c.latest orelse return null;
         return .{ .name = x.name(), .rate = x.rate, .samples = @intCast(x.frames), .data = x.pcm };
@@ -355,14 +361,46 @@ fn sampleOf(m: *const Module) ?File.Sample {
             const t = b.mine.raw orelse return null;
             return .{ .name = t.name(), .rate = 48000, .samples = @intCast(t.bytes.len / 2), .data = t.bytes };
         },
-        .granular => |b| {
-            const c = b.mine.raw orelse return null;
+        .granular, .grain => {
+            const c = Session.clipOf(m) orelse return null;
             return .{ .name = c.name(), .rate = c.rate, .samples = @intCast(c.data.len), .data = c.bytes() };
         },
         else => {},
     }
-    const own = (Session.sampler(m) orelse return null).latest orelse return null;
-    return .{ .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = own.bytes, .pcm = own.pcm };
+    const w = Session.sampler(m) orelse return null;
+    const own = w.latest orelse return null;
+    if (w.pack.raw) |p| {
+        const zones = try a.alloc(File.Zone, p.zones.len);
+        for (zones, p.zones) |*to, *z| to.* = .{ .name = z.own.name(), .rate = @intFromFloat(z.own.sample.rate), .pcm = try pcmOf(a, z.own), .loop = z.own.loop, .low = z.low, .high = z.high, .soft = z.soft, .loud = z.loud, .root = z.root };
+        return .{ .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = "", .zones = zones };
+    }
+    return .{ .loop = own.loop, .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = own.bytes, .pcm = own.pcm };
+}
+/// Its sixteen bits, also where only the blocks were known.
+fn pcmOf(a: std.mem.Allocator, own: *const Own) ![]const u8 {
+    if (own.pcm.len > 0) return own.pcm;
+    const out = try a.alloc(u8, 2 * own.sample.clean.len);
+    for (own.sample.clean, 0..) |v, i| std.mem.writeInt(i16, out[2 * i ..][0..2], v, .little);
+    return out;
+}
+fn loopIn(l: ?[2]u32, samples: usize) ?[2]u32 {
+    const x = l orelse return null;
+    return if (x[1] <= samples and x[0] < x[1]) x else null;
+}
+fn takePack(alloc: std.mem.Allocator, w: *Wolf, from: []const File.Zone) !void {
+    if (from.len > Wolf.Pack.most or w.pack.raw != null) return error.NotAProject;
+    var zones: [Wolf.Pack.most]Wolf.Zone = undefined;
+    var n: usize = 0;
+    defer for (zones[0..n]) |z| z.own.destroy();
+    for (from) |*x| {
+        const bytes = try decode(alloc, x.pcm);
+        defer alloc.free(bytes);
+        const own = Own.whole(alloc, x.name, x.rate, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+        own.loop = loopIn(x.loop, own.sample.data.len);
+        zones[n] = .{ .own = own, .low = x.low, .high = x.high, .soft = x.soft, .loud = x.loud, .root = std.math.clamp(x.root, 0, 127) };
+        n += 1;
+    }
+    w.give(try .create(alloc, zones[0..n]));
 }
 fn takeSample(alloc: std.mem.Allocator, m: *Module, sample: ?File.Sample) !void {
     const x = sample orelse return;
@@ -384,15 +422,22 @@ fn takeSample(alloc: std.mem.Allocator, m: *Module, sample: ?File.Sample) !void 
                 const c = synth.Clip.restore(alloc, x.name, x.rate, x.samples, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
                 if (b.mine.swap(c, .release)) |old| old.destroy();
             },
+            .grain => |g| {
+                const c = synth.Clip.restore(alloc, x.name, x.rate, x.samples, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+                errdefer c.destroy();
+                try g.give(m, c);
+            },
             else => unreachable,
         }
         return;
     }
     const w = Session.sampler(m) orelse return error.NotAProject;
+    if (x.zones.len > 0) return takePack(alloc, w, x.zones);
     const bytes = try decode(alloc, x.data);
     defer alloc.free(bytes);
     const own = Own.restore(alloc, x.name, x.rate, x.samples, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     errdefer own.destroy();
+    own.loop = loopIn(x.loop, own.sample.data.len);
     if (x.pcm.len > 0) {
         const fine = try decode(alloc, x.pcm);
         defer alloc.free(fine);
@@ -407,18 +452,18 @@ fn decode(alloc: std.mem.Allocator, text: []const u8) ![]u8 {
     decoder.decode(out, text) catch return error.NotAProject;
     return out;
 }
-fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.Entry {
+pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.Entry {
     const m = s.patch.find(p.id).?;
     var pads: std.ArrayList(File.Pad) = .empty;
     if (m.kind == .drums) for (0..Drum.pads) |i| if (s.patch.onPad(m.id, @intCast(i))) |x| {
-        try pads.append(a, .{ .pad = @intCast(i), .kind = @tagName(x.kind), .settings = try settingsOf(a, s, x), .sample = sampleOf(x) });
+        try pads.append(a, .{ .pad = @intCast(i), .kind = @tagName(x.kind), .settings = try settingsOf(a, s, x), .sample = try sampleOf(a, x) });
     };
-    return .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .off = m.off.load(.monotonic), .settings = try settingsOf(a, s, m), .pads = pads.items, .plugin = try unitOf(a, m), .sample = sampleOf(m), .protein = if (m.state == .protein) try a.dupe(u8, m.state.protein.text.bytes) else null, .device = if (m.state == .pigeon) try a.dupe(u8, m.state.pigeon.name.text()) else "" };
+    return .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .off = m.off.load(.monotonic), .settings = try settingsOf(a, s, m), .pads = pads.items, .plugin = try unitOf(a, m), .sample = try sampleOf(a, m), .protein = if (m.state == .protein) try a.dupe(u8, m.state.protein.text.bytes) else null, .device = if (m.state == .pigeon) try a.dupe(u8, m.state.pigeon.name.text()) else "" };
 }
 /// Which numbers modules get: the next ones that are free, those of the project
 /// that this is a copy of, or the ones in the file. What stands on a pad has none
 /// there, and gets one above all others, of which this is the highest.
-const Numbers = union(enum) { next, copy: *const Session, file: u32 };
+pub const Numbers = union(enum) { next, copy: *const Session, file: u32 };
 /// The parts of a circuit scatter by its number, so a song only sounds the same
 /// again if they keep them. And only then can one tell what has changed.
 fn numbersOf(f: *const File, near: ?*const Session) Numbers {
@@ -430,7 +475,7 @@ fn numbersOf(f: *const File, near: ?*const Session) Numbers {
     return .{ .file = top };
 }
 /// The module that an entry describes, on its row.
-fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *Numbers) !*Module {
+pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *Numbers) !*Module {
     const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
     if (numbers.* != .next) s.patch.last_id = e.id - 1;
     const m = try s.put(kind, @min(e.row, Session.rows - 1), 0);
@@ -464,6 +509,8 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
     if (kind == .wolf16) for ([_][]const u8{ "PITCH", "VOICES" }) |name| std.debug.assert(m.setNamed(name, 1));
     // It did not feel how hard a key is held.
     if (kind == .sh101) std.debug.assert(m.setNamed("PRESS", 0));
+    if (kind == .wolf16) std.debug.assert(m.setNamed("TOUCH", 0));
+    if (kind == .grain) std.debug.assert(m.setNamed("TOUCH", 0));
     for (e.settings) |x| _ = m.setNamed(x.name, x.value);
     m.off.store(e.off and m.switches(), .monotonic);
     for (e.pads) |x| {
@@ -479,6 +526,7 @@ fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *
         }
         const voice = (try s.patch.setPad(m, @intCast(x.pad), what)).?;
         try takeSample(alloc, voice, x.sample);
+        if (what == .wolf16) std.debug.assert(voice.setNamed("TOUCH", 0));
         for (x.settings) |y| _ = voice.setNamed(y.name, y.value);
     }
     return m;
@@ -719,7 +767,7 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
     s.balance();
     try s.engine.publish(&s.patch);
 }
-const Copies = std.AutoHashMapUnmanaged(u32, *Module);
+pub const Copies = std.AutoHashMapUnmanaged(u32, *Module);
 /// Everything that stands on the track `i` stands on the empty track `k` as well.
 fn copyDevices(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: usize, k: usize, ids: *Copies) !void {
     const from = s.strips.items[i];
@@ -884,7 +932,7 @@ fn reinsOf(a: std.mem.Allocator, s: *const Session) ![]const File.Rein {
     return list.items;
 }
 /// What does not fit is left out, for a setting may be gone in this version.
-fn takeReins(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), all: []const File.Rein) !void {
+pub fn takeReins(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), all: []const File.Rein) !void {
     for (all) |*x| {
         const from = ids.get(x.from) orelse continue;
         const to = knobAt(s, ids, x.module, x.pad, x.setting) orelse continue;
@@ -940,7 +988,7 @@ pub fn essence(alloc: std.mem.Allocator, s: *const Session) !u64 {
 fn compose(alloc: std.mem.Allocator, s: *const Session, extent: Extent, here: i64) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
-    return textOf(alloc, arena.allocator(), &try gather(arena.allocator(), s, here), extent);
+    return textOf(alloc, arena.allocator(), &try gather(arena.allocator(), s, here, null), extent);
 }
 /// A project as it was at one moment, which any thread can write. The main thread
 /// only has to copy it, and the slow part comes later.
@@ -952,7 +1000,7 @@ pub const Draft = struct {
     pub fn init(alloc: std.mem.Allocator, s: *const Session) !Draft {
         var scrap = std.heap.ArenaAllocator.init(s.engine.alloc);
         defer scrap.deinit();
-        const now = try gather(scrap.allocator(), s, Timeline.place(s));
+        const now = try gather(scrap.allocator(), s, Timeline.place(s), null);
         var d = Draft{ .arena = .init(alloc), .file = undefined };
         errdefer d.arena.deinit();
         d.file = try copied(d.arena.allocator(), now);
@@ -1011,9 +1059,14 @@ fn refers(comptime T: type) bool {
 fn dressSample(a: std.mem.Allocator, y: *File.Sample, extent: Extent) !void {
     y.data = try extent.data(a, y.data);
     if (y.pcm.len > 0) y.pcm = try extent.data(a, y.pcm);
+    if (y.zones.len > 0) {
+        const zones = try a.dupe(File.Zone, y.zones);
+        for (zones) |*z| z.pcm = try extent.data(a, z.pcm);
+        y.zones = zones;
+    }
 }
 /// The bytes in what was gathered become text.
-fn dressed(a: std.mem.Allocator, e: *const File.Entry, extent: Extent) !File.Entry {
+pub fn dressed(a: std.mem.Allocator, e: *const File.Entry, extent: Extent) !File.Entry {
     var x = e.*;
     if (x.sample) |*y| try dressSample(a, y, extent);
     if (x.plugin) |*y| {
@@ -1034,7 +1087,7 @@ fn dressed(a: std.mem.Allocator, e: *const File.Entry, extent: Extent) !File.Ent
     x.pads = pads;
     return x;
 }
-fn textOf(alloc: std.mem.Allocator, a: std.mem.Allocator, raw: *const File, extent: Extent) ![]u8 {
+pub fn textOf(alloc: std.mem.Allocator, a: std.mem.Allocator, raw: *const File, extent: Extent) ![]u8 {
     var f = raw.*;
     const modules = try a.alloc(File.Entry, raw.modules.len);
     for (modules, raw.modules) |*x, *e| x.* = try dressed(a, e, extent);
@@ -1062,9 +1115,19 @@ fn textOf(alloc: std.mem.Allocator, a: std.mem.Allocator, raw: *const File, exte
 /// The project as it will be in the file, but with samples and the states of
 /// plug-ins as they are. It belongs to the arena `a` and to the session. `here` is
 /// how far a performance has come that is still going on.
-fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
-    const modules = try a.alloc(File.Entry, s.places.items.len);
-    for (modules, s.places.items) |*e, p| e.* = try entryOf(a, s, p);
+/// `of` leaves out the modules of all other tracks, one bit for each, and of the master.
+pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.Bits) !File {
+    var found: std.ArrayList(File.Entry) = .empty;
+    for (s.places.items) |p| {
+        if (of) |some| if (p.id != s.out.id) {
+            const i = for (s.strips.items, 0..) |*x, i| {
+                if (x.module.id == p.owner) break i;
+            } else continue;
+            if (some & Session.bit(i) == 0) continue;
+        };
+        try found.append(a, try entryOf(a, s, p));
+    }
+    const modules = found.items;
     const cables = try a.alloc([4]u32, s.patch.cables.items.len);
     for (cables, s.patch.cables.items) |*x, c| x.* = .{ c.from, c.output, c.to, c.input };
     var decks = false;
@@ -1076,6 +1139,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     var scored = false;
     var sung = false;
     var grouped = false;
+    var frozen = false;
     for (tracks, s.strips.items, 0..) |*x, strip, i| {
         var clips: std.ArrayList(File.Clip) = .empty;
         for (strip.clips, 0..) |entry, scene| {
@@ -1089,7 +1153,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
             expressive = expressive or e.expression.len > 0;
             try clips.append(a, e);
         }
-        x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away, .group = strip.group, .into = strip.leader, .folded = strip.folded, .stem = if (strip.stem) |y| @tagName(y) else null };
+        x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away, .group = strip.group, .into = strip.leader, .under = strip.under, .folded = strip.folded, .stem = if (strip.stem) |y| @tagName(y) else null };
         laid = laid or x.line != null;
         if (x.line) |l| for (l.blocks) |*b| if (b.edges != null) {
             fades = true;
@@ -1111,6 +1175,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
             }
         }
         grouped = grouped or strip.group;
+        frozen = frozen or strip.under != 0;
         if (strip.sort() != .midi) continue;
         x.keys = strip.keys;
         const from = &strip.source;
@@ -1158,9 +1223,16 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
             extended = true;
         };
     }
+    var packs = false;
+    for (modules) |e| {
+        if (e.sample) |x| packs = packs or x.zones.len > 0;
+        for (e.pads) |p| if (p.sample) |x| {
+            packs = packs or x.zones.len > 0;
+        };
+    }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (decks) version else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (frozen) version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1365,7 +1437,7 @@ fn takeCorners(c: *Curves, w: Curves.Wheel, corners: File.Corners, limit: i64) b
     return c.put(w, points[0..corners.len]);
 }
 /// What this version does not know, and what is not there any more, is left out.
-fn takeLanes(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), c: *Curves, lanes: []const File.Lane) bool {
+pub fn takeLanes(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), c: *Curves, lanes: []const File.Lane) bool {
     for (lanes) |*x| {
         const k = knobAt(s, ids, x.module, x.pad, x.setting) orelse continue;
         const m = s.patch.find(k.id).?;
@@ -1376,14 +1448,14 @@ fn takeLanes(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Modul
 }
 /// The sounds that were opened so far, each by its place or by the one that it is
 /// a copy of. Many clips and takes can share one.
-const Shelf = struct {
+pub const Shelf = struct {
     alloc: std.mem.Allocator,
     source: Source,
     paths: std.StringHashMapUnmanaged(*Tape.Sound) = .empty,
     lent: std.AutoHashMapUnmanaged(*Tape.Sound, *Tape.Sound) = .empty,
     /// What was taken out of other sounds.
     parts: std.ArrayList(*Tape.Sound) = .empty,
-    fn deinit(x: *Shelf) void {
+    pub fn deinit(x: *Shelf) void {
         for (x.parts.items) |y| y.release();
         x.parts.deinit(x.alloc);
         var a = x.paths.valueIterator();
@@ -1469,7 +1541,7 @@ fn takeSounds(shelf: *Shelf, w: *const File.Audio, like: ?*const Tape.Comp) !Tap
 }
 /// The clip that a file describes, for a track. It is in no place yet, and whoever
 /// gets it keeps it until `discard`. `like` is the one that it is a copy of.
-fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHashMapUnmanaged(u32, *Module), shelf: *Shelf, like: ?*const Session.Slot) !*Session.Slot {
+pub fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHashMapUnmanaged(u32, *Module), shelf: *Shelf, like: ?*const Session.Slot) !*Session.Slot {
     const sort = s.strips.items[i].sort();
     if (c.sound) |*w| {
         if (sort != .audio) return error.NotAProject;
@@ -1544,7 +1616,7 @@ fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHash
 }
 /// What a track has on the timeline. `left` is how many blocks the song may still
 /// have.
-fn takeLine(s: *Session, i: usize, l: *const File.Laid, ids: *const std.AutoHashMapUnmanaged(u32, *Module), shelf: *Shelf, source: *const Source, left: *usize) !void {
+pub fn takeLine(s: *Session, i: usize, l: *const File.Laid, ids: *const std.AutoHashMapUnmanaged(u32, *Module), shelf: *Shelf, source: *const Source, left: *usize) !void {
     const alloc = s.engine.alloc;
     if (l.blocks.len > left.* or l.clips.len > l.blocks.len) return error.NotAProject;
     left.* -= l.blocks.len;
@@ -1577,7 +1649,29 @@ fn takeLine(s: *Session, i: usize, l: *const File.Laid, ids: *const std.AutoHash
 fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) !*Session {
     const parsed = std.json.parseFromSlice(File, alloc, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     defer parsed.deinit();
-    const f = &parsed.value;
+    return make(alloc, rate, &parsed.value, source);
+}
+/// What a file says of a track, apart from its clips and its number.
+pub fn stripFrom(t: *const File.Column, module: *Module, channel: *Module, ids: *const Copies, keys: u32) !Session.Strip {
+    const x = Session.Strip{
+        .module = module,
+        .channel = channel,
+        .name = .from(t.name),
+        .made = if (t.made) |y| .from(y) else null,
+        .keys = @intCast(@min(t.keys orelse keys, Track.lanes - 1)),
+        .source = if (t.from) |y| .{ .from = if (!y.always) .open else if (y.device == null) .all else .one, .device = .from(y.device orelse ""), .channel = @intCast(@min(y.channel, 16)), .zone = y.zone } else .{},
+        .mode = std.meta.stringToEnum(Session.Hands.Mode, t.mode) orelse return error.NewerVersion,
+        .group = t.group,
+        .leader = if (ids.get(t.into)) |m| m.id else 0,
+        .under = if (ids.get(t.under)) |m| m.id else 0,
+        .folded = t.folded,
+        .stem = if (t.stem) |y| std.meta.stringToEnum(Session.Stem, y) else null,
+    };
+    const zone = x.source.zone;
+    if (zone.reserved != 0 or zone.members == 0 or zone.range == 0 or zone.range > 96 or (zone.mode != .off and module.kind != .track)) return error.NotAProject;
+    return x;
+}
+fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*Session {
     if (f.symbiosis > version) return error.NewerVersion;
     const s = try Session.blank(alloc, rate);
     errdefer s.destroy();
@@ -1643,9 +1737,9 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         const module = ids.get(t.module) orelse return error.NotAProject;
         const channel = ids.get(t.channel) orelse return error.NotAProject;
         if (channel.kind != .channel or s.fixed(module.id) or s.fixed(channel.id)) return error.NotAProject;
-        const x = Session.Strip{ .module = module, .channel = channel, .number = std.math.cast(u8, t.number) orelse return error.NotAProject, .send = std.math.cast(u8, t.send) orelse return error.NotAProject, .name = .from(t.name), .made = if (t.made) |y| .from(y) else null, .keys = @intCast(@min(t.keys orelse f.keys, Track.lanes - 1)), .source = if (t.from) |y| .{ .from = if (!y.always) .open else if (y.device == null) .all else .one, .device = .from(y.device orelse ""), .channel = @intCast(@min(y.channel, 16)), .zone = y.zone } else .{}, .mode = std.meta.stringToEnum(Session.Hands.Mode, t.mode) orelse return error.NewerVersion, .group = t.group, .leader = if (ids.get(t.into)) |m| m.id else 0, .folded = t.folded, .stem = if (t.stem) |y| std.meta.stringToEnum(Session.Stem, y) else null };
-        const zone = x.source.zone;
-        if (zone.reserved != 0 or zone.members == 0 or zone.range == 0 or zone.range > 96 or (zone.mode != .off and module.kind != .track)) return error.NotAProject;
+        var x = try stripFrom(&t, module, channel, &ids, f.keys);
+        x.number = std.math.cast(u8, t.number) orelse return error.NotAProject;
+        x.send = std.math.cast(u8, t.send) orelse return error.NotAProject;
         if (module != channel and module.kind != .track and module.kind != .tape) return error.NotAProject;
         if (t.group and module != channel) return error.NotAProject;
         if (t.deck) |y| {
@@ -1723,6 +1817,7 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     for (f.remote) |*x| if (s.remote.links.items.len < Remote.most) if (linkOf(s, &ids, x)) |l| try s.remote.links.append(alloc, l);
     s.engine.playing.store(false, .release);
     Groups.mend(s);
+    s.chill();
     s.show(.{ .strip = Groups.shown(s, @min(f.open[0], s.strips.items.len - 1)), .scene = @min(f.open[1], Session.scenes - 1) });
     s.balance();
     s.engine.publish(&s.patch) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
@@ -1736,10 +1831,15 @@ pub fn load(io: std.Io, alloc: std.mem.Allocator, rate: f64, path: []const u8) !
 pub fn loadNear(io: std.Io, alloc: std.mem.Allocator, rate: f64, path: []const u8, near: ?*const Session) !*Session {
     const text = try readText(io, alloc, path);
     defer alloc.free(text);
-    // An earlier version has its sounds where the project has them.
+    var room: [2][]const u8 = undefined;
+    return parse(alloc, rate, text, .{ .near = near, .folders = around(path, &room) });
+}
+/// The folders where the sounds of a project may be. An earlier version has them where
+/// the project has them.
+pub fn around(path: []const u8, room: *[2][]const u8) []const []const u8 {
     const folder = std.fs.path.dirname(path) orelse "";
-    const folders = [2][]const u8{ folder, std.fs.path.dirname(folder) orelse "" };
-    return parse(alloc, rate, text, .{ .near = near, .folders = folders[0..if (std.mem.endsWith(u8, folder, versions)) 2 else 1] });
+    room.* = .{ folder, std.fs.path.dirname(folder) orelse "" };
+    return room[0..if (std.mem.endsWith(u8, folder, versions)) 2 else 1];
 }
 /// The caller frees it.
 pub fn readText(io: std.Io, alloc: std.mem.Allocator, path: []const u8) ![]u8 {

@@ -27,6 +27,7 @@ pub const Shelf = enum {
     proteins,
     plugins,
     sounds,
+    songs,
     dynamics,
     tone,
     drive,
@@ -54,6 +55,7 @@ pub const Shelf = enum {
             .proteins => "Proteins",
             .plugins => "Plug-ins",
             .sounds => "Sounds",
+            .songs => "Songs",
             .dynamics => "Dynamics",
             .tone => "EQ and filters",
             .drive => "Drive",
@@ -76,7 +78,7 @@ pub const Shelf = enum {
     /// The folder that this one is in.
     pub fn above(x: Shelf) ?Shelf {
         return switch (x) {
-            .instruments, .drums, .midi, .effects, .modules, .proteins, .plugins, .sounds => null,
+            .instruments, .drums, .midi, .effects, .modules, .proteins, .plugins, .sounds, .songs => null,
             .dynamics, .tone, .drive, .motion, .space, .pitch, .strips => .effects,
             .sources, .filters, .vintage, .control, .tools, .generators, .nature, .chaos, .life, .processors => .modules,
         };
@@ -120,6 +122,8 @@ open: std.enums.EnumSet(Shelf) = .initMany(&.{ .instruments, .effects }),
 makers: std.AutoHashMapUnmanaged(u32, void) = .empty,
 plugins: Catalogue = .{},
 files: Files = .{},
+/// Projects, each with its tracks in it.
+songs: Files = .{ .songs = true },
 search: [32]u8 = undefined,
 search_len: usize = 0,
 picked: ?Pick = null,
@@ -132,6 +136,7 @@ pub fn deinit(b: *Browser, alloc: std.mem.Allocator) void {
     b.plugins.deinit();
     b.makers.deinit(alloc);
     b.files.deinit();
+    b.songs.deinit();
 }
 pub fn text(b: *const Browser) []const u8 {
     return b.search[0..b.search_len];
@@ -148,7 +153,9 @@ pub fn turn(ui: *Ui, s: *const Session, what: Fold) !void {
         .maker => |k| if (!b.makers.remove(k)) try b.makers.put(s.engine.alloc, k, {}),
         .folder => |f| {
             f.open = !f.open;
-            if (ui.io) |io| try b.files.read(s.engine.alloc, io, f);
+            // A song may have been saved again since it was looked into.
+            if (f.song) f.known = false;
+            if (f.open) if (ui.io) |io| try (if (inSongs(b, f)) &b.songs else &b.files).read(s.engine.alloc, io, f);
         },
     }
 }
@@ -159,7 +166,22 @@ pub fn look(ui: *Ui, s: *const Session) !void {
     if (b.search_len == 0) return;
     try b.plugins.find(s.engine.alloc);
     try ui.lab.shapes.read(s.engine.alloc, ui.io);
-    if (ui.io) |io| try b.files.index(s.engine.alloc, io);
+    if (ui.io) |io| {
+        try b.files.index(s.engine.alloc, io);
+        try b.songs.index(s.engine.alloc, io);
+    }
+}
+fn inSongs(b: *const Browser, f: *const Files.Folder) bool {
+    if (f.song) return true;
+    return for (b.songs.places.items) |p| {
+        if (within(p, f)) break true;
+    } else false;
+}
+fn within(p: *const Files.Folder, f: *const Files.Folder) bool {
+    if (p == f) return true;
+    return for (p.folders) |x| {
+        if (within(x, f)) break true;
+    } else false;
 }
 pub fn makerKey(maker: []const u8) u32 {
     var h = std.hash.Fnv1a_32.init();
@@ -169,7 +191,7 @@ pub fn makerKey(maker: []const u8) u32 {
 /// What an item is called.
 pub fn title(what: Pick, buf: *[64]u8) []const u8 {
     return switch (what) {
-        .file => |f| std.fs.path.stem(f.name),
+        .file => |f| if (f.track != null) (if (f.name.len > 0) f.name else "Track") else std.fs.path.stem(f.name),
         .protein => |x| x.name,
         .item => |item| switch (item) {
             .kind => |k| Module.describe(k).name,
@@ -181,7 +203,7 @@ pub fn title(what: Pick, buf: *[64]u8) []const u8 {
 }
 pub fn colorOf(what: Pick) u32 {
     return switch (what) {
-        .file => style.teal,
+        .file => |f| if (f.track != null) style.audio else style.teal,
         .protein => |x| Lab.colorOfSort(x.sort),
         .item => |item| switch (item) {
             .voice, .ready => style.lanes[1],
@@ -229,7 +251,7 @@ const Walk = struct {
             .ready => |k| .{ voice.about(k).what, voice.about(k).words },
             .voice => |k| .{ "", Module.describe(k).words },
             .plugin => .{ "", "" },
-        } else if (what == .protein) .{ what.protein.what, what.protein.sort.name() } else .{ "", "" };
+        } else if (what == .protein) .{ what.protein.what, what.protein.sort.name() } else .{ what.file.what, "" };
         if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(&.{ name, is, also, place }, w.words))) return;
         const y = w.next() orelse return;
         const g = &ui.screen;
@@ -252,12 +274,20 @@ const Walk = struct {
         ui.hit(w.area.x, y, w.area.w, line, .{ .pick = what });
     }
     fn folder(w: *Walk, f: *Files.Folder) void {
+        // Among what was found, a song is still something to look into.
+        if (f.song and w.words.len > 0) {
+            if (!matches(&.{f.name}, w.words)) return;
+            const words = w.words;
+            w.words = "";
+            defer w.words = words;
+            return w.folder(f);
+        }
         if (!w.fold(.{ .folder = f }, f.name, f.open)) return;
         w.depth += 1;
         defer w.depth -= 1;
         for (f.folders) |x| w.folder(x);
         for (f.files) |x| w.item(.{ .file = x }, f.name);
-        if (w.words.len == 0 and f.known and f.folders.len + f.files.len == 0) if (w.next()) |y| w.ui.screen.text(.small, w.left() + 14, y + 3, style.dim, "No sounds here");
+        if (w.words.len == 0 and f.known and f.folders.len + f.files.len == 0) if (w.next()) |y| w.ui.screen.text(.small, w.left() + 14, y + 3, style.dim, if (f.song) "No tracks here" else if (inSongs(&w.ui.browser, f)) "No songs here" else "No sounds here");
     }
     fn shelf(w: *Walk, x: Shelf) void {
         const b = &w.ui.browser;
@@ -299,6 +329,10 @@ const Walk = struct {
                     w.ui.screen.text(.body, w.left() + 14, y + 2, style.teal, "+ Add a folder");
                     w.ui.hit(w.area.x, y, w.area.w, line, .add_folder);
                 };
+            },
+            .songs => {
+                for (b.songs.places.items) |f| w.folder(f);
+                if (w.words.len == 0 and b.songs.places.items.len == 0) if (w.next()) |y| w.ui.screen.text(.small, w.left() + 14, y + 3, style.dim, "Save this song, and its folder is here");
             },
             else => {},
         }

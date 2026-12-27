@@ -126,7 +126,10 @@ pub fn read(io: std.Io, alloc: std.mem.Allocator, path: []const u8) !Loaded {
             try sound.append(alloc, x / @as(f32, @floatFromInt(file.wide)));
         }
     }
-    return .{ .own = try Own.init(alloc, title, rate, sound.items), .cut = sound.items.len > most };
+    const own = try Own.init(alloc, title, rate, sound.items);
+    const Pack = @import("pack.zig");
+    own.loop = Pack.loopOf(.read(io, path), own);
+    return .{ .own = own, .cut = sound.items.len > most };
 }
 
 test "files of several kinds are read, with their channels in one" {

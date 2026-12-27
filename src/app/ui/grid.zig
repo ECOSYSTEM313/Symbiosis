@@ -63,8 +63,9 @@ pub fn total(s: *const Session) i32 {
 /// if there is room.
 pub fn left(ui: *const Ui, s: *const Session, i: usize) i32 {
     const a = shape(ui).area;
-    const x = a.x + 8 + seenBefore(s, if (i < s.strips.items.len) Groups.shown(s, i) else i) * step - ui.grid_x;
-    return if (i < Groups.tracks(s)) x else x + bare + @max(0, a.w - total(s));
+    const k = if (i < s.strips.items.len) Groups.shown(s, i) else i;
+    const x = a.x + 8 + seenBefore(s, k) * step - ui.grid_x;
+    return if (k < Groups.tracks(s)) x else x + bare + @max(0, a.w - total(s));
 }
 /// Between the last track and the first return.
 pub fn free(ui: *const Ui, s: *const Session) Area {
@@ -186,12 +187,13 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
     const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else s.title(i, &buf);
     const cross = chosen and i == s.open.strip and !naming and (back or Groups.tracks(s) > 1);
     const more: i32 = if (holds) 12 else 0;
-    g.text(.body, x + 7 + more, y + 7, if (chosen) style.back else color, fit(name, style.body(wide - more - (if (cross) @as(i32, 26) else 12))));
+    g.text(.body, x + 7 + more, y + 7, if (chosen) style.back else color, fit(name, style.body(wide - more - (if (cross) @as(i32, 26) else 12) - (if (Groups.below(s, i) != null) @as(i32, 14) else 0))));
     ui.hit(x, y, wide, 26, .{ .header = i });
     if (holds) {
         style.arrow(g, x + 10, y + 14, !Groups.folded(s, i), if (chosen) style.back else color);
         ui.hit(x, y, 19, 26, .{ .fold_track = i });
     }
+    if (Groups.below(s, i) != null) Ui.Ice.flake(g, x + wide - if (cross) @as(i32, 28) else 11, y + 14, if (chosen) style.back else style.cv);
     if (cross) {
         g.center(.body, x + wide - 11, y + 14, style.back, "×", 0);
         ui.hit(x + wide - 20, y, 20, 26, .{ .remove_track = i });
@@ -223,24 +225,8 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
     if (p.slots) |top| drawSlots(ui, s, i, x, top, wide);
     drawLevels(ui, s, strip, i, x, p);
 }
-pub fn clipName(x: *const Session.Slot, buf: *[32]u8) []const u8 {
-    if (x.name.len > 0) return x.name.text();
-    return switch (x.body) {
-        .sound => |*c| if (c.comp.first()) |y| y.name.text() else "Nothing",
-        .notes => |*n| if (!n.clip.sequencer) (if (Session.played(&n.clip)) "Notes" else if (n.clip.curves.count > 0) "Automation" else "Empty") else if (n.part == .main) styleName(n.style, buf) else blk: {
-            var name: [32]u8 = undefined;
-            const part = chrono.Flavor.part_names[@backingInt(n.part)];
-            const said = styleName(n.style, &name);
-            break :blk style.print(buf, "{s} {c}{s}", .{ said, part[0], std.ascii.lowerString(name[said.len..], part[1..]) });
-        },
-    };
-}
-/// "acid_house" as "Acid house".
-pub fn styleName(which: Session.Style, out: *[32]u8) []const u8 {
-    const name = @tagName(which);
-    for (name, 0..) |ch, i| out[i] = if (ch == '_') ' ' else if (i == 0) std.ascii.toUpper(ch) else ch;
-    return out[0..name.len];
-}
+pub const clipName = Session.clipName;
+pub const styleName = Session.styleName;
 pub const Look = enum { empty, idle, plays, waits };
 /// A group shows what the clips of its tracks do, and so does whoever else is folded.
 pub fn look(s: *const Session, spot: Session.Spot) Look {
@@ -438,7 +424,7 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
     drawFader(ui, s, m, x + 76, y);
     var buf: [8]u8 = undefined;
     const on = m.nearest(2) == 0;
-    const label = if (strip.sort() == .back) style.print(&buf, "{c}", .{'A' + strip.send}) else style.print(&buf, "{d}", .{i + 1});
+    const label = if (strip.sort() == .back) style.print(&buf, "{c}", .{'A' + strip.send}) else style.print(&buf, "{d}", .{s.nth(i)});
     ui.small(x + 4, foot, 24, 21, label, colorAt(s, i), on, .{ .choice = .{ .setting = .{ .id = m.id, .index = 2 }, .by = 1 } });
     panel.dot(ui, s, m, 2, x + 25, foot + 3);
     ui.small(x + 30, foot, 21, 21, "S", style.audio, m.get(3) == 1, .{ .choice = .{ .setting = .{ .id = m.id, .index = 3 }, .by = 1 } });

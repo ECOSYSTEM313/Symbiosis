@@ -49,7 +49,12 @@ pub const Place = struct {
     over: bool = false,
     /// The length of every part, whatever the project says.
     bars: ?u32 = null,
+    /// Only one track, as it comes to its own fader.
+    only: ?Only = null,
 };
+/// A track by itself: which one, the scene of its clip or a part of the timeline, and
+/// the tempo for a clip.
+pub const Only = struct { strip: usize, part: Part, speed: f64 };
 /// One file: the master, or a part of the song by itself.
 const Stream = struct {
     name: []const u8,
@@ -210,7 +215,7 @@ fn along(s: *const Session) bool {
 fn longest(s: *const Session, scene: ?usize) ?i64 {
     var most: i64 = 0;
     for (s.strips.items, 0..) |*x, i| {
-        if (x.channel.get(2) + x.channel.get(4) > 0 or s.drowned(i)) continue;
+        if (x.under != 0 or x.channel.get(2) + x.channel.get(4) > 0 or s.drowned(i)) continue;
         const c = x.clips[scene orelse x.launched orelse continue] orelse continue;
         if (!c.recording()) most = @max(most, c.length());
     }
@@ -221,7 +226,7 @@ fn longest(s: *const Session, scene: ?usize) ?i64 {
 fn lasts(s: *const Session, all: bool, from: i64, to: i64) ?i64 {
     var last: i64 = 0;
     for (s.strips.items, 0..) |*x, i| {
-        if (x.channel.get(2) + x.channel.get(4) > 0 or s.drowned(i) or !all and !s.follows(i)) continue;
+        if (x.under != 0 or x.channel.get(2) + x.channel.get(4) > 0 or s.drowned(i) or !all and !s.follows(i)) continue;
         for (x.line.items) |*b| if (b.end() > from and b.at < to) {
             last = @max(last, b.end());
         };
@@ -241,11 +246,14 @@ pub fn long(s: *const Session, parts: []const Part) f64 {
 pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !*Bounce {
     const j = try alloc.create(Bounce);
     errdefer alloc.destroy(j);
-    j.* = .{ .io = io, .alloc = alloc, .arena = .init(alloc), .how = s.bounce, .engine = &s.engine, .outlet = .{ .taps = &.{} }, .place = place, .several = s.bounce.files() != .master };
+    j.* = .{ .io = io, .alloc = alloc, .arena = .init(alloc), .how = s.bounce, .engine = &s.engine, .outlet = .{ .taps = &.{} }, .place = place, .several = place.only == null and s.bounce.files() != .master };
     errdefer j.arena.deinit();
     const a = j.arena.allocator();
-    j.parts = try plan(s, &j.room, place.bars);
-    j.place = .{ .folder = try a.dupe(u8, place.folder), .name = try clean(a, place.name, 160), .end = try a.dupe(u8, place.end), .over = place.over };
+    j.parts = if (place.only) |x| blk: {
+        j.room[0] = x.part;
+        break :blk j.room[0..1];
+    } else try plan(s, &j.room, place.bars);
+    j.place = .{ .folder = try a.dupe(u8, place.folder), .name = try clean(a, place.name, 160), .end = try a.dupe(u8, place.end), .over = place.over, .only = place.only };
     const what = j.how.what();
     if (what != .live) {
         j.copy = try Project.fork(alloc, s, @floatFromInt(j.how.rate()));
@@ -258,7 +266,8 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
         Timeline.begin(c, j.parts[0].from orelse 0);
         if (along(s)) c.backAll();
         // The grid has the tempo that it is heard at just now.
-        if (j.parts[0].from == null) Project.steady(c, s.engine.speed());
+        if (j.parts[0].from == null) Project.steady(c, if (place.only) |x| x.speed else s.engine.speed());
+        if (place.only) |x| c.open = .{ .strip = x.strip, .scene = x.part.scene orelse 0 };
     }
     if (what == .clip) {
         from.stopAll();
@@ -267,8 +276,8 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
         const way = from.path(from.open.strip);
         for (from.strips.items, 0..) |*x, i| if (way >> @intCast(i) & 1 != 0) for ([_]usize{ 2, 4 }) |k| x.channel.set(k, 0);
     }
-    const master = j.how.files() != .stems;
-    const stems = if (j.several) try j.apart(s, from) else &.{};
+    const master = place.only == null and j.how.files() != .stems;
+    const stems = if (place.only) |x| try j.lonely(from, x.strip) else if (j.several) try j.apart(s, from) else &.{};
     const streams = try a.alloc(Stream, @intFromBool(master) + stems.len);
     var count: usize = @intFromBool(master);
     for (stems) |*x| count += x.from.items.len;
@@ -318,6 +327,14 @@ pub fn destroy(j: *Bounce) void {
 const Source = struct { module: *Module, output: u8 = 0 };
 /// A file besides the master, and what is in it.
 const Stem = struct { name: []const u8, from: std.ArrayList(Source) = .empty };
+/// The only one: all that comes into the channel of a track.
+fn lonely(j: *Bounce, from: *const Session, i: usize) ![]Stem {
+    const a = j.arena.allocator();
+    const all = try a.alloc(Stem, 1);
+    all[0] = .{ .name = j.place.name };
+    for (from.patch.cables.items) |c| if (c.to == from.strips.items[i].channel.id) try all[0].from.append(a, .{ .module = from.patch.find(c.from).?, .output = c.output });
+    return if (all[0].from.items.len == 0) error.Silent else all;
+}
 /// All of them, in the order of the tracks. No sound of a track is in two. `s` is the
 /// song, and `from` is what plays.
 fn apart(j: *Bounce, s: *const Session, from: *const Session) ![]Stem {
@@ -326,11 +343,11 @@ fn apart(j: *Bounce, s: *const Session, from: *const Session) ![]Stem {
     const many = from.strips.items.len;
     switch (j.how.stems()) {
         // A track that goes through another one is in the file of that.
-        .groups => for (0..many) |i| if (!from.within(i)) {
+        .groups => for (0..many) |i| if (from.strips.items[i].under == 0 and !from.within(i)) {
             try all.append(a, .{ .name = try j.stemName(s, i) });
             try all.items[all.items.len - 1].from.append(a, .{ .module = from.strips.items[i].channel });
         },
-        .tracks => for (0..many) |i| {
+        .tracks => for (0..many) |i| if (from.strips.items[i].under == 0) {
             var x = Stem{ .name = try j.stemName(s, i) };
             try single(a, from, i, &x.from);
             if (x.from.items.len > 0) try all.append(a, x);
@@ -338,7 +355,7 @@ fn apart(j: *Bounce, s: *const Session, from: *const Session) ![]Stem {
         .roles => {
             var files = std.EnumArray(Session.Stem, std.ArrayList(Source)).initFill(.empty);
             var done: Chain.Bits = 0;
-            for (0..many) |i| if (!from.within(i)) {
+            for (0..many) |i| if (from.strips.items[i].under == 0 and !from.within(i)) {
                 const role = from.strips.items[i].stem;
                 // As a whole, unless only its tracks say what they are.
                 if (role != null or for (0..many) |k| {
@@ -398,7 +415,7 @@ fn stemName(j: *Bounce, s: *const Session, i: usize) ![]const u8 {
         else => if (j.parts.len > 1 or along(s)) null else if (j.parts[0].scene orelse x.launched) |scene| x.clips[scene] else null,
     };
     const name = if (clip) |c| (if (c.name.len > 0) c.name.text() else if (c.body == .sound) (if (c.body.sound.comp.first()) |y| y.name.text() else "") else "") else "";
-    return clean(a, try std.fmt.allocPrint(a, "{s} {d:0>2} {s}{s}{s}", .{ cut(j.place.name, 100), i + 1, track, if (name.len > 0) " - " else "", name }), 220);
+    return clean(a, try std.fmt.allocPrint(a, "{s} {d:0>2} {s}{s}{s}", .{ cut(j.place.name, 100), s.nth(i), track, if (name.len > 0) " - " else "", name }), 220);
 }
 fn cut(text: []const u8, most: usize) []const u8 {
     if (text.len <= most) return text;

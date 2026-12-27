@@ -684,13 +684,14 @@ fn drawTitle(ui: *Ui, s: *const Session, i: usize, row: Area) void {
         style.arrow(g, r.x + 14, top + 7, !Groups.folded(s, i), ink);
         ui.hit(r.x, r.y, 24, if (two) 24 else r.h, .{ .fold_track = i });
     }
+    if (i < n and Groups.below(s, i) != null) Ui.Ice.flake(g, r.x + r.w - if (back and two) @as(i32, 42) else 11, top + 7, if (chosen) style.bright else style.cv);
     if (back) ui.small(r.x + (if (two) r.w - 32 else 72), if (two) r.y + 5 else r.y + @divTrunc(r.h - 16, 2), if (two) 26 else 16, 16, "←", style.cv, true, .{ .timeline = .{ .back = i } });
     const y = if (two) r.y + 27 else r.y + @divTrunc(r.h - 18, 2);
     if (i < n) {
         const strip = &s.strips.items[i];
         const at = if (two) r.x + 11 + in else r.x + 92;
         const on = m.nearest(2) == 0;
-        const label = if (strip.sort() == .back) style.print(&buf, "{c}", .{'A' + strip.send}) else style.print(&buf, "{d}", .{i + 1});
+        const label = if (strip.sort() == .back) style.print(&buf, "{c}", .{'A' + strip.send}) else style.print(&buf, "{d}", .{s.nth(i)});
         ui.small(at, y, 22, 18, label, color, on, .{ .choice = .{ .setting = .{ .id = m.id, .index = 2 }, .by = 1 } });
         ui.small(at + 25, y, 20, 18, "S", style.audio, m.get(3) == 1, .{ .choice = .{ .setting = .{ .id = m.id, .index = 3 }, .by = 1 } });
         if (two and strip.sort() == .audio) ui.small(at + 48, y, 20, 18, "●", style.red, strip.armed, .{ .arm = i });

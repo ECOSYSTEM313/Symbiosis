@@ -5,6 +5,7 @@
 //! with. The other seven are new here, and so are ONE SHOT and `press`, which
 //! gives the keys of a keyboard their pitch and a voice each.
 //! Its echo and its reverb are an effect of their own.
+//! LOOP, TOUCH and the `Pack`, which puts many sounds across the keys, are new too.
 //! MODEL chooses the machine the sound seems to come from, and `Cue` lets a
 //! tracker say for one hit where the sound begins and which way it runs.
 const std = @import("std");
@@ -20,12 +21,16 @@ pub const Source = enum(i32) { init_wolf, snare, closed_hat, open_hat, clap, tom
 /// that Wolf 16 began with. The others are sketches from what is known of the
 /// samplers of their day, not measured copies.
 pub const Model = enum(i32) { console, clean, home, beat, rack, early };
+/// What happens where the sound would end, for as long as it is held.
+pub const Loop = enum(i32) { off, forward, swing };
 /// What a tracker asks of one hit, over what the knobs say.
 pub const Cue = struct {
     /// In percent of the sound. Zero leaves it to START.
     offset: u8 = 0,
     /// The other way round from what REVERSE says.
     backwards: bool = false,
+    /// Nobody will let go of it, so it does not go round in a loop.
+    once: bool = false,
 };
 /// The rate of the memory of the drum machine.
 const beat_rate = 26040;
@@ -52,6 +57,11 @@ pub const Parameters = struct {
     pan: f32 = 0,
     output: f32 = 0.82,
     model: Model = .console,
+    loop: Loop = .off,
+    loop_from: f32 = 0,
+    loop_to: f32 = 1,
+    loop_fade: f32 = 0.1,
+    touch: f32 = 0.25,
 };
 pub const controls = [_]Control{
     .{ .field = "source", .name = "SOUND", .labels = &.{ "Init wolf", "Snare", "Closed hat", "Open hat", "Clap", "Tom", "Bell", "Howl", "Own sample" }, .initial = 0 },
@@ -74,6 +84,11 @@ pub const controls = [_]Control{
     .{ .field = "pan", .name = "PAN", .min = -100, .initial = 0 },
     share("output", "OUTPUT", 82),
     .{ .field = "model", .name = "MODEL", .labels = &.{ "Console 4", "Clean 16", "Home 8", "Beat 12", "Rack 12", "Early 8" }, .initial = 0 },
+    .{ .field = "loop", .name = "LOOP", .labels = &.{ "Off", "Forward", "To and fro" }, .initial = 0 },
+    .{ .field = "loop_from", .name = "L FROM", .max = 990, .initial = 0, .per = 1000, .digits = 1 },
+    .{ .field = "loop_to", .name = "L TO", .min = 10, .max = 1000, .initial = 1000, .per = 1000, .digits = 1 },
+    share("loop_fade", "L FADE", 10),
+    share("touch", "TOUCH", 25),
 };
 
 /// As much as the memory of the original holds beside its echo is 80,000. No
@@ -207,6 +222,10 @@ pub const Own = struct {
     /// blocks are known.
     pcm: []u8 = &.{},
     sample: Sample,
+    /// The first frame of its loop and the one after the last, if the file knows one.
+    loop: ?[2]u32 = null,
+    /// Main thread: how many have it.
+    refs: u32 = 1,
 
     pub const longest = 1_500_000;
     pub const seconds = 30;
@@ -225,6 +244,24 @@ pub const Own = struct {
         const own = try restore(alloc, title, rate, part.len, bytes);
         errdefer own.destroy();
         try own.keep(pcm);
+        return own;
+    }
+    /// From sixteen bits, two bytes each, as a pack is kept.
+    pub fn whole(alloc: std.mem.Allocator, title: []const u8, rate: u32, pcm: []const u8) !*Own {
+        if (pcm.len % 2 != 0 or pcm.len / 2 < 8 or pcm.len / 2 > longest) return error.NotASound;
+        const x = try alloc.alloc(i16, pcm.len / 2);
+        defer alloc.free(x);
+        for (x, 0..) |*y, i| y.* = std.mem.readInt(i16, pcm[2 * i ..][0..2], .little);
+        const bytes = try alloc.alloc(u8, Squeezed.size(x.len));
+        defer alloc.free(bytes);
+        Squeezed.write(x, bytes);
+        const own = try restore(alloc, title, rate, x.len, bytes);
+        errdefer own.destroy();
+        try own.keep(pcm);
+        return own;
+    }
+    pub fn retain(own: *Own) *Own {
+        own.refs += 1;
         return own;
     }
     /// An independent sound cut at sample boundaries. Only the console's
@@ -273,6 +310,8 @@ pub const Own = struct {
         return own;
     }
     pub fn destroy(own: *Own) void {
+        own.refs -= 1;
+        if (own.refs > 0) return;
         if (own.pcm.len > 0) {
             own.alloc.free(own.sample.clean);
             own.alloc.free(own.pcm);
@@ -283,6 +322,60 @@ pub const Own = struct {
     }
     pub fn name(own: *const Own) []const u8 {
         return own.text[0..own.letters];
+    }
+};
+/// One sound of a pack, and the keys and strengths that it is there for.
+pub const Zone = struct {
+    own: *Own,
+    low: u7 = 0,
+    high: u7 = 127,
+    soft: u7 = 1,
+    loud: u7 = 127,
+    /// The key that plays it as it is, with its cents behind the point.
+    root: f32 = 60,
+
+    pub fn has(z: *const Zone, pitch: ?u7, velocity: u7) bool {
+        if (pitch) |k| if (k < z.low or k > z.high) return false;
+        return velocity >= z.soft and velocity <= z.loud;
+    }
+};
+/// Many sounds that make one instrument. It never changes: somebody who moves a zone
+/// makes another pack, which shares the sounds. Main thread, but for `find`.
+pub const Pack = struct {
+    alloc: std.mem.Allocator,
+    zones: []Zone,
+    pub const most = 128;
+
+    /// Takes a share of each sound.
+    pub fn create(alloc: std.mem.Allocator, zones: []const Zone) !*Pack {
+        if (zones.len == 0 or zones.len > most) return error.NotASound;
+        const p = try alloc.create(Pack);
+        errdefer alloc.destroy(p);
+        p.* = .{ .alloc = alloc, .zones = try alloc.dupe(Zone, zones) };
+        for (p.zones) |*z| {
+            _ = z.own.retain();
+            if (!std.math.isFinite(z.root)) z.root = 60;
+            if (z.high < z.low) std.mem.swap(u7, &z.low, &z.high);
+            if (z.loud < z.soft) std.mem.swap(u7, &z.soft, &z.loud);
+        }
+        return p;
+    }
+    pub fn destroy(p: *Pack) void {
+        for (p.zones) |z| z.own.destroy();
+        p.alloc.free(p.zones);
+        p.alloc.destroy(p);
+    }
+    /// Those that lie on each other take turns.
+    fn find(p: *const Pack, pitch: ?u7, velocity: u7, turn: u64) ?*const Zone {
+        var n: u64 = 0;
+        for (p.zones) |*z| n += @intFromBool(z.has(pitch, velocity));
+        if (n == 0) return null;
+        var left = turn % n;
+        for (p.zones) |*z| if (z.has(pitch, velocity)) {
+            if (left == 0) return z;
+            left -= 1;
+        };
+        unreachable;
     }
 };
 fn fade(t: f32, seconds: f32) f32 {
@@ -395,6 +488,17 @@ const Voice = struct {
     blocked: [2][2]f32 = @splat(@splat(0)),
     /// What this hit was asked to do.
     cue: Cue = .{},
+    /// The sound of a pack that it plays, instead of the only one.
+    zone: ?*const Zone = null,
+    /// Where it goes round, found out when it began.
+    ring: Ring = .{},
+    /// In a loop that goes to and fro, on its way back.
+    returns: bool = false,
+    /// How hard its key is held, and what has been followed of that.
+    pressure: f32 = 0,
+    pressed: f32 = 0,
+    /// In half steps, for this note alone.
+    bent: f32 = 0,
     /// The two filters behind the converter of a model.
     tone: [2][2]f32 = @splat(@splat(0)),
     /// What it gave last, and what is left of the note that it cut off.
@@ -404,13 +508,15 @@ const Voice = struct {
     fn start(v: *Voice, w: *const Self, velocity: f64) void {
         const p = &w.parameters;
         v.sounding = p.source;
-        if (w.sound(v.sounding).data.len == 0) {
+        if (w.sound(v).data.len == 0) {
             v.playing = false;
             return;
         }
         v.velocity = @floatCast(std.math.clamp(velocity, 0, 1));
         v.elapsed = 0;
         v.frame(w);
+        v.ring = .{};
+        v.returns = false;
         v.backwards = (p.reverse != 0) != v.cue.backwards;
         v.position = @floatFromInt(if (v.backwards) v.last else v.first);
         v.window = 0;
@@ -420,7 +526,10 @@ const Voice = struct {
         v.playing = true;
     }
     fn release(v: *Voice, w: *const Self) void {
-        if (w.parameters.one_shot == 0 and v.stage != .off) v.stage = .release;
+        if ((w.parameters.one_shot == 0 or v.loops(w)) and v.stage != .off) v.stage = .release;
+    }
+    fn loops(v: *const Voice, w: *const Self) bool {
+        return w.parameters.loop != .off and !v.cue.once;
     }
     fn sounds(v: *const Voice) bool {
         if (v.playing) return true;
@@ -436,7 +545,7 @@ const Voice = struct {
     /// Which part of the sound plays.
     fn frame(v: *Voice, w: *const Self) void {
         const p = &w.parameters;
-        const end = @as(i32, @intCast(w.sound(v.sounding).data.len)) - 1;
+        const end = @as(i32, @intCast(w.sound(v).data.len)) - 1;
         const e: f32 = @floatFromInt(end);
         var a = std.math.clamp(@min(p.start, p.end), 0, 1);
         var b = std.math.clamp(@max(p.start, p.end), 0, 1);
@@ -477,11 +586,14 @@ const Voice = struct {
         }
         return std.math.clamp(v.level, 0, 1);
     }
-    /// The ends of the part fade, so that nothing clicks.
+    /// The ends of the part fade, so that nothing clicks. Within a loop there are none.
     fn edges(v: *const Voice, rate: f32) f32 {
         const from = v.position - @as(f64, @floatFromInt(v.first));
         const to = @as(f64, @floatFromInt(v.last)) - v.position;
-        if (v.last <= v.first or from < 0 or to < 0) return 0;
+        if (v.last <= v.first) return 0;
+        if (v.ring.on and v.position >= v.ring.from and v.position <= v.ring.to) return 1;
+        if (v.ring.on) return @floatCast(std.math.clamp((if (v.backwards) to else from) / @max(4, rate * 0.006), 0, 1));
+        if (from < 0 or to < 0) return 0;
         const long = std.math.clamp(@as(i32, @intFromFloat(rate * 0.006)), 4, @max(4, @divTrunc(v.last - v.first, 2)));
         const n: f32 = @floatFromInt(long);
         const g = std.math.clamp(@min(1, @as(f32, @floatCast(from)) / n, @as(f32, @floatCast(to)) / n), 0, 1);
@@ -496,6 +608,8 @@ const Voice = struct {
             v.playing = false;
             return @splat(0);
         }
+        const s = w.sound(v);
+        if (v.loops(w)) v.ring.fit(s, p, v.first, v.last, if (v.zone) |z| z.own.loop else if (v.sounding == .own) w.mine.?.loop else null) else v.ring.on = false;
         const goal = v.edges(w.sample_rate);
         const step = std.math.clamp(1 / (w.sample_rate * 0.003), 0.0001, 1);
         v.window = if (v.window < goal) @min(goal, v.window + step) else @max(goal, v.window - step);
@@ -505,13 +619,15 @@ const Voice = struct {
             v.playing = false;
             return @splat(0);
         }
-        const s = w.sound(v.sounding);
-        const octaves = (@as(f64, p.tune) + w.bend + v.shift) / 12 + @as(f64, p.drop) * 2.25 * @exp(-@as(f64, v.elapsed) / 0.042);
+        const octaves = (@as(f64, p.tune) + w.bend + v.bent + v.shift) / 12 + @as(f64, p.drop) * 2.25 * @exp(-@as(f64, v.elapsed) / 0.042);
         const speed = @as(f64, s.rate) / w.sample_rate * @exp2(octaves);
         var heard = s.fetch(p.model, v.position);
+        const back = v.backwards != v.returns;
+        if (v.ring.on) heard = v.ring.blend(s, p.model, heard, v.position, back);
         if (p.model != .console) heard = v.shade(p.model, heard, @floatCast(speed), w.sample_rate);
-        const x = heard * v.window * level * v.velocity;
-        v.position += if (v.backwards) -speed else speed;
+        const x = heard * v.window * level * v.velocity * (1 + p.touch * v.pressed);
+        v.position += if (back) -speed else speed;
+        if (v.ring.on) v.ring.turn(&v.position, back, &v.returns);
         v.elapsed += 1 / w.sample_rate;
         if ((v.position < lo - 4 or v.position > hi + 4) and v.window <= 0.0001) v.playing = false;
         const pan = std.math.clamp(p.pan, -1, 1);
@@ -556,6 +672,10 @@ const Voice = struct {
     }
     fn next(v: *Voice, w: *const Self, c: *const Chain) [2]f64 {
         const p = &w.parameters;
+        v.pressed += (v.pressure - v.pressed) * c.reach;
+        var g = c.g;
+        // A key that is held harder also opens the filter.
+        if (p.touch * v.pressed > 0.0005 and p.cutoff < 1) g = tangent(p.cutoff + (1 - p.cutoff) * p.touch * v.pressed, w.sample_rate);
         var x = v.read(w);
         if (c.hold > 1) {
             if (v.wait <= 0) {
@@ -569,7 +689,7 @@ const Voice = struct {
             var z = std.math.tanh(dry * (1 + 23 * std.math.clamp(p.drive, 0, 1)));
             if (p.fold > 0.0001) z += (@sin(z * pi * (1 + p.fold * 5)) + std.math.tanh(z * (1 + p.fold * 8)) - z * 2) * p.fold * 0.5;
             z = @round(z * c.steps) / c.steps;
-            z = std.math.clamp(v.filter(side, z, c.g, c.k) * c.gain, -1, 1);
+            z = std.math.clamp(v.filter(side, z, g, c.k) * c.gain, -1, 1);
             const b = &v.blocked[side];
             const free = z - b[0] + 0.995 * b[1];
             b.* = .{ z, free };
@@ -580,7 +700,94 @@ const Voice = struct {
     }
 };
 /// What is the same for every voice during a frame.
-const Chain = struct { hold: i32, steps: f32, g: f32, k: f32, gain: f32 };
+const Chain = struct { hold: i32, steps: f32, g: f32, k: f32, gain: f32, reach: f32 };
+fn tangent(cutoff: f32, rate: f32) f32 {
+    const open = std.math.clamp(cutoff, 0, 1);
+    return @tan(pi * std.math.clamp(34 * std.math.pow(f32, 20000.0 / 34.0, open * open), 20, rate * 0.46) / rate);
+}
+/// The part of a sound that is heard again and again, and how its end runs into its
+/// beginning.
+const Ring = struct {
+    on: bool = false,
+    from: f64 = 0,
+    to: f64 = 0,
+    /// Frames before the seam in which both sides are heard.
+    fade: f64 = 0,
+    mode: Loop = .off,
+    /// What it was made for.
+    known: struct { from: f32 = -1, to: f32 = -1, fade: f32 = -1, first: i32 = -1, last: i32 = -1 } = .{},
+    const least = 16;
+
+    fn fit(r: *Ring, s: *const Sample, p: *const Parameters, first: i32, last: i32, told: ?[2]u32) void {
+        r.on = true;
+        const k = &r.known;
+        if (r.mode == p.loop and k.from == p.loop_from and k.to == p.loop_to and k.fade == p.loop_fade and k.first == first and k.last == last) return;
+        r.* = .{ .on = true, .mode = p.loop, .known = .{ .from = p.loop_from, .to = p.loop_to, .fade = p.loop_fade, .first = first, .last = last } };
+        const n: i32 = @intCast(s.data.len);
+        var a = first;
+        var b = last;
+        // As long as nobody has moved the ends, the file knows best.
+        const exact = told != null and p.loop_from == 0 and p.loop_to == 1;
+        if (exact) {
+            a = @intCast(@min(told.?[0], s.data.len - 1));
+            b = @intCast(@min(told.?[1], s.data.len - 1));
+        } else {
+            const all: f32 = @floatFromInt(n - 1);
+            a = @max(a, @as(i32, @intFromFloat(@round(@min(p.loop_from, p.loop_to) * all))));
+            b = @min(b, @as(i32, @intFromFloat(@round(@max(p.loop_from, p.loop_to) * all))));
+        }
+        if (b < a + least) {
+            a = @max(0, @min(a, n - 1 - least));
+            b = @min(n - 1, a + least);
+        }
+        if (!exact and p.loop == .forward) b = seam(s, a, b);
+        r.from = @floatFromInt(a);
+        r.to = @floatFromInt(b);
+        r.fade = if (p.loop == .forward) @min(@as(f64, p.loop_fade) * (r.to - r.from), r.from) else 0;
+    }
+    /// The end near `b` where the sound goes on most as it does behind `a`.
+    fn seam(s: *const Sample, a: i32, b: i32) i32 {
+        const wide = 24;
+        const reach = @min(@divTrunc(b - a, 8), 600);
+        var best = b;
+        var least_off = std.math.inf(f32);
+        var at = b - reach;
+        while (at <= b) : (at += 1) {
+            var off: f32 = 0;
+            var i: i32 = -wide;
+            while (i < wide) : (i += 3) off += @abs(s.whole(a + i) - s.whole(at + i));
+            if (off < least_off) {
+                least_off = off;
+                best = at;
+            }
+        }
+        return best;
+    }
+    /// What is heard as the seam comes near: more and more of the other side.
+    fn blend(r: *const Ring, s: *const Sample, model: Model, x: f32, position: f64, back: bool) f32 {
+        if (r.fade < 1) return x;
+        const long = r.to - r.from;
+        const left = if (back) position - r.from else r.to - position;
+        if (left < 0 or left >= r.fade) return x;
+        const other = if (back) position + long else position - long;
+        if (other > @as(f64, @floatFromInt(s.data.len - 1))) return x;
+        const share_of_it: f32 = @floatCast(1 - left / r.fade);
+        return x + (s.fetch(model, other) - x) * share_of_it;
+    }
+    fn turn(r: *const Ring, position: *f64, back: bool, returns: *bool) void {
+        const long = r.to - r.from;
+        if (if (back) position.* >= r.from else position.* < r.to) return;
+        switch (r.mode) {
+            .off => {},
+            .forward => position.* = if (back) r.to - @mod(r.from - position.*, long) else r.from + @mod(position.* - r.to, long),
+            .swing => {
+                const over = @min(long, if (back) r.from - position.* else position.* - r.to);
+                position.* = if (back) r.from + over else r.to - over;
+                returns.* = !returns.*;
+            },
+        }
+    }
+};
 
 parameters: Parameters = .{},
 /// In half steps, from the wheel of a keyboard.
@@ -588,6 +795,8 @@ bend: f32 = 0,
 sample_rate: f32 = 44100,
 /// How much of a note that was cut off is left after one more frame.
 fall: f64 = 0,
+/// The same for a finger that presses harder.
+slow: f32 = 0.99,
 /// The built-in sounds.
 samples: *const [sources]Sample = undefined,
 /// The loaded sound that plays. The audio thread takes a new one with the next
@@ -597,6 +806,9 @@ incoming: std.atomic.Value(?*Own) = .init(null),
 outgoing: std.atomic.Value(?*Own) = .init(null),
 /// Main thread: the one that was loaded last. It lives until the next one.
 latest: ?*Own = null,
+/// Many sounds instead of one. It is given once, before the module has been heard long,
+/// and stays.
+pack: std.atomic.Value(?*Pack) = .init(null),
 /// `trigger` only plays the first one.
 voices: [polyphony]Voice = @splat(.{}),
 turns: u64 = 0,
@@ -604,6 +816,7 @@ turns: u64 = 0,
 pub fn prepare(self: *Self, rate: f64) void {
     self.sample_rate = @floatCast(@max(1000, rate));
     self.fall = @exp(-1 / (0.001 * @as(f64, self.sample_rate)));
+    self.slow = @exp(-1 / (0.01 * self.sample_rate));
     self.samples = Built.get();
     self.reset();
 }
@@ -636,6 +849,7 @@ const Built = struct {
 };
 pub fn deinit(self: *Self) void {
     for ([_]?*Own{ self.mine, self.incoming.raw, self.outgoing.raw }) |x| if (x) |own| own.destroy();
+    if (self.pack.raw) |p| p.destroy();
 }
 /// Main thread. The next hit plays it, if SOUND says so. It belongs to the
 /// synth from here on.
@@ -644,6 +858,12 @@ pub fn load(self: *Self, own: *Own) void {
     // Nobody hit the last one.
     if (self.incoming.swap(own, .acq_rel)) |old| old.destroy();
     self.latest = own;
+}
+/// Main thread, once: many sounds. The first one is what `latest` tells.
+pub fn give(self: *Self, pack: *Pack) void {
+    std.debug.assert(self.pack.raw == null);
+    self.load(pack.zones[0].own.retain());
+    self.pack.store(pack, .release);
 }
 fn take(self: *Self) void {
     if (self.outgoing.load(.acquire) != null) return;
@@ -659,8 +879,9 @@ pub fn seen(self: *const Self, source: Source) ?*const Sample {
     if (source != .own) return &self.samples[@intCast(@backingInt(source))];
     return if (self.latest) |own| &own.sample else null;
 }
-fn sound(self: *const Self, source: Source) *const Sample {
-    if (source != .own) return &self.samples[@intCast(@backingInt(source))];
+fn sound(self: *const Self, v: *const Voice) *const Sample {
+    if (v.sounding != .own) return &self.samples[@intCast(@backingInt(v.sounding))];
+    if (v.zone) |z| return &z.own.sample;
     return if (self.mine) |own| &own.sample else &.{};
 }
 pub fn reset(self: *Self) void {
@@ -678,8 +899,23 @@ pub fn trigger(self: *Self, velocity: f64) void {
 }
 pub fn triggerAs(self: *Self, velocity: f64, cue: Cue) void {
     self.take();
-    self.voices[0].cue = cue;
-    self.voices[0].start(self, velocity);
+    const v = &self.voices[0];
+    v.cue = cue;
+    v.zone = null;
+    v.shift = 0;
+    v.pressure = 0;
+    if (self.several()) |p| {
+        self.turns += 1;
+        // A pad has no keys. How hard it is hit chooses the sound.
+        v.zone = p.find(null, strength(velocity), self.turns) orelse return;
+    }
+    v.start(self, velocity);
+}
+fn strength(velocity: f64) u7 {
+    return @intFromFloat(std.math.clamp(@round(velocity * 127), 1, 127));
+}
+fn several(self: *const Self) ?*const Pack {
+    return if (self.parameters.source == .own) self.pack.load(.acquire) else null;
 }
 /// Plays the sound so many half steps higher, on one of the first `count`
 /// voices. `hand` tells what plays it, and `lift` wants to hear the same.
@@ -689,9 +925,16 @@ pub fn press(self: *Self, hand: u16, shift: f32, velocity: f64, count: usize) vo
 pub fn pressAs(self: *Self, hand: u16, shift: f32, velocity: f64, count: usize, cue: Cue) void {
     self.take();
     self.turns += 1;
+    var zone: ?*const Zone = null;
+    var by = shift;
+    if (self.several()) |p| {
+        const key = std.math.clamp(shift + 60, 0, 127);
+        zone = p.find(@intFromFloat(@round(key)), strength(velocity), self.turns) orelse return;
+        by = shift + 60 - zone.?.root;
+    }
     const v = pick(self.voices[0..std.math.clamp(count, 1, polyphony)], hand);
     const cut = v.given;
-    v.* = .{ .hand = hand, .turn = self.turns, .shift = shift, .rest = cut, .cue = cue };
+    v.* = .{ .hand = hand, .turn = self.turns, .shift = by, .rest = cut, .cue = cue, .zone = zone };
     v.start(self, velocity);
 }
 /// The voice that already plays for this hand, or the one that is missed least.
@@ -702,6 +945,18 @@ fn pick(from: []Voice, hand: u16) *Voice {
         if (v.worth() < best.worth() or v.worth() == best.worth() and v.turn < best.turn) best = v;
     }
     return best;
+}
+/// How hard a key is held, or without a hand all of them.
+pub fn hold(self: *Self, hand: ?u16, pressure: f32) void {
+    for (&self.voices) |*v| if (hand == null or v.hand == hand.?) {
+        v.pressure = std.math.clamp(pressure, 0, 1);
+    };
+}
+/// Bends the note of one hand alone, in half steps.
+pub fn lean(self: *Self, hand: u16, by: f32) void {
+    for (&self.voices) |*v| if (v.hand == hand) {
+        v.bent = by;
+    };
 }
 pub fn lift(self: *Self, hand: u16) void {
     for (&self.voices) |*v| if (v.hand == hand) v.release(self);
@@ -715,14 +970,13 @@ pub fn isActive(self: *const Self) bool {
 }
 pub fn next(self: *Self) [2]f64 {
     const p = &self.parameters;
-    const open = std.math.clamp(p.cutoff, 0, 1);
-    const hz = std.math.clamp(34 * std.math.pow(f32, 20000.0 / 34.0, open * open), 20, self.sample_rate * 0.46);
     const c = Chain{
         .hold = std.math.clamp(@as(i32, @intFromFloat(1 + p.crush * p.crush * 95)), 1, 96),
         .steps = @exp2(std.math.clamp(p.bits, 4, 16) - 1),
-        .g = @tan(pi * hz / self.sample_rate),
+        .g = tangent(p.cutoff, self.sample_rate),
         .k = 1 / std.math.clamp(0.62 + p.resonance * 7, 0.45, 10),
         .gain = std.math.pow(f32, std.math.clamp(p.output, 0, 1), 1.35) * 1.45,
+        .reach = 1 - self.slow,
     };
     var out = self.voices[0].next(self, &c);
     for (self.voices[1..]) |*v| if (v.sounds()) {

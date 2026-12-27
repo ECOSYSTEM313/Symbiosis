@@ -45,6 +45,36 @@ pub fn init(alloc: std.mem.Allocator, called: []const u8, rate: u32, sound: []co
     return restore(alloc, called, rate, part.len, made);
 }
 
+/// The key of the sound, counted from 60 for middle C, with its cents behind the point.
+pub fn key(c: *const Clip) f32 {
+    return 60 + 12 * @log2(c.root / middle);
+}
+/// The sound read in steps of so many of its frames, for a player with a rate of its own.
+/// What would be too high for the steps is left out.
+pub fn stepped(c: *const Clip, alloc: std.mem.Allocator, step: f64) ![]f32 {
+    const reach = 16;
+    const n: usize = @intFromFloat(@max(2, @floor(@as(f64, @floatFromInt(c.data.len)) / step)));
+    const out = try alloc.alloc(f32, n);
+    const wide = @max(1, step);
+    const last: i64 = @intCast(c.data.len - 1);
+    for (out, 0..) |*y, i| {
+        const at = @as(f64, @floatFromInt(i)) * step;
+        const from: i64 = @intFromFloat(@ceil(at - reach * wide));
+        const to: i64 = @intFromFloat(@floor(at + reach * wide));
+        var sum: f64 = 0;
+        var weight: f64 = 0;
+        var k = from;
+        while (k <= to) : (k += 1) {
+            const d = (@as(f64, @floatFromInt(k)) - at) / wide;
+            const w = (if (@abs(d) < 1e-9) 1 else @sin(std.math.pi * d) / (std.math.pi * d)) * (0.5 + 0.5 * @cos(std.math.pi * d / reach));
+            weight += w;
+            sum += w * @as(f64, @floatFromInt(c.data[@intCast(std.math.clamp(k, 0, last))]));
+        }
+        y.* = @floatCast(sum / weight / 32768);
+    }
+    return out;
+}
+
 /// From bytes that can come from anywhere.
 pub fn restore(alloc: std.mem.Allocator, called: []const u8, rate: u32, frames: usize, from: []const u8) !*Clip {
     if (rate < slowest or rate > fastest or frames < 64 or frames > @as(usize, rate) * 20 or from.len != frames * 2) return error.NotASound;

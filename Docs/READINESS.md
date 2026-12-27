@@ -11,7 +11,7 @@ This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the 
 
 ## In short
 
-Writing, recording, arranging, mixing and exporting a song inside Symbiosis is ready. The largest risk is not a missing feature. No real MPE keyboard, grid, multichannel interface or commercial plug-in has been tried yet. The largest missing pieces are freezing a track, Ableton Link, and exchange with other DAWs.
+Writing, recording, arranging, mixing and exporting a song inside Symbiosis is ready. The largest risk is not a missing feature. No real MPE keyboard, grid, multichannel interface or commercial plug-in has been tried yet. The largest missing pieces are Ableton Link and exchange with other DAWs.
 
 ## Ready
 
@@ -28,6 +28,9 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | Rack | Instruments, effects, circuits, macros, zones, presets, chains, Motion, Proteins |
 | Plug-in hosting | AU, VST3 and CLAP with parameters, modulation, extra inputs and outputs, side chains, snapshots and presets |
 | Own devices as plug-ins | VST3, AU and CLAP on macOS |
+| Freezing | A track becomes its sound and its devices rest, until it comes back as it was or only the sound is kept |
+| Songs among each other | Tracks and devices go from one to another by copying, and out of the browser |
+| Samplers | Loops, sounds across the keyboard and in layers, pressure. Grain takes sounds of your own |
 | Watershed and Starling | Four streams from a sound, and notes from a sound |
 | DJ decks | Two to six decks, library, key lock, capture |
 | Versions and export | Recovery after a sudden end, stems, roles, live capture |
@@ -55,10 +58,8 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | Tempo | Steps | Ramps |
 | Watershed | Separation, cancelling, reuse of finished work | Several clips at once, going on after a stop, measured quality with real recordings |
 | MIDI sync | Clock in and out | Link, MIDI time code, machine control |
-| Aftertouch | See above | Wolf 16, Grain and drum pads do not listen to it |
-| Grain | Six built-in sources | A seventh, **Sample**, can be chosen but nothing fills it, so it is silent |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
-| Versions | Whole songs, single clips, notes and lanes | Copying a track or device out of a version, and keeping recordings that only an old version uses |
+| Versions | Whole songs, tracks, devices, single clips, notes and lanes | Keeping recordings that only an old version uses |
 
 ## Missing, in the suggested order
 
@@ -67,13 +68,13 @@ Value is for somebody who makes and plays their own music. Effort is a compariso
 | | Feature | Value | Effort |
 | --- | --- | --- | --- |
 | 1 | **MIDI output for each track, and an external instrument**. Done since: [Homing Pigeon](../README.md#instruments-outside-the-computer). It still needs a trial with a real synth | High | Done |
-| 2 | **Freeze and commit** a track, so that heavy plug-ins rest | High | Medium |
-| 3 | **Sample source of Grain**, or taking the choice away | Medium | Small |
+| 2 | **Freeze and commit** a track. Done since: [Freezing a track](../README.md#freezing-a-track) | High | Done |
+| 3 | **Sample source of Grain**. Done since: drop a sound on it | Medium | Done |
 | 4 | **A device that sends** CC, NRPN and SysEx from its knobs, moved by clips | High | Medium |
 | 5 | **Ableton Link** | High | Medium |
-| 6 | **Copying tracks and devices between songs** and out of versions | Medium | Medium |
-| 7 | **Pressure for Wolf 16, Grain and drum pads** | Medium | Small |
-| 8 | **Loops inside samples** and samples across the keyboard | Medium | Medium |
+| 6 | **Copying tracks and devices between songs** and out of versions. Done since: [Taking tracks and devices into another song](../README.md#taking-tracks-and-devices-into-another-song) | Medium | Done |
+| 7 | **Pressure for Wolf 16, Grain and drum pads**. Done since. The other drum synths still do not listen to it | Medium | Done |
+| 8 | **Loops inside samples** and samples across the keyboard. Done since | Medium | Done |
 | 9 | **Tempo ramps** | Medium | Medium |
 | 10 | **DAWproject** import and export | Medium | Large |
 | 11 | **Set lists and a stage view** for whole shows | Medium | Medium |

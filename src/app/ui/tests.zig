@@ -620,7 +620,7 @@ test "a sound file becomes the space of a convolution reverb, and stays with the
     try equal(was.rate, now.rate);
     try std.testing.expectEqualSlices(u8, was.pcm, now.pcm);
 }
-test "a sound file gives the wavetable and granular oscillators a sound of their own, which stays with the song" {
+test "a sound file gives the wavetable and granular oscillators and Grain a sound of their own, which stays with the song" {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
@@ -632,20 +632,23 @@ test "a sound file gives the wavetable and granular oscillators a sound of their
     t.ui.select(s, i);
     t.ui.tab = .devices;
     const Find = struct {
+        /// The one that came last, for a new song has a Grain already.
         fn one(x: *const Session, kind: Module.Kind) *const Module {
-            for (x.patch.modules.items) |m| if (m.kind == kind) return m;
-            unreachable;
+            var last: ?*const Module = null;
+            for (x.patch.modules.items) |m| if (m.kind == kind and (last == null or m.id > last.?.id)) {
+                last = m;
+            };
+            return last.?;
         }
         fn name(x: *const Session, kind: Module.Kind) []const u8 {
             return switch (one(x, kind).state) {
                 .wavetable => |b| if (b.mine.raw) |own| own.name() else "",
-                .granular => |b| if (b.mine.raw) |own| own.name() else "",
-                else => unreachable,
+                else => if (Session.clipOf(one(x, kind))) |own| own.name() else "",
             };
         }
     };
-    for ([_]Module.Kind{ .wavetable, .granular }, [_][]const u8{ "TABLE", "SOURCE" }, [_]i32{ 15, 1 }) |kind, knob, own| {
-        _ = try s.load(i, .{ .voice = kind }, null);
+    for ([_]Module.Kind{ .wavetable, .granular, .grain }, [_][]const u8{ "TABLE", "SOURCE", "SOURCE" }, [_]i32{ 15, 1, 6 }) |kind, knob, own| {
+        _ = try s.load(i, if (kind == .grain) .{ .kind = kind } else .{ .voice = kind }, null);
         const first = Find.one(s, kind).id;
         t.ui.show(s, first);
         try t.click(.{ .sample = first });
@@ -677,10 +680,61 @@ test "a sound file gives the wavetable and granular oscillators a sound of their
         try equal(own, Find.one(again, kind).get(index));
         switch (Find.one(s, kind).state) {
             .wavetable => |b| try std.testing.expectEqualSlices(u8, b.mine.raw.?.bytes, Find.one(again, kind).state.wavetable.mine.raw.?.bytes),
-            .granular => |b| try std.testing.expectEqualSlices(i16, b.mine.raw.?.data, Find.one(again, kind).state.granular.mine.raw.?.data),
-            else => unreachable,
+            else => try std.testing.expectEqualSlices(i16, Session.clipOf(Find.one(s, kind)).?.data, Session.clipOf(Find.one(again, kind)).?.data),
         }
     }
+}
+test "a folder of sounds becomes one instrument, which stays with the song and is copied with its pad" {
+    const Wolf = @import("drums").Wolf16;
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const io = std.testing.io;
+    var file: [44 + 3000 * 4]u8 = undefined;
+    Sound.wav(&file, 48000, 3000);
+    for ([_][]const u8{ "Reed C3.wav", "Reed G3.wav", "Reed C4.wav" }) |name| try tmp.dir.writeFile(io, .{ .sub_path = name, .data = &file });
+    try tmp.dir.writeFile(io, .{ .sub_path = "Read me.txt", .data = "no sound" });
+    var buf: [100]u8 = undefined;
+    const folder = try std.fmt.bufPrint(&buf, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const i = try s.addTrack(.midi);
+    t.ui.select(s, i);
+    t.ui.tab = .devices;
+    try t.ui.receive(s, &.{folder}, .{ .chain = .{ .strip = i } });
+    try s.history.mark(s);
+    const Find = struct {
+        fn pack(x: *const Session) *const Wolf.Pack {
+            var last: ?*const Wolf.Pack = null;
+            for (x.patch.modules.items) |m| if (Session.sampler(m)) |w| if (w.pack.raw) |p| {
+                last = p;
+            };
+            return last.?;
+        }
+    };
+    const p = Find.pack(s);
+    try equal(3, p.zones.len);
+    try equal([2]u7{ 52, 57 }, .{ p.zones[2].low, p.zones[2].high });
+    try same("Reed G3", p.zones[2].own.name());
+    const text = try Project.write(std.testing.allocator, s);
+    defer std.testing.allocator.free(text);
+    const again = try Project.read(std.testing.allocator, 48000, text);
+    defer again.destroy();
+    const q = Find.pack(again);
+    for (p.zones, q.zones) |a, b| {
+        try same(a.own.name(), b.own.name());
+        try std.testing.expectEqualSlices(i16, a.own.sample.clean, b.own.sample.clean);
+        try std.testing.expectEqualSlices(i16, a.own.sample.data, b.own.sample.data);
+        try equal([4]u7{ a.low, a.high, a.soft, a.loud }, .{ b.low, b.high, b.soft, b.loud });
+        try equal(a.root, b.root);
+    }
+    // It sounds in a drum rack too, and a copied pad has all of it.
+    const kit = try s.load(i, .{ .kind = .drums }, null);
+    _ = try s.setPad(kit.id, 3, .wolf16);
+    Session.setPack(s.patch.onPad(kit.id, 3).?, try .create(std.testing.allocator, p.zones));
+    try @import("../canyon.zig").copy(s, kit.id, 3, 5, true);
+    try equal(3, Session.sampler(s.patch.onPad(kit.id, 5).?).?.pack.raw.?.zones.len);
+    t.render(20);
 }
 test "folders of sounds open, are searched, and give their files away" {
     const t = try Test.init();
@@ -817,7 +871,7 @@ test "pads are chosen, played, and get another synth" {
         // All of its knobs fit into the panel.
         const params = Module.describe(synth.kind).params;
         var cells: [128]Panel.Cell = undefined;
-        try expect(Panel.pads.synth + Panel.arrange(null, params[0 .. params.len - 1], 2, &cells)[1] * Panel.unit <= Panel.pads.w);
+        try expect(Panel.pads.synth + Panel.arrange(null, params[0..Drum.onPad(Module.synthOf(synth.kind).?, params.len)], 2, &cells)[1] * Panel.unit <= Panel.pads.w);
         for (cells[0..1]) |c| if (params[c.index].labels == null) {
             _ = try t.spot(.{ .knob = .{ .id = synth.id, .index = c.index } });
         };
@@ -1694,6 +1748,8 @@ fn gestures(seed: u64) !void {
         for ([_]Session.Kind{ .midi, .audio, .back }) |kind| _ = try s.addTrack(kind);
         _ = try Session.Groups.gather(s, Session.bit(1) | Session.bit(2));
     }
+    // And every third time a frozen track.
+    if (seed % 3 == 0) try @import("freeze_tests.zig").cool(t, 0);
     var n: usize = 0;
     while (n < 600) : (n += 1) {
         t.ui.draw(s);

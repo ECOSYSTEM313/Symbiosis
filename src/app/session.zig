@@ -107,6 +107,9 @@ pub const Strip = struct {
     group: bool = false,
     /// The one that leads it, by its module, if it belongs to a group.
     leader: u32 = 0,
+    /// It is frozen: the track with this module plays its sound instead, and shows in
+    /// its place. Its devices cost nothing until it is back.
+    under: u32 = 0,
     /// Those that it leads do not show.
     folded: bool = false,
     stem: ?Stem = null,
@@ -403,6 +406,7 @@ pub fn succeed(new: []Strip, old: []const Strip, returns: bool) void {
             if (!returns or !std.meta.eql(y.launched, given)) scene = y.launched;
             x.away = y.away;
         };
+        if (x.under != 0) scene = null;
         x.launched = if (scene) |l| if (x.clips[l] != null) scene else null else null;
         switch (x.module.state) {
             inline .track, .tape => |t| t.former.store(began, .release),
@@ -465,9 +469,9 @@ pub fn convolver(m: *const Module) ?*@import("fx").Fossil {
         else => null,
     };
 }
-/// Whether a module is an oscillator that can play a sound of its own.
+/// Whether a module is an oscillator that can play a sound of its own, or takes grains of it.
 pub fn takesSound(m: *const Module) bool {
-    return m.state == .wavetable or m.state == .granular;
+    return m.state == .wavetable or m.state == .granular or m.state == .grain;
 }
 /// Gives an oscillator a sound of its own, which belongs to it from here on.
 /// The module is one that has none yet.
@@ -475,9 +479,18 @@ pub fn setTable(m: *Module, own: *synth.Table) void {
     m.state.wavetable.mine.store(own, .release);
     std.debug.assert(m.setNamed("TABLE", synth.Wavetable.own));
 }
-pub fn setClip(m: *Module, own: *synth.Clip) void {
+pub fn setClip(m: *Module, own: *synth.Clip) !void {
+    if (m.state == .grain) return m.state.grain.give(m, own);
     m.state.granular.mine.store(own, .release);
     std.debug.assert(m.setNamed("SOURCE", 1));
+}
+/// The sound that somebody gave to one of those that take grains.
+pub fn clipOf(m: *const Module) ?*const synth.Clip {
+    return switch (m.state) {
+        .granular => |b| b.mine.raw,
+        .grain => |g| g.mine,
+        else => null,
+    };
 }
 /// Gives a sampler a sound of its own, which belongs to it from here on.
 pub fn setSample(m: *Module, own: *drums.Wolf16.Own) void {
@@ -490,6 +503,21 @@ pub fn setSample(m: *Module, own: *drums.Wolf16.Own) void {
     for ([_][]const u8{ "START", "END", "DROP", "SUSTAIN", "CUTOFF", "DRIVE" }, [_]i32{ 0, 100, 0, 100, 100, 0 }) |name, v| std.debug.assert(m.setNamed(name, v));
     // Off the pads, the end of a key ends it.
     if (m.parent == 0) std.debug.assert(m.setNamed("ONE SHOT", 0));
+}
+/// Many sounds, which belong to it if this works. It is one that has none yet.
+pub fn setPack(m: *Module, pack: *drums.Wolf16.Pack) void {
+    const first = pack.zones[0].own;
+    setSample(m, first.retain());
+    const w = sampler(m).?;
+    w.pack.store(pack, .release);
+    // Every key means a pitch of its own.
+    if (m.parent == 0) std.debug.assert(m.setNamed("PITCH", 0) and m.setNamed("VOICES", drums.Wolf16.polyphony));
+    loops(m, pack);
+}
+/// If the files know where they go round, they do.
+fn loops(m: *Module, pack: *const drums.Wolf16.Pack) void {
+    for (pack.zones) |z| if (z.own.loop == null) return;
+    std.debug.assert(m.setNamed("LOOP", 1) and m.setNamed("L FROM", 0) and m.setNamed("L TO", 1000));
 }
 /// Another module of the same kind and with the same settings and cables takes
 /// the place of one. The old one stays as it was, for whoever still has it.
@@ -737,7 +765,7 @@ pub fn prepareTrack(s: *Session, sort: Kind) !Prepared {
     var tracks: usize = 0;
     for (s.strips.items) |*x| {
         used |= Chain.bit(x.number);
-        if (x.sort() == .back) sends |= @as(u32, 1) << @intCast(x.send) else tracks += 1;
+        if (x.sort() == .back) sends |= @as(u32, 1) << @intCast(x.send) else tracks += @intFromBool(x.under == 0);
     }
     const send = @ctz(~sends);
     if (sort == .back and send >= Module.sends) return error.TooManyReturns;
@@ -778,12 +806,16 @@ pub fn finishTrack(s: *Session, added: Prepared) !usize {
 pub fn removeStrip(s: *Session, i: usize) !void {
     const last = if (s.strips.items[i].group) Groups.end(s, i) else i + 1;
     var others: usize = 0;
-    for (s.strips.items, 0..) |*x, k| others += @intFromBool((k < i or k >= last) and x.sort().plays());
+    for (s.strips.items, 0..) |*x, k| others += @intFromBool((k < i or k >= last) and x.sort().plays() and x.under == 0);
     if (others == 0) return error.LastTrack;
-    var k = last;
-    while (k > i) {
+    // One that is frozen takes along what is below it, wherever that stands.
+    var gone: [max_strips]u32 = undefined;
+    const n = last - i;
+    for (gone[0..n], s.strips.items[i..last]) |*id, *x| id.* = x.module.id;
+    var k = n;
+    while (k > 0) {
         k -= 1;
-        try s.erase(k);
+        for (s.strips.items, 0..) |*x, at_| if (x.module.id == gone[k]) break try s.erase(at_);
     }
 }
 /// The same for a single one. Those that it leads stay.
@@ -792,10 +824,13 @@ pub fn erase(s: *Session, i: usize) !void {
     Groups.disband(s, i);
     Timeline.seal(s);
     var x = s.strips.orderedRemove(i);
+    // Its module is gone further down.
+    const id = x.module.id;
     for (x.clips) |c| if (c) |y| s.discard(y);
     Timeline.free(s.engine.alloc, &x.line);
-    s.dropAll(x.module.id);
+    s.dropAll(id);
     if (s.open.strip > i or s.open.strip == s.strips.items.len) s.open.strip -= 1;
+    for (s.strips.items, 0..) |*y, k| if (y.under == id) return s.erase(k);
     s.open.strip = Groups.shown(s, s.open.strip);
     Timeline.freshen(s);
     s.attend();
@@ -837,12 +872,23 @@ pub fn balance(s: *Session) void {
         }
     }
 }
+/// The number that a track shows. Those that are frozen below another one have none.
+pub fn nth(s: *const Session, i: usize) usize {
+    var n: usize = 1;
+    for (s.strips.items[0..i]) |*x| n += @intFromBool(x.under == 0);
+    return n;
+}
+/// After tracks were frozen or came back, playback leaves out what is below others.
+/// The caller publishes.
+pub fn chill(s: *Session) void {
+    for (s.strips.items) |*x| x.channel.cold = x.under != 0;
+}
 /// What it says at the head of a track.
 pub fn title(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
     const x = &s.strips.items[i];
     var own: [Label.room + 8]u8 = undefined;
     const name = s.called(i, &own);
-    return (if (x.name.len > 0 or x.sort() == .back) std.fmt.bufPrint(buf, "{s}", .{name}) else std.fmt.bufPrint(buf, "{d} {s}", .{ i + 1, name })) catch "";
+    return (if (x.name.len > 0 or x.sort() == .back) std.fmt.bufPrint(buf, "{s}", .{name}) else std.fmt.bufPrint(buf, "{d} {s}", .{ s.nth(i), name })) catch "";
 }
 /// The same without the number.
 pub fn called(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
@@ -851,7 +897,8 @@ pub fn called(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 
     switch (x.sort()) {
         .back => return std.fmt.bufPrint(buf, "{c} Return", .{'A' + x.send}) catch "",
         .group => return "Group",
-        .audio => return "Audio",
+        // It has the name of what it stands for.
+        .audio => return if (Groups.below(s, i)) |k| s.called(k, buf) else "Audio",
         .midi => {},
     }
     var room: [longest]u32 = undefined;
@@ -969,7 +1016,7 @@ pub fn follows(s: *const Session, i: usize) bool {
     return x.launched == null and !x.away and s.lined(i);
 }
 fn lined(s: *const Session, i: usize) bool {
-    return s.strips.items[i].line.items.len > 0 or s.chronicle.has(s, i) or s.trail.wants(s, i);
+    return s.strips.items[i].under == 0 and (s.strips.items[i].line.items.len > 0 or s.chronicle.has(s, i) or s.trail.wants(s, i));
 }
 /// Whether playback knows that already.
 pub fn led(s: *const Session, i: usize) bool {
@@ -1165,6 +1212,25 @@ pub fn copyClip(s: *Session) !void {
         if (s.strip().clips[scene] == null) return s.putClip(.{ .strip = s.open.strip, .scene = scene }, from);
     }
     return error.TooManyClips;
+}
+/// What a clip is called: as somebody named it, or after what is in it.
+pub fn clipName(x: *const Slot, buf: *[32]u8) []const u8 {
+    if (x.name.len > 0) return x.name.text();
+    return switch (x.body) {
+        .sound => |*c| if (c.comp.first()) |y| y.name.text() else "Nothing",
+        .notes => |*n| if (!n.clip.sequencer) (if (played(&n.clip)) "Notes" else if (n.clip.curves.count > 0) "Automation" else "Empty") else if (n.part == .main) styleName(n.style, buf) else blk: {
+            var name: [32]u8 = undefined;
+            const part = chrono.Flavor.part_names[@backingInt(n.part)];
+            const said = styleName(n.style, &name);
+            break :blk std.fmt.bufPrint(buf, "{s} {c}{s}", .{ said, part[0], std.ascii.lowerString(name[said.len..], part[1..]) }) catch said;
+        },
+    };
+}
+/// "acid_house" as "Acid house".
+pub fn styleName(which: Style, out: *[32]u8) []const u8 {
+    const name = @tagName(which);
+    for (name, 0..) |ch, i| out[i] = if (ch == '_') ' ' else if (i == 0) std.ascii.toUpper(ch) else ch;
+    return out[0..name.len];
 }
 /// The same clip once more, for whoever keeps it until `discard`. It has a
 /// number of its own, so that playback can tell them apart.
@@ -1418,7 +1484,7 @@ pub fn stopAll(s: *Session) void {
 }
 /// The whole row. A track without a clip there falls silent.
 pub fn launchScene(s: *Session, scene: usize) void {
-    for (0..s.strips.items.len) |i| s.launch(.{ .strip = i, .scene = scene });
+    for (s.strips.items, 0..) |*x, i| if (x.under == 0) s.launch(.{ .strip = i, .scene = scene });
 }
 /// The timeline has the track again, at once.
 pub fn back(s: *Session, i: usize) void {

@@ -503,7 +503,7 @@ fn publishBlocks(s: *Session, i: usize, blocks: []const Block) !void {
                 if (!midi and b.edges.blend > 0 and a.end() == b.at and a.edges.down == 0) {
                     p.blend = overlap(a, b.edges.blend);
                 }
-                p.joined = !a.edges.any() and !b.edges.any() and a.leaf == b.leaf and a.end() == b.at and a.origin() == b.origin();
+                p.joined = !a.edges.any() and !b.edges.any() and a.end() == b.at and a.origin() == b.origin() and (a.leaf == b.leaf or alikeSound(a, b));
             }
             const new = try S.create(alloc, parts, Leaf.drop);
             for (blocks) |*b| _ = b.leaf.hold();
@@ -511,6 +511,10 @@ fn publishBlocks(s: *Session, i: usize, blocks: []const Block) !void {
         },
         else => {},
     }
+}
+/// Two clips play the same sound in the same way, whatever they are called.
+fn alikeSound(a: *const Block, b: *const Block) bool {
+    return a.leaf.slot.body == .sound and b.leaf.slot.body == .sound and a.leaf.slot.body.sound.alike(&b.leaf.slot.body.sound);
 }
 /// When an edit separates two blocks, retain the incoming ramp. It must
 /// never start blending with unrelated material moved there later.
@@ -815,7 +819,7 @@ pub fn addLayers(s: *Session, r: Range, clips: *const [Session.max_strips]?*Slot
 /// others go round until then. Where the scene has nothing, there is silence.
 pub fn addScene(s: *Session, scene: usize, tick: i64) !Range {
     var long: i64 = 0;
-    for (s.strips.items) |*x| if (x.clips[scene]) |c| {
+    for (s.strips.items) |*x| if (x.under == 0) if (x.clips[scene]) |c| {
         if (!c.recording()) long = @max(long, c.length());
     };
     if (long == 0) return error.EmptyScene;
@@ -830,7 +834,7 @@ pub fn addScene(s: *Session, scene: usize, tick: i64) !Range {
         settleAll(s);
     }
     try clear(s, r);
-    for (s.strips.items, 0..) |*x, i| if (x.clips[scene]) |c| if (!c.recording()) {
+    for (s.strips.items, 0..) |*x, i| if (x.under == 0) if (x.clips[scene]) |c| if (!c.recording()) {
         _ = try add(s, i, tick, c, long);
     };
     return r;

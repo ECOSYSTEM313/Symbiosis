@@ -52,7 +52,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 
 | Part | What is there |
 | --- | --- |
-| Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
+| Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins, your sounds and your songs |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
 | DJ, middle | [Decks A–F](#dj-decks), a crossfader, cues, loops and your library. Each deck has its own audio track |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
@@ -119,10 +119,11 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **⌥⌘A**, **⌃⌘A** | Takes the open audio clip [apart](#taking-a-sound-apart) into voice, drums, bass and rest, or only into voice and rest |
 | **⇧R** | Recall recent playing on the selected MIDI track |
 | **⇧Q** | Preview timing edits on the open piano roll |
-| **⌘X**, **⌘C**, **⌘V** | Clips, notes in the piano roll, and lanes in the automation |
+| **⌘X**, **⌘C**, **⌘V** | Tracks, devices, clips, notes in the piano roll, and lanes in the automation. Tracks and devices also go into [another song](#taking-tracks-and-devices-into-another-song) |
 | **⌘D**, **⌘R**, **Delete** | Duplicate, rename or delete what you touched last: a clip, a track, a device or notes |
 | **⌘G**, **⇧⌘G**, **G** | The chosen tracks go into a [group](#groups). They leave it. The group folds and opens |
 | **⌘T**, **⇧⌘T**, **⌥⌘T**, **⇧⌘M** | A new audio track, MIDI track, return or clip |
+| **⇧⌘F**, **⌥⌘F** | [Freezes](#freezing-a-track) the open track or brings it back. Leaves only its sound |
 | **⌘F** | Search the browser |
 | **⌘J**, **⇧⌘B** | The open row of the grid goes onto the timeline. All tracks go back to it. [More keys](#keys-on-the-timeline) are only for the timeline |
 | **⌘3**, **⌘M** | The MIDI devices. Map mode |
@@ -580,6 +581,31 @@ You can also download the folder `coreml/base-4stem-perceptual-200k-fp16-v1` fro
 
 In the [map mode](#map-mode), a key can do the same as the buttons.
 
+### Freezing a track
+
+**FREEZE**, behind the devices of a track, puts its sound in the place of its devices. They rest and cost nothing, however heavy they are. Shift+Command+F does the same.
+
+- The track plays on from audio clips, one for each of its clips in the grid and on the timeline. They keep their names and their places.
+- Its fader, its sends, its mute and its group stay as they are, and so does what moves them. The sound is taken right before the fader.
+- Loops are taken once they have gone round for a while, so that the echoes of their end are in their beginning. On the timeline, each clip lasts until it is quiet.
+- You can play on in the meantime. **CANCEL** ends it. If you change the track before it is done, it stays as it is and Symbiosis says so.
+- **UNFREEZE** brings the devices and the old clips back as they were. What you did to the audio clips goes. All of it can be undone, and the song keeps both.
+- **KEEP THE SOUND**, or Option+Command+F, throws the devices away and leaves an ordinary audio track.
+- The files are 32-bit WAV files in the folder **Frozen** beside your recordings.
+
+A tempo that you change later moves the loops of the grid along, but not what lies on the timeline. Freeze the track again for that. Tracks that others go through, decks, and tracks that play instruments outside of the computer cannot be frozen. A frozen track holds up to twelve minutes of the timeline.
+
+### Taking tracks and devices into another song
+
+**⌘C** copies the track or the device that you touched last, **⌘X** takes it away as well, and **⌘V** puts it into the open song, also after you have opened another one.
+
+- **Songs**, the last folder of the browser, has the projects in `Music/Symbiosis` and in the folders of songs that you opened. Open a song there to see its tracks. Drag one onto the grid or the timeline, or double-click it. The song itself is not opened.
+- **A track** brings its devices, its clips on the grid and on the timeline, its macros and everything that moves its knobs. A group brings its tracks along, and a frozen track its devices.
+- **Its sends** go to the return with the same name, or to one without a name that has the same effects. If there is none, that send is at zero and Symbiosis says so.
+- **The tempo and the chords** of the open song stay. Cables from tracks that did not come along are left out.
+- **A device** goes behind the chosen one, or to the end of the open track. An instrument takes the place of the one there. Parts of a patch only go with their track.
+- **Out of an earlier version:** look at it in **VERSIONS**, copy a track or a device there, go back and paste.
+
 ### Notes from a sound
 
 **Starling** listens to a sound clip and writes down its notes. Click what it should listen for, below the buttons of Watershed:
@@ -676,7 +702,7 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 | Instrument | What it is |
 | --- | --- |
 | SH-101 | A model of the circuits of the Roland SH-101: the CEM3340 oscillator, the mixer, the IR3109 filter, the envelope, the BA662 amplifier and the keys, in volts. **AGE** sets how far the parts have drifted |
-| Grain | A granular instrument with drums |
+| Grain | A granular instrument with drums. It also takes its grains from a [sound of yours](#sounds-of-your-own-and-two-more-oscillators) |
 | Wolf 16 | A 16-bit sampler. Each key plays the sound at its own pitch, and middle C plays it as it is. **VOICES** says how many notes sound at a time, up to eight. **PITCH** can also be **Fixed**, so that all keys sound the same |
 | Delphi | Two oscillators for each of eight notes, with the chips of the later Prophet-5. Poly-Mod lets the second one and an envelope bend the first |
 | Kestrel | One voice for basses and leads, with the parts of the Pro-One. Notes that overlap slide |
@@ -738,7 +764,7 @@ Fifteen of the synths are ports of plug-ins by the same author. Each of them als
 
 Three more are [physical models](#strings-pipes-and-things-that-are-hit) and have no original: **Bullfrog**, a drum skin, **Comet**, cymbals and gongs, and **Pine Cone**, things that are shaken. **Scorpion** adds up to eight tones that fall and fade, each in its own time, and folds them together. **TONES OF** lays them as those of a string, a skin, metal or glass. It makes kicks, toms, cowbells and hats, and much between them.
 
-**Your own samples:** drop them on the pads or on a Wolf 16, or open them with **LOAD**. Several files fill the pads that follow. Besides sound files it reads the raw `.brr` blocks of the console.
+**Your own samples:** drop them on the pads or on a Wolf 16, or open them with **LOAD**. On a pad, several files fill the pads that follow. Besides sound files it reads the raw `.brr` blocks of the console.
 
 - A click on the waveform plays it. The red part is what lies between **START** and **END**.
 - The first sample turns **DROP** and **DRIVE** off and **SUSTAIN** and **CUTOFF** all the way up, so that you hear it as it is. The next ones leave the knobs alone.
@@ -755,6 +781,11 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 | Beat 12 | Twelve bits at 26 kHz. A higher or lower pitch leaves frames out or says them twice |
 | Rack 12 | Twelve bits, with a steep filter that follows the pitch, so that low notes are dark |
 | Early 8 | Eight bits that are finer where the sound is quiet, with a filter that follows the pitch |
+
+**Loops:** **LOOP** goes round between **L FROM** and **L TO** for as long as a key is held, **Forward** or **To and fro**. **L FADE** blends the end of the loop into its beginning. Without a fade, Wolf 16 looks for a place nearby where nobody hears the seam. If a file says where its loop is, Wolf 16 takes that over and switches **LOOP** on. A click on a pad plays its sound once.
+
+**One instrument from many sounds:** drop several files or a folder on a Wolf 16 on a MIDI track. Every sound gets its own keys. Which ones, it reads from the file, or from its name: `Piano C3 v2.wav` is the second of the layers at C3, and `rr1`, `rr2` take turns. Without either, it listens for the pitch. **KEYS** shows who has which keys and how hard they have to be struck. Drag the edges and the middle to change that, **ROOT** moves the key at which a sound plays as it is, and **×** takes it out. There is room for 128 sounds.
+
 - The project keeps the samples, so it does not need the files any more. It keeps them in sixteen bits beside the squeezed blocks, which makes it larger. A sample that was saved by an earlier version, or read from `.brr` blocks, only has its four bits, under every model.
 
 ## MIDI effects
@@ -1173,6 +1204,7 @@ The **Wavetable osc** and the **Granular osc** play a sound of yours. Press **LO
 
 - The Wavetable osc makes a table of up to 64 cycles of it, which becomes **Own**, the last of its tables. A sound with a pitch is cut into single cycles along its length, lined up so that they do not cancel as you scan. A file that is already a table, in cycles of 2048 frames, is taken as it is, and a very short one is a single cycle. **POSITION** and the jack **Scan** go from the first cycle to the last, and every **WARP** works on it.
 - The Granular osc takes its grains from up to twenty seconds of it, once **SOURCE** says **Own**. It finds the note of the sound, so that the keys play it in tune, and takes a sound without a pitch for a middle C. **POSITION** and **SCAN** move through it.
+- **Grain** takes its grains from a sound of yours in the same way. Drop a file on it.
 
 Two oscillators have no original in another of these projects:
 
@@ -1430,7 +1462,9 @@ Symbiosis understands both kinds: the pressure of the whole keyboard (channel af
 - **Plug-ins** and devices outside get it as well, each key by itself.
 - In [map mode](#map-mode), a knob that belongs to a key can follow the **PRESSURE** of that key.
 
-If a key and the whole keyboard are pressed, the harder one counts. Drum pads, Wolf 16 and Grain do not listen to pressure.
+- **Wolf 16** gets louder and brighter, also on a pad, and **Grain** gets louder and denser. **TOUCH** says how much, and is at zero in songs from before.
+
+If a key and the whole keyboard are pressed, the harder one counts. The other drum synths do not listen to pressure.
 
 ### Wheels and pedals
 

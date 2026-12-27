@@ -421,7 +421,7 @@ test "an oscillator plays a sound of its own as soon as it has one" {
             // The second time round it has a sound, and nothing else is turned.
             if (round == 1) switch (kind) {
                 .wavetable => Session.setTable(m, try synth.Table.init(alloc, "square", 48000, x[0..48])),
-                else => Session.setClip(m, try synth.Clip.init(alloc, "square", 48000, &x)),
+                else => try Session.setClip(m, try synth.Clip.init(alloc, "square", 48000, &x)),
             };
             var i: usize = 0;
             while (i < 9600) : (i += 64) {

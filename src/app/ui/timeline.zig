@@ -185,7 +185,7 @@ fn tallOf(ui: *const Ui, s: *const Session, i: usize) i32 {
 /// How far down the line of a track begins, if nothing is scrolled.
 fn above(ui: *const Ui, s: *const Session, i: usize) i32 {
     var y: i32 = 0;
-    for (0..i) |k| if (k >= tracks(s) or !Groups.hidden(s, k)) {
+    for (0..i) |k| if (k == s.strips.items.len or !Groups.hidden(s, k)) {
         y += tallOf(ui, s, k) + gap;
     };
     return y;
@@ -198,9 +198,9 @@ fn total(ui: *const Ui, s: *const Session) i32 {
 /// stand at the bottom if there is room.
 pub fn rowOf(ui: *const Ui, s: *const Session, i: usize) Area {
     const f = shape(ui).field;
-    const k = if (i < tracks(s)) Groups.shown(s, i) else i;
+    const k = if (i < s.strips.items.len) Groups.shown(s, i) else i;
     var y = f.y - ui.timeline.under + above(ui, s, k);
-    if (i >= tracks(s)) y += bare + @max(0, f.h - total(ui, s));
+    if (k >= tracks(s)) y += bare + @max(0, f.h - total(ui, s));
     return .{ .x = f.x, .y = y, .w = f.w, .h = tallOf(ui, s, k) };
 }
 /// Below the last track.
@@ -1073,7 +1073,7 @@ pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
             if (what == .cut) erase(ui, s, r);
         },
         .paste => switch (ui.shelf) {
-            .none => return false,
+            .none, .tracks, .device => return false,
             .part => |x| {
                 const there = Timeline.put(s, x, @min(t.range.first, tracks(s) - 1), t.range.from) catch |e| {
                     ui.say(e);

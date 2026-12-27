@@ -19,7 +19,7 @@ pub fn width(kind: Module.Kind) i32 {
         .console => 152,
         .great_basin => 190,
         .frozen_lake => 100,
-        .fossil, .wavetable, .granular => 178,
+        .fossil, .wavetable, .granular, .grain => 178,
         .aspen_grove => 144,
         .katydid, .lyrebird => 130,
         .moonflower, .foothills => 124,
@@ -70,7 +70,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             else => {},
         },
         .wavetable => |b| cycle(ui, m, b.mine.raw, x, y + 2, w, h),
-        .granular => |b| taken(ui, m, b.mine.raw, x, y + 2, w, h),
+        .granular, .grain => taken(ui, m, Session.clipOf(m), x, y + 2, w, h),
         .aspen_grove => partials(ui, m, x, y + 2, w, h),
         .katydid => chirps(ui, m, x, y + 2, w, h),
         .lyrebird => folded(ui, m, x, y + 2, w, h),
@@ -149,7 +149,7 @@ fn taken(ui: *Ui, m: *const Module, mine: ?*const synth.Clip, x: i32, y: i32, w:
     const g = &ui.screen;
     ui.hit(x, y, w, h, .{ .gauge = m.id });
     ui.button(x + 4, y + 4, 52, "LOAD", style.drums, false, .{ .sample = m.id });
-    const own = setting(m, "SOURCE") == 1;
+    const own = setting(m, "SOURCE") == @as(f32, if (m.kind == .grain) 6 else 1);
     const name = if (!own) "Built in" else if (mine) |c| c.name() else "No file";
     g.text(.small, x + 62, y + 7, style.bright, style.fit(name, 16));
     const tall = h - 38;

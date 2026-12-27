@@ -85,6 +85,11 @@ pub fn copy(s: *Session, id: u32, src: u8, dst: u8, replace: bool) !void {
         const x = try Wolf.Own.restore(next.alloc, own.name(), @intFromFloat(own.sample.rate), own.sample.data.len, own.bytes);
         errdefer x.destroy();
         if (own.pcm.len > 0) try x.keep(own.pcm);
+        x.loop = own.loop;
+        if (w.pack.raw) |p| {
+            const pack = try Wolf.Pack.create(next.alloc, p.zones);
+            Session.sampler(to).?.pack.store(pack, .release);
+        }
         Session.sampler(to).?.load(x);
     };
     try publish(s, next);

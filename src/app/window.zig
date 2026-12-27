@@ -78,6 +78,8 @@ var bell: ?Obj = null;
 /// Where the folders of the browser are remembered, the one for exports, and the
 /// one of the network that takes sounds apart.
 const folders_key = "SoundFolders";
+const songs_key = "SongFolders";
+const most_songs = 12;
 const exports_key = "ExportFolder";
 const network_key = "WatershedFolder";
 var exports: []u8 = &.{};
@@ -145,6 +147,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = call(bool, window, "setFrameAutosaveName:", .{string("Symbiosis")});
     menu(app);
     folders();
+    songFolders();
     // Beside the user's music, and in the browser with it.
     s.recorder.io = system;
     s.recorder.folder = try beside(arena.allocator(), "Music/Symbiosis/Recordings");
@@ -241,7 +244,7 @@ fn menu(app: Obj) void {
         &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
         &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce }, line, .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes }, .{ .title = "Save Notes as MusicXML", .what = .save_xml }, .{ .title = "Save Notes as MIDI", .what = .save_midi } },
         &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Type Words on the Notes", .what = .words }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
-        &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Group Tracks", .key = "g", .what = .group }, .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin }, .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
+        &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Group Tracks", .key = "g", .what = .group }, .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup }, .{ .title = "Freeze or Unfreeze Track", .key = "f", .with = shift, .what = .freeze }, .{ .title = "Turn Track into Sound", .key = "f", .with = option, .what = .commit }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin }, .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
         &.{ .{ .title = "Clip View", .key = "1", .with = option, .what = .clip_view }, .{ .title = "Session View", .key = "2", .with = option, .what = .session_view }, .{ .title = "DJ View", .key = "3", .with = option, .what = .dj_view }, .{ .title = "Studio View", .key = "4", .with = option, .what = .studio_view }, .{ .title = "Lock or Unlock View", .key = "l", .with = option, .what = .view_lock }, line, .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Score", .key = "8", .what = .score }, .{ .title = "Chords", .key = "9", .what = .chords }, .{ .title = "Lyrics", .key = "0", .what = .lyrics }, .{ .title = "Stage with the Words", .key = "0", .with = shift, .what = .stage }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Next Segment of the Loop", .key = "]", .what = .next_segment }, .{ .title = "Segment Before It", .key = "[", .what = .last_segment }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
         &.{ .{ .title = "Minimize", .action = "performMiniaturize:" }, .{ .title = "Zoom", .action = "performZoom:" } },
     }) |title, items| {
@@ -358,6 +361,17 @@ fn choose(panel: Obj, kinds: []const Text) ?[:0]u8 {
     const name = call(?Obj, url, "path", .{}) orelse return null;
     return gpa.dupeSentinel(u8, std.mem.span(call(Text, name, "UTF8String", .{})), 0) catch null;
 }
+/// Everything that somebody has chosen in it. The names last as long as the panel.
+fn chosenIn(panel: Obj, paths: [][]const u8) []const []const u8 {
+    const urls = call(?Obj, panel, "URLs", .{}) orelse return paths[0..0];
+    var n: usize = 0;
+    for (0..@min(paths.len, call(usize, urls, "count", .{}))) |i| {
+        const name = call(?Obj, call(Obj, urls, "objectAtIndex:", .{i}), "path", .{}) orelse continue;
+        paths[n] = std.mem.span(call(Text, name, "UTF8String", .{}));
+        n += 1;
+    }
+    return paths[0..n];
+}
 /// Null if it has no file yet.
 fn rename(to: ?[:0]u8) void {
     for ([_]*?[:0]u8{ &path, &offer }) |x| {
@@ -365,6 +379,7 @@ fn rename(to: ?[:0]u8) void {
         x.* = null;
     }
     path = to;
+    if (to) |p| addSongs(p);
     ui.exports.song = if (to) |p| std.fs.path.stem(p) else "";
     marker.note(to orelse "", ui.versions.seconds());
     entitle();
@@ -410,6 +425,7 @@ fn begin(fresh: *Session, file: []const u8) !void {
     Ui.Exports.part(ui);
     Ui.Streams.part(ui, session);
     Ui.Birds.part(ui);
+    Ui.Ice.part(ui);
     Ui.WarpEdit.close(ui, session);
     Ui.Recall.close(ui, session);
     session.become(fresh) catch |e| {
@@ -603,6 +619,34 @@ fn folders() void {
     const own = call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringArrayForKey:", .{string(folders_key)}) orelse return;
     for (0..call(usize, own, "count", .{})) |i| addFolder(call(Obj, own, "objectAtIndex:", .{i}));
 }
+/// Where songs are kept, and where some of the last ones were.
+fn songFolders() void {
+    const files = call(Obj, objc_getClass("NSFileManager"), "defaultManager", .{});
+    const songs = &ui.browser.songs;
+    const usual = call(Obj, NSHomeDirectory(), "stringByAppendingPathComponent:", .{string("Music/Symbiosis")});
+    const all = call(Obj, objc_getClass("NSMutableArray"), "arrayWithObject:", .{usual});
+    if (call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringArrayForKey:", .{string(songs_key)})) |own| call(void, all, "addObjectsFromArray:", .{own});
+    for (0..call(usize, all, "count", .{})) |i| {
+        const p = call(Obj, all, "objectAtIndex:", .{i});
+        if (call(bool, files, "fileExistsAtPath:", .{p})) songs.add(gpa, std.mem.span(call(Text, p, "UTF8String", .{}))) catch {};
+    }
+}
+/// Songs are looked for where this one is, and where others were.
+fn addSongs(file: []const u8) void {
+    const folder = std.fs.path.dirname(file) orelse return;
+    const many = ui.browser.songs.places.items.len;
+    ui.browser.songs.add(gpa, folder) catch return;
+    if (ui.browser.songs.places.items.len == many) return;
+    const p = stringOf(folder) orelse return;
+    const defaults = call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{});
+    const all = call(Obj, objc_getClass("NSMutableArray"), "array", .{});
+    call(void, all, "addObject:", .{p});
+    if (call(?Obj, defaults, "stringArrayForKey:", .{string(songs_key)})) |old| for (0..@min(most_songs - 1, call(usize, old, "count", .{}))) |i| {
+        const x = call(Obj, old, "objectAtIndex:", .{i});
+        if (!call(bool, x, "isEqualToString:", .{p})) call(void, all, "addObject:", .{x});
+    };
+    call(void, defaults, "setObject:forKey:", .{ all, string(songs_key) });
+}
 fn addFolder(p: Obj) void {
     ui.browser.files.add(gpa, std.mem.span(call(Text, p, "UTF8String", .{}))) catch {};
 }
@@ -742,7 +786,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         pads_at = Midi.now();
         pads = call(Obj, objc_getClass("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", .{ @as(f64, 1.0 / 120.0), view, sel_registerName("hearPad:"), @as(?Obj, null), true });
     }
-    stayAwake(ui.exports.job != null or ui.streams.job != null or ui.birds.job != null);
+    stayAwake(ui.exports.job != null or ui.streams.job != null or ui.birds.job != null or ui.ice.job != null);
     Editor.refresh(session);
     // Its knobs may move without a word to us. If nothing did, nothing is kept.
     if (Editor.any() or Editor.remote(session)) ui.versions.touch();
@@ -786,7 +830,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 /// The song is built anew at the rate of the audio interface.
 fn pace() void {
     if (away()) return;
-    if (ui.exports.job != null or ui.streams.job != null or ui.birds.job != null) {
+    if (ui.exports.job != null or ui.streams.job != null or ui.birds.job != null or ui.ice.job != null) {
         ui.status = "Something is still being worked out from this song. Wait until it is done.";
         return;
     }
@@ -798,10 +842,17 @@ fn pace() void {
 /// Asks for a sound, and puts it there.
 fn hearing(to: Ui.Target) void {
     // What macOS counts as sound, and the raw blocks of the console.
-    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ "public.audio", "brr" }) orelse return;
+    const panel = call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{});
+    // A sampler takes many at once, or a folder of them.
+    const many = to == .sampler and if (session.patch.find(to.sampler)) |m| Session.sampler(m) != null else false;
+    call(void, panel, "setAllowsMultipleSelection:", .{many});
+    call(void, panel, "setCanChooseDirectories:", .{many});
+    const from = choose(panel, &.{ "public.audio", "brr" }) orelse return;
     defer gpa.free(from);
     ui.status = "";
-    ui.receive(session, &.{from}, to) catch |e| complain("The sound was not loaded.", e);
+    var room: [@import("drums").Wolf16.Pack.most][]const u8 = undefined;
+    const all = if (many) chosenIn(panel, &room) else room[0..0];
+    ui.receive(session, if (all.len > 1) all else &.{from}, to) catch |e| complain("The sound was not loaded.", e);
     session.history.mark(session) catch {};
 }
 /// Asks for a file with notes, which go to new tracks.
@@ -834,7 +885,8 @@ fn dragOut(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 fn dropped(_: Obj, _: Obj, info: Obj) callconv(.c) bool {
     const at = place(call(Point, info, "draggingLocation", .{}));
     ui.drag = .none;
-    var room: [@import("../rack/drum.zig").pads][]const u8 = undefined;
+    // As many as a sampler can put across the keys. Whatever has less room takes the first.
+    var room: [@import("drums").Wolf16.Pack.most][]const u8 = undefined;
     const paths = pathsOf(info, &room);
     if (paths.len == 0) return false;
     ui.drop(session, at[0], at[1], paths);

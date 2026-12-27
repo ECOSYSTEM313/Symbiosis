@@ -241,7 +241,7 @@ fn same(x: *const State, s: *const Session) bool {
     for (x.places, s.places.items) |a, b| if (!std.meta.eql(a, b)) return false;
     for (x.links, s.remote.links.items) |*a, *b| if (!a.same(b)) return false;
     for (x.strips, x.clips, s.strips.items) |*a, *row, *b| {
-        if (a.module != b.module or a.number != b.number or a.send != b.send or a.mode != b.mode or a.leader != b.leader or a.stem != b.stem or !std.mem.eql(u8, a.name.text(), b.name.text()) or !a.source.same(&b.source)) return false;
+        if (a.module != b.module or a.number != b.number or a.send != b.send or a.mode != b.mode or a.leader != b.leader or a.under != b.under or a.stem != b.stem or !std.mem.eql(u8, a.name.text(), b.name.text()) or !a.source.same(&b.source)) return false;
         for (row, b.clips) |p, entry| {
             const q = if (entry) |c| (if (c.recording()) null else c) else null;
             if ((p == null) != (q == null)) return false;
@@ -453,6 +453,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     };
     // They are in the grid by now, whatever happens.
     fresh.clearRetainingCapacity();
+    s.chill();
     try s.engine.publish(&s.patch);
 }
 fn find(s: *const Session, id: u32) ?*Session.Slot {

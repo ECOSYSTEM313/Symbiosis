@@ -6,6 +6,7 @@ const chrono = @import("clip");
 const Screen = @import("screen.zig");
 const Session = @import("session.zig");
 const Project = @import("project.zig");
+const Luggage = @import("luggage.zig");
 const Midi = @import("midi.zig");
 const Input = @import("input.zig");
 const Interface = @import("interface.zig");
@@ -31,6 +32,7 @@ pub const Wires = @import("ui/wires.zig");
 pub const Exports = @import("ui/bounce.zig");
 pub const Streams = @import("ui/apart.zig");
 pub const Birds = @import("ui/starling.zig");
+pub const Ice = @import("ui/freeze.zig");
 pub const Past = @import("ui/versions.zig");
 pub const Timeline = @import("ui/timeline.zig");
 pub const Map = @import("ui/map.zig");
@@ -56,6 +58,8 @@ pub const Tools = @import("ui/tools.zig");
 const pins = @import("ui/pins.zig");
 const stick = @import("ui/stick.zig");
 const bars = @import("ui/bars.zig");
+const Packs = @import("ui/pack.zig");
+const Packer = @import("pack.zig");
 const gauge = @import("ui/gauge.zig");
 pub const wheels = @import("ui/wheels.zig");
 pub const Automation = @import("ui/automation.zig");
@@ -172,6 +176,7 @@ pub const Action = union(enum) {
     stick: stick.Point,
     /// A row of bars that a stroke of the mouse sets.
     bars: bars.Place,
+    pack: Packs.Action,
     /// The display of a loudness meter, which begins again.
     gauge: u32,
     pad: Setting,
@@ -303,6 +308,8 @@ pub const Action = union(enum) {
     apart: Streams.Press,
     /// Starling listens to the open sound clip.
     bird_job: Birds.Press,
+    /// The open track is frozen, or not any more.
+    ice: Ice.Press,
     /// Something in the lab, where Proteins are made.
     lab: Lab.Press,
     dj: DJ.Press,
@@ -320,6 +327,7 @@ pub const Drag = union(enum) {
     knob: struct { what: union(enum) { mix: Mix.Slide, tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click, inside: struct { id: u32, index: u32 }, rein: struct { of: Setting, part: Reins.Part } }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false },
     stick: stick.Grip,
     bars: bars.Grip,
+    pack: Packs.Grip,
     carry: struct { what: Carried, x: i32, y: i32, moved: bool = false },
     /// One end is plugged in. The other follows the mouse.
     cable: struct { end: Jack, x: i32, y: i32 },
@@ -363,7 +371,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, words, open_notes, save_xml, save_midi };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, words, open_notes, save_xml, save_midi, freeze, commit };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -465,6 +473,7 @@ keys: struct { on: bool = false, octave: i32 = 4, velocity: u7 = 100, held: [not
 /// The plugin whose own window should open, until the window system asks.
 asked: ?u32 = null,
 wants: ?Wish = null,
+packs: Packs.State = .{},
 /// Without it, files are out of reach.
 io: ?std.Io = null,
 midi: ?*Midi = null,
@@ -474,6 +483,7 @@ interface: ?*Interface = null,
 exports: Exports = .{},
 streams: Streams = .{},
 birds: Birds = .{},
+ice: Ice = .{},
 versions: Versions = .{},
 past: Past = .{},
 timeline: Timeline = .{},
@@ -511,7 +521,8 @@ const note_keys = "awsedftgyhujkolp;";
 const slowest = Session.slowest;
 const fastest = Session.fastest;
 
-const Shelf = union(enum) { none, clip: *Session.Copy, part: *Session.Timeline.Scrap };
+/// Tracks and devices are text, so that any song can take them.
+const Shelf = union(enum) { none, clip: *Session.Copy, part: *Session.Timeline.Scrap, tracks: []u8, device: []u8 };
 /// Before the session goes.
 pub fn deinit(ui: *Ui, s: *Session) void {
     Timeline.cancel(ui, s);
@@ -528,6 +539,7 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     ui.exports.deinit(s.engine.alloc);
     ui.streams.deinit();
     ui.birds.deinit();
+    ui.ice.deinit();
     ui.verse.deinit(s.engine.alloc);
     ui.stage.deinit();
     ui.past.deinit(ui.versions.alloc);
@@ -540,6 +552,7 @@ pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
         .none => {},
         .clip => |old| s.forget(old),
         .part => |old| Session.Timeline.forget(s, old),
+        .tracks, .device => |old| s.engine.alloc.free(old),
     }
     ui.shelf = x;
 }
@@ -584,6 +597,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
         .none => {},
         .clip => |x| x.from.foreign = true,
         .part => |x| x.estrange(),
+        .tracks, .device => {},
     }
 }
 /// Another version of the song is on the screen. What is open stays open.
@@ -716,7 +730,9 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.TooLongForGrid => "This is too long for the scenes of the grid. Drop it on the timeline.",
             error.NotesNeedRoom => "There is a clip in the way. Drop the file on an empty place, or beside the tracks.",
             error.NoCopy => "This cannot be duplicated.",
-            error.NoClipboard => "Only clips and notes can be copied. Duplicate works for tracks and devices, too.",
+            error.NoClipboard => "Only tracks, devices, clips and notes can be copied.",
+            error.NoDeviceCopy => "This is a part of something larger. Copy its track instead.",
+            error.TooManyCurves => "The song has no room for so many more moving knobs.",
             error.LastTrack => "The last track stays.",
             error.TooManyLinks => "The MIDI map is full.",
             error.NoSource => "Choose what this track records: FROM, in its device view.",
@@ -752,13 +768,25 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.TooLongForNotes => "A clip with notes has room for 64 bars. Shorten this one first.",
             error.NotesGone => "These notes are not here any more.",
             error.NotesChanged => "Somebody has changed these notes, so they stay as they are.",
+            error.NoFreeze => "Only a track with clips can be frozen.",
+            error.Frozen => "This track is frozen already.",
+            error.FreezeDeck => "A deck is sound already.",
+            error.FreezeLeader => "Other tracks go through this one. Freeze those, one by one.",
+            error.FreezeOutside => "This track plays an instrument outside of the computer. Record that on an audio track instead.",
+            error.FreezeShared => "A cable takes the notes or the sound of this track to another one as well. Without that cable it can be frozen.",
+            error.FreezeTooLong => "This track is too long to be frozen. There is room for twelve minutes, and for clips of 480 bars.",
+            error.FreezeLanes => "The fader of this track moves too often to be frozen with it.",
+            error.FreezeChanged => "This track has changed meanwhile, so it stays as it is. Freeze it once more.",
+            error.NothingToFreeze => "There is nothing to hear on this track.",
+            error.NotFrozen => "This track is not frozen.",
+            error.StillFreezing => "Another track is still being frozen.",
             error.NeedsTracks => "There is no room for so many new tracks.",
             error.OldSystem => "WATERSHED needs macOS 15 or later.",
             error.NoNetwork => "The network that WATERSHED needs is not in its folder.",
             error.OtherNetwork => "WATERSHED does not understand the network in this folder.",
             error.NetworkFailed => "The network has failed, so the clip stays as it is.",
             error.BrokenResult => "The network did not understand this sound, so the clip stays as it is.",
-            error.EarlierVersion => "This is an earlier version of the song. RESTORE makes it the song again, and a clip can be copied out of it.",
+            error.EarlierVersion => "This is an earlier version of the song. RESTORE makes it the song again, and tracks, devices and clips can be copied out of it.",
             error.ClipGone => "The clip that this was about is not here any more.",
             error.ClipChanged => "This clip plays something else by now. Try it once more.",
             error.NoTrackThere => "There are not enough tracks below this one.",
@@ -804,6 +832,7 @@ pub fn mark(ui: *Ui, s: *Session) void {
     if (ui.focus == .lyrics and !Verse.inSight(ui) or ui.focus == .chords and !(ui.low and ui.tab == .chords) or ui.focus == .score and !(ui.low and ui.tab == .clip and ui.score.on and s.slot() != null)) ui.focus = if (s.time.front) .timeline else .clip;
     if (ui.view == .lab) Lab.sync(ui, s);
     // What is open shows, whoever has opened it.
+    if (Groups.awake(s, s.open.strip) != s.open.strip) s.pick(Groups.awake(s, s.open.strip));
     if (Groups.hidden(s, s.open.strip)) Groups.fold(s, Groups.over(s, s.open.strip).?, false);
     s.remote.prune(s);
     s.prune();
@@ -813,8 +842,9 @@ pub fn mark(ui: *Ui, s: *Session) void {
     if (!s.hands.writing() and !s.trail.on()) s.history.mark(s) catch |e| ui.say(e);
 }
 /// Opens a track, or the master.
-pub fn select(ui: *Ui, s: *Session, i: usize) void {
-    ui.master = i == s.strips.items.len;
+pub fn select(ui: *Ui, s: *Session, which: usize) void {
+    ui.master = which == s.strips.items.len;
+    const i = if (ui.master) which else Groups.awake(s, which);
     ui.device_x = 0;
     ui.reach = .{};
     if (!ui.master) {
@@ -1101,6 +1131,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .gauge => |id| gauge.again(s, id),
         .stick => |p| stick.down(ui, s, p, h.at, x, y, twice),
         .bars => |p| bars.down(ui, s, p, x, y, twice),
+        .pack => |a| ui.say(Packs.down(ui, s, a, h.at, x, y)),
         .pad => |p| if (s.patch.find(p.id)) |m| {
             m.chosen = @intCast(p.index);
             _ = m.poked.fetchOr(@as(u32, 1) << @intCast(p.index), .monotonic);
@@ -1311,6 +1342,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .apart => |what| Streams.press(ui, s, what),
         .bird_job => |what| Birds.press(ui, s, what),
+        .ice => |what| Ice.press(ui, s, what),
         .dj => |p| DJ.press(ui, s, p, h.at, x, y, twice),
         .lab => |what| Lab.press(ui, s, what, x, y, twice),
     }
@@ -1512,6 +1544,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .maker => Maker.move(ui, s, x, y),
         .stick => stick.move(ui, s, x, y),
         .bars => bars.move(ui, s, x, y),
+        .pack => Packs.move(ui, x, y),
         .piano => notes.press(ui, s, y),
         .pin => pins.move(ui, s, x),
         .slip => |d| clip.slip(s, d.from - @as(i64, @intFromFloat(@as(f64, @floatFromInt(x - d.x)) * clip.framesPer(ui, s) * @as(f64, if (s.sound() != null and s.sound().?.reverse) -1 else 1)))),
@@ -1550,16 +1583,17 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
             };
         },
         .carry => |c| if (c.moved) {
-            if (ui.view == .dj and ui.areas().main.has(x, y) and c.what == .pick and c.what.pick == .file) {
+            if (ui.view == .dj and ui.areas().main.has(x, y) and c.what == .pick and c.what.pick == .file and c.what.pick.file.track == null) {
                 DJ.import(ui, s, x, y, &.{c.what.pick.file.path});
             } else if (ui.aim(s, c.what, x, y)) |goal| ui.say(ui.deliver(s, c.what, goal.to));
-        } else if (c.what == .pick and c.what.pick == .file) ui.listen(s, c.what.pick.file.path),
+        } else if (c.what == .pick and c.what.pick == .file and c.what.pick.file.track == null) ui.listen(s, c.what.pick.file.path),
         .notes => |g| notes.drop(ui, s, g.how),
         .score => |g| Score.drop(ui, s, g.how),
         .chords => |g| Chords.drop(ui, s, &g),
         .curve => |g| editor.drop(ui, s, &g),
         .takes => |g| takes.drop(s, &g),
         .timeline => |g| Timeline.drop(ui, s, &g),
+        .pack => |g| ui.say(Packs.leave(ui, s, g)),
         .dj => |g| DJ.drop(ui, s, g, x, y),
         .lab => |g| Lab.drop(ui, s, &g, x, y),
         .piano => notes.letGo(ui, s),
@@ -1674,13 +1708,13 @@ pub fn unroll(ui: *Ui, s: *Session, on: bool) void {
     if (ui.view == .grid and !ui.expandedClip()) grid.reveal(ui, s);
 }
 
-pub const Cargo = enum { file, paper, synth, instrument, device, effect, part, clip, track };
+pub const Cargo = enum { guest, file, paper, synth, instrument, device, effect, part, clip, track };
 fn cargoOf(s: *const Session, what: Carried) Cargo {
     const item: Session.Item = switch (what) {
         .cell, .block => return .clip,
         .track => return .track,
         .pick => |p| switch (p) {
-            .file => |f| return if (papers.isPaper(f.path)) .paper else .file,
+            .file => |f| return if (f.track != null) .guest else if (papers.isPaper(f.path)) .paper else .file,
             .item => |i| i,
             .protein => |x| Lab.itemOf(x.sort, false),
         },
@@ -1703,6 +1737,12 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
     const h = ui.over(x, y) orelse return null;
     const a = ui.areas();
     if (cargo == .paper) return ui.aimNotes(s, h.*, x, y);
+    // The track of another song comes behind all others.
+    if (cargo == .guest) return if (a.main.has(x, y)) switch (ui.view) {
+        .grid => .{ .to = .fresh, .at = grid.free(ui, s) },
+        .timeline => .{ .to = .fresh, .at = Timeline.free(ui, s) },
+        .rack, .lab, .dj => null,
+    } else null;
     if (cargo == .file or cargo == .synth) if (h.action == .pad) return .{ .to = .{ .pad = h.action.pad }, .at = h.at };
     if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null or Session.convolver(m) != null or Session.takesSound(m)) {
         return .{ .to = if (m.parent != 0) .{ .pad = .{ .id = m.parent, .index = m.pad } } else .{ .sampler = id }, .at = h.at };
@@ -1806,7 +1846,7 @@ pub fn onto(ui: *Ui, s: *const Session, cargo: Cargo, i: usize) Goal {
         .effect => true,
         .paper => plays(s, i),
         .file => i < s.strips.items.len and s.strips.items[i].sort().plays(),
-        .part, .clip, .track => false,
+        .part, .clip, .track, .guest => false,
         else => plays(s, i),
     };
     const at = if (ui.view == .grid) grid.column(ui, s, i) else blk: {
@@ -1823,6 +1863,7 @@ fn moduleOf(action: Action) ?u32 {
         .choice => |c| c.setting.id,
         .stick => |k| k.id,
         .bars => |k| k.id,
+        .pack => |k| k.id,
         .jack => |j| j.id,
         else => null,
     };
@@ -1830,7 +1871,7 @@ fn moduleOf(action: Action) ?u32 {
 fn deliver(ui: *Ui, s: *Session, what: Carried, to: Target) !void {
     switch (what) {
         .pick => |p| switch (p) {
-            .file => |f| try ui.receive(s, &.{f.path}, to),
+            .file => |f| if (f.track) |n| try ui.bring(s, f.path, n) else try ui.receive(s, &.{f.path}, to),
             .item => |item| try ui.give(s, item, to),
             .protein => |x| {
                 const last = Lab.newest(s);
@@ -1925,7 +1966,7 @@ fn give(ui: *Ui, s: *Session, item: Session.Item, to: Target) !void {
 pub fn put(ui: *Ui, s: *Session, p: Browser.Pick) !void {
     const i = devices.strip(ui, s);
     switch (p) {
-        .file => |f| try ui.receive(s, &.{f.path}, if (i < s.strips.items.len and s.strips.items[i].sort().plays()) .{ .chain = .{ .strip = i } } else .fresh),
+        .file => |f| if (f.track) |n| try ui.bring(s, f.path, n) else try ui.receive(s, &.{f.path}, if (i < s.strips.items.len and s.strips.items[i].sort().plays()) .{ .chain = .{ .strip = i } } else .fresh),
         .protein => |x| {
             const last = Lab.newest(s);
             try ui.settleShape(s, Lab.itemOf(x.sort, false), x.sort);
@@ -1969,8 +2010,21 @@ fn spare(ui: *Ui, s: *const Session) u8 {
 pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !void {
     const io = ui.io orelse return;
     if (papers.isPaper(paths[0])) return papers.open(ui, s, paths, to);
+    // A folder stands for the sounds in it.
+    if (std.fs.path.extension(paths[0]).len == 0 or !Sound.isSound(paths[0])) {
+        var arena = std.heap.ArenaAllocator.init(s.engine.alloc);
+        defer arena.deinit();
+        const all = try soundsIn(io, arena.allocator(), paths[0]);
+        if (all.len > 0) return ui.receive(s, all, to);
+    }
     switch (to) {
-        .sampler => |id| try ui.loadSample(s, id, paths[0]),
+        .sampler => |id| if (paths.len > 1 and Session.sampler(s.patch.find(id) orelse return) != null) {
+            const pack = try Packer.make(io, s.engine.alloc, paths);
+            errdefer pack.destroy();
+            const m = try s.renew(id);
+            Session.setPack(m, pack);
+            ui.packs = .{ .id = m.id };
+        } else try ui.loadSample(s, id, paths[0]),
         .layer => |w| {
             const i = Zones.stripOf(s, w.id) orelse return error.Gone;
             const x = try Sound.read(io, s.engine.alloc, paths[0]);
@@ -2019,6 +2073,15 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
                     try ui.receive(s, paths, .{ .cell = .{ .strip = c.strip, .scene = scene } });
                 },
                 .midi => {
+                    if (paths.len > 1) {
+                        const pack = try Packer.make(io, s.engine.alloc, paths);
+                        errdefer pack.destroy();
+                        const m = try s.load(c.strip, .{ .kind = .wolf16 }, null);
+                        Session.setPack(m, pack);
+                        ui.packs = .{ .id = m.id };
+                        if (c.strip != devices.strip(ui, s)) ui.select(s, c.strip);
+                        return ui.show(s, m.id);
+                    }
                     const x = try Sound.read(io, s.engine.alloc, paths[0]);
                     errdefer x.own.destroy();
                     const m = try s.load(c.strip, .{ .kind = .wolf16 }, null);
@@ -2045,8 +2108,27 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
         .gap => {},
     }
 }
+/// The sounds that lie in a folder, by their names.
+fn soundsIn(io: std.Io, a: std.mem.Allocator, folder: []const u8) ![]const []const u8 {
+    var dir = std.Io.Dir.cwd().openDir(io, folder, .{ .iterate = true }) catch return &.{};
+    defer dir.close(io);
+    var all: std.ArrayList([]const u8) = .empty;
+    var each = dir.iterate();
+    while (each.next(io) catch null) |x| {
+        if (x.kind == .directory or x.name[0] == '.' or !Sound.isSound(x.name) or all.items.len == 1000) continue;
+        try all.append(a, try std.fs.path.join(a, &.{ folder, x.name }));
+    }
+    std.mem.sort([]const u8, all.items, {}, struct {
+        fn less(_: void, p: []const u8, q: []const u8) bool {
+            return std.ascii.orderIgnoreCase(p, q) == .lt;
+        }
+    }.less);
+    return all.items;
+}
 fn settle(ui: *Ui, m: *Module, x: Sound.Loaded) void {
     Session.setSample(m, x.own);
+    // A file that knows where it goes round does so, but for a pad, which is only hit.
+    if (x.own.loop != null and m.parent == 0) std.debug.assert(m.setNamed("LOOP", 1) and m.setNamed("L FROM", 0) and m.setNamed("L TO", 1000));
     if (x.cut) ui.status = "This file is too long. Its beginning was loaded.";
 }
 /// Loads a sound file into a sampler. It becomes a new one, so that the old one
@@ -2095,7 +2177,7 @@ fn loadWave(ui: *Ui, s: *Session, id: u32, path: []const u8) !void {
     } else {
         const own = try synth.Clip.init(alloc, called, rate, mono);
         errdefer own.destroy();
-        Session.setClip(try s.renew(id), own);
+        try Session.setClip(try s.renew(id), own);
     }
     if (@as(f64, @floatFromInt(sound.frames.len)) > @as(f64, @floatFromInt(rate)) * most) ui.status = "This file is too long. Its first twenty seconds were loaded.";
 }
@@ -2155,6 +2237,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     if (Exports.tick(ui, s)) changed = true;
     if (Streams.tick(ui, s)) changed = true;
     if (Birds.tick(ui, s)) changed = true;
+    if (Ice.tick(ui, s)) changed = true;
     if (Past.tick(ui, s)) changed = true;
     if (Timeline.pulse(ui, s)) changed = true;
     if (Lab.tick(ui, s)) changed = true;
@@ -2239,7 +2322,7 @@ fn removeTracks(ui: *Ui, s: *Session, which: Session.Bits) !void {
         all |= Session.bit(Groups.end(s, i)) - Session.bit(i);
     };
     for (s.strips.items, 0..) |*x, i| {
-        if (all & Session.bit(i) == 0 and x.sort().plays()) break;
+        if (all & Session.bit(i) == 0 and x.sort().plays() and x.under == 0) break;
     } else return error.LastTrack;
     var i = n;
     while (i > 0) {
@@ -2698,9 +2781,11 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
                 ui.shelve(s, .{ .clip = s.copyOf(c, s.open.strip) catch |e| return ui.say(e) });
                 if (what == .cut) s.removeClip();
             },
-            .track, .device, .bounce, .versions, .timeline, .lab, .chords, .lyrics => ui.say(error.NoClipboard),
+            .track => ui.say(ui.packTracks(s, what == .cut)),
+            .device => |id| ui.say(ui.packDevice(s, id, what == .cut)),
+            .bounce, .versions, .timeline, .lab, .chords, .lyrics => ui.say(error.NoClipboard),
         },
-        .paste => if (ui.focus == .tracker and ui.tracker.shelf != null) Tracker.paste(ui, s) else if (ui.shelf != .none) {
+        .paste => if (ui.shelf == .tracks) ui.say(ui.unpackTracks(s, ui.shelf.tracks, &.{}, null)) else if (ui.shelf == .device) ui.say(ui.unpackDevice(s, ui.shelf.device)) else if (ui.focus == .tracker and ui.tracker.shelf != null) Tracker.paste(ui, s) else if (ui.shelf != .none) {
             if (s.time.front) {
                 ui.focus = .timeline;
                 _ = Timeline.command(ui, s, .paste);
@@ -2708,7 +2793,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             }
             // Of a part of the timeline, the grid takes the first clip.
             ui.say(switch (ui.shelf) {
-                .none => unreachable,
+                .none, .tracks, .device => unreachable,
                 .clip => |c| s.paste(s.open, c),
                 .part => |x| ui.lift(s, x),
             });
@@ -2855,6 +2940,8 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .flatten => ui.say(Session.Takes.do(s, .flatten)),
         .apart => Streams.press(ui, s, .all),
         .apart_voice => Streams.press(ui, s, .voice),
+        .freeze => Ice.press(ui, s, .freeze),
+        .commit => Ice.press(ui, s, .commit),
         .network => ui.wants = .network,
         .score => {
             ui.low = true;
@@ -2906,6 +2993,49 @@ fn lift(_: *Ui, s: *Session, x: *const Session.Timeline.Scrap) !void {
     try s.putClip(s.open, c);
 }
 /// The same effect or MIDI device once more, right behind it.
+/// Takes the chosen tracks along, also into another song.
+fn packTracks(ui: *Ui, s: *Session, cut: bool) !void {
+    const all = ui.picked(s);
+    if (all == 0 or !ui.master and s.strip().sort() == .back) return error.NoCopy;
+    ui.shelve(s, .{ .tracks = try Luggage.write(s.engine.alloc, s, all) });
+    ui.auto.shelf_count = 0;
+    var room: [Label.room + 8]u8 = undefined;
+    const n = @popCount(all);
+    ui.status = if (n == 1) style.print(&ui.words, "{s} is copied, with its devices and clips. Paste works in any song.", .{style.fit(s.called(@ctz(all), &room), 40)}) else style.print(&ui.words, "{d} tracks are copied, with their devices and clips. Paste works in any song.", .{n});
+    if (cut) try ui.removeTracks(s, all);
+}
+fn packDevice(ui: *Ui, s: *Session, id: u32, cut: bool) !void {
+    ui.shelve(s, .{ .device = try Luggage.writeDevice(s.engine.alloc, s, id) });
+    ui.auto.shelf_count = 0;
+    ui.status = style.print(&ui.words, "{s} is copied as it is. Paste puts it on the open track, in any song.", .{style.fit(s.patch.find(id).?.title(), 40)});
+    if (cut) {
+        try s.removeModule(id);
+        ui.focus = .track;
+    }
+}
+/// Puts tracks of another song, or of this one, behind all others.
+fn unpackTracks(ui: *Ui, s: *Session, text: []const u8, dirs: []const []const u8, which: ?usize) !void {
+    const x = try Luggage.take(s.engine.alloc, s, text, dirs, which);
+    ui.select(s, x.first);
+    ui.focus = .track;
+    ui.reach = if (x.many > 1) .{ .from = s.strip().module.id, .to = s.strips.items[x.first + x.many - 1].module.id } else .{};
+    var room: [Label.room + 8]u8 = undefined;
+    const it = style.fit(s.called(x.first, &room), 32);
+    ui.status = if (x.silent > 0) style.print(&ui.words, "{d} clip{s} of {s} cannot find {s} sound.", .{ x.silent, if (x.silent == 1) "" else "s", it, if (x.silent == 1) "its" else "their" }) else if (x.sends > 0) style.print(&ui.words, "{s} is here. {d} of its sends had a return that this song does not have.", .{ it, x.sends }) else if (x.many > 1) style.print(&ui.words, "{s} and {d} more are here, with their devices and clips.", .{ it, x.many - 1 }) else style.print(&ui.words, "{s} is here, with its devices and clips.", .{it});
+}
+/// The same out of a file, by the place of the track in there.
+fn bring(ui: *Ui, s: *Session, path: []const u8, which: usize) !void {
+    const alloc = s.engine.alloc;
+    const text = try Project.readText(ui.io orelse return error.NoFolder, alloc, path);
+    defer alloc.free(text);
+    var room: [2][]const u8 = undefined;
+    try ui.unpackTracks(s, text, Project.around(path, &room), which);
+}
+/// Behind the chosen device, or else where such a thing goes.
+fn unpackDevice(ui: *Ui, s: *Session, text: []const u8) !void {
+    const m = try Luggage.takeDevice(s.engine.alloc, s, text, devices.strip(ui, s), if (ui.focus == .device) ui.focus.device else null);
+    ui.show(s, m.id);
+}
 fn copyDevice(ui: *Ui, s: *Session, id: u32) !void {
     const m = s.patch.find(id) orelse return;
     const i = s.chainOf(id) orelse return error.NoCopy;
@@ -3136,6 +3266,10 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         g.text(.small, right, f.y + 3, if (ui.exports.job.?.live()) style.red else style.audio, x);
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .tab = .bounce });
     }
+    if (Ice.brief(ui, &little)) |x| {
+        right -= 16 + Screen.measure(.small, x, 0);
+        g.text(.small, right, f.y + 3, style.cv, x);
+    }
     if (Streams.brief(ui, &little)) |x| {
         const w = Screen.measure(.small, x, 0);
         right -= w + 18;
@@ -3192,6 +3326,7 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
 
 test {
     _ = @import("ui/tests.zig");
+    _ = Packs;
     _ = @import("ui/tracker_tests.zig");
     _ = @import("ui/score_tests.zig");
     _ = @import("ui/verse_tests.zig");
@@ -3208,6 +3343,8 @@ test {
     _ = @import("ui/files.zig");
     _ = @import("ui/bounce_tests.zig");
     _ = @import("ui/apart_tests.zig");
+    _ = @import("ui/freeze_tests.zig");
+    _ = @import("ui/luggage_tests.zig");
     _ = @import("ui/starling_tests.zig");
     _ = @import("ui/groups_tests.zig");
     _ = @import("ui/canyon_tests.zig");

@@ -626,6 +626,42 @@ fn leads(p: *const Patch, from: u32, to: u32, loose: *const Bits) bool {
 }
 /// Main thread. The result is independent of later edits to the patch.
 pub fn compile(p: *const Patch) !*Plan {
+    for (p.modules.items) |m| if (m.cold) break else continue else return build(p);
+    var arena = std.heap.ArenaAllocator.init(p.alloc);
+    defer arena.deinit();
+    return build(&try p.awake(arena.allocator()));
+}
+/// The same patch without what is frozen: the cold channels, and whatever leads to them
+/// and to nothing else. It only lives as long as the lists that it is made of.
+fn awake(p: *const Patch, a: std.mem.Allocator) !Patch {
+    const items = p.modules.items;
+    var cold = std.StaticBitSet(max_modules).empty;
+    for (items, 0..) |m, i| cold.setValue(i, m.cold);
+    var rests = cold;
+    for ([_]bool{ true, false }) |first| {
+        // First all that leads there, and then nothing of that which leads elsewhere too.
+        var grows = true;
+        while (grows) {
+            grows = false;
+            for (p.cables.items) |c| {
+                const from = p.indexOf(c.from).?;
+                const to = p.indexOf(c.to).?;
+                if (cold.isSet(from) or rests.isSet(from) == first or rests.isSet(to) != first) continue;
+                rests.setValue(from, first);
+                grows = true;
+            }
+        }
+    }
+    var q = Patch{ .alloc = p.alloc, .rate = p.rate, .last_id = p.last_id, .offline = p.offline };
+    for (items, 0..) |m, i| {
+        const home = if (m.parent != 0) p.indexOf(m.parent) orelse i else i;
+        if (!rests.isSet(home)) try q.modules.append(a, m);
+    }
+    for (p.cables.items) |c| if (q.indexOf(c.from) != null and q.indexOf(c.to) != null) try q.cables.append(a, c);
+    for (p.reins.items) |r| if (q.indexOf(r.from) != null and q.indexOf(r.to) != null) try q.reins.append(a, r);
+    return q;
+}
+fn build(p: *const Patch) !*Plan {
     const items = p.modules.items;
     var loose = try Bits.initEmpty(p.alloc, p.cables.items.len);
     defer loose.deinit(p.alloc);

@@ -51,6 +51,9 @@ const Note = struct {
     key: i16 = 60,
     id: i32 = -1,
     velocity: f32 = 1,
+    /// How hard it is held, and how far it alone is bent, in half steps.
+    pressure: f32 = 0,
+    bend: f32 = 0,
     fn matches(n: Note, ch: i16, k: i16, id: i32) bool {
         return n.channel >= 0 and (ch == -1 or ch == n.channel) and (k == -1 or k == n.key) and (id == -1 or id == n.id);
     }
@@ -202,6 +205,10 @@ trigWait: usize = 0,
 interval: usize = 0,
 repeat: bool = false,
 manual: bool = false,
+/// How much a key that is held harder gets louder and denser, and how hard each channel
+/// is held as a whole.
+touch: f32 = 0,
+weights: [16]f32 = @splat(0),
 armed: bool = false,
 // A pad played live just ahead of its recorded step. Holds step + 1 so the step does not sound twice.
 skip: [16]u8 = @splat(0),
@@ -306,7 +313,7 @@ fn grain(e: *Engine, r: *Random, key: ?Note, offset: f32, amp: f32, wait: usize,
     const k = key orelse e.pickKey(r);
     const midi = k.channel >= 0;
     var semis = fl(e.p[@backingInt(Id.transpose)]) + offset + e.mod[4] * 12;
-    const bend = if (midi) e.bend else 0;
+    const bend = if (midi) e.bend + k.bend else 0;
     if (midi or (!e.on(.mode) and (key != null or e.mask() != 0))) {
         semis += fl(k.key) - 60;
         if (r.next() < e.pct(.scatter)) {
@@ -325,7 +332,7 @@ fn grain(e: *Engine, r: *Random, key: ?Note, offset: f32, amp: f32, wait: usize,
     const span = fl(len) * inc;
     const start = clamp(position * fl(data.len), 0, @max(0, fl(data.len) - span - 1));
     const rev = if (e.lock.mask & 8 != 0) e.lock.reverse != 0 else r.next() < e.pct(.reverse);
-    const gain = amp * k.velocity * 0.68 / @sqrt(@max(1, density(e.pct(.density)) * grainSize(e.pct(.size)) * 0.7));
+    const gain = amp * k.velocity * (1 + k.pressure * e.touch) * 0.68 / @sqrt(@max(1, density(e.pct(.density)) * grainSize(e.pct(.size)) * 0.7));
     const a = @max(0.02, e.amt(.fade_in, 8));
     const b = @max(0.02, e.amt(.fade_out, 8));
     const norm = @max(1, a + b) / fl(len);
@@ -336,7 +343,7 @@ pub fn note(e: *Engine, channel: i16, k: usize, velocity: f32, id: i32) void {
     if (k >= 128 or !std.math.isFinite(velocity)) return;
     if (velocity <= 0) return e.release(channel, @intCast(k), id, false);
     if (channel < 0 or channel >= 16) return;
-    const n = Note{ .key = @intCast(k), .channel = channel, .id = id, .velocity = unit(velocity) };
+    const n = Note{ .key = @intCast(k), .channel = channel, .id = id, .velocity = unit(velocity), .pressure = e.weights[@intCast(channel)] };
     if (channel == 9 and k >= 36 and k < 52) {
         e.pad_note = n;
         e.pad(k - 36, n.velocity, 0, &e.rng);
@@ -348,6 +355,25 @@ pub fn note(e: *Engine, channel: i16, k: usize, velocity: f32, id: i32) void {
     e.held += 1;
     e.grain(&e.rng, n, 0, 1, 0, 1);
     e.next = 0.6 * e.rate / density(e.pct(.density));
+}
+/// How hard one key is held, or without one every key of the channel, also those to come.
+pub fn press(e: *Engine, channel: i16, key: i16, id: i32, value: f32) void {
+    if (channel < 0 or channel >= 16 or !std.math.isFinite(value)) return;
+    if (key == -1 and id == -1) e.weights[@intCast(channel)] = unit(value);
+    for (e.notes[0..e.held]) |*n| if (n.matches(channel, key, id)) {
+        n.pressure = unit(value);
+    };
+}
+/// Bends one note alone. New grains begin there.
+pub fn lean(e: *Engine, channel: i16, id: i32, semitones: f32) void {
+    for (e.notes[0..e.held]) |*n| if (id != -1 and n.matches(channel, -1, id)) {
+        n.bend = semitones;
+    };
+}
+fn leaned(e: *const Engine) f32 {
+    var most: f32 = 0;
+    for (e.notes[0..e.held]) |n| most = @max(most, n.pressure);
+    return most * e.touch;
 }
 pub fn release(e: *Engine, ch: i16, k: i16, id: i32, choke: bool) void {
     var i: usize = 0;
@@ -647,7 +673,7 @@ pub fn tick(e: *Engine) Pair {
         if (!(e.on(.loop) and e.seq and e.run)) {
             if (e.next <= 0) {
                 e.grain(&e.rng, null, 0, 1, 0, 1);
-                e.next += (0.6 + e.rng.next() * 0.8) * e.rate / density(e.amt(.density, 3));
+                e.next += (0.6 + e.rng.next() * 0.8) * e.rate / density(unit(e.amt(.density, 3) + 0.3 * e.leaned()));
             }
             e.next -= 1;
         }

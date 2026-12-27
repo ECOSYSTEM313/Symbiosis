@@ -309,6 +309,7 @@ test {
     _ = Midi;
     _ = Input;
     _ = @import("app/sound.zig");
+    _ = @import("app/pack.zig");
     _ = Writer;
     _ = Bounce.Options;
     _ = @import("app/bounce_tests.zig");
@@ -324,6 +325,8 @@ test {
     _ = @import("app/recorder_tests.zig");
     _ = @import("app/takes_tests.zig");
     _ = @import("app/apart_tests.zig");
+    _ = @import("app/freeze_tests.zig");
+    _ = @import("app/luggage_tests.zig");
     _ = @import("app/ears_tests.zig");
     _ = @import("app/scribe_tests.zig");
     _ = @import("app/hands_tests.zig");
@@ -339,6 +342,7 @@ test {
     _ = @import("rack/sync.zig");
     _ = @import("rack/sync_tests.zig");
     _ = @import("rack/tests.zig");
+    _ = @import("rack/touch_tests.zig");
     _ = @import("rack/plugin_tests.zig");
     _ = @import("rack/plugin/tests.zig");
     _ = @import("rack/inlet.zig");

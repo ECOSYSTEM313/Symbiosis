@@ -4,6 +4,7 @@ const drums = @import("drums");
 const midi = @import("midi");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
+const Track = @import("track.zig");
 const Pair = sig.Pair;
 const both = sig.both;
 const Drum = @This();
@@ -29,6 +30,11 @@ mix: Pad = .{},
 values: [longest]i32 = undefined,
 /// Something still sounds.
 awake: bool = false,
+/// How hard all keys are held together, for a sampler, and which keys the notes of an
+/// MPE keyboard have.
+weight: f32 = 0,
+members: [8]struct { id: u21 = 0, code: u16 = 0 } = @splat(.{}),
+oldest: u3 = 0,
 /// Frames since it was last loud enough to hear. A few of the synths keep up a
 /// faint hiss and never report that they are done.
 faint: f32 = 0,
@@ -109,6 +115,30 @@ fn press(d: *Drum, m: *const Module, velocity: f32, key: i32, hand: Hand, cue: d
     d.wake();
     const fixed, const count, const only = d.values[m.params.len - 3 ..][0..3].*;
     d.synth.wolf16.pressAs(hand.code, if (fixed != 0 or only > 0) 0 else @floatFromInt(hand.shift), velocity, @intCast(count), cue);
+    d.synth.wolf16.hold(hand.code, d.weight);
+}
+/// What a sampler does with a wheel or a finger that presses. The other synths are drums.
+fn turn(d: *Drum, t: *const sig.Turn) void {
+    const w = if (d.synth == .wolf16) d.synth.wolf16 else return;
+    if (t.member.id != 0) {
+        const code = for (d.members) |x| {
+            if (x.id == t.member.id) break x.code;
+        } else return;
+        switch (t.number) {
+            midi.bend => w.lean(code, t.value * @as(f32, @floatFromInt(t.member.range))),
+            midi.pressure => w.hold(code, t.value),
+            else => {},
+        }
+        return;
+    }
+    switch (t.number) {
+        midi.bend => d.bend(t.value),
+        midi.pressure => if (t.pitch) |key| w.hold(@as(u16, t.lane) << 7 | key, t.value) else {
+            d.weight = t.value;
+            w.hold(null, t.value);
+        },
+        else => {},
+    }
 }
 fn lift(d: *Drum, hand: Hand) void {
     if (d.synth == .wolf16) d.synth.wolf16.lift(hand.code) else d.synth.release();
@@ -151,14 +181,21 @@ pub fn process(d: *Drum, m: *Module, in: *const Inputs, from: usize, to: usize) 
         if (in.rewired) {
             d.synth.release();
             d.bend(0);
+            d.weight = 0;
         }
-        if (m.poked.swap(0, .monotonic) != 0) d.press(m, click, if (key > 0) key else first_key, .mouse, .{});
+        if (m.poked.swap(0, .monotonic) != 0) d.press(m, click, if (key > 0) key else first_key, .mouse, .{ .once = true });
     }
     for (from..to) |i| {
-        for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == i and t.number == midi.bend) d.bend(t.value);
+        for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == i) d.turn(t);
         for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
             if (n.frame != i or key > 0 and n.pitch != key) continue;
-            if (n.on) d.press(m, strength(n), n.pitch, .of(n), cueOf(n)) else d.lift(.of(n));
+            if (n.on) {
+                if (n.member.id != 0) {
+                    d.members[d.oldest] = .{ .id = n.member.id, .code = Hand.of(n).code };
+                    d.oldest +%= 1;
+                }
+                d.press(m, strength(n), n.pitch, .of(n), cueOf(n));
+            } else d.lift(.of(n));
         };
         switch (m.gate(in, 1, 0, i)) {
             .rise => d.press(m, if (in.count[2] == 0) 1 else std.math.clamp(in.get(2, 0, i)[0], 0, 1), if (key > 0) key else first_key, .gate, .{}),
@@ -294,7 +331,7 @@ pub const Kit = struct {
         // Mouse strikes precede notes on the first frame, in pad order.
         if (r.clicks & padBit(i) != 0) {
             p.fade = 1;
-            d.hit(c, click, @intCast(first_key + i), .{});
+            d.hit(c, click, @intCast(first_key + i), .{ .once = true });
         }
         if (r.clicks != 0) p.choked = std.math.log2_int(u16, r.clicks) != i;
         var at = from;
@@ -338,6 +375,11 @@ pub const Kit = struct {
             if (c.level.load(.monotonic) != 0) metering |= padBit(i);
         }
         const cables = in.notes[0..in.note_count];
+        for (cables) |list| for (list.moves()) |*t| if (t.frame >= from and t.frame < to and t.number == midi.pressure and t.lane == Track.drum_lane and t.member.id == 0) {
+            for (in.pads, 0..) |child, i| if (child) |c| if (t.pitch == null or padOf(t.pitch.?) == i) {
+                if (c.state.drum.synth == .wolf16) c.state.drum.synth.wolf16.hold(null, t.value);
+            };
+        };
         const incoming = for (cables) |list| {
             if (list.count > 0) break true;
         } else false;

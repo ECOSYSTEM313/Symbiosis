@@ -170,13 +170,14 @@ const arcade_params = blk: {
     break :blk a;
 };
 const grain_params = blk: {
-    const shown = [_]grain.controls.Id{ .source, .position, .spray, .size, .density, .scan, .reverse, .width, .transpose, .cutoff, .drive, .reverb, .level, .drums };
-    var a: [grain.controls.specs.len]Param = undefined;
-    for (&a, grain.controls.specs) |*p, s| p.* = .{ .name = s.name, .min = s.min, .max = s.max, .initial = s.initial, .labels = s.labels, .hidden = true };
-    for (shown, [_][]const u8{ "SOURCE", "POSITION", "SPRAY", "SIZE", "DENSITY", "SCAN", "REVERSE", "WIDTH", "TUNE", "LOWPASS", "DRIVE", "REVERB", "CLOUD", "DRUMS" }) |id, name| {
+    const shown = [_]grain.controls.Id{ .source, .position, .spray, .size, .density, .scan, .reverse, .width, .transpose, .cutoff, .drive, .reverb, .level, .drums, .sample_root };
+    var a: [grain.controls.specs.len + 1]Param = undefined;
+    for (a[0..grain.controls.specs.len], grain.controls.specs) |*p, s| p.* = .{ .name = s.name, .min = s.min, .max = s.max, .initial = s.initial, .labels = s.labels, .hidden = true };
+    for (shown, [_][]const u8{ "SOURCE", "POSITION", "SPRAY", "SIZE", "DENSITY", "SCAN", "REVERSE", "WIDTH", "TUNE", "LOWPASS", "DRIVE", "REVERB", "CLOUD", "DRUMS", "ROOT" }) |id, name| {
         a[@backingInt(id)].name = name;
         a[@backingInt(id)].hidden = false;
     }
+    a[grain.controls.specs.len] = knob("TOUCH", 25);
     break :blk a;
 };
 /// What they are called, and what their numbers mean, is in the text of the Protein.
@@ -664,6 +665,26 @@ const Delay = struct { line: []Pair, head: usize = 0, time: Glide = .{} };
 const Grain = struct {
     engine: grain.Engine = .{},
     snapshot: grain.project.Snapshot = .{},
+    /// What SOURCE calls Sample, as the song keeps it. The engine has it at its own rate.
+    mine: ?*synth.Clip = null,
+    /// For the audio thread, which finds it with the next block.
+    heard: std.atomic.Value(?*grain.project.Sample) = .init(null),
+    const from_mine = 6;
+
+    /// Main thread, once for each module. If it works, the sound belongs to it.
+    pub fn give(g: *Grain, m: *Module, clip: *synth.Clip) !void {
+        std.debug.assert(g.mine == null);
+        // The keys count whole steps, so the sound is moved onto the next one.
+        const at = std.math.clamp(clip.key(), 0, 127);
+        const root = @round(at);
+        const x = try clip.stepped(m.alloc, @as(f64, @floatFromInt(clip.rate)) / 44100 * @exp2((root - at) / 12));
+        defer m.alloc.free(x);
+        const s = try grain.project.Sample.create(x.len);
+        for (s.pcm, x) |*to, v| to.* = @splat(@intFromFloat(std.math.clamp(v, -1, 1) * 32767));
+        g.mine = clip;
+        g.heard.store(s, .release);
+        std.debug.assert(m.setNamed("SOURCE", from_mine) and m.setNamed("ROOT", @intFromFloat(root)));
+    }
 };
 fn Bank(comptime Voice: type, comptime Setup: type) type {
     return struct { voices: [sig.voices]Voice = @splat(.{}), setup: Setup = undefined };
@@ -847,6 +868,9 @@ wiring: u64 = 0,
 planned: bool = false,
 /// Fixed from the beginning: it plays for a file and not for loudspeakers.
 offline: bool = false,
+/// The channel of a track that is frozen. Whatever only leads there is left out of the
+/// plan, and costs nothing.
+cold: bool = false,
 /// One for each jack.
 out: []Signal,
 /// The last frame of the block before, for cables that run backwards.
@@ -1012,6 +1036,8 @@ pub fn release(m: *Module) void {
     switch (m.state) {
         .grain => |g| {
             g.engine.fx.deinit();
+            if (g.heard.raw) |x| x.release();
+            if (g.mine) |x| x.destroy();
             m.alloc.destroy(g);
         },
         .delay => |d| m.alloc.free(d.line),
@@ -1310,7 +1336,10 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 if (in.rewired) {
                     e.release(-1, -1, -1, false);
                     e.bend = 0;
+                    e.weights = @splat(0);
                 }
+                g.snapshot.samples[16] = g.heard.load(.acquire);
+                e.touch = @as(f32, @floatFromInt(m.nearest(grain.controls.specs.len))) * 0.01;
                 var values: grain.controls.Values = undefined;
                 for (&values, 0..) |*v, i| v.* = m.nearest(i);
                 e.begin(&g.snapshot, values);
@@ -1801,14 +1830,18 @@ pub fn finish(m: *Module, frames: usize) void {
 }
 /// Releases come before attacks when several cables deliver on one frame.
 fn notesAt(e: *grain.Engine, in: *const Inputs, frame: usize) void {
-    for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == frame and t.number == midi.bend and t.lane != Track.drum_lane) {
-        e.bend = t.value * 2;
+    for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == frame and t.lane != Track.drum_lane) switch (t.number) {
+        midi.bend => if (t.member.id == 0) {
+            e.bend = t.value * 2;
+        } else e.lean(t.lane, t.member.nativeId(), t.value * @as(f32, @floatFromInt(t.member.range))),
+        midi.pressure => e.press(t.lane, if (t.pitch) |k| k else -1, t.member.nativeId(), t.value),
+        else => {},
     };
     for ([_]bool{ false, true }) |on| for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
         if (n.frame != frame or n.on != on) continue;
         if (n.drum) {
             if (on) e.note(9, 36 + grainPad(n.pitch), velocity(n), -1);
-        } else if (on) e.note(n.lane, n.pitch, velocity(n), -1) else e.release(n.lane, n.pitch, -1, false);
+        } else if (on) e.note(n.lane, n.pitch, velocity(n), n.member.nativeId()) else e.release(n.lane, n.pitch, n.member.nativeId(), false);
     };
 }
 fn velocity(n: sig.Note) f32 {
