@@ -49,6 +49,8 @@ pub const all = [_]Entry{
     .{ .name = "Midi Fighter Twister", .make = twister },
     .{ .name = "Midi Fighter Spectra", .hint = "Its first bank, with its usual colors.", .make = spectra },
     .{ .name = "MiniLab 3", .hint = "Choose the DAW program with Shift and pad 3.", .make = minilab },
+    .{ .name = "DDJ-FLX4", .hint = "Select hot cue mode. DJ selects the active deck pair AB, CD or EF.", .make = ddj },
+    .{ .name = "DDJ-400", .hint = "Select hot cue mode. DJ selects the active deck pair AB, CD or EF.", .make = ddj },
     .{ .name = "16 pads", .hint = "Any device with sixteen pads on channel 10 that begin with C1, as most drum pads do. Copy it to change that.", .make = pads10 },
     .{ .name = "16 pads, channel 1", .hint = "The same on channel 1.", .make = pads1 },
 };
@@ -709,4 +711,39 @@ test "every device is known by its own port and by no other" {
         try std.testing.expect((found == null) == (c[1] == null));
         if (found) |f| try std.testing.expectEqualStrings(c[1].?, f);
     }
+}
+
+// Shared MIDI subset from the manufacturers' DDJ-400 and DDJ-FLX4 message
+// lists. Use the MSB of double CCs. The jog sends offset binary, the library
+// encoder sends two's complement. Lamps use the same note as the button.
+const DjOp = @import("../decks.zig").Op;
+fn jobDJ(side: u4, op: DjOp) Job {
+    return .{ .dj = .{ side, @backingInt(op) } };
+}
+const DjDial = @import("../decks.zig").Dial;
+fn dialDJ(side: u4, op: DjDial) Job {
+    return .{ .dj_dial = .{ side, @backingInt(op) } };
+}
+fn ddj(k: *Kit) void {
+    k.ports(k.m.name.text(), k.m.name.text());
+    const button = Kit.Look{ .paint = .onoff };
+    const dial = Kit.Look{ .shape = .knob };
+    const fader = Kit.Look{ .shape = .fader, .h = 10 };
+    for ([_]u4{ 0, 1 }) |side| {
+        const x: i16 = if (side == 0) 0 else 37;
+        const strip: i16 = if (side == 0) 19 else 30;
+        k.one(.note, 6, 70 + @as(u7, side), jobDJ(side, .load), strip, 0, .{});
+        k.line(.note, side, &.{ 11, 12, 88, 77 }, &.{ jobDJ(side, .play), jobDJ(side, .home), jobDJ(side, .sync), jobDJ(side, .loop) }, x, 0, button);
+        k.line(.note, side, &.{ 81, 83 }, &.{ jobDJ(side, .back), jobDJ(side, .ahead) }, x, 5, .{});
+        k.one(.note, side, 54, jobDJ(side, .touch), x, 10, .{ .w = 8, .h = 8 });
+        for ([_]u7{ 33, 34, 35 }, 0..) |cc_num, j| k.one(.control, side, cc_num, dialDJ(side, ([_]DjDial{ .rim, .jog, .bend })[j]), x + 8, 5 + @as(i16, @intCast(j)) * 4, .{ .shape = .knob, .way = .offset });
+        k.one(.control, side, 0, dialDJ(side, .speed), x + 13, 6, fader);
+        k.one(.note, side, 84, jobDJ(side, .cue), strip, 21, button);
+        for ([_]u7{ 7, 11, 15 }, [_]DjDial{ .high, .mid, .low }, 0..) |num, op, j| k.one(.control, side, num, dialDJ(side, op), strip, 5 + @as(i16, @intCast(j)) * 4, dial);
+        k.one(.control, 6, 23 + @as(u7, side), dialDJ(side, .filter), strip, 17, dial);
+        k.one(.control, side, 19, dialDJ(side, .level), strip, 25, fader);
+        for (0..8) |i| k.one(.note, 7 + 2 * side, @intCast(i), jobDJ(side, .pad(i)), x + @as(i16, @intCast(i % 4)) * 4, 23 + @as(i16, @intCast(i / 4)) * 4, .{ .shape = .pad, .paint = .onoff });
+    }
+    k.one(.control, 6, 31, dialDJ(0, .cross), 19, 36, .{ .shape = .fader, .w = 15 });
+    k.one(.control, 6, 64, dialDJ(0, .browse), 25, 0, .{ .shape = .knob, .way = .two });
 }

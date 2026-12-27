@@ -1,0 +1,334 @@
+//! The DJ's library lives across projects. It owns preparation and file names,
+//! never the audio files. All calls here come from the interface thread. Jobs
+//! only see immutable copies of requests, and publish their results once.
+const std = @import("std");
+const Library = @This();
+const Project = @import("../app/project.zig");
+const Sound = @import("../rack/recording.zig");
+const Key = @import("key.zig");
+const Jobs = @import("library_jobs.zig");
+const Search = @import("library_search.zig");
+const Allocator = std.mem.Allocator;
+const Dir = std.Io.Dir;
+pub const Order = Search.Order;
+pub const Result = Jobs.Result;
+/// Deck numbers are zero-based. This one prepares a record without playing it.
+pub const analyze = 6;
+/// Result code for a completed automatic library save.
+pub const written = 7;
+
+pub const Song = struct {
+    id: u64,
+    path: []const u8,
+    tags: []const u8 = "",
+    seconds: f64 = 0,
+    /// BPM zero means unknown. Anchor and cues are source seconds, independent
+    /// of deck speed or project tempo. Analysis never replaces a manual grid.
+    bpm: f64 = 0,
+    anchor: f64 = 0,
+    manual: bool = false,
+    cues: [8]?f64 = @splat(null),
+    rating: u8 = 0,
+    crates: u8 = 0,
+    key: []const u8 = "",
+    camelot: []const u8 = "",
+    /// Identifies unchanged PCM for the analysis cache, not the record itself.
+    signature: u64 = 0,
+
+    pub fn title(s: *const Song) []const u8 {
+        return std.fs.path.stem(s.path);
+    }
+
+    fn valid(s: *const Song) bool {
+        if (!validPath(s.path) or s.id == 0 or s.rating > 5 or !validText(s.tags)) return false;
+        if (!(s.seconds >= 0 and s.seconds <= Sound.seconds + 1)) return false;
+        if (!(s.bpm == 0 or (s.bpm >= 20 and s.bpm <= 400))) return false;
+        if (!(s.anchor >= 0 and s.anchor <= s.seconds)) return false;
+        for (s.cues) |cue| if (cue) |t| {
+            if (!(t >= 0 and t <= s.seconds)) return false;
+        };
+        if (s.key.len == 0) return s.camelot.len == 0;
+        const label = Key.lookup(s.key) orelse return false;
+        return std.mem.eql(u8, label.code, s.camelot);
+    }
+
+    fn deinit(s: Song, a: Allocator) void {
+        a.free(s.path);
+        a.free(s.tags);
+    }
+};
+
+const File = struct {
+    version: u32 = 1,
+    next: u64,
+    songs: []const Song,
+    rules: [8][]const u8 = @splat(""),
+};
+pub const max_songs = 100_000;
+const max_size = 128 * 1024 * 1024;
+
+/// Must be thread-safe, since a decoder may be allocating at the same time.
+alloc: Allocator = std.heap.smp_allocator,
+songs: std.ArrayList(Song) = .empty,
+next: u64 = 1,
+paths: std.StringHashMapUnmanaged(u64) = .empty,
+indices: std.AutoHashMapUnmanaged(u64, usize) = .empty,
+dirty: bool = false,
+revision: u64 = 0,
+writer: ?*Checkpoint = null,
+/// Optional searches for crates. The performer can still pin a song by hand.
+rules: [8][]const u8 = @splat(""),
+search: Search = .{},
+jobs: Jobs = .{},
+
+pub fn deinit(l: *Library) void {
+    if (l.writer) |writer| writer.destroy();
+    l.jobs.deinit(l.alloc);
+    l.search.deinit(l.alloc);
+    for (l.rules) |rule| l.alloc.free(rule);
+    l.paths.deinit(l.alloc);
+    l.indices.deinit(l.alloc);
+    for (l.songs.items) |song| song.deinit(l.alloc);
+    l.songs.deinit(l.alloc);
+    l.* = .{ .alloc = l.alloc };
+}
+
+/// Call after changing numeric fields or cues in place.
+pub fn changed(l: *Library) void {
+    l.dirty = true;
+    l.revision +%= 1;
+    l.search.valid = false;
+}
+
+/// Borrowed until the collection is modified. Keep the ID across UI events.
+pub fn get(l: *const Library, id: u64) ?*Song {
+    return &l.songs.items[l.indices.get(id) orelse return null];
+}
+
+fn validText(text: []const u8) bool {
+    return text.len <= 4096 and std.mem.findScalar(u8, text, 0) == null and std.unicode.utf8ValidateSlice(text);
+}
+
+fn validPath(path: []const u8) bool {
+    return path.len > 0 and validText(path);
+}
+
+fn insert(l: *Library, src: Song) !void {
+    if (l.songs.items.len == max_songs) return error.LibraryFull;
+    if (l.paths.contains(src.path) or l.indices.contains(src.id)) return error.DuplicateRecord;
+    const a = l.alloc;
+    try l.paths.ensureUnusedCapacity(a, 1);
+    try l.indices.ensureUnusedCapacity(a, 1);
+    try l.songs.ensureUnusedCapacity(a, 1);
+    var s = src;
+    s.path = try a.dupe(u8, src.path);
+    errdefer a.free(s.path);
+    s.tags = try a.dupe(u8, src.tags);
+    if (Key.lookup(src.key)) |label| {
+        s.key = label.name;
+        s.camelot = label.code;
+    } else {
+        s.key = "";
+        s.camelot = "";
+    }
+    l.paths.putAssumeCapacity(s.path, s.id);
+    l.indices.putAssumeCapacity(s.id, l.songs.items.len);
+    l.songs.appendAssumeCapacity(s);
+}
+
+pub fn add(l: *Library, path: []const u8) !u64 {
+    if (l.paths.get(path)) |id| return id;
+    if (!validPath(path)) return error.InvalidPath;
+    const id = l.next;
+    if (id == std.math.maxInt(u64)) return error.LibraryFull;
+    try l.insert(.{ .id = id, .path = path });
+    l.next += 1;
+    l.changed();
+    return id;
+}
+
+pub fn remove(l: *Library, id: u64) void {
+    const entry = l.indices.fetchRemove(id) orelse return;
+    const old = l.songs.orderedRemove(entry.value);
+    _ = l.paths.remove(old.path);
+    for (l.songs.items[entry.value..], entry.value..) |s, i| l.indices.getPtr(s.id).?.* = i;
+    old.deinit(l.alloc);
+    l.changed();
+}
+
+/// Relink a moved file, preserving preparation and crate membership. An
+/// in-flight decode of the old path will be discarded before publication.
+pub fn relink(l: *Library, id: u64, path: []const u8) !void {
+    const song = l.get(id) orelse return error.NoRecord;
+    if (!validPath(path)) return error.InvalidPath;
+    if (l.paths.get(path)) |other| {
+        if (other == id) return;
+        return error.DuplicateRecord;
+    }
+    const copy = try l.alloc.dupe(u8, path);
+    errdefer l.alloc.free(copy);
+    try l.paths.put(l.alloc, copy, id);
+    _ = l.paths.remove(song.path);
+    l.alloc.free(song.path);
+    song.path = copy;
+    l.changed();
+}
+
+fn replace(l: *Library, old: *[]const u8, text: []const u8) !void {
+    if (!validText(text)) return error.InvalidText;
+    const copy = try l.alloc.dupe(u8, text);
+    l.alloc.free(old.*);
+    old.* = copy;
+    l.changed();
+}
+
+pub fn setTags(l: *Library, id: u64, tags: []const u8) !void {
+    const song = l.get(id) orelse return error.NoRecord;
+    try l.replace(&song.tags, tags);
+}
+
+pub fn setRule(l: *Library, crate: usize, query: []const u8) !void {
+    if (crate >= l.rules.len) return error.NoCrate;
+    try l.replace(&l.rules[crate], std.mem.trim(u8, query, " \t\n\r"));
+}
+
+/// A borrowed list of record IDs. A zero mask includes the entire collection.
+/// Results are reused across draws until a filter or record actually changes.
+pub fn filter(l: *Library, query: []const u8, crates: u8, order: Order) ![]const u64 {
+    return l.search.find(l, query, crates, order);
+}
+
+/// Load transactionally. A malformed library can never replace the live one.
+pub fn load(l: *Library, io: std.Io, path: []const u8) !void {
+    if (l.busy()) return error.LibraryBusy;
+    const text = try Dir.cwd().readFileAlloc(io, path, l.alloc, .limited(max_size));
+    defer l.alloc.free(text);
+    const parsed = try std.json.parseFromSlice(File, l.alloc, text, .{});
+    defer parsed.deinit();
+    const file = parsed.value;
+    if (file.version != 1 or file.next == 0 or file.songs.len > max_songs) return error.InvalidLibrary;
+    var fresh: Library = .{ .alloc = l.alloc, .next = file.next };
+    errdefer fresh.deinit();
+    for (file.songs) |s| {
+        if (s.id >= file.next or !s.valid()) return error.InvalidLibrary;
+        try fresh.insert(s);
+    }
+    for (file.rules, 0..) |rule, i| if (rule.len > 0) try fresh.setRule(i, rule);
+    fresh.dirty = false;
+    l.deinit();
+    l.* = fresh;
+}
+
+fn data(l: *const Library) File {
+    return .{ .next = l.next, .songs = l.songs.items, .rules = l.rules };
+}
+
+fn write(file: File, io: std.Io, alloc: Allocator, path: []const u8) !void {
+    for (file.songs) |s| if (!s.valid()) return error.InvalidLibrary;
+    const text = try std.json.Stringify.valueAlloc(alloc, file, .{});
+    defer alloc.free(text);
+    if (text.len > max_size) return error.LibraryFull;
+    if (std.fs.path.dirname(path)) |dir| if (dir.len > 0) try Dir.cwd().createDirPath(io, dir);
+    try Project.save(io, alloc, path, text);
+}
+
+/// Explicit SAVE or shutdown. Serialize writes so a slow earlier snapshot
+/// cannot overwrite newer edits after this call returns.
+pub fn save(l: *Library, io: std.Io, path: []const u8) !void {
+    if (l.writer) |x| {
+        x.destroy();
+        l.writer = null;
+    }
+    try write(l.data(), io, l.alloc, path);
+    l.dirty = false;
+}
+
+/// Automatic saves serialize and sync on a worker. Only metadata is copied.
+/// Call poll to learn whether the write succeeded. Later edits stay dirty.
+pub fn autosave(l: *Library, io: std.Io, path: []const u8) !void {
+    if (!l.dirty or l.writer != null) return;
+    const x = try l.alloc.create(Checkpoint);
+    errdefer l.alloc.destroy(x);
+    x.* = .{ .arena = .init(l.alloc), .file = l.data(), .revision = l.revision, .io = io };
+    errdefer x.arena.deinit();
+    const a = x.arena.allocator();
+    x.path = try a.dupe(u8, path);
+    const songs = try a.dupe(Song, x.file.songs);
+    x.file.songs = songs;
+    for (songs) |*s| {
+        s.path = try a.dupe(u8, s.path);
+        s.tags = try a.dupe(u8, s.tags);
+        // key and camelot always come from the static analyzer table.
+    }
+    for (&x.file.rules) |*rule| rule.* = try a.dupe(u8, rule.*);
+    x.thread = try std.Thread.spawn(.{}, Checkpoint.work, .{x});
+    l.writer = x;
+}
+
+const Checkpoint = struct {
+    arena: std.heap.ArenaAllocator,
+    file: File,
+    revision: u64,
+    io: std.Io,
+    path: []const u8 = "",
+    thread: std.Thread = undefined,
+    done: std.atomic.Value(bool) = .init(false),
+    trouble: ?anyerror = null,
+
+    fn work(x: *Checkpoint) void {
+        defer x.done.store(true, .release);
+        write(x.file, x.io, x.arena.child_allocator, x.path) catch |err| {
+            x.trouble = err;
+        };
+    }
+    fn destroy(x: *Checkpoint) void {
+        x.thread.join();
+        const a = x.arena.child_allocator;
+        x.arena.deinit();
+        a.destroy(x);
+    }
+};
+
+/// Request a deck load, or pass analyze to prepare the record for later.
+pub fn start(l: *Library, id: u64, deck: usize) !void {
+    if (l.get(id) == null) return error.NoRecord;
+    try l.jobs.start(l, id, deck);
+}
+
+/// Eject or project change. Drop a pending load without blocking on I/O.
+pub fn cancel(l: *Library, deck: usize) void {
+    l.jobs.cancel(deck);
+}
+
+/// Non-recursive, asynchronous. New records are queued for analysis in title
+/// order. Explicit deck loads always go before the next background analysis.
+pub fn folder(l: *Library, io: std.Io, path: []const u8) !void {
+    try l.folderIn(io, path, 0);
+}
+/// Pin the folder's records to the selected crates, including any records
+/// already in the collection. Each request preserves its own crate selection.
+pub fn folderIn(l: *Library, io: std.Io, path: []const u8, crates: u8) !void {
+    if (!validPath(path)) return error.InvalidPath;
+    try l.jobs.folder(l.alloc, io, path, crates);
+}
+
+pub fn busy(l: *const Library) bool {
+    return l.writer != null or l.jobs.busy();
+}
+
+/// Returns one completed load or error. Release the returned sound after
+/// handing it to a deck. Only the interface thread changes the library.
+pub fn poll(l: *Library) ?Result {
+    if (l.writer) |x| if (x.done.load(.acquire)) {
+        defer x.destroy();
+        l.writer = null;
+        if (x.trouble == null and l.revision == x.revision) l.dirty = false;
+        return .{ .deck = written, .trouble = x.trouble };
+    };
+    return l.jobs.poll(l);
+}
+
+test {
+    _ = @import("tests.zig");
+    _ = @import("library_tests.zig");
+}

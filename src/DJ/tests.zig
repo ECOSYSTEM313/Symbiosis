@@ -24,7 +24,6 @@ test "click grids with phase offset" {
             @memset(data[j .. j + 200], 18000);
         }
         const grid = (try beats.detect(a, .{ .rate = rate, .channels = 1, .data = data })).?;
-        std.debug.print(" {d} -> {d:.3}, offset {d:.4}s\n", .{ tempo, grid.bpm, grid.anchor });
         try expect(@abs(grid.bpm - tempo) < 0.12);
         try expect(@abs(grid.time(k - 1) - (0.137 + 60 * f(k - 1) / tempo)) < 0.012);
     }
@@ -43,7 +42,7 @@ test "isolated major and minor chord spectra" {
     }
 }
 test "silence and truncated data" {
-    const samples = [_]i16{0} ** 8000;
+    const samples: [8000]i16 = @splat(0);
     const s = wav.Audio{ .rate = 8000, .channels = 1, .data = &samples };
     try expect(key.detect(s) == null and try beats.detect(a, s) == null);
     try std.testing.expectError(error.BadWave, wav.parse("junk"));
@@ -66,7 +65,6 @@ test "stereo WSOLA length pitch and phase" {
             if (y[j * 2] >= 0 and y[j * 2 - 2] < 0) n += 1;
             try expect(y[j * 2] == -y[j * 2 + 1]);
         }
-        std.debug.print(" duration {d}x -> {d:.2} Hz\n", .{ ratio, f(n) / ratio });
         try expect(@abs(f(n) / ratio - 440) < 3);
     }
 }

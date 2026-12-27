@@ -279,9 +279,9 @@ pub const Core = union(enum) {
         if (c == .clap) c.clap.sway(i, by);
         if (c == .live) c.live.sway(i, by);
     }
-    fn note(c: Core, on: bool, pitch: usize, velocity: u7, offset: usize) void {
+    fn note(c: Core, n: sig.Note, offset: usize) void {
         switch (c) {
-            inline else => |x| x.note(on, @intCast(pitch), velocity, @intCast(offset)),
+            inline else => |x| x.memberNote(n.on, n.pitch, n.velocity, @intCast(offset), n.member),
         }
     }
     fn bend(c: Core, t: *const sig.Turn, offset: usize) void {
@@ -380,6 +380,10 @@ past: bool = false,
 awake: bool = false,
 /// How many cables hold each key, and how hard it was struck.
 held: [128]u8 = @splat(0),
+/// A shared pitch is not a shared key for MPE. Reconcile these separately
+/// across processor pauses and cable changes.
+members: [64]?sig.Note = @splat(null),
+sent_members: [64]?sig.Note = @splat(null),
 struck: [128]u7 = @splat(0),
 /// What reached a processor that remained active across a pause.
 delivered: std.StaticBitSet(128) = .empty,
@@ -391,6 +395,8 @@ wheels: [midi.numbers]f32 = @splat(0),
 /// Keys that the plug-in itself holds down, and those of them that come up
 /// with the next block.
 plays: std.StaticBitSet(128) = .empty,
+played_members: [64]?sig.Note = @splat(null),
+release_members: bool = false,
 late: std.StaticBitSet(128) = .empty,
 /// Frames gathered so far while the module stands in a loop.
 fill: usize = 0,
@@ -773,7 +779,7 @@ fn yield(p: *Plugin) void {
         inline else => |x| x.rest(),
     }
     p.awake = false;
-    p.late = p.plays;
+    p.releaseAll();
     p.turn.store(.rests, .release);
 }
 pub fn restart(p: *Plugin) void {
@@ -782,6 +788,7 @@ pub fn restart(p: *Plugin) void {
     const unit = c == .unit or (c == .live and c.live.format == .unit and !c.live.failed.load(.acquire));
     if (!unit or p.plugged.ins != p.plugs.ins) {
         p.delivered = .empty;
+        p.sent_members = @splat(null);
         p.pedals = @splat(0);
     }
     p.plugged = p.plugs;
@@ -1144,7 +1151,7 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
         };
         if (in.rewired or past != p.past) p.quiet();
         // Whoever began the notes behind it will not end them.
-        if (past != p.past or past and in.rewired) p.late = p.plays;
+        if (past != p.past or past and in.rewired) p.releaseAll();
         p.past = past;
     }
     if (p.core == null) {
@@ -1169,7 +1176,7 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
             if (!in.loop) p.skip(in, notes, to);
         } else {
             if (in.note_count > 0) for (from..to) |i| p.play(in, i, 0);
-            p.late = p.plays;
+            p.releaseAll();
             p.desk.notes.clear();
             p.pass(notes, to);
         }
@@ -1204,7 +1211,7 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
     // while it gathers the next, so a loop through it is that much longer. Notes
     // would come too late for that, so it plays none.
     if (from == 0) {
-        p.late = p.plays;
+        p.releaseAll();
         p.pass(notes, to);
     }
     for (from..to) |i| {
@@ -1256,11 +1263,27 @@ fn skip(p: *Plugin, in: *const Module.Inputs, to: *sig.Notes, frames: usize) voi
 fn play(p: *Plugin, in: *const Module.Inputs, frame: usize, offset: usize) void {
     if (!p.past) for (in.notes[0..in.note_count]) |notes| for (notes.moves()) |*t| {
         if (t.frame != frame) continue;
-        if (t.pitch == null) p.wheels[t.number] = t.value;
-        if (p.awake) _ = p.keys.turn(.{ .frame = @intCast(offset), .lane = 0, .number = t.number, .value = t.value, .pitch = t.pitch });
+        if (t.member.id == 0 and t.pitch == null) p.wheels[t.number] = t.value;
+        if (p.awake) {
+            var movement = t.*;
+            movement.frame = @intCast(offset);
+            movement.lane = 0;
+            _ = p.keys.turn(movement);
+        }
     };
     for ([_]bool{ false, true }) |on| for (in.notes[0..in.note_count]) |notes| for (notes.slice()) |n| {
         if (n.frame != frame or n.on != on) continue;
+        if (n.member.id != 0) {
+            var event = n;
+            event.frame = @intCast(offset);
+            if (p.past) {
+                _ = p.desk.notes.push(event);
+            } else {
+                if (!remember(&p.members, event)) continue;
+                if (p.awake) _ = p.keys.push(event);
+            }
+            continue;
+        }
         const h = &p.held[n.pitch];
         if (on) {
             h.* +|= 1;
@@ -1272,6 +1295,23 @@ fn play(p: *Plugin, in: *const Module.Inputs, frame: usize, offset: usize) void 
             if (h.* == 0) p.key(false, n.pitch, 0, offset);
         }
     };
+}
+fn hasMember(list: *const [64]?sig.Note, n: sig.Note) ?usize {
+    for (list, 0..) |entry, i| if (entry) |e| {
+        if (e.member == n.member and e.pitch == n.pitch) return i;
+    };
+    return null;
+}
+fn remember(list: *[64]?sig.Note, n: sig.Note) bool {
+    if (hasMember(list, n)) |i| {
+        list[i] = if (n.on) n else null;
+        return true;
+    }
+    if (n.on) for (list) |*slot| if (slot.* == null) {
+        slot.* = n;
+        return true;
+    };
+    return false;
 }
 fn key(p: *Plugin, on: bool, pitch: usize, velocity: u7, offset: usize) void {
     if (p.past) {
@@ -1290,12 +1330,38 @@ fn wake(p: *Plugin) void {
     for (p.wheels, 0..) |v, i| if (v != p.pedals[i]) {
         _ = p.keys.turn(.{ .frame = 0, .lane = 0, .number = @intCast(i), .value = v });
     };
+    for (p.sent_members) |entry| if (entry) |n| {
+        if (hasMember(&p.members, n) == null) p.stopMember(n);
+    };
+    for (p.members) |entry| if (entry) |n| {
+        if (hasMember(&p.sent_members, n) == null) {
+            var attack = n;
+            attack.frame = 0;
+            _ = p.keys.push(attack);
+        }
+    };
     for (p.held, p.struck, 0..) |h, v, k| {
         if ((h > 0) != p.delivered.isSet(k)) p.key(h > 0, k, v, 0);
     }
 }
 /// Lets go of all keys, because nobody else may do so any more.
+fn stopMember(p: *Plugin, n: sig.Note) void {
+    var end = n;
+    end.frame = 0;
+    end.on = false;
+    end.velocity = 0;
+    _ = p.keys.push(end);
+}
+fn releaseAll(p: *Plugin) void {
+    p.late = p.plays;
+    p.release_members = true;
+}
 fn quiet(p: *Plugin) void {
+    p.release_members = true;
+    for (&p.members) |*entry| if (entry.*) |n| {
+        if (!p.past and p.awake) p.stopMember(n);
+        entry.* = null;
+    };
     for (&p.held, 0..) |*h, k| if (h.* > 0) {
         h.* = 0;
         if (!p.past) p.key(false, k, 0, 0);
@@ -1312,6 +1378,16 @@ fn pass(p: *Plugin, to: *sig.Notes, frames: usize) void {
     const all = &p.desk.notes;
     defer all.clear();
     var waiting = p.late;
+    if (p.release_members) {
+        p.release_members = false;
+        for (&p.played_members) |*entry| if (entry.*) |n| {
+            var end = n;
+            end.frame = 0;
+            end.velocity = 0;
+            end.on = false;
+            if (to.push(end)) entry.* = null else p.release_members = true;
+        };
+    }
     p.late = .empty;
     var it = waiting.iterator(.{});
     while (it.next()) |k| p.lift(to, @intCast(k), 0, frames);
@@ -1327,6 +1403,12 @@ fn pass(p: *Plugin, to: *sig.Notes, frames: usize) void {
     }.before);
     var began: [128]i32 = @splat(-1);
     for (all.slice()) |n| {
+        if (n.member.id != 0) {
+            if (n.frame < frames and to.count < to.items.len and remember(&p.played_members, n)) {
+                _ = to.push(n);
+            } else if (!n.on and hasMember(&p.played_members, n) != null) p.release_members = true;
+            continue;
+        }
         const own = began[n.pitch] == n.frame;
         if (!n.on) {
             if (p.plays.isSet(n.pitch)) p.lift(to, n.pitch, n.frame + @intFromBool(own), frames);
@@ -1486,25 +1568,25 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
         p.awake = false;
         for (out) |*c| @memset(c[0..frames], 0);
         for (d.more_out[0..p.buses().out_count]) |*o| for (o) |*c| @memset(c[0..frames], 0);
-        p.late = p.plays;
+        p.releaseAll();
         return;
     }
     p.steer(m, in, at);
     // Those from a loop that is gone may lie behind the end of this block.
     var last: usize = 0;
     var turns = p.keys.moves();
-    for (turns) |t| if (t.pitch == null) {
+    for (turns) |t| if (t.member.id == 0 and t.pitch == null) {
         p.pedals[t.number] = t.value;
     };
     for (p.keys.slice()) |n| {
         // A wheel that moves with a key moves first.
-        while (turns.len > 0 and turns[0].frame <= n.frame) : (turns = turns[1..]) {
+        while (turns.len > 0 and (turns[0].frame < n.frame or (turns[0].frame == n.frame and turns[0].member.id == 0))) : (turns = turns[1..]) {
             last = @max(last, @min(turns[0].frame, frames - 1));
             p.core.?.bend(&turns[0], last);
         }
         last = @max(last, @min(n.frame, frames - 1));
-        p.core.?.note(n.on, n.pitch, n.velocity, last);
-        p.delivered.setValue(n.pitch, n.on);
+        p.core.?.note(n, last);
+        if (n.member.id == 0) p.delivered.setValue(n.pitch, n.on) else _ = remember(&p.sent_members, n);
     }
     for (turns) |*t| {
         last = @max(last, @min(t.frame, frames - 1));
@@ -1513,7 +1595,7 @@ fn render(p: *Plugin, m: *Module, in: *const Module.Inputs, at: usize, frames: u
     const done = switch (p.core.?) {
         inline else => |x| x.run(frames),
     };
-    if (!done and p.core.? == .live) p.late = p.plays;
+    if (!done and p.core.? == .live) p.releaseAll();
     if (!done) for (out) |*c| @memset(c[0..frames], 0);
     for (d.more_out[0..p.buses().out_count]) |*o| for (o) |*c| for (c[0..frames]) |*v| {
         if (!done or !std.math.isFinite(v.*)) v.* = 0;

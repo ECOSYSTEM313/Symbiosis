@@ -1,0 +1,604 @@
+//! Six decks and a shared collection. The UI owns preparation and asynchronous
+//! jobs. Audio modules own playback, so leaving this view never interrupts a set.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Midi = @import("../midi.zig");
+const Label = @import("../../rack/label.zig");
+const Library = @import("../../DJ/library.zig");
+const Decks = @import("../decks.zig");
+const Op = Decks.Op;
+const Target = Decks.Target;
+const Tape = Decks.Tape;
+const style = @import("style.zig");
+const Area = style.Area;
+const DJ = @This();
+const Paint = @import("dj_draw.zig");
+pub const draw = Paint.draw;
+pub fn aim(ui: *Ui, s: *const Session, cargo: Ui.Cargo, x: i32, y: i32) ?Ui.Goal {
+    if (cargo != .effect) return null;
+    const n = Paint.numberAt(ui, x, y) orelse return null;
+    const i = Decks.index(s, n) orelse return null;
+    return .{ .to = .{ .chain = .{ .strip = i } }, .at = Paint.rowAt(ui, n) };
+}
+pub const Press = union(enum) {
+    deck: Target,
+    wave: u3,
+    focus: u3,
+    count: u3,
+    fx: u3,
+    patch: u3,
+    add: u3,
+    zoom: u3,
+    song: u64,
+    search,
+    clear,
+    tags,
+    rate,
+    save,
+    relink,
+    remove,
+    analyze,
+    order: Library.Order,
+    crate: u3,
+    pin,
+    rule,
+};
+pub const Grip = struct { key: Target, x: i32, y: i32, area: Area, start: f32 = 0, scratch: bool = false, song: u64 = 0 };
+const Pending = struct { id: u64 = 0, module: u32 = 0 };
+path: []const u8 = "",
+library: Library = .{},
+initialized: bool = false,
+pending: [6]Pending = @splat(.{}),
+selected: u64 = 0,
+focus: u3 = 0,
+pair: u3 = 0,
+shown: u3 = 2,
+query: Label = .{},
+crate: ?u3 = null,
+order: Library.Order = .added,
+zoom: [6]bool = @splat(false),
+span: [6]f64 = @splat(4),
+top: i32 = 0,
+visible: i32 = 1,
+
+relink: u64 = 0,
+remove: u64 = 0,
+before: ?struct { low: bool, side: bool } = null,
+due: ?u64 = null,
+
+views: [6]Paint.Overview = @splat(.{}),
+
+pub fn init(ui: *Ui, s: *Session) bool {
+    const j = &ui.dj;
+    if (j.initialized) return true;
+    j.library.alloc = s.engine.alloc;
+    if (ui.io) |io| if (j.path.len > 0) {
+        j.library.load(io, j.path) catch |e| if (e != error.FileNotFound) {
+            ui.status = "Cannot read DJ Library.json. The original file is protected.";
+            return false;
+        };
+    };
+    j.initialized = true;
+    return true;
+}
+pub fn enter(ui: *Ui, s: *Session) void {
+    const j = &ui.dj;
+    j.before = .{ .low = ui.low, .side = ui.side };
+    ui.low = false;
+    ui.side = false;
+    ui.focus = .track;
+    if (s.time.front) Ui.Timeline.leave(ui, s);
+    _ = init(ui, s);
+    ui.say(s.engine.rememberMix());
+    refresh(j, s);
+}
+fn refresh(j: *DJ, s: *const Session) void {
+    for (s.strips.items) |x| if (x.module.state == .tape) {
+        if (x.module.state.tape.deck_number) |n| j.shown = @max(j.shown, (n / 2 + 1) * 2);
+    };
+}
+pub fn reset(j: *DJ, s: *const Session) void {
+    j.relink = 0;
+    j.remove = 0;
+    for (0..6) |i| j.library.cancel(i);
+    j.pending = @splat(.{});
+    j.shown = 2;
+    j.focus = 0;
+    j.pair = 0;
+    j.views = @splat(.{});
+    refresh(j, s);
+}
+pub fn leave(ui: *Ui) void {
+    if (ui.dj.before) |v| {
+        ui.side = v.side;
+        ui.low = v.low;
+        ui.dj.before = null;
+    }
+    if (ui.typing == .dj_search or ui.typing == .dj_tags) ui.typing = .none;
+    ui.dj.remove = 0;
+    ui.dj.relink = 0;
+}
+pub fn save(ui: *Ui) void {
+    const j = &ui.dj;
+    const io = ui.io orelse return;
+    if (!j.initialized or j.path.len == 0 or !j.library.dirty) return;
+    j.library.save(io, j.path) catch {
+        ui.status = "Could not save the DJ library. Check its folder and disk space, then press SAVE.";
+        return;
+    };
+}
+pub fn tick(ui: *Ui, s: *Session) bool {
+    const j = &ui.dj;
+    if (!j.initialized) return false;
+    if (ui.view == .dj and s.engine.dj.load(.monotonic) == null) ui.say(s.engine.rememberMix());
+    const l = &j.library;
+    var changed = false;
+    const busy = l.busy();
+    if (l.poll()) |r| {
+        if (r.deck == Library.written and r.trouble != null) {
+            ui.status = "DJ library autosave failed. Check disk space, then press SAVE.";
+            j.due = std.math.maxInt(u64);
+            return true;
+        }
+        changed = true;
+        defer if (r.sound) |y| y.release();
+        if (r.deck < 6 and j.pending[r.deck].id == r.id) {
+            const wanted = j.pending[r.deck];
+            j.pending[r.deck] = .{};
+            if (r.trouble == null) load(ui, s, @intCast(r.deck), wanted, r.sound.?) catch |e| ui.say(e);
+        }
+        if (r.trouble) |e| ui.status = switch (e) {
+            error.SongTooLong => "This song exceeds the 12 minute audio limit.",
+            error.SourceTooShort => "The new file ends before a saved cue or beat anchor. Use RELINK to choose the full recording.",
+            else => "DJ could not open a source. Check its format or use RELINK.",
+        };
+    }
+    if (l.dirty and ui.drag == .none and ui.io != null and j.path.len > 0) {
+        if (j.due == null) j.due = Midi.now() + @as(u64, @intFromFloat(@as(f64, if (busy) 20 else 1.5) * Midi.second()));
+        if (Midi.now() >= j.due.?) {
+            j.due = null;
+            l.autosave(ui.io.?, j.path) catch {
+                ui.status = "Could not start DJ library autosave. Press SAVE to retry.";
+                j.due = std.math.maxInt(u64);
+            };
+        }
+    } else if (!l.dirty) j.due = null;
+    if (ui.view == .dj) {
+        if (busy or changed) return true;
+        for (0..j.shown) |n| if (Decks.get(s, @intCast(n))) |t| {
+            const state = t.deck.status();
+            if (state.playing or state.queued or state.touching) return true;
+        };
+    }
+    return changed;
+}
+fn load(ui: *Ui, s: *Session, n: u3, wanted: Pending, source: *Tape.Sound) !void {
+    const j = &ui.dj;
+    const song = j.library.get(wanted.id) orelse return;
+    const i = Decks.index(s, n) orelse return;
+    if (s.strips.items[i].module.id != wanted.module) return;
+    const t = Decks.get(s, n).?;
+    const d = &t.deck;
+    if (d.status().playing or d.status().queued) return error.DeckMoving;
+    var a = d.settings;
+    a.bpm = if (song.bpm > 0) song.bpm else 120;
+    a.anchor = song.anchor;
+    a.speed = 1;
+    try d.load(s.engine.alloc, source);
+    d.set(a);
+    if (t.offline) |m| m.release();
+    t.offline = null;
+    t.song = song.id;
+    t.pads = song.cues;
+    j.views[n] = .{};
+    if (song.bpm == 0) ui.status = "Grid unknown. Drag BPM and set ONE at a downbeat." else ui.status = "Loaded. Press PLAY or use a hot cue.";
+    ui.mark(s);
+}
+fn request(ui: *Ui, s: *Session, n: u3, id: u64) !void {
+    const j = &ui.dj;
+    if (j.library.get(id) == null) return error.NoRecord;
+    const t = try Decks.ensure(s, n);
+    if (t.deck.status().playing or t.deck.status().queued) return error.DeckMoving;
+    const module = s.strips.items[Decks.index(s, n).?].module.id;
+    try j.library.start(id, n);
+    j.pending[n] = .{ .id = id, .module = module };
+    j.focus = n;
+    j.shown = @max(j.shown, (n / 2 + 1) * 2);
+    ui.status = "Decoding and checking the beat grid…";
+}
+pub fn songs(j: *DJ) []const u64 {
+    return j.library.filter(j.query.text(), if (j.crate) |n| @as(u8, 1) << n else 0, j.order) catch &.{};
+}
+pub fn browse(ui: *Ui, by: i32) void {
+    const j = &ui.dj;
+    const all = j.songs();
+    if (all.len == 0) {
+        j.selected = 0;
+        return;
+    }
+    const i = std.mem.findScalar(u64, all, j.selected);
+    const next = std.math.clamp(if (i) |k| @as(i32, @intCast(k)) + by else 0, 0, @as(i32, @intCast(all.len)) - 1);
+    j.selected = all[@intCast(next)];
+    j.top = std.math.clamp(j.top, next - j.visible + 1, next);
+}
+pub fn import(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) void {
+    if (!init(ui, s)) return;
+    const j = &ui.dj;
+    const l = &j.library;
+    const target = Paint.numberAt(ui, x, y);
+    for (paths, 0..) |path, i| {
+        if (!@import("../sound.zig").isSound(path)) {
+            if (ui.io) |io| ui.say(l.folderIn(io, path, if (j.crate) |c| @as(u8, 1) << c else 0));
+            continue;
+        }
+        if (j.relink != 0) {
+            const id = j.relink;
+            j.relink = 0;
+            j.cancel(id);
+            l.relink(id, path) catch |e| return ui.say(e);
+            ui.say(l.start(id, Library.analyze));
+            ui.status = "Library path updated. LOAD refreshes a paused deck.";
+            return;
+        }
+        const id = l.add(path) catch |e| return ui.say(e);
+        if (i == 0) j.selected = id;
+        if (j.crate) |c| {
+            l.get(id).?.crates |= @as(u8, 1) << c;
+            l.changed();
+        }
+        if (i == 0 and target != null) ui.say(request(ui, s, target.?, id)) else ui.say(l.start(id, Library.analyze));
+    }
+}
+fn cancel(j: *DJ, id: u64) void {
+    for (&j.pending, 0..) |*p, i| if (p.id == id) {
+        j.library.cancel(i);
+        p.* = .{};
+    };
+}
+fn store(j: *DJ, s: *Session, t: *Tape, pad: ?u3) void {
+    const snd = t.deck.sound orelse return;
+    const song = j.library.get(t.song) orelse return;
+    // IDs are local to a collection. Opening somebody else's project must
+    // never write to a different recording with the same local number.
+    if (!std.mem.eql(u8, song.path, snd.path)) return;
+    if (pad) |i| {
+        song.cues[i] = if (t.pads[i]) |at| @min(at, song.seconds) else null;
+        for (s.strips.items) |x| if (x.module.state == .tape) {
+            const other = x.module.state.tape;
+            const file = other.deck.sound orelse continue;
+            if (other.song == song.id and std.mem.eql(u8, file.path, song.path)) other.pads[i] = song.cues[i];
+        };
+    } else {
+        song.anchor = @min(t.deck.settings.anchor, song.seconds);
+        song.bpm = t.deck.settings.bpm;
+        song.manual = true;
+    }
+    j.library.changed();
+}
+pub fn letGo(s: *Session, k: Target) void {
+    const t = Decks.get(s, k.number) orelse return;
+    switch (k.op) {
+        .roll => t.deck.send(.{ .roll = 0 }),
+        .touch => t.deck.send(.{ .touch = false }),
+        else => {},
+    }
+}
+pub fn perform(ui: *Ui, s: *Session, k: Target, clear: bool) void {
+    if (k.op == .load and !init(ui, s)) return;
+    act(ui, s, k, clear) catch |e| ui.say(e);
+}
+fn releasePair(j: *DJ, s: *Session) void {
+    for (0..2) |i| {
+        const n = j.pair * 2 + @as(u3, @intCast(i));
+        letGo(s, .{ .number = n, .op = .touch });
+        letGo(s, .{ .number = n, .op = .roll });
+    }
+}
+fn visibleSong(j: *DJ) bool {
+    return j.selected != 0 and std.mem.findScalar(u64, j.songs(), j.selected) != null;
+}
+fn act(ui: *Ui, s: *Session, k: Target, clear: bool) !void {
+    const j = &ui.dj;
+    const n = k.number;
+    const op = k.op;
+    if (n >= 6) return;
+    if (op == .stop_all) return Decks.stop(s);
+    if (op == .pair) {
+        j.releasePair(s);
+        j.pair = (j.pair + 1) % 3;
+        j.focus = 2 * j.pair;
+        j.shown = @max(j.shown, j.focus + 2);
+        return;
+    }
+    if (op == .load) {
+        if (!j.visibleSong()) return error.NoRecord;
+        return request(ui, s, n, j.selected);
+    }
+    if (op == .print) {
+        const spot = try Decks.printMix(s);
+        s.show(spot);
+        ui.status = "Printed eight complete beats of the master to a new Grid track. Launch it to listen.";
+        ui.mark(s);
+        return;
+    }
+    if (op == .keep or op == .arrange) {
+        const range = try Decks.arrange(s, n, op == .keep);
+        ui.timeline.range = range;
+        ui.status = if (s.engine.playing.load(.monotonic)) "Saved to Timeline. Stop the decks, then use BACK to hear the new clips." else "Added editable source clips to Timeline. Stop live decks before playing the arrangement.";
+        ui.mark(s);
+        return;
+    }
+    if (op == .slice) {
+        const spot = try Decks.grid(s, n);
+        s.show(spot);
+        ui.status = "Saved in the first empty Grid slot on this deck. The source stays intact.";
+        ui.mark(s);
+        return;
+    }
+    const t = Decks.get(s, n) orelse return error.EmptyDeck;
+    const d = &t.deck;
+    var a = d.settings;
+    const state = d.status();
+    switch (op) {
+        .sync => {
+            a.sync = !a.sync;
+            if (!a.sync) a.phase = false;
+        },
+        .phase => {
+            a.phase = !a.phase;
+            if (a.phase) a.sync = true;
+        },
+        .quantize => a.quantize = !a.quantize,
+        .slip => a.slip = !a.slip,
+        .lock => a.lock = !a.lock,
+        .cue => {
+            a.cue = !a.cue;
+            if (a.cue and s.engine.room.pairs[0].load(.monotonic) == 255) ui.status = "Assign Cue 1 to a separate output in Audio to hear pre-fader sound.";
+        },
+        .side => a.side = switch (a.side) {
+            .left => .thru,
+            .thru => .right,
+            .right => .left,
+        },
+        .eject => {
+            if (state.playing or state.queued) return error.DeckMoving;
+            try d.load(s.engine.alloc, null);
+            if (t.offline) |y| y.release();
+            t.offline = null;
+            t.pads = @splat(null);
+            t.song = 0;
+            j.library.cancel(n);
+            j.pending[n] = .{};
+            j.views[n] = .{};
+            return;
+        },
+        .halve, .double => {
+            j.span[n] = std.math.clamp(j.span[n] * @as(f64, if (op == .halve) 0.5 else 2), 0.25, 32);
+            if (state.looping) d.send(.{ .loop = j.span[n] });
+            return;
+        },
+        .anchor => {
+            if (d.sound == null) return error.EmptyDeck;
+            a.anchor = @min(d.sound.?.time(), state.seconds);
+            d.set(a);
+            j.store(s, t, null);
+            return;
+        },
+        else => {
+            if (d.sound == null) return error.EmptyDeck;
+            switch (op) {
+                .play => d.send(.toggle),
+                .launch => d.send(.{ .launch = a.anchor }),
+                .home => d.send(.{ .seek = a.anchor }),
+                .loop => d.send(.{ .loop = if (state.looping) 0 else j.span[n] }),
+                .roll => d.send(.{ .roll = j.span[n] }),
+                .touch => d.send(.{ .touch = true }),
+                .back, .ahead => d.send(.{ .jump = if (op == .ahead) j.span[n] else -j.span[n] }),
+                else => {
+                    const i = @backingInt(op);
+                    if (i >= 8) return;
+                    if (clear) t.pads[i] = null else if (t.pads[i]) |at| return d.send(.{ .seek = at }) else {
+                        const snd = d.sound.?;
+                        t.pads[i] = @min(@as(f64, @floatFromInt(snd.frames.len - 1)) / snd.rate, Decks.snap(t, state.seconds));
+                    }
+                    j.store(s, t, @intCast(i));
+                },
+            }
+            return;
+        },
+    }
+    d.set(a);
+}
+pub fn finish(ui: *Ui, tags: bool) void {
+    const j = &ui.dj;
+    if (tags) ui.say(j.library.setTags(j.selected, ui.text.text())) else {
+        j.query = ui.text;
+        j.top = 0;
+        browse(ui, 0);
+    }
+}
+pub fn press(ui: *Ui, s: *Session, p: Press, area: Area, x: i32, y: i32, twice: bool) void {
+    const j = &ui.dj;
+    const l = &j.library;
+    if (p != .remove) j.remove = 0;
+    if (p != .relink) j.relink = 0;
+    switch (p) {
+        .tags, .rate, .remove, .analyze, .relink => if (!j.visibleSong()) return ui.say(error.NoRecord),
+        else => {},
+    }
+    switch (p) {
+        .deck => |k| {
+            j.focus = k.number;
+            if (k.op.continuous()) {
+                if (twice) {
+                    Decks.set(s, k, if (k.op == .level) 1 else if (k.op == .bpm) @floatCast((s.engine.speed() - 20) / 380) else 0.5);
+                    if (k.op == .bpm) if (Decks.get(s, k.number)) |t| j.store(s, t, null);
+                    return;
+                }
+                ui.drag = .{ .dj = .{ .key = k, .x = x, .y = y, .area = area, .start = Decks.current(s, k) } };
+                if (k.op == .cross or k.op == .level) move(ui, s, x, y);
+            } else {
+                perform(ui, s, k, ui.fine);
+                if (k.op == .roll) ui.drag = .{ .dj = .{ .key = k, .x = x, .y = y, .area = area } };
+            }
+        },
+        .focus => |n| {
+            j.focus = n;
+            if (Decks.index(s, n)) |i| ui.select(s, i);
+        },
+        .count => |n| {
+            if (n <= j.pair * 2) j.releasePair(s);
+            j.shown = n;
+            j.focus = @min(n - 1, j.focus);
+            j.pair = @min(n / 2 - 1, j.pair);
+        },
+        .patch, .fx, .add => |n| {
+            _ = Decks.ensure(s, n) catch |e| return ui.say(e);
+            j.focus = n;
+            const switch_strip = s.open.strip != Decks.index(s, n).?;
+            ui.select(s, Decks.index(s, n).?);
+            if (p == .patch) {
+                ui.visit(s, .rack);
+                ui.focus = .{ .device = s.strip().module.id };
+                Ui.rack.reveal(ui, s, s.strip().module.id);
+            } else if (p == .fx) {
+                ui.low = switch_strip or !(ui.low and ui.tab == .devices);
+                ui.side = ui.low;
+                ui.tab = .devices;
+            }
+        },
+        .zoom => |n| j.zoom[n] = !j.zoom[n],
+        .wave => |n| {
+            j.focus = n;
+            const t = Decks.get(s, n) orelse return;
+            const d = &t.deck;
+            if (d.sound == null) return;
+            if (ui.fine or twice) {
+                const window = Paint.window(j, n, d.sound.?, d.status().seconds);
+                d.send(.{ .seek = window.start + window.length * @as(f64, @floatFromInt(x - area.x)) / @as(f64, @floatFromInt(area.w)) });
+            } else {
+                d.send(.{ .touch = true });
+                ui.drag = .{ .dj = .{ .key = .{ .number = n, .op = .touch }, .x = x, .y = y, .area = area, .scratch = true } };
+            }
+        },
+        .search => {
+            ui.text = j.query;
+            ui.typing = .dj_search;
+        },
+        .clear => {
+            j.query = .{};
+            j.top = 0;
+            j.crate = null;
+        },
+        .tags => {
+            const song = l.get(j.selected) orelse return;
+            ui.text = .from(song.tags);
+            ui.typing = .dj_tags;
+        },
+        .song => |id| {
+            j.selected = id;
+            if (twice) {
+                ui.say(request(ui, s, j.focus, id));
+            } else {
+                ui.drag = .{ .dj = .{ .key = .{ .number = j.focus, .op = .load }, .song = id, .x = x, .y = y, .area = area } };
+            }
+        },
+        .order => |order| {
+            j.order = order;
+            j.top = 0;
+        },
+        .save => {
+            save(ui);
+            if (!l.dirty) ui.status = "Library saved.";
+        },
+        .rate => if (l.get(j.selected)) |song| {
+            song.rating = (song.rating + 1) % 6;
+            l.changed();
+        },
+        .analyze => ui.say(l.start(j.selected, Library.analyze)),
+        .relink => {
+            j.relink = if (j.relink != 0) 0 else j.selected;
+            ui.status = "Drop the replacement audio file here to update this library entry.";
+        },
+        .remove => if (j.selected != 0) {
+            if (j.remove == j.selected) {
+                j.cancel(j.selected);
+                l.remove(j.selected);
+                j.selected = 0;
+                j.remove = 0;
+                browse(ui, 0);
+            } else {
+                j.remove = j.selected;
+                ui.status = "Press REMOVE again to forget the library entry. Your audio file stays on disk.";
+            }
+        },
+        .crate => |n| {
+            j.crate = if (j.crate == n) null else n;
+            j.top = 0;
+        },
+        .pin => if (j.crate) |n| {
+            if (l.get(j.selected)) |song| {
+                song.crates ^= @as(u8, 1) << n;
+                l.changed();
+            }
+        },
+        .rule => if (j.crate) |n| {
+            ui.say(l.setRule(n, j.query.text()));
+            j.query = .{};
+            j.top = 0;
+        },
+    }
+}
+pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
+    const g = &ui.drag.dj;
+    const k = g.key;
+    if (g.song != 0) {
+        g.x = x;
+        g.y = y;
+    } else if (g.scratch) {
+        if (Decks.get(s, k.number)) |t| t.deck.send(.{ .jog = @as(f64, @floatFromInt(x - g.x)) / 180 });
+        g.x = x;
+    } else if (k.op.continuous()) {
+        const steps: f32 = @floatFromInt(g.y - y);
+        const v = if (k.op == .level or k.op == .cross) @as(f32, @floatFromInt(x - g.area.x)) / @as(f32, @floatFromInt(@max(1, g.area.w - 1))) else g.start + steps / (if (k.op == .bpm) @as(f32, if (ui.fine) 38000 else 3800) else @as(f32, if (ui.fine) 1200 else 150));
+        Decks.set(s, k, v);
+    }
+}
+/// Emptying the drag on a view change or lost focus must never load a record.
+pub fn drop(ui: *Ui, s: *Session, g: Grip, x: i32, y: i32) void {
+    if (g.song == 0) return release(ui, s, g);
+    if (ui.view != .dj or g.area.has(x, y)) return;
+    const n = Paint.numberAt(ui, x, y) orelse return;
+    ui.say(request(ui, s, n, g.song));
+}
+pub fn release(ui: *Ui, s: *Session, g: Grip) void {
+    letGo(s, g.key);
+    if (g.key.op == .bpm) if (Decks.get(s, g.key.number)) |t| ui.dj.store(s, t, null);
+}
+pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
+    if (ui.map.on or ui.keys.on or ui.low) return false;
+    const j = &ui.dj;
+    const n = j.focus;
+    if (ch >= 'a' and ch <= 'f') {
+        j.focus = @intCast(ch - 'a');
+        j.shown = @max(j.shown, (j.focus / 2 + 1) * 2);
+        return true;
+    }
+    if (ch >= '1' and ch <= '8') {
+        perform(ui, s, .{ .number = n, .op = .pad(ch - '1') }, mods.shift);
+        return true;
+    }
+    switch (ch) {
+        0xf700, 0xf701 => browse(ui, if (ch == 0xf700) -1 else 1),
+        0xf702, 0xf703 => perform(ui, s, .{ .number = n, .op = if (ch == 0xf702) .back else .ahead }, false),
+        13 => perform(ui, s, .{ .number = n, .op = .load }, false),
+        ' ' => perform(ui, s, .{ .number = n, .op = .play }, false),
+        'k', 'K' => perform(ui, s, .{ .number = n, .op = .lock }, false),
+        'l', 'L' => perform(ui, s, .{ .number = n, .op = .loop }, false),
+        'z', 'Z' => j.zoom[n] = !j.zoom[n],
+        27 => Decks.stop(s),
+        else => return false,
+    }
+    return true;
+}

@@ -18,6 +18,8 @@ const Voice = struct {
     /// How hard its own key is held, on keyboards that know.
     press: f32 = 0,
     pressed: f32 = 0,
+    axes: [4]f32 = @splat(0),
+    release: f32 = 0,
     /// The key it played last, also after its end.
     last: ?Id = null,
 };
@@ -44,8 +46,8 @@ const Wheel = struct {
         return w.now;
     }
 };
-const Id = struct { lane: u4, pitch: u7 };
-const Key = struct { id: Id, velocity: f32 };
+const Id = struct { lane: u4, pitch: u7, member: midi.Mpe.Member = .{} };
+const Key = struct { id: Id, velocity: f32, axes: [4]f32 = @splat(0) };
 
 list: [sig.voices]Voice = @splat(.{}),
 /// Keys that are down, oldest first, also those whose voice was taken.
@@ -68,11 +70,25 @@ pub fn clear(v: *Voices) void {
     for (&v.list) |*x| {
         x.note = null;
         x.last = null;
+        x.axes = @splat(0);
+        x.release = 0;
         x.press = 0;
     }
     for ([_]*Wheel{ &v.bend, &v.modulation, &v.pressure }) |w| w.goal = @splat(0);
 }
 fn turn(v: *Voices, t: *const sig.Turn) void {
+    if (t.member.id != 0) {
+        const axis = midi.Mpe.Axis.of(t.number) orelse return;
+        const i = @backingInt(axis);
+        const value = if (axis == .pitch) t.value * @as(f32, @floatFromInt(t.member.range)) / 12 else t.value;
+        for (v.down[0..v.count]) |*k| if (k.id.member == t.member and k.id.lane == t.lane) {
+            k.axes[i] = value;
+        };
+        for (&v.list) |*x| if (x.note) |n| {
+            if (n.member == t.member and n.lane == t.lane) x.axes[i] = value;
+        };
+        return;
+    }
     const lane = @min(t.lane, midi.lanes - 1);
     switch (t.number) {
         midi.bend => v.bend.set(lane, t.value),
@@ -93,6 +109,9 @@ fn start(v: *Voices, x: *Voice, k: Key, fresh: bool) void {
     x.last = k.id;
     x.target = (@as(f32, @floatFromInt(k.id.pitch)) - 60) / 12;
     x.velocity = k.velocity;
+    x.axes = k.axes;
+    x.release = 0;
+    if (k.id.member.id != 0) x.pressed = 0;
     x.since = v.now;
     x.lane = @min(k.id.lane, midi.lanes - 1);
     x.press = 0;
@@ -191,7 +210,7 @@ fn waiting(v: *const Voices, used: usize) ?Key {
     }
     return best;
 }
-fn off(v: *Voices, used: usize, id: Id) void {
+fn off(v: *Voices, used: usize, id: Id, release: u7) void {
     v.forget(id);
     for (v.list[0..used]) |*x| {
         if (x.note == null or !std.meta.eql(x.note.?, id)) continue;
@@ -201,6 +220,8 @@ fn off(v: *Voices, used: usize, id: Id) void {
         v.now += 1;
         x.since = v.now;
         x.note = null;
+        x.release = @as(f32, @floatFromInt(release)) / 127;
+        x.axes[1] = 0;
         x.press = 0;
     }
 }
@@ -240,15 +261,17 @@ pub fn process(v: *Voices, how: *const Manner, inputs: []const *const sig.Notes,
     const used = how.used / each;
     const legato = how.legato;
     for (v.list[used..]) |*x| x.note = null;
-    for (out[0..6]) |*o| o.cv.voices = used * each;
+    for (out) |*o| o.cv.voices = used * each;
     for (0..frames) |i| {
-        for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i) v.turn(t);
+        for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i and t.member.id == 0) v.turn(t);
         // Releases come before attacks when several cables deliver on one frame.
         for ([_]bool{ false, true }) |attack| for (inputs) |notes| for (notes.slice()) |n| {
             if (n.frame != i or n.on != attack or n.drum) continue;
-            const id = Id{ .lane = n.lane, .pitch = n.pitch };
-            if (attack) v.on(used, legato, .{ .id = id, .velocity = @as(f32, @floatFromInt(n.velocity)) / 127 }) else v.off(used, id);
+            const id = Id{ .lane = n.lane, .pitch = n.pitch, .member = n.member };
+            if (attack) v.on(used, legato, .{ .id = id, .velocity = @as(f32, @floatFromInt(n.velocity)) / 127 }) else v.off(used, id, if (n.member.id == 0) 0 else n.velocity);
         };
+        // Member controls on the same frame already belong to the new key.
+        for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i and t.member.id != 0) v.turn(t);
         const bend = v.bend.next(how.reach);
         const modulation = v.modulation.next(how.reach);
         const pressure = v.pressure.next(how.reach);
@@ -258,12 +281,17 @@ pub fn process(v: *Voices, how: *const Manner, inputs: []const *const sig.Notes,
             for (0..each) |c| {
                 const k = n * each + c;
                 const place = if (each == 1) places[n] else @as(f32, @floatFromInt(2 * c)) / @as(f32, @floatFromInt(each - 1)) - 1;
-                out[0].cv.data[k][i] = x.pitch + bend[x.lane] * how.bend + if (each == 1) 0 else place * how.detune / 2;
+                out[0].cv.data[k][i] = x.pitch + x.axes[0] + bend[x.lane] * how.bend + if (each == 1) 0 else place * how.detune / 2;
                 out[1].cv.data[k][i] = if (x.note != null and !x.low) 1 else 0;
                 out[2].cv.data[k][i] = x.velocity;
                 out[3].cv.data[k][i] = modulation[x.lane];
-                out[4].cv.data[k][i] = @max(pressure[x.lane], x.pressed);
+                out[4].cv.data[k][i] = @max(pressure[x.lane], x.pressed, x.axes[1]);
                 out[5].cv.data[k][i] = place;
+                if (out.len >= 9) {
+                    out[6].cv.data[k][i] = x.axes[2];
+                    out[7].cv.data[k][i] = x.axes[3];
+                    out[8].cv.data[k][i] = x.release;
+                }
             }
             x.low = false;
         }

@@ -545,3 +545,161 @@ test "Wolf 16 bends the sound that plays" {
         try near(64 * @exp2(half_steps / 12), rises(&heard), 2.5);
     }
 }
+
+test "MPE member gestures isolate unisons on channel ten and expose timbre slide and release" {
+    const x = try Solo.init();
+    defer x.m.release();
+    const t = x.m.state.track;
+    const zone = midi.Mpe.Zone{ .mode = .lower, .range = 24 };
+    t.hears[0].store(zone.mask(), .monotonic);
+    t.zone.store(@bitCast(zone), .release);
+    t.tenth.store(Track.drum_lane, .monotonic);
+    const n = x.play(&.{
+        .{ .frame = 0, .port = 0, .channel = 9, .move = .{ .number = midi.bend, .value = 0.5 } },
+        .{ .frame = 1, .port = 0, .channel = 9, .on = true, .pitch = 60, .velocity = 100 },
+        .{ .frame = 1, .port = 0, .channel = 2, .on = true, .pitch = 60, .velocity = 90 },
+        .{ .frame = 3, .port = 0, .channel = 2, .move = .{ .number = midi.pressure, .value = 0.3 } },
+        .{ .frame = 4, .port = 0, .channel = 9, .move = .{ .number = 74, .value = 0.6 } },
+        .{ .frame = 5, .port = 0, .channel = 2, .move = .{ .number = 73, .value = 0.8 } },
+        .{ .frame = 8, .port = 0, .channel = 9, .pitch = 60, .velocity = 55 },
+        .{ .frame = 13, .port = 0, .channel = 2, .pitch = 60, .velocity = 20 },
+    });
+    try equal(4, n.count);
+    try equal(0, t.touches);
+    try equal(0, t.total);
+    try expect(!n.items[0].drum and n.items[0].member.channel == 9);
+    try expect(n.items[0].member.id != n.items[1].member.id);
+    try equal(n.items[0].member, n.items[2].member);
+    try equal(n.items[1].member, n.items[3].member);
+    var voices = Voices{};
+    var out: [9]sig.Signal = @splat(.silent(.cv));
+    voices.process(&.{ .used = 2, .glide = 1, .legato = false }, &.{n}, &out, 16);
+    try equal(1, out[0].cv.data[0][2]);
+    try equal(0, out[0].cv.data[1][2]);
+    try equal(0, out[4].cv.data[0][6]);
+    try equal(0.3, out[4].cv.data[1][6]);
+    try equal(0.6, out[6].cv.data[0][6]);
+    try equal(0.8, out[7].cv.data[1][6]);
+    try equal(0, out[1].cv.data[0][9]);
+    try equal(1, out[1].cv.data[1][9]);
+    try near(@as(f32, 55.0 / 127.0), out[8].cv.data[0][9], 1e-5);
+    try equal(0, out[1].cv.data[1][14]);
+}
+
+test "MPE records complete gestures and replays their member, release and attack state" {
+    const x = try Solo.init();
+    defer x.m.release();
+    const t = x.m.state.track;
+    const zone = midi.Mpe.Zone{ .mode = .upper, .range = 12, .members = 3 };
+    t.hears[0].store(zone.mask(), .monotonic);
+    t.zone.store(@bitCast(zone), .release);
+    t.recording.store(true, .release);
+    const c = try alloc.create(Track.Clip);
+    defer alloc.destroy(c);
+    c.* = .{ .sequencer = false, .id = 42 };
+    t.queued.store(c.id, .monotonic);
+    t.exchange.publish(c);
+    var ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = true, .position = 0, .increment = 1, .frames = 64, .live = &.{
+        .{ .frame = 0, .port = 0, .channel = 14, .move = .{ .number = 74, .value = 0.2 } },
+        .{ .frame = 0, .port = 0, .channel = 14, .pitch = 50, .on = true, .velocity = 100 },
+        .{ .frame = 5, .port = 0, .channel = 14, .move = .{ .number = midi.bend, .value = -0.25 } },
+        .{ .frame = 15, .port = 0, .channel = 14, .move = .{ .number = 74, .value = 0.8 } },
+        .{ .frame = 25, .port = 0, .channel = 14, .pitch = 50, .velocity = 71 },
+    } };
+    t.process(x.m.out, &ctx);
+    const take = t.takes.pop().?.note;
+    try equal(3, take.expression.count);
+    try equal(71, take.expression.release);
+    try equal(14, take.expression.member.channel);
+    try equal(25, take.end);
+    try expect(c.addGesture(.{ .start = 0, .length = 25, .pitch = take.pitch, .velocity = take.velocity, .lane = take.lane }, &take.expression));
+    t.exchange.publish(c);
+    ctx.live = &.{};
+    ctx.frames = 10;
+    t.process(x.m.out, &ctx);
+    const events = &x.m.out[Track.all].notes;
+    try equal(1, events.count);
+    try equal(take.expression.member, events.items[0].member);
+    try near(@as(f32, 0.2), events.turned[2].value, 0.001);
+    try equal(5, events.turned[4].frame);
+    try near(@as(f32, -0.25), events.turned[4].value, 0.001);
+    ctx.jump = false;
+    ctx.position = 10;
+    t.process(x.m.out, &ctx);
+    try near(@as(f32, 0.6), events.turned[0].value, 0.001);
+    try equal(5, events.turned[1].frame);
+    try near(@as(f32, 0.8), events.turned[1].value, 0.001);
+    ctx.position = 20;
+    t.process(x.m.out, &ctx);
+    try equal(1, events.count);
+    try expect(!events.items[0].on);
+    try equal(5, events.items[0].frame);
+    try equal(71, events.items[0].velocity);
+    try equal(0, t.total);
+}
+
+test "MPE hardware output preserves member number, channel pressure and release bytes" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.ports[0] = .from("Keys");
+    s.strip().source.zone = .{ .mode = .lower };
+    s.arm();
+    const e = &s.engine;
+    e.sending.store(true, .release);
+    e.time = .{ .now = 128, .heard = 1000, .frame = 2 };
+    try expect(e.inbox.push(.{ .time = 2, .on = true, .pitch = 61, .velocity = 92, .port = 0, .channel = 9 }));
+    try expect(e.inbox.push(.{ .time = 10, .port = 0, .channel = 9, .move = .{ .number = midi.pressure, .value = 1 } }));
+    try expect(e.inbox.push(.{ .time = 20, .port = 0, .channel = 9, .move = .{ .number = midi.bend, .value = -1 } }));
+    try expect(e.inbox.push(.{ .time = 50, .port = 0, .channel = 9, .pitch = 61, .velocity = 45 }));
+    var buf: [64]Pair = undefined;
+    e.render(&buf);
+    var seen: usize = 0;
+    const want = [_][3]u8{ .{ 0x99, 61, 92 }, .{ 0xd9, 127, 0 }, .{ 0xe9, 0, 0 }, .{ 0x89, 61, 45 } };
+    while (e.outbox.pop()) |m| {
+        if (seen == 0 and m.message[0] != 0x99) continue;
+        try expect(seen < want.len);
+        try equal(want[seen], m.message);
+        seen += 1;
+    }
+    try equal(want.len, seen);
+}
+
+test "MPE a cable preserves the original ID for gestures, release and unplug after a collision" {
+    const x = try Solo.init();
+    defer x.m.release();
+    const t = x.m.state.track;
+    const z = midi.Mpe.Zone{ .mode = .lower };
+    t.hears[0].store(z.mask(), .monotonic);
+    t.hears[sig.cable].store(0xffff, .monotonic);
+    t.zone.store(@bitCast(z), .release);
+    const source = x.key(0, 2, true, 64)[0].member;
+    var incoming = sig.Notes{};
+    const key_event = sig.Note{ .frame = 0, .pitch = 64, .velocity = 95, .lane = 0, .drum = false, .on = true, .member = source };
+    for ([_]bool{ false, true }) |unplug| {
+        incoming.clear();
+        _ = incoming.push(key_event);
+        _ = incoming.turn(.{ .frame = 6, .number = 74, .value = 0.75, .pitch = 64, .lane = 0, .member = source });
+        t.feed(&incoming, 0);
+        const n = x.play(&.{});
+        try equal(1, n.count);
+        const local = n.items[0].member;
+        try expect(local != source);
+        try equal(0.75, n.moves()[n.turns - 1].value);
+        try equal(local, n.moves()[n.turns - 1].member);
+        if (unplug) {
+            t.unplug();
+        } else {
+            incoming.clear();
+            var end = key_event;
+            end.on = false;
+            _ = incoming.push(end);
+            t.feed(&incoming, 0);
+        }
+        const off = x.play(&.{});
+        try equal(1, off.count);
+        try equal(local, off.items[0].member);
+        try expect(!off.items[0].on);
+    }
+    try equal(source, x.key(0, 2, false, 64)[0].member);
+    try equal(0, t.total);
+}

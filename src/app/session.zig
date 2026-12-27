@@ -1612,7 +1612,11 @@ pub fn tend(s: *Session) bool {
     for (s.patch.modules.items) |m| switch (m.state) {
         .plugin => |p| any = p.watch(m) or any,
         // Lists that playback is done with.
-        inline .track, .tape => |t| t.score.relay.collect(),
+        .track => |t| t.score.relay.collect(),
+        .tape => |t| {
+            t.score.relay.collect();
+            t.deck.collect();
+        },
         .protein => |p| p.collect(),
         else => {},
     };

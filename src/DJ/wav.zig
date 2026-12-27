@@ -6,6 +6,14 @@ pub const Audio = struct {
     pub fn frames(s: Audio) usize {
         return s.data.len / s.channels;
     }
+    pub fn rms(s: Audio, i: usize, n: usize) f64 {
+        var energy: f64 = 0;
+        for (s.data[i * s.channels .. (i + n) * s.channels]) |v| {
+            const x: f64 = @floatFromInt(v);
+            energy += x * x;
+        }
+        return @sqrt(energy / @as(f64, @floatFromInt(n * s.channels))) / 32768;
+    }
     pub fn mono(s: Audio, i: usize) f64 {
         const j = i * s.channels;
         return (@as(f64, @floatFromInt(s.data[j])) + @as(f64, @floatFromInt(s.data[j + s.channels - 1]))) / 65536;
@@ -31,20 +39,23 @@ pub fn parse(b: []const u8) !Audio {
             if (ch < 1 or ch > 2 or rate < 8000 or rate > 96000) return error.UnsupportedFormat;
         }
         if (std.mem.eql(u8, tag, "data")) {
-            if (ch == 0 or n == 0 or n % (2 * ch) != 0) return error.InvalidFrames;
+            if (ch == 0 or n == 0 or n % (2 * ch) != 0 or @intFromPtr(b.ptr) % 2 != 0) return error.InvalidFrames;
             return .{ .rate = rate, .channels = ch, .data = std.mem.bytesAsSlice(i16, @as([]align(2) const u8, @alignCast(b[i..][0..n]))) };
         }
         i += n + n % 2;
     }
     return error.MissingData;
 }
-pub fn write(path: []const u8, s: Audio) !void {
+pub fn write(io: std.Io, path: []const u8, s: Audio) !void {
+    if (s.channels < 1 or s.channels > 2 or s.rate < 8000 or s.rate > 96000 or s.data.len == 0 or s.data.len % s.channels != 0) return error.UnsupportedFormat;
     const bytes = std.mem.sliceAsBytes(s.data);
     if (bytes.len > 4294967259) return error.TooLarge;
-    const f = try std.fs.cwd().createFile(path, .{ .exclusive = true });
-    defer f.close();
-    errdefer std.fs.cwd().deleteFile(path) catch {};
-    const w = f.writer();
+    const f = try std.Io.Dir.cwd().createFile(io, path, .{ .exclusive = true });
+    defer f.close(io);
+    errdefer std.Io.Dir.cwd().deleteFile(io, path) catch {};
+    var buffer: [4096]u8 = undefined;
+    var writer = f.writerStreaming(io, &buffer);
+    const w = &writer.interface;
     try w.writeAll("RIFF");
     try w.writeInt(u32, @intCast(bytes.len + 36), .little);
     try w.writeAll("WAVEfmt ");
@@ -58,4 +69,5 @@ pub fn write(path: []const u8, s: Audio) !void {
     try w.writeAll("data");
     try w.writeInt(u32, @intCast(bytes.len), .little);
     try w.writeAll(bytes);
+    try w.flush();
 }

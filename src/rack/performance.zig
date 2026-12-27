@@ -3,6 +3,7 @@
 //! Publish the performance clock and the song position before advancing head.
 const std = @import("std");
 const sig = @import("signal.zig");
+const Mpe = @import("midi").Mpe;
 const Curves = @import("curves.zig");
 const Performance = @This();
 const Atomic = std.atomic.Value;
@@ -20,6 +21,8 @@ pub const Event = packed struct(u64) {
     }
 };
 events: [capacity]Atomic(u64) = @splat(.init(0)),
+members: [capacity]Atomic(u32) = @splat(.init(0)),
+ports: [capacity]Atomic(u8) = @splat(.init(0)),
 positions: [capacity]Atomic(u32) = @splat(.init(free)),
 head: Atomic(u64) = .init(0),
 /// The editor can forget a passage without moving the write pointer.
@@ -39,6 +42,8 @@ fn push(p: *Performance, ctx: *const sig.Context, l: *const sig.Live, e: Event) 
     const i = p.head.load(.monotonic);
     const position: u32 = if (ctx.playing) @intFromFloat(std.math.clamp(@round(ctx.place() + dt), 0, free - 1)) else free;
     p.positions[i % capacity].store(position, .release);
+    p.members[i % capacity].store(@bitCast(l.member), .release);
+    p.ports[i % capacity].store(l.port, .release);
     p.events[i % capacity].store(@bitCast(item), .release);
     p.head.store(i + 1, .release);
 }
@@ -51,10 +56,17 @@ pub fn wheel(p: *Performance, ctx: *const sig.Context, l: *const sig.Live, w: Cu
 }
 pub const Snapshot = struct {
     items: [capacity]Event = undefined,
+    members: [capacity]Mpe.Member = @splat(.{}),
+    ports: [capacity]u8 = @splat(0),
     positions: [capacity]u32 = undefined,
     count: usize = 0,
     wrapped: bool = false,
     now: u32 = 0,
+    pub const keys = 128 + sig.ports * 16;
+    pub fn key(s: *const Snapshot, index: usize) usize {
+        const m = s.members[index];
+        return if (m.id == 0) s.items[index].number else 128 + @as(usize, s.ports[index]) * 16 + m.channel;
+    }
     pub fn read(t: *Snapshot, p: *const Performance, clock: u64) !void {
         // Leave a block of headroom when full so the reader rarely has to retry.
         for (0..3) |_| {
@@ -64,6 +76,8 @@ pub const Snapshot = struct {
             const start = @max(first, stop -| (capacity - 128));
             for (t.items[0 .. stop - start], start..) |*item, i| {
                 item.* = @bitCast(p.events[i % capacity].load(.acquire));
+                t.members[i - start] = @bitCast(p.members[i % capacity].load(.acquire));
+                t.ports[i - start] = p.ports[i % capacity].load(.acquire);
                 t.positions[i - start] = p.positions[i % capacity].load(.acquire);
             }
             if (p.head.load(.acquire) >= start + capacity or p.floor.load(.acquire) != first) continue;

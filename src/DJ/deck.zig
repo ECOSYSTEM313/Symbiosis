@@ -1,0 +1,613 @@
+//! One live reader at the input of an audio strip. The main thread owns
+//! recordings and controls. The callback owns both playheads, including while
+//! the song is stopped. It never opens files, allocates or releases recordings.
+const std = @import("std");
+const sig = @import("../rack/signal.zig");
+const Tape = @import("../rack/tape.zig");
+const Sound = Tape.Sound;
+const Relay = @import("../rack/score.zig").Relay;
+const Exchange = @import("../rack/exchange.zig").Exchange;
+const Ring = @import("../rack/ring.zig").Ring;
+const Pair = sig.Pair;
+const both = sig.both;
+const Deck = @This();
+
+pub const Side = enum { left, thru, right };
+pub const Settings = struct {
+    bpm: f64 = 120,
+    anchor: f64 = 0, // source seconds at beat zero
+    speed: f64 = 1, // free-running ratio
+    sync: bool = false,
+    phase: bool = false,
+    quantize: bool = false,
+    slip: bool = true,
+    lock: bool = false,
+    cue: bool = false, // dry, pre-fader to Cue 1
+    level: f32 = 1,
+    side: Side = .thru,
+    cross: f32 = 0.5,
+
+    pub fn gain(s: Settings) f32 {
+        const x = switch (s.side) {
+            .left => 1 - s.cross,
+            .right => s.cross,
+            .thru => return s.level,
+        };
+        return s.level * @sin(x * (std.math.pi / 2.0));
+    }
+};
+
+pub const Command = union(enum) {
+    play: bool,
+    toggle,
+    /// Immediate seek in source seconds. Keeps play/pause.
+    seek: f64,
+    /// Start from source seconds, optionally on the next host beat.
+    launch: f64,
+    /// Relative jump in source beats.
+    jump: f64,
+    /// Signed seconds of platter travel. Bend when playing without touch.
+    jog: f64,
+    touch: bool,
+    /// Length in beats. Zero releases. A roll rejoins the unbroken take.
+    loop: f64,
+    roll: f64,
+};
+
+pub const Status = struct {
+    seconds: f64 = 0,
+    /// Straight source seconds ending at the playhead, for editable capture.
+    captured: f64 = 0,
+    speed: f64 = 0,
+    playing: bool = false,
+    queued: bool = false,
+    touching: bool = false,
+    looping: bool = false,
+    rolling: bool = false,
+    loop_start: f64 = 0,
+    loop_beats: f64 = 0,
+    locked: bool = false,
+    /// Frames on the varispeed reader beyond key lock's supported speed.
+    fallback: u64 = 0,
+    dropped: u32 = 0,
+};
+
+/// The signal and queued commands carry the same serial. A press for the
+/// record being ejected must never reach its replacement.
+const Source = struct {
+    alloc: std.mem.Allocator,
+    sound: ?*Sound,
+    serial: u64,
+    next: ?*Source = null,
+    pub fn destroy(x: *Source) void {
+        if (x.sound) |s| s.release();
+        x.alloc.destroy(x);
+    }
+};
+const Controls = struct { values: Settings = .{}, gain: f32 = 1 };
+const Event = struct { serial: u64, command: Command };
+const Report = struct { serial: u64 = 0, state: Status = .{} };
+const budget = 64;
+
+// Main thread. `sound` is borrowed from the latest Source until load/deinit.
+sound: ?*Sound = null,
+settings: Settings = .{},
+serial: u64 = 0,
+// Shared.
+source: Relay(Source) = .{},
+controls: Exchange(Controls) = .{ .slots = @splat(.{}) },
+report: Exchange(Report) = .{ .slots = @splat(.{}) },
+events: Ring(Event, budget) = .{},
+lost: std.atomic.Value(u64) = .init(0),
+// Audio thread only.
+head: Head = .{},
+output: Output = .{},
+
+/// Retains an immutable recording. Null ejects it. Failure leaves the
+/// currently playing record and any queued launch untouched.
+pub fn load(d: *Deck, alloc: std.mem.Allocator, sound: ?*Sound) !void {
+    if (sound) |s| {
+        if (s.frames.len == 0 or !(s.rate >= Sound.slowest and s.rate <= Sound.fastest)) return error.NotASound;
+        Tape.prepare();
+    }
+    const x = try alloc.create(Source);
+    d.serial +%= 1;
+    if (sound) |s| s.refs += 1;
+    x.* = .{ .alloc = alloc, .sound = sound, .serial = d.serial };
+    d.sound = sound;
+    d.source.give(x);
+}
+
+pub fn collect(d: *Deck) void {
+    d.source.collect();
+}
+
+/// Once the callback can no longer reach this deck.
+pub fn deinit(d: *Deck) void {
+    d.source.deinit();
+}
+
+fn limit(v: anytype, lo: @TypeOf(v), hi: @TypeOf(v), fallback: @TypeOf(v)) @TypeOf(v) {
+    return if (std.math.isFinite(v)) std.math.clamp(v, lo, hi) else fallback;
+}
+
+pub fn set(d: *Deck, settings: Settings) void {
+    var s = settings;
+    s.bpm = limit(s.bpm, 20, 400, 120);
+    s.speed = limit(s.speed, 0.25, 4, 1);
+    s.anchor = limit(s.anchor, -Sound.seconds, Sound.seconds, 0);
+    s.cross = limit(s.cross, 0, 1, 0.5);
+    s.level = limit(s.level, 0, 2, 1);
+    d.settings = s;
+    d.controls.publish(&.{ .values = s, .gain = s.gain() });
+}
+
+pub fn send(d: *Deck, command: Command) void {
+    if (d.sound == null) return;
+    switch (command) {
+        .seek, .jump, .launch, .jog, .loop, .roll => |x| if (!std.math.isFinite(x)) return,
+        else => {},
+    }
+    if (!d.events.push(.{ .serial = d.serial, .command = command })) d.lost.store(d.serial, .release);
+}
+
+/// One coherent snapshot even if the callback is already on the next block.
+pub fn status(d: *Deck) Status {
+    const x = d.report.take() orelse d.report.current();
+    var result = if (x.serial == d.serial) x.state else Status{};
+    result.dropped = d.events.rejected.load(.monotonic);
+    return result;
+}
+
+/// Audio thread. A pause or ejection may still have a short tail to deliver.
+pub fn awake(d: *const Deck) bool {
+    return d.head.playing or d.head.touching or d.head.launch != null or d.output.fading() or
+        d.source.waiting() or !d.events.empty() or d.lost.load(.monotonic) != 0 or
+        (d.source.now != null and d.controls.waiting());
+}
+
+fn fl(n: anytype) f64 {
+    return @floatFromInt(n);
+}
+
+/// Source positions here are fractional frames, host launch times are ticks.
+const Head = struct {
+    const Launch = struct { at: f64, start: ?f64 };
+    const Loop = struct { start: f64, end: f64, roll: bool };
+    const beat = 960;
+    const epsilon = 0.000001;
+
+    at: f64 = 0,
+    since: f64 = 0,
+    playing: bool = false,
+    touching: bool = false,
+    transport: bool = false,
+    launch: ?Launch = null,
+    loop: ?Loop = null,
+    /// What the slip head plays during a roll or scratch.
+    under: ?Loop = null,
+    target: f64 = 0,
+    shadow: f64 = 0,
+    velocity: f64 = 0,
+    bend: f64 = 0,
+    speed: f64 = 0,
+    grains: Grains = .{},
+    fallback: u64 = 0,
+
+    fn rolling(h: *const Head) bool {
+        return if (h.loop) |l| l.roll else false;
+    }
+
+    fn readout(h: *const Head, s: *const Sound, c: *const Settings) Status {
+        return .{
+            .seconds = h.at / s.rate,
+            .captured = if (h.touching or h.rolling()) 0 else @max(0, h.at - h.since) / s.rate,
+            .speed = if (h.touching) h.velocity else if (h.playing) h.speed * (1 + h.bend) else 0,
+            .playing = h.playing,
+            .queued = h.launch != null,
+            .touching = h.touching,
+            .locked = h.playing and h.grains.hop != 0,
+            .fallback = h.fallback,
+            .looping = h.loop != null and !h.rolling(),
+            .rolling = h.rolling(),
+            .loop_start = if (h.loop) |l| l.start / s.rate else 0,
+            .loop_beats = if (h.loop) |l| (l.end - l.start) / s.rate * c.bpm / 60 else 0,
+        };
+    }
+
+    fn move(h: *Head, at: f64) void {
+        h.at = at;
+        h.since = at;
+        h.loop = null;
+        h.under = null;
+        h.touching = false;
+        h.bend = 0;
+        h.grains = .{};
+    }
+
+    fn release(h: *Head, c: *const Settings) void {
+        if (h.rolling() or (h.touching and c.slip)) {
+            const restore = h.under;
+            h.move(h.shadow);
+            h.loop = restore;
+        } else if (h.touching) h.move(h.at);
+    }
+
+    fn start(h: *Head, at: ?f64, end: f64) void {
+        if (at) |x| h.move(x) else if (h.at >= end) h.move(0);
+        h.playing = true;
+        h.launch = null;
+    }
+
+    /// Returns true for a discontinuity that needs a short crossfade.
+    fn apply(h: *Head, command: Command, c: *const Settings, s: *const Sound, tick: f64) bool {
+        const rate: f64 = s.rate;
+        const end = fl(s.frames.len);
+        const period = rate * 60 / c.bpm;
+        switch (command) {
+            .toggle, .play, .launch => {
+                const go = switch (command) {
+                    .toggle => !(h.playing or h.launch != null),
+                    .play => |on| on,
+                    .launch => true,
+                    else => unreachable,
+                };
+                if (!go) {
+                    h.launch = null;
+                    h.release(c);
+                    h.playing = false;
+                    h.grains = .{};
+                    h.bend = 0;
+                    return true;
+                }
+                const at = if (command == .launch) std.math.clamp(command.launch * rate, 0, end) else null;
+                if (at == null and h.playing) return false;
+                const boundary = @ceil((tick - epsilon) / beat) * beat;
+                if (c.quantize and boundary > tick + epsilon) {
+                    h.launch = .{ .at = boundary, .start = at };
+                    return false;
+                }
+                h.start(at, end);
+                return true;
+            },
+            .seek, .jump => |x| {
+                const at = if (command == .jump) h.at + x * period else x * rate;
+                h.launch = null;
+                h.move(std.math.clamp(at, 0, end));
+                return true;
+            },
+            .touch => |on| {
+                if (h.touching == on) return false;
+                if (on) {
+                    h.release(c);
+                    h.launch = null;
+                    const loop = h.loop;
+                    h.move(h.at);
+                    h.under = loop;
+                    h.target = h.at;
+                    h.shadow = h.at;
+                    h.velocity = 0;
+                    h.touching = true;
+                } else h.release(c);
+                return true;
+            },
+            .jog => |delta| {
+                if (h.touching) {
+                    h.target = std.math.clamp(h.target + delta * rate, 0, end);
+                } else if (h.playing) {
+                    h.bend = std.math.clamp(h.bend + delta * 8, -0.08, 0.08);
+                } else {
+                    h.move(std.math.clamp(h.at + delta * rate, 0, end));
+                }
+            },
+            .loop, .roll => |beats| {
+                const roll = command == .roll;
+                if (beats <= 0) {
+                    if (h.rolling() != roll) return false;
+                    if (roll) h.release(c) else h.loop = null;
+                    return roll;
+                }
+                const length = std.math.clamp(beats * period, 1, end);
+                const was_roll = h.rolling();
+                if (h.touching or (was_roll and !roll)) h.release(c);
+                if (roll and !was_roll) {
+                    h.shadow = h.at;
+                    h.under = h.loop;
+                }
+                const first = c.anchor * rate;
+                const snap = if (c.quantize) first + @round((h.at - first) / period) * period else h.at;
+                const point = if (h.loop != null and h.loop.?.roll == roll) h.loop.?.start else snap;
+                const a = std.math.clamp(point, 0, end - length);
+                h.loop = .{ .start = a, .end = a + length, .roll = roll };
+                if (h.at < a or h.at >= a + length) {
+                    h.at = if (h.at < a) a else a + @mod(h.at - a, length);
+                    h.since = h.at;
+                    h.grains = .{};
+                    return true;
+                }
+            },
+        }
+        return false;
+    }
+
+    fn follow(h: *Head, ctx: *const sig.Context, tick: f64, s: *const Sound, c: *const Settings) void {
+        h.speed = if (c.sync) ctx.tempo / c.bpm else c.speed;
+        if (c.sync and c.phase) {
+            const source = if (h.touching or h.rolling()) h.shadow else h.at;
+            const delta = tick / beat - (source / s.rate - c.anchor) * c.bpm / 60;
+            const err = delta - @floor(delta + 0.5);
+            h.speed *= 1 + std.math.clamp(0.12 * err, -0.03, 0.03);
+        }
+        h.speed = std.math.clamp(h.speed, 0.25, 4);
+    }
+};
+
+/// Key lock. Both channels and any separated stems use the same alignment
+/// lag, matched on the original mix. No whole-file WSOLA buffer is needed.
+const Grains = struct {
+    hop: usize = 0,
+    age: usize = 0,
+    older: f64 = 0,
+    newer: f64 = 0,
+
+    /// A sparse impulse has no waveform to match. Align it to exactly one
+    /// output sample in both overlapping grains. Scan the original channels
+    /// together so anti-phase attacks and individually soloed stems agree.
+    fn attack(r: *const Tape.Head, at: f64, step: f64, half: usize) ?f64 {
+        const speed = step / r.speed;
+        if (speed < 0.75 or speed > 1.33 or @abs(speed - 1) < 1e-8) return null;
+        const center = at + fl(r.ahead);
+        const width = fl(half) * r.speed;
+        const first: usize = @intFromFloat(@max(0, center - 0.5 * width));
+        const last: usize = @intFromFloat(@min(fl(r.lead.len), center + 2.5 * width));
+        if (last <= first) return null;
+        var peak: f32 = 0;
+        var total: f32 = 0;
+        var position: usize = 0;
+        for (r.lead[first..last], first..) |p, i| {
+            const energy = @reduce(.Add, p * p);
+            total += energy;
+            if (energy > peak) {
+                position = i;
+                peak = energy;
+            }
+        }
+        if (peak < 0.0001 or peak * 24 < total) return null;
+        const delta = fl(position) - center;
+        if (delta < 0 or @abs(delta * (1 - 1 / speed)) > width * 0.5) return null;
+        return fl(position) - fl(r.ahead) - @round(delta / step) * r.speed;
+    }
+
+    fn sample(r: *const Tape.Head, x: f64, loop: ?Head.Loop) Pair {
+        if (loop) |l| if (x < l.start or x >= l.end) return r.read(l.start + @mod(x - l.start, l.end - l.start));
+        return r.read(x);
+    }
+
+    fn read(g: *Grains, r: *const Tape.Head, at: f64, step: f64, half: usize, loop: ?Head.Loop) Pair {
+        if (g.hop != half) {
+            g.* = .{ .hop = half, .older = at, .newer = at };
+        } else if (g.age == half) {
+            g.older = g.newer + fl(half) * r.speed;
+            const ideal = at + fl(half) * (step - r.speed);
+            g.newer = attack(r, at, step, half) orelse r.match(g.older, ideal, half);
+            g.age = 0;
+        }
+        const offset = fl(g.age) * r.speed;
+        const x: f32 = @floatCast(fl(g.age) / fl(half));
+        g.age += 1;
+        const a = sample(r, g.older + offset, loop);
+        if (g.older == g.newer) return a;
+        const b = sample(r, g.newer + offset, loop);
+        return a + (b - a) * both(x * x * (3 - 2 * x));
+    }
+};
+
+/// Short transitions use the last samples actually sent to each destination.
+/// A deck playing only in headphones never leaves a tail on the main bus.
+const Output = struct {
+    const Buses = struct { main: Pair = both(0), phones: Pair = both(0) };
+    last: Buses = .{},
+    before: Buses = .{},
+    progress: f32 = 1,
+    level: f32 = 0,
+    cue: f32 = 0,
+
+    fn fading(o: *const Output) bool {
+        return o.progress < 1;
+    }
+
+    fn cut(o: *Output) void {
+        o.before = o.last;
+        o.progress = 0;
+    }
+
+    fn glide(from: *f32, to: f32, alpha: f32) void {
+        if (from.* == to) return;
+        from.* += (to - from.*) * alpha;
+        if (@abs(to - from.*) < 0.00001) from.* = to;
+    }
+
+    fn put(o: *Output, frame: Pair, out: *Pair, cue: ?*Pair, fade: f32) void {
+        var now = Buses{ .main = frame * both(o.level), .phones = frame * both(o.cue) };
+        if (o.fading()) {
+            o.progress = @min(1, o.progress + fade);
+            const x = both(o.progress);
+            now.main = o.before.main + (now.main - o.before.main) * x;
+            now.phones = o.before.phones + (now.phones - o.before.phones) * x;
+        }
+        out.* += now.main;
+        if (cue) |dest| dest.* += now.phones;
+        o.last = now;
+    }
+
+    /// At native rate and a settled gain, mix four stereo frames together.
+    /// Split render blocks can begin on any sample and have an odd tail.
+    fn straight(o: *Output, dst: []Pair, src: []const Pair) void {
+        const V = @Vector(8, f32);
+        const gain: V = @splat(o.level);
+        var i: usize = 0;
+        while (i + 4 <= dst.len) : (i += 4) {
+            const x: V = @bitCast(src[i..][0..4].*);
+            const y: V = @bitCast(dst[i..][0..4].*);
+            dst[i..][0..4].* = @bitCast(@mulAdd(V, x, gain, y));
+        }
+        while (i < dst.len) : (i += 1) dst[i] += src[i] * both(o.level);
+        o.last = .{ .main = src[dst.len - 1] * both(o.level) };
+    }
+};
+
+fn headphones(ctx: *const sig.Context, from: usize, count: usize) ?[]Pair {
+    const sides = ctx.sides orelse return null;
+    const pair = ctx.cues[0];
+    const start = sides.at + from;
+    if (pair == sides.main or start + count > sides.frames) return null;
+    return (sides.of(pair) orelse return null)[start..][0..count];
+}
+
+/// Add the deck to a slice of its track, preserving monitor and clip audio.
+/// Only the audio thread enters this path. The work for commands is bounded
+/// even if a controller floods the queue and the producer keeps writing.
+pub fn mix(d: *Deck, ctx: *const sig.Context, from: usize, out: []Pair) void {
+    if (out.len == 0 or !d.awake()) return;
+    const h = &d.head;
+    const o = &d.output;
+    // Acquire the command boundary before taking the source and settings
+    // they refer to. Anything sent while we work waits for the next slice.
+    const lost = if (d.lost.load(.monotonic) == 0) 0 else d.lost.swap(0, .acquire);
+    const ready = d.events.written.load(.acquire) -% d.events.read.load(.monotonic);
+    const quiet = !h.playing and !h.touching;
+    const replaced = d.source.waiting();
+    if (replaced) {
+        d.source.release(d.source.take());
+        h.* = .{};
+        o.cut();
+    }
+    const src = d.source.now orelse return;
+    const prior = d.controls.current().values.lock;
+    const controls = d.controls.take() orelse d.controls.current();
+    const c = &controls.values;
+    if (prior != c.lock) {
+        h.grains = .{};
+        o.cut();
+    }
+    if (h.transport != ctx.playing or (from == 0 and ctx.jump)) h.launch = null;
+    h.transport = ctx.playing;
+    const tick = (if (ctx.playing) ctx.position else ctx.performance) + fl(from) * ctx.increment;
+    for (0..ready) |_| {
+        const e = d.events.pop().?;
+        if (e.serial == src.serial) if (src.sound) |s| {
+            if (h.apply(e.command, c, s, tick)) o.cut();
+        };
+    }
+    if (lost == src.serial) {
+        // A release might have been lost. A stop is safer than a stuck
+        // scratch or roll. Make this visible in the same status snapshot.
+        if (src.sound) |s| _ = h.apply(.{ .play = false }, c, s, tick);
+        o.cut();
+    }
+
+    const level = controls.gain;
+    const cue: f32 = @floatFromInt(@intFromBool(c.cue));
+    if (replaced or quiet) {
+        o.level = level;
+        o.cue = cue;
+    }
+    const fade: f32 = @floatCast(1 / (ctx.rate * 0.002));
+    const bus = if (cue != 0 or o.cue != 0 or o.last.phones[0] != 0 or o.last.phones[1] != 0) headphones(ctx, from, out.len) else null;
+    if (bus == null) o.cue = cue;
+    if (src.sound) |s| {
+        d.render(ctx, tick, out, s, c, bus, level, cue, fade);
+        d.report.publish(&.{ .serial = src.serial, .state = h.readout(s, c) });
+    } else if (o.fading()) {
+        for (out, 0..) |*y, i| o.put(both(0), y, if (bus) |b| &b[i] else null, fade);
+    }
+}
+
+fn render(d: *Deck, ctx: *const sig.Context, tick: f64, out: []Pair, s: *const Sound, c: *const Settings, bus: ?[]Pair, level: f32, cue: f32, fade: f32) void {
+    const h = &d.head;
+    const o = &d.output;
+    const end = fl(s.frames.len);
+    const natural = s.rate / ctx.rate;
+    h.follow(ctx, tick, s, c);
+    if (h.playing and !h.touching and h.loop == null and h.launch == null and
+        h.bend == 0 and h.speed == 1 and natural == 1 and !c.lock and h.at == @floor(h.at) and
+        h.at + fl(out.len) < end and !o.fading() and level == o.level and bus == null)
+    {
+        o.straight(out, s.frames[@intFromFloat(h.at)..]);
+        h.at += fl(out.len);
+        return;
+    }
+    const lead = s.lead();
+    var r = Tape.Head{ .frames = s.frames, .lead = lead.frames, .ahead = lead.from };
+    const half: usize = @max(1, @as(usize, @intFromFloat(ctx.rate * 0.02)));
+    const chase = 1 / (0.003 * ctx.rate);
+    const glide: f32 = @floatCast(1 / (ctx.rate * 0.004));
+    for (out, 0..) |*y, i| {
+        if (h.launch) |q| {
+            const now = tick + fl(i) * ctx.increment;
+            if (now + Head.epsilon >= q.at) {
+                h.start(q.start, end);
+                h.follow(ctx, now, s, c);
+                o.cut();
+            }
+        }
+        Output.glide(&o.level, level, glide);
+        Output.glide(&o.cue, cue, glide);
+        var frame = both(0);
+        const step = h.speed * (1 + h.bend) * natural;
+        if (h.bend != 0) {
+            h.bend *= 1 - 12 / ctx.rate;
+            if (@abs(h.bend) < 0.000001) h.bend = 0;
+        }
+        if (h.playing and (h.touching or h.rolling())) {
+            h.shadow += step;
+            if (h.under) |l| {
+                if (h.shadow >= l.end) h.shadow = l.start + @mod(h.shadow - l.start, l.end - l.start);
+            } else h.shadow = @min(end, h.shadow);
+        }
+        if (h.touching) {
+            const want = std.math.clamp((h.target - h.at) / (0.006 * s.rate), -4, 4);
+            h.velocity += (want - h.velocity) * chase;
+            if (@abs(h.velocity) >= 0.001) {
+                r.speed = @abs(h.velocity) * natural;
+                frame = r.read(h.at) * both(@floatCast(@min(1, @abs(h.velocity) * 15)));
+            }
+            h.at = std.math.clamp(h.at + h.velocity * natural, 0, end);
+        } else if (h.playing and h.at < end) {
+            const locked = c.lock and step >= (0.5 - 1e-8) * natural and step <= (2 + 1e-8) * natural;
+            if (locked) {
+                if (h.grains.hop == 0) o.cut();
+                r.speed = natural;
+                frame = h.grains.read(&r, h.at, step, half, h.loop);
+            } else {
+                if (h.grains.hop != 0) {
+                    h.grains = .{};
+                    o.cut();
+                }
+                if (c.lock) h.fallback +|= 1;
+                r.speed = step;
+                frame = r.read(h.at);
+            }
+            h.at += step;
+        }
+        o.put(frame, y, if (bus) |b| &b[i] else null, fade);
+        if (h.playing and !h.touching) {
+            if (h.loop) |l| {
+                if (h.at >= l.end) {
+                    h.at = l.start + @mod(h.at - l.start, l.end - l.start);
+                    h.since = h.at;
+                    h.grains = .{};
+                    o.cut();
+                }
+            } else if (h.at >= end) {
+                h.at = end;
+                h.playing = false;
+                o.cut();
+            }
+        }
+    }
+}
+
+test {
+    _ = @import("deck_tests.zig");
+}

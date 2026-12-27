@@ -54,6 +54,9 @@ pub const about: Module.Descriptor = .{
 
 /// A key that is down, or was: how many hold it, and what it became in each zone.
 const Key = struct { held: u8 = 0, zones: u8 = 0, pitch: [count]u7 = @splat(0) };
+const Member = struct { note: midi.Note, mapping: Key };
+members: [64]Member = undefined,
+member_count: usize = 0,
 keys: [lanes][128]Key = @splat(@splat(.{})),
 /// How many keys hold each note of a zone. Only the last one lets go.
 sounding: [count][lanes][128]u8 = @splat(@splat(@splat(0))),
@@ -74,22 +77,29 @@ pub fn process(x: *Zones, m: *Module, in: *const Module.Inputs, frames: usize) v
     if (in.rewired) x.silence(m);
     const lists = in.notes[0..in.note_count];
     var any = false;
-    for (lists) |l| any = any or l.count > 0;
-    if (any) {
-        for (0..frames) |i| for ([_]bool{ false, true }) |on| for (lists) |l| for (l.slice()) |*n| {
-            if (n.frame != i or n.on != on) continue;
-            if (on) x.press(m, n) else x.lift(m, n);
-        };
+    var gestures = false;
+    for (lists) |l| {
+        any = any or l.count > 0;
+        gestures = gestures or l.turns > 0;
     }
-    for (lists) |l| for (l.moves()) |t| for (0..count) |z| {
-        var y = t;
-        // What belongs to one key goes where that is.
-        if (t.pitch) |p| {
-            const k = &x.keys[@min(t.lane, lanes - 1)][p];
-            if (k.zones >> @intCast(z) & 1 == 0) continue;
-            y.pitch = k.pitch[z];
-        }
-        _ = m.out[z].notes.turn(y);
+    if (any or gestures) for (0..frames) |i| {
+        for ([_]bool{ false, true }) |on| for (lists) |l| for (l.slice()) |*n| {
+            if (n.frame != i or n.on != on) continue;
+            if (n.member.id != 0) x.memberKey(m, n) else if (on) x.press(m, n) else x.lift(m, n);
+        };
+        // A member may be reassigned later in the same block.
+        if (gestures) for (lists) |l| for (l.moves()) |t| {
+            if (t.frame != i) continue;
+            const key: ?*const Key = if (t.member.id != 0) &x.members[x.find(t.member, t.lane) orelse continue].mapping else if (t.pitch) |pitch| &x.keys[@min(t.lane, lanes - 1)][pitch] else null;
+            for (0..count) |z| {
+                var y = t;
+                if (key) |k| {
+                    if (k.zones >> @intCast(z) & 1 == 0) continue;
+                    y.pitch = k.pitch[z];
+                }
+                _ = m.out[z].notes.turn(y);
+            }
+        };
     };
     if (any or in.rewired) x.show();
 }
@@ -127,6 +137,45 @@ fn between(v: i32, a: i32, b: i32) bool {
 }
 fn moved(pitch: u7, by: i32) ?u7 {
     return std.math.cast(u7, @as(i32, pitch) + by);
+}
+fn find(x: *const Zones, member: midi.Mpe.Member, lane: u4) ?usize {
+    for (x.members[0..x.member_count], 0..) |*k, i| if (k.note.member == member and k.note.lane == lane) return i;
+    return null;
+}
+fn memberKey(x: *Zones, m: *Module, n: *const midi.Note) void {
+    if (n.on) {
+        if (x.member_count == x.members.len) return;
+        const k = &x.members[x.member_count];
+        k.* = .{ .note = n.*, .mapping = .{ .zones = x.fits(m, n.pitch, n.velocity) } };
+        x.member_count += 1;
+        x.random ^= x.random << 13;
+        x.random ^= x.random >> 17;
+        x.random ^= x.random << 5;
+        for (0..count) |z| if (k.mapping.zones >> @intCast(z) & 1 != 0) {
+            const out = &m.out[z].notes;
+            if (out.count + x.total[z] + 3 > out.items.len) {
+                k.mapping.zones &= ~(@as(u8, 1) << @intCast(z));
+                continue;
+            }
+            var y = n.*;
+            y.pitch = moved(n.pitch, m.nearest(at(z, .shift))).?;
+            k.mapping.pitch[z] = y.pitch;
+            x.last = z;
+            x.total[z] += 1;
+            _ = out.push(y);
+        };
+    } else {
+        const i = x.find(n.member, n.lane) orelse return;
+        const k = &x.members[i].mapping;
+        for (0..count) |z| if (k.zones >> @intCast(z) & 1 != 0) {
+            var y = n.*;
+            y.pitch = k.pitch[z];
+            x.total[z] -= 1;
+            _ = m.out[z].notes.push(y);
+        };
+        x.member_count -= 1;
+        x.members[i] = x.members[x.member_count];
+    }
 }
 fn press(x: *Zones, m: *Module, n: *const midi.Note) void {
     const lane = @min(n.lane, lanes - 1);
@@ -191,6 +240,13 @@ fn lift(x: *Zones, m: *Module, n: *const midi.Note) void {
 }
 /// Ends everything, because its keys may never hear their own ends.
 fn silence(x: *Zones, m: *Module) void {
+    while (x.member_count != 0) {
+        var n = x.members[x.member_count - 1].note;
+        n.on = false;
+        n.frame = 0;
+        n.velocity = 0;
+        x.memberKey(m, &n);
+    }
     for (&x.sounding, m.out[0..count], &x.total) |*zone, *o, *total| {
         for (zone, 0..) |*lane, l| for (lane, 0..) |*c, p| if (c.* > 0) {
             c.* = 0;
@@ -202,6 +258,10 @@ fn silence(x: *Zones, m: *Module) void {
 }
 fn show(x: *Zones) void {
     var all: [count][2]u64 = @splat(@splat(0));
+    for (x.members[0..x.member_count]) |*k| for (&all, 0..) |*w, z| {
+        const p = k.note.pitch;
+        if (k.mapping.zones >> @intCast(z) & 1 != 0) w[p / 64] |= @as(u64, 1) << @intCast(p % 64);
+    };
     for (&x.keys) |*lane| for (lane, 0..) |*k, p| if (k.held > 0) for (&all, 0..) |*w, z| {
         if (k.zones >> @intCast(z) & 1 != 0) w[p / 64] |= @as(u64, 1) << @intCast(p % 64);
     };

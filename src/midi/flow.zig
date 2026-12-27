@@ -1,11 +1,17 @@
 //! What every MIDI device is made of: notes, a clock, and a queue for the
 //! notes that are still to come.
 const std = @import("std");
+const Member = @import("expression.zig").Member;
 
 /// The four parts of a track. The last one is for drums.
 pub const lanes = 4;
 /// No key ends on the frame on which it begins.
-pub const Note = struct {
+/// Pack the MIDI fields so every rack signal need not grow by a kilobyte.
+/// Member and delay remain word-aligned, even when sent to a worker.
+pub const Note = packed struct {
+    member: Member = .{},
+    /// So many frames ago it was really played.
+    late: u32 = 0,
     frame: u16,
     on: bool,
     lane: u4,
@@ -16,12 +22,11 @@ pub const Note = struct {
     offset: u8 = 0,
     /// A sampler runs the other way round.
     backwards: bool = false,
-    /// So many frames ago it was really played.
-    late: u32 = 0,
 };
 /// A wheel, a lever or a knob of a keyboard that moved. It is meant for the
 /// notes of one lane. Up to 127 the numbers are those of MIDI's controllers.
 pub const Turn = struct {
+    member: Member = .{},
     frame: u16,
     lane: u4,
     number: u8,
@@ -30,11 +35,12 @@ pub const Turn = struct {
     /// Only this key, on keyboards that feel how hard each one is held.
     pitch: ?u7 = null,
     /// As a device sends it. The last byte of a pressure does not count.
-    pub fn message(t: *const Turn, channel: u4) [3]u8 {
+    pub fn message(t: *const Turn, fallback: u4) [3]u8 {
+        const channel = if (t.member.id == 0) fallback else t.member.channel;
         const v = std.math.clamp(t.value, -1, 1);
         const seven: u8 = @intFromFloat(@round(@max(0, v) * 127));
         return switch (t.number) {
-            pressure => if (t.pitch) |k| .{ 0xa0 | @as(u8, channel), k, seven } else .{ 0xd0 | @as(u8, channel), seven, 0 },
+            pressure => if (if (t.member.id == 0) t.pitch else null) |k| .{ 0xa0 | @as(u8, channel), k, seven } else .{ 0xd0 | @as(u8, channel), seven, 0 },
             bend => blk: {
                 // From 0 to 16383, with 8192 in the middle.
                 const wide: u14 = @intFromFloat(@round(8192 + v * @as(f32, if (v < 0) 8192 else 8191)));
@@ -81,7 +87,7 @@ pub const Notes = struct {
         while (i > 0) {
             i -= 1;
             const old = &n.turned[i];
-            if (old.lane != t.lane or old.number != t.number or old.pitch != t.pitch) continue;
+            if (old.lane != t.lane or old.number != t.number or old.pitch != t.pitch or old.member != t.member) continue;
             old.value = t.value;
             return true;
         }
@@ -197,6 +203,29 @@ pub const Flow = struct {
     sounding: [lanes][128]u8 = @splat(@splat(0)),
     since: [lanes][128]u64 = @splat(@splat(0)),
     total: usize = 0,
+    members: [64]Note = undefined,
+    member_count: usize = 0,
+    pub fn memberIndex(f: *const Flow, lane: u4, member: Member) ?usize {
+        for (f.members[0..f.member_count], 0..) |*n, i| if (n.lane == lane and n.member == member) return i;
+        return null;
+    }
+    pub fn memberKey(f: *Flow, event: Note) void {
+        var n = event;
+        if (n.on) {
+            if (f.member_count == f.members.len or f.out[0].count + f.total + 3 > f.out[0].items.len) return;
+            f.members[f.member_count] = n;
+            f.member_count += 1;
+            f.total += 1;
+        } else {
+            const index = f.memberIndex(n.lane, n.member) orelse return;
+            n.pitch = f.members[index].pitch;
+            f.member_count -= 1;
+            f.members[index] = f.members[f.member_count];
+            f.total -= 1;
+        }
+        _ = f.out[0].push(n);
+        _ = f.out[1 + @as(usize, n.lane)].push(n);
+    }
 
     pub fn time(f: *const Flow) u64 {
         return f.now + f.frame;
@@ -300,6 +329,13 @@ pub const Flow = struct {
     }
     /// Ends everything and forgets what was still to come.
     pub fn silence(f: *Flow) void {
+        while (f.member_count > 0) {
+            var release = f.members[f.member_count - 1];
+            release.on = false;
+            release.velocity = 0;
+            release.frame = f.frame;
+            f.memberKey(release);
+        }
         f.count = 0;
         f.full = false;
         for (&f.sounding, 0..) |*lane, i| for (lane, 0..) |*n, pitch| if (n.* > 0) {

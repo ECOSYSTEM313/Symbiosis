@@ -18,7 +18,7 @@ const Hit = struct { time: f64, weight: f64 };
 // Fold attacks onto a circular beat. Weight the strongest neighborhood
 // against both total attacks and expected beat count to reject double time.
 fn evaluate(hits: []const Hit, bpm: f64) Grid {
-    var bins = [_]f64{0} ** 64;
+    var bins: [64]f64 = @splat(0);
     const period = 60 / bpm;
     var total: f64 = 0;
     for (hits) |h| {
@@ -53,22 +53,25 @@ fn evaluate(hits: []const Hit, bpm: f64) Grid {
     return .{ .bpm = bpm, .anchor = phase * period, .score = best / total * @sqrt(f(hits.len) / (1 + span / period)) };
 }
 pub fn detect(a: std.mem.Allocator, s: Audio) !?Grid {
-    var hits = std.ArrayList(Hit).init(a);
-    defer hits.deinit();
-    const hop = s.rate / 200;
+    return detectStream(a, s);
+}
+/// Read normalized window energy in place. No second PCM copy for a DAW recording.
+pub fn detectStream(a: std.mem.Allocator, s: anytype) !?Grid {
+    if (s.rate < 200) return null;
+    var hits: std.ArrayList(Hit) = .empty;
+    defer hits.deinit(a);
     var prev: f64 = 0;
     var avg: f64 = 0;
     var i: usize = 0;
-    while (i + hop <= s.frames()) : (i += hop) {
-        var energy: f64 = 0;
-        for (s.data[i * s.channels .. (i + hop) * s.channels]) |v| {
-            const x: f64 = @floatFromInt(v);
-            energy += x * x;
-        }
-        const rms = @sqrt(energy / f(hop * s.channels)) / 32768;
+    // Alternate hop lengths when needed, e.g. 220/221 at 44.1 kHz.
+    var window: usize = 1;
+    while (window * s.rate / 200 <= s.frames()) : (window += 1) {
+        const end = window * s.rate / 200;
+        const rms = s.rms(i, end - i);
         const flux = @max(0, rms - prev);
         if (flux > 0.006 and flux > avg * 3 and (hits.items.len == 0 or f(i) / f(s.rate) - hits.items[hits.items.len - 1].time > 0.06))
-            try hits.append(.{ .time = f(i) / f(s.rate), .weight = @sqrt(flux) });
+            try hits.append(a, .{ .time = f(i) / f(s.rate), .weight = @sqrt(flux) });
+        i = end;
         prev = rms;
         avg = avg * 0.96 + flux * 0.04;
     }

@@ -37,6 +37,7 @@ const Groups = Session.Groups;
 const Hands = Session.Hands;
 const Phrase = midi.Phrase;
 const Job = Model.Job;
+const Decks = @import("../decks.zig");
 const Surfaces = @This();
 
 pub const Page = enum { session, keys, steps, mixer };
@@ -175,6 +176,10 @@ fn settle(ui: *Ui, s: *Session, m: *Midi) !void {
     for (m.slots.getPtr(.in).slice(), 0..) |*slot, port| {
         const want = if (slot.endpoint != 0 and slot.use.remote) entryOf(x, slot) else null;
         if (x.live[port]) |live| if (live.entry != want) {
+            for (live.model().all(), 0..) |control, i| if (control.job == .dj and live.down.isSet(i)) {
+                const key = Decks.Target.surface(ui.dj.pair, control.job.dj) orelse continue;
+                Ui.DJ.letGo(s, key);
+            };
             release(m, port, live);
             alloc.destroy(live);
             x.live[port] = null;
@@ -383,6 +388,7 @@ fn targetOf(ui: *const Ui, s: *Session, live: *const Live, job: Job) ?Target {
         }
     }.f;
     return switch (job) {
+        .dj_dial => |data| .{ .dj = Decks.Target.dial(ui.dj.pair, data) orelse return null },
         .level => |c| channel(s, live, c, 0),
         .pan => |c| channel(s, live, c, 1),
         .send => |x| channel(s, live, x[0], Module.first_send + @as(usize, x[1])),
@@ -559,6 +565,20 @@ pub fn hear(ui: *Ui, s: *Session, m: *Midi, c: *const Remote.Call) bool {
     }, .channel = c.channel, .number = @intCast(c.number & 127) };
     const i = model.seek(at) orelse return false;
     const x = &model.controls[i];
+    if (x.job == .dj or x.job == .dj_dial) {
+        const key = (if (x.job == .dj) Decks.Target.surface(ui.dj.pair, x.job.dj) else Decks.Target.dial(ui.dj.pair, x.job.dj_dial)) orelse return false;
+        if (key.op == .browse) {
+            Ui.DJ.browse(ui, if (c.value > 64) -1 else if (c.value > 0) 1 else 0);
+        } else if (key.op.continuous()) {
+            turn(ui, s, m, live, i, c);
+        } else {
+            const on = c.value > 0;
+            if (on == live.down.isSet(i)) return true;
+            live.down.setValue(i, on);
+            if (on) Ui.DJ.perform(ui, s, key, false) else Ui.DJ.letGo(s, key);
+        }
+        return true;
+    }
     if (Job.turns(x.job)) {
         turn(ui, s, m, live, i, c);
         return true;
@@ -625,7 +645,7 @@ fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, t
     const shift = live.holds(.shift);
     ui.map.moved = Midi.now();
     switch (c.job) {
-        .none, .shift, .delete, .double, .touch, .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down => {},
+        .dj_dial, .dj, .none, .shift, .delete, .double, .touch, .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down => {},
         .pad => |p| switch (live.page) {
             .session => pressClip(ui, s, live, p),
             .keys => switch (keyAt(s, live, p[0], p[1])) {
@@ -935,7 +955,11 @@ fn padLamp(ui: *const Ui, s: *Session, live: *const Live, steps: *const Steps, p
 fn buttonLamp(ui: *const Ui, s: *Session, live: *const Live, job: Job) Lamp {
     const plays = s.engine.playing.load(.monotonic);
     switch (job) {
-        .none, .pad => return .{},
+        .dj => |data| {
+            const key = Decks.Target.surface(ui.dj.pair, data) orelse return .{};
+            return lampOf(green, Decks.current(s, key) > 0.5);
+        },
+        .dj_dial, .none, .pad => return .{},
         .scene => |r| {
             if (live.page == .mixer) return if (r < 8) lampOf(amber, @backingInt(live.board) == r) else .{};
             if (live.page == .steps) {

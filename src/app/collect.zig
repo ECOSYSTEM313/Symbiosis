@@ -28,30 +28,35 @@ pub fn collect(io: std.Io, alloc: std.mem.Allocator, s: *Session, path: []const 
     var report = Report{};
     // Where each file has gone, for many clips can have the same. Null if it is lost.
     var known: std.StringHashMapUnmanaged(?[]const u8) = .empty;
+    var sounds: std.ArrayList(*Tape.Sound) = .empty;
+    for (s.strips.items) |x| if (x.module.state == .tape) {
+        if (x.module.state.tape.sourceOf()) |y| try sounds.append(a, y);
+    };
     var all = Session.Walk{ .s = s };
     while (all.next()) |c| {
         if (c.body != .sound) continue;
         const comp = &c.body.sound.comp;
-        for (comp.takes[0..comp.count]) |*t| {
-            var next = t.sound;
-            while (next) |y| : (next = if (y.origin) |o| o.sound else null) {
-                const there = isThere(io, y.path);
-                if (there and near(home, y.path)) continue;
-                const place = try known.getOrPut(a, y.path);
-                if (!place.found_existing) {
-                    place.key_ptr.* = try a.dupe(u8, y.path);
-                    place.value_ptr.* = null;
-                    if (there or y.frames.len > 0) {
-                        try Dir.cwd().createDirPath(io, folder);
-                        place.value_ptr.* = try bring(io, a, folder, y, there);
-                        report.copied += 1;
-                    } else report.missing += 1;
-                }
-                const to = place.value_ptr.* orelse continue;
-                const own = try y.alloc.dupe(u8, to);
-                y.alloc.free(y.path);
-                y.path = own;
+        for (comp.takes[0..comp.count]) |*t| if (t.sound) |y| try sounds.append(a, y);
+    }
+    for (sounds.items) |sound| {
+        var next: ?*Tape.Sound = sound;
+        while (next) |y| : (next = if (y.origin) |o| o.sound else null) {
+            const there = isThere(io, y.path);
+            if (there and near(home, y.path)) continue;
+            const place = try known.getOrPut(a, y.path);
+            if (!place.found_existing) {
+                place.key_ptr.* = try a.dupe(u8, y.path);
+                place.value_ptr.* = null;
+                if (there or y.frames.len > 0) {
+                    try Dir.cwd().createDirPath(io, folder);
+                    place.value_ptr.* = try bring(io, a, folder, y, there);
+                    report.copied += 1;
+                } else report.missing += 1;
             }
+            const to = place.value_ptr.* orelse continue;
+            const own = try y.alloc.dupe(u8, to);
+            y.alloc.free(y.path);
+            y.path = own;
         }
     }
     return report;

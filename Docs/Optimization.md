@@ -1103,3 +1103,1188 @@ llvm-mca -mcpu=znver3 --bottleneck-analysis --timeline svf.s
 3. Check the **Bottleneck Analysis** section at the bottom of the output:
 * **High `Data Dependencies` percentage (e.g., 85%+):** Your filter is **latency-bound** on the loop-carried `ic1`/`ic2` feedback chain. The CPU's other vector FMA ports are sitting idle waiting for sample `n` to finish before starting sample `n + 1`. Fix this by interleaving **two independent voice groups** inside the same loop (`ic1_a`, `ic1_b`) so the CPU hides FMA latency across both chains.
 * **High `Resource Pressure` on load/store ports:** Your kernel is **memory-bound**. Fuse adjacent channel-strip stages (e.g., oscillator → filter → VCA) into one pass so samples stay in vector registers instead of round-tripping through L1 cache.
+
+A single Cytomic SVF has a tight loop-carried dependency chain (`ic2 -> v3 -> v2 -> ic2`) that spans roughly 12–16 CPU cycles per sample. Modern CPUs can issue 2 to 4 vector FMAs per cycle (2 on AVX2, 4 on Apple Silicon), so a single `SimdSvfBank` leaves most of those execution units idle waiting for the previous sample to finish.
+
+Processing **two independent `SimdSvfBank` voice groups inside the same sample loop** feeds independent FMA chains into those empty latency slots, often yielding a **1.5×–1.9× throughput gain** (8 voices per pass on NEON, 16 on AVX2) with no algorithmic change.
+
+## 1. Dual-Group Interleaved SVF Kernel
+
+Add `processDualBlock` inside `SimdSvfBank(lane_count)`. Two implementation details make or break the generated assembly:
+
+* **Mark both buffer slices `noalias`:** Without `noalias`, LLVM assumes writing to `samples_a[i]` could overwrite `samples_b[i]` and refuses to overlap Group B's load with Group A's store.
+* **Keep each group's operations contiguous in source:** You do not need to manually weave line-by-line (`v3_a`, `v3_b`, `v1_a`, `v1_b`). Because the two groups have zero data dependencies between them, LLVM's instruction scheduler and the CPU's out-of-order engine automatically overlap them while keeping temporary register lifetimes shorter.
+
+```zig
+/// Process two independent voice groups in lockstep to hide FMA feedback latency.
+/// Runs 8 voices/iteration on 4-lane NEON or 16 voices/iteration on 8-lane AVX2.
+pub fn processDualBlock(
+    comptime mode: FilterMode,
+    noalias bank_a: *Self,
+    noalias bank_b: *Self,
+    noalias samples_a: []Vec,
+    noalias samples_b: []Vec,
+) void {
+    @setFloatMode(.optimized);
+    std.debug.assert(samples_a.len == samples_b.len);
+
+    // Hoist all state and coefficients into local registers once per block.
+    var ic1_a = bank_a.ic1eq;
+    var ic2_a = bank_a.ic2eq;
+    const a1_a = bank_a.a1;
+    const a2_a = bank_a.a2;
+    const a3_a = bank_a.a3;
+    const k_a = bank_a.k;
+
+    var ic1_b = bank_b.ic1eq;
+    var ic2_b = bank_b.ic2eq;
+    const a1_b = bank_b.a1;
+    const a2_b = bank_b.a2;
+    const a3_b = bank_b.a3;
+    const k_b = bank_b.k;
+
+    const two: Vec = @splat(2.0);
+
+    for (samples_a, samples_b) |*slot_a, *slot_b| {
+        // Group A (independent recurrence chain 1)
+        const v0_a = slot_a.*;
+        const v3_a = v0_a - ic2_a;
+        const v1_a = @mulAdd(Vec, a1_a, ic1_a, a2_a * v3_a);
+        const v2_a = @mulAdd(Vec, a2_a, ic1_a, @mulAdd(Vec, a3_a, v3_a, ic2_a));
+        ic1_a = @mulAdd(Vec, two, v1_a, -ic1_a);
+        ic2_a = @mulAdd(Vec, two, v2_a, -ic2_a);
+        slot_a.* = switch (mode) {
+            .lowpass => v2_a,
+            .bandpass => v1_a,
+            .highpass => v0_a - @mulAdd(Vec, k_a, v1_a, v2_a),
+            .notch => v0_a - k_a * v1_a,
+        };
+
+        // Group B (independent recurrence chain 2)
+        const v0_b = slot_b.*;
+        const v3_b = v0_b - ic2_b;
+        const v1_b = @mulAdd(Vec, a1_b, ic1_b, a2_b * v3_b);
+        const v2_b = @mulAdd(Vec, a2_b, ic1_b, @mulAdd(Vec, a3_b, v3_b, ic2_b));
+        ic1_b = @mulAdd(Vec, two, v1_b, -ic1_b);
+        ic2_b = @mulAdd(Vec, two, v2_b, -ic2_b);
+        slot_b.* = switch (mode) {
+            .lowpass => v2_b,
+            .bandpass => v1_b,
+            .highpass => v0_b - @mulAdd(Vec, k_b, v1_b, v2_b),
+            .notch => v0_b - k_b * v1_b,
+        };
+    }
+
+    bank_a.ic1eq = ic1_a;
+    bank_a.ic2eq = ic2_a;
+    bank_b.ic1eq = ic1_b;
+    bank_b.ic2eq = ic2_b;
+}
+
+```
+
+### Contiguous Pair Buffers (Eliminates Aliasing & Extra Address Registers)
+
+If your voice pool already allocates groups in pairs, store the scratch buffer as `[][2]Vec` instead of two separate slices. Both voice groups then share a single base pointer and sit adjacent in the same cache line (32 bytes on NEON, 64 bytes on AVX2):
+
+```zig
+// Single contiguous scratch buffer for an 8-voice (NEON) or 16-voice (AVX2) pair
+var pair_scratch: [64][2]Vec align(64) = undefined;
+
+for (&pair_scratch) |*pair| {
+    const v0_a = pair[0];
+    // ... Group A updates pair[0] ...
+    const v0_b = pair[1];
+    // ... Group B updates pair[1] ...
+}
+
+```
+
+## 2. Watch the Register-Pressure Cliff (ARM64 vs. AVX2)
+
+Interleaving only speeds up execution as long as all live state stays in vector registers. Cross the architecture's SIMD register count and LLVM starts spilling to the stack on every sample, erasing the latency win.
+
+| Variant | Live Vector Regs Needed | ARM64 NEON (32 `v` regs) | x86-64 AVX2 (16 `ymm` regs) |
+| --- | --- | --- | --- |
+| **1 group, static LP/BP** | ~9 (2 state, 3 coeff, 1 const, ~3 temp) | Fits easily | Fits easily |
+| **2 groups, static LP/BP** | ~15 (4 state, 6 coeff, 1 const, ~4 temp) | Fits easily (can push to 3–4 groups) | Fits right at ceiling |
+| **2 groups, static HP/Notch** | ~17 (+2 `k` regs) | Fits easily | Borderline (check `.s` for spills) |
+| **2 groups, per-sample ramped** | ~21–24 (+6–8 `da`/`dk` regs) | Fits with room to spare | **Spills to stack** |
+
+### Handling Ramped Coefficients Across Both Architectures
+
+Because ARM64 has 32 vector registers (`v0`–`v31`), a dual-group `processDualBlockRamped` runs completely spill-free on Apple Silicon. On x86-64 without AVX-512 (only 16 `ymm` registers), ramping two groups simultaneously forces spills. Use a comptime architecture gate so each target picks the faster layout automatically:
+
+```zig
+const builtin = @import("builtin");
+
+pub fn processPairRamped(
+    comptime mode: FilterMode,
+    noalias bank_a: *Self,
+    noalias bank_b: *Self,
+    noalias samples_a: []Vec,
+    noalias samples_b: []Vec,
+    target_a: Coeffs,
+    target_b: Coeffs,
+) void {
+    // 32+ vector registers (ARM64 NEON, x86-64 AVX-512): interleave directly.
+    // 16 vector registers (SSE/AVX2): run sequentially to avoid stack spills.
+    const has_32_vec_regs = comptime (builtin.cpu.arch == .aarch64) or
+        (builtin.cpu.arch == .x86_64 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx512f));
+
+    if (has_32_vec_regs) {
+        processDualBlockRamped(mode, bank_a, bank_b, samples_a, samples_b, target_a, target_b);
+    } else {
+        bank_a.processBlockRamped(mode, samples_a, target_a);
+        bank_b.processBlockRamped(mode, samples_b, target_b);
+    }
+}
+
+```
+
+## 3. Pushing Further on 4-Pipe ARM64 (Apple Silicon)
+
+Apple M-series Performance cores have **4 NEON FMA pipelines** and 32 vector registers. For static or block-stepped filters, interleaving **3 or 4 groups** (`comptime group_count = 3` or `4` with `[][group_count]Vec`) saturates all four vector pipes:
+
+```zig
+pub fn processMultiBlock(
+    comptime mode: FilterMode,
+    comptime group_count: comptime_int,
+    banks: *[group_count]Self,
+    samples: [][group_count]Vec,
+) void {
+    @setFloatMode(.optimized);
+
+    var ic1: [group_count]Vec = undefined;
+    var ic2: [group_count]Vec = undefined;
+    var a1: [group_count]Vec = undefined;
+    var a2: [group_count]Vec = undefined;
+    var a3: [group_count]Vec = undefined;
+    var k: [group_count]Vec = undefined;
+
+    inline for (0..group_count) |g| {
+        ic1[g] = banks[g].ic1eq;
+        ic2[g] = banks[g].ic2eq;
+        a1[g] = banks[g].a1;
+        a2[g] = banks[g].a2;
+        a3[g] = banks[g].a3;
+        k[g] = banks[g].k;
+    }
+
+    const two: Vec = @splat(2.0);
+
+    for (samples) |*frame| {
+        inline for (0..group_count) |g| {
+            const v0 = frame[g];
+            const v3 = v0 - ic2[g];
+            const v1 = @mulAdd(Vec, a1[g], ic1[g], a2[g] * v3);
+            const v2 = @mulAdd(Vec, a2[g], ic1[g], @mulAdd(Vec, a3[g], v3, ic2[g]));
+            ic1[g] = @mulAdd(Vec, two, v1, -ic1[g]);
+            ic2[g] = @mulAdd(Vec, two, v2, -ic2[g]);
+            frame[g] = switch (mode) {
+                .lowpass => v2,
+                .bandpass => v1,
+                .highpass => v0 - @mulAdd(Vec, k[g], v1, v2),
+                .notch => v0 - k[g] * v1,
+            };
+        }
+    }
+
+    inline for (0..group_count) |g| {
+        banks[g].ic1eq = ic1[g];
+        banks[g].ic2eq = ic2[g];
+    }
+}
+
+```
+
+## 4. Verify the Gain With `llvm-mca`
+
+Emit assembly for both `processBlock` and `processDualBlock`, wrap each inner loop with `# LLVM-MCA-BEGIN` / `# LLVM-MCA-END`, and compare:
+
+```bash
+zig build-obj src/svf.zig -OReleaseFast -mcpu=native -femit-asm=svf.s
+llvm-mca -mcpu=apple-m3 --bottleneck-analysis svf.s
+
+```
+
+Look for three concrete confirmation signals:
+
+1. **Zero stack traffic inside the loop:** No `str q*, [sp, ...]` (ARM64) or `vmovaps [rsp + ...], ymm*` (AVX2). If spills appear on AVX2 for `highpass`/`notch`, drop back to `group_count = 1` for those modes or hoist `k` reads from a hot `const` struct.
+2. **Higher IPC and lower `Data Dependencies`:** `IPC` should nearly double from ~1.5 toward ~3.0+ on Apple Silicon (or ~2.0+ on AVX2), while the `Data Dependencies` bottleneck percentage drops sharply.
+3. **Cycles per voice group:** Divide `Total Cycles / 100 iterations` by `group_count`. Even if total loop cycles rise slightly (e.g., from 14 cycles to 16 cycles for 2 groups), cost per voice drops from 14 cycles to **8 cycles**—a 1.75× speedup.
+
+To feed `SimdSvfBank.processMultiBlock` with zero transposes or temporary copies, organize the oscillators in the exact same **AoSoA `[][2]Vec` layout**. Two groups of `N` voices render side-by-side into a single cache-line-aligned `[32][2]Vec` scratchpad, which then passes straight into the interleaved SVF and reduces down to stereo only once at the end of the voice chain.
+
+Three details keep a SIMD PolyBLEP kernel fast and glitch-free:
+
+* **Precompute `inv_dt = 1.0 / dt` once per sub-block:** Avoids 10–14 cycle vector divisions (`fdiv`/`vdivps`) inside the inner sample loop.
+* **Branchless unified PolyBLEP/PolyBLAMP:** Computing a single normalized distance `d` via `@select` cuts the squaring/cubing math in half and guarantees zero branches per lane.
+* **DC-compensated PWM:** Subtracting `2 * pw - 1` from pulse waves prevents pulse-width modulation from slamming low-frequency DC steps into a resonant SVF.
+
+## 1. AoSoA SIMD PolyBLEP Oscillator Bank
+
+```zig
+const std = @import("std");
+
+pub const Waveform = enum {
+    saw,
+    pulse,
+    triangle,
+};
+
+pub fn SimdOscBank(comptime lane_count: comptime_int) type {
+    return struct {
+        const Self = @This();
+        pub const lanes = lane_count;
+        pub const Vec = @Vector(lanes, f32);
+
+        phase: Vec = @splat(0.0), // [0.0, 1.0)
+        dt: Vec = @splat(0.0), // freq_hz / sample_rate, clamped to [0.0, 0.49]
+        inv_dt: Vec = @splat(0.0), // 1.0 / max(dt, 1e-6) — always finite, never NaN/Inf
+        pw: Vec = @splat(0.5), // pulse width in [0.02, 0.98]
+
+        /// Update per-voice phase increments once per sub-block (e.g., every 16–32 frames).
+        /// Idle voices can pass 0.0 Hz safely without generating Inf/NaN in `inv_dt`.
+        pub fn setFreqs(self: *Self, freq_hz: Vec, inv_sample_rate: f32) void {
+            @setFloatMode(.optimized);
+            const zero: Vec = @splat(0.0);
+            const max_dt: Vec = @splat(0.49);
+            const eps: Vec = @splat(1e-6);
+            const one: Vec = @splat(1.0);
+
+            const dt = @min(@max(freq_hz * @as(Vec, @splat(inv_sample_rate)), zero), max_dt);
+            self.dt = dt;
+            self.inv_dt = one / @max(dt, eps);
+        }
+
+        /// Update pulse width per voice, clamped away from edges so the two
+        /// PolyBLEP transitions never overlap even at high notes.
+        pub fn setPulseWidth(self: *Self, pw: Vec) void {
+            const min_pw = @max(@as(Vec, @splat(0.02)), self.dt);
+            const max_pw = @min(@as(Vec, @splat(0.98)), @as(Vec, @splat(1.0)) - self.dt);
+            self.pw = @min(@max(pw, min_pw), max_pw);
+        }
+
+        /// Reset a single voice lane on note-on without disturbing sibling lanes.
+        pub fn resetLane(self: *Self, lane: usize, initial_phase: f32) void {
+            self.phase[lane] = initial_phase;
+        }
+
+        /// Branchless SIMD PolyBLEP residual for a step of height +/-2 at phase 0.
+        inline fn polyBlep(t: Vec, dt: Vec, inv_dt: Vec) Vec {
+            const zero: Vec = @splat(0.0);
+            const one: Vec = @splat(1.0);
+            const one_minus_dt = one - dt;
+
+            const lo_mask = t < dt;
+            const hi_mask = t > one_minus_dt;
+
+            // Normalized distance into the 2-sample transition window: [0, 1]
+            const d_lo = @mulAdd(Vec, -t, inv_dt, one); // 1 - t / dt
+            const d_hi = (t - one_minus_dt) * inv_dt; // (t - (1 - dt)) / dt
+
+            const d = @select(f32, lo_mask, d_lo, @select(f32, hi_mask, d_hi, zero));
+            const d2 = d * d;
+            return @select(f32, lo_mask, -d2, d2);
+        }
+
+        /// Branchless, stateless SIMD PolyBLAMP residual for a triangle slope corner
+        /// (slope change +/-8). Avoids leaky-integrator drift during pitch glides.
+        inline fn polyBlamp(t: Vec, dt: Vec, inv_dt: Vec) Vec {
+            const zero: Vec = @splat(0.0);
+            const one: Vec = @splat(1.0);
+            const four_thirds: Vec = @splat(4.0 / 3.0);
+            const one_minus_dt = one - dt;
+
+            const lo_mask = t < dt;
+            const hi_mask = t > one_minus_dt;
+
+            const d_lo = @mulAdd(Vec, -t, inv_dt, one);
+            const d_hi = (t - one_minus_dt) * inv_dt;
+
+            const d = @select(f32, lo_mask, d_lo, @select(f32, hi_mask, d_hi, zero));
+            return (four_thirds * dt) * (d * d * d);
+        }
+
+        /// Render `group_count` oscillator banks directly into `[][group_count]Vec`.
+        /// Set `accumulate = false` for Osc 1 (overwrite scratch) and `accumulate = true`
+        /// for Osc 2 (mix-add directly into the same scratchpad before filtering).
+        pub fn renderMultiBlock(
+            comptime wave: Waveform,
+            comptime group_count: comptime_int,
+            comptime accumulate: bool,
+            banks: *[group_count]Self,
+            gains: [group_count]Vec,
+            noalias out: [][group_count]Vec,
+        ) void {
+            @setFloatMode(.optimized);
+
+            var phase: [group_count]Vec = undefined;
+            var dt: [group_count]Vec = undefined;
+            var inv_dt: [group_count]Vec = undefined;
+            var pw: [group_count]Vec = undefined;
+            var dc: [group_count]Vec = undefined;
+
+            const zero: Vec = @splat(0.0);
+            const half: Vec = @splat(0.5);
+            const one: Vec = @splat(1.0);
+            const two: Vec = @splat(2.0);
+            const three: Vec = @splat(3.0);
+            const four: Vec = @splat(4.0);
+
+            inline for (0..group_count) |g| {
+                phase[g] = banks[g].phase;
+                dt[g] = banks[g].dt;
+                inv_dt[g] = banks[g].inv_dt;
+                pw[g] = banks[g].pw;
+                dc[g] = @mulAdd(Vec, two, pw[g], -one);
+            }
+
+            for (out) |*frame| {
+                inline for (0..group_count) |g| {
+                    const t = phase[g];
+                    const inc = dt[g];
+                    const inv_inc = inv_dt[g];
+
+                    const sample = switch (wave) {
+                        .saw => blk: {
+                            const naive = @mulAdd(Vec, two, t, -one);
+                            break :blk naive - polyBlep(t, inc, inv_inc);
+                        },
+                        .pulse => blk: {
+                            const naive = @select(f32, t < pw[g], one, -one);
+                            var t2 = t - pw[g];
+                            t2 += @select(f32, t2 < zero, one, zero);
+                            break :blk naive + polyBlep(t, inc, inv_inc) - polyBlep(t2, inc, inv_inc) - dc[g];
+                        },
+                        .triangle => blk: {
+                            const rising = @mulAdd(Vec, four, t, -one);
+                            const falling = @mulAdd(Vec, -four, t, three);
+                            const naive = @select(f32, t < half, rising, falling);
+                            var t2 = t - half;
+                            t2 += @select(f32, t2 < zero, one, zero);
+                            break :blk naive + polyBlamp(t, inc, inv_inc) - polyBlamp(t2, inc, inv_inc);
+                        },
+                    };
+
+                    if (accumulate) {
+                        frame[g] = @mulAdd(Vec, sample, gains[g], frame[g]);
+                    } else {
+                        frame[g] = sample * gains[g];
+                    }
+
+                    // Branchless phase wrap (valid since inc <= 0.49)
+                    const next_t = t + inc;
+                    phase[g] = next_t - @select(f32, next_t >= one, one, zero);
+                }
+            }
+
+            inline for (0..group_count) |g| {
+                banks[g].phase = phase[g];
+            }
+        }
+    };
+}
+
+```
+
+## 2. Wiring Osc 1 + Osc 2 → Interleaved SVF → Stereo Mix Bus
+
+This voice-pair pipeline processes **8 voices simultaneously on ARM64 NEON** (or **16 voices on x86-64 AVX2**) inside a single 32-frame L1-resident scratchpad (`1 KB` on NEON, `2 KB` on AVX2).
+
+```zig
+const std = @import("std");
+
+const lanes = std.simd.suggestVectorLength(f32) orelse 4;
+const OscGroup = SimdOscBank(lanes);
+const SvfGroup = SimdSvfBank(lanes);
+const Vec = OscGroup.Vec;
+
+pub const VoicePair = struct {
+    osc1: [2]OscGroup = .{ .{}, .{} },
+    osc2: [2]OscGroup = .{ .{}, .{} },
+    svf: [2]SvfGroup = .{ .{}, .{} },
+
+    // Per-sub-block modulation targets (updated by envelopes/LFOs every 32 frames)
+    osc1_gain: [2]Vec = .{ @splat(0.5), @splat(0.5) },
+    osc2_gain: [2]Vec = .{ @splat(0.5), @splat(0.5) },
+    amp_l: [2]Vec = .{ @splat(0.0), @splat(0.0) },
+    amp_r: [2]Vec = .{ @splat(0.0), @splat(0.0) },
+    cutoff_hz: [2]Vec = .{ @splat(2000.0), @splat(2000.0) },
+    q: [2]Vec = .{ @splat(0.707), @splat(0.707) },
+};
+
+/// Renders 2*lanes voices into planar stereo mix buffers over a sub-block (e.g. 32 frames).
+pub fn renderVoicePair(
+    pair: *VoicePair,
+    noalias scratch: [][2]Vec, // Pre-allocated 64-byte aligned [32][2]Vec
+    noalias out_l: []f32,
+    noalias out_r: []f32,
+    inv_sr: f32,
+) void {
+    @setFloatMode(.optimized);
+    std.debug.assert(scratch.len == out_l.len and scratch.len == out_r.len);
+
+    // 1. Osc 1 overwrites `scratch` (saw), Osc 2 mix-adds detuned pulse into `scratch`.
+    OscGroup.renderMultiBlock(.saw, 2, false, &pair.osc1, pair.osc1_gain, scratch);
+    OscGroup.renderMultiBlock(.pulse, 2, true, &pair.osc2, pair.osc2_gain, scratch);
+
+    // 2. Refresh SVF coefficients and run both filter groups interleaved in place.
+    inline for (0..2) |g| {
+        pair.svf[g].setCoeffs(SvfGroup.computeCoeffs(pair.cutoff_hz[g], pair.q[g], inv_sr));
+    }
+    SvfGroup.processMultiBlock(.lowpass, 2, &pair.svf, scratch);
+
+    // 3. Apply per-voice stereo VCA and combine both groups BEFORE horizontal reduction
+    //    (1 horizontal add per channel instead of 2).
+    const al0 = pair.amp_l[0];
+    const al1 = pair.amp_l[1];
+    const ar0 = pair.amp_r[0];
+    const ar1 = pair.amp_r[1];
+
+    for (scratch, 0..) |frame, i| {
+        const sum_l = @mulAdd(Vec, frame[0], al0, frame[1] * al1);
+        const sum_r = @mulAdd(Vec, frame[0], ar0, frame[1] * ar1);
+        out_l[i] += @reduce(.Add, sum_l);
+        out_r[i] += @reduce(.Add, sum_r);
+    }
+}
+
+```
+
+### Key Performance Notes
+
+* **Half the horizontal reductions:** Summing `frame[0] * al0 + frame[1] * al1` vertically in vector registers before calling `@reduce(.Add, ...)` cuts slow horizontal lane adds (`faddp` / `vhaddps`) by 50%.
+* **Register pressure on `.pulse` + AVX2:** `.saw` uses ~13 vector registers across `group_count = 2` (fits comfortably in both 16-register AVX2 and 32-register ARM64). `.pulse` adds `pw` and `dc` per group, sitting right near AVX2's 16-register ceiling—check `zig build-obj -OReleaseFast -femit-asm` on x86-64 and switch to `group_count = 1` for `.pulse` if spills appear.
+* **Sub-block modulation:** Calling `renderVoicePair` in 16- or 32-sample slices keeps `scratch` hot in L1 cache, lets you update `setFreqs` / `setPulseWidth` for vibrato and PWM at ~1.5–3 kHz control rate, and drops cleanly into a `processPairRamped` SVF call if you want per-sample filter smoothing on fast envelopes.
+
+Adding nonlinear saturation to `SimdSvfBank` without wrecking FMA throughput comes down to three constraints: **avoiding `libm` `tanhf`**, **keeping the vector division from stalling the feedback chain**, and **staying under AVX2's 16-register ceiling**.
+
+By using a factored 2-constant Padé `[3/2]` approximation on the bandpass integrator state (`ic1`), controlling drive through your existing oscillator and VCA gains, and interleaving `group_count` voice groups, the CPU overlaps one group's Padé division with the sibling group's linear FMAs.
+
+---
+
+## 1. Register-Minimal Padé `[3/2]` and Pure-FMA Fallback
+
+Standard Padé `[3/2]` is written `x * (27 + x^2) / (27 + 9 * x^2)` clamped to `[-3, 3]`. Dividing numerator and denominator by `9` yields the mathematically identical form `c * (3 + c^2 / 9) / (3 + c^2)`, which reuses the clamp limit `3.0` as the polynomial constant—saving a vector register and an FMA.
+
+It also has two properties that make it ideal inside an IIR feedback loop:
+
+* **Strictly passive (`|f(x)| ≤ |x|` everywhere):** It never injects energy, so it cannot destabilize the SVF even at infinite resonance (`k = 0`) or rapid cutoff sweeps.
+* **`C2`-continuous at `±3.0`:** Both the first and second derivatives vanish smoothly at `±3.0`, preventing hard knee kinks (and the harsh high-frequency aliasing they cause) where clamping engages. Small-signal slope at `0` is exactly `1.0` (max absolute error is ~0.023 near `|x| = 1.5`).
+
+```zig
+pub const Saturation = enum {
+    none,
+    pade,
+    cubic_fma,
+};
+
+/// Branchless, C2-smooth Padé [3/2] tanh clamped to [-3, 3].
+/// Factored as c * (3 + c^2 / 9) / (3 + c^2) to minimize live vector constants.
+pub inline fn fastTanhPade(x: Vec) Vec {
+    const three: Vec = @splat(3.0);
+    const neg_three: Vec = @splat(-3.0);
+    const inv_nine: Vec = @splat(1.0 / 9.0);
+
+    const c = @min(@max(x, neg_three), three);
+    const c2 = c * c;
+    // `poly` and `den` have no dependency on each other and issue in parallel.
+    const poly = @mulAdd(Vec, inv_nine, c2, three);
+    const den = c2 + three;
+    return (c * poly) / den;
+}
+
+/// Zero-division, pure-FMA C1 soft-clipper: c - (4/27) * c^3 clamped to [-1.5, 1.5].
+/// Strictly passive with exact unity small-signal slope and smooth saturation at +/-1.0.
+pub inline fn fastTanhCubic(x: Vec) Vec {
+    const lim: Vec = @splat(1.5);
+    const neg_lim: Vec = @splat(-1.5);
+    const c3: Vec = @splat(-4.0 / 27.0);
+
+    const c = @min(@max(x, neg_lim), lim);
+    const c2 = c * c;
+    // `c2` and `c3 * c` execute in parallel; total depth is 2 FMA latencies.
+    return @mulAdd(Vec, c3 * c, c2, c);
+}
+
+```
+
+---
+
+## 2. Saturating `SimdSvfBank` Without Adding Loop Registers
+
+In an analog SVF, you do not change the op-amp's supply rails to dial in drive—you push the input hotter and trim the output. Using the same architecture here keeps the internal saturation rail fixed at `±1.0` and lets `SimdOscBank`'s `gains` and your stereo VCA `amp_l`/`amp_r` handle drive and makeup gain for free, adding **zero per-voice drive registers** to the SVF inner loop.
+
+Place the nonlinearity on `ic1` (the bandpass / damping tank where resonant energy builds) rather than on both `ic1` and `ic2`. That bounds self-oscillation smoothly while keeping `v3 → v2 → ic2` pure FMA:
+
+```zig
+/// Interleaved multi-group SVF with in-loop tank saturation on `ic1`.
+/// Add this method inside `SimdSvfBank(lane_count)`.
+pub fn processMultiBlockSaturated(
+    comptime mode: FilterMode,
+    comptime sat: Saturation,
+    comptime group_count: comptime_int,
+    banks: *[group_count]Self,
+    samples: [][group_count]Vec,
+) void {
+    @setFloatMode(.optimized);
+
+    var ic1: [group_count]Vec = undefined;
+    var ic2: [group_count]Vec = undefined;
+    var a1: [group_count]Vec = undefined;
+    var a2: [group_count]Vec = undefined;
+    var a3: [group_count]Vec = undefined;
+    var k: [group_count]Vec = undefined;
+
+    inline for (0..group_count) |g| {
+        ic1[g] = banks[g].ic1eq;
+        ic2[g] = banks[g].ic2eq;
+        a1[g] = banks[g].a1;
+        a2[g] = banks[g].a2;
+        a3[g] = banks[g].a3;
+        k[g] = banks[g].k;
+    }
+
+    const two: Vec = @splat(2.0);
+
+    for (samples) |*frame| {
+        inline for (0..group_count) |g| {
+            const v0 = frame[g];
+            const v3 = v0 - ic2[g];
+            const v1 = @mulAdd(Vec, a1[g], ic1[g], a2[g] * v3);
+            const v2 = @mulAdd(Vec, a2[g], ic1[g], @mulAdd(Vec, a3[g], v3, ic2[g]));
+
+            // Update `ic2` alongside `next_ic1` so its FMAs hide behind `ic1`'s division.
+            ic2[g] = @mulAdd(Vec, two, v2, -ic2[g]);
+
+            const next_ic1 = @mulAdd(Vec, two, v1, -ic1[g]);
+            ic1[g] = switch (sat) {
+                .none => next_ic1,
+                .pade => fastTanhPade(next_ic1),
+                .cubic_fma => fastTanhCubic(next_ic1),
+            };
+
+            frame[g] = switch (mode) {
+                .lowpass => v2,
+                .bandpass => v1,
+                .highpass => v0 - @mulAdd(Vec, k[g], v1, v2),
+                .notch => v0 - k[g] * v1,
+            };
+        }
+    }
+
+    inline for (0..group_count) |g| {
+        banks[g].ic1eq = ic1[g];
+        banks[g].ic2eq = ic2[g];
+    }
+}
+
+```
+
+### Keep Input Pre-Drive in a Separate Pass
+
+If you also want heavy preamp overdrive on the raw oscillator mix before it enters the filter, do **not** put a second `fastTanhPade` inside `processMultiBlockSaturated`. Run it in its own tight loop over `scratch` right before calling the SVF:
+
+```zig
+pub fn applyInputDrive(
+    comptime group_count: comptime_int,
+    drive: [group_count]Vec,
+    samples: [][group_count]Vec,
+) void {
+    @setFloatMode(.optimized);
+    for (samples) |*frame| {
+        inline for (0..group_count) |g| {
+            frame[g] = fastTanhPade(frame[g] * drive[g]);
+        }
+    }
+}
+
+```
+
+Because `scratch` (`[32][2]Vec`) is only 1–2 KB and sits hot in L1 cache, splitting input drive out gives you two wins: every sample in `applyInputDrive` has **zero loop-carried dependencies** (allowing the CPU to pipeline multiple divisions in flight across samples), and it adds zero register pressure to the SVF loop.
+
+---
+
+## 3. Microarchitecture Check: Divider Pressure vs. Register Spills
+
+`fastTanhPade` introduces one vector division per voice group per sample (`fdiv.4s` on ARM64, `vdivps` on AVX2) plus 3 live constant registers (`3.0`, `-3.0`, `1/9`). How that behaves differs sharply between architectures:
+
+| Target | Vector Regs | Optimal `group_count` (`.pade`) | Watch Out For |
+| --- | --- | --- | --- |
+| **ARM64 NEON (Apple Silicon)** | 32 (`v0`–`v31`) | `2` or `3` (8–12 voices) | `fdiv.4s` (~7–10 cyc latency, ~2–3 cyc throughput) hides cleanly behind interleaved FMAs with zero spills. |
+| **x86-64 AVX2** | 16 (`ymm0`–`ymm15`) | `1` or `2` (8–16 voices) | `group_count = 2` sits right at the 16-register ceiling (~17–18 regs needed with constants), and `vdivps` (~5–8 cyc throughput) can saturate the divider port. |
+
+Verify directly with `zig build-obj` and `llvm-mca`:
+
+```bash
+zig build-obj src/svf.zig -OReleaseFast -mcpu=native -femit-asm=svf.s
+llvm-mca -mcpu=apple-m3 --bottleneck-analysis --resource-pressure svf.s
+
+```
+
+Use the report to make a clean architectural call:
+
+1. **If you see stack spills on AVX2 (`vmovaps [rsp + ...]`):** Either drop AVX2 to `group_count = 1` for `.pade` (8 voices per call is already wide) or switch the in-loop tank to `.cubic_fma` (saves 1 constant register and eliminates `vdivps`).
+2. **If `Resource Pressure` flags the FP divider port (`FPDiv` / `HWPort0`):** Flip the comptime `sat` parameter to `.cubic_fma` for the in-loop resonance tank (keeping `.pade` in `applyInputDrive`, where divisions run unblocked), or benchmark a 1-step reciprocal Newton-Raphson replacement on x86 (`vrcpps` + 1 FMA gives full 23-bit `f32` precision with ~2-cycle throughput).
+
+---
+
+## 4. Taming Harmonic Aliasing With Cheap 2× Oversampling
+
+Driving `fastTanhPade` hard generates strong 3rd and 5th harmonics that will fold back above Nyquist at 44.1/48 kHz. Rather than running a halfband decimation filter on every individual voice lane, exploit linearity of the stereo sum:
+
+1. Allocate your L1 scratchpad at `2×` sub-block length (`[64][2]Vec` for a 32-frame output block) and pass `inv_sr = 0.5 / sample_rate` to `SimdOscBank` and `SimdSvfBank`.
+2. Reduce all active voice pairs into a temporary 2× planar stereo bus (`tmp_l[64]`, `tmp_r[64]`).
+3. Run **one** stereo 2:1 halfband FIR (or polyphase allpass IIR) decimator on `tmp_l` / `tmp_r` into `out_l[32]` / `out_r[32]`.
+
+Because mixing and decimation commute, you pay the oversampling filter cost **once per synth** instead of once per voice—while every voice gets clean, alias-suppressed analog filter drive.
+
+A stereo 2× polyphase allpass halfband decimator maps naturally onto a single 128-bit SIMD register: **2 channels × 2 independent allpass branches = 4 parallel chains**, packed into `@Vector(4, f32)` as `{ L_A, L_B, R_A, R_B }`.
+
+Two structural choices keep the inner loop fast and spill-free on both ARM64 NEON and x86-64:
+
+* **Shared-state Direct Form I cascade:** In a series chain of first-order allpass sections $H_k(z) = \frac{c_k + z^{-1}}{1 + c_k z^{-1}}$, the previous output of stage $k$ is identical to the previous input of stage $k + 1$. Each stage collapses to **1 subtract + 1 FMA** (`@mulAdd`) with only 7 live state vectors for a 6-stage cascade.
+* **Zero-latency odd-phase decimation:** Pairing `(in[2*i], in[2*i + 1])` so that **odd** samples (`2*i + 1`) enter Branch A (smaller coefficients, ~3.97 samples of 2× DC group delay) and **even** samples (`2*i`) enter Branch B (larger coefficients, ~2.97 samples of 2× DC group delay) cancels the 1-sample polyphase offset automatically with no extra delay register. Swapping `2*i` and `2*i + 1` introduces a 2-sample phase mismatch and turns the lowpass into a comb filter.
+
+---
+
+## 1. SIMD Stereo 2× Polyphase Allpass Decimator
+
+The 12-coefficient (6 stages per branch) steep elliptic halfband design below achieves **~104 dB stopband rejection** with a **0.01 normalized transition band**, staying flat past 20 kHz at both 44.1 kHz and 48 kHz.
+
+```zig
+const std = @import("std");
+
+/// Stereo 2x polyphase allpass halfband decimator.
+/// `T` can be `f32` (128-bit single register on NEON & SSE/AVX) or `f64`
+/// (256-bit single register on AVX2, dual 128-bit on NEON) for mastering-grade noise floor.
+pub fn StereoDecimator2x(comptime T: type) type {
+    comptime std.debug.assert(T == f32 or T == f64);
+
+    return struct {
+        const Self = @This();
+        pub const Vec4 = @Vector(4, T);
+        const stages = 6;
+
+        // 12-coefficient steep elliptic halfband set (~104 dB stopband, 0.01 transition band).
+        // Branch A (smaller coeffs -> +1 extra 2x-sample of DC group delay) receives odd 2x samples.
+        // Branch B (larger coeffs -> -1 fewer 2x-sample of DC group delay) receives even 2x samples.
+        const a_coeffs = [stages]f64{
+            0.036681502163648017,
+            0.2746317593794541,
+            0.56109896978791948,
+            0.769741833862266,
+            0.8922608180038789,
+            0.962094548378084,
+        };
+        const b_coeffs = [stages]f64{
+            0.13654762463195771,
+            0.42313861743656667,
+            0.6775400499741616,
+            0.839889624849638,
+            0.9315419599631839,
+            0.9878163707328971,
+        };
+
+        // Packed per-stage coefficients: { L_A, L_B, R_A, R_B }
+        const stage_coeffs: [stages]Vec4 = comptime blk: {
+            var c: [stages]Vec4 = undefined;
+            for (0..stages) |k| {
+                const a: T = @floatCast(a_coeffs[k]);
+                const b: T = @floatCast(b_coeffs[k]);
+                c[k] = .{ a, b, a, b };
+            }
+            break :blk c;
+        };
+
+        // Shared-state cascade delay line:
+        // state[0] = x[m-1], state[k+1] = y_k[m-1] == x_{k+1}[m-1]
+        state: [stages + 1]Vec4 align(32) = .{@splat(0.0)} ** (stages + 1),
+
+        pub fn reset(self: *Self) void {
+            self.state = .{@splat(0.0)} ** (stages + 1);
+        }
+
+        inline fn toT(val: f32) T {
+            return if (T == f32) val else @floatCast(val);
+        }
+
+        inline fn toF32(val: T) f32 {
+            return if (T == f32) val else @floatCast(val);
+        }
+
+        /// Decimate 2*N planar 2x-oversampled stereo frames into N 1x stereo frames.
+        /// Set `accumulate = true` to mix-add directly into a shared track/master bus.
+        pub fn processBlock(
+            self: *Self,
+            comptime accumulate: bool,
+            noalias in_l: []const f32,
+            noalias in_r: []const f32,
+            noalias out_l: []f32,
+            noalias out_r: []f32,
+        ) void {
+            @setFloatMode(.optimized);
+            const n = out_l.len;
+            std.debug.assert(out_r.len == n);
+            std.debug.assert(in_l.len == n * 2 and in_r.len == n * 2);
+
+            // Hoist all 7 state vectors into SIMD registers for the entire block.
+            var s = self.state;
+            const half: T = 0.5;
+
+            for (0..n) |i| {
+                const j = i * 2;
+                // Pack { L_odd, L_even, R_odd, R_even } into one 4-lane vector.
+                var v: Vec4 = .{
+                    toT(in_l[j + 1]),
+                    toT(in_l[j]),
+                    toT(in_r[j + 1]),
+                    toT(in_r[j]),
+                };
+
+                inline for (0..stages) |k| {
+                    const y = @mulAdd(Vec4, stage_coeffs[k], v - s[k + 1], s[k]);
+                    s[k] = v;
+                    v = y;
+                }
+                s[stages] = v;
+
+                const l = toF32(half * (v[0] + v[1]));
+                const r = toF32(half * (v[2] + v[3]));
+
+                if (accumulate) {
+                    out_l[i] += l;
+                    out_r[i] += r;
+                } else {
+                    out_l[i] = l;
+                    out_r[i] = r;
+                }
+            }
+
+            self.state = s;
+        }
+    };
+}
+
+```
+
+---
+
+## 2. Wiring Into the 2× Oversampled `VoicePair` Synth Bus
+
+Because linear summation commutes with decimation, render all active `VoicePair`s at `2 * sample_rate` into a tiny L1-resident 2× stereo scratch buffer (`256 bytes` per channel for a 32-frame output sub-block), then decimate **once per synth instance**:
+
+```zig
+const sub_block = 32;
+const os_block = sub_block * 2;
+
+pub const SynthBus = struct {
+    pairs: []VoicePair,
+    active_mask: u32, // Bitmask of non-idle VoicePairs
+    decimator: StereoDecimator2x(f32) = .{},
+
+    // Pre-allocated, cache-line-aligned 2x scratchpads (zero audio-thread allocs)
+    voice_scratch: [os_block][2]Vec align(64) = undefined,
+    bus_2x_l: [os_block]f32 align(64) = undefined,
+    bus_2x_r: [os_block]f32 align(64) = undefined,
+
+    /// Renders `out_l.len` 1x stereo frames (must be <= `sub_block`).
+    pub fn renderSubBlock(
+        self: *SynthBus,
+        noalias out_l: []f32,
+        noalias out_r: []f32,
+        sample_rate_1x: f32,
+    ) void {
+        @setFloatMode(.optimized);
+        const n = out_l.len;
+        const n2 = n * 2;
+        std.debug.assert(n <= sub_block and out_r.len == n);
+
+        const tmp_l = self.bus_2x_l[0..n2];
+        const tmp_r = self.bus_2x_r[0..n2];
+        @memset(tmp_l, 0.0);
+        @memset(tmp_r, 0.0);
+
+        // Run oscillators and saturated SVF at 2x rate (half normalized frequency).
+        const inv_sr_2x = 0.5 / sample_rate_1x;
+        const v_scratch = self.voice_scratch[0..n2];
+
+        for (self.pairs, 0..) |*pair, idx| {
+            if ((self.active_mask & (@as(u32, 1) << @intCast(idx))) == 0) continue;
+            renderVoicePair(pair, v_scratch, tmp_l, tmp_r, inv_sr_2x);
+        }
+
+        // One SIMD decimation pass for the entire polyphonic synth bus.
+        self.decimator.processBlock(true, tmp_l, tmp_r, out_l, out_r);
+    }
+};
+
+```
+
+---
+
+## 3. Pipeline Behavior, Precision, and Phase Trade-offs
+
+* **Register pressure and throughput:** The loop holds 7 state vectors + 6 coefficient vectors + 2 temporaries (~15 registers total), fitting spill-free in both 32-register ARM64 NEON and 16-register x86-64 SSE/AVX. Although each stage has a recurrence from frame `i` to `i + 1`, stage `k` of frame `i + 1` depends only on stage `k` of frame `i`—not stages `k + 1..5`. Out-of-order CPUs overlap stage 0 of frame `i + 1` with stages 2–5 of frame `i`, settling around **6–8 CPU cycles per stereo output sample** (~0.02% CPU at 48 kHz on Apple Silicon).
+* **`f32` vs. `f64`:** The highest pole is at `b[5] = 0.9878`, giving a loop noise gain of roughly `1 / (1 - c^2) ≈ 41` (+32 dB over `f32`'s -144 dB quantization floor, or ~-112 dB SNR). That is dead silent for a synth bus; if you reuse this decimator inside a mastering limiter or subtle parallel saturation bus, swap the type parameter to `StereoDecimator2x(f64)` to push quantization noise below -240 dB.
+* **Minimum-phase latency vs. linear-phase FIR:** DC group delay is ~2 output samples (~40 µs at 48 kHz), with phase bending only in the top ~2 kHz near Nyquist—making it ideal for live playable synths. Only reach for a linear-phase halfband FIR if you plan to blend the oversampled wet output directly with an un-oversampled dry signal without matching phase.
+* **Denormals:** Make sure FTZ/DAZ is enabled on your audio and worker threads (as covered earlier); allpass feedback tails decay exponentially toward zero after the last voice finishes.
+
+---
+
+## 4. Quick Unit Test (Verifies Polarity and Stopband Attenuation)
+
+Drop this right beneath `StereoDecimator2x` and run `zig test` to confirm DC unity gain, exact 2× Nyquist nulling, and greater than 100 dB rejection of aliased harmonics:
+
+```zig
+test "StereoDecimator2x: DC unity, 2x Nyquist null, and >100 dB stopband rejection" {
+    var dec = StereoDecimator2x(f32){};
+    var in_l: [512]f32 = undefined;
+    var in_r: [512]f32 = undefined;
+    var out_l: [256]f32 = undefined;
+    var out_r: [256]f32 = undefined;
+
+    // 1. Left = DC (1.0), Right = 2x Nyquist (+1, -1, +1, -1...)
+    for (0..512) |i| {
+        in_l[i] = 1.0;
+        in_r[i] = if ((i & 1) == 0) 1.0 else -1.0;
+    }
+    dec.processBlock(false, &in_l, &in_r, &out_l, &out_r);
+
+    // After transient settles, DC stays 1.0 and 2x Nyquist cancels to ~0.0.
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), out_l[255], 1e-5);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), out_r[255], 1e-5);
+
+    // 2. Stopband sine at 0.75 * fs_1x (0.375 * fs_2x, mid-stopband)
+    dec.reset();
+    for (0..512) |i| {
+        const s: f32 = @floatCast(@cos(2.0 * std.math.pi * 0.375 * @as(f64, @floatFromInt(i))));
+        in_l[i] = s;
+        in_r[i] = s;
+    }
+    dec.processBlock(false, &in_l, &in_r, &out_l, &out_r);
+
+    var peak: f32 = 0.0;
+    for (out_l[128..]) |v| peak = @max(peak, @abs(v));
+    // -100 dB == 1e-5
+    try std.testing.expect(peak < 1e-5);
+}
+
+```
+
+The matching **2× polyphase allpass upsampler** reuses the exact same 12 coefficients, 6-stage shared-state cascade, and `{ L_A, L_B, R_A, R_B }` vector layout as `StereoDecimator2x`. Only the boundaries change:
+
+* **Broadcast at input:** Each 1× stereo frame is loaded into both branches (`{ L, L, R, R }`) instead of splitting even/odd pairs.
+* **Branch-to-phase assignment at output:** Branch A (longer group delay, ~3.97 samples at 2×) writes the **even** output frame `out[2*i]`, and Branch B (shorter group delay, ~2.97 samples at 2×) writes the **odd** output frame `out[2*i + 1]`. Because the odd slot sits one 2× sample later in time, both branches align to the exact same 3.97-sample group delay with zero extra delay registers.
+* **No `0.5` gain factor:** Implicit zero-stuffing already halves spectral energy, so omitting the `0.5` scale restores exact unity DC gain.
+
+Paired together (`StereoUpsampler2x` → `StereoDecimator2x`), the linear round-trip transfer function simplifies to $A(z)B(z)$—a pure allpass with **0.0 dB magnitude ripple from DC all the way to Nyquist** and ~3.47 samples of 1× DC group delay (~72 µs at 48 kHz).
+
+---
+
+## 1. SIMD Stereo 2× Polyphase Allpass Upsampler
+
+```zig
+const std = @import("std");
+
+/// Stereo 2x polyphase allpass halfband upsampler.
+/// Exact dual of `StereoDecimator2x(T)`: ~104 dB image rejection with a 0.01 transition band.
+pub fn StereoUpsampler2x(comptime T: type) type {
+    comptime std.debug.assert(T == f32 or T == f64);
+
+    return struct {
+        const Self = @This();
+        pub const Vec4 = @Vector(4, T);
+        const stages = 6;
+
+        const a_coeffs = [stages]f64{
+            0.036681502163648017,
+            0.2746317593794541,
+            0.56109896978791948,
+            0.769741833862266,
+            0.8922608180038789,
+            0.962094548378084,
+        };
+        const b_coeffs = [stages]f64{
+            0.13654762463195771,
+            0.42313861743656667,
+            0.6775400499741616,
+            0.839889624849638,
+            0.9315419599631839,
+            0.9878163707328971,
+        };
+
+        // Packed per-stage coefficients: { L_A, L_B, R_A, R_B }
+        const stage_coeffs: [stages]Vec4 = comptime blk: {
+            var c: [stages]Vec4 = undefined;
+            for (0..stages) |k| {
+                const a: T = @floatCast(a_coeffs[k]);
+                const b: T = @floatCast(b_coeffs[k]);
+                c[k] = .{ a, b, a, b };
+            }
+            break :blk c;
+        };
+
+        // Shared-state cascade delay line:
+        // state[0] = x[n-1], state[k+1] = y_k[n-1] == x_{k+1}[n-1]
+        state: [stages + 1]Vec4 align(32) = .{@splat(0.0)} ** (stages + 1),
+
+        pub fn reset(self: *Self) void {
+            self.state = .{@splat(0.0)} ** (stages + 1);
+        }
+
+        inline fn toT(val: f32) T {
+            return if (T == f32) val else @floatCast(val);
+        }
+
+        inline fn toF32(val: T) f32 {
+            return if (T == f32) val else @floatCast(val);
+        }
+
+        /// Upsample N 1x planar stereo frames into 2*N 2x planar stereo frames.
+        pub fn processBlock(
+            self: *Self,
+            noalias in_l: []const f32,
+            noalias in_r: []const f32,
+            noalias out_l: []f32,
+            noalias out_r: []f32,
+        ) void {
+            @setFloatMode(.optimized);
+            const n = in_l.len;
+            std.debug.assert(in_r.len == n);
+            std.debug.assert(out_l.len == n * 2 and out_r.len == n * 2);
+
+            // Hoist all 7 state vectors into SIMD registers for the entire block.
+            var s = self.state;
+
+            for (0..n) |i| {
+                const l = toT(in_l[i]);
+                const r = toT(in_r[i]);
+                var v: Vec4 = .{ l, l, r, r };
+
+                inline for (0..stages) |k| {
+                    const y = @mulAdd(Vec4, stage_coeffs[k], v - s[k + 1], s[k]);
+                    s[k] = v;
+                    v = y;
+                }
+                s[stages] = v;
+
+                // Branch A -> even 2x sample, Branch B -> odd 2x sample.
+                const j = i * 2;
+                out_l[j] = toF32(v[0]);
+                out_l[j + 1] = toF32(v[1]);
+                out_r[j] = toF32(v[2]);
+                out_r[j + 1] = toF32(v[3]);
+            }
+
+            self.state = s;
+        }
+    };
+}
+
+```
+
+---
+
+## 2. Zero-Allocation Wrapper for Oversampled Insert Effects
+
+Wrapping `StereoUpsampler2x` and `StereoDecimator2x` inside a fixed-chunk `Oversampler2x` lets you drop any stereo insert effect (saturator, clipper, dynamics processor, nonlinear EQ) into a 2× domain while keeping scratch buffers inside L1 cache—regardless of whether the host callback passes 32, 64, 512, or odd-split frame counts.
+
+```zig
+/// Reusable 2x oversampling container for stereo insert effects.
+/// Processes arbitrary host block sizes in L1-resident chunks of `chunk_frames`.
+pub fn Oversampler2x(comptime T: type, comptime chunk_frames: comptime_int) type {
+    return struct {
+        const Self = @This();
+        const os_frames = chunk_frames * 2;
+
+        up: StereoUpsampler2x(T) = .{},
+        down: StereoDecimator2x(T) = .{},
+
+        // Pre-allocated, cache-line-aligned 2x scratchpads (256-512 B each for chunk=64).
+        wet_l: [os_frames]f32 align(64) = undefined,
+        wet_r: [os_frames]f32 align(64) = undefined,
+        dry_l: [os_frames]f32 align(64) = undefined,
+        dry_r: [os_frames]f32 align(64) = undefined,
+
+        pub fn reset(self: *Self) void {
+            self.up.reset();
+            self.down.reset();
+        }
+
+        /// Exact in-place 2x processing for any DSP struct exposing:
+        /// `pub fn process2x(self: *Fx, l: []align(64) f32, r: []align(64) f32) void`
+        pub fn processInPlace(
+            self: *Self,
+            fx: anytype,
+            noalias io_l: []f32,
+            noalias io_r: []f32,
+            wet_mix: f32, // 0.0 = dry, 1.0 = wet (phase-matched inside 2x domain)
+        ) void {
+            @setFloatMode(.optimized);
+            const total = io_l.len;
+            std.debug.assert(io_r.len == total);
+
+            var offset: usize = 0;
+            while (offset < total) {
+                const n = @min(chunk_frames, total - offset);
+                const n2 = n * 2;
+
+                const blk_l = io_l[offset..][0..n];
+                const blk_r = io_r[offset..][0..n];
+                const w_l = self.wet_l[0..n2];
+                const w_r = self.wet_r[0..n2];
+
+                // 1. Upsample 1x -> 2x
+                self.up.processBlock(blk_l, blk_r, w_l, w_r);
+
+                // 2. Snapshot 2x dry only when blending parallel wet/dry
+                const blend = wet_mix < 0.9999;
+                if (blend) {
+                    @memcpy(self.dry_l[0..n2], w_l);
+                    @memcpy(self.dry_r[0..n2], w_r);
+                }
+
+                // 3. Run nonlinear insert effect at 2x sample rate
+                fx.process2x(w_l, w_r);
+
+                // 4. Phase-aligned dry/wet mix BEFORE decimation (zero comb filtering)
+                if (blend) {
+                    const dry_mix = 1.0 - wet_mix;
+                    for (0..n2) |i| {
+                        w_l[i] = @mulAdd(f32, w_l[i], wet_mix, self.dry_l[i] * dry_mix);
+                        w_r[i] = @mulAdd(f32, w_r[i], wet_mix, self.dry_r[i] * dry_mix);
+                    }
+                }
+
+                // 5. Decimate 2x -> 1x back into the track buffer
+                self.down.processBlock(false, w_l, w_r, blk_l, blk_r);
+
+                offset += n;
+            }
+        }
+    };
+}
+
+```
+
+### Example: SIMD Stereo Tape Saturator Running Inside `Oversampler2x`
+
+```zig
+pub const StereoSaturator = struct {
+    drive: f32 = 2.5,
+    makeup: f32 = 0.75,
+
+    pub fn process2x(self: *const StereoSaturator, l: []f32, r: []f32) void {
+        @setFloatMode(.optimized);
+        const lanes = std.simd.suggestVectorLength(f32) orelse 4;
+        const Vec = @Vector(lanes, f32);
+
+        const d: Vec = @splat(self.drive);
+        const m: Vec = @splat(self.makeup);
+        const three: Vec = @splat(3.0);
+        const neg_three: Vec = @splat(-3.0);
+        const inv_nine: Vec = @splat(1.0 / 9.0);
+
+        for ([_][]f32{ l, r }) |ch| {
+            var i: usize = 0;
+            while (i + lanes <= ch.len) : (i += lanes) {
+                const x: Vec = ch[i..][0..lanes].*;
+                const c = @min(@max(x * d, neg_three), three);
+                const c2 = c * c;
+                const y = (c * @mulAdd(Vec, inv_nine, c2, three)) / (c2 + three);
+                ch[i..][0..lanes].* = y * m;
+            }
+            while (i < ch.len) : (i += 1) {
+                const c = std.math.clamp(ch[i] * self.drive, -3.0, 3.0);
+                const c2 = c * c;
+                ch[i] = ((c * (3.0 + c2 * (1.0 / 9.0))) / (3.0 + c2)) * self.makeup;
+            }
+        }
+    }
+};
+
+```
+
+---
+
+## 3. Practical DAW Insert Rules
+
+* **Always blend parallel wet/dry *inside* the 2× domain:** Because the polyphase IIR is minimum-phase (not linear-phase), its phase bends near Nyquist. Mixing an un-oversampled 1× dry signal against the decimated wet output will create notches above ~16 kHz. Blending `dry_2x` and `wet_2x` inside `Oversampler2x` puts both paths through the identical $A(z)B(z)$ phase response so the sum stays flat.
+* **Fuse adjacent oversampled inserts on a channel strip:** If Track 1 runs `Saturation → Tube EQ → Bus Compressor`, upsample once before the first nonlinear node and decimate once after the last rather than wrapping each plugin in its own `Oversampler2x`. That saves redundant allpass passes and keeps high-frequency phase dispersion minimal.
+* **4× oversampling:** Cascade two `StereoUpsampler2x` stages (`1× → 2× → 4×`) and two `StereoDecimator2x` stages (`4× → 2× → 1×`). The outer stage (`2× ↔ 4×`) has a massive transition band (`0.125` to `0.375` of 4× rate), so it only needs a cheaper 2- or 3-stage halfband coefficient set rather than the steep 6-stage inner filter.
+* **PDC (Plugin Delay Compensation):** Report `3` samples (or `4` samples rounded from the `3.47` DC group delay) if your DAW aligns parallel send buses; remember that because group delay rises near Nyquist, exact time alignment only applies across the low/mid band—use a linear-phase halfband FIR instead if you need sample-exact phase alignment for multi-mic drum buses.
+
+---
+
+## 4. Unit Test (Image Rejection + Flat Round-Trip Magnitude)
+
+Because the steepest pole sits at `0.9878`, let the filter settle for 1,000 1× frames before measuring so the startup step transient drops below -105 dB:
+
+```zig
+test "StereoUpsampler2x: DC unity, >100 dB image rejection, and flat round-trip" {
+    const n_1x = 1400;
+    const n_2x = n_1x * 2;
+
+    var up = StereoUpsampler2x(f32){};
+    var down = StereoDecimator2x(f32){};
+
+    var in_l: [n_1x]f32 = undefined;
+    var in_r: [n_1x]f32 = undefined;
+    var mid_l: [n_2x]f32 = undefined;
+    var mid_r: [n_2x]f32 = undefined;
+    var out_l: [n_1x]f32 = undefined;
+    var out_r: [n_1x]f32 = undefined;
+
+    // 1. Left = DC (1.0), Right = 0.1 * fs_1x sine (0.05 * fs_2x, image at 0.45 * fs_2x)
+    for (0..n_1x) |i| {
+        in_l[i] = 1.0;
+        in_r[i] = @floatCast(@cos(2.0 * std.math.pi * 0.1 * @as(f64, @floatFromInt(i))));
+    }
+    up.processBlock(&in_l, &in_r, &mid_l, &mid_r);
+
+    // DC stays exactly 1.0 on both even and odd 2x frames
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), mid_l[n_2x - 2], 1e-5);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), mid_l[n_2x - 1], 1e-5);
+
+    // Orthogonal DFT at the mirror image frequency 0.45 * fs_2x over 400 settled 2x samples
+    // (0.45 * 400 = 180 exact cycles; 0.05 * 400 = 20 exact cycles -> zero spectral leakage)
+    var re: f64 = 0.0;
+    var im: f64 = 0.0;
+    const m_len = 400;
+    const start_2x = n_2x - m_len;
+    for (0..m_len) |k| {
+        const idx = start_2x + k;
+        const angle = 2.0 * std.math.pi * 0.45 * @as(f64, @floatFromInt(idx));
+        const s: f64 = mid_r[idx];
+        re += s * @cos(angle);
+        im += s * @sin(angle);
+    }
+    const image_amp = (2.0 / @as(f64, m_len)) * @sqrt(re * re + im * im);
+    try std.testing.expect(image_amp < 1e-5); // Better than -100 dB
+
+    // 2. Round-trip Upsampler -> Decimator at 0.42 * fs_1x (near Nyquist) stays flat (0.0 dB)
+    up.reset();
+    down.reset();
+    for (0..n_1x) |i| {
+        const s: f32 = @floatCast(@cos(2.0 * std.math.pi * 0.42 * @as(f64, @floatFromInt(i))));
+        in_l[i] = s;
+        in_r[i] = s;
+    }
+    up.processBlock(&in_l, &in_r, &mid_l, &mid_r);
+    down.processBlock(false, &mid_l, &mid_r, &out_l, &out_r);
+
+    // 0.42 * 400 = 168 exact cycles -> exact RMS comparison
+    var in_sq: f64 = 0.0;
+    var out_sq: f64 = 0.0;
+    for (n_1x - 400..n_1x) |i| {
+        in_sq += @as(f64, in_l[i]) * @as(f64, in_l[i]);
+        out_sq += @as(f64, out_l[i]) * @as(f64, out_l[i]);
+    }
+    const gain_ratio = @sqrt(out_sq / in_sq);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), gain_ratio, 1e-4);
+}
+
+```

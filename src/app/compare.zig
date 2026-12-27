@@ -227,6 +227,7 @@ const Work = struct {
             x.clip = try x.print("clip {d} of {s}", .{ all.items[0] + 1, name });
         };
         try x.devices(number, new.module);
+        if (!alike(old.deck, new.deck)) try x.line(number, name, "DJ deck changed", .{});
         if (!std.mem.eql(u8, old.mode, new.mode)) try x.line(number, name, "Automation: {s} → {s}", .{ old.mode, new.mode });
         if (!sameSource(old.from, new.from)) try x.line(number, name, "Another MIDI device plays it", .{});
         return x.lines.items.len > had;
@@ -324,6 +325,7 @@ const Work = struct {
             // With the notes as they were, what a tracker wrote on them can still differ.
             if (more == 0 and less == 0 and !(alike(old.cells, new.cells) and alike(old.touches, new.touches))) try add(x, &text, "note settings", .{});
             if (old.meter != new.meter or old.swing != new.swing) try add(x, &text, "meter", .{});
+            if (!alike(old.expression, new.expression)) try add(x, &text, "per-note expression", .{});
             if (!alike(old.wheels, new.wheels)) try add(x, &text, "wheels", .{});
         }
         if (old.steps != new.steps) try add(x, &text, "length {d} → {d}", .{ @as(f64, @floatFromInt(old.steps)) / 16, @as(f64, @floatFromInt(new.steps)) / 16 });

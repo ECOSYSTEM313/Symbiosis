@@ -378,3 +378,37 @@ test "mixed meter recall keeps a late attack in 12/8 and stopped playing in 7/8"
     try equal(5, s.slot().?.clip.meter);
     try equal(14, s.slot().?.clip.steps);
 }
+
+test "MPE recall keeps independent unisons, expression edits and zone in a version 15 project" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.ports[0] = .from("Controller");
+    const zone = Track.Mpe.Zone{ .mode = .upper, .members = 4, .range = 24 };
+    s.strip().source.zone = zone;
+    s.arm();
+    try equal(0xf800, s.strip().module.state.track.hears[0].load(.monotonic));
+    for ([_]u4{ 13, 14 }) |ch| try play(s, .{ .port = 0, .time = 0, .channel = ch, .velocity = 88, .pitch = 64, .on = true }, 400, 64);
+    try play(s, .{ .port = 0, .time = 0, .channel = 13, .move = .{ .number = 129, .value = 0.5 } }, 400, 64);
+    try play(s, .{ .port = 0, .time = 0, .channel = 14, .move = .{ .number = 74, .value = 0.8 } }, 400, 64);
+    try play(s, .{ .port = 0, .time = 0, .channel = 13, .velocity = 48, .pitch = 64 }, 400, 64);
+    try play(s, .{ .port = 0, .time = 0, .channel = 14, .velocity = 72, .pitch = 64 }, 400, 64);
+    var r = Recall{};
+    try r.read(s);
+    try equal(2, r.count);
+    try equal(0, r.moves);
+    try equal(48, r.notes[0].expression.release);
+    try equal(72, r.notes[1].expression.release);
+    try equal(1, r.notes[0].expression.count);
+    try equal(1, r.notes[1].expression.count);
+    try equal(.pitch, r.notes[0].expression.points(&r.expression)[0].axis);
+    try equal(.timbre, r.notes[1].expression.points(&r.expression)[0].axis);
+    try r.apply(s);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    try expect(std.mem.find(u8, text, "\"symbiosis\":15") != null);
+    const copy = try Project.read(alloc, 48000, text);
+    defer copy.destroy();
+    try equal(zone, copy.strip().source.zone);
+    try std.testing.expectEqualDeep(r.notes[0].expression.read(&r.expression), copy.slot().?.clip.played[0].expression.read(&copy.slot().?.clip.gestures));
+    try std.testing.expectEqualDeep(r.notes[1].expression.read(&r.expression), copy.slot().?.clip.played[1].expression.read(&copy.slot().?.clip.gestures));
+}

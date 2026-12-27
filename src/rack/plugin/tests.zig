@@ -1868,3 +1868,66 @@ test "a CLAP full rescan replaces cookies and remaps the panel and snapshots by 
     try equal(1.75, r.b.gain);
     try fair(r.b);
 }
+
+test "MPE AU VST3 and CLAP receive independent unisons, member bends and release velocity" {
+    try fake.reset();
+    for (formats) |format| {
+        var r = try Rig.init(format, .instrument);
+        defer r.deinit();
+        r.b.mute = true;
+        const a = Track.Mpe.Member{ .id = 73, .channel = 2, .range = 24 };
+        const b = Track.Mpe.Member{ .id = 99, .channel = 9, .range = 24 };
+        r.in.note_count = 1;
+        for ([_]Track.Mpe.Member{ a, b }) |member| {
+            _ = r.notes.push(.{ .frame = 1, .lane = 0, .drum = false, .on = true, .pitch = 62, .velocity = 90, .member = member });
+        }
+        _ = r.notes.turn(.{ .frame = 2, .lane = 0, .pitch = 62, .number = 129, .value = 0.5, .member = b });
+        for ([_]Track.Mpe.Member{ a, b }, 0..) |member, i| {
+            _ = r.notes.push(.{ .frame = @intCast(5 + i), .lane = 0, .drum = false, .on = false, .pitch = 62, .velocity = 42, .member = member });
+        }
+        r.run(64);
+        try fair(r.b);
+        try equal(4, r.b.count);
+        for (r.b.heard[0..4], [_]Track.Mpe.Member{ a, b, a, b }) |got, want| {
+            try equal(want.channel, got.channel);
+            if (format != .unit) try equal(want.id, got.id);
+            if (!got.on) try near(@as(f32, 42.0 / 127.0), got.velocity, 0.00001);
+        }
+        if (format != .unit) try equal(b.id, r.b.expression_id);
+        switch (format) {
+            .unit => {
+                try equal(b.channel, r.b.expression_channel);
+                try equal(1, r.b.turns);
+                try near(@as(f64, 0.5), r.b.wheels[0].value, 0.001);
+            },
+            .clap => try near(@as(f64, 12), r.b.expression_value, 0.00001),
+            .vst3 => try near(@as(f64, 0.55), r.b.expression_value, 0.00001),
+        }
+    }
+}
+
+test "MPE CLAP player returns transposed unisons and ends each voice on rewire" {
+    try fake.reset();
+    var r = try Rig.init(.clap, .player);
+    defer r.deinit();
+    r.in.note_count = 1;
+    const members = [_]Track.Mpe.Member{ .{ .id = 3, .channel = 4 }, .{ .id = 5, .channel = 7 } };
+    for (members) |m| _ = r.notes.push(.{ .frame = 1, .lane = 0, .drum = false, .on = true, .pitch = 60, .velocity = 90, .member = m });
+    r.run(64);
+    try equal(2, r.played().count);
+    for (r.played().slice(), members) |n, m| {
+        try equal(72, n.pitch);
+        try equal(m, n.member);
+    }
+    _ = r.notes.push(.{ .frame = 5, .lane = 0, .drum = false, .on = false, .pitch = 60, .velocity = 75, .member = members[1] });
+    r.run(64);
+    try equal(1, r.played().count);
+    try equal(75, r.played().items[0].velocity);
+    try equal(members[1], r.played().items[0].member);
+    r.in.rewired = true;
+    r.run(64);
+    try equal(1, r.played().count);
+    try expect(!r.played().items[0].on);
+    try equal(members[0], r.played().items[0].member);
+    try fair(r.b);
+}

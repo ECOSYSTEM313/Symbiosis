@@ -5,6 +5,7 @@
 //! frame, and `clear` for when its cables change.
 const std = @import("std");
 const flow = @import("flow.zig");
+pub const Mpe = @import("expression.zig");
 pub const Note = flow.Note;
 pub const Notes = flow.Notes;
 pub const Turn = flow.Turn;
@@ -59,8 +60,13 @@ pub fn Device(comptime kind: Kind) type {
         fn run(d: *Self, values: []const i32, in: []const *const Notes, clock: *const Clock, rewired: bool, off: bool, out: *const Out) void {
             const f = &d.flow;
             for (out) |o| o.clear();
-            // Wheels go straight through, for they belong to no single note.
+            // Ordinary wheels go straight through. Member turns follow the note.
+            var gestures = false;
             for (in) |list| for (list.moves()) |t| {
+                if (t.member.id != 0) {
+                    gestures = true;
+                    continue;
+                }
                 _ = out[0].turn(t);
                 _ = out[1 + @as(usize, @min(t.lane, lanes - 1))].turn(t);
             };
@@ -71,7 +77,7 @@ pub fn Device(comptime kind: Kind) type {
             d.off = off;
             const v = flow.Reader(&T.params){ .v = values };
             const alone = !@hasDecl(T, "tick") or off;
-            if (alone and f.quiet(clock.frames)) {
+            if (alone and !gestures and f.quiet(clock.frames)) {
                 for (in) |list| {
                     if (list.count > 0) break;
                 } else return;
@@ -82,11 +88,33 @@ pub fn Device(comptime kind: Kind) type {
                 // Releases come before attacks when several cables deliver on one frame.
                 for ([_]bool{ false, true }) |on| for (in) |list| for (list.slice()) |n| {
                     if (n.frame != i or n.on != on) continue;
+                    if (n.member.id != 0) {
+                        // Preserve one key per member. Devices which generate
+                        // further notes pass these gestures through untouched.
+                        var event = n;
+                        event.lane = @min(event.lane, lanes - 1);
+                        if (on and !off and !n.drum) switch (kind) {
+                            .pitch, .scale => event.pitch = T.map(v, n.pitch) orelse continue,
+                            .velocity => event.velocity = T.shaped(v, n.velocity, @as(f64, @floatFromInt(d.state.random.below(2001))) / 1000 - 1),
+                            else => {},
+                        };
+                        f.memberKey(event);
+                        continue;
+                    }
                     const key = flow.Key{ .lane = @min(n.lane, lanes - 1), .pitch = n.pitch, .drum = n.drum };
                     if (!off) d.state.note(f, v, clock, key, on, n.velocity) else if (on) f.press(key, n.velocity) else f.lift(key);
                 };
+                if (gestures) for (in) |list| for (list.moves()) |t| {
+                    if (t.frame != i or t.member.id == 0) continue;
+                    const index = f.memberIndex(t.lane, t.member) orelse continue;
+                    var y = t;
+                    y.pitch = f.members[index].pitch;
+                    _ = out[0].turn(y);
+                    _ = out[1 + @as(usize, y.lane)].turn(y);
+                };
                 if (!alone) d.state.tick(f, v, clock);
             }
+            if (gestures) for (out) |o| o.order();
         }
     };
 }
@@ -143,5 +171,6 @@ pub fn params(kind: Kind) []const Param {
 test {
     _ = @import("tests.zig");
     _ = Pedal;
+    _ = Mpe;
     _ = Phrase;
 }

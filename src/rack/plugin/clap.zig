@@ -396,38 +396,49 @@ pub fn says(x: *const Clap, i: usize, v: f32) Label {
 }
 /// Audio thread, just before the block is rendered, and in the order of time.
 pub fn note(x: *Clap, on: bool, pitch: u7, velocity: u7, time: u32) void {
+    x.memberNote(on, pitch, velocity, time, .{});
+}
+pub fn memberNote(x: *Clap, on: bool, pitch: u7, velocity: u7, time: u32, member: @import("midi").Mpe.Member) void {
+    x.desk.record(member, on, time);
     if (x.key_count == x.keys.len) return;
     x.keys[x.key_count] = if (x.plain) .{ .midi = .{
         .header = .{ .size = @sizeOf(abi.Midi), .kind = kind.midi, .time = time },
-        .data = .{ if (on) 0x90 else 0x80, pitch, if (on) @max(1, velocity) else 0 },
+        .data = .{ @as(u8, if (on) 0x90 else 0x80) | member.channel, pitch, if (on) @max(1, velocity) else velocity },
     } } else .{ .note = .{
         .header = .{ .size = @sizeOf(abi.Note), .kind = if (on) kind.on else kind.off, .time = time },
         .key = pitch,
-        .velocity = if (on) @as(f64, @floatFromInt(@max(1, velocity))) / 127 else 0,
+        .channel = member.channel,
+        .id = member.nativeId(),
+        .velocity = @as(f64, @floatFromInt(if (on) @max(1, velocity) else velocity)) / 127,
     } };
     x.key_count += 1;
 }
 /// Wheels only exist in MIDI. A plug-in without it gets what they are for.
 pub fn bend(x: *Clap, t: *const sig.Turn, time: u32) void {
     if (x.key_count == x.keys.len) return;
-    x.keys[x.key_count] = if (x.bilingual) .{ .midi = .{
+    x.keys[x.key_count] = if (x.plain or (x.bilingual and t.member.id == 0)) .{ .midi = .{
         .header = .{ .size = @sizeOf(abi.Midi), .kind = kind.midi, .time = time },
         .data = t.message(0),
     } } else .{ .expression = .{
         .header = .{ .size = @sizeOf(Expression), .kind = kind.expression, .time = time },
+        .id = t.member.nativeId(),
+        .channel = t.member.channel,
         .what = switch (t.number) {
+            73 => if (t.member.id != 0) 4 else return,
+            74 => if (t.member.id != 0) 5 else return,
             midi.bend => Expression.tuning,
             midi.modulation => Expression.vibrato,
             midi.pressure => Expression.pressure,
             else => return,
         },
         .key = if (t.pitch) |k| k else -1,
-        .value = if (t.number == midi.bend) t.value * 2 else t.value,
+        .value = if (t.number == midi.bend) t.value * @as(f32, @floatFromInt(if (t.member.id == 0) @as(u7, 2) else t.member.range)) else t.value,
     } };
     x.key_count += 1;
 }
 /// Audio thread. False if nothing came out.
 pub fn run(x: *Clap, frames: usize) bool {
+    defer x.desk.finishBlock();
     const p = x.plugin;
     const d = x.desk;
     x.audio.store(std.Thread.getCurrentId(), .monotonic);
@@ -504,7 +515,7 @@ fn hear(to: *const abi.Output, event: *const abi.Header) callconv(.c) bool {
         },
         kind.on, kind.off => {
             const n: *const abi.Note = @alignCast(@fieldParentPtr("header", event));
-            x.desk.sound(event.kind == kind.on, n.key, n.velocity, event.time);
+            x.desk.play(event.kind == kind.on, n.key, n.velocity, event.time, x.desk.lookup(n.channel, n.id, event.time));
         },
         kind.midi => {
             const m: *const abi.Midi = @alignCast(@fieldParentPtr("header", event));
@@ -514,10 +525,13 @@ fn hear(to: *const abi.Output, event: *const abi.Header) callconv(.c) bool {
             const e: *const Expression = @alignCast(@fieldParentPtr("header", event));
             const pitch: ?u7 = if (e.key >= 0 and e.key < 128) @intCast(e.key) else null;
             const v: f32 = @floatCast(e.value);
+            const member = x.desk.lookup(e.channel, e.id, event.time);
+            const range: f32 = if (member.id == 0) 2 else @floatFromInt(member.range);
             switch (e.what) {
-                Expression.tuning => x.desk.wheel(midi.bend, std.math.clamp(v / 2, -1, 1), pitch, event.time),
-                Expression.vibrato => x.desk.wheel(midi.modulation, std.math.clamp(v, 0, 1), pitch, event.time),
-                Expression.pressure => x.desk.wheel(midi.pressure, std.math.clamp(v, 0, 1), pitch, event.time),
+                Expression.tuning => x.desk.wheel(midi.bend, std.math.clamp(v / range, -1, 1), pitch, event.time, member),
+                Expression.vibrato => x.desk.wheel(midi.modulation, std.math.clamp(v, 0, 1), pitch, event.time, member),
+                Expression.pressure => x.desk.wheel(midi.pressure, std.math.clamp(v, 0, 1), pitch, event.time, member),
+                4, 5 => if (member.id != 0) x.desk.wheel(if (e.what == 4) 73 else 74, std.math.clamp(v, 0, 1), pitch, event.time, member),
                 else => {},
             }
         },

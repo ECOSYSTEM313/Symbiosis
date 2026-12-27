@@ -276,8 +276,8 @@ pub fn set(x: *Live, i: usize, v: f32) void {
 pub fn sway(x: *Live, i: usize, v: f32) void {
     x.add(i, v, true);
 }
-pub fn note(x: *Live, on: bool, pitch: u7, velocity: u7, offset: u32) void {
-    _ = x.edits.keys.push(.{ .lane = 0, .on = on, .pitch = pitch, .velocity = velocity, .frame = @intCast(offset), .drum = false });
+pub fn memberNote(x: *Live, on: bool, pitch: u7, velocity: u7, offset: u32, member: @import("midi").Mpe.Member) void {
+    _ = x.edits.keys.push(.{ .member = member, .lane = 0, .on = on, .pitch = pitch, .velocity = velocity, .frame = @intCast(offset), .drum = false });
 }
 pub fn bend(x: *Live, t: *const sig.Turn, offset: u32) void {
     var turn = t.*;
@@ -565,8 +565,8 @@ const Server = struct {
         }
         var turns = b.edits.keys.moves();
         for (b.edits.keys.slice()) |n| {
-            while (turns.len != 0 and turns[0].frame <= n.frame) : (turns = turns[1..]) x.bend(&turns[0], turns[0].frame);
-            x.note(n.on, n.pitch, n.velocity, n.frame);
+            while (turns.len != 0 and (turns[0].frame < n.frame or (turns[0].frame == n.frame and turns[0].member.id == 0))) : (turns = turns[1..]) x.bend(&turns[0], turns[0].frame);
+            x.memberNote(n.on, n.pitch, n.velocity, n.frame, n.member);
         }
         for (turns) |*t| x.bend(t, t.frame);
         const good = x.run(b.frames);

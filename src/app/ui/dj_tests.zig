@@ -1,0 +1,262 @@
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Test = @import("tests.zig").Test;
+const Bench = @import("surfaces_tests.zig").Bench;
+const Project = @import("../project.zig");
+const Decks = @import("../decks.zig");
+const Session = @import("../session.zig");
+const wav = @import("../../DJ/wav.zig");
+const sig = @import("../../rack/signal.zig");
+const alloc = std.testing.allocator;
+const io = std.testing.io;
+const expect = std.testing.expect;
+const equal = std.testing.expectEqual;
+const near = std.testing.expectApproxEqAbs;
+fn button(n: u3, op: Decks.Op) Ui.Action {
+    return .{ .dj = .{ .deck = .{ .number = n, .op = op } } };
+}
+fn run(s: *Session, frames: usize) f32 {
+    var out: [256]sig.Pair = undefined;
+    var left = frames;
+    var loud: f32 = 0;
+    while (left > 0) {
+        const len = @min(left, out.len);
+        s.engine.render(out[0..len]);
+        for (out[0..len]) |p| loud = @max(loud, @reduce(.Max, @abs(p)));
+        left -= len;
+    }
+    return loud;
+}
+fn source() !*Decks.Tape.Sound {
+    const samples = try alloc.alloc(sig.Pair, 6 * 48000);
+    for (samples, 0..) |*x, i| x.* = sig.both(if (i % 50 < 25) 0.01 else -0.01);
+    return Decks.Tape.Sound.init(alloc, "/absent/symbiosis-deck-test.wav", 48000, samples);
+}
+fn bind(s: *Session, n: u3, src: *Decks.Tape.Sound) !*Decks.Tape {
+    const t = try Decks.ensure(s, n);
+    try t.deck.load(alloc, src);
+    return t;
+}
+test "DJ six decks feed the rack while stopped, respect crossfader sides and capture aligned source clips in one undo" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1000, 640);
+    ui.visit(s, .dj);
+    try t.click(.{ .dj = .{ .count = 6 } });
+    const sound = try source();
+    defer sound.release();
+    for (0..6) |i| {
+        const n: u3 = @intCast(i);
+        try t.click(.{ .dj = .{ .focus = n } });
+        try t.click(.{ .dj = .{ .add = n } });
+        const track = try bind(s, n, sound);
+        try expect(Decks.effect(s, n, .eq3) != null);
+        try expect(Decks.effect(s, n, .auto_filter).?.off.load(.monotonic));
+        try equal(n, track.deck_number.?);
+        _ = try t.spot(button(n, .play));
+    }
+    try std.testing.expectError(error.NoDeck, Decks.ensure(s, 6));
+    const a = Decks.get(s, 0).?;
+    const f = Decks.get(s, 5).?;
+    s.engine.quiet = 100;
+    _ = run(s, 512);
+    try t.click(button(0, .play));
+    try expect(run(s, 2048) > 0.002);
+    try expect(a.deck.status().playing and !s.engine.playing.load(.monotonic));
+    Decks.set(s, .{ .number = 0, .op = .cross }, 1);
+    _ = run(s, 4800);
+    try expect(run(s, 512) < 0.0002);
+    try t.click(button(5, .play));
+    try expect(run(s, 2048) > 0.002);
+    try expect(f.deck.status().playing);
+    try std.testing.expectError(error.ShortRun, Decks.arrange(s, 0, true));
+    Decks.set(s, .{ .number = 5, .op = .cross }, 0.5);
+    _ = run(s, 4 * 48000);
+    try t.click(button(5, .keep));
+    const left = Decks.index(s, 0).?;
+    const right = Decks.index(s, 5).?;
+    for ([_]usize{ left, right }) |i| {
+        const line = s.strips.items[i].line.items;
+        try equal(1, line.len);
+        try equal(8 * 960, line[0].long);
+        try equal(0, line[0].at);
+        try expect(line[0].leaf.slot.body.sound.comp.open().sound == sound);
+    }
+    try expect(try s.history.undo(s));
+    try equal(0, s.strips.items[left].line.items.len);
+    try equal(0, s.strips.items[right].line.items.len);
+    try expect(try s.history.redo(s));
+    try equal(1, s.strips.items[right].line.items.len);
+    _ = ui.key(s, 27, .{});
+    _ = run(s, 1024);
+    try expect(!f.deck.status().playing and !a.deck.status().playing);
+    try t.click(button(5, .slice));
+    try expect(s.strips.items[right].clips[0] != null);
+    try t.click(button(5, .print));
+    try equal(32, s.opened().?.steps());
+    try expect(!s.opened().?.body.sound.loop);
+    try expect(s.opened().?.body.sound.comp.open().sound.?.frames.len > 120000);
+    try expect(s.strip().launched == null);
+    const copy = try Project.fork(alloc, s, 44100);
+    defer copy.destroy();
+    try expect(Decks.get(copy, 5).?.deck.sound != null);
+    try expect(!Decks.get(copy, 5).?.deck.status().playing);
+}
+test "DJ DDJ profiles, release edges, pickup, hot pads, deck banks and disconnect during scratch" {
+    const b = try Bench.init(&.{ "DDJ-FLX4", "DDJ-400" });
+    defer b.deinit();
+    const ui = b.t.ui;
+    const s = b.t.s;
+    ui.visit(s, .dj);
+    const sound = try source();
+    defer sound.release();
+    const a = try bind(s, 0, sound);
+    const c = try bind(s, 2, sound);
+    _ = run(s, 1024);
+    b.hit(1, 0x90, 11);
+    _ = run(s, 512);
+    try expect(a.deck.status().playing);
+    b.hit(1, 0x97, 0);
+    try expect(a.pads[0] != null);
+    b.settle();
+    try equal(127, b.lamps[1][0x90][11].?);
+    b.m.takeover = .pickup;
+    b.say(1, &.{ 0xb6, 31, 0 });
+    try equal(@as(f32, 0.5), a.deck.settings.cross);
+    b.say(1, &.{ 0xb6, 31, 64, 0xb6, 31, 127 });
+    try equal(@as(f32, 1), a.deck.settings.cross);
+    try b.t.click(button(0, .pair));
+    b.hit(2, 0x90, 11);
+    _ = run(s, 512);
+    try expect(c.deck.status().playing);
+    b.say(2, &.{ 0x90, 54, 127, 0xb0, 34, 69 });
+    _ = run(s, 512);
+    try expect(c.deck.status().touching);
+    b.plug(&.{"DDJ-FLX4"});
+    b.settle();
+    _ = run(s, 512);
+    try expect(!c.deck.status().touching);
+}
+test "DJ library drop through grid correction and MIDI learn survives project read, offline media and reload" {
+    var temp = std.testing.tmpDir(.{});
+    defer temp.cleanup();
+    const path = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/test.wav", .{temp.sub_path});
+    defer alloc.free(path);
+    const lib = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/library.json", .{temp.sub_path});
+    defer alloc.free(lib);
+    const data = try alloc.alloc(i16, 48000);
+    defer alloc.free(data);
+    @memset(data, 0);
+    for (0..12) |i| @memset(data[i * 4000 ..][0..100], 1200);
+    try wav.write(io, path, .{ .rate = 8000, .channels = 1, .data = data });
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.dj.path = lib;
+    ui.visit(s, .dj);
+    const at = try t.spot(.{ .dj = .{ .wave = 1 } });
+    ui.drop(s, at[0], at[1], &.{path});
+    for (0..8000) |_| {
+        _ = ui.tick(s);
+        if (!ui.dj.library.busy()) break;
+        try io.sleep(.fromMilliseconds(1), .awake);
+    }
+    try expect(!ui.dj.library.busy());
+    const z = Decks.get(s, 1).?;
+    try expect(z.deck.sound != null);
+    _ = run(s, 512);
+    z.deck.send(.{ .seek = 1 });
+    _ = run(s, 512);
+    try t.click(button(1, .anchor));
+    try t.click(button(1, .pad8));
+    try equal(@as(f64, 1), z.pads[7].?);
+    const song = ui.dj.library.get(z.song).?;
+    try expect(song.manual);
+    try equal(z.pads[7], song.cues[7]);
+    const record = Ui.Action{ .dj = .{ .song = song.id } };
+    const start = try t.spot(record);
+    const dest = try t.spot(.{ .dj = .{ .wave = 0 } });
+    ui.down(s, start[0], start[1], 1);
+    ui.move(s, dest[0], dest[1]);
+    ui.empty(s);
+    try expect(Decks.get(s, 0) == null);
+    t.drag(start, dest);
+    for (0..8000) |_| {
+        _ = ui.tick(s);
+        if (!ui.dj.library.busy()) break;
+        try io.sleep(.fromMilliseconds(1), .awake);
+    }
+    const other = Decks.get(s, 0).?;
+    try expect(other.deck.sound != null);
+    try equal(z.pads, other.pads);
+    try equal(z.deck.settings.anchor, other.deck.settings.anchor);
+    try t.click(.{ .dj = .{ .crate = 2 } });
+    try t.click(.{ .dj = .pin });
+    try t.click(.{ .dj = .rate });
+    try equal(1, song.rating);
+    try equal(4, song.crates);
+    try t.click(.{ .dj = .save });
+    try expect(!ui.dj.library.dirty);
+    const desk = try @import("map_tests.zig").Desk.init(t);
+    defer desk.deinit();
+    const map = Session.Remote.Target{ .dj = .{ .number = 1, .op = .play } };
+    _ = try desk.link(map, .{ 0x96, 42 }, null);
+    desk.say(2, &.{ 0x96, 42, 127, 0x86, 42, 0 });
+    _ = run(s, 512);
+    try expect(z.deck.status().playing);
+    try t.click(button(1, .eject));
+    try expect(z.deck.sound != null);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const again = try Project.read(alloc, 48000, text);
+    defer again.destroy();
+    const d = Decks.get(again, 1).?;
+    try expect(!d.deck.status().playing and d.deck.sound != null);
+    try equal(z.pads, d.pads);
+    try equal(z.deck.settings.anchor, d.deck.settings.anchor);
+    try expect(again.remote.find(map) != null);
+    try temp.dir.deleteFile(io, "test.wav");
+    const missing = try Project.read(alloc, 48000, text);
+    defer missing.destroy();
+    try expect(Decks.get(missing, 1).?.offline != null);
+    try equal(z.pads, Decks.get(missing, 1).?.pads);
+}
+test "DJ live timeline capture waits for BACK and deleting then restoring a deck cannot start it or move the crossfader" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.visit(s, .dj);
+    const sound = try source();
+    defer sound.release();
+    const a = try bind(s, 0, sound);
+    _ = try Decks.ensure(s, 1);
+    const wave = try t.spot(.{ .dj = .{ .wave = 0 } });
+    const goal = Ui.DJ.aim(ui, s, .effect, wave[0], wave[1]).?;
+    const i = Decks.index(s, 0).?;
+    try equal(i, goal.to.chain.strip);
+    try expect(Ui.DJ.aim(ui, s, .instrument, wave[0], wave[1]) == null);
+    s.toggle();
+    _ = run(s, 512);
+    try t.click(button(0, .play));
+    try t.click(button(0, .cue));
+    _ = run(s, 1024);
+    try expect(a.deck.status().playing);
+    try t.click(button(0, .arrange));
+    try expect(s.astray(i));
+    s.back(i);
+    try expect(s.follows(i));
+    try std.testing.expectError(error.DeckOnTimeline, Decks.arrange(s, 0, false));
+    try s.removeStrip(i);
+    try s.history.mark(s);
+    Decks.set(s, .{ .number = 1, .op = .cross }, 0.8);
+    _ = run(s, 512);
+    try expect(try s.history.undo(s));
+    _ = run(s, 1024);
+    try expect(Decks.get(s, 0).? == a);
+    try expect(!a.deck.status().playing and !a.deck.settings.cue);
+    try equal(@as(f32, 0.8), a.deck.settings.cross);
+}

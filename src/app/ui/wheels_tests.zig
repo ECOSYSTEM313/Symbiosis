@@ -388,3 +388,57 @@ test "a recording shows the wheel that moved, and one undo takes all of it away"
     try equal(0, x.r.clip().curves.count);
     try t.gone(.clear);
 }
+
+test "MPE piano roll draws and clears expression on only the selected overlapping note" {
+    const x = try Strip.init(null);
+    defer x.deinit();
+    const t = x.t;
+    const c = x.r.clip();
+    try expect(c.add(.{ .start = 0, .length = 1200, .pitch = 50, .velocity = 90, .lane = 1, .marked = true }));
+    try expect(c.add(.{ .start = 0, .length = 1200, .pitch = 55, .velocity = 100, .lane = 1 }));
+    Ui.panel.setMpe(t.ui, t.s, .{ .strip = 0, .what = .mode });
+    try equal(.lower, t.s.strip().source.zone.mode);
+    Ui.panel.setMpe(t.ui, t.s, .{ .strip = 0, .what = .bend, .by = -1 });
+    try equal(24, t.s.strip().source.zone.range);
+    try t.click(.{ .shows = 1 });
+    try equal(0, t.ui.roll.expression.?);
+    const p = try t.spot(.{ .expression = 0 });
+    t.drag(p, .{ p[0] + 10, p[1] - 12 });
+    try expect(c.played[0].expression.count >= 2);
+    try equal(1, c.played[0].expression.member.channel);
+    try equal(24, c.played[0].expression.member.range);
+    try equal(0, c.played[1].expression.member.id);
+    try t.press(.{ .expression = 0 }, 2);
+    try equal(0, c.played[0].expression.count);
+    for (0..4) |_| try t.click(.{ .shows = 1 });
+    try t.click(.{ .expression = 0 });
+    try expect(c.played[0].expression.release > 0);
+    try equal(0, c.played[1].expression.release);
+    try t.click(.{ .shows = 1 });
+    try equal(midi.bend, x.wheel().number());
+}
+
+test "MPE copy between clips rehomes expression and leaves the source unchanged" {
+    const x = try Strip.init(null);
+    defer x.deinit();
+    const t = x.t;
+    const a = x.r.clip();
+    var curve = midi.Mpe.Gesture{ .member = .{ .id = 12, .channel = 3 }, .release = 88 };
+    curve.put(.{ .axis = .pitch, .at = 240, .value = 5400 });
+    try expect(a.addGesture(.{ .start = 0, .length = 480, .lane = 1, .pitch = 44, .velocity = 90, .marked = true }, &curve));
+    try expect(Ui.notes.copy(t.ui, t.s));
+    try t.s.newClip(.{ .strip = 0, .scene = 4 });
+    const b = x.r.clip();
+    var other = curve;
+    other.member.id = 11;
+    other.data[0].value = 9100;
+    try expect(b.addGesture(.{ .start = 0, .length = 480, .lane = 1, .pitch = 48, .velocity = 104 }, &other));
+    t.ui.roll.at = 960;
+    Ui.notes.paste(t.ui, t.s);
+    try equal(2, b.count);
+    try equal(9100, b.played[0].expression.points(&b.gestures)[0].value);
+    try equal(5400, b.played[1].expression.points(&b.gestures)[0].value);
+    try equal(88, b.played[1].expression.release);
+    try expect(b.gestures.put(b.played[0..2], &b.played[1].expression, &other));
+    try equal(5400, a.played[0].expression.points(&a.gestures)[0].value);
+}

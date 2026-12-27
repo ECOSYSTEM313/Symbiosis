@@ -217,6 +217,7 @@ pub const Source = struct {
 /// What it does. Tracks and effects go by the numbers of their modules, so that
 /// a link stays with them wherever they move.
 pub const Target = union(enum) {
+    dj: @import("decks.zig").Target,
     setting: struct { id: u32, index: u16 },
     power: u32,
     clip: struct { id: u32, scene: u8 },
@@ -522,6 +523,7 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
             .loop, .punch, .write, .click => .onoff,
             else => .button,
         },
+        .dj => |k| return if (k.number >= 6) null else if (k.op.continuous()) .knob else .button,
         .tempo, .handle => return .knob,
         else => return .button,
     }
@@ -535,6 +537,7 @@ pub fn tempoAt(share: f32) u32 {
 /// Where a target is, as a share of its way. Buttons are nowhere.
 pub fn current(s: *const Session, to: Target) f32 {
     switch (to) {
+        .dj => |k| return @import("decks.zig").current(s, k),
         .setting => |x| {
             const m = s.patch.find(x.id) orelse return 0;
             return m.shareAt(x.index, m.heard(x.index));
@@ -580,6 +583,7 @@ const modes = @as(comptime_int, std.enums.values(Hands.Mode).len);
 /// Brings a knob or a choice to a share of its way. `at` is the time.
 pub fn put(s: *Session, to: Target, share: f32, at: u64) void {
     switch (to) {
+        .dj => |k| return @import("decks.zig").set(s, k, share),
         .setting => |x| {
             const m = s.patch.find(x.id) orelse return;
             const k = Hands.Knob{ .id = x.id, .index = x.index };
@@ -607,6 +611,10 @@ pub fn optionAt(id: Options.Id, share: f32) u8 {
 /// Turns a knob or a choice by some steps of an endless knob, or on to the next
 /// choice.
 pub fn turn(s: *Session, l: *Link, by: i32) void {
+    if (l.to == .dj and l.to.dj.op == .jog) {
+        if (@import("decks.zig").get(s, l.to.dj.number)) |t| t.deck.send(.{ .jog = @as(f64, @floatFromInt(by)) / 450 });
+        return;
+    }
     if (l.to == .option) {
         const id: Options.Id = @fromBackingInt(@intCast(l.to.option));
         const last: i32 = @intCast(Options.about(id).values.len - 1);

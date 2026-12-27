@@ -69,6 +69,7 @@ pub const State = struct {
     held: ?u7 = null,
     /// A cell that was copied.
     shelf: ?Note = null,
+    copied: Track.Mpe.Gesture = .{},
     /// What the wheel has turned since the last whole row.
     turned: i32 = 0,
 };
@@ -252,6 +253,7 @@ pub fn copy(ui: *Ui, s: *const Session) bool {
     const c = openClip(s) orelse return false;
     const i = chosen(ui, s) orelse return false;
     ui.tracker.shelf = c.played[i];
+    ui.tracker.copied = c.played[i].expression.read(&c.gestures);
     return true;
 }
 /// Puts the copied cell where the cursor is, and goes on by a step.
@@ -261,12 +263,24 @@ pub fn paste(ui: *Ui, s: *Session) void {
     var n = ui.tracker.shelf orelse return;
     const by = rowTicks(ui);
     if (ui.tracker.row * by >= c.length()) return;
-    if (chosen(ui, s) != null) erase(ui, s);
+    const replacement = chosen(ui, s);
     n.start = ui.tracker.row * by + n.start % by;
     n.lane = laneOf(s);
     n.marked = false;
     if (drums(s)) n.pitch = @intCast(Drum.first_key + ui.tracker.column) else n.voice = @intCast(ui.tracker.column);
-    if (!c.add(n)) {
+    if (replacement) |i| {
+        // Reserve storage before replacing a cell. If the gesture pool is
+        // full, leave the original cell intact.
+        const target = &c.played[i].expression;
+        if (!c.gestures.put(c.played[0..c.count], target, &ui.tracker.copied)) {
+            ui.status = "The clip has no more room for per-note gestures.";
+            return;
+        }
+        n.expression = target.*;
+        std.mem.copyForwards(Note, c.played[i .. c.count - 1], c.played[i + 1 .. c.count]);
+        c.count -= 1;
+        _ = c.add(n);
+    } else if (!c.addGesture(n, &ui.tracker.copied)) {
         ui.status = "This clip is full.";
         return;
     }

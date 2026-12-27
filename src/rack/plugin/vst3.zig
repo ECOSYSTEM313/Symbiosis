@@ -383,16 +383,38 @@ pub fn says(x: *const Vst3, i: usize, v: f32) Label {
 }
 /// Audio thread, just before the block is rendered, and in the order of time.
 pub fn note(x: *Vst3, on: bool, pitch: u7, velocity: u7, time: u32) void {
+    x.memberNote(on, pitch, velocity, time, .{});
+}
+pub fn memberNote(x: *Vst3, on: bool, pitch: u7, velocity: u7, time: u32, member: @import("midi").Mpe.Member) void {
+    x.desk.record(member, on, time);
     const k = &x.keys;
     if (k.count == k.all.len) return;
-    k.all[k.count] = .{ .offset = @intCast(time), .kind = @intFromBool(!on), .data = if (on) .{ .on = .{ .pitch = pitch, .velocity = @as(f32, @floatFromInt(@max(1, velocity))) / 127 } } else .{ .off = .{ .pitch = pitch } } };
+    k.all[k.count] = .{ .offset = @intCast(time), .kind = @intFromBool(!on), .data = if (on) .{ .on = .{ .channel = member.channel, .id = member.nativeId(), .pitch = pitch, .velocity = @as(f32, @floatFromInt(@max(1, velocity))) / 127 } } else .{ .off = .{ .pitch = pitch, .id = member.nativeId(), .channel = member.channel, .velocity = @as(f32, @floatFromInt(velocity)) / 127 } } };
     k.count += 1;
 }
 pub fn bend(x: *Vst3, t: *const sig.Turn, time: u32) void {
+    if (t.member.id != 0 and t.number != midi.pressure) {
+        const axis = midi.Mpe.Axis.of(t.number) orelse return;
+        const k = &x.keys;
+        if (k.count == k.all.len) return;
+        // VST3 tuning spans +/- 120 semitones around 0.5.
+        k.all[k.count] = .{ .offset = @intCast(time), .kind = 4, .data = .{ .expression = .{
+            .what = switch (axis) {
+                .pitch => 2,
+                .timbre => 5,
+                .slide => 4,
+                .pressure => unreachable,
+            },
+            .id = t.member.id,
+            .value = if (axis == .pitch) 0.5 + @as(f64, t.value) * @as(f64, @floatFromInt(t.member.range)) / 240 else t.value,
+        } } };
+        k.count += 1;
+        return;
+    }
     if (t.pitch) |pitch| {
         const k = &x.keys;
         if (k.count == k.all.len) return;
-        k.all[k.count] = .{ .offset = @intCast(time), .kind = 3, .data = .{ .pressure = .{ .pitch = pitch, .value = t.value } } };
+        k.all[k.count] = .{ .offset = @intCast(time), .kind = 3, .data = .{ .pressure = .{ .pitch = pitch, .value = t.value, .id = t.member.nativeId(), .channel = t.member.channel } } };
         k.count += 1;
         return;
     }
@@ -406,6 +428,7 @@ pub fn bend(x: *Vst3, t: *const sig.Turn, time: u32) void {
 }
 /// Audio thread. False if nothing came out.
 pub fn run(x: *Vst3, frames: usize) bool {
+    defer x.desk.finishBlock();
     const d = x.desk;
     if (!x.up) {
         x.moves.clear();
@@ -954,18 +977,30 @@ const Keys = struct {
         const x: *Vst3 = @alignCast(@fieldParentPtr("played", o));
         const frame: u32 = @intCast(@max(0, e.offset));
         switch (e.kind) {
-            0 => x.desk.sound(e.data.on.velocity > 0, e.data.on.pitch, e.data.on.velocity, frame),
-            1 => x.desk.sound(false, e.data.off.pitch, 0, frame),
-            3 => if (e.data.pressure.pitch >= 0 and e.data.pressure.pitch < 128) x.desk.wheel(midi.pressure, std.math.clamp(e.data.pressure.value, 0, 1), @intCast(e.data.pressure.pitch), frame),
+            0 => x.desk.play(e.data.on.velocity > 0, e.data.on.pitch, e.data.on.velocity, frame, x.desk.lookup(e.data.on.channel, e.data.on.id, frame)),
+            1 => x.desk.play(false, e.data.off.pitch, e.data.off.velocity, frame, x.desk.lookup(e.data.off.channel, e.data.off.id, frame)),
+            3 => if (e.data.pressure.pitch >= 0 and e.data.pressure.pitch < 128) x.desk.wheel(midi.pressure, std.math.clamp(e.data.pressure.value, 0, 1), @intCast(e.data.pressure.pitch), frame, x.desk.lookup(e.data.pressure.channel, e.data.pressure.id, frame)),
+            4 => {
+                const a = e.data.expression;
+                const member = x.desk.lookup(-1, a.id, frame);
+                if (member.id == 0) return ok;
+                const v: f32 = @floatCast(a.value);
+                switch (a.what) {
+                    2 => x.desk.wheel(midi.bend, std.math.clamp((v - 0.5) * 240 / @as(f32, @floatFromInt(member.range)), -1, 1), null, frame, member),
+                    4, 5 => x.desk.wheel(if (a.what == 4) 73 else 74, std.math.clamp(v, 0, 1), null, frame, member),
+                    else => {},
+                }
+            },
             abi.Event.control => {
                 const c = &e.data.control;
+                const ch: u8 = @intCast(std.math.clamp(c.channel, 0, 15));
                 const low: u8 = @intCast(@max(0, c.value));
                 const high: u8 = @intCast(@max(0, c.value2));
                 switch (c.number) {
-                    0...127 => x.desk.message(.{ 0xb0, c.number, low }, frame),
-                    midi.pressure => x.desk.message(.{ 0xd0, low, 0 }, frame),
-                    midi.bend => x.desk.message(.{ 0xe0, low, high }, frame),
-                    131 => x.desk.message(.{ 0xa0, low, high }, frame),
+                    0...127 => x.desk.message(.{ 0xb0 | ch, c.number, low }, frame),
+                    midi.pressure => x.desk.message(.{ 0xd0 | ch, low, 0 }, frame),
+                    midi.bend => x.desk.message(.{ 0xe0 | ch, low, high }, frame),
+                    131 => x.desk.message(.{ 0xa0 | ch, low, high }, frame),
                     else => {},
                 }
             },

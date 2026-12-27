@@ -131,6 +131,13 @@ pub const Clip = struct {
 /// while the track follows the timeline.
 const nothing = Clip{};
 pub const along = Clip{ .id = Track.along.id };
+pub const Deck = @import("../DJ/deck.zig");
+/// Only DJ strips assign a deck number. The player is independent of clip transport.
+deck: Deck = .{},
+deck_number: ?u3 = null,
+song: u64 = 0,
+pads: [8]?f64 = @splat(null),
+offline: ?*Sound = null,
 
 /// What the grid has for it, or `along`.
 exchange: @import("exchange.zig").Exchange(Clip) = .{ .slots = @splat(nothing) },
@@ -239,7 +246,7 @@ const Reel = struct { sound: ?*Sound = null, from: i64 = 0, to: i64 = never, lat
 pub const Monitor = enum { off, on, auto };
 
 /// A take that is read. Without frames it is silent.
-const Head = struct {
+pub const Head = struct {
     /// All that is needed of the take and its sound, which may go as soon as there
     /// is an edit.
     frames: []const Pair = &.{},
@@ -398,7 +405,7 @@ const Head = struct {
         return if (k < 0 or k >= h.frames.len) both(0) else h.frames[@intCast(k)];
     }
     /// Between two frames, and without the pitches that would fold back.
-    fn read(h: *const Head, x: f64) Pair {
+    pub fn read(h: *const Head, x: f64) Pair {
         const whole = @floor(x);
         const part: f32 = @floatCast(x - whole);
         const i: i64 = @intFromFloat(whole);
@@ -416,7 +423,7 @@ const Head = struct {
         return sum;
     }
     /// A grain near `ideal` that goes on as the one before would have from `natural`.
-    fn match(h: *const Head, natural: f64, ideal: f64, half: usize) f64 {
+    pub fn match(h: *const Head, natural: f64, ideal: f64, half: usize) f64 {
         // At the sound's own tempo they are the same.
         if (@abs(natural - ideal) < 0.5 * h.speed) return natural;
         const points = 128;
@@ -530,7 +537,13 @@ pub fn forget(t: *Tape, s: *Sound) void {
     s.live.over.store(true, .release);
 }
 /// Main thread, when nobody plays it any more.
+pub fn sourceOf(t: *const Tape) ?*Sound {
+    return t.deck.sound orelse t.offline;
+}
+
 pub fn deinit(t: *Tape) void {
+    if (t.offline) |s| s.release();
+    t.deck.deinit();
     if (t.lent) |s| s.release();
     for (&t.exchange.slots) |*c| {
         c.comp.release();

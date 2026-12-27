@@ -76,6 +76,7 @@ version: u32 = 0,
 indices: [Clip.max_played]usize = undefined,
 original: [Clip.max_played]u32 = undefined,
 notes: [Clip.max_played]Clip.Played = undefined,
+expression: Track.Mpe.Bank = .{},
 count: usize = 0,
 turns: [Curves.most]Curves.Point = undefined,
 moves: usize = 0,
@@ -102,6 +103,7 @@ pub fn readClip(r: *Recall, s: *const Session) !void {
     r.target = s.opened().?.id();
     try r.meters.set(0, clip.meter);
     r.version = clip.version;
+    r.expression = clip.gestures;
     r.editing = true;
     r.options.mode = .merge;
     r.duration = @intCast(clip.length());
@@ -132,6 +134,7 @@ pub fn preview(r: *Recall) void {
     }
     r.count = 0;
     r.moves = 0;
+    r.expression.used = 0;
     r.duration = 0;
     r.full = false;
     r.held = false;
@@ -144,11 +147,12 @@ pub fn preview(r: *Recall) void {
     // first downbeat to the transport when there was one.
     var first: ?u32 = null;
     var phase: u32 = 0;
-    var active: [4][128]?usize = @splat(@splat(null));
-    var down: [4][128]bool = @splat(@splat(false));
+    var gestures: [Performance.Snapshot.keys - 128]Track.Mpe.Capture = undefined;
+    var active: [4][Performance.Snapshot.keys]?usize = @splat(@splat(null));
+    var down: [4][Performance.Snapshot.keys]bool = @splat(@splat(false));
     var held: usize = 0;
-    for (items) |e| if (e.kind != .wheel) {
-        const d = &down[e.lane][e.number];
+    for (items, 0..) |e, i| if (e.kind != .wheel) {
+        const d = &down[e.lane][r.raw.key(i)];
         if (e.kind == .down and !d.*) held += 1;
         if (e.kind == .up and d.*) held -= 1;
         d.* = e.kind == .down;
@@ -162,11 +166,11 @@ pub fn preview(r: *Recall) void {
     // Bring held keys across the left edge. A pedal or bend already in
     // effect at the first attack needs its value at tick zero.
     const cutoff = end -% span;
-    var carried: [4][128]?usize = @splat(@splat(null));
+    var carried: [4][Performance.Snapshot.keys]?usize = @splat(@splat(null));
     for (items, 0..) |e, i| {
         const age = end -% e.tick;
         if (age > span) {
-            if (e.kind != .wheel) carried[e.lane][e.number] = if (e.kind == .down) i else null;
+            if (e.kind != .wheel) carried[e.lane][r.raw.key(i)] = if (e.kind == .down) i else null;
         } else if (e.kind == .down and first == null) {
             first = e.tick;
             const pos = r.raw.positions[i];
@@ -180,16 +184,20 @@ pub fn preview(r: *Recall) void {
     r.base = if (song == Performance.free) 0 else @max(0, finish - @as(i64, end -% origin));
     var prior: [4][Curves.codes]?usize = @splat(@splat(null));
     for (items, 0..) |e, i| {
-        if (e.kind == .wheel and e.tick -% origin > span) prior[e.lane][e.number] = i;
+        if (r.raw.members[i].id == 0 and e.kind == .wheel and e.tick -% origin > span) prior[e.lane][e.number] = i;
     }
     var latest: u32 = 0;
     for (items, 0..) |e, index| {
+        const member = r.raw.members[index];
+        const key = r.raw.key(index);
         var at = e.tick -% origin;
         if (at > span) {
-            if (e.kind == .wheel) {
+            if (e.kind == .wheel and member.id != 0) {
+                if (carried[e.lane][key] == null) continue;
+            } else if (e.kind == .wheel) {
                 if (prior[e.lane][e.number] != index) continue;
                 if (end -% e.tick > span and (e.value() == 0 or !Curves.springs((Curves.Wheel{ .code = e.number, .lane = e.lane }).number()))) continue;
-            } else if (carried[e.lane][e.number] != index) continue;
+            } else if (carried[e.lane][key] != index) continue;
             at = 0;
         }
         switch (e.kind) {
@@ -200,23 +208,35 @@ pub fn preview(r: *Recall) void {
                     continue;
                 }
                 const start = r.snap(at);
-                const n = &active[e.lane][e.number];
+                const n = &active[e.lane][key];
                 if (n.*) |old| r.notes[old].length = @max(1, at -| r.original[old]);
                 n.* = r.count;
                 r.original[r.count] = at;
                 r.notes[r.count] = .{ .lane = e.lane, .pitch = @intCast(e.number), .velocity = @truncate(e.data), .start = start, .length = 1 };
+                if (member.id != 0) {
+                    r.notes[r.count].expression.member = member;
+                    gestures[key - 128].count = 0;
+                }
                 r.count += 1;
             },
             .up => {
-                const n = &active[e.lane][e.number];
+                const n = &active[e.lane][key];
                 if (n.*) |i| {
                     const note = &r.notes[i];
                     // Correct attacks without flattening articulation.
                     note.length = @max(1, at -| r.original[i]);
+                    if (member.id != 0 and !r.expression.put(r.notes[0..r.count], &note.expression, &gestures[key - 128].finish(member, @floatFromInt(note.length), @truncate(e.data)))) r.full = true;
                     n.* = null;
                 }
             },
             .wheel => {
+                if (member.id != 0) {
+                    const i = active[e.lane][key] orelse continue;
+                    if (r.notes[i].expression.member != member) continue;
+                    const axis = Track.Mpe.Axis.of(@intCast(e.number)) orelse continue;
+                    gestures[key - 128].add(@floatFromInt(at -| r.original[i]), axis, Curves.shareOf(@floatFromInt(e.value())));
+                    continue;
+                }
                 if (r.moves >= r.turns.len) {
                     r.full = true;
                     continue;
@@ -227,9 +247,10 @@ pub fn preview(r: *Recall) void {
             },
         }
     }
-    for (&active) |*keys| for (keys) |key| if (key) |i| {
+    for (&active) |*keys| for (keys, 0..) |key, k| if (key) |i| {
         r.held = true;
         r.notes[i].length = @max(1, (end -% origin) -| r.original[i]);
+        if (k >= 128 and !r.expression.put(r.notes[0..r.count], &r.notes[i].expression, &gestures[k - 128].finish(r.notes[i].expression.member, @floatFromInt(r.notes[i].length), 0))) r.full = true;
     };
     for (r.notes[0..r.count]) |*n| {
         n.length = @min(n.length, span);
@@ -259,7 +280,7 @@ fn compose(r: *const Recall, s: *Session) !*Clip {
             if (i >= work.count) return error.ChangedTrack;
             var before = n;
             before.start = at;
-            if (!std.meta.eql(before, work.played[i])) return error.ChangedTrack;
+            if (!std.meta.eql(before, work.played[i]) or !std.mem.eql(Track.Mpe.Point, before.expression.points(&r.expression), work.played[i].expression.points(&work.gestures))) return error.ChangedTrack;
             work.played[i].start = n.start;
         }
         std.mem.sort(Clip.Played, work.played[0..work.count], {}, struct {
@@ -274,7 +295,7 @@ fn compose(r: *const Recall, s: *Session) !*Clip {
             work.curves.dropWheels();
         }
         work.steps = @max(work.steps, @as(u16, @intCast(r.duration / Track.ticks_per_step)));
-        for (r.notes[0..r.count]) |note| if (!work.add(note)) return error.PassageFull;
+        for (r.notes[0..r.count]) |note| if (!work.addGesture(note, &note.expression.read(&r.expression))) return error.PassageFull;
         for (r.turns[0..r.moves]) |point| {
             // Curves extend their first value back to the loop start. A
             // mid-note bend or pressure gesture must not sound on attack.

@@ -18,6 +18,7 @@ const Calm = @import("calm.zig");
 pub const Host = @import("host.zig");
 const Plan = Patch.Plan;
 const Engine = @This();
+const Print = @import("../DJ/print.zig");
 const Atomic = std.atomic.Value;
 
 /// A message from a MIDI device. Times are the computer's own clock.
@@ -105,6 +106,8 @@ ticking: Atomic(bool) = .init(false),
 recall: Atomic(bool) = .init(false),
 /// Keys of the computer and of the piano roll, from the main thread.
 typed: Ring(Played, 256) = .{},
+/// Opt-in post-master history. Only swapped while audio is stopped.
+dj: Atomic(?*Print) = .init(null),
 /// What the browser plays, past the rack, and the metronome.
 preview: @import("preview.zig") = .{},
 click: @import("click.zig") = .{},
@@ -154,6 +157,7 @@ const veil = 256;
 pub fn deinit(e: *Engine) void {
     for (e.plans.items) |p| p.destroy();
     e.plans.deinit(e.alloc);
+    if (e.dj.load(.monotonic)) |p| p.deinit();
     e.preview.deinit();
     e.steps.deinit();
 }
@@ -182,6 +186,7 @@ pub fn publish(e: *Engine, patch: *const Patch) !void {
 /// Main thread, and only while nothing renders: from now on it has another rate. What
 /// still sounded is over.
 pub fn pace(e: *Engine, rate: f64) void {
+    if (e.dj.swap(null, .monotonic)) |p| p.deinit();
     e.rate = rate;
     e.quiet = 2 * patience;
 }
@@ -254,6 +259,10 @@ pub fn speed(e: *const Engine) f64 {
     return if (v == 0) e.course().at(e.place() orelse @floatFromInt(e.start.load(.monotonic))) else @abs(v);
 }
 
+/// Main thread. Allocate once, after opening the performance view.
+pub fn rememberMix(e: *Engine) !void {
+    if (e.dj.load(.monotonic) == null) e.dj.store(try Print.init(e.alloc, e.rate), .release);
+}
 pub fn render(e: *Engine, out: []sig.Pair) void {
     const calm = Calm.hold();
     defer calm.drop();
@@ -270,6 +279,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
     @memset(out, sig.both(0));
     const outlet = e.outlet.swap(null, .acquire);
     defer if (outlet) |o| e.outlet.store(o, .release);
+    const history = e.dj.load(.acquire);
     const playing = e.transport.begin(e);
     const live = e.listen(out.len);
     const open = if (e.host) |h| h.loud(out.len) else if (e.inlet) |x| x.begin(e.time, out.len) else false;
@@ -291,7 +301,10 @@ fn play(e: *Engine, out: []sig.Pair) void {
         // Before the song begins, somebody may want to hear some beats of it.
         const counted = e.transport.ahead();
         if (counted != null or ctx.playing and e.click.on.load(.monotonic)) e.click.lookIn(ctx.meters, counted orelse ctx.place(), ctx.increment, done, ctx.frames, e.behind());
-        if (rests) continue;
+        if (rests) {
+            if (history) |p| p.push(&ctx, out[done..][0..ctx.frames]);
+            continue;
+        }
         if (leaves and e.shade == 0) {
             e.change(done);
             leaves = false;
@@ -307,6 +320,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
             if (e.host) |h| h.turn(p, done + ctx.frames, ctx.frames, e.rate);
             p.run(&ctx, out[done..]);
             e.dim(out[done..][0..ctx.frames], done, leaves);
+            if (history) |bus| bus.push(&ctx, out[done..][0..ctx.frames]);
             e.share(p, done);
             if (outlet) |o| o.take(p, &ctx, out[done..][0..ctx.frames]);
         }
@@ -340,7 +354,10 @@ fn change(e: *Engine, done: usize) void {
         for (old.tracks) |t| {
             if (std.mem.findScalar(*Module, plan.tracks, t) == null) e.forget(t.state.track, done);
         }
-        if (plan.strange(old)) e.shade = 0;
+        if (plan.strange(old)) {
+            e.shade = 0;
+            if (e.dj.load(.acquire)) |p| p.reset();
+        }
     }
     plan.enter(e.plan);
     e.plan = plan;
@@ -364,6 +381,7 @@ fn turned(e: *Engine) bool {
     var sum: u64 = 0;
     var poked = false;
     for (p.groups) |g| for (g.nodes) |n| {
+        if (n.module.state == .tape and n.module.state.tape.deck.awake()) return true;
         poked = poked or n.module.poked.load(.monotonic) != 0 or n.module.state == .plugin and (!n.module.state.plugin.asks.empty() or n.module.state.plugin.recall.load(.monotonic));
         for (n.module.params, n.module.rides) |*v, *r| {
             const trial = r.preview.load(.monotonic);
@@ -394,6 +412,11 @@ fn listen(e: *Engine, frames: usize) []sig.Live {
 }
 /// A track was removed. What it still plays elsewhere has to end.
 fn forget(e: *Engine, t: *Track, done: usize) void {
+    for (t.fingers[0..t.touches]) |*f| e.send(t, .{ .frame = 0, .on = false, .lane = f.lane, .pitch = f.pitch, .member = f.member, .velocity = 0, .drum = false }, done);
+    for (t.held[0..t.holding]) |*h| if (h.cue.member.id != 0) e.send(t, .{ .frame = 0, .on = false, .lane = h.lane, .pitch = h.pitch, .member = h.cue.member, .velocity = 0, .drum = false }, done);
+    for (t.late[0..t.lates]) |h| if (h.member.id != 0) e.send(t, .{ .frame = 0, .on = false, .lane = h.lane, .pitch = h.pitch, .member = h.member, .velocity = 0, .drum = false }, done);
+    const pedal = &t.pedals[Track.all];
+    for (pedal.members[0..pedal.count]) |n| e.send(t, n, done);
     for (t.sounding, 0..) |lane, i| for (lane, 0..) |n, pitch| if (n > 0 or t.pedals[Track.all].keeps(i, pitch)) {
         e.send(t, .{ .frame = 0, .on = false, .lane = @intCast(i), .pitch = @intCast(pitch), .velocity = 0, .drum = i == Track.drum_lane }, done);
     };
@@ -408,6 +431,7 @@ fn forget(e: *Engine, t: *Track, done: usize) void {
 /// Each track has three channels of its own, and all drums share channel 10.
 /// After five tracks the channels start over.
 fn channelOf(t: *const Track, lane: u4) u8 {
+    if (t.last_zone.mode != .off and lane != Track.drum_lane) return t.last_zone.manager();
     if (lane == Track.drum_lane) return 9;
     const c: u8 = @intCast((t.number.load(.monotonic) * 3 + lane) % 15);
     return if (c >= 9) c + 1 else c;
@@ -439,14 +463,14 @@ fn share(e: *Engine, p: *const Plan, done: usize) void {
 /// Nobody listens, but what is held has to be known once somebody does.
 fn count(e: *Engine, p: *const Plan) void {
     for (p.tracks) |t| for (t.out[Track.all].notes.slice()) |n| {
-        const held = &e.outside[channelOf(t.state.track, n.lane)][n.pitch];
+        const held = &e.outside[if (n.member.id != 0) n.member.channel else channelOf(t.state.track, n.lane)][n.pitch];
         if (n.on) held.* +|= 1 else held.* -|= 1;
     };
 }
 fn send(e: *Engine, t: *const Track, n: sig.Note, done: usize) void {
-    const channel = channelOf(t, n.lane);
+    const channel = if (n.member.id != 0) n.member.channel else channelOf(t, n.lane);
     const held = &e.outside[channel][n.pitch];
-    const off = [3]u8{ 0x80 | channel, n.pitch, 64 };
+    const off = [3]u8{ 0x80 | channel, n.pitch, if (n.member.id != 0 and !n.on) n.velocity else 64 };
     if (n.on) {
         // Another track holds this note, so it has to begin anew.
         if (held.* > 0) e.deliver(off, n.frame, done);

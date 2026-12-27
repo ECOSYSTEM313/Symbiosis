@@ -198,3 +198,34 @@ test "a blend sets the level and the side of each layer" {
     try near(0.5 + 1 + 1, y[0], 0.0001);
     try near(0.5 + 0 + 2, y[1], 0.0001);
 }
+
+test "MPE Zones transpose each member independently through a shared pitch and a rewire" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.m.set(Zones.mode, @backingInt(Zones.Mode.turns));
+    r.m.set(at(0, .shift), 12);
+    r.m.set(at(1, .shift), -12);
+    const a = @import("midi").Mpe.Member{ .channel = 1, .id = 101 };
+    const b = @import("midi").Mpe.Member{ .channel = 2, .id = 102 };
+    for ([_]@import("midi").Mpe.Member{ a, b }) |member| {
+        _ = r.list.push(.{ .frame = 3, .on = true, .pitch = 60, .velocity = 70, .member = member, .drum = false, .lane = 0 });
+        _ = r.list.turn(.{ .frame = 3, .pitch = 60, .member = member, .lane = 0, .number = 74, .value = 0.75 });
+    }
+    _ = r.list.push(.{ .frame = 6, .on = false, .pitch = 60, .velocity = 55, .member = a, .drum = false, .lane = 0 });
+    r.go();
+    try equal(2, r.heard(0).len);
+    try equal(1, r.heard(1).len);
+    try equal(72, r.heard(0)[0].pitch);
+    try equal(55, r.heard(0)[1].velocity);
+    try equal(48, r.heard(1)[0].pitch);
+    try equal(a, r.m.out[0].notes.moves()[0].member);
+    try equal(72, r.m.out[0].notes.moves()[0].pitch.?);
+    try equal(b, r.m.out[1].notes.moves()[0].member);
+    try equal(48, r.m.out[1].notes.moves()[0].pitch.?);
+    r.in.rewired = true;
+    r.go();
+    try equal(0, r.heard(0).len);
+    try equal(1, r.heard(1).len);
+    try expect(!r.heard(1)[0].on);
+    try equal(b, r.heard(1)[0].member);
+}

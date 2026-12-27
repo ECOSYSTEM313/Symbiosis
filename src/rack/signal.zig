@@ -66,6 +66,7 @@ pub const cable = devices + 1;
 pub const Move = struct { number: u8, value: f32, pitch: ?u7 = null };
 /// A key played on a MIDI device.
 pub const Live = struct {
+    member: midi.Mpe.Member = .{},
     frame: u32,
     on: bool = false,
     pitch: u7 = 0,

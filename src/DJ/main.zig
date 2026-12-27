@@ -6,22 +6,24 @@ const stretch = @import("stretch.zig");
 comptime {
     if (@import("builtin").target.cpu.arch.endian() != .little) @compileError("Requires little-endian target");
 }
-pub fn main() !void {
+pub fn main(init: std.process.Init) !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const args = try std.process.argsAlloc(a);
+    const args = try init.minimal.args.toSlice(a);
     const eq = std.mem.eql;
     if (args.len < 3) {
         std.debug.print("relay analyze input.wav | grid input.wav bpm anchor_seconds | stretch input.wav output.wav duration_ratio\n", .{});
         return error.Usage;
     }
-    const buf = try std.fs.cwd().readFileAlloc(a, args[2], 1024 * 1024 * 1024);
+    const buf = try std.Io.Dir.cwd().readFileAllocOptions(init.io, args[2], a, .limited(1024 * 1024 * 1024), .of(i16), null);
     const s = try wav.parse(buf);
-    const out = std.io.getStdOut().writer();
+    var output: [4096]u8 = undefined;
+    var writer = std.Io.File.stdout().writerStreaming(init.io, &output);
+    const out = &writer.interface;
     if (eq(u8, args[1], "stretch") and args.len == 5) {
         const data = try stretch.render(a, s, try std.fmt.parseFloat(f64, args[4]));
-        return wav.write(args[3], .{ .rate = s.rate, .channels = s.channels, .data = data });
+        return wav.write(init.io, args[3], .{ .rate = s.rate, .channels = s.channels, .data = data });
     }
     var g: ?beats.Grid = null;
     if (eq(u8, args[1], "grid") and args.len == 5) {
@@ -44,4 +46,5 @@ pub fn main() !void {
         }
         try out.writeAll("]}\n");
     } else try out.writeAll(",\"bpm\":null,\"beats_seconds\":[]}\n");
+    try out.flush();
 }

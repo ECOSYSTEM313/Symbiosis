@@ -24,13 +24,16 @@ pub const wide_outs = [_]u8{ 2, 2, 1, 4 };
 const in_names = [_][:0]const u8{ "", "", "Third", "Fourth" };
 const out_names = [_][:0]const u8{ "", "Drums", "Bass", "Room" };
 pub const Stage = enum { none, made, active, running, gone };
-pub const Note = struct { at: u64, on: bool, pitch: u8, velocity: f32 = 0 };
+pub const Note = struct { at: u64, on: bool, pitch: u8, velocity: f32 = 0, channel: i16 = 0, id: i32 = -1 };
 /// What a wheel said, from 0 to 1, or from -1 for the bend.
 pub const Wheel = struct { at: u64, number: u8, value: f64, pitch: ?u8 = null };
 pub const words = [_][]const u8{ "One", "Two", "Three", "Four" };
 pub const size = common.Size{ .w = 300, .h = 200 };
 
 pub const Body = struct {
+    expression_id: i32 = -1,
+    expression_value: f64 = 0,
+    expression_channel: i16 = 0,
     kind: Kind = .effect,
     format: Plugin.Format = .unit,
     stage: Stage = .none,
@@ -152,7 +155,7 @@ pub const Body = struct {
         (if (gain) &b.gain else &b.mode).* = @floatCast(v);
         b.moves += 1;
     }
-    fn note(b: *Body, n: usize, offset: usize, on: bool, pitch: i32, velocity: f64) void {
+    fn note(b: *Body, n: usize, offset: usize, on: bool, pitch: i32, velocity: f64, channel: i16, id: i32) void {
         const at = b.frames + offset;
         b.want(offset < n, "a note after the end of its block");
         b.want(at >= b.last, "notes out of order");
@@ -160,7 +163,7 @@ pub const Body = struct {
         b.want(!on or velocity > 0 and velocity <= 1, "a strange velocity");
         b.last = at;
         if (b.count == b.heard.len) return;
-        b.heard[b.count] = .{ .at = at, .on = on, .pitch = @intCast(pitch), .velocity = @floatCast(velocity) };
+        b.heard[b.count] = .{ .at = at, .on = on, .pitch = @intCast(pitch), .velocity = @floatCast(velocity), .channel = channel, .id = id };
         b.count += 1;
     }
     fn wheel(b: *Body, n: usize, offset: usize, number: u8, value: f64, pitch: ?u8) void {
@@ -174,8 +177,9 @@ pub const Body = struct {
     }
     fn raw(b: *Body, n: usize, offset: usize, m: [3]u8) void {
         const v = @as(f64, @floatFromInt(m[2])) / 127;
-        b.want((m[0] | m[1] | m[2]) != 0 and m[0] & 15 == 0 and m[1] < 128 and m[2] < 128, "strange MIDI");
-        switch (m[0]) {
+        b.want((m[0] | m[1] | m[2]) != 0 and m[1] < 128 and m[2] < 128, "strange MIDI");
+        b.expression_channel = m[0] & 15;
+        switch (m[0] & 0xf0) {
             0xa0 => b.wheel(n, offset, 128, v, m[1]),
             0xb0 => b.wheel(n, offset, m[1], v, null),
             0xd0 => b.wheel(n, offset, 128, @as(f64, @floatFromInt(m[1])) / 127, null),
@@ -496,23 +500,34 @@ const Clap = struct {
                 0, 1 => {
                     const k: *const clap.Note = @alignCast(@fieldParentPtr("header", h));
                     b.want(b.kind != .small and k.port == 0, "a note for somebody who only knows MIDI");
-                    b.note(n, h.time, h.kind == 0, k.key, k.velocity);
-                    if (!b.mute) c.play(x, h.time, h.kind == 0, k.key + 12, k.velocity);
+                    b.note(n, h.time, h.kind == 0, k.key, k.velocity, k.channel, k.id);
+                    if (!b.mute and k.id >= 0) {
+                        var result = k.*;
+                        result.key += 12;
+                        _ = x.out_events.push(x.out_events, &result.header);
+                    } else if (!b.mute) c.play(x, h.time, h.kind == 0, k.key + 12, k.velocity);
                 },
                 10 => {
                     const m: *const clap.Midi = @alignCast(@fieldParentPtr("header", h));
-                    const on = m.data[0] == 0x90;
+                    const on = m.data[0] & 0xf0 == 0x90;
                     b.want(b.kind != .player, "MIDI for somebody who does not know it");
-                    if (!on and m.data[0] != 0x80) {
+                    if (!on and m.data[0] & 0xf0 != 0x80) {
                         b.raw(n, h.time, m.data);
                         continue;
                     }
                     b.want(b.kind == .small, "MIDI for somebody who knows more");
-                    b.note(n, h.time, on, m.data[1], @as(f64, @floatFromInt(m.data[2])) / 127);
+                    b.note(n, h.time, on, m.data[1], @as(f64, @floatFromInt(m.data[2])) / 127, m.data[0] & 15, -1);
                     if (!b.mute) _ = x.out_events.push(x.out_events, &(clap.Midi{ .header = .{ .size = @sizeOf(clap.Midi), .kind = 10, .time = h.time }, .data = .{ m.data[0], m.data[1] + 12, m.data[2] } }).header);
                 },
                 4 => {
                     const e: *const Host.Expression = @alignCast(@fieldParentPtr("header", h));
+                    if (e.id >= 0) {
+                        b.want(e.channel >= 0 and e.channel < 16 and e.port == 0 and e.what >= 2 and e.what <= 6, "invalid member expression");
+                        b.expression_id = e.id;
+                        b.expression_value = e.value;
+                        b.expression_channel = e.channel;
+                        continue;
+                    }
                     b.want(b.kind == .player and h.size == 40 and e.id == -1 and e.port == 0 and e.channel == 0, "a strange expression");
                     const number: u8 = switch (e.what) {
                         2 => 129,
@@ -1162,14 +1177,19 @@ const Vst = struct {
             var e: vst.Event = undefined;
             _ = keys.call(4, fn (*Object, i32, *vst.Event) callconv(.c) Result)(keys, @intCast(i), &e);
             const on = e.kind == 0;
+            if (e.kind == 4) {
+                b.expression_id = e.data.expression.id;
+                b.expression_value = e.data.expression.value;
+                continue;
+            }
             b.want((e.kind < 2 or e.kind == 3) and e.bus == 0, "a strange event");
             if (e.kind == 3) {
-                b.want(e.data.pressure.id == -1, "a strange key");
+                b.want(e.data.pressure.id >= -1 and e.data.pressure.channel >= 0 and e.data.pressure.channel < 16, "a strange key");
                 b.wheel(n, @intCast(e.offset), 128, e.data.pressure.value, @intCast(e.data.pressure.pitch));
                 continue;
             }
             const pitch = if (on) e.data.on.pitch else e.data.off.pitch;
-            b.note(n, @intCast(e.offset), on, pitch, if (on) e.data.on.velocity else 0);
+            b.note(n, @intCast(e.offset), on, pitch, if (on) e.data.on.velocity else e.data.off.velocity, if (on) e.data.on.channel else e.data.off.channel, if (on) e.data.on.id else e.data.off.id);
             if (!b.mute and b.kind == .instrument) v.play(x, e.offset, on, pitch + 12, if (on) e.data.on.velocity else 0);
         }
         for (b.plays) |k| v.play(x, @intCast(k.at), k.on, k.pitch, k.velocity);
@@ -1609,11 +1629,11 @@ const Unit = extern struct {
         b.want(b.stage == .running, "a note before it was started");
         b.want(b.kind != .effect, "strange MIDI");
         b.last = @max(b.last, b.frames);
-        if (status != 0x90 and status != 0x80) {
+        if (status & 0xf0 != 0x90 and status & 0xf0 != 0x80) {
             b.raw(sig.block, offset, .{ @intCast(status), @intCast(a), @intCast(v) });
             return 0;
         }
-        b.note(sig.block, offset, status == 0x90, @intCast(a), @as(f64, @floatFromInt(v)) / 127);
+        b.note(sig.block, offset, status & 0xf0 == 0x90, @intCast(a), @as(f64, @floatFromInt(v)) / 127, @intCast(status & 15), -1);
         return 0;
     }
     fn speak(u: *Unit, stamp: *const anyopaque, at: u64, m: [3]u8) void {

@@ -27,7 +27,9 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-const version = 14; // Timeline fades and crossfades.
+const version = 16; // Modular DJ decks.
+const expressive_version = 15; // MPE member zones and per-note expression.
+const faded = 14; // Timeline fades and crossfades.
 const automated = 13; // Independent song automation.
 const mixed = 12; // Mix memories, extended channel settings and Touch/Latch.
 const words_first = 11;
@@ -122,7 +124,14 @@ pub const File = struct {
         }
     };
     /// `into` is the module of the track or the group that it belongs to.
-    pub const Column = struct { module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", made: ?[]const u8 = null, launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip, line: ?Laid = null, away: bool = false, group: bool = false, into: u32 = 0, folded: bool = false, stem: ?[]const u8 = null };
+    pub const Deck = struct {
+        number: u3,
+        settings: Tape.Deck.Settings,
+        song: u64 = 0,
+        path: []const u8 = "",
+        pads: [8]?f64 = @splat(null),
+    };
+    pub const Column = struct { deck: ?Deck = null, module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", made: ?[]const u8 = null, launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip, line: ?Laid = null, away: bool = false, group: bool = false, into: u32 = 0, folded: bool = false, stem: ?[]const u8 = null };
     /// What a track has on the timeline. The clips have no scene there, and blocks
     /// that have one in common show the same until somebody changes one of them.
     pub const Laid = struct { clips: []const Clip, blocks: []const Block };
@@ -156,7 +165,28 @@ pub const File = struct {
     pub const Turn = struct { at: i64, bpm: f64 };
     pub const Mark = struct { at: i64, name: []const u8 = "" };
     /// The MIDI device that plays a track, or all of them, on one channel or on all.
-    pub const From = struct { device: ?[]const u8 = null, always: bool = true, channel: u32 = 0 };
+    pub const From = struct {
+        device: ?[]const u8 = null,
+        always: bool = true,
+        channel: u32 = 0,
+        zone: midi.Mpe.Zone = .{},
+        pub fn jsonStringify(x: From, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            inline for (comptime std.meta.fieldNames(From)) |name| {
+                if (!std.mem.eql(u8, name, "zone") or x.zone.mode != .off) {
+                    try w.objectField(name);
+                    try w.write(@field(x, name));
+                }
+            }
+            try w.endObject();
+        }
+    };
+    pub const Gesture = struct {
+        note: u32,
+        member: midi.Mpe.Member,
+        release: u7,
+        points: []const midi.Mpe.Point,
+    };
     pub const Clip = struct {
         scene: u32 = 0,
         name: []const u8 = "",
@@ -185,6 +215,17 @@ pub const File = struct {
         knobs: []const Lane = &.{},
         /// On an audio track.
         sound: ?Audio = null,
+        expression: []const Gesture = &.{},
+        pub fn jsonStringify(x: Clip, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            inline for (comptime std.meta.fieldNames(Clip)) |name| {
+                if (!std.mem.eql(u8, name, "expression") or x.expression.len > 0) {
+                    try w.objectField(name);
+                    try w.write(@field(x, name));
+                }
+            }
+            try w.endObject();
+        }
     };
     /// How a wheel moves, by its number in MIDI. After those come the pressure and
     /// the pitch bend, and the pressure may be that of a single key. Its corners
@@ -818,6 +859,10 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
         if (l.to == .setting) x.setting = Module.describe(m.kind).params[l.to.setting.index].name;
     }
     switch (l.to) {
+        .dj => |t| {
+            x.index = t.number;
+            x.setting = @tagName(t.op);
+        },
         .clip => |t| x.index = t.scene,
         inline .scene, .lane, .use => |i| x.index = i,
         inline .takes, .version, .time, .apart => |deed| x.setting = @tagName(deed),
@@ -857,6 +902,7 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
             const k = knobAt(s, ids, x.module, x.pad, x.setting) orelse return null;
             break :blk .{ .setting = .{ .id = k.id, .index = k.index } };
         },
+        .dj => .{ .dj = .{ .number = if (x.index < 6) @intCast(x.index) else return null, .op = std.meta.stringToEnum(@import("decks.zig").Op, x.setting) orelse return null } },
         .clip => .{ .clip = .{ .id = id, .scene = std.math.cast(u8, x.index) orelse return null } },
         .scene => .{ .scene = std.math.cast(u8, x.index) orelse return null },
         .lane => .{ .lane = std.math.cast(u2, x.index) orelse return null },
@@ -1013,9 +1059,11 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     for (modules, s.places.items) |*e, p| e.* = try entryOf(a, s, p);
     const cables = try a.alloc([4]u32, s.patch.cables.items.len);
     for (cables, s.patch.cables.items) |*x, c| x.* = .{ c.from, c.output, c.to, c.input };
+    var decks = false;
     const tracks = try a.alloc(File.Column, s.strips.items.len);
     var laid = s.time.marks.items.len > 0;
     var fades = false;
+    var expressive = false;
     var pinned = false;
     var scored = false;
     var sung = false;
@@ -1030,6 +1078,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
             pinned = pinned or bent(&e);
             scored = scored or marked(&e);
             sung = sung or e.words.len > 0;
+            expressive = expressive or e.expression.len > 0;
             try clips.append(a, e);
         }
         x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away, .group = strip.group, .into = strip.leader, .folded = strip.folded, .stem = if (strip.stem) |y| @tagName(y) else null };
@@ -1042,12 +1091,23 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
             pinned = pinned or bent(y);
             scored = scored or marked(y);
             sung = sung or y.words.len > 0;
+            expressive = expressive or y.expression.len > 0;
         };
+        if (strip.module.state == .tape) {
+            const t = strip.module.state.tape;
+            if (t.deck_number) |n| {
+                decks = true;
+                x.deck = .{ .number = n, .settings = t.deck.settings, .pads = t.pads, .song = t.song, .path = if (t.sourceOf()) |y| y.path else "" };
+                // Monitoring is always disarmed on load.
+                x.deck.?.settings.cue = false;
+            }
+        }
         grouped = grouped or strip.group;
         if (strip.sort() != .midi) continue;
         x.keys = strip.keys;
         const from = &strip.source;
-        if (from.from != .open or from.channel != 0) x.from = .{ .device = if (from.from == .one) try a.dupe(u8, from.device.text()) else null, .always = from.from != .open, .channel = from.channel };
+        expressive = expressive or from.zone.mode != .off;
+        if (from.from != .open or from.channel != 0 or from.zone.mode != .off) x.from = .{ .zone = from.zone, .device = if (from.from == .one) try a.dupe(u8, from.device.text()) else null, .always = from.from != .open, .channel = from.channel };
     }
     var links: std.ArrayList(File.Control) = .empty;
     for (s.remote.links.items) |*l| if (try controlOf(a, s, l)) |x| try links.append(a, x);
@@ -1092,7 +1152,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (fades) version else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (decks) version else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1151,8 +1211,11 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
             var cells: std.ArrayList([6]u32) = .empty;
             var touches: std.ArrayList([3]u32) = .empty;
             var sung: std.ArrayList(File.Sung) = .empty;
+            var expression: std.ArrayList(File.Gesture) = .empty;
             for (notes, c.notes(), 0..) |*y, n, at| {
                 y.* = .{ n.start, n.length, n.lane, n.pitch, n.velocity };
+                const g = &n.expression;
+                if (g.member.id != 0) try expression.append(a, .{ .note = @intCast(at), .member = g.member, .release = g.release, .points = try a.dupe(midi.Mpe.Point, g.points(&c.gestures)) });
                 if (n.chance < 100 or n.repeats > 1 or n.offset > 0 or n.backwards or n.voice > 0) try cells.append(a, .{ @intCast(at), n.chance, n.repeats, n.offset, @intFromBool(n.backwards), n.voice });
                 if (n.touch != .plain or n.sign != .auto) try touches.append(a, .{ @intCast(at), @backingInt(n.touch), @backingInt(n.sign) });
                 if (n.sung.on()) try sung.append(a, .{ .note = @intCast(at), .text = try a.dupe(u8, n.sung.text()), .after = @backingInt(n.sung.after) });
@@ -1160,6 +1223,7 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
             e.cells = cells.items;
             e.touches = touches.items;
             e.words = sung.items;
+            e.expression = expression.items;
             e.meter = c.meter;
             e.swing = c.swing;
             e.style = @tagName(own.style);
@@ -1251,6 +1315,9 @@ pub const Source = struct {
 };
 /// The other version of the song has it already.
 fn sharedAt(s: *const Session, path: []const u8, part: ?File.Part) ?*Tape.Sound {
+    for (s.strips.items) |x| if (x.module.state == .tape and part == null) {
+        if (x.module.state.tape.deck.sound) |y| if (std.mem.eql(u8, y.path, path)) return y;
+    };
     var all = Session.Walk{ .s = s };
     while (all.next()) |c| if (c.body == .sound and !c.recording()) {
         const comp = &c.body.sound.comp;
@@ -1436,6 +1503,14 @@ fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHash
         if (n[2] >= Track.lanes or n[3] > 127 or n[4] > 127 or n[0] >= Track.Clip.max_steps * Track.ticks_per_step) return error.NotAProject;
         _ = slot.clip.add(.{ .start = n[0], .length = std.math.clamp(n[1], 1, Track.Clip.max_steps * Track.ticks_per_step), .lane = @intCast(n[2]), .pitch = @intCast(n[3]), .velocity = @intCast(@max(1, n[4])) });
     }
+    for (c.expression) |g| {
+        if (g.note >= slot.clip.count or g.member.id == 0 or g.member.range == 0 or g.member.range > 96 or g.points.len > midi.Mpe.limit) return error.NotAProject;
+        const to = &slot.clip.played[g.note].expression;
+        if (to.member.id != 0) return error.NotAProject;
+        var curve = midi.Mpe.Gesture{ .member = g.member, .release = g.release };
+        for (g.points) |p| curve.put(p);
+        if (curve.count != g.points.len or !slot.clip.gestures.put(slot.clip.played[0..slot.clip.count], to, &curve)) return error.NotAProject;
+    }
     for (c.cells) |cell| {
         if (cell[0] >= slot.clip.count or cell[1] > 100 or cell[2] < 1 or cell[2] > 16 or cell[3] > 99 or cell[4] > 1 or cell[5] > 7) return error.NotAProject;
         const n = &slot.clip.played[cell[0]];
@@ -1550,13 +1625,39 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     var left: usize = most_blocks;
     var shelf = Shelf{ .alloc = alloc, .source = source };
     defer shelf.deinit();
+    var cross: ?f32 = null;
     for (f.tracks) |t| {
         const module = ids.get(t.module) orelse return error.NotAProject;
         const channel = ids.get(t.channel) orelse return error.NotAProject;
         if (channel.kind != .channel or s.fixed(module.id) or s.fixed(channel.id)) return error.NotAProject;
-        const x = Session.Strip{ .module = module, .channel = channel, .number = std.math.cast(u8, t.number) orelse return error.NotAProject, .send = std.math.cast(u8, t.send) orelse return error.NotAProject, .name = .from(t.name), .made = if (t.made) |y| .from(y) else null, .keys = @intCast(@min(t.keys orelse f.keys, Track.lanes - 1)), .source = if (t.from) |y| .{ .from = if (!y.always) .open else if (y.device == null) .all else .one, .device = .from(y.device orelse ""), .channel = @intCast(@min(y.channel, 16)) } else .{}, .mode = std.meta.stringToEnum(Session.Hands.Mode, t.mode) orelse return error.NewerVersion, .group = t.group, .leader = if (ids.get(t.into)) |m| m.id else 0, .folded = t.folded, .stem = if (t.stem) |y| std.meta.stringToEnum(Session.Stem, y) else null };
+        const x = Session.Strip{ .module = module, .channel = channel, .number = std.math.cast(u8, t.number) orelse return error.NotAProject, .send = std.math.cast(u8, t.send) orelse return error.NotAProject, .name = .from(t.name), .made = if (t.made) |y| .from(y) else null, .keys = @intCast(@min(t.keys orelse f.keys, Track.lanes - 1)), .source = if (t.from) |y| .{ .from = if (!y.always) .open else if (y.device == null) .all else .one, .device = .from(y.device orelse ""), .channel = @intCast(@min(y.channel, 16)), .zone = y.zone } else .{}, .mode = std.meta.stringToEnum(Session.Hands.Mode, t.mode) orelse return error.NewerVersion, .group = t.group, .leader = if (ids.get(t.into)) |m| m.id else 0, .folded = t.folded, .stem = if (t.stem) |y| std.meta.stringToEnum(Session.Stem, y) else null };
+        const zone = x.source.zone;
+        if (zone.reserved != 0 or zone.members == 0 or zone.range == 0 or zone.range > 96 or (zone.mode != .off and module.kind != .track)) return error.NotAProject;
         if (module != channel and module.kind != .track and module.kind != .tape) return error.NotAProject;
         if (t.group and module != channel) return error.NotAProject;
+        if (t.deck) |y| {
+            if (module.kind != .tape or y.number >= 6 or @import("decks.zig").get(s, y.number) != null) return error.NotAProject;
+            const z = module.state.tape;
+            const cfg = y.settings;
+            if (!(cfg.bpm >= 20 and cfg.bpm <= 400 and cfg.anchor >= 0 and cfg.anchor <= Tape.Sound.seconds and cfg.level >= 0 and cfg.level <= 1 and cfg.speed >= 0.84 and cfg.speed <= 1.16 and cfg.cross >= 0 and cfg.cross <= 1)) return error.NotAProject;
+            if (cross != null and cross.? != cfg.cross) return error.NotAProject;
+            cross = cfg.cross;
+            for (y.pads) |v| if (v) |p| if (!(p >= 0 and p <= Tape.Sound.seconds)) return error.NotAProject;
+            z.deck_number = y.number;
+            z.song = y.song;
+            z.pads = y.pads;
+            var setup = cfg;
+            setup.cue = false;
+            z.deck.set(setup);
+            if (y.path.len > 0) {
+                const like = if (source.like) |l| l.strips.items[s.strips.items.len].module.state.tape.sourceOf() else null;
+                const sound = try shelf.get(&.{ .path = y.path }, like);
+                if (sound.frames.len == 0) z.offline = sound else {
+                    defer sound.release();
+                    try z.deck.load(alloc, sound);
+                }
+            }
+        }
         if (x.number >= Session.max_strips or numbers >> @intCast(x.number) & 1 != 0) return error.NotAProject;
         numbers |= Session.bit(x.number);
         if (x.sort() == .back) {

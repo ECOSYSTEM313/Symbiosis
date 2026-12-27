@@ -532,3 +532,14 @@ test "pads can be keys, and two of them the same one" {
     };
     try equal(1, ends);
 }
+
+test "MPE parser keeps the release velocity of an explicit note off" {
+    const d = try Desk.init();
+    defer d.deinit();
+    d.say(1, &.{ 0x99, 63, 110, 0x89, 63, 45 });
+    try d.on(1, 9, 63, 110);
+    const release = d.engine.inbox.pop() orelse return error.Nothing;
+    try expect(!release.on);
+    try equal(45, release.velocity);
+    try equal(9, release.channel);
+}

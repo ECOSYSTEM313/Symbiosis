@@ -589,7 +589,7 @@ fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
             // Whatever began has to end, whoever wants this key by now.
             if (hand.down & bit == 0) return;
             hand.down &= ~bit;
-            m.play(from, false, a, 0);
+            m.play(from, false, a, b);
         },
         0xa0 => if (!ours) m.move(from, midi.pressure, unit(b), a),
         0xb0 => switch (a) {

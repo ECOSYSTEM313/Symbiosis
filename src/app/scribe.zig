@@ -90,13 +90,13 @@ fn place(s: *Session, i: usize, n: *const Track.Take.Note) ?u32 {
         const b = Timeline.at(s, Timeline.find(s, id).?).*;
         const c = clipBy(s, id) orelse return null;
         const most = @min(c.length(), b.end() - at);
-        if (c.add(.{
+        if (c.addGesture(.{
             .start = @intCast(@mod(at - b.origin(), c.length())),
             .length = @intFromFloat(std.math.clamp(@round(long), fl(@min(30, most)), fl(most))),
             .lane = n.lane,
             .pitch = n.pitch,
             .velocity = n.velocity,
-        })) return id;
+        }, &n.expression)) return id;
         id = Trail.part(s, id, at) orelse break;
     }
     s.scribe.brimful = true;
@@ -108,13 +108,13 @@ fn note(s: *Session, i: usize, n: *const Track.Take.Note) ?u32 {
     const c = clipBy(s, id) orelse return null;
     const length: f64 = @floatFromInt(c.length());
     const start = if (s.snap) @round(n.start / step) * step else @round(n.start);
-    if (!c.add(.{
+    if (!c.addGesture(.{
         .start = @intFromFloat(@mod(start, length)),
         .length = @intFromFloat(std.math.clamp(@round(n.end - n.start), 30, length)),
         .lane = n.lane,
         .pitch = n.pitch,
         .velocity = n.velocity,
-    })) s.scribe.brimful = true;
+    }, &n.expression)) s.scribe.brimful = true;
     return id;
 }
 fn clipBy(s: *Session, id: u32) ?*Track.Clip {

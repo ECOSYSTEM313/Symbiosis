@@ -122,8 +122,11 @@ pub const Scale = struct {
     pub fn note(d: *Scale, f: *Flow, v: anytype, _: *const Clock, key: Key, on: bool, velocity: u7) void {
         if (key.drum) return through(f, key, on, velocity);
         if (!on) return d.held.end(f, key);
-        const to = fit(key.pitch, v.get("KEY"), masks[@intCast(v.get("SCALE"))], v.get("OTHERS")) orelse return;
-        Held.add(d.held.begin(f, key), f, key, std.math.cast(u7, to + v.get("TRANSPOSE")), velocity, 0);
+        Held.add(d.held.begin(f, key), f, key, map(v, key.pitch), velocity, 0);
+    }
+    pub fn map(v: anytype, pitch: u7) ?u7 {
+        const to = fit(pitch, v.get("KEY"), masks[@intCast(v.get("SCALE"))], v.get("OTHERS")) orelse return null;
+        return std.math.cast(u7, to + v.get("TRANSPOSE"));
     }
 };
 
@@ -144,15 +147,18 @@ pub const Pitch = struct {
     pub fn note(d: *Pitch, f: *Flow, v: anytype, _: *const Clock, key: Key, on: bool, velocity: u7) void {
         if (key.drum) return through(f, key, on, velocity);
         if (!on) return d.held.end(f, key);
+        Held.add(d.held.begin(f, key), f, key, map(v, key.pitch), velocity, 0);
+    }
+    pub fn map(v: anytype, pitch: u7) ?u7 {
         const low = v.get("LOWEST");
         const high = v.get("HIGHEST");
-        var p = @as(i32, key.pitch) + v.get("SHIFT");
+        var p = @as(i32, pitch) + v.get("SHIFT");
         if (v.get("OUTSIDE") == 1) {
             while (p < low) p += 12;
             while (p > high) p -= 12;
         }
-        if (p < low or p > high) return;
-        Held.add(d.held.begin(f, key), f, key, std.math.cast(u7, p), velocity, 0);
+        if (p < low or p > high) return null;
+        return std.math.cast(u7, p);
     }
 };
 

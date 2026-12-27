@@ -139,7 +139,7 @@ pub const Event = extern struct {
     beat: f64 = 0,
     flags: u16 = 0,
     kind: u16,
-    data: extern union { on: NoteOn, off: NoteOff, pressure: Pressure, control: Control, storage: [3]u64 },
+    data: extern union { on: NoteOn, off: NoteOff, pressure: Pressure, expression: extern struct { what: u32, id: i32, value: f64 }, control: Control, storage: [3]u64 },
 };
 comptime {
     std.debug.assert(@sizeOf(Event) == 48 and @sizeOf(Parameter) == 792 and @sizeOf(Context) == 112);

@@ -214,6 +214,7 @@ pub fn alike(a: *const Session.Slot, b: *const Session.Slot, numbers: bool) bool
                 var twin = n;
                 twin.marked = m.marked;
                 if (!std.meta.eql(m, twin)) return false;
+                if (m.expression.count != 0 and !std.mem.eql(@import("midi").Mpe.Point, m.expression.points(&p.gestures), n.expression.points(&q.gestures))) return false;
             }
             return p.curves.alike(&q.curves);
         },
@@ -272,6 +273,12 @@ pub fn redo(h: *History, s: *Session) !bool {
 }
 fn restore(h: *History, s: *Session, to: usize) !void {
     const x = h.states.items[to];
+    const Decks = @import("decks.zig");
+    var fader: ?f32 = null;
+    for (s.strips.items) |strip| if (strip.module.state == .tape and strip.module.state.tape.deck_number != null) {
+        fader = Decks.cross(s);
+        break;
+    };
     const alloc = s.engine.alloc;
     for (&s.mix.scenes, x.mix) |*scene, saved| try scene.ensureTotalCapacity(alloc, saved.len);
     try s.patch.modules.ensureTotalCapacity(alloc, x.modules.len);
@@ -340,6 +347,17 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         const before: ?*const Session.Strip = for (old[0..had]) |*o| {
             if (o.module == strip.module) break o;
         } else null;
+        if (before == null and strip.module.state == .tape and strip.module.state.tape.deck_number != null) {
+            // Undo can bring a deck back long after it was removed. Its old
+            // play state, headphone send and crossfader must not take over.
+            const deck = &strip.module.state.tape.deck;
+            deck.send(.{ .play = false });
+            var settings = deck.settings;
+            settings.cue = false;
+            settings.cross = fader orelse settings.cross;
+            fader = settings.cross;
+            deck.set(settings);
+        }
         const played: u32 = if (before) |b| if (b.launched) |l| b.clips[l].?.id() else 0 else 0;
         for (&strip.clips, row, 0..) |*to_place, entry, scene| {
             const k = entry orelse continue;

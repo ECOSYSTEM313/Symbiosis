@@ -187,7 +187,7 @@ const protein_params = blk: {
 const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .in = &.{}, .out = &.{}, .params = &.{} }, .{
     .track = .{ .name = "MIDI track", .in = &.{notes("In")}, .out = &.{ notes("All"), notes("Melody"), notes("Bass"), notes("Chords"), notes("Drums"), cv("Phase") }, .params = &.{} },
     .tape = .{ .name = "Audio track", .in = &.{audio("In")}, .out = &.{ audio("Out"), cv("Phase") }, .params = &.{choice("MONITOR", &.{ "Off", "On", "Auto" }, 1)} },
-    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press"), cv("Spread") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2), range("UNISON", 1, sig.voices, 1), range("DETUNE", 0, 100, 15), choice("GLIDE BY", &.{ "Time", "Rate" }, 0), choice("CARDS", &.{ "Rested", "In turn", "Lowest", "Random", "Same key" }, 0), choice("KEEP", &.{ "Last", "Low", "High", "First" }, 0) } },
+    .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press"), cv("Spread"), cv("Timbre"), cv("Slide"), cv("Release") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2), range("UNISON", 1, sig.voices, 1), range("DETUNE", 0, 100, 15), choice("GLIDE BY", &.{ "Time", "Rate" }, 0), choice("CARDS", &.{ "Rested", "In turn", "Lowest", "Random", "Same key" }, 0), choice("KEEP", &.{ "Last", "Low", "High", "First" }, 0) } },
     .analog = oscillator("Analog osc", "Shape", &.{
         choice("MODEL", &.{ "Native", "Moog", "Roland", "Oberheim", "Sequential" }, 0), range("SHAPE", 0, 500, 100), range("WIDTH", 5, 95, 50), knob("DETUNE", 12), range("UNISON", 1, synth.Analog.copies, 2), knob("SPREAD", 50), knob("RING", 0), knob("FOLD", 0),
     }),
@@ -1217,7 +1217,10 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             if (in.rewired) t.unplug();
             t.process(m.out, ctx);
         },
-        .tape => |t| t.process(in, m.pick(Tape.Monitor, 0), m.out, ctx, from, to),
+        .tape => |t| {
+            t.process(in, m.pick(Tape.Monitor, 0), m.out, ctx, from, to);
+            t.deck.mix(ctx, from, m.out[0].audio.data[0][from..to]);
+        },
         .voices => |*v| if (from == 0) {
             if (in.rewired) v.clear();
             const glide = m.heard(1) / 1000;

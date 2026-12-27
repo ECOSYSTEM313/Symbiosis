@@ -28,6 +28,7 @@ const steps = [_]struct { []const u8, u32 }{ .{ "1/16", beat / 4 }, .{ "1/32", b
 const shortest = 15;
 
 pub const State = struct {
+    expression: ?u3 = null,
     /// Instead of the four lanes one below the other.
     on: bool = false,
     step: usize = 0,
@@ -44,11 +45,12 @@ pub const State = struct {
     held: ?u7 = null,
     /// What was copied, with the first note at the start.
     shelf: [most]Note = undefined,
+    copied: Mpe.Bank = .{},
     shelf_count: usize = 0,
     /// How far into its segment the first of them was, if a segment was in sight.
     lead: u32 = 0,
 };
-pub const How = enum { move, stretch, velocity, band };
+pub const How = enum { move, stretch, velocity, band, expression };
 /// Where the mouse took hold, and where it is.
 pub const Grip = struct { clip: u32, how: How, grabbed: usize = 0, x: i32, y: i32, to_x: i32, to_y: i32, tick: f64, low: i32 };
 
@@ -238,6 +240,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     g.to_y = y;
     // The rows and the time may have moved under the mouse.
     const tick = clip.scale(ui, s).tickAt(x);
+    if (g.how == .expression) return paint(ui, s, c, g.grabbed, tick, y);
     const up = @divFloor(g.y - y + row / 2, row) + n.low - g.low;
     const base = n.base[0..n.base_count];
     if (g.how == .band) {
@@ -268,7 +271,7 @@ pub fn shift(ui: *Ui, s: *Session, how: How, grabbed: usize, dt: f64, up: i32, l
     @memcpy(list[0..base.len], base);
     var count = base.len;
     switch (how) {
-        .band => unreachable,
+        .band, .expression => unreachable,
         .move => {
             var first: u32 = std.math.maxInt(u32);
             var last: u32 = 0;
@@ -342,6 +345,7 @@ pub fn settle(s: *Session) void {
         var kept = m;
         const covered = for (c.notes()) |o| {
             if (on(s, m) or !on(s, o) or o.lane != m.lane or o.pitch != m.pitch) continue;
+            if (o.expression.member.id != 0 or m.expression.member.id != 0) continue;
             if (m.start >= o.start and m.start < o.start + o.length) break true;
             if (m.start < o.start and m.start + kept.length > o.start) kept.length = o.start - m.start;
         } else false;
@@ -451,6 +455,7 @@ pub fn copy(ui: *Ui, s: *const Session) bool {
     const n = &ui.roll;
     if (!any(s)) return false;
     n.shelf_count = 0;
+    n.copied = c.gestures;
     var first: u32 = 0;
     for (c.notes()) |m| if (on(s, m)) {
         // They are in order.
@@ -480,6 +485,10 @@ pub fn paste(ui: *Ui, s: *Session) void {
         }
         list[count] = m;
         list[count].start += to;
+        if (!c.gestures.put(list[0..count], &list[count].expression, &m.expression.read(&n.copied))) {
+            ui.status = "The clip has no more room for per-note gestures.";
+            break;
+        }
         list[count].lane = @intCast(s.lane());
         count += 1;
     }
@@ -643,7 +652,9 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
         for ([_][4]i32{ .{ x - 3, y - 3, w + 6, 4 }, .{ x - 3, y + row * 2 - 2, w + 6, 4 }, .{ x - 3, y - 3, 4, row * 2 + 5 }, .{ x + w - 1, y - 3, 4, row * 2 + 5 } }) |b| g.fine(b[0], b[1], b[2], b[3], style.cv);
     }
     clip.drawHead(ui, s, f);
-    if (p.strip) |z| if (ui.curve.shows != null) wheels.draw(ui, s, c) else {
+    if (p.strip) |z| if (shownAxis(ui, s, c)) |axis| {
+        gestures(ui, s, c, z, k, axis);
+    } else if (ui.curve.shows != null) wheels.draw(ui, s, c) else {
         ui.within(z);
         g.rect(z.x, z.y, z.w, z.h, style.deep);
         clip.lines(ui, s, z, stepOf(ui));
@@ -691,4 +702,137 @@ fn drawKeys(ui: *Ui, s: *const Session, f: Area, color: u32) void {
 fn shade(ui: *Ui, f: Area, k: clip.Scale, pitch: u7, from: i64, to: i64, color: u32, much: u32) void {
     const x = k.x(@floatFromInt(from));
     ui.screen.fine(x, yOf(f, ui.roll.low, pitch) * 2 + 2, @max(4, k.x(@floatFromInt(to)) - x - 1), row * 2 - 5, Screen.mix(style.panel, color, much, 8));
+}
+
+const Mpe = Track.Mpe;
+pub const axes = [_][]const u8{ "PITCH", "PRESS", "TIMBRE", "SLIDE", "RELEASE" };
+pub fn expressive(s: *const Session, c: *const Track.Clip) bool {
+    if (s.strip().source.zone.mode != .off) return true;
+    for (c.notes()) |*n| if (n.lane == s.lane() and n.expression.member.id != 0) return true;
+    return false;
+}
+pub fn shownAxis(ui: *const Ui, s: *const Session, c: *const Track.Clip) ?u3 {
+    return if (ui.curve.shows == null and ui.roll.expression != null and expressive(s, c)) ui.roll.expression else null;
+}
+/// Reserve a free channel over this note's full duration. Never silently bend
+/// another key when converting ordinary notes to MPE in the editor.
+fn assign(c: *const Track.Clip, n: *const Note, zone: Mpe.Zone) ?Mpe.Member {
+    var used: u16 = 0;
+    var id: u21 = 1;
+    for (c.notes()) |*m| {
+        const member = m.expression.member;
+        if (member.id == 0) continue;
+        id = @max(id, member.id +| 1);
+        if (m.start < n.start + n.length and n.start < m.start + m.length) used |= @as(u16, 1) << member.channel;
+    }
+    if (id == std.math.maxInt(u21)) {
+        id = 1;
+        find: while (true) : (id += 1) {
+            for (c.notes()) |*m| if (m.expression.member.id == id) continue :find;
+            break;
+        }
+    }
+    for (0..zone.members) |i| {
+        const ch = zone.channel(@intCast(i));
+        if (used >> ch & 1 == 0) return .{ .id = id, .channel = ch, .range = zone.range };
+    }
+    return null;
+}
+pub fn drawGesture(ui: *Ui, s: *Session, index: usize, x: i32, y: i32, twice: bool) void {
+    const c = clipOf(s) orelse return;
+    const lane = shownAxis(ui, s, c) orelse return;
+    if (index >= c.count or c.played[index].lane != s.lane()) return;
+    const n = &c.played[index];
+    ui.focus = .notes;
+    if (!n.marked) {
+        unmark(c);
+        n.marked = true;
+    }
+    if (twice) {
+        var curve = n.expression.read(&c.gestures);
+        if (lane == 4) curve.release = 0 else curve.clear(Mpe.axes[lane]);
+        if (!c.gestures.put(c.played[0..c.count], &n.expression, &curve)) return;
+        s.commit();
+        return;
+    }
+    begin(ui, s, c, .expression, index, x, y);
+    paint(ui, s, c, index, clip.scale(ui, s).tickAt(x), y);
+}
+fn paint(ui: *Ui, s: *Session, c: *Track.Clip, index: usize, tick: f64, y: i32) void {
+    const lane = shownAxis(ui, s, c) orelse return;
+    const z = shape(ui, s).strip orelse return;
+    if (index >= c.count) return;
+    const n = &c.played[index];
+    if (n.lane != s.lane()) return;
+    const member = if (n.expression.member.id != 0) n.expression.member else assign(c, n, s.strip().source.zone) orelse {
+        ui.status = "No free member channel for this note. Widen the MPE zone.";
+        return;
+    };
+    const value = std.math.clamp(@as(f32, @floatFromInt(z.y + z.h - 3 - y)) / @as(f32, @floatFromInt(z.h - 6)), 0, 1);
+    if (lane == 4) {
+        n.expression.member = member;
+        n.expression.release = @intFromFloat(@round(127 * value));
+    } else {
+        const axis = Mpe.axes[lane];
+        const pos = Mpe.Gesture.fraction(tick - fl(n.start), fl(n.length));
+        var curve = n.expression.read(&c.gestures);
+        curve.member = member;
+        curve.put(.{ .axis = axis, .at = pos, .value = @intFromFloat(@round(value * 16383)) });
+        if (!c.gestures.put(c.played[0..c.count], &n.expression, &curve)) {
+            ui.status = "The clip has no more room for per-note gestures.";
+            return;
+        }
+    }
+    s.commit();
+}
+fn height(z: Area, value: u14) f32 {
+    return @as(f32, @floatFromInt(2 * (z.y + z.h - 3))) - @as(f32, @floatFromInt(2 * (z.h - 6))) * @as(f32, @floatFromInt(value)) / 16383;
+}
+fn gestures(ui: *Ui, s: *const Session, c: *const Track.Clip, z: Area, k: clip.Scale, lane: u3) void {
+    const g = &ui.screen;
+    ui.within(z);
+    g.rect(z.x, z.y, z.w, z.h, style.deep);
+    clip.lines(ui, s, z, stepOf(ui));
+    if (lane == 0) g.rect(z.x, z.y + @divTrunc(z.h, 2), z.w, 1, style.edge);
+    var channel: ?u4 = null;
+    // Selected notes draw last and take the hit when several overlap.
+    for ([_]bool{ false, true }) |selected| for (c.notes(), 0..) |*n, i| {
+        if (n.lane != s.lane() or n.marked != selected) continue;
+        const left = k.x(fl(n.start));
+        const right = k.x(fl(n.start + n.length));
+        if (left >= (z.x + z.w) * 2 or right < z.x * 2) continue;
+        const color = if (selected) style.bright else style.lanes[s.lane()];
+        const x0 = @divFloor(left, 2);
+        const width = @max(2, @divFloor(right - left, 2));
+        ui.hit(x0, z.y, width, z.h, .{ .expression = i });
+        if (selected) {
+            g.tint(x0, z.y, width, z.h, style.cv, 30);
+            if (n.expression.member.id != 0) channel = n.expression.member.channel;
+        }
+        var x: f32 = @floatFromInt(left);
+        var y = height(z, if (lane == 0) 8192 else 0);
+        if (lane == 4) {
+            y = height(z, @as(u14, n.expression.release) * 129);
+        } else {
+            var fresh = true;
+            for (n.expression.points(&c.gestures)) |p| {
+                if (p.axis != Mpe.axes[lane]) continue;
+                const next: f32 = @floatFromInt(k.x(fl(n.start) + fl(n.length) * fl(p.at) / Mpe.last));
+                const h = height(z, p.value);
+                g.line(x, y, next, if (fresh) y else h, 2, color);
+                g.fine(@as(i32, @intFromFloat(next)) - 3, @as(i32, @intFromFloat(h)) - 3, 6, 6, color);
+                x = next;
+                y = h;
+                fresh = false;
+            }
+        }
+        g.line(x, y, @floatFromInt(right), y, 2, color);
+        g.fine(left, @intFromFloat(y - 2), 3, 5, color);
+    };
+    ui.whole();
+    wheels.drawName(ui, s, c, z, null);
+    if (z.h > 51) if (channel) |ch| {
+        var buf: [8]u8 = undefined;
+        g.text(.small, z.x - keys_w, z.y + 38, style.cv, style.print(&buf, "CH {d}", .{@as(u8, ch) + 1}));
+    };
 }

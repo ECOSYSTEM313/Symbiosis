@@ -105,25 +105,66 @@ pub const Desk = struct {
     more_out: [more_outs][2][sig.block]f32 = @splat(@splat(@splat(0))),
     /// What the plug-in plays itself during a block.
     notes: sig.Notes = .{},
+    links: [64]Link = undefined,
+    linked: usize = 0,
+    // Track member identities only while they are sounding, including the
+    // return block of their release. Raw MIDI processors have only a channel.
+    const Member = midi.Mpe.Member;
+    const Link = struct { member: Member, since: u32, until: u32 = std.math.maxInt(u32) };
+    pub fn record(d: *Desk, member: Member, on: bool, frame: u32) void {
+        if (member.id == 0) return;
+        if (on) {
+            if (d.linked == d.links.len) return;
+            d.links[d.linked] = .{ .member = member, .since = frame };
+            d.linked += 1;
+        } else for (d.links[0..d.linked]) |*link| {
+            if (link.member == member and link.until == std.math.maxInt(u32)) {
+                link.until = frame;
+                break;
+            }
+        }
+    }
+    pub fn finishBlock(d: *Desk) void {
+        var kept: usize = 0;
+        for (d.links[0..d.linked]) |link| {
+            if (link.until != std.math.maxInt(u32)) continue;
+            d.links[kept] = .{ .member = link.member, .since = 0 };
+            kept += 1;
+        }
+        d.linked = kept;
+    }
+    pub fn lookup(d: *const Desk, channel: i16, id: i32, frame: u32) Member {
+        if (id < 0 and channel < 0) return .{};
+        var found: Member = .{};
+        for (d.links[0..d.linked]) |link| {
+            if (id >= 0 and link.member.id != id or channel >= 0 and link.member.channel != channel) continue;
+            if (link.since <= frame and frame <= link.until) found = link.member;
+        }
+        return found;
+    }
     pub fn sound(d: *Desk, on: bool, pitch: i32, velocity: f64, frame: u32) void {
-        if (pitch < 0 or pitch > 127) return;
-        _ = d.notes.push(.{ .frame = @intCast(@min(frame, sig.block - 1)), .on = on, .lane = 0, .drum = false, .pitch = @intCast(pitch), .velocity = if (on) @intFromFloat(@round(std.math.clamp(velocity, 1.0 / 127.0, 1) * 127)) else 0 });
+        d.play(on, pitch, velocity, frame, .{});
+    }
+    pub fn play(d: *Desk, on: bool, pitch: i32, velocity: f64, frame: u32, member: Member) void {
+        if (pitch < 0 or pitch > 127 or !std.math.isFinite(velocity)) return;
+        _ = d.notes.push(.{ .frame = @intCast(@min(frame, sig.block - 1)), .on = on, .lane = 0, .drum = false, .pitch = @intCast(pitch), .velocity = if (on or member.id != 0) @intFromFloat(@round(std.math.clamp(velocity, if (on) @as(f64, 1.0 / 127.0) else 0, 1) * 127)) else 0, .member = member });
     }
     /// A wheel, a pedal or a knob that the plug-in itself moves.
-    pub fn wheel(d: *Desk, number: u8, v: f32, pitch: ?u7, frame: u32) void {
-        if (number >= midi.numbers) return;
-        _ = d.notes.turn(.{ .frame = @intCast(@min(frame, sig.block - 1)), .lane = 0, .number = number, .value = v, .pitch = pitch });
+    pub fn wheel(d: *Desk, number: u8, v: f32, pitch: ?u7, frame: u32, member: Member) void {
+        if (number >= midi.numbers or !std.math.isFinite(v)) return;
+        _ = d.notes.turn(.{ .frame = @intCast(@min(frame, sig.block - 1)), .lane = 0, .number = number, .value = v, .pitch = pitch, .member = if (midi.Mpe.Axis.of(number) != null) member else .{} });
     }
     /// What the bytes of a MIDI message say.
     pub fn message(d: *Desk, bytes: [3]u8, frame: u32) void {
         const a = bytes[1] & 127;
         const b = bytes[2] & 127;
+        const member = d.lookup(bytes[0] & 15, -1, frame);
         switch (bytes[0] & 0xf0) {
-            0x80, 0x90 => d.sound(bytes[0] & 0xf0 == 0x90 and b > 0, a, @as(f64, @floatFromInt(b)) / 127, frame),
-            0xa0 => d.wheel(midi.pressure, fl(b) / 127, @intCast(a), frame),
-            0xb0 => if (a < 120) d.wheel(a, fl(b) / 127, null, frame),
-            0xd0 => d.wheel(midi.pressure, fl(a) / 127, null, frame),
-            0xe0 => d.wheel(midi.bend, @max(-1, (fl(b) * 128 + fl(a) - 8192) / 8191), null, frame),
+            0x80, 0x90 => d.play(bytes[0] & 0xf0 == 0x90 and b > 0, a, @as(f64, @floatFromInt(b)) / 127, frame, member),
+            0xa0 => d.wheel(midi.pressure, fl(b) / 127, @intCast(a), frame, member),
+            0xb0 => if (a < 120) d.wheel(a, fl(b) / 127, null, frame, member),
+            0xd0 => d.wheel(midi.pressure, fl(a) / 127, null, frame, member),
+            0xe0 => d.wheel(midi.bend, @max(-1, (fl(b) * 128 + fl(a) - 8192) / 8191), null, frame, member),
             else => {},
         }
     }

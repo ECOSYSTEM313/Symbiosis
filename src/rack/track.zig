@@ -8,6 +8,7 @@
 const std = @import("std");
 const chrono = @import("clip");
 const midi = @import("midi");
+pub const Mpe = midi.Mpe;
 const theory = @import("theory");
 const sig = @import("signal.zig");
 const Score = @import("score.zig");
@@ -61,6 +62,7 @@ pub const Clip = struct {
         sign: theory.write.Sign = .auto,
         /// What is sung on it.
         sung: theory.Syllable = .{},
+        expression: Mpe.Stored = .{},
 
         /// Its length and its velocity as they are heard.
         pub fn sounds(n: Played) struct { long: u32, loud: u7 } {
@@ -99,6 +101,7 @@ pub const Clip = struct {
     swing: bool = false,
     /// Notes played by hand, in order of their start.
     played: [max_played]Played = undefined,
+    gestures: Mpe.Bank = .{},
     count: usize = 0,
     /// The wheels, for all notes of a lane, and the knobs of the rack.
     curves: Curves = .{},
@@ -121,6 +124,12 @@ pub const Clip = struct {
     }
     pub fn notes(c: *const Clip) []const Played {
         return c.played[0..c.count];
+    }
+    pub fn addGesture(c: *Clip, note: Played, g: *const Mpe.Gesture) bool {
+        if (c.count == c.played.len) return false;
+        var n = note;
+        if (!c.gestures.put(c.played[0..c.count], &n.expression, g)) return false;
+        return c.add(n);
     }
     pub fn add(c: *Clip, note: Played) bool {
         if (c.count == c.played.len) return false;
@@ -163,7 +172,7 @@ pub const Take = union(enum) {
     /// Recording ended while somebody still held a wheel.
     over: Over,
     pub const Over = struct { clip: u32, home: ?i64 = null, wheel: Wheel, at: f64 };
-    pub const Note = struct { clip: u32, home: ?i64 = null, lane: u2, pitch: u7, velocity: u7, start: f64, end: f64 };
+    pub const Note = struct { clip: u32, home: ?i64 = null, lane: u2, pitch: u7, velocity: u7, start: f64, end: f64, expression: Mpe.Gesture = .{} };
     pub const Turn = struct {
         clip: u32,
         home: ?i64 = null,
@@ -199,6 +208,7 @@ hears: [sig.ports]Atomic(u16) = @splat(.init(0xffff)),
 behind: Atomic(u32) = .init(0),
 lane: Atomic(u8) = .init(0),
 tenth: Atomic(u8) = .init(0),
+zone: Atomic(u16) = .init(@bitCast(Mpe.Zone{})),
 recording: Atomic(bool) = .init(false),
 /// Set by the main thread: the knobs of the rack move with its clips.
 rides: Atomic(bool) = .init(true),
@@ -244,6 +254,12 @@ holding: usize = 0,
 /// Keys that are down, and whether this block is recorded.
 keys: [lanes][128]?Key = @splat(@splat(null)),
 down: usize = 0,
+/// Member keys are independent even when their lane and pitch coincide.
+fingers: [64]Finger = undefined,
+touches: usize = 0,
+serial: u21 = 0,
+pre: [sig.ports][16][4]f32 = @splat(@splat(@splat(0))),
+last_zone: Mpe.Zone = .{},
 records: bool = false,
 wheels: [lanes][Curves.codes]Spot = @splat(resting),
 /// Those that the clip has moved, and those that are being recorded.
@@ -272,10 +288,19 @@ bent: bool = false,
 flood: bool = false,
 merged: [320]sig.Live = undefined,
 /// Notes that ended on the frame where they began. That takes one more block.
-late: [128]struct { lane: u2, pitch: u7 } = undefined,
+late: [128]struct { lane: u2, pitch: u7, member: Mpe.Member = .{}, release: u7 = 0 } = undefined,
 lates: usize = 0,
 /// `at` counts frames, like `now`. A key that is recorded goes to the clip that played
 /// when it went down, whatever plays by the time that somebody lets go.
+const Finger = struct {
+    key: Key,
+    lane: u2,
+    pitch: u7,
+    member: Mpe.Member,
+    capture: Mpe.Capture = .{},
+    /// A cable retains its original ID when this track must supply a fresh one.
+    input: Mpe.Member = .{},
+};
 const Key = struct { velocity: u7, port: u8, channel: u4, trial: bool, at: f64, take: ?struct { clip: u32, origin: i64, home: ?i64, start: f64 } = null };
 const Codes = std.StaticBitSet(Curves.codes);
 /// A played note that sounds, and the hits that it still has in store.
@@ -288,9 +313,19 @@ const Held = struct {
     left: u5 = 0,
     next: f64 = 0,
     every: f64 = 0,
+    expression: Mpe.Gesture = .{},
+    start: f64 = 0,
+    duration: f64 = 1,
+    last_values: [4]?u14 = @splat(null),
+    cursor: u8 = 0,
+    fn nextPoint(h: *const Held) f64 {
+        if (h.cursor >= h.expression.count or h.cue.member.id == 0) return std.math.inf(f64);
+        const p = h.expression.data[h.cursor];
+        return h.start + @round(h.duration * fl(p.at) / Mpe.last);
+    }
 };
 /// What a sampler is asked to do for one hit.
-const Cue = struct { offset: u8 = 0, backwards: bool = false };
+const Cue = struct { offset: u8 = 0, backwards: bool = false, member: Mpe.Member = .{} };
 /// Where a wheel is. What nobody knows yet is no number.
 const Spot = struct {
     /// On the device, and as the instruments were told last.
@@ -370,8 +405,8 @@ pub fn process(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
 /// many frames earlier.
 pub fn feed(t: *Track, from: *const sig.Notes, late: u32) void {
     const delay = fl(late + t.behind.load(.monotonic));
-    for (from.moves()) |*x| t.bring(.{ .frame = x.frame, .late = @floatCast(delay), .port = sig.cable, .move = .{ .number = x.number, .value = x.value, .pitch = x.pitch } });
-    for (from.slice()) |*x| t.bring(.{ .frame = x.frame, .on = x.on, .pitch = x.pitch, .velocity = x.velocity, .late = @floatCast(delay + fl(x.late)), .port = sig.cable, .channel = if (x.drum) 9 else 0 });
+    for (from.moves()) |*x| t.bring(.{ .frame = x.frame, .member = x.member, .channel = x.member.channel, .late = @floatCast(delay), .port = sig.cable, .move = .{ .number = x.number, .value = x.value, .pitch = x.pitch } });
+    for (from.slice()) |*x| t.bring(.{ .frame = x.frame, .on = x.on, .pitch = x.pitch, .velocity = x.velocity, .late = @floatCast(delay + fl(x.late)), .port = sig.cable, .member = x.member, .channel = if (x.drum) 9 else x.member.channel });
 }
 fn bring(t: *Track, x: sig.Live) void {
     const room: usize = if (x.on or x.move != null) 96 else t.fed.len;
@@ -391,6 +426,7 @@ pub fn unplug(t: *Track) void {
     for (&t.keys) |*lane| for (lane, 0..) |*k, pitch| if (k.*) |*x| {
         if (x.port == sig.cable) t.bring(.{ .frame = 0, .pitch = @intCast(pitch), .port = sig.cable, .channel = x.channel });
     };
+    for (t.fingers[0..t.touches]) |*x| if (x.key.port == sig.cable) t.bring(.{ .frame = 0, .pitch = x.pitch, .port = sig.cable, .member = x.input, .channel = x.key.channel });
     if (t.bent) t.bring(.{ .frame = 0, .port = sig.cable, .move = .{ .number = midi.bend, .value = 0 } });
     t.bent = false;
 }
@@ -413,7 +449,14 @@ fn go(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
     }
     const late = t.lates;
     t.lates = 0;
-    for (t.late[0..late]) |k| t.lift(out, 0, k.lane, k.pitch);
+    for (t.late[0..late]) |k| if (k.member.id != 0) {
+        t.releaseMember(out, 0, k.lane, k.pitch, k.member, k.release);
+    } else t.lift(out, 0, k.lane, k.pitch);
+    const zone: Mpe.Zone = @bitCast(t.zone.load(.acquire));
+    if (zone != t.last_zone) {
+        t.pre = @splat(@splat(@splat(0)));
+        t.last_zone = zone;
+    }
     if (!ctx.playing) {
         t.finish(ctx.position);
         t.diary.close();
@@ -461,6 +504,12 @@ fn go(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
     // Whoever is only a little too early means the beginning.
     if (begins) for (&t.keys) |*lane| for (lane) |*k| if (k.*) |*x| {
         if (!x.trial and x.take == null and (fl(t.now) - x.at) * ctx.increment <= ticks_per_step / 2) t.hold(x, ctx.position);
+    };
+    if (begins) for (t.fingers[0..t.touches]) |*finger| {
+        if (!finger.key.trial and finger.key.take == null and (fl(t.now) - finger.key.at) * ctx.increment <= ticks_per_step / 2) {
+            t.hold(&finger.key, ctx.position);
+            t.beginCapture(finger);
+        }
     };
     var from: usize = 0;
     if (turn) |x| {
@@ -647,12 +696,12 @@ fn recall(t: *Track, out: []sig.Signal, frame: u16, tick: f64) void {
         const how = n.sounds();
         const end = @min(start + long, at + how.long);
         if (fl(end) < tick + ticks_per_step - epsilon or t.holding == t.held.len) continue;
-        const cue = Cue{ .offset = n.offset, .backwards = n.backwards };
+        const cue = Cue{ .offset = n.offset, .backwards = n.backwards, .member = t.unique(n.expression.member) };
         if (!n.comes(pass) or !t.press(out, frame, n.lane, n.pitch, how.loud, cue)) continue;
         // Of the hits of a rolled note, those that are still to come.
         const every = fl(how.long) / fl(@max(1, n.repeats));
         const gone: u32 = @intFromFloat(@min(16, @max(1, @ceil((tick - fl(at)) / every))));
-        t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = end, .velocity = how.loud, .cue = cue, .left = @intCast(@as(u32, n.repeats) -| gone), .next = fl(at) + fl(gone) * every, .every = every };
+        t.held[t.holding] = .{ .start = fl(at), .duration = fl(how.long), .expression = n.expression.read(&c.gestures), .lane = n.lane, .pitch = n.pitch, .end = end, .velocity = how.loud, .cue = cue, .left = @intCast(@as(u32, n.repeats) -| gone), .next = fl(at) + fl(gone) * every, .every = every };
         t.holding += 1;
     }
 }
@@ -698,6 +747,7 @@ fn run(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: u
         v.* = @floatCast(@mod(ctx.position + fl(i) * ctx.increment - fl(t.origin), length) / length);
     }
     if (!t.records) t.finish(ctx.position + fl(from) * ctx.increment);
+    if (to > from) for (t.held[0..t.holding]) |*h| express(h, out, @intCast(from), ctx.position + fl(from) * ctx.increment);
     // A hand that takes a wheel in this block is stronger already.
     defer t.follow(out, ctx, from, to);
     var opening = if (t.follows()) t.opens else ctx.jump and from == 0;
@@ -709,7 +759,7 @@ fn run(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: u
         if (t.cursor < t.pending.count) at = @min(at, fl(t.pending.items[t.cursor].tick + t.place.shift));
         if (t.voices.count > 0) at = @min(at, fl(t.voices.due));
         if (t.handDue()) |h| at = @min(at, h);
-        for (t.held[0..t.holding]) |h| at = @min(at, if (h.left > 0) @min(h.next, fl(h.end)) else fl(h.end));
+        for (t.held[0..t.holding]) |*h| at = @min(at, h.nextPoint(), if (h.left > 0) @min(h.next, fl(h.end)) else fl(h.end));
         var wait = @ceil((at - ctx.position) / ctx.increment - epsilon);
         if (live < ctx.live.len) wait = @min(wait, fl(ctx.live[live].frame));
         if (wait >= fl(to)) return;
@@ -740,23 +790,27 @@ fn run(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: u
             if (h > now) break;
             const n = c.played[t.hand];
             const end = t.origin + (t.pass + 1) * c.length();
-            const cue = Cue{ .offset = n.offset, .backwards = n.backwards };
+            const cue = Cue{ .offset = n.offset, .backwards = n.backwards, .member = t.unique(n.expression.member) };
             const how = n.sounds();
             if (t.holding < t.held.len and n.comes(t.pass) and t.press(out, f, n.lane, n.pitch, how.loud, cue)) {
                 const every = fl(how.long) / fl(@max(1, n.repeats));
-                t.held[t.holding] = .{ .lane = n.lane, .pitch = n.pitch, .end = @min(end, @as(i64, @intFromFloat(h)) + how.long), .velocity = how.loud, .cue = cue, .left = n.repeats -| 1, .next = h + every, .every = every };
+                t.held[t.holding] = .{ .start = h, .duration = fl(how.long), .expression = n.expression.read(&c.gestures), .lane = n.lane, .pitch = n.pitch, .end = @min(end, @as(i64, @intFromFloat(h)) + how.long), .velocity = how.loud, .cue = cue, .left = n.repeats -| 1, .next = h + every, .every = every };
+                express(&t.held[t.holding], out, f, now);
                 t.holding += 1;
             }
             t.advance();
         }
         // The further hits of notes that are rolled.
         for (t.held[0..t.holding]) |*x| {
+            if (x.nextPoint() <= now) express(x, out, f, now);
             if (x.left == 0 or x.next > now or x.next >= fl(x.end)) continue;
             x.left -= 1;
             x.next += x.every;
             // Where it does not fit, the note that sounds goes on.
-            if (t.since[x.lane][x.pitch] == t.now + f) continue;
-            t.lift(out, f, x.lane, x.pitch);
+            if (x.cue.member.id == 0 and t.since[x.lane][x.pitch] == t.now + f) continue;
+            t.liftHeld(out, f, x);
+            x.last_values = @splat(null);
+            express(x, out, f, now);
             if (!t.press(out, f, x.lane, x.pitch, x.velocity, x.cue)) x.end = std.math.minInt(i64);
         }
         while (live < ctx.live.len and ctx.live[live].frame <= frame) : (live += 1) t.key(out, ctx, &ctx.live[live]);
@@ -786,7 +840,7 @@ fn expire(t: *Track, out: []sig.Signal, frame: u16, now: f64) void {
             i += 1;
             continue;
         }
-        t.lift(out, frame, h.lane, h.pitch);
+        t.liftHeld(out, frame, &h);
         t.holding -= 1;
         t.held[i] = t.held[t.holding];
     }
@@ -797,6 +851,11 @@ fn press(t: *Track, out: []sig.Signal, frame: u16, lane: u2, pitch: u7, velocity
     const n = &t.sounding[lane][pitch];
     const since = &t.since[lane][pitch];
     if (out[all].notes.count + t.total + 3 > out[all].notes.items.len or n.* == 255) return false;
+    if (cue.member.id != 0) {
+        t.total += 1;
+        send(out, frame, lane, pitch, @max(1, velocity), cue);
+        return true;
+    }
     if (n.* == 0 or since.* != t.now + frame) {
         if (n.* > 0) send(out, frame, lane, pitch, 0, .{}) else t.total += 1;
         send(out, frame, lane, pitch, @max(1, velocity), cue);
@@ -820,8 +879,138 @@ fn lift(t: *Track, out: []sig.Signal, frame: u16, lane: u2, pitch: u7) void {
 }
 fn send(out: []sig.Signal, frame: u16, lane: u2, pitch: u7, velocity: u7, cue: Cue) void {
     for ([_]usize{ all, first_lane + @as(usize, lane) }) |jack| {
-        _ = out[jack].notes.push(.{ .frame = frame, .on = velocity > 0, .lane = lane, .pitch = pitch, .velocity = velocity, .drum = lane == drum_lane, .offset = cue.offset, .backwards = cue.backwards });
+        _ = out[jack].notes.push(.{ .frame = frame, .on = velocity > 0, .lane = lane, .pitch = pitch, .velocity = velocity, .drum = lane == drum_lane, .member = cue.member, .offset = cue.offset, .backwards = cue.backwards });
     }
+}
+/// An immutable clip can be present more than once, or overlap live play.
+/// Give such overlapping copies independent runtime IDs.
+fn unique(t: *Track, wanted: Mpe.Member) Mpe.Member {
+    if (wanted.id == 0) return wanted;
+    var m = wanted;
+    while (t.inUse(m.id)) m.id = t.nextId();
+    return m;
+}
+fn inUse(t: *const Track, id: u21) bool {
+    for (t.fingers[0..t.touches]) |*f| if (f.member.id == id) return true;
+    for (t.held[0..t.holding]) |*h| if (h.cue.member.id == id) return true;
+    for (t.late[0..t.lates]) |x| if (x.member.id == id) return true;
+    return false;
+}
+fn nextId(t: *Track) u21 {
+    t.serial +%= 1;
+    if (t.serial == 0) t.serial = 1;
+    return t.serial;
+}
+fn liftHeld(t: *Track, out: []sig.Signal, frame: u16, h: *const Held) void {
+    if (h.cue.member.id == 0) return t.lift(out, frame, h.lane, h.pitch);
+    t.releaseMember(out, frame, h.lane, h.pitch, h.cue.member, h.expression.release);
+}
+fn releaseMember(t: *Track, out: []sig.Signal, frame: u16, lane: u2, pitch: u7, member: Mpe.Member, release: u7) void {
+    if (t.lates < t.late.len) for (out[all].notes.slice()) |*n| {
+        if (n.frame == frame and n.on and n.member == member) {
+            t.late[t.lates] = .{ .lane = lane, .pitch = pitch, .member = member, .release = release };
+            t.lates += 1;
+            return;
+        }
+    };
+    t.total -= 1;
+    for ([_]usize{ all, first_lane + @as(usize, lane) }) |jack| {
+        _ = out[jack].notes.push(.{ .frame = frame, .lane = lane, .on = false, .pitch = pitch, .velocity = release, .drum = lane == drum_lane, .member = member });
+    }
+}
+fn gesture(out: []sig.Signal, frame: u16, lane: u2, pitch: u7, member: Mpe.Member, axis: Mpe.Axis, value: f32) bool {
+    var sent = true;
+    for ([_]usize{ all, first_lane + @as(usize, lane) }) |jack| {
+        sent = out[jack].notes.turn(.{ .frame = frame, .lane = lane, .pitch = pitch, .number = axis.number(), .value = value, .member = member }) and sent;
+    }
+    return sent;
+}
+/// Evaluate at a block boundary, seek or attack and send only changed values.
+fn express(h: *Held, out: []sig.Signal, frame: u16, tick: f64) void {
+    if (h.cue.member.id == 0 or tick >= fl(h.end)) return;
+    var at = Mpe.Gesture.fraction(tick - h.start, h.duration);
+    while (h.nextPoint() <= tick + epsilon) {
+        at = @max(at, h.expression.data[h.cursor].at);
+        h.cursor += 1;
+    }
+    for (Mpe.axes, &h.last_values) |axis, *prev| {
+        const value = h.expression.at(axis, at);
+        const v = axis.unit(value);
+        if (prev.* != v and gesture(out, frame, h.lane, h.pitch, h.cue.member, axis, value)) prev.* = v;
+    }
+}
+fn beginCapture(t: *Track, f: *Finger) void {
+    f.capture.count = 0;
+    for (Mpe.axes, t.pre[f.key.port][f.key.channel]) |axis, value| if (value != 0) f.capture.add(0, axis, value);
+}
+fn storeFinger(t: *Track, f: *Finger, end: f64, release: u7) void {
+    const x = f.key.take orelse return;
+    f.key.take = null;
+    _ = t.takes.push(.{ .note = .{ .clip = x.clip, .home = x.home, .lane = f.lane, .pitch = f.pitch, .velocity = f.key.velocity, .start = x.start - fl(x.origin), .end = @max(x.start, end) - fl(x.origin), .expression = f.capture.finish(f.member, end - x.start, release) } });
+}
+fn memberKey(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live, at: f64, hears: bool) bool {
+    const z = t.last_zone;
+    const routed = l.member.id != 0;
+    const member = routed or (l.port < sig.devices and z.has(l.channel));
+    if (!member and t.touches == 0) return false;
+    const frame: u16 = @intCast(l.frame);
+    const pre = &t.pre[l.port][l.channel];
+    const found = for (t.fingers[0..t.touches], 0..) |*finger, i| {
+        if (finger.key.port == l.port and finger.key.channel == l.channel and finger.input == l.member) break i;
+    } else null;
+    if (l.move) |move| {
+        if (!member and found == null) return false;
+        const axis = Mpe.Axis.of(move.number) orelse return false;
+        if (!hears and found == null) return true;
+        pre[@backingInt(axis)] = move.value;
+        const f = &t.fingers[found orelse return true];
+        if (!routed and move.pitch != null and move.pitch != f.pitch) return true;
+        _ = gesture(out, frame, f.lane, f.pitch, f.member, axis, move.value);
+        var event = l.*;
+        event.member = f.member;
+        t.performance.wheel(ctx, &event, Wheel.of(f.lane, move.number, null), move.value);
+        if (f.key.take) |take| f.capture.add(at - take.start, axis, move.value);
+        return true;
+    }
+    if (found) |index| {
+        const f = &t.fingers[index];
+        if (!l.on and l.pitch != f.pitch) return false;
+        // A reused member channel implicitly releases its previous occupant.
+        var event = l.*;
+        event.member = f.member;
+        event.pitch = f.pitch;
+        if (l.on) {
+            event.on = false;
+            event.velocity = 0;
+        }
+        t.releaseMember(out, frame, f.lane, f.pitch, f.member, event.velocity);
+        if (!f.key.trial) t.performance.note(ctx, &event, f.lane);
+        t.storeFinger(f, at, event.velocity);
+        t.touches -= 1;
+        t.fingers[index] = t.fingers[t.touches];
+        pre.* = @splat(0);
+        if (!l.on) return true;
+    }
+    if (!l.on or !member) return routed;
+    if (!hears or t.touches == t.fingers.len) return true;
+    const lane: u2 = @intCast(t.lane.load(.monotonic));
+    const id = t.unique(if (routed) l.member else .{ .channel = l.channel, .id = t.nextId(), .range = z.range });
+    if (!t.press(out, frame, lane, l.pitch, l.velocity, .{ .member = id })) return true;
+    const f = &t.fingers[t.touches];
+    f.* = .{ .key = .{ .velocity = l.velocity, .port = l.port, .channel = l.channel, .trial = l.trial, .at = fl(t.now + l.frame) - l.late }, .member = id, .input = l.member, .lane = lane, .pitch = l.pitch };
+    t.touches += 1;
+    var event = l.*;
+    event.member = id;
+    t.performance.note(ctx, &event, lane);
+    for (Mpe.axes, pre.*) |axis, value| {
+        _ = gesture(out, frame, lane, l.pitch, id, axis, value);
+        if (value != 0) t.performance.wheel(ctx, &event, Wheel.of(lane, axis.number(), null), value);
+    }
+    if (t.records and !l.trial) {
+        t.hold(&f.key, at);
+        t.beginCapture(f);
+    }
+    return true;
 }
 fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live) void {
     const heard_here = t.hears[l.port].load(.monotonic) >> l.channel & 1 != 0;
@@ -829,6 +1018,7 @@ fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live
     const frame: u16 = @intCast(l.frame);
     // What the player heard at that moment, not what plays by now.
     const at = ctx.position + (fl(l.frame) - l.late) * ctx.increment;
+    if (t.memberKey(out, ctx, l, at, heard_here)) return;
     if (l.move) |*m| if (l.port == sig.cable and m.number == midi.bend) {
         t.bent = m.value != 0;
     };
@@ -993,6 +1183,7 @@ fn leave(t: *Track, position: f64) void {
 /// wheels stay where they are held.
 fn finish(t: *Track, position: f64) void {
     t.leave(position);
+    for (t.fingers[0..t.touches]) |*finger| if (finger.key.take != null) t.storeFinger(finger, position, 0);
     if (t.down == 0) return;
     for (&t.keys, 0..) |*lane, i| for (lane, 0..) |*k, pitch| if (k.*) |*held_key| t.store(@intCast(i), @intCast(pitch), held_key, position);
 }

@@ -106,6 +106,27 @@ pub fn input(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
     g.rect(x + 52, y + 2 * line + 16, 44, 6, style.back);
     g.rect(x + 52, y + 2 * line + 16, lit, 6, if (loud > 0.98) style.red else style.teal);
 }
+pub const MpeAction = struct { strip: usize, what: enum { mode, members, bend }, by: i32 = 1 };
+pub fn setMpe(ui: *Ui, s: *Session, a: MpeAction) void {
+    if (a.strip >= s.strips.items.len or s.strips.items[a.strip].sort() != .midi) return;
+    const zone = &s.strips.items[a.strip].source.zone;
+    switch (a.what) {
+        .mode => zone.* = switch (zone.mode) {
+            .off => .{ .mode = .lower },
+            .lower => .{ .mode = .upper, .members = zone.members, .range = zone.range },
+            .upper => .{},
+        },
+        .members => zone.members = @intCast(1 + @mod(@as(i32, zone.members) - 1 + a.by, 15)),
+        .bend => {
+            const ranges = [_]u7{ 2, 12, 24, 48, 96 };
+            const i: i32 = @intCast(std.mem.findScalar(u7, &ranges, zone.range) orelse 3);
+            zone.range = ranges[@intCast(@mod(i + a.by, @as(i32, ranges.len)))];
+        },
+    }
+    if (a.strip == s.open.strip and zone.mode == .off) ui.roll.expression = null;
+    ui.status = if (zone.mode == .off) "MPE off. Recorded gestures keep their member channels." else "Match the member count and bend range to the controller. Use the arrows under the piano roll to edit each note.";
+    s.arm();
+}
 /// Which MIDI device plays a track, on which channel, and the lane that it plays.
 pub const ears_w = 3 * unit;
 pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
@@ -116,12 +137,30 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
     var long: [Label.room + 24]u8 = undefined;
     // A device that is not there is still remembered.
     pick(ui, x, y, ears_w, "FROM", Session.Ears.from(s, i, &long), if (Session.Ears.there(s, from)) style.bright else style.red);
-    pick(ui, x, y + line, ears_w, "CHANNEL", if (from.channel == 0) "All" else style.print(&buf, "{d}", .{from.channel}), style.bright);
+    const z = from.zone;
+    const top = y + line;
+    const enabled = z.mode != .off;
+    ui.small(x + 4, top + 17, 56, 22, switch (z.mode) {
+        .off => "MPE OFF",
+        .lower => "MPE LOW",
+        .upper => "MPE HIGH",
+    }, style.cv, enabled, .{ .mpe = .{ .strip = i, .what = .mode } });
+    if (enabled) {
+        ui.screen.center(.small, x + 32, top + 7, style.dim, "ZONE", 0);
+        for ([_]i32{ x + 62, x + 105 }, [_]u7{ z.members, z.range }, 0..) |left, value, k| {
+            ui.screen.center(.small, left + 20, top + 7, style.dim, if (k == 0) "KEYS" else "BEND", 0);
+            ui.screen.rect(left, top + 17, 41, 22, style.deep);
+            ui.screen.center(.small, left + 20, top + 28, style.bright, style.print(&buf, "< {d} >", .{value}), 0);
+            for ([_]i32{ -1, 1 }, 0..) |by, j| ui.hit(left + @as(i32, @intCast(j)) * 21, top + 15, 21, 27, .{ .mpe = .{ .strip = i, .what = if (k == 0) .members else .bend, .by = by } });
+        }
+    } else {
+        pick(ui, x + 62, top, 88, "CHANNEL", if (from.channel == 0) "All" else style.print(&buf, "{d}", .{from.channel}), style.bright);
+        for ([_]i32{ -1, 1 }, [_]i32{ x + 62, x + 106 }) |by, left| ui.hit(left, top, 44, 48, .{ .channel = .{ .strip = i, .by = by } });
+    }
     pick(ui, x, y + 2 * line, ears_w, "PLAYS", std.ascii.upperString(&upper, chrono.Pattern.names[strip.keys]), style.lanes[strip.keys]);
     const half = ears_w / 2;
     for ([_]i32{ -1, 1 }, [_]i32{ x, x + half }) |by, left| {
         ui.hit(left, y, half, 48, .{ .ear = .{ .strip = i, .by = by } });
-        ui.hit(left, y + line, half, 48, .{ .channel = .{ .strip = i, .by = by } });
         ui.hit(left, y + 2 * line, half, 48, .{ .keys = by });
     }
 }

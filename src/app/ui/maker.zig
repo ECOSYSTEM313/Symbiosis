@@ -854,6 +854,8 @@ pub fn hint(ui: *const Ui) []const u8 {
 /// What stands on the buttons for the jobs, in their order.
 fn nameOf(tag: Job.Tag) []const u8 {
     return switch (tag) {
+        .dj => "DJ DECK",
+        .dj_dial => "DJ DIAL",
         .none => "NOTHING",
         .pad => "GRID",
         .scene => "SCENE",

@@ -290,7 +290,11 @@ pub fn says(x: *const Unit, i: usize, v: f32) Label {
 }
 /// Audio thread, just before the block is rendered, and in the order of time.
 pub fn note(x: *Unit, on: bool, pitch: u7, velocity: u7, time: u32) void {
-    _ = MusicDeviceMIDIEvent(x.handle, if (on) 0x90 else 0x80, pitch, if (on) @max(1, velocity) else 0, time);
+    x.memberNote(on, pitch, velocity, time, .{});
+}
+pub fn memberNote(x: *Unit, on: bool, pitch: u7, velocity: u7, time: u32, member: @import("midi").Mpe.Member) void {
+    x.desk.record(member, on, time);
+    _ = MusicDeviceMIDIEvent(x.handle, @as(u32, if (on) 0x90 else 0x80) | member.channel, pitch, if (on) @max(1, velocity) else velocity, time);
 }
 pub fn bend(x: *Unit, t: *const sig.Turn, time: u32) void {
     const m = t.message(0);
@@ -298,6 +302,7 @@ pub fn bend(x: *Unit, t: *const sig.Turn, time: u32) void {
 }
 /// Audio thread. False if nothing came out.
 pub fn run(x: *Unit, frames: usize) bool {
+    defer x.desk.finishBlock();
     const d = x.desk;
     if (!x.up) return false;
     const bytes: u32 = @intCast(frames * 4);

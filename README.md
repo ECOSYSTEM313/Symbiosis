@@ -9,10 +9,12 @@ the DAW's next production, arrangement, performance, and workflow features.
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
+- [**DJ decks**](#dj-decks) for two, four or six players, a searchable music library, custom effect chains and live remix capture
+- [**MPE**](#mpe-and-per-note-expression) to record and edit pitch, pressure, timbre, slide and release separately for each note
 - **MIDI tracks** with a built-in sequencer, a piano roll, twelve MIDI effects, eight [programmable sequencers](#motion) and instruments.
 - [**Recall and timing**](#recall-and-timing) to keep a part after playing it, or copy the feel of one performance to another
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
-- **Grids and mixers**: 31 control surfaces from Launchpad to Mackie Control that work when you plug them in, and a workshop to build your own
+- **Grids and mixers** with built-in control surface profiles and a workshop to build your own
 - **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
 - **A score** for the same clips: write on staves with the mouse or the keys, and take the notes to other programs and back as MusicXML or MIDI
 - **Chords** for the whole song, by name, from the scale, out of a clip or proposed, with an effect that keeps any track in tune with them
@@ -49,6 +51,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | --- | --- |
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
+| DJ, middle | [Decks A–F](#dj-decks), a crossfader, cues, loops and your library. Each deck has its own audio track |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
 | Below | The open **clip** as a pattern, a piano roll, a tracker or a **score**, and what moves with it, the **chords** and the [**lyrics**](#lyrics) of the song, the **devices** of the open track, the [**mix**](#mixing), the **MIDI** devices, the [**audio interface**](#audio-interfaces), the **export**, or the **versions** of the song |
 | Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, the map mode, and the way to the grid, the timeline, the rack and the lab. The two lamps on **MIDI** show what comes in and what goes out |
@@ -231,6 +234,45 @@ To make one, click the head of a track, click another head with **Shift**, and p
 - There are no groups inside of groups, and returns are in none.
 
 **NO ROLE** above the lower part, at the right, says what a track is in the song: the voice, the drums, the bass or the rest. Watershed does that by itself. The [export](#export) can then write one file for each role.
+
+## DJ decks
+
+Open **DJ** at the top of the window. Choose **2**, **4** or **6** decks. Changing the layout or leaving DJ keeps the music playing. **STOP ALL** stops every deck, including hidden ones. The song transport runs separately. Projects reopen with decks paused and headphone sends off.
+
+### Prepare a set
+
+Drop local songs or folders into **LIBRARY**. A folder adds the audio files directly inside it. Symbiosis analyzes tempo, beat position and key in the background. A steady grid works best on steady tempos. Check the suggestions by ear. Drag the BPM value to correct it and press **ONE** on a downbeat. **CUE** returns to that point. Click an empty hot cue to store the position, click it again to recall it or Shift-click to clear it. **SNAP** puts cues on the grid.
+
+Select a song and use **RATE +** or **TAGS**. Search for a title, or combine filters such as `tag:warm bpm:118-124 near:8A rating:3` and press Return. Choose **C1** through **C8** and **SET RULE** to turn a search into a crate. **PIN** keeps a song in that crate even when the rule changes. Click the active crate again to return to the collection. **RELINK** accepts a replacement file by drag and drop. **REMOVE** asks for a second click and leaves the original file in place.
+
+The [library](src/DJ/README.md) saves independently in `~/Music/Symbiosis/DJ Library.json`. A project also keeps the source paths, deck settings, pads, mixer and MIDI mappings for that set. Each loaded record is decoded into memory. **The current limit is twelve minutes per song.** The folder importer skips subfolders.
+
+### Play and build the mixer
+
+Drag a record from the library or Finder onto a deck. You can also select a record and press **LOAD**, or double-click to load the focused deck. Pause before replacing it. **+ STRIP** lets you build the mixer before loading music.
+
+- Press **PLAY** to start from the current position or **LAUNCH** to start from beat one. Drag the waveform to scratch. Shift-click or double-click to seek. **8s** zooms in.
+- **SYNC** follows the project tempo. **PHASE** also corrects the beat alignment. Drag the speed percentage for manual control over ±16%. **KEY** uses stereo time stretching from half to double speed. Scratching and speeds outside that range use variable pitch.
+- **/2** and **x2** set the size of loops, jumps and rolls. Hold **ROLL** for a repeating fragment and release it to catch up. **SLIP** lets the underlying position advance while you scratch.
+- Assign each strip to **L**, **R** or **THRU**. The crossfader follows an equal-power curve. **THRU** bypasses it. For headphone cueing, assign **Cue 1** to a separate output pair in Audio, then enable **PFL** to hear the dry deck before the fader.
+- **FX** opens the browser and the strip's devices. Drop an effect onto a deck or open **RACK** to patch a different path. **LOW**, **MID** and **HIGH** control the first Three Rivers EQ and cut the band at minimum. **FILTER** controls the first Moon Tide and bypasses it at the center. These are ordinary inserts. You can change them, add plug-ins, route sends or group decks together.
+
+With computer keys off and the detail panel closed, A–F select decks, Space toggles playback and 1–8 operate hot cues. Up and Down browse, Return loads, Left and Right jump, K toggles key lock, L toggles looping, Z zooms and Escape stops the decks.
+
+### Keep a remix
+
+| Control | What you get |
+| --- | --- |
+| **+ GRID** | An editable loop in the first empty slot on this strip. Uses the current loop or the next eight source beats |
+| **+ LINE** | The same slice on the timeline, at the cursor or after the last block on the strip |
+| **KEEP 8** | Eight contiguous source beats from each playing deck, aligned on separate timeline lanes in one undoable edit. After a jump or scratch let all decks run for eight beats first |
+| **PRINT 8** | The last eight complete project beats of the stereo master, including fader moves, effects and other playing tracks. Creates a new, unlaunched Grid track and leaves the click, preview and headphone cue out |
+
+The editable slices reference the source files and play through the current inserts. Use **PRINT 8** to keep the sound of the performance. Open DJ before the passage you want to print. During playback, new timeline lanes wait for **← BACK**. If a deck already follows the running timeline, stop its Grid lane or pause the transport before appending. Stop live decks before listening to the arrangement.
+
+### DJ controllers
+
+Enable the controller's mapping input in **MIDI**. Select the matching surface if needed. The first two profiles use the shared MIDI controls in the [DDJ-FLX4 message list](https://www.pioneerdj.com/-/media/pioneerdj/software-info/controller/ddj-flx4/ddj-flx4_midi_message_list_e1.pdf) and [DDJ-400 message list](https://downloads.support.alphatheta.com/software_info/dj-controllers/DDJ-400/DDJ-400_MIDI_Message_List_E1.pdf). Use Hot Cue mode on the pads. **MIDI AB** switches the controller between A/B, C/D and E/F. The profiles handle browse, load, play, cue, sync, looping, jog and touch, pads, EQ, filter, faders and headphone cue. Faders use the coarse seven-bit messages. Use [MAP](#map-mode) for other MIDI controllers. The profiles have been exercised with simulated MIDI and still need hardware checks.
 
 ## Mixing
 
@@ -1309,6 +1351,14 @@ A MIDI track says in its devices who plays it: **FROM** which device, on which *
 
 Everybody records at the same time. Each track writes into the clip that it plays, and a track with a device of its own gets a new clip if none is playing.
 
+### MPE and per-note expression
+
+In the MIDI track input panel, click **MPE OFF** to choose **MPE LOW** (manager channel 1) or **MPE HIGH** (manager channel 16). Set **KEYS** to the number of member channels from 1 to 15 and **BEND** to match the controller and instrument in semitones. Available ranges are 2, 12, 24, 48 and 96. Ordinary tracks start with MPE off.
+
+Record or use [Recall](#recall-and-timing). Select a note in the piano roll and use the arrows under it to step through **PITCH**, **PRESS**, **TIMBRE** (CC74), **SLIDE** (CC73) and **RELEASE**. Draw over the note or double-click to clear that gesture. Release is the note-off velocity. A clip holds up to 4,096 expression points with up to 16 per note shared across its curves. Dense gestures are simplified.
+
+**Voices** exposes per-note pitch, pressure, timbre, slide and release to the rack. External MIDI and compatible plug-ins can receive the gestures. A MIDI processor that discards member channels and note IDs can break the association. Verify the receiver's bend range and channel configuration before playing. The plug-in checks use test devices.
+
 ### Wheels and pedals
 
 - **Pitch bend** moves the SH-101, Grain, Wolf 16, Coral Reef and Voices by two half steps. **BEND VCO** and **BEND** change that for the SH-101, for Coral Reef and for Voices. **BEND VCF** also moves the filter of the SH-101.
@@ -1346,6 +1396,7 @@ Plug in a Launchpad, an APC, a Push or a mixer that speaks Mackie Control, and i
 | Novation | Launchpad, MK2, X, Mini MK3, Pro and Pro MK3. Launchkey MK3, Mini MK3 and MK4. Launch Control XL and XL 3 |
 | Akai | APC40 and mkII, APC mini and mk2, APC Key 25 and mk2, Fire |
 | Ableton | Push, Push 2 and Push 3 as a controller, without their displays |
+| Pioneer DJ | [DDJ-FLX4 and DDJ-400](#dj-controllers) |
 | Mixers | Mackie Control and what speaks like it, with its extender, X-Touch Compact and Mini, FaderPort 8 |
 | Others | nanoKONTROL2, Midi Fighter 64, Twister and Spectra, MiniLab 3, and any sixteen drum pads |
 
@@ -1538,7 +1589,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - Starling was measured with made-up pieces for the sampled instruments that come with macOS, where the right notes are known, and not with recordings of people. With instruments that it was not tuned on, the balance of missed and wrong notes (F1, 100 is perfect) was 87 for melodies, 74 for chords and 88 for beats, and 82 for melodies while playing. For chords, one of its settings was chosen with a look at these instruments too. It has trouble with ringing instruments such as a marimba under **MELODY** (take **CHORDS**), with chords that swell slowly, with voices that slide into each note, and with a hat that is hidden under a kick. While playing, every hat is a closed one.
 - A Protein has up to 8 knobs, 120 lines and one output. It works on sound and control signals, and cannot make notes, load samples or draw a panel of its own. It is translated into steps that run in blocks and not into machine code, so it takes more of the processor than the same thing built in. The lab shows how much.
 - MIDI tracks cannot choose where they send their notes. Every device with **NOTES** gets all of them.
-- Keyboards that bend each key by itself (MPE) bend all of them at once.
+- [MPE](#mpe-and-per-note-expression) needs a compatible receiver. Instruments that only read channel-wide controls still bend their voices together.
 - Confluence, Glowworm and Lodestone are built from the equations of such circuits and not measured from one device, so none of them is a copy of a certain console, preamp or tape machine. A console has 48 channels, and further tracks share the last one.
 - Effects work on all voices together, not on each alone.
 - Zones have no soft edges: a key is either in a zone or not.

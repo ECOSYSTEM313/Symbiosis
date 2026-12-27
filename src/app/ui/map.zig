@@ -53,6 +53,7 @@ lights: u32 = 0,
 pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
     const all = s.strips.items;
     const to: Target = switch (action) {
+        .dj => |a| if (a == .deck) .{ .dj = a.deck } else if (a == .wave) .{ .dj = .{ .op = .jog, .number = a.wave } } else return null,
         .play => .play,
         .record => .record,
         .song_lanes => .song_lanes,
@@ -331,6 +332,7 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) bool {
             grow(l, c.value);
             here.value = @intCast((@as(u32, c.value) * 16383 + l.from.top / 2) / l.from.top);
         }
+        if (l.to == .dj and here.value == 0) Ui.DJ.letGo(s, l.to.dj);
         const deed = Remote.read(l, &here, sort, Remote.current(s, l.to), m.takeover);
         // The control shows this by itself, or it has switched off its lamp.
         l.lit = if (sort == .knob and l.way == .absolute and c.kind != .note) here.value else null;
@@ -366,6 +368,7 @@ fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
         .lane_range => Ui.Automation.change(ui, s, .range),
         .lane_smooth => Ui.Automation.change(ui, s, .smooth),
         .lane_reset => Ui.Automation.change(ui, s, .reset),
+        .dj => |k| Ui.DJ.perform(ui, s, k, false),
         .warp_edit => Ui.WarpEdit.press(ui, s, .open, 0),
         .recall => Ui.Recall.press(ui, s, .open),
         .yield => Session.Hands.yield(s),
@@ -499,6 +502,7 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .lane_range => "Song automation range",
         .lane_smooth => "Song automation smooth",
         .lane_reset => "Song automation reset",
+        .dj => |k| style.print(buf, "Deck {c} {s}", .{ 'A' + @as(u8, k.number), @tagName(k.op) }),
         .warp_edit => "Edit warp timing",
         .recall => "Recall recent MIDI",
         .tempo => "Tempo",

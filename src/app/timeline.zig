@@ -780,6 +780,19 @@ pub fn add(s: *Session, i: usize, tick: i64, c: *const Slot, long: ?i64) !u32 {
     freshen(s);
     return id;
 }
+/// Place a set of aligned, independent deck slices as one edit. If any
+/// allocation fails, restore all the lines including their published scores.
+pub fn addLayers(s: *Session, r: Range, clips: *const [Session.max_strips]?*Slot) !void {
+    var before = try Before.init(s, r.first, r.last);
+    defer before.drop(s.engine.alloc);
+    errdefer {
+        before.back(s);
+        settleAll(s);
+    }
+    for (r.first..r.last + 1) |i| if (clips[i]) |c| {
+        _ = try add(s, i, r.from, c, r.to - r.from);
+    };
+}
 /// Puts all clips of a scene there. It lasts as long as the longest of them, and the
 /// others go round until then. Where the scene has nothing, there is silence.
 pub fn addScene(s: *Session, scene: usize, tick: i64) !Range {

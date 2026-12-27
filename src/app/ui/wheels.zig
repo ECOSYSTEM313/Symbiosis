@@ -51,11 +51,14 @@ pub fn next(ui: *Ui, s: *const Session, by: i32) void {
     const c = clipOf(s) orelse return;
     var room: [most]u9 = undefined;
     const list = choices(c, @intCast(s.lane()), &room);
-    const now: i32 = for (list, 1..) |x, i| {
-        if (x == ui.curve.shows) break @intCast(i);
+    const n: i32 = if (notes.expressive(s, c)) notes.axes.len else 0;
+    const now: i32 = if (ui.curve.shows == null and n != 0 and ui.roll.expression != null) @as(i32, ui.roll.expression.?) + 1 else for (list, 1..) |x, i| {
+        if (x == ui.curve.shows) break @as(i32, @intCast(i)) + n;
     } else 0;
-    const to: usize = @intCast(@mod(now + by, @as(i32, @intCast(list.len + 1))));
-    ui.curve.shows = if (to == 0) null else list[to - 1];
+    const to = @mod(now + by, @as(i32, @intCast(list.len + 1)) + n);
+    ui.roll.expression = if (to > 0 and to <= n) @intCast(to - 1) else null;
+    ui.curve.shows = if (to <= n) null else list[@intCast(to - n - 1)];
+    if (ui.roll.expression != null) ui.status = "Select a note and draw on its strip. Double-click the strip to clear just that gesture.";
     if (seen(ui, s)) |w| ui.status = if (heard(w)) hint else elsewhere;
 }
 /// Whether the built-in instruments do anything with it.
@@ -70,6 +73,7 @@ pub fn heard(w: Wheel) bool {
 pub fn reveal(ui: *Ui, s: *const Session, w: Wheel) void {
     if (w.lane != s.lane() or w.number() == midi.pressure) return;
     ui.curve.shows = w.code;
+    ui.roll.expression = null;
     if (!ui.auto.on) return;
     Ui.Automation.choose(ui, s, .{ .wheel = w });
     ui.auto.seek = .lane;
@@ -97,13 +101,13 @@ pub fn drawName(ui: *Ui, s: *const Session, c: *const Track.Clip, z: Area, says:
     const x = z.x - notes.keys_w;
     const w = seen(ui, s);
     var buf: [12]u8 = undefined;
-    ui.screen.text(.small, x, z.y + 2, if (says != null) style.bright else style.dim, says orelse nameOf(ui.curve.shows, &buf));
+    ui.screen.text(.small, x, z.y + 2, if (says != null) style.bright else style.dim, says orelse if (notes.shownAxis(ui, s, c)) |axis| notes.axes[axis] else nameOf(ui.curve.shows, &buf));
     ui.hit(x, z.y, notes.keys_w - 2, 17, .{ .shows = 1 });
     // Lit if there is something to be found.
     const others = for (c.curves.all()) |p| {
         if (!p.wheel.knob and p.wheel.lane == s.lane() and p.wheel.code != ui.curve.shows) break true;
     } else false;
-    const color: u32 = if (others) style.lanes[s.lane()] else style.dim;
+    const color: u32 = if (others or notes.expressive(s, c)) style.lanes[s.lane()] else style.dim;
     ui.small(x, z.y + 18, 14, 17, "←", color, false, .{ .shows = -1 });
     ui.small(x + 16, z.y + 18, 14, 17, "→", color, false, .{ .shows = 1 });
     if (w != null and c.curves.of(w.?).len > 0) ui.small(x + 32, z.y + 18, 14, 17, "×", style.red, false, .wipe);

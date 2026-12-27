@@ -19,11 +19,13 @@ pub const Source = struct {
     device: Label = .{},
     /// From 1 to 16, or 0 for all of them.
     channel: u5 = 0,
+    zone: @import("midi").Mpe.Zone = .{},
 
     pub fn same(a: *const Source, b: *const Source) bool {
-        return a.from == b.from and a.channel == b.channel and std.mem.eql(u8, a.device.text(), b.device.text());
+        return a.from == b.from and a.zone == b.zone and a.channel == b.channel and std.mem.eql(u8, a.device.text(), b.device.text());
     }
     fn channels(x: *const Source) u16 {
+        if (x.zone.mode != .off) return x.zone.mask();
         return if (x.channel == 0) 0xffff else @as(u16, 1) << @intCast(x.channel - 1);
     }
     fn has(x: *const Source, port: *const Label) bool {
@@ -48,6 +50,7 @@ pub fn arm(s: *Session) void {
         const open = i == s.open.strip;
         const own_lane = laneOf(s, i);
         t.lane.store(own_lane, .monotonic);
+        t.zone.store(@bitCast(x.source.zone), .release);
         t.tenth.store(if (s.drummed(i)) Track.drum_lane else own_lane, .monotonic);
         for (t.hears[0..sig.cable], 0..) |*to, p| {
             var heard: u16 = if (open) 0xffff else 0;
@@ -121,6 +124,7 @@ pub fn next(s: *Session, i: usize, by: i32) !void {
     for (0..all) |k| {
         var y = nth(s, k);
         y.channel = x.channel;
+        y.zone = x.zone;
         if (y.same(x)) now = @intCast(k);
     }
     if (cable) |c| for (0..birds(s)) |k| if (bird(s, k).id == c.from) {
@@ -136,8 +140,10 @@ pub fn next(s: *Session, i: usize, by: i32) !void {
         }
         if (cable != null) try unplug(s, i);
         const channel = x.channel;
+        const zone = x.zone;
         x.* = nth(s, k);
         x.channel = channel;
+        x.zone = zone;
         break;
     }
     s.arm();
@@ -152,7 +158,7 @@ pub fn plug(s: *Session, i: usize, m: *Module) !void {
     errdefer Chain.restore(s, old);
     try s.patch.connect(m, if (m.kind == .starling) Module.Starling.notes else m.mouth(), x.module, 0);
     try s.engine.publish(&s.patch);
-    x.source = .{ .channel = x.source.channel };
+    x.source = .{ .channel = x.source.channel, .zone = x.source.zone };
     s.arm();
 }
 fn unplug(s: *Session, i: usize) !void {

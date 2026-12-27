@@ -8,6 +8,9 @@ const Pedal = @This();
 down: [flow.lanes]bool = @splat(false),
 /// Notes that only the pedal still holds, one bit each.
 kept: [flow.lanes]u128 = @splat(0),
+/// Sustain must remember the actual member and release velocity.
+members: [64]Note = undefined,
+count: usize = 0,
 /// How many more notes fit into this block.
 spare: usize = 0,
 
@@ -42,6 +45,7 @@ pub fn process(p: *Pedal, n: *Notes) void {
     }
 }
 fn holds(p: *const Pedal) bool {
+    if (p.count != 0) return true;
     for (p.down, p.kept) |down, kept| if (down or kept != 0) return true;
     return false;
 }
@@ -57,10 +61,31 @@ fn lift(p: *Pedal, n: *Notes, x: *const Note) void {
         _ = n.push(x.*);
         return;
     }
+    if (x.member.id != 0) {
+        if (p.count == p.members.len) {
+            _ = n.push(x.*);
+            return;
+        }
+        p.members[p.count] = x.*;
+        p.count += 1;
+        p.spare += 1;
+        return;
+    }
     p.kept[x.lane] |= bit(x);
     p.spare += 1;
 }
 fn strike(p: *Pedal, n: *Notes, x: *const Note) void {
+    if (x.member.id != 0) {
+        // Reusing an MPE channel must not bend a sustained note.
+        for (p.members[0..p.count], 0..) |m, i| if (m.lane == x.lane and m.member.channel == x.member.channel) {
+            p.freeMember(n, x.frame, i);
+            if (p.spare == 0) return;
+            p.spare -= 1;
+            break;
+        };
+        _ = n.push(x.*);
+        return;
+    }
     if (p.kept[x.lane] & bit(x) != 0) {
         // It has to end before it can begin again.
         p.kept[x.lane] &= ~bit(x);
@@ -70,8 +95,22 @@ fn strike(p: *Pedal, n: *Notes, x: *const Note) void {
     }
     _ = n.push(x.*);
 }
+fn freeMember(p: *Pedal, n: *Notes, frame: u16, i: usize) void {
+    var m = p.members[i];
+    m.frame = frame;
+    _ = n.push(m);
+    p.count -= 1;
+    p.members[i] = p.members[p.count];
+}
 /// The pedal comes up.
 fn let(p: *Pedal, n: *Notes, frame: u16, lane: u2) void {
+    var i = p.count;
+    while (i > 0 and p.spare > 0) {
+        i -= 1;
+        if (p.members[i].lane != lane) continue;
+        p.freeMember(n, frame, i);
+        p.spare -= 1;
+    }
     while (p.kept[lane] != 0 and p.spare > 0) : (p.spare -= 1) {
         stop(n, frame, lane, @intCast(@ctz(p.kept[lane])));
         p.kept[lane] &= p.kept[lane] - 1;

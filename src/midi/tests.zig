@@ -727,3 +727,36 @@ test "a melody moves along with the roots, within the key" {
     // Up a fourth, and down a fourth.
     try std.testing.expectEqualSlices(u7, &.{ 60, 64, 67, 65, 69, 72, 55, 59, 62 }, b.melody(&out));
 }
+
+test "MPE member notes keep identity through sustain, transpose and note generators" {
+    for ([_]midi.Kind{ .pitch, .velocity, .scale, .chord, .arpeggiator }) |kind| {
+        var b = try Bench.init(kind);
+        defer b.deinit();
+        if (kind == .pitch) b.set("SHIFT", 12);
+        var in = midi.Notes{};
+        var out: [1 + midi.lanes]midi.Notes = @splat(.{});
+        var to: midi.Out = undefined;
+        for (&to, &out) |*ptr, *o| ptr.* = o;
+        const a = midi.Mpe.Member{ .id = 4, .channel = 9 };
+        const c = midi.Mpe.Member{ .id = 5, .channel = 10 };
+        for ([_]midi.Mpe.Member{ a, c }) |member| try expect(in.push(.{ .frame = 2, .on = true, .pitch = 60, .velocity = 100, .drum = false, .lane = 1, .member = member }));
+        try expect(in.push(.{ .frame = 4, .on = false, .pitch = 60, .velocity = 88, .drum = false, .lane = 1, .member = a }));
+        try expect(in.turn(.{ .frame = 1, .number = midi.pedal, .value = 1, .lane = 1 }));
+        try expect(in.turn(.{ .frame = 5, .number = 74, .value = 0.8, .pitch = 60, .lane = 1, .member = c }));
+        try expect(in.turn(.{ .frame = 9, .number = midi.pedal, .value = 0, .lane = 1 }));
+        var pedal = midi.Pedal{};
+        pedal.process(&in);
+        const clock = midi.Clock{ .rate = 48000, .step = 0.04, .frames = 64 };
+        midi.run(b.device, &b.values, &.{&in}, &clock, false, false, &to);
+        try expectEqual(3, out[0].count);
+        try expectEqual(a, out[0].items[2].member);
+        try expectEqual(88, out[0].items[2].velocity);
+        try expectEqual(9, out[0].items[2].frame);
+        try expectEqual(c, out[0].turned[1].member);
+        try expectEqual(@as(u7, if (kind == .pitch) 72 else 60), out[0].turned[1].pitch.?);
+        midi.run(b.device, &b.values, &.{}, &clock, true, false, &to);
+        try expectEqual(1, out[0].count);
+        try expectEqual(c, out[0].items[0].member);
+        try expect(!out[0].items[0].on);
+    }
+}

@@ -154,12 +154,15 @@ pub const Job = union(enum) {
     automation,
     seed,
     next_lane,
+    /// Left or right in the active pair, followed by the DJ operation.
+    dj: [2]u8,
+    dj_dial: [2]u8,
 
     pub const Tag = std.meta.Tag(Job);
     /// How many numbers it has.
     pub fn numbers(tag: Tag) usize {
         return switch (tag) {
-            .pad, .send => 2,
+            .pad, .send, .dj, .dj_dial => 2,
             .scene, .stop, .select, .mute, .solo, .arm, .level, .pan, .knob, .dial, .dials, .board, .touch => 1,
             else => 0,
         };
@@ -175,7 +178,7 @@ pub const Job = union(enum) {
     }
     pub fn at(j: Job, n: usize) u8 {
         return switch (j) {
-            inline .pad, .send => |x| x[n],
+            inline .pad, .send, .dj, .dj_dial => |x| x[n],
             inline .scene, .stop, .select, .mute, .solo, .arm, .level, .pan, .knob, .dial, .dials, .board, .touch => |x| x,
             else => 0,
         };
@@ -183,7 +186,7 @@ pub const Job = union(enum) {
     /// Turning it makes sense.
     pub fn turns(tag: Tag) bool {
         return switch (tag) {
-            .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down => true,
+            .dj_dial, .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down => true,
             else => false,
         };
     }
