@@ -21,6 +21,8 @@ fn rows(kind: Module.Kind) []const Row {
     return switch (kind) {
         .caterpillar => &.{.{ .first = fx.Caterpillar.first, .name = "STEPS" }},
         .undertow => &.{.{ .first = fx.Undertow.first, .name = "CURVE" }},
+        .curve_lab => &.{.{ .first = Module.Motion.curve_start, .name = "CURVE" }},
+        .motion_field => &.{.{ .first = Module.Motion.flow_start, .name = "FLOW" }},
         .orb_weaver => &.{ .{ .first = Works.first_note, .name = "NOTES" }, .{ .first = Works.first_chance, .name = "CHANCES" } },
         .bowerbird => &.{.{ .first = Marsh.first_note, .name = "NOTES" }},
         .rainbow => &.{.{ .first = fx.Rainbow.first, .name = "BANDS" }},

@@ -143,6 +143,8 @@ pub fn look(x: *Interface) bool {
     for (x.devices[0..x.count], before[0..x.count]) |*d, *id| id.* = d.id;
     x.count = x.system.list(&x.devices);
     x.state = x.next();
+    const Live = @import("../rack/plugin/live.zig");
+    if (Live.setup != null) Live.buffer(if (x.player()) |device| device.frames else 0);
     if (x.input) |i| {
         // Both ways lead through the same computer, but not always through one clock.
         i.wish = if (x.listener()) |d| d.id else 0;

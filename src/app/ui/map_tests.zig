@@ -648,3 +648,28 @@ test "while another clock leads, the tempo is not turned here" {
     t.ui.command(s, .follow);
     try expect(!e.follow.load(.monotonic));
 }
+
+test "recall MIDI from a mapped pedal keeps the take in a new slot and preserves the mapping" {
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    const s = t.s;
+    const initial = s.open;
+    var audio: [256]@import("../../rack/signal.zig").Pair = undefined;
+    d.say(Desk.keys, &.{ 0x90, 64, 90 });
+    s.engine.render(&audio);
+    d.say(Desk.keys, &.{ 0x80, 64, 0 });
+    s.engine.render(&audio);
+    try d.press(.recall);
+    try expect(t.ui.recall != null);
+    try d.press(.recall);
+    try expect(t.ui.recall == null);
+    try expect(s.open.scene != initial.scene);
+    try equal(64, s.slot().?.clip.played[0].pitch);
+    const data = try Project.write(alloc, s);
+    defer alloc.free(data);
+    const other = try Project.read(alloc, 48000, data);
+    defer other.destroy();
+    try expect(other.remote.find(.recall) != null);
+}

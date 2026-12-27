@@ -2,87 +2,129 @@
 
 **Date:** 26 December 2026
 
-## Purpose
+## Human performance first
 
-This document is an implementation-grounded audit of the current Symbiosis
-workstation and a prioritized plan for making it a complete, differentiated,
-professional DAW. It does not treat advertised, similar, or planned features
-as complete. A feature is marked **Complete** only when its core implementation
-and tests exist in this repository.
+Symbiosis is for musicians playing, recording, editing, mixing and performing
+their own material. **Stem separation is the only AI feature in scope.**
+Keep it optional and local. No generative AI, creative copilot, automatic lyric
+writing, AI performance scoring, or AI arrangement, mixing or editing tools.
+This scope supersedes older research proposals, including neural pitch
+recognition in [pitch2midi.md](pitch2midi.md) and machine-learning dynamics
+reconstruction in [mastering.md](mastering.md).
 
-## Executive assessment
+Keep expressive detail by default. Timing correction, dynamics changes and
+arrangement decisions belong to the player. Always show what will move, let
+the player adjust the amount and keep a route back to the original take.
+Traditional DSP, manual editing, notation, programmable sequencers and
+musician-controlled modulation remain available. Starling's pitch, onset
+and chord analysis uses signal processing.
 
-Symbiosis is not a feature-minimal prototype. It already has a sizable
-professional production system: clip and timeline arrangement, track grouping,
-tempo maps, automation, take comping, source separation, note recognition,
-mix control, project history, rendering, hardware mappings, native devices,
-rack modulation, and plug-in hosting. Its most important strategic advantage is
-that these systems share one session, rack, undo model, and deterministic engine
-rather than being separate applications connected by scripts.
+## Current implementation pass
 
-The primary missing class is not “more modules.” It is production and
-interop completion: stronger audio editing, external synchronization,
-time-signature support, expressive MIDI, plug-in fault isolation, open project
-interchange, professional collaboration, accessibility, and automated quality.
+- [Recall and timing](../README.md#recall-and-timing) now cover retrospective MIDI,
+  reversible onset edits and copying timing between performances. The original
+  playing is the default. No recording arm or model is needed.
+- The [Audio panel](../README.md#audio-interfaces) shows callback time, missed
+  deadlines, driver dropouts, rejected MIDI and invalid output samples.
+- [Mixed meter](../README.md#changing-meter) now drives the ruler, bar
+  snapping, metronome, count-in, launch quantization, Recall and export ranges.
+  Timeline MIDI files carry supported changes across projects.
+- Next priorities include crash recovery, missing-asset reporting,
+  mixed meter in notation and waveform editing.
+
+### Checking the performance tools
+
+Run the focused checks separately. The application test runner filters
+on one phrase per invocation.
+
+```sh
+zig build test-app -Doptimize=ReleaseSafe -- 'recall MIDI'
+zig build test-app -Doptimize=ReleaseSafe -- 'performance counters'
+zig build test-app -Doptimize=ReleaseSafe -- 'mixed meter'
+```
+
+The automated checks cover simulated input, held keys, pedal, bend, pressure,
+channel filtering, wraparound, a full clip, cancelled previews, timing edits,
+mapped controls, undo and redo. They also carry a take through timeline
+duplication, a project version restore and the offline render copy. Timing
+uses 960 ticks per quarter. The five buffer sizes exercise a 48 kHz engine.
+
+A hardware rehearsal still needs a real interface and controller. For each
+buffer size, note the device, sample rate, project and plug-ins. Reset the
+Audio counters, play with sustain and pitch bend, and test Recall while stopped
+and against a running loop. Compare the attack and release timing with the
+input, then repeat under load. Log maximum callback time, late callbacks, driver
+dropouts, rejected MIDI and invalid output separately. A simulated render
+cannot establish a safe hardware latency.
 
 ## Implemented core
 
 | Area | Evidence | State |
 | --- | --- | --- |
-| Clip grid and scene launching | README, [session.zig](/Users/home/Developer/Symbiosis/src/app/session.zig), [UI grid](/Users/home/Developer/Symbiosis/src/app/ui/grid.zig) | Complete core |
-| Linear timeline | [timeline.zig](/Users/home/Developer/Symbiosis/src/app/timeline.zig), [timeline UI](/Users/home/Developer/Symbiosis/src/app/ui/timeline.zig) | Complete core |
+| Clip grid and scene launching | README, [session.zig](../src/app/session.zig), [UI grid](../src/app/ui/grid.zig) | Complete core |
+| Linear timeline | [timeline.zig](../src/app/timeline.zig), [timeline UI](../src/app/ui/timeline.zig) | Complete core |
 | Performance capture to timeline | Timeline `Deed`, `addScene`, `mark`, punch/write/undo support | Complete core |
-| Tracks and track groups | [groups.zig](/Users/home/Developer/Symbiosis/src/app/groups.zig), group UI/tests | Complete core |
-| Audio and MIDI recording | [recorder.zig](/Users/home/Developer/Symbiosis/src/app/recorder.zig), input/audio/MIDI modules | Complete core |
-| Audio take lanes and comping | [takes.zig](/Users/home/Developer/Symbiosis/src/app/takes.zig), comp tests | Complete core |
-| Clip and lane automation | [automation UI](/Users/home/Developer/Symbiosis/src/app/ui/automation.zig), session automation fields | Complete core |
-| Step tempo map | [tempo.zig](/Users/home/Developer/Symbiosis/src/rack/tempo.zig), timeline tempo operations | Complete core |
-| Mixer, sends, VCA, mix scenes | [mix.zig](/Users/home/Developer/Symbiosis/src/app/mix.zig), mix UI | Complete core |
-| Native rack and macros/zones | [rack/](/Users/home/Developer/Symbiosis/src/rack), [macros.zig](/Users/home/Developer/Symbiosis/src/rack/macros.zig), zones | Complete core |
+| Tracks and track groups | [groups.zig](../src/app/groups.zig), group UI/tests | Complete core |
+| Audio and MIDI recording | [recorder.zig](../src/app/recorder.zig), input/audio/MIDI modules | Complete core |
+| Audio take lanes and comping | [takes.zig](../src/app/takes.zig), comp tests | Complete core |
+| Clip and lane automation | [automation UI](../src/app/ui/automation.zig), session automation fields | Complete core |
+| Step tempo map | [tempo.zig](../src/rack/tempo.zig), timeline tempo operations | Complete core |
+| Mixer, sends, VCA, mix scenes | [mix.zig](../src/app/mix.zig), mix UI | Complete core |
+| Native rack and macros/zones | [rack/](../src/rack), [macros.zig](../src/rack/macros.zig), zones | Complete core |
 | Audio instrument/effect library | Synth, analog, FX, drum, rack, and tape modules | Complete core |
 | MIDI editing and generators | Piano roll, tracker, score, theory, and chrono engines | Complete core |
-| CLAP, VST3, and Audio Unit hosting | [plugin.zig](/Users/home/Developer/Symbiosis/src/rack/plugin.zig) and format implementations | Complete core |
-| Source separation | [Watershed](/Users/home/Developer/Symbiosis/src/watershed/root.zig): voice, drums, bass, rest | Complete core |
-| Audio-to-note recognition | [Starling](/Users/home/Developer/Symbiosis/src/starling/root.zig): melody, chords, hits | Complete core |
-| Project versions and recovery | [versions.zig](/Users/home/Developer/Symbiosis/src/app/versions.zig), archive/tests | Complete core |
-| Rendering and stem export | [bounce.zig](/Users/home/Developer/Symbiosis/src/app/bounce.zig), writer/export UI | Complete core |
-| Hardware control surfaces | [hands.zig](/Users/home/Developer/Symbiosis/src/app/hands.zig), 31 documented surface models | Complete core |
-| Local-first text and lyrics | [words/](/Users/home/Developer/Symbiosis/src/words), [lyrics UI](/Users/home/Developer/Symbiosis/src/app/ui/verse.zig) | Complete core |
+| CLAP, VST3, and Audio Unit hosting | [plugin.zig](../src/rack/plugin.zig) and format implementations | Complete core |
+| Source separation | [Watershed](../src/watershed/root.zig): voice, drums, bass, rest | Complete core |
+| Audio-to-note recognition | [Starling](../src/starling/root.zig): melody, chords, hits | Complete core |
+| Project versions and recovery | [versions.zig](../src/app/versions.zig), archive/tests | Complete core |
+| Rendering and stem export | [bounce.zig](../src/app/bounce.zig), writer/export UI | Complete core |
+| Hardware control surfaces | [hands.zig](../src/app/hands.zig), 31 documented surface models | Complete core |
+| Local-first text and lyrics | [words/](../src/words), [lyrics UI](../src/app/ui/verse.zig) | Complete core |
 
 ## Feature gaps and implementation priorities
 
 ### P0: stability and correctness before feature growth
 
 1. **Automated crash and recovery validation**
-   - Fault-inject audio-device, MIDI, plug-in, model, file, and out-of-memory
+   - Fault-inject audio-device, MIDI, plug-in, stem separation, file, and out-of-memory
      failures.
    - Verify save/reopen, last-good-session recovery, stale reference cleanup,
      and undo/redo after every failure.
    - Require repeatable test runs rather than only unit tests that pass once.
 
 2. **Plug-in process isolation**
-   - The present plug-in cores run in the host process. Add an out-of-process
-     option for each format so a plug-in crash cannot terminate playback.
+   - AU, VST3 and CLAP already have an isolated host option. Extend recovery
+     coverage for lost workers, missing plug-ins and vendor-specific state.
    - Preserve state blobs and parameter/automation snapshots before and after
      crashes.
    - Provide retry, disable, remap, and “continue project” states.
 
 3. **Real-time safety and latency certification**
    - Define audio-thread allocation, locking, blocking-I/O, and callback limits.
-   - Track worst callback time, underruns, dropped MIDI, and denormal/NaN events.
-   - Add CI-style stress runs for 32/64/128/256/512-frame buffers.
+   - Implemented [callback counters](../src/app/audio.zig), a final sample
+     guard, MIDI queue rejection counts and reset controls. [Regression tests](../src/app/recall_tests.zig)
+     exercise capture and playback at 32, 64, 128, 256 and 512 frames.
+   - Still needed: sustained hardware stress runs, callback budget thresholds
+     and coverage for event loss inside devices.
 
 4. **Project portability and asset integrity**
-   - Report missing recordings, plug-ins, model files, fonts, and external paths.
-   - Package project assets without destructive path rewriting.
+   - Report missing recordings, plug-ins, separation weights, fonts, and external paths.
+   - Extend the existing asset collection workflow with missing-file reports
+     and a portable verification manifest.
    - Support stable IDs for tracks, clips, devices, automation lanes, and versions.
 
 ### P0: complete the editor
 
 5. **Time signatures and structured notation**
-   - Add timeline time-signature/rhythm map points.
-   - Derive bar grids, loop quantization, score meter, and notation from the map.
-   - Preserve a 4/4 default while allowing mixed-meter projects.
+   - Implemented the [meter map](../src/rack/meter.zig) with a 4/4 default,
+     eight supported signatures and up to 128 tick-anchored changes. The
+     timeline, keyboard and mapped buttons edit the same map. Existing
+     recordings and automation retain their tick positions.
+   - New clips inherit their starting signature. [Tests](../src/app/ui/timeline_tests.zig)
+     cover undo, project persistence, snapping, click accents, launch timing,
+     export ranges and MIDI signature events.
+   - Open work includes changes within a single engraved clip or MusicXML
+     file, custom beat grouping and additional signatures.
 
 6. **Visual transient and warp editing**
    - Add waveform transient detection and draggable warp/beat anchors.
@@ -101,30 +143,35 @@ interchange, professional collaboration, accessibility, and automated quality.
      crossfade editing, and clip/fade handles.
    - Add destructive and non-destructive trim with preview.
 
-### P1: expressive, intelligent performance
+### P1 — Expressive performance
 
 9. **MPE and per-note expression**
    - Carry note ID, channel, per-note pitch, pressure, timbre, slide, and
      release value through clips, piano roll, routing, plug-ins, and rack voices.
    - Show per-note lanes and add MPE zone configuration.
-   - MPE is already identified as a gap in [CONTROL.md](/Users/home/Developer/Symbiosis/Docs/CONTROL.md).
+   - MPE is already identified as a gap in [CONTROL.md](CONTROL.md).
 
 10. **Retrospective MIDI capture**
-    - Record all incoming MIDI to a bounded low-latency buffer.
-    - Add “capture after playing” for the active track or a selected clip.
-    - Include quantization preview and merge/replace/duplicate options.
+    - Implemented [per-track history](../src/rack/performance.zig) for routed
+      live notes and controllers, including bend, pressure and pedal. The
+      buffer keeps up to 8,064 events available for recall in memory.
+    - [Recall](../src/app/recall.zig) previews timing and supports new, merge,
+      replace and duplicate. The [panel](../src/app/ui/recall.zig) also accepts
+      a mapped button or pedal for a new clip.
+    - Recall follows meter changes during playback. Full MPE event identity remains open.
 
 11. **Reusable modulation**
-    - Add envelope followers, LFOs, random/sample-and-hold, follower, step,
-      and cross-modulator sources.
-    - Support track, clip, voice, and rack scopes.
-    - Provide per-target bipolar depth, smoothing, and visual modulation maps.
+    - Motion provides LFOs, followers, routing, sample and hold, and CV capture.
+      Keep expanding hands-on mapping, per-voice control and editable automation.
+    - Make route depth and smoothing clear at both ends of every connection.
 
-12. **Model-assisted editing**
-    - Extend Starling to confidence-aware audio-to-MIDI, polyphonic separation,
-      beat/downbeat extraction, tempo estimation, and editable humanization.
-    - Make all processing local-only by default and expose model provenance,
-      license, hardware use, and cancel/resume controls.
+12. **Performance timing and phrasing**
+    - Implemented swing, partial grid correction, a one-bar timing clipboard
+      from the player's own notes, visual comparison and temporary playback.
+      A single undo restores the original clip. The timing clipboard holds
+      offsets only and leaves unplayed subdivisions alone.
+    - Add saved timing templates, group timing, explicit push and pull,
+      and rehearsal takes.
 
 ### P1: routing and hardware completeness
 
@@ -148,7 +195,7 @@ interchange, professional collaboration, accessibility, and automated quality.
       and timecode.
 
 16. **Safe CV and DC-free physical outputs**
-    - Follow [CONTROL.md](/Users/home/Developer/Symbiosis/Docs/CONTROL.md): dedicated
+    - Follow [CONTROL.md](CONTROL.md): dedicated
       CV device selection, explicit channel arming, voltage limits, 0 V stop
       state, calibration, and master/phone/export isolation.
     - Add gate, pitch, clock/run/reset, CV input, and calibration listening.
@@ -182,11 +229,10 @@ interchange, professional collaboration, accessibility, and automated quality.
 
 ### P2: next-generation differentiation
 
-21. **Semantic live set memories**
-    - Add AI-assisted set maps of parts, stems, tension, density, key, energy,
-      and mix characteristics.
-    - Let performers launch arrangements by intent rather than only by clip
-      coordinates.
+21. **Performer-authored set lists**
+    - Mark song sections, keys, count-ins, transitions, cue text and backups.
+    - Save set order and assign section launches to pedals or buttons. Let the
+      musician decide when a transition happens.
 
 22. **Continuous project and patch search**
     - Search all text, clips, notes, devices, patches, chord changes, routing,
@@ -217,36 +263,24 @@ interchange, professional collaboration, accessibility, and automated quality.
 27. **Remote stage and performance mode**
     - Provide a dedicated monitor, lyrics, cue, click, stems, and emergency
       fallback view for rehearsals and live shows.
-    - Preflight audio, MIDI, power, model, and plug-in readiness before going live.
+    - Preflight audio, MIDI, power, stem, and plug-in readiness before going live.
 
 28. **Reproducible sessions**
-    - Bundle versions of native DSP, model profiles, plug-in IDs/state, assets,
+    - Bundle versions of native DSP, separation profiles, plug-in IDs/state, assets,
       settings, and export reports.
-    - Add “same session tomorrow” verification that detects drift in model,
+    - Add “same session tomorrow” verification that detects drift in separation weights,
       operating system, device, and plug-in environments.
 
-## Proposed “greatest DAW ever” features
+## Design priorities
 
-These are not ordinary feature-count additions. Each makes Symbiosis’s existing
-architecture more powerful:
-
-- **Universal patch graph:** tracks, instruments, effects, busses, hardware,
-  AI analyzers, and plug-ins on one typed graph with compile-time validation.
-- **One timeline for all modalities:** audio, MIDI, lyrics, tempo, cameras,
-  markers, automation, metering, stem roles, and machine control.
-- **Deterministic DAW engine:** exact recall and export replay for native
-  devices and recorded plug-in state.
-- **Local creative copilot:** context-aware chord, arrangement, lyric,
-  separation, and mixing assistance that exposes its edits and never uploads
-  project content without consent.
-- **Track DNA:** style, space, dynamics, timbre, and role templates that
-  transfer non-destructively between sessions.
-- **Adaptive quality:** automatically switch DSP, model, and oversampling levels
-  based on editing, export, live, and thermal constraints.
-- **Comprehensive provenance:** every rendered stem records source clips,
-  devices, plug-in/state versions, model digest, and export settings.
-- **A real song-performance data model:** arrangement, orchestration,
-  musicianship, score, lyrics, live cues, and broadcast output remain connected.
+- Keep instruments, tracks, buses, plug-ins and hardware on a shared routing
+  graph with validation before playback.
+- Keep audio, MIDI, lyrics, markers, tempo, automation, stems and cues on a
+  shared timeline. Preserve sync across edits and exports.
+- Keep player-authored patches, set lists, monitor mixes and hardware layouts
+  portable. Flag missing dependencies before rehearsal.
+- Make a session reproducible from its source clips, settings and device
+  versions. Include the separation model digest only for separated stems.
 
 ## Delivery phases
 
@@ -255,7 +289,7 @@ architecture more powerful:
 - Crash isolation and recovery
 - Real-time safety certification
 - Asset packaging/reporting
-- Time-signature map
+- Verify the time-signature map in long hardware recording sessions
 - Independent automation
 - Multi-bus routing
 
@@ -269,7 +303,7 @@ Exit criteria:
 
 - Warp anchors
 - MPE
-- Capture MIDI
+- Extend Recall to per-note expression
 - Reusable modulators
 - Track-wide editing
 - External hardware track
@@ -294,29 +328,25 @@ Exit criteria:
 - Symbiosis can exchange essential session data without losing routing,
   automation, tempo, or asset evidence.
 
-### Phase 4: differentiating intelligence
+### Phase 4 — Rehearsal and live performance
 
-- Local-aware AI editing
-- Continuous semantic search
-- Provenance and reproducibility
-- Collaboration
-- Stage mode
-- Adaptive surfaces
+- Performer-authored set lists with count-ins, cues, lyrics and fallback mixes
+- Local search by names, player tags, track roles, routing and markers
+- Provenance, reproducibility and collaboration
+- Stage mode, accessible controls and hardware layouts
 
-Exit criteria:
-
-- AI and automation are deterministic, cancellable, reversible, visible, and
-  local by default.
+A player can rehearse, navigate and recover a set with the keyboard or
+a mapped controller. No network connection is required to perform.
 
 ## Acceptance rules for every new feature
 
 - Save/load, project versions, undo/redo, clip/timeline duplication, and export
   must preserve the feature.
 - The audio thread must not block on files, networks, allocation, user I/O,
-  plug-ins with known bad behavior, or model inference.
+  plug-ins with known bad behavior, or stem separation.
 - Missing state must remain visible and recoverable.
 - Keyboard, MIDI, and mouse operations must reach the same controls.
 - Tests must cover normal use, large sessions, failure, cancellation,
   restoration, and repeated operation.
 - Documentation must identify stable behavior versus experimental behavior.
-- “Greatest DAW” claims require measured, repeatable quality, not feature count.
+- Publish repeatable measurements for performance and reliability claims.

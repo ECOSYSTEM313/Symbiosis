@@ -12,6 +12,7 @@ const Label = @import("../../rack/label.zig");
 const style = @import("style.zig");
 const stick = @import("stick.zig");
 const gauge = @import("gauge.zig");
+const motion = @import("motion.zig");
 const bars = @import("bars.zig");
 const Reins = @import("reins.zig");
 const Zones = @import("zones.zig");
@@ -87,8 +88,9 @@ fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (kind == .drums) return pads.w;
     if (kind == .zones) return Zones.width;
     var cells: [128]Cell = undefined;
-    const w = arrange(m, Module.describe(kind).params, lines, &cells)[1] * unit;
-    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + bars.width(kind) + gauge.width(kind) + w;
+    const params = Module.describe(kind).params;
+    const w = arrange(m, if (m == null and kind == .mod_matrix) params[0..11] else params, lines, &cells)[1] * unit;
+    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + bars.width(kind) + motion.width(kind) + gauge.width(kind) + w;
 }
 /// What an audio track records, whether it is heard, and how loud it is.
 pub fn input(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
@@ -127,8 +129,9 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
     if (m.kind == .zones) return Zones.draw(ui, s, m, x, y, lines);
-    const front = stick.width(m.kind, lines) + bars.width(m.kind) + gauge.width(m.kind);
+    const front = stick.width(m.kind, lines) + bars.width(m.kind) + motion.width(m.kind) + gauge.width(m.kind);
     if (stick.width(m.kind, lines) > 0) stick.draw(ui, m, x + 2, y, lines);
+    if (m.state == .motion) motion.draw(ui, m, x + 2 + bars.width(m.kind), y, lines);
     if (bars.width(m.kind) > 0) bars.draw(ui, m, x + 2, y, lines);
     if (gauge.width(m.kind) > 0) gauge.draw(ui, m, x + 2, y, lines);
     settings(ui, s, m, Module.describe(m.kind).params, x + front, y, lines);
@@ -204,7 +207,7 @@ fn amount(m: *const Module, index: usize) ?[]const u8 {
 /// What a knob is called, or null if there is nothing to turn.
 pub fn nameOf(m: *const Module, index: usize) ?[]const u8 {
     const p = &m.about.params[index];
-    if (m.hides(index)) return null;
+    if (m.kind != .mod_matrix and m.hides(index)) return null;
     if (m.kind == .plugin) if (Plugin.knobAt(index)) |k| return m.state.plugin.knobName(k);
     if (m.state == .protein) return m.state.protein.knobName(index);
     if (m.kind == .drums) return if (std.mem.findScalar(u8, p.name, ' ')) |i| p.name[0..i] else p.name;

@@ -81,6 +81,9 @@ taps: []Tap,
 /// is known. Otherwise somebody calls `begin`.
 bar: bool = false,
 ticks: ?f64 = null,
+/// Count actual downbeats across loops and signature changes for live exports.
+bars: u32 = 0,
+passed: u32 = 0,
 /// All of them get this many frames.
 end: Atomic(u64) = .init(never),
 /// Main thread: it ends with the bar.
@@ -132,7 +135,8 @@ pub fn take(o: *Outlet, p: *const Plan, ctx: *const sig.Context, master: []const
         if (line(ctx)) |x| {
             const frame, const tick = x;
             // Several bars may have gone by while the song stood somewhere else.
-            const full = if (o.ticks) |n| tick - o.origin >= n - 1e-6 else false;
+            if (count + frame > from and o.bars != 0) o.passed += 1;
+            const full = if (o.bars != 0) o.passed >= o.bars else if (o.ticks) |n| tick - o.origin >= n - 1e-6 else false;
             if (count + frame > from and (full or o.enough.load(.acquire))) o.end.store(count + frame - from, .release);
         }
     }

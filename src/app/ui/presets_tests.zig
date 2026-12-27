@@ -203,7 +203,7 @@ test "a plug-in in every format has the presets of its maker and those that some
         const names: []const []const u8 = switch (f) {
             .unit => &.{ "Soft", "Loud" },
             .vst3 => &fake.words,
-            .clap => &.{},
+            .clap => &.{ "Soft", "Loud" },
         };
         try equal(names.len, t.ui.presets.list.all.len);
         for (names, t.ui.presets.list.all) |n, *x| try expect(x.sort == .brought and std.mem.eql(u8, n, x.name));
@@ -211,7 +211,7 @@ test "a plug-in in every format has the presets of its maker and those that some
             try r.click(.{ .load = 1 });
             t.render(2);
             _ = p.watch(m);
-            if (f == .unit) try equal(@as(f32, 2), fake.body(0).gain) else try equal(@as(f32, 1), fake.body(0).mode);
+            if (f != .vst3) try equal(@as(f32, 2), fake.body(0).gain) else try equal(@as(f32, 1), fake.body(0).mode);
         }
         // A unit from here has no state, so that there is nothing to keep but the panel.
         if (f == .unit) continue;
@@ -324,4 +324,127 @@ test "a preset is only for the device that it was made with" {
     const newer = try std.mem.replaceOwned(u8, a, text, "\"symbiosis_preset\":1", "\"symbiosis_preset\":99");
     try std.testing.expectError(error.NewerVersion, Project.takePreset(gpa, s, m.id, newer));
     try equal(count, s.patch.modules.items.len);
+}
+
+test "chain presets create a fresh track with remapped cables and macros and undo together" {
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    const t = r.t;
+    const s = t.s;
+    const i = try s.addTrack(.audio);
+    const m = try s.load(i, .{ .kind = .utility }, null);
+    const macro = try s.load(i, .{ .kind = .macros }, null);
+    const k = knobOf(m);
+    m.set(k, m.about.params[k].max);
+    try s.patch.lead(.{ .from = macro.id, .to = m.id, .macro = 2, .index = @intCast(k), .low = 0.3, .high = 0.7, .bend = 0.5 });
+    try r.show(m);
+    try r.click(.chain);
+    try r.keep("Live rack");
+    try equal(1, t.ui.presets.list.all.len);
+    try r.click(.device);
+    try equal(0, t.ui.presets.list.all.len);
+    try r.click(.chain);
+    const tracks = s.strips.items.len;
+    try r.click(.{ .load = 0 });
+    try equal(tracks, s.strips.items.len);
+    try s.history.mark(s);
+    try r.click(.add);
+    try equal(tracks + 1, s.strips.items.len);
+    try equal(Session.Kind.audio, s.strip().sort());
+    try same("Live rack", s.strip().name.text());
+    const fx = s.head(s.open.strip);
+    try expect(fx.kind == .utility and fx.id != m.id);
+    try equal(m.get(k), fx.get(k));
+    const link = s.patch.leader(fx.id, @intCast(k)).?;
+    try expect(link.from != macro.id and s.patch.find(link.from).?.kind == .macros);
+    try equal(@as(f32, 0.5), link.bend);
+    try expect(for (s.patch.cables.items) |c| {
+        if (c.from == s.strip().module.id and c.to == fx.id) break true;
+    } else false);
+    t.render(2);
+    t.ui.command(s, .undo);
+    try equal(tracks, s.strips.items.len);
+}
+
+test "broken chain presets leave no track or devices behind" {
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    const s = r.t.s;
+    const before = .{ s.strips.items.len, s.patch.last_id, s.places.items.len, s.patch.modules.items.len, s.patch.cables.items.len, s.open.strip };
+    const text =
+        \\{"symbiosis_chain":1,"midi":false,"source":81,"channel":82,"devices":[{"id":83,"kind":"utility","row":0,"settings":[]}],"cables":[[81,0,83,0],[83,0,999,0]]}
+    ;
+    try std.testing.expectError(error.NoPreset, @import("../project.zig").takeChain(std.testing.allocator, s, text, "Bad"));
+    try equal(before, .{ s.strips.items.len, s.patch.last_id, s.places.items.len, s.patch.modules.items.len, s.patch.cables.items.len, s.open.strip });
+}
+
+test "CLAP presets filter plug-in IDs, keep file and container keys and roll back failed loads" {
+    try fake.reset();
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    const s = r.t.s;
+    try r.tmp.dir.createDirPath(io, "Bank");
+    try r.tmp.dir.writeFile(io, .{ .sub_path = "Bank/Room.FAKEBANK", .data = "provider data" });
+    try r.tmp.dir.writeFile(io, .{ .sub_path = "Bank/Ignore.txt", .data = "unrelated" });
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = buf[0..try r.tmp.dir.realPath(io, &buf)];
+    fake.preset_folder = try r.room.allocator().dupeSentinel(u8, dir, 0);
+    defer fake.preset_folder = null;
+    const m = try s.addPlugin(&fake.entry(.clap, .wide), 2);
+    const p = m.state.plugin;
+    var list = &r.t.ui.presets.list;
+    try list.read(s.engine.alloc, io, m);
+    try equal(3, list.all.len);
+    try std.testing.expectError(error.NoPreset, r.at("Wrong plugin"));
+    _ = try list.load(s.engine.alloc, io, s, m.id, try r.at("Room"));
+    try equal(@as(f32, 1.25), fake.body(0).gain);
+    _ = try list.load(s.engine.alloc, io, s, m.id, try r.at("Soft"));
+    try equal(@as(f32, 0.5), fake.body(0).gain);
+    fake.reject_preset = true;
+    defer fake.reject_preset = false;
+    try std.testing.expectError(error.PluginState, list.load(s.engine.alloc, io, s, m.id, try r.at("Loud")));
+    try equal(@as(f32, 0.5), fake.body(0).gain);
+    try std.testing.expectError(error.NoPreset, p.program(m, 3));
+    try equal(null, fake.body(0).fault);
+}
+test "MIDI chain presets keep a layered instrument, plug-in snapshots and pad links" {
+    try fake.reset();
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    const s = r.t.s;
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .kind = .drums }, null);
+    const rack = for (s.places.items) |place| {
+        if (place.owner == s.strip().module.id and s.patch.find(place.id).?.kind == .drums) break s.patch.find(place.id).?;
+    } else return error.Gone;
+    const pad = s.patch.onPad(rack.id, 0).?;
+    const macro = try s.load(i, .{ .kind = .macros }, null);
+    const knob = knobOf(pad);
+    try s.patch.lead(.{ .from = macro.id, .to = pad.id, .macro = 4, .index = @intCast(knob) });
+    const fx = try s.load(i, .{ .plugin = &fake.entry(.clap, .wide) }, null);
+    try fx.state.plugin.snap(2);
+    fx.off.store(true, .monotonic);
+    _ = try s.load(i, .{ .kind = .zones }, null);
+    const Project = @import("../project.zig");
+    const a = r.room.allocator();
+    const text = try Project.writeChain(a, s, fx.id);
+    _ = try Project.takeChain(a, s, text, "Layered");
+    try expect(s.zonesOf(s.open.strip) != null);
+    var room: [Session.longest]u32 = undefined;
+    const effects = s.chain(s.open.strip, &room);
+    try equal(2, effects.len);
+    try equal(Module.Kind.macros, s.patch.find(effects[0]).?.kind);
+    const copied = s.patch.find(effects[1]).?;
+    try expect(copied.kind == .plugin and copied != fx and copied.off.load(.monotonic));
+    try expect(copied.state.plugin.has(2) and copied.state.plugin.shot_states[2].len > 0);
+    const fresh = for (s.places.items) |place| {
+        if (place.owner == s.strip().module.id and s.patch.find(place.id).?.kind == .drums) break s.patch.find(place.id).?;
+    } else return error.Gone;
+    const link = s.patch.leader(s.patch.onPad(fresh.id, 0).?.id, @intCast(knob)) orelse return error.Gone;
+    try expect(link.from != macro.id and link.macro == 4);
+    r.t.render(2);
 }

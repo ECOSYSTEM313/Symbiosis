@@ -8,7 +8,6 @@ const Follower = @import("sync.zig");
 const Tempo = @import("tempo.zig");
 const Transport = @This();
 const step = Follower.step;
-const bar = @import("track.zig").bar;
 /// Ticks. Larger than any rounding, much smaller than a frame.
 const epsilon = 0.000001;
 /// So long before its first tick a device hears that it starts.
@@ -41,6 +40,7 @@ was: f64 = 0,
 pub fn begin(x: *Transport, e: *Engine) bool {
     if (e.steps.waiting()) e.steps.release(e.steps.take());
     _ = e.harmony.take();
+    _ = e.meters.take();
     if (e.host) |h| {
         while (e.pulses.pop()) |_| {}
         // Before the first bar there is only the count.
@@ -76,6 +76,7 @@ fn moment(_: *const Transport, e: *const Engine, frame: usize) f64 {
 /// Says how the song goes on in the next block, which ends early if something
 /// changes in it.
 pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing: bool) void {
+    ctx.meters = e.meters.current();
     if (e.host) |h| return hosted(h, e, ctx, done, playing);
     ctx.course = .{ .base = Tempo.clean(e.tempo.load(.monotonic)), .steps = if (e.steps.now) |m| m.steps else &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
@@ -199,7 +200,7 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
     }
     // The end of the loop is as good as a bar.
     if (e.hop.load(.acquire) >= 0) {
-        const next = (@floor((here + epsilon) / bar) + 1) * bar;
+        const next = fl(ctx.meters.at(@intFromFloat(@floor(here + epsilon))).end);
         const left = @ceil((next - here) / ctx.increment - epsilon);
         x.due.hop = left <= end or x.due.end != 0;
         end = @min(end, left);
@@ -238,7 +239,7 @@ fn start(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize) void {
     // wherever the song does, and anew if somebody wants it to begin elsewhere.
     const n = if (x.follower != null) 0 else if (x.count) |c| c.bars else bars;
     if (n == 0) x.count = null else {
-        if (x.count == null or x.count.?.to != to) x.count = .{ .bars = n, .to = to, .left = @max(0, wait) * ctx.increment + fl(n) * bar + @mod(to, bar) };
+        if (x.count == null or x.count.?.to != to) x.count = .{ .bars = n, .to = to, .left = @max(0, wait) * ctx.increment + to - fl(ctx.meters.earlier(@intFromFloat(@floor(to + epsilon)), n)) };
         wait = x.count.?.left / ctx.increment;
     }
     if (wait < 1 - epsilon) {

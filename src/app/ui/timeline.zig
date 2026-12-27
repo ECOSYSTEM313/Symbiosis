@@ -86,6 +86,8 @@ pub const Press = union(enum) {
     step,
     add_mark,
     add_tempo,
+    meter,
+    clear_meter,
     walk: i32,
     write,
     lay_out,
@@ -335,15 +337,20 @@ fn rounded(tick: f64, step: i64) i64 {
     return @intFromFloat(std.math.clamp(@round(tick / by) * by, 0, longest));
 }
 /// The nearest line. With Shift everything goes anywhere.
-fn snapped(ui: *const Ui, tick: f64) i64 {
-    return rounded(tick, if (ui.fine) 1 else stepOf(ui));
+fn snapped(ui: *const Ui, s: *const Session, tick: f64) i64 {
+    if (ui.fine) return rounded(tick, 1);
+    return nearest(ui, s, tick);
+}
+fn nearest(ui: *const Ui, s: *const Session, tick: f64) i64 {
+    const pair = s.time.meters.grid(@intFromFloat(@floor(std.math.clamp(tick, 0, longest))), stepOf(ui));
+    return @min(longest, if (tick * 2 < @as(f64, @floatFromInt(pair[0] + pair[1]))) pair[0] else pair[1]);
 }
 /// The same, but the ends of clips, the marks and the loop come first.
 fn stuck(ui: *const Ui, s: *const Session, tick: f64) i64 {
     return if (ui.fine) rounded(tick, 1) else near(ui, s, tick);
 }
 fn near(ui: *const Ui, s: *const Session, tick: f64) i64 {
-    const line = rounded(tick, stepOf(ui));
+    const line = nearest(ui, s, tick);
     if (stepOf(ui) == 1) return line;
     const Near = struct {
         tick: f64,
@@ -502,9 +509,9 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
         },
         .tall => hold(ui, s, .tall, 0, t.range, x, y),
 
-        .ruler => if (twice) frame(ui, s, 0, @max(Timeline.end(s), 16 * bar)) else hold(ui, s, .scroll, 0, t.range, x, y),
+        .ruler => if (twice) frame(ui, s, 0, @max(Timeline.end(s), s.time.meters.span(0, 16))) else hold(ui, s, .scroll, 0, t.range, x, y),
         .band => {
-            const at = snapped(ui, tick);
+            const at = snapped(ui, s, tick);
             hold(ui, s, .band, 0, .{ .from = at, .to = at, .first = 0, .last = 0 }, x, y);
         },
         .loop => hold(ui, s, .loop, 0, loop, x, y),
@@ -531,6 +538,23 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             if (!twice) return;
             ui.drag = .none;
             ui.typeTempo(s, n);
+        },
+        .meter, .clear_meter => {
+            const map = &s.time.meters;
+            const b = map.at(Timeline.place(s));
+            if (what == .clear_meter) {
+                if (!map.has(b.start)) {
+                    ui.status = "No meter change starts in this bar.";
+                    return;
+                }
+                map.remove(b.start);
+            } else map.set(b.start, b.meter +% 1) catch {
+                ui.status = "The meter map is full. Remove another change first.";
+                return;
+            };
+            Timeline.tell(s);
+            const m = Timeline.Meter.choices[map.at(b.start).meter];
+            ui.status = style.print(&t.words, "{d}/{d} at bar {d}. Y cycles meters. Shift Y removes a change.", .{ m.beats, m.unit, b.number + 1 });
         },
         .add_tempo => addPace(ui, s, if (s.engine.where() != null) here(ui, s) else t.range.from),
 
@@ -569,7 +593,7 @@ pub fn write(ui: *Ui, s: *Session) void {
 }
 /// The line where the song is.
 fn here(ui: *const Ui, s: *const Session) i64 {
-    return snapped(ui, @floatFromInt(Timeline.place(s)));
+    return snapped(ui, s, @floatFromInt(Timeline.place(s)));
 }
 fn addMark(ui: *Ui, s: *Session, tick: i64) void {
     attend(ui);
@@ -632,14 +656,14 @@ fn layOut(ui: *Ui, s: *Session) void {
         return;
     }
     heed(s, .{ .from = 0, .to = 0, .first = 0, .last = s.strips.items.len - 1 });
-    frame(ui, s, 0, @max(Timeline.end(s), 16 * bar));
+    frame(ui, s, 0, @max(Timeline.end(s), s.time.meters.span(0, 16)));
 }
 /// To the next mark or the one before. Without any, to the end of the song or to its
 /// beginning.
 pub fn walk(ui: *Ui, s: *Session, by: i32) void {
     const now = Timeline.place(s);
     // While the song plays, the one that has just gone by is not the one before.
-    const from = if (by < 0 and s.engine.where() != null) now - bar / 2 else now;
+    const from = if (by < 0 and s.engine.where() != null) now - @divFloor(s.time.meters.at(now).end - s.time.meters.at(now).start, 2) else now;
     const k = Timeline.nextMark(s, from, by);
     const at = if (k) |i| s.time.marks.items[i].at else if (by < 0) 0 else Timeline.end(s);
     ui.timeline.flagged = k;
@@ -686,27 +710,27 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             g.y = y;
         },
         .band => {
-            const at = snapped(ui, @max(0, tick));
+            const at = snapped(ui, s, @max(0, tick));
             if (at == g.base.from) return;
             Timeline.repeat(s, g.base.from, at);
             if (!s.time.loop.on) Timeline.toggleLoop(s);
         },
         .loop => {
-            const from = snapped(ui, @as(f64, @floatFromInt(g.base.from)) + by);
+            const from = snapped(ui, s, @as(f64, @floatFromInt(g.base.from)) + by);
             Timeline.repeat(s, from, from + g.base.long());
         },
-        .loop_first => Timeline.repeat(s, @min(snapped(ui, @as(f64, @floatFromInt(g.base.from)) + by), g.base.to - Timeline.shortest), g.base.to),
-        .loop_last => Timeline.repeat(s, g.base.from, @max(snapped(ui, @as(f64, @floatFromInt(g.base.to)) + by), g.base.from + Timeline.shortest)),
+        .loop_first => Timeline.repeat(s, @min(snapped(ui, s, @as(f64, @floatFromInt(g.base.from)) + by), g.base.to - Timeline.shortest), g.base.to),
+        .loop_last => Timeline.repeat(s, g.base.from, @max(snapped(ui, s, @as(f64, @floatFromInt(g.base.to)) + by), g.base.from + Timeline.shortest)),
         .mark => if (g.id < s.time.marks.items.len) {
             // Those that it goes past stay.
-            const at = snapped(ui, @as(f64, @floatFromInt(g.base.from)) + by);
+            const at = snapped(ui, s, @as(f64, @floatFromInt(g.base.from)) + by);
             for (s.time.marks.items, 0..) |*m, i| if (m.at == at and i != g.id) return;
             g.id = @intCast(Timeline.moveMark(s, g.id, at));
             t.flagged = g.id;
         },
         .pace => {
             if (g.way == .any) g.way = if (@abs(x - g.x) > @abs(y - g.y)) .along else .up;
-            if (g.way == .along) return Timeline.moveTempo(s, g.id, snapped(ui, @as(f64, @floatFromInt(g.base.from)) + by));
+            if (g.way == .along) return Timeline.moveTempo(s, g.id, snapped(ui, s, @as(f64, @floatFromInt(g.base.from)) + by));
             // Two points for each beat per minute, and with Shift for a tenth of it.
             const up = @as(f64, @floatFromInt(g.y - y)) / 2;
             const was = @as(f64, @floatFromInt(g.was)) / 100;
@@ -768,7 +792,7 @@ pub fn drop(ui: *Ui, s: *Session, g: *const Grip) void {
             Timeline.trim(s, g.id, b.at, b.end()) catch |e| return ui.say(e);
             put(ui, s, r.strip, b.at);
         },
-        .scroll => if (!g.moved) go(ui, s, snapped(ui, @max(0, g.tick))),
+        .scroll => if (!g.moved) go(ui, s, snapped(ui, s, @max(0, g.tick))),
         .loop => if (!g.moved) Timeline.toggleLoop(s),
         .mark => if (!g.moved and g.id < s.time.marks.items.len) go(ui, s, s.time.marks.items[g.id].at),
         .band, .loop_first, .loop_last, .pace, .tall => {},
@@ -823,11 +847,11 @@ fn fill(ui: *Ui, s: *Session, i: usize, tick: f64) void {
     const marked = r.long() > 0 and r.has(i) and tick >= @as(f64, @floatFromInt(r.from)) and tick <= @as(f64, @floatFromInt(r.to));
     // A whole bar, unless somebody works on something smaller.
     const by = @min(bar, @max(stepOf(ui), beat));
-    const at = if (marked) r.from else @divFloor(@as(i64, @intFromFloat(tick)), by) * by;
+    const at = if (marked) r.from else s.time.meters.grid(@intFromFloat(tick), by)[0];
     switch (s.strips.items[i].sort()) {
         .midi => {
             // Up to the next clip.
-            var long = if (marked) r.long() else bar;
+            var long = if (marked) r.long() else @as(i64, Timeline.Meter.choices[s.time.meters.at(at).meter].bar());
             for (s.strips.items[i].line.items) |*b| if (b.at > at) {
                 if (!marked) long = @min(long, b.at - at);
                 break;
@@ -892,7 +916,7 @@ pub fn addScene(ui: *Ui, s: *Session, scene: usize) !void {
         reveal(ui, s, 0, there.from, there.to);
     }
     heed(s, there);
-    ui.status = style.print(&t.words, "Scene {d} is on the timeline from bar {d} to bar {d}.", .{ scene + 1, @divFloor(there.from, bar) + 1, @divFloor(there.to, bar) });
+    ui.status = style.print(&t.words, "Scene {d} is on the timeline from bar {d} to bar {d}.", .{ scene + 1, s.time.meters.at(there.from).number + 1, s.time.meters.at(there.to - 1).number + 1 });
 }
 /// What the menu and the keys with a command key ask for. False if this is about
 /// something else.
@@ -1022,6 +1046,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
         'l', 'L' => loopIt(ui, s),
         'f', 'F' => press(ui, s, .follow, 0, 0, false),
         'k', 'K' => press(ui, s, .add_mark, 0, 0, false),
+        'y', 'Y' => press(ui, s, if (mods.shift) .clear_meter else .meter, 0, 0, false),
         'p', 'P' => press(ui, s, .add_tempo, 0, 0, false),
         ',' => walk(ui, s, -1),
         '.' => walk(ui, s, 1),
@@ -1037,7 +1062,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
             t.from, t.per = b;
             scroll(ui, s, 0, 0);
         },
-        'w', 'W' => frame(ui, s, 0, @max(Timeline.end(s), 16 * bar)),
+        'w', 'W' => frame(ui, s, 0, @max(Timeline.end(s), s.time.meters.span(0, 16))),
         '+', '=', '-' => {
             const f = shape(ui).field;
             zoom(ui, s, std.math.clamp(@divFloor(scale(ui).x(@floatFromInt(t.range.from)), 2), f.x, f.x + f.w), if (ch == '-') 0.7 else 1.0 / 0.7);
@@ -1056,7 +1081,9 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
 fn arrow(ui: *Ui, s: *Session, right: i64, below: i64, mods: Ui.Mods) void {
     const t = &ui.timeline;
     if (mods.option) return if (below == 0) next(ui, s, right) else track(ui, s, below);
-    const by = right * @as(i64, if (mods.shift) @max(bar, stepOf(ui)) else @max(1, stepOf(ui)));
+    const step = if (mods.shift) @max(bar, stepOf(ui)) else @max(1, stepOf(ui));
+    const limits = s.time.meters.grid(t.range.from - @as(i64, @intFromBool(right < 0)), step);
+    const by = right * (limits[1] - limits[0]);
     if (subject(ui, s)) |r| {
         const last = tracks(s) - 1;
         const all = Range{ .from = r.from, .to = r.to, .first = r.first, .last = @min(r.last, last) };
@@ -1187,7 +1214,7 @@ pub fn titleOf(s: *const Session, name: []const u8, buf: []u8) []const u8 {
     const r = Timeline.find(s, s.time.open orelse return name) orelse return name;
     var at: [24]u8 = undefined;
     var more: [32]u8 = undefined;
-    return style.print(buf, "{s} · bar {s} · {s}", .{ name, blocks.position(Timeline.at(s, r).at, &at), grid.clipName(s.opened() orelse return name, &more) });
+    return style.print(buf, "{s} · bar {s} · {s}", .{ name, blocks.position(s, Timeline.at(s, r).at, &at), grid.clipName(s.opened() orelse return name, &more) });
 }
 /// What is being recorded along the timeline.
 pub fn records(s: *const Session, buf: *[160]u8) []const u8 {

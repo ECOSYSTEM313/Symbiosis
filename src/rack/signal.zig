@@ -134,6 +134,8 @@ pub const Context = struct {
     playing: bool,
     /// The song started or moved, so nothing carries over from the last block.
     jump: bool,
+    /// Monotonic musical time, also while the transport rests.
+    performance: f64 = 0,
     /// Song position of the first frame, in ticks of 1/960 beat.
     position: f64,
     /// Ticks per frame.
@@ -159,6 +161,7 @@ pub const Context = struct {
     round: ?i64 = null,
     /// The tempo at every place of the timeline, unless another device decides about
     /// that, and where the song was before this block.
+    meters: *const @import("meter.zig") = &.{},
     course: ?Tempo.Course = null,
     past: ?*const Tempo.Past = null,
     /// The chords of the song, if it has some.

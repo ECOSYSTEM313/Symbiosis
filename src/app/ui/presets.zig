@@ -11,7 +11,7 @@ const Bay = @import("bay.zig");
 const Area = style.Area;
 const Presets = @This();
 
-const head = 94;
+const head = 122;
 const low = 20;
 
 list: List = .{},
@@ -22,13 +22,13 @@ name: Label = .{},
 /// Somebody has asked for this name once, and there is one already.
 sure: bool = false,
 
-pub const Press = union(enum) { open: u32, name, keep, load: usize };
-pub const hint = "A click loads a preset, and so do the arrows up and down. KEEP writes down how the device is now, with its knobs and jacks. Esc closes this.";
+pub const Press = union(enum) { open: u32, device, chain, name, keep, add, load: usize };
+pub const hint = "A click loads a preset, and so do the arrows up and down. KEEP writes down how the device is now, with its knobs and jacks. CHAIN keeps all devices on the track. ADD loads the selected chain on a new track. Esc closes this.";
 
-/// Tracks and channels have none.
+/// A track header can open the chain library even if it has no devices.
 pub fn suits(m: *const Module) bool {
     return switch (m.kind) {
-        .track, .tape, .channel, .out => false,
+        .channel, .out => false,
         .plugin => m.state.plugin.core != null,
         else => m.parent == 0,
     };
@@ -42,19 +42,42 @@ pub fn press(ui: *Ui, s: *Session, what: Press) void {
             Bay.close(ui);
             ui.bay = .{ .of = id, .page = .presets };
             ui.focus = .{ .device = id };
+            x.list.chain = s.fixed(id);
             x.chosen = null;
             x.name = .{};
             x.sure = false;
             ui.say(x.list.read(s.engine.alloc, ui.io, m));
         },
+        .device, .chain => {
+            if (x.list.chain == (what == .chain)) return;
+            const m = s.patch.find(ui.bay.of orelse return) orelse return;
+            if (s.fixed(m.id)) return;
+            x.list.chain = !x.list.chain;
+            x.name = .{};
+            x.sure = false;
+            x.chosen = null;
+            ui.typing = .none;
+            ui.bay.top = 0;
+            ui.bay.words = .{};
+            ui.say(x.list.read(s.engine.alloc, ui.io, m));
+        },
+        .add => if (x.list.chain) load(ui, s, x.chosen orelse return),
         .name => {
             ui.typing = .preset;
             ui.text = x.name;
             x.sure = false;
         },
         .keep => keep(ui, s),
-        .load => |k| load(ui, s, k),
+        .load => |k| choose(ui, s, k),
     }
+}
+fn choose(ui: *Ui, s: *Session, k: usize) void {
+    const x = &ui.presets;
+    if (!x.list.chain) return load(ui, s, k);
+    if (k >= x.list.all.len) return;
+    x.chosen = k;
+    x.name = .from(x.list.all[k].name);
+    x.sure = false;
 }
 fn load(ui: *Ui, s: *Session, k: usize) void {
     const x = &ui.presets;
@@ -68,11 +91,20 @@ fn load(ui: *Ui, s: *Session, k: usize) void {
             error.OtherPlugin, error.OtherDevice => "This preset is for another device.",
             error.Gone => "This file is not there any more.",
             error.NewerVersion => "This preset comes from a newer version of Symbiosis.",
+            error.TooManyTracks => "There is no room for another track.",
             error.TooManyModules => "The rack is full.",
             else => "This preset did not load.",
         };
         return;
     };
+    if (x.list.chain) {
+        Bay.close(ui);
+        ui.master = false;
+        ui.device_x = 0;
+        ui.focus = .{ .device = now };
+        ui.status = "Chain added on a new track.";
+        return;
+    }
     ui.bay.of = now;
     if (ui.focus == .device) ui.focus = .{ .device = now };
     x.chosen = k;
@@ -91,6 +123,7 @@ fn keep(ui: *Ui, s: *Session) void {
     }
     const kept = x.list.save(s.engine.alloc, io, s, m, name, x.sure) catch |e| {
         ui.status = switch (e) {
+            error.NoPreset => "Add a device before keeping this chain.",
             error.NoPlace => "There is no folder for presets here.",
             else => "This preset could not be written.",
         };
@@ -126,7 +159,7 @@ pub fn step(ui: *Ui, s: *Session, by: i32) void {
         last = i;
     };
     if (x.chosen == null and by < 0) at = last;
-    load(ui, s, at orelse return);
+    choose(ui, s, at orelse return);
     // It comes into sight.
     if (ui.bay.of == null) return;
     const y = placeOf(ui, x.chosen orelse return);
@@ -171,6 +204,14 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.hit(a.x + 8, a.y + 64, w - 64, 22, .{ .preset = .name });
     ui.small(a.x + w - 52, a.y + 64, 44, 22, "KEEP", if (x.sure) style.red else style.teal, false, .{ .preset = .keep });
 
+    const chain = x.list.chain;
+    if (s.fixed(m.id)) {
+        g.text(.small, a.x + 12, a.y + 98, style.teal, "TRACK CHAINS");
+    } else {
+        ui.small(a.x + 8, a.y + 92, 62, 22, "DEVICE", style.teal, !chain, .{ .preset = .device });
+        ui.small(a.x + 74, a.y + 92, 56, 22, "CHAIN", style.teal, chain, .{ .preset = .chain });
+    }
+    if (chain and x.chosen != null and wants(ui, x.chosen.?)) ui.small(a.x + w - 52, a.y + 92, 44, 22, "ADD", style.teal, false, .{ .preset = .add });
     const area = Area{ .x = a.x, .y = a.y + head, .w = w, .h = a.h - head };
     b.top = std.math.clamp(b.top, 0, @max(0, b.tall - area.h));
     ui.within(area);
@@ -180,7 +221,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     for (x.list.all, 0..) |*p, i| if (wants(ui, i)) {
         if (sort != p.sort) {
             if (y + low + 4 > area.y and y < area.y + area.h) g.text(.small, area.x + 10, y + 8, style.dim, switch (p.sort) {
-                .own => "YOUR OWN",
+                .own => if (chain) "CHAINS / ADD AS NEW TRACK" else "YOUR OWN",
                 .brought => "COME WITH IT",
                 .file => "FILES ON THIS MAC",
             });

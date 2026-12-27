@@ -712,6 +712,13 @@ pub fn addStrip(s: *Session, sort: Sort) !void {
 /// An empty track or group behind the others, but before the returns. Tells which
 /// one.
 pub fn addTrack(s: *Session, sort: Kind) !usize {
+    const added = try s.prepareTrack(sort);
+    errdefer s.dropAll(added.strip.module.id);
+    return s.finishTrack(added);
+}
+/// A chain can populate a new track before publishing one complete graph.
+pub const Prepared = struct { index: usize, strip: Strip };
+pub fn prepareTrack(s: *Session, sort: Kind) !Prepared {
     if (s.strips.items.len == max_strips) return error.TooManyTracks;
     try s.strips.ensureUnusedCapacity(s.engine.alloc, 1);
     var used: Chain.Bits = 0;
@@ -745,9 +752,12 @@ pub fn addTrack(s: *Session, sort: Kind) !usize {
     } else if (x.sort() == .back) try s.patch.connect(channel, 1 + x.send, s.head(k), 0);
     const x = Strip{ .module = module, .channel = channel, .group = sort == .group, .number = @intCast(@ctz(~used)), .send = if (sort == .back) @intCast(send) else 0 };
     if (sort == .midi) module.state.track.number.store(x.number, .monotonic);
+    return .{ .index = if (sort == .back) s.strips.items.len else tracks, .strip = x };
+}
+pub fn finishTrack(s: *Session, added: Prepared) !usize {
     try s.engine.publish(&s.patch);
-    const i = if (sort == .back) s.strips.items.len else tracks;
-    s.strips.insertAssumeCapacity(i, x);
+    const i = added.index;
+    s.strips.insertAssumeCapacity(i, added.strip);
     s.pick(i);
     s.balance();
     return i;
@@ -1021,7 +1031,29 @@ pub fn newClip(s: *Session, spot: Spot) !void {
     if (s.at(spot) == null) try s.blankClip(spot);
     s.show(spot);
 }
-/// The same without going there. The place has to be empty.
+/// Retrospective capture always chooses an empty MIDI slot.
+pub fn captureMotion(s: *Session, id: u32) !void {
+    const m = s.patch.find(id) orelse return error.NoMotion;
+    if (m.state != .motion) return error.NoMotion;
+    var i = s.homeOf(m) orelse s.open.strip;
+    if (s.strips.items[i].sort() != .midi) i = s.open.strip;
+    if (s.strips.items[i].sort() != .midi) {
+        i = for (s.strips.items, 0..) |strip_, j| {
+            if (strip_.sort() == .midi) break j;
+        } else return error.NeedsMidi;
+    }
+    for (0..scenes) |offset| {
+        const spot = Spot{ .strip = i, .scene = (s.open.scene + offset) % scenes };
+        if (s.at(spot) != null) continue;
+        const slot_ = try s.blankSlot(i);
+        errdefer s.discard(slot_);
+        try m.state.motion.capture.write(&slot_.body.notes.clip);
+        s.lay(spot, slot_);
+        return;
+    }
+    return error.TooManyClips;
+}
+/// The same as newClip without going there. The place has to be empty.
 pub fn blankClip(s: *Session, spot: Spot) !void {
     s.strips.items[spot.strip].clips[spot.scene] = try s.blankSlot(spot.strip);
 }
@@ -1040,7 +1072,9 @@ pub fn blankSlot(s: *Session, i: usize) !*Slot {
     const style: Style = if (s.slot()) |x| x.style else .techno;
     c.* = .{ .body = .{ .notes = .{ .clip = .styled(style, seed), .style = style, .seed = seed } } };
     const n = &c.body.notes.clip;
-    n.steps = 16;
+    const measure = s.time.meters.at(Timeline.place(s));
+    n.meter = measure.meter;
+    n.steps = @intCast(Timeline.Meter.choices[measure.meter].bar() / Track.ticks_per_step);
     n.sequencer = false;
     n.id = s.last_clip;
     n.silent = s.unheard(i);

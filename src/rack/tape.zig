@@ -18,7 +18,6 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Atomic = std.atomic.Value;
 const Tape = @This();
-const bar = Track.bar;
 const epsilon = 0.000001;
 /// The second jack: the place in the clip, from 0 to 1.
 pub const phase = 1;
@@ -620,7 +619,11 @@ fn close(t: *Tape, ctx: *const sig.Context, frame: usize) void {
     if (c.into != null) return t.shut(if (ctx.jump) 0 else ticks - fl(t.pass) * fl(c.length()));
     var steps = @ceil(ticks / Track.ticks_per_step - 0.01);
     // More than a bar becomes whole ones.
-    if (steps > 16) steps = @ceil(steps / 16) * 16;
+    const start = t.origin - ctx.shift;
+    if (steps * Track.ticks_per_step > fl(ctx.meters.at(start).end - start)) {
+        const end = ctx.meters.ceil(start + @as(i64, @intFromFloat(steps * Track.ticks_per_step)));
+        steps = @ceil(fl(end - start) / Track.ticks_per_step);
+    }
     c.steps = @intFromFloat(std.math.clamp(steps, 1, Clip.max_steps));
     k.steps = c.steps;
     k.ticks = ticks;
@@ -673,7 +676,7 @@ fn pursue(t: *Tape, ctx: *const sig.Context) bool {
         const here = ctx.place();
         // It begins with the bar, or with the loop if that is not long ago, however late
         // somebody comes. Until then it is silent.
-        const line = @floor((here + epsilon) / bar) * bar;
+        const line = fl(ctx.meters.at(@intFromFloat(@floor(here + epsilon))).start);
         const start = if (ctx.round) |x| (if ((here - fl(x)) / ctx.increment <= silence * ctx.rate) fl(x) else line) else line;
         const before: i64 = @intFromFloat(@round((here - start) / ctx.increment));
         // What it records in the grid is over with that.
@@ -783,7 +786,7 @@ fn assume(t: *Tape, ctx: *const sig.Context, frame: usize, tick: f64) void {
         t.begin(ctx, p.origin + ctx.shift, frame);
     } else {
         t.show(&nothing, 0);
-        t.begin(ctx, ctx.shift + @as(i64, @intFromFloat(@floor((tick - fl(ctx.shift) + epsilon) / bar) * bar)), frame);
+        t.begin(ctx, ctx.shift + ctx.meters.at(@intFromFloat(@floor(tick - fl(ctx.shift) + epsilon))).start, frame);
     }
     t.came = tick;
 }
@@ -939,7 +942,7 @@ fn begin(t: *Tape, ctx: *const sig.Context, origin: i64, frame: usize) void {
 /// Begins to record, with this bar if it begins here, or else with the next.
 fn open(t: *Tape, ctx: *const sig.Context, this: i64, frame: usize) void {
     const at = ctx.position + fl(frame) * ctx.increment;
-    t.origin = if (at - fl(this) < ctx.increment) this else this + bar;
+    t.origin = if (at - fl(this) < ctx.increment) this else ctx.meters.at(this - ctx.shift).end + ctx.shift;
     t.came = fl(t.origin);
     t.began.store(t.origin, .release);
     t.pass = 0;

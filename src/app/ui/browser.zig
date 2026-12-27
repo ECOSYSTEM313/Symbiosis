@@ -39,6 +39,11 @@ pub const Shelf = enum {
     vintage,
     control,
     tools,
+    generators,
+    nature,
+    chaos,
+    life,
+    processors,
     pub fn name(x: Shelf) []const u8 {
         return switch (x) {
             .instruments => "Instruments",
@@ -61,6 +66,11 @@ pub const Shelf = enum {
             .vintage => "Vintage circuits",
             .control => "Envelopes and LFOs",
             .tools => "Utilities",
+            .generators => "Motion generators",
+            .nature => "Nature",
+            .chaos => "Chaos",
+            .life => "Life",
+            .processors => "Motion processors",
         };
     }
     /// The folder that this one is in.
@@ -68,7 +78,7 @@ pub const Shelf = enum {
         return switch (x) {
             .instruments, .drums, .midi, .effects, .modules, .proteins, .plugins, .sounds => null,
             .dynamics, .tone, .drive, .motion, .space, .pitch, .strips => .effects,
-            .sources, .filters, .vintage, .control, .tools => .modules,
+            .sources, .filters, .vintage, .control, .tools, .generators, .nature, .chaos, .life, .processors => .modules,
         };
     }
 };
@@ -91,6 +101,12 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .filter, .z1_filter, .dragonfly, .damselfly => .filters,
         .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ir3109, .diode_ladder, .korg35, .rc_envelope, .cem3310, .moog911, .swoop, .ba662, .cem3360, .poly_mod, .vector_mixer, .vector_path, .noise, .ring_mod => .vintage,
         .adsr, .lfo, .foothills, .dandelion, .orb_weaver, .cicada, .stepping_stones, .beaver, .whirlpool, .beehive, .centipede, .switchback, .sapsucker, .bowerbird, .water_strider => .control,
+        .universal_lfo, .curve_lab, .wave_morph, .phase_bank, .random_walk, .function_generator, .rhythm_shaper, .harmonic_lfo => .generators,
+        .motion_field, .gravity, .orbit, .pendulum, .swarm, .springs, .wind, .ripple => .nature,
+        .attractor, .logistic, .fractal, .cellular, .reaction, .henon, .topology, .chaos_network => .chaos,
+        .evolution, .forest, .colony, .mycelium, .predator, .migration, .growth, .emergence => .life,
+        .gravity_seq, .markov_seq, .memory_seq, .euclid_seq, .orbit_seq, .phase_seq, .cell_seq, .phrase_seq => .midi,
+        .motion_mixer, .quantizer, .slew, .comparator, .math_lab, .audio_analysis, .state_grid, .mod_matrix => .processors,
         .voices, .amp, .mix, .delay, .input, .outward, .estuary, .braided_river, .crossroads, .blend => .tools,
     };
 }

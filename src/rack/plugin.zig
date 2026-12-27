@@ -456,6 +456,7 @@ fn alone(p: *const Plugin) bool {
 /// Main thread, before the module is in any plan. Fails if the plug-in is
 /// missing or does not start, and leaves the module as it was.
 pub fn load(p: *Plugin, m: *Module, e: *const Entry) !void {
+    if (e.id != .unit and Format.of(e.path) != std.meta.activeTag(e.id)) return error.PluginMissing;
     p.desk.rate = m.rate;
     p.desk.offline = m.offline;
     const core: Core = if (!m.offline and Live.setup != null) .{ .live = try Live.open(p.alloc, Live.setup.?, e, &p.desk) } else switch (e.id) {
@@ -1046,6 +1047,9 @@ fn setFace(p: *Plugin, m: *Module, f: *const Face) void {
 }
 /// What the presets are called that it brings along. It belongs to the caller.
 pub fn programs(p: *const Plugin, alloc: std.mem.Allocator) ![]Label {
+    return p.programsWithIo(alloc, null);
+}
+pub fn programsWithIo(p: *const Plugin, alloc: std.mem.Allocator, io: ?std.Io) ![]Label {
     var out: std.ArrayList(Label) = .empty;
     errdefer out.deinit(alloc);
     switch (p.core orelse return &.{}) {
@@ -1054,7 +1058,7 @@ pub fn programs(p: *const Plugin, alloc: std.mem.Allocator) ![]Label {
         .vst3 => if (p.programAt()) |i| for (0..p.parameters[i].steps + 1) |k| {
             try out.append(alloc, p.sayOf(i, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(p.parameters[i].steps))));
         },
-        .clap => {},
+        .clap => |x| try x.programs(alloc, io, &out),
     }
     return out.toOwnedSlice(alloc);
 }
@@ -1081,7 +1085,7 @@ pub fn program(p: *Plugin, m: *Module, k: usize) !void {
             p.discardEdits();
             p.refresh(m);
         },
-        .unit => |x| {
+        inline .unit, .clap => |x| {
             try x.program(k);
             p.discardEdits();
             p.refresh(m);
@@ -1092,7 +1096,6 @@ pub fn program(p: *Plugin, m: *Module, k: usize) !void {
             p.discardEdits();
             p.ask(i, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(p.parameters[i].steps)));
         },
-        .clap => return error.Plugin,
     }
 }
 /// Main thread: becomes what is in a file that this or another program has written for

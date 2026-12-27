@@ -1,13 +1,16 @@
 # Symbiosis
 
 A DAW music workstation for macOS, Windows, Linux and Custom Hardware.
+The [performance roadmap](Docs/DAW_FEATURE_COMPLETENESS.md) puts the musician in control of timing, dynamics and arrangement. Optional, local stem separation is the only built-in use of AI in scope. The sequencers and modulation devices run musician-set rules and signal processing.
+
 See [the feature proposals](Docs/FEATURE_PROPOSALS.md) for reviewed ideas for
 the DAW's next production, arrangement, performance, and workflow features.
 
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
-- **MIDI tracks** with a built-in sequencer, a piano roll, twelve MIDI effects and instruments.
+- **MIDI tracks** with a built-in sequencer, a piano roll, twelve MIDI effects, eight [programmable sequencers](#motion) and instruments.
+- [**Recall and timing**](#recall-and-timing) to keep a part after playing it, or copy the feel of one performance to another
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - **Grids and mixers**: 31 control surfaces from Launchpad to Mackie Control that work when you plug them in, and a workshop to build your own
 - **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
@@ -19,7 +22,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **Audio interfaces** with up to 64 inputs and outputs: each track records from the channel you choose, or plays straight to a pair of outputs
 - [**Mixing**](#mixing) with four VCAs, three mix scenes, two headphone mixes and a control room
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
-- **Watershed**, which takes a sound apart into its voice. Stem Separation for Remixing. 
+- **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **73 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
@@ -27,6 +30,7 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
+- **[Motion](#motion)** with drawn envelopes, particle physics, chaotic and evolving patterns, MIDI generators and Capture to Clip
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
 - **Proteins**: devices that you build yourself in the lab, from blocks and cables or as text, while the song plays
 
@@ -92,6 +96,8 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **T** on an audio clip | Its takes. The arrows choose a take and a section, **U** puts the one into the other, **1** to **9** do that by number, and **0** makes the section silent. **S** splits, **J** joins, **L** listens, **X** mutes and **F** keeps. **Shift** and an arrow move the beginning of the section. **T** or **Esc** goes back to the grid |
 | **⌥⌘E** | One new sound of what is heard of the takes |
 | **⌥⌘A**, **⌃⌘A** | Takes the open audio clip [apart](#taking-a-sound-apart) into voice, drums, bass and rest, or only into voice and rest |
+| **⇧R** | Recall recent playing on the selected MIDI track |
+| **⇧Q** | Preview timing edits on the open piano roll |
 | **⌘X**, **⌘C**, **⌘V** | Clips, notes in the piano roll, and lanes in the automation |
 | **⌘D**, **⌘R**, **Delete** | Duplicate, rename or delete what you touched last: a clip, a track, a device or notes |
 | **⌘G**, **⇧⌘G**, **G** | The chosen tracks go into a [group](#groups). They leave it. The group folds and opens |
@@ -137,6 +143,18 @@ A track plays what lies on the timeline until you launch a clip for it in the gr
 
 With **PUNCH**, **WRITE** only writes what you play inside of the loop. Everything else stays as it is.
 
+### Changing meter
+
+Try [Meter Practice](Docs/Meter%20Practice.symbiosis). Open **TIMELINE** and press **Space**. The click loops through two bars each of 3/4, 7/8 and 12/8 at 96 BPM. Play the empty synth track with a MIDI keyboard. The labels suggest ways to count each section. Recording has a one-bar count-in.
+
+Click the ruler in the bar you want to change. Click the signature beside **+ TEMPO** or press **Y** to cycle through **4/4, 3/4, 2/4, 5/4, 6/8, 7/8, 9/8 and 12/8**. Click **-** beside the signature or press **⇧Y** to remove the change at that bar. Both controls can be mapped to MIDI buttons. During playback they act on the bar you hear.
+
+The ruler labels each change in teal. To put two bars of 3/4 before a 7/8 section, set bar 1 to 3/4, then go to bar 3 and choose 7/8. Later changes stay at their original ticks. If you change the first section again, the bar before the next signature can become shorter. Clips, recorded notes and automation stay in place. Undo restores the earlier map.
+
+The grid, bar snapping, loop handles, count-in, launch boundaries and export bar counts follow the map. The metronome accents each downbeat. In 6/8, 9/8 and 12/8 it clicks dotted quarters. In 7/8 it clicks eighths. The transport counts the written beats, and tempo remains in quarter notes per minute.
+
+A project can hold 128 changes. Songs without a map use 4/4. Whole-timeline MIDI files include the signature changes. Import into an empty timeline to adopt them. Importing into an existing arrangement keeps its map. Changes must land on sixteenth-note boundaries.
+
 ### Recording on the timeline
 
 Click **● REC** while the timeline is in front. If the song stands still, it begins. Click it again and the song goes on without recording, or stop the song, and both end. One undo takes all of it back.
@@ -150,6 +168,7 @@ Click **● REC** while the timeline is in front. If the song stands still, it b
 
 | Key | |
 | --- | --- |
+| **Y**, **⇧Y** | Cycle the meter at the current bar or remove the change |
 | **Return** | Plays from the open clip or from the marked part on |
 | Arrows | Move what is marked, or else the open clip, with **Shift** by bars. With **Option** they go to the next clip or track |
 | **⌘E** | Cuts where you have clicked, or at both edges of the marked part |
@@ -221,6 +240,20 @@ Choose the main output and input device in [**AUDIO**](#audio-interfaces). In **
 **IN** selects the microphone channel. Hold **HOLD TO TALK** to send it to both active cue pairs. **MONITOR**, **MONO**, **DIM −20** and **CUT** affect only the physical main output. The song saves the channel cue levels. Hardware pair choices, monitor settings and talkback stay out of the project and the exported master.
 
 See the [mixing implementation review](Docs/MIXING.md) for signal flow, test coverage and remaining work.
+
+## Recall and timing
+
+**RECALL** at the foot of the window or **⇧R** brings back what you played on a MIDI track, even with the transport stopped and recording off. It follows that track’s input routing. It skips the sequencer, clip playback, rack cables and editor preview notes. You can keep playing while the preview stays still.
+
+1. Press **B** to cycle through the last 1, 2, 4, 8 or 16 bars. Playback follows the timeline meter map. Stopped playing uses the signature at the start marker. The window ends with the last event, or when you open Recall if keys are still held. While stopped, the first attack starts the clip. During playback, the preview keeps the beat position where the window permits.
+2. Leave **As played** on for the original performance. **Q** cycles through straight and triplet grids. **[ ]** change the correction amount and **− +** change swing. Gray lines show the original notes, color shows the proposed timing and yellow marks the controls. **Space** lets you hear the edit in the song. Press it again to go back.
+3. Choose **1 New Clip** for a free slot, **2 Merge** to add to the selected clip, **3 Replace** to replace its notes and MIDI controls while keeping knob automation, or **4 Duplicate** to add the take to a copy. **Return** keeps the edit. **Esc** cancels it. Undo reverses a kept edit in one step.
+
+Map a pedal to **RECALL** to open the preview with one press and keep a new clip with the next. A pedal cannot confirm a replacement. Each MIDI track keeps up to 8,064 recent events available in memory. They are not saved with the song until you keep them in a clip. **Clear Buffer** forgets the recent events on that track and leaves clips alone.
+
+**TIMING** or **⇧Q** in the piano roll works on marked notes in the current lane, or the whole lane when none are marked. It changes attacks only. Lengths, dynamics, articulation and controller curves stay as played. Keep the edit in place or choose **Duplicate** to preserve both clips.
+
+To reuse your timing, press **C** in either preview, then **Esc**. Open **TIMING** on another part, press **G**, and blend with **[ ]**. The clipboard holds the average early or late offset around each sixteenth within a bar, measured from the original notes. Positions you left empty stay untouched. The clipboard lasts until you copy another feel or quit.
 
 ## MIDI clips
 
@@ -313,7 +346,7 @@ With **KEYS →** on the drum lane of a track with a drum rack, each column is a
 | **↑ ↓** | Moves the marked notes along the scale, with **Shift** by octaves and with **Option** by semitones |
 
 - Double-click a staff to write a note there, and drag a note to move it. All of the keys above are also buttons, with the levels from *pp* to *ff* beside them.
-- **KEY** leads to the [chords](#chords), where you choose the key of the song. As long as you choose none, Symbiosis finds one in the notes. The button beside it changes the time signature, from 4/4 to 12/8.
+- **KEY** leads to the [chords](#chords), where you choose the key of the song. As long as you choose none, Symbiosis finds one in the notes. The button beside it changes the written meter for this clip. Use the [timeline meter control](#changing-meter) to change the song.
 - **AUTO** chooses the clef, or two staves if the notes need them. **HIGH**, **LOW** and **TWO STAVES** decide it by hand. **FINE** is the shortest value that is written, and **SWING** lets every second eighth come late but writes it as an even one.
 - On the drum lane there is a drum staff.
 
@@ -810,6 +843,46 @@ These four are after modules of modular systems.
 - **Lodestone** magnetizes a tape that remembers what was there before. The slower it runs, the more of the highs get lost and the lower the bump in the bass is. More **BIAS** makes it cleaner and duller. **AGE** wears off the coating.
 - **Tidemark** measures as streaming services and broadcasters do, after ITU-R BS.1770 and EBU R 128. It begins again with every **Play**, or when you click it. **TARGET** is only a line to aim at. It changes nothing about the sound.
 
+## Motion
+
+Open [Field.symbiosis](Docs/Field.symbiosis), press Play and switch to the rack to follow the cables. Gravity Seq plays a wavetable voice. Motion Field moves the filter cutoff and scans the wavetable through two separate routes in Mod Matrix. The example uses only native modules.
+
+![Gravity Seq above Motion Field and Mod Matrix in the example rack](src/app/assets/motion.png)
+
+Type **motion** in the browser to see the collection. The eight sequencers are in **MIDI effects**. The other forty devices are under **Modules**.
+
+| Folder | Devices |
+| --- | --- |
+| Motion generators | Universal LFO, Curve Lab, Wave Morph, Phase Bank, Random Walk, Function Generator, Rhythm Shaper, Harmonic LFO |
+| Nature | Motion Field, Gravity, Orbit, Pendulum, Swarm, Springs, Wind, Ripple |
+| Chaos | Attractor, Logistic, Fractal, Cellular, Reaction, Hénon, Topology, Chaos Network |
+| Life | Evolution, Forest, Colony, Mycelium, Predator, Migration, Growth, Emergence |
+| MIDI effects | Gravity Seq, Markov Seq, Memory Seq, Euclid Seq, Orbit Seq, Phase Seq, Cell Seq, Phrase Seq |
+| Motion processors | Motion Vector Mixer, Quantizer, Slew, Comparator, Math Lab, Audio Analysis, State Grid, Mod Matrix |
+
+### Make a moving sound
+
+1. In the rack, connect **X** of **Motion Field** to the cutoff CV input of a filter. Connect **Y** to a second destination. The yellow point follows the particle chosen by **FOLLOW**. The small gray dots show the rest of the field.
+2. Choose **Vortex**, **Crosswind**, **Figure 8** or **Drawn**. For **Drawn**, drag across **FLOW** to set the vertical force at 16 positions from left to right. **Focus X** and **Focus Y** move the center. A note or a rising signal at **Impulse** relaunches a particle.
+3. Try **Distance** or **Speed** in place of X. Connect **Collision** to the **Trigger** of a sequencer. For up to eight independent simulations feed a polyphonic signal into a CV input. The display follows the first voice.
+4. For a knob on another track or in a plug-in, connect a signal to **CV 1** of [Macros](#macros), then use **+ LINK**. A Protein can use the same signal. To send CV to hardware, use the CV jacks on **Audio out** with a suitable DC-coupled interface.
+
+**Curve Lab** interpolates between 16 points. Drag across the bars to draw and double-click a point to restore it. Turn **LOOP** off for a single pass. A rising **Reset** or a note restarts the curve. **SYNC** follows the tempo. With sync off, **RATE HZ** sets the clock. Physics runs at 240 updates per second with interpolation between updates. Very fast rates are limited for stability.
+
+**Mod Matrix** has four inputs and four independent outputs. Select **A**, **B**, **C** or **D** to edit a route. **FROM** can pick the same source for several routes. Negative depth reverses movement. The route has its own range, offset, curve, dead zone, hysteresis, steps and smoothing time. **Multiply** uses **Control** as a multiplier. **Hold** samples on a rising edge there. **State Grid** blends four pairs of values with X and Y. Patch its two outputs to macros to move several knobs together.
+
+### Keep a passage
+
+Add **Gravity Seq** before an instrument on a MIDI track and press Play. Impacts play notes. Their horizontal positions choose pitches and the force of the impact sets velocity. Try **GRID** to wait for a clock edge. All eight sequencers pass incoming notes and controllers through. **Trigger** replaces the internal clock for note decisions. **Pitch** transposes before scale quantization, and **Chance** changes the probability.
+
+You can export a running sequencer even with no clips in the song. For **What plays**, set the length in bars or let the automatic length take four bars.
+
+Click **CAPTURE TO CLIP** during playback or after stopping. Symbiosis opens an empty slot on the device's MIDI track, checking the current scene first. For devices elsewhere it uses the selected MIDI track or the first MIDI track. Existing clips stay in place.
+
+- Sequencers capture their generated notes. Bypass the sequencer when playing the clip back on the same track to avoid a second performance.
+- Other devices capture up to three outputs from the first voice as editable CC 1, 2 and 3 curves on the melody lane. A value of −1 maps to the bottom, 0 to the middle and +1 to the top. Samples are 60 ticks apart, so very fast signals and short pulses can be missed.
+- The buffer holds up to 16 beats or 2,048 events. Starting playback again or jumping starts a new take. The project saves the clip, device settings, drawings, cables and seeds. It does not save the live buffer or freeze a simulation mid-flight.
+
 ## Macros
 
 ![Macros at the lower right, and at the left the list of what each of them turns](src/app/assets/macros.png)
@@ -828,10 +901,18 @@ There is room for 512 links in a song.
 The arrow in the head of every device opens its presets, in the place of the browser. A click loads one, and so do the arrow keys up and down.
 
 - **Your own:** give it a name and press **KEEP**. If there is one of that name, **KEEP** once more replaces it. They are files in `Music/Symbiosis/Presets`, in a folder for each device, and you can hand them on. Drum racks keep their pads, and samplers their samples.
-- **Come with it:** the presets that an Audio Unit or a VST3 plug-in brings along.
+- **Come with it** lists programs from Audio Units and VST3 plug-ins, plus banks and files reported by compatible CLAP plug-ins. CLAP plug-ins need to support [preset discovery](https://github.com/free-audio/clap/blob/main/include/clap/factory/preset-discovery.h) and [preset loading](https://github.com/free-audio/clap/blob/main/include/clap/ext/preset-load.h).
 - **Files on this Mac:** `.aupreset` and `.vstpreset` files from the folders `Library/Audio/Presets`, where plug-ins put theirs. Symbiosis only reads them.
 
 The cables, clips and macros of the device stay as they are, and loading a preset can be undone.
+
+### Device chains
+
+Open the preset arrow on a device, choose **CHAIN**, enter a name and press **KEEP**. Symbiosis saves a `.symbiosis-chain` file in `~/Music/Symbiosis/Presets/Chains`. Use **DEVICE** to return to single-device presets.
+
+To reuse a chain, select its name and press **ADD**. A new MIDI or audio track opens with the chain in place. The arrows move through the list without adding tracks. The arrow on a MIDI or audio track header opens the chain library directly, even on an empty track. Undo removes the added track.
+
+A chain includes the devices owned by that track, their settings, internal cables and macro links, drum pads, samples, zones, and plug-in states and snapshots. Clips, mixer settings, MIDI controller assignments and connections to other tracks stay in the original project. Chains from returns, groups and the master open as audio tracks.
 
 ## Plug-ins
 
@@ -872,7 +953,7 @@ SYMBIOSIS_ISOLATE_LIVE=1 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis
 
 **WINDOW** opens the plug-in's native editor in that process. The rack, cables, macros and snapshots still work in Symbiosis. A control may show its numeric value briefly while the worker gets the plug-in's own wording.
 
-The mixer compensates for 1,024 extra samples per instance, about 21 ms at 48 kHz. This delay adds up through a chain and is audible when monitoring an input or playing an instrument. Late audio leaves a gap. Other tracks keep playing. For the lowest monitoring latency, launch normally.
+The mixer compensates for two audio buffers per isolated instance, with a minimum of 256 samples. At 48 kHz, a 128-frame buffer adds about 5.3 ms per instance, a 256-frame buffer adds 10.7 ms and a 512-frame buffer adds 21.3 ms. The delay follows changes to the output device’s buffer size. This delay adds up through a chain and is audible when monitoring an input or playing an instrument. Late audio leaves a gap. Other tracks keep playing. For the lowest monitoring latency, launch normally.
 
 If the worker exits or its queue fills, Symbiosis silences that instance and tries to reopen it. It restores the last successfully loaded or saved state, reapplies exposed settings by parameter ID and sends held keys again. Recent edits to private plug-in data may be lost. Reopen **WINDOW** after a restart. After two automatic attempts for the instance, use **RETRY** in its header to try again. Bypass the module to keep working without it.
 
@@ -1256,7 +1337,7 @@ Each surface of your own is a small text file in `Music/Symbiosis/Surfaces` that
 | **MASTER ON** | The pair of outputs with the master |
 | **CLICK AND BROWSER ON** | Another pair for the metronome and what you listen to in the browser, for headphones that only you wear |
 
-Below that is how long a sound takes to the jacks, and from the input to the output while a track listens. **DROPOUTS** counts how often the device went without sound. Click it to begin at zero.
+Below that is how long a sound takes to the jacks, and from the input to the output while a track listens. **DROPOUTS** counts how often the device went without sound. **MAX** is the slowest callback in microseconds. **LATE** counts callbacks that exceeded their buffer time. **MIDI LOST** counts rejected messages in the engine’s input, typing, output and clock queues. **INVALID** and **TINY** count nonfinite and subnormal samples replaced by silence at the output. Click **RESET** or either counter row to clear all these readings.
 
 **OUT** has a row for each track and a column for each pair of outputs. Click where they meet, and the track goes there instead of the master, with its effects, its level and its pan. Click again, or on **MASTER**, and it is back. Groups and returns can do the same. A track in a group goes back to its **GROUP**. The mixer shows the pair beside **READ**, and a click on it leads here.
 
@@ -1337,6 +1418,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 | Folder | Contents |
 | --- | --- |
+| [src/motion](src/motion) | Modulation, physics, chaos, evolving patterns, MIDI scheduling and clip capture |
 | [src/rack](src/rack) | Signals, modules, the tracks, the patch and its compiled plan, plug-ins, and the engine shared with the audio thread |
 | [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710, and the parts of Spectre-Filter and Z1 |
 | [src/analog](src/analog) | The circuits: the SH-101, those of Moog, and the chips of Roland, Korg, Sequential and Oberheim |
@@ -1388,12 +1470,12 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
 - Mockingbird moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
 - The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.
-- The time signature is one of the score only. The bars of the grid, the timeline and the chords stay 4/4. The score is one long line: it has no pages, no printing and no tablature, and triplets of quarters are written with ties. A compressed score (.mxl) has to be unpacked first.
+- New MIDI clips inherit their starting meter. The score still uses one meter per clip, and MusicXML export uses one meter per file. Chord and step-pattern editors retain their own grids. The score is one long line: it has no pages, no printing and no tablature, and triplets of quarters are written with ties. A compressed score (.mxl) has to be unpacked first.
 - The chords go round for the whole song, so a verse and a chorus cannot have rounds of their own. What is proposed follows common rules of harmony and does not know the style of your song.
 - The lyrics know how English is spoken, in its American way. In other languages the syllables, stresses and rhymes are guesses, and letters outside of the Latin alphabet cannot be shown. Nothing sings the words, and they cannot be matched to a recorded voice by themselves. From MusicXML only the first verse is read. The stage is in the main window and not on a second screen.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.
 - While a clip moves a setting of a plug-in, what you turn in the plug-in's own window is not written and only lasts until the clip moves on.
-- The preset lists of CLAP plug-ins are not read yet. For those there are your own presets and whatever the plug-in has in its window. A whole chain of devices cannot be kept as one preset.
+- CLAP banks are listed when the provider identifies the current plug-in. Private banks may only appear in the plug-in’s own window. Symbiosis presets work in either case.
 - A way between snapshots moves up to 32 settings of a plug-in in each block of 64 frames, and looks at the first 512 of them.
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one.
 - By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.

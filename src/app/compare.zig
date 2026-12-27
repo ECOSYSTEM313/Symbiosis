@@ -80,6 +80,11 @@ pub const Task = struct {
         t.report = try Project.copied(t.arena.allocator(), report);
     }
 };
+fn meterMap(f: *const File) Session.Timeline.Meter {
+    var m = Session.Timeline.Meter{};
+    if (f.timeline) |timeline| for (timeline.meters) |p| m.set(p.at, p.meter) catch break;
+    return m;
+}
 /// What there is in the first version of all.
 fn first(a: std.mem.Allocator, f: *const File) !Report {
     var clips: usize = 0;
@@ -88,7 +93,7 @@ fn first(a: std.mem.Allocator, f: *const File) !Report {
         clips += t.clips.len;
         for (blocksOf(t)) |*b| end = @max(end, b.at +| b.long);
     }
-    const bars = @divFloor(end +| (Track.bar - 1), Track.bar);
+    const bars = if (end == 0) 0 else meterMap(f).at(@min(end - 1, Session.Timeline.longest)).number + 1;
     const time = if (bars == 0) "" else try std.fmt.allocPrint(a, ", a timeline of {d} bar{s}", .{ bars, if (bars == 1) "" else "s" });
     return .{ .brief = try std.fmt.allocPrint(a, "{d} track{s}, {d} clip{s}{s}, {d} BPM", .{ f.tracks.len, if (f.tracks.len == 1) "" else "s", clips, if (clips == 1) "" else "s", time, f.tempo }) };
 }
@@ -98,7 +103,7 @@ pub fn read(a: std.mem.Allocator, text: []const u8) !File {
 }
 /// Everything in the report belongs to the arena `a`, or to the files.
 pub fn compare(a: std.mem.Allocator, old: *const File, new: *const File) !Report {
-    var x = Work{ .a = a, .old = old, .new = new };
+    var x = Work{ .meters = meterMap(new), .a = a, .old = old, .new = new };
     for (old.modules) |*e| try x.before.put(a, e.id, e);
     for (new.modules) |*e| try x.after.put(a, e.id, e);
     for (old.modules) |*e| if (x.after.get(e.id)) |f| if (std.mem.eql(u8, e.kind, f.kind)) try x.both.put(a, e.id, {});
@@ -115,6 +120,7 @@ pub fn compare(a: std.mem.Allocator, old: *const File, new: *const File) !Report
 const Entry = File.Entry;
 const Ids = std.AutoHashMapUnmanaged(u32, *const Entry);
 const Work = struct {
+    meters: Session.Timeline.Meter,
     a: std.mem.Allocator,
     old: *const File,
     new: *const File,
@@ -435,8 +441,10 @@ const Work = struct {
 
     /// Bar and beat, as in the ruler.
     fn bar(x: *Work, at: i64) ![]const u8 {
-        const beats: u64 = @intCast(@divFloor(@max(0, at), Track.bar / 4));
-        return if (beats % 4 == 0) x.print("{d}", .{beats / 4 + 1}) else x.print("{d}.{d}", .{ beats / 4 + 1, beats % 4 + 1 });
+        const tick = std.math.clamp(at, 0, Session.Timeline.longest);
+        const b = x.meters.at(tick);
+        const beat = b.beat(tick);
+        return if (beat == 0) x.print("{d}", .{b.number + 1}) else x.print("{d}.{d}", .{ b.number + 1, beat + 1 });
     }
     fn tempoAt(all: []const File.Turn, at: i64) ?f64 {
         for (all) |t| if (t.at == at) return t.bpm;
@@ -447,6 +455,16 @@ const Work = struct {
         const was = x.old.timeline orelse File.Road{ .loop = .{ 0, 4 * Track.bar } };
         const now = x.new.timeline orelse File.Road{ .loop = .{ 0, 4 * Track.bar } };
         if (!alike(was.loop, now.loop) or was.looping != now.looping or was.punch != now.punch) try x.line(null, "", "The loop of the timeline", .{});
+        if (!alike(was.meters, now.meters)) {
+            try x.tail.append(x.a, "meter changes");
+            const prior = meterMap(x.old);
+            for (x.meters.items()) |p| {
+                if (prior.has(p.at) and prior.at(p.at).meter == p.meter) continue;
+                const m = Session.Timeline.Meter.choices[p.meter];
+                try x.line(null, "", "Bar {s} changes to {d}/{d}", .{ try x.bar(p.at), m.beats, m.unit });
+            }
+            for (prior.items()) |p| if (!x.meters.has(p.at)) try x.line(null, "", "Removed the meter change at tick {d}", .{p.at});
+        }
         for (now.tempos) |t| {
             const old = tempoAt(was.tempos, t.at);
             if (old == null) try x.line(null, "", "From bar {s} on, the tempo is {d}", .{ try x.bar(t.at), t.bpm }) else if (old.? != t.bpm) try x.line(null, "", "From bar {s} on, the tempo is {d}, and not {d}", .{ try x.bar(t.at), t.bpm, old.? });

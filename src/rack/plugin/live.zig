@@ -15,8 +15,15 @@ const Link = Worker.Link;
 const Label = Plugin.Label;
 const Live = @This();
 pub var setup: ?Worker.Setup = null;
-pub const delay = 1024;
-const slots = 64;
+/// Leave one hardware callback for the worker to finish the previous one.
+/// The default is for hosts without a device, including the test harness.
+pub const delay = 512;
+const max_delay = 8192;
+const slots = 128;
+var target: u32 = delay;
+pub fn buffer(frames: u32) void {
+    target = if (frames == 0) delay else std.math.clamp(frames *| 2, 256, max_delay);
+}
 const max_params = 32768;
 const max_state = 256 * 1024 * 1024;
 const Stereo = [2][sig.block]f32;
@@ -28,8 +35,8 @@ fn Scheduled(comptime T: type) type {
 /// Keep the delay in samples so even a succession of one-frame calls does
 /// not pin the shared slots until their scheduled playback time.
 const Future = struct {
-    main: [delay]sig.Pair = undefined,
-    extra: [common.more_outs][delay]sig.Pair = undefined,
+    main: [max_delay]sig.Pair = undefined,
+    extra: [common.more_outs][max_delay]sig.Pair = undefined,
     keys: Ring(Scheduled(sig.Note), 4096) = .{},
     turns: Ring(Scheduled(sig.Turn), 1024) = .{},
     until: usize = 0,
@@ -123,6 +130,7 @@ name: Label = .{},
 ins: u32 = 0,
 hears: bool = false,
 late: u32 = 0,
+lookahead: u32 = delay,
 buses: common.Buses = .{},
 values: common.Values = .{},
 parameters: []Plugin.Parameter = &.{},
@@ -180,7 +188,8 @@ fn describe(x: *Live) !void {
     x.buses = info.buses;
     x.ins = info.ins;
     x.hears = info.hears;
-    x.late = info.late + delay;
+    x.lookahead = target;
+    x.late = info.late + x.lookahead;
     if (x.next) |old| x.alloc.free(old);
     x.next = params;
 }
@@ -290,7 +299,7 @@ pub fn run(x: *Live, frames: usize) bool {
         return false;
     }
     const b = &s.blocks[w % slots];
-    b.due = x.cursor + delay;
+    b.due = x.cursor + x.lookahead;
     b.frames = frames;
     b.beat = d.beat.load(.monotonic);
     b.tempo = d.tempo.load(.monotonic);
@@ -306,8 +315,8 @@ pub fn run(x: *Live, frames: usize) bool {
     const end = x.cursor + frames;
     for (0..frames) |i| {
         const at = x.cursor + i;
-        const ready = at >= delay and at < f.until;
-        const k = at % delay;
+        const ready = at >= x.lookahead and at < f.until;
+        const k = at % max_delay;
         inline for (0..2) |ch| {
             d.output[ch][i] = if (ready) f.main[k][ch] else 0;
             for (0..x.buses.out_count) |j| d.more_out[j][ch][i] = if (ready) f.extra[j][k][ch] else 0;
@@ -326,7 +335,7 @@ pub fn run(x: *Live, frames: usize) bool {
         event.event.frame = @intCast(event.at -| x.cursor);
         _ = d.notes.turn(event.event);
     }
-    if (end > delay and end > f.until) _ = x.missed.fetchAdd(1, .monotonic);
+    if (end > x.lookahead and end > f.until) _ = x.missed.fetchAdd(1, .monotonic);
     x.cursor = end;
     return true;
 }
@@ -337,10 +346,10 @@ fn receive(x: *Live, sent: usize) bool {
     while (x.read < done) : (x.read += 1) {
         const r = &x.shared.blocks[x.read % slots];
         if (r.frames == 0 or r.frames > sig.block or r.notes.count > r.notes.items.len or r.notes.turns > r.notes.turned.len or
-            r.due != @max(delay, f.until) or r.due + r.frames > x.cursor + delay) return false;
+            r.due != @max(x.lookahead, f.until) or r.due + r.frames > x.cursor + x.lookahead) return false;
         for (0..r.frames) |i| {
             if (r.due + i < x.cursor) continue;
-            const k = (r.due + i) % delay;
+            const k = (r.due + i) % max_delay;
             f.main[k] = .{ r.output[0][i], r.output[1][i] };
             for (0..x.buses.out_count) |j| f.extra[j][k] = .{ r.more_out[j][0][i], r.more_out[j][1][i] };
         }
@@ -451,7 +460,7 @@ pub fn tick(x: *Live) bool {
         Worker.terminate(&x.connection.child, x.config.io);
         return x.attempts < 2;
     }
-    return x.shared.restart.load(.acquire);
+    return x.lookahead != target or x.shared.restart.load(.acquire);
 }
 pub fn rest(_: *Live) void {}
 pub fn restart(x: *Live, plugs: common.Plugs) void {
@@ -501,6 +510,7 @@ fn recover(x: *Live, plugs: common.Plugs) !void {
     x.ins = fresh.ins;
     x.hears = fresh.hears;
     x.late = fresh.late;
+    x.lookahead = fresh.lookahead;
     x.flush();
 }
 
@@ -525,7 +535,7 @@ const Server = struct {
             }
             if (i == s.sent.load(.acquire)) {
                 idle +|= 1;
-                _ = usleep(if (idle > 100) 2000 else 150);
+                _ = usleep(if (idle > 100) 500 else 150);
                 continue;
             }
             idle = 0;
@@ -607,8 +617,8 @@ const Server = struct {
     fn suspendAudio(self: *Server) void {
         // The parent has stopped submitting for state changes. A save during
         // playback takes a consistent snapshot after all prior edits.
-        const target = self.s.sent.load(.acquire);
-        while (self.s.done.load(.acquire) < target) _ = usleep(100);
+        const boundary = self.s.sent.load(.acquire);
+        while (self.s.done.load(.acquire) < boundary) _ = usleep(100);
         self.pause.store(true, .release);
         while (!self.paused.load(.acquire)) _ = usleep(100);
     }
@@ -616,7 +626,7 @@ const Server = struct {
         self.pause.store(false, .release);
         while (self.paused.load(.acquire)) _ = usleep(100);
     }
-    fn loop(self: *Server, alloc: Alloc, comptime Editor: type) !void {
+    fn loop(self: *Server, alloc: Alloc, io: std.Io, comptime Editor: type) !void {
         const p = self.m.state.plugin;
         const link = self.link;
         const thread = try std.Thread.spawn(.{}, audio, .{self});
@@ -649,7 +659,7 @@ const Server = struct {
                     continue;
                 },
                 .programs => {
-                    const list = try p.programs(alloc);
+                    const list = try p.programsWithIo(alloc, io);
                     defer alloc.free(list);
                     try link.put(&list.len);
                     try link.send(std.mem.sliceAsBytes(list));
@@ -728,7 +738,7 @@ const Server = struct {
     }
 };
 
-pub fn serve(alloc: Alloc, args: []const [:0]const u8, comptime Editor: type) !void {
+pub fn serve(alloc: Alloc, io: std.Io, args: []const [:0]const u8, comptime Editor: type) !void {
     if (args.len != 4) return error.PluginWorker;
     const link = Link{ .fd = 0 };
     try link.option(c.SO.NOSIGPIPE, &@as(c_int, 1));
@@ -752,7 +762,7 @@ pub fn serve(alloc: Alloc, args: []const [:0]const u8, comptime Editor: type) !v
         defer Editor.closeAll();
         var server = Server{ .m = m, .s = s, .link = link };
         try server.describe();
-        try server.loop(alloc, Editor);
+        try server.loop(alloc, io, Editor);
     }
     try link.put(&@as(u8, 1));
 }

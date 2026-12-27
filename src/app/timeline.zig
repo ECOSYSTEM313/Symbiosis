@@ -15,6 +15,7 @@ const Tape = Module.Tape;
 const Slot = Session.Slot;
 const Timeline = @This();
 pub const bar = Track.bar;
+pub const Meter = @import("../rack/meter.zig");
 /// Ticks. No song is longer, and no block is shorter.
 pub const longest = 10_000 * bar;
 pub const shortest = Track.ticks_per_step / 2;
@@ -114,7 +115,7 @@ pub const Click = struct {
 /// What a MIDI device can do here: what is repeated, whether only that is written, and
 /// whether anything is, all tracks back from the grid, the marks around, and a new one.
 /// Also the metronome, how many bars it counts, and another tempo from here on.
-pub const Deed = enum { loop, punch, write, back, before, after, mark, click, count, tempo };
+pub const Deed = enum { loop, punch, write, back, before, after, mark, click, count, tempo, meter, clear_meter };
 /// A copy of what is in a block, for whoever changes it.
 const Bench = struct { id: u32, slot: *Slot };
 
@@ -129,6 +130,7 @@ punch: bool = false,
 marks: std.ArrayList(Mark) = .empty,
 /// The places from which on the song has another tempo, in the same order. Until the
 /// first one it has the tempo that it begins with, and none is at the beginning itself.
+meters: Meter = .{},
 tempos: std.ArrayList(Tempo.Step) = .empty,
 click: Click = .{},
 /// The editor is about the timeline, and not about the open place of the grid.
@@ -320,6 +322,10 @@ fn publish(s: *Session, i: usize) !void {
 pub fn tell(s: *Session) void {
     const t = &s.time;
     // Without memory it goes on as before.
+    if (!s.engine.sent_meters.same(&t.meters)) {
+        s.engine.sent_meters = t.meters;
+        s.engine.meters.publish(&t.meters);
+    }
     s.engine.chart(t.tempos.items) catch {};
     s.engine.harmonize(&s.chords);
     s.engine.start.store(t.start, .release);
@@ -562,7 +568,7 @@ pub fn addScene(s: *Session, scene: usize, tick: i64) !Range {
     };
     if (long == 0) return error.EmptyScene;
     // Whole bars, or else the next scene would not begin with one.
-    long = @divFloor(long + bar - 1, bar) * bar;
+    long = s.time.meters.ceil(tick + long) - tick;
     if (tick + long > longest) return error.TimelineFull;
     const r = Range{ .from = tick, .to = tick + long, .first = 0, .last = s.strips.items.len - 1 };
     var before = try Before.init(s, r.first, r.last);
@@ -581,6 +587,7 @@ pub fn addScene(s: *Session, scene: usize, tick: i64) !Range {
 pub fn blank(s: *Session, i: usize, tick: i64, long: i64) !u32 {
     const c = try s.blankSlot(i);
     defer s.discard(c);
+    c.body.notes.clip.meter = s.time.meters.at(tick).meter;
     c.body.notes.clip.steps = @intCast(std.math.clamp(@divFloor(long, Track.ticks_per_step), 1, Track.Clip.max_steps));
     return add(s, i, tick, c, long);
 }

@@ -130,7 +130,7 @@ pub const File = struct {
     /// Where the timeline begins, what is played round and round, and the names of
     /// some places. With `punch`, only what is played inside of the loop is written.
     /// And the metronome: whether it is on, the bars it counts, and its level.
-    pub const Road = struct { start: i64 = 0, loop: [2]i64, looping: bool = false, punch: bool = false, marks: []const Mark = &.{}, click: bool = false, count: u8 = 0, click_level: i8 = 0, tempos: []const Turn = &.{} };
+    pub const Road = struct { start: i64 = 0, loop: [2]i64, looping: bool = false, punch: bool = false, marks: []const Mark = &.{}, click: bool = false, count: u8 = 0, click_level: i8 = 0, meters: []const Timeline.Meter.Point = &.{}, tempos: []const Turn = &.{} };
     /// From a tick on the song has another tempo.
     pub const Turn = struct { at: i64, bpm: f64 };
     pub const Mark = struct { at: i64, name: []const u8 = "" };
@@ -497,6 +497,123 @@ pub fn takePreset(alloc: std.mem.Allocator, s: *Session, id: u32, text: []const 
     _ = s.places.pop();
     try s.replace(old, m);
     return m.id;
+}
+/// A portable rack includes internal wiring and links. The two endpoint IDs
+/// stand for the new track and its channel. The destination mixer stays local.
+const ChainPreset = struct {
+    symbiosis_chain: u32,
+    midi: bool,
+    source: u32,
+    channel: u32,
+    keys: u2 = 0,
+    made: ?[]const u8 = null,
+    settings: []const File.Setting = &.{},
+    devices: []const File.Entry,
+    cables: []const [4]u32,
+    macros: []const File.Rein = &.{},
+};
+pub fn writeChain(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
+    const owner = for (s.places.items) |p| {
+        if (p.id == id) break p.owner;
+    } else return error.Gone;
+    const i = for (s.strips.items, 0..) |*strip, k| {
+        if (strip.module.id == owner) break k;
+    } else if (owner == 0) s.strips.items.len else return error.Gone;
+    const strip = if (i < s.strips.items.len and s.strips.items[i].sort().plays()) &s.strips.items[i] else null;
+    const source = if (strip) |x| x.module.id else 0;
+    const channel = s.goal(i).id;
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var members: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    try members.put(a, source, {});
+    try members.put(a, channel, {});
+    var devices: std.ArrayList(File.Entry) = .empty;
+    const row = for (s.places.items) |p| {
+        if (p.id == channel) break p.row;
+    } else return error.Gone;
+    for (s.places.items) |p| {
+        if (p.owner != owner or s.fixed(p.id)) continue;
+        var e = try dressed(a, &try entryOf(a, s, p), .whole);
+        e.row -|= row;
+        e.track = 0;
+        try devices.append(a, e);
+        try members.put(a, p.id, {});
+    }
+    if (devices.items.len == 0) return error.NoPreset;
+    var cables: std.ArrayList([4]u32) = .empty;
+    // Return, group and master effects can also be used on an audio track.
+    if (strip == null) try cables.append(a, .{ 0, 0, s.head(i).id, 0 });
+    for (s.patch.cables.items) |c| {
+        if (members.contains(c.from) and members.contains(c.to))
+            try cables.append(a, .{ c.from, c.output, c.to, c.input });
+    }
+    var links: std.ArrayList(File.Rein) = .empty;
+    for (try reinsOf(a, s)) |r| if (members.contains(r.from) and members.contains(r.module))
+        try links.append(a, r);
+    const chain = ChainPreset{
+        .symbiosis_chain = 1,
+        .midi = strip != null and strip.?.sort() == .midi,
+        .source = source,
+        .channel = channel,
+        .keys = if (strip) |x| x.keys else 0,
+        .made = if (strip != null and strip.?.made != null) strip.?.made.?.word() else null,
+        .settings = if (strip) |x| try settingsOf(a, s, x.module) else &.{},
+        .devices = devices.items,
+        .cables = cables.items,
+        .macros = links.items,
+    };
+    return std.json.Stringify.valueAlloc(alloc, chain, .{});
+}
+pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title: []const u8) !u32 {
+    const parsed = std.json.parseFromSlice(ChainPreset, alloc, text, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.NoPreset;
+    defer parsed.deinit();
+    const f = parsed.value;
+    if (f.symbiosis_chain != 1) return error.NewerVersion;
+    if (f.devices.len == 0 or f.source == f.channel or f.channel == 0) return error.NoPreset;
+    const start = s.places.items.len;
+    const last = s.patch.last_id;
+    errdefer {
+        while (s.places.items.len > start) s.drop(s.places.items[s.places.items.len - 1].id);
+        s.patch.last_id = last;
+    }
+    var added = try s.prepareTrack(if (f.midi) .midi else .audio);
+    const track = added.strip.module;
+    const channel = added.strip.channel;
+    added.strip.name = .from(title);
+    added.strip.keys = f.keys;
+    if (f.made) |made| added.strip.made = Session.Item.from(made);
+    for (f.settings) |v| _ = track.setNamed(v.name, v.value);
+    if (!f.midi) s.patch.disconnect(.{ .from = track.id, .output = 0, .to = channel.id, .input = 0 });
+    var ids: Copies = .empty;
+    defer ids.deinit(alloc);
+    try ids.put(alloc, f.source, track);
+    try ids.put(alloc, f.channel, channel);
+    var numbers: Numbers = .next;
+    const row = s.places.items[start].row;
+    for (f.devices) |entry| {
+        var e = entry;
+        if (e.id == 0 or ids.contains(e.id)) return error.NoPreset;
+        const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
+        switch (kind) {
+            .channel, .out, .track, .tape => return error.NoPreset,
+            .plugin => if (e.plugin == null) return error.NoPreset,
+            else => {},
+        }
+        e.row = @min(Session.rows - 1, row +| e.row);
+        const m = try build(alloc, s, &e, &numbers);
+        s.places.items[s.places.items.len - 1].owner = track.id;
+        try ids.put(alloc, e.id, m);
+    }
+    for (f.cables) |c| {
+        try s.patch.connect(ids.get(c[0]) orelse return error.NoPreset, std.math.cast(u8, c[1]) orelse return error.NoPreset, ids.get(c[2]) orelse return error.NoPreset, std.math.cast(u8, c[3]) orelse return error.NoPreset);
+    }
+    const before = s.patch.reins.items.len;
+    try takeReins(s, &ids, f.macros);
+    if (s.patch.reins.items.len - before != f.macros.len) return error.NoPreset;
+    _ = try s.finishTrack(added);
+    s.attend();
+    return ids.get(f.devices[0].id).?.id;
 }
 /// Another track like this one, with its devices and its clips. It belongs to the
 /// same group, or else it goes behind all others. A group comes with its tracks.
@@ -962,7 +1079,7 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
         .macros = try reinsOf(a, s),
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
-        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .tempos = tempos },
+        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos },
         .harmony = if (s.chords.count > 0 or s.chords.key != null) try harmonyOf(a, &s.chords) else null,
         .lyrics = try a.dupe(u8, s.lyrics.text.items),
     };
@@ -1089,6 +1206,7 @@ pub fn again(alloc: std.mem.Allocator, s: *const Session, rate: f64) !*Session {
 }
 /// The same tempo from the beginning to the end.
 pub fn steady(s: *Session, bpm: f64) void {
+    s.time.meters = .{};
     s.time.tempos.clearRetainingCapacity();
     Timeline.setTempo(s, 0, bpm);
     Timeline.tell(s);
@@ -1445,6 +1563,9 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
         s.time.punch = t.punch;
         s.time.click = .{ .on = t.click, .bars = @min(t.count, Timeline.Click.most), .level = std.math.clamp(t.click_level, Timeline.Click.levels[0], Timeline.Click.levels[1]) };
         Timeline.repeat(s, t.loop[0], t.loop[1]);
+        if (t.meters.len > Timeline.Meter.most) return error.NotAProject;
+        for (t.meters) |p| s.time.meters.set(p.at, p.meter) catch return error.NotAProject;
+        Timeline.tell(s);
         for (t.tempos) |*x| if (x.at > 0 and x.at <= Timeline.longest and s.time.tempos.items.len < Tempo.most) {
             _ = try Timeline.addTempo(s, x.at, x.bpm);
         };

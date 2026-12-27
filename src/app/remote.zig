@@ -232,6 +232,7 @@ pub const Target = union(enum) {
     stop_all,
     play,
     record,
+    recall,
     tempo,
     tap,
     follow,

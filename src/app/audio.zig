@@ -95,6 +95,41 @@ peak: std.atomic.Value(u32) = .init(0),
 /// Callbacks so far, and how often the device went without.
 calls: std.atomic.Value(u32) = .init(0),
 drops: std.atomic.Value(u32) = .init(0),
+worst_us: std.atomic.Value(u32) = .init(0),
+overruns: std.atomic.Value(u32) = .init(0),
+invalid: std.atomic.Value(u32) = .init(0),
+subnormal: std.atomic.Value(u32) = .init(0),
+
+/// Keep the maximum separate from the load meter, which decays each frame.
+pub fn account(self: *Audio, frames: u32, elapsed_ns: u64) void {
+    if (frames == 0) return;
+    const spent: f64 = @floatFromInt(elapsed_ns);
+    const budget = @as(f64, @floatFromInt(frames)) * 1e9 / self.rate;
+    if (spent > budget) _ = self.overruns.fetchAdd(1, .monotonic);
+    _ = self.worst_us.fetchMax(@intCast(@min(std.math.maxInt(u32), (elapsed_ns +| 999) / 1000)), .monotonic);
+    _ = self.load.fetchMax(@intFromFloat(@min(1e6, spent * 1000 / budget)), .monotonic);
+}
+/// Classify by bits so this also works with flush-to-zero enabled. Ordinary
+/// silence and valid samples keep their exact representation.
+pub fn guard(self: *Audio, data: []f32) void {
+    var bad: u32 = 0;
+    var tiny: u32 = 0;
+    for (data) |*v| {
+        const bits = @as(u32, @bitCast(v.*)) & 0x7fffffff;
+        if (bits >= 0x7f800000) {
+            bad += 1;
+            v.* = 0;
+        } else if (bits != 0 and bits < 0x00800000) {
+            tiny += 1;
+            v.* = 0;
+        }
+    }
+    if (bad != 0) _ = self.invalid.fetchAdd(bad, .monotonic);
+    if (tiny != 0) _ = self.subnormal.fetchAdd(tiny, .monotonic);
+}
+pub fn clearStats(self: *Audio) void {
+    for ([_]*std.atomic.Value(u32){ &self.drops, &self.worst_us, &self.overruns, &self.invalid, &self.subnormal }) |v| v.store(0, .monotonic);
+}
 
 pub fn create(alloc: std.mem.Allocator, rate: f64) !*Audio {
     const self = try alloc.create(Audio);
@@ -199,13 +234,13 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
         const to = data[done * wide ..][0 .. n * wide];
         peak = @max(peak, spread(&self.sides, part, self.sides.main, wide, to));
         engine.room.listen(@floatCast(engine.rate), self.sides.main, wide, to);
+        self.guard(to);
         if (self.silent) @memset(to, 0);
         done += n;
     }
     if (self.midi) |m| if (!self.engine.?.outbox.empty()) m.wake();
-    _ = self.peak.fetchMax(@intFromFloat(peak * 1000), .monotonic);
-    const spent: f64 = @floatFromInt(clock_gettime_nsec_np(8) - began);
-    _ = self.load.fetchMax(@intFromFloat(@min(1e6, spent * self.rate / (@as(f64, @floatFromInt(frames)) * 1e6))), .monotonic);
+    if (std.math.isFinite(peak)) _ = self.peak.fetchMax(@intFromFloat(@min(1e9, peak * 1000)), .monotonic);
+    self.account(frames, clock_gettime_nsec_np(8) - began);
     return 0;
 }
 

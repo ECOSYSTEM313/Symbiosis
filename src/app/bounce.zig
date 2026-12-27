@@ -136,14 +136,15 @@ frames: [buffer]Pair = undefined,
 /// performance has none, for nobody knows them.
 pub fn plan(s: *const Session, room: *[Session.scenes]Part, bars: ?u32) ![]const Part {
     const o = &s.bounce;
-    const asked = @as(i64, bars orelse @intCast(o.get(.bars))) * Track.bar;
+    const how_many = bars orelse @as(u32, @intCast(o.get(.bars)));
+    const asked = s.time.meters.span(0, how_many);
     var n: usize = 0;
     switch (o.what()) {
         .live => return room[0..0],
         .clip => if (s.time.front) {
             if (Timeline.find(s, s.time.open orelse 0)) |r| {
                 const b = Timeline.at(s, r);
-                room[0] = .{ .from = b.at, .ticks = if (asked > 0) asked else b.long };
+                room[0] = .{ .from = b.at, .ticks = if (asked > 0) s.time.meters.span(b.at, how_many) else b.long };
                 n = 1;
             }
         } else if (s.at(s.open)) |c| if (!c.recording()) {
@@ -164,17 +165,35 @@ pub fn plan(s: *const Session, room: *[Session.scenes]Part, bars: ?u32) ![]const
             n = 1;
         },
         .loop => if (lasts(s, true, s.time.loop.from, s.time.loop.to) != null) {
-            room[0] = .{ .from = s.time.loop.from, .ticks = if (asked > 0) asked else s.time.loop.to - s.time.loop.from };
+            room[0] = .{ .from = s.time.loop.from, .ticks = if (asked > 0) s.time.meters.span(s.time.loop.from, how_many) else s.time.loop.to - s.time.loop.from };
             n = 1;
         },
         .scenes => {
             const a: usize = @intCast(@min(o.get(.from), o.get(.to)) - 1);
             const b: usize = @intCast(@max(o.get(.from), o.get(.to)));
+            var elapsed: i64 = 0;
             for (a..b) |scene| if (longest(s, scene)) |ticks| {
-                room[n] = .{ .scene = scene, .ticks = if (asked > 0) asked else ticks };
+                const duration = if (asked > 0) s.time.meters.span(elapsed, how_many) else s.time.meters.ceil(elapsed + ticks) - elapsed;
+                room[n] = .{ .scene = scene, .ticks = duration };
+                elapsed += duration;
                 n += 1;
             };
         },
+    }
+    // A running sequencer can play an instrument without a single clip.
+    // Bound an automatic export to the same four bars as its capture window.
+    if (n == 0 and o.what() == .playing) {
+        var devices: [Session.longest]u32 = undefined;
+        for (s.strips.items, 0..) |*strip, i| {
+            if (strip.sort() != .midi or strip.channel.get(2) + strip.channel.get(4) > 0 or s.drowned(i)) continue;
+            for (s.devices(i, &devices)) |id| {
+                const m = s.patch.find(id) orelse continue;
+                if (m.state == .motion and !m.off.load(.monotonic)) {
+                    room[0] = .{ .ticks = if (asked > 0) asked else s.time.meters.span(0, 4) };
+                    return room[0..1];
+                }
+            }
+        }
     }
     return if (n == 0) error.NothingToExport else room[0..n];
 }
@@ -195,7 +214,7 @@ fn longest(s: *const Session, scene: ?usize) ?i64 {
         const c = x.clips[scene orelse x.launched orelse continue] orelse continue;
         if (!c.recording()) most = @max(most, c.length());
     }
-    return if (most == 0) null else @divTrunc(most + Track.bar - 1, Track.bar) * Track.bar;
+    return if (most == 0) null else if (scene != null and s.bounce.what() == .scenes) most else s.time.meters.ceil(most);
 }
 /// Where the last block of the timeline ends that is heard between two ticks, on all
 /// tracks or only on those that the grid does not have.
@@ -271,7 +290,7 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
         at += x.taps.len;
     }
     j.streams = streams;
-    j.outlet = .{ .taps = taps, .bar = what == .live, .ticks = if (what == .live and j.how.get(.bars) > 0) @floatFromInt(j.how.get(.bars) * Track.bar) else null };
+    j.outlet = .{ .taps = taps, .bar = what == .live, .ticks = if (what == .live and j.how.get(.bars) > 0) @floatFromInt(s.time.meters.span(0, @intCast(j.how.get(.bars)))) else null, .bars = if (what == .live) @intCast(j.how.get(.bars)) else 0 };
     if (j.outlet.ticks) |ticks| j.expected = j.frameOf(@intFromFloat(ticks));
     if (j.copy) |c| {
         var ticks: i64 = 0;
@@ -613,7 +632,8 @@ fn playSong(j: *Bounce) !void {
         ticks += p.ticks;
         // In the middle of the last bar, the next scene can only begin after it.
         if (next < j.parts.len) {
-            try j.playTo(&at, j.frameOf(ticks - Track.bar / 2));
+            const last = j.copy.?.time.meters.at(ticks - 1);
+            try j.playTo(&at, j.frameOf(last.start + @divFloor(ticks - last.start, 2)));
             j.put(next);
         }
         try j.playTo(&at, j.frameOf(ticks));

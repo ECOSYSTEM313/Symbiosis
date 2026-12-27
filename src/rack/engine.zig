@@ -1,6 +1,7 @@
 //! Connects the main thread and the MIDI threads to the audio thread.
 //! `render` never waits, allocates or frees.
 const std = @import("std");
+const Meter = @import("meter.zig");
 const sig = @import("signal.zig");
 const Patch = @import("patch.zig");
 const Track = @import("track.zig");
@@ -64,11 +65,16 @@ playing: Atomic(bool) = .init(false),
 tempo: Atomic(f32) = .init(138),
 /// The places from which on it does.
 steps: Relay(Tempo.Map) = .{},
-/// The chords of the song.
+/// Last signature map sent to the audio thread.
+sent_meters: Meter = .{},
+meters: @import("exchange.zig").Exchange(Meter) = .{ .slots = @splat(.{}) },
 harmony: @import("exchange.zig").Exchange(Harmony) = .{ .slots = @splat(.{}) },
 /// Song position in ticks, as float bits, and -1 while stopped.
 clock: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
 frames: Atomic(u64) = .init(0),
+/// Ticks heard by the performer since opening this session, including rests.
+performance: f64 = 0,
+heard_ticks: Atomic(u64) = .init(0),
 /// Set by the main thread: the place on the timeline where Play begins, its
 /// `Loop`, and where it goes on from the next bar on, or -1.
 start: Atomic(i64) = .init(0),
@@ -193,6 +199,13 @@ pub fn attach(e: *Engine, o: *Outlet) void {
 pub fn detach(e: *Engine, o: *Outlet) void {
     while (e.outlet.cmpxchgWeak(o, null, .acquire, .monotonic) != null) std.Thread.yield() catch {};
 }
+/// Queue overruns for notes, controllers and clock, in either direction.
+pub fn midiDrops(e: *const Engine) u32 {
+    return e.inbox.rejected.load(.monotonic) +| e.typed.rejected.load(.monotonic) +| e.outbox.rejected.load(.monotonic) +| e.pulses.rejected.load(.monotonic);
+}
+pub fn clearMidiDrops(e: *Engine) void {
+    inline for (.{ &e.inbox, &e.typed, &e.outbox, &e.pulses }) |q| q.rejected.store(0, .monotonic);
+}
 /// Audio thread: with the next block, a song that plays begins anew.
 pub fn rewind(e: *Engine) void {
     e.running = false;
@@ -270,11 +283,13 @@ fn play(e: *Engine, out: []sig.Pair) void {
     while (done < out.len) : (done += ctx.frames) {
         ctx.frames = @min(sig.block, out.len - done);
         e.transport.block(e, &ctx, done, playing);
+        ctx.performance = e.performance;
+        e.performance += ctx.increment * @as(f64, @floatFromInt(ctx.frames));
         if (ctx.playing) e.past.note(ctx.jump, ctx.position, ctx.increment, ctx.tempo);
         defer e.past.pass(ctx.frames);
         // Before the song begins, somebody may want to hear some beats of it.
         const counted = e.transport.ahead();
-        if (counted != null or ctx.playing and e.click.on.load(.monotonic)) e.click.look(counted orelse ctx.place(), ctx.increment, done, ctx.frames, e.behind());
+        if (counted != null or ctx.playing and e.click.on.load(.monotonic)) e.click.lookIn(ctx.meters, counted orelse ctx.place(), ctx.increment, done, ctx.frames, e.behind());
         if (rests) continue;
         if (leaves and e.shade == 0) {
             e.change(done);
@@ -297,6 +312,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
         const ticks = @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
         if (ctx.playing) e.position += ticks else if (e.transport.count) |*c| c.left -= ticks;
     }
+    e.heard_ticks.store(@intFromFloat(@round(e.performance)), .release);
     e.clock.store(@bitCast(if (e.running) e.position else -1), .monotonic);
     e.line.store(@bitCast(if (e.running) @max(0, e.position - @as(f64, @floatFromInt(e.shift))) else -1), .monotonic);
     if (rests) return;

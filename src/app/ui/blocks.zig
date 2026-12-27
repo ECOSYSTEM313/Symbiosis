@@ -19,7 +19,6 @@ const Block = Timeline.Block;
 const Leaf = Timeline.Leaf;
 const Tape = Module.Tape;
 const Area = style.Area;
-const bar = Timeline.bar;
 const beat = 4 * Track.ticks_per_step;
 
 /// The notes that clips play, for as long as the clips are in sight. What the
@@ -152,14 +151,15 @@ fn drawBars(ui: *Ui, s: *const Session, f: Area) void {
     const g = &ui.screen;
     const k = View.scale(ui);
     const by = View.lineStep(ui);
-    var at = @divFloor(@as(i64, @intFromFloat(@max(0, k.tickAt(f.x)))), by) * by;
+    var at = s.time.meters.grid(@intFromFloat(@max(0, k.tickAt(f.x))), by)[0];
     const last = k.tickAt(f.x + f.w);
     const n = View.tracks(s);
     const top = View.rowOf(ui, s, 0).y;
     const foot = View.free(ui, s).y;
     if (n == 0) return;
-    while (@as(f64, @floatFromInt(at)) <= last) : (at += by) {
-        const color: u32 = if (@mod(at, 4 * @max(bar, by)) == 0) 0x3d4459 else if (@mod(at, @max(bar, by)) == 0) style.edge else 0x222634;
+    while (@as(f64, @floatFromInt(at)) <= last) : (at = s.time.meters.grid(at, by)[1]) {
+        const b = s.time.meters.at(at);
+        const color: u32 = if (at != b.start) 0x222634 else if (@mod(b.number, 4) == 0) 0x3d4459 else style.edge;
         g.fine(line(ui, at), top * 2, 1, (foot - top) * 2, color);
     }
 }
@@ -538,7 +538,7 @@ fn drawHeld(ui: *Ui, s: *const Session) void {
     // Where that is, and that it is a copy.
     var buf: [40]u8 = undefined;
     var little: [24]u8 = undefined;
-    const says = style.print(&buf, "{s}{s}", .{ if (ui.twin) "copy to " else "", position(to.at, &little) });
+    const says = style.print(&buf, "{s}{s}", .{ if (ui.twin) "copy to " else "", position(s, to.at, &little) });
     const w = Screen.measure(.small, says, 0) + 10;
     const f = View.shape(ui).field;
     const x = std.math.clamp(points(line(ui, to.at)), f.x, f.x + f.w - w);
@@ -559,12 +559,13 @@ fn drawShade(ui: *Ui, _: *const Session, h: *const View.Grip, at: i64, x: [2]i64
     ui.screen.frame(left, r.y, @max(2, right - left), r.h, edge);
 }
 /// Bars, beats and sixteenths, as many as it takes.
-pub fn position(tick: i64, buf: *[24]u8) []const u8 {
-    const at: u64 = @intCast(@max(0, tick));
-    const beats = at % bar / beat;
-    const rest = at % beat / Track.ticks_per_step;
-    if (rest > 0) return style.print(buf, "{d}.{d}.{d}", .{ at / bar + 1, beats + 1, rest + 1 });
-    return if (beats > 0) style.print(buf, "{d}.{d}", .{ at / bar + 1, beats + 1 }) else style.print(buf, "{d}", .{at / bar + 1});
+pub fn position(s: *const Session, tick: i64, buf: *[24]u8) []const u8 {
+    const at = @max(0, tick);
+    const b = s.time.meters.at(at);
+    const beats = b.beat(at);
+    const rest = @divFloor(@mod(at - b.start, b.unit()), Track.ticks_per_step);
+    if (rest > 0) return style.print(buf, "{d}.{d}.{d}", .{ b.number + 1, beats + 1, rest + 1 });
+    return if (beats > 0) style.print(buf, "{d}.{d}", .{ b.number + 1, beats + 1 }) else style.print(buf, "{d}", .{b.number + 1});
 }
 /// Where the song is.
 /// While bars are counted, it comes from as far away.
@@ -684,12 +685,22 @@ fn drawRuler(ui: *Ui, s: *const Session, r: Area) void {
     // The numbers stay a few letters apart.
     var by: i64 = View.lineStep(ui);
     while (@as(f64, @floatFromInt(by)) * k.per < 84) by *= if (by == beat) 4 else 2;
-    var at = @divFloor(@as(i64, @intFromFloat(@max(0, k.tickAt(r.x) - @as(f64, @floatFromInt(by))))), by) * by;
+    var at = s.time.meters.grid(@intFromFloat(@max(0, k.tickAt(r.x))), by)[0];
     const last = k.tickAt(r.x + r.w);
-    while (@as(f64, @floatFromInt(at)) < last) : (at += by) {
+    var until: i32 = -1000;
+    while (@as(f64, @floatFromInt(at)) < last) : (at = s.time.meters.grid(at, by)[1]) {
         const x = line(ui, at);
-        g.fine(x, numbers * 2 + 4, 1, View.digits * 2 - 4, style.dim);
-        g.text(.small, points(x) + 3, numbers + 1, if (@mod(at, bar) == 0) style.bright else style.dim, position(at, &little));
+        const b = s.time.meters.at(at);
+        const change = s.time.meters.has(at);
+        g.fine(x, numbers * 2 + 4, 1, View.digits * 2 - 4, if (change) style.teal else style.dim);
+        if (points(x) < until and !change) continue;
+        var label: [48]u8 = undefined;
+        const m = Timeline.Meter.choices[b.meter];
+        const name = if (change) style.print(&label, "{d}  {d}/{d}", .{ b.number + 1, m.beats, m.unit }) else position(s, at, &little);
+        const label_width = Screen.measure(.small, name, 0) + 7;
+        if (change) g.rect(points(x) + 1, numbers, label_width - 1, View.digits, style.deep);
+        g.text(.small, points(x) + 3, numbers + 1, if (change) style.teal else if (b.start == at) style.bright else style.dim, name);
+        until = points(x) + label_width;
     }
     // Where Play begins, below the numbers.
     const start = line(ui, s.time.start);
@@ -761,7 +772,12 @@ fn drawCorner(ui: *Ui, s: *const Session, a: Area) void {
     ui.small(a.x + 27, a.y + 22, 20, 17, "→", style.dim, false, .{ .timeline = .{ .walk = 1 } });
     ui.small(a.x + 51, a.y + 22, 52, 17, "+ MARK", style.dim, false, .{ .timeline = .add_mark });
     ui.small(a.x + 106, a.y + 22, 60, 17, View.stepName(ui), style.dim, false, .{ .timeline = .step });
-    ui.small(a.x + 4, a.y + 41, 162, 16, "+ TEMPO", style.dim, false, .{ .timeline = .add_tempo });
+    ui.small(a.x + 4, a.y + 41, 68, 16, "+ TEMPO", style.dim, false, .{ .timeline = .add_tempo });
+    const b = s.time.meters.at(Timeline.place(s));
+    const m = Timeline.Meter.choices[b.meter];
+    var name: [24]u8 = undefined;
+    ui.small(a.x + 75, a.y + 41, 67, 16, style.print(&name, "Y  {d}/{d}", .{ m.beats, m.unit }), style.teal, s.time.meters.has(b.start), .{ .timeline = .meter });
+    ui.small(a.x + 145, a.y + 41, 21, 16, "-", style.dim, false, .{ .timeline = .clear_meter });
 }
 /// Which part of the song is in sight, below everything else.
 fn drawSight(ui: *Ui, s: *const Session, f: Area) void {

@@ -7,10 +7,15 @@ pub fn Ring(comptime T: type, comptime size: usize) type {
         items: [size]T = undefined,
         written: std.atomic.Value(usize) = .init(0),
         read: std.atomic.Value(usize) = .init(0),
+        /// Failed pushes are counted even if this producer has no place to retry.
+        rejected: std.atomic.Value(u32) = .init(0),
         /// False when the queue is full.
         pub fn push(r: *Self, item: T) bool {
             const w = r.written.load(.monotonic);
-            if (w -% r.read.load(.acquire) == size) return false;
+            if (w -% r.read.load(.acquire) == size) {
+                _ = r.rejected.fetchAdd(1, .monotonic);
+                return false;
+            }
             r.items[w % size] = item;
             r.written.store(w +% 1, .release);
             return true;

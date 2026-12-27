@@ -175,7 +175,7 @@ fn trim(s: *Session, g: Grown) void {
     var tip: i64 = 0;
     for (c.notes()) |*n| tip = @max(tip, n.start + n.length);
     for (c.curves.all()) |*p| tip = @max(tip, @min(p.at, c.length() - 1) + @as(i64, 1));
-    resize(s, r, @divFloor(b.origin() + tip + bar - 1, bar) * bar) catch {};
+    resize(s, r, s.time.meters.ceil(b.origin() + tip)) catch {};
 }
 /// Its clip gets as long as the block.
 fn resize(s: *Session, r: Timeline.Ref, to: i64) !void {
@@ -204,7 +204,7 @@ fn grow(s: *Session) bool {
             continue;
         };
         const b = Timeline.at(s, r);
-        if (!g.framed and here >= b.at and here < b.end() and b.end() - here < bar) resize(s, r, b.end() + bar) catch {};
+        if (!g.framed and here >= b.at and here < b.end() and b.end() - here < s.time.meters.at(here).end - s.time.meters.at(here).start) resize(s, r, s.time.meters.at(b.end()).end) catch {};
     }
     return false;
 }
@@ -271,7 +271,7 @@ fn make(s: *Session, i: usize, place: i64) !u32 {
     // It has grown up to here, and nobody has looked after it for a moment.
     if (lo > 0 and place - lo < 2 * bar) if (Timeline.under(s, i, lo - 1)) |b| if (t.grows(b.id)) {
         const id = b.id;
-        try resize(s, Timeline.find(s, id).?, (@divFloor(place, bar) + 2) * bar);
+        try resize(s, Timeline.find(s, id).?, s.time.meters.at(s.time.meters.at(place).end).end);
         if (Timeline.under(s, i, place)) |x| if (x.id == id) return id;
     };
     const l = &s.time.loop;
@@ -282,16 +282,17 @@ fn make(s: *Session, i: usize, place: i64) !u32 {
     }
     const whole = Track.Clip.max_steps * step;
     const framed = inside and hi - @divFloor(lo, step) * step <= whole;
-    var first = if (framed) lo else @max(lo, @divFloor(place, bar) * bar);
+    var first = if (framed) lo else @max(lo, s.time.meters.at(place).start);
     // Too little is left of this bar.
-    if (hi - first < Timeline.shortest) first = @max(lo, first - bar);
-    const origin = if (framed) @divFloor(first, step) * step else @divFloor(first, bar) * bar;
-    const last = if (framed) hi else @min(hi, origin + 2 * bar);
+    if (hi - first < Timeline.shortest) first = @max(lo, s.time.meters.at(first - 1).start);
+    const origin = if (framed) @divFloor(first, step) * step else s.time.meters.at(first).start;
+    const last = if (framed) hi else @min(hi, s.time.meters.at(s.time.meters.at(origin).end).end);
     if (last - first < Timeline.shortest) return error.TimelineFull;
     try Timeline.room(s, 1);
     try t.grown.ensureUnusedCapacity(alloc, 1);
     const c = try s.blankSlot(i);
     defer s.discard(c);
+    c.body.notes.clip.meter = s.time.meters.at(origin).meter;
     c.body.notes.clip.steps = @intCast(@divFloor(last - origin + step - 1, step));
     const leaf = try Leaf.create(alloc, c);
     errdefer leaf.release();
@@ -311,7 +312,7 @@ pub fn part(s: *Session, id: u32, place: i64) ?u32 {
     if (!t.grows(id)) return null;
     Timeline.seal(s);
     const i = Timeline.find(s, id).?.strip;
-    const cut = @divFloor(place, bar) * bar;
+    const cut = s.time.meters.at(place).start;
     t.grown.ensureUnusedCapacity(s.engine.alloc, 1) catch return null;
     if (!(Timeline.split(s, .{ .from = cut, .to = cut, .first = i, .last = i }) catch return null)) return null;
     const new = Timeline.under(s, i, cut).?.id;
@@ -406,7 +407,7 @@ fn put(s: *Session, k: *const Recorder.Reel, sound: *Sound, line: *Line, x: *con
     var at: i64 = @intFromFloat(@ceil(a - 0.001));
     const over = @min(Timeline.longest, @as(i64, @intFromFloat(@floor(b + 0.001))));
     while (over - at >= Timeline.shortest) {
-        const with_bar = @divFloor(at, bar) * bar;
+        const with_bar = s.time.meters.at(at).start;
         const origin = if (x.at(fl(with_bar)) > -1) with_bar else at;
         const last = @min(over, origin + Tape.Clip.max_steps * step);
         const first = @max(0, @round(x.at(fl(origin))));

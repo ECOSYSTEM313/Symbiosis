@@ -35,7 +35,7 @@ pub fn main(init: std.process.Init) !void {
     const alloc = std.heap.smp_allocator;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len >= 2 and std.mem.eql(u8, args[1], "live-worker")) {
-        try Module.Plugin.Live.serve(alloc, args[2..], @import("app/editor.zig"));
+        try Module.Plugin.Live.serve(alloc, init.io, args[2..], @import("app/editor.zig"));
         _exit(0);
     }
     if (args.len >= 2 and std.mem.eql(u8, args[1], "export-worker")) {
@@ -332,6 +332,8 @@ test {
     _ = @import("rack/inlet.zig");
     _ = @import("rack/tape_tests.zig");
     _ = @import("rack/vintage_tests.zig");
+    _ = @import("motion/tests.zig");
+    _ = @import("app/recall_tests.zig");
     _ = @import("rack/prophet_tests.zig");
     _ = @import("rack/moog_tests.zig");
     _ = @import("rack/late_tests.zig");

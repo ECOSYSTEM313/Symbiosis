@@ -16,6 +16,7 @@ pub const Part = struct {
         return x;
     }
 };
+pub const Signature = struct { at: u32, meter: u3 };
 pub const Speed = struct { at: u32, bpm: f64 };
 /// Files come from anywhere, so all of this has a limit.
 pub const most_parts = 64;
@@ -24,6 +25,7 @@ pub const latest = 1 << 26;
 arena: std.heap.ArenaAllocator,
 title: []const u8 = "",
 parts: std.ArrayList(Part) = .empty,
+signatures: std.ArrayList(Signature) = .empty,
 speeds: std.ArrayList(Speed) = .empty,
 chords: std.ArrayList(engraver.At) = .empty,
 meter: ?engraver.Meter = null,

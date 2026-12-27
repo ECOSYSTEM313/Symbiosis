@@ -62,6 +62,12 @@ pub fn collect(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Liste
             };
             try voices(&song, s, i, lister, form, pieces.items);
         };
+        if (s.time.meters.len != 0) {
+            song.meter = theory.write.meters[s.time.meters.at(0).meter];
+            for (s.time.meters.items()) |p| if (p.at > 0) {
+                try song.signatures.append(a, .{ .at = @intCast(p.at), .meter = p.meter });
+            };
+        }
         try song.speeds.append(a, .{ .at = 0, .bpm = Timeline.tempoOf(s, 0) });
         for (s.time.tempos.items) |t| try song.speeds.append(a, .{ .at = @intCast(t.at), .bpm = t.bpm });
         const end = song.end();
@@ -250,7 +256,7 @@ fn bring(ui: *Ui, s: *Session, song: *Song, to: Ui.Target) !void {
     const virgin = isBlank(s);
     var place: ?usize = null;
     var scene = if (s.time.front) 0 else s.open.scene;
-    var tick: i64 = if (s.time.front) @divFloor(@max(0, ui.timeline.range.from), Track.bar) * Track.bar else 0;
+    var tick: i64 = if (s.time.front) s.time.meters.at(@max(0, ui.timeline.range.from)).start else 0;
     switch (to) {
         .cell => |x| {
             place = x.strip;
@@ -266,6 +272,16 @@ fn bring(ui: *Ui, s: *Session, song: *Song, to: Ui.Target) !void {
     if (parts.len > 1) place = null;
     const added = if (place == null) parts.len else 0;
     if (s.strips.items.len + added > Session.max_strips) return error.TooManyTracks;
+    // Validate the complete map before adding any tracks. Existing projects
+    // keep their own timeline, just as they do for the tempo map.
+    var meters = s.time.meters;
+    const adopt = virgin and s.time.front and meters.len == 0 and (song.meter != null or song.signatures.items.len > 0);
+    if (adopt) {
+        if (song.meter) |m| for (theory.write.meters, 0..) |x, j| {
+            if (std.meta.eql(m, x)) try meters.set(tick, @intCast(j));
+        };
+        for (song.signatures.items) |p| try meters.set(tick + p.at, p.meter);
+    }
     const bar = (song.meter orelse theory.write.Meter{}).bar();
     // A clip has room for so many bars and so many notes.
     var chunk: u32 = longest / bar * bar;
@@ -309,11 +325,13 @@ fn bring(ui: *Ui, s: *Session, song: *Song, to: Ui.Target) !void {
             const last = p.end();
             // All parts of a song go round together.
             const rest = @min(chunk, @max(bar, song.end() -| from));
-            c.steps = @intCast(full(rest, bar) / Track.ticks_per_step);
+            const end = if (adopt) @min(chunk, meters.ceil(tick + from + @max(1, @min(chunk, song.end() -| from))) - tick - from) else full(rest, bar);
+            c.steps = @intCast(@divFloor(end, Track.ticks_per_step));
             if (last <= from) if (s.time.front) continue;
             if (song.meter) |m| for (theory.write.meters, 0..) |x, j| if (std.meta.eql(x, m)) {
                 c.meter = @intCast(j);
             };
+            if (adopt) c.meter = meters.at(tick + from).meter;
             for (p.notes.items) |x| if (x.start >= from and x.start < from + chunk) {
                 _ = c.add(.{ .start = x.start - from, .length = @min(x.length, @as(u32, @intCast(c.length())) - (x.start - from)), .lane = if (p.drums) Track.drum_lane else 0, .pitch = x.pitch, .velocity = @max(1, x.velocity), .touch = x.touch, .sign = x.sign, .sung = x.sung });
             };
@@ -330,6 +348,7 @@ fn bring(ui: *Ui, s: *Session, song: *Song, to: Ui.Target) !void {
     }
     // The first song that comes brings its tempo, its key and its chords along.
     if (virgin) {
+        if (adopt) s.time.meters = meters;
         for (song.speeds.items, 0..) |x, n| {
             const bpm = std.math.clamp(x.bpm, Session.slowest, Session.fastest);
             if (n == 0) Timeline.setTempo(s, 0, bpm) else if (s.time.front) _ = Timeline.addTempo(s, tick + x.at, bpm) catch break;
@@ -395,4 +414,26 @@ fn instrument(p: *const Song.Part) Session.Item {
 }
 test "files are told apart by their names" {
     try std.testing.expect(isPaper("/a/Tune.MID") and isPaper("b.musicxml") and !isPaper("c.wav") and !isPaper("mid") and !isPaper(""));
+}
+
+test "mixed meter MIDI import adopts signatures only on an empty timeline" {
+    const t = try @import("ui/tests.zig").Test.init();
+    defer t.deinit();
+    const s = t.s;
+    s.remove(s.open);
+    t.ui.visit(s, .timeline);
+    var song = Song.init(std.testing.allocator);
+    defer song.deinit();
+    const a = song.arena.allocator();
+    song.meter = theory.write.meters[1];
+    try song.signatures.append(a, .{ .at = 2880, .meter = 5 });
+    const part = try song.parts.addOne(a);
+    part.* = .{};
+    try part.notes.append(a, .{ .start = 3000, .length = 120, .pitch = 60, .velocity = 78 });
+    try bring(t.ui, s, &song, .{ .chain = .{ .strip = 0 } });
+    try std.testing.expectEqual(5, s.time.meters.at(2880).meter);
+    try std.testing.expectEqual(6240, s.slot().?.clip.length());
+    song.signatures.items[0].meter = 4;
+    try bring(t.ui, s, &song, .fresh);
+    try std.testing.expectEqual(5, s.time.meters.at(2880).meter);
 }

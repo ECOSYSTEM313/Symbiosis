@@ -1407,3 +1407,110 @@ fn gestures(seed: u64) !void {
     }
     try whole(again);
 }
+
+test "mixed meter edits via mouse and keyboard, restores history, snaps and persists" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    Timeline.begin(s, 0);
+    try t.click(.{ .timeline = .meter });
+    try equal(2880, s.time.meters.at(0).end);
+    Timeline.begin(s, 3000);
+    for (0..4) |_| try expect(t.ui.key(s, 'y', .{}));
+    try equal(5, s.time.meters.at(2880).meter);
+    try equal(6240, s.time.meters.at(2880).end);
+    try expect(t.ui.key(s, 'Y', .{ .shift = true }));
+    try equal(1, s.time.meters.at(2880).meter);
+    t.ui.command(s, .undo);
+    try equal(5, s.time.meters.at(2880).meter);
+    t.ui.command(s, .redo);
+    try equal(1, s.time.meters.at(2880).meter);
+    t.ui.command(s, .undo);
+    try equal(5, s.time.meters.at(2880).meter);
+    t.ui.timeline.step = 1;
+    clicks(t, point(t, 1, 6190, .body), 1);
+    try equal(6240, t.ui.timeline.range.from);
+    clicks(t, point(t, 1, 6300, .body), 2);
+    try equal(5, s.slot().?.clip.meter);
+    try equal(14, s.slot().?.clip.steps);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const copy = try Project.read(alloc, 48000, text);
+    defer copy.destroy();
+    try expect(s.time.meters.same(&copy.time.meters));
+    try equal(6240, copy.time.meters.at(6240).start);
+    const off = try Project.fork(alloc, s, 48000);
+    defer off.destroy();
+    try expect(s.time.meters.same(&off.time.meters));
+    try equal(3 * bar, block(t, 0, 1).at);
+}
+
+test "mixed meter sends the ruler to the audio thread for count-in, grid launches and compound clicks" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    try s.time.meters.set(0, 1);
+    try s.time.meters.set(2880, 4);
+    try s.time.meters.set(5760, 5);
+    Timeline.tell(s);
+    var sound: [128]Pair = undefined;
+    s.engine.click.count.store(1, .release);
+    s.engine.playing.store(true, .release);
+    s.engine.render(&sound);
+    try expect(s.engine.meters.current().same(&s.time.meters));
+    try expect(s.engine.click.left.load(.acquire) <= 2880);
+    try expect(s.engine.click.left.load(.acquire) > 2800);
+    var click = @import("../../rack/click.zig"){};
+    click.lookIn(&s.time.meters, 0, 1, 0, 9121, 0);
+    try equal(13, click.waiting);
+    for ([_]u64{ 0, 960, 1920, 2880, 4320, 5760, 6240, 6720, 7200, 7680, 8160, 8640, 9120 }, 0..) |frame, i| {
+        try equal(frame, click.due[i].at);
+        try equal(i == 0 or i == 3 or i == 5 or i == 12, click.due[i].first);
+    }
+    const ctx = @import("../../rack/signal.zig").Context{ .rate = 48000, .tempo = 120, .position = 9118, .increment = 0.04, .frames = 128, .jump = false, .playing = true, .meters = &s.time.meters };
+    try equal(9120, Track.downbeat(&ctx).?.tick);
+    try equal(50, Track.downbeat(&ctx).?.frame);
+}
+
+test "mixed meter MIDI file preserves multiple signatures interleaved with tempo changes" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    try s.time.meters.set(0, 1);
+    try s.time.meters.set(2880, 5);
+    try s.time.meters.set(6240, 7);
+    _ = try Timeline.addTempo(s, 2880, 111);
+    _ = try Timeline.addTempo(s, 4800, 98);
+    var song = try @import("../papers.zig").collect(alloc, s, &t.ui.work, true, .midi);
+    defer song.deinit();
+    const midi = @import("theory").midi;
+    const file = try midi.write(alloc, &song);
+    defer alloc.free(file);
+    var read = try midi.read(alloc, file);
+    defer read.deinit();
+    try equal(3, read.meter.?.beats);
+    try equal(2, read.signatures.items.len);
+    try equal(2880, read.signatures.items[0].at);
+    try equal(5, read.signatures.items[0].meter);
+    try equal(6240, read.signatures.items[1].at);
+    try equal(7, read.signatures.items[1].meter);
+    try equal(3, read.speeds.items.len);
+}
+
+test "mixed meter render ranges follow the timeline or loop origin" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    try s.time.meters.set(0, 1);
+    try s.time.meters.set(2880, 5);
+    try s.time.meters.set(6240, 7);
+    Timeline.tell(s);
+    const Bounce = @import("../bounce.zig");
+    var room: [Session.scenes]Bounce.Part = undefined;
+    try expect(s.bounce.set(.what, 4));
+    try equal(6240, (try Bounce.plan(s, &room, 2))[0].ticks);
+    try equal(12000, (try Bounce.plan(s, &room, 3))[0].ticks);
+    Timeline.repeat(s, 2880, 12000);
+    try expect(s.bounce.set(.what, 5));
+    try equal(9120, (try Bounce.plan(s, &room, 2))[0].ticks);
+}

@@ -229,12 +229,16 @@ pub const Body = struct {
 var bodies: [64]Body = undefined;
 var made: usize = 0;
 /// How late the next ones are.
+pub var preset_folder: ?clap.String = null;
+pub var reject_preset = false;
 pub var lateness: u32 = 0;
 /// Every test begins with this, for it may be the first one of its process.
 pub fn reset() !void {
     try install();
     made = 0;
     lateness = 0;
+    preset_folder = null;
+    reject_preset = false;
     Clap.made = 0;
     Vst.made = 0;
     Unit.made = 0;
@@ -269,7 +273,7 @@ pub const outside = "/tmp/Symbiosis outside.vst3";
 /// Makes them known, once for each process.
 fn install() !void {
     if (common.Bundle.find(clap_path) != null) return;
-    try common.Bundle.keep(@ptrCast(&bodies), clap_path, &Clap.factory);
+    try common.Bundle.keep(@ptrCast(&bodies), clap_path, &Clap.bundle);
     try common.Bundle.keep(@ptrCast(&bodies), vst3_path, &Vst.factory);
     try common.Bundle.keep(@ptrCast(&bodies), outside, &Vst.factory);
     Unit.prepare();
@@ -327,6 +331,13 @@ const Clap = struct {
     var objects: [64]Clap = undefined;
     var made: usize = 0;
     const ids = [_][*:0]const u8{ "fake.effect", "fake.instrument", "fake.player", "fake.small", "fake.wide" };
+    const catalog = @import("discovery.zig");
+    const bundle = clap.Entry{ .init = undefined, .deinit = undefined, .get_factory = &factoryFor };
+    fn factoryFor(name: clap.String) callconv(.c) ?*const anyopaque {
+        if (std.mem.orderZ(u8, name, "clap.plugin-factory") == .eq) return &factory;
+        if (std.mem.orderZ(u8, name, "clap.preset-discovery-factory/2") == .eq) return &banks;
+        return null;
+    }
     const factory = clap.Factory{ .count = &count, .descriptor = &descriptor, .create = &create };
     const descriptors = blk: {
         const features = [_][*]const ?clap.String{
@@ -568,8 +579,59 @@ const Clap = struct {
     const for_latency = Host.Latency{ .get = &getLatency };
     const for_render = Host.Render{ .hurries = &hurries, .set = &wait };
     const for_gui = clap.Gui{ .is_api_supported = &guiKnows, .get_preferred_api = undefined, .create = &guiCreate, .destroy = &guiDestroy, .set_scale = undefined, .get_size = &guiSize, .can_resize = &guiStretches, .get_resize_hints = undefined, .adjust_size = &guiAdjust, .set_size = &guiSet, .set_parent = &guiParent, .set_transient = undefined, .suggest_title = undefined, .show = &guiShow, .hide = &guiHide };
+    const banks = catalog.Factory{ .count = &bankCount, .descriptor = &bankDescriptor, .create = &bankCreate };
+    const bank = catalog.Descriptor{ .id = "fake.presets", .name = "Test bank" };
+    var provider: catalog.Provider = undefined;
+    fn bankCount(_: *const catalog.Factory) callconv(.c) u32 {
+        return 1;
+    }
+    fn bankDescriptor(_: *const catalog.Factory, _: u32) callconv(.c) ?*const catalog.Descriptor {
+        return &bank;
+    }
+    fn bankCreate(_: *const catalog.Factory, index: *const catalog.Indexer, _: clap.String) callconv(.c) ?*const catalog.Provider {
+        provider = .{ .desc = &bank, .data = @constCast(index), .init = &bankInit, .destroy = &bankDestroy, .metadata = &metadata, .extension = undefined };
+        return &provider;
+    }
+    fn bankInit(p: *const catalog.Provider) callconv(.c) bool {
+        const index: *const catalog.Indexer = @ptrCast(@alignCast(p.data.?));
+        if (preset_folder) |path| {
+            _ = index.filetype(index, &.{ .name = "Bank", .ext = "fakebank" });
+            _ = index.location(index, &.{ .name = "On disk", .kind = 0, .path = path });
+        }
+        return index.location(index, &.{ .name = "Built in", .kind = 1 });
+    }
+    fn bankDestroy(_: *const catalog.Provider) callconv(.c) void {}
+    fn metadata(_: *const catalog.Provider, kind: u32, path: ?clap.String, r: *const catalog.Receiver) callconv(.c) bool {
+        if (kind == 0) {
+            if (path == null or !r.begin(r, null, null)) return false;
+            r.identify(r, &.{ .format = "clap", .id = ids[4] });
+            return true;
+        }
+        if (!r.begin(r, "Wrong plugin", "wrong")) return false;
+        r.identify(r, &.{ .format = "clap", .id = ids[0] });
+        if (!r.begin(r, "Soft", "key-first")) return false;
+        r.identify(r, &.{ .format = "clap", .id = ids[4] });
+        if (!r.begin(r, "Loud", "key-second")) return false;
+        r.identify(r, &.{ .format = "clap", .id = ids[4] });
+        return true;
+    }
+    const for_presets = catalog.Loader{ .load = &loadPreset };
+    fn loadPreset(p: *const clap.Plugin, kind: u32, path: ?clap.String, key: ?clap.String) callconv(.c) bool {
+        const c = of(p);
+        c.onAudio(false);
+        c.body.gain = 0;
+        if (reject_preset) return false;
+        if (kind == 0 and path != null and key == null) {
+            c.body.gain = 1.25;
+            return true;
+        }
+        if (kind != 1 or path != null or key == null) return false;
+        c.body.gain = if (std.mem.orderZ(u8, key.?, "key-first") == .eq) 0.5 else if (std.mem.orderZ(u8, key.?, "key-second") == .eq) 2 else return false;
+        return true;
+    }
     fn extension(p: *const clap.Plugin, name: clap.String) callconv(.c) ?*const anyopaque {
         const b = of(p).body;
+        if (b.kind == .wide and std.mem.orderZ(u8, name, "clap.preset-load/2") == .eq) return &for_presets;
         const list = .{ .{ "clap.params", &for_params }, .{ "clap.state", &for_state }, .{ "clap.audio-ports", &for_ports }, .{ "clap.note-ports", &for_notes }, .{ "clap.timer-support", &for_timers }, .{ "clap.latency", &for_latency }, .{ "clap.render", &for_render }, .{ "clap.gui", &for_gui } };
         inline for (list) |e| if (std.mem.eql(u8, std.mem.span(name), e[0])) return if (b.kind == .player and comptime std.mem.eql(u8, e[0], "clap.audio-ports")) null else e[1];
         return null;

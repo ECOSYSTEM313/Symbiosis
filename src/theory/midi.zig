@@ -27,7 +27,19 @@ pub fn write(alloc: std.mem.Allocator, s: *const Song) ![]u8 {
     var at: u32 = 0;
     var i: usize = 0;
     var c: usize = 0;
-    while (i < s.speeds.items.len or c < s.chords.items.len) {
+    var change: usize = 0;
+    while (i < s.speeds.items.len or c < s.chords.items.len or change < s.signatures.items.len) {
+        if (change < s.signatures.items.len) {
+            const p = s.signatures.items[change];
+            if ((i >= s.speeds.items.len or p.at <= s.speeds.items[i].at) and (c >= s.chords.items.len or p.at <= s.chords.items[c].at)) {
+                const meter = engraver.meters[p.meter];
+                try length(t, p.at -| at);
+                at = @max(at, p.at);
+                try t.writeAll(&.{ 0xff, 0x58, 4, meter.beats, std.math.log2_int(u8, meter.unit), if (meter.triple()) 36 else 24, 8 });
+                change += 1;
+                continue;
+            }
+        }
         const speed_next = i < s.speeds.items.len and (c == s.chords.items.len or s.speeds.items[i].at <= s.chords.items[c].at);
         const to = if (speed_next) s.speeds.items[i].at else s.chords.items[c].at;
         try length(t, to -| at);
@@ -149,6 +161,11 @@ pub fn read(alloc: std.mem.Allocator, data: []const u8) !Song {
     }
     song.settle();
     try sing(&song, words.items);
+    std.mem.sort(Song.Signature, song.signatures.items, {}, struct {
+        fn before(_: void, x: Song.Signature, y: Song.Signature) bool {
+            return x.at < y.at;
+        }
+    }.before);
     std.mem.sort(Song.Speed, song.speeds.items, {}, struct {
         fn before(_: void, x: Song.Speed, y: Song.Speed) bool {
             return x.at < y.at;
@@ -317,8 +334,10 @@ fn readTrack(song: *Song, body: []const u8, per_beat: u64, total: *usize, words:
                         const us = @as(u32, says[0]) << 16 | @as(u32, says[1]) << 8 | says[2];
                         if (us > 0 and song.speeds.items.len < 4096) try song.speeds.append(a, .{ .at = tick, .bpm = 60_000_000 / @as(f64, @floatFromInt(us)) });
                     },
-                    0x58 => if (says.len >= 2 and song.meter == null and says[1] < 6) for (engraver.meters) |m| {
-                        if (m.beats == says[0] and m.unit == @as(u8, 1) << @intCast(says[1])) song.meter = m;
+                    0x58 => if (says.len >= 2 and says[1] < 6) for (engraver.meters, 0..) |m, index| {
+                        if (m.beats != says[0] or m.unit != @as(u8, 1) << @intCast(says[1])) continue;
+                        if (tick == 0) song.meter = m else if (song.signatures.items.len < 4096) try song.signatures.append(a, .{ .at = tick, .meter = @intCast(index) });
+                        break;
                     },
                     0x59 => if (says.len == 2 and song.key == null) {
                         const f: i8 = @bitCast(says[0]);

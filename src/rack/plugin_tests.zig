@@ -573,7 +573,7 @@ test "isolated live instrument recovers a held key, bounds retries and keeps the
     // Stop the child without closing its socket. The callback must finish
     // even when the queue fills and playback cannot get a single response.
     try equal(0, std.c.kill(x.connection.child.id.?, .STOP));
-    for (0..96) |_| m.process(in, &ctx, 0, ctx.frames);
+    for (0..x.shared.blocks.len + 8) |_| m.process(in, &ctx, 0, ctx.frames);
     try expect(x.failed.load(.acquire));
     try equal(0, energy(m.out[0].audio.data[0][0..ctx.frames]));
     for (0..2) |step| {
@@ -599,4 +599,30 @@ test "isolated live instrument recovers a held key, bounds retries and keeps the
     const fallback = try p.save(alloc);
     defer alloc.free(fallback);
     try std.testing.expectEqualSlices(u8, saved, fallback);
+}
+
+test "isolated live latency follows the hardware buffer at a render boundary" {
+    const exe = std.mem.span(getenv("SYMBIOSIS_TEST_WORKER") orelse return error.SkipZigTest);
+    const prev = Plugin.Live.setup;
+    Plugin.Live.setup = .{ .io = std.testing.io, .exe = exe };
+    defer Plugin.Live.setup = prev;
+    Plugin.Live.buffer(128);
+    defer Plugin.Live.buffer(0);
+    const m = try Module.create(alloc, .plugin, 1, 48000);
+    defer m.release();
+    const p = m.state.plugin;
+    try p.load(m, &lowpass);
+    const intrinsic = p.behind() - 256;
+    try equal(256, p.core.?.live.lookahead);
+    Plugin.Live.buffer(512);
+    _ = p.watch(m);
+    try equal(intrinsic + 256, p.behind());
+    try expect(p.leave());
+    _ = p.watch(m);
+    try equal(intrinsic + 1024, p.behind());
+    Plugin.Live.buffer(64);
+    _ = p.watch(m);
+    try expect(p.leave());
+    _ = p.watch(m);
+    try equal(intrinsic + 256, p.behind());
 }

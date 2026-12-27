@@ -10,6 +10,7 @@ const Plugin = Module.Plugin;
 const Alloc = std.mem.Allocator;
 const Presets = @This();
 
+const chain_ending = ".symbiosis-chain";
 pub const ending = ".symbiosis-preset";
 /// No more than so many are listed, and no file is larger.
 const most = 4000;
@@ -35,10 +36,11 @@ folder: []const u8 = "",
 shared: [2][]const u8 = .{ "", "" },
 /// The module that `all` is about, and what that is.
 of: u32 = 0,
+chain: bool = false,
 
 pub fn deinit(x: *Presets) void {
     if (x.arena) |*a| a.deinit();
-    x.* = .{ .folder = x.folder, .shared = x.shared };
+    x.* = .{ .folder = x.folder, .shared = x.shared, .chain = x.chain };
 }
 /// What the folder of a device is called.
 fn folderOf(m: *const Module, buf: *[Label.room + 16]u8) []const u8 {
@@ -71,13 +73,13 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
     x.of = m.id;
     var buf: [Label.room + 16]u8 = undefined;
     if (io) |i| if (x.folder.len > 0) {
-        try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, folderOf(m, &buf) }), "", ending, 0);
+        try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, if (x.chain) "Chains" else folderOf(m, &buf) }), "", if (x.chain) chain_ending else ending, 0);
         order(list.items);
     };
-    if (m.state == .plugin) {
+    if (!x.chain and m.state == .plugin) {
         const p = m.state.plugin;
         const first = list.items.len;
-        for (try p.programs(a), 0..) |l, i| {
+        for (try p.programsWithIo(a, io), 0..) |l, i| {
             const name = std.mem.trim(u8, l.text(), " ");
             try list.append(a, .{ .sort = .brought, .name = if (name.len > 0) try a.dupe(u8, name) else try std.fmt.allocPrint(a, "Program {d}", .{i + 1}), .index = i });
             if (list.items.len - first == most) break;
@@ -152,20 +154,24 @@ pub const Kept = enum { new, replaced, there };
 /// `over` says so.
 pub fn save(x: *Presets, alloc: Alloc, io: std.Io, s: *const Session, m: *const Module, name: []const u8, over: bool) !Kept {
     if (x.folder.len == 0) return error.NoPlace;
-    if (m.state == .plugin and m.state.plugin.core == null) return error.PluginMissing;
+    if (!x.chain and m.state == .plugin and m.state.plugin.core == null) return error.PluginMissing;
     var one: [Label.room + 16]u8 = undefined;
     var two: [Label.room]u8 = undefined;
     const title = clean(name, &two);
     if (title.len == 0) return error.NoName;
-    const folder = try std.fs.path.join(alloc, &.{ x.folder, folderOf(m, &one) });
+    const folder = try std.fs.path.join(alloc, &.{ x.folder, if (x.chain) "Chains" else folderOf(m, &one) });
     defer alloc.free(folder);
-    const path = try std.mem.concat(alloc, u8, &.{ folder, "/", title, ending });
+    const path = try std.mem.concat(alloc, u8, &.{ folder, "/", title, if (x.chain) chain_ending else ending });
     defer alloc.free(path);
     const dir = std.Io.Dir.cwd();
     try dir.createDirPath(io, folder);
     const there = if (dir.access(io, path, .{})) true else |_| false;
     if (there and !over) return .there;
-    const text = try Project.writePreset(alloc, s, m.id);
+    const text = if (x.chain) try Project.writeChain(alloc, s, m.id) else try Project.writePreset(alloc, s, m.id);
+    if (text.len > longest) {
+        alloc.free(text);
+        return error.FileTooBig;
+    }
     defer alloc.free(text);
     // A file is there as a whole or not at all.
     const half = try std.mem.concat(alloc, u8, &.{ path, ".part" });
@@ -187,7 +193,7 @@ pub fn load(x: *Presets, alloc: Alloc, io: ?std.Io, s: *Session, id: u32, k: usi
     const text = std.Io.Dir.cwd().readFileAlloc(io orelse return error.Gone, p.path, alloc, .limited(longest)) catch |e| return if (e == error.OutOfMemory) e else error.Gone;
     defer alloc.free(text);
     if (p.sort == .own) {
-        x.of = try Project.takePreset(alloc, s, id, text);
+        x.of = if (x.chain) try Project.takeChain(alloc, s, text, p.name) else try Project.takePreset(alloc, s, id, text);
         return x.of;
     }
     try m.state.plugin.open(m, text);

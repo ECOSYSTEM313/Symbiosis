@@ -283,7 +283,7 @@ pub fn go(s: *Session, here: i64) void {
     adjust(s);
     // The sound begins before that: with the loop, or with the bar.
     const l = &s.time.loop;
-    const bar_line = @divFloor(here, Track.bar) * Track.bar;
+    const bar_line = s.time.meters.at(here).start;
     const led = s.engine.measured.load(.monotonic) != 0;
     const course = if (led) Tempo.Course{ .base = s.engine.speed() } else s.engine.course();
     const at: f64 = @floatFromInt(here);
@@ -380,7 +380,10 @@ pub fn follow(s: *Session) bool {
             } else {
                 // Whole bars, for the picture.
                 const c = &s.at(spot).?.body.sound;
-                c.steps = 16 * @as(u16, @intCast(@min(Tape.Clip.max_steps / 16, 1 + @divTrunc(@as(i64, @intFromFloat(s.progress(spot) orelse 0)), Track.bar))));
+                const now = Session.Timeline.place(s);
+                const played: i64 = @intFromFloat(s.progress(spot) orelse 0);
+                const long = played + s.time.meters.at(now).end - now;
+                c.steps = @intCast(std.math.clamp(@divFloor(long + Track.ticks_per_step - 1, Track.ticks_per_step), 1, Tape.Clip.max_steps));
                 continue;
             }
             changed = true;

@@ -64,6 +64,7 @@ pub const Lab = @import("ui/lab.zig");
 pub const Bay = @import("ui/bay.zig");
 pub const Reins = @import("ui/reins.zig");
 pub const Presets = @import("ui/presets.zig");
+pub const Recall = @import("ui/recall.zig");
 pub const Zones = @import("ui/zones.zig");
 const Area = style.Area;
 const Ui = @This();
@@ -77,6 +78,7 @@ const Slot = struct { strip: usize, id: u32 };
 pub const Action = union(enum) {
     play,
     record,
+    recall: Recall.Press,
     tempo,
     tap,
     /// The clock of another device leads.
@@ -138,6 +140,8 @@ pub const Action = union(enum) {
     bay: Bay.Press,
     /// What the macros lead.
     rein: Reins.Press,
+    matrix_route: struct { id: u32, route: u2 },
+    capture_motion: u32,
     preset: Presets.Press,
     zone: Zones.Press,
     wire: Wires.Press,
@@ -457,6 +461,8 @@ maker: Maker = .{},
 input: ?*Input = null,
 work: Track.Lister = .{},
 /// Device problems and what did not work.
+groove: ?@import("recall.zig").Groove = null,
+recall: ?*@import("recall.zig") = null,
 status: []const u8 = "",
 /// Room for what is said.
 words: [160]u8 = undefined,
@@ -481,6 +487,7 @@ const fastest = Session.fastest;
 const Shelf = union(enum) { none, clip: *Session.Copy, part: *Session.Timeline.Scrap };
 /// Before the session goes.
 pub fn deinit(ui: *Ui, s: *Session) void {
+    Recall.close(ui, s);
     Surfaces.deinit(ui, s.engine.alloc);
     ui.shelve(s, .none);
     ui.timeline.deinit(s.engine.alloc);
@@ -617,6 +624,15 @@ pub fn over(ui: *const Ui, x: i32, y: i32) ?*const Hit {
 pub fn say(ui: *Ui, result: anyerror!void) void {
     result catch |e| {
         ui.status = switch (e) {
+            error.TooManyMeters => "The timeline can hold up to 128 meter changes.",
+            error.InvalidMeter => "Place the meter change on a sixteenth-note boundary within the song.",
+            error.NoPlayedNotes => "Choose a lane with piano-roll notes first.",
+            error.NoPerformance => "Play a few notes or move a controller on this track first.",
+            error.PassageFull => "This take exceeds clip capacity. Choose fewer bars or use a new clip.",
+            error.SelectClip => "Choose New Clip or select a MIDI clip first.",
+            error.ChangedTrack => "The selected track or clip changed. Cancel and reopen the preview.",
+            error.NoMotion => "Play a passage before capturing motion.",
+            error.MotionBusy => "The transport moved during capture. Try again.",
             error.NoteLoop => "A notes cable cannot run in a circle.",
             error.AlreadyConnected => "These two are already connected.",
             error.TooManyModules => "The rack is full.",
@@ -862,6 +878,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     switch (h.action) {
         .play => ui.playOrStop(s),
         .record => ui.say(s.record()),
+        .recall => |action| Recall.press(ui, s, action),
         .tempo => if (s.engine.follow.load(.monotonic)) {
             ui.status = "The clock from outside decides about the tempo. EXT ends that.";
         } else {
@@ -962,6 +979,14 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .power => |id| if (s.patch.find(id)) |m| m.off.store(!m.off.load(.monotonic), .monotonic),
         .edit => |id| ui.asked = id,
         .bay => |p| Bay.press(ui, s, p, x, y),
+        .matrix_route => |r| if (s.patch.find(r.id)) |m| {
+            if (m.kind == .mod_matrix) m.chosen = r.route;
+        },
+        .capture_motion => |id| {
+            if (s.captureMotion(id)) {
+                ui.status = "Captured into an empty MIDI clip. Bypass a generator to hear just the clip.";
+            } else |err| ui.say(err);
+        },
         .preset => |p| Presets.press(ui, s, p),
         .zone => |p| Zones.press(ui, s, p),
         .rein => |p| Reins.press(ui, s, p, x, y, twice),
@@ -1444,6 +1469,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
 }
 /// The mouse holds nothing any more, whatever it did.
 pub fn empty(ui: *Ui, s: *Session) void {
+    Recall.close(ui, s);
     Control.end(ui, s);
     notes.letGo(ui, s);
     ui.unhand(s);
@@ -1662,7 +1688,7 @@ pub fn onto(ui: *Ui, s: *const Session, cargo: Cargo, i: usize) Goal {
 /// The module that a part of a panel belongs to.
 fn moduleOf(action: Action) ?u32 {
     return switch (action) {
-        .sample, .hear, .title, .remove, .power, .gauge => |id| id,
+        .sample, .hear, .title, .remove, .power, .capture_motion, .gauge => |id| id,
         .knob => |k| k.id,
         .choice => |c| c.setting.id,
         .stick => |k| k.id,
@@ -2269,6 +2295,10 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         Stage.key(ui, s, ch);
         return true;
     }
+    if (ui.recall != null) {
+        Recall.key(ui, s, ch);
+        return true;
+    }
     if (ui.typing == .verse) {
         Verse.letter(ui, s, ch, mods);
         return true;
@@ -2279,6 +2309,14 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     }
     if (ui.typing != .none) {
         ui.letter(s, ch, mods.text);
+        return true;
+    }
+    if (mods.shift and (ch == 'q' or ch == 'Q') and ui.tab == .clip and ui.low and ui.roll.on and s.slot() != null) {
+        Recall.press(ui, s, .timing);
+        return true;
+    }
+    if (mods.shift and (ch == 'r' or ch == 'R') and s.strip().sort() == .midi) {
+        Recall.press(ui, s, .open);
         return true;
     }
     // In the tracker the letters write, also while the keys of the computer play.
@@ -2734,6 +2772,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         Map.list(ui, s);
     }
     ui.drawCarried(s);
+    Recall.draw(ui);
 }
 fn drawTop(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
@@ -2745,9 +2784,12 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     ui.button(126, 9, 48, if (s.chronicle.state == .waits) "READY" else "WRITE", style.red, s.chronicle.state == .writes or s.chronicle.state == .ends, .{ .timeline = .write });
     // Where the song is on the timeline. While bars are counted, how many are left.
     const counted = Session.Timeline.counted(s);
-    const at = @divFloor(counted orelse Session.Timeline.place(s), 960);
-    const left = if (counted != null) @divFloor(s.time.start, Track.bar) - @divFloor(at, 4) else 0;
-    g.text(.value, 184, 14, if (counted != null) style.red else if (s.engine.where() != null) style.bright else style.dim, if (left > 0) style.print(&buf, "-{d}.{d}", .{ left, @mod(at, 4) + 1 }) else style.print(&buf, "{d}.{d}", .{ @divFloor(at, 4) + 1, @mod(at, 4) + 1 }));
+    const play_tick = counted orelse Session.Timeline.place(s);
+    const measure = s.time.meters.at(play_tick);
+    const left = if (counted != null) s.time.meters.at(s.time.start).number - measure.number else 0;
+    const beat_in_bar = measure.beat(play_tick) + 1;
+    const position = if (left > 0) style.print(&buf, "-{d}.{d}", .{ left, beat_in_bar }) else style.print(&buf, "{d}.{d}", .{ measure.number + 1, beat_in_bar });
+    g.text(if (position.len > 5) .small else .value, 180, 14, if (counted != null) style.red else if (s.engine.where() != null) style.bright else style.dim, position);
     const follows = s.engine.follow.load(.monotonic);
     ui.button(236, 9, 32, "EXT", style.cv, follows, .follow);
     // Ticks come in, whether the song follows them or not.
@@ -2882,6 +2924,10 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
     g.rect(f.x, f.y, f.w, 1, style.edge);
     ui.toggle(f.x + 8, f.y + 3, "BROWSER", ui.side, .show_browser);
     ui.toggle(f.x + 70, f.y + 3, "DETAIL", ui.low, .show_detail);
+    const timing = ui.tab == .clip and ui.low and ui.roll.on and s.slot() != null and !ui.master;
+    if (timing) ui.toggle(f.x + 180, f.y + 3, "TIMING", true, .{ .recall = .timing });
+    const message_x = f.x + @as(i32, if (timing) 236 else 182);
+    ui.toggle(f.x + 124, f.y + 3, "RECALL", s.strip().sort() == .midi and !ui.master, .{ .recall = .open });
     const load = style.print(&buf, "audio {d:.1} %", .{ui.load * 100});
     var right = f.x + f.w - 8 - Screen.measure(.small, load, 0);
     g.text(.small, right, f.y + 3, style.dim, load);
@@ -2904,7 +2950,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         const st = &n.clip.settings;
         break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });
     } else "Drag instruments, effects and sounds from the left onto a track. A double click puts them on the open one.";
-    g.text(.small, f.x + 128, f.y + 3, if (ui.status.len > 0) style.cv else style.dim, style.fit(says, style.small(right - f.x - 140)));
+    g.text(.small, message_x, f.y + 3, if (ui.status.len > 0) style.cv else style.dim, style.fit(says, style.small(right - message_x - 12)));
 }
 fn toggle(ui: *Ui, x: i32, y: i32, label: []const u8, on: bool, action: Action) void {
     ui.screen.text(.small, x, y, if (on) style.bright else 0x5a6176, label);

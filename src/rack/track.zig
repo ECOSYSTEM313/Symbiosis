@@ -185,6 +185,7 @@ exchange: @import("exchange.zig").Exchange(Clip) = .{ .slots = @splat(nothing) }
 score: Score.Reader(Clip) = .{},
 /// What the grid plays, for whoever puts it on the timeline.
 diary: Diary = .{},
+performance: @import("performance.zig") = .{},
 takes: @import("ring.zig").Ring(Take, 1024) = .{},
 /// Which track this is, for its MIDI channels.
 number: Atomic(u32) = .init(0),
@@ -480,7 +481,7 @@ pub const Bar = struct { frame: usize, tick: i64 };
 /// Where the timeline goes on elsewhere, that is as good as a bar.
 pub fn downbeat(ctx: *const sig.Context) ?Bar {
     if (ctx.leap) return .{ .frame = 0, .tick = @intFromFloat(@floor(ctx.position + epsilon)) };
-    const start = @ceil((ctx.place() - epsilon) / bar) * bar + fl(ctx.shift);
+    const start = fl(ctx.meters.ceil(@intFromFloat(@ceil(ctx.place() - epsilon)))) + fl(ctx.shift);
     const frame = @max(0, @ceil((start - ctx.position) / ctx.increment - epsilon));
     return if (frame < fl(ctx.frames)) .{ .frame = @intFromFloat(frame), .tick = @intFromFloat(start) } else null;
 }
@@ -522,7 +523,7 @@ fn assume(t: *Track, out: []sig.Signal, ctx: *const sig.Context, frame: u16, tic
         t.recall(out, frame, tick);
     } else {
         t.show(&nothing, nothing.id);
-        t.begin(ctx.shift + @as(i64, @intFromFloat(@floor((tick - fl(ctx.shift) + epsilon) / bar) * bar)), tick);
+        t.begin(ctx.shift + ctx.meters.at(@intFromFloat(@floor(tick - fl(ctx.shift) + epsilon))).start, tick);
     }
     t.came = tick;
 }
@@ -557,7 +558,7 @@ fn edit(t: *Track, out: []sig.Signal, ctx: *const sig.Context, version: u32) voi
 pub fn joins(former: *Atomic(i64), ctx: *const sig.Context) i64 {
     const at = former.swap(never, .acquire);
     if (!ctx.jump and at != never and fl(at) <= ctx.position + epsilon) return at;
-    return @as(i64, @intFromFloat(@floor((ctx.place() + epsilon) / bar) * bar)) + ctx.shift;
+    return ctx.meters.at(@intFromFloat(@floor(ctx.place() + epsilon))).start + ctx.shift;
 }
 /// What the grid has for the track counts, unless it still follows the timeline.
 fn receive(t: *Track) void {
@@ -838,11 +839,13 @@ fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live
         if (!heard_here or k.* != null or !t.press(out, frame, lane, l.pitch, l.velocity, .{})) return;
         k.* = .{ .velocity = l.velocity, .port = l.port, .channel = l.channel, .trial = l.trial, .at = fl(t.now + l.frame) - l.late };
         t.down += 1;
+        t.performance.note(ctx, l, lane);
         if (t.records and !l.trial) t.hold(&k.*.?, at);
     } else for (&t.keys, 0..) |*all_keys, i| {
         const k = if (all_keys[l.pitch]) |*x| x else continue;
         if (k.port != l.port or k.channel != l.channel) continue;
         t.lift(out, frame, @intCast(i), l.pitch);
+        if (!k.trial) t.performance.note(ctx, l, @intCast(i));
         t.store(@intCast(i), l.pitch, k, at);
         all_keys[l.pitch] = null;
         t.down -= 1;
@@ -880,6 +883,7 @@ fn steer(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Li
         if (!(heard_here and i == lane) and !(rests and x.hand != 0)) continue;
         const before = x.*;
         x.hand = m.value;
+        t.performance.wheel(ctx, l, w, m.value);
         t.tell(out, @intCast(l.frame), w, m.value);
         if (!ctx.playing) {
             x.until = if (springs and !rests) held_down else free;

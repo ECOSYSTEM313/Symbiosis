@@ -459,3 +459,32 @@ test "mix desk adds a missing return and keeps scene addresses when renewing an 
     defer other.destroy();
     try equal(s.mix.scenes[0].items.len, other.mix.scenes[0].items.len);
 }
+
+test "performance counters distinguish late callbacks from driver dropouts and rejected MIDI" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const a = r.x.audio;
+    const e = &r.t.s.engine;
+    a.account(0, 500);
+    a.account(48, 1000000);
+    try equal(0, a.overruns.load(.monotonic));
+    a.account(48, 1001000);
+    a.account(96, 250000);
+    try equal(1001, a.worst_us.load(.monotonic));
+    try equal(1, a.overruns.load(.monotonic));
+    try equal(0, a.drops.load(.monotonic));
+    var data = [_]f32{ 0, 1, -0.25, std.math.inf(f32), std.math.nan(f32), @bitCast(@as(u32, 1)) };
+    a.guard(&data);
+    try std.testing.expectEqualSlices(f32, &.{ 0, 1, -0.25, 0, 0, 0 }, &data);
+    try equal(2, a.invalid.load(.monotonic));
+    try equal(1, a.subnormal.load(.monotonic));
+    while (e.typed.push(.{ .time = 0 })) {}
+    while (e.inbox.push(.{ .time = 0 })) {}
+    try equal(2, e.midiDrops());
+    _ = r.t.ui.tick(r.t.s);
+    try r.click(.calm);
+    try equal(0, e.midiDrops());
+    try equal(0, a.worst_us.load(.monotonic));
+    try equal(0, a.invalid.load(.monotonic));
+    try equal(0, a.overruns.load(.monotonic));
+}

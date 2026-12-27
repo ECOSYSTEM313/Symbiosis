@@ -15,6 +15,7 @@ const grid = @import("grid.zig");
 const style = @import("style.zig");
 const Area = style.Area;
 const Wires = @This();
+const Stats = struct { worst: u32 = 0, late: u32 = 0, midi: u32 = 0, bad: u32 = 0, tiny: u32 = 0 };
 
 const top = 26;
 const left = 404;
@@ -48,6 +49,7 @@ side: Interface.Side = .out,
 under: i32 = 0,
 beside: i32 = 0,
 drops: u32 = 0,
+stats: Stats = .{},
 /// What the channels that come in were at last, for the lamps.
 loud: [sig.inputs]f32 = @splat(0),
 said: [200]u8 = undefined,
@@ -67,6 +69,9 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     const drops = x.audio.drops.load(.monotonic);
     if (drops != w.drops) changed = changed or inSight(ui);
     w.drops = drops;
+    const next_stats = Stats{ .worst = x.audio.worst_us.load(.monotonic), .late = x.audio.overruns.load(.monotonic), .midi = s.engine.midiDrops(), .bad = x.audio.invalid.load(.monotonic), .tiny = x.audio.subnormal.load(.monotonic) };
+    if (!std.meta.eql(w.stats, next_stats)) changed = changed or inSight(ui);
+    w.stats = next_stats;
     if (s.engine.inlet) |i| for (&w.loud, &i.levels) |*to, *level| {
         const now: f32 = @bitCast(level.swap(0, .monotonic));
         const next = @max(now, to.* * 0.85);
@@ -116,7 +121,13 @@ pub fn press(ui: *Ui, s: *Session, what: Press) void {
                 .frames => |by| if (s.recording()) ui.say(error.Recording) else x.chooseFrames(by),
                 .main => |by| x.choosePair(false, by),
                 .cue => |by| x.choosePair(true, by),
-                .calm => x.audio.drops.store(0, .monotonic),
+                .calm => {
+                    x.audio.clearStats();
+                    s.engine.clearMidiDrops();
+                    ui.wires.drops = 0;
+                    ui.wires.stats = .{};
+                    ui.status = "Cleared audio and MIDI performance counters.";
+                },
                 .pace => if (s.recording()) ui.say(error.Recording) else {
                     ui.wants = .pace;
                 },
@@ -206,6 +217,10 @@ fn choices(ui: *Ui, x: *const Interface, x0: i32, y0: i32) void {
         .open => ways,
     });
     if (ui.wires.drops > 0) ui.small(x0 + left - 146, y - 5, 122, 18, style.print(&buf, "{d} DROPOUTS", .{ui.wires.drops}), style.red, false, .{ .wire = .calm });
+    const stats = ui.wires.stats;
+    const status = style.print(&buf, "MAX {d} us   LATE {d}   MIDI LOST {d}", .{ stats.worst, stats.late, stats.midi });
+    ui.small(x0 + 4, y + 37, left - 30, 19, status, if (stats.late > 0 or stats.midi > 0) style.red else style.dim, false, .{ .wire = .calm });
+    ui.small(x0 + 4, y + 58, left - 30, 18, style.print(&buf, "INVALID {d}   TINY {d}     RESET", .{ stats.bad, stats.tiny }), if (stats.bad != 0) style.red else style.dim, false, .{ .wire = .calm });
     if (now != null and rate != x.audio.rate) {
         g.text(.small, x0 + 4, y + 22, style.cv, style.print(&buf, "The song plays at {d} kHz and is converted.", .{x.audio.rate / 1000}));
         ui.small(x0 + left - 146, y + 17, 122, 18, style.print(&buf, "PLAY IT AT {d}", .{rate / 1000}), style.teal, false, .{ .wire = .pace });

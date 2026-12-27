@@ -10,6 +10,7 @@ const Parameter = common.Parameter;
 const Desk = common.Desk;
 const Atomic = std.atomic.Value;
 const Clap = @This();
+const Catalog = @import("discovery.zig");
 
 pub const Port = extern struct { id: u32, name: [256]u8 = @splat(0), flags: u32, channels: u32, type: ?abi.String = null, pair: u32 = 0xffffffff };
 pub const Ports = extern struct {
@@ -78,6 +79,10 @@ pub fn look(alloc: std.mem.Allocator, path: []const u8, all: *std.ArrayList(Entr
     }
 }
 fn factoryOf(path: []const u8) !*const abi.Factory {
+    const f = (try entryOf(path)).get_factory("clap.plugin-factory") orelse return error.Plugin;
+    return @ptrCast(@alignCast(f));
+}
+fn entryOf(path: []const u8) !*const abi.Entry {
     if (common.Bundle.find(path)) |f| return @ptrCast(@alignCast(f));
     const b = try common.Bundle.open(path);
     const entry = common.Bundle.data(b, abi.Entry, "clap_entry") orelse return error.Plugin;
@@ -86,15 +91,16 @@ fn factoryOf(path: []const u8) !*const abi.Factory {
     @memcpy(buf[0..path.len], path);
     buf[path.len] = 0;
     if (entry.version.major < 1 or !entry.init(buf[0..path.len :0])) return error.Plugin;
-    const f = entry.get_factory("clap.plugin-factory") orelse return error.Plugin;
-    try common.Bundle.keep(b, path, f);
-    return @ptrCast(@alignCast(f));
+    try common.Bundle.keep(b, path, entry);
+    return entry;
 }
 
 alloc: std.mem.Allocator,
 desk: *Desk,
 host: abi.Host,
 plugin: *const abi.Plugin,
+bundle: ?*const abi.Entry = null,
+catalog: Catalog = .{},
 name: Label = .{},
 hears: bool = false,
 ins: u32 = 0,
@@ -144,6 +150,7 @@ keys: [256]Event = undefined,
 key_count: usize = 0,
 // Main thread.
 timers: [8]?Timer = @splat(null),
+preset_changed: Atomic(bool) = .init(false),
 wants_call: Atomic(bool) = .init(false),
 needs_scan: Atomic(bool) = .init(false),
 wants_restart: Atomic(bool) = .init(false),
@@ -161,7 +168,10 @@ fn of(h: *const abi.Host) *Clap {
 }
 /// Main thread, like everything here that does not say otherwise.
 pub fn open(alloc: std.mem.Allocator, id: Label, path: []const u8, desk: *Desk) !*Clap {
-    return make(alloc, try factoryOf(path), id, desk);
+    const entry = try entryOf(path);
+    const x = try make(alloc, try factoryOf(path), id, desk);
+    x.bundle = entry;
+    return x;
 }
 /// The same for a factory that is already there.
 pub fn make(alloc: std.mem.Allocator, factory: *const abi.Factory, id: Label, desk: *Desk) !*Clap {
@@ -270,6 +280,7 @@ fn ours(x: *const Clap, b: Audio) [][*]f32 {
     return x.channels[from..][0..b.channels];
 }
 fn forget(x: *Clap) void {
+    x.catalog.deinit();
     x.values.deinit(x.alloc);
     x.alloc.free(x.cookies);
     x.alloc.free(x.inputs);
@@ -533,12 +544,33 @@ pub fn minds(_: *const Clap, _: common.Plugs, _: common.Plugs) bool {
 }
 /// Several times a second. True if it has to rest and start again.
 pub fn tick(x: *Clap) bool {
+    if (x.preset_changed.swap(false, .acq_rel) and !x.needs_scan.load(.acquire)) x.refresh();
     if (x.wants_call.swap(false, .acq_rel)) x.plugin.on_main_thread(x.plugin);
     for (&x.timers, 0..) |*t, i| if (t.*) |*y| if (now() >= y.next) {
         y.next = now() + y.every;
         if (x.get(Timers, "clap.timer-support")) |mine| mine.ring(x.plugin, @intCast(i));
     };
     return x.wants_restart.load(.acquire) or x.needs_scan.load(.acquire);
+}
+fn loader(x: *const Clap) ?*const Catalog.Loader {
+    return x.get(Catalog.Loader, "clap.preset-load/2") orelse x.get(Catalog.Loader, "clap.preset-load.draft/2");
+}
+pub fn programs(x: *Clap, alloc: std.mem.Allocator, io: ?std.Io, out: *std.ArrayList(Label)) !void {
+    const entry = x.bundle orelse return;
+    if (x.loader() == null) return;
+    const ptr = entry.get_factory("clap.preset-discovery-factory/2") orelse entry.get_factory("clap.preset-discovery-factory/draft-2") orelse return;
+    try x.catalog.read(x.alloc, io, @ptrCast(@alignCast(ptr)), x.plugin.desc.id);
+    for (x.catalog.items.items) |item| try out.append(alloc, item.name);
+}
+pub fn program(x: *Clap, k: usize) !void {
+    const load = x.loader() orelse return error.NoPreset;
+    const previous = try x.save(x.alloc);
+    defer x.alloc.free(previous);
+    x.catalog.load(x.plugin, load, k) catch |err| {
+        if (err == error.PluginState and previous.len != 0) x.restore(previous) catch return error.RollbackFailed;
+        return err;
+    };
+    if (!x.needs_scan.load(.acquire)) x.refresh();
 }
 pub fn save(x: *const Clap, alloc: std.mem.Allocator) ![]u8 {
     const s = x.get(abi.State, "clap.state") orelse return alloc.alloc(u8, 0);
@@ -619,6 +651,15 @@ pub fn stretch(x: *Clap, to: common.Size) common.Size {
 }
 
 // What the plug-in may ask of us.
+const HostPresets = extern struct {
+    problem: *const fn (*const abi.Host, u32, ?abi.String, ?abi.String, i32, ?abi.String) callconv(.c) void,
+    loaded: *const fn (*const abi.Host, u32, ?abi.String, ?abi.String) callconv(.c) void,
+};
+fn presetProblem(_: *const abi.Host, _: u32, _: ?abi.String, _: ?abi.String, _: i32, _: ?abi.String) callconv(.c) void {}
+fn presetLoaded(h: *const abi.Host, _: u32, _: ?abi.String, _: ?abi.String) callconv(.c) void {
+    of(h).preset_changed.store(true, .release);
+}
+const for_presets = HostPresets{ .problem = &presetProblem, .loaded = &presetLoaded };
 const for_params = abi.HostParams{ .rescan = &rescan, .clear = &clear, .request_flush = &nothing };
 const for_state = abi.HostState{ .mark_dirty = &nothing };
 const for_threads = Threads{ .is_main = &isMain, .is_audio = &isAudio };
@@ -627,7 +668,7 @@ const for_log = Log{ .log = &write };
 const for_latency = HostLatency{ .changed = &askRestart };
 const for_gui = abi.HostGui{ .resize_hints_changed = &nothing, .request_resize = &resize, .request_show = &no, .request_hide = &no, .closed = &closed };
 fn extension(_: *const abi.Host, name: abi.String) callconv(.c) ?*const anyopaque {
-    const all = .{ .{ "clap.params", &for_params }, .{ "clap.state", &for_state }, .{ "clap.thread-check", &for_threads }, .{ "clap.timer-support", &for_timers }, .{ "clap.log", &for_log }, .{ "clap.latency", &for_latency }, .{ "clap.gui", &for_gui } };
+    const all = .{ .{ "clap.preset-load/2", &for_presets }, .{ "clap.preset-load.draft/2", &for_presets }, .{ "clap.params", &for_params }, .{ "clap.state", &for_state }, .{ "clap.thread-check", &for_threads }, .{ "clap.timer-support", &for_timers }, .{ "clap.log", &for_log }, .{ "clap.latency", &for_latency }, .{ "clap.gui", &for_gui } };
     inline for (all) |e| if (std.mem.eql(u8, std.mem.span(name), e[0])) return e[1];
     return null;
 }
