@@ -2288,3 +2288,2235 @@ test "StereoUpsampler2x: DC unity, >100 dB image rejection, and flat round-trip"
 }
 
 ```
+
+Once your SIMD kernels and lock-free graph are solid, remaining xruns almost always come from the OS: **efficiency-core migration, CPU frequency downclocking, power throttling, page faults, or scheduler preemption**. Each desktop OS solves these through a completely different set of kernel APIs.
+
+| Layer | macOS (Apple Silicon / Intel) | Windows 10 / 11 | Linux (PipeWire / JACK / ALSA) |
+| --- | --- | --- | --- |
+| **Lowest-Latency Audio API** | CoreAudio HAL (`AudioDeviceCreateIOProcID`) | ASIO, WASAPI Exclusive, or WASAPI Shared (`IAudioClient3`) | PipeWire native (`pw_stream`) or direct ALSA mmap |
+| **RT Thread Promotion** | `THREAD_TIME_CONSTRAINT_POLICY` + `os_workgroup_join` | MMCSS `"Pro Audio"` (`AvSetMmThreadCharacteristicsW`) | `SCHED_FIFO` (or RTKit / Realtime Portal over D-Bus) |
+| **P-Core / Frequency Lock** | Joining the CoreAudio device `os_workgroup` | Disable `ProcessPowerThrottling` (EcoQoS & timer ignore) | Hold `/dev/cpu_dma_latency` open + `sched_setaffinity` |
+| **Memory & Paging** | Pre-fault buffers (`@memset`), avoid VM faults | `VirtualLock` / pre-fault buffers | `mlockall(MCL_CURRENT | MCL_FUTURE)` |
+| **Biggest Platform Trap** | Calling `os_workgroup_join` *before* setting time-constraint returns `EINVAL` | Win11 throttles minimized/backgrounded DAWs unless power throttling is disabled | Default `SCHED_OTHER` (CFS) preempts audio; RT bandwidth cap (95%) kills runaway loops |
+
+---
+
+## 1. macOS (CoreAudio Workgroups + Mach Time-Constraint)
+
+On Apple Silicon, Mach real-time priority alone is no longer enough—worker threads outside the audio device's workgroup can still get scheduled onto Efficiency cores or run while Performance cores sit at low clocks.
+
+* **Join the device's audio workgroup:** Query `kAudioDevicePropertyIOThreadOSWorkgroup` from the active CoreAudio device (or `kAudioOutputUnitProperty_OSWorkgroup` from an AUHAL unit) and have every `AudioThreadPool` worker join it. This tells XNU that your workers share the I/O thread's deadline, keeping them together on Performance cores and dramatically reducing effective CPU load.
+* **Set `THREAD_TIME_CONSTRAINT_POLICY` *first*:** An undocumented XNU requirement causes `os_workgroup_join` to fail with `EINVAL` unless the worker thread already holds a Mach time-constraint policy.
+* **Re-check on device/buffer changes:** CoreAudio can hand out a new workgroup when sample rate, buffer size, or output device changes—listen for property notifications and re-join workers cleanly (calling `os_workgroup_leave` with the saved token before leaving).
+* **Use Accelerate / vDSP for large FFTs and convolution:** For long convolution reverbs or spectral analyzers, link `-framework Accelerate` rather than hand-rolling radix-8 FFTs, as vDSP dispatches directly to Apple's tuned AMX/NEON kernels.
+
+```zig
+const std = @import("std");
+const builtin = @import("builtin");
+
+// Use @cImport for <os/workgroup.h> so `os_workgroup_join_token_s` matches your macOS SDK ABI.
+const mac_c = if (builtin.os.tag == .macos) @cImport({
+    @cInclude("mach/mach.h");
+    @cInclude("mach/mach_time.h");
+    @cInclude("mach/thread_policy.h");
+    @cInclude("os/workgroup.h");
+}) else struct {};
+
+pub const MacWorkerHandle = struct {
+    workgroup: ?mac_c.os_workgroup_t = null,
+    token: mac_c.os_workgroup_join_token_s = undefined,
+    joined: bool = false,
+
+    /// Call once at worker thread startup (and re-run if the CoreAudio device changes).
+    pub fn enter(
+        workgroup: ?mac_c.os_workgroup_t,
+        frames: u32,
+        sample_rate: u32,
+    ) !MacWorkerHandle {
+        // 1. Convert buffer period from nanoseconds to Mach absolute time ticks.
+        var tb: mac_c.mach_timebase_info_data_t = undefined;
+        _ = mac_c.mach_timebase_info(&tb);
+
+        const period_ns: u64 = (@as(u64, frames) * 1_000_000_000) / @as(u64, sample_rate);
+        const period_ticks: u32 = @intCast((@as(u128, period_ns) * tb.denom) / tb.numer);
+
+        // 2. Apply Mach real-time policy BEFORE joining the workgroup (prevents EINVAL).
+        var policy = mac_c.thread_time_constraint_policy_data_t{
+            .period = period_ticks,
+            .computation = (period_ticks * 3) / 4, // ~75% budget
+            .constraint = period_ticks,
+            .preemptible = 1,
+        };
+        const kr = mac_c.thread_policy_set(
+            mac_c.mach_thread_self(),
+            mac_c.THREAD_TIME_CONSTRAINT_POLICY,
+            @ptrCast(&policy),
+            mac_c.THREAD_TIME_CONSTRAINT_POLICY_COUNT,
+        );
+        if (kr != mac_c.KERN_SUCCESS) return error.MachPolicyFailed;
+
+        // 3. Join the CoreAudio device's workgroup to stay on P-cores with the I/O thread.
+        var handle = MacWorkerHandle{ .workgroup = workgroup };
+        if (workgroup) |wg| {
+            if (mac_c.os_workgroup_join(wg, &handle.token) == 0) {
+                handle.joined = true;
+            }
+        }
+        return handle;
+    }
+
+    pub fn leave(self: *MacWorkerHandle) void {
+        if (self.joined) {
+            if (self.workgroup) |wg| {
+                mac_c.os_workgroup_leave(wg, &self.token);
+            }
+            self.joined = false;
+        }
+    }
+};
+
+```
+
+---
+
+## 2. Windows (MMCSS `"Pro Audio"`, Power Throttling, & Low-Latency I/O)
+
+Windows audio latency hinges on three distinct layers: driver mode, MMCSS priority boosting, and preventing Windows 11 from EcoQoS-throttling your DAW when you alt-tab to a manual or plugin window.
+
+* **Audio backend priority:** Support **ASIO** first for pro interfaces (direct hardware ring buffer), **WASAPI Exclusive** (`AUDCLNT_SHAREMODE_EXCLUSIVE`) for consumer interfaces when exclusive access is acceptable, and **WASAPI Shared via `IAudioClient3::InitializeSharedAudioStream`** (querying `GetSharedModeEnginePeriod` for the driver's minimum supported quantum, often ~1–3 ms instead of the legacy 10 ms default).
+* **Register every audio worker with MMCSS `"Pro Audio"`:** Calling `AvSetMmThreadCharacteristicsW(L"Pro Audio", &task_index)` elevates the thread into priority band 23–26—above normal UI and background work. Call `AvSetMmThreadPriority(handle, AVRT_PRIORITY_CRITICAL)` for the main I/O thread and `AVRT_PRIORITY_HIGH` for pool workers, and share the same `task_index` across threads in your audio pool.
+* **Disable Windows 11 Power Throttling & Timer Resolution Ignore:** On Windows 11, minimizing or backgrounding a window causes the OS to park threads on E-cores (EcoQoS) and ignore `timeBeginPeriod(1)`, stretching timer wakeups back to 15.6 ms. Disable both masks in a **single** `SetProcessInformation` call (making two separate calls overwrites the first mask).
+
+```zig
+const std = @import("std");
+const win = std.os.windows;
+
+const AVRT_PRIORITY_CRITICAL: c_int = 2;
+const ProcessPowerThrottling: c_int = 4;
+const PROCESS_POWER_THROTTLING_CURRENT_VERSION: u32 = 1;
+const PROCESS_POWER_THROTTLING_EXECUTION_SPEED: u32 = 0x1;
+const PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION: u32 = 0x4;
+
+const PROCESS_POWER_THROTTLING_STATE = extern struct {
+    Version: u32 = PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+    ControlMask: u32,
+    StateMask: u32,
+};
+
+extern "avrt" fn AvSetMmThreadCharacteristicsW(
+    TaskName: [*:0]const u16,
+    TaskIndex: *u32,
+) callconv(.winapi) ?win.HANDLE;
+extern "avrt" fn AvSetMmThreadPriority(
+    AvrtHandle: win.HANDLE,
+    Priority: c_int,
+) callconv(.winapi) win.BOOL;
+extern "avrt" fn AvRevertMmThreadCharacteristics(
+    AvrtHandle: win.HANDLE,
+) callconv(.winapi) win.BOOL;
+
+extern "kernel32" fn SetProcessInformation(
+    hProcess: win.HANDLE,
+    ProcessInformationClass: c_int,
+    ProcessInformation: *anyopaque,
+    ProcessInformationSize: u32,
+) callconv(.winapi) win.BOOL;
+extern "winmm" fn timeBeginPeriod(uPeriod: u32) callconv(.winapi) u32;
+extern "winmm" fn timeEndPeriod(uPeriod: u32) callconv(.winapi) u32;
+
+/// Call once at DAW process startup on Windows.
+pub fn initWindowsAudioProcess() void {
+    // Request 1 ms system timer granularity for MIDI clocks / worker sleeps.
+    _ = timeBeginPeriod(1);
+
+    // Explicitly opt out of EcoQoS E-core throttling AND background timer-resolution throttling.
+    // Both flags MUST be OR'd into one call.
+    var throttle = PROCESS_POWER_THROTTLING_STATE{
+        .ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED |
+            PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION,
+        .StateMask = 0, // 0 = disabled for all bits in ControlMask
+    };
+    _ = SetProcessInformation(
+        win.GetCurrentProcess(),
+        ProcessPowerThrottling,
+        &throttle,
+        @sizeOf(PROCESS_POWER_THROTTLING_STATE),
+    );
+}
+
+/// Call once at the start of each Windows audio worker thread.
+pub fn enterWindowsProAudioThread(shared_task_index: *u32) ?win.HANDLE {
+    const task_name = std.unicode.utf8ToUtf16LeStringLiteral("Pro Audio");
+    const handle = AvSetMmThreadCharacteristicsW(task_name, shared_task_index) orelse return null;
+    _ = AvSetMmThreadPriority(handle, AVRT_PRIORITY_CRITICAL);
+    return handle;
+}
+
+```
+
+* **Avoid `Sleep(0)` / `SwitchToThread()` in your join barrier:** Use `std.atomic.spinLoopHint()` (`pause` instruction) briefly, then `WaitOnAddress` (which Zig's `std.Thread.Futex` already wraps on Windows) so workers wake directly without colliding with the 1 ms timer tick.
+
+---
+
+## 3. Linux (PipeWire / `SCHED_FIFO` / Memory & C-State Locking)
+
+Linux gives you the tightest deterministic latency of the three platforms—provided you explicitly opt out of the default CFS/EEVDF time-sharing scheduler, swap paging, and deep CPU idle states.
+
+* **Promote audio threads to `SCHED_FIFO`:** Try `sched_setscheduler(0, SCHED_FIFO, ...)` directly first (works whenever the user is in the `audio`/`realtime` group with `rtprio 95` and `memlock unlimited` in `/etc/security/limits.d/`). If `EPERM` is returned (common in Flatpak/sandboxed desktop sessions), fall back to requesting real-time promotion over D-Bus via **xdg-desktop-portal Realtime (`org.freedesktop.portal.Realtime`)** or **RTKit (`org.freedesktop.RealtimeKit1`)**—the exact hierarchy PipeWire's `module-rt` uses.
+* **Respect the priority hierarchy:** Keep your audio callback and worker threads in the **50–80** range (below PipeWire/JACK's driver thread at ~88 and kernel IRQ threads at 90+) so you never starve the USB/PCIe audio interrupt handler.
+* **Lock process RAM with `mlockall`:** Calling `mlockall(MCL_CURRENT | MCL_FUTURE)` at startup prevents both demand-paging faults and swap-out stalls inside audio callbacks. Note: if your DAW maps multi-gigabyte sample libraries via `mmap`, prefer selective `mlock` on your audio engine heaps/buffers rather than `MCL_FUTURE` so you do not exhaust physical RAM or hit `RLIMIT_MEMLOCK`.
+* **Hold `/dev/cpu_dma_latency` open at `0`:** Writing a 32-bit `0` (microseconds) to `/dev/cpu_dma_latency` and keeping the file descriptor open while the audio engine runs prevents CPUs from entering deep C-states (whose wakeup latency can exceed 100–300 µs and wreck 32-sample buffers). Closing the fd automatically restores normal power saving when audio stops.
+* **Target native PipeWire (`libpipewire`) or JACK:** Under PipeWire, request your target buffer size via `PW_KEY_NODE_LATENCY` (e.g. `"64/48000"`) rather than forcing an extra resampling bridge, and monitor real-time xruns with `pw-top`.
+
+```zig
+const std = @import("std");
+const linux = std.os.linux;
+
+const SCHED_FIFO: u32 = 1;
+const MCL_CURRENT: i32 = 1;
+const MCL_FUTURE: i32 = 2;
+
+const SchedParam = extern struct {
+    sched_priority: i32,
+};
+
+extern "c" fn sched_setscheduler(pid: linux.pid_t, policy: c_int, param: *const SchedParam) c_int;
+extern "c" fn mlockall(flags: c_int) c_int;
+
+pub const LinuxAudioGuard = struct {
+    dma_latency_fd: ?std.posix.fd_t = null,
+
+    /// Call once when starting the audio engine on Linux.
+    pub fn initEngine() LinuxAudioGuard {
+        // 1. Prevent demand paging and swap-out of audio pools (requires RLIMIT_MEMLOCK).
+        _ = mlockall(MCL_CURRENT | MCL_FUTURE);
+
+        // 2. Request 0 us C-state exit latency while audio playback is active.
+        //    Requires read/write permission on /dev/cpu_dma_latency (udev audio rule).
+        var guard = LinuxAudioGuard{};
+        if (std.posix.open("/dev/cpu_dma_latency", .{ .ACCMODE = .RDWR }, 0)) |fd| {
+            const zero_us: i32 = 0;
+            _ = std.posix.write(fd, std.mem.asBytes(&zero_us)) catch {};
+            guard.dma_latency_fd = fd;
+        } else |_| {}
+
+        return guard;
+    }
+
+    pub fn deinit(self: *LinuxAudioGuard) void {
+        if (self.dma_latency_fd) |fd| {
+            std.posix.close(fd);
+            self.dma_latency_fd = null;
+        }
+    }
+};
+
+/// Call once at the start of each Linux audio worker thread.
+/// Returns `false` if CAP_SYS_NICE / RLIMIT_RTPRIO is missing (trigger RTKit/Portal D-Bus fallback).
+pub fn promoteLinuxAudioThread(priority: i32) bool {
+    const param = SchedParam{ .sched_priority = std.math.clamp(priority, 1, 85) };
+    return sched_setscheduler(0, @intCast(SCHED_FIFO), &param) == 0;
+}
+
+```
+
+---
+
+## 4. Cross-Platform Per-Thread Hardware FTZ/DAZ (All Three OSes)
+
+Floating-point control registers are **per-thread architectural state**, so enabling Flush-to-Zero on the main thread does nothing for CoreAudio/WASAPI/PipeWire callbacks or your `AudioThreadPool` workers. Call this helper once at the top of `workerMain` and once via a `threadlocal var ftz_set: bool = false;` guard inside your OS audio callback:
+
+```zig
+const builtin = @import("builtin");
+
+/// Enable hardware Flush-to-Zero (and Denormals-Are-Zero on x86-64) for the current thread.
+pub inline fn enableThreadFtzDaz() void {
+    switch (builtin.cpu.arch) {
+        .x86_64 => {
+            var mxcsr: u32 = undefined;
+            asm volatile ("stmxcsr %[m]"
+                : [m] "=m" (mxcsr),
+            );
+            // Bit 15 = FTZ (Flush-To-Zero), Bit 6 = DAZ (Denormals-Are-Zero)
+            mxcsr |= (1 << 15) | (1 << 6);
+            asm volatile ("ldmxcsr %[m]"
+                :
+                : [m] "m" (mxcsr),
+            );
+        },
+        .aarch64 => {
+            var fpcr: u64 = undefined;
+            asm volatile ("mrs %[r], fpcr"
+                : [r] "=r" (fpcr),
+            );
+            // Bit 24 = FZ (Flush-to-Zero for f32/f64)
+            fpcr |= (1 << 24);
+            asm volatile ("msr fpcr, %[r]"
+                :
+                : [r] "r" (fpcr),
+            );
+        },
+        else => {},
+    }
+}
+
+```
+
+---
+
+## 5. Build & Target Packaging Flags Across Platforms
+
+Do not ship a single `-mcpu=baseline` binary for x86-64 DAW builds—baseline x86-64 restricts LLVM to 128-bit SSE2 without FMA, cutting your `@Vector(8, f32)` kernels in half and splitting every `@mulAdd` into separate `mulps` + `addps` instructions.
+
+* **macOS (Apple Silicon):** `-target aarch64-macos -mcpu=apple_m1 -OReleaseFast` (guarantees NEON + FMA across every Apple Silicon Mac while staying portable across M1–M4).
+* **Windows & Linux (x86-64):** Compile your DSP kernels at **`x86_64_v3`** (AVX2 + FMA3 + BMI2—supported on virtually every post-2013 Intel/AMD desktop CPU), or use Zig's runtime CPU feature dispatch (`std.Target.x86.featureSetHas(builtin.cpu.features, ...)` via `cpuid` at startup) to select between `x86_64_v2` (SSE4.2) and `x86_64_v3` (AVX2+FMA) function pointers when building `CompiledGraph` steps.
+
+
+Because Zig does not yet have built-in Clang/GCC-style function multi-versioning, the cleanest way to ship a single portable x86-64 binary with both SSE4.2 and AVX2+FMA fast paths is to **compile your DSP kernel file into separate object files (`b.addObject`)—one per CPU tier—and link them into the main executable**.
+
+Isolating each ISA tier into its own compilation unit is essential for safety: if AVX2 code lives in the same module as startup code, LLVM can hoist AVX2 instructions (such as `vzeroupper` or VEX-encoded moves) into shared paths and crash older CPUs with `SIGILL` before your feature check runs.
+
+The four-file architecture below writes every DSP kernel **once**, compiles it at both `x86_64_v2` (SSE4.2, 4-lane `f32`) and `x86_64_v3` (AVX2+FMA3, 8-lane `f32`), verifies hardware + OS support via `cpuid` and `xgetbv` at startup, and automatically collapses to direct zero-overhead calls on ARM64.
+
+---
+
+## 1. Define a Tier-Neutral ABI (`src/dsp_abi.zig`)
+
+Keep the boundary between object files strictly `callconv(.c)` with raw pointers and lengths. Do **not** pass Zig slices (`[]f32`) or `@Vector` types across the ABI boundary—each object file chooses its own optimal `@Vector` lane width internally, while the function pointer signatures stay identical across tiers.
+
+```zig
+const std = @import("std");
+
+/// Plain extern state shared across ISA tiers (identical memory layout everywhere).
+pub const StereoMixArgs = extern struct {
+    dst: [*]align(64) f32,
+    src: [*]align(64) const f32,
+    len: usize,
+    start_gain: f32,
+    gain_step: f32,
+};
+
+pub const SaturateArgs = extern struct {
+    l: [*]align(64) f32,
+    r: [*]align(64) f32,
+    len: usize,
+    drive: f32,
+    makeup: f32,
+};
+
+/// Every field here is auto-exported per ISA tier in `dsp_kernels.zig`
+/// and auto-bound at link time in `dsp_dispatch.zig`.
+pub const DspVTable = struct {
+    mixPlanar: *const fn (args: *const StereoMixArgs) callconv(.c) void,
+    saturate2x: *const fn (args: *const SaturateArgs) callconv(.c) void,
+};
+
+```
+
+---
+
+## 2. Single-Source Kernels With Comptime Export (`src/dsp_kernels.zig`)
+
+Inside this file, `std.simd.suggestVectorLength(f32)` automatically evaluates to **4** when `build.zig` compiles the `x86_64_v2` object and **8** when it compiles the `x86_64_v3` object. The bottom `comptime` block reflects over `DspVTable`, type-checks every signature, and exports each function under its tier-prefixed symbol name (e.g., `sse42_mixPlanar`, `avx2_mixPlanar`).
+
+```zig
+const std = @import("std");
+const abi = @import("dsp_abi.zig");
+const tier_options = @import("tier_options");
+
+const lanes = std.simd.suggestVectorLength(f32) orelse 4;
+const Vec = @Vector(lanes, f32);
+
+pub const Kernels = struct {
+    pub fn mixPlanar(args: *const abi.StereoMixArgs) callconv(.c) void {
+        @setFloatMode(.optimized);
+        const dst = args.dst[0..args.len];
+        const src = args.src[0..args.len];
+
+        const ramp: Vec = comptime blk: {
+            var r: [lanes]f32 = undefined;
+            for (0..lanes) |k| r[k] = @floatFromInt(k);
+            break :blk r;
+        };
+
+        const step_vec: Vec = @splat(args.gain_step * @as(f32, @floatFromInt(lanes)));
+        var gain_vec: Vec = @as(Vec, @splat(args.start_gain)) +
+            ramp * @as(Vec, @splat(args.gain_step));
+
+        var i: usize = 0;
+        while (i + lanes <= dst.len) : (i += lanes) {
+            const s: Vec = src[i..][0..lanes].*;
+            const d: Vec = dst[i..][0..lanes].*;
+            dst[i..][0..lanes].* = @mulAdd(Vec, s, gain_vec, d);
+            gain_vec += step_vec;
+        }
+
+        var g = args.start_gain + args.gain_step * @as(f32, @floatFromInt(i));
+        while (i < dst.len) : (i += 1) {
+            dst[i] = @mulAdd(f32, src[i], g, dst[i]);
+            g += args.gain_step;
+        }
+    }
+
+    pub fn saturate2x(args: *const abi.SaturateArgs) callconv(.c) void {
+        @setFloatMode(.optimized);
+        const d: Vec = @splat(args.drive);
+        const m: Vec = @splat(args.makeup);
+        const three: Vec = @splat(3.0);
+        const neg_three: Vec = @splat(-3.0);
+        const inv_nine: Vec = @splat(1.0 / 9.0);
+
+        for ([_][]align(64) f32{ args.l[0..args.len], args.r[0..args.len] }) |ch| {
+            var i: usize = 0;
+            while (i + lanes <= ch.len) : (i += lanes) {
+                const x: Vec = ch[i..][0..lanes].*;
+                const c = @min(@max(x * d, neg_three), three);
+                const c2 = c * c;
+                const y = (c * @mulAdd(Vec, inv_nine, c2, three)) / (c2 + three);
+                ch[i..][0..lanes].* = y * m;
+            }
+            while (i < ch.len) : (i += 1) {
+                const c = std.math.clamp(ch[i] * args.drive, -3.0, 3.0);
+                const c2 = c * c;
+                ch[i] = ((c * (3.0 + c2 * (1.0 / 9.0))) / (3.0 + c2)) * args.makeup;
+            }
+        }
+    }
+};
+
+// When compiled as an isolated ISA object (`emit_exports == true`), export every
+// field of `DspVTable` under `symbol_prefix ++ field_name`.
+comptime {
+    if (tier_options.emit_exports) {
+        const prefix = tier_options.symbol_prefix;
+        for (@typeInfo(abi.DspVTable).@"struct".fields) |field| {
+            const fn_ptr: field.type = &@field(Kernels, field.name);
+            @export(fn_ptr, .{ .name = prefix ++ field.name });
+        }
+    }
+}
+
+```
+
+---
+
+## 3. Multi-Target Object Compilation in `build.zig`
+
+In `build.zig` (Zig 0.15/0.16 module API), inspect `target.result.cpu.arch`:
+
+* **On `x86_64`:** Compile `src/dsp_kernels.zig` once per entry in `x86_tiers` with `b.addObject(...)` and attach each object to `root_mod.addObject(obj)`. Each tier inherits the user's exact OS and ABI (`linux-gnu`, `windows-msvc`, `macos`, etc.) while overriding only `cpu_model`.
+* **On `aarch64` (Apple Silicon / ARM64 Linux/Windows):** Skip multi-object compilation completely and import `dsp_kernels.zig` directly into `root_mod` with `emit_exports = false`.
+
+```zig
+const std = @import("std");
+
+const X86Tier = struct {
+    name: []const u8,
+    prefix: []const u8,
+    cpu_model: *const std.Target.Cpu.Model,
+};
+
+const x86_tiers = [_]X86Tier{
+    // Add `.{ .name = "sse2", .prefix = "sse2_", .cpu_model = &std.Target.x86.cpu.x86_64 }`
+    // here if you also need a fallback for pre-2009 x86-64 CPUs.
+    .{ .name = "sse42", .prefix = "sse42_", .cpu_model = &std.Target.x86.cpu.x86_64_v2 },
+    .{ .name = "avx2", .prefix = "avx2_", .cpu_model = &std.Target.x86.cpu.x86_64_v3 },
+};
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+
+    const root_mod = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const enable_x86_dispatch = target.result.cpu.arch == .x86_64;
+
+    const app_opts = b.addOptions();
+    app_opts.addOption(bool, "enable_x86_dispatch", enable_x86_dispatch);
+    root_mod.addImport("build_options", app_opts.createModule());
+
+    if (enable_x86_dispatch) {
+        // Compile one isolated .o per x86-64 microarchitecture level and link into `exe`.
+        for (x86_tiers) |tier| {
+            var tier_query = target.query;
+            tier_query.cpu_arch = .x86_64;
+            tier_query.cpu_model = .{ .explicit = tier.cpu_model };
+            tier_query.cpu_features_add = std.Target.Cpu.Feature.Set.empty;
+            tier_query.cpu_features_sub = std.Target.Cpu.Feature.Set.empty;
+
+            const tier_target = b.resolveTargetQuery(tier_query);
+
+            const tier_opts = b.addOptions();
+            tier_opts.addOption(bool, "emit_exports", true);
+            tier_opts.addOption([]const u8, "symbol_prefix", tier.prefix);
+
+            const tier_mod = b.createModule(.{
+                .root_source_file = b.path("src/dsp_kernels.zig"),
+                .target = tier_target,
+                .optimize = optimize,
+            });
+            tier_mod.addImport("tier_options", tier_opts.createModule());
+
+            const obj = b.addObject(.{
+                .name = b.fmt("dsp_{s}", .{tier.name}),
+                .root_module = tier_mod,
+            });
+            root_mod.addObject(obj);
+        }
+    } else {
+        // Non-x86_64 (e.g. Apple Silicon NEON): compile kernels directly into the main unit.
+        const direct_opts = b.addOptions();
+        direct_opts.addOption(bool, "emit_exports", false);
+        direct_opts.addOption([]const u8, "symbol_prefix", "");
+
+        const direct_mod = b.createModule(.{
+            .root_source_file = b.path("src/dsp_kernels.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+        direct_mod.addImport("tier_options", direct_opts.createModule());
+        root_mod.addImport("dsp_kernels", direct_mod);
+    }
+
+    const exe = b.addExecutable(.{
+        .name = "zig_daw",
+        .root_module = root_mod,
+    });
+    b.installArtifact(exe);
+}
+
+```
+
+---
+
+## 4. Runtime `cpuid` + `xgetbv` Dispatch (`src/dsp_dispatch.zig`)
+
+Checking `cpuid` for AVX2 alone is **not safe**: you must also verify **every feature included in the `x86_64_v3` psABI level** (`AVX`, `AVX2`, `FMA`, `F16C`, `MOVBE`, `BMI1`, `BMI2`, `LZCNT`, `OSXSAVE`) **and** call `xgetbv(0)` to confirm the OS saves and restores 256-bit `YMM` registers on context switches.
+
+Resolve the active `DspVTable` **once at DAW startup** (and bake the resolved function pointers straight into your `CompiledGraph` nodes), so your real-time audio callback executes zero runtime feature checks.
+
+```zig
+const std = @import("std");
+const builtin = @import("builtin");
+const build_options = @import("build_options");
+const abi = @import("dsp_abi.zig");
+
+pub const ActiveIsa = enum {
+    native_direct,
+    x86_sse42,
+    x86_avx2_fma,
+};
+
+pub const Dispatch = struct {
+    isa: ActiveIsa,
+    vtable: abi.DspVTable,
+};
+
+fn bindExternVTable(comptime prefix: []const u8) abi.DspVTable {
+    var vt: abi.DspVTable = undefined;
+    inline for (@typeInfo(abi.DspVTable).@"struct".fields) |field| {
+        @field(vt, field.name) = @extern(field.type, .{ .name = prefix ++ field.name });
+    }
+    return vt;
+}
+
+/// Resolve the fastest safe DSP vtable once at startup.
+pub fn resolve() Dispatch {
+    if (!build_options.enable_x86_dispatch) {
+        const direct = @import("dsp_kernels");
+        var vt: abi.DspVTable = undefined;
+        inline for (@typeInfo(abi.DspVTable).@"struct".fields) |field| {
+            @field(vt, field.name) = &@field(direct.Kernels, field.name);
+        }
+        return .{ .isa = .native_direct, .vtable = vt };
+    }
+
+    if (supportsX86_64_v3()) {
+        return .{
+            .isa = .x86_avx2_fma,
+            .vtable = bindExternVTable("avx2_"),
+        };
+    }
+
+    return .{
+        .isa = .x86_sse42,
+        .vtable = bindExternVTable("sse42_"),
+    };
+}
+
+const CpuidRegs = struct { eax: u32, ebx: u32, ecx: u32, edx: u32 };
+
+inline fn cpuid(leaf: u32, subleaf: u32) CpuidRegs {
+    if (builtin.cpu.arch != .x86_64) unreachable;
+    var eax: u32 = undefined;
+    var ebx: u32 = undefined;
+    var ecx: u32 = undefined;
+    var edx: u32 = undefined;
+    asm volatile ("cpuid"
+        : [eax] "={eax}" (eax),
+          [ebx] "={ebx}" (ebx),
+          [ecx] "={ecx}" (ecx),
+          [edx] "={edx}" (edx),
+        : [leaf] "{eax}" (leaf),
+          [subleaf] "{ecx}" (subleaf),
+    );
+    return .{ .eax = eax, .ebx = ebx, .ecx = ecx, .edx = edx };
+}
+
+inline fn xgetbv(xcr: u32) u64 {
+    if (builtin.cpu.arch != .x86_64) unreachable;
+    var lo: u32 = undefined;
+    var hi: u32 = undefined;
+    asm volatile ("xgetbv"
+        : [lo] "={eax}" (lo),
+          [hi] "={edx}" (hi),
+        : [xcr] "{ecx}" (xcr),
+    );
+    return (@as(u64, hi) << 32) | lo;
+}
+
+/// Full x86-64-v3 psABI verification (v2 + AVX, AVX2, FMA, F16C, MOVBE, BMI1, BMI2, LZCNT,
+/// OSXSAVE, and OS XCR0 YMM register-save enablement).
+fn supportsX86_64_v3() bool {
+    if (builtin.cpu.arch != .x86_64) return false;
+
+    const max_basic = cpuid(0, 0).eax;
+    if (max_basic < 7) return false;
+
+    const max_ext = cpuid(0x8000_0000, 0).eax;
+    if (max_ext < 0x8000_0001) return false;
+
+    // Leaf 1 ECX: SSE3(0), SSSE3(9), FMA(12), CX16(13), SSE4.1(19), SSE4.2(20),
+    //             MOVBE(22), POPCNT(23), OSXSAVE(27), AVX(28), F16C(29)
+    const leaf1_ecx_req: u32 = (1 << 0) | (1 << 9) | (1 << 12) | (1 << 13) |
+        (1 << 19) | (1 << 20) | (1 << 22) | (1 << 23) |
+        (1 << 27) | (1 << 28) | (1 << 29);
+    if ((cpuid(1, 0).ecx & leaf1_ecx_req) != leaf1_ecx_req) return false;
+
+    // Confirm the OS enabled XMM (bit 1) and YMM (bit 2) state saving via XCR0.
+    // Only safe to execute after confirming OSXSAVE (bit 27) above.
+    const xcr0 = xgetbv(0);
+    if ((xcr0 & 0x6) != 0x6) return false;
+
+    // Leaf 7, Subleaf 0 EBX: BMI1(3), AVX2(5), BMI2(8)
+    const leaf7_ebx_req: u32 = (1 << 3) | (1 << 5) | (1 << 8);
+    if ((cpuid(7, 0).ebx & leaf7_ebx_req) != leaf7_ebx_req) return false;
+
+    // Extended Leaf 0x80000001 ECX: LAHF_LM(0), LZCNT(5)
+    const ext1_ecx_req: u32 = (1 << 0) | (1 << 5);
+    if ((cpuid(0x8000_0001, 0).ecx & ext1_ecx_req) != ext1_ecx_req) return false;
+
+    return true;
+}
+
+```
+
+### Wiring Into `CompiledGraph`
+
+When your control thread builds a `CompiledGraph` step, hand each node the resolved `vtable` function pointer directly (`const dsp = dispatch.resolve();`) rather than branching on `dsp.isa` inside the audio callback. For voice-packed synth kernels (`SimdSvfBank`, `SimdOscBank`, `SimdAdsrBank`), wrap the entire `renderVoicePair` pass inside a single `DspVTable` entry (`renderSynthSubBlock`) so the `callconv(.c)` boundary is crossed **once per 32-frame sub-block** instead of once per DSP stage.
+
+---
+
+## 5. Build Flags and Assembly Verification
+
+**Critical release gotcha:** `b.standardTargetOptions(.{})` defaults to `-Dcpu=native` when building on your local machine. If you build a release on an AVX2 workstation without pinning the outer binary's CPU model, `main.zig` itself will contain AVX2 instructions and crash before `resolve()` executes.
+
+Always pin the outer executable to your minimum supported baseline when building distributable x86-64 binaries:
+
+```bash
+# Distributable x86-64 release (outer exe = SSE4.2, linked objects = SSE4.2 + AVX2+FMA)
+zig build -Dtarget=x86_64-linux-gnu -Dcpu=x86_64_v2 -Doptimize=ReleaseFast
+zig build -Dtarget=x86_64-windows-msvc -Dcpu=x86_64_v2 -Doptimize=ReleaseFast
+
+# Apple Silicon release (single direct NEON+FMA binary, zero dispatch overhead)
+zig build -Dtarget=aarch64-macos -Dcpu=apple_m1 -Doptimize=ReleaseFast
+
+```
+
+Verify both symbol tiers in the final linked binary before shipping:
+
+```bash
+# Confirm SSE4.2 tier has zero YMM/VEX instructions (should print nothing)
+llvm-objdump -d --disassemble-symbols=sse42_mixPlanar zig-out/bin/zig_daw | grep -E 'ymm|vfmadd|vmov'
+
+# Confirm AVX2 tier emitted 256-bit packed FMA (`vfmadd213ps ymm...`)
+llvm-objdump -d --disassemble-symbols=avx2_mixPlanar zig-out/bin/zig_daw | grep -E 'vfmadd.*ymm'
+
+```
+
+To wire sample-accurate MIDI into the AoSoA `VoicePair` synth without allocations or locks, combine three lightweight pieces:
+
+1. **A cache-line-padded SPSC MIDI ring buffer** that decouples the MIDI/sequencer thread from the real-time audio callback.
+2. **A flat AoSoA voice allocator** that maps slot indices directly onto `(pair, group, lane)` coordinates, supports CC64 sustain pedal, and steals voices in strict audibility order (**same-note retrigger → idle → quietest releasing → oldest held**).
+3. **A dual-bound sub-block splitter** that slices the host buffer at *both* exact MIDI event timestamps and `sub_block` (32-frame) L1-cache boundaries—so `SimdAdsrBank`'s constant-gate assumption holds with single-sample accuracy while `SynthBus`'s `[64][2]Vec` 2× scratchpad never overflows.
+
+---
+
+## 1. Lock-Free SPSC MIDI Queue (`MidiEventQueue`)
+
+Keep event payloads compact and flat (`12 bytes`), with `head` and `tail` isolated on separate cache lines to prevent false sharing between the MIDI/sequencer thread and the audio core.
+
+```zig
+const std = @import("std");
+
+pub const MidiEvent = struct {
+    /// Sample offset within the upcoming 1x audio block [0, block_frames).
+    frame_offset: u32 = 0,
+    kind: Kind,
+    note: u8 = 0, // 0..127
+    value: u8 = 0, // Velocity (0..127) or CC value (0..127)
+    bend: i16 = 0, // Signed 14-bit pitch bend (-8192..8191)
+
+    pub const Kind = enum(u8) {
+        note_on,
+        note_off,
+        sustain_pedal,
+        pitch_bend,
+        all_notes_off,
+    };
+};
+
+/// Wait-free SPSC ring buffer for MIDI/automation events.
+pub fn MidiEventQueue(comptime capacity_pow2: usize) type {
+    comptime std.debug.assert(std.math.isPowerOfTwo(capacity_pow2));
+    const mask = capacity_pow2 - 1;
+
+    return struct {
+        const Self = @This();
+
+        // Separate cache lines so producer writes to `tail` never invalidate `head`.
+        head: std.atomic.Value(usize) align(std.atomic.cache_line) = .init(0),
+        tail: std.atomic.Value(usize) align(std.atomic.cache_line) = .init(0),
+        buf: [capacity_pow2]MidiEvent align(std.atomic.cache_line) = undefined,
+
+        /// PRODUCER THREAD (MIDI / Sequencer): Push one event; returns false if full.
+        pub fn push(self: *Self, ev: MidiEvent) bool {
+            const t = self.tail.load(.monotonic);
+            const h = self.head.load(.acquire);
+            if ((t -% h) >= capacity_pow2) return false;
+
+            self.buf[t & mask] = ev;
+            self.tail.store(t +% 1, .release);
+            return true;
+        }
+
+        /// AUDIO THREAD: Drain queued events into a stack scratch slice, clamp offsets,
+        /// and insertion-sort into non-decreasing frame order (O(N) when already sorted).
+        pub fn drainSorted(
+            self: *Self,
+            out: []MidiEvent,
+            max_frame: u32,
+        ) []MidiEvent {
+            var h = self.head.load(.monotonic);
+            const t = self.tail.load(.acquire);
+
+            var count: usize = 0;
+            while (h != t and count < out.len) : (h +%= 1) {
+                var ev = self.buf[h & mask];
+                if (ev.frame_offset > max_frame) ev.frame_offset = max_frame;
+                out[count] = ev;
+                count += 1;
+            }
+            self.head.store(h, .release);
+
+            // Stable insertion sort preserves exact arrival order for simultaneous chords.
+            var i: usize = 1;
+            while (i < count) : (i += 1) {
+                const key = out[i];
+                var j = i;
+                while (j > 0 and out[j - 1].frame_offset > key.frame_offset) : (j -= 1) {
+                    out[j] = out[j - 1];
+                }
+                out[j] = key;
+            }
+            return out[0..count];
+        }
+    };
+}
+
+```
+
+---
+
+## 2. AoSoA Voice Allocator & Clickless Voice Stealing
+
+Because every `VoicePair` packs `2 * lanes` voices (`8` on NEON, `16` on AVX2), voice stealing scans a tiny flat metadata array (`16–32` slots, ~50 ns in L1) and indexes directly into `pairs[coord.pair]` without touching sibling lanes.
+
+Two details prevent audio artifacts and CPU spikes:
+
+* **Comptime MIDI-to-Hz LUT:** Eliminates `@exp2` / `powf` calls on note-on inside the audio callback.
+* **Hot-steal click avoidance:** When claiming an `.idle` slot (silent), reset the oscillator phase and SVF integrators (`resetLane`) and start `amp_env` from `0.0`. When stealing a *still-sounding* releasing or held voice, **do not** zero the SVF integrators or hard-zero `amp_env.env[lane]`—pass `reset_level = false` to `noteOn` so the new attack ramps smoothly from the residual envelope level instead of producing a DC step pop.
+
+```zig
+const std = @import("std");
+
+/// Precomputed 12-TET frequency table (A4 = 440 Hz) — zero math on note-on.
+pub const midi_hz_lut: [128]f32 = comptime blk: {
+    var table: [128]f32 = undefined;
+    for (0..128) |n| {
+        const semi: f64 = @floatFromInt(@as(i32, @intCast(n)) - 69);
+        table[n] = @floatCast(440.0 * @exp2(semi / 12.0));
+    }
+    break :blk table;
+};
+
+pub const VoiceState = enum(u8) {
+    idle,
+    held,
+    sustained, // Key released while CC64 sustain pedal is down
+    releasing,
+};
+
+pub const VoiceCoord = struct {
+    pair: usize,
+    group: usize,
+    lane: usize,
+};
+
+const VoiceMeta = struct {
+    state: VoiceState = .idle,
+    note: u8 = 0,
+    age: u64 = 0,
+};
+
+/// AoSoA voice allocator managing `pair_count * 2 * lane_count` polyphonic voices.
+pub fn VoiceAllocator(comptime pair_count: comptime_int, comptime lane_count: comptime_int) type {
+    comptime std.debug.assert(pair_count <= 32); // Fits in `active_mask: u32`
+    const voices_per_pair = 2 * lane_count;
+    const total_voices = pair_count * voices_per_pair;
+
+    return struct {
+        const Self = @This();
+        pub const max_voices = total_voices;
+
+        slots: [total_voices]VoiceMeta = .{VoiceMeta{}} ** total_voices,
+        age_counter: u64 = 0,
+        sustain_down: bool = false,
+        pitch_bend_ratio: f32 = 1.0,
+        bend_range_semitones: f32 = 2.0,
+        osc2_detune_ratio: f32 = 1.0058, // ~10 cents sharp
+
+        pub inline fn coordOf(slot_idx: usize) VoiceCoord {
+            const pair = slot_idx / voices_per_pair;
+            const rem = slot_idx % voices_per_pair;
+            return .{
+                .pair = pair,
+                .group = rem / lane_count,
+                .lane = rem % lane_count,
+            };
+        }
+
+        /// Update frequency for a single oscillator lane without disturbing sibling lanes.
+        inline fn setOscLaneFreq(osc: anytype, lane: usize, freq_hz: f32, inv_sr_2x: f32) void {
+            const dt = std.math.clamp(freq_hz * inv_sr_2x, 0.0, 0.49);
+            osc.dt[lane] = dt;
+            osc.inv_dt[lane] = 1.0 / @max(dt, 1e-6);
+        }
+
+        /// Single-pass priority selection:
+        /// 1. Same MIDI note (retrigger avoids phase cancellation & saves voices)
+        /// 2. First completely idle voice
+        /// 3. Quietest releasing voice (lowest amp envelope -> least audible steal)
+        /// 4. Oldest held or sustained voice
+        fn pickSlot(self: *const Self, note: u8, pairs: []const VoicePair) usize {
+            var first_idle: ?usize = null;
+            var best_rel: ?usize = null;
+            var best_rel_env: f32 = std.math.inf(f32);
+            var best_rel_age: u64 = std.math.maxInt(u64);
+
+            var oldest_active: usize = 0;
+            var oldest_age: u64 = std.math.maxInt(u64);
+
+            for (self.slots, 0..) |slot, i| {
+                if (slot.state != .idle and slot.note == note) {
+                    return i;
+                }
+
+                switch (slot.state) {
+                    .idle => {
+                        if (first_idle == null) first_idle = i;
+                    },
+                    .releasing => {
+                        const c = coordOf(i);
+                        const level = pairs[c.pair].amp_env[c.group].env[c.lane];
+                        if (level < best_rel_env or (level == best_rel_env and slot.age < best_rel_age)) {
+                            best_rel = i;
+                            best_rel_env = level;
+                            best_rel_age = slot.age;
+                        }
+                    },
+                    .held, .sustained => {
+                        if (slot.age < oldest_age) {
+                            oldest_age = slot.age;
+                            oldest_active = i;
+                        }
+                    },
+                }
+            }
+
+            if (first_idle) |idx| return idx;
+            if (best_rel) |idx| return idx;
+            return oldest_active;
+        }
+
+        pub fn handleEvent(
+            self: *Self,
+            ev: MidiEvent,
+            pairs: []VoicePair,
+            active_mask: *u32,
+            inv_sr_2x: f32,
+        ) void {
+            switch (ev.kind) {
+                .note_on => {
+                    // MIDI convention: Note On with velocity 0 is treated as Note Off.
+                    if (ev.value == 0) {
+                        self.noteOff(ev.note & 0x7F, pairs);
+                    } else {
+                        self.noteOn(ev.note & 0x7F, ev.value & 0x7F, pairs, active_mask, inv_sr_2x);
+                    }
+                },
+                .note_off => self.noteOff(ev.note & 0x7F, pairs),
+                .sustain_pedal => self.setSustain(ev.value >= 64, pairs),
+                .pitch_bend => self.setPitchBend(ev.bend, pairs, active_mask.*, inv_sr_2x),
+                .all_notes_off => self.allNotesOff(pairs),
+            }
+        }
+
+        fn noteOn(
+            self: *Self,
+            note: u8,
+            velocity: u8,
+            pairs: []VoicePair,
+            active_mask: *u32,
+            inv_sr_2x: f32,
+        ) void {
+            const idx = self.pickSlot(note, pairs);
+            const c = coordOf(idx);
+            const pair = &pairs[c.pair];
+            const was_idle = self.slots[idx].state == .idle;
+
+            self.age_counter += 1;
+            self.slots[idx] = .{
+                .state = .held,
+                .note = note,
+                .age = self.age_counter,
+            };
+
+            const base_hz = midi_hz_lut[note];
+            const bent_hz = base_hz * self.pitch_bend_ratio;
+            setOscLaneFreq(&pair.osc1[c.group], c.lane, bent_hz, inv_sr_2x);
+            setOscLaneFreq(&pair.osc2[c.group], c.lane, bent_hz * self.osc2_detune_ratio, inv_sr_2x);
+
+            // Quadratic velocity curve -> equal-power center pan (0.707)
+            const norm_vel = @as(f32, @floatFromInt(velocity)) * (1.0 / 127.0);
+            const gain = (norm_vel * norm_vel) * 0.70710678;
+            pair.pan_vel_l[c.group][c.lane] = gain;
+            pair.pan_vel_r[c.group][c.lane] = gain;
+
+            if (was_idle) {
+                // Silent lane: safe to hard-reset oscillator phase and SVF state.
+                pair.osc1[c.group].resetLane(c.lane, 0.0);
+                pair.osc2[c.group].resetLane(c.lane, 0.0);
+                pair.svf[c.group].resetLane(c.lane);
+            }
+
+            // On a hot steal (`!was_idle`), `reset_level = false` ramps smoothly from the
+            // stolen voice's residual amplitude instead of slamming to 0.0 and clicking.
+            pair.amp_env[c.group].noteOn(c.lane, was_idle);
+            pair.filt_env[c.group].noteOn(c.lane, was_idle);
+
+            active_mask.* |= (@as(u32, 1) << @intCast(c.pair));
+        }
+
+        fn noteOff(self: *Self, note: u8, pairs: []VoicePair) void {
+            for (&self.slots, 0..) |*slot, i| {
+                if (slot.state == .held and slot.note == note) {
+                    if (self.sustain_down) {
+                        slot.state = .sustained;
+                    } else {
+                        slot.state = .releasing;
+                        const c = coordOf(i);
+                        pairs[c.pair].amp_env[c.group].noteOff(c.lane);
+                        pairs[c.pair].filt_env[c.group].noteOff(c.lane);
+                    }
+                }
+            }
+        }
+
+        fn setSustain(self: *Self, down: bool, pairs: []VoicePair) void {
+            if (self.sustain_down == down) return;
+            self.sustain_down = down;
+
+            if (!down) {
+                for (&self.slots, 0..) |*slot, i| {
+                    if (slot.state == .sustained) {
+                        slot.state = .releasing;
+                        const c = coordOf(i);
+                        pairs[c.pair].amp_env[c.group].noteOff(c.lane);
+                        pairs[c.pair].filt_env[c.group].noteOff(c.lane);
+                    }
+                }
+            }
+        }
+
+        fn setPitchBend(
+            self: *Self,
+            bend: i16,
+            pairs: []VoicePair,
+            active_mask: u32,
+            inv_sr_2x: f32,
+        ) void {
+            const norm = @as(f32, @floatFromInt(bend)) * (1.0 / 8192.0);
+            self.pitch_bend_ratio = @exp2(norm * (self.bend_range_semitones * (1.0 / 12.0)));
+
+            for (self.slots, 0..) |slot, i| {
+                if (slot.state == .idle) continue;
+                const c = coordOf(i);
+                if ((active_mask & (@as(u32, 1) << @intCast(c.pair))) == 0) continue;
+
+                const hz = midi_hz_lut[slot.note] * self.pitch_bend_ratio;
+                setOscLaneFreq(&pairs[c.pair].osc1[c.group], c.lane, hz, inv_sr_2x);
+                setOscLaneFreq(&pairs[c.pair].osc2[c.group], c.lane, hz * self.osc2_detune_ratio, inv_sr_2x);
+            }
+        }
+
+        fn allNotesOff(self: *Self, pairs: []VoicePair) void {
+            self.sustain_down = false;
+            for (&self.slots, 0..) |*slot, i| {
+                if (slot.state == .held or slot.state == .sustained) {
+                    slot.state = .releasing;
+                    const c = coordOf(i);
+                    pairs[c.pair].amp_env[c.group].noteOff(c.lane);
+                    pairs[c.pair].filt_env[c.group].noteOff(c.lane);
+                }
+            }
+        }
+
+        /// Reclaim lanes whose release tail snapped to exact 0.0 inside `SimdAdsrBank`
+        /// and clear `active_mask` bits for completely silent pairs.
+        pub fn reapFinishedVoices(
+            self: *Self,
+            pairs: []const VoicePair,
+            active_mask: *u32,
+        ) void {
+            var mask = active_mask.*;
+            while (mask != 0) {
+                const pair_idx: usize = @ctz(mask);
+                mask &= mask - 1;
+
+                const base = pair_idx * voices_per_pair;
+                for (0..voices_per_pair) |offset| {
+                    const slot = &self.slots[base + offset];
+                    if (slot.state == .releasing) {
+                        const group = offset / lane_count;
+                        const lane = offset % lane_count;
+                        if (pairs[pair_idx].amp_env[group].env[lane] == 0.0) {
+                            slot.state = .idle;
+                        }
+                    }
+                }
+
+                if (!pairs[pair_idx].isActive()) {
+                    active_mask.* &= ~(@as(u32, 1) << @intCast(pair_idx));
+                }
+            }
+        }
+    };
+}
+
+```
+
+---
+
+## 3. Sample-Accurate Sub-Block Splitter (`processAudioBlock`)
+
+Drop this loop directly into your `SynthBus` (or audio graph node's `process` function). It drains queued events onto the stack, applies simultaneous chord events at the exact sample boundary without dispatching zero-length chunks, caps every slice to `sub_block` (32 frames), and reaps finished voices at the end of the buffer.
+
+```zig
+/// AUDIO THREAD: Sample-accurate MIDI dispatch + bounded sub-block rendering.
+/// `out_l` and `out_r` are planar 1x output buffers of arbitrary host length (e.g. 64, 128, 512).
+pub fn processAudioBlock(
+    bus: *SynthBus,
+    alloc: anytype, // *VoiceAllocator(pair_count, lanes)
+    midi_queue: anytype, // *MidiEventQueue(N)
+    noalias out_l: []f32,
+    noalias out_r: []f32,
+    sample_rate_1x: f32,
+) void {
+    const total_frames: u32 = @intCast(out_l.len);
+    std.debug.assert(out_r.len == total_frames);
+
+    // Zero-allocation stack scratch for events falling inside this audio callback.
+    var event_buf: [128]MidiEvent = undefined;
+    const events = midi_queue.drainSorted(&event_buf, total_frames);
+
+    const inv_sr_2x = 0.5 / sample_rate_1x;
+    var cursor: u32 = 0;
+    var ev_idx: usize = 0;
+
+    while (cursor < total_frames) {
+        // 1. Apply all events stamped at the current sample (handles chords & CC+Note pairs).
+        while (ev_idx < events.len and events[ev_idx].frame_offset <= cursor) : (ev_idx += 1) {
+            alloc.handleEvent(events[ev_idx], bus.pairs, &bus.active_mask, inv_sr_2x);
+        }
+
+        // 2. Render up to the next MIDI event OR the 32-frame L1 sub-block cap—whichever comes first.
+        const next_event_frame = if (ev_idx < events.len)
+            @min(events[ev_idx].frame_offset, total_frames)
+        else
+            total_frames;
+
+        const chunk_end = @min(next_event_frame, cursor + sub_block);
+
+        // 3. Render 2x oversampled voices and decimate into the 1x output slice.
+        bus.renderSubBlock(
+            out_l[cursor..chunk_end],
+            out_r[cursor..chunk_end],
+            sample_rate_1x,
+        );
+
+        cursor = chunk_end;
+    }
+
+    // Apply any boundary events stamped at `frame_offset == total_frames` so nothing is dropped.
+    while (ev_idx < events.len) : (ev_idx += 1) {
+        alloc.handleEvent(events[ev_idx], bus.pairs, &bus.active_mask, inv_sr_2x);
+    }
+
+    // Reclaim lanes whose release envelope snapped to 0.0 and deactivate silent pairs.
+    alloc.reapFinishedVoices(bus.pairs, &bus.active_mask);
+}
+
+```
+
+### Handling Oversampled Decimator Tails When `active_mask == 0`
+
+Notice that even when `bus.active_mask == 0` (all voices idle), calling `bus.decimator.processBlock` for a few extra buffers lets the 6-stage allpass impulse response finish ringing down cleanly before you skip the synth node completely. If you want full idle-bypass, track a tiny `tail_countdown: u32` (initialized to ~256 1× frames whenever `active_mask != 0`) and bypass `renderSubBlock` once both `active_mask == 0` and `tail_countdown == 0`.
+
+---
+
+## 4. Unit Test (Sub-Block Splitting, Chord Packing, Sustain, & Quietest-Release Stealing)
+
+```zig
+test "MidiEventQueue + VoiceAllocator: sample-accurate split & quietest-release steal" {
+    // 1. Verify SPSC drain + stable sort + dual-bound chunk splitting on an 80-frame block
+    var q = MidiEventQueue(16){};
+    try std.testing.expect(q.push(.{ .frame_offset = 60, .kind = .note_off, .note = 60 }));
+    try std.testing.expect(q.push(.{ .frame_offset = 10, .kind = .note_on, .note = 60, .value = 100 }));
+    try std.testing.expect(q.push(.{ .frame_offset = 10, .kind = .note_on, .note = 64, .value = 90 }));
+
+    var ev_buf: [16]MidiEvent = undefined;
+    const events = q.drainSorted(&ev_buf, 80);
+    try std.testing.expectEqual(@as(usize, 3), events.len);
+    // Simultaneous events at frame 10 keep arrival order (note 60 before note 64)
+    try std.testing.expectEqual(@as(u8, 60), events[0].note);
+    try std.testing.expectEqual(@as(u8, 64), events[1].note);
+
+    // Simulate splitter boundaries with sub_block = 32 -> expected slices: [0..10], [10..42], [42..60], [60..80]
+    var chunks: [8]u32 = undefined;
+    var chunk_count: usize = 0;
+    var cursor: u32 = 0;
+    var ev_idx: usize = 0;
+    while (cursor < 80) {
+        while (ev_idx < events.len and events[ev_idx].frame_offset <= cursor) : (ev_idx += 1) {}
+        const next_ev = if (ev_idx < events.len) events[ev_idx].frame_offset else 80;
+        const end = @min(next_ev, cursor + 32);
+        chunks[chunk_count] = end - cursor;
+        chunk_count += 1;
+        cursor = end;
+    }
+    try std.testing.expectEqualSlices(u32, &.{ 10, 32, 18, 20 }, chunks[0..chunk_count]);
+
+    // 2. Verify stealing selects quietest releasing voice over louder releasing & held voices
+    const Alloc = VoiceAllocator(1, 4); // 1 pair * 2 groups * 4 lanes = 8 voices
+    var alloc = Alloc{};
+    var pairs = [1]VoicePair{.{}};
+    var active_mask: u32 = 0;
+    const inv_sr_2x: f32 = 0.5 / 48_000.0;
+
+    // Fill all 8 voices with distinct notes (MIDI 60..67)
+    for (0..8) |i| {
+        alloc.handleEvent(.{ .kind = .note_on, .note = @intCast(60 + i), .value = 100 }, &pairs, &active_mask, inv_sr_2x);
+    }
+
+    // Release note 62 (louder tail = 0.4) and note 65 (quieter tail = 0.05)
+    alloc.handleEvent(.{ .kind = .note_off, .note = 62 }, &pairs, &active_mask, inv_sr_2x);
+    alloc.handleEvent(.{ .kind = .note_off, .note = 65 }, &pairs, &active_mask, inv_sr_2x);
+
+    const c62 = Alloc.coordOf(2);
+    const c65 = Alloc.coordOf(5);
+    pairs[c62.pair].amp_env[c62.group].env[c62.lane] = 0.4;
+    pairs[c65.pair].amp_env[c65.group].env[c65.lane] = 0.05;
+
+    // Trigger a 9th note (MIDI 72) -> MUST steal slot 5 (quietest releasing voice)
+    alloc.handleEvent(.{ .kind = .note_on, .note = 72, .value = 110 }, &pairs, &active_mask, inv_sr_2x);
+    try std.testing.expectEqual(@as(u8, 72), alloc.slots[5].note);
+    try std.testing.expectEqual(VoiceState.held, alloc.slots[5].state);
+    // Slot 2 must remain undisturbed
+    try std.testing.expectEqual(@as(u8, 62), alloc.slots[2].note);
+    try std.testing.expectEqual(VoiceState.releasing, alloc.slots[2].state);
+}
+
+```
+
+Structure the audio I/O layer around three strict invariants: **comptime OS backend selection** (zero vtables on the audio thread), **pre-allocated 64-byte-aligned planar staging buffers** (so your DSP engine never sees unaligned or interleaved OS buffers), and **atomic lifecycle flags** (so device hot-swaps and sample-rate changes never allocate or tear down streams inside the real-time callback).
+
+```text
+OS Callback (CoreAudio / WASAPI / PipeWire)
+  │  1. One-time threadlocal FTZ/DAZ init
+  │  2. Chunk frames to staging.max_frames (handles OS bursts without realloc)
+  │  3. Copy / SIMD de-interleave OS input → staging.in[ch] (align 64)
+  ▼
+DAW Engine Callback (GraphSwapper → AudioThreadPool → SIMD DSP)
+  │  4. Copy / SIMD interleave staging.out[ch] → OS output
+  ▼
+Return to OS Driver
+
+```
+
+---
+
+## 1. Shared Backend Contract & Planar Staging (`src/audio_io.zig`)
+
+OS audio drivers rarely guarantee 64-byte buffer alignment (CoreAudio is typically 16-byte aligned, PipeWire `spa_data` varies by graph node, and WASAPI hands out interleaved buffers). Pre-allocating and pre-faulting a tiny `PlanarStaging` block once when the stream opens costs ~10 nanoseconds per 64-frame copy while guaranteeing `align(64)` planar slices and `noalias` isolation for every downstream SIMD kernel.
+
+```zig
+const std = @import("std");
+const builtin = @import("builtin");
+
+pub const StreamConfig = struct {
+    sample_rate: u32 = 48_000,
+    preferred_frames: u32 = 64,
+    max_frames: u32 = 1024, // Upper bound per engine chunk; larger OS bursts auto-chunk
+    input_channels: u16 = 0,
+    output_channels: u16 = 2,
+    exclusive_mode: bool = false, // Used by WASAPI when explicitly requested
+};
+
+pub const ProcessContext = struct {
+    inputs: []const []align(64) const f32,
+    outputs: []const []align(64) f32,
+    frames: usize,
+    sample_rate: u32,
+    xrun_detected: bool,
+};
+
+pub const ProcessFn = *const fn (user_ctx: *anyopaque, io: *const ProcessContext) void;
+
+/// Lock-free status flags written by the audio/callback thread and polled by the UI thread.
+pub const StreamFlags = packed struct(u32) {
+    device_lost: bool = false,
+    format_changed: bool = false,
+    workgroup_changed: bool = false,
+    xrun_occurred: bool = false,
+    _pad: u28 = 0,
+};
+
+/// Pre-allocated, cache-line-aligned planar scratch buffers owned by the stream.
+/// Allocated and page-faulted ONCE on the control thread during `open()`.
+pub const PlanarStaging = struct {
+    allocator: std.mem.Allocator,
+    backing: []align(64) f32,
+    stride_floats: usize,
+    in_slices: [][]align(64) f32,
+    out_slices: [][]align(64) f32,
+    max_frames: usize,
+
+    pub fn init(
+        allocator: std.mem.Allocator,
+        in_ch: usize,
+        out_ch: usize,
+        max_frames: usize,
+    ) !PlanarStaging {
+        // Pad every channel plane to a multiple of cache_line so parallel tracks never false-share.
+        const floats_per_cl = std.atomic.cache_line / @sizeOf(f32);
+        const stride = std.mem.alignForward(usize, max_frames, floats_per_cl);
+        const total_channels = in_ch + out_ch;
+
+        const backing = try allocator.alignedAlloc(f32, .@"64", stride * total_channels);
+        errdefer allocator.free(backing);
+        // Pre-fault every virtual page now so the audio thread never takes a minor page fault.
+        @memset(backing, 0.0);
+
+        const in_slices = try allocator.alloc([]align(64) f32, in_ch);
+        errdefer allocator.free(in_slices);
+        const out_slices = try allocator.alloc([]align(64) f32, out_ch);
+        errdefer allocator.free(out_slices);
+
+        for (0..in_ch) |ch| {
+            in_slices[ch] = @alignCast(backing[ch * stride ..][0..max_frames]);
+        }
+        for (0..out_ch) |ch| {
+            out_slices[ch] = @alignCast(backing[(in_ch + ch) * stride ..][0..max_frames]);
+        }
+
+        return .{
+            .allocator = allocator,
+            .backing = backing,
+            .stride_floats = stride,
+            .in_slices = in_slices,
+            .out_slices = out_slices,
+            .max_frames = max_frames,
+        };
+    }
+
+    pub fn deinit(self: *PlanarStaging) void {
+        self.allocator.free(self.out_slices);
+        self.allocator.free(self.in_slices);
+        self.allocator.free(self.backing);
+    }
+
+    /// SIMD stereo planar-to-interleaved write (used by WASAPI and interleaved sinks).
+    pub fn interleaveStereo(
+        noalias dst_interleaved: [*]f32,
+        noalias src_l: []align(64) const f32,
+        noalias src_r: []align(64) const f32,
+        frames: usize,
+    ) void {
+        @setFloatMode(.optimized);
+        var i: usize = 0;
+        while (i + 4 <= frames) : (i += 4) {
+            const l: @Vector(4, f32) = src_l[i..][0..4].*;
+            const r: @Vector(4, f32) = src_r[i..][0..4].*;
+            const packed8 = @shuffle(f32, l, r, [8]i32{ 0, -1, 1, -2, 2, -3, 3, -4 });
+            dst_interleaved[i * 2 ..][0..8].* = packed8;
+        }
+        while (i < frames) : (i += 1) {
+            dst_interleaved[i * 2] = src_l[i];
+            dst_interleaved[i * 2 + 1] = src_r[i];
+        }
+    }
+
+    /// SIMD stereo interleaved-to-planar read (used for WASAPI capture inputs).
+    pub fn deinterleaveStereo(
+        noalias src_interleaved: [*]const f32,
+        noalias dst_l: []align(64) f32,
+        noalias dst_r: []align(64) f32,
+        frames: usize,
+    ) void {
+        @setFloatMode(.optimized);
+        var i: usize = 0;
+        while (i + 4 <= frames) : (i += 4) {
+            const packed8: @Vector(8, f32) = src_interleaved[i * 2 ..][0..8].*;
+            dst_l[i..][0..4].* = @shuffle(f32, packed8, undefined, [4]i32{ 0, 2, 4, 6 });
+            dst_r[i..][0..4].* = @shuffle(f32, packed8, undefined, [4]i32{ 1, 3, 5, 7 });
+        }
+        while (i < frames) : (i += 1) {
+            dst_l[i] = src_interleaved[i * 2];
+            dst_r[i] = src_interleaved[i * 2 + 1];
+        }
+    }
+};
+
+/// Comptime OS backend selection: zero runtime polymorphism on the audio path.
+pub const NativeStream = switch (builtin.os.tag) {
+    .macos => @import("backend/coreaudio.zig").CoreAudioStream,
+    .windows => @import("backend/wasapi.zig").WasapiStream,
+    .linux => @import("backend/pipewire.zig").PipeWireStream,
+    else => @compileError("Unsupported OS target for native audio backend"),
+};
+
+```
+
+---
+
+## 2. macOS Backend: CoreAudio AUHAL (`src/backend/coreaudio.zig`)
+
+Prefer **AUHAL (`kAudioUnitSubType_HALOutput`)** over raw `AudioDeviceCreateIOProcID` unless you want to write your own format converter for 24-bit integer USB interfaces. AUHAL automatically converts hardware sample formats to **non-interleaved `f32`** on the I/O thread while still exposing `kAudioOutputUnitProperty_OSWorkgroup` so your `AudioThreadPool` workers can join the device's P-core workgroup.
+
+Key setup steps on the control thread:
+
+1. Create an `AudioComponentInstance` with `kAudioUnitType_Output` / `kAudioUnitSubType_HALOutput` and bind the target `AudioDeviceID` via `kAudioOutputUnitProperty_CurrentDevice`.
+2. Set `kAudioUnitProperty_StreamFormat` (on Scope Input, Element 0 for output) to `kAudioFormatLinearPCM` with `kAudioFormatFlagIsFloat | kAudioFormatFlagIsNonInterleaved`.
+3. Set `kAudioDevicePropertyBufferFrameSize` on the underlying `AudioDeviceID` to `config.preferred_frames`, and read `kAudioDevicePropertyBufferFrameSizeRange` to clamp safely.
+4. Query `kAudioOutputUnitProperty_OSWorkgroup` and pass that handle to your `AudioThreadPool` workers before calling `AudioOutputUnitStart`.
+
+```zig
+const std = @import("std");
+const io = @import("../audio_io.zig");
+const rt = @import("../rt_thread.zig"); // Houses `enableThreadFtzDaz()`
+const c = @cImport({
+    @cInclude("AudioToolbox/AudioToolbox.h");
+    @cInclude("CoreAudio/CoreAudio.h");
+});
+
+threadlocal var ftz_initialized: bool = false;
+
+pub const CoreAudioStream = struct {
+    unit: c.AudioComponentInstance,
+    staging: io.PlanarStaging,
+    callback: io.ProcessFn,
+    user_ctx: *anyopaque,
+    sample_rate: u32,
+    flags: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
+
+    /// Return the active CoreAudio OS workgroup so `AudioThreadPool` workers can join it.
+    pub fn getWorkgroup(self: *const CoreAudioStream) ?c.os_workgroup_t {
+        var wg: c.os_workgroup_t = null;
+        var size: u32 = @sizeOf(c.os_workgroup_t);
+        const status = c.AudioUnitGetProperty(
+            self.unit,
+            c.kAudioOutputUnitProperty_OSWorkgroup,
+            c.kAudioUnitScope_Global,
+            0,
+            &wg,
+            &size,
+        );
+        return if (status == c.noErr) wg else null;
+    }
+
+    /// CoreAudio real-time render callback (zero allocs, zero Obj-C, zero locks).
+    pub fn renderCallback(
+        in_ref_con: ?*anyopaque,
+        _: [*c]c.AudioUnitRenderActionFlags,
+        _: [*c]const c.AudioTimeStamp,
+        _: u32,
+        in_number_frames: u32,
+        io_data: [*c]c.AudioBufferList,
+    ) callconv(.c) c.OSStatus {
+        if (!ftz_initialized) {
+            rt.enableThreadFtzDaz();
+            ftz_initialized = true;
+        }
+
+        const self: *CoreAudioStream = @ptrCast(@alignCast(in_ref_con.?));
+        const list = io_data.*;
+        const out_ch = @min(self.staging.out_slices.len, list.mNumberBuffers);
+        const buffers: [*]c.AudioBuffer = @ptrCast(&list.mBuffers);
+
+        var offset: usize = 0;
+        const total: usize = in_number_frames;
+
+        // Chunk if CoreAudio ever delivers a burst larger than `staging.max_frames`.
+        while (offset < total) {
+            const n = @min(self.staging.max_frames, total - offset);
+
+            var out_views: [16][]align(64) f32 = undefined;
+            for (0..out_ch) |ch| {
+                out_views[ch] = self.staging.out_slices[ch][0..n];
+                @memset(out_views[ch], 0.0);
+            }
+
+            const ctx = io.ProcessContext{
+                .inputs = &.{},
+                .outputs = out_views[0..out_ch],
+                .frames = n,
+                .sample_rate = self.sample_rate,
+                .xrun_detected = false,
+            };
+            self.callback(self.user_ctx, &ctx);
+
+            for (0..out_ch) |ch| {
+                const dst: [*]f32 = @ptrCast(@alignCast(buffers[ch].mData.?));
+                @memcpy(dst[offset..][0..n], out_views[ch]);
+            }
+            offset += n;
+        }
+        return c.noErr;
+    }
+};
+
+```
+
+**macOS gotcha:** Never destroy or restart `AudioComponentInstance` from inside `AudioObjectPropertyListenerProc` or `renderCallback`. Set a bit in `self.flags` (`.device_lost` or `.workgroup_changed`) and rebuild the stream + re-join pool workers on the main/control thread.
+
+---
+
+## 3. Windows Backend: Event-Driven WASAPI `IAudioClient3` (`src/backend/wasapi.zig`)
+
+Unlike CoreAudio and PipeWire, WASAPI does **not** invoke a callback—you own the audio thread. That lets you promote the thread directly with MMCSS `"Pro Audio"` and enable FTZ/DAZ once before entering the `WaitForSingleObject` loop.
+
+Key setup steps on the control thread (with `CoInitializeEx(null, COINIT_MULTITHREADED)`):
+
+1. Obtain the default render `IMMDevice` and activate `IAudioClient3`.
+2. Call `GetMixFormat` (shared mode requires the engine's mix sample rate and interleaved `WAVEFORMATEXTENSIBLE` float32 format).
+3. Query `GetSharedModeEnginePeriod(mix_fmt, &default_p, &fundamental_p, &min_p, &max_p)`. Clamp `config.preferred_frames` to a multiple of `fundamental_p` within `[min_p, max_p]` (on modern drivers this hits 128–256 frames, ~2.6–5.3 ms).
+4. Call `InitializeSharedAudioStream(AUDCLNT_STREAMFLAGS_EVENTCALLBACK, chosen_period, mix_fmt, null)`—falling back to `IAudioClient::Initialize` only if `IAudioClient3` is unavailable or `exclusive_mode == true`.
+5. Attach a Win32 auto-reset event (`CreateEventW`) via `SetEventHandle`, pre-fill one silent buffer so playback starts cleanly, call `Start()`, and spawn `ioThreadMain`.
+
+```zig
+const std = @import("std");
+const win = std.os.windows;
+const io = @import("../audio_io.zig");
+const rt = @import("../rt_thread.zig");
+
+const AUDCLNT_E_DEVICE_INVALIDATED: i32 = @bitCast(@as(u32, 0x88890004));
+const AUDCLNT_E_BUFFER_SIZE_ERROR: i32 = @bitCast(@as(u32, 0x88890016));
+const WAIT_OBJECT_0: u32 = 0;
+
+extern "kernel32" fn WaitForSingleObject(hHandle: win.HANDLE, dwMilliseconds: u32) callconv(.winapi) u32;
+
+pub const WasapiStream = struct {
+    // COM pointers (`*IAudioClient3`, `*IAudioRenderClient`) wrapped in thin extern vtable structs.
+    audio_client: *anyopaque,
+    render_client: *anyopaque,
+    buffer_event: win.HANDLE,
+    buffer_frame_count: u32,
+    sample_rate: u32,
+
+    staging: io.PlanarStaging,
+    callback: io.ProcessFn,
+    user_ctx: *anyopaque,
+
+    running: std.atomic.Value(bool) align(std.atomic.cache_line) = .init(true),
+    flags: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
+    thread: ?std.Thread = null,
+
+    /// Dedicated Windows real-time audio I/O loop.
+    pub fn ioThreadMain(self: *WasapiStream) void {
+        rt.enableThreadFtzDaz();
+
+        var mmcss_task_idx: u32 = 0;
+        const avrt_handle = rt.enterWindowsProAudioThread(&mmcss_task_idx);
+        defer if (avrt_handle) |h| rt.leaveWindowsProAudioThread(h);
+
+        while (self.running.load(.acquire)) {
+            // Block cleanly on the hardware buffer-ready event (200 ms timeout catches shutdowns).
+            const wait_res = WaitForSingleObject(self.buffer_event, 200);
+            if (wait_res != WAIT_OBJECT_0) continue;
+            if (!self.running.load(.acquire)) break;
+
+            // Shared mode: compute writable frames = total buffer minus queued padding.
+            var padding: u32 = 0;
+            const pad_hr = wasapiGetCurrentPadding(self.audio_client, &padding);
+            if (pad_hr < 0) {
+                self.handleError(pad_hr);
+                break;
+            }
+
+            const avail: usize = self.buffer_frame_count -| padding;
+            if (avail == 0) continue;
+
+            var raw_ptr: [*]f32 = undefined;
+            const get_hr = wasapiGetBuffer(self.render_client, @intCast(avail), &raw_ptr);
+            if (get_hr < 0) {
+                self.handleError(get_hr);
+                break;
+            }
+
+            // Render in staging-bounded chunks and SIMD-interleave directly into WASAPI's buffer.
+            var offset: usize = 0;
+            while (offset < avail) {
+                const n = @min(self.staging.max_frames, avail - offset);
+                const out_l = self.staging.out_slices[0][0..n];
+                const out_r = self.staging.out_slices[1][0..n];
+                @memset(out_l, 0.0);
+                @memset(out_r, 0.0);
+
+                const views = [_][]align(64) f32{ out_l, out_r };
+                const ctx = io.ProcessContext{
+                    .inputs = &.{},
+                    .outputs = &views,
+                    .frames = n,
+                    .sample_rate = self.sample_rate,
+                    .xrun_detected = false,
+                };
+                self.callback(self.user_ctx, &ctx);
+
+                io.PlanarStaging.interleaveStereo(raw_ptr + offset * 2, out_l, out_r, n);
+                offset += n;
+            }
+
+            const rel_hr = wasapiReleaseBuffer(self.render_client, @intCast(avail), 0);
+            if (rel_hr < 0) {
+                self.handleError(rel_hr);
+                break;
+            }
+        }
+    }
+
+    fn handleError(self: *WasapiStream, hr: i32) void {
+        if (hr == AUDCLNT_E_DEVICE_INVALIDATED or hr == AUDCLNT_E_BUFFER_SIZE_ERROR) {
+            const bit: u32 = @bitCast(io.StreamFlags{ .device_lost = true });
+            _ = self.flags.fetchOr(bit, .release);
+        }
+        self.running.store(false, .release);
+    }
+
+    // Thin COM vtable trampolines (omitted for brevity; each invokes the standard IAudioClient/RenderClient slot).
+    extern fn wasapiGetCurrentPadding(client: *anyopaque, out_padding: *u32) i32;
+    extern fn wasapiGetBuffer(render: *anyopaque, frames: u32, out_ptr: *[*]f32) i32;
+    extern fn wasapiReleaseBuffer(render: *anyopaque, frames: u32, flags: u32) i32;
+};
+
+```
+
+**Windows gotcha:** Calling `GetBuffer` with `avail == 0` fails with `AUDCLNT_E_BUFFER_TOO_LARGE` or stalls the ring; always check `avail == 0` first. When `AUDCLNT_E_DEVICE_INVALIDATED` triggers (e.g., unplugging USB headphones), exit the loop cleanly, set `.device_lost`, and let the control thread re-open on the new default device.
+
+---
+
+## 4. Linux Backend: Native PipeWire `pw_stream` (`src/backend/pipewire.zig`)
+
+PipeWire is the cleanest match for your engine because `SPA_AUDIO_FORMAT_F32P` negotiates **planar float32 buffers directly**, eliminating interleaving overhead completely, and `pw_thread_loop` handles `SCHED_FIFO` / RTKit promotion on the I/O thread automatically when `PW_STREAM_FLAG_RT_PROCESS` is set.
+
+Key setup steps on the control thread:
+
+1. Initialize with `pw_init(null, null)` and create a `pw_thread_loop_new("daw-audio", null)`.
+2. Lock the loop (`pw_thread_loop_lock`), create `pw_stream_new_simple` with properties:
+* `PW_KEY_MEDIA_TYPE = "Audio"`, `PW_KEY_MEDIA_CATEGORY = "Playback"`, `PW_KEY_MEDIA_ROLE = "Production"`
+* `PW_KEY_NODE_LATENCY = "64/48000"` (formatted from `config.preferred_frames` / `config.sample_rate`)
+
+
+3. Connect with `PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS | PW_STREAM_FLAG_RT_PROCESS`, advertising `SPA_AUDIO_FORMAT_F32P` as the preferred SPA format pod.
+4. Unlock and call `pw_thread_loop_start`.
+
+```zig
+const std = @import("std");
+const io = @import("../audio_io.zig");
+const rt = @import("../rt_thread.zig");
+const pw = @cImport({
+    @cInclude("pipewire/pipewire.h");
+    @cInclude("spa/param/audio/format-utils.h");
+});
+
+threadlocal var ftz_initialized: bool = false;
+
+pub const PipeWireStream = struct {
+    loop: *pw.pw_thread_loop,
+    stream: *pw.pw_stream,
+    staging: io.PlanarStaging,
+    callback: io.ProcessFn,
+    user_ctx: *anyopaque,
+    sample_rate: u32,
+    flags: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
+
+    /// PipeWire real-time `on_process` callback (runs inside `pw_thread_loop` RT thread).
+    pub fn onProcess(userdata: ?*anyopaque) callconv(.c) void {
+        if (!ftz_initialized) {
+            rt.enableThreadFtzDaz();
+            ftz_initialized = true;
+        }
+
+        const self: *PipeWireStream = @ptrCast(@alignCast(userdata.?));
+        const pw_buf = pw.pw_stream_dequeue_buffer(self.stream) orelse return;
+        defer _ = pw.pw_stream_queue_buffer(self.stream, pw_buf);
+
+        const spa_buf = pw_buf.*.buffer;
+        if (spa_buf.*.n_datas == 0) return;
+
+        // `requested` holds the PipeWire graph quantum (e.g. 64 frames); fall back to plane maxsize.
+        const max_plane_frames: usize = spa_buf.*.datas[0].maxsize / @sizeOf(f32);
+        const requested: usize = if (pw_buf.*.requested > 0) @intCast(pw_buf.*.requested) else max_plane_frames;
+        const total = @min(requested, max_plane_frames);
+        const out_ch = @min(self.staging.out_slices.len, spa_buf.*.n_datas);
+
+        var offset: usize = 0;
+        while (offset < total) {
+            const n = @min(self.staging.max_frames, total - offset);
+
+            var out_views: [16][]align(64) f32 = undefined;
+            for (0..out_ch) |ch| {
+                out_views[ch] = self.staging.out_slices[ch][0..n];
+                @memset(out_views[ch], 0.0);
+            }
+
+            const ctx = io.ProcessContext{
+                .inputs = &.{},
+                .outputs = out_views[0..out_ch],
+                .frames = n,
+                .sample_rate = self.sample_rate,
+                .xrun_detected = false,
+            };
+            self.callback(self.user_ctx, &ctx);
+
+            for (0..out_ch) |ch| {
+                const plane = &spa_buf.*.datas[ch];
+                if (plane.data) |raw| {
+                    const dst: [*]f32 = @ptrCast(@alignCast(raw));
+                    @memcpy(dst[offset..][0..n], out_views[ch]);
+                }
+            }
+            offset += n;
+        }
+
+        // Report written byte size and stride for every planar `spa_data` entry.
+        const byte_len: u32 = @intCast(total * @sizeOf(f32));
+        for (0..out_ch) |ch| {
+            const chunk = spa_buf.*.datas[ch].chunk;
+            chunk.*.offset = 0;
+            chunk.*.stride = @sizeOf(f32);
+            chunk.*.size = byte_len;
+        }
+    }
+};
+
+```
+
+**Linux gotcha:** PipeWire can change the graph quantum (e.g., 64 → 256 frames) dynamically when another audio app opens a stream. Always read `pw_buf.*.requested` on every callback rather than caching the requested latency, and register the stream's `param_changed` callback to flag `.format_changed` if the negotiated sample rate shifts.
+
+---
+
+## 5. Linking & Portability in `build.zig`
+
+Keep platform libraries strictly scoped to the target OS in `build.zig`:
+
+* **macOS:** Link Apple frameworks directly (`exe.linkFramework("CoreAudio")`, `exe.linkFramework("AudioToolbox")`, `exe.linkFramework("AudioUnit")`).
+* **Windows:** Link system DLL import libs (`exe.linkSystemLibrary("ole32")`, `exe.linkSystemLibrary("avrt")`, `exe.linkSystemLibrary("winmm")`).
+* **Linux:** Instead of hard-linking `libpipewire-0.3.so` (which breaks startup on minimalist ALSA-only or JACK-only systems), load `libpipewire-0.3.so.0` dynamically at startup with `std.DynLib.open` and resolve the ~12 `pw_stream_*` / `pw_thread_loop_*` symbols once into a small function-pointer table. That lets a single Linux binary try PipeWire first and fall back cleanly to ALSA mmap if PipeWire isn't installed.
+
+---
+
+## 6. Wiring Into Your `GraphSwapper` & Control Loop
+
+Connect the backend to the rest of your DAW with two tiny glue functions:
+
+1. **Audio thread (`process` callback):** Call `const graph = swapper.acquireGraph();`, bind `io.outputs` to your graph's master output buffer indices, and call `pool.dispatch(graph, scratch_buffers, io.frames);`.
+2. **Control / UI timer (every ~50 ms):**
+* Call `swapper.reclaim()` to free retired graphs and deleted plugins.
+* Atomically swap `stream.flags.swap(0, .acq_rel)`. If `.device_lost` or `.format_changed` is set, stop the stream, rebuild it at the new rate/device, re-join `AudioThreadPool` workers to the new macOS workgroup (if applicable), and publish a re-tuned `CompiledGraph` with updated filter/envelope coefficients.
+
+
+
+Full-duplex recording introduces two problems playback alone never hits: **capture and render callbacks often fire asynchronously**, and **separate input/output hardware crystals drift apart** (even two "48 kHz" devices typically drift by 10–100 ppm, causing a buffer underrun or overrun every few minutes).
+
+| OS Backend | Best Full-Duplex Primitive | Capture → Render Sync | Hardware Clock Drift Handling |
+| --- | --- | --- | --- |
+| **macOS** | Single AUHAL unit (Bus 1 In + Bus 0 Out) | SPSC `PlanarRing` between `inputCallback` and `renderCallback` | Create a private **CoreAudio Aggregate Device** with `kAudioSubDeviceDriftCompensationKey` when In ≠ Out |
+| **Windows** | Dual `IAudioClient3` (`eCapture` + `eRender`) on **one** MMCSS thread | `WaitForMultipleObjects` + SPSC `PlanarRing` (primed to 1 quantum) | Adaptive micro-resampler (PI loop) on ring fill when In ≠ Out (or use ASIO for pro interfaces) |
+| **Linux** | Single **`pw_filter`** node (multi-port planar DSP) | **Zero-ring single callback** — PipeWire delivers In + Out lockstep | Handled natively by PipeWire's adaptive DLL resampler across mismatched devices |
+
+---
+
+## 1. Shared Lock-Free Ring (`PlanarRing`) & Disk Recording
+
+You need one reusable, zero-allocation planar SPSC ring buffer in two places:
+
+1. **Duplex Bridge (macOS AUHAL / Windows WASAPI):** Absorbs jitter between the capture callback and the render callback (small capacity, e.g., 4,096 frames per channel, primed to ~1 quantum).
+2. **Disk Recording Tap (all OSes):** Copies `io.inputs` (or post-FX track buses) off the audio thread so a background writer thread can stream to WAV/RF64 without ever issuing a syscall on the real-time thread (large capacity, e.g., 131,072 frames ≈ 2.7 seconds at 48 kHz).
+
+```zig
+const std = @import("std");
+
+/// Pre-allocated, cache-line-padded planar SPSC ring buffer.
+/// Capacity per channel must be a power of two.
+pub const PlanarRing = struct {
+    allocator: std.mem.Allocator,
+    backing: []align(64) f32,
+    channels: usize,
+    capacity: usize, // Power of two (frames per channel)
+    mask: usize,
+
+    write_pos: std.atomic.Value(usize) align(std.atomic.cache_line) = .init(0),
+    read_pos: std.atomic.Value(usize) align(std.atomic.cache_line) = .init(0),
+    overruns: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
+    underruns: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
+
+    pub fn init(allocator: std.mem.Allocator, channels: usize, capacity_pow2: usize) !PlanarRing {
+        std.debug.assert(std.math.isPowerOfTwo(capacity_pow2));
+        const backing = try allocator.alignedAlloc(f32, .@"64", channels * capacity_pow2);
+        @memset(backing, 0.0); // Pre-fault pages on control thread
+        return .{
+            .allocator = allocator,
+            .backing = backing,
+            .channels = channels,
+            .capacity = capacity_pow2,
+            .mask = capacity_pow2 - 1,
+        };
+    }
+
+    pub fn deinit(self: *PlanarRing) void {
+        self.allocator.free(self.backing);
+    }
+
+    pub inline fn availableRead(self: *const PlanarRing) usize {
+        return self.write_pos.load(.acquire) -% self.read_pos.load(.monotonic);
+    }
+
+    /// PRODUCER: Push `frames` planar samples per channel. Drops oldest-free excess on overrun.
+    pub fn pushPlanar(self: *PlanarRing, src: []const []const f32, frames: usize) usize {
+        const w = self.write_pos.load(.monotonic);
+        const r = self.read_pos.load(.acquire);
+        const free = self.capacity - (w -% r);
+        const to_write = @min(frames, free);
+
+        if (to_write < frames) {
+            _ = self.overruns.fetchAdd(1, .monotonic);
+        }
+        if (to_write == 0) return 0;
+
+        const start = w & self.mask;
+        const first = @min(to_write, self.capacity - start);
+        const second = to_write - first;
+        const ch_count = @min(self.channels, src.len);
+
+        for (0..ch_count) |ch| {
+            const plane = self.backing[ch * self.capacity ..][0..self.capacity];
+            @memcpy(plane[start..][0..first], src[ch][0..first]);
+            if (second > 0) {
+                @memcpy(plane[0..second], src[ch][first..to_write]);
+            }
+        }
+        self.write_pos.store(w +% to_write, .release);
+        return to_write;
+    }
+
+    /// CONSUMER: Pop `frames` into `dst`. Zero-fills tail on underrun so DSP never reads stale data.
+    pub fn popPlanar(self: *PlanarRing, dst: []const []align(64) f32, frames: usize) bool {
+        const r = self.read_pos.load(.monotonic);
+        const w = self.write_pos.load(.acquire);
+        const avail = w -% r;
+        const to_read = @min(frames, avail);
+        const ch_count = @min(self.channels, dst.len);
+
+        if (to_read > 0) {
+            const start = r & self.mask;
+            const first = @min(to_read, self.capacity - start);
+            const second = to_read - first;
+
+            for (0..ch_count) |ch| {
+                const plane = self.backing[ch * self.capacity ..][0..self.capacity];
+                @memcpy(dst[ch][0..first], plane[start..][0..first]);
+                if (second > 0) {
+                    @memcpy(dst[ch][first..to_read], plane[0..second]);
+                }
+            }
+            self.read_pos.store(r +% to_read, .release);
+        }
+
+        if (to_read < frames) {
+            for (0..ch_count) |ch| @memset(dst[ch][to_read..frames], 0.0);
+            _ = self.underruns.fetchAdd(1, .monotonic);
+            return false;
+        }
+        return true;
+    }
+};
+
+```
+
+---
+
+## 2. macOS: CoreAudio AUHAL Full-Duplex (+ Aggregate Drift Fix)
+
+Enabling input on AUHAL requires configuring **Element 1 (Input Bus)** alongside **Element 0 (Output Bus)** before `AudioUnitInitialize`:
+
+1. **Enable IO on both buses:** Set `kAudioOutputUnitProperty_EnableIO = 1` on `(Scope_Input, Element 1)` and `(Scope_Output, Element 0)`.
+2. **Match your device setup:** AUHAL binds to a **single** `AudioDeviceID`. If the user picks the same USB/Thunderbolt interface for input and output, bind that `AudioDeviceID` directly. If they pick two separate devices (e.g., USB mic + built-in speakers), create a private **CoreAudio Aggregate Device** (`AudioHardwareCreateAggregateDevice` with `kAudioAggregateDeviceIsPrivateKey = 1`), designate the output device as the clock master, and set `kAudioSubDeviceDriftCompensationKey = 1` on the input sub-device—macOS then runs high-quality hardware drift resampling inside the HAL for free.
+3. **Set format on Output Scope of Element 1:** Set `kAudioUnitProperty_StreamFormat` on `(Scope_Output, Element 1)` to non-interleaved `f32` at the device sample rate, and register `kAudioOutputUnitProperty_SetInputCallback`.
+4. **Pre-allocate the input `AudioBufferList` off-thread:** Never allocate an `AudioBufferList` in `inputCallback`. Always reset `mDataByteSize` and `mData` before every `AudioUnitRender` call—CoreAudio overwrites `mDataByteSize` whenever a short callback occurs.
+
+```zig
+const std = @import("std");
+const io = @import("../audio_io.zig");
+const rt = @import("../rt_thread.zig");
+const c = @cImport({
+    @cInclude("AudioToolbox/AudioToolbox.h");
+    @cInclude("CoreAudio/CoreAudio.h");
+});
+
+threadlocal var ftz_initialized: bool = false;
+
+pub const CoreAudioDuplex = struct {
+    unit: c.AudioComponentInstance,
+    staging: io.PlanarStaging,
+    /// Bridges `inputCallback` (Element 1) -> `renderCallback` (Element 0).
+    duplex_ring: io.PlanarRing,
+    /// Pre-allocated non-interleaved AudioBufferList sized for `in_ch` buffers.
+    in_abl_bytes: []align(16) u8,
+    in_scratch_planes: [][]align(64) f32,
+    callback: io.ProcessFn,
+    user_ctx: *anyopaque,
+    sample_rate: u32,
+    flags: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
+
+    /// Element 1 input callback: pull hardware capture via `AudioUnitRender` into `duplex_ring`.
+    pub fn inputCallback(
+        in_ref_con: ?*anyopaque,
+        io_action_flags: [*c]c.AudioUnitRenderActionFlags,
+        in_time_stamp: [*c]const c.AudioTimeStamp,
+        in_bus_number: u32,
+        in_number_frames: u32,
+        _: [*c]c.AudioBufferList,
+    ) callconv(.c) c.OSStatus {
+        if (!ftz_initialized) {
+            rt.enableThreadFtzDaz();
+            ftz_initialized = true;
+        }
+
+        const self: *CoreAudioDuplex = @ptrCast(@alignCast(in_ref_con.?));
+        const frames: usize = in_number_frames;
+        if (frames > self.staging.max_frames) return c.noErr; // Guard against unexpected burst
+
+        const abl: *c.AudioBufferList = @ptrCast(@alignCast(self.in_abl_bytes.ptr));
+        const bufs: [*]c.AudioBuffer = @ptrCast(&abl.mBuffers);
+        const in_ch = self.in_scratch_planes.len;
+
+        // CRITICAL: Reset `mData` and `mDataByteSize` on EVERY call (CoreAudio can shrink it).
+        abl.mNumberBuffers = @intCast(in_ch);
+        const byte_len: u32 = @intCast(frames * @sizeOf(f32));
+        for (0..in_ch) |ch| {
+            bufs[ch] = .{
+                .mNumberChannels = 1,
+                .mDataByteSize = byte_len,
+                .mData = self.in_scratch_planes[ch].ptr,
+            };
+        }
+
+        const status = c.AudioUnitRender(
+            self.unit,
+            io_action_flags,
+            in_time_stamp,
+            in_bus_number, // Element 1
+            in_number_frames,
+            abl,
+        );
+        if (status != c.noErr) return status;
+
+        var views: [16][]const f32 = undefined;
+        for (0..in_ch) |ch| views[ch] = self.in_scratch_planes[ch][0..frames];
+        _ = self.duplex_ring.pushPlanar(views[0..in_ch], frames);
+        return c.noErr;
+    }
+
+    /// Element 0 output callback: pop synchronized inputs, run DAW graph, copy outputs.
+    pub fn renderCallback(
+        in_ref_con: ?*anyopaque,
+        _: [*c]c.AudioUnitRenderActionFlags,
+        _: [*c]const c.AudioTimeStamp,
+        _: u32,
+        in_number_frames: u32,
+        io_data: [*c]c.AudioBufferList,
+    ) callconv(.c) c.OSStatus {
+        if (!ftz_initialized) {
+            rt.enableThreadFtzDaz();
+            ftz_initialized = true;
+        }
+
+        const self: *CoreAudioDuplex = @ptrCast(@alignCast(in_ref_con.?));
+        const list = io_data.*;
+        const in_ch = self.staging.in_slices.len;
+        const out_ch = @min(self.staging.out_slices.len, list.mNumberBuffers);
+        const out_bufs: [*]c.AudioBuffer = @ptrCast(&list.mBuffers);
+
+        var offset: usize = 0;
+        const total: usize = in_number_frames;
+
+        while (offset < total) {
+            const n = @min(self.staging.max_frames, total - offset);
+
+            var in_mut: [16][]align(64) f32 = undefined;
+            var in_const: [16][]align(64) const f32 = undefined;
+            for (0..in_ch) |ch| in_mut[ch] = self.staging.in_slices[ch][0..n];
+            const ok = if (in_ch > 0) self.duplex_ring.popPlanar(in_mut[0..in_ch], n) else true;
+            for (0..in_ch) |ch| in_const[ch] = in_mut[ch];
+
+            var out_views: [16][]align(64) f32 = undefined;
+            for (0..out_ch) |ch| {
+                out_views[ch] = self.staging.out_slices[ch][0..n];
+                @memset(out_views[ch], 0.0);
+            }
+
+            const ctx = io.ProcessContext{
+                .inputs = in_const[0..in_ch],
+                .outputs = out_views[0..out_ch],
+                .frames = n,
+                .sample_rate = self.sample_rate,
+                .xrun_detected = !ok,
+            };
+            self.callback(self.user_ctx, &ctx);
+
+            for (0..out_ch) |ch| {
+                const dst: [*]f32 = @ptrCast(@alignCast(out_bufs[ch].mData.?));
+                @memcpy(dst[offset..][0..n], out_views[ch]);
+            }
+            offset += n;
+        }
+        return c.noErr;
+    }
+};
+
+```
+
+*Alternative for single-callback lockstep:* If you drop AUHAL in favor of raw `AudioDeviceCreateIOProcID` on your single/Aggregate device, CoreAudio passes both `inInputData` and `outOutputData` in **one single callback** with zero intermediate ring buffer—at the cost of handling integer-to-float format conversion yourself for non-float USB devices.
+
+---
+
+## 3. Windows: Single-Thread Event-Driven WASAPI Full-Duplex
+
+WASAPI exposes capture (`IMMDevice` with `eCapture` → `IAudioCaptureClient`) and playback (`eRender` → `IAudioRenderClient`) as completely separate streams. Rather than burning two real-time threads, wait on **both auto-reset event handles in one MMCSS `"Pro Audio"` thread** using `WaitForMultipleObjects`.
+
+Key setup and runtime rules:
+
+* **Initialize both streams via `IAudioClient3::InitializeSharedAudioStream`** at their minimum shared-mode period (or Exclusive Mode if the user requires bypassing the Windows mixer). Prime `duplex_ring` with ~1 render quantum of silence before calling `Start()` on both clients so the very first render wakeup never underruns.
+* **Drain every available capture packet per wakeup:** Call `GetNextPacketSize` in a loop—WASAPI can queue 2+ small packets before `WaitForMultipleObjects` returns.
+* **Honor WASAPI buffer flags:** If `AUDCLNT_BUFFERFLAGS_SILENT` (bit 1) is set, push zeros instead of dereferencing `raw_ptr` (Windows does not guarantee zeroed memory when this bit is set). If `AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY` (bit 0) is set, flag `xrun_occurred`.
+
+```zig
+const std = @import("std");
+const win = std.os.windows;
+const io = @import("../audio_io.zig");
+const rt = @import("../rt_thread.zig");
+
+const WAIT_OBJECT_0: u32 = 0;
+const AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY: u32 = 0x1;
+const AUDCLNT_BUFFERFLAGS_SILENT: u32 = 0x2;
+
+extern "kernel32" fn WaitForMultipleObjects(
+    nCount: u32,
+    lpHandles: [*]const win.HANDLE,
+    bWaitAll: win.BOOL,
+    dwMilliseconds: u32,
+) callconv(.winapi) u32;
+
+pub const WasapiDuplex = struct {
+    capture_client_audio: *anyopaque, // *IAudioClient3
+    capture_client: *anyopaque, // *IAudioCaptureClient
+    render_client_audio: *anyopaque, // *IAudioClient3
+    render_client: *anyopaque, // *IAudioRenderClient
+
+    capture_event: win.HANDLE,
+    render_event: win.HANDLE,
+    render_buf_frames: u32,
+    sample_rate: u32,
+
+    staging: io.PlanarStaging,
+    duplex_ring: io.PlanarRing,
+    deinterleave_l: []align(64) f32, // Pre-allocated, `max_frames`
+    deinterleave_r: []align(64) f32,
+
+    callback: io.ProcessFn,
+    user_ctx: *anyopaque,
+    running: std.atomic.Value(bool) align(std.atomic.cache_line) = .init(true),
+    flags: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
+
+    pub fn ioThreadMain(self: *WasapiDuplex) void {
+        rt.enableThreadFtzDaz();
+
+        var mmcss_task_idx: u32 = 0;
+        const avrt_handle = rt.enterWindowsProAudioThread(&mmcss_task_idx);
+        defer if (avrt_handle) |h| rt.leaveWindowsProAudioThread(h);
+
+        // Index 0 = capture_event (higher priority so fresh input is ready before render).
+        const handles = [2]win.HANDLE{ self.capture_event, self.render_event };
+
+        while (self.running.load(.acquire)) {
+            const res = WaitForMultipleObjects(2, &handles, 0, 200);
+            if (!self.running.load(.acquire)) break;
+
+            // Always drain any pending capture packets before rendering to keep latency minimal.
+            if (res == WAIT_OBJECT_0 or res == WAIT_OBJECT_0 + 1) {
+                self.drainCapture();
+            }
+            if (res == WAIT_OBJECT_0 + 1) {
+                self.serviceRender();
+            }
+        }
+    }
+
+    fn drainCapture(self: *WasapiDuplex) void {
+        var packet_frames: u32 = 0;
+        while (wasapiGetNextPacketSize(self.capture_client, &packet_frames) >= 0 and packet_frames > 0) {
+            var raw_ptr: [*]const f32 = undefined;
+            var num_frames: u32 = 0;
+            var buf_flags: u32 = 0;
+
+            if (wasapiCaptureGetBuffer(self.capture_client, &raw_ptr, &num_frames, &buf_flags) < 0) break;
+
+            if ((buf_flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0) {
+                const bit: u32 = @bitCast(io.StreamFlags{ .xrun_occurred = true });
+                _ = self.flags.fetchOr(bit, .monotonic);
+            }
+
+            const is_silent = (buf_flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
+            var offset: usize = 0;
+            const total: usize = num_frames;
+
+            while (offset < total) {
+                const n = @min(self.staging.max_frames, total - offset);
+                const dst_l = self.deinterleave_l[0..n];
+                const dst_r = self.deinterleave_r[0..n];
+
+                if (is_silent) {
+                    @memset(dst_l, 0.0);
+                    @memset(dst_r, 0.0);
+                } else {
+                    io.PlanarStaging.deinterleaveStereo(raw_ptr + offset * 2, dst_l, dst_r, n);
+                }
+                const planes = [2][]const f32{ dst_l, dst_r };
+                _ = self.duplex_ring.pushPlanar(&planes, n);
+                offset += n;
+            }
+
+            _ = wasapiCaptureReleaseBuffer(self.capture_client, num_frames);
+        }
+    }
+
+    fn serviceRender(self: *WasapiDuplex) void {
+        var padding: u32 = 0;
+        if (wasapiGetCurrentPadding(self.render_client_audio, &padding) < 0) return;
+
+        const avail: usize = self.render_buf_frames -| padding;
+        if (avail == 0) return;
+
+        var raw_out: [*]f32 = undefined;
+        if (wasapiRenderGetBuffer(self.render_client, @intCast(avail), &raw_out) < 0) return;
+
+        var offset: usize = 0;
+        while (offset < avail) {
+            const n = @min(self.staging.max_frames, avail - offset);
+            const in_l = self.staging.in_slices[0][0..n];
+            const in_r = self.staging.in_slices[1][0..n];
+            const out_l = self.staging.out_slices[0][0..n];
+            const out_r = self.staging.out_slices[1][0..n];
+
+            const in_mut = [2][]align(64) f32{ in_l, in_r };
+            const ok = self.duplex_ring.popPlanar(&in_mut, n);
+            @memset(out_l, 0.0);
+            @memset(out_r, 0.0);
+
+            const in_views = [2][]align(64) const f32{ in_l, in_r };
+            const out_views = [2][]align(64) f32{ out_l, out_r };
+            const ctx = io.ProcessContext{
+                .inputs = &in_views,
+                .outputs = &out_views,
+                .frames = n,
+                .sample_rate = self.sample_rate,
+                .xrun_detected = !ok,
+            };
+            self.callback(self.user_ctx, &ctx);
+
+            io.PlanarStaging.interleaveStereo(raw_out + offset * 2, out_l, out_r, n);
+            offset += n;
+        }
+
+        _ = wasapiRenderReleaseBuffer(self.render_client, @intCast(avail), 0);
+    }
+
+    extern fn wasapiGetNextPacketSize(cap: *anyopaque, out_frames: *u32) i32;
+    extern fn wasapiCaptureGetBuffer(cap: *anyopaque, ptr: *[*]const f32, frames: *u32, flags: *u32) i32;
+    extern fn wasapiCaptureReleaseBuffer(cap: *anyopaque, frames: u32) i32;
+    extern fn wasapiGetCurrentPadding(audio: *anyopaque, out_pad: *u32) i32;
+    extern fn wasapiRenderGetBuffer(ren: *anyopaque, frames: u32, ptr: *[*]f32) i32;
+    extern fn wasapiRenderReleaseBuffer(ren: *anyopaque, frames: u32, flags: u32) i32;
+};
+
+```
+
+**Windows clock-drift note:** If capture and render are on the same USB interface, they share one crystal and `duplex_ring` stays locked at its initial priming level. If the user selects a separate USB mic and built-in speakers, WASAPI does **not** perform cross-device drift compensation like CoreAudio Aggregate Devices or PipeWire—monitor `duplex_ring.availableRead()` with a low-pass filter and run a lightweight 4-point Hermite micro-resampler (typically adjusting pitch by ±0.005%, completely inaudible) to keep the ring centered at its target fill.
+
+---
+
+## 4. Linux: Upgrade From `pw_stream` to `pw_filter`
+
+For playback-only, `pw_stream` is simple. For synchronized full-duplex recording, switch to **`pw_filter`** (pipewire/filter.h):
+
+* You register one PipeWire graph node with `N` mono DSP input ports (`PW_DIRECTION_INPUT`, `PW_KEY_FORMAT_DSP = "32 bit float mono audio"`) and `M` mono DSP output ports (`PW_DIRECTION_OUTPUT`).
+* PipeWire schedules the entire graph atomically and invokes **one single `process(userdata, position)` callback per quantum** with all input and output planes ready simultaneously—**zero intermediate ring buffer**, **zero interleaving**, and **automatic cross-device clock drift resampling** via PipeWire's graph DLL.
+* Setting `PW_KEY_NODE_AUTOCONNECT = "true"` (or routing ports explicitly via PipeWire session links / qpwgraph / Carla) connects your DAW directly like JACK.
+
+```zig
+const std = @import("std");
+const io = @import("../audio_io.zig");
+const rt = @import("../rt_thread.zig");
+const pw = @cImport({
+    @cInclude("pipewire/pipewire.h");
+    @cInclude("pipewire/filter.h");
+});
+
+threadlocal var ftz_initialized: bool = false;
+
+pub const PipeWireDuplex = struct {
+    loop: *pw.pw_thread_loop,
+    filter: *pw.pw_filter,
+    /// Port user-data pointers returned by `pw_filter_add_port`.
+    in_ports: []*anyopaque,
+    out_ports: []*anyopaque,
+    staging: io.PlanarStaging,
+    callback: io.ProcessFn,
+    user_ctx: *anyopaque,
+    sample_rate: u32,
+
+    /// Single sample-locked full-duplex callback (zero intermediate ring buffer).
+    pub fn onFilterProcess(
+        userdata: ?*anyopaque,
+        position: [*c]pw.spa_io_position,
+    ) callconv(.c) void {
+        if (!ftz_initialized) {
+            rt.enableThreadFtzDaz();
+            ftz_initialized = true;
+        }
+
+        const self: *PipeWireDuplex = @ptrCast(@alignCast(userdata.?));
+        const total: usize = position.*.clock.duration;
+        if (total == 0) return;
+
+        // Read actual graph sample rate (can change if PipeWire switches master clock).
+        const rate_denom = position.*.clock.rate.denom;
+        const sr: u32 = if (rate_denom > 0) rate_denom else self.sample_rate;
+
+        const in_ch = self.in_ports.len;
+        const out_ch = self.out_ports.len;
+
+        // Acquire planar f32 pointers for every port once.
+        // NOTE: Unconnected ports return `null` — treat null inputs as silence.
+        var pw_in: [16]?[*]const f32 = undefined;
+        var pw_out: [16]?[*]f32 = undefined;
+        for (0..in_ch) |ch| {
+            pw_in[ch] = @ptrCast(@alignCast(pw.pw_filter_get_dsp_buffer(self.in_ports[ch], @intCast(total))));
+        }
+        for (0..out_ch) |ch| {
+            pw_out[ch] = @ptrCast(@alignCast(pw.pw_filter_get_dsp_buffer(self.out_ports[ch], @intCast(total))));
+        }
+
+        var offset: usize = 0;
+        while (offset < total) {
+            const n = @min(self.staging.max_frames, total - offset);
+
+            var in_views: [16][]align(64) const f32 = undefined;
+            for (0..in_ch) |ch| {
+                const dst = self.staging.in_slices[ch][0..n];
+                if (pw_in[ch]) |src| {
+                    @memcpy(dst, src[offset..][0..n]);
+                } else {
+                    @memset(dst, 0.0);
+                }
+                in_views[ch] = dst;
+            }
+
+            var out_views: [16][]align(64) f32 = undefined;
+            for (0..out_ch) |ch| {
+                out_views[ch] = self.staging.out_slices[ch][0..n];
+                @memset(out_views[ch], 0.0);
+            }
+
+            const ctx = io.ProcessContext{
+                .inputs = in_views[0..in_ch],
+                .outputs = out_views[0..out_ch],
+                .frames = n,
+                .sample_rate = sr,
+                .xrun_detected = false,
+            };
+            self.callback(self.user_ctx, &ctx);
+
+            for (0..out_ch) |ch| {
+                if (pw_out[ch]) |dst| {
+                    @memcpy(dst[offset..][0..n], out_views[ch]);
+                }
+            }
+            offset += n;
+        }
+    }
+};
+
+```
+
+---
+
+## 5. Round-Trip Latency (RTL) Compensation for Tight Overdubs
+
+When a performer plays along with a click track, the signal arriving at `io.inputs` during transport sample `T` was actually played in response to audio that left the DAC earlier, and spent hardware + driver buffering time coming back in. To place recorded takes sample-accurately on the DAW grid, shift the recorded clip start backward by the total round-trip offset:
+
+$$\text{clip\_start\_sample} = T_{\text{transport}} - \left( L_{\text{in}} + L_{\text{out}} + L_{\text{duplex\_ring}} \right)$$
+
+| OS Backend | How to Compute $L_{\text{in}} + L_{\text{out}}$ (in frames) |
+| --- | --- |
+| **macOS (CoreAudio)** | Query each scope (`kAudioObjectPropertyScopeInput` and `Output`) for: `kAudioDevicePropertyLatency` + `kAudioDevicePropertySafetyOffset` + `kAudioStreamPropertyLatency` + `kAudioDevicePropertyBufferFrameSize`, plus your `duplex_ring` prime depth. |
+| **Windows (WASAPI)** | Sum `IAudioClient::GetStreamLatency()` (convert 100 ns units to frames) + active period frames for both capture and render clients, plus your `duplex_ring` prime depth. (Shared mode reports conservative values; expose a ±ms manual loopback calibration offset in DAW preferences—every major DAW does this.) |
+| **Linux (PipeWire)** | Query `SPA_PARAM_Latency` (min/max `rate` frames) on both input and output ports, plus `position.clock.duration` for the graph quantum (`L_duplex_ring = 0` under `pw_filter`). |
+
+**Loopback verification:** Connect a short patch cable from Line Out 1 directly to Line In 1, fire a single 1-sample impulse on the timeline at sample `10,000`, record the return, and check the peak index after applying your RTL offset. You should land within **±1–2 samples** across CoreAudio and PipeWire (and within ~1 quantum on WASAPI before optional user fine-trim).
+

@@ -2,6 +2,16 @@
 
 The DJ view uses ordinary Symbiosis audio tracks and the system's audio decoders. A deck can play a local record through the same effects, sends and rack connections as other tracks. The Relay design documents in this folder describe earlier standalone prototypes.
 
+See [DJ decks](../../README.md#dj-decks) for the controls, mixer, controller setup and remix workflow.
+
+## Live audio and editing
+
+- The DJ tab creates ordinary audio strips on demand. The six letters stay with their tape modules when tracks move. Deck audio joins the strip before the inserts. Headphone cue uses the dry recording and the first control room cue bus. The crossfader only changes the live deck contribution.
+- `deck.zig` publishes source changes and controls from the interface to the callback. A short fixed queue carries gestures. Inputs from the previous song have an obsolete serial number. On overflow the deck releases held gestures. The interface reclaims retired recordings after the audio thread is done.
+- The native-speed path uses vector operations followed by a scalar tail. Key lock reuses the tape reader for stereo alignment, overlap and attack handling. The overview caches 1,024 peak pairs per deck. Decoding, analysis and file writes stay outside the audio callback. These choices apply the [optimization notes](../../Docs/Optimization.md) to the performance path.
+- `src/app/decks.zig` makes source-backed clips and aligned timeline blocks. `print.zig` instead holds 14 seconds of the post-master signal once DJ has been opened. A reader copies the last eight whole beats from atomic stereo frames. It rejects a missed interval, overwritten window or project change. The recording writer stores the result on a new track.
+- Projects use format 16 for deck strips. A deck opens paused and with headphone cue off. Format 15 adds expressive MIDI. Projects that use neither feature continue to use the earliest format that can store their content.
+
 ## Record preparation
 
 `library.zig` keeps the DJ's collection separate from projects. Entries have stable IDs, source paths, eight cue positions in source seconds, a beat grid, a five-star rating and membership in up to eight crates. Relinking a moved record keeps this preparation. Removing an entry leaves the audio file alone.
@@ -42,6 +52,8 @@ The utility reads standard mono or stereo PCM16 RIFF WAV at 8–96 kHz on little
 
 ## Verification
 
-`zig build test-app -- "DJ."` runs the integrated tests, including background WAV loading, superseded deck loads, relinking, search and persistence. The standalone tests cover synthetic click grids, isolated triads, silence, malformed data, stretch duration and phase, and the original controller primitives in `controls.zig`. Real-world accuracy and listening quality depend on the material.
+`zig build test-app -- "DJ"` runs the integrated tests, including background WAV loading, superseded deck loads, relinking, search and persistence. The standalone tests cover synthetic click grids, isolated triads, silence, malformed data, stretch duration and phase, and the original controller primitives in `controls.zig`. Real-world accuracy and listening quality depend on the material.
+
+On macOS a separate smoke check reopened a six-deck project with WAV, AIFF, FLAC, MP3, M4A and CAF test signals at 44.1 and 48 kHz. The tracks also passed through the library worker. Codec availability depends on the system decoder. For a hardware rehearsal, monitor Cue 1 on a separate output, move the crossfader end to end, release a held jog while switching pairs and check the audio panel for missed deadlines. Compare a printed passage with the master on headphones.
 
 The original prototype consulted Mixxx's [beat analyzer](https://github.com/mixxxdj/mixxx/blob/main/src/analyzer/analyzerbeats.h) and [key analyzer](https://github.com/mixxxdj/mixxx/blob/main/src/analyzer/analyzerkey.h) interfaces for module separation.

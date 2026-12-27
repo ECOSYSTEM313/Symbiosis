@@ -1,6 +1,6 @@
 # Symbiosis DAW Feature Completeness and Next-Generation Roadmap
 
-**Date:** 26 December 2026
+**Date:** 27 December 2026
 
 ## Human performance first
 
@@ -37,7 +37,12 @@ and chord analysis uses signal processing.
   one selection across MIDI and audio. The player can preview, audition and
   keep trim, crop, ripple or insert edits. Timeline audio blocks have their
   own [fade handles and crossfades](../README.md#fades-between-audio-blocks).
-- Next performance priority is MPE and per-note expression. Crash recovery,
+- [DJ decks](../README.md#dj-decks) combine a shared local library, two to
+  six deck strips, MIDI controller profiles, custom rack routing, editable
+  slices and capture of the last eight complete beats of the master.
+- [MPE](../README.md#mpe-and-per-note-expression) carries member identity
+  and expressive gestures through recording, Recall, editing and playback.
+  Hardware checks, compatibility with commercial instruments, crash recovery,
   missing-asset reporting and mixed meter within notation remain open.
 
 ### Checking the performance tools
@@ -52,6 +57,10 @@ zig build test-app -Doptimize=ReleaseSafe -- 'mixed meter'
 zig build test-app -Doptimize=ReleaseSafe -- 'warp edit'
 zig build test-app -Doptimize=ReleaseSafe -- 'song lanes'
 zig build test-app -Doptimize=ReleaseSafe -- 'timeline edit'
+zig build test-app -Doptimize=ReleaseSafe -- 'MPE'
+zig build test-app -Doptimize=ReleaseSafe -- 'DJ'
+zig build test-midi
+zig test src/DJ/tests.zig
 ```
 
 The automated checks cover simulated input, held keys, pedal, bend, pressure,
@@ -59,6 +68,12 @@ channel filtering, wraparound, a full clip, cancelled previews, timing edits,
 mapped controls, undo and redo. They also carry a take through timeline
 duplication, a project version restore and the offline render copy. Timing
 uses 960 ticks per quarter. The five buffer sizes exercise a 48 kHz engine.
+
+The DJ tests check simulated controller messages, disconnects, six live
+decks, dry cue isolation, key lock, library jobs, missing files, clip edits
+and master capture across tempo changes. The MPE tests include overlapping
+notes of the same pitch, cable changes, per-note release, plug-in return
+routing and the project round trip.
 
 A hardware rehearsal still needs a real interface and controller. For each
 buffer size, note the device, sample rate, project and plug-ins. Reset the
@@ -184,10 +199,17 @@ cannot establish a safe hardware latency.
 ### P1 — Expressive performance
 
 9. **MPE and per-note expression**
-   - Carry note ID, channel, per-note pitch, pressure, timbre, slide, and
-     release value through clips, piano roll, routing, plug-ins, and rack voices.
-   - Show per-note lanes and add MPE zone configuration.
-   - MPE is already identified as a gap in [CONTROL.md](CONTROL.md).
+   - Implemented [upper and lower zones](../src/midi/expression.zig) with manual
+     member count and bend range. Member channels and note IDs follow recorded
+     pitch, pressure, timbre, slide and release through playback and Recall.
+   - [Piano roll lanes](../src/app/ui/notes.zig), Voices, external MIDI and
+     the AU, VST3 and CLAP hosts carry expression. Each note has up to 16
+     curve points with a pool of 4,096 per clip. Generated-note effects pass
+     member notes through. A processor must preserve a usable ID or member
+     channel for its output to be associated with the original performance.
+   - Check real instruments with repeated notes, pressure before note-off
+     and pitch bends on just one voice. Compare the controller and receiver
+     ranges and verify releases through live effect changes.
 
 10. **Retrospective MIDI capture**
     - Implemented [per-track history](../src/rack/performance.zig) for routed
@@ -196,7 +218,8 @@ cannot establish a safe hardware latency.
     - [Recall](../src/app/recall.zig) previews timing and supports new, merge,
       replace and duplicate. The [panel](../src/app/ui/recall.zig) also accepts
       a mapped button or pedal for a new clip.
-    - Recall follows meter changes during playback. Full MPE event identity remains open.
+    - Recall follows meter changes during playback and preserves MPE member
+      identity and per-note gestures across copy and merge.
 
 11. **Reusable modulation**
     - Motion provides LFOs, followers, routing, sample and hold, and CV capture.
@@ -340,8 +363,7 @@ Exit criteria:
 ### Phase 2: complete editing and expression
 
 - Warp anchors
-- MPE
-- Extend Recall to per-note expression
+- Verify MPE and Recall with hardware and commercial instruments
 - Reusable modulators
 - Track-wide editing
 - External hardware track

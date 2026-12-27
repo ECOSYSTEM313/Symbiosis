@@ -34,6 +34,7 @@ pub fn deinit(t: *Stage) void {
     t.all = null;
 }
 pub fn open(t: *Stage, ui: *Ui, s: *Session) void {
+    if (ui.navigationBlocked()) return;
     if (!s.lyrics.on() and !fresh(ui, s)) {
         ui.status = "There are no words yet. LYRICS is where they are written.";
         return;

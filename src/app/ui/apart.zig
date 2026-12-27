@@ -76,6 +76,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press) void {
         },
         .stop => if (x.job) |j| j.stop(),
         .show => if (current(ui)) |j| if (s.clipBy(j.clip) != null) {
+            if (ui.navigationBlocked()) return;
             ui.master = false;
             ui.focus = .clip;
             ui.low = true;

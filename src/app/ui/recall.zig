@@ -79,11 +79,13 @@ pub fn press(ui: *Ui, s: *Session, action: Press) void {
             const editing = r.editing;
             r.apply(s) catch |err| return ui.say(err);
             close(ui, s);
-            if (!s.time.front) ui.visit(s, .grid);
-            ui.tab = .clip;
-            ui.low = true;
-            if (ui.auto.on) ui.automate(s, false);
-            ui.unroll(s, true);
+            if (!ui.view_locked) {
+                if (!s.time.front and ui.workspace.mode != .clip) ui.visit(s, .grid);
+                ui.tab = .clip;
+                ui.low = true;
+                if (ui.auto.on) ui.automate(s, false);
+                ui.unroll(s, true);
+            }
             ui.status = if (editing) "Timing applied. Undo restores your original timing." else "Captured MIDI. Undo restores the previous edit.";
             return;
         },

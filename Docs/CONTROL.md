@@ -97,7 +97,7 @@ Effort is an estimate for this code: small, medium or large.
 | 9 | A librarian that asks for the sounds of a synthesizer and keeps them in the project | Medium | A song opens with its hardware as it was |
 | 10 | Identity request on plugging in | Small | Devices are known even under another name |
 | 11 | MIDI time code and machine control | Medium | Old recorders and video |
-| 12 | MPE in and out | Medium | Keyboards that bend each key by itself |
+| 12 | [MPE input and output](../README.md#mpe-and-per-note-expression) | Implemented with manual zones | Verify member channels and bend ranges on physical devices |
 
 Steps 1 and 2 belong together. They need no new kind of audio device, and any synthesizer with a MIDI socket is enough to try them.
 

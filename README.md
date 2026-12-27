@@ -54,7 +54,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | DJ, middle | [Decks A–F](#dj-decks), a crossfader, cues, loops and your library. Each deck has its own audio track |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
 | Below | The open **clip** as a pattern, a piano roll, a tracker or a **score**, and what moves with it, the **chords** and the [**lyrics**](#lyrics) of the song, the **devices** of the open track, the [**mix**](#mixing), the **MIDI** devices, the [**audio interface**](#audio-interfaces), the **export**, or the **versions** of the song |
-| Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, the map mode, and the way to the grid, the timeline, the rack and the lab. The two lamps on **MIDI** show what comes in and what goes out |
+| Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, map mode, [view buttons and the performance lock](#views-and-performance-lock). The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
 
@@ -65,6 +65,20 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 - Dropped **beside the tracks**, it gets a track of its own.
 - A click on a sound plays it, unless you switch off **▶** beside the search field. **+ Add a folder** adds more places to look for sounds.
 - Beside a name, the browser says what it is. The search knows that and the usual words too, so `compressor` finds Boa and `drum rack` finds Menagerie.
+
+### Views and performance lock
+
+The master header keeps **GRID**, **TIMELINE**, **RACK** and **LAB** in reach. Use the buttons beside them or the **View** menu to give a performance or an edit more space. The song and live decks keep playing as you switch.
+
+| Button | Shortcut | Layout |
+| --- | --- | --- |
+| [**CLIP**](src/app/assets/clip-view.png) | ⌥⌘1 | Expand the editor for the selected Grid clip or Timeline block. The first pair of arrows changes tracks. The second pair moves between scenes or blocks. Grid clips have launch, stop and scene buttons. |
+| [**SESSION**](src/app/assets/session-view.png) | ⌥⌘2 | Fill the window with the clip grid, tracks, mixer and scene launchers. |
+| [**DJ**](src/app/assets/dj.png) | ⌥⌘3 | Show the [decks and library](#dj-decks). |
+| [**STUDIO**](src/app/assets/grid.png) | ⌥⌘4 | Return to the previous page with its browser and detail panel settings. |
+| **LOCK** | ⌥⌘L | Hold the current view for a performance. Click the yellow **LOCKED** button or use the shortcut again to change views. |
+
+Lock blocks page changes from the header, shortcuts, controller navigation and dragging over a page. It also blocks browser and detail toggles. You can still edit the project, launch clips, play instruments, operate the mixer and control the decks. The lock belongs to the window and starts off when the app opens.
 
 ### Clips and tracks
 
@@ -238,6 +252,8 @@ To make one, click the head of a track, click another head with **Shift**, and p
 ## DJ decks
 
 Open **DJ** at the top of the window. Choose **2**, **4** or **6** decks. Changing the layout or leaving DJ keeps the music playing. **STOP ALL** stops every deck, including hidden ones. The song transport runs separately. Projects reopen with decks paused and headphone sends off.
+
+![DJ view locked for performance, with six test signals, a four-beat loop on A and the shared library below](src/app/assets/dj.png)
 
 ### Prepare a set
 

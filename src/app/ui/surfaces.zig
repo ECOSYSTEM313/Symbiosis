@@ -748,6 +748,7 @@ fn armOrOpen(ui: *Ui, s: *Session, i: usize) void {
     if (s.strips.items[i].sort() == .audio) ui.arm(s, i) else ui.select(s, i);
 }
 fn nextDevice(ui: *Ui, s: *Session, live: *Live, by: i32) void {
+    if (ui.view_locked) return;
     live.bank = 0;
     var all: [3 * Session.longest]u32 = undefined;
     var n: usize = 0;

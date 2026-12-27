@@ -64,7 +64,6 @@ visible: i32 = 1,
 
 relink: u64 = 0,
 remove: u64 = 0,
-before: ?struct { low: bool, side: bool } = null,
 due: ?u64 = null,
 
 views: [6]Paint.Overview = @splat(.{}),
@@ -84,7 +83,6 @@ pub fn init(ui: *Ui, s: *Session) bool {
 }
 pub fn enter(ui: *Ui, s: *Session) void {
     const j = &ui.dj;
-    j.before = .{ .low = ui.low, .side = ui.side };
     ui.low = false;
     ui.side = false;
     ui.focus = .track;
@@ -110,11 +108,6 @@ pub fn reset(j: *DJ, s: *const Session) void {
     refresh(j, s);
 }
 pub fn leave(ui: *Ui) void {
-    if (ui.dj.before) |v| {
-        ui.side = v.side;
-        ui.low = v.low;
-        ui.dj.before = null;
-    }
     if (ui.typing == .dj_search or ui.typing == .dj_tags) ui.typing = .none;
     ui.dj.remove = 0;
     ui.dj.relink = 0;
@@ -454,6 +447,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, area: Area, x: i32, y: i32, twice: 
             j.pair = @min(n / 2 - 1, j.pair);
         },
         .patch, .fx, .add => |n| {
+            if (p != .add and ui.navigationBlocked()) return;
             _ = Decks.ensure(s, n) catch |e| return ui.say(e);
             j.focus = n;
             const switch_strip = s.open.strip != Decks.index(s, n).?;

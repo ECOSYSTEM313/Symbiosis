@@ -208,6 +208,7 @@ pub fn leave(ui: *Ui, s: *Session) void {
     if (module(ui, s)) |m| m.state.protein.seen.store(false, .monotonic);
 }
 pub fn open(ui: *Ui, s: *Session, id: u32) void {
+    if (ui.view != .lab and ui.navigationBlocked()) return;
     _ = flush(ui, s);
     leave(ui, s);
     ui.lab.id = id;

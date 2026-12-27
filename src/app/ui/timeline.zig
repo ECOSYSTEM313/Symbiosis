@@ -569,7 +569,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             const old = t.range;
             if (what == .body) {
                 Timeline.show(s, what.body) catch |e| ui.say(e);
-                ui.tab = .clip;
+                if (!ui.view_locked) ui.tab = .clip;
             } else if (!ui.fine) Timeline.choose(s, i);
             put(ui, s, i, at);
             // With Shift, as far as here.
@@ -582,7 +582,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             const old = subject(ui, s);
             attend(ui);
             if (twice) return look(ui);
-            ui.tab = .clip;
+            if (!ui.view_locked) ui.tab = .clip;
             if (ui.fine) {
                 const o = old orelse all;
                 return mark(ui, s, .{ .from = @min(o.from, all.from), .to = @max(o.to, all.to), .first = @min(o.first, all.first), .last = @max(o.last, all.last) });
@@ -594,7 +594,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
         },
         .first, .last => |id| {
             open(ui, s, id);
-            ui.tab = .clip;
+            if (!ui.view_locked) ui.tab = .clip;
             hold(ui, s, if (what == .first) .first else .last, id, extent(s, id) orelse return, x, y);
         },
         .piece => |p| {
@@ -687,6 +687,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
 }
 /// The lower part shows the clip that is open.
 fn look(ui: *Ui) void {
+    if (ui.navigationBlocked()) return;
     ui.low = true;
     ui.tab = .clip;
 }
@@ -1019,7 +1020,7 @@ pub fn add(ui: *Ui, s: *Session, c: *const Session.Slot, to: Place) !void {
     const id = try Timeline.add(s, i, to.tick, c, null);
     heed(s, .{ .from = to.tick, .to = to.tick, .first = i, .last = i });
     open(ui, s, id);
-    ui.tab = .clip;
+    if (!ui.view_locked) ui.tab = .clip;
 }
 /// The mouse has carried a block away, and brings it back or a copy of it.
 pub fn carry(ui: *Ui, s: *Session, id: u32, to: Place) !void {

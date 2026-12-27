@@ -175,12 +175,14 @@ pub fn yield(ui: *Ui, s: *Session) void {
 
 /// Through the clips of the grid or of the timeline.
 fn clips(ui: *Ui, s: *Session, pressed: Buttons, go: [2]i32) void {
+    if (ui.view_locked and (ui.view == .dj or ui.view == .rack or ui.view == .lab)) return;
     if (go[0] != 0 or go[1] != 0) {
         if (ui.view == .lab or ui.view == .rack) ui.visit(s, ui.page);
         ui.step(s, go[0], -go[1]);
     }
     if (pressed.y) ui.start(s);
     if (!pressed.a and !pressed.menu) return;
+    if (ui.view_locked and (!ui.low or ui.tab != .clip)) return;
     if (s.opened() == null and s.strip().sort() == .midi) ui.command(s, .new_clip);
     if (s.slot() == null) {
         ui.status = "The controller edits the notes of MIDI clips.";

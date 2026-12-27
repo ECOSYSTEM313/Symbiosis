@@ -207,6 +207,9 @@ test "DJ library drop through grid correction and MIDI learn survives project re
     desk.say(2, &.{ 0x96, 42, 127, 0x86, 42, 0 });
     _ = run(s, 512);
     try expect(z.deck.status().playing);
+    // The drag focused A. A mapped transport button on B leaves focus alone.
+    try equal(@as(u3, 0), ui.dj.focus);
+    try t.click(.{ .dj = .{ .focus = 1 } });
     try t.click(button(1, .eject));
     try expect(z.deck.sound != null);
     const text = try Project.write(alloc, s);

@@ -151,6 +151,7 @@ pub fn unlink(ui: *Ui, s: *Session) bool {
 }
 /// Goes to where a target is.
 pub fn visit(ui: *Ui, s: *Session, to: Target) void {
+    if (ui.navigationBlocked()) return;
     switch (to) {
         .setting => |x| open(ui, s, x.id),
         .power => |id| open(ui, s, id),
