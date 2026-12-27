@@ -7,6 +7,7 @@ const Audio = @import("audio.zig");
 const Midi = @import("midi.zig");
 const Interface = @import("interface.zig");
 const Project = @import("project.zig");
+const Daw = @import("dawproject.zig");
 const Greeting = @import("greeting.zig");
 const Recorder = @import("recorder.zig");
 const Collect = @import("collect.zig");
@@ -51,8 +52,8 @@ var view: Obj = undefined;
 var window: Obj = undefined;
 var io: std.Io = undefined;
 var gpa: std.mem.Allocator = undefined;
-/// The file of the project, and what the panel for Save offers without one, if
-/// the song is a version of something.
+/// Only native projects have a save path. Versions and imports may suggest
+/// a name and directory when the user first saves a copy.
 var path: ?[:0]u8 = null;
 var offer: ?[:0]u8 = null;
 /// What the title says.
@@ -113,7 +114,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = call(bool, app, "setActivationPolicy:", .{@as(isize, 0)});
 
     const class = objc_allocateClassPair(objc_getClass("NSView"), "SymbiosisView", 0) orelse return error.Window;
-    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "command:", &command }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
+    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "command:", &command }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds }, .{ "importDAWproject:", &importDAWproject }, .{ "exportDAWproject:", &exportDAWproject } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
     inline for (.{ "acceptsFirstResponder", "isFlipped", "isOpaque", "wantsUpdateLayer" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&yes), "B@:");
     _ = class_addMethod(class, sel_registerName("acceptsFirstMouse:"), @ptrCast(&yesTo), "B@:@");
     _ = class_addMethod(class, sel_registerName("windowShouldClose:"), @ptrCast(&shouldClose), "B@:@");
@@ -242,7 +243,7 @@ fn menu(app: Obj) void {
     const line: Item = .{ .title = null };
     for ([_]Text{ "Symbiosis", "File", "Edit", "Create", "View", "Window" }, [_][]const Item{
         &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
-        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce }, line, .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes }, .{ .title = "Save Notes as MusicXML", .what = .save_xml }, .{ .title = "Save Notes as MIDI", .what = .save_midi } },
+        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce }, line, .{ .title = "Import DAWproject…", .action = "importDAWproject:" }, .{ .title = "Export DAWproject…", .action = "exportDAWproject:" }, line, .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes }, .{ .title = "Save Notes as MusicXML", .what = .save_xml }, .{ .title = "Save Notes as MIDI", .what = .save_midi } },
         &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Type Words on the Notes", .what = .words }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
         &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Group Tracks", .key = "g", .what = .group }, .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup }, .{ .title = "Freeze or Unfreeze Track", .key = "f", .with = shift, .what = .freeze }, .{ .title = "Turn Track into Sound", .key = "f", .with = option, .what = .commit }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin }, .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
         &.{ .{ .title = "Clip View", .key = "1", .with = option, .what = .clip_view }, .{ .title = "Session View", .key = "2", .with = option, .what = .session_view }, .{ .title = "DJ View", .key = "3", .with = option, .what = .dj_view }, .{ .title = "Studio View", .key = "4", .with = option, .what = .studio_view }, .{ .title = "Lock or Unlock View", .key = "l", .with = option, .what = .view_lock }, line, .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Score", .key = "8", .what = .score }, .{ .title = "Chords", .key = "9", .what = .chords }, .{ .title = "Lyrics", .key = "0", .what = .lyrics }, .{ .title = "Stage with the Words", .key = "0", .with = shift, .what = .stage }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Next Segment of the Loop", .key = "]", .what = .next_segment }, .{ .title = "Segment Before It", .key = "[", .what = .last_segment }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
@@ -420,6 +421,11 @@ fn store(elsewhere: bool) bool {
 }
 /// Another project, and its file if it has one.
 fn begin(fresh: *Session, file: []const u8) !void {
+    try replaceSession(fresh);
+    try session.history.mark(session);
+    try ui.versions.begin(session, file);
+}
+fn replaceSession(fresh: *Session) !void {
     // The tracks that a performance is taken from are about to go, and so is the
     // clip that is taken apart.
     Ui.Exports.part(ui);
@@ -434,10 +440,12 @@ fn begin(fresh: *Session, file: []const u8) !void {
     };
     ui.reset(session);
     awake = 3;
-    try session.history.mark(session);
-    try ui.versions.begin(session, file);
 }
 fn open(from: []const u8) void {
+    if (Daw.matches(from)) {
+        _ = importFrom(from);
+        return;
+    }
     enter(from) catch |e| complain("The project was not opened.", e);
 }
 fn enter(from: []const u8) !void {
@@ -487,9 +495,9 @@ fn newProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     rename(null);
 }
 fn openProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
-    if (!settled()) return;
-    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{Project.extension}) orelse return;
+    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ Project.extension, daw_extension }) orelse return;
     defer gpa.free(from);
+    if (!Daw.matches(from) and !settled()) return;
     open(from);
 }
 fn saveProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
@@ -498,6 +506,104 @@ fn saveProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 fn saveProjectAs(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     _ = store(true);
 }
+const daw_extension = "dawproject";
+
+/// Even a long device list must be readable before the project is replaced
+/// or a file is written. The report can be selected and copied.
+fn reviewDaw(report: []const u8, direction: enum { import, export_copy }) !bool {
+    const importing = direction == .import;
+    const alert = call(Obj, objc_getClass("NSAlert"), "new", .{});
+    defer call(void, alert, "release", .{});
+    call(void, alert, "setMessageText:", .{string(if (importing) "Import DAWproject?" else "Export DAWproject?")});
+    call(void, alert, "setInformativeText:", .{string(if (importing)
+        "Review the conversion below. Import opens a new, unsaved song and leaves the original file intact."
+    else
+        "Review what the other DAW will receive. Your Symbiosis project stays open and keeps its native features.")});
+
+    const content = call(?Obj, call(Obj, objc_getClass("NSString"), "alloc", .{}), "initWithBytes:length:encoding:", .{ report.ptr, report.len, @as(usize, 4) }) orelse return error.InvalidUtf8;
+    defer call(void, content, "release", .{});
+    const frame = Rect{ .origin = .{ .x = 0, .y = 0 }, .size = .{ .w = 520, .h = 220 } };
+    const scroll = call(Obj, call(Obj, objc_getClass("NSScrollView"), "alloc", .{}), "initWithFrame:", .{frame});
+    defer call(void, scroll, "release", .{});
+    call(void, scroll, "setHasVerticalScroller:", .{true});
+    const area = Rect{ .origin = frame.origin, .size = call(Size, scroll, "contentSize", .{}) };
+    const text = call(Obj, call(Obj, objc_getClass("NSTextView"), "alloc", .{}), "initWithFrame:", .{area});
+    defer call(void, text, "release", .{});
+    call(void, text, "setEditable:", .{false});
+    call(void, text, "setSelectable:", .{true});
+    call(void, text, "setVerticallyResizable:", .{true});
+    call(void, text, "setHorizontallyResizable:", .{false});
+    call(void, text, "setAutoresizingMask:", .{@as(usize, 2)});
+    call(void, text, "setTextContainerInset:", .{Size{ .w = 6, .h = 8 }});
+    call(void, text, "setFont:", .{call(Obj, objc_getClass("NSFont"), "systemFontOfSize:", .{@as(f64, 13)})});
+    call(void, text, "setString:", .{content});
+    call(void, scroll, "setDocumentView:", .{text});
+    call(void, alert, "setAccessoryView:", .{scroll});
+    _ = call(Obj, alert, "addButtonWithTitle:", .{string(if (importing) "Import" else "Choose Destination…")});
+    _ = call(Obj, alert, "addButtonWithTitle:", .{string("Cancel")});
+    return call(isize, alert, "runModal", .{}) == 1000;
+}
+
+fn importDAWproject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{daw_extension}) orelse return;
+    defer gpa.free(from);
+    _ = importFrom(from);
+}
+
+fn importFrom(from: []const u8) bool {
+    defer awake = 3;
+    return importDawFile(from) catch |e| {
+        _ = ask("DAWproject import failed.", Daw.explain(e), &.{"OK"});
+        return false;
+    };
+}
+fn importDawFile(from: []const u8) !bool {
+    var incoming = try Daw.read(io, gpa, session.engine.rate, from);
+    defer incoming.deinit();
+    if (!try reviewDaw(incoming.report(), .import) or !settled()) return false;
+    const suggestion = try gpa.dupeSentinel(u8, from, 0);
+    errdefer gpa.free(suggestion);
+    // Resolve the embedded media before swapping out the current song.
+    try replaceSession(try incoming.take());
+    rename(null);
+    offer = suggestion;
+    if (!ui.view_locked) ui.visit(session, if (Session.Timeline.empty(session)) .grid else .timeline);
+    session.history.mark(session) catch |e| complain("The song opened without an undo history.", e);
+    ui.versions.begin(session, "") catch |e| complain("The song opened without versions.", e);
+    // Versions.begin treats a native file as already saved and backed up.
+    // Neither is true of this fresh conversion, even before the first edit.
+    ui.versions.saved = 0;
+    ui.versions.known = 0;
+    ui.versions.touch();
+    ui.status = "DAWproject imported. Save to keep a Symbiosis project of your own.";
+    return true;
+}
+fn exportDAWproject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    if (away()) return;
+    defer awake = 3;
+    if (session.recording()) {
+        ui.status = "Finish recording before exporting a DAWproject file.";
+        return;
+    }
+    exportDawFile() catch |e| {
+        _ = ask("DAWproject export failed.", Daw.explain(e), &.{"OK"});
+    };
+}
+fn exportDawFile() !void {
+    var outgoing = try Daw.prepare(session);
+    defer outgoing.deinit();
+    if (!try reviewDaw(outgoing.report(), .export_copy)) return;
+    const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
+    const stem = std.fs.path.stem(path orelse offer orelse "Untitled");
+    const name = try std.fmt.allocPrintSentinel(gpa, "{s} Export." ++ daw_extension, .{stem}, 0);
+    defer gpa.free(name);
+    call(void, panel, "setNameFieldStringValue:", .{string(name)});
+    const to = choose(panel, &.{daw_extension}) orelse return;
+    defer gpa.free(to);
+    try outgoing.write(io, to);
+    ui.status = "DAWproject exported. Save keeps your native Symbiosis project.";
+}
+
 /// Copies all sounds into a folder beside the project, which is saved with that.
 fn collectSounds(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (away() or path == null and !store(false)) return;
@@ -873,6 +979,12 @@ fn dragOver(_: Obj, _: Obj, info: Obj) callconv(.c) usize {
     const long = if (known.len > 0) @min(known[0].len, guest_path.len) else 0;
     if (long > 0) @memcpy(guest_path[0..long], known[0][known[0].len - long ..]);
     guest.path = guest_path[0..long];
+    if (Daw.matches(guest.path)) {
+        // The archive opens as a whole song, without a clip drop target.
+        ui.drag = .none;
+        awake = 3;
+        return 1;
+    }
     ui.drag = .{ .carry = .{ .what = .{ .pick = .{ .file = &guest } }, .x = at[0], .y = at[1], .moved = true } };
     ui.leaf(session, at[0], at[1]);
     awake = 3;
@@ -889,6 +1001,12 @@ fn dropped(_: Obj, _: Obj, info: Obj) callconv(.c) bool {
     var room: [@import("drums").Wolf16.Pack.most][]const u8 = undefined;
     const paths = pathsOf(info, &room);
     if (paths.len == 0) return false;
+    for (paths) |p| if (Daw.matches(p)) {
+        if (paths.len == 1) return importFrom(p);
+        ui.status = "Drop one DAWproject file at a time to open it as a new song.";
+        awake = 3;
+        return false;
+    };
     ui.drop(session, at[0], at[1], paths);
     awake = 3;
     return true;

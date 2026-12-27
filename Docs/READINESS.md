@@ -11,7 +11,7 @@ This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the 
 
 ## In short
 
-Writing, recording, arranging, mixing and exporting a song inside Symbiosis is ready. The largest risk is not a missing feature. No real MPE keyboard, grid, multichannel interface or commercial plug-in has been tried yet. Exchange with other DAWs remains a major gap. Link still needs a rehearsal across separate machines.
+Writing, recording, arranging, mixing and exporting a song inside Symbiosis is ready. The largest risk is not a missing feature. No real MPE keyboard, grid, multichannel interface or commercial plug-in has been tried yet. The [DAWproject exchange](DAWPROJECT.md) tests cover the portable parts of a session. A round trip in another DAW remains to be checked. Link still needs a rehearsal across separate machines.
 
 ## Ready
 
@@ -53,6 +53,7 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 
 | Area | What works | What is missing |
 | --- | --- | --- |
+| [DAWproject](DAWPROJECT.md) | Import and export with a conversion preview, embedded audio, notes, tempo, mixer automation and routing | Restore compatible plug-ins on import and check playback in other DAWs |
 | Plug-ins in their own process | Playback, windows, saving, restarting after a crash | Off by default and marked experimental. Two buffers of delay for each plug-in in a chain |
 | Missing files | Shown where they lie, counted when a song is opened, kept in the song | A way to point the song to where they are now |
 | Failure tests | Lost workers, damaged songs, unplugged devices, random gestures with saving and opening | Faults on purpose in memory, disk and audio device, in every place |
@@ -77,7 +78,7 @@ Value is for somebody who makes and plays their own music. Effort is a compariso
 | 7 | **Pressure for Wolf 16, Grain and drum pads**. Done since. The other drum synths still do not listen to it | Medium | Done |
 | 8 | **Loops inside samples** and samples across the keyboard. Done since | Medium | Done |
 | 9 | [Tempo ramps](../README.md#tempo-ramps) between timeline points, with stepped MIDI and MusicXML export | Medium | Done |
-| 10 | **DAWproject** import and export | Medium | Large |
+| 10 | [DAWproject 1.0](DAWPROJECT.md) import and export with a [test song](Exchange%20Check.dawproject). See Partial for remaining work | Medium | Core done |
 | 11 | **Set lists and a stage view** for whole shows | Medium | Medium |
 | 12 | **CV outputs** with calibration, by the rules in [CONTROL.md](CONTROL.md) | Medium for modular systems | Large |
 | 13 | **Accessibility**: spoken values, high contrast, larger text | High for those who need it | Large |

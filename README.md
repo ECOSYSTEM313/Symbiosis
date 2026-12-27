@@ -35,6 +35,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and its own 139 instruments and effects as such plug-ins for other programs
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
+- [**DAWproject**](#dawproject-exchange) to move a song between DAWs, with a preview of which parts transfer
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
 - **[Motion](#motion)** with drawn envelopes, particle physics, chaotic and evolving patterns, MIDI generators and Capture to Clip
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
@@ -1637,6 +1638,14 @@ Below that is how long a sound takes to the jacks, and from the input to the out
 
 The project keeps the choices, and MIDI devices can turn them and press the button.
 
+## DAWproject exchange
+
+Choose **File → Import DAWproject…**, use **Open…**, or drop a single `.dawproject` file into the window. Review the tracks, clips, notes, audio files and conversion warnings. **Import** opens a new song. **Save** gives it a `.symbiosis` file of its own. The original archive stays intact.
+
+**File → Export DAWproject…** packages a copy of the grid, timeline and mix with the audio they use. Check the preview before choosing a destination. Keep the native song for the rack, alternative takes and performance settings. To preserve the exact sound of a device, [freeze its track](#freezing-a-track) first.
+
+Try [Exchange Check](Docs/Exchange%20Check.dawproject), a short test with a tempo ramp, meter change, group, send, notes and audio. See [what transfers](Docs/DAWPROJECT.md) for limits, plug-in handling and verification.
+
 ## Versions
 
 Symbiosis keeps earlier versions of the song while you work. **VERSIONS** in the lower part lists them, and you can look at each one, take something from it or go back to it.
@@ -1667,6 +1676,8 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | Command | What it does |
 | --- | --- |
 | `Symbiosis song.symbiosis` | Opens a project |
+| `Symbiosis dawproject import source.dawproject copy.symbiosis` | Imports a new song. Omit the destination to preview the conversion |
+| `Symbiosis dawproject export song.symbiosis copy.dawproject` | Writes an exchange copy. Omit the destination to preview it |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
 | `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the `export` or the `versions` |

@@ -7,6 +7,7 @@ const Interface = @import("app/interface.zig");
 const Window = @import("app/window.zig");
 const Session = @import("app/session.zig");
 const Project = @import("app/project.zig");
+const Daw = @import("app/dawproject.zig");
 const Greeting = @import("app/greeting.zig");
 const Ui = @import("app/ui.zig");
 const Plugins = @import("app/plugins.zig");
@@ -16,6 +17,9 @@ const Module = @import("rack/module.zig");
 const Pair = @import("rack/signal.zig").Pair;
 
 const usage =
+    \\Symbiosis dawproject export SONG.symbiosis [COPY.dawproject]
+    \\Symbiosis dawproject import SONG.dawproject [COPY.symbiosis]
+    \\                                   omit COPY to preview only
     \\Symbiosis [PROJECT.symbiosis]      open the window
     \\Symbiosis render FILE [BARS] [STYLE] [SEED] [OPTION=VALUE ...]
     \\Symbiosis render FILE [BARS] PROJECT.symbiosis [saved] [OPTION=VALUE ...]
@@ -50,13 +54,15 @@ pub fn main(init: std.process.Init) !void {
     }
     // Finder may add an argument of its own.
     if (args.len < 2 or args[1][0] == '-' and !std.mem.eql(u8, args[1], "--help")) return window(init, alloc, null);
-    if (isProject(args[1])) return window(init, alloc, args[1]);
+    if (isProject(args[1]) or Daw.matches(args[1])) return window(init, alloc, args[1]);
     const is = struct {
         fn f(a: []const u8, b: []const u8) bool {
             return std.mem.eql(u8, a, b);
         }
     }.f;
-    if (is(args[1], "render") and args.len > 2) {
+    if (is(args[1], "dawproject") and (args.len == 4 or args.len == 5)) {
+        try exchange(init, alloc, args[2], args[3], if (args.len == 5) args[4] else null);
+    } else if (is(args[1], "render") and args.len > 2) {
         try render(init, alloc, args[2], args[3..]);
     } else if (is(args[1], "picture") and args.len > 2) {
         try picture(init, alloc, args[2], args[3..]);
@@ -119,6 +125,38 @@ fn scan(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8) !voi
     try file.interface.flush();
     // Everything is said. What plug-ins do when a program ends is not worth waiting for.
     _exit(0);
+}
+fn exchange(init: std.process.Init, alloc: std.mem.Allocator, action: []const u8, from: []const u8, to: ?[]const u8) !void {
+    const exporting = std.mem.eql(u8, action, "export");
+    if (!exporting and !std.mem.eql(u8, action, "import")) return error.UnknownOption;
+    if (if (exporting) !isProject(from) else !Daw.matches(from)) return error.WrongProjectExtension;
+    if (to) |dest| {
+        if (if (exporting) !Daw.matches(dest) else !isProject(dest)) return error.WrongProjectExtension;
+        if (std.Io.Dir.cwd().access(init.io, dest, .{})) |_| return error.PathAlreadyExists else |err| if (err != error.FileNotFound) return err;
+    }
+    var buf: [4096]u8 = undefined;
+    var file = say(init, &buf);
+    if (exporting) {
+        const song = try Project.load(init.io, alloc, 48000, from);
+        defer song.destroy();
+        var job = try Daw.prepare(song);
+        defer job.deinit();
+        try file.interface.print("{s}\n", .{job.report()});
+        try file.interface.flush();
+        if (to) |dest| try job.write(init.io, dest);
+    } else {
+        var job = try Daw.read(init.io, alloc, 48000, from);
+        defer job.deinit();
+        try file.interface.print("{s}\n", .{job.report()});
+        try file.interface.flush();
+        if (to) |dest| {
+            const song = try job.take();
+            defer song.destroy();
+            const data = try Project.write(alloc, song);
+            defer alloc.free(data);
+            try Project.save(init.io, alloc, dest, data);
+        }
+    }
 }
 fn isProject(name: []const u8) bool {
     return std.mem.endsWith(u8, name, "." ++ Project.extension);
@@ -333,6 +371,7 @@ test {
     _ = @import("rack/exchange.zig");
     _ = @import("rack/score.zig");
     _ = @import("rack/tempo.zig");
+    _ = Daw;
     _ = @import("rack/pins.zig");
     _ = @import("rack/pins_tests.zig");
     _ = @import("rack/diary.zig");

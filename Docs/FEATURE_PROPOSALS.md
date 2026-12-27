@@ -153,13 +153,13 @@ editable results, and explicit local-processing/privacy choices.
 
 ### 8. DAWproject and cross-project reuse
 
-Support an open project interchange format for tracks, clips, tempo, notes,
-automation, and supported plug-in state. Provide a clear import report for
-unsupported devices and keep the original file safe. Add cross-project
-copy/paste or drag for tracks, clips, and rack devices.
+[DAWproject 1.0 exchange](DAWPROJECT.md) now includes an import and export
+preview, a [practice file](Exchange%20Check.dawproject), and round-trip tests.
+The interchange file can carry plug-in state on export. Import leaves foreign
+plug-ins unloaded. Check playback and recall in a second DAW before extending
+plug-in support.
 
-**MVP:** Import/export a documented subset with a round-trip test project and
-non-destructive handling of unsupported modules.
+For native songs, see [taking tracks and devices into another song](../README.md#taking-tracks-and-devices-into-another-song).
 
 ### 9. Stem separation quality and workflow
 

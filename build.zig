@@ -72,6 +72,7 @@ pub fn build(b: *std.Build) !void {
         for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface" }) |name| m.linkFramework(name, .{});
         m.linkSystemLibrary("objc", .{});
     }
+    if (mac) app.linkSystemLibrary("xml2", .{ .use_pkg_config = .no });
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
