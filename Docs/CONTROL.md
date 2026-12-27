@@ -7,7 +7,7 @@ Facts come from makers' papers and the MIDI specification where a link stands be
 ## In short
 
 1. **MIDI in is in good shape.** Knobs with 7 and 14 bits, NRPN, RPN, endless knobs, SysEx, 33 built-in surface models and your own ones all work in the tests.
-2. **The biggest gap is out.** A knob on the screen cannot yet send a CC, an NRPN or a SysEx message to a synthesizer. The text templates for this are built and tested, so this should come next.
+2. **[MIDI Control](../README.md#midi-control) sends to hardware.** Eight automatable knobs send 7-bit CC, 14-bit CC pairs, NRPN and SysEx. The next check is a physical synth with a documented parameter map.
 3. **CV needs more than two output channels first.** The rack has the cables for it already. What is missing is a safe way out: a chosen audio device, never the loudspeakers.
 4. **Protect the loudspeakers before that.** A patch in the rack can already send a steady voltage to the master. A DC blocker and a limiter at its end are a small step, and useful even without CV.
 
@@ -16,6 +16,7 @@ Facts come from makers' papers and the MIDI specification where a link stands be
 | Part | State |
 | --- | --- |
 | 14-bit CC, NRPN, RPN | Complete. The two halves are joined before anything moves, so a knob no longer jumps when a device sends the coarse half first |
+| MIDI Control | Compiles the assignments before arming. A pair or NRPN travels in a single packet. Devices sharing one output take turns. Symbiosis samples the latest knob values and spaces packets by at least 4 ms or the time needed on a five-pin cable, whichever is longer |
 | SysEx in | Put together over many packets, with clock ticks in between, up to 32 KB |
 | SysEx out | At most 255 bytes in a packet and 3125 bytes a second, the speed of a five-pin cable. Other messages to the same device wait until it is through |
 | Templates | Text with blanks, such as `F0 41 10 42 12 [ 40 00 04 {v} {sum} F7`. They know halves, half bytes, channels, colors, letters and two kinds of checksum |
@@ -87,7 +88,7 @@ Effort is an estimate for this code: small, medium or large.
 | | Step | Effort | What it gives |
 | --- | --- | --- | --- |
 | 1 | DC blocker and limiter at the end of the master | Small | Safe loudspeakers, now and with CV |
-| 2 | **A device that sends**: eight knobs, each a CC, a pair, an NRPN or a template, automated by clips like any other | Medium | Every hardware synthesizer becomes part of a song |
+| 2 | [MIDI Control](../README.md#midi-control) | Implemented | Clip automation for hardware parameters. Verify timing and templates with a physical instrument |
 | 3 | An external instrument: notes to a chosen device and channel, its sound back from an input, its delay made up for | Medium | Hardware tracks. It also ends the limit that all tracks play all devices |
 | 4 | Outputs with more than two channels, on a chosen audio device | Medium | Single outputs for tracks, and the ground for CV |
 | 5 | CV out as a rack module: pitch, gate, modulation, calibration by hand | Medium | Modular systems |

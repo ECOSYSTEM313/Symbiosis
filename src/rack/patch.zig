@@ -74,6 +74,8 @@ pub fn onPad(p: *const Patch, rack: u32, pad: u8) ?*Module {
 pub fn remove(p: *Patch, id: u32) void {
     for (0..Drum.pads) |pad| if (p.onPad(id, @intCast(pad))) |m| p.remove(m.id);
     const i = p.indexOf(id) orelse return;
+    const m = p.modules.items[i];
+    if (m.kind == .courier) m.state.courier.arm(false);
     p.modules.orderedRemove(i).release();
     var k: usize = 0;
     while (k < p.cables.items.len) {
@@ -243,6 +245,7 @@ pub const Plan = struct {
     tracks: []*Module = &.{},
     /// Those that play instruments outside.
     pigeons: []*Module = &.{},
+    couriers: []*Module = &.{},
     taps: []Tap = &.{},
     feeds: []Feed = &.{},
     /// All tracks that play clips, and all modules. Both by their numbers.
@@ -692,6 +695,7 @@ fn build(p: *const Patch) !*Plan {
     var outputs: std.ArrayList(*Module) = .empty;
     var tracks: std.ArrayList(*Module) = .empty;
     var pigeons: std.ArrayList(*Module) = .empty;
+    var couriers: std.ArrayList(*Module) = .empty;
     var taps: std.ArrayList(Tap) = .empty;
     var feeds: std.ArrayList(Feed) = .empty;
     for (groups, 0..) |*g, k| {
@@ -744,6 +748,7 @@ fn build(p: *const Patch) !*Plan {
                 try taps.append(a, .{ .tape = items[v], .edges = in.items });
             }
             if (items[v].kind == .pigeon) try pigeons.append(a, items[v]);
+            if (items[v].kind == .courier) try couriers.append(a, items[v]);
             if (items[v].kind == .out or items[v].kind == .outward) try outputs.append(a, items[v]);
         }
         for (nodes) |*n| n.loop = loop;
@@ -752,6 +757,7 @@ fn build(p: *const Patch) !*Plan {
     plan.outputs = outputs.items;
     plan.tracks = tracks.items;
     plan.pigeons = pigeons.items;
+    plan.couriers = couriers.items;
     plan.taps = taps.items;
     plan.feeds = feeds.items;
     try hold(a, plan, groups);

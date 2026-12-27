@@ -12,10 +12,11 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
 - [**DJ decks**](#dj-decks) for two, four or six players, a searchable music library, custom effect chains and live remix capture
 - [**MPE**](#mpe-and-per-note-expression) to record and edit pitch, pressure, timbre, slide and release separately for each note
-- **MIDI tracks** with a built-in sequencer, a piano roll, twelve MIDI effects, eight [programmable sequencers](#motion) and instruments.
+- **MIDI tracks** with a built-in sequencer, a piano roll, MIDI effects including [MIDI Control](#midi-control), eight [programmable sequencers](#motion) and instruments.
 - [**Aftertouch**](#aftertouch) of the whole keyboard and of each key, for instruments, plug-ins, clips and mapped knobs
 - [**Recall and timing**](#recall-and-timing) to keep a part after playing it, or copy the feel of one performance to another
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
+- [**Ableton Link**](#ableton-link) to keep the song and DJ decks in time with other players on the local network
 - [**Synths outside**](#instruments-outside-the-computer) as instruments of a track: notes to one device and channel, and the sound back in time with the song
 - **Grids and mixers** with built-in control surface profiles and a workshop to build your own
 - **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
@@ -45,6 +46,8 @@ zig build run                      # open the window
 zig build test                     # every test
 zig build plugins -Doptimize=ReleaseFast   # the devices as plug-ins for other programs
 ```
+
+The macOS app uses Apple's Command Line Tools and fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) and Asio on the first build. Use `zig build -Dlink=false` to build without those dependencies.
 
 It opens with a small song to play with. **File > New** gives you two empty MIDI tracks and two audio tracks.
 
@@ -272,7 +275,7 @@ The [library](src/DJ/README.md) saves independently in `~/Music/Symbiosis/DJ Lib
 Drag a record from the library or Finder onto a deck. You can also select a record and press **LOAD**, or double-click to load the focused deck. Pause before replacing it. **+ STRIP** lets you build the mixer before loading music.
 
 - Press **PLAY** to start from the current position or **LAUNCH** to start from beat one. Drag the waveform to scratch. Shift-click or double-click to seek. **8s** zooms in.
-- **SYNC** follows the project tempo. **PHASE** also corrects the beat alignment. Drag the speed percentage for manual control over ±16%. **KEY** uses stereo time stretching from half to double speed. Scratching and speeds outside that range use variable pitch.
+- **SYNC** follows the project tempo or the shared [Link](#ableton-link) tempo. **PHASE** also corrects the beat alignment. With Link on, **PHASE** and **SNAP** use the shared beat even while the song is stopped. Drag the speed percentage for manual control over ±16%. **KEY** uses stereo time stretching from half to double speed. Scratching and speeds outside that range use variable pitch.
 - **/2** and **x2** set the size of loops, jumps and rolls. Hold **ROLL** for a repeating fragment and release it to catch up. **SLIP** lets the underlying position advance while you scratch.
 - Assign each strip to **L**, **R** or **THRU**. The crossfader follows an equal-power curve. **THRU** bypasses it. For headphone cueing, assign **Cue 1** to a separate output pair in Audio, then enable **PFL** to hear the dry deck before the fader.
 - **FX** opens the browser and the strip's devices. Drop an effect onto a deck or open **RACK** to patch a different path. **LOW**, **MID** and **HIGH** control the first Three Rivers EQ and cut the band at minimum. **FILTER** controls the first Moon Tide and bypasses it at the center. These are ordinary inserts. You can change them, add plug-ins, route sends or group decks together.
@@ -790,7 +793,7 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 
 ## MIDI effects
 
-They stand in front of an instrument and change the notes that it gets.
+They stand in front of an instrument. Most change the notes it gets.
 
 | Effect | What it is | What it does |
 | --- | --- | --- |
@@ -805,6 +808,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Cuckoo Clock | Note echo | Repeats each note up to 16 times, softer and higher or lower each time |
 | Hailstorm | Ratchet | Turns some of the notes into rolls of up to twelve hits |
 | Flyway | Follows the chords | Moves every note onto the [chords](#chords) of the song or their scale, plays their bass, or the whole chord from one key |
+| [MIDI Control](#midi-control) | Hardware controls | Sends CC, NRPN or SysEx from eight knobs and passes notes and expression on to the instrument |
 | Zones | Splits and layers | Gives each of up to four instruments its own keys and strengths, [described below](#zones-splits-and-layers) |
 | Fairy Ring | Euclidean beat | Repeats the keys that are down on beats that lie as evenly as they can on up to 32 steps |
 
@@ -1416,6 +1420,19 @@ Plug in a keyboard and play: it plays the open track, with its wheels and pedals
 - **LATER BY** makes up for devices that sound too early or too late. It delays what a device gets by up to 300 ms, or the song behind the clock of a device. Negative values make it earlier, by up to 50 ms.
 - The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10. To play one device from one track, on a channel you choose, use a [Homing Pigeon](#instruments-outside-the-computer).
 
+### Ableton Link
+
+![MIDI panel with a four-beat Link cycle, one connected peer and a shared tempo of 137 BPM](src/app/assets/ableton-link.png)
+
+Open **MIDI** and switch on **ABLETON LINK**. Allow local network access if macOS asks. Turn on Link in another app or device on the same network. The panel shows how many other players have joined, the tempo and where you are in the cycle.
+
+- **PLAY** starts at your own song cursor on the next shared **CYCLE**. Choose 1, 2, 4 or 8 beats. Four is the default. Click **WAIT** to cancel. A count-in begins on the boundary. With no peers, Play starts right away.
+- Change the **BPM** in the header, tap **TAP**, or use a mapped tempo control to change tempo for everyone. Timeline tempo edits stay in your song. Click the teal **LINK** in the header to leave and return to the song’s tempo map.
+- Switch on **SYNC START/STOP** on both sides if you want either player to start or stop the other. Joining a session leaves playback alone. Only subsequent Play and Stop gestures are shared. Each player keeps their own song position.
+- Link takes over from incoming MIDI Clock (**EXT**). You can still send **CLOCK** to other gear. To follow MIDI Clock again, leave Link and click **EXT**.
+
+Link and shared Start/Stop are off when the app opens. Changing songs keeps the connection. Link shares timing only. Audio, clips and arrangements stay local.
+
 ### Instruments outside the computer
 
 ![Homing Pigeon on a MIDI track](src/app/assets/pigeon.png)
@@ -1435,6 +1452,28 @@ Plug in a keyboard and play: it plays the open track, with its wheels and pedals
 - **Other programs** as the device plays another program that listens to "Symbiosis".
 - The song keeps the name of the device. If it is unplugged, its name is red until it is back.
 - An export renders faster than a synth can play, so the synth is missing there. **WHAT: Live** records it, or record the track into an audio track first.
+
+### MIDI Control
+
+![MIDI Control with eight assigned knobs and a preview of NRPN 17 on channel 2](src/app/assets/midi-control.png)
+
+Add **MIDI Control** from **MIDI effects** to a MIDI track. For a hardware synth, put it before **Homing Pigeon** and choose the same output and channel on both. MIDI Control can also send to a separate device, such as an effects processor. It leaves the port’s **NOTES** switch alone.
+
+1. Choose **MIDI OUTPUT** and **CHANNEL**. Click one of the eight knobs and give it a name.
+2. Choose **MESSAGE** and type its number. For a synth that uses CC 74 for cutoff, choose **CC 7-bit** and enter `74`. Return accepts an edit and Escape cancels it.
+3. Check the hex preview in Devices. **ARM** sends every assigned value once, then sends changes. **SEND ALL** repeats the current values. Click **ARMED** to stop sending.
+4. Turn a knob, map a hardware control, link a macro or draw a clip lane. The lane stays with the same knob through renaming and reassignment.
+
+| Message | Number | What leaves the port |
+| --- | --- | --- |
+| CC 7-bit | 0–119 | One value from 0 to 127 |
+| CC 14-bit | 0–31 | The coarse value on that controller and the fine value 32 controllers higher |
+| NRPN | 0–16383 | Parameter selection on CC 99 and 98, then data on CC 6 and 38 |
+| SysEx | Used by number placeholders | One message from `F0` to `F7` with a fixed manufacturer ID. Use `{v}` for seven bits or `{msb} {lsb}` for fourteen |
+
+For SysEx, click **SYSEX TEMPLATE** and type or paste the message from your instrument’s MIDI implementation chart (up to 96 bytes of text). Check the address and checksum before arming. An invalid edit leaves the previous assignment in place.
+
+Songs and presets remember the destination name and assignments. Opening, copying or changing an assignment leaves the device disarmed. A missing or ambiguous output also disarms it. Messages already sent to the MIDI system may still arrive. Use a live export or record the hardware return to capture the sound.
 
 ### Several players
 
@@ -1624,6 +1663,8 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 `zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-words`, `test-watershed`, `test-starling`, `test-protein` and `test-plug` test the other parts.
 
+`zig build test-app -- Link` runs the transport, deck and panel checks with a simulated peer. The test runner never joins a live Link session. The [hardware checklist](Docs/READINESS.md#needs-hardware) covers a rehearsal across two machines.
+
 ## How it works
 
 | Folder | Contents |
@@ -1689,7 +1730,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - A way between snapshots moves up to 32 settings of a plug-in in each block of 64 frames, and looks at the first 512 of them.
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one.
 - By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
-- The song follows a MIDI clock, but neither Ableton Link nor MIDI time code.
+- The song follows MIDI Clock or [Ableton Link](#ableton-link). MIDI time code and machine control are still missing.
 - Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. What leaves by **CV 1** and **CV 2** has no scale for volts, because every interface is different.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](Docs/STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.

@@ -1315,6 +1315,9 @@ test "the same from a third start" {
 test "the same from a fourth start" {
     try gestures(4);
 }
+test "a frozen track, a group and timeline gestures still reopen after transcription" {
+    try gestures(39);
+}
 fn gestures(seed: u64) !void {
     const t = try init();
     defer t.deinit();

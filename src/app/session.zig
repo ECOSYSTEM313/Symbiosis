@@ -1462,7 +1462,7 @@ pub fn launch(s: *Session, spot: Spot) void {
     }
     s.strips.items[spot.strip].launched = spot.scene;
     s.hand(spot.strip, c);
-    s.engine.playing.store(true, .release);
+    s.engine.perform(true);
 }
 /// A click at the left of a place. Its clip starts, and one that is recorded
 /// ends with the bar. An armed track records into an empty place, any other
@@ -1619,7 +1619,7 @@ pub fn record(s: *Session) !void {
         try s.newClip(s.open);
         Timeline.countIn(s);
         if (s.strip().launched != s.open.scene) s.launch(s.open);
-        s.engine.playing.store(true, .release);
+        s.engine.perform(true);
     }
     s.capture = !s.capture;
     s.arm();
@@ -1655,7 +1655,7 @@ pub fn tap(s: *Session, at_second: f64) void {
     x.count += 1;
     if (x.count < 2) return;
     const tempo = 60 * @as(f64, @floatFromInt(x.count - 1)) / (x.at[x.count - 1] - x.at[0]);
-    Timeline.setTempo(s, Timeline.tempoHere(s), @round(tempo));
+    Timeline.performTempo(s, Timeline.tempoHere(s), @round(tempo));
 }
 /// Files what was recorded since the last call. True if there was anything.
 pub fn collect(s: *Session) bool {
@@ -1726,7 +1726,7 @@ pub fn toggle(s: *Session) void {
     if (!on) s.capture = false;
     s.arm();
     s.engine.click.count.store(0, .monotonic);
-    s.engine.playing.store(on, .release);
+    s.engine.perform(on);
 }
 /// Whether the picture changes by itself: the song plays or a tail still sounds.
 /// Free oscillators always run, so only the ends of the chain count.

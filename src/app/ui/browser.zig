@@ -90,7 +90,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .track, .tape, .channel, .out, .plugin => null,
         .sh101, .reef, .grain, .wolf16, .pigeon => .instruments,
         .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion => .drums,
-        .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway, .zones => .midi,
+        .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway, .courier, .zones => .midi,
         .compressor, .old_badger, .wolverine, .badlands, .tundra, .river_stone, .undertow, .gate, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility, .macros => .dynamics,
         .eq8, .eq3, .sandstone, .auto_filter, .filter_bank, .geode, .rainbow, .bass_manager, .moonflower => .tone,
         .console, .preamp, .tape_machine, .saturator, .pedal, .porcupine, .bull_elk, .hollow_log, .wildfire, .crusher, .termite, .erosion, .color, .fiddlehead => .drive,

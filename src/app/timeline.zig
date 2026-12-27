@@ -1031,7 +1031,7 @@ pub fn play(s: *Session, id: u32) void {
     const r = find(s, id) orelse return;
     if (!s.follows(r.strip)) s.back(r.strip);
     go(s, at(s, r).at);
-    s.engine.playing.store(true, .release);
+    s.engine.perform(true);
 }
 /// The song stands still, and the grid has every track for which the timeline has
 /// anything. Whoever looks at the timeline then and lets the song begin means that.
@@ -1139,6 +1139,12 @@ pub fn tempoOf(s: *const Session, n: usize) f64 {
 }
 fn tempered(bpm: f64) f32 {
     return @floatCast(@round(std.math.clamp(bpm, Session.slowest, Session.fastest) * 100) / 100);
+}
+/// The header, Tap and control surfaces act on the current clock. Edits
+/// to timeline points always stay in the arrangement.
+pub fn performTempo(s: *Session, n: usize, bpm: f64) void {
+    if (s.engine.link.on()) return s.engine.link.tempo(tempered(bpm));
+    if (!s.engine.follow.load(.acquire)) setTempo(s, n, bpm);
 }
 pub fn setTempo(s: *Session, n: usize, bpm: f64) void {
     if (n > s.time.tempos.items.len) return;

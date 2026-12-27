@@ -92,6 +92,89 @@ test "DJ deck launch respects split blocks, the live clock and exact beat bounda
     try expect(!d.status().queued and !d.status().playing);
 }
 
+test "DJ deck SNAP uses the Link beat across local transport changes and split blocks" {
+    var d = Deck{};
+    defer d.deinit();
+    try prepare(&d, .{ .quantize = true });
+    var ctx = context(8000);
+    const step = ctx.increment;
+    // The local position and free-running performance clock both begin on
+    // a beat. Link's first beat is still 33 frames away.
+    ctx.link_ticks = -33 * step;
+    ctx.increment *= 0.98;
+    d.send(.{ .launch = 1.25 });
+    var out: [64]sig.Pair = @splat(sig.both(0));
+    d.mix(&ctx, 0, out[0..8]);
+    try expect(d.status().queued and !d.status().playing);
+    ctx.playing = true;
+    ctx.jump = true;
+    ctx.link_ticks = -25 * step;
+    d.mix(&ctx, 0, out[8..16]);
+    try expect(d.status().queued);
+    ctx.jump = false;
+    ctx.playing = false;
+    ctx.link_ticks = -17 * step;
+    d.mix(&ctx, 0, out[16..25]);
+    d.mix(&ctx, 9, out[25..]);
+    for (out[0..33]) |v| try equal(0, v[0]);
+    try expect(out[33][0] > 0 and !d.status().queued);
+    try near(1.25 + 31.0 / 8000.0, d.status().seconds, 1e-10);
+    try equal(0, ctx.performance);
+}
+
+test "DJ deck SNAP keeps a cue on the next beat through Link changes and honors a pause" {
+    var d = Deck{};
+    defer d.deinit();
+    try prepare(&d, .{ .quantize = true });
+    var ctx = context(8000);
+    ctx.performance = 120;
+    d.send(.{ .launch = 2 });
+    run(&d, &ctx, 1);
+    for ([_]f64{ 96000 + 60, -9600 + 360, 96000 + 120 }) |at| {
+        ctx.link_ticks = at;
+        run(&d, &ctx, 1);
+        try expect(d.status().queued and !d.status().playing);
+    }
+    ctx.link_ticks = -960 - 4 * ctx.increment;
+    run(&d, &ctx, 5);
+    try near(2 + 1.0 / 8000.0, d.status().seconds, 1e-10);
+    ctx.link_ticks = -950;
+    d.send(.{ .launch = 3 });
+    run(&d, &ctx, 1);
+    try expect(d.status().queued);
+    ctx.link_ticks = null;
+    ctx.performance = 960 - 4 * ctx.increment;
+    run(&d, &ctx, 5);
+    try near(3 + 1.0 / 8000.0, d.status().seconds, 1e-10);
+    ctx.link_ticks = 240;
+    d.send(.{ .launch = 1 });
+    run(&d, &ctx, 1);
+    try expect(d.status().queued);
+    d.send(.{ .play = false });
+    ctx.link_ticks = 960;
+    run(&d, &ctx, 4);
+    try expect(!d.status().queued and !d.status().playing);
+}
+
+test "DJ deck PHASE follows Link while the song rests and free speed stays independent" {
+    var d = Deck{};
+    defer d.deinit();
+    try prepare(&d, .{ .sync = true, .phase = true });
+    var ctx = context(8000);
+    ctx.link_ticks = 240;
+    d.send(.toggle);
+    run(&d, &ctx, 1);
+    try near(1.03, d.status().speed, 1e-8);
+    ctx.link_ticks = -240;
+    ctx.playing = true;
+    ctx.tempo = 150;
+    run(&d, &ctx, 1);
+    try near(1.25 * 0.97, d.status().speed, 1e-8);
+    d.set(.{ .speed = 0.87 });
+    run(&d, &ctx, 1);
+    try near(0.87, d.status().speed, 1e-8);
+}
+
 test "DJ deck pitch fader and tempo sync share the source clock across rates" {
     var d = Deck{};
     defer d.deinit();

@@ -1,6 +1,8 @@
 //! The MIDI devices: what each of them is there for, and whose clock leads.
 const std = @import("std");
 const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Link = @import("../../rack/link.zig");
 const Midi = @import("../midi.zig");
 const Remote = @import("../remote.zig");
 const Screen = @import("../screen.zig");
@@ -9,6 +11,7 @@ const Area = style.Area;
 const Ports = @This();
 
 const top = 26;
+const link_h = 34;
 const head = 26;
 const line = 25;
 /// A device, on the side where it speaks or where it listens.
@@ -17,6 +20,7 @@ pub const Port = struct { side: Midi.Side, index: u8 };
 /// Each lamp is lit for a moment after a message.
 lamps: std.enums.EnumArray(Midi.Side, [Midi.most]Lamp) = .initFill(@splat(.{})),
 clock: Lamp = .{},
+link: LinkView = .{},
 /// How far the list is scrolled.
 under: i32 = 0,
 const Lamp = struct {
@@ -30,6 +34,120 @@ const Lamp = struct {
         return was != (x.left > 0);
     }
 };
+
+pub const LinkPress = enum { enable, share, one, two, four, eight };
+
+pub fn linkPress(ui: *Ui, s: *Session, what: LinkPress) void {
+    if (!Link.available) return;
+    const l = &s.engine.link;
+    switch (what) {
+        .enable => {
+            const on = !l.on();
+            s.engine.enableLink(on) catch {
+                ui.status = "Could not change Ableton Link. Check local network access in System Settings.";
+                return;
+            };
+            ui.status = if (!on) "Left Ableton Link." else if (l.share.load(.acquire))
+                "Link shares tempo, beat and start/stop with other players on this network."
+            else
+                "Link shares tempo and beat. Play and stop stay local.";
+        },
+        .share => {
+            const on = !l.share.load(.acquire);
+            l.shareTransport(on) catch {
+                ui.status = "Could not change Link start/stop sync.";
+                return;
+            };
+            ui.status = if (on) "With Link on, players can start and stop each other." else "Play and stop stay local.";
+        },
+        .one, .two, .four, .eight => {
+            l.quantum.store(switch (what) {
+                .one => 1,
+                .two => 2,
+                .four => 4,
+                .eight => 8,
+                else => unreachable,
+            }, .release);
+            ui.status = "With other Link players, playback lines up with this many beats.";
+        },
+    }
+}
+
+const LinkView = struct {
+    on: bool = false,
+    share: bool = false,
+    beats: u8 = 4,
+    peers: u32 = 0,
+    waiting: bool = false,
+    phase: u16 = 0,
+    bpm: u32 = 0,
+
+    fn read(s: *const Session) LinkView {
+        const l = &s.engine.link;
+        var v = LinkView{ .on = l.on(), .share = l.share.load(.acquire), .beats = l.quantum.load(.acquire) };
+        if (v.on) {
+            v.peers = l.peers.load(.acquire);
+            v.waiting = l.waiting.load(.acquire);
+            v.phase = l.phase.load(.acquire);
+            v.bpm = @intFromFloat(@round(s.engine.speed() * 100));
+        }
+        return v;
+    }
+};
+
+/// Link keeps time while stopped. Outside the MIDI panel a change matters
+/// only once it moves the 32-point phase strip under the transport button.
+pub fn linkTick(ui: *Ui, s: *const Session) bool {
+    if (!Link.available) return false;
+    var view = LinkView.read(s);
+    if (!ui.low or ui.tab != .midi or ui.maker.open) view.phase = view.phase * 32 / 1000;
+    if (std.meta.eql(ui.ports.link, view)) return false;
+    ui.ports.link = view;
+    return true;
+}
+
+fn drawLink(ui: *Ui, s: *const Session, a: Area) void {
+    ui.within(a);
+    defer ui.whole();
+    const g = &ui.screen;
+    const y = a.y + 6;
+    g.rect(a.x, a.y, a.w, a.h, style.panel);
+    g.rect(a.x, a.y + a.h - 1, a.w, 1, style.edge);
+    if (!Link.available) {
+        g.text(.small, a.x + 16, y + 5, style.dim, "This build has no Ableton Link support.");
+        return;
+    }
+    const v = LinkView.read(s);
+    ui.small(a.x + 16, y, 106, 22, "ABLETON LINK", style.teal, v.on, .{ .link_sync = .enable });
+    ui.small(a.x + 130, y, 126, 22, "SYNC START/STOP", style.cv, v.share, .{ .link_sync = .share });
+    g.text(.small, a.x + 278, y + 5, style.dim, "CYCLE");
+    var buf: [64]u8 = undefined;
+    for ([_]LinkPress{ .one, .two, .four, .eight }, [_]u8{ 1, 2, 4, 8 }, 0..) |what, beats, i| {
+        ui.small(a.x + 322 + @as(i32, @intCast(i)) * 34, y, 30, 22, style.print(&buf, "{d}", .{beats}), style.audio, v.beats == beats, .{ .link_sync = what });
+    }
+    g.text(.small, a.x + 463, y + 5, style.dim, "BEATS");
+    const left = a.x + 522;
+    if (!v.on) {
+        const hint = "Disabled. Turn on to share tempo and beat on your local network.";
+        g.text(.small, left, y + 5, style.dim, style.fit(hint, style.small(a.w - 538)));
+        return;
+    }
+    const peers = if (v.peers == 0) "NO PEERS" else if (v.peers == 1) "1 PEER" else style.print(&buf, "{d} PEERS", .{v.peers});
+    g.text(.small, left, y + 5, style.teal, "Enabled");
+    g.text(.small, left + 52, y + 5, if (v.peers == 0) style.dim else style.teal, peers);
+    g.text(.small, left + 114, y + 5, style.bright, style.print(&buf, "{d:.2} BPM", .{@as(f64, @floatFromInt(v.bpm)) / 100}));
+    if (v.waiting) g.text(.small, left + 201, y + 5, style.cv, "WAITING");
+    const start = left + 262;
+    const width = @min(320, a.x + a.w - 16 - start);
+    if (width <= 3 * @as(i32, v.beats) or v.beats == 0) return;
+    const step = @divTrunc(width, v.beats);
+    const end = @divTrunc(@as(i32, v.phase) * v.beats * step, 1000);
+    for (0..v.beats) |i| {
+        const offset = @as(i32, @intCast(i)) * step;
+        g.rect(start + offset, y + 7, step - 3, 8, style.edge);
+        g.rect(start + offset, y + 7, std.math.clamp(end - offset, 0, step - 3), 8, if (v.waiting) style.cv else style.teal);
+    }
+}
 
 pub fn tick(ui: *Ui, m: *const Midi) bool {
     var changed = ui.ports.clock.see(m.ticks.load(.monotonic));
@@ -61,10 +179,11 @@ fn word(side: Midi.Side, what: Midi.What) []const u8 {
         .remote => if (side == .in) "MAP" else "LIGHTS",
     };
 }
-pub fn draw(ui: *Ui) void {
+pub fn draw(ui: *Ui, session: *const Session) void {
     const g = &ui.screen;
     const d = ui.areas().detail;
-    const a = Area{ .x = d.x, .y = d.y + top, .w = d.w, .h = d.h - top };
+    drawLink(ui, session, .{ .x = d.x, .y = d.y + top, .w = d.w, .h = link_h });
+    const a = Area{ .x = d.x, .y = d.y + top + link_h, .w = d.w, .h = d.h - top - link_h };
     g.rect(a.x, a.y, a.w, a.h, style.deep);
     const m = ui.midi orelse return g.center(.body, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), style.dim, "macOS gives no access to MIDI devices.", 0);
     const list = Area{ .x = a.x, .y = a.y + head, .w = a.w, .h = a.h - head };

@@ -17,14 +17,19 @@ const most = 200;
 
 /// A clip, shared by all the states in which it is the same.
 const Kept = struct { refs: usize, slot: Session.Slot };
-const Entry = struct { module: *Module, parent: u32, pad: u8, off: bool, text: ?*Protein.Text = null, goal: Label = .{} };
+const Entry = struct {
+    module: *Module,
+    parent: u32,
+    pad: u8,
+    off: bool,
+    text: ?*Protein.Text = null,
+    // Only devices that send MIDI need the extra space in each undo state.
+    goal: ?*const Label = null,
+    courier: ?*const Module.Courier.Config = null,
+};
 /// What somebody has built, if that is what a module is.
 fn textOf(m: *const Module) ?*Protein.Text {
     return if (m.state == .protein) m.state.protein.text else null;
-}
-/// The MIDI device that it plays.
-fn goalOf(m: *const Module) Label {
-    return if (m.state == .pigeon) m.state.pigeon.name else .{};
 }
 const State = struct {
     arena: std.heap.ArenaAllocator,
@@ -128,7 +133,20 @@ fn keep(h: *const History, s: *const Session) !*State {
     var settings: std.ArrayList(i32) = .empty;
     const modules = try a.alloc(Entry, s.patch.modules.items.len);
     for (modules, s.patch.modules.items) |*e, m| {
-        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic), .text = textOf(m), .goal = goalOf(m) };
+        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic), .text = textOf(m) };
+        switch (m.state) {
+            .pigeon => |p| {
+                const name = try a.create(Label);
+                name.* = p.name;
+                e.goal = name;
+            },
+            .courier => |c| {
+                const cfg = try a.create(Module.Courier.Config);
+                cfg.* = c.config;
+                e.courier = cfg;
+            },
+            else => {},
+        }
         for (0..m.params.len) |i| try settings.append(a, m.get(i));
     }
     x.modules = modules;
@@ -232,7 +250,9 @@ fn same(x: *const State, s: *const Session) bool {
     if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.reins.len != s.patch.reins.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
     for (x.modules, s.patch.modules.items) |e, m| {
-        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or e.text != textOf(m) or !std.mem.eql(u8, e.goal.text(), goalOf(m).text())) return false;
+        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or e.text != textOf(m)) return false;
+        if (e.goal) |name| if (!std.mem.eql(u8, name.text(), m.state.pigeon.name.text())) return false;
+        if (e.courier) |cfg| if (!std.meta.eql(cfg.*, m.state.courier.config)) return false;
         for (0..m.params.len) |k| if (x.settings[i + k] != m.get(k)) return false;
         i += m.params.len;
     }
@@ -316,9 +336,23 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     }
     for (x.modules) |*e| {
         e.module.refs += 1;
-        if (e.module.state == .pigeon) e.module.state.pigeon.name = e.goal;
+        if (e.goal) |name| e.module.state.pigeon.name = name.*;
+        if (e.courier) |cfg| {
+            const c = e.module.state.courier;
+            if (s.patch.find(e.module.id) != e.module) c.arm(false);
+            // Only validated assignments enter history. A knob undo can leave the port live.
+            if (!std.meta.eql(c.config, cfg.*)) c.configure(cfg.*) catch unreachable;
+        }
     }
-    for (s.patch.modules.items) |m| m.release();
+    for (s.patch.modules.items) |m| {
+        // A removed device can still be held by a plan or by a later undo state.
+        if (m.state == .courier and m.state.courier.armed()) {
+            for (x.modules) |e| {
+                if (e.module == m) break;
+            } else m.state.courier.arm(false);
+        }
+        m.release();
+    }
     s.patch.modules.clearRetainingCapacity();
     var i: usize = 0;
     for (x.modules) |e| {

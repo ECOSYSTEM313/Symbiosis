@@ -791,7 +791,7 @@ pub fn play(ui: *Ui, s: *Session) void {
     const r = ui.timeline.range;
     heed(s, r);
     Timeline.go(s, r.from);
-    s.engine.playing.store(true, .release);
+    s.engine.perform(true);
 }
 
 pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {

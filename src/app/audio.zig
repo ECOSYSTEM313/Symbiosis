@@ -238,7 +238,7 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
         if (self.silent) @memset(to, 0);
         done += n;
     }
-    if (self.midi) |m| if (!self.engine.?.outbox.empty()) m.wake();
+    if (self.midi) |m| if (!self.engine.?.outbox.empty() or !self.engine.?.controls.empty() or self.engine.?.lost.load(.acquire)) m.wake();
     if (std.math.isFinite(peak)) _ = self.peak.fetchMax(@intFromFloat(@min(1e9, peak * 1000)), .monotonic);
     self.account(frames, clock_gettime_nsec_np(8) - began);
     return 0;

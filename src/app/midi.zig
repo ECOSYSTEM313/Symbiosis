@@ -257,9 +257,9 @@ pub fn scan(m: *Midi) void {
     }
     m.tell();
 }
-fn nameOf(endpoint: u32) Label {
+fn nameOf(end: u32) Label {
     var name: ?Text = null;
-    if (MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) != 0) return .from("Device");
+    if (MIDIObjectGetStringProperty(end, kMIDIPropertyDisplayName, &name) != 0) return .from("Device");
     const n = name orelse return .from("Device");
     defer CFRelease(n);
     var buf: [4 * Label.room]u8 = undefined;
@@ -412,6 +412,11 @@ pub fn outs(m: *const Midi, to: *[most]Label) void {
     for (all.items[0..all.count], to[0..all.count]) |*s, *l| if (s.endpoint != 0) {
         l.* = s.name;
     };
+}
+/// Which output is in this place now. Zero if it is gone.
+pub fn endpoint(m: *const Midi, port: u8) u32 {
+    if (port >= most) return 0;
+    return m.ports.getPtrConst(.out)[port].endpoint.load(.acquire);
 }
 /// The place of a device that is there and may turn knobs or has lamps.
 pub fn find(m: *const Midi, side: Side, name: *const Label) ?u8 {
@@ -720,7 +725,32 @@ fn call(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
 
 /// What the writing thread knows of a device: the notes that it began there, and
 /// it ends them itself before it goes elsewhere.
-pub const Mouth = struct { endpoint: u32 = 0, use: Use = .{}, held: [16]u128 = @splat(0), moved: u16 = 0, plays: bool = false, busy: u64 = 0, due: [16]u64 = @splat(0) };
+pub const Mouth = struct {
+    endpoint: u32 = 0,
+    use: Use = .{},
+    held: [16]u128 = @splat(0),
+    moved: u16 = 0,
+    plays: bool = false,
+    busy: u64 = 0,
+    due: [16]u64 = @splat(0),
+    /// Last broadcast or control on this output. Pigeons keep their own
+    /// deadlines by channel so one instrument cannot slow another down.
+    queued: u64 = 0,
+    // Keep control messages spaced even if the worker wakes late.
+    next_control: u64 = 0,
+
+    fn after(x: *const Mouth, at: u64) u64 {
+        return @max(at, x.busy, x.queued, std.mem.max(u64, &x.due));
+    }
+};
+/// Release only what this output was actually told to play.
+fn endNotes(m: *Midi, x: *Mouth, last: u64) void {
+    const at = x.after(@max(last, now()));
+    for (&x.held, 0..) |*keys, channel| while (keys.* != 0) : (keys.* &= keys.* - 1) {
+        m.put(x.endpoint, at, .{ 0x80 | @as(u8, @intCast(channel)), @ctz(keys.*), 64 });
+    };
+    while (x.moved != 0) : (x.moved &= x.moved - 1) m.put(x.endpoint, at, .{ 0xb0 | @as(u8, @ctz(x.moved)), 121, 0 });
+}
 fn deliver(m: *Midi) void {
     var mouths: [most]Mouth = @splat(.{});
     var last: u64 = 0;
@@ -734,18 +764,12 @@ fn deliver(m: *Midi) void {
         for (&mouths, m.ports.getPtr(.out)) |*x, *p| {
             const end = if (quits) 0 else p.endpoint.load(.acquire);
             const use: Use = if (quits) .{} else @bitCast(p.use.load(.acquire));
-            if (x.endpoint != end or lost or x.use.notes and !use.notes) {
-                const at = @max(last, now(), std.mem.max(u64, &x.due));
-                for (&x.held, 0..) |*keys, channel| while (keys.* != 0) : (keys.* &= keys.* - 1) {
-                    m.put(x.endpoint, at, .{ 0x80 | @as(u8, @intCast(channel)), @ctz(keys.*), 64 });
-                };
-                while (x.moved != 0) : (x.moved &= x.moved - 1) m.put(x.endpoint, at, .{ 0xb0 | @as(u8, @ctz(x.moved)), 121, 0 });
-            }
+            if (x.endpoint != end or x.use.notes and !use.notes) m.endNotes(x, last);
             if (x.plays and (x.endpoint != end or !use.sync)) {
                 m.put(x.endpoint, now(), .{ 0xfc, 0, 0 });
                 x.plays = false;
             }
-            x.endpoint = end;
+            if (x.endpoint != end) x.* = .{ .endpoint = end };
             x.use = use;
         }
         if (quits) return;
@@ -753,10 +777,10 @@ fn deliver(m: *Midi) void {
             const time = if (s.time == 0) now() else s.time;
             if (s.to != Engine.everybody) {
                 const x = &mouths[s.to];
+                if (x.endpoint == 0 or !holds(x, s.message)) continue;
                 // Nothing on its channel overtakes anything else.
                 const due = &x.due[s.message[0] & 15];
                 due.* = @max(due.*, time);
-                if (x.endpoint == 0 or !holds(x, s.message)) continue;
                 m.put(x.endpoint, @max(due.*, x.busy), s.message);
                 _ = m.ports.getPtr(.out)[s.to].seen.fetchAdd(1, .monotonic);
                 continue;
@@ -767,14 +791,57 @@ fn deliver(m: *Midi) void {
                 const by: i64 = @intFromFloat(@as(f64, @floatFromInt(p.offset.load(.monotonic))) / 1000 * second());
                 const at: u64 = @intCast(@max(1, @as(i64, @intCast(if (s.message[0] < 0xf0) last else time)) + by));
                 if (if (s.message[0] < 0xf0) take(x, s.message) else goes(x, &s)) {
+                    if (s.message[0] < 0xf0) x.queued = @max(x.queued, at);
                     // Only a clock may come in the middle of long data.
                     m.put(x.endpoint, if (s.message[0] >= 0xf8) at else @max(at, x.busy), s.message);
                     if (s.message[0] != 0xf8) _ = p.seen.fetchAdd(1, .monotonic);
                 }
             };
         }
+        // A release may have been dropped while its attack was still in
+        // the outbox. End those notes too, once the outbox has drained.
+        if (lost) for (&mouths) |*x| m.endNotes(x, last);
+        // A CC pair or NRPN fits in one CoreMIDI packet. No other message
+        // can get between its parts, even at the same time.
+        while (m.nextControl(&mouths, now())) |c| {
+            _ = m.putLong(c.endpoint, c.time, c.bytes[0..c.len]);
+            _ = m.ports.getPtr(.out)[c.port].seen.fetchAdd(1, .monotonic);
+        }
         m.shine(&mouths, &room);
     }
+}
+/// Explicitly addressed controls go straight to their instrument. They do
+/// not use the NOTES or MAP switches or change what the worker must release.
+pub fn nextControl(m: *Midi, mouths: *[most]Mouth, at: u64) ?Engine.Control {
+    while (m.engine.controls.first()) |head| {
+        const end = m.endpoint(head.port);
+        // A scan may have published a new destination during this turn.
+        // Its wake will refresh the mouths before we use the new output.
+        if (end != 0 and end == head.endpoint and mouths[head.port].endpoint != end) return null;
+        var c = m.engine.controls.pop().?;
+        if (end == 0 or c.endpoint != end or c.len > c.bytes.len) continue;
+        if (!controlBytes(c.bytes[0..c.len])) continue;
+        const x = &mouths[c.port];
+        c.time = x.after(@max(c.time, at, x.next_control));
+        x.next_control = c.time +| timeFor(c.len);
+        x.queued = c.time;
+        return c;
+    }
+    return null;
+}
+fn controlBytes(bytes: []const u8) bool {
+    if (bytes.len < 3) return false;
+    if (bytes[0] == 0xf0) {
+        if (bytes[bytes.len - 1] != 0xf7) return false;
+        for (bytes[1 .. bytes.len - 1]) |b| if (b >= 0x80) return false;
+        return true;
+    }
+    if (bytes[0] & 0xf0 != 0xb0 or (bytes.len != 3 and bytes.len != 6 and bytes.len != 12)) return false;
+    var i: usize = 0;
+    while (i < bytes.len) : (i += 3) {
+        if (bytes[i] != bytes[0] or bytes[i + 1] >= 120 or bytes[i + 2] >= 128) return false;
+    }
+    return true;
 }
 /// The messages for single devices.
 fn shine(m: *Midi, mouths: *[most]Mouth, room: []u8) void {
@@ -794,7 +861,7 @@ fn shine(m: *Midi, mouths: *[most]Mouth, room: []u8) void {
 /// Data of any length, in packets that every driver takes. The system does not wait for
 /// slow cables, so what is really long is spread out over the time that one needs. The
 /// answer is when all of it is through.
-fn putLong(m: *Midi, endpoint: u32, at: u64, bytes: []const u8) u64 {
+fn putLong(m: *Midi, end: u32, at: u64, bytes: []const u8) u64 {
     const most_bytes = 255;
     const Long = extern struct { count: u32 = 1, packet: [10 + most_bytes]u8 = undefined };
     var l = Long{};
@@ -805,7 +872,7 @@ fn putLong(m: *Midi, endpoint: u32, at: u64, bytes: []const u8) u64 {
         std.mem.writeInt(u16, l.packet[8..10], @intCast(n), .little);
         @memcpy(l.packet[10..][0..n], bytes[from..][0..n]);
         const list: *const List = @ptrCast(&l);
-        _ = if (endpoint == m.source) MIDIReceived(m.source, list) else MIDISend(m.out_port, endpoint, list);
+        _ = if (end == m.source) MIDIReceived(m.source, list) else MIDISend(m.out_port, end, list);
         from += n;
     }
     return if (bytes.len > most_bytes) at + timeFor(bytes.len) else at;
@@ -848,14 +915,14 @@ pub fn goes(x: *Mouth, s: *const Engine.Sent) bool {
     }
     return true;
 }
-fn put(m: *Midi, endpoint: u32, time: u64, message: [3]u8) void {
-    if (endpoint == 0) return;
+fn put(m: *Midi, end: u32, time: u64, message: [3]u8) void {
+    if (end == 0) return;
     var l = List{};
     const size = sizeOf(message[0]);
     std.mem.writeInt(u64, l.packet[0..8], time, .little);
     std.mem.writeInt(u16, l.packet[8..10], @intCast(size), .little);
     l.packet[10..13].* = message;
-    _ = if (endpoint == m.source) MIDIReceived(m.source, &l) else MIDISend(m.out_port, endpoint, &l);
+    _ = if (end == m.source) MIDIReceived(m.source, &l) else MIDISend(m.out_port, end, &l);
 }
 test {
     _ = @import("midi_tests.zig");

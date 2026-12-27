@@ -96,7 +96,7 @@ pub fn begin(s: *Session) !void {
     Recorder.go(s, here);
     Timeline.tell(s);
     Timeline.countIn(s);
-    s.engine.playing.store(true, .release);
+    s.engine.perform(true);
 }
 /// REC once more. The song goes on.
 pub fn end(s: *Session) void {

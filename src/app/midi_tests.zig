@@ -382,6 +382,99 @@ test "a device only hears the end of what it has begun" {
     try expect(!Midi.take(&x, .{ 0x90, 60, 90 }));
     try expect(!Midi.goes(&x, &.{ .time = 1, .message = .{ 0xf8, 0, 0 } }));
 }
+fn control(port: u8, end: u32, time: u64, bytes: []const u8) Engine.Control {
+    var c = Engine.Control{ .port = port, .endpoint = end, .time = time, .bytes = undefined, .len = @intCast(bytes.len) };
+    @memcpy(c.bytes[0..bytes.len], bytes);
+    return c;
+}
+test "MIDI Control keeps each CC, pair, NRPN and SysEx whole and leaves notes alone" {
+    const d = try Desk.init();
+    defer d.deinit();
+    const m = d.m;
+    try expect(m.claim(1 << Desk.keys));
+    var mouths: [Midi.most]Midi.Mouth = @splat(.{});
+    const x = &mouths[Desk.keys];
+    x.endpoint = m.endpoint(Desk.keys);
+    x.held[5] = 1 << 64;
+    x.moved = 1 << 3;
+    x.due[5] = 60;
+    x.busy = 50;
+    // Neither output has NOTES or MAP on. One has a Pigeon.
+    const y = &mouths[Desk.knobs];
+    y.endpoint = m.endpoint(Desk.knobs);
+    y.busy = 30;
+    const cc = [_]u8{ 0xb3, 74, 127 };
+    const pair = [_]u8{ 0xb3, 9, 13, 0xb3, 41, 23 };
+    const nrpn = [_]u8{ 0xb3, 99, 7, 0xb3, 98, 127, 0xb3, 6, 1, 0xb3, 38, 0 };
+    var sysex: [96]u8 = @splat(17);
+    sysex[0..2].* = .{ 0xf0, 0x7d };
+    sysex[sysex.len - 1] = 0xf7;
+    const packets = [_]Engine.Control{
+        control(Desk.keys, 20, 0, &cc),
+        control(Desk.knobs, 21, 15, &pair),
+        control(Desk.keys, 20, 80, &nrpn),
+        control(Desk.keys, 20, 70, &sysex),
+        control(Desk.knobs, 21, 0, &cc),
+    };
+    for (&packets) |*c| try expect(d.engine.controls.push(c.*));
+    const wire = struct {
+        fn ticks(n: f64) u64 {
+            return @intFromFloat(n / 3125 * Midi.second());
+        }
+    }.ticks;
+    for (&packets, [_]u64{ 60, 30, 60 + wire(3), 60 + wire(3) + wire(12), 30 + wire(6) }, 0..) |*c, time, i| {
+        const sent = m.nextControl(&mouths, if (i == 4) 40 else 10) orelse return error.Silent;
+        try each(.{ c.port, c.endpoint, time }, .{ sent.port, sent.endpoint, sent.time });
+        try std.testing.expectEqualSlices(u8, c.bytes[0..c.len], sent.bytes[0..sent.len]);
+    }
+    try expect(m.nextControl(&mouths, 0) == null);
+    try equal(1 << Desk.keys, m.claimed);
+    try equal(1 << 64, x.held[5]);
+    try equal(1 << 3, x.moved);
+    try equal(60, x.due[5]);
+    try equal(0, y.moved);
+}
+test "MIDI Control discards stale destinations and invalid packets before scheduling" {
+    const d = try Desk.init();
+    defer d.deinit();
+    const m = d.m;
+    var mouths: [Midi.most]Midi.Mouth = @splat(.{});
+    const x = &mouths[Desk.keys];
+    x.endpoint = m.endpoint(Desk.keys);
+    const cc = [_]u8{ 0xb1, 11, 9 };
+    try expect(d.engine.controls.push(control(Desk.keys, 20, 200, &cc)));
+    m.settle(.out, &.{});
+    m.tell();
+    try equal(0, m.endpoint(Desk.keys));
+    try expect(m.nextControl(&mouths, 0) == null);
+    try expect(d.engine.controls.empty());
+
+    // A new endpoint was published while the worker was busy on the old one.
+    m.settle(.out, &.{found(42, 3, "Keys")});
+    m.tell();
+    try equal(42, m.endpoint(Desk.keys));
+    try equal(0, m.endpoint(Midi.nobody));
+    try expect(d.engine.controls.push(control(Desk.keys, 20, 200, &cc)));
+    try expect(d.engine.controls.push(control(Desk.keys, 42, 80, &cc)));
+    try expect(m.nextControl(&mouths, 0) == null);
+    x.* = .{ .endpoint = 42, .queued = 90 };
+    const sent = m.nextControl(&mouths, 0) orelse return error.Silent;
+    try each(.{ 42, 90 }, .{ sent.endpoint, sent.time });
+    try expect(d.engine.controls.empty());
+
+    try expect(d.engine.controls.push(control(Midi.nobody, 42, 200, &cc)));
+    try expect(d.engine.controls.push(control(Desk.keys, 0, 200, &cc)));
+    var too_long = control(Desk.keys, 42, 200, &cc);
+    too_long.len = 255;
+    try expect(d.engine.controls.push(too_long));
+    for ([_][]const u8{
+        &.{},                   &.{ 0x91, 65, 90 },            &.{ 0xb1, 123, 0 }, &.{ 0xb1, 3, 128 },
+        &.{ 0xb1, 3, 1, 0xb1 }, &.{ 0xb1, 3, 1, 0x91, 65, 1 }, &.{ 0xf0, 1, 2 },   &.{ 0xf0, 0x7d, 0x90, 0xf7 },
+    }) |bytes| try expect(d.engine.controls.push(control(Desk.keys, 42, 200, bytes)));
+    try expect(m.nextControl(&mouths, 0) == null);
+    try expect(d.engine.controls.empty());
+    try equal(90, x.queued);
+}
 test "two programs play and lead each other through their ports" {
     var engines: [2]*Engine = undefined;
     for (&engines) |*e| {
@@ -444,14 +537,42 @@ test "two programs play and lead each other through their ports" {
         try each(.{ channel, on }, .{ p.channel, p.on });
         try std.testing.expectApproxEqAbs(@as(f64, @floatFromInt(soon + 1000 * i)), @as(f64, @floatFromInt(p.time)), 2);
     }
-    // What it still holds ends when messages were lost.
+    // One attack has already arrived. The other is still in the queue
+    // when the audio thread reports that its release was dropped.
+    try expect(engines[0].outbox.push(.{ .time = 0, .message = .{ 0x97, 62, 99 }, .to = Midi.own }));
     engines[0].lost.store(true, .release);
     a.wake();
-    const end = for (0..tries) |_| {
-        if (engines[1].inbox.pop()) |p| if (p.pitch == 61) break p;
+    heard.clearRetainingCapacity();
+    for (0..tries) |_| {
+        while (engines[1].inbox.pop()) |p| if (p.pitch == 61 or p.pitch == 62) try heard.append(alloc, p);
+        if (heard.items.len == 3) break;
         try std.testing.io.sleep(.fromMilliseconds(5), .awake);
-    } else return error.StillHeld;
-    try expect(!end.on and end.channel == 6);
+    }
+    try equal(3, heard.items.len);
+    for (heard.items, [_]u4{ 7, 6, 7 }, [_]bool{ true, false, false }) |p, channel, on| {
+        try each(.{ channel, on }, .{ p.channel, p.on });
+    }
+    // A control can share the Pigeon's output. All four parts of an
+    // NRPN reach the other program in order with one timestamp.
+    const nrpn = [_]u8{ 0xb3, 99, 7, 0xb3, 98, 127, 0xb3, 6, 1, 0xb3, 38, 0 };
+    b.watched.store(@intCast(port), .monotonic);
+    try expect(engines[0].controls.push(control(Midi.own, a.source, 0, &nrpn)));
+    a.wake();
+    var got: usize = 0;
+    var when: u64 = 0;
+    for (0..tries) |_| {
+        while (b.heard.pop()) |h| {
+            if (h.port != port) continue;
+            if (got == 0) when = h.time;
+            try equal(when, h.time);
+            try expect(got < nrpn.len);
+            try equal(nrpn[got..][0..3].*, h.message);
+            got += 3;
+        }
+        if (got == nrpn.len) break;
+        try std.testing.io.sleep(.fromMilliseconds(5), .awake);
+    }
+    try equal(nrpn.len, got);
 }
 test "long data arrives whole, over several packets and with a clock in it" {
     const d = try Desk.init();

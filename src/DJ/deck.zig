@@ -4,6 +4,7 @@
 const std = @import("std");
 const sig = @import("../rack/signal.zig");
 const Tape = @import("../rack/tape.zig");
+const Tempo = @import("../rack/tempo.zig");
 const Sound = Tape.Sound;
 const Relay = @import("../rack/score.zig").Relay;
 const Exchange = @import("../rack/exchange.zig").Exchange;
@@ -175,6 +176,8 @@ fn fl(n: anytype) f64 {
 const Head = struct {
     const Launch = struct { at: f64, start: ?f64 };
     const Loop = struct { start: f64, end: f64, roll: bool };
+    const Clock = enum { performance, song, link };
+    const Grid = struct { tick: f64, increment: f64 };
     const beat = 960;
     const epsilon = 0.000001;
 
@@ -182,7 +185,7 @@ const Head = struct {
     since: f64 = 0,
     playing: bool = false,
     touching: bool = false,
-    transport: bool = false,
+    clock: Clock = .performance,
     launch: ?Launch = null,
     loop: ?Loop = null,
     /// What the slip head plays during a roll or scratch.
@@ -242,6 +245,29 @@ const Head = struct {
         h.launch = null;
     }
 
+    fn nextBeat(tick: f64) f64 {
+        return @ceil((tick - epsilon) / beat) * beat;
+    }
+
+    /// Link keeps ticking through a local start, jump or pause. Its beat runs at
+    /// the shared tempo even while the song catches up to the other players.
+    fn grid(h: *Head, ctx: *const sig.Context, from: usize) Grid {
+        const clock: Clock = if (ctx.link_ticks != null) .link else if (ctx.playing) .song else .performance;
+        const increment = if (clock == .link) ctx.tempo * Tempo.unit / ctx.rate else ctx.increment;
+        const tick = (ctx.link_ticks orelse if (ctx.playing) ctx.position else ctx.performance) + fl(from) * increment;
+        if (h.launch) |*q| {
+            if (clock == .link or h.clock == .link) {
+                // A different session can put beat zero far in the past or future.
+                // Keep the queued cue on the next beat of the new grid. Allow a
+                // frame of clock rounding as we cross the original boundary.
+                if (clock != h.clock or q.at - tick >= beat - epsilon or tick - q.at > 2 * increment)
+                    q.at = nextBeat(tick);
+            } else if (h.clock != clock or (from == 0 and ctx.jump)) h.launch = null;
+        }
+        h.clock = clock;
+        return .{ .tick = tick, .increment = increment };
+    }
+
     /// Returns true for a discontinuity that needs a short crossfade.
     fn apply(h: *Head, command: Command, c: *const Settings, s: *const Sound, tick: f64) bool {
         const rate: f64 = s.rate;
@@ -265,7 +291,7 @@ const Head = struct {
                 }
                 const at = if (command == .launch) std.math.clamp(command.launch * rate, 0, end) else null;
                 if (at == null and h.playing) return false;
-                const boundary = @ceil((tick - epsilon) / beat) * beat;
+                const boundary = nextBeat(tick);
                 if (c.quantize and boundary > tick + epsilon) {
                     h.launch = .{ .at = boundary, .start = at };
                     return false;
@@ -492,19 +518,17 @@ pub fn mix(d: *Deck, ctx: *const sig.Context, from: usize, out: []Pair) void {
         h.grains = .{};
         o.cut();
     }
-    if (h.transport != ctx.playing or (from == 0 and ctx.jump)) h.launch = null;
-    h.transport = ctx.playing;
-    const tick = (if (ctx.playing) ctx.position else ctx.performance) + fl(from) * ctx.increment;
+    const grid = h.grid(ctx, from);
     for (0..ready) |_| {
         const e = d.events.pop().?;
         if (e.serial == src.serial) if (src.sound) |s| {
-            if (h.apply(e.command, c, s, tick)) o.cut();
+            if (h.apply(e.command, c, s, grid.tick)) o.cut();
         };
     }
     if (lost == src.serial) {
         // A release might have been lost. A stop is safer than a stuck
         // scratch or roll. Make this visible in the same status snapshot.
-        if (src.sound) |s| _ = h.apply(.{ .play = false }, c, s, tick);
+        if (src.sound) |s| _ = h.apply(.{ .play = false }, c, s, grid.tick);
         o.cut();
     }
 
@@ -518,19 +542,19 @@ pub fn mix(d: *Deck, ctx: *const sig.Context, from: usize, out: []Pair) void {
     const bus = if (cue != 0 or o.cue != 0 or o.last.phones[0] != 0 or o.last.phones[1] != 0) headphones(ctx, from, out.len) else null;
     if (bus == null) o.cue = cue;
     if (src.sound) |s| {
-        d.render(ctx, tick, out, s, c, bus, level, cue, fade);
+        d.render(ctx, grid, out, s, c, bus, level, cue, fade);
         d.report.publish(&.{ .serial = src.serial, .state = h.readout(s, c) });
     } else if (o.fading()) {
         for (out, 0..) |*y, i| o.put(both(0), y, if (bus) |b| &b[i] else null, fade);
     }
 }
 
-fn render(d: *Deck, ctx: *const sig.Context, tick: f64, out: []Pair, s: *const Sound, c: *const Settings, bus: ?[]Pair, level: f32, cue: f32, fade: f32) void {
+fn render(d: *Deck, ctx: *const sig.Context, grid: Head.Grid, out: []Pair, s: *const Sound, c: *const Settings, bus: ?[]Pair, level: f32, cue: f32, fade: f32) void {
     const h = &d.head;
     const o = &d.output;
     const end = fl(s.frames.len);
     const natural = s.rate / ctx.rate;
-    h.follow(ctx, tick, s, c);
+    h.follow(ctx, grid.tick, s, c);
     if (h.playing and !h.touching and h.loop == null and h.launch == null and
         h.bend == 0 and h.speed == 1 and natural == 1 and !c.lock and h.at == @floor(h.at) and
         h.at + fl(out.len) < end and !o.fading() and level == o.level and bus == null)
@@ -546,7 +570,7 @@ fn render(d: *Deck, ctx: *const sig.Context, tick: f64, out: []Pair, s: *const S
     const glide: f32 = @floatCast(1 / (ctx.rate * 0.004));
     for (out, 0..) |*y, i| {
         if (h.launch) |q| {
-            const now = tick + fl(i) * ctx.increment;
+            const now = grid.tick + fl(i) * grid.increment;
             if (now + Head.epsilon >= q.at) {
                 h.start(q.start, end);
                 h.follow(ctx, now, s, c);

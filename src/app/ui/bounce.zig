@@ -108,6 +108,7 @@ fn hears(s: *const Session) bool {
     for (s.patch.cables.items) |c| if (s.patch.find(c.from).?.kind == .input) return true;
     return for (s.patch.modules.items) |m| {
         if (m.kind == .pigeon and m.state.pigeon.name.len > 0) break true;
+        if (m.kind == .courier and m.state.courier.armed()) break true;
     } else false;
 }
 /// Another project comes, and the tracks go. What was played until now is kept.

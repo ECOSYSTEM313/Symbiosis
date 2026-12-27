@@ -6,6 +6,7 @@ const synth = @import("synth");
 const midi = @import("midi");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
+const Label = @import("../rack/label.zig");
 const Track = @import("../rack/track.zig");
 const Curves = Track.Curves;
 const Tape = Module.Tape;
@@ -79,7 +80,34 @@ pub const File = struct {
     pub const Chord = struct { at: u32, root: u4, kind: []const u8, bass: ?u4 = null };
     pub const Memory = struct { slot: u8, module: u32, setting: []const u8, value: i32 };
     pub const Setting = struct { name: []const u8, value: i32 };
-    pub const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, off: bool = false, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null, sample: ?Sample = null, protein: ?[]const u8 = null, device: []const u8 = "" };
+    pub const Entry = struct {
+        id: u32,
+        kind: []const u8,
+        row: u8,
+        track: u32 = 0,
+        off: bool = false,
+        settings: []const Setting,
+        pads: []const Pad = &.{},
+        plugin: ?Unit = null,
+        sample: ?Sample = null,
+        protein: ?[]const u8 = null,
+        device: []const u8 = "",
+        courier: ?Controller = null,
+
+        pub fn jsonStringify(x: Entry, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            inline for (comptime std.meta.fieldNames(Entry)) |name| {
+                if (!std.mem.eql(u8, name, "courier") or x.courier != null) {
+                    try w.objectField(name);
+                    try w.write(@field(x, name));
+                }
+            }
+            try w.endObject();
+        }
+    };
+    /// Only the assignments travel with the song. The port and permission to send are local.
+    pub const Controller = struct { channel: u4, slots: []const Assignment };
+    pub const Assignment = struct { mode: Module.Courier.Mode, number: u14, name: []const u8, pattern: []const u8 };
     /// What stands on the pad of a drum rack.
     pub const Pad = struct { pad: u32, kind: []const u8, settings: []const Setting, sample: ?Sample = null };
     /// A sound that was loaded into a sampler, squeezed and then in base 64.
@@ -452,13 +480,58 @@ fn decode(alloc: std.mem.Allocator, text: []const u8) ![]u8 {
     decoder.decode(out, text) catch return error.NotAProject;
     return out;
 }
+fn controllerOf(a: std.mem.Allocator, cfg: *const Module.Courier.Config) !File.Controller {
+    const slots = try a.alloc(File.Assignment, cfg.slots.len);
+    for (slots, &cfg.slots) |*dest, *src| dest.* = .{
+        .mode = src.mode,
+        .number = src.number,
+        .name = try a.dupe(u8, src.name.text()),
+        .pattern = try a.dupe(u8, src.pattern.text()),
+    };
+    return .{ .channel = cfg.channel, .slots = slots };
+}
+/// A truncated name could point to a different device, or a shortened template send other bytes.
+fn exactLabel(str: []const u8) !Label {
+    const label = Label.from(str);
+    if (!std.mem.eql(u8, label.text(), str)) return error.NotAProject;
+    return label;
+}
+pub fn controllerConfig(e: *const File.Entry) !Module.Courier.Config {
+    const saved = e.courier orelse return error.NotAProject;
+    var cfg = Module.Courier.Config{ .name = try exactLabel(e.device), .channel = saved.channel };
+    if (saved.slots.len != cfg.slots.len) return error.NotAProject;
+    for (&cfg.slots, saved.slots) |*dest, *src| dest.* = .{
+        .mode = src.mode,
+        .number = src.number,
+        .name = try exactLabel(src.name),
+        .pattern = try exactLabel(src.pattern),
+    };
+    return cfg;
+}
 pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.Entry {
     const m = s.patch.find(p.id).?;
     var pads: std.ArrayList(File.Pad) = .empty;
     if (m.kind == .drums) for (0..Drum.pads) |i| if (s.patch.onPad(m.id, @intCast(i))) |x| {
         try pads.append(a, .{ .pad = @intCast(i), .kind = @tagName(x.kind), .settings = try settingsOf(a, s, x), .sample = try sampleOf(a, x) });
     };
-    return .{ .id = p.id, .kind = @tagName(m.kind), .row = p.row, .track = p.owner, .off = m.off.load(.monotonic), .settings = try settingsOf(a, s, m), .pads = pads.items, .plugin = try unitOf(a, m), .sample = try sampleOf(a, m), .protein = if (m.state == .protein) try a.dupe(u8, m.state.protein.text.bytes) else null, .device = if (m.state == .pigeon) try a.dupe(u8, m.state.pigeon.name.text()) else "" };
+    return .{
+        .id = p.id,
+        .kind = @tagName(m.kind),
+        .row = p.row,
+        .track = p.owner,
+        .off = m.off.load(.monotonic),
+        .settings = try settingsOf(a, s, m),
+        .pads = pads.items,
+        .plugin = try unitOf(a, m),
+        .sample = try sampleOf(a, m),
+        .protein = if (m.state == .protein) try a.dupe(u8, m.state.protein.text.bytes) else null,
+        .device = switch (m.state) {
+            .pigeon => |pigeon| try a.dupe(u8, pigeon.name.text()),
+            .courier => |c| try a.dupe(u8, c.config.name.text()),
+            else => "",
+        },
+        .courier = if (m.state == .courier) try controllerOf(a, &m.state.courier.config) else null,
+    };
 }
 /// Which numbers modules get: the next ones that are free, those of the project
 /// that this is a copy of, or the ones in the file. What stands on a pad has none
@@ -504,6 +577,9 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
         };
     }
     if (m.state == .pigeon) m.state.pigeon.name = .from(e.device);
+    if (m.state == .courier) {
+        m.state.courier.configure(try controllerConfig(e)) catch return error.NotAProject;
+    } else if (e.courier != null) return error.NotAProject;
     try takeSample(alloc, m, e.sample);
     // All keys of a sampler had one pitch and one voice before it had these.
     if (kind == .wolf16) for ([_][]const u8{ "PITCH", "VOICES" }) |name| std.debug.assert(m.setNamed(name, 1));
@@ -1889,4 +1965,8 @@ pub fn explain(e: anyerror) [:0]const u8 {
         error.OutOfMemory => "There is not enough memory.",
         else => "The file could not be read or written.",
     };
+}
+
+test {
+    _ = @import("courier_tests.zig");
 }

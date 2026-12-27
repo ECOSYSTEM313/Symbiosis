@@ -3,6 +3,18 @@
     .name = .symbiosis,
     .version = "0.1.0",
     .minimum_zig_version = "0.17.1",
-    .dependencies = .{},
+    .dependencies = .{
+        // Ableton Link 4.1.1 and the exact Asio submodule used by that release.
+        .link = .{
+            .url = "git+https://github.com/Ableton/link.git#5ba907ae027a8c2ec8824463e37296dcefc5e9be",
+            .hash = "N-V-__8AAIG9ZACIIk9258g8udeMISP9YwudflQM77PvlfFB",
+            .lazy = true,
+        },
+        .asio = .{
+            .url = "git+https://github.com/chriskohlhoff/asio.git#8806a6803cde7054c3049d3666d3ec36786568c5",
+            .hash = "N-V-__8AAJDq-wD6oU63biQHYWPN4QZ1zr3Jnz-ApkH3kvBN",
+            .lazy = true,
+        },
+    },
     .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "Info.plist", "README.md", "LICENSE" },
 }

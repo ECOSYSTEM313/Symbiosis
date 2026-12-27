@@ -178,15 +178,33 @@ test "on the timeline the notes lie where the sound does" {
     defer r.deinit();
     const s = r.t.s;
     const id = try Session.Timeline.add(s, 1, 3840 * 2, s.at(r.spot).?, null);
+    try Session.Timeline.trim(s, id, 3840 * 2 + 120, 3840 * 3);
+    const fades = Session.Timeline.Edges{ .up = 240, .down = 600 };
+    try Session.Timeline.setEdges(s, id, fades);
     try Session.Timeline.show(s, id);
     r.t.ui.view = .timeline;
     try r.hear(.melody);
     const at = Session.Timeline.find(s, r.t.ui.birds.last.?.made).?;
     try equal(2, at.strip);
-    try equal(3840 * 2, Session.Timeline.at(s, at).at);
+    const notes = Session.Timeline.at(s, at);
+    try equal(3840 * 2 + 120, notes.at);
+    try equal(120, notes.from);
+    try equal(3840 - 120, notes.long);
+    try expect(!notes.edges.any());
     try r.plays(&tune);
     try r.t.click(.{ .bird_job = .bends });
     try expect(r.made().curves.count > 0);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const loaded = try Project.read(alloc, 48000, text);
+    defer loaded.destroy();
+    const audio = loaded.strips.items[1].line.items[0];
+    const midi_block = loaded.strips.items[2].line.items[0];
+    try equal(fades, audio.edges);
+    try expect(!midi_block.edges.any());
+    try equal(audio.at, midi_block.at);
+    try equal(audio.from, midi_block.from);
+    try equal(audio.long, midi_block.long);
 }
 test "in a group the notes stay in it, and drums get their own kit" {
     var r = try Rig.init();

@@ -400,6 +400,7 @@ const Work = struct {
             if (o.pad == p.pad) break;
         } else try x.line(number, name, "Pad {d}: gone", .{o.pad + 1});
         if (!std.mem.eql(u8, old.device, new.device)) try x.within(number, name, me, "another MIDI device");
+        if (!alike(old.courier, new.courier)) try x.within(number, name, me, "MIDI assignments changed");
         // Where its boxes stand is nothing that anybody hears.
         if (old.protein != null and new.protein != null and !Module.Protein.sameProgram(old.protein.?, new.protein.?)) try x.within(number, name, me, "built differently");
         const p = old.plugin orelse return;

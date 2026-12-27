@@ -285,9 +285,9 @@ pub fn insert(j: *Ear, s: *Session) !void {
     } else {
         const leaf = try Timeline.Leaf.create(s.engine.alloc, slot);
         errdefer leaf.release();
-        var b = Timeline.at(s, Timeline.find(s, j.clip).?).*;
-        b.id = Timeline.number(s);
-        b.leaf = leaf;
+        // Notes follow the timing of the take. Its fades belong to the audio alone.
+        const audio = Timeline.at(s, Timeline.find(s, j.clip).?);
+        const b = Timeline.Block{ .id = Timeline.number(s), .leaf = leaf, .at = audio.at, .long = audio.long, .from = audio.from };
         try Timeline.lay(s.engine.alloc, &s.strips.items[i].line, b, s);
         j.made = b.id;
         kept = true;

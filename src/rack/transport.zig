@@ -25,6 +25,8 @@ cue: ?i64 = null,
 sent: bool = false,
 /// The frames until the song begins, if it is about to.
 soon: ?f64 = null,
+/// Count-in requested while waiting for a shared launch boundary.
+link_bars: u32 = 0,
 /// While bars are counted: how many, where the song begins then, and the ticks that are
 /// left as a block begins.
 count: ?struct { bars: u32, to: f64, left: f64 } = null,
@@ -42,6 +44,7 @@ pub fn begin(x: *Transport, e: *Engine) bool {
     _ = e.harmony.take();
     _ = e.meters.take();
     _ = e.lanes.take();
+    const linked = e.link.capture(e);
     if (e.host) |h| {
         while (e.pulses.pop()) |_| {}
         // Before the first bar there is only the count.
@@ -60,7 +63,7 @@ pub fn begin(x: *Transport, e: *Engine) bool {
     } else {
         while (e.pulses.pop()) |_| {}
         x.follower = null;
-        e.measured.store(0, .monotonic);
+        if (!linked) e.measured.store(0, .monotonic);
     }
     const playing = e.playing.load(.acquire);
     // Stopped here while it still waited for the leader.
@@ -83,15 +86,33 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, playing:
     ctx.course = .{ .base = Tempo.clean(e.tempo.load(.monotonic)), .steps = if (e.steps.now) |m| m.steps else &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
     x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else fl(@max(0, e.start.load(.monotonic))));
-    if (x.follower) |*f| {
+    if (e.link.live) {
+        ctx.course = null;
+        ctx.tempo = e.link.bpm;
+        ctx.increment = ctx.tempo * Tempo.unit / e.rate;
+        ctx.link_ticks = e.link.ticks + fl(done) * ctx.increment;
+    } else if (x.follower) |*f| {
         ctx.course = null;
         ctx.tempo = f.calm;
         ctx.increment = step * e.time.?.frame / f.slow.long;
     }
     ctx.jump = false;
     x.soon = null;
-    if (!playing) x.count = null;
-    if (!playing) e.running = false else if (!e.running or x.follower != null and x.follower.?.begin != null) x.start(e, ctx, done) else if (x.leader(e)) |f| {
+    if (!playing) {
+        x.count = null;
+        x.link_bars = 0;
+    }
+    if (!playing) e.running = false else if (!e.running or x.follower != null and x.follower.?.begin != null) x.start(e, ctx, done) else if (ctx.link_ticks) |at| {
+        const error_ticks = e.link.correction(at, e.position);
+        // Joining another grid can move phase by several beats. Between
+        // joins, gently track clock drift and latency without retriggering.
+        if (@abs(error_ticks) > 120 and e.position + error_ticks >= 0) {
+            x.skip(e, ctx, error_ticks);
+        } else {
+            const adjust = error_ticks / (e.rate * 0.1);
+            ctx.increment += std.math.clamp(adjust, -0.02 * ctx.increment, 0.02 * ctx.increment);
+        }
+    } else if (x.leader(e)) |f| {
         const ticks = f.at(x.moment(e, done)) - e.position;
         // Something has stood still for a while, maybe the whole computer.
         if (@abs(ticks) > 480) x.skip(e, ctx, ticks) else ctx.increment *= f.hurry(ticks);
@@ -219,8 +240,19 @@ fn start(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize) void {
     var to = fl(@max(0, e.start.load(.monotonic)));
     // Frames until then. It is better to be less than one too early.
     var wait: f64 = 0;
-    const bars = e.click.count.swap(0, .acquire);
-    if (x.follower) |*f| {
+    const bars = @max(x.link_bars, e.click.count.swap(0, .acquire));
+    x.link_bars = 0;
+    if (ctx.link_ticks) |at| {
+        if (x.count == null) {
+            wait = e.link.delay(at, to) / ctx.increment;
+            if (wait >= 1 - epsilon) {
+                x.link_bars = bars;
+                ctx.frames = @intFromFloat(@max(1, @min(fl(ctx.frames), wait + epsilon)));
+                x.soon = wait;
+                return;
+            }
+        }
+    } else if (x.follower) |*f| {
         const now = x.moment(e, done);
         // Somebody has pressed Play here.
         if (f.begin == null and x.leader(e) != null) {
@@ -247,6 +279,7 @@ fn start(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize) void {
     if (wait < 1 - epsilon) {
         x.count = null;
         if (x.follower) |*f| f.begin = null;
+        if (ctx.link_ticks) |at| e.link.started(at, to);
         return jump(e, ctx, to);
     }
     ctx.frames = @intFromFloat(@max(1, @min(fl(ctx.frames), wait + epsilon)));

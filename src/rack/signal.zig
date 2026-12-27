@@ -137,6 +137,8 @@ pub const Context = struct {
     jump: bool,
     /// Monotonic musical time, also while the transport rests.
     performance: f64 = 0,
+    /// A shared grid keeps running even when the local transport is stopped.
+    link_ticks: ?f64 = null,
     /// Song position of the first frame, in ticks of 1/960 beat.
     position: f64,
     /// Ticks per frame.

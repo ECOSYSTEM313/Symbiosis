@@ -246,14 +246,16 @@ cannot establish a safe hardware latency.
 14. **External instrument and hardware workflow**
     - Notes, MIDI CC/SysEx, channel routing, latency compensation, audio return,
       and patch librarian in one track type.
-    - The host already has MIDI out templates and SysEx foundations; this should
-      be completed as an integrated hardware track.
+    - [MIDI Control](../README.md#midi-control) and Homing Pigeon now work on one
+      MIDI track. Hardware patch management and physical timing checks remain.
 
 15. **Clock and synchronization**
-    - Preserve MIDI Clock input/output and add Ableton Link, MTC/MIDI Machine
-      Control, sample-accurate chase, and external tempo/position following.
-    - Define master/slave authority for tempo, start, stop, bar position,
-      and timecode.
+    - [Ableton Link](../README.md#ableton-link) now shares tempo and beat phase
+      with optional Start/Stop. Song position and tempo maps stay local.
+      Incoming MIDI Clock and Link are mutually exclusive. MIDI Clock output
+      remains available with either source.
+    - Test across machines and add MIDI time code, MIDI Machine Control and
+      sample-accurate position chase.
 
 16. **Safe CV and DC-free physical outputs**
     - Follow [CONTROL.md](CONTROL.md): dedicated

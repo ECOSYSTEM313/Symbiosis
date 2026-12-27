@@ -543,7 +543,7 @@ pub fn sortOf(s: *const Session, to: Target) ?Sort {
     }
 }
 fn tempoShare(bpm: f32) f32 {
-    return (bpm - Session.slowest) / (Session.fastest - Session.slowest);
+    return std.math.clamp((bpm - Session.slowest) / (Session.fastest - Session.slowest), 0, 1);
 }
 pub fn tempoAt(share: f32) u32 {
     return @intFromFloat(@round(Session.slowest + std.math.clamp(share, 0, 1) * (Session.fastest - Session.slowest)));
@@ -589,7 +589,7 @@ pub fn current(s: *const Session, to: Target) f32 {
             }));
         },
         .handle => |h| return if (s.sound()) |c| style.share(clip.handles.getPtrConst(h), clip.valueOf(c, h)) else 0,
-        .tempo => return tempoShare(@floatCast(Timeline.tempoOf(s, Timeline.tempoHere(s)))),
+        .tempo => return tempoShare(@floatCast(s.engine.speed())),
         else => return 0,
     }
 }
@@ -610,7 +610,7 @@ pub fn put(s: *Session, to: Target, share: f32, at: u64) void {
             s.balance();
         },
         .mode => |id| if (stripOf(s, id)) |i| s.setMode(i, @fromBackingInt(@intFromFloat(@round(std.math.clamp(share, 0, 1) * (modes - 1))))),
-        .tempo => Timeline.setTempo(s, Timeline.tempoHere(s), @floatFromInt(tempoAt(share))),
+        .tempo => Timeline.performTempo(s, Timeline.tempoHere(s), @floatFromInt(tempoAt(share))),
         .handle => |h| clip.set(s, h, style.valueAt(clip.handles.getPtrConst(h), std.math.clamp(share, 0, 1))),
         .option => |i| {
             const id: Options.Id = @fromBackingInt(@intCast(i));

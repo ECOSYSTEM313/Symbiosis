@@ -1,9 +1,10 @@
 const std = @import("std");
 
-pub fn build(b: *std.Build) void {
+pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const mac = target.result.os.tag == .macos;
+    const link = (b.option(bool, "link", "Enable Ableton Link in the macOS app") orelse true) and mac;
     const module = struct {
         fn f(owner: *std.Build, path: []const u8, t: std.Build.ResolvedTarget, o: std.builtin.OptimizeMode) *std.Build.Module {
             return owner.createModule(.{ .root_source_file = owner.path(path), .target = t, .optimize = o });
@@ -48,6 +49,10 @@ pub fn build(b: *std.Build) void {
     const plug = module(b, "src/plug.zig", target, optimize);
     const plist = module(b, "src/plist.zig", target, .Debug);
     for ([_]*std.Build.Module{ app, plug, plist }) |m| {
+        // Plug-ins always take their clock from the host.
+        const options = b.addOptions();
+        options.addOption(bool, "link", m == app and link);
+        m.addOptions("options", options);
         m.addImport("clip", clip);
         m.addImport("grain", grain);
         m.addImport("synth", synth);
@@ -71,6 +76,7 @@ pub fn build(b: *std.Build) void {
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
     const install = b.addInstallFile(exe.getEmittedBin(), "Symbiosis.app/Contents/MacOS/Symbiosis");
+    if (link) try ableton(b, app, &install.step);
     for ([_][2][]const u8{
         .{ "Info.plist", "Info.plist" },
         .{ "LICENSE", "Resources/LICENSE.txt" },
@@ -152,6 +158,32 @@ pub fn build(b: *std.Build) void {
     all.dependOn(quick);
     for ([_]*std.Build.Module{ engines, music, clip, grain }) |m| share(b, all, m, 4);
 }
+/// Only the standalone app and its tests use the Link SDK.
+fn ableton(b: *std.Build, app: *std.Build.Module, install: *std.Build.Step) !void {
+    const sdk = try b.dependencyLazy("link", .{});
+    const asio = try b.dependencyLazy("asio", .{});
+    const arch = switch (app.resolved_target.?.result.cpu.arch) {
+        .aarch64 => "arm64",
+        .x86_64 => "x86_64",
+        else => @panic("Unsupported Mac architecture"),
+    };
+    // A relocatable link resolves local C++ relocations that overflow the
+    // Zig 0.17 Mach-O linker. Use the Mac SDK and the system C++ runtime.
+    const compile = b.addSystemCommand(&.{ "/usr/bin/xcrun", "clang++", "-arch", arch, "-mmacosx-version-min=12.0", "-std=c++17", "-O2", "-Wl,-r", "-nostdlib" });
+    compile.addArgs(&.{ "-DLINK_PLATFORM_UNIX=1", "-DLINK_PLATFORM_MACOSX=1" });
+    compile.addArgs(&.{ "-DASIO_NO_TYPEID=1", "-DASIO_STANDALONE=1", "-DASIO_VERSION_NAMESPACE=link_asio_1_38_2" });
+    compile.addPrefixedDirectoryArg("-I", sdk.path("include"));
+    compile.addPrefixedDirectoryArg("-isystem", asio.path("include"));
+    compile.addFileArg(b.path("src/rack/link.cpp"));
+    compile.addArg("-o");
+    app.addObjectFile(compile.addOutputFileArg("link.o"));
+    app.linkSystemLibrary("c++.1", .{ .use_pkg_config = .no });
+    install.dependOn(&b.addInstallFile(sdk.path("LICENSE.md"), "Symbiosis.app/Contents/Resources/LINK-LICENSE.md").step);
+    install.dependOn(&b.addInstallFile(sdk.path("GNU-GPL-v2.0.md"), "Symbiosis.app/Contents/Resources/LINK-GPL.md").step);
+    install.dependOn(&b.addInstallFile(asio.path("COPYING"), "Symbiosis.app/Contents/Resources/ASIO-COPYING.txt").step);
+    install.dependOn(&b.addInstallFile(asio.path("LICENSE_1_0.txt"), "Symbiosis.app/Contents/Resources/ASIO-LICENSE.txt").step);
+}
+
 /// The plug-ins: one program with all devices, in a bundle for each format.
 fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module) void {
     const step = b.step("plugins", "Build the devices as VST3, CLAP and Audio Unit plug-ins");

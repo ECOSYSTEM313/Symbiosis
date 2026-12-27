@@ -8,6 +8,7 @@ const Track = @import("track.zig");
 const Module = @import("module.zig");
 const Ring = @import("ring.zig").Ring;
 const Inlet = @import("inlet.zig");
+const Link = @import("link.zig");
 const Transport = @import("transport.zig");
 const Follower = @import("sync.zig");
 const Outlet = @import("outlet.zig");
@@ -35,6 +36,8 @@ pub const Played = struct {
 /// `late` is only for devices that follow the song since a moment ago. A message is for
 /// all devices that play what the tracks play, or for a single one.
 pub const Sent = struct { time: u64, message: [3]u8, late: bool = false, to: u8 = everybody };
+/// A complete control gesture, directed at one particular connected endpoint.
+pub const Control = struct { time: u64, port: u8, endpoint: u32 = 0, bytes: [96]u8, len: u8 };
 pub const everybody = 255;
 pub const Clock = Inlet.Clock;
 pub const no_cue = 255;
@@ -94,11 +97,14 @@ line: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
 /// From the thread that reads the MIDI devices, and to the one that writes to them.
 inbox: Ring(Played, 1024) = .{},
 outbox: Ring(Sent, 1024) = .{},
+controls: Ring(Control, 128) = .{},
+control_ports: [sig.devices]struct { wait: usize = 0, next: usize = 0 } = @splat(.{}),
 sending: Atomic(bool) = .init(false),
 /// The clock of another device, and whether the song follows it. In milliseconds,
 /// how much later than the leader.
 pulses: Ring(Follower.Pulse, 1024) = .{},
 follow: Atomic(bool) = .init(false),
+link: Link = .{},
 nudge: Atomic(i32) = .init(0),
 /// Its tempo as float bits, below zero while it is silent, and zero while the
 /// song goes its own way.
@@ -164,6 +170,7 @@ const patience = 10;
 const veil = 256;
 
 pub fn deinit(e: *Engine) void {
+    e.link.deinit();
     for (e.plans.items) |p| p.destroy();
     e.plans.deinit(e.alloc);
     if (e.dj.load(.monotonic)) |p| p.deinit();
@@ -216,10 +223,10 @@ pub fn detach(e: *Engine, o: *Outlet) void {
 }
 /// Queue overruns for notes, controllers and clock, in either direction.
 pub fn midiDrops(e: *const Engine) u32 {
-    return e.inbox.rejected.load(.monotonic) +| e.typed.rejected.load(.monotonic) +| e.outbox.rejected.load(.monotonic) +| e.pulses.rejected.load(.monotonic);
+    return e.inbox.rejected.load(.monotonic) +| e.typed.rejected.load(.monotonic) +| e.outbox.rejected.load(.monotonic) +| e.controls.rejected.load(.monotonic) +| e.pulses.rejected.load(.monotonic);
 }
 pub fn clearMidiDrops(e: *Engine) void {
-    inline for (.{ &e.inbox, &e.typed, &e.outbox, &e.pulses }) |q| q.rejected.store(0, .monotonic);
+    inline for (.{ &e.inbox, &e.typed, &e.outbox, &e.controls, &e.pulses }) |q| q.rejected.store(0, .monotonic);
 }
 /// Audio thread: with the next block, a song that plays begins anew.
 pub fn rewind(e: *Engine) void {
@@ -268,6 +275,17 @@ pub fn speed(e: *const Engine) f64 {
     return if (v == 0) e.course().at(e.place() orelse @floatFromInt(e.start.load(.monotonic))) else @abs(v);
 }
 
+/// The clock source belongs to this performance, not to the project.
+pub fn enableLink(e: *Engine, yes: bool) !void {
+    if (yes and e.host != null) return error.LinkUnavailable;
+    try e.link.enable(yes, e.speed());
+    if (yes) e.follow.store(false, .release);
+}
+/// Explicit transport gestures may be shared with peers. Auditions, imports
+/// and automatic stops are local and write playing directly.
+pub fn perform(e: *Engine, play_now: bool) void {
+    if (e.playing.swap(play_now, .acq_rel) != play_now) e.link.announce(play_now);
+}
 /// Main thread. Allocate once, after opening the performance view.
 pub fn rememberMix(e: *Engine) !void {
     if (e.dj.load(.monotonic) == null) e.dj.store(try Print.init(e.alloc, e.rate), .release);
@@ -333,6 +351,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
             if (history) |bus| bus.push(&ctx, out[done..][0..ctx.frames]);
             e.share(p, done);
             for (p.pigeons) |m| e.fly(m, done);
+            if (p.couriers.len > 0) e.sendControls(p.couriers, done, ctx.frames);
             if (outlet) |o| o.take(p, &ctx, out[done..][0..ctx.frames]);
         }
         const ticks = @as(f64, @floatFromInt(ctx.frames)) * ctx.increment;
@@ -393,6 +412,8 @@ fn dim(e: *Engine, out: []sig.Pair, done: usize, leaves: bool) void {
 /// Whether a pad was hit or any setting changed since the last buffer.
 fn turned(e: *Engine) bool {
     const p = e.plan orelse return false;
+    // ARM and SEND ALL can be pressed after the rack has gone to sleep.
+    for (p.couriers) |m| if (m.state.courier.exchange.waiting()) return true;
     var sum: u64 = 0;
     var poked = false;
     for (p.groups) |g| for (g.nodes) |n| {
@@ -510,6 +531,28 @@ fn send(e: *Engine, t: *Track, n: sig.Note, done: usize) void {
 }
 fn turn(e: *Engine, t: *const Track, x: *const sig.Turn, done: usize) void {
     e.deliver(x.message(@intCast(channelOf(t, x.lane))), x.frame, done);
+}
+/// Share the wire time of each output between all the devices aimed there.
+/// Start after the last sender and wrap once, so a busy lane cannot starve
+/// another track. No sorting or allocation in the callback.
+fn sendControls(e: *Engine, devices: []*Module, done: usize, frames: usize) void {
+    for (&e.control_ports) |*p| p.wait -|= frames;
+    for ([_]bool{ false, true }) |wrapped| {
+        for (devices, 0..) |m, i| {
+            const c = m.state.courier;
+            if (!wrapped) c.advance(frames);
+            const port = c.ready() orelse continue;
+            if (port >= e.control_ports.len) continue;
+            const p = &e.control_ports[port];
+            if (p.wait != 0 or (i < p.next) != wrapped) continue;
+            const packet = c.sample(m) orelse continue;
+            const time = if (e.time) |t| t.heard + @as(u64, @intFromFloat(@as(f64, @floatFromInt(done + e.behind())) * t.frame)) else 0;
+            if (e.controls.push(.{ .time = time, .port = port, .endpoint = packet.endpoint, .bytes = packet.bytes, .len = packet.len })) {
+                p.wait = c.wait;
+                p.next = i + 1;
+            } else c.retry();
+        }
+    }
 }
 /// What an instrument outside gets, each message at its own time.
 fn fly(e: *Engine, m: *Module, done: usize) void {

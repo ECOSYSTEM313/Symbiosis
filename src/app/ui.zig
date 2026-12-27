@@ -74,6 +74,7 @@ pub const Presets = @import("ui/presets.zig");
 pub const WarpEdit = @import("ui/warp.zig");
 pub const Recall = @import("ui/recall.zig");
 pub const Zones = @import("ui/zones.zig");
+const CourierPanel = @import("ui/courier.zig");
 const PigeonPanel = @import("ui/pigeon.zig");
 const Area = style.Area;
 const Ui = @This();
@@ -166,6 +167,7 @@ pub const Action = union(enum) {
     zone: Zones.Press,
     wire: Wires.Press,
     pigeon: PigeonPanel.Press,
+    courier: CourierPanel.Press,
     mix: Mix.Press,
     /// Asks for a sound file, and plays the sound.
     sample: u32,
@@ -313,6 +315,7 @@ pub const Action = union(enum) {
     /// Something in the lab, where Proteins are made.
     lab: Lab.Press,
     dj: DJ.Press,
+    link_sync: Ports.LinkPress,
 };
 /// One end of the way that a control turns something.
 const Bound = struct { to: Remote.Target, high: bool };
@@ -421,7 +424,7 @@ reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
 pinned: ?pins.Chosen = null,
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, code, field, surface, chord, verse, sung, bay, preset } = .none,
+typing: union(enum) { none, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, courier: CourierPanel.Edit } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -795,6 +798,8 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.InvalidFade => "Choose an audio block with space for a fade.",
             error.NoHandle => "Crossfades need adjacent audio, unused outgoing material and no fade out at the cut.",
             error.GridPlaying => "Return the selected tracks to the timeline before auditioning.",
+            error.BadControlNumber => "Use 0–119 for CC, 0–31 for a pair, 0–16383 for NRPN or a number that fits the template.",
+            error.BadSysEx => "Use one F0 … F7 message with a manufacturer ID and {v} or {msb} {lsb}. The old setting stays.",
             error.BadRange => "Select at least 120 ticks on the timeline.",
             error.TimelineFull => "The timeline has no room for that.",
             error.EmptyScene => "This scene has no clips.",
@@ -990,10 +995,15 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.status = "The clock from outside decides about the tempo. EXT ends that.";
         } else {
             const n = Session.Timeline.tempoHere(s);
-            if (twice) ui.typeTempo(s, n) else ui.turn(.{ .tempo = n }, @floatCast((Session.Timeline.tempoOf(s, n) - slowest) / (fastest - slowest)), x, y, 180);
+            if (twice and s.engine.link.on()) {
+                var buf: [16]u8 = undefined;
+                ui.typing = .link_tempo;
+                ui.text = .from(tempoName(s.engine.speed(), &buf));
+            } else if (twice) ui.typeTempo(s, n) else ui.turn(.{ .tempo = n }, @floatCast(std.math.clamp((s.engine.speed() - slowest) / (fastest - slowest), 0, 1)), x, y, 180);
         },
         .tap => s.tap(@as(f64, @floatFromInt(Midi.now())) / Midi.second()),
         .follow => ui.follow(s),
+        .link_sync => |what| Ports.linkPress(ui, s, what),
         .click => ui.turn(.click, loudness(s.time.click.level), x, y, 120),
         .count => ui.nextCount(s),
         .lane => {
@@ -1102,6 +1112,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .preset => |p| Presets.press(ui, s, p),
         .zone => |p| Zones.press(ui, s, p),
         .pigeon => |p| PigeonPanel.press(ui, s, p),
+        .courier => |p| CourierPanel.press(ui, s, p),
         .rein => |p| Reins.press(ui, s, p, x, y, twice),
         .wire => |p| Wires.press(ui, s, p),
         .mix => |p| Mix.press(ui, s, p, x, y, twice),
@@ -1116,6 +1127,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             _ = to.poked.fetchOr(@as(u32, 1) << @intCast(m.pad), .monotonic);
         },
         .knob => |k| if (s.patch.find(k.id)) |m| {
+            if (m.kind == .courier) m.chosen = @intCast(k.index);
             ui.turn(.{ .setting = k }, m.shareAt(k.index, m.heard(k.index)), x, y, 180);
             Automation.touch(ui, s, knobOf(k));
             if (twice) ui.dial(s, m.shareAt(k.index, @floatFromInt(m.begins(k.index))));
@@ -1409,6 +1421,10 @@ fn loudness(level: i8) f32 {
 /// The song follows the clock of another device, or it goes its own way again.
 pub fn follow(ui: *Ui, s: *Session) void {
     const on = !s.engine.follow.load(.monotonic);
+    if (on and s.engine.link.on()) s.engine.enableLink(false) catch {
+        ui.status = "Could not leave Ableton Link.";
+        return;
+    };
     s.engine.follow.store(on, .release);
     ui.status = if (!on) "" else if (ui.midi == null) "There are no MIDI devices, so no clock will come." else if (Ports.leader(ui) == null) "The song waits for a MIDI clock. SYNC in the MIDI tab says whose clock counts." else "The song starts, stops and goes on with the device that leads.";
 }
@@ -1470,7 +1486,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             switch (k.what) {
                 .tempo => |n| {
                     const bpm = slowest + k.value * (fastest - slowest);
-                    if (by != 0) Session.Timeline.setTempo(s, n, if (ui.fine) @round(bpm * 10) / 10 else @round(bpm));
+                    if (by != 0) Session.Timeline.performTempo(s, n, if (ui.fine) @round(bpm * 10) / 10 else @round(bpm));
                 },
                 .setting, .fader => {},
                 .mix => |what| Mix.move(ui, s, what, k.value),
@@ -2194,6 +2210,7 @@ fn fillPad(ui: *Ui, s: *Session, id: u32, pad: u8, path: []const u8) !void {
 pub fn tick(ui: *Ui, s: *Session) bool {
     // What was played waits while the mouse holds notes or a curve.
     var changed = ui.drag != .notes and ui.drag != .canyon and ui.drag != .curve and !ui.control.holds() and s.collect();
+    if (Ports.linkTick(ui, s)) changed = true;
     if (s.scribe.belated) {
         s.scribe.belated = false;
         s.history.amend(s) catch |e| ui.say(e);
@@ -2217,6 +2234,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         }
         if (Map.hear(ui, s)) changed = true;
         if (m.claim(Session.Pigeons.tend(s))) changed = true;
+        if (CourierPanel.tend(s, m)) changed = true;
         if (Ports.tick(ui, m)) changed = true;
         if (Maker.tick(ui, s, m)) changed = true;
         Map.tick(ui, s, m);
@@ -2445,14 +2463,19 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         .mark => |i| if (i < s.time.marks.items.len) {
             s.time.marks.items[i].name = ui.text;
         },
-        .tempo => |n| if (n <= s.time.tempos.items.len) {
+        .tempo, .link_tempo => {
             var buf = ui.text;
             std.mem.replaceScalar(u8, buf.bytes[0..buf.len], ',', '.');
             const bpm = std.fmt.parseFloat(f64, std.mem.trim(u8, buf.text(), " ")) catch std.math.nan(f64);
-            if (bpm >= slowest and bpm <= fastest) Session.Timeline.setTempo(s, n, bpm) else ui.status = style.print(&ui.timeline.words, "A tempo is a number from {d} to {d}, such as 120 or 98.5.", .{ slowest, fastest });
+            if (bpm >= slowest and bpm <= fastest) {
+                if (was == .link_tempo) {
+                    if (s.engine.link.on()) Session.Timeline.performTempo(s, 0, bpm);
+                } else Session.Timeline.setTempo(s, was.tempo, bpm);
+            } else ui.status = style.print(&ui.timeline.words, "A tempo is a number from {d} to {d}, such as 120 or 98.5.", .{ slowest, fastest });
         },
         .bounce => s.bounce.name = ui.text,
         .preset => ui.presets.name = ui.text,
+        .courier => |e| CourierPanel.finish(ui, s, e),
         .draft => ui.past.draft = ui.text,
         .version => if (ui.versions.chosen()) |e| ui.say(ui.versions.rename(e, ui.text)),
         .chord => {
@@ -2492,6 +2515,10 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
         return ui.say(Browser.look(ui, s));
     }
     if (ui.typing == .surface) return Maker.letter(ui, ch, text);
+    if (ui.typing == .courier and ui.typing.courier.replace and (ch == 0x7f or (ch < 0xf700 and text.len > 0))) {
+        ui.typing.courier.replace = false;
+        ui.text = .{};
+    }
     const to = if (ui.typing == .bay) &ui.bay.words else &ui.text;
     if (ch == 0x7f) {
         var n = to.len;
@@ -2723,6 +2750,7 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     // Undo, Copy and Paste are about the text, as long as it has the keys.
     if (ui.typing == .code and Lab.edits(ui, s, what)) return;
     if (ui.typing == .surface and Maker.edits(ui, s, what)) return;
+    if (ui.typing == .courier and CourierPanel.edits(ui, s, what)) return;
     const wrote = ui.typing == .verse;
     if (ui.stage.on and what != .undo and what != .redo) Stage.close(ui);
     if ((wrote or ui.typing == .none and ui.focus == .lyrics and Verse.inSight(ui) and !ui.map.on) and Verse.edits(ui, s, what)) return;
@@ -3095,7 +3123,9 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     var buf: [96]u8 = undefined;
     const playing = s.engine.playing.load(.monotonic);
-    ui.button(8, 9, 60, if (playing) "■ STOP" else "▶ PLAY", style.teal, playing, .play);
+    const linked = s.engine.link.on();
+    const queued = linked and playing and s.engine.link.waiting.load(.acquire);
+    ui.button(8, 9, 60, if (queued) "■ WAIT" else if (playing) "■ STOP" else "▶ PLAY", if (queued) style.cv else style.teal, playing, .play);
     ui.button(72, 9, 50, "● REC", style.red, s.recording(), .record);
     // While it waits for the song, only its frame is red.
     ui.button(126, 9, 48, if (s.chronicle.state == .waits) "READY" else "WRITE", style.red, s.chronicle.state == .writes or s.chronicle.state == .ends, .{ .timeline = .write });
@@ -3108,16 +3138,19 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     const position = if (left > 0) style.print(&buf, "-{d}.{d}", .{ left, beat_in_bar }) else style.print(&buf, "{d}.{d}", .{ measure.number + 1, beat_in_bar });
     g.text(if (position.len > 5) .small else .value, 180, 14, if (counted != null) style.red else if (s.engine.where() != null) style.bright else style.dim, position);
     const follows = s.engine.follow.load(.monotonic);
-    ui.button(236, 9, 32, "EXT", style.cv, follows, .follow);
+    if (linked) {
+        ui.small(236, 9, 32, 26, "LINK", style.teal, true, .{ .link_sync = .enable });
+        g.rect(236, 36, @divTrunc(@as(i32, s.engine.link.phase.load(.monotonic)) * 32, 1000), 2, style.teal);
+    } else ui.button(236, 9, 32, "EXT", style.cv, follows, .follow);
     // Ticks come in, whether the song follows them or not.
-    if (ui.ports.clock.left > 0) Ports.dot(g, 264, 14, true, if (follows) style.back else style.cv);
+    if (!linked and ui.ports.clock.left > 0) Ports.dot(g, 264, 14, true, if (follows) style.back else style.cv);
     const measured: f32 = @bitCast(s.engine.measured.load(.monotonic));
     const tempo: f32 = @floatCast(s.engine.speed());
     g.knob(286, 22, true, 0, std.math.clamp((tempo - slowest) / (fastest - slowest), 0, 1), style.edge, if (follows) style.dim else style.bright);
     var digits: [16]u8 = undefined;
     const here = Session.Timeline.tempoHere(s);
     // Two digits behind the point leave no room for more.
-    if (!follows) g.text(.body, 304, 15, style.bright, if (ui.typing == .tempo and ui.typing.tempo == here) style.print(&buf, "{s}_", .{style.fit(ui.text.text(), 7)}) else blk: {
+    if (!follows) g.text(.body, 304, 15, style.bright, if (ui.typing == .link_tempo or (!linked and ui.typing == .tempo and ui.typing.tempo == here)) style.print(&buf, "{s}_", .{style.fit(ui.text.text(), 7)}) else blk: {
         const says = tempoName(tempo, &digits);
         break :blk style.print(&buf, "{s}{s}", .{ says, if (says.len < 5) " BPM" else "" });
     }) else if (measured > 0) g.text(.body, 304, 15, style.cv, style.print(&buf, "{d:.1}", .{tempo})) else g.text(.body, 304, 15, style.dim, "NO CLOCK");
@@ -3193,7 +3226,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .chords => Chords.draw(ui, s),
         .lyrics => Verse.draw(ui, s),
         .devices => devices.draw(ui, s),
-        .midi => if (ui.maker.open) Maker.draw(ui) else Ports.draw(ui),
+        .midi => if (ui.maker.open) Maker.draw(ui) else Ports.draw(ui, s),
         .mix => Mix.draw(ui, s),
         .audio => Wires.draw(ui, s),
         .bounce => Exports.draw(ui, s),
@@ -3333,6 +3366,8 @@ test {
     _ = @import("sung.zig");
     _ = papers;
     _ = @import("ui/control_tests.zig");
+    _ = @import("ui/courier_tests.zig");
+    _ = @import("ui/link_tests.zig");
     _ = @import("gamepad.zig");
     _ = Tools;
     _ = @import("ui/timeline_tests.zig");

@@ -135,6 +135,7 @@ pub fn whole(s: *const Session) !void {
         for (x.line.items) |*b| {
             try expect(b.at >= last and b.long >= Timeline.shortest and b.end() <= Timeline.longest and b.from >= 0 and b.leaf.refs > 0);
             try expect(b.id != 0 and b.id <= s.last_clip and !(try ids.getOrPut(alloc, b.id)).found_existing);
+            try expect(b.edges.valid(b.long) and (!b.edges.any() or b.leaf.slot.body == .sound));
             try s.fits(i, &b.leaf.slot);
             last = b.end();
         }

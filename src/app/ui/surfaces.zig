@@ -635,7 +635,7 @@ fn turn(ui: *Ui, s: *Session, m: *Midi, live: *Live, i: usize, c: *const Remote.
     var buf: [16]u8 = undefined;
     switch (to) {
         .setting => |k| if (s.patch.find(k.id)) |module| live.say("{s} {s}", .{ panel.nameOf(module, k.index) orelse "", panel.valueOf(module, k.index, &buf) }),
-        .tempo => live.say("TEMPO {d:.1}", .{Session.Timeline.tempoOf(s, Session.Timeline.tempoHere(s))}),
+        .tempo => live.say("TEMPO {d:.1}", .{s.engine.speed()}),
         else => {},
     }
 }

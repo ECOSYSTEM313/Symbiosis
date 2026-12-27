@@ -43,18 +43,21 @@ pub fn listens(s: *const Session) bool {
 /// The device before or behind the one that it plays. Beyond the last one comes none.
 pub fn next(s: *Session, m: *Module, by: i32) void {
     const p = m.state.pigeon;
+    p.name = nextName(s, &p.name, by);
+    _ = tend(s);
+}
+pub fn nextName(s: *const Session, name: *const Label, by: i32) Label {
     var list: [1 + s.goals.len]Label = undefined;
     list[0] = .{};
     var n: usize = 1;
     // One that is not there stands before the first device.
-    var now: i32 = if (p.name.len > 0 and by > 0) 0 else if (p.name.len > 0) 1 else 0;
+    var now: i32 = if (name.len > 0 and by > 0) 0 else if (name.len > 0) 1 else 0;
     for (&s.goals) |*l| if (l.len > 0) {
-        if (std.mem.eql(u8, l.text(), p.name.text())) now = @intCast(n);
+        if (std.mem.eql(u8, l.text(), name.text())) now = @intCast(n);
         list[n] = l.*;
         n += 1;
     };
-    p.name = list[@intCast(@mod(now + by, @as(i32, @intCast(n))))];
-    _ = tend(s);
+    return list[@intCast(@mod(now + by, @as(i32, @intCast(n))))];
 }
 test {
     _ = @import("pigeons_tests.zig");

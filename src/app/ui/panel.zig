@@ -17,6 +17,7 @@ const bars = @import("bars.zig");
 const Packs = @import("pack.zig");
 const Reins = @import("reins.zig");
 const Zones = @import("zones.zig");
+const Courier = @import("courier.zig");
 const Pigeon = @import("pigeon.zig");
 const Plugin = Module.Plugin;
 const fit = style.fit;
@@ -89,6 +90,7 @@ pub fn widthOf(kind: Module.Kind, lines: i32) i32 {
 fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (kind == .drums) return pads.w;
     if (kind == .zones) return Zones.width;
+    if (kind == .courier) return Courier.width;
     var cells: [128]Cell = undefined;
     const params = Module.describe(kind).params;
     const w = arrange(m, if (m == null and kind == .mod_matrix) params[0..11] else params, lines, &cells)[1] * unit;
@@ -169,6 +171,7 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
 /// Everything that can be turned on a module, from the top left corner.
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
+    if (m.kind == .courier) return Courier.draw(ui, s, m, x, y, lines);
     if (m.kind == .zones) return Zones.draw(ui, s, m, x, y, lines);
     const front = stick.width(m.kind, lines) + bars.width(m.kind) + motion.width(m.kind) + gauge.width(m.kind) + (if (m.kind == .pigeon) Pigeon.width else 0);
     if (stick.width(m.kind, lines) > 0) stick.draw(ui, m, x + 2, y, lines);
@@ -207,7 +210,7 @@ pub fn mark(s: *const Session, m: *const Module, index: usize) ?u32 {
 pub fn dot(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y: i32) void {
     ui.screen.disc(@floatFromInt(x * 2), @floatFromInt(y * 2), 5, mark(s, m, index) orelse return, 1);
 }
-fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y: i32) void {
+pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y: i32) void {
     const p = &m.about.params[index];
     // What a clip makes of it is what is heard.
     const v = m.nearest(index);
@@ -232,8 +235,8 @@ fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y
     const built: ?*const Module.Protein = if (m.state == .protein) m.state.protein else null;
     const learning = own != null and m.state.plugin.learning == own;
     var led: [48]u8 = undefined;
-    const name = if (m.kind == .macros) (if (index < Module.Macros.count) Reins.nameOf(s, m.id, index, &led) else null) orelse p.name else if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
-    const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else shown(p, v, &buf);
+    const name = if (m.kind == .courier) nameOf(m, index).? else if (m.kind == .macros) (if (index < Module.Macros.count) Reins.nameOf(s, m.id, index, &led) else null) orelse p.name else if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
+    const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else if (m.kind == .courier) Courier.shown(m, index, v, &buf) else shown(p, v, &buf);
     knob(ui, x + unit / 2, y, if (own != null) style.brief(&brief, says, 8) else fit(says, 8), if (learning) style.cv else if (turning) style.bright else style.dim, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
     dot(ui, s, m, index, x + unit / 2, y + 43);
     ui.hit(x, y, unit, 50, .{ .knob = what });
@@ -252,6 +255,10 @@ pub fn nameOf(m: *const Module, index: usize) ?[]const u8 {
     if (m.kind != .mod_matrix and m.hides(index)) return null;
     if (m.kind == .plugin) if (Plugin.knobAt(index)) |k| return m.state.plugin.knobName(k);
     if (m.state == .protein) return m.state.protein.knobName(index);
+    if (m.kind == .courier) {
+        const name = &m.state.courier.config.slots[index].name;
+        if (name.len > 0) return name.text();
+    }
     if (m.kind == .drums) return if (std.mem.findScalar(u8, p.name, ' ')) |i| p.name[0..i] else p.name;
     return p.name;
 }
@@ -261,6 +268,7 @@ pub fn valueOf(m: *const Module, index: usize, buf: *[16]u8) []const u8 {
     const v = m.nearest(index);
     if (p.labels) |labels| return labels[@intCast(v)];
     if (m.kind == .plugin) if (Plugin.knobAt(index)) |k| return actual(m.state.plugin, k, v, buf);
+    if (m.kind == .courier) return Courier.shown(m, index, v, buf);
     if (m.state == .protein) return m.state.protein.shown(index, v, buf);
     return keyOf(m, index, v, buf) orelse shown(p, v, buf);
 }
@@ -298,6 +306,7 @@ pub fn worded(m: *const Module, index: usize, share: f32, buf: *[16]u8) []const 
     const v: i32 = @intFromFloat(@round(m.valueAt(index, share)));
     if (p.labels) |all| return all[@intCast(v)];
     if (m.kind == .plugin) if (Plugin.knobAt(index)) |k| return actual(m.state.plugin, k, v, buf);
+    if (m.kind == .courier) return Courier.shown(m, index, v, buf);
     if (m.state == .protein) return m.state.protein.shown(index, v, buf);
     return if (m.fades(index)) style.decibels(v, buf) else keyOf(m, index, v, buf) orelse shown(p, v, buf);
 }

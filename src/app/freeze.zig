@@ -126,7 +126,7 @@ pub fn check(s: *const Session, i: usize) !void {
     if (s.strips.items.len == Session.max_strips) return error.TooManyTracks;
     for (x.clips) |c| if (c) |slot| if (slot.recording() or Recorder.runOf(s, slot.id()) != null) return error.Recording;
     for (x.line.items) |*b| if (Recorder.runOf(s, b.id) != null) return error.Recording;
-    for (s.patch.modules.items) |m| if (m.kind == .pigeon and s.homeOf(m) == i) return error.FreezeOutside;
+    for (s.patch.modules.items) |m| if ((m.kind == .pigeon or m.kind == .courier) and s.homeOf(m) == i) return error.FreezeOutside;
     // What it plays must not be needed anywhere else.
     var seen = std.StaticBitSet(Patch.max_modules).empty;
     seen.set(s.patch.indexOf(x.module.id).?);
