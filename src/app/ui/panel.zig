@@ -311,6 +311,12 @@ pub fn actual(p: *const Plugin, k: usize, position: i32, buf: *[16]u8) []const u
     const digits: usize = if (@abs(v) >= 1000) 0 else if (@abs(v) >= 100) 1 else 2;
     return style.print(buf, "{d:.[1]}", .{ v, digits });
 }
+/// The mixer and the rack send the same mappable parameter actions.
+pub fn padSwitch(ui: *Ui, m: *const Module, index: usize, x: i32, y: i32, w: i32, h: i32, label: []const u8) void {
+    const lit = m.nearest(index) != 0;
+    const color = if (index >= Drum.solo) style.cv else style.drums;
+    ui.small(x, y, w, h, label, if (lit or w > 30) color else style.dim, lit, .{ .choice = .{ .setting = .{ .id = m.id, .index = index }, .by = 1 } });
+}
 fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     const g = &ui.screen;
     for (0..Drum.pads) |i| {
@@ -319,7 +325,9 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
         const loud: f32 = if (synth) |d| std.math.clamp(@as(f32, @bitCast(d.level.load(.monotonic))), 0, 1) else 0;
         g.rect(at[0], at[1], pads.step - 4, pads.h - 4, @TypeOf(g.*).mix(if (synth == null) style.back else style.deep, style.drums, @intFromFloat(loud * 200), 255));
         g.frame(at[0], at[1], pads.step - 4, pads.h - 4, if (i == m.chosen) style.bright else style.edge);
-        if (synth) |d| g.center(.small, at[0] + pads.step / 2 - 2, at[1] + 12, style.bright, fit(padName(d), 7), 0);
+        const muted = m.nearest(Drum.mute + i) != 0;
+        if (muted or m.nearest(Drum.solo + i) != 0) g.rect(at[0] + 2, at[1] + 2, pads.step - 8, 2, if (muted) style.drums else style.cv);
+        if (synth) |d| g.center(.small, at[0] + pads.step / 2 - 2, at[1] + 12, if (muted) style.dim else style.bright, fit(padName(d), 7), 0);
         ui.hit(at[0], at[1], pads.step - 4, pads.h - 4, .{ .pad = .{ .id = m.id, .index = i } });
     }
     const chosen = s.patch.onPad(m.id, m.chosen);
@@ -330,7 +338,11 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     setting(ui, s, m, Drum.level + m.chosen, left + 2 * unit, y);
     setting(ui, s, m, Drum.choke + m.chosen, left, y + line);
     setting(ui, s, m, Drum.side + m.chosen, left + 2 * unit, y + line);
-    g.rect(x + pads.synth - 9, y, 1, 104, style.edge);
+    const bottom = y + 2 * line + 6;
+    ui.button(x + 1, bottom, 195, "STEPS + SLICES", style.drums, false, .{ .canyon = .{ .open = m.id } });
+    padSwitch(ui, m, Drum.mute + m.chosen, left, bottom, 71, 26, "MUTE");
+    padSwitch(ui, m, Drum.solo + m.chosen, left + 76, bottom, 70, 26, "SOLO");
+    g.rect(x + pads.synth - 9, y, 1, 140, style.edge);
     const c = chosen orelse return;
     const params = Module.describe(c.kind).params;
     settings(ui, s, c, params[0..Drum.onPad(Module.synthOf(c.kind).?, params.len)], x + pads.synth - 4, y, 2);

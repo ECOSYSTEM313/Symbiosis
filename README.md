@@ -64,7 +64,7 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 - A **sound** becomes a clip on an audio track. On a MIDI track it becomes a sampler, and on a drum pad a drum. Files from the Finder work the same way.
 - Dropped **beside the tracks**, it gets a track of its own.
 - A click on a sound plays it, unless you switch off **▶** beside the search field. **+ Add a folder** adds more places to look for sounds.
-- Beside a name, the browser says what it is. The search knows that and the usual words too, so `compressor` finds Boa and `drum rack` finds Menagerie.
+- Beside a name, the browser says what it is. The search knows that and the usual words too, so `compressor` finds Boa and `drum rack` finds DRUM CANYON.
 
 ### Views and performance lock
 
@@ -391,6 +391,21 @@ Connect an Xbox controller to your Mac, by Bluetooth or cable, and it works on t
 
 Out among the clips, the cross goes from one to the next, **A** opens one or makes a new one in an empty place, and **Y** launches it.
 
+### DRUM CANYON
+
+Choose **DRUMS** beside **CLIP** or **STEPS + SLICES** on the drum rack. In the Grid you can choose **NEW DRUM TRACK** if the current track has no kit. This gives you a separate track and an empty clip. The editor also works on an open MIDI block in the Timeline.
+
+![DRUM CANYON with the playhead crossing a 16-pad pattern, pad mute and solo at the left, and sample tools below](src/app/assets/canyon.png)
+
+- **Play and mix.** Click a pad name to audition it. **M** mutes that pad. **S** solos any combination of pads. Mute takes priority. Both controls accept MIDI mapping, macro links and clip automation. The view lock leaves the pads and steps playable.
+- **Write.** In **HITS**, click or drag along a row. Starting on an empty step adds hits. Starting on a hit erases them. The whole drag undoes together. Each page covers 16 sixteenths. The arrows park the editor on a page and **FOLLOW** brings it back to playback.
+- **Edit a performance.** Choose **VELOCITY**, **CHANCE**, **REPEATS**, **LATE**, **LENGTH** or **OFFSET**, then drag a hit up or down. Double-click resets that property. **LATE** delays the start within one step, in percent. **LENGTH** counts steps. Up to 16 repeats share that duration. **OFFSET** and **REVERSE** control a sampler on that hit. A **+** marks multiple hits in the cell. The earliest played note is edited first.
+- **Use the existing clip.** These are the same notes you see in the tracker and piano roll. Outlined hits come from the clip sequencer. **DRUMS TO NOTES** makes the drum part of this pass editable and leaves the other lanes running.
+- **Chop a recording.** Drop a file on a pad name. Set the trim on the sampler in **DEVICES**. Back in **DRUMS**, pick **EQUAL** or **ATTACKS** and choose 2, 4, 8 or 16 pieces. Yellow lines preview the cuts. **SLICE** starts on the selected pad and fills successive pads in playback order. Choose a lower pad if the last piece would fall past 16. You can cancel before overwriting another sound or undo the whole operation afterwards.
+- **Rearrange the kit.** Pick a pad and use the arrows beside **TO** to choose the destination. **COPY** makes a separate sound. **SWAP** exchanges sounds or moves one to an empty pad. Mixer settings travel with the sounds. The notes stay on their keys.
+
+New kit presets go to `~/Music/Symbiosis/Presets/DRUM CANYON`. Presets from the former folder still appear under **Legacy /**. Existing songs keep their saved track names. See the [workflow comparison and remaining gaps](Docs/DRUM_CANYON.md).
+
 ### The tracker
 
 The **TRACKER** tab is a second way into a MIDI clip: time runs downwards in rows, and you write with the keys. It edits the same notes as the piano roll, so what you do in one shows in the other.
@@ -681,7 +696,7 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 | Ant Colony | Each key sends [a sequence through a cube](#a-cube-a-register-and-a-switch) of 64 cells and moves it to where the key is |
 | Marsh Frogs | Each key wakes [a melody that chooses its own way](#bursts-wandering-melodies-four-phases-and-tied-filters) around that note, with notes that croak in bursts |
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
-| Menagerie | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
+| [DRUM CANYON](#drum-canyon) | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
 Those from Delphi to Condor, Kelp Forest, those from Bluebell to Marsh Frogs, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
 
@@ -698,7 +713,9 @@ Twelve oscillators run at the top, one for each note of the scale, and below eac
 
 ### Drums
 
-A click on a pad of Menagerie plays it and shows its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. Drum keys outside the 16 go to a pad like them.
+![DRUM CANYON in Devices with a test sample on pad 1, its waveform and the pad mixer](src/app/assets/canyon-rack.png)
+
+Click a [DRUM CANYON](#drum-canyon) pad to play it and show its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. Drum keys outside the 16 go to a pad like them.
 
 Fifteen of the synths are ports of plug-ins by the same author. Each of them also works on its own:
 
@@ -1525,7 +1542,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis song.symbiosis` | Opens a project |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes`, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the `export` or the `versions` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the `export` or the `versions` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |

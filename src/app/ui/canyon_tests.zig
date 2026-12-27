@@ -1,0 +1,231 @@
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Test = @import("tests.zig").Test;
+const Track = @import("../../rack/track.zig");
+const Drum = @import("../../rack/drum.zig");
+const Session = @import("../session.zig");
+const Project = @import("../project.zig");
+const Wolf = @import("drums").Wolf16;
+const expect = std.testing.expect;
+const equal = std.testing.expectEqual;
+const alloc = std.testing.allocator;
+
+fn cell(pad: u8, step: u16) Ui.Action {
+    return .{ .canyon = .{ .cell = .{ .pad = pad, .step = step } } };
+}
+fn blank() !Test {
+    const t = try Test.init();
+    errdefer t.deinit();
+    t.s.slot().?.clip.sequencer = false;
+    t.s.setLength(19);
+    try t.click(.{ .tab = .canyon });
+    return t;
+}
+
+test "DRUM CANYON paints an entire drag as one edit in the selected clip, including a short final page" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    try expect(ui.expandedClip() and ui.tab == .canyon);
+    try equal(Track.drum_lane, s.lane());
+    ui.screen.resize(1000, 640);
+    const before = s.history.count;
+    try t.pull(cell(15, 1), cell(15, 7));
+    try equal(before + 1, s.history.count);
+    try equal(7, s.slot().?.clip.count);
+    for (s.slot().?.clip.notes(), 1..) |n, i| {
+        try equal(51, n.pitch);
+        try equal(i * Track.ticks_per_step, n.start);
+        try equal(Track.drum_lane, n.lane);
+    }
+    ui.command(s, .undo);
+    try equal(0, s.slot().?.clip.count);
+    ui.command(s, .redo);
+    try equal(7, s.slot().?.clip.count);
+    try t.pull(cell(15, 5), cell(15, 1));
+    try equal(2, s.slot().?.clip.count);
+    try t.click(.{ .canyon = .{ .page = 1 } });
+    try t.gone(cell(15, 19));
+    try t.click(cell(0, 18));
+    try equal(3, s.slot().?.clip.count);
+    try equal(18 * Track.ticks_per_step, s.slot().?.clip.played[2].start);
+    try t.click(.{ .tab = .clip });
+    try t.click(.tracker_view);
+    try expect(Ui.Tracker.drums(s));
+}
+
+test "DRUM CANYON hit controls survive a project round trip and leave overlapping performances alone" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const c = &s.slot().?.clip;
+    const preserved = Track.Clip.Played{ .pitch = 36, .start = 42, .length = 370, .lane = 0, .velocity = 33, .touch = .marcato };
+    try expect(c.add(preserved));
+    const key = cell(0, 0);
+    try t.click(key);
+    const Field = Ui.Tracker.Field;
+    for ([_]struct { Field, i32 }{ .{ .vel, -24 }, .{ .repeats, 24 }, .{ .chance, -43 }, .{ .length, 12 }, .{ .offset, 32 }, .{ .delay, 50 } }) |pair| {
+        try t.click(.{ .canyon = .{ .field = pair[0] } });
+        const p = try t.spot(key);
+        t.drag(p, .{ p[0], p[1] - pair[1] });
+    }
+    try t.click(.{ .canyon = .{ .field = .backwards } });
+    try t.click(key);
+    const saved = try Project.write(alloc, s);
+    defer alloc.free(saved);
+    const reloaded = try Project.read(alloc, 48000, saved);
+    defer reloaded.destroy();
+    const list = reloaded.slot().?.clip.notes();
+    try equal(2, list.len);
+    try expect(std.meta.eql(preserved, list[0]));
+    const hit = list[1];
+    try equal(76, hit.velocity);
+    try equal(5, hit.repeats);
+    try equal(57, hit.chance);
+    try equal(3 * Track.ticks_per_step, hit.length);
+    try equal(32, hit.offset);
+    try equal(Track.ticks_per_step / 2, hit.start);
+    try expect(hit.backwards);
+}
+
+test "DRUM CANYON turns only the drum pattern into notes and refuses a partial conversion" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try t.click(.{ .tab = .canyon });
+    const c = &s.slot().?.clip;
+    const silent = c.silent;
+    const hit = Track.Clip.Played{ .start = 9, .length = 50, .lane = 1, .pitch = 45, .velocity = 63 };
+    try expect(c.add(hit));
+    try s.history.mark(s);
+    try t.click(.{ .canyon = .commit_drums });
+    try expect(c.sequencer and c.count > 1);
+    try equal(silent | 8, c.silent);
+    var preserved: usize = 0;
+    for (c.notes()) |n| if (n.lane != Track.drum_lane) {
+        try expect(std.meta.eql(hit, n));
+        preserved += 1;
+    };
+    try equal(1, preserved);
+    for (t.ui.work.sequence(c, 0)) |n| try expect(n.lane != Track.drum_lane);
+    t.ui.command(s, .undo);
+    const restored = &s.slot().?.clip;
+    try equal(1, restored.count);
+    try equal(silent, restored.silent);
+    while (restored.add(hit)) {}
+    try t.click(.{ .canyon = .commit_drums });
+    try equal(silent, restored.silent);
+    try equal(Track.Clip.max_played, restored.count);
+}
+
+test "DRUM CANYON maps and automates mute and solo and respects the performance lock" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const id = Ui.notes.kitOf(s).?.id;
+    ui.view = .rack;
+    ui.low = false;
+    Ui.rack.reveal(ui, s, id);
+    const entry = Ui.Action{ .canyon = .{ .open = id } };
+    ui.view_locked = true;
+    try t.click(entry);
+    try expect(ui.view == .rack and ui.tab != .canyon);
+    ui.view_locked = false;
+    try t.click(entry);
+    try expect(ui.tab == .canyon);
+    ui.view_locked = true;
+    for ([_]usize{ Drum.mute, Drum.solo }) |bank| {
+        const i = bank + 15;
+        const action = Ui.Action{ .choice = .{ .setting = .{ .id = id, .index = i }, .by = 1 } };
+        try equal(i, Ui.Map.targetOf(s, action).?.setting.index);
+        try t.click(action);
+        try equal(1, s.patch.find(id).?.get(i));
+        try equal(i, ui.auto.chosen.?.knob.index);
+        try equal(15, ui.auto.open.pad.index);
+    }
+    try t.click(.{ .tab = .clip });
+    try expect(ui.tab == .canyon);
+}
+
+test "DRUM CANYON asks before replacing occupied pads and invalidates stale slice requests" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const id = Ui.notes.kitOf(s).?.id;
+    const wave: [512]f32 = @splat(0.1);
+    try s.setPad(id, 0, .wolf16);
+    Session.setSample(s.patch.onPad(id, 0).?, try Wolf.Own.init(alloc, "Test transient", 48000, &wave));
+    try t.click(.{ .pad = .{ .id = id, .index = 0 } });
+    const previous = s.patch.onPad(id, 1).?;
+    try t.click(.{ .canyon = .{ .mode = .attacks } });
+    try t.click(.{ .canyon = .{ .pieces = 4 } });
+    try t.click(.{ .canyon = .slice });
+    try expect(t.ui.canyon.pending != null);
+    try t.click(.{ .canyon = .cancel });
+    try equal(previous, s.patch.onPad(id, 1).?);
+    try t.click(.{ .canyon = .copy });
+    try t.click(.{ .pad = .{ .id = id, .index = 2 } });
+    try t.gone(.{ .canyon = .confirm });
+    try t.click(.{ .pad = .{ .id = id, .index = 0 } });
+    try t.click(.{ .canyon = .slice });
+    try t.click(.{ .canyon = .confirm });
+    for (0..4) |k| try equal(128, Session.sampler(s.patch.onPad(id, @intCast(k)).?).?.latest.?.sample.clean.len);
+    t.ui.command(s, .undo);
+    try equal(previous, s.patch.onPad(id, 1).?);
+    try equal(512, Session.sampler(s.patch.onPad(id, 0).?).?.latest.?.sample.clean.len);
+}
+
+test "DRUM CANYON opens a blank drum track without replacing a different instrument" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.addStrip(.synth);
+    const i = s.open.strip;
+    try t.click(.{ .tab = .canyon });
+    try t.click(.{ .canyon = .new_kit });
+    try expect(s.open.strip != i and Ui.notes.kitOf(s) != null);
+    try expect(s.slot() != null and !s.slot().?.clip.sequencer);
+    try t.click(cell(0, 0));
+    try equal(1, s.slot().?.clip.count);
+}
+
+test "DRUM CANYON keeps the locked editor when creating a clip and accepts dropped audio on its pad names" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.view_locked = true;
+    try t.click(.{ .clip_step = .next_clip });
+    try expect(s.slot() == null);
+    try t.click(.new_clip);
+    try expect(ui.tab == .canyon and ui.view_locked and s.slot() != null);
+    try t.click(cell(2, 0));
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const paths = try t.files(&tmp);
+    defer for (paths) |path| alloc.free(path);
+    const kit = Ui.notes.kitOf(s).?;
+    const p = try t.spot(.{ .pad = .{ .id = kit.id, .index = 2 } });
+    ui.drop(s, p[0], p[1], paths[0..1]);
+    try expect(s.patch.onPad(kit.id, 2).?.kind == .wolf16);
+    try expect(ui.tab == .canyon);
+    ui.draw(s);
+    try equal(4000, ui.canyon.preview.?.cuts.?[4]);
+}
+
+test "DRUM CANYON edits a timeline block independently of the grid clip" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const id = try Session.Timeline.blank(s, 0, 0, 3840);
+    try Session.Timeline.show(s, id);
+    Ui.Canyon.open(t.ui, s, null);
+    try t.click(cell(3, 8));
+    try equal(1, s.slot().?.clip.count);
+    Session.Timeline.close(s);
+    try equal(0, s.slot().?.clip.count);
+    try Session.Timeline.show(s, id);
+    try equal(39, s.slot().?.clip.played[0].pitch);
+}

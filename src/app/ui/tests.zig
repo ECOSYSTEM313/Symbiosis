@@ -271,6 +271,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "chorus", .chorus },                .{ "flanger", .flanger },            .{ "phaser", .phaser },              .{ "auto pan", .auto_pan },
         .{ "freq shifter", .shifter },         .{ "echo", .echo },                  .{ "reverb", .reverb },              .{ "beat repeat", .beat_repeat },
         .{ "resonators", .resonators },        .{ "body", .body },                  .{ "vocoder", .vocoder },            .{ "drum rack", .drums },
+        .{ "drum canyon", .drums },            .{ "menagerie", .drums },            .{ "drum kit", .drums },             .{ "drum machine", .drums },
         .{ "kick", .vampyre },                 .{ "sampler", .wolf16 },             .{ "arpeggiator", .arpeggiator },    .{ "chord", .chord },
         .{ "scale", .scale },                  .{ "pitch", .pitch },                .{ "velocity", .velocity },          .{ "random", .random },
         .{ "chance", .chance },                .{ "note length", .note_length },    .{ "note echo", .note_echo },        .{ "ratchet", .ratchet },

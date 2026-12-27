@@ -117,7 +117,7 @@ The beginnings and ends of the notes were taken from the true bass. The last row
 
 **We suggest a tracker of our own, of the YIN kind**, which looks for the period of a wave. For electronic bass a researcher preferred this family to a neural tracker ([Araz 2021](https://archives.ismir.net/ismir2021/latebreaking/000016.pdf)). It should decide once for each note, where the pitch line is flattest. Slides become overlapping notes, which the SH-101 plays as a glide. Loudness comes from the part. A preview with a switch for the octave comes first, and nothing is written before the musician agrees. This works on any single line, also without separation, and needs no weights.
 
-**Then the drums, for the drum rack Menagerie.** With kick and snare already separated, simple detection of hits did as well as a trained network; for hats, toms and cymbals it was clearly worse ([paper](https://arxiv.org/html/2608.01093)). Our drum part holds the whole kit, so the first attempt has to sort hits by low, middle and high range. Another system fell from 0.89 to 0.63 (1 is perfect) on a set with electronic drums ([paper](https://arxiv.org/html/2509.24853v1)), so our own drum machines are the right test. Chords need a network; the tiny Basic Pitch, under the Apache licence ([page](https://github.com/spotify/basic-pitch)), would be the first to try.
+**Then the drums, for the drum rack DRUM CANYON.** With kick and snare already separated, simple detection of hits did as well as a trained network; for hats, toms and cymbals it was clearly worse ([paper](https://arxiv.org/html/2608.01093)). Our drum part holds the whole kit, so the first attempt has to sort hits by low, middle and high range. Another system fell from 0.89 to 0.63 (1 is perfect) on a set with electronic drums ([paper](https://arxiv.org/html/2509.24853v1)), so our own drum machines are the right test. Chords need a network; the tiny Basic Pitch, under the Apache licence ([page](https://github.com/spotify/basic-pitch)), would be the first to try.
 
 ## 7. The design document has the right structure and the wrong order
 
@@ -172,7 +172,7 @@ European applications of the same family were still open ([example](https://pate
 | --- | --- | --- |
 | **1. Take a clip apart** | Four new clips through the old track's effects | The remainder before it is shared (alarm if louder than about −20 dB, an estimate); each part against a stored reference and against the true part; the sum in every warp mode, also after reopening; start and end at 44.1, 48 and 96 kHz; cancel, undo, save, opening without weights |
 | **2. A bass line becomes notes** | A MIDI clip for the SH-101 from the bass part or any single line | Known notes played by our own synthesizers with changing filters, before and after separation: right notes, wrong octaves, beginnings within 10 ms |
-| **3. A drum part becomes hits** | A MIDI clip for Menagerie | Known patterns from our own drum machines |
+| **3. A drum part becomes hits** | A MIDI clip for DRUM CANYON | Known patterns from our own drum machines |
 | **4. Switches for the parts inside one clip** | One clip instead of four tracks | No clicks; with all parts on, the original file itself plays |
 | **5. Later** | Pieces of the drum kit, guitar and piano, a version tuned to electronic music | Real finished tracks and a blind listening test |
 

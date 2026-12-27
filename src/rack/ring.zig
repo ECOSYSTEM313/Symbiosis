@@ -104,4 +104,43 @@ test "a full queue refuses, and order survives going around" {
         }
         try std.testing.expect(r.first() == null and r.pop() == null);
     }
+    try std.testing.expectEqual(3, r.rejected.load(.monotonic));
+}
+test "a queue preserves full capacity through counter rollover" {
+    inline for (.{ 1, 8 }) |capacity| {
+        var q = Ring(usize, capacity){};
+        const start = std.math.maxInt(usize) - capacity / 2;
+        q.written.store(start, .monotonic);
+        q.read.store(start, .monotonic);
+        for (0..capacity) |i| try std.testing.expect(q.push(i));
+        for (0..capacity * 3) |i| {
+            try std.testing.expect(!q.push(999));
+            try std.testing.expectEqual(i, q.first().?.*);
+            try std.testing.expectEqual(i, q.pop().?);
+            try std.testing.expectEqual(1, q.free());
+            try std.testing.expect(q.push(i + capacity));
+        }
+        for (0..capacity) |i| try std.testing.expectEqual(capacity * 3 + i, q.pop().?);
+        try std.testing.expect(q.empty() and q.first() == null and q.pop() == null);
+        try std.testing.expectEqual(capacity, q.free());
+    }
+}
+test "a concurrent reader sees complete entries in order" {
+    const Queue = Ring([2]usize, 64);
+    const count = 65_537;
+    const worker = struct {
+        fn write(q: *Queue) void {
+            for (0..count) |i| while (!q.push(.{ i, ~i })) std.atomic.spinLoopHint();
+        }
+    };
+    var q = Queue{};
+    const producer = try std.Thread.spawn(.{}, worker.write, .{&q});
+    var valid = true;
+    for (0..count) |i| {
+        while (q.first() == null) std.atomic.spinLoopHint();
+        const item = q.pop().?;
+        if (item[0] != i or item[1] != ~i) valid = false;
+    }
+    producer.join();
+    try std.testing.expect(valid and q.empty());
 }

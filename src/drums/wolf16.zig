@@ -153,7 +153,7 @@ pub const Squeezed = struct {
     pub fn size(samples: usize) usize {
         return (samples + 15) / 16 * block;
     }
-    fn write(x: []const f32, out: []u8) void {
+    fn write(x: anytype, out: []u8) void {
         var from: usize = 0;
         for (0..size(x.len) / block) |k| {
             const part = x[from..@min(x.len, from + 16)];
@@ -191,7 +191,8 @@ pub const Squeezed = struct {
             y.* = @intCast(last);
         }
     }
-    fn whole(v: f32) i32 {
+    fn whole(v: anytype) i32 {
+        if (@TypeOf(v) == i16) return v;
         return @intFromFloat(@round(std.math.clamp(v, -1, 1) * 32767));
     }
 };
@@ -225,6 +226,18 @@ pub const Own = struct {
         errdefer own.destroy();
         try own.keep(pcm);
         return own;
+    }
+    /// An independent sound cut at sample boundaries. Only the console's
+    /// four-bit blocks need repacking. Keep every original PCM bit.
+    pub fn region(own: *const Own, alloc: std.mem.Allocator, title: []const u8, first: usize, end: usize) !*Own {
+        if (end > own.sample.clean.len or end -| first < 8) return error.NotASound;
+        const bytes = try alloc.alloc(u8, Squeezed.size(end - first));
+        defer alloc.free(bytes);
+        Squeezed.write(own.sample.clean[first..end], bytes);
+        const part = try restore(alloc, title, @intFromFloat(own.sample.rate), end - first, bytes);
+        errdefer part.destroy();
+        if (own.pcm.len > 0) try part.keep(own.pcm[2 * first .. 2 * end]);
+        return part;
     }
     /// Takes the sixteen bits of the same sound, as a project has kept them.
     pub fn keep(own: *Own, pcm: []const u8) !void {

@@ -186,7 +186,7 @@ fn inside(s: *const Session, x: Fold, out: *[most_knobs]Which) []const Which {
         },
         .module => |id| if (s.patch.find(id)) |m| addKnobs(s, m, m.params.len, out, &n),
         .pad => |p| if (s.patch.find(p.id)) |m| {
-            for ([_]usize{ Drum.level, Drum.side, Drum.choke }) |first| if (m.kind == .drums) {
+            for ([_]usize{ Drum.level, Drum.side, Drum.choke, Drum.mute, Drum.solo }) |first| if (m.kind == .drums) {
                 out[n] = .{ .knob = .{ .id = p.id, .index = @intCast(first + p.index) } };
                 n += 1;
             };

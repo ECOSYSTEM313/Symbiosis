@@ -4,6 +4,7 @@ const midi = @import("midi");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Module = @import("../../rack/module.zig");
+const Drum = @import("../../rack/drum.zig");
 const Track = @import("../../rack/track.zig");
 const Pair = @import("../../rack/signal.zig").Pair;
 const Test = @import("tests.zig").Test;
@@ -211,10 +212,18 @@ test "the list has everything on the tracks that moves, and nothing else" {
     try expect(pads.len > 1 and pads[0].module == s.strips.items[drums].channel.id and pads[1].pad.id == rack.id);
     try t.click(.{ .unfold = pads[1] });
     const kick = x.rows(.ride, &some);
-    // Its level, its side and its choke, and then its synth.
-    try expect(kick.len > 8 and kick[0].knob.id == rack.id and kick[3].knob.id == s.patch.onPad(rack.id, @intCast(pads[1].pad.index)).?.id);
-    try t.click(.{ .ride = kick[4] });
-    try expect(std.meta.eql(Automation.seen(t.ui, s), kick[4]) and t.ui.focus == .lane);
+    // Five mixer controls per pad, followed by the pad's synth controls.
+    const banks = [_]usize{ Drum.level, Drum.side, Drum.choke, Drum.mute, Drum.solo };
+    try expect(kick.len > banks.len + 5);
+    for (banks, kick[0..banks.len]) |bank, item| {
+        try equal(rack.id, item.knob.id);
+        try equal(bank + pads[1].pad.index, item.knob.index);
+    }
+    const voice = s.patch.onPad(rack.id, @intCast(pads[1].pad.index)).?;
+    try equal(voice.id, kick[banks.len].knob.id);
+    const control = kick[banks.len + 1];
+    try t.click(.{ .ride = control });
+    try expect(std.meta.eql(Automation.seen(t.ui, s), control) and t.ui.focus == .lane);
     try t.click(.{ .rides_of = 1 });
     try equal(s.strips.items[2].channel.id, x.rows(.unfold, &room)[0].module);
     try t.click(.{ .rides_of = 1 });

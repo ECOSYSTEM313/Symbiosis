@@ -1,0 +1,556 @@
+//! One pad per row, one sixteenth per column. All hits live in the open clip.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Session = @import("../session.zig");
+const Kit = @import("../canyon.zig");
+const Drum = @import("../../rack/drum.zig");
+const Module = @import("../../rack/module.zig");
+const Track = @import("../../rack/track.zig");
+const Tracker = @import("tracker.zig");
+const style = @import("style.zig");
+const Screen = @import("../screen.zig");
+const Canyon = @This();
+const Clip = Track.Clip;
+const Field = Tracker.Field;
+const ticks = Track.ticks_per_step;
+const columns = 16;
+const lane = Track.drum_lane;
+const bit = @as(u4, 1) << lane;
+
+pub const Cell = struct { pad: u8, step: u16 };
+pub const Press = union(enum) {
+    open: u32,
+    cell: Cell,
+    field: Field,
+    page: i32,
+    follow,
+    commit_drums,
+    new_kit,
+    destination: i32,
+    mode: Kit.Mode,
+    pieces: u8,
+    copy,
+    swap,
+    slice,
+    confirm,
+    cancel,
+};
+pub const Grip = struct {
+    id: u32,
+    rack: u32,
+    first: Cell,
+    last: u16,
+    field: Field,
+    y: i32,
+    erase: bool = false,
+    original: i32 = 0,
+    note: usize = 0,
+    expected: ?Clip.Played = null,
+    visited: u16 = 0,
+};
+const Request = struct {
+    rack: u32,
+    source: u8,
+    destination: u8,
+    count: u8,
+    mode: Kit.Mode,
+    slicing: bool,
+    history: u64,
+    revision: usize,
+    modules: [Drum.pads]usize,
+};
+
+preferred: ?u32 = null,
+field: Field = .note,
+page: u16 = 0,
+follow: bool = true,
+first_row: i32 = 0,
+destination: u8 = 1,
+mode: Kit.Mode = .equal,
+pieces: u8 = 4,
+pending: ?Request = null,
+preview: ?Preview = null,
+
+// In a layered patch, the button on a rack must edit that exact rack.
+fn kitOf(ui: *const Ui, s: *const Session) ?*const Module {
+    if (ui.canyon.preferred) |id| if (s.stripOf(id) == s.open.strip) {
+        if (s.patch.find(id)) |m| if (m.kind == .drums) return m;
+    };
+    return Ui.notes.kitOf(s);
+}
+
+pub fn open(ui: *Ui, s: *Session, id: ?u32) void {
+    if (ui.navigationBlocked()) return;
+    if (id) |rack| {
+        const i = s.stripOf(rack) orelse return;
+        var room: [Session.longest]u32 = undefined;
+        if (std.mem.findScalar(u32, s.instrument(i, &room), rack) == null) {
+            ui.status = "Connect this rack to the track output before opening its step editor.";
+            return;
+        }
+        if (i != s.open.strip) ui.select(s, i);
+    }
+    Ui.Workspace.open(ui, s, .clip);
+    ui.tab = .canyon;
+    ui.focus = .clip;
+    ui.master = false;
+    ui.low = true;
+    ui.side = false;
+    ui.canyon.pending = null;
+    ui.canyon.preferred = id;
+    if (kitOf(ui, s) != null) s.pickLane(lane);
+}
+
+pub fn hint(ui: *const Ui) []const u8 {
+    if (ui.canyon.pending != null) return "Confirm replaces the indicated pads. Undo restores the previous kit.";
+    return if (ui.canyon.field == .note) "Drag across a row to add or erase hits. Click a pad name to play it or drop a sample there. Outlined hits belong to the sequencer." else "Drag a hit up or down to edit it. Double-click to reset. A + marks additional hits. OFFSET and REVERSE affect samplers.";
+}
+
+pub fn wheel(ui: *Ui, dy: i32) void {
+    ui.canyon.first_row = std.math.clamp(ui.canyon.first_row + dy, 0, Drum.pads - 1);
+}
+
+// Confirm only the same operation, including the exact sounds shown when it
+// was requested. A file drop can change a sound without a mouse-down.
+fn request(ui: *const Ui, s: *const Session, rack: *const Module, slicing: bool) Request {
+    const v = &ui.canyon;
+    var req = Request{ .rack = rack.id, .source = rack.chosen, .destination = v.destination, .count = v.pieces, .mode = v.mode, .slicing = slicing, .history = s.history.count, .revision = s.history.now, .modules = @splat(0) };
+    for (&req.modules, 0..) |*slot, i| if (s.patch.onPad(rack.id, @intCast(i))) |m| {
+        slot.* = @intFromPtr(m);
+    };
+    return req;
+}
+fn perform(ui: *Ui, s: *Session, rack: *const Module, slicing: bool, replace: bool) void {
+    const req = request(ui, s, rack, slicing);
+    if (replace) {
+        const last = ui.canyon.pending orelse return;
+        ui.canyon.pending = null;
+        if (!std.meta.eql(last, req)) {
+            ui.status = "This kit changed. Check the pads before trying again.";
+            return;
+        }
+    }
+    const result = if (slicing) Kit.slice(s, req.rack, req.source, req.count, req.mode, replace) else Kit.copy(s, req.rack, req.source, req.destination, replace);
+    result catch |e| {
+        if (e == error.OccupiedPads) ui.canyon.pending = req;
+        return ui.say(e);
+    };
+    ui.status = if (slicing) "Slices are on consecutive pads. Undo restores the original sound." else "Copied the pad and its mixer settings.";
+}
+
+pub fn press(ui: *Ui, s: *Session, p: Press, y: i32, twice: bool) void {
+    const v = &ui.canyon;
+    switch (p) {
+        .open => |id| return open(ui, s, id),
+        .new_kit => {
+            if (s.time.front or ui.navigationBlocked()) return;
+            const index = s.addTrack(.midi) catch |e| return ui.say(e);
+            _ = s.load(index, .{ .kind = .drums }, null) catch |e| {
+                s.removeStrip(index) catch {};
+                return ui.say(e);
+            };
+            ui.select(s, index);
+            s.pickLane(lane);
+            return ui.say(s.newClip(s.open));
+        },
+        else => {},
+    }
+    const rack = kitOf(ui, s) orelse return;
+    switch (p) {
+        .open, .new_kit => unreachable,
+        .field => |f| v.field = f,
+        .follow => v.follow = !v.follow,
+        .page => |by| if (s.slot()) |slot| {
+            v.follow = false;
+            v.page = @intCast(std.math.clamp(@as(i32, v.page) + by, 0, (slot.clip.steps - 1) / columns));
+        },
+        .commit_drums => if (s.slot()) |slot| commitDrums(ui, s, &slot.clip),
+        .cell => |cell| if (s.slot()) |slot| touch(ui, s, rack.id, &slot.clip, cell, y, twice),
+        .destination => |by| v.destination = @intCast(@mod(@as(i32, v.destination) + by, Drum.pads)),
+        .mode => |mode| v.mode = mode,
+        .pieces => |n| v.pieces = n,
+        .swap => ui.say(Kit.swap(s, rack.id, rack.chosen, v.destination)),
+        .copy, .slice => perform(ui, s, rack, p == .slice, false),
+        .confirm => if (v.pending) |r| {
+            if (!twice) perform(ui, s, rack, r.slicing, true);
+        },
+        .cancel => v.pending = null,
+    }
+}
+
+fn sequenced(c: *const Clip) bool {
+    return c.sequencer and c.silent & bit == 0 and c.pattern.count > lane;
+}
+fn inside(hit: Track.Lister.Drawn, from: i64, long: i64) bool {
+    return hit.lane == lane and hit.tick >= from and hit.tick < from + long;
+}
+// Freeze only this lane and preflight the entire pass. Never leave the
+// sequencer silent with a partial copy if the clip is near capacity.
+fn commitDrums(ui: *Ui, s: *Session, c: *Clip) void {
+    if (!sequenced(c)) return;
+    const pass = Ui.clip.passOf(s, c);
+    const from = pass * c.length();
+    const all = ui.work.sequence(c, pass);
+    var need: usize = 0;
+    for (all) |hit| if (inside(hit, from, c.length())) {
+        need += 1;
+    };
+    if (need == 0) {
+        ui.status = "No sequenced drum hits in this pass.";
+        return;
+    }
+    if (need > Clip.max_played - c.count or all.len == ui.work.notes.len) return ui.say(error.PassageFull);
+    for (all) |hit| if (inside(hit, from, c.length())) {
+        const added = c.add(.{ .start = @intCast(hit.tick - from), .length = @intCast(std.math.clamp(hit.end - hit.tick, 1, c.length())), .pitch = hit.pitch, .velocity = hit.velocity, .lane = lane });
+        std.debug.assert(added);
+    };
+    c.silent |= bit;
+    c.version +%= 1;
+    s.commit();
+    ui.status = "Converted this pass of the drum lane to notes. Other lanes continue as before.";
+}
+
+fn first(c: *const Clip, key: Cell) ?usize {
+    for (c.notes(), 0..) |n, i| {
+        if (n.start / ticks > key.step) break;
+        if (n.lane == lane and n.start / ticks == key.step and Drum.padOf(n.pitch) == key.pad) return i;
+    }
+    return null;
+}
+
+fn paint(ui: *Ui, s: *const Session, c: *Clip, key: Cell, erase: bool) bool {
+    if (key.step >= c.steps) return false;
+    if (first(c, key)) |i| {
+        if (!erase) return false;
+        std.mem.copyForwards(Clip.Played, c.played[i .. c.count - 1], c.played[i + 1 .. c.count]);
+        c.count -= 1;
+    } else {
+        if (erase) return false;
+        if (sequenced(c)) {
+            const pass = Ui.clip.passOf(s, c);
+            const from = pass * c.length() + @as(i64, key.step) * ticks;
+            for (ui.work.sequence(c, pass)) |hit| if (inside(hit, from, ticks) and Drum.padOf(hit.pitch) == key.pad) {
+                ui.status = "This hit belongs to the sequencer. Use DRUMS TO NOTES to edit it.";
+                return false;
+            };
+        }
+        if (!c.add(.{ .start = @as(u32, key.step) * ticks, .length = ticks, .lane = lane, .pitch = @intCast(Drum.first_key + key.pad), .velocity = 100 })) {
+            ui.status = "This clip is full.";
+            return false;
+        }
+    }
+    return true;
+}
+
+fn touch(ui: *Ui, s: *Session, id: u32, c: *Clip, key: Cell, y: i32, twice: bool) void {
+    if (key.step >= c.steps or key.pad >= Drum.pads) return;
+    const rack = s.patch.find(id) orelse return;
+    rack.chosen = key.pad;
+    const at = first(c, key);
+    const f = ui.canyon.field;
+    var grip = Grip{ .id = c.id, .rack = id, .first = key, .last = key.step, .field = f, .y = y };
+    if (f == .note) {
+        grip.erase = at != null;
+        grip.visited = @as(u16, 1) << @intCast(key.step % columns);
+        if (!paint(ui, s, c, key, grip.erase)) return;
+        s.commit();
+    } else {
+        const i = at orelse {
+            ui.status = "Use HITS to add a note first. DRUMS TO NOTES makes sequenced hits editable.";
+            return;
+        };
+        const n = &c.played[i];
+        grip.note = i;
+        grip.original = @intCast(Tracker.valueOf(ticks, n.*, f));
+        grip.expected = n.*;
+        if (f == .backwards or twice) {
+            const value = if (f == .backwards) @as(u32, @intFromBool(!n.backwards)) else Tracker.resting(f);
+            return adjust(s, c, &grip, value);
+        }
+    }
+    ui.drag = .{ .canyon = grip };
+}
+
+fn adjust(s: *Session, c: *Clip, g: *Grip, value: u32) void {
+    if (g.note >= c.count or !std.meta.eql(c.played[g.note], g.expected.?)) return;
+    var next = g.expected.?;
+    Tracker.set(ticks, &next, g.field, value);
+    if (std.meta.eql(next, g.expected.?)) return;
+    // A delayed hit can cross a second hit on the same pad. Continue
+    // dragging the original one, even after it changes position in the list.
+    if (next.start != g.expected.?.start) {
+        while (g.note > 0 and c.played[g.note - 1].start > next.start) : (g.note -= 1) c.played[g.note] = c.played[g.note - 1];
+        while (g.note + 1 < c.count and c.played[g.note + 1].start < next.start) : (g.note += 1) c.played[g.note] = c.played[g.note + 1];
+    }
+    c.played[g.note] = next;
+    g.expected = next;
+    s.commit();
+}
+
+pub fn move(ui: *Ui, s: *Session, g: *Grip, x: i32, y: i32) void {
+    const c = &(s.slot() orelse return).clip;
+    if (c.id != g.id or (kitOf(ui, s) orelse return).id != g.rack) return;
+    if (g.field != .note) {
+        const per: i32 = if (g.field == .repeats or g.field == .length) 6 else 1;
+        return adjust(s, c, g, @intCast(@max(0, g.original + @divTrunc(g.y - y, per))));
+    }
+    const a = (ui.over(x, y) orelse return).action;
+    if (a != .canyon or a.canyon != .cell) return;
+    const key = a.canyon.cell;
+    if (key.pad != g.first.pad or key.step / columns != g.first.step / columns) return;
+    var changed = false;
+    while (key.step != g.last) {
+        if (key.step > g.last) g.last += 1 else g.last -= 1;
+        const mask = @as(u16, 1) << @intCast(g.last % columns);
+        if (g.visited & mask != 0) continue;
+        g.visited |= mask;
+        changed = paint(ui, s, c, .{ .step = g.last, .pad = key.pad }, g.erase) or changed;
+    }
+    if (changed) s.commit();
+}
+
+const PreviewKey = struct { sound: usize, start: i32, end: i32, pieces: u8, mode: Kit.Mode, history: u64 };
+const Preview = struct { key: PreviewKey, cuts: ?[17]usize };
+
+const Tile = struct { note: ?usize = null, extra: bool = false, ghost: u7 = 0 };
+const Page = [Drum.pads][columns]Tile;
+fn tiles(ui: *Ui, s: *const Session, c: *const Clip, base: u16) Page {
+    var page: Page = @splat(@splat(.{}));
+    for (c.notes(), 0..) |n, i| {
+        const step = n.start / ticks;
+        if (step >= base + columns or step >= c.steps) break;
+        if (step < base or n.lane != lane) continue;
+        const tile = &page[Drum.padOf(n.pitch)][step - base];
+        if (tile.note == null) tile.note = i else tile.extra = true;
+    }
+    if (sequenced(c)) {
+        const pass = Ui.clip.passOf(s, c);
+        const from = pass * c.length();
+        for (ui.work.sequence(c, pass)) |hit| {
+            if (!inside(hit, from, c.length())) continue;
+            const step: usize = @intCast(@divTrunc(hit.tick - from, ticks));
+            if (step < base or step >= base + columns) continue;
+            const tile = &page[Drum.padOf(hit.pitch)][step - base];
+            if (tile.ghost != 0) tile.extra = true;
+            tile.ghost = hit.velocity;
+        }
+    }
+    return page;
+}
+fn button(ui: *Ui, x: i32, y: i32, w: i32, title: []const u8, lit: bool, action: Press) void {
+    ui.small(x, y, w, 22, title, if (lit) style.drums else style.dim, lit, .{ .canyon = action });
+}
+fn tools(ui: *Ui, c: ?*const Clip, d: style.Area) void {
+    const v = &ui.canyon;
+    const g = &ui.screen;
+    const y = d.y + 34;
+    g.rect(d.x + 16, y + 2, 4, 18, style.drums);
+    g.text(.body, d.x + 28, y + 4, style.bright, "DRUM CANYON");
+    if (c) |clip| {
+        const labels = [_]struct { Field, []const u8 }{ .{ .note, "HITS" }, .{ .vel, "VELOCITY" }, .{ .chance, "CHANCE" }, .{ .repeats, "REPEATS" }, .{ .delay, "LATE" }, .{ .length, "LENGTH" }, .{ .offset, "OFFSET" }, .{ .backwards, "REVERSE" } };
+        var x = d.x + 147;
+        for (labels) |item| {
+            const w: i32 = @intCast(item[1].len * 6 + 21);
+            button(ui, x, y, w, item[1], v.field == item[0], .{ .field = item[0] });
+            x += w + 5;
+        }
+        var buf: [24]u8 = undefined;
+        const right = d.x + d.w - 16;
+        button(ui, right - 192, y, 60, "FOLLOW", v.follow, .follow);
+        button(ui, right - 122, y, 24, "<", false, .{ .page = -1 });
+        g.center(.small, right - 61, y + 11, style.bright, style.print(&buf, "{d} / {d}", .{ v.page + 1, (clip.steps + columns - 1) / columns }), 0);
+        button(ui, right - 24, y, 24, ">", false, .{ .page = 1 });
+    } else {
+        g.text(.body, d.x + 150, y + 4, style.dim, "Choose a MIDI clip to write hits.");
+    }
+}
+
+fn waveform(ui: *Ui, m: *const Module, history: u64, x: i32, y: i32, w: i32) void {
+    if (w < 2) return;
+    const sound = (Session.sampler(m) orelse return).latest orelse return;
+    if (m.get(0) != @backingInt(@import("drums").Wolf16.Source.own)) return;
+    const v = &ui.canyon;
+    const key = PreviewKey{ .sound = @intFromPtr(sound), .start = m.get(2), .end = m.get(3), .pieces = v.pieces, .mode = v.mode, .history = history };
+    if (v.preview == null or !std.meta.eql(v.preview.?.key, key)) v.preview = .{ .key = key, .cuts = Kit.boundaries(m, v.pieces, v.mode) catch null };
+    const cuts = v.preview.?.cuts orelse return;
+    const g = &ui.screen;
+    const n = sound.sample.clean.len;
+    const outline = &sound.sample.outline;
+    g.rect(x, y, w, 28, style.deep);
+    for (0..@intCast(w)) |i| {
+        const k = i * outline.len / @as(usize, @intCast(w));
+        const h = @max(1, @divTrunc(@as(i32, outline[k]) * 26, 255));
+        const at = i * n / @as(usize, @intCast(w));
+        g.rect(x + @as(i32, @intCast(i)), y + @divTrunc(28 - h, 2), 1, h, if (at >= cuts[0] and at < cuts[v.pieces]) style.drums else style.edge);
+    }
+    for (cuts[0 .. v.pieces + 1]) |at| {
+        g.rect(x + @as(i32, @intCast(at * @as(usize, @intCast(w - 1)) / n)), y, 1, 28, style.cv);
+    }
+    ui.hit(x, y, w, 28, .{ .hear = m.id });
+}
+
+fn sampleTools(ui: *Ui, s: *const Session, m: *const Module, d: style.Area) void {
+    const v = &ui.canyon;
+    const g = &ui.screen;
+    const x = d.x + 16;
+    const y = d.y + d.h - 32;
+    g.rect(d.x, y - 9, d.w, 41, style.panel);
+    var buf: [64]u8 = undefined;
+    const src = s.patch.onPad(m.id, m.chosen);
+    const label = if (src) |pad| Ui.panel.padName(pad) else "Empty";
+    g.text(.body, x, y + 4, style.drums, style.print(&buf, "{d:0>2}", .{m.chosen + 1}));
+    g.text(.body, x + 26, y + 4, style.bright, style.fit(label, 16));
+    ui.hit(x, y, 136, 22, .{ .pad = .{ .id = m.id, .index = m.chosen } });
+    if (v.pending) |r| {
+        if (std.meta.eql(request(ui, s, m, r.slicing), r)) {
+            const msg = if (r.slicing) style.print(&buf, "Replace pads {d} through {d} with {d} slices?", .{ r.source + 1, r.source + r.count, r.count }) else style.print(&buf, "Replace the sound and mixer on pad {d}?", .{r.destination + 1});
+            g.text(.body, x + 157, y + 4, style.cv, msg);
+            button(ui, x + 516, y, 76, "CANCEL", false, .cancel);
+            button(ui, x + 602, y, 120, "REPLACE", true, .confirm);
+            return;
+        }
+        v.pending = null;
+    }
+    g.text(.small, x + 147, y + 6, style.dim, "TO");
+    button(ui, x + 169, y, 22, "<", false, .{ .destination = -1 });
+    g.center(.small, x + 209, y + 11, style.bright, style.print(&buf, "{d:0>2}", .{v.destination + 1}), 0);
+    button(ui, x + 226, y, 22, ">", false, .{ .destination = 1 });
+    button(ui, x + 256, y, 48, "COPY", false, .copy);
+    button(ui, x + 310, y, 48, "SWAP", false, .swap);
+    g.rect(x + 372, y, 1, 22, style.edge);
+    button(ui, x + 388, y, 54, "EQUAL", v.mode == .equal, .{ .mode = .equal });
+    button(ui, x + 448, y, 66, "ATTACKS", v.mode == .attacks, .{ .mode = .attacks });
+    for ([_]u8{ 2, 4, 8, 16 }, 0..) |n, i| {
+        button(ui, x + 526 + @as(i32, @intCast(i)) * 34, y, 29, style.print(&buf, "{d}", .{n}), n == v.pieces, .{ .pieces = n });
+    }
+    ui.small(x + 668, y, 66, 22, "SLICE", style.drums, false, .{ .canyon = .slice });
+    if (src) |pad| if (Session.sampler(pad)) |wolf| {
+        if (wolf.latest != null and pad.get(0) == @backingInt(@import("drums").Wolf16.Source.own)) return waveform(ui, pad, s.history.count, x + 750, y - 3, d.w - 782);
+    };
+    g.text(.small, x + 750, y + 6, style.dim, style.fit("Drop a recording on a pad to slice", style.small(d.w - 782)));
+}
+
+fn drawTile(ui: *Ui, c: *const Clip, t: Tile, key: Cell, box: style.Area, playing: bool, selected: bool, muted: bool) void {
+    const x = box.x;
+    const y = box.y;
+    const w = box.w;
+    const h = box.h;
+    const g = &ui.screen;
+    const f = ui.canyon.field;
+    const base: u32 = if (playing) 0x354b51 else if (selected) 0x392432 else if (key.step % 8 < 4) style.raised else style.panel;
+    const ghost = t.ghost != 0;
+    const accent: u32 = if (muted) style.dim else if (f == .note or f == .vel) style.drums else style.cv;
+    g.rect(x, y, w, h, base);
+    if (t.note != null or ghost) {
+        const n = if (t.note) |i| c.played[i] else Clip.Played{ .velocity = t.ghost, .start = 0, .length = ticks, .pitch = 0, .lane = lane };
+        const val = Tracker.valueOf(ticks, n, if (f == .note) .vel else f);
+        const extent = if (f == .length) 16 else Tracker.maximum(if (f == .note) .vel else f, ticks);
+        const pixels = @as(i32, @intCast(@min(val, extent) * @as(u32, @intCast(w - 6)) / extent));
+        const solid = t.note != null;
+        const ink: u32 = if (solid) style.back else style.bright;
+        g.rect(x, y, w, h, Screen.mix(base, accent, if (solid) 65 + @as(u32, n.velocity) else 50, 200));
+        if (ghost) g.frame(x, y, w, h, if (solid) style.cv else accent);
+        g.rect(x + 3, y + h - 4, @max(1, pixels), 2, if (solid) style.back else accent);
+        var buf: [16]u8 = undefined;
+        const word: []const u8 = switch (f) {
+            .backwards => if (n.backwards) "REV" else "FWD",
+            .note => if (n.repeats > 1) style.print(&buf, "x{d}", .{n.repeats}) else if (n.backwards) "REV" else if (n.chance < 100) style.print(&buf, "{d}%", .{n.chance}) else "",
+            else => style.print(&buf, "{d}", .{val}),
+        };
+        g.center(.small, x + @divTrunc(w, 2), y + @divTrunc(h, 2) - 1, ink, word, 0);
+        if (t.extra or (solid and ghost)) g.text(.small, x + w - 9, y + 1, ink, "+");
+    }
+    if (playing) g.frame(x, y, w, h, style.teal);
+    ui.hit(x, y, w, h, .{ .canyon = .{ .cell = key } });
+}
+
+pub fn draw(ui: *Ui, s: *const Session) void {
+    const g = &ui.screen;
+    const d = ui.areas().detail;
+    const v = &ui.canyon;
+    ui.within(.{ .x = d.x, .y = d.y + 25, .w = d.w, .h = d.h - 25 });
+    defer ui.whole();
+    g.rect(d.x, d.y + 25, d.w, d.h - 25, style.back);
+    const rack = kitOf(ui, s) orelse {
+        const x = d.x + @divTrunc(d.w, 2);
+        const y = d.y + @divTrunc(d.h, 2);
+        g.center(.body, x, y - 24, style.drums, "DRUM CANYON", 1);
+        g.center(.body, x, y, style.bright, "Choose a track with a drum rack.", 0);
+        if (!s.time.front) ui.button(x - 84, y + 18, 168, "NEW DRUM TRACK", style.drums, false, .{ .canyon = .new_kit });
+        return;
+    };
+    const clip = if (s.slot()) |slot| &slot.clip else null;
+    var play: ?u16 = null;
+    if (clip) |c| {
+        if (s.where()) |tick| {
+            play = @intCast((@as(u64, @intFromFloat(@max(0, tick))) / ticks) % c.steps);
+            if (v.follow and ui.drag != .canyon) v.page = play.? / columns;
+        }
+        v.page = @min(v.page, (c.steps - 1) / columns);
+    }
+    tools(ui, clip, d);
+    sampleTools(ui, s, rack, d);
+    const x = d.x + 16;
+    const left = x + 225;
+    const width = d.w - 257;
+    const y = d.y + 64;
+    const base = v.page * columns;
+    const page = if (clip) |c| tiles(ui, s, c, base) else undefined;
+    if (clip) |c| {
+        if (sequenced(c)) {
+            ui.small(x, y, 136, 22, "DRUMS TO NOTES", style.cv, false, .{ .canyon = .commit_drums });
+        } else {
+            g.text(.small, x + 4, y + 6, style.dim, "PAD    /    SOUND");
+        }
+        var buf: [12]u8 = undefined;
+        for (0..columns) |i| {
+            const step = base + @as(u16, @intCast(i));
+            if (step >= c.steps) break;
+            const mid = left + @divTrunc((2 * @as(i32, @intCast(i)) + 1) * width, columns * 2);
+            g.center(.small, mid, y + 11, if (play == step) style.teal else if (i % 4 == 0) style.bright else style.dim, style.print(&buf, "{d}", .{step + 1}), 0);
+        }
+    } else if (!s.time.front) ui.small(x, y, 118, 22, "NEW CLIP", style.drums, false, .new_clip);
+    g.center(.small, x + 180, y + 11, style.dim, "M", 0);
+    g.center(.small, x + 208, y + 11, style.dim, "S", 0);
+
+    const height = d.h - 136;
+    const rows = std.math.clamp(@divTrunc(height, 22), 1, Drum.pads);
+    v.first_row = std.math.clamp(v.first_row, 0, Drum.pads - rows);
+    var any_solo = false;
+    for (0..Drum.pads) |i| if (rack.nearest(Drum.solo + i) != 0 and s.patch.onPad(rack.id, @intCast(i)) != null) {
+        any_solo = true;
+        break;
+    };
+    for (0..@intCast(rows)) |row| {
+        const i: i32 = @intCast(row);
+        const pad: u8 = @intCast(v.first_row + i);
+        const top = y + 26 + @divTrunc(i * height, rows);
+        const h = @divTrunc((i + 1) * height, rows) - @divTrunc(i * height, rows) - 3;
+        const selected = rack.chosen == pad;
+        const muted = rack.nearest(Drum.mute + pad) != 0 or (any_solo and rack.nearest(Drum.solo + pad) == 0);
+        const sound = s.patch.onPad(rack.id, pad);
+        var buf: [64]u8 = undefined;
+        const mid = top + @divTrunc(h, 2);
+        const ink: u32 = if (muted or sound == null) style.dim else if (selected) style.drums else style.bright;
+        g.rect(x, top, 162, h, if (selected) 0x392432 else style.deep);
+        g.rect(x, top, 3, h, if (selected) style.drums else style.edge);
+        g.center(.small, x + 19, mid, ink, style.print(&buf, "{d:0>2}", .{pad + 1}), 0);
+        g.text(.body, x + 36, mid - 7, ink, if (sound) |m| style.brief(&buf, Ui.panel.padName(m), 18) else "Empty");
+        if (sound) |m| {
+            const level = std.math.clamp(@as(f32, @bitCast(m.level.load(.monotonic))), 0, 1);
+            g.rect(x + 3, top + h - 2, @intFromFloat(level * 159), 2, style.teal);
+        }
+        ui.hit(x, top, 162, h, .{ .pad = .{ .id = rack.id, .index = pad } });
+        Ui.panel.padSwitch(ui, rack, Drum.mute + pad, x + 168, top, 24, h, "M");
+        Ui.panel.padSwitch(ui, rack, Drum.solo + pad, x + 196, top, 24, h, "S");
+        if (clip) |c| for (0..columns) |j| {
+            const step = base + @as(u16, @intCast(j));
+            if (step >= c.steps) break;
+            const col: i32 = @intCast(j);
+            const start = left + @divTrunc(col * width, columns);
+            const end = left + @divTrunc((col + 1) * width, columns);
+            const box = style.Area{ .x = start + @as(i32, if (j % 4 == 0) 5 else 1), .w = end - start - @as(i32, if (j % 4 == 0) 7 else 3), .y = top, .h = h };
+            drawTile(ui, c, page[pad][j], .{ .pad = pad, .step = step }, box, play == step, selected, muted);
+        };
+    }
+}

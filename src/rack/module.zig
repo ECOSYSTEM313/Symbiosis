@@ -439,7 +439,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
     .blend = Zones.Blend.about,
     .starling = Starling.about,
     .plugin = .{ .name = "Plugin", .in = &Plugin.ins, .out = &Plugin.outs, .params = &Plugin.params },
-    .drums = .{ .name = "Menagerie", .what = "16 drum pads", .words = "drum rack kit machine", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
+    .drums = .{ .name = "DRUM CANYON", .what = "16 drum pads", .words = "drum rack kit machine sampler menagerie", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
 });
 const drum_table = blk: {
     @setEvalBranchQuota(10000);

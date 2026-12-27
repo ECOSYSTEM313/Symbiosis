@@ -1,3 +1,27 @@
+# Audio engine optimization
+
+## Measured changes in Symbiosis
+
+The [channel strip](../src/rack/strip.zig) checks gain, pan, width, mute, input gain, polarity and the send levels once per span. When the controls have settled and there is no active cue bus, it can reuse the gains across frames. A moving control, cue output or single frame takes the original per-sample path. The regression test compares all five stereo output buffers byte for byte against single-frame processing, including pre/post changes and cue transitions.
+
+Run [`tools/bench_rack.sh b2cf769`](../tools/bench_rack.sh) from the repository root. The script builds a temporary copy and compares the working tree with the specified revision using the same [benchmark](../tools/bench_rack.zig). These are median times on one Apple M3 Pro with Zig 0.17.1 in ReleaseSafe. Each strip case alternates the measurement order over 11 trials of 100,000 calls at 48 kHz.
+
+| One channel | Baseline | Updated | Interpretation |
+| --- | ---: | ---: | --- |
+| Default, 64 frames | 454.81 ns | 199.92 ns | 56% less time |
+| Two sends, pan, width and polarity, 64 frames | 454.77 ns | 207.43 ns | 54% less time |
+| Moving fader, 64 frames | 465.21 ns | 466.10 ns | Essentially unchanged |
+| One frame | 36.74 ns | 37.28 ns | Essentially unchanged |
+
+These timings measure the strip in isolation. An actual callback also has to run the devices, render the graph, meter and transfer audio. To evaluate deadline misses, use the [project performance checks](DAW_FEATURE_COMPLETENESS.md) with the same hardware, song and buffer settings.
+
+- [DRUM CANYON](DRUM_CANYON.md#performance-checks) now checks pad activity first, then renders only active or triggered pads and updates meters that are still moving. Fixed event lists preserve simultaneous input order and remove the shared 128-event cutoff. Tests cover out-of-order rolls, split blocks, chokes and short callbacks.
+- The [queue](../src/rack/ring.zig) now has tests for counter rollover and concurrent producer/consumer ordering. Experiments with aligned cursors and cached peer positions changed timings with thread scheduling and increased storage. The original queue implementation remains in use. The benchmark includes both direct reads and peek-then-read so future changes can be measured against it.
+
+The following design notes describe additional candidates for profiling. Scheduler, graph, oversampling and floating-point proposals still need independent validation against the shipped engine.
+
+## Design notes
+
 Building a fast DAW in Zig comes down to exploiting **explicit SIMD**, **comptime specialization**, **cache-friendly memory layouts**, and **OS-level real-time scheduling**. In particular, a major Zig-specific caveat changes the usual "let LLVM auto-vectorize" advice: Zig 0.16.x (and 0.17.x) disabled LLVM loop auto-vectorization to work around an upstream LLVM regression, meaning plain scalar loops can run roughly 2× slower unless you write explicit `@Vector` kernels.
 
 ## 1. Explicit SIMD and Floating-Point Fast Paths

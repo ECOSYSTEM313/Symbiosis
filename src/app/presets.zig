@@ -74,6 +74,11 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
     var buf: [Label.room + 16]u8 = undefined;
     if (io) |i| if (x.folder.len > 0) {
         try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, if (x.chain) "Chains" else folderOf(m, &buf) }), "", if (x.chain) chain_ending else ending, 0);
+        // The original drum device used its display name as a directory.
+        // Keep both names visible, even if a kit was re-saved under the same title.
+        if (!x.chain and m.kind == .drums) {
+            try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, "Menagerie" }), "Legacy / ", ending, 0);
+        }
         order(list.items);
     };
     if (!x.chain and m.state == .plugin) {
@@ -203,4 +208,45 @@ pub fn load(x: *Presets, alloc: Alloc, io: ?std.Io, s: *Session, id: u32, k: usi
 test "the folder of a plug-in is found under any maker, however its name is written" {
     try std.testing.expect(alike("PPG Wave 2_V", "PPG Wave 2.V") and alike("ValhallaSupermassive", "Valhalla Supermassive"));
     try std.testing.expect(!alike("Attack", "Attack 2") and !alike("", "") and !alike("--", "."));
+}
+
+test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the same name" {
+    const io = std.testing.io;
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    var browser = Presets{ .folder = buf[0..try tmp.dir.realPath(io, &buf)] };
+    defer browser.deinit();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = for (s.patch.modules.items) |module| {
+        if (module.kind == .drums) break module;
+    } else unreachable;
+    m.set(0, 88);
+    const written = try Project.writePreset(alloc, s, m.id);
+    defer alloc.free(written);
+    const Legacy = struct { symbiosis_preset: u32, device: Project.File.Entry };
+    const parsed = try std.json.parseFromSlice(Legacy, alloc, written, .{});
+    defer parsed.deinit();
+    var kit = parsed.value;
+    kit.device.settings = kit.device.settings[0..48];
+    const text = try std.json.Stringify.valueAlloc(alloc, kit, .{});
+    defer alloc.free(text);
+    const old = "Menagerie/Live" ++ ending;
+    try tmp.dir.createDirPath(io, "Menagerie");
+    try tmp.dir.writeFile(io, .{ .sub_path = old, .data = text });
+    m.set(0, 70);
+    m.set(48, 1);
+    try std.testing.expectEqual(Kept.new, try browser.save(alloc, io, s, m, "Live", false));
+    try std.testing.expectEqual(2, browser.all.len);
+    try tmp.dir.access(io, "DRUM CANYON/Live" ++ ending, .{});
+    const k: usize = if (std.mem.eql(u8, browser.all[0].name, "Legacy / Live")) 0 else 1;
+    try std.testing.expectEqualStrings("Legacy / Live", browser.all[k].name);
+    const legacy = s.patch.find(try browser.load(alloc, io, s, m.id, k)).?;
+    try std.testing.expectEqual(88, legacy.get(0));
+    for (48..80) |i| try std.testing.expectEqual(0, legacy.get(i));
+    const intact = try tmp.dir.readFileAlloc(io, old, alloc, .limited(text.len + 1));
+    defer alloc.free(intact);
+    try std.testing.expectEqualStrings(text, intact);
 }

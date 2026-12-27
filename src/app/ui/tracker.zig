@@ -157,19 +157,18 @@ pub fn noteHere(ui: *const Ui, s: *const Session) ?Note {
     return openClip(s).?.played[chosen(ui, s) orelse return null];
 }
 
-fn top_of(n: Field, ui: *const Ui) u32 {
+pub fn maximum(n: Field, by: u32) u32 {
     return switch (n) {
         .note => 127,
         .vel => 127,
         .delay, .offset => 99,
-        .length => @intCast(Track.Clip.max_steps * Track.ticks_per_step / rowTicks(ui)),
+        .length => @intCast(Track.Clip.max_steps * Track.ticks_per_step / by),
         .chance => 100,
         .repeats => 16,
         .backwards => 1,
     };
 }
-fn valueOf(ui: *const Ui, n: Note, field: Field) u32 {
-    const by = rowTicks(ui);
+pub fn valueOf(by: u32, n: Note, field: Field) u32 {
     return switch (field) {
         .note => n.pitch,
         .vel => n.velocity,
@@ -181,9 +180,8 @@ fn valueOf(ui: *const Ui, n: Note, field: Field) u32 {
         .backwards => @intFromBool(n.backwards),
     };
 }
-fn set(ui: *const Ui, n: *Note, field: Field, value: u32) void {
-    const by = rowTicks(ui);
-    const v = @min(value, top_of(field, ui));
+pub fn set(by: u32, n: *Note, field: Field, value: u32) void {
+    const v = @min(value, maximum(field, by));
     switch (field) {
         .note => n.pitch = @intCast(v),
         .vel => n.velocity = @intCast(@max(1, v)),
@@ -195,7 +193,7 @@ fn set(ui: *const Ui, n: *Note, field: Field, value: u32) void {
         .backwards => n.backwards = v != 0,
     }
 }
-fn resting(field: Field) u32 {
+pub fn resting(field: Field) u32 {
     return switch (field) {
         .note => 60,
         .vel => 100,
@@ -217,7 +215,7 @@ fn write(s: *Session, c: *Track.Clip) void {
 fn change(ui: *Ui, s: *Session, index: usize, field: Field, value: u32) void {
     const c = openClip(s) orelse return;
     var n = c.played[index];
-    set(ui, &n, field, value);
+    set(rowTicks(ui), &n, field, value);
     if (!drums(s)) n.voice = @intCast(ui.tracker.column);
     if (std.meta.eql(n, c.played[index])) return;
     c.played[index] = n;
@@ -365,9 +363,9 @@ fn digit(ui: *Ui, s: *Session, d: u32) void {
     const field = t.field;
     var v = d;
     if (t.typed) |x| {
-        if (x * 10 + d <= top_of(field, ui)) v = x * 10 + d;
+        if (x * 10 + d <= maximum(field, rowTicks(ui))) v = x * 10 + d;
     }
-    v = @min(v, top_of(field, ui));
+    v = @min(v, maximum(field, rowTicks(ui)));
     t.typed = v;
     if (chosen(ui, s)) |i| return change(ui, s, i, field, v);
     // On a pad, a velocity is enough for a hit.
@@ -386,9 +384,9 @@ fn nudge(ui: *Ui, s: *Session, by: i64) void {
 pub fn turn(ui: *Ui, s: *Session, field: Field, by: i64) void {
     const c = openClip(s) orelse return;
     const i = chosen(ui, s) orelse return;
-    const v: i64 = valueOf(ui, c.played[i], field);
+    const v: i64 = valueOf(rowTicks(ui), c.played[i], field);
     ui.tracker.typed = null;
-    change(ui, s, i, field, @intCast(std.math.clamp(v + by, 0, top_of(field, ui))));
+    change(ui, s, i, field, @intCast(std.math.clamp(v + by, 0, maximum(field, rowTicks(ui)))));
 }
 /// A key of the computer's piano was pressed.
 fn note(ui: *Ui, s: *Session, k: usize) void {
@@ -535,7 +533,7 @@ pub fn pitchName(buf: []u8, pitch: u7) []const u8 {
 }
 fn cellText(ui: *const Ui, buf: []u8, n: Note, field: Field) []const u8 {
     if (field == .note) return pitchName(buf, n.pitch);
-    const v = valueOf(ui, n, field);
+    const v = valueOf(rowTicks(ui), n, field);
     // What rests is a dot, so what was set stands out.
     return switch (field) {
         .note => unreachable,

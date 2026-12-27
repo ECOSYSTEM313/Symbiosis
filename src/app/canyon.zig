@@ -1,0 +1,210 @@
+//! Main-thread pad edits for DRUM CANYON. Each gesture publishes once.
+//! The caller marks history in the same way as for a single pad edit.
+const std = @import("std");
+const Wolf = @import("drums").Wolf16;
+const Patch = @import("../rack/patch.zig");
+const Module = @import("../rack/module.zig");
+const Drum = @import("../rack/drum.zig");
+const Session = @import("session.zig");
+
+pub const Mode = enum { equal, attacks };
+
+fn kit(s: *Session, rack: u32) !*Module {
+    const m = s.patch.find(rack) orelse return error.Gone;
+    if (m.kind != .drums) return error.Gone;
+    return m;
+}
+
+/// Prepare a new list of modules. Existing sounds remain with the playing
+/// plan and history, including the complete original sample. Any failure,
+/// even a failed plan compilation, leaves the edited patch intact.
+fn draft(p: *const Patch) !Patch {
+    var next = Patch{ .alloc = p.alloc, .rate = p.rate, .offline = p.offline, .last_id = p.last_id };
+    errdefer next.deinit();
+    try next.modules.appendSlice(p.alloc, p.modules.items);
+    for (next.modules.items) |m| m.refs += 1;
+    try next.cables.appendSlice(p.alloc, p.cables.items);
+    try next.reins.appendSlice(p.alloc, p.reins.items);
+    return next;
+}
+
+fn place(p: *Patch, src: *const Module, dst: u8) !*Module {
+    const m = blk: {
+        if (p.onPad(src.parent, dst)) |old| {
+            // Preserve automation, MIDI and macros when the knobs match.
+            if (old.kind == src.kind) {
+                const m = try Module.create(p.alloc, src.kind, old.id, p.rate);
+                m.offline = p.offline;
+                p.modules.items[p.indexOf(old.id).?] = m;
+                old.release();
+                break :blk m;
+            }
+            p.remove(old.id);
+        }
+        break :blk try p.add(src.kind);
+    };
+    m.parent = src.parent;
+    m.pad = dst;
+    for (0..src.params.len) |i| m.set(i, src.get(i));
+    m.off.store(src.off.load(.monotonic), .monotonic);
+    return m;
+}
+
+fn mix(rack: *Module, a: usize, b: usize, exchange: bool) void {
+    // Each bank is one setting across the sixteen pads.
+    for (0..rack.params.len / Drum.pads) |k| {
+        const i = k * Drum.pads;
+        const old = rack.get(i + b);
+        rack.set(i + b, rack.get(i + a));
+        if (exchange) rack.set(i + a, old);
+    }
+}
+
+fn publish(s: *Session, next: Patch) !void {
+    try s.engine.publish(&next);
+    s.patch.deinit();
+    s.patch = next;
+}
+
+fn pair(s: *Session, id: u32, src: u8, dst: u8) !struct { *Module, *Module } {
+    const rack = try kit(s, id);
+    if (src >= Drum.pads or dst >= Drum.pads) return error.NotEnoughPads;
+    if (src == dst) return error.SamePad;
+    return .{ rack, s.patch.onPad(id, src) orelse return error.EmptyPad };
+}
+
+/// A separate copy, including a Wolf sound even when SOUND is currently
+/// set to one of the built-ins.
+pub fn copy(s: *Session, id: u32, src: u8, dst: u8, replace: bool) !void {
+    const rack, const from = try pair(s, id, src, dst);
+    if (!replace and s.patch.onPad(id, dst) != null) return error.OccupiedPads;
+    var next = try draft(&s.patch);
+    errdefer next.deinit();
+    const to = try place(&next, from, dst);
+    if (Session.sampler(from)) |w| if (w.latest) |own| {
+        const x = try Wolf.Own.restore(next.alloc, own.name(), @intFromFloat(own.sample.rate), own.sample.data.len, own.bytes);
+        errdefer x.destroy();
+        if (own.pcm.len > 0) try x.keep(own.pcm);
+        Session.sampler(to).?.load(x);
+    };
+    try publish(s, next);
+    mix(rack, src, dst, false);
+}
+
+/// With an empty destination this is a move. Module identities and links
+/// travel with the sound. A playing plan has its own pad map.
+pub fn swap(s: *Session, id: u32, src: u8, dst: u8) !void {
+    const rack, const from = try pair(s, id, src, dst);
+    const to = s.patch.onPad(id, dst);
+    from.pad = dst;
+    if (to) |m| m.pad = src;
+    errdefer {
+        from.pad = src;
+        if (to) |m| m.pad = dst;
+    }
+    try s.engine.publish(&s.patch);
+    mix(rack, src, dst, true);
+}
+
+fn knob(comptime name: []const u8) usize {
+    return comptime for (Wolf.controls, 0..) |c, i| {
+        if (std.mem.eql(u8, c.field, name)) break i;
+    } else @compileError("Unknown Wolf parameter");
+}
+
+fn power(x: i16) u64 {
+    const v: u64 = @abs(x);
+    return v * v;
+}
+
+/// Compare the next millisecond to the eight before it. The windows slide
+/// once through a disjoint neighborhood of each grid line. A quiet or steady
+/// signal stays on the grid. Allow for Wolf's six millisecond edge fade.
+fn attack(x: []const i16, grid: usize, radius: usize, rate: usize) usize {
+    const w = @min(radius / 8, rate / 1000);
+    if (w == 0) return grid;
+    const lo = grid - radius;
+    const hi = grid + radius;
+    var past: u64 = 0;
+    var ahead: u64 = 0;
+    for (x[lo - 8 * w .. lo]) |v| past += power(v);
+    for (x[lo .. lo + w]) |v| ahead += power(v);
+    var best: u64 = 128 * 128 * w;
+    var cut = grid;
+    for (lo..hi) |i| {
+        const rise = ahead -| past * 3 / 8;
+        if (rise > best) {
+            best = rise;
+            cut = @max(lo, i - 6 * w);
+        }
+        past = past - power(x[i - 8 * w]) + power(x[i]);
+        ahead = ahead - power(x[i]) + power(x[i + w]);
+    }
+    return cut;
+}
+
+/// Absolute source frames for the waveform and the actual cut. Element zero
+/// starts the trim and element count is its exclusive end. Always ascending.
+pub fn boundaries(src: *const Module, count: usize, mode: Mode) ![Drum.pads + 1]usize {
+    switch (count) {
+        2, 4, 8, 16 => {},
+        else => return error.NotEnoughPads,
+    }
+    const w = Session.sampler(src) orelse return error.NoPadSample;
+    const own = w.latest orelse return error.NoPadSample;
+    if (src.get(knob("source")) != @backingInt(Wolf.Source.own)) return error.NoPadSample;
+
+    // Match the inclusive playback bounds, including crossed START and END.
+    const a: f32 = @floatFromInt(src.get(knob("start")));
+    const b: f32 = @floatFromInt(src.get(knob("end")));
+    const last: f32 = @floatFromInt(own.sample.clean.len - 1);
+    const first: usize = @intFromFloat(@floor(@min(a, b) / 100 * last));
+    const end = 1 + @as(usize, @intFromFloat(@ceil(@max(a, b) / 100 * last)));
+    const x = own.sample.clean[first..end];
+    if (x.len < count * 8) return error.TrimTooShort;
+    var cuts: [Drum.pads + 1]usize = @splat(0);
+    cuts[0] = first;
+    cuts[count] = end;
+    const radius = (x.len / count - 8) / 2;
+    for (1..count) |i| {
+        const grid = x.len * i / count;
+        cuts[i] = first + switch (mode) {
+            .equal => grid,
+            .attacks => attack(x, grid, radius, @intFromFloat(own.sample.rate)),
+        };
+    }
+
+    return cuts;
+}
+
+/// The first piece takes the source pad. Additional pieces need free pads
+/// unless the player explicitly agreed to replace them. The pieces together
+/// store only the active region, independent of the number of slices.
+pub fn slice(s: *Session, id: u32, source: u8, count: usize, mode: Mode, replace: bool) !void {
+    const rack = try kit(s, id);
+    if (count > Drum.pads or source + count > Drum.pads) return error.NotEnoughPads;
+    const src = s.patch.onPad(id, source) orelse return error.NoPadSample;
+    const cuts = try boundaries(src, count, mode);
+    const own = Session.sampler(src).?.latest.?;
+    if (!replace) for (1..count) |i| {
+        if (s.patch.onPad(id, @intCast(source + i)) != null) return error.OccupiedPads;
+    };
+
+    var next = try draft(&s.patch);
+    errdefer next.deinit();
+    for (0..count) |i| {
+        const j = if (src.get(knob("reverse")) != 0) count - i - 1 else i;
+        const to = try place(&next, src, @intCast(source + i));
+        var buf: [64]u8 = undefined;
+        const title = try std.fmt.bufPrint(&buf, "{d:0>2} {s}", .{ i + 1, own.name() });
+        Session.setSample(to, try own.region(next.alloc, title, cuts[j], cuts[j + 1]));
+        to.set(knob("start"), 0);
+        to.set(knob("end"), 100);
+    }
+    try publish(s, next);
+    for (1..count) |i| mix(rack, source, source + i, false);
+}
+
+test {
+    _ = @import("canyon_tests.zig");
+}
