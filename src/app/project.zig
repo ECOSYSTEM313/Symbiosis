@@ -27,7 +27,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-const version = 11;
+const version = 12; // Mix memories, extended channel settings and Touch/Latch.
+const words_first = 11;
 const scored_first = 10;
 const paced = 9;
 const crowded = 8;
@@ -54,6 +55,7 @@ pub const File = struct {
     cables: []const [4]u32,
     tracks: []const Column,
     remote: []const Control = &.{},
+    mixes: []const Memory = &.{},
     /// How it is exported, by the names of the choices, and what the files are
     /// called then.
     @"export": []const Setting = &.{},
@@ -66,6 +68,7 @@ pub const File = struct {
     /// and the key, by its tonic and the name of its scale, if somebody has chosen it.
     pub const Harmony = struct { long: u32, tonic: ?u4 = null, scale: []const u8 = "", chords: []const Chord = &.{} };
     pub const Chord = struct { at: u32, root: u4, kind: []const u8, bass: ?u4 = null };
+    pub const Memory = struct { slot: u8, module: u32, setting: []const u8, value: i32 };
     pub const Setting = struct { name: []const u8, value: i32 };
     pub const Entry = struct { id: u32, kind: []const u8, row: u8, track: u32 = 0, off: bool = false, settings: []const Setting, pads: []const Pad = &.{}, plugin: ?Unit = null, sample: ?Sample = null, protein: ?[]const u8 = null };
     /// What stands on the pad of a drum rack.
@@ -179,6 +182,10 @@ pub const File = struct {
         transpose: i32 = 0,
         cents: i32 = 0,
         reverse: bool = false,
+        inverted: bool = false,
+        fade_in: i32 = 0,
+        fade_out: i32 = 0,
+        shape: Tape.Fade = .linear,
         loop: bool = true,
         fade: u32 = 10,
         /// The highest number that one ever had.
@@ -760,8 +767,41 @@ fn gather(a: std.mem.Allocator, s: *const Session, here: i64) !File {
     const tempos = try a.alloc(File.Turn, s.time.tempos.items.len);
     for (tempos, s.time.tempos.items, 1..) |*x, *t, n| x.* = .{ .at = t.at, .bpm = Timeline.tempoOf(s, n) };
     const tempo = Timeline.tempoOf(s, 0);
+    var mixes: std.ArrayList(File.Memory) = .empty;
+    for (s.mix.scenes, 0..) |scene, slot| for (scene.items) |v| {
+        const m = s.patch.find(v.id) orelse continue;
+        try mixes.append(a, .{ .slot = @intCast(slot), .module = m.id, .setting = m.about.params[v.index].name, .value = v.value });
+    };
+    var extended = mixes.items.len > 0;
+    var walk = Session.Walk{ .s = s };
+    while (walk.next()) |clip| {
+        if (extended) break;
+        if (clip.body == .sound) {
+            const c = &clip.body.sound;
+            if (c.inverted or c.fade_in != 0 or c.fade_out != 0 or c.shape != .linear) extended = true;
+        }
+        const lanes = clip.lanes();
+        var i = lanes.firstKnob();
+        while (lanes.from(i)) |curve| : (i += curve.len) {
+            const k = lanes.knobOf(curve[0].wheel);
+            const m = s.patch.find(k.id) orelse continue;
+            if (m.kind == .channel and k.index >= Module.Strip.trim or m.kind == .out and k.index > 0) extended = true;
+        }
+    }
+    for (s.strips.items) |x| if (x.mode == .touch_latch) {
+        extended = true;
+    };
+    for (modules) |e| {
+        const m = s.patch.find(e.id).?;
+        if (m.kind != .channel and m.kind != .out) continue;
+        const first: usize = if (m.kind == .channel) Module.Strip.trim else 1;
+        for (e.settings[first..], m.about.params[first..]) |v, p| if (v.value != p.initial) {
+            extended = true;
+        };
+    }
     return .{
-        .symbiosis = if (sung or s.lyrics.on()) version else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .mixes = mixes.items,
+        .symbiosis = if (extended) version else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -856,7 +896,7 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
             }
             const parts = try a.alloc([2]u32, comp.cuts);
             for (parts, comp.parts[0..comp.cuts]) |*y, p| y.* = .{ p.at, if (p.take < comp.count) comp.takes[p.take].number else 0 };
-            e.sound = .{ .warp = @tagName(c.warp), .gain = c.gain, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop, .fade = comp.fade, .last = comp.last, .takes = all, .parts = parts };
+            e.sound = .{ .warp = @tagName(c.warp), .gain = c.gain, .inverted = c.inverted, .fade_in = c.fade_in, .fade_out = c.fade_out, .shape = c.shape, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop, .fade = comp.fade, .last = comp.last, .takes = all, .parts = parts };
         },
     }
     return e;
@@ -1073,6 +1113,10 @@ fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHash
         y.transpose = std.math.clamp(w.transpose, -48, 48);
         y.cents = std.math.clamp(w.cents, -50, 50);
         y.reverse = w.reverse;
+        y.inverted = w.inverted;
+        y.fade_in = std.math.clamp(w.fade_in, 0, 1000);
+        y.fade_out = std.math.clamp(w.fade_out, 0, 1000);
+        y.shape = w.shape;
         y.loop = w.loop;
         y.steps = std.math.clamp(c.steps, 1, Tape.Clip.max_steps);
         if (!takeLanes(s, ids, &y.curves, c.knobs)) return error.NotAProject;
@@ -1194,6 +1238,15 @@ fn parse(alloc: std.mem.Allocator, rate: f64, text: []const u8, source: Source) 
     }
     s.out = ids.get(f.output) orelse return error.NotAProject;
     if (s.out.kind != .out) return error.NotAProject;
+    for (f.mixes) |v| {
+        if (v.slot >= s.mix.scenes.len) return error.NotAProject;
+        const m = ids.get(v.module) orelse return error.NotAProject;
+        for (m.about.params, 0..) |p, i| if (std.mem.eql(u8, p.name, v.setting)) {
+            if (Session.Mix.eligible(m, i)) try s.mix.scenes[v.slot].append(alloc, .{ .id = m.id, .index = @intCast(i), .value = std.math.clamp(v.value, p.min, p.max) });
+            break;
+        };
+    }
+    for (s.mix.scenes) |scene| try Session.Mix.order(scene.items);
 
     if (f.tracks.len == 0 or f.tracks.len > Session.max_strips) return error.NotAProject;
     var numbers: Session.Bits = 0;

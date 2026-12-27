@@ -109,6 +109,7 @@ inlet: ?*Inlet = null,
 /// set before playback begins.
 sides: ?*sig.Sides = null,
 cue: Atomic(u8) = .init(no_cue),
+room: @import("room.zig") = .{},
 /// Takes along what is played. See `attach`.
 outlet: Atomic(?*Outlet) = .init(null),
 /// The outbox was full, so what sounds outside is no longer known.
@@ -264,6 +265,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
     defer _ = e.frames.fetchAdd(out.len, .monotonic);
     var heard: usize = 0;
     var ctx = sig.Context{ .rate = e.rate, .tempo = 0, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = 0, .past = &e.past };
+    if (e.sides) |s| ctx.cues = e.room.destinations(s);
     var done: usize = 0;
     while (done < out.len) : (done += ctx.frames) {
         ctx.frames = @min(sig.block, out.len - done);
@@ -284,6 +286,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
         ctx.input = if (e.host) |h| h.read(&e.input, done, ctx.frames) else if (e.inlet) |x| x.read(&e.input, ctx.frames) else null;
         if (e.sides) |s| s.at = done;
         ctx.sides = e.sides;
+        e.room.talkback(&ctx);
         if (e.plan) |p| {
             if (e.host) |h| h.turn(p, done + ctx.frames, ctx.frames, e.rate);
             p.run(&ctx, out[done..]);
@@ -345,7 +348,11 @@ fn turned(e: *Engine) bool {
     var poked = false;
     for (p.groups) |g| for (g.nodes) |n| {
         poked = poked or n.module.poked.load(.monotonic) != 0 or n.module.state == .plugin and !n.module.state.plugin.asks.empty();
-        for (n.module.params) |*v| sum = (sum ^ @as(u32, @bitCast(v.load(.monotonic)))) *% 0x100000001b3;
+        for (n.module.params, n.module.rides) |*v, *r| {
+            const trial = r.preview.load(.monotonic);
+            const value = if (trial == Module.Ride.none) v.load(.monotonic) else trial;
+            sum = (sum ^ @as(u32, @bitCast(value))) *% 0x100000001b3;
+        }
     };
     defer e.settings = sum;
     return poked or sum != e.settings;

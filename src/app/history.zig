@@ -26,6 +26,7 @@ const State = struct {
     modules: []Entry,
     /// Of all modules, one after the other.
     settings: []i32,
+    mix: Session.Mix.Snapshot,
     cables: []Patch.Cable,
     places: []Session.Place,
     out: *Module,
@@ -124,6 +125,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     }
     x.modules = modules;
     x.settings = settings.items;
+    x.mix = try s.mix.save(a);
     x.cables = try a.dupe(Patch.Cable, s.patch.cables.items);
     x.places = try a.dupe(Session.Place, s.places.items);
     x.out = s.out;
@@ -212,6 +214,7 @@ pub fn alike(a: *const Session.Slot, b: *const Session.Slot, numbers: bool) bool
 }
 /// All but the lyrics.
 fn same(x: *const State, s: *const Session) bool {
+    if (!s.mix.same(x.mix)) return false;
     if (x.tempo != s.engine.tempo.load(.monotonic) or !x.bounce.same(&s.bounce)) return false;
     if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
@@ -258,6 +261,7 @@ pub fn redo(h: *History, s: *Session) !bool {
 fn restore(h: *History, s: *Session, to: usize) !void {
     const x = h.states.items[to];
     const alloc = s.engine.alloc;
+    for (&s.mix.scenes, x.mix) |*scene, saved| try scene.ensureTotalCapacity(alloc, saved.len);
     try s.patch.modules.ensureTotalCapacity(alloc, x.modules.len);
     try s.patch.cables.ensureTotalCapacity(alloc, x.cables.len);
     try s.places.ensureTotalCapacity(alloc, x.places.len);
@@ -280,6 +284,11 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     for (x.lines, lines[0..x.lines.len]) |from, *l| l.* = try Timeline.copied(alloc, from);
     for (x.modules) |e| if (e.text) |t| try e.module.state.protein.restore(t);
     // Nothing can fail from here on, but for the plan at the end.
+    Session.Mix.finish(s, false);
+    for (&s.mix.scenes, x.mix) |*scene, saved| {
+        scene.clearRetainingCapacity();
+        scene.appendSliceAssumeCapacity(saved);
+    }
     for (x.modules) |e| e.module.refs += 1;
     for (s.patch.modules.items) |m| m.release();
     s.patch.modules.clearRetainingCapacity();

@@ -193,9 +193,12 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
         const heard = if (stamp.flags & 2 != 0) @max(now, stamp.host) else now;
         const offset: u64 = @intFromFloat(@as(f64, @floatFromInt(done)) * self.frame);
         engine.time = .{ .now = now, .heard = heard + offset, .frame = self.frame };
+        const main = self.main.load(.monotonic);
+        self.sides.main = if (main < self.sides.count) main else 0;
         engine.render(part);
         const to = data[done * wide ..][0 .. n * wide];
-        peak = @max(peak, spread(&self.sides, part, self.main.load(.monotonic), wide, to));
+        peak = @max(peak, spread(&self.sides, part, self.sides.main, wide, to));
+        engine.room.listen(@floatCast(engine.rate), self.sides.main, wide, to);
         if (self.silent) @memset(to, 0);
         done += n;
     }

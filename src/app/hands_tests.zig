@@ -556,3 +556,46 @@ test "a copied clip moves what plays the same part in another song, and not what
     // An audio track does not want it, and nothing changes there.
     try std.testing.expectError(error.NeedsAudio, s.paste(.{ .strip = try s.addTrack(.audio), .scene = 0 }, copy));
 }
+
+test "mix desk preview leaves the file alone and punches just the chosen ticks" {
+    var r = try Rig.init(.touch);
+    defer r.deinit();
+    const s = r.s;
+    try r.draw(&.{ .{ 0, 20 }, .{ 3839, 20 } });
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    Session.Mix.begin(s);
+    Hands.hold(s, r.knob(), null);
+    Hands.turn(s, r.knob(), 0.7);
+    Hands.leave(s, r.knob());
+    try equal(70, r.echo.nearest(r.mix));
+    try expect(!s.hands.writing());
+    const preview = try Project.write(alloc, s);
+    defer alloc.free(preview);
+    try std.testing.expectEqualStrings(text, preview);
+    try Session.Mix.punch(s, 960, 1920);
+    try near(20, r.at(959), 0.1);
+    try near(70, r.at(960), 0.1);
+    try near(70, r.at(1919), 0.1);
+    try near(20, r.at(1920), 0.1);
+    try expect(!s.mix.preview);
+}
+test "mix desk touch latch releases the fader and keeps turning effects" {
+    var r = try Rig.init(.touch_latch);
+    defer r.deinit();
+    const s = r.s;
+    r.play();
+    const level = Hands.Knob{ .id = s.strip().channel.id };
+    for ([_]Hands.Knob{ level, r.knob() }) |k| {
+        Hands.hold(s, k, null);
+        Hands.turn(s, k, 0.7);
+        r.go(128);
+        Hands.leave(s, k);
+    }
+    try expect(s.hands.writes(r.knob()) and !s.hands.writes(level));
+    Hands.end(s);
+    s.setMode(0, .latch);
+    try expect(Hands.writeAll(s));
+    try expect(s.hands.writes(level) and s.hands.writes(r.knob()));
+    Hands.end(s);
+}

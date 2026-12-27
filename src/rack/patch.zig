@@ -210,12 +210,20 @@ pub const Plan = struct {
         parent.destroy(p);
     }
     /// Audio thread. Adds up to `sig.block` frames to `out`.
-    pub fn run(p: *Plan, ctx: *const sig.Context, out: []sig.Pair) void {
+    pub fn run(p: *Plan, context: *const sig.Context, out: []sig.Pair) void {
+        var local = context.*;
+        const ctx = &local;
         p.block += 1;
         for (p.taps) |*x| x.tape.state.tape.look(ctx);
         for (p.groups, 0..) |g, k| {
             // The tracks come first, so it is known what they play in this block.
-            if (k == p.tracks.len) p.lead(ctx);
+            if (k == p.tracks.len) {
+                p.lead(ctx);
+                for (p.outputs) |m| if (m.kind == .out) {
+                    for (&local.vca, 1..) |*v, i| v.* = m.heard(i);
+                    break;
+                };
+            }
             // The rack runs what stands on its pads.
             if (g.nodes[0].module.parent != 0) continue;
             // Everything in a loop has as many voices as what enters it.

@@ -145,6 +145,7 @@ fn settings(ui: *Ui, s: *const Session, m: *const Module, params: []const Module
 pub fn mark(s: *const Session, m: *const Module, index: usize) ?u32 {
     const k = Session.Hands.Knob{ .id = m.id, .index = @intCast(index) };
     if (s.hands.writes(k)) return style.red;
+    if (m.rides[index].preview.load(.monotonic) != Module.Ride.none) return style.audio;
     if (m.wanted(index)) return if (m.led(index) != null) style.cv else style.dim;
     // The clip that is open does not have to play.
     const c = s.opened() orelse return null;

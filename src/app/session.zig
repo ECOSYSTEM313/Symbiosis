@@ -20,6 +20,7 @@ pub const Takes = @import("takes.zig");
 pub const Pins = @import("pins.zig");
 pub const Ears = @import("ears.zig");
 pub const Remote = @import("remote.zig");
+pub const Mix = @import("mix.zig");
 pub const Hands = @import("hands.zig");
 pub const Timeline = @import("timeline.zig");
 pub const Groups = @import("groups.zig");
@@ -183,6 +184,7 @@ parting: ?@import("apart.zig").Want = null,
 history: @import("history.zig") = .{},
 recorder: Recorder = .{},
 scribe: Scribe = .{},
+mix: Mix = .{},
 /// Who turns a knob right now.
 hands: Hands = .{},
 /// How many channels the audio input has, if there is one.
@@ -314,6 +316,7 @@ pub fn destroy(s: *Session) void {
     s.recorder.deinit(alloc);
     s.scribe.deinit(alloc);
     s.hands.deinit(alloc);
+    s.mix.deinit(alloc);
     s.history.deinit(alloc);
     s.remote.deinit(alloc);
     s.patch.deinit();
@@ -347,7 +350,7 @@ pub fn become(s: *Session, other: *Session) !void {
 pub fn trade(s: *Session, other: *Session) !void {
     try s.engine.publish(&other.patch);
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "mix", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     Timeline.tell(s);
     s.arm();
 }
@@ -497,6 +500,7 @@ pub fn renew(s: *Session, id: u32) !*Module {
     for (s.places.items) |*p| if (p.id == id) {
         p.id = m.id;
     };
+    s.mix.renew(old, m);
     s.remote.rename(id, m.id);
     s.rename(id, m.id);
     s.patch.remove(id);
@@ -576,6 +580,10 @@ pub fn addPlugin(s: *Session, e: *const Plugin.Entry, row: u8) !*Module {
     return m;
 }
 pub fn drop(s: *Session, id: u32) void {
+    s.mix.forget(id);
+    if (s.mix.preview) if (s.patch.find(id)) |m| {
+        for (m.rides) |*ride| ride.preview.store(Module.Ride.none, .release);
+    };
     s.patch.remove(id);
     for (s.places.items, 0..) |p, i| if (p.id == id) {
         _ = s.places.orderedRemove(i);
@@ -741,18 +749,33 @@ pub fn erase(s: *Session, i: usize) !void {
 pub fn balance(s: *Session) void {
     var solo: Chain.Bits = 0;
     var mute: Chain.Bits = 0;
+    var preview_mute: Chain.Bits = 0;
     for (s.strips.items, 0..) |*x, i| {
         const who = if (Groups.over(s, i)) |k| s.strips.items[k].channel else x.channel;
         if (x.channel.get(3) == 1 or who.get(3) == 1) solo |= Chain.bit(i);
-        if (who != x.channel and who.get(2) == 1) mute |= Chain.bit(i);
+        if (who != x.channel) {
+            if (who.get(2) == 1) mute |= Chain.bit(i);
+            const trial = who.rides[2].preview.load(.monotonic);
+            if (if (trial == Module.Ride.none) who.get(2) == 1 else trial == 1) preview_mute |= Chain.bit(i);
+        }
     }
     var heard = solo;
     if (solo != 0) for (0..s.strips.items.len) |i| {
         const way = s.path(i);
         if (solo & Chain.bit(i) != 0) heard |= way else if (way & solo != 0) heard |= Chain.bit(i);
     };
-    if (solo == 0) heard = ~mute else heard &= ~mute;
-    for (s.strips.items, 0..) |*x, i| x.channel.set(4, @intFromBool(x.sort() != .back and heard & Chain.bit(i) == 0));
+    if (solo != 0) for (s.strips.items, 0..) |*x, i| {
+        if (x.channel.get(Module.Strip.safe) == 1) heard |= Chain.bit(i) | s.path(i);
+    };
+    if (solo == 0) heard = ~@as(Chain.Bits, 0);
+    for (s.strips.items, 0..) |*x, i| {
+        const cut = x.sort() != .back and (~heard | mute) & Chain.bit(i) != 0;
+        x.channel.set(4, @intFromBool(cut));
+        if (s.mix.preview) {
+            const trial = x.sort() != .back and (~heard | preview_mute) & Chain.bit(i) != 0;
+            x.channel.rides[4].preview.store(if (trial == cut) Module.Ride.none else @intFromBool(trial), .release);
+        }
+    }
 }
 /// What it says at the head of a track.
 pub fn title(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
@@ -1409,6 +1432,7 @@ pub fn pickLane(s: *Session, i: usize) void {
 }
 /// Something in the rack listens to the audio input, so the device has to run.
 pub fn listens(s: *const Session) bool {
+    if (s.engine.room.talk.load(.monotonic)) return true;
     for (s.patch.cables.items) |c| if (s.patch.find(c.from).?.kind == .input) return true;
     return false;
 }
@@ -1554,5 +1578,7 @@ pub fn busy(s: *const Session) bool {
         }
     }.f;
     for (s.strips.items) |x| if (loud(x.module) or loud(x.channel)) return true;
+    // A muted tuner still has to update when the transport is stopped.
+    for (s.patch.modules.items) |m| if (m.kind == .tuner and m.state.tuner.dirty.swap(false, .acquire)) return true;
     return loud(s.out);
 }

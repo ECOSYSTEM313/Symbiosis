@@ -185,7 +185,7 @@ test "the list has everything on the tracks that moves, and nothing else" {
         var n: usize = 0;
         for (m.about.params, 0..) |*p, i| {
             // Nobody hears a send without a return.
-            const offered = m.moves(i) and !p.hidden and !(m.kind == .channel and i >= Module.first_send);
+            const offered = m.moves(i) and !p.hidden and !(m.kind == .channel and (i >= Module.first_send and i < Module.Strip.trim or i >= Module.Strip.pre and i < Module.Strip.vca));
             if (!offered) continue;
             try equal(Hands.Knob{ .id = m.id, .index = @intCast(i) }, inside[n].knob);
             n += 1;
@@ -202,7 +202,7 @@ test "the list has everything on the tracks that moves, and nothing else" {
     _ = try s.addTrack(.back);
     s.show(.{ .strip = 0, .scene = 3 });
     try t.click(.{ .unfold = .{ .module = channel.id } });
-    try equal(4, x.rows(.ride, &some).len);
+    try equal(16, x.rows(.ride, &some).len);
     try expect(some[3].knob.index == Module.first_send);
     // The knobs of other tracks, of a return and of the master.
     try t.click(.{ .rides_of = 1 });
@@ -506,12 +506,17 @@ test "the brackets go from knob to knob and from device to device" {
     const t = x.t;
     const s = t.s;
     const channel = s.strips.items[0].channel.id;
-    // From the level over the pan and the mute to the echo.
-    for ([_]Which{ .{ .knob = .{ .id = channel, .index = 1 } }, .{ .knob = .{ .id = channel, .index = 2 } }, x.knob("MODE"), x.knob("SYNC") }) |want| {
+    // Walk the channel, skipping solo, the derived cut and absent returns.
+    const knobs = [_]u16{ 1, 2, 9, 10, 11, 12, 13, 19, 20, 21, 22, 23, 24 };
+    for (knobs) |idx| {
+        try x.key(']');
+        try equal(Which{ .knob = .{ .id = channel, .index = idx } }, Automation.seen(t.ui, s));
+    }
+    for ([_]Which{ x.knob("MODE"), x.knob("SYNC") }) |want| {
         try x.key(']');
         try equal(want, Automation.seen(t.ui, s));
     }
-    for (0..5) |_| try x.key('[');
+    for (0..knobs.len + 3) |_| try x.key('[');
     // Before the mixer come the wheels, and before those the echo again.
     try expect(Automation.seen(t.ui, s) == .wheel);
     try x.key('}');
@@ -653,13 +658,13 @@ test "what the clips of a track do is chosen here, in the mixer and with a key" 
         try t.click(.{ .next_mode = 0 });
         try equal(mode, strip.mode);
     }
-    for ([_]Hands.Mode{ .off, .read }) |mode| {
+    for ([_]Hands.Mode{ .off, .touch_latch, .read }) |mode| {
         try x.key('t');
         try equal(mode, strip.mode);
     }
     // One gesture at a time comes back.
     t.ui.command(s, .undo);
-    try equal(.off, s.strips.items[0].mode);
+    try equal(.touch_latch, s.strips.items[0].mode);
     // Each place for itself. A return has no clips.
     _ = try s.addTrack(.back);
     try t.gone(.{ .next_mode = 1 });
@@ -747,8 +752,8 @@ test "a device turns knobs into the clip, and its buttons change what the track 
     d.say(Desk.knobs, &.{ 0x90, 60, 100 });
     try expect(s.remote.links.items.len == 3 and s.strips.items[0].mode == .read);
     try t.click(.map);
-    // Four modes on the way of a knob.
-    for ([_]u7{ 0, 45, 90, 127 }, std.enums.values(Hands.Mode)) |v, mode| {
+    // Each mode on the way of a knob.
+    for ([_]u7{ 0, 32, 64, 96, 127 }, std.enums.values(Hands.Mode)) |v, mode| {
         d.say(Desk.knobs, &.{ 0xb0, 22, v });
         try equal(mode, s.strips.items[0].mode);
     }

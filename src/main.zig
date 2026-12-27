@@ -23,7 +23,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack] [clip|notes|tracker|score|automation|chords|lyrics|devices|midi|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack] [clip|notes|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -217,6 +217,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     };
     if (ui.view == .rack) Ui.rack.home(ui, s);
     const lined = ui.view == .timeline;
+    if (ui.tab == .mix) _ = Ui.Mix.tick(ui, s);
     if (beat > 0) {
         // As a click on PLAY would do it there, but from the first bar on.
         if (lined) Session.Timeline.begin(s, 0);
@@ -232,6 +233,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         try ui.versions.begin(s, project);
         Ui.Past.wait(ui, s);
     }
+    if (ui.tab == .mix) _ = Ui.Mix.tick(ui, s);
     ui.draw(s);
     const pixels = std.mem.sliceAsBytes(ui.screen.pixels);
     const file = try alloc.alloc(u8, 54 + pixels.len);

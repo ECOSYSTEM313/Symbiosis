@@ -60,3 +60,44 @@ test "a console and a meter can be drawn with any number of channels" {
         t.ui.draw(s);
     }
 }
+
+test "North Tuner is searchable, locks a string and remembers the target in both panels and the song" {
+    const Project = @import("../project.zig");
+    const alloc = std.testing.allocator;
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.screen.resize(1000, 640);
+    try t.click(.search);
+    t.type_("tuner");
+    const add = Ui.Action{ .pick = .{ .item = .{ .kind = .tuner } } };
+    try t.press(add, 2);
+    var room: [Session.longest]u32 = undefined;
+    const chain = s.chain(0, &room);
+    const m = s.patch.find(chain[chain.len - 1]).?;
+    try equal(Module.Kind.tuner, m.kind);
+    ui.tab = .devices;
+    ui.low = true;
+    ui.draw(s);
+    devices.reveal(ui, s, m.id);
+    try t.click(.{ .choice = .{ .setting = .{ .id = m.id, .index = 0 }, .by = 1 } });
+    const target = Ui.Setting{ .id = m.id, .index = Module.Tuner.target };
+    const pin = 40 - Module.Tuner.offset;
+    try t.click(.{ .choice = .{ .setting = target, .by = pin } });
+    try equal(pin, m.nearest(target.index));
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const other = try Project.read(alloc, 48000, text);
+    defer other.destroy();
+    const list = other.chain(0, &room);
+    const again = other.patch.find(list[list.len - 1]).?;
+    try equal(40, Module.Tuner.Settings.of(again).note(0).?);
+    ui.low = false;
+    ui.view = .rack;
+    Ui.rack.reveal(ui, s, m.id);
+    try t.click(.{ .choice = .{ .setting = target, .by = -pin } });
+    try equal(0, m.nearest(target.index));
+    try expect(try s.history.undo(s));
+    try equal(pin, m.nearest(target.index));
+}

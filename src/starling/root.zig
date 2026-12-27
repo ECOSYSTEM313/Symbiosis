@@ -6,6 +6,7 @@ const Melody = @import("melody.zig");
 const Chords = @import("chords.zig");
 const Hits = @import("hits.zig");
 pub const Live = @import("live.zig");
+pub const Tuner = @import("tuner.zig");
 pub const tone = @import("tone.zig");
 pub const Frame = @Vector(2, f32);
 
@@ -67,4 +68,5 @@ pub fn counts(n: *const Note, sense: f32) bool {
 }
 test {
     _ = @import("tests.zig");
+    _ = Tuner;
 }

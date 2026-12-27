@@ -18,8 +18,13 @@ pub const Mode = enum {
     latch,
     /// The knobs stay where a hand has put them. The lanes wait.
     off,
+    /// Touch faders, latch everything else.
+    touch_latch,
+    fn latches(mode: Mode, m: *const Module, index: usize) bool {
+        return mode == .latch or mode == .touch_latch and !m.fades(index);
+    }
     pub fn writes(m: Mode) bool {
-        return m == .touch or m == .latch;
+        return m == .touch or m == .latch or m == .touch_latch;
     }
 };
 const Held = struct {
@@ -73,7 +78,7 @@ pub fn standing(h: *const Hands, m: *const Module, index: usize) i32 {
 pub fn hold(s: *Session, k: Knob, seen: ?u64) void {
     const m = s.patch.find(k.id) orelse return;
     // Nothing else moves it.
-    if (!m.moves(k.index)) return;
+    if (!m.moves(k.index) or s.mix.preview) return;
     if (s.hands.find(k)) |i| {
         const x = &s.hands.held.items[i];
         x.seen = seen;
@@ -90,6 +95,7 @@ pub fn hold(s: *Session, k: Knob, seen: ?u64) void {
 pub fn turn(s: *Session, k: Knob, share: f32) void {
     const m = s.patch.find(k.id) orelse return;
     const v = m.valueAt(k.index, share);
+    if (s.mix.preview and m.moves(k.index)) return m.rides[k.index].preview.store(@intFromFloat(@round(v)), .release);
     m.set(k.index, @intFromFloat(@round(v)));
     const i = s.hands.find(k) orelse return;
     const x = &s.hands.held.items[i];
@@ -100,20 +106,53 @@ pub fn turn(s: *Session, k: Knob, share: f32) void {
     x.wrote = false;
     lift(s, x);
 }
+fn latched(s: *Session, x: *const Held) bool {
+    return modeOf(s, x.pen.?.clip).latches(s.patch.find(x.knob.id) orelse return false, x.knob.index);
+}
+/// Start a write pass on the existing lanes of the playing clip. Explicitly
+/// armed on each pass so opening a project can never erase automation.
+pub fn writeAll(s: *Session) bool {
+    if (s.mix.preview or s.strip().mode != .latch) return false;
+    const id = playing(s, s.open.strip) orelse return false;
+    const lanes = s.clipBy(id).?.lanes();
+    var keys: [Curves.room]Knob = undefined;
+    var n: usize = 0;
+    var i = lanes.firstKnob();
+    while (lanes.from(i)) |curve| : (i += curve.len) {
+        const k = lanes.knobOf(curve[0].wheel);
+        if (s.hands.find(k) != null or writer(s, k) != id) continue;
+        keys[n] = k;
+        n += 1;
+    }
+    for (keys[0..n]) |k| {
+        const m = s.patch.find(k.id) orelse continue;
+        if (!m.moves(k.index)) continue;
+        const v = m.shareAt(k.index, m.heard(k.index));
+        hold(s, k, null);
+        if (s.hands.find(k) == null) continue;
+        turn(s, k, v);
+        leave(s, k);
+    }
+    return n != 0;
+}
 /// They let go of it.
 pub fn leave(s: *Session, k: Knob) void {
     const i = s.hands.find(k) orelse return;
     const x = &s.hands.held.items[i];
-    if (x.pen != null and stroke(s, x, false) == .done and modeOf(s, x.pen.?.clip) == .latch) x.alone = true else close(s, i);
+    if (x.pen != null and stroke(s, x, false) == .done and latched(s, x)) x.alone = true else close(s, i);
 }
 /// Turns a knob that has only a few positions, all at once.
 pub fn pick(s: *Session, k: Knob, v: i32) void {
     const m = s.patch.find(k.id) orelse return;
     if (m.nearest(k.index) == v) return;
+    if (s.mix.preview and m.moves(k.index)) {
+        const p = m.about.params[k.index];
+        return m.rides[k.index].preview.store(std.math.clamp(v, p.min, p.max), .release);
+    }
     if (m.moves(k.index)) {
         if (writer(s, k)) |id| {
             const share = m.shareAt(k.index, @floatFromInt(v));
-            if (modeOf(s, id) == .latch) {
+            if (modeOf(s, id).latches(m, k.index)) {
                 hold(s, k, null);
                 turn(s, k, share);
                 return leave(s, k);
@@ -243,7 +282,7 @@ pub fn follow(s: *Session) bool {
         if (x.pen == null) continue;
         any = true;
         // Only what latches writes without a hand.
-        if ((!x.alone or modeOf(s, x.pen.?.clip) == .latch) and stroke(s, x, first) == .done) continue;
+        if ((!x.alone or latched(s, x)) and stroke(s, x, first) == .done) continue;
         // A hand that is still there has to begin again.
         if (x.alone) close(s, i) else lift(s, x);
     }

@@ -19,7 +19,7 @@ comptime {
 pub const about = Module.Descriptor{
     .name = "Starling",
     .what = "Sound to notes",
-    .words = "pitch to midi audio detect follower tracker voice sing hum guitar bass whistle beatbox trigger convert transcribe tuner",
+    .words = "pitch to midi audio detect follower tracker voice sing hum guitar bass whistle beatbox trigger convert transcribe",
     .in = &.{.{ .name = "In", .type = .audio }},
     .out = &.{ .{ .name = "Out", .type = .audio }, .{ .name = "Notes", .type = .notes }, .{ .name = "Pitch", .type = .cv }, .{ .name = "Gate", .type = .cv }, .{ .name = "Level", .type = .cv }, .{ .name = "Bright", .type = .cv } },
     .params = &.{

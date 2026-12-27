@@ -17,11 +17,12 @@ the DAW's next production, arrangement, performance, and workflow features.
 - **An Xbox controller** writes and changes the notes of a clip, and goes through its loop bar by bar
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
 - **Audio interfaces** with up to 64 inputs and outputs: each track records from the channel you choose, or plays straight to a pair of outputs
+- [**Mixing**](#mixing) with four VCAs, three mix scenes, two headphone mixes and a control room
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which takes a sound apart into its voice. Stem Separation for Remixing. 
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **72 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
+- **73 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
 - **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, and its own 139 instruments and effects as such plug-ins for other programs
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
@@ -44,7 +45,7 @@ It opens with a small song to play with. **File > New** gives you two empty MIDI
 | Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins and your sounds |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
-| Below | The open **clip** as a pattern, a piano roll, a tracker or a **score**, and what moves with it, the **chords** and the [**lyrics**](#lyrics) of the song, the **devices** of the open track, the **MIDI** devices, the [**audio interface**](#audio-interfaces), the **export**, or the **versions** of the song |
+| Below | The open **clip** as a pattern, a piano roll, a tracker or a **score**, and what moves with it, the **chords** and the [**lyrics**](#lyrics) of the song, the **devices** of the open track, the [**mix**](#mixing), the **MIDI** devices, the [**audio interface**](#audio-interfaces), the **export**, or the **versions** of the song |
 | Top | Play, record, the tempo and whose clock it follows, the metronome, the lane that you play into, the map mode, and the way to the grid, the timeline, the rack and the lab. The two lamps on **MIDI** show what comes in and what goes out |
 
 Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom close the browser and the lower part.
@@ -181,6 +182,44 @@ To make one, click the head of a track, click another head with **Shift**, and p
 - There are no groups inside of groups, and returns are in none.
 
 **NO ROLE** above the lower part, at the right, says what a track is in the song: the voice, the drums, the bass or the rest. Watershed does that by itself. The [export](#export) can then write one file for each role.
+
+## Mixing
+
+Choose a track in the grid or on the timeline and open **MIX** in the lower part. Drag a value to change it. Hold **Shift** for fine adjustments and double-click a knob to reset it.
+
+![The MIX tab with the selected channel, send taps, VCA masters, scene memories and master analysis](src/app/assets/mix.png)
+
+### Channel and sends
+
+- **TRIM dB** sets the level coming from the track’s devices. **INVERT** reverses polarity. **WIDTH** goes from mono at 0 through the original stereo image at 100 to twice the side signal at 200.
+- **STEREO** balances left against right. Switch to **MONO** to combine the two sides and pan the result with equal power. At the center each side is about 3 dB below a hard pan.
+- **OFFSET dB** raises or lowers the fader’s entire automation curve. It can have an automation lane of its own. **SOLO SAFE** keeps this track audible when you solo another.
+- **VCA 1** through **VCA 4** link the channel to any combination of the four masters. Their dB changes add up. Linking the drums to VCA 1 and the whole band to VCA 2 lets you adjust either while the faders keep their relative positions. Linking both a group and one of its tracks applies the change at both stages.
+- **A** through **D** send to the corresponding return tracks. Add a return with **⌥⌘T**. **POST** follows the fader, offset and VCAs. **PRE** takes the signal after trim, pan and mute, before those level changes.
+
+### Compare mixes and write changes
+
+1. Click **STORE A**, adjust the balance, then click **STORE B**. **HEAR A** and **HEAR B** audition either mix. Drag **A / B** to blend their shared controls. Switches change halfway. **C** holds a third alternative.
+2. For a temporary change by hand, start **PREVIEW**. You can move between tabs and adjust automatable controls. **CANCEL** drops the preview. **KEEP** sets the underlying controls. Existing automation stays in the clip and can take over again with **RESUME**.
+3. To write the preview into a clip, open that clip, choose **FROM** and **TO** as percentages of its length and click **PUNCH INTO OPEN CLIP**. Only the open track and its devices are written. The other tracks return to their previous settings. If the lanes will not fit, the whole edit is left out.
+
+Mix scenes belong to the project and have undo. They remember channel, master and native effect settings as heard. Solo, fixed switches, plug-in state, Proteins, routing and the control room stay separate. Recalling a scene replaces the current preview. **KEEP** before saving or exporting if you want the preview in the song.
+
+### Master and reference
+
+**MASTER** measures the song before the live output ceiling and monitor controls. **RESET** starts a new measurement. Play a representative passage to see integrated, short-term and momentary LUFS, true peak, loudness range, stereo correlation, crest factor and approximate low, mid and high band levels.
+
+For a comparison, reset, play your reference alone through the master and click **SET REF**. Play your mix through the same path. **L/M/H DIFF** shows the differences in band levels in dB. **CLEAR REF** returns the target to −14 LUFS. The reference is a set of measurements for this session.
+
+**TRY** previews a master trim change toward the target, limited by the trim range and the measured headroom below −1 dBTP. A louder passage can still clip. Listen through the loudest part, check the new peaks and use **KEEP** or **CANCEL**.
+
+### Control room
+
+Choose the main output and input device in [**AUDIO**](#audio-interfaces). In **MIX → CONTROL ROOM**, click each **CUE** button to cycle through the other available output pairs. Set **CUE 1** and **CUE 2** on individual tracks to build independent pre-fader headphone mixes. Check the interface routing first. A direct output or click assigned to the same pair will also be heard.
+
+**IN** selects the microphone channel. Hold **HOLD TO TALK** to send it to both active cue pairs. **MONITOR**, **MONO**, **DIM −20** and **CUT** affect only the physical main output. The song saves the channel cue levels. Hardware pair choices, monitor settings and talkback stay out of the project and the exported master.
+
+See the [mixing implementation review](Docs/MIXING.md) for signal flow, test coverage and remaining work.
 
 ## MIDI clips
 
@@ -338,6 +377,8 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 
 **LOOP**, **REVERSE**, **GAIN DB**, **TRANSP** and **CENTS** belong to the clip. Drag the wave to begin elsewhere in the sound, and click **WHOLE SOUND** to make the clip as long as its sound.
 
+**INVERT** reverses the clip’s polarity. Drag **IN** or **OUT** to fade over a percentage of the clip. Click **LINEAR** to cycle through linear, smooth and equal-power curves. The waveform shows the result. The source recording stays untouched.
+
 A project remembers where the files are. If one has moved, it looks beside the project, also in a folder with the name of its old one. **File > Collect Sounds** copies all of them, with every take, into a folder beside the project, so that both can go to another computer.
 
 ### Recording
@@ -449,7 +490,7 @@ The list at the left begins with what moves already. Below that are the mixer an
 
 ### While the song plays
 
-The four buttons above the list say what the clips of a track do with the knobs, and so does the button in the mixer.
+The five buttons above the list say what the clips of a track do with the knobs, and so does the button in the mixer.
 
 | Mode | |
 | --- | --- |
@@ -457,8 +498,11 @@ The four buttons above the list say what the clips of a track do with the knobs,
 | **TOUCH** | What you turn goes into the clip, as long as you hold it |
 | **LATCH** | What you turn goes into the clip. When you let go, it stays where you left it until the clip or the song ends |
 | **OFF** | The knobs stay where you put them, and the lanes wait |
+| **T/L** | Level faders use Touch. Other controls use Latch |
 
-- A dot beside a knob is yellow if a clip moves it, red while you write, and grey if you have taken it over.
+In **LATCH**, click **WRITE** in [**MIX**](#mixing) to start writing the playing clip’s existing control lanes from their current values. This replaces the automation ahead as playback advances. Each pass starts with a fresh click.
+
+- A dot beside a knob is blue during preview, yellow if a clip moves it, red while you write, and grey if you have taken it over.
 - In **READ**, your hand is stronger than the clip until the clip starts again. **RESUME** at the top gives all knobs back at once.
 - The knob itself does not change. If no clip moves it any more, it goes back to where you had put it.
 - Only the corners of what you turn are kept, so it is easy to change afterwards.
@@ -624,6 +668,7 @@ They stand in front of an instrument and change the notes that it gets.
 | Echo Canyon | Tape head echo | [Four heads on a tape or a drum](#three-more-echoes). Turning the time bends the echoes, and **STOP** drags them down |
 | Cricket | Multitap echo | [Up to 32 taps in a pattern](#three-more-echoes) |
 | Mockingbird | Pitch echo | [Answers in another voice](#three-more-echoes): climbing, in chords or backwards |
+| [North Tuner](#north-tuner) | Chromatic tuner | Measures a single note, shows its frequency and cents from the target, and sends pitch, gate and error to the rack |
 | Starling | Sound to notes | [Hears the notes in a sound](#notes-from-a-sound) and plays a MIDI track with them |
 | Sunken Temple | Reverb | Up to a minute long, and **FREEZE** holds it |
 | Great Basin | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
@@ -645,6 +690,20 @@ They stand in front of an instrument and change the notes that it gets.
 | Z1 chain | Whole chain | The chorus, echo, reverb and distortion of [Z1](https://github.com/deastrobooking/Z1) |
 
 A return track is a good place for a reverb or a delay. Turn its **LEVEL** or **MIX** all the way up there.
+
+### North Tuner
+
+Search for **tuner** or open **Audio effects → Pitch and resonance → North Tuner**. Drag it onto a track or into the rack. Play one note at a time and let the attack settle.
+
+![North Tuner on an audio track. The 109.21 Hz input is 12.5 cents flat of the A2 string at 110 Hz.](src/app/assets/tuner.png)
+
+- **Guitar or bass** — On an audio track, choose the instrument’s input under **FROM** in **DEVICES**. Set **MONITOR** to **On**, or use **Auto** and arm the track. Place the tuner before distortion, chorus or delay. Choose **Guitar**, **7 string**, **Drop D**, **DADGAD**, **Open G**, **Open D**, **Bass**, **Bass 5** or **Bass 6**. There are also presets for ukulele, violin and cello.
+- **Modular synth** — Connect the oscillator’s audio to **In** and use **Chromatic**. For a hardware synth, use the audio track input. Click **LOCK TO** to hold the current note while you adjust the oscillator. **TARGET** steps through fixed notes. **AUTO** returns to the nearest chromatic note or open string.
+- **Tuning by ear and meter** — Click a string to lock it even when it is far out of tune. A negative reading means to raise the pitch, a positive one means to lower it. The center turns teal within two cents. The needle stops at ±50 cents and the number continues past it. **A4 HZ** changes the reference from 400 to 480 Hz in tenths, with 440 Hz as the default.
+- **Quiet tuning** — **OUTPUT → Mute** silences the tuner's audio output while the meter and CV jacks keep working. Switch back to **Through** before playing or exporting. Direct monitoring on an interface is independent. **INPUT** chooses the stronger side automatically, a specific side or the mono sum. Raise **GATE DB** to exclude background noise.
+- **Rack outputs** — **Pitch** follows the measured frequency in octaves relative to C4 at A4 = 440 Hz and holds the last value between notes. **Gate** is 1 while a note is detected. **Error** is zero at the target, −1 at 50 cents flat and +1 at 50 cents sharp, clipped to that range. Changing the reference changes the error while the measured pitch stays the same.
+
+North Tuner is a native Symbiosis module. It listens for a single fundamental from about 16 Hz to 4.2 kHz. Chords, beating oscillators or a loud sub-oscillator can give ambiguous readings. Isolate one string or oscillator at a time.
 
 ### The reverbs
 
@@ -1190,7 +1249,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis song.symbiosis` | Opens a project |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes`, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `midi` devices, the `export` or the `versions` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid` or the `timeline`. Instead of the devices it can show the `clip`, its `notes`, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the `export` or the `versions` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |

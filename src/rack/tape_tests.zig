@@ -457,3 +457,21 @@ test "what comes in is heard as MONITOR says, and in time" {
 test {
     _ = @import("takes_tests.zig");
 }
+
+test "mix desk clip envelope tracks song time and preserves source polarity" {
+    var r: Rig = undefined;
+    try r.init(120);
+    defer r.deinit();
+    const sound = try noise(96000);
+    defer sound.release();
+    const c = Tape.Clip{ .id = 1, .comp = .one(.{ .sound = sound, .tempo = 12000 }), .fade_in = 500, .fade_out = 250, .shape = .power, .inverted = true };
+    r.tape.give(&c);
+    const out = try alloc.alloc(Pair, 96000);
+    defer alloc.free(out);
+    r.render(out, 321);
+    for ([_]usize{ 0, 24000, 48000, 72000, 84000, 95999 }) |i| {
+        const gain = c.envelope(@as(f64, @floatFromInt(i)) / 96000);
+        try near(sound.frames[i][0] * gain, out[i][0], 0.0001);
+    }
+    try near(-@sqrt(@as(f32, 0.5)), c.envelope(0.25), 0.00001);
+}

@@ -282,3 +282,180 @@ test "a song takes on the rate of the interface, with its sounds, and plays on a
     s.engine.playing.store(true, .release);
     try expect(loud(s, 0)[1] > 0.1);
 }
+
+test "mix desk stores, blends, previews, undoes and reloads native scenes" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    t.ui.screen.resize(1000, 640);
+    try t.click(.{ .tab = .mix });
+    const channel = s.strip().channel;
+    const effect = try s.load(0, .{ .kind = .echo }, null);
+    const before = effect.get(0);
+    channel.set(0, 25);
+    try t.click(.{ .mix = .{ .store = 0 } });
+    channel.set(0, 100);
+    channel.set(Module.Strip.polarity, 1);
+    s.out.set(1, -60);
+    effect.set(0, before + 1);
+    try t.click(.{ .mix = .{ .store = 1 } });
+    const p = try t.spot(.{ .mix = .{ .slide = .morph } });
+    t.drag(p, .{ p[0] + 90, p[1] });
+    try equal(50, channel.nearest(0));
+    try equal(100, channel.get(0));
+    try equal(-30, s.out.nearest(1));
+    try equal(1, channel.nearest(Module.Strip.polarity));
+    try t.click(.{ .mix = .cancel });
+    try equal(100, channel.nearest(0));
+    try t.click(.{ .mix = .{ .recall = 0 } });
+    try equal(before, effect.nearest(0));
+    try t.click(.{ .mix = .keep });
+    try equal(25, channel.get(0));
+    try expect(try s.history.undo(s));
+    try equal(100, channel.get(0));
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const other = try Project.read(alloc, 48000, text);
+    defer other.destroy();
+    try Session.Mix.audition(other, 0, 0, 0);
+    try equal(25, other.strip().channel.nearest(0));
+    try equal(100, other.strip().channel.get(0));
+    try expect(try s.history.undo(s));
+    try expect(s.mix.scenes[1].items.len == 0);
+    try expect(try s.history.redo(s));
+    try expect(s.mix.scenes[1].items.len > 0);
+}
+test "mix desk distinct headphone mixes survive a closed fader and never replace the master" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const t = r.t;
+    const s = t.s;
+    r.x.choose(.out, 2);
+    try t.click(.{ .tab = .mix });
+    try t.click(.{ .mix = .{ .meter = false } });
+    for (0..2) |k| {
+        try t.click(.{ .mix = .{ .pair = k } });
+        try equal(k + 1, s.engine.room.pairs[k].load(.monotonic));
+    }
+    const hold = try t.spot(.{ .mix = .talk });
+    t.ui.down(s, hold[0], hold[1], 1);
+    try expect(s.listens());
+    t.ui.up(s, hold[0], hold[1]);
+    try expect(!s.listens());
+    const channel = s.strip().channel;
+    channel.set(0, 0);
+    channel.set(Module.Strip.cue, 100);
+    channel.set(Module.Strip.cue + 1, 50);
+    s.launchScene(0);
+    s.engine.playing.store(true, .release);
+    const peaks = loud(s, 1);
+    try expect(peaks[0] == 0 and peaks[1] > 0.01);
+    const sides = s.engine.sides.?;
+    for (sides.of(1).?, sides.of(2).?) |a, b| try equal(a[1] * 0.5, b[1]);
+}
+
+test "mix desk auditions a peak-limited master adjustment against a measured reference" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try t.click(.{ .tab = .mix });
+    t.ui.mix.reading = .{ .integrated = -12, .peak = -2 };
+    try t.click(.{ .mix = .reference });
+    try equal(-12, t.ui.mix.reference.?.integrated);
+    t.ui.mix.reading = .{ .integrated = -20, .peak = -3 };
+    try t.click(.{ .mix = .suggest });
+    const i = Module.Strip.output_trim;
+    try equal(20, s.out.nearest(i));
+    try equal(0, s.out.get(i));
+    try t.click(.{ .mix = .cancel });
+    try equal(0, s.out.nearest(i));
+    try t.click(.{ .mix = .reference });
+    try expect(t.ui.mix.reference == null);
+    s.out.set(i, 110);
+    t.ui.mix.reading = .{ .integrated = -20, .peak = -9 };
+    try t.click(.{ .mix = .suggest });
+    try t.click(.{ .mix = .keep });
+    try equal(120, s.out.get(i));
+}
+
+test "mix desk solo-safe opens its group and a group mute preview never changes the saved cut" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const a = try s.addTrack(.midi);
+    const b = try s.addTrack(.midi);
+    const g = try Groups.gather(s, Session.bit(a) | Session.bit(b));
+    const bus = s.strips.items[g].channel;
+    const member = s.strips.items[g + 1].channel;
+    s.strips.items[0].channel.set(3, 1);
+    s.balance();
+    try equal(1, member.nearest(4));
+    member.set(Module.Strip.safe, 1);
+    s.balance();
+    try equal(0, member.nearest(4));
+    try equal(0, bus.nearest(4));
+    Session.Mix.begin(s);
+    Session.Hands.pick(s, .{ .id = bus.id, .index = 2 }, 1);
+    s.balance();
+    try equal(1, member.nearest(4));
+    try equal(0, member.get(4));
+    Session.Mix.finish(s, false);
+    try equal(0, member.nearest(4));
+}
+
+test "mix desk audio clip polarity and envelopes survive undo and file reload" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const spot = Session.Spot{ .strip = try s.addTrack(.audio), .scene = 0 };
+    const frames = try alloc.alloc(Pair, 4800);
+    @memset(frames, sig.both(0.2));
+    try s.addSound(spot, try .init(alloc, "/nowhere/wave.wav", 48000, frames));
+    try s.history.mark(s);
+    const c = &s.at(spot).?.body.sound;
+    c.inverted = true;
+    c.fade_in = 150;
+    c.fade_out = 350;
+    c.shape = .power;
+    try s.history.mark(s);
+    try expect(try s.history.undo(s));
+    try equal(0, s.at(spot).?.body.sound.fade_in);
+    try expect(try s.history.redo(s));
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const other = try Project.read(alloc, 48000, text);
+    defer other.destroy();
+    const saved = &other.at(spot).?.body.sound;
+    try expect(saved.inverted and saved.shape == .power);
+    try equal(150, saved.fade_in);
+    try equal(350, saved.fade_out);
+}
+
+test "mix desk adds a missing return and keeps scene addresses when renewing an effect" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try t.click(.{ .tab = .mix });
+    const channel = s.strip().channel;
+    const send = Ui.Action{ .knob = .{ .id = channel.id, .index = Module.first_send } };
+    try t.gone(send);
+    try t.click(.{ .add_track = .back });
+    s.pick(0);
+    try t.click(.{ .tab = .mix });
+    _ = try t.spot(send);
+    const effect = try s.load(0, .{ .kind = .echo }, null);
+    const value = effect.get(0);
+    try Session.Mix.capture(s, 0);
+    effect.set(0, value + 1);
+    try Session.Mix.audition(s, 0, 0, 0);
+    const fresh = try s.renew(effect.id);
+    try equal(value, fresh.nearest(0));
+    Session.Mix.finish(s, false);
+    try equal(value + 1, fresh.nearest(0));
+    try Session.Mix.audition(s, 0, 0, 0);
+    try equal(value, fresh.nearest(0));
+    Session.Mix.finish(s, false);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const other = try Project.read(alloc, 48000, text);
+    defer other.destroy();
+    try equal(s.mix.scenes[0].items.len, other.mix.scenes[0].items.len);
+}

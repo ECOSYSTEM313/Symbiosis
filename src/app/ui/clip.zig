@@ -31,12 +31,14 @@ pub const side = 224;
 
 /// What can be turned on an audio clip. The tempo is that of the chosen take, and
 /// the last one is how long two takes sound together where one takes over.
-pub const Handle = enum { tempo, gain, transpose, cents, fade };
+pub const Handle = enum { tempo, gain, transpose, cents, fade, fade_in, fade_out };
 pub const handles = std.enums.EnumArray(Handle, Module.Param).init(.{
     .tempo = .{ .name = "BPM", .min = 2000, .max = 40000, .initial = 12000, .log = true, .digits = 2 },
     .gain = .{ .name = "GAIN DB", .min = -70, .max = 24, .initial = 0 },
     .transpose = .{ .name = "TRANSP", .min = -48, .max = 48, .initial = 0 },
     .cents = .{ .name = "CENTS", .min = -50, .max = 50, .initial = 0 },
+    .fade_in = .{ .name = "IN %", .max = 1000, .initial = 0, .digits = 1 },
+    .fade_out = .{ .name = "OUT %", .max = 1000, .initial = 0, .digits = 1 },
     .fade = .{ .name = "FADE MS", .min = 1, .max = Tape.Comp.longest, .initial = 10, .log = true },
 });
 pub fn valueOf(c: *const Tape.Clip, h: Handle) i32 {
@@ -57,7 +59,7 @@ pub fn set(s: *Session, h: Handle, v: i32) void {
         inline else => |k| @field(c, @tagName(k)) = x,
     }
     // Everything else makes playback look at the sound anew.
-    if (h != .gain and h != .fade) c.version +%= 1;
+    if (h != .gain and h != .fade and h != .fade_in and h != .fade_out) c.version +%= 1;
     s.commit();
 }
 const warps = [_][]const u8{ "Off", "Re-pitch", "Beats", "Tones", "Texture" };
@@ -70,12 +72,18 @@ pub fn nextWarp(s: *Session, by: i32) void {
     c.version +%= 1;
     s.commit();
 }
-pub const Switch = enum { loop, reverse };
+pub const Switch = enum { loop, reverse, inverted, shape };
 pub fn flip(s: *Session, what: Switch) void {
     const c = s.sound() orelse return;
     switch (what) {
         .loop => c.loop = !c.loop,
         .reverse => c.reverse = !c.reverse,
+        .inverted => c.inverted = !c.inverted,
+        .shape => c.shape = switch (c.shape) {
+            .linear => .smooth,
+            .smooth => .power,
+            .power => .linear,
+        },
     }
     c.version +%= 1;
     s.commit();
@@ -173,6 +181,16 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
             const runs = Recorder.runOf(s, c.id) != null;
             t.add(.{ .group = .tools, .least = 64, .label = "LOOP", .color = style.teal, .lit = c.loop, .action = .{ .turn_clip = .loop } });
             t.add(.{ .group = .tools, .least = 80, .label = "REVERSE", .color = style.teal, .lit = c.reverse, .action = .{ .turn_clip = .reverse } });
+            t.add(.{ .group = .tools, .least = 66, .label = "INVERT", .color = style.audio, .lit = c.inverted, .action = .{ .turn_clip = .inverted } });
+            for ([_]Handle{ .fade_in, .fade_out }) |h| {
+                const amount: f32 = @floatFromInt(valueOf(c, h));
+                t.add(.{ .group = .tools, .least = 94, .label = t.print("{s} {d:.1}%", .{ if (h == .fade_in) "IN" else "OUT", amount / 10 }), .color = style.audio, .action = .{ .clip_knob = h } });
+            }
+            t.add(.{ .group = .tools, .least = 76, .label = switch (c.shape) {
+                .linear => "LINEAR",
+                .smooth => "SMOOTH",
+                .power => "POWER",
+            }, .action = .{ .turn_clip = .shape } });
             t.add(.{ .group = .tools, .least = 72, .label = if (runs) "● END" else "● TAKE", .color = style.red, .lit = runs, .action = .{ .takes = .record } });
             if (takes.shows(ui, s)) {
                 for ([_][]const u8{ "SPLIT", "JOIN", "TIDY", "FLATTEN" }, [_]Session.Takes.Deed{ .split, .join, .tidy, .flatten }, 0..) |label, deed, i| t.add(.{ .group = .tools, .least = if (deed == .flatten) 78 else 60, .label = label, .action = .{ .takes = deed }, .apart = i == 0 });
@@ -348,10 +366,12 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         .notes => |*own| if (ui.roll.on) notes.draw(ui, s, &own.clip) else drawNotes(ui, s, own, r),
         .sound => |*c| {
             drawKnobs(ui, c, x, below + 6, takes.shows(ui, s));
-            // With little room the two are without their headings.
-            const roomy = d.y + d.h - below >= 204;
+            // When the toolbar wraps, keep Starling's editing controls
+            // accessible in the space below the separation buttons.
+            const space = d.y + d.h - below;
+            const roomy = space >= 204;
             Ui.Streams.draw(ui, c, x, below + @as(i32, if (roomy) 122 else 98), roomy);
-            Ui.Birds.draw(ui, s, c, x, below + @as(i32, if (roomy) 166 else 122), roomy);
+            Ui.Birds.draw(ui, s, c, x, below + @as(i32, if (roomy) 166 else if (space >= 174) 139 else 122), space >= 174);
             if (takes.shows(ui, s)) return takes.draw(ui, s, c);
             drawWave(ui, s, c, r, color);
         },
@@ -419,7 +439,7 @@ fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, several: bool) void {
     ui.small(x + 178, y + 14, 24, 22, "×2", style.dim, false, .{ .tempo_times = .double });
     for (std.enums.values(Handle)) |h| {
         // With a single take there is nothing to fade.
-        if (h == .fade and !several) continue;
+        if (h == .fade_in or h == .fade_out or h == .fade and !several) continue;
         const spec = handles.getPtrConst(h);
         const v = valueOf(c, h);
         const left, const line = switch (h) {
@@ -433,7 +453,7 @@ fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, several: bool) void {
         const used = switch (h) {
             .tempo => c.warp != .off,
             .transpose, .cents => c.warp != .repitch,
-            .gain, .fade => true,
+            .gain, .fade, .fade_in, .fade_out => true,
         };
         panel.knob(ui, left + panel.unit / 2, line, says, if (turning) style.bright else style.dim, if (spec.min < 0 and h != .gain) style.share(spec, 0) else 0, style.share(spec, v), if (used) style.audio else style.edge);
         ui.hit(left, line, panel.unit, 50, .{ .clip_knob = h });
@@ -572,8 +592,9 @@ pub fn paint(g: *Screen, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area,
         const to: i64 = @intFromFloat(@floor(@max(a, b)));
         if (from >= length or to < 0) continue;
         const p = y.peaks(from, @min(to, length));
-        const hi: i32 = @intFromFloat(@min(1, p[1] * loud) * tall);
-        const lo: i32 = @intFromFloat(@max(-1, p[0] * loud) * tall);
+        const level = loud * c.envelope(left / @as(f64, @floatFromInt(c.length())));
+        const hi: i32 = @intFromFloat(@min(1, @max(p[0] * level, p[1] * level)) * tall);
+        const lo: i32 = @intFromFloat(@max(-1, @min(p[0] * level, p[1] * level)) * tall);
         g.fine(r.x * 2 + i, mid - hi, 1, @max(1, hi - lo), color);
     }
 }

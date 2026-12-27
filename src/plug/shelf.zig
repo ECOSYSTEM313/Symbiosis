@@ -103,7 +103,7 @@ fn sortOf(kind: Module.Kind) Sort {
 /// Those that need a part of the window that plug-ins do not have, or notes that go out.
 fn stays(kind: Module.Kind) bool {
     return switch (kind) {
-        .starling, .protein_osc, .protein_effect, .plugin => true,
+        .starling, .tuner, .protein_osc, .protein_effect, .plugin => true,
         else => false,
     };
 }

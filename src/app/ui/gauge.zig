@@ -36,6 +36,7 @@ pub fn width(kind: Module.Kind) i32 {
         .switchback => 150,
         .damselfly, .water_strider => 130,
         .sapsucker => 124,
+        .tuner => 330,
         .starling => 136,
         .geode => 178,
         .badlands => 140,
@@ -82,6 +83,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .switchback => stretches(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
             else => {},
         },
+        .tuner => |b| tuner(ui, m, b.reading(), x, y + 2, w, h),
         .starling => |b| tuned(ui, m, b, x, y + 2, w, h),
         .marsh => |b| switch (b.state) {
             .sapsucker => hits(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
@@ -1004,4 +1006,74 @@ fn stretches(ui: *Ui, m: *const Module, now: u32, x: i32, y: i32, w: i32, h: i32
         if (k + 1 == plan.hold and plan.loop != .always) g.rect(@as(i32, @intFromFloat(@round(left))) - 1, top, 1, tall, style.cv);
     }
     g.text(.small, x + 6, y + 5, style.dim, if (plan.loop == .off) "ITS WAY" else "ROUND AND ROUND");
+}
+
+fn tuner(ui: *Ui, m: *const Module, r: Module.Tuner.Reading, x: i32, y: i32, w: i32, h: i32) void {
+    const T = Module.Tuner;
+    const g = &ui.screen;
+    const set = T.Settings.of(m);
+    const keys = T.presets[set.tuning].keys;
+    const off = m.off.load(.monotonic);
+    const heard = !off and r.hz > 0;
+    const err = set.cents(r.hz);
+    const near = @abs(err) <= 2;
+    const ink: u32 = if (!heard) style.dim else if (near) style.teal else style.cv;
+    const key = set.note(if (heard) r.hz else 0);
+    const tall = h > 120;
+    const mid = x + @divTrunc(w, 2);
+    const top = y + @as(i32, if (tall) 29 else 20);
+    var buf: [48]u8 = undefined;
+    const label = if (key) |k| T.targets[k - T.offset] else "--";
+    g.center(.stage, x + 43, top, if (heard) style.bright else style.dim, label, 0);
+    if (tall) g.center(.small, x + 43, top + 22, style.dim, if (set.lock != 0) "LOCKED" else if (keys.len == 0) "NOTE" else "TARGET", 0);
+    const status = if (off) "BYPASS" else if (!heard) if (r.level <= 0.00001) "LISTENING" else "NO LOCK" else if (near) "IN TUNE" else if (err < 0) "FLAT  →  UP" else "SHARP  →  DOWN";
+    g.center(.body, mid, top - 8, ink, status, 0);
+    const cents = @round(err * 10) / 10;
+    g.center(.value, mid, top + 9, ink, if (!heard) "-- ct" else style.print(&buf, "{s}{d:.1} ct", .{ if (cents > 0) "+" else "", if (cents == 0) 0 else cents }), 0);
+    const actual = (T.Settings{ .a4 = set.a4 }).note(r.hz);
+    const measured = if (!heard) "-- Hz" else if (actual != key) style.print(&buf, "{s} {d:.2} Hz", .{ T.targets[actual.? - T.offset], r.hz }) else style.print(&buf, "{d:.2} Hz", .{r.hz});
+    g.center(.value, x + w - 58, top - 8, style.bright, measured, 0);
+    g.center(.small, x + w - 58, top + 9, style.dim, if (key) |k| style.print(&buf, "REF {d:.2}", .{set.frequency(k)}) else style.print(&buf, "A4 {d:.1}", .{set.a4}), 0);
+
+    const axis = top + @as(i32, if (tall) 43 else 36);
+    const half = 140;
+    g.rect(mid - half, axis, half * 2 + 1, 1, style.edge);
+    g.tint(mid - 6, axis - 10, 13, 21, style.teal, 44);
+    for (0..21) |i| {
+        const k = @as(i32, @intCast(i)) - 10;
+        const tick: i32 = if (k == 0) 10 else if (@mod(k, 5) == 0) 7 else if (@mod(k, 2) == 0) 5 else 3;
+        const at = mid + k * 14;
+        g.rect(at, axis - tick, 1, 2 * tick + 1, if (k == 0) style.teal else style.dim);
+        if (tall and @mod(k, 5) == 0) g.center(.small, at, axis + 18, style.dim, style.print(&buf, "{s}{d}", .{ if (k > 0) "+" else "", k * 5 }), 0);
+    }
+    if (heard) {
+        const needle = mid + @as(i32, @intFromFloat(@round(std.math.clamp(err / 50, -1, 1) * half)));
+        g.rect(needle - 1, axis - 11, 3, 23, ink);
+        g.rect(needle - 3, axis - 12, 7, 4, ink);
+    }
+    if (tall) {
+        const db = fx.dsp.decibels(r.level);
+        const at = y + h - 46;
+        g.text(.small, x + 9, at, style.dim, style.print(&buf, "A4 {d:.1} Hz", .{set.a4}));
+        g.center(.small, mid, at + 6, style.dim, if (db < -90) "INPUT -- dB" else style.print(&buf, "INPUT {d:.0} dB", .{db}), 0);
+        const muted = !off and m.nearest(5) == 1;
+        g.center(.small, x + w - 41, at + 6, if (muted) style.red else style.dim, if (muted) "MUTED" else "THROUGH", 0);
+    }
+    // Buttons use the same discrete choice as TARGET, including undo,
+    // MIDI mapping and automation. Auto releases any fixed target.
+    const at = y + h - 27;
+    const which = Ui.Setting{ .id = m.id, .index = T.target };
+    ui.small(x + 8, at, 48, 21, "AUTO", style.audio, set.lock == 0, .{ .choice = .{ .setting = which, .by = -@as(i32, set.lock) } });
+    if (keys.len == 0) {
+        if (key) |k| {
+            const goal = k - T.offset;
+            ui.small(x + 61, at, w - 69, 21, style.print(&buf, "{s} {s}", .{ if (set.lock == 0) "LOCK TO" else "LOCKED TO", label }), style.audio, set.lock != 0, .{ .choice = .{ .setting = which, .by = @as(i32, goal) - set.lock } });
+        } else g.center(.small, mid + 24, at + 10, style.dim, "PLAY A SINGLE NOTE", 0);
+    } else {
+        const stride = @divTrunc(w - 65, @as(i32, @intCast(keys.len)));
+        for (keys, 0..) |k, i| {
+            const goal = k - T.offset;
+            ui.small(x + 61 + stride * @as(i32, @intCast(i)), at, stride - 3, 21, T.targets[goal], if (set.lock == goal) style.audio else if (key == k) ink else style.dim, key == k, .{ .choice = .{ .setting = which, .by = @as(i32, goal) - set.lock } });
+        }
+    }
 }

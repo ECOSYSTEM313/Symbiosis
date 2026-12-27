@@ -89,6 +89,7 @@ pub const pairs = 32;
 pub const Sides = struct {
     /// Frames of the longest buffer.
     pub const room = 4096;
+    main: usize = 0,
     /// How many pairs the device has. Whatever goes to others is not heard.
     count: usize = 0,
     /// Where the block begins in the buffer, and how long that is.
@@ -142,6 +143,9 @@ pub const Context = struct {
     input: ?Input = null,
     /// Where sound goes that does not go through the master.
     sides: ?*Sides = null,
+    cues: [2]u8 = @splat(255),
+    /// Tenths of a decibel from the master controls.
+    vca: [4]f32 = @splat(0),
     /// So many ticks the timeline is behind the song. At the end of its loop it
     /// starts over, while the song itself goes on, and with it all that keeps time.
     shift: i64 = 0,

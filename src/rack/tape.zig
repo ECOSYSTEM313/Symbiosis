@@ -27,6 +27,7 @@ pub const phase = 1;
 /// at its own pitch. Then it is cut where something begins to sound, or taken
 /// apart into short grains that fit together or fall as they like.
 pub const Warp = enum { off, repitch, beats, tones, texture };
+pub const Fade = enum { linear, smooth, power };
 pub const Clip = struct {
     pub const max_steps = 512 * 16;
     id: u32 = 0,
@@ -42,6 +43,11 @@ pub const Clip = struct {
     warp: Warp = .off,
     /// Decibels, half tones and hundredths of one.
     gain: i32 = 0,
+    inverted: bool = false,
+    /// Tenths of a percent of the clip. The envelope follows musical time.
+    fade_in: i32 = 0,
+    fade_out: i32 = 0,
+    shape: Fade = .linear,
     transpose: i32 = 0,
     cents: i32 = 0,
     reverse: bool = false,
@@ -53,12 +59,24 @@ pub const Clip = struct {
     /// The knobs of the rack that move with it.
     curves: Curves = .{},
 
+    pub fn envelope(c: *const Clip, fraction: f64) f32 {
+        const sign: f32 = if (c.inverted) -1 else 1;
+        if (c.fade_in == 0 and c.fade_out == 0) return sign;
+        const up = if (c.fade_in == 0) 1 else fraction * 1000 / fl(c.fade_in);
+        const down = if (c.fade_out == 0) 1 else (1 - fraction) * 1000 / fl(c.fade_out);
+        const x: f32 = @floatCast(std.math.clamp(@min(up, down), 0, 1));
+        return sign * switch (c.shape) {
+            .linear => x,
+            .smooth => x * x * (3 - 2 * x),
+            .power => @sin(x * std.math.pi / 2),
+        };
+    }
     pub fn length(c: *const Clip) i64 {
         return @as(i64, c.steps) * Track.ticks_per_step;
     }
     /// Everything but its number, its version and the knobs that move with it.
     pub fn alike(a: *const Clip, b: *const Clip) bool {
-        inline for (.{ "steps", "loop", "warp", "gain", "transpose", "cents", "reverse", "record", "into" }) |f| if (@field(a, f) != @field(b, f)) return false;
+        inline for (.{ "steps", "loop", "warp", "gain", "inverted", "fade_in", "fade_out", "shape", "transpose", "cents", "reverse", "record", "into" }) |f| if (@field(a, f) != @field(b, f)) return false;
         return a.comp.alike(&b.comp);
     }
     /// Frames of a take that belong to a tick of the song, if it is even.
@@ -192,6 +210,7 @@ shared: usize = 1,
 rise: usize = 0,
 soft: bool = false,
 gain: Module.Glide = .{},
+envelope_level: f32 = 1,
 random: u32 = 0x2545f491,
 /// The end of what was cut off.
 tail: [fade]Pair = @splat(both(0)),
@@ -545,6 +564,7 @@ pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.
             t.pass += 1;
             if (c.rounds()) t.round(ctx, i) else if (c.loop) t.enter(ctx, @max(0, local - length)) else t.active = false;
         } else if (t.active and local >= t.edge - epsilon) t.join(ctx, local);
+        if (t.active) t.envelope_level = c.envelope(if (c.fade_in == 0 and c.fade_out == 0) 0 else @mod(@max(0, local), length) / length);
         y.* = t.next(c);
         if (in.count[0] > 0) {
             const heard_now = switch (monitor) {
@@ -1086,7 +1106,7 @@ fn cut(t: *Tape) void {
 /// Only one of the two.
 fn shed(t: *Tape, h: *Head) void {
     if (h.frames.len == 0) return;
-    const level = t.loudness(t.clip);
+    const level = t.loudness(t.clip) * t.envelope_level;
     for (0..fade) |i| {
         const rest = if (t.tail_at + i < fade) t.tail[t.tail_at + i] else both(0);
         const x = @as(f32, @floatFromInt(i + 1)) / (fade + 1);
@@ -1110,7 +1130,7 @@ fn next(t: *Tape, c: *const Clip) Pair {
             t.old.tread(c.warp);
             t.left -= 1;
         }
-        y *= both(t.gain.next(@exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206), t.rate));
+        y *= both(t.envelope_level * t.gain.next(@exp2(@as(f32, @floatFromInt(c.gain)) / 6.0206), t.rate));
         t.head.tread(c.warp);
         if (t.rise > 0) {
             const left: f32 = @floatFromInt(t.rise);

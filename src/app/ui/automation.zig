@@ -118,11 +118,11 @@ pub fn sheet(ui: *const Ui, s: *const Session) ?editor.Sheet {
 /// return, or the knob of a plug-in that turns nothing.
 fn offers(s: *const Session, m: *const Module, i: usize) bool {
     if (!m.moves(i)) return false;
-    if (m.kind == .channel and i >= Module.first_send) {
+    if (m.kind == .channel and (i >= Module.first_send and i < Module.first_send + Module.sends or i >= Module.Strip.pre and i < Module.Strip.pre + Module.sends)) {
         const home = s.homeOf(m) orelse return false;
         if (s.strips.items[home].sort() == .back) return false;
         return for (s.strips.items) |*x| {
-            if (x.sort() == .back and x.send == i - Module.first_send) break true;
+            if (x.sort() == .back and x.send == i - (if (i >= Module.Strip.pre) @as(usize, Module.Strip.pre) else Module.first_send)) break true;
         } else false;
     }
     if (m.kind == .plugin) if (Module.Plugin.knobAt(i)) |k| return m.state.plugin.knobName(k) != null;
@@ -341,6 +341,7 @@ pub fn setMode(ui: *Ui, s: *Session, i: usize, mode: Mode) void {
         .read => "READ: the knobs follow the lanes of the clips. What you turn yourself is yours until RESUME.",
         .touch => "TOUCH: while the song plays, what you turn goes into the clip, as long as you hold it.",
         .latch => "LATCH: what you turn goes into the clip, and on from there until the clip or the song ends.",
+        .touch_latch => "T/L touches level faders and latches other controls until the clip or song ends.",
         .off => "OFF: the knobs stay where you put them, and the lanes of this track wait.",
     };
 }
@@ -464,7 +465,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const d = ui.areas().detail;
     for (std.enums.values(Mode), Map.modes, 0..) |mode, label, i| {
         const now = s.strip().mode == mode;
-        ui.small(d.x + 16 + @as(i32, @intCast(i)) * 50, clip.under(ui, s) + 4, 49, 18, label, if (mode.writes()) style.red else if (mode == .read) style.teal else style.dim, now, .{ .mode = mode });
+        ui.small(d.x + 16 + @as(i32, @intCast(i)) * 41, clip.under(ui, s) + 4, 40, 18, label, if (mode.writes()) style.red else if (mode == .read) style.teal else style.dim, now, .{ .mode = mode });
     }
     drawList(ui, s, listArea(ui, s));
     const x = sheet(ui, s) orelse return;

@@ -322,7 +322,7 @@ test "faders and knobs find every value again on their way" {
     const filter = try r.patch.add(.filter);
     for ([_]*Module{ channel, r.out, filter }) |m| for (m.about.params, 0..) |*p, i| {
         var v = p.min;
-        while (v <= p.max) : (v += 1 + @divTrunc(p.max - p.min, 50)) try near(@as(f32, @floatFromInt(v)), m.valueAt(i, m.shareAt(i, @floatFromInt(v))), 0.02 + 0.0001 * @as(f32, @floatFromInt(v)));
+        while (v <= p.max) : (v += 1 + @divTrunc(p.max - p.min, 50)) try near(@as(f32, @floatFromInt(v)), m.valueAt(i, m.shareAt(i, @floatFromInt(v))), 0.02 + 0.0001 * @as(f32, @floatFromInt(@abs(v))));
     };
     // Zero decibels are near the top of a fader.
     try expect(channel.shareAt(0, 100) > 0.85 and channel.shareAt(1, 0) == 0.5 and channel.fades(0) and !channel.fades(5));

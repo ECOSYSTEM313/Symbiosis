@@ -19,6 +19,7 @@ const West = @import("west.zig");
 pub const Works = @import("works.zig");
 pub const Wilds = @import("wilds.zig");
 pub const Marsh = @import("marsh.zig");
+pub const Tuner = @import("tuner.zig");
 pub const Starling = @import("starling.zig");
 pub const Plugin = @import("plugin.zig");
 pub const Protein = @import("protein.zig");
@@ -27,12 +28,14 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
 pub const Descriptor = struct { name: []const u8, what: []const u8 = "", words: []const u8 = "", in: []const Port, out: []const Port, params: []const Param };
 /// Jacks of a channel that lead to the returns, and the first of their knobs.
+pub const Strip = @import("strip.zig");
+pub const Analysis = @import("analysis.zig");
 pub const sends = 4;
 pub const first_send = 5;
 pub const max_in = Plugin.ins.len;
@@ -412,8 +415,8 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
     .reef = .{ .name = "Coral Reef", .what = "Every key its own", .words = "korg ps-3100 ps-3200 ps-3300 divide down divider organ string machine fully polyphonic resonator", .in = &.{ notes("Notes"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &Reef.params },
     .sh101 = .{ .name = "SH-101", .what = "One-voice synth", .words = "analog mono bass roland", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
     // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
-    .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &.{ audio("Out"), audio("Send A"), audio("Send B"), audio("Send C"), audio("Send D") }, .params = &.{ range("LEVEL", 0, 125, 100), range("PAN", -100, 100, 0), choice("MUTE", &.{ "Off", "On" }, 0), choice("SOLO", &.{ "Off", "On" }, 0), .{ .name = "CUT", .max = 1, .initial = 0, .hidden = true }, knob("SEND A", 0), knob("SEND B", 0), knob("SEND C", 0), knob("SEND D", 0) } },
-    .out = .{ .name = "Output", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{knob("LEVEL", 80)} },
+    .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &.{ audio("Out"), audio("Send A"), audio("Send B"), audio("Send C"), audio("Send D") }, .params = &Strip.params },
+    .out = .{ .name = "Output", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &Strip.master },
     .lfo = .{ .name = "LFO", .in = &.{ cv("Reset"), cv("Rate") }, .out = &.{cv("Out")}, .params = &.{
         choice("SHAPE", &synth.lfo.names, 0),                                                    choice("SYNC", &([_][]const u8{"Off"} ++ synth.lfo.division_names), 0),
         .{ .name = "RATE HZ", .min = 1, .max = 5000, .initial = 100, .log = true, .digits = 2 }, range("CV AMT", -100, 100, 50),
@@ -428,6 +431,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(.{ .name = "", .
     .protein_filter = .{ .name = "Protein filter", .what = "Build it yourself", .words = "protein code patch custom edit script", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Mod") }, .out = &.{audio("Out")}, .params = &protein_params },
     .protein_effect = .{ .name = "Protein effect", .what = "Build it yourself", .words = "protein code patch custom edit script", .in = &.{ audio("In"), audio("Side"), cv("Mod") }, .out = &.{audio("Out")}, .params = &protein_params },
     .protein_control = .{ .name = "Protein modulator", .what = "Build it yourself", .words = "protein code patch custom lfo envelope edit script", .in = &.{ cv("Gate"), cv("Pitch"), audio("In"), cv("Mod") }, .out = &.{cv("Out")}, .params = &protein_params },
+    .tuner = Tuner.about,
     .starling = Starling.about,
     .plugin = .{ .name = "Plugin", .in = &Plugin.ins, .out = &Plugin.outs, .params = &Plugin.params },
     .drums = .{ .name = "Menagerie", .what = "16 drum pads", .words = "drum rack kit machine", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
@@ -522,7 +526,7 @@ pub fn device(kind: Kind) bool {
 /// Sound goes in at the first jack and comes out changed at the first jack, so
 /// it can stand in the middle of a cable.
 pub fn inserts(kind: Kind) bool {
-    return kind == .color or kind == .transient or kind == .starling or kind == .protein_effect or kind == .fiddlehead or kind == .moonflower or fxOf(kind) != null;
+    return kind == .color or kind == .transient or kind == .starling or kind == .tuner or kind == .protein_effect or kind == .fiddlehead or kind == .moonflower or fxOf(kind) != null;
 }
 /// Plays notes by itself, so it can stand between the two.
 pub fn instrument(kind: Kind) bool {
@@ -612,6 +616,8 @@ pub fn shutter(kind: Kind) ?u8 {
 /// What the clips make of a setting while they play. The knob itself stays where
 /// a hand has put it.
 pub const Ride = struct {
+    pub const none = std.math.minInt(i32);
+    preview: std.atomic.Value(i32) = .init(none),
     /// In the units of the setting, as float bits. No number while no clip moves it.
     value: std.atomic.Value(u32) = .init(nobody),
     /// Set by the main thread. When a clip begins, the audio thread sends away who
@@ -727,8 +733,9 @@ const State = union(enum) {
     wilds: *Wilds,
     marsh: *Marsh,
     starling: *Starling,
-    channel: [2 + sends]Glide,
-    out: Glide,
+    tuner: *Tuner,
+    channel: Strip,
+    out: struct { gain: Glide = .{}, analysis: *Analysis },
     drums: *Drum.Kit,
     drum: *Drum,
     plugin: *Plugin,
@@ -931,9 +938,14 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             x.* = .init(rate, id);
             break :blk .{ .reef = x };
         },
-        .channel => .{ .channel = @splat(.{}) },
-        .out => .{ .out = .{} },
+        .channel => .{ .channel = .{} },
+        .out => blk: {
+            const meter = try alloc.create(Analysis);
+            meter.* = .init(rate);
+            break :blk .{ .out = .{ .analysis = meter } };
+        },
         .drums => .{ .drums = try make(alloc, Drum.Kit) },
+        .tuner => .{ .tuner = try Tuner.create(alloc, rate) },
         .starling => .{ .starling = try Starling.create(alloc, rate) },
         .lfo => .{ .lfo = @splat(0) },
         .color => .{ .color = .{} },
@@ -1010,7 +1022,8 @@ pub fn release(m: *Module) void {
             if (b.mine.raw) |x| x.destroy();
             m.alloc.destroy(b);
         },
-        .voices, .adsr, .amp, .mix, .input, .outward, .channel, .out, .lfo, .color, .transient => {},
+        .out => |o| m.alloc.destroy(o.analysis),
+        .voices, .adsr, .amp, .mix, .input, .outward, .channel, .lfo, .color, .transient => {},
         inline else => |p| m.alloc.destroy(p),
     }
     m.alloc.free(m.params);
@@ -1058,10 +1071,14 @@ pub fn yield(m: *Module, i: usize) void {
 }
 /// The setting as it is heard: what a clip makes of it, or else the knob.
 pub fn heard(m: *const Module, i: usize) f32 {
+    const v = m.rides[i].preview.load(.acquire);
+    if (v != Ride.none) return @floatFromInt(v);
     return m.led(i) orelse @floatFromInt(m.get(i));
 }
 /// The same as a whole number.
 pub fn nearest(m: *const Module, i: usize) i32 {
+    const trial = m.rides[i].preview.load(.acquire);
+    if (trial != Ride.none) return trial;
     return if (m.led(i)) |v| @intFromFloat(@round(v)) else m.get(i);
 }
 /// Main thread: whether a setting has no place on the panel, at least not now.
@@ -1272,18 +1289,16 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 m.out[0].audio.data[0][i] = e.tick();
             }
         },
-        .channel => |*g| for (from..to) |i| {
-            const level = if (m.nearest(2) + m.nearest(4) > 0) 0 else m.percent(0);
-            const pan = m.percent(1);
-            const gain = Pair{ g[0].next(level * @min(1, 1 - pan), m.rate), g[1].next(level * @min(1, 1 + pan), m.rate) };
-            const x = in.sum(0, i) * gain;
-            m.out[0].audio.data[0][i] = x;
-            for (g[2..], 0..) |*send, k| m.out[1 + k].audio.data[0][i] = x * both(send.next(m.percent(first_send + k), m.rate));
-        },
-        .out => |*g| for (from..to) |i| {
-            const x = finite(in.sum(0, i) * both(g.next(m.percent(0), m.rate)));
-            // Loudspeakers have an end. A file may be made quieter afterwards.
-            m.out[0].audio.data[0][i] = if (m.offline) x else @max(both(-1), @min(both(1), x));
+        .channel => |*g| g.process(m, in, ctx, from, to),
+        .out => |*g| {
+            const measure = g.analysis.begin(m.rate);
+            const goal = m.percent(0) * fx.dsp.linear(m.heard(Strip.output_trim) * 0.1);
+            for (from..to) |i| {
+                const x = finite(in.sum(0, i) * both(g.gain.next(goal, m.rate)));
+                if (measure) g.analysis.next(x);
+                // Loudspeakers have an end. A file may be made quieter afterwards.
+                m.out[0].audio.data[0][i] = if (m.offline) x else @max(both(-1), @min(both(1), x));
+            }
         },
         .sh101 => |x| x.process(m, in, ctx, from, to),
         .reef => |x| x.process(m, in, ctx, from, to),
@@ -1292,6 +1307,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .works => |x| x.process(m, in, ctx, from, to),
         .wilds => |x| x.process(m, in, ctx, from, to),
         .marsh => |x| x.process(m, in, ctx, from, to),
+        .tuner => |x| x.process(m, in, from, to),
         .starling => |x| x.process(m, in, ctx, from, to),
         .drums => |k| k.process(m, in, from, to),
         .drum => |d| d.process(m, in, from, to),

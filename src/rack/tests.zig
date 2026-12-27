@@ -2294,3 +2294,164 @@ test "a wave folder and a gate that are switched off let the sound through" {
         for (buf[3000..]) |x| try std.testing.expectApproxEqAbs(0.5, @abs(x[0]), 0.001);
     }
 }
+
+test "mix desk combines VCA offsets once, keeps pre sends independent, and pans mono at equal power" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const master = try r.patch.add(.out);
+    const strip = try r.patch.add(.channel);
+    const source = try r.patch.add(.delay);
+    try r.patch.connect(source, 0, strip, 0);
+    try r.patch.connect(strip, 0, master, 0);
+    source.set(0, 1);
+    master.set(0, 100);
+    master.set(1, -60);
+    master.set(2, -30);
+    strip.set(Module.Strip.vca, 1);
+    strip.set(Module.Strip.vca + 1, 1);
+    strip.set(Module.Strip.offset, 30);
+    strip.set(Module.Strip.polarity, 1);
+    strip.set(Module.Strip.format, 1);
+    strip.set(Module.Strip.trim, -30);
+    strip.set(0, 50);
+    strip.set(Module.first_send, 100);
+    strip.set(Module.first_send + 1, 100);
+    strip.set(Module.Strip.pre, 1);
+    try r.engine.publish(&r.patch);
+    const line = source.state.delay.line;
+    line[line.len - 48] = sig.both(1);
+    var buf: [1]Pair = undefined;
+    r.engine.render(&buf);
+    const d = @import("fx").dsp;
+    const pre_level = -d.linear(-3) * @sqrt(@as(f32, 0.5));
+    const after = pre_level * 0.5 * d.linear(-6);
+    inline for (0..2) |i| {
+        try std.testing.expectApproxEqAbs(pre_level, strip.out[1].audio.data[0][0][i], 0.00001);
+        try std.testing.expectApproxEqAbs(after, strip.out[2].audio.data[0][0][i], 0.00001);
+        try std.testing.expectApproxEqAbs(after, buf[0][i], 0.00001);
+    }
+}
+
+test "mix desk talkback stays on the requested pair and monitor controls leave other outputs untouched" {
+    var room = @import("room.zig"){};
+    const sides = try alloc.create(sig.Sides);
+    defer alloc.destroy(sides);
+    sides.* = .{ .count = 3, .main = 1 };
+    sides.begin(5);
+    sides.at = 2;
+    room.pairs[0].store(1, .monotonic);
+    room.pairs[1].store(2, .monotonic);
+    const cues = room.destinations(sides);
+    try equal([2]u8{ 255, 2 }, cues);
+    var mic: [sig.inputs][sig.block]f32 = undefined;
+    mic[0] = @splat(0.5);
+    room.talk.store(true, .monotonic);
+    room.talkback(&.{ .rate = 48000, .frames = 3, .position = 0, .increment = 0, .tempo = 120, .playing = false, .jump = false, .input = .{ .data = &mic, .count = 1 }, .sides = sides, .cues = cues });
+    try equal(4, sides.used);
+    try equal(0, sides.data[2][1][0]);
+    try equal(0.25, sides.data[2][2][1]);
+    sides.count = 2;
+    try equal([2]u8{ 255, 255 }, room.destinations(sides));
+    var data = [_]f32{ 0.8, 0.7, 1, 0, 0.4, 0.5 };
+    room.dim.store(true, .monotonic);
+    room.mono.store(true, .monotonic);
+    room.listen(48000, 1, 6, &data);
+    try equal(0.8, data[0]);
+    try equal(0.5, data[5]);
+    try std.testing.expectApproxEqAbs(0.05, data[2], 0.00001);
+    try equal(data[2], data[3]);
+}
+
+test "mix desk analysis detects inverted sides, reports true peak and limits suggested gain" {
+    var a = Module.Analysis.init(48000);
+    for (0..48000) |i| {
+        const x = 0.5 * @sin(@as(f32, @floatFromInt(i)) * std.math.tau / 48);
+        a.next(.{ x, -x });
+    }
+    const r = a.readings.take().?.*;
+    try expect(r.integrated > -10 and r.integrated < 0);
+    try std.testing.expectApproxEqAbs(-1, r.correlation, 0.001);
+    try std.testing.expectApproxEqAbs(-6, r.peak, 0.2);
+    try std.testing.expectApproxEqAbs(3, r.crest, 0.1);
+    try expect(r.bands[1] > r.bands[0] and r.bands[1] > r.bands[2]);
+    try std.testing.expectApproxEqAbs(-1, r.advice(0).? + r.peak, 0.001);
+    a.enabled.store(true, .monotonic);
+    a.reset.store(true, .monotonic);
+    try expect(a.begin(48000) and a.readings.take().?.advice(-14) == null);
+}
+
+test "North Tuner monitors an input while stopped, passes audio intact, mutes and bypasses without stale CV" {
+    var patch = Patch{ .alloc = alloc, .rate = 48000 };
+    defer patch.deinit();
+    const input = try patch.add(.input);
+    const m = try patch.add(.tuner);
+    const out = try patch.add(.out);
+    out.set(0, 100);
+    try patch.connect(input, 0, m, 0);
+    try patch.connect(m, 0, out, 0);
+    const plan = try patch.compile();
+    defer plan.destroy();
+    plan.enter(null);
+    var samples: [sig.inputs][sig.block]f32 = @splat(@splat(0));
+    const ctx = sig.Context{ .rate = 48000, .frames = sig.block, .position = 0, .increment = 0, .jump = false, .playing = false, .tempo = 120, .input = .{ .data = &samples, .count = 2 } };
+    var audio: [sig.block]Pair = undefined;
+    const last = sig.block - 1;
+    const t = m.state.tuner;
+    const near = std.testing.expectApproxEqAbs;
+    const frequency = 440 * @exp2(@as(f32, 12.5 / 1200.0));
+    for (0..700) |block| {
+        if (block == 200) try expect(m.setNamed("OUTPUT", 1));
+        if (block == 350) try expect(m.setNamed("A4 HZ", 4432));
+        if (block == 400) m.off.store(true, .release);
+        if (block == 550) {
+            m.off.store(false, .release);
+            try expect(m.setNamed("INPUT", 1));
+        }
+        for (0..sig.block) |i| {
+            const v = 0.25 * @sin(std.math.tau * frequency * @as(f32, @floatFromInt(block * sig.block + i)) / 48000);
+            samples[0][i] = if (block < 200) -v else 0;
+            samples[1][i] = v;
+        }
+        @memset(&audio, sig.both(0));
+        plan.run(&ctx, &audio);
+        if (block < 200) for (audio, 0..) |f, i| {
+            try equal(samples[0][i], f[0]);
+            try equal(samples[1][i], f[1]);
+        };
+        if (block == 199 or block == 349) {
+            try near(frequency, t.reading().hz, 0.05);
+            try near(@as(f32, 0.75 + 12.5 / 1200.0), m.out[1].cv.data[0][last], 0.0001);
+            try equal(1, m.out[2].cv.data[0][last]);
+            try near(0.25, m.out[3].cv.data[0][last], 0.01);
+            if (block == 349) try equal(0, audio[last][1]);
+        }
+        if (block == 399) try near(0, m.out[3].cv.data[0][last], 0.01);
+        if (block == 549 or block == 699) {
+            try equal(0, t.reading().hz);
+            try equal(0, m.out[2].cv.data[0][last]);
+            try equal(0, m.out[3].cv.data[0][last]);
+            if (block == 549) try equal(samples[1][last], audio[last][1]);
+        }
+    }
+}
+test "North Tuner targets the closest open string or a fixed reference" {
+    const T = Module.Tuner;
+    var s = T.Settings{};
+    try equal(69, s.note(440).?);
+    try equal(null, s.note(0));
+    for (T.presets, 0..) |preset, i| {
+        s.tuning = i;
+        for (preset.keys) |k| {
+            const hz = s.frequency(k);
+            try equal(k, s.note(hz * 1.01).?);
+            try std.testing.expectApproxEqAbs(-20, s.cents(hz * @exp2(@as(f32, -20.0 / 1200.0))), 0.01);
+        }
+    }
+    s.tuning = 2;
+    try equal(38, s.note(82.4).?);
+    s.lock = 45 - T.offset;
+    try equal(45, s.note(0).?);
+    try std.testing.expectApproxEqAbs(-1200, s.cents(55), 0.01);
+    s.a4 = 432;
+    try equal(108, s.frequency(45));
+}

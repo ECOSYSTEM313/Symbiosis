@@ -563,7 +563,7 @@ fn moduleName(s: *const Session, id: u32, buf: *[96]u8) []const u8 {
     if (m.kind == .channel) return style.print(buf, "{s}", .{style.fit(track, 24)});
     return style.print(buf, "{s} · {s}", .{ style.fit(track, 16), style.fit(m.title(), 16) });
 }
-pub const modes = [_][]const u8{ "READ", "TOUCH", "LATCH", "OFF" };
+pub const modes = [_][]const u8{ "READ", "TOUCH", "LATCH", "OFF", "T/L" };
 comptime {
     std.debug.assert(modes.len == std.enums.values(Session.Hands.Mode).len);
 }
