@@ -64,6 +64,12 @@ const File = struct {
     }
 };
 
+/// Whether an audio track can take this file, without reading all of it.
+pub fn readable(path: []const u8) bool {
+    const file = File.open(path) catch return false;
+    defer file.close();
+    return file.rate >= Recording.slowest and file.rate <= Recording.fastest;
+}
 /// The whole sound for an audio track, with its first two channels.
 pub fn open(alloc: std.mem.Allocator, path: []const u8) !*Recording {
     return begin(alloc, path, Recording.seconds);

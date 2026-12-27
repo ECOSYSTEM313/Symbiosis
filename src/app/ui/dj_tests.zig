@@ -104,6 +104,53 @@ test "DJ six decks feed the rack while stopped, respect crossfader sides and cap
     try expect(Decks.get(copy, 5).?.deck.sound != null);
     try expect(!Decks.get(copy, 5).?.deck.status().playing);
 }
+test "DJ KEEP takes all decks from the same moment, even when one has not reported its last buffer yet" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    s.engine.quiet = 100;
+    const sound = try source();
+    defer sound.release();
+    const a = try bind(s, 0, sound);
+    const b = try bind(s, 1, sound);
+    a.deck.send(.{ .play = true });
+    b.deck.send(.{ .play = true });
+    _ = run(s, 4 * 48000 + 4800);
+    const before = b.deck.status();
+    _ = run(s, 256);
+    const after = a.deck.status();
+    try expect(after.heard > before.heard and after.seconds > before.seconds);
+    try near(before.seconds, after.earlier(before.heard).seconds, 1e-6);
+    // The second deck is still where it was a buffer ago.
+    b.deck.report.publish(&.{ .serial = b.deck.serial, .state = before });
+    _ = try Decks.arrange(s, 0, true);
+    const x = s.strips.items[Decks.index(s, 0).?].line.items[0].leaf.slot.body.sound.comp.open();
+    const y = s.strips.items[Decks.index(s, 1).?].line.items[0].leaf.slot.body.sound.comp.open();
+    try equal(y.from, x.from);
+}
+test "DJ keys 1 to 8 set and clear pads by their place on the keyboard, also with Shift" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    try expect(!Ui.DJ.listens(ui));
+    ui.visit(s, .dj);
+    const sound = try source();
+    defer sound.release();
+    const a = try bind(s, 0, sound);
+    _ = run(s, 512);
+    try expect(Ui.DJ.listens(ui));
+    for ([_]u16{ 18, 19, 20, 21, 23, 22, 26, 28 }, 0..) |place, i| {
+        const ch = Ui.DJ.digit(place).?;
+        try equal('1' + i, ch);
+        try expect(ui.key(s, ch, .{}));
+        try expect(a.pads[i] != null);
+        try expect(ui.key(s, ch, .{ .shift = true }));
+        try expect(a.pads[i] == null);
+    }
+    try equal(null, Ui.DJ.digit(25));
+    try equal(null, Ui.DJ.digit(0));
+}
 test "DJ DDJ profiles, release edges, pickup, hot pads, deck banks and disconnect during scratch" {
     const b = try Bench.init(&.{ "DDJ-FLX4", "DDJ-400" });
     defer b.deinit();
@@ -326,7 +373,7 @@ test "DJ deck and library stay together when the sounds are collected" {
     const d = Decks.get(s, 0).?;
     const song = ui.dj.library.get(d.song).?;
     _ = run(s, 512);
-    _ = try @import("../collect.zig").collect(io, alloc, s, home);
+    _ = try @import("../collect.zig").collect(io, alloc, s, home, &.{});
     try expect(!std.mem.eql(u8, d.deck.sound.?.path, song.path));
     try t.click(.{ .dj = .{ .deck = .{ .number = 0, .op = .pad2 } } });
     try expect(song.cues[1] != null);

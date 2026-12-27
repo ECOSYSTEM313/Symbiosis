@@ -50,6 +50,11 @@ pub const most_blocks = 4 * Timeline.most;
 const max_size = 320 * 1024 * 1024;
 /// The end of the name of the folder where the earlier versions of a project are.
 pub const versions = " Versions";
+/// The folder with the collected sounds of a song, and in there the list that tells
+/// which file each of them is a copy of. Earlier versions name the old places still.
+pub const sounds = " Sounds";
+const list_name = "Collected.json";
+const List = struct { symbiosis: u32 = 1, places: []const Moved = &.{} };
 
 pub const File = struct {
     symbiosis: u32,
@@ -1453,6 +1458,10 @@ fn lineOf(a: std.mem.Allocator, s: *const Session, i: usize, here: i64) !?File.L
 pub fn read(alloc: std.mem.Allocator, rate: f64, text: []const u8) !*Session {
     return parse(alloc, rate, text, .{});
 }
+/// The same song once more, with sounds that were gone in the places where they are now.
+pub fn readMoved(alloc: std.mem.Allocator, s: *const Session, text: []const u8, moved: []const Moved) !*Session {
+    return parse(alloc, s.engine.rate, text, .{ .near = s, .moved = moved });
+}
 /// The same project once more at another rate, for whoever plays it into a file
 /// while this one goes on. It borrows the sounds of the audio tracks.
 pub fn fork(alloc: std.mem.Allocator, s: *const Session, rate: f64) !*Session {
@@ -1480,9 +1489,14 @@ pub fn steady(s: *Session, bpm: f64) void {
     Timeline.setTempo(s, 0, bpm);
     Timeline.tell(s);
 }
+/// Where a file was, and where it is.
+pub const Moved = struct { from: []const u8, to: []const u8 };
 pub const Source = struct {
+    moved: []const Moved = &.{},
     /// Where the sounds are looked for that have moved.
     folders: []const []const u8 = &.{},
+    /// Copies that were made of files. They count only if the file itself is gone.
+    copies: []const Moved = &.{},
     /// The project that this is a copy of, and where that was when it was written.
     like: ?*const Session = null,
     here: i64 = 0,
@@ -1491,6 +1505,11 @@ pub const Source = struct {
     /// The same song at another time. They share the sounds that both have, and
     /// what is new in either has a number that the other does not know.
     near: ?*const Session = null,
+
+    fn now(x: *const Source, path: []const u8) []const u8 {
+        for (x.moved) |*m| if (std.mem.eql(u8, m.from, path)) return m.to;
+        return path;
+    }
 };
 /// The other version of the song has it already.
 fn sharedAt(s: *const Session, path: []const u8, part: ?File.Part) ?*Tape.Sound {
@@ -1513,6 +1532,9 @@ fn sharedAt(s: *const Session, path: []const u8, part: ?File.Part) ?*Tape.Sound 
 /// the folder that they were in.
 fn soundAt(alloc: std.mem.Allocator, path: []const u8, source: *const Source) !*Tape.Sound {
     if (Sound.open(alloc, path)) |x| return x else |e| if (e == error.OutOfMemory) return e;
+    for (source.copies) |*m| if (std.mem.eql(u8, m.from, path)) {
+        if (Sound.open(alloc, m.to)) |x| return x else |e| if (e == error.OutOfMemory) return e;
+    };
     const name = std.fs.path.basename(path);
     const inside = std.fs.path.basename(std.fs.path.dirname(path) orelse "");
     for (source.folders) |folder| for ([_][]const u8{ "", inside }) |within| {
@@ -1576,14 +1598,18 @@ pub const Shelf = struct {
         s.refs += 1;
         return s;
     }
-    fn wholeAt(x: *Shelf, path: []const u8) !*Tape.Sound {
+    fn wholeAt(x: *Shelf, place: []const u8) !*Tape.Sound {
+        const path = x.source.now(place);
         if (x.paths.get(path)) |y| return y;
         const new = x.shared(path, null) orelse try soundAt(x.alloc, path, &x.source);
         errdefer new.release();
         try x.paths.put(x.alloc, path, new);
         return new;
     }
-    fn partAt(x: *Shelf, path: []const u8, part: File.Part) !*Tape.Sound {
+    fn partAt(x: *Shelf, place: []const u8, old: File.Part) !*Tape.Sound {
+        const path = x.source.now(place);
+        var part = old;
+        part.of = x.source.now(old.of);
         for (x.parts.items) |y| if (std.mem.eql(u8, y.path, path) and File.Part.same(.from(y), part)) return y;
         const new = x.shared(path, part) orelse blk: {
             const origin = Tape.Sound.Origin{ .sound = try x.wholeAt(part.of), .from = part.at, .stream = std.meta.stringToEnum(Tape.Sound.Stream, part.what) orelse return error.NewerVersion };
@@ -1739,8 +1765,11 @@ pub fn takeLine(s: *Session, i: usize, l: *const File.Laid, ids: *const std.Auto
     for (l.blocks) |*b| {
         if (b.clip >= leaves.len or b.at < last or b.at > Timeline.longest or b.long < Timeline.shortest or b.long > Timeline.longest - b.at or b.from < 0 or b.from > 1 << 40) return error.NotAProject;
         last = b.at + b.long;
-        const edges = b.edges orelse Timeline.Edges{};
-        if (!edges.valid(b.long) or (edges.any() and leaves[b.clip].slot.body != .sound)) return error.NotAProject;
+        // Notes have no fades. An earlier version could write those of the sound that
+        // they were heard in, and such a song still has to open.
+        var edges = b.edges orelse Timeline.Edges{};
+        if (!edges.valid(b.long)) return error.NotAProject;
+        if (leaves[b.clip].slot.body != .sound) edges = .{};
         line.appendAssumeCapacity(.{ .id = Timeline.number(s), .edges = edges, .at = b.at, .long = b.long, .from = b.from, .leaf = leaves[b.clip].hold() });
     }
     Timeline.settle(s, i);
@@ -1941,7 +1970,31 @@ pub fn loadNear(io: std.Io, alloc: std.mem.Allocator, rate: f64, path: []const u
     const text = try readText(io, alloc, path);
     defer alloc.free(text);
     var room: [2][]const u8 = undefined;
-    return parse(alloc, rate, text, .{ .near = near, .folders = around(path, &room) });
+    const folders = around(path, &room);
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // A version lies in a folder that is called after the song.
+    const beside = folders.len > 1;
+    const title = if (beside) std.mem.cutSuffix(u8, std.fs.path.basename(folders[0]), versions).? else std.fs.path.stem(path);
+    const folder = try std.fmt.allocPrint(a, "{s}{s}", .{ title, sounds });
+    const copies = try copiesIn(io, a, try std.fs.path.join(a, &.{ folders[folders.len - 1], folder }));
+    return parse(alloc, rate, text, .{ .near = near, .folders = folders, .copies = copies });
+}
+/// What was collected in a folder: where each file was, and where its copy is. Nothing
+/// if there is no list, or none that can be read.
+pub fn copiesIn(io: std.Io, a: std.mem.Allocator, folder: []const u8) ![]Moved {
+    const text = readText(io, a, try std.fs.path.join(a, &.{ folder, list_name })) catch |e| return if (e == error.OutOfMemory) e else &.{};
+    const list = std.json.parseFromSliceLeaky(List, a, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else &.{};
+    const all = try a.alloc(Moved, list.places.len);
+    // The folder may be somewhere else by now, so the list has names only.
+    for (all, list.places) |*x, y| x.* = .{ .from = y.from, .to = try std.fs.path.join(a, &.{ folder, std.fs.path.basename(y.to) }) };
+    return all;
+}
+pub fn noteCopies(io: std.Io, a: std.mem.Allocator, folder: []const u8, all: []const Moved) !void {
+    const places = try a.alloc(Moved, all.len);
+    for (places, all) |*x, y| x.* = .{ .from = y.from, .to = std.fs.path.basename(y.to) };
+    try save(io, a, try std.fs.path.join(a, &.{ folder, list_name }), try std.json.Stringify.valueAlloc(a, List{ .places = places }, .{ .whitespace = .indent_1 }));
 }
 /// The folders where the sounds of a project may be. An earlier version has them where
 /// the project has them.

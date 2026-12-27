@@ -10,7 +10,7 @@ const Project = @import("project.zig");
 
 fn fixture(path: []const u8, xml: []const u8) !Daw.Import {
     try Archive.write(io, a, path, &.{.{ .name = "project.xml", .data = xml }});
-    return Daw.read(io, a, 48000, path);
+    return Daw.read(io, a, 48000, path, null);
 }
 fn file(tmp: *const testing.TmpDir) ![]u8 {
     return std.fmt.allocPrint(a, ".zig-cache/tmp/{s}/fixture.dawproject", .{tmp.sub_path});
@@ -53,7 +53,7 @@ test "DAWproject exchange preserves a trimmed drum loop, scene and automation th
     try testing.expectEqualStrings(before, after);
     const native = try Project.read(a, 48000, after);
     defer native.destroy();
-    var again = try Daw.read(io, a, 48000, path);
+    var again = try Daw.read(io, a, 48000, path, null);
     defer again.deinit();
     const copy = try again.take();
     defer copy.destroy();
@@ -151,7 +151,7 @@ test "DAWproject audio loop keeps its file offset and independent timeline trim 
     @import("sound.zig").wav(audio, 16000, 64000);
     try Archive.write(io, a, path, &.{ .{ .name = "project.xml", .data = xml }, .{ .name = "audio/test.wav", .data = audio } });
     for (0..2) |pass| {
-        var incoming = try Daw.read(io, a, 48000, path);
+        var incoming = try Daw.read(io, a, 48000, path, null);
         defer incoming.deinit();
         try testing.expectEqual(1, incoming.summary.files);
         const s = try incoming.takeIn(folder);
@@ -173,4 +173,111 @@ test "DAWproject audio loop keeps its file offset and independent timeline trim 
             try out.write(io, path);
         }
     }
+}
+
+test "DAWproject import loads installed plug-ins with their state and leaves the others in the file" {
+    const Module = @import("../rack/module.zig");
+    const fake = @import("../rack/plugin/fake.zig");
+    try fake.reset();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try file(&tmp);
+    defer a.free(path);
+    const synth = fake.entry(.clap, .instrument);
+    const effect = fake.entry(.vst3, .effect);
+    // A song with an instrument, an effect that is switched off, and one on the master.
+    const s = try Session.create(a, 48000);
+    defer s.destroy();
+    const one = try s.load(0, .{ .plugin = &synth }, null);
+    const two = try s.load(0, .{ .plugin = &effect }, null);
+    const three = try s.load(s.strips.items.len, .{ .plugin = &effect }, null);
+    two.off.store(true, .monotonic);
+    var states: [3][]u8 = undefined;
+    for ([_]*Module{ one, two, three }, &states, 0..) |m, *state, i| {
+        m.state.plugin.ask(0, @as(f32, @floatFromInt(i + 1)) * 0.2);
+        var buf: [512]@import("../rack/signal.zig").Pair = undefined;
+        for (0..8) |_| s.engine.render(&buf);
+        state.* = try m.state.plugin.save(a);
+    }
+    defer for (states) |x| a.free(x);
+    try testing.expect(!std.mem.eql(u8, states[1], states[2]));
+    var out = try Daw.prepare(s);
+    defer out.deinit();
+    try out.write(io, path);
+
+    var full = try Daw.read(io, a, 48000, path, .{ .all = &.{ &synth, &effect } });
+    defer full.deinit();
+    try testing.expectEqual(3, full.plugs.items.len);
+    try testing.expect(std.mem.find(u8, full.report(), "Coral Reef") == null);
+    try testing.expect(std.mem.find(u8, full.report(), "loads with its saved state") != null);
+    const copy = try full.take();
+    defer copy.destroy();
+    try testing.expectEqualStrings("", full.trouble.items);
+    var room: [Session.longest]u32 = undefined;
+    const chain = copy.chain(0, &room);
+    try testing.expectEqual(1, chain.len);
+    const effect_copy = copy.patch.find(chain[0]).?;
+    try testing.expect(effect_copy.off.load(.monotonic));
+    const master = copy.patch.find(copy.chain(copy.strips.items.len, &room)[0]).?;
+    const instrument = for (copy.patch.modules.items) |m| {
+        if (m.kind == .reef) return error.TestUnexpectedResult;
+        if (m.kind == .plugin and m != effect_copy and m != master) break m;
+    } else return error.TestUnexpectedResult;
+    for ([_]*Module{ instrument, effect_copy, master }, states) |m, state| {
+        const now = try m.state.plugin.save(a);
+        defer a.free(now);
+        try testing.expectEqualSlices(u8, state, now);
+    }
+
+    // On another computer only the effect is there, and the list is not complete yet.
+    var half = try Daw.read(io, a, 48000, path, .{ .all = &.{&effect}, .looking = true });
+    defer half.deinit();
+    try testing.expectEqual(2, half.plugs.items.len);
+    try testing.expect(std.mem.find(u8, half.report(), "Coral Reef") != null);
+    try testing.expect(std.mem.find(u8, half.report(), "still looking") != null);
+
+    // It is listed, but it does not start: the notes keep the built-in synth.
+    var broken = synth;
+    broken.path = "/not/there.clap";
+    var third = try Daw.read(io, a, 48000, path, .{ .all = &.{&broken} });
+    defer third.deinit();
+    const plain = try third.take();
+    defer plain.destroy();
+    try testing.expect(std.mem.find(u8, third.trouble.items, "did not start") != null);
+    try testing.expect(for (plain.patch.modules.items) |m| {
+        if (m.kind == .reef) break true;
+    } else false);
+}
+
+test "DAWproject import names plug-ins without a usable state and those in the wrong place" {
+    const fake = @import("../rack/plugin/fake.zig");
+    try fake.reset();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try file(&tmp);
+    defer a.free(path);
+    const synth = fake.entry(.clap, .instrument);
+    const effect = fake.entry(.vst3, .effect);
+    const id = try effect.id.text(a);
+    defer a.free(id);
+    const xml = try std.fmt.allocPrint(a,
+        \\<Project version="1.0"><Structure>
+        \\<Track id="n" name="Notes" contentType="notes"><Channel id="c1"><Devices>
+        \\<Vst3Plugin deviceID="{s}-{s}" deviceName="Loose"/>
+        \\<ClapPlugin deviceID="{s}" deviceName="First"><State path="plugins/bad"/></ClapPlugin>
+        \\<ClapPlugin deviceID="{s}" deviceName="Second"/></Devices></Channel></Track>
+        \\<Track id="m" name="Mic" contentType="audio"><Channel id="c2"><Devices><ClapPlugin deviceID="{s}" deviceName="Third"/><Equalizer deviceName="Curve"/></Devices></Channel></Track>
+        \\</Structure></Project>
+    , .{ id[0..8], id[8..], synth.id.clap.text(), synth.id.clap.text(), synth.id.clap.text() });
+    defer a.free(xml);
+    try Archive.write(io, a, path, &.{ .{ .name = "project.xml", .data = xml }, .{ .name = "plugins/bad", .data = "x" } });
+    var job = try Daw.read(io, a, 48000, path, .{ .all = &.{ &synth, &effect } });
+    defer job.deinit();
+    try testing.expectEqual(2, job.plugs.items.len);
+    for ([_][]const u8{ "opens with its own defaults", "“Second” has no place", "“Third” has no place", "“Curve” and its state" }) |x| {
+        try testing.expect(std.mem.find(u8, job.report(), x) != null);
+    }
+    const s = try job.take();
+    defer s.destroy();
+    try testing.expect(std.mem.find(u8, job.trouble.items, "did not take its settings") != null);
 }

@@ -243,7 +243,7 @@ fn menu(app: Obj) void {
     const line: Item = .{ .title = null };
     for ([_]Text{ "Symbiosis", "File", "Edit", "Create", "View", "Window" }, [_][]const Item{
         &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
-        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce }, line, .{ .title = "Import DAWproject…", .action = "importDAWproject:" }, .{ .title = "Export DAWproject…", .action = "exportDAWproject:" }, line, .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes }, .{ .title = "Save Notes as MusicXML", .what = .save_xml }, .{ .title = "Save Notes as MIDI", .what = .save_midi } },
+        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, .{ .title = "Find Missing Sounds…", .what = .find_sounds }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce }, line, .{ .title = "Import DAWproject…", .action = "importDAWproject:" }, .{ .title = "Export DAWproject…", .action = "exportDAWproject:" }, line, .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes }, .{ .title = "Save Notes as MusicXML", .what = .save_xml }, .{ .title = "Save Notes as MIDI", .what = .save_midi } },
         &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Type Words on the Notes", .what = .words }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
         &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Group Tracks", .key = "g", .what = .group }, .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup }, .{ .title = "Freeze or Unfreeze Track", .key = "f", .with = shift, .what = .freeze }, .{ .title = "Turn Track into Sound", .key = "f", .with = option, .what = .commit }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin }, .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
         &.{ .{ .title = "Clip View", .key = "1", .with = option, .what = .clip_view }, .{ .title = "Session View", .key = "2", .with = option, .what = .session_view }, .{ .title = "DJ View", .key = "3", .with = option, .what = .dj_view }, .{ .title = "Studio View", .key = "4", .with = option, .what = .studio_view }, .{ .title = "Lock or Unlock View", .key = "l", .with = option, .what = .view_lock }, line, .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Score", .key = "8", .what = .score }, .{ .title = "Chords", .key = "9", .what = .chords }, .{ .title = "Lyrics", .key = "0", .what = .lyrics }, .{ .title = "Stage with the Words", .key = "0", .with = shift, .what = .stage }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Next Segment of the Loop", .key = "]", .what = .next_segment }, .{ .title = "Segment Before It", .key = "[", .what = .last_segment }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
@@ -558,7 +558,10 @@ fn importFrom(from: []const u8) bool {
     };
 }
 fn importDawFile(from: []const u8) !bool {
-    var incoming = try Daw.read(io, gpa, session.engine.rate, from);
+    const known = &ui.browser.plugins;
+    known.find(gpa) catch {};
+    _ = known.tick();
+    var incoming = try Daw.read(io, gpa, session.engine.rate, from, .{ .all = known.all.items, .looking = known.progress() != null });
     defer incoming.deinit();
     if (!try reviewDaw(incoming.report(), .import) or !settled()) return false;
     const suggestion = try gpa.dupeSentinel(u8, from, 0);
@@ -575,7 +578,7 @@ fn importDawFile(from: []const u8) !bool {
     ui.versions.saved = 0;
     ui.versions.known = 0;
     ui.versions.touch();
-    ui.status = "DAWproject imported. Save to keep a Symbiosis project of your own.";
+    ui.status = std.fmt.bufPrint(&told, "DAWproject imported. Save to keep a Symbiosis project of your own.{s}", .{incoming.trouble.items}) catch "DAWproject imported. Several plug-ins did not start or did not take their settings.";
     return true;
 }
 fn exportDAWproject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
@@ -607,7 +610,10 @@ fn exportDawFile() !void {
 /// Copies all sounds into a folder beside the project, which is saved with that.
 fn collectSounds(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (away() or path == null and !store(false)) return;
-    const done = Collect.collect(io, gpa, session, path.?) catch |e| {
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const earlier = ui.versions.paths(arena.allocator()) catch &.{};
+    const done = Collect.collect(io, gpa, session, path.?, earlier) catch |e| {
         if (e == error.Recording) return ui.say(e);
         return complain("Not all sounds were collected.", e);
     };
@@ -616,7 +622,7 @@ fn collectSounds(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     awake = 3;
 }
 /// Room for what is said about it.
-var collected: [240]u8 = undefined;
+var collected: [400]u8 = undefined;
 fn location(event: Obj) [2]i32 {
     return place(call(Point, event, "locationInWindow", .{}));
 }
@@ -699,6 +705,7 @@ fn pinch(_: Obj, _: Obj, event: Obj) callconv(.c) void {
 }
 fn letterOf(event: Obj) ?u16 {
     const text = call(Obj, event, "charactersIgnoringModifiers", .{});
+    if (Ui.DJ.listens(ui)) if (Ui.DJ.digit(call(u16, event, "keyCode", .{}))) |ch| return ch;
     return if (call(usize, text, "length", .{}) == 0) null else call(u16, text, "characterAtIndex:", .{@as(usize, 0)});
 }
 fn keyDown(_: Obj, _: Obj, event: Obj) callconv(.c) void {
@@ -922,6 +929,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .trash => trashVersion(),
             .network => chooseNetwork(),
             .pace => pace(),
+            .lost => |n| findSounds(n),
             .sample => |id| hearing(.{ .sampler = id }),
             .sound => |spot| hearing(.{ .cell = spot }),
             .lay => |to| hearing(.{ .lane = to }),
@@ -944,6 +952,21 @@ fn pace() void {
     ui.renew(session);
     session.history.mark(session) catch {};
     ui.status = "The song plays at the rate of the interface now. Undo begins anew from here.";
+}
+/// Asks where the sounds are that are gone: a folder with them, or a single one.
+fn findSounds(which: u64) void {
+    if (away()) return;
+    if (!@import("lost.zig").any(gpa, session)) {
+        ui.status = "No sound of this song is missing.";
+        return;
+    }
+    const panel = call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{});
+    call(void, panel, "setCanChooseDirectories:", .{true});
+    call(void, panel, "setMessage:", .{string("Choose the folder that the missing sounds are in now. Folders inside it are searched too. Or choose one missing sound.")});
+    const place_now = choose(panel, &.{"public.audio"}) orelse return;
+    defer gpa.free(place_now);
+    const stat = std.Io.Dir.cwd().statFile(io, place_now, .{}) catch |e| return complain("The sounds were not found.", e);
+    ui.findSounds(session, io, place_now, stat.kind == .directory, which) catch |e| ui.say(e);
 }
 /// Asks for a sound, and puts it there.
 fn hearing(to: Ui.Target) void {

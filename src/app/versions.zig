@@ -419,6 +419,13 @@ pub fn entries(v: *const Versions) []const Entry {
     return if (v.shelf) |x| x.entries else &.{};
 }
 
+/// Where all of them are, for whoever wants to know what is in them.
+pub fn paths(v: *Versions, a: std.mem.Allocator) ![]const []const u8 {
+    v.finish();
+    const all = try a.alloc([]const u8, v.entries().len);
+    for (all, v.entries()) |*x, *e| x.* = try v.place.pathOf(a, e);
+    return all;
+}
 fn find(v: *const Versions, file: []const u8) ?usize {
     for (v.entries(), 0..) |*e, i| if (std.mem.eql(u8, e.file, file)) return i;
     return null;
@@ -509,6 +516,26 @@ fn calm(s: *Session) !void {
 fn rescue(v: *Versions, s: *const Session) !void {
     v.rescued = v.waiting != null and s.history.now > 0 and s.history.count != v.safe and v.most > 0;
     if (v.rescued) try v.write(try .init(Job.heap, s), .timed, "");
+}
+/// Before the song is replaced. An earlier version stays as it is, and what is being
+/// recorded has to come to its end first.
+pub fn still(v: *const Versions, s: *Session) !void {
+    if (v.waiting != null) return error.EarlierVersion;
+    if (records(s)) return error.Recording;
+    try calm(s);
+}
+/// The same song, read anew, takes the place of this one, which `still` has made ready.
+/// That can be undone. The other one is gone afterwards.
+pub fn replace(v: *Versions, s: *Session, other: *Session) !void {
+    std.debug.assert(v.waiting == null);
+    _ = try carry(s, other);
+    try s.stand(other, false);
+    // What was the song waits in there, with all that can be undone.
+    std.mem.swap(@FieldType(Session, "history"), &s.history, &other.history);
+    s.history.mark(s) catch {};
+    s.patch.last_id = @max(s.patch.last_id, other.patch.last_id);
+    s.last_clip = @max(s.last_clip, other.last_clip);
+    other.destroy();
 }
 /// The song comes back as it was.
 pub fn back(v: *Versions, s: *Session) !void {

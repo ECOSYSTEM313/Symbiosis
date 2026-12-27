@@ -145,7 +145,7 @@ fn exchange(init: std.process.Init, alloc: std.mem.Allocator, action: []const u8
         try file.interface.flush();
         if (to) |dest| try job.write(init.io, dest);
     } else {
-        var job = try Daw.read(init.io, alloc, 48000, from);
+        var job = try Daw.read(init.io, alloc, 48000, from, null);
         defer job.deinit();
         try file.interface.print("{s}\n", .{job.report()});
         try file.interface.flush();
@@ -365,6 +365,7 @@ test {
     _ = @import("app/apart_tests.zig");
     _ = @import("app/freeze_tests.zig");
     _ = @import("app/luggage_tests.zig");
+    _ = @import("app/lost.zig");
     _ = @import("app/ears_tests.zig");
     _ = @import("app/scribe_tests.zig");
     _ = @import("app/hands_tests.zig");

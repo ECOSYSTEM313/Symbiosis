@@ -140,7 +140,7 @@ test "the parts of a sound stay together when the project comes back, is copied,
     const home = try folderOf(&tmp, "Home/Song.symbiosis");
     defer alloc.free(home);
     try tmp.dir.createDir(io, "Home", .default_dir);
-    const report = try Collect.collect(io, alloc, s, home);
+    const report = try Collect.collect(io, alloc, s, home, &.{});
     try equal(4, report.copied);
     try equal(0, report.missing);
     for (2..5) |i| {

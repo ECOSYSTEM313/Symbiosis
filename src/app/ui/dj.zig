@@ -590,6 +590,17 @@ pub fn release(ui: *Ui, s: *Session, g: Grip) void {
     letGo(s, g.key);
     if (g.key.op == .bpm) if (Decks.get(s, g.key.number)) |t| ui.dj.store(s, t, null);
 }
+/// The keys 1 to 8 by their place on the keyboard. Shift makes other characters of
+/// them, and some layouts have the figures only with Shift.
+pub fn digit(place: u16) ?u16 {
+    const row = [_]u16{ 18, 19, 20, 21, 23, 22, 26, 28 };
+    const i = std.mem.findScalar(u16, &row, place) orelse return null;
+    return '1' + @as(u16, @intCast(i));
+}
+/// Whether the keys mean the decks at the moment, not a text or a letter keyboard.
+pub fn listens(ui: *const Ui) bool {
+    return ui.view == .dj and ui.typing == .none and !ui.stage.on and !ui.map.on and !ui.keys.on and !ui.low;
+}
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
     if (ui.map.on or ui.keys.on or ui.low) return false;
     const j = &ui.dj;

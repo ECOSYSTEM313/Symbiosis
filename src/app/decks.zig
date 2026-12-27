@@ -5,6 +5,7 @@ const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Timeline = Session.Timeline;
 pub const Tape = Module.Tape;
+const Status = @TypeOf(@as(Tape, undefined).deck).Status;
 pub const count = 6;
 pub const letters = "ABCDEF";
 
@@ -231,10 +232,9 @@ pub fn stop(s: *Session) void {
 
 /// An editable slice. A loop retains its source beat count. KEEP uses
 /// contiguous source history and refuses to pretend a seek was a performance.
-fn slice(s: *Session, t: *Tape, last: bool) !*Session.Slot {
+fn slice(s: *Session, t: *Tape, state: Status, last: bool) !*Session.Slot {
     const d = &t.deck;
     const snd = d.sound orelse return error.EmptyDeck;
-    const state = d.status();
     const a = d.settings;
     if (last and state.captured + 0.0001 < 8 * 60 / a.bpm) return error.ShortRun;
     const loop = !last and state.looping;
@@ -260,7 +260,8 @@ pub fn grid(s: *Session, n: u3) !Session.Spot {
         if (x == null) break k;
     } else return error.NoEmptySlot;
     const spot = Session.Spot{ .strip = i, .scene = row };
-    const c = try slice(s, get(s, n).?, false);
+    const t = get(s, n).?;
+    const c = try slice(s, t, t.deck.status(), false);
     defer s.discard(c);
     try s.putClip(spot, c);
     return spot;
@@ -270,19 +271,28 @@ pub fn arrange(s: *Session, n: u3, all: bool) !Timeline.Range {
     var clips: [Session.max_strips]?*Session.Slot = @splat(null);
     defer for (clips) |x| if (x) |c| s.discard(c);
     const live = s.engine.playing.load(.acquire);
+    // Ask every deck once, and take them all back to the moment the slowest of
+    // them has reported. Otherwise a buffer that ends in between shifts one deck
+    // against the other in what is kept.
+    var states: [Session.max_strips]?Status = @splat(null);
+    var heard = std.math.inf(f64);
+    for (s.strips.items, 0..) |*strip, i| {
+        if (strip.module.state != .tape) continue;
+        const t = strip.module.state.tape;
+        if (t.deck_number == null) continue;
+        const x = t.deck.status();
+        if (if (all) !x.playing else t.deck_number != n) continue;
+        states[i] = x;
+        if (all) heard = @min(heard, x.heard);
+    }
     var begin: i64 = s.time.start;
     var first: usize = Session.max_strips;
     var last: usize = 0;
     var len: i64 = 0;
     for (s.strips.items, 0..) |*strip, i| {
-        if (strip.module.state != .tape) continue;
-        const t = strip.module.state.tape;
-        if (t.deck_number == null) continue;
-        if (all) {
-            if (!t.deck.status().playing) continue;
-        } else if (t.deck_number != n) continue;
+        const state = states[i] orelse continue;
         if (live and s.follows(i)) return error.DeckOnTimeline;
-        clips[i] = try slice(s, t, all);
+        clips[i] = try slice(s, strip.module.state.tape, state.earlier(heard), all);
         first = @min(first, i);
         last = @max(last, i);
         len = @max(len, clips[i].?.length());

@@ -7,6 +7,7 @@ const Screen = @import("screen.zig");
 const Session = @import("session.zig");
 const Project = @import("project.zig");
 const Luggage = @import("luggage.zig");
+const Lost = @import("lost.zig");
 const Midi = @import("midi.zig");
 const Input = @import("input.zig");
 const Interface = @import("interface.zig");
@@ -150,6 +151,8 @@ pub const Action = union(enum) {
     fold: Browser.Fold,
     pick: Browser.Pick,
     add_folder,
+    /// Asks where a sound is that is gone.
+    find_sound: u64,
 
     title: u32,
     remove: u32,
@@ -374,7 +377,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, words, open_notes, save_xml, save_midi, freeze, commit };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -394,6 +397,8 @@ pub const Wish = union(enum) {
     network,
     /// That the song is played at the rate of the audio interface.
     pace,
+    /// Where a sound that is gone is now, by its number, or where all of them are.
+    lost: u64,
 };
 
 screen: Screen = .{},
@@ -707,6 +712,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.TooManyTracks => "There is no room for another track.",
             error.TooManyReturns => "Four returns are all there is room for.",
             error.TooManyCables => "No more notes cables fit into this jack.",
+            error.WhichSound => "Several sounds are missing. Open the clip and press FIND IT there, or choose a folder.",
             error.PluginMissing => "This plug-in is not installed any more.",
             error.NotASound => "This file has no sound that Symbiosis can read.",
             error.Plugin => "This plug-in did not start.",
@@ -1096,6 +1102,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (twice) ui.say(ui.put(s, p)) else ui.carry(.{ .pick = p }, x, y);
         },
         .add_folder => ui.wants = .folder,
+        .find_sound => |n| ui.wants = .{ .lost = n },
 
         .title => |id| {
             ui.focus = .{ .device = id };
@@ -2301,6 +2308,38 @@ pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) voi
     }
     ui.mark(s);
 }
+/// Sounds that are gone are where somebody points now: a folder is searched for all of
+/// them, and a file is the one with this number, or the only one.
+pub fn findSounds(ui: *Ui, s: *Session, io: std.Io, spot: []const u8, folder: bool, which: u64) !void {
+    var arena = std.heap.ArenaAllocator.init(s.engine.alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const gone = try Lost.missing(a, s);
+    if (gone.len == 0) {
+        ui.status = "No sound of this song is missing.";
+        return;
+    }
+    const found: Lost.Found = if (folder) try Lost.search(io, a, spot, gone) else found: {
+        const from = for (gone) |p| {
+            if (Lost.number(p) == which) break p;
+        } else for (gone) |p| {
+            if (std.mem.eql(u8, std.fs.path.basename(p), std.fs.path.basename(spot))) break p;
+        } else if (gone.len == 1) gone[0] else return error.WhichSound;
+        break :found try Lost.beside(a, from, spot, gone);
+    };
+    var left = gone.len;
+    if (found.moved.len > 0) {
+        left = try Lost.point(s.engine.alloc, &ui.versions, s, found.moved);
+        ui.renew(s);
+    }
+    const back = gone.len -| left;
+    var buf: [60]u8 = undefined;
+    const rest = if (left == 0) "" else style.print(&buf, " {d} {s} still missing.", .{ left, if (left == 1) "is" else "are" });
+    ui.status = if (back == 0 and found.doubtful == 0)
+        style.print(&ui.words, "{s} there.", .{if (gone.len == 1) "The missing sound is not" else "None of the missing sounds are"})
+    else
+        style.print(&ui.words, "{d} {s} back.{s}{s}", .{ back, if (back == 1) "sound is" else "sounds are", rest, if (found.doubtful > 0) " Several files have the same name. Choose the right one in the clip." else "" });
+}
 /// Writes the open clip or the timeline into a file with notes.
 pub fn saveNotes(ui: *Ui, s: *Session, form: papers.Form) void {
     if (ui.exports.folder.len == 0) ui.wants = .exports;
@@ -2976,6 +3015,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .freeze => Ice.press(ui, s, .freeze),
         .commit => Ice.press(ui, s, .commit),
         .network => ui.wants = .network,
+        .find_sounds => ui.wants = .{ .lost = 0 },
         .score => {
             ui.low = true;
             ui.tab = .clip;

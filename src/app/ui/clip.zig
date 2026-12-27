@@ -552,6 +552,7 @@ pub fn missing(ui: *Ui, y: *const Tape.Sound, r: Area) void {
     }
     g.center(.body, x, mid - 10, style.red, "This file is not where it was:", 0);
     g.center(.small, x, mid + 10, style.dim, style.fit(y.path, style.small(r.w - 20)), 0);
+    if (r.h >= 90 and r.w >= 100) ui.small(x - 34, mid + 22, 68, 18, "FIND IT…", style.bright, false, .{ .find_sound = @import("../lost.zig").number(y.path) });
 }
 /// What is heard of the takes, and in another color what a single one still has
 /// behind the end of the clip.

@@ -504,7 +504,7 @@ test "a project takes its sounds along into a folder beside it" {
     try cwd.createDirPath(io, home);
     const path = try std.mem.concat(a, u8, &.{ home, "/My Song.symbiosis" });
     // Not while something is still coming in.
-    try std.testing.expectError(error.Recording, Collect.collect(io, alloc, s, path));
+    try std.testing.expectError(error.Recording, Collect.collect(io, alloc, s, path, &.{}));
     try s.recordTakes();
     try d.go(3 * bar + 9000);
     try equal(2, d.comp().count);
@@ -513,7 +513,7 @@ test "a project takes its sounds along into a folder beside it" {
     try s.addSound(.{ .strip = Rig.player, .scene = 1 }, try .missing(alloc, "/not/there/Voice.wav"));
     // Whoever opens the song reads that at once.
     var says: [400]u8 = undefined;
-    try std.testing.expectEqualStrings("Missing here: the sound Voice.wav. Its place stays in the song, and nothing is lost.", (try Collect.absent(alloc, s, &says)).?);
+    try std.testing.expectEqualStrings("Missing here: the sound Voice.wav. Its place stays in the song, and nothing is lost. File, Find Missing Sounds looks for them.", (try Collect.absent(alloc, s, &says)).?);
     // Another file with the name of the first take is there already.
     const folder = try std.mem.concat(a, u8, &.{ home, "/My Song Sounds" });
     try cwd.createDirPath(io, folder);
@@ -523,7 +523,7 @@ test "a project takes its sounds along into a folder beside it" {
     try s.copyClip();
     var before: [2][]Pair = undefined;
     for (&before, 0..) |*x, i| x.* = d.comp().takes[i].sound.?.frames;
-    const first = try Collect.collect(io, alloc, s, path);
+    const first = try Collect.collect(io, alloc, s, path, &.{});
     try equal(Collect.Report{ .copied = 3, .missing = 1 }, first);
     var buf: [240]u8 = undefined;
     try std.testing.expectEqualStrings("3 sounds are now in the folder My Song Sounds, beside the project. 1 file is missing.", Collect.says(first, path, &buf));
@@ -533,13 +533,13 @@ test "a project takes its sounds along into a folder beside it" {
     // The recordings stay where they were, too.
     try equal(2, try d.r.files());
     // Once more there is nothing to do, and with the old places it finds its copies.
-    try equal(Collect.Report{ .missing = 1 }, try Collect.collect(io, alloc, s, path));
+    try equal(Collect.Report{ .missing = 1 }, try Collect.collect(io, alloc, s, path, &.{}));
     try std.testing.expectEqualStrings("The other sounds are beside the project already. 1 file is missing.", Collect.says(.{ .missing = 1 }, path, &buf));
     const y = d.comp().takes[1].sound.?;
     const old = try std.mem.concat(alloc, u8, &.{ d.r.folder, "/4 Audio takes 1.wav" });
     alloc.free(y.path);
     y.path = old;
-    try equal(Collect.Report{ .copied = 1, .missing = 1 }, try Collect.collect(io, alloc, s, path));
+    try equal(Collect.Report{ .copied = 1, .missing = 1 }, try Collect.collect(io, alloc, s, path, &.{}));
     try std.testing.expectEqualStrings(try std.mem.concat(a, u8, &.{ folder, "/4 Audio takes 1.wav" }), y.path);
     const text = try Project.write(alloc, s);
     defer alloc.free(text);
@@ -554,6 +554,61 @@ test "a project takes its sounds along into a folder beside it" {
     for (before, 0..) |frames, i| try same(frames, x.takes[i].sound.?.frames);
     try same(d.r.noise, t.at(.{ .strip = Rig.player, .scene = 0 }).?.body.sound.comp.first().?.frames);
     try expect(std.mem.startsWith(u8, x.takes[0].sound.?.path, away));
+}
+
+test "collecting the sounds takes along what only an earlier version plays, also when the names are the same" {
+    const io = std.testing.io;
+    const cwd = std.Io.Dir.cwd();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+    const join = std.fs.path.join;
+    for ([_][]const u8{ "One", "Two", "Songs/My Song Versions" }) |x| try cwd.createDirPath(io, try join(a, &.{ root, x }));
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const strip = try s.addTrack(.audio);
+    const path = try join(a, &.{ root, "Songs/My Song.symbiosis" });
+    // Two recordings with one name. The song has gone over to the second.
+    var names: [2][]const u8 = undefined;
+    for ([_][]const u8{ "One", "Two" }, 0..) |x, i| {
+        names[i] = try join(a, &.{ root, x, "Voice.wav" });
+        var frames: [4800]Pair = undefined;
+        for (&frames, 0..) |*y, k| y.* = @splat(if (k % 100 < 50) 0.25 * @as(f32, @floatFromInt(i + 1)) else 0);
+        try Recorder.writeAll(io, names[i], 48000, &frames);
+        try s.addSound(.{ .strip = strip, .scene = i }, try @import("sound.zig").open(alloc, names[i]));
+        if (i == 0) {
+            // What nobody has any more does not stop the rest.
+            try s.addSound(.{ .strip = strip, .scene = 1 }, try .missing(alloc, "/not/there/Lost.wav"));
+            const old = try Project.write(a, s);
+            try Project.save(io, alloc, try join(a, &.{ root, "Songs/My Song Versions/2026-12-27 10.00.00.symbiosis" }), old);
+            s.remove(.{ .strip = strip, .scene = 0 });
+            s.remove(.{ .strip = strip, .scene = 1 });
+        }
+    }
+    const earlier = [_][]const u8{ try join(a, &.{ root, "Songs/My Song Versions/2026-12-27 10.00.00.symbiosis" }), try join(a, &.{ root, "Songs/My Song Versions/damaged.symbiosis" }) };
+    try cwd.writeFile(io, .{ .sub_path = earlier[1], .data = "{" });
+    const report = try Collect.collect(io, alloc, s, path, &earlier);
+    try equal(Collect.Report{ .copied = 2, .old = 1, .gone = 1 }, report);
+    var buf: [400]u8 = undefined;
+    try std.testing.expectEqualStrings("2 sounds are now in the folder My Song Sounds, beside the project. 1 only for earlier versions. Earlier versions miss 1 file.", Collect.says(report, path, &buf));
+    try Project.save(io, alloc, path, try Project.write(a, s));
+    // Once more copies nothing, and forgets nothing.
+    const again = try Collect.collect(io, alloc, s, path, &earlier);
+    try equal(0, again.missing);
+    try equal(1, again.gone);
+    // Another computer has neither the folders nor the names of this one.
+    try cwd.rename(try join(a, &.{ root, "Songs" }), cwd, try join(a, &.{ root, "Elsewhere" }), io);
+    for ([_][]const u8{ "One", "Two" }) |x| try cwd.deleteTree(io, try join(a, &.{ root, x }));
+    for ([_][]const u8{ "My Song Versions/2026-12-27 10.00.00.symbiosis", "My Song.symbiosis" }, 0..) |x, i| {
+        const t = try Project.load(io, alloc, 48000, try join(a, &.{ root, "Elsewhere", x }));
+        defer t.destroy();
+        const y = t.at(.{ .strip = strip, .scene = i }).?.body.sound.comp.first().?;
+        try equal(4800, y.frames.len);
+        try std.testing.expectApproxEqAbs(0.25 * @as(f32, @floatFromInt(i + 1)), y.frames[10][0], 0.001);
+    }
 }
 
 /// What the master plays of a clip from the beginning of the song on.

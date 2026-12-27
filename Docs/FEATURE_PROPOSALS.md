@@ -155,9 +155,9 @@ editable results, and explicit local-processing/privacy choices.
 
 [DAWproject 1.0 exchange](DAWPROJECT.md) now includes an import and export
 preview, a [practice file](Exchange%20Check.dawproject), and round-trip tests.
-The interchange file can carry plug-in state on export. Import leaves foreign
-plug-ins unloaded. Check playback and recall in a second DAW before extending
-plug-in support.
+The interchange file can carry plug-in state. Import opens the plug-ins that are
+installed and lists the others. Check playback and recall in a second DAW before
+extending plug-in support.
 
 For native songs, see [taking tracks and devices into another song](../README.md#taking-tracks-and-devices-into-another-song).
 

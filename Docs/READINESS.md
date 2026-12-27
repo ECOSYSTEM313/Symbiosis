@@ -1,6 +1,6 @@
 # Feature readiness
 
-**27 December 2026, after commit f822f6b and the review that followed it.**
+**27 December 2026, after commit 3b8a524 and the review that followed it.**
 
 This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the [feature proposals](FEATURE_PROPOSALS.md) and the other documents in this folder ask for with what the code does. The proposals were written before the timeline, groups, warp pins, MPE and plug-in isolation existed, so their list of gaps is out of date.
 
@@ -34,7 +34,8 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | Watershed and Starling | Four streams from a sound, and notes from a sound |
 | [Tempo](../README.md#tempo-ramps) | Steps and linear ramps, tempo-aware recording and export, [practice loop](Tempo%20Practice.symbiosis) |
 | DJ decks | Two to six decks, library, key lock, capture |
-| Versions and export | Recovery after a sudden end, stems, roles, live capture |
+| [Missing files](../README.md#audio-clips) | Shown where they lie, counted when a song is opened, found again in a folder or by a single file. Collect Sounds takes along what only an earlier version plays |
+| Versions and export | Whole songs, tracks, devices, single clips, notes and lanes. Recovery after a sudden end, stems, roles, live capture |
 
 ## Needs hardware
 
@@ -53,15 +54,13 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 
 | Area | What works | What is missing |
 | --- | --- | --- |
-| [DAWproject](DAWPROJECT.md) | Import and export with a conversion preview, embedded audio, notes, tempo, mixer automation and routing | Restore compatible plug-ins on import and check playback in other DAWs |
+| [DAWproject](DAWPROJECT.md) | Import and export with a conversion preview, embedded audio, notes, tempo, mixer automation, routing and the state of installed plug-ins | Playback and plug-in recall in other DAWs, tried with real files from them |
 | Plug-ins in their own process | Playback, windows, saving, restarting after a crash | Off by default and marked experimental. Two buffers of delay for each plug-in in a chain |
-| Missing files | Shown where they lie, counted when a song is opened, kept in the song | A way to point the song to where they are now |
 | Failure tests | Lost workers, damaged songs, unplugged devices, random gestures with saving and opening | Faults on purpose in memory, disk and audio device, in every place |
 | Notation | Eight signatures on the timeline | A change of meter within one clip or one MusicXML file, printed pages |
 | Watershed | Separation, cancelling, reuse of finished work | Several clips at once, going on after a stop, measured quality with real recordings |
 | Sync | MIDI Clock in and out, Ableton Link tempo and beat with optional Start/Stop | MIDI time code, machine control |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
-| Versions | Whole songs, tracks, devices, single clips, notes and lanes | Keeping recordings that only an old version uses |
 
 ## Missing, in the suggested order
 

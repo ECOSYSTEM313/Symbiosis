@@ -71,6 +71,21 @@ pub const Status = struct {
     /// Frames on the varispeed reader beyond key lock's supported speed.
     fallback: u64 = 0,
     dropped: u32 = 0,
+    /// When that was, in ticks of the performance, and how many of them make a second. Decks
+    /// report one after another, and one can already be a buffer ahead of the next.
+    heard: f64 = 0,
+    pace: f64 = 0,
+
+    /// The same deck as it was at an earlier moment, on straight playback.
+    pub fn earlier(x: Status, heard: f64) Status {
+        if (x.pace <= 0 or heard >= x.heard) return x;
+        const back = (x.heard - heard) / x.pace * x.speed;
+        var y = x;
+        y.heard = heard;
+        y.seconds = @max(0, x.seconds - back);
+        y.captured = @max(0, x.captured - back);
+        return y;
+    }
 };
 
 /// The signal and queued commands carry the same serial. A press for the
@@ -543,7 +558,10 @@ pub fn mix(d: *Deck, ctx: *const sig.Context, from: usize, out: []Pair) void {
     if (bus == null) o.cue = cue;
     if (src.sound) |s| {
         d.render(ctx, grid, out, s, c, bus, level, cue, fade);
-        d.report.publish(&.{ .serial = src.serial, .state = h.readout(s, c) });
+        var state = h.readout(s, c);
+        state.heard = ctx.performance + fl(from + out.len) * ctx.increment;
+        state.pace = ctx.increment * ctx.rate;
+        d.report.publish(&.{ .serial = src.serial, .state = state });
     } else if (o.fading()) {
         for (out, 0..) |*y, i| o.put(both(0), y, if (bus) |b| &b[i] else null, fade);
     }

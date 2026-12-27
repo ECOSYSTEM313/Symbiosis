@@ -1,5 +1,5 @@
-//! Inspect an exchange file in isolation. No plug-in code is loaded. The
-//! archive and proposed song stay private until the player accepts the report.
+//! Inspect an exchange file in isolation. The archive and proposed song stay
+//! private until the player accepts the report. No plug-in runs before that.
 const std = @import("std");
 const Session = @import("../session.zig");
 const Timeline = Session.Timeline;
@@ -13,6 +13,7 @@ const Media = @import("media.zig");
 const Archive = @import("archive.zig");
 const Automation = @import("automation.zig");
 const Transport = @import("transport.zig");
+const Devices = @import("devices.zig");
 const eq = XML.eq;
 const Node = XML.Node;
 const A = std.mem.Allocator;
@@ -30,6 +31,14 @@ const Space = struct {
     name: Label,
 };
 const Pending = struct { space: Space, asset: *Asset, seconds: f64, bpm: f64, warp: Tape.Warp, loop: bool };
+/// The plug-ins of this computer, and whether it still looks for more of them.
+pub const Installed = struct { all: []const *const Module.Plugin.Entry, looking: bool = false };
+/// Where the devices of the master are, behind all tracks.
+const master_row = Session.max_strips;
+const Plug = struct { row: usize, wanted: Devices.Wanted, title: Text };
+plugs: std.ArrayList(Plug) = .empty,
+/// What went wrong after the report was accepted, for the foot of the window.
+trouble: std.ArrayList(u8) = .empty,
 io: std.Io,
 arena: std.heap.ArenaAllocator,
 session: ?*Session = null,
@@ -38,7 +47,8 @@ pending: std.ArrayList(Pending) = .empty,
 summary: Report,
 taken: bool = false,
 
-pub fn read(io: std.Io, alloc: A, rate: f64, path: Text) !Import {
+/// Without a list of plug-ins, all of them stay in the file.
+pub fn read(io: std.Io, alloc: A, rate: f64, path: Text, installed: ?Installed) !Import {
     var result = Import{ .io = io, .arena = .init(alloc), .summary = undefined };
     errdefer result.deinit();
     const arena = result.arena.allocator();
@@ -54,7 +64,7 @@ pub fn read(io: std.Io, alloc: A, rate: f64, path: Text) !Import {
     result.session = s;
     s.out = try s.put(.out, Session.rows - 1, 0);
     result.summary = .{ .a = arena };
-    var job = Job{ .a = arena, .s = s, .result = &result, .r = &result.summary };
+    var job = Job{ .a = arena, .s = s, .result = &result, .r = &result.summary, .installed = installed };
     for (entries) |e| try job.files.put(arena, e.name, e.data);
     try job.index(root);
     try Transport.input(s, root, job.r);
@@ -84,7 +94,7 @@ pub fn read(io: std.Io, alloc: A, rate: f64, path: Text) !Import {
         if (row.kind != .midi) continue;
         const kit = job.drums[row.idx] and !job.pitched[row.idx];
         _ = try s.load(row.idx, .{ .kind = if (kit) .drums else .reef }, null);
-        try job.r.warn("{s} · notes will play through {s}.", .{
+        if (!job.voiced[row.idx]) try job.r.warn("{s} · notes will play through {s}.", .{
             s.strips.items[row.idx].name.text(), if (kit) "DRUM CANYON" else "the built-in Coral Reef synth",
         });
     }
@@ -120,6 +130,7 @@ pub fn takeIn(in: *Import, folder: Text) !*Session {
         slot.body.sound.steps = steps(item.space.period);
         try place(s, slot, item.space);
     }
+    for (in.plugs.items) |*p| try in.start(s, p);
     Timeline.tell(s);
     Timeline.publishLanes(s);
     Timeline.settleAll(s);
@@ -133,6 +144,21 @@ pub fn takeIn(in: *Import, folder: Text) !*Session {
     try s.engine.publish(&s.patch);
     in.session = null;
     return s;
+}
+/// A plug-in that does not start leaves the built-in instrument where it is.
+fn start(in: *Import, s: *Session, p: *const Plug) !void {
+    const a = in.arena.allocator();
+    const name = p.wanted.entry.name.text();
+    const m = s.load(if (p.row == master_row) s.strips.items.len else p.row, .{ .plugin = p.wanted.entry }, null) catch |e| {
+        if (e == error.OutOfMemory) return error.OutOfMemory;
+        return in.trouble.print(a, " {s} · {s} did not start.", .{ p.title, name });
+    };
+    m.off.store(p.wanted.off and m.switches(), .monotonic);
+    const x = m.state.plugin;
+    if (p.wanted.state) |state| x.take(m, &x.face(), state) catch |e| {
+        if (e == error.OutOfMemory) return error.OutOfMemory;
+        try in.trouble.print(a, " {s} · {s} did not take its settings.", .{ p.title, name });
+    };
 }
 fn fl(n: anytype) f64 {
     return @floatFromInt(n);
@@ -175,6 +201,9 @@ const Job = struct {
     visited: usize = 0,
     drums: [Session.max_strips]bool = @splat(false),
     pitched: [Session.max_strips]bool = @splat(false),
+    installed: ?Installed = null,
+    /// Tracks with an instrument of their own.
+    voiced: [Session.max_strips]bool = @splat(false),
     last: [Session.max_strips]i64 = @splat(0),
     grid: [Session.max_strips][Session.scenes]bool = @splat(@splat(false)),
 
@@ -195,7 +224,7 @@ const Job = struct {
                     j.master = x.get("id");
                     if (x.child("Volume")) |f| j.s.out.set(0, try j.gain(f, 100, "Master"));
                     if (x.child("Mute") != null and x.child("Mute").?.flag("value", false)) try j.r.warn("Master mute is not transferred.", .{});
-                    try j.devices(x, "Master");
+                    try j.devices(x, "Master", master_row, .back);
                 }
                 try j.structure(n, null);
                 continue;
@@ -208,10 +237,30 @@ const Job = struct {
             try j.structure(n, if (ch) |x| x.attr("id") else parent);
         }
     }
-    fn devices(j: *Job, ch: *const Node, title: Text) !void {
+    fn devices(j: *Job, ch: *const Node, title: Text, row: usize, kind: Session.Kind) !void {
         const list = ch.child("Devices") orelse return;
         for (list.children.items) |dev| {
-            try j.r.warn("{s} · {s} “{s}” and its state stay in the source file.", .{ title, dev.name, dev.attr("deviceName") orelse dev.get("name") });
+            const name = dev.attr("deviceName") orelse dev.get("name");
+            const foreign = dev.is("ClapPlugin") or dev.is("Vst3Plugin") or dev.is("AuPlugin");
+            const known = if (j.installed) |x| x.all else &.{};
+            const wanted = (if (foreign) try Devices.find(j.a, dev, &j.files, known) else null) orelse {
+                const why: Text = if (!foreign) "" else if (j.installed == null) " Import it with the File menu to load installed plug-ins." else if (j.installed.?.looking) " Symbiosis is still looking through your plug-ins. Try again in a minute." else " The plug-in is not installed here.";
+                try j.r.warn("{s} · {s} “{s}” and its state stay in the source file.{s}", .{ title, dev.name, name, why });
+                continue;
+            };
+            const fits = switch (wanted.entry.sort) {
+                .effect => true,
+                .player => kind == .midi,
+                .instrument => kind == .midi and !j.voiced[row],
+            };
+            if (!fits) {
+                try j.r.warn("{s} · {s} “{s}” has no place on this track and stays in the source file.", .{ title, dev.name, name });
+                continue;
+            }
+            if (wanted.entry.sort == .instrument) j.voiced[row] = true;
+            try j.result.plugs.append(j.a, .{ .row = row, .wanted = wanted, .title = try j.a.dupe(u8, title) });
+            const shown = wanted.entry.name.text();
+            if (wanted.state == null) try j.r.warn("{s} · {s} opens with its own defaults. The file has no state that it can read.", .{ title, shown }) else try j.r.note("{s} · {s} loads with its saved state.", .{ title, shown });
         }
     }
     fn gain(j: *Job, f: *const Node, max: i32, title: Text) !i32 {
@@ -245,7 +294,7 @@ const Job = struct {
                 }
                 if (ch.child("Mute")) |f| m.set(2, @intFromBool(f.flag("value", false)));
                 m.set(3, @intFromBool(ch.flag("solo", false)));
-                try j.devices(ch, title);
+                try j.devices(ch, title, i, row.kind);
             }
             if (!row.node.flag("loaded", true)) {
                 s.strips.items[i].channel.set(2, 1);

@@ -102,7 +102,7 @@ cannot establish a safe hardware latency.
 | CLAP, VST3, and Audio Unit hosting | [plugin.zig](../src/rack/plugin.zig) and format implementations | Complete core |
 | Source separation | [Watershed](../src/watershed/root.zig): voice, drums, bass, rest | Complete core |
 | Audio-to-note recognition | [Starling](../src/starling/root.zig): melody, chords, hits | Complete core |
-| DAWproject 1.0 | [Converter](../src/app/dawproject.zig), [exchange guide](DAWPROJECT.md), [round-trip test](../tests/dawproject.py) | Portable subset, plug-in states on export only |
+| DAWproject 1.0 | [Converter](../src/app/dawproject.zig), [exchange guide](DAWPROJECT.md), [round-trip test](../tests/dawproject.py) | Portable subset, plug-in states in both directions |
 | Project versions and recovery | [versions.zig](../src/app/versions.zig), archive/tests | Complete core |
 | Rendering and stem export | [bounce.zig](../src/app/bounce.zig), writer/export UI | Complete core |
 | Hardware control surfaces | [hands.zig](../src/app/hands.zig), 31 documented surface models | Complete core |
@@ -269,11 +269,11 @@ cannot establish a safe hardware latency.
 17. **DAWproject interchange**
     - [Import and export](DAWPROJECT.md) cover tracks, scenes, clips, audio,
       notes, tempo, meter, markers, mixer automation, routing and fades.
-      Both directions preview conversion losses. Export can include plug-in state.
+      Both directions preview conversion losses. Export can include plug-in state,
+      and import opens installed plug-ins with it.
     - [Exchange Check](Exchange%20Check.dawproject) and the automated
       round trip exercise native saves and the upstream XML schemas.
     - Still to verify in another DAW are actual playback and plug-in recall.
-      Import lists foreign devices and leaves them unloaded.
 
 18. **ARA-style editing integrations**
     - Support compatible plug-in handoff for audio regions, tempo, note, pitch,

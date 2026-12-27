@@ -12,11 +12,15 @@ versions. The converter reads and writes a subset of
 2. Choose **File → Import DAWproject…** or **File → Open…**. You can also
    drop one archive anywhere in the window.
 3. Review the track, clip, note and file counts. The report lists missing audio,
-   substitutions and unsupported parts by name or track. You can select and
-   copy the text. **Cancel** leaves the current song open.
+   substitutions and unsupported parts by name or track. It also tells which
+   plug-ins open with their saved state, which open with their own defaults and
+   which are not installed. You can select and copy the text. **Cancel** leaves the current song open.
 4. Choose **Import**. If the current song has edits, Symbiosis asks what to
    do with them. Once the media is ready the new song opens. Use **Save**
    to give it its own native project file.
+
+If an instrument plug-in does not start, the track keeps Coral Reef or DRUM
+CANYON, and the line at the bottom of the window names the plug-in.
 
 Imported audio lives in `~/Music/Symbiosis/Imports` as stereo floating-point
 WAV files. Repeated references share the same recording. An identical copy
@@ -49,7 +53,7 @@ plug-in state can reference other files. Check the material before sharing.
 | Audio | Embedded WAV, AIFF, FLAC and CAF on import. Export writes stereo 32-bit float WAV. Simple warp maps retain their start and rate. | External, missing or unsupported recordings are skipped and listed. Intermediate warp pins, clip processing and alternate takes stay local. Flatten a comp first to include its edits. |
 | Mixer | Levels, pan, mute, solo, master level, single-level groups, returns and pre/post sends | Group members must follow their group. Complex routing can fall back to the master. Cue mixes, independent send pan, VCAs and arbitrary patch cables do not transfer. |
 | Automation | Track volume, pan and mute on the timeline | Curved fader moves use fitted segments. Clip curves, device automation and modulation assignments stay local. |
-| Plug-ins | Export can carry current VST3, CLAP and Audio Unit state when the plug-in supplies it | The receiving host needs a compatible installation. Audio Unit identifiers may differ. Import lists devices and leaves them unloaded. Snapshots and built-in rack patches stay local. |
+| Plug-ins | Export can carry current VST3, CLAP and Audio Unit state when the plug-in supplies it | The receiving host needs a compatible installation. Audio Unit identifiers may differ. Import loads VST3, CLAP and Audio Unit plug-ins that are installed on this computer. It reads VST3 and Audio Unit presets and plain CLAP state. Others are listed and stay out. A plug-in without a state that can be read opens with its own defaults. Snapshots and built-in rack patches stay local. |
 
 The preview checks structure and media headers. Decoding happens after
 confirmation, so a damaged recording can still prevent import. A failed
@@ -84,7 +88,7 @@ verify another DAW's playback or plug-in recall.
 
 Omit the destination to print the preview. With a destination, the command
 prints the report and converts in one pass. The command refuses an existing
-output file.
+output file. It does not start plug-ins, so import in the window to get them.
 
 ```sh
 app=zig-out/Symbiosis.app/Contents/MacOS/Symbiosis

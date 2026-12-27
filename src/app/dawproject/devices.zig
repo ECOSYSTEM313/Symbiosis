@@ -1,5 +1,7 @@
-//! Main-thread export of a plug-in's current state. No plug-in is looked up,
-//! loaded or restored from an exchange file.
+//! Plug-ins in an exchange file: the current state of those in a song goes out, and
+//! on the way in, a device finds the installed plug-in that it means. Only what this
+//! computer has listed itself can match, never a path in the file. Nothing is loaded
+//! here. Main thread only.
 const std = @import("std");
 const Module = @import("../../rack/module.zig");
 const Plugin = Module.Plugin;
@@ -44,6 +46,37 @@ fn identifier(a: Allocator, id: *const Plugin.Id) ![]const u8 {
     if (id.* != .vst3) return id.text(a);
     const h = std.fmt.bytesToHex(id.vst3, .lower);
     return std.fmt.allocPrint(a, "{s}-{s}-{s}-{s}-{s}", .{ h[0..8], h[8..12], h[12..16], h[16..20], h[20..32] });
+}
+
+/// An installed plug-in that a device in the file stands for.
+pub const Wanted = struct {
+    entry: *const Plugin.Entry,
+    /// As the plug-in takes it. Null if the file has none that it can take.
+    state: ?[]const u8,
+    off: bool,
+};
+/// The number of the plug-in itself. A VST3 preset says whose it is, and that is safer
+/// than the many ways to write the number down.
+fn idOf(a: Allocator, dev: *const Xml.Node, data: ?[]const u8) !?Plugin.Id {
+    const said = dev.get("deviceID");
+    if (dev.is("ClapPlugin")) return Plugin.Id.parse(.clap, said);
+    if (dev.is("AuPlugin")) return Plugin.Id.parse(.unit, said);
+    if (!dev.is("Vst3Plugin")) return null;
+    if (data) |x| if (x.len >= 48 and std.mem.eql(u8, x[0..4], "VST3")) return Plugin.Id.parse(.vst3, x[8..40]);
+    return Plugin.Id.parse(.vst3, try std.mem.replaceOwned(u8, a, said, "-", ""));
+}
+/// Null if the plug-in is not among these. The state belongs to the arena.
+pub fn find(a: Allocator, dev: *const Xml.Node, files: *const std.StringHashMapUnmanaged([]const u8), installed: []const *const Plugin.Entry) !?Wanted {
+    const data = if (dev.child("State")) |x| (if (x.flag("external", false)) null else files.get(x.get("path"))) else null;
+    const id = try idOf(a, dev, data) orelse return null;
+    const entry = for (installed) |e| {
+        if (e.id.same(&id)) break e;
+    } else return null;
+    const state: ?[]const u8 = if (data) |x| switch (id) {
+        .clap, .unit => if (x.len > 0) x else null,
+        .vst3 => |v| Plugin.Vst3.unpack(a, &v, x) catch |e| if (e == error.OutOfMemory) return e else null,
+    } else null;
+    return .{ .entry = entry, .state = state, .off = if (dev.child("Enabled")) |x| !x.flag("value", true) else false };
 }
 
 /// A false result leaves both the XML and archive untouched. The caller's

@@ -279,7 +279,7 @@ Open **DJ** at the top of the window. Choose **2**, **4** or **6** decks. Changi
 
 ### Prepare a set
 
-Drop local songs or folders into **LIBRARY**. A folder adds the audio files directly inside it. Symbiosis analyzes tempo, beat position and key in the background. A steady grid works best on steady tempos. Check the suggestions by ear. Drag the BPM value to correct it and press **ONE** on a downbeat. **CUE** returns to that point. Click an empty hot cue to store the position, click it again to recall it or Shift-click to clear it. **SNAP** puts cues on the grid.
+Drop local songs or folders into **LIBRARY**. A folder adds the audio files directly inside it. Symbiosis analyzes tempo, beat position and key in the background. A steady grid works best on steady tempos. Check the suggestions by ear. Drag the BPM value to correct it and press **ONE** on a downbeat. **CUE** returns to that point. Click an empty hot cue to store the position, click it again to recall it or Shift-click to clear it. On the keyboard, 1–8 and Shift+1–8 do the same. **SNAP** puts cues on the grid.
 
 Select a song and use **RATE +** or **TAGS**. Search for a title, or combine filters such as `tag:warm bpm:118-124 near:8A rating:3` and press Return. Choose **C1** through **C8** and **SET RULE** to turn a search into a crate. **PIN** keeps a song in that crate even when the rule changes. Click the active crate again to return to the collection. **RELINK** accepts a replacement file by drag and drop. **REMOVE** asks for a second click and leaves the original file in place.
 
@@ -546,7 +546,9 @@ Open an audio clip and choose **WARP EDIT** or press **Shift+Q**. The upper wave
 
 **INVERT** reverses the clip’s polarity. Drag **IN** or **OUT** to fade over a percentage of the clip. Click **LINEAR** to cycle through linear, smooth and equal-power curves. The waveform shows the result. The source recording stays untouched.
 
-A project remembers where the files are. If one has moved, it looks beside the project, also in a folder with the name of its old one. **File > Collect Sounds** copies all of them, with every take, into a folder beside the project, so that both can go to another computer.
+A project remembers where the files are. If one has moved, it looks beside the project, also in a folder with the name of its old one. **File > Collect Sounds** copies all of them, with every take, into a folder beside the project, so that both can go to another computer. Sounds that only an earlier version plays come along too. Take the folder of versions with you as well.
+
+If a sound is still missing, click **FIND IT…** where its wave would be, or choose **File > Find Missing Sounds…**. Choose the folder they went to and Symbiosis looks through everything in it. You can also choose one file, even if it has a new name, and the others that moved with it are found too. If several different files fit equally well, the song leaves the choice to you. One undo step takes it all back.
 
 ### Recording
 
@@ -1644,7 +1646,7 @@ Choose **File → Import DAWproject…**, use **Open…**, or drop a single `.da
 
 **File → Export DAWproject…** packages a copy of the grid, timeline and mix with the audio they use. Check the preview before choosing a destination. Keep the native song for the rack, alternative takes and performance settings. To preserve the exact sound of a device, [freeze its track](#freezing-a-track) first.
 
-Try [Exchange Check](Docs/Exchange%20Check.dawproject), a short test with a tempo ramp, meter change, group, send, notes and audio. See [what transfers](Docs/DAWPROJECT.md) for limits, plug-in handling and verification.
+Try [Exchange Check](Docs/Exchange%20Check.dawproject), a short test with a tempo ramp, meter change, group, send, notes and audio. Plug-ins that are installed here open with their saved state, and the preview lists the others. See [what transfers](Docs/DAWPROJECT.md) for limits, plug-in handling and verification.
 
 ## Versions
 
