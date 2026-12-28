@@ -101,7 +101,7 @@ The first twelve items have working implementations. The status column distingui
 | 14 | **Linux and Windows** | High | Very large |
 | 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |
 
-Ideas from other DAWs that are still open: audio that is kept before anybody pressed record, clips that stay the same in several places when one is changed, and one key for the whole song that every editor can follow.
+Ideas from other DAWs that are still open stand in the [review of open-source DAWs](OPEN_SOURCE_DAWS.md), in the order to build them. The first three are audio that is kept before anybody pressed record, clips that decide what plays next, and clips that stay the same in several places when one is changed. The song has a key, but the piano roll and the scale effect do not follow it yet.
 
 Sound ideas from the other documents that are still open: a phase vocoder, a looper, a drawbar organ as an instrument, wavetables that you draw, a tape sampler, a spectrum analyzer while mixing, and slides and arpeggios as tracker commands.
 
