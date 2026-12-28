@@ -42,7 +42,7 @@ sound test.
 
 | Check | What to verify |
 | --- | --- |
-| Audio and routing | Confirm the active output, sample rate and buffer size. Check the master, click, cue mixes and direct outputs. Look for **CUT** or **DIM** in the mixer. |
+| Audio and routing | Confirm the active output, sample rate and buffer size. Check the master, click, cue mixes and direct outputs. A master level of zero is a **FIX**. Look for **CUT** or **DIM** in the mixer. |
 | Stage MIDI | Check that the inputs used by mapped pedals and buttons are connected and have **MAP** enabled. Try each control. A mapping can fall back to another enabled port if its named input is missing. |
 | Power | Check the Mac's power source. Confirm power to the interface, displays and controllers separately. |
 | Transport and sections | Stop recording and turn off external MIDI clock following before launching. Check that loops and stops have a valid end. |
@@ -139,7 +139,9 @@ timeline loop and start stay saved for when the show ends.
 **LOCK** in the main window keeps the stage open and protects the running
 order. It also blocks New, Open and DAWproject imports, including file drops.
 You can still save, select, launch, stop, switch to backup and page through
-lyrics. Stop the show and unlock to edit. **LYRICS** shows the project's words.
+lyrics. Quitting while a locked song plays asks first. Going to another project
+version waits until the show has stopped and the view is unlocked. Files dropped
+on the stage are refused. Stop the show and unlock to edit. **LYRICS** shows the project's words.
 Lyrics attached to notes follow the timeline. **CUES** returns to the section text.
 
 | Keyboard | Action |
@@ -161,7 +163,7 @@ Lyrics attached to notes follow the timeline. **CUES** returns to the section te
 
 For hands-free control, turn on **MAP**, click a section or one of the five
 bottom buttons, then move a pedal or press a controller button. End **MAP**
-before playing. Mapping a row launches that section even if you move it.
+before playing. **Space** still stops a song that is running. Mapping a row launches that section even if you move it.
 Mapping **NEXT** selects the next row and leaves the launch to you. Select a
 mapped target in **MAP** and press Delete to unlink it.
 

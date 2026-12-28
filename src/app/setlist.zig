@@ -39,6 +39,13 @@ pub fn items(set: *SetList) []Cue {
 pub fn all(set: *const SetList) []const Cue {
     return set.rows[0..set.len];
 }
+/// The entries that begin at a place, by where they are in the list.
+pub const Rows = std.bit_set.StaticBitSet(most);
+pub fn startingAt(set: *const SetList, tick: i64) Rows {
+    var rows = Rows.empty;
+    for (set.all(), 0..) |*entry, i| if (entry.at == tick) rows.set(i);
+    return rows;
+}
 pub fn index(set: *const SetList, id: u32) ?usize {
     for (set.all(), 0..) |*entry, i| if (entry.id == id) return i;
     return null;

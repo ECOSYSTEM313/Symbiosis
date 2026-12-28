@@ -178,3 +178,44 @@ test "freezing can be ended, and another project takes nothing of it" {
     t.ui.command(t.s, .freeze);
     try r.says("Only a track with clips");
 }
+
+test "the table of the outputs has one row for a frozen track, and nothing sleeping can be moved" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    _ = try s.addTrack(.midi);
+    try cool(t, 0);
+    t.ui.low = true;
+    t.ui.tab = .audio;
+    t.ui.wires.side = .out;
+    t.ui.draw(s);
+    var seen: usize = 0;
+    for (s.strips.items, 0..) |*x, i| {
+        if (x.under != 0) {
+            try t.gone(.{ .wire = .{ .out = .{ .strip = i, .pair = null } } });
+            try expect(!Session.Groups.fits(s, i, .{ .before = 0 }));
+        } else {
+            _ = try t.spot(.{ .wire = .{ .out = .{ .strip = i, .pair = null } } });
+            seen += 1;
+        }
+    }
+    try equal(s.strips.items.len - 1, seen);
+}
+
+test "a return that is dropped behind the last track stays behind what sleeps there" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    _ = try s.addTrack(.back);
+    const last = try s.addTrack(.back);
+    try cool(t, 0);
+    const from = for (s.strips.items, 0..) |*x, i| {
+        if (x.sort() == .back and i + 1 == s.strips.items.len) break i;
+    } else last;
+    const id = s.strips.items[from].module.id;
+    const at = try Groups.move(s, from, .{ .before = Groups.tracks(s) });
+    try equal(id, s.strips.items[at].module.id);
+    // It is the first of the returns now.
+    try expect(s.strips.items[at - 1].under != 0);
+    try @import("../groups_tests.zig").whole(s);
+}

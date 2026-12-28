@@ -328,3 +328,92 @@ test "set list preflight distinguishes power conditions, copies missing names an
     ui.reset(s);
     try expect(ui.set_list.report == null and !ui.set_list.on);
 }
+
+test "set list can always be stopped with Space, while a map is made and when a pedal launches during typing" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    _ = try s.time.set.add(0, .from("Opening"));
+    const id = s.time.set.all()[0].id;
+    ui.command(s, .set_list);
+    Ui.Show.launch(ui, s, id);
+    t.render(1);
+    try t.click(.map);
+    try expect(ui.map.on and s.engine.playing.load(.acquire));
+    _ = ui.key(s, ' ', .{});
+    try expect(ui.map.on and !s.engine.playing.load(.acquire));
+    // Nothing begins by accident while somebody maps.
+    _ = ui.key(s, ' ', .{});
+    try expect(!s.engine.playing.load(.acquire));
+    try t.click(.map);
+
+    try click(t, .{ .edit = .cue });
+    t.type_("Watch");
+    Ui.Show.launch(ui, s, id);
+    t.render(1);
+    try expect(s.engine.playing.load(.acquire));
+    try same("Watch", s.time.set.all()[0].cue.text());
+    _ = ui.key(s, ' ', .{});
+    try expect(!s.engine.playing.load(.acquire));
+    try same("Watch", s.time.set.all()[0].cue.text());
+}
+
+test "files that are dropped on the set list or the stage do not land in the song below" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    try s.lyrics.set(s.engine.alloc, "Cue one");
+    for ([_]Ui.Command{ .set_list, .stage }) |what| {
+        ui.command(s, what);
+        try expect(ui.set_list.on or ui.stage.on);
+        const tracks = s.strips.items.len;
+        ui.drop(s, 400, 300, &.{"/nowhere/one.wav"});
+        try same("Leave the stage to edit the song.", ui.status);
+        try equal(tracks, s.strips.items.len);
+        ui.command(s, what);
+        ui.set_list.on = false;
+    }
+}
+
+test "set list preflight finds a master that is turned down" {
+    const Interface = @import("../interface.zig");
+    const Audio = @import("../audio.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const a = std.testing.allocator;
+    const device = try a.create(Interface);
+    defer a.destroy(device);
+    const audio = try Audio.create(a, 48000);
+    defer audio.destroy(a);
+    device.* = .{ .audio = audio, .state = .open };
+    device.now = Interface.Fake.device(12, "Monitor", 0, 4);
+    device.devices[0] = device.now.?;
+    device.count = 1;
+    t.ui.interface = device;
+    defer t.ui.interface = null;
+    const check = Ui.Show.Preflight.inspect;
+    try equal(.ok, check(t.ui, s, .ac).row(.routing).status);
+    const before = s.out.get(0);
+    s.out.set(0, 0);
+    try equal(.problem, check(t.ui, s, .ac).row(.routing).status);
+    try expect(std.mem.find(u8, check(t.ui, s, .ac).row(.routing).text(), "master") != null);
+    s.out.set(0, before);
+    try equal(.ok, check(t.ui, s, .ac).row(.routing).status);
+}
+
+test "a count-in of the set list is counted from where the section begins" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    Timeline.begin(s, 0);
+    const n = try s.time.set.add(4 * Timeline.bar, .from("Later"));
+    s.time.set.items()[n].count = 1;
+    t.ui.command(s, .set_list);
+    Ui.Show.launch(t.ui, s, s.time.set.all()[n].id);
+    t.render(1);
+    const at = Timeline.counted(s) orelse return error.NotCounting;
+    try expect(at >= 3 * Timeline.bar - 960 and at < 4 * Timeline.bar);
+}

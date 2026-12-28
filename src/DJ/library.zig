@@ -369,25 +369,25 @@ pub fn cancel(l: *Library, deck: usize) void {
 
 /// Non-recursive, asynchronous. New records are queued for analysis in title
 /// order. Explicit deck loads always go before the next background analysis.
-pub fn folder(l: *Library, io: std.Io, path: []const u8) !void {
-    try l.folderIn(io, path, 0);
+pub fn folder(l: *Library, path: []const u8) !void {
+    try l.folderIn(path, 0);
 }
 /// Pin the folder's records to the selected crates, including any records
 /// already in the collection. Each request preserves its own crate selection.
-pub fn folderIn(l: *Library, io: std.Io, path: []const u8, crates: u8) !void {
+pub fn folderIn(l: *Library, path: []const u8, crates: u8) !void {
     if (!validPath(path)) return error.InvalidPath;
-    try l.jobs.folder(l.alloc, io, path, crates, false);
+    try l.jobs.folder(l.alloc, path, crates, false);
 }
 
 /// Refresh the folders in Preferences. Already imported songs, crates,
 /// explicit folder drops and deck requests survive a change of sources.
-pub fn sources(l: *Library, io: std.Io, roots: []const []const u8) !void {
+pub fn sources(l: *Library, roots: []const []const u8) !void {
     l.jobs.cancelSources(l.alloc);
     for (roots, 0..) |root, i| {
         if (!validPath(root)) return error.InvalidPath;
         for (roots[0..i]) |earlier| {
             if (std.mem.eql(u8, earlier, root)) break;
-        } else try l.jobs.folder(l.alloc, io, root, 0, true);
+        } else try l.jobs.folder(l.alloc, root, 0, true);
     }
 }
 

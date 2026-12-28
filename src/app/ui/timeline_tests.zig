@@ -1367,6 +1367,10 @@ test "the same from a fourth start" {
 test "a frozen track, a group and timeline gestures still reopen after transcription" {
     try gestures(39);
 }
+fn borrowed(ui: *const Ui) bool {
+    if (ui.recall) |r| if (r.listening) return true;
+    return if (ui.warp_edit) |w| w.listening else false;
+}
 fn gestures(seed: u64) !void {
     const t = try init();
     defer t.deinit();
@@ -1410,6 +1414,8 @@ fn gestures(seed: u64) !void {
                 // Over some places, with a look in between, and maybe to another page.
                 t.ui.down(s, p[0], p[1], 1);
                 for (0..r.intRangeAtMost(usize, 1, 3)) |_| {
+                    // A click may have cleared the places until the next picture.
+                    if (t.ui.count == 0) t.ui.draw(s);
                     const h = t.ui.hits[r.uintLessThan(usize, t.ui.count)].at;
                     const to = [2]i32{ h.x + @divTrunc(h.w, 2), h.y + @divTrunc(h.h, 2) };
                     t.ui.move(s, to[0], to[1]);
@@ -1444,7 +1450,8 @@ fn gestures(seed: u64) !void {
         if (r.uintLessThan(usize, 6) == 0) _ = s.engine.inbox.push(.{ .time = 0, .port = Desk.keys, .move = .{ .number = 1, .value = r.float(f32) } });
         t.render(if (s.trail.on()) r.uintLessThan(usize, 40) else r.uintLessThan(usize, 5));
         _ = t.ui.tick(s);
-        try whole(s);
+        // RECALL and the warp editor borrow a track while somebody listens to them.
+        if (!borrowed(t.ui)) try whole(s);
         try groups.whole(s);
         try expect(s.time.front == (t.ui.view == .timeline) or t.ui.view == .rack or t.ui.view == .lab);
     }
@@ -1837,4 +1844,29 @@ test "bars of another length raise the number of the project" {
     const text = try Project.write(alloc, s);
     defer alloc.free(text);
     try expect(std.mem.find(u8, text, "\"symbiosis\": 12") != null or std.mem.find(u8, text, "\"symbiosis\":12") != null);
+}
+
+test "a mark that is dragged past a set list entry leaves that entry where it is" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try t.click(.{ .view = .timeline });
+    const i = try Timeline.mark(s, 0, .from("Intro"));
+    _ = try s.time.set.add(0, .from("Intro"));
+    _ = try s.time.set.add(4 * bar, .from("On its own"));
+    // As the mouse goes: it stands on the other one for a moment.
+    const cues = s.time.set.startingAt(0);
+    var k = i;
+    for ([_]i64{ 2, 4, 6 }) |n| k = Timeline.moveMarkWith(s, k, n * bar, cues);
+    try equal(6 * bar, s.time.marks.items[k].at);
+    try equal(6 * bar, s.time.set.all()[0].at);
+    try equal(4 * bar, s.time.set.all()[1].at);
+    // The same with the mouse.
+    const p = try t.spot(.{ .timeline = .{ .mark = @intCast(k) } });
+    const step = point(t, 0, bar, .title)[0] - point(t, 0, 0, .title)[0];
+    t.ui.down(s, p[0], p[1], 1);
+    for (1..6) |n| t.ui.move(s, p[0] - @as(i32, @intCast(n)) * step, p[1]);
+    t.ui.up(s, p[0] - 5 * step, p[1]);
+    try equal(bar, s.time.set.all()[0].at);
+    try equal(4 * bar, s.time.set.all()[1].at);
 }

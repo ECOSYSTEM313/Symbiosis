@@ -146,8 +146,8 @@ test "DJ library background import, deck load priority, grid corrections and sta
     try tmp.dir.writeFile(io, .{ .sub_path = "notes.txt", .data = "Set notes" });
     var l = Library{ .alloc = a };
     defer l.deinit();
-    try l.folderIn(io, dir, 2);
-    try l.folder(io, ".zig-cache/no-such-folder");
+    try l.folderIn(dir, 2);
+    try l.folder(".zig-cache/no-such-folder");
     var first = (try next(&l)).?;
     var other = (try next(&l)).?;
     if (first.trouble != null) std.mem.swap(Library.Result, &first, &other);
@@ -275,7 +275,7 @@ test "DJ source folders discover nested tracks once and keep crate drops separat
     }
     var l = Library{ .alloc = a };
     defer l.deinit();
-    try l.sources(io, &.{ root, set, root });
+    try l.sources(&.{ root, set, root });
     try equal(1, try prepared(&l));
     try equal(1, l.songs.items.len);
     const id = l.paths.get(song).?;
@@ -285,7 +285,7 @@ test "DJ source folders discover nested tracks once and keep crate drops separat
     original.crates = 1;
     try l.setTags(id, "warmup");
     const version = l.revision;
-    try l.sources(io, &.{set});
+    try l.sources(&.{set});
     try equal(0, try prepared(&l));
     try equal(version, l.revision);
 
@@ -293,13 +293,13 @@ test "DJ source folders discover nested tracks once and keep crate drops separat
     // even if the worker finished before the UI got around to polling it.
     const fresh = try std.fs.path.join(paths, &.{ set, "New.wav" });
     try clicks(fresh);
-    try l.sources(io, &.{ root, set });
-    try l.folderIn(io, root, 8);
-    try l.sources(io, &.{});
+    try l.sources(&.{ root, set });
+    try l.folderIn(root, 8);
+    try l.sources(&.{});
     try equal(0, try prepared(&l));
     try equal(1, l.songs.items.len);
-    try l.folderIn(io, set, 2);
-    try l.sources(io, &.{root});
+    try l.folderIn(set, 2);
+    try l.sources(&.{root});
     try equal(1, try prepared(&l));
     try equal(2, l.songs.items.len);
     try equal(id, l.paths.get(song).?);
@@ -333,11 +333,11 @@ test "DJ source folders respect manual removal across restarts until deliberatel
     try expect(!l.excluded.contains(track));
     try expect((try next(&l)).?.trouble == null);
     try l.load(io, file);
-    try l.sources(io, &.{root});
+    try l.sources(&.{root});
     try equal(0, try prepared(&l));
     try equal(0, l.songs.items.len);
     try expect(l.excluded.contains(track));
-    try l.folderIn(io, root, 4);
+    try l.folderIn(root, 4);
     try equal(1, try prepared(&l));
     try expect(!l.excluded.contains(track));
     try equal(4, l.songs.items[0].crates);
@@ -360,7 +360,7 @@ test "DJ RELINK keeps preparation when a saved folder has discovered the moved r
     try clicks(old);
     var l = Library{ .alloc = a };
     defer l.deinit();
-    try l.sources(io, &.{root});
+    try l.sources(&.{root});
     try equal(1, try prepared(&l));
     const id = l.paths.get(old).?;
     const original = l.get(id).?;
@@ -372,7 +372,7 @@ test "DJ RELINK keeps preparation when a saved folder has discovered the moved r
     original.anchor = 0.5;
     try l.setTags(id, "warmup");
     try tmp.dir.rename("before.wav", tmp.dir, "after.wav", io);
-    try l.sources(io, &.{root});
+    try l.sources(&.{root});
     try equal(1, try prepared(&l));
     const another = l.paths.get(new).?;
     try expect(another != id);
@@ -387,7 +387,7 @@ test "DJ RELINK keeps preparation when a saved folder has discovered the moved r
     try equal(id, l.paths.get(new).?);
     try expect(!l.paths.contains(old) and l.get(another) == null);
     try equal(1, try prepared(&l));
-    try l.sources(io, &.{root});
+    try l.sources(&.{root});
     try equal(0, try prepared(&l));
     const file = try std.fs.path.join(paths, &.{ root, "library.json" });
     try l.save(io, file);
@@ -450,23 +450,23 @@ test "DJ RESCAN retries failed analysis once after a file is repaired" {
     try tmp.dir.writeFile(io, .{ .sub_path = "Set/song.wav", .data = "" });
     var l = Library{ .alloc = a };
     defer l.deinit();
-    try l.sources(io, &.{ root, set });
+    try l.sources(&.{ root, set });
     const r = (try next(&l)).?;
     try expect(r.trouble != null);
     const id = l.paths.get(path).?;
     try equal(0, l.get(id).?.signature);
     try expect(try next(&l) == null);
     // The same unknown song can appear in the startup list and two roots.
-    try l.sources(io, &.{ set, root });
+    try l.sources(&.{ set, root });
     try l.resumeAnalysis();
     try expect((try next(&l)).?.trouble != null);
     try expect(try next(&l) == null);
     try tmp.dir.deleteFile(io, "Set/song.wav");
     try clicks(path);
-    try l.sources(io, &.{ root, set });
+    try l.sources(&.{ root, set });
     try equal(1, try prepared(&l));
     try expect(l.get(id).?.signature != 0);
-    try l.sources(io, &.{ root, set });
+    try l.sources(&.{ root, set });
     try equal(0, try prepared(&l));
 }
 
@@ -490,7 +490,7 @@ test "DJ background preparation follows a queued relink, coalesces requests and 
     try l.relink(id, path);
     try l.start(id, Library.analyze);
     try l.start(id, Library.analyze);
-    try l.sources(io, &.{root});
+    try l.sources(&.{root});
     const first = (try next(&l)).?;
     if (first.trouble) |err| return err;
     defer first.sound.?.release();
@@ -499,4 +499,23 @@ test "DJ background preparation follows a queued relink, coalesces requests and 
     // Deck 0 has already been analyzed. Only the relink needs a decode.
     try equal(1, try prepared(&l));
     try expect(l.get(id).?.signature != 0 and l.get(deck).?.signature != 0);
+}
+
+test "DJ library lets go of a folder that is still being walked, without waiting for it" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+    defer a.free(root);
+    var name: [32]u8 = undefined;
+    for (0..300) |i| try tmp.dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name, "{d}.wav", .{i}), .data = "" });
+    // Again and again, faster than any walk ends, and then the library goes as well.
+    for (0..20) |_| {
+        var l = Library{ .alloc = a };
+        defer l.deinit();
+        try l.sources(&.{root});
+        try l.sources(&.{});
+        try expect(!l.busy());
+        try equal(0, l.songs.items.len);
+        try l.sources(&.{root});
+    }
 }

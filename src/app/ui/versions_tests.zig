@@ -725,3 +725,25 @@ test "another song has versions of its own, and nothing is left of those before"
     r.hit(escape);
     for ([_]Past.Press{ .{ .act = .look }, .{ .act = .restore }, .trash, .rename }) |p| try t.gone(.{ .version = p });
 }
+
+test "another version does not take the place of a show that is running or locked" {
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    const t = r.t;
+    try r.keep(90);
+    r.change(141);
+    const now = try r.essence();
+    try r.v.choose(&r.v.entries()[try r.place("90")]);
+    t.ui.set_list.on = true;
+    for (0..2) |round| {
+        t.ui.view_locked = round == 0;
+        t.s.engine.on_stage.store(@intCast(round), .release);
+        Ui.Past.press(t.ui, t.s, .{ .act = .restore }, false);
+        try equal(now, try r.essence());
+        try r.says("Stop the show");
+    }
+    t.s.engine.on_stage.store(0, .release);
+    Ui.Past.press(t.ui, t.s, .{ .act = .restore }, false);
+    try expect(!std.meta.eql(now, try r.essence()));
+}

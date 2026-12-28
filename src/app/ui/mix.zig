@@ -37,6 +37,8 @@ pub const Press = union(enum) {
 pub const Slide = enum { morph, volume, first, end };
 meter: bool = true,
 reading: Reading = .{},
+/// Goes up with every new reading, so that the detached desk sees it too.
+heard: u32 = 0,
 reference: ?Reading = null,
 morph: f32 = 0,
 first: f32 = 0,
@@ -54,6 +56,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     if (visible) a.enabled.store(true, .monotonic);
     if (a.readings.take()) |r| {
         ui.mix.reading = r.*;
+        ui.mix.heard +%= 1;
         return visible;
     }
     return false;

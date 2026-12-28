@@ -279,6 +279,8 @@ pub const Gap = struct { before: usize, into: u32 = 0 };
 pub fn fits(s: *const Session, from: usize, to: Gap) bool {
     const x = &s.strips.items[from];
     const n = tracks(s);
+    // Frozen ones stay where they are, below what stands for them.
+    if (x.under != 0) return false;
     if (x.sort() == .back) return to.into == 0 and to.before >= n and to.before <= s.strips.items.len;
     if (to.before > n) return false;
     if (to.into != 0) {
@@ -321,8 +323,13 @@ fn side(s: *const Session, from: usize, first: usize, last: usize, share: f32) u
 }
 /// Puts a track there. If it comes to another group or leaves its own, it goes
 /// another way as well. Tells where it is then.
-pub fn move(s: *Session, from: usize, to: Gap) !usize {
-    if (!fits(s, from, to)) return error.Nested;
+pub fn move(s: *Session, from: usize, where: Gap) !usize {
+    if (!fits(s, from, where)) return error.Nested;
+    var to = where;
+    // Behind the last track is the first place of the returns, after all that sleeps.
+    if (s.strips.items[from].sort() == .back) {
+        while (to.before < s.strips.items.len and s.strips.items[to.before].under != 0) to.before += 1;
+    }
     const last = end(s, from);
     const was = s.strips.items[from].leader;
     if (was != to.into) {

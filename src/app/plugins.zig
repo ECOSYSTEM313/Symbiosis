@@ -50,6 +50,9 @@ work: ?*Work = null,
 listing: ?*Listing = null,
 cache: std.StringHashMapUnmanaged(Kept) = .empty,
 probes: std.ArrayList(Job) = .empty,
+/// Chosen folders that could not be opened, such as those of a drive that is
+/// not connected. What is known about them is kept for when it returns.
+lost: []const []const u8 = &.{},
 retry: bool = false,
 
 const Identity = struct {
@@ -123,9 +126,10 @@ fn scan(c: *Catalogue, alloc: std.mem.Allocator, retry: bool) !void {
     for (setup.places) |p| try bundles.walk(p, 0, null);
     for (bundles.paths.items) |p| try c.accept(.{ .path = p, .stamp = stampOf(setup.io, p, null) });
     c.sort();
-    if (c.custom.len > 0) {
-        c.listing = try Listing.start(c.custom, &bundles.seen);
-    } else try c.probe();
+    // A chosen folder may lie on a drive that does not answer. The standard
+    // ones do not wait for it.
+    if (c.custom.len > 0) c.listing = try Listing.start(c.custom, &bundles.seen);
+    try c.probe();
 }
 fn accept(c: *Catalogue, job: Job) !void {
     if (c.cache.get(job.path)) |b| if (b.stamp == job.stamp and !(c.retry and b.broken)) {
@@ -134,10 +138,32 @@ fn accept(c: *Catalogue, job: Job) !void {
     const a = c.arena.?.allocator();
     try c.probes.append(a, .{ .path = try a.dupe(u8, job.path), .stamp = job.stamp });
 }
+/// Looks at the bundles that are waiting, once the ones before are done.
 fn probe(c: *Catalogue) !void {
+    if (c.work != null) return;
+    const a = c.arena.?.allocator();
     if (c.probes.items.len > 0) {
-        c.work = try Work.start(c.setup.?, c.probes.items);
-    } else if (c.cache.count() != c.kept.items.len) c.write() catch {};
+        c.work = try Work.start(c.setup.?, try c.probes.toOwnedSlice(a));
+    } else if (c.listing == null and c.cache.count() != (try c.whole(a)).len) c.write() catch {};
+}
+/// What belongs in the file: all that was seen, and what was known about
+/// folders that nobody could look into yet.
+fn whole(c: *const Catalogue, a: std.mem.Allocator) ![]const Kept {
+    var out: std.ArrayList(Kept) = .empty;
+    try out.appendSlice(a, c.kept.items);
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    defer seen.deinit(a);
+    for (c.kept.items) |b| try seen.put(a, b.path, {});
+    var it = c.cache.valueIterator();
+    while (it.next()) |b| {
+        if (seen.contains(b.path) or among(b.path, c.setup.?.places)) continue;
+        if (among(b.path, if (c.listing != null) c.custom else c.lost)) try out.append(a, b.*);
+    }
+    return out.items;
+}
+fn among(path: []const u8, roots: []const []const u8) bool {
+    for (roots) |root| if (under(path, root)) return true;
+    return false;
 }
 fn merge(c: *Catalogue, l: *Listing) !bool {
     if (!l.done.load(.acquire)) {
@@ -153,6 +179,10 @@ fn merge(c: *Catalogue, l: *Listing) !bool {
     if (c.kept.items.len != before) c.sort();
     l.at = end;
     if (end == l.jobs.items.len) {
+        const a = c.arena.?.allocator();
+        const lost = try a.alloc([]const u8, l.lost.items.len);
+        for (lost, l.lost.items) |*to, path| to.* = try a.dupe(u8, path);
+        c.lost = lost;
         c.listing = null;
         l.release();
         try c.probe();
@@ -161,11 +191,11 @@ fn merge(c: *Catalogue, l: *Listing) !bool {
 }
 /// Main thread, again and again. True if there is something new to see.
 pub fn tick(c: *Catalogue) bool {
-    if (c.listing) |l| return c.merge(l) catch {
+    const listed = if (c.listing) |l| c.merge(l) catch {
         c.stop();
         return true;
-    };
-    const w = c.work orelse return false;
+    } else false;
+    const w = c.work orelse return listed;
     const a = c.arena.?.allocator();
     // The threads are asked first, so that nothing is missed.
     const over = w.left.load(.acquire) == 0;
@@ -182,8 +212,12 @@ pub fn tick(c: *Catalogue) bool {
         w.end();
         c.work = null;
         c.write() catch {};
+        // The listing may have found more in the meantime.
+        c.probe() catch {
+            c.stop();
+        };
     }
-    return any or over;
+    return any or over or listed;
 }
 /// Completed and total custom folders during discovery, then bundles.
 pub fn progress(c: *const Catalogue) ?[2]usize {
@@ -199,6 +233,7 @@ fn stop(c: *Catalogue) void {
     }
     c.cache = .empty;
     c.probes = .empty;
+    c.lost = &.{};
     if (c.work) |w| {
         w.stop.store(true, .release);
         w.end();
@@ -251,7 +286,7 @@ fn ahead(c: *const Catalogue, x: []const u8, y: []const u8) bool {
 }
 fn write(c: *Catalogue) !void {
     const setup = c.setup.?;
-    const text = try std.json.Stringify.valueAlloc(heap, File{ .bundles = c.kept.items }, .{ .whitespace = .indent_1 });
+    const text = try std.json.Stringify.valueAlloc(heap, File{ .bundles = try c.whole(c.arena.?.allocator()) }, .{ .whitespace = .indent_1 });
     defer heap.free(text);
     if (std.fs.path.dirname(setup.file)) |folder| try std.Io.Dir.cwd().createDirPath(setup.io, folder);
     try Project.save(setup.io, heap, setup.file, text);
@@ -278,6 +313,7 @@ const Listing = struct {
     roots: []const []const u8 = &.{},
     seen: std.StringHashMapUnmanaged(void) = .empty,
     jobs: std.ArrayList(Job) = .empty,
+    lost: std.ArrayList([]const u8) = .empty,
     references: Atomic(u8) = .init(2),
     cancelled: Atomic(bool) = .init(false),
     completed: Atomic(usize) = .init(0),
@@ -322,7 +358,10 @@ const Listing = struct {
         for (l.roots, 0..) |path, i| {
             if (l.cancelled.load(.acquire)) return;
             defer l.completed.store(i + 1, .monotonic);
-            const root = std.Io.Dir.cwd().realPathFileAlloc(io, path, a) catch continue;
+            const root = std.Io.Dir.cwd().realPathFileAlloc(io, path, a) catch {
+                try l.lost.append(a, path);
+                continue;
+            };
             const first = b.paths.items.len;
             try b.walk(path, 0, root);
             for (b.paths.items[first..]) |p| {
@@ -626,9 +665,10 @@ test "custom plug-in folders preserve stock roots, deduplicate nested bundles an
     try expect(!c.known and c.progress() == null);
     try c.find(alloc);
     try expect(c.listing != null and c.progress() != null);
-    try check.listed(&c);
-    try equal(4, c.progress().?[1]);
+    // The standard folders are looked at while the chosen ones are listed.
+    try expect(c.work != null);
     try check.wait(&c);
+    try equal(4, c.kept.items.len);
     const earlier = check.named(&c, "Shared").?;
     try expect(under(earlier.path, extra));
     try expect(check.named(&c, "Fresh") != null and check.named(&c, "Stock") != null);
@@ -677,4 +717,50 @@ test "custom plug-in folders preserve stock roots, deduplicate nested bundles an
     try c.setFolders(alloc, &.{}, true);
     try expect(c.progress() == null and check.named(&c, "Shared") == null);
     try c.setFolders(alloc, &.{other}, true); // deinit during a listing
+}
+
+test "plug-ins on a drive that is away stay known and are not looked at again when it returns" {
+    const io = std.testing.io;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const base = try tmp.dir.realPathFileAlloc(io, ".", a);
+    for ([_][]const u8{ "stock/Stock.clap", "Drive/Far.clap", "Drive/Broken.clap" }) |path| try tmp.dir.createDirPath(io, path);
+    try tmp.dir.writeFile(io, .{ .sub_path = "look.sh", .data =
+        \\echo "$2" >> "$1/log"
+        \\case "$2" in
+        \\*Stock*) printf '\nSymbiosis found: [{"id":"test.stock","name":"Stock","maker":"Test","sort":"effect"}]\n';;
+        \\*Far*) printf '\nSymbiosis found: [{"id":"test.far","name":"Far","maker":"Test","sort":"effect"}]\n';;
+        \\esac
+    });
+    const setup = Setup{
+        .io = io,
+        .places = &.{try std.fs.path.join(a, &.{ base, "stock" })},
+        .file = try std.fs.path.join(a, &.{ base, "catalogue.json" }),
+        .program = &.{ "/bin/sh", try std.fs.path.join(a, &.{ base, "look.sh" }), base },
+    };
+    const drive = try std.fs.path.join(a, &.{ base, "Drive" });
+    // There, away, away with something new in the standard folder, and back.
+    for ([_]usize{ 3, 3, 4, 4 }, [_]usize{ 2, 1, 1, 2 }, 0..) |runs, listed, round| {
+        if (round == 1) try tmp.dir.rename("Drive", tmp.dir, "Away", io);
+        if (round == 2) try tmp.dir.createDirPath(io, "stock/Later.clap");
+        if (round == 3) try tmp.dir.rename("Away", tmp.dir, "Drive", io);
+        var c = Catalogue{ .setup = setup };
+        defer c.deinit();
+        try c.setFolders(std.testing.allocator, &.{drive}, false);
+        try c.find(std.testing.allocator);
+        const until = clock_gettime_nsec_np(8) + 20 * std.time.ns_per_s;
+        while (c.progress() != null) {
+            _ = c.tick();
+            try expect(clock_gettime_nsec_np(8) < until);
+            try io.sleep(.fromMilliseconds(5), .awake);
+        }
+        const log = try tmp.dir.readFileAlloc(io, "log", a, .unlimited);
+        try equal(runs, std.mem.countScalar(u8, log, '\n'));
+        var n: usize = 0;
+        for (c.all.items) |e| n += @intFromBool(e.id != .unit);
+        try equal(listed, n);
+    }
 }

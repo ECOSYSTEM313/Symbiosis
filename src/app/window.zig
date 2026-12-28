@@ -311,12 +311,17 @@ fn menu(app: Obj) void {
 }
 /// Leaves the run loop, so that the audio device is closed in order.
 fn leave() bool {
+    if (ui.view_locked and session.engine.playing.load(.acquire) and
+        ask("Quit during the show?", "The view is locked and the song is playing. It stops if you quit.", &.{ "Cancel", "Quit" }) == .first) return false;
     if (ui.exports.job) |j| {
         const live = j.live();
         if (ask(if (live) "Quit while a performance is recorded?" else "Quit before the export is finished?", if (live) "It ends here. What was played until now is kept." else "It ends here, and its files are not kept.", &.{ "Cancel", "Quit" }) == .first) return false;
     }
     if (ui.streams.job != null and !ui.streams.left and ask("Quit while a clip is taken apart?", "It ends here, and the clip stays as it is.", &.{ "Cancel", "Quit" }) == .first) return false;
     if (!settled()) return false;
+    Ui.DJ.save(ui);
+    if (ui.dj.initialized and ui.dj.path.len > 0 and ui.dj.library.dirty and
+        ask("The DJ library was not saved.", "Check its folder and the space on the disk. If you quit now, the last cues, tags and grids are lost.", &.{ "Cancel", "Quit" }) == .first) return false;
     const app = call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{});
     call(void, app, "stop:", .{@as(?Obj, null)});
     // It only ends after another event, and from the Dock none has to come.

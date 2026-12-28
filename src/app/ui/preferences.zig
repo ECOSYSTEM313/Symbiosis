@@ -139,6 +139,8 @@ pub fn show(ui: *Ui, s: *Session, page: Page) void {
     if (p.current != page) stopTest(ui);
     ui.finish(s, true);
     ui.empty(s);
+    // RELINK and REMOVE wait for the next gesture in the library, not for one after this.
+    Ui.DJ.leave(ui);
     // Replace the previous page's hit targets before the next pointer event.
     defer ui.draw(s);
     ui.status = "";

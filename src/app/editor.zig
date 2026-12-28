@@ -111,7 +111,9 @@ pub fn openHere(m: *Module, alloc: std.mem.Allocator, place: Placement) !void {
         },
     }
     const key = cocoa.string(name);
-    const restored = call(bool, window, "setFrameUsingName:", .{key});
+    // Without force, AppKit leaves a window alone that cannot be resized.
+    // Its old size does no harm: the view decides about that again below.
+    const restored = call(bool, window, "setFrameUsingName:force:", .{ key, true });
     _ = call(bool, window, "setFrameAutosaveName:", .{key});
     if (restored) Displays.recover(window, false);
     adapt(&slot.*.?, restored, if (restored) null else bounds);

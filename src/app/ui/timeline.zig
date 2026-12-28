@@ -120,6 +120,8 @@ pub const Grip = struct {
     id: u32 = 0,
     /// What it holds, as it was then.
     base: Range,
+    /// The entries of the set list that go along with a mark.
+    cues: Timeline.SetList.Rows = .empty,
     was: i32 = 0,
     /// A tempo is moved sideways or turned up and down, whichever comes first.
     way: enum { any, along, up } = .any,
@@ -451,6 +453,7 @@ fn heed(s: *Session, r: Range) void {
 
 fn hold(ui: *Ui, s: *const Session, how: @FieldType(Grip, "how"), id: u32, base: Range, x: i32, y: i32) void {
     ui.drag = .{ .timeline = .{ .how = how, .id = id, .base = base, .x = x, .y = y, .to_x = x, .to_y = y, .tick = scale(ui).tickAt(x), .row = lineAt(ui, s, y), .was = ui.timeline.tall } };
+    if (how == .mark) ui.drag.timeline.cues = s.time.set.startingAt(base.from);
 }
 pub fn cancel(ui: *Ui, s: *Session) void {
     if (ui.timeline.pending) |p| p.close(s);
@@ -853,7 +856,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             // Those that it goes past stay.
             const at = snapped(ui, s, @as(f64, @floatFromInt(g.base.from)) + by);
             for (s.time.marks.items, 0..) |*m, i| if (m.at == at and i != g.id) return;
-            g.id = @intCast(Timeline.moveMark(s, g.id, at));
+            g.id = @intCast(Timeline.moveMarkWith(s, g.id, at, g.cues));
             t.flagged = g.id;
         },
         .pace => {

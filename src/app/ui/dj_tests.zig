@@ -506,3 +506,50 @@ test "DJ source folders open from LIBRARY, scan on first visit and preserve song
     }
     try equal(1, l.songs.items.len);
 }
+
+test "DJ hot cue on a loaded deck reaches the library right after RELINK" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.visit(s, .dj);
+    const sound = try source();
+    defer sound.release();
+    const deck = try bind(s, 0, sound);
+    const l = &ui.dj.library;
+    const id = try l.add(sound.path);
+    deck.song = id;
+    try t.click(.{ .dj = .{ .song = id } });
+    const at = try t.spot(.{ .dj = .relink });
+    try t.click(.{ .dj = .relink });
+    ui.drop(s, at[0], at[1], &.{"/absent/moved.wav"});
+    try std.testing.expectEqualStrings("/absent/moved.wav", l.get(id).?.path);
+    // Nobody has looked into the other file yet.
+    try equal(0, l.get(id).?.signature);
+    _ = run(s, 512);
+    try t.click(button(0, .pad2));
+    try expect(deck.pads[1] != null and l.get(id).?.cues[1] != null);
+    l.dirty = false;
+}
+
+test "DJ RELINK and REMOVE do not stay armed behind the settings" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.visit(s, .dj);
+    const l = &ui.dj.library;
+    const id = try l.add("/absent/one.wav");
+    try t.click(.{ .dj = .{ .song = id } });
+    try t.click(.{ .dj = .relink });
+    try equal(id, ui.dj.relink);
+    ui.command(s, .preferences);
+    try equal(0, ui.dj.relink);
+    try t.click(.{ .preferences = .close });
+    try t.click(.{ .dj = .remove });
+    ui.command(s, .preferences);
+    try t.click(.{ .preferences = .close });
+    try t.click(.{ .dj = .remove });
+    try expect(l.get(id) != null);
+    l.dirty = false;
+}

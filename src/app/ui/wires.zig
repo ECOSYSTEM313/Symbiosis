@@ -320,9 +320,10 @@ fn chosen(x: *const Interface, side: Interface.Side, buf: []u8) []const u8 {
 }
 
 /// The rows: every track, or only those that record sounds.
+/// The tracks in the table. What sleeps below a frozen track has no sound of its own.
 fn rows(s: *const Session, side: Interface.Side, to: *[Session.max_strips]usize) []usize {
     var n: usize = 0;
-    for (s.strips.items, 0..) |*x, i| if (side == .out or x.sort() == .audio) {
+    for (s.strips.items, 0..) |*x, i| if (x.under == 0 and (side == .out or x.sort() == .audio)) {
         to[n] = i;
         n += 1;
     };

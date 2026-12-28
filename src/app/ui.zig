@@ -2335,6 +2335,11 @@ pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) voi
         if (page.kind()) |k| Preferences.choose(ui, s, k, paths);
         return;
     }
+    // What would take them lies hidden below, and nobody would see where they went.
+    if (ui.set_list.on or ui.stage.on) {
+        ui.status = "Leave the stage to edit the song.";
+        return;
+    }
     if (ui.view == .dj and ui.areas().main.has(x, y)) {
         DJ.import(ui, s, x, y, paths);
         return ui.mark(s);

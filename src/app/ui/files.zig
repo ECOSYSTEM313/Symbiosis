@@ -84,6 +84,8 @@ pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !v
         return;
     };
     defer dir.close(io);
+    // What is below a disk that is back has not been looked through.
+    if (folder.unavailable) f.whole = false;
     folder.unavailable = false;
     var folders: std.ArrayList(*Folder) = .empty;
     var files: std.ArrayList(*File) = .empty;

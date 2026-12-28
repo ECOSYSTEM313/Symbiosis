@@ -32,7 +32,6 @@ head: usize = 0,
 scan: ?*Scan = null,
 folders: std.ArrayList(Folder) = .empty,
 const Folder = struct {
-    io: std.Io,
     path: []const u8,
     crates: u8,
     /// Saved sources include subdirectories. Folder drops target one crate.
@@ -101,7 +100,10 @@ pub fn start(j: *Jobs, l: *Library, id: u64, deck: usize) !void {
 /// Do not join a slow external drive on the UI thread.
 pub fn cancelSources(j: *Jobs, a: Allocator) void {
     j.visited.clearRetainingCapacity();
-    if (j.scan) |s| if (s.source) s.cancelled.store(true, .release);
+    if (j.scan) |s| if (s.source) {
+        s.destroy();
+        j.scan = null;
+    };
     var keep: usize = 0;
     for (j.folders.items) |request| {
         if (request.source) {
@@ -114,30 +116,33 @@ pub fn cancelSources(j: *Jobs, a: Allocator) void {
     j.folders.shrinkRetainingCapacity(keep);
 }
 
-pub fn folder(j: *Jobs, a: Allocator, io: std.Io, path: []const u8, crates: u8, source: bool) !void {
-    if (j.scan != null or j.folders.items.len != 0) {
+pub fn folder(j: *Jobs, a: Allocator, path: []const u8, crates: u8, source: bool) !void {
+    if (j.scan != null or walkers.load(.acquire) >= most_walkers or j.folders.items.len != 0) {
         try j.folders.ensureUnusedCapacity(a, 1);
-        j.folders.appendAssumeCapacity(.{ .io = io, .path = try a.dupe(u8, path), .crates = crates, .source = source });
+        j.folders.appendAssumeCapacity(.{ .path = try a.dupe(u8, path), .crates = crates, .source = source });
         return;
     }
-    try j.begin(a, .{ .io = io, .path = path, .crates = crates, .source = source });
+    try j.begin(.{ .path = path, .crates = crates, .source = source });
 }
 
-fn begin(j: *Jobs, a: Allocator, request: Folder) !void {
-    const scan = try a.create(Scan);
-    errdefer a.destroy(scan);
-    scan.* = .{ .arena = .init(a), .io = request.io, .crates = request.crates, .source = request.source };
+fn begin(j: *Jobs, request: Folder) !void {
+    const scan = try heap.create(Scan);
+    errdefer heap.destroy(scan);
+    scan.* = .{ .crates = request.crates, .source = request.source };
     errdefer scan.arena.deinit();
     scan.root = try scan.arena.allocator().dupe(u8, request.path);
-    scan.thread = try std.Thread.spawn(.{}, Scan.work, .{scan});
+    _ = walkers.fetchAdd(1, .acq_rel);
+    errdefer _ = walkers.fetchSub(1, .acq_rel);
+    const thread = try std.Thread.spawn(.{}, Scan.work, .{scan});
+    thread.detach();
     j.scan = scan;
 }
 
 pub fn poll(j: *Jobs, l: *Library) ?Result {
-    if (j.scan == null and j.folders.items.len != 0) {
+    if (j.scan == null and j.folders.items.len != 0 and walkers.load(.acquire) < most_walkers) {
         const request = j.folders.orderedRemove(0);
         defer l.alloc.free(request.path);
-        j.begin(l.alloc, request) catch |err| return .{ .trouble = err };
+        j.begin(request) catch |err| return .{ .trouble = err };
     }
     if (j.scan) |s| if (s.done.load(.acquire)) {
         // Integrate names in small batches. A large folder should not stall
@@ -312,14 +317,22 @@ const Source = struct {
     }
 };
 
+/// Those that still walk, also when nobody waits for them any more. Each unreachable
+/// drive can hold one for as long as macOS does, so there are never many.
+var walkers: std.atomic.Value(u32) = .init(0);
+const most_walkers = 4;
+const heap = std.heap.smp_allocator;
+
+/// A drive that does not answer can keep the walk in the system for minutes. So the
+/// library and the walk each hold one reference, and neither waits for the other.
+/// Nothing in here depends on the library, a window or a project.
 const Scan = struct {
-    arena: std.heap.ArenaAllocator,
-    io: std.Io,
+    arena: std.heap.ArenaAllocator = .init(heap),
+    references: std.atomic.Value(u8) = .init(2),
     root: []const u8 = "",
     crates: u8,
     source: bool,
     cancelled: Flag = .init(false),
-    thread: std.Thread = undefined,
     done: Flag = .init(false),
     trouble: ?anyerror = null,
     paths: std.ArrayList([]const u8) = .empty,
@@ -327,31 +340,36 @@ const Scan = struct {
 
     fn destroy(s: *Scan) void {
         s.cancelled.store(true, .release);
-        s.thread.join();
-        const alloc = s.arena.child_allocator;
+        s.release();
+    }
+    fn release(s: *Scan) void {
+        if (s.references.fetchSub(1, .acq_rel) != 1) return;
         s.arena.deinit();
-        alloc.destroy(s);
+        heap.destroy(s);
     }
 
     fn work(s: *Scan) void {
+        defer _ = walkers.fetchSub(1, .acq_rel);
+        defer s.release();
         defer s.done.store(true, .release);
-        s.walk() catch |err| {
+        var threaded: std.Io.Threaded = .init_single_threaded;
+        s.walk(threaded.io()) catch |err| {
             s.trouble = err;
         };
     }
 
-    fn walk(s: *Scan) !void {
-        var dir = try std.Io.Dir.cwd().openDir(s.io, s.root, .{ .iterate = true });
-        defer dir.close(s.io);
+    fn walk(s: *Scan, io: std.Io) !void {
+        var dir = try std.Io.Dir.cwd().openDir(io, s.root, .{ .iterate = true });
+        defer dir.close(io);
         const a = s.arena.allocator();
         var it = try dir.walkSelectively(a);
         defer {
             // Early cancellation may leave nested directory handles open.
-            while (it.stack.items.len != 0) it.leave(s.io);
+            while (it.stack.items.len != 0) it.leave(io);
             it.deinit();
         }
         while (!s.cancelled.load(.acquire)) {
-            const e = it.next(s.io) catch |err| {
+            const e = it.next(io) catch |err| {
                 if (err == error.OutOfMemory) return err;
                 // SelectiveWalker has already popped the failed directory.
                 s.trouble = err;
@@ -363,7 +381,7 @@ const Scan = struct {
                 // Symlinks are separate entries and never followed here.
                 const ext = std.fs.path.extension(e.basename);
                 if (std.ascii.endsWithIgnoreCase(ext, "library") or std.ascii.eqlIgnoreCase(ext, ".app")) continue;
-                it.enter(s.io, e) catch |err| {
+                it.enter(io, e) catch |err| {
                     if (err == error.OutOfMemory) return err;
                     s.trouble = err;
                 };

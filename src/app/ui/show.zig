@@ -156,8 +156,14 @@ pub fn end(s: *const Session, at: i64) i64 {
     return last;
 }
 
+/// A pedal can launch while somebody is typing. The field is hidden during the show, and
+/// it must not swallow the key that stops it.
+fn typed(ui: *Ui, s: *Session) void {
+    if (ui.typing == .set_entry) ui.finish(s, true);
+}
 pub fn launch(ui: *Ui, s: *Session, id: u32) void {
     const i = s.time.set.index(id) orelse return;
+    typed(ui, s);
     dismissReport(ui);
     if (Sections.blocker(s)) |reason| {
         ui.status = switch (reason) {
@@ -192,8 +198,13 @@ pub fn backupIndex(s: *const Session, item: *const Cue) ?usize {
     return null;
 }
 pub fn ready(s: *const Session, i: usize, tick: i64) bool {
+    return s.follows(i) and prepared(s, i, tick);
+}
+/// The same for a section that is still to be launched. A launch gives every track
+/// back to the timeline first, whatever it plays or rests from now.
+pub fn prepared(s: *const Session, i: usize, tick: i64) bool {
     const x = &s.strips.items[i];
-    if (x.channel.get(2) == 0 or x.channel.get(0) == 0 or !s.follows(i)) return false;
+    if (x.channel.get(2) == 0 or x.channel.get(0) == 0 or !(s.follows(i) or s.astray(i))) return false;
     const b = Timeline.under(s, i, tick) orelse return false;
     return readyIn(s, b, tick);
 }
@@ -252,6 +263,7 @@ fn backup(ui: *Ui, s: *Session) void {
     ui.status = "Backup is playing. Press LIVE MIX to return.";
 }
 pub fn control(ui: *Ui, s: *Session, op: Control) void {
+    typed(ui, s);
     dismissReport(ui);
     const i = index(ui, s);
     switch (op) {
@@ -428,6 +440,8 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) void {
     if (ui.map.on) {
         if (ch == 0x1b or ch == 'm' or ch == 'M') Ui.Map.flip(ui);
         if (ch == 0x7f) _ = Ui.Map.unlink(ui, s);
+        // Stopping comes before everything else.
+        if (ch == ' ' and s.engine.playing.load(.acquire)) control(ui, s, .stop);
         return;
     }
     if (ui.set_list.report) |*report| switch (ch) {

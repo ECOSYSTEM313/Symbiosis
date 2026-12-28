@@ -74,7 +74,7 @@ pub fn inspect(s: *const Session) Report {
 /// live switch still checks the actual take at the moment of a request.
 fn check(s: *const Session, item: *const Cue) Coverage {
     const i = Show.backupIndex(s, item) orelse return .unavailable;
-    if (!Show.ready(s, i, item.at)) return .unavailable;
+    if (!Show.prepared(s, i, item.at)) return .unavailable;
     const end = Show.end(s, item.at);
     var at = item.at;
     var remaining: usize = @import("../../rack/comp.zig").most_parts;

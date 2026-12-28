@@ -175,6 +175,11 @@ fn swap(ui: *Ui, s: *Session, p: union(enum) { act: Versions.Deed, back, settle 
     const x = &ui.past;
     const v = &ui.versions;
     if (ui.exports.job) |j| if (j.live()) return ui.say(error.Performing);
+    // A button that is mapped to it must not take the running order away.
+    if (ui.set_list.on and (ui.view_locked or s.engine.on_stage.load(.acquire) != 0 or s.engine.queued_section.load(.acquire) != 0)) {
+        ui.status = "Stop the show and unlock the view before changing the version.";
+        return;
+    }
     // Whatever somebody holds or types belongs to what is there now.
     ui.finish(s, true);
     ui.empty(s);

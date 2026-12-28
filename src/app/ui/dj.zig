@@ -45,6 +45,17 @@ pub const Press = union(enum) {
     rule,
 };
 pub const Grip = struct { key: Target, x: i32, y: i32, area: Area, start: f32 = 0, scratch: bool = false, song: u64 = 0 };
+const Known = struct {
+    frames: ?*const anyopaque = null,
+    count: usize = 0,
+    signature: u64 = 0,
+    /// The song that it was before RELINK gave that another file. Until somebody has
+    /// looked into the new one, nothing else tells that they belong together.
+    kept: u64 = 0,
+    fn of(k: *const Known, snd: *const Tape.Sound) bool {
+        return k.frames == @as(*const anyopaque, snd.frames.ptr) and k.count == snd.frames.len;
+    }
+};
 const Pending = struct { id: u64 = 0, module: u32 = 0 };
 path: []const u8 = "",
 library: Library = .{},
@@ -70,7 +81,7 @@ due: ?u64 = null,
 
 views: [6]Paint.Overview = @splat(.{}),
 /// What `owns` has found out about the sounds of the decks.
-known: [6]struct { frames: ?*const anyopaque = null, count: usize = 0, signature: u64 = 0 } = @splat(.{}),
+known: [6]Known = @splat(.{}),
 
 pub fn init(ui: *Ui, s: *Session) bool {
     const j = &ui.dj;
@@ -84,12 +95,13 @@ pub fn init(ui: *Ui, s: *Session) bool {
     };
     j.initialized = true;
     scan(ui);
-    if (j.path.len > 0 and ui.io != null) ui.say(j.library.resumeAnalysis());
     return true;
 }
 fn scan(ui: *Ui) void {
-    const io = ui.io orelse return;
-    ui.say(ui.dj.library.sources(io, ui.preferences.paths(.dj)));
+    if (ui.io == null) return;
+    ui.say(ui.dj.library.sources(ui.preferences.paths(.dj)));
+    // Songs from elsewhere that could not be read get another try as well.
+    if (ui.dj.path.len > 0) ui.say(ui.dj.library.resumeAnalysis());
 }
 /// Preferences can add music before the DJ view has ever been opened.
 /// The first init already schedules the saved roots after loading metadata.
@@ -245,7 +257,7 @@ pub fn import(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) v
     const target = Paint.numberAt(ui, x, y);
     for (paths, 0..) |path, i| {
         if (!@import("../sound.zig").isSound(path)) {
-            if (ui.io) |io| ui.say(l.folderIn(io, path, if (j.crate) |c| @as(u8, 1) << c else 0));
+            if (ui.io != null) ui.say(l.folderIn(path, if (j.crate) |c| @as(u8, 1) << c else 0));
             continue;
         }
         if (j.relink != 0) {
@@ -262,6 +274,10 @@ pub fn import(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) v
                     }
                 }
             };
+            var decks: [6]bool = @splat(false);
+            for (&decks, 0..) |*mine, n| if (Decks.get(s, @intCast(n))) |deck| {
+                mine.* = deck.song == id and j.owns(deck, l.get(id) orelse break);
+            };
             l.relink(id, path) catch |e| {
                 switch (e) {
                     error.PreparedRecord => ui.status = "Both entries kept. To discard the other song's edits, REMOVE it first.",
@@ -269,6 +285,9 @@ pub fn import(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) v
                     else => ui.say(e),
                 }
                 return;
+            };
+            for (decks, 0..) |mine, n| if (mine) {
+                j.heard(n, Decks.get(s, @intCast(n)).?.deck.sound.?).kept = id;
             };
             j.cancel(id);
             l.start(id, Library.analyze) catch |e| return ui.say(e);
@@ -295,10 +314,17 @@ fn cancel(j: *DJ, id: u64) void {
 pub fn owns(j: *DJ, t: *const Tape, song: *const Library.Song) bool {
     const snd = t.deck.sound orelse return false;
     if (std.mem.eql(u8, song.path, snd.path)) return true;
-    if (song.signature == 0) return false;
-    const k = &j.known[t.deck_number orelse return false];
-    if (k.frames != @as(*const anyopaque, snd.frames.ptr) or k.count != snd.frames.len) k.* = .{ .frames = snd.frames.ptr, .count = snd.frames.len, .signature = Library.signatureOf(snd) };
-    return k.signature == song.signature;
+    const n = t.deck_number orelse return false;
+    if (song.signature == 0) {
+        const k = &j.known[n];
+        return k.kept == song.id and k.of(snd);
+    }
+    return j.heard(n, snd).signature == song.signature;
+}
+fn heard(j: *DJ, n: usize, snd: *const Tape.Sound) *Known {
+    const k = &j.known[n];
+    if (!k.of(snd)) k.* = .{ .frames = snd.frames.ptr, .count = snd.frames.len, .signature = Library.signatureOf(snd) };
+    return k;
 }
 fn store(j: *DJ, s: *Session, t: *Tape, pad: ?u3) void {
     const snd = t.deck.sound orelse return;

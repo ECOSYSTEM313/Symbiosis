@@ -1163,7 +1163,7 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 - **Jacks:** **CV 1** and **CV 2** move the first two of those knobs, **Side** is the side chain, and **Notes** gives and takes notes and wheels. A plug-in that only makes notes goes in front of the instrument, like a MIDI effect.
 - **JACKS** opens the [patch bay](#the-patch-bay-of-a-plug-in), where everything else that the plug-in has gets a knob or a jack.
 - A project keeps the state of its plug-ins. **MISSING** means the plug-in could not be opened. **BAD STATE** means it rejected the saved data. In either case the module keeps the original data, snapshots and cables so you can save the song and try again later.
-- Open **Plug-in folders…** in the browser or [Settings > Plug-ins](#settings). Choose the containing directories for VST3 and CLAP bundles you trust. The standard user and system folders in `Library/Audio/Plug-Ins` remain active and take priority. macOS provides the Audio Unit list. Removing a custom folder leaves running instances alone. Reopening the song requires the plug-in to be available in a recognized location.
+- Open **Plug-in folders…** in the browser or [Settings > Plug-ins](#settings). Choose the containing directories for VST3 and CLAP bundles you trust. The standard user and system folders in `Library/Audio/Plug-Ins` remain active and take priority. macOS provides the Audio Unit list. Removing a custom folder leaves running instances alone. While the drive of a folder is away, Symbiosis remembers what it found there and does not check those plug-ins again when the drive returns. Reopening the song requires the plug-in to be available in a recognized location.
 
 ### The patch bay of a plug-in
 

@@ -101,3 +101,22 @@ test "set list backup checks the playing take and its duration through trims, lo
     try expect(!Ui.Show.ready(s, i, 100));
     try expect(Ui.Show.ready(s, i, 600));
 }
+
+test "set list backup counts as ready after Stop All, because a launch gives its track back to the timeline" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const i = try s.addTrack(.audio);
+    s.strips.items[i].channel.set(2, 1);
+    const spot = Session.Spot{ .strip = i, .scene = 0 };
+    try s.addSound(spot, try hits(&.{4096}, 48000));
+    _ = try Timeline.add(s, i, 0, s.at(spot).?, null);
+    s.stopAll();
+    s.launch(spot);
+    t.render(4);
+    try expect(!s.follows(i));
+    try expect(!Ui.Show.ready(s, i, 100));
+    try expect(Ui.Show.prepared(s, i, 100));
+    s.strips.items[i].channel.set(2, 0);
+    try expect(!Ui.Show.prepared(s, i, 100));
+}

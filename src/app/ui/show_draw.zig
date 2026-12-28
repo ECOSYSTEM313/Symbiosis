@@ -108,7 +108,7 @@ fn editor(ui: *Ui, s: *const Session, c: *const Cue, x: i32, w: i32) void {
     var room: [Label.room + 8]u8 = undefined;
     const idx = Show.backupIndex(s, c);
     const title = if (idx) |k| s.title(k, &room) else if (c.backup != 0) "MISSING" else "OFF";
-    const available = if (idx) |k| Show.ready(s, k, c.at) else false;
+    const available = if (idx) |k| Show.prepared(s, k, c.at) else false;
     if (c.backup != 0 and !available) g.text(.small, x + 282, y + 133, style.red, "Check muted track and audio at start");
     button(ui, x + 282, y + 99, w - 282, style.print(&buf, "BACKUP   {s}", .{title}), if (c.backup != 0 and !available) style.red else style.dim, .backup_track);
 }

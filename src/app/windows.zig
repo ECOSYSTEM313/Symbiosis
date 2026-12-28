@@ -1,6 +1,7 @@
 //! Secondary views of the project. Only the main window advances the session,
 //! drains the audio queues and runs background jobs. AppKit calls on this thread.
 const std = @import("std");
+const builtin = @import("builtin");
 const Ui = @import("ui.zig");
 const Session = @import("session.zig");
 const Layers = @import("layers.zig");
@@ -50,7 +51,7 @@ const Pane = struct {
         call(void, w, "setContentMinSize:", .{Size{ .w = 640, .h = 400 }});
         call(void, w, "setCollectionBehavior:", .{@as(usize, 1 << 7)});
         Displays.center(w, area);
-        if (!@import("builtin").is_test) {
+        if (!builtin.is_test) {
             const key = string(if (p.role == .mixer) "Symbiosis Mixer" else "Symbiosis Stage Display");
             _ = call(bool, w, "setFrameUsingName:", .{key});
             _ = call(bool, w, "setFrameAutosaveName:", .{key});
@@ -113,6 +114,7 @@ const Pane = struct {
         switch (p.role) {
             .mixer => {
                 u.mix.reading = owner.mix.reading;
+                u.mix.heard = owner.mix.heard;
                 u.interface = owner.interface;
                 Ui.MixerWindow.draw(u, song);
             },
@@ -178,7 +180,16 @@ pub fn refresh(changed: bool) void {
         if (u.session_generation != owner.session_generation) p.reset();
         if (call(bool, p.native.?, "isMiniaturized", .{})) continue;
         if (p.role == .mixer) song.out.state.out.analysis.enabled.store(true, .monotonic);
-        if (changed or p.redraw) p.draw();
+        // The meters fall for a while after the song has stopped.
+        const stale = changed or p.redraw or (p.role == .mixer and u.mix.heard != owner.mix.heard);
+        if (!stale) continue;
+        // Nobody sees it: covered, hidden or in another space. It is drawn
+        // once when it comes back, and costs a playing song nothing until then.
+        if (!builtin.is_test and call(usize, p.native.?, "occlusionState", .{}) & (1 << 1) == 0) {
+            p.redraw = true;
+            continue;
+        }
+        p.draw();
     }
 }
 pub fn recover(force: bool) void {
@@ -309,10 +320,10 @@ fn recall(saved: Obj) !void {
         if (item) |frame| {
             try p.prepare();
             restoreFrame(p.native.?, frame);
-            if (!@import("builtin").is_test) front(p.native.?);
+            if (!builtin.is_test) front(p.native.?);
         } else if (p.ui != null) call(void, p.native.?, "close", .{});
     }
-    if (!@import("builtin").is_test) front(project);
+    if (!builtin.is_test) front(project);
 }
 pub fn act(action: Action) !void {
     defer wake.* = 3;

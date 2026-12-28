@@ -1081,7 +1081,11 @@ pub fn countIn(s: *Session) void {
 /// can be before the beginning of everything.
 pub fn counted(s: *const Session) ?i64 {
     const left = s.engine.click.left.load(.monotonic);
-    return if (left > 0) s.time.start - left else null;
+    if (left <= 0) return null;
+    const set = &s.time.set;
+    // A section of the set list begins at its own place.
+    const from = if (set.index(s.engine.queued_section.load(.monotonic))) |i| set.all()[i].at else s.time.start;
+    return from - left;
 }
 /// Gives a place a name. If it has one already, it gets this one. Tells which mark
 /// that is.
@@ -1099,13 +1103,17 @@ pub fn mark(s: *Session, tick: i64, name: Label) !usize {
 pub fn unmark(s: *Session, i: usize) void {
     _ = s.time.marks.orderedRemove(i);
 }
-/// Brings one somewhere else. Two at the same place become one.
+/// Brings one somewhere else, and the entries of the set list that begin there. Two at
+/// the same place become one.
 pub fn moveMark(s: *Session, i: usize, tick: i64) usize {
+    return moveMarkWith(s, i, tick, s.time.set.startingAt(s.time.marks.items[i].at));
+}
+/// While it is dragged it passes other entries, which stay where they are.
+pub fn moveMarkWith(s: *Session, i: usize, tick: i64, rows: SetList.Rows) usize {
     const all = &s.time.marks;
     var m = all.orderedRemove(i);
-    const before = m.at;
     m.at = std.math.clamp(tick, 0, longest);
-    for (s.time.set.items()) |*section| if (section.at == before) {
+    for (s.time.set.items(), 0..) |*section, k| if (rows.isSet(k)) {
         section.at = m.at;
     };
     const k = for (all.items, 0..) |*x, n| {

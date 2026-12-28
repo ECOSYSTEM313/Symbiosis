@@ -127,6 +127,7 @@ fn soundcard(r: *Report, ui: *const Ui, s: *const Session) void {
     const cue = a.wish.cue;
     const room = &s.engine.room;
     if (room.mute.load(.monotonic)) return r.set(.routing, .problem, "Control Room has muted the main output. Check CUT in the mixer.", .{});
+    if (s.out.get(0) == 0) return r.set(.routing, .problem, "The master level is at zero. Turn it up in the mixer.", .{});
     if (main >= pairs) return r.set(.routing, .review, "Master pair unavailable. Audio falls back to the first output.", .{});
     if (cue != Engine.no_cue and cue >= pairs) return r.set(.routing, .review, "The click and browser output pair is unavailable. Check Audio Settings.", .{});
     const routes = room.routes(pairs, main);

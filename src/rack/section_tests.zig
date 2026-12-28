@@ -177,3 +177,23 @@ test "stage transport forgets queued launches after a stop from another clock" {
     try equal(0, e.on_stage.load(.acquire));
     try near(481, e.place().?, 1e-6);
 }
+
+test "stage transport keeps a launch that arrives while the callback reaches the stop" {
+    var e = Engine{ .alloc = std.testing.allocator, .rate = 48000 };
+    defer e.deinit();
+    e.tempo.store(120, .release);
+    e.launchSection(.{ .id = 4, .from = 0, .to = 960, .stop = true });
+    render(&e, 960 * per);
+    // The callback has looked for launches already when somebody presses the key.
+    const x = &e.transport;
+    try expect(x.begin(&e));
+    e.launchSection(.{ .id = 8, .from = 3840 });
+    var ctx = @import("signal.zig").Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = e.position, .increment = 0.04, .frames = 64 };
+    x.block(&e, &ctx, 0, true);
+    try expect(!ctx.playing);
+    render(&e, per);
+    try expect(e.playing.load(.acquire));
+    try equal(8, e.on_stage.load(.acquire));
+    try equal(0, e.queued_section.load(.acquire));
+    try near(3841, e.place().?, 1e-6);
+}
