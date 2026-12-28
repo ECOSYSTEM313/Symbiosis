@@ -1662,7 +1662,8 @@ test "a plug-in plays on while the main thread turns, saves and restarts it" {
         const side = Patch.Cable{ .from = lfo.id, .output = 0, .to = m.id, .input = Plugin.side_jack };
         var plugged = false;
         var i: usize = 0;
-        while (i < 4000 or b.starts < 20 and f != .clap and i < 400000) : (i += 1) {
+        // A busy computer can keep the audio thread waiting, and then this goes on for longer.
+        while (i < 4000 or (b.starts < 20 or @atomicLoad(usize, &b.blocks, .monotonic) <= 200) and i < 400_000) : (i += 1) {
             switch (q.uintLessThan(u32, 12)) {
                 0 => m.set(knob + q.uintLessThan(usize, 2), q.intRangeAtMost(i32, 0, 1000)),
                 1 => b.ask(.{ .turn = q.float(f32) * 2 }),

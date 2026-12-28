@@ -313,6 +313,8 @@ kept: []u8 = &.{},
 /// It did not give its state when the song was last saved.
 silent: bool = false,
 rejected: bool = false,
+/// It is installed, and only waits until somebody wakes it.
+asleep: bool = false,
 // State changes own the plug-in between render calls. Only the main thread waits.
 changing: Atomic(bool) = .init(false),
 rendering: Atomic(bool) = .init(false),
@@ -617,7 +619,7 @@ pub fn cornerAt(corner: usize) [2]f32 {
 }
 /// Main thread: keeps where all settings are now.
 pub fn snap(p: *Plugin, corner: usize) !void {
-    if (p.core == null) return error.PluginMissing;
+    if (p.core == null) return p.gone();
     const state = try p.save(p.alloc);
     p.alloc.free(p.shot_states[corner]);
     p.shot_states[corner] = state;
@@ -976,8 +978,10 @@ pub fn save(p: *const Plugin, alloc: std.mem.Allocator) ![]u8 {
 }
 /// The state for the file of a song. One plug-in that does not give its own must not
 /// keep the rest of the song from being saved, so the last one that is known goes
-/// into the file instead.
-pub fn saveForSong(p: *Plugin, alloc: std.mem.Allocator) ![]u8 {
+/// into the file instead. Without `ask_it` that one goes there in any case.
+pub fn saveForSong(p: *Plugin, alloc: std.mem.Allocator, ask_it: bool) ![]u8 {
+    // One that nobody has asked yet has nothing to go on with.
+    if (!ask_it and (p.kept.len > 0 or p.core == null)) return alloc.dupe(u8, p.kept);
     const state = p.save(alloc) catch |e| {
         if (e == error.OutOfMemory) return e;
         p.silent = true;
@@ -1024,6 +1028,15 @@ pub fn restore(p: *Plugin, m: *Module, e: *const Entry, f: *const Face, state: [
         } else |problem| if (problem == error.OutOfMemory) return problem;
     }
     try p.placeholder(e, f, state);
+}
+/// Holds its place as if it was missing, and does not start.
+pub fn rest(p: *Plugin, e: *const Entry, f: *const Face, state: []const u8) !void {
+    try p.placeholder(e, f, state);
+    p.asleep = true;
+}
+/// Why there is no plug-in.
+fn gone(p: *const Plugin) error{ PluginMissing, PluginAsleep } {
+    return if (p.asleep) error.PluginAsleep else error.PluginMissing;
 }
 fn placeholder(p: *Plugin, e: *const Entry, f: *const Face, state: []const u8) !void {
     const path = try p.alloc.dupe(u8, e.path);
@@ -1112,7 +1125,7 @@ fn programAt(p: *const Plugin) ?usize {
 pub fn program(p: *Plugin, m: *Module, k: usize) !void {
     p.beginChange();
     defer p.endChange();
-    switch (p.core orelse return error.PluginMissing) {
+    switch (p.core orelse return p.gone()) {
         .live => |x| {
             if (x.format == .vst3) {
                 const i = p.programAt() orelse return error.NoPreset;
@@ -1143,7 +1156,7 @@ pub fn program(p: *Plugin, m: *Module, k: usize) !void {
 pub fn open(p: *Plugin, m: *Module, file: []const u8) !void {
     p.beginChange();
     defer p.endChange();
-    if (p.core == null) return error.PluginMissing;
+    if (p.core == null) return p.gone();
     switch (p.entry.?.id) {
         .unit => {
             if (file.len == 0) return error.NoPreset;

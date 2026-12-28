@@ -30,6 +30,9 @@ queued: std.AutoHashMapUnmanaged(u64, bool) = .empty,
 visited: std.AutoHashMapUnmanaged(u64, void) = .empty,
 head: usize = 0,
 scan: ?*Scan = null,
+/// Walks that take long, as on a drive that does not answer. The next folder does not
+/// wait for them.
+aside: [most_walkers]?*Scan = @splat(null),
 folders: std.ArrayList(Folder) = .empty,
 const Folder = struct {
     path: []const u8,
@@ -41,6 +44,7 @@ const Folder = struct {
 pub fn deinit(j: *Jobs, a: Allocator) void {
     if (j.active) |x| x.destroy();
     if (j.scan) |x| x.destroy();
+    for (j.aside) |entry| if (entry) |x| x.destroy();
     j.queue.deinit(a);
     j.queued.deinit(a);
     j.visited.deinit(a);
@@ -51,6 +55,7 @@ pub fn deinit(j: *Jobs, a: Allocator) void {
 pub fn busy(j: *const Jobs) bool {
     if (j.active != null or j.scan != null or j.folders.items.len != 0 or j.head < j.queue.items.len) return true;
     for (j.pending) |p| if (p != null) return true;
+    for (j.aside) |x| if (x != null) return true;
     return false;
 }
 
@@ -100,10 +105,8 @@ pub fn start(j: *Jobs, l: *Library, id: u64, deck: usize) !void {
 /// Do not join a slow external drive on the UI thread.
 pub fn cancelSources(j: *Jobs, a: Allocator) void {
     j.visited.clearRetainingCapacity();
-    if (j.scan) |s| if (s.source) {
-        s.destroy();
-        j.scan = null;
-    };
+    drop(&j.scan);
+    for (&j.aside) |*x| drop(x);
     var keep: usize = 0;
     for (j.folders.items) |request| {
         if (request.source) {
@@ -114,6 +117,13 @@ pub fn cancelSources(j: *Jobs, a: Allocator) void {
         }
     }
     j.folders.shrinkRetainingCapacity(keep);
+}
+
+fn drop(entry: *?*Scan) void {
+    const s = entry.* orelse return;
+    if (!s.source) return;
+    s.destroy();
+    entry.* = null;
 }
 
 pub fn folder(j: *Jobs, a: Allocator, path: []const u8, crates: u8, source: bool) !void {
@@ -128,7 +138,7 @@ pub fn folder(j: *Jobs, a: Allocator, path: []const u8, crates: u8, source: bool
 fn begin(j: *Jobs, request: Folder) !void {
     const scan = try heap.create(Scan);
     errdefer heap.destroy(scan);
-    scan.* = .{ .crates = request.crates, .source = request.source };
+    scan.* = .{ .crates = request.crates, .source = request.source, .since = clock_gettime_nsec_np(8) };
     errdefer scan.arena.deinit();
     scan.root = try scan.arena.allocator().dupe(u8, request.path);
     _ = walkers.fetchAdd(1, .acq_rel);
@@ -144,18 +154,14 @@ pub fn poll(j: *Jobs, l: *Library) ?Result {
         defer l.alloc.free(request.path);
         j.begin(request) catch |err| return .{ .trouble = err };
     }
-    if (j.scan) |s| if (s.done.load(.acquire)) {
-        // Integrate names in small batches. A large folder should not stall
-        // the controls while results are being added to the collection.
-        const more = s.collect(l) catch |err| {
-            s.destroy();
+    for (&j.aside) |*entry| if (gather(l, entry)) |failure| return failure;
+    if (gather(l, &j.scan)) |failure| return failure;
+    if (j.scan) |s| if (j.folders.items.len != 0 and !s.done.load(.acquire) and clock_gettime_nsec_np(8) - s.since > patience) {
+        for (&j.aside) |*entry| if (entry.* == null) {
+            entry.* = s;
             j.scan = null;
-            return .{ .trouble = err };
+            break;
         };
-        if (!more) {
-            s.destroy();
-            j.scan = null;
-        }
     };
     if (j.active) |x| {
         if (!x.done.load(.acquire)) return null;
@@ -168,6 +174,23 @@ pub fn poll(j: *Jobs, l: *Library) ?Result {
         }
     }
     return j.next(l);
+}
+
+/// Integrate names in small batches. A large folder should not stall
+/// the controls while results are being added to the collection.
+fn gather(l: *Library, entry: *?*Scan) ?Result {
+    const s = entry.* orelse return null;
+    if (!s.done.load(.acquire)) return null;
+    const more = s.collect(l) catch |err| {
+        s.destroy();
+        entry.* = null;
+        return .{ .trouble = err };
+    };
+    if (!more) {
+        s.destroy();
+        entry.* = null;
+    }
+    return null;
 }
 
 fn next(j: *Jobs, l: *Library) ?Result {
@@ -321,6 +344,14 @@ const Source = struct {
 /// drive can hold one for as long as macOS does, so there are never many.
 var walkers: std.atomic.Value(u32) = .init(0);
 const most_walkers = 4;
+pub fn walking() u32 {
+    return walkers.load(.acquire);
+}
+/// Nanoseconds that others wait for a walk.
+pub var patience: u64 = 2 * std.time.ns_per_s;
+/// Holds up walks, as a drive does that does not answer. Only for tests.
+pub var stuck: if (@import("builtin").is_test) Flag else void = if (@import("builtin").is_test) .init(false) else {};
+extern fn clock_gettime_nsec_np(clock: c_int) u64;
 const heap = std.heap.smp_allocator;
 
 /// A drive that does not answer can keep the walk in the system for minutes. So the
@@ -337,6 +368,7 @@ const Scan = struct {
     trouble: ?anyerror = null,
     paths: std.ArrayList([]const u8) = .empty,
     at: usize = 0,
+    since: u64 = 0,
 
     fn destroy(s: *Scan) void {
         s.cancelled.store(true, .release);
@@ -362,6 +394,10 @@ const Scan = struct {
         var dir = try std.Io.Dir.cwd().openDir(io, s.root, .{ .iterate = true });
         defer dir.close(io);
         const a = s.arena.allocator();
+        if (@import("builtin").is_test and std.mem.endsWith(u8, s.root, "Dead")) for (0..10_000) |_| {
+            if (!stuck.load(.acquire)) break;
+            io.sleep(.fromMilliseconds(1), .awake) catch {};
+        };
         var it = try dir.walkSelectively(a);
         defer {
             // Early cancellation may leave nested directory handles open.

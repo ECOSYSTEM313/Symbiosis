@@ -163,6 +163,8 @@ pub const Action = union(enum) {
     /// Switches an effect off and on.
     power: u32,
     edit: u32,
+    /// Starts a plug-in that was left out.
+    wake: u32,
     learn: Setting,
     /// Everything that a plug-in has, for its knobs and jacks.
     bay: Bay.Press,
@@ -383,7 +385,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -406,6 +408,8 @@ pub const Wish = union(enum) {
     pace,
     /// Where a sound that is gone is now, by its number, or where all of them are.
     lost: u64,
+    /// That a plug-in starts which was left out when the song was opened, or all of them.
+    wake: ?u32,
 };
 
 screen: Screen = .{},
@@ -703,6 +707,29 @@ pub fn over(ui: *const Ui, x: i32, y: i32) ?*const Hit {
     }
     return null;
 }
+/// Starts one of the plug-ins that were left out when the song was opened, or all of
+/// them, one after the other.
+pub fn wake(ui: *Ui, s: *Session, which: ?u32) void {
+    var n: usize = 0;
+    while (true) {
+        const old = which orelse (Project.sleeper(s) orelse break).id;
+        const id = Project.wake(s.engine.alloc, s, old) catch |e| {
+            ui.say(e);
+            break;
+        };
+        if (ui.focus == .device and ui.focus.device == old) ui.focus = .{ .device = id };
+        n += 1;
+        if (which != null) break;
+    }
+    // Those that come from now on are awake.
+    if (Project.sleeper(s) == null) s.drowsy = false;
+    ui.mark(s);
+    if (n == 0) {
+        if (which == null and Project.sleeper(s) == null) ui.status = "No plug-in of this song is asleep.";
+        return;
+    }
+    ui.status = if (Project.sleeper(s) == null) "All plug-ins of this song are awake." else "It is awake. The others still sleep.";
+}
 pub fn say(ui: *Ui, result: anyerror!void) void {
     result catch |e| {
         ui.status = switch (e) {
@@ -740,6 +767,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.TooManyCables => "No more notes cables fit into this jack.",
             error.WhichSound => "Several sounds are missing. Open the clip and press FIND IT there, or choose a folder.",
             error.PluginMissing => "This plug-in is not installed any more.",
+            error.PluginAsleep => "This plug-in is asleep. Click WAKE in its head first.",
             error.NotASound => "This file has no sound that Symbiosis can read.",
             error.Plugin => "This plug-in did not start.",
             error.NeedsMidi => "This needs a MIDI track.",
@@ -1143,6 +1171,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .remove => |id| ui.say(s.removeModule(id)),
         .power => |id| if (s.patch.find(id)) |m| m.off.store(!m.off.load(.monotonic), .monotonic),
         .edit => |id| ui.asked = id,
+        .wake => |id| ui.wants = .{ .wake = id },
         .bay => |p| Bay.press(ui, s, p, x, y),
         .matrix_route => |r| if (s.patch.find(r.id)) |m| {
             if (m.kind == .mod_matrix) m.chosen = r.route;
@@ -2298,6 +2327,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         s.inputs = x.channels();
     }
     if (ui.browser.plugins.tick()) changed = true;
+    if (Browser.tick(ui, s)) changed = true;
     if (Preferences.tick(ui)) changed = true;
     if (Exports.tick(ui, s)) changed = true;
     if (Streams.tick(ui, s)) changed = true;
@@ -2312,6 +2342,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     if (Recorder.follow(s)) {
         changed = true;
         ui.mark(s);
+        ui.versions.hurry();
     }
     if (s.recorder.trouble != null) {
         s.recorder.trouble = null;
@@ -2870,6 +2901,29 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     if (wrote and (what == .undo or what == .redo) and Verse.inSight(ui)) ui.typing = .verse;
     ui.mark(s);
 }
+/// After the song has gone to another state.
+fn resettle(ui: *Ui, s: *Session) void {
+    // The chords may have become shorter than where the next one would go.
+    ui.chords.at = @min(ui.chords.at, s.chords.long);
+    if (ui.focus == .device and s.patch.find(ui.focus.device) == null) ui.focus = .track;
+}
+/// To one of the steps of the undo history at once.
+pub fn leap(ui: *Ui, s: *Session, to: usize) void {
+    if (ui.timeline.pending != null) Timeline.cancel(ui, s);
+    ui.finish(s, true);
+    ui.empty(s);
+    const was = s.history.now;
+    const count = s.history.states.items.len;
+    const done = s.history.leap(s, to) catch |e| return ui.say(e);
+    if (!done) {
+        // A gesture that had not ended is a step of its own now.
+        if (s.history.states.items.len != count) ui.status = "Something has changed in the meantime. Choose the step again.";
+        return;
+    }
+    const n = @max(was, to) - @min(was, to);
+    ui.status = style.print(&ui.past.words, "{d} step{s} {s}. The others stay until you change something.", .{ n, if (n == 1) "" else "s", if (to < was) "back" else "forward" });
+    ui.resettle(s);
+}
 fn perform(ui: *Ui, s: *Session, what: Command) void {
     if (ui.timeline.pending != null) {
         Timeline.cancel(ui, s);
@@ -2889,13 +2943,16 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .preferences => Preferences.show(ui, s, ui.preferences.last),
         .undo, .redo => {
             ui.empty(s);
-            const done = (if (what == .undo) s.history.undo(s) else s.history.redo(s)) catch |e| return ui.say(e);
+            const h = &s.history;
+            const done = (if (what == .undo) h.undo(s) else h.redo(s)) catch |e| return ui.say(e);
+            if (done) {
+                const word = h.states.items[if (what == .undo) h.now + 1 else h.now].word;
+                if (word.len > 0) ui.status = style.print(&ui.past.words, "{s}: {s}", .{ if (what == .undo) "Undone" else "Done again", word });
+            }
             // Before the first change of an earlier version there is the song.
             if (!done and what == .undo and ui.versions.waiting != null) return Past.back(ui, s);
             if (!done) ui.status = if (what == .undo) "There is nothing to undo." else "There is nothing to redo.";
-            // The chords may have become shorter than where the next one would go.
-            ui.chords.at = @min(ui.chords.at, s.chords.long);
-            if (ui.focus == .device and s.patch.find(ui.focus.device) == null) ui.focus = .track;
+            ui.resettle(s);
         },
         .cut, .copy => switch (ui.focus) {
             .notes, .score => if (notes.copy(ui, s)) {
@@ -3083,6 +3140,8 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .commit => Ice.press(ui, s, .commit),
         .network => ui.wants = .network,
         .find_sounds => ui.wants = .{ .lost = 0 },
+        .wake => ui.wants = .{ .wake = null },
+        .steps => Past.unroll(ui),
         .score => {
             ui.low = true;
             ui.tab = .clip;

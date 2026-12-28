@@ -412,7 +412,7 @@ fn settingsOf(a: std.mem.Allocator, s: *const Session, m: *const Module) ![]File
     for (settings, m.about.params, 0..) |*x, spec, i| x.* = .{ .name = spec.name, .value = s.hands.standing(m, i) };
     return settings;
 }
-fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
+fn unitOf(a: std.mem.Allocator, s: *const Session, m: *const Module) !?File.Unit {
     if (m.kind != .plugin) return null;
     const p = m.state.plugin;
     const e = if (p.entry) |*x| x else return null;
@@ -427,7 +427,7 @@ fn unitOf(a: std.mem.Allocator, m: *const Module) !?File.Unit {
         while (states.items.len < k) try states.append(a, "");
         try states.append(a, try a.dupe(u8, state));
     };
-    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try trimmed(a, &f.knobs, Plugin.plain), .taps = try trimmed(a, &f.taps, 0), .ins = try namesOf(a, &f.jacks, false), .outs = try namesOf(a, &f.jacks, true), .state = try p.saveForSong(a), .shots = shots.items, .shot_states = states.items };
+    return .{ .format = e.id, .id = try e.id.text(a), .sort = e.sort, .path = e.path, .name = e.name.text(), .knobs = try trimmed(a, &f.knobs, Plugin.plain), .taps = try trimmed(a, &f.taps, 0), .ins = try namesOf(a, &f.jacks, false), .outs = try namesOf(a, &f.jacks, true), .state = try p.saveForSong(a, !s.hush), .shots = shots.items, .shot_states = states.items };
 }
 /// Without the empty places at the end, but at least so many.
 fn trimmed(a: std.mem.Allocator, all: []const ?u32, least: usize) ![]const ?u32 {
@@ -584,7 +584,7 @@ pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.
         .off = m.off.load(.monotonic),
         .settings = try settingsOf(a, s, m),
         .pads = pads.items,
-        .plugin = try unitOf(a, m),
+        .plugin = try unitOf(a, s, m),
         .sample = try sampleOf(a, m),
         .protein = if (m.state == .protein) try a.dupe(u8, m.state.protein.text.bytes) else null,
         .device = switch (m.state) {
@@ -618,7 +618,7 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
         if (kind != .plugin) return error.NotAProject;
         const state = try decode(alloc, u.state);
         defer alloc.free(state);
-        try m.state.plugin.restore(m, &try u.entry(), &u.face(), state);
+        if (s.drowsy) try m.state.plugin.rest(&try u.entry(), &u.face(), state) else try m.state.plugin.restore(m, &try u.entry(), &u.face(), state);
         for (u.shots[0..@min(u.shots.len, Plugin.corners)], 0..) |text, k| {
             const shot = try decode(alloc, text);
             defer alloc.free(shot);
@@ -701,7 +701,7 @@ pub fn takePreset(alloc: std.mem.Allocator, s: *Session, id: u32, text: []const 
     if (old.kind == .plugin) {
         const u = &(e.plugin orelse return error.NoPreset);
         const p = old.state.plugin;
-        if (p.core == null) return error.PluginMissing;
+        if (p.core == null) return if (p.asleep) error.PluginAsleep else error.PluginMissing;
         const whose = u.entry() catch return error.NoPreset;
         if (!whose.id.same(&p.entry.?.id)) return error.OtherPlugin;
         const state = decode(alloc, u.state) catch |x| return if (x == error.OutOfMemory) x else error.NoPreset;
@@ -748,6 +748,35 @@ pub fn takePreset(alloc: std.mem.Allocator, s: *Session, id: u32, text: []const 
     _ = s.places.pop();
     try s.replace(old, m);
     return m.id;
+}
+/// Starts a plug-in that was left out when the song was opened, and tells which module
+/// it is then. That one takes the place of the old one, so this can be undone.
+pub fn wake(alloc: std.mem.Allocator, s: *Session, id: u32) !u32 {
+    const old = s.patch.find(id) orelse return error.Gone;
+    if (old.state != .plugin or !old.state.plugin.asleep) return id;
+    const text = try writePreset(alloc, s, id);
+    defer alloc.free(text);
+    const parsed = try std.json.parseFromSlice(Preset, alloc, text, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    const was = s.drowsy;
+    s.drowsy = false;
+    defer s.drowsy = was;
+    const last = s.patch.last_id;
+    errdefer s.patch.last_id = last;
+    const places = s.places.items.len;
+    errdefer while (s.places.items.len > places) s.drop(s.places.items[s.places.items.len - 1].id);
+    var numbers: Numbers = .next;
+    const m = try build(alloc, s, &parsed.value.device, &numbers);
+    m.off.store(old.off.load(.monotonic), .monotonic);
+    _ = s.places.pop();
+    try s.replace(old, m);
+    return m.id;
+}
+/// The first one that still waits for that.
+pub fn sleeper(s: *const Session) ?*Module {
+    return for (s.patch.modules.items) |m| {
+        if (m.state == .plugin and m.state.plugin.asleep) break m;
+    } else null;
 }
 /// A portable rack includes internal wiring and links. The two endpoint IDs
 /// stand for the new track and its channel. The destination mixer stays local.
@@ -1149,6 +1178,13 @@ pub const Draft = struct {
         d.file = try copied(d.arena.allocator(), now);
         return d;
     }
+    /// The same without a word to the plug-ins, while the song plays. They are as they
+    /// were when somebody last asked.
+    pub fn quiet(alloc: std.mem.Allocator, s: *Session) !Draft {
+        s.hush = true;
+        defer s.hush = false;
+        return .init(alloc, s);
+    }
     pub fn deinit(d: *Draft) void {
         d.arena.deinit();
     }
@@ -1540,6 +1576,10 @@ fn lineOf(a: std.mem.Allocator, s: *const Session, i: usize, here: i64) !?File.L
 pub fn read(alloc: std.mem.Allocator, rate: f64, text: []const u8) !*Session {
     return parse(alloc, rate, text, .{});
 }
+/// The same without its plug-ins, which only hold their places.
+pub fn readAsleep(alloc: std.mem.Allocator, rate: f64, text: []const u8) !*Session {
+    return parse(alloc, rate, text, .{ .asleep = true });
+}
 /// The same song once more, with sounds that were gone in the places where they are now.
 pub fn readMoved(alloc: std.mem.Allocator, s: *const Session, text: []const u8, moved: []const Moved) !*Session {
     return parse(alloc, s.engine.rate, text, .{ .near = s, .moved = moved });
@@ -1587,6 +1627,8 @@ pub const Source = struct {
     /// The same song at another time. They share the sounds that both have, and
     /// what is new in either has a number that the other does not know.
     near: ?*const Session = null,
+    /// The plug-ins only hold their places.
+    asleep: bool = false,
 
     fn now(x: *const Source, path: []const u8) []const u8 {
         for (x.moved) |*m| if (std.mem.eql(u8, m.from, path)) return m.to;
@@ -1927,10 +1969,16 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
     var ids: std.AutoHashMapUnmanaged(u32, *Module) = .empty;
     defer ids.deinit(alloc);
     var given: Numbers = if (source.like) |l| .{ .copy = l } else numbersOf(f, source.near);
+    // Those that sleep in the other one do so here, and nobody else.
+    const twin = source.like orelse source.near;
+    const drowsy = source.asleep or twin != null and twin.?.drowsy;
     for (f.modules) |*e| {
+        const other = if (twin) |t| t.patch.find(e.id) else null;
+        s.drowsy = drowsy and !(other != null and other.?.state == .plugin and other.?.state.plugin.core != null);
         const m = try build(alloc, s, e, &given);
         if (try ids.fetchPut(alloc, e.id, m) != null) return error.NotAProject;
     }
+    s.drowsy = drowsy;
     if (given == .file) s.patch.last_id = given.file;
     if (source.near) |n| s.last_clip = n.last_clip;
     if (source.like) |l| {
@@ -2077,10 +2125,17 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
 }
 
 pub fn load(io: std.Io, alloc: std.mem.Allocator, rate: f64, path: []const u8) !*Session {
-    return loadNear(io, alloc, rate, path, null);
+    return loadWith(io, alloc, rate, path, .{});
 }
 /// The same for another version of a song that is open.
 pub fn loadNear(io: std.Io, alloc: std.mem.Allocator, rate: f64, path: []const u8, near: ?*const Session) !*Session {
+    return loadWith(io, alloc, rate, path, .{ .near = near });
+}
+/// The same without its plug-ins, which only hold their places.
+pub fn loadAsleep(io: std.Io, alloc: std.mem.Allocator, rate: f64, path: []const u8) !*Session {
+    return loadWith(io, alloc, rate, path, .{ .asleep = true });
+}
+fn loadWith(io: std.Io, alloc: std.mem.Allocator, rate: f64, path: []const u8, how: struct { near: ?*const Session = null, asleep: bool = false }) !*Session {
     const text = try readText(io, alloc, path);
     defer alloc.free(text);
     var room: [2][]const u8 = undefined;
@@ -2093,7 +2148,7 @@ pub fn loadNear(io: std.Io, alloc: std.mem.Allocator, rate: f64, path: []const u
     const title = if (beside) std.mem.cutSuffix(u8, std.fs.path.basename(folders[0]), versions).? else std.fs.path.stem(path);
     const folder = try std.fmt.allocPrint(a, "{s}{s}", .{ title, sounds });
     const copies = try copiesIn(io, a, try std.fs.path.join(a, &.{ folders[folders.len - 1], folder }));
-    return parse(alloc, rate, text, .{ .near = near, .folders = folders, .copies = copies });
+    return parse(alloc, rate, text, .{ .near = how.near, .asleep = how.asleep, .folders = folders, .copies = copies });
 }
 /// What was collected in a folder: where each file was, and where its copy is. Nothing
 /// if there is no list, or none that can be read.
@@ -2170,4 +2225,7 @@ pub fn explain(e: anyerror) [:0]const u8 {
 test {
     _ = @import("courier_tests.zig");
     _ = @import("project_tests.zig");
+    _ = @import("lifeline_tests.zig");
+    _ = @import("steps_tests.zig");
+    _ = @import("marker.zig");
 }

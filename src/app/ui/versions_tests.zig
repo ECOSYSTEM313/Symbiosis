@@ -739,8 +739,19 @@ test "another version does not take the place of a show that is running or locke
     for (0..2) |round| {
         t.ui.view_locked = round == 0;
         t.s.engine.on_stage.store(@intCast(round), .release);
+        // A pedal has launched it from another view.
+        if (round == 1) t.ui.set_list.on = false;
         Ui.Past.press(t.ui, t.s, .{ .act = .restore }, false);
         try equal(now, try r.essence());
+        try r.says(if (round == 0) "Unlock the view" else "Stop the show");
+    }
+    t.s.engine.on_stage.store(0, .release);
+    // While an earlier one is on the screen, going on says why it does not.
+    Ui.Past.press(t.ui, t.s, .{ .act = .look }, false);
+    try expect(r.v.waiting != null);
+    t.s.engine.on_stage.store(1, .release);
+    for ([_]@TypeOf(@as(Ui.Past.Press, undefined).act){ .older, .newer }) |deed| {
+        Ui.Past.press(t.ui, t.s, .{ .act = deed }, false);
         try r.says("Stop the show");
     }
     t.s.engine.on_stage.store(0, .release);

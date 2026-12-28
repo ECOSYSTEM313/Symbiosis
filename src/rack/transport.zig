@@ -252,9 +252,15 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
                 x.halted = true;
                 ctx.playing = false;
                 e.running = false;
-                // Somebody may launch a section during this very buffer. The next one
-                // finds it, as long as the song is still said to play.
-                if (e.queued_section.load(.acquire) == 0) e.playing.store(false, .release);
+                // Somebody may launch a section during this very buffer. If it is ready
+                // by now, the next one begins it. If it is not, whoever launches says
+                // afterwards that the song plays, and that comes after this here.
+                _ = e.playing.swap(false, .acq_rel);
+                if (e.sections.waiting() and e.queued_section.load(.acquire) != 0) {
+                    _ = e.playing.swap(true, .acq_rel);
+                    // Unless they have stopped it since.
+                    if (e.queued_section.load(.acquire) == 0) e.playing.store(false, .release);
+                }
                 e.on_stage.store(0, .release);
                 e.backup.store(0, .release);
                 return;

@@ -7,6 +7,7 @@ const Session = @import("session.zig");
 const Project = @import("project.zig");
 const Archive = @import("archive.zig");
 const Label = @import("../rack/label.zig");
+const Lifeline = @import("lifeline.zig");
 const Remote = @import("remote.zig");
 const Entry = Archive.Entry;
 const Job = Archive.Job;
@@ -63,8 +64,13 @@ shown: []u8 = &.{},
 /// necessary with the one before.
 safe: u64 = 0,
 rescued: bool = false,
+/// The last state of the song, seconds behind what somebody does.
+lifeline: Lifeline = .{},
 /// Seconds since 1970, if not those of the computer.
 clock: ?i64 = null,
+
+/// So many seconds somebody may hold something or type, and then a version comes anyway.
+const patience = 60;
 
 const File = struct { symbiosis: u32 = 1, every: u32 = 5, keep: u32 = 20 };
 /// From now on versions are kept.
@@ -111,6 +117,7 @@ fn note(v: *const Versions) !void {
 pub fn deinit(v: *Versions) void {
     if (v.io == null) return;
     v.finish();
+    v.lifeline.drop();
     if (v.shelf) |x| x.destroy();
     v.queue.deinit(v.alloc);
     v.disown();
@@ -151,6 +158,7 @@ pub fn begin(v: *Versions, s: *const Session, file: []const u8) !void {
     std.debug.assert(v.waiting == null);
     // What is still written belongs to the one before.
     v.finish();
+    v.lifeline.drop();
     v.known = try Project.essence(s.engine.alloc, s);
     v.saved = v.known;
     v.since = null;
@@ -201,6 +209,40 @@ pub fn lost(v: *const Versions, file: []const u8, moment: i64) !?Stamp {
     defer j.destroy();
     j.run();
     return (ahead(j.entries, moment) orelse return null).stamp;
+}
+/// What the last start has left behind of a song becomes a version, unless the song was
+/// saved after that. `astray` if the folder of the song is gone, and it lies with those
+/// that have no name.
+pub fn adopt(v: *Versions, file: []const u8, moment: i64) !enum { none, kept, astray } {
+    const io = v.io orelse return .none;
+    const from = v.lifeline.path;
+    if (from.len == 0) return .none;
+    const dir = Dir.cwd();
+    const last = (dir.statFile(io, from, .{}) catch return .none).mtime;
+    const saved = if (file.len > 0) v.timeOf(file) else null;
+    if (last.toSeconds() < moment or saved != null and saved.? >= last.nanoseconds) {
+        dir.deleteFile(io, from) catch {};
+        return .none;
+    }
+    // A disk that is not there must not get a folder where it would be.
+    const home = file.len == 0 or if (std.fs.path.dirname(file)) |folder| if (dir.access(io, folder, .{})) |_| true else |_| false else true;
+    if (home) if (v.shelve(from, file, last.toSeconds())) |_| return .kept else |e| if (file.len == 0) return e;
+    try v.shelve(from, "", last.toSeconds());
+    return .astray;
+}
+fn shelve(v: *const Versions, from: []const u8, file: []const u8, moment: i64) !void {
+    const io = v.io.?;
+    const dir = Dir.cwd();
+    const place = try v.placeOf(file);
+    defer {
+        v.alloc.free(place.folder);
+        v.alloc.free(place.title);
+        v.alloc.free(place.file);
+    }
+    try dir.createDirPath(io, place.folder);
+    const to = try Archive.free(io, v.alloc, &place, .at(moment), .timed, "");
+    defer v.alloc.free(to);
+    try Archive.moveFile(io, v.alloc, from, to);
 }
 /// Goes on with it. The song has to be open.
 pub fn recover(v: *Versions, s: *Session, moment: i64) !void {
@@ -255,6 +297,7 @@ pub fn save(v: *Versions, s: *const Session, file: []const u8) !void {
     v.known = now;
     v.since = null;
     v.seen = s.history.count;
+    v.lifeline.drop();
     // Its versions go where the song goes, if they were nowhere until now.
     if (v.place.file.len == 0 and v.place.folder.len > 0) {
         v.finish();
@@ -282,10 +325,16 @@ pub fn save(v: *Versions, s: *const Session, file: []const u8) !void {
 
 /// Somebody has changed the song.
 pub fn touch(v: *Versions) void {
-    if (v.waiting == null and v.since == null) v.since = v.seconds();
+    if (v.waiting != null) return;
+    if (v.since == null) v.since = v.seconds();
+    v.lifeline.touch(v.seconds());
+}
+/// A take is over, and nobody can play it again.
+pub fn hurry(v: *Versions) void {
+    if (v.waiting == null) v.lifeline.hurry(v.seconds());
 }
 /// Called again and again. `busy` while somebody holds something or types, for
-/// that is a bad time. True if there is something new to see.
+/// that is a bad time, but not for long. True if there is something new to see.
 pub fn tick(v: *Versions, s: *Session, busy: bool) bool {
     if (v.io == null) return false;
     var news = false;
@@ -299,13 +348,26 @@ pub fn tick(v: *Versions, s: *Session, busy: bool) bool {
         v.seen = s.history.count;
         v.touch();
     }
+    const now = v.seconds();
+    // Notes that are played grow into clips, and count only once they are over.
+    if (v.waiting == null and records(s)) v.lifeline.touch(now);
+    if (!busy) v.lifeline.tick(v.waiting orelse s, v.saved, now, s.engine.playing.load(.monotonic));
+    // Somebody has set the clock back.
+    if (v.since) |x| if (x > now) {
+        v.since = now;
+    };
     const since = v.since orelse return news;
-    if (busy or v.every == 0 or v.seconds() - since < 60 * v.every) return news;
+    const late = now - since - 60 * v.every;
+    if (v.every == 0 or late < 0 or busy and late < patience) return news;
     v.snapshot(v.waiting orelse s) catch |e| {
         v.trouble = e;
-        v.since = v.seconds();
+        v.again();
     };
     return news;
+}
+/// It did not work, and is tried once more in a minute, however long the others wait.
+fn again(v: *Versions) void {
+    v.since = v.seconds() - 60 * (@as(i64, @max(1, v.every)) - 1);
 }
 /// The seconds until the next one comes, if one is to come.
 pub fn soon(v: *const Versions) ?i64 {
@@ -388,7 +450,7 @@ fn take(v: *Versions, j: *Job) void {
         // It is not there, so the next one has to come even if nothing changes.
         if (j.what == .write) {
             v.known = 0;
-            v.since = v.since orelse v.seconds();
+            v.again();
         }
     }
     if (!std.mem.eql(u8, j.place.folder, v.place.folder)) return j.destroy();

@@ -171,6 +171,11 @@ chronicle: Chronicle = .{},
 /// Records straight onto it.
 trail: Trail = .{},
 capture: bool = false,
+/// Plug-ins do not start with the song, because one of them may have brought it down.
+/// They hold their places until somebody wakes them.
+drowsy: bool = false,
+/// The plug-ins are not asked for their state now.
+hush: bool = false,
 /// The names of the MIDI inputs, by their ports. Where none is plugged in, it is
 /// empty. They belong to the computer and not to the project.
 ports: [sig.devices]Label = @splat(.{}),
@@ -365,7 +370,7 @@ pub fn trade(s: *Session, other: *Session) !void {
     for (s.patch.modules.items) |m| if (m.state == .plugin) m.state.plugin.dismissEditor();
     s.engine.releaseSection();
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "mix", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "mix", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "drowsy", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     Timeline.tell(s);
     Timeline.publishLanes(s);
     s.arm();

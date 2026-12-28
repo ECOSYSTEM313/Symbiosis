@@ -34,12 +34,17 @@ pub const Press = union(enum) {
     reveal,
     every: i32,
     most: i32,
+    /// Shows the undo history in place of the versions, and goes to one of its steps.
+    steps: bool,
+    leap: usize,
 };
 /// What a version has that the one before it did not.
 const Brief = struct { stamp: Stamp, older: []u8, text: []u8 };
 
 const top = 33;
 const line = 17;
+/// The two buttons above the list.
+const head = 26;
 /// The settings at the left.
 const left = 240;
 /// Songs that change are compared again after so many seconds, at the earliest.
@@ -50,6 +55,10 @@ draft: Label = .{},
 /// How far the list is scrolled, and whether it should go to the chosen one.
 under: i32 = 0,
 seek: bool = false,
+/// The undo history is in the place of the list, and how far that is scrolled.
+steps: bool = false,
+behind: i32 = 0,
+at: usize = std.math.maxInt(usize),
 /// The same for what has changed, and how long that is.
 down: i32 = 0,
 tall: i32 = 0,
@@ -88,8 +97,15 @@ fn clear(x: *Past, alloc: std.mem.Allocator) void {
 pub fn inSight(ui: *const Ui) bool {
     return ui.low and ui.tab == .versions;
 }
+/// Shows what somebody has done, step by step.
+pub fn unroll(ui: *Ui) void {
+    open(ui);
+    ui.past.steps = true;
+    ui.past.at = std.math.maxInt(usize);
+}
 /// Shows them, as they are in the folder now.
 pub fn open(ui: *Ui) void {
+    ui.past.steps = false;
     ui.low = true;
     ui.tab = .versions;
     ui.focus = .versions;
@@ -101,10 +117,12 @@ pub fn press(ui: *Ui, s: *Session, p: Press, twice: bool) void {
     const x = &ui.past;
     const v = &ui.versions;
     if (p != .back and p != .settle) ui.focus = .versions;
+    // Nobody sees which version that would be about.
+    if (x.steps and (p == .trash or p == .rename)) return;
     switch (p) {
         .act => |deed| act(ui, s, deed),
         .back => back(ui, s),
-        .settle => swap(ui, s, .settle),
+        .settle => _ = swap(ui, s, .settle),
         .pick => |i| {
             if (i >= v.entries().len) return;
             v.choose(&v.entries()[i]) catch |e| return ui.say(e);
@@ -125,6 +143,12 @@ pub fn press(ui: *Ui, s: *Session, p: Press, twice: bool) void {
             ui.wants = .trash;
         },
         .reveal => ui.wants = .versions,
+        .steps => |on| {
+            x.steps = on;
+            x.seek = true;
+            x.at = std.math.maxInt(usize);
+        },
+        .leap => |to| ui.leap(s, to),
         .every => |by| {
             v.turn(.every, by);
             ui.status = if (v.every == 0) "None comes by itself. What Save writes over is still kept." else style.print(&x.words, "After {d} minute{s} of work one is kept, if anything has changed.", .{ v.every, if (v.every == 1) "" else "s" });
@@ -157,10 +181,12 @@ pub fn act(ui: *Ui, s: *Session, deed: Versions.Deed) void {
             v.choose(null) catch {};
             x.seek = true;
         },
-        .look, .restore => swap(ui, s, .{ .act = deed }),
+        .look, .restore => _ = swap(ui, s, .{ .act = deed }),
         .older, .newer => {
             const was = v.index();
-            if (v.waiting != null) swap(ui, s, .{ .act = deed }) else v.act(s, deed) catch |e| return ui.say(e);
+            if (v.waiting != null) {
+                if (!swap(ui, s, .{ .act = deed })) return;
+            } else v.act(s, deed) catch |e| return ui.say(e);
             x.seek = true;
             x.down = 0;
             if (v.index() == was) ui.status = if (deed == .older) "This is the oldest one." else "This is the newest one.";
@@ -168,17 +194,22 @@ pub fn act(ui: *Ui, s: *Session, deed: Versions.Deed) void {
     }
 }
 pub fn back(ui: *Ui, s: *Session) void {
-    swap(ui, s, .back);
+    _ = swap(ui, s, .back);
 }
 /// Another version takes the place of the one on the screen.
-fn swap(ui: *Ui, s: *Session, p: union(enum) { act: Versions.Deed, back, settle }) void {
+fn swap(ui: *Ui, s: *Session, p: union(enum) { act: Versions.Deed, back, settle }) bool {
     const x = &ui.past;
     const v = &ui.versions;
-    if (ui.exports.job) |j| if (j.live()) return ui.say(error.Performing);
-    // A button that is mapped to it must not take the running order away.
-    if (ui.set_list.on and (ui.view_locked or s.engine.on_stage.load(.acquire) != 0 or s.engine.queued_section.load(.acquire) != 0)) {
-        ui.status = "Stop the show and unlock the view before changing the version.";
-        return;
+    if (ui.exports.job) |j| if (j.live()) {
+        ui.say(error.Performing);
+        return false;
+    };
+    // A button that is mapped to it must not take the running order away. Pedals launch
+    // sections in every view, also while the set list is closed.
+    const show = s.engine.on_stage.load(.acquire) != 0 or s.engine.queued_section.load(.acquire) != 0;
+    if (show or ui.view_locked and (ui.set_list.on or ui.stage.on)) {
+        ui.status = if (show) "Stop the show before changing the version." else "Unlock the view before changing the version.";
+        return false;
     }
     // Whatever somebody holds or types belongs to what is there now.
     ui.finish(s, true);
@@ -191,7 +222,8 @@ fn swap(ui: *Ui, s: *Session, p: union(enum) { act: Versions.Deed, back, settle 
     }) catch |e| {
         // Somebody may have moved the file.
         v.refresh() catch {};
-        return ui.say(e);
+        ui.say(e);
+        return false;
     };
     ui.renew(s);
     x.seek = true;
@@ -203,6 +235,7 @@ fn swap(ui: *Ui, s: *Session, p: union(enum) { act: Versions.Deed, back, settle 
     } else if (was) {
         ui.status = if (v.rescued) "The song is back. What you changed in the version is one more version now." else "The song is back as it was.";
     }
+    return true;
 }
 /// "the version of 18:02", or what somebody has called it.
 fn nameOf(ui: *const Ui, e: *const Entry, buf: *[40]u8) []const u8 {
@@ -231,6 +264,16 @@ pub fn newer(ui: *Ui, e: *const Entry) []const u8 {
 }
 /// True if the key is about the versions.
 pub fn key(ui: *Ui, s: *Session, ch: u16, far: bool) bool {
+    if (ui.past.steps) {
+        const now = s.history.now;
+        switch (ch) {
+            0xf700 => ui.leap(s, now + 1),
+            0xf701 => if (now > 0) ui.leap(s, now - 1),
+            0x1b => press(ui, s, .{ .steps = false }, false),
+            else => return false,
+        }
+        return true;
+    }
     switch (ch) {
         '\r', 3 => act(ui, s, .look),
         'u', 'U' => act(ui, s, .restore),
@@ -246,7 +289,8 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, far: bool) bool {
     return true;
 }
 pub fn scroll(ui: *Ui, x: i32, by: i32) void {
-    (if (x < listOf(ui).x + listOf(ui).w) &ui.past.under else &ui.past.down).* += by;
+    const left_one = if (ui.past.steps) &ui.past.behind else &ui.past.under;
+    (if (x < listOf(ui).x + listOf(ui).w) left_one else &ui.past.down).* += by;
 }
 
 /// Called again and again. True if there is something new to see.
@@ -257,6 +301,11 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     if (v.trouble) |e| {
         v.trouble = null;
         ui.status = style.print(&x.words, "This version was not kept. {s}", .{Project.explain(e)});
+        news = true;
+    }
+    if (v.lifeline.trouble) |e| {
+        v.lifeline.trouble = null;
+        ui.status = style.print(&x.words, "What you do now is not safe from a sudden end. {s}", .{Project.explain(e)});
         news = true;
     }
     if (x.task) |t| if (t.over.load(.acquire)) {
@@ -366,16 +415,66 @@ fn minutes(v: *const Versions) ?i64 {
 fn listOf(ui: *const Ui) Area {
     const d = ui.areas().detail;
     const room = d.w - left - 40;
-    return .{ .x = d.x + left + 12, .y = d.y + top, .w = std.math.clamp(@divTrunc(room * 45, 100), 300, 480), .h = d.h - top - 8 };
+    return .{ .x = d.x + left + 12, .y = d.y + top + head, .w = std.math.clamp(@divTrunc(room * 45, 100), 300, 480), .h = d.h - top - head - 8 };
 }
 pub fn draw(ui: *Ui, s: *const Session) void {
     const d = ui.areas().detail;
     ui.screen.rect(d.x, d.y + 25, d.w, d.h - 25, style.deep);
     drawSettings(ui, d.x + 12, d.y + top);
     const list = listOf(ui);
-    drawList(ui, list);
+    const on = ui.past.steps;
+    ui.small(list.x, list.y - head, 84, 20, "VERSIONS", style.cv, !on, .{ .version = .{ .steps = false } });
+    ui.small(list.x + 90, list.y - head, 84, 20, "UNDO STEPS", style.cv, on, .{ .version = .{ .steps = true } });
     const x = list.x + list.w + 14;
-    drawChosen(ui, s, .{ .x = x, .y = list.y, .w = d.x + d.w - 12 - x, .h = list.h });
+    const side = Area{ .x = x, .y = list.y - head, .w = d.x + d.w - 12 - x, .h = list.h + head };
+    if (on) return drawSteps(ui, s, list, side);
+    drawList(ui, list);
+    drawChosen(ui, s, side);
+}
+/// All steps that can be taken back or done again, the newest one first.
+fn drawSteps(ui: *Ui, s: *const Session, a: Area, side: Area) void {
+    const g = &ui.screen;
+    const x = &ui.past;
+    const h = &s.history;
+    const all = h.states.items;
+    const tall = @as(i32, @intCast(all.len)) * line;
+    if (x.at != h.now) {
+        // The one that the song is at stays in sight.
+        x.at = h.now;
+        const y = @as(i32, @intCast(all.len - 1 -| h.now)) * line;
+        x.behind = std.math.clamp(x.behind, y + line - a.h, y);
+    }
+    x.behind = std.math.clamp(x.behind, 0, @max(0, tall - a.h));
+    ui.within(a);
+    var y = a.y - x.behind;
+    var i = all.len;
+    while (i > 0) {
+        i -= 1;
+        defer y += line;
+        if (y + line <= a.y or y >= a.y + a.h) continue;
+        const now = i == h.now;
+        const w = a.w - 6;
+        g.rect(a.x, y, w, line - 1, if (now) style.raised else style.panel);
+        if (now) g.text(.small, a.x + 5, y + 2, style.cv, "▶");
+        const t = Stamp.at(all[i].at);
+        var buf: [16]u8 = undefined;
+        // What was taken back is only a possibility.
+        const ink: u32 = if (i > h.now) style.off else if (now) style.bright else style.dim;
+        g.text(.small, a.x + 16, y + 2, ink, style.print(&buf, "{d:0>2}:{d:0>2}", .{ t.hour, t.minute }));
+        const text = if (i > 0) all[i].word else if (all.len == @import("../history.zig").most) "Further back it is forgotten" else "As it was at the beginning";
+        g.text(.small, a.x + 56, y + 2, if (i > h.now) style.off else style.bright, style.fit(if (text.len > 0) text else "A change", style.small(w - 62)));
+        ui.hit(a.x, y, w, line, .{ .version = .{ .leap = i } });
+    }
+    bar(g, a, x.behind, tall);
+    ui.whole();
+    var buf: [120]u8 = undefined;
+    g.text(.body, side.x, side.y, style.bright, style.fit(style.print(&buf, "Step {d} of {d}", .{ h.now, all.len -| 1 }), style.body(side.w)));
+    for ([_][]const u8{
+        "Click a step, and the song is as it was right after it.",
+        "The later ones stay until you change something.",
+        "↑ and ↓ go one step forward or back.",
+        "The steps end with the program. The versions stay.",
+    }, 0..) |text, k| g.text(.small, side.x, side.y + 24 + @as(i32, @intCast(k)) * line, style.dim, style.fit(text, style.small(side.w)));
 }
 fn drawSettings(ui: *Ui, x: i32, y: i32) void {
     const g = &ui.screen;

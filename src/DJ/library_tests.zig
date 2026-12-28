@@ -502,20 +502,72 @@ test "DJ background preparation follows a queued relink, coalesces requests and 
 }
 
 test "DJ library lets go of a folder that is still being walked, without waiting for it" {
+    const Jobs = @import("library_jobs.zig");
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const root = try tmp.dir.realPathFileAlloc(io, ".", a);
     defer a.free(root);
-    var name: [32]u8 = undefined;
-    for (0..300) |i| try tmp.dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name, "{d}.wav", .{i}), .data = "" });
-    // Again and again, faster than any walk ends, and then the library goes as well.
-    for (0..20) |_| {
+    const dead = try std.fs.path.join(a, &.{ root, "Dead" });
+    defer a.free(dead);
+    try tmp.dir.createDirPath(io, "Dead");
+    try tmp.dir.writeFile(io, .{ .sub_path = "Dead/one.wav", .data = "" });
+    const before = Jobs.walking();
+    Jobs.stuck.store(true, .release);
+    defer Jobs.stuck.store(false, .release);
+    {
         var l = Library{ .alloc = a };
         defer l.deinit();
-        try l.sources(&.{root});
+        try l.sources(&.{dead});
         try l.sources(&.{});
         try expect(!l.busy());
         try equal(0, l.songs.items.len);
-        try l.sources(&.{root});
+        try l.sources(&.{dead});
     }
+    // Both still wait for the drive, and the library is gone.
+    try equal(before + 2, Jobs.walking());
+    Jobs.stuck.store(false, .release);
+    for (0..5000) |_| {
+        if (Jobs.walking() == before) break;
+        try io.sleep(.fromMilliseconds(1), .awake);
+    } else return error.StillWalking;
+}
+
+test "DJ library goes on with other folders while one drive does not answer" {
+    const Jobs = @import("library_jobs.zig");
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const paths = arena.allocator();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", paths);
+    for ([_][]const u8{ "Dead", "Good" }) |name| {
+        try tmp.dir.createDirPath(io, name);
+        try tmp.dir.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(paths, "{s}/{s}.wav", .{ name, name }), .data = "" });
+    }
+    const dead = try std.fs.path.join(paths, &.{ root, "Dead" });
+    const good = try std.fs.path.join(paths, &.{ root, "Good" });
+    const was = Jobs.patience;
+    defer Jobs.patience = was;
+    Jobs.patience = 20 * std.time.ns_per_ms;
+    Jobs.stuck.store(true, .release);
+    defer Jobs.stuck.store(false, .release);
+    var l = Library{ .alloc = a };
+    defer l.deinit();
+    try l.folderIn(dead, 1);
+    try l.folderIn(good, 2);
+    const there = try std.fs.path.join(paths, &.{ good, "Good.wav" });
+    for (0..3000) |_| {
+        _ = l.poll();
+        if (l.paths.contains(there)) break;
+        try io.sleep(.fromMilliseconds(1), .awake);
+    } else return error.Blocked;
+    try expect(l.busy());
+    try equal(2, l.get(l.paths.get(there).?).?.crates);
+    // It answers after all, and nothing of it is lost.
+    Jobs.stuck.store(false, .release);
+    while (l.busy()) {
+        _ = l.poll();
+        try io.sleep(.fromMilliseconds(1), .awake);
+    }
+    try equal(1, l.get(l.paths.get(try std.fs.path.join(paths, &.{ dead, "Dead.wav" })).?).?.crates);
 }

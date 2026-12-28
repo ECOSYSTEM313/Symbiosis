@@ -183,9 +183,10 @@ pub fn refresh(changed: bool) void {
         // The meters fall for a while after the song has stopped.
         const stale = changed or p.redraw or (p.role == .mixer and u.mix.heard != owner.mix.heard);
         if (!stale) continue;
-        // Nobody sees it: covered, hidden or in another space. It is drawn
+        // Nobody sees the mixer: covered, hidden or in another space. It is drawn
         // once when it comes back, and costs a playing song nothing until then.
-        if (!builtin.is_test and call(usize, p.native.?, "occlusionState", .{}) & (1 << 1) == 0) {
+        // Another program may film the stage even while a window covers it.
+        if (!builtin.is_test and p.role == .mixer and call(usize, p.native.?, "occlusionState", .{}) & (1 << 1) == 0) {
             p.redraw = true;
             continue;
         }

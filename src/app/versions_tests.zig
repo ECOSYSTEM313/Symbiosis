@@ -137,10 +137,10 @@ test "a version is kept some minutes after the first change, and only if there w
     d.s.launchScene(1);
     try d.wait(6);
     try equal(1, d.v.entries().len);
-    // Not while somebody holds a knob.
+    // Not while somebody holds a knob, unless that takes more than a minute.
     m.set(0, was - 5);
     d.v.touch();
-    d.v.clock.? += 1000;
+    d.v.clock.? += 330;
     _ = d.v.tick(d.s, true);
     d.v.finish();
     try equal(1, d.v.entries().len);

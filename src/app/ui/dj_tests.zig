@@ -529,6 +529,13 @@ test "DJ hot cue on a loaded deck reaches the library right after RELINK" {
     _ = run(s, 512);
     try t.click(button(0, .pad2));
     try expect(deck.pads[1] != null and l.get(id).?.cues[1] != null);
+    // The file turned out to be another recording, and gives way to a third.
+    l.get(id).?.signature = 77;
+    try expect(!ui.dj.owns(deck, l.get(id).?));
+    try t.click(.{ .dj = .relink });
+    ui.drop(s, at[0], at[1], &.{"/absent/third.wav"});
+    try equal(0, l.get(id).?.signature);
+    try expect(!ui.dj.owns(deck, l.get(id).?));
     l.dirty = false;
 }
 

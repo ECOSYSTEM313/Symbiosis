@@ -202,11 +202,14 @@ pub fn press(ui: *Ui, s: *Session, action: Press, twice: bool) void {
             p.locations.remove(ui.io orelse return, s.engine.alloc, k, n) catch |err| return problem(ui, err);
             changed(ui, s, k, "Removed the folder from this list. Files on disk are unchanged.");
         },
-        .rescan => if (!twice) changed(ui, s, k, switch (k) {
-            .dj => "Checking music folders for new tracks.",
-            .plugins => "Refreshing plug-in locations.",
-            .drums => "Refreshed the drum sample browser.",
-        }),
+        .rescan => if (!twice) {
+            changed(ui, s, k, switch (k) {
+                .dj => "Checking music folders for new tracks.",
+                .plugins => "Refreshing plug-in locations.",
+                .drums => "Refreshed the drum sample browser.",
+            });
+            if (k == .dj) Ui.DJ.retry(ui);
+        },
         .previous, .next => {
             p.scroll_remainder = 0;
             p.scrollFolders(ui, k, if (action == .previous) -rows(ui) else rows(ui));

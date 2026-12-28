@@ -14,6 +14,7 @@ const Project = @import("project.zig");
 const Daw = @import("dawproject.zig");
 const Greeting = @import("greeting.zig");
 const Recorder = @import("recorder.zig");
+const Files = @import("sound.zig");
 const Collect = @import("collect.zig");
 const Editor = @import("editor.zig");
 const Archive = @import("archive.zig");
@@ -113,7 +114,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = call(bool, app, "setActivationPolicy:", .{@as(isize, 0)});
 
     const class = objc_allocateClassPair(objc_getClass("NSView"), "SymbiosisView", 0) orelse return error.Window;
-    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "command:", &command }, .{ "windowAction:", &windowAction }, .{ "applicationDidChangeScreenParameters:", &displaysChanged }, .{ "windowDidChangeBackingProperties:", &resized }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds }, .{ "importDAWproject:", &importDAWproject }, .{ "exportDAWproject:", &exportDAWproject } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
+    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "command:", &command }, .{ "windowAction:", &windowAction }, .{ "applicationDidChangeScreenParameters:", &displaysChanged }, .{ "windowDidChangeBackingProperties:", &resized }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "openAsleep:", &openAsleep }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds }, .{ "importDAWproject:", &importDAWproject }, .{ "exportDAWproject:", &exportDAWproject } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
     inline for (.{ "acceptsFirstResponder", "isFlipped", "isOpaque", "wantsUpdateLayer" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&yes), "B@:");
     _ = class_addMethod(class, sel_registerName("acceptsFirstMouse:"), @ptrCast(&yesTo), "B@:@");
     _ = class_addMethod(class, sel_registerName("windowShouldClose:"), @ptrCast(&shouldClose), "B@:@");
@@ -176,6 +177,14 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     Ui.Preferences.setup(ui, s, try beside(arena.allocator(), support ++ Locations.filename));
     ui.versions.setup(system, alloc, try beside(arena.allocator(), "Music/Symbiosis"), try beside(arena.allocator(), support ++ "versions.json"));
     marker = .open(system, alloc, try beside(arena.allocator(), support ++ "open.json"));
+    // A second Symbiosis must not write over what the first one keeps there.
+    if (marker.file != null) ui.versions.lifeline.setup(system, try beside(arena.allocator(), support ++ "Last State.symbiosis"));
+    // It has to be out of the way before anything of this start is written there.
+    if (marker.left) |*left| {
+        if (ui.versions.adopt(left.project, left.since)) |how| {
+            if (how == .astray) left.project = "";
+        } else |_| ui.versions.lifeline.path = "";
+    } else std.Io.Dir.cwd().deleteFile(system, ui.versions.lifeline.path) catch {};
     if (midi) |m| {
         // What each device is there for.
         m.remember(system, alloc, try beside(arena.allocator(), support ++ "midi.json"));
@@ -262,8 +271,8 @@ fn menu(app: Obj) void {
     const line: Item = .{ .title = null };
     for ([_]Text{ "Symbiosis", "File", "Edit", "Create", "View", "Window" }, [_][]const Item{
         &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Settings…", .key = ",", .what = .preferences }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
-        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, .{ .title = "Find Missing Sounds…", .what = .find_sounds }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce }, line, .{ .title = "Import DAWproject…", .action = "importDAWproject:" }, .{ .title = "Export DAWproject…", .action = "exportDAWproject:" }, line, .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes }, .{ .title = "Save Notes as MusicXML", .what = .save_xml }, .{ .title = "Save Notes as MIDI", .what = .save_midi } },
-        &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Type Words on the Notes", .what = .words }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
+        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, .{ .title = "Open without Plug-ins…", .action = "openAsleep:" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, .{ .title = "Find Missing Sounds…", .what = .find_sounds }, .{ .title = "Wake All Plug-ins", .what = .wake }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce }, line, .{ .title = "Import DAWproject…", .action = "importDAWproject:" }, .{ .title = "Export DAWproject…", .action = "exportDAWproject:" }, line, .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes }, .{ .title = "Save Notes as MusicXML", .what = .save_xml }, .{ .title = "Save Notes as MIDI", .what = .save_midi } },
+        &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, .{ .title = "Undo Steps", .key = "z", .with = option, .what = .steps }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Type Words on the Notes", .what = .words }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
         &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Group Tracks", .key = "g", .what = .group }, .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup }, .{ .title = "Freeze or Unfreeze Track", .key = "f", .with = shift, .what = .freeze }, .{ .title = "Turn Track into Sound", .key = "f", .with = option, .what = .commit }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin }, .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
         &.{ .{ .title = "Clip View", .key = "1", .with = option, .what = .clip_view }, .{ .title = "Session View", .key = "2", .with = option, .what = .session_view }, .{ .title = "DJ View", .key = "3", .with = option, .what = .dj_view }, .{ .title = "Studio View", .key = "4", .with = option, .what = .studio_view }, .{ .title = "Lock or Unlock View", .key = "l", .with = option, .what = .view_lock }, line, .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Score", .key = "8", .what = .score }, .{ .title = "Chords", .key = "9", .what = .chords }, .{ .title = "Lyrics", .key = "0", .what = .lyrics }, .{ .title = "Set List and Stage", .key = "0", .with = option, .what = .set_list }, .{ .title = "Stage with the Words", .key = "0", .with = shift, .what = .stage }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Next Segment of the Loop", .key = "]", .what = .next_segment }, .{ .title = "Segment Before It", .key = "[", .what = .last_segment }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = shift | option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
         &.{
@@ -436,8 +445,14 @@ fn rename(to: ?[:0]u8) void {
     path = to;
     if (to) |p| addSongs(p);
     ui.exports.song = if (to) |p| std.fs.path.stem(p) else "";
-    marker.note(to orelse "", ui.versions.seconds());
+    tell(ui.versions.seconds(), false);
     entitle();
+}
+/// The note says which song is open.
+fn tell(since: i64, opening: bool) void {
+    if (returning) return;
+    marker.note(path orelse "", since, opening);
+    opened = Midi.now();
 }
 /// The window is called after the song, and says so while a version is in its
 /// place.
@@ -452,6 +467,13 @@ fn entitle() void {
     call(void, window, "setTitle:", .{stringOf(text) orelse return});
 }
 var told: [400]u8 = undefined;
+/// When the note was written last, whether somebody is asked about the last one just now,
+/// and whether that song is open again.
+var opened: u64 = 0;
+var asking: bool = false;
+var resumed: bool = false;
+/// It is on its way, and the note stays as it is until it is there.
+var returning: bool = false;
 fn store(elsewhere: bool) bool {
     if (away()) return false;
     var to = if (elsewhere) null else path;
@@ -501,14 +523,20 @@ fn open(from: []const u8) void {
         _ = importFrom(from);
         return;
     }
-    enter(from) catch |e| complain("The project was not opened.", e);
+    enter(from, false) catch |e| complain("The project was not opened.", e);
 }
-fn enter(from: []const u8) !void {
+fn load(from: []const u8, asleep: bool) !*Session {
+    return if (asleep) Project.loadAsleep(io, gpa, session.engine.rate, from) else Project.load(io, gpa, session.engine.rate, from);
+}
+fn enter(from: []const u8, asleep: bool) !void {
     // A version stays as it is. Save asks where the song should go.
     if (Archive.origin(from)) |x| {
         const like = try std.fmt.allocPrintSentinel(gpa, "{s}{s}{s}." ++ Project.extension, .{ x.folder, if (x.folder.len > 1) "/" else "", x.title }, 0);
         errdefer gpa.free(like);
-        try begin(try Project.load(io, gpa, session.engine.rate, from), "");
+        const since = marker.since;
+        if (!returning) marker.note(from, ui.versions.seconds(), true);
+        errdefer tell(since, false);
+        try begin(try load(from, asleep), "");
         rename(null);
         offer = like;
         ui.status = "This is a version of a project. It stays as it is, and Save asks where the song should go.";
@@ -516,33 +544,94 @@ fn enter(from: []const u8) !void {
     }
     const to = try gpa.dupeSentinel(u8, from, 0);
     errdefer gpa.free(to);
-    try begin(try Project.load(io, gpa, session.engine.rate, from), from);
+    // A plug-in may bring everything down, now or when it is heard for the first time.
+    const since = marker.since;
+    if (!returning) marker.note(from, ui.versions.seconds(), true);
+    errdefer tell(since, false);
+    try begin(try load(from, asleep), from);
     rename(to);
+    tell(marker.since, true);
+    if (asleep) if (Project.sleeper(session) != null) {
+        ui.status = drowsy;
+        return;
+    };
     if (Collect.absent(gpa, session, &told) catch null) |x| ui.status = x;
     // Somebody has not saved the last changes.
     ui.versions.finish();
     if (ui.versions.unsaved()) |e| ui.status = Ui.Past.newer(ui, e);
 }
-/// The last start came to a sudden end, while somebody was at work.
+const drowsy = "The plug-ins are asleep. WAKE in the head of a device starts one, and File > Wake All Plug-ins the rest.";
+/// The last start came to a sudden end, while somebody was at work. What it says stays in
+/// the note until somebody has answered, and until the song is back.
 fn remember(left: Marker.Left) void {
     const v = &ui.versions;
-    const stamp = (v.lost(left.project, left.since) catch null) orelse return;
+    const stamp = v.lost(left.project, left.since) catch null;
     const named = left.project.len > 0;
+    var takes: usize = 0;
+    for (left.takes) |*t| takes += @intFromBool(Files.readable(t.path));
+    // The song on the screen, if it is nothing but that.
+    defer {
+        marker.forget();
+        if (!resumed) tell(v.seconds(), false);
+    }
+    resumed = false;
+    if (left.opening and (named or stamp != null)) {
+        var line: [600]u8 = undefined;
+        const title = (if (named) std.fmt.bufPrintSentinel(&line, "Symbiosis came to a sudden end while it opened {s}.", .{std.fs.path.stem(left.project)}, 0) else std.fmt.bufPrintSentinel(&line, "Symbiosis came to a sudden end while it brought a song back.", .{}, 0)) catch return;
+        return switch (ask(title, "A plug-in is the most likely reason. Without its plug-ins the song has everything else, and you can wake them one at a time.", &.{ "Open without Plug-ins", "Not Now", "Open as Usual" })) {
+            .first => carryOn(left, stamp != null, true),
+            .second => {},
+            .third => carryOn(left, stamp != null, false),
+        };
+    }
+    if (stamp == null and takes == 0) return;
     var room: [600]u8 = undefined;
     var buf: [24]u8 = undefined;
-    const time = Ui.Past.timeOf(ui, &stamp, &buf);
-    const text = (if (named) std.fmt.bufPrintSentinel(&room, "The last version of {s} is from {s}, and it has something that was never saved. If you go on with it, the project itself stays as it is until you save.", .{ std.fs.path.stem(left.project), time }, 0) else std.fmt.bufPrintSentinel(&room, "The last version of a song without a name is from {s}. It was never saved.", .{time}, 0)) catch return;
+    var more: [80]u8 = undefined;
+    const also = if (takes == 0) "" else std.fmt.bufPrint(&more, " It also has {d} recording{s} that had not ended.", .{ takes, if (takes == 1) "" else "s" }) catch "";
+    const text = (if (stamp) |*t| blk: {
+        const time = Ui.Past.timeOf(ui, t, &buf);
+        break :blk if (named) std.fmt.bufPrintSentinel(&room, "The last version of {s} is from {s}, and it has something that was never saved.{s} If you go on with it, the project itself stays as it is until you save.", .{ std.fs.path.stem(left.project), time, also }, 0) else std.fmt.bufPrintSentinel(&room, "The last version of a song without a name is from {s}. It was never saved.{s}", .{ time, also }, 0);
+    } else std.fmt.bufPrintSentinel(&room, "{s} was being recorded into. {d} recording{s} had not ended and can go where {s} belong{s}. The project itself stays as it is until you save.", .{ if (named) std.fs.path.stem(left.project) else "A song without a name", takes, if (takes == 1) "" else "s", if (takes == 1) "it" else "they", if (takes == 1) "s" else "" }, 0)) catch return;
     if (ask("Symbiosis came to a sudden end the last time.", text, &.{ "Go On with It", "Not Now" }) != .first) {
         ui.status = if (named) "It stays where it is. Open the project, and VERSIONS has it." else "It stays where it is, and VERSIONS has it for some time.";
         return;
     }
-    if (named) {
-        open(left.project);
-        if (path == null or !std.mem.eql(u8, path.?, left.project)) return;
+    carryOn(left, stamp != null, false);
+}
+/// Brings back what was lost. If that comes to a sudden end too, the next start knows.
+fn carryOn(left: Marker.Left, version: bool, asleep: bool) void {
+    const v = &ui.versions;
+    const named = left.project.len > 0;
+    // The strings belong to what is forgotten now.
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const own = Project.copied(arena.allocator(), left) catch return;
+    marker.forget();
+    marker.again(own);
+    returning = true;
+    defer returning = false;
+    if (named) enter(own.project, asleep) catch |e| return complain("The project was not opened.", e) else session.drowsy = asleep;
+    if (version) {
+        if (v.recover(session, own.since)) |_| {
+            ui.renew(session);
+            ui.status = if (Project.sleeper(session) != null) drowsy else if (named) "This is the last version. Save makes it the project, and undo leads back to what is in there now." else "This is the last version. It has no name yet, and Save asks for one.";
+        } else |e| complain("The last version did not come back.", e);
     }
-    v.recover(session, left.since) catch |e| complain("The last version did not come back.", e);
-    ui.renew(session);
-    ui.status = if (named) "This is the last version. Save makes it the project, and undo leads back to what is in there now." else "This is the last version. It has no name yet, and Save asks for one.";
+    if (Project.sleeper(session) == null) session.drowsy = false;
+    var brought: usize = 0;
+    for (own.takes) |*t| brought += @intFromBool(Recorder.bring(session, t) catch false);
+    if (brought > 0) {
+        session.history.mark(session) catch {};
+        v.hurry();
+        ui.status = if (brought == 1) "The recording that had not ended is in its place." else std.fmt.bufPrint(&told, "{d} recordings that had not ended are in their places.", .{brought}) catch "";
+    } else if (own.takes.len > 0) ui.status = "What was recorded at the end is in the Recordings folder. It has no place in this song any more.";
+    awake = 3;
+    if (!version and brought == 0) return;
+    // For as long as nothing of it is saved, it would be lost again.
+    returning = false;
+    tell(own.since, true);
+    resumed = true;
 }
 fn newProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (projectLocked() or !settled()) return;
@@ -555,6 +644,18 @@ fn openProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     defer gpa.free(from);
     if (!Daw.matches(from) and !settled()) return;
     open(from);
+}
+fn openAsleep(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    if (projectLocked()) return;
+    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{Project.extension}) orelse return;
+    defer gpa.free(from);
+    if (settled()) enter(from, true) catch |e| complain("The project was not opened.", e);
+}
+/// It may bring everything down, and then the next start should know what to do.
+fn wakePlugins(id: ?u32) void {
+    marker.note(path orelse "", marker.since, true);
+    opened = Midi.now();
+    ui.wake(session, id);
 }
 fn saveProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     _ = store(false);
@@ -1022,12 +1123,15 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     // Its knobs may move without a word to us. If nothing did, nothing is kept.
     if (Editor.any() or Editor.remote(session)) ui.versions.touch();
     entitle();
-    if (marker.left) |left| {
+    // The window goes on behind the question.
+    if (marker.left) |left| if (!asking) {
         awake = 3;
-        marker.left = null;
-        defer gpa.free(left.project);
+        asking = true;
+        defer asking = false;
         return remember(left);
-    }
+    };
+    marker.record(session);
+    if (marker.opening and Midi.now() -| opened > @as(u64, @intFromFloat(10 * Midi.second()))) marker.calm();
     if (ui.asked) |id| {
         ui.asked = null;
         awake = 3;
@@ -1049,6 +1153,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .network => chooseNetwork(),
             .pace => pace(),
             .lost => |n| findSounds(n),
+            .wake => |id| wakePlugins(id),
             .sample => |id| hearing(.{ .sampler = id }),
             .sound => |spot| hearing(.{ .cell = spot }),
             .lay => |to| hearing(.{ .lane = to }),

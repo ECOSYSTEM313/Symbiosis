@@ -176,6 +176,20 @@ pub fn free(io: std.Io, a: std.mem.Allocator, place: *const Place, stamp: Stamp,
     }
 }
 
+/// From one disk to another as well. There is never half a file under the new name.
+pub fn moveFile(io: std.Io, a: std.mem.Allocator, old: []const u8, new: []const u8) !void {
+    const dir = Dir.cwd();
+    dir.rename(old, dir, new, io) catch |e| {
+        if (e != error.CrossDevice) return e;
+        const beside = try std.fmt.allocPrint(a, "{s}.saving", .{new});
+        defer a.free(beside);
+        errdefer dir.deleteFile(io, beside) catch {};
+        try dir.copyFile(old, dir, beside, io, .{});
+        try dir.rename(beside, dir, new, io);
+        dir.deleteFile(io, old) catch {};
+    };
+}
+
 /// Which of the automatic ones goes when there are too many. The list has the
 /// newest first. It is the one that leaves the smallest gap for its age, so there
 /// are many of the last hour, some of today and a few of all the time before.
@@ -291,14 +305,7 @@ pub const Job = struct {
                     const new = try free(j.io, a, &j.place, x.stamp orelse j.now, x.kind, x.label);
                     // Somebody may have thrown it out, and the project can be on another
                     // disk.
-                    dir.rename(old, dir, new, j.io) catch |e| switch (e) {
-                        error.FileNotFound => {},
-                        error.CrossDevice => {
-                            try dir.copyFile(old, dir, new, j.io, .{});
-                            dir.deleteFile(j.io, old) catch {};
-                        },
-                        else => return e,
-                    };
+                    moveFile(j.io, a, old, new) catch |e| if (e != error.FileNotFound) return e;
                 }
                 // Unless there is something else in it.
                 dir.deleteDir(j.io, m.from.folder) catch {};

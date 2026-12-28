@@ -1,6 +1,7 @@
 //! The folders at the left: instruments, drums, effects, modules, plug-ins and
 //! sounds. Everything in them is dragged to where it should play.
 const std = @import("std");
+const builtin = @import("builtin");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Module = @import("../../rack/module.zig");
@@ -159,7 +160,10 @@ pub fn syncDrums(ui: *Ui, s: *const Session) !void {
                 break;
             }
         }
-        if (b.search_len > 0) try fresh.index(alloc, io);
+        if (b.search_len > 0) {
+            try fresh.search(alloc);
+            try fresh.go(alloc, io, patience);
+        }
     }
     // Hit areas, the drag and the highlight may hold pointers into the old arena.
     if (b.samples.places.items.len > 0) {
@@ -208,11 +212,28 @@ pub fn look(ui: *Ui, s: *const Session) !void {
     if (b.search_len == 0) return;
     try b.plugins.find(s.engine.alloc);
     try ui.lab.shapes.read(s.engine.alloc, ui.io);
-    if (ui.io) |io| {
-        try b.files.index(s.engine.alloc, io);
-        try b.samples.index(s.engine.alloc, io);
-        try b.songs.index(s.engine.alloc, io);
+    const io = ui.io orelse return;
+    for ([_]*Files{ &b.files, &b.samples, &b.songs }) |f| {
+        try f.search(s.engine.alloc);
+        try f.go(s.engine.alloc, io, patience);
     }
+}
+/// So long a letter in the search may take at once. `tick` does what is left. Tests see
+/// everything right away.
+var patience: u64 = if (builtin.is_test) std.math.maxInt(u64) else 8 * std.time.ns_per_ms;
+fn looking(b: *const Browser) bool {
+    return b.files.todo.items.len + b.samples.todo.items.len + b.songs.todo.items.len > 0;
+}
+/// The search goes on through large folders without holding up the picture.
+pub fn tick(ui: *Ui, s: *const Session) bool {
+    const b = &ui.browser;
+    if (b.search_len == 0 or !b.looking()) return false;
+    const io = ui.io orelse return false;
+    for ([_]*Files{ &b.files, &b.samples, &b.songs }) |f| if (f.todo.items.len > 0) {
+        f.go(s.engine.alloc, io, @min(patience, 8 * std.time.ns_per_ms)) catch |e| ui.say(e);
+        break;
+    };
+    return true;
 }
 pub fn makerKey(maker: []const u8) u32 {
     var h = std.hash.Fnv1a_32.init();
@@ -419,9 +440,53 @@ pub fn draw(ui: *Ui) void {
     if (drums_first) w.shelf(.drum_samples);
     for (std.enums.values(Shelf)) |x| if (x.above() == null and !(drums_first and x == .drum_samples)) w.shelf(x);
     b.tall = w.y + b.top - list.y;
-    if (w.words.len > 0 and b.tall == 0) g.text(.body, list.x + 14, list.y + 4, style.dim, "Nothing is called that");
+    if (w.words.len > 0 and b.tall == 0) g.text(.body, list.x + 14, list.y + 4, style.dim, if (b.looking()) "Looking through the folders…" else "Nothing is called that");
     if (b.tall > list.h) {
         const long = @max(20, @divTrunc(list.h * list.h, b.tall));
         g.rect(list.x + list.w - 4, list.y + @divTrunc((list.h - long) * b.top, @max(1, b.tall - list.h)), 3, long, style.edge);
     }
+}
+
+test "a search shows more and more while large folders are looked through" {
+    const Test = @import("tests.zig").Test;
+    const io = std.testing.io;
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", alloc);
+    defer alloc.free(root);
+    for ([_][]const u8{ "a", "b", "c" }) |x| {
+        try tmp.dir.createDirPath(io, x);
+        const file = try std.fs.path.join(alloc, &.{ x, "zzkick.wav" });
+        defer alloc.free(file);
+        try tmp.dir.writeFile(io, .{ .sub_path = file, .data = "" });
+    }
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const b = &ui.browser;
+    ui.io = io;
+    ui.side = true;
+    try b.samples.add(t.s.engine.alloc, root);
+    const was = patience;
+    defer patience = was;
+    patience = 0;
+    @memcpy(b.search[0..6], "zzkick");
+    b.search_len = 6;
+    try look(ui, t.s);
+    try std.testing.expect(b.looking());
+    var found: usize = 0;
+    var last: usize = 0;
+    var steps: usize = 0;
+    while (tick(ui, t.s)) : (steps += 1) {
+        ui.draw(t.s);
+        found = 0;
+        for (b.samples.places.items[0].folders) |f| found += f.files.len;
+        try std.testing.expect(found >= last and steps < 100);
+        last = found;
+    }
+    try std.testing.expectEqual(3, found);
+    // It rests while nobody searches.
+    b.search_len = 0;
+    try std.testing.expect(!tick(ui, t.s));
 }

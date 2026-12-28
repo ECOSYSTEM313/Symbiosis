@@ -29,8 +29,13 @@ const deepest = 12;
 arena: ?std.heap.ArenaAllocator = null,
 places: std.ArrayList(*Folder) = .empty,
 section: Section = .sounds,
-/// Everything was looked through.
+/// Everything was looked through, or will be as soon as nothing is left to do.
 whole: bool = false,
+/// Where the search still has to look, the next one last, and how much it may read.
+todo: std.ArrayList(Stop) = .empty,
+left: usize = 0,
+const Stop = struct { folder: *Folder, depth: usize };
+extern fn clock_gettime_nsec_np(clock: c_int) u64;
 
 pub fn deinit(f: *Files) void {
     if (f.arena) |*a| a.deinit();
@@ -146,16 +151,40 @@ fn open(_: *Files, alloc: std.mem.Allocator, a: std.mem.Allocator, io: std.Io, f
 /// Reads everything below the places, so that a search finds it. Songs only go by their
 /// own names, for all of them together can be large.
 pub fn index(f: *Files, alloc: std.mem.Allocator, io: std.Io) !void {
-    if (f.whole) return;
-    f.whole = true;
-    var left: usize = most;
-    for (f.places.items) |p| try f.descend(alloc, io, p, 0, &left);
+    try f.search(alloc);
+    try f.go(alloc, io, std.math.maxInt(u64));
 }
-fn descend(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder, depth: usize, left: *usize) !void {
-    if (depth > deepest or left.* == 0 or folder.song) return;
-    try f.read(alloc, io, folder);
-    left.* -|= folder.files.len + 1;
-    for (folder.folders) |x| try f.descend(alloc, io, x, depth + 1, left);
+/// The same, bit by bit: `go` does it, and is called until `todo` is empty.
+pub fn search(f: *Files, alloc: std.mem.Allocator) !void {
+    if (f.whole) return;
+    f.todo.clearRetainingCapacity();
+    f.left = most;
+    try f.push(f.memory(alloc), f.places.items, 0);
+    f.whole = true;
+}
+fn push(f: *Files, a: std.mem.Allocator, folders: []const *Folder, depth: usize) !void {
+    try f.todo.ensureUnusedCapacity(a, folders.len);
+    var i = folders.len;
+    while (i > 0) {
+        i -= 1;
+        f.todo.appendAssumeCapacity(.{ .folder = folders[i], .depth = depth });
+    }
+}
+/// For so many nanoseconds, but at least one folder. There can be thousands of them, and
+/// the interface waits meanwhile.
+pub fn go(f: *Files, alloc: std.mem.Allocator, io: std.Io, long: u64) !void {
+    errdefer {
+        f.todo.clearRetainingCapacity();
+        f.whole = false;
+    }
+    const until = clock_gettime_nsec_np(8) +| long;
+    while (f.todo.pop()) |x| {
+        if (x.depth > deepest or f.left == 0 or x.folder.song) continue;
+        try f.read(alloc, io, x.folder);
+        f.left -|= x.folder.files.len + 1;
+        try f.push(f.memory(alloc), x.folder.folders, x.depth + 1);
+        if (clock_gettime_nsec_np(8) >= until) return;
+    }
 }
 
 test "folders are read once, sorted, without what is no sound" {
@@ -234,4 +263,37 @@ test "drum samples include ordinary library folders and skip Finder packages" {
     try std.testing.expectEqual(1, samples.len);
     try std.testing.expectEqualStrings("kick.wav", samples[0].name);
     try std.testing.expect(samples[0].drum_sample);
+}
+
+test "a search that looks bit by bit finds the same as one that waits for everything" {
+    const io = std.testing.io;
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", alloc);
+    defer alloc.free(root);
+    for ([_][]const u8{ "a/b/c", "a/d", "e" }) |path| {
+        try tmp.dir.createDirPath(io, path);
+        const file = try std.fs.path.join(alloc, &.{ path, "kick.wav" });
+        defer alloc.free(file);
+        try tmp.dir.writeFile(io, .{ .sub_path = file, .data = "" });
+    }
+    var f = Files{ .section = .samples };
+    defer f.deinit();
+    try f.add(alloc, root);
+    try f.search(alloc);
+    // The root, a, b, c, d and e: one folder each time, whatever the clock says.
+    var n: usize = 0;
+    while (f.todo.items.len > 0) : (n += 1) try f.go(alloc, io, 0);
+    try std.testing.expectEqual(6, n);
+    const top = f.places.items[0];
+    try std.testing.expectEqualStrings("kick.wav", top.folders[0].folders[0].folders[0].files[0].name);
+    try std.testing.expectEqualStrings("kick.wav", top.folders[0].folders[1].files[0].name);
+    try std.testing.expectEqualStrings("kick.wav", top.folders[1].files[0].name);
+    // Nothing is read a second time, but one more place is looked through.
+    try f.search(alloc);
+    try std.testing.expectEqual(0, f.todo.items.len);
+    try f.add(alloc, "/not/there");
+    try f.search(alloc);
+    try std.testing.expectEqual(2, f.todo.items.len);
 }

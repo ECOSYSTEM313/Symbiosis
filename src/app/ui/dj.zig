@@ -95,13 +95,17 @@ pub fn init(ui: *Ui, s: *Session) bool {
     };
     j.initialized = true;
     scan(ui);
+    retry(ui);
     return true;
 }
 fn scan(ui: *Ui) void {
     if (ui.io == null) return;
     ui.say(ui.dj.library.sources(ui.preferences.paths(.dj)));
-    // Songs from elsewhere that could not be read get another try as well.
-    if (ui.dj.path.len > 0) ui.say(ui.dj.library.resumeAnalysis());
+}
+/// Songs that could not be read get another try, also those from other folders. Only
+/// when Symbiosis starts or somebody asks for it, for each failure says so.
+pub fn retry(ui: *Ui) void {
+    if (ui.dj.initialized and ui.io != null and ui.dj.path.len > 0) ui.say(ui.dj.library.resumeAnalysis());
 }
 /// Preferences can add music before the DJ view has ever been opened.
 /// The first init already schedules the saved roots after loading metadata.
@@ -153,6 +157,9 @@ pub fn save(ui: *Ui) void {
         return;
     };
 }
+fn later() u64 {
+    return Midi.now() + @as(u64, @intFromFloat(60 * Midi.second()));
+}
 pub fn tick(ui: *Ui, s: *Session) bool {
     const j = &ui.dj;
     if (!j.initialized) return false;
@@ -162,8 +169,8 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     const busy = l.busy();
     if (l.poll()) |r| {
         if (r.deck == Library.written and r.trouble != null) {
-            ui.status = "DJ library autosave failed. Check disk space, then press SAVE.";
-            j.due = std.math.maxInt(u64);
+            ui.status = "DJ library autosave failed. Check disk space. It tries again in a minute.";
+            j.due = later();
             return true;
         }
         changed = true;
@@ -185,8 +192,8 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         if (Midi.now() >= j.due.?) {
             j.due = null;
             l.autosave(ui.io.?, j.path) catch {
-                ui.status = "Could not start DJ library autosave. Press SAVE to retry.";
-                j.due = std.math.maxInt(u64);
+                ui.status = "Could not start DJ library autosave. It tries again in a minute.";
+                j.due = later();
             };
         }
     } else if (!l.dirty) j.due = null;
@@ -286,9 +293,10 @@ pub fn import(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) v
                 }
                 return;
             };
-            for (decks, 0..) |mine, n| if (mine) {
-                j.heard(n, Decks.get(s, @intCast(n)).?.deck.sound.?).kept = id;
-            };
+            for (decks, &j.known, 0..) |mine, *k, n| {
+                // A deck that had an earlier recording of it has another song by now.
+                if (mine) j.heard(n, Decks.get(s, @intCast(n)).?.deck.sound.?).kept = id else if (k.kept == id) k.kept = 0;
+            }
             j.cancel(id);
             l.start(id, Library.analyze) catch |e| return ui.say(e);
             ui.status = "Library path updated. LOAD refreshes a paused deck.";

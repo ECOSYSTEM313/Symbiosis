@@ -198,6 +198,10 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         g.center(.small, right - 22, y + 11, if (open) style.back else style.cv, "JACKS", 0);
         ui.hit(right - 42, y, 42, 20, .{ .bay = .{ .open = m.id } });
         right -= 44;
+    } else if (m.state.plugin.asleep) {
+        g.center(.small, right - 23, y + 11, style.cv, "WAKE", 0);
+        ui.hit(right - 46, y, 46, 20, .{ .wake = m.id });
+        right -= 50;
     } else {
         g.center(.small, right - 25, y + 11, style.red, if (m.state.plugin.rejected) "BAD STATE" else "MISSING", 0);
         right -= 50;

@@ -10,6 +10,7 @@ const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const Label = @import("../rack/label.zig");
+const Files = @import("sound.zig");
 const Tempo = @import("../rack/tempo.zig");
 const sig = @import("../rack/signal.zig");
 const Pair = sig.Pair;
@@ -49,6 +50,19 @@ pub const Reel = struct {
 };
 /// Shorter ones are nothing.
 const least = 64;
+/// All that is needed to make a clip of what is in a file, if the program stopped
+/// before it could do that itself.
+pub const Note = struct {
+    path: []const u8,
+    /// The number of the track, and where the clip is in it if that is in the grid.
+    track: u32,
+    scene: ?u8 = null,
+    /// The sixteenths of a clip that gets more takes.
+    steps: u16 = 0,
+    tempo: u32 = 12000,
+    /// The frame of each round, and on the timeline the ticks where it began and ended.
+    rounds: []const [3]f64 = &.{},
+};
 
 /// What an audio track records. An input is one of `Module.wayOf`.
 pub const Source = union(enum) { none, input: u8, master, track: usize, other: u32, several };
@@ -461,6 +475,83 @@ fn gather(s: *Session, k: *Reel, spot: Session.Spot, frames: usize) !void {
     }
     k.left = true;
     if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, slot);
+}
+/// A number that changes whenever there is something else to note.
+pub fn sum(r: *const Recorder) u64 {
+    var h = std.hash.Wyhash.init(1);
+    for (r.reels.items) |*k| if (!k.left and k.file != null and k.done >= least) {
+        h.update(std.mem.asBytes(&k.sound));
+        h.update(std.mem.asBytes(&k.sound.live.rounds.load(.acquire)));
+    };
+    return h.final();
+}
+/// What is recorded now, for the day after a sudden end. All of it belongs to the arena.
+pub fn notes(s: *const Session, a: std.mem.Allocator) ![]const Note {
+    var all: std.ArrayList(Note) = .empty;
+    for (s.recorder.reels.items) |*k| if (!k.left and k.file != null and k.done >= least) {
+        const live = &k.sound.live;
+        const rounds = try a.alloc([3]f64, @min(live.rounds.load(.acquire), live.marks.len));
+        for (rounds, 0..) |*to, i| to.* = .{
+            @floatFromInt(live.marks[i].load(.monotonic)),
+            @bitCast(live.places[i].load(.monotonic)),
+            @bitCast(live.ends[i].load(.monotonic)),
+        };
+        const spot = if (k.trails) null else s.spotOf(k.id) orelse continue;
+        try all.append(a, .{ .path = k.sound.path, .track = k.module.id, .scene = if (spot) |x| @intCast(x.scene) else null, .steps = k.rounds, .tempo = k.tempo, .rounds = rounds });
+    };
+    return all.items;
+}
+/// Puts a recording where it would have gone if it had come to its end. False if it is
+/// there already, or if there is nothing in its file.
+pub fn bring(s: *Session, n: *const Note) !bool {
+    const i = for (s.strips.items, 0..) |*x, i| {
+        if (x.module.id == n.track and x.sort() == .audio) break i;
+    } else return error.Gone;
+    var all = Session.Walk{ .s = s };
+    while (all.next()) |c| if (c.body == .sound and !c.recording()) {
+        const comp = &c.body.sound.comp;
+        for (comp.takes[0..comp.count]) |*t| if (t.sound) |x| if (std.mem.eql(u8, x.path, n.path)) return false;
+    };
+    const alloc = s.engine.alloc;
+    const got = try Files.open(alloc, n.path);
+    defer got.release();
+    const frames = got.frames.len;
+    if (frames < least) return false;
+    const live = &got.live;
+    live.rounds.store(@intCast(@min(n.rounds.len, live.marks.len)), .monotonic);
+    for (n.rounds[0..@min(n.rounds.len, live.marks.len)], 0..) |*x, j| {
+        // Whatever the note says, nothing may lie behind the end.
+        live.marks[j].store(@intFromFloat(std.math.clamp(x[0], 0, @as(f64, @floatFromInt(frames)))), .monotonic);
+        live.places[j].store(@bitCast(std.math.clamp(x[1], 0, @as(f64, @floatFromInt(Session.Timeline.longest)))), .monotonic);
+        live.ends[j].store(@bitCast(std.math.clamp(x[2], 0, @as(f64, @floatFromInt(Session.Timeline.longest)))), .monotonic);
+    }
+    const strip = &s.strips.items[i];
+    var k = Reel{ .module = strip.module, .id = 0, .sound = got, .file = null, .tempo = std.math.clamp(n.tempo, 2000, 40000), .trails = n.scene == null };
+    const scene = n.scene orelse {
+        try Trail.lay(s, &k, frames);
+        return true;
+    };
+    if (scene >= Session.scenes) return error.Gone;
+    if (n.steps > 0) if (strip.clips[scene]) |c| if (c.body == .sound and !c.recording() and c.body.sound.steps == n.steps and c.body.sound.comp.count < Comp.most) {
+        k.rounds = n.steps;
+        try gather(s, &k, .{ .strip = i, .scene = scene }, frames);
+        return true;
+    };
+    // Something else may be in its place by now.
+    const to = if (strip.clips[scene] == null) scene else for (strip.clips, 0..) |c, free| {
+        if (c == null) break free;
+    } else return error.NoRoom;
+    const c = try alloc.create(Session.Slot);
+    s.last_clip += 1;
+    c.* = .{ .body = .{ .sound = .{ .id = s.last_clip, .comp = .one(.{ .sound = got, .tempo = k.tempo }), .record = true, .warp = .beats } } };
+    got.refs += 1;
+    strip.clips[to] = c;
+    const spot = Session.Spot{ .strip = i, .scene = to };
+    finish(s, &k, spot, frames, 0) catch |e| {
+        s.remove(spot);
+        return e;
+    };
+    return true;
 }
 /// Makes clips of what is there by now, because the project is left.
 pub fn settle(s: *Session) void {

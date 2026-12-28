@@ -237,6 +237,8 @@ pub var preset_folder: ?clap.String = null;
 pub var reject_preset = false;
 /// The CLAP plug-ins do not give their state.
 pub var reject_save = false;
+/// How often a CLAP plug-in was asked for its state.
+pub var asked: usize = 0;
 pub var lateness: u32 = 0;
 /// Every test begins with this, for it may be the first one of its process.
 pub fn reset() !void {
@@ -246,6 +248,7 @@ pub fn reset() !void {
     preset_folder = null;
     reject_preset = false;
     reject_save = false;
+    asked = 0;
     Clap.made = 0;
     Vst.made = 0;
     Unit.made = 0;
@@ -722,6 +725,7 @@ const Clap = struct {
         return true;
     }
     fn save(p: *const clap.Plugin, to: *const clap.OutStream) callconv(.c) bool {
+        asked += 1;
         const c = of(p);
         c.onAudio(false);
         if (reject_save) return false;

@@ -178,6 +178,24 @@ test "stage transport forgets queued launches after a stop from another clock" {
     try near(481, e.place().?, 1e-6);
 }
 
+test "stage transport plays nothing else if it stops halfway through a launch" {
+    var e = Engine{ .alloc = std.testing.allocator, .rate = 48000 };
+    defer e.deinit();
+    e.tempo.store(120, .release);
+    e.launchSection(.{ .id = 4, .from = 0, .to = 960, .stop = true });
+    render(&e, 960 * per);
+    // The main thread has said which section, but has not handed it over.
+    e.queued_section.store(8, .release);
+    render(&e, 4 * per);
+    try expect(!e.playing.load(.acquire));
+    try equal(null, e.place());
+    e.sections.publish(&.{ .id = 8, .from = 3840 });
+    e.perform(true);
+    render(&e, per);
+    try equal(8, e.on_stage.load(.acquire));
+    try near(3841, e.place().?, 1e-6);
+}
+
 test "stage transport keeps a launch that arrives while the callback reaches the stop" {
     var e = Engine{ .alloc = std.testing.allocator, .rate = 48000 };
     defer e.deinit();
@@ -196,4 +214,42 @@ test "stage transport keeps a launch that arrives while the callback reaches the
     try equal(8, e.on_stage.load(.acquire));
     try equal(0, e.queued_section.load(.acquire));
     try near(3841, e.place().?, 1e-6);
+}
+
+/// Stands for the audio thread, as fast as it can.
+const Callback = struct {
+    e: *Engine,
+    over: std.atomic.Value(bool) = .init(false),
+    fn run(c: *Callback) void {
+        while (!c.over.load(.acquire)) render(c.e, 64);
+    }
+};
+// Two real threads. Without care about one launch in thirty is lost here.
+test "stage transport loses no launch that meets the end of a section" {
+    var e = Engine{ .alloc = std.testing.allocator, .rate = 48000 };
+    defer e.deinit();
+    e.tempo.store(120, .release);
+    var c = Callback{ .e = &e };
+    const thread = try std.Thread.spawn(.{}, Callback.run, .{&c});
+    defer thread.join();
+    defer c.over.store(true, .release);
+    var prng = std.Random.DefaultPrng.init(1);
+    const io = std.testing.io;
+    for (0..2000) |i| {
+        const id: u32 = @intCast(2 * i + 1);
+        e.launchSection(.{ .id = id, .from = 0, .to = 960, .stop = true });
+        while (e.on_stage.load(.acquire) != id) std.atomic.spinLoopHint();
+        // Right around the moment at which it stops.
+        const late = 954 + @as(f64, @floatFromInt(i % 6));
+        while (e.playing.load(.acquire) and (e.place() orelse 960) < late) std.atomic.spinLoopHint();
+        for (0..prng.random().uintLessThan(usize, 60)) |_| std.atomic.spinLoopHint();
+        e.launchSection(.{ .id = id + 1, .from = 3840 });
+        var waits: usize = 0;
+        while (e.on_stage.load(.acquire) != id + 1) : (waits += 1) {
+            if (waits > 5_000) return error.LaunchLost;
+            if (waits > 1000) try io.sleep(.fromMilliseconds(1), .awake) else std.atomic.spinLoopHint();
+        }
+        e.perform(false);
+        while (e.where() != null) std.atomic.spinLoopHint();
+    }
 }

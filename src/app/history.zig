@@ -11,13 +11,14 @@ const Timeline = Session.Timeline;
 const Protein = Module.Protein;
 const Label = @import("../rack/label.zig");
 const Tempo = @import("../rack/tempo.zig");
+const Steps = @import("steps.zig");
 const History = @This();
 /// Gestures.
-const most = 200;
+pub const most = 200;
 
 /// A clip, shared by all the states in which it is the same.
-const Kept = struct { refs: usize, slot: Session.Slot };
-const Entry = struct {
+pub const Kept = struct { refs: usize, slot: Session.Slot };
+pub const Entry = struct {
     module: *Module,
     parent: u32,
     pad: u8,
@@ -28,11 +29,14 @@ const Entry = struct {
     courier: ?*const Module.Courier.Config = null,
 };
 /// What somebody has built, if that is what a module is.
-fn textOf(m: *const Module) ?*Protein.Text {
+pub fn textOf(m: *const Module) ?*Protein.Text {
     return if (m.state == .protein) m.state.protein.text else null;
 }
-const State = struct {
+pub const State = struct {
     arena: std.heap.ArenaAllocator,
+    /// What somebody did to get here, in a few words, and when that was.
+    word: []const u8 = "",
+    at: i64 = 0,
     modules: []Entry,
     /// Of all modules, one after the other.
     settings: []i32,
@@ -103,6 +107,7 @@ pub fn mark(h: *History, s: *Session) !void {
     const alloc = s.engine.alloc;
     try h.states.ensureUnusedCapacity(alloc, 1);
     const x = try h.keep(s);
+    if (h.states.items.len > 0) x.word = Steps.word(x.arena.allocator(), h.states.items[h.now], x, s) catch "";
     // What was taken back is lost now.
     while (h.states.items.len > h.now + 1) forget(alloc, h.states.pop().?);
     if (h.states.items.len == most) forget(alloc, h.states.orderedRemove(0));
@@ -120,6 +125,7 @@ pub fn amend(h: *History, s: *Session) !void {
 fn replace(h: *History, s: *Session) !void {
     const alloc = s.engine.alloc;
     const x = try h.keep(s);
+    if (h.now > 0) x.word = Steps.word(x.arena.allocator(), h.states.items[h.now - 1], x, s) catch "";
     while (h.states.items.len > h.now) forget(alloc, h.states.pop().?);
     h.states.appendAssumeCapacity(x);
     h.count += 1;
@@ -128,6 +134,9 @@ fn keep(h: *const History, s: *const Session) !*State {
     const alloc = s.engine.alloc;
     const x = try alloc.create(State);
     errdefer alloc.destroy(x);
+    x.* = undefined;
+    x.word = "";
+    x.at = time(null);
     x.arena = .init(alloc);
     errdefer x.arena.deinit();
     const a = x.arena.allocator();
@@ -299,6 +308,16 @@ pub fn redo(h: *History, s: *Session) !bool {
     try h.restore(s, h.now + 1);
     return true;
 }
+/// To any of the states at once, counted from the oldest one. False if it is there no
+/// more, because something has changed in the meantime.
+pub fn leap(h: *History, s: *Session, to: usize) !bool {
+    Session.Hands.end(s);
+    try h.mark(s);
+    if (to >= h.states.items.len or to == h.now) return false;
+    try h.restore(s, to);
+    return true;
+}
+extern "c" fn time(to: ?*i64) i64;
 fn restore(h: *History, s: *Session, to: usize) !void {
     const x = h.states.items[to];
     const Decks = @import("decks.zig");
