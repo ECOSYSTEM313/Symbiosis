@@ -44,7 +44,7 @@ last: [5]?*const Menus.Item = @splat(null),
 pub fn open(ui: *Ui, s: *Session) void {
     const f = &ui.finder;
     if (f.on) return close(ui);
-    if (ui.preferences.current != null or ui.stage.on or ui.set_list.on or ui.timeline.pending != null or ui.warp_edit != null or ui.recall != null) {
+    if (ui.preferences.current != null or ui.stage.on or ui.set_list.on or ui.timeline.pending != null or ui.warp_edit != null or Ui.Recall.on(ui)) {
         ui.status = "Close what is open in front first.";
         return;
     }

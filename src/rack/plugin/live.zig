@@ -4,6 +4,7 @@
 //! for the other. A late block cannot shift the rest of the track in time.
 const std = @import("std");
 const c = std.c;
+const os = @import("builtin").os.tag;
 const Atomic = std.atomic.Value;
 const Alloc = std.mem.Allocator;
 const Plugin = @import("../plugin.zig");
@@ -186,6 +187,7 @@ extern "c" fn mach_timebase_info(*[2]u32) c_int;
 /// Asks macOS to wake this thread in time, as it does for the thread of the audio
 /// device. Without that a busy computer lets it wait behind everything else.
 fn hurry() void {
+    if (os != .macos) return;
     var base: [2]u32 = undefined;
     if (mach_timebase_info(&base) != 0 or base[0] == 0) return;
     const ms: u32 = @intCast(@as(u64, 1_000_000) * base[1] / base[0]);
@@ -193,6 +195,7 @@ fn hurry() void {
     _ = thread_policy_set(pthread_mach_thread_np(c.pthread_self()), 2, &.{ 5 * ms, 2 * ms, 5 * ms, 1 }, 4);
 }
 fn map(name_: [*:0]const u8, create: bool) !*Shared {
+    if (!Worker.possible) return error.PluginWorker;
     const flags = c.O{ .ACCMODE = .RDWR, .CREAT = create, .EXCL = create };
     const fd = shm_open(name_, @bitCast(flags), @as(c_int, 0o600));
     if (fd < 0) return error.PluginWorker;
@@ -207,9 +210,11 @@ fn map(name_: [*:0]const u8, create: bool) !*Shared {
     return @ptrCast(@alignCast(ptr));
 }
 fn unmap(s: *Shared) void {
+    if (!Worker.possible) return;
     _ = c.munmap(@ptrCast(@alignCast(s)), @sizeOf(Shared));
 }
 fn readable(link: Link, millis: i32) bool {
+    if (!Worker.possible) return false;
     var fds = [_]c.pollfd{.{ .fd = link.fd, .events = c.POLL.IN, .revents = 0 }};
     return c.poll(&fds, 1, millis) > 0;
 }
@@ -833,7 +838,7 @@ const Server = struct {
 pub fn serve(alloc: Alloc, io: std.Io, args: []const [:0]const u8, comptime Editor: type) !void {
     if (args.len != 4) return error.PluginWorker;
     const link = Link{ .fd = 0 };
-    try link.option(c.SO.NOSIGPIPE, &@as(c_int, 1));
+    try link.calm();
     var hello: Hello = undefined;
     try link.get(&hello);
     const s = try map(args[3], false);

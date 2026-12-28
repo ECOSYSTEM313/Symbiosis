@@ -79,6 +79,7 @@ pub const Presets = @import("ui/presets.zig");
 pub const WarpEdit = @import("ui/warp.zig");
 pub const Finder = @import("ui/finder.zig");
 pub const Recall = @import("ui/recall.zig");
+pub const Retrace = @import("ui/retrace.zig");
 pub const Zones = @import("ui/zones.zig");
 const CourierPanel = @import("ui/courier.zig");
 const PigeonPanel = @import("ui/pigeon.zig");
@@ -103,6 +104,7 @@ pub const Action = union(enum) {
     warp_edit: WarpEdit.Press,
     finder: Finder.Press,
     recall: Recall.Press,
+    retrace: Retrace.Press,
     tempo,
     tap,
     /// The clock of another device leads.
@@ -339,6 +341,8 @@ pub const Carried = union(enum) { pick: Browser.Pick, module: u32, cell: Session
 pub const Drag = union(enum) {
     canyon: Canyon.Grip,
     none,
+    /// The frame where the mouse went down in what was just played.
+    retrace: usize,
     /// The setting as a share of the way, before it snaps to a value.
     knob: struct { what: union(enum) { mix: Mix.Slide, tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click, inside: struct { id: u32, index: u32 }, rein: struct { of: Setting, part: Reins.Part } }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false },
     stick: stick.Grip,
@@ -528,6 +532,7 @@ groove: ?@import("recall.zig").Groove = null,
 warp_edit: ?*@import("warp.zig") = null,
 finder: Finder = .{},
 recall: ?*@import("recall.zig") = null,
+retrace: ?*@import("retrace.zig") = null,
 status: []const u8 = "",
 /// Room for what is said.
 words: [160]u8 = undefined,
@@ -757,6 +762,9 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.LibraryBusy => "The DJ library is still scanning the previous folder.",
             error.TooManyMeters => "The timeline can hold up to 128 meter changes.",
             error.InvalidMeter => "Place the meter change on a sixteenth-note boundary within the song.",
+            error.JustSilence => "There was only silence. Play something, then open RECALL again.",
+            error.NothingKept => "Nothing of this is kept.",
+            error.NoBars => "For that it takes at least one whole bar while the song plays. FREE takes any part into a clip.",
             error.NoPlayedNotes => "Choose a lane with piano-roll notes first.",
             error.NoPerformance => "Play a few notes or move a controller on this track first.",
             error.PassageFull => "This take exceeds clip capacity. Choose fewer bars or use a new clip.",
@@ -1060,6 +1068,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .warp_edit => |action| WarpEdit.press(ui, s, action, x),
         .finder => |action| Finder.press(ui, s, action),
         .recall => |action| Recall.press(ui, s, action),
+        .retrace => |action| Retrace.press(ui, s, action, x),
         .tempo => if (s.engine.follow.load(.monotonic)) {
             ui.status = "The clock from outside decides about the tempo. EXT ends that.";
         } else {
@@ -1551,6 +1560,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     switch (ui.drag) {
         .none => {},
         .canyon => |*grip| Canyon.move(ui, s, grip, x, y),
+        .retrace => |from| Retrace.move(ui, from, x),
         .knob => |*k| {
             const way = k.way * @as(f32, if (ui.fine) 10 else 1);
             const dx = if (k.what == .fader) 0 else x - k.x;
@@ -2323,6 +2333,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     }
     if (Mix.tick(ui, s)) changed = true;
     if (Reins.tick(ui, s)) changed = true;
+    if (Retrace.tick(ui, s)) changed = true;
     if (Wires.tick(ui, s)) changed = true;
     if (ui.input) |x| {
         const old = x.text();
@@ -2682,7 +2693,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         WarpEdit.key(ui, s, ch);
         return true;
     }
-    if (ui.recall != null) {
+    if (Recall.on(ui)) {
         Recall.key(ui, s, ch);
         return true;
     }
@@ -2715,7 +2726,8 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         Recall.press(ui, s, .timing);
         return true;
     }
-    if (mods.shift and (ch == 'r' or ch == 'R') and s.strip().sort() == .midi) {
+    // An open sound gets more takes with that.
+    if (mods.shift and (ch == 'r' or ch == 'R') and (ui.master or s.strip().sort() != .audio or s.sound() == null)) {
         Recall.press(ui, s, .open);
         return true;
     }
@@ -3301,7 +3313,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         Map.list(ui, s);
     }
     ui.drawCarried(s);
-    Recall.draw(ui);
+    Recall.draw(ui, s);
     WarpEdit.draw(ui);
     Finder.draw(ui, s);
 }
@@ -3481,7 +3493,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
     const song_x = f.x + @as(i32, if (timing) 236 else 182);
     ui.toggle(song_x, f.y + 3, if (s.time.write_song) "SONG ON" else "SONG AUTO", s.time.write_song, .song_lanes);
     const message_x = song_x + 78;
-    ui.toggle(f.x + 124, f.y + 3, "RECALL", s.strip().sort() == .midi and !ui.master, .{ .recall = .open });
+    ui.toggle(f.x + 124, f.y + 3, "RECALL", ui.master or s.strip().sort().plays(), .{ .recall = .open });
     const load = style.print(&buf, "audio {d:.1} %", .{ui.load * 100});
     var right = f.x + f.w - 8 - Screen.measure(.small, load, 0);
     g.text(.small, right, f.y + 3, style.dim, load);

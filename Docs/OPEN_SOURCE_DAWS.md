@@ -8,7 +8,7 @@ This review reads other open-source music programs for features worth having. Ev
 
 | | Feature | Seen in | What Symbiosis has today | Size |
 | --- | --- | --- | --- | --- |
-| 1 | [Keep audio that was just played](#1-keep-audio-that-was-just-played) | Bespoke | RECALL does this for MIDI. PRINT 8 keeps eight beats of the master | Medium |
+| 1 | [Keep audio that was just played](#1-keep-audio-that-was-just-played) | Bespoke | **Built** on 28 December 2026 | Medium |
 | 2 | [Clips that decide what comes next](#2-clips-that-decide-what-comes-next) | Ardour, Tracktion | A clip repeats until somebody launches another one, always at a bar | Medium |
 | 3 | [Linked clips](#3-linked-clips) | Ardour, Qtractor, openDAW | Every copy is independent | Large |
 | 4 | [Note tools and notes of other tracks](#4-note-tools-and-notes-of-other-tracks) | Helio, Ardour, LMMS, openDAW | Move, copy, duplicate and timing | Small to medium |
@@ -28,7 +28,7 @@ Items 1 to 3 change how a song is made in a clip grid. Item 6 is small and makes
 
 Bespoke's [looper recorder](https://www.bespokesynth.com/docs/) always listens, and a click keeps the last 1, 2, 4 or 8 measures. Its buffer holds 60 seconds.
 
-- **For Symbiosis:** RECALL opens on audio tracks too, with the same choice of bars and the same keys. It also offers the master and any track as a source.
+- **Built:** [RECALL](../README.md#recall-sound) opens on audio tracks and on the master, with the same choice of bars and the same keys. An audio track can listen to any other track, so any of them can be a source.
 - **Cost:** 60 seconds of stereo at 48 kHz take 23 MB for each source, so it keeps armed tracks and the master, not everything.
 - **Rule:** it only keeps inputs that a track is already listening to. It never opens a microphone by itself, and nothing reaches the disk before somebody keeps it.
 
@@ -71,7 +71,7 @@ The measurement uses a cable or a microphone, so it runs only after a click on *
 
 ### 7. One spectrum for several tracks
 
-[Ardour 9.0](https://ardour.org/news/9.0.html) draws the live spectra of several tracks over each other, which shows where two of them fight for the same range. A window with the chosen tracks in their own colors would also close the open point *a spectrum analyzer while mixing*.
+[Ardour 9.0](https://ardour.org/news/9.0.html) draws the live spectra of several tracks over each other, which shows where two of them fight for the same range. A window with the chosen tracks in their own colors would also close the open point *a spectrum analyzer while mixing*. Since the windows are [painted by the graphics processor](GPU.md), a large moving picture costs little.
 
 ### 8. Effects on a single clip
 

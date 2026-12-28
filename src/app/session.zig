@@ -328,6 +328,7 @@ pub fn wire(s: *Session, voices: *Module, osc: *Module, adsr: *Module, filter: *
 /// Playback must have stopped calling the engine.
 pub fn destroy(s: *Session) void {
     const alloc = s.engine.alloc;
+    @import("retrace.zig").end(s);
     s.engine.deinit();
     s.recorder.deinit(alloc);
     s.scribe.deinit(alloc);

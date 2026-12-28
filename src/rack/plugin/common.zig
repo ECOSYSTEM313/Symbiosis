@@ -259,17 +259,35 @@ pub fn place(buf: []u8, own: bool, clap: bool) ![]u8 {
     const home = if (own) std.mem.span(getenv("HOME") orelse return error.NoHome) else "";
     return std.fmt.bufPrint(buf, "{s}/Library/Audio/Plug-Ins/{s}", .{ home, if (clap) "CLAP" else "VST3" });
 }
+/// Held for as long as it takes to copy a path, and never by the audio thread.
+const Lock = if (@import("builtin").os.tag == .windows) struct {
+    inner: std.atomic.Mutex = .unlocked,
+    fn take(l: *Lock) void {
+        while (!l.inner.tryLock()) std.Thread.yield() catch {};
+    }
+    fn give(l: *Lock) void {
+        l.inner.unlock();
+    }
+} else struct {
+    inner: std.c.pthread_mutex_t = .{},
+    fn take(l: *Lock) void {
+        _ = std.c.pthread_mutex_lock(&l.inner);
+    }
+    fn give(l: *Lock) void {
+        _ = std.c.pthread_mutex_unlock(&l.inner);
+    }
+};
 /// These come only from this Mac's preferences. A song, preset or scanner
 /// cache cannot add a location. Each isolated worker loads its own copy.
 const Folders = struct {
-    var lock: std.c.pthread_mutex_t = .{};
+    var lock: Lock = .{};
     var paths: [64][1024]u8 = undefined;
     var count: usize = 0;
 
     /// Copy under the lock. Resolving paths on an external drive can wait.
     fn match(path: []const u8, buf: *[1024]u8) ?[:0]const u8 {
-        _ = std.c.pthread_mutex_lock(&lock);
-        defer _ = std.c.pthread_mutex_unlock(&lock);
+        lock.take();
+        defer lock.give();
         for (paths[0..count]) |*p| {
             const folder = std.mem.sliceTo(p, 0);
             if (!inside(path, folder)) continue;
@@ -295,8 +313,8 @@ pub fn approveFolders(places: []const []const u8) !void {
         if (!std.fs.path.isAbsolute(name) or name.len >= Folders.paths[0].len or !clean(name))
             return error.InvalidPluginFolder;
     }
-    _ = std.c.pthread_mutex_lock(&Folders.lock);
-    defer _ = std.c.pthread_mutex_unlock(&Folders.lock);
+    Folders.lock.take();
+    defer Folders.lock.give();
     for (places, 0..) |p, i| {
         const name = std.mem.trimEnd(u8, p, "/");
         @memcpy(Folders.paths[i][0..name.len], name);

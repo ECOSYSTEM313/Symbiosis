@@ -13,6 +13,7 @@ const Transport = @import("transport.zig");
 const Follower = @import("sync.zig");
 const Outlet = @import("outlet.zig");
 const Tempo = @import("tempo.zig");
+const Retro = @import("retro.zig");
 const Relay = @import("score.zig").Relay;
 const Harmony = @import("theory").Harmony;
 const Calm = @import("calm.zig");
@@ -153,6 +154,9 @@ lost: Atomic(bool) = .init(false),
 /// How many frames before it is heard a buffer is surely worked out, as long as nothing
 /// changes. So much earlier something can leave that takes a while outside.
 lead: Atomic(u32) = .init(0),
+/// The last minute of what the master plays, and whose that is. See `keepMix`.
+retro: Retro.Seat = .{},
+kept: ?*Retro = null,
 /// Another program that all of this plays inside of. It is set before playback begins,
 /// and only the audio thread looks into it.
 host: ?*Host = null,
@@ -192,6 +196,7 @@ pub fn deinit(e: *Engine) void {
     for (e.plans.items) |p| p.destroy();
     e.plans.deinit(e.alloc);
     if (e.dj.load(.monotonic)) |p| p.deinit();
+    if (e.kept) |r| r.deinit();
     e.preview.deinit();
     e.steps.deinit();
 }
@@ -221,6 +226,7 @@ pub fn publish(e: *Engine, patch: *const Patch) !void {
 /// still sounded is over.
 pub fn pace(e: *Engine, rate: f64) void {
     if (e.dj.swap(null, .monotonic)) |p| p.deinit();
+    e.dropMix();
     e.rate = rate;
     e.quiet = 2 * patience;
 }
@@ -328,6 +334,20 @@ pub fn perform(e: *Engine, play_now: bool) void {
 pub fn rememberMix(e: *Engine) !void {
     if (e.dj.load(.monotonic) == null) e.dj.store(try Print.init(e.alloc, e.rate), .release);
 }
+/// Main thread: from now on so many seconds of the master stay in memory.
+pub fn keepMix(e: *Engine, seconds: f64) !void {
+    if (e.kept) |r| if (r.rate == e.rate) return;
+    e.dropMix();
+    const r = try Retro.init(e.alloc, e.rate, seconds);
+    e.kept = r;
+    e.retro.lend(r);
+}
+pub fn dropMix(e: *Engine) void {
+    const r = e.kept orelse return;
+    e.retro.withdraw(r);
+    r.deinit();
+    e.kept = null;
+}
 pub fn render(e: *Engine, out: []sig.Pair) void {
     const calm = Calm.hold();
     defer calm.drop();
@@ -372,6 +392,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
         if (counted != null or ctx.playing and e.click.on.load(.monotonic)) e.click.lookAt(&ctx, counted orelse ctx.place(), done, e.behind());
         if (rests) {
             if (history) |p| p.push(&ctx, out[done..][0..ctx.frames]);
+            e.retro.push(&ctx, out[done..][0..ctx.frames], 0);
             continue;
         }
         if (leaves and e.shade == 0) {
@@ -403,6 +424,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
             p.run(&ctx, out[done..]);
             e.dim(out[done..][0..ctx.frames], done, leaves);
             if (history) |bus| bus.push(&ctx, out[done..][0..ctx.frames]);
+            e.retro.push(&ctx, out[done..][0..ctx.frames], p.late);
             e.share(p, done);
             for (p.pigeons) |m| e.fly(m, done);
             if (p.couriers.len > 0) e.sendControls(p.couriers, done, ctx.frames);
@@ -445,6 +467,7 @@ fn change(e: *Engine, done: usize) void {
         if (plan.strange(old)) {
             e.shade = 0;
             if (e.dj.load(.acquire)) |p| p.reset();
+            e.retro.forget();
         }
     }
     plan.enter(e.plan);

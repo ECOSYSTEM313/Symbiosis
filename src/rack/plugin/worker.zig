@@ -3,6 +3,7 @@
 //! the private socket. Live audio must never call the blocking transport.
 const std = @import("std");
 const c = std.c;
+const os = @import("builtin").os.tag;
 const Plugin = @import("../plugin.zig");
 const Module = @import("../module.zig");
 const sig = @import("../signal.zig");
@@ -13,8 +14,15 @@ const Atomic = std.atomic.Value;
 
 pub const Setup = struct { io: std.Io, exe: []const u8 };
 pub var setup: ?Setup = null;
+/// Windows has no such sockets. There, every plug-in still runs inside of the program.
+pub const possible = os != .windows;
 pub const Link = struct {
     fd: c.fd_t,
+
+    /// Whoever writes to somebody who is gone gets an error, and not the end.
+    pub fn calm(l: Link) !void {
+        if (os == .macos) try l.option(c.SO.NOSIGPIPE, &@as(c_int, 1));
+    }
 
     pub fn option(l: Link, key: u32, v: anytype) !void {
         if (c.setsockopt(l.fd, c.SOL.SOCKET, key, v, @sizeOf(@TypeOf(v.*))) != 0) return error.PluginWorker;
@@ -22,7 +30,8 @@ pub const Link = struct {
     pub fn send(l: Link, data: []const u8) !void {
         var remaining = data;
         while (remaining.len > 0) {
-            const n = c.write(l.fd, remaining.ptr, remaining.len);
+            // Linux wants to be asked every time not to end us when nobody listens any more.
+            const n = if (os == .linux) c.send(l.fd, remaining.ptr, remaining.len, c.MSG.NOSIGNAL) else c.write(l.fd, remaining.ptr, remaining.len);
             if (n < 0 and c.errno(n) == .INTR) continue;
             if (n <= 0) return error.PluginWorker;
             remaining = remaining[@intCast(n)..];
@@ -104,6 +113,7 @@ pub fn open(alloc: Alloc, config: Setup, e: *const Plugin.Entry, rate: f32, face
 }
 pub const Connection = struct { link: Link, child: std.process.Child };
 pub fn spawn(config: Setup, argv: []const []const u8) !Connection {
+    if (!possible) return error.PluginWorker;
     var pair: [2]c.fd_t = undefined;
     if (c.socketpair(c.AF.UNIX, c.SOCK.STREAM, 0, &pair) != 0) return error.PluginWorker;
     errdefer _ = c.close(pair[0]);
@@ -111,7 +121,7 @@ pub fn spawn(config: Setup, argv: []const []const u8) !Connection {
         _ = c.close(pair[1]);
     };
     const link = Link{ .fd = pair[0] };
-    try link.option(c.SO.NOSIGPIPE, &@as(c_int, 1));
+    try link.calm();
     const timeout = c.timeval{ .sec = 10, .usec = 0 };
     try link.option(c.SO.RCVTIMEO, &timeout);
     try link.option(c.SO.SNDTIMEO, &timeout);
@@ -127,6 +137,7 @@ pub fn spawn(config: Setup, argv: []const []const u8) !Connection {
 /// A hung plug-in may ignore TERM. Only signal a still-owned, unreaped child.
 pub fn terminate(child: *std.process.Child, io: std.Io) void {
     if (child.id) |pid| {
+        if (!possible) return child.kill(io);
         _ = c.kill(pid, .KILL);
         _ = child.wait(io) catch child.kill(io);
     }
@@ -207,7 +218,7 @@ fn exchange(w: *Worker, m: *Module, in: *const Module.Inputs, ctx: *const sig.Co
 pub fn serve(alloc: Alloc, args: []const [:0]const u8) !void {
     if (args.len != 3) return error.PluginWorker;
     const link = Link{ .fd = 0 };
-    try link.option(c.SO.NOSIGPIPE, &@as(c_int, 1));
+    try link.calm();
     const fmt = std.meta.stringToEnum(Plugin.Format, args[0]) orelse return error.PluginWorker;
     var path: [1024]u8 = undefined;
     var e = Plugin.Entry{

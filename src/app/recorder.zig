@@ -6,6 +6,7 @@
 const std = @import("std");
 const Session = @import("session.zig");
 const Trail = @import("trail.zig");
+const Retrace = @import("retrace.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
@@ -28,6 +29,11 @@ reels: std.ArrayList(Reel) = .empty,
 trouble: ?anyerror = null,
 /// The rack and the delay of the audio input that the tracks know of.
 known: struct { u64, u32 } = .{ 0, 0 },
+/// So many seconds of what the tracks hear and the master plays stay in memory, for
+/// whoever finds afterwards that it was good. None, unless there is somebody to ask.
+keeps: f64 = 0,
+kept: std.ArrayList(Retrace.Kept) = .empty,
+round: u64 = 0,
 
 pub const Reel = struct {
     /// The track, and the number of the clip. What goes along the timeline has none.
@@ -362,6 +368,7 @@ pub fn follow(s: *Session) bool {
     const r = &s.recorder;
     var changed = false;
     adjust(s);
+    Retrace.tend(s);
     var i = r.reels.items.len;
     while (i > 0) {
         i -= 1;

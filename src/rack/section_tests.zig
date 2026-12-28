@@ -238,7 +238,12 @@ test "stage transport loses no launch that meets the end of a section" {
     for (0..2000) |i| {
         const id: u32 = @intCast(2 * i + 1);
         e.launchSection(.{ .id = id, .from = 0, .to = 960, .stop = true });
-        while (e.on_stage.load(.acquire) != id) std.atomic.spinLoopHint();
+        // It may be over before this thread gets to look, and then the song stands still.
+        const since = std.Io.Clock.awake.now(io).nanoseconds;
+        while (e.on_stage.load(.acquire) != id and e.playing.load(.acquire)) {
+            if (std.Io.Clock.awake.now(io).nanoseconds - since > 5 * std.time.ns_per_s) return error.LaunchLost;
+            std.atomic.spinLoopHint();
+        }
         // Right around the moment at which it stops.
         const late = 954 + @as(f64, @floatFromInt(i % 6));
         while (e.playing.load(.acquire) and (e.place() orelse 960) < late) std.atomic.spinLoopHint();
@@ -252,4 +257,39 @@ test "stage transport loses no launch that meets the end of a section" {
         e.perform(false);
         while (e.where() != null) std.atomic.spinLoopHint();
     }
+}
+test "a section launched in the moment in which the song stops is not thrown away with the old ones" {
+    var e = Engine{ .alloc = std.testing.allocator, .rate = 48000 };
+    defer e.deinit();
+    e.tempo.store(120, .release);
+    e.launchSection(.{ .id = 1, .from = 0, .to = 3840 });
+    render(&e, 64);
+    try std.testing.expectEqual(1, e.on_stage.load(.acquire));
+    // Stop, and at once the next launch. The audio thread has only seen the first.
+    e.perform(false);
+    const next = Engine.Section{ .id = 2, .from = 960, .count = 0, .restart = true };
+    e.queued_section.store(2, .release);
+    e.sections.publish(&next);
+    render(&e, 64);
+    try std.testing.expectEqual(2, e.queued_section.load(.acquire));
+    e.perform(true);
+    render(&e, 64);
+    try std.testing.expectEqual(2, e.on_stage.load(.acquire));
+    try std.testing.expect(e.place().? >= 960 and e.place().? < 1000);
+    // What was only waiting for its bar as somebody else stopped the song is over.
+    e.launchSection(.{ .id = 3, .from = 0 });
+    e.playing.store(false, .release);
+    render(&e, 64);
+    try std.testing.expectEqual(0, e.queued_section.load(.acquire));
+    e.perform(true);
+    render(&e, 64);
+    try std.testing.expectEqual(0, e.on_stage.load(.acquire));
+    // And whoever stops it after such a launch has the last word.
+    e.perform(false);
+    e.sections.publish(&next);
+    render(&e, 64);
+    e.perform(false);
+    e.playing.store(true, .release);
+    render(&e, 64);
+    try std.testing.expectEqual(0, e.on_stage.load(.acquire));
 }

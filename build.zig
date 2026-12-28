@@ -48,7 +48,12 @@ pub fn build(b: *std.Build) !void {
     // The same devices for other programs.
     const plug = module(b, "src/plug.zig", target, optimize);
     const plist = module(b, "src/plist.zig", target, .Debug);
-    for ([_]*std.Build.Module{ app, plug, plist }) |m| {
+    // Windows and Linux: the same songs, without a window so far.
+    const drivers = module(b, "src/drivers/root.zig", target, optimize);
+    drivers.link_libc = true;
+    const player = module(b, "src/player.zig", target, optimize);
+    player.addImport("drivers", drivers);
+    for ([_]*std.Build.Module{ app, plug, plist, player }) |m| {
         // Plug-ins always take their clock from the host.
         const options = b.addOptions();
         options.addOption(bool, "link", m == app and link);
@@ -69,7 +74,7 @@ pub fn build(b: *std.Build) !void {
             m.link_libc = true;
             continue;
         }
-        for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface" }) |name| m.linkFramework(name, .{});
+        for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOSurface", "Metal" }) |name| m.linkFramework(name, .{});
         m.linkSystemLibrary("objc", .{});
     }
     if (mac) {
@@ -99,6 +104,13 @@ pub fn build(b: *std.Build) !void {
     b.getInstallStep().dependOn(&sign.step);
 
     guest(b, plug, plist);
+    const without = b.addExecutable(.{
+        .name = "symbiosis-player",
+        .root_module = player,
+        // Linked into itself it could not open the sound library of the system.
+        .linkage = if (target.result.os.tag == .linux) .dynamic else null,
+    });
+    b.step("player", "Build the player without a window. Add -Dtarget=x86_64-windows or x86_64-linux-gnu").dependOn(&b.addInstallArtifact(without, .{}).step);
 
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();
@@ -139,6 +151,8 @@ pub fn build(b: *std.Build) !void {
     share(b, scores, theory, 4);
     const lyrics = b.step("test-words", "Test how words sound, rhyme and lie on notes");
     share(b, lyrics, words, 4);
+    const outside = b.step("test-drivers", "Test the sound of Windows and Linux on systems that are made up");
+    share(b, outside, drivers, 1);
     const proteins = b.step("test-protein", "Test what runs the devices that people build");
     share(b, proteins, protein, 4);
     const guests = b.step("test-plug", "Test the devices as plug-ins of other programs");
@@ -153,6 +167,7 @@ pub fn build(b: *std.Build) !void {
     }
     all.dependOn(guests);
     all.dependOn(proteins);
+    all.dependOn(outside);
     all.dependOn(devices);
     all.dependOn(streams);
     all.dependOn(birds);

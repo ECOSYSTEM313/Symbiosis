@@ -67,6 +67,14 @@ var marker: Marker = .{};
 /// Frames still to draw after the last thing that happened.
 var awake: u32 = 1;
 var layers: Layers = .{};
+/// Calls `glide` with every picture of the display, as long as something moves. Without
+/// the graphics processor there is none, and `refresh` draws alone.
+var link: ?Obj = null;
+/// When it has drawn last.
+var glided: u64 = 0;
+/// If somebody has set this, the graphics processor does not draw the windows.
+const plain_key = "PlainDrawing";
+const Rates = extern struct { least: f32, most: f32, best: f32 };
 /// The first of the files that are dragged in from the Finder.
 var guest: @import("ui/files.zig").File = .{ .path = "", .name = "" };
 var guest_path: [1024]u8 = undefined;
@@ -115,7 +123,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = call(bool, app, "setActivationPolicy:", .{@as(isize, 0)});
 
     const class = objc_allocateClassPair(objc_getClass("NSView"), "SymbiosisView", 0) orelse return error.Window;
-    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "command:", &command }, .{ "windowAction:", &windowAction }, .{ "applicationDidChangeScreenParameters:", &displaysChanged }, .{ "windowDidChangeBackingProperties:", &resized }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "openAsleep:", &openAsleep }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds }, .{ "importDAWproject:", &importDAWproject }, .{ "exportDAWproject:", &exportDAWproject } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
+    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "glide:", &glide }, .{ "command:", &command }, .{ "windowAction:", &windowAction }, .{ "applicationDidChangeScreenParameters:", &displaysChanged }, .{ "windowDidChangeBackingProperties:", &resized }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "openAsleep:", &openAsleep }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds }, .{ "importDAWproject:", &importDAWproject }, .{ "exportDAWproject:", &exportDAWproject } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
     inline for (.{ "acceptsFirstResponder", "isFlipped", "isOpaque", "wantsUpdateLayer" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&yes), "B@:");
     _ = class_addMethod(class, sel_registerName("acceptsFirstMouse:"), @ptrCast(&yesTo), "B@:@");
     _ = class_addMethod(class, sel_registerName("windowShouldClose:"), @ptrCast(&shouldClose), "B@:@");
@@ -149,6 +157,8 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = call(bool, window, "setFrameUsingName:", .{string("Symbiosis")});
     _ = call(bool, window, "setFrameAutosaveName:", .{string("Symbiosis")});
     Displays.recoverPane(window, false);
+    if (!call(bool, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "boolForKey:", .{string(plain_key)})) Layers.glass = Layers.Glass.init() catch null;
+    ui.screen.write(Layers.glass != null);
     defer layers.deinit();
     try Windows.start(window, ui, s, alloc, &awake);
     defer Windows.stop();
@@ -161,6 +171,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     s.recorder.io = system;
     s.recorder.folder = try beside(arena.allocator(), "Music/Symbiosis/Recordings");
     defer s.recorder.folder = "";
+    s.recorder.keeps = 60;
     const chosen = call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(exports_key)});
     exportTo(chosen orelse stringOf(try beside(arena.allocator(), "Music/Symbiosis/Exports")) orelse return error.OutOfMemory);
     defer alloc.free(exports);
@@ -209,6 +220,8 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     const timer = call(Obj, objc_getClass("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", .{ @as(f64, 1.0 / 30.0), view, sel_registerName("refresh:"), @as(?Obj, null), true });
     // Keep drawing while the window is resized or a menu is open.
     call(void, call(Obj, objc_getClass("NSRunLoop"), "currentRunLoop", .{}), "addTimer:forMode:", .{ timer, string("NSEventTrackingRunLoopMode") });
+    keepTime();
+    defer if (link) |l| call(void, l, "invalidate", .{});
     defer Editor.closeAll();
     ui.draw(session);
     call(void, window, "makeKeyAndOrderFront:", .{@as(?Obj, null)});
@@ -1141,10 +1154,30 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     }
     if (session.busy()) awake = 3;
     Windows.refresh(awake != 0);
+    if (link) |l| call(void, l, "setPaused:", .{awake == 0 or Layers.glass == null});
     if (awake == 0) return;
     awake -= 1;
+    // The display asks for pictures by itself, unless it does not show this window.
+    if (link != null and Midi.now() -| glided < @as(u64, @intFromFloat(0.05 * Midi.second()))) return;
+    show();
+}
+fn show() void {
     ui.draw(session);
     call(void, view, "setNeedsDisplay:", .{true});
+}
+/// Between two rounds of `refresh`, only what moves by itself is drawn anew.
+fn glide(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    if (Layers.glass == null) return;
+    glided = Midi.now();
+    show();
+}
+/// Sixty pictures in a second are smooth, and more would only take power.
+fn keepTime() void {
+    if (Layers.glass == null or class_getInstanceMethod(call(Obj, view, "class", .{}), sel_registerName("displayLinkWithTarget:selector:")) == null) return;
+    const l = call(?Obj, view, "displayLinkWithTarget:selector:", .{ view, sel_registerName("glide:") }) orelse return;
+    call(void, l, "setPreferredFrameRateRange:", .{Rates{ .least = 30, .most = 60, .best = 60 }});
+    for ([_]Text{ "kCFRunLoopDefaultMode", "NSEventTrackingRunLoopMode" }) |mode| call(void, l, "addToRunLoop:forMode:", .{ call(Obj, objc_getClass("NSRunLoop"), "currentRunLoop", .{}), string(mode) });
+    link = l;
 }
 /// The song is built anew at the rate of the audio interface.
 fn pace() void {
@@ -1271,6 +1304,7 @@ fn updateLayer(obj: Obj, _: Obj) callconv(.c) void {
 test {
     _ = Editor;
     _ = Windows;
+    _ = Layers;
     _ = Displays;
     _ = cocoa;
 }

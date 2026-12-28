@@ -3,6 +3,7 @@
 const std = @import("std");
 const font = @import("font.zig");
 const signs = @import("signs.zig");
+const Shapes = @import("shapes.zig");
 const alloc = std.heap.page_allocator;
 pub const Face = font.Face;
 const Screen = @This();
@@ -17,6 +18,9 @@ pixels: []u32 = &.{},
 columns: usize = 0,
 rows: usize = 0,
 dials: [2]Dial = undefined,
+dialed: bool = false,
+/// If there is one, everything is only written down there, and nobody paints here.
+list: ?*Shapes = null,
 /// Nothing is drawn outside this part, in device pixels.
 window: Clip = .{ .x0 = 0, .x1 = 0, .y0 = 0, .y1 = 0 },
 
@@ -51,7 +55,21 @@ pub fn resize(s: *Screen, w: i32, h: i32) void {
 pub fn ensure(s: *Screen) bool {
     const columns: usize = @intCast(s.w * scale);
     const rows: usize = @intCast(s.h * scale);
-    if (s.columns != columns or s.rows != rows) {
+    if (!s.dialed) {
+        s.dials[0].init(88);
+        s.dials[1].init(60);
+        s.dialed = true;
+    }
+    if (s.list) |l| {
+        l.begin();
+        alloc.free(s.pixels);
+        s.pixels = &.{};
+        s.columns = columns;
+        s.rows = rows;
+        s.whole();
+        return true;
+    }
+    if (s.pixels.len == 0 or s.columns != columns or s.rows != rows) {
         const pixels = alloc.alloc(u32, columns * rows) catch {
             // Continue drawing at the previous resolution during memory pressure.
             if (s.pixels.len == 0) return false;
@@ -60,10 +78,6 @@ pub fn ensure(s: *Screen) bool {
             s.whole();
             return true;
         };
-        if (s.pixels.len == 0) {
-            s.dials[0].init(88);
-            s.dials[1].init(60);
-        }
         alloc.free(s.pixels);
         s.pixels = pixels;
         s.columns = columns;
@@ -72,7 +86,25 @@ pub fn ensure(s: *Screen) bool {
     s.whole();
     return true;
 }
+/// From now on it only writes down what there is to paint, or paints again by itself.
+pub fn write(s: *Screen, on: bool) void {
+    if (on == (s.list != null)) return;
+    if (s.list) |l| {
+        l.deinit();
+        alloc.destroy(l);
+        s.list = null;
+        return;
+    }
+    const l = alloc.create(Shapes) catch return;
+    l.* = .{ .alloc = alloc };
+    s.list = l;
+}
 pub fn deinit(s: *Screen) void {
+    if (s.list) |l| {
+        l.deinit();
+        alloc.destroy(l);
+        s.list = null;
+    }
     alloc.free(s.pixels);
     s.pixels = &.{};
     s.columns = 0;
@@ -87,7 +119,15 @@ fn over(under: u32, color: u32, a: u32) u32 {
 pub fn mix(a: u32, b: u32, v: u32, max: u32) u32 {
     return over(a, b, v * 256 / max);
 }
-const Clip = struct { x0: usize, x1: usize, y0: usize, y1: usize };
+const Clip = struct {
+    x0: usize,
+    x1: usize,
+    y0: usize,
+    y1: usize,
+    fn area(c: Clip) [4]u16 {
+        return .{ @intCast(c.x0), @intCast(c.y0), @intCast(c.x1), @intCast(c.y1) };
+    }
+};
 fn clip(s: *const Screen, x: i32, y: i32, w: i32, h: i32) ?Clip {
     const x0 = @max(x, @as(i32, @intCast(s.window.x0)));
     const y0 = @max(y, @as(i32, @intCast(s.window.y0)));
@@ -107,6 +147,7 @@ pub fn whole(s: *Screen) void {
 /// Device pixels, for thin marks and waveform columns.
 pub fn fine(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
     const c = s.clip(x, y, w, h) orelse return;
+    if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .fill, .color = color });
     for (c.y0..c.y1) |row| @memset(s.pixels[row * s.columns + c.x0 .. row * s.columns + c.x1], color);
 }
 pub fn rect(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
@@ -115,6 +156,7 @@ pub fn rect(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
 /// Alpha runs from 0 to 256.
 pub fn tint(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32, alpha: u32) void {
     const c = s.clip(x * scale, y * scale, w * scale, h * scale) orelse return;
+    if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .tint, .color = color, .other = alpha });
     for (c.y0..c.y1) |row| for (s.pixels[row * s.columns + c.x0 .. row * s.columns + c.x1]) |*px| {
         px.* = over(px.*, color, alpha);
     };
@@ -125,8 +167,10 @@ pub fn frame(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
     s.rect(x, y + 1, 1, h - 2, color);
     s.rect(x + w - 1, y + 1, 1, h - 2, color);
 }
-fn stamp(s: *Screen, x: i32, y: i32, size: font.Cell, mask: []const u8, color: u32) void {
+/// Masks with the same key are the same.
+fn stamp(s: *Screen, x: i32, y: i32, size: font.Cell, mask: []const u8, color: u32, key: u64) void {
     const c = s.clip(x, y, @intCast(size.w), @intCast(size.h)) orelse return;
+    if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .mask, .color = color, .mask = l.maskOf(key, mask), .from = .{ x, y }, .wide = @intCast(size.w) });
     for (c.y0..c.y1) |row| for (c.x0..c.x1) |col| {
         const my: usize = @intCast(@as(i32, @intCast(row)) - y);
         const mx: usize = @intCast(@as(i32, @intCast(col)) - x);
@@ -140,7 +184,7 @@ fn stamp(s: *Screen, x: i32, y: i32, size: font.Cell, mask: []const u8, color: u
 /// three sizes.
 pub fn sign(s: *Screen, x: i32, y: i32, size: usize, what: signs.Sign, color: u32) void {
     const m = signs.mask(size, what);
-    s.stamp(x + m.left, y + m.top, .{ .w = @intCast(m.w), .h = @intCast(m.h) }, m.bits, color);
+    s.stamp(x + m.left, y + m.top, .{ .w = @intCast(m.w), .h = @intCast(m.h) }, m.bits, color, 2 << 32 | size << 16 | @backingInt(what));
 }
 /// Width in points. Spacing is extra device pixels after each letter.
 pub fn measure(face: Face, str: []const u8, spacing: i32) i32 {
@@ -153,7 +197,7 @@ pub fn spaced(s: *Screen, face: Face, x: i32, y: i32, color: u32, str: []const u
     var left = x * scale;
     var t = font.Text{ .str = str };
     while (t.next()) |ch| {
-        s.stamp(left, y * scale, size, font.glyph(face, ch), color);
+        s.stamp(left, y * scale, size, font.glyph(face, ch), color, @as(u64, @backingInt(face)) << 24 | ch);
         left += @as(i32, @intCast(size.w)) + spacing;
     }
 }
@@ -166,12 +210,13 @@ pub fn center(s: *Screen, face: Face, x: i32, y: i32, color: u32, str: []const u
 }
 pub fn logo(s: *Screen, x: i32, y: i32) void {
     for ([_]i32{ 3, -3, 0 }, [_]u32{ 0x7d1f3a, 0x2c5c55, 0xffffff }) |shift, color| for (0..5) |i| {
-        s.stamp(x * scale + shift + @as(i32, @intCast(i * font.logo.w)), y * scale, font.logo, font.letter(i), color);
+        s.stamp(x * scale + shift + @as(i32, @intCast(i * font.logo.w)), y * scale, font.logo, font.letter(i), color, 3 << 32 | i);
     };
 }
 /// Round shapes take device coordinates so they can move by less than a point.
 pub fn disc(s: *Screen, x: f32, y: f32, r: f32, color: u32, alpha: f32) void {
     const c = s.around(x, y, r + 1) orelse return;
+    if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .disc, .color = color, .alpha = alpha, .v = .{ x, y, r, 0, 0 } });
     for (c.y0..c.y1) |row| for (c.x0..c.x1) |col| {
         const a = std.math.clamp(r + 0.5 - distance(col, row, x, y), 0, 1) * alpha;
         const px = &s.pixels[row * s.columns + col];
@@ -181,6 +226,7 @@ pub fn disc(s: *Screen, x: f32, y: f32, r: f32, color: u32, alpha: f32) void {
 /// Adds light that fades out at the radius.
 pub fn glow(s: *Screen, x: f32, y: f32, r: f32, color: u32, alpha: f32) void {
     const c = s.around(x, y, r) orelse return;
+    if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .glow, .color = color, .alpha = alpha, .v = .{ x, y, r, 0, 0 } });
     for (c.y0..c.y1) |row| for (c.x0..c.x1) |col| {
         const dx = @as(f32, @floatFromInt(col)) + 0.5 - x;
         const dy = @as(f32, @floatFromInt(row)) + 0.5 - y;
@@ -214,6 +260,7 @@ pub fn stroke(s: *Screen, x0: f32, y0: f32, x1: f32, y1: f32, thick: f32, color:
     const w: i32 = @intFromFloat(@ceil(@abs(x1 - x0) + 2 * thick + 1));
     const h: i32 = @intFromFloat(@ceil(@abs(y1 - y0) + 2 * thick + 1));
     const c = s.clip(left, top, w, h) orelse return;
+    if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .stroke, .color = color, .other = @intFromBool(round), .alpha = alpha, .v = .{ x0, y0, x1, y1, thick } });
     const dx = x1 - x0;
     const dy = y1 - y0;
     const len = @max(0.001, dx * dx + dy * dy);
@@ -236,7 +283,13 @@ pub fn knob(s: *Screen, x: i32, y: i32, small: bool, from: f32, value: f32, trac
     const top = y * scale - @divTrunc(size, 2);
     const lo = (@min(from, value) * 2 - 1) * sweep * 10;
     const hi = (@max(from, value) * 2 - 1) * sweep * 10;
-    if (s.clip(left, top, size, size)) |c| for (c.y0..c.y1) |row| for (c.x0..c.x1) |col| {
+    if (s.clip(left, top, size, size)) |c| if (s.list) |l| {
+        // What it covers, and behind that the angle of every pixel in two bytes.
+        const n = d.size * d.size;
+        const cover = l.maskOf(4 << 32 | @as(u64, @intFromBool(small)) << 1, d.cover[0..n]);
+        const angle = l.maskOf(4 << 32 | @as(u64, @intFromBool(small)) << 1 | 1, std.mem.sliceAsBytes(d.angle[0..n]));
+        l.add(.{ .area = c.area(), .kind = .knob, .color = color, .other = track, .mask = cover, .angles = angle, .from = .{ left, top }, .wide = @intCast(d.size), .v = .{ lo, hi, 0, 0, 0 } });
+    } else for (c.y0..c.y1) |row| for (c.x0..c.x1) |col| {
         const i = @as(usize, @intCast(@as(i32, @intCast(row)) - top)) * d.size + @as(usize, @intCast(@as(i32, @intCast(col)) - left));
         const a: u32 = d.cover[i];
         if (a == 0) continue;

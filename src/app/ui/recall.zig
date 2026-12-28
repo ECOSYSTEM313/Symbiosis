@@ -5,11 +5,17 @@ const Session = @import("../session.zig");
 const Recall = @import("../recall.zig");
 const Track = @import("../../rack/track.zig");
 const style = @import("style.zig");
+const Sound = @import("retrace.zig");
 pub const Press = enum { open, hear, timing, copy, groove, idle, window, grid, less, more, straight, swing, new, merge, replace, duplicate, apply, cancel, forget };
 const names = [_][]const u8{ "NEW CLIP", "MERGE", "REPLACE", "DUPLICATE" };
 const modes = [_]Press{ .new, .merge, .replace, .duplicate };
 
+/// Whether one of the two is open, that for notes or that for sound.
+pub fn on(ui: *const Ui) bool {
+    return ui.recall != null or ui.retrace != null;
+}
 pub fn close(ui: *Ui, s: *Session) void {
+    Sound.close(ui, s);
     if (ui.recall) |r| {
         r.restore(s);
         s.engine.alloc.destroy(r);
@@ -18,6 +24,9 @@ pub fn close(ui: *Ui, s: *Session) void {
 }
 pub fn press(ui: *Ui, s: *Session, action: Press) void {
     if (ui.warp_edit != null) return;
+    // The second press keeps what the first one has shown.
+    if (ui.retrace != null) return if (action == .open) Sound.press(ui, s, .apply, 0);
+    if (action == .open and ui.recall == null and (ui.master or s.strip().sort() != .midi)) return Sound.open(ui, s);
     if ((action == .open or action == .timing) and ui.recall == null) {
         if (ui.master or s.strip().sort() != .midi) {
             ui.status = "Select the MIDI track you played.";
@@ -114,6 +123,7 @@ pub fn press(ui: *Ui, s: *Session, action: Press) void {
     };
 }
 pub fn key(ui: *Ui, s: *Session, ch: u16) void {
+    if (ui.retrace != null) return Sound.key(ui, s, ch);
     const action: Press = switch (ch) {
         0x1b => .cancel,
         '\r', 3 => .apply,
@@ -138,7 +148,8 @@ fn button(ui: *Ui, x: i32, y: i32, w: i32, text: []const u8, lit: bool, action: 
 fn pos(t: u32, span: u32) i32 {
     return @intCast(t * 612 / @max(1, span));
 }
-pub fn draw(ui: *Ui) void {
+pub fn draw(ui: *Ui, s: *const Session) void {
+    if (ui.retrace != null) return Sound.draw(ui, s);
     const r = ui.recall orelse return;
     const o = r.options;
     const g = &ui.screen;

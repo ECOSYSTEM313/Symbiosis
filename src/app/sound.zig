@@ -1,9 +1,11 @@
-//! Reads sound files for the sampler and the audio tracks, with the system's
-//! own decoders: WAV, AIFF, FLAC, MP3, AAC and the like. Main thread only.
+//! Reads sound files for the sampler and the audio tracks. On the Mac the system's own
+//! decoders do that: WAV, AIFF, FLAC, MP3, AAC and the like. Elsewhere it is WAV only so
+//! far. Main thread only.
 const std = @import("std");
 const Recording = @import("../rack/recording.zig");
 const Own = @import("drums").Wolf16.Own;
 const Squeezed = @import("drums").Wolf16.Squeezed;
+const Wave = @import("wave.zig");
 
 const Ref = *anyopaque;
 const Format = extern struct { rate: f64, id: u32, flags: u32, packet_bytes: u32, packet_frames: u32, frame_bytes: u32, channels: u32, bits: u32, reserved: u32 = 0 };
@@ -29,11 +31,35 @@ pub fn isSound(path: []const u8) bool {
     return std.ascii.eqlIgnoreCase(end, ".brr");
 }
 /// An open file, which gives floats, one frame after the other.
-const File = struct {
+const File = if (@import("builtin").os.tag == .macos) Apple else Plain;
+const Plain = struct {
+    bytes: []u8,
+    wave: *Wave,
+    rate: f64,
+    wide: u32,
+    const alloc = std.heap.smp_allocator;
+    fn open(path: []const u8) !Plain {
+        const io = std.Io.Threaded.global_single_threaded.io();
+        const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .unlimited) catch return error.NotASound;
+        errdefer alloc.free(bytes);
+        const wave = alloc.create(Wave) catch return error.NotASound;
+        errdefer alloc.destroy(wave);
+        wave.* = try .from(bytes);
+        return .{ .bytes = bytes, .wave = wave, .rate = wave.rate, .wide = wave.wide };
+    }
+    fn close(f: Plain) void {
+        alloc.destroy(f.wave);
+        alloc.free(f.bytes);
+    }
+    fn next(f: Plain, part: []f32) ![]const f32 {
+        return f.wave.next(part);
+    }
+};
+const Apple = struct {
     ref: Ref,
     rate: f64,
     wide: u32,
-    fn open(path: []const u8) !File {
+    fn open(path: []const u8) !Apple {
         const url = CFURLCreateFromFileSystemRepresentation(null, path.ptr, @intCast(path.len), 0) orelse return error.NotASound;
         defer CFRelease(url);
         var opened: ?Ref = null;
@@ -49,11 +75,11 @@ const File = struct {
         if (ExtAudioFileSetProperty(file, code("cfmt"), @sizeOf(Format), &f) != 0) return error.NotASound;
         return .{ .ref = file, .rate = f.rate, .wide = wide };
     }
-    fn close(f: File) void {
+    fn close(f: Apple) void {
         _ = ExtAudioFileDispose(f.ref);
     }
     /// The next few frames, or none at the end.
-    fn next(f: File, part: []f32) ![]const f32 {
+    fn next(f: Apple, part: []f32) ![]const f32 {
         var frames: u32 = @as(u32, @intCast(part.len)) / f.wide;
         var out = Buffers{ .one = .{ .channels = f.wide, .bytes = frames * 4 * f.wide, .data = part.ptr } };
         if (ExtAudioFileRead(f.ref, &frames, &out) != 0) return error.NotASound;
@@ -198,4 +224,56 @@ pub fn wav(out: []u8, rate: u32, frames: usize) void {
     @memcpy(out[36..40], "data");
     for ([_][2]u32{ .{ 4, @intCast(out.len - 8) }, .{ 16, 16 }, .{ 20, 2 << 16 | 1 }, .{ 24, rate }, .{ 28, rate * 4 }, .{ 32, 16 << 16 | 4 }, .{ 40, @intCast(frames * 4) } }) |w| std.mem.writeInt(u32, out[w[0]..][0..4], w[1], .little);
     for (0..frames) |i| std.mem.writeInt(i16, out[44 + 4 * i ..][0..2], @intFromFloat(16000 * @sin(@as(f32, @floatFromInt(i)) * 0.1)), .little);
+}
+test "a WAV file sounds the same through our own reader as through the one of the system" {
+    if (File != Apple) return error.SkipZigTest;
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrint(std.testing.allocator, ".zig-cache/tmp/{s}/x.wav", .{tmp.sub_path});
+    defer std.testing.allocator.free(path);
+    var prng = std.Random.DefaultPrng.init(5);
+    const Case = struct { u16, u16, bool };
+    for ([_]Case{ .{ 1, 8, false }, .{ 1, 16, false }, .{ 1, 24, true }, .{ 1, 32, false }, .{ 3, 32, false }, .{ 3, 32, true }, .{ 3, 64, false } }) |c| for ([_]u16{ 1, 2, 5 }) |wide| {
+        const tag, const bits, const long = c;
+        const frame = wide * bits / 8;
+        var bytes: [68 + 5 * 8 * 200]u8 = undefined;
+        const front: u32 = if (long) 68 else 44;
+        const n: u32 = 200 * @as(u32, frame);
+        @memcpy(bytes[0..4], "RIFF");
+        @memcpy(bytes[8..16], "WAVEfmt ");
+        const u32s = [_][2]u32{ .{ 4, front - 8 + n }, .{ 16, front - 28 }, .{ 24, 44100 }, .{ 28, 44100 * @as(u32, frame) }, .{ front - 4, n } };
+        for (u32s) |x| std.mem.writeInt(u32, bytes[x[0]..][0..4], x[1], .little);
+        for ([_][2]u16{ .{ 20, if (long) 0xfffe else tag }, .{ 22, wide }, .{ 32, frame }, .{ 34, bits } }) |x| std.mem.writeInt(u16, bytes[x[0]..][0..2], x[1], .little);
+        if (long) {
+            std.mem.writeInt(u16, bytes[36..38], 22, .little);
+            std.mem.writeInt(u16, bytes[38..40], bits, .little);
+            std.mem.writeInt(u32, bytes[40..44], 0, .little);
+            std.mem.writeInt(u16, bytes[44..46], tag, .little);
+            @memcpy(bytes[46..60], "\x00\x00\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71");
+        }
+        @memcpy(bytes[front - 8 ..][0..4], "data");
+        const data = bytes[front..][0..n];
+        prng.random().bytes(data);
+        if (tag == 3) for (0..200 * @as(usize, wide)) |i| {
+            const x = prng.random().float(f32) * 2 - 1;
+            if (bits == 32) std.mem.writeInt(u32, data[i * 4 ..][0..4], @bitCast(x), .little) else std.mem.writeInt(u64, data[i * 8 ..][0..8], @bitCast(@as(f64, x)), .little);
+        };
+        try tmp.dir.writeFile(io, .{ .sub_path = "x.wav", .data = bytes[0 .. front + n] });
+        const theirs = try Apple.open(path);
+        defer theirs.close();
+        const ours = try Plain.open(path);
+        defer ours.close();
+        try std.testing.expect(ours.rate == theirs.rate and ours.wide == wide and theirs.wide == wide);
+        var a: [2000]f32 = undefined;
+        var b: [2000]f32 = undefined;
+        const x = try theirs.next(&a);
+        const y = try ours.next(&b);
+        try std.testing.expectEqual(200 * @as(usize, wide), x.len);
+        try std.testing.expectEqual(x.len, y.len);
+        for (x, y) |p, q| try std.testing.expectApproxEqAbs(p, q, 1e-7);
+    };
+}
+test {
+    _ = Wave;
 }

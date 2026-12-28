@@ -17,6 +17,8 @@ const early = 0.001;
 follower: ?Follower = null,
 section: Engine.Section = .{},
 queued: Engine.Section = .{},
+/// Launched from a standstill, while the end of the last run was still being dealt with.
+fresh: ?Engine.Section = null,
 halted: bool = false,
 /// For those who follow us: where the song is. While it stands still, the beat
 /// goes on from there, for many devices want to know the tempo at all times.
@@ -72,9 +74,11 @@ pub fn begin(x: *Transport, e: *Engine) bool {
     x.halted = false;
     const playing = e.playing.load(.acquire);
     if (playing) {
-        if (e.sections.take()) |request| {
+        const waited = x.fresh;
+        x.fresh = null;
+        if (if (e.sections.take()) |r| r.* else waited) |request| {
             if (request.id == 0 or request.restart or !e.running) {
-                x.section = request.*;
+                x.section = request;
                 x.queued = .{};
                 if (request.id != 0) {
                     e.running = false;
@@ -83,15 +87,16 @@ pub fn begin(x: *Transport, e: *Engine) bool {
                     e.click.count.store(request.count, .release);
                 }
                 x.due = .{};
-            } else x.queued = request.*;
+            } else x.queued = request;
         }
     } else {
         // A peer can stop the transport without a local button press.
         // Discard launches left over from that run, but never take the first
         // launch while the main thread is still starting a stopped song.
         if (e.running or x.section.id != 0 or x.queued.id != 0) {
-            _ = e.sections.take();
-            e.queued_section.store(0, .release);
+            // It may be starting one this very moment. That launch is not left over.
+            if (e.sections.take()) |r| x.fresh = if (r.id != 0 and r.restart) r.* else null;
+            if (x.fresh == null) e.queued_section.store(0, .release);
             e.click.count.store(0, .release);
         }
         x.section = .{};

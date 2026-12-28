@@ -297,7 +297,7 @@ pub const Plan = struct {
             if (g.nodes[0].module.kind == .tape) if (g.nodes[0].module.state.tape.anew) p.ride(g.nodes[0].module, ctx, ctx.frames);
         }
         for (p.groups) |g| for (g.nodes) |n| if (n.module.parent == 0) n.module.finish(ctx.frames);
-        for (p.taps) |*x| p.tap(x, ctx.frames);
+        for (p.taps) |*x| p.tap(x, ctx);
         for (p.feeds) |*x| {
             const t = x.track.state.track;
             for (x.edges, x.late) |*e, late_by| t.feed(&e.from.out[e.output].notes, late_by + @as(u32, @intCast(ctx.frames)));
@@ -312,7 +312,8 @@ pub const Plan = struct {
         }
     }
     /// Gives an audio track what arrives at its jack, with all voices together.
-    fn tap(p: *Plan, x: *const Tap, frames: usize) void {
+    fn tap(p: *Plan, x: *const Tap, ctx: *const sig.Context) void {
+        const frames = ctx.frames;
         const t = x.tape.state.tape;
         const all = p.inputs.values[0][0][0..frames];
         @memset(all, sig.both(0));
@@ -327,6 +328,7 @@ pub const Plan = struct {
         for (all) |y| peak = @max(peak, @reduce(.Max, @abs(y)));
         t.level.store(@bitCast(peak), .monotonic);
         t.capture(all);
+        t.retro.push(ctx, all, t.behind.load(.monotonic));
     }
     /// The clips move their knobs, and those that none moves any more go back to
     /// where the hand has put them.

@@ -63,6 +63,7 @@ const Pane = struct {
         const u = try alloc.create(Ui);
         if (p.native == null) p.create();
         u.* = .{};
+        u.screen.write(Layers.glass != null);
         p.ui = u;
         p.reset();
         const w = p.native.?;

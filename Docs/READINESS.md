@@ -1,6 +1,6 @@
 # Feature readiness
 
-**28 December 2026 · Recovery, undo steps and the finder**
+**28 December 2026 · Recall for sound, windows drawn by the graphics processor, and sound on Windows and Linux**
 
 This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the [feature proposals](FEATURE_PROPOSALS.md) and the other documents in this folder ask for with what the code does. The proposals were written before the timeline, groups, warp pins, MPE and plug-in isolation existed, so their list of gaps is out of date.
 
@@ -21,6 +21,7 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 - Saved folder availability checks run in the background. Tests simulate blocked drives and tab changes. Adding a folder, opening Finder and indexing drum samples can still wait on the filesystem.
 - [DJ Music](../README.md#prepare-a-set) retries failed analysis and preserves the original preparation when relinking an unedited duplicate of the same recording. DRUM CANYON accepts ordinary folders whose names end in “library”.
 - [Recovery](../README.md#after-a-sudden-end) writes the last state between two versions, brings unfinished recordings back and opens a song without its plug-ins. Tests cut the program off in the middle of writing, of recovering and of opening. The questions at the start have not been tried by crashing the real app.
+- [Windows are painted by the graphics processor](GPU.md). Tests compare whole windows with the old way, pixel by pixel, and take the graphics processor away while a window is open. It ran in the real app on one Mac, an M3 Pro. Other chips and a second display have not been tried.
 - Isolated editor tests cover queued opens, device removal, undo, redo and project changes. The native worker test uses Apple's AULowpass. Commercial editors still need a rehearsal.
 
 ## Ready
@@ -35,7 +36,7 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 | Automation | Clip lanes and song lanes, with Read, Touch, Latch and Write |
 | Mixer | Groups, four sends, VCAs, mix scenes, cue mixes, control room, reference |
 | Expression | Bend, modulation, pedal, channel and polyphonic aftertouch: recorded, drawn, played, mapped and exchanged as MIDI files |
-| Recall | Keeps a part after it was played, with timing that can be adjusted |
+| Recall | Keeps notes after they were played, with timing that can be adjusted, and the last minute of sound of armed audio tracks and the master |
 | Rack | Instruments, effects, circuits, macros, zones, presets, chains, Motion, Proteins |
 | Plug-in hosting | AU, VST3 and CLAP with parameters, modulation, extra inputs and outputs, side chains, snapshots and presets |
 | Own devices as plug-ins | VST3, AU and CLAP on macOS |
@@ -63,6 +64,7 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 | Homing Pigeon | A real synth, played by a clip and by hand, with its sound coming back. So far only a simulated one |
 | [CV In and Out](CV.md) | Verify channel identity, voltages, gate thresholds, stopped behavior, disconnect and re-arming with a real DC-coupled interface and meter |
 | [Oscillator tuning](CV.md#tune-an-oscillator) | Verify the return level, latency, correction and pitch over several octaves with a real 1 V/octave oscillator |
+| [Windows and Linux](PLATFORMS.md) | The player on a real computer of each kind: **devices**, the song that greets you, the smallest steady **--frames**, **--alone** on Windows, and an interface that is unplugged |
 | Audio interfaces | More than two channels, unplugging while recording, the smallest stable buffer |
 | Xbox controller | Any |
 | Plug-ins | Large commercial instruments, inside and apart. Only Apple's units, test plug-ins and our own were run |
@@ -98,10 +100,10 @@ The first twelve items have working implementations. The status column distingui
 | 11 | [Set lists and stage view](STAGE.md) for a whole show on one timeline. [Practice set](Stage%20Practice.symbiosis) | Medium | Core done |
 | 12 | [CV input, output and oscillator tuning](CV.md) with [input](CV%20In%20Practice.symbiosis) and [output](CV%20Practice.symbiosis) practice racks. Hardware checks remain | Medium for modular systems | Core done |
 | 13 | **Accessibility**: spoken values, high contrast, larger text | High for those who need it | Large |
-| 14 | **Linux and Windows** | High | Very large |
+| 14 | [Linux and Windows](PLATFORMS.md). The rack plays songs there through WASAPI, ALSA and JACK, without a window. Input, MIDI, the window and plug-ins are open | High | Started. The rest is very large |
 | 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |
 
-Ideas from other DAWs that are still open stand in the [review of open-source DAWs](OPEN_SOURCE_DAWS.md), in the order to build them. The first three are audio that is kept before anybody pressed record, clips that decide what plays next, and clips that stay the same in several places when one is changed. The song has a key, but the piano roll and the scale effect do not follow it yet.
+Ideas from other DAWs that are still open stand in the [review of open-source DAWs](OPEN_SOURCE_DAWS.md), in the order to build them. Audio that is kept before anybody pressed record was the first and is built. The next are clips that decide what plays next, and clips that stay the same in several places when one is changed. The song has a key, but the piano roll and the scale effect do not follow it yet.
 
 Sound ideas from the other documents that are still open: a phase vocoder, a looper, a drawbar organ as an instrument, wavetables that you draw, a tape sampler, a spectrum analyzer while mixing, and slides and arpeggios as tracker commands.
 

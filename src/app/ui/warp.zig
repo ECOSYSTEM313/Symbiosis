@@ -16,7 +16,7 @@ pub fn close(ui: *Ui, s: *Session) void {
 pub fn press(ui: *Ui, s: *Session, action: Press, x: i32) void {
     ui.status = "";
     if (action == .open) {
-        if (ui.warp_edit == null and ui.recall == null) ui.warp_edit = Edit.create(s, clip.tempoOf(s)) catch |e| return ui.say(e);
+        if (ui.warp_edit == null and !Ui.Recall.on(ui)) ui.warp_edit = Edit.create(s, clip.tempoOf(s)) catch |e| return ui.say(e);
         return;
     }
     const w = ui.warp_edit orelse return;

@@ -528,7 +528,7 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .lane_reset => "Song automation reset",
         .dj => |k| style.print(buf, "Deck {c} {s}", .{ 'A' + @as(u8, k.number), @tagName(k.op) }),
         .warp_edit => "Edit warp timing",
-        .recall => "Recall recent MIDI",
+        .recall => "Recall what was just played",
         .tempo => "Tempo",
         .tap => "Tap",
         .follow => "External clock",

@@ -390,11 +390,25 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             // The words come with dashes between them.
             ui.command(s, .finder);
             for (x["find-".len..]) |c| _ = ui.key(s, if (c == '-') ' ' else c, .{ .text = if (c == '-') " " else &.{c} });
-        } else if (std.mem.eql(u8, x, "locked")) ui.view_locked = true else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.visit(s, v) else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
+        } else if (std.mem.eql(u8, x, "recall-audio")) {} else if (std.mem.eql(u8, x, "locked")) ui.view_locked = true else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.visit(s, v) else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
             ui.screen.resize(try std.fmt.parseInt(i32, x[0..k], 10), try std.fmt.parseInt(i32, x[k + 1 ..], 10));
         } else beat = try std.fmt.parseFloat(f64, x);
     };
     if (ui.view == .rack) Ui.rack.home(ui, s);
+    const recalls = for (how) |x| {
+        if (std.mem.eql(u8, x, "recall-audio")) break true;
+    } else false;
+    if (recalls) {
+        // A new track hears the drums, as if somebody had armed it.
+        const from = for (s.strips.items, 0..) |*x, i| {
+            if (std.mem.find(u8, x.name.text(), "Drum") != null) break i;
+        } else 0;
+        const i = try s.addTrack(.audio);
+        s.strips.items[i].armed = true;
+        try @import("app/recorder.zig").setSource(s, i, .{ .track = from });
+        s.recorder.keeps = 60;
+        @import("app/retrace.zig").tend(s);
+    }
     const lined = ui.view == .timeline;
     if (ui.tab == .mix) _ = Ui.Mix.tick(ui, s);
     if (beat > 0) {
@@ -406,6 +420,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         var buf: [256]Pair = undefined;
         while (s.engine.playing.load(.acquire) and (s.engine.where() orelse 0) < beat * 960) s.engine.render(&buf);
     }
+    if (recalls) Ui.Recall.press(ui, s, .open);
     // What plays there on the open track is open below.
     if (lined) if (Session.Timeline.under(s, s.open.strip, Session.Timeline.place(s))) |b| Session.Timeline.show(s, b.id) catch {};
     if (ui.tab == .versions) {
@@ -507,9 +522,11 @@ test {
     _ = @import("rack/plugin/tests.zig");
     _ = @import("rack/inlet.zig");
     _ = @import("rack/tape_tests.zig");
+    _ = @import("rack/retro.zig");
     _ = @import("rack/vintage_tests.zig");
     _ = @import("motion/tests.zig");
     _ = @import("app/recall_tests.zig");
+    _ = @import("app/retrace_tests.zig");
     _ = @import("rack/prophet_tests.zig");
     _ = @import("rack/moog_tests.zig");
     _ = @import("rack/late_tests.zig");

@@ -15,7 +15,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - [**MPE**](#mpe-and-per-note-expression) to record and edit pitch, pressure, timbre, slide and release separately for each note
 - **MIDI tracks** with a built-in sequencer, a piano roll, MIDI effects including [MIDI Control](#midi-control), eight [programmable sequencers](#motion) and instruments.
 - [**Aftertouch**](#aftertouch) of the whole keyboard and of each key, for instruments, plug-ins, clips and mapped knobs
-- [**Recall and timing**](#recall-and-timing) to keep a part after playing it, or copy the feel of one performance to another
+- [**Recall and timing**](#recall-and-timing) to keep notes or sound after playing them, without having pressed record, or copy the feel of one performance to another
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - [**Ableton Link**](#ableton-link) to keep the song and DJ decks in time with other players on the local network
 - [**Synths outside**](#instruments-outside-the-computer) as instruments of a track: notes to one device and channel, and the sound back in time with the song
@@ -48,6 +48,7 @@ zig build -Doptimize=ReleaseSafe   # zig-out/Symbiosis.app, needs Zig 0.17.1
 zig build run                      # open the window
 zig build test                     # every test
 zig build plugins -Doptimize=ReleaseFast   # the devices as plug-ins for other programs
+zig build player -Dtarget=x86_64-windows   # plays songs on Windows and Linux, without a window
 ```
 
 The macOS app uses Apple's Command Line Tools and fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) and Asio on the first build. Use `zig build -Dlink=false` to build without those dependencies.
@@ -170,7 +171,7 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **T** on an audio clip | Its takes. The arrows choose a take and a section, **U** puts the one into the other, **1** to **9** do that by number, and **0** makes the section silent. **S** splits, **J** joins, **L** listens, **X** mutes and **F** keeps. **Shift** and an arrow move the beginning of the section. **T** or **Esc** goes back to the grid |
 | **⌥⌘E** | One new sound of what is heard of the takes |
 | **⌥⌘A**, **⌃⌘A** | Takes the open audio clip [apart](#taking-a-sound-apart) into voice, drums, bass and rest, or only into voice and rest |
-| **⇧R** | Recall recent playing on the selected MIDI track |
+| **⇧R** | [Recall](#recall-and-timing) what was just played on the open track or the master. With an open audio clip, it records takes instead |
 | **⇧Q** | Preview timing edits on the open piano roll |
 | **⌘X**, **⌘C**, **⌘V** | Tracks, devices, clips, notes in the piano roll, and lanes in the automation. Tracks and devices also go into [another song](#taking-tracks-and-devices-into-another-song) |
 | **⌘D**, **⌘R**, **Delete** | Duplicate, rename or delete what you touched last: a clip, a track, a device or notes |
@@ -430,6 +431,25 @@ Map a pedal to **RECALL** to open the preview with one press and keep a new clip
 **TIMING** or **⇧Q** in the piano roll works on marked notes in the current lane, or the whole lane when none are marked. It changes attacks only. Lengths, dynamics, articulation and controller curves stay as played. Keep the edit in place or choose **Duplicate** to preserve both clips.
 
 To reuse your timing, press **C** in either preview, then **Esc**. Open **TIMING** on another part, press **G**, and blend with **[ ]**. The clipboard holds the average early or late offset around each sixteenth within a bar, measured from the original notes. Positions you left empty stay untouched. The clipboard lasts until you copy another feel or quit.
+
+### Recall sound
+
+**RECALL** also works on audio tracks and on the master. Symbiosis keeps the last 60 seconds of them in memory, so you can keep a good moment that nobody recorded.
+
+![The last minute of an audio track, with four bars of it chosen to become a clip](src/app/assets/recall-audio.png)
+
+An audio track keeps what it hears while it is armed or its **MONITOR** is on, and has something chosen in **FROM**. The master always keeps what it plays. Click **RECALL** at the foot of the window or press **⇧R**. If an audio clip is open, ⇧R records takes, so use the button there.
+
+- **The song was playing:** you see the last whole bars. **B** cycles through 1, 2, 4, 8 and 16 bars, and **← →** move by a bar. At the end, **→** looks again for what has come in since.
+- **The song stood still:** you see the last passage, from its first sound until it has faded. **← →** go to the passages before and after it. A pause of 1.5 seconds parts two of them.
+- **S** changes between whole bars and **FREE**, where you drag across the upper picture to choose any part.
+- **Space** plays your choice beside the song.
+- **1 New Clip** puts it into an empty slot of the track. Whole bars become a loop at the tempo you played. A free part plays once at its own speed. The master goes to a new audio track, which waits until you start it.
+- **2 Timeline** puts whole bars where the song was when you played them. Rounds of a loop become [takes](#takes).
+
+**Return** keeps it, **Esc** closes the panel, and one undo step takes the clip away. A pedal mapped to **RECALL** opens the panel with one press and keeps the choice with the next.
+
+Recall never opens an input by itself. It only remembers what a track is listening to anyway, and writes a file only when you keep something. **Clear Buffer** forgets the last minute of that track or of the master. Opening another song does the same.
 
 ## MIDI clips
 
@@ -1819,7 +1839,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
 | `Symbiosis device` | Lists the audio interfaces with their channels and rates, runs the output without sound and says how much time is left. It names the input but does not open it |
 
-`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-words`, `test-watershed`, `test-starling`, `test-protein` and `test-plug` test the other parts.
+`zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-words`, `test-watershed`, `test-starling`, `test-protein`, `test-plug` and `test-drivers` test the other parts.
 
 `zig build test-app -- Link` runs the transport, deck and panel checks with a simulated peer. The test runner never joins a live Link session. The [hardware checklist](Docs/READINESS.md#needs-hardware) covers a rehearsal across two machines.
 
@@ -1842,6 +1862,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | [src/watershed](src/watershed) | What takes a sound apart: the bands, the way to the network and the way back |
 | [src/starling](src/starling) | What hears notes: one voice, chords, beats, and the ear that listens while you play |
 | [src/plug](src/plug) | The devices as plug-ins: what each one is, its window, and the three formats |
+| [src/drivers](src/drivers) | The sound of Windows and Linux: WASAPI, ALSA and JACK. [src/player.zig](src/player.zig) plays songs through them |
 | [src/app](src/app) | The project and its files, versions, recording, automation, export, undo, audio and MIDI devices, the interface and the Mac window |
 
 - **A patch compiles to a plan.** Editing cables never touches what is playing. The main thread compiles a new plan and the audio thread changes over at its next block.
@@ -1853,6 +1874,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
 - **A version is a copy, too.** The main thread copies the song, which takes a millisecond even with some megabytes of samples, and a thread of its own writes it down. Every file is written beside the old one and only takes its place once it is complete. When you look at a version, the two songs change places between two blocks, and what played before fades out within some milliseconds.
 - **The last state costs no time.** The main thread only copies the song and gives that a thousandth of its time at most. While the song plays it does not ask the plug-ins. A note beside the settings says which song is open and since when, and it is only taken away when Symbiosis ends in order.
+- **The graphics processor paints.** The interface writes down a few thousand shapes for each picture, and a Metal shader paints them with the same arithmetic that the processor would use. If that fails, the processor paints as it did before. [What the graphics processor is for](Docs/GPU.md) has the measurements, and says why the sound stays where it is.
 - **A network hears, and Zig does the rest.** Watershed cuts a sound into pieces of two seconds, and each of them into 128 bands with short spectra. For every stream, the network answers with a mask that says how much of all this belongs to it. Core ML runs the network, mostly on the graphics chip. The pieces overlap and go over into each other. What belongs to nobody goes to the rest, so the streams add up to the sound again.
 - **Starling hears without a network.** For a melody it compares the sound with itself, shifted by the length of one wave, and picks the most likely way through all the pitches that come into question. For chords it lays out the spectrum by notes, takes the strongest tone with its overtones away, and looks at what is left. A beat is sorted by where its strikes have their energy.
 - **Words are looked up by their sound.** A dictionary of 2 MB says how English words are spoken, so *though* rhymes with *snow* and not with *cough*. It is made by [tools/words.py](tools/words.py). Nothing you write leaves the computer.
@@ -1874,6 +1896,9 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 
 ## Limits
 
+- The app runs on macOS. Windows and Linux only have a [player without a window](Docs/PLATFORMS.md) so far, which knows no input, no MIDI and no plug-ins and reads WAV files only. It was tried in a virtual machine and under Wine, not yet on a real computer of either kind.
+- Recall keeps 60 seconds of sound. A minute takes 23 MB for each track at 48 kHz and more at higher rates. All tracks share 256 MB, about ten of them at 48 kHz. Beyond that, the track that has not listened for longest gives its memory away, and a track for which there is no room keeps nothing.
+- The graphics processor paints the windows on Macs with Apple silicon. Windows of our own plug-ins in other programs are still painted by the main processor. If something ever looks wrong, `defaults write com.deastrobooking.symbiosis PlainDrawing -bool YES` turns it off from the next start on.
 - The control surfaces follow the papers of their makers and what others have measured. None of them was here, so what a real one does was not yet tried. Displays that are no MIDI devices, such as those of the Pushes, stay dark.
 - One controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
 - Recordings across tempo changes have no automatic warp pins. Add pins if you want to stretch a take after changing the tempo map.

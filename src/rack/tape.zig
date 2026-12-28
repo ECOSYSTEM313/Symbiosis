@@ -162,6 +162,8 @@ rides: Atomic(bool) = .init(true),
 /// it records is behind the song.
 armed: Atomic(bool) = .init(false),
 behind: Atomic(u32) = .init(0),
+/// The last minute of what comes in, if somebody keeps it. See `Retrace`.
+retro: @import("retro.zig").Seat = .{},
 /// Set by the main thread: a sound that the track records into while the song goes
 /// along the timeline. The audio thread takes it away once that is over.
 trail: Atomic(?*Sound) = .init(null),
