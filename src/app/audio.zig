@@ -9,6 +9,7 @@ const Hardware = @import("hardware.zig");
 const sig = @import("../rack/signal.zig");
 const Pair = @import("../rack/signal.zig").Pair;
 const Audio = @This();
+const CvOutput = @import("cv_output.zig");
 pub const Unit = *anyopaque;
 const Description = extern struct { type: u32, subtype: u32, maker: u32, flags: u32 = 0, mask: u32 = 0 };
 pub const Format = extern struct {
@@ -89,6 +90,9 @@ silent: bool = false,
 /// outside is late by as much as is asked for at once.
 scratch: [sig.Sides.room]Pair = undefined,
 sides: sig.Sides = .{},
+cv: CvOutput = .{},
+protection: CvOutput.Protection = .{},
+watch: Hardware.Watch = .{},
 /// Longest share of its deadline that a callback has used, in thousandths.
 load: std.atomic.Value(u32) = .init(0),
 peak: std.atomic.Value(u32) = .init(0),
@@ -156,6 +160,13 @@ pub fn start(self: *Audio, device: u32, outs: u32) !void {
     try set(unit, 2000, 0, 0, &device);
     const n: u32 = @min(outs, 2 * sig.pairs);
     try set(unit, 8, 1, 0, &Format{ .rate = self.rate, .packet_bytes = 4 * n, .frame_bytes = 4 * n, .channels = n });
+    // Keep numbered channels one-to-one. CV also requires readback of this
+    // exact map and matching client and device formats before it can start.
+    if (n == outs and n > 2) {
+        var mapping: [64]i32 = undefined;
+        for (mapping[0..n], 0..) |*source, i| source.* = @intCast(i);
+        _ = AudioUnitSetProperty(unit, 2002, 2, 0, &mapping, 4 * n);
+    }
     // Some devices ask for more at once than a unit expects.
     set(unit, 14, 0, 0, &@as(u32, sig.Sides.room)) catch {};
     try set(unit, 23, 1, 0, &Callback{ .run = &render, .context = self });
@@ -166,9 +177,43 @@ pub fn start(self: *Audio, device: u32, outs: u32) !void {
     self.unit = unit;
     Hardware.heed(device, &self.drops);
 }
+/// Main thread. AUHAL may accept an arbitrary client channel count even on
+/// a stereo device. Require the actual device, both sides and every route.
+pub fn verify(self: *Audio, d: *const Hardware.Device, confirm: bool) bool {
+    const unit = self.unit orelse return false;
+    if (self.silent or d.id != self.device or d.outs != self.channels or !d.cvCapable()) return false;
+    if (confirm) {
+        self.watch.unwatch(d.id, &self.cv.fault);
+        self.cv.fault.store(false, .release);
+        if (!self.watch.watch(d.id, &self.cv.fault)) return false;
+    }
+    const live = Hardware.look(d.id) orelse return false;
+    if (self.cv.fault.load(.acquire) or !live.uid.is(&d.uid) or d.transport != live.transport or
+        live.permitted != d.permitted or live.rate != self.rate or live.outs != d.outs or
+        get(u32, unit, 2000, 0, 0) != d.id or get(u32, unit, 2001, 0, 0) != 1) return false;
+    for ([_]u32{ 1, 2 }) |scope| {
+        const format = get(Format, unit, 8, scope, 0) orelse return false;
+        if (scope == 1 and (format.flags & 0x3f != 9 or format.bits != 32 or format.frame_bytes != 4 * d.outs)) return false;
+        if (format.channels != d.outs or format.rate != self.rate or format.id != code("lpcm")) return false;
+    }
+    var map: [64]i32 = undefined;
+    var size: u32 = 4 * d.outs;
+    if (AudioUnitGetProperty(unit, 2002, 2, 0, &map, &size) != 0 or size != 4 * d.outs) return false;
+    for (map[0..d.outs], 0..) |source, i| if (source != i) return false;
+    return !self.cv.fault.load(.acquire);
+}
+/// Only after the hardware callback has stopped.
+pub fn resetOutputs(self: *Audio) void {
+    self.sides.cv = null;
+    self.sides.calibration = null;
+    self.protection = .{};
+    self.cv = .{};
+}
 /// Returns once the last callback has finished.
 pub fn stop(self: *Audio) void {
     const unit = self.unit orelse return;
+    self.cv.fault.store(true, .release);
+    self.watch.unwatch(self.device, &self.cv.fault);
     Hardware.leave(self.device, &self.drops);
     dispose(unit);
     self.unit = null;
@@ -207,6 +252,13 @@ pub fn spread(sides: *const sig.Sides, master: []const Pair, main: usize, channe
     for (to[0 .. master.len * n]) |*y| y.* = std.math.clamp(y.*, -1, 1);
     return peak;
 }
+/// Nothing downstream can mix a control line into another physical output.
+pub fn deliver(self: *Audio, to: []f32) void {
+    self.guard(to);
+    self.protection.filter(self.rate, self.channels, to);
+    if (self.silent) return @memset(to, 0);
+    self.cv.insert(self.engine.?, &self.sides, self.channels, to);
+}
 fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32, list: ?*Buffers) callconv(.c) i32 {
     const self: *Audio = @ptrCast(@alignCast(context));
     const began = clock_gettime_nsec_np(8);
@@ -216,8 +268,18 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
         :
         : [v] "r" (@as(u64, 1 << 24)),
     );
-    const data = (list orelse return 0).data orelse return 0;
     const wide: usize = self.channels;
+    if (list == null or list.?.count != 1 or list.?.data == null) {
+        self.cv.fault.store(true, .release);
+        return -50;
+    }
+    const b = list.?;
+    const data = b.data.?;
+    if (wide == 0 or wide > 64 or b.channels != wide or b.bytes < frames * wide * 4) {
+        self.cv.fault.store(true, .release);
+        @memset(data[0 .. b.bytes / 4], 0);
+        return -50;
+    }
     var peak: f32 = 0;
     var done: usize = 0;
     while (done < frames) {
@@ -230,12 +292,12 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
         engine.time = .{ .now = now, .heard = heard + offset, .frame = self.frame };
         const main = self.main.load(.monotonic);
         self.sides.main = if (main < self.sides.count) main else 0;
+        self.cv.begin(&self.sides, self.rate);
         engine.render(part);
         const to = data[done * wide ..][0 .. n * wide];
         peak = @max(peak, spread(&self.sides, part, self.sides.main, wide, to));
         engine.room.listen(@floatCast(engine.rate), self.sides.main, wide, to);
-        self.guard(to);
-        if (self.silent) @memset(to, 0);
+        self.deliver(to);
         done += n;
     }
     if (self.midi) |m| if (!self.engine.?.outbox.empty() or !self.engine.?.controls.empty() or self.engine.?.lost.load(.acquire)) m.wake();

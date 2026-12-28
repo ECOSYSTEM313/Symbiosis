@@ -518,3 +518,218 @@ test "a click gives plug-ins a process of their own, and that is remembered" {
     next.remember(io, alloc, file);
     try expect(!next.wish.apart);
 }
+
+test "CV panel verifies a named device, calibrates by channel and arms only the selected bus" {
+    const r = try Rig.init();
+    defer r.deinit();
+    r.t.ui.screen.resize(1000, 640);
+    const x = r.x;
+    const c = &x.cv;
+    const song = try Project.write(alloc, r.t.s);
+    defer alloc.free(song);
+    try r.click(.cv_panel);
+    try r.click(.{ .cv = .bind });
+    try expect(c.uid.len == 0 and r.t.ui.status.len > 0);
+    const arm = Ui.Action{ .wire = .{ .cv = .{ .arm = 7 } } };
+    const probe = Ui.Action{ .wire = .{ .cv = .{ .probe = .{ .bus = 7, .positive = false } } } };
+    try r.t.gone(arm);
+    Fake.there[2].transport = 0x75736220;
+    Fake.there[2].permitted = 0x3ffffc;
+    try r.click(.{ .device = .{ .side = .out, .by = -1 } });
+    try r.click(.{ .cv = .bind });
+    try expect(c.uid.is(&Fake.there[2].uid));
+    try r.click(.{ .cv_bus = 7 });
+    const channel = Ui.Action{ .wire = .{ .cv = .{ .channel = .{ .bus = 7, .by = 1 } } } };
+    try r.t.click(channel);
+    try equal(3, c.channels[7]);
+    try r.t.gone(probe);
+    try r.click(.{ .cv = .confirm });
+    try expect(c.confirmed);
+    try r.t.gone(arm);
+    try r.t.click(probe);
+    try expect(c.probe != null and !c.probe.?.positive);
+    for (0..5) |_| try r.click(.{ .cv = .{ .adjust = .{ .bus = 7, .field = .minus, .by = -1000 } } });
+    try expect(c.probe == null);
+    try r.click(.{ .cv = .{ .probe = .{ .bus = 7, .positive = true } } });
+    try expect(c.probe.?.positive);
+    for (0..5) |_| try r.click(.{ .cv = .{ .adjust = .{ .bus = 7, .field = .plus, .by = 1000 } } });
+    try r.click(.{ .cv = .{ .adjust = .{ .bus = 7, .field = .plus, .by = -1 } } });
+    try r.click(.{ .cv = .{ .adjust = .{ .bus = 7, .field = .low, .by = 100 } } });
+    try r.click(.{ .cv = .{ .adjust = .{ .bus = 7, .field = .high, .by = -10 } } });
+    const cal = c.calibration[2];
+    try equal(-5000, cal.minus);
+    try equal(4999, cal.plus);
+    try equal(-4900, cal.low);
+    try equal(4990, cal.high);
+    try r.t.click(arm);
+    try equal(0x80, c.armed);
+    try r.t.gone(channel);
+    try r.t.gone(probe);
+    try r.t.press(arm, 2);
+    try equal(0, c.armed);
+    try r.t.click(arm);
+    r.t.s.engine.playing.store(true, .release);
+    _ = try r.t.spot(arm);
+    try r.click(.{ .cv_bus = 0 });
+    try r.click(.{ .cv = .clear });
+    try expect(!c.confirmed and c.armed == 0);
+    r.t.s.engine.playing.store(false, .release);
+    try r.click(.{ .cv_bus = 7 });
+    try r.t.click(channel);
+    try expect(c.channels[7] == 4 and c.calibration[3].minus == 0);
+    try r.click(.{ .cv = .{ .channel = .{ .bus = 7, .by = -1 } } });
+    try equal(cal, c.calibration[c.channels[7] - 1]);
+    const after = try Project.write(alloc, r.t.s);
+    defer alloc.free(after);
+    try same(song, after);
+}
+
+test "CV panel stops a meter test when the performer changes buses or leaves setup" {
+    const r = try Rig.init();
+    defer r.deinit();
+    Fake.there[2].transport = 0x75736220;
+    Fake.there[2].permitted = 0x3ffffc;
+    r.x.choose(.out, 2);
+    try r.click(.cv_panel);
+    try r.click(.{ .cv = .bind });
+    try r.click(.{ .cv = .{ .channel = .{ .bus = 0, .by = 1 } } });
+    const c = &r.x.cv;
+    for (0..4) |i| {
+        try r.click(.{ .cv_bus = 0 });
+        try r.click(.{ .cv = .confirm });
+        try r.click(.{ .cv = .{ .probe = .{ .bus = 0, .positive = false } } });
+        try expect(c.probe != null);
+        switch (i) {
+            0 => try r.click(.{ .cv_bus = 1 }),
+            1 => try r.click(.{ .side = .in }),
+            2 => {
+                r.x.audio.cv.expired.store(true, .release);
+                _ = r.t.ui.tick(r.t.s);
+                try expect(c.probe == null and c.confirmed);
+                try expect(std.mem.find(u8, r.t.ui.status, "test ended") != null);
+                try r.click(.{ .cv = .clear });
+            },
+            else => {
+                try r.t.click(.{ .tab = .mix });
+                _ = r.t.ui.tick(r.t.s);
+            },
+        }
+        try expect(c.probe == null and !c.confirmed);
+        if (i == 1) try r.click(.cv_panel);
+    }
+}
+
+fn cvInput(r: Rig) !*Input {
+    Fake.there[2].transport = Audio.code("usb ");
+    Fake.there[2].permitted = 0x3ffffc;
+    Input.Fake.reset();
+    Input.Fake.there = .{ .device = 3, .count = 24, .rate = 48000, .same = false, .converters = 0 };
+    const input = try Input.create(alloc, 48000);
+    input.system = Input.Fake.system;
+    r.x.input = input;
+    r.t.ui.input = input;
+    r.t.s.engine.inlet = &input.inlet;
+    return input;
+}
+
+fn dropInput(r: Rig, input: *Input) void {
+    r.t.s.engine.inlet = null;
+    r.t.ui.input = null;
+    r.x.input = null;
+    input.destroy(alloc);
+}
+
+test "CV panel enables a named input independently and selects the pitch calibration return" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const t = r.t;
+    t.ui.screen.resize(1000, 640);
+    const input = try cvInput(r);
+    defer dropInput(r, input);
+    const c = &r.x.cv;
+    try r.click(.cv_panel);
+    try r.click(.{ .cv_tune = true });
+    try t.gone(.{ .wire = .{ .cv = .{ .tune = 0 } } });
+    try r.click(.{ .cv = .receive });
+    try expect(!c.receiving);
+    try r.click(.{ .device = .{ .side = .in, .by = -1 } });
+    try equal(3, input.wish);
+    try r.click(.{ .cv = .receive });
+    try expect(c.receiving and !c.confirmed);
+    try r.click(.{ .cv = .{ .input = 1 } });
+    try equal(2, c.input);
+    try r.click(.{ .cv = .{ .root = -1 } });
+    try equal(59, c.root);
+    try r.click(.{ .cv = .{ .root = 1 } });
+    try equal(60, c.root);
+    try r.click(.{ .cv = .receive });
+    try expect(!c.receiving);
+    try equal(0, Input.Fake.starts);
+}
+
+test "CV panel isolates tuning from meter tests and reviews pitch corrections per output" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const t = r.t;
+    t.ui.screen.resize(1000, 640);
+    const input = try cvInput(r);
+    defer dropInput(r, input);
+    r.x.choose(.out, -1);
+    try r.click(.cv_panel);
+    try r.click(.{ .cv = .bind });
+    try r.click(.{ .cv = .{ .channel = .{ .bus = 0, .by = 1 } } });
+    const c = &r.x.cv;
+    c.calibration[2] = .{ .minus = -4900, .plus = 4900 };
+    try r.click(.{ .cv = .confirm });
+    const probe = Ui.Action{ .wire = .{ .cv = .{ .probe = .{ .bus = 0, .positive = true } } } };
+    try t.click(probe);
+    try r.click(.{ .cv_tune = true });
+    try expect(c.probe == null and !c.confirmed);
+    try t.gone(probe);
+    try r.click(.{ .cv = .confirm });
+    const tune = Ui.Action{ .wire = .{ .cv = .{ .tune = 0 } } };
+    try t.gone(tune);
+    try r.click(.{ .device = .{ .side = .in, .by = -1 } });
+    try r.click(.{ .cv = .receive });
+    try t.gone(tune);
+    _ = t.ui.tick(t.s);
+    try equal(Input.State.starting, input.state);
+    _ = input.inlet.written.fetchAdd(128, .release);
+    input.rest = 0;
+    _ = t.ui.tick(t.s);
+    _ = t.ui.tick(t.s);
+    try equal(Input.State.open, input.state);
+    try t.click(tune);
+    try equal(0, c.tuning.?);
+    // The callback and oscillator have their own tests. Present each visible
+    // phase here, including a completed sweep waiting for the musician.
+    for ([_]Interface.Cv.Oscillator.State{ .zero, .middle, .octave, .verify }) |phase| {
+        c.state = phase;
+        try t.gone(tune);
+        try t.gone(.{ .wire = .{ .cv = .{ .arm = 0 } } });
+        _ = try t.spot(.{ .wire = .{ .cv = .clear } });
+    }
+    try r.click(.{ .cv_tune = false });
+    try expect(c.tuning == null and !c.confirmed);
+    try r.click(.{ .cv_tune = true });
+    try r.click(.{ .cv = .confirm });
+    for ([_]Interface.Cv.Oscillator.State{ .silent, .unstable, .clipped, .range, .nonlinear }) |phase| {
+        c.state = phase;
+        try t.gone(.{ .wire = .{ .cv = .{ .apply = 0 } } });
+    }
+    const fit = Interface.Cv.Oscillator.Fit{ .scale = 1.01, .offset = -0.01, .cents = 1.2 };
+    c.tuned_bus = 0;
+    c.state = .success;
+    c.result = fit;
+    try t.gone(tune);
+    try expect(c.fits[2] == null);
+    try r.click(.{ .cv = .discard });
+    try expect(c.fits[2] == null and c.result == null);
+    c.state = .success;
+    c.result = fit;
+    try r.click(.{ .cv = .{ .apply = 0 } });
+    try equal(fit, c.fits[2].?);
+    try expect(c.result == null);
+    try r.click(.{ .cv = .{ .forget = 0 } });
+    try expect(c.fits[2] == null);
+}

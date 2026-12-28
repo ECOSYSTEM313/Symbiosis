@@ -180,7 +180,8 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(0, 0, g.w, 64, style.panel);
     g.spaced(.value, 24, 24, mint, "SET LIST", 2);
     const title = if (ui.exports.song.len == 0) "Untitled" else ui.exports.song;
-    g.text(.body, 154, 25, style.dim, style.fit(title, style.body(g.w - 570)));
+    const sending = ui.cvOff(g.w - 484, 23);
+    g.text(.body, 154, 25, style.dim, style.fit(title, style.body(g.w - @as(i32, if (sending) 664 else 570))));
     ui.button(g.w - 390, 19, 91, if (ui.set_list.lyrics) "CUES" else "LYRICS", style.bright, ui.set_list.lyrics, .{ .set_list = .lyrics });
     ui.button(g.w - 288, 19, 70, "MAP", style.audio, ui.map.on, .map);
     ui.button(g.w - 207, 19, 86, if (ui.view_locked) "LOCKED" else "LOCK", amber, ui.view_locked, .view_lock);

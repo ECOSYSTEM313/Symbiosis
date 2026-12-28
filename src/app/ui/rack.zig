@@ -224,9 +224,21 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
     } else m.title();
     g.text(.body, x + 8, y + 4, if (focused) 0xffffff else style.bright, fit(name, style.body(right - x - 10)));
     // The name of a track can leave no room for what it is.
-    const what = Module.describe(m.kind).what;
     const at = x + 16 + Screen.measure(.body, name, 0);
-    if (at + Screen.measure(.small, what, 0) <= right - 4) g.text(.small, at, y + 5, style.dim, what);
+    var ink: u32 = style.dim;
+    var what = Module.describe(m.kind).what;
+    if (m.kind == .cv_in) {
+        const live = m.state.cv_in.reading();
+        if (live.input != 0) {
+            ink = if (live.peak) style.red else if (live.gate) style.teal else style.bright;
+            what = style.print(&buf, "IN {d}  {d:.3} V{s}", .{
+                live.input,
+                @as(f32, @floatFromInt(live.mv)) / 1000,
+                if (live.peak) " PEAK" else if (live.gate) " GATE" else "",
+            });
+        } else if (ui.interface != null and ui.interface.?.cv.receiving) what = "Waiting for input";
+    }
+    if (at + Screen.measure(.small, what, 0) <= right - 4) g.text(.small, at, y + 5, ink, what);
     const loud: f32 = @bitCast(m.level.load(.monotonic));
     g.rect(x + 1, y + 20, @intFromFloat(@min(1, @max(0, loud)) * @as(f32, @floatFromInt(w - 2))), 2, color);
 }

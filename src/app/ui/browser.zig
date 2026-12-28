@@ -109,7 +109,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .evolution, .forest, .colony, .mycelium, .predator, .migration, .growth, .emergence => .life,
         .gravity_seq, .markov_seq, .memory_seq, .euclid_seq, .orbit_seq, .phase_seq, .cell_seq, .phrase_seq => .midi,
         .motion_mixer, .quantizer, .slew, .comparator, .math_lab, .audio_analysis, .state_grid, .mod_matrix => .processors,
-        .voices, .amp, .mix, .delay, .input, .outward, .estuary, .braided_river, .crossroads, .blend => .tools,
+        .voices, .amp, .mix, .delay, .input, .outward, .cv_out, .cv_in, .estuary, .braided_river, .crossroads, .blend => .tools,
     };
 }
 /// What a click opens and closes.
@@ -208,7 +208,7 @@ pub fn colorOf(what: Pick) u32 {
         .item => |item| switch (item) {
             .voice, .ready => style.lanes[1],
             .plugin => |e| style.colorOfSort(e.sort),
-            .kind => |k| if (item.role() == .part) (if (Module.describe(k).out[0].type == .cv) style.cv else style.bright) else style.colorOf(k),
+            .kind => |k| if (item.role() == .part) (if (Module.describe(k).out.len == 0 or Module.describe(k).out[0].type == .cv) style.cv else style.bright) else style.colorOf(k),
         },
     };
 }

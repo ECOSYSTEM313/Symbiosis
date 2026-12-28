@@ -26,6 +26,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - **Lyrics** with syllables, meter and rhymes as you write, laid on the notes of a melody or given a new one, and in large letters on a stage while the song plays
 - **An Xbox controller** writes and changes the notes of a clip, and goes through its loop bar by bar
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
+- [**CV In**](#cv-in) and [**CV Out**](#cv-out) for modular instruments, with eight output buses and [automatic oscillator tuning](#oscillator-tuning)
 - **Audio interfaces** with up to 64 inputs and outputs: each track records from the channel you choose, or plays straight to a pair of outputs
 - [**Mixing**](#mixing) with four VCAs, three mix scenes, two headphone mixes and a control room
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
@@ -1062,7 +1063,7 @@ Type **motion** in the browser to see the collection. The eight sequencers are i
 1. In the rack, connect **X** of **Motion Field** to the cutoff CV input of a filter. Connect **Y** to a second destination. The yellow point follows the particle chosen by **FOLLOW**. The small gray dots show the rest of the field.
 2. Choose **Vortex**, **Crosswind**, **Figure 8** or **Drawn**. For **Drawn**, drag across **FLOW** to set the vertical force at 16 positions from left to right. **Focus X** and **Focus Y** move the center. A note or a rising signal at **Impulse** relaunches a particle.
 3. Try **Distance** or **Speed** in place of X. Connect **Collision** to the **Trigger** of a sequencer. For up to eight independent simulations feed a polyphonic signal into a CV input. The display follows the first voice.
-4. For a knob on another track or in a plug-in, connect a signal to **CV 1** of [Macros](#macros), then use **+ LINK**. A Protein can use the same signal. To send CV to hardware, use the CV jacks on **Audio out** with a suitable DC-coupled interface.
+4. For a knob on another track or in a plug-in, connect a signal to **CV 1** of [Macros](#macros), then use **+ LINK**. A Protein can use the same signal. For hardware, patch **X** into **Mod** on [CV Out](#cv-out) and set **MODE** to **Mod**.
 
 **Curve Lab** interpolates between 16 points. Drag across the bars to draw and double-click a point to restore it. Turn **LOOP** off for a single pass. A rising **Reset** or a note restarts the curve. **SYNC** follows the tempo. With sync off, **RATE HZ** sets the clock. Physics runs at 240 updates per second with interpolation between updates. Very fast rates are limited for stability.
 
@@ -1227,7 +1228,9 @@ Each of the three is one file with all devices in it. Your program lists them on
 | ADSR, LFO | An envelope. 36 slow shapes, free or in time with the song. A gate on **Reset** starts them again, for each voice on its own |
 | Amp, Mix, Delay | Level, sum and echo |
 | Audio in | What comes in from outside, four channels at a time. **CHANNELS** says which |
-| Audio out | Sends a sound straight to a pair of outputs of the [audio interface](#audio-interfaces), past the master. **CV 1** and **CV 2** go to the same two outputs, for an interface whose outputs carry steady voltages |
+| Audio out | Sends a sound straight to a pair of outputs of the [audio interface](#audio-interfaces), past the master. Earlier CV inputs are inactive. Repatch them to CV Out |
+| CV In | [Pitch, gate, modulation, envelope and volts](#cv-in) from a selected hardware input |
+| CV Out | [Pitch, gate, modulation, clock, run or reset](#cv-out) to a dedicated hardware channel |
 
 LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobooking/Spectre-Filter), and Chip osc, Arcade FM osc and Z1 filter from [Z1](https://github.com/deastrobooking/Z1).
 
@@ -1623,10 +1626,50 @@ Below that is how long a sound takes to the jacks, and from the input to the out
 
 **IN** has the audio tracks and all the inputs, with a lamp that shows where something comes in while a track listens. Click one input for a track in mono, and its neighbor as well for a pair.
 
-- **A device that you unplug** is not forgotten. The Mac's own output plays until it is back, and red says what is missing. No other microphone is opened in its place.
+- **A device that you unplug** is not forgotten. Ordinary audio falls back to the Mac's output. CV disarms and stays off when the device returns. No other microphone is opened in its place.
 - **A song keeps its rate** while it is open. If the device has another one, the song is converted, and **PLAY IT AT** builds it anew at the rate of the device. It stops for that, and undo begins anew.
-- **Two devices have two clocks.** The input is resampled to follow the output, so they do not drift apart. For several devices as one, make an aggregate device in the Audio MIDI Setup of your Mac.
+- **Two devices have two clocks.** The input is resampled to follow the output, so they do not drift apart. Audio MIDI Setup can combine several audio devices. Choose physical devices by name for CV. All eight output buses share one interface.
 - **The master does not have** what goes to outputs of its own, and neither does its export. The files of single tracks do.
+
+### CV In
+
+[CV In Practice](Docs/CV%20In%20Practice.symbiosis) lets a hardware sequencer
+play a rack instrument using input 1 for pitch and input 2 for gate. Check
+the interface's DC coupling and [input range](Docs/CV.md#play-the-rack-from-an-external-sequencer)
+before connecting anything. In **AUDIO → CV → IN + TUNE**, choose an external
+device under **LISTENS TO** and click **ENABLE CV IN**.
+
+Add **Modules → Utilities → CV In** for each signal. Set **INPUT**, **FULL V**
+and **ZERO mV** to match the channel. Watch the voltage and gate in the
+module header while adjusting the trim. Patch **Pitch** and **Gate** to an
+instrument, **Mod** to a parameter, or **Env** to follow a changing level.
+**Volts** gives the calibrated voltage directly. Opening a song leaves CV In
+disabled. Live hardware inputs are unavailable during offline export.
+
+### CV Out
+
+Open [CV Practice](Docs/CV%20Practice.symbiosis) in **Rack** to see the wiring.
+The first three buses carry pitch, gate and the modulation wheel from **Voices**.
+The next three follow the transport. The project opens silent with no physical
+outputs armed. To add a signal to your own rack, choose **Modules → Utilities → CV Out**
+and give it a bus letter from A to H.
+
+Read the [setup and calibration guide](Docs/CV.md) before connecting hardware.
+In **AUDIO → CV**, choose a named non-default interface with spare DC-coupled
+line outputs. Keep speakers and headphones disconnected from those routes.
+Use a meter alone for the test levels. Enter the measured millivolts and
+limits for each output, then arm the buses you want. **CV ALL OFF** disarms
+them together, including on a locked stage. The hardware assignments and
+measurements stay on this Mac. Songs never grant output permissions.
+
+### Oscillator tuning
+
+After measuring the output with a meter, follow the [return setup](Docs/CV.md#tune-an-oscillator).
+With the transport stopped and buses disarmed, open **AUDIO → CV → IN + TUNE**.
+Select the pitch bus, a mono line-level oscillator return and the same **ROOT**
+as CV Out. **START TUNE** measures a 1 V/octave oscillator and checks a fourth
+pitch. Review the error and click **APPLY** to save the correction for that
+output. **DISCARD** leaves the previous setting intact.
 
 ## Export
 
@@ -1696,7 +1739,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 | `Symbiosis dawproject export song.symbiosis copy.dawproject` | Writes an exchange copy. Omit the destination to preview it |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid`, the `timeline` or the `set-list` stage. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the `export` or the `versions` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid`, the `timeline` or the `set-list` stage. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the simulated `cv`, `cv-in` and `cv-tune` panels, the `export` or the `versions` |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
@@ -1772,7 +1815,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one.
 - By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
 - The song follows MIDI Clock or [Ableton Link](#ableton-link). MIDI time code and machine control are still missing.
-- Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. What leaves by **CV 1** and **CV 2** has no scale for volts, because every interface is different.
+- Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. [CV input, output and automatic oscillator tuning](Docs/CV.md) have been tested with a simulated interface and oscillator. Physical levels, channel routing and tuning still need a hardware trial.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](Docs/STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.
 - Starling was measured with made-up pieces for the sampled instruments that come with macOS, where the right notes are known, and not with recordings of people. With instruments that it was not tuned on, the balance of missed and wrong notes (F1, 100 is perfect) was 87 for melodies, 74 for chords and 88 for beats, and 82 for melodies while playing. For chords, one of its settings was chosen with a look at these instruments too. It has trouble with ringing instruments such as a marimba under **MELODY** (take **CHORDS**), with chords that swell slowly, with voices that slide into each note, and with a hat that is hidden under a kick. While playing, every hat is a closed one.

@@ -12,6 +12,7 @@ const Engine = @import("../../rack/engine.zig");
 const Screen = @import("../screen.zig");
 const sig = @import("../../rack/signal.zig");
 const panel = @import("panel.zig");
+const voltage = @import("cv_panel.zig");
 const grid = @import("grid.zig");
 const style = @import("style.zig");
 const Area = style.Area;
@@ -38,6 +39,10 @@ pub const Press = union(enum) {
     /// Plug-ins in processes of their own, or in this one.
     part,
     side: Interface.Side,
+    cv_panel,
+    cv_tune: bool,
+    cv_bus: u3,
+    cv: Interface.Cv.Action,
     /// From the mixer to here.
     show,
     /// A track goes to a pair, or to where it belongs.
@@ -45,9 +50,16 @@ pub const Press = union(enum) {
     /// A channel for an audio track, or none any more.
     in: struct { strip: usize, channel: u8 },
 };
-pub const hint = "Click where a track and a pair of outputs meet, and it goes there instead of the master. IN does the same for what audio tracks record: one channel, or two neighbors as a pair.";
+pub fn hint(ui: *const Ui) []const u8 {
+    if (ui.wires.cv_panel and ui.wires.cv_tune) return "Use a named line input for CV In. To tune, send the bus to a 1 V/oct oscillator and return its steady tone at line level.";
+    if (ui.wires.cv_panel) return "Match a CV Out bus to a spare line output. Enter meter readings in mV and set limits before arming. ALL OFF stops every bus.";
+    return "Click where a track and a pair of outputs meet, and it goes there instead of the master. IN selects recording inputs. CV opens voltage setup.";
+}
 
 side: Interface.Side = .out,
+cv_panel: bool = false,
+cv_tune: bool = false,
+cv_bus: u3 = 0,
 /// How far the table is scrolled.
 under: i32 = 0,
 beside: i32 = 0,
@@ -64,10 +76,30 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     const x = ui.interface orelse return false;
     const w = &ui.wires;
     var changed = false;
+    if (x.cv.probe != null or x.cv.tuning != null) {
+        const hidden = !inSight(ui) or !w.cv_panel or ui.stage.on or ui.set_list.on;
+        const moved = if (x.cv.tuning) |bus| !w.cv_tune or bus != w.cv_bus else w.cv_tune;
+        if (hidden or moved or s.engine.playing.load(.acquire) or s.recording()) {
+            _ = x.cvAction(s, .clear);
+            ui.status = "CV calibration stopped. All CV outputs off.";
+            changed = true;
+        }
+    }
     const was = .{ x.misses(.out), x.state };
+    const testing = x.cv.probe != null;
+    const tuning = x.cv.tuning != null;
+    const verified = x.cv.confirmed;
     if (x.tick()) {
         changed = true;
-        if (!std.meta.eql(was, .{ x.misses(.out), x.state })) tell(ui, x);
+        if (!std.meta.eql(was, .{ x.misses(.out), x.state })) {
+            tell(ui, x);
+        } else if (verified and !x.cv.confirmed) {
+            ui.status = "CV off. Check the interface, routing and sample rate, then verify the outputs again.";
+        } else if (testing and x.cv.probe == null) {
+            ui.status = "CV test ended. Enter the signed meter reading in mV.";
+        } else if (tuning and x.cv.tuning == null) {
+            ui.status = if (x.cv.result != null) "Sweep complete. Review the pitch correction before applying it." else "Sweep ended. Check IN + TUNE before trying again.";
+        }
     }
     const drops = x.audio.drops.load(.monotonic);
     if (drops != w.drops) changed = changed or inSight(ui);
@@ -75,10 +107,13 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     const next_stats = Stats{ .worst = x.audio.worst_us.load(.monotonic), .late = x.audio.overruns.load(.monotonic), .midi = s.engine.midiDrops(), .bad = x.audio.invalid.load(.monotonic), .tiny = x.audio.subnormal.load(.monotonic) };
     if (!std.meta.eql(w.stats, next_stats)) changed = changed or inSight(ui);
     w.stats = next_stats;
-    if (s.engine.inlet) |i| for (&w.loud, &i.levels) |*to, *level| {
+    if (s.engine.inlet) |i| for (&w.loud, &i.levels, 1..) |*to, *level, ch| {
         const now: f32 = @bitCast(level.swap(0, .monotonic));
         const next = @max(now, to.* * 0.85);
-        if (inSight(ui) and w.side == .in and (next > 0.01) != (to.* > 0.01)) changed = true;
+        if (inSight(ui)) {
+            if (!w.cv_panel and w.side == .in and (next > 0.01) != (to.* > 0.01)) changed = true;
+            if (w.cv_panel and w.cv_tune and x.cv.receiving and ch == x.cv.input and voltage.signal(next) != voltage.signal(to.*)) changed = true;
+        }
         to.* = next;
     };
     return changed;
@@ -93,10 +128,29 @@ fn tell(ui: *Ui, x: *const Interface) void {
         .open => if (x.misses(.out)) std.fmt.bufPrint(buf, "{s} is not there. {s} plays until it is back.", .{ x.wish.name[1].text(), x.now.?.name.text() }) catch "" else "",
     };
 }
-pub fn press(ui: *Ui, s: *Session, what: Press) void {
+pub fn press(ui: *Ui, s: *Session, what: Press, twice: bool) void {
     const w = &ui.wires;
+    if (what != .cv) if (ui.interface) |x| {
+        if (x.cv.probe != null or x.cv.tuning != null) _ = x.cvAction(s, .clear);
+    };
     switch (what) {
+        .cv_panel => w.cv_panel = true,
+        .cv_tune => |on| w.cv_tune = on,
+        .cv_bus => |bus| w.cv_bus = bus,
+        .cv => |action| {
+            const x = ui.interface orelse return;
+            // A double click on DISARM must not arm the output again.
+            if (twice and (action == .arm or action == .tune or action == .receive or action == .forget or (action == .probe and x.cv.probe == null))) return;
+            if (x.cv.tuning != null and action != .clear) {
+                ui.status = x.cvAction(s, .clear) orelse "";
+                return;
+            }
+            ui.status = x.cvAction(s, action) orelse "";
+            if (action == .confirm and x.cv.confirmed and w.cv_tune)
+                ui.status = "Verified for this session. Check the oscillator's 1 V/oct input and line-level return before starting.";
+        },
         .side => |side| {
+            w.cv_panel = false;
             w.side = side;
             w.under = 0;
             w.beside = 0;
@@ -104,6 +158,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press) void {
         .show => {
             ui.low = true;
             ui.tab = .audio;
+            w.cv_panel = false;
             w.side = .out;
         },
         .out => |o| ui.say(Outlets.send(s, o.strip, if (o.pair != null and std.meta.eql(Outlets.goal(s, o.strip), .{ .pair = o.pair.? })) null else o.pair)),
@@ -156,6 +211,7 @@ pub fn turned(now: Recorder.Source, channel: u8) Recorder.Source {
     return .{ .input = Module.wayFor(channel, channel) };
 }
 pub fn wheel(ui: *Ui, dx: i32, dy: i32) void {
+    if (ui.wires.cv_panel) return;
     ui.wires.beside += dx;
     ui.wires.under += dy;
 }
@@ -165,11 +221,19 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const d = ui.areas().detail;
     const a = Area{ .x = d.x, .y = d.y + top, .w = d.w, .h = d.h - top };
     g.rect(a.x, a.y, a.w, a.h, style.deep);
+    const right = Area{ .x = a.x + left, .y = a.y, .w = a.w - left, .h = a.h };
+    g.rect(a.x + left - 6, a.y, 1, a.h, style.edge);
+    for ([_]Interface.Side{ .out, .in }, [_][]const u8{ "OUT", "IN" }, 0..) |side, name, k| ui.small(right.x + 4 + @as(i32, @intCast(k)) * 36, a.y + 5, 32, 18, name, style.audio, !ui.wires.cv_panel and ui.wires.side == side, .{ .wire = .{ .side = side } });
+    const active = if (ui.interface) |x| x.cv.armed != 0 or x.cv.probe != null or x.cv.tuning != null else false;
+    ui.small(right.x + 76, a.y + 5, 32, 18, "CV", if (active) style.red else style.cv, ui.wires.cv_panel or active, .{ .wire = .cv_panel });
+    if (ui.wires.cv_panel) {
+        if (ui.interface) |x| output(ui, x, a.x + 8, a.y + 4, 234);
+        return voltage.draw(ui, s, a, right);
+    }
     ui.within(.{ .x = a.x, .y = a.y, .w = left - 8, .h = a.h });
     if (ui.interface) |x| choices(ui, x, a.x + 8, a.y + 4) else g.text(.body, a.x + 16, a.y + 14, style.dim, "No audio interface is open.");
     ui.whole();
-    g.rect(a.x + left - 6, a.y, 1, a.h, style.edge);
-    table(ui, s, .{ .x = a.x + left, .y = a.y, .w = a.w - left, .h = a.h });
+    table(ui, s, right);
 }
 fn option(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, word: []const u8, ink: u32, comptime make: fn (i32) Press) void {
     panel.pick(ui, x, y, w, name, word, ink);
@@ -177,17 +241,27 @@ fn option(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, word: []const u8, i
     ui.hit(x, y, half, 42, .{ .wire = make(-1) });
     ui.hit(x + half, y, w - half, 42, .{ .wire = make(1) });
 }
+fn output(ui: *Ui, x: *const Interface, x0: i32, y0: i32, width: i32) void {
+    var buf: [160]u8 = undefined;
+    option(ui, x0, y0, width, "PLAYS THROUGH", chosen(x, .out, &buf), if (x.misses(.out) or x.state == .broken or x.state == .missing) style.red else style.bright, struct {
+        fn out(by: i32) Press {
+            return .{ .device = .{ .side = .out, .by = by } };
+        }
+    }.out);
+}
+pub fn listen(ui: *Ui, x: *const Interface, x0: i32, y0: i32, width: i32) void {
+    var buf: [160]u8 = undefined;
+    option(ui, x0, y0, width, "LISTENS TO", chosen(x, .in, &buf), if (x.misses(.in)) style.red else style.bright, struct {
+        fn in(by: i32) Press {
+            return .{ .device = .{ .side = .in, .by = by } };
+        }
+    }.in);
+}
 fn choices(ui: *Ui, x: *const Interface, x0: i32, y0: i32) void {
     const g = &ui.screen;
     const half = @divTrunc(left - 24, 2);
     var buf: [160]u8 = undefined;
     const make = struct {
-        fn out(by: i32) Press {
-            return .{ .device = .{ .side = .out, .by = by } };
-        }
-        fn in(by: i32) Press {
-            return .{ .device = .{ .side = .in, .by = by } };
-        }
         fn rate(by: i32) Press {
             return .{ .rate = by };
         }
@@ -203,8 +277,8 @@ fn choices(ui: *Ui, x: *const Interface, x0: i32, y0: i32) void {
     };
     const w = &x.wish;
     // One that is not there is still remembered.
-    option(ui, x0, y0, half, "PLAYS THROUGH", chosen(x, .out, &buf), if (x.misses(.out) or x.state == .broken or x.state == .missing) style.red else style.bright, make.out);
-    option(ui, x0 + half, y0, half, "LISTENS TO", chosen(x, .in, &buf), if (x.misses(.in)) style.red else style.bright, make.in);
+    output(ui, x, x0, y0, half);
+    listen(ui, x, x0 + half, y0, half);
     const now = x.now;
     const rate: f64 = if (now) |d| d.rate else 0;
     option(ui, x0, y0 + 42, half, "RATE", if (w.rate == 0) style.print(&buf, "{d} kHz, as it is", .{rate / 1000}) else style.print(&buf, "{d} kHz", .{@as(f64, @floatFromInt(w.rate)) / 1000}), if (w.rate != 0 and now != null and rate != @as(f64, @floatFromInt(w.rate))) style.red else style.bright, make.rate);
@@ -280,13 +354,13 @@ fn table(ui: *Ui, s: *const Session, a: Area) void {
     const wide = @as(i32, @intCast(many)) * cell;
     w.under = std.math.clamp(w.under, 0, @max(0, long - body.h));
     w.beside = std.math.clamp(w.beside, 0, @max(0, wide - body.w));
-    for ([_]Interface.Side{ .out, .in }, [_][]const u8{ "OUT", "IN" }, 0..) |side, name, k| ui.small(a.x + 4 + @as(i32, @intCast(k)) * 48, a.y + 5, 44, 18, name, style.audio, w.side == side, .{ .wire = .{ .side = side } });
     if (w.side == .out) g.center(.small, a.x + names_w + @divTrunc(first - 6, 2), a.y + 11, style.dim, "INSIDE", 0);
     var buf: [@import("../../rack/label.zig").room + 8]u8 = undefined;
     ui.within(.{ .x = body.x, .y = a.y, .w = body.w, .h = a.h });
     for (0..many) |p| {
         const x = body.x + @as(i32, @intCast(p)) * cell - w.beside;
-        g.center(.small, x + cell / 2, a.y + 11, if (p < there) style.bright else style.red, Module.pair_names[p], 0);
+        const cv = w.side == .out and ui.interface != null and ui.interface.?.reserved(p);
+        g.center(.small, x + cell / 2, a.y + 11, if (cv) style.cv else if (p < there) style.bright else style.red, Module.pair_names[p], 0);
         if (w.side == .in) for (0..2) |c| {
             const loud = w.loud[2 * p + c];
             g.rect(x + 3 + @as(i32, @intCast(c)) * 21, a.y + 20, 18, 3, if (loud > 0.98) style.red else if (loud > 0.01) style.teal else style.edge);
@@ -317,6 +391,10 @@ fn table(ui: *Ui, s: *const Session, a: Area) void {
             const good = p < there;
             if (w.side == .out) {
                 const on = goes(s, i, @intCast(p));
+                if (ui.interface != null and ui.interface.?.reserved(p) and !on) {
+                    g.center(.small, x + cell / 2, y + 9, style.cv, "CV", 0);
+                    continue;
+                }
                 square(g, x + 2, y, cell - 4, on, if (good) ink else style.red);
                 ui.hit(x, y, cell, line, .{ .wire = .{ .out = .{ .strip = i, .pair = @intCast(p) } } });
                 continue;

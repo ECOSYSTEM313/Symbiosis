@@ -48,6 +48,8 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | [Stage controls](STAGE.md) | Rehearse pedal presses, count-ins, loops and switching to a continuous backup through the stage interface. Tests use simulated MIDI ports and rendered audio |
 | Grids, mixers and DJ controllers | One session with each model. All profiles follow papers |
 | Homing Pigeon | A real synth, played by a clip and by hand, with its sound coming back. So far only a simulated one |
+| [CV In and Out](CV.md) | Verify channel identity, voltages, gate thresholds, stopped behavior, disconnect and re-arming with a real DC-coupled interface and meter |
+| [Oscillator tuning](CV.md#tune-an-oscillator) | Verify the return level, latency, correction and pitch over several octaves with a real 1 V/octave oscillator |
 | Audio interfaces | More than two channels, unplugging while recording, the smallest stable buffer |
 | Xbox controller | Any |
 | Plug-ins | Large commercial instruments, inside and apart. Only Apple's units, test plug-ins and our own were run |
@@ -81,7 +83,7 @@ Value is for somebody who makes and plays their own music. Effort is a compariso
 | 9 | [Tempo ramps](../README.md#tempo-ramps) between timeline points, with stepped MIDI and MusicXML export | Medium | Done |
 | 10 | [DAWproject 1.0](DAWPROJECT.md) import and export with a [test song](Exchange%20Check.dawproject). See Partial for remaining work | Medium | Core done |
 | 11 | [Set lists and stage view](STAGE.md) for a whole show on one timeline. [Practice set](Stage%20Practice.symbiosis) | Medium | Core done |
-| 12 | **CV outputs** with calibration, by the rules in [CONTROL.md](CONTROL.md) | Medium for modular systems | Large |
+| 12 | [CV input, output and oscillator tuning](CV.md) with [input](CV%20In%20Practice.symbiosis) and [output](CV%20Practice.symbiosis) practice racks. Hardware checks remain | Medium for modular systems | Core done |
 | 13 | **Accessibility**: spoken values, high contrast, larger text | High for those who need it | Large |
 | 14 | **Linux and Windows** | High | Very large |
 | 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |

@@ -14,6 +14,8 @@ const sig = @import("../rack/signal.zig");
 const Plugin = @import("../rack/plugin.zig");
 const Interface = @This();
 pub const Device = Hardware.Device;
+pub const Cv = @import("cv.zig");
+pub const cvAction = Cv.action;
 pub const Uid = Hardware.Uid;
 pub const Side = enum { in, out };
 
@@ -38,6 +40,8 @@ pub const System = struct {
     frames: *const fn (u32, u32) bool = Hardware.setFrames,
     start: *const fn (*Audio, u32, u32) anyerror!void = Audio.start,
     stop: *const fn (*Audio) void = Audio.stop,
+    alerts: *const fn () u32 = Hardware.systemOutput,
+    verify: *const fn (*Audio, *const Device, bool) bool = Audio.verify,
 };
 pub const State = enum {
     /// There is nothing that plays.
@@ -60,6 +64,7 @@ audio: *Audio,
 input: ?*Input = null,
 system: System = .{},
 wish: Wish = .{},
+cv: Cv = .{},
 state: State = .missing,
 devices: [Hardware.most]Device = undefined,
 count: usize = 0,
@@ -137,8 +142,9 @@ pub fn begins(x: *Interface) ?f64 {
 /// Many times a second. True if there is something new to show.
 pub fn tick(x: *Interface) bool {
     x.rest -|= 1;
-    if (x.rest > 0) return false;
-    return x.look();
+    const changed = Cv.tick(x);
+    if (x.rest > 0) return changed;
+    return x.look() or changed;
 }
 /// Right away, for something was chosen.
 pub fn look(x: *Interface) bool {
@@ -147,7 +153,18 @@ pub fn look(x: *Interface) bool {
     const old = .{ x.count, x.state, if (x.now) |d| d.id else 0, if (x.now) |d| d.rate else 0 };
     for (x.devices[0..x.count], before[0..x.count]) |*d, *id| id.* = d.id;
     x.count = x.system.list(&x.devices);
+    const verified = x.cv.confirmed;
     x.state = x.next();
+    if (x.now) |*n| {
+        // Some interfaces report active streams only after opening.
+        if (x.find(.out, &n.uid)) |d| {
+            if (x.cv.confirmed and (!Cv.allowed(x, d) or !x.system.verify(x.audio, d, false))) Cv.off(x);
+            if (n.id == d.id and n.rate == d.rate and n.outs == d.outs) {
+                n.permitted = d.permitted;
+                n.transport = d.transport;
+            }
+        } else if (x.cv.confirmed) Cv.off(x);
+    }
     if (Plugin.Live.setup != null) Plugin.Live.buffer(if (x.player()) |device| device.frames else 0);
     if (x.input) |i| {
         // Both ways lead through the same computer, but not always through one clock.
@@ -157,7 +174,7 @@ pub fn look(x: *Interface) bool {
         i.frames = if (x.wish.frames > 0) x.wish.frames else 128;
     }
     const new = .{ x.count, x.state, if (x.now) |d| d.id else 0, if (x.now) |d| d.rate else 0 };
-    if (!std.meta.eql(old, new)) return true;
+    if (Cv.tick(x) or !std.meta.eql(old, new) or verified != x.cv.confirmed) return true;
     return for (x.devices[0..x.count], before[0..x.count]) |*d, id| {
         if (d.id != id) break true;
     } else false;
@@ -171,7 +188,7 @@ fn next(x: *Interface) State {
     if (x.now) |*n| {
         x.still = if (calls == x.calls) x.still + 1 else 0;
         x.calls = calls;
-        const other = d.id != n.id or d.outs != n.outs or d.rate != n.rate;
+        const other = d.id != n.id or !d.uid.is(&n.uid) or d.outs != n.outs or d.rate != n.rate;
         if (!other and x.still >= patience) {
             x.close();
             return x.fail();
@@ -239,7 +256,12 @@ fn turn(x: *Interface, s: *Session, rate: f64) void {
     s.engine.pace(rate);
 }
 pub fn close(x: *Interface) void {
-    if (x.now != null) x.system.stop(x.audio);
+    Cv.stopInput(x);
+    Cv.off(x);
+    if (x.now != null) {
+        x.system.stop(x.audio);
+        x.audio.resetOutputs();
+    }
     x.now = null;
 }
 /// Tells the audio thread which pairs are for what.
@@ -257,6 +279,7 @@ pub fn choose(x: *Interface, side: Side, by: i32) void {
         if (d.uid.is(uid)) break @intCast(i);
     } else 0;
     const to: usize = @intCast(@mod(at + by, @as(i32, @intCast(all.len + 1))));
+    if (side == .in) Cv.stopInput(x);
     const k = @backingInt(side);
     x.wish.uid[k] = if (to == 0) .{} else all[to - 1].uid;
     x.wish.name[k] = if (to == 0) .{} else all[to - 1].name;
@@ -291,15 +314,23 @@ pub fn chooseFrames(x: *Interface, by: i32) void {
     // It takes it over when it begins.
     x.renew(true);
 }
+pub fn reserved(x: *const Interface, pair: usize) bool {
+    if (pair >= sig.pairs) return false;
+    return x.audio.cv.reserved.load(.acquire) >> @intCast(pair * 2) & 3 != 0;
+}
 /// The next pair for the master, or for what only the musician hears. That one may have
 /// none of its own.
 pub fn choosePair(x: *Interface, cue: bool, by: i32) void {
+    if (x.cv.confirmed) Cv.off(x);
     const n: i32 = @intCast(@max(1, x.pairs()));
-    if (cue) {
-        const at: i32 = if (x.wish.cue == Engine.no_cue) -1 else x.wish.cue;
-        const to = @mod(at + 1 + by, n + 1) - 1;
-        x.wish.cue = if (to < 0) Engine.no_cue else @intCast(to);
-    } else x.wish.main = @intCast(@mod(@as(i32, x.wish.main) + by, n));
+    const extra: i32 = @intFromBool(cue);
+    var at: i32 = if (!cue) x.wish.main else if (x.wish.cue == Engine.no_cue) -1 else x.wish.cue;
+    at = @mod(at + extra + by, n + extra) - extra;
+    while (at >= 0 and x.reserved(@intCast(at))) {
+        at = @mod(at + extra + std.math.sign(by), n + extra) - extra;
+        if (by == 0) return;
+    }
+    if (cue) x.wish.cue = if (at < 0) Engine.no_cue else @intCast(at) else x.wish.main = @intCast(at);
     x.pass();
     x.save();
 }
@@ -344,6 +375,7 @@ const File = struct {
     master: u8 = 0,
     cue: ?u8 = null,
     plugins_apart: bool = false,
+    cv: ?Cv.Profile = null,
     const Entry = struct { uid: []const u8 = "", name: []const u8 = "" };
 };
 /// Remembers what is chosen here from now on, and takes over what was last time.
@@ -355,6 +387,7 @@ pub fn remember(x: *Interface, io: std.Io, alloc: std.mem.Allocator, file: []con
     const parsed = std.json.parseFromSlice(File, alloc, said, .{ .ignore_unknown_fields = true }) catch return;
     defer parsed.deinit();
     const f = &parsed.value;
+    if (f.cv) |profile| x.cv = Cv.restore(profile);
     x.wish = .{
         .uid = .{ .from(f.input.uid), .from(f.output.uid) },
         .name = .{ .from(f.input.name), .from(f.output.name) },
@@ -365,12 +398,12 @@ pub fn remember(x: *Interface, io: std.Io, alloc: std.mem.Allocator, file: []con
         .apart = f.plugins_apart,
     };
 }
-fn save(x: *const Interface) void {
+pub fn save(x: *const Interface) void {
     const io = x.io orelse return;
     x.write(io) catch {};
 }
 fn write(x: *const Interface, io: std.Io) !void {
-    var room: [8192]u8 = undefined;
+    var room: [32768]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&room);
     const w = &x.wish;
     const said = try std.json.Stringify.valueAlloc(fixed.allocator(), File{
@@ -381,6 +414,7 @@ fn write(x: *const Interface, io: std.Io) !void {
         .master = w.main,
         .cue = if (w.cue == Engine.no_cue) null else w.cue,
         .plugins_apart = w.apart,
+        .cv = x.cv.profile(),
     }, .{ .whitespace = .indent_1 });
     if (std.fs.path.dirname(x.file)) |folder| try std.Io.Dir.cwd().createDirPath(io, folder);
     var more: [4096]u8 = undefined;
@@ -401,7 +435,20 @@ pub const Fake = struct {
     pub var lazy: usize = 1;
     var wanted: ?struct { u32, f64 } = null;
     pub var running: ?u32 = null;
-    pub const system = System{ .list = list, .usual = which, .rate = rate, .frames = frames, .start = start, .stop = stop };
+    pub var alert: u32 = 1;
+    pub var mapped = true;
+    fn alerts() u32 {
+        return alert;
+    }
+    fn verify(a: *Audio, d: *const Device, confirm: bool) bool {
+        if (confirm) a.cv.fault.store(false, .release);
+        for (there[0..count]) |*current| if (current.id == d.id) {
+            return mapped and current.uid.is(&d.uid) and current.outs == d.outs and current.rate == d.rate and
+                current.transport == d.transport and current.permitted == d.permitted;
+        };
+        return false;
+    }
+    pub const system = System{ .list = list, .usual = which, .rate = rate, .frames = frames, .start = start, .stop = stop, .alerts = alerts, .verify = verify };
 
     pub fn device(id: u32, name: []const u8, ins: u32, outs: u32) Device {
         return .{ .id = id, .uid = .from(name), .name = .from(name), .ins = ins, .outs = outs, .rate = 48000, .can = 0b1111, .frames = 512, .least = 32, .most = 2048, .late_out = 48 };
@@ -411,6 +458,8 @@ pub const Fake = struct {
         there[1] = device(2, "Microphone", 1, 0);
         there[2] = device(3, "Desk", 24, 22);
         count = 3;
+        alert = 1;
+        mapped = true;
         out = 1;
         in = 2;
         starts = 0;
@@ -453,6 +502,8 @@ pub const Fake = struct {
         starts += 1;
         if (!works) return error.AudioDevice;
         running = id;
+        a.device = id;
+        a.channels = @min(outs, 64);
         a.sides.count = (outs + 1) / 2;
     }
     fn stop(_: *Audio) void {

@@ -51,6 +51,8 @@ converters: Atomic(u32) = .init(0),
 inward: Atomic(u32) = .init(0),
 /// How often something was missing.
 gaps: Atomic(u32) = .init(0),
+/// Only a user-enabled run may provide control voltages or a tuning return.
+cv_run: Atomic(u32) = .init(0),
 
 /// The loudest of each channel since the main thread has asked last, as float bits.
 levels: [channels]Atomic(u32) = @splat(.init(0)),
@@ -198,6 +200,10 @@ pub fn read(x: *Inlet, out: *[channels][sig.block]f32, frames: usize) ?sig.Input
     const cut: f32 = @floatCast(@min(1, 1 / x.step));
     const wide = reach * @max(1, x.step) + 1;
     const some = groups(x.heard);
+    const run = x.cv_run.load(.acquire);
+    const settled = run != 0 and x.risen == rise and for (x.ghost[0..some]) |g| {
+        if (@reduce(.Max, @abs(g)) > 1e-6) break false;
+    } else true;
     if (!x.following and x.risen == 0 and for (x.ghost[0..some]) |g| {
         if (@reduce(.Max, @abs(g)) >= 1e-9) break false;
     } else true) {
@@ -226,7 +232,10 @@ pub fn read(x: *Inlet, out: *[channels][sig.block]f32, frames: usize) ?sig.Input
         if (here) x.risen = @min(rise, x.risen + 1);
         x.where += x.step;
     }
-    return .{ .count = x.heard, .data = out };
+    // Ordinary audio fades across gaps. A fading gate or a stale pitch
+    // is a spurious control event, so withhold it until a full fresh block.
+    return .{ .count = x.heard, .data = out, .cv_enabled = settled and
+        x.risen == rise and x.following and !x.missed and x.last != null and x.last.?.device.run == run };
 }
 /// What is between the frames, for so many lanes.
 fn at(x: *Inlet, cut: f32, some: usize) void {

@@ -359,6 +359,8 @@ pub fn become(s: *Session, other: *Session) !void {
 /// Changes places with another project, which then waits in there with all that
 /// it has. Playback goes on with the one that comes in.
 pub fn trade(s: *Session, other: *Session) !void {
+    if (s.engine.inlet) |i| i.cv_run.store(0, .release);
+    _ = s.engine.cv_generation.fetchAdd(1, .release);
     try s.engine.publish(&other.patch);
     s.engine.releaseSection();
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
@@ -1740,7 +1742,11 @@ pub fn busy(s: *const Session) bool {
         }
     }.f;
     for (s.strips.items) |x| if (loud(x.module) or loud(x.channel)) return true;
-    // A muted tuner still has to update when the transport is stopped.
-    for (s.patch.modules.items) |m| if (m.kind == .tuner and m.state.tuner.dirty.swap(false, .acquire)) return true;
+    // A muted tuner or live voltage can change while the transport rests.
+    for (s.patch.modules.items) |m| switch (m.kind) {
+        .tuner => if (m.state.tuner.dirty.swap(false, .acquire)) return true,
+        .cv_in => if (m.state.cv_in.changed()) return true,
+        else => {},
+    };
     return loud(s.out);
 }

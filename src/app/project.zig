@@ -29,7 +29,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = 20; // Performance sets and their MIDI controls.
+pub const version = 21; // CV In, CV Out and retired voltage inputs on Audio out.
+const staged = 20; // Performance sets and their MIDI controls.
 const ramped = 19; // Tempo ramps between points on the timeline.
 const frozen_version = 18; // Tracks that are frozen below their own sound.
 const packed_version = 17; // Samplers with a sound for every key.
@@ -1273,7 +1274,15 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     const modules = found.items;
     const cables = try a.alloc([4]u32, s.patch.cables.items.len);
-    for (cables, s.patch.cables.items) |*x, c| x.* = .{ c.from, c.output, c.to, c.input };
+    // Earlier readers would turn an inactive legacy voltage cable back
+    // into speaker audio. Require the new reader when saving such a song.
+    var voltage = false;
+    for (cables, s.patch.cables.items) |*x, c| {
+        x.* = .{ c.from, c.output, c.to, c.input };
+        if (c.input != 0 and !voltage) {
+            if (s.patch.find(c.to)) |m| voltage = m.kind == .outward;
+        }
+    }
     var decks = false;
     const tracks = try a.alloc(File.Column, s.strips.items.len);
     var laid = s.time.marks.items.len > 0;
@@ -1370,6 +1379,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     };
     for (modules) |e| {
         const m = s.patch.find(e.id).?;
+        voltage = voltage or m.kind == .cv_out or m.kind == .cv_in;
         if (m.kind != .channel and m.kind != .out) continue;
         const first: usize = if (m.kind == .channel) Module.Strip.trim else 1;
         for (e.settings[first..], m.about.params[first..]) |v, p| if (v.value != p.initial) {
@@ -1385,7 +1395,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (performs) version else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (voltage) version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,

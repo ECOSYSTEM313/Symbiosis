@@ -105,7 +105,10 @@ fn strays(s: *const Session) bool {
 }
 /// Something in the rack listens to the audio input, or plays an instrument outside.
 fn hears(s: *const Session) bool {
-    for (s.patch.cables.items) |c| if (s.patch.find(c.from).?.kind == .input) return true;
+    for (s.patch.cables.items) |c| switch (s.patch.find(c.from).?.kind) {
+        .input, .cv_in => return true,
+        else => {},
+    };
     return for (s.patch.modules.items) |m| {
         if (m.kind == .pigeon and m.state.pigeon.name.len > 0) break true;
         if (m.kind == .courier and m.state.courier.armed()) break true;

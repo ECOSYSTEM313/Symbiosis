@@ -189,6 +189,7 @@ fn fail(x: *Input) State {
     return .broken;
 }
 fn close(x: *Input) void {
+    x.inlet.cv_run.store(0, .release);
     if (x.running) x.system.stop(x);
     x.running = false;
 }

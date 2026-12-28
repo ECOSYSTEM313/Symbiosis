@@ -85,6 +85,30 @@ pub const Live = struct {
 pub const inputs = 64;
 /// Pairs of channels that can go out.
 pub const pairs = 32;
+/// The live audio interface lends this buffer to the rack during a callback.
+/// Values are still in volts. Only the interface knows their physical outlets.
+pub const Voltage = struct {
+    pub const buses = 8;
+    volts: [buses][Sides.room]f32 = undefined,
+    active: [Sides.room]u8 = undefined,
+    claimed: [Sides.room]u8 = undefined,
+    /// Oscillator tracking compensation belongs only to 1 V/oct pitch.
+    pitch: [Sides.room]u8 = undefined,
+
+    /// Conflicting sources must never add or depend on rack order. Keep
+    /// the claim through the whole frame, even if a third source follows.
+    pub fn put(cv: *Voltage, bus: u3, frame: usize, value: f32) void {
+        const bit = @as(u8, 1) << bus;
+        if (cv.claimed[frame] & bit != 0 or !std.math.isFinite(value)) {
+            cv.active[frame] &= ~bit;
+            cv.pitch[frame] &= ~bit;
+        } else {
+            cv.volts[bus][frame] = value;
+            cv.active[frame] |= bit;
+        }
+        cv.claimed[frame] |= bit;
+    }
+};
 /// What goes out beside the master, pair by pair, during one buffer. Several things may
 /// go to the same pair, which adds them up.
 pub const Sides = struct {
@@ -99,11 +123,19 @@ pub const Sides = struct {
     /// The pairs that something has gone to, one bit each. The others hold nothing.
     used: u32 = 0,
     data: [pairs][room]Pair = undefined,
+    cv: ?*Voltage = null,
+    /// Exclusive mono return during an oscillator sweep.
+    calibration: ?struct { channel: usize, data: *[room]f32, collected: usize = 0 } = null,
 
     pub fn begin(s: *Sides, frames: usize) void {
         s.used = 0;
         s.at = 0;
         s.frames = @min(frames, room);
+        if (s.cv) |cv| {
+            @memset(cv.active[0..s.frames], 0);
+            @memset(cv.claimed[0..s.frames], 0);
+            @memset(cv.pitch[0..s.frames], 0);
+        }
     }
     /// All of a pair in this buffer. Null if the device has no such pair.
     pub fn of(s: *Sides, pair: usize) ?[]Pair {
@@ -127,6 +159,8 @@ pub const Input = struct {
     data: *const [inputs][block]f32,
     /// Jacks whose channels are not there are as good as unplugged.
     bare: bool = false,
+    /// Only the live input selected and enabled in the audio interface.
+    cv_enabled: bool = false,
 };
 /// Where the song is during one block.
 pub const Context = struct {

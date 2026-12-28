@@ -57,8 +57,11 @@ fn mainPair(ui: *const Ui) usize {
     const x = ui.interface orelse return 0;
     return if (x.wish.main < x.pairs()) x.wish.main else 0;
 }
+fn reserved(ui: *const Ui, pair: usize) bool {
+    return if (ui.interface) |x| x.reserved(pair) else false;
+}
 fn usable(ui: *const Ui, pair: u8) bool {
-    return pair < pairCount(ui) and pair != mainPair(ui);
+    return pair < pairCount(ui) and pair != mainPair(ui) and !reserved(ui, pair);
 }
 fn suggestion(desk: *const @This(), s: *const Session) ?i32 {
     const target = if (desk.reference) |ref| ref.integrated else -14;
@@ -159,7 +162,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
             const pair = &r.pairs[k];
             const old = pair.load(.monotonic);
             var next: usize = if (old == Room.off) 0 else @as(usize, old) + 1;
-            while (next < pairCount(ui) and (next == mainPair(ui) or next == r.pairs[1 - k].load(.monotonic))) next += 1;
+            while (next < pairCount(ui) and (reserved(ui, next) or next == mainPair(ui) or next == r.pairs[1 - k].load(.monotonic))) next += 1;
             pair.store(if (next < pairCount(ui)) @intCast(next) else Room.off, .monotonic);
             if (pairCount(ui) < 2) ui.status = "Choose an interface with another output pair in AUDIO for separate headphones.";
         },

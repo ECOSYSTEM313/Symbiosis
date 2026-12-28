@@ -8,8 +8,8 @@ Facts come from makers' papers and the MIDI specification where a link stands be
 
 1. **MIDI in is in good shape.** Knobs with 7 and 14 bits, NRPN, RPN, endless knobs, SysEx, 33 built-in surface models and your own ones all work in the tests.
 2. **[MIDI Control](../README.md#midi-control) sends to hardware.** Eight automatable knobs send 7-bit CC, 14-bit CC pairs, NRPN and SysEx. The next check is a physical synth with a documented parameter map.
-3. **CV needs more than two output channels first.** The rack has the cables for it already. What is missing is a safe way out: a chosen audio device, never the loudspeakers.
-4. **Protect the loudspeakers before that.** A patch in the rack can already send a steady voltage to the master. A DC blocker and a limiter at its end are a small step, and useful even without CV.
+3. **[CV Out](CV.md) uses dedicated channels on the named multichannel interface.** Choose and verify the DC lines, measure both test levels and arm each bus by hand. Enable [CV In](CV.md#play-the-rack-from-an-external-sequencer) separately. The oscillator sweep uses a mono audio return. Physical testing remains open.
+4. **Physical audio outputs** have a 5 Hz DC blocker and a hard sample ceiling. CV enters the output buffer after this stage. Check the routing inside the interface separately.
 
 ## What is built
 
@@ -60,7 +60,7 @@ CV leaves the computer through an audio interface whose outputs pass a steady vo
 | RME UFX III | Up to 9.5 V on a mono plug | [Manual](https://rme-audio.de/downloads/fface_ufx3_e.pdf) |
 | MOTU, many models | ±2 to ±9 V | [Maker](https://motu.com/techsupport/technotes/testing-analog-outputs-for-control-voltage-compatibility/) |
 
-Most of the usual interfaces block steady voltages at their inputs. Triggers and clocks pass such inputs and outputs all the same, because they are short.
+Check input coupling separately from output coupling. A [DC-blocking filter](https://expert-sleepers.co.uk/downloads/manuals/es9_user_manual_1.3.pdf#page=9) can remove sustained pitch or gate voltages.
 
 | Signal | Usual value |
 | --- | --- |
@@ -69,7 +69,7 @@ Most of the usual interfaces block steady voltages at their inputs. Triggers and
 | Modulation | ±5 V, or 0 to 10 V |
 | Clock | 24 a quarter for DIN sync, 2 for a volca, mostly 4 in Eurorack |
 
-One volt an octave means that 1 cent is 0.83 mV, and no two interfaces have the same full level. **So every output has to be calibrated**: two points by hand at first, and later by listening to the oscillator.
+One volt an octave means that 1 cent is 0.83 mV, and no two interfaces have the same full level. Measure two voltage levels on every output with a meter. For pitch, a separate [oscillator sweep](CV.md#tune-an-oscillator) estimates and verifies the scale and offset for the connected instrument.
 
 ### Rules for a safe output
 
@@ -87,20 +87,20 @@ Effort is an estimate for this code: small, medium or large.
 
 | | Step | Effort | What it gives |
 | --- | --- | --- | --- |
-| 1 | DC blocker and limiter at the end of the master | Small | Safe loudspeakers, now and with CV |
+| 1 | DC blocker and hard sample ceiling after monitoring | Implemented | Reduces steady offsets and bounds physical audio samples |
 | 2 | [MIDI Control](../README.md#midi-control) | Implemented | Clip automation for hardware parameters. Verify timing and templates with a physical instrument |
-| 3 | An external instrument: notes to a chosen device and channel, its sound back from an input, its delay made up for | Medium | Hardware tracks. It also ends the limit that all tracks play all devices |
-| 4 | Outputs with more than two channels, on a chosen audio device | Medium | Single outputs for tracks, and the ground for CV |
-| 5 | CV out as a rack module: pitch, gate, modulation, calibration by hand | Medium | Modular systems |
-| 6 | Clock, run and reset as voltages, 1 to 48 a quarter | Small after 5 | Also works with ordinary interfaces |
-| 7 | CV in: gate, pitch, envelope | Medium | Modular systems play Symbiosis |
-| 8 | Calibration by listening | Medium | Pure octaves without a voltmeter |
+| 3 | [Homing Pigeon](../README.md#instruments-outside-the-computer) | Implemented | A chosen MIDI device, channel and audio return |
+| 4 | Multichannel outputs on a chosen audio device | Implemented | Individual track outputs and dedicated CV channels |
+| 5 | [CV Out](CV.md) with pitch, gate, modulation and manual calibration | Implemented | Verify the measured range on hardware |
+| 6 | Clock, run and reset as voltages, 1 to 48 a quarter | Implemented | The same DC line checks apply to all modes |
+| 7 | [CV In](CV.md#play-the-rack-from-an-external-sequencer) with pitch, gate, modulation, envelope and volts | Implemented | Modular systems play Symbiosis |
+| 8 | [Oscillator tuning](CV.md#tune-an-oscillator) by listening | Implemented | Pitch correction verified against a separate note |
 | 9 | A librarian that asks for the sounds of a synthesizer and keeps them in the project | Medium | A song opens with its hardware as it was |
 | 10 | Identity request on plugging in | Small | Devices are known even under another name |
 | 11 | MIDI time code and machine control | Medium | Old recorders and video |
 | 12 | [MPE input and output](../README.md#mpe-and-per-note-expression) | Implemented with manual zones | Verify member channels and bend ranges on physical devices |
 
-Steps 1 and 2 belong together. They need no new kind of audio device, and any synthesizer with a MIDI socket is enough to try them.
+The [practice rack](CV%20Practice.symbiosis) demonstrates steps 5 and 6 without storing permission to use an output.
 
 ## What is not certain
 

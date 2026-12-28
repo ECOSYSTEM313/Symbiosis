@@ -116,7 +116,7 @@ control stops the song. Pause live decks separately.
 ## Save and verify
 
 Save in `.symbiosis` format to keep the set and MIDI assignments. Projects
-with set lists or stage mappings use format 20. Earlier projects remain
+with set lists or stage mappings use format 20 or later. Earlier projects remain
 readable. Undo, redo and project versions retain the running order. DAWproject
 export transfers timeline markers and reports that stage settings stay local.
 

@@ -142,7 +142,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(0, 0, g.w, head_h, 0x07080c);
     const name = if (ui.exports.song.len > 0) ui.exports.song else "Untitled";
     g.text(.body, 24, 8, style.dim, style.fit(style.print(&t.says, "{s}{s}{s}", .{ name, if (sings) " · " else "", if (sings) t.all.?.name else "" }), style.body(g.w - 400)));
-    g.text(.small, g.w - 336, 9, style.off, "Space plays · arrows turn · Esc leaves");
+    if (!ui.cvOff(g.w - 170, 6)) g.text(.small, g.w - 336, 9, style.off, "Space plays · arrows turn · Esc leaves");
     ui.small(g.w - 74, 6, 50, 18, "CLOSE", style.dim, false, .{ .stage = .close });
 }
 fn width(str: []const u8) i32 {

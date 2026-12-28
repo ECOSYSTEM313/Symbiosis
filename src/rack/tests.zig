@@ -13,6 +13,11 @@ const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 const reference = @embedFile("techno");
 
+test {
+    _ = @import("voltage_tests.zig");
+    _ = @import("cv_input_tests.zig");
+}
+
 pub const Rig = struct {
     engine: Engine,
     patch: Patch,
@@ -513,6 +518,8 @@ test "each setting of each module stays finite at both ends" {
             for (0..Module.max_in) |jack| for (0..4) |v| h.hold(jack, v, r.float(f32) * 4 - 2);
             for (0..6) |_| {
                 h.run(m, 4, 64);
+                // CV Out has no rack output. Its private bus is checked in voltage_tests.zig.
+                if (m.out.len == 0) continue;
                 for (0..m.out[0].count()) |v| for (0..64) |i| {
                     const x = m.out[0].at(v, i);
                     errdefer std.debug.print("{t}, round {d}: {any}\n", .{ kind, n, x });

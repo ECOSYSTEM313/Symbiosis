@@ -27,7 +27,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|lab|studio|clip-view|session|dj|set-list] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|lab|studio|clip-view|session|dj|set-list] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -269,9 +269,59 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     ui.* = .{ .io = init.io, .midi = midi };
     if (project.len > 0) ui.exports.song = std.fs.path.stem(project);
     defer ui.deinit(s);
+    // A picture shows a simulated interface without opening a device.
+    var desk: Interface = undefined;
+    var audio: ?*Audio = null;
+    defer if (audio) |a| a.destroy(alloc);
     var beat: f64 = 0;
     for (how) |x| if (!isProject(x)) {
-        if (std.mem.eql(u8, x, "canyon")) {
+        const cv_in = std.mem.eql(u8, x, "cv-in");
+        const tune = std.mem.eql(u8, x, "cv-tune");
+        if (std.mem.eql(u8, x, "cv") or cv_in or tune) {
+            if (audio == null) audio = try Audio.create(alloc, 48000);
+            desk = .{ .audio = audio.?, .system = Interface.Fake.system };
+            const example = Interface.Fake.device(3, "Studio (simulated)", 8, 8);
+            desk.now = example;
+            desk.devices[0] = example;
+            desk.count = 1;
+            desk.state = .open;
+            desk.wish.uid[1] = example.uid;
+            desk.wish.name[1] = example.name;
+            desk.cv.uid = example.uid;
+            desk.cv.channels = .{ 3, 4, 5, 6, 7, 8, 0, 0 };
+            desk.cv.calibration[2] = .{ .minus = -4975, .plus = 4980, .low = -3000, .high = 5000 };
+            ui.interface = &desk;
+            ui.wires.cv_panel = true;
+            ui.wires.cv_tune = cv_in or tune;
+            if (ui.wires.cv_tune) {
+                desk.wish.uid[0] = example.uid;
+                desk.wish.name[0] = example.name;
+                desk.cv.receiving = true;
+                desk.cv.rx_run = 1;
+                ui.wires.loud[0] = 0.2;
+            }
+            if (cv_in) {
+                desk.cv.uid = .{};
+                for (s.patch.modules.items) |m| {
+                    if (m.kind != .cv_in) continue;
+                    const input: u8 = @intCast(m.get(0));
+                    if (input > example.ins) continue;
+                    const display = @import("rack/cv_input.zig").Reading{
+                        .input = input,
+                        .mv = if (input == 2) 5000 else 0,
+                        .gate = input == 2,
+                    };
+                    m.state.cv_in.meter.store(@bitCast(display), .monotonic);
+                }
+                ui.wires.loud[0] = 0;
+            } else if (tune) {
+                desk.cv.confirmed = true;
+                desk.cv.state = .success;
+                desk.cv.result = .{ .scale = 1.02, .offset = -0.009, .cents = 0.4 };
+            }
+            ui.tab = .audio;
+            ui.low = true;
+        } else if (std.mem.eql(u8, x, "canyon")) {
             if (Ui.notes.kitOf(s) == null) {
                 var room: [Session.longest]u32 = undefined;
                 tracks: for (s.strips.items, 0..) |_, i| {

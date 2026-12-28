@@ -569,6 +569,10 @@ pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
 }
 /// Another project is open.
 pub fn reset(ui: *Ui, s: *Session) void {
+    if (ui.interface) |x| {
+        Interface.Cv.stopInput(x);
+        Interface.Cv.off(x);
+    }
     WarpEdit.close(ui, s);
     Recall.close(ui, s);
     s.engine.room.talk.store(false, .release);
@@ -1134,7 +1138,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .pigeon => |p| PigeonPanel.press(ui, s, p),
         .courier => |p| CourierPanel.press(ui, s, p),
         .rein => |p| Reins.press(ui, s, p, x, y, twice),
-        .wire => |p| Wires.press(ui, s, p),
+        .wire => |p| Wires.press(ui, s, p, twice),
         .mix => |p| Mix.press(ui, s, p, x, y, twice),
         .learn => |k| if (s.patch.find(k.id)) |m| {
             const p = m.state.plugin;
@@ -1148,7 +1152,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .knob => |k| if (s.patch.find(k.id)) |m| {
             if (m.kind == .courier) m.chosen = @intCast(k.index);
-            ui.turn(.{ .setting = k }, m.shareAt(k.index, m.heard(k.index)), x, y, 180);
+            ui.turn(.{ .setting = k }, m.shareAt(k.index, m.heard(k.index)), x, y, if (m.kind == .cv_in and k.index == 1) 1175 else 180);
             Automation.touch(ui, s, knobOf(k));
             if (twice) ui.dial(s, m.shareAt(k.index, @floatFromInt(m.begins(k.index))));
         },
@@ -2265,7 +2269,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     if (Wires.tick(ui, s)) changed = true;
     if (ui.input) |x| {
         const old = x.text();
-        if (x.tick(s.listens())) {
+        if (x.tick(s.listens() or (ui.interface != null and ui.interface.?.cv.receiving))) {
             changed = true;
             // A hint stays if there is nothing to say.
             if (x.text().len > 0 or ui.status.ptr == old.ptr) ui.status = x.text();
@@ -3338,6 +3342,13 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     ui.hit(d.x + d.w - 34, d.y, 34, 25, .show_detail);
     if (!ui.expandedClip()) ui.hit(d.x, d.y - 3, d.w, 7, .split);
 }
+/// Keep a single-click cut-off visible even in a locked performance view.
+pub fn cvOff(ui: *Ui, x: i32, y: i32) bool {
+    const hardware = ui.interface orelse return false;
+    if (hardware.cv.armed == 0 and hardware.cv.probe == null and hardware.cv.tuning == null) return false;
+    ui.small(x, y, 80, 18, "CV ALL OFF", style.red, true, .{ .wire = .{ .cv = .clear } });
+    return true;
+}
 fn drawFoot(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     const f = ui.areas().foot;
@@ -3355,6 +3366,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
     const load = style.print(&buf, "audio {d:.1} %", .{ui.load * 100});
     var right = f.x + f.w - 8 - Screen.measure(.small, load, 0);
     g.text(.small, right, f.y + 3, style.dim, load);
+    if (ui.cvOff(right - 94, f.y)) right -= 94;
     var little: [32]u8 = undefined;
     if (Exports.brief(ui, &little)) |x| {
         const w = Screen.measure(.small, x, 0);
@@ -3373,7 +3385,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .apart = .show });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Maker.inSight(ui)) Maker.hint(ui) else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Maker.inSight(ui)) Maker.hint(ui) else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint(ui) else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         const st = &n.clip.settings;
         break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });

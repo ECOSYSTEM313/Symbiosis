@@ -142,6 +142,8 @@ inlet: ?*Inlet = null,
 /// plays the metronome and the browser. Without that pair, the master does. The first is
 /// set before playback begins.
 sides: ?*sig.Sides = null,
+/// A whole new patch must never inherit the previous hardware permission.
+cv_generation: Atomic(u32) = .init(0),
 cue: Atomic(u8) = .init(no_cue),
 room: @import("room.zig") = .{},
 /// Takes along what is played. See `attach`.
@@ -380,7 +382,20 @@ fn play(e: *Engine, out: []sig.Pair) void {
         while (heard < live.len and live[heard].frame < done + ctx.frames) : (heard += 1) live[heard].frame -= @intCast(done);
         ctx.live = live[first..heard];
         ctx.input = if (e.host) |h| h.read(&e.input, done, ctx.frames) else if (e.inlet) |x| x.read(&e.input, ctx.frames) else null;
-        if (e.sides) |s| s.at = done;
+        if (e.sides) |s| {
+            s.at = done;
+            if (s.calibration) |*tap| if (ctx.input) |input| {
+                if (tap.channel < input.count and e.host == null) {
+                    const source = e.input[tap.channel][0..ctx.frames];
+                    if (input.cv_enabled and tap.collected == done and done + ctx.frames <= s.frames) {
+                        @memcpy(tap.data[done..][0..ctx.frames], source);
+                        tap.collected += ctx.frames;
+                    }
+                    // Do not echo a tuning return through monitoring or the patch.
+                    @memset(source, 0);
+                }
+            };
+        }
         ctx.sides = e.sides;
         e.room.talkback(&ctx);
         if (e.plan) |p| {

@@ -259,10 +259,14 @@ cannot establish a safe hardware latency.
       sample-accurate position chase.
 
 16. **Safe CV and DC-free physical outputs**
-    - Follow [CONTROL.md](CONTROL.md): dedicated
-      CV device selection, explicit channel arming, voltage limits, 0 V stop
-      state, calibration, and master/phone/export isolation.
-    - Add gate, pitch, clock/run/reset, CV input, and calibration listening.
+    - [CV Out](CV.md) implements eight buses, manual output verification,
+      two-point calibration, limits, a return to zero and separate hardware
+      routing for pitch, gate, modulation, clock, run and reset.
+    - [CV In](CV.md#play-the-rack-from-an-external-sequencer) converts a named
+      live input to pitch, gate, modulation, envelope and voltage.
+    - [Oscillator tuning](CV.md#tune-an-oscillator) measures and verifies a
+      pitch correction for each output. Hardware testing remains open.
+      See [control hardware](CONTROL.md) for the design.
 
 ### P1: interoperability and workflow
 
