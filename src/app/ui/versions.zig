@@ -472,7 +472,7 @@ fn drawSteps(ui: *Ui, s: *const Session, a: Area, side: Area) void {
     for ([_][]const u8{
         "Click a step, and the song is as it was right after it.",
         "The later ones stay until you change something.",
-        "↑ and ↓ go one step forward or back.",
+        "Up and Down go one step forward or back.",
         "The steps end with the program. The versions stay.",
     }, 0..) |text, k| g.text(.small, side.x, side.y + 24 + @as(i32, @intCast(k)) * line, style.dim, style.fit(text, style.small(side.w)));
 }
@@ -706,6 +706,6 @@ pub fn hint(ui: *const Ui) []const u8 {
     return switch (ui.typing) {
         .draft => "Return keeps what is here now under this name. Without a name it gets a number.",
         .version => "Return gives it this name. A version with a name stays until somebody throws it out.",
-        else => if (ui.versions.waiting != null) "Up and down go straight on to the next version. Return brings the song back, and U makes this version the song." else "Up and down choose a version. Return looks at it and comes back, U restores it, Delete throws it out. Bright clips are different now.",
+        else => if (ui.past.steps) "Up and down go one step forward or back. Esc shows the versions." else if (ui.versions.waiting != null) "Up and down go straight on to the next version. Return brings the song back, and U makes this version the song." else "Up and down choose a version. Return looks at it and comes back, U restores it, Delete throws it out. Bright clips are different now.",
     };
 }

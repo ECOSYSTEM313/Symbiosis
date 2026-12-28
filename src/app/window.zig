@@ -19,6 +19,7 @@ const Collect = @import("collect.zig");
 const Editor = @import("editor.zig");
 const Archive = @import("archive.zig");
 const Marker = @import("marker.zig");
+const Menus = @import("menus.zig");
 const cocoa = @import("cocoa.zig");
 const Gamepad = @import("gamepad.zig");
 const Module = @import("../rack/module.zig");
@@ -262,57 +263,26 @@ fn menu(app: Obj) void {
         }
     }.f;
     const bar = new("NSMenu");
-    // With a command key, and Shift, Option or Control if it says so.
-    const shift = 1 << 17;
-    const control = 1 << 18;
-    const option = 1 << 19;
-    const held = 1 << 20;
-    const Item = struct { title: ?Text, action: Text = "command:", key: Text = "", with: usize = 0, what: ?Ui.Command = null, window_action: ?Windows.Action = null };
-    const line: Item = .{ .title = null };
-    for ([_]Text{ "Symbiosis", "File", "Edit", "Create", "View", "Window" }, [_][]const Item{
-        &.{ .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" }, line, .{ .title = "Settings…", .key = ",", .what = .preferences }, line, .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" }, .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option }, .{ .title = "Show All", .action = "unhideAllApplications:" }, line, .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" } },
-        &.{ .{ .title = "New", .action = "newProject:", .key = "n" }, .{ .title = "Open…", .action = "openProject:", .key = "o" }, .{ .title = "Open without Plug-ins…", .action = "openAsleep:" }, line, .{ .title = "Save", .action = "saveProject:", .key = "s" }, .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift }, .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version }, .{ .title = "Collect Sounds", .action = "collectSounds:" }, .{ .title = "Find Missing Sounds…", .what = .find_sounds }, .{ .title = "Wake All Plug-ins", .what = .wake }, line, .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce }, line, .{ .title = "Import DAWproject…", .action = "importDAWproject:" }, .{ .title = "Export DAWproject…", .action = "exportDAWproject:" }, line, .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes }, .{ .title = "Save Notes as MusicXML", .what = .save_xml }, .{ .title = "Save Notes as MIDI", .what = .save_midi } },
-        &.{ .{ .title = "Undo", .key = "z", .what = .undo }, .{ .title = "Redo", .key = "z", .with = shift, .what = .redo }, .{ .title = "Undo Steps", .key = "z", .with = option, .what = .steps }, line, .{ .title = "Cut", .key = "x", .what = .cut }, .{ .title = "Copy", .key = "c", .what = .copy }, .{ .title = "Paste", .key = "v", .what = .paste }, .{ .title = "Duplicate", .key = "d", .what = .duplicate }, .{ .title = "Delete", .what = .delete }, .{ .title = "Select All", .key = "a", .what = .all }, line, .{ .title = "Split", .key = "e", .what = .split }, .{ .title = "Loop This Part", .key = "l", .what = .loop_it }, line, .{ .title = "Rename", .key = "r", .what = .rename }, .{ .title = "Type Words on the Notes", .what = .words }, .{ .title = "Search the Browser", .key = "f", .what = .search } },
-        &.{ .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track }, .{ .title = "Audio Track", .key = "t", .what = .audio_track }, .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track }, line, .{ .title = "Group Tracks", .key = "g", .what = .group }, .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup }, .{ .title = "Freeze or Unfreeze Track", .key = "f", .with = shift, .what = .freeze }, .{ .title = "Turn Track into Sound", .key = "f", .with = option, .what = .commit }, line, .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip }, line, .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene }, .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark }, .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo }, .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write }, line, .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes }, .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten }, line, .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin }, .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin }, line, .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart }, .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice }, .{ .title = "Network for Watershed…", .what = .network } },
-        &.{ .{ .title = "Clip View", .key = "1", .with = option, .what = .clip_view }, .{ .title = "Session View", .key = "2", .with = option, .what = .session_view }, .{ .title = "DJ View", .key = "3", .with = option, .what = .dj_view }, .{ .title = "Studio View", .key = "4", .with = option, .what = .studio_view }, .{ .title = "Lock or Unlock View", .key = "l", .with = option, .what = .view_lock }, line, .{ .title = "Grid or Timeline", .key = "1", .what = .page }, .{ .title = "Rack", .key = "6", .what = .rack }, .{ .title = "Lab", .key = "7", .what = .lab }, .{ .title = "Clip or Devices", .key = "2", .what = .tab }, .{ .title = "Automation", .key = "4", .what = .automation }, .{ .title = "Score", .key = "8", .what = .score }, .{ .title = "Chords", .key = "9", .what = .chords }, .{ .title = "Lyrics", .key = "0", .what = .lyrics }, .{ .title = "Set List and Stage", .key = "0", .with = option, .what = .set_list }, .{ .title = "Stage with the Words", .key = "0", .with = shift, .what = .stage }, .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain }, .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline }, .{ .title = "Fold a Group or Show Its Tracks", .what = .fold }, line, .{ .title = "Next Segment of the Loop", .key = "]", .what = .next_segment }, .{ .title = "Segment Before It", .key = "[", .what = .last_segment }, line, .{ .title = "Browser", .key = "b", .with = option, .what = .browser }, .{ .title = "Lower Part", .key = "l", .with = shift | option, .what = .detail }, line, .{ .title = "Metronome", .key = "k", .with = shift, .what = .click }, .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard }, .{ .title = "MIDI Map", .key = "m", .what = .map }, .{ .title = "MIDI Devices", .key = "3", .what = .midi }, .{ .title = "Follow a MIDI Clock", .what = .follow }, line, .{ .title = "Versions", .key = "5", .what = .versions }, line, .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control } },
-        &.{
-            .{ .title = "Main Window", .window_action = .project_window, .key = "7", .with = option },
-            .{ .title = "Mixer Window", .window_action = .mixer, .key = "5", .with = option },
-            .{ .title = "Stage Display", .window_action = .stage, .key = "6", .with = option },
-            line,
-            .{ .title = "Move to Next Display", .window_action = .move },
-            .{ .title = "Bring All Windows Back", .window_action = .recover_all },
-            line,
-            .{ .title = "Save Window Layout 1", .window_action = .save1 },
-            .{ .title = "Save Window Layout 2", .window_action = .save2 },
-            .{ .title = "Save Window Layout 3", .window_action = .save3 },
-            .{ .title = "Recall Window Layout 1", .window_action = .recall1, .key = "1", .with = control },
-            .{ .title = "Recall Window Layout 2", .window_action = .recall2, .key = "2", .with = control },
-            .{ .title = "Recall Window Layout 3", .window_action = .recall3, .key = "3", .with = control },
-            line,
-            .{ .title = "Close", .action = "performClose:", .key = "w" },
-            .{ .title = "Minimize", .action = "performMiniaturize:" },
-            .{ .title = "Zoom", .action = "performZoom:" },
-        },
-    }) |title, items| {
+    for (Menus.all) |m| {
+        const title = m.title;
         const slot = new("NSMenuItem");
         const list = call(Obj, call(Obj, objc_getClass("NSMenu"), "alloc", .{}), "initWithTitle:", .{string(title)});
-        for (items) |i| {
+        for (m.items) |i| {
             const text = i.title orelse {
                 call(void, list, "addItem:", .{call(Obj, objc_getClass("NSMenuItem"), "separatorItem", .{})});
                 continue;
             };
             const edit = if (i.what) |what| editSelector(what) else null;
-            const action = if (i.window_action != null) "windowAction:" else edit orelse i.action;
+            const action: Text = if (i.window != null) "windowAction:" else edit orelse if (i.action) |x| x.ptr else "command:";
             const item = call(Obj, call(Obj, objc_getClass("NSMenuItem"), "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ string(text), sel_registerName(action), string(i.key) });
-            call(void, item, "setKeyEquivalentModifierMask:", .{held | i.with});
+            call(void, item, "setKeyEquivalentModifierMask:", .{Menus.command | i.with});
             if (i.what) |w| call(void, item, "setTag:", .{@as(isize, @backingInt(w))});
-            if (i.window_action) |w| call(void, item, "setTag:", .{@as(isize, @backingInt(w))});
+            if (i.window) |w| call(void, item, "setTag:", .{@as(isize, @backingInt(w))});
             // Let the active text field, plug-in or window handle standard edits.
             if (edit == null and class_getInstanceMethod(call(Obj, view, "class", .{}), sel_registerName(action)) != null) call(void, item, "setTarget:", .{view});
             call(void, list, "addItem:", .{item});
         }
-        if (std.mem.eql(u8, std.mem.span(title), "Window")) call(void, app, "setWindowsMenu:", .{list});
+        if (std.mem.eql(u8, title, "Window")) call(void, app, "setWindowsMenu:", .{list});
         call(void, slot, "setSubmenu:", .{list});
         call(void, bar, "addItem:", .{slot});
     }
@@ -811,7 +781,16 @@ fn displaysChanged(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     awake = 3;
 }
 fn windowAction(_: Obj, _: Obj, item: Obj) callconv(.c) void {
-    const action: Windows.Action = @fromBackingInt(@intCast(call(isize, item, "tag", .{})));
+    arrange(@fromBackingInt(@intCast(call(isize, item, "tag", .{}))));
+}
+/// The finder has found one of the menu items that only the window system can carry out.
+fn carryOut(i: *const Menus.Item) void {
+    if (i.window) |w| return arrange(w);
+    const sel = sel_registerName(i.action orelse return);
+    const to: ?Obj = if (class_getInstanceMethod(call(Obj, view, "class", .{}), sel) != null) view else null;
+    _ = call(bool, call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{}), "sendAction:to:from:", .{ sel, to, view });
+}
+fn arrange(action: Menus.Window) void {
     Windows.act(action) catch |err| {
         ui.status = switch (err) {
             error.OneScreen => "Connect another display to move this window.",
@@ -901,7 +880,7 @@ fn keyDown(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     if (call(usize, event, "modifierFlags", .{}) & 1 << 20 != 0) return;
     const ch = letterOf(event) orelse return;
     // Only the arrows and what is typed repeat.
-    if (call(bool, event, "isARepeat", .{}) and ui.typing == .none and (ch < 0xf700 or ch > 0xf703)) return;
+    if (call(bool, event, "isARepeat", .{}) and ui.typing == .none and !ui.finder.on and (ch < 0xf700 or ch > 0xf703)) return;
     awake = 3;
     modify(event);
     _ = ui.key(session, ch, .{ .shift = ui.fine, .option = ui.twin, .text = std.mem.span(call(Text, call(Obj, event, "characters", .{}), "UTF8String", .{})) });
@@ -1154,6 +1133,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .pace => pace(),
             .lost => |n| findSounds(n),
             .wake => |id| wakePlugins(id),
+            .menu => |i| carryOut(i),
             .sample => |id| hearing(.{ .sampler = id }),
             .sound => |spot| hearing(.{ .cell = spot }),
             .lay => |to| hearing(.{ .lane = to }),

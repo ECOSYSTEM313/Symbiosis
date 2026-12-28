@@ -384,7 +384,13 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
                 }
             }
             Ui.Canyon.open(ui, s, null);
-        } else if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "automation")) ui.automate(s, true) else if (std.mem.eql(u8, x, "score")) ui.showScore(s) else if (std.mem.eql(u8, x, "tracker")) ui.showTracker(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.mem.eql(u8, x, "set-list")) ui.command(s, .set_list) else if (std.mem.eql(u8, x, "clip-view")) ui.command(s, .clip_view) else if (std.mem.eql(u8, x, "session")) ui.command(s, .session_view) else if (std.mem.eql(u8, x, "studio")) ui.command(s, .studio_view) else if (std.mem.eql(u8, x, "locked")) ui.view_locked = true else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.visit(s, v) else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
+        } else if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "automation")) ui.automate(s, true) else if (std.mem.eql(u8, x, "score")) ui.showScore(s) else if (std.mem.eql(u8, x, "tracker")) ui.showTracker(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.mem.eql(u8, x, "set-list")) ui.command(s, .set_list) else if (std.mem.eql(u8, x, "clip-view")) ui.command(s, .clip_view) else if (std.mem.eql(u8, x, "session")) ui.command(s, .session_view) else if (std.mem.eql(u8, x, "studio")) ui.command(s, .studio_view) else if (std.mem.eql(u8, x, "steps")) ui.command(s, .steps) else if (std.mem.eql(u8, x, "return")) {
+            _ = ui.key(s, '\r', .{});
+        } else if (std.mem.startsWith(u8, x, "find-")) {
+            // The words come with dashes between them.
+            ui.command(s, .finder);
+            for (x["find-".len..]) |c| _ = ui.key(s, if (c == '-') ' ' else c, .{ .text = if (c == '-') " " else &.{c} });
+        } else if (std.mem.eql(u8, x, "locked")) ui.view_locked = true else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.visit(s, v) else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
             ui.screen.resize(try std.fmt.parseInt(i32, x[0..k], 10), try std.fmt.parseInt(i32, x[k + 1 ..], 10));
         } else beat = try std.fmt.parseFloat(f64, x);
     };

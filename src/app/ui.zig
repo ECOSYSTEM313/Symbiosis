@@ -77,6 +77,7 @@ pub const Bay = @import("ui/bay.zig");
 pub const Reins = @import("ui/reins.zig");
 pub const Presets = @import("ui/presets.zig");
 pub const WarpEdit = @import("ui/warp.zig");
+pub const Finder = @import("ui/finder.zig");
 pub const Recall = @import("ui/recall.zig");
 pub const Zones = @import("ui/zones.zig");
 const CourierPanel = @import("ui/courier.zig");
@@ -100,6 +101,7 @@ pub const Action = union(enum) {
     lane_reset,
     lane_cursor,
     warp_edit: WarpEdit.Press,
+    finder: Finder.Press,
     recall: Recall.Press,
     tempo,
     tap,
@@ -385,7 +387,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -410,6 +412,8 @@ pub const Wish = union(enum) {
     lost: u64,
     /// That a plug-in starts which was left out when the song was opened, or all of them.
     wake: ?u32,
+    /// One of the menus' own, such as Save.
+    menu: *const @import("menus.zig").Item,
 };
 
 screen: Screen = .{},
@@ -522,6 +526,7 @@ work: Track.Lister = .{},
 /// Device problems and what did not work.
 groove: ?@import("recall.zig").Groove = null,
 warp_edit: ?*@import("warp.zig") = null,
+finder: Finder = .{},
 recall: ?*@import("recall.zig") = null,
 status: []const u8 = "",
 /// Room for what is said.
@@ -594,6 +599,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
     ui.mix = .{};
     ui.drag = .none;
     ui.typing = .none;
+    Finder.close(ui);
     ui.focus = .clip;
     ui.master = false;
     ui.status = "";
@@ -1052,6 +1058,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.auto.at = @intFromFloat(std.math.clamp(editor.snap(ui, s, clip.scale(ui, s).tickAt(x)), 0, Session.Timeline.longest - 1));
         },
         .warp_edit => |action| WarpEdit.press(ui, s, action, x),
+        .finder => |action| Finder.press(ui, s, action),
         .recall => |action| Recall.press(ui, s, action),
         .tempo => if (s.engine.follow.load(.monotonic)) {
             ui.status = "The clock from outside decides about the tempo. EXT ends that.";
@@ -2445,7 +2452,7 @@ fn addTrack(ui: *Ui, s: *Session, kind: Session.Kind) void {
     const i = s.addTrack(kind) catch |e| return ui.say(e);
     ui.select(s, i);
     ui.focus = .track;
-    ui.tab = .devices;
+    if (!ui.view_locked) ui.tab = .devices;
 }
 /// Takes tracks away, one bit for each, and with a group all that are in it.
 fn removeTracks(ui: *Ui, s: *Session, which: Session.Bits) !void {
@@ -2508,6 +2515,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     if (ui.preferences.current != null) return Preferences.wheel(ui, x, y, dx, dy);
     if (ui.set_list.on) return Show.wheel(ui, s, dy);
     if (ui.stage.on) return Stage.wheel(ui, s, dy);
+    if (ui.finder.on) return Finder.wheel(ui, dy);
     if (ui.expandedClip() and ui.areas().main.has(x, y)) return;
     const a = ui.areas();
     // Drawing brings back what went too far.
@@ -2547,7 +2555,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
 }
 /// Two fingers that move apart, or the wheel with the Command key.
 pub fn zoom(ui: *Ui, s: *const Session, x: i32, y: i32, by: f64) void {
-    if (ui.preferences.current != null) return;
+    if (ui.preferences.current != null or ui.finder.on) return;
     const a = ui.areas();
     if (a.detail.has(x, y) and ui.tab == .clip and !ui.tracker.on) (if (ui.score.on and s.slot() != null) Score.zoomAt(ui, s, x, by) else clip.zoom(ui, s, x, by));
     if (a.main.has(x, y) and ui.view == .timeline) Timeline.pinch(ui, s, x, by);
@@ -2644,16 +2652,8 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
     }
     const to = if (ui.typing == .bay) &ui.bay.words else &ui.text;
     if (ch == 0x7f) {
-        var n = to.len;
-        while (n > 0) {
-            n -= 1;
-            if (to.bytes[n] & 0xc0 != 0x80) break;
-        }
-        to.* = .from(to.bytes[0..n]);
-    } else if (ch < 0xf700) {
-        var buf: [2 * Label.room]u8 = undefined;
-        to.* = .from(style.print(&buf, "{s}{s}", .{ to.text(), text }));
-    }
+        to.shorten();
+    } else if (ch < 0xf700) to.append(text);
 }
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     ui.status = "";
@@ -2668,6 +2668,10 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     }
     if (ui.stage.on) {
         Stage.key(ui, s, ch);
+        return true;
+    }
+    if (ui.finder.on) {
+        Finder.key(ui, s, ch, mods.text);
         return true;
     }
     if (ui.timeline.pending != null) {
@@ -2887,6 +2891,12 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
         if (ui.typing == .surface) _ = Maker.edits(ui, s, what);
         return;
     }
+    if (what == .finder) return Finder.open(ui, s);
+    if (ui.finder.on) switch (what) {
+        // They would be about the words, not about the song behind them.
+        .undo, .redo, .cut, .copy, .paste, .all, .delete, .duplicate => return,
+        else => Finder.close(ui),
+    };
     // Undo, Copy and Paste are about the text, as long as it has the keys.
     if (ui.typing == .code and Lab.edits(ui, s, what)) return;
     if (ui.typing == .surface and Maker.edits(ui, s, what)) return;
@@ -3141,6 +3151,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .network => ui.wants = .network,
         .find_sounds => ui.wants = .{ .lost = 0 },
         .wake => ui.wants = .{ .wake = null },
+        .finder => Finder.open(ui, s),
         .steps => Past.unroll(ui),
         .score => {
             ui.low = true;
@@ -3292,6 +3303,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.drawCarried(s);
     Recall.draw(ui);
     WarpEdit.draw(ui);
+    Finder.draw(ui, s);
 }
 fn drawTop(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
@@ -3571,6 +3583,8 @@ test {
     _ = @import("ui/groups_tests.zig");
     _ = @import("ui/canyon_tests.zig");
     _ = @import("ui/versions_tests.zig");
+    _ = @import("ui/finder_tests.zig");
+    _ = @import("menus.zig");
     _ = @import("ui/stick_tests.zig");
     _ = @import("ui/bay_tests.zig");
     _ = @import("ui/reins_tests.zig");

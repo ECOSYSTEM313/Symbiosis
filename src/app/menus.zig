@@ -1,0 +1,187 @@
+//! The menus. The window makes them from this list, and the finder looks through it.
+const std = @import("std");
+const Ui = @import("ui.zig");
+
+/// What only concerns the windows themselves.
+pub const Window = enum { project_window, mixer, stage, move, recover_all, save1, save2, save3, recall1, recall2, recall3 };
+// With a command key, and Shift, Option or Control if it says so.
+pub const shift = 1 << 17;
+pub const control = 1 << 18;
+pub const option = 1 << 19;
+pub const command = 1 << 20;
+/// One without a title is a line between the others. Exactly one of the last three says
+/// what it does; `action` is a method of the application or the window.
+pub const Item = struct {
+    title: ?[:0]const u8,
+    key: [:0]const u8 = "",
+    with: usize = 0,
+    /// What else somebody may call it who looks for it.
+    also: []const u8 = "",
+    what: ?Ui.Command = null,
+    window: ?Window = null,
+    action: ?[:0]const u8 = null,
+};
+pub const Menu = struct { title: [:0]const u8, items: []const Item };
+const line: Item = .{ .title = null };
+pub const all = [_]Menu{
+    .{ .title = "Symbiosis", .items = &.{
+        .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" },
+        line,
+        .{ .title = "Settings…", .key = ",", .what = .preferences, .also = "preferences options audio interface buffer midi folders" },
+        line,
+        .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" },
+        .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option },
+        .{ .title = "Show All", .action = "unhideAllApplications:" },
+        line,
+        .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" },
+    } },
+    .{ .title = "File", .items = &.{
+        .{ .title = "New", .action = "newProject:", .key = "n", .also = "project song" },
+        .{ .title = "Open…", .action = "openProject:", .key = "o", .also = "project song load" },
+        .{ .title = "Open without Plug-ins…", .action = "openAsleep:", .also = "safe recovery crash offline" },
+        line,
+        .{ .title = "Save", .action = "saveProject:", .key = "s", .also = "project song" },
+        .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift },
+        .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version, .also = "snapshot backup" },
+        .{ .title = "Collect Sounds", .action = "collectSounds:", .also = "samples files all consolidate" },
+        .{ .title = "Find Missing Sounds…", .what = .find_sounds, .also = "samples relink lost files media" },
+        .{ .title = "Wake All Plug-ins", .what = .wake, .also = "online start vst au clap" },
+        line,
+        .{ .title = "Export Audio…", .key = "r", .with = shift, .what = .bounce, .also = "bounce render mixdown wav stems" },
+        line,
+        .{ .title = "Import DAWproject…", .action = "importDAWproject:", .also = "exchange bitwig cubase studio one" },
+        .{ .title = "Export DAWproject…", .action = "exportDAWproject:", .also = "exchange bitwig cubase studio one" },
+        line,
+        .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes, .also = "import score sheet mid" },
+        .{ .title = "Save Notes as MusicXML", .what = .save_xml, .also = "export score sheet" },
+        .{ .title = "Save Notes as MIDI", .what = .save_midi, .also = "export mid" },
+    } },
+    .{ .title = "Edit", .items = &.{
+        .{ .title = "Undo", .key = "z", .what = .undo },
+        .{ .title = "Redo", .key = "z", .with = shift, .what = .redo },
+        .{ .title = "Undo Steps", .key = "z", .with = option, .what = .steps, .also = "history" },
+        line,
+        .{ .title = "Cut", .key = "x", .what = .cut },
+        .{ .title = "Copy", .key = "c", .what = .copy },
+        .{ .title = "Paste", .key = "v", .what = .paste },
+        .{ .title = "Duplicate", .key = "d", .what = .duplicate },
+        .{ .title = "Delete", .what = .delete },
+        .{ .title = "Select All", .key = "a", .what = .all },
+        line,
+        .{ .title = "Split", .key = "e", .what = .split, .also = "cut clip razor" },
+        .{ .title = "Loop This Part", .key = "l", .what = .loop_it, .also = "cycle" },
+        line,
+        .{ .title = "Rename", .key = "r", .what = .rename },
+        .{ .title = "Type Words on the Notes", .what = .words, .also = "lyrics syllables" },
+        .{ .title = "Search the Browser", .key = "f", .what = .search, .also = "find sounds devices" },
+        .{ .title = "Find a Command…", .key = "p", .what = .finder },
+    } },
+    .{ .title = "Create", .items = &.{
+        .{ .title = "MIDI Track", .key = "t", .with = shift, .what = .midi_track, .also = "new add instrument" },
+        .{ .title = "Audio Track", .key = "t", .what = .audio_track, .also = "new add" },
+        .{ .title = "Return Track", .key = "t", .with = option, .what = .return_track, .also = "new add send bus aux" },
+        line,
+        .{ .title = "Group Tracks", .key = "g", .what = .group, .also = "folder bus" },
+        .{ .title = "Ungroup Tracks", .key = "g", .with = shift, .what = .ungroup },
+        .{ .title = "Freeze or Unfreeze Track", .key = "f", .with = shift, .what = .freeze, .also = "cpu render" },
+        .{ .title = "Turn Track into Sound", .key = "f", .with = option, .what = .commit, .also = "commit flatten bounce in place" },
+        line,
+        .{ .title = "Clip", .key = "m", .with = shift, .what = .new_clip, .also = "new add empty" },
+        line,
+        .{ .title = "Scene onto the Timeline", .key = "j", .what = .add_scene, .also = "arrangement" },
+        .{ .title = "Mark on the Timeline", .key = "j", .with = shift, .what = .add_mark, .also = "marker locator cue" },
+        .{ .title = "Tempo on the Timeline", .key = "j", .with = option, .what = .add_tempo, .also = "bpm speed" },
+        .{ .title = "Write a Performance", .key = "r", .with = option, .what = .write, .also = "record arrangement" },
+        line,
+        .{ .title = "Record Takes of a Sound", .key = "e", .with = shift, .what = .takes, .also = "comping lanes" },
+        .{ .title = "Flatten the Takes", .key = "e", .with = option, .what = .flatten, .also = "comp" },
+        line,
+        .{ .title = "Pin a Sound to the Grid", .key = "u", .what = .pin, .also = "warp markers" },
+        .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin, .also = "warp markers" },
+        line,
+        .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart, .also = "stems separation split vocals" },
+        .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice, .also = "stems separation split vocals karaoke" },
+        .{ .title = "Network for Watershed…", .what = .network, .also = "stems separation model" },
+    } },
+    .{ .title = "View", .items = &.{
+        .{ .title = "Clip View", .key = "1", .with = option, .what = .clip_view },
+        .{ .title = "Session View", .key = "2", .with = option, .what = .session_view, .also = "grid clips" },
+        .{ .title = "DJ View", .key = "3", .with = option, .what = .dj_view, .also = "decks mix" },
+        .{ .title = "Studio View", .key = "4", .with = option, .what = .studio_view },
+        .{ .title = "Lock or Unlock View", .key = "l", .with = option, .what = .view_lock, .also = "show live" },
+        line,
+        .{ .title = "Grid or Timeline", .key = "1", .what = .page, .also = "session arrangement" },
+        .{ .title = "Rack", .key = "6", .what = .rack, .also = "modular modules cables patch" },
+        .{ .title = "Lab", .key = "7", .what = .lab, .also = "protein code build device" },
+        .{ .title = "Clip or Devices", .key = "2", .what = .tab, .also = "detail lower" },
+        .{ .title = "Automation", .key = "4", .what = .automation, .also = "envelopes lanes modulation" },
+        .{ .title = "Score", .key = "8", .what = .score, .also = "sheet music notation staff" },
+        .{ .title = "Chords", .key = "9", .what = .chords, .also = "harmony key" },
+        .{ .title = "Lyrics", .key = "0", .what = .lyrics, .also = "words text" },
+        .{ .title = "Set List and Stage", .key = "0", .with = option, .what = .set_list, .also = "show live songs concert" },
+        .{ .title = "Stage with the Words", .key = "0", .with = shift, .what = .stage, .also = "lyrics teleprompter" },
+        .{ .title = "Resume Automation", .key = "a", .with = shift, .what = .regain, .also = "re-enable" },
+        .{ .title = "Back to the Timeline", .key = "b", .with = shift, .what = .to_timeline, .also = "arrangement" },
+        .{ .title = "Fold a Group or Show Its Tracks", .what = .fold },
+        line,
+        .{ .title = "Next Segment of the Loop", .key = "]", .what = .next_segment },
+        .{ .title = "Segment Before It", .key = "[", .what = .last_segment },
+        line,
+        .{ .title = "Browser", .key = "b", .with = option, .what = .browser, .also = "folders left side" },
+        .{ .title = "Lower Part", .key = "l", .with = shift | option, .what = .detail, .also = "detail view hide" },
+        line,
+        .{ .title = "Metronome", .key = "k", .with = shift, .what = .click, .also = "click" },
+        .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard, .also = "keyboard typing" },
+        .{ .title = "MIDI Map", .key = "m", .what = .map, .also = "learn controller mapping" },
+        .{ .title = "MIDI Devices", .key = "3", .what = .midi, .also = "inputs outputs ports sync" },
+        .{ .title = "Follow a MIDI Clock", .what = .follow, .also = "sync external slave" },
+        line,
+        .{ .title = "Versions", .key = "5", .what = .versions, .also = "history backup snapshots" },
+        line,
+        .{ .title = "Full Screen", .action = "toggleFullScreen:", .key = "f", .with = control },
+    } },
+    .{ .title = "Window", .items = &.{
+        .{ .title = "Main Window", .window = .project_window, .key = "7", .with = option },
+        .{ .title = "Mixer Window", .window = .mixer, .key = "5", .with = option, .also = "faders second" },
+        .{ .title = "Stage Display", .window = .stage, .key = "6", .with = option, .also = "second screen performer" },
+        line,
+        .{ .title = "Move to Next Display", .window = .move },
+        .{ .title = "Bring All Windows Back", .window = .recover_all },
+        line,
+        .{ .title = "Save Window Layout 1", .window = .save1 },
+        .{ .title = "Save Window Layout 2", .window = .save2 },
+        .{ .title = "Save Window Layout 3", .window = .save3 },
+        .{ .title = "Recall Window Layout 1", .window = .recall1, .key = "1", .with = control },
+        .{ .title = "Recall Window Layout 2", .window = .recall2, .key = "2", .with = control },
+        .{ .title = "Recall Window Layout 3", .window = .recall3, .key = "3", .with = control },
+        line,
+        .{ .title = "Close", .action = "performClose:", .key = "w" },
+        .{ .title = "Minimize", .action = "performMiniaturize:" },
+        .{ .title = "Zoom", .action = "performZoom:" },
+    } },
+};
+/// The keys of an item in words, since the letters of the window have no signs for them.
+pub fn keys(i: *const Item, buf: *[40]u8) []const u8 {
+    if (i.key.len == 0) return "";
+    var w = std.Io.Writer.fixed(buf);
+    for ([_]usize{ control, option, shift }, [_][]const u8{ "Ctrl ", "Opt ", "Shift " }) |bit, name| if (i.with & bit != 0) w.writeAll(name) catch {};
+    w.print("Cmd {c}", .{std.ascii.toUpper(i.key[0])}) catch {};
+    return w.buffered();
+}
+
+test "every line of the menus does one thing, and no two have the same keys" {
+    var buf: [40]u8 = undefined;
+    var other: [40]u8 = undefined;
+    for (all, 0..) |m, a| for (m.items, 0..) |*i, b| {
+        const n = @as(usize, @intFromBool(i.what != null)) + @intFromBool(i.window != null) + @intFromBool(i.action != null);
+        try std.testing.expectEqual(@as(usize, if (i.title == null) 0 else 1), n);
+        if (i.key.len == 0) continue;
+        for (all, 0..) |z, c| for (z.items, 0..) |*j, d| if (a != c or b != d) {
+            if (std.mem.eql(u8, keys(i, &buf), keys(j, &other))) {
+                std.debug.print("{s} and {s} are both {s}\n", .{ i.title.?, j.title.?, keys(i, &buf) });
+                return error.SameKeys;
+            }
+        };
+    };
+    try std.testing.expectEqualStrings("Opt Cmd Z", keys(&.{ .title = "", .key = "z", .with = option }, &buf));
+}

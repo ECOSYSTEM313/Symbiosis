@@ -8,6 +8,7 @@ const Marker = @import("marker.zig");
 const Greeting = @import("greeting.zig");
 const Module = @import("../rack/module.zig");
 const fake = @import("../rack/plugin/fake.zig");
+const Ui = @import("ui.zig");
 const Desk = @import("versions_tests.zig").Desk;
 const Rig = @import("recorder_tests.zig").Rig;
 const same = @import("recorder_tests.zig").same;
@@ -401,4 +402,35 @@ test "the plug-ins are not disturbed while the song plays, and asked once it sta
     pass(&d, 40);
     try expect(fake.asked > before);
     _ = m;
+}
+test "a click on WAKE starts a plug-in that was left out, and the command all others" {
+    try fake.reset();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    for (0..3) |_| _ = try s.addPlugin(&fake.entry(.clap, .effect), 0);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const z = try Project.readAsleep(alloc, 48000, text);
+    const ui = try alloc.create(Ui);
+    defer alloc.destroy(ui);
+    ui.* = .{ .io = std.testing.io };
+    defer {
+        ui.deinit(z);
+        z.destroy();
+    }
+    const t = @import("ui/tests.zig").Test{ .s = z, .ui = ui };
+    ui.show(z, Project.sleeper(z).?.id);
+    ui.visit(z, .rack);
+    const all = fake.all().len;
+    const id = Project.sleeper(z).?.id;
+    try t.click(.{ .wake = id });
+    try equal(id, ui.wants.?.wake.?);
+    ui.wake(z, id);
+    try equal(all + 1, fake.all().len);
+    try expect(z.patch.find(id) == null);
+    ui.command(z, .wake);
+    try equal(null, ui.wants.?.wake);
+    ui.wake(z, null);
+    try equal(all + 3, fake.all().len);
+    try equal(null, Project.sleeper(z));
 }

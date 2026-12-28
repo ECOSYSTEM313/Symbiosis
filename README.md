@@ -137,6 +137,17 @@ Click the metronome in the bar at the top, or press **C**, and it knocks on ever
 
 The number beside it says how many bars **● REC** counts before the song begins: none, one or two. You hear those even if the metronome is off, and at the top you can see how many are left. Nothing that you play in them is recorded, only a first note that comes a little too early. If the song plays already, recording begins at once. **PLAY** never counts.
 
+### Finding a command
+
+**⌘P** opens a list of all commands with their keys. Type a part of a name, choose with **↑ ↓** and press **Return**, or click a line. **Esc** closes it.
+
+![The finder with everything that has to do with an echo: tracks, devices in the song and devices to add](src/app/assets/finder.png)
+
+- It also finds the tracks, clips, marks and devices of the song, and goes there.
+- Instruments, effects, Proteins and plug-ins are added to the open track, as a double-click in the browser does it. Sounds and other songs stay in the browser.
+- Many commands answer to the names that other programs have for them, such as *bounce*, *stems*, *marker* or *comping*.
+- The last five commands that you found come first.
+
 ### Keys
 
 | Key | |
@@ -146,7 +157,8 @@ The number beside it says how many bars **● REC** counts before the song begin
 | **R**, **N**, **[ ]** | Record. A new seed for the sequencer. Another style |
 | **C** or **⇧⌘K**, **⇧C** | The metronome. How many bars it counts before a recording |
 | **M** or **⌘K** | Play notes on the computer's keys, from **A** to **;**. **Z** and **X** change the octave, **C** and **V** how hard they are hit |
-| **⌘Z**, **⇧⌘Z** | Undo and redo |
+| **⌘Z**, **⇧⌘Z**, **⌥⌘Z** | Undo and redo. The [steps of the undo history](#undo-steps) as a list |
+| **⌘P** | [Finds](#finding-a-command) a command, a track, a clip or a device by its name |
 | **Shift+A** | Open or close song automation. **5** selects the timeline range or loop, **6** smooths it, **7** resets it |
 | **A** or **⌘4** | The automation of the open clip. There, **1** to **4** choose a tool, **[ ]** another knob, **{ }** another device and **T** the mode. The arrows go along the lane and set corners, with **Shift** in larger steps |
 | **⌘8**, **⌘9** | The [score](#the-score) of the open clip. The [chords](#chords) of the song |
@@ -1770,11 +1782,25 @@ Symbiosis keeps earlier versions of the song while you work. **VERSIONS** in the
 - To take something out of a version, copy a clip, notes or a lane there and paste them into the song. Tracks and devices cannot be copied like that.
 - **RESTORE** makes the version the song. Undo leads back to what was there before, and the project on the disk stays as it is until you save.
 - **ONE EVERY** says how many minutes lie between two versions, and **THAT MANY STAY** how many of them stay. Most of those are from the last hours, and some from the days before. A version with a name stays until you click **TRASH**.
-- If Symbiosis or the computer came to a sudden end, the next start offers to go on with the last version. What you do not save when you close a song is kept as a version, too.
+- What you do not save when you close a song is kept as a version, too.
 
 Every version is a project of its own, with your samples and the settings of the plug-ins in it. All of them are in the folder `Song Versions` beside `Song.symbiosis`, and **SHOW IN FINDER** opens it. As long as a song has no name, they are in `~/Music/Symbiosis/Untitled Versions`. Audio clips only name the files of their sounds, in a version as well, so an old version misses a recording that you have thrown out.
 
 In the [map mode](#map-mode), keys and pedals can keep a version, go through the list, look at a version and restore it.
+
+### After a sudden end
+
+Between two versions, Symbiosis also writes down the last state of the song: five seconds after a change, and then every 30 seconds at the most often. Large songs take longer to write and are written less often, at least every five minutes while you work. This copy goes as soon as you save or leave the song.
+
+If Symbiosis or the computer comes to a sudden end, the next start offers to go on with it. The state becomes a version in the list, so nothing of the project on the disk is touched. A recording that was running comes back, too, on its track and where it began. While the song plays, plug-ins are not asked for their settings, so what you turned in their windows since then is missing.
+
+If the end came while a song was being opened, one of its plug-ins may be the reason. Symbiosis then offers **Open without Plug-ins**, which is also in the **File** menu. The plug-ins keep their places, cables and settings and stay silent. **WAKE** on a plug-in starts it, and **File → Wake All Plug-ins** starts all of them. You can save the song in between without losing anything.
+
+### Undo steps
+
+**UNDO STEPS** above the list, or **⌥⌘Z**, shows what you did since the song was opened, with the time and in words. Click a step, and the song is as it was right after it. The later steps stay until you change something. The list ends when you close the song. The versions stay.
+
+![The undo steps of a song, the latest at the top](src/app/assets/steps.png)
 
 ## From the command line
 
@@ -1826,6 +1852,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 - **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Knobs behind them move as late as the sound. Recordings, exports and MIDI out stay in time with what you hear.
 - **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
 - **A version is a copy, too.** The main thread copies the song, which takes a millisecond even with some megabytes of samples, and a thread of its own writes it down. Every file is written beside the old one and only takes its place once it is complete. When you look at a version, the two songs change places between two blocks, and what played before fades out within some milliseconds.
+- **The last state costs no time.** The main thread only copies the song and gives that a thousandth of its time at most. While the song plays it does not ask the plug-ins. A note beside the settings says which song is open and since when, and it is only taken away when Symbiosis ends in order.
 - **A network hears, and Zig does the rest.** Watershed cuts a sound into pieces of two seconds, and each of them into 128 bands with short spectra. For every stream, the network answers with a mask that says how much of all this belongs to it. Core ML runs the network, mostly on the graphics chip. The pieces overlap and go over into each other. What belongs to nobody goes to the rest, so the streams add up to the sound again.
 - **Starling hears without a network.** For a melody it compares the sound with itself, shifted by the length of one wave, and picks the most likely way through all the pitches that come into question. For chords it lays out the spectrum by notes, takes the strongest tone with its overtones away, and looks at what is left. A beat is sorted by where its strikes have their energy.
 - **Words are looked up by their sound.** A dictionary of 2 MB says how English words are spoken, so *though* rhymes with *snow* and not with *cough*. It is made by [tools/words.py](tools/words.py). Nothing you write leaves the computer.

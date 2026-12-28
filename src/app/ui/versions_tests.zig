@@ -758,3 +758,37 @@ test "another version does not take the place of a show that is running or locke
     Ui.Past.press(t.ui, t.s, .{ .act = .restore }, false);
     try expect(!std.meta.eql(now, try r.essence()));
 }
+
+test "the steps of the undo history are a list, and a click goes to any of them" {
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    const s = r.t.s;
+    const first = s.history.now;
+    const n = s.strips.items.len;
+    for (0..3) |_| r.t.ui.command(s, .audio_track);
+    try equal(first + 3, s.history.now);
+    r.t.ui.command(s, .steps);
+    try r.t.click(.{ .version = .{ .leap = first + 1 } });
+    try equal(n + 1, s.strips.items.len);
+    try r.says("2 steps back");
+    // The others are still there, and the arrows walk through them.
+    try r.t.click(.{ .version = .{ .leap = first + 3 } });
+    try equal(n + 3, s.strips.items.len);
+    r.hit(down);
+    try equal(n + 2, s.strips.items.len);
+    r.hit(up);
+    try equal(n + 3, s.strips.items.len);
+    // Neither key throws a version away that cannot be seen.
+    const kept = r.v.entries().len;
+    r.hit(0x7f);
+    try equal(kept, r.v.entries().len);
+    r.hit(escape);
+    try r.t.gone(.{ .version = .{ .leap = first } });
+    // What is changed further back takes the place of what came after it.
+    r.t.ui.command(s, .steps);
+    try r.t.click(.{ .version = .{ .leap = first } });
+    r.t.ui.command(s, .midi_track);
+    try equal(first + 1, s.history.now);
+    try r.t.gone(.{ .version = .{ .leap = first + 2 } });
+}

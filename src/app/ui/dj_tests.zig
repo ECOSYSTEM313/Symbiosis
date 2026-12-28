@@ -560,3 +560,44 @@ test "DJ RELINK and REMOVE do not stay armed behind the settings" {
     try expect(l.get(id) != null);
     l.dirty = false;
 }
+
+test "a library that could not be saved by itself is tried again in a minute" {
+    const t = try Test.init();
+    defer t.deinit();
+    const j = &t.ui.dj;
+    t.ui.visit(t.s, .dj);
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(std.testing.io, ".", std.testing.allocator);
+    defer std.testing.allocator.free(root);
+    // A file stands where the folder should be.
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "wall", .data = "" });
+    const bad = try std.fs.path.join(std.testing.allocator, &.{ root, "wall", "dj.json" });
+    defer std.testing.allocator.free(bad);
+    const good = try std.fs.path.join(std.testing.allocator, &.{ root, "dj.json" });
+    defer std.testing.allocator.free(good);
+    const was = j.path;
+    defer j.path = was;
+    j.path = bad;
+    j.library.dirty = true;
+    j.due = 0;
+    const Midi = @import("../midi.zig");
+    const begun = Midi.now();
+    while (std.mem.find(u8, t.ui.status, "again in a minute") == null) {
+        _ = Ui.DJ.tick(t.ui, t.s);
+        if (Midi.now() - begun > @as(u64, @intFromFloat(10 * Midi.second()))) return error.SaysNothing;
+        try std.Thread.yield();
+    }
+    try expect(j.library.dirty);
+    const wait = @as(f64, @floatFromInt(j.due.? - Midi.now())) / Midi.second();
+    try expect(wait > 45 and wait <= 60);
+    // Its folder is back.
+    j.path = good;
+    j.due = 0;
+    while (j.library.dirty or j.library.busy()) {
+        _ = Ui.DJ.tick(t.ui, t.s);
+        if (Midi.now() - begun > @as(u64, @intFromFloat(20 * Midi.second()))) return error.StillDirty;
+        try std.Thread.yield();
+    }
+    try tmp.dir.access(std.testing.io, "dj.json", .{});
+}

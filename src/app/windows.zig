@@ -284,7 +284,7 @@ fn keyPressed(v: Obj, _: Obj, event: Obj) callconv(.c) void {
     }
 }
 
-pub const Action = enum { project_window, mixer, stage, move, recover_all, save1, save2, save3, recall1, recall2, recall3 };
+const Action = @import("menus.zig").Window;
 const slots = [_]Text{ "Symbiosis Layout 1", "Symbiosis Layout 2", "Symbiosis Layout 3" };
 const keys = [_]Text{ "Mixer", "Stage" };
 

@@ -134,7 +134,9 @@ cannot establish a safe hardware latency.
      slow commercial editors and vendor-specific state.
    - Preserve state blobs and parameter/automation snapshots before and after
      crashes.
-   - Provide retry, disable, remap, and “continue project” states.
+   - Provide retry, disable, remap, and “continue project” states. A song can be
+     [opened without its plug-ins](../README.md#after-a-sudden-end) and wakes
+     them one by one.
 
 3. **Real-time safety and latency certification**
    - Define audio-thread allocation, locking, blocking-I/O, and callback limits.
@@ -323,6 +325,9 @@ cannot establish a safe hardware latency.
     - Search all text, clips, notes, devices, patches, chord changes, routing,
       automation, and measured sound characteristics.
     - Keep an optional local index and never upload project contents by default.
+    - The [finder](../README.md#finding-a-command) searches the names of commands,
+      tracks, clips, marks and devices. Notes, chords, lyrics, routing, automation
+      and the sound itself are still open.
 
 23. **Proof and explain mode**
     - Show exactly why a detected chord, split, separated stem, export level,

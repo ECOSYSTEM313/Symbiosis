@@ -1,6 +1,6 @@
 # Feature readiness
 
-**28 December 2026 · Performance, library and plug-in stability review**
+**28 December 2026 · Recovery, undo steps and the finder**
 
 This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the [feature proposals](FEATURE_PROPOSALS.md) and the other documents in this folder ask for with what the code does. The proposals were written before the timeline, groups, warp pins, MPE and plug-in isolation existed, so their list of gaps is out of date.
 
@@ -20,6 +20,7 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 - [Settings](../README.md#settings) keeps device and library preferences on the Mac. The CV tests use a simulated interface. They exercise calibration over Set List and shutdown when the controls disappear.
 - Saved folder availability checks run in the background. Tests simulate blocked drives and tab changes. Adding a folder, opening Finder and indexing drum samples can still wait on the filesystem.
 - [DJ Music](../README.md#prepare-a-set) retries failed analysis and preserves the original preparation when relinking an unedited duplicate of the same recording. DRUM CANYON accepts ordinary folders whose names end in “library”.
+- [Recovery](../README.md#after-a-sudden-end) writes the last state between two versions, brings unfinished recordings back and opens a song without its plug-ins. Tests cut the program off in the middle of writing, of recovering and of opening. The questions at the start have not been tried by crashing the real app.
 - Isolated editor tests cover queued opens, device removal, undo, redo and project changes. The native worker test uses Apple's AULowpass. Commercial editors still need a rehearsal.
 
 ## Ready
@@ -45,7 +46,9 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 | [Tempo](../README.md#tempo-ramps) | Steps and linear ramps, tempo-aware recording and export, [practice loop](Tempo%20Practice.symbiosis) |
 | DJ decks | Two to six decks, library, key lock, capture |
 | [Missing files](../README.md#audio-clips) | Shown where they lie, counted when a song is opened, found again in a folder or by a single file. Collect Sounds takes along what only an earlier version plays |
-| Versions and export | Whole songs, tracks, devices, single clips, notes and lanes. Recovery after a sudden end, stems, roles, live capture |
+| Versions and export | Whole songs, tracks, devices, single clips, notes and lanes, stems, roles, live capture |
+| [Recovery](../README.md#after-a-sudden-end) | The last state of the song, seconds to minutes old, unfinished recordings, songs without their plug-ins |
+| [Undo steps](../README.md#undo-steps) and the [finder](../README.md#finding-a-command) | The undo history in words, with a click to any step. Every command, track, clip, mark and device by name |
 
 ## Needs hardware
 
@@ -97,6 +100,8 @@ The first twelve items have working implementations. The status column distingui
 | 13 | **Accessibility**: spoken values, high contrast, larger text | High for those who need it | Large |
 | 14 | **Linux and Windows** | High | Very large |
 | 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |
+
+Ideas from other DAWs that are still open: audio that is kept before anybody pressed record, clips that stay the same in several places when one is changed, and one key for the whole song that every editor can follow.
 
 Sound ideas from the other documents that are still open: a phase vocoder, a looper, a drawbar organ as an instrument, wavetables that you draw, a tape sampler, a spectrum analyzer while mixing, and slides and arpeggios as tracker commands.
 

@@ -18,6 +18,17 @@ pub fn from(str: []const u8) Label {
     }
     return l;
 }
+/// Without the last letter.
+pub fn shorten(l: *Label) void {
+    while (l.len > 0) {
+        l.len -= 1;
+        if (l.bytes[l.len] & 0xc0 != 0x80) break;
+    }
+}
+pub fn append(l: *Label, str: []const u8) void {
+    var buf: [2 * room]u8 = undefined;
+    l.* = .from(std.fmt.bufPrint(&buf, "{s}{s}", .{ l.text(), str }) catch return);
+}
 pub fn text(l: *const Label) []const u8 {
     return l.bytes[0..l.len];
 }
