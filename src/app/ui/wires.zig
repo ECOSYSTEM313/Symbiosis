@@ -70,6 +70,7 @@ loud: [sig.inputs]f32 = @splat(0),
 said: [200]u8 = undefined,
 
 pub fn inSight(ui: *const Ui) bool {
+    if (ui.preferences.current) |page| return page == .audio;
     return ui.low and ui.tab == .audio;
 }
 pub fn tick(ui: *Ui, s: *Session) bool {
@@ -218,7 +219,7 @@ pub fn wheel(ui: *Ui, dx: i32, dy: i32) void {
 
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
-    const d = ui.areas().detail;
+    const d = ui.setupArea();
     const a = Area{ .x = d.x, .y = d.y + top, .w = d.w, .h = d.h - top };
     g.rect(a.x, a.y, a.w, a.h, style.deep);
     const right = Area{ .x = a.x + left, .y = a.y, .w = a.w - left, .h = a.h };

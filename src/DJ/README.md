@@ -29,7 +29,11 @@ A library search combines space-separated terms. Search is case-insensitive for 
 
 The library API also accepts a saved filter for each crate. Changing a rating, tag or tempo changes the results of a saved filter. Manually pinned records remain members. Empty rules leave only pinned records.
 
-The directory worker lists local audio files directly inside the chosen folder. One decoder handles records in the background, prioritizing pending deck loads over the next analysis job. It keeps the loaded audio in memory and reports an error for records beyond the rack's twelve-minute limit. It never writes tags to the audio file. Library saves use the same temporary-file replacement as project saves. The autosave worker writes a snapshot while the collection remains editable. Changes made during that write wait for the next snapshot.
+Use **FOLDERS** in the library or **⌘, → DJ Music** to register collection folders on this Mac. Symbiosis checks all their subfolders on the first DJ visit in a session, when the list changes and on **RESCAN**. It skips hidden entries, symbolic links, apps and library packages. A folder dropped directly on **LIBRARY** imports only the files immediately inside it and can add them to the selected crate.
+
+The directory worker passes results to the library in batches. Overlapping paths do not duplicate tracks or reset preparation. Removing a folder stops scanning it and leaves existing records intact. Removing an individual track saves its path in the optional `excluded` list in `DJ Library.json`. Automatic scans skip it until a manual import or relink brings it back. Older builds may be unable to read a library with this field.
+
+One decoder handles records in the background, prioritizing pending deck loads over the next analysis job. It keeps the loaded audio in memory and reports an error for records beyond the rack's twelve-minute limit. It never writes tags to the audio file. Library saves use the same temporary-file replacement as project saves. The autosave worker writes a snapshot while the collection remains editable. Changes made during that write wait for the next snapshot.
 
 `beats.zig` measures rises in stereo RMS, tests tempos from 60 to 180 BPM, then refines the strongest period and fits aligned attacks over the whole record. The estimate assumes steady tempo and can land at half or double speed. It does not identify the first beat of a bar. A manual correction survives a fresh analysis.
 

@@ -29,6 +29,7 @@ const style = @import("ui/style.zig");
 pub const panel = @import("ui/panel.zig");
 pub const Ports = @import("ui/ports.zig");
 pub const Mix = @import("ui/mix.zig");
+pub const Preferences = @import("ui/preferences.zig");
 pub const Wires = @import("ui/wires.zig");
 pub const Exports = @import("ui/bounce.zig");
 pub const Streams = @import("ui/apart.zig");
@@ -50,6 +51,8 @@ pub const Score = @import("ui/score.zig");
 pub const Chords = @import("ui/chords.zig");
 pub const Verse = @import("ui/verse.zig");
 pub const Stage = @import("ui/stage.zig");
+pub const StageWindow = @import("ui/stage_window.zig");
+pub const MixerWindow = @import("ui/mixer_window.zig");
 pub const Show = @import("ui/show.zig");
 const Trial = @import("ui/trial.zig");
 const papers = @import("papers.zig");
@@ -169,6 +172,7 @@ pub const Action = union(enum) {
     capture_motion: u32,
     preset: Presets.Press,
     zone: Zones.Press,
+    preferences: Preferences.Press,
     wire: Wires.Press,
     pigeon: PigeonPanel.Press,
     courier: CourierPanel.Press,
@@ -379,7 +383,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -387,6 +391,7 @@ pub const Wish = union(enum) {
     sound: Session.Spot,
     lay: Timeline.Place,
     folder,
+    folders: Preferences.FolderRequest,
     /// Where exports go, and that somebody wants to see them there.
     exports,
     reveal,
@@ -416,6 +421,8 @@ twin: bool = false,
 view: View = .grid,
 workspace: Workspace = .{},
 view_locked: bool = false,
+/// Detached views use this to discard cached IDs when the session is replaced.
+session_generation: u64 = 0,
 /// The grid or the timeline, whichever the rack leads back to.
 page: View = .grid,
 tab: Tab = .clip,
@@ -444,6 +451,7 @@ reins: Reins = .{},
 presets: Presets = .{},
 zones: Zones = .{},
 wires: Wires = .{},
+preferences: Preferences = .{},
 grid_x: i32 = 0,
 /// The first scene in sight.
 scene: i32 = 0,
@@ -557,6 +565,7 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     ui.versions.deinit();
     ui.screen.deinit();
     ui.browser.deinit(s.engine.alloc);
+    ui.preferences.locations.deinit(s.engine.alloc);
 }
 pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
     switch (ui.shelf) {
@@ -569,6 +578,8 @@ pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
 }
 /// Another project is open.
 pub fn reset(ui: *Ui, s: *Session) void {
+    ui.session_generation +%= 1;
+    ui.preferences.current = null;
     if (ui.interface) |x| {
         Interface.Cv.stopInput(x);
         Interface.Cv.off(x);
@@ -618,6 +629,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
 }
 /// Another version of the song is on the screen. What is open stays open.
 pub fn renew(ui: *Ui, s: *const Session) void {
+    ui.session_generation +%= 1;
     ui.dj.reset(s);
     ui.work.known = null;
     ui.stack = .{};
@@ -630,6 +642,11 @@ pub fn renew(ui: *Ui, s: *const Session) void {
 }
 
 pub const Areas = struct { side: Area, main: Area, detail: Area, foot: Area };
+/// Device panels can also appear in Settings. Keep the underlying workspace
+/// geometry intact for follow, MIDI controllers and background updates.
+pub fn setupArea(ui: *const Ui) Area {
+    return if (ui.preferences.current != null) Preferences.detail(ui) else ui.areas().detail;
+}
 pub fn areas(ui: *const Ui) Areas {
     const w = ui.screen.w;
     const h = ui.screen.h;
@@ -844,7 +861,9 @@ pub fn mark(ui: *Ui, s: *Session) void {
     if (ui.focus == .bounce and !ui.exporting() or ui.focus == .versions and !Past.inSight(ui)) ui.focus = .clip;
     if (ui.focus == .lane and !Automation.inSight(ui, s) or ui.focus == .takes and !takes.inSight(ui, s)) ui.focus = .clip;
     // The editor is about the page that is in sight.
-    if (ui.view == .grid and s.time.front) s.show(s.open);
+    // A job started on Timeline can finish after a switch to DJ. Like
+    // DJ.enter, keep the grid selection active and the Studio return page intact.
+    if ((ui.view == .grid or ui.view == .dj) and s.time.front) s.show(s.open);
     if (ui.view == .timeline and !s.time.front) Session.Timeline.choose(s, s.open.strip);
     if (ui.focus == .clip and s.time.front) ui.focus = .timeline;
     if (ui.focus == .timeline and !s.time.front) ui.focus = .clip;
@@ -977,13 +996,13 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     if (h.action != .canyon or h.action.canyon != .confirm) ui.canyon.pending = null;
     const twice = clicks > 1;
     // In map mode, what can be mapped is chosen and nothing else.
-    if (ui.map.on) if (Map.targetOf(s, h.action)) |to| return Map.choose(ui, to);
+    if (ui.preferences.current == null and ui.map.on) if (Map.targetOf(s, h.action)) |to| return Map.choose(ui, to);
     // The same while a macro waits for what it should lead.
     if (ui.timeline.pending != null and (h.action != .timeline or h.action.timeline != .edit)) {
         Timeline.cancel(ui, s);
         return;
     }
-    if (Reins.take(ui, s, h.action)) return;
+    if (ui.preferences.current == null and Reins.take(ui, s, h.action)) return;
     // Notes come and go with every second click.
     const even = clicks % 2 == 0;
     if (ui.view_locked) switch (h.action) {
@@ -1138,6 +1157,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .pigeon => |p| PigeonPanel.press(ui, s, p),
         .courier => |p| CourierPanel.press(ui, s, p),
         .rein => |p| Reins.press(ui, s, p, x, y, twice),
+        .preferences => |p| Preferences.press(ui, s, p, twice),
         .wire => |p| Wires.press(ui, s, p, twice),
         .mix => |p| Mix.press(ui, s, p, x, y, twice),
         .learn => |k| if (s.patch.find(k.id)) |m| {
@@ -1288,7 +1308,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .score => |what| Score.press(ui, s, what, x, y, twice),
         .chords => |what| Chords.press(ui, s, what, x, y, twice),
         .verse => |what| Verse.press(ui, s, what, x, y, twice),
-        .stage => Stage.close(ui),
+        .stage => Stage.dismiss(ui),
         .set_list => |a| Show.press(ui, s, a),
         .tracker => Tracker.touch(ui, s, x, y, even),
         .tracker_size => Tracker.nextSize(ui),
@@ -2005,6 +2025,7 @@ fn give(ui: *Ui, s: *Session, item: Session.Item, to: Target) !void {
 }
 /// A double click puts something on the open track.
 pub fn put(ui: *Ui, s: *Session, p: Browser.Pick) !void {
+    if (p == .file and p.file.drum_sample and ui.low and ui.tab == .canyon) return Canyon.sample(ui, s, p.file.path);
     const i = devices.strip(ui, s);
     switch (p) {
         .file => |f| if (f.track) |n| try ui.bring(s, f.path, n) else try ui.receive(s, &.{f.path}, if (i < s.strips.items.len and s.strips.items[i].sort().plays()) .{ .chain = .{ .strip = i } } else .fresh),
@@ -2309,6 +2330,10 @@ fn write(ui: *Ui, s: *Session) bool {
 /// Files from the Finder.
 pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) void {
     ui.status = "";
+    if (ui.preferences.current) |page| {
+        if (page.kind()) |k| Preferences.choose(ui, s, k, paths);
+        return;
+    }
     if (ui.view == .dj and ui.areas().main.has(x, y)) {
         DJ.import(ui, s, x, y, paths);
         return ui.mark(s);
@@ -2443,6 +2468,7 @@ pub fn visit(ui: *Ui, s: *Session, to: View) void {
 }
 
 pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
+    if (ui.preferences.current != null) return Preferences.wheel(ui, x, y, dx, dy);
     if (ui.set_list.on) return Show.wheel(ui, s, dy);
     if (ui.stage.on) return Stage.wheel(ui, s, dy);
     if (ui.expandedClip() and ui.areas().main.has(x, y)) return;
@@ -2484,6 +2510,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
 }
 /// Two fingers that move apart, or the wheel with the Command key.
 pub fn zoom(ui: *Ui, s: *const Session, x: i32, y: i32, by: f64) void {
+    if (ui.preferences.current != null) return;
     const a = ui.areas();
     if (a.detail.has(x, y) and ui.tab == .clip and !ui.tracker.on) (if (ui.score.on and s.slot() != null) Score.zoomAt(ui, s, x, by) else clip.zoom(ui, s, x, by));
     if (a.main.has(x, y) and ui.view == .timeline) Timeline.pinch(ui, s, x, by);
@@ -2594,6 +2621,14 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     ui.status = "";
     defer ui.mark(s);
+    if (ui.preferences.current != null) {
+        if (ui.typing != .none) ui.letter(s, ch, mods.text) else if (ch == 27) {
+            Preferences.close(ui, s);
+        } else if (Maker.inSight(ui)) {
+            _ = Maker.key(ui, s, ch);
+        } else if (ch == ' ') ui.playOrStop(s);
+        return true;
+    }
     if (ui.stage.on) {
         Stage.key(ui, s, ch);
         return true;
@@ -2810,13 +2845,18 @@ pub fn step(ui: *Ui, s: *Session, right: i32, below: i32) void {
 }
 pub fn command(ui: *Ui, s: *Session, what: Command) void {
     ui.status = "";
+    if (what == .preferences) return Preferences.show(ui, s, ui.preferences.last);
+    if (ui.preferences.current != null) {
+        if (ui.typing == .surface) _ = Maker.edits(ui, s, what);
+        return;
+    }
     // Undo, Copy and Paste are about the text, as long as it has the keys.
     if (ui.typing == .code and Lab.edits(ui, s, what)) return;
     if (ui.typing == .surface and Maker.edits(ui, s, what)) return;
     if (ui.typing == .courier and CourierPanel.edits(ui, s, what)) return;
     if (ui.set_list.on and Show.command(ui, s, what)) return;
     const wrote = ui.typing == .verse;
-    if (ui.stage.on and what != .undo and what != .redo) Stage.close(ui);
+    if (ui.stage.on and Stage.command(ui, what)) return;
     if ((wrote or ui.typing == .none and ui.focus == .lyrics and Verse.inSight(ui) and !ui.map.on) and Verse.edits(ui, s, what)) return;
     ui.finish(s, true);
     ui.perform(s, what);
@@ -2840,6 +2880,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
     if (s.time.front and !ui.map.on and (ui.focus == .timeline or ui.focus == .clip) and !(what == .delete and pins.chosen(ui, s)) and Timeline.command(ui, s, what)) return;
     if (ui.focus == .lab and !ui.map.on and Lab.command(ui, s, what)) return;
     switch (what) {
+        .preferences => Preferences.show(ui, s, ui.preferences.last),
         .undo, .redo => {
             ui.empty(s);
             const done = (if (what == .undo) s.history.undo(s) else s.history.redo(s)) catch |e| return ui.say(e);
@@ -3159,6 +3200,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (!g.ensure()) return;
     ui.count = 0;
     ui.window = null;
+    if (ui.preferences.current != null) return Preferences.draw(ui, s);
     if (ui.stage.on) return Stage.draw(ui, s);
     if (ui.set_list.on) return Show.draw(ui, s);
     Bay.check(ui, s);
@@ -3366,6 +3408,8 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
     const load = style.print(&buf, "audio {d:.1} %", .{ui.load * 100});
     var right = f.x + f.w - 8 - Screen.measure(.small, load, 0);
     g.text(.small, right, f.y + 3, style.dim, load);
+    right -= 84;
+    ui.small(right, f.y + 1, 72, 18, "SETTINGS", if (ui.view_locked) style.off else style.audio, false, .{ .preferences = .open });
     if (ui.cvOff(right - 94, f.y)) right -= 94;
     var little: [32]u8 = undefined;
     if (Exports.brief(ui, &little)) |x| {
@@ -3433,7 +3477,10 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
 }
 
 test {
+    _ = StageWindow;
+    _ = MixerWindow;
     _ = @import("ui/tests.zig");
+    _ = @import("ui/preferences_tests.zig");
     _ = Packs;
     _ = @import("ui/tracker_tests.zig");
     _ = @import("ui/score_tests.zig");

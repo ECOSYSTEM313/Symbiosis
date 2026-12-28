@@ -660,7 +660,11 @@ pub fn stretch(x: *Clap, to: common.Size) common.Size {
     var w: u32 = @intFromFloat(@max(1, to.w));
     var h: u32 = @intFromFloat(@max(1, to.h));
     _ = g.adjust_size(x.plugin, &w, &h);
-    _ = g.set_size(x.plugin, w, h);
+    // An editor can refuse to shrink below its minimum. Keep the real size
+    // so the host can scroll it without cropping the controls.
+    if (w == 0 or h == 0 or !g.set_size(x.plugin, w, h)) {
+        if (!g.get_size(x.plugin, &w, &h)) return to;
+    }
     return .{ .w = @floatFromInt(w), .h = @floatFromInt(h) };
 }
 

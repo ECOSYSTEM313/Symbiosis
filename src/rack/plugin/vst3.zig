@@ -644,7 +644,8 @@ pub fn stretch(x: *Vst3, to: common.Size) common.Size {
     const v = x.view orelse return to;
     var r = rectOf(to);
     _ = v.call(14, fn (*Object, *abi.Rect) callconv(.c) Result)(v, &r);
-    _ = v.call(10, fn (*Object, *abi.Rect) callconv(.c) Result)(v, &r);
+    if (r.right <= r.left or r.bottom <= r.top or v.call(10, fn (*Object, *abi.Rect) callconv(.c) Result)(v, &r) != ok)
+        return sizeOf(v) orelse to;
     return .{ .w = @floatFromInt(r.right - r.left), .h = @floatFromInt(r.bottom - r.top) };
 }
 

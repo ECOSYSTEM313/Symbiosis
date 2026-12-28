@@ -21,6 +21,8 @@ on: bool = false,
 all: ?Sung = null,
 /// Whether it is about the timeline, and what the song was like when it was asked.
 whole: bool = false,
+/// The detached display keeps its grid source even when the editor moves.
+pinned: ?u32 = null,
 seen: [3]u64 = @splat(0),
 /// The line that is meant while nothing plays.
 at: usize = 0,
@@ -49,6 +51,21 @@ pub fn close(ui: *Ui) void {
     ui.stage.on = false;
     ui.stage.deinit();
     ui.stage.seen = @splat(0);
+}
+/// Project resets can always close Stage. Leaving it during a performance
+/// requires unlocking in the header or using the view-lock shortcut.
+pub fn dismiss(ui: *Ui) void {
+    if (!ui.navigationBlocked()) close(ui);
+}
+pub fn command(ui: *Ui, what: Ui.Command) bool {
+    if (what == .view_lock) {
+        Ui.Workspace.toggle(ui);
+        return true;
+    }
+    if (what == .undo or what == .redo) return false;
+    if (ui.navigationBlocked()) return true;
+    close(ui);
+    return false;
 }
 /// Asks the song again if it has changed. False if nobody sings.
 fn fresh(ui: *Ui, s: *const Session) bool {
@@ -84,7 +101,7 @@ fn startOf(all: *const Sung, line: usize) usize {
 pub fn key(ui: *Ui, s: *Session, ch: u16) void {
     const t = &ui.stage;
     switch (ch) {
-        0x1b => close(ui),
+        0x1b => dismiss(ui),
         ' ' => ui.playOrStop(s),
         0xf700, 0xf702, 0xf72c => turn(ui, s, -1),
         0xf701, 0xf703, 0xf72d, '\r' => turn(ui, s, 1),
@@ -130,7 +147,7 @@ pub fn panel(ui: *Ui, s: *const Session, a: Area) void {
     const g = &ui.screen;
     g.within(a.x, a.y, a.w, a.h);
     defer g.whole();
-    if (fresh(ui, s)) drawSong(ui, s, a) else if (s.lyrics.on()) drawText(ui, s, a) else g.center(.body, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), style.dim, "Add lyrics or words on notes to follow along here.", 0);
+    if (fresh(ui, s)) drawSong(ui, ui.stage.place(s), a) else if (s.lyrics.on()) drawText(ui, s, a) else g.center(.body, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), style.dim, "Add lyrics or words on notes to follow along here.", 0);
 }
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
@@ -138,12 +155,13 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(0, 0, g.w, g.h, 0x07080c);
     const sings = fresh(ui, s);
     const a = Area{ .x = 24, .y = head_h, .w = g.w - 48, .h = g.h - head_h - 8 };
-    if (sings) drawSong(ui, s, a) else drawText(ui, s, a);
+    if (sings) drawSong(ui, t.place(s), a) else drawText(ui, s, a);
     g.rect(0, 0, g.w, head_h, 0x07080c);
     const name = if (ui.exports.song.len > 0) ui.exports.song else "Untitled";
-    g.text(.body, 24, 8, style.dim, style.fit(style.print(&t.says, "{s}{s}{s}", .{ name, if (sings) " · " else "", if (sings) t.all.?.name else "" }), style.body(g.w - 400)));
-    if (!ui.cvOff(g.w - 170, 6)) g.text(.small, g.w - 336, 9, style.off, "Space plays · arrows turn · Esc leaves");
-    ui.small(g.w - 74, 6, 50, 18, "CLOSE", style.dim, false, .{ .stage = .close });
+    g.text(.body, 24, 8, style.dim, style.fit(style.print(&t.says, "{s}{s}{s}", .{ name, if (sings) " · " else "", if (sings) t.all.?.name else "" }), style.body(g.w - 454)));
+    if (!ui.cvOff(g.w - 240, 6)) g.text(.small, g.w - 406, 9, style.off, if (ui.view_locked) "Space plays · arrows turn" else "Space plays · arrows turn · Esc leaves");
+    ui.small(g.w - 144, 6, 62, 18, if (ui.view_locked) "LOCKED" else "LOCK", style.cv, ui.view_locked, .view_lock);
+    ui.small(g.w - 74, 6, 50, 18, "CLOSE", if (ui.view_locked) style.off else style.dim, false, .{ .stage = .close });
 }
 fn width(str: []const u8) i32 {
     return Screen.measure(.stage, str, 0);
@@ -171,6 +189,7 @@ fn drawLine(g: *Screen, all: *const Sung, from: usize, to: usize, a: Area, y: i3
         }
         var x = a.x + @max(0, @divTrunc(a.w - wide, 2));
         const at = y + rows * row_h;
+        if (at + row_h > a.y + a.h) break;
         for (all.items[i..end], all.ticks[i..end]) |*q, tick| {
             const w = width(q.text);
             g.text(.stage, x, at, ink, q.text);
@@ -181,9 +200,10 @@ fn drawLine(g: *Screen, all: *const Sung, from: usize, to: usize, a: Area, y: i3
                 if (part > 0) {
                     // A short word is lit at once, and a long one is filled.
                     const shown: i32 = if (long < 480) w else @intFromFloat(@round(@as(f64, @floatFromInt(w)) * @max(part, 0.2)));
+                    const outer = g.window;
                     g.within(x, at, shown, row_h);
                     g.text(.stage, x, at, lit, q.text);
-                    g.whole();
+                    g.window = outer;
                 }
             }
             x += w + @as(i32, if (q.more) 0 else letter);
@@ -193,11 +213,10 @@ fn drawLine(g: *Screen, all: *const Sung, from: usize, to: usize, a: Area, y: i3
     }
     return @max(1, rows);
 }
-fn drawSong(ui: *Ui, s: *const Session, a: Area) void {
+pub fn drawSong(ui: *Ui, now: ?f64, a: Area) void {
     const g = &ui.screen;
     const t = &ui.stage;
     const all = &t.all.?;
-    const now = t.place(s);
     if (now) |x| t.at = lineAt(all, x);
     var i = startOf(all, t.at);
     if (i >= all.items.len) {
@@ -207,7 +226,9 @@ fn drawSong(ui: *Ui, s: *const Session, a: Area) void {
     var y = a.y + @divTrunc(a.h, 3);
     if (t.at > 0) {
         const last = startOf(all, t.at - 1);
-        _ = drawLine(g, all, last, i, a, y - row_h - 14, 0x2a2f3d, 0, null);
+        var previous = a;
+        previous.h = y - a.y - 14;
+        _ = drawLine(g, all, last, i, previous, y - row_h - 14, 0x2a2f3d, 0, null);
     }
     // Before somebody has to begin, the beats are counted.
     if (now) |x| {
@@ -228,7 +249,7 @@ fn drawSong(ui: *Ui, s: *const Session, a: Area) void {
     }
 }
 /// Only the text, a line at a time. A part that comes again is there again.
-fn drawText(ui: *Ui, s: *const Session, a: Area) void {
+pub fn drawText(ui: *Ui, s: *const Session, a: Area) void {
     const g = &ui.screen;
     const t = &ui.stage;
     const sh = Ui.Verse.known(ui, s) orelse return;

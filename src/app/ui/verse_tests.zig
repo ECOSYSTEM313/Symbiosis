@@ -429,3 +429,129 @@ pub fn whatever(seed: u64) !void {
 test "whatever is clicked and typed in the lyrics, the text and the notes stay whole" {
     for (0..6) |seed| try whatever(seed);
 }
+
+test "stage view lock protects the main lyrics view while playback and page turns stay live" {
+    const t = try Test.init();
+    defer t.deinit();
+    try open(t, "Neon city\nHold me now");
+    t.ui.command(t.s, .stage);
+    try t.click(.view_lock);
+    try expect(t.ui.stage.on and t.ui.view_locked);
+    try key(t, 0x1b);
+    try t.click(.{ .stage = .close });
+    t.ui.command(t.s, .dj_view);
+    try expect(t.ui.stage.on and t.ui.view_locked);
+    try key(t, down);
+    t.ui.draw(t.s);
+    try equal(1, t.ui.stage.at);
+    try key(t, ' ');
+    t.render(4);
+    try expect(t.s.engine.playing.load(.monotonic));
+    try key(t, ' ');
+    t.ui.command(t.s, .view_lock);
+    try expect(!t.ui.view_locked and t.ui.stage.on);
+    try key(t, 0x1b);
+    try expect(!t.ui.stage.on);
+}
+
+test "stage window pins timed grid lyrics through moves and undo then follows the timeline independently" {
+    const alloc = std.testing.allocator;
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const output = try alloc.create(Ui);
+    defer alloc.destroy(output);
+    output.* = .{ .io = std.testing.io };
+    defer output.deinit(s);
+    try melody(t, &.{ 60, 62, 64, 65, 67, 65, 64 });
+    try open(t, "Neon city\nHold me now");
+    t.ui.command(s, .all);
+    try t.click(.{ .verse = .onto });
+    const source = s.open;
+    const id = s.opened().?.id();
+    Ui.StageWindow.open(output, s);
+    Ui.StageWindow.draw(output, s);
+    try equal(id, output.stage.pinned.?);
+    try expect(!output.stage.whole);
+    try equal(7, output.stage.all.?.items.len);
+    const moved = Session.Spot{ .strip = 0, .scene = 8 };
+    try s.moveClip(source, moved);
+    try s.history.mark(s);
+    s.show(.{ .strip = 0, .scene = 0 });
+    const selected = s.open;
+    s.launch(moved);
+    t.render(250);
+    const before = s.history.count;
+    const at = s.engine.where();
+    Ui.StageWindow.draw(output, s);
+    try equal(1, output.stage.at);
+    try equal(selected, s.open);
+    try equal(at, s.engine.where());
+    try equal(before, s.history.count);
+    try equal(0, output.count);
+    try expect(!t.ui.stage.on);
+    s.toggle();
+    t.render(1);
+
+    s.remove(moved);
+    try s.history.mark(s);
+    Ui.StageWindow.draw(output, s);
+    try expect(output.stage.all == null);
+    try same(s.lyrics.text.items, output.verse.script.text.items);
+    try expect(try s.history.undo(s));
+    Ui.StageWindow.draw(output, s);
+    try equal(7, output.stage.all.?.items.len);
+    try equal(id, output.stage.pinned.?);
+
+    t.ui.visit(s, .timeline);
+    _ = try Session.Timeline.add(s, 0, 7680, s.at(moved).?, null);
+    try s.history.mark(s);
+    Session.Timeline.go(s, 7680 + 4 * 960);
+    Ui.StageWindow.draw(output, s);
+    try expect(output.stage.whole);
+    try equal(7680, output.stage.all.?.ticks[0][0]);
+    try equal(1, output.stage.at);
+    t.ui.visit(s, .grid);
+    Ui.StageWindow.draw(output, s);
+    try expect(output.stage.whole);
+    try equal(7680, output.stage.all.?.ticks[0][0]);
+    try equal(7680 + 4 * 960, Session.Timeline.place(s));
+}
+
+test "stage window shows cues without lyrics and resets its cache on reopening" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const set = &s.time.set;
+    const first = try set.add(0, .from("First verse"));
+    const next = try set.add(7680, .from("Refrain"));
+    set.rows[first].cue = .from("Breathe, wait for the bass drum and bring the choir back after two beats");
+    set.rows[next].key = .from("Am");
+    s.engine.on_stage.store(set.rows[first].id, .release);
+    s.engine.queued_section.store(set.rows[next].id, .release);
+    const before = s.history.count;
+    Ui.StageWindow.open(t.ui, s);
+    for ([_][2]i32{ .{ 1000, 640 }, .{ 1360, 820 }, .{ 1920, 1080 } }) |size| {
+        t.ui.screen.resize(size[0], size[1]);
+        Ui.StageWindow.draw(t.ui, s);
+        try equal(0, t.ui.count);
+        try expect(t.ui.stage.all == null);
+    }
+    try equal(before, s.history.count);
+    try equal(set.rows[first].id, s.engine.on_stage.load(.acquire));
+    try equal(set.rows[next].id, s.engine.queued_section.load(.acquire));
+    try s.lyrics.set(std.testing.allocator, "Words for the first project");
+    Ui.StageWindow.draw(t.ui, s);
+    try same(s.lyrics.text.items, t.ui.verse.script.text.items);
+    try s.lyrics.set(std.testing.allocator, "First verse\nAnother line");
+    try s.history.mark(s);
+    t.ui.stage.at = 1;
+    Ui.StageWindow.draw(t.ui, s);
+    try equal(1, t.ui.stage.at);
+    try equal(0, t.ui.verse.script.past.items.len);
+    try s.lyrics.set(std.testing.allocator, "Different words");
+    Ui.StageWindow.open(t.ui, s);
+    Ui.StageWindow.draw(t.ui, s);
+    try same(s.lyrics.text.items, t.ui.verse.script.text.items);
+    try equal(0, t.ui.stage.at);
+}

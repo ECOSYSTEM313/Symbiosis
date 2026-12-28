@@ -13,6 +13,8 @@ const print = style.print;
 const Label = @import("../../rack/label.zig");
 
 pub const Press = union(enum) {
+    inspect: u32,
+    scroll: i32,
     store: usize,
     recall: usize,
     preview,
@@ -39,6 +41,12 @@ reference: ?Reading = null,
 morph: f32 = 0,
 first: f32 = 0,
 end: f32 = 1,
+/// In the detached desk, track selection follows a channel through reorders
+/// without moving the editor's selection.
+selected: u32 = 0,
+scroll: i32 = 0,
+editing: bool = false,
+talking: bool = false,
 
 pub fn tick(ui: *Ui, s: *Session) bool {
     const a = s.out.state.out.analysis;
@@ -75,6 +83,8 @@ pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
     const r = &s.engine.room;
     const desk = &ui.mix;
     switch (p) {
+        .inspect => |id| desk.selected = id,
+        .scroll => |at| desk.scroll = at,
         .store => |slot| {
             ui.say(Mix.capture(s, slot));
             if (ui.status.len == 0) ui.status = "Stored the channel, master and native effect controls as heard.";
@@ -184,7 +194,7 @@ pub fn move(ui: *Ui, s: *Session, what: Slide, share: f32) void {
     }
 }
 
-const Column = struct {
+pub const Column = struct {
     ui: *Ui,
     s: *const Session,
     x: i32,
@@ -206,7 +216,7 @@ const Column = struct {
         g.text(.small, x + w - 5 - @import("../screen.zig").measure(.small, value, 0), y + 5, style.bright, value);
         c.ui.hit(x, y, w, 22, action);
     }
-    fn param(c: Column, m: *Module, i: usize, dx: i32, dy: i32, w: i32, name: []const u8, ink: u32) void {
+    pub fn param(c: Column, m: *Module, i: usize, dx: i32, dy: i32, w: i32, name: []const u8, ink: u32) void {
         const k = Ui.Setting{ .id = m.id, .index = i };
         var buf: [16]u8 = undefined;
         const v = m.heard(i);
@@ -214,18 +224,24 @@ const Column = struct {
         c.field(dx, dy, w, name, label, m.shareAt(i, v), ink, .{ .knob = k });
         panel.dot(c.ui, c.s, m, i, c.x + dx + w - 4, c.y + dy + 2);
     }
-    fn toggle(c: Column, m: *Module, i: usize, dx: i32, dy: i32, w: i32, label: []const u8, ink: u32) void {
+    pub fn toggle(c: Column, m: *Module, i: usize, dx: i32, dy: i32, w: i32, label: []const u8, ink: u32) void {
         c.ui.small(c.x + dx, c.y + dy, w, 21, label, ink, m.nearest(i) != 0, .{ .choice = .{ .setting = .{ .id = m.id, .index = i }, .by = 1 } });
     }
+    pub fn send(c: Column, m: *Module, i: usize, dy: i32, w: i32) void {
+        const pre = m.nearest(Strip.pre + i) > 0;
+        c.param(m, Module.first_send + i, 0, dy, w - 40, "ABCD"[i..][0..1], style.audio);
+        c.toggle(m, Strip.pre + i, w - 36, dy, 36, if (pre) "PRE" else "POST", style.audio);
+    }
 };
-fn channel(c: Column, s: *const Session) void {
-    const m = s.strip().channel;
-    const ink = Ui.grid.colorAt(s, s.open.strip);
+pub fn channel(c: Column, s: *const Session, i: usize) void {
+    const track = &s.strips.items[i];
+    const m = track.channel;
+    const ink = Ui.grid.colorAt(s, i);
     var buf: [Label.room + 8]u8 = undefined;
-    c.text(0, 3, style.fit(s.title(s.open.strip, &buf), style.small(c.w - 120)), ink);
-    if (s.strip().sort().plays()) {
-        const mode = s.strip().mode;
-        c.ui.small(c.x + c.w - 114, c.y, 54, 21, Ui.Map.modes[@backingInt(mode)], if (mode.writes()) style.red else style.dim, mode.writes(), .{ .next_mode = s.open.strip });
+    c.text(0, 3, style.fit(s.title(i, &buf), style.small(c.w - 120)), ink);
+    if (track.sort().plays()) {
+        const mode = track.mode;
+        c.ui.small(c.x + c.w - 114, c.y, 54, 21, Ui.Map.modes[@backingInt(mode)], if (mode.writes()) style.red else style.dim, mode.writes(), .{ .next_mode = i });
     }
     c.toggle(m, 2, c.w - 56, 0, 26, "M", style.red);
     c.toggle(m, 3, c.w - 26, 0, 26, "S", style.cv);
@@ -242,16 +258,20 @@ fn channel(c: Column, s: *const Session) void {
     const q = @divTrunc(c.w + 4, 4);
     for (0..4) |k| c.toggle(m, Strip.vca + k, @as(i32, @intCast(k)) * q, 161, q - 4, print(&buf, "VCA {d}", .{k + 1}), style.teal);
 }
+pub fn routed(s: *const Session, m: *const Module) [Module.sends]bool {
+    var connected: [Module.sends]bool = @splat(false);
+    for (s.patch.cables.items) |wire| if (wire.from == m.id and wire.output > 0 and wire.output <= Module.sends) {
+        connected[wire.output - 1] = true;
+    };
+    return connected;
+}
 fn sends(c: Column, s: *const Session) void {
     const m = s.strip().channel;
     const half = @divTrunc(c.w - 6, 2);
     c.text(0, 3, "SENDS", style.bright);
     c.text(half + 6, 3, "VCA MASTERS", style.teal);
     var buf: [20]u8 = undefined;
-    var connected: [Module.sends]bool = @splat(false);
-    for (s.patch.cables.items) |wire| if (wire.from == m.id and wire.output > 0 and wire.output <= Module.sends) {
-        connected[wire.output - 1] = true;
-    };
+    const connected = routed(s, m);
     var returns: [Module.sends]bool = @splat(false);
     for (s.strips.items) |*strip| if (strip.sort() == .back) {
         returns[strip.send] = true;
@@ -259,11 +279,9 @@ fn sends(c: Column, s: *const Session) void {
     const next = std.mem.findScalar(bool, &returns, false);
     for (0..4) |i| {
         const y = 27 + @as(i32, @intCast(i)) * 27;
-        const pre = m.nearest(Strip.pre + i) > 0;
         const letter = "ABCD"[i..][0..1];
         if (connected[i]) {
-            c.param(m, Module.first_send + i, 0, y, half - 40, letter, style.audio);
-            c.toggle(m, Strip.pre + i, half - 36, y, 36, if (pre) "PRE" else "POST", style.audio);
+            c.send(m, i, y, half);
         } else if (next == i and s.strip().sort() != .back) {
             c.ui.small(c.x, c.y + y, half, 21, print(&buf, "+ RETURN {s}", .{letter}), style.dim, false, .{ .add_track = .back });
         } else c.text(5, y + 5, print(&buf, "{s}   —", .{letter}), style.off);
@@ -295,7 +313,7 @@ fn memories(c: Column, s: *const Session) void {
     c.field(half + 6, 133, half, "TO", print(&buf, "{d:.0}%", .{d.end * 100}), d.end, style.cv, .{ .mix = .{ .slide = .end } });
     c.button(0, 161, c.w, "PUNCH INTO OPEN CLIP", if (live) style.red else style.off, false, .punch);
 }
-fn control(c: Column, s: *const Session) void {
+pub fn control(c: Column, s: *const Session) void {
     const r = &s.engine.room;
     var buf: [52]u8 = undefined;
     const q = @divTrunc(c.w + 4, 3);
@@ -312,7 +330,7 @@ fn control(c: Column, s: *const Session) void {
     c.button(0, 161, q - 4, print(&buf, "IN {d}", .{r.mic.load(.monotonic) + 1}), style.bright, false, .mic);
     c.button(q, 161, c.w - q, "HOLD TO TALK", style.red, r.talk.load(.monotonic), .talk);
 }
-fn meters(c: Column) void {
+pub fn meters(c: Column) void {
     const d = &c.ui.mix;
     const r = d.reading;
     var buf: [80]u8 = undefined;
@@ -347,7 +365,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         const c = Column{ .ui = ui, .s = s, .x = x, .y = y, .w = stride - 16 };
         if (i > 0) ui.screen.rect(x - 8, y, 1, 184, style.edge);
         switch (i) {
-            0 => channel(c, s),
+            0 => channel(c, s, s.open.strip),
             1 => sends(c, s),
             2 => memories(c, s),
             else => {

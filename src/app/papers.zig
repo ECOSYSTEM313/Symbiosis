@@ -42,18 +42,28 @@ fn isWords(path: []const u8) bool {
 /// The open clip as it is played the first time, or the timeline from its beginning to
 /// its end.
 pub fn collect(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Lister, whole: bool, form: Form) !Song {
+    return collectFrom(alloc, s, lister, if (whole) .timeline else .opened, form);
+}
+
+/// A second window can keep following a grid clip without opening it in the editor.
+pub const Source = union(enum) { timeline, opened, grid: Session.Spot };
+pub fn collectFrom(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Lister, source: Source, form: Form) !Song {
     var song = Song.init(alloc);
     errdefer song.deinit();
     const a = song.arena.allocator();
     song.key = Score.keyOf(s);
     lister.known = null;
     defer lister.known = null;
-    if (!whole) {
-        const c = &(s.slot() orelse return error.NothingToWrite).clip;
-        try voices(&song, s, s.open.strip, lister, form, &.{.{ .clip = c, .at = 0, .from = 0, .to = c.length() }});
+    if (source != .timeline) {
+        const slot = (if (source == .grid) s.at(source.grid) else s.opened()) orelse return error.NothingToWrite;
+        if (slot.body != .notes) return error.NothingToWrite;
+        const c = &slot.body.notes.clip;
+        const strip = if (source == .grid) source.grid.strip else s.open.strip;
+        try voices(&song, s, strip, lister, form, &.{.{ .clip = c, .at = 0, .from = 0, .to = c.length() }});
         song.meter = theory.write.meters[c.meter];
-        try song.speeds.append(a, .{ .at = 0, .bpm = if (s.time.open) |id| Timeline.speedOf(s, id) else s.engine.speed() });
-        try chordsOf(&song, s, Score.placeOf(s), @intCast(c.length()));
+        const block = if (source == .opened) s.time.open else null;
+        try song.speeds.append(a, .{ .at = 0, .bpm = if (block) |id| Timeline.speedOf(s, id) else s.engine.speed() });
+        try chordsOf(&song, s, if (source == .grid) 0 else Score.placeOf(s), @intCast(c.length()));
     } else {
         for (s.strips.items, 0..) |*x, i| if (x.sort() == .midi) {
             var pieces: std.ArrayList(Piece) = .empty;

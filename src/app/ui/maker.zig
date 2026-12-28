@@ -126,7 +126,7 @@ fn outOf(ui: *const Ui) ?u8 {
     return null;
 }
 pub fn inSight(ui: *const Ui) bool {
-    return ui.maker.open and ui.low and ui.tab == .midi;
+    return ui.maker.open and (if (ui.preferences.current) |page| page == .midi else ui.low and ui.tab == .midi);
 }
 /// Every message goes to the window, because somebody should press something.
 pub fn listens(ui: *const Ui) bool {
@@ -747,7 +747,7 @@ fn whose(bytes: []const u8) ?[]const u8 {
 
 const Parts = struct { list: Area, picture: Area, side: Area };
 fn parts(ui: *const Ui) Parts {
-    const d = ui.areas().detail;
+    const d = ui.setupArea();
     const a = Area{ .x = d.x, .y = d.y + top + head, .w = d.w, .h = d.h - top - head };
     const lower: i32 = if (narrow(ui)) 23 else 0;
     const w = a.w - list_w - side_w - 48;
@@ -760,7 +760,7 @@ fn parts(ui: *const Ui) Parts {
     };
 }
 fn narrow(ui: *const Ui) bool {
-    return ui.areas().detail.w - list_w - side_w < 530;
+    return ui.setupArea().w - list_w - side_w < 530;
 }
 /// How many device pixels a quarter of a pad is.
 fn scaleOf(m: *const Model, a: Area) i32 {
@@ -992,7 +992,7 @@ fn wayName(w: Model.Way) []const u8 {
 pub fn draw(ui: *Ui) void {
     const g = &ui.screen;
     const x = &ui.maker;
-    const d = ui.areas().detail;
+    const d = ui.setupArea();
     const p = parts(ui);
     var buf: [Label.room + 40]u8 = undefined;
     g.rect(d.x, d.y + top, d.w, d.h - top, style.deep);

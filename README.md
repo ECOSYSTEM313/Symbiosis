@@ -54,11 +54,29 @@ The macOS app uses Apple's Command Line Tools and fetches [Ableton Link 4.1.1](h
 
 It opens with a small song to play with. **File > New** gives you two empty MIDI tracks and two audio tracks.
 
+## Settings
+
+Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTINGS** at the bottom of the window. **Done** or **Esc** returns to the workspace you were using. Unlock the view first if the performance lock is on.
+
+![Preferences showing simulated audio devices, track outputs and the five settings pages](src/app/assets/preferences.png)
+
+| Page | What to set up |
+| --- | --- |
+| [Audio](#audio-interfaces) | Pick an input and output by name or follow the macOS defaults. Set the buffer, sample rate, main and cue outputs, recording channels and CV connections. |
+| [MIDI](#midi-devices) | Choose what each port plays, controls or syncs. Set timing offsets, takeover and controller surfaces. **RESCAN MIDI** checks for newly connected devices. |
+| [DJ Music](#prepare-a-set) | Add collection folders, including subfolders, and **RESCAN** after adding music. |
+| [Plug-ins](#plug-ins) | Add trusted folders containing VST3 or CLAP bundles. **RESCAN** also retries plug-ins that previously failed to open. |
+| [DRUM CANYON](#drum-canyon) | Add kit and sample folders to **Drum samples** in the browser. Use **REFRESH** after changing files on disk. |
+
+On any folder page, use **+ ADD FOLDERS** or drop folders from Finder. Each list holds up to 64 folders. **FINDER** opens a folder and **REMOVE** takes it off that list without deleting any files. Disconnected drives stay listed. Reconnect the drive and rescan or refresh.
+
+Changes apply immediately. Symbiosis stores these lists in `~/Library/Application Support/Symbiosis/folders.json` alongside `audio.json` and `midi.json`. The lists are shared across songs on this Mac. A project cannot add a plug-in search folder.
+
 ## The window
 
 | Part | What is there |
 | --- | --- |
-| Browser, left | Folders with instruments, drums, MIDI effects, audio effects, modules, plug-ins, your sounds and your songs |
+| Browser, left | Folders with instruments, drums, drum samples, MIDI effects, audio effects, modules, plug-ins, your sounds and your songs |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
 | DJ, middle | [Decks A–F](#dj-decks), a crossfader, cues, loops and your library. Each deck has its own audio track |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
@@ -88,6 +106,21 @@ The master header keeps **GRID**, **TIMELINE**, **RACK** and **LAB** in reach. U
 | **LOCK** | ⌥⌘L | Hold the current view for a performance. Click the yellow **LOCKED** button or use the shortcut again to change views. |
 
 Lock blocks page changes from the header, shortcuts, controller navigation and dragging over a page. It also blocks browser and detail toggles. You can still edit the project, launch clips, play instruments, operate the mixer and control the decks. The lock belongs to the window and starts off when the app opens.
+
+### Windows and multiple displays
+
+Open **Window** in the macOS menu bar. All three windows share playback, recording and the same project. You can use them on one screen or move them to separate displays.
+
+| Window | Shortcut | What you can do |
+| --- | --- | --- |
+| [**Mixer Window**](src/app/assets/mixer-window.png) | ⌥⌘5 | Mix while the editor stays on your clip or arrangement. Click a channel name to inspect it. Scroll or use **PREV** and **NEXT** to reach more channels. The master stays in place. **Space** starts or stops playback. |
+| [**Stage Display**](src/app/assets/stage-display.png) | ⌥⌘6 | Give performers a read-only display with timed lyrics, tempo, bar and beat, key and [set-list cues](Docs/STAGE.md). It opens on the next screen the first time, if one is connected. |
+| **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip, Session, DJ and Studio remain here. |
+
+- **Move to Next Display** moves the active window. **Bring All Windows Back** gathers the project, Mixer, Stage Display and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
+- Choose **Save Window Layout 1**, **2** or **3** to remember the sizes and positions of the project windows and which ones are open. Recall them with **⌃⌘1**, **⌃⌘2** or **⌃⌘3**. Layouts stay on this Mac. Plug-in editors remember their own positions separately. Leave full screen before saving or recalling a layout.
+- **⌥⌘L** locks or unlocks the active project window. A lock prevents closing that window and recalling a layout. Mixing and playback stay live. **⌘W** closes an unlocked window. Closing the main window exits Symbiosis. **⇧⌥⌘L** toggles the lower part of the main window.
+- Standard Edit commands go to the focused window. A plug-in text field can accept **Cut**, **Copy** or **Paste** without changing a clip in the background.
 
 ### Clips and tracks
 
@@ -294,11 +327,13 @@ Open **DJ** at the top of the window. Choose **2**, **4** or **6** decks. Changi
 
 ### Prepare a set
 
+Click **FOLDERS** in the library to open [DJ Music settings](#settings). Symbiosis looks for new tracks in the saved folders and their subfolders on first opening DJ each session, when the list changes and when you click **RESCAN**. Overlapping folders share one entry per path. Removing a folder leaves the songs, cues, tags and crates in the library. Removing a song from the library keeps that path out of future scans. Drop the song back into **LIBRARY** to restore it.
+
 Drop local songs or folders into **LIBRARY**. A folder adds the audio files directly inside it. Symbiosis analyzes tempo, beat position and key in the background. A steady grid works best on steady tempos. Check the suggestions by ear. Drag the BPM value to correct it and press **ONE** on a downbeat. **CUE** returns to that point. Click an empty hot cue to store the position, click it again to recall it or Shift-click to clear it. On the keyboard, 1–8 and Shift+1–8 do the same. **SNAP** puts cues on the grid.
 
 Select a song and use **RATE +** or **TAGS**. Search for a title, or combine filters such as `tag:warm bpm:118-124 near:8A rating:3` and press Return. Choose **C1** through **C8** and **SET RULE** to turn a search into a crate. **PIN** keeps a song in that crate even when the rule changes. Click the active crate again to return to the collection. **RELINK** accepts a replacement file by drag and drop. **REMOVE** asks for a second click and leaves the original file in place.
 
-The [library](src/DJ/README.md) saves independently in `~/Music/Symbiosis/DJ Library.json`. A project also keeps the source paths, deck settings, pads, mixer and MIDI mappings for that set. Each loaded record is decoded into memory. **The current limit is twelve minutes per song.** The folder importer skips subfolders.
+The [library](src/DJ/README.md) saves independently in `~/Music/Symbiosis/DJ Library.json`. A project also keeps the source paths, deck settings, pads, mixer and MIDI mappings for that set. Each loaded record is decoded into memory. **The current limit is twelve minutes per song.**
 
 ### Play and build the mixer
 
@@ -429,6 +464,8 @@ Connect an Xbox controller to your Mac, by Bluetooth or cable, and it works on t
 Out among the clips, the cross goes from one to the next, **A** opens one or makes a new one in an empty place, and **Y** launches it.
 
 ### DRUM CANYON
+
+Click **FOLDERS** to choose [sample locations](#settings). **SAMPLES** opens the **Drum samples** shelf. With preview on, click a sample to audition it. Drag it onto a pad, or double-click it while DRUM CANYON is open to load the selected pad. Removing a sample folder leaves loaded pads and the regular **Sounds** folders alone.
 
 Choose **DRUMS** beside **CLIP** or **STEPS + SLICES** on the drum rack. In the Grid you can choose **NEW DRUM TRACK** if the current track has no kit. This gives you a separate track and an empty clip. The editor also works on an open MIDI block in the Timeline.
 
@@ -1121,7 +1158,7 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 - **Jacks:** **CV 1** and **CV 2** move the first two of those knobs, **Side** is the side chain, and **Notes** gives and takes notes and wheels. A plug-in that only makes notes goes in front of the instrument, like a MIDI effect.
 - **JACKS** opens the [patch bay](#the-patch-bay-of-a-plug-in), where everything else that the plug-in has gets a knob or a jack.
 - A project keeps the state of its plug-ins. **MISSING** means the plug-in could not be opened. **BAD STATE** means it rejected the saved data. In either case the module keeps the original data, snapshots and cables so you can save the song and try again later.
-- A project can only load CLAP and VST3 plug-ins from the usual folders in `Library/Audio/Plug-Ins`.
+- Open **Plug-in folders…** in the browser or [Settings > Plug-ins](#settings). Choose the containing directories for VST3 and CLAP bundles you trust. The standard user and system folders in `Library/Audio/Plug-Ins` remain active and take priority. macOS provides the Audio Unit list. Removing a custom folder leaves running instances alone. Reopening the song requires the plug-in to be available in a recognized location.
 
 ### The patch bay of a plug-in
 
@@ -1151,7 +1188,7 @@ To run each AU, CLAP and VST3 in its own process, click **PLUG-INS INSIDE** in t
 SYMBIOSIS_ISOLATE_LIVE=1 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis
 ```
 
-**WINDOW** opens the plug-in's native editor in that process. The rack, cables, macros and snapshots still work in Symbiosis. A control may show its numeric value briefly while the worker gets the plug-in's own wording.
+**WINDOW** opens the plug-in's native editor in that process. Opening a worker's window leaves the project responsive while the editor loads. Each instance remembers its placement. If the editor cannot shrink to fit the display, scroll to reach its controls. The rack, cables, macros and snapshots still work in Symbiosis. A control may show its numeric value briefly while the worker gets the plug-in's own wording.
 
 The mixer compensates for two audio buffers per isolated instance, with a minimum of 256 samples. At 48 kHz, a 128-frame buffer adds about 5.3 ms per instance, a 256-frame buffer adds 10.7 ms and a 512-frame buffer adds 21.3 ms. The delay follows changes to the output device’s buffer size. This delay adds up through a chain and is audible when monitoring an input or playing an instrument. Late audio leaves a gap. Other tracks keep playing. For the lowest monitoring latency, launch normally.
 
@@ -1441,6 +1478,8 @@ A song keeps the texts of its Proteins, and Undo and the versions know them. **S
 
 ## MIDI devices
 
+The controls in [Settings > MIDI](#settings) and the lower MIDI panel share the same port assignments.
+
 Plug in a keyboard and play: it plays the open track, with its wheels and pedals. Devices can come and go at any time. **MIDI** in the lower part lists them and says what each of them is there for. Symbiosis remembers that in `~/Library/Application Support/Symbiosis/midi.json`.
 
 | | From a device | To a device |
@@ -1607,6 +1646,8 @@ The pads have four pages. A device without a button for the mixer gets there wit
 Each surface of your own is a small text file in `Music/Symbiosis/Surfaces` that you can give to somebody. [The study](Docs/CONTROL.md) says how such devices speak, and what could come next.
 
 ## Audio interfaces
+
+[Settings > Audio](#settings) lists input and output devices by name, channel count and sample rate. The routing controls are shared with the lower panel. Stop recording before changing devices.
 
 **AUDIO** in the lower part shows what plays and listens, and which track has which of its channels. Symbiosis remembers it in `~/Library/Application Support/Symbiosis/audio.json`.
 

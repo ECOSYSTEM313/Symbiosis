@@ -259,6 +259,62 @@ pub fn place(buf: []u8, own: bool, clap: bool) ![]u8 {
     const home = if (own) std.mem.span(getenv("HOME") orelse return error.NoHome) else "";
     return std.fmt.bufPrint(buf, "{s}/Library/Audio/Plug-Ins/{s}", .{ home, if (clap) "CLAP" else "VST3" });
 }
+/// These come only from this Mac's preferences. A song, preset or scanner
+/// cache cannot add a location. Each isolated worker loads its own copy.
+const Folders = struct {
+    var lock: std.c.pthread_mutex_t = .{};
+    var paths: [64][1024]u8 = undefined;
+    var count: usize = 0;
+
+    /// Copy under the lock. Resolving paths on an external drive can wait.
+    fn match(path: []const u8, buf: *[1024]u8) ?[:0]const u8 {
+        _ = std.c.pthread_mutex_lock(&lock);
+        defer _ = std.c.pthread_mutex_unlock(&lock);
+        for (paths[0..count]) |*p| {
+            const folder = std.mem.sliceTo(p, 0);
+            if (!inside(path, folder)) continue;
+            @memcpy(buf[0 .. folder.len + 1], p[0 .. folder.len + 1]);
+            return buf[0..folder.len :0];
+        }
+        return null;
+    }
+};
+fn inside(path: []const u8, folder: []const u8) bool {
+    return path.len > folder.len and path[folder.len] == '/' and std.mem.startsWith(u8, path, folder);
+}
+fn clean(path: []const u8) bool {
+    if (std.mem.findScalar(u8, path, 0) != null) return false;
+    var parts = std.mem.tokenizeScalar(u8, path, '/');
+    while (parts.next()) |part| if (std.mem.eql(u8, part, "..") or std.mem.eql(u8, part, ".")) return false;
+    return true;
+}
+pub fn approveFolders(places: []const []const u8) !void {
+    if (places.len > Folders.paths.len) return error.TooManyPluginFolders;
+    for (places) |p| {
+        const name = std.mem.trimEnd(u8, p, "/");
+        if (!std.fs.path.isAbsolute(name) or name.len >= Folders.paths[0].len or !clean(name))
+            return error.InvalidPluginFolder;
+    }
+    _ = std.c.pthread_mutex_lock(&Folders.lock);
+    defer _ = std.c.pthread_mutex_unlock(&Folders.lock);
+    for (places, 0..) |p, i| {
+        const name = std.mem.trimEnd(u8, p, "/");
+        @memcpy(Folders.paths[i][0..name.len], name);
+        Folders.paths[i][name.len] = 0;
+    }
+    Folders.count = places.len;
+}
+/// A lexical prefix alone would also accept a link leading outside a folder.
+fn custom(path: []const u8, buf: *[1024]u8) ?[]const u8 {
+    var name: [1024]u8 = undefined;
+    const root = Folders.match(path, &name) orelse return null;
+    const whole = std.fmt.bufPrintSentinel(buf, "{s}", .{path}, 0) catch return null;
+    var directory: [1024]u8 = undefined;
+    var bundle: [1024]u8 = undefined;
+    const prefix = std.mem.span(std.c.realpath(root.ptr, &directory) orelse return null);
+    const target = std.mem.span(std.c.realpath(whole.ptr, &bundle) orelse return null);
+    return if (inside(target, prefix)) whole else null;
+}
 /// The bundle that a file from anywhere may ask for. Its code would run, so it
 /// has to be where plug-ins are installed. From other places only the name
 /// counts, which also finds it on another computer.
@@ -266,19 +322,18 @@ pub fn installed(path: []const u8, buf: *[1024]u8) ?[]const u8 {
     const end = std.fs.path.extension(path);
     const clap = std.ascii.eqlIgnoreCase(end, ".clap");
     if (!clap and !std.ascii.eqlIgnoreCase(end, ".vst3")) return null;
+    if (!clean(path)) return null;
     var room: [1024]u8 = undefined;
-    for ([_]bool{ true, false }) |inside| for ([_]bool{ true, false }) |own| {
-        const folder = place(&room, own, clap) catch continue;
-        const rest = if (inside) blk: {
-            if (!std.mem.startsWith(u8, path, folder) or path.len == folder.len or path[folder.len] != '/') continue;
-            var parts = std.mem.tokenizeScalar(u8, path[folder.len..], '/');
-            while (parts.next()) |x| if (std.mem.eql(u8, x, "..")) break :blk null;
-            break :blk path[folder.len + 1 ..];
-        } else std.fs.path.basename(path);
-        const name = rest orelse continue;
-        const whole = std.fmt.bufPrintSentinel(buf, "{s}/{s}", .{ folder, name }, 0) catch continue;
-        if (Bundle.find(whole) != null or access(whole, 0) == 0) return whole;
-    };
+    for ([_]bool{ true, false }) |exact| {
+        for ([_]bool{ true, false }) |own| {
+            const folder = place(&room, own, clap) catch continue;
+            if (exact and !inside(path, folder)) continue;
+            const name = if (exact) path[folder.len + 1 ..] else std.fs.path.basename(path);
+            const whole = std.fmt.bufPrintSentinel(buf, "{s}/{s}", .{ folder, name }, 0) catch continue;
+            if (Bundle.find(whole) != null or access(whole, 0) == 0) return whole;
+        }
+        if (exact) if (custom(path, buf)) |here| return here;
+    }
     return null;
 }
 /// The size of a plug-in's window in points.

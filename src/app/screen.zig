@@ -52,7 +52,14 @@ pub fn ensure(s: *Screen) bool {
     const columns: usize = @intCast(s.w * scale);
     const rows: usize = @intCast(s.h * scale);
     if (s.columns != columns or s.rows != rows) {
-        const pixels = alloc.alloc(u32, columns * rows) catch return s.pixels.len != 0;
+        const pixels = alloc.alloc(u32, columns * rows) catch {
+            // Continue drawing at the previous resolution during memory pressure.
+            if (s.pixels.len == 0) return false;
+            s.w = @intCast(s.columns / scale);
+            s.h = @intCast(s.rows / scale);
+            s.whole();
+            return true;
+        };
         if (s.pixels.len == 0) {
             s.dials[0].init(88);
             s.dials[1].init(60);

@@ -28,9 +28,13 @@ pub fn deinit(s: *Sung) void {
 /// Of the open clip as it is played the first time, or of the whole timeline. Of several
 /// tracks that sing, the one with the most words is taken. Without any words it is empty.
 pub fn gather(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Lister, whole: bool) !Sung {
+    return gatherFrom(alloc, s, lister, if (whole) .timeline else .opened);
+}
+pub fn gatherFrom(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Lister, source: papers.Source) !Sung {
+    const whole = source == .timeline;
     var all = Sung{ .arena = .init(alloc) };
     errdefer all.arena.deinit();
-    var song = papers.collect(alloc, s, lister, whole, .midi) catch |e| return if (e == error.NothingToWrite) all else e;
+    var song = papers.collectFrom(alloc, s, lister, source, .midi) catch |e| return if (e == error.NothingToWrite) all else e;
     defer song.deinit();
     const a = all.arena.allocator();
     const part = singer(&song) orelse return all;

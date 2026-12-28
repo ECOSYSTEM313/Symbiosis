@@ -85,7 +85,21 @@ pub fn init(ui: *Ui, s: *Session) bool {
         for (j.library.songs.items) |*x| if (x.signature == 0) ui.say(j.library.start(x.id, Library.analyze));
     };
     j.initialized = true;
+    scan(ui);
     return true;
+}
+fn scan(ui: *Ui) void {
+    const io = ui.io orelse return;
+    ui.say(ui.dj.library.sources(io, ui.preferences.paths(.dj)));
+}
+/// Preferences can add music before the DJ view has ever been opened.
+/// The first init already schedules the saved roots after loading metadata.
+pub fn rescan(ui: *Ui, s: *Session) void {
+    if (!ui.dj.initialized) {
+        if (ui.preferences.paths(.dj).len != 0) _ = init(ui, s);
+        return;
+    }
+    scan(ui);
 }
 pub fn enter(ui: *Ui, s: *Session) void {
     const j = &ui.dj;
@@ -151,7 +165,8 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         if (r.trouble) |e| ui.status = switch (e) {
             error.SongTooLong => "This song exceeds the 12 minute audio limit.",
             error.SourceTooShort => "The new file ends before a saved cue or beat anchor. Use RELINK to choose the full recording.",
-            else => "DJ could not open a source. Check its format or use RELINK.",
+            error.LibraryFull => "The DJ library is full. Check the selected music folders.",
+            else => if (r.id == 0) "A DJ folder could not be read. Check the drive and permissions, then rescan in FOLDERS." else "DJ could not open a source. Check its format or use RELINK.",
         };
     }
     if (l.dirty and ui.drag == .none and ui.io != null and j.path.len > 0) {
@@ -164,6 +179,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
             };
         }
     } else if (!l.dirty) j.due = null;
+    if (busy and ui.preferences.current == .dj) return true;
     if (ui.view == .dj) {
         if (busy or changed) return true;
         for (0..j.shown) |n| if (Decks.get(s, @intCast(n))) |t| {
@@ -537,14 +553,14 @@ pub fn press(ui: *Ui, s: *Session, p: Press, area: Area, x: i32, y: i32, twice: 
         },
         .remove => if (j.selected != 0) {
             if (j.remove == j.selected) {
+                l.forget(j.selected) catch |e| return ui.say(e);
                 j.cancel(j.selected);
-                l.remove(j.selected);
                 j.selected = 0;
                 j.remove = 0;
                 browse(ui, 0);
             } else {
                 j.remove = j.selected;
-                ui.status = "Press REMOVE again to forget the library entry. Your audio file stays on disk.";
+                ui.status = "Press REMOVE again to forget this entry and skip it on future scans. Drop the file to add it back.";
             }
         },
         .crate => |n| {

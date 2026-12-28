@@ -22,6 +22,28 @@ empty instrument track so you can play along with your own parts.
 
 ![Symbiosis showing the stage with its running order and current cue](../src/app/assets/set-list.png)
 
+## Give performers a separate screen
+
+Choose **Window → Stage Display** (**⌥⌘6**). Move the window to the
+performer's screen if needed. The display shows the current section, key,
+tempo, bar and beat, cue and next or queued section. You can keep editing
+or mixing in the project window. Use that window or your controller to
+launch sections and control playback. The display is read-only. With Stage
+Display in front, press **⌥⌘L** to guard against accidentally closing it
+or recalling another layout. Press it again to unlock the display.
+
+Lyrics attached to timeline notes follow playback. If the timeline has no
+timed words, select a grid clip with words before opening Stage Display.
+It keeps following that clip when you select another one. If the selected
+clip has no words, the display uses the first grid clip with words. To
+choose another, close the display, select the clip and reopen it.
+
+With plain project lyrics, open **View → Stage with the Words** (**⇧⌘0**)
+in the project window and use the arrows to turn pages on both screens.
+Click **LOCK** to keep that view open while you play. Click **LOCKED** or
+press **⌥⌘L** to unlock before leaving with Esc. With no lyrics, the
+performance cue fills the center of the display.
+
 ## Prepare a set
 
 On the timeline use **+ MARK** where a song or section begins. Open **SET LIST**
@@ -123,3 +145,18 @@ export transfers timeline markers and reports that stage settings stay local.
 Run `zig build test-app -- 'set list'` and `zig build test-app -- 'stage transport'`
 for the software checks. They exercise 7/8 count-ins, tempo ramps, launches on
 stop boundaries, simulated controller traffic and rendered audio. Rehearse the actual pedal, interface and monitor routing before a show.
+
+Run `zig build test-app -- display` for window placement, layout recall and
+pointer targeting. To rehearse with the displays you’ll use on stage, open
+[Stage Practice](Stage%20Practice.symbiosis) and try these checks before the show.
+
+1. Put **Stage Display** on the performer’s screen and **Mixer Window** on
+   the operator’s screen. Save the layout in a free slot. Lock Stage and
+   check that **⌘W** leaves it open.
+2. Launch **Opening** from the main window. Check the cue, beat and next
+   section on Stage while adjusting a fader in the Mixer. The performer’s
+   screen should keep following the set.
+3. During rehearsal, disconnect the performer’s display. Check that you
+   can reach the windows on the remaining screen. **Window → Bring All
+   Windows Back** also recovers plug-in editors. Reconnect the display,
+   unlock Stage and recall the saved layout.

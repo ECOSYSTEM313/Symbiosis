@@ -229,3 +229,94 @@ test "DRUM CANYON edits a timeline block independently of the grid clip" {
     try Session.Timeline.show(s, id);
     try equal(39, s.slot().?.clip.played[0].pitch);
 }
+
+test "DRUM CANYON sample folders open beside pads, audition, drag, double-click and survive rescans" {
+    const t = try blank();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    const b = &ui.browser;
+    const io = std.testing.io;
+    const same = std.testing.expectEqualStrings;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const paths = try t.files(&tmp);
+    defer for (paths) |path| alloc.free(path);
+    const root = std.fs.path.dirname(paths[0]).?;
+    try tmp.dir.createDirPath(io, "FX");
+    try tmp.dir.writeFile(io, .{ .sub_path = "notes.mid", .data = "" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "FX/rimshot.FLAC", .data = "" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "FX/score.musicxml", .data = "" });
+    var more = std.testing.tmpDir(.{});
+    defer more.cleanup();
+    const other = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}", .{more.sub_path});
+    defer alloc.free(other);
+    try ui.preferences.add(io, alloc, .drums, &.{ root, other });
+    try Ui.Browser.syncDrums(ui, s);
+    try equal(2, b.samples.places.items.len);
+    try equal(0, b.files.places.items.len);
+    const first = b.samples.places.items[0];
+    try expect(!first.known);
+    ui.screen.resize(1000, 640);
+    const samples = Ui.Action{ .canyon = .samples };
+    const folders = Ui.Action{ .preferences = .{ .page = .drums } };
+    _ = try t.spot(folders);
+    _ = try t.spot(.{ .canyon = .{ .field = .backwards } });
+    const kit = Ui.notes.kitOf(s).?.id;
+    s.patch.find(kit).?.chosen = 15;
+    ui.view_locked = true;
+    try t.click(samples);
+    try expect(ui.expandedClip());
+    ui.view_locked = false;
+    try t.click(samples);
+    try expect(ui.side and ui.tab == .canyon and b.open.contains(.drum_samples));
+    _ = try t.spot(.{ .pad = .{ .id = kit, .index = 15 } });
+    const link = try t.spot(folders);
+    try expect(ui.areas().side.has(link[0], link[1]));
+    try t.click(.{ .fold = .{ .folder = first } });
+    try equal(3, first.files.len);
+    try equal(1, first.folders.len);
+    try expect(!first.folders[0].known);
+    try t.click(.{ .fold = .{ .folder = first.folders[0] } });
+    try equal(1, first.folders[0].files.len);
+    try expect(first.folders[0].files[0].drum_sample);
+    try t.click(.{ .fold = .{ .folder = first.folders[0] } });
+    const one = Ui.Action{ .pick = .{ .file = first.files[1] } };
+    const two = Ui.Action{ .pick = .{ .file = first.files[2] } };
+    try t.click(one);
+    var out: [512]@import("../../rack/signal.zig").Pair = undefined;
+    var peak: f32 = 0;
+    for (0..4) |_| {
+        s.engine.render(&out);
+        for (out) |x| peak = @max(peak, @abs(x[0]));
+    }
+    try expect(peak > 0.1);
+    try t.pull(one, .{ .pad = .{ .id = kit, .index = 14 } });
+    try same("One", Session.sampler(s.patch.onPad(kit, 14).?).?.latest.?.name());
+    try t.press(two, 2);
+    try same("Two", Session.sampler(s.patch.onPad(kit, 14).?).?.latest.?.name());
+    try equal(kit, Ui.notes.kitOf(s).?.id);
+    try expect(ui.tab == .canyon);
+    // Search closed folders without consulting the plug-in registry.
+    b.plugins.known = true;
+    try t.click(.search);
+    t.type_("rimshot");
+    _ = try t.spot(.{ .pick = .{ .file = first.folders[0].files[0] } });
+    try tmp.dir.writeFile(io, .{ .sub_path = "FX/rimshot 2.wav", .data = "" });
+    try Ui.Browser.syncDrums(ui, s);
+    const refreshed = b.samples.places.items[0];
+    try expect(refreshed.open);
+    try equal(2, refreshed.folders[0].files.len);
+    // The directory and each file's path belong to the old browser arena.
+    const spot = try t.spot(.{ .pick = .{ .file = refreshed.folders[0].files[1] } });
+    ui.down(s, spot[0], spot[1], 1);
+    try expect(ui.drag == .carry and b.picked != null);
+    try ui.preferences.locations.remove(io, alloc, .drums, 0);
+    try Ui.Browser.syncDrums(ui, s);
+    try expect(ui.drag == .none and b.picked == null);
+    try equal(0, ui.count);
+    try equal(1, b.samples.places.items.len);
+    try same("Two", Session.sampler(s.patch.onPad(kit, 14).?).?.latest.?.name());
+    try t.click(samples);
+    try expect(ui.expandedClip());
+}

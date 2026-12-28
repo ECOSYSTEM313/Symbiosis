@@ -66,8 +66,11 @@ fn wait(seconds: f64) void {
 /// One movement of the mouse, at a place in the picture of the plug-in.
 fn mouse(h: *const Host, view: Obj, d: *const Shelf.Device, kind: usize, name: cocoa.Text, x: i32, y: i32) void {
     const size = call(Rect, view, "frame", .{}).size;
-    const k = size.w / @as(f64, @floatFromInt(Face.sizeOf(d).w));
-    const at = call(Point, view, "convertPoint:toView:", .{ Point{ .x = @as(f64, @floatFromInt(x)) * k, .y = @as(f64, @floatFromInt(y)) * k }, @as(?Obj, null) });
+    const canvas = Face.sizeOf(d);
+    const at = call(Point, view, "convertPoint:toView:", .{ Point{
+        .x = @as(f64, @floatFromInt(x)) * size.w / @as(f64, @floatFromInt(canvas.w)),
+        .y = @as(f64, @floatFromInt(y)) * size.h / @as(f64, @floatFromInt(canvas.h)),
+    }, @as(?Obj, null) });
     // More arguments than any other message has.
     const make: *const fn (Obj, Obj, usize, Point, usize, f64, isize, ?Obj, isize, isize, f32) callconv(.c) Obj = @ptrCast(&objc_msgSend);
     const event = make(class("NSEvent"), cocoa.sel_registerName("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"), kind, at, 0, 0, call(isize, h.window, "windowNumber", .{}), null, 0, 1, 1);
@@ -173,6 +176,24 @@ test "the window of a CLAP plug-in opens, turns its knobs and closes" {
         const x = try visit.clapOf(alloc, d, &desk);
         defer x.close();
         try opens(Clap, x, d);
+    }
+}
+test "plug-in pointer hits the displayed knob when a host stretches only one axis" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const d = deviceOf("bison");
+    inline for (.{ visit.vst3Of, visit.clapOf }) |make| {
+        var desk = common.Desk{};
+        const x = try make(arena.allocator(), d, &desk);
+        defer x.close();
+        var h = Host.init();
+        defer h.deinit();
+        const size = try x.attach(h.view, h.frame());
+        defer x.detach();
+        const view = h.inside() orelse return error.Empty;
+        // Some hosts ignore the plug-in's preferred aspect ratio.
+        call(void, view, "setFrameSize:", .{cocoa.Size{ .w = size.w, .h = size.h / 2 }});
+        try turns(&h, x, view, d);
     }
 }
 test "the view of an Audio Unit is found by its class and turns its knobs" {

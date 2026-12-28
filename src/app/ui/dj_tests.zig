@@ -409,3 +409,61 @@ test "DJ library goes on with the songs that nobody has looked at yet" {
     t.ui.visit(t.s, .dj);
     try expect(t.ui.dj.library.busy());
 }
+
+test "DJ source folders open from LIBRARY, scan on first visit and preserve songs after removal" {
+    var temp = std.testing.tmpDir(.{});
+    defer temp.cleanup();
+    try temp.dir.createDirPath(io, "Set");
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const paths = arena.allocator();
+    const folder = try temp.dir.realPathFileAlloc(io, ".", paths);
+    const path = try std.fs.path.join(paths, &.{ folder, "Set/One.wav" });
+    const other = try std.fs.path.join(paths, &.{ folder, "Set/Two.wav" });
+    const data: [8000]i16 = @splat(0);
+    try wav.write(io, path, .{ .rate = 8000, .channels = 1, .data = &data });
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    try ui.preferences.add(io, alloc, .dj, &.{folder});
+    try expect(!ui.dj.initialized);
+    ui.visit(s, .dj);
+    const l = &ui.dj.library;
+    try expect(l.busy());
+    for (0..2) |round| {
+        if (round == 1) {
+            const song = l.get(l.paths.get(path).?).?;
+            song.rating = 5;
+            song.crates = 3;
+            try t.click(.{ .preferences = .{ .page = .dj } });
+            try expect(ui.preferences.current == .dj);
+            try wav.write(io, other, .{ .rate = 8000, .channels = 1, .data = &data });
+            try t.click(.{ .preferences = .rescan });
+        }
+        while (l.busy()) {
+            _ = ui.tick(s);
+            try io.sleep(.fromMilliseconds(1), .awake);
+        }
+        try equal(round + 1, l.songs.items.len);
+    }
+    try t.click(.{ .preferences = .{ .remove = 0 } });
+    try equal(0, ui.preferences.paths(.dj).len);
+    try equal(2, l.songs.items.len);
+    try equal(5, l.get(l.paths.get(path).?).?.rating);
+    try equal(3, l.get(l.paths.get(path).?).?.crates);
+    try t.click(.{ .preferences = .close });
+    try expect(ui.view == .dj);
+    try t.click(.{ .dj = .{ .song = l.paths.get(path).? } });
+    try t.click(.{ .dj = .remove });
+    try t.click(.{ .dj = .remove });
+    try expect(!l.paths.contains(path) and l.excluded.contains(path));
+    ui.visit(s, .rack);
+    try ui.preferences.add(io, alloc, .dj, &.{folder});
+    Ui.DJ.rescan(ui, s);
+    while (l.busy()) {
+        _ = ui.tick(s);
+        try io.sleep(.fromMilliseconds(1), .awake);
+    }
+    try equal(1, l.songs.items.len);
+}

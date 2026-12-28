@@ -82,10 +82,62 @@ const Shared = struct {
     done: Atomic(usize),
     restart: Atomic(bool),
     editor: Atomic(bool),
+    windows: Windows,
     settings: [max_params]Setting,
     blocks: [slots]Block,
 };
-const Command = enum(u8) { quit, save, restore, restart, programs, program, editor };
+/// A worker always gives its module the number 1. Use the instance number in
+/// the song instead, so two copies remember separate window frames. Geometry
+/// is the host's visible screen in AppKit points, including negative origins.
+pub const Placement = struct { instance: u32, x: f64, y: f64, w: f64, h: f64 };
+/// The two main threads exchange window requests without waiting for a socket
+/// reply. The editor may itself be busy in AppKit tracking a drag or dialog.
+const Windows = struct {
+    pending: Atomic(bool) = .init(false),
+    place: Placement = undefined,
+    failed: Atomic(bool) = .init(false),
+    moves: Atomic(u8) = .init(0),
+
+    pub fn request(w: *Windows, place: Placement) void {
+        if (w.pending.load(.acquire)) return;
+        w.place = place;
+        w.pending.store(true, .release);
+    }
+    fn take(w: *Windows) ?Placement {
+        if (!w.pending.load(.acquire)) return null;
+        const place = w.place;
+        w.pending.store(false, .release);
+        return place;
+    }
+    pub fn move(w: *Windows, force: bool) void {
+        _ = w.moves.fetchOr(if (force) 2 else 1, .release);
+    }
+    fn takeMove(w: *Windows) ?bool {
+        if (w.moves.load(.acquire) == 0) return null;
+        return w.moves.swap(0, .acq_rel) & 2 != 0;
+    }
+};
+
+test "isolated editor carries the song's instance and target screen while recovery takes priority" {
+    var w: Windows = .{};
+    const left = Placement{ .instance = 37, .x = -1600, .y = -230, .w = 1600, .h = 1000 };
+    const right = Placement{ .instance = 37, .x = 100, .y = 0, .w = 1920, .h = 1032 };
+    w.request(left);
+    w.request(right);
+    w.move(false);
+    w.move(true);
+    w.move(false);
+    try std.testing.expectEqual(left, w.take().?);
+    try std.testing.expect(w.take() == null);
+    try std.testing.expect(w.takeMove().?);
+    try std.testing.expect(w.takeMove() == null);
+    w.request(right);
+    w.move(false);
+    try std.testing.expectEqual(right, w.take().?);
+    try std.testing.expect(!w.takeMove().?);
+}
+
+const Command = enum(u8) { quit, save, restore, restart, programs, program };
 const Hello = struct { rate: f32, sort: Plugin.Entry.Sort };
 const Info = struct {
     name: Label,
@@ -458,13 +510,6 @@ pub fn program(x: *Live, k: usize) !void {
     x.flush();
     x.alloc.free(try x.save(x.alloc));
 }
-pub fn editor(x: *Live) !void {
-    var complete = false;
-    errdefer if (!complete) x.failed.store(true, .release);
-    const ok = try ack(try x.begin(.editor));
-    complete = true;
-    if (!ok) return error.NoWindow;
-}
 pub fn minds(x: *const Live, a: common.Plugs, b: common.Plugs) bool {
     return x.format != .clap and a != b;
 }
@@ -656,6 +701,11 @@ const Server = struct {
             const pool = Editor.pool();
             defer Editor.drain(pool);
             Editor.pump();
+            if (self.s.windows.take()) |place| {
+                Editor.start();
+                Editor.openHere(self.m, alloc, place) catch self.s.windows.failed.store(true, .release);
+            }
+            if (self.s.windows.takeMove()) |force| Editor.relocate(force);
             self.s.editor.store(Editor.any(), .release);
             const again = switch (p.core.?) {
                 .live => unreachable,
@@ -669,13 +719,6 @@ const Server = struct {
             try link.get(&command);
             switch (command) {
                 .quit => return,
-                .editor => {
-                    Editor.start();
-                    const ok = if (Editor.open(self.m, alloc)) |_| true else |_| false;
-                    self.s.editor.store(Editor.any(), .release);
-                    try link.put(&@as(u8, @intFromBool(ok)));
-                    continue;
-                },
                 .programs => {
                     const list = try p.programsWithIo(alloc, io);
                     defer alloc.free(list);

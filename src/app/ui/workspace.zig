@@ -34,7 +34,7 @@ pub fn open(ui: *Ui, s: *Session, mode: Mode) void {
 /// goes through this check before it can disturb a gesture or hide a page.
 pub fn change(ui: *Ui, s: *Session, mode: Mode, to: Ui.View) void {
     const w = &ui.workspace;
-    if (w.mode == mode and ui.view == to) return;
+    if (ui.preferences.current != null or (w.mode == mode and ui.view == to)) return;
     if (ui.navigationBlocked()) return;
     ui.empty(s);
     if (w.mode == .studio and mode != .studio) {

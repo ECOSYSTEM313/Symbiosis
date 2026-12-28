@@ -5,6 +5,7 @@ const Midi = @import("app/midi.zig");
 const Input = @import("app/input.zig");
 const Interface = @import("app/interface.zig");
 const Window = @import("app/window.zig");
+const Locations = @import("app/locations.zig");
 const Session = @import("app/session.zig");
 const Project = @import("app/project.zig");
 const Daw = @import("app/dawproject.zig");
@@ -27,7 +28,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|lab|studio|clip-view|session|dj|set-list] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|lab|studio|clip-view|session|dj|set-list|mixer-window|stage-display] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -38,6 +39,16 @@ const usage =
 pub fn main(init: std.process.Init) !void {
     const alloc = std.heap.smp_allocator;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
+    // Restore locally approved plug-in roots before a song or an isolated
+    // worker can try to load a bundle. No search paths come from projects.
+    if (init.environ_map.get("HOME")) |home| {
+        const file = try std.fs.path.join(alloc, &.{ home, Window.support ++ Locations.filename });
+        defer alloc.free(file);
+        var roots: Locations = .{};
+        defer roots.deinit(alloc);
+        roots.load(init.io, alloc, file) catch {};
+        Module.Plugin.approveFolders(roots.paths(.plugins)) catch {};
+    }
     if (args.len >= 2 and std.mem.eql(u8, args[1], "live-worker")) {
         try Module.Plugin.Live.serve(alloc, init.io, args[2..], @import("app/editor.zig"));
         _exit(0);
@@ -274,10 +285,39 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     var audio: ?*Audio = null;
     defer if (audio) |a| a.destroy(alloc);
     var beat: f64 = 0;
+    var companion: enum { none, mixer, stage } = .none;
     for (how) |x| if (!isProject(x)) {
+        if (std.mem.eql(u8, x, "mixer-window")) {
+            companion = .mixer;
+            ui.tab = .mix;
+            continue;
+        }
+        if (std.mem.eql(u8, x, "stage-display")) {
+            companion = .stage;
+            continue;
+        }
         const cv_in = std.mem.eql(u8, x, "cv-in");
         const tune = std.mem.eql(u8, x, "cv-tune");
-        if (std.mem.eql(u8, x, "cv") or cv_in or tune) {
+        if (std.mem.startsWith(u8, x, "settings-")) {
+            const page = std.meta.stringToEnum(Ui.Preferences.Page, x["settings-".len..]) orelse return error.UnknownOption;
+            ui.preferences.current = page;
+            if (page == .audio) {
+                if (audio == null) audio = try Audio.create(alloc, 48000);
+                Interface.Fake.reset();
+                desk = .{ .audio = audio.?, .system = Interface.Fake.system };
+                _ = desk.look();
+                desk.choose(.out, -1);
+                desk.choose(.in, -1);
+                ui.interface = &desk;
+            } else if (page == .midi) {
+                for (std.enums.values(Midi.Side)) |side| {
+                    const list = midi.slots.getPtr(side);
+                    list.items[1] = .{ .name = .from("Studio keyboard"), .endpoint = 2, .use = .{ .notes = true } };
+                    list.items[2] = .{ .name = .from("Performance controller"), .endpoint = 3, .use = .{ .remote = true } };
+                    list.count = 3;
+                }
+            }
+        } else if (std.mem.eql(u8, x, "cv") or cv_in or tune) {
             if (audio == null) audio = try Audio.create(alloc, 48000);
             desk = .{ .audio = audio.?, .system = Interface.Fake.system };
             const example = Interface.Fake.device(3, "Studio (simulated)", 8, 8);
@@ -357,7 +397,14 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         Ui.Past.wait(ui, s);
     }
     if (ui.tab == .mix) _ = Ui.Mix.tick(ui, s);
-    ui.draw(s);
+    switch (companion) {
+        .none => ui.draw(s),
+        .mixer => Ui.MixerWindow.draw(ui, s),
+        .stage => {
+            Ui.StageWindow.open(ui, s);
+            Ui.StageWindow.draw(ui, s);
+        },
+    }
     const pixels = std.mem.sliceAsBytes(ui.screen.pixels);
     const file = try alloc.alloc(u8, 54 + pixels.len);
     defer alloc.free(file);

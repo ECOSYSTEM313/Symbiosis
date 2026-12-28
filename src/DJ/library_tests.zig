@@ -242,3 +242,108 @@ test "DJ library automatic checkpoints keep edits after the snapshot and surface
     try same("/c.wav", read.get(two).?.path);
     try expect(read.get(id) == null);
 }
+
+fn prepared(l: *Library) !usize {
+    var total: usize = 0;
+    while (try next(l)) |r| {
+        if (r.trouble) |err| return err;
+        defer r.sound.?.release();
+        try equal(Library.analyze, r.deck);
+        total += 1;
+    }
+    return total;
+}
+
+test "DJ source folders discover nested tracks once and keep crate drops separate" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const paths = arena.allocator();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", paths);
+    const set = try std.fs.path.join(paths, &.{ root, "Dance/Set A" });
+    const song = try std.fs.path.join(paths, &.{ set, "Record.WAV" });
+    try tmp.dir.createDirPath(io, "Dance/Set A");
+    try clicks(song);
+    try tmp.dir.symLink(io, "../..", "Dance/Set A/loop", .{ .is_directory = true });
+    for ([_][]const u8{ ".hidden", "Synth.app", "Photos.photoslibrary" }) |name| {
+        try tmp.dir.createDirPath(io, name);
+        try tmp.dir.writeFile(io, .{ .sub_path = try std.fs.path.join(paths, &.{ name, "Ignore.wav" }), .data = "" });
+    }
+    for ([_][]const u8{ ".ignored.wav", "notes.txt", "sample.brr" }) |name| {
+        try tmp.dir.writeFile(io, .{ .sub_path = name, .data = "" });
+    }
+    var l = Library{ .alloc = a };
+    defer l.deinit();
+    try l.sources(io, &.{ root, set, root });
+    try equal(1, try prepared(&l));
+    try equal(1, l.songs.items.len);
+    const id = l.paths.get(song).?;
+    const original = l.get(id).?;
+    original.cues[2] = 2;
+    original.rating = 4;
+    original.crates = 1;
+    try l.setTags(id, "warmup");
+    const version = l.revision;
+    try l.sources(io, &.{set});
+    try equal(0, try prepared(&l));
+    try equal(version, l.revision);
+
+    // A changed preference supersedes both the current and pending walks,
+    // even if the worker finished before the UI got around to polling it.
+    const fresh = try std.fs.path.join(paths, &.{ set, "New.wav" });
+    try clicks(fresh);
+    try l.sources(io, &.{ root, set });
+    try l.folderIn(io, root, 8);
+    try l.sources(io, &.{});
+    try equal(0, try prepared(&l));
+    try equal(1, l.songs.items.len);
+    try l.folderIn(io, set, 2);
+    try l.sources(io, &.{root});
+    try equal(1, try prepared(&l));
+    try equal(2, l.songs.items.len);
+    try equal(id, l.paths.get(song).?);
+    try equal(3, l.get(id).?.crates);
+    try equal(4, l.get(id).?.rating);
+    try equal(2, l.get(id).?.cues[2].?);
+    try same("warmup", l.get(id).?.tags);
+    try equal(2, l.get(l.paths.get(fresh).?).?.crates);
+}
+
+test "DJ source folders respect manual removal across restarts until deliberately imported" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const paths = arena.allocator();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", paths);
+    const track = try std.fs.path.join(paths, &.{ root, "Forgotten.wav" });
+    const file = try std.fs.path.join(paths, &.{ root, "library.json" });
+    try clicks(track);
+    var l = Library{ .alloc = a };
+    defer l.deinit();
+    const id = try l.add(track);
+    try l.save(io, file);
+    const old = try tmp.dir.readFileAlloc(io, "library.json", paths, .limited(10000));
+    try expect(std.mem.find(u8, old, "excluded") == null);
+    try l.load(io, file);
+    try l.forget(id);
+    try l.autosave(io, file);
+    _ = try l.add(track);
+    try expect(!l.excluded.contains(track));
+    try expect((try next(&l)).?.trouble == null);
+    try l.load(io, file);
+    try l.sources(io, &.{root});
+    try equal(0, try prepared(&l));
+    try equal(0, l.songs.items.len);
+    try expect(l.excluded.contains(track));
+    try l.folderIn(io, root, 4);
+    try equal(1, try prepared(&l));
+    try expect(!l.excluded.contains(track));
+    try equal(4, l.songs.items[0].crates);
+    try tmp.dir.writeFile(io, .{ .sub_path = "library.json", .data =
+        \\{"next":3,"songs":[],"excluded":["a","a"]}
+    });
+    try std.testing.expectError(error.InvalidLibrary, l.load(io, file));
+    try equal(1, l.songs.items.len);
+}

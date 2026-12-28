@@ -34,46 +34,137 @@ const File = struct { version: u32 = 1, bundles: []const Kept };
 
 /// Without it, only the Audio Units are listed.
 setup: ?Setup = null,
+/// User choices follow the standard locations, in preference order.
+folders: ?std.heap.ArenaAllocator = null,
+custom: []const []const u8 = &.{},
+/// Discovery scratch is discarded on every new scan. Entries given to
+/// the browser live longer, including while an item is being dragged.
 arena: ?std.heap.ArenaAllocator = null,
+published: ?std.heap.ArenaAllocator = null,
+entries: std.HashMapUnmanaged(*const Entry, void, Identity, 80) = .empty,
 /// By maker and name. An entry stays where it is as long as the program runs.
 all: std.ArrayList(*const Entry) = .empty,
 kept: std.ArrayList(Kept) = .empty,
 known: bool = false,
 work: ?*Work = null,
+listing: ?*Listing = null,
+cache: std.StringHashMapUnmanaged(Kept) = .empty,
+probes: std.ArrayList(Job) = .empty,
+retry: bool = false,
 
+const Identity = struct {
+    pub fn hash(_: Identity, e: *const Entry) u64 {
+        var h = std.hash.Wyhash.init(0);
+        std.hash.autoHash(&h, e.id);
+        h.update(e.path);
+        return h.final();
+    }
+    pub fn eql(_: Identity, a: *const Entry, b: *const Entry) bool {
+        return a.id.same(&b.id) and std.mem.eql(u8, a.path, b.path) and a.sort == b.sort and
+            std.meta.eql(a.name, b.name) and std.meta.eql(a.maker, b.maker);
+    }
+};
+fn entry(c: *Catalogue, e: *const Entry) !*const Entry {
+    if (c.entries.getKey(e)) |known| return known;
+    const a = c.published.?.allocator();
+    const copy = try a.create(Entry);
+    copy.* = e.*;
+    copy.path = try a.dupe(u8, e.path);
+    try c.entries.put(a, copy, {});
+    return copy;
+}
+/// Keep startup lazy. A user-requested scan also retries previously failed
+/// bundles. A change to an open catalogue immediately rebuilds the listing.
+pub fn setFolders(c: *Catalogue, alloc: std.mem.Allocator, paths: []const []const u8, rescan: bool) !void {
+    var folders = std.heap.ArenaAllocator.init(alloc);
+    const extra = blk: {
+        errdefer folders.deinit();
+        const a = folders.allocator();
+        const list = try a.alloc([]const u8, paths.len);
+        for (list, paths) |*p, path| p.* = try a.dupe(u8, std.mem.trimEnd(u8, path, "/"));
+        break :blk list;
+    };
+    const refresh = rescan or c.known;
+    if (c.work != null) {
+        // Save any completed probes, but never let a late reply add an
+        // entry from a folder that has since been removed.
+        _ = c.tick();
+        if (c.work != null and c.kept.items.len > 0) c.write() catch {};
+    }
+    c.stop();
+    if (c.folders) |old| old.deinit();
+    c.folders = folders;
+    c.custom = extra;
+    if (refresh) try c.scan(alloc, rescan);
+}
 /// Main thread. Takes over what is known, and begins to look at the rest.
 pub fn find(c: *Catalogue, alloc: std.mem.Allocator) !void {
     if (c.known) return;
+    try c.scan(alloc, false);
+}
+fn scan(c: *Catalogue, alloc: std.mem.Allocator, retry: bool) !void {
+    errdefer c.stop();
     c.known = true;
-    if (c.arena == null) c.arena = .init(alloc);
+    c.arena = .init(alloc);
+    if (c.published == null) c.published = .init(alloc);
     const a = c.arena.?.allocator();
     var units: std.ArrayList(Entry) = .empty;
     try Plugin.Unit.list(a, &units);
-    for (units.items) |*e| try c.all.append(a, e);
+    for (units.items) |*e| try c.all.append(a, try c.entry(e));
     c.sort();
     const setup = c.setup orelse return;
-    var old: std.StringHashMapUnmanaged(Kept) = .empty;
+    c.retry = retry;
     if (std.Io.Dir.cwd().readFileAlloc(setup.io, setup.file, a, .limited(16 << 20)) catch null) |text| {
         if (std.json.parseFromSliceLeaky(File, a, text, .{ .ignore_unknown_fields = true }) catch null) |f| {
-            for (f.bundles) |b| try old.put(a, b.path, b);
+            for (f.bundles) |b| try c.cache.put(a, b.path, b);
         }
     }
-    var paths: std.ArrayList([]const u8) = .empty;
-    for (setup.places) |p| try walk(a, setup.io, p, 0, &paths);
-    var new: std.ArrayList(Job) = .empty;
-    for (paths.items) |p| {
-        const stamp = stampOf(setup.io, p);
-        if (old.get(p)) |b| if (b.stamp == stamp) {
-            try c.take(b);
-            continue;
-        };
-        try new.append(a, .{ .path = p, .stamp = stamp });
-    }
+    var bundles = Bundles{ .a = a, .io = setup.io };
+    for (setup.places) |p| try bundles.walk(p, 0, null);
+    for (bundles.paths.items) |p| try c.accept(.{ .path = p, .stamp = stampOf(setup.io, p, null) });
     c.sort();
-    if (new.items.len > 0) c.work = try Work.start(setup, new.items);
+    if (c.custom.len > 0) {
+        c.listing = try Listing.start(c.custom, &bundles.seen);
+    } else try c.probe();
+}
+fn accept(c: *Catalogue, job: Job) !void {
+    if (c.cache.get(job.path)) |b| if (b.stamp == job.stamp and !(c.retry and b.broken)) {
+        return c.take(b);
+    };
+    const a = c.arena.?.allocator();
+    try c.probes.append(a, .{ .path = try a.dupe(u8, job.path), .stamp = job.stamp });
+}
+fn probe(c: *Catalogue) !void {
+    if (c.probes.items.len > 0) {
+        c.work = try Work.start(c.setup.?, c.probes.items);
+    } else if (c.cache.count() != c.kept.items.len) c.write() catch {};
+}
+fn merge(c: *Catalogue, l: *Listing) !bool {
+    if (!l.done.load(.acquire)) {
+        const n = l.completed.load(.monotonic);
+        defer l.shown = n;
+        return n != l.shown;
+    }
+    if (l.failed) return error.OutOfMemory;
+    // Include cached entries only after the background timestamp check.
+    const end = @min(l.at + 64, l.jobs.items.len);
+    const before = c.kept.items.len;
+    for (l.jobs.items[l.at..end]) |job| try c.accept(job);
+    if (c.kept.items.len != before) c.sort();
+    l.at = end;
+    if (end == l.jobs.items.len) {
+        c.listing = null;
+        l.release();
+        try c.probe();
+    }
+    return true;
 }
 /// Main thread, again and again. True if there is something new to see.
 pub fn tick(c: *Catalogue) bool {
+    if (c.listing) |l| return c.merge(l) catch {
+        c.stop();
+        return true;
+    };
     const w = c.work orelse return false;
     const a = c.arena.?.allocator();
     // The threads are asked first, so that nothing is missed.
@@ -94,17 +185,35 @@ pub fn tick(c: *Catalogue) bool {
     }
     return any or over;
 }
-/// How many bundles were looked at, and how many there are to look at.
+/// Completed and total custom folders during discovery, then bundles.
 pub fn progress(c: *const Catalogue) ?[2]usize {
+    if (c.listing) |l| return .{ l.completed.load(.monotonic), l.roots.len };
     const w = c.work orelse return null;
     return .{ w.jobs.len - w.left.load(.monotonic), w.jobs.len };
 }
-pub fn deinit(c: *Catalogue) void {
+fn stop(c: *Catalogue) void {
+    if (c.listing) |l| {
+        l.cancelled.store(true, .release);
+        l.release();
+        c.listing = null;
+    }
+    c.cache = .empty;
+    c.probes = .empty;
     if (c.work) |w| {
         w.stop.store(true, .release);
         w.end();
     }
     if (c.arena) |a| a.deinit();
+    c.arena = null;
+    c.work = null;
+    c.known = false;
+    c.all = .empty;
+    c.kept = .empty;
+}
+pub fn deinit(c: *Catalogue) void {
+    c.stop();
+    if (c.folders) |a| a.deinit();
+    if (c.published) |a| a.deinit();
     c.* = .{};
 }
 fn sort(c: *Catalogue) void {
@@ -120,23 +229,24 @@ fn take(c: *Catalogue, b: Kept) !void {
     try c.kept.append(a, b);
     const format = Plugin.Format.of(b.path) orelse return;
     each: for (b.plugins) |x| {
-        const e = try a.create(Entry);
-        e.* = .{ .id = Plugin.Id.parse(format, x.id) orelse continue, .maker = .from(x.maker), .name = .from(x.name), .sort = x.sort, .path = b.path };
+        const e = Entry{ .id = Plugin.Id.parse(format, x.id) orelse continue, .maker = .from(x.maker), .name = .from(x.name), .sort = x.sort, .path = b.path };
         for (c.all.items) |*y| if (y.*.id.same(&e.id)) {
             // Whoever holds the old one can keep it.
-            if (c.ahead(e.path, y.*.path)) y.* = e;
+            if (c.ahead(e.path, y.*.path)) y.* = try c.entry(&e);
             continue :each;
         };
-        try c.all.append(a, e);
+        try c.all.append(a, try c.entry(&e));
     }
 }
 /// The same plug-in may be there twice. The earlier folder counts, whichever
 /// of them was looked at first.
 fn ahead(c: *const Catalogue, x: []const u8, y: []const u8) bool {
-    for (c.setup.?.places) |p| {
-        const mine = std.mem.startsWith(u8, x, p);
-        if (mine != std.mem.startsWith(u8, y, p)) return mine;
-    }
+    roots: for ([_][]const []const u8{ c.setup.?.places, c.custom }) |group| for (group) |p| {
+        const mine = under(x, p);
+        const theirs = under(y, p);
+        if (mine != theirs) return mine;
+        if (mine) break :roots;
+    };
     return std.mem.order(u8, x, y) == .lt;
 }
 fn write(c: *Catalogue) !void {
@@ -157,26 +267,124 @@ pub fn tell(alloc: std.mem.Allocator, all: []const Entry, w: *std.Io.Writer) !vo
     try std.json.Stringify.value(out, .{}, w);
     try w.writeAll("\n");
 }
-fn walk(a: std.mem.Allocator, io: std.Io, path: []const u8, depth: usize, out: *std.ArrayList([]const u8)) !void {
-    if (depth > 4) return;
-    var dir = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch return;
-    defer dir.close(io);
-    var it = dir.iterate();
-    while (it.next(io) catch null) |e| {
-        if (e.name.len == 0 or e.name[0] == '.') continue;
-        const whole = try std.fs.path.join(a, &.{ path, e.name });
-        // Some are links to where a developer builds them.
-        if (Plugin.Format.of(e.name) != null) try out.append(a, whole) else if (e.kind == .directory) try walk(a, io, whole, depth + 1, out);
+fn under(path: []const u8, parent: []const u8) bool {
+    return path.len > parent.len and path[parent.len] == '/' and std.mem.startsWith(u8, path, parent);
+}
+/// The UI and the walker each own one reference. Cancellation drops the UI
+/// reference immediately, even while an external drive is blocking in the OS.
+/// The walker never borrows the window's allocator, I/O instance or paths.
+const Listing = struct {
+    arena: std.heap.ArenaAllocator = .init(heap),
+    roots: []const []const u8 = &.{},
+    seen: std.StringHashMapUnmanaged(void) = .empty,
+    jobs: std.ArrayList(Job) = .empty,
+    references: Atomic(u8) = .init(2),
+    cancelled: Atomic(bool) = .init(false),
+    completed: Atomic(usize) = .init(0),
+    done: Atomic(bool) = .init(false),
+    failed: bool = false,
+    shown: usize = 0,
+    at: usize = 0,
+
+    fn start(roots: []const []const u8, seen: *const std.StringHashMapUnmanaged(void)) !*Listing {
+        const l = try heap.create(Listing);
+        errdefer heap.destroy(l);
+        l.* = .{};
+        errdefer l.arena.deinit();
+        const a = l.arena.allocator();
+        const paths = try a.alloc([]const u8, roots.len);
+        for (paths, roots) |*to, path| to.* = try a.dupe(u8, path);
+        l.roots = paths;
+        var it = seen.keyIterator();
+        while (it.next()) |path| try l.seen.put(a, try a.dupe(u8, path.*), {});
+        const thread = try std.Thread.spawn(.{}, run, .{l});
+        thread.detach();
+        return l;
     }
+    fn release(l: *Listing) void {
+        if (l.references.fetchSub(1, .acq_rel) == 1) {
+            l.arena.deinit();
+            heap.destroy(l);
+        }
+    }
+    fn run(l: *Listing) void {
+        defer l.release();
+        defer l.done.store(true, .release);
+        l.discover() catch {
+            l.failed = true;
+        };
+    }
+    fn discover(l: *Listing) !void {
+        var threaded: std.Io.Threaded = .init_single_threaded;
+        const io = threaded.io();
+        const a = l.arena.allocator();
+        var b = Bundles{ .a = a, .io = io, .seen = l.seen, .cancelled = &l.cancelled };
+        for (l.roots, 0..) |path, i| {
+            if (l.cancelled.load(.acquire)) return;
+            defer l.completed.store(i + 1, .monotonic);
+            const root = std.Io.Dir.cwd().realPathFileAlloc(io, path, a) catch continue;
+            const first = b.paths.items.len;
+            try b.walk(path, 0, root);
+            for (b.paths.items[first..]) |p| {
+                if (l.cancelled.load(.acquire)) return;
+                try l.jobs.append(a, .{ .path = p, .stamp = stampOf(io, p, &l.cancelled) });
+            }
+        }
+    }
+};
+const Bundles = struct {
+    a: std.mem.Allocator,
+    io: std.Io,
+    paths: std.ArrayList([]const u8) = .empty,
+    cancelled: ?*const Atomic(bool) = null,
+    seen: std.StringHashMapUnmanaged(void) = .empty,
+
+    fn walk(b: *Bundles, path: []const u8, depth: usize, root: ?[]const u8) !void {
+        if (depth > 32 or stopped(b.cancelled)) return;
+        var dir = std.Io.Dir.cwd().openDir(b.io, path, .{ .iterate = true }) catch return;
+        defer dir.close(b.io);
+        var it = dir.iterate();
+        while (it.next(b.io) catch null) |e| {
+            if (stopped(b.cancelled)) return;
+            if (e.name.len == 0 or e.name[0] == '.') continue;
+            if (Plugin.Format.of(e.name) != null) {
+                // A vendor subdirectory and its parent may both be selected.
+                // Keep the spelling of the first path for project recall.
+                const real = dir.realPathFileAlloc(b.io, e.name, b.a) catch continue;
+                if (root) |folder| if (!under(real, folder)) continue;
+                if ((try b.seen.getOrPut(b.a, real)).found_existing) continue;
+                try b.paths.append(b.a, try std.fs.path.join(b.a, &.{ path, e.name }));
+            } else if (e.kind == .directory) {
+                if (std.ascii.endsWithIgnoreCase(e.name, ".app") or std.ascii.endsWithIgnoreCase(e.name, ".component")) continue;
+                try b.walk(try std.fs.path.join(b.a, &.{ path, e.name }), depth + 1, root);
+            }
+        }
+    }
+};
+fn stopped(flag: ?*const Atomic(bool)) bool {
+    return if (flag) |f| f.load(.acquire) else false;
 }
 /// Changes whenever a bundle is replaced, as a whole or from inside.
-fn stampOf(io: std.Io, path: []const u8) i64 {
+fn stampOf(io: std.Io, path: []const u8, cancel: ?*const Atomic(bool)) i64 {
     var last: i96 = 0;
     var buf: [std.fs.max_path_bytes]u8 = undefined;
-    for ([_][]const u8{ "", "/Contents/Info.plist", "/Contents/MacOS" }) |end| {
+    for ([_][]const u8{ "", "/Contents/Info.plist" }) |end| {
         const p = std.fmt.bufPrint(&buf, "{s}{s}", .{ path, end }) catch continue;
         const s = std.Io.Dir.cwd().statFile(io, p, .{}) catch continue;
         last = @max(last, s.mtime.nanoseconds);
+    }
+    // Updating an executable in place need not change its parent directory.
+    if (std.fmt.bufPrint(&buf, "{s}/Contents/MacOS", .{path}) catch null) |p| {
+        if (std.Io.Dir.cwd().openDir(io, p, .{ .iterate = true }) catch null) |dir| {
+            defer dir.close(io);
+            if (dir.stat(io) catch null) |s| last = @max(last, s.mtime.nanoseconds);
+            var it = dir.iterate();
+            while (it.next(io) catch null) |e| {
+                if (stopped(cancel)) break;
+                const s = dir.statFile(io, e.name, .{}) catch continue;
+                last = @max(last, s.mtime.nanoseconds);
+            }
+        }
     }
     return @truncate(@divTrunc(last, std.time.ns_per_ms));
 }
@@ -198,7 +406,7 @@ const Work = struct {
         const w = try heap.create(Work);
         w.* = .{ .setup = setup, .jobs = jobs, .left = .init(jobs.len) };
         for (&w.threads, 0..) |*t, i| if (i < jobs.len) {
-            t.* = std.Thread.spawn(.{}, run, .{w}) catch null;
+            t.* = std.Thread.spawn(.{}, run, .{w}) catch break;
         };
         if (w.threads[0] == null) {
             heap.destroy(w);
@@ -243,15 +451,16 @@ const Work = struct {
         defer reader.deinit();
         const until = clock_gettime_nsec_np(8) + @as(u64, @intFromFloat(w.setup.patience * 1e9));
         while (true) {
+            if (w.stop.load(.acquire) or clock_gettime_nsec_np(8) > until) return null;
             reader.fill(4096, .{ .duration = .{ .raw = .fromMilliseconds(100), .clock = .awake } }) catch |e| switch (e) {
                 error.EndOfStream => break,
-                error.Timeout => if (w.stop.load(.acquire) or clock_gettime_nsec_np(8) > until) return null,
+                error.Timeout => continue,
                 else => return e,
             };
             if (reader.reader(0).buffered().len > 4 << 20) return null;
         }
-        _ = child.wait(io) catch {};
-        // It may have crashed while it cleaned up, after it had said everything.
+        // A bundle may close stdout before it hangs during cleanup. Read
+        // the answer and let the deferred kill reap it without waiting.
         const said = reader.reader(0).buffered();
         return if (std.mem.find(u8, said, marker) == null) null else try heap.dupe(u8, said);
     }
@@ -351,4 +560,121 @@ test "bundles are looked at by another process, and only once until they change"
         c.deinit();
         try expect(clock_gettime_nsec_np(8) - began < 2 * std.time.ns_per_s);
     }
+}
+
+test "custom plug-in folders preserve stock roots, deduplicate nested bundles and refresh safely during scans" {
+    const io = std.testing.io;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const base = try tmp.dir.realPathFileAlloc(io, ".", a);
+    const check = struct {
+        fn listed(c: *Catalogue) !void {
+            const until = clock_gettime_nsec_np(8) + 10 * std.time.ns_per_s;
+            while (c.listing != null) {
+                _ = c.tick();
+                try expect(clock_gettime_nsec_np(8) < until);
+                try io.sleep(.fromMilliseconds(5), .awake);
+            }
+        }
+        fn wait(c: *Catalogue) !void {
+            try listed(c);
+            const until = clock_gettime_nsec_np(8) + 10 * std.time.ns_per_s;
+            while (c.work != null) {
+                _ = c.tick();
+                try expect(clock_gettime_nsec_np(8) < until);
+                try io.sleep(.fromMilliseconds(5), .awake);
+            }
+        }
+        fn named(c: *const Catalogue, name: []const u8) ?*const Entry {
+            for (c.all.items) |e| if (e.id != .unit and std.mem.eql(u8, e.name.text(), name)) return e;
+            return null;
+        }
+    };
+    for ([_][]const u8{
+        "stock/Stock.clap",              "Extra FX/Shared.vst3",           "Extra FX-2/Shared.vst3",     "Extra FX/vendor/one/two/three/four/Fresh.CLAP",
+        "Extra FX/Hidden.app/Skip.clap", "Extra FX/A.component/Skip.vst3", "Extra FX/.hidden/Skip.vst3", "outside.vst3",
+    }) |path| try tmp.dir.createDirPath(io, path);
+    try tmp.dir.symLink(io, "../outside.vst3", "Extra FX/Link.vst3", .{ .is_directory = true });
+    try tmp.dir.writeFile(io, .{ .sub_path = "look.sh", .data =
+        \\case "$1" in
+        \\*Slow*) exec sleep 30;;
+        \\*Closed*) exec 1>&-; exec sleep 30;;
+        \\*Shared*) printf '\nSymbiosis found: [{"id":"aa0102030405060708090a0b0c0d0e0f","name":"Shared","maker":"Test","sort":"effect"}]\n';;
+        \\*Stock*) printf '\nSymbiosis found: [{"id":"test.stock","name":"Stock","maker":"Test","sort":"effect"}]\n';;
+        \\*Fresh*) printf '\nSymbiosis found: [{"id":"test.fresh","name":"Fresh","maker":"Test","sort":"instrument"}]\n';;
+        \\esac
+    });
+    const stock = try std.fs.path.join(a, &.{ base, "stock" });
+    const extra = try std.fs.path.join(a, &.{ base, "Extra FX" });
+    const other = try std.fs.path.join(a, &.{ base, "Extra FX-2" });
+    const vendor = try std.fs.path.join(a, &.{ extra, "vendor" });
+    const setup = Setup{
+        .io = io,
+        .places = &.{stock},
+        .file = try std.fs.path.join(a, &.{ base, "catalogue.json" }),
+        .program = &.{ "/bin/sh", try std.fs.path.join(a, &.{ base, "look.sh" }) },
+    };
+    var c = Catalogue{ .setup = setup };
+    defer c.deinit();
+    const alloc = std.testing.allocator;
+    const copy = try a.dupe(u8, extra);
+    try c.setFolders(alloc, &.{ copy, other, vendor, stock }, false);
+    @memset(copy, '?');
+    try expect(!c.known and c.progress() == null);
+    try c.find(alloc);
+    try expect(c.listing != null and c.progress() != null);
+    try check.listed(&c);
+    try equal(4, c.progress().?[1]);
+    try check.wait(&c);
+    const earlier = check.named(&c, "Shared").?;
+    try expect(under(earlier.path, extra));
+    try expect(check.named(&c, "Fresh") != null and check.named(&c, "Stock") != null);
+
+    // Removing a folder changes the winner even without any new probes.
+    try c.setFolders(alloc, &.{other}, true);
+    try expect(c.listing != null and check.named(&c, "Stock") != null);
+    try check.listed(&c);
+    try expect(c.progress() == null);
+    try expect(check.named(&c, "Fresh") == null and check.named(&c, "Stock") != null);
+    try expect(under(check.named(&c, "Shared").?.path, other));
+    try expect(under(earlier.path, extra));
+    const text = try tmp.dir.readFileAlloc(io, "catalogue.json", a, .unlimited);
+    try expect(std.mem.find(u8, text, "Fresh.CLAP") == null);
+
+    const executable = "Extra FX-2/Shared.vst3/Contents/MacOS/Shared";
+    try tmp.dir.createDirPath(io, std.fs.path.dirname(executable).?);
+    try tmp.dir.writeFile(io, .{ .sub_path = executable, .data = "1" });
+    try c.setFolders(alloc, &.{other}, true);
+    try check.wait(&c);
+    try io.sleep(.fromMilliseconds(10), .awake);
+    try tmp.dir.writeFile(io, .{ .sub_path = executable, .data = "2" });
+    try c.setFolders(alloc, &.{other}, true);
+    try check.listed(&c);
+    try equal(1, c.progress().?[1]);
+    try check.wait(&c);
+
+    // No late callback from a discarded scan may repopulate the catalogue.
+    try tmp.dir.createDirPath(io, "Extra FX-2/Slow.clap");
+    try tmp.dir.createDirPath(io, "Extra FX-2/Closed.clap");
+    try c.setFolders(alloc, &.{other}, true);
+    try check.listed(&c);
+    try equal(2, c.progress().?[1]);
+    try io.sleep(.fromMilliseconds(80), .awake);
+    const began = clock_gettime_nsec_np(8);
+    try c.setFolders(alloc, &.{}, true);
+    try expect(clock_gettime_nsec_np(8) - began < 2 * std.time.ns_per_s);
+    try expect(c.progress() == null and check.named(&c, "Shared") == null);
+    try expect(check.named(&c, "Stock") != null);
+
+    // Rapid preference changes never join the discarded directory walks.
+    for (0..4) |_| {
+        try c.setFolders(alloc, &.{ extra, vendor, other }, true);
+        try expect(c.listing != null);
+    }
+    try c.setFolders(alloc, &.{}, true);
+    try expect(c.progress() == null and check.named(&c, "Shared") == null);
+    try c.setFolders(alloc, &.{other}, true); // deinit during a listing
 }

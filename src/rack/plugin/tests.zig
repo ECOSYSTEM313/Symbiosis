@@ -1592,6 +1592,12 @@ test "a plug-in's window opens, changes its size and closes by the rules" {
         };
         try equal(common.Size{ .w = 500, .h = 300 }, now);
         try equal(now, r.b.wide);
+        const refused = switch (r.p().core.?) {
+            .unit, .live => unreachable,
+            inline else => |x| x.stretch(.{ .w = 80, .h = 80 }),
+        };
+        try equal(now, refused);
+        try equal(now, r.b.wide);
         // It opens again after it was closed.
         for (0..2) |_| {
             switch (r.p().core.?) {
@@ -1930,4 +1936,59 @@ test "MPE CLAP player returns transposed unisons and ends each voice on rewire" 
     try expect(!r.played().items[0].on);
     try equal(members[0], r.played().items[0].member);
     try fair(r.b);
+}
+
+test "custom plug-in folders permit project recall only while locally approved" {
+    try fake.reset();
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{ "Chosen/Vendor/Test-1.vst3", "Chosen/Test-2.clap", "Chosen-2/Outside.clap" }) |name|
+        try tmp.dir.createDirPath(io, name);
+    try tmp.dir.symLink(io, "../Chosen-2/Outside.clap", "Chosen/Redirect.clap", .{ .is_directory = true });
+    const root = try tmp.dir.realPathFileAlloc(io, "Chosen", a);
+    const vst = try std.fs.path.join(a, &.{ root, "Vendor/Test-1.vst3" });
+    const clap = try std.fs.path.join(a, &.{ root, "Test-2.clap" });
+    var buf: [1024]u8 = undefined;
+    try equal(null, common.installed(vst, &buf));
+    const copy = try a.dupe(u8, root);
+    try Plugin.approveFolders(&.{copy});
+    defer Plugin.approveFolders(&.{}) catch unreachable;
+    @memset(copy, '?');
+    try same(vst, common.installed(vst, &buf).?);
+    try same(clap, common.installed(clap, &buf).?);
+    try std.testing.expectError(error.InvalidPluginFolder, Plugin.approveFolders(&.{"/"}));
+    try std.testing.expectError(error.InvalidPluginFolder, Plugin.approveFolders(&.{"relative/path"}));
+    for ([_][]const u8{
+        try tmp.dir.realPathFileAlloc(io, "Chosen-2/Outside.clap", a),
+        try std.fs.path.join(a, &.{ root, "Redirect.clap" }),
+        try std.fs.path.join(a, &.{ root, "../Chosen-2/Outside.clap" }),
+        try std.mem.concat(a, u8, &.{ clap, "\x00/Elsewhere.clap" }),
+    }) |outside| try equal(null, common.installed(outside, &buf));
+
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    for ([_]Plugin.Format{ .vst3, .clap }, [_][]const u8{ vst, clap }) |fmt, path| {
+        var entry = fake.entry(fmt, .effect);
+        const way = common.Bundle.find(entry.path).?;
+        try common.Bundle.keep(@constCast(way), path, way);
+        entry.path = path;
+        _ = try s.load(s.strips.items.len, .{ .plugin = &entry }, null);
+    }
+    const text = try Project.write(a, s);
+    const opened = try Project.read(alloc, 48000, text);
+    defer opened.destroy();
+    try equal(4, fake.all().len);
+    try Plugin.approveFolders(&.{});
+    const protected = try Project.read(alloc, 48000, text);
+    defer protected.destroy();
+    try equal(4, fake.all().len);
+    var missing: usize = 0;
+    for (protected.patch.modules.items) |m| if (m.kind == .plugin and m.state.plugin.core == null) {
+        missing += 1;
+    };
+    try equal(2, missing);
 }

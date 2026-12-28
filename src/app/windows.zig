@@ -1,0 +1,430 @@
+//! Secondary views of the project. Only the main window advances the session,
+//! drains the audio queues and runs background jobs. AppKit calls on this thread.
+const std = @import("std");
+const Ui = @import("ui.zig");
+const Session = @import("session.zig");
+const Layers = @import("layers.zig");
+const Displays = @import("displays.zig");
+const cocoa = @import("cocoa.zig");
+const Obj = cocoa.Obj;
+const Text = cocoa.Text;
+const Rect = cocoa.Rect;
+const Size = cocoa.Size;
+const call = cocoa.call;
+const string = cocoa.string;
+const class = cocoa.objc_getClass;
+const selector = cocoa.sel_registerName;
+
+extern fn objc_allocateClassPair(base: Obj, name: Text, extra: usize) ?Obj;
+extern fn objc_registerClassPair(cls: Obj) void;
+extern fn class_addMethod(cls: Obj, sel: Obj, imp: *const anyopaque, encoding: Text) bool;
+
+const Role = enum { mixer, stage };
+const Pane = struct {
+    role: Role,
+    native: ?Obj = null,
+    view: ?Obj = null,
+    ui: ?*Ui = null,
+    layers: Layers = .{},
+    redraw: bool = true,
+
+    fn title(p: *const Pane) Text {
+        const locked = p.ui != null and p.ui.?.view_locked;
+        return switch (p.role) {
+            .mixer => if (locked) "Mixer — Locked" else "Mixer",
+            .stage => if (locked) "Stage Display — Locked" else "Stage Display",
+        };
+    }
+    fn create(p: *Pane) void {
+        const external = if (p.role == .stage) Displays.next(project) else null;
+        const area = external orelse Displays.area(project);
+        const size = if (external != null) Size{ .w = area.size.w, .h = area.size.h - 36 } else Size{ .w = @min(1240, area.size.w - 50), .h = @min(760, area.size.h - 70) };
+        const frame = Rect{ .origin = .{ .x = 0, .y = 0 }, .size = size };
+        const v = call(Obj, call(Obj, pane_class.?, "alloc", .{}), "initWithFrame:", .{frame});
+        const w = call(Obj, call(Obj, class("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ frame, @as(usize, 15), @as(usize, 2), false });
+        p.view = v;
+        p.native = w;
+        call(void, v, "setWantsLayer:", .{true});
+        call(void, w, "setReleasedWhenClosed:", .{false});
+        call(void, w, "setContentView:", .{v});
+        call(void, w, "setContentMinSize:", .{Size{ .w = 640, .h = 400 }});
+        call(void, w, "setCollectionBehavior:", .{@as(usize, 1 << 7)});
+        Displays.center(w, area);
+        if (!@import("builtin").is_test) {
+            const key = string(if (p.role == .mixer) "Symbiosis Mixer" else "Symbiosis Stage Display");
+            _ = call(bool, w, "setFrameUsingName:", .{key});
+            _ = call(bool, w, "setFrameAutosaveName:", .{key});
+        }
+        call(void, w, "setDelegate:", .{v});
+    }
+    fn prepare(p: *Pane) !void {
+        if (p.ui != null) return;
+        const u = try alloc.create(Ui);
+        if (p.native == null) p.create();
+        u.* = .{};
+        p.ui = u;
+        p.reset();
+        const w = p.native.?;
+        call(void, w, "setTitle:", .{string(p.title())});
+        _ = call(bool, w, "makeFirstResponder:", .{p.view.?});
+        Displays.recoverPane(w, false);
+        p.draw();
+    }
+    fn open(p: *Pane) !void {
+        try p.prepare();
+        front(p.native.?);
+    }
+    fn reset(p: *Pane) void {
+        const u = p.ui orelse return;
+        u.session_generation = owner.session_generation;
+        u.work.known = null;
+        u.drag = .none;
+        u.status = "";
+        u.count = 0;
+        u.mix = .{};
+        u.interface = owner.interface;
+        if (p.role == .stage) Ui.StageWindow.open(u, song);
+        p.redraw = true;
+    }
+    fn finish(p: *Pane) void {
+        const u = p.ui orelse return;
+        if (p.role == .mixer and u.session_generation == owner.session_generation) Ui.MixerWindow.resign(u, song);
+    }
+    fn retire(p: *Pane) void {
+        const u = p.ui orelse return;
+        p.finish();
+        p.ui = null;
+        u.stage.deinit();
+        u.verse.deinit(song.engine.alloc);
+        u.screen.deinit();
+        alloc.destroy(u);
+        call(void, call(Obj, p.view.?, "layer", .{}), "setContents:", .{@as(?Obj, null)});
+        p.layers.deinit();
+        wake.* = 3;
+    }
+    fn draw(p: *Pane) void {
+        const u = p.ui orelse return;
+        if (u.session_generation != owner.session_generation) p.reset();
+        const v = p.view.?;
+        const size = call(Rect, v, "bounds", .{}).size;
+        Displays.resize(&u.screen, size, if (p.role == .mixer) .mixer else .stage);
+        if (!u.screen.ensure()) return;
+        p.redraw = false;
+        switch (p.role) {
+            .mixer => {
+                u.mix.reading = owner.mix.reading;
+                u.interface = owner.interface;
+                Ui.MixerWindow.draw(u, song);
+            },
+            .stage => {
+                if (owner.stage.on and u.stage.all == null and (owner.stage.all == null or owner.stage.all.?.items.len == 0)) u.stage.at = owner.stage.at;
+                Ui.StageWindow.draw(u, song);
+            },
+        }
+        call(void, v, "setNeedsDisplay:", .{true});
+    }
+};
+
+var panes = [_]Pane{ .{ .role = .mixer }, .{ .role = .stage } };
+var pane_class: ?Obj = null;
+var owner: *Ui = undefined;
+var project: Obj = undefined;
+var song: *Session = undefined;
+var alloc: std.mem.Allocator = undefined;
+var wake: *u32 = undefined;
+
+pub fn start(window: Obj, ui: *Ui, session: *Session, a: std.mem.Allocator, awake: *u32) !void {
+    project = window;
+    owner = ui;
+    song = session;
+    alloc = a;
+    wake = awake;
+    if (pane_class != null) return;
+    const c = objc_allocateClassPair(class("NSView"), "SymbiosisCompanionView", 0) orelse return error.Window;
+    inline for (.{ "acceptsFirstResponder", "isFlipped", "isOpaque", "wantsUpdateLayer" }) |name|
+        _ = class_addMethod(c, selector(name), @ptrCast(&yes), "B@:");
+    inline for (.{ .{ "acceptsFirstMouse:", &first }, .{ "windowShouldClose:", &canClose } }) |entry|
+        _ = class_addMethod(c, selector(entry[0]), @ptrCast(entry[1]), "B@:@");
+    inline for (.{
+        .{ "windowDidResize:", &resize },        .{ "windowDidChangeBackingProperties:", &resize },
+        .{ "windowDidDeminiaturize:", &resize }, .{ "windowDidResignKey:", &lostFocus },
+        .{ "windowWillClose:", &closed },        .{ "mouseDown:", &pointer },
+        .{ "mouseDragged:", &pointer },          .{ "mouseUp:", &pointer },
+        .{ "undo:", &history },                  .{ "redo:", &history },
+        .{ "scrollWheel:", &pointer },           .{ "keyDown:", &keyPressed },
+    }) |entry| _ = class_addMethod(c, selector(entry[0]), @ptrCast(entry[1]), "v@:@");
+    _ = class_addMethod(c, selector("updateLayer"), @ptrCast(&updateLayer), "v@:");
+    objc_registerClassPair(c);
+    pane_class = c;
+}
+pub fn stop() void {
+    for (&panes) |*p| {
+        if (p.native) |w| {
+            p.retire();
+            call(void, w, "setDelegate:", .{@as(?Obj, null)});
+            call(void, w, "close", .{});
+            call(void, w, "release", .{});
+            call(void, p.view.?, "release", .{});
+        }
+        p.* = .{ .role = p.role };
+    }
+}
+pub fn resign() void {
+    for (&panes) |*p| p.finish();
+}
+pub fn refresh(changed: bool) void {
+    for (&panes) |*p| {
+        const u = p.ui orelse continue;
+        if (u.session_generation != owner.session_generation) p.reset();
+        if (call(bool, p.native.?, "isMiniaturized", .{})) continue;
+        if (p.role == .mixer) song.out.state.out.analysis.enabled.store(true, .monotonic);
+        if (changed or p.redraw) p.draw();
+    }
+}
+pub fn recover(force: bool) void {
+    Displays.recoverPane(project, force);
+    for (&panes) |*p| if (p.ui != null) {
+        Displays.recoverPane(p.native.?, force);
+        p.redraw = true;
+        if (force) front(p.native.?);
+    };
+    if (force) front(project);
+}
+pub fn keyWindow() ?Obj {
+    return call(?Obj, call(Obj, class("NSApplication"), "sharedApplication", .{}), "keyWindow", .{});
+}
+fn front(window: Obj) void {
+    if (call(bool, window, "isMiniaturized", .{})) call(void, window, "deminiaturize:", .{@as(?Obj, null)});
+    call(void, window, "makeKeyAndOrderFront:", .{@as(?Obj, null)});
+}
+pub fn toggleLock(w: Obj) void {
+    for (&panes) |*p| if (p.native == w) {
+        const u = p.ui orelse return;
+        u.view_locked = !u.view_locked;
+        call(void, w, "setTitle:", .{string(p.title())});
+        p.redraw = true;
+        return;
+    };
+}
+fn byView(v: Obj) ?*Pane {
+    for (&panes) |*p| if (p.view == v) return p;
+    return null;
+}
+fn yes(_: Obj, _: Obj) callconv(.c) bool {
+    return true;
+}
+fn first(_: Obj, _: Obj, _: ?Obj) callconv(.c) bool {
+    return true;
+}
+fn canClose(v: Obj, _: Obj, _: Obj) callconv(.c) bool {
+    const p = byView(v) orelse return true;
+    return if (p.ui) |u| !u.view_locked else true;
+}
+fn closed(v: Obj, _: Obj, _: Obj) callconv(.c) void {
+    if (byView(v)) |p| p.retire();
+}
+fn lostFocus(v: Obj, _: Obj, _: Obj) callconv(.c) void {
+    if (byView(v)) |p| p.finish();
+    wake.* = 3;
+}
+fn resize(v: Obj, _: Obj, _: Obj) callconv(.c) void {
+    if (byView(v)) |p| p.draw();
+}
+fn updateLayer(v: Obj, _: Obj) callconv(.c) void {
+    const p = byView(v) orelse return;
+    const u = p.ui orelse return;
+    if (!p.layers.publish(v, &u.screen)) p.redraw = true;
+}
+fn pointer(v: Obj, sel: Obj, event: Obj) callconv(.c) void {
+    const p = byView(v) orelse return;
+    const u = p.ui orelse return;
+    if (p.role != .mixer or u.session_generation != owner.session_generation) return;
+    const at = cocoa.mapped(call(cocoa.Point, v, "convertPoint:fromView:", .{ call(cocoa.Point, event, "locationInWindow", .{}), @as(?Obj, null) }), call(Rect, v, "bounds", .{}), u.screen.w, u.screen.h);
+    const mods = call(usize, event, "modifierFlags", .{});
+    u.fine = mods & (1 << 17) != 0;
+    u.twin = mods & (1 << 19) != 0;
+    if (sel == selector("mouseDown:")) {
+        Ui.MixerWindow.down(u, song, at[0], at[1], @intCast(@max(1, call(isize, event, "clickCount", .{}))));
+    } else if (sel == selector("mouseDragged:")) {
+        Ui.MixerWindow.move(u, song, at[0], at[1]);
+    } else if (sel == selector("mouseUp:")) {
+        Ui.MixerWindow.up(u, song, at[0], at[1]);
+    } else {
+        const k: f64 = if (call(bool, event, "hasPreciseScrollingDeltas", .{})) -1 else -12;
+        Ui.MixerWindow.wheel(u, song, at[0], at[1], @intFromFloat(call(f64, event, "scrollingDeltaX", .{}) * k), @intFromFloat(call(f64, event, "scrollingDeltaY", .{}) * k));
+    }
+    wake.* = 3;
+}
+fn history(v: Obj, sel: Obj, _: ?Obj) callconv(.c) void {
+    const p = byView(v) orelse return;
+    const u = p.ui orelse return;
+    if (p.role != .mixer or keyWindow() != p.native or u.drag != .none or owner.drag != .none or owner.typing != .none or owner.preferences.current != null) return;
+    owner.command(song, if (sel == selector("undo:")) .undo else .redo);
+    wake.* = 3;
+}
+fn keyPressed(v: Obj, _: Obj, event: Obj) callconv(.c) void {
+    const p = byView(v) orelse return;
+    if (p.ui == null or p.role == .stage or call(bool, event, "isARepeat", .{})) return;
+    if (call(u16, event, "keyCode", .{}) == 49) {
+        owner.playOrStop(song);
+        wake.* = 3;
+    }
+}
+
+pub const Action = enum { project_window, mixer, stage, move, recover_all, save1, save2, save3, recall1, recall2, recall3 };
+const slots = [_]Text{ "Symbiosis Layout 1", "Symbiosis Layout 2", "Symbiosis Layout 3" };
+const keys = [_]Text{ "Mixer", "Stage" };
+
+/// Store named native frames, including the original display bounds. The
+/// dictionaries live in app defaults, never in shared project files.
+fn capture() Obj {
+    const saved = call(Obj, class("NSMutableDictionary"), "dictionary", .{});
+    call(void, saved, "setObject:forKey:", .{ call(Obj, project, "stringWithSavedFrame", .{}), string("Project") });
+    for (panes, keys) |p, name| if (p.ui != null) {
+        call(void, saved, "setObject:forKey:", .{ call(Obj, p.native.?, "stringWithSavedFrame", .{}), string(name) });
+    };
+    return saved;
+}
+fn restoreFrame(w: Obj, frame: Obj) void {
+    call(void, w, "setFrameFromString:", .{frame});
+    Displays.recoverPane(w, false);
+}
+fn recall(saved: Obj) !void {
+    if (owner.view_locked) return error.LockedLayout;
+    for (panes) |p| if (p.ui) |u| {
+        if (u.view_locked) return error.LockedLayout;
+        if (Displays.fullscreen(p.native.?)) return error.FullScreen;
+    };
+    if (Displays.fullscreen(project)) return error.FullScreen;
+    const base = call(?Obj, saved, "objectForKey:", .{string("Project")}) orelse return error.EmptyLayout;
+    if (!call(bool, base, "isKindOfClass:", .{class("NSString")})) return error.EmptyLayout;
+    var frames: [panes.len]?Obj = undefined;
+    for (&frames, keys) |*item, name| {
+        item.* = call(?Obj, saved, "objectForKey:", .{string(name)});
+        if (item.*) |frame| if (!call(bool, frame, "isKindOfClass:", .{class("NSString")})) return error.EmptyLayout;
+    }
+    restoreFrame(project, base);
+    for (&panes, frames) |*p, item| {
+        if (item) |frame| {
+            try p.prepare();
+            restoreFrame(p.native.?, frame);
+            if (!@import("builtin").is_test) front(p.native.?);
+        } else if (p.ui != null) call(void, p.native.?, "close", .{});
+    }
+    if (!@import("builtin").is_test) front(project);
+}
+pub fn act(action: Action) !void {
+    defer wake.* = 3;
+    switch (action) {
+        .project_window => front(project),
+        .mixer => try panes[0].open(),
+        .stage => try panes[1].open(),
+        .move => {
+            const w = keyWindow() orelse project;
+            if (Displays.fullscreen(w)) return error.FullScreen;
+            const to = Displays.next(w) orelse return error.OneScreen;
+            for (panes) |p| if (p.native == w and p.ui != null) {
+                if (p.ui.?.view_locked) return error.LockedLayout;
+                return Displays.fit(w, to);
+            };
+            if (w == project) {
+                if (owner.view_locked) return error.LockedLayout;
+                Displays.fit(w, to);
+            } else @import("editor.zig").move(w, to);
+        },
+        .recover_all => {
+            recover(true);
+            @import("editor.zig").recover(song);
+        },
+        .save1, .save2, .save3 => {
+            if (Displays.fullscreen(project)) return error.FullScreen;
+            for (panes) |p| if (p.ui != null and Displays.fullscreen(p.native.?)) return error.FullScreen;
+            const slot = slots[@backingInt(action) - @backingInt(Action.save1)];
+            const defaults = call(Obj, class("NSUserDefaults"), "standardUserDefaults", .{});
+            call(void, defaults, "setObject:forKey:", .{ capture(), string(slot) });
+            owner.status = "Window layout saved on this Mac.";
+        },
+        .recall1, .recall2, .recall3 => {
+            const slot = slots[@backingInt(action) - @backingInt(Action.recall1)];
+            const defaults = call(Obj, class("NSUserDefaults"), "standardUserDefaults", .{});
+            const saved = call(?Obj, defaults, "dictionaryForKey:", .{string(slot)}) orelse return error.EmptyLayout;
+            try recall(saved);
+        },
+    }
+}
+
+test "display layout recall restores separate windows, respects locks and retires their buffers" {
+    const t = try @import("ui/tests.zig").Test.init();
+    defer t.deinit();
+    const pool = call(Obj, class("NSAutoreleasePool"), "new", .{});
+    defer call(void, pool, "drain", .{});
+    _ = call(Obj, class("NSApplication"), "sharedApplication", .{});
+    const frame = Rect{ .origin = .{ .x = 30, .y = 40 }, .size = .{ .w = 1100, .h = 700 } };
+    const main = call(Obj, call(Obj, class("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ frame, @as(usize, 15), @as(usize, 2), false });
+    call(void, main, "setReleasedWhenClosed:", .{false});
+    defer call(void, main, "release", .{});
+    defer call(void, main, "close", .{});
+    var frames: u32 = 0;
+    try start(main, t.ui, t.s, std.testing.allocator, &frames);
+    defer stop();
+    const single = capture();
+    const mixer = &panes[0];
+    const stage = &panes[1];
+    try mixer.prepare();
+    try stage.prepare();
+    try std.testing.expect(mixer.ui.?.count > 0 and stage.ui.?.count == 0);
+    try std.testing.expect(t.ui.screen.pixels.ptr != mixer.ui.?.screen.pixels.ptr and mixer.ui.?.screen.pixels.ptr != stage.ui.?.screen.pixels.ptr);
+    for (&panes) |*p| {
+        try std.testing.expect(p.layers.publish(p.view.?, &p.ui.?.screen));
+        try std.testing.expect(!call(bool, p.native.?, "isVisible", .{}));
+    }
+    // Exercise AppKit's event path with a smaller window than the minimum
+    // logical canvas. The same event on Stage must never edit the mix.
+    call(void, mixer.native.?, "setContentSize:", .{Size{ .w = 690, .h = 420 }});
+    refresh(true);
+    const u = mixer.ui.?;
+    const button = for (u.hits[0..u.count]) |h| {
+        if (h.action == .mix and h.action.mix == .mono) break h.at;
+    } else return error.NoMonitor;
+    const v = mixer.view.?;
+    const size = call(Rect, v, "bounds", .{}).size;
+    const point = cocoa.Point{
+        .x = @as(f64, @floatFromInt(button.x + @divTrunc(button.w, 2))) * size.w / @as(f64, @floatFromInt(u.screen.w)),
+        .y = @as(f64, @floatFromInt(button.y + @divTrunc(button.h, 2))) * size.h / @as(f64, @floatFromInt(u.screen.h)),
+    };
+    const at = call(cocoa.Point, v, "convertPoint:toView:", .{ point, @as(?Obj, null) });
+    const native = struct {
+        extern fn objc_msgSend() void;
+    };
+    const make: *const fn (Obj, Obj, usize, cocoa.Point, usize, f64, isize, ?Obj, isize, isize, f32) callconv(.c) Obj = @ptrCast(&native.objc_msgSend);
+    const event = make(class("NSEvent"), selector("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"), 1, at, 0, 0, call(isize, mixer.native.?, "windowNumber", .{}), null, 0, 1, 1);
+    const mono = &t.s.engine.room.mono;
+    const start_mono = mono.load(.monotonic);
+    call(void, stage.view.?, "mouseDown:", .{event});
+    try std.testing.expectEqual(start_mono, mono.load(.monotonic));
+    call(void, v, "mouseDown:", .{event});
+    try std.testing.expectEqual(!start_mono, mono.load(.monotonic));
+    const saved = capture();
+    const before = call(Rect, mixer.native.?, "frame", .{});
+    toggleLock(stage.native.?);
+    try std.testing.expect(!canClose(stage.view.?, stage.view.?, stage.native.?));
+    try std.testing.expectError(error.LockedLayout, recall(single));
+    try std.testing.expect(mixer.ui != null and stage.ui != null);
+    toggleLock(stage.native.?);
+    t.ui.view_locked = true;
+    try std.testing.expectError(error.LockedLayout, recall(single));
+    t.ui.view_locked = false;
+    try recall(single);
+    for (&panes) |*p| {
+        try std.testing.expect(p.ui == null);
+        for (p.layers.sheets) |sheet| try std.testing.expect(sheet == null);
+    }
+    call(void, mixer.native.?, "setContentSize:", .{Size{ .w = 800, .h = 500 }});
+    try recall(saved);
+    try std.testing.expect(stage.ui != null and mixer.ui != null);
+    const after = call(Rect, mixer.native.?, "frame", .{});
+    try std.testing.expectApproxEqAbs(before.size.w, after.size.w, 1);
+    t.ui.reset(t.s);
+    refresh(true);
+    for (panes) |p| try std.testing.expectEqual(t.ui.session_generation, p.ui.?.session_generation);
+}

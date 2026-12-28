@@ -116,7 +116,7 @@ pub fn update(ui: *Ui, s: *Session, pad: Gamepad.State, dt: f32) bool {
         return false;
     }
     // Somebody else has the clip in hand.
-    if (ui.typing != .none or ui.drag != .none) {
+    if (ui.preferences.current != null or ui.typing != .none or ui.drag != .none) {
         end(ui, s);
         c.stale = true;
         return false;

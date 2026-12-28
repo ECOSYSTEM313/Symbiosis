@@ -63,6 +63,7 @@ const File = struct {
     next: u64,
     songs: []const Song,
     rules: [8][]const u8 = @splat(""),
+    excluded: ?[]const []const u8 = null,
 };
 pub const max_songs = 100_000;
 const max_size = 128 * 1024 * 1024;
@@ -72,6 +73,8 @@ alloc: Allocator = std.heap.smp_allocator,
 songs: std.ArrayList(Song) = .empty,
 next: u64 = 1,
 paths: std.StringHashMapUnmanaged(u64) = .empty,
+/// REMOVE stays effective when the next launch scans the same music folders.
+excluded: std.StringArrayHashMapUnmanaged(void) = .empty,
 indices: std.AutoHashMapUnmanaged(u64, usize) = .empty,
 dirty: bool = false,
 revision: u64 = 0,
@@ -86,6 +89,8 @@ pub fn deinit(l: *Library) void {
     l.jobs.deinit(l.alloc);
     l.search.deinit(l.alloc);
     for (l.rules) |rule| l.alloc.free(rule);
+    for (l.excluded.keys()) |path| l.alloc.free(path);
+    l.excluded.deinit(l.alloc);
     l.paths.deinit(l.alloc);
     l.indices.deinit(l.alloc);
     for (l.songs.items) |song| song.deinit(l.alloc);
@@ -142,9 +147,28 @@ pub fn add(l: *Library, path: []const u8) !u64 {
     const id = l.next;
     if (id == std.math.maxInt(u64)) return error.LibraryFull;
     try l.insert(.{ .id = id, .path = path });
+    l.include(path);
     l.next += 1;
     l.changed();
     return id;
+}
+
+fn include(l: *Library, path: []const u8) void {
+    if (l.excluded.fetchSwapRemove(path)) |entry| l.alloc.free(entry.key);
+}
+
+fn exclude(l: *Library, path: []const u8) !void {
+    if (l.excluded.count() >= max_songs) return error.LibraryFull;
+    try l.excluded.ensureUnusedCapacity(l.alloc, 1);
+    l.excluded.putAssumeCapacityNoClobber(try l.alloc.dupe(u8, path), {});
+}
+
+/// The performer's explicit REMOVE is stronger than deleting a library row.
+/// A future manual file or crate import can opt it back in.
+pub fn forget(l: *Library, id: u64) !void {
+    const song = l.get(id) orelse return error.NoRecord;
+    try l.exclude(song.path);
+    l.remove(id);
 }
 
 pub fn remove(l: *Library, id: u64) void {
@@ -171,6 +195,7 @@ pub fn relink(l: *Library, id: u64, path: []const u8) !void {
     _ = l.paths.remove(song.path);
     l.alloc.free(song.path);
     song.path = copy;
+    l.include(copy);
     l.changed();
 }
 
@@ -218,6 +243,13 @@ pub fn load(l: *Library, io: std.Io, path: []const u8) !void {
         if (s.id >= file.next or !s.valid()) return error.InvalidLibrary;
         try fresh.insert(s);
     }
+    if (file.excluded) |paths| {
+        if (paths.len > max_songs) return error.InvalidLibrary;
+        for (paths) |entry| {
+            if (!validPath(entry) or fresh.paths.contains(entry) or fresh.excluded.contains(entry)) return error.InvalidLibrary;
+            try fresh.exclude(entry);
+        }
+    }
     for (file.rules, 0..) |rule, i| if (rule.len > 0) try fresh.setRule(i, rule);
     fresh.dirty = false;
     l.deinit();
@@ -225,12 +257,17 @@ pub fn load(l: *Library, io: std.Io, path: []const u8) !void {
 }
 
 fn data(l: *const Library) File {
-    return .{ .next = l.next, .songs = l.songs.items, .rules = l.rules };
+    return .{
+        .next = l.next,
+        .songs = l.songs.items,
+        .rules = l.rules,
+        .excluded = if (l.excluded.count() == 0) null else l.excluded.keys(),
+    };
 }
 
 fn write(file: File, io: std.Io, alloc: Allocator, path: []const u8) !void {
     for (file.songs) |s| if (!s.valid()) return error.InvalidLibrary;
-    const text = try std.json.Stringify.valueAlloc(alloc, file, .{});
+    const text = try std.json.Stringify.valueAlloc(alloc, file, .{ .emit_null_optional_fields = false });
     defer alloc.free(text);
     if (text.len > max_size) return error.LibraryFull;
     if (std.fs.path.dirname(path)) |dir| if (dir.len > 0) try Dir.cwd().createDirPath(io, dir);
@@ -266,6 +303,11 @@ pub fn autosave(l: *Library, io: std.Io, path: []const u8) !void {
         // key and camelot always come from the static analyzer table.
     }
     for (&x.file.rules) |*rule| rule.* = try a.dupe(u8, rule.*);
+    if (x.file.excluded) |paths| {
+        const copy = try a.alloc([]const u8, paths.len);
+        for (paths, copy) |p, *to| to.* = try a.dupe(u8, p);
+        x.file.excluded = copy;
+    }
     x.thread = try std.Thread.spawn(.{}, Checkpoint.work, .{x});
     l.writer = x;
 }
@@ -314,7 +356,19 @@ pub fn folder(l: *Library, io: std.Io, path: []const u8) !void {
 /// already in the collection. Each request preserves its own crate selection.
 pub fn folderIn(l: *Library, io: std.Io, path: []const u8, crates: u8) !void {
     if (!validPath(path)) return error.InvalidPath;
-    try l.jobs.folder(l.alloc, io, path, crates);
+    try l.jobs.folder(l.alloc, io, path, crates, false);
+}
+
+/// Refresh the folders in Preferences. Already imported songs, crates,
+/// explicit folder drops and deck requests survive a change of sources.
+pub fn sources(l: *Library, io: std.Io, roots: []const []const u8) !void {
+    l.jobs.cancelSources(l.alloc);
+    for (roots, 0..) |root, i| {
+        if (!validPath(root)) return error.InvalidPath;
+        for (roots[0..i]) |earlier| {
+            if (std.mem.eql(u8, earlier, root)) break;
+        } else try l.jobs.folder(l.alloc, io, root, 0, true);
+    }
 }
 
 pub fn busy(l: *const Library) bool {

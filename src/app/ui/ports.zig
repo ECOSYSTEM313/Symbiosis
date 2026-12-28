@@ -100,7 +100,7 @@ const LinkView = struct {
 pub fn linkTick(ui: *Ui, s: *const Session) bool {
     if (!Link.available) return false;
     var view = LinkView.read(s);
-    if (!ui.low or ui.tab != .midi or ui.maker.open) view.phase = view.phase * 32 / 1000;
+    if ((if (ui.preferences.current) |page| page != .midi else !ui.low or ui.tab != .midi) or ui.maker.open) view.phase = view.phase * 32 / 1000;
     if (std.meta.eql(ui.ports.link, view)) return false;
     ui.ports.link = view;
     return true;
@@ -181,7 +181,7 @@ fn word(side: Midi.Side, what: Midi.What) []const u8 {
 }
 pub fn draw(ui: *Ui, session: *const Session) void {
     const g = &ui.screen;
-    const d = ui.areas().detail;
+    const d = ui.setupArea();
     drawLink(ui, session, .{ .x = d.x, .y = d.y + top, .w = d.w, .h = link_h });
     const a = Area{ .x = d.x, .y = d.y + top + link_h, .w = d.w, .h = d.h - top - link_h };
     g.rect(a.x, a.y, a.w, a.h, style.deep);
@@ -251,7 +251,7 @@ fn row(ui: *Ui, m: *const Midi, p: Port, x: i32, y: i32, w: i32) void {
 /// How a knob takes over what stands elsewhere, beside the title.
 pub fn takeover(ui: *Ui) void {
     const m = ui.midi orelse return;
-    const d = ui.areas().detail;
+    const d = ui.setupArea();
     var x = d.x + d.w - 40;
     const all = std.enums.values(Remote.Takeover);
     var i = all.len;

@@ -25,6 +25,7 @@ pub const Desk = common.Desk;
 pub const Size = common.Size;
 pub const Frame = common.Frame;
 pub const place = common.place;
+pub const approveFolders = common.approveFolders;
 const Pair = sig.Pair;
 const both = sig.both;
 const Atomic = std.atomic.Value;

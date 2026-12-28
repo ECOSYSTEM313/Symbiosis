@@ -26,6 +26,7 @@ pub const Press = union(enum) {
     follow,
     commit_drums,
     new_kit,
+    samples,
     destination: i32,
     mode: Kit.Mode,
     pieces: u8,
@@ -103,7 +104,43 @@ pub fn open(ui: *Ui, s: *Session, id: ?u32) void {
 
 pub fn hint(ui: *const Ui) []const u8 {
     if (ui.canyon.pending != null) return "Confirm replaces the indicated pads. Undo restores the previous kit.";
+    if (browsing(ui)) return "Click a sample to listen, drag it to a pad or double-click to load the selected pad. FOLDERS manages your sample locations.";
     return if (ui.canyon.field == .note) "Drag across a row to add or erase hits. Click a pad name to play it or drop a sample there. Outlined hits belong to the sequencer." else "Drag a hit up or down to edit it. Double-click to reset. A + marks additional hits. OFFSET and REVERSE affect samplers.";
+}
+
+fn browsing(ui: *const Ui) bool {
+    return ui.side and ui.bay.of == null and !ui.map.on and ui.browser.open.contains(.drum_samples);
+}
+fn visibleRows(height: i32) i32 {
+    return std.math.clamp(@divTrunc(height - 136, 22), 1, Drum.pads);
+}
+fn browse(ui: *Ui, s: *const Session) void {
+    if (ui.navigationBlocked()) return;
+    if (browsing(ui)) {
+        ui.side = false;
+        return;
+    }
+    Ui.Bay.close(ui);
+    if (ui.map.on) Ui.Map.flip(ui);
+    ui.side = true;
+    ui.browser.open.insert(.drum_samples);
+    ui.browser.search_len = 0;
+    ui.browser.top = 0;
+    // The browser takes space from the expanded editor. Keep the selected
+    // pad visible so it is clear where a double-click will put the sample.
+    if (kitOf(ui, s)) |rack| {
+        const rows = visibleRows(ui.areas().detail.h);
+        ui.canyon.first_row = std.math.clamp(ui.canyon.first_row, @max(0, @as(i32, rack.chosen) + 1 - rows), rack.chosen);
+    }
+}
+/// A double-click in the drum sample collection replaces the chosen pad
+/// on the exact rack being edited, including in a layered instrument.
+pub fn sample(ui: *Ui, s: *Session, path: []const u8) !void {
+    const rack = kitOf(ui, s) orelse {
+        ui.status = "Choose a drum rack before loading this sample.";
+        return;
+    };
+    try ui.receive(s, &.{path}, .{ .pad = .{ .id = rack.id, .index = rack.chosen } });
 }
 
 pub fn wheel(ui: *Ui, dy: i32) void {
@@ -142,6 +179,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32, twice: bool) void {
     const v = &ui.canyon;
     switch (p) {
         .open => |id| return open(ui, s, id),
+        .samples => return if (!twice) browse(ui, s),
         .new_kit => {
             if (s.time.front or ui.navigationBlocked()) return;
             const index = s.addTrack(.midi) catch |e| return ui.say(e);
@@ -157,7 +195,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32, twice: bool) void {
     }
     const rack = kitOf(ui, s) orelse return;
     switch (p) {
-        .open, .new_kit => unreachable,
+        .open, .new_kit, .samples => unreachable,
         .field => |f| v.field = f,
         .follow => v.follow = !v.follow,
         .page => |by| if (s.slot()) |slot| {
@@ -346,6 +384,9 @@ fn tools(ui: *Ui, c: ?*const Clip, d: style.Area) void {
     const y = d.y + 34;
     g.rect(d.x + 16, y + 2, 4, 18, style.drums);
     g.text(.body, d.x + 28, y + 4, style.bright, "DRUM CANYON");
+    const right = d.x + d.w - 16;
+    button(ui, right - 337, y, 64, "SAMPLES", browsing(ui), .samples);
+    ui.small(right - 268, y, 64, 22, "FOLDERS", style.teal, false, .{ .preferences = .{ .page = .drums } });
     if (c) |clip| {
         const labels = [_]struct { Field, []const u8 }{ .{ .note, "HITS" }, .{ .vel, "VELOCITY" }, .{ .chance, "CHANCE" }, .{ .repeats, "REPEATS" }, .{ .delay, "LATE" }, .{ .length, "LENGTH" }, .{ .offset, "OFFSET" }, .{ .backwards, "REVERSE" } };
         var x = d.x + 147;
@@ -355,7 +396,6 @@ fn tools(ui: *Ui, c: ?*const Clip, d: style.Area) void {
             x += w + 5;
         }
         var buf: [24]u8 = undefined;
-        const right = d.x + d.w - 16;
         button(ui, right - 192, y, 60, "FOLLOW", v.follow, .follow);
         button(ui, right - 122, y, 24, "<", false, .{ .page = -1 });
         g.center(.small, right - 61, y + 11, style.bright, style.print(&buf, "{d} / {d}", .{ v.page + 1, (clip.steps + columns - 1) / columns }), 0);
@@ -514,7 +554,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.center(.small, x + 208, y + 11, style.dim, "S", 0);
 
     const height = d.h - 136;
-    const rows = std.math.clamp(@divTrunc(height, 22), 1, Drum.pads);
+    const rows = visibleRows(d.h);
     v.first_row = std.math.clamp(v.first_row, 0, Drum.pads - rows);
     var any_solo = false;
     for (0..Drum.pads) |i| if (rack.nearest(Drum.solo + i) != 0 and s.patch.onPad(rack.id, @intCast(i)) != null) {

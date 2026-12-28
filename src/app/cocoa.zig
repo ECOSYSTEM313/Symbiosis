@@ -30,3 +30,29 @@ pub fn nudge() Obj {
     const F = *const fn (Obj, Obj, usize, Point, usize, f64, isize, ?Obj, i16, isize, isize) callconv(.c) Obj;
     return @as(F, @ptrCast(&objc_msgSend))(objc_getClass("NSEvent"), sel_registerName("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"), 15, .{ .x = 0, .y = 0 }, 0, 0, 0, null, 0, 0, 0);
 }
+
+/// Inverse of the layer's resize transform. An ultrawide or portrait window
+/// can reach one canvas limit well before the other.
+pub fn mapped(at: Point, bounds: Rect, w: i32, h: i32) [2]i32 {
+    const std = @import("std");
+    if (!(bounds.size.w > 0 and bounds.size.h > 0)) return .{ -1, -1 };
+    var result: [2]i32 = undefined;
+    for (&result, [2]f64{ at.x - bounds.origin.x, at.y - bounds.origin.y }, [2]f64{ bounds.size.w, bounds.size.h }, [2]i32{ w, h }) |*to, p, extent, logical| {
+        const value = p * @as(f64, @floatFromInt(logical)) / extent;
+        if (!std.math.isFinite(value)) return .{ -1, -1 };
+        to.* = @intFromFloat(@floor(std.math.clamp(value, -10000, 10000)));
+    }
+    return result;
+}
+
+test "display maps native clicks independently across capped axes and fractional bounds" {
+    const equal = @import("std").testing.expectEqual;
+    var bounds = Rect{ .origin = .{ .x = 0, .y = 0 }, .size = .{ .w = 5120, .h = 1440 } };
+    try equal([2]i32{ 3825, 1430 }, mapped(.{ .x = 5100, .y = 1430 }, bounds, 3840, 1440));
+    bounds.size = .{ .w = 1920, .h = 3000 };
+    try equal([2]i32{ 1880, 2150 }, mapped(.{ .x = 1880, .y = 2986.2 }, bounds, 1920, 2160));
+    bounds = .{ .origin = .{ .x = -30, .y = 1 }, .size = .{ .w = 1150.5, .h = 720.5 } };
+    try equal([2]i32{ 575, 360 }, mapped(.{ .x = 545.25, .y = 361.25 }, bounds, 1150, 720));
+    bounds.size.h = 0;
+    try equal([2]i32{ -1, -1 }, mapped(.{ .x = 12, .y = 124 }, bounds, 1150, 720));
+}

@@ -21,6 +21,7 @@ pub const line = 19;
 pub const Shelf = enum {
     instruments,
     drums,
+    drum_samples,
     midi,
     effects,
     modules,
@@ -49,6 +50,7 @@ pub const Shelf = enum {
         return switch (x) {
             .instruments => "Instruments",
             .drums => "Drums",
+            .drum_samples => "Drum samples",
             .midi => "MIDI effects",
             .effects => "Audio effects",
             .modules => "Modules",
@@ -78,7 +80,7 @@ pub const Shelf = enum {
     /// The folder that this one is in.
     pub fn above(x: Shelf) ?Shelf {
         return switch (x) {
-            .instruments, .drums, .midi, .effects, .modules, .proteins, .plugins, .sounds, .songs => null,
+            .instruments, .drums, .drum_samples, .midi, .effects, .modules, .proteins, .plugins, .sounds, .songs => null,
             .dynamics, .tone, .drive, .motion, .space, .pitch, .strips => .effects,
             .sources, .filters, .vintage, .control, .tools, .generators, .nature, .chaos, .life, .processors => .modules,
         };
@@ -122,8 +124,9 @@ open: std.enums.EnumSet(Shelf) = .initMany(&.{ .instruments, .effects }),
 makers: std.AutoHashMapUnmanaged(u32, void) = .empty,
 plugins: Catalogue = .{},
 files: Files = .{},
+samples: Files = .{ .section = .samples },
 /// Projects, each with its tracks in it.
-songs: Files = .{ .songs = true },
+songs: Files = .{ .section = .songs },
 search: [32]u8 = undefined,
 search_len: usize = 0,
 picked: ?Pick = null,
@@ -136,7 +139,41 @@ pub fn deinit(b: *Browser, alloc: std.mem.Allocator) void {
     b.plugins.deinit();
     b.makers.deinit(alloc);
     b.files.deinit();
+    b.samples.deinit();
     b.songs.deinit();
+}
+/// Install a fresh directory tree without touching sounds already on pads.
+/// Keep open roots open on refresh. Closed roots cost no file-system reads.
+pub fn syncDrums(ui: *Ui, s: *const Session) !void {
+    const b = &ui.browser;
+    const alloc = s.engine.alloc;
+    var fresh = Files{ .section = .samples };
+    errdefer fresh.deinit();
+    for (ui.preferences.paths(.drums)) |path| try fresh.add(alloc, path);
+    if (ui.io) |io| {
+        for (fresh.places.items) |folder| {
+            for (b.samples.places.items) |old| {
+                if (!old.open or !std.mem.eql(u8, folder.path, old.path)) continue;
+                folder.open = true;
+                try fresh.read(alloc, io, folder);
+                break;
+            }
+        }
+        if (b.search_len > 0) try fresh.index(alloc, io);
+    }
+    // Hit areas, the drag and the highlight may hold pointers into the old arena.
+    if (b.samples.places.items.len > 0) {
+        ui.count = 0;
+        if (b.picked) |p| if (p == .file and p.file.drum_sample) {
+            b.picked = null;
+        };
+        if (ui.drag == .carry and ui.drag.carry.what == .pick) {
+            const p = ui.drag.carry.what.pick;
+            if (p == .file and p.file.drum_sample) ui.drag = .none;
+        }
+    }
+    b.samples.deinit();
+    b.samples = fresh;
 }
 pub fn text(b: *const Browser) []const u8 {
     return b.search[0..b.search_len];
@@ -155,7 +192,12 @@ pub fn turn(ui: *Ui, s: *const Session, what: Fold) !void {
             f.open = !f.open;
             // A song may have been saved again since it was looked into.
             if (f.song) f.known = false;
-            if (f.open) if (ui.io) |io| try (if (inSongs(b, f)) &b.songs else &b.files).read(s.engine.alloc, io, f);
+            const source = switch (f.section) {
+                .sounds => &b.files,
+                .songs => &b.songs,
+                .samples => &b.samples,
+            };
+            if (f.open) if (ui.io) |io| try source.read(s.engine.alloc, io, f);
         },
     }
 }
@@ -168,20 +210,9 @@ pub fn look(ui: *Ui, s: *const Session) !void {
     try ui.lab.shapes.read(s.engine.alloc, ui.io);
     if (ui.io) |io| {
         try b.files.index(s.engine.alloc, io);
+        try b.samples.index(s.engine.alloc, io);
         try b.songs.index(s.engine.alloc, io);
     }
-}
-fn inSongs(b: *const Browser, f: *const Files.Folder) bool {
-    if (f.song) return true;
-    return for (b.songs.places.items) |p| {
-        if (within(p, f)) break true;
-    } else false;
-}
-fn within(p: *const Files.Folder, f: *const Files.Folder) bool {
-    if (p == f) return true;
-    return for (p.folders) |x| {
-        if (within(x, f)) break true;
-    } else false;
 }
 pub fn makerKey(maker: []const u8) u32 {
     var h = std.hash.Fnv1a_32.init();
@@ -203,7 +234,7 @@ pub fn title(what: Pick, buf: *[64]u8) []const u8 {
 }
 pub fn colorOf(what: Pick) u32 {
     return switch (what) {
-        .file => |f| if (f.track != null) style.audio else style.teal,
+        .file => |f| if (f.track != null) style.audio else if (f.drum_sample) style.drums else style.teal,
         .protein => |x| Lab.colorOfSort(x.sort),
         .item => |item| switch (item) {
             .voice, .ready => style.lanes[1],
@@ -287,7 +318,16 @@ const Walk = struct {
         defer w.depth -= 1;
         for (f.folders) |x| w.folder(x);
         for (f.files) |x| w.item(.{ .file = x }, f.name);
-        if (w.words.len == 0 and f.known and f.folders.len + f.files.len == 0) if (w.next()) |y| w.ui.screen.text(.small, w.left() + 14, y + 3, style.dim, if (f.song) "No tracks here" else if (inSongs(&w.ui.browser, f)) "No songs here" else "No sounds here");
+        if (w.words.len == 0 and f.known and f.folders.len + f.files.len == 0) if (w.next()) |y| {
+            const empty = if (f.unavailable) "Folder unavailable" else if (f.song) "No tracks here" else if (f.section == .songs) "No songs here" else "No sounds here";
+            w.ui.screen.text(.small, w.left() + 14, y + 3, if (f.unavailable) style.red else style.dim, empty);
+        };
+    }
+    fn foldersLink(w: *Walk, title_: []const u8, action: Ui.Action) void {
+        if (w.words.len != 0) return;
+        const y = w.next() orelse return;
+        w.ui.screen.text(.body, w.left() + 14, y + 2, style.teal, title_);
+        w.ui.hit(w.area.x, y, w.area.w, line, action);
     }
     fn shelf(w: *Walk, x: Shelf) void {
         const b = &w.ui.browser;
@@ -303,6 +343,7 @@ const Walk = struct {
                 for (std.enums.values(Module.Kind)) |k| if (Module.oscillates(k)) w.item(.{ .item = .{ .voice = k } }, x.name());
             },
             .plugins => {
+                w.foldersLink("Plug-in folders…", .{ .preferences = .{ .page = .plugins } });
                 const all = b.plugins.all.items;
                 var i: usize = 0;
                 while (i < all.len) {
@@ -319,16 +360,17 @@ const Walk = struct {
                 }
                 if (b.plugins.progress()) |p| if (w.next()) |y| {
                     var buf: [64]u8 = undefined;
-                    w.ui.screen.text(.small, w.left() + 14, y + 3, style.cv, style.print(&buf, "Looking at {d} of {d} new ones", .{ @min(p[0] + 1, p[1]), p[1] }));
+                    w.ui.screen.text(.small, w.left() + 14, y + 3, style.cv, style.print(&buf, "Checking {s} {d} of {d}", .{ if (b.plugins.listing != null) "folder" else "plug-in", @min(p[0] + 1, p[1]), p[1] }));
                 };
             },
             .proteins => for (w.ui.lab.shapes.all) |*y| w.item(.{ .protein = y }, x.name()),
+            .drum_samples => {
+                w.foldersLink("Drum folders…", .{ .preferences = .{ .page = .drums } });
+                for (b.samples.places.items) |f| w.folder(f);
+            },
             .sounds => {
                 for (b.files.places.items) |f| w.folder(f);
-                if (w.words.len == 0) if (w.next()) |y| {
-                    w.ui.screen.text(.body, w.left() + 14, y + 2, style.teal, "+ Add a folder");
-                    w.ui.hit(w.area.x, y, w.area.w, line, .add_folder);
-                };
+                w.foldersLink("+ Add a folder", .add_folder);
             },
             .songs => {
                 for (b.songs.places.items) |f| w.folder(f);
@@ -372,7 +414,10 @@ pub fn draw(ui: *Ui) void {
     ui.within(list);
     defer ui.whole();
     var w = Walk{ .ui = ui, .area = list, .y = list.y - b.top, .words = std.mem.trim(u8, words, " ") };
-    for (std.enums.values(Shelf)) |x| if (x.above() == null) w.shelf(x);
+    // Keep the drum folders and search results within reach of the open pads.
+    const drums_first = ui.low and ui.tab == .canyon;
+    if (drums_first) w.shelf(.drum_samples);
+    for (std.enums.values(Shelf)) |x| if (x.above() == null and !(drums_first and x == .drum_samples)) w.shelf(x);
     b.tall = w.y + b.top - list.y;
     if (w.words.len > 0 and b.tall == 0) g.text(.body, list.x + 14, list.y + 4, style.dim, "Nothing is called that");
     if (b.tall > list.h) {

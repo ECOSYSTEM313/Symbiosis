@@ -262,8 +262,10 @@ fn library(ui: *Ui, a: Area, y: i32) void {
     const selected = l.get(j.selected);
     const end = a.x + a.w - 12;
     g.text(.small, x, y + 6, style.bright, style.print(&b, "LIBRARY  {d}", .{all.len}));
-    const words = if (ui.typing == .dj_search) style.print(&b, "{s}_", .{ui.text.text()}) else if (j.query.len == 0) "Search title, tag, BPM or key" else j.query.text();
-    ui.small(x + 96, y, a.w - 650, 23, words, if (j.query.len > 0 or ui.typing == .dj_search) style.bright else style.dim, false, .{ .dj = .search });
+    ui.small(x + 96, y, 60, 23, "FOLDERS", style.teal, false, .{ .preferences = .{ .page = .dj } });
+    const hint = if (a.w < 919) "Search" else "Search title, tag, BPM or key";
+    const words = if (ui.typing == .dj_search) style.print(&b, "{s}_", .{ui.text.text()}) else if (j.query.len == 0) hint else j.query.text();
+    ui.small(x + 160, y, a.w - 714, 23, words, if (j.query.len > 0 or ui.typing == .dj_search) style.bright else style.dim, false, .{ .dj = .search });
     ui.small(end - 527, y, 41, 23, "CLEAR", style.dim, false, .{ .dj = .clear });
     for (0..8) |i| {
         const k: u3 = @intCast(i);
@@ -294,7 +296,7 @@ fn library(ui: *Ui, a: Area, y: i32) void {
     j.visible = @max(1, @divTrunc(a.y + a.h - start, 23));
     j.top = std.math.clamp(j.top, 0, @max(0, @as(i32, @intCast(all.len)) - j.visible));
     if (all.len == 0) {
-        g.center(.body, x + @divTrunc(a.w, 2), start + 15, style.dim, if (j.query.len > 0 or j.crate != null) "No songs match this crate and search." else "Drop songs or a folder here to prepare your library.", 0);
+        g.center(.body, x + @divTrunc(a.w, 2), start + 15, style.dim, if (j.query.len > 0 or j.crate != null) "No songs match this crate and search." else if (l.busy()) "Looking for songs…" else "Choose FOLDERS to find your collection, or drop songs here.", 0);
         return;
     }
     for (all[@intCast(j.top)..@min(all.len, @as(usize, @intCast(j.top + j.visible)))], 0..) |id, i| {

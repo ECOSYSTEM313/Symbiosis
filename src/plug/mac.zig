@@ -136,8 +136,8 @@ pub const Pane = struct {
     /// Where the mouse is in the picture.
     fn place(x: *const Pane, in_window: Point) [2]i32 {
         const at = call(Point, x.view, "convertPoint:fromView:", .{ in_window, @as(?Obj, null) });
-        const k = @as(f64, @floatFromInt(x.face.ui.screen.w)) / @max(1, x.size().w);
-        return .{ @intFromFloat(std.math.clamp(at.x * k, -10000, 10000)), @intFromFloat(std.math.clamp(at.y * k, -10000, 10000)) };
+        const g = &x.face.ui.screen;
+        return cocoa.mapped(at, call(Rect, x.view, "bounds", .{}), g.w, g.h);
     }
     /// A surface of this size that nobody looks at.
     fn blank(x: *Pane, w: usize, h: usize) ?Obj {

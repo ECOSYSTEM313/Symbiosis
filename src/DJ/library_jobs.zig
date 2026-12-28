@@ -26,7 +26,13 @@ queue: std.ArrayList(u64) = .empty,
 head: usize = 0,
 scan: ?*Scan = null,
 folders: std.ArrayList(Folder) = .empty,
-const Folder = struct { io: std.Io, path: []const u8, crates: u8 };
+const Folder = struct {
+    io: std.Io,
+    path: []const u8,
+    crates: u8,
+    /// Saved sources include subdirectories. Folder drops target one crate.
+    source: bool,
+};
 
 pub fn deinit(j: *Jobs, a: Allocator) void {
     if (j.active) |x| x.destroy();
@@ -65,19 +71,35 @@ pub fn start(j: *Jobs, l: *Library, id: u64, deck: usize) !void {
     }
 }
 
-pub fn folder(j: *Jobs, a: Allocator, io: std.Io, path: []const u8, crates: u8) !void {
+/// Mark the old walk obsolete even when its results are waiting to be applied.
+/// Do not join a slow external drive on the UI thread.
+pub fn cancelSources(j: *Jobs, a: Allocator) void {
+    if (j.scan) |s| if (s.source) s.cancelled.store(true, .release);
+    var keep: usize = 0;
+    for (j.folders.items) |request| {
+        if (request.source) {
+            a.free(request.path);
+        } else {
+            j.folders.items[keep] = request;
+            keep += 1;
+        }
+    }
+    j.folders.shrinkRetainingCapacity(keep);
+}
+
+pub fn folder(j: *Jobs, a: Allocator, io: std.Io, path: []const u8, crates: u8, source: bool) !void {
     if (j.scan != null or j.folders.items.len != 0) {
         try j.folders.ensureUnusedCapacity(a, 1);
-        j.folders.appendAssumeCapacity(.{ .io = io, .path = try a.dupe(u8, path), .crates = crates });
+        j.folders.appendAssumeCapacity(.{ .io = io, .path = try a.dupe(u8, path), .crates = crates, .source = source });
         return;
     }
-    try j.begin(a, .{ .io = io, .path = path, .crates = crates });
+    try j.begin(a, .{ .io = io, .path = path, .crates = crates, .source = source });
 }
 
 fn begin(j: *Jobs, a: Allocator, request: Folder) !void {
     const scan = try a.create(Scan);
     errdefer a.destroy(scan);
-    scan.* = .{ .arena = .init(a), .io = request.io, .crates = request.crates };
+    scan.* = .{ .arena = .init(a), .io = request.io, .crates = request.crates, .source = request.source };
     errdefer scan.arena.deinit();
     scan.root = try scan.arena.allocator().dupe(u8, request.path);
     scan.thread = try std.Thread.spawn(.{}, Scan.work, .{scan});
@@ -265,6 +287,8 @@ const Scan = struct {
     io: std.Io,
     root: []const u8 = "",
     crates: u8,
+    source: bool,
+    cancelled: Flag = .init(false),
     thread: std.Thread = undefined,
     done: Flag = .init(false),
     trouble: ?anyerror = null,
@@ -272,6 +296,7 @@ const Scan = struct {
     at: usize = 0,
 
     fn destroy(s: *Scan) void {
+        s.cancelled.store(true, .release);
         s.thread.join();
         const alloc = s.arena.child_allocator;
         s.arena.deinit();
@@ -289,13 +314,37 @@ const Scan = struct {
         var dir = try std.Io.Dir.cwd().openDir(s.io, s.root, .{ .iterate = true });
         defer dir.close(s.io);
         const a = s.arena.allocator();
-        var it = dir.iterate();
-        while (try it.next(s.io)) |e| {
-            if (e.kind != .file or e.name.len == 0 or e.name[0] == '.' or !Reader.isSound(e.name)) continue;
-            if (std.ascii.eqlIgnoreCase(std.fs.path.extension(e.name), ".brr") or !std.unicode.utf8ValidateSlice(e.name)) continue;
-            if (s.paths.items.len == Library.max_songs) return error.LibraryFull;
-            try s.paths.append(a, try std.fs.path.join(a, &.{ s.root, e.name }));
+        var it = try dir.walkSelectively(a);
+        defer {
+            // Early cancellation may leave nested directory handles open.
+            while (it.stack.items.len != 0) it.leave(s.io);
+            it.deinit();
         }
+        while (!s.cancelled.load(.acquire)) {
+            const e = it.next(s.io) catch |err| {
+                if (err == error.OutOfMemory) return err;
+                // SelectiveWalker has already popped the failed directory.
+                s.trouble = err;
+                continue;
+            } orelse break;
+            if (e.basename.len == 0 or e.basename[0] == '.' or !std.unicode.utf8ValidateSlice(e.basename)) continue;
+            if (e.kind == .directory and s.source) {
+                // Ignore app bundles and libraries managed by other programs.
+                // Symlinks are separate entries and never followed here.
+                const ext = std.fs.path.extension(e.basename);
+                if (std.ascii.endsWithIgnoreCase(ext, "library") or std.ascii.eqlIgnoreCase(ext, ".app")) continue;
+                it.enter(s.io, e) catch |err| {
+                    if (err == error.OutOfMemory) return err;
+                    s.trouble = err;
+                };
+                continue;
+            }
+            if (e.kind != .file or !Reader.isSound(e.basename) or std.ascii.eqlIgnoreCase(std.fs.path.extension(e.basename), ".brr")) continue;
+            if (s.root.len + e.path.len + 1 > 4096) continue;
+            if (s.paths.items.len == Library.max_songs) return error.LibraryFull;
+            try s.paths.append(a, try std.fs.path.join(a, &.{ s.root, e.path }));
+        }
+        if (s.cancelled.load(.acquire)) return;
         std.mem.sortUnstable([]const u8, s.paths.items, {}, struct {
             fn before(_: void, x: []const u8, y: []const u8) bool {
                 return std.ascii.lessThanIgnoreCase(x, y);
@@ -304,10 +353,13 @@ const Scan = struct {
     }
 
     fn collect(s: *Scan, l: *Library) !bool {
-        if (s.trouble) |err| return err;
+        if (s.cancelled.load(.acquire)) return false;
         const end = @min(s.at + 128, s.paths.items.len);
         while (s.at < end) : (s.at += 1) {
             const path = s.paths.items[s.at];
+            // Scans are additive. An overlapping root must not queue another
+            // analysis, disturb a prepared record or undo an explicit REMOVE.
+            if (s.source and (l.paths.contains(path) or l.excluded.contains(path))) continue;
             try l.jobs.queue.ensureUnusedCapacity(l.alloc, 1);
             const id = try l.add(path);
             const song = l.get(id).?;
@@ -317,6 +369,8 @@ const Scan = struct {
             }
             if (song.signature == 0) l.jobs.queue.appendAssumeCapacity(id);
         }
-        return s.at < s.paths.items.len;
+        if (s.at < s.paths.items.len) return true;
+        if (s.trouble) |err| return err;
+        return false;
     }
 };

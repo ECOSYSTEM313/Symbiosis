@@ -1,4 +1,4 @@
-//! Folders of sound files and of files with notes, or of songs, as the browser shows them.
+//! Browser folders for sounds and notes, drum samples, or projects.
 //! A folder is read when somebody opens it, or searches for the first time. A song is one
 //! as well, with its tracks in it.
 const std = @import("std");
@@ -8,12 +8,15 @@ const Luggage = @import("../luggage.zig");
 const Files = @This();
 
 /// With `track` it is one of the tracks of a song, by its place there.
-pub const File = struct { path: []const u8, name: []const u8, track: ?usize = null, what: []const u8 = "" };
+pub const File = struct { path: []const u8, name: []const u8, track: ?usize = null, what: []const u8 = "", drum_sample: bool = false };
+const Section = enum { sounds, songs, samples };
 pub const Folder = struct {
     path: []const u8,
     name: []const u8,
+    section: Section = .sounds,
     open: bool = false,
     known: bool = false,
+    unavailable: bool = false,
     /// It is a project.
     song: bool = false,
     folders: []*Folder = &.{},
@@ -25,14 +28,13 @@ const deepest = 12;
 
 arena: ?std.heap.ArenaAllocator = null,
 places: std.ArrayList(*Folder) = .empty,
-/// These are folders of songs, and not of sounds.
-songs: bool = false,
+section: Section = .sounds,
 /// Everything was looked through.
 whole: bool = false,
 
 pub fn deinit(f: *Files) void {
     if (f.arena) |*a| a.deinit();
-    f.* = .{ .songs = f.songs };
+    f.* = .{ .section = f.section };
 }
 /// Files with notes or timed words. Many that end in .xml are neither.
 fn hasNotes(name: []const u8) bool {
@@ -49,7 +51,7 @@ pub fn add(f: *Files, alloc: std.mem.Allocator, path: []const u8) !void {
     const a = f.memory(alloc);
     const folder = try a.create(Folder);
     const own = try a.dupe(u8, path);
-    folder.* = .{ .path = own, .name = try legible(a, std.fs.path.basename(own)) };
+    folder.* = .{ .path = own, .name = try legible(a, std.fs.path.basename(own)), .section = f.section };
     try f.places.append(a, folder);
     f.whole = false;
 }
@@ -71,14 +73,18 @@ fn legible(a: std.mem.Allocator, name: []const u8) ![]const u8 {
     }
     return out.items;
 }
-/// Reads what is in a folder. One that cannot be read is empty.
+/// An unplugged disk remains in the list and can be opened again later.
 pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !void {
-    if (folder.known) return;
+    if (folder.known and !folder.unavailable) return;
     const a = f.memory(alloc);
     folder.known = true;
     if (folder.song) return f.open(alloc, a, io, folder);
-    var dir = std.Io.Dir.cwd().openDir(io, folder.path, .{ .iterate = true }) catch return;
+    var dir = std.Io.Dir.cwd().openDir(io, folder.path, .{ .iterate = true }) catch {
+        folder.unavailable = true;
+        return;
+    };
     defer dir.close(io);
+    folder.unavailable = false;
     var folders: std.ArrayList(*Folder) = .empty;
     var files: std.ArrayList(*File) = .empty;
     var it = dir.iterate();
@@ -88,16 +94,16 @@ pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !v
             // A program or a library looks like one file in the Finder.
             if (std.mem.endsWith(u8, e.name, ".app") or std.mem.endsWith(u8, e.name, "library")) continue;
             const x = try a.create(Folder);
-            x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name) };
+            x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name), .section = f.section };
             try folders.append(a, x);
-        } else if (f.songs) {
+        } else if (f.section == .songs) {
             if (!std.ascii.endsWithIgnoreCase(e.name, "." ++ Project.extension)) continue;
             const x = try a.create(Folder);
-            x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, std.fs.path.stem(e.name)), .song = true };
+            x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, std.fs.path.stem(e.name)), .section = f.section, .song = true };
             try folders.append(a, x);
-        } else if (Sound.isSound(e.name) or hasNotes(e.name)) {
+        } else if (Sound.isSound(e.name) or (f.section == .sounds and hasNotes(e.name))) {
             const x = try a.create(File);
-            x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name) };
+            x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name), .drum_sample = f.section == .samples };
             try files.append(a, x);
         }
     }
@@ -180,4 +186,28 @@ test "folders are read once, sorted, without what is no sound" {
     try std.testing.expectEqual(0, f.places.items[1].files.len);
     f.remove(f.places.items[1]);
     try std.testing.expectEqual(1, f.places.items.len);
+}
+
+test "drum sample folders retry disconnected drives and exclude non-audio files" {
+    const io = std.testing.io;
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/Kits", .{tmp.sub_path});
+    defer alloc.free(path);
+    var f = Files{ .section = .samples };
+    defer f.deinit();
+    try f.add(alloc, path);
+    const kits = f.places.items[0];
+    try f.read(alloc, io, kits);
+    try std.testing.expect(kits.unavailable);
+    try tmp.dir.createDirPath(io, "Kits");
+    for ([_][]const u8{ "Kits/groove.mid", "Kits/words.lrc", "Kits/.hidden.wav", "Kits/kick.aiff" }) |name| {
+        try tmp.dir.writeFile(io, .{ .sub_path = name, .data = "" });
+    }
+    try f.read(alloc, io, kits);
+    try std.testing.expect(!kits.unavailable);
+    try std.testing.expectEqual(1, kits.files.len);
+    try std.testing.expect(kits.files[0].drum_sample);
+    try std.testing.expectEqualStrings("kick.aiff", kits.files[0].name);
 }

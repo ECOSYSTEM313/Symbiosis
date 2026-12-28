@@ -1,6 +1,7 @@
 //! The windows that plug-ins bring along. Main thread only.
 const std = @import("std");
 const cocoa = @import("cocoa.zig");
+const Displays = @import("displays.zig");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Plugin = Module.Plugin;
@@ -10,6 +11,7 @@ const call = cocoa.call;
 const class = cocoa.objc_getClass;
 const Rect = cocoa.Rect;
 const Size = cocoa.Size;
+const Placement = Plugin.Live.Placement;
 extern fn AudioUnitGetProperty(u: Unit, id: u32, scope: u32, element: u32, data: *anyopaque, size: *u32) i32;
 extern fn AudioUnitGetPropertyInfo(u: Unit, id: u32, scope: u32, element: u32, size: ?*u32, writable: ?*u8) i32;
 extern fn CFRelease(r: *anyopaque) void;
@@ -20,8 +22,12 @@ const Editor = struct {
     module: *Module,
     window: Obj,
     view: Obj,
-    /// How large the window's inside was when somebody last looked.
+    /// The plug-in's requested size and the area the host can show.
     size: Size,
+    viewport: Size,
+    limit: Size,
+    scroll: ?Obj = null,
+    screen: ?Obj = null,
     stretches: bool = false,
 };
 var editors: [32]?Editor = @splat(null);
@@ -34,25 +40,45 @@ fn rectOf(s: Size) Rect {
 }
 pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
     const core = m.state.plugin.core orelse return error.NoWindow;
+    const app = call(Obj, class("NSApplication"), "sharedApplication", .{});
+    const area = Displays.area(call(?Obj, app, "keyWindow", .{}));
+    const place = Placement{ .instance = m.id, .x = area.origin.x, .y = area.origin.y, .w = area.size.w, .h = area.size.h };
     if (core == .live) {
         if (core.live.failed.load(.acquire)) {
             core.live.attempts = 0;
             m.poked.store(1, .monotonic);
             return;
         }
-        try core.live.editor();
+        core.live.shared.windows.request(place);
         m.poked.store(1, .monotonic);
         return;
     }
+    try openHere(m, alloc, place);
+}
+/// Frame names are stable for a device instance across saves and between
+/// in-process and isolated operation. Do not use the potentially edited title.
+fn frameName(id: Plugin.Id, instance: u32, alloc: std.mem.Allocator) ![:0]u8 {
+    const bytes = try id.text(alloc);
+    defer alloc.free(bytes);
+    return std.fmt.allocPrintSentinel(alloc, "Symbiosis editor {s} {x} {d}", .{ @tagName(id), std.hash.Wyhash.hash(0, bytes), instance }, 0);
+}
+pub fn openHere(m: *Module, alloc: std.mem.Allocator, place: Placement) !void {
+    const core = m.state.plugin.core orelse return error.NoWindow;
     var free: ?*?Editor = null;
     for (&editors) |*slot| if (slot.*) |e| {
-        if (e.module == m) return call(void, e.window, "makeKeyAndOrderFront:", .{@as(?Obj, null)});
+        if (e.module == m) {
+            Displays.recover(e.window, false);
+            return call(void, e.window, "makeKeyAndOrderFront:", .{@as(?Obj, null)});
+        }
     } else {
         free = free orelse slot;
     };
     const slot = free orelse return error.NoWindow;
     const title = try alloc.dupeSentinel(u8, m.title(), 0);
     defer alloc.free(title);
+    const name = try frameName(m.state.plugin.entry.?.id, place.instance, alloc);
+    defer alloc.free(name);
+    const bounds = Rect{ .origin = .{ .x = place.x, .y = place.y }, .size = .{ .w = place.w, .h = place.h } };
     const own: ?Obj = if (core == .unit) (try custom(core.unit.handle, alloc)) orelse generic(core.unit.handle) orelse return error.NoWindow else null;
     const size = if (own) |v| call(Rect, v, "frame", .{}).size else Size{ .w = 640, .h = 480 };
     const first = Size{ .w = @max(80, size.w), .h = @max(40, size.h) };
@@ -60,13 +86,15 @@ pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
     const window = call(Obj, call(Obj, class("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ rectOf(first), @as(usize, 7), @as(usize, 2), false });
     call(void, window, "setReleasedWhenClosed:", .{false});
     call(void, window, "setTitle:", .{cocoa.string(title)});
+    // Allow the editor to accompany a full-screen project.
+    call(void, window, "setCollectionBehavior:", .{@as(usize, 1 << 8)});
     // Some plug-ins bring it to the front themselves, before it has its size.
     call(void, window, "setAlphaValue:", .{@as(f64, 0)});
     const content = call(Obj, window, "contentView", .{});
     call(void, content, "setAutoresizesSubviews:", .{false});
     const view = own orelse call(Obj, call(Obj, call(Obj, class("NSView"), "alloc", .{}), "initWithFrame:", .{rectOf(first)}), "autorelease", .{});
     call(void, content, "addSubview:", .{view});
-    slot.* = .{ .module = m, .window = window, .view = view, .size = first };
+    slot.* = .{ .module = m, .window = window, .view = view, .size = first, .viewport = first, .limit = limitFor(window, bounds) };
     switch (core) {
         .live => unreachable,
         .unit => {},
@@ -82,7 +110,12 @@ pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
             if (slot.*.?.stretches) call(void, window, "setStyleMask:", .{@as(usize, 7 | 8)});
         },
     }
-    call(void, window, "center", .{});
+    const key = cocoa.string(name);
+    const restored = call(bool, window, "setFrameUsingName:", .{key});
+    _ = call(bool, window, "setFrameAutosaveName:", .{key});
+    if (restored) Displays.recover(window, false);
+    adapt(&slot.*.?, restored, if (restored) null else bounds);
+    Displays.recover(window, false);
     call(void, window, "setAlphaValue:", .{@as(f64, 1)});
     call(void, window, "makeKeyAndOrderFront:", .{@as(?Obj, null)});
     m.refs += 1;
@@ -93,10 +126,78 @@ pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
 fn resize(context: *anyopaque, to: Plugin.Size) void {
     const slot: *?Editor = @ptrCast(@alignCast(context));
     const e = if (slot.*) |*x| x else return;
+    layout(e, .{ .w = to.w, .h = to.h });
+}
+fn limitFor(window: Obj, bounds: Rect) Size {
+    return call(Rect, window, "contentRectForFrameRect:", .{bounds}).size;
+}
+fn limitSize(size: Size, limit: Size) Size {
+    // Respect the requested aspect ratio when asking a resizable editor to fit.
+    const k = @min(1.0, limit.w / size.w, limit.h / size.h);
+    return .{ .w = @max(1, @floor(size.w * k)), .h = @max(1, @floor(size.h * k)) };
+}
+fn layout(e: *Editor, to: Size) void {
     if (!(to.w >= 1 and to.h >= 1 and to.w < 10000 and to.h < 10000)) return;
-    e.size = .{ .w = to.w, .h = to.h };
-    call(void, e.window, "setContentSize:", .{e.size});
-    call(void, e.view, "setFrame:", .{rectOf(e.size)});
+    e.size = to;
+    e.viewport = .{ .w = @min(to.w, e.limit.w), .h = @min(to.h, e.limit.h) };
+    call(void, e.window, "setContentSize:", .{e.viewport});
+    call(void, e.view, "setFrame:", .{rectOf(to)});
+    // Preserve the native drawing scale and hit testing of fixed-size editors.
+    // A scroller is only added when there is no way to show all the controls.
+    if (e.scroll) |scroll| {
+        if (differ(e.viewport, to)) {
+            call(void, scroll, "setFrame:", .{rectOf(e.viewport)});
+        } else {
+            // Give the view direct control of wheel gestures again as soon
+            // as the display or the plug-in's own zoom allows it to fit.
+            const content = call(Obj, e.window, "contentView", .{});
+            _ = call(Obj, e.view, "retain", .{});
+            call(void, scroll, "setDocumentView:", .{@as(?Obj, null)});
+            call(void, content, "addSubview:", .{e.view});
+            call(void, e.view, "release", .{});
+            call(void, scroll, "removeFromSuperview", .{});
+            e.scroll = null;
+        }
+    } else if (differ(e.viewport, to)) {
+        const scroll = call(Obj, call(Obj, class("NSScrollView"), "alloc", .{}), "initWithFrame:", .{rectOf(e.viewport)});
+        call(void, scroll, "setHasVerticalScroller:", .{true});
+        call(void, scroll, "setHasHorizontalScroller:", .{true});
+        call(void, scroll, "setAutohidesScrollers:", .{true});
+        const content = call(Obj, e.window, "contentView", .{});
+        call(void, content, "addSubview:", .{scroll});
+        call(void, scroll, "setDocumentView:", .{e.view});
+        e.scroll = scroll;
+        call(void, scroll, "release", .{});
+        const top = if (call(bool, e.view, "isFlipped", .{})) 0 else to.h;
+        call(void, e.view, "scrollPoint:", .{cocoa.Point{ .x = 0, .y = top }});
+    }
+}
+fn adjust(e: *Editor, want: Size) void {
+    if (e.stretches and differ(want, e.size)) {
+        switch (e.module.state.plugin.core.?) {
+            .unit, .live => unreachable,
+            inline .clap, .vst3 => |x| {
+                const got = x.stretch(.{ .w = want.w, .h = want.h });
+                return layout(e, .{ .w = got.w, .h = got.h });
+            },
+        }
+    }
+    layout(e, e.size);
+}
+fn adapt(e: *Editor, restored: bool, target: ?Rect) void {
+    e.limit = limitFor(e.window, target orelse Displays.area(e.window));
+    const want = if (restored and e.stretches) call(Rect, call(Obj, e.window, "contentView", .{}), "frame", .{}).size else e.size;
+    adjust(e, limitSize(want, e.limit));
+    // Fit first. A huge frame moved to a narrow laptop display could still
+    // have its largest intersection with the monitor it came from.
+    if (target) |bounds| Displays.center(e.window, bounds);
+    e.screen = call(?Obj, e.window, "screen", .{});
+}
+pub fn move(window: Obj, bounds: Rect) void {
+    for (&editors) |*slot| if (slot.*) |*e| {
+        if (e.window == window) return adapt(e, false, bounds);
+    };
+    Displays.center(window, bounds);
 }
 /// The view that the maker of an Audio Unit drew.
 fn custom(unit: Unit, alloc: std.mem.Allocator) !?Obj {
@@ -148,7 +249,8 @@ fn part() void {
 }
 /// Follows views that change their size and windows that are pulled, and lets go
 /// of windows that were closed and of modules that left the rack.
-pub fn refresh(s: ?*const Session) void {
+/// Returns true once for each batch of rejected isolated editor requests.
+pub fn refresh(s: ?*const Session) bool {
     part();
     for (&editors, 0..) |*slot, i| {
         const e = if (slot.*) |*x| x else continue;
@@ -157,19 +259,55 @@ pub fn refresh(s: ?*const Session) void {
             close(i);
             continue;
         }
+        if (e.screen != call(?Obj, e.window, "screen", .{}) and !call(bool, e.window, "isMiniaturized", .{})) adapt(e, false, null);
         const have = call(Rect, call(Obj, e.window, "contentView", .{}), "frame", .{}).size;
         switch (e.module.state.plugin.core.?) {
             .live => unreachable,
             .unit => {
                 const want = call(Rect, e.view, "frame", .{}).size;
-                if (want.w >= 40 and want.h >= 20 and differ(want, have)) call(void, e.window, "setContentSize:", .{want});
+                if (want.w >= 40 and want.h >= 20 and differ(want, e.size)) layout(e, want);
             },
-            inline .clap, .vst3 => |x| if (e.stretches and differ(have, e.size)) {
-                const got = x.stretch(.{ .w = have.w, .h = have.h });
-                resize(slot, got);
-            },
+            .clap, .vst3 => if (e.stretches and differ(have, e.viewport)) adjust(e, limitSize(have, e.limit)),
         }
     }
+    var rejected = false;
+    if (s) |session| for (session.patch.modules.items) |m| {
+        const x = isolated(m) orelse continue;
+        if (x.shared.windows.failed.load(.acquire) and x.shared.windows.failed.swap(false, .acq_rel)) rejected = true;
+    };
+    return rejected;
+}
+fn isolated(m: *const Module) ?*Plugin.Live {
+    if (m.state != .plugin) return null;
+    const c = m.state.plugin.core orelse return null;
+    return if (c == .live and !c.live.failed.load(.acquire)) c.live else null;
+}
+/// Run by the host and by each worker on its own AppKit thread.
+pub fn relocate(force: bool) void {
+    for (&editors) |*slot| if (slot.*) |*e| {
+        if (force) {
+            if (call(bool, e.window, "isMiniaturized", .{})) call(void, e.window, "deminiaturize:", .{@as(?Obj, null)});
+            adapt(e, false, Displays.primary());
+            call(void, e.window, "orderFront:", .{@as(?Obj, null)});
+        } else {
+            Displays.recover(e.window, false);
+            adapt(e, false, null);
+            Displays.recover(e.window, false);
+        }
+    };
+}
+fn moveAll(s: *const Session, force: bool) void {
+    relocate(force);
+    for (s.patch.modules.items) |m| {
+        const x = isolated(m) orelse continue;
+        x.shared.windows.move(force);
+    }
+}
+pub fn recover(s: *const Session) void {
+    moveAll(s, true);
+}
+pub fn checkDisplays(s: *const Session) void {
+    moveAll(s, false);
 }
 fn differ(a: Size, b: Size) bool {
     return @abs(a.w - b.w) > 0.5 or @abs(a.h - b.h) > 0.5;
@@ -177,9 +315,8 @@ fn differ(a: Size, b: Size) bool {
 /// Whether there is one. What somebody does in there is only known to the plug-in.
 pub fn remote(s: *const Session) bool {
     for (s.patch.modules.items) |m| {
-        if (m.state != .plugin) continue;
-        const c = m.state.plugin.core orelse continue;
-        if (c == .live and !c.live.failed.load(.acquire) and c.live.shared.editor.load(.acquire)) return true;
+        const x = isolated(m) orelse continue;
+        if (x.shared.editor.load(.acquire)) return true;
     }
     return false;
 }
@@ -213,11 +350,98 @@ pub fn pump() void {
         call(void, app, "sendEvent:", .{event});
     }
     call(void, app, "updateWindows", .{});
-    refresh(null);
+    _ = refresh(null);
 }
 pub fn pool() Obj {
     return call(Obj, class("NSAutoreleasePool"), "new", .{});
 }
 pub fn drain(p: Obj) void {
     call(void, p, "drain", .{});
+}
+
+test {
+    _ = Plugin.Live;
+}
+
+test "editor frame memory separates formats and instances" {
+    const alloc = std.testing.allocator;
+    const text = "000102030405060708090a0b0c0d0e0f";
+    const id = Plugin.Id.parse(.clap, text).?;
+    const one = try frameName(id, 42, alloc);
+    defer alloc.free(one);
+    const again = try frameName(Plugin.Id.parse(.clap, text).?, 42, alloc);
+    defer alloc.free(again);
+    const two = try frameName(id, 43, alloc);
+    defer alloc.free(two);
+    const vst = try frameName(Plugin.Id.parse(.vst3, text).?, 42, alloc);
+    defer alloc.free(vst);
+    try std.testing.expectEqualStrings(one, again);
+    try std.testing.expect(!std.mem.eql(u8, one, two));
+    try std.testing.expect(!std.mem.eql(u8, one, vst));
+}
+
+test "editor preserves native fixed controls in a scrollable window on a smaller screen" {
+    const local_pool = pool();
+    defer drain(local_pool);
+    _ = call(Obj, class("NSApplication"), "sharedApplication", .{});
+    const size = Size{ .w = 640, .h = 480 };
+    const small = Size{ .w = 350, .h = 222 };
+    try std.testing.expectEqual(Size{ .w = 296, .h = 222 }, limitSize(size, small));
+    try std.testing.expectEqual(size, limitSize(size, .{ .w = 1920, .h = 1080 }));
+    const window = call(Obj, call(Obj, class("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ rectOf(size), @as(usize, 7), @as(usize, 2), true });
+    call(void, window, "setReleasedWhenClosed:", .{false});
+    defer call(void, window, "release", .{});
+    defer call(void, window, "close", .{});
+    const content = call(Obj, window, "contentView", .{});
+    call(void, content, "setAutoresizesSubviews:", .{false});
+    const view = call(Obj, call(Obj, class("NSView"), "alloc", .{}), "initWithFrame:", .{rectOf(size)});
+    call(void, content, "addSubview:", .{view});
+    call(void, view, "release", .{});
+    var e = Editor{ .module = undefined, .window = window, .view = view, .size = size, .viewport = size, .limit = size };
+    adapt(&e, false, call(Rect, window, "frameRectForContentRect:", .{rectOf(small)}));
+    try std.testing.expect(e.scroll != null);
+    try std.testing.expect(call(?Obj, e.scroll.?, "documentView", .{}) == view);
+    try std.testing.expectEqual(small, call(Rect, content, "frame", .{}).size);
+    try std.testing.expectEqual(size, call(Rect, view, "frame", .{}).size);
+    adapt(&e, false, call(Rect, window, "frameRectForContentRect:", .{rectOf(size)}));
+    try std.testing.expect(e.scroll == null);
+    try std.testing.expect(call(?Obj, view, "superview", .{}) == content);
+    try std.testing.expectEqual(size, call(Rect, content, "frame", .{}).size);
+    try std.testing.expectEqual(size, call(Rect, view, "frame", .{}).size);
+}
+
+extern fn getenv(name: [*:0]const u8) ?[*:0]const u8;
+
+// Opt in separately from the audio-only worker tests. This opens a real
+// native window in another process for the duration of the test.
+test "isolated editor opens and recovers an Apple Audio Unit window" {
+    const exe = std.mem.span(getenv("SYMBIOSIS_TEST_EDITOR_WORKER") orelse return error.SkipZigTest);
+    const local_pool = pool();
+    defer drain(local_pool);
+    const alloc = std.testing.allocator;
+    const previous = Plugin.Live.setup;
+    Plugin.Live.setup = .{ .io = std.testing.io, .exe = exe };
+    defer Plugin.Live.setup = previous;
+    const session = try Session.blank(alloc, 48000);
+    defer session.destroy();
+    const m = try session.patch.add(.plugin);
+    const code = Plugin.Unit.code;
+    const lowpass = Plugin.Entry{ .id = .{ .unit = .{ .type = code("aufx"), .subtype = code("lpas"), .maker = code("appl") } }, .sort = .effect };
+    try m.state.plugin.load(m, &lowpass);
+    const x = isolated(m) orelse return error.NoWorker;
+    try open(m, alloc);
+    for (0..1000) |_| {
+        if (remote(session)) break;
+        try std.testing.expect(!refresh(session));
+        try std.testing.io.sleep(.fromMilliseconds(5), .awake);
+    } else return error.NoWindow;
+    try std.testing.expect(!any());
+    checkDisplays(session);
+    recover(session);
+    for (0..1000) |_| {
+        if (x.shared.windows.moves.load(.acquire) == 0) break;
+        try std.testing.io.sleep(.fromMilliseconds(5), .awake);
+    } else return error.WorkerStalled;
+    alloc.free(try x.save(alloc));
+    try std.testing.expect(remote(session));
 }

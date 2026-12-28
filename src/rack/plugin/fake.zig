@@ -777,6 +777,7 @@ const Clap = struct {
     }
     fn guiSet(p: *const clap.Plugin, w: u32, h: u32) callconv(.c) bool {
         of(p).body.want(w % 50 == 0 and h % 50 == 0, "a size that was not adjusted");
+        if (w < 100 or h < 100) return false;
         of(p).body.wide = .{ .w = @floatFromInt(w), .h = @floatFromInt(h) };
         return true;
     }
@@ -1406,6 +1407,7 @@ const Vst = struct {
     fn onSize(o: *Object, r: *const vst.Rect) callconv(.c) Result {
         const b = Face("view").of(o).body.?;
         b.want(@mod(r.right, 50) == 0 and @mod(r.bottom, 50) == 0, "a size that was not adjusted");
+        if (r.right < 100 or r.bottom < 100) return vst.no;
         b.wide = .{ .w = @floatFromInt(r.right - r.left), .h = @floatFromInt(r.bottom - r.top) };
         return vst.ok;
     }

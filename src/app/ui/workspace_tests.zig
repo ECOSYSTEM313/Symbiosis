@@ -94,6 +94,25 @@ test "workspace Clip keeps a selected timeline block and Studio finds it after S
     try equal(id, s.time.open.?);
 }
 
+test "workspace DJ keeps its selection when a timeline edit finishes in the background" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const id = try Session.Timeline.add(s, 0, 0, s.opened().?, null);
+    try t.click(.{ .view = .timeline });
+    try Session.Timeline.show(s, id);
+    try t.click(dj);
+    try expect(!s.time.front);
+    // This is the source selection restored when transcription finishes.
+    try Session.Timeline.show(s, id);
+    ui.mark(s);
+    try expect(ui.view == .dj and !s.time.front and s.time.open == null);
+    try t.click(studio);
+    try expect(ui.view == .timeline and s.time.front);
+    try equal(id, s.time.open.?);
+}
+
 test "workspace lock blocks header keyboard menu and drag navigation while transport still works" {
     const t = try Test.init();
     defer t.deinit();
