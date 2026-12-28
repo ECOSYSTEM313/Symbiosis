@@ -1,6 +1,6 @@
 # Symbiosis DAW Feature Completeness and Next-Generation Roadmap
 
-**Date:** 27 December 2026
+**28 December 2026**
 
 ## Human performance first
 
@@ -21,6 +21,13 @@ and chord analysis uses signal processing.
 
 ## Current implementation pass
 
+- [Window management](../README.md#windows-and-multiple-displays) lets the
+  operator mix and performers see cues independently. The main performance
+  lock guards project replacement. Set List and Stage Display share selection,
+  count-in, queued repeat and CONTINUE behavior.
+- [Settings](../README.md#settings) manages audio, MIDI and the folders for
+  DJ tracks, plug-ins and drum samples. The DJ library retries failed analysis
+  and protects saved preparation when relinking moved recordings.
 - [Recall and timing](../README.md#recall-and-timing) now cover retrospective MIDI,
   reversible onset edits and copying timing between performances. The original
   playing is the default. No recording arm or model is needed.
@@ -42,8 +49,9 @@ and chord analysis uses signal processing.
   slices and capture of the last eight complete beats of the master.
 - [MPE](../README.md#mpe-and-per-note-expression) carries member identity
   and expressive gestures through recording, Recall, editing and playback.
-  Hardware checks, compatibility with commercial instruments, crash recovery,
-  missing-asset reporting and mixed meter within notation remain open.
+  Hardware checks and commercial instrument compatibility remain open.
+- [Missing audio](../README.md#audio-clips) can be located and collected.
+  Broader dependency reporting and a portable verification manifest remain open.
 
 ### Checking the performance tools
 
@@ -120,8 +128,10 @@ cannot establish a safe hardware latency.
    - Require repeatable test runs rather than only unit tests that pass once.
 
 2. **Plug-in process isolation**
-   - AU, VST3 and CLAP already have an isolated host option. Extend recovery
-     coverage for lost workers, missing plug-ins and vendor-specific state.
+   - AU, VST3 and CLAP have an optional [isolated host](../README.md#isolated-playback-and-editor-windows-experimental).
+     Tests cover lost workers, recovery and editor closure on removal, undo,
+     redo and project changes. Extend rehearsal coverage to missing plug-ins,
+     slow commercial editors and vendor-specific state.
    - Preserve state blobs and parameter/automation snapshots before and after
      crashes.
    - Provide retry, disable, remap, and “continue project” states.
@@ -286,9 +296,10 @@ cannot establish a safe hardware latency.
       recording.
 
 19. **Cross-project drag and copy**
-    - Copy tracks, racks, devices, clips, automation, groups, presets, and
-      referenced samples between open projects.
-    - Include missing/duplicated asset policy and collect-on-paste behavior.
+    - [Tracks and devices](../README.md#taking-tracks-and-devices-into-another-song)
+      can be copied between songs and from versions. Extend drag-and-drop
+      between open projects and define how to handle missing and duplicate
+      samples when collecting pasted material.
 
 20. **Stem separation QA and workflow**
     - Add cancellation, retry, resume, batch work, labels, and clip-to-stem
@@ -335,8 +346,9 @@ cannot establish a safe hardware latency.
     - Use Git-like conflict resolution for project, automation, and rack changes.
 
 27. **Remote stage and performance mode**
-    - Provide a dedicated monitor, lyrics, cue, click, stems, and emergency
-      fallback view for rehearsals and live shows.
+    - [Stage Display](STAGE.md#give-performers-a-separate-screen) shows lyrics,
+      cues and timing on a local screen. Set List controls launches and the
+      backup mix. Remote monitoring and stem controls remain open.
     - Preflight audio, MIDI, power, stem, and plug-in readiness before going live.
 
 28. **Reproducible sessions**
@@ -364,7 +376,7 @@ cannot establish a safe hardware latency.
 - Real-time safety certification
 - Asset packaging/reporting
 - Verify the time-signature map in long hardware recording sessions
-- Independent automation
+- Simultaneous editing across song automation lanes
 - Multi-bus routing
 
 Exit criteria:
@@ -375,11 +387,11 @@ Exit criteria:
 
 ### Phase 2: complete editing and expression
 
-- Warp anchors
+- Rehearse warp edits with multi-take recordings
 - Verify MPE and Recall with hardware and commercial instruments
 - Reusable modulators
-- Track-wide editing
-- External hardware track
+- Extend track-wide edits to move song automation with a range
+- Check external instrument timing on physical hardware
 - MIDI 2.0-ready event representation
 
 Exit criteria:
@@ -389,11 +401,11 @@ Exit criteria:
 
 ### Phase 3: interoperability
 
-- Open project interchange
-- Cross-project reuse
+- Verify DAWproject playback and plug-in recall in other applications
+- Extend cross-project reuse to asset collection on paste
 - ARA integration
-- MTC/Link/synchronized devices
-- Safe CV
+- MIDI time code and multi-machine Link rehearsal
+- Validate CV input, output and tuning with a DC-coupled interface
 - Stem separation quality suite
 
 Exit criteria:
@@ -403,7 +415,7 @@ Exit criteria:
 
 ### Phase 4 — Rehearsal and live performance
 
-- Performer-authored set lists with count-ins, cues, lyrics and fallback mixes
+- Rehearse set lists, queued repeats and backup mixes across physical displays
 - Local search by names, player tags, track roles, routing and markers
 - Provenance, reproducibility and collaboration
 - Stage mode, accessible controls and hardware layouts

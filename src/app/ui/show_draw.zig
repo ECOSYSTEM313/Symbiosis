@@ -36,7 +36,9 @@ fn count(c: *const Cue) Text {
 fn big(points: i32) usize {
     return @intCast(@max(1, @divTrunc(points, 16)));
 }
-fn order(ui: *Ui, s: *const Session, w: i32, active: u32, queued: u32) void {
+fn order(ui: *Ui, s: *const Session, w: i32, cues: Show.Cues) void {
+    const active = if (cues.on_air) cues.current else null;
+    const queued = cues.queued;
     const g = &ui.screen;
     const rows = s.time.set.all();
     const i = Show.index(ui, s);
@@ -44,7 +46,7 @@ fn order(ui: *Ui, s: *const Session, w: i32, active: u32, queued: u32) void {
     g.rect(0, 64, w, g.h - 180, style.deep);
     g.rect(w - 1, 64, 1, g.h - 180, style.edge);
     g.text(.small, 22, 81, style.dim, style.print(&buf, "RUNNING ORDER   {d} / {d}", .{ @min(i + 1, rows.len), rows.len }));
-    const editing = !ui.view_locked and active == 0 and queued == 0 and !ui.map.on;
+    const editing = !ui.view_locked and cues.launched == null and queued == null and !ui.map.on;
     if (editing) {
         button(ui, w - 182, 72, 77, "+ HERE", mint, .add);
         button(ui, w - 98, 72, 82, "+ MARKS", mint, .marks);
@@ -53,16 +55,16 @@ fn order(ui: *Ui, s: *const Session, w: i32, active: u32, queued: u32) void {
     const width = w - 32;
     for (rows[top..@min(rows.len, top + Show.visible(ui))], top..) |*c, n| {
         const y: i32 = 114 + @as(i32, @intCast(n - top)) * Show.row_h;
-        const color: u32 = if (c.id == queued) amber else if (c.id == active) mint else if (n == i) style.bright else style.dim;
+        const color: u32 = if (n == queued) amber else if (n == active) mint else if (n == i) style.bright else style.dim;
         g.rect(16, y, width, 50, if (n == i) style.raised else style.panel);
-        if (n == i or active == c.id or queued == c.id) g.rect(16, y, 3, 50, color);
+        if (n == i or active == n or queued == n) g.rect(16, y, 3, 50, color);
         g.text(.value, 29, y + 17, color, style.print(&buf, "{d:0>2}", .{n + 1}));
         g.text(.value, 62, y + 7, color, style.fit(name(c), @intCast(@divFloor(w - 152, 8))));
         const b = s.time.meters.at(c.at);
         const key = if (c.key.len > 0) style.fit(c.key.text(), 8) else "—";
         g.text(.small, 62, y + 28, style.dim, style.fit(style.print(&buf, "Bar {d}.{d}   {s}   {s}", .{ b.number + 1, b.beat(c.at) + 1, key, mode(c) }), style.small(w - 154)));
         ui.hit(16, y, width - 68, 50, .{ .set_list = .{ .select = c.id } });
-        ui.plate(w - 81, y + 8, 56, 34, .body, if (c.id == queued) "QUEUED" else if (c.id == active) "ON AIR" else "▶ GO", color, c.id == queued or c.id == active, .{ .set_list = .{ .launch = c.id } });
+        ui.plate(w - 81, y + 8, 56, 34, .body, if (n == queued) "QUEUED" else if (n == active) "ON AIR" else "▶ GO", color, n == queued or n == active, .{ .set_list = .{ .launch = c.id } });
     }
     if (rows.len == 0) {
         g.text(.body, 24, 135, style.bright, "Start with a timeline marker or the playhead.");
@@ -110,7 +112,7 @@ fn editor(ui: *Ui, s: *const Session, c: *const Cue, x: i32, w: i32) void {
     if (c.backup != 0 and !available) g.text(.small, x + 282, y + 133, style.red, "Check muted track and audio at start");
     button(ui, x + 282, y + 99, w - 282, style.print(&buf, "BACKUP   {s}", .{title}), if (c.backup != 0 and !available) style.red else style.dim, .backup_track);
 }
-fn details(ui: *Ui, s: *const Session, x: i32, w: i32, active: u32, queued: u32) void {
+fn details(ui: *Ui, s: *const Session, x: i32, w: i32, cues: Show.Cues) void {
     const g = &ui.screen;
     const rows = s.time.set.all();
     if (rows.len == 0) {
@@ -122,18 +124,17 @@ fn details(ui: *Ui, s: *const Session, x: i32, w: i32, active: u32, queued: u32)
         return;
     }
     const selected = Show.index(ui, s);
-    const sounding = s.time.set.index(active);
-    const current = sounding orelse s.time.set.index(queued) orelse selected;
+    const current = cues.current orelse selected;
     const c = &rows[current];
-    const now = if (sounding != null) @max(0, Timeline.place(s)) else c.at;
+    const now = cues.tick;
     const b = s.time.meters.at(now);
     const meter = Timeline.Meter.choices[b.meter];
-    const live = sounding != null;
+    const live = cues.on_air and cues.current != null;
     const left = s.engine.click.left.load(.monotonic);
     const color: u32 = if (live) mint else amber;
     const backing = s.engine.backup.load(.acquire) != 0;
     var buf: [320]u8 = undefined;
-    const label: Text = if (backing) "BACKUP MIX" else if (live) "ON AIR" else if (queued != 0 and left > 0) "COUNT IN" else "READY";
+    const label: Text = if (backing) "BACKUP MIX" else if (live) "ON AIR" else if (cues.queued != null and left > 0) "COUNT IN" else "READY";
     g.spaced(.value, x, 88, color, style.print(&buf, "{s}  /  {d:0>2}", .{ label, current + 1 }), 1);
     const speed = if (live) s.engine.speed() else s.engine.course().at(@floatFromInt(c.at));
     g.text(.value, x + w - 282, 88, style.bright, style.print(&buf, "{d:.1} BPM    {d}/{d}    BAR {d}.{d}", .{ speed, meter.beats, meter.unit, b.number + 1, b.beat(now) + 1 }));
@@ -143,16 +144,16 @@ fn details(ui: *Ui, s: *const Session, x: i32, w: i32, active: u32, queued: u32)
     const elapsed = std.math.clamp(now - c.at, 0, @max(1, length));
     g.rect(x, 176, w, 4, style.edge);
     if (live and length > 0) g.rect(x, 176, @intCast(@divFloor(elapsed * w, length)), 4, color);
-    const following = if (queued != 0 and live) s.time.set.index(queued) orelse current + 1 else if (selected != current) selected else current + 1;
-    const next = if (following < rows.len) style.print(&buf, "{s}   {d:0>2}    {s}", .{ if (queued != 0 and live) "QUEUED" else if (selected != current) "SELECTED" else "NEXT", following + 1, name(&rows[following]) }) else "END OF SET";
-    g.text(.value, x, 197, if (queued != 0) amber else style.dim, style.fit(next, @intCast(@divTrunc(w - 126, 8))));
-    g.text(.small, x + w - 112, 198, color, mode(c));
-    const writing = !ui.view_locked and !ui.map.on and active == 0 and queued == 0 and !ui.set_list.lyrics;
+    const following = cues.next;
+    const next = if (following < rows.len) style.print(&buf, "{s}   {d:0>2}    {s}", .{ cues.label(), following + 1, name(&rows[following]) }) else "END OF SET";
+    g.text(.value, x, 197, if (cues.queued != null) amber else style.dim, style.fit(next, @intCast(@divTrunc(w - 126, 8))));
+    g.text(.small, x + w - 112, 198, color, mode(&rows[cues.launched orelse current]));
+    const writing = !ui.view_locked and !ui.map.on and cues.launched == null and cues.queued == null and !ui.set_list.lyrics;
     const bottom = if (writing) g.h - 293 else g.h - 135;
     if (ui.set_list.lyrics) {
-        Ui.Stage.panel(ui, s, .{ .x = x, .y = 230, .w = w, .h = bottom - 230 });
+        Ui.Stage.panel(ui, s, now, .{ .x = x, .y = 230, .w = w, .h = bottom - 230 });
     } else {
-        if (left > 0 and queued != 0) {
+        if (left > 0 and cues.queued != null) {
             g.text(.stage, x, 252, amber, style.print(&buf, "Count in   {d}", .{@divFloor(left + b.unit() - 1, b.unit())}));
         } else {
             const note = c.cue.text();
@@ -173,8 +174,7 @@ fn details(ui: *Ui, s: *const Session, x: i32, w: i32, active: u32, queued: u32)
 }
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
-    const a = s.engine.on_stage.load(.acquire);
-    const q = s.engine.queued_section.load(.acquire);
+    const cues = Show.cues(ui, s);
     const backing = s.engine.backup.load(.acquire) != 0;
     g.rect(0, 0, g.w, g.h, style.back);
     g.rect(0, 0, g.w, 64, style.panel);
@@ -187,8 +187,8 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.button(g.w - 207, 19, 86, if (ui.view_locked) "LOCKED" else "LOCK", amber, ui.view_locked, .view_lock);
     button(ui, g.w - 110, 17, 88, "CLOSE", style.dim, .close);
     const list = std.math.clamp(@divTrunc(g.w * 37, 100), 370, 570);
-    order(ui, s, list, a, q);
-    details(ui, s, list + 32, g.w - list - 64, a, q);
+    order(ui, s, list, cues);
+    details(ui, s, list + 32, g.w - list - 64, cues);
     const step = @divTrunc(g.w - 80, 5);
     const controls = [_]Session.Remote.Show{ .previous, .next, .launch, .stop, .backup };
     const labels = [_]Text{ "← PREVIOUS", "NEXT →", "▶ LAUNCH", "■ STOP", if (backing) "LIVE MIX" else "BACKUP MIX" };

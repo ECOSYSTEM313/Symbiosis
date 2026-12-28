@@ -118,7 +118,7 @@ const Pane = struct {
             },
             .stage => {
                 if (owner.stage.on and u.stage.all == null and (owner.stage.all == null or owner.stage.all.?.items.len == 0)) u.stage.at = owner.stage.at;
-                Ui.StageWindow.draw(u, song);
+                Ui.StageWindow.drawFor(u, song, owner);
             },
         }
         call(void, v, "setNeedsDisplay:", .{true});
@@ -266,7 +266,8 @@ fn keyPressed(v: Obj, _: Obj, event: Obj) callconv(.c) void {
     const p = byView(v) orelse return;
     if (p.ui == null or p.role == .stage or call(bool, event, "isARepeat", .{})) return;
     if (call(u16, event, "keyCode", .{}) == 49) {
-        owner.playOrStop(song);
+        // Set List owns launches, count-ins, endings and the stop gesture.
+        if (owner.set_list.on) Ui.Show.key(owner, song, ' ', .{}) else owner.playOrStop(song);
         wake.* = 3;
     }
 }
@@ -427,4 +428,67 @@ test "display layout recall restores separate windows, respects locks and retire
     t.ui.reset(t.s);
     refresh(true);
     for (panes) |p| try std.testing.expectEqual(t.ui.session_generation, p.ui.?.session_generation);
+}
+
+test "Mixer Space launches and stops the prepared Set List entry like the main view" {
+    const t = try @import("ui/tests.zig").Test.init();
+    defer t.deinit();
+    const pool = call(Obj, class("NSAutoreleasePool"), "new", .{});
+    defer call(void, pool, "drain", .{});
+    _ = call(Obj, class("NSApplication"), "sharedApplication", .{});
+    var frames: u32 = 0;
+    const frame = Rect{ .origin = .{ .x = 30, .y = 40 }, .size = .{ .w = 1100, .h = 700 } };
+    const main = call(Obj, call(Obj, class("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ frame, @as(usize, 15), @as(usize, 2), false });
+    call(void, main, "setReleasedWhenClosed:", .{false});
+    defer call(void, main, "release", .{});
+    defer call(void, main, "close", .{});
+    try start(main, t.ui, t.s, std.testing.allocator, &frames);
+    defer stop();
+    try panes[0].prepare();
+    const fake = struct {
+        fn isARepeat(_: Obj, _: Obj) callconv(.c) bool {
+            return false;
+        }
+        fn keyCode(_: Obj, _: Obj) callconv(.c) u16 {
+            return 49;
+        }
+    };
+    const c = objc_allocateClassPair(class("NSObject"), "SymbiosisTestSpaceEvent", 0) orelse return error.NoClass;
+    _ = class_addMethod(c, selector("isARepeat"), @ptrCast(&fake.isARepeat), "B@:");
+    _ = class_addMethod(c, selector("keyCode"), @ptrCast(&fake.keyCode), "S@:");
+    objc_registerClassPair(c);
+    const event = call(Obj, c, "new", .{});
+    defer call(void, event, "release", .{});
+    const s = t.s;
+    _ = try s.time.set.add(0, .from("Verse"));
+    _ = try s.time.set.add(7680, .from("Chorus"));
+    t.ui.command(s, .set_list);
+    Ui.Show.control(t.ui, s, .next);
+    const selected = t.ui.set_list.selected;
+    try std.testing.expectEqual(selected, s.time.set.all()[1].id);
+
+    // An external clock blocks launches from either window. The audience
+    // display never sends transport commands, even when it has focus.
+    try panes[1].prepare();
+    call(void, panes[1].view.?, "keyDown:", .{event});
+    try std.testing.expect(!s.engine.playing.load(.acquire));
+    s.engine.follow.store(true, .release);
+    call(void, panes[0].view.?, "keyDown:", .{event});
+    try std.testing.expect(!s.engine.playing.load(.acquire));
+    try std.testing.expectEqual(0, s.engine.queued_section.load(.acquire));
+    s.engine.follow.store(false, .release);
+    call(void, panes[0].view.?, "keyDown:", .{event});
+    t.render(2);
+    try std.testing.expect(s.engine.playing.load(.acquire));
+    try std.testing.expectEqual(selected, s.engine.on_stage.load(.acquire));
+    const from_mixer = Session.Timeline.place(s);
+    try std.testing.expect(from_mixer >= 7680);
+    call(void, panes[0].view.?, "keyDown:", .{event});
+    t.render(1);
+    try std.testing.expect(!s.engine.playing.load(.acquire));
+
+    _ = t.ui.key(s, ' ', .{});
+    t.render(2);
+    try std.testing.expectEqual(selected, s.engine.on_stage.load(.acquire));
+    try std.testing.expectEqual(from_mixer, Session.Timeline.place(s));
 }

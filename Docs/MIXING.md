@@ -33,12 +33,14 @@ A one-bar offline check used the bundled session, 32-bit floating-point WAV outp
 
 The interface tests use simulated hardware. Before using the cues in a session, check pair assignments at low volume, confirm talkback drops out when released, route a click and a direct output separately, and compare a live capture with the monitor controls on and off. Disconnect and reconnect the interface to check that an unavailable cue remains silent.
 
-## Remaining work
+## Current mixer and remaining work
+
+The [Mixer Window](../README.md#windows-and-multiple-displays) shares the project's channels, automation and undo history. Channel inspection and scrolling are local to that window. With Set List open, Space follows the selected section's launch and stop rules. Run `zig build test-app -- 'Mixer Space'` to check that path.
 
 - The existing host supports CLAP, VST3 and Audio Units. The graph processes stereo pairs. Multichannel buses, immersive panning, binaural monitoring, calibrated hardware inserts, speaker profiles and separate cue latency alignment remain open.
 - Groups have one level. VCAs can overlap. Record safe, nested summing folders and motorized controller feedback need further work.
-- Automation still belongs to clips and follows the graph block schedule. Independent sample-anchored track lanes, time-based scene transitions, and recall of plug-in state and routing remain open.
-- Track freeze and commit, clip-specific effect chains, spectral repair, editable processing renders and automatic transitions between adjacent clips remain open.
+- [Song automation](../README.md#song-automation) spans clips and empty bars. Editing several lanes together, sample-anchored lanes, timed scene transitions and recall of plug-in state and routing in mix scenes remain open.
+- [Freeze and commit](../README.md#freezing-a-track) are available. Clip-specific effect chains, spectral repair, editable processing renders and automatic transitions between adjacent clips remain open.
 - The three bands are a broad comparison. The reference stores measurements. Cross-track masking detection, automatic reference alignment and independent standards validation require further work.
-- AAF, broadcast metadata, plug-in process isolation and crash recovery remain separate projects. Plug-ins still run in the host.
+- [Isolated hosting](../README.md#isolated-playback-and-editor-windows-experimental) is optional. Worker restart, state recovery and editor closure have automated coverage. Commercial plug-in compatibility, AAF and broadcast metadata still need work.
 - The project limit remains 48 tracks, including returns and groups. The proposed 64–1,024 track benchmarks, cross-platform parity and audio-thread performance targets have not been established by this pass.

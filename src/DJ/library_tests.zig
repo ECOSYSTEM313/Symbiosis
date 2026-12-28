@@ -347,3 +347,156 @@ test "DJ source folders respect manual removal across restarts until deliberatel
     try std.testing.expectError(error.InvalidLibrary, l.load(io, file));
     try equal(1, l.songs.items.len);
 }
+
+test "DJ RELINK keeps preparation when a saved folder has discovered the moved recording" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const paths = arena.allocator();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", paths);
+    const old = try std.fs.path.join(paths, &.{ root, "before.wav" });
+    const new = try std.fs.path.join(paths, &.{ root, "after.wav" });
+    try clicks(old);
+    var l = Library{ .alloc = a };
+    defer l.deinit();
+    try l.sources(io, &.{root});
+    try equal(1, try prepared(&l));
+    const id = l.paths.get(old).?;
+    const original = l.get(id).?;
+    original.cues[2] = 2;
+    original.rating = 4;
+    original.crates = 5;
+    original.manual = true;
+    original.bpm = 119;
+    original.anchor = 0.5;
+    try l.setTags(id, "warmup");
+    try tmp.dir.rename("before.wav", tmp.dir, "after.wav", io);
+    try l.sources(io, &.{root});
+    try equal(1, try prepared(&l));
+    const another = l.paths.get(new).?;
+    try expect(another != id);
+    try expect(l.get(another).?.cues[2] == null);
+    try equal(l.get(id).?.signature, l.get(another).?.signature);
+    // The old path has an outstanding failed decode. A second request for
+    // this ID must reach the new path even if that first job is still live.
+    try l.start(id, Library.analyze);
+    // Relink using a borrowed path. The folder entry is freed when merged.
+    try l.relink(id, l.get(another).?.path);
+    try l.start(id, Library.analyze);
+    try equal(id, l.paths.get(new).?);
+    try expect(!l.paths.contains(old) and l.get(another) == null);
+    try equal(1, try prepared(&l));
+    try l.sources(io, &.{root});
+    try equal(0, try prepared(&l));
+    const file = try std.fs.path.join(paths, &.{ root, "library.json" });
+    try l.save(io, file);
+    try l.load(io, file);
+    try equal(1, l.songs.items.len);
+    const saved = l.get(id).?;
+    try same(new, saved.path);
+    try same("warmup", saved.tags);
+    try equal(2, saved.cues[2].?);
+    try expect(saved.rating == 4 and saved.crates == 5);
+    try expect(saved.manual and saved.bpm == 119 and saved.anchor == 0.5);
+}
+
+test "DJ RELINK protects independent preparation and unrelated recordings" {
+    var l = Library{ .alloc = a };
+    defer l.deinit();
+    const other = try l.add("/a/replacement.wav");
+    const original = try l.add("/a/original.wav");
+    l.get(original).?.signature = 1;
+    try l.setTags(original, "keep me");
+    const target = l.get(other).?;
+    target.signature = 2;
+    try std.testing.expectError(error.DuplicateRecord, l.relink(original, target.path));
+    target.signature = 1;
+    target.rating = 4;
+    try std.testing.expectError(error.PreparedRecord, l.relink(original, target.path));
+    target.rating = 0;
+    target.crates = 8;
+    try std.testing.expectError(error.PreparedRecord, l.relink(original, target.path));
+    target.crates = 0;
+    target.manual = true;
+    try std.testing.expectError(error.PreparedRecord, l.relink(original, target.path));
+    target.manual = false;
+    target.cues[5] = 0;
+    try std.testing.expectError(error.PreparedRecord, l.relink(original, target.path));
+    target.cues[5] = null;
+    try l.setTags(other, "also keep me");
+    const rev = l.revision;
+    try std.testing.expectError(error.PreparedRecord, l.relink(original, target.path));
+    try equal(rev, l.revision);
+    try same("also keep me", l.get(other).?.tags);
+    try same("keep me", l.get(original).?.tags);
+    // Removing the earlier row shifts the original down in the array.
+    try l.setTags(other, "");
+    try l.relink(original, target.path);
+    try equal(original, l.paths.get("/a/replacement.wav").?);
+    try same("keep me", l.get(original).?.tags);
+}
+
+test "DJ RESCAN retries failed analysis once after a file is repaired" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const paths = arena.allocator();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", paths);
+    try tmp.dir.createDirPath(io, "Set");
+    const set = try std.fs.path.join(paths, &.{ root, "Set" });
+    const path = try std.fs.path.join(paths, &.{ root, "Set/song.wav" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "Set/song.wav", .data = "" });
+    var l = Library{ .alloc = a };
+    defer l.deinit();
+    try l.sources(io, &.{ root, set });
+    const r = (try next(&l)).?;
+    try expect(r.trouble != null);
+    const id = l.paths.get(path).?;
+    try equal(0, l.get(id).?.signature);
+    try expect(try next(&l) == null);
+    // The same unknown song can appear in the startup list and two roots.
+    try l.sources(io, &.{ set, root });
+    try l.resumeAnalysis();
+    try expect((try next(&l)).?.trouble != null);
+    try expect(try next(&l) == null);
+    try tmp.dir.deleteFile(io, "Set/song.wav");
+    try clicks(path);
+    try l.sources(io, &.{ root, set });
+    try equal(1, try prepared(&l));
+    try expect(l.get(id).?.signature != 0);
+    try l.sources(io, &.{ root, set });
+    try equal(0, try prepared(&l));
+}
+
+test "DJ background preparation follows a queued relink, coalesces requests and yields to deck loads" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", arena.allocator());
+    const path = try std.fs.path.join(arena.allocator(), &.{ root, "new.wav" });
+    try clicks(path);
+    var l = Library{ .alloc = a };
+    defer l.deinit();
+    const id = try l.add("/missing/old.wav");
+    const deck = try l.add(try std.fs.path.join(arena.allocator(), &.{ root, "deck.wav" }));
+    try clicks(l.get(deck).?.path);
+    try l.resumeAnalysis();
+    // Ask for the deck before the first analysis starts. A job already
+    // decoding always runs to completion, regardless of priority.
+    try l.start(deck, 0);
+    try l.relink(id, path);
+    try l.start(id, Library.analyze);
+    try l.start(id, Library.analyze);
+    try l.sources(io, &.{root});
+    const first = (try next(&l)).?;
+    if (first.trouble) |err| return err;
+    defer first.sound.?.release();
+    try equal(0, first.deck);
+    try equal(deck, first.id);
+    // Deck 0 has already been analyzed. Only the relink needs a decode.
+    try equal(1, try prepared(&l));
+    try expect(l.get(id).?.signature != 0 and l.get(deck).?.signature != 0);
+}

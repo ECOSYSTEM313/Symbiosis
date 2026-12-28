@@ -32,6 +32,13 @@ launch sections and control playback. The display is read-only. With Stage
 Display in front, press **⌥⌘L** to guard against accidentally closing it
 or recalling another layout. Press it again to unlock the display.
 
+With Set List open and playback stopped, selecting a row prepares its cue,
+bar and timed lyrics on both screens. During playback, the large cue stays
+with the music. **SELECTED** is a suggestion for the next launch.
+**QUEUED** means a launch is scheduled, even if you chose to repeat the
+section already playing. During a count-in the display keeps the cue for
+the section about to start.
+
 Lyrics attached to timeline notes follow playback. If the timeline has no
 timed words, select a grid clip with words before opening Stage Display.
 It keeps following that clip when you select another one. If the selected
@@ -76,6 +83,11 @@ For the last one, the end of the last timeline block sets the boundary.
 Add an end marker for any extra bars. A loop or stop needs at least 120 ticks.
 The position of a row in the running order never changes a section's length.
 
+During **CONTINUE**, cues follow section starts in timeline order. A
+reprise keeps its own cue until playback reaches a later section. The
+ending and backup assignment come from the section you launched. Crossing
+another section's start only changes the displayed cue.
+
 ## Play and navigate
 
 Select a row to prepare it. The large cue stays with the section on air.
@@ -85,10 +97,11 @@ loop or stop boundary, whichever comes first. The last request wins.
 Launching returns tracks with arranged material to the timeline. The ordinary
 timeline loop and start stay saved for when the show ends.
 
-**LOCK** keeps the stage open and protects the running order. Select, launch,
-stop, backup and lyric controls remain live. Stop the show and unlock to
-edit. **LYRICS** shows the project's words. Lyrics attached to notes follow
-the timeline. **CUES** returns to the section text.
+**LOCK** in the main window keeps the stage open and protects the running
+order. It also blocks New, Open and DAWproject imports, including file drops.
+You can still save, select, launch, stop, switch to backup and page through
+lyrics. Stop the show and unlock to edit. **LYRICS** shows the project's words.
+Lyrics attached to notes follow the timeline. **CUES** returns to the section text.
 
 | Keyboard | Action |
 | --- | --- |
@@ -153,10 +166,13 @@ pointer targeting. To rehearse with the displays you’ll use on stage, open
 1. Put **Stage Display** on the performer’s screen and **Mixer Window** on
    the operator’s screen. Save the layout in a free slot. Lock Stage and
    check that **⌘W** leaves it open.
-2. Launch **Opening** from the main window. Check the cue, beat and next
-   section on Stage while adjusting a fader in the Mixer. The performer’s
-   screen should keep following the set.
-3. During rehearsal, disconnect the performer’s display. Check that you
+2. While stopped, select **Break** in Set List. Check that Stage shows the
+   cue for **Break**. Select **Opening**, focus the Mixer and press **Space**.
+   Both screens should show **Opening** through the count-in.
+3. During **Opening**, focus Set List and press **Return** on **Opening**
+   again. Check that Stage shows **QUEUED** for the repeat until the next
+   bar. Let playback continue into **Break** and check that the cue changes.
+4. During rehearsal, disconnect the performer’s display. Check that you
    can reach the windows on the remaining screen. **Window → Bring All
    Windows Back** also recovers plug-in editors. Reconnect the display,
    unlock Stage and recall the saved layout.

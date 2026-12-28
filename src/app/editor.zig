@@ -273,7 +273,7 @@ pub fn refresh(s: ?*const Session) bool {
     var rejected = false;
     if (s) |session| for (session.patch.modules.items) |m| {
         const x = isolated(m) orelse continue;
-        if (x.shared.windows.failed.load(.acquire) and x.shared.windows.failed.swap(false, .acq_rel)) rejected = true;
+        if (x.shared.windows.failed.load(.acquire) and x.shared.windows.failed.swap(false, .acq_rel) and x.shared.windows.wanted.load(.acquire)) rejected = true;
     };
     return rejected;
 }
@@ -414,7 +414,7 @@ extern fn getenv(name: [*:0]const u8) ?[*:0]const u8;
 
 // Opt in separately from the audio-only worker tests. This opens a real
 // native window in another process for the duration of the test.
-test "isolated editor opens and recovers an Apple Audio Unit window" {
+test "isolated editor recovers and follows an Audio Unit through removal, undo and project changes" {
     const exe = std.mem.span(getenv("SYMBIOSIS_TEST_EDITOR_WORKER") orelse return error.SkipZigTest);
     const local_pool = pool();
     defer drain(local_pool);
@@ -422,19 +422,16 @@ test "isolated editor opens and recovers an Apple Audio Unit window" {
     const previous = Plugin.Live.setup;
     Plugin.Live.setup = .{ .io = std.testing.io, .exe = exe };
     defer Plugin.Live.setup = previous;
-    const session = try Session.blank(alloc, 48000);
+    const session = try Session.create(alloc, 48000);
     defer session.destroy();
-    const m = try session.patch.add(.plugin);
     const code = Plugin.Unit.code;
     const lowpass = Plugin.Entry{ .id = .{ .unit = .{ .type = code("aufx"), .subtype = code("lpas"), .maker = code("appl") } }, .sort = .effect };
-    try m.state.plugin.load(m, &lowpass);
+    const m = try session.addPlugin(&lowpass, 1);
+    try session.history.mark(session);
     const x = isolated(m) orelse return error.NoWorker;
     try open(m, alloc);
-    for (0..1000) |_| {
-        if (remote(session)) break;
-        try std.testing.expect(!refresh(session));
-        try std.testing.io.sleep(.fromMilliseconds(5), .awake);
-    } else return error.NoWindow;
+    try waitForEditor(session, x, true);
+    try std.testing.expect(remote(session));
     try std.testing.expect(!any());
     checkDisplays(session);
     recover(session);
@@ -444,4 +441,40 @@ test "isolated editor opens and recovers an Apple Audio Unit window" {
     } else return error.WorkerStalled;
     alloc.free(try x.save(alloc));
     try std.testing.expect(remote(session));
+    try session.removeModule(m.id);
+    try session.history.mark(session);
+    try std.testing.expect(session.patch.find(m.id) == null);
+    try std.testing.expect(!remote(session));
+    try waitForEditor(session, x, false);
+    alloc.free(try x.save(alloc));
+
+    // The undo state keeps this exact instance and its worker. Undo does
+    // not ask it to show a window, but the user can reopen the same one.
+    try std.testing.expect(try session.history.undo(session));
+    try std.testing.expect(session.patch.find(m.id) == m);
+    try std.testing.expect(isolated(m) == x and !remote(session));
+    try open(m, alloc);
+    try waitForEditor(session, x, true);
+    try std.testing.expect(try session.history.redo(session));
+    try waitForEditor(session, x, false);
+
+    try std.testing.expect(try session.history.undo(session));
+    try open(m, alloc);
+    try waitForEditor(session, x, true);
+    const other = try Session.create(alloc, 48000);
+    defer other.destroy();
+    try session.trade(other);
+    try std.testing.expect(other.patch.find(m.id) == m);
+    try waitForEditor(session, x, false);
+    alloc.free(try x.save(alloc));
+}
+
+fn waitForEditor(session: *Session, x: *Plugin.Live, showing: bool) !void {
+    try std.testing.expectEqual(showing, x.shared.windows.wanted.load(.acquire));
+    for (0..1000) |_| {
+        try std.testing.expect(!refresh(session));
+        if (x.shared.editor.load(.acquire) == showing) return;
+        try std.testing.io.sleep(.fromMilliseconds(5), .awake);
+    }
+    return error.WorkerStalled;
 }

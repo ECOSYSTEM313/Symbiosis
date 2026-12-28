@@ -410,6 +410,45 @@ test "DJ library goes on with the songs that nobody has looked at yet" {
     try expect(t.ui.dj.library.busy());
 }
 
+test "DJ RELINK guards the loaded deck and both edited rows until an explicit choice" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.visit(s, .dj);
+    const sound = try source();
+    defer sound.release();
+    const deck = try bind(s, 0, sound);
+    const l = &ui.dj.library;
+    const id = try l.add("/old.wav");
+    const other = try l.add(sound.path);
+    deck.song = other;
+    l.get(id).?.signature = 1;
+    l.get(other).?.signature = 1;
+    try l.setTags(id, "original");
+    try t.click(.{ .dj = .{ .song = id } });
+    const at = try t.spot(.{ .dj = .relink });
+    try t.click(.{ .dj = .relink });
+    ui.drop(s, at[0], at[1], &.{sound.path});
+    try expect(std.mem.startsWith(u8, ui.status, "Eject"));
+    try equal(other, deck.song);
+    try t.click(button(0, .eject));
+    try l.setTags(other, "replacement");
+    try t.click(.{ .dj = .relink });
+    ui.drop(s, at[0], at[1], &.{sound.path});
+    try expect(std.mem.startsWith(u8, ui.status, "Both entries kept"));
+    try equal(other, l.paths.get(sound.path).?);
+    try t.click(.{ .dj = .{ .song = other } });
+    try t.click(.{ .dj = .remove });
+    try t.click(.{ .dj = .remove });
+    try t.click(.{ .dj = .{ .song = id } });
+    try t.click(.{ .dj = .relink });
+    ui.drop(s, at[0], at[1], &.{sound.path});
+    try equal(id, l.paths.get(sound.path).?);
+    try std.testing.expectEqualStrings("original", l.get(id).?.tags);
+    try expect(!l.excluded.contains(sound.path));
+}
+
 test "DJ source folders open from LIBRARY, scan on first visit and preserve songs after removal" {
     var temp = std.testing.tmpDir(.{});
     defer temp.cleanup();

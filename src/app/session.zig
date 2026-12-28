@@ -362,6 +362,7 @@ pub fn trade(s: *Session, other: *Session) !void {
     if (s.engine.inlet) |i| i.cv_run.store(0, .release);
     _ = s.engine.cv_generation.fetchAdd(1, .release);
     try s.engine.publish(&other.patch);
+    for (s.patch.modules.items) |m| if (m.state == .plugin) m.state.plugin.dismissEditor();
     s.engine.releaseSection();
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
     inline for (.{ "patch", "places", "strips", "mix", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));

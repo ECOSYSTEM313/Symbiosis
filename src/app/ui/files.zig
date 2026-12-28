@@ -92,7 +92,8 @@ pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !v
         if (e.name.len == 0 or e.name[0] == '.') continue;
         if (e.kind == .directory) {
             // A program or a library looks like one file in the Finder.
-            if (std.mem.endsWith(u8, e.name, ".app") or std.mem.endsWith(u8, e.name, "library")) continue;
+            const ext = std.fs.path.extension(e.name);
+            if (std.ascii.eqlIgnoreCase(ext, ".app") or std.ascii.endsWithIgnoreCase(ext, "library")) continue;
             const x = try a.create(Folder);
             x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name), .section = f.section };
             try folders.append(a, x);
@@ -210,4 +211,25 @@ test "drum sample folders retry disconnected drives and exclude non-audio files"
     try std.testing.expectEqual(1, kits.files.len);
     try std.testing.expect(kits.files[0].drum_sample);
     try std.testing.expectEqualStrings("kick.aiff", kits.files[0].name);
+}
+
+test "drum samples include ordinary library folders and skip Finder packages" {
+    const io = std.testing.io;
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", alloc);
+    defer alloc.free(root);
+    for ([_][]const u8{ "sample library", "Photos.photoslibrary", "Music.MUSICLIBRARY", "Sampler.APP" }) |name|
+        try tmp.dir.createDir(io, name, .default_dir);
+    try tmp.dir.writeFile(io, .{ .sub_path = "sample library/kick.wav", .data = "" });
+    var f = Files{ .section = .samples };
+    defer f.deinit();
+    try f.add(alloc, root);
+    try f.index(alloc, io);
+    try std.testing.expectEqual(1, f.places.items[0].folders.len);
+    const samples = f.places.items[0].folders[0].files;
+    try std.testing.expectEqual(1, samples.len);
+    try std.testing.expectEqualStrings("kick.wav", samples[0].name);
+    try std.testing.expect(samples[0].drum_sample);
 }

@@ -117,9 +117,10 @@ Open **Window** in the macOS menu bar. All three windows share playback, recordi
 | [**Stage Display**](src/app/assets/stage-display.png) | ⌥⌘6 | Give performers a read-only display with timed lyrics, tempo, bar and beat, key and [set-list cues](Docs/STAGE.md). It opens on the next screen the first time, if one is connected. |
 | **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip, Session, DJ and Studio remain here. |
 
-- **Move to Next Display** moves the active window. **Bring All Windows Back** gathers the project, Mixer, Stage Display and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
+- **Move to Next Display** moves the active Symbiosis window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project, Mixer, Stage Display and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
 - Choose **Save Window Layout 1**, **2** or **3** to remember the sizes and positions of the project windows and which ones are open. Recall them with **⌃⌘1**, **⌃⌘2** or **⌃⌘3**. Layouts stay on this Mac. Plug-in editors remember their own positions separately. Leave full screen before saving or recalling a layout.
-- **⌥⌘L** locks or unlocks the active project window. A lock prevents closing that window and recalling a layout. Mixing and playback stay live. **⌘W** closes an unlocked window. Closing the main window exits Symbiosis. **⇧⌥⌘L** toggles the lower part of the main window.
+- **⌥⌘L** locks or unlocks the active project window. A lock prevents closing that window and recalling a layout. Lock the **Main Window** to block New, Open and DAWproject imports, including Finder drops. Mixing, playback and saving stay live. **⌘W** closes an unlocked window. Closing the main window exits Symbiosis. **⇧⌥⌘L** toggles the lower part of the main window.
+- When **Set List** is open, **Space** in the Mixer launches the prepared section or stops playback. The count-in, ending and external clock rules are the same as in the main window. Stage Display shows queued repeats and follows later sections during **CONTINUE**.
 - Standard Edit commands go to the focused window. A plug-in text field can accept **Cut**, **Copy** or **Paste** without changing a clip in the background.
 
 ### Clips and tracks
@@ -328,6 +329,8 @@ Open **DJ** at the top of the window. Choose **2**, **4** or **6** decks. Changi
 ### Prepare a set
 
 Click **FOLDERS** in the library to open [DJ Music settings](#settings). Symbiosis looks for new tracks in the saved folders and their subfolders on first opening DJ each session, when the list changes and when you click **RESCAN**. Overlapping folders share one entry per path. Removing a folder leaves the songs, cues, tags and crates in the library. Removing a song from the library keeps that path out of future scans. Drop the song back into **LIBRARY** to restore it.
+
+After repairing an unreadable file, use **RESCAN** to retry failed analyses. For a moved or renamed song, select the original entry, click **RELINK** and drop the file at its new location. If a scan already found the same audio, Symbiosis can merge the untouched copy into the original, preserving its hot cues, beat grid, tags, rating and crates. Eject the new copy from any deck first. If the new copy has edits of its own, both entries stay in the library so you can decide which preparation to keep.
 
 Drop local songs or folders into **LIBRARY**. A folder adds the audio files directly inside it. Symbiosis analyzes tempo, beat position and key in the background. A steady grid works best on steady tempos. Check the suggestions by ear. Drag the BPM value to correct it and press **ONE** on a downbeat. **CUE** returns to that point. Click an empty hot cue to store the position, click it again to recall it or Shift-click to clear it. On the keyboard, 1–8 and Shift+1–8 do the same. **SNAP** puts cues on the grid.
 
@@ -1189,6 +1192,8 @@ SYMBIOSIS_ISOLATE_LIVE=1 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis
 ```
 
 **WINDOW** opens the plug-in's native editor in that process. Opening a worker's window leaves the project responsive while the editor loads. Each instance remembers its placement. If the editor cannot shrink to fit the display, scroll to reach its controls. The rack, cables, macros and snapshots still work in Symbiosis. A control may show its numeric value briefly while the worker gets the plug-in's own wording.
+
+Removing a plug-in closes its editor, including a window that was still opening. After **Undo** restores the device, click **WINDOW** to reopen it.
 
 The mixer compensates for two audio buffers per isolated instance, with a minimum of 256 samples. At 48 kHz, a 128-frame buffer adds about 5.3 ms per instance, a 256-frame buffer adds 10.7 ms and a 512-frame buffer adds 21.3 ms. The delay follows changes to the output device’s buffer size. This delay adds up through a chain and is audible when monitoring an input or playing an instrument. Late audio leaves a gap. Other tracks keep playing. For the lowest monitoring latency, launch normally.
 

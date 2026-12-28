@@ -76,6 +76,7 @@ pub fn remove(p: *Patch, id: u32) void {
     const i = p.indexOf(id) orelse return;
     const m = p.modules.items[i];
     if (m.kind == .courier) m.state.courier.arm(false);
+    if (m.kind == .plugin) m.state.plugin.dismissEditor();
     p.modules.orderedRemove(i).release();
     var k: usize = 0;
     while (k < p.cables.items.len) {

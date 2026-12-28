@@ -62,6 +62,70 @@ fn close(ui: *Ui, s: *Session) void {
 pub fn index(ui: *const Ui, s: *const Session) usize {
     return s.time.set.index(ui.set_list.selected) orelse 0;
 }
+
+/// Both the operator and performer read the same cue decisions. Only the
+/// launched row owns the transport's ending and backup, even when the words
+/// and section cues move on during CONTINUE.
+pub const Cues = struct {
+    current: ?usize,
+    tick: i64,
+    launched: ?usize,
+    queued: ?usize,
+    on_air: bool,
+    next: usize,
+    following: enum { next, selected, queued } = .next,
+
+    pub fn label(c: Cues) []const u8 {
+        return switch (c.following) {
+            .next => "NEXT",
+            .selected => "SELECTED",
+            .queued => "QUEUED",
+        };
+    }
+};
+
+pub fn cues(owner: *const Ui, s: *const Session) Cues {
+    const set = &s.time.set;
+    const rows = set.all();
+    const launched = set.index(s.engine.on_stage.load(.acquire));
+    const queued = set.index(s.engine.queued_section.load(.acquire));
+    const selected: ?usize = if (owner.set_list.on and rows.len > 0) index(owner, s) else null;
+    // A launch from normal timeline playback waits for the bar just as a
+    // second section launch does. During a count-in the clock has no position.
+    const on_air = launched != null or (s.engine.playing.load(.acquire) and s.engine.where() != null);
+    var tick: i64 = @max(0, Timeline.place(s));
+    var current = launched;
+    if (!on_air) {
+        // In a count-in, the launch takes precedence over a later selection.
+        current = queued orelse selected;
+        if (current) |i| tick = rows[i].at;
+    }
+    if (current == null or (launched != null and rows[launched.?].transition == .through)) {
+        // Running order and timeline order may differ. Strictly later starts
+        // preserve an explicit reprise over another row at the same tick.
+        for (rows, 0..) |*row, i| {
+            if (row.at <= tick and (current == null or row.at > rows[current.?].at)) current = i;
+        }
+    }
+    var result = Cues{
+        .current = current,
+        .tick = tick,
+        .launched = launched,
+        .queued = queued,
+        .on_air = on_air,
+        .next = if (current) |i| i + 1 else 0,
+    };
+    if (queued != null and on_air) {
+        // Re-launching the current row also schedules a jump at the next bar.
+        result.next = queued.?;
+        result.following = .queued;
+    } else if (selected != null and selected != current and selected != launched) {
+        result.next = selected.?;
+        result.following = .selected;
+    }
+    return result;
+}
+
 pub const row_h = 54;
 pub fn visible(ui: *const Ui) usize {
     return @intCast(@max(1, @divFloor(ui.screen.h - 262, row_h)));

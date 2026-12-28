@@ -1,6 +1,6 @@
 # Feature readiness
 
-**27 December 2026, after commit 3b8a524 and the review that followed it.**
+**28 December 2026 · Performance, library and plug-in stability review**
 
 This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the [feature proposals](FEATURE_PROPOSALS.md) and the other documents in this folder ask for with what the code does. The proposals were written before the timeline, groups, warp pins, MPE and plug-in isolation existed, so their list of gaps is out of date.
 
@@ -11,7 +11,14 @@ This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the 
 
 ## In short
 
-Writing, recording, arranging, mixing and exporting a song inside Symbiosis is ready. The largest risk is not a missing feature. No real MPE keyboard, grid, multichannel interface or commercial plug-in has been tried yet. The [DAWproject exchange](DAWPROJECT.md) tests cover the portable parts of a session. A round trip in another DAW remains to be checked. Link still needs a rehearsal across separate machines.
+Writing, recording, arranging, mixing and exporting a song have automated coverage. The next checks need real displays, an MPE keyboard, a grid, a multichannel interface and commercial plug-ins. The [DAWproject exchange](DAWPROJECT.md) tests cover the portable parts of a session. A round trip in another DAW remains to be checked. Link still needs a rehearsal across separate machines.
+
+## Performance and library checks
+
+- [Main, Mixer and Stage windows](../README.md#windows-and-multiple-displays) share one session. Tests cover locked project replacement, Mixer launches, prepared cues, queued repeats and timeline changes during CONTINUE.
+- [Settings](../README.md#settings) keeps device and library preferences on the Mac. The CV tests use a simulated interface. They exercise calibration over Set List and shutdown when the controls disappear.
+- [DJ Music](../README.md#prepare-a-set) retries failed analysis and preserves the original preparation when relinking an unedited duplicate of the same recording. DRUM CANYON accepts ordinary folders whose names end in “library”.
+- Isolated editor tests cover queued opens, device removal, undo, redo and project changes. The native worker test uses Apple's AULowpass. Commercial editors still need a rehearsal.
 
 ## Ready
 
@@ -46,6 +53,7 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | MPE | Ten fingers with bends on a real controller, and the bend range of a commercial instrument |
 | [Ableton Link](../README.md#ableton-link) | Join a second machine already playing. Check a four-beat launch against its click, change tempo from each side and try deck cues with the song stopped. Turn on shared Start/Stop on both sides, then stop from the other machine |
 | [Stage controls](STAGE.md) | Rehearse pedal presses, count-ins, loops and switching to a continuous backup through the stage interface. Tests use simulated MIDI ports and rendered audio |
+| [Multiple displays](STAGE.md#save-and-verify) | Rehearse display disconnection, recovery, layout recall and plug-in placement across different display scales |
 | Grids, mixers and DJ controllers | One session with each model. All profiles follow papers |
 | Homing Pigeon | A real synth, played by a clip and by hand, with its sound coming back. So far only a simulated one |
 | [CV In and Out](CV.md) | Verify channel identity, voltages, gate thresholds, stopped behavior, disconnect and re-arming with a real DC-coupled interface and meter |
@@ -66,11 +74,11 @@ Writing, recording, arranging, mixing and exporting a song inside Symbiosis is r
 | Sync | MIDI Clock in and out, Ableton Link tempo and beat with optional Start/Stop | MIDI time code, machine control |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
 
-## Missing, in the suggested order
+## Roadmap progress
 
-Value is for somebody who makes and plays their own music. Effort is a comparison between these rows.
+The first twelve items have working implementations. The status column distinguishes completed work, a working core with follow-up checks and the estimated effort for open work.
 
-| | Feature | Value | Effort |
+| | Feature | Value | Status or effort |
 | --- | --- | --- | --- |
 | 1 | **MIDI output for each track, and an external instrument**. Done since: [Homing Pigeon](../README.md#instruments-outside-the-computer). It still needs a trial with a real synth | High | Done |
 | 2 | **Freeze and commit** a track. Done since: [Freezing a track](../README.md#freezing-a-track) | High | Done |
@@ -95,5 +103,5 @@ Sound ideas from the other documents that are still open: a phase vocoder, a loo
 1. Rehearse with a real interface and keyboard, as described under [checking the performance tools](DAW_FEATURE_COMPLETENESS.md#checking-the-performance-tools).
 2. Run the plug-ins that you use every day for an hour, inside and apart.
 3. Decide whether plug-ins run apart by default. That trades delay for safety.
-4. Sign and notarize the app.
+4. Replace the local ad hoc signature with a distribution signature and notarize the app.
 5. Settle the licence questions about the Watershed network in [STEM_SEPARATION.md](STEM_SEPARATION.md).

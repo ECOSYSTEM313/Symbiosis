@@ -733,3 +733,29 @@ test "CV panel isolates tuning from meter tests and reviews pitch corrections pe
     try r.click(.{ .cv = .{ .forget = 0 } });
     try expect(c.fits[2] == null);
 }
+
+test "CV panel stays visible in Audio Settings over Set List and stops on exit" {
+    const r = try Rig.init();
+    defer r.deinit();
+    Fake.there[2].transport = 0x75736220;
+    Fake.there[2].permitted = 0x3ffffc;
+    r.x.choose(.out, 2);
+    r.t.ui.command(r.t.s, .set_list);
+    try expect(r.t.ui.set_list.on);
+    r.t.ui.command(r.t.s, .preferences);
+    try expect(r.t.ui.preferences.current == .audio);
+    try r.click(.cv_panel);
+    try r.click(.{ .cv = .bind });
+    try r.click(.{ .cv = .{ .channel = .{ .bus = 0, .by = 1 } } });
+    const c = &r.x.cv;
+    try r.click(.{ .cv_bus = 0 });
+    try r.click(.{ .cv = .confirm });
+    try r.click(.{ .cv = .{ .probe = .{ .bus = 0, .positive = false } } });
+    try expect(c.probe != null);
+    try expect(!r.t.s.engine.playing.load(.acquire) and !r.t.s.recording());
+    _ = r.t.ui.tick(r.t.s);
+    try expect(Ui.Wires.inSight(r.t.ui) and c.probe != null);
+    try r.t.click(.{ .preferences = .close });
+    try expect(r.t.ui.set_list.on and !Ui.Wires.inSight(r.t.ui));
+    try expect(c.probe == null and !c.confirmed);
+}

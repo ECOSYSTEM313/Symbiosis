@@ -71,14 +71,16 @@ said: [200]u8 = undefined,
 
 pub fn inSight(ui: *const Ui) bool {
     if (ui.preferences.current) |page| return page == .audio;
-    return ui.low and ui.tab == .audio;
+    // Settings covers the underlying workspace. Only the inline audio tab
+    // disappears behind a Stage or Set List view.
+    return ui.low and ui.tab == .audio and !ui.stage.on and !ui.set_list.on;
 }
 pub fn tick(ui: *Ui, s: *Session) bool {
     const x = ui.interface orelse return false;
     const w = &ui.wires;
     var changed = false;
     if (x.cv.probe != null or x.cv.tuning != null) {
-        const hidden = !inSight(ui) or !w.cv_panel or ui.stage.on or ui.set_list.on;
+        const hidden = !inSight(ui) or !w.cv_panel;
         const moved = if (x.cv.tuning) |bus| !w.cv_tune or bus != w.cv_bus else w.cv_tune;
         if (hidden or moved or s.engine.playing.load(.acquire) or s.recording()) {
             _ = x.cvAction(s, .clear);

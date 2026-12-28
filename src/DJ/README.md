@@ -33,6 +33,10 @@ Use **FOLDERS** in the library or **⌘, → DJ Music** to register collection f
 
 The directory worker passes results to the library in batches. Overlapping paths do not duplicate tracks or reset preparation. Removing a folder stops scanning it and leaves existing records intact. Removing an individual track saves its path in the optional `excluded` list in `DJ Library.json`. Automatic scans skip it until a manual import or relink brings it back. Older builds may be unable to read a library with this field.
 
+If a file was incomplete or unavailable during analysis, restore it and click **RESCAN**. Each scan retries unfinished records once, even with overlapping folders. Use **ANALYZE** to check an already analyzed file again.
+
+If you move or rename a prepared song, select its original library entry, press **RELINK** and drop the moved file. If a scan already found the new path, Symbiosis can combine the entries when both analyses identify the same recording and the new entry has no manual edits. The original ID, beat grid, cues, tags, rating and crate pins stay together. Eject the new entry from any deck first. If both entries have edits, Symbiosis leaves both intact. Only if you want to discard the new entry’s preparation, **REMOVE** it and repeat **RELINK** on the original.
+
 One decoder handles records in the background, prioritizing pending deck loads over the next analysis job. It keeps the loaded audio in memory and reports an error for records beyond the rack's twelve-minute limit. It never writes tags to the audio file. Library saves use the same temporary-file replacement as project saves. The autosave worker writes a snapshot while the collection remains editable. Changes made during that write wait for the next snapshot.
 
 `beats.zig` measures rises in stereo RMS, tests tempos from 60 to 180 BPM, then refines the strongest period and fits aligned attacks over the whole record. The estimate assumes steady tempo and can land at half or double speed. It does not identify the first beat of a bar. A manual correction survives a fresh analysis.

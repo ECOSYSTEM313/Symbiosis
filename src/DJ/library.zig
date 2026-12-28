@@ -39,6 +39,12 @@ pub const Song = struct {
         return std.fs.path.stem(s.path);
     }
 
+    fn prepared(s: *const Song) bool {
+        if (s.manual or s.tags.len != 0 or s.rating != 0 or s.crates != 0) return true;
+        for (s.cues) |cue| if (cue != null) return true;
+        return false;
+    }
+
     fn valid(s: *const Song) bool {
         if (!validPath(s.path) or s.id == 0 or s.rating > 5 or !validText(s.tags)) return false;
         if (!(s.seconds >= 0 and s.seconds <= Sound.seconds + 1)) return false;
@@ -187,7 +193,18 @@ pub fn relink(l: *Library, id: u64, path: []const u8) !void {
     if (!validPath(path)) return error.InvalidPath;
     if (l.paths.get(path)) |other| {
         if (other == id) return;
-        return error.DuplicateRecord;
+        // A scan may already have discovered the moved recording. Only an
+        // explicit RELINK can fold that unedited copy into the original ID.
+        const found = l.get(other).?;
+        if (found.prepared()) return error.PreparedRecord;
+        if (song.signature == 0 or song.signature != found.signature) return error.DuplicateRecord;
+        // Swap the owned paths before removing the redundant row. Neither
+        // allocation nor borrowing a song across orderedRemove is necessary.
+        std.mem.swap([]const u8, &song.path, &found.path);
+        l.paths.getPtr(song.path).?.* = id;
+        l.paths.getPtr(found.path).?.* = other;
+        l.remove(other);
+        return;
     }
     const copy = try l.alloc.dupe(u8, path);
     errdefer l.alloc.free(copy);
@@ -195,6 +212,9 @@ pub fn relink(l: *Library, id: u64, path: []const u8) !void {
     _ = l.paths.remove(song.path);
     l.alloc.free(song.path);
     song.path = copy;
+    // The old analysis cannot establish the identity of the replacement.
+    // If its first decode fails, the next source scan can retry it.
+    song.signature = 0;
     l.include(copy);
     l.changed();
 }
@@ -369,6 +389,12 @@ pub fn sources(l: *Library, io: std.Io, roots: []const []const u8) !void {
             if (std.mem.eql(u8, earlier, root)) break;
         } else try l.jobs.folder(l.alloc, io, root, 0, true);
     }
+}
+
+/// On first opening a library also resume work on individual imports,
+/// including any songs outside the saved folders.
+pub fn resumeAnalysis(l: *Library) !void {
+    for (l.songs.items) |*song| try l.jobs.prepare(l, song);
 }
 
 pub fn busy(l: *const Library) bool {

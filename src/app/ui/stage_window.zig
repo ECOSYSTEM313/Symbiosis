@@ -70,19 +70,6 @@ fn gridTick(s: *const Session, id: u32) ?f64 {
     return @mod(elapsed, @as(f64, @floatFromInt(@max(1, slot.length()))));
 }
 
-// Set-list order can differ from timeline order. An explicitly launched
-// reprise wins over other rows starting at the same tick.
-fn section(s: *const Session, tick: i64, queued: ?usize) ?usize {
-    const set = &s.time.set;
-    if (set.index(s.engine.on_stage.load(.acquire))) |i| return i;
-    if (queued) |i| return i;
-    var best: ?usize = null;
-    for (set.all(), 0..) |*row, i| {
-        if (row.at <= tick and (best == null or row.at > set.rows[best.?].at)) best = i;
-    }
-    return best;
-}
-
 /// A complete cue (96 bytes) fits in two rows even on the smallest screen.
 fn cueLines(text: []const u8, width: i32) [2][]const u8 {
     const room: usize = @intCast(@divTrunc(width, 16));
@@ -105,6 +92,12 @@ fn plain(ui: *Ui, s: *const Session, area: style.Area) void {
 }
 
 pub fn draw(ui: *Ui, s: *const Session) void {
+    drawFor(ui, s, ui);
+}
+
+/// The operator's selection lives in the project window. Keep all drawing
+/// state and lyric caches in the performer's own window.
+pub fn drawFor(ui: *Ui, s: *const Session, owner: *const Ui) void {
     const g = &ui.screen;
     if (!g.ensure()) return;
     ui.count = 0;
@@ -113,11 +106,9 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     refresh(ui, s);
     const t = &ui.stage;
     const rows = s.time.set.all();
-    const queued = s.time.set.index(s.engine.queued_section.load(.acquire));
-    const tick = @max(0, Timeline.place(s));
-    const current = section(s, tick, queued);
-    const row = if (current) |i| &rows[i] else null;
-    const start = if (queued != null and queued == current and s.engine.place() == null) rows[queued.?].at else tick;
+    const cues = Ui.Show.cues(owner, s);
+    const row = if (cues.current) |i| &rows[i] else null;
+    const start = cues.tick;
     const b = s.time.meters.at(start);
     const meter = Timeline.Meter.choices[b.meter];
     const count = s.engine.click.left.load(.monotonic);
@@ -130,7 +121,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
 
     const state = if (backup) "BACKUP MIX" else if (count > 0) style.print(&buf, "COUNT IN  {d}", .{@divFloor(count + b.unit() - 1, b.unit())}) else if (live) "PLAYING" else "READY";
     g.spaced(.value, margin, 25, color, state, 2);
-    const speed = if (live) s.engine.speed() else s.engine.course().at(@floatFromInt(start));
+    const speed = if (cues.on_air) s.engine.speed() else s.engine.course().at(@floatFromInt(start));
     g.text(.value, g.w - margin - 282, 25, style.bright, style.print(&buf, "{d:.1} BPM    {d}/{d}    BAR {d}.{d}", .{ speed, meter.beats, meter.unit, b.number + 1, b.beat(start) + 1 }));
 
     var title: []const u8 = if (t.all) |*all| all.name else "Symbiosis";
@@ -139,7 +130,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         g.text(.stage, g.w - margin - 128, 56, style.teal, style.fit(c.key.text(), 8));
     } else if (t.whole) {
         for (s.time.marks.items) |*mark| {
-            if (mark.at > tick) break;
+            if (mark.at > start) break;
             if (mark.name.len > 0) title = mark.name.text();
         }
     }
@@ -158,7 +149,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const area = style.Area{ .x = margin, .y = 120, .w = width, .h = footer - 126 };
     g.within(area.x, area.y, area.w, area.h);
     if (t.all != null) {
-        const now: ?f64 = if (t.whole) s.engine.place() orelse @floatFromInt(start) else gridTick(s, t.pinned.?);
+        const now: ?f64 = if (t.whole) @floatFromInt(start) else gridTick(s, t.pinned.?);
         Ui.Stage.drawSong(ui, now, area);
     } else if (s.lyrics.on()) {
         plain(ui, s, area);
@@ -172,15 +163,129 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         g.center(.stage, center, y, style.cv, cue[0], 0);
         if (extra > 0) g.center(.stage, center, y + extra, style.cv, cue[1], 0);
     }
-    const pending = queued != null and queued != current;
-    const next = if (pending) queued.? else if (current) |i| i + 1 else 0;
+    const next = cues.next;
     if (next < rows.len) {
         const name = if (rows[next].title.len == 0) "Untitled section" else rows[next].title.text();
-        g.center(.value, center, g.h - 32, if (pending) style.cv else style.dim, style.fit(style.print(&buf, "{s}    {d:0>2}    {s}", .{ if (pending) "QUEUED" else "NEXT", next + 1, name }), @intCast(@divTrunc(width, 8))), 0);
+        g.center(.value, center, g.h - 32, if (cues.following == .queued) style.cv else style.dim, style.fit(style.print(&buf, "{s}    {d:0>2}    {s}", .{ cues.label(), next + 1, name }), @intCast(@divTrunc(width, 8))), 0);
     } else if (row != null) {
         g.center(.value, center, g.h - 32, style.dim, "END OF SET", 1);
     } else {
         const source = if (t.all == null) "STAGE" else if (t.whole) "TIMELINE" else "CLIP";
         g.center(.value, center, g.h - 32, style.dim, source, 2);
     }
+}
+
+const Test = @import("tests.zig").Test;
+const equal = std.testing.expectEqual;
+const expect = std.testing.expect;
+
+test "stage display follows CONTINUE in timeline order without changing the launched reprise" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const set = &s.time.set;
+    _ = try set.add(0, .from("Verse"));
+    _ = try set.add(7680, .from("Bridge"));
+    const chorus = try set.add(3840, .from("Chorus"));
+    const reprise = try set.add(0, .from("Verse reprise"));
+    const id = set.rows[reprise].id;
+    t.ui.command(s, .set_list);
+    Ui.Show.launch(t.ui, s, id);
+    t.render(2);
+    try equal(reprise, Ui.Show.cues(t.ui, s).current.?);
+    t.render(248);
+    const cues = Ui.Show.cues(t.ui, s);
+    try expect(cues.tick >= 3840 and cues.tick < 7680);
+    try equal(chorus, cues.current.?);
+    try equal(reprise, cues.launched.?);
+    try equal(id, s.engine.on_stage.load(.acquire));
+    try equal(id, t.ui.set_list.selected);
+    try equal(.next, cues.following);
+    t.ui.draw(s);
+}
+
+test "stage display follows the stopped Set List selection and keeps count-in ahead of later selections" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const set = &s.time.set;
+    const verse = try set.add(0, .from("Verse"));
+    const chorus = try set.add(7680, .from("Chorus"));
+    set.rows[chorus].count = 1;
+    const output = try std.testing.allocator.create(Ui);
+    defer std.testing.allocator.destroy(output);
+    output.* = .{};
+    defer output.deinit(s);
+    open(output, s);
+    t.ui.command(s, .set_list);
+    drawFor(output, s, t.ui);
+    const before = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(output.screen.pixels));
+    Ui.Show.control(t.ui, s, .next);
+    const ready = Ui.Show.cues(t.ui, s);
+    try equal(chorus, ready.current.?);
+    try equal(7680, ready.tick);
+    drawFor(output, s, t.ui);
+    try expect(before != std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(output.screen.pixels)));
+    try equal(0, Timeline.place(s));
+    try expect(!s.engine.playing.load(.acquire) and !output.set_list.on and output.count == 0);
+    Ui.Show.control(t.ui, s, .launch);
+    t.render(2);
+    try expect(s.engine.click.left.load(.acquire) > 0);
+    Ui.Show.control(t.ui, s, .previous);
+    const counting = Ui.Show.cues(t.ui, s);
+    try equal(chorus, counting.current.?);
+    try equal(7680, counting.tick);
+    try equal(.selected, counting.following);
+    try equal(verse, counting.next);
+}
+
+test "stage display shows a queued repeat in place of the next song" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const verse = try s.time.set.add(0, .from("Verse"));
+    const chorus = try s.time.set.add(7680, .from("Chorus"));
+    t.ui.command(s, .set_list);
+    Ui.Show.control(t.ui, s, .launch);
+    t.render(2);
+    const playing = Ui.Show.cues(t.ui, s);
+    try equal(.next, playing.following);
+    try equal(chorus, playing.next);
+    open(t.ui, s);
+    draw(t.ui, s);
+    const g = &t.ui.screen;
+    const footer = g.columns * (g.rows - 64 * @import("../screen.zig").scale);
+    const before = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(g.pixels[footer..]));
+    Ui.Show.control(t.ui, s, .launch);
+    const repeat = Ui.Show.cues(t.ui, s);
+    try equal(verse, repeat.current.?);
+    try equal(.queued, repeat.following);
+    try equal(verse, repeat.next);
+    draw(t.ui, s);
+    try expect(before != std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(g.pixels[footer..])));
+}
+
+test "stage display keeps the timeline cue until the first queued launch arrives" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const verse = try s.time.set.add(0, .from("Verse"));
+    const chorus = try s.time.set.add(7680, .from("Chorus"));
+    s.toggle();
+    t.render(2);
+    t.ui.command(s, .set_list);
+    Ui.Show.control(t.ui, s, .next);
+    Ui.Show.control(t.ui, s, .launch);
+    t.render(2);
+    const before = Ui.Show.cues(t.ui, s);
+    try expect(before.launched == null and before.on_air);
+    try equal(verse, before.current.?);
+    try equal(.queued, before.following);
+    try equal(chorus, before.next);
+    try equal(Timeline.place(s), before.tick);
+    t.render(190);
+    const after = Ui.Show.cues(t.ui, s);
+    try equal(chorus, after.current.?);
+    try equal(chorus, after.launched.?);
+    try expect(after.queued == null and after.tick >= 7680);
 }

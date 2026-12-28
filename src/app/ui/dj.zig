@@ -81,11 +81,10 @@ pub fn init(ui: *Ui, s: *Session) bool {
             ui.status = "Cannot read DJ Library.json. The original file is protected.";
             return false;
         };
-        // Songs that the last session had no time for.
-        for (j.library.songs.items) |*x| if (x.signature == 0) ui.say(j.library.start(x.id, Library.analyze));
     };
     j.initialized = true;
     scan(ui);
+    if (j.path.len > 0 and ui.io != null) ui.say(j.library.resumeAnalysis());
     return true;
 }
 fn scan(ui: *Ui) void {
@@ -252,9 +251,27 @@ pub fn import(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) v
         if (j.relink != 0) {
             const id = j.relink;
             j.relink = 0;
+            if (l.paths.get(path)) |other| if (other != id) {
+                // Removing a row underneath a playing deck would disconnect
+                // its hot cues and grid from future library updates.
+                for (j.pending, 0..) |pending, n| {
+                    const deck = Decks.get(s, @intCast(n));
+                    if (pending.id == other or (deck != null and deck.?.song == other and j.owns(deck.?, l.get(other).?))) {
+                        ui.status = "Eject the replacement song from its deck before using RELINK.";
+                        return;
+                    }
+                }
+            };
+            l.relink(id, path) catch |e| {
+                switch (e) {
+                    error.PreparedRecord => ui.status = "Both entries kept. To discard the other song's edits, REMOVE it first.",
+                    error.DuplicateRecord => ui.status = "Path already in use. RELINK needs matching, analyzed recordings.",
+                    else => ui.say(e),
+                }
+                return;
+            };
             j.cancel(id);
-            l.relink(id, path) catch |e| return ui.say(e);
-            ui.say(l.start(id, Library.analyze));
+            l.start(id, Library.analyze) catch |e| return ui.say(e);
             ui.status = "Library path updated. LOAD refreshes a paused deck.";
             return;
         }

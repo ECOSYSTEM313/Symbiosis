@@ -143,11 +143,11 @@ fn lineAt(all: *const Sung, now: f64) usize {
     return line -| 1;
 }
 
-pub fn panel(ui: *Ui, s: *const Session, a: Area) void {
+pub fn panel(ui: *Ui, s: *const Session, tick: i64, a: Area) void {
     const g = &ui.screen;
     g.within(a.x, a.y, a.w, a.h);
     defer g.whole();
-    if (fresh(ui, s)) drawSong(ui, ui.stage.place(s), a) else if (s.lyrics.on()) drawText(ui, s, a) else g.center(.body, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), style.dim, "Add lyrics or words on notes to follow along here.", 0);
+    if (fresh(ui, s)) drawSong(ui, @floatFromInt(tick), a) else if (s.lyrics.on()) drawText(ui, s, a) else g.center(.body, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), style.dim, "Add lyrics or words on notes to follow along here.", 0);
 }
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;

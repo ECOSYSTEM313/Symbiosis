@@ -23,6 +23,11 @@ pub const Result = struct {
 active: ?*Load = null,
 pending: [analyze]?u64 = @splat(null),
 queue: std.ArrayList(u64) = .empty,
+/// A queued manual ANALYZE must still run if a deck loads the song first.
+queued: std.AutoHashMapUnmanaged(u64, bool) = .empty,
+/// A failed analysis can finish before a second, overlapping root is read.
+/// Only retry that path on the next source scan.
+visited: std.AutoHashMapUnmanaged(u64, void) = .empty,
 head: usize = 0,
 scan: ?*Scan = null,
 folders: std.ArrayList(Folder) = .empty,
@@ -38,6 +43,8 @@ pub fn deinit(j: *Jobs, a: Allocator) void {
     if (j.active) |x| x.destroy();
     if (j.scan) |x| x.destroy();
     j.queue.deinit(a);
+    j.queued.deinit(a);
+    j.visited.deinit(a);
     for (j.folders.items) |x| a.free(x.path);
     j.folders.deinit(a);
 }
@@ -56,10 +63,29 @@ pub fn cancel(j: *Jobs, deck: usize) void {
     }
 }
 
+fn enqueue(j: *Jobs, l: *Library, song: *const Library.Song, force: bool) !void {
+    if (j.active) |x| {
+        if (!x.cancelled and x.result.deck == analyze and x.result.id == song.id and std.mem.eql(u8, song.path, x.path)) return;
+    }
+    if (j.queued.getPtr(song.id)) |manual| {
+        manual.* = manual.* or force;
+        return;
+    }
+    try j.queue.ensureUnusedCapacity(l.alloc, 1);
+    try j.queued.put(l.alloc, song.id, force);
+    j.queue.appendAssumeCapacity(song.id);
+}
+
+/// Startup recovery and every saved folder in this pass share one attempt.
+pub fn prepare(j: *Jobs, l: *Library, song: *const Library.Song) !void {
+    if (song.signature != 0 or (try j.visited.getOrPut(l.alloc, song.id)).found_existing) return;
+    try j.enqueue(l, song, false);
+}
+
 pub fn start(j: *Jobs, l: *Library, id: u64, deck: usize) !void {
     if (deck > analyze) return error.NoDeck;
     if (deck == analyze) {
-        try j.queue.append(l.alloc, id);
+        try j.enqueue(l, l.get(id).?, true);
     } else {
         // A second load on the same deck supersedes the first, even if its
         // file has just finished decoding. The old playing deck stays intact.
@@ -74,6 +100,7 @@ pub fn start(j: *Jobs, l: *Library, id: u64, deck: usize) !void {
 /// Mark the old walk obsolete even when its results are waiting to be applied.
 /// Do not join a slow external drive on the UI thread.
 pub fn cancelSources(j: *Jobs, a: Allocator) void {
+    j.visited.clearRetainingCapacity();
     if (j.scan) |s| if (s.source) s.cancelled.store(true, .release);
     var keep: usize = 0;
     for (j.folders.items) |request| {
@@ -148,12 +175,15 @@ fn next(j: *Jobs, l: *Library) ?Result {
     }
     while (j.head < j.queue.items.len) {
         const id = j.queue.items[j.head];
+        const manual = j.queued.fetchRemove(id).?.value;
         j.head += 1;
         if (j.head == j.queue.items.len) {
             j.queue.clearRetainingCapacity();
             j.head = 0;
         }
         const song = l.get(id) orelse continue;
+        // A higher-priority deck request may have prepared this song.
+        if (!manual and song.signature != 0) continue;
         j.active = Load.create(l.alloc, song, analyze) catch |err| return .{ .id = id, .trouble = err };
         return null;
     }
@@ -357,17 +387,16 @@ const Scan = struct {
         const end = @min(s.at + 128, s.paths.items.len);
         while (s.at < end) : (s.at += 1) {
             const path = s.paths.items[s.at];
-            // Scans are additive. An overlapping root must not queue another
-            // analysis, disturb a prepared record or undo an explicit REMOVE.
-            if (s.source and (l.paths.contains(path) or l.excluded.contains(path))) continue;
-            try l.jobs.queue.ensureUnusedCapacity(l.alloc, 1);
+            if (s.source and l.excluded.contains(path)) continue;
             const id = try l.add(path);
             const song = l.get(id).?;
             if (song.crates & s.crates != s.crates) {
                 song.crates |= s.crates;
                 l.changed();
             }
-            if (song.signature == 0) l.jobs.queue.appendAssumeCapacity(id);
+            if (s.source) {
+                try l.jobs.prepare(l, song);
+            } else if (song.signature == 0) try l.jobs.enqueue(l, song, false);
         }
         if (s.at < s.paths.items.len) return true;
         if (s.trouble) |err| return err;

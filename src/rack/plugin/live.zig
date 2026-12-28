@@ -93,21 +93,30 @@ pub const Placement = struct { instance: u32, x: f64, y: f64, w: f64, h: f64 };
 /// The two main threads exchange window requests without waiting for a socket
 /// reply. The editor may itself be busy in AppKit tracking a drag or dialog.
 const Windows = struct {
+    // The host alone sets wanted. Removal can race with either reading place
+    // or constructing the native editor. Only the worker releases pending.
+    wanted: Atomic(bool) = .init(false),
     pending: Atomic(bool) = .init(false),
     place: Placement = undefined,
     failed: Atomic(bool) = .init(false),
     moves: Atomic(u8) = .init(0),
 
     pub fn request(w: *Windows, place: Placement) void {
+        w.wanted.store(true, .release);
         if (w.pending.load(.acquire)) return;
         w.place = place;
         w.pending.store(true, .release);
+    }
+    pub fn dismiss(w: *Windows) void {
+        w.wanted.store(false, .release);
+        w.failed.store(false, .release);
+        w.moves.store(0, .release);
     }
     fn take(w: *Windows) ?Placement {
         if (!w.pending.load(.acquire)) return null;
         const place = w.place;
         w.pending.store(false, .release);
-        return place;
+        return if (w.wanted.load(.acquire)) place else null;
     }
     pub fn move(w: *Windows, force: bool) void {
         _ = w.moves.fetchOr(if (force) 2 else 1, .release);
@@ -117,6 +126,26 @@ const Windows = struct {
         return w.moves.swap(0, .acq_rel) & 2 != 0;
     }
 };
+
+test "isolated editor removal cancels a pending open and leaves an in-flight open unwanted" {
+    var w: Windows = .{};
+    const place = Placement{ .instance = 9, .x = -800, .y = 10, .w = 800, .h = 640 };
+    w.request(place);
+    w.move(true);
+    w.dismiss();
+    try std.testing.expect(w.take() == null);
+    try std.testing.expect(w.takeMove() == null);
+    w.request(place);
+    try std.testing.expectEqual(place, w.take().?);
+    w.dismiss();
+    try std.testing.expect(!w.wanted.load(.acquire));
+    try std.testing.expect(w.take() == null);
+    w.request(place);
+    w.dismiss();
+    w.request(place);
+    try std.testing.expectEqual(place, w.take().?);
+    try std.testing.expect(w.take() == null);
+}
 
 test "isolated editor carries the song's instance and target screen while recovery takes priority" {
     var w: Windows = .{};
@@ -705,6 +734,9 @@ const Server = struct {
                 Editor.start();
                 Editor.openHere(self.m, alloc, place) catch self.s.windows.failed.store(true, .release);
             }
+            // A deleted module may live on for undo. Close on this AppKit
+            // thread, even if deletion happened while openHere was running.
+            if (!self.s.windows.wanted.load(.acquire) and Editor.any()) Editor.closeAll();
             if (self.s.windows.takeMove()) |force| Editor.relocate(force);
             self.s.editor.store(Editor.any(), .release);
             const again = switch (p.core.?) {

@@ -349,10 +349,10 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     }
     for (s.patch.modules.items) |m| {
         // A removed device can still be held by a plan or by a later undo state.
-        if (m.state == .courier and m.state.courier.armed()) {
+        if (m.state == .plugin or (m.state == .courier and m.state.courier.armed())) {
             for (x.modules) |e| {
                 if (e.module == m) break;
-            } else m.state.courier.arm(false);
+            } else if (m.state == .plugin) m.state.plugin.dismissEditor() else m.state.courier.arm(false);
         }
         m.release();
     }

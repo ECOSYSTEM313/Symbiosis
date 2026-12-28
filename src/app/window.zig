@@ -326,13 +326,16 @@ fn leave() bool {
 fn quit(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (leave()) call(void, window, "orderOut:", .{@as(?Obj, null)});
 }
+/// File commands target the main window even when a different window has
+/// the keyboard. Check before opening a chooser or settling any recording.
+fn projectLocked() bool {
+    if (!ui.view_locked) return false;
+    ui.status = "Unlock the main view before closing or replacing this project.";
+    awake = 3;
+    return true;
+}
 fn shouldClose(_: Obj, _: Obj, _: ?Obj) callconv(.c) bool {
-    if (ui.view_locked) {
-        ui.status = "Unlock the main view before closing the project window.";
-        awake = 3;
-        return false;
-    }
-    return leave();
+    return !projectLocked() and leave();
 }
 /// From the Dock. The answer is no, because we leave by ourselves.
 fn shouldTerminate(_: Obj, _: Obj, _: ?Obj) callconv(.c) usize {
@@ -537,11 +540,12 @@ fn remember(left: Marker.Left) void {
     ui.status = if (named) "This is the last version. Save makes it the project, and undo leads back to what is in there now." else "This is the last version. It has no name yet, and Save asks for one.";
 }
 fn newProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
-    if (!settled()) return;
+    if (projectLocked() or !settled()) return;
     begin(Greeting.empty(gpa, session.engine.rate) catch |e| return complain("There is no new project.", e), "") catch |e| return complain("There is no new project.", e);
     rename(null);
 }
 fn openProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    if (projectLocked()) return;
     const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ Project.extension, daw_extension }) orelse return;
     defer gpa.free(from);
     if (!Daw.matches(from) and !settled()) return;
@@ -592,12 +596,14 @@ fn reviewDaw(report: []const u8, direction: enum { import, export_copy }) !bool 
 }
 
 fn importDAWproject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    if (projectLocked()) return;
     const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{daw_extension}) orelse return;
     defer gpa.free(from);
     _ = importFrom(from);
 }
 
 fn importFrom(from: []const u8) bool {
+    if (projectLocked()) return false;
     defer awake = 3;
     return importDawFile(from) catch |e| {
         _ = ask("DAWproject import failed.", Daw.explain(e), &.{"OK"});
@@ -1114,6 +1120,7 @@ fn dragOver(_: Obj, _: Obj, info: Obj) callconv(.c) usize {
     if (long > 0) @memcpy(guest_path[0..long], known[0][known[0].len - long ..]);
     guest.path = guest_path[0..long];
     if (Daw.matches(guest.path)) {
+        if (projectLocked()) return 0;
         // The archive opens as a whole song, without a clip drop target.
         ui.drag = .none;
         awake = 3;
@@ -1133,7 +1140,9 @@ fn dropped(_: Obj, _: Obj, info: Obj) callconv(.c) bool {
     ui.drag = .none;
     // As many as a sampler can put across the keys. Whatever has less room takes the first.
     var room: [@import("drums").Wolf16.Pack.most][]const u8 = undefined;
-    const paths = pathsOf(info, &room);
+    return dropPaths(at, pathsOf(info, &room));
+}
+fn dropPaths(at: [2]i32, paths: []const []const u8) bool {
     if (paths.len == 0) return false;
     if (ui.preferences.current) |page| {
         const kind = page.kind() orelse return false;
@@ -1231,4 +1240,48 @@ test "display native view hit testing and responder-directed editing across aspe
         const at = place(call(Point, view, "convertPoint:toView:", .{ pt, @as(?Obj, null) }));
         try std.testing.expect(want.has(at[0], at[1]));
     }
+}
+
+test "performance lock guards project commands and DAWproject drops before settling a live set" {
+    const t = try @import("ui/tests.zig").Test.init();
+    defer t.deinit();
+    const pool = call(Obj, objc_getClass("NSAutoreleasePool"), "new", .{});
+    defer call(void, pool, "drain", .{});
+    const app = call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{});
+    ui = t.ui;
+    session = t.s;
+    gpa = std.testing.allocator;
+    io = std.testing.io;
+    const frame = Rect{ .origin = .{ .x = 0, .y = 0 }, .size = .{ .w = 1100, .h = 700 } };
+    window = call(Obj, call(Obj, objc_getClass("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ frame, @as(usize, 15), @as(usize, 2), false });
+    call(void, window, "setReleasedWhenClosed:", .{false});
+    defer call(void, window, "release", .{});
+    defer call(void, window, "close", .{});
+    try Windows.start(window, ui, session, gpa, &awake);
+    defer Windows.stop();
+    try session.lyrics.set(gpa, "Cue one\nCue two");
+    try session.history.mark(session);
+    ui.command(session, .stage);
+    ui.command(session, .view_lock);
+    ui.draw(session);
+    _ = ui.key(session, ' ', .{});
+    t.render(5);
+    try ui.versions.begin(session, "");
+    try std.testing.expect(!try ui.versions.dirty(session));
+    try std.testing.expect(ui.stage.on and ui.view_locked and session.engine.playing.load(.acquire));
+    try std.testing.expect(!shouldClose(app, app, null));
+    const before = ui.session_generation;
+    newProject(app, app, null);
+    openProject(app, app, null);
+    importDAWproject(app, app, null);
+    try std.testing.expect(!dropPaths(.{ 0, 0 }, &.{"other.dawproject"}));
+    try std.testing.expectEqual(before, ui.session_generation);
+    try std.testing.expect(ui.stage.on and ui.view_locked and session.engine.playing.load(.acquire));
+    try std.testing.expectEqualStrings("Cue one\nCue two", session.lyrics.text.items);
+
+    ui.command(session, .view_lock);
+    try std.testing.expect(!projectLocked());
+    newProject(app, app, null);
+    try std.testing.expectEqual(before + 1, ui.session_generation);
+    try std.testing.expect(!ui.stage.on and !session.engine.playing.load(.acquire));
 }

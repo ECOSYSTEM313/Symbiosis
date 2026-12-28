@@ -415,6 +415,13 @@ dry_at: usize = 0,
 const Turn = enum(u8) { runs, waits, rests };
 const Ask = struct { index: u32, value: f32 };
 
+/// A worker can outlive its place in the rack through undo or version history.
+/// Closing its editor must not tear down the worker or wait for its event loop.
+pub fn dismissEditor(p: *const Plugin) void {
+    const c = p.core orelse return;
+    if (c == .live) c.live.shared.windows.dismiss();
+}
+
 pub fn deinit(p: *Plugin) void {
     if (p.worker) |w| w.close(p.alloc);
     if (p.core) |c| c.close();
