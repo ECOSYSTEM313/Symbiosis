@@ -16,7 +16,9 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 ## Performance and library checks
 
 - [Main, Mixer and Stage windows](../README.md#windows-and-multiple-displays) share one session. Tests cover locked project replacement, Mixer launches, prepared cues, queued repeats and timeline changes during CONTINUE.
+- [Set List preflight](STAGE.md#check-the-set-before-a-show) checks the loaded project and current device state on request. Tests cover unavailable outputs, muted monitoring, stage MIDI, section timing, missing or interrupted backups, audio references and plug-in failures. Soundcheck the actual outputs and pedals before performing.
 - [Settings](../README.md#settings) keeps device and library preferences on the Mac. The CV tests use a simulated interface. They exercise calibration over Set List and shutdown when the controls disappear.
+- Saved folder availability checks run in the background. Tests simulate blocked drives and tab changes. Adding a folder, opening Finder and indexing drum samples can still wait on the filesystem.
 - [DJ Music](../README.md#prepare-a-set) retries failed analysis and preserves the original preparation when relinking an unedited duplicate of the same recording. DRUM CANYON accepts ordinary folders whose names end in “library”.
 - Isolated editor tests cover queued opens, device removal, undo, redo and project changes. The native worker test uses Apple's AULowpass. Commercial editors still need a rehearsal.
 

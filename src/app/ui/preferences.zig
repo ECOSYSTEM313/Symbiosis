@@ -46,7 +46,7 @@ current: ?Page = null,
 last: Page = .audio,
 top: i32 = 0,
 scroll_remainder: i32 = 0,
-absent: [Locations.most]bool = @splat(false),
+checks: @import("preferences_folders.zig") = .{},
 notice: [256]u8 = undefined,
 
 pub fn paths(p: *const Preferences, k: Kind) []const []const u8 {
@@ -90,10 +90,28 @@ fn problem(ui: *Ui, err: anyerror) void {
         else => style.print(&ui.preferences.notice, "Folder setup failed ({s}). Check permissions and try again.", .{@errorName(err)}),
     };
 }
-fn check(ui: *Ui, k: Kind) void {
-    const io = ui.io orelse return;
+pub fn tick(ui: *Ui) bool {
     const p = &ui.preferences;
-    for (p.paths(k), 0..) |path, n| p.absent[n] = !Locations.available(io, path);
+    return p.checks.tick(&p.locations) catch {
+        ui.status = "Could not check folder availability. Try refreshing the list.";
+        return true;
+    };
+}
+fn check(ui: *Ui, kind: ?Kind) void {
+    // The window handles Finder requests on the next frame. A saved index
+    // might point at a different folder by then.
+    if (ui.wants) |what| if (what == .folders) {
+        ui.wants = null;
+    };
+    ui.preferences.checks.request(kind);
+}
+pub fn reset(ui: *Ui) void {
+    check(ui, null);
+    ui.preferences.current = null;
+}
+pub fn deinit(p: *Preferences, a: std.mem.Allocator) void {
+    p.checks.deinit();
+    p.locations.deinit(a);
 }
 fn changed(ui: *Ui, s: *Session, k: Kind, message: []const u8) void {
     // Clear old hits before any file nodes or catalogue entries are replaced.
@@ -128,16 +146,14 @@ pub fn show(ui: *Ui, s: *Session, page: Page) void {
     p.last = page;
     p.scroll_remainder = 0;
     p.top = 0;
-    if (page.kind()) |k| {
-        check(ui, k);
-        if (p.locations.protected) problem(ui, error.ProtectedSettings);
-    }
+    check(ui, page.kind());
+    if (page.kind() != null and p.locations.protected) problem(ui, error.ProtectedSettings);
 }
 pub fn close(ui: *Ui, s: *Session) void {
     stopTest(ui);
     ui.finish(s, true);
     ui.empty(s);
-    ui.preferences.current = null;
+    reset(ui);
     ui.status = "";
     ui.draw(s);
 }
@@ -175,7 +191,10 @@ pub fn press(ui: *Ui, s: *Session, action: Press, twice: bool) void {
         .add => if (!twice) {
             ui.wants = .{ .folders = .{ .add = k } };
         },
-        .reveal => |n| ui.wants = .{ .folders = .{ .reveal = .{ .kind = k, .index = n } } },
+        .reveal => |n| {
+            if (n < p.paths(k).len and p.checks.rows[n] == .connected)
+                ui.wants = .{ .folders = .{ .reveal = .{ .kind = k, .index = n } } };
+        },
         .remove => |n| {
             if (twice) return;
             p.locations.remove(ui.io orelse return, s.engine.alloc, k, n) catch |err| return problem(ui, err);
@@ -365,14 +384,23 @@ fn folders(ui: *Ui, k: Kind) void {
         for (roots[begin..end], begin..) |root, n| {
             const y = list_y + @as(i32, @intCast(n - begin)) * line;
             g.rect(20, y, w - 40, line - 2, if (n % 2 == 0) style.panel else style.deep);
-            const offline = p.absent[n];
-            const ink: u32 = if (offline) style.cv else style.teal;
+            const state = p.checks.rows[n];
+            const ink: u32 = switch (state) {
+                .checking, .unknown => style.dim,
+                .connected => style.teal,
+                .unavailable => style.cv,
+            };
             g.rect(20, y, 3, line - 2, ink);
             g.text(.body, 36, y + 7, style.bright, style.fit(std.fs.path.basename(root), style.body(w - 345)));
             var label: [1030]u8 = undefined;
             g.text(.small, 36, y + 27, style.dim, folderLabel(&label, root, style.small(w - 345)));
-            g.text(.small, w - 284, y + 18, ink, if (offline) "UNAVAILABLE" else "CONNECTED");
-            if (!offline) button(ui, w - 200, y + 11, 76, "FINDER", style.dim, false, .{ .reveal = n });
+            g.text(.small, w - 284, y + 18, ink, switch (state) {
+                .checking => "CHECKING",
+                .connected => "CONNECTED",
+                .unavailable => "UNAVAILABLE",
+                .unknown => "UNKNOWN",
+            });
+            if (state == .connected) button(ui, w - 200, y + 11, 76, "FINDER", style.dim, false, .{ .reveal = n });
             button(ui, w - 116, y + 11, 84, "REMOVE", style.red, false, .{ .remove = n });
         }
         if (end < roots.len) button(ui, w - 94, list_bottom + 6, 74, "NEXT", style.bright, false, .next);

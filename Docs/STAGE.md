@@ -22,6 +22,45 @@ empty instrument track so you can play along with your own parts.
 
 ![Symbiosis showing the stage with its running order and current cue](../src/app/assets/set-list.png)
 
+## Check the set before a show
+
+In Set List, press **P** or click **PREFLIGHT**. Finish MIDI mapping first.
+The report opens on the operator's screen and works while the view is locked.
+It takes a snapshot. Press **R** or click **RECHECK** after you reconnect
+hardware, edit the song or repair a missing file.
+
+![Preflight flags the ending of section 05 and the missing backup in section 02](../src/app/assets/set-preflight.png)
+
+This example uses a copy of the practice set with two deliberate faults
+and a simulated eight-output interface. The included project is unchanged.
+
+**FIX** flags a problem such as a muted main output or a section that cannot
+launch. **REVIEW** calls out conditions worth checking, including a fallback
+output or a laptop running on battery. **INFO** covers optional features such
+as an unassigned backup mix. The report never changes routing or starts a
+sound test.
+
+| Check | What to verify |
+| --- | --- |
+| Audio and routing | Confirm the active output, sample rate and buffer size. Check the master, click, cue mixes and direct outputs. Look for **CUT** or **DIM** in the mixer. |
+| Stage MIDI | Check that the inputs used by mapped pedals and buttons are connected and have **MAP** enabled. Try each control. A mapping can fall back to another enabled port if its named input is missing. |
+| Power | Check the Mac's power source. Confirm power to the interface, displays and controllers separately. |
+| Transport and sections | Stop recording and turn off external MIDI clock following before launching. Check that loops and stops have a valid end. |
+| Backup mixes | Check the assignment, mute, level, routing and playable audio at the start. Rehearse any reported gaps. |
+| Audio files and plug-ins | Use **File → Find Missing Sounds** to relink recordings. Repeated uses of one missing file can count separately. Check unavailable devices, failed workers and older saved plug-in states. |
+
+Click **SHOW ROW** beside a section problem or press **J** for the first
+flagged section. This selects the row without launching it. **Esc** or
+**P** returns to the set. Arrow keys and transport controls, including
+mapped pedals and Mixer Space, return to the set and perform their normal
+actions.
+
+Preflight inspects the loaded project. It does not reopen files, call into
+plug-ins or measure the sound coming out of your speakers. The gap check
+samples block, take and loop boundaries up to the next section or marker,
+including for **CONTINUE**. A silent recording can pass. Listen through
+each backup, including any part you plan to use beyond the section.
+
 ## Give performers a separate screen
 
 Choose **Window → Stage Display** (**⌥⌘6**). Move the window to the
@@ -110,6 +149,7 @@ Lyrics attached to notes follow the timeline. **CUES** returns to the section te
 | **1–9** | Launch one of the first nine rows |
 | **Space** | Stop playback or launch from rest |
 | **B** | Switch to the backup mix or back to the live mix |
+| **P** | Open or close preflight. **R** rechecks and **J** selects the first flagged section |
 | **L** | Switch between cues and lyrics |
 | **A**, **Shift+A** | Add the playhead position or add markers |
 | **N**, **K**, **C** | Edit name, key or cue |
@@ -155,7 +195,8 @@ with set lists or stage mappings use format 20 or later. Earlier projects remain
 readable. Undo, redo and project versions retain the running order. DAWproject
 export transfers timeline markers and reports that stage settings stay local.
 
-Run `zig build test-app -- 'set list'` and `zig build test-app -- 'stage transport'`
+Run `zig build test-app -- preflight` for the operator checks. Run
+`zig build test-app -- 'set list'` and `zig build test-app -- 'stage transport'`
 for the software checks. They exercise 7/8 count-ins, tempo ramps, launches on
 stop boundaries, simulated controller traffic and rendered audio. Rehearse the actual pedal, interface and monitor routing before a show.
 

@@ -565,7 +565,7 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     ui.versions.deinit();
     ui.screen.deinit();
     ui.browser.deinit(s.engine.alloc);
-    ui.preferences.locations.deinit(s.engine.alloc);
+    ui.preferences.deinit(s.engine.alloc);
 }
 pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
     switch (ui.shelf) {
@@ -579,7 +579,7 @@ pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
 /// Another project is open.
 pub fn reset(ui: *Ui, s: *Session) void {
     ui.session_generation +%= 1;
-    ui.preferences.current = null;
+    Preferences.reset(ui);
     if (ui.interface) |x| {
         Interface.Cv.stopInput(x);
         Interface.Cv.off(x);
@@ -2298,6 +2298,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         s.inputs = x.channels();
     }
     if (ui.browser.plugins.tick()) changed = true;
+    if (Preferences.tick(ui)) changed = true;
     if (Exports.tick(ui, s)) changed = true;
     if (Streams.tick(ui, s)) changed = true;
     if (Birds.tick(ui, s)) changed = true;

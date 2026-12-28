@@ -28,7 +28,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|lab|studio|clip-view|session|dj|set-list|mixer-window|stage-display] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|lab|studio|clip-view|session|dj|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -290,6 +290,18 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         if (std.mem.eql(u8, x, "mixer-window")) {
             companion = .mixer;
             ui.tab = .mix;
+            continue;
+        }
+        if (std.mem.eql(u8, x, "preflight")) {
+            if (audio == null) audio = try Audio.create(alloc, 48000);
+            desk = .{ .audio = audio.?, .system = Interface.Fake.system, .state = .open };
+            desk.now = Interface.Fake.device(3, "Studio (simulated)", 8, 8);
+            desk.devices[0] = desk.now.?;
+            desk.count = 1;
+            desk.wish.cue = 1;
+            ui.interface = &desk;
+            Ui.Show.open(ui, s);
+            ui.set_list.report = Ui.Show.Preflight.inspect(ui, s, .ac);
             continue;
         }
         if (std.mem.eql(u8, x, "stage-display")) {

@@ -180,15 +180,30 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(0, 0, g.w, 64, style.panel);
     g.spaced(.value, 24, 24, mint, "SET LIST", 2);
     const title = if (ui.exports.song.len == 0) "Untitled" else ui.exports.song;
-    const sending = ui.cvOff(g.w - 484, 23);
-    g.text(.body, 154, 25, style.dim, style.fit(title, style.body(g.w - @as(i32, if (sending) 664 else 570))));
-    ui.button(g.w - 390, 19, 91, if (ui.set_list.lyrics) "CUES" else "LYRICS", style.bright, ui.set_list.lyrics, .{ .set_list = .lyrics });
-    ui.button(g.w - 288, 19, 70, "MAP", style.audio, ui.map.on, .map);
+    const checking = ui.set_list.report != null;
+    const actions = g.w - @as(i32, if (checking) 374 else if (ui.map.on) 390 else 508);
+    const sending = ui.cvOff(actions - 94, 23);
+    g.text(.body, 154, 25, style.dim, style.fit(title, style.body(actions - @as(i32, if (sending) 274 else 180))));
+    if (checking) {
+        button(ui, actions, 17, 156, "BACK TO SET LIST", mint, .preflight);
+    } else {
+        if (!ui.map.on) ui.button(actions, 19, 107, "PREFLIGHT", mint, false, .{ .set_list = .preflight });
+        ui.button(g.w - 390, 19, 91, if (ui.set_list.lyrics) "CUES" else "LYRICS", style.bright, ui.set_list.lyrics, .{ .set_list = .lyrics });
+        ui.button(g.w - 288, 19, 70, "MAP", style.audio, ui.map.on, .map);
+    }
     ui.button(g.w - 207, 19, 86, if (ui.view_locked) "LOCKED" else "LOCK", amber, ui.view_locked, .view_lock);
-    button(ui, g.w - 110, 17, 88, "CLOSE", style.dim, .close);
-    const list = std.math.clamp(@divTrunc(g.w * 37, 100), 370, 570);
-    order(ui, s, list, cues);
-    details(ui, s, list + 32, g.w - list - 64, cues);
+    if (ui.set_list.report) |*report| {
+        const selected = Show.index(ui, s);
+        const rows = s.time.set.all();
+        var buf: [24]u8 = undefined;
+        g.text(.body, g.w - 99, 25, style.dim, if (rows.len == 0) "EMPTY" else style.print(&buf, "ROW  {d:0>2}", .{selected + 1}));
+        report.draw(ui);
+    } else {
+        button(ui, g.w - 110, 17, 88, "CLOSE", style.dim, .close);
+        const list = std.math.clamp(@divTrunc(g.w * 37, 100), 370, 570);
+        order(ui, s, list, cues);
+        details(ui, s, list + 32, g.w - list - 64, cues);
+    }
     const step = @divTrunc(g.w - 80, 5);
     const controls = [_]Session.Remote.Show{ .previous, .next, .launch, .stop, .backup };
     const labels = [_]Text{ "← PREVIOUS", "NEXT →", "▶ LAUNCH", "■ STOP", if (backing) "LIVE MIX" else "BACKUP MIX" };
@@ -201,7 +216,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         };
         ui.plate(24 + @as(i32, @intCast(k)) * (step + 8), g.h - 99, step, 48, .value, label, color, op == .launch or (op == .backup and backing), .{ .set_list = .{ .control = op } });
     }
-    const hint: Text = if (ui.map.on) "Select a section or a blue control, then move a pedal or button. Delete unlinks. Esc ends MAP." else if (ui.view_locked) "Locked    Arrows select    Return launches    Space stops    B switches mixes    Unlock to edit or leave" else "Arrows select    Return launches    Space plays / stops    Shift + arrows reorder    B switches mixes    Esc leaves";
+    const hint: Text = if (checking) "R rechecks    J selects the first flagged section    Esc returns to Set List    Transport controls stay live" else if (ui.map.on) "Select a section or a blue control, then move a pedal or button. Delete unlinks. Esc ends MAP." else if (ui.view_locked) "Locked    Arrows select    Return launches    Space stops    B switches mixes    Unlock to edit or leave" else "Arrows select    Return launches    Space plays / stops    P checks the set    B switches mixes    Esc leaves";
     if (ui.map.on) Ui.Map.draw(ui, s);
     g.text(.body, 24, g.h - 33, if (ui.status.len > 0) amber else style.dim, style.fit(if (ui.status.len > 0) ui.status else hint, style.body(g.w - 48)));
 }

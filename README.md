@@ -68,7 +68,7 @@ Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTI
 | [Plug-ins](#plug-ins) | Add trusted folders containing VST3 or CLAP bundles. **RESCAN** also retries plug-ins that previously failed to open. |
 | [DRUM CANYON](#drum-canyon) | Add kit and sample folders to **Drum samples** in the browser. Use **REFRESH** after changing files on disk. |
 
-On any folder page, use **+ ADD FOLDERS** or drop folders from Finder. Each list holds up to 64 folders. **FINDER** opens a folder and **REMOVE** takes it off that list without deleting any files. Disconnected drives stay listed. Reconnect the drive and rescan or refresh.
+On any folder page, use **+ ADD FOLDERS** or drop folders from Finder. Each list holds up to 64 folders. Symbiosis checks saved locations in the background when you open a page. You can switch pages or close Settings while a drive says **CHECKING**. **FINDER** opens a connected folder. **REMOVE** takes a folder off the list without deleting any files. Disconnected drives stay listed. Reconnect the drive and rescan or refresh.
 
 Changes apply immediately. Symbiosis stores these lists in `~/Library/Application Support/Symbiosis/folders.json` alongside `audio.json` and `midi.json`. The lists are shared across songs on this Mac. A project cannot add a plug-in search folder.
 
@@ -289,6 +289,8 @@ Click **● REC** while the timeline is in front. If the song stands still, it b
 Arrange the show on one timeline. Place a marker at each song or section you want to cue. Click **SET LIST** on the timeline or choose **View → Set List and Stage** (**⌥⌘0**). **+ MARKS** adds the markers in time order. Use **+ HERE** for the playhead or **DUPLICATE** for a reprise.
 
 ![Set list with the running order, current cue and performance controls](src/app/assets/set-list.png)
+
+Before soundcheck, press **P** or click [**PREFLIGHT**](Docs/STAGE.md#check-the-set-before-a-show). Check your output routing, stage MIDI controls, power, launches, backup audio, missing sounds and plug-ins. Press **R** to recheck after making changes. **J** selects the first flagged section without launching it. **Esc** returns to Set List. The separate Stage Display keeps showing the performer's cues.
 
 Choose a row to edit its name, key, cue text, count-in and ending. **Return** launches the selection. While playing, the next launch waits for a bar line or an earlier section ending. **CONTINUE** follows the timeline, **LOOP** repeats the section and **STOP** ends playback at the boundary. The order of the list never triggers a launch on its own.
 

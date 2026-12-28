@@ -149,6 +149,16 @@ test "preferences edit MIDI ports, offsets and pickup on the same remembered dev
     try prefs(t, .close);
 }
 
+fn finishChecks(t: Test) !void {
+    const checks = &t.ui.preferences.checks;
+    for (0..5000) |_| {
+        if (t.ui.tick(t.s)) t.ui.draw(t.s);
+        if (checks.pending == null and checks.jobs[0] == null and checks.jobs[1] == null) return;
+        try io.sleep(.fromMilliseconds(1), .awake);
+    }
+    return error.CheckTimedOut;
+}
+
 test "preferences accept multiple Finder folders, paginate, refresh unavailable media and persist removal" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -173,6 +183,12 @@ test "preferences accept multiple Finder folders, paginate, refresh unavailable 
     ui.drop(t.s, 50, 100, &folders);
     try equal(11, ui.preferences.paths(.drums).len);
     try equal(11, ui.browser.samples.places.items.len);
+    try equal(.checking, ui.preferences.checks.rows[0]);
+    try t.gone(.{ .preferences = .{ .reveal = 0 } });
+    Ui.Preferences.press(ui, t.s, .{ .reveal = 0 }, false);
+    try expect(ui.wants == null);
+    try finishChecks(t);
+    for (ui.preferences.checks.rows[0..11]) |state| try equal(.connected, state);
     try prefs(t, .previous);
     ui.wheel(t.s, 240, 210, 0, 24);
     try equal(0, ui.preferences.top);
@@ -181,11 +197,17 @@ test "preferences accept multiple Finder folders, paginate, refresh unavailable 
     ui.wheel(t.s, 240, 210, 0, -50);
     try prefs(t, .{ .reveal = 0 });
     try equal(0, ui.wants.?.folders.reveal.index);
-    ui.wants = null;
     try tmp.dir.deleteDir(io, "Drums 0");
     try prefs(t, .rescan);
+    try expect(ui.wants == null);
+    try equal(.checking, ui.preferences.checks.rows[0]);
+    try finishChecks(t);
+    try equal(.unavailable, ui.preferences.checks.rows[0]);
     try t.gone(.{ .preferences = .{ .reveal = 0 } });
     try prefs(t, .{ .remove = 0 });
+    try equal(.checking, ui.preferences.checks.rows[0]);
+    try finishChecks(t);
+    try equal(.connected, ui.preferences.checks.rows[0]);
     try prefs(t, .next);
     try prefs(t, .{ .remove = 9 });
     try equal(9, ui.preferences.paths(.drums).len);
@@ -237,4 +259,57 @@ test "preferences share custom plug-in folders with the browser and project load
     try equal(0, next.ui.browser.plugins.custom.len);
     try expect(common.installed(path, &buf) == null);
     try expect(@import("../locations.zig").available(io, path));
+}
+
+test "preferences discard old folder results on tab change, removal, close and project reset" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDir(io, "Removable", .default_dir);
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+    defer a.free(root);
+    const gone = try tmp.dir.realPathFileAlloc(io, "Removable", a);
+    defer a.free(gone);
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const p = &ui.preferences;
+    try p.add(io, a, .dj, &.{gone});
+    try p.add(io, a, .plugins, &.{root});
+    try p.add(io, a, .drums, &.{ root, gone });
+    try tmp.dir.deleteDir(io, "Removable");
+
+    // Dispatch, then change page before the first result can be consumed.
+    Ui.Preferences.show(ui, t.s, .dj);
+    try expect(!Ui.Preferences.tick(ui));
+    try expect(p.checks.jobs[0] != null);
+    try prefs(t, .{ .page = .plugins });
+    try equal(.checking, p.checks.rows[0]);
+    try expect(!Ui.Preferences.tick(ui));
+    try equal(.checking, p.checks.rows[0]);
+    try finishChecks(t);
+    try equal(.connected, p.checks.rows[0]);
+    try prefs(t, .{ .reveal = 0 });
+    try equal(.plugins, ui.wants.?.folders.reveal.kind);
+    try prefs(t, .{ .page = .drums });
+    try expect(ui.wants == null);
+    try expect(!Ui.Preferences.tick(ui));
+    try prefs(t, .{ .remove = 0 });
+    try equal(.checking, p.checks.rows[0]);
+    try expect(!Ui.Preferences.tick(ui));
+    try equal(.checking, p.checks.rows[0]);
+    try finishChecks(t);
+    try equal(.unavailable, p.checks.rows[0]);
+    try t.gone(.{ .preferences = .{ .reveal = 0 } });
+
+    try prefs(t, .{ .page = .plugins });
+    _ = Ui.Preferences.tick(ui);
+    try prefs(t, .close);
+    try finishChecks(t);
+    try equal(.unknown, p.checks.rows[0]);
+    try prefs(t, .open);
+    _ = Ui.Preferences.tick(ui);
+    ui.reset(t.s);
+    try finishChecks(t);
+    try expect(p.current == null);
+    try equal(.unknown, p.checks.rows[0]);
 }

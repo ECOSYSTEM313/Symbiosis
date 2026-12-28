@@ -349,7 +349,10 @@ cannot establish a safe hardware latency.
     - [Stage Display](STAGE.md#give-performers-a-separate-screen) shows lyrics,
       cues and timing on a local screen. Set List controls launches and the
       backup mix. Remote monitoring and stem controls remain open.
-    - Preflight audio, MIDI, power, stem, and plug-in readiness before going live.
+    - [Set List preflight](STAGE.md#check-the-set-before-a-show) checks audio
+      routing, stage MIDI assignments, Mac power, section launches, backup
+      coverage, missing audio and plug-in availability on request. Verify the
+      physical outputs and stem mixes by ear during rehearsal.
 
 28. **Reproducible sessions**
     - Bundle versions of native DSP, separation profiles, plug-in IDs/state, assets,

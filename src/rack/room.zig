@@ -18,10 +18,15 @@ volume: Glide = .{},
 fold: Glide = .{},
 
 pub fn destinations(r: *const Room, sides: *const sig.Sides) [2]u8 {
+    return r.routes(sides.count, sides.main);
+}
+/// The operator can check the configured routes without reading or allocating
+/// the audio thread's output buffers.
+pub fn routes(r: *const Room, count: usize, main: usize) [2]u8 {
     var result: [2]u8 = @splat(off);
     for (&r.pairs, 0..) |*p, k| {
         const pair = p.load(.monotonic);
-        if (pair < sides.count and pair != sides.main and pair != result[0]) result[k] = pair;
+        if (pair < count and pair != main and pair != result[0]) result[k] = pair;
     }
     return result;
 }

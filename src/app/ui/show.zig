@@ -7,7 +7,8 @@ const Timeline = Session.Timeline;
 const SetList = Timeline.SetList;
 const Cue = SetList.Cue;
 const Label = @import("../../rack/label.zig");
-const Recorder = @import("../recorder.zig");
+const Sections = @import("show_sections.zig");
+pub const Preflight = @import("show_preflight.zig");
 const style = @import("style.zig");
 const Show = @This();
 const Control = Session.Remote.Show;
@@ -17,6 +18,8 @@ pub const Edit = struct { id: u32, field: Field, replace: bool = true };
 pub const Action = union(enum) {
     open,
     close,
+    preflight,
+    recheck,
     add,
     marks,
     remove,
@@ -37,6 +40,7 @@ on: bool = false,
 selected: u32 = 0,
 top: usize = 0,
 lyrics: bool = false,
+report: ?Preflight = null,
 
 pub fn open(ui: *Ui, s: *Session) void {
     if (ui.navigationBlocked() or ui.set_list.on) return;
@@ -53,6 +57,7 @@ fn close(ui: *Ui, s: *Session) void {
         return;
     }
     if (ui.map.on) Ui.Map.flip(ui);
+    dismissReport(ui);
     ui.set_list.on = false;
     Ui.Stage.close(ui);
     if (s.engine.queued_section.load(.acquire) != 0 and s.engine.where() == null) {
@@ -137,6 +142,7 @@ fn focus(ui: *Ui, s: *const Session, at: usize) void {
     ui.set_list.top = std.math.clamp(ui.set_list.top, i + 1 -| visible(ui), i);
 }
 pub fn wheel(ui: *Ui, s: *const Session, dy: i32) void {
+    if (ui.set_list.report != null) return;
     const top: i64 = @intCast(ui.set_list.top);
     ui.set_list.top = @intCast(std.math.clamp(top + std.math.clamp(dy, -4, 4), 0, @as(i64, @intCast(s.time.set.all().len -| visible(ui)))));
 }
@@ -152,24 +158,19 @@ pub fn end(s: *const Session, at: i64) i64 {
 
 pub fn launch(ui: *Ui, s: *Session, id: u32) void {
     const i = s.time.set.index(id) orelse return;
-    if (s.recording() or s.chronicle.on() or s.trail.on() or s.hands.writing()) {
-        ui.status = "Finish recording before launching a section.";
-        return;
-    }
-    for (s.strips.items, 0..) |_, k| if (Recorder.running(s, k) != null) {
-        ui.status = "Finish the recording before launching a section.";
-        return;
-    };
-    if (s.engine.follow.load(.acquire)) {
-        ui.status = "The external MIDI clock owns the playhead. Turn off EXT to launch sections.";
+    dismissReport(ui);
+    if (Sections.blocker(s)) |reason| {
+        ui.status = switch (reason) {
+            .recording => "Finish recording before launching a section.",
+            .external_clock => "The external MIDI clock owns the playhead. Turn off EXT to launch sections.",
+        };
         return;
     }
     const item = &s.time.set.all()[i];
-    const to = if (item.transition == .through) 0 else end(s, item.at);
-    if (item.at >= Timeline.longest or (item.transition != .through and to - item.at < Timeline.shortest)) {
+    const to = Sections.launchEnd(s, item) orelse {
         ui.status = "This section needs a later marker or a longer timeline.";
         return;
-    }
+    };
     focus(ui, s, i);
     s.backAll();
     const playing = s.engine.playing.load(.acquire) and s.engine.where() != null;
@@ -194,6 +195,10 @@ pub fn ready(s: *const Session, i: usize, tick: i64) bool {
     const x = &s.strips.items[i];
     if (x.channel.get(2) == 0 or x.channel.get(0) == 0 or !s.follows(i)) return false;
     const b = Timeline.under(s, i, tick) orelse return false;
+    return readyIn(s, b, tick);
+}
+/// The live switch and the preflight boundary checks use the same take.
+pub fn readyIn(s: *const Session, b: *const Timeline.Block, tick: i64) bool {
     const slot = &b.leaf.slot;
     if (slot.body != .sound) return false;
     // The take selected for editing can differ from the take playing here.
@@ -247,6 +252,7 @@ fn backup(ui: *Ui, s: *Session) void {
     ui.status = "Backup is playing. Press LIVE MIX to return.";
 }
 pub fn control(ui: *Ui, s: *Session, op: Control) void {
+    dismissReport(ui);
     const i = index(ui, s);
     switch (op) {
         .previous => focus(ui, s, i -| 1),
@@ -272,7 +278,24 @@ fn append(ui: *Ui, s: *Session, at: i64, title: Label) ?usize {
         return null;
     };
 }
+fn dismissReport(ui: *Ui) void {
+    if (ui.set_list.report == null) return;
+    ui.set_list.report = null;
+    ui.count = 0;
+}
 pub fn press(ui: *Ui, s: *Session, action: Action) void {
+    if (action == .preflight or action == .recheck) {
+        if (ui.map.on or !ui.set_list.on) return;
+        if (action == .preflight and ui.set_list.report != null) return dismissReport(ui);
+        ui.set_list.report = Preflight.inspect(ui, s, Preflight.Power.read());
+        ui.count = 0;
+        ui.status = "";
+        return;
+    }
+    if (ui.set_list.report != null) switch (action) {
+        .select, .control, .launch => dismissReport(ui),
+        else => return,
+    };
     const set = &s.time.set;
     const i = index(ui, s);
     switch (action) {
@@ -366,6 +389,14 @@ pub fn press(ui: *Ui, s: *Session, action: Action) void {
 pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
     ui.finish(s, true);
     defer ui.mark(s);
+    if (ui.set_list.report != null) switch (what) {
+        .view_lock => {},
+        .map, .set_list, .studio_view, .clip_view, .session_view, .dj_view, .page, .rack, .lab, .stage => dismissReport(ui),
+        else => {
+            ui.status = "Return to the set list before editing.";
+            return true;
+        },
+    };
     switch (what) {
         .view_lock => {
             if (ui.map.on) Ui.Map.flip(ui);
@@ -399,8 +430,22 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) void {
         if (ch == 0x7f) _ = Ui.Map.unlink(ui, s);
         return;
     }
+    if (ui.set_list.report) |*report| switch (ch) {
+        0x1b, 'p', 'P' => return dismissReport(ui),
+        'r', 'R' => return press(ui, s, .recheck),
+        'j', 'J' => {
+            for (std.enums.values(Preflight.Item)) |item| if (report.row(item).section) |id| {
+                return press(ui, s, .{ .select = id });
+            };
+            return;
+        },
+        0xf700...0xf703 => if (mods.shift) return,
+        '\r', 3, ' ', 'b', 'B', '1'...'9' => {},
+        else => return,
+    };
     switch (ch) {
         0x1b => close(ui, s),
+        'p', 'P' => press(ui, s, .preflight),
         0xf700, 0xf702 => if (mods.shift) press(ui, s, .up) else control(ui, s, .previous),
         0xf701, 0xf703 => if (mods.shift) press(ui, s, .down) else control(ui, s, .next),
         '\r', 3 => control(ui, s, .launch),
