@@ -66,6 +66,9 @@ var titled: u64 = 0;
 var marker: Marker = .{};
 /// Frames still to draw after the last thing that happened.
 var awake: u32 = 1;
+/// Last position in the project canvas. Layout can change under a still mouse.
+var pointer: ?[2]i32 = null;
+var resize_cursor = false;
 var layers: Layers = .{};
 /// Calls `glide` with every picture of the display, as long as something moves. Without
 /// the graphics processor there is none, and `refresh` draws alone.
@@ -131,6 +134,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = class_addMethod(class, sel_registerName("updateLayer"), @ptrCast(&updateLayer), "v@:");
     inline for (.{ "draggingEntered:", "draggingUpdated:" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&dragOver), "Q@:@");
     _ = class_addMethod(class, sel_registerName("performDragOperation:"), @ptrCast(&dropped), "B@:@");
+    registerPointer(class);
     registerEdits(class);
     objc_registerClassPair(class);
 
@@ -147,6 +151,8 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     call(void, window, "setReleasedWhenClosed:", .{false});
     call(void, window, "setTitle:", .{string("Symbiosis")});
     call(void, window, "setContentView:", .{view});
+    trackPointer();
+    defer clearPointer();
     call(void, window, "setContentMinSize:", .{Size{ .w = 780, .h = 500 }});
     // It may fill the display.
     call(void, window, "setCollectionBehavior:", .{@as(usize, 1 << 7)});
@@ -772,6 +778,43 @@ fn place(in_window: Point) [2]i32 {
     const at = call(Point, view, "convertPoint:fromView:", .{ in_window, @as(?Obj, null) });
     return cocoa.mapped(at, call(Rect, view, "bounds", .{}), ui.screen.w, ui.screen.h);
 }
+fn registerPointer(class: Obj) void {
+    inline for (.{ "mouseEntered:", "mouseMoved:", "cursorUpdate:" }) |name|
+        _ = class_addMethod(class, sel_registerName(name), @ptrCast(&moved), "v@:@");
+    _ = class_addMethod(class, sel_registerName("mouseExited:"), @ptrCast(&exited), "v@:@");
+}
+fn trackPointer() void {
+    // Enter/exit, motion and cursor updates, active in the key window. AppKit
+    // keeps the area in sync with the visible rect through live resizing.
+    const options: usize = 0x01 | 0x02 | 0x04 | 0x20 | 0x200;
+    const area = call(Obj, call(Obj, objc_getClass("NSTrackingArea"), "alloc", .{}), "initWithRect:options:owner:userInfo:", .{ call(Rect, view, "bounds", .{}), options, view, @as(?Obj, null) });
+    defer call(void, area, "release", .{});
+    call(void, view, "addTrackingArea:", .{area});
+    call(void, window, "setAcceptsMouseMovedEvents:", .{true});
+}
+fn moved(_: Obj, selector: Obj, event: Obj) callconv(.c) void {
+    if (!call(bool, window, "isKeyWindow", .{})) return;
+    pointAt(location(event), selector == sel_registerName("cursorUpdate:"));
+}
+fn exited(_: Obj, _: Obj, _: Obj) callconv(.c) void {
+    clearPointer();
+}
+fn clearPointer() void {
+    pointAt(.{ -1, -1 }, false);
+}
+fn pointAt(at: [2]i32, update: bool) void {
+    const inside = at[0] >= 0 and at[1] >= 0 and at[0] < ui.screen.w and at[1] < ui.screen.h;
+    pointer = if (inside) at else null;
+    const old = ui.roll.hovered;
+    const edge = ui.roll.on_edge;
+    const resize = if (inside) ui.hover(at[0], at[1]) else ui.hover(-1, -1);
+    if (old != ui.roll.hovered or edge != resize) awake = @max(awake, 2);
+    // A cursorUpdate: explicitly asks us to reassert the current shape.
+    if (resize != resize_cursor or update) {
+        resize_cursor = resize;
+        call(void, call(Obj, objc_getClass("NSCursor"), if (resize) "resizeLeftRightCursor" else "arrowCursor", .{}), "set", .{});
+    }
+}
 /// Follows the size of the window.
 fn fit() void {
     const size = call(Rect, view, "bounds", .{}).size;
@@ -779,12 +822,13 @@ fn fit() void {
 }
 fn resized(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     fit();
-    ui.draw(session);
-    call(void, view, "setNeedsDisplay:", .{true});
+    if (pointer != null) pointer = place(call(Point, window, "mouseLocationOutsideOfEventStream", .{}));
+    show();
 }
 fn resigned(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     ui.letGo(session);
-    if (ui.drag == .knob or ui.drag == .stick or ui.drag == .bars) ui.up(session, -1, -1);
+    if (ui.drag == .knob or ui.drag == .stick or ui.drag == .bars or ui.drag == .notes or ui.drag == .cable_depth) ui.up(session, -1, -1);
+    clearPointer();
     session.engine.room.talk.store(false, .release);
     awake = 3;
 }
@@ -852,18 +896,21 @@ fn down(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const at = location(event);
     modify(event);
     ui.down(session, at[0], at[1], @intCast(@max(1, call(isize, event, "clickCount", .{}))));
+    if (call(bool, window, "isKeyWindow", .{})) pointAt(at, false);
     awake = 3;
 }
 fn dragged(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const at = location(event);
     modify(event);
     ui.move(session, at[0], at[1]);
+    if (call(bool, window, "isKeyWindow", .{})) pointAt(at, false);
     awake = 3;
 }
 fn up(_: Obj, _: Obj, event: Obj) callconv(.c) void {
     const at = location(event);
     modify(event);
     ui.up(session, at[0], at[1]);
+    if (call(bool, window, "isKeyWindow", .{})) pointAt(at, false);
     awake = 3;
 }
 fn wheel(_: Obj, _: Obj, event: Obj) callconv(.c) void {
@@ -1163,6 +1210,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 }
 fn show() void {
     ui.draw(session);
+    if (pointer) |at| pointAt(at, false);
     call(void, view, "setNeedsDisplay:", .{true});
 }
 /// Between two rounds of `refresh`, only what moves by itself is drawn anew.
@@ -1320,6 +1368,7 @@ test "display native view hit testing and responder-directed editing across aspe
         _ = class_addMethod(class, sel_registerName(name), @ptrCast(&yes), "B@:");
     _ = class_addMethod(class, sel_registerName("command:"), @ptrCast(&command), "v@:@");
     _ = class_addMethod(class, sel_registerName("windowAction:"), @ptrCast(&windowAction), "v@:@");
+    registerPointer(class);
     registerEdits(class);
     objc_registerClassPair(class);
     ui = t.ui;
@@ -1335,6 +1384,9 @@ test "display native view hit testing and responder-directed editing across aspe
     view = call(Obj, call(Obj, class, "alloc", .{}), "initWithFrame:", .{frame});
     defer call(void, view, "release", .{});
     call(void, window, "setContentView:", .{view});
+    trackPointer();
+    try std.testing.expect(call(bool, window, "acceptsMouseMovedEvents", .{}));
+    try std.testing.expect(call(usize, call(Obj, view, "trackingAreas", .{}), "count", .{}) > 0);
     const previous = call(?Obj, app, "mainMenu", .{});
     const windows_menu = call(?Obj, app, "windowsMenu", .{});
     defer call(void, app, "setMainMenu:", .{previous});
@@ -1364,6 +1416,55 @@ test "display native view hit testing and responder-directed editing across aspe
         const at = place(call(Point, view, "convertPoint:toView:", .{ pt, @as(?Obj, null) }));
         try std.testing.expect(want.has(at[0], at[1]));
     }
+}
+
+test "display MIDI roll resize cursor follows a stretch, releases on exit or lost focus and idles" {
+    const expect = std.testing.expect;
+    const pool = call(Obj, objc_getClass("NSAutoreleasePool"), "new", .{});
+    defer call(void, pool, "drain", .{});
+    const app = call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{});
+    const cursors = objc_getClass("NSCursor");
+    const original = call(Obj, cursors, "currentCursor", .{});
+    defer call(void, original, "set", .{});
+    const r = try @import("ui/tests.zig").Roll.init();
+    defer r.t.deinit();
+    ui = r.t.ui;
+    session = r.t.s;
+    view = call(Obj, objc_getClass("NSView"), "new", .{});
+    defer call(void, view, "release", .{});
+    defer clearPointer();
+    try expect(r.clip().add(.{ .start = 480, .length = 960, .lane = 1, .pitch = @intCast(ui.roll.low + 4), .velocity = 90 }));
+    const body = try r.t.spot(.{ .note = 0 });
+    const end = try r.t.spot(.{ .note_end = 0 });
+    awake = 0;
+    pointAt(body, false);
+    try expect(awake != 0 and !resize_cursor and ui.roll.hovered == 0);
+    awake = 0;
+    pointAt(end, false);
+    try expect(awake != 0 and resize_cursor);
+    try expect(call(Obj, cursors, "currentCursor", .{}) == call(Obj, cursors, "resizeLeftRightCursor", .{}));
+    awake = 0;
+    pointAt(end, true);
+    pointAt(end, false);
+    show();
+    try expect(awake == 0);
+    // A keyboard shortcut can hide or restore the roll under a still mouse.
+    ui.roll.on = false;
+    show();
+    try expect(!resize_cursor and ui.roll.hovered == null);
+    ui.roll.on = true;
+    show();
+    try expect(resize_cursor and ui.roll.hovered == 0);
+    awake = 0;
+    exited(app, app, app);
+    try expect(awake != 0 and !resize_cursor and pointer == null and ui.roll.hovered == null);
+    try expect(call(Obj, cursors, "currentCursor", .{}) == call(Obj, cursors, "arrowCursor", .{}));
+    ui.down(session, end[0], end[1], 1);
+    try expect(ui.drag == .notes and ui.drag.notes.how == .stretch);
+    pointAt(body, false);
+    try expect(resize_cursor);
+    resigned(app, app, null);
+    try expect(ui.drag == .none and pointer == null and !resize_cursor and ui.roll.hovered == null);
 }
 
 test "performance lock guards project commands and DAWproject drops before settling a live set" {

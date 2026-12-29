@@ -1,0 +1,142 @@
+# Standalone hardware
+
+**Plan, 28 December 2026.** Which chips could run Symbiosis as its own instrument, what each needs from us, and in what order to build it. Prices and Linux support are from web searches on that date, and both change quickly. Check the maker's page before buying.
+
+## The answer in short
+
+| Goal | Build on | Why |
+| --- | --- | --- |
+| **The first box** | An x86 mini PC with an Intel N150 and a USB audio interface | Nothing to adapt in the processor, sound works already, about $150 to $350 |
+| **The DIY box we publish** | Raspberry Pi 5 or Compute Module 5, with an audio HAT | The best-known board, with room for our own case and front panel |
+| **The strong box** | A Ryzen mini PC, such as with an 8845HS | Large songs and plug-ins |
+| **Pedals and modules** | Daisy Seed (STM32H750) | One or a few of our devices, not the DAW |
+
+A microcontroller cannot run the DAW. It can run pieces of it.
+
+## What the DAW asks of a chip
+
+Measured on the source of this date.
+
+| | Measured | What it means |
+| --- | --- | --- |
+| Processor time | The greeting song (38 modules) takes 12 to 14 percent of one M3 Pro core on average, about 30 percent in the slowest 1 of 100 steps | **One fast core matters.** The whole rack is computed on one thread, so more cores do not help it |
+| Memory | About 45 MB for that song without a window, 18 MB for a small one | Any Linux board has enough. Long recordings and large samples come on top |
+| Program | 19 to 22 MB, the player alone | No storage problem |
+| State | 323 KB for the engine, 4.9 KB for each module, and more where a module has its own buffers: one filter is 16 KB per voice | Too much for most microcontrollers as it is |
+| Screen | The window is at least 1000 × 640 points, painted at two pixels a point | **It needs 2000 × 1280 pixels today.** A 1080p or 800 × 480 touch screen cannot show it |
+
+The timings were taken while the Mac was busy with other work. Single calls took longer now and then, which says more about the system than about the engine.
+
+### What builds today
+
+The player was built for each processor. "Builds" does not mean that it has run there.
+
+| Target | Result |
+| --- | --- |
+| `x86_64-linux` | Builds. Never run |
+| `aarch64-linux` | Builds, and has run in a virtual machine, see [PLATFORMS.md](PLATFORMS.md) |
+| `riscv64-linux` | Builds. Never run |
+| `arm-linux` (32-bit) | **Fails**, 50 errors, nearly all from 64-bit values shared between threads. Use a 64-bit system instead, also on a Pi 3, 4 or Zero 2 |
+
+One voice (oscillator, filter and envelope) was also built alone, without a system:
+
+| Target | Result | Code | Memory for the voice |
+| --- | --- | --- | --- |
+| Cortex-M7 (Daisy, Teensy) | Builds | 1.7 KB | 16 KB |
+| Cortex-M33 (RP2350) | Builds | 1.7 KB | 16 KB |
+| Cortex-M0+ (RP2040) | Builds, without a float unit, so too slow | 1.7 KB | 16 KB |
+| RISC-V 32-bit with floats (ESP32-P4) | Builds | 1.7 KB | 16 KB |
+| Xtensa (ESP32, ESP32-S3) | **Does not build.** Zig 0.17.1 as installed has no Xtensa back end | | |
+
+## Linux computers: the DAW itself
+
+The load column scales the Mac's 14 percent by Geekbench 6 single-core scores, taking about 3100 for the M3 Pro. **It is an estimate, not a measurement.** Real audio code can differ by a lot, and the first job on any board is to run the player there. Keep the average under 50 percent, so there is room for the slow moments.
+
+| Board | Processor | Price | Single core | Greeting song, estimated | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| Ryzen mini PC | 8845HS, 8 × Zen 4 | about $935 with 32 GB | about 2450 to 2630 | about 17 % | Very comfortable |
+| Intel mini PC | N150, 4 cores | $150 to $350 | about 1000 to 1300 | 35 to 45 % | **Best value** |
+| RK3588 board (Rock 5B+, Orange Pi 5 Plus) | 4 × A76 + 4 × A55 | $110 to $385, sellers differ widely | about 850 | about 50 % | Good, with more work on the system |
+| Raspberry Pi 5 / CM5 | 4 × A76 | 2 GB $77.50, 16 GB $385 | about 765 to 805 | 55 to 60 % | Good for small and middle songs |
+| Jetson Orin Nano Super | 6 × A78AE, GPU | $399 | not looked up | | Only if we want its GPU for models |
+| Arduino VENTUNO Q | Qualcomm Dragonwing IQ8 | $299 | not looked up | | Interesting: a Linux chip and a microcontroller on one board |
+| Raspberry Pi 4 | 4 × A72 | from about $45 to $70 for small ones | about 340 | about 125 % | Too slow for this song. Small ones only |
+| Arduino UNO Q | Qualcomm QRB2210, 4 × A53 | not looked up | not looked up | | Slower than a Pi 5. A controller, not the DAW |
+| SpacemiT K3 (RISC-V) | 8 cores | from $299 | not looked up | | For the curious. The kernel is still the vendor's |
+
+**Raspberry Pi prices rose several times in 2026** because of memory. We need little memory, so the 2 or 4 GB models are the ones to plan with.
+
+**Qualcomm Snapdragon X and X2:** wait. Linux sound is still patchy on X Elite laptops, and X2 is a developer preview, with certified Ubuntu planned for 2027. The mini PC development kit for X Elite was dropped.
+
+## Microcontrollers: pieces of the DAW
+
+| Chip | Where | Speed and floats | Memory | What could run there |
+| --- | --- | --- | --- | --- |
+| STM32H750 | Daisy Seed, about $24 to $35 | 480 MHz Cortex-M7, single and double | 1 MB inside, 64 MB outside on the large one | **An effect or a small synth of ours.** Audio codec on the board |
+| i.MX RT1062 | Teensy 4.1 | 600 MHz Cortex-M7, single and double | 1 MB, more by soldering | The same, with a large audio library of its own |
+| ESP32-P4 | Espressif boards | 2 × RISC-V up to 400 MHz, single only | 16 or 32 MB outside | Small effects, a screen and controls. No radio |
+| RP2350 | Pico 2, about $5 | 2 × Cortex-M33 at 150 MHz, single only | 520 KB | Controllers, MIDI, a few simple voices |
+| ESP32-S3 | many boards | 2 × Xtensa 240 MHz, single only | up to 16 MB | A wireless controller. Our Zig code does not build for it |
+| Classic Arduino (AVR) | Uno, Mega | 8 bits | a few KB | Buttons and knobs only |
+
+Data for Teensy, RP2350 and the AVR boards is from their data sheets as I know them, not looked up again.
+
+**Before a device of ours fits a microcontroller:**
+
+- Count the double-precision numbers. Effects and drum machines use many, and on chips with single precision each one is done in software.
+- Give every buffer a size chosen by the board. A comb filter of 4096 samples in every voice does not fit many voices.
+- Keep the engine out. The patch, the clips and the plug-in host stay on the big computer.
+
+Ready-made ground for this, if we would rather not do all of it: **Bela Gem** (a low-latency audio cape for PocketBeagle 2) and **Elk Audio OS** (a real-time Linux for audio products, which lists Raspberry Pi 4, i.MX 8M and Intel).
+
+## Sound and real time on Linux
+
+- **Audio hardware:** a class-compliant USB interface is the simplest. An I2S HAT avoids the USB stack and should allow smaller buffers on a Pi. Neither has been tried by us.
+- **Kernel:** real-time preemption is part of Linux since 6.12. It is worth having from about 128 frames down.
+- **Settings:** processor governor on performance, USB power saving off, and the user allowed real-time priority.
+- **Buffers:** choose multiples of 64 frames, which is what the engine works in. 128 frames at 48 kHz is 2.7 ms.
+
+## What we have to build
+
+In the order that gets a playable box soonest.
+
+| # | Step | Why | Size |
+| --- | --- | --- | --- |
+| 1 | **Run the player on real hardware**: an N150 mini PC and a Pi 5. Record load, dropouts and the smallest buffer | Turns the estimates above into facts | Small |
+| 2 | **MIDI in and out** on Linux (ALSA sequencer) | A box without it cannot be played | Medium |
+| 3 | **Audio input** on Linux | Recording and effects | Medium |
+| 4 | **FLAC and AIFF readers** | Songs made on a Mac open complete | Medium |
+| 5 | **A headless box**: start on power, load a set list, driven by grid, mixer or our control surfaces | A usable stage instrument without any window work | Small to medium |
+| 6 | **A window on Linux**, drawn directly to the screen without a desktop, with touch | The full DAW on the box | Very large |
+| 7 | **One pixel a point, and a layout for small screens** | 1080p and 7 to 10 inch screens | Large, part of step 6 |
+| 8 | **The audio thread across several cores** | Makes four slow cores as good as one fast one. The biggest gain for ARM boards | Large, and worth designing early |
+| 9 | **A device on a Daisy**: take one effect, run it from the source we have | Proof that our sounds can live in a pedal | Medium |
+| 10 | **Plug-ins on Linux** (CLAP, VST3) | Only those built for the box's processor will load | Large |
+
+Step 5 is the shortest way to something people can hold.
+
+## A first build
+
+Not tested by us. It is the list to try step 1 with.
+
+| Part | x86 | Raspberry Pi |
+| --- | --- | --- |
+| Computer | N150 mini PC, 8 GB | Pi 5, 4 GB, with active cooler |
+| Sound | USB interface, class compliant | The same, then an I2S HAT to compare |
+| Playing | A MIDI keyboard or grid | The same |
+| System | A Linux with a real-time kernel | 64-bit Raspberry Pi OS or similar |
+
+## Open questions
+
+- Is the first box for the stage (plays finished sets) or for the studio (writes songs)? The first needs no window, the second needs steps 6 and 7.
+- Which boards, interfaces and controllers are already on the desk?
+- Is it sold, or published for people to build? Symbiosis is AGPL-3.0, so anyone who gets the box must be able to get its source. Parts under other licences, such as the VST3 kit and Ableton Link, need a look before selling.
+- Stem separation uses Core ML and stays on the Mac until we give it another runtime.
+
+## Sources
+
+Prices: [Tom's Hardware on Raspberry Pi](https://www.tomshardware.com/raspberry-pi/16gb-raspberry-pi-5-hiked-to-usd385-more-than-triple-its-launch-price-makers-are-already-shifting-to-pico-esp32-for-small-projects-mini-pcs-for-more-ambitious-tasks), [The Register on the small Pi models](https://assets.theregister.com/2026/10/02/20268/), [mini PC prices](https://computingforgeeks.com/mini-pc-prices/), [Daisy pricing](https://daisy.audio/blogs/seeds-n-circuits/an-update-on-pricing), [Arduino VENTUNO Q](https://www.cnx-software.com/2026/08/25/299-arduino-ventuno-q-sbc-combines-qualcomm-dragonwing-iq8-soc-and-stm32h5-mcu/), [SpacemiT K3](https://www.cnx-software.com/2026/05/11/rva23-pico-itx-sbc-spacemit-k3-octa-core-risc-v-ai-soc-up-to-32gb-ram-256gb-ufs/), [Jetson Orin Nano](https://physicalailab.io/en/nvidia-jetson-lineup-price-memory-tops-2026/).
+
+Boards and systems: [Daisy Seed3](https://docs.daisy.audio/hardware/Seed3/), [ESP32-P4 data sheet](https://documentation.espressif.com/esp32-p4-chip-revision-v1.3_datasheet_en.pdf), [Arduino UNO Q](https://www.arduino.cc/product-uno-q/), [Bela Gem](https://www.crowdsupply.com/bela/bela-gem-stereo-and-multi), [Elk Audio OS](https://www.elk.audio/architecture), [Snapdragon X2 on Linux](https://www.infoq.com/news/2026/10/snapdragon-x2-linux/), [real-time Linux for audio](https://www.linuxdj.com/notes/linux-6-12-and-preempt-rt-in-2026-for-audio-workloads/), [I2S on Raspberry Pi](https://pip-assets.raspberrypi.com/categories/1259-audio-camera-and-display/documents/RP-009699-WP-1-Using%20the%20I2S%20peripherals%20on%20Raspberry%20Pi%20SBCs.pdf).
+
+Scores: [Raspberry Pi's own benchmarks](https://www.raspberrypi.com/news/benchmarking-raspberry-pi-5/) and single submissions on the Geekbench browser, which are not like-for-like.

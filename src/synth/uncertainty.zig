@@ -31,6 +31,8 @@ pub const Params = struct {
     smooth: f32 = 1,
     /// The share of ticks that come out at the gate.
     chance: f32 = 0.5,
+    /// Seconds per tick when the host supplies a synchronized clock.
+    period: ?f32 = null,
     seed: u32 = 1,
 };
 pub const Out = struct {
@@ -49,7 +51,7 @@ memory: [longest]f32 = undefined,
 filled: u32 = 0,
 at: u32 = 0,
 target: f32 = 0,
-glide: f32 = 0,
+glide: f64 = 0,
 walk: f32 = 0,
 /// Time since the walk last moved.
 slice: f32 = 0,
@@ -58,7 +60,7 @@ slice: f32 = 0,
 push: f32 = 0,
 through: bool = false,
 /// Seconds since the last tick, and between the last two.
-since: f32 = 0,
+since: f64 = 0,
 period: f32 = 0.25,
 started: bool = false,
 
@@ -114,9 +116,9 @@ fn step(u: *Uncertainty, p: *const Params) void {
 /// `tick` is true in the frame in which the clock ticks.
 pub fn next(u: *Uncertainty, p: *const Params, tick: bool, rate: f32) Out {
     if (u.seeded != p.seed) u.restart(p.seed);
-    u.since += 1 / rate;
+    u.since += 1 / @as(f64, rate);
     if (tick) {
-        if (u.started) u.period = m.clamp(u.since, 0.001, 8) else {
+        if (u.started) u.period = m.clamp(@floatCast(u.since), 0.001, 8) else {
             // The first step has nowhere to glide from.
             u.step(p);
             u.glide = u.target;
@@ -125,25 +127,26 @@ pub fn next(u: *Uncertainty, p: *const Params, tick: bool, rate: f32) Out {
         u.started = true;
         u.since = 0;
     }
-    const time = u.period * m.clamp(p.smooth, 0, 1);
+    const period = p.period orelse u.period;
+    const time = period * m.clamp(p.smooth, 0, 1);
     const gap = u.target - u.glide;
-    const most = if (time > 0) 1 / (time * rate) else 1;
-    u.glide += m.clamp(gap, -most, most);
+    const most = if (time > 0) 1 / (@as(f64, time) * rate) else 1;
+    u.glide += std.math.clamp(gap, -most, most);
     // A walk that is drawn back to the middle, at about the speed of the clock.
     // It is moved every thousandth of a second, so that it wanders alike at
     // every sample rate.
     u.slice += 1 / rate;
     if (u.slice >= moment) {
         u.slice -= moment;
-        const pull = 1 / @max(0.02, u.period);
+        const pull = 1 / @max(0.02, period);
         u.push += (m.bipolar(&u.state) - u.push) * @min(1, pull * 4 * moment);
         u.walk += -u.walk * pull * 0.5 * moment + u.push * @sqrt(0.75 * pull * moment);
     }
     u.walk = m.clamp(u.walk, -1, 1);
     return .{
         .stepped = if (u.started) pitched(p, u.target) else 0,
-        .smooth = u.glide * p.range,
+        .smooth = @floatCast(u.glide * p.range),
         .walk = u.walk * m.clamp(p.spread, 0, 1),
-        .gate = u.through and u.since < u.period * 0.5,
+        .gate = u.through and u.since < period * 0.5,
     };
 }

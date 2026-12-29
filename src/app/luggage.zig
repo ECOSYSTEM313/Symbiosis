@@ -60,6 +60,7 @@ pub const Track = struct { name: []const u8, index: usize, sort: Session.Kind, c
 fn parse(a: Allocator, text: []const u8) !File {
     const f = std.json.parseFromSliceLeaky(File, a, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     if (f.symbiosis > Project.version) return error.NewerVersion;
+    try f.validateCables();
     return f;
 }
 /// The tracks that somebody would see, without the returns. All of it belongs to the
@@ -148,16 +149,31 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
         if (sort == .audio) s.patch.disconnect(.{ .from = x.module.id, .output = 0, .to = x.channel.id, .input = 0 });
     }
     for (some.items, first..) |t, i| try furnish(alloc, a, s, &f, t, i, &ids, &out);
-    for (f.cables) |c| {
-        const from = ids.get(c[0]) orelse continue;
-        const to = ids.get(c[2]) orelse continue;
-        const output = std.math.cast(u8, c[1]) orelse return error.NotAProject;
-        if (from.kind == .channel and output == 0) {
+    for (0..f.cables.len) |i| {
+        var c = f.cable(i);
+        const from = ids.get(c.from) orelse continue;
+        const to = ids.get(c.to) orelse {
+            // The destination creates its own master and return routes.
+            // Carry their mute even when their module numbers have changed.
+            if (c.muted and from.kind == .channel and c.input == 0) {
+                if (c.output == 0 and kindOf(&f, c.to) != .tape) {
+                    muteOutput(s, &ids, from.id, 0);
+                } else if (c.output > 0) for (f.tracks) |*t| {
+                    if (!isReturn(t) or t.send != c.output - 1) continue;
+                    if (returnLike(s, &f, t)) |send| muteOutput(s, &ids, from.id, @intCast(1 + send));
+                    break;
+                };
+            }
+            continue;
+        };
+        c.from = from.id;
+        c.to = to.id;
+        if (from.kind == .channel and c.output == 0) {
             const all = try a.dupe(@import("../rack/patch.zig").Cable, s.patch.cables.items);
             for (all) |x| if (x.from == from.id and x.output == 0 and x.to != to.id and !isIn(&ids, x.to)) s.patch.disconnect(x);
         }
-        s.patch.connect(from, output, to, std.math.cast(u8, c[3]) orelse return error.NotAProject) catch |e| switch (e) {
-            error.AlreadyConnected => {},
+        s.patch.connectCable(c) catch |e| switch (e) {
+            error.AlreadyConnected => if (f.cable_settings.len > 0) return error.NotAProject,
             error.OutOfMemory => return e,
             else => return error.NotAProject,
         };
@@ -197,6 +213,11 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
     s.attend();
     s.balance();
     return out;
+}
+fn muteOutput(s: *Session, ids: *const Project.Copies, channel: u32, output: u8) void {
+    for (s.patch.cables.items) |*c| if (c.from == channel and c.output == output and c.input == 0 and !isIn(ids, c.to)) {
+        c.muted = true;
+    };
 }
 fn isIn(ids: *const Project.Copies, id: u32) bool {
     var it = ids.valueIterator();

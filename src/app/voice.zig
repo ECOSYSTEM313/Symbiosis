@@ -171,9 +171,9 @@ fn recipe(osc: Module.Kind) Recipe {
         else => unreachable,
     };
 }
-fn has(comptime ports: []const Module.Port, comptime name_of: []const u8) bool {
-    for (ports) |x| if (std.mem.eql(u8, x.name, name_of)) return true;
-    return false;
+fn port(comptime ports: []const Module.Port, comptime jack_name: []const u8) ?Module.Port {
+    for (ports) |x| if (std.mem.eql(u8, x.name, jack_name)) return x;
+    return null;
 }
 /// Lays the cables of a recipe. Parts without such a jack go without.
 fn around(comptime osc: Module.Kind) Patch {
@@ -188,7 +188,7 @@ fn around(comptime osc: Module.Kind) Patch {
                 return list.len - 1;
             }
             fn wire(list: *[]const Cable, all: []const Part, from: u8, out: []const u8, to: u8, in: []const u8) void {
-                if (has(Module.describe(all[from].kind).out, out) and has(Module.describe(all[to].kind).in, in)) list.* = list.* ++ [_]Cable{.{ from, out, to, in }};
+                if (port(Module.describe(all[from].kind).out, out) != null and port(Module.describe(all[to].kind).in, in) != null) list.* = list.* ++ [_]Cable{.{ from, out, to, in }};
             }
         };
         const lfo: ?u8 = if (r.lfo) |x| lay.put(&parts, x, false) else null;
@@ -254,14 +254,75 @@ pub fn name(osc: Module.Kind) []const u8 {
 }
 
 /// Whole synthesizers.
-pub const Ready = enum { delphi, kestrel, bison, mammoth, thunderhead, redwood, four_winds, banyan, condor, kelp_forest, bluebell, ivory_gull, nightjar, loon, trumpeter, red_fox, luna_moth, ant_colony, marsh_frogs };
+pub const Ready = enum {
+    delphi,
+    kestrel,
+    bison,
+    mammoth,
+    thunderhead,
+    redwood,
+    four_winds,
+    banyan,
+    condor,
+    kelp_forest,
+    bluebell,
+    ivory_gull,
+    nightjar,
+    loon,
+    trumpeter,
+    red_fox,
+    luna_moth,
+    ant_colony,
+    marsh_frogs,
+    // Celestial, in browser order.
+    io,
+    titan,
+    triton,
+    mercury,
+    saturn,
+    neptune,
+    europa,
+    vega,
+    kepler_16b,
+    oberon,
+    helix,
+    andromeda,
+    enceladus,
+    miranda,
+    nereid,
+    pleiades,
+    rigel,
+    hyperion,
+};
+pub const cabinets = std.enums.values(Ready)[@backingInt(Ready.enceladus) .. @backingInt(Ready.hyperion) + 1];
+pub const celestial = std.enums.values(Ready)[@backingInt(Ready.io) .. @backingInt(Ready.andromeda) + 1];
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn about(x: Ready) *const About {
     return ready.getPtrConst(x);
 }
+/// Reject mistakes in factory patches at compile time, before the rack can
+/// clamp a setting, overwrite it or fail partway through connecting a cable.
+fn validatePart(comptime part: Part, comptime label: []const u8) void {
+    const params = Module.describe(part.kind).params;
+    for (part.set, 0..) |setting, i| {
+        const key, const value = setting;
+        const where = label ++ " (" ++ @tagName(part.kind) ++ ")." ++ key;
+        for (part.set[0..i]) |prior| {
+            if (std.mem.eql(u8, prior[0], key)) @compileError("repeated setting " ++ where);
+        }
+        for (params) |p| {
+            if (!std.mem.eql(u8, p.name, key)) continue;
+            if (value < p.min or value > p.max) @compileError("out of range setting " ++ where);
+            break;
+        } else @compileError("unknown setting " ++ where);
+    }
+}
+
 /// Cables between parts by their names. Each of them has to fit.
-fn build(comptime parts: anytype, comptime cables: anytype) Patch {
+pub fn build(comptime parts: anytype, comptime cables: anytype) Patch {
     comptime {
+        // A preset can be compiled independently of the catalogue below.
+        @setEvalBranchQuota(500_000);
         const names = std.meta.fieldNames(@TypeOf(parts));
         const number = struct {
             fn f(word: []const u8) u8 {
@@ -270,14 +331,23 @@ fn build(comptime parts: anytype, comptime cables: anytype) Patch {
             }
         }.f;
         var list: [names.len]Part = undefined;
-        for (&list, names) |*p, n| p.* = @field(parts, n);
+        for (&list, names) |*p, n| {
+            p.* = @field(parts, n);
+            validatePart(p.*, n);
+        }
         var ways: [cables.len]Cable = undefined;
         for (&ways, 0..) |*to, i| {
             const c = cables[i];
             const from = number(@tagName(c[0]));
             const into = number(@tagName(c[2]));
-            if (!has(Module.describe(list[from].kind).out, c[1])) @compileError("no such output: " ++ c[1]);
-            if (!has(Module.describe(list[into].kind).in, c[3])) @compileError("no such input: " ++ c[3]);
+            const route = @tagName(c[0]) ++ "." ++ c[1] ++ " -> " ++ @tagName(c[2]) ++ "." ++ c[3];
+            const out = port(Module.describe(list[from].kind).out, c[1]) orelse @compileError("no such output in " ++ route);
+            const in = port(Module.describe(list[into].kind).in, c[3]) orelse @compileError("no such input in " ++ route);
+            if (!out.type.feeds(in.type)) @compileError("incompatible jacks in " ++ route);
+            for (ways[0..i]) |w| {
+                if (from == w[0] and into == w[2] and std.mem.eql(u8, w[1], c[1]) and std.mem.eql(u8, w[3], c[3]))
+                    @compileError("duplicate cable " ++ route);
+            }
             to.* = .{ from, c[1], into, c[3] };
         }
         const a = list;
@@ -287,7 +357,30 @@ fn build(comptime parts: anytype, comptime cables: anytype) Patch {
 }
 const ready = blk: {
     @setEvalBranchQuota(4_000_000);
+    const arp = @import("cabinet_arp.zig");
+    const moog = @import("cabinet_moog.zig");
+    const bass = @import("celestial_bass.zig");
+    const poly = @import("celestial_poly.zig");
+    const stars = @import("celestial.zig");
     break :blk std.enums.EnumArray(Ready, About).init(.{
+        .io = bass.io,
+        .titan = bass.titan,
+        .triton = bass.triton,
+        .mercury = stars.mercury,
+        .saturn = poly.saturn,
+        .neptune = poly.neptune,
+        .europa = poly.europa,
+        .vega = stars.vega,
+        .kepler_16b = stars.kepler_16b,
+        .oberon = stars.oberon,
+        .helix = stars.helix,
+        .andromeda = stars.andromeda,
+        .enceladus = arp.enceladus,
+        .miranda = arp.miranda,
+        .nereid = arp.nereid,
+        .pleiades = moog.pleiades,
+        .rigel = moog.rigel,
+        .hyperion = moog.hyperion,
         // Two oscillators, and all that they can do to each other. The second one
         // may set back the first, or bend it together with the filter's envelope.
         .delphi = .{ .name = "Delphi", .what = "Two-oscillator synth", .words = "sequential prophet-5 poly-mod analog brass strings sync", .patch = build(.{
@@ -917,7 +1010,7 @@ const ready = blk: {
             .hold = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 160 } } },
             .throat = Part{ .kind = .lyrebird, .under = true, .set = &.{ .{ "FOLD", 30 }, .{ "SYMMETRY", 25 }, .{ "MOD AMT", 30 } } },
             .mouth = Part{ .kind = .damselfly, .under = true, .set = &.{ .{ "CUTOFF", 620 }, .{ "APART", 22 }, .{ "SHAPE A", 33 }, .{ "SHAPE B", 33 }, .{ "RESO A", 55 }, .{ "RESO B", 50 }, .{ "TIED", 1 }, .{ "CV AMT", 30 }, .{ "KEY", 30 } } },
-            .step = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 150 }, .{ "VELO", 60 } } },
+            .step = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 100 }, .{ "VELO", 60 } } },
             .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 100 }, .{ "VELO", 55 } } },
         }, .{
             .{ .voices, "Pitch", .bird, "Add" },

@@ -68,6 +68,83 @@ fn later(x: []const Pair, y: []const Pair, frames: usize, within: f32) !void {
     };
 }
 
+fn parallelPaths(r: *Rig) !void {
+    const source = try r.add(.delay);
+    const limit = try r.add(.limiter);
+    const mix = try r.add(.mix);
+    try r.join(source, 0, limit, 0);
+    try r.join(limit, 0, mix, 0);
+    try r.join(source, 0, mix, 1);
+    try r.join(source, 0, mix, 2);
+    try r.join(mix, 0, r.out, 0);
+}
+
+fn compileWith(a: std.mem.Allocator, patch: *const Patch) !void {
+    var borrowed = patch.*;
+    borrowed.alloc = a;
+    const plan = try borrowed.compile();
+    plan.destroy();
+}
+
+test "a failed compile frees partial delay rings and leaves the playing plan intact" {
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    try parallelPaths(&r);
+    try r.engine.publish(&r.patch);
+    var buf: [64]Pair = undefined;
+    r.render(&buf);
+    const playing = r.engine.plan.?;
+    const refs = r.out.refs;
+    try std.testing.checkAllAllocationFailures(alloc, compileWith, .{&r.patch});
+    try equal(refs, r.out.refs);
+    r.render(&buf);
+    try expect(r.engine.plan.? == playing);
+}
+
+test "delay rings move with their ports, never across songs or rates" {
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    try parallelPaths(&r);
+    const next = try r.patch.compile();
+    defer next.destroy();
+    {
+        const old = try r.patch.compile();
+        defer old.destroy();
+        try equal(2, old.lines.len);
+        for (old.lines, 1..) |l, i| {
+            l.data[0] = both(@floatFromInt(i));
+            l.at = i;
+            l.last = 1;
+        }
+        const first = old.lines[0].data.ptr;
+        next.enter(old);
+        try expect(next.lines[0].data.ptr == first);
+    }
+    for (next.lines, 1..) |l, i| {
+        try equal(i, l.input);
+        try equal(i, l.at);
+        try equal(1, l.last);
+        try equal(@as(f32, @floatFromInt(i)), l.data[0][0]);
+    }
+    var other: Rig = undefined;
+    try other.init();
+    defer other.deinit();
+    try parallelPaths(&other);
+    const song = try other.patch.compile();
+    defer song.destroy();
+    song.enter(next);
+    r.patch.rate = 44100;
+    const retimed = try r.patch.compile();
+    defer retimed.destroy();
+    retimed.enter(next);
+    for ([_]*Patch.Plan{ song, retimed }) |p| {
+        try equal(2, p.lines.len);
+        for (p.lines) |l| for (l.data) |frame| try equal(both(0), frame);
+    }
+}
+
 test "a sound and late copies of it meet again on the same frame" {
     // The limiter lets it through as it was, 71 frames later. Two in a row take
     // 142, and a saturator 15.

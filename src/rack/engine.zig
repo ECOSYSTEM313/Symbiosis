@@ -162,6 +162,8 @@ kept: ?*Retro = null,
 host: ?*Host = null,
 // Audio thread.
 plan: ?*Plan = null,
+/// Claimed by the audio thread, possibly waiting for a song fade to finish.
+pending: ?*Plan = null,
 running: bool = false,
 position: f64 = 0,
 /// So many ticks the timeline is behind that.
@@ -211,6 +213,7 @@ pub fn publish(e: *Engine, patch: *const Patch) !void {
         if (m.kind == .plugin) {
             var cabled = Module.Plugin.Jacks{};
             for (patch.cables.items) |c| {
+                if (c.muted) continue;
                 if (c.to == m.id) cabled.in.set(c.input);
                 if (c.from == m.id) cabled.out.set(c.output);
             }
@@ -219,7 +222,15 @@ pub fn publish(e: *Engine, patch: *const Patch) !void {
         m.planned = true;
     }
     e.plans.appendAssumeCapacity(plan);
-    e.next.store(plan, .release);
+    // Only the side that wins the exchange may touch the previous pointer.
+    // An unclaimed edit never reached the audio thread and can retire now,
+    // even if the device has stopped requesting buffers.
+    if (e.next.swap(plan, .acq_rel)) |skipped| {
+        const at = e.plans.items.len - 2;
+        std.debug.assert(e.plans.items[at] == skipped);
+        _ = e.plans.orderedRemove(at);
+        skipped.destroy();
+    }
     e.collect();
 }
 /// Main thread, and only while nothing renders: from now on it has another rate. What
@@ -352,6 +363,7 @@ pub fn render(e: *Engine, out: []sig.Pair) void {
     const calm = Calm.hold();
     defer calm.drop();
     if (e.sides) |s| s.begin(out.len);
+    if (out.len == 0) return;
     e.play(out);
     const ear = if (e.sides) |s| s.of(e.cue.load(.monotonic)) orelse out else out;
     e.preview.mix(@floatCast(e.rate), ear);
@@ -359,7 +371,7 @@ pub fn render(e: *Engine, out: []sig.Pair) void {
 }
 fn play(e: *Engine, out: []sig.Pair) void {
     // Another song waits until this one is gone, unless that is silent anyway.
-    var leaves = e.quiet <= patience and e.parts();
+    var leaves = if (e.staged()) |new| e.quiet <= patience and e.plan != null and new.strange(e.plan.?) else false;
     if (!leaves) e.change(0);
     @memset(out, sig.both(0));
     const outlet = e.outlet.swap(null, .acquire);
@@ -447,20 +459,26 @@ fn play(e: *Engine, out: []sig.Pair) void {
     };
     e.quiet += @as(f64, @floatFromInt(out.len)) / e.rate;
 }
-/// Whether the plan that waits is of another song. It stays in memory as long as
-/// no newer one is taken.
-fn parts(e: *const Engine) bool {
-    const new = e.next.load(.acquire) orelse return false;
-    return new.strange(e.plan orelse return false);
+/// Audio thread only, including host parameter flushes. Claim before reading
+/// any fields. A load alone does not protect against producer replacement.
+pub fn staged(e: *Engine) ?*Plan {
+    if (e.pending == null and e.next.load(.monotonic) != null)
+        e.pending = e.next.swap(null, .acq_rel);
+    return e.pending;
 }
 /// Goes on with the newest plan, if there is one.
 fn change(e: *Engine, done: usize) void {
-    const plan = e.next.swap(null, .acq_rel) orelse return;
+    const claimed = e.pending orelse return;
+    // Once silent we can skip to the latest edit. While sounding, only use
+    // the plan whose song identity was checked before deciding to fade.
+    const silent = e.plan == null or e.shade == 0 or e.quiet > patience;
+    const plan = if (silent) e.next.swap(null, .acq_rel) orelse claimed else claimed;
+    e.pending = null;
     if (e.plan) |old| {
         for (old.tracks) |t| {
-            if (std.mem.findScalar(*Module, plan.tracks, t) == null) e.forget(t.state.track, done);
+            if (!plan.contains(t)) e.forget(t.state.track, done);
         }
-        for (old.pigeons) |m| if (std.mem.findScalar(*Module, plan.pigeons, m) == null) {
+        for (old.pigeons) |m| if (!plan.contains(m)) {
             m.state.pigeon.leave();
             e.fly(m, done);
         };

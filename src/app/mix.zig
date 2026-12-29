@@ -72,7 +72,7 @@ pub fn capture(s: *Session, slot: usize) !void {
     var list: std.ArrayList(Value) = .empty;
     errdefer list.deinit(a);
     for (s.patch.modules.items) |m| for (0..m.params.len) |i| if (eligible(m, i)) {
-        try list.append(a, .{ .id = m.id, .index = @intCast(i), .value = m.nearest(i) });
+        try list.append(a, .{ .id = m.id, .index = @intCast(i), .value = m.baseNearest(i) });
     };
     try order(list.items);
     s.mix.scenes[slot].deinit(a);

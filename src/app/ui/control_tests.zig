@@ -332,6 +332,87 @@ test "a controller writes, carries, stretches and takes notes away" {
     h.tap("view", 1);
     try equal(4, h.clip().count);
 }
+test "the piano roll grid cycles through long note values and keeps the original grid indices" {
+    const r = try tests.Roll.init();
+    defer r.t.deinit();
+    const ui = r.t.ui;
+    const grids = [Ui.notes.step_count]struct { usize, []const u8, u32 }{
+        .{ 0, "1/16", 240 },
+        .{ 1, "1/32", 120 },
+        .{ 7, "OFF", 1 },
+        .{ 6, "1/16 T", 160 },
+        .{ 5, "1/8 T", 320 },
+        .{ 4, "1/8", 480 },
+        .{ 3, "1/4", 960 },
+        .{ 8, "1/2", 1920 },
+        .{ 2, "1/1", 3840 },
+        .{ 9, "2/1", 7680 },
+        .{ 10, "4/1", 15360 },
+        .{ 11, "8/1", 30720 },
+    };
+    for (grids) |g| {
+        try equal(g[0], ui.roll.step);
+        try std.testing.expectEqualStrings(g[1], Ui.notes.stepName(ui));
+        try equal(g[2], Ui.notes.gridOf(ui));
+        try equal(if (g[2] == 1) step else g[2], Ui.notes.stepOf(ui));
+        try r.t.click(.next_step);
+    }
+    try equal(0, ui.roll.step);
+}
+
+test "double-clicking the piano roll draws long notes at their exact tick lengths" {
+    const r = try tests.Roll.init();
+    defer r.t.deinit();
+    r.t.s.setLength(256);
+    const ui = r.t.ui;
+    ui.roll.step = 3; // Quarter notes.
+    for ([_]u32{ 1920, 3840, 7680, 15360, 30720 }) |length| {
+        try r.t.click(.next_step);
+        try r.t.press(.notes, 2);
+        try equal(1, r.clip().count);
+        const note = r.clip().played[0];
+        try equal(length, note.length);
+        try equal(0, note.start % length);
+        try expect(note.start + length <= r.clip().length());
+        Ui.notes.erase(r.t.s);
+    }
+}
+
+test "the controller writes and stretches long notes with a grid wider than the view" {
+    var h = try Hand.init();
+    defer h.t.deinit();
+    const s = h.t.s;
+    const ui = h.t.ui;
+    s.setLength(256);
+    const field = Ui.clip.roll(ui, s);
+    Ui.clip.zoom(ui, s, field.x, 8);
+    h.tap("l3", Ui.notes.step_count - 1);
+    try std.testing.expectEqualStrings("8/1", Ui.notes.stepName(ui));
+    const key = h.at()[1];
+    h.tap("a", 1);
+    try h.expectNotes(&.{.{ 0, 128, key }});
+    h.down("y");
+    h.tap("right", 1);
+    try h.expectNotes(&.{.{ 0, 256, key }});
+    h.tap("left", 1);
+    h.up("y");
+    try h.expectNotes(&.{.{ 0, 128, key }});
+    h.tap("right", 1);
+    try equal(128, h.at()[0]);
+    for (0..3) |_| {
+        _ = h.wait(0.01);
+        const k = Ui.clip.scale(ui, s);
+        try near(@as(f64, @floatFromInt(ui.roll.at)), k.tickAt(field.x), 1);
+    }
+    h.tap("a", 1);
+    try h.expectNotes(&.{ .{ 0, 128, key }, .{ 128, 128, key } });
+    h.tap("right", 1);
+    try equal(0, h.at()[0]);
+    s.setLength(16);
+    h.tap("left", 1);
+    try equal(0, h.at()[0]);
+}
+
 test "the cursor of a controller stays on the clip, in sight and on the grid" {
     var h = try Hand.init();
     defer h.t.deinit();
@@ -362,7 +443,7 @@ test "the cursor of a controller stays on the clip, in sight and on the grid" {
     try equal(4, h.at()[0]);
     // A clip that ends in the middle of a step of the grid.
     s.setLength(30);
-    for (0..3) |_| h.tap("l3", 1);
+    h.tap("l3", 6);
     try std.testing.expectEqualStrings("1/4", Ui.notes.stepName(ui));
     h.tap("left", 2);
     try equal(28, h.at()[0]);

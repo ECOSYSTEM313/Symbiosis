@@ -4,3 +4,7 @@
 pub const Engine = @import("engine.zig");
 pub const controls = @import("controls.zig");
 pub const project = @import("project.zig");
+
+test {
+    _ = Engine;
+}

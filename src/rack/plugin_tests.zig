@@ -157,6 +157,19 @@ test "a cable moves a parameter, and pulling it out puts the parameter back" {
     // The knob stays where the player left it.
     _ = p.watch(m);
     try equal(500, m.get(knob));
+    // Muting restores the base like an unplug, but keeps the same jack,
+    // mapping and cable so the effect can be brought back during playback.
+    const cv = &r.patch.cables.items[r.patch.cables.items.len - 1];
+    cv.muted = true;
+    try r.engine.publish(&r.patch);
+    r.engine.render(&buf);
+    try equal(500, p.parameters[0].knob(try current(p, 0)));
+    try expect(p.shown_jacks.in.isSet(2));
+    cv.muted = false;
+    try r.engine.publish(&r.patch);
+    r.engine.render(&buf);
+    try equal(900, p.parameters[0].knob(try current(p, 0)));
+    try equal(500, m.get(knob));
     r.patch.disconnect(r.patch.cables.items[r.patch.cables.items.len - 1]);
     try r.engine.publish(&r.patch);
     r.engine.render(&buf);

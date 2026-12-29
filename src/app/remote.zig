@@ -558,7 +558,7 @@ pub fn current(s: *const Session, to: Target) f32 {
         .dj => |k| return @import("decks.zig").current(s, k),
         .setting => |x| {
             const m = s.patch.find(x.id) orelse return 0;
-            return m.shareAt(x.index, m.heard(x.index));
+            return m.shareAt(x.index, m.baseValue(x.index));
         },
         .mode => |id| return if (stripOf(s, id)) |i| @as(f32, @floatFromInt(@backingInt(s.strips.items[i].mode))) / (modes - 1) else 0,
         .power => |id| return if (s.patch.find(id)) |m| @floatFromInt(@intFromBool(!m.off.load(.monotonic))) else 0,
@@ -657,7 +657,7 @@ pub fn turn(s: *Session, l: *Link, by: i32) void {
         const p = &m.about.params[x.index];
         if (p.labels) |all| {
             const last: i32 = @intCast(all.len - 1);
-            const v = m.nearest(x.index) + by;
+            const v = m.baseNearest(x.index) + by;
             // A button goes round, and a knob ends.
             Hands.pick(s, .{ .id = x.id, .index = x.index }, if (l.way == .toggle) @mod(v, last + 1) else std.math.clamp(v, 0, last));
             return s.balance();

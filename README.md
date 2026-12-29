@@ -34,7 +34,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **73 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and its own 139 instruments and effects as such plug-ins for other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 157 Symbiosis instruments and effects available in other programs
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - [**DAWproject**](#dawproject-exchange) to move a song between DAWs, with a preview of which parts transfer
@@ -47,6 +47,9 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 zig build -Doptimize=ReleaseSafe   # zig-out/Symbiosis.app, needs Zig 0.17.1
 zig build run                      # open the window
 zig build test                     # every test
+zig build test-graph               # offline graph and worker correctness checks
+zig build bench-graph -Doptimize=ReleaseSafe  # graph compiler and six decks, no device
+zig build bench-scheduler -Doptimize=ReleaseSafe  # offline serial and worker timings
 zig build plugins -Doptimize=ReleaseFast   # the devices as plug-ins for other programs
 zig build player -Dtarget=x86_64-windows   # plays songs on Windows and Linux, without a window
 ```
@@ -54,6 +57,8 @@ zig build player -Dtarget=x86_64-windows   # plays songs on Windows and Linux, w
 The macOS app uses Apple's Command Line Tools and fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) and Asio on the first build. Use `zig build -Dlink=false` to build without those dependencies.
 
 It opens with a small song to play with. **File > New** gives you two empty MIDI tracks and two audio tracks.
+
+The [real-time scheduling and hardware guide](Docs/Realtime_Scheduling.md) includes an executable multicore experiment, Rust Dragon pedal builds, Linux project packaging and a mini-PC image recipe. Run `zig build test-realtime test-pedal test-appliance` to check these targets without opening an audio device.
 
 ## Settings
 
@@ -462,7 +467,10 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 - **Length:** drag the end in the ruler, or use the buttons, from one sixteenth to 64 bars.
 - **Zoom:** pinch, turn the wheel with **⌘**, or drag the ruler up and down. Double-click the ruler to see everything.
 
-**NOTES** opens the piano roll. Double-click to write or delete a note, drag to move it, drag its end to change its length, and drag its line at the bottom for its velocity. Drag a frame or hold **Shift** to mark several. The arrows move marked notes, with **Shift** by octaves. On the drum lane, the keys show what is on the pads.
+**NOTES** opens the piano roll. Double-click to write or delete a note. Drag its body to move it or its line at the bottom to change velocity. Drag a frame or hold **Shift** to mark several. The arrows move marked notes, with **Shift** by octaves. On the drum lane, the keys show what is on the pads.
+
+- **Resize a note.** Hover over it to reveal the grip at the right edge. When the pointer changes to a horizontal arrow, drag left or right. The footer shows the length in beats and ticks. Hold **Shift** while dragging the edge to ignore the grid. Mark a chord to resize its notes together. If an end is offscreen, pull it back from the right edge of the roll.
+- **GRID** sets the length of new notes and the spacing for edits. After **1/4** come **1/2**, **1/1**, **2/1**, **4/1** and **8/1**. A whole note is four quarter-note beats. **8/1** lasts 32 beats, or eight bars in 4/4. Changing the grid leaves the loop length alone. Drag the ruler end to make the loop longer.
 
 **← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. If the marked notes are all on one key, the pressure of that key alone is among them. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve. **AUTOMATE** shows the same curves with more room and more tools.
 
@@ -766,7 +774,7 @@ The list at the left begins with what moves already. Below that are the mixer an
 | **FREE** | Whatever your hand does |
 
 - **Corners:** double-click to set one or to take it away, and drag it to move it. Drag the ring in the middle of a line to bend the line, and double-click it to make the line straight.
-- **GRID** goes from 1/32 to whole bars, or off. **Shift** draws freely, and **Option** draws a straight line with every tool.
+- **GRID** goes from 1/32 to 8/1, or off. **Shift** draws freely, and **Option** draws a straight line with every tool.
 - **START** is the value at the beginning. Drag it like a knob, or double-click it for the value of the knob itself.
 - What has only a few positions, such as the shape of an LFO, goes in steps.
 - **CLEAR** takes the lane away. A copied lane can go to any other knob, and into any other clip.
@@ -835,9 +843,68 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 | Ant Colony | Each key sends [a sequence through a cube](#a-cube-a-register-and-a-switch) of 64 cells and moves it to where the key is |
 | Marsh Frogs | Each key wakes [a melody that chooses its own way](#bursts-wandering-melodies-four-phases-and-tied-filters) around that note, with notes that croak in bursts |
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
+| [Cabinets](#cabinets) | Six patchable instruments built around three-oscillator banks, ring modulation, crossed envelopes and linear FM |
+| [Celestial](#celestial) | Twelve playable analog patches, from single-voice basses and leads to eight-voice organs, pads and bells |
 | [DRUM CANYON](#drum-canyon) | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
 
 Those from Delphi to Condor, Kelp Forest, those from Bluebell to Marsh Frogs, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
+
+### Celestial
+
+Open **Instruments → Celestial**, or press **⌘F** and search for `celestial`. Add words such as `bass`, `pad` or `sync` to narrow the list. Double-click a name to replace the instrument on the open MIDI track. In **Rack**, you can follow the cables and change any part of the instrument.
+
+To try them side by side, open [Celestial](Docs/Celestial.symbiosis). Each track has one instrument and an empty clip ready for recording. Select a track and play a MIDI keyboard, or press **M** to play on the computer keyboard. The first four instruments play one note at a time. The other eight take chords. All twelve respond to velocity, wheel and aftertouch.
+
+![Celestial open in the browser, all twelve tracks in the grid and the components of Io in Devices](src/app/assets/celestial.png)
+
+| Instrument | Inside the rack | Try this |
+| --- | --- | --- |
+| Io | A 303 oscillator through a diode ladder, with a Juno pulse and its own filter underneath | Overlap bass notes to slide. Move the wheel from saw toward square and press to open the ladder. |
+| Titan | Two detuned Model D saws over a 921 sine that restarts with each note | Hold a low key and raise the wheel. The sub oscillator starts modulating the filter at audio rate. |
+| Triton | Two synced MS oscillators through early and late MS filter circuits | Play hard to push the filters apart. Raise the wheel to mix in the ring modulator. |
+| Mercury | Two SSM2030s with hard sync, Poly-Mod and an SSM2040 filter | Strike a note, then lift the wheel as the envelope falls. The upper oscillator sweeps while the lower one holds the pitch. |
+| Saturn | A Juno DCO and a Curtis oscillator with separate IR3109 filters and opposite stereo motion | Hold a chord. Sweep the upper band with the wheel and press to brighten the lower layer. |
+| Neptune | Two brass layers with independent Swoop envelopes and a quiet triangle that bypasses both filters | Play a slow swell, bring in vibrato with the wheel, then lean on one note to bring it forward. |
+| Europa | Two SEM filters feed four corners of a vector mixer | Use the wheel to move from low pass to band pass. Pressure brings out the upper octave. |
+| Vega | A pair of 921s, a ring modulator and separate 911 envelopes for the strike and the ringing note | Alternate soft and hard strikes. Raise the wheel to shorten the metallic attack and narrow the filter band. |
+| Kepler-16b | Two CEM3394 voice chips with opposing filter envelopes | Hold a chord and move the wheel toward the upper chip. Part of the first oscillator also passes through the second filter. |
+| Oberon | A discrete oscillator feeding two pole-mix filters, one for the pick and one for the sustained note | Play short, accented notes. The wheel changes the waveform and pressure sweeps the phase filter. |
+| Helix | Three 921s tuned as organ stops, with a short percussion envelope | Hold a chord and raise the wheel to speed up the movement across the speakers. |
+| Andromeda | A separate vector path for each key moves among SSM, Curtis, Juno and discrete oscillators | Let a chord evolve. Use the wheel to steer across the mix and [MPE timbre](#mpe-and-per-note-expression) to move up and down. |
+
+### Cabinets
+
+Open [Cabinets.symbiosis](Docs/Cabinets.symbiosis), select a track and play. Each has an empty clip for your own performance. To use a patch in another project, open **Instruments → Cabinets** on a MIDI track and double-click its name. **⌘F** also finds them by `cabinets`, `arp 2600` or `moog modular`.
+
+![The Cabinets folder and six playable tracks, with the mixer, filter, envelopes and dual VCA of Enceladus in Devices](src/app/assets/cabinets.png)
+
+The first three take their cues from the [ARP 2600](https://www.korg.com/caen/products/synthesizers/arp2600_fs/specifications.php), especially its separate AR and ADSR envelopes, two ways to control gain, ring modulator and sample-and-hold. The other three use a shared pitch controller and a bank of 921 oscillators inspired by [Moog modular systems](https://api.moogmusic.com/sites/default/files/2018-11/Model_15_Tutorial_Reference.pdf). These are original Symbiosis patches. **Rack → CABLES** lets you trace, mute and replace the connections.
+
+| Instrument | How it works | Play it |
+| --- | --- | --- |
+| **Enceladus** | A saw, a pulse, a low triangle and pink noise meet in a driven mixer. One envelope holds the body of the note and another adds a brass attack. | Overlap notes for a glide. Raise the wheel to narrow the pulse and push the mixer harder. Pressure opens the filter. |
+| **Miranda** | An octave pair feeds a ring modulator. A dry triangle starts the note just before the reed swells. | Strike harder to bring out the attack. Raise the wheel to move the upper triangle toward a saw, then press to brighten the reed. |
+| **Nereid** | Each key runs a separate filter sweep. At the end of each cycle a new held voltage moves the pan and pulse width. | Stagger the notes of a chord so the sweeps fall out of step. Move the wheel to speed them up. Pressure lifts the cutoff. |
+| **Pleiades** | Two 921s at concert pitch and one an octave below feed a 904 ladder. Two 911 envelopes shape the filter and loudness. | Slide between notes. The wheel moves the two pulse widths in opposite directions. Press for vibrato and a brighter tone. |
+| **Rigel** | Two oscillators modulate a third through its linear FM jack. One is an octave above it, the other a twelfth. | Play softly for round tines. Strike harder for a sharp hammer, press to sustain the octave modulation and lift the wheel to introduce the twelfth. |
+| **Hyperion** | Two reeds pass through a moving notch. A high flute takes a separate path around the filter. | Hold a chord for the flute to come in. Raise the wheel to narrow the notch and speed up the pulse movement. Pressure moves the notch higher. |
+
+#### Four modules to reuse
+
+Find **Geyser** in **Modules → Envelopes and LFOs** and the other three in **Modules → Vintage circuits**. Each works on up to eight voices. The small graphs show how the knobs shape the signal. They leave out the changing voltages at the native jacks.
+
+- **Trident** takes **Pitch** in octaves. **Bend** moves all three outputs by the number of semitones set on the panel per unit of CV. **B TUNE** and **C TUNE** set intervals. **DETUNE** shifts B down and C up in cents, and **Spread** adds 50 cents at +1. Patch **Width** to several PWM inputs for one shared sweep.
+- **Geyser** rises on a gate or trigger. **Gate** holds at the peak until release, **One shot** completes both stages, and **Cycle** repeats while held. A trigger alone plays a complete shot. **Time** at +1 runs 16 times faster, −1 runs 16 times slower. **Inverse** is the negative envelope. **End** sends a one-sample pulse each time the release finishes.
+- **Spillway** mixes four stereo inputs. **Clean** takes the sum before saturation and output level. **Drive** adds up to 12 dB at +1, **BIAS** changes which side rounds off first and **Inverse** flips the polarity of **Out**.
+- **Headwaters** pairs a linear amplifier with an exponential one. Both pass A until you plug a second sound into B. Raise **B** to hear the second path. **Lin** and **Exp** default to full gain and close at zero. **Linear** and **Curve** let you take either signal before the pan control.
+
+Try a change on **Nereid**. Mute the cable from Geyser’s **End** to the noise module’s **Clock**. Pan and pulse width now follow the noise module’s own clock. Unmute it to bring each change back to the bottom of the filter sweep.
+
+#### Building another factory patch
+
+[Enceladus](src/app/cabinet_arp.zig) and [Pleiades](src/app/cabinet_moog.zig) are working examples. Give each part a local name, set its knobs by their panel names and list the cables by their jack names. The first part receives notes, the last supplies audio and `.under = true` puts a part on the second row. [Voice.build](src/app/voice.zig) checks the settings, jack types and duplicate cables at compile time. Adding a patch needs no changes to the audio callback.
+
+The [device definitions](src/rack/cabinet.zig) and [panels](src/app/ui/gauge.zig) share the same curve calculations. Run `zig build test-app -- cabinet` to exercise the controls, routing, browser and saved projects. Set `SYMBIOSIS_WRITE_CABINETS=1` for the showcase test to regenerate the example project.
 
 ### Coral Reef
 
@@ -917,6 +984,8 @@ They stand in front of an instrument. Most change the notes it gets.
 | [MIDI Control](#midi-control) | Hardware controls | Sends CC, NRPN or SysEx from eight knobs and passes notes and expression on to the instrument |
 | Zones | Splits and layers | Gives each of up to four instruments its own keys and strengths, [described below](#zones-splits-and-layers) |
 | Fairy Ring | Euclidean beat | Repeats the keys that are down on beats that lie as evenly as they can on up to 32 steps |
+
+For long patterns, **RATE** on Mountain Goat and Fairy Ring, **SYNC** on Hourglass and Cuckoo Clock, and **SPAN** on Hailstorm go up to **8/1**. Turn past **1/64** to reach **2/1**, **4/1** and **8/1**. This keeps the earlier positions available to saved presets. Symbiosis also adjusts older project automation, macro ranges and MIDI mappings to keep their timing.
 
 ### Zones: splits and layers
 
@@ -1213,7 +1282,7 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 
 Morphing between corners moves exposed controls only. With two or more of them, drag the point in the square to go from one to the other. **MORPH X** and **MORPH Y** on the module do the same, with knobs and jacks for clips, macros and cables. What has only a few positions jumps half way, and settings that a clip, a macro or a cable moves are left alone.
 
-A CLAP plug-in that allows it is pushed by the cable while its own knob stays where it is. In the other formats the cable turns the knob itself. If you close a jack, its cables go too, and the song keeps all of this.
+A CLAP plug-in that allows it is pushed by the cable while its own knob stays where it is. In the other formats the cable turns the knob itself. If you close a jack, its cables go too. To silence one temporarily, go to **Rack → CABLES → PLUG-IN** and click **ON** beside that connection. Click **OFF** to bring it back. **HIDE PLUG-IN WIRES** changes only the drawing.
 
 If a plug-in does not give its state when the song is saved, everything else is saved as usual. The file then holds the last state of it that Symbiosis knows, and the line at the bottom names the plug-in.
 
@@ -1256,7 +1325,7 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ![Bison as a plug-in: the ten parts of the synth in three rows, below its name](src/app/assets/guest.png)
 
-68 instruments and drums and 71 audio effects of Symbiosis also work as plug-ins in other programs, as **VST3**, **Audio Unit** and **CLAP**. They play exactly what they play in the rack, because they are the same devices.
+Symbiosis provides 86 instruments and drums, including the six [Cabinets](#cabinets) patches, and 71 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
@@ -1281,6 +1350,22 @@ Each of the three is one file with all devices in it. Your program lists them on
 - **Modules:** drag them in from the browser, move them by their title, remove them with **×**. The cables on both sides of an effect are joined when it goes. Scroll or drag the background to see the rest.
 - One cable carries up to eight voices. Pitch is one unit per octave with 0 at middle C, and gates run from 0 to 1.
 
+### CV on device controls
+
+Open [CV Modulation](Docs/CV%20Modulation.symbiosis) in **Rack** and hold a key. The LFO sweeps the wavetable position and filter cutoff in opposite directions. In **CABLES → PARAM CV**, switch the **Channel / PAN** route on to hear the same LFO move the sound from side to side. The track is ready to play with no external equipment.
+
+![Rack showing the LFO and CV In connections, positive and negative depth, and a muted pan cable](src/app/assets/cv-cables.png)
+
+1. Drag a yellow CV output from an LFO, envelope, sequencer or [CV In](#cv-in). Eligible knobs and choices light up. Drop on a highlighted control.
+2. Click the dot on the control to find its cable. Drag **DEPTH** to hear the amount change. **Shift** gives finer adjustment. **−** and **+** step by five percentage points, or one with **Shift**. Double-click the depth to reset it to +100%.
+3. **ON** and **OFF** switch an individual connection. An inactive cable stays in the list and appears dashed. Drag its dot to another control to repatch, or choose **REMOVE** to disconnect it. **ALL**, **PARAM CV** and **PLUG-IN** filter the list. Click a source or destination to bring the device into view.
+
+At +25%, a signal of +1 moves a control by a quarter of its range. Negative depth reverses the direction. The movements add together on top of the knob, macro or automation value, then stop at the control's limits. A frequency control follows its logarithmic scale and choices move in whole steps. Use the dedicated pitch, gate and modulation jacks for per-voice or audio-rate signals. A shared control takes the average of the source voices once per processing block of up to 64 samples.
+
+Plug-ins use **JACKS** for assigning parameters. Macros keep their own CV inputs. Hardware routing, monitoring, master output and fixed settings stay manual. Cable switches and depths travel with a song or chain preset. Songs using the new wiring require project format 22, and chains using it require chain format 2.
+
+### Rack modules
+
 | Module | What it does |
 | --- | --- |
 | Clips | The clip's notes and the keys you play, on one jack for each lane and one for all. On an audio track, its sound |
@@ -1290,6 +1375,7 @@ Each of the three is one file with all devices in it. Your program lists them on
 | Aspen Grove | An additive oscillator of 64 partials, [described below](#sounds-of-your-own-and-two-more-oscillators) |
 | Lyrebird, Taproot | A complex oscillator and a subharmonic one, [described below](#west-coast-and-undertones) |
 | Fiddlehead, Moonflower | A wave folder and a low-pass gate, [described below](#west-coast-and-undertones) |
+| Trident, Geyser, Spillway, Headwaters | A [three-oscillator controller, cycling envelope, saturating mixer and dual VCA](#four-modules-to-reuse) |
 | Foothills, Dandelion | A slope generator and random voltages, [described below](#west-coast-and-undertones) |
 | Driftwood | A body that is [struck or bowed](#driftwood) |
 | Gossamer, Bulrush | A string and a pipe, [described below](#strings-pipes-and-things-that-are-hit) |
@@ -1318,7 +1404,7 @@ The **Wavetable osc** and the **Granular osc** play a sound of yours. Press **LO
 
 - The Wavetable osc makes a table of up to 64 cycles of it, which becomes **Own**, the last of its tables. A sound with a pitch is cut into single cycles along its length, lined up so that they do not cancel as you scan. A file that is already a table, in cycles of 2048 frames, is taken as it is, and a very short one is a single cycle. **POSITION** and the jack **Scan** go from the first cycle to the last, and every **WARP** works on it.
 - The Granular osc takes its grains from up to twenty seconds of it, once **SOURCE** says **Own**. It finds the note of the sound, so that the keys play it in tune, and takes a sound without a pitch for a middle C. **POSITION** and **SCAN** move through it.
-- **Grain** takes its grains from a sound of yours in the same way. Drop a file on it.
+- **Grain** takes its grains from a sound of yours in the same way. Drop a file on it. With **Rhythm loop** on and the transport playing, the first grain sounds as you press a key and more follow on the **Grid** as long as you hold it. For rhythmic volume changes, enable **Gate VCA**, choose a **Trigger** division and adjust **Gate length**. Both **Grid** and **Trigger** go up to **8/1**. Rhythm loop and Gate VCA start off.
 
 Two oscillators have no original in another of these projects:
 
@@ -1374,6 +1460,8 @@ One oscillator with eighteen engines, after the idea of the macro oscillators in
 ![Orb Weaver, Cicada and Whirlpool, Stepping Stones, Beaver, Estuary and Braided River](src/app/assets/works.png)
 
 These seven make and change voltages. In time with the song, a sequence lies on the same step wherever you start.
+
+Set **SYNC** on Orb Weaver or Cicada to **8/1** for one step every 32 beats. Motion's **SYNC** and **CLOCK** controls also reach **8/1**.
 
 - **Orb Weaver** is a sequencer of up to 16 steps. Draw the **NOTES** and how often each of them sounds, its **CHANCES**. It walks forward, backward, to and fro, by chance or on a **Grid** of four by four, where the clock moves it sideways and every **DOWN** ticks, or a gate on **Down**, move it to the next row.
 - **Cicada** is a clock with four hands. Each divides it, and plays **HITS** out of **OF** as evenly as possible, turned by **TURN**. **SWING** delays every second step, and **Ramp** rises once in each.
@@ -1700,7 +1788,9 @@ Each surface of your own is a small text file in `Music/Symbiosis/Surfaces` that
 | **MASTER ON** | The pair of outputs with the master |
 | **CLICK AND BROWSER ON** | Another pair for the metronome and what you listen to in the browser, for headphones that only you wear |
 
-Below that is how long a sound takes to the jacks, and from the input to the output while a track listens. **DROPOUTS** counts how often the device went without sound. **MAX** is the slowest callback in microseconds. **LATE** counts callbacks that exceeded their buffer time. **MIDI LOST** counts rejected messages in the engine’s input, typing, output and clock queues. **INVALID** and **TINY** count nonfinite and subnormal samples replaced by silence at the output. Click **RESET** or either counter row to clear all these readings.
+Below that is how long a sound takes to the jacks, and from the input to the output while a track listens. **DROPOUTS** counts overloads reported by the device. **MAX** is the slowest callback in microseconds. **LATE** counts callbacks that exceeded their buffer time. When the song and device rates match, **WORST** shows the largest excess and **MOST LATE IN A ROW** shows the longest run of missed deadlines. **MIDI LOST** counts rejected messages in the engine’s input, typing, output and clock queues. **INVALID** and **TINY** count nonfinite and subnormal samples replaced by silence at the output. Click **RESET** or either counter row to clear these readings.
+
+To run six decks through the current Mac output without making sound, use `zig build run -Doptimize=ReleaseSafe -- device 10 locked`. Use `decks` for variable speed without key lock. The test leaves the device rate and buffer size alone. See [graph and playback benchmarks](Docs/Optimization.md#graph-and-playback-benchmarks) for the offline tests and how to read the numbers.
 
 **OUT** has a row for each track and a column for each pair of outputs. Click where they meet, and the track goes there instead of the master, with its effects, its level and its pan. Click again, or on **MASTER**, and it is back. Groups and returns can do the same. A track in a group goes back to its **GROUP**. The mixer shows the pair beside **READ**, and a click on it leads here.
 

@@ -21,6 +21,38 @@ const equal = std.testing.expectEqual;
 const never = std.math.maxInt(u64);
 const bar = 96000;
 
+test "routing cable bounce takes only active audio feeds and no parameter CV" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.audio);
+    const x = &s.strips.items[i];
+    const lfo = try s.put(.lfo, 0, 0);
+    try s.connect(.{ .from = lfo.id, .output = 0, .to = x.channel.id, .input = x.channel.cvInput(0).?, .depth = -57 });
+    const place = Bounce.Place{ .folder = "", .name = "Channel", .only = .{ .strip = i, .part = .{ .scene = 0, .ticks = 960 }, .speed = 120 } };
+    const j = try Bounce.create(io, alloc, s, place);
+    defer j.destroy();
+    try equal(1, j.streams.len);
+    try equal(1, j.streams[0].taps.len);
+    try equal(x.module.id, j.streams[0].taps[0].module.?.id);
+    try s.setCable(.{ .from = x.module.id, .output = 0, .to = x.channel.id, .input = 0 }, true, 100);
+    try std.testing.expectError(error.Silent, Bounce.create(io, alloc, s, place));
+}
+
+test "routing cable muted output is not exported as a separate live stem" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const x = s.strips.items[0].channel;
+    const route = for (s.patch.cables.items) |c| {
+        if (c.from == x.id and c.output == 0) break c;
+    } else return error.NoOutlet;
+    try s.setCable(route, true, 100);
+    try set(s, .{ .what = 3, .files = 1 });
+    for (0..3) |mode| {
+        try set(s, .{ .stems = @as(i32, @intCast(mode)) });
+        try std.testing.expectError(error.Silent, Bounce.create(io, alloc, s, .{ .folder = "", .name = "Muted" }));
+    }
+}
+
 /// A project, and a folder for what comes of it.
 const Rig = struct {
     s: *Session,

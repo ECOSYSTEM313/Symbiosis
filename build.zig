@@ -52,8 +52,9 @@ pub fn build(b: *std.Build) !void {
     const drivers = module(b, "src/drivers/root.zig", target, optimize);
     drivers.link_libc = true;
     const player = module(b, "src/player.zig", target, optimize);
+    const graph_bench = module(b, "src/bench_graph.zig", target, optimize);
     player.addImport("drivers", drivers);
-    for ([_]*std.Build.Module{ app, plug, plist, player }) |m| {
+    for ([_]*std.Build.Module{ app, plug, plist, player, graph_bench }) |m| {
         // Plug-ins always take their clock from the host.
         const options = b.addOptions();
         options.addOption(bool, "link", m == app and link);
@@ -116,6 +117,10 @@ pub fn build(b: *std.Build) !void {
     run.addPassthruArgs();
     b.step("run", "Run without installing. Add -- help to list the commands").dependOn(&run.step);
 
+    const bench = b.addRunArtifact(b.addExecutable(.{ .name = "bench-graph", .root_module = graph_bench }));
+    bench.addPassthruArgs();
+    b.step("bench-graph", "Measure graph compilation and six DJ decks without opening an audio device").dependOn(&bench.step);
+
     const all = b.step("test", "Run every test");
     const quick = b.step("test-app", "Test the rack, the clip player and the interface");
     const sound = b.step("test-synth", "Compare the oscillators, filters and drums with their originals");
@@ -137,6 +142,46 @@ pub fn build(b: *std.Build) !void {
     share(b, sound, drums, 4);
     // More parts than cores, so that nobody waits for the longest one.
     share(b, quick, app, 24);
+    // Narrow entry points for devices that cannot host the whole rack.
+    const tone = module(b, "src/fx/tone.zig", target, optimize);
+    const pedal = module(b, "src/pedal/root.zig", target, optimize);
+    pedal.addImport("tone", tone);
+    const unit = b.addObject(.{ .name = "symbiosis-pedal", .root_module = pedal });
+    const deploy = b.addInstallFile(unit.getEmittedBin(), "lib/symbiosis-pedal.o");
+    const board = b.step("pedal", "Build the fixed-memory Rust Dragon object for a board SDK");
+    board.dependOn(&deploy.step);
+    board.dependOn(&b.addInstallFile(b.path("src/pedal/symbiosis_pedal.h"), "include/symbiosis_pedal.h").step);
+    const pedals = b.step("test-pedal", "Compare the pedal with the DAW's Rust Dragon");
+    share(b, pedals, pedal, 1);
+    all.dependOn(pedals);
+    const appliance = b.step("test-appliance", "Check Linux overlay layout, media paths and player architecture");
+    share(b, appliance, module(b, "hardware/linux/stage.zig", target, optimize), 1);
+    all.dependOn(appliance);
+
+    // The one Zig listing in the engineering guide is the tested source.
+    const guide = @embedFile("Docs/Realtime_Scheduling.md");
+    const fence = "\n```zig";
+    const start = (std.mem.find(u8, guide, fence) orelse return error.MissingPrototype) + fence.len;
+    const stop = std.mem.find(u8, guide[start..], "\n```") orelse return error.UnclosedPrototype;
+    const written = b.addWriteFiles();
+    const realtime = b.createModule(.{
+        .root_source_file = written.add("realtime.zig", std.mem.trimStart(u8, guide[start..][0 .. stop + 1], "\r\n")),
+        .target = target,
+        .optimize = optimize,
+    });
+    realtime.addImport("tone", tone);
+    const timing = b.step("test-realtime", "Exercise deadline-independent rendering, seeks and worker stalls");
+    share(b, timing, realtime, 1);
+    all.dependOn(timing);
+    const rt = b.addRunArtifact(b.addExecutable(.{ .name = "bench-realtime", .root_module = realtime }));
+    b.step("bench-realtime", "Measure serial, live, ahead and combined scheduling offline").dependOn(&rt.step);
+
+    const experiment = module(b, "tools/graph_lab.zig", target, optimize);
+    const lab = b.step("test-graph", "Check the isolated graph compiler and experimental helper against serial rendering");
+    share(b, lab, experiment, 1);
+    all.dependOn(lab);
+    const compare = b.addRunArtifact(b.addExecutable(.{ .name = "bench-scheduler", .root_module = experiment }));
+    b.step("bench-scheduler", "Compare serial and persistent-helper timing on two offline graphs").dependOn(&compare.step);
     const effects = b.step("test-fx", "Test the effects");
     share(b, effects, fx, 4);
     const circuits = b.step("test-analog", "Test the circuit models");

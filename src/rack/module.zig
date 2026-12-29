@@ -20,6 +20,7 @@ const Vintage = @import("vintage.zig");
 const West = @import("west.zig");
 pub const Works = @import("works.zig");
 pub const Wilds = @import("wilds.zig");
+pub const Cabinet = @import("cabinet.zig");
 pub const Marsh = @import("marsh.zig");
 pub const Tuner = @import("tuner.zig");
 pub const Macros = @import("macros.zig");
@@ -34,7 +35,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -45,6 +46,12 @@ pub const Analysis = @import("analysis.zig");
 pub const sends = 4;
 pub const first_send = 5;
 pub const max_in = Plugin.ins.len;
+/// Native ports have small indices. The upper half of a cable's input byte
+/// names a knob without changing any existing jack address.
+pub const cv_base: usize = 128;
+comptime {
+    std.debug.assert(max_in <= cv_base);
+}
 
 fn cv(name: []const u8) Port {
     return .{ .name = name, .type = .cv };
@@ -171,6 +178,9 @@ const grain_params = blk: {
         a[@backingInt(id)].name = name;
         a[@backingInt(id)].hidden = false;
     }
+    // Keep the names used by saved patches and the plug-in parameter IDs.
+    for ([_]grain.controls.Id{ .loop, .grid, .vca, .gate, .trigger }) |id|
+        a[@backingInt(id)].hidden = false;
     a[grain.controls.specs.len] = knob("TOUCH", 25);
     break :blk a;
 };
@@ -481,6 +491,7 @@ pub fn describe(kind: Kind) *const Descriptor {
     if (motionOf(kind)) |k| return Motion.describe(k);
     if (worksOf(kind)) |k| return Works.describe(k);
     if (wildsOf(kind)) |k| return Wilds.describe(k);
+    if (cabinetOf(kind)) |k| return Cabinet.describe(k);
     if (marshOf(kind)) |k| return Marsh.describe(k);
     return if (synthOf(kind)) |k| &drum_table[@intCast(@backingInt(k))] else table.getPtrConst(kind);
 }
@@ -514,6 +525,12 @@ pub fn worksOf(kind: Kind) ?Works.Kind {
 }
 pub fn wildsOf(kind: Kind) ?Wilds.Kind {
     return std.meta.stringToEnum(Wilds.Kind, @tagName(kind));
+}
+pub fn cabinetOf(kind: Kind) ?Cabinet.Kind {
+    return switch (kind) {
+        inline .trident, .geyser, .spillway, .headwaters => |k| @field(Cabinet.Kind, @tagName(k)),
+        else => null,
+    };
 }
 pub fn marshOf(kind: Kind) ?Marsh.Kind {
     return std.meta.stringToEnum(Marsh.Kind, @tagName(kind));
@@ -608,7 +625,7 @@ pub fn drum(kind: drums.Kind) Kind {
 /// Runs once per voice of what is plugged in. The others add all voices up.
 pub fn poly(kind: Kind) bool {
     if (motionOf(kind)) |k| return k.family() != .event;
-    return oscillates(kind) or vintageOf(kind) != null or westOf(kind) != null or worksOf(kind) != null or wildsOf(kind) != null or marshOf(kind) != null or switch (kind) {
+    return oscillates(kind) or vintageOf(kind) != null or westOf(kind) != null or worksOf(kind) != null or wildsOf(kind) != null or marshOf(kind) != null or cabinetOf(kind) != null or switch (kind) {
         .filter, .z1_filter, .adsr, .amp, .lfo, .protein_filter, .protein_control => true,
         else => false,
     };
@@ -617,7 +634,7 @@ pub fn poly(kind: Kind) bool {
 /// Worth skipping when nobody listens.
 pub fn heavy(kind: Kind) bool {
     if (vintageOf(kind)) |k| return Vintage.heavy(k);
-    return oscillates(kind) or kind == .filter or kind == .z1_filter or kind == .protein_filter or kind == .fiddlehead or kind == .moonflower or kind == .dragonfly or kind == .damselfly;
+    return oscillates(kind) or kind == .spillway or kind == .filter or kind == .z1_filter or kind == .protein_filter or kind == .fiddlehead or kind == .moonflower or kind == .dragonfly or kind == .damselfly;
 }
 /// The jack that shuts out voices whose envelope is at rest. What is shut out is
 /// what comes in at the first jack, or what a chip makes itself.
@@ -636,6 +653,8 @@ pub const Ride = struct {
     preview: std.atomic.Value(i32) = .init(none),
     /// In the units of the setting, as float bits. No number while no clip moves it.
     value: std.atomic.Value(u32) = .init(nobody),
+    /// A CV result for playback and the panel. Never saved as a knob edit.
+    cv_value: std.atomic.Value(u32) = .init(nobody),
     /// Set by the main thread. When a clip begins, the audio thread sends away who
     /// does not hold on.
     hand: std.atomic.Value(Hand) = .init(.away),
@@ -770,6 +789,7 @@ const State = union(enum) {
     motion: *Motion,
     works: *Works,
     wilds: *Wilds,
+    cabinet: Cabinet.State,
     marsh: *Marsh,
     starling: *Starling,
     tuner: *Tuner,
@@ -953,6 +973,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .fiddlehead, .moonflower, .foothills, .dandelion => .{ .west = try West.create(alloc, westOf(kind).?) },
         .orb_weaver, .cicada, .stepping_stones, .beaver, .estuary, .whirlpool, .braided_river => .{ .works = try Works.create(alloc, worksOf(kind).?) },
         .dragonfly, .beehive, .centipede, .switchback, .crossroads => .{ .wilds = try Wilds.create(alloc, wildsOf(kind).?) },
+        .trident, .geyser, .spillway, .headwaters => .{ .cabinet = .init(cabinetOf(kind).?) },
         .sapsucker, .bowerbird, .water_strider, .damselfly => .{ .marsh = try Marsh.create(alloc, marshOf(kind).?) },
         .z1_filter => .{ .z1_filter = try make(alloc, Z1Filter) },
         .filter => blk: {
@@ -1079,7 +1100,7 @@ pub fn release(m: *Module) void {
             m.alloc.destroy(b);
         },
         .out => |o| m.alloc.destroy(o.analysis),
-        .voices, .adsr, .amp, .mix, .input, .outward, .cv_out, .cv_in, .channel, .lfo, .color, .transient, .macros, .blend => {},
+        .cabinet, .voices, .adsr, .amp, .mix, .input, .outward, .cv_out, .cv_in, .channel, .lfo, .color, .transient, .macros, .blend => {},
         inline else => |p| m.alloc.destroy(p),
     }
     m.alloc.free(m.params);
@@ -1125,17 +1146,38 @@ pub fn wanted(m: *const Module, i: usize) bool {
 pub fn yield(m: *Module, i: usize) void {
     _ = m.rides[i].hand.cmpxchgStrong(.was, .away, .monotonic, .monotonic);
 }
-/// The setting as it is heard: what a clip makes of it, or else the knob.
-pub fn heard(m: *const Module, i: usize) f32 {
+/// The position before CV, including a macro, preview or automation.
+pub fn baseValue(m: *const Module, i: usize) f32 {
     const v = m.rides[i].preview.load(.acquire);
     if (v != Ride.none) return @floatFromInt(v);
     return m.led(i) orelse @floatFromInt(m.get(i));
 }
+/// Audio thread. Sum all cable depths before clamping in the knob's scale.
+pub fn modulate(m: *Module, i: usize, amount: f32) void {
+    var bits = Ride.nobody;
+    if (amount != 0 and std.math.isFinite(amount)) {
+        const share = m.shareAt(i, m.baseValue(i));
+        const p = &m.about.params[i];
+        const value = m.valueAt(i, std.math.clamp(share + amount, 0, 1));
+        bits = @bitCast(std.math.clamp(value, @as(f32, @floatFromInt(p.min)), @as(f32, @floatFromInt(p.max))));
+    }
+    m.rides[i].cv_value.store(bits, .monotonic);
+}
+pub fn heard(m: *const Module, i: usize) f32 {
+    const v = m.rides[i].cv_value.load(.monotonic);
+    return if (v != Ride.nobody) @bitCast(v) else m.baseValue(i);
+}
 /// The same as a whole number.
 pub fn nearest(m: *const Module, i: usize) i32 {
+    const v = m.rides[i].cv_value.load(.monotonic);
+    if (v != Ride.nobody) return @intFromFloat(@round(@as(f32, @bitCast(v))));
+    return m.baseNearest(i);
+}
+/// Start edits from the knob position, never from a momentary CV peak.
+pub fn baseNearest(m: *const Module, i: usize) i32 {
     const trial = m.rides[i].preview.load(.acquire);
     if (trial != Ride.none) return trial;
-    return if (m.led(i)) |v| @intFromFloat(@round(v)) else m.get(i);
+    return if (m.led(i)) |led_value| @intFromFloat(@round(led_value)) else m.get(i);
 }
 /// Main thread: whether a setting has no place on the panel, at least not now.
 pub fn hides(m: *const Module, i: usize) bool {
@@ -1147,9 +1189,35 @@ pub fn shows(m: *const Module, output: bool, jack: usize) bool {
     return m.state != .plugin or m.state.plugin.shown_jacks.has(output, jack);
 }
 pub fn jackName(m: *const Module, output: bool, jack: usize) []const u8 {
+    if (!output) if (m.cvParam(jack)) |i| return m.about.params[i].name;
     if (m.state == .plugin) return m.state.plugin.jackName(output, jack);
     if (m.kind == .input and output) return way_names[@intCast(m.get(1))][jack];
     return (if (output) m.about.out else m.about.in)[jack].name;
+}
+/// Only automatable settings that the audio processor actually reads.
+/// Hardware routing, track monitoring and master controls stay manual.
+/// Plug-ins and macros have their own CV jacks and depth controls.
+pub fn cvInput(m: *const Module, i: usize) ?u8 {
+    if (m.parent != 0 or i >= 256 - cv_base or !m.movable(i)) return null;
+    const p = m.about.params[i];
+    if (p.min >= p.max) return null;
+    switch (m.kind) {
+        .track, .tape, .input, .out, .outward, .cv_in, .cv_out, .pigeon, .courier, .plugin, .macros => return null,
+        .protein_control, .protein_osc, .protein_effect, .protein_filter => return null,
+        .channel => if (p.labels != null) return null,
+        else => {},
+    }
+    return @intCast(cv_base + i);
+}
+pub fn cvParam(m: *const Module, input: usize) ?usize {
+    if (input < cv_base) return null;
+    const i = input - cv_base;
+    _ = m.cvInput(i) orelse return null;
+    return i;
+}
+pub fn inputType(m: *const Module, input: usize) ?sig.Type {
+    if (input < m.about.in.len) return m.about.in[input].type;
+    return if (m.cvParam(input) != null) .cv else null;
 }
 /// Whether a clip may move a setting. It cannot if the rack has to make room for
 /// it first, or if others follow from it.
@@ -1370,6 +1438,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .motion => |x| x.process(m, in, ctx, from, to),
         .works => |x| x.process(m, in, ctx, from, to),
         .wilds => |x| x.process(m, in, ctx, from, to),
+        .cabinet => |*x| x.process(m, in, ctx, from, to),
         .marsh => |x| x.process(m, in, ctx, from, to),
         .tuner => |x| x.process(m, in, from, to),
         .macros => |*x| x.process(m, in, ctx.frames, from, to),
@@ -1534,6 +1603,7 @@ pub fn opens(m: *const Module, sources: []const *const Signal) u8 {
     const closes = switch (m.state) {
         .amp => |*g| g[1].value == 1 and m.nearest(1) == 100,
         .vintage => |x| x.closes(m),
+        .cabinet => m.kind == .headwaters,
         else => unreachable,
     };
     if (sources.len == 0 or !closes) return 0xff;

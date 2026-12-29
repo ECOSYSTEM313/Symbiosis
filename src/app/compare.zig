@@ -103,6 +103,8 @@ pub fn read(a: std.mem.Allocator, text: []const u8) !File {
 }
 /// Everything in the report belongs to the arena `a`, or to the files.
 pub fn compare(a: std.mem.Allocator, old: *const File, new: *const File) !Report {
+    try old.validateCables();
+    try new.validateCables();
     var x = Work{ .meters = meterMap(new), .a = a, .old = old, .new = new };
     for (old.modules) |*e| try x.before.put(a, e.id, e);
     for (new.modules) |*e| try x.after.put(a, e.id, e);
@@ -525,17 +527,32 @@ const Work = struct {
         // Those of a device that came or went are no news.
         var more: usize = 0;
         var less: usize = 0;
-        for (x.new.cables) |c| more += @intFromBool(x.stays(c) and !has(x.old.cables, c));
-        for (x.old.cables) |c| less += @intFromBool(x.stays(c) and !has(x.new.cables, c));
+        var muted: usize = 0;
+        var unmuted: usize = 0;
+        var depths: usize = 0;
+        for (x.new.cables, 0..) |c, i| {
+            if (!x.stays(c)) continue;
+            const j = cableIndex(x.old.cables, c) orelse {
+                more += 1;
+                continue;
+            };
+            const prior = x.old.cable(j);
+            const next = x.new.cable(i);
+            muted += @intFromBool(!prior.muted and next.muted);
+            unmuted += @intFromBool(prior.muted and !next.muted);
+            depths += @intFromBool(prior.depth != next.depth);
+        }
+        for (x.old.cables) |c| less += @intFromBool(x.stays(c) and cableIndex(x.new.cables, c) == null);
         // Whatever was put between two others has cut one.
         if (x.came.items.len + x.went.items.len > 0) {
             more -|= x.went.items.len;
             less -|= x.came.items.len;
         }
-        if (more + less > 0) {
-            try x.line(null, "", "Cables: {d} new, {d} gone", .{ more, less });
-            try x.tail.append(x.a, "cables");
-        }
+        if (more + less > 0) try x.line(null, "", "Cables: {d} new, {d} gone", .{ more, less });
+        if (muted > 0) try x.line(null, "", "{d} cable{s} muted", .{ muted, if (muted == 1) "" else "s" });
+        if (unmuted > 0) try x.line(null, "", "{d} cable{s} unmuted", .{ unmuted, if (unmuted == 1) "" else "s" });
+        if (depths > 0) try x.line(null, "", "CV depth changed on {d} cable{s}", .{ depths, if (depths == 1) "" else "s" });
+        if (more + less + muted + unmuted + depths > 0) try x.tail.append(x.a, "cables");
         if (!alike(x.old.macros, x.new.macros)) {
             try x.line(null, "", "Macros: {d} → {d} links", .{ x.old.macros.len, x.new.macros.len });
             try x.tail.append(x.a, "macros");
@@ -560,9 +577,9 @@ const Work = struct {
         if (c[1] == 0 and x.regrouped.contains(c[0])) return false;
         return x.both.contains(c[0]) and x.both.contains(c[2]);
     }
-    fn has(all: []const [4]u32, c: [4]u32) bool {
-        for (all) |o| if (std.mem.eql(u32, &o, &c)) return true;
-        return false;
+    fn cableIndex(all: []const [4]u32, c: [4]u32) ?usize {
+        for (all, 0..) |o, i| if (std.mem.eql(u32, &o, &c)) return i;
+        return null;
     }
     fn sum(x: *Work) ![]const u8 {
         if (x.clips == 1) try x.say("{s}", .{x.clip}) else if (x.clips > 1) try x.say("{d} clips", .{x.clips});

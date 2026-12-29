@@ -711,13 +711,34 @@ pub fn moveModule(s: *Session, id: u32, row: u8, before: ?u32) void {
     items.insertAssumeCapacity(to, place);
 }
 pub fn connect(s: *Session, cable: Patch.Cable) !void {
-    const from = s.patch.find(cable.from) orelse return;
-    const to = s.patch.find(cable.to) orelse return;
-    try s.patch.connect(from, cable.output, to, cable.input);
+    if (s.patch.find(cable.from) == null or s.patch.find(cable.to) == null) return;
+    try s.patch.connectCable(cable);
     errdefer s.patch.disconnect(cable);
     try s.engine.publish(&s.patch);
     s.balance();
     s.attend();
+}
+/// Publish only the edited graph. A route muted to break a feedback
+/// loop must stay muted if re-enabling it would make the patch invalid.
+pub fn setCable(s: *Session, cable: Patch.Cable, muted: bool, depth: i16) !void {
+    for (s.patch.cables.items) |*c| if (c.same(cable)) {
+        if (c.muted == muted and c.depth == depth) return;
+        const before = c.*;
+        errdefer c.* = before;
+        c.muted = muted;
+        c.depth = depth;
+        if (!c.validDepth()) return error.NoSuchPort;
+        if (muted == before.muted) {
+            // Cover both the currently audible plan and a queued replacement.
+            if (!muted) for (s.engine.plans.items) |plan| plan.setDepth(c.*);
+            return;
+        }
+        try s.engine.publish(&s.patch);
+        s.balance();
+        s.attend();
+        return;
+    };
+    return error.NoSuchPort;
 }
 pub fn disconnect(s: *Session, cable: Patch.Cable) !void {
     s.patch.disconnect(cable);
@@ -725,12 +746,13 @@ pub fn disconnect(s: *Session, cable: Patch.Cable) !void {
     s.attend();
     try s.engine.publish(&s.patch);
 }
-/// Takes away all cables that lead to a module. The caller publishes.
+/// Takes away the track's recording source. The caller publishes.
 pub fn unplug(s: *Session, id: u32) void {
     var i = s.patch.cables.items.len;
     while (i > 0) {
         i -= 1;
-        if (s.patch.cables.items[i].to == id) _ = s.patch.cables.orderedRemove(i);
+        const c = s.patch.cables.items[i];
+        if (c.to == id and c.input == 0) _ = s.patch.cables.orderedRemove(i);
     }
 }
 
@@ -1197,7 +1219,7 @@ const Heard = struct { pads: bool = false, rest: bool = false };
 fn listeners(s: *const Session, from: u32, depth: usize, out: *Heard) void {
     if (depth > longest) return;
     const source = s.patch.find(from).?;
-    for (s.patch.cables.items) |c| if (c.from == from and source.speaks(c.output)) {
+    for (s.patch.cables.items) |c| if (!c.muted and c.from == from and source.speaks(c.output)) {
         const to = s.patch.find(c.to).?;
         const kind = to.kind;
         if (to.kind == .zones and source.kind == .track and c.output == Track.first_lane + Track.drum_lane) {
@@ -1599,7 +1621,7 @@ pub fn pickLane(s: *Session, i: usize) void {
 /// Something in the rack listens to the audio input, so the device has to run.
 pub fn listens(s: *const Session) bool {
     if (s.engine.room.talk.load(.monotonic)) return true;
-    for (s.patch.cables.items) |c| if (s.patch.find(c.from).?.kind == .input) return true;
+    for (s.patch.cables.items) |c| if (!c.muted and s.patch.find(c.from).?.kind == .input) return true;
     return Pigeons.listens(s);
 }
 /// The open track records, or something else does along the timeline.

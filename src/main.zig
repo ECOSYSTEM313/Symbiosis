@@ -28,12 +28,13 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|lab|studio|clip-view|session|dj|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
     \\Symbiosis scan PLUG-IN             say what is in a CLAP or VST3 bundle
-    \\Symbiosis device [SECONDS]         list the audio interfaces and run one without sound
+    \\Symbiosis device [SECONDS] [decks|locked]
+    \\                                   silent callback test with the starter song or six decks
     \\
 ;
 pub fn main(init: std.process.Init) !void {
@@ -88,7 +89,9 @@ pub fn main(init: std.process.Init) !void {
     } else if (is(args[1], "scan") and args.len > 2) {
         try scan(init, alloc, args[2]);
     } else if (is(args[1], "device")) {
-        try device(init, alloc, if (args.len > 2) try std.fmt.parseInt(u32, args[2], 10) else 3);
+        const workload: Workload = if (args.len <= 3) .song else std.meta.stringToEnum(Workload, args[3]) orelse return error.InvalidWorkload;
+        if (args.len > 4) return error.InvalidArgument;
+        try device(init, alloc, if (args.len > 2) try std.fmt.parseInt(u32, args[2], 10) else 3, workload);
     } else try help(init);
 }
 /// What follows goes behind what somebody else has written into the same file.
@@ -287,6 +290,12 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     var beat: f64 = 0;
     var companion: enum { none, mixer, stage } = .none;
     for (how) |x| if (!isProject(x)) {
+        if (std.mem.eql(u8, x, "cables")) {
+            ui.visit(s, .rack);
+            ui.cables.open = true;
+            ui.low = false;
+            continue;
+        }
         if (std.mem.eql(u8, x, "mixer-window")) {
             companion = .mixer;
             ui.tab = .mix;
@@ -447,20 +456,41 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     @memcpy(file[54..], pixels);
     try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = path, .data = file });
 }
-fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32) !void {
+const DeckBenchmark = @import("app/deck_benchmark.zig");
+const Workload = enum { song, decks, locked };
+
+fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32, workload: Workload) !void {
+    // Audio.destroy detaches its sides from the engine. The session must
+    // outlive both the callback and that final detach, including on error.
+    var owner: ?*Session = null;
+    defer if (owner) |s| s.destroy();
     const audio = try Audio.create(alloc, 48000);
     defer audio.destroy(alloc);
     audio.silent = true;
     var interface = Interface{ .audio = audio };
     defer interface.close();
     if (interface.begins()) |rate| audio.pace(rate);
-    const s = try Session.create(alloc, audio.rate);
+    const s = switch (workload) {
+        .song => try Session.create(alloc, audio.rate),
+        .decks, .locked => try DeckBenchmark.create(alloc, audio.rate, workload == .locked),
+    };
+    owner = s;
     audio.feed(&s.engine, null);
     _ = interface.look();
     for (interface.devices[0..interface.count]) |*d| std.debug.print("{s}{s}: {d} in, {d} out, {d} Hz, {d} frames\n", .{ if (interface.now != null and interface.now.?.id == d.id) "* " else "  ", d.name.text(), d.ins, d.outs, d.rate, d.frames });
-    s.toggle();
+    if (workload == .song) s.toggle();
     try init.io.sleep(.fromSeconds(seconds), .awake);
+    interface.close();
+    const d = audio.deadlines();
+    std.debug.print("{s}, {d} timed callbacks, max {d} us, {d} over budget, worst excess {d} us, longest late run {d}, {d} driver overloads, {d} invalid samples\n", .{
+        @tagName(workload), d.timed, d.worst_us, d.overruns, d.worst_late_us, d.longest_streak, audio.drops.load(.monotonic), audio.invalid.load(.monotonic),
+    });
+    if (seconds > 0 and d.timed == 0) return error.NoAudioCallbacks;
     std.debug.print("{d} Hz, {d} frames in {d} s, peak {d:.3}, longest callback used {d:.1}% of its time\n", .{ audio.rate, s.engine.frames.load(.monotonic), seconds, @as(f64, @floatFromInt(audio.peak.load(.monotonic))) / 1000, @as(f64, @floatFromInt(audio.load.load(.monotonic))) / 10 });
+    if (workload != .song and seconds != 0) {
+        if (audio.peak.load(.monotonic) == 0) return error.SilentRender;
+        try DeckBenchmark.verify(s, workload == .locked);
+    }
     // Only its name is asked for. It is not opened.
     const listens = try Input.create(alloc, audio.rate);
     defer listens.destroy(alloc);
@@ -524,6 +554,8 @@ test {
     _ = @import("rack/tape_tests.zig");
     _ = @import("rack/retro.zig");
     _ = @import("rack/vintage_tests.zig");
+    _ = @import("rack/celestial_tests.zig");
+    _ = @import("rack/cabinet_tests.zig");
     _ = @import("motion/tests.zig");
     _ = @import("app/recall_tests.zig");
     _ = @import("app/retrace_tests.zig");

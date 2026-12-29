@@ -86,9 +86,9 @@ pub fn hold(s: *Session, k: Knob, seen: ?u64) void {
         return;
     }
     const before = m.get(k.index);
-    const from = m.heard(k.index);
+    const from = m.baseValue(k.index);
     s.hands.held.append(s.engine.alloc, .{ .knob = k, .before = before, .value = Curves.valueOf(m.shareAt(k.index, from)), .seen = seen }) catch return;
-    m.set(k.index, m.nearest(k.index));
+    m.set(k.index, m.baseNearest(k.index));
     m.rides[k.index].hand.store(.holds, .release);
 }
 /// Brings a knob to a share of its way.
@@ -128,7 +128,7 @@ pub fn writeAll(s: *Session) bool {
     for (keys[0..n]) |k| {
         const m = s.patch.find(k.id) orelse continue;
         if (!m.moves(k.index)) continue;
-        const v = m.shareAt(k.index, m.heard(k.index));
+        const v = m.shareAt(k.index, m.baseValue(k.index));
         hold(s, k, null);
         if (s.hands.find(k) == null) continue;
         turn(s, k, v);
@@ -145,7 +145,7 @@ pub fn leave(s: *Session, k: Knob) void {
 /// Turns a knob that has only a few positions, all at once.
 pub fn pick(s: *Session, k: Knob, v: i32) void {
     const m = s.patch.find(k.id) orelse return;
-    if (m.nearest(k.index) == v) return;
+    if (m.baseNearest(k.index) == v) return;
     if (s.mix.preview and m.moves(k.index)) {
         const p = m.about.params[k.index];
         return m.rides[k.index].preview.store(std.math.clamp(v, p.min, p.max), .release);

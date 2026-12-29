@@ -142,6 +142,12 @@ empty clip stays silent without live input.
 | Env | Smoothed magnitude of Mod, with separate **ATK MS** and **REL MS**. |
 | Volts | The signed sample multiplied by **FULL V**, plus **ZERO mV** in volts. |
 
+### Modulate a built-in control
+
+Open [CV Modulation](CV%20Modulation.symbiosis) and hold a note on a MIDI keyboard. The internal LFO already moves two controls. Once you have configured CV In above, its **Mod** output also moves the filter's **RESO** knob. Click the yellow dot on **RESO** to see the connection and adjust **DEPTH**. Try a negative value to reverse the response.
+
+Use **CABLES → PARAM CV** in Rack to compare the internal LFO with the live input. Switch a route off to hear the base setting again. This preserves its endpoints and depth. To use another control, drag **Mod** or **Env** from CV In onto a highlighted knob or choice. Live input is disabled when opening a project and during offline export.
+
 ## Tune an oscillator
 
 ![IN + TUNE showing a simulated pitch correction ready for review](../src/app/assets/cv-tune.png)
@@ -196,8 +202,9 @@ oscillators, channel gain or pitch settings.
   and presets carry the module settings. They cannot grant permission to
   use the hardware. A project or version change that rebuilds the rack
   requires fresh verification.
-- Songs using CV In, CV Out or retaining a legacy voltage cable on **Audio out**
-  save in native format 21. Old cables remain visible as inactive inputs.
+- Songs with muted cables or CV routed directly to device controls use native
+  format 22. Other songs using CV In, CV Out or a legacy voltage cable on
+  **Audio out** still use format 21. Old cables remain visible as inactive inputs.
   Repatch them to **CV Out**. Physical audio receives a 5 Hz DC blocker and
   a sample ceiling before CV is written. CV Out never goes to the master,
   headphone mixes, recordings of the digital mix or exported files.

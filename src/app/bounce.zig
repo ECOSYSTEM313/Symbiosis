@@ -278,6 +278,7 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
     }
     const master = place.only == null and j.how.files() != .stems;
     const stems = if (place.only) |x| try j.lonely(from, x.strip) else if (j.several) try j.apart(s, from) else &.{};
+    if (!master and stems.len == 0) return error.Silent;
     const streams = try a.alloc(Stream, @intFromBool(master) + stems.len);
     var count: usize = @intFromBool(master);
     for (stems) |*x| count += x.from.items.len;
@@ -332,7 +333,9 @@ fn lonely(j: *Bounce, from: *const Session, i: usize) ![]Stem {
     const a = j.arena.allocator();
     const all = try a.alloc(Stem, 1);
     all[0] = .{ .name = j.place.name };
-    for (from.patch.cables.items) |c| if (c.to == from.strips.items[i].channel.id) try all[0].from.append(a, .{ .module = from.patch.find(c.from).?, .output = c.output });
+    for (from.patch.cables.items) |c| if (!c.muted and c.to == from.strips.items[i].channel.id and c.input == 0) {
+        try all[0].from.append(a, .{ .module = from.patch.find(c.from).?, .output = c.output });
+    };
     return if (all[0].from.items.len == 0) error.Silent else all;
 }
 /// All of them, in the order of the tracks. No sound of a track is in two. `s` is the
@@ -343,7 +346,7 @@ fn apart(j: *Bounce, s: *const Session, from: *const Session) ![]Stem {
     const many = from.strips.items.len;
     switch (j.how.stems()) {
         // A track that goes through another one is in the file of that.
-        .groups => for (0..many) |i| if (from.strips.items[i].under == 0 and !from.within(i)) {
+        .groups => for (0..many) |i| if (from.strips.items[i].under == 0 and !from.within(i) and !from.stifled(i)) {
             try all.append(a, .{ .name = try j.stemName(s, i) });
             try all.items[all.items.len - 1].from.append(a, .{ .module = from.strips.items[i].channel });
         },
@@ -355,7 +358,7 @@ fn apart(j: *Bounce, s: *const Session, from: *const Session) ![]Stem {
         .roles => {
             var files = std.EnumArray(Session.Stem, std.ArrayList(Source)).initFill(.empty);
             var done: Chain.Bits = 0;
-            for (0..many) |i| if (from.strips.items[i].under == 0 and !from.within(i)) {
+            for (0..many) |i| if (from.strips.items[i].under == 0 and !from.within(i) and !from.stifled(i)) {
                 const role = from.strips.items[i].stem;
                 // As a whole, unless only its tracks say what they are.
                 if (role != null or for (0..many) |k| {
@@ -386,7 +389,7 @@ fn single(a: std.mem.Allocator, s: *const Session, i: usize, to: *std.ArrayList(
     } else true) return if (!s.stifled(i)) to.append(a, .{ .module = x.channel });
     if (x.channel.get(2) + x.channel.get(4) > 0 or s.stifled(i)) return;
     const first = s.head(i).id;
-    for (s.patch.cables.items) |c| if (c.to == first and c.input == 0) {
+    for (s.patch.cables.items) |c| if (!c.muted and c.to == first and c.input == 0) {
         if (!try foreign(a, s, c.from, c.output)) try to.append(a, .{ .module = s.patch.find(c.from).?, .output = c.output });
     };
 }
@@ -398,7 +401,7 @@ fn foreign(a: std.mem.Allocator, s: *const Session, module: u32, output: u8) !bo
     while (k < seen.count()) : (k += 1) {
         const id = seen.keys()[k];
         for (s.strips.items) |*x| if (x.channel.id == id) return k > 0 or output == 0;
-        for (s.patch.cables.items) |c| if (c.to == id and Chain.carries(s.patch.find(id).?, c.input)) try seen.put(a, c.from, {});
+        for (s.patch.cables.items) |c| if (!c.muted and c.to == id and Chain.carries(s.patch.find(id).?, c.input)) try seen.put(a, c.from, {});
     }
     return false;
 }

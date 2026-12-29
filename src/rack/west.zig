@@ -7,16 +7,13 @@ const std = @import("std");
 const synth = @import("synth");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
+const Works = @import("works.zig");
 const Param = Module.Param;
 const Pair = sig.Pair;
 const both = sig.both;
 const West = @This();
 
 pub const Kind = enum { fiddlehead, moonflower, foothills, dandelion };
-
-/// Clock divisions of Dandelion, in beats.
-const beats = [_]f64{ 0.125, 0.25, 0.5, 1, 2, 4 };
-const division_names = [_][]const u8{ "Off", "1/32", "1/16", "1/8", "1/4", "1/2", "1 bar" };
 
 fn audio(name: []const u8) Module.Port {
     return .{ .name = name, .type = .audio };
@@ -66,7 +63,7 @@ const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
         choice("RANGE", &.{ "0 to 1", "-1 to 1" }, 0),
     } },
     .dandelion = .{ .name = "Dandelion", .what = "Random voltages", .words = "source of uncertainty buchla 266 marbles wogglebug sample hold turing quantize gate", .in = &.{ cv("Clock"), cv("Reset"), cv("Spread") }, .out = &.{ cv("Stepped"), cv("Smooth"), cv("Walk"), cv("Gate") }, .params = &.{
-        choice("SYNC", &division_names, 3),
+        choice("SYNC", &Works.division_names, 3),
         .{ .name = "RATE HZ", .min = 5, .max = 5000, .initial = 400, .log = true, .digits = 2 },
         knob("SPREAD", 100),
         range("BIAS", -100, 100, 0),
@@ -191,7 +188,8 @@ pub fn process(w: *West, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             var p = synth.Uncertainty.Params{ .bias = s[3] * 0.01, .scale = @fromBackingInt(@intCast(m.nearest(4))), .range = @floatFromInt(m.nearest(5)), .loop = @intCast(m.nearest(6)), .change = s[7] * 0.01, .smooth = s[8] * 0.01, .chance = s[9] * 0.01 };
             const sync: usize = @intCast(m.nearest(0));
             const hz = @exp2(s[1]) * 0.01;
-            const cycle = if (sync > 0) beats[sync - 1] else 1;
+            const cycle = if (sync > 0) Works.beats[sync - 1] else 1;
+            if (sync > 0 and in.count[0] == 0) p.period = @floatCast(cycle * 60 / @max(1, ctx.tempo));
             for (0..in.voices) |v| for (from..to) |i| {
                 const c = &voices[v];
                 // Each voice has numbers of its own.

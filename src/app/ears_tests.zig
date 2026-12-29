@@ -31,6 +31,18 @@ fn band() !*Session {
     s.show(.{ .strip = 0, .scene = 0 });
     return s;
 }
+test "routing cable mute releases MIDI capture on a background track" {
+    const s = try band();
+    defer s.destroy();
+    const bird = try s.put(.starling, 0, 0);
+    try Ears.plug(s, 1, bird);
+    const cable = Ears.plugged(s, 1).?;
+    try expect(Ears.own(s, 1));
+    try s.setCable(cable, true, 100);
+    try expect(!Ears.own(s, 1) and Ears.plugged(s, 1) == null);
+    try s.setCable(cable, false, 100);
+    try expect(Ears.own(s, 1));
+}
 test "a device plays the open track, unless another track has it" {
     const s = try band();
     defer s.destroy();

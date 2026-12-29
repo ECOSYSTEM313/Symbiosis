@@ -18,6 +18,78 @@ These timings measure the strip in isolation. An actual callback also has to run
 - [DRUM CANYON](DRUM_CANYON.md#performance-checks) now checks pad activity first, then renders only active or triggered pads and updates meters that are still moving. Fixed event lists preserve simultaneous input order and remove the shared 128-event cutoff. Tests cover out-of-order rolls, split blocks, chokes and short callbacks.
 - The [queue](../src/rack/ring.zig) now has tests for counter rollover and concurrent producer/consumer ordering. Experiments with aligned cursors and cached peer positions changed timings with thread scheduling and increased storage. The original queue implementation remains in use. The benchmark includes both direct reads and peek-then-read so future changes can be measured against it.
 
+## Graph and playback benchmarks
+
+The [engineering guide](Relay_DAW_Graph_Memory_Scheduler.md) contains the original Zig 0.14.1 prototype. The [offline experiment](../tools/graph_lab.zig) runs on the repository toolchain. The [rack compiler](../src/rack/patch.zig) and [audio engine](../src/rack/engine.zig) remain the production path. Live rendering stays serial.
+
+```sh
+zig build test-graph
+zig build test-graph -Doptimize=ReleaseSafe
+zig build bench-scheduler -Doptimize=ReleaseSafe
+zig build bench-graph -Doptimize=ReleaseSafe -- mode=graph
+zig build bench-graph -Doptimize=ReleaseSafe -- mode=decks rate=48000 frames=64 blocks=10000 warmup=256
+zig build run -Doptimize=ReleaseSafe -- device 15 decks
+zig build run -Doptimize=ReleaseSafe -- device 15 locked
+```
+
+The two benchmark targets emit one JSON object per scenario. The final two commands use macOS Core Audio. They start the current output with its existing rate and buffer size, render six looping test signals and silence the hardware output. They leave the microphone closed. Use a dedicated test machine for sustained measurements and keep the power mode and background load consistent.
+
+### What to compare
+
+- **Graph compilation.** Compare a chain with a single source fanning out to branches that meet again at the master. Each row measures nine builds after one warmup. Construction of the editable patch and disposal of the plan are outside the timer. `arena_capacity_bytes` measures retained arena capacity. The plan object, temporary compiler storage, device state and separately owned delay rings are outside that number.
+- **Six decks.** Both paths use the same [deck setup](../src/app/deck_benchmark.zig), with different playback speeds, filters and a cue send. The offline timer surrounds only `Engine.render`. It checks finite, audible master and cue output outside the timer. Both paths check playback, looping, key lock, drops and fallbacks. Use `mode=all` for compile and deck measurements together. The deck test accepts 8,000–192,000 Hz and 1–4,096 frames.
+- **Callback deadlines.** The budget is frames divided by sample rate. Compare the 99th and 99.9th percentiles, maximum, total misses and longest consecutive run. The device command measures callback work through output preparation, including the first buffer. Driver overload notifications are counted separately. A late wakeup can cause an overload even when the callback itself is short.
+- **Scheduler experiment.** A 64-byte-aligned slab stores reusable sample buffers and persistent edge histories. The demo and a wider graph each run 256 warmup and 10,000 measured blocks of 64 frames. Serial runs first with no helper alive. The persistent run uses one helper and a barrier per parallel level. Each run must produce identical sample bytes. Work and span use synthetic node costs. Compare measured time separately.
+
+### Measurements on an Apple M3 Pro
+
+These are local observations from 28 December 2026 with Zig 0.17.1 in ReleaseSafe. The compiler comparison used the same benchmark and rack, with the earlier compiler restored in a temporary copy. Each entry is the median of seven run medians, alternating which binary ran first. Each run timed nine compilations.
+
+| Graph | Cables | Earlier µs | Updated µs | Earlier arena bytes | Updated arena bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fanout | 256 | 233.5 | 43.5 | 369,500 | 56,596 |
+| Fanout | 512 | 806.6 | 81.7 | 803,370 | 111,900 |
+| Fanout | 1,023 | 2,951.3 | 148.0 | 2,711,292 | 222,400 |
+| Chain | 256 | 503.8 | 69.6 | 171,688 | 103,100 |
+| Chain | 512 | 1,781.8 | 135.3 | 384,706 | 204,848 |
+| Chain | 1,023 | 6,724.3 | 267.4 | 773,622 | 253,860 |
+
+Six decks rendered offline for 10,000 blocks per row after 256 warmup blocks. Times are in microseconds. No block exceeded its render budget in this run. The narrowest margin was 4.8 µs before device overhead at 96 kHz with key lock.
+
+| Rate | Frames | Key lock | Budget | Median | p99 | p99.9 | Maximum |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 44,100 | 128 | Off | 2,902.5 | 67.8 | 157.3 | 212.8 | 664.3 |
+| 44,100 | 128 | On | 2,902.5 | 86.8 | 150.2 | 173.8 | 187.1 |
+| 48,000 | 64 | Off | 1,333.3 | 33.8 | 41.7 | 46.1 | 51.0 |
+| 48,000 | 64 | On | 1,333.3 | 36.2 | 99.7 | 154.9 | 171.0 |
+| 48,000 | 512 | Off | 10,666.7 | 270.7 | 303.5 | 320.1 | 376.7 |
+| 48,000 | 512 | On | 10,666.7 | 357.5 | 430.0 | 460.4 | 653.5 |
+| 96,000 | 32 | Off | 333.3 | 19.0 | 24.0 | 28.5 | 36.6 |
+| 96,000 | 32 | On | 333.3 | 15.7 | 180.8 | 207.8 | 328.5 |
+
+Longer offline runs exposed isolated misses. Each cell below covers 100,000 blocks after 256 warmups. Every late run lasted one block. This timer includes any time the operating system descheduled the benchmark thread. The results cannot identify the cause of a spike or predict driver dropouts.
+
+| Rate | Frames | Misses without key lock | Misses with key lock | Worst time with key lock |
+| ---: | ---: | ---: | ---: | ---: |
+| 48,000 | 64 | 0 | 0 | 177.1 µs |
+| 96,000 | 32 | 2 | 2 | 847.2 µs |
+| 96,000 | 64 | 0 | 1 | 2,574.4 µs |
+| 96,000 | 128 | 0 | 1 | 4,020.8 µs |
+
+Two silent Core Audio checks used the MacBook Pro built-in stereo output at 48 kHz and 512 frames. The callback budget was 10.67 ms. In 15 seconds without key lock, 1,406 callbacks took at most 2.742 ms. In 15 seconds with key lock, 1,407 callbacks took at most 3.555 ms. Both checks recorded zero missed deadlines, driver overloads and invalid samples. These short checks cover one device configuration. They do not establish low-buffer reliability or sustained performance on a DJ interface.
+
+The isolated scheduler produced bit-identical output on both graphs. Its helper increased p99 time from 250 to 459 ns on the demo and from 1,875 to 2,417 ns on the wider graph. The demo used four slots and 2,072 bytes of sample storage. The wider graph used 16 slots and 9,984 bytes. These small synthetic graphs give no evidence for adding worker waits to a live callback.
+
+### Playback invariants
+
+The compiler indexes active routes in cable order after filtering muted and frozen connections. It cuts recorder returns in order, checks MIDI loops, then schedules feedback groups with the original track, light and heavy priorities. Runtime routes have exact destination counts. Compiler indexes and the ready queue expire when compilation finishes.
+
+The editor replaces the unclaimed plan atomically. Playback claims a plan before inspecting it, including during a host parameter flush. A song fade can hold one claimed plan while later edits coalesce. The editor reclaims retired plans after the audio thread publishes the active serial. This ownership protocol assumes one audio reader. Background rendering would require a separate retirement protocol.
+
+Plans retain the module objects at each end of a delay line. Matching uses both object identities, ports, rate and voice layout. Sorted indexes let playback match old and new lines in one pass. Equal delays swap storage when the allocators agree. Resized delays copy the common history in chronological order. A replacement song can reuse module numbers safely. Ring allocation, clearing and destruction happen off the audio thread.
+
+The lab tests compare random graphs with an independent renderer, shuffle independent work and poison expired buffers. The rack tests cover shuffled routing, partial allocation failure, repeated edits, song changes, resizes and feedback. Run `zig build test -Doptimize=ReleaseSafe` for both suites. The helper still spins at barriers and has no live deadline recovery. Anticipative rendering, long thermal runs and external interface tests remain open.
+
 The following design notes describe additional candidates for profiling. Scheduler, graph, oversampling and floating-point proposals still need independent validation against the shipped engine.
 
 ## Design notes

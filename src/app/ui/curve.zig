@@ -172,7 +172,7 @@ pub const Sheet = struct {
     pub fn heard(x: *const Sheet) ?f64 {
         const m = x.m orelse return null;
         const i = x.which.knob.index;
-        return fl(Curves.valueOf(m.shareAt(i, m.heard(i))));
+        return fl(Curves.valueOf(m.shareAt(i, m.baseValue(i))));
     }
     /// A value as devices and musicians write it.
     pub fn says(x: *const Sheet, value: f64, buf: *[16]u8) []const u8 {

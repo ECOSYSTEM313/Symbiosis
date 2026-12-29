@@ -41,6 +41,7 @@ pub fn width(kind: Module.Kind) i32 {
         .geode => 178,
         .badlands => 140,
         .whirlpool => 130,
+        .trident, .geyser, .spillway, .headwaters => 118,
         else => 0,
     };
 }
@@ -78,6 +79,12 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .driftwood => rings(ui, m, x, y + 2, w, h),
         .gossamer, .bulrush, .chameleon => sounded(ui, m, x, y + 2, w, h),
         .works => whirl(ui, m, x, y + 2, w, h),
+        .cabinet => switch (Module.cabinetOf(m.kind).?) {
+            .trident => pitches(ui, m, x, y + 2, w, h),
+            .geyser => contour(ui, m, x, y + 2, w, h),
+            .spillway => saturation(ui, m, x, y + 2, w, h),
+            .headwaters => gains(ui, m, x, y + 2, w, h),
+        },
         .wilds => |b| switch (b.state) {
             .dragonfly => wings(ui, m, x, y + 2, w, h),
             .switchback => stretches(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
@@ -229,6 +236,133 @@ fn folded(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     trace(g, values[0..many], x + 6, y + 18 + @divTrunc(tall, 2), tall - 6);
     g.text(.small, x + 6, y + 5, style.dim, "WAVE");
 }
+/// The three pitch jacks for a middle C. Each scale runs from -50 to +50 cents.
+fn pitches(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    g.text(.small, x + 6, y + 5, style.dim, "C4 IN     DETUNE");
+    const row = @divTrunc(h - 20, 3);
+    const mid = x + @divTrunc(w, 2);
+    const spread = m.nearest(2);
+    const keys = [_]i32{ 60, 60 + m.nearest(0), 60 + m.nearest(1) };
+    for (keys, [_]i32{ 0, -spread, spread }, 0..) |key, cents, i| {
+        const top = y + 19 + @as(i32, @intCast(i)) * row;
+        const ink: u32 = if (i == 0) style.dim else if (i == 1) style.teal else style.cv;
+        var buf: [16]u8 = undefined;
+        g.text(.small, x + 6, top, ink, "ABC"[i..][0..1]);
+        g.text(.small, x + 21, top, style.bright, notes.pitchName(&buf, @intCast(key)));
+        g.text(.small, x + w - 42, top, ink, style.print(&buf, "{s}{d} ct", .{ if (cents > 0) "+" else "", cents }));
+        const axis = top + @divTrunc(row + 8, 2);
+        const end = mid + @divTrunc(cents * (w - 16), 100);
+        g.rect(x + 7, axis, w - 14, 1, style.edge);
+        g.rect(mid, axis - 3, 1, 7, style.dim);
+        g.rect(@min(mid, end), axis, @intCast(@abs(mid - end)), 1, ink);
+        g.rect(end - 1, axis - 2, 3, 5, ink);
+    }
+}
+
+/// Curves run from (0, 0) at bottom left to (1, 1) at top right.
+/// Keep fractional positions for very short attacks and steep transfers.
+fn segment(g: anytype, box: style.Area, a: [2]f32, b: [2]f32, ink: u32) void {
+    const left: f32 = @floatFromInt(2 * box.x);
+    const base: f32 = @floatFromInt(2 * (box.y + box.h));
+    const wide: f32 = @floatFromInt(2 * box.w);
+    const tall: f32 = @floatFromInt(2 * box.h);
+    g.line(left + a[0] * wide, base - a[1] * tall, left + b[0] * wide, base - b[1] * tall, 3, ink);
+}
+fn contour(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const attack = m.heard(0);
+    const period = attack + m.heard(1);
+    const mode = m.nearest(2);
+    const curve = m.heard(3) * 0.01;
+    const box = style.Area{ .x = x + 7, .y = y + 22, .w = w - 14, .h = h - 44 };
+    g.text(.small, x + 6, y + 5, style.dim, switch (mode) {
+        0 => "GATE",
+        1 => "ONE SHOT",
+        else => "CYCLE",
+    });
+    g.rect(box.x, box.y + box.h, box.w, 1, style.edge);
+    // A gate can hold for any length of time. Reserve a quarter for it.
+    const hold: f32 = if (mode == 0) 0.25 else 0;
+    const repeats: usize = if (mode == 2) 2 else 1;
+    const width_of_cycle = 1 / @as(f32, @floatFromInt(repeats));
+    const rise = (width_of_cycle - hold) * attack / period;
+    for (0..repeats) |i| {
+        const start = @as(f32, @floatFromInt(i)) * width_of_cycle;
+        const peak = start + rise;
+        const fall = peak + hold;
+        const end = start + width_of_cycle;
+        if (hold > 0) segment(g, box, .{ peak, 1 }, .{ fall, 1 }, style.cv);
+        var up = [2]f32{ start, 0 };
+        var down = [2]f32{ fall, 1 };
+        for (1..17) |j| {
+            const t = @as(f32, @floatFromInt(j)) / 16;
+            const v = Module.Cabinet.shape(t, curve);
+            const a = [2]f32{ start + rise * t, v };
+            const b = [2]f32{ fall + (end - fall) * t, 1 - v };
+            segment(g, box, up, a, style.teal);
+            segment(g, box, down, b, style.teal);
+            up = a;
+            down = b;
+        }
+    }
+    var buf: [24]u8 = undefined;
+    const timing = if (mode == 2) style.print(&buf, "{d:.2} Hz", .{1000 / period}) else style.print(&buf, "{d} / {d} ms", .{ m.nearest(0), m.nearest(1) });
+    g.text(.small, x + 6, y + h - 15, style.bright, timing);
+}
+/// The sum at Clean against the driven output, both from -1 to +1.
+fn saturation(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const box = style.Area{ .x = x + 7, .y = y + 20, .w = w - 14, .h = h - 40 };
+    const wet = Module.Cabinet.Wet.init(m.heard(5), m.heard(6));
+    const gain = @exp2(m.heard(4) / 6.0206);
+    g.text(.small, x + 6, y + 5, style.dim, "CLEAN");
+    g.text(.small, x + w - 24, y + 5, style.teal, "OUT");
+    g.rect(x + @divTrunc(w, 2), box.y, 1, box.h, style.edge);
+    g.rect(box.x, y + @divTrunc(h, 2), box.w, 1, style.edge);
+    segment(g, box, .{ 0, 0 }, .{ 1, 1 }, style.dim);
+    var last = [2]f32{ 0, 0.5 + 0.5 * wet.apply(@splat(-1), gain)[0] };
+    for (1..65) |i| {
+        const t = @as(f32, @floatFromInt(i)) / 64;
+        const v = wet.apply(@splat(2 * t - 1), gain)[0];
+        const next = [2]f32{ t, 0.5 + 0.5 * v };
+        segment(g, box, last, next, style.teal);
+        last = next;
+    }
+    g.text(.small, x + 6, y + h - 15, style.dim, "-1     SUM    +1");
+}
+/// Pre-pan gains at full velocity. The rail below shows pan and its CV range.
+fn gains(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const box = style.Area{ .x = x + 7, .y = y + 20, .w = w - 14, .h = h - 44 };
+    g.text(.small, x + 6, y + 5, style.teal, "A LIN");
+    g.text(.small, x + w - 36, y + 5, style.cv, "B EXP");
+    g.rect(box.x, box.y + @divTrunc(box.h, 2), box.w, 1, style.edge);
+    g.rect(box.x, box.y + box.h, box.w, 1, style.edge);
+    segment(g, box, .{ 0, 0 }, .{ 1, m.heard(0) * 0.01 }, style.teal);
+    const b = m.heard(1) * 0.01;
+    var last = [2]f32{ 0, 0 };
+    for (1..25) |i| {
+        const t = @as(f32, @floatFromInt(i)) / 24;
+        const next = [2]f32{ t, b * Module.Cabinet.exponential(t) };
+        segment(g, box, last, next, style.cv);
+        last = next;
+    }
+    const mid = x + @divTrunc(w, 2);
+    const half = @divTrunc(w, 2) - 19;
+    const axis = y + h - 11;
+    const pan = mid + @divTrunc(m.nearest(3) * half, 100);
+    const reach = @divTrunc(m.nearest(4) * half, 100);
+    const left = @max(mid - half, pan - reach);
+    const right = @min(mid + half, pan + reach);
+    g.text(.small, x + 6, axis - 5, style.dim, "L");
+    g.text(.small, x + w - 12, axis - 5, style.dim, "R");
+    g.rect(mid - half, axis, 2 * half + 1, 1, style.edge);
+    g.rect(left, axis, right - left + 1, 1, style.cv);
+    g.rect(mid, axis - 3, 1, 7, style.dim);
+    g.rect(pan - 1, axis - 4, 3, 9, style.bright);
+}
+
 /// What comes out of Fiddlehead for what goes in, from left to right.
 fn transfer(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;

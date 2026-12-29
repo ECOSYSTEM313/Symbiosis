@@ -221,7 +221,9 @@ fn clamp(ui: *Ui, s: *const Session) void {
     const from = k.tickAt(r.x);
     const to = k.tickAt(r.x + r.w);
     const at: f64 = @floatFromInt(n.at);
-    const by: f64 = @floatFromInt(notes.stepOf(ui));
+    // A long step can fill several screens. Keep its start visible instead
+    // of alternating between the two ends on every controller update.
+    const by = @min(to - from, @as(f64, @floatFromInt(notes.stepOf(ui))));
     if (at < from) clip.scroll(ui, s, (at - from) / Track.ticks_per_step) else if (at + by > to) clip.scroll(ui, s, (at + by - to) / Track.ticks_per_step);
 }
 /// The cursor comes to the keys in sight, and not the other way round.

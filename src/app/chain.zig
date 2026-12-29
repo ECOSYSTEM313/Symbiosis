@@ -97,17 +97,31 @@ pub fn head(s: *const Session, i: usize) *Module {
 /// after the last for the master. What it only sends to a return, what records it
 /// and what it ducks do not count.
 pub fn leads(s: *const Session, i: usize) Bits {
+    return destinations(s, i).tracks;
+}
+const Destinations = struct {
+    tracks: Bits = 0,
+    external: bool = false,
+    muted: bool = false,
+};
+/// Chain editing follows every cable. Playback and solo follow only open paths.
+fn destinations(s: *const Session, i: usize) Destinations {
     var seen = Set.empty;
     var queue: [Patch.max_modules]*const Module = undefined;
     queue[0] = s.strips.items[i].channel;
     var n: usize = 1;
     var k: usize = 0;
-    var out: Bits = 0;
+    var out = Destinations{};
     while (k < n) : (k += 1) for (s.patch.cables.items) |c| {
         if (c.from != queue[k].id or k == 0 and c.output != 0) continue;
         const at = s.patch.indexOf(c.to).?;
         const to = s.patch.modules.items[at];
         if (!carries(to, c.input) or seen.isSet(at)) continue;
+        if (c.muted) {
+            out.muted = true;
+            continue;
+        }
+        if (to.kind == .outward) out.external = true;
         seen.set(at);
         const t = for (s.strips.items, 0..) |*x, t| {
             if (x.channel == to) break t;
@@ -116,7 +130,7 @@ pub fn leads(s: *const Session, i: usize) Bits {
             n += 1;
             continue;
         };
-        out |= bit(t);
+        out.tracks |= bit(t);
     };
     return out;
 }
@@ -127,7 +141,7 @@ pub fn bit(i: usize) Bits {
 }
 /// What comes in at this jack goes on from there.
 pub fn carries(m: *const Module, input: u8) bool {
-    return m.kind != .tape and Module.describe(m.kind).in[input].type == .audio and (input == 0 or !m.effect());
+    return m.kind != .tape and m.inputType(input) == .audio and (input == 0 or !m.effect());
 }
 /// A track and all that its sound goes through, in the same bits.
 pub fn path(s: *const Session, i: usize) Bits {
@@ -149,20 +163,33 @@ pub fn within(s: *const Session, i: usize) bool {
 /// Nobody hears a track because those that it goes through are mute. What it sends
 /// to a return is heard all the same.
 pub fn drowned(s: *const Session, i: usize) bool {
-    for (5..9) |k| if (s.strips.items[i].channel.get(k) > 0) return false;
-    return s.stifled(i);
+    if (!s.stifled(i)) return false;
+    const me = s.strips.items[i].channel;
+    for (s.patch.cables.items) |c| {
+        if (c.muted or c.from != me.id or c.output == 0 or c.output > 4) continue;
+        if (me.get(4 + c.output) > 0 and carries(s.patch.find(c.to).?, c.input)) return false;
+    }
+    return true;
 }
 /// The same, whatever it sends.
 pub fn stifled(s: *const Session, i: usize) bool {
     const master = bit(s.strips.items.len);
-    var all = s.leads(i);
-    if (all == 0) return false;
+    const start = destinations(s, i);
+    if (start.external) return false;
+    var all = start.tracks;
+    // An unpatched channel may still be exported on its own. A muted route
+    // must not turn into an unpatched channel and reappear in a stem.
+    if (all == 0) return start.muted;
     var done: Bits = 0;
     while (all & ~done != 0) {
         const k = @ctz(all & ~done);
         if (bit(k) == master) return false;
         done |= bit(k);
-        if (s.strips.items[k].channel.get(2) == 0) all |= s.leads(k);
+        if (s.strips.items[k].channel.get(2) == 0) {
+            const next = destinations(s, k);
+            if (next.external) return false;
+            all |= next.tracks;
+        }
     }
     return true;
 }
@@ -175,6 +202,15 @@ pub fn feeds(s: *const Session, c: Patch.Cable, i: usize) bool {
         if (x.channel.id == c.from) break true;
     } else false;
 }
+/// When editing collapses parallel routes, keep an audible one if there was one.
+pub fn reroute(s: *Session, cable: Patch.Cable) !void {
+    s.patch.connectCable(cable) catch |e| {
+        if (e != error.AlreadyConnected) return e;
+        if (!cable.muted) for (s.patch.cables.items) |*c| {
+            if (c.muted and c.same(cable)) c.* = cable;
+        };
+    };
+}
 /// Lets the tracks that give their sound to this one give it to whatever comes
 /// after it, because this one goes. The caller publishes.
 pub fn release(s: *Session, i: usize) !void {
@@ -186,8 +222,11 @@ pub fn release(s: *Session, i: usize) !void {
         const k = for (s.strips.items, 0..) |*x, k| {
             if (x.channel.id == a.from) break k;
         } else unreachable;
-        // It may lead there already.
-        s.patch.connect(s.patch.find(a.from).?, 0, try Outlets.like(s, k, s.patch.find(b.to).?), b.input) catch |e| if (e != error.AlreadyConnected) return e;
+        var joined = b;
+        joined.from = a.from;
+        joined.to = (try Outlets.like(s, k, s.patch.find(b.to).?)).id;
+        joined.muted = a.muted or b.muted;
+        try reroute(s, joined);
     };
 }
 /// The sound of a track goes to the head of another one, and nowhere else.
@@ -237,6 +276,8 @@ fn makers(s: *const Session, i: usize) Set {
     const above = s.devices(i, &a);
     const below = s.chain(i, &b);
     const first = s.head(i).id;
+    var has_blend = false;
+    var has_zones = false;
     var grows = true;
     while (grows) {
         grows = false;
@@ -248,7 +289,23 @@ fn makers(s: *const Session, i: usize) Set {
             if (set.isSet(k) or s.fixed(c.from) or s.stripOf(c.from) != i) continue;
             if (std.mem.findScalar(u32, above, c.from) != null or std.mem.findScalar(u32, below, c.from) != null) continue;
             set.set(k);
+            const kind = s.patch.modules.items[k].kind;
+            if (kind == .blend) has_blend = true;
+            if (kind == .zones) has_zones = true;
             grows = true;
+        }
+    }
+    // With no layers left there is no audio path back from Blend to Zones.
+    // Keep the splitter reached by this track's MIDI chain in the instrument
+    // so the first layer can be added and replacing the rack clears both ends.
+    if (has_blend and !has_zones) {
+        const from = if (above.len > 0) above[above.len - 1] else s.strips.items[i].module.id;
+        for (s.patch.cables.items) |c| {
+            if (c.from != from or c.input != 0) continue;
+            const k = s.patch.indexOf(c.to).?;
+            if (s.patch.modules.items[k].kind != .zones or s.stripOf(c.to) != i) continue;
+            set.set(k);
+            break;
         }
     }
     return set;
@@ -336,6 +393,12 @@ pub fn heardBy(s: *const Session, zones: u32, k: u8) ?*Module {
     for (s.patch.cables.items) |c| if (c.from == voices.id) {
         const m = s.patch.find(c.to).?;
         if (Module.oscillates(m.kind)) return m;
+        // The first rank can take its pitch from a shared controller.
+        if (m.kind == .trident) for (s.patch.cables.items) |r| {
+            if (r.from != m.id or r.output != 0) continue;
+            const osc = s.patch.find(r.to).?;
+            if (Module.oscillates(osc.kind)) return osc;
+        };
     };
     return voices;
 }
@@ -590,7 +653,12 @@ fn pass(s: *Session, m: *const Module) void {
         const in = cables.items[a];
         const out = cables.items[b];
         if (in.to != m.id or out.from != m.id or in.from == m.id or in.from == out.to) continue;
-        s.patch.connect(s.patch.find(in.from).?, in.output, s.patch.find(out.to).?, out.input) catch {};
+        if (m.inputType(in.input) == .cv) continue;
+        var joined = out;
+        joined.from = in.from;
+        joined.output = in.output;
+        joined.muted = in.muted or out.muted;
+        reroute(s, joined) catch {};
     };
 }
 /// The module that stands behind another one on its row.
@@ -616,23 +684,12 @@ fn link(s: *Session, m: *Module, i: usize, before: ?u32) !void {
     const all = s.devices(i, &room);
     const at = if (before) |b| std.mem.findScalar(u32, all, b) orelse all.len else all.len;
     const from = if (at == 0) s.strips.items[i].module else s.patch.find(all[at - 1]).?;
-    const cables = &s.patch.cables;
-    var k: usize = 0;
-    while (k < cables.items.len) {
-        const c = cables.items[k];
-        k += 1;
+    for (s.patch.cables.items) |*c| {
         if (c.from != from.id or !from.speaks(c.output)) continue;
-        const moved = Patch.Cable{ .from = m.id, .output = alike(m, from, c.output), .to = c.to, .input = c.input };
-        // Two of them may have become the same.
-        for (cables.items) |other| {
-            if (std.meta.eql(other, moved)) break;
-        } else {
-            cables.items[k - 1] = moved;
-            continue;
-        }
-        k -= 1;
-        _ = cables.orderedRemove(k);
+        c.from = m.id;
+        c.output = alike(m, from, c.output);
     }
+    s.patch.untwin();
     try s.patch.connect(from, from.mouth(), m, ear(m));
     s.moveModule(m.id, rowOf(s, from.id), after(s, from.id, m.id));
 }
@@ -653,8 +710,11 @@ fn bridge(s: *Session, m: *const Module) void {
         if (output >= Module.describe(from.kind).out.len) continue;
         // In a loop of two, nothing would be left to slow it down.
         if (from == to or from.id == m.id) continue;
-        // They may already be joined.
-        s.patch.connect(from, output, to, b.input) catch {};
+        var joined = b;
+        joined.from = from.id;
+        joined.output = output;
+        joined.muted = a.muted or b.muted;
+        reroute(s, joined) catch {};
     };
 }
 /// Removes a module.
@@ -691,9 +751,14 @@ pub fn moveEffect(s: *Session, id: u32, to: usize, before: ?u32) !void {
     errdefer restore(s, old);
     if (effect) {
         // One cable leads on from it. It goes, and what came in goes there.
-        s.patch.disconnect(.{ .from = id, .output = 0, .to = next, .input = 0 });
+        const out = Patch.Cable{ .from = id, .output = 0, .to = next, .input = 0 };
+        const muted = for (old) |c| {
+            if (c.same(out)) break c.muted;
+        } else false;
+        s.patch.disconnect(out);
         for (s.patch.cables.items) |*c| if (c.to == id and c.input == 0) {
             c.to = next;
+            c.muted = c.muted or muted;
         };
     } else {
         bridge(s, m);
@@ -708,4 +773,66 @@ pub fn moveEffect(s: *Session, id: u32, to: usize, before: ?u32) !void {
     for (s.places.items) |*p| if (p.id == id) {
         p.owner = if (to < s.strips.items.len) s.strips.items[to].module.id else 0;
     };
+}
+
+test "routing cable mute survives audio and MIDI insertion, movement and removal" {
+    const expect = std.testing.expect;
+    const s = try Session.create(std.testing.allocator, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.audio);
+    const audio = &s.strips.items[i];
+    const a = Patch.Cable{ .from = audio.module.id, .output = 0, .to = audio.channel.id, .input = 0 };
+    try s.setCable(a, true, 100);
+    const fx = try s.load(i, .{ .kind = .crusher }, null);
+    try expect(s.chainOf(fx.id) == i);
+    try s.removeModule(fx.id);
+    for (s.patch.cables.items) |c| {
+        if (c.same(a)) {
+            try expect(c.muted);
+            break;
+        }
+    } else return error.LostAudio;
+    try s.setCable(a, false, 100);
+    const moved = try s.load(i, .{ .kind = .crusher }, null);
+    try s.setCable(.{ .from = moved.id, .output = 0, .to = audio.channel.id, .input = 0 }, true, 100);
+    try s.moveEffect(moved.id, 0, null);
+    for (s.patch.cables.items) |c| {
+        if (c.same(a)) {
+            try expect(c.muted);
+            break;
+        }
+    } else return error.LostAudio;
+
+    const track = s.strips.items[0].module;
+    const midi = for (s.patch.cables.items) |c| {
+        if (c.from == track.id and track.speaks(c.output)) break c;
+    } else return error.MissingNotes;
+    try s.setCable(midi, true, 100);
+    const arp = try s.load(0, .{ .kind = .arpeggiator }, null);
+    try expect(s.chainOf(arp.id) == 0);
+    try s.removeModule(arp.id);
+    for (s.patch.cables.items) |c| {
+        if (c.same(midi)) {
+            try expect(c.muted);
+            break;
+        }
+    } else return error.LostNotes;
+}
+
+test "routing cable mute keeps a channel silent through grouping and release" {
+    const expect = std.testing.expect;
+    const s = try Session.create(std.testing.allocator, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.audio);
+    const channel = s.strips.items[i].channel;
+    const way = Patch.Cable{ .from = channel.id, .output = 0, .to = s.head(s.strips.items.len).id, .input = 0 };
+    try s.setCable(way, true, 100);
+    try expect(s.leads(i) == 0 and s.stifled(i) and Outlets.goal(s, i) == .none);
+    try expect(!carries(channel, channel.cvInput(0).?) and !carries(channel, 255));
+    const g = try Session.Groups.gather(s, bit(i));
+    try expect(s.stifled(g + 1) and s.leads(g + 1) == 0);
+    try s.erase(g);
+    try expect(s.stifled(i));
+    try s.setCable(way, false, 100);
+    try expect(!s.stifled(i) and s.leads(i) == bit(s.strips.items.len));
 }

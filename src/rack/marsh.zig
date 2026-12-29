@@ -61,9 +61,9 @@ const bower_params = blk: {
     break :blk a;
 };
 
-/// How long one round of Water Strider may take, in beats.
-const rounds = [_]f64{ 0.25, 0.5, 1, 2, 4, 8, 16, 32 };
-const round_names = [_][]const u8{ "Off", "1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars" };
+/// Water Strider's saved divisions start at a sixteenth.
+const rounds = Works.beats[1..];
+const round_names = [_][]const u8{"Off"} ++ Works.division_names[2..].*;
 pub const legs = 4;
 
 const table = blk: {
@@ -117,7 +117,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
 pub const Burst = struct {
     hit: ?u32 = null,
     /// How long this one has lasted, and how long it will, in seconds.
-    since: f32 = 0,
+    since: f64 = 0,
     gap: f32 = 1,
     level: f32 = 0,
     sounds: bool = false,
@@ -157,7 +157,7 @@ pub const Burst = struct {
             return false;
         }
         const hit = b.hit orelse return false;
-        b.since += 1 / (rate * faster);
+        b.since += 1 / (@as(f64, rate) * faster);
         if (b.since < b.gap) return false;
         b.since = @min(b.since - b.gap, b.gap);
         if (hit + 1 < plan.hits) {

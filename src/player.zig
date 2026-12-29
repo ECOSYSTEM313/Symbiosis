@@ -31,9 +31,15 @@ const Bridge = struct {
 
     /// Thousandths of the time that these frames last.
     fn share(b: *const Bridge, nanoseconds: u64, frames: u64) u32 {
-        return @intFromFloat(@min(1e6, @as(f64, @floatFromInt(nanoseconds)) * b.rate / @as(f64, @floatFromInt(@max(1, frames))) / 1e6));
+        if (frames == 0) return 0;
+        return @intFromFloat(@min(1e6, @as(f64, @floatFromInt(nanoseconds)) * b.rate / @as(f64, @floatFromInt(frames)) / 1e6));
     }
     fn fill(context: *anyopaque, to: []f32, channels: u32, _: u32) void {
+        if (to.len == 0) return;
+        if (channels == 0 or to.len % channels != 0) {
+            @memset(to, 0);
+            return;
+        }
         const b: *Bridge = @ptrCast(@alignCast(context));
         const began = std.Io.Clock.awake.now(b.io).nanoseconds;
         const frames = to.len / channels;
@@ -51,6 +57,14 @@ const Bridge = struct {
         _ = b.load.fetchMax(b.share(spent, frames), .monotonic);
         _ = b.spent.fetchAdd(spent, .monotonic);
         _ = b.made.fetchAdd(frames, .monotonic);
+    }
+
+    /// Main thread. A headless appliance may never reach the final report.
+    fn report(b: *const Bridge, state: *const drivers.State, passed: u32) void {
+        const calls = state.calls.load(.acquire);
+        const drops = state.drops.load(.acquire);
+        const mean = b.share(b.spent.load(.monotonic), b.made.load(.monotonic));
+        std.debug.print("{d} s, {d} calls, {d} dropouts, peak {d:.3}, the calls used {d:.1}% of their time and the longest one {d:.1}%\n", .{ passed, calls, drops, @as(f64, @floatFromInt(b.peak.load(.monotonic))) / 1000, @as(f64, @floatFromInt(mean)) / 10, @as(f64, @floatFromInt(b.load.load(.monotonic))) / 10 });
     }
 };
 
@@ -75,42 +89,46 @@ pub fn main(init: std.process.Init) !void {
         }
         return;
     }
-    const system, const stream = try open(alloc, &o);
-    const got = stream.got();
-    const s = (if (o.song) |path| Project.load(init.io, alloc, @floatFromInt(got.rate), path) else Greeting.demo(alloc, @floatFromInt(got.rate))) catch |err| {
-        stream.stop();
-        std.debug.print("The song could not be opened: {s}\n", .{@errorName(err)});
-        std.process.exit(1);
-    };
-    defer s.destroy();
+    if (!try play(init, alloc, o)) std.process.exit(1);
+}
+
+fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
+    // Stop and join the device before releasing anything reachable from fill,
+    // including when project loading or a cancellable sleep fails.
     const b = try alloc.create(Bridge);
     defer alloc.destroy(b);
+    var owner: ?*Session = null;
+    defer if (owner) |s| {
+        s.engine.sides = null;
+        s.destroy();
+    };
+    const system, const stream = try open(alloc, &o);
+    defer stream.stop();
+    const got = stream.got();
+    const s = (if (o.song) |path| Project.load(init.io, alloc, @floatFromInt(got.rate), path) else Greeting.demo(alloc, @floatFromInt(got.rate))) catch |err| {
+        std.debug.print("The song could not be opened: {s}\n", .{@errorName(err)});
+        return false;
+    };
+    owner = s;
     b.* = .{ .engine = &s.engine, .silent = o.silent, .rate = @floatFromInt(got.rate), .io = init.io };
     b.sides.count = (got.channels + 1) / 2;
     s.engine.sides = &b.sides;
-    defer s.engine.sides = null;
     std.debug.print("{s} through {t}: {d} Hz, {d} channels, {t}, {d} frames at once and {d} in the device ({d:.1} ms)\n", .{ o.song orelse "The song that greets you", system, got.rate, got.channels, got.kind, got.frames, got.held, @as(f64, @floatFromInt(got.held)) * 1000 / @as(f64, @floatFromInt(got.rate)) });
     try absent(init.arena.allocator(), s);
     s.toggle();
-    stream.start(.{ .context = b, .fill = &Bridge.fill }) catch |err| {
-        stream.stop();
-        return err;
-    };
+    try stream.start(.{ .context = b, .fill = &Bridge.fill });
     const state = stream.state();
     var passed: u32 = 0;
-    while (!state.lost.load(.acquire) and (o.seconds == null or passed < o.seconds.?)) : (passed += 1) {
+    while (!state.lost.load(.acquire) and (o.seconds == null or passed < o.seconds.?)) {
         try init.io.sleep(.fromSeconds(1), .awake);
-        if (passed == 0 and !state.first.load(.acquire)) std.debug.print("The system does not let the sound go ahead of everything else. If it drops out, choose more --frames.\n", .{});
+        passed +|= 1;
+        if (passed == 1 and !state.first.load(.acquire)) std.debug.print("The system does not let the sound go ahead of everything else. If it drops out, choose more --frames.\n", .{});
+        if (o.seconds == null and passed % 30 == 0) b.report(state, passed);
     }
     const lost = state.lost.load(.acquire);
-    const calls = state.calls.load(.acquire);
-    const drops = state.drops.load(.acquire);
-    stream.stop();
-    std.debug.print("{d} s, {d} calls, {d} dropouts, peak {d:.3}, the calls used {d:.1}% of their time and the longest one {d:.1}%\n", .{ passed, calls, drops, @as(f64, @floatFromInt(b.peak.load(.monotonic))) / 1000, @as(f64, @floatFromInt(b.share(b.spent.load(.monotonic), b.made.load(.monotonic)))) / 10, @as(f64, @floatFromInt(b.load.load(.monotonic))) / 10 });
-    if (lost) {
-        std.debug.print("The device is gone.\n", .{});
-        std.process.exit(1);
-    }
+    b.report(state, passed);
+    if (lost) std.debug.print("The device is gone.\n", .{});
+    return !lost;
 }
 /// What the song asks for and this computer does not have. Its tracks stay silent, or play
 /// without the plug-in.

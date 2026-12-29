@@ -237,3 +237,50 @@ test "Braided River sends every sound where its knobs say, and back into itself"
     defer alloc.free(z);
     try near(1, z[47000], 0.01);
 }
+
+fn playClock(b: @import("vintage_tests.zig").Bench, position: f64, frames: usize) void {
+    b.hand.in.voices = 1;
+    b.hand.in.note_count = 0;
+    b.hand.in.rewired = false;
+    b.m.process(&b.hand.in, &.{ .position = position, .increment = 0.04, .tempo = 120, .rate = 48000, .playing = true, .frames = frames, .jump = position == 0 }, 0, frames);
+}
+
+test "long sync keeps saved modular clocks and advances Orb Weaver on the selected boundary" {
+    const Bench = @import("vintage_tests.zig").Bench;
+    try std.testing.expectEqualSlices(f64, &.{ 0.125, 0.25, 0.5, 1, 2, 4 }, Works.beats[0..6]);
+    for ([_][]const u8{ "1/2", "1/1", "2/1", "4/1", "8/1" }, [_]f64{ 1920, 3840, 7680, 15360, 30720 }, 5..) |label, ticks, sync| {
+        const b = try Bench.init(.orb_weaver);
+        defer b.deinit();
+        b.set("SYNC", @intCast(sync));
+        b.set("NOTE 2", 12);
+        b.set("CHANCE 2", 100);
+        try std.testing.expectEqualStrings(label, b.m.about.params[0].labels.?[sync]);
+        playClock(b, ticks - 0.04, 2);
+        try near(0, b.m.out[0].cv.data[0][0], 0.0001);
+        try near(1, b.m.out[0].cv.data[0][1], 0.0001);
+    }
+}
+
+test "long sync drives Dandelion gate and full length glide past eight seconds" {
+    const b = try @import("vintage_tests.zig").Bench.init(.dandelion);
+    defer b.deinit();
+    b.set("SYNC", 9);
+    b.set("CHANCE", 100);
+    b.set("SPREAD", 0);
+    b.set("BIAS", -100);
+    _ = b.m.follow(48000);
+    // At 120 BPM the gate stays high for half of a 16 second cycle.
+    const period = 16 * 48000;
+    var start: usize = 0;
+    while (start < period + period / 2) : (start += sig.block) {
+        playClock(b, @as(f64, @floatFromInt(start)) * 0.04, sig.block);
+        if (start == 0) b.set("BIAS", 100);
+        if (start == period / 2 - sig.block) try equal(1, b.m.out[3].cv.data[0][0]);
+        if (start == period / 2 + sig.block) try equal(0, b.m.out[3].cv.data[0][0]);
+        if (start == period) {
+            try equal(1, b.m.out[3].cv.data[0][0]);
+            try near(1, b.m.out[0].cv.data[0][0], 0.001);
+        }
+    }
+    try near(0.5, b.m.out[1].cv.data[0][sig.block - 1], 0.001);
+}

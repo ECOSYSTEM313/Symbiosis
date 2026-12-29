@@ -75,7 +75,7 @@ pub const Source = union(enum) { none, input: u8, master, track: usize, other: u
 pub fn source(s: *const Session, i: usize) Source {
     const me = s.strips.items[i].module.id;
     var found: ?Patch.Cable = null;
-    for (s.patch.cables.items) |c| if (c.to == me) {
+    for (s.patch.cables.items) |c| if (!c.muted and c.to == me and c.input == 0) {
         if (found != null) return .several;
         found = c;
     };
@@ -103,7 +103,7 @@ pub fn setSource(s: *Session, i: usize, to: Source) !void {
     // Each track has an audio input of its own, which comes and goes with this.
     const old: ?*Module = for (s.patch.cables.items) |c| {
         const m = s.patch.find(c.from).?;
-        if (c.to == me.id and m.kind == .input) break m;
+        if (c.to == me.id and c.input == 0 and m.kind == .input) break m;
     } else null;
     var made: ?*Module = null;
     errdefer if (made) |m| s.drop(m.id);
@@ -184,7 +184,7 @@ fn ofNotes(s: *const Session, last: *const Module) *const Module {
     for (0..Session.longest) |_| {
         if (!m.player()) break;
         m = for (s.patch.cables.items) |c| {
-            if (c.to == m.id and Module.describe(m.kind).in[c.input].type == .notes) break s.patch.find(c.from) orelse return m;
+            if (!c.muted and c.to == m.id and m.inputType(c.input) == .notes) break s.patch.find(c.from) orelse return m;
         } else break;
     }
     return m;
@@ -204,6 +204,7 @@ fn outside(s: *const Session, id: u32) bool {
     var k: usize = 0;
     var any = false;
     queue[0] = s.patch.find(id).?;
+    seen.set(s.patch.indexOf(id).?);
     while (k < n) : (k += 1) {
         const to = queue[k];
         if (to.kind == .input) {
@@ -213,7 +214,7 @@ fn outside(s: *const Session, id: u32) bool {
         if (k > 0 and sounds(to)) return false;
         for (s.patch.cables.items) |c| {
             // What only moves a knob, or ducks an effect, does not count.
-            if (c.to != to.id or Module.describe(to.kind).in[c.input].type != .audio or c.input > 0 and to.effect()) continue;
+            if (c.muted or c.to != to.id or to.inputType(c.input) != .audio or c.input > 0 and to.effect()) continue;
             const v = s.patch.indexOf(c.from).?;
             if (seen.isSet(v)) continue;
             seen.set(v);
@@ -222,6 +223,33 @@ fn outside(s: *const Session, id: u32) bool {
         }
     }
     return any;
+}
+
+test "routing cable recording sources and latency ignore muted paths and knob CV" {
+    const expect = std.testing.expect;
+    const s = try Session.create(std.testing.allocator, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.audio);
+    const x = &s.strips.items[i];
+    const input = try s.put(.input, 0, x.module.id);
+    const lfo = try s.put(.lfo, 0, x.module.id);
+    const filter = try s.put(.filter, 0, x.module.id);
+    try s.connect(.{ .from = lfo.id, .output = 0, .to = filter.id, .input = filter.cvInput(0).?, .depth = -37 });
+    const feed = Patch.Cable{ .from = input.id, .output = 0, .to = filter.id, .input = 0 };
+    const recording = Patch.Cable{ .from = filter.id, .output = 0, .to = x.module.id, .input = 0 };
+    try s.connect(feed);
+    try s.connect(recording);
+    try expect(source(s, i).other == filter.id and outside(s, x.module.id));
+    try s.setCable(feed, true, 100);
+    try expect(!outside(s, x.module.id));
+    try s.setCable(recording, true, 100);
+    try expect(source(s, i) == .none);
+    const player = try s.put(.arpeggiator, 0, x.module.id);
+    const knob = for (player.params, 0..) |_, k| {
+        if (player.cvInput(k)) |jack| break jack;
+    } else return error.NoKnob;
+    try s.connect(.{ .from = lfo.id, .output = 0, .to = player.id, .input = knob });
+    try expect(ofNotes(s, player) == player);
 }
 
 /// Records into an empty place of an audio track, from the next bar on.

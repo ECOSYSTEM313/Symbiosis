@@ -317,3 +317,14 @@ test "a key between two steps opens a gate at once, and a second one opens it ag
         }
     };
 }
+
+test "long sync holds a Sapsucker burst for eight whole notes at forty BPM" {
+    var b: Burst = .{};
+    const plan = Burst.Plan{ .hits = 2, .gap = 48, .hurry = 0, .fade = 0 };
+    _ = b.next(&plan, true, 0, 1, rate, 0);
+    for (1..48 * rate) |_| _ = b.next(&plan, false, 0, 1, rate, 0);
+    try equal(0, b.hit.?);
+    // Rounding the last fraction of a frame can delay the hit by one sample.
+    for (0..2) |_| _ = b.next(&plan, false, 0, 1, rate, 0);
+    try equal(1, b.hit.?);
+}

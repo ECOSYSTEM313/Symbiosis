@@ -122,7 +122,7 @@ pub fn check(s: *const Session, i: usize) !void {
     if (x.under != 0 or Groups.below(s, i) != null) return error.Frozen;
     if (x.module.state == .tape and x.module.state.tape.deck_number != null) return error.FreezeDeck;
     if (Groups.holds(s, i)) return error.FreezeLeader;
-    for (s.patch.cables.items) |c| if (Chain.feeds(s, c, i)) return error.FreezeLeader;
+    for (s.patch.cables.items) |c| if (!c.muted and Chain.feeds(s, c, i)) return error.FreezeLeader;
     if (s.strips.items.len == Session.max_strips) return error.TooManyTracks;
     for (x.clips) |c| if (c) |slot| if (slot.recording() or Recorder.runOf(s, slot.id()) != null) return error.Recording;
     for (x.line.items) |*b| if (Recorder.runOf(s, b.id) != null) return error.Recording;
@@ -134,6 +134,7 @@ pub fn check(s: *const Session, i: usize) !void {
     while (grows) {
         grows = false;
         for (s.patch.cables.items) |c| {
+            if (c.muted) continue;
             const from = s.patch.indexOf(c.from).?;
             const to = s.patch.indexOf(c.to).?;
             if (c.from == x.channel.id or !seen.isSet(from) or seen.isSet(to)) continue;
@@ -186,7 +187,7 @@ pub fn create(io: std.Io, s: *Session, i: usize, way: Way) !*Freeze {
 /// knobs. Tells where the track is then.
 fn single(s: *Session, i: usize) !usize {
     const me = s.strips.items[i].module.id;
-    for (s.patch.cables.items) |c| if (s.stripOf(c.to) == i and s.stripOf(c.from) != i) return i;
+    for (s.patch.cables.items) |c| if (!c.muted and s.stripOf(c.to) == i and s.stripOf(c.from) != i) return i;
     for (s.patch.reins.items) |r| if (s.homeOf(s.patch.find(r.to).?) == i and s.homeOf(s.patch.find(r.from).?) != i) return i;
     for (s.patch.modules.items) |m| if (s.homeOf(m) == i) for (s.strips.items, 0..) |*x, t| if (t != i) {
         for (x.clips) |c| if (c) |slot| if (slot.lanes().turnsIn(m.id)) return i;
@@ -481,7 +482,9 @@ fn follow(to: *Session.Strip, from: *Session.Strip) void {
 fn trade(s: *Session, x: *Session.Strip, y: *Session.Strip, front: []const u32) void {
     const a = x.channel;
     const b = y.channel;
+    // Swap the sound feeding the channel. CV still belongs to the same fader.
     for (s.patch.cables.items) |*c| {
+        if (c.input != 0) continue;
         if (c.to == a.id) c.to = b.id else if (c.to == b.id) c.to = a.id;
     }
     // The fresh one leads nowhere.
@@ -537,7 +540,7 @@ pub fn thaw(s: *Session, i: usize) !usize {
     while (k > 0) {
         k -= 1;
         const c = s.patch.cables.items[k];
-        if (c.to == own.id and s.stripOf(c.from) == i and c.from != own.id) _ = s.patch.cables.orderedRemove(k);
+        if (c.to == own.id and c.input == 0 and s.stripOf(c.from) == i and c.from != own.id) _ = s.patch.cables.orderedRemove(k);
     }
     trade(s, y, x, front);
     x.name = y.name;

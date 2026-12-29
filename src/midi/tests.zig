@@ -858,3 +858,56 @@ test "the notes of an arpeggio begin as hard as their key is held, and a key tha
     }
     try expect(begun > 0);
 }
+
+test "long sync keeps the original MIDI note values and schedules all eight whole notes" {
+    const old = [_]f64{ 3840, 1920, 1440, 1280, 960, 720, 640, 480, 360, 320, 240, 160, 120, 80, 60 };
+    try std.testing.expectEqualSlices(f64, &old, flow.ticks[0..old.len]);
+    for ([_][]const u8{ "2/1", "4/1", "8/1" }, [_]f64{ 7680, 15360, 30720 }, old.len..) |label, ticks, index| {
+        try std.testing.expectEqualStrings(label, flow.values[index]);
+        try std.testing.expectEqualStrings(label, flow.or_values[index + 1]);
+        try expectEqual(ticks, flow.ticks[index]);
+    }
+    const span = 8 * 3840 * tick;
+    for ([_]midi.Kind{ .arpeggiator, .euclid }) |kind| {
+        var b = try Bench.init(kind);
+        defer b.deinit();
+        b.block = 509;
+        b.set("RATE", 17);
+        b.set("GATE", 50);
+        if (kind == .euclid) b.set("STEPS", 1);
+        try b.run(&held(&.{60}, 0, span + 1), span * 3 / 2 + 2);
+        try expectEqual(4, b.heard.items.len);
+        try expectEqual(span, b.begins(1).at);
+        try expectEqual(span / 2, b.length(0));
+        try expect(b.silent());
+    }
+    for ([_]midi.Kind{ .note_length, .note_echo, .ratchet }) |kind| {
+        var b = try Bench.init(kind);
+        defer b.deinit();
+        b.block = 509;
+        if (kind == .ratchet) {
+            b.set("SPAN", 17);
+            b.set("HITS", 2);
+            b.set("CHANCE", 100);
+            b.set("GATE", 50);
+        } else {
+            b.set("SYNC", 18);
+            if (kind == .note_echo) b.set("REPEATS", 1);
+        }
+        try b.run(&held(&.{60}, 5, 19), span + 20);
+        try expect(b.silent());
+        try expectEqual(@as(usize, if (kind == .note_length) 2 else 4), b.heard.items.len);
+        switch (kind) {
+            .note_length => try expectEqual(span, b.length(0)),
+            .note_echo => {
+                try expectEqual(span + 5, b.begins(1).at);
+                try expectEqual(14, b.length(1));
+            },
+            .ratchet => {
+                try expectEqual(span / 2 + 5, b.begins(1).at);
+                try expectEqual(span / 4, b.length(1));
+            },
+            else => unreachable,
+        }
+    }
+}

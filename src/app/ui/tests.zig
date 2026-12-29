@@ -232,6 +232,26 @@ test "the browser lists every module once, and everything has a name" {
     try t.click(.{ .fold = .{ .shelf = .modules } });
     try t.gone(.{ .pick = .{ .item = .{ .kind = .adsr } } });
 }
+test "celestial instruments have their own folder and load through search with the folder closed" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.low = false;
+    t.ui.screen.resize(1200, 900);
+    const folder = Action{ .fold = .{ .shelf = .celestial } };
+    const lead = Action{ .pick = .{ .item = .{ .ready = .mercury } } };
+    try t.gone(lead);
+    try t.click(folder);
+    for (voice.celestial) |k| _ = try t.spot(.{ .pick = .{ .item = .{ .ready = k } } });
+    try t.click(folder);
+    try t.gone(lead);
+    try t.click(.search);
+    t.type_("celestial");
+    for (voice.celestial) |k| _ = try t.spot(.{ .pick = .{ .item = .{ .ready = k } } });
+    t.type_(" ssm2030");
+    try t.gone(.{ .pick = .{ .item = .{ .ready = .io } } });
+    try t.press(lead, 2);
+    try equal(.mercury, t.s.strip().made.?.ready);
+}
 test "our devices have names of their own, and are found by what they are" {
     const t = try Test.init();
     defer t.deinit();
@@ -1047,7 +1067,7 @@ test "the piano roll writes, moves, stretches and deletes notes" {
     try t.click(.next_step);
     r.pull(r.at(955, low + 7), r.at(955 - 500, low + 7));
     try r.expectNotes(&.{.{ 0, 480, @intCast(low + 7) }});
-    for (0..7) |_| try t.click(.next_step);
+    for (1..Ui.notes.step_count) |_| try t.click(.next_step);
     // Two more. The one that lies where a note is dropped goes.
     r.write(960, low + 7);
     r.write(1920, low + 7);
@@ -1852,4 +1872,132 @@ test "arrows choose the device that a Homing Pigeon plays, and one that is gone 
     t.ui.draw(s);
     try click(t, m.id, 1);
     try std.testing.expectEqualStrings("Other programs", p.name.text());
+}
+
+test "piano roll hover reveals a grip, resizes a chord from outside its edge and undoes once" {
+    const r = try Roll.init();
+    const t = r.t;
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    const key = ui.roll.low + 4;
+    r.write(240, key);
+    r.write(720, key + 2);
+    ui.command(s, .all);
+    try expect(r.clip().played[0].marked and r.clip().played[1].marked);
+    const body = r.at(350, key);
+    try expect(!ui.hover(body[0], body[1]));
+    try equal(0, ui.roll.hovered.?);
+    try expect(ui.over(body[0], body[1]).?.action == .note);
+    const edge = r.at(480, key);
+    // Sample inside the grip in the actual rendered roll, before and
+    // after the pointer crosses from the note body onto its edge.
+    const style = @import("style.zig");
+    const pixel = @as(usize, @intCast(edge[1] * 2)) * ui.screen.columns + @as(usize, @intCast((edge[0] - 3) * 2));
+    try equal(style.bright, ui.screen.pixels[pixel]);
+    const x = edge[0] + 2;
+    try expect(ui.hover(x, edge[1]));
+    ui.draw(s);
+    try equal(style.cv, ui.screen.pixels[pixel]);
+    try equal(0, ui.roll.hovered.?);
+    const initial = r.clip().played[0];
+    try equal(240, initial.length);
+    ui.down(s, x, edge[1], 1);
+    try equal(.stretch, ui.drag.notes.how);
+    const to = r.at(1200, key + 5);
+    ui.move(s, to[0], to[1]);
+    try expect(ui.hover(to[0], to[1]));
+    ui.draw(s);
+    var buf: [160]u8 = undefined;
+    try expect(std.mem.find(u8, Ui.notes.gripHint(ui, s, &buf).?, "960 ticks") != null);
+    ui.up(s, to[0], to[1]);
+    try r.expectNotes(&.{ .{ 240, 960, @intCast(key) }, .{ 720, 960, @intCast(key + 2) } });
+    try equal(initial.velocity, r.clip().played[0].velocity);
+    try expect(!ui.hover(-1, -1) and ui.roll.hovered == null);
+    ui.command(s, .undo);
+    try r.expectNotes(&.{ .{ 240, 240, @intCast(key) }, .{ 720, 240, @intCast(key + 2) } });
+    ui.command(s, .redo);
+    try equal(960, r.clip().played[0].length);
+}
+
+test "piano roll keeps tiny note bodies movable and Shift resizes freely under a long grid" {
+    const r = try Roll.init();
+    const t = r.t;
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1000, 640);
+    const key = ui.roll.low + 4;
+    r.write(0, key);
+    r.clip().played[0].length = 15;
+    const start = r.at(0, key);
+    try expect(!ui.hover(start[0], start[1]));
+    try equal(0, ui.roll.hovered.?);
+    try expect(ui.hover(start[0] + 4, start[1]));
+    for (0..Ui.notes.step_count) |_| {
+        if (Ui.notes.gridOf(ui) == 32 * 960) break;
+        Ui.notes.nextStep(ui);
+    } else return error.MissingLongGrid;
+    const p = try t.spot(.{ .note_end = 0 });
+    ui.fine = true;
+    ui.down(s, p[0], p[1], 1);
+    ui.move(s, p[0] + 19, p[1] + 28);
+    ui.up(s, p[0] + 19, p[1] + 28);
+    ui.fine = false;
+    const m = r.clip().played[0];
+    try equal(0, m.start);
+    try equal(key, m.pitch);
+    try expect(m.length > 15 and m.length < 480 and m.length % 240 != 0);
+    // The shaded space after the loop cannot fold back into its first cell.
+    r.write(36 * 240, key + 1);
+    try equal(1, r.clip().count);
+}
+
+test "piano roll can pull a long note end back into the visible loop" {
+    const r = try Roll.init();
+    const t = r.t;
+    defer t.deinit();
+    const ui = t.ui;
+    const key = ui.roll.low + 4;
+    ui.roll.step = 11;
+    r.write(0, key);
+    try equal(32 * 960, r.clip().played[0].length);
+    const f = Ui.notes.shape(ui, t.s).field;
+    const edge = try t.spot(.{ .note_end = 0 });
+    try expect(edge[0] < f.x + f.w and ui.hover(edge[0], edge[1]));
+    ui.roll.step = 0;
+    r.pull(edge, r.at(4 * 960, key));
+    try r.expectNotes(&.{.{ 0, 4 * 960, @intCast(key) }});
+    try equal(8 * 960, r.clip().length());
+    t.ui.command(t.s, .undo);
+    try equal(32 * 960, r.clip().played[0].length);
+}
+
+test "piano roll edge respects neighbouring attacks and moving right never shortens an off-grid note" {
+    const r = try Roll.init();
+    const t = r.t;
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    const key = ui.roll.low + 5;
+    r.write(0, key);
+    r.write(240, key);
+    const other = r.at(240, key);
+    try expect(!ui.hover(other[0], other[1]));
+    try equal(1, ui.roll.hovered.?);
+    const grip = try t.spot(.{ .note_end = 0 });
+    try expect(ui.hover(grip[0], grip[1]));
+    try equal(0, ui.roll.hovered.?);
+    r.clip().played[0].length = 270;
+    try t.click(.{ .note_end = 0 });
+    try equal(2, r.clip().count);
+    r.clip().played[1].length = 280;
+    const edge = try t.spot(.{ .note_end = 1 });
+    ui.down(s, edge[0], edge[1], 1);
+    ui.move(s, edge[0] + 3, edge[1]);
+    try expect(r.clip().played[1].length >= 280);
+    ui.move(s, edge[0] + 80, edge[1]);
+    ui.up(s, edge[0] + 80, edge[1]);
+    try expect(r.clip().played[1].length > 280);
+    try equal(240, r.clip().played[1].start);
 }

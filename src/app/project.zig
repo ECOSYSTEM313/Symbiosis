@@ -6,6 +6,7 @@ const synth = @import("synth");
 const midi = @import("midi");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
+const Patch = @import("../rack/patch.zig");
 const Label = @import("../rack/label.zig");
 const Track = @import("../rack/track.zig");
 const Curves = Track.Curves;
@@ -29,7 +30,9 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = 21; // CV In, CV Out and retired voltage inputs on Audio out.
+pub const version = wiring_version;
+const wiring_version = 22; // Muted cables and parameter CV inputs.
+const voltage_version = 21; // CV In, CV Out and retired voltage inputs on Audio out.
 const staged = 20; // Performance sets and their MIDI controls.
 const ramped = 19; // Tempo ramps between points on the timeline.
 const frozen_version = 18; // Tracks that are frozen below their own sound.
@@ -69,6 +72,7 @@ pub const File = struct {
     modules: []const Entry,
     /// From, output, to, input.
     cables: []const [4]u32,
+    cable_settings: []const CableSetting = &.{},
     tracks: []const Column,
     remote: []const Control = &.{},
     mixes: []const Memory = &.{},
@@ -82,6 +86,14 @@ pub const File = struct {
     lyrics: []const u8 = "",
     /// What the macros lead.
     macros: []const Rein = &.{},
+    pub const jsonStringify = writeWiring;
+
+    pub fn validateCables(f: *const File) !void {
+        try validateWiring(f.cables, f.cable_settings, f.symbiosis >= wiring_version);
+    }
+    pub fn cable(f: *const File, index: usize) Patch.Cable {
+        return cableAt(f.cables[index], f.cable_settings, index);
+    }
     /// The chords of the song, how long they go on before the first one comes again,
     /// and the key, by its tonic and the name of its scale, if somebody has chosen it.
     pub const Harmony = struct { long: u32, tonic: ?u4 = null, scale: []const u8 = "", chords: []const Chord = &.{} };
@@ -333,13 +345,60 @@ pub const File = struct {
     pub const Corners = []const []const i32;
     /// How a knob of the rack moves, by its name. What stands on a pad goes by its
     /// rack. The values go from 0 to 8192, one end of the knob to the other.
-    pub const Lane = struct { module: u32, pad: ?u32 = null, setting: []const u8, corners: Corners };
+    pub const Lane = struct {
+        module: u32,
+        pad: ?u32 = null,
+        setting: []const u8,
+        corners: Corners,
+        choice_max: ?i32 = null,
+        pub const jsonStringify = writeTarget;
+    };
     /// A control of a MIDI device, and what it turns. What stands on a pad goes by
     /// its rack, and `index` is a scene, a lane or the number of a take.
-    pub const Control = struct { device: []const u8 = "", kind: []const u8, channel: u32, number: u32 = 0, top: u32 = 0, to: []const u8, module: u32 = 0, pad: ?u32 = null, setting: []const u8 = "", index: u32 = 0, low: f32 = 0, high: f32 = 1, way: []const u8 = "absolute" };
+    pub const Control = struct {
+        device: []const u8 = "",
+        kind: []const u8,
+        channel: u32,
+        number: u32 = 0,
+        top: u32 = 0,
+        to: []const u8,
+        module: u32 = 0,
+        pad: ?u32 = null,
+        setting: []const u8 = "",
+        index: u32 = 0,
+        low: f32 = 0,
+        high: f32 = 1,
+        way: []const u8 = "absolute",
+        choice_max: ?i32 = null,
+        pub const jsonStringify = writeTarget;
+    };
     /// The macro `knob` of the module `from` leads a setting, from one share of its
     /// way to another. What stands on a pad goes by its rack.
-    pub const Rein = struct { from: u32, knob: u32, module: u32, pad: ?u32 = null, setting: []const u8, low: f32 = 0, high: f32 = 1, bend: f32 = 0 };
+    pub const Rein = struct {
+        from: u32,
+        knob: u32,
+        module: u32,
+        pad: ?u32 = null,
+        setting: []const u8,
+        low: f32 = 0,
+        high: f32 = 1,
+        bend: f32 = 0,
+        choice_max: ?i32 = null,
+        pub const jsonStringify = writeTarget;
+    };
+    /// Only scaled values for expanded menus need the original scale. Leave
+    /// unrelated targets byte-for-byte unchanged for version comparisons.
+    fn writeTarget(x: anytype, w: *std.json.Stringify) std.json.Stringify.Error!void {
+        try w.beginObject();
+        const T = if (@typeInfo(@TypeOf(x)) == .pointer) @TypeOf(x.*) else @TypeOf(x);
+        inline for (comptime std.meta.fieldNames(T)) |name| {
+            if (!std.mem.eql(u8, name, "choice_max") or x.choice_max != null) {
+                try w.objectField(name);
+                try w.write(@field(x, name));
+            }
+        }
+        try w.endObject();
+    }
     /// The takes of a clip, how all of them are played, and where each section begins
     /// that one of them has: a tick and the number of the take, or 0 for silence.
     /// Before there were takes, a clip was a part of a single file.
@@ -778,6 +837,60 @@ pub fn sleeper(s: *const Session) ?*Module {
         if (m.state == .plugin and m.state.plugin.asleep) break m;
     } else null;
 }
+/// Keep endpoints as four numbers. Only cables with edited controls need
+/// another record, in the order in which their endpoints were written.
+pub const CableSetting = struct {
+    index: usize,
+    muted: bool = false,
+    depth: i16 = 100,
+
+    fn apply(v: CableSetting, raw: [4]u32) Patch.Cable {
+        return .{ .from = raw[0], .output = @intCast(raw[1]), .to = raw[2], .input = @intCast(raw[3]), .muted = v.muted, .depth = v.depth };
+    }
+};
+
+fn keepSetting(a: std.mem.Allocator, list: *std.ArrayList(CableSetting), index: usize, c: Patch.Cable) !void {
+    if (c.muted or c.depth != 100) try list.append(a, .{ .index = index, .muted = c.muted, .depth = c.depth });
+}
+fn needsWiring(cables: []const [4]u32, settings: []const CableSetting) bool {
+    if (settings.len > 0) return true;
+    for (cables) |c| if (c[3] >= Module.cv_base) return true;
+    return false;
+}
+fn validateWiring(cables: []const [4]u32, settings: []const CableSetting, modern: bool) !void {
+    // An out-of-range jack in an older file must not become a live control.
+    if (!modern and needsWiring(cables, settings)) return error.NotAProject;
+    for (cables) |c| if (c[1] > 255 or c[3] > 255) return error.NotAProject;
+    for (settings, 0..) |v, i| {
+        if (v.index >= cables.len or (i > 0 and settings[i - 1].index >= v.index)) return error.NotAProject;
+        if (!v.apply(cables[v.index]).validDepth()) return error.NotAProject;
+    }
+}
+/// Look up the controls before remapping module IDs or filtering tracks.
+fn cableAt(raw: [4]u32, settings: []const CableSetting, index: usize) Patch.Cable {
+    var lo: usize = 0;
+    var hi = settings.len;
+    while (lo < hi) {
+        const mid = (lo + hi) / 2;
+        const v = settings[mid];
+        if (v.index == index) return v.apply(raw);
+        if (v.index < index) lo = mid + 1 else hi = mid;
+    }
+    return (CableSetting{ .index = index }).apply(raw);
+}
+/// Keep hashes and compatibility for songs and chains with ordinary wiring.
+fn writeWiring(x: anytype, w: *std.json.Stringify) std.json.Stringify.Error!void {
+    const T = if (@typeInfo(@TypeOf(x)) == .pointer) @TypeOf(x.*) else @TypeOf(x);
+    try w.beginObject();
+    inline for (comptime std.meta.fieldNames(T)) |name| {
+        if (!std.mem.eql(u8, name, "cable_settings") or x.cable_settings.len > 0) {
+            try w.objectField(name);
+            try w.write(@field(x, name));
+        }
+    }
+    try w.endObject();
+}
+
 /// A portable rack includes internal wiring and links. The two endpoint IDs
 /// stand for the new track and its channel. The destination mixer stays local.
 const ChainPreset = struct {
@@ -790,7 +903,9 @@ const ChainPreset = struct {
     settings: []const File.Setting = &.{},
     devices: []const File.Entry,
     cables: []const [4]u32,
+    cable_settings: []const CableSetting = &.{},
     macros: []const File.Rein = &.{},
+    pub const jsonStringify = writeWiring;
 };
 pub fn writeChain(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     const owner = for (s.places.items) |p| {
@@ -822,17 +937,20 @@ pub fn writeChain(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     }
     if (devices.items.len == 0) return error.NoPreset;
     var cables: std.ArrayList([4]u32) = .empty;
+    var settings: std.ArrayList(CableSetting) = .empty;
     // Return, group and master effects can also be used on an audio track.
     if (strip == null) try cables.append(a, .{ 0, 0, s.head(i).id, 0 });
     for (s.patch.cables.items) |c| {
-        if (members.contains(c.from) and members.contains(c.to))
+        if (members.contains(c.from) and members.contains(c.to)) {
+            try keepSetting(a, &settings, cables.items.len, c);
             try cables.append(a, .{ c.from, c.output, c.to, c.input });
+        }
     }
     var links: std.ArrayList(File.Rein) = .empty;
     for (try reinsOf(a, s)) |r| if (members.contains(r.from) and members.contains(r.module))
         try links.append(a, r);
     const chain = ChainPreset{
-        .symbiosis_chain = 1,
+        .symbiosis_chain = if (needsWiring(cables.items, settings.items)) 2 else 1,
         .midi = strip != null and strip.?.sort() == .midi,
         .source = source,
         .channel = channel,
@@ -841,6 +959,7 @@ pub fn writeChain(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
         .settings = if (strip) |x| try settingsOf(a, s, x.module) else &.{},
         .devices = devices.items,
         .cables = cables.items,
+        .cable_settings = settings.items,
         .macros = links.items,
     };
     return std.json.Stringify.valueAlloc(alloc, chain, .{});
@@ -849,7 +968,8 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
     const parsed = std.json.parseFromSlice(ChainPreset, alloc, text, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.NoPreset;
     defer parsed.deinit();
     const f = parsed.value;
-    if (f.symbiosis_chain != 1) return error.NewerVersion;
+    if (f.symbiosis_chain != 1 and f.symbiosis_chain != 2) return error.NewerVersion;
+    validateWiring(f.cables, f.cable_settings, f.symbiosis_chain == 2) catch return error.NoPreset;
     if (f.devices.len == 0 or f.source == f.channel or f.channel == 0) return error.NoPreset;
     const start = s.places.items.len;
     const last = s.patch.last_id;
@@ -885,8 +1005,11 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
         s.places.items[s.places.items.len - 1].owner = track.id;
         try ids.put(alloc, e.id, m);
     }
-    for (f.cables) |c| {
-        try s.patch.connect(ids.get(c[0]) orelse return error.NoPreset, std.math.cast(u8, c[1]) orelse return error.NoPreset, ids.get(c[2]) orelse return error.NoPreset, std.math.cast(u8, c[3]) orelse return error.NoPreset);
+    for (f.cables, 0..) |raw, i| {
+        var c = cableAt(raw, f.cable_settings, i);
+        c.from = (ids.get(c.from) orelse return error.NoPreset).id;
+        c.to = (ids.get(c.to) orelse return error.NoPreset).id;
+        try s.patch.connectCable(c);
     }
     const before = s.patch.reins.items.len;
     try takeReins(s, &ids, f.macros);
@@ -969,21 +1092,29 @@ fn copyDevices(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: u
 /// where that of the tracks goes, or to the copy of that. They get no sound from
 /// tracks without a copy, but everything else that comes from elsewhere goes to both.
 fn copyCables(a: std.mem.Allocator, s: *Session, i: usize, last: usize, first: usize, ids: *const Copies) !void {
-    const all = try a.dupe(@import("../rack/patch.zig").Cable, s.patch.cables.items);
+    const all = try a.dupe(Patch.Cable, s.patch.cables.items);
     for (s.strips.items[first..][0 .. last - i]) |*x| {
         if (x.sort() == .audio) s.patch.disconnect(.{ .from = x.module.id, .output = 0, .to = x.channel.id, .input = 0 });
         for (all) |c| if (c.from == x.channel.id and c.output == 0) s.patch.disconnect(c);
     }
     for (all) |c| {
         const from = ids.get(c.from);
+        var copy = c;
+        if (from) |x| copy.from = x.id;
         if (ids.get(c.to)) |to| {
             if (from == null and for (i..last) |t| {
                 if (@import("chain.zig").feeds(s, c, t)) break true;
             } else false) continue;
-            try s.patch.connect(from orelse s.patch.find(c.from).?, c.output, to, c.input);
+            copy.to = to.id;
+            try s.patch.connectCable(copy);
         } else if (from) |x| {
             const to = s.patch.find(c.to).?;
-            if (c.output == 0 and x.kind == .channel and to.kind != .tape) try s.patch.connect(x, 0, to, c.input);
+            if (x.kind != .channel) continue;
+            if (c.output == 0 and to.kind != .tape) try s.patch.connectCable(copy);
+            // Return sends were already connected when the track was created.
+            if (c.output != 0 and c.muted) for (s.patch.cables.items) |*send| {
+                if (send.same(copy)) send.muted = true;
+            };
         }
     }
 }
@@ -1039,6 +1170,51 @@ fn copyClips(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: usi
     Timeline.settle(s, k);
 }
 
+/// Device settings store the actual menu index and keep their meaning when
+/// divisions are appended. Lanes and links store a share of the menu range.
+const Divisions = struct {
+    before: f32,
+    now: f32,
+
+    fn original(m: *const Module, i: usize) ?i32 {
+        const p = &m.about.params[i];
+        if (p.labels == null or p.min != 0) return null;
+        const name = p.name;
+        const eq = std.mem.eql;
+        const old: i32 = switch (m.kind) {
+            .arpeggiator, .euclid => if (eq(u8, name, "RATE")) 14 else return null,
+            .ratchet => if (eq(u8, name, "SPAN")) 14 else return null,
+            .note_echo, .note_length => if (eq(u8, name, "SYNC")) 15 else return null,
+            .orb_weaver, .cicada, .beehive, .centipede, .sapsucker, .bowerbird, .dandelion => if (eq(u8, name, "SYNC")) 6 else return null,
+            .crossroads => if (eq(u8, name, "STEP BY")) 6 else return null,
+            .grain => if (eq(u8, name, "Trigger")) 4 else if (eq(u8, name, "Grid") or eq(u8, name, "RND clock") or eq(u8, name, "CV clock")) 3 else return null,
+            else => if (Module.motionOf(m.kind) != null and (eq(u8, name, "SYNC") or eq(u8, name, "CLOCK"))) 6 else return null,
+        };
+        return if (old < p.max) old else null;
+    }
+    fn maximum(m: *const Module, i: usize) ?i32 {
+        _ = original(m, i) orelse return null;
+        return m.about.params[i].max;
+    }
+    fn change(m: *const Module, i: usize, saved: ?i32) ?Divisions {
+        const first = original(m, i) orelse return null;
+        const old = saved orelse first;
+        const max = m.about.params[i].max;
+        if (old < first or old >= max) return null;
+        return .{ .before = @floatFromInt(old), .now = @floatFromInt(max) };
+    }
+    /// Keep fractional and reversed link ranges intact between choices.
+    fn share(d: ?Divisions, v: f32) f32 {
+        const part = std.math.clamp(v, 0, 1);
+        return if (d) |x| part * x.before / x.now else part;
+    }
+    /// Stepped lanes must still select the same index at rounding boundaries.
+    fn corner(d: Divisions, v: i16) i16 {
+        const index = @round(Curves.shareOf(@floatFromInt(v)) * d.before);
+        return Curves.valueOf(index / d.now);
+    }
+};
+
 /// Corners as they are written, and the lanes of a clip by the names of their knobs.
 fn cornersOf(a: std.mem.Allocator, curve: []const Curves.Point) !File.Corners {
     const all = try a.alloc([]const i32, curve.len);
@@ -1051,7 +1227,7 @@ fn lanesOf(a: std.mem.Allocator, s: *const Session, c: *const Curves) ![]const F
     while (c.from(i)) |curve| : (i += curve.len) {
         const k = c.knobOf(curve[0].wheel);
         const m = s.patch.find(k.id) orelse continue;
-        try list.append(a, .{ .module = if (m.parent != 0) m.parent else m.id, .pad = if (m.parent != 0) m.pad else null, .setting = m.about.params[k.index].name, .corners = try cornersOf(a, curve) });
+        try list.append(a, .{ .module = if (m.parent != 0) m.parent else m.id, .pad = if (m.parent != 0) m.pad else null, .setting = m.about.params[k.index].name, .corners = try cornersOf(a, curve), .choice_max = Divisions.maximum(m, k.index) });
     }
     return list.items;
 }
@@ -1074,7 +1250,10 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
         const m = s.patch.find(id) orelse return null;
         x.module = if (m.parent != 0) m.parent else m.id;
         if (m.parent != 0) x.pad = m.pad;
-        if (l.to == .setting) x.setting = Module.describe(m.kind).params[l.to.setting.index].name;
+        if (l.to == .setting) {
+            x.setting = Module.describe(m.kind).params[l.to.setting.index].name;
+            x.choice_max = Divisions.maximum(m, l.to.setting.index);
+        }
     }
     switch (l.to) {
         .dj => |t| {
@@ -1098,7 +1277,7 @@ fn reinsOf(a: std.mem.Allocator, s: *const Session) ![]const File.Rein {
     var list: std.ArrayList(File.Rein) = .empty;
     for (s.patch.reins.items) |*r| {
         const m = s.patch.find(r.to) orelse continue;
-        try list.append(a, .{ .from = r.from, .knob = r.macro + 1, .module = if (m.parent != 0) m.parent else m.id, .pad = if (m.parent != 0) m.pad else null, .setting = m.about.params[r.index].name, .low = r.low, .high = r.high, .bend = r.bend });
+        try list.append(a, .{ .from = r.from, .knob = r.macro + 1, .module = if (m.parent != 0) m.parent else m.id, .pad = if (m.parent != 0) m.pad else null, .setting = m.about.params[r.index].name, .low = r.low, .high = r.high, .bend = r.bend, .choice_max = Divisions.maximum(m, r.index) });
     }
     return list.items;
 }
@@ -1108,7 +1287,8 @@ pub fn takeReins(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module)
         const from = ids.get(x.from) orelse continue;
         const to = knobAt(s, ids, x.module, x.pad, x.setting) orelse continue;
         const n = std.math.cast(u8, x.knob -% 1) orelse continue;
-        s.patch.lead(.{ .from = from.id, .macro = n, .to = to.id, .index = to.index, .low = std.math.clamp(x.low, 0, 1), .high = std.math.clamp(x.high, 0, 1), .bend = std.math.clamp(x.bend, -1, 1) }) catch |e| if (e == error.OutOfMemory) return error.OutOfMemory;
+        const change = Divisions.change(s.patch.find(to.id).?, to.index, x.choice_max);
+        s.patch.lead(.{ .from = from.id, .macro = n, .to = to.id, .index = to.index, .low = Divisions.share(change, x.low), .high = Divisions.share(change, x.high), .bend = std.math.clamp(x.bend, -1, 1) }) catch |e| if (e == error.OutOfMemory) return error.OutOfMemory;
     }
 }
 /// Null for what this version does not know, or what is not there.
@@ -1136,7 +1316,8 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
         inline else => |t| @unionInit(Remote.Target, @tagName(t), {}),
     };
     if (Remote.sortOf(s, to) == null or s.remote.find(to) != null) return null;
-    return .{ .from = from, .to = to, .low = std.math.clamp(x.low, 0, 1), .high = std.math.clamp(x.high, 0, 1), .way = std.meta.stringToEnum(Remote.Way, x.way) orelse return null };
+    const change = if (to == .setting) Divisions.change(m.?, to.setting.index, x.choice_max) else null;
+    return .{ .from = from, .to = to, .low = Divisions.share(change, x.low), .high = Divisions.share(change, x.high), .way = std.meta.stringToEnum(Remote.Way, x.way) orelse return null };
 }
 
 /// A plug-in that did not give its state when the song was last written.
@@ -1310,11 +1491,13 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     const modules = found.items;
     const cables = try a.alloc([4]u32, s.patch.cables.items.len);
+    var cable_settings: std.ArrayList(CableSetting) = .empty;
     // Earlier readers would turn an inactive legacy voltage cable back
     // into speaker audio. Require the new reader when saving such a song.
     var voltage = false;
-    for (cables, s.patch.cables.items) |*x, c| {
+    for (cables, s.patch.cables.items, 0..) |*x, c, i| {
         x.* = .{ c.from, c.output, c.to, c.input };
+        try keepSetting(a, &cable_settings, i, c);
         if (c.input != 0 and !voltage) {
             if (s.patch.find(c.to)) |m| voltage = m.kind == .outward;
         }
@@ -1431,7 +1614,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (voltage) version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1439,6 +1622,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         .output = s.out.id,
         .modules = modules,
         .cables = cables,
+        .cable_settings = cable_settings.items,
         .tracks = tracks,
         .remote = links.items,
         .macros = try reinsOf(a, s),
@@ -1670,14 +1854,15 @@ fn soundAt(alloc: std.mem.Allocator, path: []const u8, source: *const Source) !*
 }
 fn takeWheel(c: *Curves, w: *const File.Wheel) bool {
     if (w.number >= midi.numbers or w.key != null and w.number != midi.pressure) return false;
-    return takeCorners(c, Curves.Wheel.of(w.lane, w.number, w.key), w.corners, Track.Clip.max_steps * Track.ticks_per_step);
+    return takeCorners(c, Curves.Wheel.of(w.lane, w.number, w.key), w.corners, Track.Clip.max_steps * Track.ticks_per_step, null);
 }
-fn takeCorners(c: *Curves, w: Curves.Wheel, corners: File.Corners, limit: i64) bool {
+fn takeCorners(c: *Curves, w: Curves.Wheel, corners: File.Corners, limit: i64, change: ?Divisions) bool {
     if (corners.len > Curves.most or c.of(w).len > 0) return false;
     var points: [Curves.most]Curves.Point = undefined;
     for (points[0..corners.len], corners, 0..) |*p, x, i| {
         if (x.len < 2 or x.len > 3 or x[0] < 0 or x[0] >= limit or i > 0 and x[0] <= corners[i - 1][0]) return false;
         p.* = .{ .at = @intCast(x[0]), .value = @intCast(std.math.clamp(x[1], w.least(), Curves.full)), .wheel = w, .bend = if (x.len < 3 or w.steps()) 0 else @intCast(std.math.clamp(x[2], -Curves.bent, Curves.bent)) };
+        if (change) |d| p.value = d.corner(p.value);
     }
     return c.put(w, points[0..corners.len]);
 }
@@ -1687,7 +1872,9 @@ pub fn takeLanes(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *M
         const k = knobAt(s, ids, x.module, x.pad, x.setting) orelse continue;
         const m = s.patch.find(k.id).?;
         if (!m.movable(k.index) or x.corners.len == 0) continue;
-        if (!takeCorners(c, c.place(k, m.about.params[k.index].labels != null) orelse return false, x.corners, if (c == &s.time.lanes) Timeline.longest else Track.Clip.max_steps * Track.ticks_per_step)) return false;
+        const w = c.place(k, m.about.params[k.index].labels != null) orelse return false;
+        const limit: i64 = if (c == &s.time.lanes) Timeline.longest else Track.Clip.max_steps * Track.ticks_per_step;
+        if (!takeCorners(c, w, x.corners, limit, Divisions.change(m, k.index, x.choice_max))) return false;
     }
     return true;
 }
@@ -1956,6 +2143,7 @@ fn takeSet(s: *Session, ids: *const Copies, show: File.Set) !void {
 }
 fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*Session {
     if (f.symbiosis > version) return error.NewerVersion;
+    try f.validateCables();
     const s = try Session.blank(alloc, rate);
     errdefer s.destroy();
     Timeline.setTempo(s, 0, f.tempo);
@@ -1992,13 +2180,14 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
     }
     // Owners can come after what they own.
     for (f.modules, s.places.items) |e, *p| p.owner = if (ids.get(e.track)) |m| m.id else 0;
-    for (f.cables) |c| {
-        const from = ids.get(c[0]) orelse return error.NotAProject;
-        const to = ids.get(c[2]) orelse return error.NotAProject;
-        s.patch.connect(from, std.math.cast(u8, c[1]) orelse return error.NotAProject, to, std.math.cast(u8, c[3]) orelse return error.NotAProject) catch |e| switch (e) {
+    for (0..f.cables.len) |i| {
+        var c = f.cable(i);
+        c.from = (ids.get(c.from) orelse return error.NotAProject).id;
+        c.to = (ids.get(c.to) orelse return error.NotAProject).id;
+        s.patch.connectCable(c) catch |e| switch (e) {
             error.OutOfMemory => return e,
             // Earlier versions could write a cable twice.
-            error.AlreadyConnected => {},
+            error.AlreadyConnected => if (f.symbiosis >= wiring_version) return error.NotAProject,
             else => return error.NotAProject,
         };
     }

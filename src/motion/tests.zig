@@ -303,3 +303,32 @@ test "motion reaction never comes to rest" {
         for (moved) |at| try expect(at > blocks * 3 / 4);
     };
 }
+
+test "long sync runs Motion oscillators and note clocks for eight whole notes" {
+    const lfo = try Bench.init(.universal_lfo);
+    defer lfo.deinit();
+    const seq = try Bench.init(.markov_seq);
+    defer seq.deinit();
+    lfo.set("SYNC", 9);
+    seq.set("CLOCK", 9);
+    seq.set("GATE", 50);
+    const period = 32 * 24000;
+    var start: usize = 0;
+    var notes: usize = 0;
+    while (start <= period) : (start += sig.block) {
+        block(lfo, start, sig.block, true);
+        block(seq, start, sig.block, true);
+        if (start % (period / 4) == 0) {
+            const want = [_]f32{ 0, 1, 0, -1, 0 };
+            try std.testing.expectApproxEqAbs(want[start / (period / 4)], lfo.m.out[0].cv.data[0][0], 0.0001);
+        }
+        for (seq.m.out[0].notes.slice()) |n| {
+            const at = start + n.frame;
+            const due = notes * (period / 2);
+            try expect(at == due or at == due + 1);
+            try equal(notes % 2 == 0, n.on);
+            notes += 1;
+        }
+    }
+    try equal(3, notes);
+}

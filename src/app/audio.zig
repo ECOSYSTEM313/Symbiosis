@@ -99,18 +99,87 @@ peak: std.atomic.Value(u32) = .init(0),
 /// Callbacks so far, and how often the device went without.
 calls: std.atomic.Value(u32) = .init(0),
 drops: std.atomic.Value(u32) = .init(0),
-worst_us: std.atomic.Value(u32) = .init(0),
-overruns: std.atomic.Value(u32) = .init(0),
+timing: Timing = .{},
 invalid: std.atomic.Value(u32) = .init(0),
 subnormal: std.atomic.Value(u32) = .init(0),
 
-/// Keep the maximum separate from the load meter, which decays each frame.
+pub const Deadlines = struct {
+    timed: u64 = 0,
+    overruns: u64 = 0,
+    worst_us: u32 = 0,
+    worst_late_us: u32 = 0,
+    longest_streak: u32 = 0,
+};
+
+const Timing = struct {
+    // Only the audio thread writes the totals and streak. Reset advances the
+    // requested generation, so even a late publication of old data is ignored.
+    requested: std.atomic.Value(u64) = .init(0),
+    generation: std.atomic.Value(u64) = .init(0),
+    sequence: std.atomic.Value(u64) = .init(0),
+    timed: std.atomic.Value(u64) = .init(0),
+    overruns: std.atomic.Value(u64) = .init(0),
+    worst_us: std.atomic.Value(u32) = .init(0),
+    worst_late_us: std.atomic.Value(u32) = .init(0),
+    longest_streak: std.atomic.Value(u32) = .init(0),
+    streak: u32 = 0,
+
+    fn read(t: *const Timing) Deadlines {
+        return .{
+            .timed = t.timed.load(.acquire),
+            .overruns = t.overruns.load(.acquire),
+            .worst_us = t.worst_us.load(.acquire),
+            .worst_late_us = t.worst_late_us.load(.acquire),
+            .longest_streak = t.longest_streak.load(.acquire),
+        };
+    }
+
+    fn publish(t: *Timing, generation: u64, d: Deadlines) void {
+        const seq = t.sequence.load(.monotonic);
+        t.sequence.store(seq +% 1, .release);
+        t.timed.store(d.timed, .release);
+        t.overruns.store(d.overruns, .release);
+        t.worst_us.store(d.worst_us, .release);
+        t.worst_late_us.store(d.worst_late_us, .release);
+        t.longest_streak.store(d.longest_streak, .release);
+        t.generation.store(generation, .release);
+        t.sequence.store(seq +% 2, .release);
+    }
+};
+
+/// UI and diagnostics only. Retry if the audio thread published a new
+/// measurement during the read. The audio thread never waits on a reader.
+pub fn deadlines(self: *const Audio) Deadlines {
+    const t = &self.timing;
+    while (true) {
+        const seq = t.sequence.load(.acquire);
+        if (seq & 1 != 0) continue;
+        const d = t.read();
+        const generation = t.generation.load(.acquire);
+        if (seq == t.sequence.load(.acquire))
+            return if (generation == t.requested.load(.acquire)) d else .{};
+    }
+}
+
+/// Audio thread. Keep the maximum separate from the decaying load meter.
 pub fn account(self: *Audio, frames: u32, elapsed_ns: u64) void {
     if (frames == 0) return;
     const spent: f64 = @floatFromInt(elapsed_ns);
     const budget = @as(f64, @floatFromInt(frames)) * 1e9 / self.rate;
-    if (spent > budget) _ = self.overruns.fetchAdd(1, .monotonic);
-    _ = self.worst_us.fetchMax(@intCast(@min(std.math.maxInt(u32), (elapsed_ns +| 999) / 1000)), .monotonic);
+    const t = &self.timing;
+    const generation = t.requested.load(.acquire);
+    const fresh = generation != t.generation.load(.monotonic);
+    var d = if (fresh) Deadlines{} else t.read();
+    d.timed +|= 1;
+    d.worst_us = @intCast(@max(d.worst_us, @min(std.math.maxInt(u32), (elapsed_ns +| 999) / 1000)));
+    if (spent > budget) {
+        d.overruns +|= 1;
+        t.streak = if (fresh) 1 else t.streak +| 1;
+        d.longest_streak = @max(d.longest_streak, t.streak);
+        const excess: u32 = @intFromFloat(@min(std.math.maxInt(u32), @ceil((spent - budget) / 1000)));
+        d.worst_late_us = @max(d.worst_late_us, excess);
+    } else t.streak = 0;
+    t.publish(generation, d);
     _ = self.load.fetchMax(@intFromFloat(@min(1e6, spent * 1000 / budget)), .monotonic);
 }
 /// Classify by bits so this also works with flush-to-zero enabled. Ordinary
@@ -118,7 +187,25 @@ pub fn account(self: *Audio, frames: u32, elapsed_ns: u64) void {
 pub fn guard(self: *Audio, data: []f32) void {
     var bad: u32 = 0;
     var tiny: u32 = 0;
-    for (data) |*v| {
+    // Four absolute IEEE-754 encodings at once. Only exceptional vectors
+    // need stores. Subtracting one wraps either signed zero out of the
+    // subnormal range. Float loads only need their natural alignment.
+    const lanes = 4;
+    const Bits = @Vector(lanes, u32);
+    var rest = data;
+    while (rest.len >= lanes) : (rest = rest[lanes..]) {
+        const raw: Bits = @bitCast(rest[0..lanes].*);
+        const mag = raw & @as(Bits, @splat(0x7fffffff));
+        const nonfinite = mag >= @as(Bits, @splat(0x7f800000));
+        const sub = mag -% @as(Bits, @splat(1)) < @as(Bits, @splat(0x007fffff));
+        if (@reduce(.Or, nonfinite) or @reduce(.Or, sub)) {
+            bad += @popCount(@as(u4, @bitCast(nonfinite)));
+            tiny += @popCount(@as(u4, @bitCast(sub)));
+            const finite = @select(u32, nonfinite, @as(Bits, @splat(0)), raw);
+            rest[0..lanes].* = @bitCast(@select(u32, sub, @as(Bits, @splat(0)), finite));
+        }
+    }
+    for (rest) |*v| {
         const bits = @as(u32, @bitCast(v.*)) & 0x7fffffff;
         if (bits >= 0x7f800000) {
             bad += 1;
@@ -132,7 +219,8 @@ pub fn guard(self: *Audio, data: []f32) void {
     if (tiny != 0) _ = self.subnormal.fetchAdd(tiny, .monotonic);
 }
 pub fn clearStats(self: *Audio) void {
-    for ([_]*std.atomic.Value(u32){ &self.drops, &self.worst_us, &self.overruns, &self.invalid, &self.subnormal }) |v| v.store(0, .monotonic);
+    _ = self.timing.requested.fetchAdd(1, .release);
+    for ([_]*std.atomic.Value(u32){ &self.drops, &self.invalid, &self.subnormal }) |v| v.store(0, .monotonic);
 }
 
 pub fn create(alloc: std.mem.Allocator, rate: f64) !*Audio {
@@ -172,6 +260,7 @@ pub fn start(self: *Audio, device: u32, outs: u32) !void {
     try set(unit, 23, 1, 0, &Callback{ .run = &render, .context = self });
     self.channels = n;
     self.sides.count = (n + 1) / 2;
+    if (self.device != device) self.clearStats();
     self.device = device;
     try run(unit);
     self.unit = unit;
@@ -226,6 +315,32 @@ pub fn destroy(self: *Audio, alloc: std.mem.Allocator) void {
 /// Puts the master and all other pairs on their channels, one after the other in every
 /// frame. Returns the loudest of it.
 pub fn spread(sides: *const sig.Sides, master: []const Pair, main: usize, channels: usize, to: []f32) f32 {
+    // A stereo master already fills the whole output. Keep the original
+    // zero-addition semantics (including signed zeros) and reduce the peak
+    // across channels only once. The device need only provide f32 alignment.
+    if (channels == 2 and sides.used == 0) {
+        const Four = @Vector(4, f32);
+        const Bits = @Vector(4, u32);
+        const zero: Four = @splat(0);
+        var maxima: Bits = @splat(0);
+        var i: usize = 0;
+        while (i + 2 <= master.len) : (i += 2) {
+            const samples: Four = @bitCast(master[i..][0..2].*);
+            const raw: Bits = @bitCast(samples);
+            maxima = @max(maxima, raw & @as(Bits, @splat(0x7fffffff)));
+            to[2 * i ..][0..4].* = zero + samples;
+        }
+        // Positive float encodings sort as unsigned integers. A NaN can
+        // change a reordered maximum, so retain the original reduction
+        // order for any block containing one.
+        const high = @reduce(.Max, maxima);
+        if (high <= 0x7f800000) {
+            const high_float = @max(0.0, @as(f32, @bitCast(high)));
+            if (i == master.len) return high_float;
+            to[2 * i ..][0..2].* = sig.both(0) + master[i];
+            return @max(high_float, @reduce(.Max, @abs(master[i])));
+        }
+    }
     const n = channels;
     var peak: f32 = 0;
     @memset(to[0 .. master.len * n], 0);
@@ -260,14 +375,10 @@ pub fn deliver(self: *Audio, to: []f32) void {
     self.cv.insert(self.engine.?, &self.sides, self.channels, to);
 }
 fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32, list: ?*Buffers) callconv(.c) i32 {
+    if (frames == 0) return 0;
     const self: *Audio = @ptrCast(@alignCast(context));
     const began = clock_gettime_nsec_np(8);
     _ = self.calls.fetchAdd(1, .monotonic);
-    // Decaying echoes reach numbers so small that the processor slows down.
-    if (builtin.cpu.arch == .aarch64) asm volatile ("msr fpcr, %[v]"
-        :
-        : [v] "r" (@as(u64, 1 << 24)),
-    );
     const wide: usize = self.channels;
     if (list == null or list.?.count != 1 or list.?.data == null) {
         self.cv.fault.store(true, .release);
@@ -275,11 +386,16 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
     }
     const b = list.?;
     const data = b.data.?;
-    if (wide == 0 or wide > 64 or b.channels != wide or b.bytes < frames * wide * 4) {
+    if (wide == 0 or wide > 64 or b.channels != wide or frames > b.bytes / @sizeOf(f32) / wide) {
         self.cv.fault.store(true, .release);
-        @memset(data[0 .. b.bytes / 4], 0);
+        @memset(data[0 .. b.bytes / @sizeOf(f32)], 0);
         return -50;
     }
+    // Decaying echoes reach numbers so small that the processor slows down.
+    if (builtin.cpu.arch == .aarch64) asm volatile ("msr fpcr, %[v]"
+        :
+        : [v] "r" (@as(u64, 1 << 24)),
+    );
     var peak: f32 = 0;
     var done: usize = 0;
     while (done < frames) {
@@ -304,6 +420,53 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
     if (std.math.isFinite(peak)) _ = self.peak.fetchMax(@intFromFloat(@min(1e9, peak * 1000)), .monotonic);
     self.account(frames, clock_gettime_nsec_np(8) - began);
     return 0;
+}
+
+test "performance counters ignore empty and malformed audio buffers" {
+    const T = std.testing;
+    const a = try Audio.create(T.allocator, 48000);
+    defer a.destroy(T.allocator);
+    a.channels = 2;
+    var flags: u32 = 0;
+    const stamp = std.mem.zeroes(Stamp);
+    var data = [_]f32{ 1, 2, 3 };
+    var b = Buffers{ .channels = 2, .bytes = 2 * @sizeOf(f32), .data = &data };
+    try T.expectEqual(0, render(a, &flags, &stamp, 0, 0, null));
+    try T.expectEqual(0, render(a, &flags, &stamp, 0, 0, &b));
+    try T.expectEqualSlices(f32, &.{ 1, 2, 3 }, &data);
+    try T.expect(!a.cv.fault.load(.acquire));
+    try T.expectEqual(0, a.calls.load(.monotonic));
+
+    try T.expectEqual(-50, render(a, &flags, &stamp, 0, std.math.maxInt(u32), &b));
+    try T.expectEqualSlices(f32, &.{ 0, 0, 3 }, &data);
+    try T.expect(a.cv.fault.load(.acquire));
+    b.bytes -= 1;
+    data = .{ 1, 2, 3 };
+    try T.expectEqual(-50, render(a, &flags, &stamp, 0, 1, &b));
+    try T.expectEqualSlices(f32, &.{ 0, 2, 3 }, &data);
+    b.data = null;
+    try T.expectEqual(-50, render(a, &flags, &stamp, 0, 1, &b));
+    try T.expectEqual(-50, render(a, &flags, &stamp, 0, 1, null));
+    try T.expectEqual(Deadlines{}, a.deadlines());
+}
+
+test "performance counters ignore an in-flight publication from before reset" {
+    const T = std.testing;
+    const a = try Audio.create(T.allocator, 48000);
+    defer a.destroy(T.allocator);
+    a.account(48, 1000001);
+    const old = a.deadlines();
+    const old_generation = a.timing.generation.load(.acquire);
+    a.clearStats();
+    a.timing.publish(old_generation, old);
+    try T.expectEqual(Deadlines{}, a.deadlines());
+    a.account(48, std.math.maxInt(u64));
+    const d = a.deadlines();
+    try T.expectEqual(1, d.timed);
+    try T.expectEqual(1, d.overruns);
+    try T.expectEqual(1, d.longest_streak);
+    try T.expectEqual(std.math.maxInt(u32), d.worst_us);
+    try T.expectEqual(std.math.maxInt(u32), d.worst_late_us);
 }
 
 test "every pair gets to its own channels, and the master to the ones that were chosen" {
@@ -340,4 +503,82 @@ test "every pair gets to its own channels, and the master to the ones that were 
     // The next buffer begins without them.
     s.begin(4);
     try expect(s.used == 0 and s.of(2).?[3][0] == 0);
+}
+
+test "stereo callback packs pairs and meters unclipped peaks exactly like scalar mixing" {
+    const T = std.testing;
+    const a = try Audio.create(T.allocator, 48000);
+    defer a.destroy(T.allocator);
+    a.sides.count = 1;
+    var prng = std.Random.DefaultPrng.init(0x11442);
+    const random = prng.random();
+    // Exercise signed zero, overload, nonfinite samples and all four lane
+    // positions. The destination starts four bytes past a SIMD boundary.
+    var output: [2 * sig.Sides.room + 2]f32 align(16) = undefined;
+    for ([_]usize{ 0, 1, 2, 3, 7, 32, 63, 64, 127, 512, sig.Sides.room }) |n| {
+        a.sides.begin(n);
+        const src = a.scratch[0..n];
+        for (src, 0..) |*x, i| x.* = switch (i % 13) {
+            0 => .{ -0.0, -1.5 },
+            1 => .{ 0.125, -0.5 },
+            2 => .{ @bitCast(@as(u32, 1)), 3.0 },
+            else => .{ 2 * random.float(f32) - 1, 2 * random.float(f32) - 1 },
+        };
+        if (n == 3) src[2] = .{ std.math.nan(f32), -0.5 };
+        if (n == 7) src[n - 1] = .{ std.math.inf(f32), -std.math.inf(f32) };
+        // A signaling NaN paired with the nominal loudest sample is one
+        // case where blindly reordering the floating point maximum fails.
+        if (n == 127) src[6] = .{ @bitCast(@as(u32, 0x7f800001)), 127 };
+        if (n == 512) @memset(src, .{ @bitCast(@as(u32, 1)), @bitCast(@as(u32, 0x807fffff)) });
+        @memset(&output, -33);
+        const to = output[1..][0 .. 2 * n];
+        const peak = spread(&a.sides, src, 17, 2, to);
+        var expected: f32 = 0;
+        for (src, 0..) |x, i| {
+            expected = @max(expected, @reduce(.Max, @abs(x)));
+            inline for (0..2) |k| try T.expectEqual(@as(u32, @bitCast(0.0 + x[k])), @as(u32, @bitCast(to[2 * i + k])));
+        }
+        try T.expectEqual(expected, peak);
+        try T.expectEqual(-33, output[0]);
+        try T.expectEqual(-33, output[2 * n + 1]);
+    }
+    // Adding a direct output at the master must still mix and clamp.
+    a.sides.begin(1);
+    a.sides.add(0, &.{.{ 0.8, -0.5 }});
+    const peak = spread(&a.sides, &.{.{ 0.5, -0.75 }}, 0, 2, output[1..3]);
+    try T.expectEqual(@as(f32, 0.8), peak);
+    try T.expectEqualSlices(f32, &.{ 1, -1 }, output[1..3]);
+}
+
+test "callback sample guard matches scalar IEEE classification including partial vectors" {
+    const T = std.testing;
+    const a = try Audio.create(T.allocator, 48000);
+    defer a.destroy(T.allocator);
+    const limits = [_]u32{ 0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x807fffff, 0x00800000, 0x80800000, 0x7f7fffff, 0xff7fffff, 0x7f800000, 0xff800000, 0x7fc00001, 0xff800001 };
+    var prng = std.Random.DefaultPrng.init(0x35661);
+    const random = prng.random();
+    var bad: u32 = 0;
+    var tiny: u32 = 0;
+    var data: [262]f32 align(16) = undefined;
+    for (0..258) |n| {
+        const offset = n % 4;
+        @memset(&data, -31);
+        const samples = data[offset..][0..n];
+        var want: [257]u32 = undefined;
+        for (samples, 0..) |*x, i| {
+            const raw = if (i < limits.len) limits[(i + n) % limits.len] else random.int(u32);
+            x.* = @bitCast(raw);
+            const exponent = (raw >> 23) & 255;
+            const sub = exponent == 0 and raw & 0x7fffff != 0;
+            bad += @intFromBool(exponent == 255);
+            tiny += @intFromBool(sub);
+            want[i] = if (exponent == 255 or sub) 0 else raw;
+        }
+        a.guard(samples);
+        try T.expectEqualSlices(u8, std.mem.sliceAsBytes(want[0..n]), std.mem.sliceAsBytes(samples));
+        try T.expectEqual(bad, a.invalid.load(.monotonic));
+        try T.expectEqual(tiny, a.subnormal.load(.monotonic));
+        if (offset > 0) try T.expectEqual(-31, data[offset - 1]);
+        try T.expectEqual(-31, data[offset + n]);
+    }
 }

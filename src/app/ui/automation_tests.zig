@@ -358,9 +358,8 @@ test "corners go by the grid, also by whole bars" {
     x.show(x.knob("MIX"));
     x.twice(x.at(1000, 0.7));
     try x.stands(&.{.{ 960, 0.7, 0 }}, 0);
-    // After 1/32 come the bars.
-    for (0..2) |_| try t.click(.next_step);
-    try std.testing.expectEqualStrings("BAR", Ui.notes.stepName(t.ui));
+    for (0..8) |_| try t.click(.next_step);
+    try std.testing.expectEqualStrings("1/1", Ui.notes.stepName(t.ui));
     const a = x.at(960, 0.7);
     t.drag(a, .{ x.at(3300, 0)[0], a[1] });
     try x.stands(&.{.{ 3840, 0.7, 0 }}, 0);
@@ -378,6 +377,29 @@ test "corners go by the grid, also by whole bars" {
     t.ui.down(t.s, far[0], far[1], 1);
     try expect(t.ui.drag == .none and t.ui.status.len > 0);
 }
+test "clip automation shares long note grids and clamps the last corner to the clip" {
+    const x = try View.init();
+    defer x.deinit();
+    const t = x.t;
+    t.s.setLength(256);
+    x.show(x.knob("MIX"));
+    for (0..Ui.notes.step_count - 1) |_| try t.click(.next_step);
+    try std.testing.expectEqualStrings("8/1", Ui.notes.stepName(t.ui));
+    const middle = 8 * Track.bar;
+    const last = 16 * Track.bar - 1;
+    x.twice(x.at(28000, 0.7));
+    x.twice(x.at(60000, 0.2));
+    try x.stands(&.{ .{ middle, 0.7, 0 }, .{ last, 0.2, 0 } }, 0);
+    Automation.nudge(t.ui, t.s, -1, 0, false);
+    try equal(middle, t.ui.auto.at);
+    Automation.nudge(t.ui, t.s, -1, 0, false);
+    try equal(0, t.ui.auto.at);
+    Automation.nudge(t.ui, t.s, 1, 0, false);
+    try equal(middle, t.ui.auto.at);
+    t.ui.fine = true;
+    try equal(28001, Ui.editor.snap(t.ui, t.s, 28001));
+}
+
 test "START sets where a lane begins, and CLEAR takes all of it away" {
     const x = try View.init();
     defer x.deinit();

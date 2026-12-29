@@ -16,6 +16,7 @@ const reference = @embedFile("techno");
 test {
     _ = @import("voltage_tests.zig");
     _ = @import("cv_input_tests.zig");
+    _ = @import("parameter_cv_tests.zig");
 }
 
 pub const Rig = struct {
@@ -81,6 +82,79 @@ test "a feedback loop repeats every delay plus one sample, at any buffer size" {
             try std.testing.expectApproxEqAbs(want, x[0], 0.000001);
         }
     }
+}
+
+test "empty audio callbacks leave the plan, MIDI and transport for the next buffer" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    _ = try r.patch.add(.out);
+    const e = &r.engine;
+    try e.publish(&r.patch);
+    e.time = .{ .now = 1, .heard = 1, .frame = 1 };
+    try expect(e.inbox.push(.{ .time = 0, .on = true, .pitch = 60, .velocity = 80 }));
+    var buf: [64]Pair = undefined;
+    e.render(buf[0..0]);
+    try expect(!e.inbox.empty());
+    try expect(e.plan == null and e.pending == null);
+    try equal(0, e.frames.load(.monotonic));
+    e.render(&buf);
+    try expect(e.inbox.empty());
+    try expect(e.plan != null);
+    try equal(buf.len, e.frames.load(.monotonic));
+}
+
+test "edits coalesce while audio is stopped and a claimed plan survives replacement" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const out = try r.patch.add(.out);
+    const e = &r.engine;
+    for (0..100) |_| try e.publish(&r.patch);
+    try equal(1, e.plans.items.len);
+    const claimed = e.staged().?;
+    for (0..100) |_| try e.publish(&r.patch);
+    try equal(2, e.plans.items.len);
+    try expect(claimed == e.staged().?);
+    try equal(100, claimed.serial);
+    try expect(claimed.outputs[0] == out);
+    var buf: [64]Pair = undefined;
+    e.render(&buf);
+    e.collect();
+    try equal(1, e.plans.items.len);
+    try equal(200, e.plan.?.serial);
+    for (0..100) |_| try e.publish(&r.patch);
+    try equal(2, e.plans.items.len);
+    try equal(200, e.plan.?.serial);
+    e.render(&buf);
+    e.collect();
+    try equal(1, e.plans.items.len);
+    try equal(300, e.plan.?.serial);
+}
+
+test "edits arriving during a song fade only activate the latest waiting patch" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    _ = try r.patch.add(.out);
+    const e = &r.engine;
+    try e.publish(&r.patch);
+    var buf: [64]Pair = undefined;
+    e.render(&buf);
+    var other = Patch{ .alloc = alloc, .rate = 48000 };
+    defer other.deinit();
+    const master = try other.add(.out);
+    try e.publish(&other);
+    e.render(&buf);
+    try equal(1, e.plan.?.serial);
+    try equal(2, e.pending.?.serial);
+    for (0..40) |_| {
+        try e.publish(&other);
+        try equal(3, e.plans.items.len);
+    }
+    for (0..4) |_| e.render(&buf);
+    e.collect();
+    try equal(1, e.plans.items.len);
+    try equal(42, e.plan.?.serial);
+    try expect(e.plan.?.outputs[0] == master);
+    try expect(e.pending == null);
 }
 
 test "cables only join ports that fit, and a removed module takes its cables along" {

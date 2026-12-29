@@ -1,0 +1,25 @@
+[Unit]
+Description=Symbiosis headless performance player
+After=sound.target
+ConditionPathExists=/usr/share/symbiosis/Performance.symbiosis
+# Retry when a USB interface appears late or reconnects.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+DynamicUser=yes
+SupplementaryGroups=audio
+WorkingDirectory=/usr/share/symbiosis
+EnvironmentFile=/etc/symbiosis/player.conf
+ExecStart=/usr/bin/symbiosis-player --system alsa --device ${DEVICE} --rate ${RATE} --frames ${FRAMES} /usr/share/symbiosis/Performance.symbiosis
+Restart=on-failure
+RestartSec=10s
+RestartPreventExitStatus=2
+# The ALSA thread asks for SCHED_RR priority 70. Leave the main thread ordinary.
+LimitRTPRIO=70
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

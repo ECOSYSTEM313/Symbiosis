@@ -23,11 +23,29 @@ const most = Track.Clip.max_played;
 pub const keys_w = 48;
 pub const row = 11;
 const beat = 4 * Track.ticks_per_step;
-/// What notes stick to, in ticks. The last one lets them go anywhere.
-const steps = [_]struct { []const u8, u32 }{ .{ "1/16", beat / 4 }, .{ "1/32", beat / 8 }, .{ "BAR", 4 * beat }, .{ "1/4", beat }, .{ "1/8", beat / 2 }, .{ "1/8 T", beat / 3 }, .{ "1/16 T", beat / 6 }, .{ "OFF", 1 } };
+/// Grid positions are stable, independent of the order on the GRID button.
+const steps = [_]struct { []const u8, u32 }{
+    .{ "1/16", beat / 4 },
+    .{ "1/32", beat / 8 },
+    .{ "1/1", 4 * beat },
+    .{ "1/4", beat },
+    .{ "1/8", beat / 2 },
+    .{ "1/8 T", beat / 3 },
+    .{ "1/16 T", beat / 6 },
+    .{ "OFF", 1 },
+    .{ "1/2", 2 * beat },
+    .{ "2/1", 8 * beat },
+    .{ "4/1", 16 * beat },
+    .{ "8/1", 32 * beat },
+};
+pub const step_count = steps.len;
+const step_order = [step_count]usize{ 0, 1, 7, 6, 5, 4, 3, 8, 2, 9, 10, 11 };
 const shortest = 15;
 
 pub const State = struct {
+    /// The pointer can reveal the grip without changing the selection.
+    hovered: ?usize = null,
+    on_edge: bool = false,
     expression: ?u3 = null,
     /// Instead of the four lanes one below the other.
     on: bool = false,
@@ -52,13 +70,14 @@ pub const State = struct {
 };
 pub const How = enum { move, stretch, velocity, band, expression };
 /// Where the mouse took hold, and where it is.
-pub const Grip = struct { clip: u32, how: How, grabbed: usize = 0, x: i32, y: i32, to_x: i32, to_y: i32, tick: f64, low: i32 };
+pub const Grip = struct { clip: u32, created: bool = false, how: How, grabbed: usize = 0, x: i32, y: i32, to_x: i32, to_y: i32, tick: f64, low: i32 };
 
 pub fn stepName(ui: *const Ui) []const u8 {
     return steps[ui.roll.step][0];
 }
 pub fn nextStep(ui: *Ui) void {
-    ui.roll.step = (ui.roll.step + 1) % steps.len;
+    const at = std.mem.findScalar(usize, &step_order, ui.roll.step).?;
+    ui.roll.step = step_order[(at + 1) % step_count];
 }
 pub fn gridOf(ui: *const Ui) u32 {
     return steps[ui.roll.step][1];
@@ -69,7 +88,7 @@ pub fn stepOf(ui: *const Ui) u32 {
     return if (by > 1) by else beat / 4;
 }
 fn snap(ui: *const Ui, tick: f64) f64 {
-    const by: f64 = @floatFromInt(steps[ui.roll.step][1]);
+    const by: f64 = @floatFromInt(gridOf(ui));
     return @round(tick / by) * by;
 }
 /// The rows of keys, and if there is room, a strip below them for the velocities
@@ -152,6 +171,18 @@ fn begin(ui: *Ui, s: *const Session, c: *const Track.Clip, how: How, grabbed: us
     const tick = clip.scale(ui, s).tickAt(x);
     ui.drag = .{ .notes = .{ .clip = c.id, .how = how, .grabbed = grabbed, .x = x, .y = y, .to_x = x, .to_y = y, .tick = tick, .low = n.low } };
 }
+const Bounds = struct {
+    // Drawing uses half points. Mouse coordinates are in whole points.
+    x: i32,
+    w: i32,
+    fn of(k: clip.Scale, m: *const Note) Bounds {
+        const x = k.x(fl(m.start));
+        return .{ .x = x, .w = @max(6, k.x(fl(m.start + m.length)) - x - 1) };
+    }
+    fn right(b: Bounds) i32 {
+        return @divFloor(b.x + b.w + 1, 2);
+    }
+};
 /// On a note, on its end, or on its velocity.
 pub fn grab(ui: *Ui, s: *Session, index: usize, how: How, x: i32, y: i32, twice: bool) void {
     const c = clipOf(s) orelse return;
@@ -164,6 +195,10 @@ pub fn grab(ui: *Ui, s: *Session, index: usize, how: How, x: i32, y: i32, twice:
     ui.focus = .notes;
     const m = &c.played[i];
     if (twice and how != .velocity) {
+        // The grip extends into empty space for easy dragging. A double
+        // click on that space still writes the next note.
+        if (how == .stretch and x >= Bounds.of(clip.scale(ui, s), m).right())
+            return touch(ui, s, x, y, true);
         unmark(c);
         m.marked = true;
         return erase(s);
@@ -190,7 +225,7 @@ pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
     put(ui, tick);
     if (!ui.fine) unmark(c);
     if (!twice) return begin(ui, s, c, .band, 0, x, y);
-    if (tick >= c.length()) {
+    if (at >= fl(@intCast(c.length()))) {
         ui.status = "The clip ends before this. Make it longer first.";
         return;
     }
@@ -202,7 +237,11 @@ pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
     s.commit();
     hold(ui, s, new.pitch, new.velocity);
     // The mouse goes on with its end.
-    for (c.notes(), 0..) |m, i| if (std.meta.eql(m, new)) return begin(ui, s, c, .stretch, i, x, y);
+    for (c.notes(), 0..) |m, i| if (std.meta.eql(m, new)) {
+        begin(ui, s, c, .stretch, i, x, y);
+        ui.drag.notes.created = true;
+        return;
+    };
 }
 const full = "This clip is full.";
 /// Something is about this place now, and not about a whole segment.
@@ -266,7 +305,15 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         return;
     }
     // A hand that trembles moves nothing.
-    const dt = if (@abs(x - g.x) < 3) 0 else tick - g.tick;
+    var dt = if (@abs(x - g.x) < 3) 0 else tick - g.tick;
+    if (g.how == .stretch and !g.created and dt < 0) {
+        // A note can run beyond the visible segment or even the whole
+        // loop. Pull its clipped grip inward to bring the end into view.
+        const m = &base[g.grabbed];
+        const f = shape(ui, s).field;
+        if (Bounds.of(clip.scale(ui, s), m).right() > f.x + f.w)
+            dt = tick - fl(m.start + m.length);
+    }
     const louder = if (g.how != .velocity) 0 else if (shape(ui, s).strip) |z| @as(f64, @floatFromInt((g.y - y) * 127)) / @as(f64, @floatFromInt(z.h)) else 0;
     shift(ui, s, g.how, g.grabbed, dt, up, louder);
 }
@@ -317,8 +364,11 @@ pub fn shift(ui: *Ui, s: *Session, how: How, grabbed: usize, dt: f64, up: i32, l
         },
         .stretch => {
             const end = fl(held.start + held.length);
-            const by = if (dt == 0) 0 else snap(ui, end + dt) - end;
-            const least = fl(@max(shortest, @min(steps[n.step][1], held.length)));
+            // Keep the grab offset. A short drag across an off-grid end
+            // must never shorten a note when the pointer moves right.
+            const precise = ui.drag == .notes and ui.fine;
+            const by = if (precise) @round(dt) else if (dt > 0) @max(0, snap(ui, end + dt) - end) else if (dt < 0) @min(0, snap(ui, end + dt) - end) else 0;
+            const least = if (precise) shortest else fl(@max(shortest, @min(steps[n.step][1], held.length)));
             for (list[0..base.len]) |*m| if (on(s, m.*)) {
                 m.length = @intFromFloat(@round(std.math.clamp(fl(m.length) + by, @min(least, fl(m.length)), Track.Clip.max_steps * Track.ticks_per_step)));
                 // A controller changes both in one go.
@@ -341,9 +391,29 @@ pub fn shift(ui: *Ui, s: *Session, how: How, grabbed: usize, dt: f64, up: i32, l
 fn fl(x: u32) f64 {
     return @floatFromInt(x);
 }
-pub fn drop(ui: *Ui, s: *Session, how: How) void {
+pub fn drop(ui: *Ui, s: *Session, grip: Grip) void {
     letGo(ui, s);
-    if (how == .move or how == .stretch) settle(s);
+    if (grip.how != .move and grip.how != .stretch) return;
+    const c = clipOf(s) orelse return;
+    if (c.id != grip.clip) return;
+    if (grip.how == .stretch and !grip.created) {
+        if (c.count != ui.roll.base_count) return;
+        // Hovering or clicking a grip must not erase an overlapping note.
+        for (c.notes(), ui.roll.base[0..c.count]) |m, before| {
+            if (m.length != before.length) break;
+        } else return;
+    }
+    settle(s);
+}
+pub fn gripHint(ui: *const Ui, s: *const Session, buf: []u8) ?[]const u8 {
+    if (ui.tab != .clip or !ui.low or !clip.rolls(ui, s)) return null;
+    const c = clipOf(s) orelse return null;
+    const dragging = ui.drag == .notes and ui.drag.notes.how == .stretch and ui.drag.notes.clip == c.id;
+    const i = if (dragging) ui.drag.notes.grabbed else ui.roll.hovered orelse return null;
+    if (i >= c.count or c.played[i].lane != s.lane()) return null;
+    if (!dragging and !ui.roll.on_edge) return "Drag to move. Drag the right edge to resize. Shift-drag the edge to ignore the grid.";
+    const ticks = c.played[i].length;
+    return style.print(buf, "Length  {d:.3} beats   {d} ticks    {s}", .{ fl(ticks) / beat, ticks, if (ui.fine) "Free resize" else "Shift for free resize" });
 }
 /// Where a marked note lies over another one of its key, the other gives way.
 pub fn settle(s: *Session) void {
@@ -619,15 +689,18 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
     const at = s.where();
     for (c.notes(), 0..) |m, i| if (m.lane == lane) {
         const y = yOf(f, n.low, m.pitch);
-        const x = k.x(fl(m.start));
-        const w = @max(6, k.x(fl(m.start + m.length)) - x - 1);
+        const bounds = Bounds.of(k, &m);
+        const x = bounds.x;
+        const w = bounds.w;
         const now = if (at) |t| @mod(t, @as(f64, @floatFromInt(long))) else -1;
         const sounds = now >= fl(m.start) and now < fl(m.start + m.length);
         const body = if (m.start >= long) style.edge else if (sounds) 0xffffff else Screen.mix(style.panel, color, 70 + @as(u32, m.velocity), 197);
         g.fine(x, y * 2 + 1, w, row * 2 - 3, if (m.marked) 0xffffff else Screen.mix(body, 0, 1, 3));
         g.fine(x + 2, y * 2 + 3, w - 4, row * 2 - 7, if (m.marked) Screen.mix(body, 0xffffff, 1, 3) else body);
         const left = @divFloor(x, 2);
-        const wide = @divTrunc(w + 1, 2);
+        const right = @min(bounds.right(), f.x + f.w);
+        if (right <= left) continue;
+        const wide = right - left;
         ui.hit(left, y, wide, row, .{ .note = i });
         const writes = ui.typing == .sung and m.marked;
         if (m.sung.on() or writes) {
@@ -637,9 +710,24 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
             if (writes) g.rect(left - 2, y - 13, Screen.measure(.small, says, 0) + 5, 13, style.raised);
             g.text(.small, left + 1, y - 13, if (writes) style.cv else if (m.marked) style.bright else Screen.mix(style.panel, style.bright, 3, 4), if (writes) says else style.fit(says, style.small(@max(wide + 12, 20))));
         }
-        // Its end can be moved, if there is something left to hold on to.
-        const tip: i32 = if (wide >= 14) 5 else if (wide >= 8) 3 else 1;
-        ui.hit(left + wide - tip, y, tip + 2, row, .{ .note_end = i });
+        // Leave the centre for moving even a very short note. The extra
+        // reach on the right yields to the next note drawn on this key.
+        const tip = std.math.clamp(@divTrunc(wide * 2, 5), 1, 9);
+        ui.hit(right - tip, y, tip + 5, row, .{ .note_end = i });
+        const dragging = ui.drag == .notes and ui.drag.notes.how == .stretch and ui.drag.notes.clip == c.id;
+        const show_grip = if (dragging) ui.drag.notes.grabbed == i else ui.drag == .none and n.hovered == i;
+        if (show_grip and wide >= 3) {
+            const active = dragging or n.on_edge;
+            const ink: u32 = if (active) style.cv else style.bright;
+            // Contrast against the selected border as well as white playback.
+            const handle = @min(wide, if (active) @as(i32, 5) else 4);
+            g.rect(right - handle, y, handle, row, style.deep);
+            g.rect(right - handle + 1, y + 1, handle - 2, row - 2, ink);
+            if (active) {
+                g.rect(right - handle, y - 1, handle, 1, ink);
+                g.rect(right - handle, y + row, handle, 1, ink);
+            }
+        }
     };
     if (ui.drag == .notes and ui.drag.notes.how == .band) {
         const d = ui.drag.notes;

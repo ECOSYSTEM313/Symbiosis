@@ -445,7 +445,7 @@ pub fn transport(e: *Engine, playing: bool, bpm: f32, beats: ?f64) void {
             if (current % 2 == 1 and target - @floor(target) < e.pct(.swing) * 0.66) e.step = current;
             e.harmony(current);
             const cyc = if (e.on(.loop)) current % (16 * power(e.val(.length))) else current;
-            e.cv_step = (cyc / clockDiv(e.val(.cv))) % 8;
+            e.cv_step = e.cvAt(current, cyc);
             e.cv = fl(e.bank.pattern.cv[e.cv_step]) * 0.01;
             if (e.on(.stretch) and e.on(.fit) and !e.on(.freeze)) e.scan = @mod(target / fl(16 * power(e.val(.fit) - 1)), 1);
             e.ticks = 0;
@@ -492,8 +492,10 @@ fn harmony(e: *Engine, s: usize) void {
 fn reps(e: *Engine, r: *Random) usize {
     return if (r.next() < e.amt(.ratchet, 9)) 2 + r.pick(e.val(.max) - 1) else 1;
 }
-fn clockDiv(i: usize) usize {
-    return ([_]usize{ 1, 2, 4, 16 })[i];
+fn cvAt(e: *const Engine, at: usize, cyc: usize) usize {
+    const span = ctrl.clock_steps[e.val(.cv)];
+    // Multi-bar clocks must advance even when the rhythm loop is shorter.
+    return ((if (span > 16) at else cyc) / span) % 8;
 }
 fn stepFrames(e: *Engine) f32 {
     return 15 * e.rate / e.tempo;
@@ -523,14 +525,14 @@ fn advance(e: *Engine) void {
         e.lfo = @splat(.{});
     }
     const trig = e.val(.trigger);
-    const span = if (trig == 0) 1 else clockDiv(trig - 1);
-    if (if (trig == 0) pat.gate[s] != 0 else cyc % span == 0) {
+    const span = if (trig == 0) 1 else ctrl.clock_steps[trig - 1];
+    if (if (trig == 0) pat.gate[s] != 0 else e.step % span == 0) {
         e.trigs = e.reps(r);
         e.interval = idxRate(dur * fl(span) / fl(e.trigs));
         e.trigWait = 0;
     }
-    if (cyc % clockDiv(e.val(.random)) == 0) e.target = r.bipolar();
-    e.cv_step = (cyc / clockDiv(e.val(.cv))) % 8;
+    if (e.step % ctrl.clock_steps[e.val(.random)] == 0) e.target = r.bipolar();
+    e.cv_step = e.cvAt(e.step, cyc);
     e.cv = fl(pat.cv[e.cv_step]) * 0.01;
     if (e.armed) e.fx.engage(e.repeatLen());
     e.armed = false;
@@ -539,11 +541,13 @@ fn advance(e: *Engine) void {
     e.repeat = want;
     e.lock = e.bank.extra.locks[s];
     defer e.lock = .{};
-    if (loop and e.run) {
-        const grid = e.val(.grid);
-        const stride = 4 / power(grid);
-        if (stride == 0 or s % stride == 0) {
-            const length = dur * 4 / fl(power(grid));
+    // A played key always gets an immediate attack. The rhythm grid clocks
+    // subsequent grains only while a key is down or the cloud is running.
+    if (loop and (e.run or e.held > 0)) {
+        const grid = ctrl.grid_steps[e.val(.grid)];
+        const stride: usize = @intFromFloat(grid);
+        if (stride == 0 or e.step % stride == 0) {
+            const length = dur * grid;
             for (0..@as(usize, if (stride == 0) 2 else 1)) |slot| {
                 random.seed = seed * 100003 +% @as(u32, @intCast(cyc * 2 + slot)) * 7919;
                 const count = @min(8, @as(usize, @intFromFloat(density(e.amt(.density, 3)) * length / e.rate + r.next())));
@@ -670,7 +674,7 @@ pub fn tick(e: *Engine) Pair {
             } else e.scan += speed * @abs(speed) * 0.15 / e.rate;
             e.scan -= @floor(e.scan);
         }
-        if (!(e.on(.loop) and e.seq and e.run)) {
+        if (!(e.on(.loop) and e.seq)) {
             if (e.next <= 0) {
                 e.grain(&e.rng, null, 0, 1, 0, 1);
                 e.next += (0.6 + e.rng.next() * 0.8) * e.rate / density(unit(e.amt(.density, 3) + 0.3 * e.leaned()));
@@ -738,4 +742,69 @@ pub fn report(e: *Engine, s: *Status) void {
         n += 1;
     }
     for (s.dots[n..]) |*dot| dot.store(0, .monotonic);
+}
+
+test "long Grain clocks respect the host phase beyond a one-bar rhythm loop" {
+    const expect = std.testing.expect;
+    const equal = std.testing.expectEqual;
+    const bank = project.Snapshot{};
+    var params = ctrl.defaults;
+    params[@backingInt(Id.loop)] = 1;
+    params[@backingInt(Id.length)] = 0;
+    params[@backingInt(Id.cloud)] = 1;
+    params[@backingInt(Id.ratchet)] = 0;
+    params[@backingInt(Id.density)] = 100;
+    for ([_]usize{ 8, 16, 32, 64, 128 }, 4..) |steps, grid| {
+        const choice = std.mem.findScalar(usize, &ctrl.clock_steps, steps).?;
+        params[@backingInt(Id.grid)] = @intCast(grid);
+        params[@backingInt(Id.cv)] = @intCast(choice);
+        params[@backingInt(Id.trigger)] = @intCast(choice + 1);
+        params[@backingInt(Id.random)] = @intCast(choice);
+        var e = Engine{ .rate = 48000 };
+        e.begin(&bank, params);
+        e.transport(true, 120, 0);
+        e.advance();
+        try equal(6000 * steps, e.interval);
+        try expect(e.n > 0 and e.trigs > 0);
+        e.n = 0;
+        e.trigs = 0;
+        e.target = 2;
+        for (1..steps) |_| e.advance();
+        try equal(0, e.n);
+        try equal(0, e.trigs);
+        try equal(2, e.target);
+        e.advance();
+        try expect(e.n > 0 and e.trigs > 0 and e.target <= 1);
+        if (steps > 16) {
+            try equal(1, e.cv_step);
+            e.transport(true, 120, fl(steps) * 0.75);
+            try equal(3, e.cv_step);
+        }
+    }
+}
+
+test "Grain clocks a held MIDI key on the long grid and stops on release" {
+    const expect = std.testing.expect;
+    const bank = project.Snapshot{};
+    var params = ctrl.defaults;
+    params[@backingInt(Id.loop)] = 1;
+    params[@backingInt(Id.grid)] = 8;
+    params[@backingInt(Id.density)] = 100;
+    var e = Engine{ .rate = 48000 };
+    e.begin(&bank, params);
+    e.transport(true, 120, 0);
+    e.advance();
+    try expect(!e.run and e.n == 0);
+    e.note(0, 61, 1, 7);
+    try expect(e.n == 1);
+    for (1..128) |_| e.advance();
+    try expect(e.n == 1);
+    e.advance();
+    try expect(e.n > 1);
+    for (e.voices[0..e.n]) |v| try expect(v.note_id.key == 61);
+    e.release(0, 61, 7, false);
+    for (e.voices[0..e.n]) |v| if (v.wait != 0) try expect(v.len == 0);
+    e.n = 0;
+    for (0..128) |_| e.advance();
+    try expect(e.n == 0);
 }

@@ -127,6 +127,27 @@ const Rig = struct {
     }
 };
 
+fn hasCable(s: *const Session, wire: Patch.Cable) bool {
+    for (s.patch.cables.items) |c| if (std.meta.eql(c, wire)) return true;
+    return false;
+}
+test "routing cable freeze leaves channel CV on the fader and restores a muted feed" {
+    var r = try Rig.init();
+    defer r.deinit();
+    const s = r.s;
+    const channel = s.strips.items[Rig.me].channel;
+    const lfo = try s.put(.lfo, 0, s.strips.items[Rig.me].module.id);
+    const cv = Patch.Cable{ .from = lfo.id, .output = 0, .to = channel.id, .input = channel.cvInput(0).?, .depth = -35 };
+    const feed = Patch.Cable{ .from = s.strips.items[0].channel.id, .output = 0, .to = channel.id, .input = 0, .muted = true };
+    try s.connect(cv);
+    try s.connect(feed);
+    try r.go(Rig.me, .freeze);
+    try expect(s.strips.items[Rig.me].channel == channel);
+    try expect(hasCable(s, cv));
+    try equal(Rig.me, try Freeze.thaw(s, Rig.me));
+    try expect(hasCable(s, cv) and hasCable(s, feed));
+}
+
 test "a frozen track sounds as before, its devices cost nothing, and it comes back as it was" {
     var r = try Rig.init();
     defer r.deinit();

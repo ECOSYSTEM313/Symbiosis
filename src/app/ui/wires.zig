@@ -17,7 +17,15 @@ const grid = @import("grid.zig");
 const style = @import("style.zig");
 const Area = style.Area;
 const Wires = @This();
-const Stats = struct { worst: u32 = 0, late: u32 = 0, midi: u32 = 0, bad: u32 = 0, tiny: u32 = 0 };
+const Stats = struct {
+    worst: u32 = 0,
+    late: u64 = 0,
+    excess: u32 = 0,
+    streak: u32 = 0,
+    midi: u32 = 0,
+    bad: u32 = 0,
+    tiny: u32 = 0,
+};
 
 const top = 26;
 const left = 404;
@@ -107,7 +115,17 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     const drops = x.audio.drops.load(.monotonic);
     if (drops != w.drops) changed = changed or inSight(ui);
     w.drops = drops;
-    const next_stats = Stats{ .worst = x.audio.worst_us.load(.monotonic), .late = x.audio.overruns.load(.monotonic), .midi = s.engine.midiDrops(), .bad = x.audio.invalid.load(.monotonic), .tiny = x.audio.subnormal.load(.monotonic) };
+    // Keep the per-callback total out of the repaint check.
+    const timing = x.audio.deadlines();
+    const next_stats = Stats{
+        .worst = timing.worst_us,
+        .late = timing.overruns,
+        .excess = timing.worst_late_us,
+        .streak = timing.longest_streak,
+        .midi = s.engine.midiDrops(),
+        .bad = x.audio.invalid.load(.monotonic),
+        .tiny = x.audio.subnormal.load(.monotonic),
+    };
     if (!std.meta.eql(w.stats, next_stats)) changed = changed or inSight(ui);
     w.stats = next_stats;
     if (s.engine.inlet) |i| for (&w.loud, &i.levels, 1..) |*to, *level, ch| {
@@ -310,6 +328,8 @@ fn choices(ui: *Ui, x: *const Interface, x0: i32, y0: i32) void {
     if (now != null and rate != x.audio.rate) {
         g.text(.small, x0 + 4, y + 22, style.cv, style.print(&buf, "The song plays at {d} kHz and is converted.", .{x.audio.rate / 1000}));
         ui.small(x0 + left - 146, y + 17, 122, 18, style.print(&buf, "PLAY IT AT {d}", .{rate / 1000}), style.teal, false, .{ .wire = .pace });
+    } else if (stats.late != 0) {
+        g.text(.small, x0 + 4, y + 22, style.red, style.print(&buf, "WORST +{d} us    MOST LATE IN A ROW {d}", .{ stats.excess, stats.streak }));
     }
 }
 fn chosen(x: *const Interface, side: Interface.Side, buf: []u8) []const u8 {

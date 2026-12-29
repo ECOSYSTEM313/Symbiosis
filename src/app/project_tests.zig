@@ -97,3 +97,282 @@ test "unordered tempo ramps load literally and duplicate ticks keep the last poi
     try equal(80, Timeline.bpmAt(copy, 1440));
     try equal(130, Timeline.bpmAt(copy, 2400));
 }
+
+const Module = @import("../rack/module.zig");
+const Curves = @import("../rack/curves.zig");
+const Luggage = @import("luggage.zig");
+
+/// Simulate the same automation data saved before the division menus grew.
+fn oldDivisions(a: std.mem.Allocator, saved: []const u8) ![]const u8 {
+    var old = saved;
+    inline for (.{ 7, 8, 9, 17, 18 }) |max| {
+        const tag = std.fmt.comptimePrint(",\"choice_max\":{d}", .{max});
+        if (std.mem.find(u8, old, tag) != null) old = try std.mem.replaceOwned(u8, a, old, tag, "");
+    }
+    try expect(std.mem.find(u8, old, "choice_max") == null);
+    return old;
+}
+
+test "long divisions preserve legacy clip, block and song automation, macro ranges and version copies" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const arp = try s.load(0, .{ .kind = .arpeggiator }, null);
+    const bank = try s.load(0, .{ .kind = .macros }, null);
+    const key = Curves.Knob{ .id = arp.id, .index = 1 };
+    arp.set(key.index, 10);
+    try s.patch.lead(.{ .from = bank.id, .macro = 1, .to = arp.id, .index = key.index, .low = 1, .high = 0.25, .bend = -0.5 });
+    const spot = Session.Spot{ .strip = 0, .scene = 3 };
+    try s.newClip(spot);
+    const slot = s.at(spot).?;
+    for ([_]*Curves{ slot.curves(), &s.time.lanes }) |c| {
+        const w = c.place(key, true).?;
+        try expect(c.put(w, &.{ .{ .at = 0, .value = 2048, .wheel = w }, .{ .at = 960, .value = 8192, .wheel = w } }));
+    }
+    _ = try Timeline.add(s, 0, 0, slot, Timeline.bar);
+    const saved = try Project.write(a, s);
+    const recovered = try Project.read(alloc, 48000, try oldDivisions(a, saved));
+    defer recovered.destroy();
+    const next = try Project.write(a, recovered);
+    const reopened = try Project.read(alloc, 48000, next);
+    defer reopened.destroy();
+    const offline = try Project.fork(alloc, recovered, 44100);
+    defer offline.destroy();
+    for ([_]*Session{ recovered, reopened, offline }) |copy| {
+        const m = copy.patch.find(arp.id).?;
+        try equal(10, m.get(key.index));
+        const link = copy.patch.leader(arp.id, key.index).?;
+        try equal(@as(f32, 14.0 / 17.0), link.low);
+        try equal(@as(f32, 3.5 / 17.0), link.high);
+        try equal(-0.5, link.bend);
+        const block = &copy.strips.items[0].line.items[0].leaf.slot;
+        for ([_]*const Curves{ copy.at(spot).?.lanes(), block.lanes(), &copy.time.lanes }) |c| {
+            const lane = c.of(c.lookup(key).?);
+            try equal(2, lane.len);
+            try equal(4, m.valueAt(key.index, Curves.shareOf(@floatFromInt(lane[0].value))));
+            try equal(14, m.valueAt(key.index, Curves.shareOf(@floatFromInt(lane[1].value))));
+        }
+    }
+    try equal(try Project.essence(alloc, recovered), try Project.essence(alloc, reopened));
+
+    // Track import remaps the module IDs. Chain presets use the same link data.
+    const dest = try Session.create(alloc, 48000);
+    defer dest.destroy();
+    _ = try Luggage.take(alloc, dest, try oldDivisions(a, try Luggage.write(a, s, Session.bit(0))), &.{}, null);
+    const imported = dest.patch.reins.items[0];
+    try equal(@as(f32, 14.0 / 17.0), imported.low);
+    const lane = dest.at(.{ .strip = 1, .scene = 3 }).?.lanes();
+    try equal(Curves.valueOf(14.0 / 17.0), lane.of(lane.lookup(.{ .id = imported.to, .index = imported.index }).?)[1].value);
+    const chain = try Project.writeChain(a, s, bank.id);
+    _ = try Project.takeChain(alloc, dest, try oldDivisions(a, chain), "Old");
+    _ = try Project.takeChain(alloc, dest, chain, "New");
+    try equal(@as(f32, 14.0 / 17.0), dest.patch.reins.items[1].low);
+    try equal(1, dest.patch.reins.items[2].low);
+}
+
+test "long divisions preserve MIDI map endpoints and raw menu settings on affected devices only" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const cases = [_]struct { Module.Kind, []const u8, i32, i32 }{
+        .{ .arpeggiator, "RATE", 14, 17 },
+        .{ .euclid, "RATE", 14, 17 },
+        .{ .ratchet, "SPAN", 14, 17 },
+        .{ .note_length, "SYNC", 15, 18 },
+        .{ .note_echo, "SYNC", 15, 18 },
+        .{ .cicada, "SYNC", 6, 9 },
+        .{ .dandelion, "SYNC", 6, 9 },
+        .{ .crossroads, "STEP BY", 6, 9 },
+        .{ .universal_lfo, "SYNC", 6, 9 },
+        .{ .gravity_seq, "CLOCK", 6, 9 },
+        .{ .grain, "Grid", 3, 8 },
+        .{ .grain, "Trigger", 4, 8 },
+        .{ .grain, "RND clock", 3, 7 },
+        .{ .grain, "CV clock", 3, 7 },
+        .{ .water_strider, "SYNC", 8, 8 },
+        .{ .model_d, "SYNC", 2, 2 },
+    };
+    for (cases, 0..) |entry, n| {
+        const m = try s.put(entry[0], 0, s.strip().module.id);
+        const i = for (m.about.params, 0..) |p, k| {
+            if (std.mem.eql(u8, p.name, entry[1])) break k;
+        } else return error.MissingSetting;
+        try equal(entry[3], m.about.params[i].max);
+        m.set(i, entry[2]);
+        const link = try s.remote.join(alloc, .{ .number = @intCast(n) }, .{ .setting = .{ .id = m.id, .index = @intCast(i) } }, .choice);
+        link.low = 0.25;
+    }
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const saved = try Project.write(a, s);
+    const old = try Project.read(alloc, 48000, try oldDivisions(a, saved));
+    defer old.destroy();
+    const current = try Project.read(alloc, 48000, saved);
+    defer current.destroy();
+    for (cases, s.remote.links.items) |entry, expected| {
+        const k = expected.to.setting;
+        const m = old.patch.find(k.id).?;
+        try equal(entry[2], m.get(k.index));
+        const link = old.remote.find(expected.to).?;
+        try equal(@as(f32, @floatFromInt(entry[2])), m.valueAt(k.index, link.high));
+        try equal(0.25 * link.high, link.low);
+        try equal(1, current.remote.find(expected.to).?.high);
+    }
+}
+
+const Cable = @import("../rack/patch.zig").Cable;
+
+fn cableTo(s: *const Session, source: u32, output: u8) !Cable {
+    for (s.patch.cables.items) |c| if (c.from == source and c.output == output) return c;
+    return error.MissingCable;
+}
+
+fn parameterCable(s: *Session) !Cable {
+    const owner = s.strips.items[0].module.id;
+    const lfo = try s.put(.lfo, 2, owner);
+    const filter = try s.put(.filter, 3, owner);
+    const c = Cable{ .from = lfo.id, .output = 0, .to = filter.id, .input = filter.cvInput(2).? };
+    try s.connect(c);
+    return c;
+}
+
+test "cable settings require a new reader only for edited or virtual cables" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const plain = try Project.write(a, s);
+    try expect(std.mem.find(u8, plain, "cable_settings") == null);
+    const master = try cableTo(s, s.strips.items[0].channel.id, 0);
+    try s.setCable(master, true, 100);
+    const muted = try Project.write(a, s);
+    try expect(std.mem.startsWith(u8, muted, "{\"symbiosis\":22,"));
+    const reopened = try Project.read(alloc, 48000, muted);
+    defer reopened.destroy();
+    try expect((try cableTo(reopened, master.from, 0)).muted);
+    try s.setCable(master, false, 100);
+    try text(plain, try Project.write(a, s));
+    const c = try parameterCable(s);
+    const virtual = try Project.write(a, s);
+    try expect(std.mem.startsWith(u8, virtual, "{\"symbiosis\":22,"));
+    try expect(std.mem.find(u8, virtual, "cable_settings") == null);
+    const old = try std.mem.replaceOwned(u8, a, virtual, "\"symbiosis\":22", "\"symbiosis\":21");
+    try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, old));
+    const active = try Project.read(alloc, 48000, virtual);
+    defer active.destroy();
+    try equal(c, try cableTo(active, c.from, 0));
+}
+
+test "cable settings survive undo, redo, project versions and an offline copy" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const c = try parameterCable(s);
+    try s.history.mark(s);
+    const before = try Compare.read(a, try Project.sketch(a, s));
+    try s.setCable(c, false, -46);
+    try s.history.mark(s);
+    try expect(std.mem.find(u8, s.history.states.items[s.history.now].word, "-46%") != null);
+    try s.setCable(c, true, -46);
+    try s.history.mark(s);
+    try expect(std.mem.find(u8, s.history.states.items[s.history.now].word, "Muted") != null);
+    const after = try Compare.read(a, try Project.sketch(a, s));
+    const diff = try Compare.compare(a, &before, &after);
+    try equal(2, diff.lines.len);
+    try expect(std.mem.find(u8, diff.lines[0].text, "muted") != null);
+    try expect(std.mem.find(u8, diff.lines[1].text, "depth") != null);
+    try expect(try s.history.undo(s));
+    try expect(!(try cableTo(s, c.from, 0)).muted);
+    try equal(-46, (try cableTo(s, c.from, 0)).depth);
+    try expect(try s.history.undo(s));
+    try equal(c, try cableTo(s, c.from, 0));
+    try expect(try s.history.redo(s));
+    try expect(try s.history.redo(s));
+    const copy = try Project.fork(alloc, s, 44100);
+    defer copy.destroy();
+    const recovered = try Project.read(alloc, 48000, try Project.write(a, s));
+    defer recovered.destroy();
+    for ([_]*Session{ s, recovered, copy }) |song| {
+        const wire = try cableTo(song, c.from, 0);
+        try expect(c.same(wire) and wire.muted);
+        try equal(-46, wire.depth);
+    }
+}
+
+fn checkCopiedWiring(s: *const Session, i: usize, expected: i16) !void {
+    const source = for (s.places.items) |p| {
+        if (p.owner == s.strips.items[i].module.id and s.patch.find(p.id).?.kind == .lfo) break p.id;
+    } else return error.MissingLfo;
+    const c = try cableTo(s, source, 0);
+    try expect(c.muted);
+    try equal(expected, c.depth);
+    const to = s.patch.find(c.to).?;
+    try equal(.filter, to.kind);
+    try equal(i, s.homeOf(to).?);
+    try equal(2, to.cvParam(c.input).?);
+}
+
+test "cable settings follow copied tracks, reassigned sends and chain preset module numbers" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const back = try s.addTrack(.back);
+    s.strips.items[back].name = .from("Echo");
+    const channel = s.strips.items[0].channel.id;
+    try s.setCable(try cableTo(s, channel, 0), true, 100);
+    try s.setCable(try cableTo(s, channel, 1), true, 100);
+    const c = try parameterCable(s);
+    try s.setCable(c, true, 0);
+    const entry = try Luggage.write(a, s, Session.bit(0));
+    const chain = try Project.writeChain(a, s, c.from);
+    try expect(std.mem.startsWith(u8, chain, "{\"symbiosis_chain\":2,"));
+    try Project.copyTrack(alloc, s, 0);
+    try checkCopiedWiring(s, 1, 0);
+    for ([_]u8{ 0, 1 }) |output| try expect((try cableTo(s, s.strips.items[1].channel.id, output)).muted);
+
+    const dest = try Session.create(alloc, 48000);
+    defer dest.destroy();
+    _ = try dest.addTrack(.back);
+    const echo = try dest.addTrack(.back);
+    dest.strips.items[echo].name = .from("Echo");
+    const imported = try Luggage.take(alloc, dest, entry, &.{}, null);
+    try checkCopiedWiring(dest, imported.first, 0);
+    const dest_channel = dest.strips.items[imported.first].channel.id;
+    try expect((try cableTo(dest, dest_channel, 0)).muted);
+    try expect(!(try cableTo(dest, dest_channel, 1)).muted);
+    try expect((try cableTo(dest, dest_channel, 2)).muted);
+    _ = try Project.takeChain(alloc, dest, chain, "Rack");
+    try checkCopiedWiring(dest, 2, 0);
+    const downgraded = try std.mem.replaceOwned(u8, a, chain, "\"symbiosis_chain\":2", "\"symbiosis_chain\":1");
+    const count = dest.strips.items.len;
+    try std.testing.expectError(error.NoPreset, Project.takeChain(alloc, dest, downgraded, "Bad"));
+    try equal(count, dest.strips.items.len);
+}
+
+test "cable settings reject malformed, duplicate or mismatched metadata" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var f = try Project.gather(a, s, 0, null);
+    f.symbiosis = 22;
+    for ([_][]const Project.CableSetting{
+        &.{.{ .index = f.cables.len, .muted = true }},
+        &.{ .{ .index = 0, .muted = true }, .{ .index = 0 } },
+        &.{.{ .index = 0, .depth = 60 }},
+        &.{.{ .index = 0, .depth = -101 }},
+    }) |settings| {
+        f.cable_settings = settings;
+        const bytes = try std.json.Stringify.valueAlloc(a, f, .{});
+        try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, bytes));
+        try std.testing.expectError(error.NotAProject, Luggage.take(alloc, s, bytes, &.{}, null));
+    }
+}

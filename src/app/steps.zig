@@ -208,11 +208,15 @@ const Work = struct {
         const state = if (q.len >= p.len) x.new else x.old;
         for (all) |c| {
             const known = for (others) |o| {
-                if (std.meta.eql(o, c)) break true;
-            } else false;
-            if (known) continue;
+                if (o.same(c)) break o;
+            } else null;
+            if (known) |o| if (q.len < p.len or std.meta.eql(o, c)) continue;
             const from = moduleOf(state, c.from) orelse continue;
             const to = moduleOf(state, c.to) orelse continue;
+            if (known) |o| {
+                if (o.muted != c.muted) return x.say("{s} cable from {s} to {s}", .{ if (c.muted) "Muted" else "Unmuted", from.title(), to.title() });
+                return x.say("CV depth from {s} to {s} at {d}%", .{ from.title(), to.title(), c.depth });
+            }
             return x.say("{s} from {s} to {s}", .{ if (q.len >= p.len) "Cable" else "Removed the cable", try x.a.dupe(u8, from.title()), try x.a.dupe(u8, to.title()) });
         }
         try x.say("Cables", .{});

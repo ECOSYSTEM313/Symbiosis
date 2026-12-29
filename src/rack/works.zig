@@ -13,9 +13,9 @@ const Works = @This();
 
 pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river };
 
-/// Clock divisions, in beats.
-pub const beats = [_]f64{ 0.125, 0.25, 0.5, 1, 2, 4 };
-pub const division_names = [_][]const u8{ "Off", "1/32", "1/16", "1/8", "1/4", "1/2", "1 bar" };
+/// Quarter-note beats per cycle. The index after Off is saved in projects.
+pub const beats = [_]f64{ 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32 };
+pub const division_names = [beats.len + 1][]const u8{ "Off", "1/32", "1/16", "1/8", "1/4", "1/2", "1/1", "2/1", "4/1", "8/1" };
 /// Notes of a scale, the lowest bit for its root.
 pub const scales = [_]struct { []const u8, u12 }{
     .{ "Chromatic", 0xfff },           .{ "Major", 0b101010110101 },      .{ "Minor", 0b010110101101 },

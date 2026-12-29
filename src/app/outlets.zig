@@ -16,7 +16,7 @@ pub const Goal = union(enum) {
     several,
 };
 fn outlet(s: *const Session, c: Patch.Cable, from: u32) ?*Module {
-    if (c.from != from or c.output != 0) return null;
+    if (c.from != from or c.output != 0 or c.input != 0) return null;
     const m = s.patch.find(c.to).?;
     return if (m.kind == .outward) m else null;
 }
@@ -24,9 +24,10 @@ fn outlet(s: *const Session, c: Patch.Cable, from: u32) ?*Module {
 pub fn goal(s: *const Session, i: usize) Goal {
     const from = s.goal(i).id;
     var found: Goal = if (i == s.strips.items.len) .inside else .none;
-    for (s.patch.cables.items) |c| if (c.from == from and c.output == 0) {
+    for (s.patch.cables.items) |c| if (!c.muted and c.from == from and c.output == 0) {
         const m = s.patch.find(c.to).?;
-        const to: Goal = if (m.kind == .outward) .{ .pair = @intCast(m.get(0)) } else if (Chain.carries(m, c.input)) .inside else continue;
+        if (!Chain.carries(m, c.input)) continue;
+        const to: Goal = if (m.kind == .outward) .{ .pair = @intCast(m.get(0)) } else .inside;
         if (i == s.strips.items.len and to == .inside) continue;
         if (found != .none and !std.meta.eql(found, to)) return .several;
         found = to;

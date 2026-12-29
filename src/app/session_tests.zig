@@ -179,7 +179,7 @@ test "a track is called after its synthesizer for as long as all of it is there"
         try same_text(name, again.called(0, &buf));
         for (s.instrument(0, &room)) |id| {
             const kind = s.patch.find(id).?.kind;
-            if (kind != .cem3310 and kind != .moog911 and kind != .adsr and kind != .rc_envelope and kind != .switchback) continue;
+            if (kind != .cem3310 and kind != .moog911 and kind != .adsr and kind != .rc_envelope and kind != .geyser and kind != .switchback) continue;
             try s.removeModule(id);
             break;
         } else return error.NoEnvelope;
@@ -429,7 +429,12 @@ test "whatever is put on tracks, moved and taken away, the rack stays whole" {
                     try expect(e == error.NeedsMidi and !midi);
                     continue;
                 };
-                if (role != .instrument) try equal(i, s.chainOf(m.id));
+                errdefer std.debug.print("step {d}, track {d}, module {t}\n", .{ n, i, kind });
+                // Zones splits notes inside the instrument. It cannot move on
+                // its own like a device in the MIDI chain.
+                if (kind == .zones) {
+                    try equal(m, s.zonesOf(i));
+                } else if (role != .instrument) try equal(i, s.chainOf(m.id));
             },
             3 => if (midi) {
                 _ = try s.load(i, .{ .voice = .analog }, null);

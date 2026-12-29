@@ -6,6 +6,7 @@ const Module = @import("../../rack/module.zig");
 const Track = @import("../../rack/track.zig");
 const Patch = @import("../../rack/patch.zig");
 const Screen = @import("../screen.zig");
+const Cables = @import("cables.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
 const Presets = @import("presets.zig");
@@ -16,7 +17,24 @@ pub const row_h = 176;
 pub const step = row_h + 4;
 
 /// Where a module stands on the screen.
-pub const Box = struct { id: u32, kind: Module.Kind, x: i32, y: i32, w: i32, row: u8 };
+pub const Box = struct {
+    id: u32,
+    kind: Module.Kind,
+    x: i32,
+    y: i32,
+    w: i32,
+    row: u8,
+    // Clipped controls drawn on this rack panel, including device-specific layouts.
+    first: usize = 0,
+    end: usize = 0,
+};
+pub const Lead = struct {
+    end: Jack,
+    x: i32,
+    y: i32,
+    cv: bool,
+    previous: ?Patch.Cable = null,
+};
 
 /// Works out where everything stands.
 pub fn place(ui: *Ui, s: *const Session) void {
@@ -50,16 +68,53 @@ fn jackAt(m: *const Module, b: *const Box, output: bool, index: usize) [2]i32 {
     const i = many(m, output, index);
     return .{ if (output) b.x + b.w - 4 - unit * (n - i) + unit / 2 else b.x + 4 + unit * i + unit / 2, b.y + 146 };
 }
-fn portOf(s: *const Session, j: Jack) ?Module.Port {
-    const d = Module.describe((s.patch.find(j.id) orelse return null).kind);
-    return if (j.output) d.out[j.index] else d.in[j.index];
+fn cvSource(s: *const Session, j: Jack) bool {
+    if (!j.output) return false;
+    const m = s.patch.find(j.id) orelse return false;
+    return j.index < m.about.out.len and m.about.out[j.index].type == .cv;
 }
 /// The cable from one jack to another, if they fit together.
 pub fn between(s: *const Session, a: Jack, b: Jack) ?Patch.Cable {
     if (a.output == b.output) return null;
     const from, const to = if (a.output) .{ a, b } else .{ b, a };
-    if (!(portOf(s, from) orelse return null).type.feeds((portOf(s, to) orelse return null).type)) return null;
+    const giver = s.patch.find(from.id) orelse return null;
+    const receiver = s.patch.find(to.id) orelse return null;
+    if (from.index >= giver.about.out.len) return null;
+    const out = giver.about.out[from.index].type;
+    const input = receiver.inputType(to.index) orelse return null;
+    if (!out.feeds(input) or (receiver.cvParam(to.index) != null and out != .cv)) return null;
     return .{ .from = from.id, .output = from.index, .to = to.id, .input = to.index };
+}
+fn setting(action: Ui.Action) ?Ui.Setting {
+    return switch (action) {
+        .knob => |k| k,
+        .choice => |v| v.setting,
+        else => null,
+    };
+}
+pub fn drop(ui: *Ui, s: *Session, lead: Lead, x: i32, y: i32) void {
+    const h = ui.over(x, y) orelse return;
+    const j: Jack = if (h.action == .jack) h.action.jack else blk: {
+        if (!ui.areas().main.has(x, y)) return;
+        const k = setting(h.action) orelse return;
+        const m = s.patch.find(k.id) orelse return;
+        if (!lead.cv or m.cvInput(k.index) == null) {
+            ui.status = "Use a CV output and a highlighted control.";
+            return;
+        }
+        break :blk .{ .id = k.id, .output = false, .index = m.cvInput(k.index).? };
+    };
+    if (std.meta.eql(j, lead.end)) return;
+    var c = between(s, lead.end, j) orelse {
+        ui.status = "These two do not fit together.";
+        return;
+    };
+    if (lead.previous) |previous| {
+        c.muted = previous.muted;
+        if (c.input >= Module.cv_base) c.depth = previous.depth;
+    }
+    s.connect(c) catch |err| return ui.say(err);
+    Cables.added(ui, s, c);
 }
 
 pub fn scroll(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
@@ -114,19 +169,21 @@ pub fn gap(ui: *Ui, s: *const Session, x: i32, y: i32) Gap {
 }
 /// Takes the end of a cable out of an input, or begins a new cable.
 pub fn pull(ui: *Ui, s: *Session, j: Jack, x: i32, y: i32) void {
-    var end = j;
     if (!j.output) {
         var i = s.patch.cables.items.len;
         while (i > 0) {
             i -= 1;
             const c = s.patch.cables.items[i];
             if (c.to != j.id or c.input != j.index) continue;
-            end = .{ .id = c.from, .output = true, .index = c.output };
-            ui.say(s.disconnect(c));
-            break;
+            return unplug(ui, s, c, x, y);
         }
     }
-    ui.drag = .{ .cable = .{ .end = end, .x = x, .y = y } };
+    ui.drag = .{ .cable = .{ .end = j, .x = x, .y = y, .cv = cvSource(s, j) } };
+}
+pub fn unplug(ui: *Ui, s: *Session, c: Patch.Cable, x: i32, y: i32) void {
+    const end = Jack{ .id = c.from, .output = true, .index = c.output };
+    ui.say(s.disconnect(c));
+    ui.drag = .{ .cable = .{ .end = end, .x = x, .y = y, .cv = cvSource(s, end), .previous = c } };
 }
 
 fn colorOf(m: *const Module, output: usize) u32 {
@@ -136,9 +193,46 @@ fn colorOf(m: *const Module, output: usize) u32 {
         .cv => style.cv,
     };
 }
+/// Use the actual hit regions. Choices have two halves and a drum pad or
+/// matrix page can hide a target while its existing cable remains attached.
+fn pin(a: style.Area) [2]i32 {
+    return .{ a.x + @min(7, a.w - 1), a.y + @max(0, a.h - 9) };
+}
+fn anchor(ui: *const Ui, b: *const Box, index: usize) [2]i32 {
+    for (ui.hits[b.first..b.end]) |*h| {
+        const k = setting(h.action) orelse continue;
+        if (k.id == b.id and k.index == index) return pin(h.at);
+    }
+    // The control is off-screen or another bank is selected.
+    return .{ b.x + 10, b.y + 12 };
+}
+fn targets(ui: *Ui, b: *const Box, m: *const Module) void {
+    if (ui.drag != .cable or !ui.drag.cable.cv) return;
+    const drag = ui.drag.cable;
+    const g = &ui.screen;
+    var i = b.first;
+    while (i < b.end) : (i += 1) {
+        const k = setting(ui.hits[i].action) orelse continue;
+        if (k.id != m.id or m.cvInput(k.index) == null) continue;
+        var a = ui.hits[i].at;
+        if (i + 1 < b.end) if (setting(ui.hits[i + 1].action)) |other| {
+            if (std.meta.eql(k, other)) {
+                i += 1;
+                a.w += ui.hits[i].at.w;
+            }
+        };
+        if (a.w < 4 or a.h < 4) continue;
+        const ink: u32 = if (a.has(drag.x, drag.y)) style.bright else style.cv;
+        g.frame(a.x + 1, a.y + 1, a.w - 2, a.h - 2, ink);
+        const point = pin(a);
+        g.disc(@floatFromInt(point[0] * 2), @floatFromInt(point[1] * 2), 7, ink, 1);
+    }
+}
+
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     const a = ui.areas().main;
+    Cables.bar(ui, s);
     scroll(ui, s, 0, 0);
     place(ui, s);
     ui.within(a);
@@ -150,15 +244,24 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     for (s.patch.cables.items) |c| {
         const from = box(ui, c.from) orelse continue;
         const to = box(ui, c.to) orelse continue;
-        const giver = s.patch.find(c.from).?;
-        drawCable(g, jackAt(giver, from, true, c.output), jackAt(s.patch.find(c.to).?, to, false, c.input), colorOf(giver, c.output));
+        const giver = s.patch.find(c.from) orelse continue;
+        const receiver = s.patch.find(c.to) orelse continue;
+        if (!ui.cables.visible(giver, receiver) or c.output >= giver.about.out.len) continue;
+        const parameter = receiver.cvParam(c.input);
+        const at = if (parameter) |i| anchor(ui, to, i) else if (c.input < receiver.about.in.len) jackAt(receiver, to, false, c.input) else continue;
+        const chosen = Cables.active(ui) and ui.cables.chosen != null and ui.cables.chosen.?.same(c);
+        const ink: u32 = if (chosen) style.bright else if (c.muted) style.dim else colorOf(giver, c.output);
+        drawCable(g, jackAt(giver, from, true, c.output), at, ink, c.muted);
+        if (parameter != null and ui.drag != .cable) {
+            ui.hit(at[0] - 6, at[1] - 6, 12, 12, .{ .cables = .{ .inspect = c } });
+        }
     }
     if (ui.drag == .cable) {
         const c = ui.drag.cable;
         const b = box(ui, c.end.id) orelse return;
         const fixed = jackAt(s.patch.find(c.end.id) orelse return, b, c.end.output, c.end.index);
         const loose = [2]i32{ c.x, c.y };
-        if (c.end.output) drawCable(g, fixed, loose, style.bright) else drawCable(g, loose, fixed, style.bright);
+        if (c.end.output) drawCable(g, fixed, loose, style.bright, false) else drawCable(g, loose, fixed, style.bright, false);
     }
 }
 /// The title of a module with what can be done to it, for the rack and the
@@ -252,7 +355,7 @@ pub fn headWidth(m: *const Module, cross: bool) i32 {
     const more: i32 = if (m.kind == .plugin) 90 else if (what.len > 0) 8 + Screen.measure(.small, what, 0) else 0;
     return Screen.measure(.body, m.title(), 0) + 14 + more + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0) + (if (m.state == .protein) @as(i32, 32) else 0) + (if (m.kind == .macros) @as(i32, 42) else 0) + (if (Presets.suits(m)) @as(i32, 18) else 0);
 }
-fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
+fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     const g = &ui.screen;
     const m = s.patch.find(b.id) orelse return;
     const d = Module.describe(b.kind);
@@ -261,7 +364,10 @@ fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
     // Clicks on a panel's bare parts must not pan the rack.
     ui.hit(b.x, b.y, b.w, row_h, .{ .title = b.id });
     drawHead(ui, s, m, b.x, b.y, b.w, if (s.stripOf(b.id)) |i| style.tracks[s.strips.items[i].number] else style.dim, !s.fixed(b.id));
+    b.first = ui.count;
     panel.draw(ui, s, m, b.x + 4, b.y + 24, 2);
+    b.end = ui.count;
+    targets(ui, b, m);
     if (b.kind == .wolf16) panel.drawSample(ui, m, b.x + 4 + 3 * unit + 8, b.y + 134);
     for ([_]bool{ false, true }) |output| for (if (output) d.out else d.in, 0..) |port, i| {
         if (!m.shows(output, i)) continue;
@@ -285,7 +391,7 @@ fn drawModule(ui: *Ui, s: *const Session, b: *const Box) void {
         ui.hit(at[0] - unit / 2, at[1] - 14, unit, 42, .{ .jack = j });
     };
 }
-fn drawCable(g: *Screen, from: [2]i32, to: [2]i32, color: u32) void {
+fn drawCable(g: *Screen, from: [2]i32, to: [2]i32, color: u32, muted: bool) void {
     const a = [2]f32{ @floatFromInt(from[0] * 2), @floatFromInt(from[1] * 2) };
     const b = [2]f32{ @floatFromInt(to[0] * 2), @floatFromInt(to[1] * 2) };
     // Cables hang, the more the longer they are.
@@ -295,7 +401,7 @@ fn drawCable(g: *Screen, from: [2]i32, to: [2]i32, color: u32) void {
         const t = @as(f32, @floatFromInt(i)) / 28;
         const hang = 4 * t * (1 - t) * sag;
         const p = [2]f32{ a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + hang };
-        g.stroke(last[0], last[1], p[0], p[1], 5, color, 0.55, false);
+        if (!muted or i % 2 == 1) g.stroke(last[0], last[1], p[0], p[1], if (muted) 3 else 5, color, if (muted) 0.35 else 0.55, false);
         last = p;
     }
     g.disc(a[0], a[1], 7, color, 1);

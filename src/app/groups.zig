@@ -155,20 +155,24 @@ fn way(s: *const Session, c: Patch.Cable) ?usize {
         if (c.to == s.goal(k).id or std.mem.findScalar(u32, s.chain(k, &room), c.to) != null) break k;
     } else null;
 }
-/// Takes away the ways of a track that lead to one of these. Tells whether there
-/// were any.
-fn cut(s: *Session, i: usize, from: Bits) !bool {
+/// Returns null for no route, or whether every removed route was muted.
+fn cut(s: *Session, i: usize, from: Bits) !?bool {
     const me = s.strips.items[i].channel;
     var gone: std.ArrayList(Patch.Cable) = .empty;
     defer gone.deinit(s.engine.alloc);
     for (s.patch.cables.items) |c| if (c.from == me.id) if (way(s, c)) |k| {
         if (from & bit(k) != 0) try gone.append(s.engine.alloc, c);
     };
-    for (gone.items) |c| s.patch.disconnect(c);
-    return gone.items.len > 0;
+    if (gone.items.len == 0) return null;
+    var muted = true;
+    for (gone.items) |c| {
+        muted = muted and c.muted;
+        s.patch.disconnect(c);
+    }
+    return muted;
 }
-fn join(s: *Session, from: *const Module, to: *const Module, input: u8) !void {
-    s.patch.connect(from, 0, to, input) catch |e| if (e != error.AlreadyConnected) return e;
+fn join(s: *Session, from: *const Module, to: *const Module, input: u8, muted: bool) !void {
+    try Chain.reroute(s, .{ .from = from.id, .output = 0, .to = to.id, .input = input, .muted = muted });
 }
 /// The track goes through another one instead of where it went. What it gives to
 /// those that belong there as well, one bit for each, it gives them from now on. A
@@ -176,17 +180,17 @@ fn join(s: *Session, from: *const Module, to: *const Module, input: u8) !void {
 fn enter(s: *Session, i: usize, to: usize, inside: Bits) !void {
     if (s.path(to) & bit(i) != 0) return error.GoesRound;
     const all = (bit(s.strips.items.len) << 1) - 1;
-    if (try cut(s, i, all & ~inside)) try join(s, s.strips.items[i].channel, s.head(to), 0);
+    if (try cut(s, i, all & ~inside)) |muted| try join(s, s.strips.items[i].channel, s.head(to), 0, muted);
 }
 /// The track goes where the one goes that it went through.
 fn leave(s: *Session, i: usize, from: usize) !void {
     const me = s.strips.items[i].channel;
-    if (!try cut(s, i, bit(from))) return;
+    const muted = try cut(s, i, bit(from)) orelse return;
     const all = try s.engine.alloc.dupe(Patch.Cable, s.patch.cables.items);
     defer s.engine.alloc.free(all);
     for (all) |c| if (c.from == s.strips.items[from].channel.id and c.output == 0) {
         const to = s.patch.find(c.to).?;
-        if (to != me and Chain.carries(to, c.input)) try join(s, me, try Outlets.like(s, i, to), c.input);
+        if (to != me and Chain.carries(to, c.input)) try join(s, me, try Outlets.like(s, i, to), c.input, muted or c.muted);
     };
 }
 
@@ -211,7 +215,7 @@ pub fn gather(s: *Session, which: Bits) !usize {
             const to = for (s.strips.items, 0..) |*y, k| {
                 if (y.module == m) break k;
             } else unreachable;
-            try join(s, x.channel, s.head(to), 0);
+            try join(s, x.channel, s.head(to), 0, false);
         }
         try s.engine.publish(&s.patch);
     }

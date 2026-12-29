@@ -147,9 +147,10 @@ pub fn Reader(comptime params: []const Param) type {
         }
     };
 }
-/// Note values, in ticks of 960 per beat.
-pub const ticks = [_]f64{ 3840, 1920, 1440, 1280, 960, 720, 640, 480, 360, 320, 240, 160, 120, 80, 60 };
-pub const values = [ticks.len][]const u8{ "1/1", "1/2", "1/4.", "1/2T", "1/4", "1/8.", "1/4T", "1/8", "1/16.", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64" };
+/// Note values, in ticks of 960 per beat. Append longer values after 1/64
+/// to retain the saved indices of RATE, SPAN and SYNC.
+pub const ticks = [_]f64{ 3840, 1920, 1440, 1280, 960, 720, 640, 480, 360, 320, 240, 160, 120, 80, 60, 7680, 15360, 30720 };
+pub const values = [ticks.len][]const u8{ "1/1", "1/2", "1/4.", "1/2T", "1/4", "1/8.", "1/4T", "1/8", "1/16.", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64", "2/1", "4/1", "8/1" };
 /// The same after a word for a time in milliseconds.
 pub const or_values = [_][]const u8{"Time"} ++ values;
 

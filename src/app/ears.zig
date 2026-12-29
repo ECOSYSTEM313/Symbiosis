@@ -75,7 +75,7 @@ pub fn plugged(s: *const Session, i: usize) ?Patch.Cable {
     const x = &s.strips.items[i];
     if (x.sort() != .midi) return null;
     return for (s.patch.cables.items) |c| {
-        if (c.to == x.module.id) break c;
+        if (!c.muted and c.to == x.module.id and x.module.inputType(c.input) == .notes) break c;
     } else null;
 }
 /// Whether something plays a track that does not care which one is open.

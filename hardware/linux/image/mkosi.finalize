@@ -1,0 +1,33 @@
+#!/bin/sh
+# mkosi runs this read-only check after installing extra trees and applying
+# systemd presets. Fail the build if an empty OS would boot without a player.
+set -eu
+root=${BUILDROOT:?mkosi must supply its image root}
+fail() {
+    printf 'Symbiosis image check failed for %s\n' "$1" >&2
+    exit 1
+}
+
+player=/usr/bin/symbiosis-player
+service=symbiosis-player.service
+units=/etc/systemd/system
+enabled=$units/multi-user.target.wants/$service
+song=/usr/share/symbiosis/Performance.symbiosis
+
+for path in "$player" "$units/$service" "$song" /etc/symbiosis/player.conf \
+            /usr/lib/x86_64-linux-gnu/libasound.so.2 /etc/group; do
+    test -s "$root$path" || fail "$path"
+done
+test -x "$root$player" || fail "$player permissions"
+# Inspect e_machine without executing a program from the overlay. The Zig
+# stager validates ELF64 little-endian. Machine 62 is x86-64.
+machine=$(od -An -tu1 -j18 -N2 "$root$player")
+set -- $machine
+test "$*" = '62 0' || fail "$player architecture"
+grep -q '^audio:' "$root/etc/group" || fail 'audio group'
+grep -Fq "ExecStart=$player " "$root$units/$service" || fail 'player command'
+grep -Fq " $song" "$root$units/$service" || fail 'project path'
+case "$(readlink "$root$enabled")" in
+    "../$service"|"$units/$service") ;;
+    *) fail "$enabled" ;;
+esac

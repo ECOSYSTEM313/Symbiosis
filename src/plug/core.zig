@@ -631,7 +631,7 @@ pub fn run(c: *Core, frames: usize, song: Song, input: []const ?[*]const f32, ou
     defer c.waits.store(false, .seq_cst);
     if (frames == 0) {
         // Some hosts only turn knobs that way. Keys wait for the next buffer.
-        const plan = e.plan orelse e.next.load(.acquire) orelse return;
+        const plan = e.plan orelse e.staged() orelse return;
         g.turns = c.turns[0..c.turned];
         g.turn(plan, std.math.maxInt(usize), 0, c.rate);
         c.turned = 0;
@@ -679,7 +679,7 @@ pub fn run(c: *Core, frames: usize, song: Song, input: []const ?[*]const f32, ou
             _ = e.inbox.push(p);
         }
         e.time = .{ .now = c.now, .heard = c.now, .frame = 1 };
-        if (e.plan orelse e.next.load(.acquire)) |plan| c.flip(plan);
+        if (e.plan orelse e.staged()) |plan| c.flip(plan);
         e.render(c.room[0..n]);
         for (output, 0..) |o, i| if (o) |p| for (p[done..][0..n], c.room[0..n]) |*y, x| {
             y.* = if (output.len == 1) (x[0] + x[1]) * 0.5 else switch (i) {

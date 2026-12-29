@@ -467,11 +467,19 @@ test "performance counters distinguish late callbacks from driver dropouts and r
     const e = &r.t.s.engine;
     a.account(0, 500);
     a.account(48, 1000000);
-    try equal(0, a.overruns.load(.monotonic));
+    try equal(1, a.deadlines().timed);
+    try equal(0, a.deadlines().overruns);
     a.account(48, 1001000);
+    a.account(0, 9000000);
+    a.account(24, 502001);
     a.account(96, 250000);
-    try equal(1001, a.worst_us.load(.monotonic));
-    try equal(1, a.overruns.load(.monotonic));
+    a.account(48, 1000001);
+    const d = a.deadlines();
+    try equal(5, d.timed);
+    try equal(1001, d.worst_us);
+    try equal(3, d.overruns);
+    try equal(3, d.worst_late_us);
+    try equal(2, d.longest_streak);
     try equal(0, a.drops.load(.monotonic));
     var data = [_]f32{ 0, 1, -0.25, std.math.inf(f32), std.math.nan(f32), @bitCast(@as(u32, 1)) };
     a.guard(&data);
@@ -482,11 +490,16 @@ test "performance counters distinguish late callbacks from driver dropouts and r
     while (e.inbox.push(.{ .time = 0 })) {}
     try equal(2, e.midiDrops());
     _ = r.t.ui.tick(r.t.s);
+    try equal(3, r.t.ui.wires.stats.excess);
+    try equal(2, r.t.ui.wires.stats.streak);
     try r.click(.calm);
     try equal(0, e.midiDrops());
-    try equal(0, a.worst_us.load(.monotonic));
+    try equal(Audio.Deadlines{}, a.deadlines());
     try equal(0, a.invalid.load(.monotonic));
-    try equal(0, a.overruns.load(.monotonic));
+    try equal(0, r.t.ui.wires.stats.streak);
+    a.account(48, 1000001);
+    try equal(1, a.deadlines().longest_streak);
+    try equal(1, a.deadlines().worst_late_us);
 }
 
 test "a click gives plug-ins a process of their own, and that is remembered" {
