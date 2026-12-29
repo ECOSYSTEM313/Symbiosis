@@ -39,6 +39,7 @@ fn rectOf(s: Size) Rect {
     return .{ .origin = .{ .x = 0, .y = 0 }, .size = s };
 }
 pub fn open(m: *Module, alloc: std.mem.Allocator) !void {
+    if (m.state != .plugin) return error.NoWindow;
     const core = m.state.plugin.core orelse return error.NoWindow;
     const app = call(Obj, class("NSApplication"), "sharedApplication", .{});
     const area = Displays.area(call(?Obj, app, "keyWindow", .{}));
@@ -251,8 +252,8 @@ fn part() void {
 }
 /// Follows views that change their size and windows that are pulled, and lets go
 /// of windows that were closed and of modules that left the rack.
-/// Returns true once for each batch of rejected isolated editor requests.
-pub fn refresh(s: ?*const Session) bool {
+/// Drain one rejected editor per refresh so each can fall back to its host controls.
+pub fn refresh(s: ?*const Session) ?u32 {
     part();
     for (&editors, 0..) |*slot, i| {
         const e = if (slot.*) |*x| x else continue;
@@ -272,12 +273,11 @@ pub fn refresh(s: ?*const Session) bool {
             .clap, .vst3 => if (e.stretches and differ(have, e.viewport)) adjust(e, limitSize(have, e.limit)),
         }
     }
-    var rejected = false;
     if (s) |session| for (session.patch.modules.items) |m| {
         const x = isolated(m) orelse continue;
-        if (x.shared.windows.failed.load(.acquire) and x.shared.windows.failed.swap(false, .acq_rel) and x.shared.windows.wanted.load(.acquire)) rejected = true;
+        if (x.shared.windows.failed.load(.acquire) and x.shared.windows.failed.swap(false, .acq_rel) and x.shared.windows.wanted.load(.acquire)) return m.id;
     };
-    return rejected;
+    return null;
 }
 fn isolated(m: *const Module) ?*Plugin.Live {
     if (m.state != .plugin) return null;
@@ -474,7 +474,7 @@ test "isolated editor recovers and follows an Audio Unit through removal, undo a
 fn waitForEditor(session: *Session, x: *Plugin.Live, showing: bool) !void {
     try std.testing.expectEqual(showing, x.shared.windows.wanted.load(.acquire));
     for (0..1000) |_| {
-        try std.testing.expect(!refresh(session));
+        try std.testing.expect(refresh(session) == null);
         if (x.shared.editor.load(.acquire) == showing) return;
         try std.testing.io.sleep(.fromMilliseconds(5), .awake);
     }

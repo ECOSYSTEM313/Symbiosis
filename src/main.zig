@@ -28,13 +28,15 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|canyon|canyon-pads|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
     \\Symbiosis scan PLUG-IN             say what is in a CLAP or VST3 bundle
     \\Symbiosis device [SECONDS] [decks|locked]
-    \\                                   silent callback test with the starter song or six decks
+    \\Symbiosis device SECONDS tracks COUNT [MIDI]
+    \\                                   silent callback test with the starter song, six decks
+    \\                                   or COUNT audio tracks including MIDI synth replacements
     \\
 ;
 pub fn main(init: std.process.Init) !void {
@@ -90,8 +92,12 @@ pub fn main(init: std.process.Init) !void {
         try scan(init, alloc, args[2]);
     } else if (is(args[1], "device")) {
         const workload: Workload = if (args.len <= 3) .song else std.meta.stringToEnum(Workload, args[3]) orelse return error.InvalidWorkload;
-        if (args.len > 4) return error.InvalidArgument;
-        try device(init, alloc, if (args.len > 2) try std.fmt.parseInt(u32, args[2], 10) else 3, workload);
+        if (workload == .tracks) {
+            if (args.len < 5 or args.len > 6) return error.InvalidArgument;
+        } else if (args.len > 4) return error.InvalidArgument;
+        const tracks = if (args.len > 4) try std.fmt.parseInt(usize, args[4], 10) else 0;
+        const midi_tracks = if (args.len > 5) try std.fmt.parseInt(usize, args[5], 10) else 0;
+        try device(init, alloc, if (args.len > 2) try std.fmt.parseInt(u32, args[2], 10) else 3, workload, tracks, midi_tracks);
     } else try help(init);
 }
 /// What follows goes behind what somebody else has written into the same file.
@@ -387,6 +393,32 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             }
             ui.tab = .audio;
             ui.low = true;
+        } else if (std.mem.eql(u8, x, "hardware-stack")) {
+            // A picture can illustrate the stack without opening a hardware port.
+            const stack = @import("app/hardware_stack.zig");
+            const i = s.open.strip;
+            if (s.strip().sort() != .midi) return error.NeedsMidi;
+            const layers = stack.layers(s, i);
+            if (std.meta.eql(layers, @as(stack.Layers, @splat(null)))) {
+                s.inputs = 8;
+                for ([_][]const u8{ "Studio MIDI A", "Studio MIDI B" }, 0..) |name, k| {
+                    const layer = try stack.add(s, i, k);
+                    s.goals[k] = .from(name);
+                    layer.state.pigeon.name = s.goals[k];
+                    layer.set(0, if (k == 0) 0 else 3);
+                    layer.set(1, if (k == 0) 2 else 4);
+                    layer.set(2, if (k == 0) -4 else -6);
+                    layer.set(3, if (k == 0) 32 else 48);
+                    layer.set(6, if (k == 0) -12 else 12);
+                }
+            }
+            ui.mix.page = .stack;
+            ui.mix.selected = s.strip().channel.id;
+            ui.tab = .mix;
+            ui.low = true;
+        } else if (std.mem.eql(u8, x, "players")) {
+            Ui.Row.open(ui, s, s.open.scene);
+            Ui.Players.press(ui, s, .toggle);
         } else if (std.mem.eql(u8, x, "chrono-tracks")) {
             Ui.Row.press(ui, s, .{ .open = s.open.scene }, 0);
         } else if (std.mem.eql(u8, x, "chord-pads")) {
@@ -470,9 +502,10 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = path, .data = file });
 }
 const DeckBenchmark = @import("app/deck_benchmark.zig");
-const Workload = enum { song, decks, locked };
+const TrackBenchmark = @import("app/track_benchmark.zig");
+const Workload = enum { song, decks, locked, tracks };
 
-fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32, workload: Workload) !void {
+fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32, workload: Workload, tracks: usize, midi_tracks: usize) !void {
     // Audio.destroy detaches its sides from the engine. The session must
     // outlive both the callback and that final detach, including on error.
     var owner: ?*Session = null;
@@ -485,6 +518,7 @@ fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32, worklo
     if (interface.begins()) |rate| audio.pace(rate);
     const s = switch (workload) {
         .song => try Session.create(alloc, audio.rate),
+        .tracks => try TrackBenchmark.create(alloc, audio.rate, tracks, midi_tracks),
         .decks, .locked => try DeckBenchmark.create(alloc, audio.rate, workload == .locked),
     };
     owner = s;
@@ -502,7 +536,11 @@ fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32, worklo
     std.debug.print("{d} Hz, {d} frames in {d} s, peak {d:.3}, longest callback used {d:.1}% of its time\n", .{ audio.rate, s.engine.frames.load(.monotonic), seconds, @as(f64, @floatFromInt(audio.peak.load(.monotonic))) / 1000, @as(f64, @floatFromInt(audio.load.load(.monotonic))) / 10 });
     if (workload != .song and seconds != 0) {
         if (audio.peak.load(.monotonic) == 0) return error.SilentRender;
-        try DeckBenchmark.verify(s, workload == .locked);
+        if (workload == .tracks) {
+            try TrackBenchmark.verify(s);
+            const load = @as(f64, @floatFromInt(d.work.spent_ns)) / @as(f64, @floatFromInt(@max(1, d.work.budget_ns)));
+            std.debug.print("{d} audio, {d} MIDI synths, mean audio load {d:.1}%\n", .{ tracks - midi_tracks, midi_tracks, 100 * load });
+        } else try DeckBenchmark.verify(s, workload == .locked);
     }
     // Only its name is asked for. It is not opened.
     const listens = try Input.create(alloc, audio.rate);

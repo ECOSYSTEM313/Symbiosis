@@ -141,8 +141,8 @@ pub fn toggle(ui: *Ui, s: *Session) void {
 
 /// Compact windows keep two rows inside the same transport bar. Positions
 /// stay fixed even when automation resume and timeline return appear.
-pub const compact_width = 1300;
-pub const wide_width = 518;
+pub const compact_width = 1360;
+pub const wide_width = 572;
 pub const narrow_width = 236;
 pub fn header(ui: *Ui) void {
     const g = &ui.screen;
@@ -153,13 +153,16 @@ pub fn header(ui: *Ui) void {
     const h: i32 = if (narrow) 18 else 26;
     const face = if (narrow) @as(@import("../screen.zig").Face, .small) else .body;
     var x = g.w - @as(i32, if (narrow) narrow_width else wide_width);
-    for ([_]Ui.View{ .grid, .timeline, .rack, .lab }, [_][]const u8{ "GRID", "TIMELINE", "RACK", "LAB" }, [_]i32{ 38, 60, 38, 32 }) |v, title, width| {
+    const view_widths = if (narrow) [_]i32{ 33, 54, 33, 25 } else [_]i32{ 38, 60, 38, 32 };
+    for ([_]Ui.View{ .grid, .timeline, .rack, .lab }, [_][]const u8{ "GRID", "TIMELINE", "RACK", "LAB" }, view_widths) |v, title, width| {
         const active = studio and ui.view == v;
         ui.plate(x, y, width, h, face, title, if (locked and !active) style.off else style.bright, active, .{ .view = v });
         x += width + 3;
     }
-    ui.plate(x, y, 48, h, face, "STUDIO", if (locked and !studio) style.off else style.dim, studio, .{ .workspace = .studio });
-    x = if (narrow) g.w - narrow_width else x + 58;
+    ui.plate(x, y, if (narrow) 44 else 48, h, face, "STUDIO", if (locked and !studio) style.off else style.dim, studio, .{ .workspace = .studio });
+    x += if (narrow) @as(i32, 47) else 51;
+    ui.plate(x, y, if (narrow) 24 else 51, h, face, if (narrow) "MIX" else "MIXER", if (locked) style.off else 0xf3bd79, false, .{ .mix = .window });
+    x = if (narrow) g.w - narrow_width else x + 61;
     const bottom: i32 = if (narrow) 23 else 9;
     const widths = if (narrow) [_]i32{ 29, 45, 21, 55 } else [_]i32{ 40, 58, 32, 69 };
     for ([_]Mode{ .clip, .session, .dj, .controls }, [_][]const u8{ "CLIP", "SESSION", "DJ", "CONTROLS" }, widths) |mode, title, width| {

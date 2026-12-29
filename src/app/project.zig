@@ -32,7 +32,9 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = scene_version;
+pub const version = wide_version;
+const wide_version = 25; // 256 tracks, wide interface routes and layered external instruments.
+const desk_version = 24; // Channel preamp, EQ and links to their controls.
 const scene_version = 23; // Scene launch settings and Chrono patterns.
 const wiring_version = 22; // Muted cables and parameter CV inputs.
 const voltage_version = 21; // CV In, CV Out and retired voltage inputs on Audio out.
@@ -126,7 +128,7 @@ pub const File = struct {
     pub const Entry = struct {
         id: u32,
         kind: []const u8,
-        row: u8,
+        row: u16,
         track: u32 = 0,
         off: bool = false,
         settings: []const Setting,
@@ -136,11 +138,14 @@ pub const File = struct {
         protein: ?[]const u8 = null,
         device: []const u8 = "",
         courier: ?Controller = null,
+        layer: u2 = 0,
 
         pub fn jsonStringify(x: Entry, w: *std.json.Stringify) std.json.Stringify.Error!void {
             try w.beginObject();
             inline for (comptime std.meta.fieldNames(Entry)) |name| {
-                if (!std.mem.eql(u8, name, "courier") or x.courier != null) {
+                if ((!std.mem.eql(u8, name, "courier") or x.courier != null) and
+                    (!std.mem.eql(u8, name, "layer") or x.layer != 0))
+                {
                     try w.objectField(name);
                     try w.write(@field(x, name));
                 }
@@ -730,6 +735,7 @@ pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.
             else => "",
         },
         .courier = if (m.state == .courier) try controllerOf(a, &m.state.courier.config) else null,
+        .layer = if (m.state == .pigeon) m.state.pigeon.layer else 0,
     };
 }
 /// Which numbers modules get: the next ones that are free, those of the project
@@ -775,7 +781,10 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
             error.OtherSort => error.NotAProject,
         };
     }
-    if (m.state == .pigeon) m.state.pigeon.name = .from(e.device);
+    if (m.state == .pigeon) {
+        m.state.pigeon.name = if (e.layer != 0) try exactLabel(e.device) else .from(e.device);
+        m.state.pigeon.layer = e.layer;
+    } else if (e.layer != 0) return error.NotAProject;
     if (m.state == .courier) {
         m.state.courier.configure(try controllerConfig(e)) catch return error.NotAProject;
     } else if (e.courier != null) return error.NotAProject;
@@ -810,7 +819,21 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
 }
 /// One device with everything in it, for a file of its own.
 const Preset = struct { symbiosis_preset: u32, device: File.Entry };
-const preset_version = 1;
+// Older readers clamp high channel numbers to an unrelated physical jack.
+// Only require the new reader for a device which needs the wider routing.
+fn wideRouting(m: *const Module) bool {
+    return switch (m.kind) {
+        .input => m.get(1) >= 16,
+        .outward => m.get(0) >= 32,
+        .cv_in => m.get(0) > 64,
+        .pigeon => m.get(1) > 96 or m.get(6) != 0 or m.get(7) != 0,
+        else => false,
+    };
+}
+pub const preset_version = 2;
+pub fn presetVersion(m: *const Module) u32 {
+    return if (wideRouting(m)) preset_version else 1;
+}
 /// The caller frees the text.
 pub fn writePreset(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(alloc);
@@ -823,8 +846,10 @@ pub fn writePreset(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     e.id = 0;
     e.row = 0;
     e.track = 0;
+    // The slot belongs to the track. An individual preset only supplies sound and routing.
+    e.layer = 0;
     e.off = false;
-    return std.json.Stringify.valueAlloc(alloc, Preset{ .symbiosis_preset = preset_version, .device = e }, .{});
+    return std.json.Stringify.valueAlloc(alloc, Preset{ .symbiosis_preset = presetVersion(s.patch.find(id).?), .device = e }, .{});
 }
 /// A device becomes what a file says, and tells which module it is then. A plug-in stays
 /// the same one and only changes what is in it. Everything else is a new module in the
@@ -1037,8 +1062,11 @@ pub fn writeChain(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     var links: std.ArrayList(File.Rein) = .empty;
     for (try reinsOf(a, s)) |r| if (members.contains(r.from) and members.contains(r.module))
         try links.append(a, r);
+    const wide = for (devices.items) |e| {
+        if (e.layer != 0 or e.row >= 96 or wideRouting(s.patch.find(e.id).?)) break true;
+    } else false;
     const chain = ChainPreset{
-        .symbiosis_chain = if (needsWiring(cables.items, settings.items)) 2 else 1,
+        .symbiosis_chain = if (wide) 3 else if (needsWiring(cables.items, settings.items)) 2 else 1,
         .midi = strip != null and strip.?.sort() == .midi,
         .source = source,
         .channel = channel,
@@ -1056,8 +1084,8 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
     const parsed = std.json.parseFromSlice(ChainPreset, alloc, text, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.NoPreset;
     defer parsed.deinit();
     const f = parsed.value;
-    if (f.symbiosis_chain != 1 and f.symbiosis_chain != 2) return error.NewerVersion;
-    validateWiring(f.cables, f.cable_settings, f.symbiosis_chain == 2) catch return error.NoPreset;
+    if (f.symbiosis_chain < 1 or f.symbiosis_chain > 3) return error.NewerVersion;
+    validateWiring(f.cables, f.cable_settings, f.symbiosis_chain >= 2) catch return error.NoPreset;
     if (f.devices.len == 0 or f.source == f.channel or f.channel == 0) return error.NoPreset;
     const start = s.places.items.len;
     const last = s.patch.last_id;
@@ -1091,6 +1119,7 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
         e.row = @min(Session.rows - 1, row +| e.row);
         const m = try build(alloc, s, &e, &numbers);
         s.places.items[s.places.items.len - 1].owner = track.id;
+        @import("hardware_stack.zig").bind(s, m, track, channel) catch return error.NoPreset;
         try ids.put(alloc, e.id, m);
     }
     for (f.cables, 0..) |raw, i| {
@@ -1157,7 +1186,7 @@ fn copyDevices(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: u
         for (0..x.params.len) |n| y.set(n, x.get(n));
     }
     const rowOf = struct {
-        fn f(x: *const Session, id: u32) u8 {
+        fn f(x: *const Session, id: u32) u16 {
             for (x.places.items) |p| if (p.id == id) return p.row;
             unreachable;
         }
@@ -1167,11 +1196,12 @@ fn copyDevices(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: u
     // The list grows while we go through it.
     for (try a.dupe(Session.Place, s.places.items)) |p| {
         if (p.owner != from.module.id) continue;
-        const row: u8 = @min(Session.rows - 1, new + (p.row -| old));
+        const row: u16 = @min(Session.rows - 1, new + (p.row -| old));
         const y = ids.get(p.id) orelse blk: {
             var numbers: Numbers = .next;
             const m = try build(alloc, s, &try dressed(a, &try entryOf(a, s, p), .whole), &numbers);
             s.places.items[s.places.items.len - 1].owner = to.module.id;
+            try @import("hardware_stack.zig").bind(s, m, to.module, to.channel);
             try ids.put(a, p.id, m);
             break :blk m;
         };
@@ -1624,6 +1654,31 @@ pub fn textOf(alloc: std.mem.Allocator, a: std.mem.Allocator, raw: *const File, 
     }
     return std.json.Stringify.valueAlloc(alloc, f, .{});
 }
+/// Even a flat EQ can have a cable or a control waiting to move it. An
+/// earlier reader would silently discard that connection on the next save.
+fn deskControl(s: *const Session, id: u32, index: usize) bool {
+    if (index < Module.Strip.desk_start) return false;
+    const m = s.patch.find(id) orelse return false;
+    return m.kind == .channel and index < m.params.len;
+}
+
+fn deskLinks(s: *const Session) bool {
+    for (s.patch.cables.items) |c| {
+        if (c.input >= Module.cv_base and deskControl(s, c.to, c.input - Module.cv_base)) return true;
+    }
+    for (s.patch.reins.items) |r| if (deskControl(s, r.to, r.index)) return true;
+    for (s.remote.links.items) |l| if (l.to == .setting and deskControl(s, l.to.setting.id, l.to.setting.index)) return true;
+    for (&s.surface.banks) |*bank| for (&bank.slots) |*slot| {
+        if (deskControl(s, slot.id, slot.index)) return true;
+    };
+    const lanes = &s.time.lanes;
+    var i = lanes.firstKnob();
+    while (lanes.from(i)) |curve| : (i += curve.len) {
+        const k = lanes.knobOf(curve[0].wheel);
+        if (deskControl(s, k.id, k.index)) return true;
+    }
+    return false;
+}
 /// The project as it will be in the file, but with samples and the states of
 /// plug-ins as they are. It belongs to the arena `a` and to the session. `here` is
 /// how far a performance has come that is still going on.
@@ -1730,15 +1785,18 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         ramps = ramps or t.ramp;
     }
     const tempo = Timeline.tempoOf(s, 0);
+    var desk = deskLinks(s);
     var mixes: std.ArrayList(File.Memory) = .empty;
     for (s.mix.scenes, 0..) |scene, slot| for (scene.items) |v| {
         const m = s.patch.find(v.id) orelse continue;
+        // A neutral memory still has to restore a channel after an edit.
+        if (m.kind == .channel and v.index >= Module.Strip.desk_start) desk = true;
         try mixes.append(a, .{ .slot = @intCast(slot), .module = m.id, .setting = m.about.params[v.index].name, .value = v.value });
     };
     var extended = mixes.items.len > 0 or s.time.meters.items().len > 0;
     var walk = Session.Walk{ .s = s };
     while (walk.next()) |clip| {
-        if (extended) break;
+        if (desk) break;
         if (clip.body == .sound) {
             const c = &clip.body.sound;
             if (c.inverted or c.fade_in != 0 or c.fade_out != 0 or c.shape != .linear) extended = true;
@@ -1748,20 +1806,35 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         while (lanes.from(i)) |curve| : (i += curve.len) {
             const k = lanes.knobOf(curve[0].wheel);
             const m = s.patch.find(k.id) orelse continue;
+            if (m.kind == .channel and k.index >= Module.Strip.desk_start) desk = true;
             if (m.kind == .channel and k.index >= Module.Strip.trim or m.kind == .out and k.index > 0) extended = true;
         }
     }
     for (s.strips.items) |x| if (x.mode == .touch_latch) {
         extended = true;
     };
-    for (modules) |e| {
+    // A previous reader could silently clamp an unavailable I/O pair to a
+    // different physical socket. Keep old versions for unchanged songs.
+    var wide = s.strips.items.len > 48 or modules.len > 1024;
+    for (s.strips.items) |x| if (x.number >= 48) {
+        wide = true;
+        break;
+    };
+    for (modules) |*e| {
         const m = s.patch.find(e.id).?;
+        wide = wide or e.row >= 96 or e.layer != 0 or wideRouting(m);
         voltage = voltage or m.kind == .cv_out or m.kind == .cv_in;
         if (m.kind != .channel and m.kind != .out) continue;
         const first: usize = if (m.kind == .channel) Module.Strip.trim else 1;
-        for (e.settings[first..], m.about.params[first..]) |v, p| if (v.value != p.initial) {
+        var shaped = false;
+        for (e.settings[first..], m.about.params[first..], first..) |v, p, n| if (v.value != p.initial) {
             extended = true;
+            if (m.kind == .channel and n >= Module.Strip.desk_start) shaped = true;
         };
+        // Keep unchanged channels byte-for-byte identical to older projects,
+        // including their version hashes. New controls default on creation.
+        if (m.kind == .channel and !shaped) e.settings = e.settings[0..Module.Strip.desk_start];
+        desk = desk or shaped;
     }
     var packs = false;
     for (modules) |e| {
@@ -1772,7 +1845,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (wide) wide_version else if (desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -2512,6 +2585,7 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
         };
     }
     for (s.patch.modules.items) |m| if ((m.kind == .track or m.kind == .tape or m.kind == .channel) and !s.fixed(m.id)) return error.NotAProject;
+    try @import("hardware_stack.zig").restore(s);
     for (f.remote) |*x| if (s.remote.links.items.len < Remote.most) if (linkOf(s, &ids, x)) |l| try s.remote.links.append(alloc, l);
     s.engine.playing.store(false, .release);
     Groups.mend(s);

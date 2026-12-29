@@ -71,7 +71,7 @@ pub const Note = struct {
 };
 
 /// What an audio track records. An input is one of `Module.wayOf`.
-pub const Source = union(enum) { none, input: u8, master, track: usize, other: u32, several };
+pub const Source = union(enum) { none, input: u16, master, track: usize, other: u32, several };
 pub fn source(s: *const Session, i: usize) Source {
     const me = s.strips.items[i].module.id;
     var found: ?Patch.Cable = null;

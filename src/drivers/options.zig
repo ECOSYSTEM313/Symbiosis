@@ -13,11 +13,11 @@ pub const help =
     \\  --device ID                 as "devices" shows it. Otherwise the usual one
     \\  --rate HZ                   48000 if nothing else is said
     \\  --frames N                  how many the device asks for at once, 256 if nothing is said
-    \\  --channels N                2 if nothing else is said
+    \\  --channels N                number of output channels (1 to 256, default 2)
     \\  inputs                      list capture devices
     \\  midi                        list ALSA sequencer endpoints
     \\  --input ID                  enable capture (ALSA PCM or JACK default/manual)
-    \\  --input-channels N          number of input channels (1 to 64, default 2)
+    \\  --input-channels N          number of input channels (1 to 256, default 2)
     \\  --record-input FILE         save raw input to a new float WAV
     \\  --monitor                   add a live return for the first input pair or mono
     \\  --midi-in PORT              virtual or client:port
@@ -171,7 +171,11 @@ test "Linux player controls are explicit and fail if incomplete" {
     try std.testing.expectError(error.InputRequired, read(&.{ "--record-input", "test.wav" }));
     try std.testing.expectError(error.MidiInputRequired, read(&.{ "--control-channel", "1" }));
     try std.testing.expectError(error.TouchRequired, read(&.{ "--framebuffer", "/dev/fb1" }));
-    try std.testing.expectError(error.NumberOutOfRange, read(&.{ "--input-channels", "65" }));
+    const wide = try read(&.{ "--channels", "256", "--input", "default", "--input-channels", "256" });
+    try std.testing.expectEqual(256, wide.wish.channels);
+    try std.testing.expectEqual(256, wide.wish.input_channels);
+    try std.testing.expectError(error.NumberOutOfRange, read(&.{ "--input-channels", "257" }));
+    try std.testing.expectError(error.NumberOutOfRange, read(&.{ "--channels", "257" }));
     try std.testing.expectError(error.ValueMissing, read(&.{ "--touch", "--silent" }));
     try std.testing.expectError(error.SeparateDevicesRequired, read(&.{ "--touch", "a", "--panel", "a" }));
 }

@@ -324,6 +324,8 @@ pub fn approveFolders(places: []const []const u8) !void {
 }
 /// A lexical prefix alone would also accept a link leading outside a folder.
 fn custom(path: []const u8, buf: *[1024]u8) ?[]const u8 {
+    // The Windows player cannot resolve or load macOS bundles.
+    if (@import("builtin").os.tag == .windows) return null;
     var name: [1024]u8 = undefined;
     const root = Folders.match(path, &name) orelse return null;
     const whole = std.fmt.bufPrintSentinel(buf, "{s}", .{path}, 0) catch return null;

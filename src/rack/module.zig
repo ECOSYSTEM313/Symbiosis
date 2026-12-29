@@ -82,21 +82,21 @@ fn held(p: Param) Param {
 }
 /// The pairs of an interface, and its channels in fours, as people count them.
 pub const pair_names = blk: {
-    @setEvalBranchQuota(20000);
+    @setEvalBranchQuota(200000);
     var all: [sig.pairs][]const u8 = undefined;
     for (&all, 0..) |*x, i| x.* = std.fmt.comptimePrint("{d}/{d}", .{ 2 * i + 1, 2 * i + 2 });
     break :blk all;
 };
 pub const bank = 4;
 const banks = blk: {
-    @setEvalBranchQuota(20000);
+    @setEvalBranchQuota(200000);
     var all: [sig.inputs / bank][]const u8 = undefined;
     for (&all, 0..) |*x, i| x.* = std.fmt.comptimePrint("{d} – {d}", .{ bank * i + 1, bank * i + bank });
     break :blk all;
 };
 /// What the jacks of the audio input are called, by its channels.
 const way_names = blk: {
-    @setEvalBranchQuota(20000);
+    @setEvalBranchQuota(300000);
     var all: [banks.len][ways.len][]const u8 = undefined;
     for (&all, 0..) |*names, i| for (names, ways) |*x, way| {
         const a = bank * i + way[0] + 1;
@@ -801,7 +801,7 @@ const State = union(enum) {
     pigeon: *Pigeon,
     courier: *Courier,
     blend: Zones.Blend,
-    channel: Strip,
+    channel: *Strip,
     out: struct { gain: Glide = .{}, analysis: *Analysis },
     drums: *Drum.Kit,
     drum: *Drum,
@@ -1011,7 +1011,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             x.* = .init(rate, id);
             break :blk .{ .reef = x };
         },
-        .channel => .{ .channel = .{} },
+        .channel => .{ .channel = try Strip.create(alloc) },
         .out => blk: {
             const meter = try alloc.create(Analysis);
             meter.* = .init(rate);
@@ -1103,7 +1103,11 @@ pub fn release(m: *Module) void {
             m.alloc.destroy(b);
         },
         .out => |o| m.alloc.destroy(o.analysis),
-        .cabinet, .voices, .adsr, .amp, .mix, .input, .outward, .cv_out, .cv_in, .channel, .lfo, .color, .transient, .macros, .blend => {},
+        .pigeon => |p| {
+            if (p.channel) |channel| channel.release();
+            m.alloc.destroy(p);
+        },
+        .cabinet, .voices, .adsr, .amp, .mix, .input, .outward, .cv_out, .cv_in, .lfo, .color, .transient, .macros, .blend => {},
         inline else => |p| m.alloc.destroy(p),
     }
     m.alloc.free(m.params);
@@ -1423,7 +1427,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 m.out[0].audio.data[0][i] = e.tick();
             }
         },
-        .channel => |*g| g.process(m, in, ctx, from, to),
+        .channel => |g| g.process(m, in, ctx, from, to),
         .out => |*g| {
             const measure = g.analysis.begin(m.rate);
             const goal = m.percent(0) * fx.dsp.linear(m.heard(Strip.output_trim) * 0.1);
@@ -1506,18 +1510,18 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
 pub const ways = [_][2]u8{ .{ 0, 1 }, .{ 0, 0 }, .{ 1, 1 }, .{ 2, 3 }, .{ 2, 2 }, .{ 3, 3 } };
 /// The same for all channels of the device: which of them a way takes, by its place among
 /// those of all fours, and the other way around for one channel or two neighbors.
-pub fn wayOf(n: u8) [2]u8 {
+pub fn wayOf(n: u16) [2]u8 {
     const first: u8 = @intCast(n / ways.len * bank);
     const w = ways[n % ways.len];
     return .{ first + w[0], first + w[1] };
 }
-pub fn wayFor(a: u8, b: u8) u8 {
+pub fn wayFor(a: u8, b: u8) u16 {
     const k = for (ways, 0..) |w, k| {
         if (w[0] == a % bank and w[1] == b % bank) break k;
     } else 0;
-    return @intCast(a / bank * ways.len + k);
+    return @intCast(@as(usize, a) / bank * ways.len + k);
 }
-pub fn wayName(n: u8) []const u8 {
+pub fn wayName(n: u16) []const u8 {
     return way_names[n / ways.len][n % ways.len];
 }
 /// A pair that lacks its second channel has the first one on both sides.

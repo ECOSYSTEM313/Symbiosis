@@ -22,6 +22,7 @@ pub const Item = struct {
     action: ?[:0]const u8 = null,
 };
 pub const Menu = struct { title: [:0]const u8, items: []const Item };
+pub const mixer_window = Item{ .title = "Mixer Window", .window = .mixer, .key = "5", .with = option, .also = "faders second console inserts preamp channel EQ" };
 const line: Item = .{ .title = null };
 pub const all = [_]Menu{
     .{ .title = "Symbiosis", .items = &.{
@@ -143,7 +144,7 @@ pub const all = [_]Menu{
     } },
     .{ .title = "Window", .items = &.{
         .{ .title = "Main Window", .window = .project_window, .key = "7", .with = option },
-        .{ .title = "Mixer Window", .window = .mixer, .key = "5", .with = option, .also = "faders second" },
+        mixer_window,
         .{ .title = "Stage Display", .window = .stage, .key = "6", .with = option, .also = "second screen performer" },
         line,
         .{ .title = "Move to Next Display", .window = .move },

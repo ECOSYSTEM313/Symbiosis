@@ -114,7 +114,9 @@ pub fn pace(x: *Input, rate: f64) void {
 }
 /// How many channels there are to choose from.
 pub fn channels(x: *const Input) usize {
-    return if (x.found) |f| f.count else 0;
+    // Aggregate devices may advertise more channels than we can capture.
+    // Match the actual stream width, including for talkback selection.
+    return if (x.found) |f| @min(f.count, Inlet.channels) else 0;
 }
 /// What the user should know, if anything.
 pub fn text(x: *const Input) []const u8 {
@@ -348,6 +350,17 @@ fn wait(x: *Input, wanted: bool, sound: bool) usize {
         changes += @intFromBool(x.tick(wanted));
     }
     return changes;
+}
+test "large aggregate devices offer only the 256 channels the input can open" {
+    Fake.reset();
+    defer Fake.reset();
+    Fake.there.?.count = 512;
+    const x = try create(std.testing.allocator, 48000);
+    defer x.destroy(std.testing.allocator);
+    x.system = Fake.system;
+    _ = x.tick(true);
+    try std.testing.expectEqual(256, x.channels());
+    try std.testing.expectEqual(256, x.device.count);
 }
 test "the input opens while somebody listens, and asks only once" {
     const alloc = std.testing.allocator;

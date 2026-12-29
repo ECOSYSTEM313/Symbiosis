@@ -129,7 +129,7 @@ pub fn listener(x: *const Interface) ?*const Device {
 /// How many pairs there are to go out by. The last one may lack a side.
 pub fn pairs(x: *const Interface) usize {
     const outs = if (x.now) |d| d.outs else if (x.player()) |d| d.outs else 0;
-    return @min(sig.pairs, (outs + 1) / 2);
+    return (@min(outs, 2 * sig.pairs) + 1) / 2;
 }
 
 /// The rate for a rack that is about to begin.
@@ -315,7 +315,7 @@ pub fn chooseFrames(x: *Interface, by: i32) void {
     x.renew(true);
 }
 pub fn reserved(x: *const Interface, pair: usize) bool {
-    if (pair >= sig.pairs) return false;
+    if (pair >= @bitSizeOf(u64) / 2) return false; // CV reservations cover the first 64 physical outputs.
     return x.audio.cv.reserved.load(.acquire) >> @intCast(pair * 2) & 3 != 0;
 }
 /// The next pair for the master, or for what only the musician hears. That one may have
@@ -503,8 +503,8 @@ pub const Fake = struct {
         if (!works) return error.AudioDevice;
         running = id;
         a.device = id;
-        a.channels = @min(outs, 64);
-        a.sides.count = (outs + 1) / 2;
+        a.channels = @min(outs, 2 * sig.pairs);
+        a.sides.count = (a.channels + 1) / 2;
     }
     fn stop(_: *Audio) void {
         std.debug.assert(running != null);
@@ -639,6 +639,7 @@ test "the choice of an interface is there again the next time" {
     var x = Interface{ .audio = audio, .system = Fake.system };
     defer x.close();
     x.remember(io, alloc, file);
+    Fake.there[2].outs = 256;
     _ = x.look();
     x.choose(.out, -1);
     x.choose(.in, -1);
@@ -649,8 +650,16 @@ test "the choice of an interface is there again the next time" {
     try std.testing.expectEqualStrings("Desk", y.wish.uid[0].text());
     try std.testing.expectEqualStrings("Desk", y.wish.name[1].text());
     try expect(y.wish.frames == 64 and y.wish.cue == 2 and y.wish.main == 0 and y.wish.rate == 0);
+    // Pair 99 and the final pair are valid on a 256-output interface.
+    try equal(128, x.pairs());
+    x.choosePair(false, -1);
+    x.choosePair(true, 97);
+    y.remember(io, alloc, file);
+    try equal(127, y.wish.main);
+    try equal(99, y.wish.cue);
+    try equal(127, audio.main.load(.monotonic));
     // Whatever somebody has written into the file, nothing breaks.
-    for ([_][]const u8{ "", "{", "{\"frames\":77,\"rate\":3,\"master\":200,\"cue\":99}" }) |text| {
+    for ([_][]const u8{ "", "{", "{\"frames\":77,\"rate\":3,\"master\":200,\"cue\":128}" }) |text| {
         try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = file, .data = text });
         var z = Interface{ .audio = audio, .system = Fake.system };
         z.remember(io, alloc, file);

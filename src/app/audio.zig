@@ -9,7 +9,9 @@ const Hardware = @import("hardware.zig");
 const sig = @import("../rack/signal.zig");
 const Pair = @import("../rack/signal.zig").Pair;
 const Audio = @This();
+const Headroom = @import("headroom.zig");
 const CvOutput = @import("cv_output.zig");
+const max_outputs = 2 * sig.pairs;
 pub const Unit = *anyopaque;
 const Description = extern struct { type: u32, subtype: u32, maker: u32, flags: u32 = 0, mask: u32 = 0 };
 pub const Format = extern struct {
@@ -105,6 +107,7 @@ subnormal: std.atomic.Value(u32) = .init(0),
 
 pub const Deadlines = struct {
     timed: u64 = 0,
+    work: Headroom.Work = .{},
     overruns: u64 = 0,
     worst_us: u32 = 0,
     worst_late_us: u32 = 0,
@@ -118,6 +121,8 @@ const Timing = struct {
     generation: std.atomic.Value(u64) = .init(0),
     sequence: std.atomic.Value(u64) = .init(0),
     timed: std.atomic.Value(u64) = .init(0),
+    spent_ns: std.atomic.Value(u64) = .init(0),
+    budget_ns: std.atomic.Value(u64) = .init(0),
     overruns: std.atomic.Value(u64) = .init(0),
     worst_us: std.atomic.Value(u32) = .init(0),
     worst_late_us: std.atomic.Value(u32) = .init(0),
@@ -127,6 +132,7 @@ const Timing = struct {
     fn read(t: *const Timing) Deadlines {
         return .{
             .timed = t.timed.load(.acquire),
+            .work = .{ .spent_ns = t.spent_ns.load(.acquire), .budget_ns = t.budget_ns.load(.acquire) },
             .overruns = t.overruns.load(.acquire),
             .worst_us = t.worst_us.load(.acquire),
             .worst_late_us = t.worst_late_us.load(.acquire),
@@ -138,6 +144,8 @@ const Timing = struct {
         const seq = t.sequence.load(.monotonic);
         t.sequence.store(seq +% 1, .release);
         t.timed.store(d.timed, .release);
+        t.spent_ns.store(d.work.spent_ns, .release);
+        t.budget_ns.store(d.work.budget_ns, .release);
         t.overruns.store(d.overruns, .release);
         t.worst_us.store(d.worst_us, .release);
         t.worst_late_us.store(d.worst_late_us, .release);
@@ -171,6 +179,9 @@ pub fn account(self: *Audio, frames: u32, elapsed_ns: u64) void {
     const fresh = generation != t.generation.load(.monotonic);
     var d = if (fresh) Deadlines{} else t.read();
     d.timed +|= 1;
+    // Summing times weights callbacks by the number of samples requested.
+    d.work.spent_ns +|= elapsed_ns;
+    d.work.budget_ns +|= @intFromFloat(budget + 0.5);
     d.worst_us = @intCast(@max(d.worst_us, @min(std.math.maxInt(u32), (elapsed_ns +| 999) / 1000)));
     if (spent > budget) {
         d.overruns +|= 1;
@@ -246,12 +257,12 @@ pub fn start(self: *Audio, device: u32, outs: u32) !void {
     const unit = try make("ahal");
     errdefer dispose(unit);
     try set(unit, 2000, 0, 0, &device);
-    const n: u32 = @min(outs, 2 * sig.pairs);
+    const n: u32 = @min(outs, max_outputs);
     try set(unit, 8, 1, 0, &Format{ .rate = self.rate, .packet_bytes = 4 * n, .frame_bytes = 4 * n, .channels = n });
     // Keep numbered channels one-to-one. CV also requires readback of this
     // exact map and matching client and device formats before it can start.
     if (n == outs and n > 2) {
-        var mapping: [64]i32 = undefined;
+        var mapping: [max_outputs]i32 = undefined;
         for (mapping[0..n], 0..) |*source, i| source.* = @intCast(i);
         _ = AudioUnitSetProperty(unit, 2002, 2, 0, &mapping, 4 * n);
     }
@@ -270,7 +281,7 @@ pub fn start(self: *Audio, device: u32, outs: u32) !void {
 /// a stereo device. Require the actual device, both sides and every route.
 pub fn verify(self: *Audio, d: *const Hardware.Device, confirm: bool) bool {
     const unit = self.unit orelse return false;
-    if (self.silent or d.id != self.device or d.outs != self.channels or !d.cvCapable()) return false;
+    if (self.silent or d.id != self.device or d.outs > max_outputs or d.outs != self.channels or !d.cvCapable()) return false;
     if (confirm) {
         self.watch.unwatch(d.id, &self.cv.fault);
         self.cv.fault.store(false, .release);
@@ -285,7 +296,7 @@ pub fn verify(self: *Audio, d: *const Hardware.Device, confirm: bool) bool {
         if (scope == 1 and (format.flags & 0x3f != 9 or format.bits != 32 or format.frame_bytes != 4 * d.outs)) return false;
         if (format.channels != d.outs or format.rate != self.rate or format.id != code("lpcm")) return false;
     }
-    var map: [64]i32 = undefined;
+    var map: [max_outputs]i32 = undefined;
     var size: u32 = 4 * d.outs;
     if (AudioUnitGetProperty(unit, 2002, 2, 0, &map, &size) != 0 or size != 4 * d.outs) return false;
     for (map[0..d.outs], 0..) |source, i| if (source != i) return false;
@@ -363,7 +374,11 @@ pub fn spread(sides: *const sig.Sides, master: []const Pair, main: usize, channe
     // A device with fewer channels than the one before plays the master first.
     put(master, if (2 * main < n) main else 0, n, to, &peak);
     if (sides.used == 0) return peak;
-    for (&sides.data, 0..) |*pair, k| if (sides.used >> @intCast(k) & 1 != 0) put(pair[0..master.len], k, n, to, &peak);
+    var active = sides.used;
+    while (active != 0) : (active &= active - 1) {
+        const k = @ctz(active);
+        put(sides.data[k][0..master.len], k, n, to, &peak);
+    }
     for (to[0 .. master.len * n]) |*y| y.* = std.math.clamp(y.*, -1, 1);
     return peak;
 }
@@ -386,7 +401,7 @@ fn render(context: *anyopaque, _: *u32, stamp: *const Stamp, _: u32, frames: u32
     }
     const b = list.?;
     const data = b.data.?;
-    if (wide == 0 or wide > 64 or b.channels != wide or frames > b.bytes / @sizeOf(f32) / wide) {
+    if (wide == 0 or wide > max_outputs or b.channels != wide or frames > b.bytes / @sizeOf(f32) / wide) {
         self.cv.fault.store(true, .release);
         @memset(data[0 .. b.bytes / @sizeOf(f32)], 0);
         return -50;
@@ -467,6 +482,57 @@ test "performance counters ignore an in-flight publication from before reset" {
     try T.expectEqual(1, d.longest_streak);
     try T.expectEqual(std.math.maxInt(u32), d.worst_us);
     try T.expectEqual(std.math.maxInt(u32), d.worst_late_us);
+}
+
+test "headroom uses the audio duration across unequal callbacks and changes of rate" {
+    const T = std.testing;
+    const a = try Audio.create(T.allocator, 48000);
+    defer a.destroy(T.allocator);
+    var room = Headroom{};
+    _ = room.sample(0, a.deadlines().work, null);
+    a.account(4800, 98_000_000);
+    a.account(7200, 90_000_000);
+    _ = room.sample(250_000_000, a.deadlines().work, null);
+    try T.expectEqual(752, room.rt.?);
+    a.pace(96000);
+    for (1..4) |i| {
+        a.account(24000, 238_000_000);
+        _ = room.sample((i + 1) * 250_000_000, a.deadlines().work, null);
+    }
+    try T.expect(room.full and room.rt.? == 952);
+    _ = room.sample(1_250_000_000, null, null);
+    try T.expect(!room.full and room.rt == null);
+}
+
+test "the last physical pair and routes above 64 do not alias lower outputs" {
+    const T = std.testing;
+    const sides = try T.allocator.create(sig.Sides);
+    defer T.allocator.destroy(sides);
+    sides.* = .{ .count = sig.pairs };
+    const src: [2]Pair = @splat(.{ 0.25, -0.5 });
+    var dest: [2 * max_outputs]f32 = undefined;
+    sides.begin(src.len);
+    for ([_]usize{ 0, 32, 64, 127 }) |slot| sides.add(slot, &src);
+    try T.expectEqual(4, @popCount(sides.used));
+    _ = spread(sides, &src, 127, max_outputs, &dest);
+    for (0..src.len) |i| {
+        const row = dest[i * max_outputs ..][0..max_outputs];
+        for (0..sig.pairs) |p| {
+            const want: [2]f32 = switch (p) {
+                0, 32, 64 => .{ 0.25, -0.5 },
+                127 => .{ 0.5, -1 },
+                else => .{ 0, 0 },
+            };
+            try T.expectEqualSlices(f32, &want, row[2 * p ..][0..2]);
+        }
+    }
+    // The output protection filter runs after routing, even on a silent
+    // device check. Each mono channel needs its own history.
+    var protection = CvOutput.Protection{};
+    protection.filter(48000, max_outputs, &dest);
+    try T.expectEqual(@as(f32, -1), dest[255]);
+    try T.expect(dest[511] > -1 and dest[511] < -0.99);
+    try T.expectEqual(@as(f32, 0), dest[509]);
 }
 
 test "every pair gets to its own channels, and the master to the ones that were chosen" {

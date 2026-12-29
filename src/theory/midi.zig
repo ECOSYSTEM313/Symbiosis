@@ -457,6 +457,30 @@ test "a MIDI file comes back as it was written" {
     for (s.speeds.items, t.speeds.items) |x, y| try expect(x.at == y.at and @abs(x.bpm - y.bpm) < 0.001);
     for (s.chords.items, t.chords.items) |x, y| try expect(x.at == y.at and x.chord.same(y.chord));
 }
+test "256 MIDI parts keep individual notes and expression across channel reuse" {
+    var s = Song.init(alloc_t);
+    defer s.deinit();
+    const a = s.arena.allocator();
+    for (0..256) |i| {
+        var p = Song.Part{ .drums = i % 12 == 0 };
+        try p.notes.append(a, .{ .start = @intCast(i), .length = 50, .pitch = 40, .velocity = 77 });
+        try p.moves.append(a, .{ .at = @intCast(i), .number = 11, .value = 1 });
+        try s.parts.append(a, p);
+    }
+    const file = try write(alloc_t, &s);
+    defer alloc_t.free(file);
+    var result = try read(alloc_t, file);
+    defer result.deinit();
+    try equal(256, result.parts.items.len);
+    for (result.parts.items, 0..) |p, i| {
+        try equal(i % 12 == 0, p.drums);
+        try equal(1, p.notes.items.len);
+        try equal(i, p.notes.items[0].start);
+        try equal(1, p.moves.items.len);
+        try equal(i, p.moves.items[0].at);
+        try equal(11, p.moves.items[0].number);
+    }
+}
 test "the words of a karaoke file find the melody" {
     // One track with texts, one with the melody and one with an organ under it.
     const words = "\x00\xff\x01\x05@KMID\x00\xff\x01\x04\\Hel\x83\x60\xff\x01\x02lo\x83\x60\xff\x01\x03/my\x83\x60\xff\x01\x05 dear\x00\xff\x2f\x00";

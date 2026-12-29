@@ -155,9 +155,17 @@ fn turnAll(part: usize) !void {
             if (kind == .drums) m.chosen = @intCast(Drum.padAt(i));
             rack.reveal(t.ui, s, m.id);
             const setting = Setting{ .id = m.id, .index = i };
+            const action: Action = if (p.labels != null) .{ .choice = .{ .setting = setting, .by = 1 } } else .{ .knob = setting };
+            const at = t.spot(action) catch blk: {
+                // A wide strip can put both knobs and choices beyond the right edge.
+                const a = t.ui.areas().main;
+                const b = rack.box(t.ui, m.id) orelse return error.NotOnScreen;
+                try expect(b.x + b.w > a.x + a.w);
+                rack.scroll(t.ui, s, b.x + b.w + 8 - (a.x + a.w), 0);
+                break :blk try t.spot(action);
+            };
             if (p.labels) |labels| {
                 const start = m.get(i);
-                const at = try t.spot(.{ .choice = .{ .setting = setting, .by = 1 } });
                 for (labels) |_| {
                     t.ui.down(s, at[0], at[1], 1);
                     t.ui.up(s, at[0], at[1]);
@@ -165,11 +173,6 @@ fn turnAll(part: usize) !void {
                 try equal(start, m.get(i));
                 continue;
             }
-            const at = t.spot(.{ .knob = setting }) catch blk: {
-                // Wider than the window.
-                rack.scroll(t.ui, s, 500, 0);
-                break :blk try t.spot(.{ .knob = setting });
-            };
             t.ui.down(s, at[0], at[1], 1);
             t.ui.move(s, at[0] + 5000, at[1]);
             try equal(p.max, m.get(i));

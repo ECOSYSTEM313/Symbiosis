@@ -52,7 +52,7 @@ const Rig = struct {
         return error.NoPreset;
     }
 };
-fn rowOf(s: *const Session, id: u32) ?u8 {
+fn rowOf(s: *const Session, id: u32) ?u16 {
     return for (s.places.items) |p| {
         if (p.id == id) break p.row;
     } else null;

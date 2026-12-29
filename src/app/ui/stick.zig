@@ -14,7 +14,7 @@ const Hands = Session.Hands;
 
 /// What the mouse holds: the number of the setting for X, with the one for Y
 /// behind it. Both are shares of their ways.
-pub const Grip = struct { id: u32, first: u8, size: i32, x: i32, y: i32, at: [2]f32, held: bool = false };
+pub const Grip = struct { id: u32, first: u8, size: i32, height: i32 = 0, x: i32, y: i32, at: [2]f32, held: bool = false };
 /// The settings that have a point here.
 fn points(kind: Module.Kind) []const u8 {
     return switch (kind) {
@@ -45,12 +45,14 @@ fn restOf(m: *const Module, first: u8) [2]f32 {
     return .{ m.shareAt(first, m.baseValue(first)), m.shareAt(first + 1, m.baseValue(first + 1)) };
 }
 /// A point of the picture, and how large that is. It may be on the screen twice.
-pub const Point = struct { id: u32, first: u8, size: i32 };
+/// A rectangular response plot supplies the horizontal and vertical travel
+/// of the two parameters. The square stick retains its inset margins.
+pub const Point = struct { id: u32, first: u8, size: i32, height: i32 = 0 };
 /// The stick jumps to the mouse, and the points of a path wait until it moves.
 /// Two clicks bring either of them back to where it began.
 pub fn down(ui: *Ui, s: *Session, p: Point, area: style.Area, x: i32, y: i32, twice: bool) void {
     const m = s.patch.find(p.id) orelse return;
-    ui.drag = .{ .stick = .{ .id = p.id, .first = p.first, .size = p.size, .x = x, .y = y, .at = restOf(m, p.first) } };
+    ui.drag = .{ .stick = .{ .id = p.id, .first = p.first, .size = p.size, .height = p.height, .x = x, .y = y, .at = restOf(m, p.first) } };
     const g = &ui.drag.stick;
     if (twice) {
         for (&g.at, p.first..) |*a, i| a.* = m.shareAt(i, @floatFromInt(m.about.params[i].initial));
@@ -64,8 +66,10 @@ fn part(x: i32, w: i32) f32 {
 }
 pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     const g = &ui.drag.stick;
-    const way = @as(f32, @floatFromInt(g.size - 1 - 2 * margin)) * @as(f32, if (ui.fine) 10 else 1);
-    const by = [2]f32{ @as(f32, @floatFromInt(x - g.x)) / way, @as(f32, @floatFromInt(g.y - y)) / way };
+    const fine: f32 = if (ui.fine) 10 else 1;
+    const way = @as(f32, @floatFromInt(if (g.height > 0) g.size else g.size - 1 - 2 * margin)) * fine;
+    const vertical = if (g.height > 0) @as(f32, @floatFromInt(g.height)) * fine else way;
+    const by = [2]f32{ @as(f32, @floatFromInt(x - g.x)) / way, @as(f32, @floatFromInt(g.y - y)) / vertical };
     g.x = x;
     g.y = y;
     if (by[0] == 0 and by[1] == 0) return;

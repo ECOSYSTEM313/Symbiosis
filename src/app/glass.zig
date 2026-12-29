@@ -22,6 +22,8 @@ queue: Obj,
 pipeline: Obj,
 /// Seconds that the last picture took there.
 took: f64 = 0,
+/// Sum for every window sharing the queue, measured by Metal.
+gpu_seconds: f64 = 0,
 
 /// Null if this computer has no such processor. An error if it does not take the shader.
 pub fn init() !?Glass {
@@ -112,5 +114,6 @@ pub fn paint(g: *Glass, store: *Store, list: *const Shapes, texture: Obj, w: usi
     call(void, order, "commit", .{});
     call(void, order, "waitUntilCompleted", .{});
     g.took = call(f64, order, "GPUEndTime", .{}) - call(f64, order, "GPUStartTime", .{});
+    if (std.math.isFinite(g.took) and g.took > 0) g.gpu_seconds += g.took;
     return call(usize, order, "status", .{}) != failed;
 }

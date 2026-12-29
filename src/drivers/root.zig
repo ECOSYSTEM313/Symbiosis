@@ -15,7 +15,8 @@ pub const Seq = @import("seq.zig");
 pub const Touch = @import("touch.zig");
 pub const Options = @import("options.zig");
 
-pub const most_channels = 64;
+/// A device may expose 128 stereo pairs. Storage follows the negotiated size.
+pub const most_channels = 256;
 /// More than this is never asked for at once.
 pub const most_frames = 4096;
 

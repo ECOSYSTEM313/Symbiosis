@@ -64,7 +64,7 @@ confirmation, so a damaged recording can still prevent import. A failed
 conversion leaves the original archive intact. Audio already copied to the
 import library may remain there.
 
-The current limits include 48 tracks including groups and up to four returns,
+The current limits include 256 tracks including groups and up to four returns,
 16 scenes, 1,024 notes per clip, 512 tempo changes and 128 markers. MIDI clips
 can span 256 quarter notes and audio clips 2,048 quarter notes. Longer blocks
 can repeat shorter clips. Loop periods round up to a sixteenth. Individual

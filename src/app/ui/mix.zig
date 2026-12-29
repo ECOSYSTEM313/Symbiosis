@@ -11,8 +11,19 @@ const panel = @import("panel.zig");
 const style = @import("style.zig");
 const print = style.print;
 const Label = @import("../../rack/label.zig");
+pub const Hardware = @import("hardware_stack.zig");
 
 pub const Press = union(enum) {
+    window,
+    report,
+    stack: Hardware.Press,
+    page: Page,
+    tone: u32,
+    models: u32,
+    model: u8,
+    dismiss,
+    insert: u32,
+    step: struct { id: u32, by: i32 },
     inspect: u32,
     scroll: i32,
     store: usize,
@@ -34,7 +45,13 @@ pub const Press = union(enum) {
     mic,
     pair: usize,
 };
+pub const Page = enum { tone, channel, stack, meters };
+pub const Rack = struct { id: u32 = 0, first: i32 = 0 };
 pub const Slide = enum { morph, volume, first, end };
+page: Page = .tone,
+route: ?Hardware.Picker = null,
+picker: ?struct { id: u32, x: i32, y: i32 } = null,
+racks: [Session.max_strips + 1]Rack = @splat(.{}),
 meter: bool = true,
 reading: Reading = .{},
 /// Goes up with every new reading, so that the detached desk sees it too.
@@ -85,8 +102,51 @@ fn suggestion(desk: *const @This(), s: *const Session) ?i32 {
 pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
     const r = &s.engine.room;
     const desk = &ui.mix;
+    if (p != .stack) desk.route = null;
     switch (p) {
-        .inspect => |id| desk.selected = id,
+        .stack => |what| Hardware.press(ui, s, what),
+        .report => {
+            if (desk.reading.integrated <= -70) {
+                ui.status = "Play the mix first to collect measurements for the report.";
+            } else ui.wants = .mix_report;
+        },
+        .window => if (!ui.navigationBlocked()) {
+            ui.wants = .{ .menu = &@import("../menus.zig").mixer_window };
+        },
+        .page => |page| desk.page = page,
+        .tone => |id| {
+            desk.selected = id;
+            desk.page = .tone;
+        },
+        .models => |id| {
+            desk.picker = .{ .id = id, .x = x, .y = y };
+            desk.selected = id;
+            desk.page = .tone;
+        },
+        .dismiss => desk.picker = null,
+        .model => |value| {
+            const picker = desk.picker orelse return;
+            desk.picker = null;
+            const m = s.patch.find(picker.id) orelse return;
+            if (m.kind != .channel or value >= Strip.params[Strip.preamp].labels.?.len) return;
+            const k = Session.Hands.Knob{ .id = m.id, .index = Strip.preamp };
+            Session.Hands.pick(s, k, value);
+            ui.owns(s, k);
+        },
+        .insert => |id| {
+            const m = s.patch.find(id) orelse return;
+            if (m.effect() or m.kind == .plugin) ui.asked = id;
+        },
+        .step => |step| {
+            for (&desk.racks) |*row| if (row.id == step.id) {
+                row.first = @max(0, row.first +| step.by);
+                break;
+            };
+        },
+        .inspect => |id| {
+            desk.selected = id;
+            if (desk.page == .meters) desk.page = .tone;
+        },
         .scroll => |at| desk.scroll = at,
         .store => |slot| {
             ui.say(Mix.capture(s, slot));
@@ -170,7 +230,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
             };
             ui.status = "Choose a separate output pair for a cue mix first.";
         },
-        .mic => r.mic.store(@intCast((r.mic.load(.monotonic) + 1) % @max(1, s.inputs)), .monotonic),
+        .mic => r.mic.store(@intCast((@as(usize, r.mic.load(.monotonic)) + 1) % @max(1, s.inputs)), .monotonic),
         .pair => |k| {
             const pair = &r.pairs[k];
             const old = pair.load(.monotonic);
@@ -236,12 +296,14 @@ pub const Column = struct {
         c.toggle(m, Strip.pre + i, w - 36, dy, 36, if (pre) "PRE" else "POST", style.audio);
     }
 };
-pub fn channel(c: Column, s: *const Session, i: usize) void {
+pub fn channel(c: Column, s: *const Session, i: usize, desk: bool) void {
     const track = &s.strips.items[i];
     const m = track.channel;
     const ink = Ui.grid.colorAt(s, i);
     var buf: [Label.room + 8]u8 = undefined;
-    c.text(0, 3, style.fit(s.title(i, &buf), style.small(c.w - 120)), ink);
+    const arrow: i32 = if (track.sort() == .midi) 23 else 0;
+    if (arrow != 0) Hardware.arrow(c.ui, s, i, c.x, c.y - 2, ink, desk);
+    c.text(arrow, 3, style.fit(s.title(i, &buf), style.small(c.w - 120 - arrow)), ink);
     if (track.sort().plays()) {
         const mode = track.mode;
         c.ui.small(c.x + c.w - 114, c.y, 54, 21, Ui.Map.modes[@backingInt(mode)], if (mode.writes()) style.red else style.dim, mode.writes(), .{ .next_mode = i });
@@ -257,13 +319,21 @@ pub fn channel(c: Column, s: *const Session, i: usize) void {
     c.toggle(m, Strip.format, half + 6, 81, half, if (m.nearest(Strip.format) == 0) "STEREO" else "MONO", ink);
     c.toggle(m, Strip.polarity, 0, 108, half, "INVERT", ink);
     c.toggle(m, Strip.safe, half + 6, 108, half, "SOLO SAFE", style.cv);
+    if (!desk and c.ui.mix.page == .stack and track.sort() == .midi) {
+        c.text(0, 141, style.fit(print(&buf, "MAIN   {s}", .{Hardware.instrument(s, i)}), style.small(c.w)), ink);
+        if (s.mix.preview) {
+            c.button(0, 161, half, "KEEP MIX", style.teal, false, .keep);
+            c.button(half + 6, 161, half, "CANCEL", style.cv, false, .cancel);
+        } else c.button(0, 161, c.w, "CLOSE HARDWARE STACK", style.dim, false, .{ .stack = .{ .id = track.module.id, .what = .grid } });
+        return;
+    }
     c.text(0, 141, "VCA MEMBERSHIP", style.dim);
     const q = @divTrunc(c.w + 4, 4);
     for (0..4) |k| c.toggle(m, Strip.vca + k, @as(i32, @intCast(k)) * q, 161, q - 4, print(&buf, "VCA {d}", .{k + 1}), style.teal);
 }
 pub fn routed(s: *const Session, m: *const Module) [Module.sends]bool {
     var connected: [Module.sends]bool = @splat(false);
-    for (s.patch.cables.items) |wire| if (wire.from == m.id and wire.output > 0 and wire.output <= Module.sends) {
+    for (s.patch.cables.items) |wire| if (!wire.muted and wire.from == m.id and wire.output > 0 and wire.output <= Module.sends) {
         connected[wire.output - 1] = true;
     };
     return connected;
@@ -330,7 +400,7 @@ pub fn control(c: Column, s: *const Session) void {
         c.button(0, 81 + @as(i32, @intCast(i)) * 27, c.w, print(&buf, "CUE {d}    {s}", .{ i + 1, if (pair == Room.off) "OFF" else Module.pair_names[pair] }), if (usable(c.ui, pair)) style.audio else if (pair == Room.off) style.dim else style.red, false, .{ .pair = i });
     }
     c.text(0, 141, "TALKBACK TO CUES", style.dim);
-    c.button(0, 161, q - 4, print(&buf, "IN {d}", .{r.mic.load(.monotonic) + 1}), style.bright, false, .mic);
+    c.button(0, 161, q - 4, print(&buf, "IN {d}", .{@as(usize, r.mic.load(.monotonic)) + 1}), style.bright, false, .mic);
     c.button(q, 161, c.w - q, "HOLD TO TALK", style.red, r.talk.load(.monotonic), .talk);
 }
 pub fn meters(c: Column) void {
@@ -368,7 +438,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         const c = Column{ .ui = ui, .s = s, .x = x, .y = y, .w = stride - 16 };
         if (i > 0) ui.screen.rect(x - 8, y, 1, 184, style.edge);
         switch (i) {
-            0 => channel(c, s, s.open.strip),
+            0 => {
+                channel(c, s, s.open.strip, false);
+                if (ui.mix.page == .stack and s.strip().sort() == .midi) return Hardware.gridCards(c, stride);
+            },
             1 => sends(c, s),
             2 => memories(c, s),
             else => {

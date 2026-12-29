@@ -46,6 +46,7 @@ pub const rack = @import("ui/rack.zig");
 pub const Cables = @import("ui/cables.zig");
 pub const clip = @import("ui/clip.zig");
 pub const notes = @import("ui/notes.zig");
+pub const Players = @import("ui/players.zig");
 pub const Chrono = @import("ui/chrono.zig");
 pub const Row = @import("ui/row.zig");
 pub const Favorites = @import("ui/favorites.zig");
@@ -129,6 +130,7 @@ pub const Action = union(enum) {
     tab: Tab,
     canyon: Canyon.Press,
     chrono: Chrono.Press,
+    players: Players.Press,
     row: Row.Press,
     note_tool: notes.Tool,
     favorites: Favorites.Press,
@@ -398,7 +400,7 @@ pub const Target = union(enum) {
     sampler: u32,
     /// A layer of an instrument.
     layer: Zones.Which,
-    rack: struct { row: u8, before: ?u32 = null },
+    rack: struct { row: u16, before: ?u32 = null },
     /// A new track.
     fresh,
     /// Between other tracks, and in their group or not.
@@ -412,6 +414,8 @@ pub const Command = enum { studio_view, clip_view, session_view, dj_view, contro
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
+    players,
+    mix_report,
     sample: u32,
     sound: Session.Spot,
     lay: Timeline.Place,
@@ -458,6 +462,7 @@ page: View = .grid,
 tab: Tab = .clip,
 canyon: Canyon = .{},
 chrono: Chrono = .{},
+players: Players = .{},
 row: Row = .{},
 favorites: Favorites = .{},
 mix: Mix = .{},
@@ -592,6 +597,7 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     ui.presets.list.deinit();
     ui.score.deinit(s.engine.alloc);
     ui.exports.deinit(s.engine.alloc);
+    ui.players.deinit();
     ui.streams.deinit();
     ui.birds.deinit();
     ui.ice.deinit();
@@ -615,6 +621,7 @@ pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
 /// Another project is open.
 pub fn reset(ui: *Ui, s: *Session) void {
     ui.session_generation +%= 1;
+    ui.asked = null;
     Preferences.reset(ui);
     if (ui.interface) |x| {
         Interface.Cv.stopInput(x);
@@ -627,6 +634,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
     ui.favorites = .{};
     ui.row = .{};
     ui.chrono = .{};
+    ui.players.deinit();
     ui.drag = .none;
     _ = ui.hover(-1, -1);
     ui.typing = .none;
@@ -673,6 +681,8 @@ pub fn reset(ui: *Ui, s: *Session) void {
 /// Another version of the song is on the screen. What is open stays open.
 pub fn renew(ui: *Ui, s: *const Session) void {
     ui.session_generation +%= 1;
+    ui.asked = null;
+    ui.players.close();
     ui.dj.reset(s);
     ui.controls_page.learning = null;
     ui.work.known = null;
@@ -803,6 +813,7 @@ pub fn wake(ui: *Ui, s: *Session, which: ?u32) void {
     }
     ui.status = if (Project.sleeper(s) == null) "All plug-ins of this song are awake." else "It is awake. The others still sleep.";
 }
+pub const busy_message = "Track additions paused at 95% load. Freeze a track or increase the audio buffer.";
 pub fn say(ui: *Ui, result: anyerror!void) void {
     result catch |e| {
         ui.status = switch (e) {
@@ -838,7 +849,8 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.AlreadyConnected => "These two are already connected.",
             error.TooManyModules => "The rack is full.",
             error.TooManyClips => "The track is full.",
-            error.TooManyTracks => "There is no room for another track.",
+            error.TooManyTracks => "All 256 track slots are in use, including groups and returns.",
+            error.AudioBusy => busy_message,
             error.TooManyReturns => "Four returns are all there is room for.",
             error.TooManyCables => "No more notes cables fit into this jack.",
             error.WhichSound => "Several sounds are missing. Open the clip and press FIND IT there, or choose a folder.",
@@ -864,6 +876,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.SqueezedScore => "This score is packed. Save it as MusicXML without compression, then it can come in.",
             error.TimewiseScore => "This score goes bar by bar through all parts. Save it as a partwise one.",
             error.TooManyParts => "This file has more parts than there is room for.",
+            error.TooManyMoves => "Too many MIDI controller changes for one file.",
             error.TooManyNotes => "These are more notes than fit into one file.",
             error.TooManyInClip => "This file has more notes in one bar than a clip has room for.",
             error.TooLongForGrid => "This is too long for the scenes of the grid. Drop it on the timeline.",
@@ -1166,6 +1179,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .row => |p| Row.press(ui, s, p, y),
         .note_tool => |tool| notes.pressTool(ui, s, tool),
         .favorites => |p| Favorites.press(ui, s, p),
+        .players => |p| Players.press(ui, s, p),
         .chrono => |p| Chrono.press(ui, s, p, twice),
         .pane => |p| ui.sizePane(s, p),
         .generator_key => |x_| clip.keyPress(ui, s, x_),
@@ -2391,6 +2405,7 @@ fn fillPad(ui: *Ui, s: *Session, id: u32, pad: u8, path: []const u8) !void {
 pub fn tick(ui: *Ui, s: *Session) bool {
     // What was played waits while the mouse holds notes or a curve.
     var changed = ui.drag != .notes and ui.drag != .canyon and ui.drag != .curve and !ui.control.holds() and s.collect();
+    if (Players.tick(ui)) changed = true;
     if (Ports.linkTick(ui, s)) changed = true;
     if (s.scribe.belated) {
         s.scribe.belated = false;
@@ -2650,7 +2665,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         }
         switch (ui.tab) {
             .clip => if (ui.tracker.on) Tracker.wheel(ui, s, dx, dy) else if (ui.score.on and s.slot() != null) Score.wheel(ui, dx, dy) else if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
-            .chrono => Chrono.wheel(ui, s, dy),
+            .chrono => if (ui.players.open) ui.players.wheel(dy) else Chrono.wheel(ui, s, dy),
             .canyon => Canyon.wheel(ui, dy),
             .chords => Chords.wheel(ui, dx, dy),
             .lyrics => Verse.wheel(ui, x, dx, dy),
@@ -2915,6 +2930,10 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         0x1b => {
             ui.zones.waits = null;
             ui.empty(s);
+            if (ui.low and ui.tab == .chrono and ui.players.open) {
+                ui.players.close();
+                return true;
+            }
             if (ui.map.on) {
                 Map.flip(ui);
                 return true;
@@ -3625,6 +3644,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     };
     g.text(.body, at + 8, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.x + d.w - 274 - at)));
     if (ui.tab == .midi) Ports.takeover(ui);
+    if (ui.tab == .mix) ui.small(d.x + d.w - 266, d.y + 4, 96, 18, "OPEN MIXER", if (ui.view_locked) style.off else 0xf3bd79, false, .{ .mix = .window });
     if ((ui.tab == .clip or ui.tab == .devices) and !master and s.strip().sort() != .back) {
         const role = s.strip().stem;
         ui.small(d.x + d.w - 262, d.y + 4, 92, 18, if (role) |x| style.print(&buf, "ROLE {s}", .{std.ascii.upperString(&name, Streams.nameOf(x))}) else "NO ROLE", if (role != null) style.audio else style.off, false, .role);
@@ -3660,9 +3680,14 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
     ui.toggle(song_x, f.y + 3, if (s.time.write_song) "SONG ON" else "SONG AUTO", s.time.write_song, .song_lanes);
     const message_x = song_x + 78;
     ui.toggle(f.x + 124, f.y + 3, "RECALL", ui.master or s.strip().sort().plays(), .{ .recall = .open });
-    const load = style.print(&buf, "audio {d:.1} %", .{ui.load * 100});
+    const load = if (s.headroom.full)
+        style.print(&buf, "{d}/{d}   HIGH LOAD · ADD PAUSED", .{ s.strips.items.len, Session.max_strips })
+    else if (s.headroom.rt) |rt|
+        style.print(&buf, "{d}/{d}   RT {d}%", .{ s.strips.items.len, Session.max_strips, (rt + 5) / 10 })
+    else
+        style.print(&buf, "{d}/{d}   audio {d:.1} %", .{ s.strips.items.len, Session.max_strips, ui.load * 100 });
     var right = f.x + f.w - 8 - Screen.measure(.small, load, 0);
-    g.text(.small, right, f.y + 3, style.dim, load);
+    g.text(.small, right, f.y + 3, if (s.headroom.full) style.red else if (s.headroom.ease_graphics) style.cv else style.dim, load);
     right -= 84;
     ui.small(right, f.y + 1, 72, 18, "SETTINGS", if (ui.view_locked) style.off else style.audio, false, .{ .preferences = .open });
     if (ui.cvOff(right - 94, f.y)) right -= 94;

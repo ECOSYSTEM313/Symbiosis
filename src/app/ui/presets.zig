@@ -91,7 +91,7 @@ fn load(ui: *Ui, s: *Session, k: usize) void {
             error.OtherPlugin, error.OtherDevice => "This preset is for another device.",
             error.Gone => "This file is not there any more.",
             error.NewerVersion => "This preset comes from a newer version of Symbiosis.",
-            error.TooManyTracks => "There is no room for another track.",
+            error.TooManyTracks, error.AudioBusy => return ui.say(e),
             error.TooManyModules => "The rack is full.",
             else => "This preset did not load.",
         };

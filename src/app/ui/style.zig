@@ -25,9 +25,10 @@ const hues = [16]u32{ teal, 0xff9a3c, 0xa77cff, audio, 0xff8fd8, 0x8fdc5a, cv, r
 /// A track keeps its color wherever it goes. After sixteen of them they begin again,
 /// first lighter and then darker.
 pub const tracks = blk: {
+    @setEvalBranchQuota(20_000);
     var all: [Session.max_strips]u32 = undefined;
-    for (&all, 0..) |*x, i| x.* = switch (i / hues.len) {
-        0 => hues[i],
+    for (&all, 0..) |*x, i| x.* = switch (i / hues.len % 3) {
+        0 => hues[i % hues.len],
         1 => Screen.mix(hues[i % hues.len], 0xffffff, 3, 8),
         else => Screen.mix(hues[i % hues.len], back, 3, 8),
     };

@@ -39,7 +39,7 @@ pub const Speed = struct {
     mark: enum { normal, faster, slower, hidden } = .normal,
 };
 /// Files come from anywhere, so all of this has a limit.
-pub const most_parts = 64;
+pub const most_parts = 256;
 pub const most_notes = 200_000;
 pub const most_moves = 1_000_000;
 pub const latest = 1 << 26;

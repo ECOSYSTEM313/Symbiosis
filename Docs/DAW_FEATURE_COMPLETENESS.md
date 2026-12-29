@@ -1,16 +1,19 @@
 # Symbiosis DAW Feature Completeness and Next-Generation Roadmap
 
-**28 December 2026**
+**29 December 2026**
 
 ## Human performance first
 
 Symbiosis is for musicians playing, recording, editing, mixing and performing
-their own material. **Stem separation is the only AI feature in scope.**
-Keep it optional and local. No generative AI, creative copilot, automatic lyric
-writing, AI performance scoring, or AI arrangement, mixing or editing tools.
-This scope supersedes older research proposals, including neural pitch
-recognition in [pitch2midi.md](pitch2midi.md) and machine-learning dynamics
-reconstruction in [mastering.md](mastering.md).
+their own material. Keep machine learning optional and local. Alongside stem
+separation, [Chrono Players](../README.md#chrono-players) learns from a MIDI
+performance selected by the musician and previews accompaniment for a new row.
+The musician chooses which parts to write and can edit every note.
+
+[Mix and mastering review](LOCAL_MIX.md) is an experiment with local small
+language models. A separate helper reads anonymous measurements and offers
+listening suggestions. It cannot edit a song. Cloud generation, automated
+lyrics, performance scoring and autonomous mixing remain outside the scope.
 
 Keep expressive detail by default. Timing correction, dynamics changes and
 arrangement decisions belong to the player. Always show what will move, let
@@ -143,8 +146,10 @@ cannot establish a safe hardware latency.
    - Implemented [callback counters](../src/app/audio.zig), a final sample
      guard, MIDI queue rejection counts and reset controls. [Regression tests](../src/app/recall_tests.zig)
      exercise capture and playback at 32, 64, 128, 256 and 512 frames.
-   - Still needed: sustained hardware stress runs, callback budget thresholds
-     and coverage for event loss inside devices.
+   - [Load monitoring](../README.md#performance-and-track-limits) checks audio
+     deadlines and system CPU. New tracks pause at sustained 95% pressure.
+     [Short tests](Optimization.md#graph-and-playback-benchmarks) cover 128 and
+     256 strips. Sustained hardware runs and device event loss still need checks.
 
 4. **Project portability and asset integrity**
    - Report missing recordings, plug-ins, separation weights, fonts, and external paths.
@@ -259,8 +264,10 @@ cannot establish a safe hardware latency.
 14. **External instrument and hardware workflow**
     - Notes, MIDI CC/SysEx, channel routing, latency compensation, audio return,
       and patch librarian in one track type.
-    - [MIDI Control](../README.md#midi-control) and Homing Pigeon now work on one
-      MIDI track. Hardware patch management and physical timing checks remain.
+    - [MIDI hardware stacks](../README.md#midi-hardware-stacks) let a local
+      instrument share notes with three external outputs and optional returns.
+      MIDI Control and Homing Pigeon work on the same track. Hardware patch
+      management and physical timing checks remain.
 
 15. **Clock and synchronization**
     - [Ableton Link](../README.md#ableton-link) now shares tempo and beat phase

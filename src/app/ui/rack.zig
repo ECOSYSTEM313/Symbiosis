@@ -23,7 +23,7 @@ pub const Box = struct {
     x: i32,
     y: i32,
     w: i32,
-    row: u8,
+    row: u16,
     // Clipped controls drawn on this rack panel, including device-specific layouts.
     first: usize = 0,
     end: usize = 0,
@@ -152,7 +152,7 @@ pub fn reveal(ui: *Ui, s: *const Session, id: u32) void {
     ui.scroll_x += @min(b.x - a.x - 8, @max(0, b.x + b.w + 8 - a.x - a.w));
     scroll(ui, s, 0, 0);
 }
-pub const Gap = struct { row: u8, before: ?u32, x: i32 };
+pub const Gap = struct { row: u16, before: ?u32, x: i32 };
 /// Where something would stand if it were let go of here.
 pub fn gap(ui: *Ui, s: *const Session, x: i32, y: i32) Gap {
     place(ui, s);

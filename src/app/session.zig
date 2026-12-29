@@ -35,9 +35,13 @@ const Curves = Track.Curves;
 const Session = @This();
 pub const Style = chrono.Flavor.Id;
 /// Groups and returns are among them.
-pub const max_strips = 48;
+pub const max_strips = 256;
 pub const scenes = 16;
 pub const Scene = @import("scene.zig");
+pub const CompModel = @import("comp_model.zig");
+test {
+    _ = CompModel;
+}
 pub const LaneRole = enum {
     auto,
     melody,
@@ -105,7 +109,7 @@ pub const Slot = struct {
 };
 /// Modules stand on rows, side by side in this order. They go together with
 /// the track whose module `owner` names. The master's have no owner.
-pub const Place = struct { id: u32, row: u8, owner: u32 };
+pub const Place = struct { id: u32, row: u16, owner: u32 };
 /// A track plays notes or sounds. A return has no clips, and gets what the
 /// others send to it. A group has none either, and its tracks go through it.
 pub const Kind = enum {
@@ -177,6 +181,8 @@ pub const Sort = enum { synth, drums };
 pub const Spot = struct { strip: usize, scene: usize };
 
 engine: Engine,
+/// Sampled by the control thread. Machine load never enters a project or undo.
+headroom: @import("headroom.zig") = .{},
 patch: Patch,
 surface: @import("../performance/layout.zig") = .{},
 places: std.ArrayList(Place) = .empty,
@@ -452,7 +458,7 @@ pub fn succeed(new: []Strip, old: []const Strip, returns: bool) void {
 }
 
 /// Adds a module at the end of a row. The caller publishes.
-pub fn put(s: *Session, kind: Module.Kind, row: u8, owner: u32) !*Module {
+pub fn put(s: *Session, kind: Module.Kind, row: u16, owner: u32) !*Module {
     try s.places.ensureUnusedCapacity(s.engine.alloc, 1);
     const m = try s.patch.add(kind);
     s.places.appendAssumeCapacity(.{ .id = m.id, .row = row, .owner = owner });
@@ -467,7 +473,7 @@ pub fn put(s: *Session, kind: Module.Kind, row: u8, owner: u32) !*Module {
     return m;
 }
 /// Bank A plays the original kit. Banks B and C are ready for new sounds.
-pub fn putKit(s: *Session, row: u8, owner: u32) !*Module {
+pub fn putKit(s: *Session, row: u16, owner: u32) !*Module {
     const rack = try s.put(.drums, row, owner);
     errdefer s.drop(rack.id);
     for (kit, 0..) |k, i| {
@@ -573,6 +579,10 @@ pub fn replace(s: *Session, old: *Module, m: *Module) !void {
     const id = old.id;
     m.parent = old.parent;
     m.pad = old.pad;
+    if (old.kind == .pigeon) {
+        m.state.pigeon.layer = old.state.pigeon.layer;
+        if (old.state.pigeon.channel) |c| m.state.pigeon.attach(c);
+    }
     m.chosen = old.chosen;
     for (s.patch.cables.items) |*c| {
         if (c.from == id) c.from = m.id;
@@ -679,7 +689,7 @@ fn thinLanes(s: *const Session, all: *Curves) bool {
 }
 /// The new module belongs to the open track. An effect goes between its channel
 /// and all that leads there, so that it is heard at once.
-pub fn addModule(s: *Session, kind: Module.Kind, row: u8) !*Module {
+pub fn addModule(s: *Session, kind: Module.Kind, row: u16) !*Module {
     if (Module.inserts(kind)) return s.load(s.open.strip, .{ .kind = kind }, null);
     const owner = s.strip().module.id;
     const m = if (kind == .drums) try s.putKit(row, owner) else try s.put(kind, row, owner);
@@ -688,7 +698,7 @@ pub fn addModule(s: *Session, kind: Module.Kind, row: u8) !*Module {
     return m;
 }
 /// Loads a plug-in into a new module of the open track, without cables.
-pub fn addPlugin(s: *Session, e: *const Plugin.Entry, row: u8) !*Module {
+pub fn addPlugin(s: *Session, e: *const Plugin.Entry, row: u16) !*Module {
     const m = try s.put(.plugin, row, s.strip().module.id);
     errdefer s.drop(m.id);
     try m.state.plugin.load(m, e);
@@ -727,7 +737,7 @@ pub fn removeModule(s: *Session, id: u32) !void {
     try s.engine.publish(&s.patch);
 }
 /// Puts a module before another one, or at the end of a row.
-pub fn moveModule(s: *Session, id: u32, row: u8, before: ?u32) void {
+pub fn moveModule(s: *Session, id: u32, row: u16, before: ?u32) void {
     if (before == id) return;
     const items = &s.places;
     const from = for (items.items, 0..) |p, i| {
@@ -822,7 +832,18 @@ pub fn addTrack(s: *Session, sort: Kind) !usize {
 /// A chain can populate a new track before publishing one complete graph.
 pub const Prepared = struct { index: usize, strip: Strip };
 pub fn prepareTrack(s: *Session, sort: Kind) !Prepared {
-    if (s.strips.items.len == max_strips) return error.TooManyTracks;
+    if (s.headroom.full) return error.AudioBusy;
+    return s.reserveTrack(sort);
+}
+/// Freezing replaces a live chain with a recording to reduce playback load.
+/// The backing track still counts against the project limit.
+pub fn freezeTrack(s: *Session) !usize {
+    const added = try s.reserveTrack(.audio);
+    errdefer s.dropAll(added.strip.module.id);
+    return s.finishTrack(added);
+}
+fn reserveTrack(s: *Session, sort: Kind) !Prepared {
+    if (s.strips.items.len >= max_strips) return error.TooManyTracks;
     try s.strips.ensureUnusedCapacity(s.engine.alloc, 1);
     var used: Chain.Bits = 0;
     var sends: u32 = 0;
@@ -836,7 +857,7 @@ pub fn prepareTrack(s: *Session, sort: Kind) !Prepared {
     // Two empty rows, if there are any left.
     var taken = std.StaticBitSet(rows).empty;
     for (s.places.items) |p| taken.set(p.row);
-    const row: u8 = for (0..rows - 1) |r| {
+    const row: u16 = for (0..rows - 1) |r| {
         if (!taken.isSet(r) and !taken.isSet(r + 1)) break @intCast(r);
     } else rows - 2;
     const module = try s.put(switch (sort) {
@@ -1256,11 +1277,18 @@ pub fn drummed(s: *const Session, i: usize) bool {
     return s.unheard(i) >> Track.drum_lane & 1 == 0;
 }
 const Heard = struct { pads: bool = false, rest: bool = false };
+/// A stack mirrors the existing performance. Its ALL cable must not make a
+/// drum kit melodic or hide an instrument's dedicated lane. A user-patched
+/// single lane to hardware still counts like any other explicit connection.
+fn stackDestination(to: *const Module) bool {
+    return to.kind == .pigeon and to.state.pigeon.layer != 0;
+}
 fn listeners(s: *const Session, from: u32, depth: usize, out: *Heard) void {
     if (depth > longest) return;
     const source = s.patch.find(from).?;
     for (s.patch.cables.items) |c| if (!c.muted and c.from == from and source.speaks(c.output)) {
         const to = s.patch.find(c.to).?;
+        if (c.output == source.mouth() and stackDestination(to)) continue;
         const kind = to.kind;
         if (to.kind == .zones and source.kind == .track and c.output == Track.first_lane + Track.drum_lane) {
             out.pads = true;
@@ -1600,6 +1628,7 @@ pub fn outputLane(s: *const Session, i: usize, wanted: u2) u2 {
     var connected: u4 = 0;
     for (s.patch.cables.items) |cord| {
         if (cord.muted or cord.from != id) continue;
+        if (cord.output == Track.all and stackDestination(s.patch.find(cord.to).?)) continue;
         if (cord.output == Track.all or cord.output == Track.first_lane + @as(usize, wanted)) return wanted;
         if (cord.output >= Track.first_lane and cord.output < Track.first_lane + Track.lanes)
             connected |= @as(u4, 1) << @intCast(cord.output - Track.first_lane);
@@ -1666,16 +1695,20 @@ fn syncRoutes(s: *Session) void {
     }.f) catch {};
 }
 
-/// Allocate the entire new row before publishing any of it. A row with only
-/// settings is in use, even if it doesn't have any clips yet.
-pub fn duplicateScene(s: *Session, scene: usize) !usize {
-    const dest = for (1..scenes) |offset| {
+/// A row with only settings is in use, even if it has no clips.
+pub fn unusedScene(s: *const Session, scene: usize) ?usize {
+    return for (1..scenes) |offset| {
         const n = (scene + offset) % scenes;
         if (!std.meta.eql(s.scene_settings[n], Scene{})) continue;
         for (s.strips.items) |*x| {
             if (x.clips[n] != null or x.roles[n] != null) break;
         } else break n;
-    } else return error.TooManyClips;
+    } else null;
+}
+
+/// Allocate the entire new row before publishing any of it.
+pub fn duplicateScene(s: *Session, scene: usize) !usize {
+    const dest = s.unusedScene(scene) orelse return error.TooManyClips;
     var copies: [max_strips]?*Slot = @splat(null);
     errdefer for (copies) |entry| if (entry) |c| s.discard(c);
     for (s.strips.items, 0..) |*x, i| {

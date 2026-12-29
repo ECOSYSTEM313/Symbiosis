@@ -245,6 +245,7 @@ cursor: usize = 0,
 missed: Atomic(usize) = .init(0),
 
 pub fn open(alloc: Alloc, config: Worker.Setup, e: *const Plugin.Entry, desk: *Plugin.Desk) !*Live {
+    if (!Worker.possible) return error.PluginWorker;
     const x = try alloc.create(Live);
     errdefer alloc.destroy(x);
     const path = try alloc.dupe(u8, e.path);

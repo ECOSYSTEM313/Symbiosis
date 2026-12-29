@@ -1,7 +1,7 @@
 # Symbiosis
 
 A DAW music workstation for macOS, Windows, Linux and Custom Hardware.
-The [performance roadmap](Docs/DAW_FEATURE_COMPLETENESS.md) puts the musician in control of timing, dynamics and arrangement. Optional, local stem separation is the only built-in use of AI in scope. The sequencers and modulation devices run musician-set rules and signal processing.
+The [performance roadmap](Docs/DAW_FEATURE_COMPLETENESS.md) puts the musician in control of timing, dynamics and arrangement. [Chrono Players](#chrono-players) learns from your own MIDI on this computer. Stem separation and [experimental mix review](Docs/LOCAL_MIX.md) also run locally and are optional.
 
 See [the feature proposals](Docs/FEATURE_PROPOSALS.md) for reviewed ideas for
 the DAW's next production, arrangement, performance, and workflow features,
@@ -27,7 +27,8 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - **An Xbox controller** writes and changes the notes of a clip, and goes through its loop bar by bar
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
 - [**CV In**](#cv-in) and [**CV Out**](#cv-out) for modular instruments, with eight output buses and [automatic oscillator tuning](#oscillator-tuning)
-- **Audio interfaces** with up to 64 inputs and outputs: each track records from the channel you choose, or plays straight to a pair of outputs
+- **Audio interfaces** with up to 256 inputs and 256 outputs, with direct routing to 128 stereo pairs where supported
+- **[MIDI hardware stacks](#midi-hardware-stacks)** play a local instrument and up to three external instruments from one track
 - [**Mixing**](#mixing) with four VCAs, three mix scenes, two headphone mixes and a control room
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
@@ -131,7 +132,7 @@ Open **Window** in the macOS menu bar. All three windows share playback, recordi
 
 | Window | Shortcut | What you can do |
 | --- | --- | --- |
-| [**Mixer Window**](src/app/assets/mixer-window.png) | ⌥⌘5 | Mix while the editor stays on your clip or arrangement. Click a channel name to inspect it. Scroll or use **PREV** and **NEXT** to reach more channels. The master stays in place. **Space** starts or stops playback. |
+| [**Mixer Window**](#mixer-window) | ⌥⌘5 | Open the large faders, channel EQs, preamps, sends and inserts alongside your clip or arrangement. **Space** starts or stops playback. |
 | [**Stage Display**](src/app/assets/stage-display.png) | ⌥⌘6 | Give performers a read-only display with timed lyrics, tempo, bar and beat, key and [set-list cues](Docs/STAGE.md). It opens on the next screen the first time, if one is connected. |
 | **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip, Session, DJ, Studio and Controls remain here. |
 
@@ -147,7 +148,7 @@ Open **Window** in the macOS menu bar. All three windows share playback, recordi
 - Double-click an empty place for a new clip. Drag a clip to move it, and hold **Option** to copy it.
 - The arrows walk through the grid. Double-click the head of a track to see its modules in the rack.
 - In the mixer, the number switches a track off, **S** plays it alone, **A** to **D** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer. **READ** is about [automation](#automation).
-- There are up to 48 tracks, groups and returns included, with 16 clips each.
+- Up to **256 tracks** share the project, including MIDI, audio, groups, returns and frozen backing tracks. Each has 16 clip slots. The master is separate. Check [performance and track limits](#performance-and-track-limits) when building a large session.
 
 ### Row keys, tempo and Chrono
 
@@ -170,6 +171,23 @@ Choose [**EDIT CLIP**](src/app/assets/chrono.png) for all four lanes in pages of
 - Click a step to put in a note or rest. Double-click to return to the generated step. **SELECT** lets you inspect and adjust pitch, velocity, gate, probability and hits without switching a step on or off.
 - **LOCK** protects an edited step when **LANE AUTO** returns the rest of the lane to its generator. **STEP AUTO** resets a single unlocked step. **M** mutes a lane. **SEQUENCER** switches the pattern off while your played notes keep sounding.
 - In the Clip overview or the selected Chrono lane, Melody and Bass each have their own **FOLLOW** and **OWN** control. Adjust the note or scale to give that lane an independent key. Click **OWN** to follow the shared key and chords again.
+
+### Chrono Players
+
+Select a MIDI idea in the grid, open **ROW / CHRONO** and click **PLAYERS**. The first preview stays outside your song. Try a short bass phrase with an interesting rhythm, then listen to how a chord part and drums respond to it.
+
+![Chrono Players with the selected clip, player roles and piano roll previews](src/app/assets/chrono-players.png)
+
+1. Use the arrows beside the source name to select another MIDI clip in this row. **LEARN** refreshes the preview after an edit. The player reads the first pass of played notes, favorite chord triggers, repeats and enabled sequencer lanes. Notes count individual attacks. Pulses count sixteenth-note positions containing attacks. The gold bars show the average velocity at each of those positions. The chord labels show the active song progression or the player's estimate.
+2. **TRACKS** uses the other visible MIDI tracks. It starts from the song and row assignments, active lanes and instrument wiring. Click a part to cycle through Melody, Bass, Chords, Drums and **KEEP**. Keep copies the existing clip into the new row. **NEW BAND** adds instruments when you write the row. Choose the number of parts and use **SKIP** to leave one out. Further takes reuse the new instruments.
+3. Adjust **DENSITY** for more or fewer attacks, **VARIATION** for more departures from the source, and **FEEL** for how closely timing follows your playing. At zero Feel the attacks land on the grid. Hold Shift for smaller steps. Change **TAKE** to explore another repeatable variation. To direct the harmony, set **ROW KEY** or **FOLLOW CHORDS** and press **LEARN**.
+4. **WRITE ROW** copies the idea, audio clips, retained parts and scene settings into the next unused row. It writes the preview as editable piano-roll notes across the source loop. **PLAY TAKE** auditions the result. **PLAY ROW** brings back the original. **OPEN MIDI** opens the first generated part. Use **⌘Z** to undo the row and any instruments added with it.
+
+The native player estimates key and chord changes, learns how attacks follow one another and which melodic intervals tend to follow a movement, and measures timing, note length and accents. A short or drum-only idea supplies less harmonic evidence. Give it a key or progression if needed. The player uses a statistical model trained in memory on that clip. It needs no downloaded weights or network connection. Saved takes are ordinary MIDI clips, and the draft disappears when closed.
+
+**Large MIDI exports.** Click **EXPORT MIDI** to write the source and one named track per active part. The number beside **MIDI** controls the accompaniment track count in the file. Click the number for larger presets or use minus and plus for exact values. Shift steps by 16 and Option by 256. Counts beyond the preview cycle through its roles with new variations. The export runs in the background and **CANCEL MIDI** stops it.
+
+The file holds one loop at the row tempo or current tempo, with a conductor track, a source track and up to **65,533 accompaniment tracks**. It contains notes and velocities. Effects, automation, controllers and per-note expression stay in the project. The live project supports up to 256 tracks including groups and returns, with up to 1,024 played notes per clip. Ordinary MIDI and MusicXML exchange supports 256 parts. A track with notes on multiple lanes can export more than one part. Very large files exceed the track limits of Symbiosis and many other editors.
 
 ### The metronome
 
@@ -425,9 +443,44 @@ Choose a track in the grid or on the timeline and open **MIX** in the lower part
 
 ![The MIX tab with the selected channel, send taps, VCA masters, scene memories and master analysis](src/app/assets/mix.png)
 
+### Mixer Window
+
+Click **MIXER** in the top bar (**MIX** at narrow widths), choose **OPEN MIXER** in the MIX tab, or press **⌥⌘5**. Leave the window beside the arrangement or drag it to another screen. Scroll across the channels or use **PREV** and **NEXT**. The master fader and the inspector stay put. Clicking a track name selects it in the mixer without moving the clip editor.
+
+![Mixer Window with channel preamps, four-band EQs, effect strips, sends, long faders and the Tone inspector](src/app/assets/mixer-window.png)
+
+Each track, return and group starts clean with a flat EQ. Its devices feed the preamp, then the EQ, then the usual channel controls. The strip takes no insert slots. You can still put Eight Peaks, a filter bank or another effect anywhere in your rack.
+
+- Click **Clean** above the EQ knobs to choose Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB or Discrete. On **TONE**, try **IRON** set to Nickel or Steel. **DRIVE** pushes the selected stages by up to 30 dB with gain compensation. Use **TRIM** to match the level by ear. Clean with Iron off passes the signal through at any Drive setting.
+- Drag the four coloured knobs to cut or boost up to 15 dB. Drag a dot on either plot sideways for frequency and up or down for gain. In smaller windows the large plot stays available on **TONE**. **Shift** gives finer control. Double-click a knob to reset it. **EQ** bypasses the EQ and filters while keeping the preamp in circuit.
+- In **TONE**, switch either end band between **Shelf** and **Bell**, adjust the middle bands’ **Q**, or set the **HP** and **LP** filters. The filters switch off at 20 Hz and 20 kHz respectively. **Console** uses the chosen Q, **Proportional** narrows bells as you boost or cut, and **Broad** makes wider moves. Try a low shelf boost at 80 Hz and turn up **DIP** to take some weight out at 180 Hz. The dip follows the low band at 2.25 times its frequency.
+- Click an insert name to open its AU, VST3 or CLAP editor. Native devices and plug-ins without an editor open in **Devices**, or in **Rack** for parallel branches. Scroll over a long insert list or use its arrows to see more on just that strip. The master has its own list.
+- Drag a named send to set its level and click **PRE** or **POST** to change its tap. Open **CHANNEL** for stereo controls, VCA links and headphone sends. **MASTER** shows mix measurements. The needle reads sample peaks in dBFS.
+
+Use **PREVIEW MIX** to audition changes and **KEEP** or **CANCEL** to finish. The channel controls share automation, undo and [mix scenes](#compare-mixes-and-write-changes) with the main window.
+
+For an optional [local mix and mastering review](Docs/LOCAL_MIX.md), play a passage and choose **MASTER → SLM REPORT**. This saves anonymous meter readings and strip settings. The separate helper can show headroom and ask a local GGUF model for listening suggestions. You decide which adjustments to make.
+
+### MIDI hardware stacks
+
+Try [Studio 8](Docs/Studio/Studio%208.symbiosis), [Studio 128](Docs/Studio/Studio%20128.symbiosis) or [Studio 256](Docs/Studio/Studio%20256.symbiosis). Each blank project has equal numbers of MIDI and audio tracks. **Bass Stack** starts with an SH-101 and two unassigned hardware layers. The largest template fills all track slots. Delete a spare track before adding a group or return.
+
+To double a bass or layer a pad, click the **bold arrow** beside a MIDI track name in Session or the Mixer Window. Click again to fold the controls away. The native instrument or plug-in stays on the track. Empty slots use no rack modules.
+
+![Session with two hardware instruments and one open layer below the clips](src/app/assets/hardware-stack.png)
+
+1. Click **+ ADD LAYER**, then **MIDI OUT**. Select the synth’s port and choose its **CH** or **MPE**. The layer receives the track’s notes after MIDI effects.
+2. Connect the synth outputs to the interface selected in **AUDIO**. Click **NO RETURN** and choose **MONO** or **STEREO**, then the input number or pair. Keep **NONE** to send MIDI only. Use the page arrows to reach higher inputs. Shift skips four pages.
+3. Set the layer’s **GAIN**, **PAN** and **DELAY**. Use **MUTE** to silence just that layer and **×** to remove it. Taller panels also show **BANK** and **PROGRAM**. Leave them at zero to keep the hardware’s sound.
+4. Repeat for up to three layers. For example, set the first to a mono bass on input 1 and the second to a stereo pad on 3/4. Bring them up against the local instrument using the return meters. The returns join the local sound before the track effects, sends and fader. They use no additional track slots.
+
+![MIDI channel in the Mixer Window with its three hardware slots](src/app/assets/hardware-mixer.png)
+
+Changing the local instrument leaves the stack in place. Layer edits support undo. The project and device chain keep the assignments. Check any offline ports and inputs before playing. Capture external audio in real time before an offline bounce. Freeze is unavailable while the track depends on external hardware.
+
 ### Channel and sends
 
-- **TRIM dB** sets the level coming from the track’s devices. **INVERT** reverses polarity. **WIDTH** goes from mono at 0 through the original stereo image at 100 to twice the side signal at 200.
+- **TRIM dB** sets the level after the channel EQ. **INVERT** reverses polarity. **WIDTH** goes from mono at 0 through the original stereo image at 100 to twice the side signal at 200.
 - **STEREO** balances left against right. Switch to **MONO** to combine the two sides and pan the result with equal power. At the center each side is about 3 dB below a hard pan.
 - **OFFSET dB** raises or lowers the fader’s entire automation curve. It can have an automation lane of its own. **SOLO SAFE** keeps this track audible when you solo another.
 - **VCA 1** through **VCA 4** link the channel to any combination of the four masters. Their dB changes add up. Linking the drums to VCA 1 and the whole band to VCA 2 lets you adjust either while the faders keep their relative positions. Linking both a group and one of its tracks applies the change at both stages.
@@ -1836,6 +1889,18 @@ Each surface of your own is a small text file in `Music/Symbiosis/Surfaces` that
 
 ## Audio interfaces
 
+### Performance and track limits
+
+The footer shows tracks used out of **256** and the current **RT** load. For a closer look, open **AUDIO**. **AUDIO** measures rendering time as a fraction of the buffer deadline. **CPU** is overall processor use across the computer. **APP GPU** measures the time Symbiosis spends rendering its own Metal commands. A dash means the measurement is unavailable.
+
+- With the audio stream running, three consecutive readings at or above **95%** audio or CPU load pause new tracks and hardware layers. The footer turns red. Existing tracks keep playing. Increase the buffer, disable an expensive device or freeze a track if a slot is free.
+- Readings are about a quarter second apart. Four readings below **85%** on both meters restore additions automatically. Offline editing stays available. The check responds to recent load, so a single expensive edit or a sudden spike can still exceed the deadline.
+- Heavy CPU, audio or graphics work reduces display updates to about 30 frames per second. GPU load alone never blocks new tracks. Use **MAX**, **LATE** and **DROPOUTS** to spot short glitches that an average can hide.
+
+A project can address up to 256 individual inputs and 256 outputs (128 pairs) on a compatible interface. Available sockets depend on the driver and sample rate. The separate verification limits for physical CV devices remain unchanged. Sessions with large track counts, high routes or stack assignments use project format 25. Keep an older copy for earlier builds.
+
+### Choosing a device
+
 [Settings > Audio](#settings) lists input and output devices by name, channel count and sample rate. The routing controls are shared with the lower panel. Stop recording before changing devices.
 
 **AUDIO** in the lower part shows what plays and listens, and which track has which of its channels. Symbiosis remembers it in `~/Library/Application Support/Symbiosis/audio.json`.
@@ -1852,7 +1917,7 @@ Each surface of your own is a small text file in `Music/Symbiosis/Surfaces` that
 
 Below that is how long a sound takes to the jacks, and from the input to the output while a track listens. **DROPOUTS** counts overloads reported by the device. **MAX** is the slowest callback in microseconds. **LATE** counts callbacks that exceeded their buffer time. When the song and device rates match, **WORST** shows the largest excess and **MOST LATE IN A ROW** shows the longest run of missed deadlines. **MIDI LOST** counts rejected messages in the engine’s input, typing, output and clock queues. **INVALID** and **TINY** count nonfinite and subnormal samples replaced by silence at the output. Click **RESET** or either counter row to clear these readings.
 
-To run six decks through the current Mac output without making sound, use `zig build run -Doptimize=ReleaseSafe -- device 10 locked`. Use `decks` for variable speed without key lock. The test leaves the device rate and buffer size alone. See [graph and playback benchmarks](Docs/Optimization.md#graph-and-playback-benchmarks) for the offline tests and how to read the numbers.
+For a silent test with 240 stereo clips and 16 active synth tracks on the current Mac output, run `zig build run -Doptimize=ReleaseSafe -- device 5 tracks 256 16`. To run six decks through the current Mac output without making sound, use `zig build run -Doptimize=ReleaseSafe -- device 10 locked`. Use `decks` for variable speed without key lock. The test leaves the device rate and buffer size alone. See [graph and playback benchmarks](Docs/Optimization.md#graph-and-playback-benchmarks) for the offline tests and how to read the numbers.
 
 **OUT** has a row for each track and a column for each pair of outputs. Click where they meet, and the track goes there instead of the master, with its effects, its level and its pan. Click again, or on **MASTER**, and it is back. Groups and returns can do the same. A track in a group goes back to its **GROUP**. The mixer shows the pair beside **READ**, and a click on it leads here.
 

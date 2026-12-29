@@ -135,7 +135,7 @@ fn destinations(s: *const Session, i: usize) Destinations {
     return out;
 }
 /// One for each track, and one more for the master.
-pub const Bits = u64;
+pub const Bits = @Int(.unsigned, Session.max_strips + 1);
 pub fn bit(i: usize) Bits {
     return @as(Bits, 1) << @intCast(i);
 }
@@ -261,7 +261,7 @@ pub fn devices(s: *const Session, i: usize, out: *[longest]u32) []const u32 {
     return out[0..n];
 }
 /// The last thing before the instrument that gives notes.
-fn source(s: *const Session, i: usize) *Module {
+pub fn source(s: *const Session, i: usize) *Module {
     var room: [longest]u32 = undefined;
     const all = s.devices(i, &room);
     return if (all.len > 0) s.patch.find(all[all.len - 1]).? else s.strips.items[i].module;
@@ -287,6 +287,10 @@ fn makers(s: *const Session, i: usize) Set {
             }
             const k = s.patch.indexOf(c.from).?;
             if (set.isSet(k) or s.fixed(c.from) or s.stripOf(c.from) != i) continue;
+            // Hardware layers stay with the channel across changes of the
+            // local instrument, including wrapping that instrument in Zones.
+            const m = s.patch.modules.items[k];
+            if (m.kind == .pigeon and m.state.pigeon.layer != 0) continue;
             if (std.mem.findScalar(u32, above, c.from) != null or std.mem.findScalar(u32, below, c.from) != null) continue;
             set.set(k);
             const kind = s.patch.modules.items[k].kind;
@@ -521,7 +525,7 @@ pub fn restore(s: *Session, old: []const Patch.Cable) void {
     s.patch.cables.shrinkRetainingCapacity(0);
     s.patch.cables.appendSliceAssumeCapacity(old);
 }
-fn make(s: *Session, item: Item, row: u8, owner: u32) !*Module {
+fn make(s: *Session, item: Item, row: u16, owner: u32) !*Module {
     switch (item) {
         .kind => |k| return if (k == .drums) s.putKit(row, owner) else s.put(k, row, owner),
         .voice, .ready => unreachable,
@@ -533,7 +537,7 @@ fn make(s: *Session, item: Item, row: u8, owner: u32) !*Module {
         },
     }
 }
-fn rowOf(s: *const Session, id: u32) u8 {
+fn rowOf(s: *const Session, id: u32) u16 {
     for (s.places.items) |p| if (p.id == id) return p.row;
     return 0;
 }
@@ -553,7 +557,7 @@ fn jackFor(m: *const Module) u8 {
 }
 /// New modules on a row, not joined to anything else. A patch comes with its own
 /// cables. Tells which one takes the notes, and which one gives the sound.
-fn build(s: *Session, item: Item, row: u8, owner: u32) !struct { *Module, *Module } {
+fn build(s: *Session, item: Item, row: u16, owner: u32) !struct { *Module, *Module } {
     const count = s.places.items.len;
     errdefer while (s.places.items.len > count) s.drop(s.places.items[s.places.items.len - 1].id);
     const patch = item.patch() orelse {
@@ -577,7 +581,7 @@ fn jack(list: []const Module.Port, word: []const u8) u8 {
     unreachable;
 }
 /// Something for the rack of a track, or of the master, without cables.
-pub fn loose(s: *Session, i: usize, item: Item, row: u8) !*Module {
+pub fn loose(s: *Session, i: usize, item: Item, row: u16) !*Module {
     const count = s.places.items.len;
     const m = (try build(s, item, row, if (i < s.strips.items.len) s.strips.items[i].module.id else 0))[0];
     errdefer while (s.places.items.len > count) s.drop(s.places.items[s.places.items.len - 1].id);

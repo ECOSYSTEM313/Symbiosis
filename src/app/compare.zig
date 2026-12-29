@@ -382,7 +382,9 @@ const Work = struct {
     fn device(x: *Work, number: ?u8, name: []const u8, old: *const Entry, new: *const Entry) !void {
         const me = nameOf(new);
         if (old.off != new.off) try x.line(number, name, "{s}: {s}", .{ me, if (new.off) "switched off" else "switched on" });
-        try x.settings(number, name, me, new.kind, old.settings, new.settings);
+        if (old.settings.len != new.settings.len and std.mem.eql(u8, new.kind, "channel")) {
+            try x.settings(number, name, me, new.kind, try x.channelSettings(old), try x.channelSettings(new));
+        } else try x.settings(number, name, me, new.kind, old.settings, new.settings);
         if (try x.sampled(old.sample, new.sample)) try x.within(number, name, me, "another sound");
         for (new.pads) |*p| {
             var buf: [32]u8 = undefined;
@@ -412,6 +414,16 @@ const Work = struct {
         if (!alike(p.knobs, q.knobs)) try x.within(number, name, me, "other knobs");
         if (!alike(p.taps, q.taps) or !alike(p.ins, q.ins) or !alike(p.outs, q.outs)) try x.within(number, name, me, "other jacks");
         if (!std.mem.eql(u8, p.state, q.state) and !std.mem.eql(u8, try Project.digest(x.a, p.state), try Project.digest(x.a, q.state))) try x.within(number, name, me, "changed inside");
+    }
+    /// A flat strip omits its desk controls from the file. Restore their
+    /// defaults to show the first EQ change and the return to flat.
+    fn channelSettings(x: *Work, entry: *const Entry) ![]const File.Setting {
+        if (entry.settings.len > Module.Strip.desk_start) return entry.settings;
+        const extra = Module.Strip.params[Module.Strip.desk_start..];
+        const expanded = try x.a.alloc(File.Setting, entry.settings.len + extra.len);
+        @memcpy(expanded[0..entry.settings.len], entry.settings);
+        for (expanded[entry.settings.len..], extra) |*v, p| v.* = .{ .name = p.name, .value = p.initial };
+        return expanded;
     }
     fn within(x: *Work, number: ?u8, name: []const u8, what: []const u8, how: []const u8) !void {
         try x.line(number, name, "{s}: {s}", .{ what, how });

@@ -4,6 +4,8 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Ui = @import("ui.zig");
 const Session = @import("session.zig");
+const Module = @import("../rack/module.zig");
+const Editor = @import("editor.zig");
 const Layers = @import("layers.zig");
 const Displays = @import("displays.zig");
 const cocoa = @import("cocoa.zig");
@@ -28,6 +30,7 @@ const Pane = struct {
     ui: ?*Ui = null,
     layers: Layers = .{},
     redraw: bool = true,
+    waiting: ?u32 = null,
 
     fn title(p: *const Pane) Text {
         const locked = p.ui != null and p.ui.?.view_locked;
@@ -39,7 +42,12 @@ const Pane = struct {
     fn create(p: *Pane) void {
         const external = if (p.role == .stage) Displays.next(project) else null;
         const area = external orelse Displays.area(project);
-        const size = if (external != null) Size{ .w = area.size.w, .h = area.size.h - 36 } else Size{ .w = @min(1240, area.size.w - 50), .h = @min(760, area.size.h - 70) };
+        const size = if (external != null)
+            Size{ .w = area.size.w, .h = area.size.h - 36 }
+        else if (p.role == .mixer)
+            Size{ .w = @min(1600, area.size.w - 50), .h = @min(960, area.size.h - 70) }
+        else
+            Size{ .w = @min(1240, area.size.w - 50), .h = @min(760, area.size.h - 70) };
         const frame = Rect{ .origin = .{ .x = 0, .y = 0 }, .size = size };
         const v = call(Obj, call(Obj, pane_class.?, "alloc", .{}), "initWithFrame:", .{frame});
         const w = call(Obj, call(Obj, class("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ frame, @as(usize, 15), @as(usize, 2), false });
@@ -80,6 +88,9 @@ const Pane = struct {
         const u = p.ui orelse return;
         u.session_generation = owner.session_generation;
         u.work.known = null;
+        u.asked = null;
+        u.wants = null;
+        p.waiting = null;
         u.drag = .none;
         u.status = "";
         u.count = 0;
@@ -90,6 +101,8 @@ const Pane = struct {
     }
     fn finish(p: *Pane) void {
         const u = p.ui orelse return;
+        p.waiting = null;
+        u.mix.picker = null;
         if (p.role == .mixer and u.session_generation == owner.session_generation) Ui.MixerWindow.resign(u, song);
     }
     fn retire(p: *Pane) void {
@@ -175,7 +188,90 @@ pub fn stop() void {
 pub fn resign() void {
     for (&panes) |*p| p.finish();
 }
+/// The mixer can keep its selection independent while an external plug-in
+/// opens. A native effect lives in the project's Devices panel instead.
+/// Resolve the ID only on the owning event loop, after any undo or project
+/// change. No module pointer crosses the gap between click and refresh.
+fn takeInsert() ?*Module {
+    const u = panes[0].ui orelse return null;
+    const id = u.asked orelse return null;
+    u.asked = null;
+    panes[0].waiting = null;
+    if (u.session_generation != owner.session_generation) return null;
+    const m = song.patch.find(id) orelse return null;
+    if (m.state == .plugin and m.state.plugin.core != null) {
+        panes[0].waiting = id;
+        return m;
+    }
+    reveal(id);
+    return null;
+}
+
+/// Remote editors answer later. Never change the main window on a late
+/// reply after focus moved, a different click or a new project.
+pub fn rejected(id: u32) void {
+    const p = &panes[0];
+    const u = p.ui orelse return;
+    if (p.waiting != id or u.asked != null) return;
+    p.waiting = null;
+    reveal(id);
+}
+
+fn reveal(id: u32) void {
+    const u = panes[0].ui orelse return;
+    if (u.session_generation != owner.session_generation) return;
+    if (owner.view_locked) {
+        u.status = "Unlock the main window to show the device.";
+        return;
+    }
+    if (owner.drag != .none or owner.typing != .none or owner.preferences.current != null or owner.stage.on or owner.set_list.on or owner.finder.on or owner.timeline.pending != null or owner.warp_edit != null or Ui.Recall.on(owner)) {
+        u.status = "Finish the current edit or close the panel in the main window first.";
+        return;
+    }
+    const track = song.chainOf(id) orelse blk: {
+        // Instrument plug-ins may have no custom editor. They sit in the
+        // instrument patch, outside the chain of effects.
+        const i = song.stripOf(id) orelse song.strips.items.len;
+        var room: [Session.longest]u32 = undefined;
+        if (i < song.strips.items.len and std.mem.findScalar(u32, song.instrument(i, &room), id) != null) break :blk i;
+        // A processor in a parallel branch may only be visible in Rack.
+        const m = song.patch.find(id) orelse return;
+        if (!m.effect() and m.kind != .plugin) return;
+        owner.visit(song, .rack);
+        owner.focus = .{ .device = id };
+        Ui.rack.reveal(owner, song, id);
+        if (!builtin.is_test) front(project);
+        return;
+    };
+    if (owner.view == .controls) owner.visit(song, .grid);
+    owner.low = true;
+    if (track != Ui.devices.strip(owner, song)) owner.select(song, track);
+    owner.show(song, id);
+    if (!builtin.is_test) front(project);
+}
+
+pub fn reportStatus(status: []const u8) void {
+    if (panes[0].ui) |u| {
+        u.status = status;
+        panes[0].redraw = true;
+    }
+}
+
 pub fn refresh(changed: bool) void {
+    if (panes[0].ui) |u| {
+        if (u.wants != null and u.wants.? == .mix_report and owner.wants == null) {
+            if (u.session_generation == owner.session_generation) owner.wants = .mix_report;
+            u.wants = null;
+            wake.* = 3;
+        }
+    }
+    if (takeInsert()) |m| {
+        const id = m.id;
+        // Opening an editor can run a nested AppKit event loop.
+        Editor.open(m, song.engine.alloc) catch {
+            if (song.patch.find(id) == m) rejected(id);
+        };
+    }
     for (&panes) |*p| {
         const u = p.ui orelse continue;
         if (u.session_generation != owner.session_generation) p.reset();
@@ -278,6 +374,11 @@ fn history(v: Obj, sel: Obj, _: ?Obj) callconv(.c) void {
 fn keyPressed(v: Obj, _: Obj, event: Obj) callconv(.c) void {
     const p = byView(v) orelse return;
     if (p.ui == null or p.role == .stage or call(bool, event, "isARepeat", .{})) return;
+    if (call(u16, event, "keyCode", .{}) == 53 and p.ui.?.mix.picker != null) {
+        p.ui.?.mix.picker = null;
+        wake.* = 3;
+        return;
+    }
     if (call(u16, event, "keyCode", .{}) == 49) {
         // Set List owns launches, count-ins, endings and the stop gesture.
         if (owner.set_list.on) Ui.Show.key(owner, song, ' ', .{}) else owner.playOrStop(song);
@@ -365,6 +466,59 @@ pub fn act(action: Action) !void {
             try recall(saved);
         },
     }
+}
+
+test "mixer inserts resolve native channels, master and plug-in instruments without stale selection" {
+    const fake = @import("../rack/plugin/fake.zig");
+    try fake.reset();
+    const t = try @import("ui/tests.zig").Test.init();
+    defer t.deinit();
+    const u = try std.testing.allocator.create(Ui);
+    defer std.testing.allocator.destroy(u);
+    u.* = .{};
+    owner = t.ui;
+    song = t.s;
+    panes[0].ui = u;
+    defer panes[0].ui = null;
+    panes[0].reset();
+    const i = try song.addTrack(.audio);
+    try std.testing.expectError(error.NoWindow, Editor.open(song.out, std.testing.allocator));
+    const fx = try song.load(i, .{ .kind = .eq3 }, null);
+    const main = try song.load(song.strips.items.len, .{ .kind = .compressor }, null);
+    owner.select(song, 0);
+    owner.low = false;
+    owner.view_locked = true;
+    Ui.Mix.press(u, song, .{ .insert = fx.id }, 0, 0, false);
+    try std.testing.expect(takeInsert() == null and !owner.low and u.status.len != 0);
+    try std.testing.expectEqual(0, song.open.strip);
+    owner.view_locked = false;
+    Ui.Mix.press(u, song, .{ .insert = fx.id }, 0, 0, false);
+    try std.testing.expect(takeInsert() == null and u.asked == null);
+    try std.testing.expect(owner.low and owner.tab == .devices and owner.focus.device == fx.id);
+    try std.testing.expectEqual(i, song.open.strip);
+    Ui.Mix.press(u, song, .{ .insert = main.id }, 0, 0, false);
+    try std.testing.expect(takeInsert() == null and owner.master and owner.focus.device == main.id);
+    for (std.enums.values(Module.Plugin.Format)) |format| {
+        const instrument = try song.load(0, .{ .plugin = &fake.entry(format, .instrument) }, null);
+        const effect = try song.load(i, .{ .plugin = &fake.entry(format, .effect) }, null);
+        for ([_]*Module{ effect, instrument }) |m| {
+            Ui.Mix.press(u, song, .{ .insert = m.id }, 0, 0, false);
+            try std.testing.expect(takeInsert() == m and u.asked == null);
+            try std.testing.expect(owner.master and owner.focus.device == main.id);
+        }
+        // A plug-in without its own window can still show the native panel.
+        rejected(effect.id);
+        try std.testing.expect(owner.master);
+        rejected(instrument.id);
+        try std.testing.expect(!owner.master and song.open.strip == 0 and owner.focus.device == instrument.id);
+        reveal(main.id);
+    }
+    u.asked = fx.id;
+    try song.removeModule(fx.id);
+    try std.testing.expect(takeInsert() == null and owner.master);
+    u.asked = main.id;
+    owner.reset(song);
+    try std.testing.expect(takeInsert() == null and !owner.master and u.asked == null);
 }
 
 test "display layout recall restores separate windows, respects locks and retires their buffers" {

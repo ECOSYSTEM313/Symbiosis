@@ -376,7 +376,7 @@ pub fn insert(j: *Freeze, s: *Session) !void {
     try s.history.mark(s);
     const looked = s.time.front;
     const scene = s.open.scene;
-    var f = try s.addTrack(.audio);
+    var f = try s.freezeTrack();
     o = indexOf(s, j.track).?;
     const x = &s.strips.items[o];
     const y = &s.strips.items[f];
@@ -493,10 +493,10 @@ fn trade(s: *Session, x: *Session.Strip, y: *Session.Strip, front: []const u32) 
         i -= 1;
         if (s.patch.cables.items[i].from == b.id) _ = s.patch.cables.orderedRemove(i);
     }
-    var row: ?*u8 = null;
+    var row: ?*u16 = null;
     for (s.places.items) |*p| {
         if (std.mem.findScalar(u32, front, p.id) != null) p.owner = y.module.id;
-        if (p.id == a.id or p.id == b.id) if (row) |other| std.mem.swap(u8, other, &p.row) else {
+        if (p.id == a.id or p.id == b.id) if (row) |other| std.mem.swap(u16, other, &p.row) else {
             row = &p.row;
         };
         if (p.id == b.id) p.owner = x.module.id;

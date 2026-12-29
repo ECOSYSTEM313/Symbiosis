@@ -265,7 +265,7 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .input, 2, 0x48351054 },
     .{ .outward, 2, 0xdc548fa1 },
     .{ .grain, 75, 0x313b7920 },
-    .{ .channel, 25, 0xa4c300ab },
+    .{ .channel, 45, 0x7a86e465 },
     .{ .out, 6, 0x7c36c523 },
     .{ .drums, 128, 0xa837adfc },
     .{ .vampyre, 26, 0xaccfb962 },
@@ -439,6 +439,7 @@ fn sumOf(names: []const Module.Param) u32 {
     return h.final();
 }
 test "the settings that a cable can name keep their places, so that old cables reach the same ones" {
+    try equal(0xa4c300ab, sumOf(Module.Strip.params[0..Module.Strip.desk_start]));
     var seen: std.EnumSet(Module.Kind) = .empty;
     for (places) |pin| {
         const kind, const count, const sum = pin;

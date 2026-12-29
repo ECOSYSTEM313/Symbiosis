@@ -26,6 +26,8 @@ const at = struct {
     const wait = 3;
     const bank = 4;
     const program = 5;
+    const pan = 6;
+    const mute = 7;
 };
 const channels = blk: {
     var all: [apart + 1][]const u8 = undefined;
@@ -34,7 +36,7 @@ const channels = blk: {
     break :blk all;
 };
 const homes = blk: {
-    @setEvalBranchQuota(20000);
+    @setEvalBranchQuota(80000);
     const n = sig.inputs / Module.bank * Module.ways.len;
     var all: [1 + n][]const u8 = undefined;
     all[0] = "None";
@@ -54,11 +56,17 @@ pub const about: Module.Descriptor = .{
         .{ .name = "DELAY MS", .max = 1000, .initial = 0, .digits = 1, .fixed = true },
         .{ .name = "BANK", .max = 128, .initial = 0 },
         .{ .name = "PROGRAM", .max = 128, .initial = 0 },
+        .{ .name = "PAN", .min = -100, .max = 100, .initial = 0 },
+        .{ .name = "MUTE", .max = 1, .initial = 0, .labels = &.{ "Off", "On" } },
     },
 };
 
 /// Main thread: the device, which may not be there.
 name: Label = .{},
+/// Zero for a rack instrument, otherwise its fixed slot in a MIDI channel.
+/// Assigned before publishing. A channel never holds a pointer back.
+layer: u2 = 0,
+channel: ?*Module = null,
 /// Set by the main thread: where that device is now.
 port: Atomic(u8) = .init(nobody),
 /// Set by the main thread: how many frames lie between a note and its sound in the rack,
@@ -86,9 +94,17 @@ touches: usize = 0,
 /// The last message is due then, and none overtakes another.
 due: u64 = 0,
 gain: Module.Glide = .{},
+right: Module.Glide = .{},
+
+/// Keep the mixer controls alive across plan changes, deletion and undo.
+pub fn attach(p: *Pigeon, channel: *Module) void {
+    std.debug.assert(p.layer != 0 and p.channel == null and channel.kind == .channel);
+    channel.refs += 1;
+    p.channel = channel;
+}
 
 /// Main thread: the input that its sound comes home by, if there is one.
-pub fn way(m: *const Module) ?u8 {
+pub fn way(m: *const Module) ?u16 {
     const k = m.get(at.home);
     return if (k == 0) null else @intCast(k - 1);
 }
@@ -135,9 +151,13 @@ pub fn leave(p: *Pigeon) void {
 }
 
 pub fn process(p: *Pigeon, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
+    const muted = m.nearest(at.mute) != 0;
     if (from == 0) {
         p.count = 0;
-        const port = p.port.load(.acquire);
+        // The channel handles its own return mute. MIDI also leaves the
+        // computer, so close held notes on mute, solo or a backup launch.
+        const cut = if (p.channel) |c| (if (ctx.backup != 0) ctx.backup != c.id else c.nearest(2) + c.nearest(4) > 0) else false;
+        const port = if (muted or cut) nobody else p.port.load(.acquire);
         const line: u8 = @intCast(m.nearest(at.channel));
         const elsewhere = port != p.to or line != p.line;
         if (elsewhere or in.rewired) p.let();
@@ -149,11 +169,14 @@ pub fn process(p: *Pigeon, m: *Module, in: *const Module.Inputs, ctx: *const sig
         }
     }
     const x = m.out[0].audio.data[0][from..to];
-    const home: u8 = @intCast(m.nearest(at.home));
+    const home: u16 = @intCast(m.nearest(at.home));
     const input = if (home > 0) ctx.input else null;
-    const goal = @exp2(m.heard(at.gain) / 6.0206);
+    const goal = if (muted) 0 else @exp2(m.heard(at.gain) / 6.0206);
+    const pan = m.heard(at.pan) * 0.01;
+    const left = goal * @min(1, 1 - pan);
+    const right = goal * @min(1, 1 + pan);
     for (x, from..) |*y, i| {
-        const gain = sig.both(p.gain.next(goal, m.rate));
+        const gain = sig.Pair{ p.gain.next(left, m.rate), p.right.next(right, m.rate) };
         y.* = if (input) |*z| Module.channelsOf(z, Module.wayOf(home - 1), i) * gain else sig.both(0);
     }
 }

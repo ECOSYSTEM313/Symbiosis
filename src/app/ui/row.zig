@@ -54,6 +54,7 @@ pub fn open(ui: *Ui, s: *Session, scene: usize) void {
     ui.master = false;
     ui.workspace.pane = .maximum;
     ui.tab = .chrono;
+    ui.players.close();
     ui.chrono.overview = false;
     ui.chrono.catalog = null;
     ui.focus = .clip;
@@ -175,6 +176,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     button(ui, x + 88, y, 82, "PASTE SET", if (ui.row.clipboard == null) style.off else style.teal, false, .paste);
     button(ui, x + 188, y, 132, "FOLLOW CHORDS", style.lanes[2], row.follow_chords, .follow);
     ui.small(x + 326, y, 108, 22, "EDIT CHORDS", style.lanes[2], false, .{ .tab = .chords });
+    ui.small(right - 126, y, 126, 22, if (ui.players.job != null) "PLAYERS  / MIDI" else "PLAYERS", 0xf2bc7f, ui.players.open, .{ .players = .toggle });
     const external = s.engine.host != null or s.engine.follow.load(.acquire) or s.engine.link.on();
     const hint = if (row.tempo != null and external)
         "External sync controls the tempo. The row BPM is saved."
@@ -186,10 +188,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         if (s.chords.on()) "Song chords guide unpinned lanes in the row key." else "Waiting for a progression in CHORDS."
     else
         "Drag BPM for launch tempo. Hold Shift to adjust by 0.01 BPM.";
-    g.text(.small, x + 456, y + 6, style.dim, style.fit(hint, style.small(right - x - 456)));
+    g.text(.small, x + 456, y + 6, style.dim, style.fit(hint, style.small(right - x - 590)));
     g.rect(x, d.y + 86, right - x, 1, style.edge);
     const a = style.Area{ .x = d.x, .y = d.y + 90, .w = d.w, .h = d.h - 90 };
     ui.within(a);
     defer ui.whole();
-    Ui.Chrono.draw(ui, s, a);
+    if (ui.players.open and a.w >= 920 and a.h >= 240) Ui.Players.draw(ui, s, a) else Ui.Chrono.draw(ui, s, a);
 }

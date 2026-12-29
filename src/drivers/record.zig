@@ -20,7 +20,7 @@ written: std.atomic.Value(u32) = .init(0),
 fault: std.atomic.Value(Fault) = .init(.none),
 
 pub fn open(io: std.Io, alloc: std.mem.Allocator, path: []const u8, rate: u32, channels: u32) !*Record {
-    if (channels == 0 or channels > 64 or rate < 8000 or rate > 768000) return error.FormatNotSupported;
+    if (channels == 0 or channels > @import("root.zig").most_channels or rate < 8000 or rate > 768000) return error.FormatNotSupported;
     const r = try alloc.create(Record);
     errdefer alloc.destroy(r);
     // Half a second at the negotiated rate, at least two full driver blocks.
@@ -204,6 +204,22 @@ test "capture WAV commits complete frames, including the last short callback, wi
         try checkWav(tmp.dir, channels, &data);
         try testing.expectEqual(58 + @as(u64, if (channels > 2) 22 else 0), (try tmp.dir.statFile(testing.io, "input-3.wav", .{})).size);
     }
+}
+
+test "wide capture writes channel 256 on each complete interleaved frame" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrint(testing.allocator, ".zig-cache/tmp/{s}/input.wav", .{tmp.sub_path});
+    defer testing.allocator.free(path);
+    try testing.expectError(error.FormatNotSupported, open(testing.io, testing.allocator, path, 8000, 257));
+    const r = try open(testing.io, testing.allocator, path, 8000, 256);
+    defer r.close();
+    var data: [512]f32 = @splat(0);
+    data[255] = 0.75;
+    data[511] = -0.25;
+    r.submit(&data);
+    try r.finish();
+    try checkWav(tmp.dir, 256, &data);
 }
 
 test "a capture that is halted takes nothing more and stays a whole file" {

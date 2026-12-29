@@ -157,7 +157,14 @@ const Piece = struct { clip: *const Clip, at: i64, from: i64, to: i64, origin: ?
 fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, form: Form, pieces: []const Piece) !void {
     const a = song.arena.allocator();
     var parts: [Track.lanes]Song.Part = @splat(.{});
-    var total: usize = 0;
+    // Share the file budgets across parts so a dense lane can use the room
+    // left by sparse ones, even when the session has hundreds of tracks.
+    var moves: usize = Song.most_moves;
+    var notes: usize = Song.most_notes;
+    for (song.parts.items) |part| {
+        moves -= part.moves.items.len;
+        notes -= part.notes.items.len;
+    }
     for (pieces) |p| {
         const long = p.clip.length();
         var pass = @divFloor(p.from - p.at, long);
@@ -174,10 +181,10 @@ fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, f
                 // The one that is drawn begins with the clip, and this one with its pass.
                 try put(a, &parts[m.lane], p, p.at + m.tick, m.end - m.tick, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = m.velocity });
             };
-            if (form == .midi) try movesOf(a, &parts, &p, base);
-            total = 0;
+            if (form == .midi) try movesOf(a, &parts, &p, base, &moves);
+            var total: usize = 0;
             for (parts) |x| total += x.notes.items.len;
-            if (total > Song.most_notes) return error.TooManyNotes;
+            if (total > notes) return error.TooManyNotes;
         }
     }
     var used: usize = 0;
@@ -198,7 +205,7 @@ fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, f
     };
 }
 /// What the wheels of a clip do in one pass, as often as somebody can hear it.
-fn movesOf(a: std.mem.Allocator, parts: *[Track.lanes]Song.Part, p: *const Piece, base: i64) !void {
+fn movesOf(a: std.mem.Allocator, parts: *[Track.lanes]Song.Part, p: *const Piece, base: i64, remaining: *usize) !void {
     const every = 10;
     const first = @max(base, p.from);
     const last = @min(base + p.clip.length(), p.to);
@@ -217,12 +224,17 @@ fn movesOf(a: std.mem.Allocator, parts: *[Track.lanes]Song.Part, p: *const Piece
             if (v == said) continue;
             // A wheel that rests needs no word until it moves.
             if (said == null and v == 0 and Curves.springs(w.number())) continue;
-            if (to.items.len >= Song.most_moves / Song.most_parts) return;
+            if (remaining.* == 0) return error.TooManyMoves;
+            remaining.* -= 1;
             said = v;
             try to.append(a, .{ .at = @intCast(tick), .number = w.number(), .key = w.key(), .value = v });
         }
         // What nobody holds goes back.
-        if (Curves.springs(w.number()) and (said orelse 0) != 0) try to.append(a, .{ .at = @intCast(last), .number = w.number(), .key = w.key(), .value = 0 });
+        if (Curves.springs(w.number()) and (said orelse 0) != 0) {
+            if (remaining.* == 0) return error.TooManyMoves;
+            remaining.* -= 1;
+            try to.append(a, .{ .at = @intCast(last), .number = w.number(), .key = w.key(), .value = 0 });
+        }
     }
 }
 /// Draws into a clip what moves in a part from one tick on.

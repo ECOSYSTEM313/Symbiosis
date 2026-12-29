@@ -568,14 +568,17 @@ test "the last of all tracks there can be is a track like any other" {
         fn f(x: *const Session) ![]const u8 {
             const text = try Project.write(alloc, x);
             defer alloc.free(text);
+            if (std.mem.startsWith(u8, text, "{\"symbiosis\":25,")) return "wide";
             return if (std.mem.startsWith(u8, text, "{\"symbiosis\":8,")) "newer" else "older";
         }
     }.f;
     for (0..2) |_| _ = try s.addTrack(.back);
     while (s.strips.items.len < 16) _ = try s.addTrack(.audio);
     try std.testing.expectEqualStrings("older", try version(s));
-    while (s.strips.items.len < Session.max_strips - 1) _ = try s.addTrack(if (s.strips.items.len % 2 == 0) .midi else .audio);
+    while (s.strips.items.len < 24) _ = try s.addTrack(.audio);
     try std.testing.expectEqualStrings("newer", try version(s));
+    while (s.strips.items.len < Session.max_strips - 1) _ = try s.addTrack(if (s.strips.items.len % 2 == 0) .midi else .audio);
+    try std.testing.expectEqualStrings("wide", try version(s));
     const n = Session.max_strips;
     // The last four before the returns go into a group, and with that it is full.
     const g = try Groups.gather(s, bit(n - 4) | bit(n - 5) | bit(n - 6) | bit(n - 7));

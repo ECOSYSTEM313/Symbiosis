@@ -14,7 +14,7 @@ pub fn explain(err: anyerror) [:0]const u8 {
         error.MissingProjectXML => "The DAWproject archive has no project.xml.",
         error.InvalidDAWproject => "The DAWproject structure, timing or XML is invalid.",
         error.ZipTooLarge, error.ProjectTooLarge => "This file exceeds the project, media or archive limits.",
-        error.TooManyTracks, error.TooManyReturns => "This project needs more than 48 tracks or four returns.",
+        error.TooManyTracks, error.TooManyReturns => "This project needs more than 256 tracks or four returns.",
         error.TooManyNotes, error.ClipTooLong => "A clip exceeds the length or note limit. Split it in the source project.",
         error.Recording => "Finish recording first.",
         error.NotASound, error.InvalidAudioOffset, error.TooLong => "An embedded recording or its play range could not be read.",

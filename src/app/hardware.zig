@@ -1,6 +1,7 @@
 //! What Core Audio says about the audio devices of this computer. Nothing is opened
 //! here, and nobody is asked for permission.
 const std = @import("std");
+const stream_capacity = @import("../rack/signal.zig").inputs;
 const Label = @import("../rack/label.zig");
 
 const Address = extern struct { what: u32, scope: u32, element: u32 = 0 };
@@ -107,15 +108,15 @@ fn textAt(object: u32, address: Address, buf: []u8) []const u8 {
 }
 /// How many channels a device has on one side.
 pub fn channels(device: u32, scope: u32) u32 {
-    var counts: [64]u32 = undefined;
+    var counts: [stream_capacity]u32 = undefined;
     var count: u32 = 0;
     for (layout(device, scope, &counts)) |n| count +|= n;
     return count;
 }
-fn layout(device: u32, scope: u32, counts: *[64]u32) []const u32 {
+fn layout(device: u32, scope: u32, counts: *[stream_capacity]u32) []const u32 {
     // A list of buffers, one for each stream: how many there are, and for each its
     // channels, its size and where it is.
-    var words: [2 + 4 * 64]u32 align(8) = undefined;
+    var words: [2 + 4 * stream_capacity]u32 align(8) = undefined;
     const got = all(u32, device, "slay", scope, &words);
     if (got.len < 2 or got[0] > (got.len - 2) / 4) return &.{};
     for (counts[0..got[0]], 0..) |*n, i| n.* = got[2 + 4 * i];
@@ -161,7 +162,7 @@ fn possible(d: *const Device) u64 {
 fn lineOutputs(d: *const Device) u64 {
     if (one(u32, d.id, "livn", global) != 1) return 0;
     var ids: [64]u32 = undefined;
-    var counts: [64]u32 = undefined;
+    var counts: [stream_capacity]u32 = undefined;
     const streams = all(u32, d.id, "stm#", outward, &ids);
     const sizes = layout(d.id, outward, &counts);
     if (streams.len != sizes.len) return 0;
@@ -189,7 +190,7 @@ fn lineOutputs(d: *const Device) u64 {
 }
 /// Frames between the converter and what a device says about its time.
 pub fn way(device: u32, scope: u32) u32 {
-    var streams: [64]u32 = undefined;
+    var streams: [stream_capacity]u32 = undefined;
     const found = all(u32, device, "stm#", scope, &streams);
     return (one(u32, device, "ltnc", scope) orelse 0) +| if (found.len > 0) one(u32, found[0], "ltnc", global) orelse 0 else 0;
 }

@@ -4,182 +4,15 @@ const std = @import("std");
 const Ui = @import("../ui.zig");
 const Mix = Ui.Mix;
 const Session = @import("../session.zig");
-const Screen = @import("../screen.zig");
 const Module = @import("../../rack/module.zig");
 const Strip = Module.Strip;
-const Label = @import("../../rack/label.zig");
-const style = @import("style.zig");
-const panel = @import("panel.zig");
-const print = style.print;
-
-const top = 40;
-const bottom = 28;
-const rail = 264;
-const master = 124;
-
-const Bank = struct {
-    w: i32,
-    step: i32,
-    end: i32,
-    count: i32,
-    fn layout(ui: *const Ui, s: *const Session) Bank {
-        // A freeze renders a replacement audio strip. Group folds in the
-        // editor don't take the mixer controls of the group's tracks away.
-        var n: i32 = 0;
-        for (s.strips.items) |*track| n += @intFromBool(track.under == 0);
-        const available = ui.screen.w - rail - master - 16;
-        const slots = @max(1, @min(n, @divTrunc(available, Ui.grid.step)));
-        const step = @min(164, @divTrunc(available, slots));
-        // Keep whole channels on each page despite rounding to points.
-        const w = if (n > slots) slots * step else available;
-        return .{ .w = w, .step = step, .end = @max(0, n * step - w), .count = n };
-    }
-};
-
-fn header(ui: *Ui, s: *const Session, bank: Bank) void {
-    const g = &ui.screen;
-    const scroll = ui.mix.scroll;
-    var buf: [64]u8 = undefined;
-    g.rect(0, 0, g.w, top - 6, style.panel);
-    g.spaced(.body, 12, 9, style.bright, "MIXER", 2);
-    if (bank.end > 0) {
-        const first = @divTrunc(scroll, bank.step) + 1;
-        const last = @divTrunc(scroll + bank.w - 1, bank.step) + 1;
-        ui.small(94, 6, 42, 22, "PREV", if (scroll == 0) style.off else style.dim, false, .{ .mix = .{ .scroll = @max(0, scroll - bank.w) } });
-        g.center(.small, 198, 17, style.bright, print(&buf, "{d} - {d}  /  {d}", .{ first, last, bank.count }), 0);
-        ui.small(260, 6, 42, 22, "NEXT", if (scroll == bank.end) style.off else style.dim, false, .{ .mix = .{ .scroll = @min(bank.end, scroll + bank.w) } });
-        const total = bank.w + bank.end;
-        g.rect(8, g.h - bottom + 3, bank.w, 2, style.edge);
-        g.rect(8 + @divTrunc(scroll * bank.w, total), g.h - bottom + 3, @divTrunc(bank.w * bank.w, total), 2, style.dim);
-    } else g.text(.small, 94, 10, style.dim, if (bank.count == 1) "1 CHANNEL" else print(&buf, "{d} CHANNELS", .{bank.count}));
-    if (s.mix.preview) {
-        g.text(.small, 328, 10, style.cv, "MIX PREVIEW");
-        ui.small(422, 6, 60, 22, "KEEP", style.teal, false, .{ .mix = .keep });
-        ui.small(488, 6, 60, 22, "CANCEL", style.cv, false, .{ .mix = .cancel });
-    } else ui.small(328, 6, 102, 22, "PREVIEW MIX", style.cv, false, .{ .mix = .preview });
-    if (ui.view_locked) g.text(.small, g.w - rail - 120, 10, style.cv, "VIEW LOCKED");
-    g.text(.small, g.w - rail + 10, 10, style.dim, "CHANNEL  /  MASTER  /  MONITOR");
-    const help = "Click a channel name to inspect it. Drag levels up or down. Double-click to reset.";
-    g.text(.small, 10, g.h - 18, style.dim, style.fit(if (ui.status.len != 0) ui.status else help, style.small(g.w - 20)));
-}
-
-fn fader(c: Mix.Column, m: *Module, ink: u32) void {
-    const ui = c.ui;
-    const g = &ui.screen;
-    const x = c.x + @divTrunc(c.w, 2);
-    const y = c.y + 229;
-    const floor = g.h - bottom - 68;
-    const travel = floor - y;
-    const distance: f32 = @floatFromInt(travel);
-    const spec = &m.about.params[0];
-    const thumb = floor - @as(i32, @intFromFloat(@round(m.shareAt(0, m.heard(0)) * distance)));
-    var buf: [20]u8 = undefined;
-    g.rect(x - 8, y - 4, 6, travel + 8, style.back);
-    g.rect(x - 6, thumb, 2, floor - thumb, ink);
-    inline for (.{ 0, -3, -6, -12, -18, -24, -36, -48 }) |db| {
-        const amplitude = comptime 100 * std.math.pow(f32, 10, @as(f32, db) / 20.0);
-        const at = floor - @as(i32, @intFromFloat(@round(Module.fadeOf(spec, amplitude) * distance)));
-        const color = if (db == 0) style.bright else style.dim;
-        g.rect(x - 23, at, 5, 1, color);
-        g.rect(x + 9, at, 5, 1, color);
-        g.center(.small, x - 36, at, color, print(&buf, "{d}", .{db}), 0);
-    }
-    g.rect(x - 17, thumb - 7, 24, 15, style.bright);
-    g.rect(x - 17, thumb - 1, 24, 3, style.deep);
-    panel.dot(ui, c.s, m, 0, x + 12, y - 10);
-    ui.hit(c.x, y - 10, c.w, travel + 20, .{ .fader = m.id });
-
-    // Peak meter and fader share the same dB scale.
-    const peak: f32 = @bitCast(m.level.load(.monotonic));
-    const lit: i32 = @intFromFloat(@round(@min(1, Module.fadeOf(spec, @max(0, peak) * 100)) * distance));
-    g.rect(x + 22, y, 10, travel, style.back);
-    g.rect(x + 22, floor - lit, 10, lit, if (peak >= 1) style.red else style.teal);
-    g.rect(x + 22, y - 6, 10, 3, if (peak >= 1) style.red else style.edge);
-    const value = m.heard(0);
-    g.center(.body, x, floor + 23, style.bright, if (value <= 0) "-inf dB" else print(&buf, "{d:.1} dB", .{@import("fx").dsp.decibels(value * 0.01)}), 0);
-}
-
-fn strip(ui: *Ui, s: *const Session, x: i32, w: i32, index: ?usize) void {
-    const g = &ui.screen;
-    const m = if (index) |i| s.strips.items[i].channel else s.out;
-    const ink = if (index) |i| Ui.grid.colorAt(s, i) else style.teal;
-    const chosen = index != null and ui.mix.selected == m.id;
-    const c = Mix.Column{ .ui = ui, .s = s, .x = x + 6, .y = top, .w = w - 12 };
-    var buf: [Label.room + 8]u8 = undefined;
-    g.rect(x, top, w, g.h - top - bottom, style.panel);
-    g.rect(x, top, w, 26, if (chosen) ink else Screen.mix(style.panel, ink, 1, 6));
-    g.rect(x, top, w, 2, ink);
-    const title = if (index) |i| s.title(i, &buf) else "MASTER";
-    g.center(.small, x + @divTrunc(w, 2), top + 14, if (chosen) style.back else ink, style.fit(title, style.small(c.w)), 0);
-    const foot = g.h - bottom - 27 - top;
-    if (index != null) {
-        ui.hit(x, top, w, 26, .{ .mix = .{ .inspect = m.id } });
-        c.param(m, 1, 0, 32, c.w, "PAN", ink);
-        for (Mix.routed(s, m), 0..) |connected, k| {
-            const dy = 60 + @as(i32, @intCast(k)) * 25;
-            if (connected) c.send(m, k, dy, c.w) else {
-                g.text(.small, c.x + 5, top + dy + 5, style.off, print(&buf, "{c}   —", .{"ABCD"[k]}));
-                g.rect(c.x, top + dy + 21, c.w, 1, style.edge);
-            }
-        }
-        c.param(m, Strip.cue, 0, 164, c.w, "CUE 1", style.audio);
-        c.param(m, Strip.cue + 1, 0, 189, c.w, "CUE 2", style.audio);
-        const half = @divTrunc(c.w - 4, 2);
-        c.toggle(m, 2, 0, foot, half, "MUTE", style.red);
-        c.toggle(m, 3, half + 4, foot, half, "SOLO", style.cv);
-    } else {
-        g.text(.small, c.x + 5, top + 37, style.dim, "VCA MASTERS");
-        for (0..4) |i| c.param(m, i + 1, 0, 60 + @as(i32, @intCast(i)) * 25, c.w, print(&buf, "VCA {d} dB", .{i + 1}), style.teal);
-        const reading = ui.mix.reading;
-        g.text(.small, c.x + 5, top + 169, style.dim, "TRUE PEAK");
-        g.text(.small, c.x + 5, top + 192, if (reading.peak > -1) style.red else style.teal, print(&buf, "{d:.1} dBTP", .{reading.peak}));
-        g.center(.small, x + @divTrunc(w, 2), top + foot + 10, ink, "MAIN OUT", 0);
-    }
-    fader(c, m, ink);
-}
-
-pub fn draw(ui: *Ui, s: *const Session) void {
-    const g = &ui.screen;
-    ui.count = 0;
-    ui.window = null;
-    if (!g.ensure()) return;
-    g.rect(0, 0, g.w, g.h, style.back);
-    const bank = Bank.layout(ui, s);
-    ui.mix.scroll = std.math.clamp(ui.mix.scroll, 0, bank.end);
-    header(ui, s, bank);
-    // Keep the inspector on the same channel when the editor changes focus.
-    const selected = for (s.strips.items, 0..) |*track, i| {
-        if (track.under == 0 and track.channel.id == ui.mix.selected) break i;
-    } else Session.Groups.awake(s, s.open.strip);
-    ui.mix.selected = s.strips.items[selected].channel.id;
-    ui.within(.{ .x = 8, .y = top, .w = bank.w, .h = g.h - top - bottom });
-    var x = 8 - ui.mix.scroll;
-    for (s.strips.items, 0..) |*track, i| {
-        if (track.under != 0) continue;
-        if (x >= 8 + bank.w) break;
-        if (x + bank.step > 8) strip(ui, s, x, bank.step - 4, i);
-        x += bank.step;
-    }
-    ui.whole();
-    strip(ui, s, g.w - rail - master - 8, master - 4, null);
-
-    const step = @min(214, @divTrunc(g.h - top - bottom, 3));
-    var c = Mix.Column{ .ui = ui, .s = s, .x = g.w - rail + 10, .y = top + 4, .w = rail - 20 };
-    g.rect(g.w - rail, top, rail - 4, 3 * step, style.panel);
-    Mix.channel(c, s, selected);
-    c.y += step;
-    g.rect(c.x, c.y - 7, c.w, 1, style.edge);
-    g.text(.small, c.x, c.y + 3, style.teal, "MASTER");
-    Mix.meters(c);
-    c.y += step;
-    g.rect(c.x, c.y - 7, c.w, 1, style.edge);
-    g.text(.small, c.x, c.y + 3, style.audio, "CONTROL ROOM");
-    Mix.control(c, s);
-}
+const Desk = @import("desk.zig");
+const Bank = Desk.Bank;
+pub const draw = Desk.draw;
 
 fn valid(s: *const Session, k: Ui.Setting) bool {
     const m = s.patch.find(k.id) orelse return false;
-    return (m.kind == .channel or m == s.out) and k.index < m.about.params.len;
+    return (m.kind == .channel or m == s.out or Mix.Hardware.owns(s, m)) and k.index < m.about.params.len;
 }
 
 pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
@@ -188,6 +21,12 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     // A project edit in another window can retire a strip between frames.
     // Only the desk's controls can be dispatched through the editor handlers.
     switch (h.action) {
+        .stick => |dot| {
+            const m = s.patch.find(dot.id) orelse return;
+            if (m.kind != .channel or std.mem.findScalar(usize, &Strip.eq_hz, dot.first) == null or m.nearest(Strip.eq_on) == 0) return;
+            ui.mix.selected = m.id;
+            ui.mix.page = .tone;
+        },
         .knob => |k| if (!valid(s, k)) return,
         .choice => |v| if (!valid(s, v.setting)) return,
         .fader => |id| if (!valid(s, .{ .id = id, .index = 0 })) return,
@@ -198,23 +37,25 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             const start = p == .talk and !talk.load(.acquire);
             Mix.press(ui, s, p, x, y, clicks > 1);
             ui.mix.talking = start and talk.load(.acquire);
-            ui.mix.editing = p == .keep;
+            ui.mix.editing = p == .keep or p == .model or (p == .stack and p.stack.edits());
             return;
         },
         else => return,
     }
     ui.down(s, x, y, clicks);
-    if (h.action == .fader and ui.drag == .knob) ui.drag.knob.way = @floatFromInt(h.at.h - 20);
+    if (h.action == .fader and ui.drag == .knob) ui.drag.knob.way = @floatFromInt(h.at.h - Desk.cap_height);
     ui.mix.editing = true;
 }
 
 pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
-    if (ui.drag == .knob) ui.move(s, x, y);
+    if (ui.drag == .knob or ui.drag == .stick) ui.move(s, x, y);
 }
 
 pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     const bank = Bank.layout(ui, s);
-    if (x < 0 or x >= bank.w + 8 or y < 0 or y >= ui.screen.h or ui.drag != .none) return;
+    if (ui.drag != .none or ui.mix.picker != null) return;
+    if (@abs(dy) >= @abs(dx) and dy != 0 and Desk.scrollInserts(ui, s, x, y, dy)) return;
+    if (x < 0 or x >= bank.w + 8 or y < 0 or y >= ui.screen.h) return;
     const by = if (@abs(dx) > @abs(dy)) dx else dy;
     ui.mix.scroll = std.math.clamp(ui.mix.scroll +| by, 0, bank.end);
 }
@@ -228,6 +69,7 @@ pub fn up(ui: *Ui, s: *Session, _: i32, _: i32) void {
 pub fn resign(ui: *Ui, s: *Session) void {
     if (ui.mix.talking) s.engine.room.talk.store(false, .release);
     ui.mix.talking = false;
+    if (ui.drag == .stick) @import("stick.zig").leave(s, &ui.drag.stick);
     if (ui.drag == .knob and ui.drag.knob.held) switch (ui.drag.knob.what) {
         .fader => |id| Session.Hands.leave(s, .{ .id = id, .index = 0 }),
         .setting => |k| Session.Hands.leave(s, Ui.knobOf(k)),
@@ -280,9 +122,11 @@ test "detached mixer keeps independent selection, a full fader gesture and edito
     try equal(m.id, ui.mix.selected);
     _ = try target(ui, s, .{ .knob = .{ .id = m.id, .index = Strip.trim } });
     const x, const y = try target(ui, s, .{ .fader = m.id });
+    const bounds = ui.over(x, y).?.at;
     down(ui, s, x, y, 1);
     const travel = ui.drag.knob.way;
     try expect(travel > 250);
+    try equal(bounds.h - Desk.cap_height, @as(i32, @intFromFloat(travel)));
     move(ui, s, x + 40, y);
     try equal(before, m.get(0));
     move(ui, s, x, y + @as(i32, @intFromFloat(travel)));
@@ -373,4 +217,289 @@ test "detached mixer exposes only routed sends, preview controls and momentary t
     try click(ui, s, .{ .mix = .talk });
     try expect(s.engine.room.talk.load(.acquire));
     s.engine.room.talk.store(false, .release);
+}
+
+test "detached mixer opens from the transport and MIX tab without changing project focus" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1000, 640);
+    try t.click(.{ .mix = .window });
+    try equal(.mixer, ui.wants.?.menu.window.?);
+    ui.wants = null;
+    try t.click(.{ .tab = .mix });
+    const before = s.open;
+    var actions: usize = 0;
+    ui.draw(s);
+    for (ui.hits[0..ui.count]) |h| {
+        if (h.action != .mix or h.action.mix != .window) continue;
+        actions += 1;
+        const x = h.at.x + @divTrunc(h.at.w, 2);
+        const y = h.at.y + @divTrunc(h.at.h, 2);
+        ui.down(s, x, y, 1);
+        ui.up(s, x, y);
+        try equal(.mixer, ui.wants.?.menu.window.?);
+        ui.wants = null;
+    }
+    try equal(2, actions);
+    try equal(before, s.open);
+    ui.view_locked = true;
+    try t.click(.{ .mix = .window });
+    try expect(ui.wants == null);
+}
+
+test "detached mixer tone on the selected channel uses preview, reset, undo and live control addresses" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    const first = s.strip().channel;
+    const second = try s.addTrack(.audio);
+    const m = s.strips.items[second].channel;
+    ui.screen.resize(1000, 640);
+    try click(ui, s, .{ .mix = .{ .inspect = m.id } });
+    try click(ui, s, .{ .mix = .preview });
+    try click(ui, s, .{ .choice = .{ .setting = .{ .id = m.id, .index = Strip.preamp }, .by = 1 } });
+    try equal(1, m.nearest(Strip.preamp));
+    try equal(0, m.get(Strip.preamp));
+    try click(ui, s, .{ .mix = .keep });
+    try equal(1, m.get(Strip.preamp));
+    try equal(0, first.get(Strip.preamp));
+    const gain = Ui.Action{ .knob = .{ .id = m.id, .index = Strip.eq_gain[1] } };
+    const x, const y = try target(ui, s, gain);
+    down(ui, s, x, y, 1);
+    move(ui, s, x, y - 36);
+    up(ui, s, x, y);
+    try equal(60, m.get(Strip.eq_gain[1]));
+    try equal(0, first.get(Strip.eq_gain[1]));
+    down(ui, s, x, y, 2);
+    up(ui, s, x, y);
+    try equal(0, m.get(Strip.eq_gain[1]));
+    try expect(try s.history.undo(s));
+    try equal(60, s.strips.items[second].channel.get(Strip.eq_gain[1]));
+    const id = s.strips.items[second].channel.id;
+    for ([_][2]i32{ .{ 1000, 640 }, .{ 1350, 720 }, .{ 1568, 900 }, .{ 2560, 1440 } }) |size| {
+        ui.screen.resize(size[0], size[1]);
+        try click(ui, s, .{ .mix = .{ .page = .tone } });
+        for (Strip.desk_start..Strip.params.len) |i| {
+            const k = Ui.Setting{ .id = id, .index = i };
+            _ = try target(ui, s, if (Strip.params[i].labels == null) .{ .knob = k } else .{ .choice = .{ .setting = k, .by = 1 } });
+        }
+        try click(ui, s, .{ .mix = .{ .page = .channel } });
+        _ = try target(ui, s, .{ .knob = .{ .id = id, .index = Strip.cue } });
+        try click(ui, s, .{ .mix = .{ .page = .meters } });
+        _ = try target(ui, s, .{ .mix = .reset });
+    }
+}
+
+test "detached mixer scrolls serial effects within a channel and master and reveals an insert" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1000, 640);
+    for (0..8) |_| _ = try s.addTrack(.audio);
+    for ([_]usize{ 0, s.strips.items.len }) |i| {
+        const id = s.goal(i).id;
+        for (0..4) |_| _ = try s.load(i, .{ .kind = .eq3 }, null);
+        var buf: [Session.longest]u32 = undefined;
+        const list = s.chain(i, &buf);
+        try expect(list.len >= 4);
+        const item = Ui.Action{ .mix = .{ .insert = list[0] } };
+        const last = Ui.Action{ .mix = .{ .insert = list[list.len - 1] } };
+        const x, const y = try target(ui, s, item);
+        try std.testing.expectError(error.MissingControl, target(ui, s, last));
+        wheel(ui, s, x, y, 0, 12);
+        try equal(0, ui.mix.scroll);
+        try equal(1, ui.mix.racks[i].first);
+        for (1..list.len - 2) |_| try click(ui, s, .{ .mix = .{ .step = .{ .id = id, .by = 1 } } });
+        try click(ui, s, last);
+        try equal(list[list.len - 1], ui.asked.?);
+        ui.asked = null;
+        try std.testing.expectError(error.MissingControl, target(ui, s, item));
+    }
+    ui.screen.resize(1920, 1080);
+    draw(ui, s);
+    try equal(0, ui.mix.racks[0].first);
+}
+
+test "detached mixer picks any preamp and drags frequency and gain as a single undo step" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1000, 640);
+    const m = s.strip().channel;
+    const pick = Ui.Action{ .mix = .{ .models = m.id } };
+    try click(ui, s, pick);
+    try expect(ui.mix.picker != null);
+    try click(ui, s, .{ .mix = .{ .model = 9 } });
+    try expect(ui.mix.picker == null);
+    try equal(9, m.get(Strip.preamp));
+    try click(ui, s, pick);
+    draw(ui, s);
+    down(ui, s, 5, 5, 1);
+    up(ui, s, 5, 5);
+    try expect(ui.mix.picker == null);
+    try equal(9, m.get(Strip.preamp));
+    const hz = Strip.eq_hz[1];
+    const gain = Strip.eq_gain[1];
+    const dot = for (ui.hits[0..ui.count]) |h| {
+        if (h.action == .stick and h.action.stick.id == m.id and h.action.stick.first == hz) break h.action;
+    } else return error.MissingControl;
+    const x, const y = try target(ui, s, dot);
+    const before = m.get(hz);
+    const undo = s.history.now;
+    down(ui, s, x, y, 1);
+    move(ui, s, x + 25, y - 8);
+    try expect(m.get(hz) > before and m.get(gain) > 0);
+    try equal(2, s.hands.held.items.len);
+    resign(ui, s);
+    try equal(0, s.hands.held.items.len);
+    try equal(undo + 1, s.history.now);
+    try expect(try s.history.undo(s));
+    try equal(before, s.strip().channel.get(hz));
+    try equal(0, s.strip().channel.get(gain));
+}
+
+test "detached mixer selects rack branches and hosted plug-ins, leaving muted send cables dark" {
+    const fake = @import("../../rack/plugin/fake.zig");
+    try fake.reset();
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1600, 960);
+    _ = try s.addTrack(.back);
+    const channel = s.strips.items[0].channel;
+    const instrument = try s.load(0, .{ .plugin = &fake.entry(.clap, .instrument) }, null);
+    const fx = try s.load(0, .{ .plugin = &fake.entry(.vst3, .effect) }, null);
+    const branch = try s.loose(0, .{ .kind = .filter_bank }, 2);
+    for ([_]*Module{ instrument, branch, fx }) |m| {
+        try click(ui, s, .{ .mix = .{ .insert = m.id } });
+        try equal(m.id, ui.asked.?);
+        ui.asked = null;
+    }
+    const send = Ui.Action{ .knob = .{ .id = channel.id, .index = Module.first_send } };
+    _ = try target(ui, s, send);
+    for (s.patch.cables.items) |*c| if (c.from == channel.id and c.output == 1) {
+        c.muted = true;
+    };
+    try std.testing.expectError(error.MissingControl, target(ui, s, send));
+}
+
+test "mix report stays opt-in, waits for loudness data and requests the save dialog" {
+    _ = @import("../mix_report.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    ui.screen.resize(1000, 640);
+    try click(ui, t.s, .{ .mix = .{ .page = .meters } });
+    try click(ui, t.s, .{ .mix = .report });
+    try expect(ui.wants == null and ui.status.len > 0);
+    ui.mix.reading.integrated = -16;
+    try click(ui, t.s, .{ .mix = .report });
+    try expect(ui.wants.? == .mix_report);
+}
+
+const Stack = @import("../hardware_stack.zig");
+
+fn stackHit(id: u32, what: @FieldType(Mix.Hardware.Press, "what"), arg: i16) Ui.Action {
+    return .{ .mix = .{ .stack = .{ .id = id, .what = what, .arg = arg } } };
+}
+
+test "hardware stack opens from the MIDI grid, picks independent MIDI and the highest pair and mono input" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.screen.resize(1000, 640);
+    const owner = s.strip().module.id;
+    const arrow = stackHit(owner, .grid, 0);
+    ui.view_locked = true;
+    try t.click(arrow);
+    try expect(ui.mix.page != .stack);
+    ui.view_locked = false;
+    try t.click(arrow);
+    try expect(ui.low and ui.tab == .mix and ui.mix.page == .stack);
+    const before = s.history.now;
+    s.headroom.full = true;
+    try t.click(stackHit(owner, .add, 0));
+    try expect(Stack.layers(s, 0)[0] == null and ui.status.len > 0);
+    s.headroom.full = false;
+    for (0..3) |k| try t.click(stackHit(owner, .add, @intCast(k)));
+    try equal(before + 3, s.history.now);
+    try equal(1, s.strips.items.len);
+    const layers = Stack.layers(s, 0);
+    const m = layers[1].?;
+    const id = m.id;
+    try t.click(stackHit(id, .output, 0));
+    try t.gone(stackHit(id, .choose, 0));
+    s.goals[3] = .from("Studio MIDI");
+    try t.click(stackHit(id, .choose, 0));
+    try std.testing.expectEqualStrings("Studio MIDI", m.state.pigeon.name.text());
+    try t.click(stackHit(id, .channel, 0));
+    try t.click(stackHit(id, .choose, 15));
+    try equal(15, m.get(0));
+    try equal(0, layers[0].?.get(0));
+    try equal(0, layers[2].?.state.pigeon.name.len);
+    const pair = Module.wayFor(254, 255);
+    try t.click(stackHit(id, .input, 0));
+    try t.click(stackHit(id, .page, -1));
+    try t.click(stackHit(id, .choose, @intCast(pair + 1)));
+    try equal(pair, Module.Pigeon.way(m).?);
+    const mono = Module.wayFor(255, 255);
+    try t.click(stackHit(id, .input, 0));
+    try t.click(stackHit(id, .mode, 0));
+    try t.click(stackHit(id, .page, 1));
+    try t.click(stackHit(id, .choose, @intCast(mono + 1)));
+    try equal(mono, Module.Pigeon.way(m).?);
+    try t.click(stackHit(id, .remove, 0));
+    try expect(Stack.layers(s, 0)[1] == null and Stack.layers(s, 0)[2] != null);
+    try expect(try s.history.undo(s));
+    try equal(mono, Module.Pigeon.way(Stack.layers(s, 0)[1].?).?);
+    try t.click(arrow);
+    try expect(ui.mix.page == .channel);
+}
+
+test "hardware stack mixes in the detached desk without moving the selected track or hitting retired devices" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.screen.resize(1000, 640);
+    const owner = s.strip().module.id;
+    const second = try s.addTrack(.audio);
+    const audio = s.strip().module.id;
+    try s.history.mark(s);
+    try std.testing.expectError(error.MissingControl, target(ui, s, stackHit(audio, .desk, 0)));
+    try click(ui, s, stackHit(owner, .desk, 0));
+    try equal(second, s.open.strip);
+    try equal(.stack, ui.mix.page);
+    try click(ui, s, stackHit(owner, .add, 2));
+    const id = Stack.layers(s, 0)[2].?.id;
+    const mute = Ui.Action{ .choice = .{ .setting = .{ .id = id, .index = 7 }, .by = 1 } };
+    try click(ui, s, mute);
+    try equal(1, s.patch.find(id).?.get(7));
+    const undo = s.history.now;
+    const x, const y = try target(ui, s, .{ .knob = .{ .id = id, .index = 6 } });
+    down(ui, s, x, y, 1);
+    move(ui, s, x, y - 45);
+    up(ui, s, x, y - 45);
+    try equal(50, s.patch.find(id).?.get(6));
+    try equal(undo + 1, s.history.now);
+    try expect(try s.history.undo(s));
+    try equal(0, Stack.layers(s, 0)[2].?.get(6));
+    try equal(1, Stack.layers(s, 0)[2].?.get(7));
+    try click(ui, s, stackHit(id, .input, 0));
+    const a, const b = try target(ui, s, stackHit(id, .choose, 1));
+    try Stack.remove(s, 0, 2);
+    down(ui, s, a, b, 1);
+    up(ui, s, a, b);
+    try equal(second, s.open.strip);
+    try expect(Stack.layers(s, 0)[2] == null);
+    try click(ui, s, .{ .mix = .{ .inspect = s.strip().channel.id } });
+    draw(ui, s);
+    try equal(.channel, ui.mix.page);
 }

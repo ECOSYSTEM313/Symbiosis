@@ -3,6 +3,7 @@
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
+const Layers = @import("../layers.zig");
 const Interface = @import("../interface.zig");
 const Recorder = @import("../recorder.zig");
 const Outlets = @import("../outlets.zig");
@@ -17,6 +18,7 @@ const grid = @import("grid.zig");
 const style = @import("style.zig");
 const Area = style.Area;
 const Wires = @This();
+extern fn clock_gettime_nsec_np(clock: c_int) u64;
 const Stats = struct {
     worst: u32 = 0,
     late: u64 = 0,
@@ -84,7 +86,12 @@ pub fn inSight(ui: *const Ui) bool {
     return ui.low and ui.tab == .audio and !ui.stage.on and !ui.set_list.on;
 }
 pub fn tick(ui: *Ui, s: *Session) bool {
-    const x = ui.interface orelse return false;
+    const x = ui.interface orelse {
+        const full = s.headroom.full;
+        s.headroom = .{};
+        if (full and std.mem.eql(u8, ui.status, Ui.busy_message)) ui.status = "";
+        return full;
+    };
     const w = &ui.wires;
     var changed = false;
     if (x.cv.probe != null or x.cv.tuning != null) {
@@ -117,6 +124,13 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     w.drops = drops;
     // Keep the per-callback total out of the repaint check.
     const timing = x.audio.deadlines();
+    const work = if (x.state == .open) timing.work else null;
+    const seconds = if (Layers.glass) |*gpu| gpu.gpu_seconds else null;
+    const blocked = s.headroom.full;
+    if (s.headroom.sample(clock_gettime_nsec_np(8), work, seconds)) {
+        if (blocked != s.headroom.full or inSight(ui)) changed = true;
+        if (blocked and !s.headroom.full and std.mem.eql(u8, ui.status, Ui.busy_message)) ui.status = "Load recovered. Tracks can be added again.";
+    }
     const next_stats = Stats{
         .worst = timing.worst_us,
         .late = timing.overruns,
@@ -254,7 +268,29 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.within(.{ .x = a.x, .y = a.y, .w = left - 8, .h = a.h });
     if (ui.interface) |x| choices(ui, x, a.x + 8, a.y + 4) else g.text(.body, a.x + 16, a.y + 14, style.dim, "No audio interface is open.");
     ui.whole();
-    table(ui, s, right);
+    performance(ui, s, right);
+    table(ui, s, .{ .x = right.x, .y = right.y + 25, .w = right.w, .h = right.h - 25 });
+}
+
+fn performance(ui: *Ui, s: *const Session, a: Area) void {
+    const room = &s.headroom;
+    const g = &ui.screen;
+    const start = a.x + names_w;
+    const right = a.x + a.w - 8;
+    const stride = @min(123, @divTrunc(right - start - 131, 3));
+    const y = a.y + 7;
+    var buf: [48]u8 = undefined;
+    for ([_]?u16{ room.rt, room.cpu, room.gpu }, [_][]const u8{ "AUDIO", "CPU", "APP GPU" }, 0..) |value, title, index| {
+        const x = start + stride * @as(i32, @intCast(index));
+        const n = value orelse 0;
+        const ink: u32 = if (value == null) style.dim else if (index == 2 and n >= 750) style.cv else if (n >= 950) style.red else if (n >= 800) style.cv else style.teal;
+        const label = if (value == null) style.print(&buf, "{s} —", .{title}) else style.print(&buf, "{s} {d}.{d}%", .{ title, n / 10, n % 10 });
+        g.text(.small, x, y, ink, label);
+        g.rect(x, y + 15, stride - 10, 2, style.edge);
+        g.rect(x, y + 15, @divTrunc((stride - 10) * @as(i32, @min(1000, n)), 1000), 2, ink);
+    }
+    const label = if (room.full) "NEW TRACKS PAUSED" else style.print(&buf, "TRACKS {d}/{d}", .{ s.strips.items.len, Session.max_strips });
+    g.text(.small, start + 3 * stride, y, if (room.full) style.red else style.bright, label);
 }
 fn option(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, word: []const u8, ink: u32, comptime make: fn (i32) Press) void {
     panel.pick(ui, x, y, w, name, word, ink);
@@ -383,6 +419,7 @@ fn table(ui: *Ui, s: *const Session, a: Area) void {
     ui.within(.{ .x = body.x, .y = a.y, .w = body.w, .h = a.h });
     for (0..many) |p| {
         const x = body.x + @as(i32, @intCast(p)) * cell - w.beside;
+        if (x + cell <= body.x or x >= body.x + body.w) continue;
         const cv = w.side == .out and ui.interface != null and ui.interface.?.reserved(p);
         g.center(.small, x + cell / 2, a.y + 11, if (cv) style.cv else if (p < there) style.bright else style.red, Module.pair_names[p], 0);
         if (w.side == .in) for (0..2) |c| {
@@ -402,7 +439,7 @@ fn table(ui: *Ui, s: *const Session, a: Area) void {
         g.rect(a.x + 4, y, 3, line - 2, ink);
         g.text(.small, a.x + 12, y + 5, style.bright, style.fit(s.title(i, &buf), style.small(names_w - 22)));
         ui.hit(a.x + 4, y, names_w - 8, line - 2, .{ .header = i });
-        const goal = Outlets.goal(s, i);
+        const goal: Outlets.Goal = if (w.side == .out) Outlets.goal(s, i) else .none;
         if (w.side == .out) {
             const on = goal == .inside or goal == .several;
             ui.small(a.x + names_w, y, first - 6, line - 2, if (Session.Groups.over(s, i) != null) "GROUP" else "MASTER", if (on) ink else style.dim, on, .{ .wire = .{ .out = .{ .strip = i, .pair = null } } });
@@ -414,7 +451,11 @@ fn table(ui: *Ui, s: *const Session, a: Area) void {
             if (x + cell <= body.x or x >= body.x + body.w) continue;
             const good = p < there;
             if (w.side == .out) {
-                const on = goes(s, i, @intCast(p));
+                const on = switch (goal) {
+                    .pair => |pair| pair == p,
+                    .several => goes(s, i, @intCast(p)),
+                    else => false,
+                };
                 if (ui.interface != null and ui.interface.?.reserved(p) and !on) {
                     g.center(.small, x + cell / 2, y + 9, style.cv, "CV", 0);
                     continue;

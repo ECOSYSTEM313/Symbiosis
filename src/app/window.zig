@@ -741,6 +741,27 @@ fn exportDAWproject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         _ = ask("DAWproject export failed.", Daw.explain(e), &.{"OK"});
     };
 }
+fn savePlayerMidi() void {
+    const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
+    call(void, panel, "setNameFieldStringValue:", .{string("Chrono Players.mid")});
+    const to = choose(panel, &.{"mid"}) orelse return;
+    defer gpa.free(to);
+    ui.say(Ui.Players.start(ui, session, to));
+}
+
+fn saveMixReport() void {
+    const reading = ui.mix.reading;
+    const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
+    call(void, panel, "setNameFieldStringValue:", .{string("Symbiosis-mix.json")});
+    const to = choose(panel, &.{"json"}) orelse return;
+    defer gpa.free(to);
+    @import("mix_report.zig").write(io, gpa, to, session, reading) catch |e| {
+        Windows.reportStatus(if (e == error.NoMeasurement) "Play the mix to measure it first." else "Could not save the mix report.");
+        return;
+    };
+    Windows.reportStatus("Mix measurements saved locally. Run tools/local_mix.py with a local GGUF model to review them.");
+}
+
 fn exportDawFile() !void {
     var outgoing = try Daw.prepare(session);
     defer outgoing.deinit();
@@ -1157,9 +1178,10 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         pads_at = Midi.now();
         pads = call(Obj, objc_getClass("NSTimer"), "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:", .{ @as(f64, 1.0 / 120.0), view, sel_registerName("hearPad:"), @as(?Obj, null), true });
     }
-    stayAwake(ui.exports.job != null or ui.streams.job != null or ui.birds.job != null or ui.ice.job != null);
-    if (Editor.refresh(session)) {
+    stayAwake(ui.players.job != null or ui.exports.job != null or ui.streams.job != null or ui.birds.job != null or ui.ice.job != null);
+    if (Editor.refresh(session)) |id| {
         ui.status = "This plug-in has no window.";
+        Windows.rejected(id);
         awake = 3;
     }
     // Its knobs may move without a word to us. If nothing did, nothing is kept.
@@ -1185,6 +1207,8 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         ui.wants = null;
         awake = 3;
         switch (what) {
+            .players => savePlayerMidi(),
+            .mix_report => saveMixReport(),
             .folder => chooseFolder(),
             .folders => |request| searchFolders(request),
             .exports => chooseExports(),
@@ -1219,7 +1243,9 @@ fn show() void {
 /// Between two rounds of `refresh`, only what moves by itself is drawn anew.
 fn glide(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (Layers.glass == null) return;
-    glided = Midi.now();
+    const now = Midi.now();
+    if (session.headroom.ease_graphics and now -| glided < @as(u64, @intFromFloat(0.029 * Midi.second()))) return;
+    glided = now;
     show();
 }
 /// Sixty pictures in a second are smooth, and more would only take power.

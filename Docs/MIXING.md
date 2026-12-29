@@ -1,6 +1,6 @@
 # Symbiosis mixing review
 
-The [operator guide](../README.md#mixing) covers the MIX tab. This review maps the feature ideas to the implementation and identifies the boundaries that still matter for a studio session.
+The [operator guide](../README.md#mixing) covers the MIX tab and the [Mixer Window](../README.md#mixer-window). This review maps the feature ideas to the implementation and identifies the boundaries that still matter for a studio session.
 
 ## What the review found
 
@@ -16,14 +16,28 @@ The [operator guide](../README.md#mixing) covers the MIX tab. This review maps t
 
 ## Signal flow
 
-1. Each clip plays through its track’s instruments and devices. Audio clip polarity and fades are applied to the clip before track processing.
+1. Each clip plays through its track’s instruments and devices. Audio clip polarity and fades are applied to the clip before track processing. The channel then applies drive, optional transformer and preamp stages with gain compensation, and EQ.
 2. The channel applies width or mono fold-down, trim, polarity, mute and pan. Pre-fader sends and both cues tap here. Solo and group mute also affect these taps.
 3. The output gain is the linear fader gain multiplied by the gain corresponding to the sum of OFFSET and the linked VCA values in dB. Post-fader sends tap here. A group applies its own channel controls to the sum it receives.
 4. The master fader and trim precede measurement. The live output ceiling follows measurement. The monitor controls affect the physical main pair after the click, browser and direct outputs have been routed.
 
 The audio callback uses the existing block schedule and gain smoothing. The meter publishes readings every 100 ms. It starts when MIX opens and continues while the song plays. The editor builds scenes and automation edits outside the callback. A punch constructs a draft and commits it only when the edits fit. Previews leave stored parameter values alone until KEEP.
 
+## Native channel processing
+
+The [strip](../src/rack/strip.zig) keeps the original 25 parameter addresses. The next 20 cover preamp, drive, iron and EQ. Version 24 stores projects using the new controls, including links and captured mix settings. A project with untouched strips and no references to them can keep its earlier format. Recalling a scene from before version 24 leaves the new controls alone.
+
+The [processor](../src/rack/desk_eq.zig) shares the native Glowworm circuit curves. It runs at the session sample rate without oversampling or added latency. The models are creative voicings. They have not been calibrated against specific hardware. Changing models fades through dry. The EQ interpolates filter settings over 5 ms. A clean, flat channel skips per-sample processing for both stages.
+
+High-pass, low-pass, four tone bands and a low-frequency dip share one stereo filter cascade. Both plots evaluate the target response using the same coefficients. They show the combined EQ response before trim, independent of preamp harmonics. Dragging a dot edits one band's frequency and gain, including when other bands overlap it.
+
 ## Verification
+
+Run `zig build test-app -- 'detached mixer'` for window gestures, scrolling, inserts and preview, and `zig build test-app -- 'mixer inserts'` for editor dispatch with simulated devices. Run `zig build test-app -- 'channel desk'` for project compatibility, links, offline copies and scene recall. The mix desk tests compare the EQ response with rendered sine waves and exercise bypass and model changes.
+
+For the channel EQ change, a one-bar render of a version 6 session at 48 kHz matched the earlier build across all 369,230 sample values in a stereo 16-bit WAV with a two-second tail. A 32-bit float render with no tail matched across all 177,230 values. A version 24 copy with nonzero EQ settings, EQ bypassed and no active preamp or transformer gave the same samples in both comparisons. Enabling the EQ or selecting Class A with Nickel changed the output in separate renders.
+
+An offline check loaded and rendered a 48-track project with 167 modules and 13 inserts on one channel. A 1600 × 960 mixer showed eight faders alongside the master and inspector, and six of the 13 inserts. Live deadline margin at that load still needs measurement.
 
 Run `zig build test-app -- 'mix desk'` for the focused tests and `zig build test-app -Doptimize=ReleaseSafe` for the application suite. The focused tests cover gain and tap placement, cue separation, talkback, solo safe, group mute, meter readings, master suggestions, preview cancellation, range punch, automation ownership, scene recall, undo, project reload and clip envelopes.
 
@@ -35,7 +49,7 @@ The interface tests use simulated hardware. Before using the cues in a session, 
 
 ## Current mixer and remaining work
 
-The [Mixer Window](../README.md#windows-and-multiple-displays) shares the project's channels, automation and undo history. Channel inspection and scrolling are local to that window. With Set List open, Space follows the selected section's launch and stop rules. Run `zig build test-app -- 'Mixer Space'` to check that path.
+The [Mixer Window](../README.md#mixer-window) shares the project's channels, automation and undo history. Channel inspection and scrolling are local to that window. Inserts include the serial chain and audio processors on parallel rack branches. View lock protects the main window when an insert needs the Devices or Rack view. With Set List open, Space follows the selected section's launch and stop rules. Run `zig build test-app -- 'Mixer Space'` to check that path.
 
 - The existing host supports CLAP, VST3 and Audio Units. The graph processes stereo pairs. Multichannel buses, immersive panning, binaural monitoring, calibrated hardware inserts, speaker profiles and separate cue latency alignment remain open.
 - Groups have one level. VCAs can overlap. Record safe, nested summing folders and motorized controller feedback need further work.
@@ -43,4 +57,4 @@ The [Mixer Window](../README.md#windows-and-multiple-displays) shares the projec
 - [Freeze and commit](../README.md#freezing-a-track) are available. Clip-specific effect chains, spectral repair, editable processing renders and automatic transitions between adjacent clips remain open.
 - The three bands are a broad comparison. The reference stores measurements. Cross-track masking detection, automatic reference alignment and independent standards validation require further work.
 - [Isolated hosting](../README.md#isolated-playback-and-editor-windows-experimental) is optional. Worker restart, state recovery and editor closure have automated coverage. Commercial plug-in compatibility, AAF and broadcast metadata still need work.
-- The project limit remains 48 tracks, including returns and groups. The proposed 64–1,024 track benchmarks, cross-platform parity and audio-thread performance targets have not been established by this pass.
+- Projects support 256 tracks including groups and returns. [MIDI hardware stacks](../README.md#midi-hardware-stacks) share their parent strip. Each layer consumes one rack module. The rack holds 2,048 modules, so complex patches can run out before the track limit. [Measurements](Optimization.md#graph-and-playback-benchmarks) cover representative clip playback and synth loads on one Mac. Check the target audio interface, plug-ins and buffer size before performing.

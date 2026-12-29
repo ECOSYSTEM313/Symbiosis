@@ -414,6 +414,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         i += m.params.len;
         s.patch.modules.appendAssumeCapacity(m);
     }
+    s.patch.reindex(0);
     s.patch.cables.clearRetainingCapacity();
     s.patch.cables.appendSliceAssumeCapacity(x.cables);
     s.patch.reins.clearRetainingCapacity();
@@ -542,6 +543,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     // They are in the grid by now, whatever happens.
     fresh.clearRetainingCapacity();
     s.chill();
+    _ = Session.Pigeons.tend(s);
     try s.engine.publish(&s.patch);
 }
 fn find(s: *const Session, id: u32) ?*Session.Slot {

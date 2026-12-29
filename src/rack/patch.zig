@@ -44,11 +44,14 @@ pub const Cable = struct {
         return @as(f32, @floatFromInt(c.depth)) / 100;
     }
 };
-pub const max_modules = 1024;
+pub const max_modules = 2048;
 
 alloc: std.mem.Allocator,
 rate: f32,
 modules: std.ArrayList(*Module) = .empty,
+/// Main-thread lookup hint for the editor's many cable walks. IDs can be
+/// sparse or collide after imports. Always verify the actual ID before use.
+by_id: [max_modules]u16 = @splat(0),
 cables: std.ArrayList(Cable) = .empty,
 /// What the macros lead.
 reins: std.ArrayList(Rein) = .empty,
@@ -69,6 +72,7 @@ pub fn add(p: *Patch, kind: Module.Kind) !*Module {
     m.offline = p.offline;
     try p.modules.append(p.alloc, m);
     p.last_id += 1;
+    p.by_id[m.id % max_modules] = @intCast(p.modules.items.len - 1);
     return m;
 }
 /// Puts a synth on a pad of a drum rack, or clears the pad. It is a module
@@ -102,6 +106,7 @@ pub fn remove(p: *Patch, id: u32) void {
     if (m.kind == .courier) m.state.courier.arm(false);
     if (m.kind == .plugin) m.state.plugin.dismissEditor();
     p.modules.orderedRemove(i).release();
+    p.reindex(i);
     var k: usize = 0;
     while (k < p.cables.items.len) {
         const c = p.cables.items[k];
@@ -140,7 +145,12 @@ pub fn unlead(p: *Patch, id: u32, index: usize) void {
 pub fn find(p: *const Patch, id: u32) ?*Module {
     return p.modules.items[p.indexOf(id) orelse return null];
 }
+pub fn reindex(p: *Patch, first: usize) void {
+    for (p.modules.items[first..], first..) |m, i| p.by_id[m.id % max_modules] = @intCast(i);
+}
 pub fn indexOf(p: *const Patch, id: u32) ?usize {
+    const at = p.by_id[id % max_modules];
+    if (at < p.modules.items.len and p.modules.items[at].id == id) return at;
     for (p.modules.items, 0..) |m, i| if (m.id == id) return i;
     return null;
 }
@@ -907,6 +917,7 @@ fn awake(p: *const Patch, a: std.mem.Allocator) !Patch {
     }
     for (p.cables.items) |c| if (q.indexOf(c.from) != null and q.indexOf(c.to) != null) try q.cables.append(a, c);
     for (p.reins.items) |r| if (q.indexOf(r.from) != null and q.indexOf(r.to) != null) try q.reins.append(a, r);
+    q.reindex(0);
     return q;
 }
 fn build(p: *const Patch, scratch: std.mem.Allocator) !*Plan {

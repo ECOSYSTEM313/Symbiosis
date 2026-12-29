@@ -376,3 +376,192 @@ test "cable settings reject malformed, duplicate or mismatched metadata" {
         try std.testing.expectError(error.NotAProject, Luggage.take(alloc, s, bytes, &.{}, null));
     }
 }
+
+const Strip = Module.Strip;
+
+test "channel desk keeps flat projects compatible and documents both directions of a tone change" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = s.strip().channel;
+    m.set(Strip.cue + 1, 32);
+    try s.history.mark(s);
+    const neutral = try Project.write(a, s);
+    const before = try Compare.read(a, neutral);
+    try equal(12, before.symbiosis);
+    for (before.modules) |e| if (e.id == m.id) {
+        try equal(Strip.desk_start, e.settings.len);
+    };
+    const old = try Project.read(alloc, 48000, neutral);
+    defer old.destroy();
+    try equal(32, old.strip().channel.get(Strip.cue + 1));
+    for (Strip.params[Strip.desk_start..], Strip.desk_start..) |p, i| try equal(p.initial, old.strip().channel.get(i));
+    try text(neutral, try Project.write(a, old));
+
+    m.set(Strip.eq_gain[0], 32);
+    try s.history.mark(s);
+    const after = try Compare.read(a, try Project.write(a, s));
+    try equal(24, after.symbiosis);
+    const boost = try Compare.compare(a, &before, &after);
+    const flat = try Compare.compare(a, &after, &before);
+    for ([_]Compare.Report{ boost, flat }) |result| {
+        try equal(1, result.lines.len);
+        try expect(std.mem.find(u8, result.lines[0].text, "LOW DB") != null);
+    }
+    try expect(try s.history.undo(s));
+    try text(neutral, try Project.write(a, s));
+    try expect(try s.history.redo(s));
+    try equal(32, s.strip().channel.get(Strip.eq_gain[0]));
+}
+
+test "channel desk snapshots restore neutral, blend frequencies by ratio and survive offline copies" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = s.strip().channel;
+    try Session.Mix.capture(s, 0);
+    try equal(24, (try Project.gather(a, s, 0, null)).symbiosis);
+    m.set(Strip.preamp, 2);
+    m.set(Strip.drive, 92);
+    m.set(Strip.iron, 1);
+    m.set(Strip.eq_style, 1);
+    m.set(Strip.eq_hz[0], 400);
+    m.set(Strip.eq_gain[0], 60);
+    m.set(Strip.eq_shape[2], 35);
+    m.set(Strip.dip, 24);
+    try Session.Mix.capture(s, 1);
+    const copy = try Project.read(alloc, 48000, try Project.write(a, s));
+    defer copy.destroy();
+    const bounce = try Project.fork(alloc, copy, 44100);
+    defer bounce.destroy();
+    for ([_]*Session{ copy, bounce }) |song| {
+        const channel = song.strip().channel;
+        for (Strip.desk_start..Strip.params.len) |i| try equal(m.get(i), channel.get(i));
+        try Session.Mix.audition(song, 0, 1, 0.5);
+        try equal(200, channel.nearest(Strip.eq_hz[0]));
+        try equal(30, channel.nearest(Strip.eq_gain[0]));
+        try equal(2, channel.nearest(Strip.preamp));
+        Session.Mix.finish(song, false);
+        try equal(400, channel.nearest(Strip.eq_hz[0]));
+        try Session.Mix.audition(song, 0, 0, 0);
+        Session.Mix.finish(song, true);
+        for (Strip.params[Strip.desk_start..], Strip.desk_start..) |p, i| try equal(p.initial, channel.get(i));
+    }
+    try Project.copyTrack(alloc, s, 0);
+    const duplicate = s.strip().channel;
+    try expect(duplicate.id != m.id);
+    for (Strip.desk_start..Strip.params.len) |i| try equal(m.get(i), duplicate.get(i));
+    duplicate.set(Strip.drive, 0);
+    try equal(92, m.get(Strip.drive));
+}
+
+test "channel desk references need the current reader even on a flat strip" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const channel = s.strip().channel;
+    const k = Curves.Knob{ .id = channel.id, .index = Strip.eq_gain[1] };
+    const spot = Session.Spot{ .strip = 0, .scene = 2 };
+    try s.newClip(spot);
+    const at = &s.surface.banks[1].slots[2];
+    try expect(at.bind(s, channel.id, Strip.drive));
+    try equal(24, (try Project.gather(a, s, 0, null)).symbiosis);
+    const tile = at.*;
+    at.* = .{};
+    try Session.Mix.capture(s, 0);
+    // A legacy memory only knows the settings present at capture.
+    const scene = &s.mix.scenes[0];
+    var kept: usize = 0;
+    for (scene.items) |v| {
+        if (v.id == channel.id and v.index >= Strip.desk_start) continue;
+        scene.items[kept] = v;
+        kept += 1;
+    }
+    scene.shrinkRetainingCapacity(kept);
+    try equal(12, (try Project.gather(a, s, 0, null)).symbiosis);
+    const slot = s.at(spot).?;
+    for ([_]*Curves{ slot.curves(), &s.time.lanes }) |c| {
+        const w = c.place(k, false).?;
+        try expect(c.put(w, &.{.{ .at = 0, .value = 6144, .wheel = w }}));
+        try equal(24, (try Project.gather(a, s, 0, null)).symbiosis);
+    }
+    at.* = tile;
+    const lfo = try s.put(.lfo, 2, s.strip().module.id);
+    const cable = Cable{ .from = lfo.id, .output = 0, .to = channel.id, .input = channel.cvInput(Strip.hp).? };
+    try s.connect(cable);
+    const saved = try Project.write(a, s);
+    const copy = try Project.read(alloc, 48000, saved);
+    defer copy.destroy();
+    try equal(cable, try cableTo(copy, lfo.id, 0));
+    try expect(copy.at(spot).?.lanes().lookup(k) != null and copy.time.lanes.lookup(k) != null);
+    const restored = &copy.surface.banks[1].slots[2];
+    try equal(Strip.drive, restored.index);
+    try equal(channel.id, restored.resolve(copy).?.id);
+    copy.strip().channel.set(Strip.preamp, 1);
+    try Session.Mix.audition(copy, 0, 0, 0);
+    try equal(1, copy.strip().channel.nearest(Strip.preamp));
+    Session.Mix.finish(copy, false);
+}
+
+test "256 channel admission blocks growth under sustained load while keeping playback and edits" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const before = try Project.essence(alloc, s);
+    const modules = s.patch.modules.items.len;
+    const id = s.slot().?.clip.id;
+    s.engine.playing.store(true, .release);
+    s.headroom.full = true;
+    for (std.enums.values(Session.Kind)) |kind| try std.testing.expectError(error.AudioBusy, s.addTrack(kind));
+    try std.testing.expectError(error.AudioBusy, Project.copyTrack(alloc, s, 0));
+    try equal(modules, s.patch.modules.items.len);
+    try equal(id, s.slot().?.clip.id);
+    try equal(before, try Project.essence(alloc, s));
+    try expect(s.engine.playing.load(.acquire));
+    s.headroom.full = false;
+    const i = try s.addTrack(.audio);
+    try equal(1, i);
+    s.headroom.full = true;
+    try s.removeStrip(i);
+    try equal(1, s.strips.items.len);
+    try expect(s.engine.playing.load(.acquire));
+}
+
+test "256 channel source routing and last output survive saving, loading and offline copies" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const Recorder = @import("recorder.zig");
+    const i = try s.addTrack(.audio);
+    s.inputs = 256;
+    for (0..256) |n| {
+        const c: u8 = @intCast(n);
+        const mono = Module.wayOf(Module.wayFor(c, c));
+        const stereo = Module.wayOf(Module.wayFor(c & 0xfe, c | 1));
+        try equal([2]u8{ c, c }, mono);
+        try equal([2]u8{ c & 0xfe, c | 1 }, stereo);
+    }
+    const last = Module.wayFor(255, 255);
+    try text("256", Module.wayName(last));
+    try text("255/256", Module.pair_names[127]);
+    try Recorder.setSource(s, i, .{ .input = last });
+    const out = try s.addModule(.outward, 410);
+    out.set(0, 127);
+    try s.patch.connect(s.strips.items[i].channel, 0, out, 0);
+    const saved = try Project.write(alloc, s);
+    defer alloc.free(saved);
+    try expect(std.mem.startsWith(u8, saved, "{\"symbiosis\":25,"));
+    const reopened = try Project.read(alloc, 48000, saved);
+    defer reopened.destroy();
+    const offline = try Project.fork(alloc, reopened, 44100);
+    defer offline.destroy();
+    for ([_]*Session{ reopened, offline }) |song| {
+        try equal(last, Recorder.source(song, i).input);
+        try equal(127, song.patch.find(out.id).?.get(0));
+        try equal(410, song.places.items[song.places.items.len - 1].row);
+    }
+}

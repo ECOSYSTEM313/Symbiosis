@@ -1,3 +1,50 @@
+## Graph and playback benchmarks
+
+Symbiosis accepts up to 256 track strips and 2,048 rack modules. Track count, interface width and the number of active synth voices are separate limits. The [performance meters](../README.md#performance-and-track-limits) use the current buffer duration. At 48 kHz, 128 frames leave 2.667 ms and 512 frames leave 10.667 ms. Audio load for a measurement window is total processing time divided by total buffer duration. The control thread samples cumulative counters about every 250 ms. A three-window 95% threshold pauses additions. Four windows below 85% reopen them. System CPU participates in this decision while audio is running. Time spent on the app’s own Metal work affects the display rate only.
+
+### Reproduce a channel load
+
+```sh
+zig build bench-graph -Doptimize=ReleaseSafe -- mode=tracks tracks=256 midi=16 frames=128 blocks=1000 warmup=48
+zig build run -Doptimize=ReleaseSafe -- device 5 tracks 256 16
+```
+
+Both commands use [the same fixture](../src/app/track_benchmark.zig). The track count includes the specified number of MIDI tracks. Set that number to zero for all-audio playback. Each MIDI strip plays a single sustained test note through its own native SH-101. Each audio strip loops its own resident stereo test signal. The benchmark checks that every strip produced audio. The first command times the engine offline. The second uses the Mac’s current output rate and buffer, silences the signal before output and reports callback deadlines and driver overloads separately.
+
+### Reference run on Apple M3 Pro
+
+ReleaseSafe, 48 kHz. These short development runs include ordinary system activity and some concurrent build work. Repeat under show conditions with the intended project and interface.
+
+| Offline audio + synth tracks | Median ms | p99 ms | Max ms | Over 128-frame budget per 1,000 |
+| --- | ---: | ---: | ---: | ---: |
+| 128 + 0 | 0.382 | 0.449 | 0.691 | 0 |
+| 256 + 0 | 0.845 | 0.963 | 1.376 | 0 |
+| 112 + 16 | 1.224 | 2.893 | 10.047 | 18 |
+| 240 + 16 | 1.646 | 2.349 | 4.056 | 8 |
+| 64 + 64 | 3.578 | 6.035 | 12.018 | 1,000 |
+
+A separate offline run of `mode=tracks tracks=256 midi=256 frames=512 blocks=100 warmup=12` confirmed audio from all 256 native instruments. Median time was 58.021 ms against a 10.667 ms budget, with all 100 blocks over time. This is a stress test. The 256-track template leaves most instrument slots empty.
+
+| Silent Core Audio, 512 frames | Mean budget used | Max ms | Late callbacks per 469 | Driver overloads |
+| --- | ---: | ---: | ---: | ---: |
+| 128 + 0 | 14.6% | 2.210 | 0 | 1 |
+| 256 + 0 | 32.7% | 6.108 | 0 | 0 |
+| 112 + 16 | 44.2% | 7.491 | 0 | 0 |
+| 240 + 16 | 59.1% | 10.471 | 0 | 0 |
+
+The four five-second checks used the built-in stereo output. Each reported zero invalid samples. The average can hide a near miss, and the driver can report an overload even when measured callbacks fit. The 64-synth case exceeded the smaller budget on every block. Freezing, increasing the device buffer or reducing live synthesis are useful first adjustments. No physical 256-channel interface, commercial plug-ins, disk streaming, long recording, or external MIDI round trip was measured here. Those need their own tests.
+
+After the builds and tests finished, two 15-second repeats used the final Mac app with the same built-in stereo output, 48 kHz and 512 frames.
+
+| Tracks | Mean budget used | Max ms | Late callbacks | Driver overloads |
+| --- | ---: | ---: | ---: | ---: |
+| 256 audio | 34.5% | 7.480 | 0 of 1,406 | 0 |
+| 240 audio + 16 synths | 59.1% | 10.797 | 1 of 1,407 | 0 |
+
+The mixed session exceeded one deadline by 130 µs. Both checks produced zero invalid samples. A single missed deadline appears in **LATE**. It does not trip the sustained-load guard.
+
+## Engineering notes
+
 Building a fast DAW in Zig comes down to exploiting **explicit SIMD**, **comptime specialization**, **cache-friendly memory layouts**, and **OS-level real-time scheduling**. In particular, a major Zig-specific caveat changes the usual "let LLVM auto-vectorize" advice: Zig 0.16.x (and 0.17.x) disabled LLVM loop auto-vectorization to work around an upstream LLVM regression, meaning plain scalar loops can run roughly 2× slower unless you write explicit `@Vector` kernels.
 
 ## 1. Explicit SIMD and Floating-Point Fast Paths

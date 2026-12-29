@@ -237,6 +237,29 @@ test "the choices of the interface answer, and it says when one is missing" {
     try r.click(.calm);
     try equal(0, r.x.audio.drops.load(.monotonic));
 }
+
+test "headroom keeps the last input and output pair available on a narrow audio page" {
+    const r = try Rig.init();
+    defer r.deinit();
+    const t = r.t;
+    const s = t.s;
+    t.ui.screen.resize(1000, 640);
+    s.inputs = sig.inputs;
+    const i = try s.addTrack(.audio);
+    try Recorder.setSource(s, i, .none);
+    try r.click(.{ .side = .in });
+    Ui.Wires.wheel(t.ui, 9999, 0);
+    try r.click(.{ .in = .{ .strip = i, .channel = 255 } });
+    try equal([2]u8{ 255, 255 }, Module.wayOf(Recorder.source(s, i).input));
+    try r.click(.{ .in = .{ .strip = i, .channel = 254 } });
+    try equal([2]u8{ 254, 255 }, Module.wayOf(Recorder.source(s, i).input));
+    try Outlets.send(s, i, 127);
+    try r.click(.{ .side = .out });
+    Ui.Wires.wheel(t.ui, 9999, 0);
+    try r.goes(i, .{ .pair = 127 });
+    try r.send(i, 127);
+    try r.goes(i, .inside);
+}
 test "a song takes on the rate of the interface, with its sounds, and plays on as before" {
     const r = try Rig.init();
     defer r.deinit();
@@ -337,6 +360,14 @@ test "mix desk distinct headphone mixes survive a closed fader and never replace
         try t.click(.{ .mix = .{ .pair = k } });
         try equal(k + 1, s.engine.room.pairs[k].load(.monotonic));
     }
+    const inputs = s.inputs;
+    s.inputs = 256;
+    s.engine.room.mic.store(254, .monotonic);
+    try t.click(.{ .mix = .mic });
+    try equal(255, s.engine.room.mic.load(.monotonic));
+    try t.click(.{ .mix = .mic });
+    try equal(0, s.engine.room.mic.load(.monotonic));
+    s.inputs = inputs;
     const hold = try t.spot(.{ .mix = .talk });
     t.ui.down(s, hold[0], hold[1], 1);
     try expect(s.listens());

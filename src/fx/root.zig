@@ -7,6 +7,7 @@
 //! `mix` instead of `tick` gets every cable by itself.
 const std = @import("std");
 pub const dsp = @import("dsp.zig");
+pub const studio = @import("studio.zig");
 const level = @import("level.zig");
 const tone = @import("tone.zig");
 const motion = @import("motion.zig");

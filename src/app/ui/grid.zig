@@ -111,19 +111,43 @@ pub fn reveal(ui: *Ui, s: *const Session) void {
     const scene: i32 = @intCast(s.open.scene);
     if (scene < ui.scene) ui.scene = scene else if (scene >= ui.scene + p.rows) ui.scene = scene - p.rows + 1;
 }
+
+/// Walk visible strips once. Calling left() for each channel would count
+/// the same preceding tracks repeatedly in a large session.
+const Columns = struct {
+    next_x: i32,
+    gap: i32,
+
+    fn init(ui: *const Ui, area: Area, space: Area) Columns {
+        return .{ .next_x = area.x + 8 - ui.grid_x, .gap = space.w + 4 };
+    }
+
+    fn take(c: *Columns, strip: *const Session.Strip) i32 {
+        if (strip.sort() == .back) {
+            c.next_x += c.gap;
+            c.gap = 0;
+        }
+        const x = c.next_x;
+        c.next_x += step;
+        return x;
+    }
+};
+
 pub fn wheel(ui: *Ui, s: *const Session, x: i32, y: i32, dx: i32, dy: i32) void {
     const p = shape(ui);
     if (@abs(dx) > @abs(dy)) return scroll(ui, s, dx, 0);
-    const over: ?usize = for (0..s.strips.items.len + 1) |i| {
-        const c = column(ui, s, i);
-        if (x >= c.x and x < c.x + step) break i;
-    } else null;
     const on_slots = if (p.slots) |top| y >= top and y < top + seen * slot else false;
     ui.turned += dy;
     const lines = @divTrunc(ui.turned, if (on_slots) @as(i32, slot) else row);
     if (lines == 0) return;
     ui.turned = 0;
     if (on_slots) {
+        var columns = Columns.init(ui, p.area, free(ui, s));
+        const over: ?usize = if (x >= p.area.x + p.area.w + 4) s.strips.items.len else for (s.strips.items, 0..) |*strip, i| {
+            if (Groups.hidden(s, i)) continue;
+            const at = columns.take(strip);
+            if (x >= at and x < at + step) break i;
+        } else null;
         // Drawing brings it back if it went too far.
         if (over) |i| ui.slot_tops[i] = @intCast(@max(0, @as(i32, @intCast(ui.slot_tops[i])) + lines));
     } else if (y < p.stops) scroll(ui, s, 0, lines);
@@ -138,11 +162,13 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.within(p.area);
     const f = free(ui, s);
     drawFree(ui, f);
-    for (0..s.strips.items.len) |i| if (Groups.holds(s, i)) drawBand(ui, s, i, &p);
+    var columns = Columns.init(ui, p.area, f);
     for (s.strips.items, 0..) |*strip, i| {
         if (Groups.hidden(s, i)) continue;
-        const x = left(ui, s, i);
-        if (x + wide < p.area.x or x > p.area.x + p.area.w) continue;
+        const x = columns.take(strip);
+        if (x > p.area.x + p.area.w) break;
+        if (Groups.holds(s, i)) drawBand(ui, s, i, x, &p);
+        if (x + wide < p.area.x) continue;
         drawTrack(ui, s, strip, i, x, &p);
     }
     ui.whole();
@@ -165,10 +191,13 @@ fn drawFree(ui: *Ui, f: Area) void {
     g.center(.small, mid, f.y + 171, style.dim, "a new track", 0);
 }
 /// A line above the tracks of a group, and its color between them.
-fn drawBand(ui: *Ui, s: *const Session, i: usize, p: *const Shape) void {
+fn drawBand(ui: *Ui, s: *const Session, i: usize, x: i32, p: *const Shape) void {
     const g = &ui.screen;
-    const x = left(ui, s, i);
-    const w = left(ui, s, Groups.end(s, i) - 1) + wide - x;
+    var w: i32 = wide;
+    for (i + 1..Groups.end(s, i)) |k| if (!Groups.hidden(s, k)) {
+        w += step;
+    };
+    if (x + w < p.area.x) return;
     const color = colorAt(s, i);
     g.rect(x - 2, p.area.y, w + 4, p.levels + p.tall + 2 - p.area.y, Screen.mix(style.deep, color, 1, 7));
     g.rect(x, p.area.y, w, 3, color);
@@ -186,9 +215,11 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
     const naming = ui.typing == .track and ui.typing.track == i;
     const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else s.title(i, &buf);
     const cross = chosen and i == s.open.strip and !naming and (back or Groups.tracks(s) > 1);
-    const more: i32 = if (holds) 12 else 0;
+    const midi = strip.sort() == .midi and !naming and !holds;
+    const more: i32 = if (holds) 12 else if (midi) 17 else 0;
     g.text(.body, x + 7 + more, y + 7, if (chosen) style.back else color, fit(name, style.body(wide - more - (if (cross) @as(i32, 26) else 12) - (if (Groups.below(s, i) != null) @as(i32, 14) else 0))));
     ui.hit(x, y, wide, 26, .{ .header = i });
+    if (midi) Ui.Mix.Hardware.arrow(ui, s, i, x, y + 1, if (chosen) style.back else color, false);
     if (holds) {
         style.arrow(g, x + 10, y + 14, !Groups.folded(s, i), if (chosen) style.back else color);
         ui.hit(x, y, 19, 26, .{ .fold_track = i });

@@ -236,7 +236,7 @@ fn lost(c: *const Session.Slot) bool {
 fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *const File.Column, i: usize, ids: *Project.Copies, out: *Taken) !void {
     const x = s.strips.items[i];
     const rowOf = struct {
-        fn at(y: *const Session, id: u32) u8 {
+        fn at(y: *const Session, id: u32) u16 {
             return for (y.places.items) |p| {
                 if (p.id == id) break p.row;
             } else 0;
@@ -255,13 +255,14 @@ fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *cons
         }
         if (entry.track != t.module) continue;
         var e = entry.*;
-        e.row = @min(Session.rows - 1, new + (e.row -| old));
+        e.row = @min(Session.rows - 1, new +| (e.row -| old));
         const many = s.places.items.len;
         errdefer while (s.places.items.len > many) s.drop(s.places.items[s.places.items.len - 1].id);
         var numbers: Project.Numbers = .next;
         const m = try Project.build(alloc, s, &e, &numbers);
         if (s.fixed(m.id) or m.kind == .out or m.kind == .channel or m.kind == .track or m.kind == .tape) return error.NotAProject;
         s.places.items[many].owner = x.module.id;
+        try @import("hardware_stack.zig").bind(s, m, x.module, x.channel);
         if (try ids.fetchPut(a, e.id, m) != null) return error.NotAProject;
     }
     // Send A of that song may be send C of this one.
@@ -328,13 +329,15 @@ pub fn writeDevice(alloc: Allocator, s: *const Session, id: u32) ![]u8 {
     e.id = 0;
     e.row = 0;
     e.track = 0;
-    return std.json.Stringify.valueAlloc(alloc, Device{ .symbiosis_preset = 1, .off = m.off.load(.monotonic), .device = e }, .{});
+    e.layer = 0;
+    return std.json.Stringify.valueAlloc(alloc, Device{ .symbiosis_preset = Project.presetVersion(m), .off = m.off.load(.monotonic), .device = e }, .{});
 }
 /// Puts it on a track, behind another device of its sort or behind all of them. An
 /// instrument takes the place of the one that was there.
 pub fn takeDevice(alloc: Allocator, s: *Session, text: []const u8, i: usize, behind: ?u32) !*Module {
     const parsed = std.json.parseFromSlice(Device, alloc, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NoPreset;
     defer parsed.deinit();
+    if (parsed.value.symbiosis_preset > Project.preset_version) return error.NewerVersion;
     const e = &parsed.value.device;
     const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
     // Loading publishes the new chain. Reject a bad assignment before touching its cables.

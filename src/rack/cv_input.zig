@@ -38,10 +38,10 @@ seen: u32 = 0, // UI thread only.
 /// One atomic reading so the channel, voltage and gate always correspond.
 pub const Reading = packed struct(u32) {
     mv: i16 = 0,
-    input: u8 = 0, // No live samples when zero.
+    input: u9 = 0, // One-based, including channel 256. Zero means no live samples.
     gate: bool = false,
     peak: bool = false,
-    padding: u6 = 0,
+    padding: u5 = 0,
 };
 
 pub fn reading(x: *const CvInput) Reading {

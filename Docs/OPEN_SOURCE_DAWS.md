@@ -101,7 +101,7 @@ Ardour, Bespoke and [ossia score](https://ossia.io) can be controlled over the n
 
 ## Left out on purpose
 
-- **AI assistants that edit the song.** Ardour, Zrythm and openDAW now offer this. The [scope of Symbiosis](DAW_FEATURE_COMPLETENESS.md) names stem separation as its only AI feature. In LMMS, the most-voted open request is a policy *against* AI.
+- **Autonomous edits to the song.** The [scope of Symbiosis](DAW_FEATURE_COMPLETENESS.md) keeps local accompaniment under the musician’s control. Mix review produces listening suggestions only.
 - **Working on one song over the network,** as in openDAW. It needs servers and touches everything. It stays at the end of the [road map](READINESS.md).
 
 ## What others ask for and Symbiosis has

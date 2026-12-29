@@ -7,6 +7,9 @@ const d = @import("fx").dsp;
 const Pair = sig.Pair;
 const both = sig.both;
 const Strip = @This();
+const Desk = @import("desk_eq.zig");
+const studio = @import("fx").studio;
+pub const Response = Desk.Response;
 
 // Keep the original addresses through SEND D for existing clips and controllers.
 pub const trim = 9;
@@ -18,6 +21,22 @@ pub const safe = 14;
 pub const pre = 15;
 pub const vca = 19;
 pub const cue = 23;
+// The channel desk follows the existing cue controls. Cable endpoints, mix
+// memories and controllers address the old settings by their original index.
+pub const desk_start = 25;
+pub const preamp = desk_start;
+pub const drive = 26;
+pub const iron = 27;
+pub const eq_on = 28;
+pub const eq_style = 29;
+pub const hp = 30;
+pub const lp = 31;
+pub const eq_hz = [_]usize{ 32, 35, 38, 41 };
+pub const eq_gain = [_]usize{ 33, 36, 39, 42 };
+pub const eq_shape = [_]usize{ 34, 37, 40, 43 };
+pub const dip = 44;
+const models = [_][]const u8{"Clean"} ++ studio.Circuit.names;
+const shapes = [_][]const u8{ "Shelf", "Bell" };
 pub const params = [_]d.Param{
     d.range("LEVEL", 0, 125, 100),                                                                d.range("PAN", -100, 100, 0),
     toggle("MUTE"),                                                                               toggle("SOLO"),
@@ -32,6 +51,27 @@ pub const params = [_]d.Param{
     toggle("VCA 2"),                                                                              toggle("VCA 3"),
     toggle("VCA 4"),                                                                              d.knob("CUE 1", 0),
     d.knob("CUE 2", 0),
+} ++ [_]d.Param{
+    d.choice("PREAMP", &models, 0),
+    d.tenths("DRIVE DB", 0, 300, 0),
+    d.choice("IRON", &studio.Iron.names, 0),
+    d.toggle("EQ ON", true),
+    d.choice("EQ STYLE", &.{ "Console", "Proportional", "Broad" }, 0),
+    d.curved("HP HZ", 20, 500, 20),
+    d.curved("LP HZ", 2000, 20000, 20000),
+    d.curved("LOW HZ", 20, 500, 100),
+    d.tenths("LOW DB", -150, 150, 0),
+    d.choice("LOW SHAPE", &shapes, 0),
+    d.curved("LOW MID HZ", 80, 3000, 400),
+    d.tenths("LOW MID DB", -150, 150, 0),
+    d.fine("LOW MID Q", 3, 60, 10),
+    d.curved("HIGH MID HZ", 300, 10000, 2000),
+    d.tenths("HIGH MID DB", -150, 150, 0),
+    d.fine("HIGH MID Q", 3, 60, 10),
+    d.curved("HIGH HZ", 1500, 20000, 10000),
+    d.tenths("HIGH DB", -150, 150, 0),
+    d.choice("HIGH SHAPE", &shapes, 0),
+    d.tenths("DIP DB", 0, 150, 0),
 };
 pub const output_trim = 5;
 pub const master = [_]d.Param{
@@ -57,6 +97,15 @@ spread: Module.Glide = .{},
 gate: Module.Glide = .{},
 sends: [4][2]Module.Glide = @splat(@splat(.{})),
 phones: [2]Module.Glide = @splat(.{}),
+desk: Desk,
+
+/// Keep the per-channel filter histories out of unrelated modules. Preparing
+/// Glowworm's shared curves can start threads, so it happens at creation.
+pub fn create(alloc: std.mem.Allocator) !*Strip {
+    const s = try alloc.create(Strip);
+    s.* = .{ .desk = Desk.init() };
+    return s;
+}
 
 // The same operation order for settled and moving faders.
 inline fn preFader(x: Pair, spread: f32, input: f32, balance: Pair) Pair {
@@ -86,7 +135,8 @@ pub fn process(s: *Strip, m: *Module, in: *const Module.Inputs, ctx: *const sig.
         db += v;
     };
     const gain = m.heard(0) * 0.01 * d.linear(db * 0.1);
-    const drive = d.linear(m.heard(trim) * 0.1);
+    const input_gain = d.linear(m.heard(trim) * 0.1);
+    const active = s.desk.begin(m);
     const flip = m.heard(polarity);
     const wide = if (mono) 0 else m.heard(width) * 0.01;
     var levels: [4][2]f32 = undefined;
@@ -106,12 +156,13 @@ pub fn process(s: *Strip, m: *Module, in: *const Module.Inputs, ctx: *const sig.
     // fifteen per-sample Glide.next calls until a control moves again.
     if (to - from > 1 and buses[0] == null and buses[1] == null and
         s.fader.value == gain and s.gate.value == on and s.spread.value == wide and
-        s.input.value == drive and s.invert.value == flip and
+        s.input.value == input_gain and s.invert.value == flip and
         s.level[0].value == balance[0] and s.level[1].value == balance[1] and s.sendsSettled(levels))
     {
-        const input = drive * (1 - 2 * flip) * on;
+        const input = input_gain * (1 - 2 * flip) * on;
         for (from..to) |i| {
-            const before = preFader(in.sum(0, i), wide, input, balance);
+            const x = in.sum(0, i);
+            const before = preFader(if (active) s.desk.tick(x) else x, wide, input, balance);
             const after = before * both(gain);
             m.out[0].audio.data[0][i] = after;
             inline for (0..4) |k| {
@@ -123,8 +174,8 @@ pub fn process(s: *Strip, m: *Module, in: *const Module.Inputs, ctx: *const sig.
     for (from..to) |i| {
         const x = in.sum(0, i);
         const w = s.spread.next(wide, rate);
-        const a = s.input.next(drive, rate) * (1 - 2 * s.invert.next(flip, rate));
-        const before = preFader(x, w, a * s.gate.next(on, rate), .{ s.level[0].next(balance[0], rate), s.level[1].next(balance[1], rate) });
+        const a = s.input.next(input_gain, rate) * (1 - 2 * s.invert.next(flip, rate));
+        const before = preFader(if (active) s.desk.tick(x) else x, w, a * s.gate.next(on, rate), .{ s.level[0].next(balance[0], rate), s.level[1].next(balance[1], rate) });
         const after = before * both(s.fader.next(gain, rate));
         m.out[0].audio.data[0][i] = after;
         for (&s.sends, levels, 0..) |*send, value, k| {
@@ -156,7 +207,7 @@ test "mix desk settled spans and control changes match single-frame processing" 
         m.set(Module.first_send + k, @intCast(20 + k * 13));
         m.set(pre + k, @intCast(k % 2));
     }
-    var settled = Strip{};
+    var settled = m.state.channel.*;
     settled.process(m, &in, &ctx, 0, 1);
     // Start each change from a settled strip. A single frame always takes
     // the per-sample path, including both sides of a changing pre/post tap.
@@ -208,7 +259,7 @@ test "mix desk cue starts and fades on an otherwise settled strip" {
         .sides = sides,
         .cues = .{ 1, 255 },
     };
-    const s = &m.state.channel;
+    const s = m.state.channel;
     s.process(m, &in, &ctx, 0, 1);
     m.set(cue, 100);
     s.process(m, &in, &ctx, 1, 16);
@@ -218,4 +269,170 @@ test "mix desk cue starts and fades on an otherwise settled strip" {
     s.process(m, &in, &ctx, 16, sig.block);
     try std.testing.expect(sides.data[1][16][0] < 0.5);
     try std.testing.expect(sides.data[1][sig.block - 1][0] > 0);
+}
+
+test "mix desk response follows the rendered low boost, separate dip, bell, shelves and cuts" {
+    const m = try Module.create(std.testing.allocator, .channel, 1, 48000);
+    defer m.release();
+    try std.testing.expect(!m.state.channel.desk.begin(m));
+    try std.testing.expectEqual(0, Response.of(m).db(500));
+    m.set(eq_hz[0], 60);
+    m.set(eq_gain[0], 90);
+    const shelf = Response.of(m);
+    m.set(dip, 40);
+    const bass = Response.of(m);
+    try std.testing.expect(bass.db(20) > 6);
+    try std.testing.expectApproxEqAbs(shelf.db(135) - 4, bass.db(135), 0.01);
+    m.set(hp, 37);
+    m.set(lp, 12000);
+    m.set(eq_gain[1], -60);
+    m.set(eq_gain[2], 75);
+    m.set(eq_gain[3], 50);
+    m.set(eq_shape[1], 25);
+    for (0..3) |style| {
+        m.set(eq_style, @intCast(style));
+        m.set(eq_shape[3], @intCast(style % 2));
+        const graph = Response.of(m);
+        // Whole cycles in the second half, after the filters have settled.
+        for ([_]f32{ 60, 140, 400, 2000, 9600, 16000 }) |hz| {
+            var desk = Desk.init();
+            try std.testing.expect(desk.begin(m));
+            var power: f64 = 0;
+            for (0..9600) |i| {
+                const phase = @as(f64, @floatFromInt(i)) * std.math.tau * hz / m.rate;
+                const out = desk.tick(.{ @floatCast(@sin(phase)), 0 });
+                if (i >= 4800) power += out[0] * out[0];
+                try std.testing.expectEqual(0, out[1]);
+            }
+            try std.testing.expectApproxEqAbs(graph.db(hz), @as(f32, @floatCast(10 * @log10(power / 2400))), 0.025);
+        }
+    }
+    m.set(eq_on, 0);
+    try std.testing.expectEqual(0, Response.of(m).db(60));
+}
+
+test "mix desk proportional gain narrows bells and broad makes them wider" {
+    const m = try Module.create(std.testing.allocator, .channel, 1, 48000);
+    defer m.release();
+    m.set(eq_gain[1], 120);
+    const base = Response.of(m);
+    m.set(eq_style, 1);
+    const pro = Response.of(m);
+    m.set(eq_style, 2);
+    const broad = Response.of(m);
+    for ([_]Response{ base, pro, broad }) |curve| try std.testing.expectApproxEqAbs(12, curve.db(400), 0.01);
+    try std.testing.expect(pro.db(800) < base.db(800));
+    try std.testing.expect(broad.db(800) > base.db(800));
+    m.set(eq_style, 1);
+    m.set(eq_gain[1], 20);
+    try std.testing.expect(Response.of(m).db(800) / 2 > pro.db(800) / 12);
+}
+
+test "mix desk Glowworm stages preserve channel separation, add color and return smoothly to clean" {
+    const m = try Module.create(std.testing.allocator, .channel, 1, 48000);
+    defer m.release();
+    const shape = &m.state.channel.desk;
+    m.set(drive, 240);
+    try std.testing.expect(!shape.begin(m));
+    var last: f32 = 0.25;
+    for (1..models.len) |model| {
+        m.set(preamp, @intCast(model));
+        m.set(iron, @intCast(model % 3));
+        try std.testing.expect(shape.begin(m));
+        var error_sum: f64 = 0;
+        for (0..1024) |i| {
+            const x = if (i == 0 or i == 1023) 0.25 else @as(f32, @floatFromInt(i % 64)) / 32 - 1;
+            const y = shape.tick(.{ x, 0 });
+            if (i == 0) try std.testing.expectApproxEqAbs(last, y[0], 0.05);
+            error_sum += @abs(y[0] - x);
+            try std.testing.expect(@abs(y[0]) < 4);
+            try std.testing.expectEqual(0, y[1]);
+            last = y[0];
+        }
+        try std.testing.expect(error_sum > 10);
+    }
+    m.set(preamp, 0);
+    m.set(iron, 0);
+    try std.testing.expect(shape.begin(m));
+    for (0..180) |_| _ = shape.tick(both(0.25));
+    try std.testing.expect(!shape.begin(m));
+    try std.testing.expectEqual(both(0.25), shape.tick(both(0.25)));
+}
+
+test "mix desk EQ and color reach both pre and post sends, with identical single frame playback" {
+    const m = try Module.create(std.testing.allocator, .channel, 1, 48000);
+    defer m.release();
+    var in: Module.Inputs = undefined;
+    in.count[0] = 1;
+    for (&in.values[0][0], 0..) |*sample, i| sample.* = .{ @as(f32, @floatFromInt(i)) / sig.block, -0.6 };
+    const ctx = sig.Context{ .rate = 48000, .frames = sig.block, .position = 0, .increment = 0, .tempo = 120, .playing = true, .jump = false };
+    m.set(0, 50);
+    m.set(Module.first_send, 100);
+    m.set(pre, 1);
+    m.set(Module.first_send + 1, 100);
+    var span = m.state.channel.*;
+    span.process(m, &in, &ctx, 0, sig.block);
+    try std.testing.expectEqualSlices(Pair, &in.values[0][0], &m.out[1].audio.data[0]);
+    var scalar = span;
+    m.set(preamp, 3);
+    m.set(drive, 120);
+    m.set(iron, 1);
+    m.set(eq_gain[1], 100);
+    m.set(eq_shape[1], 20);
+    m.set(hp, 130);
+    for (0..16) |step| {
+        if (step == 4) m.set(eq_hz[1], 600);
+        if (step == 6) m.set(preamp, 4);
+        if (step == 9) {
+            m.set(eq_on, 0);
+            m.set(preamp, 0);
+            m.set(iron, 0);
+        }
+        span.process(m, &in, &ctx, 0, sig.block);
+        const result = m.out[0].audio.data[0];
+        const before = m.out[1].audio.data[0];
+        try std.testing.expectEqualSlices(Pair, &result, &m.out[2].audio.data[0]);
+        for (before, result) |x, y| try std.testing.expectEqual(x * both(0.5), y);
+        for (0..sig.block) |i| scalar.process(m, &in, &ctx, i, i + 1);
+        try std.testing.expectEqualSlices(Pair, &result, &m.out[0].audio.data[0]);
+        if (step == 5) try std.testing.expect(!std.mem.eql(u8, std.mem.asBytes(&before), std.mem.asBytes(&in.values[0][0])));
+    }
+    try std.testing.expectEqualSlices(Pair, &in.values[0][0], &m.out[1].audio.data[0]);
+}
+
+test "mix desk rejects nonfinite inputs before preamp and EQ memory on settled and moving strips" {
+    const m = try Module.create(std.testing.allocator, .channel, 1, 48000);
+    defer m.release();
+    const ctx = sig.Context{ .rate = 48000, .frames = sig.block, .position = 0, .increment = 0, .tempo = 120, .playing = true, .jump = false };
+    var in: Module.Inputs = undefined;
+    in.count[0] = 1;
+    const source = &in.values[0][0];
+    m.set(Module.first_send, 100);
+    m.set(pre, 1);
+    for ([_]bool{ false, true }) |color| {
+        m.set(preamp, if (color) 1 else 0);
+        m.set(iron, if (color) 2 else 0);
+        m.set(eq_gain[0], if (color) 0 else 60);
+        m.set(0, 100);
+        @memset(source, Pair{ 2, -1.5 });
+        var warmed = m.state.channel.*;
+        warmed.process(m, &in, &ctx, 0, 1);
+        if (!color) try std.testing.expect(m.out[0].audio.data[0][0][0] > 1);
+        for ([_]i32{ 100, 50 }) |level| {
+            m.set(0, level);
+            var fault = warmed;
+            var clean = warmed;
+            source[3] = .{ std.math.nan(f32), 1 };
+            source[9] = .{ 1, std.math.inf(f32) };
+            source[15] = .{ -std.math.inf(f32), 1 };
+            fault.process(m, &in, &ctx, 0, sig.block);
+            const result = m.out[0].audio.data[0];
+            const send = m.out[1].audio.data[0];
+            for ([_]usize{ 3, 9, 15 }) |i| source[i] = both(0);
+            clean.process(m, &in, &ctx, 0, sig.block);
+            try std.testing.expectEqualSlices(Pair, &result, &m.out[0].audio.data[0]);
+            try std.testing.expectEqualSlices(Pair, &send, &m.out[1].audio.data[0]);
+            try std.testing.expect(@abs(result[sig.block - 1][0]) > 0.01);
+        }
+    }
 }

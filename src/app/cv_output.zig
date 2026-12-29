@@ -204,7 +204,7 @@ pub fn insert(o: *Output, e: *const Engine, sides: *const sig.Sides, wide: usize
 /// A high-pass filter on every physical audio channel, followed by a hard
 /// sample ceiling. These states are never fed the control voltage samples.
 pub const Protection = struct {
-    dc: [64]f32 = @splat(0),
+    dc: [sig.pairs * 2]f32 = @splat(0),
 
     pub fn filter(p: *Protection, rate: f64, channels: usize, data: []f32) void {
         const alpha: f32 = @floatCast(1 - @exp(-2.0 * std.math.pi * 5.0 / rate));

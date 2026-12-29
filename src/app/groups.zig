@@ -179,7 +179,8 @@ fn join(s: *Session, from: *const Module, to: *const Module, input: u8, muted: b
 /// track that nobody hears stays like that.
 fn enter(s: *Session, i: usize, to: usize, inside: Bits) !void {
     if (s.path(to) & bit(i) != 0) return error.GoesRound;
-    const all = (bit(s.strips.items.len) << 1) - 1;
+    const master = bit(s.strips.items.len);
+    const all = master | (master - 1);
     if (try cut(s, i, all & ~inside)) |muted| try join(s, s.strips.items[i].channel, s.head(to), 0, muted);
 }
 /// The track goes where the one goes that it went through.

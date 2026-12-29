@@ -71,7 +71,7 @@ symbiosis-player "My Effects.symbiosis" --system jack --input manual --paused
 ```
 
 - Replace the example card with one from your lists. Use one clock for ALSA input and output. The player requires equal sample rates and has no drift correction for separate clocks. JACK uses the server clock. With JACK, `--input default` attempts to connect physical sources. Use `--input manual` to patch the input ports yourself.
-- `--input` feeds existing **Audio in** modules, including their saved monitoring paths. Choose 1–64 channels, with two by default. `--monitor` adds a temporary audio track for the first pair, or duplicates mono. Start at a low output level and avoid a feedback path. `--silent` mutes the device output while input and recording continue.
+- `--input` feeds existing **Audio in** modules, including their saved monitoring paths. Choose 1–256 channels, with two by default. `--monitor` adds a temporary audio track for the first pair, or duplicates mono. Start at a low output level and avoid a feedback path. `--silent` mutes the device output while input and recording continue.
 - `--record-input` writes raw channels before rack effects to a **new** 32-bit float WAV. Recording begins with audio, even when paused. Stop with Ctrl+C, SIGTERM or `--seconds`. The player leaves the project untouched. It never writes over a file. If the name is taken, the take gets the next free number, such as `take-01-2.wav`, and the player prints the name it uses. A full recording queue, a write error such as a full disk, or the RIFF size limit (about 4 GiB) ends the take and not the song. The file keeps what was written before, the player says what happened, and it ends with status 1 when it stops. Missing input frames are padded with silence and reported.
 - USB audio loss ends the run. The service restarts the project, and a recording goes on in the next numbered file.
 
@@ -166,6 +166,10 @@ The [script](../hardware/linux/check-live.sh) uses virtual MIDI ports and loopba
 - Recordings and samples have to be WAV, AIFF or FLAC files. Readers of our own open these, with every bit depth that the formats have. MP3, M4A and the other kinds that macOS reads stay silent here, and so does packed AIFF-C such as µ-law. The player names what it does not find.
 - Plug-ins cannot run in a process of their own on Windows.
 - Watershed needs Core ML, and Ableton Link is only built for the Mac.
+
+## Player load and channel count
+
+The player accepts up to 256 project tracks and up to 256 output channels with `--channels`. Linux input shares the same ceiling. A device can offer fewer. The Linux and Windows control loops check rendering time against the actual buffer duration and sample system CPU use. Sustained 95% pressure prints a warning. Four low readings below 85% clear it. On smaller systems increase `--frames` or simplify the project if needed. The player keeps playback running and leaves hardware settings alone. The Metal meter belongs to the macOS editor.
 
 ## Known differences
 

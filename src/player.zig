@@ -193,7 +193,7 @@ fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
     try stream.start(.{ .context = b, .fill = &Bridge.fill, .duplex = &Bridge.duplex });
     // Capture the result so a cancelled sleep, device loss or disk error still
     // joins the producer before the last drain and WAV header update.
-    const result = run(b, stream.state(), if (ports) |*p| p else null, o);
+    const result = run(b, stream.state(), if (ports) |*p| p else null, o, s);
     stream.stop();
     stopped = true;
     // A take that is not whole is a failure of this run, but nothing that a new
@@ -206,12 +206,27 @@ fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
     return (try result) and whole;
 }
 
-fn run(b: *Bridge, state: *const drivers.State, ports: ?*Ports, o: Options) !bool {
+fn run(b: *Bridge, state: *const drivers.State, ports: ?*Ports, o: Options, s: *Session) !bool {
     const started = std.Io.Clock.awake.now(b.io).nanoseconds;
+    var next_check = started;
     var passed: u32 = 0;
     var taking = b.recorder != null;
     while (!quitting.load(.acquire) and !state.lost.load(.acquire)) {
         const now = std.Io.Clock.awake.now(b.io).nanoseconds;
+        if (now >= next_check) {
+            next_check = now + 250 * std.time.ns_per_ms;
+            const full = s.headroom.full;
+            const frames: f64 = @floatFromInt(b.made.load(.monotonic));
+            _ = s.headroom.sample(@intCast(@max(0, now)), .{
+                .spent_ns = b.spent.load(.monotonic),
+                .budget_ns = @intFromFloat(frames * 1e9 / b.rate),
+            }, null);
+            if (full != s.headroom.full) {
+                if (s.headroom.full) {
+                    std.debug.print("High load. New tracks paused at 95%. For more headroom try a larger --frames setting.\n", .{});
+                } else std.debug.print("New tracks available again.\n", .{});
+            }
+        }
         const seconds: u32 = @intCast(@divTrunc(@max(0, now - started), std.time.ns_per_s));
         if (seconds != passed) {
             passed = seconds;

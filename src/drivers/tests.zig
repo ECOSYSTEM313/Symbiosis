@@ -390,6 +390,24 @@ test "ALSA gets every frame once and on its channel, in each of its formats" {
         try Card.tape.check(kind, 6, 0);
     }
 }
+test "wide ALSA playback keeps all 256 channels separate and duplex negotiates the same width" {
+    Card.reset();
+    Card.most = 256;
+    const x = try Alsa.open(testing.allocator, &Card.api, .{ .channels = 256, .frames = 64 });
+    {
+        defer x.stop();
+        try equal(256, x.got.channels);
+        var ramp = Ramp{};
+        try x.start(ramp.source());
+        try until(full, {});
+    }
+    try Card.tape.check(.f32, 256, 0);
+    const duplex = try Alsa.open(testing.allocator, &Card.api, .{ .channels = 256, .capture = "default", .input_channels = 256 });
+    defer duplex.stop();
+    try equal(256, duplex.got.channels);
+    try equal(256, duplex.got.input_channels);
+}
+
 test "ALSA goes on after a gap with the sound that was meant for it, and says when a device is gone" {
     for ([_]c_long{ -32, -86, -19 }) |trouble| {
         Card.reset();
@@ -1071,6 +1089,27 @@ test "WASAPI gets every frame once, shared by the new way and by the old one" {
         try Desk.clean();
     }
 }
+test "wide WASAPI accepts a 256-channel mix format, rejects 257" {
+    Desk.reset();
+    const original = Desk.mix;
+    defer Desk.mix = original;
+    Desk.mix.channels = 256;
+    Desk.mix.frame = 1024;
+    Desk.mix.mask = 0;
+    Desk.mix.bytes_each_second = 48000 * 1024;
+    {
+        const x = try Wasapi.open(testing.allocator, &Desk.api, .{});
+        defer x.stop();
+        try equal(256, x.got.channels);
+    }
+    try Desk.clean();
+    Desk.mix.channels = 257;
+    Desk.mix.frame = 1028;
+    Desk.mix.bytes_each_second = 48000 * 1028;
+    try testing.expectError(error.FormatNotSupported, Wasapi.open(testing.allocator, &Desk.api, .{}));
+    try Desk.clean();
+}
+
 test "WASAPI alone finds the format, the rate and the size that the device takes" {
     for ([_]pcm.Kind{ .f32, .s32, .s24_high, .s24_packed, .s16 }, [_]u32{ 44100, 48000, 96000, 44100, 48000 }) |kind, rate| {
         Desk.reset();

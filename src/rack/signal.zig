@@ -82,9 +82,9 @@ pub const Live = struct {
     move: ?Move = null,
 };
 /// Channels of the audio input. A device may have more, but nobody hears them.
-pub const inputs = 64;
+pub const inputs = 256;
 /// Pairs of channels that can go out.
-pub const pairs = 32;
+pub const pairs = 128;
 /// The live audio interface lends this buffer to the rack during a callback.
 /// Values are still in volts. Only the interface knows their physical outlets.
 pub const Voltage = struct {
@@ -121,7 +121,7 @@ pub const Sides = struct {
     at: usize = 0,
     frames: usize = 0,
     /// The pairs that something has gone to, one bit each. The others hold nothing.
-    used: u32 = 0,
+    used: u128 = 0,
     data: [pairs][room]Pair = undefined,
     cv: ?*Voltage = null,
     /// Exclusive mono return during an oscillator sweep.
@@ -141,7 +141,7 @@ pub const Sides = struct {
     pub fn of(s: *Sides, pair: usize) ?[]Pair {
         if (pair >= @min(s.count, pairs)) return null;
         const to = s.data[pair][0..s.frames];
-        const bit = @as(u32, 1) << @intCast(pair);
+        const bit = @as(u128, 1) << @intCast(pair);
         if (s.used & bit == 0) @memset(to, both(0));
         s.used |= bit;
         return to;

@@ -13,7 +13,7 @@ const Patch = @import("rack/patch.zig");
 const sig = @import("rack/signal.zig");
 const alloc = std.heap.smp_allocator;
 const Writer = std.Io.Writer;
-const Mode = enum { all, decks, graph };
+const Mode = enum { all, decks, graph, tracks };
 
 const Options = struct {
     rate: usize = 48000,
@@ -21,6 +21,8 @@ const Options = struct {
     blocks: usize = 1000,
     warmup: usize = 128,
     mode: Mode = .all,
+    tracks: usize = 128,
+    midi: usize = 0,
 
     fn parse(args: []const [:0]const u8) !Options {
         var o: Options = .{};
@@ -39,6 +41,7 @@ const Options = struct {
             return error.InvalidArgument;
         }
         if (o.rate < 8000 or o.rate > 192000 or o.frames == 0 or o.frames > sig.Sides.room or
+            o.tracks == 0 or o.tracks > @import("app/session.zig").max_strips or o.midi > o.tracks or
             o.blocks == 0 or o.blocks > 1_000_000 or o.warmup > 100_000) return error.OutOfRange;
         return o;
     }
@@ -47,12 +50,13 @@ const Options = struct {
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const o = Options.parse(args[1..]) catch |err| {
-        std.debug.print("Usage: bench-graph [mode=all|decks|graph] [rate=48000] [frames=64] [blocks=1000] [warmup=128]\n", .{});
+        std.debug.print("Usage: bench-graph [mode=all|decks|graph|tracks] [tracks=128] [midi=0] [rate=48000] [frames=64] [blocks=1000] [warmup=128]\n", .{});
         return err;
     };
     var buf: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writerStreaming(init.io, &buf);
     const w = &stdout.interface;
+    if (o.mode == .tracks) return trackLoad(init.io, w, o);
     if (o.mode != .graph) {
         try decks(init.io, w, o, false);
         try decks(init.io, w, o, true);
@@ -197,5 +201,46 @@ fn compileGraph(io: std.Io, w: *Writer, rate: usize, edges: usize, wide: bool) !
         .max_ns = times[times.len - 1],
         .plan_bytes = @sizeOf(Patch.Plan),
         .arena_capacity_bytes = capacity,
+    });
+}
+
+fn trackLoad(io: std.Io, w: *Writer, o: Options) !void {
+    const tracks = @import("app/track_benchmark.zig");
+    const s = try tracks.create(alloc, @floatFromInt(o.rate), o.tracks, o.midi);
+    defer s.destroy();
+    const samples = try alloc.alloc(sig.Pair, o.frames);
+    defer alloc.free(samples);
+    const times = try alloc.alloc(u64, o.blocks);
+    defer alloc.free(times);
+    const budget = o.frames * std.time.ns_per_s / o.rate;
+    var overruns: usize = 0;
+    var maximum: f32 = 0;
+    for (0..o.warmup) |_| s.engine.render(samples);
+    for (times) |*duration| {
+        const start = now(io);
+        s.engine.render(samples);
+        duration.* = @intCast(now(io) - start);
+        if (duration.* > budget) overruns += 1;
+        maximum = @max(maximum, try peak(samples));
+    }
+    if (maximum == 0) return error.SilentOutput;
+    try tracks.verify(s);
+    std.mem.sort(u64, times, {}, std.sort.asc(u64));
+    try report(w, .{
+        .kind = "tracks",
+        .optimize = @tagName(builtin.mode),
+        .arch = @tagName(builtin.cpu.arch),
+        .audio = o.tracks - o.midi,
+        .midi = o.midi,
+        .rate = o.rate,
+        .frames = o.frames,
+        .blocks = o.blocks,
+        .warmup = o.warmup,
+        .budget_ns = budget,
+        .median_ns = percentile(times, 500),
+        .p99_ns = percentile(times, 990),
+        .max_ns = times[times.len - 1],
+        .overruns = overruns,
+        .master_peak = maximum,
     });
 }

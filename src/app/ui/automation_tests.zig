@@ -203,7 +203,11 @@ test "the list has everything on the tracks that moves, and nothing else" {
     _ = try s.addTrack(.back);
     s.show(.{ .strip = 0, .scene = 3 });
     try t.click(.{ .unfold = .{ .module = channel.id } });
-    try equal(16, x.rows(.ride, &some).len);
+    const lanes = x.rows(.ride, &some);
+    try equal(16 + Module.Strip.params.len - Module.Strip.desk_start, lanes.len);
+    for (lanes[16..], Module.Strip.desk_start..) |lane, i| {
+        try equal(Hands.Knob{ .id = channel.id, .index = @intCast(i) }, lane.knob);
+    }
     try expect(some[3].knob.index == Module.first_send);
     // The knobs of other tracks, of a return and of the master.
     try t.click(.{ .rides_of = 1 });
@@ -543,11 +547,16 @@ test "the brackets go from knob to knob and from device to device" {
         try x.key(']');
         try equal(Which{ .knob = .{ .id = channel, .index = idx } }, Automation.seen(t.ui, s));
     }
+    const desk = Module.Strip.params[Module.Strip.desk_start..];
+    for (desk, Module.Strip.desk_start..) |_, i| {
+        try x.key(']');
+        try equal(Which{ .knob = .{ .id = channel, .index = @intCast(i) } }, Automation.seen(t.ui, s));
+    }
     for ([_]Which{ x.knob("MODE"), x.knob("SYNC") }) |want| {
         try x.key(']');
         try equal(want, Automation.seen(t.ui, s));
     }
-    for (0..knobs.len + 3) |_| try x.key('[');
+    for (0..knobs.len + desk.len + 3) |_| try x.key('[');
     // Before the mixer come the wheels, and before those the echo again.
     try expect(Automation.seen(t.ui, s) == .wheel);
     try x.key('}');
