@@ -787,9 +787,10 @@ fn drawKeys(ui: *Ui, s: *const Session, f: Area, color: u32) void {
         const black = dark(pitch);
         if (kit) |m| {
             const on_pad = pitch >= Drum.first_key and pitch < Drum.first_key + Drum.pads;
-            const synth = if (on_pad) s.patch.onPad(m.id, @intCast(pitch - Drum.first_key)) else null;
+            const synth = if (on_pad) s.patch.onPad(m.id, @intCast(Drum.padFor(m, @intCast(pitch)))) else null;
+            var caption: [16]u8 = undefined;
             g.rect(x, y, keys_w - 2, row - 1, if (sounds) color else if (synth != null) style.raised else style.deep);
-            if (synth) |d| g.center(.small, x + keys_w / 2 - 1, y + row / 2, if (sounds) style.back else style.bright, style.fit(panel.padName(d), style.small(keys_w - 4)), 0);
+            if (synth) |d| g.center(.small, x + keys_w / 2 - 1, y + row / 2, if (sounds) style.back else style.bright, style.fit(panel.compactPad(d, &caption), style.small(keys_w - 4)), 0);
             continue;
         }
         g.rect(x, y, keys_w - 2, row - 1, if (sounds) color else if (black) 0x1b1e28 else 0xb8bfd2);

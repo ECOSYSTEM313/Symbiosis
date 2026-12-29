@@ -487,3 +487,47 @@ test "the file says which surface a port is, and that it was met" {
     } else return error.Forgotten;
     try expect(o.met);
 }
+
+test "Launchpad grids reserve empty GM aliases until a drum is loaded" {
+    const b = try Bench.init(&.{lpx});
+    defer b.deinit();
+    const s = b.t.s;
+    try s.addStrip(.drums);
+    b.t.ui.select(s, s.strips.items.len - 1);
+    const id = Ui.Tracker.drumKit(s).?.id;
+    s.patch.find(id).?.set(Drum.legacy, 1);
+    b.hit(1, 0xb0, 96);
+    b.hit(1, 0xb0, 91);
+    try equal(Drum.bank, b.live(1).pad);
+    const pads = &b.m.pads[1][0];
+    try equal(0, pads[pad(0, 7)].load(.monotonic));
+    try equal(0, pads[pad(7, 4)].load(.monotonic));
+    b.hit(1, 0x90, pad(1, 7));
+    try equal(Drum.bank, b.live(1).pad);
+    b.hit(1, 0x90, pad(4, 0));
+    try expect(s.slot() == null);
+    try same(Ui.Tracker.alias_warning, b.t.ui.status);
+    b.hit(1, 0xb0, 97);
+    b.hit(1, 0x90, pad(0, 7));
+    try expect(s.slot() == null);
+    try same(Ui.Tracker.alias_warning, b.t.ui.status);
+    try s.setPad(id, Drum.bank, .pulsar_kick);
+    b.hit(1, 0x90, pad(0, 7));
+    const c = &s.slot().?.clip;
+    try equal(1, c.count);
+    try equal(52, c.played[0].pitch);
+    b.hit(1, 0xb0, 96);
+    const key: Midi.Pad = @bitCast(pads[pad(0, 7)].load(.monotonic));
+    const loud: Midi.Pad = @bitCast(pads[pad(7, 4)].load(.monotonic));
+    try expect(key.on and key.pitch == 52);
+    try expect(loud.on and loud.pitch == 52 and loud.velocity == 127);
+    try equal(0, pads[pad(1, 7)].load(.monotonic));
+    // Removing this sound routes that hit to the old cymbal again.
+    try s.setPad(id, Drum.bank, null);
+    b.hit(1, 0xb0, 92);
+    b.hit(1, 0x90, pad(1, 4));
+    try equal(13, b.live(1).pad);
+    try expect(b.lamps[1][0x90][pad(0, 0)].? != 0);
+    b.hit(1, 0x90, pad(0, 0));
+    try equal(0, c.count);
+}

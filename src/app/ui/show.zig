@@ -403,17 +403,14 @@ pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
     defer ui.mark(s);
     if (ui.set_list.report != null) switch (what) {
         .view_lock => {},
-        .map, .set_list, .studio_view, .clip_view, .session_view, .dj_view, .page, .rack, .lab, .stage => dismissReport(ui),
+        .map, .set_list, .studio_view, .clip_view, .session_view, .dj_view, .controls_view, .page, .rack, .lab, .stage => dismissReport(ui),
         else => {
             ui.status = "Return to the set list before editing.";
             return true;
         },
     };
     switch (what) {
-        .view_lock => {
-            if (ui.map.on) Ui.Map.flip(ui);
-            Ui.Workspace.toggle(ui);
-        },
+        .view_lock => Ui.Workspace.toggle(ui, s),
         .map => if (!ui.navigationBlocked()) Ui.Map.flip(ui),
         .set_list => close(ui, s),
         .delete => if (ui.map.on) {
@@ -428,7 +425,7 @@ pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
             };
             focus(ui, s, index(ui, s));
         },
-        .studio_view, .clip_view, .session_view, .dj_view, .page, .rack, .lab, .stage => {
+        .studio_view, .clip_view, .session_view, .dj_view, .controls_view, .page, .rack, .lab, .stage => {
             close(ui, s);
             return ui.set_list.on;
         },

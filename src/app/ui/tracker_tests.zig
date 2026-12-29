@@ -1,5 +1,6 @@
 const std = @import("std");
 const Ui = @import("../ui.zig");
+const Drum = @import("../../rack/drum.zig");
 const Track = @import("../../rack/track.zig");
 const Project = @import("../project.zig");
 const Test = @import("tests.zig").Test;
@@ -74,6 +75,14 @@ test "the tracker writes notes with the keys into the clip that the piano roll s
     try press(t, 0x7f);
     try expect(!c.played[1].backwards);
     try typed(t, "1");
+    try press(t, right);
+    try equal(.condition, ui.tracker.field);
+    try typed(t, "2");
+    try equal(2, c.played[1].condition);
+    try press(t, right);
+    try equal(.chance_group, ui.tracker.field);
+    try typed(t, "7");
+    try equal(7, c.played[1].chance_group);
     // On into the next column, and back.
     try press(t, right);
     try equal(1, ui.tracker.column);
@@ -125,9 +134,9 @@ test "the tracker writes notes with the keys into the clip that the piano roll s
     // On the drum lane of this track, the pads of its rack are the columns.
     try equal(8, Ui.Tracker.columns(s));
     try t.click(.{ .lane_of = Track.drum_lane });
-    try equal(16, Ui.Tracker.columns(s));
+    try equal(Drum.pads, Ui.Tracker.columns(s));
     // A cell of the last pad is pasted on another lane before anything is drawn.
-    ui.tracker.column = 12;
+    ui.tracker.column = Drum.pads - 1;
     ui.tracker.row = 0;
     try typed(t, "77");
     ui.command(s, .copy);
@@ -152,7 +161,7 @@ test "on a drum rack each pad is a column of the tracker" {
     try t.click(.tracker_view);
     const c = &s.slot().?.clip;
     try expect(Ui.Tracker.drums(s));
-    try equal(16, Ui.Tracker.columns(s));
+    try equal(Drum.pads, Ui.Tracker.columns(s));
     // A velocity is enough for a hit.
     try typed(t, "90");
     try equal(1, c.count);
@@ -191,4 +200,33 @@ test "on a drum rack each pad is a column of the tracker" {
     ui.command(s, .new_clip);
     try t.click(.{ .tab = .clip });
     try expect(!ui.tracker.on and ui.focus == .clip);
+}
+
+test "tracker keeps old GM aliases on their original drum until an upper pad gets a sound" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const c = try open(t);
+    try t.click(.{ .lane_of = Track.drum_lane });
+    const id = Ui.Tracker.drumKit(s).?.id;
+    s.patch.find(id).?.set(Drum.legacy, 1);
+    try expect(c.add(.{ .start = 0, .length = 80, .velocity = 91, .lane = Track.drum_lane, .pitch = 52 }));
+    ui.tracker.column = 49 - Drum.first_key;
+    try equal(52, Ui.Tracker.noteHere(ui, s).?.pitch);
+    try expect(Ui.Tracker.copy(ui, s));
+    ui.tracker.column = Drum.bank;
+    try equal(null, Ui.Tracker.chosen(ui, s));
+    try typed(t, "a87");
+    Ui.Tracker.paste(ui, s);
+    try equal(1, c.count);
+    try equal(0, ui.tracker.row);
+    try std.testing.expectEqualStrings(Ui.Tracker.alias_warning, ui.status);
+    try s.setPad(id, Drum.bank, .dust_hat);
+    try equal(52, Ui.Tracker.noteHere(ui, s).?.pitch);
+    ui.tracker.row = 1;
+    try typed(t, "88");
+    try equal(2, c.count);
+    try equal(52, c.played[1].pitch);
+    try equal(88, c.played[1].velocity);
 }

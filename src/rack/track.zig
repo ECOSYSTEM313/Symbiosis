@@ -47,6 +47,10 @@ pub const Clip = struct {
         marked: bool = false,
         /// How often it plays, in percent of the times around the clip.
         chance: u7 = 100,
+        /// Zero keeps independent dice. The same group shares a roll for
+        /// a whole clip pass, so a fill can land or rest as a unit.
+        chance_group: u3 = 0,
+        condition: u4 = 0,
         /// So many hits, evenly spread over its length.
         repeats: u5 = 1,
         /// Where in its sound a sampler begins, in percent. Zero leaves it to
@@ -63,6 +67,22 @@ pub const Clip = struct {
         /// What is sung on it.
         sung: theory.Syllable = .{},
         expression: Mpe.Stored = .{},
+
+        pub const conditions = [_][]const u8{ "All", "1st", ">1", "1/2", "2/2", "1/3", "2/3", "3/3", "1/4", "2/4", "3/4", "4/4", "1/8", "8/8" };
+
+        fn eligible(n: Played, pass: i64) bool {
+            return switch (n.condition) {
+                0 => true,
+                1 => pass == 0,
+                2 => pass > 0,
+                3...4 => @mod(pass, 2) == n.condition - 3,
+                5...7 => @mod(pass, 3) == n.condition - 5,
+                8...11 => @mod(pass, 4) == n.condition - 8,
+                12 => @mod(pass, 8) == 0,
+                13 => @mod(pass, 8) == 7,
+                else => false,
+            };
+        }
 
         /// Its length and its velocity as they are heard.
         pub fn sounds(n: Played) struct { long: u32, loud: u7 } {
@@ -82,8 +102,13 @@ pub const Clip = struct {
         /// Whether it plays this time around. The same every time the clip is
         /// started, so an export is what was heard.
         pub fn comes(n: Played, pass: i64) bool {
+            if (!n.eligible(pass)) return false;
             if (n.chance >= 100) return true;
-            const x = @as(u64, @bitCast(pass)) *% 0x9e3779b97f4a7c15 ^ @as(u64, n.start) << 20 ^ @as(u64, n.pitch) << 8 ^ @as(u64, n.voice) << 4 ^ n.lane;
+            const identity = if (n.chance_group == 0)
+                @as(u64, n.start) << 20 ^ @as(u64, n.pitch) << 8 ^ @as(u64, n.voice) << 4 ^ n.lane
+            else
+                @as(u64, n.chance_group) << 60;
+            const x = @as(u64, @bitCast(pass)) *% 0x9e3779b97f4a7c15 ^ identity;
             return std.hash.int(x) % 100 < n.chance;
         }
     };

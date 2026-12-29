@@ -155,6 +155,7 @@ pub const Spot = struct { strip: usize, scene: usize };
 
 engine: Engine,
 patch: Patch,
+surface: @import("../performance/layout.zig") = .{},
 places: std.ArrayList(Place) = .empty,
 strips: std.ArrayList(Strip) = .empty,
 /// What the clip editor shows, unless a block of the timeline is open. The keys
@@ -236,7 +237,7 @@ pub const pour = Chain.pour;
 
 const Setting = struct { []const u8, i32 };
 /// What a new drum rack holds, from the kick on key 36 up to key 51.
-const kit = [Drum.pads]struct { kind: drums.Kind, level: i32 = 100, pan: i32 = 0, choke: i32 = 0, set: []const Setting = &.{} }{
+const kit = [Drum.bank]struct { kind: drums.Kind, level: i32 = 100, pan: i32 = 0, choke: i32 = 0, set: []const Setting = &.{} }{
     .{ .kind = .vampyre },
     .{ .kind = .stone_temple, .level = 60, .pan = 20, .set = &.{ .{ "STONE", 3 }, .{ "SIZE", 18 }, .{ "DECAY", 12 }, .{ "SPACE", 10 } } },
     .{ .kind = .mutant_snare },
@@ -371,7 +372,7 @@ pub fn trade(s: *Session, other: *Session) !void {
     for (s.patch.modules.items) |m| if (m.state == .plugin) m.state.plugin.dismissEditor();
     s.engine.releaseSection();
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "mix", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "drowsy", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "mix", "surface", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "drowsy", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     Timeline.tell(s);
     Timeline.publishLanes(s);
     s.arm();
@@ -441,7 +442,7 @@ pub fn put(s: *Session, kind: Module.Kind, row: u8, owner: u32) !*Module {
     if (kind == .wolf16) std.debug.assert(m.setNamed("OUTPUT", 50));
     return m;
 }
-/// A drum rack with a synth on every pad.
+/// Bank A plays the original kit. Banks B and C are ready for new sounds.
 pub fn putKit(s: *Session, row: u8, owner: u32) !*Module {
     const rack = try s.put(.drums, row, owner);
     errdefer s.drop(rack.id);
@@ -458,6 +459,7 @@ pub fn putKit(s: *Session, row: u8, owner: u32) !*Module {
 pub fn setPad(s: *Session, rack: u32, pad: u8, kind: ?drums.Kind) !void {
     const m = s.patch.find(rack) orelse return;
     _ = try s.patch.setPad(m, pad, if (kind) |k| Module.drum(k) else null);
+    s.surface.prune(s);
     try s.engine.publish(&s.patch);
 }
 /// The sampler that a module is, or null.
@@ -574,11 +576,13 @@ pub fn replace(s: *Session, old: *Module, m: *Module) !void {
         s.rename(x.id, y.id);
     };
     s.patch.remove(id);
+    s.surface.prune(s);
     try s.engine.publish(&s.patch);
 }
-/// Whether a clip, a macro or a MIDI control moves a setting. If it was about something
+/// Whether a clip, macro, MIDI mapping or performance control uses a setting. If it was about something
 /// else all of a sudden, nobody would know why.
 pub fn moved(s: *const Session, m: *const Module, index: usize) bool {
+    if (s.surface.contains(m.id, index)) return true;
     const k = Hands.Knob{ .id = m.id, .index = @intCast(index) };
     if (s.time.lanes.lookup(k) != null) return true;
     if (s.remote.find(.{ .setting = .{ .id = k.id, .index = k.index } }) != null or s.patch.leader(k.id, k.index) != null) return true;
@@ -588,6 +592,7 @@ pub fn moved(s: *const Session, m: *const Module, index: usize) bool {
 }
 /// A module got another number, and the clips that move its knobs have to know.
 fn rename(s: *Session, old: u32, new: u32) void {
+    s.surface.rename(old, new);
     if (s.time.lanes.turnsIn(old)) {
         s.time.lanes.rename(old, new);
         Timeline.publishLanes(s);
@@ -611,6 +616,7 @@ fn rename(s: *Session, old: u32, new: u32) void {
 }
 /// Lets go of lanes whose knobs are gone.
 pub fn prune(s: *Session) void {
+    s.surface.prune(s);
     if (s.thinLanes(&s.time.lanes)) Timeline.publishLanes(s);
     for (s.strips.items, 0..) |*x, i| for (x.clips, 0..) |entry, scene| if (entry) |c| {
         if (!c.recording() and s.thin(c) and x.launched == scene) s.hand(i, c);
@@ -671,6 +677,7 @@ pub fn drop(s: *Session, id: u32) void {
         for (m.rides) |*ride| ride.preview.store(Module.Ride.none, .release);
     };
     s.patch.remove(id);
+    s.surface.prune(s);
     for (s.places.items, 0..) |p, i| if (p.id == id) {
         _ = s.places.orderedRemove(i);
         return;

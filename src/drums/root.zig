@@ -1,4 +1,4 @@
-//! Nineteen drum synths behind one front.
+//! Standalone instruments and sampler voices for DRUM CANYON.
 const std = @import("std");
 pub const Control = @import("control.zig");
 pub const Vampyre = @import("vampyre.zig");
@@ -20,9 +20,16 @@ pub const Bullfrog = @import("bullfrog.zig");
 pub const Comet = @import("comet.zig");
 pub const PineCone = @import("pine_cone.zig");
 pub const Scorpion = @import("scorpion.zig");
+const canyon = @import("canyon.zig");
+pub const DustKick = canyon.DustKick;
+pub const DustSnare = canyon.DustSnare;
+pub const DustHat = canyon.DustHat;
+pub const PulsarKick = canyon.PulsarKick;
+pub const PulsarSnare = canyon.PulsarSnare;
+pub const Drumskin = canyon.Drumskin;
 pub const Cue = Wolf16.Cue;
 
-pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion };
+pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin };
 pub const count = std.enums.values(Kind).len;
 
 pub fn name(kind: Kind) []const u8 {
@@ -46,6 +53,12 @@ pub fn name(kind: Kind) []const u8 {
         .comet => "Comet",
         .pine_cone => "Pine Cone",
         .scorpion => "Scorpion",
+        .dust_kick => "Dust Kick",
+        .dust_snare => "Dust Snare",
+        .dust_hat => "Dust Hat",
+        .pulsar_kick => "Pulsar Kick",
+        .pulsar_snare => "Pulsar Snare",
+        .drumskin => "Drumskin",
     };
 }
 /// What it sounds like, where the name does not say.
@@ -66,6 +79,12 @@ pub fn what(kind: Kind) []const u8 {
         .comet => "Cymbals, gongs",
         .pine_cone => "Shakers, bells",
         .scorpion => "Added tones",
+        .dust_kick => "Analog kick",
+        .dust_snare => "Analog snare",
+        .dust_hat => "Metallic hat",
+        .pulsar_kick => "Tuned FM kick",
+        .pulsar_snare => "Tuned FM snare",
+        .drumskin => "Acoustic drum",
         .mutant_snare, .monster_clap, .monster_hat => "",
     };
 }
@@ -80,6 +99,12 @@ pub fn words(kind: Kind) []const u8 {
         .comet => "physical modeling cymbal crash ride gong tam-tam china plate metal hat",
         .pine_cone => "physical modeling maraca shaker cabasa tambourine sleigh bells guiro rain stick wind chimes percussion phisem",
         .scorpion => "additive percussion basimilus noise engineering partials fold kick tom metal cowbell zap electro laser",
+        .dust_kick => "vintage simple bass drum bd analog drum machine",
+        .dust_snare => "vintage simple analog drum machine noise sd",
+        .dust_hat => "vintage simple analog drum machine hi-hat hihat cymbal closed open",
+        .pulsar_kick => "bass drum bd fm frequency modulation chromatic tuned sub",
+        .pulsar_snare => "fm frequency modulation chromatic tuned noise sd",
+        .drumskin => "physical modeling drum skin tom snare wires shell acoustic kick bass drum simple",
         else => "",
     };
 }
@@ -105,6 +130,12 @@ pub fn short(kind: Kind) []const u8 {
         .comet => "COMET",
         .pine_cone => "PINE",
         .scorpion => "SCORPION",
+        .dust_kick => "D KICK",
+        .dust_snare => "D SNARE",
+        .dust_hat => "D HAT",
+        .pulsar_kick => "P KICK",
+        .pulsar_snare => "P SNARE",
+        .drumskin => "DRUMSKIN",
     };
 }
 /// Brings the synths to about the same peak with the settings they start with.
@@ -127,6 +158,7 @@ pub fn trim(synth: Synth) f32 {
         .bullfrog => 0.25,
         .comet => 0.7,
         .scorpion => 0.8,
+        .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin => 1,
         .pine_cone => |s| switch (s.parameters.thing) {
             .maraca => 2.4,
             .shaker => 1.3,
@@ -179,6 +211,12 @@ pub const Synth = union(Kind) {
     comet: *Comet,
     pine_cone: *PineCone,
     scorpion: *Scorpion,
+    dust_kick: *DustKick,
+    dust_snare: *DustSnare,
+    dust_hat: *DustHat,
+    pulsar_kick: *PulsarKick,
+    pulsar_snare: *PulsarSnare,
+    drumskin: *Drumskin,
 
     pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f64) !Synth {
         switch (kind) {
@@ -245,7 +283,7 @@ pub const Synth = union(Kind) {
                 const x = s.next();
                 break :blk .{ x.left, x.right };
             },
-            inline .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple, .wolf16, .bullfrog, .comet, .pine_cone, .scorpion => |s| s.next(),
+            inline .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple, .wolf16, .bullfrog, .comet, .pine_cone, .scorpion, .drumskin => |s| s.next(),
             inline else => |s| @splat(s.next()),
         };
     }
@@ -262,4 +300,5 @@ test {
     _ = @import("math.zig");
     _ = @import("tests.zig");
     _ = @import("physical_tests.zig");
+    _ = @import("canyon_tests.zig");
 }

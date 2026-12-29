@@ -57,9 +57,9 @@ pub fn close(ui: *Ui) void {
 pub fn dismiss(ui: *Ui) void {
     if (!ui.navigationBlocked()) close(ui);
 }
-pub fn command(ui: *Ui, what: Ui.Command) bool {
+pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
     if (what == .view_lock) {
-        Ui.Workspace.toggle(ui);
+        Ui.Workspace.toggle(ui, s);
         return true;
     }
     if (what == .undo or what == .redo) return false;

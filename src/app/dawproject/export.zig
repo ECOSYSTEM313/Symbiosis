@@ -278,7 +278,7 @@ const Job = struct {
                 if (note.start >= length) continue;
                 const played = note.sounds();
                 try j.emitNote(note.start, played.long, note.lane, note.pitch, played.loud);
-                if (note.chance != 100 or note.repeats != 1 or note.offset != 0 or note.backwards or note.touch != .plain or note.sung.text().len > 0 or !std.meta.eql(note.expression, @as(@TypeOf(note.expression), .{}))) details = true;
+                if (note.condition != 0 or note.chance_group != 0 or note.chance != 100 or note.repeats != 1 or note.offset != 0 or note.backwards or note.touch != .plain or note.sung.text().len > 0 or !std.meta.eql(note.expression, @as(@TypeOf(note.expression), .{}))) details = true;
             }
             if (details) try j.r.warn("Track {d}, clip {d} · only note position, duration, lane, pitch and velocity transfer.", .{ index + 1, c.id() });
             if (n.sequencer) {

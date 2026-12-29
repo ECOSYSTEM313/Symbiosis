@@ -33,7 +33,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **73 audio effects**, return tracks, and sixteen pads for nineteen drum synths and your own samples
+- **73 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 157 Symbiosis instruments and effects available in other programs
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -112,9 +112,16 @@ The master header keeps **GRID**, **TIMELINE**, **RACK** and **LAB** in reach. U
 | [**SESSION**](src/app/assets/session-view.png) | ⌥⌘2 | Fill the window with the clip grid, tracks, mixer and scene launchers. |
 | [**DJ**](src/app/assets/dj.png) | ⌥⌘3 | Show the [decks and library](#dj-decks). |
 | [**STUDIO**](src/app/assets/grid.png) | ⌥⌘4 | Return to the previous page with its browser and detail panel settings. |
+| [**CONTROLS**](Docs/Controls.md) | ⌥⌘8 | Build four banks of eight controls, play macros, mix tracks and edit steps. |
 | **LOCK** | ⌥⌘L | Hold the current view for a performance. Click the yellow **LOCKED** button or use the shortcut again to change views. |
 
 Lock blocks page changes from the header, shortcuts, controller navigation and dragging over a page. It also blocks browser and detail toggles. You can still edit the project, launch clips, play instruments, operate the mixer and control the decks. The lock belongs to the window and starts off when the app opens.
+
+### Custom controls and macros
+
+Open the [Controls starter project](Docs/Controls.symbiosis) and press **⌥⌘8**. Choose a slot in **MY BANKS**, then tap a device parameter or press **LEARN** to pick a knob in the rack. **+ MACRO BANK** fills an empty bank with eight macros. Use **+ LINK MACRO** to move several parameters with one gesture.
+
+**PIN TO GRID** puts a [movable bank over Grid and Session](src/app/assets/controls-bubble.png). Lock the view to protect its position and assignments while you play. **MIXER** and **STEPS** remain available inside Controls. The [performance guide](Docs/Controls.md) covers editing, MIDI mapping and using the same banks on a Linux touchscreen.
 
 ### Windows and multiple displays
 
@@ -124,7 +131,7 @@ Open **Window** in the macOS menu bar. All three windows share playback, recordi
 | --- | --- | --- |
 | [**Mixer Window**](src/app/assets/mixer-window.png) | ⌥⌘5 | Mix while the editor stays on your clip or arrangement. Click a channel name to inspect it. Scroll or use **PREV** and **NEXT** to reach more channels. The master stays in place. **Space** starts or stops playback. |
 | [**Stage Display**](src/app/assets/stage-display.png) | ⌥⌘6 | Give performers a read-only display with timed lyrics, tempo, bar and beat, key and [set-list cues](Docs/STAGE.md). It opens on the next screen the first time, if one is connected. |
-| **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip, Session, DJ and Studio remain here. |
+| **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip, Session, DJ, Studio and Controls remain here. |
 
 - **Move to Next Display** moves the active Symbiosis window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project, Mixer, Stage Display and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
 - Choose **Save Window Layout 1**, **2** or **3** to remember the sizes and positions of the project windows and which ones are open. Recall them with **⌃⌘1**, **⌃⌘2** or **⌃⌘3**. Layouts stay on this Mac. Plug-in editors remember their own positions separately. Leave full screen before saving or recalling a layout.
@@ -513,17 +520,21 @@ Out among the clips, the cross goes from one to the next, **A** opens one or mak
 
 ### DRUM CANYON
 
+Open [Canyon48.symbiosis](Docs/Canyon48.symbiosis) for a playable kit with 40 sounds, eight free slots and a blank clip. Use **DRUMS → PAD GRID** to play the three banks. **CONTROLS** gives you eight performance macros, a mix bank, Wolf controls and instrument controls. See the [kit guide and workflow review](Docs/DRUM_CANYON.md).
+
+![DRUM CANYON pad grid with pitched drums and two free pads](src/app/assets/canyon48.png)
+
 Click **FOLDERS** to choose [sample locations](#settings). **SAMPLES** opens the **Drum samples** shelf. With preview on, click a sample to audition it. Drag it onto a pad, or double-click it while DRUM CANYON is open to load the selected pad. Removing a sample folder leaves loaded pads and the regular **Sounds** folders alone.
 
-Choose **DRUMS** beside **CLIP** or **STEPS + SLICES** on the drum rack. In the Grid you can choose **NEW DRUM TRACK** if the current track has no kit. This gives you a separate track and an empty clip. The editor also works on an open MIDI block in the Timeline.
+Choose **DRUMS** beside **CLIP** or **STEPS** on the drum rack. In the Grid you can choose **NEW DRUM TRACK** if the current track has no kit. This gives you a separate track and an empty clip. The editor also works on an open MIDI block in the Timeline.
 
-![DRUM CANYON with the playhead crossing a 16-pad pattern, pad mute and solo at the left, and sample tools below](src/app/assets/canyon.png)
-
+- **Load a sound.** Banks **A**, **B** and **C** cover pads 1–16, 17–32 and 33–48. Drag a file onto a pad, its name or a step in its row to load Wolf 16. **SYNTHS** opens the drum instruments for the same gesture. **PAD SOUND** shows the selected instrument and its mixer. **STEPS** returns from the pad grid to the sequencer.
 - **Play and mix.** Click a pad name to audition it. **M** mutes that pad. **S** solos any combination of pads. Mute takes priority. Both controls accept MIDI mapping, macro links and clip automation. The view lock leaves the pads and steps playable.
 - **Write.** In **HITS**, click or drag along a row. Starting on an empty step adds hits. Starting on a hit erases them. The whole drag undoes together. Each page covers 16 sixteenths. The arrows park the editor on a page and **FOLLOW** brings it back to playback.
 - **Edit a performance.** Choose **VELOCITY**, **CHANCE**, **REPEATS**, **LATE**, **LENGTH** or **OFFSET**, then drag a hit up or down. Double-click resets that property. **LATE** delays the start within one step, in percent. **LENGTH** counts steps. Up to 16 repeats share that duration. **OFFSET** and **REVERSE** control a sampler on that hit. A **+** marks multiple hits in the cell. The earliest played note is edited first.
+- **Vary a pattern.** Drag a hit in **CYCLE** to play it on particular passes. **4/4** means the fourth pass of each four. **GROUP** gives hits a shared chance roll. Put the same group and chance on a whole fill to keep its hits together. Double-click either field to reset it.
 - **Use the existing clip.** These are the same notes you see in the tracker and piano roll. Outlined hits come from the clip sequencer. **DRUMS TO NOTES** makes the drum part of this pass editable and leaves the other lanes running.
-- **Chop a recording.** Drop a file on a pad name. Set the trim on the sampler in **DEVICES**. Back in **DRUMS**, pick **EQUAL** or **ATTACKS** and choose 2, 4, 8 or 16 pieces. Yellow lines preview the cuts. **SLICE** starts on the selected pad and fills successive pads in playback order. Choose a lower pad if the last piece would fall past 16. You can cancel before overwriting another sound or undo the whole operation afterwards.
+- **Chop a recording.** Drop a file on a pad name. Set the trim on the sampler in **DEVICES**. Back in **DRUMS**, pick **EQUAL** or **ATTACKS** and choose 2, 4, 8, 16, 32 or 48 pieces. Yellow lines preview the cuts. **SLICE** starts on the selected pad and fills successive pads in playback order. Choose a lower pad if the last piece would fall past 48. You can cancel before overwriting another sound or undo the whole operation afterwards.
 - **Rearrange the kit.** Pick a pad and use the arrows beside **TO** to choose the destination. **COPY** makes a separate sound. **SWAP** exchanges sounds or moves one to an empty pad. Mixer settings travel with the sounds. The notes stay on their keys.
 
 New kit presets go to `~/Music/Symbiosis/Presets/DRUM CANYON`. Presets from the former folder still appear under **Legacy /**. Existing songs keep their saved track names. See the [workflow comparison and remaining gaps](Docs/DRUM_CANYON.md).
@@ -544,7 +555,9 @@ With **KEYS →** on the drum lane of a track with a drum rack, each column is a
 | **LEN** | Length in rows |
 | **CHN** | Chance: in how many of 100 times around it plays. The same every time the clip is started, so an export is what you heard |
 | **RT** | Retrigger: up to 16 hits, spread over its length |
-| **OF**, **<** | For a sampler: where in the sound it begins, and backwards |
+| **OF**, **<** | Sampler start offset and reverse |
+| **CYC** | Loop condition. 0 plays every pass. [See all 14 choices](Docs/DRUM_CANYON.md#probability-and-repeats) |
+| **G** | Shared probability group 1–7. 0 gives each hit its own roll |
 
 - Type a number into a field, or change it with **-** and **=**, with **Shift** by ten. **Delete** takes the note away, or puts another field back to where it rests.
 - The arrows move the cursor, with **Shift** by beats and columns. On a pad, type a velocity or press any key of the piano for a hit.
@@ -848,7 +861,7 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
 | [Cabinets](#cabinets) | Six patchable instruments built around three-oscillator banks, ring modulation, crossed envelopes and linear FM |
 | [Celestial](#celestial) | Twelve playable analog patches, from single-voice basses and leads to eight-voice organs, pads and bells |
-| [DRUM CANYON](#drum-canyon) | 16 drum pads for the keys 36 to 51, each with a drum synth or a sound of yours |
+| [DRUM CANYON](#drum-canyon) | 48 drum pads for keys 36 to 83, each with a drum synth or a sound of yours |
 
 Those from Delphi to Condor, Kelp Forest, those from Bluebell to Marsh Frogs, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
 
@@ -922,9 +935,9 @@ Twelve oscillators run at the top, one for each note of the scale, and below eac
 
 ### Drums
 
-![DRUM CANYON in Devices with a test sample on pad 1, its waveform and the pad mixer](src/app/assets/canyon-rack.png)
+![DRUM CANYON in Devices with a Dust Kick, pad mixer and transient controls](src/app/assets/canyon48-rack.png)
 
-Click a [DRUM CANYON](#drum-canyon) pad to play it and show its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. Drum keys outside the 16 go to a pad like them.
+Click a [DRUM CANYON](#drum-canyon) pad to play it and show its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. The pad mixer’s **ATTACK** and **SUSTAIN** shape the strike and tail of samples and synths. Old kits keep General MIDI aliases until you load a sound on the corresponding upper pad.
 
 Fifteen of the synths are ports of plug-ins by the same author. Each of them also works on its own:
 
@@ -939,7 +952,10 @@ Fifteen of the synths are ports of plug-ins by the same author. Each of them als
 | [Tree of Life](https://github.com/deastrobooking/TREEOFLIFE) | Animal voices |
 | [Water Temple](https://github.com/deastrobooking/Water_Temple), [Stone Temple](https://github.com/deastrobooking/STONE_TEMPLE) | Water and struck stone |
 | [Butterfly Nest](https://github.com/deastrobooking/BUTTERFLY_NEST) | 28 drums in one, chosen with **MODEL**: struck objects, a plucked string, a bongo, and kits after classic analog machines, the 606 and others. Without its output filter. Box Elder has the same 28 |
-| [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) | A 16-bit sampler voice with eight built-in sounds, and your own samples |
+| [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) | A sampler with eight original sounds, fifteen Grain drums and your own samples |
+| Dust Kick, Dust Snare, Dust Hat | Compact vintage voices with pitch and decay. Shape the beater, snare snap or metallic partials |
+| Pulsar Kick, Pulsar Snare | Tune the body with **ROOT**, **OCTAVE** and **CENTS**. Set the attack with **FM**, **RATIO** and **FM MS** |
+| Drumskin | Modeled tom, snare or bass drum. Adjust strike position, stick hardness and decay |
 
 Three more are [physical models](#strings-pipes-and-things-that-are-hit) and have no original: **Bullfrog**, a drum skin, **Comet**, cymbals and gongs, and **Pine Cone**, things that are shaken. **Scorpion** adds up to eight tones that fall and fade, each in its own time, and folds them together. **TONES OF** lays them as those of a string, a skin, metal or glass. It makes kicks, toms, cowbells and hats, and much between them.
 
@@ -950,7 +966,7 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 - On a pad, a sample plays to its end. Off the pads, it ends with its key, unless you switch **ONE SHOT** on.
 - On a pad, on the drum lane or with a **KEY** of its own, a Wolf 16 plays every note at the pitch of the sound itself. **TUNE** moves that.
 - Samples are mixed to one channel. They are up to 30 seconds long, or about 15 at 96 kHz.
-- **MODEL** chooses the machine that a sound seems to come from. They are sketches of how samplers of their day worked, not measured copies of any of them:
+- **MODEL** chooses the machine that a sound seems to come from. The designs use techniques from several generations of sampler hardware. On the four new models, **DRIVE** precedes conversion, **BITS** can lower the bit depth to four and **CRUSH** slows the clock down to 4 kHz.
 
 | Model | How it plays |
 | --- | --- |
@@ -960,6 +976,10 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 | Beat 12 | Twelve bits at 26 kHz. A higher or lower pitch leaves frames out or says them twice |
 | Rack 12 | Twelve bits, with a steep filter that follows the pitch, so that low notes are dark |
 | Early 8 | Eight bits that are finer where the sound is quiet, with a filter that follows the pitch |
+| Studio 16 | 44.1 kHz, up to 16 bits, interpolated output and four-pole filtering |
+| Punch 12 | 26.04 kHz, up to 12 bits, held output with converter mismatch and four-pole filtering |
+| Pocket 8 | 16 kHz, up to 8 bits, held output with stronger mismatch and two-pole filtering |
+| Variable | Up to 48 kHz and 4–16 bits with a two-pole filter |
 
 **Loops:** **LOOP** goes round between **L FROM** and **L TO** for as long as a key is held, **Forward** or **To and fro**. **L FADE** blends the end of the loop into its beginning. Without a fade, Wolf 16 looks for a place nearby where nobody hears the seam. If a file says where its loop is, Wolf 16 takes that over and switches **LOOP** on. A click on a pad plays its sound once.
 
@@ -1754,7 +1774,7 @@ The pads have four pages. A device without a button for the mixer gets there wit
 | Page | |
 | --- | --- |
 | **Clips** | A pad launches its clip, and an empty one stops the track. What plays is green, what waits blinks, and what records is red |
-| **Keys** | The open track is played in the key of its clip, and the root is lit. A drum rack has its sixteen pads, sixteen degrees of how hard, and the steps of the chosen drum |
+| **Keys** | The open track is played in the key of its clip, and the root is lit. Up and Down switch between three banks of 16 drum pads. Larger grids also offer 16 velocity levels and steps for the selected drum |
 | **Steps** | One column for each step of the open clip. A pad writes a note or takes it away. Hold one and press another one to its right, and the note goes on until there |
 | **Mixer** | A bar of pads for each track: its level, its side, two sends, or its switches. The buttons beside the rows choose which |
 

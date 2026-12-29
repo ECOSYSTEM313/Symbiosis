@@ -80,14 +80,23 @@ symbiosis-player "My Effects.symbiosis" --system jack --input manual --paused
 ![Symbiosis performance panel showing two faders, the scene grid and the keyboard](../src/app/assets/linux-panel.png)
 
 ```sh
-symbiosis-player Docs/Cabinets.symbiosis --paused \
+symbiosis-player Docs/Controls.symbiosis --paused \
   --touch /dev/input/event2 --framebuffer /dev/fb0 \
   --panel /dev/input/event3 --midi-in virtual --control-channel 16
 ```
 
 Each device is optional. Use distinct event devices for the touchscreen and panel. Prefer stable paths under `/dev/input/by-id`. On a dedicated console, the [framebuffer](https://docs.kernel.org/fb/api.html) must offer unrotated truecolor packed pixels at 16, 24 or 32 bits on a little-endian host. Both dimensions must be at least 240 pixels. The player draws directly to the display. Use a screen free of other writers. The panel handles one finger at a time on single-touch and [protocol B](https://docs.kernel.org/input/multi-touch-protocol.html) devices. Drag a level, play C4–C5, or tap a lit scene to launch the row. **PANIC** stops transport and releases held performance notes.
 
-Use `--control-channel 16` to reserve the following CCs on channel 16, or pick another channel from 1 to 16. The mapping is off by default. Track levels span 0–125, with a bright tick at 100 (unity). Master levels span 0–100. A button fires on a transition to 64 or above. Release it below 64 before pressing again. Hardware key repeats are ignored.
+The performance screen has four pages. **Play**, **Stop** and **Panic** stay at the top. Use [Controls.symbiosis](Controls.symbiosis) for an example with all 32 slots assigned.
+
+| Page | What you can do |
+| --- | --- |
+| **Perform** | Select a track, play the keyboard, launch scenes and adjust track and master levels. |
+| [**Controls**](../src/app/assets/linux-controls.png) | Play the [custom banks](Controls.md) saved on the desktop. Buttons toggle, knobs drag vertically and faders slide horizontally. |
+| [**Mixer**](../src/app/assets/linux-mixer.png) | Page through groups of eight tracks. Tap a name to select, drag vertically to mix or tap Mute. |
+| [**Steps**](../src/app/assets/linux-steps.png) | Edit 16 steps at a time on the selected MIDI clip. Change pitch or drum pad, change pages or toggle the clip sequencer independently. Choose a scene on Perform. |
+
+Changes on the player last for the current run. Keep a dedicated controller channel separate from expressive MIDI input, especially CC74. Use `--control-channel 16` to reserve the following CCs on channel 16, or pick another channel from 1 to 16. The mapping is off by default. Track levels span 0–125, with a bright tick at 100 (unity). Master levels span 0–100. A button fires on a transition to 64 or above. Release it below 64 before pressing again. Hardware key repeats are ignored.
 
 | Gesture | Linux input event or key | MIDI CC |
 | --- | --- | --- |
@@ -100,6 +109,10 @@ Use `--control-channel 16` to reserve the following CCs on channel 16, or pick a
 | Track level | Up or Down, volume keys, REL_DIAL or REL_WHEEL | 26 |
 | Master level | REL_HWHEEL | 27 |
 | Launch scene | F1–F12 for the first twelve | 32–47 for all sixteen |
+| Play slots 1–8 of the active bank | | 48–55 |
+| Select bank 1–4 (A–D) | | 56–59 |
+| Previous or next mixer bank | | 60 or 61 |
+| Track faders 1–8 of the current mixer bank | | 70–77 |
 
 A MIDI controller or physical panel works with no screen attached. Missing controls are retried every two seconds. Disconnecting one input releases its held keys without cancelling the other input. The MIDI ports share one ALSA client and reconnect together. The control loop handles display and disk I/O, so slow devices can delay MIDI. Check the setup under the intended workload before a show.
 

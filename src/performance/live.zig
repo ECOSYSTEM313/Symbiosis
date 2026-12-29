@@ -5,10 +5,16 @@ const Control = @import("control.zig");
 const Engine = @import("../rack/engine.zig");
 const Session = @import("../app/session.zig");
 const Label = @import("../rack/label.zig");
+const Hands = @import("../app/hands.zig");
+const Steps = @import("steps.zig");
+const Bindings = @import("bindings.zig");
 const midi = @import("midi");
 const Live = @This();
 
 session: *Session,
+bank: u2 = 0,
+mix_bank: usize = 0,
+steps: Steps = .{},
 queue: Control.Queue = .{},
 mapping: Control.Mapping = .{},
 control_channel: ?u4 = null,
@@ -26,7 +32,7 @@ pub fn view(l: *Live) Control.View {
     var v = Control.View{
         .playing = s.engine.playing.load(.acquire),
         .master = s.out.id,
-        .main = @intCast(s.out.get(0)),
+        .main = @intCast(s.out.nearest(0)),
     };
     for (s.strips.items) |*strip| {
         for (strip.clips, 0..) |clip, k| {
@@ -36,8 +42,8 @@ pub fn view(l: *Live) Control.View {
     if (s.open.strip < s.strips.items.len) {
         const x = s.strip();
         v.channel = x.channel.id;
-        v.level = @intCast(x.channel.get(0));
-        v.muted = x.channel.get(2) != 0;
+        v.level = @intCast(x.channel.nearest(0));
+        v.muted = x.channel.nearest(2) != 0;
         v.number = s.open.strip + 1;
         v.selected = if (x.launched) |k| @intCast(k) else null;
         var buf: [Label.room + 8]u8 = undefined;
@@ -45,6 +51,49 @@ pub fn view(l: *Live) Control.View {
         v.len = @min(name.len, v.name.len);
         @memcpy(v.name[0..v.len], name[0..v.len]);
     }
+    const bank = &s.surface.banks[l.bank];
+    v.surface_bank = l.bank;
+    v.bank_name = .from(bank.name.text());
+    for (&bank.slots, &v.slots) |*slot, *copy| {
+        const m = slot.resolve(s) orelse continue;
+        var label: [48]u8 = undefined;
+        var buf: [16]u8 = undefined;
+        copy.* = .{
+            .active = true,
+            .name = .from(Bindings.name(s, slot, m, &label)),
+            .kind = switch (slot.kind) {
+                .knob => .knob,
+                .fader => .fader,
+                .button => .button,
+            },
+            .value = @intFromFloat(@round(Bindings.value(m, slot.index) * 127)),
+            .display = .from(Bindings.shown(m, slot.index, &buf)),
+        };
+    }
+    v.mix_banks = (s.strips.items.len + 7) / 8;
+    l.mix_bank = @min(l.mix_bank, v.mix_banks -| 1);
+    v.mix_bank = l.mix_bank;
+    for (&v.strips, 0..) |*strip, i| {
+        const n = 8 * l.mix_bank + i;
+        if (n >= s.strips.items.len) break;
+        const m = s.strips.items[n].channel;
+        var label: [Label.room + 8]u8 = undefined;
+        strip.* = .{ .id = m.id, .name = .from(s.called(n, &label)), .level = @intCast(m.nearest(0)), .muted = m.nearest(2) != 0 };
+    }
+    const seq = l.steps.view(s);
+    v.steps = .{
+        .available = seq.lanes != 0,
+        .enabled = seq.enabled,
+        .lane = .from(seq.name.text()),
+        .reason = if (seq.lanes == 0) .from(seq.name.text()) else .{},
+        .lanes = seq.lanes,
+        .page = seq.page,
+        .pages = seq.pages,
+        .count = @intCast(16 - @clz(seq.valid)),
+        .valid = seq.valid,
+        .on = seq.bits,
+        .current = seq.cursor,
+    };
     return v;
 }
 
@@ -126,7 +175,7 @@ pub fn receive(l: *Live, ns: u64, bytes: []const u8) void {
         },
         0xa0 => event.move = .{ .number = midi.pressure, .value = unit(b), .pitch = a },
         0xb0 => {
-            if (l.control_channel == ch and l.mapping.control(&l.queue, ns, &l.view(), a, b)) return;
+            if (l.control_channel == ch and (a >= 20 and a <= 27 or a >= 32 and a <= 61 or a >= 70 and a <= 77) and l.mapping.control(&l.queue, ns, &l.view(), a, b)) return;
             if (a == 120 or a >= 123) {
                 l.flush |= channel_bit;
                 l.release(ns);
@@ -165,7 +214,8 @@ fn unit(x: u7) f32 {
 fn level(l: *Live, id: u32, value: ?u8, delta: i8) void {
     const m = l.session.patch.find(id) orelse return;
     if (m.kind != .out and m.kind != .channel) return;
-    m.set(0, if (value) |v| v else m.get(0) + delta);
+    const requested: i32 = if (value) |v| v else m.baseNearest(0) + delta;
+    Hands.pick(l.session, .{ .id = id, .index = 0 }, std.math.clamp(requested, 0, if (m.kind == .out) Control.master_max else Control.track_max));
 }
 
 pub fn dispatch(l: *Live, ns: u64) void {
@@ -179,6 +229,13 @@ pub fn dispatch(l: *Live, ns: u64) void {
     while (l.queue.pop()) |e| {
         const count = s.strips.items.len;
         switch (e.action) {
+            .surface_bank => |bank| l.bank = bank,
+            .parameter => |a| Bindings.set(s, &s.surface.banks[a.bank].slots[a.slot], a.value),
+            .mix_bank => |by| l.mix_bank = @intCast(std.math.clamp(@as(i32, @intCast(l.mix_bank)) + by, 0, @as(i32, @intCast((count -| 1) / 8)))),
+            .step => |i| l.steps.press(s, .{ .step = i }),
+            .step_page => |by| l.steps.press(s, .{ .page = by }),
+            .lane => |by| l.steps.press(s, .{ .lane = by }),
+            .sequence => l.steps.press(s, .sequence),
             .play => s.engine.perform(true),
             .stop => s.engine.perform(false),
             .toggle => s.toggle(),
@@ -201,10 +258,14 @@ pub fn dispatch(l: *Live, ns: u64) void {
             },
             .scene => |scene| if (scene < Session.scenes and l.view().scenes & (@as(u16, 1) << @intCast(scene)) != 0) {
                 s.launchScene(scene);
+                s.show(.{ .strip = s.open.strip, .scene = scene });
             },
             .launch => if (count != 0 and s.at(s.open) != null) s.launch(s.open),
             .mute => |id| if (s.patch.find(id)) |m| {
-                if (m.kind == .channel) m.set(2, @intFromBool(m.get(2) == 0));
+                if (m.kind == .channel) {
+                    Hands.pick(s, .{ .id = id, .index = 2 }, @intFromBool(m.baseNearest(2) == 0));
+                    s.balance();
+                }
             },
             .level => |a| l.level(a.id, a.value, 0),
             .nudge => |a| l.level(a.id, null, a.steps),

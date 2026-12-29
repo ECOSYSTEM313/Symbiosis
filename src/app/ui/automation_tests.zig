@@ -212,12 +212,12 @@ test "the list has everything on the tracks that moves, and nothing else" {
     try expect(pads.len > 1 and pads[0].module == s.strips.items[drums].channel.id and pads[1].pad.id == rack.id);
     try t.click(.{ .unfold = pads[1] });
     const kick = x.rows(.ride, &some);
-    // Five mixer controls per pad, followed by the pad's synth controls.
-    const banks = [_]usize{ Drum.level, Drum.side, Drum.choke, Drum.mute, Drum.solo };
+    // Seven mixer controls per pad, followed by the pad's synth controls.
+    const banks = Drum.controls;
     try expect(kick.len > banks.len + 5);
     for (banks, kick[0..banks.len]) |bank, item| {
         try equal(rack.id, item.knob.id);
-        try equal(bank + pads[1].pad.index, item.knob.index);
+        try equal(Drum.control(bank, pads[1].pad.index), item.knob.index);
     }
     const voice = s.patch.onPad(rack.id, @intCast(pads[1].pad.index)).?;
     try equal(voice.id, kick[banks.len].knob.id);

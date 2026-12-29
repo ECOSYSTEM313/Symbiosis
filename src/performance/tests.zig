@@ -227,3 +227,102 @@ test "performance hardware duplex monitor duplicates mono and isolates nonfinite
     try equal(sig.Pair{ 0.25, 0 }, out[1]);
     try equal(sig.Pair{ 0, -0.5 }, out[2]);
 }
+
+test "performance controls recall four controller banks and a mapped rack macro drives its links" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    const macro = try s.load(i, .{ .kind = .macros }, null);
+    const amp = try s.put(.amp, 0, s.strip().module.id);
+    try s.patch.lead(.{ .from = macro.id, .macro = 7, .to = amp.id, .index = 0, .low = 0.8, .high = 0.2, .bend = 0 });
+    try s.patch.lead(.{ .from = macro.id, .macro = 7, .to = amp.id, .index = 1, .low = 0, .high = 1, .bend = 0 });
+    try s.engine.publish(&s.patch);
+
+    var l = Live{ .session = s, .control_channel = 15 };
+    for (&s.surface.banks, 0..) |*bank, bank_id| {
+        try expect(bank.slots[0].bind(s, macro.id, bank_id));
+        l.receive(1, &.{ 0xbf, @intCast(56 + bank_id), 127 });
+        l.dispatch(2);
+        try equal(bank_id, l.view().surface_bank);
+        l.receive(3, &.{ 0xbf, 48, 127 });
+        l.dispatch(4);
+        try equal(1000, macro.get(bank_id));
+    }
+    const last = &s.surface.banks[3];
+    last.name = .from("Live");
+    last.slots[7].name = .from("Crossfade");
+    last.slots[7].kind = .fader;
+    try expect(last.slots[7].bind(s, macro.id, 7));
+    try std.testing.expectEqualStrings("Live", l.view().bank_name.text());
+    try std.testing.expectEqualStrings("Crossfade", l.view().slots[7].name.text());
+    try equal(.fader, l.view().slots[7].kind);
+    // Ordinary MIDI on another channel must never turn a surface control.
+    l.receive(5, &.{ 0xbe, 55, 127 });
+    try equal(55, s.engine.inbox.pop().?.move.?.number);
+    try equal(0, macro.get(7));
+    l.receive(6, &.{ 0xbf, 55, 127 });
+    l.dispatch(7);
+    var out: [sig.block]sig.Pair = undefined;
+    s.engine.perform(true);
+    s.engine.render(&out);
+    try equal(127, l.view().slots[7].value);
+    try equal(20, amp.nearest(0));
+    try equal(100, amp.nearest(1));
+
+    last.slots[1].kind = .button;
+    try expect(last.slots[1].bind(s, s.strip().channel.id, 2));
+    l.receive(8, &.{ 0xbf, 49, 127 });
+    l.dispatch(9);
+    l.receive(10, &.{ 0xbf, 49, 127 });
+    l.dispatch(11);
+    try expect(l.view().muted);
+    l.receive(12, &.{ 0xbf, 49, 0 });
+    l.receive(13, &.{ 0xbf, 49, 127 });
+    l.dispatch(14);
+    try expect(!l.view().muted);
+}
+
+test "performance controls bank mixer faders independently and edit the newly launched scene by touch" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    for (0..8) |_| _ = try s.addTrack(.audio);
+    try s.newClip(.{ .strip = i, .scene = 2 });
+    s.setLength(19);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    var l = Live{ .session = s, .control_channel = 15 };
+    try equal(2, l.view().mix_banks);
+    l.receive(1, &.{ 0xbf, 77, 127 });
+    l.receive(2, &.{ 0xbf, 61, 127 });
+    l.dispatch(3);
+    try equal(125, s.strips.items[7].channel.get(0));
+    try equal(1, l.view().mix_bank);
+    try equal(0, l.view().strips[1].id);
+    l.receive(4, &.{ 0xbf, 70, 0 });
+    l.receive(5, &.{ 0xbf, 77, 0 }); // missing fader on the last page
+    l.receive(6, &.{ 0xbf, 60, 127 });
+    l.dispatch(7);
+    try equal(0, s.strips.items[8].channel.get(0));
+    try equal(125, s.strips.items[7].channel.get(0));
+    try equal(100, s.strips.items[0].channel.get(0));
+    try equal(0, l.view().mix_bank);
+    try expect(s.engine.inbox.empty());
+
+    l.receive(8, &.{ 0xbf, 34, 127 });
+    l.dispatch(9);
+    try equal(2, s.open.scene);
+    try equal(2, l.view().steps.pages);
+    const link = l.queue.link(.touch);
+    l.queue.push(link, 10, .{ .step_page = 1 });
+    l.queue.push(link, 11, .{ .lane = 3 });
+    l.queue.push(link, 12, .{ .step = 2 });
+    l.queue.push(link, 13, .{ .step = 3 }); // outside the 19-step clip
+    l.dispatch(14);
+    try equal(4, l.view().steps.on);
+    try equal(7, l.view().steps.valid);
+    try equal(1, s.slot().?.clip.count);
+    const n = s.slot().?.clip.notes()[0];
+    try equal(63, n.pitch);
+    try equal(18 * @import("../rack/track.zig").ticks_per_step, n.start);
+    try equal(0, s.at(.{ .strip = i, .scene = 0 }).?.body.notes.clip.count);
+}

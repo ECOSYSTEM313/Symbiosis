@@ -166,3 +166,154 @@ test "DRUM CANYON retires an empty sampler on a short audio callback" {
     r.run(0, 32);
     try expect(!r.awake(0));
 }
+
+test "48 pad mixer controls have unique reversible indices including automation beyond 255" {
+    var r = try Rack.init();
+    defer r.deinit();
+    try equal(48, Drum.pads);
+    var seen: [Drum.legacy]bool = @splat(false);
+    for (0..Drum.pads) |i| {
+        try equal(i, Drum.padOf(@intCast(Drum.first_key + i)));
+        for (Drum.controls) |base| {
+            const k = Drum.control(base, i);
+            try expect(!seen[k] and r.m.moves(k));
+            seen[k] = true;
+            try equal(i, Drum.padAt(k));
+            try equal(base, Drum.controlAt(k));
+            if (i < Drum.bank) try equal(base + i, k);
+        }
+    }
+    for (seen) |was| try expect(was);
+    try expect(!r.m.moves(Drum.legacy));
+    try expect(r.m.setNamed("SUSTAIN 48", -45));
+    const last = Drum.control(Drum.sustain, 47);
+    try expect(last > 255);
+    try equal(-45, r.m.get(last));
+    r.m.ride(last, 1, 1, 1);
+    try equal(100, r.m.nearest(last));
+    try equal(0, r.m.nearest(Drum.control(Drum.sustain, 15)));
+}
+
+test "48 simultaneous notes, high mouse bits and split callbacks reach independent voices" {
+    var r = try Rack.init();
+    defer r.deinit();
+    for (0..Drum.pads) |i| {
+        try r.add(i);
+        try r.note(i % 2, @intCast(Drum.first_key + i), @intCast(i), true);
+    }
+    r.run(0, 27);
+    for (0..Drum.pads) |i| try equal(i < 27, r.awake(i));
+    r.run(27, sig.block);
+    for (0..Drum.pads) |i| try expect(r.awake(i));
+    r.m.set(Drum.control(Drum.solo, 47), 1);
+    r.blocks(12);
+    for (0..Drum.pads) |i| try equal(i == 47, r.awake(i));
+    r.m.set(Drum.control(Drum.solo, 47), 0);
+    r.m.set(Drum.control(Drum.choke, 47), 2);
+    r.m.set(Drum.control(Drum.choke, 16), 2);
+    r.m.poked.store((1 << 16) | (1 << 47), .monotonic);
+    r.blocks(12);
+    try expect(!r.awake(16) and r.awake(47));
+    try r.note(0, 52, 15, true);
+    r.blocks(12);
+    try expect(r.awake(16) and !r.awake(47));
+}
+
+test "empty upper keys are silent on new kits and retain individual GM aliases on old kits" {
+    var r = try Rack.init();
+    defer r.deinit();
+    try r.add(13);
+    try r.note(0, 52, 0, true);
+    r.blocks(1);
+    try expect(!r.awake(13));
+    r.m.set(Drum.legacy, 1);
+    try equal(13, Drum.padFor(r.m, 52));
+    try r.note(0, 52, 0, true);
+    r.blocks(1);
+    try expect(r.awake(13));
+    var patch = @import("patch.zig"){ .alloc = alloc, .rate = 48000 };
+    defer patch.deinit();
+    const kit = try patch.add(.drums);
+    kit.set(Drum.legacy, 1);
+    _ = try patch.setPad(kit, 7, .wolf16);
+    try equal(13, Drum.padFor(kit, 52));
+    _ = try patch.setPad(kit, 16, .monster_hat);
+    try equal(16, Drum.padFor(kit, 52));
+    try equal(13, Drum.padFor(kit, 55));
+    try equal(8, Drum.padFor(kit, 82));
+    const wolf = (try patch.setPad(kit, 47, .wolf16)).?;
+    try equal(47, Drum.padFor(kit, 83));
+    try equal(8, Drum.padFor(kit, 82));
+    _ = try patch.setPad(kit, 16, null);
+    try equal(13, Drum.padFor(kit, 52));
+    try equal(47, Drum.padFor(kit, 83));
+    // Moving a voice directly is how swap and undo change pad membership.
+    wolf.pad = 46;
+    const plan = try patch.compile();
+    defer plan.destroy();
+    try equal(46, Drum.padFor(kit, 82));
+    try equal(1, Drum.padFor(kit, 83));
+    try equal(13, Drum.padFor(kit, 52));
+    patch.remove(kit.id);
+    try equal(0, patch.modules.items.len);
+}
+
+test "legacy routing uses the playing plan's pads and a muted upper pad cannot sound a GM alias" {
+    var r = try Rack.init();
+    defer r.deinit();
+    for ([_]usize{ 8, 13, 16 }) |i| try r.add(i);
+    r.m.set(Drum.legacy, 1);
+    // The editor has already moved the sound from key 52 to 82. The
+    // currently playing plan still owns the previous layout.
+    r.m.state.drums.markPad(46, true);
+    try equal(13, Drum.padFor(r.m, 52));
+    try equal(46, Drum.padFor(r.m, 82));
+    r.m.set(Drum.control(Drum.mute, 16), 1);
+    try r.note(0, 52, 0, true);
+    r.blocks(1);
+    try expect(!r.awake(13) and !r.awake(16));
+    r.m.set(Drum.control(Drum.mute, 16), 0);
+    try r.note(0, 52, 0, true);
+    try r.note(0, 82, 1, true);
+    r.blocks(1);
+    try expect(r.awake(16) and r.awake(8) and !r.awake(13));
+    try r.note(0, 55, 0, true);
+    r.blocks(1);
+    try expect(r.awake(13));
+}
+
+test "per-pad attack shapes the leading edge and sustain shapes the tail of a Wolf hit" {
+    const Session = @import("../app/session.zig");
+    var wave: [8192]f32 = undefined;
+    for (&wave, 0..) |*x, i| x.* = 0.25 * @sin(2 * std.math.pi * @as(f32, @floatFromInt(i % 64)) / 64);
+    var r = try Rack.init();
+    defer r.deinit();
+    // Same sample hard panned to each side. Only pad 48 is processed.
+    for ([_]usize{ 0, 47 }) |i| {
+        const m = try Module.create(alloc, .wolf16, @intCast(i + 2), 48000);
+        r.pads[i] = m;
+        m.parent = r.m.id;
+        m.pad = @intCast(i);
+        Session.setSample(m, try .init(alloc, "Pulse", 48000, &wave));
+        r.m.set(Drum.control(Drum.side, i), if (i == 0) -100 else 100);
+    }
+    r.m.set(Drum.control(Drum.attack, 47), 100);
+    r.m.set(Drum.control(Drum.sustain, 47), -100);
+    r.m.poked.store(1 | (1 << 47), .monotonic);
+    var start = sig.both(0);
+    var end = sig.both(0);
+    for (0..96) |b| {
+        r.blocks(1);
+        for (r.m.out[0].audio.data[0]) |x| {
+            if (b < 2) start += @abs(x);
+            if (b > 90) end += @abs(x);
+        }
+    }
+    try expect(start[0] > 0.1 and start[1] > 2 * start[0]);
+    try expect(end[0] > 0.1 and end[1] < 0.4 * end[0]);
+    // Bypassing a live shaper returns to the exact dry signal after smoothing.
+    r.m.set(Drum.control(Drum.attack, 47), 0);
+    r.m.set(Drum.control(Drum.sustain, 47), 0);
+    r.blocks(10);
+    for (r.m.out[0].audio.data[0]) |x| try equal(x[0], x[1]);
+}

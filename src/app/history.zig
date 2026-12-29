@@ -61,6 +61,7 @@ pub const State = struct {
     lyrics: []const u8,
     burst: u32,
     links: []Session.Remote.Link,
+    surface: @FieldType(Session, "surface"),
     bounce: @FieldType(Session, "bounce"),
     tempo: f32,
     open: Session.Spot,
@@ -204,6 +205,7 @@ fn keep(h: *const History, s: *const Session) !*State {
         to.* = k;
     };
     x.links = try a.dupe(Session.Remote.Link, s.remote.links.items);
+    x.surface = s.surface;
     x.bounce = s.bounce;
     x.tempo = s.engine.tempo.load(.monotonic);
     x.open = s.open;
@@ -256,7 +258,7 @@ pub fn alike(a: *const Session.Slot, b: *const Session.Slot, numbers: bool) bool
 }
 /// All but the lyrics.
 fn same(x: *const State, s: *const Session) bool {
-    if (!s.mix.same(x.mix)) return false;
+    if (!s.mix.same(x.mix) or !x.surface.same(&s.surface)) return false;
     if (x.tempo != s.engine.tempo.load(.monotonic) or !x.bounce.same(&s.bounce)) return false;
     if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.reins.len != s.patch.reins.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
@@ -492,6 +494,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     }
     s.remote.links.clearRetainingCapacity();
     for (x.links) |*l| s.remote.links.appendAssumeCapacity(l.fresh());
+    s.surface = x.surface;
     s.bounce = x.bounce;
     s.engine.tempo.store(x.tempo, .monotonic);
     s.open = .{ .strip = Session.Groups.shown(s, @min(s.open.strip, s.strips.items.len - 1)), .scene = s.open.scene };

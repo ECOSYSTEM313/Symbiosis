@@ -108,6 +108,7 @@ pub const all = [_]Menu{
         .{ .title = "Session View", .key = "2", .with = option, .what = .session_view, .also = "grid clips" },
         .{ .title = "DJ View", .key = "3", .with = option, .what = .dj_view, .also = "decks mix" },
         .{ .title = "Studio View", .key = "4", .with = option, .what = .studio_view },
+        .{ .title = "Controls View", .key = "8", .with = option, .what = .controls_view, .also = "touch macro fader sequencer bubble" },
         .{ .title = "Lock or Unlock View", .key = "l", .with = option, .what = .view_lock, .also = "show live" },
         line,
         .{ .title = "Grid or Timeline", .key = "1", .what = .page, .also = "session arrangement" },

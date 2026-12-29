@@ -117,7 +117,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32) void {
         .jack => |j| if (m.shows(j.output, j.index)) ui.say(shut(s, m, j.output, j.index)) else p.shown_jacks.put(j.output, j.index, true),
         .knob => |i| if (p.knobFor(i)) |k| {
             if (s.moved(m, Plugin.first_knob + k)) {
-                ui.status = "A clip, a macro or a MIDI control moves this knob, so it stays. Take that away first.";
+                ui.status = "A clip, macro, MIDI mapping or performance control uses this knob. Remove that assignment first.";
                 return;
             }
             if (k >= Plugin.steady) shut(s, m, false, Plugin.cvJack(k)) catch |e| return ui.say(e);
@@ -132,7 +132,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32) void {
                 ui.status = "CV 1 and CV 2 are on every plug-in.";
             } else if (m.shows(false, jack)) {
                 if (s.moved(m, Plugin.amountAt(k))) {
-                    ui.status = "A clip, a macro or a MIDI control moves the amount of this jack, so it stays.";
+                    ui.status = "A clip, macro, MIDI mapping or performance control uses this jack amount. Remove that assignment first.";
                 } else ui.say(shut(s, m, false, jack));
             } else p.shown_jacks.in.set(jack);
         },

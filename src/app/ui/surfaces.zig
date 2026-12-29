@@ -68,7 +68,7 @@ pub const Live = struct {
     octave: i32 = 3,
     /// Where the steps in sight begin, in ticks, and the drum pad that they are about.
     at: u32 = 0,
-    pad: u4 = 0,
+    pad: u6 = 0,
     /// The lowest pad of the drum rack on the steps page.
     kit: i32 = 0,
     hold: ?Hold = null,
@@ -357,10 +357,10 @@ fn device(ui: *const Ui, s: *Session) ?*Module {
     return null;
 }
 /// The settings of a device that can be turned, in their order.
-fn knobsOf(m: *const Module, out: ?*[256]u16) usize {
+fn knobsOf(m: *const Module, out: ?*[Drum.rack_params.len]u16) usize {
     var n: usize = 0;
     for (0..m.params.len) |i| if (panel.nameOf(m, i) != null) {
-        if (n == 256) break;
+        if (n == Drum.rack_params.len) break;
         if (out) |o| o[n] = @intCast(i);
         n += 1;
     };
@@ -368,7 +368,7 @@ fn knobsOf(m: *const Module, out: ?*[256]u16) usize {
 }
 fn knobAt(ui: *const Ui, s: *Session, live: *const Live, k: u8) ?Hands.Knob {
     const m = device(ui, s) orelse return null;
-    var all: [256]u16 = undefined;
+    var all: [Drum.rack_params.len]u16 = undefined;
     const n = knobsOf(m, &all);
     const i = @min(live.bank, (n -| 1) / 8) * 8 + k;
     return if (i < n) .{ .id = m.id, .index = all[i] } else null;
@@ -413,15 +413,21 @@ fn switched(s: *const Session, i: usize, index: usize) bool {
 
 const Key = union(enum) {
     none,
+    alias,
     /// A key, and how hard it is, unless that is up to the pad.
-    note: struct { pitch: u7, velocity: u7 = 0, root: bool = false, drum: ?u4 = null },
+    note: struct { pitch: u7, velocity: u7 = 0, root: bool = false, drum: ?u6 = null },
     /// One of the velocities of the chosen drum.
     hard: struct { pitch: u7, velocity: u7 },
     /// A step of the chosen drum.
     step: u32,
 };
-fn isDrums(s: *const Session) bool {
-    return s.strip().sort() == .midi and Tracker.drums(s);
+fn drumKit(s: *const Session) ?*const Module {
+    return if (s.strip().sort() == .midi) Tracker.drumKit(s) else null;
+}
+/// Drum cells and lamps represent the receiving pad. Stored MIDI pitches
+/// remain unchanged, including GM aliases from older projects.
+fn gridPitch(kit: ?*const Module, pitch: u7) u7 {
+    return if (kit) |m| @intCast(Drum.first_key + Drum.padFor(m, pitch)) else pitch;
 }
 /// The key of a clip: its root, and its scale by its number.
 fn scaleOf(s: *const Session) struct { i32, chrono.music.PitchSet } {
@@ -434,23 +440,28 @@ fn pitchOf(s: *const Session, octave: i32, degree: i32) ?u7 {
     const pitch = 12 * (octave + 1) + root + scale.interval(@intCast(degree));
     return if (pitch >= 0 and pitch <= 127) @intCast(pitch) else null;
 }
-fn keyAt(s: *const Session, live: *const Live, column: u8, row: u8) Key {
+fn keyAt(s: *const Session, kit: ?*const Module, live: *const Live, column: u8, row: u8) Key {
     if (s.strip().sort() != .midi) return .none;
     const size = live.model().grid();
     const up = size[1] - 1 - row;
-    if (!isDrums(s)) {
+    if (kit == null) {
         // The next row begins three notes higher, so that chords lie under one hand.
         const degree: i32 = @as(i32, column) + @as(i32, up) * (if (size[0] > 4) @as(i32, 3) else size[0]);
         const pitch = pitchOf(s, live.octave, degree) orelse return .none;
         return .{ .note = .{ .pitch = pitch, .root = @mod(pitch - scaleOf(s)[0], 12) == 0 } };
     }
-    const pad: usize = if (size[1] < 4) @as(usize, column / 4) * size[1] * 4 + @as(usize, up) * 4 + column % 4 else if (up < 4 and column < 4) @as(usize, up) * 4 + column else {
+    const local: usize = if (size[1] < 4) @as(usize, column / 4) * size[1] * 4 + @as(usize, up) * 4 + column % 4 else if (up < 4 and column < 4) @as(usize, up) * 4 + column else {
         const chosen: u7 = @intCast(Drum.first_key + @as(usize, live.pad));
+        if (gridPitch(kit, chosen) != chosen) return .alias;
         if (up < 4 and column < 8) return .{ .hard = .{ .pitch = chosen, .velocity = @intCast((@as(u32, up) * 4 + column - 3) * 127 / 16) } };
         if (size[0] >= 16) return if (column >= 8) .{ .step = @as(u32, row) * (size[0] - 8) + column - 8 } else .none;
         return if (up >= 4) .{ .step = @as(u32, row) * size[0] + column } else .none;
     };
-    return if (pad < Drum.pads) .{ .note = .{ .pitch = @intCast(Drum.first_key + pad), .drum = @intCast(pad) } } else .none;
+    const pad = @as(usize, live.pad / Drum.bank) * Drum.bank + local;
+    if (pad >= Drum.pads) return .none;
+    const pitch: u7 = @intCast(Drum.first_key + pad);
+    if (gridPitch(kit, pitch) != pitch) return .alias;
+    return .{ .note = .{ .pitch = pitch, .drum = @intCast(pad) } };
 }
 /// How many steps of the chosen drum are in sight beside its pads.
 fn stepsBeside(live: *const Live) u32 {
@@ -462,9 +473,9 @@ fn stepsBeside(live: *const Live) u32 {
 // The steps.
 
 /// The key of a row on the steps page.
-fn rowPitch(s: *const Session, live: *const Live, row: u8) ?u7 {
+fn rowPitch(s: *const Session, kit: ?*const Module, live: *const Live, row: u8) ?u7 {
     const up = @as(i32, live.model().grid()[1]) - 1 - row;
-    if (!isDrums(s)) return pitchOf(s, live.octave, up);
+    if (kit == null) return pitchOf(s, live.octave, up);
     const pad = live.kit + up;
     return if (pad >= 0 and pad < Drum.pads) @intCast(Drum.first_key + pad) else null;
 }
@@ -482,23 +493,27 @@ fn turnPage(ui: *const Ui, s: *const Session, live: *Live, by: i32) void {
     live.at = page * @as(u32, @intCast(std.math.clamp(@as(i32, @intCast(live.at / page)) + by, 0, @as(i32, @intCast(last)))));
 }
 /// A note that begins in a step, or one that goes on there.
-fn noteIn(c: *const Track.Clip, lane: usize, pitch: u7, when: u32, step: u32) ?struct { usize, bool } {
+fn noteIn(c: *const Track.Clip, kit: ?*const Module, lane: usize, pitch: u7, when: u32, step: u32) ?struct { usize, bool } {
     var found: ?usize = null;
     for (c.notes(), 0..) |n, i| {
-        if (n.lane != lane or n.pitch != pitch or n.start >= when + step) continue;
+        if (n.lane != lane or n.start >= when + step or gridPitch(kit, n.pitch) != pitch) continue;
         if (n.start >= when) return .{ i, true };
         if (n.start + n.length > when) found = i;
     }
     return if (found) |i| .{ i, false } else null;
 }
-fn pressStep(ui: *Ui, s: *Session, live: *Live, pad: [2]u8, pitch: u7, when: u32, hard: u7) void {
+fn pressStep(ui: *Ui, s: *Session, kit: ?*const Module, live: *Live, pad: [2]u8, pitch: u7, when: u32, hard: u7) void {
+    if (gridPitch(kit, pitch) != pitch) {
+        ui.status = Tracker.alias_warning;
+        return;
+    }
     if (s.slot() == null and s.strip().sort() == .midi and s.opened() == null) ui.command(s, .new_clip);
     const n = s.slot() orelse return;
     if (when >= n.clip.length()) return;
     const step = notes.stepOf(ui);
     // A second pad to the right of one that is held: the note goes on until there.
     if (live.hold) |*h| if (h.clip == n.clip.id and h.pitch == pitch and when > h.tick) {
-        const at = noteIn(&n.clip, s.lane(), pitch, h.tick, step) orelse return;
+        const at = noteIn(&n.clip, kit, s.lane(), pitch, h.tick, step) orelse return;
         const c = &n.clip;
         notes.none(s);
         c.played[at[0]].length = when + step - c.played[at[0]].start;
@@ -511,7 +526,7 @@ fn pressStep(ui: *Ui, s: *Session, live: *Live, pad: [2]u8, pitch: u7, when: u32
     };
     ui.roll.at = when;
     ui.roll.whole = false;
-    const there = noteIn(&n.clip, s.lane(), pitch, when, step);
+    const there = noteIn(&n.clip, kit, s.lane(), pitch, when, step);
     const old = there != null and there.?[1];
     if (!old) _ = notes.add(ui, s, pitch, hard) orelse return;
     live.hold = .{ .pad = pad, .clip = n.clip.id, .tick = when, .pitch = pitch, .old = old };
@@ -525,7 +540,7 @@ fn letGoStep(ui: *Ui, s: *Session, live: *Live, pad: [2]u8) void {
     if (!h.old or h.stretched) return;
     const n = s.slot() orelse return;
     if (n.clip.id != h.clip) return;
-    if (noteIn(&n.clip, s.lane(), h.pitch, h.tick, notes.stepOf(ui))) |x| notes.remove(s, x[0]);
+    if (noteIn(&n.clip, drumKit(s), s.lane(), h.pitch, h.tick, notes.stepOf(ui))) |x| notes.remove(s, x[0]);
 }
 
 // The mixer page.
@@ -643,19 +658,21 @@ fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, t
     ui.status = "";
     const model = live.model();
     const shift = live.holds(.shift);
+    const kit = if (c.job == .pad and (live.page == .keys or live.page == .steps)) drumKit(s) else null;
     ui.map.moved = Midi.now();
     switch (c.job) {
         .dj_dial, .dj, .none, .shift, .delete, .double, .touch, .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down => {},
         .pad => |p| switch (live.page) {
             .session => pressClip(ui, s, live, p),
-            .keys => switch (keyAt(s, live, p[0], p[1])) {
+            .keys => switch (keyAt(s, kit, live, p[0], p[1])) {
                 .none, .hard => {},
+                .alias => ui.status = Tracker.alias_warning,
                 .note => |k| if (k.drum) |d| {
                     live.pad = d;
                 },
-                .step => |k| pressStep(ui, s, live, p, @intCast(Drum.first_key + @as(usize, live.pad)), live.at + k * notes.stepOf(ui), 100),
+                .step => |k| pressStep(ui, s, kit, live, p, @intCast(Drum.first_key + @as(usize, live.pad)), live.at + k * notes.stepOf(ui), 100),
             },
-            .steps => if (rowPitch(s, live, p[1])) |pitch| pressStep(ui, s, live, p, pitch, live.at + p[0] * notes.stepOf(ui), if (model.flat) 100 else hard),
+            .steps => if (rowPitch(s, kit, live, p[1])) |pitch| pressStep(ui, s, kit, live, p, pitch, live.at + p[0] * notes.stepOf(ui), if (model.flat) 100 else hard),
             .mixer => pressBoard(ui, s, live, p),
         },
         .scene => |r| switch (live.page) {
@@ -732,7 +749,13 @@ fn move(ui: *Ui, s: *Session, live: *Live, across: i32, below: i32, far: bool) v
     if (model.grid()[0] > 0) switch (live.page) {
         .keys, .steps => {
             if (across != 0) return turnPage(ui, s, live, if (far) 4 * across else across);
-            if (isDrums(s)) live.kit = std.math.clamp(live.kit - 4 * below, 0, @max(0, Drum.pads - @as(i32, model.grid()[1]))) else live.octave = std.math.clamp(live.octave - below, -1, 8);
+            if (drumKit(s) != null) {
+                if (live.page == .keys) {
+                    const bank = std.math.clamp(@as(i32, live.pad / Drum.bank) - below, 0, Drum.pads / Drum.bank - 1);
+                    live.pad = @intCast(bank * Drum.bank + live.pad % Drum.bank);
+                    live.kit = bank * Drum.bank;
+                } else live.kit = std.math.clamp(live.kit - 4 * below, 0, @max(0, Drum.pads - @as(i32, model.grid()[1])));
+            } else live.octave = std.math.clamp(live.octave - below, -1, 8);
             return;
         },
         .session, .mixer => {},
@@ -865,7 +888,7 @@ const Steps = struct {
     /// The step that plays.
     head: ?u32 = null,
 
-    fn see(ui: *Ui, s: *const Session, live: *const Live) Steps {
+    fn see(ui: *Ui, s: *const Session, kit: ?*const Module, live: *const Live) Steps {
         var x = Steps{ .step = notes.stepOf(ui) };
         const n = s.slot() orelse return x;
         const c = &n.clip;
@@ -875,12 +898,12 @@ const Steps = struct {
             if (when >= live.at) x.head = (when - live.at) / x.step;
         }
         var rows: [Model.wide]?u7 = @splat(null);
-        if (live.page == .keys) rows[0] = @intCast(Drum.first_key + @as(usize, live.pad)) else for (rows[0..live.model().grid()[1]], 0..) |*r, i| r.* = rowPitch(s, live, @intCast(i));
+        if (live.page == .keys) rows[0] = @intCast(Drum.first_key + @as(usize, live.pad)) else for (rows[0..live.model().grid()[1]], 0..) |*r, i| r.* = rowPitch(s, kit, live, @intCast(i));
         if (c.sequencer) {
             const pass = clip.passOf(s, c);
-            for (ui.work.sequence(c, pass)) |m| if (m.lane == s.lane()) x.put(live, &rows, m.pitch, m.tick - pass * x.long, m.end - pass * x.long, 1);
+            for (ui.work.sequence(c, pass)) |m| if (m.lane == s.lane()) x.put(live, &rows, gridPitch(kit, m.pitch), m.tick - pass * x.long, m.end - pass * x.long, 1);
         }
-        for (c.notes()) |m| if (m.lane == s.lane()) x.put(live, &rows, m.pitch, m.start, @as(i64, m.start) + m.length, 3);
+        for (c.notes()) |m| if (m.lane == s.lane()) x.put(live, &rows, gridPitch(kit, m.pitch), m.start, @as(i64, m.start) + m.length, 3);
         return x;
     }
     fn put(x: *Steps, live: *const Live, rows: *const [Model.wide]?u7, pitch: u7, start: i64, end: i64, what: u2) void {
@@ -902,12 +925,12 @@ const Steps = struct {
         };
     }
 };
-fn padLamp(ui: *const Ui, s: *Session, live: *const Live, steps: *const Steps, p: [2]u8, pressed: bool) Lamp {
+fn padLamp(ui: *const Ui, s: *Session, kit: ?*const Module, live: *const Live, steps: *const Steps, p: [2]u8, pressed: bool) Lamp {
     const color = vivid(grid.colorAt(s, s.open.strip));
     switch (live.page) {
         .session => return clipLamp(s, spotAt(s, live, p[0], p[1]) orelse return .{}),
-        .keys => switch (keyAt(s, live, p[0], p[1])) {
-            .none => return .{},
+        .keys => switch (keyAt(s, kit, live, p[0], p[1])) {
+            .none, .alias => return .{},
             .hard => |k| return if (pressed) .{ .color = white, .role = .plays } else .{ .color = darker(amber, 1 + (127 - @as(u32, k.velocity)) / 12), .role = if (k.velocity > 100) .on else .dim },
             .step => |k| return steps.lamp(0, k, live.at + k * steps.step, color),
             .note => |k| {
@@ -917,10 +940,11 @@ fn padLamp(ui: *const Ui, s: *Session, live: *const Live, steps: *const Steps, p
             },
         },
         .steps => {
-            const pitch = rowPitch(s, live, p[1]) orelse return .{};
+            const pitch = rowPitch(s, kit, live, p[1]) orelse return .{};
+            if (gridPitch(kit, pitch) != pitch) return .{};
             const x = steps.lamp(p[1], p[0], live.at + p[0] * steps.step, color);
             // The row of the root is easy to find.
-            const root = !isDrums(s) and @mod(pitch - scaleOf(s)[0], 12) == 0;
+            const root = kit == null and @mod(pitch - scaleOf(s)[0], 12) == 0;
             return if (x.role == .dark and root and live.at + p[0] * steps.step < steps.long) .{ .color = faint, .role = .dim } else x;
         },
         .mixer => {
@@ -1090,8 +1114,9 @@ pub fn tick(ui: *Ui, s: *Session, m: *Midi, taken: *[Midi.most][16][Remote.words
     for (x.live, 0..) |live, port| if (live) |l| {
         others(s, m, l, port);
         claim(l, port, taken);
-        play(s, m, l, port);
-        shine(ui, s, m, l);
+        const kit = if (l.page == .keys or l.page == .steps) drumKit(s) else null;
+        play(s, kit, m, l, port);
+        shine(ui, s, kit, m, l);
     };
 }
 /// A control that somebody has given to something in the song does only that.
@@ -1134,13 +1159,13 @@ fn claim(live: *const Live, port: usize, taken: *[Midi.most][16][Remote.words]u6
     }
 }
 /// Tells the MIDI thread which pads are keys, so that they sound at once.
-fn play(s: *const Session, m: *Midi, live: *Live, port: usize) void {
+fn play(s: *const Session, kit: ?*const Module, m: *Midi, live: *Live, port: usize) void {
     const model = live.model();
     for (model.all(), 0..) |*c, i| {
         if (c.job != .pad) continue;
         var pad = Midi.Pad{};
-        if (live.page == .keys and !live.others.isSet(i)) switch (keyAt(s, live, c.job.pad[0], c.job.pad[1])) {
-            .none, .step => {},
+        if (live.page == .keys and !live.others.isSet(i)) switch (keyAt(s, kit, live, c.job.pad[0], c.job.pad[1])) {
+            .none, .alias, .step => {},
             .note => |k| pad = .{ .on = true, .pitch = k.pitch, .velocity = if (model.flat) 100 else 0 },
             .hard => |k| pad = .{ .on = true, .pitch = k.pitch, .velocity = k.velocity },
         };
@@ -1149,7 +1174,7 @@ fn play(s: *const Session, m: *Midi, live: *Live, port: usize) void {
         m.pads[port][c.at.channel][c.at.number].store(@bitCast(pad), .monotonic);
     }
 }
-fn shine(ui: *Ui, s: *Session, m: *Midi, live: *Live) void {
+fn shine(ui: *Ui, s: *Session, kit: ?*const Module, m: *Midi, live: *Live) void {
     const out = live.out orelse return;
     if (Midi.now() < live.ready) return;
     const model = live.model();
@@ -1157,7 +1182,7 @@ fn shine(ui: *Ui, s: *Session, m: *Midi, live: *Live) void {
         live.alive = Midi.now();
         _ = tell(m, out, model.alive.text(), &.{}, false);
     }
-    const steps = if (live.page == .steps or live.page == .keys and isDrums(s)) Steps.see(ui, s, live) else Steps{};
+    const steps = if (live.page == .steps or live.page == .keys and kit != null) Steps.see(ui, s, kit, live) else Steps{};
     // While the song stands still, what waits blinks all the same.
     const beat = if (s.engine.playing.load(.monotonic)) ui.beats else @as(f64, @floatFromInt(Midi.now())) / Midi.second() * 2;
     var left: usize = at_once;
@@ -1169,7 +1194,7 @@ fn shine(ui: *Ui, s: *Session, m: *Midi, live: *Live) void {
             if (live.shown[i] != null and since(live.links[i].turned) < 0.4 and c.way == .absolute) continue;
             if (c.job == .level and live.touches(c.job.level) or c.job == .master and live.touches(@intCast(@min(255, width(model))))) continue;
             if (targetOf(ui, s, live, c.job)) |to| l.level = @intFromFloat(@round(std.math.clamp(Remote.current(s, to), 0, 1) * 16383));
-        } else l = if (c.job == .pad) padLamp(ui, s, live, &steps, c.job.pad, live.down.isSet(i)) else buttonLamp(ui, s, live, c.job);
+        } else l = if (c.job == .pad) padLamp(ui, s, kit, live, &steps, c.job.pad, live.down.isSet(i)) else buttonLamp(ui, s, live, c.job);
         switch (l.beat) {
             .still => {},
             .blink => if (@mod(beat * 2, 1) >= 0.5) {

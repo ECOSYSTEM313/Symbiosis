@@ -82,6 +82,7 @@ pub fn setPad(p: *Patch, rack: *const Module, pad: u8, kind: ?Module.Kind) !?*Mo
         x.parent = rack.id;
         x.pad = pad;
     }
+    rack.state.drums.markPad(pad, m != null);
     return m;
 }
 pub fn onPad(p: *const Patch, rack: u32, pad: u8) ?*Module {
@@ -90,9 +91,14 @@ pub fn onPad(p: *const Patch, rack: u32, pad: u8) ?*Module {
 }
 /// Plans that still use the module keep it alive.
 pub fn remove(p: *Patch, id: u32) void {
-    for (0..Drum.pads) |pad| if (p.onPad(id, @intCast(pad))) |m| p.remove(m.id);
-    const i = p.indexOf(id) orelse return;
+    var i = p.indexOf(id) orelse return;
     const m = p.modules.items[i];
+    // A pad cannot itself own children. Avoid rescanning the entire rack
+    // for every removed voice, and reacquire the index after any removals.
+    if (m.kind == .drums) {
+        for (0..Drum.pads) |pad| if (p.onPad(id, @intCast(pad))) |child| p.remove(child.id);
+        i = p.indexOf(id).?;
+    }
     if (m.kind == .courier) m.state.courier.arm(false);
     if (m.kind == .plugin) m.state.plugin.dismissEditor();
     p.modules.orderedRemove(i).release();
@@ -855,7 +861,6 @@ pub fn compile(p: *const Patch) !*Plan {
     var arena = std.heap.ArenaAllocator.init(p.alloc);
     defer arena.deinit();
     const scratch = arena.allocator();
-    if (!cold and !muted) return build(p, scratch);
     // Keep disabled cables in the editable patch. Exclude them before
     // computing feedback loops, latency, MIDI ownership and frozen paths.
     var active = p.*;
@@ -864,7 +869,15 @@ pub fn compile(p: *const Patch) !*Plan {
         for (p.cables.items) |c| if (!c.muted) try active.cables.append(scratch, c);
     }
     if (cold) active = try active.awake(scratch);
-    return build(&active, scratch);
+    const plan = try build(&active, scratch);
+    // Swaps, slices and undo can change pad membership without setPad.
+    // Refresh only after a successful build, including frozen kits omitted
+    // from the audio plan. Only old projects use this editor-side mask.
+    for (p.modules.items) |rack| if (rack.kind == .drums and rack.get(Drum.legacy) != 0) {
+        rack.state.drums.assigned = 0;
+        for (p.modules.items) |m| if (m.parent == rack.id) rack.state.drums.markPad(m.pad, true);
+    };
+    return plan;
 }
 /// The same patch without what is frozen: the cold channels, and whatever leads to them
 /// and to nothing else. It only lives as long as the lists that it is made of.

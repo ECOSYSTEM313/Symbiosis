@@ -8,6 +8,7 @@ const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Patch = @import("../rack/patch.zig");
 const Label = @import("../rack/label.zig");
+const Layout = @import("../performance/layout.zig");
 const Track = @import("../rack/track.zig");
 const Curves = Track.Curves;
 const Tape = Module.Tape;
@@ -86,6 +87,25 @@ pub const File = struct {
     lyrics: []const u8 = "",
     /// What the macros lead.
     macros: []const Rein = &.{},
+    surface: ?Surface = null,
+    pub const Surface = struct {
+        bubble: bool = false,
+        bubble_bank: u2 = 0,
+        x: u16 = 1000,
+        y: u16 = 0,
+        banks: []const Bank = &.{},
+    };
+    pub const Bank = struct { name: []const u8 = "", slots: []const Binding = &.{} };
+    pub const Binding = struct {
+        slot: u8,
+        kind: Layout.Kind = .knob,
+        name: []const u8 = "",
+        module: u32 = 0,
+        pad: ?u32 = null,
+        device: []const u8 = "",
+        setting: []const u8 = "",
+        parameter: ?u32 = null,
+    };
     pub const jsonStringify = writeWiring;
 
     pub fn validateCables(f: *const File) !void {
@@ -311,6 +331,8 @@ pub const File = struct {
         /// What a tracker wrote on some of them: which note, chance, hits, sample start,
         /// backwards and column.
         cells: []const [6]u32 = &.{},
+        /// Note number, loop condition and shared probability group.
+        conditions: []const [3]u32 = &.{},
         /// What a score says about some of them: which note, how it is touched, and
         /// whether it is written as a sharp or a flat.
         touches: []const [3]u32 = &.{},
@@ -708,6 +730,8 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
     if (kind == .sh101) std.debug.assert(m.setNamed("PRESS", 0));
     if (kind == .wolf16) std.debug.assert(m.setNamed("TOUCH", 0));
     if (kind == .grain) std.debug.assert(m.setNamed("TOUCH", 0));
+    // Files written with the original 16 pads did not have the GM switch.
+    if (kind == .drums) m.set(Drum.legacy, 1);
     for (e.settings) |x| _ = m.setNamed(x.name, x.value);
     m.off.store(e.off and m.switches(), .monotonic);
     for (e.pads) |x| {
@@ -883,7 +907,13 @@ fn writeWiring(x: anytype, w: *std.json.Stringify) std.json.Stringify.Error!void
     const T = if (@typeInfo(@TypeOf(x)) == .pointer) @TypeOf(x.*) else @TypeOf(x);
     try w.beginObject();
     inline for (comptime std.meta.fieldNames(T)) |name| {
-        if (!std.mem.eql(u8, name, "cable_settings") or x.cable_settings.len > 0) {
+        const include = if (comptime std.mem.eql(u8, name, "cable_settings"))
+            x.cable_settings.len > 0
+        else if (comptime std.mem.eql(u8, name, "surface"))
+            x.surface != null
+        else
+            true;
+        if (include) {
             try w.objectField(name);
             try w.write(@field(x, name));
         }
@@ -1182,6 +1212,7 @@ const Divisions = struct {
         const name = p.name;
         const eq = std.mem.eql;
         const old: i32 = switch (m.kind) {
+            .wolf16 => if (eq(u8, name, "MODEL")) 5 else if (eq(u8, name, "SOUND")) 8 else return null,
             .arpeggiator, .euclid => if (eq(u8, name, "RATE")) 14 else return null,
             .ratchet => if (eq(u8, name, "SPAN")) 14 else return null,
             .note_echo, .note_length => if (eq(u8, name, "SYNC")) 15 else return null,
@@ -1238,6 +1269,54 @@ fn knobAt(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
     for (m.about.params, 0..) |*p, i| if (std.mem.eql(u8, p.name, name)) return .{ .id = m.id, .index = @intCast(i) };
     return null;
 }
+/// Save the device and parameter names used by the rest of the project.
+/// A pad's module number belongs only to the current session.
+fn surfaceOf(a: std.mem.Allocator, s: *const Session) !?File.Surface {
+    const surface = &s.surface;
+    if (surface.same(&.{})) return null;
+    const banks = try a.alloc(File.Bank, surface.banks.len);
+    for (banks, &surface.banks) |*bank, *b| {
+        var list: std.ArrayList(File.Binding) = .empty;
+        for (&b.slots, 0..) |*slot, i| {
+            var item = File.Binding{ .slot = @intCast(i), .kind = slot.kind, .name = slot.name.text() };
+            if (slot.resolve(s)) |m| {
+                item.module = if (m.parent == 0) m.id else m.parent;
+                if (m.parent != 0) item.pad = m.pad;
+                item.device = @tagName(m.kind);
+                item.setting = m.about.params[slot.index].name;
+                item.parameter = slot.parameter;
+            } else if (slot.name.len == 0 and slot.kind == .knob) continue;
+            try list.append(a, item);
+        }
+        bank.* = .{ .name = b.name.text(), .slots = list.items };
+    }
+    return .{ .banks = banks, .bubble = surface.bubble, .bubble_bank = surface.bubble_bank, .x = surface.x, .y = surface.y };
+}
+
+fn takeSurface(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), f: *const File.Surface) !void {
+    if (f.banks.len > s.surface.banks.len or f.x > 1000 or f.y > 1000) return error.NotAProject;
+    s.surface = .{ .bubble = f.bubble, .bubble_bank = f.bubble_bank, .x = f.x, .y = f.y };
+    for (f.banks, 0..) |*bank, i| {
+        const b = &s.surface.banks[i];
+        b.name = .from(bank.name);
+        if (bank.slots.len > b.slots.len) return error.NotAProject;
+        var used: [8]bool = @splat(false);
+        for (bank.slots) |*item| {
+            if (item.slot >= b.slots.len or used[item.slot]) return error.NotAProject;
+            used[item.slot] = true;
+            const slot = &b.slots[item.slot];
+            slot.* = .{ .name = .from(item.name), .kind = item.kind };
+            // Newer or unavailable settings leave their tile unassigned.
+            if (item.module == 0) continue;
+            const k = knobAt(s, ids, item.module, item.pad, item.setting) orelse continue;
+            const m = s.patch.find(k.id) orelse continue;
+            if (!std.mem.eql(u8, item.device, @tagName(m.kind))) continue;
+            var candidate = slot.*;
+            if (candidate.bind(s, k.id, k.index) and candidate.parameter == item.parameter) slot.* = candidate;
+        }
+    }
+}
+
 fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?File.Control {
     var x = File.Control{ .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .top = if (l.from.kind.numbered()) l.from.top else 0, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
     const id = switch (l.to) {
@@ -1626,6 +1705,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         .tracks = tracks,
         .remote = links.items,
         .macros = try reinsOf(a, s),
+        .surface = if (of == null) try surfaceOf(a, s) else null,
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
         .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos, .set_list = set_list },
@@ -1695,6 +1775,7 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
             const c = &own.clip;
             const notes = try a.alloc([5]u32, c.count);
             var cells: std.ArrayList([6]u32) = .empty;
+            var conditions: std.ArrayList([3]u32) = .empty;
             var touches: std.ArrayList([3]u32) = .empty;
             var sung: std.ArrayList(File.Sung) = .empty;
             var expression: std.ArrayList(File.Gesture) = .empty;
@@ -1702,11 +1783,13 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
                 y.* = .{ n.start, n.length, n.lane, n.pitch, n.velocity };
                 const g = &n.expression;
                 if (g.member.id != 0) try expression.append(a, .{ .note = @intCast(at), .member = g.member, .release = g.release, .points = try a.dupe(midi.Mpe.Point, g.points(&c.gestures)) });
+                if (n.condition != 0 or n.chance_group != 0) try conditions.append(a, .{ @intCast(at), n.condition, n.chance_group });
                 if (n.chance < 100 or n.repeats > 1 or n.offset > 0 or n.backwards or n.voice > 0) try cells.append(a, .{ @intCast(at), n.chance, n.repeats, n.offset, @intFromBool(n.backwards), n.voice });
                 if (n.touch != .plain or n.sign != .auto) try touches.append(a, .{ @intCast(at), @backingInt(n.touch), @backingInt(n.sign) });
                 if (n.sung.on()) try sung.append(a, .{ .note = @intCast(at), .text = try a.dupe(u8, n.sung.text()), .after = @backingInt(n.sung.after) });
             }
             e.cells = cells.items;
+            e.conditions = conditions.items;
             e.touches = touches.items;
             e.words = sung.items;
             e.expression = expression.items;
@@ -2036,6 +2119,12 @@ pub fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.Auto
         n.backwards = cell[4] == 1;
         n.voice = @intCast(cell[5]);
     }
+    for (c.conditions) |item| {
+        if (item[0] >= slot.clip.count or item[1] >= Track.Clip.Played.conditions.len or item[2] > 7) return error.NotAProject;
+        const n = &slot.clip.played[item[0]];
+        n.condition = @intCast(item[1]);
+        n.chance_group = @intCast(item[2]);
+    }
     for (c.touches) |t| {
         if (t[0] >= slot.clip.count or t[1] >= std.enums.values(Track.Touch).len or t[2] > 3) return error.NotAProject;
         const n = &slot.clip.played[t[0]];
@@ -2192,6 +2281,7 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
         };
     }
     try takeReins(s, &ids, f.macros);
+    if (f.surface) |*surface| try takeSurface(s, &ids, surface);
     s.out = ids.get(f.output) orelse return error.NotAProject;
     if (s.out.kind != .out) return error.NotAProject;
     for (f.mixes) |v| {

@@ -11,15 +11,57 @@ const Drum = @This();
 const Param = Module.Param;
 const Inputs = Module.Inputs;
 
-/// A drum rack answers to 16 keys in a row.
-pub const pads = 16;
+/// Short, distinguishable performance names. A kit often has several copies
+/// of a single voice with different pitches, shells or decay times.
+pub fn padTitle(m: *const Module, buf: *[48]u8) []const u8 {
+    const title = m.title();
+    switch (m.kind) {
+        .wolf16 => {
+            const source = m.nearest(0);
+            if (source == @backingInt(drums.Wolf16.Source.own)) {
+                if (m.state.drum.synth.wolf16.latest) |own| return own.name();
+            }
+            return m.about.params[0].labels.?[@intCast(source)];
+        },
+        .drumskin => {
+            const shell = m.nearest(0);
+            const name = m.about.params[0].labels.?[@intCast(shell)];
+            const pitch = m.nearest(1);
+            if (shell == @backingInt(drums.Drumskin.Shell.bass))
+                return std.fmt.bufPrint(buf, "Bass {d:.1} Hz", .{@as(f32, @floatFromInt(pitch)) / 2}) catch name;
+            return std.fmt.bufPrint(buf, "{s} {d} Hz", .{ name, pitch }) catch name;
+        },
+        .dust_hat => return std.fmt.bufPrint(buf, "{s} {d} ms", .{ title, m.nearest(1) }) catch title,
+        .pulsar_kick, .pulsar_snare => return std.fmt.bufPrint(buf, "{s} {s}{d}", .{ title, m.about.params[0].labels.?[@intCast(m.nearest(0))], m.nearest(1) }) catch title,
+        else => return title,
+    }
+}
+
+/// Three banks of a 4x4 pad controller. Each pad owns an independent module.
+pub const bank = 16;
+pub const pads = 3 * bank;
 pub const first_key = 36;
-/// Each control occupies one bank of pads. Existing projects address them by index.
+/// Keep every original mixer index in place. New banks repeat the entire
+/// control layout, so a control ID always identifies one pad in one bank.
 pub const level = 0;
-pub const side = pads;
-pub const choke = 2 * pads;
-pub const mute = 3 * pads;
-pub const solo = 4 * pads;
+pub const side = bank;
+pub const choke = 2 * bank;
+pub const mute = 3 * bank;
+pub const solo = 4 * bank;
+pub const attack = 5 * bank;
+pub const sustain = 6 * bank;
+pub const controls = [_]usize{ level, side, choke, mute, solo, attack, sustain };
+const stride = controls.len * bank;
+pub const legacy = controls.len * pads;
+pub fn control(base: usize, pad: usize) usize {
+    return pad / bank * stride + base + pad % bank;
+}
+pub fn padAt(index: usize) usize {
+    return index / stride * bank + index % bank;
+}
+pub fn controlAt(index: usize) usize {
+    return index % stride / bank * bank;
+}
 const groups = 4;
 const longest = 32;
 
@@ -41,15 +83,15 @@ faint: f32 = 0,
 
 /// The settings of a synth, then how it takes notes.
 pub fn params(comptime kind: drums.Kind) []const Param {
-    const controls = drums.controls(kind);
+    const settings = drums.controls(kind);
     const play: []const Param = switch (kind) {
         .monster_hat => &.{.{ .name = "PLAY", .max = 2, .initial = 0, .labels = &.{ "By key", "Closed", "Open" } }},
         .butterfly_snare => &.{.{ .name = "PLAY", .max = 1, .initial = 0, .labels = &.{ "By key", "Voice" } }},
         .wolf16 => &.{ .{ .name = "PITCH", .max = 1, .initial = 0, .labels = &.{ "By key", "Fixed" } }, .{ .name = "VOICES", .min = 1, .max = drums.Wolf16.polyphony, .initial = drums.Wolf16.polyphony } },
         else => &.{},
     };
-    comptime var list: [controls.len]Param = undefined;
-    inline for (controls, 0..) |c, i| list[i] = .{ .name = c.name, .min = c.min, .max = if (c.labels) |l| l.len - 1 else c.max, .initial = c.initial, .labels = c.labels, .log = c.log, .hidden = c.hidden, .digits = c.digits };
+    comptime var list: [settings.len]Param = undefined;
+    inline for (settings, 0..) |c, i| list[i] = .{ .name = c.name, .min = c.min, .max = if (c.labels) |l| l.len - 1 else c.max, .initial = c.initial, .labels = c.labels, .log = c.log, .hidden = c.hidden, .digits = c.digits };
     const done = list ++ play[0..play.len].* ++ [_]Param{.{ .name = "KEY", .max = 127, .initial = 0 }};
     comptime std.debug.assert(done.len <= longest);
     return &done;
@@ -60,15 +102,21 @@ pub fn onPad(kind: drums.Kind, count: usize) usize {
     return if (kind == .wolf16) drums.controls(kind).len else count - 1;
 }
 pub const rack_params = blk: {
-    var a: [5 * pads]Param = undefined;
+    @setEvalBranchQuota(20000);
+    var a: [legacy + 1]Param = undefined;
     for (0..pads) |i| {
         const suffix = std.fmt.comptimePrint(" {d}", .{i + 1});
-        a[level + i] = .{ .name = "LEVEL" ++ suffix, .max = 125, .initial = 100 };
-        a[side + i] = .{ .name = "PAN" ++ suffix, .min = -100, .max = 100, .initial = 0 };
-        a[choke + i] = .{ .name = "CHOKE" ++ suffix, .max = groups, .initial = 0, .labels = &.{ "Off", "1", "2", "3", "4" } };
-        a[mute + i] = .{ .name = "MUTE" ++ suffix, .max = 1, .initial = 0, .labels = &.{ "Off", "On" } };
-        a[solo + i] = .{ .name = "SOLO" ++ suffix, .max = 1, .initial = 0, .labels = &.{ "Off", "On" } };
+        a[control(level, i)] = .{ .name = "LEVEL" ++ suffix, .max = 125, .initial = 100 };
+        a[control(side, i)] = .{ .name = "PAN" ++ suffix, .min = -100, .max = 100, .initial = 0 };
+        a[control(choke, i)] = .{ .name = "CHOKE" ++ suffix, .max = groups, .initial = 0, .labels = &.{ "Off", "1", "2", "3", "4" } };
+        a[control(mute, i)] = .{ .name = "MUTE" ++ suffix, .max = 1, .initial = 0, .labels = &.{ "Off", "On" } };
+        a[control(solo, i)] = .{ .name = "SOLO" ++ suffix, .max = 1, .initial = 0, .labels = &.{ "Off", "On" } };
+        a[control(attack, i)] = .{ .name = "ATTACK" ++ suffix, .min = -100, .max = 100, .initial = 0 };
+        a[control(sustain, i)] = .{ .name = "SUSTAIN" ++ suffix, .min = -100, .max = 100, .initial = 0 };
     }
+    // Written even at zero. Only old files lacking this setting fold GM
+    // cymbals and percussion back into the first sixteen keys.
+    a[legacy] = .{ .name = "GM LEGACY", .max = 1, .initial = 0, .hidden = true, .fixed = true };
     break :blk a;
 };
 
@@ -208,25 +256,76 @@ pub fn process(d: *Drum, m: *Module, in: *const Inputs, from: usize, to: usize) 
     if (d.awake and (from == 0 or to == sig.block)) d.awake = d.synth.active();
 }
 
+/// Poles are common to all pads, computed once for the actual sample rate.
+const Timing = struct {
+    choke_fall: f32,
+    fast: f32,
+    rise: f32,
+    release: f32,
+    smooth: f32,
+
+    fn at(rate: f32) Timing {
+        return .{
+            .choke_fall = @exp(-1 / (0.0015 * rate)),
+            .fast = @exp(-1 / (0.008 * rate)),
+            .rise = 1 - @exp(-1 / (0.020 * rate)),
+            .release = 1 - @exp(-1 / (0.080 * rate)),
+            .smooth = 1 - @exp(-1 / (0.0004 * rate)),
+        };
+    }
+};
+
+/// A stereo-linked, level-independent detector. The peak outruns the slower
+/// body envelope on a strike. Their relative separation crossfades between
+/// two gains. Both knobs have a two-octave gain range each side of unity.
+/// Keep the detector with the voice so a pad swap preserves a ringing tail.
+const Shaper = struct {
+    fast: f32 = 0,
+    body: f32 = 0,
+    gain: f32 = 1,
+    impact: f32 = 1,
+    tail: f32 = 1,
+
+    fn configure(sh: *Shaper, a: f32, b: f32, waking: bool) bool {
+        if (waking) sh.* = .{};
+        if (a == 0 and b == 0 and @abs(sh.gain - 1) < 0.00001) {
+            sh.* = .{};
+            return false;
+        }
+        sh.impact = @exp2(a * 0.02);
+        sh.tail = @exp2(b * 0.02);
+        if (waking) sh.gain = sh.impact;
+        return true;
+    }
+    fn next(sh: *Shaper, input: Pair, time: *const Timing) Pair {
+        sh.fast = @max(@reduce(.Max, @abs(input)), sh.fast * time.fast);
+        sh.body += (sh.fast - sh.body) * (if (sh.fast > sh.body) time.rise else time.release);
+        const edge = @max(0, sh.fast - sh.body) / @max(sh.fast, 1e-16);
+        const target = sh.tail + (sh.impact - sh.tail) * edge * edge;
+        sh.gain += (target - sh.gain) * time.smooth;
+        return input * both(sh.gain);
+    }
+};
 const Pad = struct {
+    shaper: Shaper = .{},
     gain: [2]Module.Glide = @splat(.{}),
     /// A choke, a mute or a solo on another pad fades the current strike to rest.
     fade: f32 = 1,
     choked: bool = false,
 
     /// Adds a pad to `out` and returns its peak.
-    fn sound(p: *Pad, m: *const Module, d: *Drum, i: usize, out: []Pair, fall: f32) f32 {
+    fn sound(p: *Pad, m: *const Module, d: *Drum, i: usize, out: []Pair, time: *const Timing, shaping: bool) f32 {
         if (!d.awake or out.len == 0) return 0;
         var peak: f32 = 0;
-        const loud = m.heard(level + i) * 0.01;
+        const loud = m.heard(control(level, i)) * 0.01;
         const trim = drums.trim(d.synth);
-        const pan = m.heard(side + i) * 0.01;
+        const pan = m.heard(control(side, i)) * 0.01;
         const left = loud * @min(1, 1 - pan);
         const right = loud * @min(1, 1 + pan);
         for (out) |*x| {
             if (!d.awake) break;
             if (p.choked) {
-                p.fade *= fall;
+                p.fade *= time.choke_fall;
                 if (p.fade < 0.001) {
                     p.choked = false;
                     d.stop();
@@ -234,7 +333,8 @@ const Pad = struct {
                 }
             }
             const gain = Pair{ p.gain[0].next(left, m.rate), p.gain[1].next(right, m.rate) };
-            const y = d.next(trim, 0.5 * m.rate) * gain * both(p.fade);
+            const dry = d.next(trim, 0.5 * m.rate);
+            const y = (if (shaping) p.shaper.next(dry, time) else dry) * gain * both(p.fade);
             x.* += y;
             peak = @max(peak, @reduce(.Max, @abs(y)));
         }
@@ -247,7 +347,7 @@ const Pad = struct {
 const Route = struct {
     frames: u64 = 0,
     first: [sig.block]Ref = undefined,
-    clicks: u16 = 0,
+    clicks: u64 = 0,
 
     const Ref = struct {
         cable: u8,
@@ -263,26 +363,37 @@ const Route = struct {
     }
 };
 
-fn padBit(i: usize) u16 {
-    return @as(u16, 1) << @intCast(i);
+fn padBit(i: usize) u64 {
+    return @as(u64, 1) << @intCast(i);
 }
 
 /// The pads of a rack, as far as sound is concerned. Their synths are modules.
 pub const Kit = struct {
+    /// Main thread only. A draft edit may already have moved a voice while
+    /// the audio thread is still running the previous plan's pad map.
+    assigned: u64 = 0,
     route: [pads]usize = undefined,
-    allowed: u16 = 0,
+    allowed: u64 = 0,
+    aliases: u64 = 0,
+    rate: f32 = 0,
+    time: Timing = undefined,
     routes: [pads + groups]Route = @splat(.{}),
     next: [Inputs.max_notes][(sig.Notes{}).items.len]Route.Ref = undefined,
 
-    fn prepare(k: *Kit, m: *const Module, in: *const Inputs) void {
+    pub fn markPad(k: *Kit, pad: u8, present: bool) void {
+        if (present) k.assigned |= padBit(pad) else k.assigned &= ~padBit(pad);
+    }
+
+    fn prepare(k: *Kit, m: *const Module, populated: u64) void {
         // Only populated pads can solo. Solos add together, and mute always wins.
-        var solos: u16 = 0;
+        var solos: u64 = 0;
         k.allowed = 0;
-        for (in.pads, 0..) |child, i| {
-            if (child == null) continue;
-            if (m.nearest(solo + i) != 0) solos |= padBit(i);
-            if (m.nearest(mute + i) == 0) k.allowed |= padBit(i);
-            const group: usize = @intCast(m.nearest(choke + i));
+        var occupied = populated;
+        while (occupied != 0) : (occupied &= occupied - 1) {
+            const i = @ctz(occupied);
+            if (m.nearest(control(solo, i)) != 0) solos |= padBit(i);
+            if (m.nearest(control(mute, i)) == 0) k.allowed |= padBit(i);
+            const group: usize = @intCast(m.nearest(control(choke, i)));
             k.route[i] = if (group == 0) i else pads + group - 1;
             k.routes[k.route[i]].frames = 0;
             k.routes[k.route[i]].clicks = 0;
@@ -290,8 +401,8 @@ pub const Kit = struct {
         if (solos != 0) k.allowed &= solos;
     }
 
-    fn collect(k: *Kit, in: *const Inputs, poked: u16, from: usize, to: usize) u16 {
-        var strikes: u16 = poked & k.allowed;
+    fn collect(k: *Kit, in: *const Inputs, poked: u64, from: usize, to: usize) u64 {
+        var strikes: u64 = poked & k.allowed;
         var clicks = strikes;
         while (clicks != 0) : (clicks &= clicks - 1) {
             const i = @ctz(clicks);
@@ -307,7 +418,7 @@ pub const Kit = struct {
                 item -= 1;
                 const n = list.items[item];
                 if (!n.drum or n.frame < from or n.frame >= to) continue;
-                const i = padOf(n.pitch);
+                const i = routedPad(n.pitch, k.aliases);
                 // Suppressed strikes cannot choke a playing pad. Keep releases.
                 if (in.pads[i] == null or (n.on and k.allowed & padBit(i) == 0)) continue;
                 if (n.on) strikes |= padBit(i);
@@ -317,13 +428,14 @@ pub const Kit = struct {
         return strikes;
     }
 
-    fn renderPad(k: *const Kit, m: *Module, in: *const Inputs, i: usize, from: usize, to: usize, fall: f32) f32 {
+    fn renderPad(k: *const Kit, m: *Module, in: *const Inputs, i: usize, from: usize, to: usize) f32 {
         const c = in.pads[i].?;
         const d = c.state.drum;
         // Held voices refresh at block start. A resting pad only needs
         // its knobs once, even when a roll wakes it many times.
         if (!d.awake) d.refresh(c);
         const p = &d.mix;
+        const shaping = p.shaper.configure(m.heard(control(attack, i)), m.heard(control(sustain, i)), !d.awake);
         const out = m.out[0].audio.data[0][0..];
         var peak: f32 = 0;
         if (k.allowed & padBit(i) == 0) p.choked = true;
@@ -333,17 +445,17 @@ pub const Kit = struct {
             p.fade = 1;
             d.hit(c, click, @intCast(first_key + i), .{ .once = true });
         }
-        if (r.clicks != 0) p.choked = std.math.log2_int(u16, r.clicks) != i;
+        if (r.clicks != 0) p.choked = std.math.log2_int(u64, r.clicks) != i;
         var at = from;
         var frames = r.frames;
         while (frames != 0) : (frames &= frames - 1) {
             const frame = @ctz(frames);
-            peak = @max(peak, p.sound(m, d, i, out[at..frame], fall));
+            peak = @max(peak, p.sound(m, d, i, out[at..frame], &k.time, shaping));
             at = frame;
             var ref = r.first[frame];
             while (ref.cable != Inputs.max_notes) : (ref = k.next[ref.cable][ref.item]) {
                 const n = in.notes[ref.cable].items[ref.item];
-                if (padOf(n.pitch) != i) {
+                if (routedPad(n.pitch, k.aliases) != i) {
                     if (n.on) p.choked = true;
                 } else if (n.on) {
                     p.choked = false;
@@ -352,7 +464,7 @@ pub const Kit = struct {
                 } else d.synth.release();
             }
         }
-        peak = @max(peak, p.sound(m, d, i, out[at..to], fall));
+        peak = @max(peak, p.sound(m, d, i, out[at..to], &k.time, shaping));
         // A callback can end before frame 64, especially at low latency.
         if (d.awake and (from == 0 or to == sig.block)) d.awake = d.synth.active();
         return peak;
@@ -361,11 +473,13 @@ pub const Kit = struct {
     pub fn process(k: *Kit, m: *Module, in: *const Inputs, from: usize, to: usize) void {
         const out = m.out[0].audio.data[0][0..];
         @memset(out[from..to], both(0));
-        const poked: u16 = if (from == 0) @truncate(m.poked.swap(0, .monotonic)) else 0;
-        var awake: u16 = 0;
-        var metering: u16 = 0;
+        const poked = if (from == 0) m.poked.swap(0, .monotonic) else 0;
+        var populated: u64 = 0;
+        var awake: u64 = 0;
+        var metering: u64 = 0;
         for (in.pads, 0..) |child, i| {
             const c = child orelse continue;
+            populated |= padBit(i);
             const d = c.state.drum;
             if (d.awake) {
                 awake |= padBit(i);
@@ -374,9 +488,11 @@ pub const Kit = struct {
             if (from == 0 and in.rewired) d.synth.release();
             if (c.level.load(.monotonic) != 0) metering |= padBit(i);
         }
+        // Occupied slots take priority even when muted or excluded by solo.
+        k.aliases = if (m.get(legacy) != 0) ~populated else 0;
         const cables = in.notes[0..in.note_count];
         for (cables) |list| for (list.moves()) |*t| if (t.frame >= from and t.frame < to and t.number == midi.pressure and t.lane == Track.drum_lane and t.member.id == 0) {
-            for (in.pads, 0..) |child, i| if (child) |c| if (t.pitch == null or padOf(t.pitch.?) == i) {
+            for (in.pads, 0..) |child, i| if (child) |c| if (t.pitch == null or routedPad(t.pitch.?, k.aliases) == i) {
                 if (c.state.drum.synth == .wolf16) c.state.drum.synth.wolf16.hold(null, t.value);
             };
         };
@@ -385,35 +501,51 @@ pub const Kit = struct {
         } else false;
         if (awake == 0 and metering == 0 and poked == 0 and !incoming) return;
 
-        var strikes: u16 = 0;
+        var strikes: u64 = 0;
         if (awake != 0 or poked != 0 or incoming) {
-            k.prepare(m, in);
+            if (k.rate != m.rate) {
+                k.time = .at(m.rate);
+                k.rate = m.rate;
+            }
+            k.prepare(m, populated);
             strikes = k.collect(in, poked, from, to);
         }
-        const fall = @exp(-1 / (0.0015 * m.rate));
         const decay = @exp(-@as(f32, @floatFromInt(to - from)) / (0.15 * m.rate));
         var work = awake | strikes | metering;
         while (work != 0) : (work &= work - 1) {
             const i = @ctz(work);
             const c = in.pads[i].?;
-            const peak = if ((awake | strikes) & padBit(i) != 0) k.renderPad(m, in, i, from, to, fall) else 0;
+            const peak = if ((awake | strikes) & padBit(i) != 0) k.renderPad(m, in, i, from, to) else 0;
             const old: f32 = @bitCast(c.level.load(.monotonic));
             const meter = @max(peak, old * decay);
             c.level.store(@bitCast(if (meter < 0.000001) @as(f32, 0) else meter), .monotonic);
         }
     }
 };
-/// The keys of General MIDI that lie outside the rack go to a pad like them.
+/// New kits map three contiguous banks to keys 36 through 83. Key 35
+/// still plays the kick and notes outside this range keep the old fallback.
 pub fn padOf(key: u7) usize {
     return switch (key) {
         first_key...first_key + pads - 1 => key - first_key,
-        35 => 0, // the other kick
-        52, 55, 57 => 49 - first_key, // cymbals
-        53, 59 => 51 - first_key, // rides
-        54, 69, 70, 82 => 44 - first_key, // shakers
-        60, 62, 63, 65 => 50 - first_key, // high drums
-        61, 64, 66 => 45 - first_key, // low drums
-        else => 37 - first_key, // sticks, bells and blocks
+        35 => 0,
+        else => 1,
+    };
+}
+/// Legacy GM projects used pitches above the first bank as aliases for
+/// cymbals, toms and percussion. Each new pad overrides only its own alias.
+pub fn padFor(rack: *const Module, key: u7) usize {
+    return routedPad(key, if (rack.get(legacy) != 0) ~rack.state.drums.assigned else 0);
+}
+fn routedPad(key: u7, aliases: u64) usize {
+    const direct = padOf(key);
+    if (direct < bank or aliases & padBit(direct) == 0) return direct;
+    return switch (key) {
+        52, 55, 57 => 49 - first_key,
+        53, 59 => 51 - first_key,
+        54, 69, 70, 82 => 44 - first_key,
+        60, 62, 63, 65 => 50 - first_key,
+        61, 64, 66 => 45 - first_key,
+        else => 37 - first_key,
     };
 }
 

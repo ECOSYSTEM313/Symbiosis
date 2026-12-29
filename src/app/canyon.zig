@@ -51,12 +51,12 @@ fn place(p: *Patch, src: *const Module, dst: u8) !*Module {
 }
 
 fn mix(rack: *Module, a: usize, b: usize, exchange: bool) void {
-    // Each bank is one setting across the sixteen pads.
-    for (0..rack.params.len / Drum.pads) |k| {
-        const i = k * Drum.pads;
-        const old = rack.get(i + b);
-        rack.set(i + b, rack.get(i + a));
-        if (exchange) rack.set(i + a, old);
+    for (Drum.controls) |base| {
+        const src = Drum.control(base, a);
+        const dst = Drum.control(base, b);
+        const old = rack.get(dst);
+        rack.set(dst, rack.get(src));
+        if (exchange) rack.set(src, old);
     }
 }
 
@@ -64,6 +64,7 @@ fn publish(s: *Session, next: Patch) !void {
     try s.engine.publish(&next);
     s.patch.deinit();
     s.patch = next;
+    s.surface.prune(s);
 }
 
 fn pair(s: *Session, id: u32, src: u8, dst: u8) !struct { *Module, *Module } {
@@ -152,7 +153,7 @@ fn attack(x: []const i16, grid: usize, radius: usize, rate: usize) usize {
 /// starts the trim and element count is its exclusive end. Always ascending.
 pub fn boundaries(src: *const Module, count: usize, mode: Mode) ![Drum.pads + 1]usize {
     switch (count) {
-        2, 4, 8, 16 => {},
+        2, 4, 8, 16, 32, 48 => {},
         else => return error.NotEnoughPads,
     }
     const w = Session.sampler(src) orelse return error.NoPadSample;

@@ -19,8 +19,8 @@ test "workspace header remains reachable with manual overrides and timeline retu
     try t.click(.map);
     try expect(ui.map.on);
     // MAP shows both conditional controls even before the first edit.
-    const actions = [_]Ui.Action{ .play, .map, .{ .view = .grid }, .{ .view = .timeline }, .{ .view = .rack }, .{ .view = .lab }, .regain, .{ .timeline = .back_all }, clip, session, dj, studio, .view_lock };
-    for ([_]i32{ 1000, 1227, 1228, 1230, 1360 }) |width| {
+    const actions = [_]Ui.Action{ .play, .map, .{ .view = .grid }, .{ .view = .timeline }, .{ .view = .rack }, .{ .view = .lab }, .regain, .{ .timeline = .back_all }, clip, session, dj, studio, .{ .workspace = .controls }, .view_lock };
+    for ([_]i32{ 1000, 1227, 1228, 1230, 1299, 1300, 1360 }) |width| {
         ui.screen.resize(width, 640);
         ui.draw(t.s);
         var boxes: [actions.len]Area = undefined;
@@ -123,7 +123,7 @@ test "workspace lock blocks header keyboard menu and drag navigation while trans
     const before = ui.areas();
     try t.click(.view_lock);
     try expect(ui.view_locked);
-    for ([_]Ui.Action{ clip, session, dj, .{ .view = .timeline } }) |a| {
+    for ([_]Ui.Action{ clip, session, dj, .{ .workspace = .controls }, .{ .view = .timeline } }) |a| {
         try t.click(a);
         try expect(ui.workspace.mode == .studio and ui.view == .grid and ui.view_locked);
     }

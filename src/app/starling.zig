@@ -231,7 +231,7 @@ fn fl(v: anytype) f64 {
 /// Tells whether somebody has changed the notes since.
 fn sealOf(c: *const Track.Clip) u64 {
     var h = std.hash.Wyhash.init(c.count);
-    for (c.notes()) |n| for ([_]u32{ n.start, n.length, n.lane, n.pitch, n.velocity, n.chance, n.repeats, n.offset, @intFromBool(n.backwards) }) |v| h.update(std.mem.asBytes(&v));
+    for (c.notes()) |n| for ([_]u32{ n.start, n.length, n.lane, n.pitch, n.velocity, n.chance, n.condition, n.chance_group, n.repeats, n.offset, @intFromBool(n.backwards) }) |v| h.update(std.mem.asBytes(&v));
     for (c.curves.all()) |p| for ([_]i32{ @bitCast(p.at), p.value, p.bend }) |v| h.update(std.mem.asBytes(&v));
     return h.final();
 }

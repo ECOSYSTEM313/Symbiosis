@@ -152,7 +152,7 @@ fn turnAll(part: usize) !void {
             // A Protein has as many knobs as its text says.
             if (m.state == .protein and m.state.protein.knobName(i) == null) continue;
             // A drum rack shows one pad at a time.
-            if (kind == .drums) m.chosen = @intCast(i % Drum.pads);
+            if (kind == .drums) m.chosen = @intCast(Drum.padAt(i));
             rack.reveal(t.ui, s, m.id);
             const setting = Setting{ .id = m.id, .index = i };
             if (p.labels) |labels| {
@@ -566,9 +566,17 @@ test "sound files go to pads, samplers and tracks" {
     at = try t.spot(.{ .hear = five });
     t.ui.drop(s, at[0], at[1], paths[0..1]);
     try same("One", Session.sampler(s.patch.onPad(kit, 5).?).?.latest.?.name());
-    // More files than pads.
+    // A multi-file drop can cross banks. Stop at the last pad.
     at = try t.spot(.{ .pad = .{ .id = kit, .index = 15 } });
     t.ui.drop(s, at[0], at[1], paths[0..2]);
+    try same("Two", Session.sampler(s.patch.onPad(kit, 16).?).?.latest.?.name());
+    try equal(16, s.patch.find(kit).?.chosen);
+    try t.click(.{ .canyon = .{ .bank = .{ .id = kit, .index = 2 } } });
+    at = try t.spot(.{ .pad = .{ .id = kit, .index = 47 } });
+    t.ui.drop(s, at[0], at[1], paths[0..2]);
+    try same("One", Session.sampler(s.patch.onPad(kit, 47).?).?.latest.?.name());
+    try equal(47, s.patch.find(kit).?.chosen);
+    try t.click(.{ .canyon = .{ .bank = .{ .id = kit, .index = 0 } } });
     // The transport takes no files.
     t.ui.drop(s, 20, 20, paths[0..1]);
     try expect(t.ui.status.len > 0);
@@ -1724,10 +1732,16 @@ test "the window takes any size, and its parts can be put away" {
             for (t.ui.hits[0..t.ui.count]) |*h| try expect(h.at.x >= 0 and h.at.y >= 0 and h.at.x + h.at.w <= size[0] and h.at.y + h.at.h <= size[1]);
         };
     }
-    // The lower part grows with its edge, but not over everything.
+    // Resize a real Studio panel regardless of which view was enumerated last.
     t.ui.screen.resize(1360, 820);
+    t.ui.visit(s, .grid);
     t.ui.side = true;
     t.ui.low = true;
+    try t.click(.{ .workspace = .controls });
+    try t.gone(.split);
+    try t.click(.{ .workspace = .studio });
+    try expect(t.ui.view == .grid and t.ui.side and t.ui.low);
+    // The lower part grows with its edge, but not over everything.
     const p = try t.spot(.split);
     const before = t.ui.areas().detail.h;
     t.drag(p, .{ p[0], p[1] - 50 });

@@ -325,7 +325,7 @@ const Work = struct {
                 if (less == 0) try add(x, &text, "{d} note{s} more", .{ more, if (more == 1) "" else "s" }) else if (more == 0) try add(x, &text, "{d} note{s} less", .{ less, if (less == 1) "" else "s" }) else try add(x, &text, "notes", .{});
             }
             // With the notes as they were, what a tracker wrote on them can still differ.
-            if (more == 0 and less == 0 and !(alike(old.cells, new.cells) and alike(old.touches, new.touches))) try add(x, &text, "note settings", .{});
+            if (more == 0 and less == 0 and !(alike(old.cells, new.cells) and alike(old.conditions, new.conditions) and alike(old.touches, new.touches))) try add(x, &text, "note settings", .{});
             if (old.meter != new.meter or old.swing != new.swing) try add(x, &text, "meter", .{});
             if (!alike(old.expression, new.expression)) try add(x, &text, "per-note expression", .{});
             if (!alike(old.wheels, new.wheels)) try add(x, &text, "wheels", .{});
@@ -553,6 +553,10 @@ const Work = struct {
         if (unmuted > 0) try x.line(null, "", "{d} cable{s} unmuted", .{ unmuted, if (unmuted == 1) "" else "s" });
         if (depths > 0) try x.line(null, "", "CV depth changed on {d} cable{s}", .{ depths, if (depths == 1) "" else "s" });
         if (more + less + muted + unmuted + depths > 0) try x.tail.append(x.a, "cables");
+        if (!alike(x.old.surface, x.new.surface)) {
+            try x.line(null, "", "Performance controls changed", .{});
+            try x.tail.append(x.a, "performance controls");
+        }
         if (!alike(x.old.macros, x.new.macros)) {
             try x.line(null, "", "Macros: {d} → {d} links", .{ x.old.macros.len, x.new.macros.len });
             try x.tail.append(x.a, "macros");

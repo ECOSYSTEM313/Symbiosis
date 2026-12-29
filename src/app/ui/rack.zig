@@ -146,8 +146,8 @@ pub fn reveal(ui: *Ui, s: *const Session, id: u32) void {
     const b = box(ui, id) orelse return;
     const y = b.y - a.y;
     if (y < 0 or y + row_h > a.h) ui.scroll_y = @as(i32, b.row) * step;
-    ui.scroll_x += @max(0, b.x + b.w + 8 - a.x - a.w);
-    if (b.x < a.x) ui.scroll_x += b.x - a.x - 8;
+    // On a wide device, reveal its left edge first (pad grid and mixer).
+    ui.scroll_x += @min(b.x - a.x - 8, @max(0, b.x + b.w + 8 - a.x - a.w));
     scroll(ui, s, 0, 0);
 }
 pub const Gap = struct { row: u8, before: ?u32, x: i32 };
@@ -270,6 +270,11 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
     const g = &ui.screen;
     g.rect(x, y, w, 2, color);
     var right = x + w - 4;
+    // A drum rack can be wider than the viewport. Keep the preset arrow
+    // and switches in reach while the pad grid is visible on the left.
+    if (m.kind == .drums) {
+        if (ui.window) |a| right = @min(right, @max(x + headWidth(m, cross), a.x + a.w - 10));
+    }
     if (cross) {
         g.center(.body, right - 8, y + 11, style.dim, "×", 0);
         ui.hit(right - 18, y, 22, 20, .{ .remove = m.id });

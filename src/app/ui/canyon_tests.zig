@@ -65,7 +65,7 @@ test "DRUM CANYON hit controls survive a project round trip and leave overlappin
     const key = cell(0, 0);
     try t.click(key);
     const Field = Ui.Tracker.Field;
-    for ([_]struct { Field, i32 }{ .{ .vel, -24 }, .{ .repeats, 24 }, .{ .chance, -43 }, .{ .length, 12 }, .{ .offset, 32 }, .{ .delay, 50 } }) |pair| {
+    for ([_]struct { Field, i32 }{ .{ .vel, -24 }, .{ .repeats, 24 }, .{ .chance, -43 }, .{ .length, 12 }, .{ .offset, 32 }, .{ .condition, 66 }, .{ .chance_group, 18 }, .{ .delay, 50 } }) |pair| {
         try t.click(.{ .canyon = .{ .field = pair[0] } });
         const p = try t.spot(key);
         t.drag(p, .{ p[0], p[1] - pair[1] });
@@ -85,6 +85,8 @@ test "DRUM CANYON hit controls survive a project round trip and leave overlappin
     try equal(57, hit.chance);
     try equal(3 * Track.ticks_per_step, hit.length);
     try equal(32, hit.offset);
+    try equal(11, hit.condition);
+    try equal(3, hit.chance_group);
     try equal(Track.ticks_per_step / 2, hit.start);
     try expect(hit.backwards);
 }
@@ -319,4 +321,72 @@ test "DRUM CANYON sample folders open beside pads, audition, drag, double-click 
     try same("Two", Session.sampler(s.patch.onPad(kit, 14).?).?.latest.?.name());
     try t.click(samples);
     try expect(ui.expandedClip());
+}
+
+test "DRUM CANYON drops onto empty steps and pad squares, auditions pad 48 and opens its shaper" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const rack = Ui.notes.kitOf(s).?;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const files = try t.files(&tmp);
+    defer for (files) |path| alloc.free(path);
+    ui.screen.resize(1000, 640);
+    try t.click(.{ .canyon = .{ .bank = .{ .id = rack.id, .index = 2 } } });
+    const at = try t.spot(cell(46, 2));
+    ui.drop(s, at[0], at[1], files[2..]);
+    try equal(null, s.patch.onPad(rack.id, 46));
+    ui.drop(s, at[0], at[1], files[0..1]);
+    try expect(s.patch.onPad(rack.id, 46).?.kind == .wolf16);
+    try equal(0, s.slot().?.clip.count);
+    try t.click(.{ .canyon = .pads });
+    const pad = Ui.Action{ .pad = .{ .id = rack.id, .index = 47 } };
+    const tile = try t.spot(pad);
+    ui.drop(s, tile[0], tile[1], files[1..2]);
+    const voice = s.patch.onPad(rack.id, 47).?;
+    try expect(voice.kind == .wolf16 and Session.sampler(voice).?.latest != null);
+    try t.click(pad);
+    try equal(47, rack.chosen);
+    try expect(rack.poked.load(.monotonic) & (@as(u64, 1) << 47) != 0);
+    try t.click(.{ .canyon = .pads });
+    try t.click(cell(47, 3));
+    try equal(83, s.slot().?.clip.notes()[0].pitch);
+    try t.click(.{ .canyon = .sound });
+    try expect(ui.tab == .devices);
+    for ([_]usize{ Drum.attack, Drum.sustain }) |base| {
+        const index = Drum.control(base, 47);
+        const p = try t.spot(.{ .knob = .{ .id = rack.id, .index = index } });
+        t.drag(p, .{ p[0], p[1] - 20 });
+        try expect(rack.get(index) > 0);
+        try equal(0, rack.get(Drum.control(base, 15)));
+    }
+}
+
+test "DRUM CANYON drops instruments onto the pad grid in a kit with legacy keys" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const id = Ui.notes.kitOf(s).?.id;
+    const m = s.patch.find(id).?;
+    m.set(Drum.legacy, 1);
+    try t.click(.{ .canyon = .{ .bank = .{ .id = id, .index = 1 } } });
+    try t.click(cell(16, 4));
+    try equal(0, s.slot().?.clip.count);
+    try t.click(.{ .canyon = .pads });
+    try t.click(.{ .canyon = .synths });
+    const target = Ui.Action{ .pad = .{ .id = id, .index = 16 } };
+    const search = "Drumskin";
+    @memcpy(ui.browser.search[0..search.len], search);
+    ui.browser.search_len = search.len;
+    try t.pull(.{ .pick = .{ .item = .{ .kind = .drumskin } } }, target);
+    try equal(.drumskin, s.patch.onPad(id, 16).?.kind);
+    try equal(16, Drum.padFor(m, 52));
+    try equal(15, Drum.padFor(m, 53));
+    try t.click(.{ .canyon = .synths });
+    try t.click(.{ .canyon = .pads });
+    try t.click(cell(16, 4));
+    try equal(52, s.slot().?.clip.notes()[0].pitch);
 }

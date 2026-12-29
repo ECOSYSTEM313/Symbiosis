@@ -1,3 +1,6 @@
+test {
+    _ = @import("canyon_demo_tests.zig");
+}
 const std = @import("std");
 const Canyon = @import("canyon.zig");
 const Session = @import("session.zig");
@@ -79,7 +82,7 @@ test "DRUM CANYON slices the trim in playback order, preserving the kit through 
                 const expected = if (std.mem.eql(u8, param.name, "START")) 0 else if (std.mem.eql(u8, param.name, "END")) 100 else src.get(j);
                 try equal(expected, m.get(j));
             }
-            for (0..r.params.len / Drum.pads) |j| try equal(rack.get(Drum.pads * j + 3), r.get(Drum.pads * j + pad));
+            for (Drum.controls) |base| try equal(rack.get(Drum.control(base, 3)), r.get(Drum.control(base, pad)));
         }
     }
     try expect(try s.history.undo(s));
@@ -166,7 +169,7 @@ test "DRUM CANYON validates ranges and rolls back even when the new audio plan f
     const src = s.patch.onPad(rack.id, 0).?;
     const old = s.patch.onPad(rack.id, 1).?;
     try fails(error.NoPadSample, Canyon.slice(s, rack.id, 2, 2, .equal, true));
-    try fails(error.NotEnoughPads, Canyon.slice(s, rack.id, 15, 2, .equal, true));
+    try fails(error.NotEnoughPads, Canyon.slice(s, rack.id, 47, 2, .equal, true));
     try fails(error.NotEnoughPads, Canyon.slice(s, rack.id, 0, 3, .equal, true));
     try expect(src.setNamed("START", 50));
     try fails(error.TrimTooShort, Canyon.slice(s, rack.id, 0, 16, .attacks, true));
@@ -181,4 +184,84 @@ test "DRUM CANYON validates ranges and rolls back even when the new audio plan f
     s.patch.disconnect(.{ .from = track.id, .output = Track.all, .to = track.id, .input = 0 });
     try Canyon.slice(s, rack.id, 0, 16, .attacks, true);
     for (0..16) |i| try equal(8, sound(s.patch.onPad(rack.id, @intCast(i)).?).sample.clean.len);
+}
+
+test "DRUM CANYON 48 slices carry the shaper into bank C and survive a reload" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const wave: [768]f32 = @splat(0.1);
+    const rack = try sample(s, 0, &wave);
+    rack.set(Drum.control(Drum.sustain, 0), -30);
+    try Canyon.slice(s, rack.id, 0, 48, .equal, true);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const loaded = try Project.read(alloc, 48000, text);
+    defer loaded.destroy();
+    for ([_]*Session{ s, loaded }) |session| {
+        const r = session.patch.find(rack.id).?;
+        for (0..48) |i| {
+            try equal(16, sound(session.patch.onPad(r.id, @intCast(i)).?).sample.clean.len);
+            try equal(-30, r.get(Drum.control(Drum.sustain, i)));
+        }
+    }
+}
+
+test "DRUM CANYON cycles gate whole rolls and groups share a repeatable threshold" {
+    var a = Track.Clip.Played{ .start = 0, .lane = Track.drum_lane, .pitch = 36, .velocity = 100, .length = 240 };
+    for ([_]u16{ 0xffff, 1, 0xfffe, 0x5555, 0xaaaa, 0x9249, 0x2492, 0x4924, 0x1111, 0x2222, 0x4444, 0x8888, 0x0101, 0x8080 }, 0..) |mask, condition| {
+        a.condition = @intCast(condition);
+        for (0..16) |pass| try equal((mask >> @intCast(pass)) & 1 != 0, a.comes(@intCast(pass)));
+    }
+    a.condition = 0;
+    a.chance = 50;
+    a.chance_group = 7;
+    var b = a;
+    b.start = 720;
+    b.pitch = 83;
+    b.repeats = 4;
+    var landed: usize = 0;
+    var independent = false;
+    for (0..256) |i| {
+        const pass: i64 = @intCast(i);
+        const hit = a.comes(pass);
+        landed += @intFromBool(hit);
+        try equal(hit, b.comes(pass));
+        var accent = b;
+        accent.chance = 20;
+        if (accent.comes(pass)) try expect(hit);
+        var free = a;
+        free.chance_group = 0;
+        independent = independent or free.comes(pass) != hit;
+    }
+    try expect(landed > 0 and landed < 256 and independent);
+}
+
+test "DRUM CANYON a saved 16-pad kit retains GM cymbals until the corresponding pad is assigned" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var f = try Project.gather(a, s, 0, null);
+    const entries = try a.dupe(Project.File.Entry, f.modules);
+    f.modules = entries;
+    const id = for (entries) |*e| {
+        if (!std.mem.eql(u8, e.kind, "drums")) continue;
+        e.settings = e.settings[0..80];
+        break e.id;
+    } else return error.NoRack;
+    const loaded = try Project.read(alloc, 48000, try Project.textOf(a, a, &f, .whole));
+    defer loaded.destroy();
+    const kit = loaded.patch.find(id).?;
+    try equal(13, Drum.padFor(kit, 52));
+    try equal(15, Drum.padFor(kit, 53));
+    try loaded.setPad(id, 16, .pulsar_snare);
+    try equal(16, Drum.padFor(kit, 52));
+    try equal(15, Drum.padFor(kit, 53));
+    const again = try Project.read(alloc, 48000, try Project.write(a, loaded));
+    defer again.destroy();
+    try equal(16, Drum.padFor(again.patch.find(id).?, 52));
+    try equal(15, Drum.padFor(again.patch.find(id).?, 53));
+    try again.setPad(id, 16, null);
+    try equal(13, Drum.padFor(again.patch.find(id).?, 52));
 }

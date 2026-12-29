@@ -34,7 +34,7 @@ const sizes = [_]struct { name: []const u8, per_beat: u32 }{
 pub const voices = 8;
 const most_columns = @max(voices, Drum.pads);
 
-pub const Field = enum { note, vel, delay, length, chance, repeats, offset, backwards };
+pub const Field = enum { note, vel, delay, length, chance, repeats, offset, backwards, condition, chance_group };
 const fields = std.enums.values(Field);
 /// How many letters each one is wide, what stands above it, and what it says.
 const shapes = std.enums.EnumArray(Field, struct { wide: i32, head: []const u8, says: []const u8 }).init(.{
@@ -45,6 +45,8 @@ const shapes = std.enums.EnumArray(Field, struct { wide: i32, head: []const u8, 
     .chance = .{ .wide = 3, .head = "CHN", .says = "Plays this many times in 100." },
     .repeats = .{ .wide = 2, .head = "RT", .says = "Hits spread over its length." },
     .offset = .{ .wide = 2, .head = "OF", .says = "Sampler start, 0 to 99." },
+    .condition = .{ .wide = 3, .head = "CYC", .says = "Loop condition, 0 for every pass." },
+    .chance_group = .{ .wide = 1, .head = "G", .says = "Shared probability group 1 to 7, 0 for independent." },
     .backwards = .{ .wide = 1, .head = "<", .says = "1: a sampler runs backwards." },
 });
 
@@ -81,9 +83,21 @@ const number_w = 30;
 fn openClip(s: *const Session) ?*Track.Clip {
     return if (s.slot()) |n| &n.clip else null;
 }
-/// Whether the pads of a drum rack are the columns.
+/// The drum rack whose pads are the columns on this lane.
+pub fn drumKit(s: *const Session) ?*const Module {
+    return if (s.lane() == Track.drum_lane) notes.kitOf(s) else null;
+}
 pub fn drums(s: *const Session) bool {
-    return s.lane() == Track.drum_lane and notes.kitOf(s) != null;
+    return drumKit(s) != null;
+}
+pub const alias_warning = "Load a sound on this pad first. This kit uses GM aliases.";
+fn canWrite(ui: *Ui, rack: ?*const Module) bool {
+    const kit = rack orelse return true;
+    const pad = ui.tracker.column;
+    if (Drum.padFor(kit, @intCast(Drum.first_key + pad)) == pad) return true;
+    ui.status = alias_warning;
+    ui.tracker.typed = null;
+    return false;
 }
 pub fn columns(s: *const Session) usize {
     return if (drums(s)) Drum.pads else voices;
@@ -101,8 +115,8 @@ pub fn sizeName(ui: *const Ui) []const u8 {
 pub fn rows(ui: *const Ui, c: *const Track.Clip) u32 {
     return @intCast(@divTrunc(c.length() + rowTicks(ui) - 1, rowTicks(ui)));
 }
-fn first(s: *const Session) Field {
-    return if (drums(s)) .vel else .note;
+fn first(kit: bool) Field {
+    return if (kit) .vel else .note;
 }
 /// Keeps the cursor inside of what there is.
 pub fn settle(ui: *Ui, s: *const Session) void {
@@ -111,7 +125,8 @@ pub fn settle(ui: *Ui, s: *const Session) void {
     t.row = @min(t.row, rows(ui, c) -| 1);
     t.column = @min(t.column, columns(s) - 1);
     t.left = @min(t.left, t.column);
-    if (@backingInt(t.field) < @backingInt(first(s))) t.field = first(s);
+    const low = first(drums(s));
+    if (@backingInt(t.field) < @backingInt(low)) t.field = low;
 }
 
 /// The notes of one row, by their column, and where more are than can be seen.
@@ -119,9 +134,9 @@ const Line = struct {
     at: [most_columns]?usize = @splat(null),
     more: [most_columns]bool = @splat(false),
 };
-fn lineOf(ui: *const Ui, s: *const Session, c: *const Track.Clip, row: u32) Line {
+fn lineOf(ui: *const Ui, s: *const Session, rack: ?*const Module, c: *const Track.Clip, row: u32) Line {
     const by = rowTicks(ui);
-    const kit = drums(s);
+    const kit = rack != null;
     const lane = laneOf(s);
     var line = Line{};
     // The first note of the row, as they are in the order of their start.
@@ -134,7 +149,7 @@ fn lineOf(ui: *const Ui, s: *const Session, c: *const Track.Clip, row: u32) Line
     for (c.notes()[low..], low..) |n, i| {
         if (n.start >= (row + 1) * by) break;
         if (n.lane != lane) continue;
-        var column: usize = if (kit) Drum.padOf(n.pitch) else n.voice;
+        var column: usize = if (kit) Drum.padFor(rack.?, n.pitch) else n.voice;
         // A column that is taken hands the note on to the next one.
         if (!kit) for (0..voices) |k| {
             const there = (n.voice + k) % voices;
@@ -150,7 +165,7 @@ fn lineOf(ui: *const Ui, s: *const Session, c: *const Track.Clip, row: u32) Line
 /// The note under the cursor.
 pub fn chosen(ui: *const Ui, s: *const Session) ?usize {
     const c = openClip(s) orelse return null;
-    return lineOf(ui, s, c, ui.tracker.row).at[ui.tracker.column];
+    return lineOf(ui, s, drumKit(s), c, ui.tracker.row).at[ui.tracker.column];
 }
 
 pub fn noteHere(ui: *const Ui, s: *const Session) ?Note {
@@ -165,6 +180,8 @@ pub fn maximum(n: Field, by: u32) u32 {
         .length => @intCast(Track.Clip.max_steps * Track.ticks_per_step / by),
         .chance => 100,
         .repeats => 16,
+        .condition => Note.conditions.len - 1,
+        .chance_group => 7,
         .backwards => 1,
     };
 }
@@ -177,6 +194,8 @@ pub fn valueOf(by: u32, n: Note, field: Field) u32 {
         .chance => n.chance,
         .repeats => n.repeats,
         .offset => n.offset,
+        .condition => n.condition,
+        .chance_group => n.chance_group,
         .backwards => @intFromBool(n.backwards),
     };
 }
@@ -190,6 +209,8 @@ pub fn set(by: u32, n: *Note, field: Field, value: u32) void {
         .chance => n.chance = @intCast(@max(1, v)),
         .repeats => n.repeats = @intCast(@max(1, v)),
         .offset => n.offset = @intCast(v),
+        .condition => n.condition = @intCast(v),
+        .chance_group => n.chance_group = @intCast(v),
         .backwards => n.backwards = v != 0,
     }
 }
@@ -197,7 +218,7 @@ pub fn resting(field: Field) u32 {
     return switch (field) {
         .note => 60,
         .vel => 100,
-        .delay, .offset, .backwards => 0,
+        .delay, .offset, .backwards, .condition, .chance_group => 0,
         .length, .repeats => 1,
         .chance => 100,
     };
@@ -224,13 +245,15 @@ fn change(ui: *Ui, s: *Session, index: usize, field: Field, value: u32) void {
 /// Writes a new note into the cell under the cursor.
 pub fn put(ui: *Ui, s: *Session, pitch: u7, velocity: u7) bool {
     const c = openClip(s) orelse return false;
+    const rack = drumKit(s);
+    if (!canWrite(ui, rack)) return false;
     const by = rowTicks(ui);
     const t = &ui.tracker;
     if (t.row * by >= c.length()) {
         ui.status = "The clip ends before this. Make it longer first.";
         return false;
     }
-    if (!c.add(.{ .start = t.row * by, .length = by, .lane = laneOf(s), .pitch = pitch, .velocity = velocity, .voice = if (drums(s)) 0 else @intCast(t.column) })) {
+    if (!c.add(.{ .start = t.row * by, .length = by, .lane = laneOf(s), .pitch = pitch, .velocity = velocity, .voice = if (rack != null) 0 else @intCast(t.column) })) {
         ui.status = "This clip is full.";
         return false;
     }
@@ -259,13 +282,15 @@ pub fn paste(ui: *Ui, s: *Session) void {
     settle(ui, s);
     const c = openClip(s) orelse return;
     var n = ui.tracker.shelf orelse return;
+    const rack = drumKit(s);
+    if (!canWrite(ui, rack)) return;
     const by = rowTicks(ui);
     if (ui.tracker.row * by >= c.length()) return;
     const replacement = chosen(ui, s);
     n.start = ui.tracker.row * by + n.start % by;
     n.lane = laneOf(s);
     n.marked = false;
-    if (drums(s)) n.pitch = @intCast(Drum.first_key + ui.tracker.column) else n.voice = @intCast(ui.tracker.column);
+    if (rack != null) n.pitch = @intCast(Drum.first_key + ui.tracker.column) else n.voice = @intCast(ui.tracker.column);
     if (replacement) |i| {
         // Reserve storage before replacing a cell. If the gesture pool is
         // full, leave the original cell intact.
@@ -306,7 +331,10 @@ fn reveal(ui: *Ui, s: *const Session) void {
     if (t.row >= t.top + see) t.top = t.row + 1 - see;
     if (t.column < t.left) t.left = t.column;
     const a = area(ui, s);
-    while (t.left < t.column and xOf(ui, s, t.column) + widthOf(ui, s, t.column) > a.x + a.w) t.left += 1;
+    const kit = drums(s);
+    const room = @max(0, a.w - number_w - widthOf(ui, kit, t.column));
+    const fit: usize = @intCast(@divFloor(room, narrow(kit)));
+    t.left = @max(t.left, t.column -| fit);
 }
 /// Rows up or down. It goes round at both ends.
 fn move(ui: *Ui, s: *Session, by: i64) void {
@@ -340,7 +368,7 @@ pub fn nextSize(ui: *Ui) void {
 /// Fields to the left or right, and on into the next column.
 pub fn across(ui: *Ui, s: *const Session, by: i32) void {
     const t = &ui.tracker;
-    const low: i32 = @backingInt(first(s));
+    const low: i32 = @backingInt(first(drums(s)));
     const count = @as(i32, fields.len) - low;
     const total = count * @as(i32, @intCast(columns(s)));
     const at = @mod(@as(i32, @intCast(t.column)) * count + @backingInt(t.field) - low + by, total);
@@ -450,24 +478,17 @@ pub fn area(ui: *const Ui, s: *const Session) Area {
 fn visible(ui: *const Ui, s: *const Session) u32 {
     return @intCast(@max(1, @divTrunc(area(ui, s).h, row_h)));
 }
-fn narrow(s: *const Session) i32 {
-    const letters: i32 = if (drums(s)) 6 else 9;
+fn narrow(kit: bool) i32 {
+    const letters: i32 = if (kit) 6 else 9;
     return letters * letter + 4;
 }
 /// The column of the cursor shows all of its fields.
-fn widthOf(ui: *const Ui, s: *const Session, column: usize) i32 {
-    if (column != ui.tracker.column) return narrow(s);
+fn widthOf(ui: *const Ui, kit: bool, column: usize) i32 {
+    if (column != ui.tracker.column) return narrow(kit);
     var w: i32 = 8;
-    for (fields[@backingInt(first(s))..]) |f| w += (shapes.get(f).wide + 1) * letter;
+    for (fields[@backingInt(first(kit))..]) |f| w += (shapes.get(f).wide + 1) * letter;
     return w;
 }
-fn xOf(ui: *const Ui, s: *const Session, column: usize) i32 {
-    var x = area(ui, s).x + number_w;
-    var i = ui.tracker.left;
-    while (i < column) : (i += 1) x += widthOf(ui, s, i);
-    return x;
-}
-
 /// A click in the grid puts the cursor there. A second one puts a note there or
 /// takes it away.
 pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
@@ -480,17 +501,19 @@ pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
     const row = t.top + @as(u32, @intCast(@max(0, @divFloor(y - a.y, row_h))));
     if (row >= rows(ui, c)) return;
     t.row = row;
+    const kit = drums(s);
+    const count: usize = if (kit) Drum.pads else voices;
     var at = a.x + number_w;
     var column = t.left;
-    while (column < columns(s)) : (column += 1) {
-        const w = widthOf(ui, s, column);
+    while (column < count) : (column += 1) {
+        const w = widthOf(ui, kit, column);
         if (x < at + w) break;
         at += w;
     }
-    if (column == columns(s)) return;
+    if (column == count) return;
     if (column == t.column and x >= at) {
         var from = at + 4;
-        for (fields[@backingInt(first(s))..]) |f| {
+        for (fields[@backingInt(first(kit))..]) |f| {
             const w = (shapes.get(f).wide + 1) * letter;
             t.field = f;
             if (x < from + w) break;
@@ -503,10 +526,10 @@ pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
         if (chosen(ui, s) != null) {
             erase(ui, s);
         } else {
-            const pitch: u7 = if (drums(s)) @intCast(Drum.first_key + t.column) else @intCast(@min(127, 12 * (ui.keys.octave + 1)));
+            const pitch: u7 = if (kit) @intCast(Drum.first_key + t.column) else @intCast(@min(127, 12 * (ui.keys.octave + 1)));
             _ = put(ui, s, pitch, ui.keys.velocity);
         }
-    } else if (drums(s)) {
+    } else if (kit) {
         if (chosen(ui, s)) |i| hear(ui, s, c.played[i].pitch, c.played[i].velocity);
     }
 }
@@ -541,11 +564,14 @@ fn cellText(ui: *const Ui, buf: []u8, n: Note, field: Field) []const u8 {
         .delay, .offset => if (v == 0) "··" else style.print(buf, "{d:0>2}", .{v}),
         .chance => if (v == 100) "···" else style.print(buf, "{d}", .{v}),
         .repeats => if (v == 1) "··" else style.print(buf, "{d}", .{v}),
+        .condition => if (v == 0) "···" else Note.conditions[v],
+        .chance_group => if (v == 0) "·" else style.print(buf, "{d}", .{v}),
         .backwards => if (v == 0) "·" else "<",
     };
 }
 /// A mark for what a narrow cell leaves out.
 fn marks(n: Note, by: u32) []const u8 {
+    if (n.condition != 0) return "%";
     if (n.chance < 100) return "?";
     if (n.repeats > 1) return "r";
     if (n.backwards) return "<";
@@ -568,10 +594,11 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
         t.top = p -| see / 2;
     };
     t.top = @min(t.top, total -| see);
-    const kit = drums(s);
+    const rack = drumKit(s);
+    const kit = rack != null;
+    const count: usize = if (kit) Drum.pads else voices;
     const color = if (kit) style.drums else style.lanes[s.lane()];
     const mine = ui.focus == .tracker;
-    const rack = notes.kitOf(s);
     const pass = clip.passOf(s, c);
     const written = if (c.sequencer) ui.work.sequence(c, pass) else &.{};
     g.rect(a.x, a.y - 16, a.w, 16, style.panel);
@@ -582,19 +609,19 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
     // The names of the columns, and above the one of the cursor those of its fields.
     var column = t.left;
     var x = a.x + number_w;
-    while (column < columns(s) and x < a.x + a.w) : (column += 1) {
-        const w = widthOf(ui, s, column);
+    while (column < count and x < a.x + a.w) : (column += 1) {
+        const w = widthOf(ui, kit, column);
         g.rect(x, a.y - 16, 1, a.h + 16, style.edge);
         if (column == t.column) {
             g.rect(x + 1, a.y - 16, w - 1, 16, style.raised);
             var at = x + 4;
-            for (fields[@backingInt(first(s))..]) |f| {
+            for (fields[@backingInt(first(kit))..]) |f| {
                 const shape = shapes.get(f);
                 g.text(.small, at, a.y - 14, if (mine and f == t.field) style.bright else style.dim, shape.head);
                 at += (shape.wide + 1) * letter;
             }
         } else {
-            const name: []const u8 = if (!kit) style.print(&buf, "V{d}", .{column + 1}) else if (s.patch.onPad(rack.?.id, @intCast(column))) |m| panel.padName(m) else "···";
+            const name: []const u8 = if (!kit) style.print(&buf, "V{d}", .{column + 1}) else if (s.patch.onPad(rack.?.id, @intCast(column))) |m| panel.compactPad(m, &buf) else "···";
             g.text(.small, x + 4, a.y - 14, style.dim, style.fit(name, style.small(w - 6)));
         }
         x += w;
@@ -612,17 +639,17 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
         if (row == playing) g.rect(a.x, y, a.w, row_h, style.edge);
         if (row == t.row) g.rect(a.x, y, a.w, row_h, style.raised);
         g.text(.small, a.x + 4, y + 1, if (row % (4 * per_beat) == 0) style.bright else style.dim, style.print(&buf, "{d:>3}", .{row + 1}));
-        const line = lineOf(ui, s, c, row);
+        const line = lineOf(ui, s, rack, c, row);
         column = t.left;
         x = a.x + number_w;
-        while (column < columns(s) and x < a.x + a.w) : (column += 1) {
-            const w = widthOf(ui, s, column);
+        while (column < count and x < a.x + a.w) : (column += 1) {
+            const w = widthOf(ui, kit, column);
             defer x += w;
             const here = column == t.column;
             const found: ?Note = if (line.at[column]) |i| c.played[i] else null;
             if (here) {
                 var at = x + 4;
-                for (fields[@backingInt(first(s))..]) |f| {
+                for (fields[@backingInt(first(kit))..]) |f| {
                     const wide = shapes.get(f).wide * letter;
                     const cursor = row == t.row and f == t.field;
                     if (cursor) g.rect(at - 1, y, wide + 2, row_h, if (mine) color else style.dim);
@@ -646,7 +673,7 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
             if (found == null) for (written) |m| {
                 const start = m.tick - pass * long;
                 if (start < row * by or start >= (row + 1) * by or m.lane != laneOf(s)) continue;
-                const its: usize = if (kit) Drum.padOf(m.pitch) else 0;
+                const its: usize = if (kit) Drum.padFor(rack.?, m.pitch) else 0;
                 if (its != column) continue;
                 if (here and row == t.row) break;
                 g.rect(x + 2, y + 2, 2, row_h - 4, style.lanes[m.lane]);

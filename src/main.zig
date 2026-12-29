@@ -28,7 +28,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|canyon|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|canyon|canyon-pads|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -296,6 +296,11 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             ui.low = false;
             continue;
         }
+        if (std.mem.eql(u8, x, "controls-mixer") or std.mem.eql(u8, x, "controls-steps")) {
+            ui.visit(s, .controls);
+            ui.controls_page.page = if (std.mem.eql(u8, x, "controls-mixer")) .mixer else .steps;
+            continue;
+        }
         if (std.mem.eql(u8, x, "mixer-window")) {
             companion = .mixer;
             ui.tab = .mix;
@@ -382,7 +387,8 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             }
             ui.tab = .audio;
             ui.low = true;
-        } else if (std.mem.eql(u8, x, "canyon")) {
+        } else if (std.mem.eql(u8, x, "canyon") or std.mem.eql(u8, x, "canyon-pads")) {
+            ui.canyon.pads = std.mem.eql(u8, x, "canyon-pads");
             if (Ui.notes.kitOf(s) == null) {
                 var room: [Session.longest]u32 = undefined;
                 tracks: for (s.strips.items, 0..) |_, i| {
@@ -558,7 +564,10 @@ test {
     _ = @import("rack/cabinet_tests.zig");
     _ = @import("performance/control.zig");
     _ = @import("performance/panel.zig");
+    _ = @import("performance/layout_tests.zig");
+    _ = @import("performance/steps.zig");
     _ = @import("performance/tests.zig");
+    _ = @import("app/ui/board_tests.zig");
     _ = @import("motion/tests.zig");
     _ = @import("app/recall_tests.zig");
     _ = @import("app/retrace_tests.zig");

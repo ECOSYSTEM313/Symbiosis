@@ -8,6 +8,7 @@ const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Midi = @import("../midi.zig");
 const Label = @import("../../rack/label.zig");
+const Drum = @import("../../rack/drum.zig");
 const Module = @import("../../rack/module.zig");
 const Remote = Session.Remote;
 const Options = @import("../options.zig");
@@ -70,6 +71,14 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
         .tempo => .tempo,
         .tap => .tap,
         .follow => .follow,
+        .board => |p| switch (p) {
+            .value => |pos| blk: {
+                const slot = pos.get(s);
+                const m = slot.resolve(s) orelse return null;
+                break :blk .{ .setting = .{ .id = m.id, .index = slot.index } };
+            },
+            else => return null,
+        },
         .knob, .learn => |k| .{ .setting = .{ .id = k.id, .index = @intCast(k.index) } },
         .choice => |c| .{ .setting = .{ .id = c.setting.id, .index = @intCast(c.setting.index) } },
         .fader => |id| .{ .setting = .{ .id = id, .index = 0 } },
@@ -143,6 +152,7 @@ pub fn choose(ui: *Ui, to: Target) void {
     ui.map.ear = .{};
 }
 pub fn flip(ui: *Ui) void {
+    Ui.Board.cancel(ui);
     ui.map.on = !ui.map.on;
     ui.map.chosen = null;
     ui.map.ear = .{};
@@ -162,7 +172,11 @@ pub fn visit(ui: *Ui, s: *Session, to: Target) void {
             if (to == .section) ui.set_list.selected = to.section;
             Ui.Show.open(ui, s);
         },
-        .setting => |x| open(ui, s, x.id),
+        .setting => |x| {
+            open(ui, s, x.id);
+            const m = s.patch.find(x.id) orelse return;
+            if (m.kind == .drums and x.index < Drum.legacy) m.chosen = @intCast(Drum.padAt(x.index));
+        },
         .power => |id| open(ui, s, id),
         .clip => |x| if (stripOf(s, x.id)) |i| {
             ui.master = false;
@@ -189,6 +203,7 @@ pub fn visit(ui: *Ui, s: *Session, to: Target) void {
 /// Opens the track of a module, and shows its panel. The mixer has its own.
 fn open(ui: *Ui, s: *Session, id: u32) void {
     const m = s.patch.find(id) orelse return;
+    if (ui.view == .controls) ui.visit(s, .grid);
     const home = if (m.parent != 0) m.parent else id;
     const i = s.stripOf(home) orelse s.strips.items.len;
     if (i != devices.strip(ui, s)) ui.select(s, i);
@@ -737,11 +752,14 @@ fn row(ui: *Ui, s: *const Session, l: *const Link, a: Area, chosen: bool) void {
 
 /// Everything that can be joined is blue, and says with what it is.
 pub fn draw(ui: *Ui, s: *const Session) void {
+    drawFrom(ui, s, 0);
+}
+pub fn drawFrom(ui: *Ui, s: *const Session, start: usize) void {
     const g = &ui.screen;
     const Spot = struct { at: Area, to: Target };
     var spots: [1500]Spot = undefined;
     var n: usize = 0;
-    for (ui.hits[0..ui.count]) |*h| {
+    for (ui.hits[start..ui.count]) |*h| {
         const to = targetOf(s, h.action) orelse continue;
         // Its parts lie side by side, or one on the other.
         const old = for (0..@min(n, 3)) |k| {

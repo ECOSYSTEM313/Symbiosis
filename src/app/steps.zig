@@ -284,6 +284,7 @@ pub fn word(a: Alloc, old: *const State, new: *const State, s: *const Session) !
     // Whatever comes, goes or moves takes its cables along.
     if (alone) try x.cables();
     try x.rest();
+    if (x.text.len == 0 and !old.surface.same(&new.surface)) return "Performance controls";
     if (x.text.len == 0) return "Order of the devices";
     return if (x.more == 0) a.dupe(u8, x.text) else std.fmt.allocPrint(a, "{s}, and {d} more", .{ x.text, x.more });
 }

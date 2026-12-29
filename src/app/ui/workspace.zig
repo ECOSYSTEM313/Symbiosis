@@ -7,7 +7,7 @@ const Label = @import("../../rack/label.zig");
 const style = @import("style.zig");
 const Workspace = @This();
 
-pub const Mode = enum { studio, clip, session, dj };
+pub const Mode = enum { studio, clip, session, dj, controls };
 pub const Step = enum { previous_track, next_track, previous_clip, next_clip };
 const Layout = struct {
     view: Ui.View,
@@ -26,6 +26,7 @@ pub fn open(ui: *Ui, s: *Session, mode: Mode) void {
         .session => .grid,
         .clip => if (s.time.front) .timeline else .grid,
         .dj => .dj,
+        .controls => .controls,
     };
     change(ui, s, mode, to);
 }
@@ -70,6 +71,15 @@ pub fn change(ui: *Ui, s: *Session, mode: Mode, to: Ui.View) void {
             ui.low = false;
             ui.focus = .clip;
         },
+        .controls => {
+            Ui.Board.cancel(ui);
+            Ui.Bay.close(ui);
+            Ui.Reins.wait(ui, s, null);
+            ui.side = false;
+            ui.low = false;
+            ui.master = false;
+            ui.focus = .clip;
+        },
         .dj => {},
     }
     ui.view = to;
@@ -77,6 +87,7 @@ pub fn change(ui: *Ui, s: *Session, mode: Mode, to: Ui.View) void {
     switch (to) {
         .lab => Ui.Lab.enter(ui, s),
         .dj => Ui.DJ.enter(ui, s),
+        .controls => if (s.time.front) Ui.Timeline.leave(ui, s),
         .rack => {
             Ui.rack.home(ui, s);
             if (ui.focus == .device) Ui.rack.reveal(ui, s, ui.focus.device);
@@ -105,15 +116,18 @@ pub fn step(ui: *Ui, s: *Session, direction: Step) void {
     focusClip(ui, s);
 }
 
-pub fn toggle(ui: *Ui) void {
+pub fn toggle(ui: *Ui, s: *Session) void {
+    if (ui.reins.waits != null) Ui.Reins.wait(ui, s, null);
+    Ui.Board.cancel(ui);
+    if (ui.map.on) Ui.Map.flip(ui);
     ui.view_locked = !ui.view_locked;
     ui.status = if (ui.view_locked) "View locked. Playback and editing stay live. Click LOCKED to switch views again." else "View unlocked.";
 }
 
 /// Compact windows keep two rows inside the same transport bar. Positions
 /// stay fixed even when automation resume and timeline return appear.
-pub const compact_width = 1228;
-pub const wide_width = 446;
+pub const compact_width = 1300;
+pub const wide_width = 518;
 pub const narrow_width = 236;
 pub fn header(ui: *Ui) void {
     const g = &ui.screen;
@@ -132,8 +146,8 @@ pub fn header(ui: *Ui) void {
     ui.plate(x, y, 48, h, face, "STUDIO", if (locked and !studio) style.off else style.dim, studio, .{ .workspace = .studio });
     x = if (narrow) g.w - narrow_width else x + 58;
     const bottom: i32 = if (narrow) 23 else 9;
-    const widths = if (narrow) [_]i32{ 48, 72, 36 } else [_]i32{ 40, 58, 32 };
-    for ([_]Mode{ .clip, .session, .dj }, [_][]const u8{ "CLIP", "SESSION", "DJ" }, widths) |mode, title, width| {
+    const widths = if (narrow) [_]i32{ 29, 45, 21, 55 } else [_]i32{ 40, 58, 32, 69 };
+    for ([_]Mode{ .clip, .session, .dj, .controls }, [_][]const u8{ "CLIP", "SESSION", "DJ", "CONTROLS" }, widths) |mode, title, width| {
         const active = ui.workspace.mode == mode;
         ui.plate(x, bottom, width, h, face, title, if (locked and !active) style.off else if (active) style.teal else style.bright, active, .{ .workspace = mode });
         x += width + 3;

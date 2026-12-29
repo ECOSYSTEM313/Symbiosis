@@ -71,6 +71,7 @@ pub const wheels = @import("ui/wheels.zig");
 pub const Automation = @import("ui/automation.zig");
 pub const editor = @import("ui/curve.zig");
 pub const devices = @import("ui/devices.zig");
+pub const Board = @import("ui/board.zig");
 pub const Workspace = @import("ui/workspace.zig");
 pub const DJ = @import("ui/dj.zig");
 pub const Lab = @import("ui/lab.zig");
@@ -88,7 +89,7 @@ const Area = style.Area;
 const Ui = @This();
 
 pub const Focus = union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab, tracker, score, chords, lyrics };
-pub const View = enum { grid, timeline, rack, lab, dj };
+pub const View = enum { grid, timeline, rack, lab, dj, controls };
 pub const Tab = enum { clip, chords, lyrics, devices, midi, audio, bounce, versions, mix, canyon };
 pub const Jack = struct { id: u32, output: bool, index: u8 };
 pub const Setting = struct { id: u32, index: usize };
@@ -119,6 +120,7 @@ pub const Action = union(enum) {
     midi,
     view: View,
     workspace: Workspace.Mode,
+    board: Board.Press,
     view_lock,
     clip_step: Workspace.Step,
     tab: Tab,
@@ -341,12 +343,13 @@ pub const Hit = struct { at: Area, action: Action };
 /// What the mouse takes along.
 pub const Carried = union(enum) { pick: Browser.Pick, module: u32, cell: Session.Spot, block: u32, track: usize };
 pub const Drag = union(enum) {
+    bubble: Board.Grip,
     canyon: Canyon.Grip,
     none,
     /// The frame where the mouse went down in what was just played.
     retrace: usize,
     /// The setting as a share of the way, before it snaps to a value.
-    knob: struct { what: union(enum) { mix: Mix.Slide, tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click, inside: struct { id: u32, index: u32 }, rein: struct { of: Setting, part: Reins.Part } }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false },
+    knob: struct { what: union(enum) { mix: Mix.Slide, tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click, inside: struct { id: u32, index: u32 }, rein: struct { of: Setting, part: Reins.Part } }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false, vertical: bool = false },
     stick: stick.Grip,
     bars: bars.Grip,
     pack: Packs.Grip,
@@ -395,7 +398,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -436,6 +439,7 @@ fine: bool = false,
 twin: bool = false,
 view: View = .grid,
 workspace: Workspace = .{},
+controls_page: Board = .{},
 view_locked: bool = false,
 /// Detached views use this to discard cached IDs when the session is replaced.
 session_generation: u64 = 0,
@@ -454,7 +458,7 @@ reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
 pinned: ?pins.Chosen = null,
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, courier: CourierPanel.Edit, set_entry: Show.Edit } = .none,
+typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, courier: CourierPanel.Edit, set_entry: Show.Edit } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -633,6 +637,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
     ui.bay = .{};
     ui.cables = .{};
     ui.reins = .{};
+    ui.controls_page = .{};
     ui.zones = .{};
     ui.surfaces.reset();
     ui.exports.known = null;
@@ -653,6 +658,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
 pub fn renew(ui: *Ui, s: *const Session) void {
     ui.session_generation +%= 1;
     ui.dj.reset(s);
+    ui.controls_page.learning = null;
     ui.work.known = null;
     ui.stack = .{};
     ui.auto.forget();
@@ -674,7 +680,7 @@ pub fn areas(ui: *const Ui) Areas {
     const h = ui.screen.h;
     const top: i32 = if (ui.versions.waiting != null) top_h + banner_h else top_h;
     const bar: i32 = if (ui.view == .rack) Cables.toolbar else 0;
-    const low: i32 = if (ui.expandedClip()) h - top - foot_h - Workspace.navigator_h else if (ui.low) std.math.clamp(ui.tall.get(ui.tab), least_detail, @max(least_detail, h - top - foot_h - 180 - bar)) else 0;
+    const low: i32 = if (ui.view == .controls) 0 else if (ui.expandedClip()) h - top - foot_h - Workspace.navigator_h else if (ui.low) std.math.clamp(ui.tall.get(ui.tab), least_detail, @max(least_detail, h - top - foot_h - 180 - bar)) else 0;
     const left: i32 = if (ui.side or ui.map.on or ui.bay.of != null or Cables.active(ui)) 232 else 0;
     const middle = h - top - foot_h - low;
     return .{
@@ -773,7 +779,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
     result catch |e| {
         ui.status = switch (e) {
             error.NoPadSample => "Drop a sample on the pad name, then choose SLICE.",
-            error.NotEnoughPads => "Choose fewer slices or a lower pad. All pieces must fit through pad 16.",
+            error.NotEnoughPads => "Choose fewer slices or a lower pad. All pieces must fit through pad 48.",
             error.EmptyPad => "Choose a pad that has a sound.",
             error.SamePad => "Choose a different destination pad.",
             error.TrimTooShort => "The selected part of this sample is too short for that many slices.",
@@ -933,7 +939,7 @@ pub fn mark(ui: *Ui, s: *Session) void {
     // The editor is about the page that is in sight.
     // A job started on Timeline can finish after a switch to DJ. Like
     // DJ.enter, keep the grid selection active and the Studio return page intact.
-    if ((ui.view == .grid or ui.view == .dj) and s.time.front) s.show(s.open);
+    if ((ui.view == .grid or ui.view == .dj or ui.view == .controls) and s.time.front) s.show(s.open);
     if (ui.view == .timeline and !s.time.front) Session.Timeline.choose(s, s.open.strip);
     if (ui.focus == .clip and s.time.front) ui.focus = .timeline;
     if (ui.focus == .timeline and !s.time.front) ui.focus = .clip;
@@ -1072,6 +1078,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         Timeline.cancel(ui, s);
         return;
     }
+    if (ui.preferences.current == null and Board.take(ui, s, h.action)) return;
     if (ui.preferences.current == null and Reins.take(ui, s, h.action)) return;
     // Notes come and go with every second click.
     const even = clicks % 2 == 0;
@@ -1125,10 +1132,8 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .midi => ui.perform(s, .midi),
         .view => |v| ui.visit(s, v),
         .workspace => |mode| Workspace.open(ui, s, mode),
-        .view_lock => if (!twice) {
-            if (ui.set_list.on and ui.map.on) Map.flip(ui);
-            Workspace.toggle(ui);
-        },
+        .board => |p| Board.press(ui, s, p, h.at, x, y, twice),
+        .view_lock => if (!twice) Workspace.toggle(ui, s),
         .clip_step => |direction| Workspace.step(ui, s, direction),
         .canyon => |p| Canyon.press(ui, s, p, y, twice),
         .tab => |t| {
@@ -1244,7 +1249,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .sample => |id| ui.wants = .{ .sample = id },
         .hear => |id| if (s.patch.find(id)) |m| {
             const to = s.patch.find(m.parent) orelse m;
-            _ = to.poked.fetchOr(@as(u32, 1) << @intCast(m.pad), .monotonic);
+            _ = to.poked.fetchOr(@as(u64, 1) << @intCast(m.pad), .monotonic);
         },
         .knob => |k| if (s.patch.find(k.id)) |m| {
             if (m.kind == .courier) m.chosen = @intCast(k.index);
@@ -1266,7 +1271,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .pack => |a| ui.say(Packs.down(ui, s, a, h.at, x, y)),
         .pad => |p| if (s.patch.find(p.id)) |m| {
             m.chosen = @intCast(p.index);
-            _ = m.poked.fetchOr(@as(u32, 1) << @intCast(p.index), .monotonic);
+            _ = m.poked.fetchOr(@as(u64, 1) << @intCast(p.index), .monotonic);
         },
         .synth => |c| if (s.patch.find(c.id)) |m| {
             // One step below the first synth, the pad is empty.
@@ -1324,9 +1329,10 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (twice) ui.visit(s, .rack) else ui.carry(.{ .module = q.id }, x, y);
         },
         .fader => |id| if (s.patch.find(id)) |m| {
-            ui.turn(.{ .fader = id }, m.shareAt(0, m.baseValue(0)), x, y, @floatFromInt(grid.way(ui)));
+            const absolute = ui.view == .controls;
+            ui.turn(.{ .fader = id }, m.shareAt(0, m.baseValue(0)), x, y, @floatFromInt(if (absolute) h.at.h else grid.way(ui)));
             Automation.touch(ui, s, .{ .id = id });
-            if (twice) ui.dial(s, m.shareAt(0, @floatFromInt(m.about.params[0].initial)));
+            if (twice) ui.dial(s, m.shareAt(0, @floatFromInt(m.about.params[0].initial))) else if (absolute) ui.dial(s, @as(f32, @floatFromInt(h.at.y + h.at.h - y)) / @as(f32, @floatFromInt(h.at.h)));
         },
 
         .new_clip, .open_sound => ui.begin(s),
@@ -1565,12 +1571,14 @@ fn inHand(ui: *const Ui) ?Hands.Knob {
     };
 }
 /// Brings the knob that the mouse holds to a share of its way.
-fn dial(ui: *Ui, s: *Session, share: f32) void {
+pub fn dial(ui: *Ui, s: *Session, share: f32) void {
     const k = ui.inHand().?;
     Hands.hold(s, k, null);
     ui.drag.knob.held = true;
     ui.drag.knob.value = share;
     Hands.turn(s, k, share);
+    // A surface can present channel mute as a continuous control.
+    if (k.index == 2) if (s.patch.find(k.id)) |m| if (m.kind == .channel) s.balance();
     ui.owns(s, k);
     Automation.touch(ui, s, k);
 }
@@ -1590,11 +1598,12 @@ fn unhand(ui: *Ui, s: *Session) void {
 pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     switch (ui.drag) {
         .none => {},
+        .bubble => |grip| Board.move(ui, s, grip, x, y),
         .canyon => |*grip| Canyon.move(ui, s, grip, x, y),
         .retrace => |from| Retrace.move(ui, from, x),
         .knob => |*k| {
             const way = k.way * @as(f32, if (ui.fine) 10 else 1);
-            const dx = if (k.what == .fader) 0 else x - k.x;
+            const dx = if (k.what == .fader or k.vertical) 0 else x - k.x;
             const by = @as(f32, @floatFromInt(dx - (y - k.y))) / way;
             k.x = x;
             k.y = y;
@@ -1870,6 +1879,7 @@ fn cargoOf(s: *const Session, what: Carried) Cargo {
 }
 /// Where something would go if it were let go of here.
 pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
+    if (ui.view == .controls or Board.covers(ui, s, x, y)) return null;
     const cargo = cargoOf(s, what);
     const h = ui.over(x, y) orelse return null;
     const a = ui.areas();
@@ -1878,9 +1888,15 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
     if (cargo == .guest) return if (a.main.has(x, y)) switch (ui.view) {
         .grid => .{ .to = .fresh, .at = grid.free(ui, s) },
         .timeline => .{ .to = .fresh, .at = Timeline.free(ui, s) },
-        .rack, .lab, .dj => null,
+        .rack, .lab, .dj, .controls => null,
     } else null;
-    if (cargo == .file or cargo == .synth) if (h.action == .pad) return .{ .to = .{ .pad = h.action.pad }, .at = h.at };
+    if (cargo == .file or cargo == .synth) {
+        if (h.action == .pad) return .{ .to = .{ .pad = h.action.pad }, .at = h.at };
+        if (h.action == .canyon and h.action.canyon == .cell) {
+            const rack_id = (Canyon.kitOf(ui, s) orelse return null).id;
+            return .{ .to = .{ .pad = .{ .id = rack_id, .index = h.action.canyon.cell.pad } }, .at = h.at };
+        }
+    }
     if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null or Session.convolver(m) != null or Session.takesSound(m)) {
         return .{ .to = if (m.parent != 0) .{ .pad = .{ .id = m.parent, .index = m.pad } } else .{ .sampler = id }, .at = h.at };
     };
@@ -1963,7 +1979,7 @@ fn aimNotes(ui: *Ui, s: *const Session, h: Hit, x: i32, y: i32) ?Goal {
             for (s.strips.items, 0..) |*t, i| if (t.sort() == .midi and grid.column(ui, s, i).has(x, y)) return .{ .to = .{ .chain = .{ .strip = i } }, .at = grid.column(ui, s, i) };
             return .{ .to = .fresh, .at = grid.free(ui, s) };
         },
-        .rack, .lab, .dj => return null,
+        .rack, .lab, .dj, .controls => return null,
     }
 }
 /// A place for a track, by the line that shows it and by the track below the mouse. A
@@ -2187,7 +2203,7 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
         // One behind the other, for that is how the timeline goes.
         .lane => |w| {
             if (w.strip) |i| if (s.strips.items[i].sort() != .audio) return error.NeedsAudio;
-            var all: [Drum.pads]*Session.Slot = undefined;
+            var all: [Session.scenes]*Session.Slot = undefined;
             var n: usize = 0;
             defer for (all[0..n]) |c| s.discard(c);
             for (paths[0..@min(paths.len, all.len)]) |path| {
@@ -2549,7 +2565,7 @@ pub fn expandedClip(ui: *const Ui) bool {
 }
 /// Individual pages always return to the normal Studio layout.
 pub fn visit(ui: *Ui, s: *Session, to: View) void {
-    Workspace.change(ui, s, if (to == .dj) .dj else .studio, to);
+    Workspace.change(ui, s, if (to == .dj) .dj else if (to == .controls) .controls else .studio, to);
 }
 
 pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
@@ -2557,12 +2573,14 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     if (ui.set_list.on) return Show.wheel(ui, s, dy);
     if (ui.stage.on) return Stage.wheel(ui, s, dy);
     if (ui.finder.on) return Finder.wheel(ui, dy);
+    if (Board.covers(ui, s, x, y)) return;
     if (ui.expandedClip() and ui.areas().main.has(x, y)) return;
     const a = ui.areas();
     // Drawing brings back what went too far.
     if (a.side.has(x, y) and Cables.active(ui)) return Cables.scroll(ui, dy);
     if (a.side.has(x, y)) (if (ui.map.on) &ui.map.under else if (ui.bay.of != null) &ui.bay.top else if (Lab.shelves(ui, s)) &ui.lab.top else &ui.browser.top).* += dy else if (a.main.has(x, y)) {
         switch (ui.view) {
+            .controls => {},
             .rack => rack.scroll(ui, s, dx, dy),
             .grid => grid.wheel(ui, s, x, y, dx, dy),
             .timeline => Timeline.wheel(ui, s, x, dx, dy),
@@ -2620,6 +2638,7 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
     if (!keep) return;
     switch (was) {
         .none, .search, .bay => {},
+        .board => |edit| Board.finish(ui, s, edit),
         .dj_search, .dj_tags => DJ.finish(ui, was == .dj_tags),
         .track => |i| if (i < s.strips.items.len) {
             s.strips.items[i].name = ui.text;
@@ -2684,6 +2703,10 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
         return ui.say(Browser.look(ui, s));
     }
     if (ui.typing == .surface) return Maker.letter(ui, ch, text);
+    if (ui.typing == .board and ui.typing.board.replace and (ch == 0x7f or (ch < 0xf700 and text.len > 0))) {
+        ui.typing.board.replace = false;
+        ui.text = .{};
+    }
     if (ui.typing == .courier and ui.typing.courier.replace and (ch == 0x7f or (ch < 0xf700 and text.len > 0))) {
         ui.typing.courier.replace = false;
         ui.text = .{};
@@ -2742,6 +2765,11 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     }
     if (ui.set_list.on) {
         Show.key(ui, s, ch, mods);
+        return true;
+    }
+    if (ui.controls_page.learning != null and ch == 27) {
+        Board.cancel(ui);
+        ui.visit(s, .controls);
         return true;
     }
     if (ui.view == .dj and DJ.key(ui, s, ch, mods)) return true;
@@ -2950,7 +2978,7 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     if (ui.typing == .courier and CourierPanel.edits(ui, s, what)) return;
     if (ui.set_list.on and Show.command(ui, s, what)) return;
     const wrote = ui.typing == .verse;
-    if (ui.stage.on and Stage.command(ui, what)) return;
+    if (ui.stage.on and Stage.command(ui, s, what)) return;
     if ((wrote or ui.typing == .none and ui.focus == .lyrics and Verse.inSight(ui) and !ui.map.on) and Verse.edits(ui, s, what)) return;
     ui.finish(s, true);
     ui.perform(s, what);
@@ -2987,10 +3015,19 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         return;
     }
     if (ui.view_locked) switch (what) {
-        .studio_view, .clip_view, .session_view, .dj_view, .page, .rack, .lab, .stage, .set_list, .tab, .detail, .browser, .search, .map, .midi, .score, .chords, .lyrics, .bounce, .versions, .automation => {
+        .studio_view, .clip_view, .session_view, .dj_view, .controls_view, .page, .rack, .lab, .stage, .set_list, .tab, .detail, .browser, .search, .map, .midi, .score, .chords, .lyrics, .bounce, .versions, .automation, .steps => {
             _ = ui.navigationBlocked();
             return;
         },
+        else => {},
+    };
+    if (ui.view == .controls) switch (what) {
+        // The previously focused clip or mixer track is hidden on this page.
+        .delete, .cut, .copy, .paste, .duplicate, .rename, .all => if (what != .delete or !ui.map.on) {
+            ui.status = "Use NAME or CLEAR to change a control. Open Grid to edit clips and tracks.";
+            return;
+        },
+        .detail, .tab, .browser, .midi, .search, .score, .chords, .lyrics, .bounce, .versions, .automation, .steps => ui.visit(s, .grid),
         else => {},
     };
     // With the timeline in front, a clip is a part of it.
@@ -3128,7 +3165,8 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .clip_view => Workspace.open(ui, s, .clip),
         .session_view => Workspace.open(ui, s, .session),
         .dj_view => Workspace.open(ui, s, .dj),
-        .view_lock => Workspace.toggle(ui),
+        .controls_view => Workspace.open(ui, s, .controls),
+        .view_lock => Workspace.toggle(ui, s),
         .detail => if (ui.workspace.mode == .clip) {
             Workspace.open(ui, s, .studio);
         } else {
@@ -3177,6 +3215,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         },
         .map => {
             ui.empty(s);
+            if (ui.reins.waits != null) Reins.wait(ui, s, null);
             Map.flip(ui);
         },
         .follow => ui.follow(s),
@@ -3341,15 +3380,19 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         .rack => rack.draw(ui, s),
         .lab => Lab.draw(ui, s),
         .dj => DJ.draw(ui, s),
+        .controls => Board.draw(ui, s),
     }
     if (Cables.active(ui)) Cables.draw(ui, s) else if (ui.bay.of != null and !ui.map.on) Bay.draw(ui, s) else if (ui.side and !ui.map.on) if (Lab.shelves(ui, s)) Lab.drawShelf(ui, s) else Browser.draw(ui);
-    if (ui.low) ui.drawDetail(s);
+    if (ui.low and ui.view != .controls) ui.drawDetail(s);
     ui.drawTop(s);
     if (ui.versions.waiting != null) Past.banner(ui, .{ .x = 0, .y = top_h, .w = g.w, .h = banner_h });
     ui.drawFoot(s);
-    // Its list cannot be mapped itself, so it comes after the blue.
+    if (ui.map.on) Map.draw(ui, s);
+    const below = ui.count;
+    Board.overlay(ui, s);
+    // Keep the grid's MIDI labels behind the opaque floating bank.
     if (ui.map.on) {
-        Map.draw(ui, s);
+        if (ui.count > below) Map.drawFrom(ui, s, below);
         Map.list(ui, s);
     }
     ui.drawCarried(s);
@@ -3558,7 +3601,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .apart = .show });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Maker.inSight(ui)) Maker.hint(ui) else if (notes.gripHint(ui, s, &more)) |hint| hint else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint(ui) else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (ui.controls_page.learning != null) Board.learning_hint else if (ui.view == .controls and !ui.map.on) Board.hint(ui) else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Maker.inSight(ui)) Maker.hint(ui) else if (notes.gripHint(ui, s, &more)) |hint| hint else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint(ui) else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         if (ui.focus == .notes and ui.low and clip.rolls(ui, s) and n.clip.sequencer)
             break :blk "TO NOTES makes the sequencer pattern editable. Drag a note's right edge to change its length.";

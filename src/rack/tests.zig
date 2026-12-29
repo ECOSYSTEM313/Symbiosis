@@ -1544,7 +1544,7 @@ const Drums = struct {
     rack: *Module,
     in: *Module.Inputs,
     notes: *sig.Notes,
-    pads: [16]?*Module = @splat(null),
+    pads: [@import("drum.zig").pads]?*Module = @splat(null),
     fn init() !Drums {
         var rig = Rig.init(48000);
         const rack = try rig.patch.add(.drums);

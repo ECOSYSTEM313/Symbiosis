@@ -186,8 +186,8 @@ fn inside(s: *const Session, x: Fold, out: *[most_knobs]Which) []const Which {
         },
         .module => |id| if (s.patch.find(id)) |m| addKnobs(s, m, m.params.len, out, &n),
         .pad => |p| if (s.patch.find(p.id)) |m| {
-            for ([_]usize{ Drum.level, Drum.side, Drum.choke, Drum.mute, Drum.solo }) |first| if (m.kind == .drums) {
-                out[n] = .{ .knob = .{ .id = p.id, .index = @intCast(first + p.index) } };
+            for (Drum.controls) |first| if (m.kind == .drums) {
+                out[n] = .{ .knob = .{ .id = p.id, .index = @intCast(Drum.control(first, p.index)) } };
                 n += 1;
             };
             if (s.patch.onPad(p.id, @intCast(p.index))) |synth| addKnobs(s, synth, Drum.onPad(Module.synthOf(synth.kind).?, synth.params.len), out, &n);
@@ -208,7 +208,7 @@ fn foldOf(s: *const Session, x: Which) Fold {
     };
     const m = s.patch.find(k.id) orelse return .none;
     if (m.parent != 0) return .{ .pad = .{ .id = m.parent, .index = m.pad } };
-    if (m.kind == .drums) return .{ .pad = .{ .id = m.id, .index = k.index % Drum.pads } };
+    if (m.kind == .drums) return .{ .pad = .{ .id = m.id, .index = Drum.padAt(k.index) } };
     return .{ .module = m.id };
 }
 fn rows(ui: *const Ui, s: *const Session, out: *[most_rows]Row) []const Row {

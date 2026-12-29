@@ -97,7 +97,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
     return switch (kind) {
         .track, .tape, .channel, .out, .plugin => null,
         .sh101, .reef, .grain, .wolf16, .pigeon => .instruments,
-        .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion => .drums,
+        .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion, .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin => .drums,
         .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway, .courier, .zones => .midi,
         .compressor, .old_badger, .wolverine, .badlands, .tundra, .river_stone, .undertow, .gate, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility, .macros => .dynamics,
         .eq8, .eq3, .sandstone, .auto_filter, .filter_bank, .geode, .rainbow, .bass_manager, .moonflower => .tone,
@@ -446,9 +446,9 @@ pub fn draw(ui: *Ui) void {
     defer ui.whole();
     var w = Walk{ .ui = ui, .area = list, .y = list.y - b.top, .words = std.mem.trim(u8, words, " ") };
     // Keep the drum folders and search results within reach of the open pads.
-    const drums_first = ui.low and ui.tab == .canyon;
-    if (drums_first) w.shelf(.drum_samples);
-    for (std.enums.values(Shelf)) |x| if (x.above() == null and !(drums_first and x == .drum_samples)) w.shelf(x);
+    const first: ?Shelf = if (!ui.low or ui.tab != .canyon) null else if (ui.canyon.synths_first) .drums else .drum_samples;
+    if (first) |x| w.shelf(x);
+    for (std.enums.values(Shelf)) |x| if (x.above() == null and first != x) w.shelf(x);
     b.tall = w.y + b.top - list.y;
     if (w.words.len > 0 and b.tall == 0) g.text(.body, list.x + 14, list.y + 4, style.dim, if (b.looking()) "Looking through the folders…" else "Nothing is called that");
     if (b.tall > list.h) {
