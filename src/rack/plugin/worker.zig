@@ -15,7 +15,8 @@ const Atomic = std.atomic.Value;
 pub const Setup = struct { io: std.Io, exe: []const u8 };
 pub var setup: ?Setup = null;
 /// Windows has no such sockets. There, every plug-in still runs inside of the program.
-pub const possible = os != .windows;
+/// Tablets let no app start another program, and Android has no shared memory by name.
+pub const possible = os != .windows and os != .ios and !@import("builtin").abi.isAndroid();
 pub const Link = struct {
     fd: c.fd_t,
 

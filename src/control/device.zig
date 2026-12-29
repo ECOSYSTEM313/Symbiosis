@@ -17,11 +17,14 @@ count: usize = 0,
 sent: u8 = 0,
 heard: u8 = 0,
 again: bool = false,
+/// What this controller is called, and the computer that it plays.
+name: wire.Text = .{},
+host: wire.Text = .{},
 part: ?struct { what: u8, text: wire.Text = .{}, at: u8 = 0 } = null,
 
 /// Symbiosis listens from now on: it has subscribed to the events.
 pub fn begin(d: *Device, wants: wire.Wants) void {
-    d.* = .{ .wants = wants };
+    d.* = .{ .wants = wants, .name = d.name };
 }
 pub fn ready(d: *const Device) bool {
     return d.phase == .open;
@@ -69,6 +72,17 @@ pub fn fade(d: *Device, strip: u3, value: u16) bool {
     s.level = value;
     return true;
 }
+/// Any fader by the number of its channel, shown at once.
+pub fn level(d: *Device, id: u32, value: u16) bool {
+    if (id == 0 or !d.push(.{ .level = .{ .id = id, .value = value } })) return false;
+    const s = &d.state;
+    for (&s.strips) |*x| if (x.id == id) {
+        x.level = value;
+    };
+    if (id == s.song.channel) s.levels.track = value;
+    if (id == s.song.master) s.levels.main = value;
+    return true;
+}
 pub fn mute(d: *Device, strip: u3) bool {
     const id = d.state.strips[strip].id;
     return id != 0 and d.push(.{ .mute = id });
@@ -96,6 +110,8 @@ pub fn next(d: *Device, buf: []u8) ?[]const u8 {
     var w = wire.Writer.init(buf, d.sent);
     if (d.phase == .greeting) {
         _ = w.add(wire.Command{ .hello = .{ .wants = @bitCast(d.wants) } });
+        const name = wire.Text.cut(d.name.text(), w.free() -| 2);
+        if (name.len > 0) _ = w.add(wire.Command{ .name = name });
         d.phase = .waiting;
     }
     if (d.phase == .open) {
@@ -120,6 +136,9 @@ pub fn receive(d: *Device, frame: []const u8) void {
     var r = wire.Reader(wire.Report).init(frame);
     while (r.next()) |x| switch (x) {
         .welcome => |a| d.phase = if (a.accepted) .open else .refused,
+        .host => |s| if (std.unicode.utf8ValidateSlice(s)) {
+            d.host = .from(s);
+        },
         .text => |a| if (d.phase == .open) d.piece(a.what, a.total, a.offset, a.bytes),
         else => if (d.phase == .open) if (d.state.take(&x)) |i| d.fresh.set(i),
     };

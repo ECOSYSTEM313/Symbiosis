@@ -9,8 +9,11 @@ pub const midi = @import("midi.zig");
 pub const lan = @import("lan.zig");
 pub const Clock = @import("clock.zig");
 pub const Network = @import("network.zig");
+pub const Station = @import("station.zig");
+pub const Finder = @import("finder.zig");
 test {
     _ = @import("tests.zig");
     _ = @import("network_tests.zig");
+    _ = @import("station_tests.zig");
     _ = @import("kit.zig");
 }

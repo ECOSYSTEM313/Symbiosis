@@ -49,8 +49,8 @@ const Pane = struct {
         const size = if (external != null)
             Size{ .w = area.size.w, .h = area.size.h - 36 }
         else if (p.role == .consoles) blk: {
-            const scale = @min(1.0,(area.size.w - 48) / Console.width,(area.size.h - 65) / Console.height);
-            break :blk Size{.w=Console.width*scale,.h=Console.height*scale};
+            const scale = @min(1.0, (area.size.w - 48) / Console.width, (area.size.h - 65) / Console.height);
+            break :blk Size{ .w = Console.width * scale, .h = Console.height * scale };
         } else if (p.role == .fm1) blk: {
             const scale = @min(1.0, (area.size.w - 48) / Ui.FmPanel.width, (area.size.h - 65) / Ui.FmPanel.height);
             break :blk Size{ .w = Ui.FmPanel.width * scale, .h = Ui.FmPanel.height * scale };
@@ -67,7 +67,7 @@ const Pane = struct {
         call(void, w, "setReleasedWhenClosed:", .{false});
         call(void, w, "setContentView:", .{v});
         call(void, w, "setContentMinSize:", .{Size{ .w = 640, .h = 400 }});
-        if (p.role == .consoles) call(void, w, "setContentAspectRatio:", .{Size{ .w=Console.width, .h=Console.height }});
+        if (p.role == .consoles) call(void, w, "setContentAspectRatio:", .{Size{ .w = Console.width, .h = Console.height }});
         if (p.role == .fm1) call(void, w, "setContentAspectRatio:", .{Size{ .w = Ui.FmPanel.width, .h = Ui.FmPanel.height }});
         call(void, w, "setCollectionBehavior:", .{@as(usize, 1 << 7)});
         Displays.center(w, area);
@@ -117,9 +117,9 @@ const Pane = struct {
             console.close(owner);
             console.init(owner);
             if (!builtin.is_test) {
-                const defaults=call(Obj,class("NSUserDefaults"),"standardUserDefaults",.{});
-                if (call(?Obj,defaults,"stringForKey:",.{string("Symbiosis WING IP")})) |addr| {
-                    if (call(?Text,addr,"UTF8String",.{})) |ip| console.address(std.mem.span(ip));
+                const defaults = call(Obj, class("NSUserDefaults"), "standardUserDefaults", .{});
+                if (call(?Obj, defaults, "stringForKey:", .{string("Symbiosis WING IP")})) |addr| {
+                    if (call(?Text, addr, "UTF8String", .{})) |ip| console.address(std.mem.span(ip));
                 }
             }
         }
@@ -153,11 +153,11 @@ const Pane = struct {
         if (u.session_generation != owner.session_generation) p.reset();
         const v = p.view.?;
         const size = call(Rect, v, "bounds", .{}).size;
-        if (p.role == .consoles) u.screen.resize(Console.width,Console.height) else if (p.role == .fm1) u.screen.resize(Ui.FmPanel.width, Ui.FmPanel.height) else Displays.resize(&u.screen, size, if (p.role == .mixer) .mixer else .stage);
+        if (p.role == .consoles) u.screen.resize(Console.width, Console.height) else if (p.role == .fm1) u.screen.resize(Ui.FmPanel.width, Ui.FmPanel.height) else Displays.resize(&u.screen, size, if (p.role == .mixer) .mixer else .stage);
         if (!u.screen.ensure()) return;
         p.redraw = false;
         switch (p.role) {
-            .consoles => console.draw(&u.screen,owner,song,u.view_locked),
+            .consoles => console.draw(&u.screen, owner, song, u.view_locked),
             .fm1 => {
                 u.fm1_slot = owner.fm1_slot;
                 Ui.FmPanel.draw(u, song, false);
@@ -313,11 +313,16 @@ pub fn refresh(changed: bool) void {
         const u = p.ui orelse continue;
         if (u.session_generation != owner.session_generation) p.reset();
         if (p.role == .consoles) {
-            if (console.tick(owner,song,u.view_locked)) p.redraw=true;
+            if (call(bool, p.native.?, "isMiniaturized", .{})) {
+                console.resign();
+                owner.console_input = null;
+                continue;
+            }
+            if (console.tick(owner, song, u.view_locked)) p.redraw = true;
             if (!builtin.is_test and console.remember) {
-                console.remember=false;
-                const defaults=call(Obj,class("NSUserDefaults"),"standardUserDefaults",.{});
-                call(void,defaults,"setObject:forKey:",.{string(console.ip[0..console.len :0]),string("Symbiosis WING IP")});
+                console.remember = false;
+                const defaults = call(Obj, class("NSUserDefaults"), "standardUserDefaults", .{});
+                call(void, defaults, "setObject:forKey:", .{ string(console.ip[0..console.len :0]), string("Symbiosis WING IP") });
             }
         }
         if (call(bool, p.native.?, "isMiniaturized", .{})) continue;
@@ -400,15 +405,15 @@ fn pointer(v: Obj, sel: Obj, event: Obj) callconv(.c) void {
     u.twin = mods & (1 << 19) != 0;
     if (p.role == .consoles) {
         if (sel == selector("mouseDown:")) {
-            if(call(isize,event,"clickCount",.{}) == 1) console.down(owner,song,at[0],at[1],u.view_locked);
+            if (call(isize, event, "clickCount", .{}) == 1) console.down(owner, song, at[0], at[1], u.view_locked);
             if (console.focus_main) {
-                console.focus_main=false;
+                console.focus_main = false;
                 if (!builtin.is_test) front(project);
             }
         } else if (sel == selector("mouseDragged:")) {
-            console.move(at[0],at[1],u.fine);
+            console.move(at[0], at[1], u.fine);
         } else if (sel == selector("mouseUp:")) console.up();
-        wake.*=3;
+        wake.* = 3;
         return;
     }
     if (p.role == .fm1) {
@@ -454,11 +459,11 @@ fn keyPressed(v: Obj, sel: Obj, event: Obj) callconv(.c) void {
     const pressed = sel != selector("keyUp:");
     if (p.role == .consoles) {
         if (!pressed or p.ui.?.session_generation != owner.session_generation) return;
-        if (call(usize,event,"modifierFlags",.{}) & ((1<<20)|(1<<19)|(1<<18)) != 0) return;
-        const str = call(?Obj,event,"charactersIgnoringModifiers",.{}) orelse return;
-        if (call(usize,str,"length",.{})==0) return;
-        console.key(call(u16,str,"characterAtIndex:",.{@as(usize,0)}),p.ui.?.view_locked);
-        wake.*=3;
+        if (call(usize, event, "modifierFlags", .{}) & ((1 << 20) | (1 << 19) | (1 << 18)) != 0) return;
+        const str = call(?Obj, event, "charactersIgnoringModifiers", .{}) orelse return;
+        if (call(usize, str, "length", .{}) == 0) return;
+        console.key(call(u16, str, "characterAtIndex:", .{@as(usize, 0)}), p.ui.?.view_locked);
+        wake.* = 3;
         return;
     }
     if (p.role == .fm1) {
@@ -652,8 +657,8 @@ test "display layout recall restores separate windows, respects locks and retire
     const fm1 = &panes[2];
     try fm1.prepare();
     try panes[3].prepare();
-    try std.testing.expect(console.count>0 and console.wing.status(0)==.disconnected);
-    try std.testing.expectEqual(Console.width,panes[3].ui.?.screen.w);
+    try std.testing.expect(console.count > 0 and console.wing.status(0) == .disconnected);
+    try std.testing.expectEqual(Console.width, panes[3].ui.?.screen.w);
     try std.testing.expect(fm1.ui.?.count == 1);
     try std.testing.expectEqual(Ui.FmPanel.width, fm1.ui.?.screen.w);
     try std.testing.expect(mixer.ui.?.count > 0 and stage.ui.?.count == 0);

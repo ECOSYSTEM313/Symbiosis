@@ -10,7 +10,7 @@ const lan = @import("lan.zig");
 const Clock = @import("clock.zig");
 const Network = @This();
 const c = std.c;
-const mac = builtin.os.tag == .macos;
+const mac = builtin.os.tag.isDarwin();
 const ms = std.time.ns_per_ms;
 const second = std.time.ns_per_s;
 
@@ -47,8 +47,15 @@ pub const Peer = struct {
     control: u16 = 0,
     leads: bool = false,
     seen: u64 = 0,
+    /// It hangs on a USB cable of this computer.
+    cable: bool = false,
     pub fn text(p: *const Peer) []const u8 {
         return p.name[0..p.len];
+    }
+    pub fn call(p: *Peer, name: []const u8) void {
+        const x = wire.Text.cut(name, p.name.len);
+        @memcpy(p.name[0..x.len], x);
+        p.len = @intCast(x.len);
     }
 };
 pub const most_peers = 32;
@@ -67,6 +74,8 @@ pub const Hooks = struct {
     recall: *const fn (?*anyopaque) void = nothing,
     /// Something waits in `take`.
     ring: *const fn (?*anyopaque) void = nothing,
+    /// A way through a cable is wanted.
+    seek: *const fn (?*anyopaque) void = nothing,
     fn nothing(_: ?*anyopaque) void {}
 };
 pub const Options = struct {
@@ -88,6 +97,7 @@ pub const Incoming = struct {
 };
 const Link = struct {
     id: u64,
+    /// Below 0 as long as nobody has found the way through a cable.
     fd: c.fd_t,
     open: bool = false,
     since: u64,
@@ -178,7 +188,7 @@ pub fn close(n: *Network, alloc: std.mem.Allocator) void {
 }
 fn shut(n: *Network) void {
     for (&n.links) |*l| if (l.*) |x| {
-        _ = c.close(x.fd);
+        if (x.fd >= 0) _ = c.close(x.fd);
         l.* = null;
     };
     for ([_]c.fd_t{ n.beacon, n.data, n.pipe[0], n.pipe[1] }) |fd| if (fd >= 0) {
@@ -196,7 +206,7 @@ fn release(n: *Network) void {
     _ = c.pthread_mutex_unlock(&n.mutex);
 }
 /// It never waits, and no other program inherits it.
-fn calm(fd: c.fd_t) bool {
+pub fn calm(fd: c.fd_t) bool {
     const nonblock: c_int = @bitCast(c.O{ .NONBLOCK = true });
     const was = c.fcntl(fd, c.F.GETFL, @as(c_int, 0));
     return was >= 0 and c.fcntl(fd, c.F.SETFL, was | nonblock) == 0 and c.fcntl(fd, c.F.SETFD, @as(c_int, c.FD_CLOEXEC)) == 0;
@@ -205,7 +215,7 @@ fn set(fd: c.fd_t, level: i32, what: u32) void {
     const yes: c_int = 1;
     _ = c.setsockopt(fd, level, what, &yes, @sizeOf(c_int));
 }
-fn datagrams(port: u16, shared: bool) !c.fd_t {
+pub fn datagrams(port: u16, shared: bool) !c.fd_t {
     const fd = c.socket(c.AF.INET, c.SOCK.DGRAM, 0);
     if (fd < 0) return error.Network;
     errdefer _ = c.close(fd);
@@ -216,6 +226,50 @@ fn datagrams(port: u16, shared: bool) !c.fd_t {
     const a = (Address{ .ip = @splat(0), .port = port }).raw();
     if (c.bind(fd, @ptrCast(&a), @sizeOf(c.sockaddr.in)) != 0) return error.PortTaken;
     return fd;
+}
+/// Looks for what hangs on a cable, and for those who cannot shout. It has a thread of
+/// its own and tells with `sight` and `adopt`.
+pub fn sight(n: *Network, p: Peer) void {
+    n.hold();
+    defer n.release();
+    if (p.id == n.id) return;
+    const to = n.peer(p.id) orelse blk: {
+        if (n.peer_count == n.peers.len) return;
+        n.peer_count += 1;
+        break :blk &n.peers[n.peer_count - 1];
+    };
+    to.* = p;
+    to.seen = now();
+}
+/// A cable was pulled.
+pub fn lose(n: *Network, id: u64) void {
+    n.hold();
+    if (n.peer(id)) |p| p.seen = 0;
+    n.release();
+    n.wake();
+}
+/// Whether somebody wants to talk through this cable, and nobody has a way yet.
+pub fn wanted(n: *Network, id: u64) bool {
+    n.hold();
+    defer n.release();
+    const l = n.link(id) orelse return false;
+    return l.fd < 0 and !l.broken;
+}
+/// The way through a cable, or null if there is none. The network owns it from now on.
+pub fn adopt(n: *Network, id: u64, fd: ?c.fd_t) void {
+    n.hold();
+    const l = n.link(id);
+    if (l != null and l.?.fd < 0 and fd != null and calm(fd.?)) {
+        prompt(fd.?);
+        l.?.fd = fd.?;
+    } else {
+        if (fd) |x| _ = c.close(x);
+        if (l) |x| if (x.fd < 0) {
+            x.broken = true;
+        };
+    }
+    n.release();
+    n.wake();
 }
 pub fn portOf(fd: c.fd_t) !u16 {
     var a: c.sockaddr.in = undefined;
@@ -283,6 +337,11 @@ pub fn call(n: *Network, id: u64) !void {
     const place = for (&n.links) |*l| {
         if (l.* == null) break l;
     } else return error.TooManyControllers;
+    if (p.cable) {
+        place.* = .{ .id = id, .fd = -1, .since = now() };
+        n.hooks.seek(n.hooks.context);
+        return;
+    }
     const fd = c.socket(c.AF.INET, c.SOCK.STREAM, 0);
     if (fd < 0) return error.Network;
     errdefer _ = c.close(fd);
@@ -294,7 +353,7 @@ pub fn call(n: *Network, id: u64) !void {
     n.wake();
 }
 /// Small messages leave at once, and a cable that is gone raises no signal.
-fn prompt(fd: c.fd_t) void {
+pub fn prompt(fd: c.fd_t) void {
     set(fd, 6, 1);
     if (mac) set(fd, c.SOL.SOCKET, c.SO.NOSIGPIPE);
 }
@@ -302,7 +361,7 @@ pub fn hangUp(n: *Network, id: u64) void {
     n.hold();
     defer n.release();
     for (&n.links) |*l| if (l.*) |x| if (x.id == id) {
-        _ = c.close(x.fd);
+        if (x.fd >= 0) _ = c.close(x.fd);
         l.* = null;
     };
     n.wake();
@@ -339,7 +398,7 @@ fn push(l: *Link) void {
     std.mem.copyForwards(u8, l.out[0 .. l.out_len - done], l.out[done..l.out_len]);
     l.out_len -= done;
 }
-fn waits() bool {
+pub fn waits() bool {
     return switch (c.errno(@as(c_int, -1))) {
         .AGAIN, .INTR, .NOBUFS => true,
         else => false,
@@ -447,7 +506,10 @@ fn tick(n: *Network, at: u64) void {
 }
 fn announce(n: *Network, packet: []const u8) void {
     if (n.extra) |to| n.post(to, packet);
-    if (!n.broadcast) return;
+    if (n.broadcast) shout(n.data, packet);
+}
+/// To everybody on every network of this computer.
+pub fn shout(fd: c.fd_t, packet: []const u8) void {
     var first: ?*Interface = null;
     if (getifaddrs(&first) != 0) return;
     defer freeifaddrs(first);
@@ -460,7 +522,8 @@ fn announce(n: *Network, packet: []const u8) void {
         if (a.family != c.AF.INET) continue;
         const raw: *align(1) const c.sockaddr.in = @ptrCast(b);
         const in = raw.*;
-        n.post(.{ .ip = @bitCast(in.addr), .port = lan.port }, packet);
+        const to = (Address{ .ip = @bitCast(in.addr), .port = lan.port }).raw();
+        _ = c.sendto(fd, packet.ptr, packet.len, 0, @ptrCast(&to), @sizeOf(c.sockaddr.in));
     }
 }
 fn post(n: *Network, to: Address, packet: []const u8) void {
@@ -498,9 +561,7 @@ pub fn handle(n: *Network, x: *const lan.Packet, from: Address, at: u64) void {
             };
             p.* = .{ .id = a.id, .data = .{ .ip = from.ip, .port = a.data }, .control = a.control, .leads = a.leads, .seen = at };
             if (!std.unicode.utf8ValidateSlice(a.name)) return;
-            p.len = @intCast(@min(a.name.len, p.name.len));
-            while (p.len > 0 and p.len < a.name.len and a.name[p.len] & 0xc0 == 0x80) p.len -= 1;
-            @memcpy(p.name[0..p.len], a.name[0..p.len]);
+            p.call(a.name);
         },
         .ping => |a| {
             if (a.id == n.id) return;
@@ -592,7 +653,7 @@ fn arrive(n: *Network, x: Incoming) bool {
 fn end(n: *Network, l: *?Link) void {
     l.*.?.broken = true;
     if (!n.arrive(.{ .id = l.*.?.id, .what = .closed })) return;
-    _ = c.close(l.*.?.fd);
+    if (l.*.?.fd >= 0) _ = c.close(l.*.?.fd);
     l.* = null;
 }
 fn serve(n: *Network, l: *?Link, events: i16) void {

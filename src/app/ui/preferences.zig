@@ -172,7 +172,7 @@ pub fn selectDevice(ui: *Ui, s: *Session, side: Interface.Side, id: u32) void {
         if (d.id == id) to = @intCast(n);
     }
     const delta = (to orelse return) - here;
-    if (delta != 0 or x.misses(side)) Ui.Wires.press(ui, s, .{ .device = .{ .side = side, .by = delta } }, false);
+    if (delta != 0 or x.misses(side) or (side == .in and x.group != null)) Ui.Wires.press(ui, s, .{ .device = .{ .side = side, .by = delta } }, false);
 }
 pub fn press(ui: *Ui, s: *Session, action: Press, twice: bool) void {
     const p = &ui.preferences;
@@ -281,7 +281,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(0, 99, w, 1, style.edge);
     switch (page) {
         .audio => {
-            button(ui, w-202,60,182,"STUDIO CONSOLES",style.teal,false,.consoles);
+            button(ui, w - 202, 60, 182, "STUDIO CONSOLES", style.teal, false, .consoles);
             g.text(.small, 20, 116, style.audio, "AUDIO DEVICE AND ROUTING");
             Ui.Wires.draw(ui, s);
             devices(ui);
@@ -323,12 +323,15 @@ fn devices(ui: *Ui) void {
         const left = 20 + @as(i32, @intCast(col)) * (wide + 20);
         const uid = &x.wish.uid[@backingInt(side)];
         g.text(.small, left, y0, style.dim, if (side == .in) "INPUT DEVICE" else "OUTPUT DEVICE");
-        if (x.misses(side)) g.text(.small, left + 142, y0, style.red, "SAVED DEVICE OFFLINE");
+        const grouped = side == .in and x.group != null;
+        if (grouped) {
+            g.text(.small, left + 142, y0, if (x.merged == null) style.red else style.teal, if (x.merged == null) "RECONNECT IN STUDIO CONSOLES" else "MERGED   /   SELECT ONE TO EXIT");
+        } else if (x.misses(side)) g.text(.small, left + 142, y0, style.red, "SAVED DEVICE OFFLINE");
         for (0..@intCast(visible)) |row| {
             const index: usize = @as(usize, @intCast(p.top)) + row;
             if (index > choices[col].len) break;
             const d = if (index == 0) null else choices[col][index - 1];
-            const on = if (d) |dev| uid.is(&dev.uid) else uid.len == 0;
+            const on = !grouped and (if (d) |dev| uid.is(&dev.uid) else uid.len == 0);
             const y = y0 + 20 + @as(i32, @intCast(row)) * 27;
             const ink: u32 = if (on) style.teal else style.bright;
             g.rect(left, y, wide, 25, if (on) style.raised else style.deep);

@@ -43,7 +43,7 @@ fn obey(n: *Native, c: *const wire.Command, time: u64, locked: bool) void {
     const l = &n.live;
     const s = l.session;
     const action: Control.Action = switch (c.*) {
-        .hello, .again => return,
+        .hello, .again, .name => return,
         .midi => |x| return l.receive(time, (&[3]u8{ x.status, x.a, x.b })[0..switch (x.status) {
             0xc0...0xdf, 0xf1, 0xf3 => 2,
             0xf4...0xff => 1,

@@ -16,27 +16,27 @@ drag: union(enum) {
     key: u7,
 } = .none,
 
-const Box = struct {
+pub const Box = struct {
     x: u32,
     y: u32,
     w: u32,
     h: u32,
 
-    fn has(b: Box, x: u32, y: u32) bool {
+    pub fn has(b: Box, x: u32, y: u32) bool {
         return x >= b.x and y >= b.y and x < b.x + b.w and y < b.y + b.h;
     }
-    fn inset(b: Box, dx: u32, dy: u32) Box {
+    pub fn inset(b: Box, dx: u32, dy: u32) Box {
         const a = @min(b.w / 2, dx);
         const c = @min(b.h / 2, dy);
         return .{ .x = b.x + a, .y = b.y + c, .w = b.w - 2 * a, .h = b.h - 2 * c };
     }
-    fn across(b: Box, start: u32, end: u32) Box {
+    pub fn across(b: Box, start: u32, end: u32) Box {
         return .{ .x = b.x + start, .y = b.y, .w = end - start, .h = b.h };
     }
-    fn column(b: Box, i: u32, count: u32) Box {
+    pub fn column(b: Box, i: u32, count: u32) Box {
         return b.across(i * b.w / count, (i + 1) * b.w / count);
     }
-    fn span(b: Box, start: u32, end: u32) Box {
+    pub fn span(b: Box, start: u32, end: u32) Box {
         return .{ .x = b.x, .y = b.y + start * b.h / 100, .w = b.w, .h = end * b.h / 100 - start * b.h / 100 };
     }
     fn value(b: Box, x: u32, top: u8) u8 {
@@ -56,7 +56,7 @@ const Box = struct {
 
 const white = [_]u7{ 60, 62, 64, 65, 67, 69, 71, 72 };
 const black = [_]u32{ 1, 2, 4, 5, 6 };
-const Layout = struct {
+pub const Layout = struct {
     gap: u32,
     unit: u32,
     brand: Box,
@@ -74,7 +74,7 @@ const Layout = struct {
     columns: u32,
     keys: Box,
 
-    fn init(w: u32, h: u32) ?Layout {
+    pub fn init(w: u32, h: u32) ?Layout {
         if (w < 240 or h < 240 or w > 16384 or h > 16384) return null;
         const portrait = w < h or w < 400;
         const u = @max(6, @min(w / @as(u32, if (portrait) 40 else 58), h / 36));
@@ -282,27 +282,27 @@ fn canPage(s: *const Control.Steps, forward: bool) bool {
     return if (forward) s.page +| 1 < s.pages else s.page != 0;
 }
 
-const back = 0x0f1117;
-const dark = 0x141722;
-const raised = 0x222634;
-const edge = 0x363f53;
-const dim = 0x9da9c0;
-const bright = 0xe9ecf5;
-const teal = 0x45dcc0;
-const gold = 0xffd23f;
-const red = 0xff6278;
-const violet = 0xb4a1ff;
-const blue = 0x6dc9ff;
+pub const back = 0x0f1117;
+pub const dark = 0x141722;
+pub const raised = 0x222634;
+pub const edge = 0x363f53;
+pub const dim = 0x9da9c0;
+pub const bright = 0xe9ecf5;
+pub const teal = 0x45dcc0;
+pub const gold = 0xffd23f;
+pub const red = 0xff6278;
+pub const violet = 0xb4a1ff;
+pub const blue = 0x6dc9ff;
 
-const Canvas = struct {
+pub const Canvas = struct {
     pixels: []u32,
     stride: u32,
     layout: Layout,
 
-    fn fill(c: Canvas, b: Box, color: u32) void {
+    pub fn fill(c: Canvas, b: Box, color: u32) void {
         for (b.y..b.y + b.h) |y| @memset(c.pixels[y * c.stride + b.x ..][0..b.w], color);
     }
-    fn border(c: Canvas, b: Box, line: u32, inside: u32) void {
+    pub fn border(c: Canvas, b: Box, line: u32, inside: u32) void {
         c.fill(b, line);
         const thickness = @max(1, c.layout.gap / 2);
         c.fill(b.inset(thickness, thickness), inside);
@@ -313,7 +313,7 @@ const Canvas = struct {
         const g = (((under & 0xff00) * b + (ink & 0xff00) * a + 0x8000) >> 8) & 0xff00;
         return rb | g;
     }
-    fn text(c: Canvas, b: Box, unit: u32, color: u32, str: []const u8) void {
+    pub fn text(c: Canvas, b: Box, unit: u32, color: u32, str: []const u8) void {
         const w = @min(unit, b.h * 13 / 28);
         if (w == 0 or b.w < w) return;
         const h = w * 28 / 13;
@@ -341,7 +341,7 @@ const Canvas = struct {
             }
         }
     }
-    fn button(c: Canvas, b: Box, label: []const u8, accent: u32, active: bool) void {
+    pub fn button(c: Canvas, b: Box, label: []const u8, accent: u32, active: bool) void {
         const l = c.layout;
         const face = b.inset(l.gap, l.gap);
         c.border(face, if (active or accent != bright) accent else edge, if (active) accent else raised);

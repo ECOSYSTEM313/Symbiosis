@@ -1,7 +1,10 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) !void {
-    const target = b.standardTargetOptions(.{});
+    var wish = b.standardTargetOptionsQueryOnly(.{});
+    // As hardware/ios/Info.plist says. Zig would ask for the newest iPads only.
+    if ((wish.os_tag == .ios or wish.os_tag == .maccatalyst) and wish.os_version_min == null) wish.os_version_min = .{ .semver = .{ .major = 15, .minor = 0, .patch = 0 } };
+    const target = b.resolveTargetQuery(wish);
     const optimize = b.standardOptimizeOption(.{});
     const mac = target.result.os.tag == .macos;
     const link = (b.option(bool, "link", "Enable Ableton Link in the macOS app") orelse true) and mac;
@@ -58,8 +61,10 @@ pub fn build(b: *std.Build) !void {
     drivers.link_libc = true;
     const player = module(b, "src/player.zig", target, optimize);
     const graph_bench = module(b, "src/bench_graph.zig", target, optimize);
+    // iOS and Android: a song of its own, and a surface for those of other computers.
+    const tablet = module(b, "src/tablet.zig", target, optimize);
     player.addImport("drivers", drivers);
-    for ([_]*std.Build.Module{ app, plug, plug_tests, plist, player, graph_bench }) |m| {
+    for ([_]*std.Build.Module{ app, plug, plug_tests, plist, player, graph_bench, tablet }) |m| {
         // Plug-ins always take their clock from the host.
         const options = b.addOptions();
         options.addOption(bool, "link", m == app and link);
@@ -90,6 +95,9 @@ pub fn build(b: *std.Build) !void {
         // Both the app and hosted device editors compile the shared UI.
         app.linkFramework("IOKit", .{});
         app.linkFramework("CoreBluetooth", .{});
+        // Only for its tests, where a whole Mac is on the other side.
+        tablet.linkFramework("CoreBluetooth", .{});
+        tablet.linkFramework("IOKit", .{});
         plug.linkFramework("IOKit", .{});
         plug_tests.linkFramework("IOKit", .{});
     }
@@ -190,6 +198,19 @@ pub fn build(b: *std.Build) !void {
     const controllers = b.step("test-control", "Test controllers and sync over Bluetooth frames and the loopback network");
     share(b, controllers, control, 1);
     all.dependOn(controllers);
+
+    const pads = b.step("test-tablet", "Test the tablet, and how it takes over the song of a computer");
+    const pad = b.addTest(.{ .root_module = tablet, .filters = &.{ "tablet.", "performance.remote." }, .test_runner = .{ .path = b.path("tests/runner.zig"), .mode = .simple } });
+    for (0..4) |i| {
+        const part = b.addRunArtifact(pad);
+        part.addArgs(&.{ b.fmt("{d}", .{i}), "4" });
+        part.addPassthruArgs();
+        part.expectExitCode(0);
+        pads.dependOn(&part.step);
+    }
+    all.dependOn(pads);
+
+    try glass(b, tablet);
 
     // The one Zig listing in the engineering guide is the tested source.
     const guide = @embedFile("Docs/Realtime_Scheduling.md");
@@ -330,4 +351,69 @@ fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module) void 
         copy.step.dependOn(&sign.step);
         put.dependOn(&copy.step);
     }
+}
+
+/// The app for tablets and phones, in the form that its system wants.
+fn glass(b: *std.Build, m: *std.Build.Module) !void {
+    const step = b.step("tablet", "Build the tablet app. Add -Dtarget=aarch64-ios, aarch64-maccatalyst or aarch64-linux-android");
+    const sdk = b.option([]const u8, "sdk", "The iOS SDK, or the NDK of Android, for zig build tablet");
+    const target = m.resolved_target.?.result;
+    // What goes onto a tablet leaves the names of its functions at home.
+    if ((target.abi.isAndroid() or target.os.tag == .ios) and m.optimize != .debug) m.strip = true;
+    if (target.abi.isAndroid()) {
+        const lib = b.addLibrary(.{ .name = "symbiosis", .linkage = .dynamic, .root_module = m });
+        // Pages of 16 KB, as Android 15 wants them.
+        lib.link_z_max_page_size = 16384;
+        // A function that Android lacks shall stop the build, not the app.
+        lib.link_z_defs = true;
+        const ndk = sdk orelse b.graph.environ_map.get("ANDROID_NDK_HOME") orelse {
+            step.dependOn(&b.addFail("This needs the Android NDK. Install it, then add -Dsdk=PATH or set ANDROID_NDK_HOME. See Docs/TABLETS.md.").step);
+            return;
+        };
+        const host = if (b.graph.host.result.os.tag == .macos) "darwin-x86_64" else "linux-x86_64";
+        const root = b.fmt("{s}/toolchains/llvm/prebuilt/{s}/sysroot/usr", .{ ndk, host });
+        const name = b.fmt("{t}-linux-android", .{target.cpu.arch});
+        const libs = b.fmt("{s}/lib/{s}/29", .{ root, name });
+        lib.setLibCFile(b.addWriteFiles().add("android-libc.txt", b.fmt("include_dir={s}/include\nsys_include_dir={s}/include/{s}\ncrt_dir={s}\nmsvc_lib_dir=\nkernel32_lib_dir=\ncc_dir={s}\ndarwin_sdk_dir=\n", .{ root, root, name, libs, libs })));
+        m.addLibraryPath(.{ .cwd_relative = libs });
+        for ([_][]const u8{ "android", "aaudio", "log" }) |x| m.linkSystemLibrary(x, .{ .use_pkg_config = .no });
+        step.dependOn(&b.addInstallFile(lib.getEmittedBin(), if (target.cpu.arch == .aarch64) "android/lib/arm64-v8a/libsymbiosis.so" else "android/lib/x86_64/libsymbiosis.so").step);
+        step.dependOn(&b.addInstallFile(b.path("hardware/android/AndroidManifest.xml"), "android/AndroidManifest.xml").step);
+        return;
+    }
+    const desk = target.os.tag == .maccatalyst;
+    if (!desk and target.os.tag != .ios) {
+        step.dependOn(&b.addFail("Add -Dtarget=aarch64-ios, aarch64-ios-simulator, aarch64-maccatalyst or aarch64-linux-android.").step);
+        return;
+    }
+    const kind = if (desk) "macosx" else if (target.abi == .simulator) "iphonesimulator" else "iphoneos";
+    const root = sdk orelse blk: {
+        var code: u8 = 0;
+        const said = b.runAllowFail(&.{ "/usr/bin/xcrun", "--sdk", kind, "--show-sdk-path" }, &code, .ignore) catch {
+            step.dependOn(&b.addFail("This needs Xcode with its SDK for iOS. The Command Line Tools have none. See Docs/TABLETS.md.").step);
+            return;
+        };
+        break :blk std.mem.trim(u8, said, " \n");
+    };
+    if (desk) m.addSystemFrameworkPath(.{ .cwd_relative = b.fmt("{s}/System/iOSSupport/System/Library/Frameworks", .{root}) });
+    m.addSystemFrameworkPath(.{ .cwd_relative = b.fmt("{s}/System/Library/Frameworks", .{root}) });
+    m.addLibraryPath(.{ .cwd_relative = b.fmt("{s}/usr/lib", .{root}) });
+    for ([_][]const u8{ "UIKit", "Foundation", "CoreGraphics", "QuartzCore", "CoreFoundation", "AVFoundation" }) |x| m.linkFramework(x, .{});
+    m.linkSystemLibrary("objc", .{ .use_pkg_config = .no });
+    const exe = b.addExecutable(.{ .name = "SymbiosisTablet", .root_module = m });
+    // Without this Zig looks for no libSystem but the one of macOS.
+    exe.setLibCFile(b.addWriteFiles().add("ios-libc.txt", b.fmt("include_dir={s}/usr/include\nsys_include_dir={s}/usr/include\ncrt_dir={s}/usr/lib\nmsvc_lib_dir=\nkernel32_lib_dir=\ncc_dir=\ndarwin_sdk_dir={s}\n", .{ root, root, root, root })));
+    const place = if (desk) "Symbiosis Tablet.app/Contents/MacOS/SymbiosisTablet" else "Symbiosis Tablet.app/SymbiosisTablet";
+    const program = b.addInstallFile(exe.getEmittedBin(), place);
+    const about = b.addInstallFile(b.path("hardware/ios/Info.plist"), if (desk) "Symbiosis Tablet.app/Contents/Info.plist" else "Symbiosis Tablet.app/Info.plist");
+    program.step.dependOn(&about.step);
+    if (!desk) {
+        // A device wants the name of its owner on it, so signing is a step of its own.
+        step.dependOn(&program.step);
+        return;
+    }
+    const sign = b.addSystemCommand(&.{ "/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none" });
+    sign.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = "Symbiosis Tablet.app" } });
+    sign.step.dependOn(&program.step);
+    step.dependOn(&sign.step);
 }

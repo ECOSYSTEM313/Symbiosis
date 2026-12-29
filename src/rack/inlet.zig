@@ -8,6 +8,7 @@ const Atomic = std.atomic.Value;
 const Inlet = @This();
 
 pub const channels = sig.inputs;
+pub const Alignment = @import("input_alignment.zig");
 /// Channels are worked on eight at a time, and only as many as the device has.
 const lanes = 8;
 const Lane = @Vector(lanes, f32);
@@ -38,6 +39,7 @@ var kernel: [reach * fine + 2]f32 = undefined;
 const rise = 256;
 
 // Written by the thread of the device.
+alignment: Alignment = .{},
 ring: [room]Frame = @splat(nothing),
 written: Atomic(u64) = .init(0),
 marks: Ring(Mark, 64) = .{},
@@ -109,6 +111,7 @@ fn bessel(x: f64) f64 {
 pub fn write(x: *Inlet, d: *const Device, heard: u64, here: u64, data: []const f32, stride: usize) void {
     const first = x.written.load(.monotonic);
     const frames = data.len / stride;
+    const align_input = x.alignment.begin(d.run, d.count, heard, d.frame, data, stride);
     for (x.levels[0..@min(channels, d.count, stride)], 0..) |*level, c| {
         var peak: f32 = @bitCast(level.load(.monotonic));
         for (0..frames) |i| peak = @max(peak, @abs(data[i * stride + c]));
@@ -124,6 +127,8 @@ pub fn write(x: *Inlet, d: *const Device, heard: u64, here: u64, data: []const f
             };
             g.* = part;
         }
+        // One corrected stream feeds the resampler, monitor paths and recorder.
+        if (align_input) x.alignment.adjust(@ptrCast(f));
     }
     x.written.store(first + frames, .release);
     _ = x.marks.push(.{ .device = d.*, .first = first, .heard = heard, .here = here, .frames = @intCast(frames) });
@@ -444,4 +449,47 @@ test "a device closes, and another one takes its place" {
         try expect(y[1] == 0 and y[2] == 0);
     }
     try expect(top > 0.45);
+}
+
+test "input alignment passes corrected channels to the shared monitor and recorder stream" {
+    const x = try std.testing.allocator.create(Inlet);
+    defer std.testing.allocator.destroy(x);
+    x.* = .{};
+    const d = Device{ .run = 1, .count = 4, .frame = 1, .same = true };
+    const widths = [_]u16{ 2, 1, 1 };
+    try x.alignment.configure(&widths, &.{ 0, 0, 0 });
+    try x.alignment.arm(&.{ 2, 1, 1 });
+    var random: std.Random.DefaultPrng = .init(42);
+    var ref: [16384 + 80]f32 = undefined;
+    for (&ref) |*v| v.* = random.random().float(f32) - 0.5;
+    var out: [channels][sig.block]f32 = undefined;
+    var data: [sig.block * 4]f32 = undefined;
+    var level: f32 = 0;
+    for (0..16384 / sig.block) |block| {
+        const first = block * sig.block;
+        for (0..sig.block) |i| {
+            const n = first + i;
+            const pair = ref[n + 49];
+            data[4 * i ..][0..4].* = .{ -pair, pair, ref[n], ref[n + 80] };
+        }
+        const tick = 1000 + first;
+        const now = tick + sig.block;
+        x.write(&d, tick, now, &data, 4);
+        try std.testing.expect(x.begin(.{ .now = now, .heard = now, .frame = 1 }, sig.block));
+        const input = x.read(&out, sig.block).?;
+        if (first + sig.block == 8192) {
+            const delays = (try x.alignment.poll()).?;
+            try std.testing.expectEqualSlices(u16, &.{ 49, 0, 80 }, delays[0..3]);
+            try x.alignment.configure(&widths, delays[0..3]);
+        }
+        if (first < 9200) continue;
+        for (0..sig.block) |i| {
+            const v = input.data[2][i];
+            level = @max(level, @abs(v));
+            try std.testing.expectEqual(v, -input.data[0][i]);
+            try std.testing.expectEqual(v, input.data[1][i]);
+            try std.testing.expectEqual(v, input.data[3][i]);
+        }
+    }
+    try std.testing.expect(level > 0.45);
 }

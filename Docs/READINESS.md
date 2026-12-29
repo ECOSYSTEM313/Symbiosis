@@ -61,6 +61,8 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 | Aftertouch | A keyboard with channel and one with polyphonic pressure. The curve of **TOUCH** was chosen without one |
 | MPE | Ten fingers with bends on a real controller, and the bend range of a commercial instrument |
 | [Ableton Link](../README.md#ableton-link) | Join a second machine already playing. Check a four-beat launch against its click, change tempo from each side and try deck cues with the song stopped. Turn on shared Start/Stop on both sides, then stop from the other machine |
+| [Nearby](NEARBY.md) | Connect a Bluetooth LE keyboard and play it. Connect a board with both the MIDI and the control service, and check that notes and knobs both arrive. Pull its power and bring it back. Follow a second Mac over a switch and over Wi-Fi, and record both clicks to measure the distance |
+| [Tablets](TABLETS.md) | Build with the real SDKs and start the app on an iPad and an Android tablet. Listen for dropouts with ten voices, and measure the delay from finger to sound. Take over a Mac by cable and over Wi-Fi, then pull the cable while a note is held. Turn the tablet, lock it, and take a call |
 | [Stage controls](STAGE.md) | Rehearse pedal presses, count-ins, loops and switching to a continuous backup through the stage interface. Tests use simulated MIDI ports and rendered audio |
 | [Multiple displays](STAGE.md#save-and-verify) | Rehearse display disconnection, recovery, layout recall and plug-in placement across different display scales |
 | Grids, mixers and DJ controllers | One session with each model. All profiles follow papers |

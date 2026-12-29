@@ -72,6 +72,8 @@ state: State = .off,
 /// that is another one than somebody wants.
 wish: u32 = 0,
 away: bool = false,
+/// The HAL manages the shared input clock and buffer sizes.
+merged: ?struct { uid: Hardware.Uid, channels: u32, rate: f64 } = null,
 /// The one that plays, or 0 for the Mac's choice, and how much of the sound this one
 /// hands over at once if it is another one.
 output: u32 = 0,
@@ -190,6 +192,12 @@ fn fail(x: *Input) State {
     x.rest = penance * pause;
     return .broken;
 }
+pub fn detach(x: *Input) void {
+    x.close();
+    x.found = null;
+    x.state = .off;
+    x.rest = 0;
+}
 fn close(x: *Input) void {
     x.inlet.cv_run.store(0, .release);
     if (x.running) x.system.stop(x);
@@ -197,12 +205,19 @@ fn close(x: *Input) void {
 }
 
 pub fn look(x: *const Input) ?Setup {
-    if (x.away) return null;
+    if (x.away or (x.merged != null and x.wish == 0)) return null;
     const device = if (x.wish != 0) x.wish else Hardware.usual(Hardware.inward);
     if (device == 0) return null;
     const count = Hardware.channels(device, Hardware.inward);
     const speed = one(f64, device, "nsrt", Hardware.global) orelse 0;
     if (count == 0 or !(speed >= 1000 and speed <= 1e6)) return null;
+    // A reduced aggregate can surface between the interface checks. Do
+    // not open that device or shift existing track inputs in the gap.
+    if (x.merged) |m| {
+        var buf: [256]u8 = undefined;
+        if (count != m.channels or speed != m.rate or
+            !std.mem.eql(u8, m.uid.text(), Hardware.says(device, "uid ", &buf))) return null;
+    }
     const output = x.player();
     const other = one(f64, output, "nsrt", Hardware.global) orelse 0;
     return .{
@@ -269,7 +284,7 @@ fn start(x: *Input) !void {
     try Audio.set(unit, 2003, 1, 1, &@as(u32, 1));
     try Audio.set(unit, 2003, 2, 0, &@as(u32, 0));
     // Short buffers come sooner. Playback keeps its own if it has this device, too.
-    if (x.setup.device != x.player()) _ = Hardware.setFrames(x.setup.device, x.frames);
+    if (x.merged == null and x.setup.device != x.player()) _ = Hardware.setFrames(x.setup.device, x.frames);
     try Audio.set(unit, 2000, 0, 0, &x.setup.device);
     // It cannot change the rate, only the format.
     const actual = Audio.get(Audio.Format, unit, 8, 1, 1) orelse return error.AudioDevice;

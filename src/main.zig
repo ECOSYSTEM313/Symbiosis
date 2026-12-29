@@ -216,6 +216,7 @@ fn window(init: std.process.Init, alloc: std.mem.Allocator, path: ?[]const u8) !
     interface.input = input;
     defer {
         interface.close();
+        interface.stopGroup();
         audio.destroy(alloc);
     }
     audio.feed(&s.engine, midi);
@@ -303,7 +304,12 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     var beat: f64 = 0;
     const Console = @import("app/ui/console.zig");
     var companion: enum { none, mixer, stage, fm1, consoles } = .none;
-    var console:Console= .{};
+    var console: Console = .{};
+    var simulated_input: ?*Input = null;
+    defer if (simulated_input) |mic| {
+        mic.running = false;
+        mic.destroy(alloc);
+    };
     for (how) |x| if (!isProject(x)) {
         if (std.mem.eql(u8, x, "cables")) {
             ui.visit(s, .rack);
@@ -316,10 +322,50 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             ui.controls_page.page = if (std.mem.eql(u8, x, "controls-mixer")) .mixer else .steps;
             continue;
         }
-        if (is(x,"wing-setup") or is(x,"wing-remote") or is(x,"wing-patch") or is(x,"model24")) {
-            companion=.consoles;
-            console.profile=if(is(x,"model24")) .model else .wing;
-            console.page=if(is(x,"wing-remote")) .remote else if(is(x,"wing-patch")) .patch else .setup;
+        if (std.mem.eql(u8, x, "interfaces") or std.mem.eql(u8, x, "input-alignment")) {
+            companion = .consoles;
+            if (audio == null) audio = try Audio.create(alloc, 48000);
+            if (simulated_input == null) simulated_input = try Input.create(alloc, 48000);
+            const mic = simulated_input.?;
+            desk = .{ .audio = audio.?, .input = mic, .system = Interface.Fake.system };
+            var group = Interface.Group{ .name = .from("Studio A (simulated)") };
+            const devices = [_]Interface.Device{
+                Interface.Fake.device(7, "WING Rack", 48, 48),
+                Interface.Fake.device(29, "TASCAM Model 24", 24, 22),
+                Interface.Fake.device(36, "Scarlett 18i16 4th Gen", 20, 18),
+                Interface.Fake.device(12, "RME Fireface UCX II", 20, 20),
+            };
+            desk.count = devices.len;
+            @memcpy(desk.devices[0..desk.count], &devices);
+            desk.wish.uid[1] = devices[0].uid;
+            for (desk.devices[0..3], 0..) |*dev, i| {
+                try group.append(dev);
+                dev.late_in = ([_]u32{ 122, 170, 106 })[i];
+            }
+            for (group.members[0..3], 0..) |*m, i| {
+                m.delay = ([_]u16{ 48, 0, 64 })[i];
+                m.reference = ([_]u16{ 1, 3, 5 })[i];
+                ui.wires.loud[group.offset(i) + m.reference - 1] = ([_]f32{ 0.25, 0.35, 0.21 })[i];
+            }
+            desk.group = group;
+            desk.merged = Interface.Fake.device(99, group.name.text(), group.width(), 0);
+            mic.wish = 99;
+            mic.setup = .{ .device = 99, .count = group.width(), .rate = 48000, .same = false, .converters = 0 };
+            mic.found = mic.setup;
+            mic.running = true;
+            ui.input = mic;
+            ui.interface = &desk;
+            console.init(ui);
+            console.inputs.timing = std.mem.eql(u8, x, "input-alignment");
+            if (console.inputs.timing) ui.console_input = 99;
+            console.inputs.selected = 2;
+            console.inputs.book.saved[0] = group;
+            continue;
+        }
+        if (std.mem.eql(u8, x, "wing-setup") or std.mem.eql(u8, x, "wing-remote") or std.mem.eql(u8, x, "wing-patch") or std.mem.eql(u8, x, "model24")) {
+            companion = .consoles;
+            console.profile = if (std.mem.eql(u8, x, "model24")) .model else .wing;
+            console.page = if (std.mem.eql(u8, x, "wing-remote")) .remote else if (std.mem.eql(u8, x, "wing-patch")) .patch else .setup;
             continue;
         }
         if (std.mem.eql(u8, x, "fm1-panel")) {
@@ -529,9 +575,9 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         .none => ui.draw(s),
         .mixer => Ui.MixerWindow.draw(ui, s),
         .consoles => {
-            ui.screen.resize(Console.width,Console.height);
-            if(!ui.screen.ensure())return error.OutOfMemory;
-            console.draw(&ui.screen,ui,s,ui.view_locked);
+            ui.screen.resize(Console.width, Console.height);
+            if (!ui.screen.ensure()) return error.OutOfMemory;
+            console.draw(&ui.screen, ui, s, ui.view_locked);
         },
         .fm1 => {
             ui.screen.resize(Ui.FmPanel.width, Ui.FmPanel.height);

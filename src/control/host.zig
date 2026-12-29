@@ -14,6 +14,9 @@ known: std.StaticBitSet(State.cells) = .empty,
 known_texts: std.StaticBitSet(wire.What.count) = .empty,
 text: ?struct { what: u8, at: u8, text: wire.Text } = null,
 greets: bool = false,
+/// What this computer is called, and the controller.
+name: wire.Text = .{},
+device: wire.Text = .{},
 sent: u8 = 0,
 heard: u8 = 0,
 /// Frames that never came, and those that made no sense.
@@ -42,6 +45,9 @@ pub const Commands = struct {
                 h.forget();
             },
             .again => h.forget(),
+            .name => |s| if (std.unicode.utf8ValidateSlice(s)) {
+                h.device = .from(s);
+            },
             else => {
                 if (h.phase != .open) continue;
                 h.touch(&x, c.now);
@@ -114,6 +120,8 @@ pub fn next(h: *Host, s: *const State, now: u64, buf: []u8) ?[]const u8 {
 fn fill(h: *Host, w: *wire.Writer, s: *const State, now: u64) void {
     if (h.greets) {
         _ = w.add(wire.Report{ .welcome = .{ .accepted = h.phase == .open } });
+        const name = wire.Text.cut(h.name.text(), w.free() -| 2);
+        if (h.phase == .open and name.len > 0) _ = w.add(wire.Report{ .host = name });
         h.greets = false;
     }
     if (h.phase != .open) return;

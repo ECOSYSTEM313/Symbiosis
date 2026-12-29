@@ -36,6 +36,8 @@ pub const Command = union(enum(u8)) {
     hello: struct { version: u8 = version, least: u8 = 1, wants: u8 = 0x1f } = 0x01,
     /// Something was lost. Everything has to be said again.
     again = 0x02,
+    /// What the controller is called. It comes right after hello.
+    name: []const u8 = 0x03,
     press: Press = 0x10,
     scene: u4 = 0x11,
     set: struct { bank: u2, slot: u3, value: u16 } = 0x12,
@@ -70,6 +72,8 @@ pub const Meters = struct { peak: u8 = 0, input: u8 = 0 };
 pub const Report = union(enum(u8)) {
     /// The answer to hello. `accepted` is false if the versions do not fit.
     welcome: struct { version: u8 = version, accepted: bool = true } = 0x81,
+    /// What the computer is called that the controller plays now.
+    host: []const u8 = 0x82,
     song: Song = 0x90,
     levels: Levels = 0x91,
     scenes: Scenes = 0x92,
@@ -90,11 +94,15 @@ pub const Text = struct {
     /// As many whole letters as there is room for.
     pub fn from(s: []const u8) Text {
         var t = Text{};
-        var n = @min(s.len, room);
-        while (n > 0 and n < s.len and s[n] & 0xc0 == 0x80) n -= 1;
-        @memcpy(t.bytes[0..n], s[0..n]);
-        t.len = @intCast(n);
+        const x = cut(s, room);
+        @memcpy(t.bytes[0..x.len], x);
+        t.len = @intCast(x.len);
         return t;
+    }
+    pub fn cut(s: []const u8, most: usize) []const u8 {
+        var n = @min(s.len, most);
+        while (n > 0 and n < s.len and s[n] & 0xc0 == 0x80) n -= 1;
+        return s[0..n];
     }
     pub fn text(t: *const Text) []const u8 {
         return t.bytes[0..@min(t.len, room)];
@@ -157,7 +165,7 @@ pub const State = struct {
             .steps => |x| s.steps = x,
             .cursor => |x| s.cursor = x,
             .meters => |x| s.meters = x,
-            .welcome, .text => return null,
+            .welcome, .host, .text => return null,
         }
         return switch (r.*) {
             .song => 0,
@@ -169,7 +177,7 @@ pub const State = struct {
             .steps => 20,
             .cursor => 21,
             .meters => 22,
-            .welcome, .text => unreachable,
+            .welcome, .host, .text => unreachable,
         };
     }
 };

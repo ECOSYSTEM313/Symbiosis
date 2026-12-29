@@ -16,8 +16,11 @@ const Steps = extern struct { valid: u16, on: u16, page: u8, pages: u8, enabled:
 export fn symbiosis_control_begin(wants: u8) void {
     board.begin(@bitCast(wants));
 }
+export fn symbiosis_control_name(name: ?[*:0]const u8) void {
+    board.name = .from(if (name) |p| std.mem.span(p) else "");
+}
 export fn symbiosis_control_end() void {
-    board = .{ .phase = .waiting };
+    board = .{ .phase = .waiting, .name = board.name };
     midi_in = .{};
 }
 export fn symbiosis_control_ready() bool {
@@ -50,7 +53,7 @@ export fn symbiosis_control_fade(strip: u8, value: u16) bool {
     return board.fade(std.math.cast(u3, strip) orelse return false, value);
 }
 export fn symbiosis_control_level(id: u32, value: u16) bool {
-    return board.push(.{ .level = .{ .id = id, .value = value } });
+    return board.level(id, value);
 }
 export fn symbiosis_control_mute(strip: u8) bool {
     return board.mute(std.math.cast(u3, strip) orelse return false);

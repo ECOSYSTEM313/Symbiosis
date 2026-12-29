@@ -11,6 +11,8 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
 - [**Set lists and stage view**](#set-lists-and-stage-view) for cueing a whole show by keyboard or pedal, with count-ins, lyrics and a backup mix
+- [**Audio interface groups**](Docs/INTERFACES.md) for recording across multiple devices, saving input layouts and measuring timing differences
+- [**Studio Consoles**](Docs/CONSOLES.md) for WING Rack remote mixing, USB patching and multitrack input setup on WING Rack and TASCAM Model 24
 - [**Hardware tools**](Docs/HARDWARE_TOOLS.md) for the FM-1, Tracker+ sample instruments and patterns, and ARM64 Linux handhelds
 - [**DJ decks**](#dj-decks) for two, four or six players, a searchable music library, custom effect chains and live remix capture
 - [**MPE**](#mpe-and-per-note-expression) to record and edit pitch, pressure, timbre, slide and release separately for each note
@@ -18,6 +20,8 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - [**Aftertouch**](#aftertouch) of the whole keyboard and of each key, for instruments, plug-ins, clips and mapped knobs
 - [**Recall and timing**](#recall-and-timing) to keep notes or sound after playing them, without having pressed record, or copy the feel of one performance to another
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
+- [**Bluetooth, Ethernet and Wi-Fi**](#nearby) for MIDI instruments, own controllers and songs that run together on several computers
+- [**Tablets and phones**](#tablets-and-phones) with an instrument of their own that take over the song on your computer, over Wi-Fi or USB *(first version)*
 - [**Ableton Link**](#ableton-link) to keep the song and DJ decks in time with other players on the local network
 - [**Synths outside**](#instruments-outside-the-computer) as instruments of a track: notes to one device and channel, and the sound back in time with the song
 - **Grids and mixers** with built-in control surface profiles and a workshop to build your own
@@ -128,7 +132,7 @@ Open the [Controls starter project](Docs/Controls.symbiosis) and press **⌥⌘8
 
 ### Windows and multiple displays
 
-Open **Window** in the macOS menu bar. All four windows share playback, recording and the same project. You can use them on one screen or move them to separate displays.
+Open **Window** in the macOS menu bar. The project windows share playback, recording and the same session. You can use them on one screen or move them to separate displays.
 
 | Window | Shortcut | What you can do |
 | --- | --- | --- |
@@ -136,8 +140,9 @@ Open **Window** in the macOS menu bar. All four windows share playback, recordin
 | [**Stage Display**](src/app/assets/stage-display.png) | ⌥⌘6 | Give performers a read-only display with timed lyrics, tempo, bar and beat, key and [set-list cues](Docs/STAGE.md). It opens on the next screen the first time, if one is connected. |
 | **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip, Session, DJ, Studio and Controls remain here. |
 | [**FM-1 Studio**](Docs/HARDWARE_TOOLS.md) | ⌥⌘9 | Play an instrument, switch encoder banks, compare patches and export a board project. |
+| [**Studio Consoles**](Docs/CONSOLES.md) | ⌥⌘I | Check USB inputs, create recording tracks and control a WING Rack from a separate window. |
 
-- **Move to Next Display** moves the active Symbiosis window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project, Mixer, Stage Display, FM-1 Studio and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
+- **Move to Next Display** moves the active Symbiosis window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project, Mixer, Stage Display, FM-1 Studio, Studio Consoles and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
 - Choose **Save Window Layout 1**, **2** or **3** to remember the sizes and positions of the project windows and which ones are open. Recall them with **⌃⌘1**, **⌃⌘2** or **⌃⌘3**. Layouts stay on this Mac. Plug-in editors remember their own positions separately. Leave full screen before saving or recalling a layout.
 - **⌥⌘L** locks or unlocks the active project window. A lock prevents closing that window and recalling a layout. Lock the **Main Window** to block New, Open and DAWproject imports, including Finder drops. Mixing, playback and saving stay live. **⌘W** closes an unlocked window. Closing the main window exits Symbiosis. **⇧⌥⌘L** toggles the lower part of the main window.
 - When **Set List** is open, **Space** in the Mixer launches the prepared section or stops playback. The count-in, ending and external clock rules are the same as in the main window. Stage Display shows queued repeats and follows later sections during **CONTINUE**.
@@ -1713,6 +1718,27 @@ Open **MIDI** and switch on **ABLETON LINK**. Allow local network access if macO
 
 Link and shared Start/Stop are off when the app opens. Changing songs keeps the connection. Link shares timing only. Audio, clips and arrangements stay local.
 
+### Nearby
+
+![The NEARBY panel with two Bluetooth instruments, a controller and a second computer. The devices are made up for the picture](src/app/assets/nearby.png)
+
+**NEARBY** in the MIDI panel finds instruments and controllers without a USB cable, and other computers that run Symbiosis.
+
+- **SEARCH** looks for Bluetooth instruments and controllers. macOS asks for permission the first time. **CONNECT** keeps a device, and it comes back by itself. An instrument then appears among the MIDI devices, with the same switches as one on a cable.
+- **NETWORK** does the same over Ethernet or Wi-Fi. A switch between two computers is enough.
+- **LEAD** gives the clock of this song to others. On another computer, **FOLLOW** beside its name takes over its tempo and position, and starts and stops with it. Following uses **EXT**, so it takes the place of a MIDI clock.
+- Controllers that speak the language of Symbiosis see the names and values of the [control surface](Docs/CONTROL.md), the mixer, the scenes and the steps. What you turn there can be undone like everything else.
+
+Nothing on the network is encrypted, so use it only where you trust everyone. It is off until you turn it on. Up to eight controllers work at a time, four of them over the network. [Nearby](Docs/NEARBY.md) describes the messages and the C kit for building a controller.
+
+### Tablets and phones
+
+![A tablet showing the song of a computer called Studio Mac](src/app/assets/tablet-control.png)
+
+Symbiosis for iPad, iPhone and Android is an instrument with a rack and a song of its own. Tap the name of your computer in its bar, and the same pages play the song there: transport, scenes, mixer, knobs, steps and keys. The tablet's own song goes on meanwhile, and its large keyboard plays either of the two.
+
+To connect, open **MIDI**, **NEARBY** on the computer, switch on **NETWORK** and click **CONNECT** beside the tablet. It is found over Wi-Fi or on a USB cable. [Tablets](Docs/TABLETS.md) explains how to build and install the app.
+
 ### Instruments outside the computer
 
 ![Homing Pigeon on a MIDI track](src/app/assets/pigeon.png)
@@ -1853,6 +1879,10 @@ The pads have four pages. A device without a button for the mixer gets there wit
 Each surface of your own is a small text file in `Music/Symbiosis/Surfaces` that you can give to somebody. [The study](Docs/CONTROL.md) says how such devices speak, and what could come next.
 
 ## Audio interfaces
+
+On Mac, open **Studio Consoles → Interfaces** to join up to eight Core Audio inputs with up to 256 channels total. Load an existing Mac group into the draft or build one in order. Output stays on your chosen playback device. Save up to 12 named presets. **Alignment** can measure a common reference and compensate for relative input delays across interfaces. See the [setup guide and starter projects](Docs/INTERFACES.md).
+
+For WING Rack and TASCAM Model 24, open **Settings → Audio → Studio Consoles** or press **⌥⌘I**. See the [console setup guide](Docs/CONSOLES.md) for device connections, USB recording layouts, WING remote control and playback returns.
 
 [Settings > Audio](#settings) lists input and output devices by name, channel count and sample rate. The routing controls are shared with the lower panel. Stop recording before changing devices.
 
@@ -2071,7 +2101,9 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - Recall keeps 60 seconds of sound. A minute takes 23 MB for each track at 48 kHz and more at higher rates. All tracks share 256 MB, about ten of them at 48 kHz. Beyond that, the track that has not listened for longest gives its memory away, and a track for which there is no room keeps nothing.
 - The graphics processor paints the windows on Macs with Apple silicon. Windows of our own plug-ins in other programs are still painted by the main processor. If something ever looks wrong, `defaults write com.deastrobooking.symbiosis PlainDrawing -bool YES` turns it off from the next start on.
 - The control surfaces follow the papers of their makers and what others have measured. None of them was here, so what a real one does was not yet tried. Displays that are no MIDI devices, such as those of the Pushes, stay dark.
-- One controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
+- [Nearby](Docs/NEARBY.md) was tested with devices made by software and within one computer. No Bluetooth instrument, second computer, switch or Wi-Fi network was tried yet. On macOS 12, Bluetooth instruments have to be connected in Audio MIDI Setup.
+- The [tablet app](Docs/TABLETS.md) has to be built from source and always opens the same song. It was tried in a window on a Mac, and not yet on an iPad or an Android device.
+- One game controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
 - Recordings across tempo changes have no automatic warp pins. Add pins if you want to stretch a take after changing the tempo map.
 - Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
 - Mockingbird moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
@@ -2085,7 +2117,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - A way between snapshots moves up to 32 settings of a plug-in in each block of 64 frames, and looks at the first 512 of them.
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one. The lists behind **SOUND** and **MODEL** of Wolf 16 have grown, so automation of these two that another program kept from a bundle built before 28 December 2026 points at other choices now.
 - By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
-- The song follows MIDI Clock or [Ableton Link](#ableton-link). MIDI time code and machine control are still missing.
+- The song follows MIDI Clock, [Ableton Link](#ableton-link) or [another Symbiosis](#nearby). MIDI time code and machine control are still missing.
 - Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. [CV input, output and automatic oscillator tuning](Docs/CV.md) have been tested with a simulated interface and oscillator. Physical levels, channel routing and tuning still need a hardware trial.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](Docs/STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.

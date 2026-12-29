@@ -13,6 +13,8 @@ const Session = @import("session.zig");
 const sig = @import("../rack/signal.zig");
 const Plugin = @import("../rack/plugin.zig");
 const Interface = @This();
+const Aggregate = @import("aggregate.zig");
+pub const Group = @import("input_group.zig");
 pub const Device = Hardware.Device;
 pub const Cv = @import("cv.zig");
 pub const cvAction = Cv.action;
@@ -34,6 +36,9 @@ pub const Wish = struct {
 };
 /// What the system is asked for. Tests take its place.
 pub const System = struct {
+    layouts: *const fn ([]Aggregate.Existing) usize = Aggregate.existing,
+    merge: *const fn ([]const Device, bool) anyerror!Aggregate = Aggregate.createWithClock,
+    ready: *const fn (*const Aggregate, []const Device) bool = Aggregate.ready,
     list: *const fn (*[Hardware.most]Device) usize = Hardware.list,
     usual: *const fn (Side) u32 = usual,
     rate: *const fn (u32, f64) bool = Hardware.setRate,
@@ -64,6 +69,12 @@ audio: *Audio,
 input: ?*Input = null,
 system: System = .{},
 wish: Wish = .{},
+// Keep the last ordinary input for when a merge is explicitly released.
+// Missing members must never silently substitute the default microphone.
+group: ?Group = null,
+aggregate: Aggregate = .{},
+merged: ?Device = null,
+member_ids: [Group.max]u32 = @splat(0),
 cv: Cv = .{},
 state: State = .missing,
 devices: [Hardware.most]Device = undefined,
@@ -87,7 +98,7 @@ fn usual(side: Side) u32 {
 /// The devices that can be chosen on one side.
 pub fn of(x: *const Interface, side: Side, to: *[Hardware.most]*const Device) []*const Device {
     var n: usize = 0;
-    for (x.devices[0..x.count]) |*d| if ((if (side == .in) d.ins else d.outs) > 0) {
+    for (x.devices[0..x.count]) |*d| if ((if (side == .in) d.ins else d.outs) > 0 and !Aggregate.privateUid(&d.uid)) {
         to[n] = d;
         n += 1;
     };
@@ -104,6 +115,7 @@ fn chosen(x: *const Interface, side: Side) *const Uid {
 }
 /// The device that somebody has chosen is not there.
 pub fn misses(x: *const Interface, side: Side) bool {
+    if (side == .in and x.group != null) return x.merged == null;
     const uid = x.chosen(side);
     return uid.len > 0 and x.find(side, uid) == null;
 }
@@ -119,12 +131,71 @@ pub fn player(x: *const Interface) ?*const Device {
 /// The device that listens, or would. Nobody opens another microphone than the one that
 /// was chosen.
 pub fn listener(x: *const Interface) ?*const Device {
+    if (x.group != null) return if (x.merged) |*d| d else null;
     if (x.chosen(.in).len > 0) return x.find(.in, x.chosen(.in));
     const id = x.system.usual(.in);
     var room: [Hardware.most]*const Device = undefined;
     return for (x.of(.in, &room)) |d| {
         if (d.id == id) break d;
     } else null;
+}
+/// A group is only published after the HAL reports all members in the requested
+/// order. Keep output, cue and the user's other audio settings unchanged.
+pub fn installGroup(x: *Interface, requested: *const Group, prepared: *Aggregate) !void {
+    const mic = x.input orelse return error.NoInput;
+    var room: [Group.max]Device = undefined;
+    const devices = try requested.resolve(x.devices[0..x.count], &room);
+    if (devices.len < 2 or prepared.external != requested.external or !x.system.ready(prepared, devices)) return error.DeviceChanged;
+    const g = requested.*;
+    Cv.stopInput(x);
+    mic.detach();
+    mic.inlet.alignment.clear();
+    try g.configure(&mic.inlet);
+    x.aggregate.destroy();
+    x.group = g;
+    x.aggregate = prepared.*;
+    prepared.* = .{};
+    for (devices, 0..) |*d, i| x.member_ids[i] = d.id;
+    x.merged = .{
+        .id = x.aggregate.id,
+        .uid = x.aggregate.uid,
+        .name = if (g.name.len > 0) g.name else .from("Merged inputs"),
+        .ins = g.width(),
+        .rate = @floatFromInt(g.rate),
+    };
+    mic.wish = x.aggregate.id;
+    mic.away = false;
+    mic.merged = .{ .uid = x.aggregate.uid, .channels = g.width(), .rate = @floatFromInt(g.rate) };
+    x.save();
+}
+/// Stop the input unit before destroying the private device. Keep the
+/// requested group until the user explicitly chooses another input.
+pub fn stopGroup(x: *Interface) void {
+    if (x.group == null) return;
+    if (x.input) |i| {
+        i.detach();
+        i.wish = 0;
+        i.away = true;
+        i.merged = null;
+        i.inlet.alignment.clear();
+    }
+    x.merged = null;
+    x.aggregate.destroy();
+}
+pub fn groupReady(x: *const Interface) bool {
+    const g = if (x.group) |*v| v else return false;
+    if (x.merged == null) return false;
+    var room: [Group.max]Device = undefined;
+    const members = g.resolve(x.devices[0..x.count], &room) catch return false;
+    for (members, 0..) |*d, i| if (x.member_ids[i] != d.id) return false;
+    return x.system.ready(&x.aggregate, members);
+}
+pub fn adjustGroup(x: *Interface, group: *const Group) !void {
+    if (!x.groupReady() or !group.sameLayout(&x.group.?)) return error.DeviceChanged;
+    try group.configure(&x.input.?.inlet);
+    x.group = group.*;
+    x.merged.?.name = if (group.name.len > 0) group.name else .from("Merged inputs");
+    x.save();
 }
 /// How many pairs there are to go out by. The last one may lack a side.
 pub fn pairs(x: *const Interface) usize {
@@ -153,6 +224,8 @@ pub fn look(x: *Interface) bool {
     const old = .{ x.count, x.state, if (x.now) |d| d.id else 0, if (x.now) |d| d.rate else 0 };
     for (x.devices[0..x.count], before[0..x.count]) |*d, *id| id.* = d.id;
     x.count = x.system.list(&x.devices);
+    const lost_group = x.merged != null and !x.groupReady();
+    if (lost_group) x.stopGroup();
     const verified = x.cv.confirmed;
     x.state = x.next();
     if (x.now) |*n| {
@@ -174,7 +247,7 @@ pub fn look(x: *Interface) bool {
         i.frames = if (x.wish.frames > 0) x.wish.frames else 128;
     }
     const new = .{ x.count, x.state, if (x.now) |d| d.id else 0, if (x.now) |d| d.rate else 0 };
-    if (Cv.tick(x) or !std.meta.eql(old, new) or verified != x.cv.confirmed) return true;
+    if (lost_group or Cv.tick(x) or !std.meta.eql(old, new) or verified != x.cv.confirmed) return true;
     return for (x.devices[0..x.count], before[0..x.count]) |*d, id| {
         if (d.id != id) break true;
     } else false;
@@ -279,7 +352,12 @@ pub fn choose(x: *Interface, side: Side, by: i32) void {
         if (d.uid.is(uid)) break @intCast(i);
     } else 0;
     const to: usize = @intCast(@mod(at + by, @as(i32, @intCast(all.len + 1))));
-    if (side == .in) Cv.stopInput(x);
+    if (side == .in) {
+        Cv.stopInput(x);
+        x.stopGroup();
+        x.group = null;
+        if (x.input) |i| i.rest = 0;
+    }
     const k = @backingInt(side);
     x.wish.uid[k] = if (to == 0) .{} else all[to - 1].uid;
     x.wish.name[k] = if (to == 0) .{} else all[to - 1].name;
@@ -376,6 +454,7 @@ const File = struct {
     cue: ?u8 = null,
     plugins_apart: bool = false,
     cv: ?Cv.Profile = null,
+    merged_inputs: ?Group.File = null,
     const Entry = struct { uid: []const u8 = "", name: []const u8 = "" };
 };
 /// Remembers what is chosen here from now on, and takes over what was last time.
@@ -388,6 +467,13 @@ pub fn remember(x: *Interface, io: std.Io, alloc: std.mem.Allocator, file: []con
     defer parsed.deinit();
     const f = &parsed.value;
     if (f.cv) |profile| x.cv = Cv.restore(profile);
+    // Never create an aggregate on startup or implicitly switch back to
+    // a microphone. Show the last layout for deliberate reactivation.
+    x.group = null;
+    if (f.merged_inputs) |*group| {
+        x.group = group.restore() catch Group{};
+        if (x.group.?.count < 2) x.group = Group{};
+    }
     x.wish = .{
         .uid = .{ .from(f.input.uid), .from(f.output.uid) },
         .name = .{ .from(f.input.name), .from(f.output.name) },
@@ -415,6 +501,7 @@ fn write(x: *const Interface, io: std.Io) !void {
         .cue = if (w.cue == Engine.no_cue) null else w.cue,
         .plugins_apart = w.apart,
         .cv = x.cv.profile(),
+        .merged_inputs = if (x.group) |*g| g.file() else null,
     }, .{ .whitespace = .indent_1 });
     if (std.fs.path.dirname(x.file)) |folder| try std.Io.Dir.cwd().createDirPath(io, folder);
     var more: [4096]u8 = undefined;

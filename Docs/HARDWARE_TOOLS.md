@@ -1,5 +1,9 @@
 # Symbiosis hardware tools
 
+For combined inputs, clock drift correction, saved studio layouts and automatic alignment, see [Recording across audio interfaces](INTERFACES.md).
+
+For multitrack interface setup and remote mixing, see [WING Rack and TASCAM Model 24](CONSOLES.md).
+
 Start with the ZIP for the device you want to work on. Each package runs locally. You can try the FM-1 panel, build a patch and prepare Tracker samples without connecting hardware. None of these packages flashes a device.
 
 | I want to | Package in `zig-out/` | First step |

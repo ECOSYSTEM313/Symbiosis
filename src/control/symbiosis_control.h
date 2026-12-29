@@ -78,6 +78,8 @@ typedef struct {
 /* Call when Symbiosis has subscribed to the events, or has connected by TCP.
    Then send what symbiosis_control_next returns until it is 0, and again after
    every input. End when the connection is gone. */
+/* What people see in the list, over a wire too. Call it before the first begin. */
+void symbiosis_control_name(const char *utf8);
 void symbiosis_control_begin(uint8_t wants);
 void symbiosis_control_end(void);
 bool symbiosis_control_ready(void);

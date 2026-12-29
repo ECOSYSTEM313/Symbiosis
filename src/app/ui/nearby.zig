@@ -157,7 +157,7 @@ pub fn draw(ui: *Ui) void {
             .locked => style.print(&buf, "Following. The way there and back takes {d:.1} ms.", .{@as(f32, @floatFromInt(st.trip)) / 1000}),
         };
         g.text(.small, x + 182, a.y + 39, if (n.leads or st.leader == .locked) style.teal else if (st.leader == .seeking) style.cv else style.dim, style.fit(text, style.small(a.w - 200)));
-    } else g.text(.small, x + 92, a.y + 39, style.dim, style.fit("Finds controllers and other computers over Ethernet and Wi-Fi.", style.small(a.w - 110)));
+    } else g.text(.small, x + 92, a.y + 39, style.dim, style.fit("Finds tablets, controllers and other computers over Ethernet, Wi-Fi and USB.", style.small(a.w - 110)));
 
     const list = Area{ .x = a.x, .y = a.y + head, .w = a.w, .h = a.h - head };
     var room: [Near.most_rows]Near.Row = undefined;
@@ -178,10 +178,10 @@ fn row(ui: *Ui, r: *const Near.Row, a: Area) void {
     g.rect(a.x, a.y, a.w, a.h, style.panel);
     const lit = r.state == .connected or r.followed;
     Ui.Ports.dot(g, a.x + 11, a.y + 12, lit or r.state == .connecting, if (lit) style.teal else style.cv);
-    var at = a.x + a.w;
+    // The columns stay in line, whatever a row can do.
+    var at = a.x + a.w - 92;
     const usable = r.key == .bluetooth or r.control or r.state == .away;
     if (usable) {
-        at -= 92;
         ui.small(at, a.y + 3, 88, 18, switch (r.state) {
             .found => "CONNECT",
             .connecting => "CANCEL",
@@ -190,13 +190,13 @@ fn row(ui: *Ui, r: *const Near.Row, a: Area) void {
         }, if (r.state == .found) style.teal else style.dim, r.state == .connected, .{ .nearby = .{ .connect = r.key } });
     }
     if (r.leads or r.followed) {
-        at -= 72;
-        ui.small(at, a.y + 3, 68, 18, "FOLLOW", style.cv, r.followed, .{ .nearby = .{ .follow = r.key.network } });
+        if (usable) at -= 92;
+        ui.small(at, a.y + 3, 88, 18, "FOLLOW", style.cv, r.followed, .{ .nearby = .{ .follow = r.key.network } });
     }
     var buf: [64]u8 = undefined;
     const where = switch (r.key) {
         .bluetooth => if (r.strength != 0) style.print(&buf, "BLUETOOTH {d} dBm", .{r.strength}) else "BLUETOOTH",
-        .network => if (r.state == .away) "NETWORK" else style.print(&buf, "{d}.{d}.{d}.{d}", .{ r.ip[0], r.ip[1], r.ip[2], r.ip[3] }),
+        .network => if (r.cable) "USB CABLE" else if (r.state == .away) "NETWORK" else style.print(&buf, "{d}.{d}.{d}.{d}", .{ r.ip[0], r.ip[1], r.ip[2], r.ip[3] }),
     };
     const what: []const u8 = switch (r.state) {
         .away => "NOT HERE",

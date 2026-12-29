@@ -26,12 +26,12 @@ pub fn required(layout: Layout) usize {
 }
 
 const Input = struct {
-    first: u8, // one-based
-    last: u8,
+    first: u16, // one-based, including 256
+    last: u16,
     name: Label,
 
     fn route(in: Input) u16 {
-        return Module.wayFor(in.first - 1, in.last - 1);
+        return Module.wayFor(@intCast(in.first - 1), @intCast(in.last - 1));
     }
 };
 
@@ -71,10 +71,43 @@ pub fn addWing(s: *Session, first: usize, n: usize) !usize {
 }
 
 fn install(s: *Session, layout: Layout, offset: usize, n: usize) !usize {
+    var sources: [48]Input = undefined;
+    for (sources[0..n], 0..) |*spec, i| spec.* = input(layout, @intCast(offset + i));
+    return publish(s, sources[0..n]);
+}
+
+const Group = @import("input_group.zig");
+/// One batch and one undo step. Labels use local input numbers. Sources
+/// always use the absolute channel, including holes for skipped inputs.
+pub fn addGroup(s: *Session, group: *const Group) !usize {
+    const cap = @import("../rack/signal.zig").inputs;
+    if (group.count == 0 or group.count > Group.max) return error.InvalidRange;
+    var sources: [cap]Input = undefined;
+    var n: usize = 0;
+    var offset: usize = 0;
+    for (group.members[0..group.count], 0..) |*m, i| {
+        if (m.width == 0 or m.width > cap - offset or m.first == 0 or m.first > m.width or m.tracks > m.width - m.first + 1) return error.InvalidRange;
+        for (0..m.tracks) |k| {
+            var buf: [80]u8 = undefined;
+            const local = m.first + k;
+            const label = try std.fmt.bufPrint(&buf, "{c} {s} {d:0>2}", .{ @as(u8, @intCast('A' + i)), m.model().tag, local });
+            const channel: u16 = @intCast(offset + local);
+            sources[n] = .{ .first = channel, .last = channel, .name = .from(label) };
+            n += 1;
+        }
+        offset += m.width;
+    }
+    if (offset != s.inputs) return error.NotEnoughInputs;
+    if (n == 0) return error.InvalidRange;
+    return publish(s, sources[0..n]);
+}
+
+fn publish(s: *Session, sources: []const Input) !usize {
+    const n = sources.len;
     if (s.mix.preview or s.trail.on() or s.capture or s.hands.writing() or s.chronicle.on()) return error.Busy;
     for (0..s.strips.items.len) |i| if (Recorder.running(s, i) != null) return error.Busy;
     if (s.headroom.full) return error.AudioBusy;
-    if (input(layout, @intCast(offset + n - 1)).last > s.inputs) return error.NotEnoughInputs;
+    if (sources[n - 1].last > s.inputs) return error.NotEnoughInputs;
     const strips = s.strips.items.len;
     if (n > Session.max_strips - strips) return error.TooManyTracks;
     if (3 * n > Patch.max_modules - s.patch.modules.items.len or 3 * n > std.math.maxInt(u32) - s.patch.last_id) return error.TooManyModules;
@@ -92,8 +125,7 @@ fn install(s: *Session, layout: Layout, offset: usize, n: usize) !usize {
         s.patch.last_id = id;
         s.patch.by_id = lookup;
     }
-    for (0..n) |i| {
-        const spec = input(layout, @intCast(offset + i));
+    for (sources, 0..) |spec, i| {
         var prepared = try s.prepareTrack(.audio);
         std.debug.assert(prepared.index == first + i);
         prepared.strip.name = spec.name;
@@ -243,4 +275,28 @@ test "console tracks allocation failure during a bank leaves the project and pub
     defer alloc.free(after);
     try std.testing.expectEqualStrings(before, after);
     try equal(1, try add(s, .wing24));
+}
+
+test "merged inputs keep gaps and the final channel across one track transaction" {
+    const Interface = @import("interface.zig");
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var group = Group{};
+    try group.append(&Interface.Fake.device(1, "Scarlett 16i16", 18, 18));
+    try group.append(&Interface.Fake.device(2, "RME", 238, 0));
+    group.members[1].first = 237;
+    group.members[1].tracks = 2;
+    s.inputs = 255;
+    try std.testing.expectError(error.NotEnoughInputs, addGroup(s, &group));
+    s.inputs = 256;
+    try s.history.mark(s);
+    const start = try addGroup(s, &group);
+    try equal(start + 8, s.strips.items.len);
+    try expectInput(s, start + 5, 6, 6);
+    try expectInput(s, start + 6, 255, 255);
+    try equal([2]u8{ 255, 255 }, Module.wayOf(Recorder.source(s, start + 7).input));
+    try std.testing.expectEqualStrings("B RME 238", s.strips.items[start + 7].name.text());
+    try s.history.mark(s);
+    try expect(try s.history.undo(s));
+    try equal(start, s.strips.items.len);
 }

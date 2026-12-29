@@ -222,7 +222,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
         m.io = null;
         if (bell) |b| CFRunLoopRemoveSource(CFRunLoopGetMain(), b, kCFRunLoopCommonModes);
     };
-    var near = Nearby{ .alloc = alloc, .midi = midi, .name = hostName(arena.allocator()) catch "Symbiosis" };
+    var near = Nearby{ .alloc = alloc, .midi = midi, .name = hostName(arena.allocator()) catch "Symbiosis", .finds = .{} };
     var near_context = SourceContext{ .perform = &nearRung };
     near_bell = CFRunLoopSourceCreate(null, 0, &near_context);
     if (near_bell) |b| CFRunLoopAddSource(CFRunLoopGetMain(), b, kCFRunLoopCommonModes);

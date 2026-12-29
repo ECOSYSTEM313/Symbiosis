@@ -1,5 +1,7 @@
 # Windows and Linux
 
+For iPads, iPhones and Android, see [Tablets and phones](TABLETS.md).
+
 The full editor runs on macOS. The Windows and Linux players open a Symbiosis project and run the rack. Linux also supports live audio input, WAV recording, MIDI in and out, footswitches, encoders and an optional performance screen.
 
 ## Try it

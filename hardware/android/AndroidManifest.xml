@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.deastrobooking.symbiosis.tablet"
+    android:versionCode="1"
+    android:versionName="0.1.0">
+    <!-- 29 is the first version that knows the thread-local storage of ELF files. -->
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+    <!-- Only to be found by computers on the same network. A USB cable works without a network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-feature android:name="android.hardware.touchscreen.multitouch" android:required="false" />
+    <uses-feature android:name="android.hardware.audio.low_latency" android:required="false" />
+    <application android:label="Symbiosis" android:hasCode="false" android:extractNativeLibs="false" android:allowBackup="true">
+        <activity android:name="android.app.NativeActivity" android:exported="true"
+            android:screenOrientation="sensor"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+            <meta-data android:name="android.app.lib_name" android:value="symbiosis" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -369,6 +369,7 @@ fn choices(ui: *Ui, x: *const Interface, x0: i32, y0: i32) void {
     }
 }
 fn chosen(x: *const Interface, side: Interface.Side, buf: []u8) []const u8 {
+    if (side == .in and x.group != null) return if (x.merged) |*d| d.name.text() else "Reconnect in Studio Consoles";
     const k = @backingInt(side);
     if (x.wish.uid[k].len > 0) return x.wish.name[k].text();
     const d = (if (side == .out) x.player() else x.listener()) orelse return "Nothing";

@@ -167,6 +167,42 @@ test "a controller on the network shows the song and plays it" {
     try expect(n.rows(&room)[0].state == .found and n.saved_count == 0);
 }
 
+test "a tablet on a cable says its name once it is chosen, and keeps it" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var n = Nearby{ .alloc = alloc, .name = "Desk Mac" };
+    defer n.close(s);
+    try open(&n);
+    var b = try Box.init();
+    defer b.deinit();
+    b.device.name = .from("Kitchen iPad");
+    const key = Nearby.Key{ .network = Box.id };
+    const net = n.network.?;
+    // The service of the cable knows no more than that something is there.
+    var seen = Network.Peer{ .id = Box.id, .data = .{ .ip = home, .port = 0 }, .control = 1, .cable = true };
+    seen.call("iPad or iPhone");
+    net.sight(seen);
+    var room: [Nearby.most_rows]Nearby.Row = undefined;
+    const found = n.rows(&room);
+    try expect(found.len == 1 and found[0].cable and found[0].control and found[0].state == .found);
+    try expect(!net.wanted(Box.id));
+    try n.connect(&key, &found[0].name);
+    try expect(net.wanted(Box.id));
+    // What the finder does as soon as it is woken.
+    const way = c.socket(c.AF.INET, c.SOCK.STREAM, 0);
+    const a = c.sockaddr.in{ .port = std.mem.nativeToBig(u16, try Network.portOf(b.door)), .addr = @bitCast(home) };
+    try equal(@as(c_int, 0), c.connect(way, @ptrCast(&a), @sizeOf(c.sockaddr.in)));
+    net.adopt(Box.id, way);
+    try b.accept();
+    try b.talk(&n, s, false);
+    try expect(b.device.ready() and !net.wanted(Box.id));
+    try same("Desk Mac", b.device.host.text());
+    // The next look at the cable does not take the name away again.
+    net.sight(seen);
+    try same("Kitchen iPad", n.rows(&room)[0].name.text());
+    try expect(n.rows(&room)[0].state == .connected);
+}
+
 test "a late step is not written into another page, and none at all while the view is locked" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();

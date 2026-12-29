@@ -45,6 +45,8 @@ pub const Row = struct {
     state: State = .found,
     strength: i32 = 0,
     ip: [4]u8 = @splat(0),
+    /// It hangs on a USB cable.
+    cable: bool = false,
     /// macOS did not take its MIDI over.
     apart: bool = false,
 };
@@ -65,6 +67,9 @@ io: ?std.Io = null,
 file: []const u8 = "",
 bluetooth: Bluetooth = .{},
 network: ?*Network = null,
+/// Looks for tablets on USB cables and by Bonjour. The window asks for it. Tests do not.
+finds: ?control.Finder.Options = null,
+finder: std.atomic.Value(?*control.Finder) = .init(null),
 /// What other computers see.
 name: []const u8 = "Symbiosis",
 leads: bool = false,
@@ -155,8 +160,10 @@ pub fn setNetwork(n: *Nearby, on: bool) !void {
     if (on) {
         var how = n.options;
         how.name = n.name;
-        how.hooks = .{ .context = n, .pulse = pulse, .recall = recall, .ring = ring };
+        how.hooks = .{ .context = n, .pulse = pulse, .recall = recall, .ring = ring, .seek = seek };
         n.network = try Network.open(n.alloc, how);
+        // Without it, everybody is still found who can call out.
+        if (n.finds) |x| n.finder.store(control.Finder.open(n.alloc, n.network.?, x) catch null, .release);
     } else n.leaveNetwork();
     n.save();
 }
@@ -166,6 +173,7 @@ fn leaveNetwork(n: *Nearby) void {
     n.lead(false) catch {};
     n.follow(null) catch {};
     n.network = null;
+    if (n.finder.swap(null, .acq_rel)) |f| f.close(n.alloc);
     x.close(n.alloc);
     for (&n.controllers) |c| if (c) |k| if (k.key == .network) {
         k.leaves = true;
@@ -255,6 +263,7 @@ pub fn rows(n: *Nearby, to: *[most_rows]Row) []const Row {
             .leads = p.leads,
             .followed = n.follows == p.id,
             .ip = p.data.ip,
+            .cable = p.cable,
             .state = if (n.controller(&key) == null) (if (n.savedAt(&key) != null) .connecting else .found) else if (n.refused(&key)) .newer else .connected,
         };
         count += 1;
@@ -262,7 +271,7 @@ pub fn rows(n: *Nearby, to: *[most_rows]Row) []const Row {
     for (n.saved[0..n.saved_count]) |*x| {
         for (to[0..count]) |*r| {
             if (r.key.is(&x.key)) {
-                if (r.name.len == 0) r.name = x.name;
+                if (r.name.len == 0 or r.cable) r.name = x.name;
                 break;
             }
         } else {
@@ -287,6 +296,9 @@ fn of(context: ?*anyopaque) *Nearby {
 }
 fn ring(context: ?*anyopaque) void {
     if (of(context).bell.load(.acquire)) |f| f();
+}
+fn seek(context: ?*anyopaque) void {
+    if (of(context).finder.load(.acquire)) |f| f.wake();
 }
 fn recall(context: ?*anyopaque) void {
     const m = of(context).midi orelse return;
@@ -353,6 +365,7 @@ fn meet(n: *Nearby, s: *Session, key: *const Key) void {
     } else return n.disconnect(key);
     const c = n.alloc.create(Controller) catch return n.disconnect(key);
     c.* = .{ .key = key.*, .native = .init(s) };
+    c.native.host.name = .from(n.name);
     place.* = c;
 }
 fn lose(n: *Nearby, key: *const Key) void {
@@ -361,7 +374,14 @@ fn lose(n: *Nearby, key: *const Key) void {
 fn obey(n: *Nearby, s: *Session, key: *const Key, frame: []const u8, locked: bool) bool {
     const c = n.controller(key) orelse return false;
     c.native.meet(s);
-    return c.native.receive(frame, Network.now(), Midi.now(), locked);
+    const any = c.native.receive(frame, Network.now(), Midi.now(), locked);
+    // What hangs on a cable only says its name once somebody asks.
+    const said = Label.from(c.native.host.device.text());
+    if (said.len > 0) if (n.savedAt(key)) |i| if (!std.mem.eql(u8, said.text(), n.saved[i].name.text())) {
+        n.saved[i].name = said;
+        n.save();
+    };
+    return any;
 }
 /// Tells every controller what has changed, as far as its connection takes it.
 fn show(n: *Nearby, s: *Session) void {
