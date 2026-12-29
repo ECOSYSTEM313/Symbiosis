@@ -33,10 +33,12 @@ pub const Model = enum {
     clay_m5,
     /// The tube program equalizer that lifts and cuts the bass at once.
     clay_p1,
+    /// Passive inductor EQ with Lustraphone-style transformer and discrete amp.
+    helios69,
 
-    pub const names = [_][]const u8{ "Oak 73", "Oak 81", "Flint 55", "Brown E", "Black E", "Fern A", "Basalt MP", "Clay M5", "Clay P1" };
+    pub const names = [_][]const u8{ "Oak 73", "Oak 81", "Flint 55", "Brown E", "Black E", "Fern A", "Basalt MP", "Clay M5", "Clay P1", "Helios 69" };
     /// What each of them is, for a list to choose from.
-    pub const hints = [_][]const u8{ "One coil bell, class A", "Four bands, class AB", "Narrower as it is turned", "Large console, wide", "Large console, tight", "Bands pull on each other", "Passive, all in parallel", "Passive middle, tubes", "Passive bass and air" };
+    pub const hints = [_][]const u8{ "One coil bell, class A", "Four bands, class AB", "Narrower as it is turned", "Large console, wide", "Large console, tight", "Bands pull on each other", "Passive, all in parallel", "Passive middle, tubes", "Passive bass and air", "Passive inductor, discrete amp" };
     /// Those that can take any bands, for devices without a panel of switches.
     pub const free = names[0..8];
     /// Choices for a device, where the first is what it does without all this.
@@ -191,6 +193,27 @@ pub const Panel = struct {
                     .fall = @max(0, -b[3].db),
                 };
             },
+            .helios69 => {
+                // Bass: switched 60/100/200/400 Hz passive bell boost (0..15 dB, Q = 0.72 + 0.40 b)
+                // or stepped 50 Hz RL low-cut shelf (-3..-15 dB in 3 dB steps).
+                if (k.db[0] >= 0) {
+                    const db = std.math.clamp(k.db[0], 0, 15);
+                    b[0] = .{ .kind = .bell, .hz = near(k.hz[0], &.{ 60, 100, 200, 400 }), .db = db, .q = 0.72 + 0.40 * (db / 15) };
+                } else {
+                    const cut = near(-k.db[0], &.{ 3, 6, 9, 12, 15 });
+                    b[0] = .{ .kind = .low, .hz = 50, .db = -cut, .q = 1 };
+                }
+                b[1] = .{};
+                // Mid: 8 inductor taps (700 Hz .. 6 kHz), Peak (+15 dB) or Trough (-9.9 dB),
+                // with gain-dependent width Q = 0.70 + 1.10 * a.
+                const mid_hz = near(k.hz[2], &.{ 700, 1000, 1400, 2000, 2800, 3500, 4500, 6000 });
+                const mid_db = std.math.clamp(k.db[2], -9.9, 15);
+                const mid_amt = if (mid_db >= 0) mid_db / 15 else -mid_db / 9.9;
+                b[2] = .{ .kind = .bell, .hz = mid_hz, .db = mid_db, .q = 0.70 + 1.10 * mid_amt };
+                // Treble: fixed 10 kHz stepped RC shelf (-16..+12 dB in 4 dB steps).
+                const treble_db = near(k.db[3], &.{ -16, -12, -8, -4, 0, 4, 8, 12 });
+                b[3] = .{ .kind = .high, .hz = 10000, .db = treble_db, .q = 1 };
+            },
         }
         return p;
     }
@@ -200,12 +223,12 @@ pub const Panel = struct {
             .oak81, .brown_e, .black_e, .basalt => true,
             .flint55 => band == 0 or band == 3,
             .clay_p1 => band == 2,
-            .oak73, .fern_a, .clay_m5 => false,
+            .oak73, .fern_a, .clay_m5, .helios69 => false,
         };
     }
     /// Whether it can be tuned.
     pub fn moves(model: Model, band: usize) bool {
-        return model != .oak73 or band != 3;
+        return (model != .oak73 and model != .helios69) or band != 3;
     }
     /// Whether the model has another cut beside its bands.
     pub fn dips(model: Model) bool {
@@ -491,7 +514,7 @@ pub const Plan = struct {
                 if (n > before) p.close(n);
                 if (up) p.split = p.nodes;
             },
-            .clay_m5, .clay_p1 => {
+            .clay_m5, .clay_p1, .helios69 => {
                 for (bands) |b| if (b.kind != .off) {
                     // A peak bridges the resistor that takes the level away, and a dip
                     // leads to ground.
@@ -633,6 +656,9 @@ fn colors(model: Model, rate: f32) [2]?Color {
         .basalt => .{ .init(.triode, 0, rate), .init(.triode, 1, rate) },
         .clay_m5 => .{ null, .init(.triode, 2, rate) },
         .clay_p1 => .{ null, .init(.push_pull, 1, rate) },
+        // Input Lustraphone-style nickel transformer + 3-stage Class-A preamp before the
+        // passive inductor node, and discrete Class-A recovery amp after it.
+        .helios69 => .{ .init(.class_a_1073, 1, rate), .init(.class_a, 0, rate) },
     };
 }
 /// A circuit with what it remembers.

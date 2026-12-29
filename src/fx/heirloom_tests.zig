@@ -92,8 +92,8 @@ test "heirloom program equalizer lifts and cuts the bass at once" {
 test "heirloom cuts mirror lifts" {
     try every(struct {
         fn f(m: h.Model) !void {
-            // The last two are built from other parts for each.
-            if (m == .clay_m5 or m == .clay_p1) return;
+            // Passive bridge/shunt models use different branches for boost and cut.
+            if (m == .clay_m5 or m == .clay_p1 or m == .helios69) return;
             const up = [_]Band{ .{ .kind = .low, .hz = 100, .db = 7, .q = 1 }, bell(400, 5, 1), bell(2500, 9, 2), .{ .kind = .high, .hz = 8000, .db = 6, .q = 1 } };
             var down = up;
             for (&down) |*b| b.db = -b.db;
