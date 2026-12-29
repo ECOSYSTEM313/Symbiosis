@@ -32,10 +32,10 @@ const style: Session.Style = .acid;
 const seed = 303;
 const band = [_]Part{
     .{ .name = "Drums", .item = .{ .kind = .drums }, .lane = Track.drum_lane, .level = 42, .sends = .{ 6, 0 } },
-    .{ .name = "SH-101", .item = .{ .kind = .sh101 }, .lane = 1, .level = 100, .sends = .{ 0, 14 }, .set = &.{
+    .{ .name = Module.describe(.sh101).name, .item = .{ .kind = .sh101 }, .lane = 1, .level = 100, .sends = .{ 0, 14 }, .set = &.{
         .{ "CUTOFF", 300 }, .{ "RESO", 62 }, .{ "VCF ENV", 58 }, .{ "DECAY", 3000 }, .{ "SUSTAIN", 14 }, .{ "SUB", 30 }, .{ "GLIDE", 1 }, .{ "VOLUME", 100 },
     } },
-    .{ .name = "Grain", .item = .{ .kind = .grain }, .lane = 2, .level = 100, .sends = .{ 30, 0 }, .take = 2, .set = &.{.{ "CLOUD", 140 }} },
+    .{ .name = Module.describe(.grain).name, .item = .{ .kind = .grain }, .lane = 2, .level = 100, .sends = .{ 30, 0 }, .take = 2, .set = &.{.{ "CLOUD", 140 }} },
     .{ .name = "Pluck", .item = .{ .voice = .wavetable }, .lane = 0, .level = 95, .sends = .{ 18, 34 }, .set = &.{
         .{ "UNISON", 2 }, .{ "adsr.DECAY", 220 }, .{ "adsr.SUSTAIN", 12 }, .{ "filter.CUTOFF", 1200 }, .{ "amp.LEVEL", 60 },
     } },

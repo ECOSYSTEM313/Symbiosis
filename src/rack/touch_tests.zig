@@ -87,3 +87,52 @@ test "Grain and the sampler feel how hard a key is held and bend the note of one
         } else try expect(bent[1] > 1.7 * straight[1]);
     }
 }
+
+test "polyphony limits switch while keys are held and release on rewiring" {
+    const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = sig.block };
+    const in = try alloc.create(Module.Inputs);
+    defer alloc.destroy(in);
+    in.count = @splat(0);
+    in.voices = 1;
+    in.part_count = 0;
+    in.asleep = 0;
+    in.pads = &@splat(null);
+    var list = sig.Notes{};
+    in.notes[0] = &list;
+    in.note_count = 1;
+    for ([_]Module.Kind{ .reef, .grain }) |kind| {
+        const m = try Module.create(alloc, kind, 1, 48000);
+        defer m.release();
+        list.clear();
+        in.rewired = false;
+        for (48..60) |n| try expect(list.push(.{ .frame = @intCast(n - 48), .lane = 0, .pitch = @intCast(n), .velocity = 96, .drum = false, .on = true }));
+        for ([_]i32{ 0, 1, 8, 4, 0, 1 }, 0..) |limit, j| {
+            if (j != 0) try expect(m.setNamed("VOICES", limit));
+            m.process(in, &ctx, 0, ctx.frames);
+            list.clear();
+            const expected: usize = if (limit == 0) 12 else @intCast(limit);
+            if (kind == .reef) {
+                for (48..60) |k| try expect((m.state.reef.voice.held[k] != 0) == (k >= 60 - expected));
+            } else {
+                const keys = m.state.grain.engine.playedKeys();
+                try std.testing.expectEqual(expected, keys.len);
+                try std.testing.expectEqual(59, keys[keys.len - 1].key);
+            }
+        }
+        try expect(list.push(.{ .frame = 5, .lane = 0, .pitch = 59, .velocity = 0, .drum = false, .on = false }));
+        m.process(in, &ctx, 0, ctx.frames);
+        if (kind == .reef) {
+            try expect(m.state.reef.voice.held[58] == 1 and m.state.reef.voice.held[59] == 0);
+        } else {
+            try std.testing.expectEqual(58, m.state.grain.engine.playedKeys()[0].key);
+        }
+        list.clear();
+        in.rewired = true;
+        m.process(in, &ctx, 0, ctx.frames);
+        if (kind == .reef) {
+            try std.testing.expectEqual(0, m.state.reef.voice.count);
+        } else {
+            try std.testing.expectEqual(0, m.state.grain.engine.held);
+        }
+    }
+}

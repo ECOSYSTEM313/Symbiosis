@@ -199,13 +199,16 @@ pub const Ear = struct {
 pub const Source = struct {
     /// By name. While it is not there, every other device will do.
     device: Label = .{},
+    /// Bank learning pins the input. Zero uses an exact name when there is no
+    /// persistent CoreMIDI ID. Null preserves manual MAP's fallback and lamps.
+    input: ?i32 = null,
     channel: u4 = 0,
     kind: Kind = .control,
     number: u14 = 0,
     /// The largest value of a parameter, for not all of them use all the way.
     top: u14 = 16383,
     pub fn same(a: *const Source, b: *const Source) bool {
-        return a.channel == b.channel and a.kind == b.kind and a.number == b.number and std.mem.eql(u8, a.device.text(), b.device.text());
+        return a.input == b.input and a.channel == b.channel and a.kind == b.kind and a.number == b.number and std.mem.eql(u8, a.device.text(), b.device.text());
     }
     /// As it is written on the control, if there is room for so little.
     pub fn text(x: *const Source, buf: *[16]u8) []const u8 {
@@ -253,6 +256,9 @@ pub const Target = union(enum) {
     tempo,
     tap,
     follow,
+    /// These follow the performance view's selected page and pitch or drum.
+    step: u4,
+    sequence: enum { previous, next, lower, higher, toggle },
     /// These are about the open clip.
     seed,
     part,
@@ -376,6 +382,7 @@ pub const Deed = union(enum) { nothing, press, on: bool, set: f32, by: i32 };
 pub fn read(l: *Link, c: *const Call, sort: Sort, now: f32, takeover: Takeover) Deed {
     if (l.way == .press) {
         const v = if (c.kind == .touch) c.share() else 0;
+        l.held = v != 0;
         return if (sort == .knob) .{ .set = l.low + v * (l.high - l.low) } else .nothing;
     }
     const v = c.share();

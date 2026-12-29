@@ -34,7 +34,7 @@ pub const Parameters = struct {
 };
 /// The knobs, in the order of the original.
 pub const controls = [_]Control{
-    .{ .field = "flavor", .name = "MODEL", .labels = &.{ "808 Classic", "909 Crisp", "CR78 Perc", "Simmons SDSV", "DMX Studio", "DR110 Glass", "Acidlab Miami" }, .initial = 0 },
+    .{ .field = "flavor", .name = "MODEL", .labels = &.{ "Bloom 02", "Snap 03", "Dust 04", "Hex 05", "Studio 06", "Glass 07", "Acid 08" }, .initial = 0 },
     .{ .field = "open_decay", .name = "OPEN DEC", .min = 80, .max = 3000, .initial = 820, .per = 1000, .log = true },
     .{ .field = "closed_decay", .name = "CLOSED D", .min = 15, .max = 1200, .initial = 130, .per = 1000, .log = true },
     share("tone", "TONE", 68),

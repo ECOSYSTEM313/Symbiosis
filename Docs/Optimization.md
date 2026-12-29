@@ -9,7 +9,7 @@ zig build bench-graph -Doptimize=ReleaseSafe -- mode=tracks tracks=256 midi=16 f
 zig build run -Doptimize=ReleaseSafe -- device 5 tracks 256 16
 ```
 
-Both commands use [the same fixture](../src/app/track_benchmark.zig). The track count includes the specified number of MIDI tracks. Set that number to zero for all-audio playback. Each MIDI strip plays a single sustained test note through its own native SH-101. Each audio strip loops its own resident stereo test signal. The benchmark checks that every strip produced audio. The first command times the engine offline. The second uses the Mac’s current output rate and buffer, silences the signal before output and reports callback deadlines and driver overloads separately.
+Both commands use [the same fixture](../src/app/track_benchmark.zig). The track count includes the specified number of MIDI tracks. Set that number to zero for all-audio playback. Each MIDI strip plays a single sustained test note through its own native Vela 08 in mono mode. Each audio strip loops its own resident stereo test signal. The benchmark checks that every strip produced audio. The first command times the engine offline. The second uses the Mac’s current output rate and buffer, silences the signal before output and reports callback deadlines and driver overloads separately.
 
 ### Reference run on Apple M3 Pro
 

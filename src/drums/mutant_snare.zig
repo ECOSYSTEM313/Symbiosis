@@ -47,7 +47,7 @@ pub const Parameters = struct {
 };
 /// The knobs, in the order of the original.
 pub const controls = [_]Control{
-    .{ .field = "snare_model", .name = "MODEL", .labels = &.{ "606", "808", "909", "Future" }, .initial = 1 },
+    .{ .field = "snare_model", .name = "MODEL", .labels = &.{ "Dry 01", "Bloom 02", "Snap 03", "Future" }, .initial = 1 },
     .{ .field = "fundamental_hz", .name = "TUNE", .min = 120, .max = 320, .initial = 185, .per = 1, .log = true },
     share("head_tension", "TENSION", 68),
     share("shell_depth", "SHELL", 55),

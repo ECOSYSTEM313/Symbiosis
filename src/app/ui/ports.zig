@@ -180,6 +180,7 @@ fn word(side: Midi.Side, what: Midi.What) []const u8 {
     };
 }
 pub fn draw(ui: *Ui, session: *const Session) void {
+    if (ui.discovery.open and ui.midi != null) return Ui.Discovery.draw(ui, session);
     const g = &ui.screen;
     const d = ui.setupArea();
     drawLink(ui, session, .{ .x = d.x, .y = d.y + top, .w = d.w, .h = link_h });
@@ -198,6 +199,7 @@ pub fn draw(ui: *Ui, session: *const Session) void {
     for (std.enums.values(Midi.Side), 0..) |side, k| {
         const x = a.x + 16 + @as(i32, @intCast(k)) * (w + 16);
         g.text(.small, x + 22, a.y + 9, style.dim, if (side == .in) "FROM THESE DEVICES" else "TO THESE DEVICES");
+        if (side == .in) ui.small(x + 150, a.y + 3, 92, 20, "MIDI LEARN", style.teal, false, .{ .discover = .{ .open = null } });
         g.text(.small, x + w - 52, a.y + 9, style.dim, "LATER BY");
         ui.within(list);
         defer ui.whole();
@@ -246,13 +248,16 @@ fn row(ui: *Ui, m: *const Midi, p: Port, x: i32, y: i32, w: i32) void {
         at -= 126;
         ui.small(at, y + 2, 122, line - 7, if (e) |k| style.fit(k.model.name.text(), 19) else "SURFACE", if (e != null) style.lanes[2] else style.dim, e != null and s.use.remote, .{ .maker = .{ .open = p.index } });
     }
-    g.text(.body, x + 22, y + 4, style.bright, style.fit(s.name.text(), style.body(at - x - 28)));
+    const can_learn = p.side == .in and p.index != Midi.own;
+    g.text(.body, x + 22, y + 4, if (can_learn) style.teal else style.bright, style.fit(s.name.text(), style.body(at - x - 28)));
+    if (can_learn and at > x + 22) ui.hit(x, y, at - x, line - 3, .{ .discover = .{ .open = p.index } });
 }
 /// How a knob takes over what stands elsewhere, beside the title.
 pub fn takeover(ui: *Ui) void {
     const m = ui.midi orelse return;
     const d = ui.setupArea();
     var x = d.x + d.w - @as(i32, if (ui.preferences.current != null) 40 else 168);
+    if (ui.preferences.current == null and d.w < 1000) x += 16;
     const all = std.enums.values(Remote.Takeover);
     var i = all.len;
     while (i > 0) {

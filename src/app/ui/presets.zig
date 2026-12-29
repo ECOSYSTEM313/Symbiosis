@@ -108,7 +108,7 @@ fn load(ui: *Ui, s: *Session, k: usize) void {
     ui.bay.of = now;
     if (ui.focus == .device) ui.focus = .{ .device = now };
     x.chosen = k;
-    if (x.list.all[k].sort == .own) x.name = .from(x.list.all[k].name);
+    if (x.list.all[k].sort == .own) x.name = .from(x.list.all[k].title());
     x.sure = false;
 }
 fn keep(ui: *Ui, s: *Session) void {

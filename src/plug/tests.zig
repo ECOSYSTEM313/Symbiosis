@@ -37,6 +37,13 @@ fn tour(comptime share: usize) !void {
         errdefer std.debug.print("{s}\n", .{d.word});
         const c = try Core.create(alloc, d, 48000);
         defer c.destroy();
+        if (d.sort == .synth or d.sort == .sampler) {
+            const voices = for (c.params) |*p| {
+                const index = Module.voiceIndex(d.part(p.part).?) orelse continue;
+                if (p.index == index) break p.about;
+            } else return error.MissingVoiceControl;
+            try expect(voices.min <= 1 and voices.max >= 8);
+        }
         for (c.params, 0..) |*p, i| {
             for (c.params[0..i]) |*q| if (p.id == q.id) {
                 std.debug.print("{s} and {s}\n", .{ p.name.text(), q.name.text() });
@@ -110,6 +117,32 @@ test "with nothing to do an effect hands on what comes, at any length of a buffe
     const was = in;
     c.run(700, .{}, &.{ &in[0], &in[1] }, &.{ &in[0], &in[1] });
     for (in, was) |a, b| for (a, b) |x, y| try std.testing.expectApproxEqAbs(x, y, 0.0001);
+}
+test "host voice counts change during playback and survive state recall" {
+    for ([_][]const u8{ "sh101", "reef", "grain", "bison" }) |word| {
+        const d = Shelf.byWord(word).?;
+        const c = try Core.create(alloc, d, 48000);
+        defer c.destroy();
+        const k = for (c.params, 0..) |p, i| {
+            if (std.mem.eql(u8, p.about.name, "VOICES")) break i;
+        } else return error.MissingVoiceControl;
+        const p = &c.params[k];
+        try equal(8, p.about.max);
+        try equal(@as(u32, @intCast(8 - p.about.min)), p.steps());
+        const m = c.module(p.part).?;
+        const mono = m.shareAt(p.index, 1);
+        c.set(k, mono);
+        try equal(1, m.get(p.index));
+        c.note(0, true, 0, 58, 0.5);
+        c.turn(64, k, 1);
+        _ = try plays(c, .{}, 256, null);
+        try equal(8, m.get(p.index));
+        const saved = try c.save(alloc);
+        defer alloc.free(saved);
+        c.set(k, mono);
+        try c.load(saved);
+        try equal(8, c.module(p.part).?.get(p.index));
+    }
 }
 test "a key begins on its frame, wherever the buffers end" {
     var first: ?usize = null;

@@ -35,66 +35,73 @@ pub const Keys = struct {
 /// How far apart the bass is, at the most, and where it is at home.
 const bass_low = 36;
 
-/// The notes that count, the most important first: what makes the chord what it is
-/// comes before its fifth.
-fn chosen(c: Chord, n: usize, based: bool, out: *[most]u4) []const u4 {
+fn bit(class: u4) u12 {
+    return @as(u12, 1) << class;
+}
+/// Use distinct pitch classes until they run out. Keep the defining extension
+/// and guide tones even in small arrangements. A separate bass already covers
+/// its pitch class, including a slash bass on the third or fifth.
+fn chosen(c: Chord, n: usize, based: bool) u12 {
     const list = c.tones();
-    var k: usize = 0;
-    const Rank = struct {
-        fn of(t: Chord.Tone, root: bool) u8 {
-            return switch (t[1]) {
-                2, 1, 3 => 0,
-                6, 5 => 1,
-                0 => if (root) 5 else 2,
-                4 => if (t[0] == 7) 6 else 1,
-                else => 3,
-            };
-        }
+    var set: u12 = if (based) 0 else bit(c.lowest());
+    if (n > 1 and c.lowest() != c.root) set |= bit(c.root);
+    for (0..7) |rank| for (list, 0..) |tone, i| {
+        if (@popCount(set) >= n) return set;
+        const class = Chord.up(c.root, tone[0]);
+        const priority: usize = if (based and class == c.lowest()) 6 else switch (tone[1]) {
+            1, 2, 3 => 0, // third or suspension
+            5, 6 => 1, // sixth or seventh
+            0 => 2,
+            4 => if (tone[0] == 7) 5 else 1,
+            else => if (i == list.len - 1) 2 else 3, // highest extension before inner colors
+        };
+        if (priority == rank) set |= bit(class);
     };
-    for (0..7) |rank| for (list) |t| {
-        // The bass has the root already, if there are other notes enough.
-        if (Rank.of(t, based and list.len > n) != rank or k == n) continue;
-        out[k] = Chord.up(c.root, t[0]);
-        k += 1;
-    };
-    // The root once more, then the fifth, where a chord has fewer notes than voices.
-    var i: usize = 0;
-    const more = [_]u4{ c.root, Chord.up(c.root, list[list.len - 1][0]), Chord.up(c.root, list[@min(1, list.len - 1)][0]) };
-    while (k < n) : (i += 1) {
-        out[k] = more[i % more.len];
-        k += 1;
-    }
-    return out[0..n];
+    return set;
 }
 const Ways = struct { list: [96]Keys = undefined, count: usize = 0 };
+
+fn stack(start: u8, n: usize, set: u12, bass: ?u7) ?Keys {
+    var k = Keys{ .based = bass != null };
+    if (bass) |low| {
+        k.items[0] = low;
+        k.count = 1;
+    }
+    const end = k.count + n;
+    var p = start;
+    while (p <= 127) : (p += 1) {
+        if (set & bit(@intCast(p % 12)) == 0) continue;
+        k.items[k.count] = @intCast(p);
+        k.count += 1;
+        if (k.count == end) return k;
+    }
+    return null;
+}
+
 /// All ways that a chord can lie within the style.
 fn waysOf(c: Chord, style: *const Style, w: *Ways) void {
-    const n = std.math.clamp(style.count, 1, most);
-    var room: [most]u4 = undefined;
-    const notes = chosen(c, n, style.bass, &room);
-    var set: u12 = 0;
-    for (notes) |x| set |= @as(u12, 1) << x;
+    var n: usize = std.math.clamp(style.count, 1, most);
+    const dyad = c.tones().len == 2;
+    // A two-note symbol stays a pair in a sequence of larger chords. An
+    // independent pedal under the pair occupies one additional key.
+    if (dyad) n = @min(n, @as(usize, @popCount(c.mask())) - @intFromBool(style.bass));
+    const set = chosen(c, n, style.bass);
+    const bass: ?u7 = if (style.bass) @as(u7, bass_low) + Chord.up(c.lowest(), -@as(i32, bass_low % 12)) else null;
+    // A slash bass stays at the bottom even when drop-two changes the order.
+    const bottom: ?u4 = if (!style.bass and (c.bass != null or dyad or n == 2))
+        c.lowest()
+    else if (!style.lead)
+        Chord.up(c.root, for (c.tones()) |tone| {
+            if (set & bit(Chord.up(c.root, tone[0])) != 0) break @as(i32, tone[0]);
+        } else 0)
+    else
+        null;
     w.count = 0;
-    const bass = @as(u7, bass_low) + Chord.up(c.lowest(), -@as(i32, bass_low % 12));
     var start: u8 = style.low;
     while (start <= 127) : (start += 1) {
-        if (set >> @intCast(start % 12) & 1 == 0) continue;
-        if (!style.lead and start % 12 != c.root) continue;
-        var k = Keys{ .based = style.bass };
-        if (style.bass) {
-            k.items[0] = bass;
-            k.count = 1;
-        }
-        // Upwards from here, each note as close as it can be.
-        const first = k.count;
-        var p = start;
-        while (k.count - first < n and p <= 127) : (p += 1) if (set >> @intCast(p % 12) & 1 != 0) {
-            k.items[k.count] = @intCast(p);
-            k.count += 1;
-        };
-        if (k.count - first < n) break;
-        // Every second one an octave up, or the second from the top one down.
-        const own = k.items[first..k.count];
+        if (set & bit(@intCast(start % 12)) == 0) continue;
+        var k = stack(start, n, set, bass) orelse break;
+        const own = k.items[@intFromBool(style.bass)..k.count];
         switch (style.lay) {
             .close => {},
             .open => if (n > 2 and own[n - 2] >= 12) {
@@ -105,7 +112,14 @@ fn waysOf(c: Chord, style: *const Style, w: *Ways) void {
             },
         }
         std.mem.sort(u7, own, {}, std.sort.asc(u7));
-        if (style.bass and own[0] <= bass) continue;
+        // Shifting octaves can land two copies of a tone on the same key.
+        // In that case keep the compact voicing rather than dropping a note.
+        for (own[1..], 0..) |note, i| if (note == own[i]) {
+            k = stack(start, n, set, bass).?;
+            break;
+        };
+        if (bottom) |required| if (own[0] % 12 != required) continue;
+        if (bass) |low| if (own[0] <= low) continue;
         // Close to each other in the depth they only rumble.
         if (n > 1 and own[0] < 48 and own[1] - own[0] < 5) continue;
         const fits = own[0] >= style.low and own[n - 1] <= style.high;
@@ -119,14 +133,9 @@ fn waysOf(c: Chord, style: *const Style, w: *Ways) void {
         if (!fits) break;
     }
     if (w.count == 0) {
-        // The style leaves it no room, so it takes some.
-        var k = Keys{};
-        for (notes, 0..) |x, i| {
-            k.items[i] = @as(u7, 60) + x;
-            k.count = i + 1;
-        }
-        std.mem.sort(u7, k.items[0..k.count], {}, std.sort.asc(u7));
-        w.list[0] = k;
+        // Even an impossible register must preserve the inversion, distinct keys
+        // and the optional lower bass. Every chord can fit above middle C.
+        w.list[0] = stack(60 + @as(u8, bottom orelse 0), n, set, bass).?;
         w.count = 1;
     }
 }
@@ -213,6 +222,33 @@ fn row(comptime list: []const []const u8) [list.len]Chord {
     for (list, &out) |t, *c| c.* = Chord.read(t).?;
     return out;
 }
+fn pitchClasses(keys: *const Keys) u12 {
+    var mask: u12 = 0;
+    for (keys.slice()) |p| mask |= bit(@intCast(p % 12));
+    return mask;
+}
+test "dyads stay two notes among full chords, including inversions with and without bass" {
+    const chords = row(&.{ "C3", "Cm3/Eb", "C5/G", "Cmaj13/B", "C13/A", "Cm13" });
+    for ([_]bool{ false, true }) |bass| for ([_]Lay{ .close, .open, .wide }) |lay| {
+        var out: [chords.len]Keys = undefined;
+        try lead(alloc_t, &chords, .{ .count = 7, .bass = bass, .lay = lay }, &out);
+        for (chords, &out) |c, *k| {
+            try std.testing.expectEqual(if (c.tones().len == 2) @as(usize, 2) else 7 + @as(usize, @intFromBool(bass)), k.count);
+            try std.testing.expectEqual(c.mask(), pitchClasses(k));
+            if (bass or c.bass != null or c.tones().len == 2) try std.testing.expectEqual(c.lowest(), k.items[0] % 12);
+            for (k.slice()[1..], 0..) |p, j| try expect(p > k.items[j]);
+        }
+    };
+}
+test "a thirteenth retains its highest extension in four voices and a slash pedal stays lowest" {
+    const chords = row(&.{ "C13", "Cmaj13", "Cm13", "C/F#" });
+    for ([_]bool{ false, true }) |bass| {
+        var out: [chords.len]Keys = undefined;
+        try lead(alloc_t, &chords, .{ .count = 4, .bass = bass }, &out);
+        for (out[0..3]) |*k| try expect(pitchClasses(k) & bit(9) != 0);
+        try std.testing.expectEqual(6, out[3].items[0] % 12);
+    }
+}
 test "voices take short ways, and every chord is what it says" {
     const chords = row(&.{ "Cmaj7", "Am7", "Dm7", "G7", "Em7", "A7b9", "Dm9", "G13" });
     for ([_]Lay{ .close, .open, .wide }) |lay| for (3..6) |count| {
@@ -265,6 +301,10 @@ test "every chord finds a place, however little room it has" {
         for (&chords) |*c| c.* = .{ .root = r.uintLessThan(u4, 12), .kind = r.enumValue(Chord.Kind), .bass = if (r.boolean()) r.uintLessThan(u4, 12) else null };
         var out: [5]Keys = undefined;
         try lead(alloc_t, &chords, .{ .count = r.int(u8) % 9, .lay = r.enumValue(Lay), .low = r.int(u7), .high = r.int(u7), .bass = r.boolean(), .lead = r.boolean(), .round = r.boolean() }, &out);
-        for (&out) |*k| try expect(k.count > 0);
+        for (&out, chords) |*k, c| {
+            try expect(k.count > 0 and k.count <= most + 1);
+            if (k.based or c.bass != null) try std.testing.expectEqual(c.lowest(), k.items[0] % 12);
+            for (k.slice()[1..], 0..) |p, j| try expect(p > k.items[j]);
+        }
     }
 }

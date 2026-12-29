@@ -266,6 +266,30 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         if (c.end.output) drawCable(g, fixed, loose, style.bright, false) else drawCable(g, loose, fixed, style.bright, false);
     }
 }
+pub fn voiceHeaderWidth(kind: Module.Kind) i32 {
+    const index = Module.voiceIndex(kind) orelse return 0;
+    const all: i32 = if (Module.describe(kind).params[index].min == 0) 36 else 0;
+    return 44 + 7 * 22 + all + 10;
+}
+
+fn voiceButtons(ui: *Ui, m: *const Module, index: usize, start: i32, y: i32) void {
+    const cards = m.nearest(index);
+    const count = if (m.kind == .voices) @divTrunc(cards, @min(cards, m.nearest(4))) else cards;
+    var x = start;
+    for ([_][]const u8{ "MONO", "2", "3", "4", "5", "6", "7", "8", "ALL" }, 0..) |label, i| {
+        const n = (i + 1) % 9;
+        if (n == 0 and m.about.params[index].min != 0) break;
+        const w: i32 = if (n == 1) 44 else if (n == 0) 36 else 22;
+        const active = n == count;
+        const ink: u32 = if (active) style.teal else style.dim;
+        const g = &ui.screen;
+        g.rect(x, y + 4, w - 2, 15, if (active) ink else style.deep);
+        g.center(.small, x + @divTrunc(w - 2, 2), y + 11, if (active) style.back else ink, label, 0);
+        ui.hit(x, y + 1, w, 20, .{ .voice_count = .{ .id = m.id, .notes = @intCast(n) } });
+        x += w;
+    }
+}
+
 /// The title of a module with what can be done to it, for the rack and the
 /// device view. Tells how much room is left for the title.
 pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32, color: u32, cross: bool) void {
@@ -338,7 +362,11 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
     } else m.title();
     g.text(.body, x + 8, y + 4, if (focused) 0xffffff else style.bright, fit(name, style.body(right - x - 10)));
     // The name of a track can leave no room for what it is.
-    const at = x + 16 + Screen.measure(.body, name, 0);
+    var at = x + 16 + Screen.measure(.body, name, 0);
+    if (Module.voiceIndex(m.kind)) |index| {
+        voiceButtons(ui, m, index, at, y);
+        at += voiceHeaderWidth(m.kind) - 4;
+    }
     var ink: u32 = style.dim;
     var what = Module.describe(m.kind).what;
     if (m.kind == .cv_in) {
@@ -360,7 +388,8 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
 pub fn headWidth(m: *const Module, cross: bool) i32 {
     const what = Module.describe(m.kind).what;
     const more: i32 = if (m.kind == .plugin) 90 else if (what.len > 0) 8 + Screen.measure(.small, what, 0) else 0;
-    return Screen.measure(.body, m.title(), 0) + 14 + more + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0) + (if (m.state == .protein) @as(i32, 32) else 0) + (if (m.kind == .macros) @as(i32, 42) else 0) + (if (Presets.suits(m)) @as(i32, 18) else 0);
+    const voices = voiceHeaderWidth(m.kind);
+    return Screen.measure(.body, m.title(), 0) + 14 + more + voices + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0) + (if (m.state == .protein) @as(i32, 32) else 0) + (if (m.kind == .macros) @as(i32, 42) else 0) + (if (Presets.suits(m)) @as(i32, 18) else 0);
 }
 fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     const g = &ui.screen;

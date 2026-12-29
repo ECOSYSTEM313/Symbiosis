@@ -56,6 +56,9 @@ pub const Options = struct {
     /// The finest straight value: 4 for sixteenths and 8 for thirty-seconds in a beat.
     fine: u8 = 4,
     triplets: bool = true,
+    /// Programmed chord durations are deliberate. Include releases when choosing
+    /// each beat's grid and leave short written rests intact.
+    exact: bool = false,
     /// Eighths that are played long and short are written as even ones.
     swing: bool = false,
     /// So many ticks are written, in whole bars.
@@ -209,7 +212,7 @@ pub fn write(alloc: std.mem.Allocator, notes: []const Note, how: Options) !Score
             return if (x.from != y.from) x.from < y.from else list[x.note].pitch < list[y.note].pitch;
         }
     }.before);
-    if (how.drums) drumLengths(sets.items, how.meter) else tidy(sets.items, grids);
+    if (how.drums) drumLengths(sets.items, how.meter) else if (!how.exact) tidy(sets.items, grids);
     name(sets.items, notes, how);
     try staff(tmp, &score, sets.items, notes, how);
     var items: std.ArrayList(Item) = .empty;
@@ -253,17 +256,19 @@ fn gridsOf(a: std.mem.Allocator, notes: []const Note, how: Options, end: u32) ![
     const many = try a.alloc(u16, list.len);
     @memset(many, 0);
     for (notes) |n| if (n.start < end) {
-        // Whoever is a little too early means the next beat.
-        const at = straight(n.start, how.swing);
-        const near = (at + beat / 16) / beat;
-        const k = near;
-        many[k] += 1;
-        for (kinds, &errors[k]) |g, *e| {
-            const x = @as(i32, @intCast(at)) - @as(i32, @intCast(k * beat));
-            const step: i32 = @intCast(g.step);
-            const off = @abs(x - @divFloor(x + @divTrunc(step, 2), step) * step);
-            const share = @as(f32, @floatFromInt(off)) / beat;
-            e.* += share * share * 60;
+        const points = [_]u32{ n.start, @min(end, n.start +| n.length) };
+        for (points[0..if (how.exact) @as(usize, 2) else 1]) |point| {
+            // Whoever is a little too early means the next beat.
+            const at = straight(point, how.swing);
+            const k = (at + beat / 16) / beat;
+            many[k] +|= 1;
+            for (kinds, &errors[k]) |g, *e| {
+                const x = @as(i32, @intCast(at)) - @as(i32, @intCast(k * beat));
+                const step: i32 = @intCast(g.step);
+                const off = @abs(x - @divFloor(x + @divTrunc(step, 2), step) * step);
+                const share = @as(f32, @floatFromInt(off)) / beat;
+                e.* += share * share * 60;
+            }
         }
     };
     for (list, errors, many) |*g, e, m| {
@@ -748,6 +753,17 @@ fn look(notes: []const Note, how: Options, wants: []const u8) !void {
     defer s.deinit();
     var buf: [2048]u8 = undefined;
     try says(wants, try told(&s, &buf));
+}
+test "programmed chords keep a short rest and a final triplet release" {
+    for ([_]u32{ 120, 160, 320, 640, 840, 3840 + 320 }) |ticks| {
+        var score = try write(alloc_t, &.{.{ .start = 0, .length = ticks, .pitch = 60 }}, .{ .long = ticks, .fine = 8, .exact = true });
+        defer score.deinit();
+        var duration: u32 = 0;
+        for (score.items) |item| {
+            if (item.count > 0) duration += item.value.ticks();
+        }
+        try std.testing.expectEqual(ticks, duration);
+    }
 }
 test "lengths become values that show the beats" {
     const bar = 4 * beat;

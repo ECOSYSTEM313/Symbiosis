@@ -7,6 +7,7 @@ const Project = @import("project.zig");
 const Module = @import("../rack/module.zig");
 const Label = @import("../rack/label.zig");
 const Plugin = Module.Plugin;
+const Shelf = @import("../plug/shelf.zig");
 const Alloc = std.mem.Allocator;
 const Presets = @This();
 
@@ -25,6 +26,15 @@ pub const Preset = struct {
     /// The file, or which one of those that the plug-in brings along.
     path: []const u8 = "",
     index: usize = 0,
+
+    /// The browser prepends folder names and a legacy marker. KEEP should
+    /// start with the file title when copying that preset to the new folder.
+    pub fn title(p: *const Preset) []const u8 {
+        if (p.sort == .own) {
+            if (std.mem.findLast(u8, p.name, " / ")) |at| return p.name[at + 3 ..];
+        }
+        return p.name;
+    }
 };
 
 arena: ?std.heap.ArenaAllocator = null,
@@ -44,12 +54,23 @@ pub fn deinit(x: *Presets) void {
 }
 /// What the folder of a device is called.
 fn folderOf(m: *const Module, buf: *[Label.room + 16]u8) []const u8 {
-    if (m.state != .plugin) return clean(m.about.name, buf);
-    const e = m.state.plugin.entry orelse return clean(m.title(), buf);
+    return folderNamed(m, if (m.state == .plugin) m.title() else m.about.name, buf);
+}
+fn folderNamed(m: *const Module, title: []const u8, buf: *[Label.room + 16]u8) []const u8 {
+    if (m.state != .plugin) return clean(title, buf);
+    const e = m.state.plugin.entry orelse return clean(title, buf);
     var room: [Label.room]u8 = undefined;
-    const name = clean(m.title(), &room);
+    const name = clean(title, &room);
     // Two formats of the same plug-in do not understand each other.
     return std.fmt.bufPrint(buf, "{s} ({s})", .{ name, std.meta.activeTag(e.id).name() }) catch unreachable;
+}
+/// Native presets used the rack title. Self-hosted plug-ins used the title
+/// in the host plus the format. Avoid guessing aliases for other vendors.
+fn legacyTitle(m: *const Module) ?[]const u8 {
+    if (m.state != .plugin) return Module.legacyName(m.kind);
+    const e = m.state.plugin.entry orelse return null;
+    const d = Shelf.byId(&e.id) orelse return null;
+    return d.legacyName();
 }
 /// Without what a file cannot be called.
 fn clean(name: []const u8, buf: []u8) []const u8 {
@@ -72,10 +93,18 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
     var list: std.ArrayList(Preset) = .empty;
     x.of = m.id;
     var buf: [Label.room + 16]u8 = undefined;
+    const legacy = if (x.chain) null else legacyTitle(m);
     if (io) |i| if (x.folder.len > 0) {
-        try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, if (x.chain) "Chains" else folderOf(m, &buf) }), "", if (x.chain) chain_ending else ending, 0);
-        // The original drum device used its display name as a directory.
-        // Keep both names visible, even if a kit was re-saved under the same title.
+        const folder = if (x.chain) "Chains" else folderOf(m, &buf);
+        try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, folder }), "", if (x.chain) chain_ending else ending, 0);
+        // Leave every existing file where it is. A new preset can use the
+        // same title as an old one without overwriting it.
+        if (legacy) |title| {
+            var old: [Label.room + 16]u8 = undefined;
+            const earlier = folderNamed(m, title, &old);
+            if (!std.ascii.eqlIgnoreCase(earlier, folder))
+                try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, earlier }), "Legacy / ", ending, 0);
+        }
         if (!x.chain and m.kind == .drums) {
             try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, "Menagerie" }), "Legacy / ", ending, 0);
         }
@@ -96,7 +125,12 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
         };
         if (io != null and end != null) for (x.shared) |root| if (root.len > 0) {
             const from = list.items.len;
-            try makers(a, io.?, &list, root, p.entry.?.name.text(), end.?);
+            const title = p.entry.?.name.text();
+            try makers(a, io.?, &list, root, title, end.?);
+            if (legacy) |old| if (!alike(title, old)) {
+                const path = try std.fs.path.join(a, &.{ root, Shelf.maker, old });
+                try scan(a, io.?, &list, .file, path, "Legacy / ", end.?, 0);
+            };
             order(list.items[from..]);
         };
     }
@@ -208,6 +242,74 @@ pub fn load(x: *Presets, alloc: Alloc, io: ?std.Io, s: *Session, id: u32, k: usi
 test "the folder of a plug-in is found under any maker, however its name is written" {
     try std.testing.expect(alike("PPG Wave 2_V", "PPG Wave 2.V") and alike("ValhallaSupermassive", "Valhalla Supermassive"));
     try std.testing.expect(!alike("Attack", "Attack 2") and !alike("", "") and !alike("--", "."));
+}
+
+test "renamed instruments open mono legacy presets and keep eight-voice presets separately" {
+    const io = std.testing.io;
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var path: [std.fs.max_path_bytes]u8 = undefined;
+    var browser = Presets{ .folder = path[0..try tmp.dir.realPath(io, &path)] };
+    defer browser.deinit();
+    const old = "SH-101/Bass" ++ ending;
+    const preset =
+        \\{"symbiosis_preset":1,"device":{"id":0,"kind":"sh101","row":0,"settings":[{"name":"TUNE","value":17}]}}
+    ;
+    try tmp.dir.createDirPath(io, "SH-101");
+    try tmp.dir.writeFile(io, .{ .sub_path = old, .data = preset });
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try s.load(0, .{ .kind = .sh101 }, null);
+    try std.testing.expect(m.setNamed("VOICES", 8));
+    try std.testing.expectEqual(Kept.new, try browser.save(alloc, io, s, m, "Bass", false));
+    try std.testing.expectEqual(2, browser.all.len);
+    try std.testing.expectEqualStrings("Bass", browser.all[0].name);
+    try std.testing.expectEqualStrings("Legacy / Bass", browser.all[1].name);
+    try std.testing.expectEqualStrings("Bass", browser.all[1].title());
+    const mono = s.patch.find(try browser.load(alloc, io, s, m.id, 1)).?;
+    const tuning = for (mono.about.params, 0..) |p, i| {
+        if (std.mem.eql(u8, p.name, "TUNE")) break i;
+    } else return error.NoTune;
+    const voices = mono.about.params.len - 1;
+    try std.testing.expectEqualStrings("VOICES", mono.about.params[voices].name);
+    try std.testing.expectEqual(17, mono.get(tuning));
+    try std.testing.expectEqual(1, mono.get(voices));
+    const poly = s.patch.find(try browser.load(alloc, io, s, mono.id, 0)).?;
+    try std.testing.expectEqual(8, poly.get(voices));
+    const intact = try tmp.dir.readFileAlloc(io, old, alloc, .limited(preset.len + 1));
+    defer alloc.free(intact);
+    try std.testing.expectEqualStrings(preset, intact);
+}
+
+test "renamed self-hosted plug-ins find the old preset folders by stable identity" {
+    const io = std.testing.io;
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var path: [std.fs.max_path_bytes]u8 = undefined;
+    const folder = path[0..try tmp.dir.realPath(io, &path)];
+    var browser = Presets{ .folder = folder, .shared = .{ folder, "" } };
+    defer browser.deinit();
+    try tmp.dir.createDirPath(io, "SH-101 (AU)");
+    try tmp.dir.writeFile(io, .{ .sub_path = "SH-101 (AU)/Bass" ++ ending, .data = "" });
+    try tmp.dir.createDirPath(io, "Symbiosis/SH-101");
+    try tmp.dir.writeFile(io, .{ .sub_path = "Symbiosis/SH-101/Lead.aupreset", .data = "" });
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try s.put(.plugin, 0, 0);
+    const code = Plugin.Unit.code;
+    m.state.plugin.entry = .{
+        .name = .from(Module.describe(.sh101).name),
+        .id = .{ .unit = .{ .maker = code("Symb"), .type = code("aumu"), .subtype = code("Yl4j") } },
+    };
+    try browser.read(alloc, io, m);
+    try std.testing.expectEqual(2, browser.all.len);
+    try std.testing.expectEqualStrings("Legacy / Bass", browser.all[0].name);
+    try std.testing.expectEqualStrings("Legacy / Lead", browser.all[1].name);
+    m.state.plugin.entry.?.id.unit.maker = code("Test");
+    try browser.read(alloc, io, m);
+    try std.testing.expectEqual(0, browser.all.len);
 }
 
 test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the same name" {

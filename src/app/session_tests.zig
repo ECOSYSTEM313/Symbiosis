@@ -111,7 +111,7 @@ test "an instrument takes the place of the one before, and its clips follow" {
         errdefer std.debug.print("{t}\n", .{m.kind});
         try expect(energy(s, 0.6) > 0.5);
     }
-    try std.testing.expectEqualStrings("2 SH-101", s.title(i, &buf));
+    try std.testing.expectEqualStrings("2 Vela 08", s.title(i, &buf));
     for (s.patch.modules.items) |m| if (s.stripOf(m.id) == i and !s.fixed(m.id)) {
         try s.removeModule(m.id);
         break;
@@ -188,10 +188,10 @@ test "a track is called after its synthesizer for as long as all of it is there"
     }
     // One module alone, and the parts around an oscillator, are called as before.
     _ = try s.load(0, .{ .voice = .juno_dco }, null);
-    try same_text("Juno DCO", s.called(0, &buf));
+    try same_text("Lyra 46 DCO", s.called(0, &buf));
     try equal(.juno_dco, s.strips.items[0].made.?.voice);
     _ = try s.load(0, .{ .kind = .sh101 }, null);
-    try same_text("SH-101", s.called(0, &buf));
+    try same_text("Vela 08", s.called(0, &buf));
     try equal(null, s.strips.items[0].made);
 }
 test "what something else listens to stays when the instrument goes" {

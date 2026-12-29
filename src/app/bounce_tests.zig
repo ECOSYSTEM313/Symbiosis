@@ -293,7 +293,7 @@ test "tracks begin with the same beat as the master, and together they are the m
     const j = try r.run("Song");
     defer j.destroy();
     // A track that is mute makes no file. The one clip that has a name is in it.
-    try r.holds("Song\nSong/Song 01 Drums - Beat-1.wav\nSong/Song 03 Grain.wav\nSong/Song 04 Pluck.wav\nSong/Song 05 A Caves.wav\nSong/Song 06 B Echo.wav\nSong/Song.wav");
+    try r.holds("Song\nSong/Song 01 Drums - Beat-1.wav\nSong/Song 03 Grain 24.wav\nSong/Song 04 Pluck.wav\nSong/Song 05 A Caves.wav\nSong/Song 06 B Echo.wav\nSong/Song.wav");
     try equal(6, j.made.items.len);
     const master = try look(j, 0);
     defer master.release();

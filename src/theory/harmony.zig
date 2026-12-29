@@ -16,6 +16,8 @@ pub const longest = 4096 * bar;
 key: ?Key = null,
 /// That key, or the one that was found.
 home: Key = .{},
+/// How this progression is played, written into clips and engraved.
+voicing: @import("voices.zig").Style = .{},
 /// So many ticks they last. Without any there are none.
 long: u32 = 0,
 count: u16 = 0,
@@ -33,7 +35,7 @@ pub fn on(h: *const Harmony) bool {
 }
 /// The same chords in the same key.
 pub fn same(a: *const Harmony, b: *const Harmony) bool {
-    if (!std.meta.eql(a.key, b.key) or a.long != b.long or a.count != b.count) return false;
+    if (!std.meta.eql(a.key, b.key) or !std.meta.eql(a.voicing, b.voicing) or a.long != b.long or a.count != b.count) return false;
     for (a.list(), b.list()) |x, y| if (x.at != y.at or !std.meta.eql(x.chord, y.chord)) return false;
     return true;
 }
@@ -78,7 +80,8 @@ pub fn over(h: *const Harmony, from: f64, long: u32, out: []At) []At {
     while (n < out.len) {
         if (h.chordAt(place)) |chord| {
             const at: u32 = @intFromFloat(@round(@max(0, place - from)));
-            if (n == 0 or !std.meta.eql(out[n - 1].chord, chord)) {
+            // Identical adjacent symbols are deliberate repeated attacks.
+            if (at < long) {
                 out[n] = .{ .at = at, .chord = chord };
                 n += 1;
             }
@@ -150,6 +153,26 @@ pub fn set(h: *Harmony, i: usize, chord: Chord) void {
     if (i >= h.count) return;
     h.steps[i].chord = chord;
     h.touched();
+}
+/// Insert the same duration again. Preserve every later chord and its timing
+/// relative to its neighbours, even if the insertion falls between beats.
+pub fn duplicate(h: *Harmony, i: usize) bool {
+    if (i >= h.count or h.count == most) return false;
+    const duration = h.end(i) - h.steps[i].at;
+    if (duration > longest - h.long) return false;
+    std.mem.copyBackwards(At, h.steps[i + 1 .. h.count + 1], h.steps[i..h.count]);
+    h.count += 1;
+    for (h.steps[i + 1 .. h.count]) |*x| x.at += duration;
+    h.long += duration;
+    h.touched();
+    return true;
+}
+/// A boundary is shared with the next chord. The final handle sets the exact
+/// loop length instead. Never erase a nearby short or off-grid chord.
+pub fn resizeEnd(h: *Harmony, i: usize, to: i64) void {
+    if (i >= h.count) return;
+    if (i + 1 < h.count) return h.shift(i + 1, to, 1);
+    h.resize(@intCast(std.math.clamp(to, @as(i64, h.steps[i].at) + 1, longest)));
 }
 /// The beginning of a chord goes elsewhere, but not over the ones beside it.
 pub fn shift(h: *Harmony, i: usize, to: i64, by: u32) void {

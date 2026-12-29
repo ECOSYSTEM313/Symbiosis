@@ -47,6 +47,7 @@ pub const Random = struct {
     }
 };
 const Note = struct {
+    order: u64 = 0,
     channel: i16 = -1,
     key: i16 = 60,
     id: i32 = -1,
@@ -170,6 +171,10 @@ voices: [192]Voice = undefined,
 n: usize = 0,
 rng: Random = .{},
 notes: [128]Note = undefined,
+/// A key can create many grains. Limit the pitched keys, leaving those
+/// grains, the drum pads and the cloud clock independent.
+key_limit: usize = 0,
+key_order: u64 = 0,
 lock: project.Lock = .{},
 sequencing: bool = false,
 pad_cloud: bool = false,
@@ -283,7 +288,8 @@ fn mask(e: *Engine) u32 {
     return k & ((@as(u32, 1) << @intCast(project.scales[e.val(.scale)].len * 4 + 1)) - 1);
 }
 fn pickKey(e: *Engine, r: *Random) Note {
-    if (e.held > 0) return e.notes[r.pick(e.held)];
+    const keys = e.playedKeys();
+    if (keys.len > 0) return keys[r.pick(keys.len)];
     var bits = e.mask();
     if (bits == 0) return .{};
     for (0..r.pick(@popCount(bits))) |_| bits &= bits - 1;
@@ -339,11 +345,40 @@ fn grain(e: *Engine, r: *Random, key: ?Note, offset: f32, amp: f32, wait: usize,
     const pan = r.bipolar() * e.amt(.width, 5);
     e.add(.{ .data = data, .pos = if (rev) start + span else start, .inc = if (rev) -inc else inc, .wait = wait, .len = len, .gain = stereo(pan, gain), .attack = norm / a, .release = norm / b, .note_id = k, .window = e.val(.window), .owner = if (e.val(.source) == 6) e.samples[16] else null, .pan_pos = position, .pan = pan, .tap = e.tap, .semis = @intFromFloat(clamp(semis, -96, 96)) });
 }
+/// In limited mode the most recent keys are at the end. Keep the others
+/// under the fingers so they can return with their current pressure and bend.
+pub fn playedKeys(e: *const Engine) []const Note {
+    const start = if (e.key_limit == 0) 0 else e.held -| e.key_limit;
+    return e.notes[start..e.held];
+}
+fn retire(e: *Engine, order: u64) void {
+    for (e.voices[0..e.n]) |*v| {
+        if (!v.drum and !v.pad_cloud and v.note_id.order == order) v.fade(idxRate(0.004 * e.rate));
+    }
+}
+pub fn setKeyLimit(e: *Engine, limit: usize) void {
+    if (limit == e.key_limit) return;
+    const before = e.playedKeys().len;
+    // Unrestricted mode has always released by swapping with the last key.
+    // Recover the playing order only when entering a limited mode.
+    if (e.key_limit == 0) std.mem.sortUnstable(Note, e.notes[0..e.held], {}, struct {
+        fn earlier(_: void, a: Note, b: Note) bool {
+            return a.order < b.order;
+        }
+    }.earlier);
+    e.key_limit = limit;
+    const after = e.playedKeys();
+    if (after.len < before) {
+        for (e.notes[e.held - before .. e.held - after.len]) |old| e.retire(old.order);
+    } else {
+        for (after[0 .. after.len - before]) |key| e.grain(&e.rng, key, 0, 1, 0, 1);
+    }
+}
 pub fn note(e: *Engine, channel: i16, k: usize, velocity: f32, id: i32) void {
     if (k >= 128 or !std.math.isFinite(velocity)) return;
     if (velocity <= 0) return e.release(channel, @intCast(k), id, false);
     if (channel < 0 or channel >= 16) return;
-    const n = Note{ .key = @intCast(k), .channel = channel, .id = id, .velocity = unit(velocity), .pressure = e.weights[@intCast(channel)] };
+    var n = Note{ .key = @intCast(k), .channel = channel, .id = id, .velocity = unit(velocity), .pressure = e.weights[@intCast(channel)] };
     if (channel == 9 and k >= 36 and k < 52) {
         e.pad_note = n;
         e.pad(k - 36, n.velocity, 0, &e.rng);
@@ -351,6 +386,9 @@ pub fn note(e: *Engine, channel: i16, k: usize, velocity: f32, id: i32) void {
         return;
     }
     if (e.held == e.notes.len) return;
+    if (e.key_limit != 0 and e.held >= e.key_limit) e.retire(e.playedKeys()[0].order);
+    e.key_order +%= 1;
+    n.order = e.key_order;
     e.notes[e.held] = n;
     e.held += 1;
     e.grain(&e.rng, n, 0, 1, 0, 1);
@@ -372,18 +410,33 @@ pub fn lean(e: *Engine, channel: i16, id: i32, semitones: f32) void {
 }
 fn leaned(e: *const Engine) f32 {
     var most: f32 = 0;
-    for (e.notes[0..e.held]) |n| most = @max(most, n.pressure);
+    for (e.playedKeys()) |n| most = @max(most, n.pressure);
     return most * e.touch;
 }
 pub fn release(e: *Engine, ch: i16, k: i16, id: i32, choke: bool) void {
-    var i: usize = 0;
-    while (i < e.held) {
-        if (!e.notes[i].matches(ch, k, id)) {
-            i += 1;
-            continue;
+    if (e.key_limit == 0) {
+        var i: usize = 0;
+        while (i < e.held) {
+            if (!e.notes[i].matches(ch, k, id)) {
+                i += 1;
+                continue;
+            }
+            e.held -= 1;
+            e.notes[i] = e.notes[e.held];
         }
-        e.held -= 1;
-        e.notes[i] = e.notes[e.held];
+    } else {
+        const start = e.held -| e.key_limit;
+        var kept: usize = 0;
+        var playing: usize = 0;
+        for (e.notes[0..e.held], 0..) |n, i| {
+            if (n.matches(ch, k, id)) continue;
+            e.notes[kept] = n;
+            kept += 1;
+            playing += @intFromBool(i >= start);
+        }
+        e.held = kept;
+        const now = e.playedKeys();
+        for (now[0 .. now.len - playing]) |key| e.grain(&e.rng, key, 0, 1, 0, 1);
     }
     for (e.voices[0..e.n]) |*v| {
         if (!v.note_id.matches(ch, k, id)) continue;
@@ -807,4 +860,32 @@ test "Grain clocks a held MIDI key on the long grid and stops on release" {
     e.n = 0;
     for (0..128) |_| e.advance();
     try expect(e.n == 0);
+}
+
+test "polyphony limits preserve granular expression, skip drum pads and remember order after a release" {
+    const bank = project.Snapshot{};
+    var e = Engine{ .rate = 48000 };
+    e.begin(&bank, ctrl.defaults);
+    for (0..12) |k| e.note(1, 60 + k, 0.75, @intCast(k + 1));
+    e.release(1, 63, 4, false);
+    e.setKeyLimit(8);
+    try std.testing.expectEqual(8, e.playedKeys().len);
+    try std.testing.expectEqual(64, e.playedKeys()[0].key);
+    e.setKeyLimit(1);
+    try std.testing.expectEqual(71, e.playedKeys()[0].key);
+    e.note(9, 36, 0.5, -1);
+    try std.testing.expectEqual(71, e.playedKeys()[0].key);
+    e.press(1, 70, 11, 0.5);
+    e.lean(1, 11, -5);
+    e.release(1, 71, 12, false);
+    const now = e.playedKeys()[0];
+    try std.testing.expectEqual(70, now.key);
+    try std.testing.expectEqual(0.5, now.pressure);
+    try std.testing.expectEqual(-5, now.bend);
+    try std.testing.expectEqual(11, e.voices[e.n - 1].note_id.id);
+    e.setKeyLimit(0);
+    try std.testing.expectEqual(10, e.playedKeys().len);
+    e.setKeyLimit(1);
+    e.release(-1, -1, -1, false);
+    try std.testing.expectEqual(0, e.playedKeys().len);
 }

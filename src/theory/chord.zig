@@ -52,6 +52,9 @@ pub const Kind = enum {
     thirteenth,
     maj13,
     min13,
+    third,
+    minor_third,
+    maj11,
 };
 pub const kinds = std.enums.values(Kind);
 /// So many semitones above the root, and which letter counted from that of the root.
@@ -71,6 +74,8 @@ pub const about = std.enums.EnumArray(Kind, About).init(.{
     .sus2 = .{ .sign = "sus2", .also = &.{"2"}, .says = "Second for the third", .tones = &.{ .{ 0, 0 }, .{ 2, 1 }, .{ 7, 4 } } },
     .sus4 = .{ .sign = "sus4", .also = &.{ "sus", "4" }, .says = "Fourth for the third", .tones = &.{ .{ 0, 0 }, .{ 5, 3 }, .{ 7, 4 } } },
     .fifth = .{ .sign = "5", .also = &.{"no3"}, .says = "Root and fifth", .tones = &.{ .{ 0, 0 }, .{ 7, 4 } } },
+    .third = .{ .sign = "3", .also = &.{ "maj3", "M3", "no5", "(no5)" }, .says = "Root and major third", .tones = &.{ .{ 0, 0 }, .{ 4, 2 } } },
+    .minor_third = .{ .sign = "m3", .also = &.{ "min3", "mno5", "m(no5)" }, .says = "Root and minor third", .tones = &.{ .{ 0, 0 }, .{ 3, 2 } } },
     .six = .{ .sign = "6", .also = &.{ "maj6", "M6" }, .says = "Sixth", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 9, 5 } } },
     .minor_six = .{ .sign = "m6", .also = &.{ "min6", "-6" }, .says = "Minor sixth", .tones = &.{ .{ 0, 0 }, .{ 3, 2 }, .{ 7, 4 }, .{ 9, 5 } } },
     .six_nine = .{ .sign = "6/9", .also = &.{"69"}, .says = "Sixth and ninth", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 9, 5 }, .{ 14, 8 } } },
@@ -98,11 +103,12 @@ pub const about = std.enums.EnumArray(Kind, About).init(.{
     .seven_flat13 = .{ .sign = "7b13", .also = &.{"7(b13)"}, .says = "Seventh with a flat thirteenth", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 10, 6 }, .{ 20, 12 } } },
     .altered = .{ .sign = "7alt", .also = &.{ "alt", "7#5#9" }, .says = "Altered seventh", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 8, 4 }, .{ 10, 6 }, .{ 15, 8 } } },
     .eleventh = .{ .sign = "11", .says = "Eleventh", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 10, 6 }, .{ 14, 8 }, .{ 17, 10 } } },
+    .maj11 = .{ .sign = "maj11", .also = &.{"M11"}, .says = "Major eleventh", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 11, 6 }, .{ 14, 8 }, .{ 17, 10 } } },
     .min11 = .{ .sign = "m11", .also = &.{ "min11", "-11" }, .says = "Minor eleventh", .tones = &.{ .{ 0, 0 }, .{ 3, 2 }, .{ 7, 4 }, .{ 10, 6 }, .{ 14, 8 }, .{ 17, 10 } } },
     .maj7_sharp11 = .{ .sign = "maj7#11", .also = &.{ "M7#11", "maj9#11" }, .says = "Major seventh with a sharp eleventh", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 11, 6 }, .{ 14, 8 }, .{ 18, 10 } } },
-    .thirteenth = .{ .sign = "13", .says = "Thirteenth", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 10, 6 }, .{ 14, 8 }, .{ 21, 12 } } },
-    .maj13 = .{ .sign = "maj13", .also = &.{"M13"}, .says = "Major thirteenth", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 11, 6 }, .{ 14, 8 }, .{ 21, 12 } } },
-    .min13 = .{ .sign = "m13", .also = &.{ "min13", "-13" }, .says = "Minor thirteenth", .tones = &.{ .{ 0, 0 }, .{ 3, 2 }, .{ 7, 4 }, .{ 10, 6 }, .{ 14, 8 }, .{ 21, 12 } } },
+    .thirteenth = .{ .sign = "13", .says = "Thirteenth", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 10, 6 }, .{ 14, 8 }, .{ 17, 10 }, .{ 21, 12 } } },
+    .maj13 = .{ .sign = "maj13", .also = &.{"M13"}, .says = "Major thirteenth", .tones = &.{ .{ 0, 0 }, .{ 4, 2 }, .{ 7, 4 }, .{ 11, 6 }, .{ 14, 8 }, .{ 17, 10 }, .{ 21, 12 } } },
+    .min13 = .{ .sign = "m13", .also = &.{ "min13", "-13" }, .says = "Minor thirteenth", .tones = &.{ .{ 0, 0 }, .{ 3, 2 }, .{ 7, 4 }, .{ 10, 6 }, .{ 14, 8 }, .{ 17, 10 }, .{ 21, 12 } } },
 });
 pub const longest = 16;
 
@@ -114,6 +120,43 @@ pub fn same(a: Chord, b: Chord) bool {
 }
 pub fn lowest(c: Chord) u4 {
     return c.bass orelse c.root;
+}
+/// Null means a slash bass outside the chord, zero means root position.
+pub fn inversion(c: Chord) ?usize {
+    for (c.tones(), 0..) |tone, i| if (up(c.root, tone[0]) == c.lowest()) return i;
+    return null;
+}
+pub fn inverted(c: Chord, offset: i32) Chord {
+    if (offset == 0) return c;
+    const list = c.tones();
+    const n: i32 = @intCast(list.len);
+    const start: i32 = @intCast(c.inversion() orelse 0);
+    const next: usize = @intCast(@mod(start + @mod(offset, n), n));
+    return .{ .root = c.root, .kind = c.kind, .bass = if (next == 0) null else up(c.root, list[next][0]) };
+}
+/// Step between a third, a triad and progressively higher stacks of thirds.
+/// A pedal outside the chord can continue under any of the extensions.
+pub fn extended(c: Chord, offset: i32) Chord {
+    if (offset == 0) return c;
+    const family: [6]Kind = if (c.dark())
+        .{ .minor_third, .minor, .min7, .min9, .min11, .min13 }
+    else if (c.leads() or c.kind == .seven_sus4 or c.kind == .nine_sus4)
+        .{ .third, .major, .seventh, .ninth, .eleventh, .thirteenth }
+    else
+        .{ .third, .major, .maj7, .maj9, .maj11, .maj13 };
+    const step_: i32 = switch (c.kind) {
+        .fifth, .third, .minor_third => 0,
+        .major, .minor, .dim, .aug, .sus2, .sus4 => 1,
+        .six_nine, .minor_six_nine, .add9, .minor_add9, .ninth, .maj9, .min9, .minor_maj9, .nine_sus4, .seven_flat9, .seven_sharp9 => 3,
+        .eleventh, .maj11, .min11, .maj7_sharp11, .seven_sharp11 => 4,
+        .thirteenth, .maj13, .min13, .seven_flat13 => 5,
+        else => 2,
+    };
+    var next = c;
+    const n: i32 = family.len;
+    next.kind = family[@intCast(@mod(step_ + @mod(offset, n), n))];
+    if (c.inversion() != null and next.inversion() == null) next.bass = null;
+    return next;
 }
 /// Its pitch classes, one bit each, with the bass.
 pub fn mask(c: Chord) u12 {
@@ -133,7 +176,7 @@ pub fn moved(c: Chord, by: i32) Chord {
 /// Whether the third is a small one, or the fifth, where there is no third.
 pub fn dark(c: Chord) bool {
     return switch (c.kind) {
-        .minor, .dim, .minor_six, .minor_six_nine, .min7, .half_dim, .dim7, .minor_maj7, .minor_add9, .min9, .minor_maj9, .min11, .min13 => true,
+        .minor_third, .minor, .dim, .minor_six, .minor_six_nine, .min7, .half_dim, .dim7, .minor_maj7, .minor_add9, .min9, .minor_maj9, .min11, .min13 => true,
         else => false,
     };
 }
@@ -366,6 +409,39 @@ fn fits(c: Chord, weights: *const [12]f32, sum: f32, bass: ?u4, key: ?Key) ?f32 
 const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 const says = std.testing.expectEqualStrings;
+test "extension control grows thirds to thirteenths and keeps a valid inversion" {
+    for ([_][6][]const u8{
+        .{ "C3", "C", "Cmaj7", "Cmaj9", "Cmaj11", "Cmaj13" },
+        .{ "Cm3", "Cm", "Cm7", "Cm9", "Cm11", "Cm13" },
+    }) |names| {
+        for (names, 0..) |name, step_| {
+            const c = read(name).?;
+            try equal(step_ + 2, c.tones().len);
+            try expect(c.extended(1).same(read(names[(step_ + 1) % names.len]).?));
+            try expect(c.extended(-1).same(read(names[(step_ + names.len - 1) % names.len]).?));
+        }
+    }
+    try expect(read("C(no5)").?.same(read("C3").?));
+    try expect(read("Cm(no5)").?.same(read("Cm3").?));
+    try expect(read("C7/E").?.extended(3).same(read("C13/E").?));
+    try expect(read("Cmaj9/D").?.extended(-1).same(read("Cmaj7").?));
+    try expect(read("C/F#").?.extended(1).same(read("Cmaj7/F#").?));
+}
+test "inversions cycle through chord tones in both directions" {
+    for (kinds) |kind| {
+        const c = Chord{ .root = 11, .kind = kind };
+        for (c.tones(), 0..) |tone, i| {
+            const x = c.inverted(@intCast(i));
+            try equal(i, x.inversion().?);
+            try equal(up(c.root, tone[0]), x.lowest());
+            try expect(x.inverted(-@as(i32, @intCast(i))).same(c));
+            try equal(c.mask(), x.mask());
+        }
+        try equal(null, c.inverted(@intCast(c.tones().len)).bass);
+        try equal(c.tones().len - 1, c.inverted(-1).inversion().?);
+    }
+    try equal(null, read("C/D").?.inversion());
+}
 test "every chord is read as it is written" {
     for (0..12) |tonic| for ([_]u6{ Key.major, Key.minor }) |scale| for (0..12) |root| for (kinds) |kind| for (0..12) |bass| {
         const key = Key{ .tonic = @intCast(tonic), .scale = scale };

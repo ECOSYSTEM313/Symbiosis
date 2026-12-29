@@ -300,6 +300,36 @@ fn chordsOf(song: *Song, s: *const Session, clip: ?*const Track.Clip, from: f64,
     }
 }
 
+/// The score in CHORDS and both file formats share this exact performance. Reading
+/// the actual steps keeps a repeated chord as a new attack, even across a bar.
+pub fn chordSong(alloc: std.mem.Allocator, s: *const Session) !Song {
+    const h = &s.chords;
+    if (!h.on()) return error.NothingToWrite;
+    var song = Song.init(alloc);
+    errdefer song.deinit();
+    const a = song.arena.allocator();
+    song.key = h.home;
+    song.meter = .{};
+    try song.speeds.append(a, .{ .at = 0, .bpm = s.engine.speed() });
+    try song.chords.appendSlice(a, h.list());
+    const chords = try a.alloc(theory.Chord, h.count);
+    const keys = try a.alloc(theory.voices.Keys, h.count);
+    for (h.list(), chords) |step, *c| c.* = step.chord;
+    try theory.voices.lead(alloc, chords, h.voicing, keys);
+    var part = Song.Part{ .name = "Chords" };
+    for (h.list(), keys, 0..) |step, *k, i| {
+        for (k.slice()) |pitch| try part.notes.append(a, .{
+            .start = step.at,
+            .length = h.end(i) - step.at,
+            .pitch = pitch,
+            .velocity = 88,
+            .index = @intCast(i),
+        });
+    }
+    try song.parts.append(a, part);
+    return song;
+}
+
 /// Writes a file into the folder for exports. With the timeline in front it is about all
 /// of it, and with Option only about the open clip.
 pub fn save(ui: *Ui, s: *const Session, form: Form) !void {
@@ -307,19 +337,20 @@ pub fn save(ui: *Ui, s: *const Session, form: Form) !void {
     if (ui.exports.folder.len == 0) return error.NoFolder;
     const alloc = s.engine.alloc;
     const whole = s.time.front and !ui.twin;
-    var song = try collect(alloc, s, &ui.work, whole, form);
+    const harmony = Ui.Chords.sheetArea(ui, s) != null;
+    var song = if (harmony) try chordSong(alloc, s) else try collect(alloc, s, &ui.work, whole, form);
     defer song.deinit();
     // As it is on the screen.
-    if (ui.score.on and !whole) song.key = Score.keyIn(ui, s);
+    if (!harmony and ui.score.on and !whole) song.key = Score.keyIn(ui, s);
     const tune = if (ui.exports.song.len > 0) ui.exports.song else "Untitled";
     var small: [32]u8 = undefined;
     var room: [Label.room + 8]u8 = undefined;
     const a = song.arena.allocator();
-    song.title = if (whole) tune else try std.fmt.allocPrint(a, "{s} {s} - {s}", .{ tune, s.called(s.open.strip, &room), grid.clipName(s.opened().?, &small) });
-    const fine = ui.score.fine;
+    song.title = if (harmony) try std.fmt.allocPrint(a, "{s} - Chords", .{tune}) else if (whole) tune else try std.fmt.allocPrint(a, "{s} {s} - {s}", .{ tune, s.called(s.open.strip, &room), grid.clipName(s.opened().?, &small) });
+    const fine = if (harmony) 8 else ui.score.fine;
     const text = switch (form) {
         .midi => try theory.midi.write(alloc, &song),
-        .xml => try theory.xml.write(alloc, &song, .{ .key = song.key.?, .meter = song.meter orelse .{}, .long = full(@max(1, song.end()), (song.meter orelse theory.write.Meter{}).bar()), .fine = fine, .swing = !whole and s.slot().?.clip.swing }),
+        .xml => try theory.xml.write(alloc, &song, .{ .key = song.key.?, .meter = song.meter orelse .{}, .long = full(@max(1, song.end()), (song.meter orelse theory.write.Meter{}).bar()), .fine = fine, .exact = harmony, .swing = !harmony and !whole and s.slot().?.clip.swing }),
     };
     defer alloc.free(text);
     try keep(ui, io, a, song.title, if (form == .xml) "musicxml" else "mid", text);

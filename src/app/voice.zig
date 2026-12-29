@@ -246,9 +246,14 @@ const each = blk: {
 pub fn of(osc: Module.Kind) *const Patch {
     return each.getPtrConst(osc);
 }
-/// What it is called, for "Juno DCO" or "Analog osc".
+/// The patch and the component share their model number.
 pub fn name(osc: Module.Kind) []const u8 {
-    const long = Module.describe(osc).name;
+    return shortName(Module.describe(osc).name);
+}
+pub fn legacyName(osc: Module.Kind) []const u8 {
+    return shortName(Module.legacyName(osc));
+}
+fn shortName(long: []const u8) []const u8 {
     for ([_][]const u8{ " osc", " VCO", " DCO" }) |end| if (std.mem.cutSuffix(u8, long, end)) |x| return x;
     return long;
 }
@@ -297,8 +302,58 @@ pub const Ready = enum {
 pub const cabinets = std.enums.values(Ready)[@backingInt(Ready.enceladus) .. @backingInt(Ready.hyperion) + 1];
 pub const celestial = std.enums.values(Ready)[@backingInt(Ready.io) .. @backingInt(Ready.andromeda) + 1];
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
+pub fn legacyReadyName(x: Ready) []const u8 {
+    return ready.getPtrConst(x).name;
+}
+const catalog = blk: {
+    @setEvalBranchQuota(100_000);
+    var labeled = ready;
+    for (std.enums.values(Ready)) |k| {
+        const id = switch (k) {
+            .delphi => "31",
+            .kestrel => "32",
+            .bison => "33",
+            .mammoth => "34",
+            .thunderhead => "35",
+            .redwood => "36",
+            .four_winds => "37",
+            .banyan => "38",
+            .condor => "39",
+            .kelp_forest => "51",
+            .bluebell => "52",
+            .ivory_gull => "53",
+            .nightjar => "54",
+            .loon => "55",
+            .trumpeter => "56",
+            .red_fox => "57",
+            .luna_moth => "58",
+            .ant_colony => "59",
+            .marsh_frogs => "60",
+            .io => "61",
+            .titan => "62",
+            .triton => "63",
+            .mercury => "64",
+            .saturn => "65",
+            .neptune => "66",
+            .europa => "67",
+            .vega => "68",
+            .kepler_16b => continue,
+            .oberon => "70",
+            .helix => "71",
+            .andromeda => "72",
+            .enceladus => "81",
+            .miranda => "82",
+            .nereid => "83",
+            .pleiades => "84",
+            .rigel => "85",
+            .hyperion => "86",
+        };
+        labeled.getPtr(k).name = legacyReadyName(k) ++ " " ++ id;
+    }
+    break :blk labeled;
+};
 pub fn about(x: Ready) *const About {
-    return ready.getPtrConst(x);
+    return catalog.getPtrConst(x);
 }
 /// Reject mistakes in factory patches at compile time, before the rack can
 /// clamp a setting, overwrite it or fail partway through connecting a cable.
@@ -424,7 +479,7 @@ const ready = blk: {
         }) },
         // One voice for basses and leads. The second oscillator is an octave
         // lower, and also growls in the filter.
-        .kestrel = .{ .name = "Kestrel", .what = "One-voice synth", .words = "sequential pro-one mono bass lead analog", .patch = build(.{
+        .kestrel = .{ .name = "Kestrel", .what = "Sync lead", .words = "sequential pro-one mono bass lead analog", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 45 }, .{ "LEGATO", 1 }, .{ "GLIDE BY", 1 } } },
             .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 540 } } },
             .b = Part{ .kind = .cem3340, .set = &.{ .{ "OCTAVE", -1 }, .{ "SAW", 0 }, .{ "PULSE", 60 }, .{ "SYNC", 0 } } },

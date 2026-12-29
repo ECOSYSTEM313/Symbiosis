@@ -1,6 +1,7 @@
 //! Local accompaniment is an explicit edit. Nothing in this panel runs in
 //! the callback, changes the current row or launches a clip on generation.
 const std = @import("std");
+const Module = @import("../../rack/module.zig");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Model = Session.CompModel;
@@ -398,9 +399,9 @@ pub fn draw(ui: *Ui, s: *const Session, a: style.Area) void {
         var title_buf: [Label.room + 8]u8 = undefined;
         const name = if (d.fresh) (if (part.role) |r| switch (r) {
             .drums => "DRUM CANYON",
-            .bass => "SH-101",
-            .melody => "String",
-            .chords => "Coral Reef",
+            .bass => Module.describe(.sh101).name,
+            .melody => @import("../voice.zig").name(.string),
+            .chords => Module.describe(.reef).name,
         } else "Skip") else if (s.stripOf(part.track)) |i| s.title(i, &title_buf) else "Removed";
         g.text(.small, x + 10, cy + 5, style.bright, style.fit(name, 23));
         button(ui, x + 170, cy, 106, if (part.role) |r| Draft.name(r) else if (d.fresh) "SKIP" else "KEEP", color, false, .{ .role = j + p.first });

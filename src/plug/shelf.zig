@@ -8,6 +8,7 @@ const voice = @import("../app/voice.zig");
 const Browser = @import("../app/ui/browser.zig");
 
 pub const maker = "Symbiosis";
+pub const clap_prefix = "com.deastrobooking.symbiosis.";
 pub const version = "0.1.0";
 pub const page = "https://github.com/deastrobooking/Symbiosis";
 /// Seconds for which something may still be heard after the last sound went in.
@@ -24,6 +25,15 @@ pub const Device = struct {
 
     pub fn instrument(d: *const Device) bool {
         return d.sort == .synth or d.sort == .drum or d.sort == .sampler;
+    }
+    /// Older preset directories used the plug-in's display title.
+    pub fn legacyName(d: *const Device) []const u8 {
+        return switch (d.item) {
+            .kind => |k| Module.legacyName(k),
+            .voice => |k| voice.legacyName(k),
+            .ready => |k| voice.legacyReadyName(k),
+            .plugin => unreachable,
+        };
     }
     /// The parts in the order in which they are made.
     pub fn part(d: *const Device, i: usize) ?Module.Kind {
@@ -143,6 +153,21 @@ pub fn byWord(word: []const u8) ?*const Device {
         if (std.mem.eql(u8, d.word, word)) break d;
     } else null;
 }
+/// When the DAW hosts one of its exported plug-ins, resolve its own preset
+/// folders by the durable format ID. Other vendors can use the same titles.
+pub fn byId(id: *const Module.Plugin.Id) ?*const Device {
+    const unit = Module.Plugin.Unit;
+    return switch (id.*) {
+        .clap => |key| byWord(std.mem.cutPrefix(u8, key.text(), clap_prefix) orelse return null),
+        .vst3 => |key| byClass(&@import("../rack/plugin/vst3_abi.zig").native(key)),
+        .unit => |key| blk: {
+            if (key.maker != unit.code("Symb")) return null;
+            const d = byCode(@bitCast(std.mem.nativeToBig(u32, key.subtype))) orelse return null;
+            if (key.type != (if (d.instrument()) unit.code("aumu") else unit.code("aufx"))) return null;
+            break :blk d;
+        },
+    };
+}
 
 test "every plug-in has names that no other one has" {
     const alloc = std.testing.allocator;
@@ -172,8 +197,21 @@ test "every plug-in has names that no other one has" {
 }
 test "what names a plug-in stays as it is, because songs of other programs hold on to it" {
     const boa = byWord("compressor").?;
-    try std.testing.expectEqualStrings("Boa", boa.name);
+    try std.testing.expectEqualStrings("Boa", boa.legacyName());
+    try std.testing.expectEqualStrings(Module.describe(.compressor).name, boa.name);
+    try std.testing.expectEqualStrings("UgUT", &boa.code());
     try std.testing.expectEqual(@as(?u8, 1), boa.side());
     const bison = byWord("bison").?;
+    try std.testing.expectEqualStrings("CbuN", &bison.code());
     try std.testing.expect(bison.instrument() and bison.side() == null);
+    const synth = byWord("sh101").?;
+    try std.testing.expectEqualStrings("Yl4j", &synth.code());
+    try std.testing.expectEqualStrings("SH-101", synth.legacyName());
+    try std.testing.expectEqualStrings(Module.describe(.sh101).name, synth.name);
+    const unit = Module.Plugin.Unit;
+    try std.testing.expect(byId(&.{ .unit = .{ .maker = unit.code("Symb"), .type = unit.code("aumu"), .subtype = unit.code("Yl4j") } }) == synth);
+    try std.testing.expect(byId(&.{ .clap = .from("com.deastrobooking.symbiosis.sh101") }) == synth);
+    try std.testing.expect(byId(&.{ .vst3 = @import("../rack/plugin/vst3_abi.zig").native(synth.class()) }) == synth);
+    try std.testing.expect(byId(&.{ .unit = .{ .maker = unit.code("Test"), .type = unit.code("aumu"), .subtype = unit.code("Yl4j") } }) == null);
+    try std.testing.expect(byId(&.{ .clap = .from("another.vendor.sh101") }) == null);
 }

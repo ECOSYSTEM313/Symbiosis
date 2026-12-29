@@ -315,7 +315,8 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "bit logic", .termite },            .{ "data bender", .packrat },        .{ "macro oscillator", .chameleon }, .{ "basimilus", .scorpion },
         .{ "multiphase", .dragonfly },         .{ "3d sequencer", .beehive },       .{ "turing", .centipede },           .{ "multistage", .switchback },
         .{ "sequential switch", .crossroads }, .{ "burst", .sapsucker },            .{ "markov", .bowerbird },           .{ "quadrature oscillator", .water_strider },
-        .{ "linked pair", .damselfly },
+        .{ "linked pair", .damselfly },        .{ "vela 08", .sh101 },              .{ "SH-101", .sh101 },               .{ "sandstone e12", .sandstone },
+        .{ "eight peaks", .eq8 },              .{ "peaks e08", .eq8 },              .{ "flock m01", .chorus },           .{ "murmuration", .chorus },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;
@@ -2017,4 +2018,43 @@ test "piano roll edge respects neighbouring attacks and moving right never short
     ui.up(s, edge[0] + 80, edge[1]);
     try expect(r.clip().played[1].length > 280);
     try equal(240, r.clip().played[1].start);
+}
+
+test "voice selectors change note capacity from the device header and survive undo and reload" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    t.ui.screen.resize(1000, 640);
+    t.ui.tab = .devices;
+    t.ui.low = true;
+    const alloc = std.testing.allocator;
+    for ([_]Session.Item{ .{ .kind = .sh101 }, .{ .kind = .grain }, .{ .kind = .reef }, .{ .kind = .wolf16 }, .{ .ready = .bison }, .{ .ready = .redwood } }) |item| {
+        const m = try s.load(0, item, null);
+        const id = m.id;
+        const index = Module.voiceIndex(m.kind) orelse return error.MissingVoiceCount;
+        try s.history.mark(s);
+        if (m.kind == .reef or m.kind == .grain) {
+            try equal(0, m.get(index));
+            try t.click(.{ .voice_count = .{ .id = id, .notes = 3 } });
+            try equal(3, m.get(index));
+            try t.click(.{ .voice_count = .{ .id = id, .notes = 0 } });
+            try equal(0, m.get(index));
+        } else try t.gone(.{ .voice_count = .{ .id = id, .notes = 0 } });
+        try t.click(.{ .voice_count = .{ .id = id, .notes = 1 } });
+        const before = m.get(index);
+        const copies = if (m.kind == .voices) m.get(4) else 1;
+        try equal(1, @divTrunc(before, @min(before, copies)));
+        try t.click(.{ .voice_count = .{ .id = id, .notes = 8 } });
+        try equal(8, m.get(index));
+        if (m.kind == .voices) try equal(1, m.get(4));
+        const text = try Project.write(alloc, s);
+        defer alloc.free(text);
+        const copy = try Project.read(alloc, 48000, text);
+        defer copy.destroy();
+        try equal(8, copy.patch.find(id).?.get(index));
+        try expect(try s.history.undo(s));
+        const restored = s.patch.find(id).?;
+        try equal(before, restored.get(index));
+        if (restored.kind == .voices) try equal(copies, restored.get(4));
+    }
 }

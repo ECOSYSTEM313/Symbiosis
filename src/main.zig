@@ -28,7 +28,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -328,6 +328,25 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             companion = .stage;
             continue;
         }
+        if (std.mem.eql(u8, x, "midi-learn") or std.mem.eql(u8, x, "midi-learn-tab")) {
+            if (std.mem.eql(u8, x, "midi-learn")) ui.preferences.current = .midi else {
+                ui.tab = .midi;
+                ui.low = true;
+            }
+            for (std.enums.values(Midi.Side)) |side| {
+                const list = midi.slots.getPtr(side);
+                list.items[1] = .{ .name = .from("minilogue xd (simulated)"), .endpoint = 2, .use = .{ .remote = side == .in } };
+                list.count = 2;
+            }
+            midi.tell();
+            Ui.Discovery.press(ui, s, .{ .open = 1 });
+            Ui.Discovery.press(ui, s, .listen);
+            for ([_]u8{ 43, 44, 22, 21, 16, 19, 24, 26, 11, 17, 18, 20 }, [_]u8{ 85, 45, 110, 52, 32, 70, 41, 113, 92, 80, 77, 55 }) |cc, value| {
+                midi.parse(1, Midi.now(), &.{ 0xb0, cc, 2, 0xb0, cc, 127, 0xb0, cc, value });
+            }
+            _ = Ui.Discovery.tick(ui, midi);
+            continue;
+        }
         const cv_in = std.mem.eql(u8, x, "cv-in");
         const tune = std.mem.eql(u8, x, "cv-tune");
         if (std.mem.startsWith(u8, x, "settings-")) {
@@ -421,6 +440,9 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             Ui.Players.press(ui, s, .toggle);
         } else if (std.mem.eql(u8, x, "chrono-tracks")) {
             Ui.Row.press(ui, s, .{ .open = s.open.scene }, 0);
+        } else if (std.mem.eql(u8, x, "chord-sheet")) {
+            ui.command(s, .chords);
+            Ui.Score.showHarmony(ui, s);
         } else if (std.mem.eql(u8, x, "chord-pads")) {
             ui.unroll(s, true);
             Ui.Favorites.press(ui, s, .toggle);

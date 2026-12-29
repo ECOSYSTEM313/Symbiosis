@@ -146,7 +146,10 @@ pub fn create(alloc: std.mem.Allocator, d: *const Device, rate: f64) !*Core {
     errdefer list.deinit(alloc);
     var part: usize = 0;
     while (d.part(part)) |kind| : (part += 1) for (Module.describe(kind).params, 0..) |*p, i| {
-        if (p.hidden or p.fixed) continue;
+        // These engines switch their voice limits at a block boundary.
+        // Keep the selectors fixed in the rack but let hosts recall them.
+        const voice_limit = if (Module.voiceIndex(kind)) |v| i == v else false;
+        if (p.hidden or (p.fixed and !voice_limit)) continue;
         try list.append(alloc, .{ .id = numberOf(d, part, p.name), .name = nameOf(d, part, p.name), .part = @intCast(part), .index = @intCast(i), .about = p });
     };
     const params = try list.toOwnedSlice(alloc);

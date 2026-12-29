@@ -45,7 +45,7 @@ pub const Parameters = struct {
 };
 /// The knobs, in the order of the original.
 pub const controls = [_]Control{
-    .{ .field = "model", .name = "MODEL", .labels = &.{ "SN Laser", "SN Blast", "AY Coin Tom", "AY Shard" }, .initial = 0 },
+    .{ .field = "model", .name = "MODEL", .labels = &.{ "Laser 01", "Blast 01", "Coin 02", "Shard 02" }, .initial = 0 },
     .{ .field = "tune", .name = "TUNE", .min = 24, .max = 180, .initial = 86, .per = 1, .log = true },
     share("sweep", "SWEEP", 64),
     share("slf", "MOTION", 34),

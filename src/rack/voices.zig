@@ -40,6 +40,10 @@ const Wheel = struct {
         all[lane] = value;
         w.goal = all;
     }
+    pub fn target(w: *const Wheel, lane: usize) f32 {
+        const values: [midi.lanes]f32 = w.goal;
+        return values[lane];
+    }
     /// Its steps are coarse, so it only follows.
     fn next(w: *Wheel, reach: f32) [midi.lanes]f32 {
         w.now += (w.goal - w.now) * @as(Lanes, @splat(reach));
@@ -50,6 +54,8 @@ const Id = struct { lane: u4, pitch: u7, member: midi.Mpe.Member = .{} };
 const Key = struct { id: Id, velocity: f32, axes: [4]f32 = @splat(0) };
 
 list: [sig.voices]Voice = @splat(.{}),
+slots: usize = 0,
+unison: usize = 0,
 /// Keys that are down, oldest first, also those whose voice was taken.
 down: [64]Key = undefined,
 count: usize = 0,
@@ -275,23 +281,76 @@ fn step(how: *const Manner, way: f32) f32 {
     if (way == 0 or !how.even) return way * how.glide;
     return std.math.copysign(@min(@abs(way), how.glide * std.math.tanh(@abs(way) * 12)), way);
 }
+/// Dispatch one frame in the same order for the rack CV allocator and
+/// integrated instruments whose individual oscillators take MIDI keys.
+pub fn receive(v: *Voices, inputs: []const *const sig.Notes, i: usize, used: usize, legato: bool) void {
+    for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i and t.member.id == 0) v.turn(t);
+    // Releases come before attacks when several cables deliver on one frame.
+    for ([_]bool{ false, true }) |attack| for (inputs) |notes| for (notes.slice()) |n| {
+        if (n.frame != i or n.on != attack or n.drum) continue;
+        const id = Id{ .lane = n.lane, .pitch = n.pitch, .member = n.member };
+        if (attack) v.on(used, legato, .{ .id = id, .velocity = @as(f32, @floatFromInt(n.velocity)) / 127 }) else v.off(used, id, if (n.member.id == 0) 0 else n.velocity);
+    };
+    // Member controls on the same frame already belong to the new key.
+    for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i and t.member.id != 0) v.turn(t);
+}
+
+/// Rebuild the active cards for a last-note-priority instrument when its
+/// voice count changes. Keep the held stack, expression and wheel positions.
+pub fn recallLast(v: *Voices, used: usize) void {
+    std.debug.assert(v.keep == .last and used > 0 and used <= sig.voices);
+    for (&v.list) |*card| card.note = null;
+    for (v.down[v.count -| used..v.count], 0..) |key, k| v.start(&v.list[k], key, false);
+}
+
+/// A live VOICES or UNISON edit can change both the number of notes
+/// and the CV lanes assigned to each one. Reclaim keys in KEEP order.
+fn resize(v: *Voices, used: usize, each: usize) void {
+    const changed = v.unison != each;
+    v.slots = used;
+    v.unison = each;
+    if (v.count == 0) {
+        for (v.list[used..]) |*x| x.note = null;
+        return;
+    }
+    const previous = v.list;
+    if (v.keep == .last) {
+        v.recallLast(used);
+    } else {
+        for (&v.list) |*x| x.note = null;
+        for (v.list[0..used]) |*x| v.start(x, v.waiting(used) orelse break, false);
+    }
+    // Keep the same gate open when its pitch is still among the winners.
+    if (!changed) for (previous[0..used], 0..) |old, i| {
+        if (old.note == null) continue;
+        for (v.list[0..used]) |*candidate| if (std.meta.eql(candidate.note, old.note)) {
+            std.mem.swap(Voice, &v.list[i], candidate);
+            break;
+        };
+    };
+    for (v.list[0..used], previous[0..used]) |*x, old| {
+        if (x.note == null) continue;
+        if (!changed and std.meta.eql(x.note, old.note)) {
+            x.pitch = old.pitch;
+            x.pressed = old.pressed;
+        } else {
+            // Downstream envelopes may still remember a high gate on a
+            // lane that was out of use. Give them a fresh rising edge.
+            x.low = true;
+            x.pitch = x.target;
+        }
+    }
+}
+
 pub fn process(v: *Voices, how: *const Manner, inputs: []const *const sig.Notes, out: []sig.Signal, frames: usize) void {
     const each = @min(how.each, how.used);
     const used = how.used / each;
     const legato = how.legato;
     v.curve = how.curve;
-    for (v.list[used..]) |*x| x.note = null;
+    if (v.slots != used or v.unison != each) v.resize(used, each);
     for (out) |*o| o.cv.voices = used * each;
     for (0..frames) |i| {
-        for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i and t.member.id == 0) v.turn(t);
-        // Releases come before attacks when several cables deliver on one frame.
-        for ([_]bool{ false, true }) |attack| for (inputs) |notes| for (notes.slice()) |n| {
-            if (n.frame != i or n.on != attack or n.drum) continue;
-            const id = Id{ .lane = n.lane, .pitch = n.pitch, .member = n.member };
-            if (attack) v.on(used, legato, .{ .id = id, .velocity = @as(f32, @floatFromInt(n.velocity)) / 127 }) else v.off(used, id, if (n.member.id == 0) 0 else n.velocity);
-        };
-        // Member controls on the same frame already belong to the new key.
-        for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i and t.member.id != 0) v.turn(t);
+        v.receive(inputs, i, used, legato);
         const bend = v.bend.next(how.reach);
         const modulation = v.modulation.next(how.reach);
         const pressure = v.pressure.next(how.reach);
@@ -319,5 +378,42 @@ pub fn process(v: *Voices, how: *const Manner, inputs: []const *const sig.Notes,
             }
             x.low = false;
         }
+    }
+}
+
+test "polyphony limits on modular instruments reassign held keys using every KEEP rule" {
+    const equal = std.testing.expectEqual;
+    for ([_]Keep{ .last, .first, .high, .low }, [_]u7{ 61, 60, 66, 56 }) |keep, winner| {
+        var v = Voices{ .keep = keep };
+        var out: [6]sig.Signal = @splat(.silent(.cv));
+        var list = sig.Notes{};
+        var how = Manner{ .used = 8, .glide = 1, .legato = true };
+        for ([_]u7{ 60, 66, 56, 61 }) |pitch| {
+            try std.testing.expect(list.push(.{ .frame = 0, .on = true, .pitch = pitch, .lane = 0, .velocity = 100, .drum = false }));
+        }
+        v.process(&how, &.{&list}, &out, 8);
+        list.clear();
+        how.used = 1;
+        v.process(&how, &.{&list}, &out, 8);
+        try equal(winner, v.list[0].note.?.pitch);
+        try equal(1, out[1].cv.data[0][7]);
+        how.used = 8;
+        v.process(&how, &.{&list}, &out, 8);
+        try equal(winner, v.list[0].note.?.pitch);
+        try equal(1, out[1].cv.data[0][0]);
+        for (0..8) |i| try equal(@as(f32, if (i < 4) 1 else 0), out[1].cv.data[i][7]);
+        how.each = 8;
+        v.process(&how, &.{&list}, &out, 8);
+        try equal(winner, v.list[0].note.?.pitch);
+        for (0..8) |i| {
+            try equal(0, out[1].cv.data[i][0]);
+            try equal(1, out[1].cv.data[i][7]);
+        }
+        for ([_]u7{ 60, 66, 56, 61 }) |pitch| {
+            try std.testing.expect(list.push(.{ .frame = 0, .on = false, .pitch = pitch, .lane = 0, .velocity = 0, .drum = false }));
+        }
+        how.each = 1;
+        v.process(&how, &.{&list}, &out, 8);
+        for (0..8) |i| try equal(0, out[1].cv.data[i][7]);
     }
 }

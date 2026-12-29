@@ -4,7 +4,7 @@ const std = @import("std");
 const Chip = @This();
 const tau = std.math.tau;
 
-pub const models = [_][]const u8{ "SN76489", "AY-3-8910", "NES 2A03", "SID 6581", "POKEY", "OPL2", "Game Boy", "SCC", "VRC6" };
+pub const models = [_][]const u8{ "Bit 01", "Bit 02", "Bit 03", "Bit 04", "Bit 05", "Bit 06", "Bit 07", "Bit 08", "Bit 09" };
 pub const waves = [_][]const u8{ "Native", "Pulse", "Triangle", "Saw", "Noise", "Saw+Tri", "Saw+Pulse", "Tri+Pulse" };
 pub const Model = enum(u8) { sn, ay, nes, sid, pokey, opl, gameboy, scc, vrc6 };
 pub const Wave = enum(u8) { native, pulse, triangle, saw, noise, saw_tri, saw_pulse, tri_pulse };

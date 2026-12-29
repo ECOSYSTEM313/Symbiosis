@@ -517,6 +517,7 @@ test "whatever is blue can be chosen, and nothing else happens to it" {
     var deeds = std.EnumSet(Timeline.Deed).empty;
     for (std.enums.values(Ui.View)) |view| for (std.enums.values(Ui.Tab)) |tab| for (0..@as(usize, if (tab == .clip) 4 else 3)) |k| {
         t.ui.visit(s, view);
+        if (view == .controls) t.ui.controls_page.page = if (tab == .midi) .steps else .custom;
         t.ui.tab = tab;
         if (k == 3) {
             t.ui.songLanes(s);

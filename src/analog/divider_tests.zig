@@ -179,3 +179,28 @@ test "whatever the knobs say, the sound stays finite" {
         for (out) |x| try testing.expect(@abs(x[0]) < 200 and @abs(x[1]) < 200);
     }
 }
+
+test "polyphony limits quickly fade stolen divide-down keys and keep doubled pitches held" {
+    var d = Divider.init(rate, 3);
+    const settings = Divider.Setup{ .attack = 0.001, .release = 20 };
+    var frames: [1024]Pair = undefined;
+    d.setKeyLimit(1);
+    d.down(48, 0.5);
+    d.down(48, 0.75);
+    play(&d, &settings, &frames);
+    try testing.expect(d.level[48] > 0.1);
+    d.down(57, 0.25);
+    d.up(48);
+    play(&d, &settings, &frames);
+    try testing.expect(!d.sounds(48) and d.sounds(57));
+    d.up(57);
+    play(&d, &settings, &frames);
+    try testing.expect(d.held[48] == 1 and d.level[48] > 0.1 and !d.sounds(57));
+    d.clear();
+    for (0..128) |k| d.down(@intCast(k), 1);
+    d.down(0, 1);
+    try testing.expectEqual(128, d.count);
+    try testing.expectEqual(2, d.held[0]);
+    d.setKeyLimit(0);
+    for (d.held) |held| try testing.expect(held != 0);
+}

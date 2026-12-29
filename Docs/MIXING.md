@@ -27,7 +27,7 @@ The audio callback uses the existing block schedule and gain smoothing. The mete
 
 The [strip](../src/rack/strip.zig) keeps the original 25 parameter addresses. The next 20 cover preamp, drive, iron and EQ. Version 24 stores projects using the new controls, including links and captured mix settings. A project with untouched strips and no references to them can keep its earlier format. Recalling a scene from before version 24 leaves the new controls alone.
 
-The [processor](../src/rack/desk_eq.zig) shares the native Glowworm circuit curves. It runs at the session sample rate without oversampling or added latency. The models are creative voicings. They have not been calibrated against specific hardware. Changing models fades through dry. The EQ interpolates filter settings over 5 ms. A clean, flat channel skips per-sample processing for both stages.
+The [processor](../src/rack/desk_eq.zig) shares the native Glowworm X02 circuit curves. It runs at the session sample rate without oversampling or added latency. The models are creative voicings. They have not been calibrated against specific hardware. Changing models fades through dry. The EQ interpolates filter settings over 5 ms. A clean, flat channel skips per-sample processing for both stages.
 
 High-pass, low-pass, four tone bands and a low-frequency dip share one stereo filter cascade. Both plots evaluate the target response using the same coefficients. They show the combined EQ response before trim, independent of preamp harmonics. Dragging a dot edits one band's frequency and gain, including when other bands overlap it.
 

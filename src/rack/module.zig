@@ -170,9 +170,12 @@ const arcade_params = blk: {
     }
     break :blk a;
 };
+/// All keeps the original full-keyboard mode on the two instruments that
+/// allocate their own notes independently of the modular voice cards.
+pub const key_limit = held(choice("VOICES", &.{ "All", "Mono", "2", "3", "4", "5", "6", "7", "8" }, 0));
 const grain_params = blk: {
     const shown = [_]grain.controls.Id{ .source, .position, .spray, .size, .density, .scan, .reverse, .width, .transpose, .cutoff, .drive, .reverb, .level, .drums, .sample_root };
-    var a: [grain.controls.specs.len + 1]Param = undefined;
+    var a: [grain.controls.specs.len + 2]Param = undefined;
     for (a[0..grain.controls.specs.len], grain.controls.specs) |*p, s| p.* = .{ .name = s.name, .min = s.min, .max = s.max, .initial = s.initial, .labels = s.labels, .hidden = true };
     for (shown, [_][]const u8{ "SOURCE", "POSITION", "SPRAY", "SIZE", "DENSITY", "SCAN", "REVERSE", "WIDTH", "TUNE", "LOWPASS", "DRIVE", "REVERB", "CLOUD", "DRUMS", "ROOT" }) |id, name| {
         a[@backingInt(id)].name = name;
@@ -182,6 +185,7 @@ const grain_params = blk: {
     for ([_]grain.controls.Id{ .loop, .grid, .vca, .gate, .trigger }) |id|
         a[@backingInt(id)].hidden = false;
     a[grain.controls.specs.len] = knob("TOUCH", 25);
+    a[grain.controls.specs.len + 1] = key_limit;
     break :blk a;
 };
 /// What they are called, and what their numbers mean, is in the text of the Protein.
@@ -198,7 +202,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .tape = .{ .name = "Audio track", .in = &.{audio("In")}, .out = &.{ audio("Out"), cv("Phase") }, .params = &.{choice("MONITOR", &.{ "Off", "On", "Auto" }, 1)} },
     .voices = .{ .name = "Voices", .in = &.{notes("Notes")}, .out = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Mod"), cv("Press"), cv("Spread"), cv("Timbre"), cv("Slide"), cv("Release") }, .params = &.{ range("VOICES", 1, sig.voices, sig.voices), range("GLIDE MS", 0, 1000, 0), choice("LEGATO", &.{ "Off", "On" }, 0), range("BEND", 0, 24, 2), range("UNISON", 1, sig.voices, 1), range("DETUNE", 0, 100, 15), choice("GLIDE BY", &.{ "Time", "Rate" }, 0), choice("CARDS", &.{ "Rested", "In turn", "Lowest", "Random", "Same key" }, 0), choice("KEEP", &.{ "Last", "Low", "High", "First" }, 0), range("TOUCH", -100, 100, 0), range("VIBRATO", 0, 100, 0), .{ .name = "VIB HZ", .min = 50, .max = 1200, .initial = 550, .log = true, .digits = 2 } } },
     .analog = oscillator("Analog osc", "Shape", &.{
-        choice("MODEL", &.{ "Native", "Moog", "Roland", "Oberheim", "Sequential" }, 0), range("SHAPE", 0, 500, 100), range("WIDTH", 5, 95, 50), knob("DETUNE", 12), range("UNISON", 1, synth.Analog.copies, 2), knob("SPREAD", 50), knob("RING", 0), knob("FOLD", 0),
+        choice("MODEL", &.{ "Native", "Hydra 41", "Lyra 46", "Mira 45", "Castor 43" }, 0), range("SHAPE", 0, 500, 100), range("WIDTH", 5, 95, 50), knob("DETUNE", 12), range("UNISON", 1, synth.Analog.copies, 2), knob("SPREAD", 50), knob("RING", 0), knob("FOLD", 0),
     }),
     .fm = oscillator("FM osc", "Index", &fm_params),
     .space = oscillator("3D osc", "Morph", &.{
@@ -486,7 +490,7 @@ const midi_table = blk: {
     }
     break :blk a;
 };
-pub fn describe(kind: Kind) *const Descriptor {
+fn originalDescription(kind: Kind) *const Descriptor {
     if (fxOf(kind)) |k| return &fx_table[@intCast(@backingInt(k))];
     if (midiOf(kind)) |k| return &midi_table[@intCast(@backingInt(k))];
     if (vintageOf(kind)) |k| return Vintage.describe(k);
@@ -498,6 +502,41 @@ pub fn describe(kind: Kind) *const Descriptor {
     if (marshOf(kind)) |k| return Marsh.describe(k);
     return if (synthOf(kind)) |k| &drum_table[@intCast(@backingInt(k))] else table.getPtrConst(kind);
 }
+/// Keep the original titles for preset lookup and search. Saved projects
+/// identify modules by kind, never by either display title.
+pub fn legacyName(kind: Kind) []const u8 {
+    return originalDescription(kind).name;
+}
+
+const catalog = blk: {
+    @setEvalBranchQuota(8_000_000);
+    var result = std.enums.EnumArray(Kind, Descriptor).initUndefined();
+    for (std.enums.values(Kind)) |kind| {
+        var d = originalDescription(kind).*;
+        if (@import("catalog.zig").model(kind, d.name)) |model| {
+            d.words = d.name ++ " " ++ d.words;
+            d.name = model.name;
+            if (model.what) |what| d.what = what;
+        }
+        result.set(kind, d);
+    }
+    break :blk result;
+};
+pub fn describe(kind: Kind) *const Descriptor {
+    return catalog.getPtrConst(kind);
+}
+
+/// Playing voices, not chorus taps or the number of notes in a MIDI chord.
+/// Resolve parameter positions once and keep the serialized names stable.
+pub fn voiceIndex(kind: Kind) ?u16 {
+    return switch (kind) {
+        inline .voices, .sh101, .grain, .reef, .wolf16 => |k| comptime for (describe(k).params, 0..) |p, i| {
+            if (std.mem.eql(u8, p.name, "VOICES")) break @as(u16, @intCast(i));
+        } else @compileError("Missing VOICES parameter for " ++ @tagName(k)),
+        else => null,
+    };
+}
+
 /// What it says on the panel.
 pub fn title(m: *const Module) []const u8 {
     return switch (m.state) {
@@ -1419,6 +1458,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 var values: grain.controls.Values = undefined;
                 for (&values, 0..) |*v, i| v.* = m.nearest(i);
                 e.begin(&g.snapshot, values);
+                e.setKeyLimit(@intCast(m.nearest(grain.controls.specs.len + 1)));
                 e.transport(ctx.playing, @floatCast(ctx.tempo), if (ctx.playing) ctx.position / 960 else null);
             }
             for (from..to) |i| {

@@ -100,7 +100,14 @@ const Port = struct { endpoint: Atomic(u32) = .init(0), use: Atomic(u8) = .init(
 /// A message to one device alone. A longer one says how many bytes of `letters` belong
 /// to it. A firm one also goes to a device whose lamps have just been switched off,
 /// because it says goodbye.
-pub const Light = struct { port: u8, message: [3]u8 = @splat(0), long: u32 = 0, firm: bool = false };
+pub const Light = struct { port: u8, expected: u32 = 0, message: [3]u8 = @splat(0), long: u32 = 0, firm: bool = false };
+/// Discovery has a private queue. The monitor can still consume its own long
+/// messages. No allocations or parsing of manufacturer data on the input thread.
+pub const Observation = struct {
+    time: u64,
+    length: u8,
+    bytes: [17]u8 = @splat(0),
+};
 /// Something that came in, for whoever wants to see all of it. A longer one has its
 /// bytes in `tales`.
 pub const Heard = struct { port: u8, time: u64, message: [3]u8 = @splat(0), long: u32 = 0 };
@@ -153,6 +160,8 @@ letters: Stream(1 << 17) = .{},
 pads: [most][16][128]Atomic(u32) = @splat(@splat(@splat(.init(0)))),
 /// Everything that this device says is also `heard`. Long data always is.
 watched: Atomic(u8) = .init(nobody),
+survey: u8 = nobody, // protected by lock
+observations: Ring(Observation, 2048) = .{},
 heard: Ring(Heard, 512) = .{},
 tales: Stream(1 << 17) = .{},
 /// Who leads, if anybody does, and how many ticks have come from there.
@@ -424,6 +433,13 @@ pub fn find(m: *const Midi, side: Side, name: *const Label) ?u8 {
     for (all.items[0..all.count], 0..) |*s, i| if (s.endpoint != 0 and s.use.remote and std.mem.eql(u8, s.name.text(), name.text())) return @intCast(i);
     return null;
 }
+pub fn accepts(m: *const Midi, f: *const Remote.Source, port: u8) bool {
+    if (f.input) |uid| {
+        const p = &m.slots.getPtrConst(.in).items[port];
+        return p.endpoint != 0 and p.use.remote and (if (uid != 0) p.unique == uid else std.mem.eql(u8, f.device.text(), p.name.text()));
+    }
+    return (m.find(.in, &f.device) orelse port) == port;
+}
 /// How many messages have passed a port.
 pub fn seen(m: *const Midi, side: Side, i: usize) u32 {
     return m.ports.getPtrConst(side)[i].seen.load(.monotonic);
@@ -437,9 +453,18 @@ pub fn light(m: *Midi, port: usize, message: [3]u8) bool {
 /// Any message to one device, also a long one. They arrive in the order in which they
 /// were sent, together with the lamps. False if there is no more room.
 pub fn send(m: *Midi, port: usize, bytes: []const u8, firm: bool) bool {
+    return m.enqueue(port, bytes, firm, 0);
+}
+/// Only the universal non-realtime identity inquiry may bypass LIGHTS here.
+/// Bind it to this endpoint, even if a different device takes its slot.
+pub fn inquire(m: *Midi, port: u8, expected: u32) bool {
+    if (port == own or port >= most or expected == 0 or m.endpoint(port) != expected) return false;
+    return m.enqueue(port, &@import("midi_observe.zig").inquiry, true, expected);
+}
+fn enqueue(m: *Midi, port: usize, bytes: []const u8, firm: bool, expected: u32) bool {
     if (bytes.len == 0) return true;
     if (m.lights.free() == 0) return false;
-    var l = Light{ .port = @intCast(port), .firm = firm };
+    var l = Light{ .port = @intCast(port), .firm = firm, .expected = expected };
     if (bytes.len <= 3 and bytes[0] >= 0x80 and bytes[0] < 0xf0 and sizeOf(bytes[0]) == bytes.len) {
         @memcpy(l.message[0..bytes.len], bytes);
     } else {
@@ -563,6 +588,14 @@ pub fn parse(m: *Midi, port: u8, time: u64, data: []const u8) void {
         @memcpy(x[0..size], data[i..][0..size]);
         if (x[0] < 0x80 or x[1] > 127 or x[2] > 127) continue;
         if (x[0] < 0xf8 and m.watched.load(.monotonic) == port) _ = m.heard.push(.{ .port = port, .time = time, .message = x });
+        if (m.survey == port and (x[0] < 0xf0 or x[0] == 0xf8 or x[0] >= 0xfa and x[0] <= 0xfc)) {
+            var event = Observation{ .time = time, .length = @intCast(size) };
+            @memcpy(event.bytes[0..3], &x);
+            _ = m.observations.push(event);
+            // Isolate test gestures. Clock and transport still follow the
+            // port's SYNC preference, and other devices play normally.
+            if (x[0] < 0xf0) continue;
+        }
         if (x[0] >= 0xf0) m.beat(port, time, x) else m.hear(port, time, x);
     }
 }
@@ -571,6 +604,11 @@ fn finish(m: *Midi, port: u8, time: u64) void {
     const x = &m.tale[port];
     x.on = false;
     _ = m.ports.getPtr(.in)[port].seen.fetchAdd(1, .monotonic);
+    if (port == m.survey and x.count <= 17) {
+        var event = Observation{ .time = time, .length = @intCast(x.count) };
+        @memcpy(event.bytes[0..x.count], x.bytes[0..x.count]);
+        _ = m.observations.push(event);
+    }
     if (x.count > longest or m.heard.free() == 0 or !m.tales.push(x.bytes[0..x.count])) return;
     _ = m.heard.push(.{ .port = port, .time = time, .long = @intCast(x.count) });
 }
@@ -705,6 +743,22 @@ fn move(m: *Midi, from: Engine.Played, number: u8, value: f32, pitch: ?u7) void 
 fn quiet(m: *Midi, port: u8) void {
     std.c.os_unfair_lock_lock(&m.lock);
     defer std.c.os_unfair_lock_unlock(&m.lock);
+    if (m.survey == port) m.survey = nobody;
+    m.releaseHeld(port);
+}
+/// Exclude packets that straddle an input change. Release already sounding
+/// keys before taking the input, so their eventual note-offs cannot get lost.
+pub fn listen(m: *Midi, port: u8) void {
+    std.c.os_unfair_lock_lock(&m.lock);
+    defer std.c.os_unfair_lock_unlock(&m.lock);
+    if (port != nobody) {
+        m.releaseHeld(port);
+        while (m.observations.pop() != null) {}
+        m.observations.rejected.store(0, .monotonic);
+    }
+    m.survey = port;
+}
+fn releaseHeld(m: *Midi, port: u8) void {
     m.began[port] = @splat(@splat(.{}));
     m.tale[port].on = false;
     for (&m.hands[port], 0..) |*hand, channel| {
@@ -847,7 +901,7 @@ fn controlBytes(bytes: []const u8) bool {
 fn shine(m: *Midi, mouths: *[most]Mouth, room: []u8) void {
     while (m.lights.pop()) |l| {
         const x = &mouths[l.port];
-        const goes_out = x.endpoint != 0 and (x.use.remote or l.firm);
+        const goes_out = x.endpoint != 0 and (x.use.remote or l.firm) and (l.expected == 0 or l.expected == x.endpoint and m.endpoint(l.port) == l.expected);
         if (l.long == 0) {
             if (goes_out) m.put(x.endpoint, @max(now(), x.busy), l.message);
             continue;
@@ -926,6 +980,9 @@ fn put(m: *Midi, end: u32, time: u64, message: [3]u8) void {
 }
 test {
     _ = @import("midi_tests.zig");
+    _ = @import("midi_library.zig");
+    _ = @import("midi_observe.zig");
+    _ = @import("midi_profiles.zig");
     _ = @import("surface/model.zig");
     _ = @import("surface/makers.zig");
 }

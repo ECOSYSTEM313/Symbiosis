@@ -47,7 +47,7 @@ pub const Parameters = struct {
 };
 /// The knobs, in the order of the original.
 pub const controls = [_]Control{
-    .{ .field = "oscillator_model", .name = "MODEL", .labels = &.{ "101 LPG", "292 Bong", "259 Fold", "Pulse Ring" }, .initial = 0 },
+    .{ .field = "oscillator_model", .name = "MODEL", .labels = &.{ "Gate 01", "Bong 02", "Fold 03", "Pulse Ring" }, .initial = 0 },
     .{ .field = "base_frequency_hz", .name = "TUNE", .min = 24, .max = 128, .initial = 62, .per = 1, .log = true },
     .{ .field = "pitch_sweep_hz", .name = "DROP", .min = 0, .max = 280, .initial = 115, .per = 1 },
     share("head_tension", "CURVE", 72),

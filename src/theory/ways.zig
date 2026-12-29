@@ -248,52 +248,134 @@ pub fn wanted(shape: Shape, at: f32) f32 {
         .level => 0.25,
     };
 }
-/// Writes a row of chords. Chords that are given stay where they are. The same seed
-/// makes the same row, and `daring` from 0 to 1 lets in chords from outside of the key.
+/// Shape controls the tension curve. Form controls how phrases are related.
+pub const Form = enum { flow, return_theme, build, through };
+pub fn formName(form: Form) []const u8 {
+    return switch (form) {
+        .flow => "FLOW",
+        .return_theme => "RETURN",
+        .build => "BUILD",
+        .through => "THROUGH",
+    };
+}
+
+const max_steps = @import("harmony.zig").most;
+
+/// Retain the original continuous curve and the original seed sequence.
 pub fn write(key: Key, shape: Shape, daring: f32, seed: u64, fixed: []const ?Chord, out: []Chord) void {
-    std.debug.assert(fixed.len == out.len and out.len <= 64);
+    arrange(key, shape, daring, seed, .flow, fixed, out);
+}
+
+/// Plan all changes together, including the turns into and out of held chords.
+/// No source sequence is read. RETURN derives its theme from this pass and
+/// reuses the opening of the phrase, leaving its cadence free to change.
+pub fn arrange(key: Key, shape: Shape, daring: f32, seed: u64, form: Form, fixed: []const ?Chord, out: []Chord) void {
+    std.debug.assert(fixed.len == out.len and out.len <= max_steps);
     if (out.len == 0) return;
+    if (form != .return_theme or out.len < 4) return solve(key, shape, daring, seed, form, fixed, out);
+
+    const phrase = @min(8, out.len / 4);
+    var held: [max_steps]?Chord = undefined;
+    @memcpy(held[0..fixed.len], fixed);
+    solve(key, shape, daring, seed, .flow, fixed[0..phrase], out[0..phrase]);
+    for (out[0..phrase], 0..) |chord, i| {
+        held[i] = chord;
+        // A first variation answers the opening. The last phrase
+        // recapitulates it more closely before turning back to the start.
+        if (i < phrase / 2 and held[phrase + i] == null) held[phrase + i] = chord;
+        const last = out.len - phrase + i;
+        if (i < @max(1, phrase - 1) and held[last] == null) held[last] = chord;
+    }
+    solve(key, shape, daring, seed, form, held[0..fixed.len], out);
+}
+
+const Path = struct {
+    score: f32,
+    /// Four most recent roots in four nibbles. The lower nibble is newest.
+    roots: u16,
+};
+
+/// Discourage falling into a short root cycle. A fixed chord always wins,
+/// even when it repeats the same root as every chord before it.
+fn repeated(roots: u16, root: u4) f32 {
+    var penalty: f32 = 0;
+    inline for (0..4) |i| {
+        if (@as(u4, @truncate(roots >> (4 * i))) == root) penalty += 0.55 - 0.08 * @as(f32, @floatFromInt(i));
+    }
+    return penalty;
+}
+
+fn solve(key: Key, shape: Shape, daring: f32, seed: u64, form: Form, fixed: []const ?Chord, out: []Chord) void {
     var random = std.Random.DefaultPrng.init(seed);
     const r = random.random();
     var room: [most]Idea = undefined;
     var p = Pool{ .list = &room };
     everything(&p, key);
+    if (form != .flow) {
+        // Add the ninth, eleventh and thirteenth where the current scale
+        // actually supports them. A filled slot can contain any voicing.
+        for (5..8) |tones| fromScale(&p, key, .colour, tones);
+    }
     const pool = room[0..p.count];
-    const Cell = struct { score: f32, from: u8 };
-    var cells: [64][most]Cell = undefined;
-    // What a chord brings at a place, apart from what is before it.
-    var own: [64][most]f32 = undefined;
-    for (own[0..out.len], 0..) |*row, i| for (row[0..pool.len], pool) |*x, idea| {
-        const at = if (out.len > 1) @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(out.len - 1)) else 0;
-        const far = @abs(tension(idea.chord, key) - wanted(shape, at));
-        x.* = r.float(f32) * 0.8 - far * 1.1;
-        x.* += if (idea.chord.diatonic(key)) 0 else if (idea.chord.role(key) == .back) -0.1 else daring * 1.2 - 0.9;
-        if (idea.chord.kind == .dim) x.* -= 0.2;
-        if (idea.chord.root == key.tonic) x.* += if (i == 0) 0.4 else 0.1;
-    };
-    for (0..out.len) |i| for (0..pool.len) |j| {
-        const here = fixed[i] orelse pool[j].chord;
-        if (i == 0) {
-            cells[0][j] = .{ .score = if (fixed[0] == null) own[0][j] else 0, .from = 0 };
-            continue;
+    var cost: [most][most]f32 = undefined;
+    var tensions: [most]f32 = undefined;
+    for (pool, 0..) |a, j| {
+        tensions[j] = tension(a.chord, key);
+        for (pool, 0..) |b, k| cost[j][k] = follows(b.chord, a.chord, key);
+    }
+
+    // Only the previous row of scores and one byte per predecessor need to
+    // survive. A chord fixed by the musician has just one possible state.
+    var from: [max_steps][most]u8 = undefined;
+    var prior: [most]Path = undefined;
+    var count: usize = 0;
+    for (fixed, 0..) |given, i| {
+        const at = @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(@max(1, out.len - 1)));
+        const target = wanted(shape, at);
+        var row: [most]Path = undefined;
+        const n = if (given != null) 1 else pool.len;
+        for (pool[0..n], 0..) |idea, j| {
+            const here = given orelse idea.chord;
+            var best = Path{ .score = if (i == 0) 0 else -std.math.inf(f32), .roots = 0xffff };
+            from[i][j] = 0;
+            for (prior[0..count], 0..) |path, k| {
+                const former = fixed[i - 1] orelse pool[k].chord;
+                const transition = if (given != null or fixed[i - 1] != null) follows(former, here, key) else cost[j][k];
+                const same: f32 = if (former.root == here.root) 0.5 else 0;
+                var score = path.score + transition - same;
+                if (form == .through) score -= repeated(path.roots, here.root);
+                if (score > best.score) {
+                    best = .{ .score = score, .roots = path.roots };
+                    from[i][j] = @intCast(k);
+                }
+            }
+            // Consume the same draws at fixed positions to keep a seed
+            // stable when the user pins or frees one of the changes.
+            const noise = r.float(f32) * 0.8;
+            if (given == null) {
+                var own = noise - @abs(tensions[j] - target) * 1.1;
+                own += if (here.diatonic(key)) 0 else if (here.role(key) == .back) -0.1 else daring * 1.2 - 0.9;
+                if (here.kind == .dim) own -= 0.2;
+                if (here.root == key.tonic) own += if (i == 0) 0.4 else 0.1;
+                if (form == .build) {
+                    const voices: f32 = @floatFromInt(here.tones().len);
+                    own -= @abs(voices - (3 + 3 * at)) * 0.45;
+                }
+                best.score += own;
+            } else for (1..pool.len) |_| _ = r.float(f32);
+            best.roots = (best.roots << 4) | here.root;
+            row[j] = best;
         }
-        var best = Cell{ .score = -std.math.inf(f32), .from = 0 };
-        for (0..pool.len) |k| {
-            const former = fixed[i - 1] orelse pool[k].chord;
-            const same: f32 = if (former.root == here.root) 0.5 else 0;
-            const x = cells[i - 1][k].score + follows(former, here, key) - same;
-            if (x > best.score) best = .{ .score = x, .from = @intCast(k) };
-        }
-        if (fixed[i] == null) best.score += own[i][j];
-        cells[i][j] = best;
-    };
+        @memcpy(prior[0..n], row[0..n]);
+        count = n;
+    }
     var j: usize = 0;
     const last = out.len - 1;
     // It goes round, so the end should lead back to the beginning.
     var top = -std.math.inf(f32);
     const first = fixed[0] orelse Chord{ .root = key.tonic, .kind = if (key.dark()) .minor else .major };
-    for (0..pool.len) |k| {
-        const x = cells[last][k].score + 0.6 * follows(fixed[last] orelse pool[k].chord, first, key);
+    for (prior[0..count], 0..) |path, k| {
+        const x = path.score + 0.6 * follows(fixed[last] orelse pool[k].chord, first, key);
         if (x > top) {
             top = x;
             j = k;
@@ -303,7 +385,7 @@ pub fn write(key: Key, shape: Shape, daring: f32, seed: u64, fixed: []const ?Cho
     while (i > 0) {
         i -= 1;
         out[i] = fixed[i] orelse pool[j].chord;
-        j = cells[i][j].from;
+        j = from[i][j];
     }
 }
 
@@ -432,4 +514,66 @@ test "every row of the library becomes chords with the same notes" {
         }
     }
     try expect(exact * 100 > all * 95);
+}
+
+test "arrangements keep every fixed chord and repeat by seed across the entire song" {
+    var fixed: [max_steps]?Chord = @splat(null);
+    var out: [max_steps]Chord = undefined;
+    var again: [max_steps]Chord = undefined;
+    const key = Key{ .tonic = 5, .scale = Key.minor };
+    for (0..max_steps) |i| {
+        if (i % 11 == 0 or i >= max_steps - 2) fixed[i] = .{ .root = @intCast(i % 12), .kind = .min9, .bass = @intCast((i + 7) % 12) };
+    }
+    for (std.enums.values(Form)) |form| {
+        try expect(formName(form).len <= 11);
+        for ([_]usize{ 0, 1, 3, 4, 8, 17, 65, max_steps }) |n| {
+            arrange(key, .waves, 0.5, 42, form, fixed[0..n], out[0..n]);
+            arrange(key, .waves, 0.5, 42, form, fixed[0..n], again[0..n]);
+            for (fixed[0..n], out[0..n], again[0..n]) |given, a, b| {
+                try expect(a.same(b));
+                if (given) |c| try expect(c.same(a));
+            }
+        }
+    }
+}
+
+test "long forms return to the theme, build extensions or avoid repeated roots" {
+    const key = Key{};
+    var fixed: [32]?Chord = @splat(null);
+    var out: [fixed.len]Chord = undefined;
+    fixed[3] = rd("Fmaj9/A");
+    fixed[29] = rd("E7/B");
+    arrange(key, .arch, 0.25, 9, .return_theme, &fixed, &out);
+    for (0..4) |i| try expect(out[i].same(out[8 + i]));
+    for (0..7) |i| if (i != 5) {
+        try expect(out[i].same(out[24 + i]));
+    };
+    try expect(out[29].same(fixed[29].?));
+    var contrast = false;
+    for (0..8) |i| if (!out[i].same(out[16 + i])) {
+        contrast = true;
+    };
+    try expect(contrast);
+
+    fixed = @splat(null);
+    var opening: usize = 0;
+    var ending: usize = 0;
+    var free: usize = 0;
+    var through: usize = 0;
+    for (0..4) |seed| {
+        arrange(key, .level, 0.25, seed, .build, &fixed, &out);
+        for (0..8) |i| {
+            opening += out[i].tones().len;
+            ending += out[24 + i].tones().len;
+        }
+        for ([_]Form{ .through, .flow }) |form| {
+            arrange(key, .level, 0.25, seed, form, &fixed, &out);
+            for (4..out.len) |i| for (out[i - 4 .. i]) |prior| {
+                if (out[i].root != prior.root) continue;
+                if (form == .through) through += 1 else free += 1;
+            };
+        }
+    }
+    try expect(ending > opening + 32);
+    try expect(through < free);
 }

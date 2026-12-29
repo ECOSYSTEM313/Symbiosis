@@ -9,7 +9,7 @@ const Divider = analog.Divider;
 const Param = Module.Param;
 const Self = @This();
 
-const Id = enum { wave, width, pwm, octave, temper, drift, cutoff, resonance, envelope, keys, attack, decay, sustain, release, touch, rate, vibrato, bend, peaks, peak, sweep, spread, level };
+const Id = enum { wave, width, pwm, octave, temper, drift, cutoff, resonance, envelope, keys, attack, decay, sustain, release, touch, rate, vibrato, bend, peaks, peak, sweep, spread, level, voices };
 fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) Param {
     return .{ .name = name, .max = labels.len - 1, .initial = initial, .labels = labels };
 }
@@ -47,6 +47,7 @@ pub const params = blk: {
         .sweep = knob("SWEEP", 30),
         .spread = knob("SPREAD", 60),
         .level = range("LEVEL", 0, 200, 100),
+        .voices = Module.key_limit,
     });
     break :blk all.values;
 };
@@ -107,7 +108,7 @@ fn turn(x: *Self, t: *const sig.Turn) void {
         midi.modulation => x.lever[1] = t.value,
         midi.pressure => {
             if (t.pitch) |key| x.weights[key] = t.value else x.weight = t.value;
-            for (&x.voice.press, &x.weights, x.voice.held) |*p, own, held| {
+            for (&x.voice.press, &x.weights, x.voice.fingers) |*p, own, held| {
                 if (held > 0) p.* = @max(own, x.weight);
             }
         },
@@ -123,6 +124,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             x.weight = 0;
         }
         _ = m.follow(ctx.frames);
+        x.voice.setKeyLimit(@intCast(m.nearest(@backingInt(Id.voices))));
     }
     var setup = settings(m);
     const octaves = m.smooth[@backingInt(Id.bend)] / 12;
@@ -144,7 +146,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
                 x.voice.press[n.pitch] = @max(x.weights[n.pitch], x.weight);
             } else {
                 x.voice.up(n.pitch);
-                x.weights[n.pitch] = 0;
+                if (x.voice.fingers[n.pitch] == 0) x.weights[n.pitch] = 0;
             }
         };
         const long: f32 = @floatFromInt(end - at);

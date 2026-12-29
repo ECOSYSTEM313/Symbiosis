@@ -46,7 +46,7 @@ pub const Parameters = struct {
 };
 /// The knobs, in the order of the original.
 pub const controls = [_]Control{
-    .{ .field = "circuit_model", .name = "MODEL", .labels = &.{ "606 Dry", "808 Bloom", "909 Snap", "CR Dust" }, .initial = 1 },
+    .{ .field = "circuit_model", .name = "MODEL", .labels = &.{ "Dry 01", "Bloom 02", "Snap 03", "Dust 04" }, .initial = 1 },
     .{ .field = "tune_hz", .name = "TUNE", .min = 110, .max = 320, .initial = 188, .per = 1, .log = true },
     .{ .field = "pitch_drop_hz", .name = "DROP", .min = 0, .max = 170, .initial = 42, .per = 1 },
     share("body_level", "BODY", 54),

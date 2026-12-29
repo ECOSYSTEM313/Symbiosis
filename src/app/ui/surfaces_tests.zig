@@ -368,6 +368,159 @@ test "an extension stands to the right of its mixer" {
     try equal(1, b.live(1).x);
     try equal(9, b.live(2).x);
 }
+test "MIDImix factory messages control eight strips, their lamps and master with pickup per bank" {
+    const b = try Bench.init(&.{"MIDI Mix"});
+    defer b.deinit();
+    const s = b.t.s;
+    try same("Akai MIDImix", b.live(1).entry.model.name.text());
+    try equal(60, b.live(1).entry.model.count);
+    _ = try s.addTrack(.audio);
+    while (s.strips.items.len < 16) _ = try s.addTrack(.midi);
+    _ = try s.addTrack(.back);
+    _ = try s.addTrack(.back);
+    b.settle();
+
+    // SEND ALL transmits the values together. Every CC in the two blocks is
+    // independent, including 46–62 which can also be fine controllers.
+    const send = @import("../../rack/module.zig").first_send;
+    var packet: [33 * 3]u8 = undefined;
+    for ([_]u8{ 16, 20, 24, 28, 46, 50, 54, 58 }, 0..) |base, strip| {
+        for ([_]u8{ 30, 90, 110, 60 }, 0..) |start, n| {
+            const at = strip * 12 + n * 3;
+            packet[at..][0..3].* = .{ 0xb0, base + @as(u8, @intCast(n)), start + @as(u8, @intCast(strip)) };
+        }
+    }
+    packet[96..].* = .{ 0xb0, 62, 80 };
+    b.say(1, &packet);
+    for (s.strips.items[0..8], 0..) |strip, i| {
+        const m = strip.channel;
+        for ([_]usize{ send, send + 1, 1, 0 }, [_]f32{ 30, 90, 110, 60 }) |index, value| {
+            const share = (value + @as(f32, @floatFromInt(i))) / 127;
+            try equal(@as(i32, @intFromFloat(@round(m.valueAt(index, share)))), m.nearest(index));
+        }
+    }
+    try near(@as(f32, 80) / 127, s.out.shareAt(0, s.out.heard(0)), 0.01);
+    b.hit(1, 0x90, 1);
+    try equal(1, s.strips.items[0].channel.nearest(2));
+    try equal(127, b.lamps[1][0x90][1].?);
+    b.say(1, &.{ 0x90, 27, 127 });
+    b.hit(1, 0x90, 23);
+    b.say(1, &.{ 0x80, 27, 0 });
+    try equal(1, s.strips.items[7].channel.nearest(3));
+    try equal(0, s.strips.items[7].channel.nearest(2));
+    try equal(127, b.lamps[1][0x90][23].?);
+    b.hit(1, 0x90, 6);
+    try expect(s.strips.items[1].armed);
+    try equal(127, b.lamps[1][0x90][6].?);
+
+    // A fader that had already moved on the first bank must pick up again.
+    b.m.takeover = .pickup;
+    const ninth = s.strips.items[8].channel;
+    ninth.set(0, 50);
+    b.hit(1, 0x90, 26);
+    try equal(8, b.live(1).x);
+    try equal(0, b.lamps[1][0x90][1].?);
+    try equal(127, b.lamps[1][0x90][25].?);
+    b.say(1, &.{ 0xb0, 19, 127 });
+    try equal(50, ninth.nearest(0));
+    b.say(1, &.{ 0xb0, 19, 0 });
+    try equal(0, ninth.nearest(0));
+    b.hit(1, 0x90, 25);
+    try equal(0, b.live(1).x);
+    try equal(127, b.lamps[1][0x90][1].?);
+    try equal(0, b.long.items.len);
+}
+test "Launch Control XL 3 mode and touch reports leave mixer values and the MIDI port alone" {
+    const b = try Bench.init(&.{ "Launch Control XL 3 MIDI", "Launch Control XL 3 DAW", "Launch Control XL" });
+    defer b.deinit();
+    try equal(null, b.t.ui.surfaces.live[1]);
+    try same("Launch Control XL 3", b.live(2).entry.model.name.text());
+    try same("Launch Control XL", b.live(3).entry.model.name.text());
+    try equal(2, b.live(2).out.?);
+    const s = b.t.s;
+    const index = try s.addTrack(.midi);
+    const second = s.strips.items[index].channel;
+    second.set(1, 0);
+    b.say(2, &.{ 0xb6, 30, 2, 0xbe, 30, 127 });
+    try equal(0, second.nearest(1));
+    b.say(2, &.{ 0xbf, 30, 127 });
+    try equal(100, second.nearest(1));
+    b.say(3, &.{ 0xb8, 50, 0 });
+    try equal(-100, second.nearest(1));
+}
+test "original Push and APC40 sequence one clip with independent page controls" {
+    const b = try Bench.init(&.{ "Ableton Push User Port", "Akai APC40" });
+    defer b.deinit();
+    try b.t.s.newClip(.{ .strip = 0, .scene = 1 });
+    const clip = &b.t.s.slot().?.clip;
+    const step = Ui.notes.stepOf(b.t.ui);
+    b.hit(1, 0xb0, 90);
+    try equal(.steps, b.live(1).page);
+    try equal(.session, b.live(2).page);
+    b.hit(1, 0x90, 38); // Bottom row, third column.
+    try equal(1, clip.notes().len);
+    try equal(step * 2, clip.notes()[0].start);
+    b.hit(1, 0xb0, 51);
+    b.hit(2, 0x90, 0x3e);
+    b.hit(2, 0x90, 0x3e);
+    try equal(.session, b.live(1).page);
+    try equal(.steps, b.live(2).page);
+    b.hit(2, 0x96, 0x39); // Bottom row. On APC40, channel selects the column.
+    try equal(2, clip.notes().len);
+    try equal(step * 6, clip.notes()[1].start);
+}
+test "survey releases a step preview and a mixer button without deleting notes or leaving pickup latched" {
+    const b = try Bench.init(&.{ "Ableton Push User Port", "MIDI Mix" });
+    defer b.deinit();
+    const s = b.t.s;
+    try s.newClip(.{ .strip = 0, .scene = 1 });
+    b.hit(1, 0xb0, 90);
+    b.hit(1, 0x90, 36);
+    b.say(1, &.{ 0x90, 36, 127 });
+    b.say(2, &.{ 0x90, 27, 127 });
+    try expect(b.t.ui.tracker.held != null and b.live(2).holds(.shift));
+    Surfaces.pauseInput(b.t.ui, s, 1);
+    b.m.listen(1);
+    b.say(1, &.{ 0x80, 36, 0 });
+    b.m.listen(Midi.nobody);
+    try expect(b.t.ui.tracker.held == null and b.live(1).hold == null);
+    try equal(1, s.slot().?.clip.notes().len);
+    try expect(b.live(2).holds(.shift));
+    b.hit(1, 0x90, 36);
+    try equal(0, s.slot().?.clip.notes().len);
+
+    b.m.takeover = .pickup;
+    const first = s.strips.items[0].channel;
+    first.set(1, 0);
+    b.say(2, &.{ 0xb0, 18, 64 });
+    b.say(2, &.{ 0xb0, 18, 90 });
+    const pan = first.nearest(1);
+    try expect(pan > 0);
+    Surfaces.pauseInput(b.t.ui, s, 2);
+    try expect(!b.live(2).holds(.shift));
+    b.say(2, &.{ 0xb0, 18, 0 });
+    try equal(pan, first.nearest(1));
+}
+test "a learned pad belongs to one physical grid even if twin port labels switch" {
+    const b = try Bench.init(&.{ lpx, lpx });
+    defer b.deinit();
+    const s = b.t.s;
+    b.hit(1, 0xb0, 96);
+    b.hit(2, 0xb0, 96);
+    const n = pad(0, 7);
+    const inputs = b.m.slots.getPtr(.in);
+    // In the saved project the second grid originally had the unsuffixed name.
+    _ = try s.remote.join(alloc, .{ .device = inputs.items[1].name, .input = inputs.items[2].unique, .kind = .note, .number = n }, .play, .onoff);
+    b.settle();
+    try expect(b.m.pads[1][0][n].load(.monotonic) != 0);
+    try equal(0, b.m.pads[2][0][n].load(.monotonic));
+    const playing = s.engine.playing.load(.monotonic);
+    b.hit(2, 0x90, n);
+    try expect(s.engine.playing.load(.monotonic) != playing);
+    s.remote.remove(.play);
+    b.settle();
+    try expect(b.m.pads[2][0][n].load(.monotonic) != 0);
+}
 test "what the song has given to a control comes first" {
     const b = try Bench.init(&.{lpx});
     defer b.deinit();

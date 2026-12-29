@@ -39,6 +39,7 @@ pub const all = [_]Entry{
     .{ .name = "APC Key 25 mk2", .hint = "On its second port. The first one has the keys.", .make = apcKey2 },
     .{ .name = "APC Key 25", .make = apcKey },
     .{ .name = "Akai Fire", .hint = "Its small display stays dark.", .make = fire },
+    .{ .name = "Akai MIDImix", .hint = "Factory layout on channel 1. Send A, Send B, pan. Hold SOLO and press MUTE to solo a track.", .make = midiMix },
     .{ .name = "Mackie Control", .hint = "Also X-Touch, iCON and other mixers. Choose the mode MC or Mackie on the device, and not HUI.", .make = mackie },
     .{ .name = "Mackie Extender", .hint = "It stands to the right of the main mixer.", .make = extender },
     .{ .name = "X-Touch Compact", .hint = "Symbiosis switches it to its MC mode.", .make = xtouchCompact },
@@ -248,7 +249,9 @@ fn launchkey4(k: *Kit) void {
     k.m.loose = true;
 }
 fn controlXL(k: *Kit) void {
-    k.ports("Launch Control XL !LCXL3", "Launch Control XL !LCXL3");
+    // XL 3 has separate DAW and custom MIDI ports. Leave its custom port alone.
+    const ports = "Launch Control XL !LCXL3 !3";
+    k.ports(ports, ports);
     k.says("F0 00 20 29 02 11 77 08 F7 B8 00 00", "B8 00 00");
     k.line(.control, 8, &seq(13, 1, 8), &many(.send, 8, 0), 0, 0, wheel);
     k.line(.control, 8, &seq(29, 1, 8), &many(.send, 8, 1), 0, 5, wheel);
@@ -271,7 +274,8 @@ fn control3(k: *Kit) void {
     k.line(.control, 0, &.{ 106, 107, 103, 102 }, &.{ .go_up, .go_down, .left, .right }, 0, 0, .{ .paint = .colors, .dx = 0, .dy = 4 });
     k.one(.control, 6, 63, .shift, 0, 18, .{});
     k.line(.control, 0, &.{ 118, 116, 65, 66 }, &.{ .record, .play, .click, .loop }, 0, 22, .{ .paint = .colors, .dx = 0, .dy = 4 });
-    k.m.loose = true;
+    // Keep channels distinct. The mode report is CC 30 on channel 7 and
+    // pan 2 is CC 30 on channel 16. Touch reports use channel 15.
 }
 
 // Ableton.
@@ -358,6 +362,24 @@ fn shade(m: *Model, some: []const struct { u7, u24 }) void {
 
 // Akai.
 const lamp1 = Kit.Look{ .paint = .onoff, .span = .{ 0, 1 } };
+// The MIDImix factory layout skips CCs 32–45 between strips four and five.
+// SOLO changes the notes of the MUTE row in hardware. Show both sets of
+// buttons in the editor so that the two banks of lamps are independent.
+fn midiMix(k: *Kit) void {
+    const ports = "\"MIDI Mix\"|\"MIDImix\"";
+    k.ports(ports, ports);
+    k.line(.control, 0, &.{ 16, 20, 24, 28, 46, 50, 54, 58 }, &many(.send, 8, 0), 0, 0, wheel);
+    k.line(.control, 0, &.{ 17, 21, 25, 29, 47, 51, 55, 59 }, &many(.send, 8, 1), 0, 5, wheel);
+    k.line(.control, 0, &.{ 18, 22, 26, 30, 48, 52, 56, 60 }, &many(.pan, 8, 0), 0, 10, wheel);
+    const button = Kit.Look{ .paint = .onoff, .h = 3 };
+    k.line(.note, 0, &seq(1, 3, 8), &many(.mute, 8, 0), 0, 15, button);
+    k.line(.note, 0, &seq(2, 3, 8), &many(.solo, 8, 0), 0, 18, button);
+    k.line(.note, 0, &seq(3, 3, 8), &many(.arm, 8, 0), 0, 21, button);
+    k.line(.note, 0, &.{ 25, 26 }, &.{ .bank_left, .bank_right }, 33, 10, .{ .paint = .onoff, .dx = 0, .dy = 4 });
+    k.one(.note, 0, 27, .shift, 33, 18, .{});
+    k.line(.control, 0, &.{ 19, 23, 27, 31, 49, 53, 57, 61 }, &many(.level, 8, 0), 0, 25, slider);
+    k.one(.control, 0, 62, .master, 33, 25, slider);
+}
 fn apc40(k: *Kit) void {
     k.ports("APC40 !mk", "APC40 !mk");
     // The rings show where a pan is, and how far a knob is open.
@@ -677,6 +699,9 @@ test "every device is known by its own port and by no other" {
         .{ "Launch Control XL", "Launch Control XL" },
         .{ "LCXL3 1 DAW Out", "Launch Control XL 3" },
         .{ "LCXL3 1 MIDI Out", null },
+        .{ "Launch Control XL 3 DAW In", "Launch Control XL 3" },
+        .{ "Launch Control XL 3 MIDI Out", null },
+        .{ "Launch Control XL 3 DIN 1", null },
         .{ "Ableton Push User Port", "Push" },
         .{ "Ableton Push 2 User Port", "Push 2" },
         .{ "Ableton Push 2 Live Port", null },
@@ -688,6 +713,12 @@ test "every device is known by its own port and by no other" {
         .{ "APC mini mk2 Notes", null },
         .{ "APC Key 25", "APC Key 25" },
         .{ "FL STUDIO FIRE Jack 1", "Akai Fire" },
+        .{ "MIDI Mix", "Akai MIDImix" },
+        .{ "Akai MIDImix", "Akai MIDImix" },
+        .{ "AKAI Professional MIDI Mix Out", "Akai MIDImix" },
+        .{ "MIDI Mixer", null },
+        .{ "Mixtrack MIDI", null },
+        .{ "MyMIDImix", null },
         .{ "X-Touch INT", "Mackie Control" },
         .{ "X-Touch-Ext", "Mackie Extender" },
         .{ "X-TOUCH MINI", "X-Touch Mini" },

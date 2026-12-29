@@ -32,7 +32,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = wide_version;
+pub const version = poly_version;
+const poly_version = 26; // Explicit note counts on the three integrated synths.
 const wide_version = 25; // 256 tracks, wide interface routes and layered external instruments.
 const desk_version = 24; // Channel preamp, EQ and links to their controls.
 const scene_version = 23; // Scene launch settings and Chrono patterns.
@@ -121,7 +122,15 @@ pub const File = struct {
     }
     /// The chords of the song, how long they go on before the first one comes again,
     /// and the key, by its tonic and the name of its scale, if somebody has chosen it.
-    pub const Harmony = struct { long: u32, tonic: ?u4 = null, scale: []const u8 = "", chords: []const Chord = &.{} };
+    pub const Harmony = struct {
+        long: u32,
+        tonic: ?u4 = null,
+        scale: []const u8 = "",
+        chords: []const Chord = &.{},
+        voices: u8 = 4,
+        spacing: theory.voices.Lay = .close,
+        bass: bool = true,
+    };
     pub const Chord = struct { at: u32, root: u4, kind: []const u8, bass: ?u4 = null };
     pub const Memory = struct { slot: u8, module: u32, setting: []const u8, value: i32 };
     pub const Setting = struct { name: []const u8, value: i32 };
@@ -440,6 +449,7 @@ pub const File = struct {
     /// its rack, and `index` is a scene, a lane or the number of a take.
     pub const Control = struct {
         device: []const u8 = "",
+        input: ?i32 = null,
         kind: []const u8,
         channel: u32,
         number: u32 = 0,
@@ -475,7 +485,12 @@ pub const File = struct {
         try w.beginObject();
         const T = if (@typeInfo(@TypeOf(x)) == .pointer) @TypeOf(x.*) else @TypeOf(x);
         inline for (comptime std.meta.fieldNames(T)) |name| {
-            if (!std.mem.eql(u8, name, "choice_max") or x.choice_max != null) {
+            if (comptime std.mem.eql(u8, name, "input")) {
+                if (x.input) |uid| {
+                    try w.objectField(name);
+                    try w.write(uid);
+                }
+            } else if (!std.mem.eql(u8, name, "choice_max") or x.choice_max != null) {
                 try w.objectField(name);
                 try w.write(@field(x, name));
             }
@@ -830,9 +845,20 @@ fn wideRouting(m: *const Module) bool {
         else => false,
     };
 }
-pub const preset_version = 2;
+// An older reader would play a chord as one note, or let every held key
+// through a patch that was explicitly limited. Default sounds stay portable.
+fn needsPolyphony(m: *const Module) bool {
+    switch (m.kind) {
+        .sh101, .grain, .reef => {
+            const i = Module.voiceIndex(m.kind).?;
+            return m.get(i) != m.about.params[i].initial;
+        },
+        else => return false,
+    }
+}
+pub const preset_version = 3;
 pub fn presetVersion(m: *const Module) u32 {
-    return if (wideRouting(m)) preset_version else 1;
+    return if (needsPolyphony(m)) preset_version else if (wideRouting(m)) 2 else 1;
 }
 /// The caller frees the text.
 pub fn writePreset(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
@@ -1062,11 +1088,17 @@ pub fn writeChain(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     var links: std.ArrayList(File.Rein) = .empty;
     for (try reinsOf(a, s)) |r| if (members.contains(r.from) and members.contains(r.module))
         try links.append(a, r);
-    const wide = for (devices.items) |e| {
-        if (e.layer != 0 or e.row >= 96 or wideRouting(s.patch.find(e.id).?)) break true;
-    } else false;
+    var chain_version: u32 = if (needsWiring(cables.items, settings.items)) 2 else 1;
+    for (devices.items) |e| {
+        const m = s.patch.find(e.id).?;
+        if (needsPolyphony(m)) {
+            chain_version = 4;
+            break;
+        }
+        if (e.layer != 0 or e.row >= 96 or wideRouting(m)) chain_version = 3;
+    }
     const chain = ChainPreset{
-        .symbiosis_chain = if (wide) 3 else if (needsWiring(cables.items, settings.items)) 2 else 1,
+        .symbiosis_chain = chain_version,
         .midi = strip != null and strip.?.sort() == .midi,
         .source = source,
         .channel = channel,
@@ -1084,7 +1116,7 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
     const parsed = std.json.parseFromSlice(ChainPreset, alloc, text, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.NoPreset;
     defer parsed.deinit();
     const f = parsed.value;
-    if (f.symbiosis_chain < 1 or f.symbiosis_chain > 3) return error.NewerVersion;
+    if (f.symbiosis_chain < 1 or f.symbiosis_chain > 4) return error.NewerVersion;
     validateWiring(f.cables, f.cable_settings, f.symbiosis_chain >= 2) catch return error.NoPreset;
     if (f.devices.len == 0 or f.source == f.channel or f.channel == 0) return error.NoPreset;
     const start = s.places.items.len;
@@ -1413,7 +1445,7 @@ fn takeSurface(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), 
 }
 
 fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?File.Control {
-    var x = File.Control{ .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .top = if (l.from.kind.numbered()) l.from.top else 0, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
+    var x = File.Control{ .input = l.from.input, .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .top = if (l.from.kind.numbered()) l.from.top else 0, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
     const id = switch (l.to) {
         .setting => |t| t.id,
         .clip => |t| t.id,
@@ -1439,8 +1471,8 @@ fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?F
             if (s.time.set.index(section) == null) return null;
             x.index = section;
         },
-        inline .scene, .lane, .use => |i| x.index = i,
-        inline .takes, .version, .time, .apart, .show => |deed| x.setting = @tagName(deed),
+        inline .scene, .lane, .use, .step => |i| x.index = i,
+        inline .takes, .version, .time, .apart, .show, .sequence => |deed| x.setting = @tagName(deed),
         .handle => |h| x.setting = @tagName(h),
         .option => |i| x.setting = @tagName(@as(Options.Id, @fromBackingInt(@intCast(i)))),
         else => {},
@@ -1467,7 +1499,7 @@ pub fn takeReins(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module)
 }
 /// Null for what this version does not know, or what is not there.
 fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), x: *const File.Control) ?Remote.Link {
-    var from = Remote.Source{ .device = .from(x.device), .channel = std.math.cast(u4, x.channel -% 1) orelse return null, .kind = std.meta.stringToEnum(Remote.Kind, x.kind) orelse return null, .number = std.math.cast(u14, x.number) orelse return null };
+    var from = Remote.Source{ .input = x.input, .device = .from(x.device), .channel = std.math.cast(u4, x.channel -% 1) orelse return null, .kind = std.meta.stringToEnum(Remote.Kind, x.kind) orelse return null, .number = std.math.cast(u14, x.number) orelse return null };
     if (from.number > @as(u14, if (from.kind.numbered()) 16383 else if (from.kind == .fine) 31 else 127)) return null;
     if (from.kind.numbered() and x.top > 0) from.top = std.math.cast(u14, x.top) orelse return null;
     const rack = ids.get(x.module);
@@ -1482,9 +1514,10 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
         .clip => .{ .clip = .{ .id = id, .scene = std.math.cast(u8, x.index) orelse return null } },
         .section => .{ .section = x.index },
         .scene => .{ .scene = std.math.cast(u8, x.index) orelse return null },
+        .step => .{ .step = std.math.cast(u4, x.index) orelse return null },
         .lane => .{ .lane = std.math.cast(u2, x.index) orelse return null },
         .use => .{ .use = std.math.cast(u16, x.index) orelse return null },
-        inline .takes, .handle, .version, .time, .apart, .show => |t| @unionInit(Remote.Target, @tagName(t), std.meta.stringToEnum(@FieldType(Remote.Target, @tagName(t)), x.setting) orelse return null),
+        inline .takes, .handle, .version, .time, .apart, .show, .sequence => |t| @unionInit(Remote.Target, @tagName(t), std.meta.stringToEnum(@FieldType(Remote.Target, @tagName(t)), x.setting) orelse return null),
         .option => .{ .option = @backingInt(std.meta.stringToEnum(Options.Id, x.setting) orelse return null) },
         inline .power, .stop, .arm, .home, .mode => |t| @unionInit(Remote.Target, @tagName(t), id),
         inline else => |t| @unionInit(Remote.Target, @tagName(t), {}),
@@ -1815,6 +1848,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     };
     // A previous reader could silently clamp an unavailable I/O pair to a
     // different physical socket. Keep old versions for unchanged songs.
+    var polyphony = false;
     var wide = s.strips.items.len > 48 or modules.len > 1024;
     for (s.strips.items) |x| if (x.number >= 48) {
         wide = true;
@@ -1822,6 +1856,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     };
     for (modules) |*e| {
         const m = s.patch.find(e.id).?;
+        polyphony = polyphony or needsPolyphony(m);
         wide = wide or e.row >= 96 or e.layer != 0 or wideRouting(m);
         voltage = voltage or m.kind == .cv_out or m.kind == .cv_in;
         if (m.kind != .channel and m.kind != .out) continue;
@@ -1843,9 +1878,10 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
             packs = packs or x.zones.len > 0;
         };
     }
+    const has_harmony = s.chords.long != 0 or s.chords.key != null or !std.meta.eql(s.chords.voicing, theory.voices.Style{});
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (wide) wide_version else if (desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (polyphony) poly_version else if (wide) wide_version else if (desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1862,7 +1898,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
         .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos, .set_list = set_list },
-        .harmony = if (s.chords.count > 0 or s.chords.key != null) try harmonyOf(a, &s.chords) else null,
+        .harmony = if (has_harmony) try harmonyOf(a, &s.chords) else null,
         .lyrics = try a.dupe(u8, s.lyrics.text.items),
     };
 }
@@ -1893,10 +1929,11 @@ const theory = @import("theory");
 fn harmonyOf(a: std.mem.Allocator, h: *const theory.Harmony) !File.Harmony {
     const all = try a.alloc(File.Chord, h.count);
     for (all, h.list()) |*x, y| x.* = .{ .at = y.at, .root = y.chord.root, .kind = @tagName(y.chord.kind), .bass = y.chord.bass };
-    return .{ .long = h.long, .tonic = if (h.key) |k| k.tonic else null, .scale = if (h.key) |k| theory.key.scales[k.scale].name else "", .chords = all };
+    return .{ .long = h.long, .tonic = if (h.key) |k| k.tonic else null, .scale = if (h.key) |k| theory.key.scales[k.scale].name else "", .chords = all, .voices = h.voicing.count, .spacing = h.voicing.lay, .bass = h.voicing.bass };
 }
 fn takeHarmony(h: *theory.Harmony, f: *const File.Harmony) !void {
-    if (f.long > theory.Harmony.longest) return error.NotAProject;
+    if (f.long > theory.Harmony.longest or f.voices < 2 or f.voices > theory.voices.most) return error.NotAProject;
+    h.voicing = .{ .count = f.voices, .lay = f.spacing, .bass = f.bass };
     for (f.chords) |*x| {
         if (x.root > 11 or (x.bass orelse 0) > 11 or x.at >= f.long) return error.NotAProject;
         const kind = std.meta.stringToEnum(theory.Chord.Kind, x.kind) orelse return error.NewerVersion;

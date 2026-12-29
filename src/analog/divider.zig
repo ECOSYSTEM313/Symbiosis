@@ -84,8 +84,14 @@ pub const Master = struct {
 
 rate: f32,
 masters: [12]Master = @splat(.{}),
-/// How many hands hold each key.
+/// How many hands currently open each gate. A limited keyboard also remembers
+/// suspended keys, so lifting the newest one can bring its predecessor back.
 held: [keys]u8 = @splat(0),
+fingers: [keys]u8 = @splat(0),
+order: [keys]u7 = undefined,
+count: usize = 0,
+key_limit: usize = 0,
+stolen: [keys]bool = @splat(false),
 /// The envelope of each key.
 level: [keys]f32 = @splat(0),
 rising: [keys]bool = @splat(false),
@@ -113,16 +119,60 @@ pub fn init(rate: f32, seed: u32) Divider {
     return d;
 }
 pub fn down(d: *Divider, key: u7, velocity: f32) void {
-    d.held[key] +|= 1;
+    if (d.fingers[key] > 0) d.removeKey(key);
+    d.fingers[key] +|= 1;
+    d.order[d.count] = key;
+    d.count += 1;
+    d.held[key] = d.fingers[key];
     d.rising[key] = true;
+    d.stolen[key] = false;
     d.touch[key] = velocity;
+    if (d.key_limit != 0) d.allocate();
 }
 pub fn up(d: *Divider, key: u7) void {
+    if (d.fingers[key] == 0) return;
+    d.fingers[key] -= 1;
     d.held[key] -|= 1;
+    if (d.fingers[key] != 0) return;
+    d.removeKey(key);
+    if (d.key_limit != 0) d.allocate();
+}
+fn removeKey(d: *Divider, key: u7) void {
+    const i = std.mem.findScalar(u7, d.order[0..d.count], key).?;
+    d.count -= 1;
+    std.mem.copyForwards(u7, d.order[i..d.count], d.order[i + 1 .. d.count + 1]);
+}
+pub fn setKeyLimit(d: *Divider, limit: usize) void {
+    if (limit == d.key_limit) return;
+    d.key_limit = limit;
+    d.allocate();
+}
+fn allocate(d: *Divider) void {
+    const first = if (d.key_limit == 0) 0 else d.count -| d.key_limit;
+    for (d.order[0..d.count], 0..) |key, i| {
+        if (i < first) {
+            d.held[key] = 0;
+        } else if (d.held[key] == 0) {
+            d.held[key] = d.fingers[key];
+            d.stolen[key] = false;
+            d.rising[key] = true;
+        }
+    }
+    // A release of several seconds must not turn a mono line into a chord.
+    // Once every gate is occupied, fade the unassigned keys quickly.
+    if (d.key_limit != 0 and d.count >= d.key_limit) {
+        for (d.held, 0..) |hands, k| if (hands == 0) {
+            d.stolen[k] = true;
+            d.rising[k] = false;
+        };
+    }
 }
 /// Lets go of everything, and lets it be silent at once.
 pub fn clear(d: *Divider) void {
     d.held = @splat(0);
+    d.fingers = @splat(0);
+    d.count = 0;
+    d.stolen = @splat(false);
     d.level = @splat(0);
     d.rising = @splat(false);
     d.press = @splat(0);
@@ -195,6 +245,7 @@ fn eight(d: *Divider, s: *const Setup, list: []const u8, paces: *const [12]f64, 
     var level: [w.lanes]f32 = @splat(0);
     var rising: [w.lanes]bool = @splat(false);
     var gate: [w.lanes]bool = @splat(false);
+    var stolen: [w.lanes]bool = @splat(false);
     var one: [w.lanes]f32 = @splat(0);
     var two: [w.lanes]f32 = @splat(0);
     var octaves: [w.lanes]f32 = @splat(0);
@@ -216,6 +267,7 @@ fn eight(d: *Divider, s: *const Setup, list: []const u8, paces: *const [12]f64, 
         level[i] = d.level[key];
         rising[i] = d.rising[key];
         gate[i] = d.held[key] > 0;
+        stolen[i] = d.stolen[key];
         one[i] = d.one[key];
         two[i] = d.two[key];
         const along = (@as(f32, @floatFromInt(key)) - 60) / 12;
@@ -240,7 +292,7 @@ fn eight(d: *Divider, s: *const Setup, list: []const u8, paces: *const [12]f64, 
     const aim = all(1.745);
     const attack = all(stays(d.rate, s.attack / @log(1.745 / 0.745)));
     const decay = all(stays(d.rate, s.decay / 2.13));
-    const release = all(stays(d.rate, s.release / 2.13));
+    const release = @select(f32, @as(Flags, stolen), all(stays(d.rate, 0.0005)), all(stays(d.rate, s.release / 2.13)));
     const sustain = all(s.sustain);
     const damp = all(2 - 1.93 * s.resonance);
     const swung = s.width + s.pwm * 0.45 * @as(f32, @floatCast(@sin(std.math.tau * d.slow)));

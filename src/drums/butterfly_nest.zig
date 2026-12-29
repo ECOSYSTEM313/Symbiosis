@@ -82,7 +82,7 @@ pub const Parameters = struct {
 };
 /// The knobs, in the order of the original.
 pub const controls = [_]Control{
-    .{ .field = "model", .name = "MODEL", .labels = &.{ "Physical", "Kick", "String", "Snare", "Clap", "Hat", "Cymbal", "606 Bass", "606 Snare", "606 Hat", "606 Cymb", "LA Bass", "LA Snare", "LA Hat", "LA Cymb", "Q Kick", "Q Snare", "Q Hat", "Q Tom", "Q Clap", "Q Cymb", "Det Kick", "Det Snare", "Det Hat", "Det Clap", "Det Tom", "Det Ride", "Bongo" }, .initial = 1 },
+    .{ .field = "model", .name = "MODEL", .labels = &.{ "Physical", "Kick", "String", "Snare", "Clap", "Hat", "Cymbal", "Dry Bass", "Dry Snare", "Dry Hat", "Dry Cymb", "LA Bass", "LA Snare", "LA Hat", "LA Cymb", "Q Kick", "Q Snare", "Q Hat", "Q Tom", "Q Clap", "Q Cymb", "Det Kick", "Det Snare", "Det Hat", "Det Clap", "Det Tom", "Det Ride", "Bongo" }, .initial = 1 },
     .{ .field = "resonator", .name = "OBJECT", .labels = &.{ "Head", "Bar", "Plate", "Hybrid" }, .initial = 0 },
     .{ .field = "material", .name = "MATERIAL", .labels = &.{ "Wood", "Metal", "Skin", "Glass", "Plastic", "Stone", "Ceramic" }, .initial = 2 },
     .{ .field = "exciter", .name = "STRIKER", .labels = &.{ "Stick", "Mallet", "Finger", "Brush", "Noise" }, .initial = 0 },

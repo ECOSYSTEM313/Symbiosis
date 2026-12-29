@@ -41,7 +41,7 @@ pub const Parameters = struct {
 };
 /// The knobs, in the order of the original.
 pub const controls = [_]Control{
-    .{ .field = "chip_model", .name = "MODEL", .labels = &.{ "PAL", "NTSC", "6581", "8580" }, .initial = 0 },
+    .{ .field = "chip_model", .name = "MODEL", .labels = &.{ "PAL", "NTSC", "Bit I", "Bit II" }, .initial = 0 },
     .{ .field = "selected_voice", .name = "VOICE", .labels = &.{ "Kick", "Snare", "Tom", "Hat", "Clap", "Zap" }, .initial = 1 },
     .{ .field = "tune_semitones", .name = "TUNE", .min = -24, .max = 24, .initial = 0, .per = 1 },
     share("sweep", "SWEEP", 64),

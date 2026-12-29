@@ -33,8 +33,10 @@ under: i32 = 0,
 turned: i32 = 0,
 /// What could stand in the place of a chord, and not what could come there.
 swaps: bool = false,
-/// How chords lie on the keys when they are heard and written.
-way: voices.Style = .{},
+/// Entry, generation and arrow keys share the same rhythmic subdivision.
+grid: usize = 0,
+form: ways.Form = .flow,
+zoom: i8 = 0,
 shape: ways.Shape = .arch,
 /// In quarters: how far from the key the chords go that are written.
 daring: u8 = 1,
@@ -42,13 +44,37 @@ seed: u64 = 1,
 /// One of the well-known rows.
 row: usize = 0,
 /// All of them are heard, one after the other, and this is the next one.
-tour: ?struct { next: usize, due: u64 } = null,
+tour: ?struct { next: usize, due: u64, serial: u32 } = null,
+tour_keys: [Harmony.most]voices.Keys = undefined,
 words: [160]u8 = undefined,
+
+const grids = [_]struct { []const u8, u32 }{
+    .{ "1/1", bar },        .{ "1/2", bar / 2 },   .{ "1/4", beat },
+    .{ "1/8", beat / 2 },   .{ "1/8T", beat / 3 }, .{ "1/16", beat / 4 },
+    .{ "1/16T", beat / 6 }, .{ "1/32", beat / 8 },
+};
+pub fn gridTicks(t: *const State) u32 {
+    return grids[t.grid][1];
+}
+fn dragTicks(t: *const State) u32 {
+    return @min(beat, t.gridTicks());
+}
 
 pub const Press = union(enum) {
     sheet,
     /// The beginning of a chord.
     edge: usize,
+    tail: usize,
+    grid: i32,
+    zoom: i32,
+    page: i32,
+    duplicate,
+    duration: i32,
+    extend: i32,
+    invert: i32,
+    bars,
+    form,
+    score,
     chip: Chord,
     tonic: i32,
     scale: i32,
@@ -70,7 +96,7 @@ pub const Press = union(enum) {
     row: i32,
     use,
 };
-pub const Grip = struct { index: usize, x: i32, moved: bool = false };
+pub const Grip = struct { index: usize, x: i32, origin: u32, width: i32, tail: bool, moved: bool = false };
 
 pub fn reset(t: *State) void {
     t.at = 0;
@@ -81,6 +107,12 @@ pub fn reset(t: *State) void {
 /// The chord that sounds at the cursor, wherever it has begun.
 fn here(ui: *const Ui, s: *const Session) ?usize {
     return if (ui.chords.at < s.chords.long) s.chords.find(@floatFromInt(ui.chords.at)) else null;
+}
+// Return leaves the cursor at the empty cell following the final chord.
+// A voicing or duration command should still work on the chord just entered.
+fn selected(ui: *const Ui, s: *const Session) ?usize {
+    if (s.chords.count > 0 and ui.chords.at == s.chords.long) return s.chords.count - 1;
+    return here(ui, s);
 }
 /// The same, if it begins right there.
 fn begins(ui: *const Ui, s: *const Session) ?usize {
@@ -113,37 +145,45 @@ fn told(s: *Session) void {
 /// A chord at the cursor, which is heard for a moment.
 fn put(ui: *Ui, s: *Session, chord: Chord) bool {
     const t = &ui.chords;
+    const append = t.at == s.chords.long;
+    const voicing_edit = if (begins(ui, s)) |i| s.chords.steps[i].chord.kind == chord.kind else false;
     if (!s.chords.put(t.at, chord)) {
         ui.status = "There is no room for more chords.";
         return false;
     }
+    if (append) s.chords.resize(t.at + t.gridTicks());
+    // An explicitly selected extension should be audible even when the
+    // initial voicing was a four-part chord.
+    if (!voicing_edit and chord.tones().len > 4) s.chords.voicing.count = @max(s.chords.voicing.count, @as(u8, @intCast(@min(voices.most, chord.tones().len))));
     told(s);
     listen(ui, s, chord, neighbors(ui, s)[0]);
     return true;
 }
-/// The next place: the next chord, or the next bar if that is nearer.
+/// Visit existing off-grid chords as well as the selected grid divisions.
 fn walk(ui: *Ui, s: *const Session, by: i32) void {
     const t = &ui.chords;
-    var to: u32 = if (by > 0) (t.at / bar + 1) * bar else if (t.at == 0) 0 else (t.at - 1) / bar * bar;
+    const step = t.gridTicks();
+    var to: u32 = if (by > 0) (t.at / step + 1) * step else if (t.at == 0) 0 else (t.at - 1) / step * step;
     for (s.chords.list()) |x| {
         if (by > 0 and x.at > t.at) to = @min(to, x.at);
         if (by < 0 and x.at < t.at) to = @max(to, x.at);
     }
-    t.at = @min(to, @min(s.chords.long, Harmony.longest - bar));
+    t.at = @min(to, s.chords.long);
     t.under = 0;
     reveal(ui, s);
 }
-fn reveal(ui: *Ui, s: *const Session) void {
+pub fn reveal(ui: *Ui, s: *const Session) void {
     const t = &ui.chords;
     const f = strip(ui, s);
-    const per = perBar(s, f);
+    const per = perBar(ui, s, f);
     const x: i32 = @intCast(@divTrunc(@as(i64, t.at) * per, bar));
     if (x < t.from) t.from = x;
-    if (x + per > t.from + f.w) t.from = x + per - f.w;
+    const span = @min(f.w, @max(40, @divTrunc(per * @as(i32, @intCast(t.gridTicks())), bar)));
+    if (x + span > t.from + f.w) t.from = x + span - f.w;
 }
 fn listen(ui: *Ui, s: *Session, chord: Chord, before: ?Chord) void {
     ui.chords.tour = null;
-    var how = ui.chords.way;
+    var how = s.chords.voicing;
     how.round = false;
     var out: [2]voices.Keys = undefined;
     const list = [2]Chord{ before orelse chord, chord };
@@ -161,16 +201,21 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         return true;
     }
     const i = x.next;
-    var list: [Harmony.most]Chord = undefined;
-    for (s.chords.list(), list[0..s.chords.count]) |a, *b| b.* = a.chord;
-    var out: [Harmony.most]voices.Keys = undefined;
-    voices.lead(s.engine.alloc, list[0..s.chords.count], t.way, out[0..s.chords.count]) catch {
-        t.tour = null;
-        return true;
-    };
+    // Plan each pass once. A long sequence of thirty-seconds should not
+    // run whole-song voice leading on the UI thread for every attack.
+    if (x.due == 0 or x.serial != s.chords.serial) {
+        var list: [Harmony.most]Chord = undefined;
+        for (s.chords.list(), list[0..s.chords.count]) |a, *b| b.* = a.chord;
+        voices.lead(s.engine.alloc, list[0..s.chords.count], s.chords.voicing, &t.tour_keys) catch |err| {
+            t.tour = null;
+            ui.say(err);
+            return true;
+        };
+        x.serial = s.chords.serial;
+    }
     const ticks: f64 = @floatFromInt(s.chords.end(i) - s.chords.steps[i].at);
     const long = ticks / beat * 60 / @max(20, s.engine.speed());
-    ui.trial.hold(s, out[i].slice(), 80, long * 0.96);
+    ui.trial.hold(s, t.tour_keys[i].slice(), 80, long * 0.96);
     x.next += 1;
     x.due = @max(x.due, now -| @as(u64, @intFromFloat(0.1 * Midi.second()))) + @as(u64, @intFromFloat(long * Midi.second()));
     t.at = s.chords.steps[i].at;
@@ -188,9 +233,9 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
         .sheet => {
             const f = strip(ui, s);
             const place = @as(i64, @max(0, x - f.x + t.from)) * bar;
-            const tick_: u32 = @intCast(@min(@divTrunc(place, perBar(s, f)), h.long));
-            const by: u32 = if (ui.fine) beat else bar;
-            t.at = @min(tick_ / by * by, h.long);
+            const tick_: u32 = @intCast(@min(@divTrunc(place, perBar(ui, s, f)), h.long));
+            const by: u32 = if (ui.fine) @min(t.gridTicks(), beat) else t.gridTicks();
+            t.at = if (tick_ == h.long) h.long else tick_ / by * by;
             t.under = 0;
             // A chord that begins within this bar is meant itself.
             if (h.find(@floatFromInt(@min(tick_, h.long -| 1)))) |i| if (tick_ < h.long) {
@@ -199,10 +244,57 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             };
             if (twice) name(ui, s, null);
         },
-        .edge => |i| if (i < h.count) {
+        .edge, .tail => |i| if (i < h.count) {
             t.at = h.steps[i].at;
-            ui.drag = .{ .chords = .{ .index = i, .x = x } };
+            const tail = what == .tail;
+            const width = perBar(ui, s, strip(ui, s));
+            ui.drag = .{ .chords = .{ .index = i, .x = x, .origin = if (tail) h.end(i) else h.steps[i].at, .width = width, .tail = tail } };
         },
+        .grid => |by| {
+            t.grid = @intCast(@mod(@as(i32, @intCast(t.grid)) + by, @as(i32, grids.len)));
+            reveal(ui, s);
+        },
+        .page => |by| {
+            const f = strip(ui, s);
+            t.from = @max(0, t.from + by * @max(1, f.w - 60));
+        },
+        .zoom => |by| {
+            t.zoom = @intCast(std.math.clamp(@as(i32, t.zoom) + by, -2, 3));
+            reveal(ui, s);
+        },
+        .duplicate => duplicate(ui, s),
+        .duration => |by| if (selected(ui, s)) |i| {
+            const step = t.dragTicks();
+            const end = h.end(i);
+            const dest = if (by > 0) (end / step + 1) * step else (end - 1) / step * step;
+            t.at = h.steps[i].at;
+            if (dest <= t.at or (i + 1 < h.count and dest >= h.end(i + 1)) or dest > Harmony.longest) {
+                ui.status = "No room at this step. Choose a finer grid or move the next chord.";
+                return;
+            }
+            h.resizeEnd(i, dest);
+            told(s);
+            reveal(ui, s);
+        } else nothing(ui),
+        .invert, .extend => |by| if (selected(ui, s)) |i| {
+            t.at = h.steps[i].at;
+            const c = h.steps[i].chord;
+            const changed = if (what == .invert) c.inverted(by) else c.extended(by);
+            _ = put(ui, s, changed);
+            reveal(ui, s);
+        } else nothing(ui),
+        .bars => {
+            // Quick lengths only grow the arrangement. Use /2 or - to trim.
+            const sizes = [_]u32{ 4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256 };
+            for (sizes) |n| {
+                if (n * bar <= h.long) continue;
+                h.resize(n * bar);
+                told(s);
+                break;
+            } else ui.status = "Use + for one more bar or /2 to shorten the progression.";
+        },
+        .form => t.form = @fromBackingInt(@intCast((@as(u32, @backingInt(t.form)) + 1) % std.enums.values(ways.Form).len)),
+        .score => Score.showHarmony(ui, s),
         .chip => |c| if (twice) walk(ui, s, 1) else {
             _ = put(ui, s, c);
         },
@@ -228,7 +320,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             t.tour = null;
             ui.trial.end(s);
         } else if (h.on()) {
-            t.tour = .{ .next = begins(ui, s) orelse 0, .due = 0 };
+            t.tour = .{ .next = begins(ui, s) orelse 0, .due = 0, .serial = h.serial };
         } else nothing(ui),
         .move => |by| {
             h.transpose(by);
@@ -240,11 +332,14 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             told(s);
             t.reset();
         },
-        .count => t.way.count = if (t.way.count >= 5) 3 else t.way.count + 1,
-        .lay => t.way.lay = @fromBackingInt(@intCast((@as(u32, @backingInt(t.way.lay)) + 1) % 3)),
-        .bass => t.way.bass = !t.way.bass,
+        .count => {
+            h.voicing.count = if (h.voicing.count >= voices.most) 2 else h.voicing.count + 1;
+            if (h.voicing.count == 2) h.voicing.bass = false;
+        },
+        .lay => s.chords.voicing.lay = @fromBackingInt(@intCast((@as(u32, @backingInt(s.chords.voicing.lay)) + 1) % 3)),
+        .bass => s.chords.voicing.bass = !s.chords.voicing.bass,
         .long => |how| {
-            const n = h.long / bar;
+            const n = whole(h.long, bar) / bar;
             switch (how) {
                 .half => h.resize(@max(1, n / 2) * bar),
                 .less => h.resize(@max(1, n -| 1) * bar),
@@ -262,7 +357,24 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
         .row => |by| nextRow(t, Score.keyOf(s).dark(), by),
         .use => use(ui, s),
     }
-    if (what == .count or what == .lay or what == .bass) if (here(ui, s)) |i| listen(ui, s, h.steps[i].chord, null);
+    if (what == .count or what == .lay or what == .bass) {
+        h.touched();
+        told(s);
+        if (selected(ui, s)) |i| listen(ui, s, h.steps[i].chord, null);
+    }
+}
+pub fn duplicate(ui: *Ui, s: *Session) void {
+    const i = selected(ui, s) orelse return nothing(ui);
+    const h = &s.chords;
+    if (!h.duplicate(i)) {
+        ui.status = "No room to duplicate this chord. The progression is unchanged.";
+        return;
+    }
+    ui.chords.tour = null;
+    ui.chords.at = h.steps[i + 1].at;
+    told(s);
+    reveal(ui, s);
+    listen(ui, s, h.steps[i + 1].chord, h.steps[i].chord);
 }
 fn nothing(ui: *Ui) void {
     ui.status = "There are no chords yet. Choose one below, or type a name such as Am7.";
@@ -310,11 +422,23 @@ fn hear(ui: *Ui, s: *Session) void {
         ui.status = "There is nothing in this clip but drums, so it has no chords.";
         return;
     }
-    var room: [Harmony.most]theory.hear.Found = undefined;
-    const found = theory.hear.chordsOf(alloc, list.items, long, 2 * beat, s.chords.key orelse theory.hear.keyOf(list.items), &room) catch |e| return ui.say(e);
+    var room: [Harmony.most + 1]theory.hear.Found = undefined;
+    const found = theory.hear.chordsOf(alloc, list.items, long, @min(2 * beat, ui.chords.gridTicks()), s.chords.key orelse theory.hear.keyOf(list.items), &room) catch |e| return ui.say(e);
+    if (found.len > Harmony.most) {
+        ui.status = "More than 256 chords detected. Choose a longer STEP.";
+        return;
+    }
     if (s.time.front) {
         // Its bars of the song get these chords, and the others keep theirs.
         const from: u32 = @intFromFloat(@min(Score.placeOf(s), Harmony.longest - bar));
+        var kept: usize = 0;
+        for (s.chords.list()) |x| {
+            if (x.at < from or x.at >= from + long) kept += 1;
+        }
+        if (kept + found.len > Harmony.most or from + long > Harmony.longest) {
+            ui.status = "No room for these changes. Existing chords are unchanged.";
+            return;
+        }
         var i = s.chords.count;
         while (i > 0) {
             i -= 1;
@@ -327,7 +451,7 @@ fn hear(ui: *Ui, s: *Session) void {
     } else {
         var steps: [Harmony.most]theory.write.At = undefined;
         for (found, steps[0..found.len]) |x, *y| y.* = .{ .at = x.at, .chord = x.chord };
-        s.chords.take(whole(long, bar), steps[0..found.len]);
+        s.chords.take(long, steps[0..found.len]);
         ui.chords.at = 0;
     }
     told(s);
@@ -335,79 +459,131 @@ fn hear(ui: *Ui, s: *Session) void {
     ui.status = style.print(&ui.chords.words, "{d} chord{s} in {s}.", .{ found.len, if (found.len == 1) "" else "s", s.chords.home.text(&buf) });
     reveal(ui, s);
 }
-/// The chords as notes on the open lane of the open clip, as long as it is.
+/// Plan the entire write before changing the destination. The MIDI clip's loop
+/// uses sixteenths, while a note can end on any tick, including half a step.
 fn write(ui: *Ui, s: *Session) !void {
-    if (!s.chords.on()) return nothing(ui);
-    if (s.slot() == null) {
-        if (s.time.front or s.strip().sort() != .midi or s.at(s.open) != null) {
-            ui.status = "Open a MIDI clip first, or an empty place of a MIDI track in the grid.";
-            return;
-        }
+    const h = &s.chords;
+    if (!h.on()) return nothing(ui);
+    const dest = s.slot();
+    if (dest == null and (s.time.front or s.strip().sort() != .midi or s.at(s.open) != null)) {
+        ui.status = "Open a MIDI clip or an empty slot on a MIDI track.";
+        return;
+    }
+    if (s.lane() == Track.drum_lane) {
+        ui.status = "Choose a pitched lane in Clip before writing chords.";
+        return;
+    }
+    const initial: u32 = if (dest) |d| if (s.time.front or d.clip.count > 0 or d.clip.sequencer) @intCast(d.clip.length()) else 0 else 0;
+    const long: u32 = if (s.time.front) initial else if (initial <= whole(h.long, Track.ticks_per_step)) h.long else initial;
+    if (long > Track.Clip.max_steps * Track.ticks_per_step) {
+        ui.status = "A MIDI clip holds 64 bars. Open SHEET to export the full progression.";
+        return;
+    }
+    var room: [Harmony.most + 1]theory.write.At = undefined;
+    const all = h.over(Score.placeOf(s), long, &room);
+    if (all.len > Harmony.most) {
+        ui.status = "More than 256 chord attacks in this clip. Use a shorter clip or export from SHEET.";
+        return;
+    }
+    if (all.len == 0) {
+        ui.status = "No chord sounds in this part of the song.";
+        return;
+    }
+    var list: [Harmony.most]Chord = undefined;
+    for (all, list[0..all.len]) |a, *b| b.* = a.chord;
+    var keys: [Harmony.most]voices.Keys = undefined;
+    try voices.lead(s.engine.alloc, list[0..all.len], h.voicing, keys[0..all.len]);
+    const lane = s.lane();
+    var needed: usize = if (dest) |d| d.clip.count else 0;
+    for (all, keys[0..all.len]) |a, *k| {
+        needed += k.count;
+        if (dest) |d| for (k.slice()) |pitch| {
+            for (d.clip.notes()) |m| if (m.start == a.at and m.pitch == pitch and m.lane == lane) {
+                needed -= 1;
+                break;
+            };
+        };
+    }
+    if (needed > Track.Clip.max_played) {
+        ui.status = "The clip would exceed 1,024 notes. Reduce VOICES or export from SHEET. No notes changed.";
+        return;
+    }
+    if (dest == null) {
         try s.blankClip(s.open);
         s.show(s.open);
     }
     const c = &s.slot().?.clip;
-    if (s.lane() == Track.drum_lane) {
-        ui.status = "This lane plays drums. Choose another one for the chords, in the clip view.";
-        return;
-    }
-    // One that is empty becomes as long as the chords.
-    if (!s.time.front and c.count == 0 and !c.sequencer) c.steps = @intCast(@min(Track.Clip.max_steps, s.chords.long / Track.ticks_per_step));
-    const long: u32 = @intCast(c.length());
-    var room: [Harmony.most]theory.write.At = undefined;
-    const all = s.chords.over(Score.placeOf(s), long, &room);
-    var list: [Harmony.most]Chord = undefined;
-    for (all, list[0..all.len]) |a, *b| b.* = a.chord;
-    var keys: [Harmony.most]voices.Keys = undefined;
-    try voices.lead(s.engine.alloc, list[0..all.len], ui.chords.way, keys[0..all.len]);
+    if (!s.time.front) c.steps = @intCast(whole(long, Track.ticks_per_step) / Track.ticks_per_step);
     for (c.played[0..c.count]) |*m| m.marked = false;
-    var full = false;
     for (all, keys[0..all.len], 0..) |a, *k, i| {
         const end = if (i + 1 < all.len) all[i + 1].at else long;
         for (k.slice()) |pitch| {
-            const there = for (c.played[0..c.count]) |*m| {
-                if (m.start == a.at and m.pitch == pitch and m.lane == s.lane()) break m;
-            } else null;
-            if (there) |m| {
-                m.length = end - a.at;
-                m.marked = true;
-            } else if (!c.add(.{ .start = a.at, .length = end - a.at, .lane = @intCast(s.lane()), .pitch = pitch, .velocity = 88, .marked = true })) {
-                full = true;
-            }
+            for (c.played[0..c.count]) |*m| {
+                if (m.start == a.at and m.pitch == pitch and m.lane == lane) {
+                    m.length = end - a.at;
+                    m.marked = true;
+                    break;
+                }
+            } else if (!c.add(.{ .start = a.at, .length = end - a.at, .lane = @intCast(lane), .pitch = pitch, .velocity = 88, .marked = true })) unreachable;
         }
     }
+    c.version +%= 1;
     s.commit();
-    ui.status = if (full) "This clip is full. It has the first of the chords." else style.print(&ui.chords.words, "{d} chord{s} in the clip. SCORE or CLIP shows them.", .{ all.len, if (all.len == 1) " is" else "s are" });
+    if (sheetArea(ui, s) == null) Score.showHarmony(ui, s);
+    ui.status = style.print(&ui.chords.words, "{d} chord{s} written. SHEET follows the progression. CLIP shows the MIDI notes.", .{ all.len, if (all.len == 1) "" else "s" });
 }
-/// New chords, one for each bar, or only for those bars where none begins.
+
+/// The number of slots is explicit. Never silently regenerate a shorter
+/// progression or discard hand-edited changes that fall between divisions.
 fn invent(ui: *Ui, s: *Session, gaps: bool) void {
     const t = &ui.chords;
     const h = &s.chords;
-    const n: u32 = std.math.clamp(if (h.long == 0) 4 else h.long / bar, 1, 64);
-    var fixed: [64]?Chord = @splat(null);
+    const step = t.gridTicks();
+    const long = if (h.long == 0) 4 * bar else h.long;
+    const n = whole(long, step) / step;
+    if (n > Harmony.most) {
+        ui.status = "More than 256 chord positions. Choose a longer STEP or fewer bars.";
+        return;
+    }
+    var fixed: [Harmony.most]?Chord = @splat(null);
     var free: usize = n;
-    if (gaps) for (h.list()) |x| if (x.at / bar < n) {
-        if (fixed[x.at / bar] == null) free -= 1;
-        // The last one of a bar leads into the next.
-        fixed[x.at / bar] = x.chord;
+    if (gaps) for (h.list()) |x| {
+        if (fixed[x.at / step] == null) free -= 1;
+        fixed[x.at / step] = x.chord;
     };
     if (free == 0) {
-        ui.status = "Every bar has a chord already. Delete those that you do not like, and FILL finds others.";
+        ui.status = "Every step has a chord. Remove one or choose a finer STEP, then FILL GAPS.";
+        return;
+    }
+    if (gaps and h.count + free > Harmony.most) {
+        ui.status = "No room for more chords. The progression is unchanged.";
         return;
     }
     t.seed +%= 1;
-    var out: [64]Chord = undefined;
-    ways.write(Score.keyOf(s), t.shape, @as(f32, @floatFromInt(t.daring)) / 4, t.seed, fixed[0..n], out[0..n]);
-    if (!gaps) {
-        const long = h.long;
-        h.clear();
-        h.resize(@max(long, n * bar));
+    var out: [Harmony.most]Chord = undefined;
+    ways.arrange(Score.keyOf(s), t.shape, @as(f32, @floatFromInt(t.daring)) / 4, t.seed, t.form, fixed[0..n], out[0..n]);
+    // Merge sorted changes, retaining even several hand-placed chords per cell.
+    var changes: [Harmony.most]theory.write.At = undefined;
+    var count: usize = 0;
+    var old: usize = 0;
+    for (out[0..n], fixed[0..n], 0..) |chord, existing, i| {
+        if (existing != null) {
+            while (old < h.count and h.steps[old].at / step == i) : (old += 1) {
+                changes[count] = h.steps[old];
+                count += 1;
+            }
+        } else {
+            changes[count] = .{ .at = @intCast(i * step), .chord = chord };
+            count += 1;
+        }
     }
-    for (out[0..n], fixed[0..n], 0..) |c, old, i| if (old == null) {
-        _ = h.put(@intCast(i * bar), c);
-    };
+    @memcpy(h.steps[0..count], changes[0..count]);
+    h.count = @intCast(count);
+    h.long = long;
+    h.touched();
     told(s);
     t.at = @min(t.at, h.long);
+    reveal(ui, s);
 }
 /// The next one of the list for a key like this, for a light one goes nowhere in minor.
 fn nextRow(t: *State, dark: bool, by: i32) void {
@@ -430,6 +606,14 @@ fn use(ui: *Ui, s: *Session) void {
     const steps = ways.fromLibrary(rowOf(t, k), k.tonic, &room);
     var long: u32 = 0;
     for (steps) |x| long += x.ticks;
+    var kept: usize = 0;
+    for (h.list()) |x| {
+        if (x.at < t.at or x.at >= t.at + long) kept += 1;
+    }
+    if (kept + steps.len > Harmony.most or t.at + long > Harmony.longest) {
+        ui.status = "No room for this row. Existing chords are unchanged.";
+        return;
+    }
     var i = h.count;
     while (i > 0) {
         i -= 1;
@@ -439,10 +623,7 @@ fn use(ui: *Ui, s: *Session) void {
     const before = if (h.count == 0) 0 else h.long;
     var at = t.at;
     for (steps) |x| {
-        if (!h.put(at, x.chord)) {
-            ui.status = "There is no room for more chords.";
-            break;
-        }
+        if (!h.put(at, x.chord)) unreachable;
         at += x.ticks;
     }
     h.resize(@max(before, whole(at, bar)));
@@ -454,19 +635,33 @@ pub fn move(ui: *Ui, s: *Session, x: i32) void {
     const g = &ui.drag.chords;
     if (!g.moved and @abs(x - g.x) < 3) return;
     g.moved = true;
-    const f = strip(ui, s);
-    const place = @divTrunc(@as(i64, x - f.x + ui.chords.from) * bar, perBar(s, f));
-    s.chords.shift(g.index, @divFloor(place + beat / 2, beat) * beat, beat);
-    if (g.index < s.chords.count) ui.chords.at = s.chords.steps[g.index].at;
+    const h = &s.chords;
+    if (g.index >= h.count or g.width <= 0) return;
+    const by: i64 = ui.chords.dragTicks();
+    const delta = @divTrunc((@as(i64, x) - g.x) * bar, g.width);
+    const to = @divFloor(g.origin + delta + @divTrunc(by, 2), by) * by;
+    const j = g.index + @as(usize, @intFromBool(g.tail));
+    if ((j > 0 and h.steps[j - 1].at >= g.origin) or (j < h.count and h.end(j) <= g.origin)) return;
+    const low: i64 = if (j == 0) 0 else h.steps[j - 1].at + @min(by, g.origin - h.steps[j - 1].at);
+    const high: i64 = if (j == h.count) Harmony.longest else h.end(j) - @min(by, h.end(j) - g.origin);
+    const dest = std.math.clamp(to, low, high);
+    if (g.tail) h.resizeEnd(g.index, dest) else h.shift(g.index, dest, 1);
+    ui.chords.at = h.steps[g.index].at;
     told(s);
 }
 pub fn drop(ui: *Ui, s: *Session, g: *const Grip) void {
     if (!g.moved and g.index < s.chords.count) listen(ui, s, s.chords.steps[g.index].chord, null);
 }
-pub fn wheel(ui: *Ui, dx: i32, dy: i32) void {
+pub fn wheel(ui: *Ui, s: *const Session, y: i32, dx: i32, dy: i32) void {
+    const f = strip(ui, s);
+    if (y < f.y + f.h) {
+        ui.chords.from +|= if (@abs(dx) > @abs(dy)) dx else dy;
+        return;
+    }
+    if (sheetArea(ui, s)) |sheet| if (y >= sheet.y) return Score.wheelHarmony(ui, dx, dy);
     const t = &ui.chords;
     if (@abs(dx) > @abs(dy)) {
-        t.from += dx;
+        t.from +|= dx;
         return;
     }
     t.turned += dy;
@@ -487,6 +682,8 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
             const now = if (begins(ui, s)) |i| s.chords.steps[i].chord else null;
             _ = put(ui, s, if (now != null and now.?.same(three)) ways.onStep(k, step, 4) orelse three else three);
         },
+        '[', ']' => press(ui, s, .{ .duration = if (ch == '[') -1 else 1 }, 0, 0, false),
+        'i', 'I' => press(ui, s, .{ .invert = if (mods.shift) -1 else 1 }, 0, 0, false),
         'l', 'L' => press(ui, s, .listen, 0, 0, false),
         0x7f, 0xf728 => erase(ui, s),
         0xf702, 0xf703 => walk(ui, s, if (ch == 0xf702) -1 else 1),
@@ -537,31 +734,105 @@ fn equip(b: *Tools, ui: *const Ui, s: *const Session) void {
     b.add(.{ .group = .tools, .least = 74, .label = if (t.tour != null) "■ LISTEN" else "▶ LISTEN", .color = style.teal, .lit = t.tour != null, .action = .{ .chords = .listen } });
     b.add(.{ .group = .tools, .least = 90, .label = "FROM CLIP", .action = .{ .chords = .hear } });
     b.add(.{ .group = .tools, .least = 82, .label = "TO NOTES", .color = style.teal, .action = .{ .chords = .notes } });
-    b.add(.{ .group = .tools, .least = 82, .label = b.print("{d} VOICES", .{t.way.count}), .action = .{ .chords = .count }, .apart = true });
-    b.add(.{ .group = .tools, .least = 62, .label = b.upper(@tagName(t.way.lay)), .action = .{ .chords = .lay } });
-    b.add(.{ .group = .tools, .least = 56, .label = "BASS", .color = style.teal, .lit = t.way.bass, .action = .{ .chords = .bass } });
+    b.add(.{ .group = .tools, .least = 64, .label = "SHEET", .color = style.teal, .lit = ui.score.harmony, .action = .{ .chords = .score } });
+    b.add(.{ .group = .tools, .least = 82, .label = b.print("{d} VOICES", .{s.chords.voicing.count}), .action = .{ .chords = .count }, .apart = true });
+    b.add(.{ .group = .tools, .least = 62, .label = b.upper(@tagName(s.chords.voicing.lay)), .action = .{ .chords = .lay } });
+    b.add(.{ .group = .tools, .least = 56, .label = "BASS", .color = style.teal, .lit = s.chords.voicing.bass, .action = .{ .chords = .bass } });
     b.add(.{ .group = .tools, .least = 36, .label = "-1", .action = .{ .chords = .{ .move = -1 } }, .apart = true });
     b.add(.{ .group = .tools, .least = 36, .label = "+1", .action = .{ .chords = .{ .move = 1 } } });
     b.add(.{ .group = .tools, .least = 60, .label = "CLEAR", .color = style.red, .action = if (h.count > 0) .{ .chords = .clear } else null });
     const n = h.long / bar;
+    const total = if (h.long % bar == 0) b.print("{d} BAR{s}", .{ n, if (n == 1) "" else "S" }) else b.print("{d:.2} BARS", .{@as(f32, @floatFromInt(h.long)) / bar});
     b.add(.{ .group = .length, .least = 40, .label = "/2", .action = .{ .chords = .{ .long = .half } } });
     b.add(.{ .group = .length, .least = 40, .label = "-", .action = .{ .chords = .{ .long = .less } } });
-    b.add(.{ .group = .length, .least = 66, .label = b.print("{d} BAR{s}", .{ n, if (n == 1) "" else "S" }), .color = style.bright, .sort = .words });
+    b.add(.{ .group = .length, .least = 88, .label = total, .color = style.cv, .action = .{ .chords = .bars } });
     b.add(.{ .group = .length, .least = 40, .label = "+", .action = .{ .chords = .{ .long = .more } } });
     b.add(.{ .group = .length, .least = 40, .label = "×2", .action = .{ .chords = .{ .long = .twice } } });
 }
-const strip_h = 58;
+const strip_h = 60;
+const edit_h = 29;
+/// Keep rhythmic entry, editing and navigation visible when the lower half
+/// of the editor is displaying sheet music.
+fn editRow(ui: *Ui, s: *const Session, f: Area) void {
+    const t = &ui.chords;
+    const h = &s.chords;
+    const compact = f.w < 930;
+    const index = selected(ui, s);
+    const chord = if (index) |i| h.steps[i].chord else Chord{};
+    var grid_text: [32]u8 = undefined;
+    var chord_text: [Chord.longest]u8 = undefined;
+    var inv: [24]u8 = undefined;
+    const step = style.print(&grid_text, "{s}{s}", .{ if (compact) "" else "STEP ", grids[t.grid][0] });
+    const inversion = if (chord.inversion()) |n| if (n == 0 and !h.voicing.bass) "AUTO" else style.print(&inv, "INV {d}", .{n}) else "SLASH";
+    const Button = struct { width: i32, label: []const u8, action: Press, tint: u32 = style.dim, gap: i32 = 3 };
+    const editing = [_]Button{
+        .{ .width = 26, .label = "←", .action = .{ .grid = -1 } },
+        .{ .width = 84, .label = step, .action = .{ .grid = 1 }, .tint = style.cv },
+        .{ .width = 26, .label = "→", .action = .{ .grid = 1 } },
+        .{ .width = 55, .label = "DUP", .action = .duplicate, .tint = style.teal, .gap = 12 },
+        .{ .width = 56, .label = "LEN -", .action = .{ .duration = -1 } },
+        .{ .width = 56, .label = "LEN +", .action = .{ .duration = 1 } },
+        .{ .width = 28, .label = "-", .action = .{ .extend = -1 }, .gap = 12 },
+        .{ .width = 108, .label = if (index != null) chord.text(h.home, &chord_text) else "EXTEND", .action = .{ .extend = 1 }, .tint = style.teal },
+        .{ .width = 28, .label = "+", .action = .{ .extend = 1 } },
+        .{ .width = 28, .label = "←", .action = .{ .invert = -1 }, .gap = 12 },
+        .{ .width = 66, .label = if (index != null) inversion else "INV", .action = .{ .invert = 1 }, .tint = style.cv },
+        .{ .width = 28, .label = "→", .action = .{ .invert = 1 } },
+        .{ .width = 94, .label = ways.formName(t.form), .action = .form, .tint = style.teal, .gap = 12 },
+        .{ .width = 65, .label = if (compact) "Z -" else "ZOOM -", .action = .{ .zoom = -1 }, .gap = 12 },
+        .{ .width = 65, .label = if (compact) "Z +" else "ZOOM +", .action = .{ .zoom = 1 } },
+        .{ .width = 33, .label = "←", .action = .{ .page = -1 }, .gap = 12 },
+        .{ .width = 33, .label = "→", .action = .{ .page = 1 } },
+    };
+    var total: i32 = 0;
+    for (editing, 0..) |b, i| total += b.width + if (i == 0) @as(i32, 0) else b.gap;
+    const width = @min(f.w, 1300);
+    const y = f.y - edit_h;
+    var u: i32 = 0;
+    for (editing, 0..) |b, i| {
+        if (i > 0) u += b.gap;
+        const x = f.x + @divTrunc(u * width, total);
+        u += b.width;
+        const w = f.x + @divTrunc(u * width, total) - x;
+        ui.small(x, y, w, edit_h - 6, style.fit(b.label, style.small(w - 4)), b.tint, false, .{ .chords = b.action });
+    }
+    if (f.w - width >= 86) {
+        var summary: [48]u8 = undefined;
+        const status = style.print(&summary, "{d} / {d}", .{ if (index) |i| i + 1 else 0, h.count });
+        ui.screen.center(.small, f.x + width + @divTrunc(f.w - width, 2), y + 11, style.dim, status, 0);
+    }
+}
 fn strip(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
     var b = Tools{};
     equip(&b, ui, s);
-    return .{ .x = d.x + 16, .y = d.y + 32 + b.rows(d.w - 32) * Tools.row_h, .w = d.w - 32, .h = strip_h };
+    return .{ .x = d.x + 16, .y = d.y + 32 + b.rows(d.w - 32) * Tools.row_h + edit_h, .w = d.w - 32, .h = strip_h };
 }
 /// How wide a bar is. There is always room for one more.
-fn perBar(s: *const Session, f: Area) i32 {
-    const n: i32 = @intCast(@max(4, s.chords.long / bar + 1));
-    return std.math.clamp(@divTrunc(f.w, n), 54, 160);
+fn perBar(ui: *const Ui, s: *const Session, f: Area) i32 {
+    if (ui.drag == .chords) return ui.drag.chords.width;
+    const n: i32 = @intCast(@max(4, whole(s.chords.long, bar) / bar + 1));
+    // After reopening, the entry grid can be coarser than the saved events.
+    var shortest = ui.chords.gridTicks();
+    for (s.chords.list(), 0..) |event, i| shortest = @min(shortest, s.chords.end(i) - event.at);
+    const slots: i32 = @intCast(bar / @max(beat / 8, shortest));
+    const regular = @max(slots * 46, std.math.clamp(@divTrunc(f.w, n), 76, 174));
+    const ratio = [_]i32{ 1, 2, 4, 6, 8, 12 };
+    return @max(48, @divTrunc(regular * ratio[@intCast(ui.chords.zoom + 2)], 4));
 }
+/// In a tall Clip workspace keep the chord palette and a live score open
+/// together. Compact views can give all the remaining height to either.
+pub fn sheetArea(ui: *const Ui, s: *const Session) ?Area {
+    if (!ui.low or ui.tab != .chords) return null;
+    const f = strip(ui, s);
+    const d = ui.areas().detail;
+    const top = f.y + f.h + 8;
+    const available = d.y + d.h - top - 4;
+    if (!ui.score.harmony and (!s.chords.on() or available < 394)) return null;
+    const panel = if (ui.score.harmony) @as(i32, 0) else 154;
+    return .{ .x = f.x, .y = top + panel, .w = f.w, .h = available - panel };
+}
+
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     const t = &ui.chords;
@@ -573,27 +844,34 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     b.place(d.x + 16, d.y + 32, d.w - 32);
     b.draw(ui);
     const f = strip(ui, s);
+    editRow(ui, s, f);
     drawStrip(ui, s, f);
     const y = f.y + f.h + 8;
     const rest = Area{ .x = f.x, .y = y, .w = f.w, .h = d.y + d.h - y - 4 };
     if (rest.h < 20) return;
-    ui.within(rest);
-    defer ui.whole();
-    const chip_w = 64;
+    if (ui.score.harmony) return Score.drawHarmony(ui, s, rest);
+    const score = sheetArea(ui, s);
+    const height = if (score) |area| area.y - y - 6 else rest.h;
+    ui.within(.{ .x = rest.x, .y = rest.y, .w = rest.w, .h = height });
+    const chip_w = std.math.clamp(@divTrunc(rest.w - 416, 7), 40, 64);
     const left = 7 * chip_w;
-    const right = 240;
+    const right = @min(240, @max(204, @divTrunc(rest.w, 4)));
     drawScale(ui, s, rest.x, y, chip_w);
-    drawIdeas(ui, s, .{ .x = rest.x + left + 14, .y = y, .w = rest.w - left - right - 28, .h = rest.h });
+    if (rest.w - left - right >= 122) drawIdeas(ui, s, .{ .x = rest.x + left + 14, .y = y, .w = rest.w - left - right - 28, .h = height });
     drawMakers(ui, s, rest.x + rest.w - right, y, right);
+    ui.whole();
+    if (score) |area| Score.drawHarmony(ui, s, area);
 }
 fn drawStrip(ui: *Ui, s: *const Session, f: Area) void {
     const g = &ui.screen;
     const t = &ui.chords;
     const h = &s.chords;
     const k = Score.keyOf(s);
-    const per = perBar(s, f);
-    const bars: i32 = @intCast(h.long / bar);
-    t.from = std.math.clamp(t.from, 0, @max(0, (bars + 1) * per - f.w));
+    const per = perBar(ui, s, f);
+    const bars: i32 = @intCast(whole(h.long, bar) / bar);
+    const tail: i32 = @intCast(@divTrunc(@as(i64, h.long) * per, bar));
+    const next = @min(per, 174);
+    t.from = std.math.clamp(t.from, 0, @max(0, tail + next - f.w));
     ui.within(f);
     defer ui.whole();
     g.rect(f.x, f.y, f.w, f.h, style.deep);
@@ -611,19 +889,25 @@ fn drawStrip(ui: *Ui, s: *const Session, f: Area) void {
         const x = x0 + i * per;
         g.rect(x, f.y, 1, f.h, style.edge);
         g.text(.small, x + 4, f.y, style.off, style.print(&buf, "{d}", .{i + 1}));
-        if (i == bars) {
-            g.frame(x + 2, top, per - 6, tall, style.edge);
-            if (ui.typing != .chord or t.at != h.long) g.center(.body, x + @divTrunc(per - 2, 2), top + @divTrunc(tall, 2), style.off, "+", 0);
+        const step = t.dragTicks();
+        var at = step;
+        while (at < bar) : (at += step) {
+            const px = x + @divTrunc(@as(i32, @intCast(at)) * per, bar);
+            if (px >= x0 + tail) break;
+            g.rect(px, f.y + 5, 1, 8, if (at % beat == 0) style.dim else style.edge);
         }
     }
-    if (h.count == 0) g.text(.body, x0 + (bars + 1) * per + 12, f.y + 26, style.dim, style.fit("Choose a chord below, or type a name such as Am7. Return goes on to the next bar.", style.body(f.x + f.w - x0 - (bars + 1) * per - 20)));
+    const add_x = x0 + tail + 2;
+    g.frame(add_x, top, next - 6, tall, style.edge);
+    if (ui.typing != .chord or t.at != h.long) g.center(.body, add_x + @divTrunc(next - 6, 2), top + @divTrunc(tall, 2), style.dim, "+", 0);
+    if (h.count == 0) g.text(.body, add_x + next + 12, f.y + 26, style.dim, style.fit("Choose a chord or type its name. Return advances one STEP.", style.body(f.x + f.w - add_x - next - 20)));
     for (h.list(), 0..) |q, n| {
         const x = x0 + @as(i32, @intCast(@divTrunc(@as(i64, q.at) * per, bar)));
         const end = x0 + @as(i32, @intCast(@divTrunc(@as(i64, h.end(n)) * per, bar)));
         if (end < f.x or x > f.x + f.w) continue;
         const color = colorOf(q.chord, k);
         const lit = chosen == n;
-        const w = end - x - 2;
+        const w: i32 = @max(1, end - x - 2);
         g.rect(x + 1, top, w, tall, Screen.mix(style.panel, color, if (lit) 3 else 1, 8));
         g.rect(x + 1, top, w, 3, color);
         // How much it wants to go on.
@@ -632,7 +916,12 @@ fn drawStrip(ui: *Ui, s: *const Session, f: Area) void {
         g.text(.body, x + 6, top + 8, if (sounds == n) color else style.bright, style.fit(q.chord.text(k, &buf), style.body(w - 10)));
         g.text(.small, x + 6, top + 27, style.dim, style.fit(q.chord.numeral(k, &small), style.small(w - 12)));
         if (lit) g.frame(x + 1, top, w, tall, style.bright);
-        ui.hit(x - 3, top, 8, tall, .{ .chords = .{ .edge = n } });
+        // Adjacent regions meet without overlapping. Grabbing either
+        // edge moves the same boundary and keeps the intended chord selected.
+        const tip = std.math.clamp(@divTrunc(end - x, 4), 1, 9);
+        if (w >= 22) g.rect(end - 5, top + 12, 2, tall - 23, if (lit) style.bright else style.dim);
+        ui.hit(x, top, tip, tall, .{ .chords = .{ .edge = n } });
+        ui.hit(end - tip, top, tip, tall, .{ .chords = .{ .tail = n } });
     }
     if (now) |at| g.rect(x0 + @as(i32, @intFromFloat(at * @as(f64, @floatFromInt(per)) / bar)), f.y, 2, f.h, style.bright);
     if (ui.focus == .chords) {
@@ -640,7 +929,7 @@ fn drawStrip(ui: *Ui, s: *const Session, f: Area) void {
         g.rect(x, f.y, 2, f.h, style.cv);
         g.rect(x - 2, f.y, 6, 3, style.cv);
         if (ui.typing == .chord) {
-            const w = @max(per - 2, Screen.measure(.body, ui.text.text(), 0) + 24);
+            const w = @max(@min(per, 174) - 2, Screen.measure(.body, ui.text.text(), 0) + 24);
             g.rect(x + 1, top, w, tall, style.raised);
             g.frame(x + 1, top, w, tall, style.cv);
             var more: [96]u8 = undefined;
@@ -758,5 +1047,5 @@ pub fn hint(ui: *const Ui, s: *const Session) []const u8 {
     _ = s;
     if (ui.typing == .chord) return "Names go like C, F#m7, Bbmaj9, Dsus4 or G7/B. Return takes it and goes on, Esc leaves it.";
     if (ui.focus != .chords) return "Click a bar, then a chord. The key and the chords belong to the whole song, and the MIDI device Flyway follows them.";
-    return "A to G type a name, 1 to 7 are the steps of the scale. Arrows walk, and move by semitones. L listens, Delete takes away.";
+    return "STEP sets entry and writing. Drag either edge or use [ ]. Cmd+D duplicates. -/+ changes extensions, I inverts, L listens. SHEET shows notation.";
 }

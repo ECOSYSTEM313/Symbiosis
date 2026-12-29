@@ -565,3 +565,31 @@ test "256 channel source routing and last output survive saving, loading and off
         try equal(410, song.places.items[song.places.items.len - 1].row);
     }
 }
+
+test "voice limits require a newer reader only while an integrated synth uses its new setting" {
+    for ([_]Module.Kind{ .sh101, .reef, .grain }) |kind| {
+        const s = try Session.create(alloc, 48000);
+        defer s.destroy();
+        const m = try s.load(0, .{ .kind = kind }, null);
+        const i = Module.voiceIndex(kind).?;
+        const initial = m.get(i);
+        var arena = std.heap.ArenaAllocator.init(alloc);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const before = (try Project.gather(a, s, 0, null)).symbiosis;
+        try expect(before < 26);
+        try equal(1, Project.presetVersion(m));
+        m.set(i, 8);
+        try equal(26, (try Project.gather(a, s, 0, null)).symbiosis);
+        try equal(3, Project.presetVersion(m));
+        const chain = try Project.writeChain(a, s, m.id);
+        try expect(std.mem.startsWith(u8, chain, "{\"symbiosis_chain\":4,"));
+        m.set(i, initial);
+        try equal(before, (try Project.gather(a, s, 0, null)).symbiosis);
+        _ = try Project.takeChain(alloc, s, chain, "Layer");
+        var room: [Session.longest]u32 = undefined;
+        const part = s.patch.find(s.instrument(1, &room)[0]).?;
+        try equal(kind, part.kind);
+        try equal(8, part.get(i));
+    }
+}

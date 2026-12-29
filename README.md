@@ -7,7 +7,7 @@ See [the feature proposals](Docs/FEATURE_PROPOSALS.md) for reviewed ideas for
 the DAW's next production, arrangement, performance, and workflow features,
 and [feature readiness](Docs/READINESS.md) for what is done, untried and missing.
 
-![The grid: a browser at the left, tracks with clips and a mixer in the middle, the SH-101 below](src/app/assets/grid.png)
+![The grid: a browser at the left, tracks with clips and a mixer in the middle, Vela 08 below](src/app/assets/grid.png)
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
 - [**Set lists and stage view**](#set-lists-and-stage-view) for cueing a whole show by keyboard or pedal, with count-ins, lyrics and a backup mix
@@ -32,7 +32,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - [**Mixing**](#mixing) with four VCAs, three mix scenes, two headphone mixes and a control room
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
-- **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
+- **Starling P06**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **73 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 157 Symbiosis instruments and effects available in other programs
@@ -73,7 +73,7 @@ Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTI
 | Page | What to set up |
 | --- | --- |
 | [Audio](#audio-interfaces) | Pick an input and output by name or follow the macOS defaults. Set the buffer, sample rate, main and cue outputs, recording channels and CV connections. |
-| [MIDI](#midi-devices) | Choose what each port plays, controls or syncs. Set timing offsets, takeover and controller surfaces. **RESCAN MIDI** checks for newly connected devices. |
+| [MIDI](#midi-devices) | Choose what each port plays, controls or syncs. Set timing offsets, takeover and controller surfaces. **RESCAN MIDI** checks for newly connected devices. [MIDI Learn](#midi-learn) captures banks of controls. |
 | [DJ Music](#prepare-a-set) | Add collection folders, including subfolders, and **RESCAN** after adding music. |
 | [Plug-ins](#plug-ins) | Add trusted folders containing VST3 or CLAP bundles. **RESCAN** also retries plug-ins that previously failed to open. |
 | [DRUM CANYON](#drum-canyon) | Add kit and sample folders to **Drum samples** in the browser. Use **REFRESH** after changing files on disk. |
@@ -101,7 +101,7 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 - A **sound** becomes a clip on an audio track. On a MIDI track it becomes a sampler, and on a drum pad a drum. Files from the Finder work the same way.
 - Dropped **beside the tracks**, it gets a track of its own.
 - A click on a sound plays it, unless you switch off **▶** beside the search field. **+ Add a folder** adds more places to look for sounds.
-- Beside a name, the browser says what it is. The search knows that and the usual words too, so `compressor` finds Boa and `drum rack` finds DRUM CANYON.
+- Beside a name, the browser says what it is. The search knows that and the usual words too, so `compressor` finds Boa D01 and `drum rack` finds DRUM CANYON.
 
 ### Views and performance lock
 
@@ -418,7 +418,7 @@ Drag a record from the library or Finder onto a deck. You can also select a reco
 - **SYNC** follows the project tempo or the shared [Link](#ableton-link) tempo. **PHASE** also corrects the beat alignment. With Link on, **PHASE** and **SNAP** use the shared beat even while the song is stopped. Drag the speed percentage for manual control over ±16%. **KEY** uses stereo time stretching from half to double speed. Scratching and speeds outside that range use variable pitch.
 - **/2** and **x2** set the size of loops, jumps and rolls. Hold **ROLL** for a repeating fragment and release it to catch up. **SLIP** lets the underlying position advance while you scratch.
 - Assign each strip to **L**, **R** or **THRU**. The crossfader follows an equal-power curve. **THRU** bypasses it. For headphone cueing, assign **Cue 1** to a separate output pair in Audio, then enable **PFL** to hear the dry deck before the fader.
-- **FX** opens the browser and the strip's devices. Drop an effect onto a deck or open **RACK** to patch a different path. **LOW**, **MID** and **HIGH** control the first Three Rivers EQ and cut the band at minimum. **FILTER** controls the first Moon Tide and bypasses it at the center. These are ordinary inserts. You can change them, add plug-ins, route sends or group decks together.
+- **FX** opens the browser and the strip's devices. Drop an effect onto a deck or open **RACK** to patch a different path. **LOW**, **MID** and **HIGH** control the first Rivers E03 EQ and cut the band at minimum. **FILTER** controls the first Moon Tide E14 and bypasses it at the center. These are ordinary inserts. You can change them, add plug-ins, route sends or group decks together.
 
 With computer keys off and the detail panel closed, A–F select decks, Space toggles playback and 1–8 operate hot cues. Up and Down browse, Return loads, Left and Right jump, K toggles key lock, L toggles looping, Z zooms and Escape stops the decks.
 
@@ -449,7 +449,7 @@ Click **MIXER** in the top bar (**MIX** at narrow widths), choose **OPEN MIXER**
 
 ![Mixer Window with channel preamps, four-band EQs, effect strips, sends, long faders and the Tone inspector](src/app/assets/mixer-window.png)
 
-Each track, return and group starts clean with a flat EQ. Its devices feed the preamp, then the EQ, then the usual channel controls. The strip takes no insert slots. You can still put Eight Peaks, a filter bank or another effect anywhere in your rack.
+Each track, return and group starts clean with a flat EQ. Its devices feed the preamp, then the EQ, then the usual channel controls. The strip takes no insert slots. You can still put Peaks E08, a filter bank or another effect anywhere in your rack.
 
 - Click **Clean** above the EQ knobs to choose Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB or Discrete. On **TONE**, try **IRON** set to Nickel or Steel. **DRIVE** pushes the selected stages by up to 30 dB with gain compensation. Use **TRIM** to match the level by ear. Clean with Iron off passes the signal through at any Drive setting.
 - Drag the four coloured knobs to cut or boost up to 15 dB. Drag a dot on either plot sideways for frequency and up or down for gain. In smaller windows the large plot stays available on **TONE**. **Shift** gives finer control. Double-click a knob to reset it. **EQ** bypasses the EQ and filters while keeping the preamp in circuit.
@@ -463,7 +463,7 @@ For an optional [local mix and mastering review](Docs/LOCAL_MIX.md), play a pass
 
 ### MIDI hardware stacks
 
-Try [Studio 8](Docs/Studio/Studio%208.symbiosis), [Studio 128](Docs/Studio/Studio%20128.symbiosis) or [Studio 256](Docs/Studio/Studio%20256.symbiosis). Each blank project has equal numbers of MIDI and audio tracks. **Bass Stack** starts with an SH-101 and two unassigned hardware layers. The largest template fills all track slots. Delete a spare track before adding a group or return.
+Try [Studio 8](Docs/Studio/Studio%208.symbiosis), [Studio 128](Docs/Studio/Studio%20128.symbiosis) or [Studio 256](Docs/Studio/Studio%20256.symbiosis). Each blank project has equal numbers of MIDI and audio tracks. **Bass Stack** starts with a Vela 08 and two unassigned hardware layers. The largest template fills all track slots. Delete a spare track before adding a group or return.
 
 To double a bass or layer a pad, click the **bold arrow** beside a MIDI track name in Session or the Mixer Window. Click again to fold the controls away. The native instrument or plug-in stays on the track. Empty slots use no rack modules.
 
@@ -685,18 +685,55 @@ With **KEYS →** on the drum lane of a track with a drum rack, each column is a
 
 ### Chords
 
-**CHORDS**, or **⌘9**, holds the chords and the key of the song. They are one round of bars that repeats for as long as the song plays. The score writes them above the staff, and the piano roll lights up the keys that belong to them.
+Open **Clip → CHORDS** or press **⌘9**. Try [Chord Studio](Docs/Chord%20Studio.symbiosis) for an empty 32-bar progression on an eight-voice Vela 08 track. Click **MAX** to see the generator and live sheet together. The progression belongs to the song. The piano roll highlights its tones and tracks that follow song chords hear the changes.
 
-![The chords of a song: eight bars with their names and steps, the chords of the scale, what could stand in the place of the chosen one, and the part that writes new ones](src/app/assets/chords.png)
+![The Clip chord editor with a progression, chord suggestions and a live grand staff](src/app/assets/chords.png)
 
-- **Type a name** such as `Am7`, `F#m7b5` or `G7/B`. **Return** takes it and goes on to the next bar. **1** to **7** are the chords of the scale, and the same number again makes it a seventh chord.
-- **Click a chord** below the bars. The first two rows come from the scale, and the third is borrowed from its major or minor sister. The color says what a chord does: at home, on the way, pulling back, leading elsewhere, borrowed or from far away. The bar at its right edge shows how much tension it has.
-- **COULD COME HERE** proposes what fits between the neighbours, and **IN ITS PLACE** what could replace the chosen chord. Each comes with the reason.
-- **WRITE NEW** writes a whole round, and **FILL GAPS** only what is missing. The curve is how the tension should go, and **DARING** how far from the scale it may lead. Below that is a list of 118 well-known progressions. **USE** takes one in your key.
-- **FROM CLIP** hears the chords in the open clip. **TO NOTES** writes them into it, voiced so that each voice moves as little as it can. **VOICES**, **CLOSE**, **OPEN** or **WIDE**, and **BASS** decide how they are laid.
-- **▶ LISTEN** or **L** goes through the chords. **↑ ↓** move one by semitones, and **-1** and **+1** all of them. A click with **Shift** goes to a beat inside the bar, for more than one chord in it. Drag the beginning of a chord to move it.
+#### Enter and edit
 
-The MIDI effect **Flyway** makes a track follow the chords. Put it in front of any instrument, and whatever you play or the sequencer writes lands on a note of the chord that sounds. It can also play the bass, or the whole chord from one key, and take held notes along when the chord changes.
+| Control | Action |
+| --- | --- |
+| **STEP** | Choose whole, half, quarter, eighth, sixteenth or thirty-second notes, or eighth and sixteenth triplets. The arrows beside STEP go in either direction. |
+| **A** through **G**, then **Return** | Enter a chord name and advance one step. Existing changes between grid points are visited too. Double-click in the strip to edit a name. |
+| **1** through **7** | Enter a chord from the scale. Press the same key again for its seventh. The palette also offers chords borrowed from the parallel key. |
+| Drag an edge | Drag the left edge to move a start, or the right edge to change the length. Neighbors share a boundary. The last right edge sets the exact loop end. |
+| **LEN −** and **LEN +** or **[** and **]** | Shorten or lengthen the selected chord. Edges move in quarter notes or the selected finer step. |
+| **DUP** or **⌘D** | Insert an identical chord immediately after the selection. Later chords shift by its duration and keep their lengths. Each copy plays a new attack. |
+| **←** and **→** | Move the cursor between steps. Shift-click inside a whole bar for beat placement. **↑** and **↓** transpose the selected chord by semitones. |
+| **ZOOM −** and **ZOOM +** | Change the horizontal scale. Scroll over the strip or use the arrows at the right to move along a long progression. |
+| **LISTEN** or **L** | Audition the progression from the selected change. Click again to stop. |
+
+#### Choose the voicing
+
+- **Two notes** — Type `C3` for a major third, `Cm3` for a minor third or `C5` for a fifth. These play exactly two notes. The selector also offers **2 VOICES** for a reduced version of other chords. Selecting two switches off the extra bass.
+- **Extensions** — Use the minus and plus around the selected chord name to move through a third, triad, seventh, ninth, eleventh and thirteenth. Type symbols such as `Am11`, `Bbmaj13` or `G7b9` directly. Selecting a large extension raises the voice count to fit its tones.
+- **Inversions** — Click the **INV** arrows or press **I** and **Shift+I**. A slash name such as `G7/B` also sets the lowest pitch. With the separate bass off, **AUTO** allows the upper voices to move to nearby keys.
+- **Spacing** — Choose **2** through **7** upper voices, **CLOSE**, **OPEN** or **WIDE**, and an optional **BASS**. These controls are saved with the progression. Old MIDI notes stay as recorded. Re-voicing an older power chord now gives two notes, and full thirteenths can include the eleventh.
+
+#### Build a longer arrangement
+
+Click the bar count to grow through common lengths, including **12**, **16**, **24**, **32**, **48** and **64** bars. **+** and **−** adjust by one bar, **/2** trims the second half and **×2** repeats the whole progression.
+
+Set the key, choose the tension curve and adjust **DARING**. Click the form name to switch between four approaches.
+
+| Form | What changes |
+| --- | --- |
+| **FLOW** | Follows the chosen tension curve across the full span. |
+| **RETURN** | Brings back an opening phrase after contrasting material. |
+| **BUILD** | Moves toward richer chord extensions. |
+| **THROUGH** | Favors new root movement over recently used roots. |
+
+**WRITE NEW** replaces the progression with one change per STEP. **FILL GAPS** keeps every hand-placed chord, including several in a single step. The editor holds up to **256 changes**. For example, 32 bars of eighths fill all 256 positions. Choose a coarser step for a longer span. **COULD COME HERE** suggests a connection between neighbors. **IN ITS PLACE** offers alternatives. **USE** inserts the selected library row at the cursor.
+
+#### Sheet music and MIDI
+
+![The expanded sheet with chord symbols, clickable notes and MusicXML and MIDI export](src/app/assets/chord-sheet.png)
+
+In a tall Clip view the staff updates as you work. Click **SHEET** to give it the entire panel, or **IDEAS** to return to the generator. Click a note or chord symbol to select its change. The bar arrows navigate the score. **SAVE XML** exports MusicXML for printing or editing in a notation program. **SAVE MIDI** exports the complete voiced progression. Both work without creating a clip. The engraver chooses a straight or triplet subdivision for each beat, so mixed subdivisions in one beat may round on the page. MIDI preserves the tick positions.
+
+**FROM CLIP** analyzes the open MIDI clip. **TO NOTES** writes the progression to the selected pitched lane, preserving other notes and updating matching attacks. An empty grid slot becomes a MIDI clip. A grid clip can grow to fit the progression. Timeline writes respect the open clip's existing span. A clip can hold **64 bars** and **1,024 notes**. If a write would exceed either limit, the clip stays unchanged. Use **SHEET** to export the whole arrangement.
+
+The MIDI effect **Flyway N12** lets other tracks follow the progression. Put it before an instrument to follow the chord tones, play the bass or trigger a full chord from one key.
 
 ### Lyrics
 
@@ -833,26 +870,26 @@ A tempo that you change later moves the loops of the grid along, but not what li
 
 ### Notes from a sound
 
-**Starling** listens to a sound clip and writes down its notes. Click what it should listen for, below the buttons of Watershed:
+**Starling P06** listens to a sound clip and writes down its notes. Click what it should listen for, below the buttons of Watershed:
 
 | Button | For | The new track plays |
 | --- | --- | --- |
-| **MELODY** | One note at a time: a voice, a bass, a flute, a lead | SH-101 |
-| **CHORDS** | Several notes at once: a piano, a guitar, bells, pads | Coral Reef |
+| **MELODY** | One note at a time: a voice, a bass, a flute, a lead | Vela 08 |
+| **CHORDS** | Several notes at once: a piano, a guitar, bells, pads | Coral Reef 12 |
 | **DRUMS** | A beat. It tells kick, snare and hats apart | The drum rack |
 
-![A flute with the melody that Starling heard in it, on a track of its own beside it](src/app/assets/starling.png)
+![A flute with the melody that Starling P06 heard in it, on a track of its own beside it](src/app/assets/starling.png)
 
 - The notes lie on a new MIDI track beside the sound, in a clip of the same length, and are notes like any others. Launch the row to hear both, or mute the sound and keep the notes.
 - It hears the clip as it plays: transposed, backwards, warped, with its takes and in time with the song.
 - **FEWER** and **MORE** decide how sure it has to be of a note. They work at once and do not listen again.
 - **BENDS** writes how a melody slides and shakes into the pitch wheel. Without it, every note is straight.
 - As soon as you change one of the notes, the three buttons rest and leave your work alone.
-- A song with everything in it is hard to hear. [Take it apart](#taking-a-sound-apart) first and let Starling listen to the streams.
+- A song with everything in it is hard to hear. [Take it apart](#taking-a-sound-apart) first and let Starling P06 listen to the streams.
 
 If the lower part is low, the headings and these three buttons are not there. Pull its upper edge up.
 
-**While you play.** Starling is also an audio effect, on the shelf **Pitch and resonance**. Put it on a track with a sound or an input and click **PLAY A TRACK**. That makes a synth track that plays along. Any other MIDI track can listen too: choose the Starling under **FROM** in its devices. Arm the track to record the notes.
+**While you play.** Starling P06 is also an audio effect, on the shelf **Pitch and resonance**. Put it on a track with a sound or an input and click **PLAY A TRACK**. That makes a synth track that plays along. Any other MIDI track can listen too: choose the Starling P06 under **FROM** in its devices. Arm the track to record the notes.
 
 | Setting | What it does |
 | --- | --- |
@@ -868,7 +905,7 @@ It hears one voice at a time this way, 25 to 45 ms late in the middle of the key
 
 ## Automation
 
-![The automation view: the cutoff of the SH-101 rises with its clip and falls back in steps. The list at the left shows what else moves](src/app/assets/automation.png)
+![The automation view: the cutoff of Vela 08 rises with its clip and falls back in steps. The list at the left shows what else moves](src/app/assets/automation.png)
 
 A clip can move everything that turns: the knobs of instruments, effects, plug-ins and rack modules, levels, pans, sends and mutes, and the wheels of a keyboard. **AUTOMATE** above the clip shows that, one lane at a time. A lane belongs to its clip and goes round with it.
 
@@ -924,78 +961,92 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 
 ## Instruments
 
+### Playing chords on a synth
+
+Open [Vela 08](Docs/Vela%2008.symbiosis) and play a chord. The project opens with eight voices, Flock M01 chorus and Temple R01 reverb. It has no recorded notes. Press **M** to play on the computer keyboard.
+
+In **Devices** or **Rack**, click **MONO** or **2** through **8** beside the instrument name. On a modular patch, use the **Voices** header. The selection is the number of independent notes. Each unison layer uses another voice per note, so selecting eight notes sets **UNISON** to one. Undo restores both settings. In the plug-in editor the same buttons sit above the controls.
+
+- **Vela 08** starts in mono. In poly mode each key has its own oscillator, filter, amplifier and envelope. **AGE** adds differences between voices.
+- **Grain 24** and **Coral Reef 12** start at **ALL**. Click it to restore their original ranges. The limit on Grain 24 applies to pitched notes. Its drums play independently.
+- **Wolf 16** has one to eight voices. Pad triggers in DRUM CANYON keep their drum behavior. External instruments and third-party plug-ins control their own polyphony.
+
+![Vela 08 with eight voices selected and two effects on the track](src/app/assets/vela-08.png)
+
+The [model guide](Docs/Models.md) lists the numbers and sound types. You can still search the browser by a former name. Existing songs keep their track labels, settings and routing. The preset menu reads older folders under **Legacy** and leaves the files in place. Save a copy before sharing with an older build. A new voice limit on Vela 08, Grain 24 or Coral Reef 12 needs a reader that understands it.
+
 | Instrument | What it is |
 | --- | --- |
-| SH-101 | A model of the circuits of the Roland SH-101: the CEM3340 oscillator, the mixer, the IR3109 filter, the envelope, the BA662 amplifier and the keys, in volts. **AGE** sets how far the parts have drifted |
-| Grain | A granular instrument with drums. It also takes its grains from a [sound of yours](#sounds-of-your-own-and-two-more-oscillators) |
+| Vela 08 | An analog synth with a ramp oscillator, sub oscillator, resonant filter and voltage-controlled amplifier. Choose mono for legato bass or up to eight voices for chords |
+| Grain 24 | A granular instrument with drums. It also takes its grains from a [sound of yours](#sounds-of-your-own-and-two-more-oscillators) |
 | Wolf 16 | A 16-bit sampler. Each key plays the sound at its own pitch, and middle C plays it as it is. **VOICES** says how many notes sound at a time, up to eight. **PITCH** can also be **Fixed**, so that all keys sound the same |
-| Delphi | Two oscillators for each of eight notes, with the chips of the later Prophet-5. Poly-Mod lets the second one and an envelope bend the first |
-| Kestrel | One voice for basses and leads, with the parts of the Pro-One. Notes that overlap slide |
-| Bison | Three oscillators, a ladder and one voice, after the Minimoog. The wheel lets a vibrato or the third oscillator shake the other two and the filter |
-| Mammoth | The deep bass of the Taurus pedals. Two saws beat against each other, and neither envelope falls while the key is down |
-| Thunderhead | Brass and strings for up to eight notes, each with three oscillators and a ladder, after the Memorymoog |
-| Redwood | Wide pads. Two voices for each key, two transistor oscillators whose waves never stand still, and the filter of the SEM |
-| Four Winds | A vector synth: four wavetables at the corners of a square, and a path that every note walks between them |
-| Banyan | A matrix synth after the Xpander: two oscillators into a filter that can take [fifteen shapes](#vintage-circuits), and a second Poly-Mod that moves the width of a pulse with a slow envelope. Its voice cards take turns |
-| Condor | Two layers under each key, after the CS-80, each with a high pass before its low pass and an envelope that swoops. Pressing a key that is held opens it, and the wheel brings in the two oscillators multiplied |
-| Coral Reef | [An instrument with a voice for every key](#coral-reef), after the PS series of Korg |
+| Delphi 31 | Two oscillators per note. Phase A45 lets the second oscillator and an envelope bend the first |
+| Kestrel 32 | A sync lead that starts in mono. Overlap notes for a slide |
+| Bison 33 | Three oscillators through a ladder filter. Use the wheel to bring in vibrato or modulate the first two oscillators and filter from the third |
+| Mammoth 34 | A bass pedal patch. Two saws beat against each other and both envelopes hold while a key is down |
+| Thunderhead 35 | Brass and strings with three oscillators and a ladder per note |
+| Redwood 36 | Wide pads with two voices per key, moving waveforms and a morphing state-variable filter |
+| Four Winds 37 | A vector synth: four wavetables at the corners of a square, and a path that every note walks between them |
+| Banyan 38 | A matrix synth with two oscillators and [fifteen filter shapes](#vintage-circuits). A second Phase A45 moves the pulse width with a slow envelope |
+| Condor 39 | Two layers per key, each with a high pass, a low pass and a dip envelope. Key pressure opens the filter. The wheel brings in ring modulation |
+| Coral Reef 12 | A [divide-down synth](#coral-reef) with a separate envelope and filter for every key in **ALL** mode |
 | Homing Pigeon | [A synth outside of the computer](#instruments-outside-the-computer), as if it were one of these |
-| Kelp Forest | A [West Coast](#west-coast-and-undertones) synth that does not quite repeat itself: a complex oscillator through a low-pass gate, with random voltages that move its folding |
-| Bluebell | An electric piano: a [struck tine](#driftwood) in front of a magnet. The harder the key, the more it barks |
-| Ivory Gull | A piano: [three strings](#strings-pipes-and-things-that-are-hit) under one hammer of felt, on a bridge and a soundboard |
-| Nightjar | Bowed strings: a [violin and a cello](#strings-pipes-and-things-that-are-hit) on the same notes, a few cents apart |
-| Loon | A woodwind: a [clarinet](#strings-pipes-and-things-that-are-hit) with a little of a flute beside it. The mod wheel blows harder |
-| Trumpeter | Brass: [two horns](#strings-pipes-and-things-that-are-hit) that blare when you play hard |
-| Red Fox | An acid bass with one voice that slides: [a folded wave](#west-coast-and-undertones) through a ladder of diodes. Hard keys bite |
-| Luna Moth | A pad that never sounds twice alike: [two Chameleons](#chameleon) into [Dragonfly](#a-cube-a-register-and-a-switch), led by the same slow chaos |
-| Ant Colony | Each key sends [a sequence through a cube](#a-cube-a-register-and-a-switch) of 64 cells and moves it to where the key is |
-| Marsh Frogs | Each key wakes [a melody that chooses its own way](#bursts-wandering-melodies-four-phases-and-tied-filters) around that note, with notes that croak in bursts |
+| Kelp Forest 51 | A [West Coast](#west-coast-and-undertones) synth that does not quite repeat itself: a complex oscillator through a low-pass gate, with random voltages that move its folding |
+| Bluebell 52 | An electric piano: a [struck tine](#driftwood) in front of a magnet. The harder the key, the more it barks |
+| Ivory Gull 53 | A piano: [three strings](#strings-pipes-and-things-that-are-hit) under one hammer of felt, on a bridge and a soundboard |
+| Nightjar 54 | Bowed strings: a [violin and a cello](#strings-pipes-and-things-that-are-hit) on the same notes, a few cents apart |
+| Loon 55 | A woodwind: a [clarinet](#strings-pipes-and-things-that-are-hit) with a little of a flute beside it. The mod wheel blows harder |
+| Trumpeter 56 | Brass: [two horns](#strings-pipes-and-things-that-are-hit) that blare when you play hard |
+| Red Fox 57 | An acid bass that starts in mono with glide: [a folded wave](#west-coast-and-undertones) through a ladder of diodes. Hard keys bite |
+| Luna Moth 58 | A pad that never sounds twice alike: [two Chameleons](#chameleon) into [Dragonfly F04](#a-cube-a-register-and-a-switch), led by the same slow chaos |
+| Ant Colony 59 | Each key sends [a sequence through a cube](#a-cube-a-register-and-a-switch) of 64 cells and moves it to where the key is |
+| Marsh Frogs 60 | Each key wakes [a melody that chooses its own way](#bursts-wandering-melodies-four-phases-and-tied-filters) around that note, with notes that croak in bursts |
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
 | [Cabinets](#cabinets) | Six patchable instruments built around three-oscillator banks, ring modulation, crossed envelopes and linear FM |
 | [Celestial](#celestial) | Twelve playable analog patches, from single-voice basses and leads to eight-voice organs, pads and bells |
 | [DRUM CANYON](#drum-canyon) | 48 drum pads for keys 36 to 83, each with a drum synth or a sound of yours |
 
-Those from Delphi to Condor, Kelp Forest, those from Bluebell to Marsh Frogs, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
+Those from Delphi 31 to Condor 39, Kelp Forest 51, those from Bluebell 52 to Marsh Frogs 60, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
 
 ### Celestial
 
 Open **Instruments → Celestial**, or press **⌘F** and search for `celestial`. Add words such as `bass`, `pad` or `sync` to narrow the list. Double-click a name to replace the instrument on the open MIDI track. In **Rack**, you can follow the cables and change any part of the instrument.
 
-To try them side by side, open [Celestial](Docs/Celestial.symbiosis). Each track has one instrument and an empty clip ready for recording. Select a track and play a MIDI keyboard, or press **M** to play on the computer keyboard. The first four instruments play one note at a time. The other eight take chords. All twelve respond to velocity, wheel and aftertouch.
+To try them side by side, open [Celestial](Docs/Celestial.symbiosis). Each track has one instrument and an empty clip ready for recording. Select a track and play a MIDI keyboard, or press **M** to play on the computer keyboard. The first four instruments start in mono. The other eight open in poly mode. All twelve respond to velocity, wheel and aftertouch.
 
 ![Celestial open in the browser, all twelve tracks in the grid and the components of Io in Devices](src/app/assets/celestial.png)
 
 | Instrument | Inside the rack | Try this |
 | --- | --- | --- |
-| Io | A 303 oscillator through a diode ladder, with a Juno pulse and its own filter underneath | Overlap bass notes to slide. Move the wheel from saw toward square and press to open the ladder. |
-| Titan | Two detuned Model D saws over a 921 sine that restarts with each note | Hold a low key and raise the wheel. The sub oscillator starts modulating the filter at audio rate. |
-| Triton | Two synced MS oscillators through early and late MS filter circuits | Play hard to push the filters apart. Raise the wheel to mix in the ring modulator. |
-| Mercury | Two SSM2030s with hard sync, Poly-Mod and an SSM2040 filter | Strike a note, then lift the wheel as the envelope falls. The upper oscillator sweeps while the lower one holds the pitch. |
-| Saturn | A Juno DCO and a Curtis oscillator with separate IR3109 filters and opposite stereo motion | Hold a chord. Sweep the upper band with the wheel and press to brighten the lower layer. |
-| Neptune | Two brass layers with independent Swoop envelopes and a quiet triangle that bypasses both filters | Play a slow swell, bring in vibrato with the wheel, then lean on one note to bring it forward. |
-| Europa | Two SEM filters feed four corners of a vector mixer | Use the wheel to move from low pass to band pass. Pressure brings out the upper octave. |
-| Vega | A pair of 921s, a ring modulator and separate 911 envelopes for the strike and the ringing note | Alternate soft and hard strikes. Raise the wheel to shorten the metallic attack and narrow the filter band. |
-| Kepler-16b | Two CEM3394 voice chips with opposing filter envelopes | Hold a chord and move the wheel toward the upper chip. Part of the first oscillator also passes through the second filter. |
-| Oberon | A discrete oscillator feeding two pole-mix filters, one for the pick and one for the sustained note | Play short, accented notes. The wheel changes the waveform and pressure sweeps the phase filter. |
-| Helix | Three 921s tuned as organ stops, with a short percussion envelope | Hold a chord and raise the wheel to speed up the movement across the speakers. |
-| Andromeda | A separate vector path for each key moves among SSM, Curtis, Juno and discrete oscillators | Let a chord evolve. Use the wheel to steer across the mix and [MPE timbre](#mpe-and-per-note-expression) to move up and down. |
+| Io 61 | An Ion 47 oscillator through a diode ladder with a separately filtered Lyra 46 pulse underneath | Overlap bass notes to slide. Move the wheel from saw toward square and press to open the ladder. |
+| Titan 62 | Two detuned Hydra 41 saws over a Hydra 42 sine that restarts with each note | Hold a low key and raise the wheel. The sub oscillator starts modulating the filter at audio rate. |
+| Triton 63 | Two synced Rhea 48 oscillators through the two Rhea F48 filter circuits | Play hard to push the filters apart. Raise the wheel to mix in the ring modulator. |
+| Mercury 64 | Two Pollux 44 oscillators with hard sync, Phase A45 and a Pollux F44 filter | Strike a note, then lift the wheel as the envelope falls. The upper oscillator sweeps while the lower one holds the pitch. |
+| Saturn 65 | A Lyra 46 DCO and Castor 43 VCO with separate Lyra F46 filters and opposite stereo motion | Hold a chord. Sweep the upper band with the wheel and press to brighten the lower layer. |
+| Neptune 66 | Two brass layers with independent Swoop A50 envelopes and a quiet triangle that bypasses both filters | Play a slow swell, bring in vibrato with the wheel, then lean on one note to bring it forward. |
+| Europa 67 | Two Mira F45 filters feed four corners of a vector mixer | Use the wheel to move from low pass to band pass. Pressure brings out the upper octave. |
+| Vega 68 | A pair of Hydra 42 oscillators, a ring modulator and separate Hydra A42 envelopes for the strike and the ringing note | Alternate soft and hard strikes. Raise the wheel to shorten the metallic attack and narrow the filter band. |
+| Kepler-16b | Two Nix 49 voices with opposing filter envelopes | Hold a chord and move the wheel toward the upper chip. Part of the first oscillator also passes through the second filter. |
+| Oberon 70 | A discrete oscillator feeding two pole-mix filters, one for the pick and one for the sustained note | Play short, accented notes. The wheel changes the waveform and pressure sweeps the phase filter. |
+| Helix 71 | Three Hydra 42 oscillators tuned as organ stops, with a short percussion envelope | Hold a chord and raise the wheel to speed up the movement across the speakers. |
+| Andromeda 72 | A separate vector path for each key moves among Pollux 44, Castor 43, Lyra 46 and Mira 45 oscillators | Let a chord evolve. Use the wheel to steer across the mix and [MPE timbre](#mpe-and-per-note-expression) to move up and down. |
 
 ### Cabinets
 
-Open [Cabinets.symbiosis](Docs/Cabinets.symbiosis), select a track and play. Each has an empty clip for your own performance. To use a patch in another project, open **Instruments → Cabinets** on a MIDI track and double-click its name. **⌘F** also finds them by `cabinets`, `arp 2600` or `moog modular`.
+Open [Cabinets.symbiosis](Docs/Cabinets.symbiosis), select a track and play. Each has an empty clip for your own performance. To use a patch in another project, open **Instruments → Cabinets** on a MIDI track and double-click its name. **⌘F** also finds them by `cabinets`.
 
-![The Cabinets folder and six playable tracks, with the mixer, filter, envelopes and dual VCA of Enceladus in Devices](src/app/assets/cabinets.png)
+![The Cabinets folder and six playable tracks, with the mixer, filter, envelopes and dual VCA of Enceladus 81 in Devices](src/app/assets/cabinets.png)
 
-The first three take their cues from the [ARP 2600](https://www.korg.com/caen/products/synthesizers/arp2600_fs/specifications.php), especially its separate AR and ADSR envelopes, two ways to control gain, ring modulator and sample-and-hold. The other three use a shared pitch controller and a bank of 921 oscillators inspired by [Moog modular systems](https://api.moogmusic.com/sites/default/files/2018-11/Model_15_Tutorial_Reference.pdf). These are original Symbiosis patches. **Rack → CABLES** lets you trace, mute and replace the connections.
+The first three use separate AR and ADSR envelopes, two gain paths, a ring modulator and sample-and-hold. The other three use a shared pitch controller and a bank of Hydra 42 oscillators. **Rack → CABLES** lets you trace, mute and replace the connections.
 
 | Instrument | How it works | Play it |
 | --- | --- | --- |
-| **Enceladus** | A saw, a pulse, a low triangle and pink noise meet in a driven mixer. One envelope holds the body of the note and another adds a brass attack. | Overlap notes for a glide. Raise the wheel to narrow the pulse and push the mixer harder. Pressure opens the filter. |
-| **Miranda** | An octave pair feeds a ring modulator. A dry triangle starts the note just before the reed swells. | Strike harder to bring out the attack. Raise the wheel to move the upper triangle toward a saw, then press to brighten the reed. |
-| **Nereid** | Each key runs a separate filter sweep. At the end of each cycle a new held voltage moves the pan and pulse width. | Stagger the notes of a chord so the sweeps fall out of step. Move the wheel to speed them up. Pressure lifts the cutoff. |
-| **Pleiades** | Two 921s at concert pitch and one an octave below feed a 904 ladder. Two 911 envelopes shape the filter and loudness. | Slide between notes. The wheel moves the two pulse widths in opposite directions. Press for vibrato and a brighter tone. |
-| **Rigel** | Two oscillators modulate a third through its linear FM jack. One is an octave above it, the other a twelfth. | Play softly for round tines. Strike harder for a sharp hammer, press to sustain the octave modulation and lift the wheel to introduce the twelfth. |
-| **Hyperion** | Two reeds pass through a moving notch. A high flute takes a separate path around the filter. | Hold a chord for the flute to come in. Raise the wheel to narrow the notch and speed up the pulse movement. Pressure moves the notch higher. |
+| **Enceladus 81** | A saw, a pulse, a low triangle and pink noise meet in a driven mixer. One envelope holds the body of the note and another adds a brass attack. | Overlap notes for a glide. Raise the wheel to narrow the pulse and push the mixer harder. Pressure opens the filter. |
+| **Miranda 82** | An octave pair feeds a ring modulator. A dry triangle starts the note just before the reed swells. | Strike harder to bring out the attack. Raise the wheel to move the upper triangle toward a saw, then press to brighten the reed. |
+| **Nereid 83** | Each key runs a separate filter sweep. At the end of each cycle a new held voltage moves the pan and pulse width. | Stagger the notes of a chord so the sweeps fall out of step. Move the wheel to speed them up. Pressure lifts the cutoff. |
+| **Pleiades 84** | Two Hydra 42 oscillators at concert pitch and one an octave below feed a Hydra F42 ladder. Two Hydra A42 envelopes shape the filter and loudness. | Slide between notes. The wheel moves the two pulse widths in opposite directions. Press for vibrato and a brighter tone. |
+| **Rigel 85** | Two oscillators modulate a third through its linear FM jack. One is an octave above it, the other a twelfth. | Play softly for round tines. Strike harder for a sharp hammer, press to sustain the octave modulation and lift the wheel to introduce the twelfth. |
+| **Hyperion 86** | Two reeds pass through a moving notch. A high flute takes a separate path around the filter. | Hold a chord for the flute to come in. Raise the wheel to narrow the notch and speed up the pulse movement. Pressure moves the notch higher. |
 
 #### Four modules to reuse
 
@@ -1006,28 +1057,28 @@ Find **Geyser** in **Modules → Envelopes and LFOs** and the other three in **M
 - **Spillway** mixes four stereo inputs. **Clean** takes the sum before saturation and output level. **Drive** adds up to 12 dB at +1, **BIAS** changes which side rounds off first and **Inverse** flips the polarity of **Out**.
 - **Headwaters** pairs a linear amplifier with an exponential one. Both pass A until you plug a second sound into B. Raise **B** to hear the second path. **Lin** and **Exp** default to full gain and close at zero. **Linear** and **Curve** let you take either signal before the pan control.
 
-Try a change on **Nereid**. Mute the cable from Geyser’s **End** to the noise module’s **Clock**. Pan and pulse width now follow the noise module’s own clock. Unmute it to bring each change back to the bottom of the filter sweep.
+Try a change on **Nereid 83**. Mute the cable from Geyser’s **End** to the noise module’s **Clock**. Pan and pulse width now follow the noise module’s own clock. Unmute it to bring each change back to the bottom of the filter sweep.
 
 #### Building another factory patch
 
-[Enceladus](src/app/cabinet_arp.zig) and [Pleiades](src/app/cabinet_moog.zig) are working examples. Give each part a local name, set its knobs by their panel names and list the cables by their jack names. The first part receives notes, the last supplies audio and `.under = true` puts a part on the second row. [Voice.build](src/app/voice.zig) checks the settings, jack types and duplicate cables at compile time. Adding a patch needs no changes to the audio callback.
+[Enceladus 81](src/app/cabinet_arp.zig) and [Pleiades 84](src/app/cabinet_moog.zig) are working examples. Give each part a local name, set its knobs by their panel names and list the cables by their jack names. The first part receives notes, the last supplies audio and `.under = true` puts a part on the second row. [Voice.build](src/app/voice.zig) checks the settings, jack types and duplicate cables at compile time. Adding a patch needs no changes to the audio callback.
 
 The [device definitions](src/rack/cabinet.zig) and [panels](src/app/ui/gauge.zig) share the same curve calculations. Run `zig build test-app -- cabinet` to exercise the controls, routing, browser and saved projects. Set `SYMBIOSIS_WRITE_CABINETS=1` for the showcase test to regenerate the example project.
 
 ### Coral Reef
 
-![Coral Reef in the rack](src/app/assets/reef.png)
+![Coral Reef 12 in the rack](src/app/assets/reef.png)
 
-Twelve oscillators run at the top, one for each note of the scale, and below each of them a divider halves it for every octave. Behind every key stand an envelope and a filter of its own, so no key is ever taken away to serve another one: all the keys of a piano sound at once. The octaves of a note never beat against each other, and different notes do, as far as **DRIFT** says.
+Coral Reef 12 has twelve oscillators, one for each note of the scale. A divider halves each frequency for every octave below. In **ALL** mode every key has a dedicated envelope and filter, so even a full keyboard can sound together. The octaves of a note stay locked together. **DRIFT** sets how far different notes move apart.
 
 - **WAVE** is a saw, a square, a pulse whose **WIDTH** the slow wave moves by **PWM**, or a triangle.
 - **TEMPER** tunes the twelve: in even steps, with pure thirds or pure fifths over C, in quarter-comma meantone, or as Werckmeister did. With all but the first, only C stays where it was.
-- **PEAKS** mixes in three narrow bands above **PEAK HZ**, which wander up and down by **SWEEP**, as the resonators of the PS-3300 do.
-- Pressing a key that is held opens its own filter, on keyboards that feel that. Three of them side by side, set apart in pitch and wave, make something like the three sections of a PS-3300.
+- **PEAKS** mixes in three narrow bands above **PEAK HZ**, which wander up and down by **SWEEP**.
+- Key pressure opens the filter on that key. Layer three instances with different tunings and waves for a broad ensemble.
 
 ### Drums
 
-![DRUM CANYON in Devices with a Dust Kick, pad mixer and transient controls](src/app/assets/canyon48-rack.png)
+![DRUM CANYON in Devices with a Dust Kick K18, pad mixer and transient controls](src/app/assets/canyon48-rack.png)
 
 Click a [DRUM CANYON](#drum-canyon) pad to play it and show its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. The pad mixer’s **ATTACK** and **SUSTAIN** shape the strike and tail of samples and synths. Old kits keep General MIDI aliases until you load a sound on the corresponding upper pad.
 
@@ -1035,21 +1086,21 @@ Fifteen of the synths are ports of plug-ins by the same author. Each of them als
 
 | Synth | Sound |
 | --- | --- |
-| [Vampyre](https://github.com/deastrobooking/VAMPYRE) | Kick on a low-pass gate |
-| [Mutant Snare](https://github.com/deastrobooking/Snare), [Dark Wizard](https://github.com/deastrobooking/DARK_WIZARD) | Snares |
-| [Monster Clap](https://github.com/deastrobooking/Monster_Clap) | Clap of up to twelve layers |
-| [Monster Hat](https://github.com/deastrobooking/MONSTER_HAT) | Closed and open hi-hat in seven flavours |
-| [Butterfly Snare](https://github.com/deastrobooking/BUTTERFLY-SNARE), [Butterfly FM](https://github.com/deastrobooking/BUTTERFLY_FM), [Butterfly FX](https://github.com/deastrobooking/BUTTERFLY-FX) | Sound chips: whole kits, four-operator FM, arcade effects |
-| [TON 618](https://github.com/deastrobooking/TON_618), [Neutron Death](https://github.com/deastrobooking/Neutron_Death) | Impacts |
-| [Tree of Life](https://github.com/deastrobooking/TREEOFLIFE) | Animal voices |
-| [Water Temple](https://github.com/deastrobooking/Water_Temple), [Stone Temple](https://github.com/deastrobooking/STONE_TEMPLE) | Water and struck stone |
-| [Butterfly Nest](https://github.com/deastrobooking/BUTTERFLY_NEST) | 28 drums in one, chosen with **MODEL**: struck objects, a plucked string, a bongo, and kits after classic analog machines, the 606 and others. Without its output filter. Box Elder has the same 28 |
+| [Vampyre K01](https://github.com/deastrobooking/VAMPYRE) | Kick on a low-pass gate |
+| [Mutant K02](https://github.com/deastrobooking/Snare), [Wizard K03](https://github.com/deastrobooking/DARK_WIZARD) | Snares |
+| [Clap K04](https://github.com/deastrobooking/Monster_Clap) | Clap of up to twelve layers |
+| [Hat K05](https://github.com/deastrobooking/MONSTER_HAT) | Closed and open hi-hat in seven flavours |
+| [Cambria K06](https://github.com/deastrobooking/BUTTERFLY-SNARE), [Moth FM K07](https://github.com/deastrobooking/BUTTERFLY_FM), [Moth FX K08](https://github.com/deastrobooking/BUTTERFLY-FX) | Sound chips: whole kits, four-operator FM, arcade effects |
+| [TON 618](https://github.com/deastrobooking/TON_618), [Neutron K12](https://github.com/deastrobooking/Neutron_Death) | Impacts |
+| [Sylva K09](https://github.com/deastrobooking/TREEOFLIFE) | Animal voices |
+| [Tide K10](https://github.com/deastrobooking/Water_Temple), [Basalt K11](https://github.com/deastrobooking/STONE_TEMPLE) | Water and struck stone |
+| [Nest K13](https://github.com/deastrobooking/BUTTERFLY_NEST) | 28 drums in one, chosen with **MODEL**: struck objects, a plucked string, a bongo, and kits after classic analog machines. Without its output filter. Box Elder has the same 28 |
 | [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) | A sampler with eight original sounds, fifteen Grain drums and your own samples |
-| Dust Kick, Dust Snare, Dust Hat | Compact vintage voices with pitch and decay. Shape the beater, snare snap or metallic partials |
-| Pulsar Kick, Pulsar Snare | Tune the body with **ROOT**, **OCTAVE** and **CENTS**. Set the attack with **FM**, **RATIO** and **FM MS** |
-| Drumskin | Modeled tom, snare or bass drum. Adjust strike position, stick hardness and decay |
+| Dust Kick K18, Dust SD K19, Dust Hat K20 | Compact vintage voices with pitch and decay. Shape the beater, snare snap or metallic partials |
+| Pulsar BD K21, Pulsar SD K22 | Tune the body with **ROOT**, **OCTAVE** and **CENTS**. Set the attack with **FM**, **RATIO** and **FM MS** |
+| Drumskin K23 | Modeled tom, snare or bass drum. Adjust strike position, stick hardness and decay |
 
-Three more are [physical models](#strings-pipes-and-things-that-are-hit) and have no original: **Bullfrog**, a drum skin, **Comet**, cymbals and gongs, and **Pine Cone**, things that are shaken. **Scorpion** adds up to eight tones that fall and fade, each in its own time, and folds them together. **TONES OF** lays them as those of a string, a skin, metal or glass. It makes kicks, toms, cowbells and hats, and much between them.
+Three more are [physical models](#strings-pipes-and-things-that-are-hit) and have no original: **Bullfrog K14**, a drum skin, **Comet K15**, cymbals and gongs, and **Pine Cone K16**, things that are shaken. **Scorpion K17** adds up to eight tones that fall and fade, each in its own time, and folds them together. **TONES OF** lays them as those of a string, a skin, metal or glass. It makes kicks, toms, cowbells and hats, and much between them.
 
 **Your own samples:** drop them on the pads or on a Wolf 16, or open them with **LOAD**. On a pad, several files fill the pads that follow. Besides sound files it reads the raw `.brr` blocks of the console.
 
@@ -1085,22 +1136,22 @@ They stand in front of an instrument. Most change the notes it gets.
 
 | Effect | What it is | What it does |
 | --- | --- | --- |
-| Mountain Goat | Arpeggiator | Plays the keys that are down one after the other, in nine ways and over up to four octaves |
-| Orion's Belt | Chords | Adds up to five notes to each key, as a chord with a name or by hand, together or strummed |
-| Sheepdog | Scale | Moves every note into one of 18 scales, or leaves out those that are not in it |
-| Updraft | Transpose | Moves notes by up to four octaves and keeps them between two keys |
-| Bear Paw | Velocity | Makes notes softer or harder, evens them out, or lets chance play along |
-| Tumbleweed | Random pitch | Moves some of the notes by steps that chance decides about |
-| Wishbone | Chance | Lets notes through by chance, or only one in so many |
-| Hourglass | Note length | Gives every note the same length, in time with the song or in milliseconds |
-| Cuckoo Clock | Note echo | Repeats each note up to 16 times, softer and higher or lower each time |
-| Hailstorm | Ratchet | Turns some of the notes into rolls of up to twelve hits |
-| Flyway | Follows the chords | Moves every note onto the [chords](#chords) of the song or their scale, plays their bass, or the whole chord from one key |
+| Ibex N01 | Arpeggiator | Plays the keys that are down one after the other, in nine ways and over up to four octaves |
+| Orion N02 | Chords | Adds up to five notes to each key, as a chord with a name or by hand, together or strummed |
+| Sheepdog N03 | Scale | Moves every note into one of 18 scales, or leaves out those that are not in it |
+| Updraft N04 | Transpose | Moves notes by up to four octaves and keeps them between two keys |
+| Bear Paw N05 | Velocity | Makes notes softer or harder, evens them out, or lets chance play along |
+| Tumble N06 | Random pitch | Moves some of the notes by steps that chance decides about |
+| Wishbone N07 | Chance | Lets notes through by chance, or only one in so many |
+| Hourglass N08 | Note length | Gives every note the same length, in time with the song or in milliseconds |
+| Cuckoo N09 | Note echo | Repeats each note up to 16 times, softer and higher or lower each time |
+| Hailstorm N10 | Ratchet | Turns some of the notes into rolls of up to twelve hits |
+| Flyway N12 | Follows the chords | Moves every note onto the [chords](#chords) of the song or their scale, plays their bass, or the whole chord from one key |
 | [MIDI Control](#midi-control) | Hardware controls | Sends CC, NRPN or SysEx from eight knobs and passes notes and expression on to the instrument |
 | Zones | Splits and layers | Gives each of up to four instruments its own keys and strengths, [described below](#zones-splits-and-layers) |
-| Fairy Ring | Euclidean beat | Repeats the keys that are down on beats that lie as evenly as they can on up to 32 steps |
+| Halo N11 | Euclidean beat | Repeats the keys that are down on beats that lie as evenly as they can on up to 32 steps |
 
-For long patterns, **RATE** on Mountain Goat and Fairy Ring, **SYNC** on Hourglass and Cuckoo Clock, and **SPAN** on Hailstorm go up to **8/1**. Turn past **1/64** to reach **2/1**, **4/1** and **8/1**. This keeps the earlier positions available to saved presets. Symbiosis also adjusts older project automation, macro ranges and MIDI mappings to keep their timing.
+For long patterns, **RATE** on Ibex N01 and Halo N11, **SYNC** on Hourglass N08 and Cuckoo N09, and **SPAN** on Hailstorm N10 go up to **8/1**. Turn past **1/64** to reach **2/1**, **4/1** and **8/1**. This keeps the earlier positions available to saved presets. Symbiosis also adjusts older project automation, macro ranges and MIDI mappings to keep their timing.
 
 ### Zones: splits and layers
 
@@ -1120,87 +1171,87 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 
 | Effect | What it is | What it does |
 | --- | --- | --- |
-| Eight Peaks | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave |
-| Three Rivers | 3-band EQ | With a switch to cut each band |
-| Sandstone | Passive EQ | [One network for all of its knobs](#compressor-equalizer-and-what-listens-to-the-spectrum), so that lifting and cutting the bass at once does something of its own |
-| Causeway | Fixed filters | Twelve narrow bands between a low pass and a high pass, each with a level, after the 914 of Moog's modular system. A **PATTERN** plays the bands one after the other, free or in time with the song |
-| Geode | Filter cube | [Eight filters at the corners of a cube](#cubes-bands-bits-and-memory), and a point that moves between them |
-| Rainbow | Tuned bands | [Sixteen bands that ring](#cubes-bands-bits-and-memory), tuned to a chord, and that can trade their loudness |
-| Moon Tide | Moving filter | Moved by the level of the sound and by a slow wave |
-| Compass | Level and width | Level, width, side, mono bass, swapped or inverted channels |
-| Boa | Compressor | [Presses what is loud, or lifts what is quiet](#more-compressors), and the other way round. With a jack for a side chain, and one that sends what it does as CV |
-| Old Badger | Vintage compressor | [Five kinds of compressor](#compressor-equalizer-and-what-listens-to-the-spectrum): transistor, optical, tube, VCA and diodes |
-| Wolverine | Two compressors | [One after the other, or side by side](#more-compressors), each of any of those five kinds |
-| Badlands | 5-band compressor | [A compressor of another kind for each band](#more-compressors) |
-| Tundra | Spectral compressor | [Evens out a thousand narrow bands](#more-compressors), or gives a sound the balance of another |
-| Undertow | Drawn ducking | [Pulls the sound down along a curve that you draw](#more-compressors), with the beat, a kick or a gate |
-| River Stone | Peak smoother | [Turns down only the tones that stick out](#compressor-equalizer-and-what-listens-to-the-spectrum), or those that a second sound needs |
-| Drawbridge | Gate | With the same two jacks |
-| Firmament | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING**. With **PEAKS** on **Between**, neither does what the wave does between two samples. **AUTO** lets go quickly after a single peak and slowly in a loud passage, and **SPLIT** takes more from the band that causes a peak |
-| Chimera | 3-band compressor | Presses each band down from above and lifts it from below |
-| Stampede | Drum punch | Drive, crunch, transients and a low boom |
-| Kingfisher | Microdynamics | Makes starts and tails stronger or weaker, in nine bands by themselves. **DELTA** plays only what it changes |
-| Timberline | Clipper | Cuts peaks off at **CEILING**, and **KEEP** holds on to the detail that rides on top of the bass |
-| Bedrock | Bass management | A subsonic cut, mono below a chosen pitch, overtones and an octave below, and turned phases that even out a lopsided wave |
-| Tidemark | Loudness meter | Loudness in LUFS, its range, the true peak, and how alike the two sides are |
-| Confluence | Console | An amplifier for every track, a supply that they share, and the amplifier and transformer of the bus |
-| Glowworm | Preamp | [Nine circuits](#the-studio), from a triode to discrete transistors, one to three in a row, between two transformers |
-| Lodestone | Tape machine | Three kinds of tape at five speeds, with wow, flutter, hiss and age |
-| Transient | Attack shaper | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
-| Color | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
-| Hearth | Saturation | Eight curves, from a warm one to folds and a hard clip |
-| Rust Dragon | Drive and fuzz | Overdrive, distortion and fuzz with tone controls |
-| Porcupine | Circuit pedals | [Six drive and fuzz pedals](#pedals-amplifier-and-cabinet), each solved as its circuit |
-| Bull Elk | Amplifier | [Six kinds of amplifier](#pedals-amplifier-and-cabinet), with the tone network solved and a supply that sags |
-| Hollow Log | Speaker cabinet | [Six boxes and three microphones](#pedals-amplifier-and-cabinet) that you move |
-| Wildfire | 3-band drive | [Bends bass, middle and treble each for itself](#compressor-equalizer-and-what-listens-to-the-spectrum), and can follow how loud they are |
-| Crusher | Fewer bits | Fewer bits and fewer samples |
-| Termite | Bit logic | [Treats each sample as eight bits](#cubes-bands-bits-and-memory), and turns, swaps and compares them |
-| Dust Devil | Noise and grit | Noise or a tone that roughens the sound |
-| Fiddlehead | Wave folder | [Turns the tops of a wave back on themselves](#west-coast-and-undertones), so that a plain tone grows overtones |
-| Moonflower | Low-pass gate | [Opens and darkens as one thing](#west-coast-and-undertones), and rings out like something that was struck |
-| Murmuration | Chorus | Chorus, string ensemble, vibrato, a wide one that hardly wavers, and a choir of several voices |
-| BBD chorus | Chorus | Two bucket-brigade delays with the clocks of the Juno-60's chorus, or an ensemble |
-| Jetstream | Flanger | Classic, through zero, or rising or falling without end. Free or in time with the song |
-| Quicksilver | Phaser | Up to twelve notches |
-| Weathervane | Pan and tremolo | Free or in time with the song |
-| Maple Seed | Turning speaker | A horn and a drum that turn before two microphones, each with its own weight. A gate on **Fast** speeds them up |
-| Caterpillar | Drawn steps | [Sixteen steps that you draw](#time-that-is-drawn-stopped-and-held) move the level, a filter, the place or the drive |
-| Passing Star | Frequency shift | Shifts every overtone by the same number of hertz, or rings |
-| Lost Valley | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
-| Twin delay | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
-| Pollen | Grain echo | Plays short pieces of what it heard again, each from a moment, at a pitch and on a side of its own. **CHORD** keeps scattered pitches in tune, **GLIDE** bends each grain, **FLOCK** has them follow one another in waves, and **FREEZE** holds the sound and goes on over it |
-| Echo Canyon | Tape head echo | [Four heads on a tape or a drum](#three-more-echoes). Turning the time bends the echoes, and **STOP** drags them down |
-| Cricket | Multitap echo | [Up to 32 taps in a pattern](#three-more-echoes) |
-| Mockingbird | Pitch echo | [Answers in another voice](#three-more-echoes): climbing, in chords or backwards |
-| [North Tuner](#north-tuner) | Chromatic tuner | Measures a single note, shows its frequency and cents from the target, and sends pitch, gate and error to the rack |
-| Starling | Sound to notes | [Hears the notes in a sound](#notes-from-a-sound) and plays a MIDI track with them |
-| Sunken Temple | Reverb | Up to a minute long, and **FREEZE** holds it |
-| Great Basin | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
-| Cistern | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
-| Frozen Lake | Metal plate | A sheet of steel, aluminum, brass or gold, with a driver and two pickups that you move |
-| Hot Spring | Spring tank | Four springs that chirp. A pulse on **Kick** hits the tank |
-| Hoarfrost | Spectral freeze | [Holds, blurs and delays a sound frequency by frequency](#time-that-is-drawn-stopped-and-held) |
-| Fossil | Convolution | Eight built-in spaces, or any sound file as one |
-| Crystal Caves | Reverb | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
-| Wolf 16 echo | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
-| Rattlesnake | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
-| Packrat | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
-| Oxbow | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
-| Wind Harp | Tuned strings | Five strings that the sound makes ring. **Pitch** plays them |
-| Cobweb | Singing strings | Up to sixteen strings on one bridge that sing along with what they hear, as in a sitar or a piano with the pedal down. **BUZZ** lets them rattle on the bridge |
-| Sarcophagus | Resonant body | A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays it |
-| Ventriloquist | Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
-| Box Elder bus | Whole chain | The ageing, crossed modulation, filter, delay and reverb of [Box Elder](https://github.com/deastrobooking/Box_Elder)'s drums |
-| Z1 chain | Whole chain | The chorus, echo, reverb and distortion of [Z1](https://github.com/deastrobooking/Z1) |
+| Peaks E08 | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave |
+| Rivers E03 | 3-band EQ | With a switch to cut each band |
+| Sandstone E12 | Passive EQ | [One network for all of its knobs](#compressor-equalizer-and-what-listens-to-the-spectrum), so that lifting and cutting the bass at once does something of its own |
+| Causeway E15 | Fixed filters | Twelve narrow bands between a low pass and a high pass, each with a level. A **PATTERN** plays the bands one after the other, free or in time with the song |
+| Geode E16 | Filter cube | [Eight filters at the corners of a cube](#cubes-bands-bits-and-memory), and a point that moves between them |
+| Rainbow E17 | Tuned bands | [Sixteen bands that ring](#cubes-bands-bits-and-memory), tuned to a chord, and that can trade their loudness |
+| Moon Tide E14 | Moving filter | Moved by the level of the sound and by a slow wave |
+| Compass D16 | Level and width | Level, width, side, mono bass, swapped or inverted channels |
+| Boa D01 | Compressor | [Presses what is loud, or lifts what is quiet](#more-compressors), and the other way round. With a jack for a side chain, and one that sends what it does as CV |
+| Badger D02 | Vintage compressor | [Five kinds of compressor](#compressor-equalizer-and-what-listens-to-the-spectrum): transistor, optical, tube, VCA and diodes |
+| Wolverine D03 | Two compressors | [One after the other, or side by side](#more-compressors), each of any of those five kinds |
+| Badlands D04 | 5-band compressor | [A compressor of another kind for each band](#more-compressors) |
+| Tundra D05 | Spectral compressor | [Evens out a thousand narrow bands](#more-compressors), or gives a sound the balance of another |
+| Undertow D07 | Drawn ducking | [Pulls the sound down along a curve that you draw](#more-compressors), with the beat, a kick or a gate |
+| Pebble D06 | Peak smoother | [Turns down only the tones that stick out](#compressor-equalizer-and-what-listens-to-the-spectrum), or those that a second sound needs |
+| Airlock D08 | Gate | With the same two jacks |
+| Firmament D09 | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING**. With **PEAKS** on **Between**, neither does what the wave does between two samples. **AUTO** lets go quickly after a single peak and slowly in a loud passage, and **SPLIT** takes more from the band that causes a peak |
+| Chimera D12 | 3-band compressor | Presses each band down from above and lifts it from below |
+| Stampede D13 | Drum punch | Drive, crunch, transients and a low boom |
+| Finch D10 | Microdynamics | Makes starts and tails stronger or weaker, in nine bands by themselves. **DELTA** plays only what it changes |
+| Timber D11 | Clipper | Cuts peaks off at **CEILING**, and **KEEP** holds on to the detail that rides on top of the bass |
+| Bedrock E18 | Bass management | A subsonic cut, mono below a chosen pitch, overtones and an octave below, and turned phases that even out a lopsided wave |
+| Tidemark D14 | Loudness meter | Loudness in LUFS, its range, the true peak, and how alike the two sides are |
+| Conflux X01 | Console | An amplifier for every track, a supply that they share, and the amplifier and transformer of the bus |
+| Glowworm X02 | Preamp | [Nine circuits](#the-studio), from a triode to discrete transistors, one to three in a row, between two transformers |
+| Lodestone X03 | Tape machine | Three kinds of tape at five speeds, with wow, flutter, hiss and age |
+| Transient D15 | Attack shaper | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
+| Color X13 | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
+| Hearth X04 | Saturation | Eight curves, from a warm one to folds and a hard clip |
+| Dragon X05 | Drive and fuzz | Overdrive, distortion and fuzz with tone controls |
+| Porcupine X06 | Circuit pedals | [Six drive and fuzz pedals](#pedals-amplifier-and-cabinet), each solved as its circuit |
+| Bull Elk X07 | Amplifier | [Six kinds of amplifier](#pedals-amplifier-and-cabinet), with the tone network solved and a supply that sags |
+| Hollow X08 | Speaker cabinet | [Six boxes and three microphones](#pedals-amplifier-and-cabinet) that you move |
+| Wildfire X09 | 3-band drive | [Bends bass, middle and treble each for itself](#compressor-equalizer-and-what-listens-to-the-spectrum), and can follow how loud they are |
+| Crusher X10 | Fewer bits | Fewer bits and fewer samples |
+| Termite X11 | Bit logic | [Treats each sample as eight bits](#cubes-bands-bits-and-memory), and turns, swaps and compares them |
+| Regolith X12 | Noise and grit | Noise or a tone that roughens the sound |
+| Fold X15 | Wave folder | [Turns the tops of a wave back on themselves](#west-coast-and-undertones), so that a plain tone grows overtones |
+| Lumen E19 | Low-pass gate | [Opens and darkens as one thing](#west-coast-and-undertones), and rings out like something that was struck |
+| Flock M01 | Chorus | Chorus, string ensemble, vibrato, a wide one that hardly wavers, and a choir of several voices |
+| Binary M02 | Chorus | Two bucket-brigade delays with linked clocks and an ensemble mode |
+| Jetstream M03 | Flanger | Classic, through zero, or rising or falling without end. Free or in time with the song |
+| Mercury M04 | Phaser | Up to twelve notches |
+| Vane M05 | Pan and tremolo | Free or in time with the song |
+| Maple M06 | Turning speaker | A horn and a drum that turn before two microphones, each with its own weight. A gate on **Fast** speeds them up |
+| Crawler M07 | Drawn steps | [Sixteen steps that you draw](#time-that-is-drawn-stopped-and-held) move the level, a filter, the place or the drive |
+| Doppler P01 | Frequency shift | Shifts every overtone by the same number of hertz, or rings |
+| Valley T01 | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
+| Binary T02 | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
+| Pollen T03 | Grain echo | Plays short pieces of what it heard again, each from a moment, at a pitch and on a side of its own. **CHORD** keeps scattered pitches in tune, **GLIDE** bends each grain, **FLOCK** has them follow one another in waves, and **FREEZE** holds the sound and goes on over it |
+| Canyon T04 | Tape head echo | [Four heads on a tape or a drum](#three-more-echoes). Turning the time bends the echoes, and **STOP** drags them down |
+| Cricket T05 | Multitap echo | [Up to 32 taps in a pattern](#three-more-echoes) |
+| Mimic T06 | Pitch echo | [Answers in another voice](#three-more-echoes): climbing, in chords or backwards |
+| [North P07](#north-p07) | Chromatic tuner | Measures a single note, shows its frequency and cents from the target, and sends pitch, gate and error to the rack |
+| Starling P06 | Sound to notes | [Hears the notes in a sound](#notes-from-a-sound) and plays a MIDI track with them |
+| Temple R01 | Reverb | Up to a minute long, and **FREEZE** holds it |
+| Basin R03 | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
+| Cistern R04 | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
+| Glacier R05 | Metal plate | A sheet of steel, aluminum, brass or gold, with a driver and two pickups that you move |
+| Spring R06 | Spring tank | Four springs that chirp. A pulse on **Kick** hits the tank |
+| Hoarfrost R09 | Spectral freeze | [Holds, blurs and delays a sound frequency by frequency](#time-that-is-drawn-stopped-and-held) |
+| Fossil R07 | Convolution | Eight built-in spaces, or any sound file as one |
+| Caves R02 | Reverb | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
+| Wolf Echo R08 | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
+| Rattle T07 | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
+| Packrat T08 | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
+| Oxbow T09 | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
+| Wind Harp P02 | Tuned strings | Five strings that the sound makes ring. **Pitch** plays them |
+| Cobweb P03 | Singing strings | Up to sixteen strings on one bridge that sing along with what they hear, as in a sitar or a piano with the pedal down. **BUZZ** lets them rattle on the bridge |
+| Shell P04 | Resonant body | A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays it |
+| Larynx P05 | Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
+| Box Elder X16 | Whole chain | The ageing, crossed modulation, filter, delay and reverb of [Box Elder](https://github.com/deastrobooking/Box_Elder)'s drums |
+| Flux X14 | Whole chain | The chorus, echo, reverb and distortion of [Z1](https://github.com/deastrobooking/Z1) |
 
 A return track is a good place for a reverb or a delay. Turn its **LEVEL** or **MIX** all the way up there.
 
-### North Tuner
+### North P07
 
-Search for **tuner** or open **Audio effects → Pitch and resonance → North Tuner**. Drag it onto a track or into the rack. Play one note at a time and let the attack settle.
+Search for **tuner** or open **Audio effects → Pitch and resonance → North P07**. Drag it onto a track or into the rack. Play one note at a time and let the attack settle.
 
-![North Tuner on an audio track. The 109.21 Hz input is 12.5 cents flat of the A2 string at 110 Hz.](src/app/assets/tuner.png)
+![North P07 on an audio track. The 109.21 Hz input is 12.5 cents flat of the A2 string at 110 Hz.](src/app/assets/tuner.png)
 
 - **Guitar or bass** — On an audio track, choose the instrument’s input under **FROM** in **DEVICES**. Set **MONITOR** to **On**, or use **Auto** and arm the track. Place the tuner before distortion, chorus or delay. Choose **Guitar**, **7 string**, **Drop D**, **DADGAD**, **Open G**, **Open D**, **Bass**, **Bass 5** or **Bass 6**. There are also presets for ukulele, violin and cello.
 - **Modular synth** — Connect the oscillator’s audio to **In** and use **Chromatic**. For a hardware synth, use the audio track input. Click **LOCK TO** to hold the current note while you adjust the oscillator. **TARGET** steps through fixed notes. **AUTO** returns to the nearest chromatic note or open string.
@@ -1208,96 +1259,96 @@ Search for **tuner** or open **Audio effects → Pitch and resonance → North T
 - **Quiet tuning** — **OUTPUT → Mute** silences the tuner's audio output while the meter and CV jacks keep working. Switch back to **Through** before playing or exporting. Direct monitoring on an interface is independent. **INPUT** chooses the stronger side automatically, a specific side or the mono sum. Raise **GATE DB** to exclude background noise.
 - **Rack outputs** — **Pitch** follows the measured frequency in octaves relative to C4 at A4 = 440 Hz and holds the last value between notes. **Gate** is 1 while a note is detected. **Error** is zero at the target, −1 at 50 cents flat and +1 at 50 cents sharp, clipped to that range. Changing the reference changes the error while the measured pitch stays the same.
 
-North Tuner is a native Symbiosis module. It listens for a single fundamental from about 16 Hz to 4.2 kHz. Chords, beating oscillators or a loud sub-oscillator can give ambiguous readings. Isolate one string or oscillator at a time.
+North P07 is a native Symbiosis module. It listens for a single fundamental from about 16 Hz to 4.2 kHz. Chords, beating oscillators or a loud sub-oscillator can give ambiguous readings. Isolate one string or oscillator at a time.
 
 ### The reverbs
 
-![Great Basin with its decay curve, Fossil with the response it plays and Frozen Lake with its sheet, Cistern and Hot Spring](src/app/assets/reverbs.png)
+![Basin R03 with its decay curve, Fossil R07 with the response it plays and Glacier R05 with its sheet, Cistern R04 and Spring R06](src/app/assets/reverbs.png)
 
 Five of them work in ways of their own.
 
-- **Great Basin** is sixteen delays that feed each other. **LOW S**, **MID S** and **HIGH S** are how many seconds each band lasts, and **LOW HZ** and **HIGH HZ** are where the bands meet. The curve shows what that comes to at each frequency. **ROOM W**, **D** and **H** are a room in meters, and **EARLY** is its first echoes, worked out from where its walls mirror the sound.
-- **Cistern** is the tank of two halves from Jon Dattorro's paper on reverberators. **ERA** runs it at 29.8 kHz with 16 bits, or at 20 kHz with a 12-bit converter that changes its range, and both lose the top that such machines did not have.
-- **Frozen Lake** builds the modes of a thin metal sheet, 512 to 2048 of them: all the low ones and a share of the high ones. Size, thickness and metal set their pitches. Moving **DRIVE** or **PICK** changes which of them you hear. A signal on **Damper** shortens the ring.
-- **Hot Spring** holds low notes back less than high ones, as springs do, so a click comes back as a chirp.
-- **Fossil** plays a sound through the impulse response of a space. **LOAD**, or drop a file on it: up to six seconds, in stereo. The song keeps the sound itself. **LENGTH**, **FADE**, **STRETCH** and **REVERSE** reshape the response, which takes a moment to be worked out again. It adds no delay.
+- **Basin R03** is sixteen delays that feed each other. **LOW S**, **MID S** and **HIGH S** are how many seconds each band lasts, and **LOW HZ** and **HIGH HZ** are where the bands meet. The curve shows what that comes to at each frequency. **ROOM W**, **D** and **H** are a room in meters, and **EARLY** is its first echoes, worked out from where its walls mirror the sound.
+- **Cistern R04** is the tank of two halves from Jon Dattorro's paper on reverberators. **ERA** runs it at 29.8 kHz with 16 bits, or at 20 kHz with a 12-bit converter that changes its range, and both lose the top that such machines did not have.
+- **Glacier R05** builds the modes of a thin metal sheet, 512 to 2048 of them: all the low ones and a share of the high ones. Size, thickness and metal set their pitches. Moving **DRIVE** or **PICK** changes which of them you hear. A signal on **Damper** shortens the ring.
+- **Spring R06** holds low notes back less than high ones, as springs do, so a click comes back as a chirp.
+- **Fossil R07** plays a sound through the impulse response of a space. **LOAD**, or drop a file on it: up to six seconds, in stereo. The song keeps the sound itself. **LENGTH**, **FADE**, **STRETCH** and **REVERSE** reshape the response, which takes a moment to be worked out again. It adds no delay.
 
-On one core of an Apple Silicon Mac, Cistern takes about 0.3 %, Great Basin 0.7 %, Hot Spring 1 %, Frozen Lake 0.6 to 2 % by its **MODES**, and Fossil 1 to 8 % by the length of its space.
+On one core of an Apple Silicon Mac, Cistern R04 takes about 0.3 %, Basin R03 0.7 %, Spring R06 1 %, Glacier R05 0.6 to 2 % by its **MODES**, and Fossil R07 1 to 8 % by the length of its space.
 
 ### Pedals, amplifier and cabinet
 
-![Porcupine with the wave of a clipped tone, Bull Elk with the curve of its tone controls and Hollow Log with the response of its cabinet](src/app/assets/drive.png)
+![Porcupine X06 with the wave of a clipped tone, Bull Elk X07 with the curve of its tone controls and Hollow X08 with the response of its cabinet](src/app/assets/drive.png)
 
 Put them in this order for a guitar or a synthesizer that should sound like one.
 
-- **Porcupine** holds six circuits: **Mid drive** and **Uneven** with diodes around an op-amp, **Clear blend** with germanium diodes beside the untouched sound, **Hard** with diodes to ground behind a great gain, **Wall** with two clipping stages and a tone knob that leaves out the middle, and **Germanium**, a fuzz of two transistors. Where diodes or transistors bend the wave, the circuit is solved at every step, at four times the sample rate. **PICKUP** is the resistance of what plays into the germanium fuzz, which cleans up when less comes in. On one core of an Apple Silicon Mac, a pedal takes 1 to 5 % and Bull Elk about 2 %. The germanium fuzz costs more, since its two transistors are solved together: about 6 % on a mono sound, and up to 27 % on two different sides full of noise.
-- **Bull Elk** runs two to four triode stages into a tone network, two output tubes and a transformer. **BASS**, **MID** and **TREBLE** are one circuit, so each changes what the others do, as the curve shows. **SAG** lets the supply give way under loud notes. **Solid state** has transistors and no transformer.
-- **Hollow Log** is the speaker and the microphone. **EDGE** moves the microphone from the middle of the cone, **DIST CM** moves it away, **PUSH** drives the cone hard and **SPREAD** adds a second one further out on the right.
+- **Porcupine X06** holds six circuits: **Mid drive** and **Uneven** with diodes around an op-amp, **Clear blend** with germanium diodes beside the untouched sound, **Hard** with diodes to ground behind a great gain, **Wall** with two clipping stages and a tone knob that leaves out the middle, and **Germanium**, a fuzz of two transistors. Where diodes or transistors bend the wave, the circuit is solved at every step, at four times the sample rate. **PICKUP** is the resistance of what plays into the germanium fuzz, which cleans up when less comes in. On one core of an Apple Silicon Mac, a pedal takes 1 to 5 % and Bull Elk X07 about 2 %. The germanium fuzz costs more, since its two transistors are solved together: about 6 % on a mono sound, and up to 27 % on two different sides full of noise.
+- **Bull Elk X07** runs two to four triode stages into a tone network, two output tubes and a transformer. **BASS**, **MID** and **TREBLE** are one circuit, so each changes what the others do, as the curve shows. **SAG** lets the supply give way under loud notes. **Solid state** has transistors and no transformer.
+- **Hollow X08** is the speaker and the microphone. **EDGE** moves the microphone from the middle of the cone, **DIST CM** moves it away, **PUSH** drives the cone hard and **SPREAD** adds a second one further out on the right.
 
 ### Three more echoes
 
-![Echo Canyon with its four heads, Cricket with its taps and Mockingbird with the notes of its chord](src/app/assets/echoes.png)
+![Canyon T04 with its four heads, Cricket T05 with its taps and Mimic T06 with the notes of its chord](src/app/assets/echoes.png)
 
-- **Echo Canyon** keeps its tape by the length and not by the time. A change of **TIME MS** changes the speed of the motor, so what is already recorded bends until it has passed the heads, and **INERTIA** says how slowly the motor follows. A slow tape loses treble. A jack on **Speed** moves the motor from outside.
-- **Cricket** puts its taps into one bar, one beat or a time of your own: evenly, rushing, dragging, by the golden ratio, at prime numbers, as a Euclidean rhythm, swung or scattered. **SHAPE** fades them in or out, **TILT** dulls or thins the later ones, and **DROP** leaves some out. The same **SEED** always gives the same pattern.
-- **Mockingbird** shifts what comes back. In **Climb** every repeat goes up or down by **INTERVAL** again, in **Chord** four taps play the notes of a chord one after the other, and **Reverse** plays each echo backwards.
+- **Canyon T04** keeps its tape by the length and not by the time. A change of **TIME MS** changes the speed of the motor, so what is already recorded bends until it has passed the heads, and **INERTIA** says how slowly the motor follows. A slow tape loses treble. A jack on **Speed** moves the motor from outside.
+- **Cricket T05** puts its taps into one bar, one beat or a time of your own: evenly, rushing, dragging, by the golden ratio, at prime numbers, as a Euclidean rhythm, swung or scattered. **SHAPE** fades them in or out, **TILT** dulls or thins the later ones, and **DROP** leaves some out. The same **SEED** always gives the same pattern.
+- **Mimic T06** shifts what comes back. In **Climb** every repeat goes up or down by **INTERVAL** again, in **Chord** four taps play the notes of a chord one after the other, and **Reverse** plays each echo backwards.
 
 ### Compressor, equalizer and what listens to the spectrum
 
-![Old Badger with its curve and Sandstone with its response, River Stone and Wildfire](src/app/assets/badger.png)
+![Badger D02 with its curve and Sandstone E12 with its response, Pebble D06 and Wildfire X09](src/app/assets/badger.png)
 
-- **Old Badger** is five compressors by what turns the sound down in them. **Transistor** is fast and listens to its own output, and **ALL IN** presses all of its buttons. **Optical** lets go in two steps, the second one slower the longer it was lit. **Tube** gets steeper the louder it is. **VCA** is clean, and **Diodes** are slow and thick. The picture shows the curve and what **ATTACK** and **RELEASE** mean in milliseconds for that kind. **COLOR** is how far the part bends what goes through it. **KEY CUT** and **KEY TILT** change only what it listens to, **LINK** ties the sides together, and **SIDES** can press the middle and the difference instead.
-- **Sandstone** solves coils, capacitors and pots as one network, after the passive equalizers of the fifties. Turn up **LOW LIFT** and **LOW CUT** together: the bass rises, and a dip appears above it. The curve shows it. **MID DB** is a bell of its own that gets narrower the more it does.
-- **River Stone** looks at the sound 94 times a second in about a thousand bands. **Resonances** turns down what sticks out from its surroundings by more than **SPARE DB**. **Side ducks** makes room for the sound on **Side**, only where the two meet. **HEAR** plays what it takes away.
-- **Wildfire** has seven curves, two of which add only a second or a third overtone. **FOLLOW** drives a band more, or less, the louder it is, and **SIDES** drives only the middle or only the difference.
+- **Badger D02** is five compressors by what turns the sound down in them. **Transistor** is fast and listens to its own output, and **ALL IN** presses all of its buttons. **Optical** lets go in two steps, the second one slower the longer it was lit. **Tube** gets steeper the louder it is. **VCA** is clean, and **Diodes** are slow and thick. The picture shows the curve and what **ATTACK** and **RELEASE** mean in milliseconds for that kind. **COLOR** is how far the part bends what goes through it. **KEY CUT** and **KEY TILT** change only what it listens to, **LINK** ties the sides together, and **SIDES** can press the middle and the difference instead.
+- **Sandstone E12** solves coils, capacitors and pots as one network, after the passive equalizers of the fifties. Turn up **LOW LIFT** and **LOW CUT** together: the bass rises, and a dip appears above it. The curve shows it. **MID DB** is a bell of its own that gets narrower the more it does.
+- **Pebble D06** looks at the sound 94 times a second in about a thousand bands. **Resonances** turns down what sticks out from its surroundings by more than **SPARE DB**. **Side ducks** makes room for the sound on **Side**, only where the two meet. **HEAR** plays what it takes away.
+- **Wildfire X09** has seven curves, two of which add only a second or a third overtone. **FOLLOW** drives a band more, or less, the louder it is, and **SIDES** drives only the middle or only the difference.
 
-River Stone and Hoarfrost need 2048 frames, 43 ms at 48 kHz, to look at a sound. Tracks beside them wait for that. Each of these takes less than 1 % of a processor core.
+Pebble D06 and Hoarfrost R09 need 2048 frames, 43 ms at 48 kHz, to look at a sound. Tracks beside them wait for that. Each of these takes less than 1 % of a processor core.
 
 ### More compressors
 
-![Badlands with its bands, Undertow with its curve, Wolverine and Tundra](src/app/assets/presses.png)
+![Badlands D04 with its bands, Undertow D07 with its curve, Wolverine D03 and Tundra D05](src/app/assets/presses.png)
 
-- **Boa** has learned to do more. **DOES** says whether it presses what is loud, lifts what is quiet, drops what is quiet, or lifts what is loud. **RANGE DB** is the most that it may do, **HOLD MS** makes it wait before it lets go, and **AUTO** lets go quickly after a peak and slowly in a loud passage. **LISTENS** to **Back** hears its own output, as old ones did.
-- **Wolverine** joins two compressors of any of the kinds of Old Badger. **ROUTE** puts B after A, sets them side by side, or lets one level drive both. **DRY** adds the sound as it was. **HEARS** is how each half measures, and **SIDE TO** says which of them listens to the side chain.
-- **Badlands** splits the sound at four edges and gives each band a **CELL** of its own, slow light for the bass if you like, and fast transistors for the top. The picture shows the threshold of each and how far it is turned down. **AMOUNT** at 0 leaves the bands as they were, and **HEAR** plays one alone.
-- **Tundra** does the work of a compressor in every narrow band by itself. **Line** presses towards a slope that you set with **LINE DB** and **TILT**, **Own balance** holds the sound to what it is on average, and **Side's sound** gives it the balance of the sound on **Side**. **LIFT** raises what is too quiet as well.
-- **Undertow** ducks without listening to how loud something is. A curve starts with the beat, with a hit on **Side**, or with a gate. Draw it with the mouse. **ON** pulls only the bass down, and **AHEAD** is there before the kick is.
+- **Boa D01** has learned to do more. **DOES** says whether it presses what is loud, lifts what is quiet, drops what is quiet, or lifts what is loud. **RANGE DB** is the most that it may do, **HOLD MS** makes it wait before it lets go, and **AUTO** lets go quickly after a peak and slowly in a loud passage. **LISTENS** to **Back** hears its own output, as old ones did.
+- **Wolverine D03** joins two compressors of any of the kinds of Badger D02. **ROUTE** puts B after A, sets them side by side, or lets one level drive both. **DRY** adds the sound as it was. **HEARS** is how each half measures, and **SIDE TO** says which of them listens to the side chain.
+- **Badlands D04** splits the sound at four edges and gives each band a **CELL** of its own, slow light for the bass if you like, and fast transistors for the top. The picture shows the threshold of each and how far it is turned down. **AMOUNT** at 0 leaves the bands as they were, and **HEAR** plays one alone.
+- **Tundra D05** does the work of a compressor in every narrow band by itself. **Line** presses towards a slope that you set with **LINE DB** and **TILT**, **Own balance** holds the sound to what it is on average, and **Side's sound** gives it the balance of the sound on **Side**. **LIFT** raises what is too quiet as well.
+- **Undertow D07** ducks without listening to how loud something is. A curve starts with the beat, with a hit on **Side**, or with a gate. Draw it with the mouse. **ON** pulls only the bass down, and **AHEAD** is there before the kick is.
 
-Tundra needs 2048 frames, as River Stone does, and Undertow as long as **AHEAD** says. Badlands takes about 2 % of a processor core, and each of the others less than 1 %.
+Tundra D05 needs 2048 frames, as Pebble D06 does, and Undertow D07 as long as **AHEAD** says. Badlands D04 takes about 2 % of a processor core, and each of the others less than 1 %.
 
 ### Time that is drawn, stopped and held
 
-![Caterpillar with its steps, Hoarfrost and Oxbow](src/app/assets/oxbow.png)
+![Crawler M07 with its steps, Hoarfrost R09 and Oxbow T09](src/app/assets/oxbow.png)
 
-- **Caterpillar** moves something in time with the song. Draw its steps with the mouse, in one stroke if you like. Two clicks bring a step back. **MOVES** says what they move, and the jack **Steps** sends them to anything else in the rack.
-- **Oxbow** plays what it heard at another **SPEED**, for as long as **LENGTH**, then catches up. **Backwards** turns each stretch around, **Stop** lets the tape or record run down, and **Scratch** moves the needle by hand or by the clip. With **RUN** on **Jack**, a gate on **Hold** says when. **KEEP HZ** leaves the bass below it alone.
-- **Hoarfrost** freezes the spectrum: **FREEZE** holds the moment and lets it live, **BLUR** and **SMEAR** soften it in time and in pitch. **ECHO** delays each frequency by a time of its own. **CURVE** says which ones come later, and **SPREAD** by how much.
+- **Crawler M07** moves something in time with the song. Draw its steps with the mouse, in one stroke if you like. Two clicks bring a step back. **MOVES** says what they move, and the jack **Steps** sends them to anything else in the rack.
+- **Oxbow T09** plays what it heard at another **SPEED**, for as long as **LENGTH**, then catches up. **Backwards** turns each stretch around, **Stop** lets the tape or record run down, and **Scratch** moves the needle by hand or by the clip. With **RUN** on **Jack**, a gate on **Hold** says when. **KEEP HZ** leaves the bass below it alone.
+- **Hoarfrost R09** freezes the spectrum: **FREEZE** holds the moment and lets it live, **BLUR** and **SMEAR** soften it in time and in pitch. **ECHO** delays each frequency by a time of its own. **CURVE** says which ones come later, and **SPREAD** by how much.
 
 ### Cubes, bands, bits and memory
 
-![Geode with its response and the point in its cube, Rainbow with the levels of its bands, Termite and Packrat](src/app/assets/cube.png)
+![Geode E16 with its response and the point in its cube, Rainbow E17 with the levels of its bands, Termite X11 and Packrat T08](src/app/assets/cube.png)
 
 These four are after modules of modular systems.
 
-- **Geode** has a filter at each corner of a cube, and **X**, **Y** and **Z** say where between them you are. There are six cubes: vowels, passes, stones, overtones, combs and hollows. **MOVE** walks the point around by itself, free or in time with the song, and **Morph** is a jack for it.
-- **Rainbow** splits a sound into sixteen bands. Draw their levels. **TUNED** puts them on a chord, on the overtones of **ROOT**, or as an ear hears them, and **RING MS** says how long they sing. **SHIFT** and **MOVE** let the row of levels wander over the bands, which the light marks show. **TRADE** gives each band the loudness of another one, and with a cable on **Side**, the loudness of a second sound.
-- **Termite** writes every sample as eight bits. **BIT 1** to **BIT 8** leave them out or turn them over, **TURN** and **ORDER** move them around, and **LOGIC** joins them with the bits of the sound on **Side**, of the sound itself before all that, of a counter or of noise. **CODE** decides what a bit is worth, and that changes everything. **FOLLOW** keeps the loudness of the original, so that silence stays silent.
-- **Packrat** cuts time into stretches of **SYNC** or **LENGTH**. With **CHANCE**, one of them is repeated, turned around, shuffled, skipped or lost, and **DOES** says which of these. The same **SEED** does the same at the same place of a song. None of it makes the sound late.
+- **Geode E16** has a filter at each corner of a cube, and **X**, **Y** and **Z** say where between them you are. There are six cubes: vowels, passes, stones, overtones, combs and hollows. **MOVE** walks the point around by itself, free or in time with the song, and **Morph** is a jack for it.
+- **Rainbow E17** splits a sound into sixteen bands. Draw their levels. **TUNED** puts them on a chord, on the overtones of **ROOT**, or as an ear hears them, and **RING MS** says how long they sing. **SHIFT** and **MOVE** let the row of levels wander over the bands, which the light marks show. **TRADE** gives each band the loudness of another one, and with a cable on **Side**, the loudness of a second sound.
+- **Termite X11** writes every sample as eight bits. **BIT 1** to **BIT 8** leave them out or turn them over, **TURN** and **ORDER** move them around, and **LOGIC** joins them with the bits of the sound on **Side**, of the sound itself before all that, of a counter or of noise. **CODE** decides what a bit is worth, and that changes everything. **FOLLOW** keeps the loudness of the original, so that silence stays silent.
+- **Packrat T08** cuts time into stretches of **SYNC** or **LENGTH**. With **CHANCE**, one of them is repeated, turned around, shuffled, skipped or lost, and **DOES** says which of these. The same **SEED** does the same at the same place of a song. None of it makes the sound late.
 
 ### The studio
 
 ![A console, a tape machine and a loudness meter on the master](src/app/assets/studio.png)
 
-- **Confluence** mixes the tracks itself if it is the first effect of a group or of the master. Every track then has a channel of its own, and only the bus behind them bends the sum. **SPREAD** says how much the channels differ, and a track keeps its channel when you open the song again. With **SAG**, a loud moment on one track leaves less room for the others. **BLEED** lets the two sides hear a little of each other. **Precise** only adds up. Behind another effect, or on a single track, the console has one channel.
-- **Glowworm** changes the sound and hardly the level: **DRIVE DB** is made up for at the output. Its tubes and transistors are solved from their load lines. The transformers fill up with loud, low tones long before they do with high ones. The picture shows what becomes of a tone, and how loud its overtones are, the even ones in yellow.
+- **Conflux X01** mixes the tracks itself if it is the first effect of a group or of the master. Every track then has a channel of its own, and only the bus behind them bends the sum. **SPREAD** says how much the channels differ, and a track keeps its channel when you open the song again. With **SAG**, a loud moment on one track leaves less room for the others. **BLEED** lets the two sides hear a little of each other. **Precise** only adds up. Behind another effect, or on a single track, the console has one channel.
+- **Glowworm X02** changes the sound and hardly the level: **DRIVE DB** is made up for at the output. Its tubes and transistors are solved from their load lines. The transformers fill up with loud, low tones long before they do with high ones. The picture shows what becomes of a tone, and how loud its overtones are, the even ones in yellow.
   - **CIRCUIT** has three more: **Push-pull** tubes and **Class AB** transistors, which take turns and so make hardly any even overtones, and **Discrete** ones.
   - **STAGES** puts up to three of them in a row. **FEEDBACK** leads the output back, which makes the circuit straighter and its edge harder. **LOAD** is what hangs on the transformers, and **LOW CUT** a cut before all of it.
   - With **LEVEL** on **Driven**, **DRIVE DB** also makes it louder.
   - **SOURCE** is how weak the thing is that you plug in. A tube then loses the top, and an input transformer the lowest tones, which bend sooner as well.
   - **HEAT C** is the temperature. **Germanium** changes most: hot, it clips much sooner on one side. **Class A** changes a little, and **Class AB** gets smoother with warmth. The other circuits do not care.
   - **HUM DB** lets in the mains, with 50 or 60 Hz. **DRIVE DB** makes them louder, as it does the hiss.
-- **Lodestone** magnetizes a tape that remembers what was there before. The slower it runs, the more of the highs get lost and the lower the bump in the bass is. More **BIAS** makes it cleaner and duller. **AGE** wears off the coating.
-- **Tidemark** measures as streaming services and broadcasters do, after ITU-R BS.1770 and EBU R 128. It begins again with every **Play**, or when you click it. **TARGET** is only a line to aim at. It changes nothing about the sound.
+- **Lodestone X03** magnetizes a tape that remembers what was there before. The slower it runs, the more of the highs get lost and the lower the bump in the bass is. More **BIAS** makes it cleaner and duller. **AGE** wears off the coating.
+- **Tidemark D14** measures as streaming services and broadcasters do, after ITU-R BS.1770 and EBU R 128. It begins again with every **Play**, or when you click it. **TARGET** is only a line to aim at. It changes nothing about the sound.
 
 ## Motion
 
@@ -1438,9 +1489,9 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ### Its own devices in other programs
 
-![Bison as a plug-in: the ten parts of the synth in three rows, below its name](src/app/assets/guest.png)
+![Bison 33 as a plug-in: the ten parts of the synth in three rows, below its name](src/app/assets/guest.png)
 
-Symbiosis provides 86 instruments and drums, including the six [Cabinets](#cabinets) patches, and 71 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
+Symbiosis provides 92 instruments and drums, including the six [Cabinets](#cabinets) patches, and 71 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
@@ -1451,7 +1502,7 @@ Each of the three is one file with all devices in it. Your program lists them on
 
 - **The window** shows the panels that the device has in the rack. It can be made smaller and larger, and has an undo of its own. **Shift** turns a knob slowly.
 - **Knobs:** the program can automate and store all of them, with the names from the panels.
-- **Your own sounds** go into the samplers, the drum rack and Fossil. Drop a file on the window, or click where the panel asks for one.
+- **Your own sounds** go into the samplers, the drum rack and Fossil R07. Drop a file on the window, or click where the panel asks for one.
 - **In time:** echoes, LFOs and steps with a note value follow the tempo and the place in the song of the program.
 - **Side chain:** compressors and other devices with a **Side** jack have a second input for it.
 
@@ -1485,65 +1536,65 @@ Plug-ins use **JACKS** for assigning parameters. Macros keep their own CV inputs
 | --- | --- |
 | Clips | The clip's notes and the keys you play, on one jack for each lane and one for all. On an audio track, its sound |
 | Voices | Turns notes into pitch, gate and velocity, for up to eight voices, and the wheels of a keyboard into **Mod** and **Press**. **UNISON** gives several voices to each key, **DETUNE** and **Spread** move them apart in pitch and place. Glides take the same time for every step, or longer for larger ones. **TOUCH**, **VIBRATO** and **VIB HZ** say what [pressure](#aftertouch) does. **CARDS** and **KEEP** [share the keys among the voices](#instruments) |
-| Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
-| Katydid | A pulsar oscillator: a short burst of a higher tone once in every cycle of the note. [Described below](#sounds-of-your-own-and-two-more-oscillators) |
-| Aspen Grove | An additive oscillator of 64 partials, [described below](#sounds-of-your-own-and-two-more-oscillators) |
-| Lyrebird, Taproot | A complex oscillator and a subharmonic one, [described below](#west-coast-and-undertones) |
-| Fiddlehead, Moonflower | A wave folder and a low-pass gate, [described below](#west-coast-and-undertones) |
+| Sol 01, Ion 02, Axis 03, Prism 04, Atlas 05, Dust 06, Lyra 07 | Analog, FM, 3D, wavetable, terrain, granular and string oscillators from [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
+| Katydid 11 | A pulsar oscillator: a short burst of a higher tone once in every cycle of the note. [Described below](#sounds-of-your-own-and-two-more-oscillators) |
+| Aspen Grove 13 | An additive oscillator of 64 partials, [described below](#sounds-of-your-own-and-two-more-oscillators) |
+| Lyrebird 14, Taproot 15 | A complex oscillator and a subharmonic one, [described below](#west-coast-and-undertones) |
+| Fold X15, Lumen E19 | A wave folder and a low-pass gate, [described below](#west-coast-and-undertones) |
 | Trident, Geyser, Spillway, Headwaters | A [three-oscillator controller, cycling envelope, saturating mixer and dual VCA](#four-modules-to-reuse) |
 | Foothills, Dandelion | A slope generator and random voltages, [described below](#west-coast-and-undertones) |
-| Driftwood | A body that is [struck or bowed](#driftwood) |
-| Gossamer, Bulrush | A string and a pipe, [described below](#strings-pipes-and-things-that-are-hit) |
-| Chameleon | [Eighteen sound engines](#chameleon) behind the same three knobs |
+| Driftwood 17 | A body that is [struck or bowed](#driftwood) |
+| Gossamer 18, Bulrush 19 | A string and a pipe, [described below](#strings-pipes-and-things-that-are-hit) |
+| Chameleon 20 | [Eighteen sound engines](#chameleon) behind the same three knobs |
 | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River | A sequencer, a clock, a quantizer, logic, a voltage mixer, chaos and a matrix, [described below](#clocks-steps-and-decisions) |
-| Dragonfly, Beehive, Centipede, Switchback, Crossroads | A filter with six outputs, a sequencer in three directions, a shift register, an envelope of up to six stretches and a switch, [described below](#a-cube-a-register-and-a-switch) |
-| Sapsucker, Bowerbird, Water Strider, Damselfly | Bursts of hits, a melody that chooses its next note by the one before, one slow wave at four places, and two filters that are tied to each other, [described below](#bursts-wandering-melodies-four-phases-and-tied-filters) |
-| Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
-| Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
-| Filter | GLIESE_710's 31 filter models |
-| Z1 filter | 20 more: both SID chips, ladders after the Junos, Jupiters and Prophets, acid, formant and comb |
+| Dragonfly F04, Beehive, Centipede, Switchback, Crossroads | A filter with six outputs, a sequencer in three directions, a shift register, an envelope of up to six stretches and a switch, [described below](#a-cube-a-register-and-a-switch) |
+| Sapsucker, Bowerbird, Water Strider, Damselfly F05 | Bursts of hits, a melody that chooses its next note by the one before, one slow wave at four places, and two filters that are tied to each other, [described below](#bursts-wandering-melodies-four-phases-and-tied-filters) |
+| Bit 09 osc | Nine sound chip models. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
+| Arc 10 osc | Nine FM chips with 2, 4 or 6 operators, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
+| Flux F01 | GLIESE_710's 31 filter models |
+| Flux F02 | Twenty hybrid filter models including chip filters, ladders, acid, formant and comb |
 | ADSR, LFO | An envelope. 36 slow shapes, free or in time with the song. A gate on **Reset** starts them again, for each voice on its own |
-| Amp, Mix, Delay | Level, sum and echo |
+| Amp, Mix, Delay T10 | Level, sum and echo |
 | Audio in | What comes in from outside, four channels at a time. **CHANNELS** says which |
 | Audio out | Sends a sound straight to a pair of outputs of the [audio interface](#audio-interfaces), past the master. Earlier CV inputs are inactive. Repatch them to CV Out |
 | CV In | [Pitch, gate, modulation, envelope and volts](#cv-in) from a selected hardware input |
 | CV Out | [Pitch, gate, modulation, clock, run or reset](#cv-out) to a dedicated hardware channel |
 
-LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobooking/Spectre-Filter), and Chip osc, Arcade FM osc and Z1 filter from [Z1](https://github.com/deastrobooking/Z1).
+LFO, Color and Transient come from [Spectre-Filter](https://github.com/deastrobooking/Spectre-Filter), and Bit 09 osc, Arc 10 osc and Flux F02 from [Z1](https://github.com/deastrobooking/Z1).
 
 ### Sounds of your own, and two more oscillators
 
-![The Wavetable osc with a table made from a recording, the Granular osc with the sound it takes grains from, Katydid and Aspen Grove](src/app/assets/waves.png)
+![The Prism 04 osc with a table made from a recording, the Dust 06 osc with the sound it takes grains from, Katydid 11 and Aspen Grove 13](src/app/assets/waves.png)
 
-The **Wavetable osc** and the **Granular osc** play a sound of yours. Press **LOAD** on the device, or drop a file on it. The song keeps the sound itself, and undo brings the one before back.
+The **Prism 04 osc** and the **Dust 06 osc** play a sound of yours. Press **LOAD** on the device, or drop a file on it. The song keeps the sound itself, and undo brings the one before back.
 
-- The Wavetable osc makes a table of up to 64 cycles of it, which becomes **Own**, the last of its tables. A sound with a pitch is cut into single cycles along its length, lined up so that they do not cancel as you scan. A file that is already a table, in cycles of 2048 frames, is taken as it is, and a very short one is a single cycle. **POSITION** and the jack **Scan** go from the first cycle to the last, and every **WARP** works on it.
-- The Granular osc takes its grains from up to twenty seconds of it, once **SOURCE** says **Own**. It finds the note of the sound, so that the keys play it in tune, and takes a sound without a pitch for a middle C. **POSITION** and **SCAN** move through it.
-- **Grain** takes its grains from a sound of yours in the same way. Drop a file on it. With **Rhythm loop** on and the transport playing, the first grain sounds as you press a key and more follow on the **Grid** as long as you hold it. For rhythmic volume changes, enable **Gate VCA**, choose a **Trigger** division and adjust **Gate length**. Both **Grid** and **Trigger** go up to **8/1**. Rhythm loop and Gate VCA start off.
+- The Prism 04 osc makes a table of up to 64 cycles of it, which becomes **Own**, the last of its tables. A sound with a pitch is cut into single cycles along its length, lined up so that they do not cancel as you scan. A file that is already a table, in cycles of 2048 frames, is taken as it is, and a very short one is a single cycle. **POSITION** and the jack **Scan** go from the first cycle to the last, and every **WARP** works on it.
+- The Dust 06 osc takes its grains from up to twenty seconds of it, once **SOURCE** says **Own**. It finds the note of the sound, so that the keys play it in tune, and takes a sound without a pitch for a middle C. **POSITION** and **SCAN** move through it.
+- **Grain 24** takes its grains from a sound of yours in the same way. Drop a file on it. With **Rhythm loop** on and the transport playing, the first grain sounds as you press a key and more follow on the **Grid** as long as you hold it. For rhythmic volume changes, enable **Gate VCA**, choose a **Trigger** division and adjust **Gate length**. Both **Grid** and **Trigger** go up to **8/1**. Rhythm loop and Gate VCA start off.
 
 Two oscillators have no original in another of these projects:
 
-- **Katydid** is pulsar synthesis: once in every cycle of the note comes a short burst of the **FORMANT**, so the key says how often and the formant says in what voice. **TRACK** lets the formant follow the keys, **GLIDE** slides it within a burst, **SECOND** and **LEVEL 2** add another, and **BURSTS** and **RESTS** leave gaps that are heard as lower notes or as rhythm.
-- **Aspen Grove** adds up to 64 partials. **FROM** and **INTO** are two of ten spectra, among them organ bars, two vowels and metal, and **MORPH** goes between them. **STRETCH** pulls the partials apart as in a stiff string, **SHIFT HZ** moves them all by the same number of cycles, **COMB** takes some out, **PEAK** raises those around the **FORMANT**, and **BLOOM** lets the upper ones come late or die early.
+- **Katydid 11** is pulsar synthesis: once in every cycle of the note comes a short burst of the **FORMANT**, so the key says how often and the formant says in what voice. **TRACK** lets the formant follow the keys, **GLIDE** slides it within a burst, **SECOND** and **LEVEL 2** add another, and **BURSTS** and **RESTS** leave gaps that are heard as lower notes or as rhythm.
+- **Aspen Grove 13** adds up to 64 partials. **FROM** and **INTO** are two of ten spectra, among them organ bars, two vowels and metal, and **MORPH** goes between them. **STRETCH** pulls the partials apart as in a stiff string, **SHIFT HZ** moves them all by the same number of cycles, **COMB** takes some out, **PEAK** raises those around the **FORMANT**, and **BLOOM** lets the upper ones come late or die early.
 
 ### West Coast and undertones
 
-![Lyrebird and Moonflower, Taproot and Fiddlehead, Dandelion and Foothills](src/app/assets/west.png)
+![Lyrebird 14 and Lumen E19, Taproot 15 and Fold X15, Dandelion and Foothills](src/app/assets/west.png)
 
 Where most synthesizers begin with a bright wave and take from it, the instruments of Don Buchla and Serge Tcherepnin often begin with a plain one and add to it. These six come from that way of building, and from the Trautonium.
 
-- **Lyrebird** is a complex oscillator, after the Buchla 259. A second oscillator, the modulator, goes with the keys at a **RATIO** or runs by itself at **RATE HZ**. **FM** moves the pitch through zero, **AM** takes from the loudness and **STIR** moves the folding. **SHAPE** brightens the wave before it goes into the **FOLDER**, and **SYNC** ties the two together, hard or soft.
-- **Taproot** builds downwards, after the Mixtur-Trautonium of Oskar Sala. Beside the note stand up to four parts of it, a half, a third, down to a twenty-fourth, each as loud as its **LEVEL**. A formant gives them a mouth. The picture names the notes that they make of a middle C, and how many cents they are off the piano.
-- **Fiddlehead** is a wave folder: the five cells side by side of the 259, four stages one after the other, a triangle or a sine. **FOLD** drives it, **SYMMETRY** leans it to one side, and the jack **Fold** moves it.
-- **Moonflower** is a low-pass gate, after the Buchla 292: a filter and an amplifier that open as one, so that what gets quieter also gets darker. A gate on **Strike** hits it. An **Optical** cell lets go slowly at the end, as the lamp and light cell of the original do, and a **Diode** one quickly.
+- **Lyrebird 14** is a complex oscillator, after the Buchla 259. A second oscillator, the modulator, goes with the keys at a **RATIO** or runs by itself at **RATE HZ**. **FM** moves the pitch through zero, **AM** takes from the loudness and **STIR** moves the folding. **SHAPE** brightens the wave before it goes into the **FOLDER**, and **SYNC** ties the two together, hard or soft.
+- **Taproot 15** builds downwards, after the Mixtur-Trautonium of Oskar Sala. Beside the note stand up to four parts of it, a half, a third, down to a twenty-fourth, each as loud as its **LEVEL**. A formant gives them a mouth. The picture names the notes that they make of a middle C, and how many cents they are off the piano.
+- **Fold X15** is a wave folder: the five cells side by side of the 259, four stages one after the other, a triangle or a sine. **FOLD** drives it, **SYMMETRY** leans it to one side, and the jack **Fold** moves it.
+- **Lumen E19** is a low-pass gate, after the Buchla 292: a filter and an amplifier that open as one, so that what gets quieter also gets darker. A gate on **Strike** hits it. An **Optical** cell lets go slowly at the end, as the lamp and light cell of the original do, and a **Diode** one quickly.
 - **Foothills** goes up and down, after the slope generator of Serge. **Trigger** makes it an envelope, **Cycle** a slow wave, **Hold** stays up as long as the gate does, and **Slew** slows down what comes in at **In**. **Rise end** and **End** say where it is, so that one can set off the next.
 - **Dandelion** makes random voltages, after the Source of Uncertainty. At each tick there is a new value, in steps and gliding, while another wanders by itself, and **CHANCE** says how many ticks come out at **Gate**. **SCALE** keeps the steps on notes. **LOOP** goes round a stretch of them, and **CHANGE** replaces some each time. The same **SEED** always gives the same numbers.
 
 ### Driftwood
 
-![Driftwood with the tones of a metal bar](src/app/assets/driftwood.png)
+![Driftwood 17 with the tones of a metal bar](src/app/assets/driftwood.png)
 
-**Driftwood** is a thing that you strike or bow. **BODY** is a bar of wood or metal, a tine, a reed, a tube, a plate, a bowl or a string, and the picture shows its tones: how far to the right, how high; how tall, how loud; and how wide the top, how long it rings.
+**Driftwood 17** is a thing that you strike or bow. **BODY** is a bar of wood or metal, a tine, a reed, a tube, a plate, a bowl or a string, and the picture shows its tones: how far to the right, how high; how tall, how loud; and how wide the top, how long it rings.
 
 - With **Mallet**, a weight with a soft tip bounces off the body. **HARD** and **WEIGHT** are the mallet, **PLACE** is where it lands. The harder the key, the harder the tip gets, so the sound is also brighter and not only louder. **VELO** says how much of that the keys do.
 - With **Bow**, a tone lasts as long as the key. **HARD** is the pressure and **WEIGHT** the speed. The jack **Hard** moves the pressure.
@@ -1551,19 +1602,19 @@ Where most synthesizers begin with a bright wave and take from it, the instrumen
 
 ### Strings, pipes and things that are hit
 
-![Gossamer with a bowed wave, Bulrush with a reed on a cone, Bullfrog, Comet and Pine Cone](src/app/assets/played.png)
+![Gossamer 18 with a bowed wave, Bulrush 19 with a reed on a cone, Bullfrog K14, Comet K15 and Pine Cone K16](src/app/assets/played.png)
 
 Nothing in these is a recording or a wave from a table. Each works out how a thing moves, and the picture shows the wave that comes of it.
 
-- **Gossamer** is a string. Two waves run along it, and a **Finger**, a **Hammer** or a **Bow** meets them where **PLACE** says. A hammer of felt is thrown off by the waves that come back, and a bow holds the string until it slips. **STIFF** pulls the high tones apart as in a piano. With up to three **STRINGS** on one **BRIDGE**, a note first fades quickly and then rings on. **BODY** puts it on a guitar, a violin, a cello, a soundboard or a banjo.
-- **Bulrush** is a pipe. A **Reed** on a **Straight** bore gives the hollow sound of a clarinet, on a **Cone** the full one of a saxophone. **Lips** make a horn of it, and an **Air jet** a flute or, on a stopped pipe, a pan flute. **BREATH** is how hard it is blown, and **BLARE** lets loud waves grow steep on their way, as in brass. The pipe corrects its own pitch the way a player does.
-- **Bullfrog** is a round skin. In the middle a hit only sounds the few tones that move there, towards the rim more of them. Hard hits begin higher, by as much as **BEND** says. **KETTLE** pulls the tones towards the clear pitch of timpani, and **WIRES** make a snare of it.
-- **Comet** is thin metal with 64 tones. **WASH** lets the wide swing of the low ones pass their strength on to higher ones. So a hard hit gets brighter after it has begun, a soft mallet makes a tam-tam open slowly, and a soft hit does neither. **GLIDE** bends a gong, and **SIZZLE** adds rivets.
-- **Pine Cone** is what beads do in a gourd: a shake puts something in, and they hit at random until it is used up. **THING** is a maraca, a shaker, a cabasa, a tambourine, sleigh bells, a guiro, a rain stick or wind chimes. **MOVE MS** is how long the hand takes, **BACK** how strong the way back is.
+- **Gossamer 18** is a string. Two waves run along it, and a **Finger**, a **Hammer** or a **Bow** meets them where **PLACE** says. A hammer of felt is thrown off by the waves that come back, and a bow holds the string until it slips. **STIFF** pulls the high tones apart as in a piano. With up to three **STRINGS** on one **BRIDGE**, a note first fades quickly and then rings on. **BODY** puts it on a guitar, a violin, a cello, a soundboard or a banjo.
+- **Bulrush 19** is a pipe. A **Reed** on a **Straight** bore gives the hollow sound of a clarinet, on a **Cone** the full one of a saxophone. **Lips** make a horn of it, and an **Air jet** a flute or, on a stopped pipe, a pan flute. **BREATH** is how hard it is blown, and **BLARE** lets loud waves grow steep on their way, as in brass. The pipe corrects its own pitch the way a player does.
+- **Bullfrog K14** is a round skin. In the middle a hit only sounds the few tones that move there, towards the rim more of them. Hard hits begin higher, by as much as **BEND** says. **KETTLE** pulls the tones towards the clear pitch of timpani, and **WIRES** make a snare of it.
+- **Comet K15** is thin metal with 64 tones. **WASH** lets the wide swing of the low ones pass their strength on to higher ones. So a hard hit gets brighter after it has begun, a soft mallet makes a tam-tam open slowly, and a soft hit does neither. **GLIDE** bends a gong, and **SIZZLE** adds rivets.
+- **Pine Cone K16** is what beads do in a gourd: a shake puts something in, and they hit at random until it is used up. **THING** is a maraca, a shaker, a cabasa, a tambourine, sleigh bells, a guiro, a rain stick or wind chimes. **MOVE MS** is how long the hand takes, **BACK** how strong the way back is.
 
 ### Chameleon
 
-![Glowworm with a pair of tubes, and Chameleon with a folded wave](src/app/assets/glow.png)
+![Glowworm X02 with a pair of tubes, and Chameleon 20 with a folded wave](src/app/assets/glow.png)
 
 One oscillator with eighteen engines, after the idea of the macro oscillators in modular systems. **HARMON** chooses what the sound is made of, **TIMBRE** how bright it is and **MORPH** its character, and what that means is different for each engine. The picture shows the wave.
 
@@ -1588,9 +1639,9 @@ Set **SYNC** on Orb Weaver or Cicada to **8/1** for one step every 32 beats. Mot
 
 ### A cube, a register and a switch
 
-![Beehive with its four floors and Scorpion, Dragonfly with its response and Centipede, Switchback with its way and Crossroads](src/app/assets/wilds.png)
+![Beehive with its four floors and Scorpion K17, Dragonfly F04 with its response and Centipede, Switchback with its way and Crossroads](src/app/assets/wilds.png)
 
-- **Dragonfly** is four gentle slopes in a row that are heard at several places at once: **Low**, **Soft**, **Band**, **High** and **Notch** have a jack each. **BLEND** moves **Out** from one to the next without a hole between them, by hand or by cable. With **RESO** all the way up it sings by itself, and with **KEY** at 100 it follows the keys.
+- **Dragonfly F04** is four gentle slopes in a row that are heard at several places at once: **Low**, **Soft**, **Band**, **High** and **Notch** have a jack each. **BLEND** moves **Out** from one to the next without a hole between them, by hand or by cable. With **RESO** all the way up it sings by itself, and with **KEY** at 100 it follows the keys.
 - **Beehive** is a sequencer of four floors with four rows of four cells. Draw them. A bar all the way down is a rest. With one clock, it goes through a row, then the next row, then the next floor. With cables on **Y** and **Z**, each direction has a clock of its own. **SIZE** and **WAY** say how far and which way it goes in each, and **STRAY** sends it somewhere else now and then.
 - **Centipede** passes values along: what is at **In** goes to **A** with a tick, and **APART** steps later to **B**, **C** and **D**, so that one melody becomes a canon. Without a cable at **In**, it makes its own from a row of **LONG** bits. As a **Loop** it repeats, and **CHANGE** turns a bit over now and then. In time with a song, the same place always sounds the same, unless **RULE** is **With In**: then it depends on what came in before.
 - **Switchback** goes through up to six stretches, each with a level, a time and a curve. It waits at the end of **HOLD AT** until the key is let go. **LOOP** goes round while the key is held, or always. The yellow line shows where it waits. If that is the last stretch, nothing comes after it, and it stays where it is when you let go.
@@ -1598,74 +1649,58 @@ Set **SYNC** on Orb Weaver or Cicada to **8/1** for one step every 32 beats. Mot
 
 ### Bursts, wandering melodies, four phases and tied filters
 
-![Sapsucker with a burst, Bowerbird with its notes, Water Strider with its four legs and Damselfly with its response](src/app/assets/marsh.png)
+![Sapsucker with a burst, Bowerbird with its notes, Water Strider with its four legs and Damselfly F05 with its response](src/app/assets/marsh.png)
 
 - **Sapsucker** answers a gate with a burst of up to 32 hits, a time in milliseconds or a part of a beat apart. **HURRY** makes them come faster and faster, as a ball that stops bouncing, or slower. **FADE** makes them softer or louder, for whatever you connect to **Level**. **CHANCE** leaves some out and **SCATTER** moves them, but the first one always comes. **MODE** says what a second gate does.
 - **Bowerbird** chooses each note by the one before. Draw the notes it knows. **STAY** repeats the one it has, **HOME** goes back to the first, and otherwise it goes to a neighbour, or further with **LEAP**. **RULE** on **Growth** follows a crowd that grows and starves instead, which is regular with a small **GROWTH** and chaos with a large one. After **PHRASE** steps it begins anew, and **REPEAT** says how often it then sings the first phrase again. The same place of a song always sounds the same.
 - **Water Strider** is one slow wave at four places. **APART** at 25 puts them a quarter of a round from each other. **LEGS** can also make each one slower than the first or faster, by two, three and four times. A round takes up to eight bars, or runs freely up to 1,000 Hz.
-- **Damselfly** is two of the filters in Dragonfly, **APART** half steps from each other around **CUTOFF**. **SHAPE** makes each a low-pass, a band, a high-pass or a notch. They stand in a row or beside each other, or one is taken from the other, and then **BALANCE** says how much of each you hear. **CROSS** leads each back into the other. The yellow lines show where the two are.
+- **Damselfly F05** is two of the filters in Dragonfly F04, **APART** half steps from each other around **CUTOFF**. **SHAPE** makes each a low-pass, a band, a high-pass or a notch. They stand in a row or beside each other, or one is taken from the other, and then **BALANCE** says how much of each you hear. **CROSS** leads each back into the other. The yellow lines show where the two are.
 
 ### Vintage circuits
 
-These follow what happens in the circuit instead of imitating its sound. The filters solve the equations of all their capacitors together with the feedback, at twice the sample rate or more. The oscillators shape their waves from the ramp of the timing capacitor.
+The oscillators shape their waves from a timing capacitor’s ramp. The filters solve the capacitor and feedback equations together at twice the sample rate or higher. The model numbers pair related parts. For example, start with a Castor 43 oscillator, add a Castor F43 filter and drive it with a Castor A43 envelope.
 
-| Module | After |
+| Module | What to patch |
 | --- | --- |
-| CEM3340 VCO | The Curtis chip in the later Prophet-5, the Pro-One, the SH-101, the Jupiter-6 and many others, with a sub-oscillator |
-| SSM2030 VCO, SSM2040 VCF | The oscillator and the filter of the first Prophet-5 |
-| Discrete VCO | Transistors in place of a chip, as in the Prophet-6 and the OB-6. **SHAPE** glides from the triangle over the saw to the pulse |
-| CEM3320 VCF | The filter of the later Prophet-5, the Pro-One and the OB-Xa |
-| SEM VCF | Oberheim's filter, as in the SEM and the OB-6. **MORPH** goes from low pass over notch to high pass, and each of them has a jack |
-| Pole-mix VCF | The filter of the Xpander and the Matrix-12: four Curtis cells, and a sum of what stands before and behind each of them. **MODE** takes 15 shapes: low passes, high passes and band passes, notches, filters that only turn the phase, and several of these with a low pass behind |
-| CEM3394 | A whole voice on a chip, as in the Six-Trak: an oscillator, a filter that the oscillator can shake, and an amplifier |
-| CEM3310 envelope | A capacitor that charges and discharges. With **KEY** high notes are over sooner, and the jack **Time** hurries all of it |
-| CEM3360 VCA | An amplifier with pan, which follows its CV in a straight line or in decibels |
-| Poly-Mod | An envelope and an oscillator that bend the pitch, the pulse and the filter, for each voice on its own |
-| Swoop envelope | The filter envelope of the CS-80. It waits **DIP** below where the filter is set, rises to **PEAK** above it, comes back and stays, and goes down again once the key is up |
-| Vector mixer | Four sounds and a stick between them |
-| Vector path | Moves the stick with every note, along up to five points and around a loop |
-| Model D VCO | The oscillator of the Minimoog with the waves of its switches, down to a slow vibrato. **ROUND** bends the saw as in the Voyager |
-| 921 VCO | The oscillator of Moog's modular system, with a sine that is made of its triangle. A gate on **Start** begins the wave at **START AT** |
-| 904 VCF | The filters of that system: the 904A, a ladder, the 904B, a high pass, and the 904C, which makes a band or a gap of the two |
-| 911 envelope | The envelope of that system, with the delay of the 911A in front of it. The hold and the loop are new |
-| Juno DCO | The digitally clocked oscillator of the Juno-6, -60 and -106 |
-| 303 VCO, 303 VCF | The TB-303's oscillator, and its ladder of diodes |
-| MS VCO, MS VCF | The oscillator of the MS-10 and MS-20, and both of their filters: the Korg-35 and the later one with OTAs |
-| IR3109 VCF | Roland's filter chip, as 24 or 12 dB low pass, band pass or high pass |
-| Ladder VCF | Moog's ladder of transistors, as in the Minimoog |
-| RC envelope, BA662 VCA | An envelope whose capacitor charges and discharges, and Roland's amplifier chip |
-| Noise + S&H, Ring mod | White and pink noise, and a held value. Four diodes |
+| Hydra 41 VCO | Choose a wave, use **ROUND** to bend the saw or tune down for vibrato |
+| Hydra 42 VCO | A modular ramp core with a sine derived from the triangle. A gate on **Start** restarts at **START AT** |
+| Castor 43 VCO, Pollux 44 VCO | Two ramp cores. Castor includes a sub oscillator |
+| Mira 45 VCO | Move **SHAPE** from triangle through saw to pulse |
+| Lyra 46 DCO | A digitally clocked oscillator for a steady pitch and a moving pulse |
+| Ion 47 VCO, Ion F47 | Bass oscillator and diode ladder |
+| Rhea 48 VCO, Rhea F48 | A discrete oscillator with two filter circuits |
+| Nix 49 | An oscillator, filter and amplifier in one voice. Try audio-rate filter modulation |
+| Hydra F41, Hydra F42 | A transistor ladder and a dual ladder. Combine high and low passes for a band or a notch |
+| Castor F43, Pollux F44 | Low pass at 24, 18, 12 or 6 dB per octave, band pass or high pass. **BASS** restores lows lost to resonance |
+| Mira F45 | **MORPH** goes from low pass through notch to high pass. Each has its own jack |
+| Lyra F46 | A 24 or 12 dB low pass, band pass or high pass |
+| Mira F49 | **MODE** mixes four filter stages into fifteen shapes including notches and phase shifts |
+| Hydra A42, Castor A43 | A looping envelope with delay and hold, and a capacitor ADSR. On Castor, **KEY** shortens higher notes and **Time** changes all stages |
+| Castor A44, Lyra A46 | A panning amplifier with linear or decibel response, and a transconductance amplifier |
+| Phase A45 | An envelope and oscillator bend pitch, pulse width and filter cutoff independently for each voice |
+| Swoop A50 | Start **DIP** below the filter setting, rise to **PEAK** above it and dip again on release |
+| Noise + S&H, Ring mod | White and pink noise, sample-and-hold and a four-diode ring modulator |
 
-- **AGE** moves the parts of the eight voices a little apart, as in an instrument that was tuned a while ago. At 0 all voices are alike.
-- **SYNC** of the CEM3340 and of the Discrete VCO sets the oscillator back hard, softly or by turning it around. The SSM2030, the Model D and the 921 know the first two.
-- The jack **Lin FM** bends the pitch in cycles instead of octaves, even below zero, so that the note stays in tune.
-- The SSM2040 and the CEM3320 are low passes with 24, 18, 12 or 6 dB per octave, band passes or high passes. The ladder has the four low passes. **BASS** gives back the low tones that resonance takes away.
+- **AGE** moves the tuning of the eight voices apart. Set it to zero for matched voices.
+- **SYNC** on Castor 43 and Mira 45 resets the waveform hard, softly or by reversing it. Pollux 44 and both Hydra oscillators offer hard and soft sync.
+- **Lin FM** changes frequency by a fixed number of hertz, even through zero.
 
-![Four Winds: the path of its stick at the left, with a light for each voice, and the vector mixer](src/app/assets/vector.png)
+![Four Winds 37 with one light per voice beside the vector path and mixer](src/app/assets/vector.png)
 
-Drag the stick of the Vector mixer, or the points of the Vector path. Both are two knobs, so clips and MIDI devices can move them as well. The lights show where the voices are.
+Drag the stick of the Vector mixer or the points of the Vector path. Clip lanes and MIDI can move either axis. Each new note follows its own path through up to five points.
 
-With these you can build:
-
-| Synthesizer | Modules |
+| Start with | Patch idea |
 | --- | --- |
-| Prophet-5, the first ones | 2 × SSM2030 VCO, SSM2040 VCF, 2 × CEM3310 envelope, Poly-Mod |
-| Prophet-5, the later ones, and Pro-One | 2 × CEM3340 VCO, CEM3320 VCF, 2 × CEM3310 envelope, Poly-Mod. Delphi and Kestrel are patches of this kind |
-| Six-Trak, MAX, Split-8 | CEM3394, 2 × CEM3310 envelope |
-| Prophet VS | 4 × Wavetable osc, Vector mixer, Vector path, CEM3320 VCF with **BASS** in place of its CEM3379, CEM3360 VCA |
-| Prophet-6 | 2 × Discrete VCO, SSM2040 VCF |
-| OB-6 | 2 × Discrete VCO, SEM VCF. Redwood is a patch of this kind |
-| Xpander, Matrix-12 | 2 × CEM3340 VCO, Pole-mix VCF, envelopes, LFOs and Poly-Mods as you need them. Banyan is a patch of this kind |
-| CS-80, CS-60 | Two layers, each with an oscillator, SEM VCF as a high pass, IR3109 VCF, Swoop envelope and CEM3310 envelope. Condor is a patch of this kind |
-| Trigon-6 | 3 × Discrete VCO, Ladder VCF |
-| Moog modular | 921 VCO, 904 VCF, 911 envelope, CEM3360 VCA in place of the 902, Causeway for the 914 |
-| Minimoog | 3 × Model D VCO, Ladder VCF, 2 × 911 envelope. Bison is a patch of this kind |
-| Taurus | 2 × Model D VCO, Ladder VCF, 2 × 911 envelope. Mammoth is a patch of this kind |
-| Prodigy | 2 × Model D VCO with **SYNC**, Ladder VCF, 2 × 911 envelope |
-| Memorymoog | 3 × CEM3340 VCO, Ladder VCF, 2 × CEM3310 envelope. Thunderhead is a patch of this kind |
-| Voyager | 3 × Discrete VCO or Model D VCO with **ROUND**, 2 × Ladder VCF, one for each side |
+| Delphi 31 | A pair of Castor 43 oscillators into Castor F43 with two Castor A43 envelopes and Phase A45 |
+| Bison 33 | Three Hydra 41 oscillators, Hydra F41 and two Hydra A42 envelopes. Switch to eight voices and ease back the mixer for chords |
+| Redwood 36 | Two Mira 45 oscillators with slow wave modulation and Mira F45 |
+| Four Winds 37 | Four Prism 04 oscillators, Vector mixer, Vector path and Castor F43 |
+| Banyan 38 | Two oscillators through Mira F49 with pulse modulation from a second Phase A45 |
+| Condor 39 | Two layers with high pass before low pass and independent Swoop A50 envelopes |
 
-All of these are models of the circuits as published, not measurements of single instruments. The sources are
+#### Circuit references
+
+These models use published circuit descriptions. The following sources credit the original designs and measurements.
 
 - for Sequential and Oberheim, the data sheets of the [SSM2040](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2040.pdf), the [SSM2033](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2033.pdf), the [SSM2056](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2056.pdf) and the [V3320](https://akizukidenshi.com/goodsaffix/v3320.pdf), the [service manual of the Prophet-5](https://archive.org/stream/synthmanual-sequential-circuits-prophet-5-service-manual/sequentialcircuitsprophet-5servicemanual_djvu.txt), the [schematics of the SEM](https://archive.org/details/Oberheim_SEM_1A_Schematics), Electric Druid on the [CEM3320](https://electricdruid.net/cem3320-filter-designs/), and what MAME knows of the [CEM3310](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3310.cpp) and the [CEM3394](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3394.cpp)
 - for Moog, the [patent of the ladder and of the high pass](https://patents.google.com/patent/US3475623A/en), the [service manual of the modular system](https://synthfool.com/docs/Moog/modular/Moog_Modular_System_Service_Manual.pdf) with the drawings of the [904A](https://synthfool.com/docs/Moog/modular/moog_904a.gif), [904B](https://synthfool.com/docs/Moog/modular/moog_904b.gif), [904C](https://synthfool.com/docs/Moog/modular/moog_904c.gif), [914](https://synthfool.com/docs/Moog/modular/moog914schemo.gif) and [921](https://synthfool.com/docs/Moog/modular/moog_921.gif), the [service manual of the Minimoog](https://synthfool.com/docs/Moog/minimoog/Minimoog_Service_Manual.pdf), the [drawing of the Taurus](https://synthfool.com/docs/Moog/taurus1/Moog_Taurus_Schematic.jpg), the page of modularsynthesis.com on the [907A](https://modularsynthesis.com/moog/907/907.htm), a [measured saw of the Voyager](https://link.springer.com/article/10.1155/2011/785103), a [list of synthesizers by chip](https://sdiy.info/wiki/CEM), and Wikipedia on the parts of the [Memorymoog](https://en.wikipedia.org/wiki/Memorymoog), the [Prodigy](https://en.wikipedia.org/wiki/Moog_Prodigy) and the [Voyager](https://en.wikipedia.org/wiki/Minimoog_Voyager)
@@ -1730,10 +1765,46 @@ Plug in a keyboard and play: it plays the open track, with its wheels and pedals
 | **SYNC**, **CLOCK** | The song can follow its clock | It follows the song |
 | **MAP**, **LIGHTS** | Its knobs and keys can turn what is on the screen | Its lamps and motor faders show where that is |
 
-- At first, every device may do all three. Nothing is sent to it until you switch it on here. Only control surfaces that Symbiosis knows get their lamps at once.
+- New hardware inputs allow all three uses. Outputs start with general notes and clock off. Recognized surfaces can turn on their lamps automatically. Explicit identity requests and dedicated device routes have their own controls.
 - **Other programs** is Symbiosis itself. They see it as a device called "Symbiosis", which they can play and listen to.
 - **LATER BY** makes up for devices that sound too early or too late. It delays what a device gets by up to 300 ms, or the song behind the clock of a device. Negative values make it earlier, by up to 50 ms.
 - The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10. To play one device from one track, on a channel you choose, use a [Homing Pigeon](#instruments-outside-the-computer).
+
+### MIDI Learn
+
+Open **Settings → MIDI** or the **MIDI** tab. Click a teal input name or **MIDI LEARN**. Try **PICK UP** if your faders should wait until they cross the value on screen. The takeover setting applies across Symbiosis.
+
+Open [MIDI Studio](Docs/MIDI%20Studio.symbiosis) to try a 12-track setup with six disarmed MIDI Control devices and four touchscreen banks. Every track already has a muted hardware layer and an empty 16-step clip. No ports are assigned. [Try a controller with the DeepMind bank](Docs/MIDI_PROFILES.md#try-the-studio-project) before connecting any outputs.
+
+![A simulated minilogue xd input with twelve learned controls and a preview of eight macro assignments](src/app/assets/midi-learn.png)
+
+1. Select an input and check the output. Symbiosis pairs identical port names when possible. For a synth connected through a MIDI interface, choose the matching DIN output and select the synth profile with the arrows.
+2. **LISTEN** captures incoming MIDI. **SCAN ID** also sends one [universal identity request](https://midi.org/midi-1-0-universal-system-exclusive-messages) to that output, even with LIGHTS off. Some devices ignore it. The scanner never sweeps parameter values or requests a patch dump.
+3. Move knobs or tap pads in the order you want them assigned. The input's held notes are released when listening starts. Gestures from that input stay out of the tracks, map and built-in surface while you learn. Other devices stay playable. Clock and transport still follow the SYNC settings, so stop drum patterns before learning individual pads.
+4. **STOP** freezes the list. Choose a channel, click unwanted rows to exclude them and review the assignments on the right. Use **PAGE** for another group. Resuming capture clears the exclusions. **CLEAR** starts over. Neither action removes mappings already applied.
+5. Choose the destination and apply the displayed bank. This creates a single undoable edit. Input assignments enable the port's MAP switch. The [project map](#map-mode) lets you refine ranges, reverse a knob or change the encoder mode. To reuse one input for several actions, link a macro to several parameters or apply another bank to different destinations.
+
+| Destination | What you get |
+| --- | --- |
+| **MACROS** | A new eight-knob Macros device on the selected track. **OPEN DEVICE → + LINK** lets a knob drive native devices, plug-ins or pads across tracks. |
+| **CONTROLS** | The assigned slots of an existing [touchscreen bank](Docs/Controls.md), in slot order. Choose BANK 1–4. Empty slots are skipped. |
+| **FADERS** | Up to eight channel levels starting at the selected track. |
+| **16 STEPS** | Pads toggle the steps of the currently selected clip, page and pitch or DRUM CANYON pad. Open **Controls → Steps** to see the result. |
+| **SEQ NAV** | Five buttons for previous page, next page, lower row, higher row and toggling the clip sequencer. |
+| **CLIPS** | Up to sixteen scene slots on the selected track. |
+| **MIDI OUT** | A disarmed MIDI Control device built from observed CC, paired CC or full-range NRPN messages on one channel. Verify the receiving device understands each message. |
+| **FACTORY** | A disarmed bank of eight documented synth or drum controls. No capture needed. Matching gestures supply initial values. Other knobs start at 64. |
+| **NOTES OUT** | A muted [hardware layer](#midi-hardware-stacks) alongside the current instrument. Stop playback first. The layer claims that port for routed notes. **OPEN STACK** lets you select the audio return and unmute. |
+
+For steps, navigation and clips, **AUTO** prefers notes when it hears them. Click it to choose notes, CC buttons or program changes explicitly. To map one control at a time, use **MAP** on the performance page itself.
+
+New macro and MIDI Control devices also appear in the first unused touchscreen bank, if one is free. Existing destinations are protected. Remove a conflicting assignment in MAP first. **ARM on MIDI Control sends every assigned value.** Inspect the messages and levels before arming, especially on a synth with a patch you want to keep.
+
+**SAVE** replaces the reusable capture for this input in `~/Library/Application Support/Symbiosis/MIDI Learn/`. **RECALL** loads the list and profile into another project for review. Songs store the applied assignments themselves. Learned input mappings follow the CoreMIDI input ID, or the exact port name if no ID is available. They do not fall back to other controllers or automatically send feedback. Output routes use the device name. Verify those routes when using identical units.
+
+The list holds 512 distinct controls per capture. A project holds 512 MIDI mappings. The input reader recognizes notes, single and paired CCs, program changes, pitch bend, pressure, NRPN and RPN. It looks for repeated high-resolution pairs and relative encoder gestures. Sweep a knob several times to help recognition. The screen also reports clock and transport activity. A MIDI identity reply cannot list every control. Panel functions that send no MIDI need a documented receive map, manual configuration or another connection.
+
+See the [instrument charts and setup notes](Docs/MIDI_PROFILES.md) and [MIDImix, Launch Control XL, Push and APC40 guide](Docs/MIDIMIX.md). The profiles and routing have been checked with simulated messages. Physical devices and custom presets still need verification.
 
 ### Ableton Link
 
@@ -1809,21 +1880,21 @@ Record or use [Recall](#recall-and-timing). Select a note in the piano roll and 
 Symbiosis understands both kinds: the pressure of the whole keyboard (channel aftertouch) and that of each single key (polyphonic aftertouch). Nothing has to be switched on. Both are recorded, drawn, played back and sent on like the wheels.
 
 - **Voices** has the pressure of each voice on the jack **Press**. **TOUCH** makes a light finger go further, above zero, or asks for a firmer one, below. **VIBRATO** lets a pressed key sway in pitch, up to a half step, and **VIB HZ** says how fast.
-- **The ready sounds** open up, get louder or change their tone, and a **voice** around an oscillator opens its filter. Tracks in songs from before keep their cables: join **Press** to **Cutoff** there. Nightjar, Loon and Trumpeter also get a vibrato. Bluebell and Ivory Gull are pianos and stay as they are.
-- **The SH-101** opens its filter, as far as **PRESS** says. It has one voice, so the hardest key counts. Songs from before have **PRESS** at zero and sound as they did.
-- **Coral Reef** opens the filter of the pressed key.
+- **The ready sounds** open up, get louder or change their tone, and a **voice** around an oscillator opens its filter. Tracks in songs from before keep their cables: join **Press** to **Cutoff** there. Nightjar 54, Loon 55 and Trumpeter 56 also get a vibrato. Bluebell 52 and Ivory Gull 53 are pianos and stay as they are.
+- **Vela 08** opens its filter according to **PRESS**. In mono the strongest pressure wins. In poly mode each voice follows its own key.
+- **Coral Reef 12** opens the filter of the pressed key.
 - **MIDI effects** pass the pressure of a key on to every note that they make of it: a transposed note, a whole chord, or the steps of an arpeggio.
 - **Plug-ins** and devices outside get it as well, each key by itself.
 - In [map mode](#map-mode), a knob that belongs to a key can follow the **PRESSURE** of that key.
 
-- **Wolf 16** gets louder and brighter, also on a pad, and **Grain** gets louder and denser. **TOUCH** says how much, and is at zero in songs from before.
+- **Wolf 16** gets louder and brighter, also on a pad, and **Grain 24** gets louder and denser. **TOUCH** says how much, and is at zero in songs from before.
 
 If a key and the whole keyboard are pressed, the harder one counts. The other drum synths do not listen to pressure.
 
 ### Wheels and pedals
 
-- **Pitch bend** moves the SH-101, Grain, Wolf 16, Coral Reef and Voices by two half steps. **BEND VCO** and **BEND** change that for the SH-101, for Coral Reef and for Voices. **BEND VCF** also moves the filter of the SH-101.
-- **Modulation** is vibrato on the SH-101, as much as **MOD LFO** says, and adds vibrato on Coral Reef. In the rack, Voices has it on the jack **Mod**.
+- **Pitch bend** moves Vela 08, Grain 24, Wolf 16, Coral Reef 12 and Voices by two half steps. **BEND VCO** and **BEND** change that for Vela 08, for Coral Reef 12 and for Voices. **BEND VCF** also moves the filter of Vela 08.
+- **Modulation** is vibrato on Vela 08, as much as **MOD LFO** says, and adds vibrato on Coral Reef 12. In the rack, Voices has it on the jack **Mod**.
 - **The pedal** holds the notes of every instrument.
 - Plug-ins and MIDI devices get all wheels, pedals and other controllers.
 
@@ -1842,8 +1913,7 @@ If a key and the whole keyboard are pressed, the harder one counts. The other dr
 - **TAKEOVER**, above the list of devices, is for knobs that are not where the screen says. **JUMP** goes there at once, **PICK UP** waits until the knob comes past, and **SCALE** brings both together on the way.
 - The modes of the automation and **RESUME** can be mapped too, and so can every knob in its list.
 - On the timeline, keys can switch **LOOP**, **PUNCH** and **WRITE**, name a place, go from one name to the next, and give the tracks back.
-- A key that is mapped no longer plays. While a device is not there, the same knob or key of another one does its work.
-
+- A key that is mapped no longer plays. Manual assignments can fall back to another controller when a device is away. [MIDI Learn](#midi-learn) banks stay tied to the chosen input.
 - Knobs with 14 bits work too, as pairs of controllers and as numbered parameters (NRPN and RPN).
 
 ### Grids and mixers
@@ -1855,7 +1925,7 @@ Plug in a Launchpad, an APC, a Push or a mixer that speaks Mackie Control, and i
 | Maker | Known devices |
 | --- | --- |
 | Novation | Launchpad, MK2, X, Mini MK3, Pro and Pro MK3. Launchkey MK3, Mini MK3 and MK4. Launch Control XL and XL 3 |
-| Akai | APC40 and mkII, APC mini and mk2, APC Key 25 and mk2, Fire |
+| Akai | [MIDImix](Docs/MIDIMIX.md), APC40 and mkII, APC mini and mk2, APC Key 25 and mk2, Fire |
 | Ableton | Push, Push 2 and Push 3 as a controller, without their displays |
 | Pioneer DJ | [DDJ-FLX4 and DDJ-400](#dj-controllers) |
 | Mixers | Mackie Control and what speaks like it, with its extender, X-Touch Compact and Mini, FaderPort 8 |
@@ -2067,7 +2137,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | [src/motion](src/motion) | Modulation, physics, chaos, evolving patterns, MIDI scheduling and clip capture |
 | [src/rack](src/rack) | Signals, modules, the tracks, the patch and its compiled plan, plug-ins, and the engine shared with the audio thread |
 | [src/synth](src/synth) | The oscillators, filters and envelope, ported from GLIESE_710, and the parts of Spectre-Filter and Z1 |
-| [src/analog](src/analog) | The circuits: the SH-101, those of Moog, and the chips of Roland, Korg, Sequential and Oberheim |
+| [src/analog](src/analog) | Analog oscillator, filter, envelope, amplifier and divide-down circuits |
 | [src/fx](src/fx) | The effects |
 | [src/midi](src/midi) | The MIDI effects |
 | [src/theory](src/theory) | Keys, chords and what follows them, how a score is engraved, and the MIDI and MusicXML files |
@@ -2087,30 +2157,30 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - **Feedback works.** Modules run 64 frames at a time in the order of their cables. Modules in a loop run one frame at a time, and the cable that closes the loop adds one sample. A plug-in in a loop adds 64 frames.
 - **The timeline is a list.** After every edit, the main thread makes a new list of what each track plays from where to where, and nobody changes it any more. The audio thread goes on with it, in the middle of a clip if the song is there. At the end of a loop only the place on the list jumps. The clock of the song goes on, and with it the echoes, the clips of the grid and the devices that follow.
 - **Clips move knobs block by block.** Before each block, the audio thread looks up where the lanes of the clips are, and the modules glide there. The setting itself stays as it was, so a lane leaves nothing behind when it goes.
-- **A console sees its cables.** Everywhere else, the sounds that meet at a jack are added up before a module gets them. Confluence gets each of them by itself. It runs every channel at twice the rate, adds them up there, and only comes back down behind the bus.
+- **A console sees its cables.** Everywhere else, the sounds that meet at a jack are added up before a module gets them. Conflux X01 gets each of them by itself. It runs every channel at twice the rate, adds them up there, and only comes back down behind the bus.
 - **Late sounds are made up for.** Limiters and some plug-ins look ahead and are late. Where sounds meet, the others wait for the latest one. Knobs behind them move as late as the sound. Recordings, exports and MIDI out stay in time with what you hear.
 - **An export plays a copy.** The project is copied with its plug-ins, and a thread of its own plays the copy. Everything first goes to files of 32-bit floats, because nobody knows how loud and how long a sound is before it is over. The files that you asked for are made of those. A 32-bit WAV without a change of level has exactly what the rack plays. **Live** has no copy. There the audio thread hands over what it plays, and does not wait for the disk.
 - **A version is a copy, too.** The main thread copies the song, which takes a millisecond even with some megabytes of samples, and a thread of its own writes it down. Every file is written beside the old one and only takes its place once it is complete. When you look at a version, the two songs change places between two blocks, and what played before fades out within some milliseconds.
 - **The last state costs no time.** The main thread only copies the song and gives that a thousandth of its time at most. While the song plays it does not ask the plug-ins. A note beside the settings says which song is open and since when, and it is only taken away when Symbiosis ends in order.
 - **The graphics processor paints.** The interface writes down a few thousand shapes for each picture, and a Metal shader paints them with the same arithmetic that the processor would use. If that fails, the processor paints as it did before. [What the graphics processor is for](Docs/GPU.md) has the measurements, and says why the sound stays where it is.
 - **A network hears, and Zig does the rest.** Watershed cuts a sound into pieces of two seconds, and each of them into 128 bands with short spectra. For every stream, the network answers with a mask that says how much of all this belongs to it. Core ML runs the network, mostly on the graphics chip. The pieces overlap and go over into each other. What belongs to nobody goes to the rest, so the streams add up to the sound again.
-- **Starling hears without a network.** For a melody it compares the sound with itself, shifted by the length of one wave, and picks the most likely way through all the pitches that come into question. For chords it lays out the spectrum by notes, takes the strongest tone with its overtones away, and looks at what is left. A beat is sorted by where its strikes have their energy.
+- **Starling P06 hears without a network.** For a melody it compares the sound with itself, shifted by the length of one wave, and picks the most likely way through all the pitches that come into question. For chords it lays out the spectrum by notes, takes the strongest tone with its overtones away, and looks at what is left. A beat is sorted by where its strikes have their energy.
 - **Words are looked up by their sound.** A dictionary of 2 MB says how English words are spoken, so *though* rhymes with *snow* and not with *cough*. It is made by [tools/words.py](tools/words.py). Nothing you write leaves the computer.
 - **A Protein cannot take the song along.** Its text has no loops, no jumps and no memory to reach into, so what it does in a block ends, and how much memory it takes is known beforehand. Before a new version plays, it is tried on a bench of its own, with loud and strange input and its knobs everywhere. If its sound ever turns into something that is no number, the audio thread notices it within the block, stops this one Protein, and says which line it was. Effects and filters let the sound through then. A changed text takes over between two blocks, with the echoes and envelopes of the lines that kept their names.
 - **Modules keep their numbers.** The number of a module decides how the parts of a vintage circuit scatter, and tells the lanes of a clip what to move. The project keeps it, so that a song sounds the same when you open it again, and so that two versions can be compared.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
 - **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them. Voices that nobody hears are skipped, and a pad only costs time while it sounds.
-- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Butterfly Nest, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp), and [tests/z1-chain.txt](tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](tests/z1-chain.cpp). [tests/caves.txt](tests/caves.txt), [tests/elder.txt](tests/elder.txt), [tests/wolf-space.txt](tests/wolf-space.txt), [tests/wolf-brr.txt](tests/wolf-brr.txt) and [tests/wolf.txt](tests/wolf.txt) cover Crystal Caves, Box Elder and Wolf 16, with 120 settings and 128 blocks of samples from the C++ files beside them. The other effects, the MIDI effects and the vintage circuits are not ports. Their tests measure what they do. The loudness meter is held against tones from EBU Tech 3341 and 3342.
+- **The sound is checked against the original.** [tests/gliese-710.txt](tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](tests/gliese-710.cpp). [tests/drums.txt](tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](tests/drums.cpp), and [tests/nest.txt](tests/nest.txt) for Nest K13, with 84 from [tests/nest.cpp](tests/nest.cpp). [tests/spectre.txt](tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](tests/spectre.rs). [tests/z1.txt](tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](tests/z1.cpp), and [tests/z1-chain.txt](tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](tests/z1-chain.cpp). [tests/caves.txt](tests/caves.txt), [tests/elder.txt](tests/elder.txt), [tests/wolf-space.txt](tests/wolf-space.txt), [tests/wolf-brr.txt](tests/wolf-brr.txt) and [tests/wolf.txt](tests/wolf.txt) cover Caves R02, Box Elder X16 and Wolf 16, with 120 settings and 128 blocks of samples from the C++ files beside them. The other effects, the MIDI effects and the vintage circuits are not ports. Their tests measure what they do. The loudness meter is held against tones from EBU Tech 3341 and 3342.
 
 ### What differs from the originals
 
 - **GLIESE_710's filter** starts as a Ladder 24 without saturation. In the original, the ladder amplifies the sound inside its feedback loop, so with its default saturation of 35 it whistles by itself from a resonance of about 5 percent on. Here that gain is taken out of the loop, and it only whistles above 90 percent.
 - **GLIESE_710's string** was 4 to 60 cents flat. Here it is in tune.
-- **Crystal Caves** has neither the Custom IR model nor the presets of the original. Its EQ shapes the reverb alone unless **EQ ON** says otherwise.
+- **Caves R02** has neither the Custom IR model nor the presets of the original. Its EQ shapes the reverb alone unless **EQ ON** says otherwise.
 - **Wolf 16** is a drum with one voice in the original. Playing it by key, its voices, **ONE SHOT** and seven of its eight built-in sounds are new.
-- **Z1's** SEM and Formant filters differ at high cutoffs, where the original howls. The Arcade FM osc has no fixed pitches, key scaling or pitch envelope.
-- **The Pole-mix VCF** adds its taps in the ideal amounts, not with the resistor values of the Xpander, and does not make up for the levels of the shapes as that instrument does. **Coral Reef**, the **Swoop envelope** and Condor are built after how such instruments work, not from their circuits.
+- **Flux F02** limits high-cutoff resonance on its morphing and formant filters. **Arc 10 osc** has no fixed pitches, key scaling or pitch envelope.
+- **Mira F49** combines its taps using ideal weights. Output levels vary between shapes. **Coral Reef 12**, **Swoop A50** and **Condor 39** model the behavior of their source instruments.
 
 ## Limits
 
@@ -2120,8 +2190,8 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - The control surfaces follow the papers of their makers and what others have measured. None of them was here, so what a real one does was not yet tried. Displays that are no MIDI devices, such as those of the Pushes, stay dark.
 - One controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
 - Recordings across tempo changes have no automatic warp pins. Add pins if you want to stretch a take after changing the tempo map.
-- Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
-- Mockingbird moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
+- Porcupine X06 and Bull Elk X07 use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow X08 is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil R07.
+- Mimic T06 moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
 - The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.
 - New MIDI clips inherit their starting meter. The score still uses one meter per clip, and MusicXML export uses one meter per file. Chord and step-pattern editors retain their own grids. The score is one long line: it has no pages, no printing and no tablature, and triplets of quarters are written with ties. A compressed score (.mxl) has to be unpacked first.
 - The chords go round for the whole song, so a verse and a chorus cannot have rounds of their own. What is proposed follows common rules of harmony and does not know the style of your song.
@@ -2136,23 +2206,23 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. [CV input, output and automatic oscillator tuning](Docs/CV.md) have been tested with a simulated interface and oscillator. Physical levels, channel routing and tuning still need a hardware trial.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](Docs/STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.
-- Starling was measured with made-up pieces for the sampled instruments that come with macOS, where the right notes are known, and not with recordings of people. With instruments that it was not tuned on, the balance of missed and wrong notes (F1, 100 is perfect) was 87 for melodies, 74 for chords and 88 for beats, and 82 for melodies while playing. For chords, one of its settings was chosen with a look at these instruments too. It has trouble with ringing instruments such as a marimba under **MELODY** (take **CHORDS**), with chords that swell slowly, with voices that slide into each note, and with a hat that is hidden under a kick. While playing, every hat is a closed one.
+- Starling P06 was measured with made-up pieces for the sampled instruments that come with macOS, where the right notes are known, and not with recordings of people. With instruments that it was not tuned on, the balance of missed and wrong notes (F1, 100 is perfect) was 87 for melodies, 74 for chords and 88 for beats, and 82 for melodies while playing. For chords, one of its settings was chosen with a look at these instruments too. It has trouble with ringing instruments such as a marimba under **MELODY** (take **CHORDS**), with chords that swell slowly, with voices that slide into each note, and with a hat that is hidden under a kick. While playing, every hat is a closed one.
 - A Protein has up to 8 knobs, 120 lines and one output. It works on sound and control signals, and cannot make notes, load samples or draw a panel of its own. It is translated into steps that run in blocks and not into machine code, so it takes more of the processor than the same thing built in. The lab shows how much.
 - MIDI tracks cannot choose where they send their notes. Every device with **NOTES** gets all of them.
 - [MPE](#mpe-and-per-note-expression) needs a compatible receiver. Instruments that only read channel-wide controls still bend their voices together.
-- Confluence, Glowworm and Lodestone are built from the equations of such circuits and not measured from one device, so none of them is a copy of a certain console, preamp or tape machine. A console has 48 channels, and further tracks share the last one.
+- Conflux X01, Glowworm X02 and Lodestone X03 are built from the equations of such circuits and not measured from one device, so none of them is a copy of a certain console, preamp or tape machine. A console has 48 channels, and further tracks share the last one.
 - Effects work on all voices together, not on each alone.
 - Zones have no soft edges: a key is either in a zone or not.
 - The effects in the mixer begin after the last place where sounds meet, or after another kind of module.
-- A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent. Coral Reef takes under 1 percent for 61 keys.
-- A table of your own is made when the file is loaded. It cannot be drawn or changed harmonic by harmonic. The FM osc has one wave and one envelope for all ten operators.
-- Fiddlehead's **Parallel** model is worked out from published resistor values of the 259's folder. The other models, Moonflower, Foothills and Dandelion are built after how such modules behave, not from their circuits, and nothing here was measured from the hardware.
-- Old Badger, Sandstone and Driftwood are built from the equations of such parts and from published figures, not measured from a compressor, an equalizer or an instrument. The modules for clocks, steps and voltages know nothing smaller than one frame, and a cable that leads back to an earlier module is one frame late.
-- The steps of Caterpillar and Orb Weaver are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
-- Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
-- Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
-- Wolverine and Badlands use the same five cells as Old Badger. Undertow starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
-- Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Geode, Rainbow, Termite, Packrat, Scorpion, Sapsucker, Bowerbird, Water Strider and Damselfly follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Rainbow, the cells of Beehive and the notes of Bowerbird are drawn with the mouse, and clips cannot move them.
+- A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent. Coral Reef 12 takes under 1 percent for 61 keys.
+- A table of your own is made when the file is loaded. It cannot be drawn or changed harmonic by harmonic. The Ion 02 osc has one wave and one envelope for all ten operators.
+- **Fold X15** uses published resistor values for its **Parallel** model. The other models, Lumen E19, Foothills and Dandelion follow the behavior of their source circuits. None has been measured against hardware.
+- Badger D02, Sandstone E12 and Driftwood 17 are built from the equations of such parts and from published figures, not measured from a compressor, an equalizer or an instrument. The modules for clocks, steps and voltages know nothing smaller than one frame, and a cable that leads back to an earlier module is one frame late.
+- The steps of Crawler M07 and Orb Weaver are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
+- Bowed strings of Driftwood 17 have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer 18 comes closer.
+- Gossamer 18, Bulrush 19, Bullfrog K14, Comet K15 and Pine Cone K16 follow published models of such instruments, with values that were chosen and not measured from one. Bulrush 19 has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer 18 moves in one direction only, and cannot be touched along its length.
+- Wolverine D03 and Badlands D04 use the same five cells as Badger D02. Undertow D07 starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
+- Chameleon 20, Dragonfly F04, Beehive, Centipede, Switchback, Crossroads, Geode E16, Rainbow E17, Termite X11, Packrat T08, Scorpion K17, Sapsucker, Bowerbird, Water Strider and Damselfly F05 follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Rainbow E17, the cells of Beehive and the notes of Bowerbird are drawn with the mouse, and clips cannot move them.
 
 ## Licence
 

@@ -112,18 +112,22 @@ fn above(w: *std.Io.Writer, s: *const Song, score: *const engraver.Score, from: 
         try w.print("<harmony><root><root-step>{c}</root-step><root-alter>{d}</root-alter></root><kind text=\"", .{ keys.letters[n.step], n.alter });
         try escaped(w, Chord.about.getPtrConst(x.chord.kind).sign);
         try w.print("\">{s}</kind>", .{kindOf(x.chord.kind)});
+        if (x.chord.inversion()) |i| if (i != 0) try w.print("<inversion>{d}</inversion>", .{i});
         if (x.chord.bass) |b| if (b != x.chord.root) {
             const m = x.chord.spell(b, score.key);
             try w.print("<bass><bass-step>{c}</bass-step><bass-alter>{d}</bass-alter></bass>", .{ keys.letters[m.step], m.alter });
         };
+        // Other MusicXML readers can recognize the dyad even if they ignore the short label.
+        if (x.chord.kind == .third or x.chord.kind == .minor_third)
+            try w.writeAll("<degree print-object=\"no\"><degree-value>5</degree-value><degree-alter>0</degree-alter><degree-type>subtract</degree-type></degree>");
         if (x.at != here) try w.print("<offset>{d}</offset>", .{@as(i64, x.at) - here});
         try w.writeAll("</harmony>\n");
     };
 }
 fn kindOf(k: Chord.Kind) []const u8 {
     return switch (k) {
-        .major, .add9 => "major",
-        .minor, .minor_add9 => "minor",
+        .major, .add9, .third => "major",
+        .minor, .minor_add9, .minor_third => "minor",
         .dim => "diminished",
         .aug => "augmented",
         .sus2 => "suspended-second",
@@ -142,6 +146,7 @@ fn kindOf(k: Chord.Kind) []const u8 {
         .maj9 => "major-ninth",
         .min9 => "minor-ninth",
         .eleventh => "dominant-11th",
+        .maj11 => "major-11th",
         .min11 => "minor-11th",
         .thirteenth => "dominant-13th",
         .maj13 => "major-13th",
@@ -318,7 +323,14 @@ pub fn read(alloc: std.mem.Allocator, text: []const u8) !Song {
     var beats: u8 = 0;
     var ties: std.ArrayList(struct { pitch: u7, note: usize }) = .empty;
     var note: struct { step: ?u3 = null, alter: i32 = 0, octave: i32 = 4, long: f64 = 0, chord: bool = false, rest: bool = false, grace: bool = false, tie: bool = false, held: bool = false, drums: bool = false, touch: engraver.Touch = .plain, loud: f64 = 100, verse: u32 = 0, words: [48]u8 = undefined, letters: usize = 0, more: bool = false, line: bool = false } = .{};
-    var chord: struct { root: keys.Name = .{}, bass: ?keys.Name = null, kind: Chord.Kind = .major, sign: []const u8 = "" } = .{};
+    var chord: struct {
+        root: keys.Name = .{},
+        bass: ?keys.Name = null,
+        kind: Chord.Kind = .major,
+        sign: []const u8 = "",
+        inversion: u8 = 0,
+        degree: u8 = 0,
+    } = .{};
     var inside: enum { nothing, note, harmony } = .nothing;
     var offset: f64 = 0;
     while (t.next(&words)) |tag| {
@@ -394,6 +406,16 @@ pub fn read(alloc: std.mem.Allocator, text: []const u8) !Song {
                 chord.root.alter = @intFromFloat(std.math.clamp(number(words), -2, 2));
             } else if (is(tag.name, "bass-alter") and done) {
                 if (chord.bass) |*b| b.alter = @intFromFloat(std.math.clamp(number(words), -2, 2));
+            } else if (is(tag.name, "inversion") and done) {
+                chord.inversion = std.fmt.parseInt(u8, std.mem.trim(u8, words, " \r\n\t"), 10) catch 0;
+            } else if (is(tag.name, "degree-value") and done) {
+                chord.degree = std.fmt.parseInt(u8, std.mem.trim(u8, words, " \r\n\t"), 10) catch 0;
+            } else if (is(tag.name, "degree-type") and done) {
+                if (chord.degree == 5 and is(std.mem.trim(u8, words, " \r\n\t"), "subtract")) {
+                    if (chord.kind == .major) chord.kind = .third;
+                    if (chord.kind == .minor) chord.kind = .minor_third;
+                }
+                chord.degree = 0;
             } else if (is(tag.name, "kind")) {
                 if (!done) chord.sign = Tags.value(tag, "text") orelse "?" else {
                     // What stands on the paper says more than the plain kind.
@@ -408,7 +430,12 @@ pub fn read(alloc: std.mem.Allocator, text: []const u8) !Song {
             } else if (is(tag.name, "harmony") and done) {
                 inside = .nothing;
                 if (song.chords.items.len < 4096 and song.parts.items.len == 1) {
-                    const c = Chord{ .root = chord.root.class(), .kind = chord.kind, .bass = if (chord.bass) |b| if (b.class() == chord.root.class()) null else b.class() else null };
+                    var c = Chord{ .root = chord.root.class(), .kind = chord.kind };
+                    if (chord.bass) |b| {
+                        if (b.class() != c.root) c.bass = b.class();
+                    } else if (chord.inversion > 0 and chord.inversion < c.tones().len) {
+                        c = c.inverted(chord.inversion);
+                    }
                     try song.chords.append(a, .{ .at = tick(at + offset), .chord = c });
                 }
             }
@@ -499,6 +526,39 @@ fn tick(x: f64) u32 {
 const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 const alloc_t = std.testing.allocator;
+test "dyads, extended harmony and slash bass retain their symbols and offsets" {
+    var s = try @import("midi.zig").example(alloc_t);
+    defer s.deinit();
+    s.chords.clearRetainingCapacity();
+    for ([_][]const u8{ "C3", "Cm3/Eb", "C5", "Cmaj11/F", "C13/A", "C/F#" }, 0..) |name, i| {
+        try s.chords.append(s.arena.allocator(), .{ .at = @intCast(i * beat / 4), .chord = Chord.read(name).? });
+    }
+    const file = try write(alloc_t, &s, .{ .long = 0 });
+    defer alloc_t.free(file);
+    try equal(2, std.mem.count(u8, file, "<degree-type>subtract</degree-type>"));
+    try equal(3, std.mem.count(u8, file, "<inversion>"));
+    try expect(std.mem.find(u8, file, "<inversion>6</inversion>") != null);
+    try expect(std.mem.find(u8, file, ">major-11th</kind>") != null);
+    var t = try read(alloc_t, file);
+    defer t.deinit();
+    try equal(s.chords.items.len, t.chords.items.len);
+    for (s.chords.items, t.chords.items) |x, y| try expect(x.at == y.at and x.chord.same(y.chord));
+}
+test "MusicXML imports inversion numbers alone and prefers explicit bass notes" {
+    const file =
+        \\<score-partwise><part id="P1"><measure number="1">
+        \\<harmony><root><root-step>C</root-step></root><kind>major</kind><inversion>2</inversion></harmony>
+        \\<harmony><root><root-step>C</root-step></root><kind>minor</kind><inversion>1</inversion>
+        \\<degree><degree-value>5</degree-value><degree-alter>0</degree-alter><degree-type>subtract</degree-type></degree><offset>1</offset></harmony>
+        \\<harmony><root><root-step>C</root-step></root><kind>major</kind><inversion>1</inversion>
+        \\<bass><bass-step>F</bass-step><bass-alter>1</bass-alter></bass><offset>2</offset></harmony>
+        \\<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration></note></measure></part></score-partwise>
+    ;
+    var song = try read(alloc_t, file);
+    defer song.deinit();
+    try equal(3, song.chords.items.len);
+    for (song.chords.items, [_][]const u8{ "C/G", "Cm3/Eb", "C/F#" }) |x, name| try expect(x.chord.same(Chord.read(name).?));
+}
 test "a score comes back as it was written" {
     var s = try @import("midi.zig").example(alloc_t);
     defer s.deinit();

@@ -513,10 +513,100 @@ pub fn whatever(seed: u64) !void {
             try expect((last == null or z.at > last.?) and z.at < h.long);
             last = z.at;
         }
-        try expect(h.long % 3840 == 0 and t.ui.chords.at <= h.long);
+        try expect(h.long <= theory.Harmony.longest and t.ui.chords.at <= h.long);
     }
 }
 test "whatever is clicked and typed in the score and in the chords, both stay whole" {
     // The last one undoes a chord and goes on before anything is drawn.
     for ([_]u64{ 0, 1, 2, 3, 4, 5, 200 }) |seed| try whatever(seed);
+}
+
+test "chord sheet updates voicings and selects attacks without creating a clip" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    t.ui.workspace.pane = .maximum;
+    t.ui.screen.resize(1440, 900);
+    s.show(.{ .strip = 0, .scene = 3 });
+    try expect(s.slot() == null);
+    s.chords = .{ .voicing = .{ .count = 2, .bass = false } };
+    const c = Chord.read("C").?;
+    try expect(s.chords.put(0, c));
+    try expect(s.chords.put(120, c));
+    s.chords.resize(32 * theory.Harmony.bar);
+    try t.click(.{ .tab = .chords });
+    try t.click(.{ .chords = .score });
+    t.ui.draw(s);
+    const page = t.ui.score.progression.page orelse return error.ExpectedChordSheet;
+    try equal(32, page.score.bars);
+    try equal(4, page.spots.len);
+    const old = page.seed;
+    try t.click(.{ .score = .{ .pick_chord = 1 } });
+    try equal(120, t.ui.chords.at);
+    try equal(.chords, t.ui.focus);
+    try t.click(.{ .score = .{ .bar = 1 } });
+    try equal(theory.Harmony.bar, t.ui.chords.at);
+    try t.click(.{ .score = .{ .bar = -1 } });
+    try equal(0, t.ui.chords.at);
+    // Changing just the voicing must also refresh a cached score.
+    s.chords.voicing.count = 3;
+    t.ui.draw(s);
+    try expect(t.ui.score.progression.page.?.seed != old);
+    try equal(6, t.ui.score.progression.page.?.spots.len);
+    t.ui.chords.at = s.chords.long - 120;
+    t.ui.draw(s);
+    try expect(t.ui.score.progression.from > 0);
+    try t.click(.{ .score = .ideas });
+    try expect(!t.ui.score.harmony and t.ui.score.progression.page == null);
+    try expect(s.slot() == null);
+}
+
+test "chord sheet exports its own attacks and an exact partial last beat to MusicXML and MIDI" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var room: [512]u8 = undefined;
+    t.ui.exports.folder = room[0..try tmp.dir.realPath(std.testing.io, &room)];
+    defer t.ui.exports.folder = "";
+    t.ui.workspace.pane = .maximum;
+    t.ui.screen.resize(1440, 900);
+    const clip = try open(t);
+    try typed(t, "c");
+    const before = clip.played[0];
+    s.chords = .{ .voicing = .{ .count = 2, .bass = false } };
+    const chord = Chord.read("C/E").?;
+    try expect(s.chords.put(0, chord));
+    try expect(s.chords.put(120, chord));
+    try expect(s.chords.put(960, chord));
+    s.chords.resize(1280);
+    try t.click(.{ .tab = .chords });
+    try t.click(.{ .chords = .score });
+    try t.click(.{ .score = .{ .save = .xml } });
+    try t.click(.{ .score = .{ .save = .midi } });
+    try equal(1, clip.count);
+    try equal(before.pitch, clip.played[0].pitch);
+    try equal(before.length, clip.played[0].length);
+    for ([_][]const u8{ "Untitled - Chords.musicxml", "Untitled - Chords.mid" }, 0..) |path, i| {
+        const data = try tmp.dir.readFileAlloc(std.testing.io, path, alloc, .limited(128_000));
+        defer alloc.free(data);
+        var song = if (i == 0) try theory.xml.read(alloc, data) else try theory.midi.read(alloc, data);
+        defer song.deinit();
+        try equal(1, song.parts.items.len);
+        const notes = song.parts.items[0].notes.items;
+        try equal(6, notes.len);
+        for ([_]u32{ 0, 120, 960 }, [_]u32{ 120, 840, 320 }, 0..) |at, len, j| {
+            try equal(4, notes[2 * j].pitch % 12);
+            for (notes[j * 2 ..][0..2]) |n| {
+                try equal(at, n.start);
+                try equal(len, n.length);
+            }
+        }
+        if (i == 0) {
+            try equal(3, song.chords.items.len);
+            for (song.chords.items) |step| try equal(chord, step.chord);
+        }
+    }
 }

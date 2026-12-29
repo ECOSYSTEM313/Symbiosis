@@ -306,7 +306,7 @@ const Walk = struct {
         const is, const also = if (what == .item) switch (what.item) {
             .kind => |k| .{ Module.describe(k).what, Module.describe(k).words },
             .ready => |k| .{ voice.about(k).what, voice.about(k).words },
-            .voice => |k| .{ "", Module.describe(k).words },
+            .voice => |k| .{ Module.describe(k).what, Module.describe(k).words },
             .plugin => .{ "", "" },
         } else if (what == .protein) .{ what.protein.what, what.protein.sort.name() } else .{ what.file.what, "" };
         if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(&.{ name, is, also, place }, w.words))) return;

@@ -54,7 +54,7 @@ pub const Parameters = struct {
 };
 /// The knobs, in the order of the original.
 pub const controls = [_]Control{
-    .{ .field = "clap_model", .name = "MODEL", .labels = &.{ "Modern", "808", "606", "Studio" }, .initial = 0 },
+    .{ .field = "clap_model", .name = "MODEL", .labels = &.{ "Modern", "Bloom 02", "Dry 01", "Studio" }, .initial = 0 },
     share("hand_size", "SIZE", 56),
     share("hand_moisture", "MOISTURE", 38),
     share("cupping", "CUPPING", 58),

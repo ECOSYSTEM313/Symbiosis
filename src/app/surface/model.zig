@@ -307,6 +307,7 @@ pub const Lines = struct {
 name: Label = .{},
 /// Words that are in the names of its ports, in what comes from it and in what goes to
 /// it. One with a `!` before it must not be there. Several ways are separated by `|`.
+/// Put a whole alternative in double quotes for a phrase with word boundaries.
 hears: Text(200) = .{},
 tells: Text(200) = .{},
 /// What it is told when it is switched on and off, as text for `Phrase`.
@@ -388,6 +389,18 @@ pub fn nextRun(m: *const Model) u8 {
 pub fn fits(ways: []const u8, name: []const u8) bool {
     var it = std.mem.tokenizeScalar(u8, ways, '|');
     next: while (it.next()) |way| {
+        // "MIDI Mix" should not claim a MIDI Mixer or an unrelated Mixtrack MIDI port.
+        if (way.len >= 2 and way[0] == '"' and way[way.len - 1] == '"') {
+            const phrase = way[1 .. way.len - 1];
+            var start: usize = 0;
+            if (phrase.len != 0) while (std.ascii.findIgnoreCasePos(name, start, phrase)) |i| {
+                const end = i + phrase.len;
+                if ((i == 0 or !std.ascii.isAlphanumeric(name[i - 1])) and
+                    (end == name.len or !std.ascii.isAlphanumeric(name[end]))) return true;
+                start = i + 1;
+            };
+            continue;
+        }
         var words = std.mem.tokenizeScalar(u8, way, ' ');
         var any = false;
         while (words.next()) |w| {

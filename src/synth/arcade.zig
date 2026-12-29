@@ -5,7 +5,7 @@ const Arcade = @This();
 const tau = std.math.tau;
 pub const operators = 6;
 pub const algorithms = 8;
-pub const names = [_][]const u8{ "YM2151", "YM2612", "YM2608", "YM2610", "YMF262", "YM2414", "DX7", "TX802", "SY77" };
+pub const names = [_][]const u8{ "Arc 01", "Arc 02", "Arc 03", "Arc 04", "Arc 05", "Arc 06", "Ion 07", "Ion 08", "Ion 09" };
 const Traits = struct { ops: usize, index: f32, feedback: f32, gain: f32, drive: f32, bits: u5, ladder: bool = false, opl: bool = false };
 const traits = [names.len]Traits{
     .{ .ops = 4, .index = 1.05, .feedback = 1.10, .gain = 0.80, .drive = 0.18, .bits = 14 },

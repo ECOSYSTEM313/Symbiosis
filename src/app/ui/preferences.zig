@@ -136,6 +136,7 @@ fn stopTest(ui: *Ui) void {
 pub fn show(ui: *Ui, s: *Session, page: Page) void {
     if (ui.navigationBlocked()) return;
     const p = &ui.preferences;
+    if (page != .midi) Ui.Discovery.stop(ui);
     if (p.current != page) stopTest(ui);
     ui.finish(s, true);
     ui.empty(s);
@@ -152,6 +153,7 @@ pub fn show(ui: *Ui, s: *Session, page: Page) void {
     if (page.kind() != null and p.locations.protected) problem(ui, error.ProtectedSettings);
 }
 pub fn close(ui: *Ui, s: *Session) void {
+    Ui.Discovery.stop(ui);
     stopTest(ui);
     ui.finish(s, true);
     ui.empty(s);
@@ -226,6 +228,7 @@ pub fn wheel(ui: *Ui, x: i32, y: i32, dx: i32, dy: i32) void {
     const page = p.current orelse return;
     if (page == .audio and y < detail(ui).y + detail(ui).h) return Ui.Wires.wheel(ui, dx, dy);
     if (page == .midi) {
+        if (ui.discovery.open) return Ui.Discovery.scroll(ui, dy);
         if (ui.maker.open) return Ui.Maker.scroll(ui, x, dy);
         ui.ports.under += dy;
         return;
@@ -284,7 +287,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(0, g.h - 40, w, 40, style.panel);
     const hint = switch (page) {
         .audio => if (ui.wires.cv_panel) Ui.Wires.hint(ui) else "Choose devices below. OUT routes tracks to output pairs. IN sets recording channels. CV opens voltage setup.",
-        .midi => if (ui.maker.open) Ui.Maker.hint(ui) else "NOTES plays instruments. SYNC follows or sends clock. MAP enables control messages. Drag LATER BY to adjust timing.",
+        .midi => if (ui.discovery.open) Ui.Discovery.hint else if (ui.maker.open) Ui.Maker.hint(ui) else "NOTES plays instruments. SYNC follows or sends clock. MAP enables control messages. Drag LATER BY to adjust timing.",
         .dj => "Removing a folder stops future scans. Songs, cue points and crates stay in the DJ library.",
         .plugins => "Only add folders you trust. Removing a location leaves its files on disk. Running plug-ins stay loaded.",
         .drums => "In DRUM CANYON, use SAMPLES to audition sounds. Drag to a pad or double-click to load the selected pad.",

@@ -17,6 +17,7 @@ const clip = @import("clip.zig");
 const notes = @import("notes.zig");
 const Tools = @import("tools.zig");
 const Verse = @import("verse.zig");
+const Papers = @import("../papers.zig");
 const Area = style.Area;
 const Sign = signs.Sign;
 const write = theory.write;
@@ -52,6 +53,15 @@ zoom: f32 = 1,
 shown: u32 = 0,
 held: struct { clip: u32 = 0, key: Key = .{} } = .{},
 page: ?*Page = null,
+/// The live score under the CHORDS strip has no clip, and keeps its own scroll
+/// position so returning to the piano roll or clip score loses no place.
+harmony: bool = false,
+progression: struct {
+    page: ?*Page = null,
+    from: i32 = 0,
+    under: i32 = 0,
+    at: ?u32 = null,
+} = .{},
 /// Where the ticks were when the mouse went down, for the picture changes under it.
 still: std.ArrayList(Column) = .empty,
 
@@ -73,6 +83,9 @@ pub const Press = union(enum) {
     key,
     follow,
     save: enum { xml, midi },
+    bar: i32,
+    pick_chord: usize,
+    ideas,
 };
 const How = enum { move, band };
 pub const Grip = struct { clip: u32, how: How, grabbed: usize = 0, x: i32, y: i32, to_x: i32, to_y: i32, tick: f64 };
@@ -151,11 +164,17 @@ pub fn deinit(t: *State, alloc: std.mem.Allocator) void {
     t.forget(alloc);
 }
 pub fn forget(t: *State, alloc: std.mem.Allocator) void {
-    if (t.page) |p| {
+    discard(&t.page, alloc);
+    discard(&t.progression.page, alloc);
+    t.progression = .{};
+    t.harmony = false;
+}
+fn discard(cache: *?*Page, alloc: std.mem.Allocator) void {
+    if (cache.*) |p| {
         p.score.deinit();
         alloc.destroy(p);
     }
-    t.page = null;
+    cache.* = null;
 }
 fn openClip(s: *const Session) ?*Track.Clip {
     return if (s.slot()) |n| &n.clip else null;
@@ -259,23 +278,26 @@ fn engrave(ui: *Ui, s: *const Session, c: *const Track.Clip, f: Area) !*Page {
     const seed = h.final();
     if (t.page) |p| if (p.seed == seed) return p;
 
+    return renderPage(alloc, &t.page, seed, list.items, how, c, f, t.zoom, ui.typing == .sung);
+}
+fn renderPage(alloc: std.mem.Allocator, cache: *?*Page, seed: u64, list: []const write.Note, how: write.Options, c: ?*const Track.Clip, f: Area, zoom: f32, typing: bool) !*Page {
     const p = try alloc.create(Page);
     errdefer alloc.destroy(p);
-    var score = try write.write(alloc, list.items, how);
-    errdefer score.deinit();
-    // From its place in the list to its number in the clip.
+    const score = try write.write(alloc, list, how);
+    // From its place in the list to its number in the clip or the progression.
     for (score.items) |*x| for (x.heads[0..x.count]) |*y| {
-        y.note = list.items[y.note].index;
+        y.note = list[y.note].index;
     };
-    p.* = try lay(score, c, f, t.zoom, ui.typing == .sung);
+    p.* = try lay(score, c, f, zoom, typing, if (c == null) how.chords else &.{});
     p.seed = seed;
-    t.forget(alloc);
-    t.page = p;
+    discard(cache, alloc);
+    cache.* = p;
     return p;
 }
 /// Finds a size that fits, and a place for everything.
-fn lay(from: write.Score, own: *const Track.Clip, f: Area, zoom: f32, typing: bool) !Page {
+fn lay(from: write.Score, own: ?*const Track.Clip, f: Area, zoom: f32, typing: bool, labels: []const write.At) !Page {
     var score = from;
+    errdefer score.deinit();
     const a = score.arena.allocator();
     const bar = score.meter.bar();
     // How far the notes go over and under each staff, in spaces.
@@ -316,6 +338,7 @@ fn lay(from: write.Score, own: *const Track.Clip, f: Area, zoom: f32, typing: bo
     // stretched.
     const Cell = struct { tick: u32, fixed: f32, soft: f32, opens: bool };
     var cells: std.ArrayList(Cell) = .empty;
+    var label: usize = 0;
     var i: usize = 0;
     const unit: f32 = @floatFromInt(sp);
     var fixed: f32 = 0;
@@ -338,6 +361,13 @@ fn lay(from: write.Score, own: *const Track.Clip, f: Area, zoom: f32, typing: bo
                 marks = @max(marks, @min(n, 3));
                 if (score.items[i].value.dotted) wide = 0.5 * unit;
                 if (wordsOf(own, &score.items[i])) |q| says = @floatFromInt((Screen.measure(.small, q.text(), 0) + 10) * 2);
+            }
+            // Keep room for every extended chord name, even on a 32nd grid.
+            while (label < labels.len and labels[label].at < at) label += 1;
+            if (label < labels.len and labels[label].at == at) {
+                var buf: [theory.Chord.longest]u8 = undefined;
+                const name = labels[label].chord.text(score.key, &buf);
+                says = @floatFromInt((Screen.measure(.body, name, 0) + 10) * 2);
             }
             const need = @as(f32, @floatFromInt(marks)) * 1.05 * unit;
             if (at != start) try cells.append(a, .{ .tick = at, .fixed = 0, .soft = 0, .opens = false });
@@ -403,9 +433,26 @@ fn lineAt(t: *const State, c: *const Track.Clip, tick: f64, near: bool) u32 {
 }
 pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) void {
     const t = &ui.score;
+    if (ui.tab == .chords and Ui.Chords.sheetArea(ui, s) != null) {
+        ui.focus = .chords;
+        switch (what) {
+            .ideas => showHarmony(ui, s),
+            .save => |form| ui.saveNotes(s, if (form == .xml) .xml else .midi),
+            .pick_chord => |i| if (i < s.chords.count) selectChord(ui, s, s.chords.steps[i].at),
+            .bar => |by| {
+                const bar = theory.Harmony.bar;
+                const last = (s.chords.long -| 1) / bar;
+                const current: i64 = @min(last, ui.chords.at / bar);
+                selectChord(ui, s, @intCast(std.math.clamp(current + by, 0, last) * bar));
+            },
+            else => {},
+        }
+        return;
+    }
     const c = openClip(s) orelse return;
     ui.focus = .score;
     switch (what) {
+        .bar, .pick_chord, .ideas => return,
         .sheet => sheet(ui, s, x, y, twice),
         .head => |i| if (i >= foreign) {
             ui.status = "The sequencer plays this one. TO NOTES writes it down, so that it can be changed.";
@@ -864,6 +911,116 @@ pub fn zoomAt(ui: *Ui, s: *const Session, x: i32, by: f64) void {
     t.follow = false;
 }
 
+/// Show the entire progression without requiring a destination clip. Chord edits,
+/// keyboard navigation and audition all remain with the chord strip above it.
+pub fn showHarmony(ui: *Ui, s: *Session) void {
+    const t = &ui.score;
+    ui.focus = .chords;
+    t.harmony = !t.harmony;
+    t.progression.at = null;
+    if (!t.harmony) discard(&t.progression.page, s.engine.alloc);
+}
+fn selectChord(ui: *Ui, s: *Session, at: u32) void {
+    ui.chords.tour = null;
+    ui.chords.at = at;
+    ui.chords.under = 0;
+    ui.score.progression.at = null;
+    Ui.Chords.reveal(ui, s);
+}
+pub fn wheelHarmony(ui: *Ui, dx: i32, dy: i32) void {
+    const t = &ui.score.progression;
+    t.from +|= dx *| 2;
+    t.under +|= dy *| 2;
+}
+
+fn harmonyPage(ui: *Ui, s: *const Session, f: Area) !*Page {
+    const t = &ui.score.progression;
+    const h = &s.chords;
+    // Undo and switching songs can reuse a serial. Hash the actual steps before
+    // doing voice leading, which can be expensive for long progressions.
+    var hash = std.hash.Wyhash.init(0);
+    std.hash.autoHash(&hash, .{ h.home, h.voicing, h.long, f.w, f.h });
+    for (h.list()) |step| std.hash.autoHash(&hash, step);
+    const seed = hash.final();
+    if (t.page) |p| if (p.seed == seed) return p;
+    const alloc = s.engine.alloc;
+    var song = try Papers.chordSong(alloc, s);
+    defer song.deinit();
+    const how = write.Options{ .key = h.home, .fine = 8, .exact = true, .long = h.long, .chords = h.list() };
+    const p = try renderPage(alloc, &t.page, seed, song.parts.items[0].notes.items, how, null, f, 1, false);
+    t.at = null;
+    return p;
+}
+
+pub fn drawHarmony(ui: *Ui, s: *const Session, area: Area) void {
+    const g = &ui.screen;
+    const t = &ui.score.progression;
+    const h = &s.chords;
+    const bar = theory.Harmony.bar;
+    const at = @min(ui.chords.at, h.long -| 1);
+    const bars = (h.long + bar - 1) / bar;
+    ui.within(area);
+    ui.small(area.x, area.y, 74, 22, if (ui.score.harmony) "← IDEAS" else "EXPAND", style.teal, false, .{ .score = .ideas });
+    if (h.on()) {
+        var buf: [48]u8 = undefined;
+        const x = area.x + 86;
+        ui.small(x, area.y, 28, 22, "←", style.dim, false, .{ .score = .{ .bar = -1 } });
+        g.center(.small, x + 87, area.y + 11, style.bright, style.print(&buf, "BAR {d} / {d}", .{ at / bar + 1, bars }), 0);
+        ui.small(x + 146, area.y, 28, 22, "→", style.dim, false, .{ .score = .{ .bar = 1 } });
+        if (area.w >= 660) g.text(.small, x + 190, area.y + 4, style.dim, "Click a note to select its chord");
+        if (area.w >= 408) {
+            ui.small(area.x + area.w - 140, area.y, 68, 22, "SAVE XML", style.audio, false, .{ .score = .{ .save = .xml } });
+            ui.small(area.x + area.w - 68, area.y, 68, 22, "SAVE MIDI", style.audio, false, .{ .score = .{ .save = .midi } });
+        }
+    } else {
+        discard(&t.page, s.engine.alloc);
+        g.text(.small, area.x + 86, area.y + 4, style.dim, "Type a chord above or return to IDEAS to start the score.");
+    }
+    ui.whole();
+    if (!h.on() or area.h <= strip_h) return;
+    const f = Area{ .x = area.x, .y = area.y + strip_h, .w = area.w, .h = area.h - strip_h };
+    ui.within(f);
+    defer ui.whole();
+    g.rect(f.x, f.y, f.w, f.h, style.panel);
+    if (f.h < 44) {
+        g.text(.small, f.x + 8, f.y + 4, style.dim, "Expand the editor to see the score.");
+        return;
+    }
+    const p = harmonyPage(ui, s, f) catch |e| return ui.say(e);
+    const view = @max(1, f.w * 2 - p.left);
+    const all = p.width + 2 * p.space;
+    t.from = std.math.clamp(t.from, 0, @max(0, all - view));
+    t.under = std.math.clamp(t.under, 0, @max(0, p.height - f.h * 2));
+    if (t.at != at) {
+        t.at = at;
+        const x = p.x(fl(at));
+        if (x < t.from + p.space or x > t.from + view - 6 * p.space)
+            t.from = std.math.clamp(x - 3 * p.space, 0, @max(0, all - view));
+    }
+    const o = Pen{
+        .ui = ui,
+        .g = g,
+        .p = p,
+        .c = null,
+        .selected = h.find(fl(at)),
+        .x = f.x * 2 + p.left - t.from,
+        .y = f.y * 2 - t.under,
+        .left = f.x * 2 + p.left - 4 * p.space,
+        .right = (f.x + f.w) * 2 + 4 * p.space,
+        .now = null,
+        .color = style.cv,
+    };
+    o.staves();
+    o.music();
+    o.chords(s);
+    o.clefs(f);
+    if (all > view) {
+        const wide = @max(12, @divTrunc(f.w * view, all));
+        const offset: i32 = @intCast(@divTrunc(@as(i64, f.w - wide) * t.from, all - view));
+        g.rect(f.x + offset, f.y + f.h - 3, wide, 3, style.teal);
+    }
+}
+
 // The picture.
 pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
     const g = &ui.screen;
@@ -921,7 +1078,8 @@ const Pen = struct {
     ui: *Ui,
     g: *Screen,
     p: *const Page,
-    c: *const Track.Clip,
+    c: ?*const Track.Clip,
+    selected: ?usize = null,
     x: i32,
     y: i32,
     left: i32,
@@ -1019,23 +1177,32 @@ const Pen = struct {
     }
     fn chords(o: *const Pen, s: *const Session) void {
         var room: [theory.Harmony.most]write.At = undefined;
-        const home = rowKey(s) orelse s.chords.home;
+        const home = if (o.c == null) s.chords.home else rowKey(s) orelse s.chords.home;
+        const list = if (o.c) |c| visibleChords(s, @intCast(c.length()), &room) else s.chords.list();
         var end: i32 = std.math.minInt(i32);
-        for (visibleChords(s, @intCast(o.c.length()), &room)) |q| {
+        for (list, 0..) |q, i| {
             const x = @divFloor(o.x + o.p.x(@floatFromInt(q.at)), 2);
             var buf: [theory.Chord.longest]u8 = undefined;
             const text = q.chord.text(home, &buf);
             // Names never lie over each other.
             if (x < end) continue;
             end = x + Screen.measure(.body, text, 0) + 5;
-            o.g.text(.body, x, @divFloor(o.y, 2) + 3, style.cv, text);
+            const y = @divFloor(o.y, 2) + 3;
+            o.g.text(.body, x, y, if (o.c == null and o.selected != i) style.bright else style.cv, text);
+            if (o.c == null) o.chordHit(x - 2, y - 2, end - x, 17, i);
         }
+    }
+    /// The fixed clef column hides notes as the progression scrolls underneath.
+    fn chordHit(o: *const Pen, x: i32, y: i32, w: i32, h: i32, i: usize) void {
+        const left = @max(x, @divFloor(o.left + 3 * o.p.space, 2));
+        if (left < x + w) o.ui.hit(left, y, x + w - left, h, .{ .score = .{ .pick_chord = i } });
     }
     /// The color of a note, by its number in the clip.
     fn colorOf(o: *const Pen, note: u32) u32 {
+        const c = o.c orelse return if (o.selected == note) style.cv else ink;
         if (note >= foreign) return style.dim;
-        if (note >= o.c.count) return ink;
-        const m = o.c.played[note];
+        if (note >= c.count) return ink;
+        const m = c.played[note];
         if (m.marked) return style.cv;
         if (o.now) |at| if (at >= fl(m.start) and at < fl(m.start + m.length)) return o.color;
         return ink;
@@ -1071,7 +1238,7 @@ const Pen = struct {
     fn words(o: *const Pen, row: i32) void {
         const p = o.p;
         const y = o.y + row + 4;
-        const typed = if (o.ui.typing == .sung) Verse.aimed_in(o.c) else null;
+        const typed = if (o.ui.typing == .sung) Verse.aimed_in(o.c.?) else null;
         // From the syllable before: where its letters end, whether its word goes on, and
         // where the last of its notes is.
         var open: ?struct { x: i32, more: bool, to: i32 } = null;
@@ -1188,7 +1355,13 @@ const Pen = struct {
             }
             if (x.value.dotted) o.sign(at + wide + @divTrunc(2 * sp, 5) + @max(0, by), o.y + p.y(x.staff, if (@mod(n.place - low, 2) == 0) n.place + 1 else n.place), .dot, color);
             if (n.tied) o.tie(x, index, n, at + @max(0, by) + wide, y, color);
-            if (!n.held or n.note < foreign) o.ui.hit(@divFloor(at + by, 2) - 2, @divFloor(y, 2) - @divTrunc(sp, 4) - 1, @divTrunc(wide, 2) + 4, @divTrunc(sp, 2) + 2, .{ .score = .{ .head = n.note } });
+            if (!n.held or n.note < foreign) {
+                const hx = @divFloor(at + by, 2) - 2;
+                const hy = @divFloor(y, 2) - @divTrunc(sp, 4) - 1;
+                const hw = @divTrunc(wide, 2) + 4;
+                const hh = @divTrunc(sp, 2) + 2;
+                if (o.c == null) o.chordHit(hx, hy, hw, hh, n.note) else o.ui.hit(hx, hy, hw, hh, .{ .score = .{ .head = n.note } });
+            }
         }
         if (x.touch != .plain) o.touched(x, at);
     }
@@ -1381,7 +1554,8 @@ const Pen = struct {
     }
 };
 /// The syllable of the first note of these that has one.
-fn wordsOf(c: *const Track.Clip, x: *const write.Item) ?*const theory.Syllable {
+fn wordsOf(own: ?*const Track.Clip, x: *const write.Item) ?*const theory.Syllable {
+    const c = own orelse return null;
     for (x.slice()) |*n| if (!n.held and n.note < c.count and c.played[n.note].sung.on()) return &c.played[n.note].sung;
     return null;
 }

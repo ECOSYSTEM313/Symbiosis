@@ -167,6 +167,25 @@ pub fn entryOf(x: *const Surfaces, slot: *const Midi.Slot) ?*Shelf.Entry {
     if (name.len > 0) return x.shelf.find(name);
     return x.shelf.known_by(slot.name.text());
 }
+/// Release gestures before discovery takes over an input, or the device goes
+/// away. A missing pad-up must neither erase a step nor keep previewing it.
+pub fn pauseInput(ui: *Ui, s: *Session, port: usize) void {
+    if (port >= Midi.most) return;
+    const live = ui.surfaces.live[port] orelse return;
+    if (live.hold) |h| {
+        if (ui.tracker.held == h.pitch) Tracker.letGo(ui, s);
+        live.hold = null;
+    }
+    for (live.model().all(), 0..) |control, i| {
+        if (control.job == .dj and live.down.isSet(i)) {
+            if (Decks.Target.surface(ui.dj.pair, control.job.dj)) |key| Ui.DJ.letGo(s, key);
+        }
+        // A fader may have moved during the scan. Require pickup again.
+        live.links[i] = live.links[i].fresh();
+    }
+    live.down = .empty;
+    live.moved = null;
+}
 /// Gives every device that is plugged in its model, and takes it from those that left.
 fn settle(ui: *Ui, s: *Session, m: *Midi) !void {
     const alloc = s.engine.alloc;
@@ -176,10 +195,7 @@ fn settle(ui: *Ui, s: *Session, m: *Midi) !void {
     for (m.slots.getPtr(.in).slice(), 0..) |*slot, port| {
         const want = if (slot.endpoint != 0 and slot.use.remote) entryOf(x, slot) else null;
         if (x.live[port]) |live| if (live.entry != want) {
-            for (live.model().all(), 0..) |control, i| if (control.job == .dj and live.down.isSet(i)) {
-                const key = Decks.Target.surface(ui.dj.pair, control.job.dj) orelse continue;
-                Ui.DJ.letGo(s, key);
-            };
+            pauseInput(ui, s, port);
             release(m, port, live);
             alloc.destroy(live);
             x.live[port] = null;
@@ -1125,7 +1141,11 @@ fn others(s: *const Session, m: *Midi, live: *Live, port: usize) void {
     live.others = .empty;
     const name = m.slots.getPtr(.in).items[port].name.text();
     for (s.remote.links.items) |*l| {
-        if (!std.mem.eql(u8, l.from.device.text(), name)) continue;
+        // Two copies of a grid may exchange their numbered port names when
+        // reconnected. Reserve a learned pad on the same input as the link.
+        if (l.from.input != null) {
+            if (!m.accepts(&l.from, @intCast(port))) continue;
+        } else if (!std.mem.eql(u8, l.from.device.text(), name)) continue;
         const at = Model.Address{ .kind = switch (l.from.kind) {
             .note => .note,
             .control => .control,

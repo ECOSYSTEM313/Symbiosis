@@ -70,7 +70,7 @@ fn within(d: *const Shelf.Device, wide: i32, out: *[Shelf.most_parts]Panel) stru
     while (d.part(n)) |kind| : (n += 1) {
         const lines = linesOf(kind);
         const about = Module.describe(kind);
-        const w = @max(panel.widthOf(kind, lines) + 8, headOf(about));
+        const w = @max(panel.widthOf(kind, lines) + 8, headOf(kind, about));
         if (x > gap and x + w + gap > wide) {
             x = gap;
             y += tall + gap;
@@ -86,8 +86,11 @@ fn within(d: *const Shelf.Device, wide: i32, out: *[Shelf.most_parts]Panel) stru
     };
     return .{ n, .{ .w = right, .h = y + tall + low + gap } };
 }
-fn headOf(about: anytype) i32 {
-    return Screen.measure(.body, about.name, 0) + 26 + Screen.measure(.small, about.what, 0);
+fn headOf(kind: Module.Kind, about: *const Module.Descriptor) i32 {
+    const voices = rack.voiceHeaderWidth(kind);
+    // The rack draws the same selector and preset arrow in the host editor.
+    const extra: i32 = if (voices != 0) voices + 18 else 0;
+    return Screen.measure(.body, about.name, 0) + 26 + extra + Screen.measure(.small, about.what, 0);
 }
 /// How large the window of a device is, in points.
 pub fn sizeOf(d: *const Shelf.Device) Size {
@@ -304,4 +307,38 @@ fn receive(f: *Face, paths: []const []const u8, to: Ui.Target) void {
     const s = f.core.session;
     f.ui.say(f.ui.receive(s, paths, to));
     f.ui.mark(s);
+}
+
+test "plug-in voice headers fit and click through to the host" {
+    const alloc = std.testing.allocator;
+    for ([_][]const u8{ "sh101", "grain", "reef", "bison", "wolf16" }) |word| {
+        const c = try Core.create(alloc, Shelf.byWord(word).?, 48000);
+        defer c.destroy();
+        const f = try Face.create(c, null);
+        defer f.destroy();
+        const k = for (c.params, 0..) |p, i| {
+            if (std.mem.eql(u8, p.about.name, "VOICES")) break i;
+        } else return error.NoVoiceCount;
+        const p = c.params[k];
+        const box = f.panels[p.part];
+        const m = c.module(p.part).?;
+        try std.testing.expect(box.w >= rack.headWidth(m, false));
+        for ([_]u4{ 1, 8, 0 }) |n| {
+            if (n < p.about.min) continue;
+            f.draw();
+            const area = for (f.ui.hits[0..f.ui.count]) |hit| {
+                if (hit.action == .voice_count and hit.action.voice_count.id == m.id and hit.action.voice_count.notes == n)
+                    break hit.at;
+            } else return error.MissingSelector;
+            try std.testing.expect(area.x >= box.x and area.x + area.w <= box.x + box.w - 18);
+            const x = area.x + @divTrunc(area.w, 2);
+            const y = area.y + @divTrunc(area.h, 2);
+            try std.testing.expect(f.ui.over(x, y).?.action == .voice_count);
+            f.down(x, y, 1, .{});
+            f.up(x, y, .{});
+            _ = f.tick(false);
+            try std.testing.expectEqual(n, m.get(p.index));
+            try std.testing.expectEqual(m.shareAt(p.index, @floatFromInt(n)), c.shareOf(k));
+        }
+    }
 }

@@ -311,13 +311,13 @@ test "a track can listen to a Starling, and a project keeps that" {
     var buf: [120]u8 = undefined;
     // Backwards from "When open" is the last one, which is the bird.
     try Session.Ears.next(s, 0, -1);
-    try expect(std.mem.startsWith(u8, Session.Ears.from(s, 0, &buf), "Starling: "));
+    try expect(std.mem.startsWith(u8, Session.Ears.from(s, 0, &buf), "Starling P06: "));
     try expect(Session.Ears.own(s, 0));
     const text = try Project.write(alloc, s);
     defer alloc.free(text);
     const other = try Project.read(alloc, 48000, text);
     defer other.destroy();
-    try expect(std.mem.startsWith(u8, Session.Ears.from(other, 0, &buf), "Starling: "));
+    try expect(std.mem.startsWith(u8, Session.Ears.from(other, 0, &buf), "Starling P06: "));
     // The sound plays the synth of that track.
     s.launch(r.spot);
     s.engine.playing.store(true, .release);

@@ -72,6 +72,12 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
         .tap => .tap,
         .follow => .follow,
         .board => |p| switch (p) {
+            .sequence => |op| switch (op) {
+                .step => |n| .{ .step = n },
+                .sequence => .{ .sequence = .toggle },
+                .page => |by| .{ .sequence = if (by < 0) .previous else .next },
+                .lane => |by| .{ .sequence = if (by < 0) .lower else .higher },
+            },
             .value => |pos| blk: {
                 const slot = pos.get(s);
                 const m = slot.resolve(s) orelse return null;
@@ -168,6 +174,10 @@ pub fn unlink(ui: *Ui, s: *Session) bool {
 pub fn visit(ui: *Ui, s: *Session, to: Target) void {
     if (ui.navigationBlocked()) return;
     switch (to) {
+        .step, .sequence => {
+            ui.visit(s, .controls);
+            ui.controls_page.page = .steps;
+        },
         .show, .section => {
             if (to == .section) ui.set_list.selected = to.section;
             Ui.Show.open(ui, s);
@@ -247,7 +257,22 @@ fn fits(m: *const Midi, l: *const Link, c: *const Call) bool {
     const f = &l.from;
     const presses = l.way == .press and f.kind == .note and c.kind == .touch;
     if (f.kind != c.kind and !presses or f.channel != c.channel or f.number != c.number) return false;
-    return (m.find(.in, &f.device) orelse c.port) == c.port;
+    return m.accepts(f, c.port);
+}
+/// Detach a port for testing. Its controls may return in different positions.
+pub fn pauseInput(ui: *Ui, s: *Session, m: *Midi, port: u8) void {
+    _ = hear(ui, s);
+    ui.map.ears[port] = @splat(.{});
+    for (s.remote.links.items) |*l| {
+        if (!m.accepts(&l.from, port)) continue;
+        if (l.held and l.to == .dj) Ui.DJ.letGo(s, l.to.dj);
+        if (l.held and l.way == .absolute and Remote.sortOf(s, l.to) == .onoff)
+            turn(ui, s, l.to, l.low > l.high);
+        if (l.way == .press and l.held) Remote.place(s, l, l.low);
+        const lit = l.lit;
+        l.* = l.fresh();
+        l.lit = lit;
+    }
 }
 /// Does what devices ask for. True if there was anything.
 pub fn hear(ui: *Ui, s: *Session) bool {
@@ -255,6 +280,7 @@ pub fn hear(ui: *Ui, s: *Session) bool {
     var any = false;
     while (m.calls.pop()) |c| {
         any = true;
+        if (ui.discovery.listening and ui.discovery.input.?.slot == c.port) continue;
         if (Ui.Maker.hear(ui, s, &c)) continue;
         const learns = ui.map.on and ui.map.chosen != null;
         // What the song says about a control comes before what its device does with it.
@@ -388,6 +414,14 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) bool {
 }
 fn press(ui: *Ui, s: *Session, to: Target, c: *const Call) void {
     switch (to) {
+        .step => |n| ui.controls_page.steps.press(s, .{ .step = n }),
+        .sequence => |op| ui.controls_page.steps.press(s, switch (op) {
+            .previous => .{ .page = -1 },
+            .next => .{ .page = 1 },
+            .lower => .{ .lane = -1 },
+            .higher => .{ .lane = 1 },
+            .toggle => .sequence,
+        }),
         .section => |id| Ui.Show.launch(ui, s, id),
         .show => |what| Ui.Show.control(ui, s, what),
         .clip => |x| if (stripOf(s, x.id)) |i| ui.say(s.press(.{ .strip = i, .scene = x.scene })),
@@ -468,9 +502,10 @@ pub fn tick(ui: *Ui, s: *Session, m: *Midi) void {
     for (s.remote.links.items) |*l| {
         var room: [6]usize = undefined;
         const parts = Remote.claims(&l.from, &room);
-        const own = m.find(.in, &l.from.device);
+        const own = if (l.from.input == null) m.find(.in, &l.from.device) else null;
         for (m.slots.getPtr(.in).slice(), 0..) |*x, port| {
             if (x.endpoint == 0 or !x.use.remote or own != null and own.? != port) continue;
+            if (l.from.input != null and !m.accepts(&l.from, @intCast(port))) continue;
             for (parts) |k| taken[port][l.from.channel][k / 64] |= @as(u64, 1) << @intCast(k % 64);
             if (Remote.further(l)) |k| taken[port][l.from.channel][k / 64] |= @as(u64, 1) << @intCast(k % 64);
         }
@@ -495,6 +530,8 @@ fn shine(ui: *Ui, s: *Session, m: *Midi) void {
     ui.map.lights = there;
     if (there == 0) return;
     for (s.remote.links.items) |*l| {
+        // A learned synth knob is an input. Blind feedback could edit a patch.
+        if (l.from.input != null) continue;
         const out = m.find(.out, &l.from.device) orelse continue;
         // Nothing pulls at a fader that somebody holds.
         if (l.lit != null and @as(f64, @floatFromInt(Midi.now() -| l.turned)) < 0.4 * Midi.second()) continue;
@@ -525,6 +562,14 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
             .launch => "Launch selected",
             .stop => "Stop show",
             .backup => "Backup mix",
+        },
+        .step => |n| style.print(buf, "Step {d}", .{@as(u8, n) + 1}),
+        .sequence => |op| switch (op) {
+            .previous => "Previous step page",
+            .next => "Next step page",
+            .lower => "Previous pitch or pad",
+            .higher => "Next pitch or pad",
+            .toggle => "Toggle clip sequencer",
         },
         .power => "On and off",
         .clip => |x| style.print(buf, "Clip in scene {d}", .{@as(u32, x.scene) + 1}),
@@ -615,7 +660,7 @@ pub fn placeOf(s: *const Session, to: Target, buf: *[96]u8) []const u8 {
         .power => |id| moduleName(s, id, buf),
         .clip => |x| if (stripOf(s, x.id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
         .stop, .arm, .home, .mode => |id| if (stripOf(s, id)) |i| style.print(buf, "{s}", .{style.fit(s.title(i, &room), 24)}) else "",
-        .seed, .part, .earlier, .later, .lane, .launch, .handle => "The open clip",
+        .seed, .part, .earlier, .later, .lane, .launch, .handle, .step, .sequence => "The open clip",
         .takes, .use => "The takes of the open clip",
         .show, .section => "Set list",
         .scene, .stop_all => "The grid",

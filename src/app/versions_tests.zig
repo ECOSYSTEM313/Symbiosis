@@ -610,14 +610,14 @@ test "what has changed between two versions is said in words" {
     before = try Project.sketch(a, s);
     _ = try s.load(i, .{ .voice = .model_d }, null);
     r = try since(a, before, s);
-    try sames(try std.fmt.bufPrint(&buf, "New Model D voice on Lead, {s} gone", .{was}), r.brief);
+    try sames(try std.fmt.bufPrint(&buf, "New {s} voice on Lead, {s} gone", .{ voice.name(.model_d), was }), r.brief);
     before = try Project.sketch(a, s);
     var room: [Session.longest]u32 = undefined;
     const all = s.instrument(i, &room);
     try s.removeModule(all[all.len - 1]);
     r = try since(a, before, s);
     try equal(1, r.lines.len);
-    try sames("CEM3360 VCA gone", r.brief);
+    try sames(try std.fmt.bufPrint(&buf, "{s} gone", .{Module.describe(.cem3360).name}), r.brief);
 }
 /// The program ends at once, and another one starts with its own song.
 fn restart(d: *Desk) !void {

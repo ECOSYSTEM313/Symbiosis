@@ -26,7 +26,7 @@ fn count(_: *const abi.Factory) callconv(.c) u32 {
 fn descriptor(_: *const abi.Factory, i: u32) callconv(.c) ?*const abi.Descriptor {
     return if (i < descriptors.len) &descriptors[i] else null;
 }
-const prefix = "com.deastrobooking.symbiosis.";
+const prefix = Shelf.clap_prefix;
 const descriptors = blk: {
     @setEvalBranchQuota(200_000);
     var all: [Shelf.all.len]abi.Descriptor = undefined;

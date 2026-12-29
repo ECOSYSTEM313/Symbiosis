@@ -1,0 +1,300 @@
+# Symbiosis model guide
+
+Start with [Vela 08](Vela%2008.symbiosis). Press **M** for the computer keyboard or use a MIDI keyboard. Hold a chord and switch between **MONO** and **8** in the header. The project opens with Flock M01 chorus and Temple R01 reverb. Turn off both effects to hear the dry synth.
+
+## Choosing voices
+
+| Instrument | Where to change the number of notes |
+| --- | --- |
+| Vela 08 | Choose **MONO** for the original legato response or **2** through **8** for independent voices. Each voice follows its own pressure and MPE expression. |
+| Coral Reef 12 and Grain 24 | Choose **MONO**, **2** through **8**, or **ALL** for the original polyphony. The count applies to pitched notes. |
+| Wolf 16 | Select one to eight voices in the sampler header. |
+| Factory patches and oscillator voices | Use the **Voices** header in Rack or Devices. Stacking voices with **UNISON** uses more of the eight available voices per note. Choosing more notes reduces unison as needed. |
+
+In **Devices** and **Rack**, the highlighted number is the current note count. In a Symbiosis plug-in use the selector above the controls. Percussion pads retain their trigger behavior. Third-party instruments and external MIDI devices have their own voice settings.
+
+## Finding a sound
+
+Press **⌘F** and type a name, number or sound type. A model number identifies a design. For instance, **Coral Reef 12** has twelve top oscillators and can play a whole keyboard in **ALL** mode. Related parts share a number, so **Castor 43 VCO**, **Castor F43** and **Castor A43** work as a starting point for a subtractive patch.
+
+Older names are search aliases. Existing project identifiers and plug-in IDs stay the same. The preset menu shows presets from former directories under **Legacy**. Saving a new voice limit on Vela 08, Coral Reef 12 or Grain 24 requires project format 26, chain format 4 or device preset format 3. Keep a separate copy for older readers.
+
+## Integrated instruments
+
+| Model | Type |
+| --- | --- |
+| Vela 08 | Analog synth |
+| Coral Reef 12 | Divide-down synth |
+| Wolf 16 | Sampler |
+| Grain 24 | Granular synth |
+
+## Factory patches
+
+| Model | Type |
+| --- | --- |
+| Delphi 31 | Two-oscillator synth |
+| Kestrel 32 | Sync lead |
+| Bison 33 | Basses and leads |
+| Mammoth 34 | Bass pedals |
+| Thunderhead 35 | Brass and strings |
+| Redwood 36 | Wide pads |
+| Four Winds 37 | Vector synth |
+| Banyan 38 | Matrix synth |
+| Condor 39 | Two-layer synth |
+| Kelp Forest 51 | West Coast synth |
+| Bluebell 52 | Electric piano |
+| Ivory Gull 53 | Piano |
+| Nightjar 54 | Bowed strings |
+| Loon 55 | Woodwind |
+| Trumpeter 56 | Brass |
+| Red Fox 57 | Acid bass |
+| Luna Moth 58 | Drifting pad |
+| Ant Colony 59 | Keys play a cube |
+| Marsh Frogs 60 | Keys wake a chorus |
+
+## Celestial
+
+| Model | Type |
+| --- | --- |
+| Io 61 | Two-layer acid bass |
+| Titan 62 | Three-oscillator bass |
+| Triton 63 | Twin-filter sync lead |
+| Mercury 64 | Sync lead |
+| Saturn 65 | Orbiting stereo pad |
+| Neptune 66 | Swelling brass |
+| Europa 67 | Glass choir |
+| Vega 68 | Modular bells |
+| Kepler-16b | Twin keys |
+| Oberon 70 | Phase clav |
+| Helix 71 | Rotary organ |
+| Andromeda 72 | Vector pad |
+
+## Cabinets
+
+| Model | Type |
+| --- | --- |
+| Enceladus 81 | Three-VCO brass |
+| Miranda 82 | Ring-mod reed |
+| Nereid 83 | Tidal pulse pad |
+| Pleiades 84 | Three-rank brass |
+| Rigel 85 | Linear FM tines |
+| Hyperion 86 | Reeds and flute |
+
+## Oscillators and sound sources
+
+| Model | Type |
+| --- | --- |
+| Sol 01 osc | Analog |
+| Ion 02 osc | FM |
+| Axis 03 osc | 3D field |
+| Prism 04 osc | Wavetable |
+| Atlas 05 osc | Terrain |
+| Dust 06 osc | Granular |
+| Lyra 07 osc | String |
+| Bit 09 osc | Chip synth |
+| Arc 10 osc | Arcade FM |
+| Katydid 11 | Pulsar osc |
+| Aspen Grove 13 | Additive osc |
+| Lyrebird 14 | Complex osc |
+| Taproot 15 | Subharmonic osc |
+| Driftwood 17 | Struck and bowed |
+| Gossamer 18 | Modelled string |
+| Bulrush 19 | Blown pipe |
+| Chameleon 20 | 18 sound engines |
+| Protein osc 21 | Build it yourself |
+| Hydra 41 VCO | Transistor core |
+| Hydra 42 VCO | Modular ramp core |
+| Castor 43 VCO | Precision ramp |
+| Pollux 44 VCO | Analog ramp |
+| Mira 45 VCO | Variable wave |
+| Lyra 46 DCO | Clocked pulse |
+| Ion 47 VCO | Acid bass |
+| Rhea 48 VCO | Discrete core |
+| Nix 49 | Chip synth |
+
+## F · Filters
+
+| Model | Type |
+| --- | --- |
+| Flux F01 | Multimode filter |
+| Flux F02 | Hybrid filter |
+| Protein filter F03 | Build it yourself |
+| Dragonfly F04 | Six-way filter |
+| Damselfly F05 | Two tied filters |
+| Hydra F41 | Ladder VCF |
+| Hydra F42 | Dual ladder VCF |
+| Castor F43 | Four-pole VCF |
+| Pollux F44 | Four-pole VCF |
+| Mira F45 | Morphing VCF |
+| Lyra F46 | OTA filter |
+| Ion F47 | Diode ladder |
+| Rhea F48 | Dual-mode VCF |
+| Mira F49 | Pole mixer |
+
+## A · Envelopes, amplifiers and modulation
+
+| Model | Type |
+| --- | --- |
+| Hydra A42 | Loop envelope |
+| Castor A43 | Analog ADSR |
+| Castor A44 | Panning VCA |
+| Phase A45 | Voice modulation |
+| Lyra A46 | OTA amplifier |
+| Swoop A50 | Dip envelope |
+
+## N · MIDI effects
+
+| Model | Type |
+| --- | --- |
+| Ibex N01 | Arpeggiator |
+| Orion N02 | Chords |
+| Sheepdog N03 | Scale |
+| Updraft N04 | Transpose |
+| Bear Paw N05 | Velocity |
+| Tumble N06 | Random pitch |
+| Wishbone N07 | Chance |
+| Hourglass N08 | Note length |
+| Cuckoo N09 | Note echo |
+| Hailstorm N10 | Ratchet |
+| Halo N11 | Euclidean beat |
+| Flyway N12 | Follows the chords |
+
+## E · EQ and tone
+
+| Model | Type |
+| --- | --- |
+| Rivers E03 | 3-band EQ |
+| Peaks E08 | 8-band EQ |
+| Sandstone E12 | Passive EQ |
+| Moon Tide E14 | Moving filter |
+| Causeway E15 | Fixed filters |
+| Geode E16 | Filter cube |
+| Rainbow E17 | Tuned bands |
+| Bedrock E18 | Bass management |
+| Lumen E19 | Low-pass gate |
+
+## D · Dynamics, metering and utility
+
+| Model | Type |
+| --- | --- |
+| Boa D01 | Compressor |
+| Badger D02 | Vintage comp |
+| Wolverine D03 | Two compressors |
+| Badlands D04 | 5-band comp |
+| Tundra D05 | Spectral comp |
+| Pebble D06 | Peak smoother |
+| Undertow D07 | Drawn ducking |
+| Airlock D08 | Gate |
+| Firmament D09 | Limiter |
+| Finch D10 | Microdynamics |
+| Timber D11 | Clipper |
+| Chimera D12 | 3-band compressor |
+| Stampede D13 | Drum punch |
+| Tidemark D14 | Loudness meter |
+| Transient D15 | Transient shaper |
+| Compass D16 | Level and width |
+
+## X · Drive and channel processing
+
+| Model | Type |
+| --- | --- |
+| Conflux X01 | Console |
+| Glowworm X02 | Preamp |
+| Lodestone X03 | Tape machine |
+| Hearth X04 | Saturation |
+| Dragon X05 | Drive and fuzz |
+| Porcupine X06 | Circuit pedals |
+| Bull Elk X07 | Amplifier |
+| Hollow X08 | Speaker cabinet |
+| Wildfire X09 | 3-band drive |
+| Crusher X10 | Fewer bits |
+| Termite X11 | Bit logic |
+| Regolith X12 | Noise and grit |
+| Color X13 | Tubes and iron |
+| Flux X14 | Chorus to reverb |
+| Fold X15 | Wave folder |
+| Box Elder X16 | Delay, reverb |
+| Protein effect X17 | Build it yourself |
+
+## M · Modulation effects
+
+| Model | Type |
+| --- | --- |
+| Flock M01 | Chorus |
+| Binary M02 | BBD chorus |
+| Jetstream M03 | Flanger |
+| Mercury M04 | Phaser |
+| Vane M05 | Pan and tremolo |
+| Maple M06 | Turning speaker |
+| Crawler M07 | Drawn steps |
+
+## T · Delay and time effects
+
+| Model | Type |
+| --- | --- |
+| Valley T01 | Echo |
+| Binary T02 | Twin delay |
+| Pollen T03 | Grain echo |
+| Canyon T04 | Tape head echo |
+| Cricket T05 | Multitap echo |
+| Mimic T06 | Pitch echo |
+| Rattle T07 | Stutter |
+| Packrat T08 | Memory scrambler |
+| Oxbow T09 | Time bender |
+| Delay T10 | Delay |
+
+## R · Reverb and space
+
+| Model | Type |
+| --- | --- |
+| Temple R01 | Reverb |
+| Caves R02 | Reverb |
+| Basin R03 | Decay EQ hall |
+| Cistern R04 | Vintage tank |
+| Glacier R05 | Metal plate |
+| Spring R06 | Spring tank |
+| Fossil R07 | Convolution |
+| Wolf Echo R08 | Echo and reverb |
+| Hoarfrost R09 | Spectral freeze |
+
+## P · Pitch, resonance and tuning
+
+| Model | Type |
+| --- | --- |
+| Doppler P01 | Frequency shift |
+| Wind Harp P02 | Tuned strings |
+| Cobweb P03 | Singing strings |
+| Shell P04 | Resonant body |
+| Larynx P05 | Vocoder |
+| Starling P06 | Sound to notes |
+| North P07 | Chromatic tuner |
+
+## K · Drum voices
+
+| Model | Type |
+| --- | --- |
+| DRUM CANYON | 48-pad drum rack |
+| Vampyre K01 | Kick |
+| Mutant K02 | Snare |
+| Wizard K03 | Snare |
+| Clap K04 | Analog clap |
+| Hat K05 | Metallic hat |
+| Cambria K06 | Chip drums |
+| Moth FM K07 | FM drums |
+| Moth FX K08 | Arcade effects |
+| Sylva K09 | Animal voices |
+| Tide K10 | Water |
+| Basalt K11 | Struck stone |
+| Neutron K12 | Impacts |
+| Nest K13 | 28 drums |
+| Bullfrog K14 | Drum skin |
+| Comet K15 | Cymbals, gongs |
+| Pine Cone K16 | Shakers, bells |
+| Scorpion K17 | Added tones |
+| Dust Kick K18 | Analog kick |
+| Dust SD K19 | Analog snare |
+| Dust Hat K20 | Metallic hat |
+| Pulsar BD K21 | Tuned FM kick |
+| Pulsar SD K22 | Tuned FM snare |
+| Drumskin K23 | Acoustic drum |
+| TON 618 | Impacts |

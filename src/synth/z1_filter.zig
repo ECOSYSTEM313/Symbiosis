@@ -6,7 +6,7 @@ const clamp = std.math.clamp;
 const tanh = std.math.tanh;
 const pow = std.math.pow;
 
-pub const names = [_][]const u8{ "SID 6581", "SID 8580", "Ladder", "SEM", "MS dual", "Formant", "Comb", "Acid", "Prism", "Juno 106", "Juno 60", "Jupiter 4", "Jupiter 8", "P5 rev 2", "P5 rev 3", "P-600", "Prophet 6", "Pro-One", "Alt ladder", "Phys ladder" };
+pub const names = [_][]const u8{ "Bit I", "Bit II", "Ladder", "Mira F45", "Rhea F48", "Formant", "Comb", "Acid", "Prism", "Lyra I", "Lyra II", "Orbit I", "Orbit II", "Pollux F44", "Castor F43", "Pulse I", "Pulse II", "Castor II", "Alt ladder", "Phys ladder" };
 pub const Model = enum(u8) { sid6581, sid8580, ladder, sem, ms, formant, comb, acid, prism, juno106, juno60, jupiter4, jupiter8, prophet5_2, prophet5_3, prophet600, prophet6, pro_one, alt, physical };
 pub const mode_names = [_][]const u8{ "Low", "Band", "High", "Low+Band", "Low+High", "Band+High", "All" };
 pub const Mode = enum(u8) { low, band, high, low_band, low_high, band_high, all };
