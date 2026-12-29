@@ -3,10 +3,10 @@
 const std = @import("std");
 const drivers = @import("drivers");
 const Pigeons = @import("../app/pigeons.zig");
-const Engine = @import("../rack/engine.zig");
 const Control = @import("control.zig");
 const Live = @import("live.zig");
 const Panel = @import("panel.zig");
+const Outgoing = @import("outgoing.zig");
 const Touch = drivers.Touch;
 const Ports = @This();
 
@@ -25,6 +25,12 @@ panic_channel: u8 = 16,
 output_held: [16]u128 = @splat(0),
 sustain: u16 = 0,
 claimed: bool = false,
+/// What the engine has sent and what waits for its time.
+out: Outgoing = .{},
+/// What kept a control from coming back, so that it is said once and not every time.
+complaint: ?anyerror = null,
+/// Said already: somebody who listens to the output does not read it.
+deaf: bool = false,
 
 pub fn enabled(o: drivers.Options) bool {
     return o.midi_in != null or o.midi_out != null or o.panel != null or o.touch != null;
@@ -36,7 +42,8 @@ pub fn connect(p: *Ports) !void {
     var first: ?anyerror = null;
     inline for (.{ connectMidi, connectKeys, connectScreen }) |open| {
         open(p) catch |err| switch (err) {
-            error.NoDevice, error.NoMidiDevice, error.MidiPortUnavailable => {
+            // Keys that another program holds for itself come when it lets go.
+            error.NoDevice, error.NoMidiDevice, error.MidiPortUnavailable, error.DeviceBusy => {
                 if (p.retry == 0) std.debug.print("Waiting for hardware ({s})\n", .{@errorName(err)});
             },
             else => if (first == null) {
@@ -68,7 +75,7 @@ fn connectMidi(p: *Ports) anyerror!void {
 }
 fn connectKeys(p: *Ports) anyerror!void {
     if (p.options.panel) |path| if (p.keys == null) {
-        p.keys = try Touch.Keys.open(path);
+        p.keys = try Touch.Keys.open(path, p.options.grab);
     };
 }
 fn connectScreen(p: *Ports) anyerror!void {
@@ -115,6 +122,7 @@ fn dropMidi(p: *Ports, seq: *drivers.Seq) void {
     }
     seq.close();
     p.seq = null;
+    p.deaf = false;
 }
 
 /// Never send channel-wide All Notes Off to a shared synth. If ALSA is full,
@@ -157,33 +165,40 @@ fn width(status: u8) usize {
     };
 }
 
-/// Keep a blocked message in the engine queue, so a later note-off cannot
-/// overtake it. Use the audible time supplied by the engine for delivery.
+/// Each message goes at the audible time that the engine gave it. One that cannot
+/// go stays in front of the later ones, so that no note-off overtakes its note.
 fn output(p: *Ports, seq: *drivers.Seq, ns: u64) !void {
     const e = &p.live.session.engine;
     if (e.lost.swap(false, .acq_rel) or p.live.silence_output) {
         p.live.silence_output = false;
         p.panic_channel = 0;
         for (0..1024) |_| _ = e.outbox.pop() orelse break;
+        p.out.clear();
     }
     try p.endNotes(seq);
-    for (0..256) |_| {
-        const item = e.outbox.first() orelse break;
-        if (item.time > ns) break;
-        if (item.to == 0 or (item.to == Engine.everybody and !p.claimed)) {
-            const x = item.message;
-            try seq.send(x[0..width(x[0])]);
-            p.sent(x);
-            p.live.sent +|= 1;
-        }
-        _ = e.outbox.pop();
+    p.out.take(e, !p.claimed, ns);
+    try p.out.pass(ns, 256, Wire{ .ports = p, .seq = seq }, Wire.send);
+    if (seq.missed != 0 and !p.deaf) {
+        p.deaf = true;
+        std.debug.print("A program that listens to MIDI Out does not read it. It misses messages; the others get them.\n", .{});
     }
 }
+const Wire = struct {
+    ports: *Ports,
+    seq: *drivers.Seq,
+    fn send(w: Wire, x: [3]u8) anyerror!void {
+        try w.seq.send(x[0..width(x[0])]);
+        w.ports.sent(x);
+        w.ports.live.sent +|= 1;
+    }
+};
 
 fn midi(p: *Ports, seq: *drivers.Seq, ns: u64) !void {
     for (0..128) |_| {
         const message = (seq.read() catch |err| switch (err) {
-            error.InputOverflow, error.InputDisconnected => {
+            // Whoever has left may have held notes. The source that was asked for
+            // is still there if only somebody else went.
+            error.InputOverflow, error.InputDisconnected, error.InputSenderLeft => {
                 p.live.disconnect(.midi, ns);
                 if (err == error.InputDisconnected and !std.mem.eql(u8, p.options.midi_in.?, "virtual")) return err;
                 break;
@@ -233,7 +248,14 @@ pub fn poll(p: *Ports, ns: u64, peak: *std.atomic.Value(u32), input: *std.atomic
     p.live.dispatch(ns);
     if (ns >= p.retry) {
         p.retry = ns +| 2 * std.time.ns_per_s;
-        p.connect() catch |err| std.debug.print("Hardware reconnect: {s}\n", .{@errorName(err)});
+        if (p.connect()) |_| {
+            p.complaint = null;
+        } else |err| if (p.complaint == null or p.complaint.? != err) {
+            // Said when it changes. A box without a keyboard keeps a log, and a line
+            // every two seconds would bury everything else in it.
+            p.complaint = err;
+            std.debug.print("Hardware reconnect: {s}\n", .{@errorName(err)});
+        }
     }
     if (p.seq) |*seq| p.midi(seq, ns) catch |err| {
         std.debug.print("MIDI offline: {s}\n", .{@errorName(err)});

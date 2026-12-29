@@ -1339,7 +1339,10 @@ fn surfaceOf(a: std.mem.Allocator, s: *const Session) !?File.Surface {
         var list: std.ArrayList(File.Binding) = .empty;
         for (&b.slots, 0..) |*slot, i| {
             var item = File.Binding{ .slot = @intCast(i), .kind = slot.kind, .name = slot.name.text() };
-            if (slot.resolve(s)) |m| {
+            // A control that cannot be played at the moment, such as a hidden knob of a
+            // plug-in, keeps its aim in the file as it does while the song is open.
+            const held = if (s.patch.find(slot.id)) |m| (if (slot.id != 0 and slot.index < m.about.params.len) m else null) else null;
+            if (slot.resolve(s) orelse held) |m| {
                 item.module = if (m.parent == 0) m.id else m.parent;
                 if (m.parent != 0) item.pad = m.pad;
                 item.device = @tagName(m.kind);
@@ -1371,8 +1374,10 @@ fn takeSurface(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), 
             const k = knobAt(s, ids, item.module, item.pad, item.setting) orelse continue;
             const m = s.patch.find(k.id) orelse continue;
             if (!std.mem.eql(u8, item.device, @tagName(m.kind))) continue;
-            var candidate = slot.*;
-            if (candidate.bind(s, k.id, k.index) and candidate.parameter == item.parameter) slot.* = candidate;
+            // Whether it can be played now is asked each time it is used.
+            slot.index = std.math.cast(u16, k.index) orelse continue;
+            slot.id = k.id;
+            slot.parameter = item.parameter;
         }
     }
 }

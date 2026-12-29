@@ -36,8 +36,13 @@ pub fn width(kind: Module.Kind, lines: i32) i32 {
 fn knobs(id: u32, first: u8) [2]Hands.Knob {
     return .{ .{ .id = id, .index = first }, .{ .id = id, .index = first + 1 } };
 }
+/// Where a point is drawn, with what cables add to it at this moment.
 fn sharesOf(m: *const Module, first: u8) [2]f32 {
     return .{ m.shareAt(first, m.heard(first)), m.shareAt(first + 1, m.heard(first + 1)) };
+}
+/// Where its knobs stand, which is where a hand takes it from.
+fn restOf(m: *const Module, first: u8) [2]f32 {
+    return .{ m.shareAt(first, m.baseValue(first)), m.shareAt(first + 1, m.baseValue(first + 1)) };
 }
 /// A point of the picture, and how large that is. It may be on the screen twice.
 pub const Point = struct { id: u32, first: u8, size: i32 };
@@ -45,7 +50,7 @@ pub const Point = struct { id: u32, first: u8, size: i32 };
 /// Two clicks bring either of them back to where it began.
 pub fn down(ui: *Ui, s: *Session, p: Point, area: style.Area, x: i32, y: i32, twice: bool) void {
     const m = s.patch.find(p.id) orelse return;
-    ui.drag = .{ .stick = .{ .id = p.id, .first = p.first, .size = p.size, .x = x, .y = y, .at = sharesOf(m, p.first) } };
+    ui.drag = .{ .stick = .{ .id = p.id, .first = p.first, .size = p.size, .x = x, .y = y, .at = restOf(m, p.first) } };
     const g = &ui.drag.stick;
     if (twice) {
         for (&g.at, p.first..) |*a, i| a.* = m.shareAt(i, @floatFromInt(m.about.params[i].initial));

@@ -214,3 +214,90 @@ test "row editor returns to the same Timeline block through Studio" {
     try expect(s.time.front);
     try equal(id, s.time.open.?);
 }
+
+test "the tempo that a row brings is no step to take back, and one that waits for its bar outlasts an undo" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const h = &s.history;
+    const c = &s.slot().?.clip;
+    const initial = s.engine.tempo.load(.monotonic);
+    const fast = initial + 12;
+    s.setScene(0, .{ .tempo = fast });
+    try h.mark(s);
+    // Stopped, the row's tempo counts at once. That is nothing to take back.
+    var steps = h.now;
+    s.launchScene(0);
+    try equal(fast, s.engine.tempo.load(.monotonic));
+    try h.mark(s);
+    try equal(steps, h.now);
+    // Taking a note back leaves the tempo, and the note can come again.
+    try expect(c.add(.{ .start = 0, .length = 240, .pitch = 60, .lane = 0, .velocity = 100 }));
+    try h.mark(s);
+    try equal(steps + 1, h.now);
+    try expect(try h.undo(s));
+    try equal(0, s.slot().?.clip.notes().len);
+    try equal(fast, s.engine.tempo.load(.monotonic));
+    try expect(try h.redo(s));
+    try equal(1, s.slot().?.clip.notes().len);
+    try equal(fast, s.engine.tempo.load(.monotonic));
+    // A tempo that is set by hand is a step as before, also back to that of the row.
+    Session.Timeline.setTempo(s, 0, 100);
+    try h.mark(s);
+    Session.Timeline.setTempo(s, 0, fast);
+    try h.mark(s);
+    try equal(steps + 3, h.now);
+    try expect(try h.undo(s));
+    try equal(100, s.engine.tempo.load(.monotonic));
+    try expect(try h.undo(s));
+    try equal(fast, s.engine.tempo.load(.monotonic));
+    try expect(try h.redo(s));
+    try expect(try h.redo(s));
+    // While the song plays, the tempo of a row waits for the bar. An undo before
+    // that takes the note back and not the wish of the row.
+    const slow = initial - 20;
+    s.setScene(1, .{ .tempo = slow });
+    try h.mark(s);
+    s.engine.perform(true);
+    t.render(1);
+    s.launchScene(1);
+    try equal(fast, s.engine.tempo.load(.monotonic));
+    try expect(s.slot().?.clip.add(.{ .start = 480, .length = 240, .pitch = 62, .lane = 0, .velocity = 100 }));
+    try h.mark(s);
+    steps = h.now;
+    try expect(try h.undo(s));
+    try equal(1, s.slot().?.clip.notes().len);
+    try equal(slow, s.engine.tempo.state.load(.acquire).queued);
+    // Two bars at the faster tempo are over long before this.
+    t.render(48000 * 4 / 512);
+    try equal(slow, s.engine.tempo.load(.monotonic));
+    // The note is still there to bring back, and the tempo is no step of its own.
+    try expect(try h.redo(s));
+    try equal(2, s.slot().?.clip.notes().len);
+    try equal(slow, s.engine.tempo.load(.monotonic));
+    try h.mark(s);
+    try equal(steps, h.now);
+    // Two rows one after the other, with nothing else in between. The tempo of the
+    // first has come when the second is launched, and neither is a step.
+    s.launchScene(0);
+    t.render(48000 * 4 / 512);
+    try equal(fast, s.engine.tempo.load(.monotonic));
+    s.launchScene(1);
+    try h.mark(s);
+    try equal(steps, h.now);
+    try equal(slow, s.engine.tempo.state.load(.acquire).queued);
+    t.render(48000 * 4 / 512);
+    try equal(slow, s.engine.tempo.load(.monotonic));
+    try h.mark(s);
+    try equal(steps, h.now);
+    // A row that is called off before its bar leaves nothing behind: the same tempo
+    // set by hand is a step.
+    s.launchScene(0);
+    s.backAll();
+    try equal(0, s.engine.rowed);
+    Session.Timeline.setTempo(s, 0, fast);
+    try h.mark(s);
+    try equal(steps + 1, h.now);
+    try expect(try h.undo(s));
+    try equal(slow, s.engine.tempo.load(.monotonic));
+}

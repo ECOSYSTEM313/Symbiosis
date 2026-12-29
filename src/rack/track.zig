@@ -323,6 +323,10 @@ origin: i64 = 0,
 came: f64 = 0,
 /// So many ticks the timeline was behind the song then.
 shift: i64 = 0,
+/// So many ticks it is behind the song in this block, whether the track follows it or
+/// not. Chords are read at the place on the timeline, as the other devices read them, so
+/// a loop hears those of its bars again each time around.
+adrift: i64 = 0,
 /// Nothing of it was heard before the next step.
 opens: bool = false,
 /// Its clip has begun in this block.
@@ -564,6 +568,7 @@ pub fn unplug(t: *Track) void {
 }
 fn go(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
     for (out[0..phase]) |*o| o.notes.clear();
+    if (ctx.playing) t.adrift = ctx.shift;
     // The clip and the hand move wheels one after the other. One of them can be
     // the pedal.
     defer for (out[0..phase], &t.pedals) |*o, *p| {
@@ -798,7 +803,7 @@ fn begin(t: *Track, origin: i64, position: f64) void {
 /// Takes up step `k`, whose notes come next.
 fn load(t: *Track, k: i64, opening: bool) void {
     t.place = t.clip.place(k);
-    list(t.clip, &t.work, t.place, t.origin, opening, &t.pending);
+    list(t.clip, &t.work, t.place, t.origin - t.adrift, opening, &t.pending);
     // From here on, song time instead of clip time.
     t.place.shift += t.origin;
     if (t.place.end) |*end| end.* += t.origin;

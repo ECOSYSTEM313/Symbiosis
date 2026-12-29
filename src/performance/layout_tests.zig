@@ -130,6 +130,16 @@ test "performance surface reads unavailable plug-in identities and refuses a rea
     try equal(91, restored.parameter.?);
     plugin.missed.knobs[0] = 111;
     try expect(restored.resolve(asleep) == null);
+    // Saved while the knob points elsewhere, the control waits for it instead of forgetting it.
+    const offline = try Project.write(alloc, asleep);
+    defer alloc.free(offline);
+    const again = try Project.readAsleep(alloc, 48000, offline);
+    defer again.destroy();
+    const waiting = &again.surface.banks[1].slots[1];
+    try expect(waiting.id != 0 and waiting.index == k and waiting.resolve(again) == null);
+    try equal(91, waiting.parameter.?);
+    again.patch.find(waiting.id).?.state.plugin.missed.knobs[0] = 91;
+    try expect(waiting.resolve(again) != null);
 }
 
 test "performance surface validates slot addressing and leaves dangling settings unmapped" {

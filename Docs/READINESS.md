@@ -1,6 +1,6 @@
 # Feature readiness
 
-**28 December 2026 · Recall for sound, windows drawn by the graphics processor, and sound on Windows and Linux**
+**29 December 2026 · A review of the newest work with its fixes, and songs with AIFF and FLAC sounds on Windows and Linux**
 
 This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the [feature proposals](FEATURE_PROPOSALS.md) and the other documents in this folder ask for with what the code does. The proposals were written before the timeline, groups, warp pins, MPE and plug-in isolation existed, so their list of gaps is out of date.
 
@@ -22,6 +22,9 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 - [DJ Music](../README.md#prepare-a-set) retries failed analysis and preserves the original preparation when relinking an unedited duplicate of the same recording. DRUM CANYON accepts ordinary folders whose names end in “library”.
 - [Recovery](../README.md#after-a-sudden-end) writes the last state between two versions, brings unfinished recordings back and opens a song without its plug-ins. Tests cut the program off in the middle of writing, of recovering and of opening. The questions at the start have not been tried by crashing the real app.
 - [Windows are painted by the graphics processor](GPU.md). Tests compare whole windows with the old way, pixel by pixel, and take the graphics processor away while a window is open. It ran in the real app on one Mac, an M3 Pro. Other chips and a second display have not been tried.
+- The [Linux player](PLATFORMS.md#linux-performance-setup) was tried in a virtual machine next to the build before it: a take whose name is taken, a disk that fills up while recording, the status it ends with, a program that listens to MIDI Out without reading, another sender that leaves MIDI In, and panel keys that only the player gets. A real box, interface and panel have not been tried.
+- The players for Windows and Linux read WAV, AIFF and FLAC with [readers of our own](../src/app/flac.zig). Tests compare every sample with what the decoders of macOS give for the same files. MP3 and M4A stay silent there.
+- A review on 29 December went through the graph scheduler, cables to controls, the performance surface, rows with their own tempo, chords and roles, and the Linux player. What it found and what changed is in the commit of that day. Left as they are: a cable that is dropped where it cannot go is deleted (Undo brings it back), and the dots of cables to controls that are off screen lie on top of each other.
 - Isolated editor tests cover queued opens, device removal, undo, redo and project changes. The native worker test uses Apple's AULowpass. Commercial editors still need a rehearsal.
 
 ## Ready
@@ -80,6 +83,8 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 | Watershed | Separation, cancelling, reuse of finished work | Several clips at once, going on after a stop, measured quality with real recordings |
 | Sync | MIDI Clock in and out, Ableton Link tempo and beat with optional Start/Stop | MIDI time code, machine control |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
+| [Cables to controls](../README.md#cv-on-device-controls) | Each of the first 128 controls of a device takes a cable, and a test keeps their order so that saved cables stay where they were | Later controls, as most settings of pads 17 to 32 on DRUM CANYON, only by way of a macro |
+| Own devices in other hosts | Parameters, state and presets | A host that kept automation of **SOUND** or **MODEL** of Wolf 16 from a build before 28 December reads other choices from it now, because both lists have grown |
 
 ## Roadmap progress
 
@@ -100,7 +105,7 @@ The first twelve items have working implementations. The status column distingui
 | 11 | [Set lists and stage view](STAGE.md) for a whole show on one timeline. [Practice set](Stage%20Practice.symbiosis) | Medium | Core done |
 | 12 | [CV input, output and oscillator tuning](CV.md) with [input](CV%20In%20Practice.symbiosis) and [output](CV%20Practice.symbiosis) practice racks. Hardware checks remain | Medium for modular systems | Core done |
 | 13 | **Accessibility**: spoken values, high contrast, larger text | High for those who need it | Large |
-| 14 | [Linux and Windows](PLATFORMS.md). The rack plays songs there through WASAPI, ALSA and JACK, without a window. Input, MIDI, the window and plug-ins are open | High | Started. The rest is very large |
+| 14 | [Linux and Windows](PLATFORMS.md). The rack plays songs there through WASAPI, ALSA and JACK, without a window, with their WAV, AIFF and FLAC sounds. On Linux it also takes audio input, records it, has a MIDI port each way, a hardware panel and a touch screen. Input and MIDI on Windows, the editor window and plug-ins are open | High | Started. The rest is very large |
 | 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |
 
 Ideas from other DAWs that are still open stand in the [review of open-source DAWs](OPEN_SOURCE_DAWS.md), in the order to build them. Audio that is kept before anybody pressed record was the first and is built. The next are clips that decide what plays next, and clips that stay the same in several places when one is changed. The song has a key, but the piano roll and the scale effect do not follow it yet.

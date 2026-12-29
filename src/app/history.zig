@@ -93,10 +93,26 @@ fn forget(alloc: std.mem.Allocator, x: *State) void {
     x.arena.deinit();
     alloc.destroy(x);
 }
+/// A row that brings its own tempo is played, not edited. Its tempo becomes that of
+/// the state that the session is in, and of the states around it that had the tempo
+/// from before, so that it is no step of its own and taking another change back leaves
+/// it alone.
+fn settle(h: *History, s: *Session) void {
+    if (h.states.items.len == 0) return;
+    const now = s.engine.tempo.load(.monotonic);
+    const old = h.states.items[h.now].tempo;
+    if (now == old or !s.engine.rowBrought()) return;
+    var first = h.now;
+    while (first > 0 and h.states.items[first - 1].tempo == old) first -= 1;
+    var end = h.now + 1;
+    while (end < h.states.items.len and h.states.items[end].tempo == old) end += 1;
+    for (h.states.items[first..end]) |x| x.tempo = now;
+}
 /// Keeps the session as it is now, if a gesture has changed it.
 pub fn mark(h: *History, s: *Session) !void {
     Timeline.seal(s);
     s.syncScenes();
+    h.settle(s);
     if (h.states.items.len > 0) {
         const last = h.states.items[h.now];
         const spoken = std.mem.eql(u8, last.lyrics, s.lyrics.text.items);
@@ -122,6 +138,7 @@ pub fn mark(h: *History, s: *Session) !void {
 /// way forward from here either.
 pub fn amend(h: *History, s: *Session) !void {
     Timeline.seal(s);
+    h.settle(s);
     if (h.states.items.len == 0 or same(h.states.items[h.now], s) and std.mem.eql(u8, h.states.items[h.now].lyrics, s.lyrics.text.items)) return;
     try h.replace(s);
 }
@@ -310,6 +327,7 @@ pub fn undo(h: *History, s: *Session) !bool {
 }
 pub fn redo(h: *History, s: *Session) !bool {
     Session.Hands.end(s);
+    h.settle(s);
     if (h.now + 1 >= h.states.items.len or !same(h.states.items[h.now], s)) return false;
     try h.restore(s, h.now + 1);
     return true;
@@ -501,7 +519,12 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     for (x.links) |*l| s.remote.links.appendAssumeCapacity(l.fresh());
     s.surface = x.surface;
     s.bounce = x.bounce;
-    s.engine.tempo.store(x.tempo, .monotonic);
+    // Only a step that changed the tempo sets it. Any other one leaves alone what a
+    // launched row still waits to bring at the next bar.
+    if (x.tempo != h.states.items[h.now].tempo) {
+        s.engine.tempo.store(x.tempo, .monotonic);
+        s.engine.forgetRows();
+    }
     s.open = .{ .strip = Session.Groups.shown(s, @min(s.open.strip, s.strips.items.len - 1)), .scene = s.open.scene };
     h.now = to;
     h.count += 1;

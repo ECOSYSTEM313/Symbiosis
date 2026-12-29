@@ -1643,6 +1643,27 @@ pub fn syncScene(s: *Session, scene: usize) void {
 /// Reconcile edits to the chord track and clips brought in from other projects.
 pub fn syncScenes(s: *Session) void {
     for (0..scenes) |scene| s.syncScene(scene);
+    s.syncRoutes();
+}
+/// What is arranged follows a cable that takes another output of its track now, as
+/// the clips of the grid do. Otherwise a part that plays for one output goes on
+/// playing for the one that nobody listens to any more. Its key and chords stay as
+/// they were arranged: those belong to the row, the output to the cables.
+fn syncRoutes(s: *Session) void {
+    Timeline.remake(s, @as(*const Session, s), struct {
+        fn concerns(x: *const Session, c: *const Slot, i: usize) bool {
+            if (c.body != .notes) return false;
+            const route = c.body.notes.clip.generator_route orelse return false;
+            return x.outputLane(i, route.lane) != route.output;
+        }
+    }.concerns, struct {
+        fn f(x: *const Session, c: *Slot, i: usize) bool {
+            const clip = &c.body.notes.clip;
+            clip.generator_route.?.output = x.outputLane(i, clip.generator_route.?.lane);
+            clip.version +%= 1;
+            return true;
+        }
+    }.f) catch {};
 }
 
 /// Allocate the entire new row before publishing any of it. A row with only

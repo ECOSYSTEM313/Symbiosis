@@ -1,11 +1,13 @@
 //! Reads sound files for the sampler and the audio tracks. On the Mac the system's own
-//! decoders do that: WAV, AIFF, FLAC, MP3, AAC and the like. Elsewhere it is WAV only so
-//! far. Main thread only.
+//! decoders do that: WAV, AIFF, FLAC, MP3, AAC and the like. Elsewhere readers of our own
+//! do it, for WAV, AIFF and FLAC. Main thread only.
 const std = @import("std");
 const Recording = @import("../rack/recording.zig");
 const Own = @import("drums").Wolf16.Own;
 const Squeezed = @import("drums").Wolf16.Squeezed;
 const Wave = @import("wave.zig");
+const Aiff = @import("aiff.zig");
+const Flac = @import("flac.zig");
 
 const Ref = *anyopaque;
 const Format = extern struct { rate: f64, id: u32, flags: u32, packet_bytes: u32, packet_frames: u32, frame_bytes: u32, channels: u32, bits: u32, reserved: u32 = 0 };
@@ -34,25 +36,43 @@ pub fn isSound(path: []const u8) bool {
 const File = if (@import("builtin").os.tag == .macos) Apple else Plain;
 const Plain = struct {
     bytes: []u8,
-    wave: *Wave,
+    how: *How,
     rate: f64,
     wide: u32,
+    const How = union(enum) { wave: Wave, flac: Flac };
     const alloc = std.heap.smp_allocator;
     fn open(path: []const u8) !Plain {
         const io = std.Io.Threaded.global_single_threaded.io();
         const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .unlimited) catch return error.NotASound;
         errdefer alloc.free(bytes);
-        const wave = alloc.create(Wave) catch return error.NotASound;
-        errdefer alloc.destroy(wave);
-        wave.* = try .from(bytes);
-        return .{ .bytes = bytes, .wave = wave, .rate = wave.rate, .wide = wave.wide };
+        const how = alloc.create(How) catch return error.NotASound;
+        errdefer alloc.destroy(how);
+        // By what the file begins with. The end of its name may be wrong.
+        const begins = struct {
+            fn f(b: []const u8, with: []const u8) bool {
+                return std.mem.startsWith(u8, b, with);
+            }
+        }.f;
+        if (begins(bytes, "FORM")) {
+            how.* = .{ .wave = try Aiff.from(bytes) };
+        } else if (begins(bytes, "fLaC") or begins(bytes, "ID3")) {
+            how.* = .{ .flac = Flac.init(alloc, bytes) catch return error.NotASound };
+        } else how.* = .{ .wave = try Wave.from(bytes) };
+        return switch (how.*) {
+            .wave => |w| .{ .bytes = bytes, .how = how, .rate = w.rate, .wide = w.wide },
+            .flac => |x| .{ .bytes = bytes, .how = how, .rate = x.rate, .wide = x.wide },
+        };
     }
     fn close(f: Plain) void {
-        alloc.destroy(f.wave);
+        if (f.how.* == .flac) f.how.flac.deinit();
+        alloc.destroy(f.how);
         alloc.free(f.bytes);
     }
     fn next(f: Plain, part: []f32) ![]const f32 {
-        return f.wave.next(part);
+        return switch (f.how.*) {
+            .wave => |*w| w.next(part),
+            .flac => |*x| x.next(part),
+        };
     }
 };
 const Apple = struct {
@@ -274,6 +294,68 @@ test "a WAV file sounds the same through our own reader as through the one of th
         for (x, y) |p, q| try std.testing.expectApproxEqAbs(p, q, 1e-7);
     };
 }
+test "AIFF and FLAC files sound the same through our own readers as through those of the system" {
+    if (File != Apple) return error.SkipZigTest;
+    const alloc = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const same = struct {
+        /// Frames that both gave, or none if the system does not know the file.
+        fn f(dir: std.Io.Dir, folder: []const u8, name: []const u8, data: []const u8) !usize {
+            try dir.writeFile(std.testing.io, .{ .sub_path = name, .data = data });
+            const path = try std.fs.path.join(std.testing.allocator, &.{ folder, name });
+            defer std.testing.allocator.free(path);
+            const ours = try Plain.open(path);
+            defer ours.close();
+            const theirs = Apple.open(path) catch return 0;
+            defer theirs.close();
+            try std.testing.expect(ours.rate == theirs.rate and ours.wide == theirs.wide);
+            var a: [6000]f32 = undefined;
+            var b: [6000]f32 = undefined;
+            var frames: usize = 0;
+            while (true) {
+                const x = try theirs.next(&a);
+                // The system gives as much as it likes at a time.
+                const y = try ours.next(b[0..x.len]);
+                try std.testing.expectEqual(x.len, y.len);
+                if (x.len == 0) return frames;
+                for (x, y) |p, q| try std.testing.expectApproxEqAbs(p, q, 1e-7);
+                frames += x.len / ours.wide;
+            }
+        }
+    }.f;
+    const folder = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer alloc.free(folder);
+    var known: usize = 0;
+    for (Flac.samples) |s| {
+        const name = try std.fmt.allocPrint(alloc, "{s}.flac", .{s[0]});
+        defer alloc.free(name);
+        const frames = try same(tmp.dir, folder, name, s[1]);
+        if (frames > 0) known += 1;
+    }
+    // The system reads all of them but perhaps the one with a tag in front.
+    try std.testing.expect(known >= Flac.samples.len - 1);
+    var prng = std.Random.DefaultPrng.init(9);
+    var sound: [300 * 8 * 3]u8 = undefined;
+    var file: [sound.len + 100]u8 = undefined;
+    const Case = struct { [4]u8, ?[4]u8, u16 };
+    known = 0;
+    for ([_]Case{ .{ "AIFF".*, null, 8 }, .{ "AIFF".*, null, 16 }, .{ "AIFF".*, null, 24 }, .{ "AIFF".*, null, 32 }, .{ "AIFC".*, "NONE".*, 16 }, .{ "AIFC".*, "sowt".*, 16 }, .{ "AIFC".*, "fl32".*, 32 }, .{ "AIFC".*, "fl64".*, 64 } }) |c| for ([_]u16{ 1, 2, 3 }) |wide| for ([_]bool{ true, false }) |first| {
+        const bytes = (c[2] + 7) / 8;
+        const data = sound[0 .. 300 * @as(usize, bytes) * wide];
+        prng.random().bytes(data);
+        if (c[1] != null and c[1].?[0] == 'f') for (0..300 * @as(usize, wide)) |i| {
+            const x = prng.random().float(f32) * 2 - 1;
+            if (bytes == 4) std.mem.writeInt(u32, data[i * 4 ..][0..4], @bitCast(x), .big) else std.mem.writeInt(u64, data[i * 8 ..][0..8], @bitCast(@as(f64, x)), .big);
+        };
+        const frames = try same(tmp.dir, folder, if (c[1] == null) "x.aiff" else "x.aifc", Aiff.make(&file, c[0], c[1], wide, c[2], Aiff.rate48, 300, data, first));
+        try std.testing.expect(frames == 0 or frames == 300);
+        if (frames > 0) known += 1;
+    };
+    try std.testing.expect(known >= 36);
+}
 test {
     _ = Wave;
+    _ = Aiff;
+    _ = Flac;
 }

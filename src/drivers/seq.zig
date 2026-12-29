@@ -76,7 +76,11 @@ client: *Client,
 client_id: u8,
 input_port: ?u8 = null,
 output_port: ?u8 = null,
+/// The ports that were asked for by name. A virtual port has none.
+source: ?Address = null,
 destination: ?Address = null,
+/// How often a program that listens to the output was too full to take a message.
+missed: u32 = 0,
 
 fn start(api: *const Api) !Seq {
     var handle: ?*Client = null;
@@ -117,7 +121,7 @@ fn attach(seq: *Seq, input: bool, name: []const u8) !u8 {
         const address = try seq.resolve(name);
         const connect = if (input) seq.api.connect_from else seq.api.connect_to;
         if (connect(seq.client, local, address.client, address.port) < 0) return error.MidiPortUnavailable;
-        if (!input) seq.destination = address;
+        if (input) seq.source = address else seq.destination = address;
     }
     return @intCast(local);
 }
@@ -218,7 +222,12 @@ pub fn read(seq: *Seq) !?Message {
         if (event.flags & 0x2c != 0) continue; // variable length or UMP
         if (event.kind == 67 and event.source.client == 0) {
             const link = event.data.connection;
-            if (link.dest.client == seq.client_id and link.dest.port == seq.input_port) return error.InputDisconnected;
+            if (link.dest.client == seq.client_id and link.dest.port == seq.input_port) {
+                // Anybody may play into the port as well, and leave again. That is no
+                // loss of the source that was asked for.
+                if (seq.source) |from| if (!std.meta.eql(link.sender, from)) return error.InputSenderLeft;
+                return error.InputDisconnected;
+            }
             if (seq.destination) |dest| {
                 if (link.sender.client == seq.client_id and link.sender.port == seq.output_port and std.meta.eql(link.dest, dest)) return error.MidiDeviceLost;
             }
@@ -229,14 +238,21 @@ pub fn read(seq: *Seq) !?Message {
     return null;
 }
 
-/// One complete MIDI 1.0 message. The owner may retry a full output port
-/// on its next turn without blocking other devices or the audio callback.
+/// One complete MIDI 1.0 message, for all who listen to the port.
+///
+/// The system hands it to each listener in turn and goes on when one of them is too
+/// full to take it. "Try again" then says only that somebody missed it: the others
+/// have it already. Sending it once more would play it twice for them, and for ever
+/// while a listener that has stopped reading stays connected. So it counts as sent.
+/// The listener is told by the system that it lost something.
 pub fn send(seq: *Seq, bytes: []const u8) !void {
     const output = seq.output_port orelse return error.NoMidiOutput;
     var event = try encode(bytes);
     event.source = .{ .client = seq.client_id, .port = output };
     switch (seq.api.event_output_direct(seq.client, &event)) {
-        again, interrupted => return error.WouldBlock,
+        again => seq.missed +|= 1,
+        // Nothing has gone out yet.
+        interrupted => return error.WouldBlock,
         else => |rc| if (rc < 0) return error.MidiDeviceLost,
     }
 }
@@ -491,7 +507,13 @@ test "sequencer virtual ports return promptly under floods, backpressure, overfl
     try testing.expectEqual(16, Fake.discarded);
     Fake.reply = -11;
     try testing.expectEqual(null, try seq.read());
+    // A listener that is full has missed it. For the others it is sent.
+    try seq.send(&.{0xf8});
+    try seq.send(&.{ 0x90, 60, 100 });
+    try testing.expectEqual(2, seq.missed);
+    Fake.reply = -4;
     try testing.expectError(error.WouldBlock, seq.send(&.{0xf8}));
+    try testing.expectEqual(2, seq.missed);
     Fake.reply = -28;
     try testing.expectError(error.InputOverflow, seq.read());
     Fake.reply = 0;
@@ -500,6 +522,22 @@ test "sequencer virtual ports return promptly under floods, backpressure, overfl
     Fake.reply = -19;
     try testing.expectError(error.MidiDeviceLost, seq.read());
     try testing.expectError(error.MidiDeviceLost, seq.send(&.{0xfc}));
+}
+
+test "sequencer keeps a named source when somebody else leaves its input" {
+    const api = Fake.api();
+    var seq = try openWith(&api, "Keys:4", null);
+    defer seq.close();
+    Fake.reply = 0;
+    Fake.event = .{ .kind = 67, .data = .{ .connection = .{ .sender = .{ .client = 17, .port = 1 }, .dest = .{ .client = 129, .port = 0 } } } };
+    try testing.expectError(error.InputSenderLeft, seq.read());
+    Fake.event.data.connection.sender = .{ .client = 2, .port = 5 };
+    try testing.expectError(error.InputSenderLeft, seq.read());
+    // Not to this port at all.
+    Fake.event.data.connection = .{ .sender = .{ .client = 2, .port = 4 }, .dest = .{ .client = 129, .port = 3 } };
+    try testing.expectEqual(null, try seq.read());
+    Fake.event.data.connection.dest.port = 0;
+    try testing.expectError(error.InputDisconnected, seq.read());
 }
 
 test "sequencer detects loss of a named destination even without MIDI input" {

@@ -570,6 +570,7 @@ test {
     _ = @import("rack/celestial_tests.zig");
     _ = @import("rack/cabinet_tests.zig");
     _ = @import("performance/control.zig");
+    _ = @import("performance/outgoing.zig");
     _ = @import("performance/panel.zig");
     _ = @import("performance/layout_tests.zig");
     _ = @import("performance/steps.zig");

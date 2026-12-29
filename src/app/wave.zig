@@ -1,19 +1,22 @@
 //! Reads WAV files without the help of a system: whole numbers of 8 to 32 bits, and floats.
-//! Everything that Symbiosis records and exports is one of these.
+//! Everything that Symbiosis records and exports is one of these. AIFF files have the same
+//! numbers with their bytes the other way around, and `aiff.zig` finds them.
 const std = @import("std");
 const Wave = @This();
 
-const Kind = enum { u8, i16, i24, i32, f32, f64 };
+pub const Kind = enum { u8, i8, i16, i24, i32, f32, f64 };
 rate: f64,
 wide: u32,
 kind: Kind,
+/// The largest byte of a number comes first, as in AIFF.
+big: bool = false,
 /// The part of the file with the sound.
 data: []const u8,
 at: usize = 0,
 
-fn size(k: Kind) usize {
+pub fn size(k: Kind) usize {
     return switch (k) {
-        .u8 => 1,
+        .u8, .i8 => 1,
         .i16 => 2,
         .i24 => 3,
         .i32, .f32 => 4,
@@ -80,15 +83,17 @@ pub fn from(file: []const u8) error{NotASound}!Wave {
 pub fn next(w: *Wave, part: []f32) []const f32 {
     const step = size(w.kind);
     const n = @min(part.len / w.wide * w.wide, (w.data.len - w.at) / step);
+    const end: std.builtin.Endian = if (w.big) .big else .little;
     for (part[0..n], 0..) |*y, i| {
         const b = w.data[w.at + i * step ..];
         const x: f64 = switch (w.kind) {
             .u8 => (@as(f64, @floatFromInt(b[0])) - 128) / 128,
-            .i16 => @as(f64, @floatFromInt(std.mem.readInt(i16, b[0..2], .little))) / (1 << 15),
-            .i24 => @as(f64, @floatFromInt(std.mem.readInt(i24, b[0..3], .little))) / (1 << 23),
-            .i32 => @as(f64, @floatFromInt(std.mem.readInt(i32, b[0..4], .little))) / (1 << 31),
-            .f32 => @as(f32, @bitCast(std.mem.readInt(u32, b[0..4], .little))),
-            .f64 => @bitCast(std.mem.readInt(u64, b[0..8], .little)),
+            .i8 => @as(f64, @floatFromInt(@as(i8, @bitCast(b[0])))) / (1 << 7),
+            .i16 => @as(f64, @floatFromInt(std.mem.readInt(i16, b[0..2], end))) / (1 << 15),
+            .i24 => @as(f64, @floatFromInt(std.mem.readInt(i24, b[0..3], end))) / (1 << 23),
+            .i32 => @as(f64, @floatFromInt(std.mem.readInt(i32, b[0..4], end))) / (1 << 31),
+            .f32 => @as(f32, @bitCast(std.mem.readInt(u32, b[0..4], end))),
+            .f64 => @bitCast(std.mem.readInt(u64, b[0..8], end)),
         };
         y.* = if (std.math.isFinite(x)) @floatCast(x) else 0;
     }

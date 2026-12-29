@@ -367,6 +367,39 @@ test "whoever comes in in the middle hears what is still to be heard" {
     }
 }
 
+test "a clip that follows chords hears those of its bars again each time the loop comes round" {
+    const Chord = @import("theory").Chord;
+    const frames = 25;
+    // The pitches of five times around the second bar, for two chords in either order.
+    var heard: [2][5]std.ArrayList(u7) = @splat(@splat(.empty));
+    defer for (&heard) |*order| for (order) |*x| x.deinit(alloc);
+    for ([_][2]Chord{ .{ .{ .root = 0 }, .{ .root = 6, .kind = .minor } }, .{ .{ .root = 6, .kind = .minor }, .{ .root = 0 } } }, &heard) |chords, *order| {
+        var r: Rig = undefined;
+        try r.init(120);
+        defer r.deinit();
+        const notes = try lively(&r, 1);
+        defer Notes.drop(notes);
+        // One bar of each, for ever. The loop is shorter than that.
+        try expect(notes.clip.scene_chords.put(0, chords[0]) and notes.clip.scene_chords.put(bar, chords[1]));
+        try equal(2 * bar, notes.clip.scene_chords.long);
+        try r.line(Notes, &.{.{ notes, 0, 8 * bar, 0, 1 }});
+        r.follow();
+        r.loop(bar, 2 * bar);
+        try r.go(frames * 6 * bar, 64);
+        for (r.heard.items) |x| {
+            const k = @divFloor(x.frame - frames * bar, frames * bar);
+            if (x.on and k >= 0 and k < 5) try order[@intCast(k)].append(alloc, x.pitch);
+        }
+    }
+    // The first time comes out of the bar before, so the others are compared.
+    for (&heard) |*order| {
+        try expect(order[1].items.len > 8);
+        for (order[2..]) |*again| try std.testing.expectEqualSlices(u7, order[1].items, again.items);
+    }
+    // The chord is what they play there, or all of this would say nothing.
+    try expect(!std.mem.eql(u7, heard[0][1].items, heard[1][1].items));
+}
+
 test "the timeline goes round in its loop, and everything else goes on" {
     for ([_]u32{ 120, 137 }) |tempo| for ([_]usize{ 512, 64, 19 }) |size| {
         var r: Rig = undefined;

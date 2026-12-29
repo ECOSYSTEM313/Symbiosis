@@ -110,7 +110,10 @@ pub fn main(init: std.process.Init) !void {
     };
     if (o.task == .help) return std.debug.print("{s}", .{Options.help});
     if (drivers.systems.len == 0) return std.debug.print("On this system the sound is part of the app. This player is for Windows and Linux.\n", .{});
-    if (!linux and (o.task == .midi or o.task == .inputs or o.wish.capture != null or Ports.enabled(o))) return error.LinuxHardwareOnly;
+    if (!linux and (o.task == .midi or o.task == .inputs or o.wish.capture != null or Ports.enabled(o))) {
+        std.debug.print("Inputs, MIDI and panels are for Linux so far.\n", .{});
+        std.process.exit(2);
+    }
     if (linux and o.task == .midi) return drivers.Seq.list();
     if (o.task == .devices or o.task == .inputs) {
         var room: [64]drivers.Device = undefined;
@@ -129,9 +132,12 @@ pub fn main(init: std.process.Init) !void {
         std.posix.sigaction(.INT, &action, null);
         std.posix.sigaction(.TERM, &action, null);
     }
-    if (!try play(init, alloc, o)) std.process.exit(1);
+    const whole = play(init, alloc, o) catch |err| {
+        std.debug.print("The player has stopped: {s}\n", .{@errorName(err)});
+        std.process.exit(Options.status(err));
+    };
+    if (!whole) std.process.exit(1);
 }
-
 fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
     // Stop and join the device before releasing anything reachable from fill,
     // including when project loading or a cancellable sleep fails.
@@ -152,7 +158,8 @@ fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
     const got = stream.got();
     const s = (if (o.song) |path| Project.load(init.io, alloc, @floatFromInt(got.rate), path) else Greeting.demo(alloc, @floatFromInt(got.rate))) catch |err| {
         std.debug.print("The song could not be opened: {s}\n", .{@errorName(err)});
-        return false;
+        // A song that cannot be read now cannot be read in ten seconds either.
+        return if (err == error.OutOfMemory) false else error.SongUnreadable;
     };
     owner = s;
     b.* = .{ .engine = &s.engine, .silent = o.silent, .rate = @floatFromInt(got.rate), .io = init.io };
@@ -174,9 +181,12 @@ fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
             try ports.?.connect();
         }
         if (o.record_input) |path| {
-            recording = try drivers.Record.open(init.io, alloc, path, got.rate, got.input_channels);
+            recording = drivers.Record.open(init.io, alloc, path, got.rate, got.input_channels) catch |err| {
+                std.debug.print("No file for the recording at {s}\n", .{path});
+                return err;
+            };
             b.recorder = recording;
-            std.debug.print("Recording {d} input channels to {s}\n", .{ got.input_channels, path });
+            std.debug.print("Recording {d} input channels to {s}\n", .{ got.input_channels, recording.?.path });
         }
     }
     if (o.paused) s.arm() else s.toggle();
@@ -186,13 +196,20 @@ fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
     const result = run(b, stream.state(), if (ports) |*p| p else null, o);
     stream.stop();
     stopped = true;
-    if (recording) |r| try r.finish();
-    return result;
+    // A take that is not whole is a failure of this run, but nothing that a new
+    // start could not follow.
+    var whole = true;
+    if (recording) |r| r.finish() catch |err| {
+        whole = false;
+        std.debug.print("The recording is not complete: {s}. {s} has what was written before.\n", .{ @errorName(err), r.path });
+    };
+    return (try result) and whole;
 }
 
 fn run(b: *Bridge, state: *const drivers.State, ports: ?*Ports, o: Options) !bool {
     const started = std.Io.Clock.awake.now(b.io).nanoseconds;
     var passed: u32 = 0;
+    var taking = b.recorder != null;
     while (!quitting.load(.acquire) and !state.lost.load(.acquire)) {
         const now = std.Io.Clock.awake.now(b.io).nanoseconds;
         const seconds: u32 = @intCast(@divTrunc(@max(0, now - started), std.time.ns_per_s));
@@ -203,10 +220,16 @@ fn run(b: *Bridge, state: *const drivers.State, ports: ?*Ports, o: Options) !boo
         }
         if (o.seconds) |limit| if (passed >= limit) break;
         if (linux) {
-            if (b.recorder) |r| try r.drain();
+            // A take that fails, as on a full disk, is no reason to end the song
+            // in the middle of a set. It stops and keeps what it has.
+            if (taking) b.recorder.?.drain() catch |err| {
+                taking = false;
+                b.recorder.?.halt();
+                std.debug.print("The recording has stopped: {s}. The song plays on.\n", .{@errorName(err)});
+            };
             if (ports) |p| p.poll(@intCast(@max(0, now)), &b.display_out, &b.display_in, state.drops.load(.acquire) +| state.input_gaps.load(.acquire));
         }
-        try b.io.sleep(.fromMilliseconds(if (ports != null) 1 else if (b.recorder != null) 10 else 50), .awake);
+        try b.io.sleep(.fromMilliseconds(if (ports != null) 1 else if (taking) 10 else 50), .awake);
     }
     const lost = state.lost.load(.acquire);
     b.report(state, passed);
@@ -246,5 +269,5 @@ fn open(alloc: std.mem.Allocator, o: *const Options) !struct { drivers.System, d
         error.DeviceFailed => "The device did not start.",
         error.OutOfMemory => "There is not enough memory.",
     }});
-    std.process.exit(1);
+    std.process.exit(Options.status(err));
 }

@@ -126,6 +126,13 @@ nudge: Atomic(i32) = .init(0),
 /// Its tempo as float bits, below zero while it is silent, and zero while the
 /// song goes its own way.
 measured: Atomic(u32) = .init(0),
+/// Main thread: the tempo that a launched row has asked for, as long as nobody has
+/// looked at what came of it. 0 is none. A tempo that a row brings is played, not
+/// edited, and so is no step to take back.
+rowed: f32 = 0,
+/// The same for the row before, whose tempo has come and which the next row
+/// followed before anybody looked.
+rowed_before: f32 = 0,
 /// Others follow our clock, and somebody has just begun to.
 ticking: Atomic(bool) = .init(false),
 recall: Atomic(bool) = .init(false),
@@ -311,13 +318,38 @@ pub fn speed(e: *const Engine) f64 {
     return if (v == 0) e.course().at(e.place() orelse @floatFromInt(e.start.load(.monotonic))) else @abs(v);
 }
 
+/// Main thread: a row of the grid can bring its own tempo. Only the free-running
+/// grid owns BPM: not under a host, a clock that is followed, Link, a show on
+/// stage, or a timeline with tempo changes of its own. An export of the rows goes
+/// by the same rule, so that it sounds as the rows do when they are launched.
+pub fn rowsSetTempo(e: *const Engine) bool {
+    return e.host == null and !e.follow.load(.acquire) and !e.link.on() and
+        e.on_stage.load(.acquire) == 0 and e.course().steps.len == 0;
+}
+/// Main thread: whether the tempo that counts now is one that a row has brought, and
+/// not one that somebody set. Asking uses the answer up.
+pub fn rowBrought(e: *Engine) bool {
+    const now = e.tempo.load(.acquire);
+    const yes = now == e.rowed or now == e.rowed_before;
+    // A wish that still waits for its bar stays, unless the tempo was set by hand:
+    // that has called it off.
+    if (now == e.rowed or !yes) e.rowed = 0;
+    e.rowed_before = 0;
+    return yes;
+}
+/// Main thread: the tempo was set from outside of the rows.
+pub fn forgetRows(e: *Engine) void {
+    e.rowed = 0;
+    e.rowed_before = 0;
+}
 /// Main thread. Launching a different row replaces the request, even if the
-/// new row inherits the current tempo. Only the free-running grid owns BPM.
+/// new row inherits the current tempo.
 pub fn sceneTempo(e: *Engine, bpm: ?f32) void {
     const value = bpm orelse return e.cancelSceneTempo();
-    if (!std.math.isFinite(value) or value <= 0 or e.host != null or e.follow.load(.acquire) or
-        e.link.on() or e.on_stage.load(.acquire) != 0 or e.queued_section.load(.acquire) != 0 or
-        e.course().steps.len != 0) return e.cancelSceneTempo();
+    if (!std.math.isFinite(value) or value <= 0 or !e.rowsSetTempo() or
+        e.queued_section.load(.acquire) != 0) return e.cancelSceneTempo();
+    if (e.rowed != 0 and e.tempo.load(.acquire) == e.rowed) e.rowed_before = e.rowed;
+    e.rowed = value;
     if (e.playing.load(.acquire) and e.where() != null) {
         e.tempo.queue(value);
     } else {
@@ -326,6 +358,8 @@ pub fn sceneTempo(e: *Engine, bpm: ?f32) void {
 }
 pub fn cancelSceneTempo(e: *Engine) void {
     e.tempo.cancel();
+    // What a row has set already stays its own.
+    if (e.tempo.load(.acquire) != e.rowed) e.rowed = 0;
 }
 
 /// The clock source belongs to this performance, not to the project.

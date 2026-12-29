@@ -195,3 +195,54 @@ test "favorites and Chrono roles survive scene copies, timeline arrangement and 
     try expect(s.strip().roles[3] == null and s.strip().clips[2] == null);
     try equal(.chords, s.assignedRole(0, 0));
 }
+
+test "an arranged part follows a cable that takes another output of its track, as the clips of the grid do" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    s.setRole(0, 0, .bass);
+    _ = try Session.Timeline.addScene(s, 0, 0);
+    try s.history.mark(s);
+    const Places = struct {
+        fn grid(x: *const Session) Track.Clip.Route {
+            return x.strip().clips[0].?.body.notes.clip.generator_route.?;
+        }
+        fn block(x: *const Session) Track.Clip.Route {
+            return x.strip().line.items[0].leaf.slot.body.notes.clip.generator_route.?;
+        }
+    };
+    try equal(1, Places.block(s).lane);
+    try equal(1, Places.block(s).output);
+    try equal(Places.grid(s), Places.block(s));
+    const version = s.strip().line.items[0].leaf.slot.body.notes.clip.version;
+    // The cable for the bass is muted. Its part now plays for the first output that
+    // somebody still listens to, that of the melody.
+    var cables: usize = 0;
+    for (s.patch.cables.items) |*cord| if (cord.from == s.strip().module.id and cord.output == Track.first_lane + 1) {
+        cord.muted = true;
+        cables += 1;
+    };
+    try equal(1, cables);
+    try s.engine.publish(&s.patch);
+    try s.history.mark(s);
+    try equal(0, Places.grid(s).output);
+    try equal(0, Places.block(s).output);
+    try equal(1, Places.block(s).lane);
+    try expect(version != s.strip().line.items[0].leaf.slot.body.notes.clip.version);
+    // Nothing more to do: the next look leaves the block as it is.
+    const leaf = s.strip().line.items[0].leaf;
+    try s.history.mark(s);
+    try expect(leaf == s.strip().line.items[0].leaf);
+    // Taken back, both play for the output of before, and the song as it is saved too.
+    try expect(try s.history.undo(s));
+    try equal(1, Places.grid(s).output);
+    try equal(1, Places.block(s).output);
+    try expect(try s.history.redo(s));
+    try equal(0, Places.block(s).output);
+    const saved = try Project.write(alloc, s);
+    defer alloc.free(saved);
+    const loaded = try Project.read(alloc, 48000, saved);
+    defer loaded.destroy();
+    try equal(0, Places.block(loaded).output);
+    try equal(Places.grid(loaded), Places.block(loaded));
+}

@@ -3,12 +3,14 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const Record = @This();
-const Fault = enum(u8) { none, overflow, too_large, partial };
+const Fault = enum(u8) { none, overflow, too_large, partial, halted };
 const testing = std.testing;
 
 io: std.Io,
 alloc: std.mem.Allocator,
 file: std.Io.File,
+/// Where the take is written. Not always the name that was asked for.
+path: []u8,
 rate: u32,
 channels: u32,
 ring: []f32,
@@ -26,15 +28,31 @@ pub fn open(io: std.Io, alloc: std.mem.Allocator, path: []const u8, rate: u32, c
     errdefer alloc.free(ring);
     @memset(ring, 0);
     const dir = std.Io.Dir.cwd();
-    const file = try dir.createFile(io, path, .{ .exclusive = true });
+    const file, const name = try fresh(io, alloc, dir, path);
     errdefer {
         file.close(io);
-        dir.deleteFile(io, path) catch {};
+        dir.deleteFile(io, name) catch {};
+        alloc.free(name);
     }
-    r.* = .{ .io = io, .alloc = alloc, .rate = rate, .channels = channels, .file = file, .ring = ring };
+    r.* = .{ .io = io, .alloc = alloc, .rate = rate, .channels = channels, .file = file, .path = name, .ring = ring };
     try r.header(0);
     return r;
 }
+/// A take is never written over. A player that starts again by itself, as after an
+/// interface was pulled, finds the file of its last run: then the take gets the next
+/// free number behind its name, "take-2.wav" after "take.wav".
+fn fresh(io: std.Io, alloc: std.mem.Allocator, dir: std.Io.Dir, path: []const u8) !struct { std.Io.File, []u8 } {
+    const end = std.fs.path.extension(path);
+    var n: u32 = 1;
+    while (true) : (n += 1) {
+        const name = if (n == 1) try alloc.dupe(u8, path) else try std.fmt.allocPrint(alloc, "{s}-{d}{s}", .{ path[0 .. path.len - end.len], n, end });
+        if (dir.createFile(io, name, .{ .exclusive = true })) |file| return .{ file, name } else |err| {
+            alloc.free(name);
+            if (err != error.PathAlreadyExists or n == most_takes) return err;
+        }
+    }
+}
+const most_takes = 9999;
 
 fn front(r: *const Record) u32 {
     return if (r.channels > 2) 80 else 58;
@@ -85,7 +103,13 @@ pub fn drain(r: *Record) !void {
         .overflow => return error.InputRecordingOverflow,
         .too_large => return error.InputRecordingTooLarge,
         .partial => return error.IncompleteInputFrame,
+        .halted => return error.InputRecordingHalted,
     }
+}
+/// Control thread: nothing more is taken, as when the disk is full. What is written
+/// stays a whole file. The first reason to stop is the one that is kept.
+pub fn halt(r: *Record) void {
+    _ = r.fault.cmpxchgStrong(.none, .halted, .acq_rel, .acquire);
 }
 
 pub fn finish(r: *Record) !void {
@@ -95,6 +119,7 @@ pub fn finish(r: *Record) !void {
 }
 pub fn close(r: *Record) void {
     r.file.close(r.io);
+    r.alloc.free(r.path);
     r.alloc.free(r.ring);
     r.alloc.destroy(r);
 }
@@ -169,9 +194,39 @@ test "capture WAV commits complete frames, including the last short callback, wi
             r.submit(data[8..]);
             try r.finish();
         }
-        try testing.expectError(error.PathAlreadyExists, open(testing.io, testing.allocator, path, 8000, channels));
+        // The take that is there stays as it is. The next one gets a name of its own.
+        for ([_][]const u8{ "input-2.wav", "input-3.wav" }) |next| {
+            const again = try open(testing.io, testing.allocator, path, 8000, channels);
+            defer again.close();
+            try testing.expectEqualStrings(next, std.fs.path.basename(again.path));
+            try testing.expect(again.path.len == path.len + 2);
+        }
         try checkWav(tmp.dir, channels, &data);
+        try testing.expectEqual(58 + @as(u64, if (channels > 2) 22 else 0), (try tmp.dir.statFile(testing.io, "input-3.wav", .{})).size);
     }
+}
+
+test "a capture that is halted takes nothing more and stays a whole file" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrint(testing.allocator, ".zig-cache/tmp/{s}/input.wav", .{tmp.sub_path});
+    defer testing.allocator.free(path);
+    const r = try open(testing.io, testing.allocator, path, 8000, 1);
+    defer r.close();
+    r.submit(&.{ 0.25, -0.5 });
+    try r.drain();
+    r.submit(&.{0.75});
+    r.halt();
+    r.submit(&.{1});
+    try testing.expectError(error.InputRecordingHalted, r.drain());
+    try testing.expectError(error.InputRecordingHalted, r.finish());
+    try checkWav(tmp.dir, 1, &.{ 0.25, -0.5, 0.75 });
+    // A reason that was there first is not replaced.
+    const other = try open(testing.io, testing.allocator, path, 8000, 2);
+    defer other.close();
+    other.submit(&.{1});
+    other.halt();
+    try testing.expectError(error.IncompleteInputFrame, other.finish());
 }
 
 test "capture WAV wraps the queue and reports overflow with a valid committed prefix" {

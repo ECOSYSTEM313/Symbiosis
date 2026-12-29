@@ -603,7 +603,7 @@ fn drawStrip(ui: *Ui, s: *const Session, f: Area) void {
     const tall = f.h - 13;
     var buf: [Chord.longest]u8 = undefined;
     var small: [Chord.longest]u8 = undefined;
-    const now: ?f64 = if (s.engine.where()) |at| if (h.on()) h.within(@max(0, at)) else null else null;
+    const now: ?f64 = if (s.engine.place()) |at| if (h.on()) h.within(@max(0, at)) else null else null;
     const sounds = if (now) |at| h.find(at) else null;
     const chosen = here(ui, s);
     var i: i32 = @divTrunc(t.from, per);

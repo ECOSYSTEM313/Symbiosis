@@ -420,14 +420,28 @@ pub const Keys = struct {
     batch: Batch = .{},
     dropped: bool = false,
 
-    pub fn open(path: []const u8) !Keys {
+    /// `alone`: the keys reach nobody but the player from here on. Without that a
+    /// keypad on a box with a text console also types into its login prompt, and a
+    /// key such as Enter or Ctrl+Alt+Del does there what it always does. It is a
+    /// choice, because somebody who tries the player with the only keyboard of a
+    /// computer would lose Ctrl+C with it. The system lets go when the file closes.
+    pub fn open(path: []const u8, alone: bool) !Keys {
         if (!supported) return error.NoDriver;
         const fd = try device(path, false);
         errdefer _ = linux.close(fd);
         var types: u32 = 0;
         if (!queryInfo(fd, linux.IOCTL.IOR('E', 0x20, u32), &types) or types & ((1 << ev_key) | (1 << ev_rel)) == 0) return error.NoControls;
+        if (alone) while (true) switch (linux.errno(linux.ioctl(fd, grab, 1))) {
+            .SUCCESS => break,
+            .INTR => continue,
+            // Another program has the keys for itself.
+            .BUSY => return error.DeviceBusy,
+            else => return error.NoControls,
+        };
         return .{ .input = fd };
     }
+    /// EVIOCGRAB of linux/input.h. Its argument is the number itself, not a place.
+    const grab = linux.IOCTL.IOW('E', 0x90, c_int);
 
     pub fn close(k: *Keys) void {
         if (!supported or k.input < 0) return;
@@ -464,7 +478,11 @@ test "touch and panel device entry points are checked on the target" {
     std.testing.refAllDecls(Keys);
     const missing = if (supported) error.InvalidPath else error.NoDriver;
     try std.testing.expectError(missing, open(std.testing.allocator, "", ""));
-    try std.testing.expectError(missing, Keys.open(""));
+    try std.testing.expectError(missing, Keys.open("", false));
+    try std.testing.expectError(missing, Keys.open("", true));
+    // As linux/input.h has it on these processors.
+    const arch = @import("builtin").cpu.arch;
+    if (arch == .x86_64 or arch == .aarch64 or arch == .arm or arch == .riscv64) try std.testing.expectEqual(0x40044590, Keys.grab);
 }
 
 const expect = std.testing.expect;

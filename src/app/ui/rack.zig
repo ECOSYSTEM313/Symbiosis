@@ -99,7 +99,9 @@ pub fn drop(ui: *Ui, s: *Session, lead: Lead, x: i32, y: i32) void {
         const k = setting(h.action) orelse return;
         const m = s.patch.find(k.id) orelse return;
         if (!lead.cv or m.cvInput(k.index) == null) {
-            ui.status = "Use a CV output and a highlighted control.";
+            // A large device has more controls than a cable can name.
+            const beyond = lead.cv and m.parent == 0 and k.index >= 256 - Module.cv_base and m.kind == .drums;
+            ui.status = if (beyond) "Cables reach pads 1 to 16 and the levels up to pad 32. Link this control to a macro." else "Use a CV output and a highlighted control.";
             return;
         }
         break :blk .{ .id = k.id, .output = false, .index = m.cvInput(k.index).? };

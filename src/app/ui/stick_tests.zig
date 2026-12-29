@@ -104,6 +104,34 @@ test "the stick jumps to the mouse and follows it, and one step brings it back" 
     try p.stands(0, 20, 0);
 }
 
+test "a point of a path that a cable moves is taken from where its knobs stand" {
+    const p = try Pad.init(.vector_path);
+    defer p.deinit();
+    const ui = p.t.ui;
+    const s = p.t.s;
+    const m = p.module();
+    var before: [15]i32 = undefined;
+    for (&before, 0..) |*b, i| b.* = m.get(i);
+    // What a cable would add at this moment, to X and to Y of every point.
+    for (0..5) |i| for (0..2) |axis| m.modulate(3 * i + axis, if (before[3 * i + axis] > 0) -0.2 else 0.2);
+    const h = try p.area(0);
+    const x = h.at.x + 3;
+    const y = h.at.y + 4;
+    ui.down(s, x, y, 1);
+    const grip = ui.drag.stick;
+    try expect(m.heard(grip.first) != @as(f32, @floatFromInt(before[grip.first])));
+    const to: i32 = if (before[grip.first] > 0) -10 else 10;
+    ui.move(s, x + to, y);
+    ui.up(s, x + to, y);
+    const share = 200.0 * 10.0 / @as(f32, @floatFromInt(grip.size - 1 - 2 * margin));
+    for (before, 0..) |b, k| {
+        const by: f32 = if (k != grip.first) 0 else if (to > 0) share else -share;
+        try near(@as(f32, @floatFromInt(b)) + by, @as(f32, @floatFromInt(m.get(k))), @as(f32, if (by == 0) 0 else 1));
+    }
+    ui.command(s, .undo);
+    for (before, 0..) |b, k| try equal(b, p.module().get(k));
+}
+
 test "the points of a path wait until the mouse moves, each for itself" {
     const p = try Pad.init(.vector_path);
     defer p.deinit();

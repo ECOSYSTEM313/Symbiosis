@@ -209,7 +209,8 @@ pub fn press(ui: *Ui, s: *Session, p: Press, a: Area, x: i32, y: i32, twice: boo
             const m = control.resolve(s) orelse return;
             const k = control.index;
             if (control.kind == .button) {
-                if (!twice) Bindings.set(s, control, if (Bindings.value(m, k) >= 0.5) 0 else 127);
+                // Every tap counts, also the quick ones that the system takes for two clicks.
+                Bindings.set(s, control, if (Bindings.value(m, k) >= 0.5) 0 else 127);
                 return;
             }
             const vertical = control.kind == .fader;

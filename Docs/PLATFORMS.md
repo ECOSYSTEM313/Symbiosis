@@ -59,7 +59,7 @@ symbiosis-player Docs/Cabinets.symbiosis --paused --midi-in virtual --midi-out v
 
 Connect a keyboard to **Symbiosis In** and an instrument to **Symbiosis Out** in an ALSA patch bay. The player prints both addresses. To make the connection at startup, replace either `virtual` with the corresponding address from `midi`, such as `24:0` or `"Stage Keys:0"`. Use the full unique client name and port number. Numeric IDs can change after unplugging. Avoid feeding the output back to the input.
 
-There is one [ALSA sequencer](https://www.alsa-project.org/alsa-doc/alsa-lib/seq.html) port in each direction. The selected MIDI track plays live with the transport stopped. Saved track routing still applies, using the supplied input string as the device name. Notes, bend, pressure, sustain and ordinary CCs go through the rack. MIDI Start and Continue play, Stop stops. Out carries the rack's track notes and expression, or the dedicated Homing Pigeon route if the project claims that exact destination. Outgoing events wait for the engine's estimated audible time. Incoming events use the time of the control poll. External clock following, program selection, SysEx and MIDI 2.0 are outside this player.
+There is one [ALSA sequencer](https://www.alsa-project.org/alsa-doc/alsa-lib/seq.html) port in each direction. The selected MIDI track plays live with the transport stopped. Saved track routing still applies, using the supplied input string as the device name. Notes, bend, pressure, sustain and ordinary CCs go through the rack. MIDI Start and Continue play, Stop stops. Out carries the rack's track notes and expression, or the dedicated Homing Pigeon route if the project claims that exact destination. Each outgoing event goes at its own estimated audible time, so **WAIT** on a Homing Pigeon moves that track against the rest, earlier or later. Incoming events use the time of the control poll. Other programs may connect to both ports as well. When one of them stops playing into the input, its held notes are released and a source that you named stays connected. A program that listens to the output without reading it misses events. The player says so once, and the other listeners still get each event one time. External clock following, program selection, SysEx and MIDI 2.0 are outside this player.
 
 ### Record an input or use the rack as an effect
 
@@ -72,8 +72,8 @@ symbiosis-player "My Effects.symbiosis" --system jack --input manual --paused
 
 - Replace the example card with one from your lists. Use one clock for ALSA input and output. The player requires equal sample rates and has no drift correction for separate clocks. JACK uses the server clock. With JACK, `--input default` attempts to connect physical sources. Use `--input manual` to patch the input ports yourself.
 - `--input` feeds existing **Audio in** modules, including their saved monitoring paths. Choose 1–64 channels, with two by default. `--monitor` adds a temporary audio track for the first pair, or duplicates mono. Start at a low output level and avoid a feedback path. `--silent` mutes the device output while input and recording continue.
-- `--record-input` writes raw channels before rack effects to a **new** 32-bit float WAV. Recording begins with audio, even when paused. Stop with Ctrl+C, SIGTERM or `--seconds`. The player leaves the project untouched. It refuses an existing file. A full recording queue, a write error or the RIFF size limit (about 4 GiB) stops the run with an error. Missing input frames are padded with silence and reported.
-- USB audio loss ends the run. The service can restart the project. Choose a fresh path before starting another recording.
+- `--record-input` writes raw channels before rack effects to a **new** 32-bit float WAV. Recording begins with audio, even when paused. Stop with Ctrl+C, SIGTERM or `--seconds`. The player leaves the project untouched. It never writes over a file. If the name is taken, the take gets the next free number, such as `take-01-2.wav`, and the player prints the name it uses. A full recording queue, a write error such as a full disk, or the RIFF size limit (about 4 GiB) ends the take and not the song. The file keeps what was written before, the player says what happened, and it ends with status 1 when it stops. Missing input frames are padded with silence and reported.
+- USB audio loss ends the run. The service restarts the project, and a recording goes on in the next numbered file.
 
 ### Perform by touch or with a hardware panel
 
@@ -85,7 +85,7 @@ symbiosis-player Docs/Controls.symbiosis --paused \
   --panel /dev/input/event3 --midi-in virtual --control-channel 16
 ```
 
-Each device is optional. Use distinct event devices for the touchscreen and panel. Prefer stable paths under `/dev/input/by-id`. On a dedicated console, the [framebuffer](https://docs.kernel.org/fb/api.html) must offer unrotated truecolor packed pixels at 16, 24 or 32 bits on a little-endian host. Both dimensions must be at least 240 pixels. The player draws directly to the display. Use a screen free of other writers. The panel handles one finger at a time on single-touch and [protocol B](https://docs.kernel.org/input/multi-touch-protocol.html) devices. Drag a level, play C4–C5, or tap a lit scene to launch the row. **PANIC** stops transport and releases held performance notes.
+Each device is optional. Use distinct event devices for the touchscreen and panel. Prefer stable paths under `/dev/input/by-id`. Add `--grab` on a dedicated box, so that the keys of the panel reach only the player. Without it, a keypad on a machine with a text console also types into the login prompt. Leave it out while you try the player with the only keyboard of a computer, because Ctrl+C would no longer reach the terminal. On a dedicated console, the [framebuffer](https://docs.kernel.org/fb/api.html) must offer unrotated truecolor packed pixels at 16, 24 or 32 bits on a little-endian host. Both dimensions must be at least 240 pixels. The player draws directly to the display. Use a screen free of other writers. The panel handles one finger at a time on single-touch and [protocol B](https://docs.kernel.org/input/multi-touch-protocol.html) devices. Drag a level, play C4–C5, or tap a lit scene to launch the row. **PANIC** stops transport and releases held performance notes.
 
 The performance screen has four pages. **Play**, **Stop** and **Panic** stay at the top. Use [Controls.symbiosis](Controls.symbiosis) for an example with all 32 slots assigned.
 
@@ -114,9 +114,11 @@ Changes on the player last for the current run. Keep a dedicated controller chan
 | Previous or next mixer bank | | 60 or 61 |
 | Track faders 1–8 of the current mixer bank | | 70–77 |
 
-A MIDI controller or physical panel works with no screen attached. Missing controls are retried every two seconds. Disconnecting one input releases its held keys without cancelling the other input. The MIDI ports share one ALSA client and reconnect together. The control loop handles display and disk I/O, so slow devices can delay MIDI. Check the setup under the intended workload before a show.
+A MIDI controller or physical panel works with no screen attached. Missing controls are retried every two seconds. A control that fails for another reason, such as a screen that is too small, is reported when the reason changes and not on every attempt. Disconnecting one input releases its held keys without cancelling the other input. The MIDI ports share one ALSA client and reconnect together. The control loop handles display and disk I/O, so slow devices can delay MIDI. Check the setup under the intended workload before a show.
 
 For a bootable appliance, see [the staging guide](Realtime_Scheduling.md#a-uefi-mini-pc-image) and [player.conf](../hardware/linux/player.conf). Set `HARDWARE="--midi-in virtual --control-channel 16 --paused"` for a MIDI-only surface. The service starts with the audio group. Add narrowly scoped permissions for the chosen input and framebuffer devices. The general input group may also have access to other keyboards. The configuration file includes optional systemd settings for a dedicated device and a writable recording directory.
+
+The service starts the player again ten seconds after a failure. The player ends with status 1 for what a new start may mend: a device that is missing, busy, lost, or standing in with the wrong format. It ends with status 2 for what stays wrong until somebody changes it, and the service then leaves it stopped: an unknown option, a song that cannot be read, a path that it may not open, a MIDI address that names nothing, or a missing folder for the recording. `journalctl -u symbiosis-player` shows the reason.
 
 ## The drivers
 
@@ -161,7 +163,7 @@ The [script](../hardware/linux/check-live.sh) uses virtual MIDI ports and loopba
 - The desktop arrangement, rack and project editors still require macOS.
 - The Windows player currently provides audio playback only.
 - Plug-ins of a song are left out. The player names them.
-- Recordings and samples have to be WAV files. AIFF, FLAC, MP3 and M4A are read by macOS there and by nothing here. The player names what it does not find.
+- Recordings and samples have to be WAV, AIFF or FLAC files. Readers of our own open these, with every bit depth that the formats have. MP3, M4A and the other kinds that macOS reads stay silent here, and so does packed AIFF-C such as µ-law. The player names what it does not find.
 - Plug-ins cannot run in a process of their own on Windows.
 - Watershed needs Core ML, and Ableton Link is only built for the Mac.
 
@@ -174,6 +176,5 @@ The engine works in blocks of 64 frames, counted from the beginning of each call
 1. Measure physical Linux loopback latency and drift, then add rate tracking for independent clocks.
 2. Add WASAPI capture and WinMM MIDI for Windows.
 3. **ASIO**, for interfaces with small buffers and many channels on Windows.
-4. **FLAC and AIFF**, with readers of our own.
-5. **The window.** The interface already paints itself, so a system only has to show a picture and hand over the mouse and the keys. The shader has to be written again for Vulkan or Direct3D, or the processor paints.
-6. **Plug-ins**: CLAP and VST3 on both, and our own devices as plug-ins there.
+4. **The window.** The interface already paints itself, so a system only has to show a picture and hand over the mouse and the keys. The shader has to be written again for Vulkan or Direct3D, or the processor paints.
+5. **Plug-ins**: CLAP and VST3 on both, and our own devices as plug-ins there.

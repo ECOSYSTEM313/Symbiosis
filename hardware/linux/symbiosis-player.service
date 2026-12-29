@@ -15,6 +15,8 @@ EnvironmentFile=/etc/symbiosis/player.conf
 ExecStart=/usr/bin/symbiosis-player --system alsa --device ${DEVICE} --rate ${RATE} --frames ${FRAMES} $HARDWARE /usr/share/symbiosis/Performance.symbiosis
 Restart=on-failure
 RestartSec=10s
+# 2 is what no new start mends: wrong options, an unreadable song, a path
+# that may not be opened, a MIDI address that names nothing.
 RestartPreventExitStatus=2
 # The ALSA thread asks for SCHED_RR priority 70. Leave the main thread ordinary.
 LimitRTPRIO=70

@@ -585,6 +585,20 @@ test "scene tempo changes determine exported frames, downbeats and duration" {
     const single = try r.one("Single");
     defer single.release();
     try equal(84000, single.frames.len);
+    // With tempo changes on the timeline a launched row leaves the tempo alone. The
+    // exported rows then go at the tempo that is heard, as they do when launched.
+    try set(s, .{ .what = 1, .from = 1, .to = 8, .bars = 1 });
+    _ = try Session.Timeline.addTempo(s, 960 * 400, 90);
+    try expect(!s.engine.rowsSetTempo());
+    try equal(120, s.engine.speed());
+    try equal(5.25, Bounce.long(s, try Bounce.plan(s, &parts, null)));
+    const led = try r.one("Led");
+    defer led.release();
+    try equal(3 * 84000, led.frames.len);
+    try same(a[1000..82000], led.frames[1000..82000], 0.00001);
+    try same(b[1000..82000], led.frames[85000..166000], 0.00001);
+    try same(c[1000..82000], led.frames[169000..250000], 0.00001);
+    try equal(1, s.time.tempos.items.len);
 }
 test "the open clip is heard alone, even if its track is mute" {
     var r = try Rig.init(try quiet());

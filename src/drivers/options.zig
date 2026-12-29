@@ -24,6 +24,7 @@ pub const help =
     \\  --midi-out PORT             virtual or client:port
     \\  --control-channel N         enable the performance CC map on channel 1 to 16
     \\  --panel PATH                evdev footswitch, keys or rotary encoder
+    \\  --grab                      the keys of the panel reach nothing but the player
     \\  --touch PATH                evdev touchscreen with a performance display
     \\  --framebuffer PATH          Linux framebuffer (default /dev/fb0 with --touch)
     \\  --paused                    start with transport stopped
@@ -45,6 +46,7 @@ midi_in: ?[]const u8 = null,
 midi_out: ?[]const u8 = null,
 control_channel: ?u4 = null,
 panel: ?[]const u8 = null,
+grab: bool = false,
 touch: ?[]const u8 = null,
 framebuffer: ?[]const u8 = null,
 task: enum { play, devices, inputs, midi, help } = .play,
@@ -72,6 +74,8 @@ pub fn read(args: []const [:0]const u8) !Options {
             o.wish.alone = true;
         } else if (is(a, "--monitor")) {
             o.monitor = true;
+        } else if (is(a, "--grab")) {
+            o.grab = true;
         } else if (is(a, "--paused")) {
             o.paused = true;
         } else if (is(a, "--silent")) {
@@ -115,10 +119,27 @@ pub fn read(args: []const [:0]const u8) !Options {
         } else if (o.song == null) o.song = a else return error.OneSongAtATime;
     }
     if (o.framebuffer != null and o.touch == null) return error.TouchRequired;
+    if (o.grab and o.panel == null) return error.PanelRequired;
     if (o.control_channel != null and o.midi_in == null) return error.MidiInputRequired;
     if (o.wish.capture == null and (explicit_inputs or o.monitor or o.record_input != null)) return error.InputRequired;
     if (o.touch != null and o.panel != null and std.mem.eql(u8, o.touch.?, o.panel.?)) return error.SeparateDevicesRequired;
     return o;
+}
+/// What the player ends with after a failure. 1 is for what a new start may mend, as
+/// an interface that is plugged in late or pulled, or the wrong device standing in
+/// for it meanwhile: a service tries again. 2 is for what stays wrong until somebody
+/// changes it, as a path that may not be opened or an address that names nothing: a
+/// service leaves it at that (RestartPreventExitStatus=2), where it would otherwise
+/// start anew for ever.
+pub fn status(err: anyerror) u8 {
+    return switch (err) {
+        error.NoDevice, error.DeviceBusy, error.DeviceFailed, error.FormatNotSupported, error.NoMidiDevice, error.MidiPortUnavailable, error.MidiDeviceLost, error.OutOfMemory, error.SystemResources, error.Canceled => 1,
+        else => 2,
+    };
+}
+test "only what a new start may mend lets a service try again" {
+    for ([_]anyerror{ error.NoDevice, error.DeviceBusy, error.FormatNotSupported, error.MidiPortUnavailable, error.OutOfMemory }) |err| try std.testing.expectEqual(1, status(err));
+    for ([_]anyerror{ error.NotAllowed, error.InvalidMidiAddress, error.AmbiguousMidiClient, error.NoControls, error.ScreenTooSmall, error.InvalidPath, error.AccessDenied, error.FileNotFound, error.SongUnreadable, error.NoDriver }) |err| try std.testing.expectEqual(2, status(err));
 }
 fn number(s: []const u8, least: u32, most: u32) !u32 {
     const n = std.fmt.parseInt(u32, s, 10) catch return error.NotANumber;
@@ -141,7 +162,9 @@ test "the player understands what it is told, and says what it does not" {
 
 test "Linux player controls are explicit and fail if incomplete" {
     const o = try read(&.{ "--midi-in", "22:3", "--midi-out", "virtual", "--control-channel", "16", "--input", "default", "--input-channels", "6", "--panel", "/dev/input/event0", "--touch", "/dev/input/event2", "--paused" });
-    try std.testing.expect(o.paused and o.control_channel == 15 and o.wish.input_channels == 6);
+    try std.testing.expect(o.paused and o.control_channel == 15 and o.wish.input_channels == 6 and !o.grab);
+    try std.testing.expect((try read(&.{ "--panel", "/dev/input/event0", "--grab" })).grab);
+    try std.testing.expectError(error.PanelRequired, read(&.{ "--grab", "--midi-in", "virtual" }));
     try std.testing.expectEqualStrings("virtual", o.midi_out.?);
     try std.testing.expectError(error.InputRequired, read(&.{"--monitor"}));
     try std.testing.expectError(error.InputRequired, read(&.{ "--input-channels", "2" }));

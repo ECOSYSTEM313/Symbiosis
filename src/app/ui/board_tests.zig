@@ -150,6 +150,12 @@ test "a new bank can link the selected macro in the rack and play it on the cont
     try t.click(.{ .board = .{ .kind = .button } });
     try t.click(first);
     try equal(0, m.get(0));
+    // Quick taps, which the system counts as two and three clicks, switch every time.
+    for ([_]i32{ 1000, 0, 1000 }, 2..) |want, clicks| {
+        ui.down(s, at[0], at[1], clicks);
+        ui.up(s, at[0], at[1]);
+        try equal(want, m.get(0));
+    }
 }
 
 test "mixer banks keep master in reach and the step pads edit and launch a real clip" {
