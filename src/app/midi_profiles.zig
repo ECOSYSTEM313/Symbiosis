@@ -242,8 +242,29 @@ const drumbrute = Profile{
 
 const manual_hint = "Route notes on its channel. Learn only messages the unit sends.";
 
+const guests = @import("../fm1/felucca/engines.zig");
+fn guest(comptime model: guests.Engine) Profile {
+    var bank_params: [8]Parameter = undefined;
+    for (&bank_params, model.labels, 0..) |*slot, label, i| slot.* = cc(20 + i, label);
+    const params = bank_params;
+    return .{
+        .name = model.name ++ " FM-1",
+        .aliases = &.{"felucca" ++ model.id ++ "fm1"},
+        .hint = "Symbiosis firmware only. Eight controls on MIDI channel 1.",
+        .starter = &params,
+    };
+}
 pub const profiles = [_]Profile{
     deepmind, pro800, opsix,     minilogue,
+    .{
+        .name = "Symbiosis FM-1",
+        .hint = "Pulsar 8 firmware only. Two pages of four knobs on channel 1.",
+        .aliases = &.{"symbiosisfm1"},
+        .starter = &.{
+            cc(20, "Cutoff"), cc(21, "Reso"), cc(22, "Env Mod"), cc(23, "Decay"),
+            cc(24, "Accent"), cc(25, "Wave"), cc(26, "Drive"),   cc(27, "Slide"),
+        },
+    },
     // A bare SH-4d port does not tell us which part is selected.
     .{
         .name = "Roland SH-4d Rhythm",
@@ -316,7 +337,24 @@ pub const profiles = [_]Profile{
         .hint = "For a vintage MS-20, select the port of your MIDI to CV unit.",
         .aliases = &.{"ms20"},
     },
+} ++ blk: {
+    var banks: [guests.all.len]Profile = undefined;
+    for (guests.all, 0..) |model, i| banks[i] = guest(model);
+    break :blk banks;
 };
+
+test "FM-1 profiles follow the source exporter USB identity and leave stock firmware alone" {
+    try expect(match("M-VAVE FM-1") == null);
+    for (@import("../rack/pocket.zig").models, 0..) |model, i| {
+        var buf: [64]u8 = undefined;
+        const name = if (i == 0) "Symbiosis FM-1" else try std.fmt.bufPrint(&buf, "{s} FM-1", .{model.name});
+        const p = match(name).?;
+        for (p.bank(), model.labels, 0..) |param, label, k| {
+            try strings(label, param.name);
+            try equal(20 + k, param.number);
+        }
+    }
+}
 
 /// Ignore spacing, punctuation and case, while respecting model boundaries.
 /// "PRO 1" matches "PRO-1 MIDI", but not "PRO-10" or "SomePro1".
@@ -400,7 +438,7 @@ test "MIDI profiles each have an unambiguous set of labels and safe CC starter b
             }
         }
     }
-    try equal(6, banks);
+    try equal(7 + guests.all.len, banks);
 }
 
 test "MIDI profiles separate part roles, distinguish notes from controls and honor identity fields" {

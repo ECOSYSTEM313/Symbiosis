@@ -88,6 +88,7 @@ pub fn widthOf(kind: Module.Kind, lines: i32) i32 {
     return wide(kind, null, lines);
 }
 fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
+    if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return Ui.Fm1.width;
     if (kind == .drums) return pads.w;
     if (kind == .zones) return Zones.width;
     if (kind == .courier) return Courier.width;
@@ -170,6 +171,7 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
 }
 /// Everything that can be turned on a module, from the top left corner.
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
+    if (m.state == .pocket) return Ui.Fm1.draw(ui, s, m, x, y, lines);
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
     if (m.kind == .courier) return Courier.draw(ui, s, m, x, y, lines);
     if (m.kind == .zones) return Zones.draw(ui, s, m, x, y, lines);

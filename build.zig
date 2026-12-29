@@ -60,6 +60,9 @@ pub fn build(b: *std.Build) !void {
         const options = b.addOptions();
         options.addOption(bool, "link", m == app and link);
         m.addOptions("options", options);
+        m.addIncludePath(b.path("src/fm1"));
+        m.addCSourceFile(.{ .file = b.path("src/fm1/sym_fm1.c"), .flags = &.{ "-std=c99", "-ffreestanding" } });
+        m.addCSourceFile(.{ .file = b.path("src/fm1/felucca/sym_guest.c"), .flags = &.{ "-std=c99", "-fwrapv", "-fno-strict-aliasing" } });
         m.addImport("clip", clip);
         m.addImport("grain", grain);
         m.addImport("synth", synth);
@@ -85,6 +88,16 @@ pub fn build(b: *std.Build) !void {
         app.linkFramework("IOKit", .{});
         plug.linkFramework("IOKit", .{});
     }
+    const kit = module(b, "src/fm1/kit.zig", b.graph.host, .Debug);
+    for ([_]*std.Build.Module{ app, kit }) |m| {
+        for ([_][]const u8{ "app.c", "app.h", "fm1.toml", "words.tsv" }) |name| {
+            m.addAnonymousImport(b.fmt("board_{s}", .{name}), .{ .root_source_file = b.path(b.fmt("hardware/fm1/{s}", .{name})) });
+        }
+        m.addAnonymousImport("board_license", .{ .root_source_file = b.path("LICENSE") });
+    }
+    const stage_kit = b.addRunArtifact(b.addExecutable(.{ .name = "fm1-source", .root_module = kit }));
+    stage_kit.addPassthruArgs();
+    b.step("fm1-kit", "Write seven FM-1 projects into a new directory. Use -- DIRECTORY").dependOn(&stage_kit.step);
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
@@ -93,6 +106,7 @@ pub fn build(b: *std.Build) !void {
     for ([_][2][]const u8{
         .{ "Info.plist", "Info.plist" },
         .{ "LICENSE", "Resources/LICENSE.txt" },
+        .{ "src/fm1/felucca/LICENSE", "Resources/FELUCCA-LICENSE.txt" },
         .{ "src/grain/LICENSE", "Resources/GRAIN-LICENSE.txt" },
         .{ "src/app/assets/FONT-LICENSE.txt", "Resources/FONT-LICENSE.txt" },
         .{ "src/app/assets/SIGNS-LICENSE.txt", "Resources/SIGNS-LICENSE.txt" },
@@ -143,6 +157,11 @@ pub fn build(b: *std.Build) !void {
     share(b, sound, drums, 4);
     // More parts than cores, so that nobody waits for the longest one.
     share(b, quick, app, 24);
+    const fm1 = b.step("fm1-core", "Stage the freestanding Pulsar 8 sources for FM-1");
+    for ([_][]const u8{ "sym_fm1.c", "sym_fm1.h", "sym_patch.h" }) |name| {
+        fm1.dependOn(&b.addInstallFile(b.path(b.fmt("src/fm1/{s}", .{name})), b.fmt("fm1-core/{s}", .{name})).step);
+    }
+    fm1.dependOn(&b.addInstallFile(b.path("LICENSE"), "fm1-core/LICENSE").step);
     // Narrow entry points for devices that cannot host the whole rack.
     const tone = module(b, "src/fx/tone.zig", target, optimize);
     const pedal = module(b, "src/pedal/root.zig", target, optimize);
@@ -271,6 +290,7 @@ fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module) void 
         install.step.dependOn(&b.addInstallFile(list.captureStdOut(.{}), b.fmt("{s}/Contents/Info.plist", .{bundle})).step);
         for ([_][2][]const u8{
             .{ "LICENSE", "LICENSE.txt" },
+            .{ "src/fm1/felucca/LICENSE", "FELUCCA-LICENSE.txt" },
             .{ "src/grain/LICENSE", "GRAIN-LICENSE.txt" },
             .{ "src/app/assets/FONT-LICENSE.txt", "FONT-LICENSE.txt" },
             .{ "src/rack/plugin/CLAP-LICENSE.txt", "CLAP-LICENSE.txt" },

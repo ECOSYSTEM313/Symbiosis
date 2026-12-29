@@ -17,7 +17,8 @@ const Writer = @import("app/writer.zig");
 const Module = @import("rack/module.zig");
 const Pair = @import("rack/signal.zig").Pair;
 
-const usage =
+const Fm1 = @import("fm1/exchange.zig");
+const usage = Fm1.help ++
     \\Symbiosis dawproject export SONG.symbiosis [COPY.dawproject]
     \\Symbiosis dawproject import SONG.dawproject [COPY.symbiosis]
     \\                                   omit COPY to preview only
@@ -68,13 +69,19 @@ pub fn main(init: std.process.Init) !void {
     }
     // Finder may add an argument of its own.
     if (args.len < 2 or args[1][0] == '-' and !std.mem.eql(u8, args[1], "--help")) return window(init, alloc, null);
-    if (isProject(args[1]) or Daw.matches(args[1])) return window(init, alloc, args[1]);
+    if (isProject(args[1]) or Daw.matches(args[1]) or Fm1.recognizes(args[1])) return window(init, alloc, args[1]);
     const is = struct {
         fn f(a: []const u8, b: []const u8) bool {
             return std.mem.eql(u8, a, b);
         }
     }.f;
-    if (is(args[1], "dawproject") and (args.len == 4 or args.len == 5)) {
+    if (is(args[1], "fm1")) {
+        if (args.len == 2) return help(init);
+        Fm1.run(init.io, alloc, args[2..]) catch |err| {
+            std.debug.print("{s}\n{s}", .{ Fm1.explain(err), Fm1.help });
+            return err;
+        };
+    } else if (is(args[1], "dawproject") and (args.len == 4 or args.len == 5)) {
         try exchange(init, alloc, args[2], args[3], if (args.len == 5) args[4] else null);
     } else if (is(args[1], "render") and args.len > 2) {
         try render(init, alloc, args[2], args[3..]);
@@ -572,6 +579,8 @@ fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32, worklo
     std.debug.print("The input would be {s}, {d} Hz, channels: {d}, {s} clock, converters take {d:.1} ms\n", .{ Input.nameOf(x.device, &buf), x.rate, x.count, if (x.same) "the same" else "another", @as(f64, @floatFromInt(x.converters)) / audio.rate * 1000 });
 }
 test {
+    _ = Fm1;
+    _ = Fm1.work;
     _ = Ui;
     _ = Session;
     _ = Greeting;

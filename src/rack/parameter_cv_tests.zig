@@ -429,6 +429,13 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .pulsar_kick, 11, 0x42b9fadc },
     .{ .pulsar_snare, 11, 0x5e64e06f },
     .{ .drumskin, 7, 0x77d6d627 },
+    .{ .fm1_pocket, 8, 0x35e9a508 },
+    .{ .fm1_analog, 8, 0xb436670a },
+    .{ .fm1_lofi, 8, 0x414c6dbf },
+    .{ .fm1_noise, 8, 0x1d31e801 },
+    .{ .fm1_phase, 8, 0xaab4915d },
+    .{ .fm1_trio, 8, 0xf686b81a },
+    .{ .fm1_wheel, 8, 0x5abf8862 },
 };
 fn sumOf(names: []const Module.Param) u32 {
     var h = std.hash.Fnv1a_32.init();

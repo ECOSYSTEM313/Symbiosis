@@ -1,0 +1,55 @@
+SYMBIOSIS   /   FM-1 COMMUNITY EDITION
+
+Seven editable instruments for a local browser, the fm1-base simulator
+and compatible RemoteFM1 hosts. No FM-1 or Internet connection is needed
+to play the previews. This archive contains no hardware update image.
+
+PLAY
+
+Extract the entire ZIP first. On macOS, open Preview.command. On any
+platform with Python 3, run the following from the extracted folder.
+
+  python3 preview.py
+
+The launcher serves web/ on this computer only. It opens a browser and
+prints the local address. Keep the terminal open while you play. Press
+Control-C there to stop the server. If your browser blocks local files,
+use the printed http address instead of opening index.html directly.
+
+Choose an instrument. Click Switch on, play the keys and turn K1–K4.
+SEL changes the control bank. HOME restores the eight startup settings.
+Use All instruments to return to the collection. Connecting MIDI
+is optional. The controls work with a mouse or touch without MIDI access.
+
+USE IN A HOST
+
+RemoteFM1/ holds seven development .rfm1 modules for hosts with ABI 6.
+They are WebAssembly programs built from Projects/. Each has its own ID.
+They are not hardware firmware update files. The browser previews and
+RemoteFM1 modules share a synthesis engine, panel and parameter values.
+
+EDIT AND TEST
+
+Start with Projects/pocket for Pulsar 8. The other six folders contain
+the adapted Felucca engines. Edit the eight startup values in sym_patch.h
+and the panel or USB MIDI behavior in app.c. The core interface lives in
+sym_fm1.h. Use a text editor and a trusted C compiler.
+
+Install Python 3 with Pillow and a C99 compiler for the host simulator.
+From this directory, run one command on one line.
+
+  python3 hardware/fm1/build.py host --app Projects/pocket --base Sources/fm1-base
+
+Substitute a different project path to try the others. The command runs
+keyboard, meter, MIDI and Companion checks. With Zig 0.17.1 on PATH,
+replace host with web or rfm1 to build new modules in Projects/pocket/build.
+For a fresh browser preview of your edits, follow hardware/fm1/README.md.
+
+Sources/fm1-base is the source subset for these software targets.
+For a device build, use the full pinned checkout in hardware/fm1/README.md.
+Timing, firmware compatibility and hardware behavior need verification
+on an actual unit. Back up your projects before any firmware change.
+
+The latest source for your build is the copy in this archive. These local
+development manifests point to the project homepage. See Sources/NOTICES.md
+for exact versions, source locations, credits and licensing information.

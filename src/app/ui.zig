@@ -47,6 +47,7 @@ pub const rack = @import("ui/rack.zig");
 pub const Cables = @import("ui/cables.zig");
 pub const clip = @import("ui/clip.zig");
 pub const notes = @import("ui/notes.zig");
+pub const Fm1 = @import("ui/fm1.zig");
 pub const Players = @import("ui/players.zig");
 pub const Chrono = @import("ui/chrono.zig");
 pub const Row = @import("ui/row.zig");
@@ -200,6 +201,7 @@ pub const Action = union(enum) {
     wire: Wires.Press,
     pigeon: PigeonPanel.Press,
     courier: CourierPanel.Press,
+    fm1: Fm1.Action,
     mix: Mix.Press,
     /// Asks for a sound file, and plays the sound.
     sample: u32,
@@ -417,6 +419,7 @@ pub const Command = enum { studio_view, clip_view, session_view, dj_view, contro
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
+    fm1: Fm1.Action,
     players,
     mix_report,
     sample: u32,
@@ -466,6 +469,7 @@ tab: Tab = .clip,
 canyon: Canyon = .{},
 chrono: Chrono = .{},
 players: Players = .{},
+fm1_slot: u3 = 0,
 row: Row = .{},
 favorites: Favorites = .{},
 mix: Mix = .{},
@@ -1325,6 +1329,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .preset => |p| Presets.press(ui, s, p),
         .zone => |p| Zones.press(ui, s, p),
         .pigeon => |p| PigeonPanel.press(ui, s, p),
+        .fm1 => |p| Fm1.press(ui, s, p),
         .courier => |p| CourierPanel.press(ui, s, p),
         .rein => |p| Reins.press(ui, s, p, x, y, twice),
         .preferences => |p| Preferences.press(ui, s, p, twice),

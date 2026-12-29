@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Set your real words URL before publishing a firmware.
+# url: https://example.invalid/words/
+SEL	select
+RESO	resonance

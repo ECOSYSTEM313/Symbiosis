@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d121d">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="fonts/fonts.css">
+<title>Symbiosis · FM-1 instruments</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#f1f5fa;--dim:#acbed0;--sea:#41dfc3;--amber:#ffb85c;--line:#2b3b51}
+body{margin:0;background:#0d121d;color:var(--paper);font:400 1rem/1.48 Barlow,Arial,sans-serif}
+main{width:min(1120px,92%);margin:0 auto;padding:36px 0}
+header,footer,.tag,.bank{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--line);padding-bottom:16px}
+.brand,.tag,.mono,footer{font:500 12px/1.4 ui-monospace,Menlo,monospace;letter-spacing:.09em;text-transform:uppercase}
+.brand{display:flex;gap:13px;align-items:center;letter-spacing:.2em}
+svg{color:var(--sea)}
+h1,h2{font-family:"Barlow Semi Condensed",Arial,sans-serif;margin:0;letter-spacing:-.02em;line-height:1.08}
+h1{font-size:clamp(36px,6vw,60px);margin-top:30px}
+h2{font-size:28px}p{margin:9px 0 0;color:var(--dim)}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:28px 0}
+a{text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:14px;padding:20px 22px;background:#151f2e;border:1px solid var(--line);border-radius:13px}
+a:hover,a:focus-visible{border-color:var(--sea);background:#172d37}
+a:focus-visible{outline:3px solid var(--sea);outline-offset:2px}
+.tag{color:var(--sea)}.tag span:last-child{font-size:15px}
+.bank{margin-top:auto;color:var(--dim);font-size:15px;flex-wrap:wrap}
+.bank b{display:inline-block;font-weight:600;color:var(--amber);margin-right:6px}
+article{grid-column:1/-1}article a{background:#142731;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center}
+article h2{font-size:38px;margin-top:12px}
+article img{display:block;width:176px;background:#0d121d;border-radius:5px}
+.mono,footer{color:var(--dim)}strong{color:var(--paper)}footer{padding-top:12px;border-top:1px solid var(--line);font-size:11px}
+@media(max-width:840px){nav{grid-template-columns:repeat(2,minmax(0,1fr))}article img{width:112px}}
+@media(max-width:640px){nav,article a{grid-template-columns:1fr}article img{display:none}body{font-size:16px}.mono{font-size:10px}footer,header{flex-wrap:wrap}main{padding:22px 0}}
+</style>
+</head>
+<body><main>
+<header><div class="brand"><svg width="38" height="25" viewBox="0 0 38 25" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M2 12h4l4-8 7 17 5-16 5 13 4-6h5"/></svg>Symbiosis</div><span class="mono">FM-1 &nbsp; / &nbsp; Community edition</span></header>
+<h1>Choose an instrument</h1>
+<p>Open a panel, press <strong>Switch on</strong> and play a key. Turn K1–K4 or tap <strong>SEL</strong> for the second bank. Choose <strong>All instruments</strong> to return.</p>
+<nav aria-label="Instrument previews">
+<article><a href="pocket/"><div><div class="tag"><span>01 &nbsp; / &nbsp; Symbiosis</span><span>Open ↗</span></div><h2>Pulsar 8</h2>
+<p>Explore an acid bass voice with slide and velocity-sensitive accent.</p></div><img src="bank-a.png" alt="Cutoff, resonance, envelope and decay controls"><img src="bank-b.png" alt="Accent, wave, drive and slide controls"></a></article>
+<a href="analog/"><div class="tag">02 &nbsp; / &nbsp; Synth <span>↗</span></div><h2>Felucca Analog</h2><div class="bank">Detune two oscillators, then push the filter drive.</div></a>
+<a href="lofi/"><div class="tag">03 &nbsp; / &nbsp; Chip <span>↗</span></div><h2>Felucca Lofi</h2><div class="bank">Change pulse width and crush the waveform.</div></a>
+<a href="noise/"><div class="tag">04 &nbsp; / &nbsp; Texture <span>↗</span></div><h2>Felucca Noise</h2><div class="bank">Tune noise with resonance, drift and key tracking.</div></a>
+<a href="phase/"><div class="tag">05 &nbsp; / &nbsp; Phase distortion <span>↗</span></div><h2>Felucca Phase</h2><div class="bank">Shape the phase envelope and fold the wave.</div></a>
+<a href="trio/"><div class="tag">06 &nbsp; / &nbsp; Stack <span>↗</span></div><h2>Felucca Trio</h2><div class="bank">Set two intervals against the note you play.</div></a>
+<a href="wheel/"><div class="tag">07 &nbsp; / &nbsp; Organ <span>↗</span></div><h2>Felucca Wheel</h2><div class="bank">Balance the registers and turn up the rotor.</div></a>
+</nav>
+<footer><span>Local previews &nbsp; · &nbsp; Stereo &nbsp; · &nbsp; 44.1 kHz</span><span>Felucca engines by Hügelton Instruments &nbsp; / &nbsp; fm1-base</span></footer>
+</main></body>
+</html>

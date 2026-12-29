@@ -1,6 +1,7 @@
 //! The Mac window. AppKit owns events and compositing. Main thread only.
 const std = @import("std");
 const Ui = @import("ui.zig");
+const Fm1 = @import("../fm1/exchange.zig");
 const Screen = @import("screen.zig");
 const Displays = @import("displays.zig");
 const Layers = @import("layers.zig");
@@ -509,7 +510,7 @@ fn replaceSession(fresh: *Session) !void {
     awake = 3;
 }
 fn open(from: []const u8) void {
-    if (Daw.matches(from)) {
+    if (Daw.matches(from) or Fm1.recognizes(from)) {
         _ = importFrom(from);
         return;
     }
@@ -630,9 +631,9 @@ fn newProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 }
 fn openProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (projectLocked()) return;
-    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ Project.extension, daw_extension }) orelse return;
+    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ Project.extension, daw_extension, "fm1", "fm1t" }) orelse return;
     defer gpa.free(from);
-    if (!Daw.matches(from) and !settled()) return;
+    if (!Daw.matches(from) and !Fm1.recognizes(from) and !settled()) return;
     open(from);
 }
 fn openAsleep(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
@@ -701,11 +702,46 @@ fn importDAWproject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 fn importFrom(from: []const u8) bool {
     if (projectLocked()) return false;
     defer awake = 3;
+    if (Fm1.recognizes(from)) return importFm1(from) catch |e| {
+        var msg: [260]u8 = undefined;
+        _ = ask("FM1 Open import failed.", std.fmt.bufPrintSentinel(&msg, "{s}", .{Fm1.explain(e)}, 0) catch "Could not import this file.", &.{"OK"});
+        return false;
+    };
     return importDawFile(from) catch |e| {
         _ = ask("DAWproject import failed.", Daw.explain(e), &.{"OK"});
         return false;
     };
 }
+fn importFm1(from: []const u8) !bool {
+    const bytes = try Fm1.read(io, gpa, from);
+    defer gpa.free(bytes);
+    const fresh = try Fm1.fromFile(gpa, session.engine.rate, from, bytes, null);
+    var transferred = false;
+    defer if (!transferred) fresh.destroy();
+    const whole = std.ascii.endsWithIgnoreCase(from, ".fm1");
+    const notice: Text = if (whole)
+        "Open eight tracks of notes at the project tempo. Bass settings map to Pulsar 8. Other sounds use preview instruments. Sample audio, effects, swing, tuning and parameter locks stay in the original file."
+    else
+        "Map the bass controls to Pulsar 8 in a new song. The sound will differ from FM1 Open. To load the tone into your current song, use OPEN on the Pulsar 8 panel.";
+    if (ask("Import FM1 Open into a new song?", notice, &.{ "Import", "Cancel" }) != .first or !settled()) return false;
+    const suggestion = try gpa.dupeSentinel(u8, from, 0);
+    errdefer gpa.free(suggestion);
+    transferred = true; // replaceSession consumes the incoming session even on failure.
+    try replaceSession(fresh);
+    rename(null);
+    offer = suggestion;
+    ui.visit(session, .grid);
+    ui.low = true;
+    ui.tab = .devices;
+    session.history.mark(session) catch |e| complain("The song opened without an undo history.", e);
+    ui.versions.begin(session, "") catch |e| complain("The song opened without versions.", e);
+    ui.versions.saved = 0;
+    ui.versions.known = 0;
+    ui.versions.touch();
+    ui.status = if (whole) "FM1 Open notes imported with preview instruments. Save as a new Symbiosis song." else "Pulsar 8 bass settings imported. Save as a new Symbiosis song.";
+    return true;
+}
+
 fn importDawFile(from: []const u8) !bool {
     const known = &ui.browser.plugins;
     known.find(gpa) catch {};
@@ -741,6 +777,60 @@ fn exportDAWproject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         _ = ask("DAWproject export failed.", Daw.explain(e), &.{"OK"});
     };
 }
+fn fm1File(action: Ui.Fm1.Action) !void {
+    const exchange = Fm1;
+    const m = session.patch.find(action.id) orelse return error.NoFm1Device;
+    if (m.state != .pocket or ui.view_locked) return;
+    const index = ui.fm1_slot;
+    switch (action.what) {
+        .source => {
+            const folder = askFolder() orelse return;
+            const parent = std.mem.span(call(Text, folder, "UTF8String", .{}));
+            const name = try std.fmt.allocPrint(gpa, "{s} FM-1", .{m.title()});
+            defer gpa.free(name);
+            const to = try std.fs.path.join(gpa, &.{ parent, name });
+            defer gpa.free(to);
+            try exchange.source(io, gpa, to, m);
+            ui.status = "Wrote an FM-1 source folder with the instrument and knob values. See README.txt inside.";
+        },
+        .read => {
+            const file = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), if (m.kind == .fm1_pocket) &.{ "fm1", "fm1t" } else &.{"fm1"}) orelse return;
+            defer gpa.free(file);
+            const bytes = try exchange.read(io, gpa, file);
+            defer gpa.free(bytes);
+            ui.status = try exchange.openInto(session, m, file, bytes, index);
+            ui.mark(session);
+        },
+        .patch, .clip, .merge => {
+            const tone = action.what == .patch;
+            const base = if (action.what == .merge) choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{"fm1"}) orelse return else null;
+            defer if (base) |p| gpa.free(p);
+            const template = if (base) |p| try exchange.read(io, gpa, p) else null;
+            defer if (template) |raw| gpa.free(raw);
+            var data: exchange.work.File = undefined;
+            if (tone) {
+                data.len = exchange.work.timbre_size;
+                data.data[0..exchange.work.timbre_size].* = try exchange.timbre(m, null);
+            } else {
+                const track = session.stripOf(m.id) orelse return error.NoFm1Clip;
+                data = try exchange.sequence(session, m, .{ .strip = track, .scene = session.open.scene }, index, template);
+            }
+            const save = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
+            const name = try std.fmt.allocPrintSentinel(gpa, "{s} {d}.{s}", .{ m.title(), @as(u8, index) + 1, if (tone) "fm1t" else "fm1" }, 0);
+            defer gpa.free(name);
+            call(void, save, "setNameFieldStringValue:", .{string(name)});
+            const dest = choose(save, if (tone) &.{"fm1t"} else &.{"fm1"}) orelse return;
+            defer gpa.free(dest);
+            if (base) |_| {
+                // Never replace the original, even by a filesystem alias.
+                try exchange.create(io, dest, data.bytes());
+            } else try Project.save(io, gpa, dest, data.bytes());
+            ui.status = if (tone) "Wrote eight bass settings to an FM1 Open timbre." else if (m.kind == .fm1_pocket) "Wrote bass settings and grid notes. Check gates and probability in Workbench." else "Wrote notes only. The Felucca sound goes with EXPORT SOURCE.";
+        },
+        else => {},
+    }
+}
+
 fn savePlayerMidi() void {
     const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
     call(void, panel, "setNameFieldStringValue:", .{string("Chrono Players.mid")});
@@ -1207,6 +1297,9 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         ui.wants = null;
         awake = 3;
         switch (what) {
+            .fm1 => |action| fm1File(action) catch |e| {
+                ui.status = @import("../fm1/exchange.zig").explain(e);
+            },
             .players => savePlayerMidi(),
             .mix_report => saveMixReport(),
             .folder => chooseFolder(),
@@ -1319,7 +1412,7 @@ fn dragOver(_: Obj, _: Obj, info: Obj) callconv(.c) usize {
     const long = if (known.len > 0) @min(known[0].len, guest_path.len) else 0;
     if (long > 0) @memcpy(guest_path[0..long], known[0][known[0].len - long ..]);
     guest.path = guest_path[0..long];
-    if (Daw.matches(guest.path)) {
+    if (Daw.matches(guest.path) or Fm1.recognizes(guest.path)) {
         if (projectLocked()) return 0;
         // The archive opens as a whole song, without a clip drop target.
         ui.drag = .none;
@@ -1350,9 +1443,9 @@ fn dropPaths(at: [2]i32, paths: []const []const u8) bool {
         awake = 3;
         return true;
     }
-    for (paths) |p| if (Daw.matches(p)) {
+    for (paths) |p| if (Daw.matches(p) or Fm1.recognizes(p)) {
         if (paths.len == 1) return importFrom(p);
-        ui.status = "Drop one DAWproject file at a time to open it as a new song.";
+        ui.status = "Drop one exchange file at a time to open it as a new song.";
         awake = 3;
         return false;
     };
@@ -1529,6 +1622,8 @@ test "performance lock guards project commands and DAWproject drops before settl
     openProject(app, app, null);
     importDAWproject(app, app, null);
     try std.testing.expect(!dropPaths(.{ 0, 0 }, &.{"other.dawproject"}));
+    try std.testing.expect(!dropPaths(.{ 0, 0 }, &.{"other.fm1"}));
+    try std.testing.expect(!dropPaths(.{ 0, 0 }, &.{"other.FM1T"}));
     try std.testing.expectEqual(before, ui.session_generation);
     try std.testing.expect(ui.stage.on and ui.view_locked and session.engine.playing.load(.acquire));
     try std.testing.expectEqualStrings("Cue one\nCue two", session.lyrics.text.items);

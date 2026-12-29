@@ -1,0 +1,21 @@
+# Development identity. Pick a distinct name and prefix before distributing a fork.
+name = "symbiosis"
+id_prefix = "FM-1_3138"
+usb_manufacturer = "Symbiosis"
+usb_product = "Symbiosis FM-1"
+o2 = ["sym_fm1.c"]
+o2_cflags = ["-fwrapv", "-fno-strict-aliasing"]
+# At -O2 the open PI32v2 compiler turns a division next to a load into
+# a wide multiply. The erratum and the check are in felucca-bsp docs/CPU.md.
+os = ["sym_fm1.c"]
+toolchain = "open"
+companion = true
+usb_audio_in = true
+usb_audio_out = true
+licence = "AGPL-3.0-or-later"
+author = "Symbiosis contributors"
+repo = "https://github.com/ECOSYSTEM313/Symbiosis"
+credits = "Built on fm1-base and felucca-bsp. See their credits and licences."
+tagline = "A hardware voice for Symbiosis"
+description = "Play the same synthesizer on the FM-1 and inside Symbiosis. Two control pages expose all eight parameters to the panel, MIDI and Companion."
+tags = ["synth"]
