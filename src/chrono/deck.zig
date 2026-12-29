@@ -3,6 +3,7 @@
 //! steps, so the audio thread, a recorded take and an export all apply it at
 //! the same places. `stage.zig` says what each pad does to a lane.
 const std = @import("std");
+const Wide = @import("wide").Value;
 const music = @import("chrono");
 const controls = @import("controls.zig");
 const Deck = @This();
@@ -316,7 +317,7 @@ pub const Running = struct {
 /// Finished presses on their way from the audio thread to the editor.
 pub const Tape = struct {
     const capacity = 512;
-    items: [capacity]std.atomic.Value(u64) = @splat(.init(0)),
+    items: [capacity]Wide(u64) = @splat(.init(0)),
     wrote: std.atomic.Value(u32) = .init(0),
     read: std.atomic.Value(u32) = .init(0),
 

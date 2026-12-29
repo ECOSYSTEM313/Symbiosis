@@ -315,7 +315,7 @@ fn rest(b: *Bits, out: []i64, order: u32) Bad!void {
         1 => 5,
         else => return bad,
     };
-    const split: u6 = @intCast(try b.read(4));
+    const split: u4 = @intCast(try b.read(4));
     const each = out.len >> split;
     if (each << split != out.len or each < order) return bad;
     var i: usize = order;

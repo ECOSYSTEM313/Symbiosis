@@ -2,6 +2,7 @@
 //! recordings and controls. The callback owns both playheads, including while
 //! the song is stopped. It never opens files, allocates or releases recordings.
 const std = @import("std");
+const Wide = @import("wide").Value;
 const sig = @import("../rack/signal.zig");
 const Tape = @import("../rack/tape.zig");
 const Tempo = @import("../rack/tempo.zig");
@@ -161,7 +162,7 @@ rules: Relay(Rule) = .{},
 controls: Exchange(Controls) = .{ .slots = @splat(.{}) },
 report: Exchange(Report) = .{ .slots = @splat(.{}) },
 events: Ring(Event, budget) = .{},
-lost: std.atomic.Value(u64) = .init(0),
+lost: Wide(u64) = .init(0),
 // Audio thread only.
 head: Head = .{},
 output: Output = .{},

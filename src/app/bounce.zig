@@ -24,7 +24,7 @@ pub const Options = @import("options.zig");
 const Meter = @import("fx").Loudness.Meter;
 const Timeline = Session.Timeline;
 const Pair = sig.Pair;
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Bounce = @This();
 const never = std.math.maxInt(u64);
 

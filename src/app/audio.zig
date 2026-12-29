@@ -2,6 +2,7 @@
 //! channels as that has, and converts from the rate of the rack if it has to. Which
 //! device that is gets decided in `interface.zig`.
 const std = @import("std");
+const Wide = @import("wide").Value;
 const builtin = @import("builtin");
 const Engine = @import("../rack/engine.zig");
 const Midi = @import("midi.zig");
@@ -117,13 +118,13 @@ pub const Deadlines = struct {
 const Timing = struct {
     // Only the audio thread writes the totals and streak. Reset advances the
     // requested generation, so even a late publication of old data is ignored.
-    requested: std.atomic.Value(u64) = .init(0),
-    generation: std.atomic.Value(u64) = .init(0),
-    sequence: std.atomic.Value(u64) = .init(0),
-    timed: std.atomic.Value(u64) = .init(0),
-    spent_ns: std.atomic.Value(u64) = .init(0),
-    budget_ns: std.atomic.Value(u64) = .init(0),
-    overruns: std.atomic.Value(u64) = .init(0),
+    requested: Wide(u64) = .init(0),
+    generation: Wide(u64) = .init(0),
+    sequence: Wide(u64) = .init(0),
+    timed: Wide(u64) = .init(0),
+    spent_ns: Wide(u64) = .init(0),
+    budget_ns: Wide(u64) = .init(0),
+    overruns: Wide(u64) = .init(0),
     worst_us: std.atomic.Value(u32) = .init(0),
     worst_late_us: std.atomic.Value(u32) = .init(0),
     longest_streak: std.atomic.Value(u32) = .init(0),

@@ -2,6 +2,7 @@
 //! MIDI idea, the role order and the player's controls. Neither the live rack
 //! nor the score importer's part limit determines the size of this file.
 const std = @import("std");
+const Wide = @import("wide").Value;
 const theory = @import("theory");
 const Track = @import("../rack/track.zig");
 const Clip = Track.Clip;
@@ -24,7 +25,7 @@ parts: usize,
 opts: Model.Options,
 roles: []const Model.Role,
 thread: std.Thread = undefined,
-state: std.atomic.Value(State) = .init(.running),
+state: Wide(State) = .init(.running),
 progress: std.atomic.Value(u32) = .init(0),
 /// Read after over() returns true.
 trouble: ?anyerror = null,

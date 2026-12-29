@@ -8,7 +8,7 @@ const Label = @import("../label.zig");
 const Entry = @import("../plugin.zig").Entry;
 const Parameter = common.Parameter;
 const Desk = common.Desk;
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Clap = @This();
 const Catalog = @import("discovery.zig");
 

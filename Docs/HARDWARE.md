@@ -42,7 +42,7 @@ The player was built for each processor. "Builds" does not mean that it has run 
 | `x86_64-linux` | Builds. Never run |
 | `aarch64-linux` | Builds, and has run in a virtual machine, see [PLATFORMS.md](PLATFORMS.md) |
 | `riscv64-linux` | Builds. Never run |
-| `arm-linux` (32-bit) | **Fails**, 50 errors, nearly all from 64-bit values shared between threads. Use a 64-bit system instead, also on a Pi 3, 4 or Zero 2 |
+| `arm-linux` (32-bit, ARMv7) | Builds since 2026-12-29, with `-Dcpu=cortex_a17` or another processor from ARMv7 on. Never run. A 64-bit system is still the better choice on a Pi 3, 4 or Zero 2 |
 
 One voice (oscillator, filter and envelope) was also built alone, without a system:
 

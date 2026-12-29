@@ -591,5 +591,5 @@ test "hardware stack mixes in the detached desk without moving the selected trac
     try expect(Stack.layers(s, 0)[2] == null);
     try click(ui, s, .{ .mix = .{ .inspect = s.strip().channel.id } });
     draw(ui, s);
-    try equal(.channel, ui.mix.page);
+    try equal(.tone, ui.mix.page);
 }

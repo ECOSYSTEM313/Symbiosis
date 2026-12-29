@@ -3,9 +3,10 @@
 //! and so does the master. The audio thread writes, and the main thread takes a copy
 //! whenever it wants to. Nothing here goes to a file.
 const std = @import("std");
+const wide = @import("wide");
 const sig = @import("signal.zig");
 const Pair = sig.Pair;
-const Atomic = std.atomic.Value;
+const Atomic = wide.Value;
 const Retro = @This();
 const epsilon = 0.000001;
 
@@ -85,7 +86,7 @@ pub fn forget(r: *Retro) void {
 
 fn mark(r: *Retro, m: Mark) void {
     r.marks_claimed.store(r.count + 1, .release);
-    const to = &r.marks[r.count % room];
+    const to = &r.marks[@intCast(r.count % room)];
     to[0].store(m.frame, .release);
     to[1].store(@bitCast(m.tick), .release);
     to[2].store(@bitCast(m.was), .release);
@@ -109,7 +110,7 @@ pub fn push(r: *Retro, ctx: *const sig.Context, in: []const Pair, late: usize) v
     r.claimed.store(end, .release);
     var i: usize = @intCast(r.at % r.words.len);
     for (in) |x| {
-        @atomicStore(u64, &r.words[i], @bitCast(x), .release);
+        wide.put(&r.words[i], @bitCast(x));
         i += 1;
         if (i == r.words.len) i = 0;
     }
@@ -175,7 +176,7 @@ pub fn read(r: *Retro, alloc: std.mem.Allocator) !Past {
     errdefer alloc.free(frames);
     var i: usize = @intCast(first % r.words.len);
     for (frames) |*x| {
-        x.* = @bitCast(@atomicLoad(u64, &r.words[i], .acquire));
+        x.* = @bitCast(wide.get(&r.words[i]));
         i += 1;
         if (i == r.words.len) i = 0;
     }

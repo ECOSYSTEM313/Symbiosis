@@ -1,6 +1,7 @@
 //! Native note and modulation adapter for the two FM-1 source targets.
 //! Each device owns its voice memory. No code or patches are loaded at run time.
 const std = @import("std");
+const Wide = @import("wide").Value;
 const Module = @import("module.zig");
 const sig = @import("signal.zig");
 const imported = @import("../fm1/felucca/engines.zig");
@@ -51,7 +52,7 @@ model: u8,
 rate: c_uint,
 voices: u8 = 0,
 /// Audio publishes note changes. The editor never reads the realtime key counters.
-lights: [2]std.atomic.Value(u64) = @splat(.init(0)),
+lights: [2]Wide(u64) = @splat(.init(0)),
 held: [128]u8 = @splat(0),
 last: [8]u8 = @splat(255),
 

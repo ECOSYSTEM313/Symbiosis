@@ -19,7 +19,7 @@ const Selection = struct { id: u32 = 0, bank: Favorites = .{} };
 const Wheel = Curves.Wheel;
 const Pattern = chrono.Pattern;
 const Stage = chrono.Stage;
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Track = @This();
 pub const ticks_per_step = chrono.music.ticks_per_step;
 pub const bar = 16 * ticks_per_step;

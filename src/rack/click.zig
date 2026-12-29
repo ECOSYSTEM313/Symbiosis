@@ -60,7 +60,8 @@ fn schedule(c: *Click, meters: *const @import("meter.zig"), place: f64, incremen
 /// After all of the frames of a buffer have been played.
 pub fn mix(c: *Click, rate: f32, out: []sig.Pair) void {
     defer c.now += out.len;
-    for (out, c.now..) |*y, now| {
+    for (out, 0..) |*y, i| {
+        const now = c.now + i;
         if (c.waiting > 0 and c.due[0].at <= now) {
             c.since = 0;
             c.pitch = if (c.due[0].first) 1760 else 1174.7;

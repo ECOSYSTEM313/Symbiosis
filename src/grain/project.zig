@@ -4,7 +4,13 @@ pub const Pcm = [2]i16;
 pub const Frames = []align(1) const Pcm;
 pub const factory = blk: {
     var data: [21]Frames = undefined;
+    // A plug-in for an MPC with another device in it has no use for them.
+    const root = @import("root");
     for (0..21) |i| {
+        if (@hasDecl(root, "has") and !root.has("grain")) {
+            data[i] = &.{};
+            continue;
+        }
         const bytes = @embedFile(std.fmt.comptimePrint("assets/{d}.pcm", .{i}));
         data[i] = @ptrCast(bytes[0..bytes.len]);
     }

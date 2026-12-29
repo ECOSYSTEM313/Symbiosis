@@ -8,7 +8,7 @@ const Module = @import("module.zig");
 const Plan = @import("patch.zig").Plan;
 const Track = @import("track.zig");
 const Pair = sig.Pair;
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Outlet = @This();
 const never = std.math.maxInt(u64);
 

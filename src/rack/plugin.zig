@@ -28,7 +28,7 @@ pub const place = common.place;
 pub const approveFolders = common.approveFolders;
 const Pair = sig.Pair;
 const both = sig.both;
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Plugin = @This();
 
 pub const Format = enum {
@@ -214,7 +214,7 @@ pub const outs = blk: {
 };
 /// Some jacks, one bit each.
 pub const Jacks = struct {
-    in: std.StaticBitSet(ins.len) = .empty,
+    in: std.bit_set.Integer(ins.len) = .empty,
     out: std.StaticBitSet(outs.len) = .empty,
     /// Those that every plug-in has on its panel.
     pub const always: Jacks = blk: {

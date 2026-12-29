@@ -7,7 +7,7 @@ const Engine = @import("../rack/engine.zig");
 const sig = @import("../rack/signal.zig");
 const Exchange = @import("../rack/exchange.zig").Exchange;
 const Output = @This();
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 
 const Line = struct {
     channel: u8 = 0,

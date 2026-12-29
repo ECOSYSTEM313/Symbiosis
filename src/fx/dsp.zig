@@ -28,6 +28,7 @@ pub fn range(name: []const u8, min: i32, max: i32, initial: i32) Param {
     return .{ .name = name, .min = min, .max = max, .initial = initial };
 }
 pub fn curved(name: []const u8, min: i32, max: i32, initial: i32) Param {
+    if (min <= 0) @compileError("a knob that goes by ratios cannot begin at nothing");
     return .{ .name = name, .min = min, .max = max, .initial = initial, .log = true };
 }
 /// The same two with one decimal, in tenths.

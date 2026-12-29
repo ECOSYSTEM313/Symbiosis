@@ -191,6 +191,12 @@ fn Type(comptime kind: Kind) type {
     return @typeInfo(@FieldType(Synth, @tagName(kind))).pointer.child;
 }
 
+/// A program may have only some of them, and says so in its root file. A plug-in for an MPC
+/// does, so that it does not carry the others along.
+fn here(comptime kind: Kind) bool {
+    const root = @import("root");
+    return !@hasDecl(root, "has") or root.has(@tagName(kind));
+}
 pub const Synth = union(Kind) {
     vampyre: *Vampyre,
     mutant_snare: *MutantSnare,
@@ -221,6 +227,7 @@ pub const Synth = union(Kind) {
     pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f64) !Synth {
         switch (kind) {
             inline else => |k| {
+                if (comptime !here(k)) return error.LeftOut;
                 const s = try alloc.create(Type(k));
                 s.* = .{};
                 s.prepare(rate);
@@ -230,7 +237,8 @@ pub const Synth = union(Kind) {
     }
     pub fn destroy(synth: Synth, alloc: std.mem.Allocator) void {
         switch (synth) {
-            inline else => |s| {
+            inline else => |s, tag| {
+                if (comptime !here(tag)) unreachable;
                 if (@hasDecl(@TypeOf(s.*), "deinit")) s.deinit();
                 alloc.destroy(s);
             },
@@ -239,7 +247,8 @@ pub const Synth = union(Kind) {
     /// One value per control, as the knobs count.
     pub fn set(synth: Synth, values: []const i32) void {
         switch (synth) {
-            inline else => |s| {
+            inline else => |s, tag| {
+                if (comptime !here(tag)) unreachable;
                 var p = s.parameters;
                 inline for (@TypeOf(s.*).controls, 0..) |c, i| {
                     const field = &@field(p, c.field);
@@ -259,37 +268,45 @@ pub const Synth = union(Kind) {
     /// and only the hi-hat has an open and a closed one.
     pub fn trigger(synth: Synth, velocity: f64, note: i32, open: bool) void {
         switch (synth) {
-            .monster_hat => |s| s.trigger(open, velocity),
-            inline .butterfly_snare, .butterfly_fm => |s| s.trigger(note, velocity),
-            inline .water_temple, .stone_temple, .neutron_death => |s| s.trigger(velocity, note),
-            .butterfly_nest => |s| s.trigger(@floatCast(velocity)),
-            inline else => |s| s.trigger(velocity),
+            inline else => |s, tag| {
+                if (comptime !here(tag)) unreachable;
+                switch (tag) {
+                    .monster_hat => s.trigger(open, velocity),
+                    .butterfly_snare, .butterfly_fm => s.trigger(note, velocity),
+                    .water_temple, .stone_temple, .neutron_death => s.trigger(velocity, note),
+                    .butterfly_nest => s.trigger(@floatCast(velocity)),
+                    else => s.trigger(velocity),
+                }
+            },
         }
     }
     pub fn release(synth: Synth) void {
         switch (synth) {
-            inline .water_temple, .wolf16 => |s| s.release(),
+            inline .water_temple, .wolf16 => |s, tag| if (comptime here(tag)) s.release(),
             else => {},
         }
     }
     pub fn reset(synth: Synth) void {
         switch (synth) {
-            inline else => |s| s.reset(),
+            inline else => |s, tag| if (comptime here(tag)) s.reset(),
         }
     }
     pub fn next(synth: Synth) [2]f64 {
         return switch (synth) {
-            inline .monster_clap, .butterfly_nest => |s| blk: {
+            inline else => |s, tag| blk: {
+                if (comptime !here(tag)) unreachable;
                 const x = s.next();
-                break :blk .{ x.left, x.right };
+                break :blk switch (tag) {
+                    .monster_clap, .butterfly_nest => .{ x.left, x.right },
+                    .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple, .wolf16, .bullfrog, .comet, .pine_cone, .scorpion, .drumskin => x,
+                    else => @splat(x),
+                };
             },
-            inline .butterfly_snare, .butterfly_fm, .water_temple, .stone_temple, .wolf16, .bullfrog, .comet, .pine_cone, .scorpion, .drumskin => |s| s.next(),
-            inline else => |s| @splat(s.next()),
         };
     }
     pub fn active(synth: Synth) bool {
         return switch (synth) {
-            inline else => |s| s.isActive(),
+            inline else => |s, tag| if (comptime here(tag)) s.isActive() else false,
         };
     }
 };

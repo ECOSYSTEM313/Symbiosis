@@ -32,6 +32,8 @@ pub const Elk = @import("elk.zig");
 pub const Canyon = @import("canyon.zig");
 pub const OilCan = @import("oil_can.zig");
 pub const Chamber = @import("chamber.zig");
+pub const Vesper80 = @import("vesper80.zig");
+pub const Horizon80 = @import("horizon80.zig");
 pub const Cricket = @import("cricket.zig");
 pub const Hollow = @import("hollow.zig");
 pub const twins = @import("twins.zig");
@@ -61,7 +63,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -108,7 +110,9 @@ fn Type(comptime kind: Kind) type {
         .two_whales => twins.Whales,
         .echo_canyon => Canyon,
         .oil_can => OilCan,
+        .horizon80 => Horizon80,
         .chamber => Chamber,
+        .vesper80 => Vesper80,
         .cricket => Cricket,
         .mockingbird => @import("mockingbird.zig"),
         .crusher => tone.Crusher,
@@ -164,23 +168,23 @@ pub fn Effect(comptime kind: Kind) type {
             }
             break :blk a[0..n].*;
         };
-        fn create(alloc: std.mem.Allocator, rate: f32) !*Self {
+        pub fn create(alloc: std.mem.Allocator, rate: f32) !*Self {
             const s = try alloc.create(Self);
             errdefer alloc.destroy(s);
             s.* = .{ .state = if (@hasDecl(T, "init")) try T.init(alloc, rate) else .{} };
             return s;
         }
-        fn destroy(s: *Self, alloc: std.mem.Allocator) void {
+        pub fn destroy(s: *Self, alloc: std.mem.Allocator) void {
             if (@hasDecl(T, "deinit")) s.state.deinit(alloc);
             alloc.destroy(s);
         }
-        fn behind(values: []const f32, rate: f32) u32 {
+        pub fn behind(values: []const f32, rate: f32) u32 {
             return if (@hasDecl(T, "behind")) T.behind(.{ .v = values[0..own] }, rate) else 0;
         }
-        fn begin(s: *Self, values: []const f32, clock: *const Clock) void {
+        pub fn begin(s: *Self, values: []const f32, clock: *const Clock) void {
             s.state.begin(.{ .v = values[0..own] }, clock);
         }
-        fn run(s: *Self, values: []const f32, in: *const In, out: []Pair, env: ?[]f32) void {
+        pub fn run(s: *Self, values: []const f32, in: *const In, out: []Pair, env: ?[]f32) void {
             const amount = if (T.info.whole) 1 else if (T.info.cv != null) values[own] * 0.01 else 0;
             const target = if (T.info.mix != null) values[list.len - 1] * 0.01 else 1;
             const from = if (s.mix < 0) target else s.mix;
@@ -219,26 +223,32 @@ pub const Fx = blk: {
     }
     break :blk @Union(.auto, Kind, &names, &types, &@splat(.{}));
 };
+/// A program may have only some of them, and says so in its root file. A plug-in for an MPC
+/// does, so that it does not carry the others along.
+fn here(comptime kind: Kind) bool {
+    const root = @import("root");
+    return !@hasDecl(root, "has") or root.has(@tagName(kind));
+}
 pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f32) !Fx {
     switch (kind) {
-        inline else => |k| return @unionInit(Fx, @tagName(k), try Effect(k).create(alloc, rate)),
+        inline else => |k| return if (comptime here(k)) @unionInit(Fx, @tagName(k), try Effect(k).create(alloc, rate)) else error.LeftOut,
     }
 }
 pub fn destroy(fx: Fx, alloc: std.mem.Allocator) void {
     switch (fx) {
-        inline else => |e| e.destroy(alloc),
+        inline else => |e, k| if (comptime here(k)) e.destroy(alloc),
     }
 }
 /// Once per block, before `run`. The values are in the order of `params`.
 pub fn begin(fx: Fx, values: []const f32, clock: *const Clock) void {
     switch (fx) {
-        inline else => |e| e.begin(values, clock),
+        inline else => |e, k| if (comptime here(k)) e.begin(values, clock),
     }
 }
 /// Any part of the block. It may come in one piece or frame by frame.
 pub fn run(fx: Fx, values: []const f32, in: *const In, out: []Pair, env: ?[]f32) void {
     switch (fx) {
-        inline else => |e| e.run(values, in, out, env),
+        inline else => |e, k| if (comptime here(k)) e.run(values, in, out, env),
     }
 }
 /// How many frames later the sound comes out than it goes in.
@@ -262,6 +272,8 @@ test {
     _ = @import("heirloom.zig");
     _ = OilCan;
     _ = Chamber;
+    _ = Vesper80;
+    _ = Horizon80;
     _ = Loudness;
     _ = @import("tests.zig");
     _ = @import("reverb_tests.zig");

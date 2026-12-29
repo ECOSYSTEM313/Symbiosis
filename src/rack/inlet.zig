@@ -4,7 +4,7 @@
 const std = @import("std");
 const sig = @import("signal.zig");
 const Ring = @import("ring.zig").Ring;
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Inlet = @This();
 
 pub const channels = sig.inputs;

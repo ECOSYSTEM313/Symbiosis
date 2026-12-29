@@ -21,7 +21,7 @@ pub const Host = @import("host.zig");
 const Plan = Patch.Plan;
 const Engine = @This();
 const Print = @import("../DJ/print.zig");
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 
 /// A message from a MIDI device. Times are the computer's own clock.
 pub const Played = struct {

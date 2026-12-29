@@ -1,6 +1,7 @@
 //! North Tuner measures audio without changing its pitch or delaying the signal.
 //! Its pitch jack follows the oscillator. Its error jack follows the chosen target.
 const std = @import("std");
+const Wide = @import("wide").Value;
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const dsp = @import("fx").dsp;
@@ -83,7 +84,7 @@ pub const Settings = struct {
 
 pub const Reading = packed struct { hz: f32 = 0, level: f32 = 0 };
 detector: Detector,
-shown: std.atomic.Value(u64) = .init(0),
+shown: Wide(u64) = .init(0),
 dirty: std.atomic.Value(bool) = .init(false),
 gain: f32 = -1,
 step: f32,

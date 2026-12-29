@@ -1,6 +1,7 @@
 //! Musical time in ticks. A point can change tempo at its tick or reach it
 //! gradually, with BPM linear in beat position from the preceding point.
 const std = @import("std");
+const Wide = @import("wide").Value;
 const Tempo = @This();
 
 /// From this tick on the song goes at this tempo, in beats per minute.
@@ -17,7 +18,7 @@ const epsilon = 0.000001;
 pub const Clock = struct {
     pub const State = packed struct(u64) { current: f32 = 138, queued: f32 = 0 };
     const Order = std.builtin.AtomicOrder;
-    state: std.atomic.Value(State) = .init(.{}),
+    state: Wide(State) = .init(.{}),
 
     pub fn load(c: *const Clock, comptime order: Order) f32 {
         return c.state.load(order).current;

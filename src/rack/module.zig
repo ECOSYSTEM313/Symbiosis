@@ -2,6 +2,7 @@
 //! plan is in use, only the audio thread touches anything but `params`, `rides`
 //! and `level`.
 const std = @import("std");
+const Wide = @import("wide").Value;
 const grain = @import("grain");
 const synth = @import("synth");
 const sig = @import("signal.zig");
@@ -16,6 +17,7 @@ const midi = @import("midi");
 const Drum = @import("drum.zig");
 pub const Pocket = @import("pocket.zig");
 pub const Parsec = @import("parsec.zig");
+pub const Nimbus = @import("nimbus.zig");
 const Sh101 = @import("sh101.zig");
 const Reef = @import("reef.zig");
 const Vintage = @import("vintage.zig");
@@ -37,7 +39,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec, nimbus };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -439,6 +441,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .fm1_wheel = Pocket.about(6),
     .reef = .{ .name = "Coral Reef", .what = "Every key its own", .words = "korg ps-3100 ps-3200 ps-3300 divide down divider organ string machine fully polyphonic resonator", .in = &.{ notes("Notes"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &Reef.params },
     .mega_parsec = .{ .name = "MegaParsec", .what = "Eight-slot hybrid synth", .words = "mega parsec modal brigade bbd fm granular wavetable terrain string poly", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y"), audio("Excite") }, .out = &.{ audio("Out"), cv("Env"), cv("LFO 1"), cv("Step 1") }, .params = &Parsec.P.params },
+    .nimbus = .{ .name = "Nimbus", .what = "Giant vector pad synth", .words = "pad poly polysynth ambient vector wavestate iridium hydrasynth prophet juno lyra chorus formant ladder lush drone mpe", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y"), cv("Vowel") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Nimbus.params },
     .sh101 = .{ .name = "SH-101", .what = "One-voice synth", .words = "analog mono bass roland", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
     // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
     .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &.{ audio("Out"), audio("Send A"), audio("Send B"), audio("Send C"), audio("Send D") }, .params = &Strip.params },
@@ -540,7 +543,7 @@ pub fn describe(kind: Kind) *const Descriptor {
 /// Resolve parameter positions once and keep the serialized names stable.
 pub fn voiceIndex(kind: Kind) ?u16 {
     return switch (kind) {
-        inline .voices, .mega_parsec, .sh101, .grain, .reef, .wolf16, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => |k| comptime for (describe(k).params, 0..) |p, i| {
+        inline .voices, .mega_parsec, .nimbus, .sh101, .grain, .reef, .wolf16, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => |k| comptime for (describe(k).params, 0..) |p, i| {
             if (std.mem.eql(u8, p.name, "VOICES")) break @as(u16, @intCast(i));
         } else @compileError("Missing VOICES parameter for " ++ @tagName(k)),
         else => null,
@@ -613,7 +616,7 @@ pub fn inserts(kind: Kind) bool {
 }
 /// Plays notes by itself, so it can stand between the two.
 pub fn instrument(kind: Kind) bool {
-    return kind == .grain or kind == .mega_parsec or kind == .sh101 or kind == .reef or std.mem.findScalar(Kind, &Pocket.kinds, kind) != null or kind == .drums or kind == .pigeon or synthOf(kind) != null;
+    return kind == .grain or kind == .mega_parsec or kind == .nimbus or kind == .sh101 or kind == .reef or std.mem.findScalar(Kind, &Pocket.kinds, kind) != null or kind == .drums or kind == .pigeon or synthOf(kind) != null;
 }
 /// The same as `inserts` for a module that exists: a plugin says what it is once it is loaded.
 pub fn effect(m: *const Module) bool {
@@ -709,7 +712,7 @@ pub const Ride = struct {
     cv_value: std.atomic.Value(u32) = .init(nobody),
     /// Set by the main thread. When a clip begins, the audio thread sends away who
     /// does not hold on.
-    hand: std.atomic.Value(Hand) = .init(.away),
+    hand: Wide(Hand) = .init(.away),
     /// Audio thread: the last block in which a clip moved it, and whose clip that was.
     block: u64 = 0,
     by: u32 = 0,
@@ -835,6 +838,7 @@ const State = union(enum) {
     delay: Delay,
     grain: *Grain,
     mega_parsec: *Parsec,
+    nimbus: *Nimbus,
     sh101: *Sh101,
     reef: *Reef,
     pocket: *Pocket,
@@ -956,13 +960,19 @@ pad: u8 = 0,
 /// Main thread: the drum pad, modulation matrix route or amplifier on the panel.
 chosen: u8 = 0,
 /// Pads that were hit with the mouse, one bit each.
-poked: std.atomic.Value(u64) = .init(0),
+poked: Wide(u64) = .init(0),
 /// An effect that is off lets the sound through as it is, and a MIDI device the notes.
 off: std.atomic.Value(bool) = .init(false),
 through: Glide = .{},
 /// Recent peak for the editor, as float bits.
 level: std.atomic.Value(u32) = .init(0),
 
+/// A plug-in for an MPC has a rack with one device in it, and carries no others along. Its
+/// root file says which kinds that needs.
+fn here(comptime kind: Kind) bool {
+    const root = @import("root");
+    return !@hasDecl(root, "has") or root.has(@tagName(kind));
+}
 fn make(alloc: std.mem.Allocator, comptime T: type) !*T {
     const x = try alloc.create(T);
     x.* = .{};
@@ -998,41 +1008,41 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             break :blk .{ .tape = t };
         },
         .voices => .{ .voices = .{} },
-        .analog => .{ .analog = try make(alloc, @TypeOf(m.state.analog.*)) },
-        .fm => .{ .fm = try make(alloc, Fm) },
-        .space => .{ .space = try make(alloc, @TypeOf(m.state.space.*)) },
-        .wavetable => blk: {
+        .analog => if (comptime !here(.analog)) return error.LeftOut else .{ .analog = try make(alloc, @TypeOf(m.state.analog.*)) },
+        .fm => if (comptime !here(.fm)) return error.LeftOut else .{ .fm = try make(alloc, Fm) },
+        .space => if (comptime !here(.space)) return error.LeftOut else .{ .space = try make(alloc, @TypeOf(m.state.space.*)) },
+        .wavetable => if (comptime !here(.wavetable)) return error.LeftOut else blk: {
             synth.Wavetable.prepare();
             break :blk .{ .wavetable = try make(alloc, Waves) };
         },
-        .terrain => blk: {
+        .terrain => if (comptime !here(.terrain)) return error.LeftOut else blk: {
             synth.Terrain.prepare();
             break :blk .{ .terrain = try make(alloc, @TypeOf(m.state.terrain.*)) };
         },
-        .granular => blk: {
+        .granular => if (comptime !here(.granular)) return error.LeftOut else blk: {
             synth.Granular.prepare();
             break :blk .{ .granular = try make(alloc, Clouds) };
         },
-        .string => .{ .string = try make(alloc, @TypeOf(m.state.string.*)) },
-        .chip => .{ .chip = try make(alloc, @TypeOf(m.state.chip.*)) },
-        .arcade => .{ .arcade = try make(alloc, @TypeOf(m.state.arcade.*)) },
-        .katydid => .{ .katydid = try make(alloc, @TypeOf(m.state.katydid.*)) },
-        .aspen_grove => .{ .aspen_grove = try make(alloc, @TypeOf(m.state.aspen_grove.*)) },
-        .lyrebird => blk: {
+        .string => if (comptime !here(.string)) return error.LeftOut else .{ .string = try make(alloc, @TypeOf(m.state.string.*)) },
+        .chip => if (comptime !here(.chip)) return error.LeftOut else .{ .chip = try make(alloc, @TypeOf(m.state.chip.*)) },
+        .arcade => if (comptime !here(.arcade)) return error.LeftOut else .{ .arcade = try make(alloc, @TypeOf(m.state.arcade.*)) },
+        .katydid => if (comptime !here(.katydid)) return error.LeftOut else .{ .katydid = try make(alloc, @TypeOf(m.state.katydid.*)) },
+        .aspen_grove => if (comptime !here(.aspen_grove)) return error.LeftOut else .{ .aspen_grove = try make(alloc, @TypeOf(m.state.aspen_grove.*)) },
+        .lyrebird => if (comptime !here(.lyrebird)) return error.LeftOut else blk: {
             synth.fold.prepare();
             break :blk .{ .lyrebird = try make(alloc, @TypeOf(m.state.lyrebird.*)) };
         },
-        .taproot => .{ .taproot = try make(alloc, @TypeOf(m.state.taproot.*)) },
-        .driftwood => .{ .driftwood = try make(alloc, @TypeOf(m.state.driftwood.*)) },
-        .gossamer => .{ .gossamer = try make(alloc, @TypeOf(m.state.gossamer.*)) },
-        .bulrush => .{ .bulrush = try make(alloc, @TypeOf(m.state.bulrush.*)) },
-        .chameleon => .{ .chameleon = try make(alloc, @TypeOf(m.state.chameleon.*)) },
+        .taproot => if (comptime !here(.taproot)) return error.LeftOut else .{ .taproot = try make(alloc, @TypeOf(m.state.taproot.*)) },
+        .driftwood => if (comptime !here(.driftwood)) return error.LeftOut else .{ .driftwood = try make(alloc, @TypeOf(m.state.driftwood.*)) },
+        .gossamer => if (comptime !here(.gossamer)) return error.LeftOut else .{ .gossamer = try make(alloc, @TypeOf(m.state.gossamer.*)) },
+        .bulrush => if (comptime !here(.bulrush)) return error.LeftOut else .{ .bulrush = try make(alloc, @TypeOf(m.state.bulrush.*)) },
+        .chameleon => if (comptime !here(.chameleon)) return error.LeftOut else .{ .chameleon = try make(alloc, @TypeOf(m.state.chameleon.*)) },
         .fiddlehead, .moonflower, .foothills, .dandelion => .{ .west = try West.create(alloc, westOf(kind).?) },
         .orb_weaver, .cicada, .stepping_stones, .beaver, .estuary, .whirlpool, .braided_river => .{ .works = try Works.create(alloc, worksOf(kind).?) },
         .dragonfly, .beehive, .centipede, .switchback, .crossroads => .{ .wilds = try Wilds.create(alloc, wildsOf(kind).?) },
         .trident, .geyser, .spillway, .headwaters => .{ .cabinet = .init(cabinetOf(kind).?) },
         .sapsucker, .bowerbird, .water_strider, .damselfly => .{ .marsh = try Marsh.create(alloc, marshOf(kind).?) },
-        .z1_filter => .{ .z1_filter = try make(alloc, Z1Filter) },
+        .z1_filter => if (comptime !here(.z1_filter)) return error.LeftOut else .{ .z1_filter = try make(alloc, Z1Filter) },
         .filter => blk: {
             synth.Filter.prepare();
             break :blk .{ .filter = try make(alloc, Filter) };
@@ -1049,14 +1059,15 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             @memset(line, both(0));
             break :blk .{ .delay = .{ .line = line } };
         },
-        .grain => blk: {
+        .grain => if (comptime !here(.grain)) return error.LeftOut else blk: {
             const g = try make(alloc, Grain);
             errdefer alloc.destroy(g);
             try g.engine.init(rate);
             break :blk .{ .grain = g };
         },
-        .mega_parsec => .{ .mega_parsec = try Parsec.create(alloc, id) },
-        .sh101 => blk: {
+        .mega_parsec => if (comptime !here(.mega_parsec)) return error.LeftOut else .{ .mega_parsec = try Parsec.create(alloc, id) },
+        .nimbus => if (comptime !here(.nimbus)) return error.LeftOut else .{ .nimbus = try Nimbus.create(alloc, id) },
+        .sh101 => if (comptime !here(.sh101)) return error.LeftOut else blk: {
             const x = try alloc.create(Sh101);
             x.* = .init(rate, id);
             break :blk .{ .sh101 = x };
@@ -1066,7 +1077,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             x.init(kind, rate);
             break :blk .{ .pocket = x };
         },
-        .reef => blk: {
+        .reef => if (comptime !here(.reef)) return error.LeftOut else blk: {
             const x = try alloc.create(Reef);
             x.* = .init(rate, id);
             break :blk .{ .reef = x };
@@ -1077,20 +1088,20 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             meter.* = .init(rate);
             break :blk .{ .out = .{ .analysis = meter } };
         },
-        .drums => .{ .drums = try make(alloc, Drum.Kit) },
-        .tuner => .{ .tuner = try Tuner.create(alloc, rate) },
+        .drums => if (comptime !here(.drums)) return error.LeftOut else .{ .drums = try make(alloc, Drum.Kit) },
+        .tuner => if (comptime !here(.tuner)) return error.LeftOut else .{ .tuner = try Tuner.create(alloc, rate) },
         .macros => .{ .macros = .{} },
-        .zones => .{ .zones = try make(alloc, Zones) },
-        .pigeon => .{ .pigeon = try make(alloc, Pigeon) },
-        .courier => .{ .courier = try make(alloc, Courier) },
+        .zones => if (comptime !here(.zones)) return error.LeftOut else .{ .zones = try make(alloc, Zones) },
+        .pigeon => if (comptime !here(.pigeon)) return error.LeftOut else .{ .pigeon = try make(alloc, Pigeon) },
+        .courier => if (comptime !here(.courier)) return error.LeftOut else .{ .courier = try make(alloc, Courier) },
         .blend => .{ .blend = .{} },
-        .starling => .{ .starling = try Starling.create(alloc, rate) },
+        .starling => if (comptime !here(.starling)) return error.LeftOut else .{ .starling = try Starling.create(alloc, rate) },
         .lfo => .{ .lfo = @splat(0) },
         .color => .{ .color = .{} },
         .transient => .{ .transient = .{ .setup = .init(rate) } },
         .protein_osc, .protein_filter, .protein_effect, .protein_control => .{ .protein = try .create(alloc, Protein.sortOf(kind).?, rate, id) },
         // Empty until somebody loads a unit.
-        .plugin => blk: {
+        .plugin => if (comptime !here(.plugin)) return error.LeftOut else blk: {
             const p = try alloc.create(Plugin);
             p.* = .{ .alloc = alloc };
             break :blk .{ .plugin = p };
@@ -1500,6 +1511,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             }
         },
         .mega_parsec => |x| x.process(m, in, ctx, from, to),
+        .nimbus => |x| x.process(m, in, ctx, from, to),
         .sh101 => |x| x.process(m, in, ctx, from, to),
         .pocket => |x| x.process(m, in, from, to),
         .reef => |x| x.process(m, in, ctx, from, to),

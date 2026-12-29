@@ -8,52 +8,14 @@ pub fn build(b: *std.Build) !void {
     const optimize = b.standardOptimizeOption(.{});
     const mac = target.result.os.tag == .macos;
     const link = (b.option(bool, "link", "Enable Ableton Link in the macOS app") orelse true) and mac;
-    const module = struct {
-        fn f(owner: *std.Build, path: []const u8, t: std.Build.ResolvedTarget, o: std.builtin.OptimizeMode) *std.Build.Module {
-            return owner.createModule(.{ .root_source_file = owner.path(path), .target = t, .optimize = o });
-        }
-    }.f;
-    const engines = module(b, "src/chrono/engines/root.zig", target, optimize);
-    const music = module(b, "src/chrono/composition.zig", target, optimize);
-    music.addImport("engines", engines);
-    const clip = module(b, "src/chrono/root.zig", target, optimize);
-    clip.addImport("chrono", music);
-    const grain = module(b, "src/grain/root.zig", target, optimize);
-    const synth = module(b, "src/synth/root.zig", target, optimize);
-    synth.addAnonymousImport("gliese", .{ .root_source_file = b.path("tests/gliese-710.txt") });
-    synth.addAnonymousImport("spectre", .{ .root_source_file = b.path("tests/spectre.txt") });
-    synth.addAnonymousImport("z1", .{ .root_source_file = b.path("tests/z1.txt") });
-    const drums = module(b, "src/drums/root.zig", target, optimize);
-    drums.addImport("grain", grain);
-    drums.addAnonymousImport("reference", .{ .root_source_file = b.path("tests/drums.txt") });
-    drums.addAnonymousImport("nest", .{ .root_source_file = b.path("tests/nest.txt") });
-    for ([_][]const u8{ "wolf", "wolf-brr" }) |name| drums.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });
-    const fx = module(b, "src/fx/root.zig", target, optimize);
-    fx.addAnonymousImport("chain", .{ .root_source_file = b.path("tests/z1-chain.txt") });
-    fx.addAnonymousImport("caves", .{ .root_source_file = b.path("tests/caves.txt") });
-    for ([_][]const u8{ "elder", "wolf-space" }) |name| fx.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });
-    const analog = module(b, "src/analog/root.zig", target, optimize);
-    // The drive circuits run at four times the rate, as the analog filters do.
-    fx.addImport("analog", analog);
-    const theory = module(b, "src/theory/root.zig", target, optimize);
-    theory.addImport("chrono", music);
-    const midi = module(b, "src/midi/root.zig", target, optimize);
-    midi.addImport("theory", theory);
-    const words = module(b, "src/words/root.zig", target, optimize);
-    words.addImport("theory", theory);
-    const watershed = module(b, "src/watershed/root.zig", target, optimize);
-    if (mac) {
-        for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
-        watershed.linkSystemLibrary("objc", .{});
-    }
-    const starling = module(b, "src/starling/root.zig", target, optimize);
-    const protein = module(b, "src/protein/root.zig", target, optimize);
+    const gear = Parts.make(b, target, optimize);
+    const engines, const music, const clip, const grain = .{ gear.engines, gear.music, gear.clip, gear.grain };
+    const synth, const drums, const fx, const analog = .{ gear.synth, gear.drums, gear.fx, gear.analog };
+    const theory, const midi, const words, const watershed = .{ gear.theory, gear.midi, gear.words, gear.watershed };
+    const starling, const protein, const control = .{ gear.starling, gear.protein, gear.control };
     const app = module(b, "src/main.zig", target, optimize);
     // The same devices for other programs.
     const plug = module(b, "src/plug.zig", target, optimize);
-    // Controllers and other computers, over Bluetooth, Ethernet and Wi-Fi.
-    const control = module(b, "src/control/root.zig", target, optimize);
-    control.link_libc = true;
     const plug_tests = module(b, "src/plug.zig", target, optimize);
     const plist = module(b, "src/plist.zig", target, .Debug);
     // Windows and Linux: the same songs, without a window so far.
@@ -70,19 +32,7 @@ pub fn build(b: *std.Build) !void {
         options.addOption(bool, "link", m == app and link);
         m.addOptions("options", options);
         if (m != plug) pocketSources(b, m);
-        m.addImport("clip", clip);
-        m.addImport("grain", grain);
-        m.addImport("synth", synth);
-        m.addImport("drums", drums);
-        m.addImport("fx", fx);
-        m.addImport("analog", analog);
-        m.addImport("midi", midi);
-        m.addImport("protein", protein);
-        m.addImport("watershed", watershed);
-        m.addImport("starling", starling);
-        m.addImport("theory", theory);
-        m.addImport("words", words);
-        m.addImport("control", control);
+        gear.give(m);
         if (!mac) {
             m.link_libc = true;
             continue;
@@ -211,6 +161,16 @@ pub fn build(b: *std.Build) !void {
     all.dependOn(pads);
 
     try glass(b, tablet);
+    const boxes = b.step("test-mpc", "Test the devices as an Akai MPC would load them");
+    const box = b.addTest(.{ .root_module = try mpc(b, gear, target, optimize), .filters = &.{"mpc."}, .test_runner = .{ .path = b.path("tests/runner.zig"), .mode = .simple } });
+    for (0..8) |i| {
+        const part = b.addRunArtifact(box);
+        part.addArgs(&.{ b.fmt("{d}", .{i}), "8" });
+        part.addPassthruArgs();
+        part.expectExitCode(0);
+        boxes.dependOn(&part.step);
+    }
+    all.dependOn(boxes);
 
     // The one Zig listing in the engineering guide is the tested source.
     const guide = @embedFile("Docs/Realtime_Scheduling.md");
@@ -278,6 +238,89 @@ pub fn build(b: *std.Build) !void {
     all.dependOn(quick);
     for ([_]*std.Build.Module{ engines, music, clip, grain }) |m| share(b, all, m, 4);
 }
+fn module(b: *std.Build, path: []const u8, t: std.Build.ResolvedTarget, o: std.builtin.OptimizeMode) *std.Build.Module {
+    return b.createModule(.{ .root_source_file = b.path(path), .target = t, .optimize = o });
+}
+/// What the programs share, for one kind of processor.
+const Parts = struct {
+    wide: *std.Build.Module,
+    engines: *std.Build.Module,
+    music: *std.Build.Module,
+    clip: *std.Build.Module,
+    grain: *std.Build.Module,
+    synth: *std.Build.Module,
+    drums: *std.Build.Module,
+    fx: *std.Build.Module,
+    analog: *std.Build.Module,
+    theory: *std.Build.Module,
+    midi: *std.Build.Module,
+    words: *std.Build.Module,
+    watershed: *std.Build.Module,
+    starling: *std.Build.Module,
+    protein: *std.Build.Module,
+    control: *std.Build.Module,
+
+    fn make(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) Parts {
+        // Shared 64-bit values, also for 32-bit ARM.
+        const wide = module(b, "src/wide.zig", target, optimize);
+        const engines = module(b, "src/chrono/engines/root.zig", target, optimize);
+        const music = module(b, "src/chrono/composition.zig", target, optimize);
+        music.addImport("engines", engines);
+        const clip = module(b, "src/chrono/root.zig", target, optimize);
+        clip.addImport("chrono", music);
+        const grain = module(b, "src/grain/root.zig", target, optimize);
+        for ([_]*std.Build.Module{ clip, grain }) |m| m.addImport("wide", wide);
+        const synth = module(b, "src/synth/root.zig", target, optimize);
+        synth.addAnonymousImport("gliese", .{ .root_source_file = b.path("tests/gliese-710.txt") });
+        synth.addAnonymousImport("spectre", .{ .root_source_file = b.path("tests/spectre.txt") });
+        synth.addAnonymousImport("z1", .{ .root_source_file = b.path("tests/z1.txt") });
+        const drums = module(b, "src/drums/root.zig", target, optimize);
+        drums.addImport("grain", grain);
+        drums.addAnonymousImport("reference", .{ .root_source_file = b.path("tests/drums.txt") });
+        drums.addAnonymousImport("nest", .{ .root_source_file = b.path("tests/nest.txt") });
+        for ([_][]const u8{ "wolf", "wolf-brr" }) |name| drums.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });
+        const fx = module(b, "src/fx/root.zig", target, optimize);
+        fx.addAnonymousImport("chain", .{ .root_source_file = b.path("tests/z1-chain.txt") });
+        fx.addAnonymousImport("caves", .{ .root_source_file = b.path("tests/caves.txt") });
+        for ([_][]const u8{ "elder", "wolf-space" }) |name| fx.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });
+        const analog = module(b, "src/analog/root.zig", target, optimize);
+        // The drive circuits run at four times the rate, as the analog filters do.
+        fx.addImport("analog", analog);
+        const theory = module(b, "src/theory/root.zig", target, optimize);
+        theory.addImport("chrono", music);
+        const midi = module(b, "src/midi/root.zig", target, optimize);
+        midi.addImport("theory", theory);
+        const words = module(b, "src/words/root.zig", target, optimize);
+        words.addImport("theory", theory);
+        const watershed = module(b, "src/watershed/root.zig", target, optimize);
+        if (target.result.os.tag == .macos) {
+            for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
+            watershed.linkSystemLibrary("objc", .{});
+        }
+        const starling = module(b, "src/starling/root.zig", target, optimize);
+        const protein = module(b, "src/protein/root.zig", target, optimize);
+        // Controllers and other computers, over Bluetooth, Ethernet and Wi-Fi.
+        const control = module(b, "src/control/root.zig", target, optimize);
+        control.link_libc = true;
+        return .{ .wide = wide, .engines = engines, .music = music, .clip = clip, .grain = grain, .synth = synth, .drums = drums, .fx = fx, .analog = analog, .theory = theory, .midi = midi, .words = words, .watershed = watershed, .starling = starling, .protein = protein, .control = control };
+    }
+    fn give(p: *const Parts, m: *std.Build.Module) void {
+        m.addImport("wide", p.wide);
+        m.addImport("clip", p.clip);
+        m.addImport("grain", p.grain);
+        m.addImport("synth", p.synth);
+        m.addImport("drums", p.drums);
+        m.addImport("fx", p.fx);
+        m.addImport("analog", p.analog);
+        m.addImport("theory", p.theory);
+        m.addImport("midi", p.midi);
+        m.addImport("words", p.words);
+        m.addImport("watershed", p.watershed);
+        m.addImport("starling", p.starling);
+        m.addImport("protein", p.protein);
+        m.addImport("control", p.control);
+    }
+};
 /// Only the standalone app and its tests use the Link SDK.
 fn ableton(b: *std.Build, app: *std.Build.Module, install: *std.Build.Step) !void {
     const sdk = try b.dependencyLazy("link", .{});
@@ -351,6 +394,64 @@ fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module) void 
         copy.step.dependOn(&sign.step);
         put.dependOn(&copy.step);
     }
+}
+
+/// The devices for the hardware of Akai, one folder for each. What it returns is for tests.
+fn mpc(b: *std.Build, native: Parts, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) !*std.Build.Module {
+    const list = @import("src/mpc/list.zig");
+    const step = b.step("mpc", "Build the devices as plug-ins for Akai MPCs. Add -Ddevice=NAME for one of them");
+    const only = b.option([]const u8, "device", "The word of one device, for zig build mpc");
+    const root = struct {
+        fn f(owner: *std.Build, path: []const u8, p: Parts, t: std.Build.ResolvedTarget, o: std.builtin.OptimizeMode, device: []const u8, whole: bool) *std.Build.Module {
+            const m = module(owner, path, t, o);
+            m.link_libc = true;
+            const options = owner.addOptions();
+            options.addOption(bool, "link", false);
+            options.addOption([]const u8, "device", device);
+            m.addOptions("options", options);
+            p.give(m);
+            if (whole) pocketSources(owner, m);
+            if (whole and t.result.os.tag == .macos) {
+                for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOKit", "IOSurface", "Metal" }) |name| m.linkFramework(name, .{});
+                m.linkSystemLibrary("objc", .{});
+            }
+            return m;
+        }
+    }.f;
+    if (only) |word| if (list.find(word) == null) step.dependOn(&b.addFail(b.fmt("No device for an MPC is called {s}. Their words are in src/mpc/list.zig.", .{word})).step);
+    // What is on the screen, and what the MPC has to know before it loads anything.
+    const writer = b.addRunArtifact(b.addExecutable(.{ .name = "mpc-pages", .root_module = root(b, "src/mpc_pages.zig", native, target, optimize, "", true) }));
+    const pages = writer.addOutputDirectoryArg("pages");
+    // A debug build would be too slow for the hardware.
+    const mode: std.builtin.OptimizeMode = if (optimize == .debug) .fast else optimize;
+    // The older ones, and those since the Live III. Both have a newer system library.
+    const processors = [_]struct { []const u8, std.Target.Query }{
+        .{ "arm32", .{ .cpu_arch = .arm, .os_tag = .linux, .abi = .gnueabihf, .glibc_version = .{ .major = 2, .minor = 31, .patch = 0 }, .cpu_model = .{ .explicit = &std.Target.arm.cpu.cortex_a17 } } },
+        .{ "arm64", .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu, .glibc_version = .{ .major = 2, .minor = 31, .patch = 0 }, .cpu_model = .{ .explicit = &std.Target.aarch64.cpu.cortex_a55 } } },
+    };
+    for (processors) |kind| {
+        const name, const query = kind;
+        const to = b.resolveTargetQuery(query);
+        const parts = Parts.make(b, to, mode);
+        for (&list.all) |*e| if (only == null or std.mem.eql(u8, only.?, e.word)) {
+            const m = root(b, "src/mpc.zig", parts, to, mode, e.word, e.instrument);
+            m.strip = true;
+            m.pic = true;
+            const lib = b.addLibrary(.{ .name = b.fmt("{s}-{s}", .{ e.word, name }), .linkage = .dynamic, .root_module = m });
+            // The program that loads it has names of its own.
+            lib.setVersionScript(b.path("src/mpc/exports.map"));
+            lib.link_gc_sections = true;
+            // A function that an MPC lacks shall stop the build, not the MPC.
+            lib.link_z_defs = true;
+            const place = b.fmt("mpc/VST2 Plugins/" ++ list.folder ++ "{s}", .{e.name});
+            step.dependOn(&b.addInstallFile(lib.getEmittedBin(), b.fmt("{s}/VST/{s}-{s}.so", .{ place, e.word, name })).step);
+            // The rest is there once for both.
+            if (to.result.cpu.arch == .arm) continue;
+            step.dependOn(&b.addInstallDirectory(.{ .source_dir = pages.path(b, e.word), .install_dir = .prefix, .install_subdir = place }).step);
+            step.dependOn(&b.addInstallFile(b.path("LICENSE"), b.fmt("{s}/LICENSE.txt", .{place})).step);
+        };
+    }
+    return root(b, "src/mpc.zig", native, target, optimize, "compressor", true);
 }
 
 /// The app for tablets and phones, in the form that its system wants.

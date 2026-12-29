@@ -5,7 +5,7 @@ const c = @import("common.zig");
 const Track = @import("../rack/track.zig");
 const Note = @import("../rack/signal.zig").Note;
 const Capture = @This();
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const room = 2048;
 const span = Track.bar * 4;
 const Record = packed struct(u64) {
@@ -30,7 +30,7 @@ pub fn reset(s: *Capture, tick: u32) void {
 }
 fn add(s: *Capture, e: Record) void {
     const i = s.head.load(.monotonic);
-    s.data[i % room].store(@bitCast(e), .release);
+    s.data[@intCast(i % room)].store(@bitCast(e), .release);
     s.head.store(i + 1, .release);
 }
 pub fn note(s: *Capture, tick: u32, n: Note) void {

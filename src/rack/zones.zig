@@ -10,7 +10,7 @@ const Module = @import("module.zig");
 const sig = @import("signal.zig");
 const Track = @import("track.zig");
 const midi = @import("midi");
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Zones = @This();
 
 pub const count = 4;

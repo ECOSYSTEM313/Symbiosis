@@ -7,7 +7,7 @@ const std = @import("std");
 const Exchange = @import("exchange.zig").Exchange;
 const Fourier = @import("starling").tone.Fourier;
 const channels = @import("signal.zig").inputs;
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Self = @This();
 
 pub const max_delay = 2048;

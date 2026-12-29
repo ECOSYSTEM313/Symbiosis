@@ -316,11 +316,11 @@ pub const Bits = struct {
             .feedback => {
                 const start = n - n % again;
                 b.row = orbit(b.row, long, start);
-                for (start + 1..n + 1) |k| b.step(rule, long, in, change, throw(k, voice, seed));
+                for (@intCast(start + 1)..@intCast(n + 1)) |k| b.step(rule, long, in, change, throw(k, voice, seed));
             },
             // The last ones are all there is.
-            .dice => for (n -| 16..n + 1) |k| if (k > 0) b.step(rule, long, in, change, throw(k, voice, seed)),
-            .input => for (n -| 1024..n + 1) |k| if (k > 0) b.step(rule, long, in, change, throw(k, voice, seed)),
+            .dice => for (@intCast(n -| 16)..@intCast(n + 1)) |k| if (k > 0) b.step(rule, long, in, change, throw(k, voice, seed)),
+            .input => for (@intCast(n -| 1024)..@intCast(n + 1)) |k| if (k > 0) b.step(rule, long, in, change, throw(k, voice, seed)),
         }
         return b;
     }

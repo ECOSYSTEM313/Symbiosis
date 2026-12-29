@@ -3,7 +3,7 @@ const std = @import("std");
 const midi = @import("midi");
 const sig = @import("../signal.zig");
 const Label = @import("../label.zig");
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 
 /// A setting of a plug-in that a knob can turn.
 pub const Parameter = struct {

@@ -10,6 +10,9 @@ const Ref = ?*anyopaque;
 comptime {
     if (os == .macos) @compileError("macOS has all of this");
 }
+export fn AUParameterListenerNotify(_: Ref, _: Ref, _: Ref) i32 {
+    return no;
+}
 export fn AudioComponentCopyName(_: Ref, _: Ref) i32 {
     return no;
 }

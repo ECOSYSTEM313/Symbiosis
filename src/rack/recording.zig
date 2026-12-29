@@ -2,6 +2,7 @@
 //! who uses it. Nobody changes it after that, except that a track writes to one
 //! while it records.
 const std = @import("std");
+const Wide = @import("wide").Value;
 const sig = @import("signal.zig");
 const Label = @import("label.zig");
 const Pair = sig.Pair;
@@ -52,15 +53,15 @@ pub const Live = struct {
     steps: std.atomic.Value(u32) = .init(0),
     /// How many ticks of the song it took, or the last round of it, as float bits.
     /// None if nobody knows.
-    ticks: std.atomic.Value(u64) = .init(0),
+    ticks: Wide(u64) = .init(0),
     /// If it goes round after round: how many of them are over, and with which
     /// frame each one was.
     rounds: std.atomic.Value(u32) = .init(0),
     marks: [64]std.atomic.Value(u32) = @splat(.init(0)),
     /// If it goes along the timeline, a round lasts for as long as nothing there is left
     /// out: the places where each one began and ended, in ticks as float bits.
-    places: [64]std.atomic.Value(u64) = @splat(.init(0)),
-    ends: [64]std.atomic.Value(u64) = @splat(.init(0)),
+    places: [64]Wide(u64) = @splat(.init(0)),
+    ends: [64]Wide(u64) = @splat(.init(0)),
     /// Main thread: it ends with the bar, or at once if it goes round or along the
     /// timeline.
     enough: std.atomic.Value(bool) = .init(false),

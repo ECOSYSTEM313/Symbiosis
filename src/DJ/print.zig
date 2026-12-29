@@ -3,6 +3,7 @@
 //! changes and rests. The audio thread owns all mutable state except the
 //! snapshot exchange and atomic stereo frames shared with one main reader.
 const std = @import("std");
+const wide = @import("wide");
 const sig = @import("../rack/signal.zig");
 const Exchange = @import("../rack/exchange.zig").Exchange;
 const Print = @This();
@@ -99,7 +100,7 @@ pub fn push(p: *Print, ctx: *const sig.Context, out: []const sig.Pair) void {
     p.reserved.store(end, .release);
     var i = p.written % p.words.len;
     for (out) |frame| {
-        @atomicStore(u64, &p.words[i], @bitCast(frame), .release);
+        wide.put(&p.words[i], @bitCast(frame));
         i += 1;
         if (i == p.words.len) i = 0;
     }
@@ -132,7 +133,7 @@ pub fn last(p: *Print, alloc: std.mem.Allocator) ![]sig.Pair {
     errdefer alloc.free(frames);
     var i = w.first % p.words.len;
     for (frames) |*frame| {
-        frame.* = @bitCast(@atomicLoad(u64, &p.words[i], .acquire));
+        frame.* = @bitCast(wide.get(&p.words[i]));
         i += 1;
         if (i == p.words.len) i = 0;
     }

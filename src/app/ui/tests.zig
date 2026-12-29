@@ -129,6 +129,16 @@ test "so do those of the third quarter" {
 test "so do those of the last quarter" {
     try turnAll(3);
 }
+/// Turns the pages of a Mega Parsec until this is on one.
+fn leaf(t: Test, view: anytype, action: Action) !@typeInfo(@typeInfo(@TypeOf(Test.spot)).@"fn".return_type.?).error_union.payload {
+    for (0..13) |tab| for (0..8) |slot| for (0..8) |row| {
+        view.tab = tab;
+        view.slot = slot;
+        view.row = row;
+        return t.spot(action) catch continue;
+    };
+    return error.NotOnScreen;
+}
 /// In four parts, which can run at the same time.
 fn turnAll(part: usize) !void {
     const t = try Test.init();
@@ -168,6 +178,8 @@ fn turnAll(part: usize) !void {
             const setting = Setting{ .id = m.id, .index = i };
             const action: Action = if (p.labels != null) .{ .choice = .{ .setting = setting, .by = 1 } } else .{ .knob = setting };
             const at = t.spot(action) catch blk: {
+                // Mega Parsec shows its settings page by page.
+                if (m.state == .mega_parsec) break :blk try leaf(t, m.state.mega_parsec, action);
                 // A wide strip can put both knobs and choices beyond the right edge.
                 const a = t.ui.areas().main;
                 const b = rack.box(t.ui, m.id) orelse return error.NotOnScreen;

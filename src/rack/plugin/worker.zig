@@ -10,7 +10,7 @@ const sig = @import("../signal.zig");
 const common = @import("common.zig");
 const Alloc = std.mem.Allocator;
 const Worker = @This();
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 
 pub const Setup = struct { io: std.Io, exe: []const u8 };
 pub var setup: ?Setup = null;

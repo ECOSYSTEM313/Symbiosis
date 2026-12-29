@@ -17,7 +17,7 @@ const Take = Comp.Take;
 pub const Pins = Comp.Pins;
 const Pair = sig.Pair;
 const both = sig.both;
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Tape = @This();
 const epsilon = 0.000001;
 /// The second jack: the place in the clip, from 0 to 1.

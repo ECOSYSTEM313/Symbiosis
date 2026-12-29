@@ -1,6 +1,7 @@
 //! The audio thread owns this state. Times are in samples except the transport
 //! cursor (sixteenths) and the scan offset (fractions of a source).
 const std = @import("std");
+const Wide = @import("wide").Value;
 const ctrl = @import("controls.zig");
 const project = @import("project.zig");
 const Fx = @import("effects.zig");
@@ -134,7 +135,7 @@ pub const Status = struct {
     peak: std.atomic.Value(u32) = .init(0),
     tempo: std.atomic.Value(u32) = .init(118),
     offset: std.atomic.Value(u32) = .init(0),
-    dots: [64]std.atomic.Value(u64) = @splat(.init(0)),
+    dots: [64]Wide(u64) = @splat(.init(0)),
     // Masks the editor clears once shown: pads that fired, scale degrees that grains used.
     hits: std.atomic.Value(u32) = .init(0),
     used: std.atomic.Value(u32) = .init(0),

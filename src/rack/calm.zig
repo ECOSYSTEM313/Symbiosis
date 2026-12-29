@@ -1,20 +1,25 @@
 //! Numbers that are too small to be heard, but take the processor many times as long as
 //! others. Filters and echoes that die away end in them. While somebody holds this, they
 //! are zero on this thread.
-const arch = @import("builtin").cpu.arch;
+const cpu = @import("builtin").cpu;
+/// A small ARM processor may come without the part for fractions.
+const arch = if (cpu.arch == .arm and !@import("std").Target.arm.featureSetHas(cpu.features, .vfp2)) .other else cpu.arch;
 const Calm = @This();
 was: usize,
 
 /// The bit of an ARM processor for that, and those of an Intel processor for what goes in
 /// and what comes out.
 const bits: usize = switch (arch) {
-    .aarch64 => 1 << 24,
+    .aarch64, .arm => 1 << 24,
     .x86_64 => 1 << 15 | 1 << 6,
     else => 0,
 };
 fn read() usize {
     switch (arch) {
         .aarch64 => return asm volatile ("mrs %[x], fpcr"
+            : [x] "=r" (-> usize),
+        ),
+        .arm => return asm volatile ("vmrs %[x], fpscr"
             : [x] "=r" (-> usize),
         ),
         .x86_64 => {
@@ -30,6 +35,10 @@ fn read() usize {
 fn write(x: usize) void {
     switch (arch) {
         .aarch64 => asm volatile ("msr fpcr, %[x]"
+            :
+            : [x] "r" (x),
+        ),
+        .arm => asm volatile ("vmsr fpscr, %[x]"
             :
             : [x] "r" (x),
         ),

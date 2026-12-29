@@ -6,7 +6,7 @@ const sig = @import("signal.zig");
 const Mpe = @import("midi").Mpe;
 const Curves = @import("curves.zig");
 const Performance = @This();
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 pub const capacity = 8192;
 pub const free = std.math.maxInt(u32);
 const Kind = enum(u2) { down, up, wheel };
@@ -41,10 +41,10 @@ fn push(p: *Performance, ctx: *const sig.Context, l: *const sig.Live, e: Event) 
     item.tick = @truncate(p.last);
     const i = p.head.load(.monotonic);
     const position: u32 = if (ctx.playing) @intFromFloat(std.math.clamp(@round(ctx.place() + dt), 0, free - 1)) else free;
-    p.positions[i % capacity].store(position, .release);
-    p.members[i % capacity].store(@bitCast(l.member), .release);
-    p.ports[i % capacity].store(l.port, .release);
-    p.events[i % capacity].store(@bitCast(item), .release);
+    p.positions[@intCast(i % capacity)].store(position, .release);
+    p.members[@intCast(i % capacity)].store(@bitCast(l.member), .release);
+    p.ports[@intCast(i % capacity)].store(l.port, .release);
+    p.events[@intCast(i % capacity)].store(@bitCast(item), .release);
     p.head.store(i + 1, .release);
 }
 pub fn note(p: *Performance, ctx: *const sig.Context, l: *const sig.Live, lane: u2) void {

@@ -61,7 +61,7 @@ pub const info = Info{
         d.knob("DAMP", 40),
         d.knob("SPEAKER", 50),
         d.knob("DRIVE", 25),
-        d.curved("PRE DELAY", 0, 120, 14),
+        d.range("PRE DELAY", 0, 120, 14),
         d.curved("LOW CUT", 20, 600, 110),
         d.knob("WIDTH", 80),
     },

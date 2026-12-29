@@ -3,6 +3,7 @@
 const linux = @import("builtin").os.tag == .linux;
 const Ports = @import("performance/ports.zig");
 const std = @import("std");
+const Wide = @import("wide").Value;
 const builtin = @import("builtin");
 const drivers = @import("drivers");
 const Greeting = @import("app/greeting.zig");
@@ -29,8 +30,8 @@ const Bridge = struct {
     peak: std.atomic.Value(u32) = .init(0),
     load: std.atomic.Value(u32) = .init(0),
     /// Nanoseconds that all calls have used, and frames they have made.
-    spent: std.atomic.Value(u64) = .init(0),
-    made: std.atomic.Value(u64) = .init(0),
+    spent: Wide(u64) = .init(0),
+    made: Wide(u64) = .init(0),
     rate: f64,
     io: std.Io,
 

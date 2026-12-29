@@ -15,7 +15,7 @@ const panel = @import("../app/ui/panel.zig");
 const Label = @import("../rack/label.zig");
 const midi = @import("midi");
 const Shelf = @import("shelf.zig");
-const Atomic = std.atomic.Value;
+const Atomic = @import("wide").Value;
 const Core = @This();
 pub const Device = Shelf.Device;
 
