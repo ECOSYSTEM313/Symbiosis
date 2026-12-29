@@ -4,6 +4,9 @@ const std = @import("std");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Timeline = Session.Timeline;
+const Map = @import("../rack/beatmap.zig");
+const Pins = @import("../rack/pins.zig");
+const Pin = Pins.Pin;
 pub const Tape = Module.Tape;
 const Status = @TypeOf(@as(Tape, undefined).deck).Status;
 pub const count = 6;
@@ -202,7 +205,11 @@ pub fn set(s: *Session, k: Target, value: f32) void {
             a.sync = false;
             a.phase = false;
         },
-        .bpm => a.bpm = @round((20 + 380 * @as(f64, v)) * 100) / 100,
+        .bpm => {
+            a.bpm = @round((20 + 380 * @as(f64, v)) * 100) / 100;
+            // Who says what tempo it has says that it keeps it.
+            if (a.bpm != t.deck.settings.bpm) t.deck.pin(s.engine.alloc, &.{}) catch return;
+        },
         .low, .mid, .high => {
             const m = effect(s, k.number, .eq3) orelse return;
             const i = @backingInt(k.op) - @backingInt(Op.low);
@@ -225,7 +232,132 @@ pub fn set(s: *Session, k: Target, value: f32) void {
 pub fn snap(t: *const Tape, seconds: f64) f64 {
     const a = t.deck.settings;
     if (!a.quantize) return seconds;
+    if (t.deck.pins != null) if (t.deck.ruler()) |r| return @max(0, r.frameAt(@round(r.beatAt(seconds * r.rate))) / r.rate);
     return @max(0, a.anchor + @round((seconds - a.anchor) * a.bpm / 60) * 60 / a.bpm);
+}
+/// The beats of a deck as somebody has found or moved them.
+pub const Beats = struct { bpm: f64, anchor: f64, pins: []const Pin };
+fn put(s: *Session, t: *Tape, b: Beats) !void {
+    if (!(b.bpm >= 20 and b.bpm <= 400)) return error.PinTooNear;
+    if (b.pins.len > Pins.most) return error.TooManyPins;
+    if (!Pins.fits(b.pins)) return error.PinTooNear;
+    try t.deck.pin(s.engine.alloc, b.pins);
+    var a = t.deck.settings;
+    a.bpm = b.bpm;
+    a.anchor = b.anchor;
+    t.deck.set(a);
+}
+/// Finds them by the drums, all of them anew.
+pub fn listen(s: *Session, n: u3) !void {
+    const t = get(s, n) orelse return error.EmptyDeck;
+    const snd = t.deck.sound orelse return error.EmptyDeck;
+    var m = try Map.find(s.engine.alloc, snd, snd.said()) orelse return error.NoBeat;
+    defer m.deinit();
+    try put(s, t, .{ .bpm = m.even(), .anchor = m.anchor(snd.rate), .pins = m.bends() });
+}
+/// Finds only those behind the playhead. The beat next to it stays where it is.
+pub fn onward(s: *Session, n: u3) !void {
+    const t = get(s, n) orelse return error.EmptyDeck;
+    const d = &t.deck;
+    const r = d.ruler() orelse return error.EmptyDeck;
+    const a = s.engine.alloc;
+    var all: std.ArrayList(Pin) = .empty;
+    defer all.deinit(a);
+    const beat = @round(r.beatAt(d.status().seconds * r.rate));
+    const here = Pin{ .frame = @intFromFloat(@round(r.frameAt(beat))), .at = Pins.clean(Pins.placeOf(r.pins, r.anchor) + beat * r.period()) };
+    for (r.pins) |p| if (p.frame < here.frame and Pins.near(p, here)) try all.append(a, p);
+    // What is before it stays as it is, even if nothing has held it yet.
+    if (all.items.len == 0) {
+        const first = Pin{ .frame = @intFromFloat(@round(r.anchor)), .at = Pins.clean(Pins.placeOf(r.pins, r.anchor)) };
+        if (Pins.near(first, here)) try all.append(a, first);
+    }
+    const more = try Map.onward(a, d.sound.?, here, r.period());
+    defer a.free(more);
+    try all.appendSlice(a, more);
+    try level(s, t, &r, all.items);
+}
+/// Gives the deck pins, with the tempo that the song has from the first one to the last.
+/// The first beat stays a beat.
+fn level(s: *Session, t: *Tape, r: *const Tape.Deck.Ruler, items: []const Pin) !void {
+    const first = items[0];
+    const last = items[items.len - 1];
+    const beats = (last.at - first.at) / r.period();
+    const bpm = @round(6000 * r.rate * beats / @as(f64, @floatFromInt(last.frame - first.frame))) / 100;
+    if (!(bpm >= 20 and bpm <= 400)) return error.PinTooNear;
+    const zero = Pins.placeOf(r.pins, r.anchor);
+    const all = try s.engine.alloc.dupe(Pin, items);
+    defer s.engine.alloc.free(all);
+    for (all) |*p| p.at = Pins.clean(r.anchor + (p.at - zero) * r.bpm / bpm);
+    try put(s, t, .{ .bpm = bpm, .anchor = std.math.clamp(Pins.frameOf(all, r.anchor) / r.rate, 0, t.deck.sound.?.time()), .pins = all });
+}
+/// A beat belongs at this frame. The others that have pins stay, and so does beat zero.
+/// `was` is how they were before somebody took hold of it.
+pub fn bend(s: *Session, n: u3, was: Beats, beat: f64, frame: f64) !void {
+    const t = get(s, n) orelse return error.EmptyDeck;
+    const snd = t.deck.sound orelse return error.EmptyDeck;
+    const a = s.engine.alloc;
+    const old = (Tape.Deck.Settings{ .bpm = was.bpm, .anchor = was.anchor }).ruler(snd.rate, was.pins);
+    const zero = Pins.placeOf(old.pins, old.anchor);
+    const here = Pin{ .frame = @intFromFloat(@round(std.math.clamp(frame, 0, @as(f64, @floatFromInt(snd.frames.len - 1))))), .at = Pins.clean(zero + beat * old.period()) };
+    // Without pins, beat zero takes all of them along.
+    if (was.pins.len == 0 and beat == 0) return put(s, t, .{ .bpm = was.bpm, .anchor = @as(f64, @floatFromInt(here.frame)) / snd.rate, .pins = &.{} });
+    var all: std.ArrayList(Pin) = .empty;
+    defer all.deinit(a);
+    if (was.pins.len == 0) try all.append(a, .{ .frame = @intFromFloat(@round(old.anchor)), .at = Pins.clean(zero) }) else for (was.pins) |p| {
+        if (@abs(p.at - here.at) > 1) try all.append(a, p);
+    }
+    const k = for (all.items, 0..) |p, i| {
+        if (p.at > here.at) break i;
+    } else all.items.len;
+    try all.insert(a, k, here);
+    if (all.items.len > Pins.most) return error.TooManyPins;
+    if (!Pins.fits(all.items)) return error.PinTooNear;
+    // Everything is counted by what it was before, so that nothing adds up on the way.
+    try level(s, t, &old, all.items);
+}
+/// Which pin holds this beat.
+pub fn pinAt(r: *const Tape.Deck.Ruler, beat: f64) ?usize {
+    const at = Pins.placeOf(r.pins, r.anchor) + beat * r.period();
+    return for (r.pins, 0..) |p, i| {
+        if (@abs(p.at - at) <= 1) break i;
+    } else null;
+}
+/// Takes the pin of a beat away. With only two, all of them go.
+pub fn loosen(s: *Session, n: u3, beat: f64) !void {
+    const t = get(s, n) orelse return error.EmptyDeck;
+    const r = t.deck.ruler() orelse return error.EmptyDeck;
+    const k = pinAt(&r, beat) orelse return;
+    if (r.pins.len < 3) return straight(s, n);
+    const all = try s.engine.alloc.alloc(Pin, r.pins.len - 1);
+    defer s.engine.alloc.free(all);
+    @memcpy(all[0..k], r.pins[0..k]);
+    @memcpy(all[k..], r.pins[k + 1 ..]);
+    try level(s, t, &r, all);
+}
+/// All beats are equally long, by the tempo that the song has on average.
+pub fn straight(s: *Session, n: u3) !void {
+    const t = get(s, n) orelse return error.EmptyDeck;
+    if (t.deck.sound == null) return error.EmptyDeck;
+    try put(s, t, .{ .bpm = t.deck.settings.bpm, .anchor = t.deck.settings.anchor, .pins = &.{} });
+}
+/// So many seconds later, or earlier.
+pub fn nudge(s: *Session, n: u3, by: f64) !void {
+    const t = get(s, n) orelse return error.EmptyDeck;
+    const r = t.deck.ruler() orelse return error.EmptyDeck;
+    const far = @round(std.math.clamp(r.anchor + by * r.rate, 0, @as(f64, @floatFromInt(t.deck.sound.?.frames.len))) - r.anchor);
+    const all = try s.engine.alloc.dupe(Pin, r.pins);
+    defer s.engine.alloc.free(all);
+    for (all) |*p| p.frame += @intFromFloat(far);
+    try put(s, t, .{ .bpm = r.bpm, .anchor = (r.anchor + far) / r.rate, .pins = all });
+}
+/// The same beats counted twice as fast, or half as fast.
+pub fn times(s: *Session, n: u3, by: f64) !void {
+    const t = get(s, n) orelse return error.EmptyDeck;
+    if (t.deck.sound == null) return error.EmptyDeck;
+    var a = t.deck.settings;
+    if (a.bpm * by < 20 or a.bpm * by > 400) return;
+    a.bpm *= by;
+    t.deck.set(a);
 }
 pub fn stop(s: *Session) void {
     for (s.strips.items) |*x| if (x.module.state == .tape and x.module.state.tape.deck_number != null) {
@@ -242,21 +374,26 @@ fn slice(s: *Session, t: *Tape, state: Status, last: bool) !*Session.Slot {
     const d = &t.deck;
     const snd = d.sound orelse return error.EmptyDeck;
     const a = d.settings;
-    if (last and state.captured + 0.0001 < 8 * 60 / a.bpm) return error.ShortRun;
+    const r = d.ruler().?;
+    const now = state.seconds * r.rate;
+    const eight = if (d.pins == null) 8 * 60 / a.bpm else (now - r.frameAt(r.beatAt(now) - 8)) / r.rate;
+    if (last and state.captured + 0.0001 < eight) return error.ShortRun;
     const loop = !last and state.looping;
     const beats = if (loop) state.loop_beats else 8;
-    const seconds = if (last) @max(0, state.seconds - 8 * 60 / a.bpm) else if (loop) state.loop_start else snap(t, state.seconds);
+    const seconds = if (last) @max(0, state.seconds - eight) else if (loop) state.loop_start else snap(t, state.seconds);
     const start: usize = @intFromFloat(@round(seconds * snd.rate));
     if (start >= snd.frames.len) return error.EmptyDeck;
     const steps: u16 = @intFromFloat(std.math.clamp(@round(beats * 4), 1, Tape.Clip.max_steps));
+    const from: u32 = @intFromFloat(@round(std.math.clamp(Pins.placeOf(r.pins, @floatFromInt(start)), 0, @as(f64, @floatFromInt(std.math.maxInt(u32))))));
     snd.refs += 1;
-    const slot = try s.soundSlot(.one(.{ .sound = snd, .from = @intCast(start), .tempo = @intFromFloat(@round(a.bpm * 100)) }));
+    if (d.pins) |p| p.refs += 1;
+    const slot = try s.soundSlot(.one(.{ .sound = snd, .from = from, .tempo = @intFromFloat(@round(a.bpm * 100)), .pins = d.pins }));
     var label = "Deck A".*;
     label[5] = letters[t.deck_number.?];
     slot.name = .from(&label);
     const c = &slot.body.sound;
     c.steps = steps;
-    c.warp = if (a.lock) .tones else .repitch;
+    c.warp = if (a.lock) .mix else .repitch;
     c.loop = true;
     return slot;
 }

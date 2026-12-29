@@ -33,7 +33,7 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 | --- | --- |
 | Grid and timeline | The same tracks in both, scenes, launch quantization, writing a performance into the timeline |
 | Editing | Piano roll, step sequencer, tracker, score, chords, lyrics, drum grid, edits across tracks, fades and crossfades |
-| Audio | Recording, takes and comping, warp pins and warp edit, block fades |
+| Audio | Recording, takes and comping, [warping by itself](../README.md#in-time-by-itself), warp pins and warp edit, a stretch for whole mixes, [slicing to drum pads](../README.md#slices), block fades |
 | Time | Mixed meter, stepped tempo changes and ramps |
 | [Set lists and stage view](STAGE.md) | Sections, cues, keys, count-ins, endings, lyric display, lock, MIDI pedal assignments and a backup mix |
 | Automation | Clip lanes and song lanes, with Read, Touch, Latch and Write |

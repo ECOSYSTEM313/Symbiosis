@@ -10,7 +10,7 @@ const midi = @import("midi");
 const Session = @import("session.zig");
 const Recorder = @import("recorder.zig");
 const Takes = @import("takes.zig");
-const Groups = Session.Groups;
+const Beside = @import("beside.zig");
 const Timeline = Session.Timeline;
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
@@ -245,59 +245,19 @@ pub fn insert(j: *Ear, s: *Session) !void {
     const now = &old.body.sound;
     const free = now.warp == .off or now.warp == .repitch;
     if (!now.comp.alike(&j.was.comp) or now.steps != j.was.steps or now.warp != j.was.warp or now.transpose != j.was.transpose or now.cents != j.was.cents or now.reverse != j.was.reverse or free and Timeline.speedOf(s, j.clip) != j.song) return error.ClipChanged;
-    const name = old.name;
-    const spot = s.spotOf(j.clip);
-    const me = if (spot) |x| x.strip else Timeline.find(s, j.clip).?.strip;
-    try s.history.mark(s);
-    const looks = .{ s.open, s.time.front, s.time.open };
-    const source = s.strips.items[me].module;
-    const added = try s.addTrack(.midi);
-    const mine = s.strips.items[added].module;
-    errdefer {
-        s.removeStrip(indexOf(s, mine)) catch {};
-        s.open = looks[0];
-        s.time.front = looks[1];
-        s.time.open = looks[2];
-    }
-    _ = try s.load(added, player(j.way), null);
-    s.strips.items[added].name = .from(names.get(j.way));
-    // It stands beside the other one, also in a group. One that leads others keeps
-    // them together.
-    const at = indexOf(s, source);
-    const into = if (Groups.over(s, at)) |g| s.strips.items[g].module.id else 0;
-    const i = Groups.move(s, added, .{ .before = Groups.end(s, at), .into = into }) catch |e| if (e == error.Nested) added else return e;
-    const slot = try s.blankSlot(i);
-    var kept = false;
-    errdefer if (!kept) s.discard(slot);
-    const c = &slot.body.notes.clip;
+    j.made = try Beside.lay(s, j.clip, j);
+    j.seal = sealOf(&s.clipBy(j.made).?.body.notes.clip);
+}
+// What `Beside` asks for.
+pub fn trackName(j: *const Ear) []const u8 {
+    return names.get(j.way);
+}
+pub fn equip(j: *const Ear, s: *Session, track: usize) !void {
+    _ = try s.load(track, player(j.way), null);
+}
+pub fn write(j: *const Ear, c: *Track.Clip) !void {
     c.steps = j.was.steps;
-    c.silent = 0;
-    slot.name = name;
     try j.fill(c);
-    j.made = c.id;
-    j.seal = sealOf(c);
-    if (spot) |x| {
-        const y = &s.strips.items[i];
-        y.clips[x.scene] = slot;
-        kept = true;
-        // Who hears the sound hears the notes from the next bar on.
-        if (s.strips.items[indexOf(s, source)].launched == x.scene and s.engine.where() != null) s.launch(.{ .strip = i, .scene = x.scene });
-    } else {
-        const leaf = try Timeline.Leaf.create(s.engine.alloc, slot);
-        errdefer leaf.release();
-        // Notes follow the timing of the take. Its fades belong to the audio alone.
-        const audio = Timeline.at(s, Timeline.find(s, j.clip).?);
-        const b = Timeline.Block{ .id = Timeline.number(s), .leaf = leaf, .at = audio.at, .long = audio.long, .from = audio.from };
-        try Timeline.lay(s.engine.alloc, &s.strips.items[i].line, b, s);
-        j.made = b.id;
-        kept = true;
-        s.discard(slot);
-        Timeline.settle(s, i);
-    }
-    s.balance();
-    // What somebody looks at stays open.
-    if (spot) |x| s.show(.{ .strip = indexOf(s, source), .scene = x.scene }) else Timeline.show(s, j.clip) catch {};
-    s.history.mark(s) catch {};
 }
 /// Whether the notes are still there as they were written.
 pub const State = enum { gone, changed, there };
@@ -329,9 +289,4 @@ pub fn again(j: *Ear, s: *Session, sense: f32, bends: bool) !void {
     };
     j.seal = sealOf(c);
     s.changed(j.made);
-}
-fn indexOf(s: *const Session, m: *const Module) usize {
-    return for (s.strips.items, 0..) |*x, i| {
-        if (x.module == m) break i;
-    } else unreachable;
 }

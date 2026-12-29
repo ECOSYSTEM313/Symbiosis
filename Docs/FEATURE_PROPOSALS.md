@@ -58,7 +58,7 @@ notes.
 | Nonlinear clip performance | Clip/scene grid, row launch, MIDI mapping | Clip Launcher integrated with Arranger | Session View integrated with Arrangement | The grid is a solid foundation; add an arrangement without discarding it |
 | Linear arrangement | Not yet available | Arranger timeline and audio comping | Arrangement View, recording Session performances into the timeline, audio/MIDI comping | Highest-impact workflow gap |
 | Audio comping | Audio take lanes and section comping | Comping in Arranger and Clip Launcher | Audio and MIDI take comping | Current audio workflow is competitive; preserve non-destructive takes |
-| Audio timing/editing | Warp modes (Off, Re-pitch, Beats, Tones, Texture), loop, reverse, transpose | Multiple stretching algorithms, clip-level audio editing, onset splitting, aliases | Real-time warping, warp markers, tempo changes, and clip editing | Add visual warp points and project tempo changes before adding more stretch algorithms |
+| Audio timing/editing | Warp modes (Off, Re-pitch, Beats, Tones, Texture, Mix), loop, reverse, transpose | Multiple stretching algorithms, clip-level audio editing, onset splitting, aliases | Real-time warping, warp markers, tempo changes, and clip editing | Add visual warp points and project tempo changes before adding more stretch algorithms |
 | Source separation | Watershed separates voice, drums, bass, and rest; processing is local once the model is installed | Official materials advertise integrated stem separation and stem-oriented workflows; 6.2 beta notes describe up to six stems | Live 13 page does not list source separation among its launch highlights | Watershed is a strong feature, but quality validation and stem workflow matter as much as the model |
 | Tracks and mixing | MIDI/audio tracks, returns, mixer, rack routing; no groups | Audio, instrument, hybrid and group tracks; groups can nest | Audio/MIDI tracks, Group tracks, mixer routing | Groups and buses would simplify larger sessions; consider whether hybrid tracks fit the rack model |
 | MIDI editing and generation | Piano roll, deterministic sequencer, scale-aware generators, MIDI effects including chance/random/ratchet | Dynamic notes, per-note data, Operators, note editing and modulation | MIDI transformations/generators, scale-aware tools, Capture MIDI, audio-to-MIDI | Preserve Symbiosis's deterministic generator; add capture-after-playing and audio-to-MIDI where useful |
@@ -107,7 +107,9 @@ tempo-map points and ramps so one project can change tempo without flattening
 clips or losing their source timing.
 
 Manual warp markers, bar/beat alignment, stepwise tempo points and
-[linear tempo ramps](../README.md#tempo-ramps) are available.
+[linear tempo ramps](../README.md#tempo-ramps) are available. Songs from files are
+[warped by themselves](../README.md#in-time-by-itself), and clips can be
+[sliced to drum pads](../README.md#slices).
 
 ### 4. Per-note expression and MPE
 

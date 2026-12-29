@@ -656,7 +656,7 @@ const Work = struct {
         for (f.modules) |*e| if (e.track == t.module) {
             const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse continue;
             if (kind == .plugin) if (e.plugin) |*u| if (u.sort == .instrument) return u.name;
-            if (Module.oscillates(kind) or Module.synthOf(kind) != null or kind == .drums or kind == .grain or kind == .sh101 or kind == .pigeon) return Module.describe(kind).name;
+            if (Module.oscillates(kind) or Module.synthOf(kind) != null or kind == .drums or kind == .grain or kind == .mega_parsec or kind == .sh101 or kind == .pigeon) return Module.describe(kind).name;
         };
         return "MIDI";
     }

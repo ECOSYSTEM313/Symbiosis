@@ -215,6 +215,8 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Fold X15 | Wave folder |
 | Box Elder X16 | Delay, reverb |
 | Protein effect X17 | Build it yourself |
+| Buttes X18 | Two guitar amplifiers |
+| Whales X19 | Two bass amplifiers |
 
 ## M · Modulation effects
 

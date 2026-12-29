@@ -264,9 +264,32 @@ fn listen(alloc: std.mem.Allocator, rate: f32, frames: []const Pair) ![]u32 {
     return out.toOwnedSlice(alloc);
 }
 
+/// The tempo that the name says outright, as in "Break 174 bpm".
+pub fn said(s: *const Sound) ?f64 {
+    return stated(s.name.text()) orelse return null;
+}
+fn stated(name: []const u8) ?f32 {
+    var i: usize = 0;
+    while (i < name.len) {
+        const first = i;
+        while (i < name.len and (std.ascii.isDigit(name[i]) or name[i] == '.' and i > first)) i += 1;
+        if (i == first) {
+            i += 1;
+            continue;
+        }
+        const bpm = std.fmt.parseFloat(f32, std.mem.trimEnd(u8, name[first..i], ".")) catch continue;
+        if (bpm < 50 or bpm > 220) continue;
+        const after = std.mem.trimStart(u8, name[i..], " _-");
+        const before = std.mem.trimEnd(u8, name[0..first], " _-");
+        if (std.ascii.startsWithIgnoreCase(after, "bpm") or std.ascii.endsWithIgnoreCase(before, "bpm")) return bpm;
+    }
+    return null;
+}
+
 /// What the name says, or else what makes whole bars of a loop, or else what
 /// most of the onsets agree on.
 fn guess(name: []const u8, long: f32, rate: f32, onsets: []const u32) f32 {
+    if (stated(name)) |bpm| return bpm;
     var i: usize = 0;
     while (i < name.len) {
         if (!std.ascii.isDigit(name[i])) {
@@ -281,12 +304,9 @@ fn guess(name: []const u8, long: f32, rate: f32, onsets: []const u32) f32 {
         }
         const bpm = std.fmt.parseFloat(f32, name[first..i]) catch continue;
         if (bpm < 50 or bpm > 220) continue;
-        const after = std.mem.trimStart(u8, name[i..], " _-");
-        const before = std.mem.trimEnd(u8, name[0..first], " _-");
-        const said = after.len >= 3 and std.ascii.eqlIgnoreCase(after[0..3], "bpm") or before.len >= 3 and std.ascii.eqlIgnoreCase(before[before.len - 3 ..], "bpm");
-        // Any other number has to agree with the length.
+        // A number alone has to agree with the length.
         const beats = long * bpm / 60;
-        if (said or beats > 1.9 and @abs(beats - @round(beats)) < 0.02) return bpm;
+        if (beats > 1.9 and @abs(beats - @round(beats)) < 0.02) return bpm;
     }
     if (long < 0.4) return 120;
     var loop = 60 / long;

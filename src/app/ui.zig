@@ -3,6 +3,7 @@
 //! window system, so tests and the picture command use it directly.
 const std = @import("std");
 const clip_engine = @import("clip");
+pub const Parsec = @import("ui/parsec.zig");
 const Screen = @import("screen.zig");
 const Session = @import("session.zig");
 const Project = @import("project.zig");
@@ -70,6 +71,7 @@ pub const Segments = @import("ui/segments.zig");
 pub const Control = @import("ui/control.zig");
 pub const Tools = @import("ui/tools.zig");
 const pins = @import("ui/pins.zig");
+const Slicer = @import("slicer.zig");
 const stick = @import("ui/stick.zig");
 const bars = @import("ui/bars.zig");
 const Packs = @import("ui/pack.zig");
@@ -91,6 +93,7 @@ pub const Finder = @import("ui/finder.zig");
 pub const Recall = @import("ui/recall.zig");
 pub const Retrace = @import("ui/retrace.zig");
 pub const Zones = @import("ui/zones.zig");
+pub const Stacks = @import("ui/stacks.zig");
 const CourierPanel = @import("ui/courier.zig");
 const PigeonPanel = @import("ui/pigeon.zig");
 const Area = style.Area;
@@ -197,7 +200,10 @@ pub const Action = union(enum) {
     cables: Cables.Press,
     /// What the macros lead.
     rein: Reins.Press,
+    parsec: Parsec.Action,
     matrix_route: struct { id: u32, route: u2 },
+    /// Which of two amplifiers a panel shows the knobs of.
+    head: struct { id: u32, head: u1 },
     capture_motion: u32,
     preset: Presets.Press,
     zone: Zones.Press,
@@ -347,6 +353,8 @@ pub const Action = union(enum) {
     hear_all,
     /// The open sound clip is taken apart, or not any more.
     apart: Streams.Press,
+    /// The open sound clip becomes the drums of a new track. Without a way it asks for one.
+    slice: ?Slicer.Way,
     /// Starling listens to the open sound clip.
     bird_job: Birds.Press,
     /// The open track is frozen, or not any more.
@@ -488,6 +496,8 @@ reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
 /// What Delete, Duplicate and Rename are about.
 /// The pin that Delete and the arrows are about, until the mouse goes down elsewhere.
 pinned: ?pins.Chosen = null,
+/// The clip that is about to be sliced, while the ways to do it are in sight.
+slicing: u32 = 0,
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
 typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, courier: CourierPanel.Edit, set_entry: Show.Edit } = .none,
@@ -935,6 +945,10 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.PinTooNear => "There is a pin right beside this place already.",
             error.TooManyPins => "This sound has no room for more pins.",
             error.NothingToPin => "Nothing begins to sound within this clip, so there is nothing to pin.",
+            error.NoSoundToSlice => "Open a sound clip first. SLICE makes drums of sounds.",
+            error.TooManySlices => "These are more pieces than there are pads. Take longer ones, or shorten the clip.",
+            error.NoBeat => "No beat was found that can be relied on. A double click on the wave pins one by hand.",
+            error.LastPin => "This is the last pin. Behind it the sound goes on as before it.",
             error.NothingToTidy => "Every take is heard somewhere or is a favorite, so all of them stay.",
             error.NothingHeard => "Nothing is heard of this clip, so there is nothing to make a sound of.",
             error.TooMuch => "This clip is too long for a single sound.",
@@ -1133,8 +1147,10 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     const wrote = ui.typing == .code or ui.typing == .field;
     ui.finish(s, true);
     if (wrote) ui.draw(s);
-    ui.pinned = null;
-    const h = ui.over(x, y) orelse return;
+    const under = ui.over(x, y);
+    // The buttons of the chosen pin are about it.
+    if (under == null or !pins.about(under.?.action)) ui.pinned = null;
+    const h = under orelse return;
     if (h.action != .canyon or h.action.canyon != .confirm) ui.canyon.pending = null;
     const twice = clicks > 1;
     // In map mode, what can be mapped is chosen and nothing else.
@@ -1329,6 +1345,10 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .cables => |p| if (p == .inspect) {
             ui.drag = .{ .cable_pin = .{ .cable = p.inspect, .x = x, .y = y } };
         } else Cables.press(ui, s, p, x, y, twice),
+        .head => |r| if (s.patch.find(r.id)) |m| {
+            if (Stacks.has(m.kind)) m.chosen = r.head;
+        },
+        .parsec => |a| Parsec.press(ui, s, a),
         .matrix_route => |r| if (s.patch.find(r.id)) |m| {
             if (m.kind == .mod_matrix) m.chosen = r.route;
         },
@@ -1571,6 +1591,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .pin => |n| pins.touch(ui, s, n, x, even),
         .pins => |what| pins.press(ui, s, what),
+        .slice => |way| ui.sliceClip(s, way),
         .takes => |deed| {
             if (deed == .record) return ui.recordTakes(s);
             ui.focus = .takes;
@@ -2305,7 +2326,9 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
             if (s.strips.items[spot.strip].sort() != .audio) return error.NeedsAudio;
             for (paths, spot.scene..) |path, scene| {
                 if (scene == Session.scenes) return error.TooManyClips;
-                try s.addSound(.{ .strip = spot.strip, .scene = scene }, try Sound.open(s.engine.alloc, path));
+                const c = try s.bring(try Sound.open(s.engine.alloc, path));
+                pins.greeting(ui, &c.body.sound);
+                s.lay(.{ .strip = spot.strip, .scene = scene }, c);
             }
             s.show(spot);
             ui.master = false;
@@ -2319,7 +2342,8 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
             var n: usize = 0;
             defer for (all[0..n]) |c| s.discard(c);
             for (paths[0..@min(paths.len, all.len)]) |path| {
-                all[n] = try s.wrap(try Sound.open(s.engine.alloc, path));
+                all[n] = try s.bring(try Sound.open(s.engine.alloc, path));
+                pins.greeting(ui, &all[n].body.sound);
                 n += 1;
             }
             try Timeline.receive(ui, s, all[0..n], w);
@@ -2373,6 +2397,19 @@ pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !voi
         },
         .gap => {},
     }
+}
+fn sliceClip(ui: *Ui, s: *Session, way: ?Slicer.Way) void {
+    const c = s.sound() orelse return ui.say(error.NoSoundToSlice);
+    const w = way orelse {
+        ui.slicing = if (ui.slicing == c.id) 0 else c.id;
+        if (ui.slicing != 0) ui.status = "Where does each piece begin? Each gets a pad of a drum rack on a new track.";
+        return;
+    };
+    ui.slicing = 0;
+    if (s.looking) return ui.say(error.EarlierVersion);
+    const x = Slicer.cut(s, c.id, w) catch |e| return ui.say(e);
+    ui.status = style.print(&ui.timeline.words, "{d} pieces on the track Slices, right behind this one. Mute this track to hear them alone.", .{x.count});
+    ui.mark(s);
 }
 /// The sounds that lie in a folder, by their names.
 fn soundsIn(io: std.Io, a: std.mem.Allocator, folder: []const u8) ![]const []const u8 {
@@ -3833,6 +3870,7 @@ test {
     _ = MixerWindow;
     _ = @import("ui/tests.zig");
     _ = @import("ui/preferences_tests.zig");
+    _ = @import("ui/stacks.zig");
     _ = Packs;
     _ = @import("ui/tracker_tests.zig");
     _ = @import("ui/score_tests.zig");
@@ -3858,6 +3896,8 @@ test {
     _ = @import("ui/freeze_tests.zig");
     _ = @import("ui/luggage_tests.zig");
     _ = @import("ui/starling_tests.zig");
+    _ = @import("slicer.zig");
+    _ = @import("align.zig");
     _ = @import("ui/groups_tests.zig");
     _ = @import("ui/canyon_tests.zig");
     _ = @import("ui/versions_tests.zig");

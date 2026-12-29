@@ -613,3 +613,60 @@ test "a library that could not be saved by itself is tried again in a minute" {
     }
     try tmp.dir.access(std.testing.io, "dj.json", .{});
 }
+test "DJ beats are dragged on the waveform, found by their drums and kept in the library" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.visit(s, .dj);
+    const made = try @import("../../rack/pulse_tests.zig").make(.{ .style = .house, .bpm = 124, .seconds = 40, .before = 0.4 });
+    defer alloc.free(made.beats);
+    const src = try Decks.Tape.Sound.init(alloc, "/absent/beats.wav", 44100, made.frames);
+    const z = try bind(s, 0, src);
+    src.release();
+    const id = try ui.dj.library.add("/absent/beats.wav");
+    z.song = id;
+    z.deck.set(.{ .bpm = 110, .anchor = 0.4 });
+    _ = run(s, 512);
+    try t.click(.{ .dj = .{ .beats = .show } });
+    try expect(ui.dj.beats and ui.dj.zoom[0]);
+    // The tools stand where the cues were.
+    try expect(if (t.spot(button(0, .pad1))) |_| false else |_| true);
+    try t.click(.{ .dj = .{ .beats = .find } });
+    try near(124, z.deck.settings.bpm, 0.01);
+    try near(0.4, z.deck.settings.anchor, 0.006);
+    const song = ui.dj.library.get(id).?;
+    try expect(song.manual and song.bpm == z.deck.settings.bpm and song.pins == null);
+    try t.click(.{ .dj = .{ .beats = .half } });
+    try near(62, song.bpm, 0.01);
+    try t.click(.{ .dj = .{ .beats = .twice } });
+
+    // Beat 8 goes a little to the right, off the attacks.
+    const at = try t.spot(.{ .dj = .{ .wave = 0 } });
+    const area = blk: {
+        for (ui.hits[0..ui.count]) |h| if (std.meta.eql(h.action, Ui.Action{ .dj = .{ .wave = 0 } })) break :blk h.at;
+        unreachable;
+    };
+    const w = @import("dj_draw.zig").window(&ui.dj, 0, src, z.deck.status().seconds);
+    const per = @as(f64, @floatFromInt(area.w)) / w.length;
+    const old = z.deck.ruler().?.frameAt(8);
+    const x = area.x + @as(i32, @intFromFloat(@round((old / 44100 - w.start) * per)));
+    ui.fine = true;
+    t.drag(.{ x, at[1] }, .{ x + 12, at[1] });
+    ui.fine = false;
+    const r = z.deck.ruler().?;
+    try near(old + 12 / per * 44100, r.frameAt(8), 2 / per * 44100);
+    try near(0.4 * 44100, r.frameAt(0), 300);
+    try equal(2, song.pins.?.len);
+    try equal(null, ui.dj.held);
+    // Between two beats the mouse still holds the record.
+    const mid = x + @as(i32, @intFromFloat(per * 30 / 124));
+    ui.down(s, mid, at[1], 1);
+    try expect(ui.drag == .dj and ui.drag.dj.scratch);
+    ui.up(s, mid, at[1]);
+    // STRAIGHT lets go of them, and the library knows it.
+    try t.click(.{ .dj = .{ .beats = .straight } });
+    try expect(z.deck.pins == null and song.pins == null);
+    try t.click(.{ .dj = .{ .beats = .show } });
+    _ = try t.spot(button(0, .pad1));
+}

@@ -7,6 +7,7 @@ const Reader = @import("../app/sound.zig");
 const Sound = @import("../rack/recording.zig");
 const Pair = @import("../rack/signal.zig").Pair;
 const Beats = @import("beats.zig");
+const Map = @import("../rack/beatmap.zig");
 const Key = @import("key.zig");
 const Allocator = std.mem.Allocator;
 const Flag = std.atomic.Value(bool);
@@ -227,6 +228,8 @@ const Load = struct {
     cached: u64,
     result: Result,
     signature: u64 = 0,
+    /// By its drums, or if those say nothing, by whatever is in it.
+    map: ?Map = null,
     grid: ?Beats.Grid = null,
     label: ?Key.Label = null,
 
@@ -247,6 +250,7 @@ const Load = struct {
     fn destroy(x: *Load) void {
         x.thread.join();
         if (x.result.sound) |s| s.release();
+        if (x.map) |*m| m.deinit();
         x.alloc.free(x.path);
         x.alloc.destroy(x);
     }
@@ -267,7 +271,8 @@ const Load = struct {
         x.signature = Library.signatureOf(sound);
         if (x.signature != x.cached or x.cached == 0) {
             const src = Source.init(sound);
-            x.grid = try Beats.detectStream(x.alloc, src);
+            x.map = try Map.find(x.alloc, sound, sound.said());
+            if (x.map == null) x.grid = try Beats.detectStream(x.alloc, src);
             if (Key.detectStream(src)) |k| x.label = k.label;
         }
         x.result.sound = sound;
@@ -293,8 +298,9 @@ const Load = struct {
             song.key = if (x.label) |k| k.name else "";
             song.camelot = if (x.label) |k| k.code else "";
             if (!song.manual) {
-                song.bpm = if (x.grid) |g| g.bpm else 0;
-                song.anchor = if (x.grid) |g| g.anchor else 0;
+                song.bpm = if (x.map) |*m| m.even() else if (x.grid) |g| g.bpm else 0;
+                song.anchor = if (x.map) |*m| @min(seconds, m.anchor(sound.rate)) else if (x.grid) |g| g.anchor else 0;
+                song.pin(l.alloc, if (x.map) |*m| m.bends() else &.{}) catch {};
             }
             l.changed();
         }

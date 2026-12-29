@@ -59,7 +59,7 @@ const strongest = 12;
 const cuts = [_]f32{ 0, 45, 80, 160, 300 };
 /// How many octaves of the top each circuit takes from the weakest source: a tube with
 /// much gain has a large capacitor between what goes in and what comes out.
-const grids = [studio.Circuit.count]f32{ 4.2, 1.5, 1.9, 2.4, 1.7, 0.4, 3.4, 1.3, 0.8 };
+const grids = [studio.Circuit.count]f32{ 4.2, 1.5, 1.9, 2.4, 1.7, 0.4, 3.4, 1.3, 0.8, 3.6, 2.1, 0.9, 2.8 };
 /// How loud the mains and twice, three and four times that are. Tubes are heated with
 /// them, and the others only get what the rectifier leaves over.
 const tubes_hum = [4]f32{ 0.8, 0.45, 0.25, 0.1 };

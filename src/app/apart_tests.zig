@@ -297,14 +297,14 @@ test "a clip is taken apart onto four tracks, which sound together as it did, in
     s.engine.tempo.store(131, .monotonic);
     try s.history.mark(s);
     const steps = s.history.count;
-    for ([_]Tape.Warp{ .beats, .off, .tones }) |warp| {
+    for ([_]Tape.Warp{ .beats, .off, .tones, .mix }) |warp| {
         const c = r.clip(1, 0);
         c.warp = warp;
         const want = try r.sounds(0);
         defer alloc.free(want);
         // The parts of the same frames are there already, however they are played.
         const runs = try r.go(0, .all, "network");
-        if (warp != .off) try equal(@as(u32, if (warp == .tones) 0 else 1), runs);
+        if (warp != .off) try equal(@as(u32, if (warp == .tones or warp == .mix) 0 else 1), runs);
         try equal(6, s.strips.items.len);
         const got = try r.sounds(0);
         defer alloc.free(got);
@@ -366,7 +366,7 @@ test "the parts of a pinned clip are pinned at the same places" {
     try Session.Pins.move(s, c, 0, 3, 960);
     try Session.Pins.move(s, c, 0, 2, 200);
     try s.history.mark(s);
-    for ([_]Tape.Warp{ .beats, .tones, .repitch, .texture }) |warp| {
+    for ([_]Tape.Warp{ .beats, .tones, .repitch, .texture, .mix }) |warp| {
         r.clip(1, 0).warp = warp;
         const want = try r.sounds(0);
         defer alloc.free(want);

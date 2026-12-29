@@ -19,6 +19,7 @@ const Reins = @import("reins.zig");
 const Zones = @import("zones.zig");
 const Courier = @import("courier.zig");
 const Pigeon = @import("pigeon.zig");
+const Stacks = @import("stacks.zig");
 const Plugin = Module.Plugin;
 const fit = style.fit;
 
@@ -89,8 +90,10 @@ pub fn widthOf(kind: Module.Kind, lines: i32) i32 {
 }
 fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return Ui.Fm1.width;
+    if (kind == .mega_parsec) return Ui.Parsec.w;
     if (kind == .drums) return pads.w;
     if (kind == .zones) return Zones.width;
+    if (Stacks.has(kind)) return Stacks.width;
     if (kind == .courier) return Courier.width;
     var cells: [128]Cell = undefined;
     const params = Module.describe(kind).params;
@@ -172,9 +175,11 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
 /// Everything that can be turned on a module, from the top left corner.
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
     if (m.state == .pocket) return Ui.Fm1.draw(ui, s, m, x, y, lines);
+    if (m.kind == .mega_parsec) return Ui.Parsec.draw(ui, s, m, x, y);
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
     if (m.kind == .courier) return Courier.draw(ui, s, m, x, y, lines);
     if (m.kind == .zones) return Zones.draw(ui, s, m, x, y, lines);
+    if (Stacks.has(m.kind)) return Stacks.draw(ui, s, m, x, y);
     const front = stick.width(m.kind, lines) + bars.width(m.kind) + motion.width(m.kind) + gauge.width(m.kind) + (if (m.kind == .pigeon) Pigeon.width else 0);
     if (stick.width(m.kind, lines) > 0) stick.draw(ui, m, x + 2, y, lines);
     if (m.state == .motion) motion.draw(ui, m, x + 2 + bars.width(m.kind), y, lines);

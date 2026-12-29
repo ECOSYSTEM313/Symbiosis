@@ -68,6 +68,8 @@ pub fn model(comptime kind: Module.Kind, comptime original: []const u8) ?Model {
         .console => .{ .name = "Conflux X01" },
         .pedal => .{ .name = "Dragon X05" },
         .hollow_log => .{ .name = "Hollow X08" },
+        .twin_buttes => .{ .name = "Buttes X18" },
+        .two_whales => .{ .name = "Whales X19" },
         .erosion => .{ .name = "Regolith X12" },
         .fiddlehead => .{ .name = "Fold X15" },
         .elder_bus => .{ .name = "Box Elder X16" },

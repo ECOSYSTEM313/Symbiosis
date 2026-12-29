@@ -15,6 +15,7 @@ const fx = @import("fx");
 const midi = @import("midi");
 const Drum = @import("drum.zig");
 pub const Pocket = @import("pocket.zig");
+pub const Parsec = @import("parsec.zig");
 const Sh101 = @import("sh101.zig");
 const Reef = @import("reef.zig");
 const Vintage = @import("vintage.zig");
@@ -36,7 +37,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -437,6 +438,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .fm1_trio = Pocket.about(5),
     .fm1_wheel = Pocket.about(6),
     .reef = .{ .name = "Coral Reef", .what = "Every key its own", .words = "korg ps-3100 ps-3200 ps-3300 divide down divider organ string machine fully polyphonic resonator", .in = &.{ notes("Notes"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &Reef.params },
+    .mega_parsec = .{ .name = "MegaParsec", .what = "Eight-slot hybrid synth", .words = "mega parsec modal brigade bbd fm granular wavetable terrain string poly", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y"), audio("Excite") }, .out = &.{ audio("Out"), cv("Env"), cv("LFO 1"), cv("Step 1") }, .params = &Parsec.P.params },
     .sh101 = .{ .name = "SH-101", .what = "One-voice synth", .words = "analog mono bass roland", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
     // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
     .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &.{ audio("Out"), audio("Send A"), audio("Send B"), audio("Send C"), audio("Send D") }, .params = &Strip.params },
@@ -538,7 +540,7 @@ pub fn describe(kind: Kind) *const Descriptor {
 /// Resolve parameter positions once and keep the serialized names stable.
 pub fn voiceIndex(kind: Kind) ?u16 {
     return switch (kind) {
-        inline .voices, .sh101, .grain, .reef, .wolf16, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => |k| comptime for (describe(k).params, 0..) |p, i| {
+        inline .voices, .mega_parsec, .sh101, .grain, .reef, .wolf16, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => |k| comptime for (describe(k).params, 0..) |p, i| {
             if (std.mem.eql(u8, p.name, "VOICES")) break @as(u16, @intCast(i));
         } else @compileError("Missing VOICES parameter for " ++ @tagName(k)),
         else => null,
@@ -611,7 +613,7 @@ pub fn inserts(kind: Kind) bool {
 }
 /// Plays notes by itself, so it can stand between the two.
 pub fn instrument(kind: Kind) bool {
-    return kind == .grain or kind == .sh101 or kind == .reef or std.mem.findScalar(Kind, &Pocket.kinds, kind) != null or kind == .drums or kind == .pigeon or synthOf(kind) != null;
+    return kind == .grain or kind == .mega_parsec or kind == .sh101 or kind == .reef or std.mem.findScalar(Kind, &Pocket.kinds, kind) != null or kind == .drums or kind == .pigeon or synthOf(kind) != null;
 }
 /// The same as `inserts` for a module that exists: a plugin says what it is once it is loaded.
 pub fn effect(m: *const Module) bool {
@@ -832,6 +834,7 @@ const State = union(enum) {
     cv_in: CvInput,
     delay: Delay,
     grain: *Grain,
+    mega_parsec: *Parsec,
     sh101: *Sh101,
     reef: *Reef,
     pocket: *Pocket,
@@ -950,7 +953,7 @@ tail: [][sig.voices]Pair,
 /// Main thread: the drum rack that this stands in, or 0, and on which pad.
 parent: u32 = 0,
 pad: u8 = 0,
-/// Main thread: the drum pad or modulation matrix route on the panel.
+/// Main thread: the drum pad, modulation matrix route or amplifier on the panel.
 chosen: u8 = 0,
 /// Pads that were hit with the mouse, one bit each.
 poked: std.atomic.Value(u64) = .init(0),
@@ -989,7 +992,10 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .track => .{ .track = try make(alloc, Track) },
         .tape => blk: {
             Tape.prepare();
-            break :blk .{ .tape = try make(alloc, Tape) };
+            const t = try make(alloc, Tape);
+            errdefer alloc.destroy(t);
+            try t.furnish(alloc);
+            break :blk .{ .tape = t };
         },
         .voices => .{ .voices = .{} },
         .analog => .{ .analog = try make(alloc, @TypeOf(m.state.analog.*)) },
@@ -1049,6 +1055,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
             try g.engine.init(rate);
             break :blk .{ .grain = g };
         },
+        .mega_parsec => .{ .mega_parsec = try Parsec.create(alloc, id) },
         .sh101 => blk: {
             const x = try alloc.create(Sh101);
             x.* = .init(rate, id);
@@ -1492,6 +1499,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 m.out[0].audio.data[0][i] = if (m.offline) x else @max(both(-1), @min(both(1), x));
             }
         },
+        .mega_parsec => |x| x.process(m, in, ctx, from, to),
         .sh101 => |x| x.process(m, in, ctx, from, to),
         .pocket => |x| x.process(m, in, from, to),
         .reef => |x| x.process(m, in, ctx, from, to),

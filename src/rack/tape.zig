@@ -8,6 +8,7 @@ const sig = @import("signal.zig");
 const Track = @import("track.zig");
 const Score = @import("score.zig");
 const Diary = @import("diary.zig");
+const Stretch = @import("stretch.zig");
 const Module = @import("module.zig");
 const Curves = Track.Curves;
 pub const Sound = @import("recording.zig");
@@ -24,8 +25,9 @@ pub const phase = 1;
 
 /// How a sound follows the song: not at all, like a tape that runs faster, or
 /// at its own pitch. Then it is cut where something begins to sound, or taken
-/// apart into short grains that fit together or fall as they like.
-pub const Warp = enum { off, repitch, beats, tones, texture };
+/// apart into short grains that fit together or fall as they like, or into its
+/// frequencies, which suits a whole mix.
+pub const Warp = enum { off, repitch, beats, tones, texture, mix };
 pub const Fade = enum { linear, smooth, power };
 pub const Clip = struct {
     pub const max_steps = 512 * 16;
@@ -138,6 +140,9 @@ deck_number: ?u3 = null,
 song: u64 = 0,
 pads: [8]?f64 = @splat(null),
 offline: ?*Sound = null,
+
+/// What takes whole mixes apart, one for each head and one more.
+stretches: ?*Stretch.Pool(4) = null,
 
 /// What the grid has for it, or `along`.
 exchange: @import("exchange.zig").Exchange(Clip) = .{ .slots = @splat(nothing) },
@@ -292,6 +297,8 @@ pub const Head = struct {
     /// Two grains overlap: where each began, and how far the younger one is.
     grains: [2]f64 = @splat(0),
     age: usize = 0,
+    /// The one of the stretches that it has taken.
+    slot: ?u2 = null,
 
     /// Whether this is what it reads.
     fn plays(h: *const Head, take: ?*const Take) bool {
@@ -324,12 +331,12 @@ pub const Head = struct {
         return if (h.bent) fl(h.way) * (Pins.placeOf(h.pins, h.zero + fl(h.way) * nominal) - h.start) else nominal;
     }
     /// Where the song will be after so many frames.
-    fn soon(h: *const Head, frames: f64) f64 {
+    pub fn soon(h: *const Head, frames: f64) f64 {
         const there = h.nominal + frames * h.drift;
         return if (there <= h.edge) there else h.nominalAt(h.goneAt(h.nominal) + frames * h.even);
     }
     /// How many frames of the song ago it was there.
-    fn since(h: *const Head, nominal: f64) f64 {
+    pub fn since(h: *const Head, nominal: f64) f64 {
         return if (h.bent) (h.goneAt(h.nominal) - h.goneAt(nominal)) / h.even else (h.nominal - nominal) / h.drift;
     }
     /// Finds out between which pins it is, once it is known how far the song has come.
@@ -547,7 +554,12 @@ pub fn sourceOf(t: *const Tape) ?*Sound {
     return t.deck.sound orelse t.offline;
 }
 
+/// Main thread, before anybody plays it.
+pub fn furnish(t: *Tape, alloc: std.mem.Allocator) !void {
+    t.stretches = try .create(alloc);
+}
 pub fn deinit(t: *Tape) void {
+    if (t.stretches) |p| p.destroy();
     if (t.offline) |s| s.release();
     t.deck.deinit();
     if (t.lent) |s| s.release();
@@ -1293,7 +1305,32 @@ fn voice(t: *Tape, h: *Head, leaving: bool) Pair {
             const new = h.read(h.grains[1] + n * h.speed);
             return old * both(1 - share) + new * both(share);
         },
+        .mix => {
+            const s = if (h.slot) |k| &t.stretches.?.all[k] else blk: {
+                // At the sound's own tempo there is nothing to do.
+                if (leaving or h.drift == h.speed or t.stretches == null) {
+                    if (!leaving) h.where = h.nominal;
+                    defer h.where += h.speed;
+                    return h.read(h.where);
+                }
+                h.slot = t.room();
+                h.age = 0;
+                const s = &t.stretches.?.all[h.slot.?];
+                s.begin(h, t.rate);
+                break :blk s;
+            };
+            defer h.age += 1;
+            return s.next(h, h.age, leaving);
+        },
     }
+}
+/// A stretch that no head has.
+fn room(t: *const Tape) u2 {
+    var taken: u4 = 0;
+    for ([_]?u2{ t.head.slot, t.old.slot, if (t.outgoing) |*h| h.slot else null }) |k| {
+        if (k) |x| taken |= @as(u4, 1) << x;
+    }
+    return @intCast(@ctz(~taken));
 }
 /// Half a grain, in frames of the song.
 fn hop(t: *const Tape) usize {

@@ -42,7 +42,7 @@ const row = 17;
 const title_h = 17;
 const most_rows = 600;
 const most_folds = 256;
-const most_knobs = 256;
+const most_knobs = @max(256, Module.Parsec.P.count);
 
 on: bool = false,
 tool: editor.Tool = .step,

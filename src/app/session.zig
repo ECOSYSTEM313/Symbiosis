@@ -18,6 +18,7 @@ const Recorder = @import("recorder.zig");
 const Scribe = @import("scribe.zig");
 pub const Takes = @import("takes.zig");
 pub const Pins = @import("pins.zig");
+pub const Align = @import("align.zig");
 pub const Ears = @import("ears.zig");
 pub const Pigeons = @import("pigeons.zig");
 pub const Remote = @import("remote.zig");
@@ -1254,6 +1255,14 @@ pub fn wrap(s: *Session, from: *Tape.Sound) !*Slot {
     x.steps = @intFromFloat(std.math.clamp(if (hit) @ceil(long / 4) * 4 else @round(long), 1, Tape.Clip.max_steps));
     return c;
 }
+/// The same for a sound that comes from a file. If its drums tell where the beats are,
+/// it begins with the first bar and keeps to those of the song.
+pub fn bring(s: *Session, from: *Tape.Sound) !*Slot {
+    const c = try s.wrap(from);
+    // Without that it is still a clip.
+    _ = Align.greet(s, &c.body.sound) catch false;
+    return c;
+}
 /// A clip for a sound, which it takes over. Whatever was there before goes.
 pub fn addSound(s: *Session, spot: Spot, from: *Tape.Sound) !void {
     if (s.strips.items[spot.strip].sort() != .audio) {
@@ -1369,7 +1378,7 @@ fn needs(sort: Kind) error{ NeedsMidi, NeedsAudio, NoClips, NoGroupClips } {
         .group => error.NoGroupClips,
     };
 }
-fn lay(s: *Session, spot: Spot, c: *Slot) void {
+pub fn lay(s: *Session, spot: Spot, c: *Slot) void {
     const place = &s.strips.items[spot.strip].clips[spot.scene];
     if (place.*) |old| s.discard(old);
     place.* = c;

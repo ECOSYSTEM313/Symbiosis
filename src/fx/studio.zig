@@ -18,7 +18,31 @@ pub const Circuit = enum {
     push_pull,
     class_ab,
     discrete,
-    pub const names = [_][]const u8{ "Triode", "Pentode", "Class A", "Germanium", "JFET", "Op-amp", "Push-pull", "Class AB", "Discrete" };
+    cascode,
+    class_a_1073,
+    doa_2520,
+    varimu,
+    pub const names = [_][]const u8{
+        "Triode",     "Pentode",      "Class A",  "Germanium",
+        "JFET",       "Op-amp",       "Push-pull", "Class AB",
+        "Discrete",   "Cascode",      "1073 Class-A", "2520 DOA",
+        "Vari-Mu Tube",
+    };
+    pub const hints = [_][]const u8{
+        "12AX7 common-cathode tube",
+        "EF86 steady-screen pentode",
+        "24V single-ended silicon",
+        "Leaky vintage germanium BJT",
+        "Self-biased junction FET",
+        "High-gain IC op-amp",
+        "Balanced dual-triode output",
+        "Complementary crossover pair",
+        "Asymmetric discrete gain",
+        "Stacked dual-triode cascode",
+        "3-stage British Class-A BJT",
+        "Bipolar diff-pair discrete OA",
+        "6386 remote-cutoff dual tube",
+    };
     pub const count = names.len;
 };
 /// The output of a stage for each input. Where it clips sooner, the input is 1.4, the
@@ -103,7 +127,7 @@ pub const room = 25;
 const freezing = 0;
 pub const hottest = 60;
 /// Those that change with the temperature.
-const moody = [_]Circuit{ .class_a, .germanium, .class_ab };
+const moody = [_]Circuit{ .class_a, .germanium, .class_ab, .class_a_1073 };
 /// All of them, as they are in a room.
 pub fn curves() *const [Circuit.count]Curve {
     return all()[0..Circuit.count];
@@ -225,16 +249,93 @@ fn solve(kind: Circuit, in: f64, heat: f64) f64 {
             }
             return (low + high) / 2;
         },
+        // Stacked dual-triode cascode: common-cathode lower 12AX7 feeding a
+        // common-grid upper triode biased at 95 V into a 100k plate load on 250 V.
+        .cascode => {
+            const vg1 = grid_(in - 0.45);
+            const supply = 250.0;
+            const load = 100e3;
+            const vg2_fixed = 95.0;
+            var low: f64 = 0;
+            var high: f64 = supply;
+            for (0..60) |_| {
+                const vp = (low + high) / 2;
+                // Find intermediate cathode/plate node vm in [0, vp] where Ip1 == Ip2.
+                var ml: f64 = 0;
+                var mh: f64 = vp;
+                for (0..40) |_| {
+                    const vm = (ml + mh) / 2;
+                    const bot = triodeCurrent(vg1, vm);
+                    const upper = triodeCurrent(grid_(vg2_fixed - vm), vp - vm);
+                    if (bot < upper) ml = vm else mh = vm;
+                }
+                const vm = (ml + mh) / 2;
+                const ip = triodeCurrent(vg1, vm);
+                if ((supply - vp) / load > ip) low = vp else high = vp;
+            }
+            return -(low + high) / 2;
+        },
+        // Three-stage British Class-A discrete silicon preamp (BA283-inspired):
+        // bootstrapped driver feeding a high-current Class-A output transistor on 24 V
+        // with local negative feedback around the pair.
+        .class_a_1073 => {
+            var low: f64 = -10.5;
+            var high: f64 = 11.5;
+            const rest1 = transistor(1.55, 24, 6800, 390, 1e-14, 0.02585, 1.11, 0.88, heat);
+            const rest2 = transistor(1.75, 24, 1800, 150, 2.5e-14, 0.02585, 1.11, 0.92, heat);
+            for (0..60) |_| {
+                const y = (low + high) / 2;
+                const err = in - 0.14 * y;
+                const v1 = -(transistor(err + 1.55, 24, 6800, 390, 1e-14, 0.02585, 1.11, 0.88, heat) - rest1);
+                const v2 = -(transistor(v1 * 0.42 + 1.75, 24, 1800, 150, 2.5e-14, 0.02585, 1.11, 0.92, heat) - rest2);
+                const out = 1.45 * v2;
+                if (out > y) low = y else high = y;
+            }
+            return (low + high) / 2;
+        },
+        // Bipolar differential-pair discrete op-amp (2520-inspired) on +/-16 V rails:
+        // degenerated NPN diff pair, constant-current VAS, and Class-AB follower
+        // under closed-loop negative feedback.
+        .doa_2520 => {
+            var low: f64 = -15.4;
+            var high: f64 = 14.8;
+            for (0..60) |_| {
+                const y = (low + high) / 2;
+                const err = in - 0.12 * y;
+                const diff = std.math.tanh(err / 0.17);
+                const vas = 24.0 * diff + 0.18 * err;
+                const rail: f64 = if (vas >= 0) 14.8 else 15.4;
+                const out = rail * std.math.tanh(vas / rail);
+                if (out > y) low = y else high = y;
+            }
+            return (low + high) / 2;
+        },
+        // Balanced push-pull 6386 remote-cutoff (variable-mu) dual triode:
+        // exponential transconductance gives progressive soft-knee compression
+        // with subtle 6% half-section mismatch for warm 2nd + 3rd harmonics.
+        .varimu => {
+            const p_pos = agree(250, 22e3, grid_(-in - 2.2), struct {
+                fn current(vg: f64, vp: f64) f64 {
+                    return 0.0085 * (vp / (vp + 45.0)) * @exp(@min(10.0, (vg + 1.5) / 3.8));
+                }
+            }.current);
+            const p_neg = agree(250, 22e3, grid_(in - 2.2), struct {
+                fn current(vg: f64, vp: f64) f64 {
+                    return 0.0090 * (vp / (vp + 45.0)) * @exp(@min(10.0, (vg + 1.5) / 3.8));
+                }
+            }.current);
+            return (p_pos - p_neg) * 0.5;
+        },
     }
+}
+fn triodeCurrent(vg: f64, vp: f64) f64 {
+    if (vp <= 0) return 0;
+    const e = vp / 600 * std.math.log1p(@exp(@min(300, 600 * (0.01 + vg / @sqrt(300 + vp * vp)))));
+    return 2 * std.math.pow(f64, @max(0, e), 1.4) / 1060;
 }
 /// The plate of half a 12AX7 with its grid at so many volts.
 fn triode(volts: f64) f64 {
-    return agree(250, 100e3, grid_(volts), struct {
-        fn current(vg: f64, vp: f64) f64 {
-            const e = vp / 600 * std.math.log1p(@exp(@min(300, 600 * (0.01 + vg / @sqrt(300 + vp * vp)))));
-            return 2 * std.math.pow(f64, @max(0, e), 1.4) / 1060;
-        }
-    }.current);
+    return agree(250, 100e3, grid_(volts), triodeCurrent);
 }
 /// Above the cathode, a grid draws current, and what feeds it gives way.
 fn grid_(v: f64) f64 {
@@ -292,7 +393,7 @@ pub const Stage = struct {
         s.rest = s.curve.at(both(bias))[0];
         const near = s.curve.at(.{ bias - 0.01, bias + 0.01 });
         s.even = 1 / @max(0.05, (near[1] - near[0]) / 0.02);
-        s.tube = kind == .triode or kind == .pentode or kind == .push_pull;
+        s.tube = kind == .triode or kind == .pentode or kind == .push_pull or kind == .cascode or kind == .varimu;
         s.give = switch (kind) {
             .triode => 0.25,
             .pentode => 0.15,
@@ -301,6 +402,10 @@ pub const Stage = struct {
             .opamp, .class_ab => 0,
             .push_pull => 0.12,
             .discrete => 0.04,
+            .cascode => 0.22,
+            .class_a_1073 => 0.14,
+            .doa_2520 => 0.05,
+            .varimu => 0.36,
         };
         s.hold = d.reach(33, rate);
         s.let = d.reach(90, rate);

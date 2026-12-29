@@ -14,6 +14,7 @@ const style = @import("style.zig");
 const Area = style.Area;
 const DJ = @This();
 const Paint = @import("dj_draw.zig");
+const Pins = @import("../../rack/pins.zig");
 pub const draw = Paint.draw;
 pub fn aim(ui: *Ui, s: *const Session, cargo: Ui.Cargo, x: i32, y: i32) ?Ui.Goal {
     if (cargo != .effect) return null;
@@ -43,7 +44,14 @@ pub const Press = union(enum) {
     crate: u3,
     pin,
     rule,
+    beats: Tool,
 };
+/// The beats of the deck that has the focus: seen and moved on its waveform, found anew
+/// by its drums, all of them or those behind the playhead, all equally long, counted
+/// twice or half as often, or a little earlier or later.
+pub const Tool = enum { show, find, onward, straight, half, twice, earlier, later };
+/// Somebody holds a beat on the waveform, and how all of them were before that.
+pub const Held = struct { number: u3, beat: f64, frame: f64, x: i32, moved: bool = false, bpm: f64, anchor: f64, pins: ?*Pins };
 pub const Grip = struct { key: Target, x: i32, y: i32, area: Area, start: f32 = 0, scratch: bool = false, song: u64 = 0 };
 const Known = struct {
     frames: ?*const anyopaque = null,
@@ -70,11 +78,15 @@ crate: ?u3 = null,
 order: Library.Order = .added,
 zoom: [6]bool = @splat(false),
 span: [6]f64 = @splat(4),
+/// The waveforms show their beats, to be moved.
+beats: bool = false,
+held: ?Held = null,
 top: i32 = 0,
 visible: i32 = 1,
 
 relink: u64 = 0,
 remove: u64 = 0,
+words: [120]u8 = undefined,
 /// The song whose tags are being typed.
 tagged: u64 = 0,
 due: ?u64 = null,
@@ -138,6 +150,8 @@ pub fn reset(j: *DJ, s: *const Session) void {
     j.pending = @splat(.{});
     j.shown = 2;
     j.focus = 0;
+    j.beats = false;
+    letBeat(j);
     j.pair = 0;
     j.views = @splat(.{});
     j.known = @splat(.{});
@@ -221,6 +235,7 @@ fn load(ui: *Ui, s: *Session, n: u3, wanted: Pending, source: *Tape.Sound) !void
     a.speed = 1;
     try d.load(s.engine.alloc, source);
     d.set(a);
+    d.pin(s.engine.alloc, song.pins orelse &.{}) catch {};
     if (t.offline) |m| m.release();
     t.offline = null;
     t.song = song.id;
@@ -352,6 +367,7 @@ fn store(j: *DJ, s: *Session, t: *Tape, pad: ?u3) void {
         song.anchor = @min(t.deck.settings.anchor, song.seconds);
         song.bpm = t.deck.settings.bpm;
         song.manual = true;
+        song.pin(j.library.alloc, Pins.listOf(t.deck.pins)) catch {};
     }
     j.library.changed();
 }
@@ -489,6 +505,86 @@ fn act(ui: *Ui, s: *Session, k: Target, clear: bool) !void {
     }
     d.set(a);
 }
+/// What the tools do with the beats of the focused deck.
+fn tune(ui: *Ui, s: *Session, what: Tool) !void {
+    const j = &ui.dj;
+    const n = j.focus;
+    if (what == .show) {
+        j.beats = !j.beats;
+        // Beats can only be told apart from nearby.
+        if (j.beats) j.zoom[n] = true;
+        ui.status = if (j.beats) "Drag a beat to where it belongs, with Shift off the attacks. The first one takes all of them along. A double click lets go of a pin." else "";
+        return;
+    }
+    const t = Decks.get(s, n) orelse return error.EmptyDeck;
+    switch (what) {
+        .show => unreachable,
+        .find => try Decks.listen(s, n),
+        .onward => try Decks.onward(s, n),
+        .straight => try Decks.straight(s, n),
+        .half => try Decks.times(s, n, 0.5),
+        .twice => try Decks.times(s, n, 2),
+        .earlier, .later => try Decks.nudge(s, n, if (what == .later) 0.005 else -0.005),
+    }
+    j.store(s, t, null);
+    if (what == .find or what == .onward) {
+        const pins = Pins.listOf(t.deck.pins).len;
+        ui.status = if (pins == 0) style.print(&j.words, "Steady at {d:.2} BPM.", .{t.deck.settings.bpm}) else style.print(&j.words, "About {d:.2} BPM, but not steady. {d} pins hold its beats.", .{ t.deck.settings.bpm, pins });
+    }
+    ui.mark(s);
+}
+fn letBeat(j: *DJ) void {
+    const h = j.held orelse return;
+    if (h.pins) |p| p.release();
+    j.held = null;
+}
+/// The mouse takes the beat next to it, if one is near enough. True if it did.
+fn takeBeat(ui: *Ui, s: *Session, n: u3, area: Area, x: i32, twice: bool) bool {
+    const j = &ui.dj;
+    const d = &Decks.get(s, n).?.deck;
+    const r = d.ruler() orelse return false;
+    const w = Paint.window(j, n, d.sound.?, d.status().seconds);
+    const per = @as(f64, @floatFromInt(area.w)) / w.length;
+    const beat = @round(r.beatAt((w.start + @as(f64, @floatFromInt(x - area.x)) / per) * r.rate));
+    const frame = r.frameAt(beat);
+    const at = @as(f64, @floatFromInt(area.x)) + (frame / r.rate - w.start) * per;
+    if (@abs(at - @as(f64, @floatFromInt(x))) > 8) return false;
+    letBeat(j);
+    if (twice) {
+        Decks.loosen(s, n, beat) catch |e| {
+            ui.say(e);
+            return true;
+        };
+        j.store(s, Decks.get(s, n).?, null);
+        return true;
+    }
+    if (d.pins) |p| p.refs += 1;
+    j.held = .{ .number = n, .beat = beat, .frame = frame, .x = x, .bpm = d.settings.bpm, .anchor = d.settings.anchor, .pins = d.pins };
+    ui.drag = .{ .dj = .{ .key = .{ .number = n, .op = .anchor }, .x = x, .y = 0, .area = area } };
+    return true;
+}
+fn moveBeat(ui: *Ui, s: *Session, x: i32) void {
+    const j = &ui.dj;
+    const h = &j.held.?;
+    if (!h.moved and @abs(x - h.x) < 3) return;
+    const d = &(Decks.get(s, h.number) orelse return letBeat(j)).deck;
+    const snd = d.sound orelse return letBeat(j);
+    h.moved = true;
+    const w = Paint.window(j, h.number, snd, d.status().seconds);
+    const per = @as(f64, @floatFromInt(ui.drag.dj.area.w)) / w.length;
+    var frame = h.frame + @as(f64, @floatFromInt(x - h.x)) / per * snd.rate;
+    if (!ui.fine) {
+        var best = 7 / per * snd.rate;
+        const to = frame;
+        for (snd.onsets) |o| if (@abs(@as(f64, @floatFromInt(o)) - to) < best) {
+            best = @abs(@as(f64, @floatFromInt(o)) - to);
+            frame = @floatFromInt(o);
+        };
+    }
+    // One that would go too far stays where it has come to.
+    Decks.bend(s, h.number, .{ .bpm = h.bpm, .anchor = h.anchor, .pins = Pins.listOf(h.pins) }, h.beat, frame) catch return;
+    ui.status = style.print(&j.words, "{d:.2} BPM", .{d.settings.bpm});
+}
 pub fn finish(ui: *Ui, tags: bool) void {
     const j = &ui.dj;
     if (tags) ui.say(j.library.setTags(j.tagged, ui.text.text())) else {
@@ -549,11 +645,13 @@ pub fn press(ui: *Ui, s: *Session, p: Press, area: Area, x: i32, y: i32, twice: 
             }
         },
         .zoom => |n| j.zoom[n] = !j.zoom[n],
+        .beats => |what| if (!twice or what != .show) ui.say(tune(ui, s, what)),
         .wave => |n| {
             j.focus = n;
             const t = Decks.get(s, n) orelse return;
             const d = &t.deck;
             if (d.sound == null) return;
+            if (j.beats and takeBeat(ui, s, n, area, x, twice)) return;
             if (ui.fine or twice) {
                 const window = Paint.window(j, n, d.sound.?, d.status().seconds);
                 d.send(.{ .seek = window.start + window.length * @as(f64, @floatFromInt(x - area.x)) / @as(f64, @floatFromInt(area.w)) });
@@ -637,6 +735,8 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     if (g.song != 0) {
         g.x = x;
         g.y = y;
+    } else if (ui.dj.held != null) {
+        moveBeat(ui, s, x);
     } else if (g.scratch) {
         if (Decks.get(s, k.number)) |t| t.deck.send(.{ .jog = @as(f64, @floatFromInt(x - g.x)) / 180 });
         g.x = x;
@@ -654,6 +754,14 @@ pub fn drop(ui: *Ui, s: *Session, g: Grip, x: i32, y: i32) void {
     ui.say(request(ui, s, n, g.song));
 }
 pub fn release(ui: *Ui, s: *Session, g: Grip) void {
+    if (ui.dj.held) |h| {
+        defer letBeat(&ui.dj);
+        if (h.moved) if (Decks.get(s, h.number)) |t| {
+            ui.dj.store(s, t, null);
+            ui.mark(s);
+        };
+        return;
+    }
     letGo(s, g.key);
     if (g.key.op == .bpm) if (Decks.get(s, g.key.number)) |t| ui.dj.store(s, t, null);
 }
@@ -689,6 +797,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
         'k', 'K' => perform(ui, s, .{ .number = n, .op = .lock }, false),
         'l', 'L' => perform(ui, s, .{ .number = n, .op = .loop }, false),
         'z', 'Z' => j.zoom[n] = !j.zoom[n],
+        'g', 'G' => ui.say(tune(ui, s, .show)),
         27 => Decks.stop(s),
         else => return false,
     }

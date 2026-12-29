@@ -43,7 +43,8 @@ const Rig = struct {
 const Song = struct {
     whole: *Sound,
     parts: [3]*Sound,
-    const from = 30_000;
+    /// Far enough before what the clips play for the longest window.
+    const from = 26_000;
     fn init(rate: f32) !Song {
         const frames = try alloc.alloc(Pair, 400_000);
         var parts: [3][]Pair = undefined;

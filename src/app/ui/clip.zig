@@ -18,6 +18,7 @@ const editor = @import("curve.zig");
 const Automation = @import("automation.zig");
 const takes = @import("takes.zig");
 const pins = @import("pins.zig");
+const Slicer = @import("../slicer.zig");
 const Tools = @import("tools.zig");
 const Segments = @import("segments.zig");
 const Control = @import("control.zig");
@@ -62,7 +63,7 @@ pub fn set(s: *Session, h: Handle, v: i32) void {
     if (h != .gain and h != .fade and h != .fade_in and h != .fade_out) c.version +%= 1;
     s.commit();
 }
-const warps = [_][]const u8{ "Off", "Re-pitch", "Beats", "Tones", "Texture" };
+const warps = [_][]const u8{ "Off", "Re-pitch", "Beats", "Tones", "Texture", "Mix" };
 comptime {
     std.debug.assert(warps.len == std.enums.values(Tape.Warp).len);
 }
@@ -196,27 +197,46 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
         },
         .sound => |*c| {
             const runs = Recorder.runOf(s, c.id) != null;
-            t.add(.{ .group = .tools, .least = 64, .label = "LOOP", .color = style.teal, .lit = c.loop, .action = .{ .turn_clip = .loop } });
-            t.add(.{ .group = .tools, .least = 80, .label = "REVERSE", .color = style.teal, .lit = c.reverse, .action = .{ .turn_clip = .reverse } });
-            t.add(.{ .group = .tools, .least = 66, .label = "INVERT", .color = style.audio, .lit = c.inverted, .action = .{ .turn_clip = .inverted } });
+            if (ui.slicing == c.id) {
+                t.add(.{ .group = .tools, .least = 60, .label = "SLICE AT", .color = style.bright, .sort = .words });
+                for (std.enums.values(Slicer.Way), [_][]const u8{ "ATTACKS", "1/16", "1/8", "BEATS", "BARS", "PINS" }) |way, name| {
+                    // As many as there are pads.
+                    const pieces = Slicer.expect(c, way);
+                    const label = if (pieces) |k| t.print("{s} · {d}", .{ name, k }) else name;
+                    t.add(.{ .group = .tools, .least = 76, .label = label, .color = style.teal, .action = if (pieces) |k| (if (k > 1 and k <= Slicer.most) .{ .slice = way } else null) else .{ .slice = way } });
+                }
+                return t.add(.{ .group = .tools, .least = 60, .label = "CANCEL", .action = .{ .slice = null }, .apart = true });
+            }
+            t.add(.{ .group = .tools, .least = 44, .label = "LOOP", .color = style.teal, .lit = c.loop, .action = .{ .turn_clip = .loop } });
+            t.add(.{ .group = .tools, .least = 64, .label = "REVERSE", .color = style.teal, .lit = c.reverse, .action = .{ .turn_clip = .reverse } });
+            t.add(.{ .group = .tools, .least = 56, .label = "INVERT", .color = style.audio, .lit = c.inverted, .action = .{ .turn_clip = .inverted } });
             for ([_]Handle{ .fade_in, .fade_out }) |h| {
                 const amount: f32 = @floatFromInt(valueOf(c, h));
-                t.add(.{ .group = .tools, .least = 94, .label = t.print("{s} {d:.1}%", .{ if (h == .fade_in) "IN" else "OUT", amount / 10 }), .color = style.audio, .action = .{ .clip_knob = h } });
+                t.add(.{ .group = .tools, .least = 80, .label = t.print("{s} {d:.1}%", .{ if (h == .fade_in) "IN" else "OUT", amount / 10 }), .color = style.audio, .action = .{ .clip_knob = h } });
             }
-            t.add(.{ .group = .tools, .least = 76, .label = switch (c.shape) {
+            t.add(.{ .group = .tools, .least = 58, .label = switch (c.shape) {
                 .linear => "LINEAR",
                 .smooth => "SMOOTH",
                 .power => "POWER",
             }, .action = .{ .turn_clip = .shape } });
-            t.add(.{ .group = .tools, .least = 72, .label = if (runs) "● END" else "● TAKE", .color = style.red, .lit = runs, .action = .{ .takes = .record } });
-            t.add(.{ .group = .tools, .least = 86, .label = "WARP EDIT", .action = .{ .warp_edit = .open } });
+            t.add(.{ .group = .tools, .least = 56, .label = if (runs) "● END" else "● TAKE", .color = style.red, .lit = runs, .action = .{ .takes = .record } });
+            t.add(.{ .group = .tools, .least = 76, .label = "AUTO WARP", .color = style.cv, .action = .{ .pins = .auto }, .apart = true });
+            t.add(.{ .group = .tools, .least = 76, .label = "WARP EDIT", .action = .{ .warp_edit = .open } });
+            t.add(.{ .group = .tools, .least = 48, .label = "SLICE", .color = style.teal, .action = .{ .slice = null } });
             if (takes.shows(ui, s)) {
-                for ([_][]const u8{ "SPLIT", "JOIN", "TIDY", "FLATTEN" }, [_]Session.Takes.Deed{ .split, .join, .tidy, .flatten }, 0..) |label, deed, i| t.add(.{ .group = .tools, .least = if (deed == .flatten) 78 else 60, .label = label, .action = .{ .takes = deed }, .apart = i == 0 });
+                for ([_][]const u8{ "SPLIT", "JOIN", "TIDY", "FLATTEN" }, [_]Session.Takes.Deed{ .split, .join, .tidy, .flatten }, 0..) |label, deed, i| t.add(.{ .group = .tools, .least = if (deed == .flatten) 64 else 48, .label = label, .action = .{ .takes = deed }, .apart = i == 0 });
                 return;
             }
-            t.add(.{ .group = .tools, .least = 106, .label = "WHOLE SOUND", .action = .fill_clip, .apart = true });
-            t.add(.{ .group = .tools, .least = 76, .label = "TO GRID", .action = .{ .pins = .fit } });
-            t.add(.{ .group = .tools, .least = 76, .label = "NO PINS", .color = style.cv, .action = if (c.comp.open().pins != null) .{ .pins = .clear } else null });
+            // What can be done with the pin that is chosen, in place of what is for all.
+            if (pins.chosen(ui, s)) {
+                t.add(.{ .group = .tools, .least = 84, .label = "BEAT ONE", .color = style.bright, .action = .{ .pins = .one }, .apart = true });
+                t.add(.{ .group = .tools, .least = 70, .label = "FROM HERE", .color = style.bright, .action = .{ .pins = .onward } });
+                t.add(.{ .group = .tools, .least = 62, .label = "STRAIGHT", .color = style.bright, .action = .{ .pins = .straight } });
+                return;
+            }
+            t.add(.{ .group = .tools, .least = 88, .label = "WHOLE SOUND", .action = .fill_clip, .apart = true });
+            t.add(.{ .group = .tools, .least = 64, .label = "TO GRID", .action = .{ .pins = .fit } });
+            t.add(.{ .group = .tools, .least = 64, .label = "NO PINS", .color = style.cv, .action = if (c.comp.open().pins != null) .{ .pins = .clear } else null });
         },
     }
 }

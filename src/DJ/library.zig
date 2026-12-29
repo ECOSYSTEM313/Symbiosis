@@ -5,6 +5,7 @@ const std = @import("std");
 const Library = @This();
 const Project = @import("../app/project.zig");
 const Sound = @import("../rack/recording.zig");
+const Pins = @import("../rack/pins.zig");
 const Key = @import("key.zig");
 const Jobs = @import("library_jobs.zig");
 const Search = @import("library_search.zig");
@@ -27,6 +28,8 @@ pub const Song = struct {
     bpm: f64 = 0,
     anchor: f64 = 0,
     manual: bool = false,
+    /// Where the beats are if the song does not keep its tempo. Written only then.
+    pins: ?[]const Pins.Pin = null,
     cues: [8]?f64 = @splat(null),
     rating: u8 = 0,
     crates: u8 = 0,
@@ -53,6 +56,7 @@ pub const Song = struct {
         for (s.cues) |cue| if (cue) |t| {
             if (!(t >= 0 and t <= s.seconds)) return false;
         };
+        if (s.pins) |p| if (p.len < 2 or !Pins.fits(p)) return false;
         if (s.key.len == 0) return s.camelot.len == 0;
         const label = Key.lookup(s.key) orelse return false;
         return std.mem.eql(u8, label.code, s.camelot);
@@ -61,6 +65,13 @@ pub const Song = struct {
     fn deinit(s: Song, a: Allocator) void {
         a.free(s.path);
         a.free(s.tags);
+        if (s.pins) |p| a.free(p);
+    }
+    /// Copies them. Fewer than two say nothing.
+    pub fn pin(s: *Song, a: Allocator, items: []const Pins.Pin) !void {
+        const own = if (items.len < 2) null else try a.dupe(Pins.Pin, items);
+        if (s.pins) |old| a.free(old);
+        s.pins = own;
     }
 };
 
@@ -135,6 +146,8 @@ fn insert(l: *Library, src: Song) !void {
     s.path = try a.dupe(u8, src.path);
     errdefer a.free(s.path);
     s.tags = try a.dupe(u8, src.tags);
+    errdefer a.free(s.tags);
+    if (src.pins) |p| s.pins = try a.dupe(Pins.Pin, p);
     if (Key.lookup(src.key)) |label| {
         s.key = label.name;
         s.camelot = label.code;
@@ -320,6 +333,7 @@ pub fn autosave(l: *Library, io: std.Io, path: []const u8) !void {
     for (songs) |*s| {
         s.path = try a.dupe(u8, s.path);
         s.tags = try a.dupe(u8, s.tags);
+        if (s.pins) |p| s.pins = try a.dupe(Pins.Pin, p);
         // key and camelot always come from the static analyzer table.
     }
     for (&x.file.rules) |*rule| rule.* = try a.dupe(u8, rule.*);

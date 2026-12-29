@@ -27,9 +27,27 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.mix.selected = m.id;
             ui.mix.page = .tone;
         },
-        .knob => |k| if (!valid(s, k)) return,
-        .choice => |v| if (!valid(s, v.setting)) return,
-        .fader => |id| if (!valid(s, .{ .id = id, .index = 0 })) return,
+        .knob => |k| {
+            if (!valid(s, k)) return;
+            if (s.patch.find(k.id)) |m| if (m.kind == .channel and m.id != ui.mix.selected) {
+                ui.mix.selected = m.id;
+                ui.mix.page = .tone;
+            };
+        },
+        .choice => |v| {
+            if (!valid(s, v.setting)) return;
+            if (s.patch.find(v.setting.id)) |m| if (m.kind == .channel and m.id != ui.mix.selected) {
+                ui.mix.selected = m.id;
+                ui.mix.page = .tone;
+            };
+        },
+        .fader => |id| {
+            if (!valid(s, .{ .id = id, .index = 0 })) return;
+            if (s.patch.find(id)) |m| if (m.kind == .channel) {
+                ui.mix.selected = m.id;
+                ui.mix.page = .tone;
+            };
+        },
         .next_mode => |i| if (i >= s.strips.items.len or s.strips.items[i].channel.id != ui.mix.selected) return,
         .mix => |p| {
             ui.status = "";
@@ -217,6 +235,54 @@ test "detached mixer exposes only routed sends, preview controls and momentary t
     try click(ui, s, .{ .mix = .talk });
     try expect(s.engine.room.talk.load(.acquire));
     s.engine.room.talk.store(false, .release);
+}
+
+test "detached mixer fader preamp dropdown selects physical models and updates sidebar inspector" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1200, 720);
+    const second = try s.addTrack(.audio);
+    const first_ch = s.strips.items[0].channel;
+    const second_ch = s.strips.items[second].channel;
+
+    // Switch sidebar away from tone first, then click the preamp box beneath channel 0's fader.
+    ui.mix.selected = second_ch.id;
+    ui.mix.page = .channel;
+    draw(ui, s);
+    var fader_bottom: i32 = 0;
+    for (ui.hits[0..ui.count]) |h| if (std.meta.eql(h.action, Ui.Action{ .fader = first_ch.id })) {
+        fader_bottom = h.at.y + h.at.h;
+    };
+    try expect(fader_bottom > 0);
+    var box: ?[2]i32 = null;
+    for (ui.hits[0..ui.count]) |h| if (std.meta.eql(h.action, Ui.Action{ .mix = .{ .models = first_ch.id } }) and h.at.y >= fader_bottom) {
+        box = .{ h.at.x + @divTrunc(h.at.w, 2), h.at.y + @divTrunc(h.at.h, 2) };
+    };
+    const bx, const by = box orelse return error.MissingControl;
+    down(ui, s, bx, by, 1);
+    up(ui, s, bx, by);
+    try expect(ui.mix.picker != null);
+    try equal(first_ch.id, ui.mix.selected);
+    try equal(Mix.Page.tone, ui.mix.page);
+
+    // Choose each of the four new physically modelled preamps from the dropdown.
+    try click(ui, s, .{ .mix = .{ .model = 10 } });
+    try equal(@as(i32, 10), first_ch.get(Strip.preamp));
+    for ([_]u8{ 11, 12, 13 }) |choice_idx| {
+        try click(ui, s, .{ .mix = .{ .models = first_ch.id } });
+        try click(ui, s, .{ .mix = .{ .model = choice_idx } });
+        try equal(@as(i32, choice_idx), first_ch.get(Strip.preamp));
+    }
+
+    // Clicking the second channel's fader switches the sidebar inspector to its Preamp & EQ view.
+    ui.mix.page = .channel;
+    const fx_x, const fx_y = try target(ui, s, .{ .fader = second_ch.id });
+    down(ui, s, fx_x, fx_y, 1);
+    up(ui, s, fx_x, fx_y);
+    try equal(second_ch.id, ui.mix.selected);
+    try equal(Mix.Page.tone, ui.mix.page);
 }
 
 test "detached mixer opens from the transport and MIX tab without changing project focus" {

@@ -146,7 +146,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
         },
         .inspect => |id| {
             desk.selected = id;
-            if (desk.page == .meters) desk.page = .tone;
+            desk.page = .tone;
         },
         .scroll => |at| desk.scroll = at,
         .store => |slot| {

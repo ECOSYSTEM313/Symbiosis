@@ -22,71 +22,75 @@ pub const Bins = struct {
     im: [bins]Pair = @splat(both(0)),
 };
 
-/// The transform of `size` complex numbers, with what it needs worked out once.
-pub const Fourier = struct {
-    /// For each stage its turns in a row.
-    cos: [size]f32,
-    sin: [size]f32,
-    window: [size]f32,
-    pub fn init(f: *Fourier) void {
-        var span: usize = 1;
-        while (span < size) : (span *= 2) for (0..span) |k| {
-            const a = -std.math.pi * @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(span));
-            f.cos[span + k] = @floatCast(@cos(a));
-            f.sin[span + k] = @floatCast(@sin(a));
-        };
-        // The root of a raised cosine, once on the way in and once on the way out.
-        for (&f.window, 0..) |*w, i| w.* = @floatCast(@sin(std.math.pi * @as(f64, @floatFromInt(i)) / size));
-    }
-    pub fn run(f: *const Fourier, re: *[size]f32, im: *[size]f32) void {
-        for (0..size) |i| {
-            const j = @bitReverse(@as(u11, @intCast(i)));
-            if (j > i) {
-                std.mem.swap(f32, &re[i], &re[j]);
-                std.mem.swap(f32, &im[i], &im[j]);
-            }
+pub const Fourier = Transform(size);
+/// The transform of `n` complex numbers, with what it needs worked out once.
+pub fn Transform(comptime n: usize) type {
+    return struct {
+        const Self = @This();
+        /// For each stage its turns in a row.
+        cos: [n]f32,
+        sin: [n]f32,
+        window: [n]f32,
+        pub fn init(f: *Self) void {
+            var span: usize = 1;
+            while (span < n) : (span *= 2) for (0..span) |k| {
+                const a = -std.math.pi * @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(span));
+                f.cos[span + k] = @floatCast(@cos(a));
+                f.sin[span + k] = @floatCast(@sin(a));
+            };
+            // The root of a raised cosine, once on the way in and once on the way out.
+            for (&f.window, 0..) |*w, i| w.* = @floatCast(@sin(std.math.pi * @as(f64, @floatFromInt(i)) / n));
         }
-        var span: usize = 1;
-        while (span < size) : (span *= 2) {
-            var from: usize = 0;
-            while (from < size) : (from += 2 * span) {
-                if (span < 8) {
-                    for (0..span) |k| turn(f32, f, re, im, from + k, span, k);
-                } else {
-                    var k: usize = 0;
-                    while (k < span) : (k += 8) turn(@Vector(8, f32), f, re, im, from + k, span, k);
+        pub fn run(f: *const Self, re: *[n]f32, im: *[n]f32) void {
+            for (0..n) |i| {
+                const j = @bitReverse(@as(std.math.IntFittingRange(0, n - 1), @intCast(i)));
+                if (j > i) {
+                    std.mem.swap(f32, &re[i], &re[j]);
+                    std.mem.swap(f32, &im[i], &im[j]);
+                }
+            }
+            var span: usize = 1;
+            while (span < n) : (span *= 2) {
+                var from: usize = 0;
+                while (from < n) : (from += 2 * span) {
+                    if (span < 8) {
+                        for (0..span) |k| turn(f32, f, re, im, from + k, span, k);
+                    } else {
+                        var k: usize = 0;
+                        while (k < span) : (k += 8) turn(@Vector(8, f32), f, re, im, from + k, span, k);
+                    }
                 }
             }
         }
-    }
-    inline fn turn(comptime V: type, f: *const Fourier, re: *[size]f32, im: *[size]f32, a: usize, span: usize, k: usize) void {
-        const n = @sizeOf(V) / 4;
-        const load = struct {
-            inline fn at(x: []const f32, i: usize) V {
-                return if (n == 1) x[i] else x[i..][0..n].*;
+        inline fn turn(comptime V: type, f: *const Self, re: *[n]f32, im: *[n]f32, a: usize, span: usize, k: usize) void {
+            const lanes = @sizeOf(V) / 4;
+            const load = struct {
+                inline fn at(x: []const f32, i: usize) V {
+                    return if (lanes == 1) x[i] else x[i..][0..lanes].*;
+                }
+            }.at;
+            const c = load(&f.cos, span + k);
+            const s = load(&f.sin, span + k);
+            const br = load(re, a + span);
+            const bi = load(im, a + span);
+            const x = br * c - bi * s;
+            const y = br * s + bi * c;
+            const ar = load(re, a);
+            const ai = load(im, a);
+            if (lanes == 1) {
+                re[a] = ar + x;
+                im[a] = ai + y;
+                re[a + span] = ar - x;
+                im[a + span] = ai - y;
+            } else {
+                re[a..][0..lanes].* = ar + x;
+                im[a..][0..lanes].* = ai + y;
+                re[a + span ..][0..lanes].* = ar - x;
+                im[a + span ..][0..lanes].* = ai - y;
             }
-        }.at;
-        const c = load(&f.cos, span + k);
-        const s = load(&f.sin, span + k);
-        const br = load(re, a + span);
-        const bi = load(im, a + span);
-        const x = br * c - bi * s;
-        const y = br * s + bi * c;
-        const ar = load(re, a);
-        const ai = load(im, a);
-        if (n == 1) {
-            re[a] = ar + x;
-            im[a] = ai + y;
-            re[a + span] = ar - x;
-            im[a + span] = ai - y;
-        } else {
-            re[a..][0..n].* = ar + x;
-            im[a..][0..n].* = ai + y;
-            re[a + span ..][0..n].* = ar - x;
-            im[a + span ..][0..n].* = ai - y;
         }
-    }
-};
+    };
+}
 
 /// The past and the future of one sound, and of a second one that is only looked
 /// at.

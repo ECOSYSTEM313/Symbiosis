@@ -153,6 +153,8 @@ fn turnAll(part: usize) !void {
             if (m.state == .protein and m.state.protein.knobName(i) == null) continue;
             // A drum rack shows one pad at a time.
             if (kind == .drums) m.chosen = @intCast(Drum.padAt(i));
+            // And two amplifiers show those of one head.
+            if (Ui.Stacks.has(kind)) m.chosen = Ui.Stacks.headAt(i) orelse m.chosen;
             rack.reveal(t.ui, s, m.id);
             // The two FM-1 pages have eight knobs. The ninth parameter
             // lives exclusively in the device header as eight buttons.
@@ -326,6 +328,8 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "sequential switch", .crossroads }, .{ "burst", .sapsucker },            .{ "markov", .bowerbird },           .{ "quadrature oscillator", .water_strider },
         .{ "linked pair", .damselfly },        .{ "vela 08", .sh101 },              .{ "SH-101", .sh101 },               .{ "sandstone e12", .sandstone },
         .{ "eight peaks", .eq8 },              .{ "peaks e08", .eq8 },              .{ "flock m01", .chorus },           .{ "murmuration", .chorus },
+
+        .{ "frankenstein", .twin_buttes },     .{ "biamp", .two_whales },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

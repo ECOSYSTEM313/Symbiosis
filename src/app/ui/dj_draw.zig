@@ -175,13 +175,14 @@ fn waveform(ui: *Ui, n: u3, a: Area, t: *Tape, s: *Tape.Sound, state: Tape.Deck.
     const beat = 60 / cfg.bpm;
     if (state.looping or state.rolling) {
         const left: i32 = @intFromFloat(std.math.clamp((state.loop_start - w.start) * pixels, 0, @as(f64, @floatFromInt(a.w))));
-        const right: i32 = @intFromFloat(std.math.clamp((state.loop_start + state.loop_beats * beat - w.start) * pixels, 0, @as(f64, @floatFromInt(a.w))));
+        const right: i32 = @intFromFloat(std.math.clamp((state.loop_end - w.start) * pixels, 0, @as(f64, @floatFromInt(a.w))));
         g.rect(a.x + left, a.y, right - left, a.h, 0x49412a);
     }
     const stride: f64 = if (beat * pixels >= 9) 1 else if (beat * pixels >= 2) 4 else 16;
-    var k = @ceil((w.start - cfg.anchor) / beat / stride) * stride;
+    const r = t.deck.ruler().?;
+    var k = @ceil(r.beatAt(w.start * r.rate) / stride) * stride;
     while (true) : (k += stride) {
-        const p = cfg.anchor + k * beat - w.start;
+        const p = r.frameAt(k) / r.rate - w.start;
         if (p >= w.length) break;
         if (p >= 0) g.rect(a.x + @as(i32, @intFromFloat(p * pixels)), a.y, 1, a.h, if (@mod(k, 4) == 0) 0x394256 else style.raised);
     }
@@ -201,6 +202,25 @@ fn waveform(ui: *Ui, n: u3, a: Area, t: *Tape, s: *Tape.Sound, state: Tape.Deck.
         const top = mid - @as(i32, @intFromFloat(half * peak[1]));
         const bottom = mid - @as(i32, @intFromFloat(half * peak[0]));
         g.rect(a.x + i, top, 1, bottom - top + 1, if (i < head) dim else shades[n]);
+    }
+    if (j.beats and stride == 1) {
+        k = @ceil(r.beatAt(w.start * r.rate));
+        while (true) : (k += 1) {
+            const p = r.frameAt(k) / r.rate - w.start;
+            if (p >= w.length) break;
+            if (p < 0) continue;
+            const x = a.x + @as(i32, @intFromFloat(p * pixels));
+            const one = @mod(k, 4) == 0;
+            const held = if (j.held) |h| h.number == n and h.beat == k else false;
+            const color: u32 = if (held) style.bright else if (Decks.pinAt(&r, k) != null) style.cv else if (one) style.teal else style.dim;
+            g.tint(x, a.y, 1, a.h, color, if (one or held) 200 else 90);
+            // What the mouse can take hold of.
+            for (0..4) |q| g.rect(x - 3 + @as(i32, @intCast(q)), a.y + @as(i32, @intCast(q)), 7 - 2 * @as(i32, @intCast(q)), 1, color);
+            if (one and k >= 0 and pixels * beat > 14) {
+                var num: [12]u8 = undefined;
+                g.text(.small, x + 4, a.y + a.h - 11, color, style.print(&num, "{d}", .{@as(i64, @intFromFloat(k / 4)) + 1}));
+            }
+        }
     }
     for (t.pads, 0..) |v, index| if (v) |sec| {
         if (sec < w.start or sec >= w.start + w.length) continue;
@@ -224,6 +244,7 @@ fn controls(ui: *Ui, s: *const Session, a: Area, y: i32) void {
     var b: [64]u8 = undefined;
     const tint = shades[n];
     g.rect(a.x + 10, y, a.w - 20, 60, style.raised);
+    if (j.beats) return beats(ui, s, a, y);
     g.text(.small, x + 6, y + 10, tint, style.print(&b, "{c}   HOT CUES", .{Decks.letters[n]}));
     const pad_w = std.math.clamp(@divTrunc(a.w - 550, 8), 21, 39);
     for (0..8) |i| ui.small(x + 86 + @as(i32, @intCast(i)) * pad_w, y + 5, pad_w - 3, 23, "12345678"[i..][0..1], tint, t != null and t.?.pads[i] != null, action(n, .pad(i)));
@@ -234,9 +255,10 @@ fn controls(ui: *Ui, s: *const Session, a: Area, y: i32) void {
         left += width + 3;
     }
     const second = y + 32;
-    ui.small(x + 4, second, 89, 23, style.print(&b, "{d:.2} BPM", .{cfg.bpm}), tint, false, action(n, .bpm));
-    ui.small(x + 96, second, 35, 23, "ONE", style.bright, false, action(n, .anchor));
-    ui.small(x + 134, second, 65, 23, style.print(&b, "{d:.2}%", .{cfg.speed * 100}), style.audio, false, action(n, .speed));
+    ui.small(x + 4, second, 75, 23, style.print(&b, "{d:.2} BPM", .{cfg.bpm}), tint, false, action(n, .bpm));
+    ui.small(x + 82, second, 29, 23, "ONE", style.bright, false, action(n, .anchor));
+    ui.small(x + 114, second, 37, 23, "GRID", style.cv, false, .{ .dj = .{ .beats = .show } });
+    ui.small(x + 154, second, 51, 23, style.print(&b, "{d:.2}%", .{cfg.speed * 100}), style.audio, false, action(n, .speed));
     const width = @min(96, @divTrunc(a.w - 404 - 70, 4));
     // Which equalizer the three knobs after it turn.
     if (Decks.model(s, n)) |eq| {
@@ -255,6 +277,31 @@ fn controls(ui: *Ui, s: *const Session, a: Area, y: i32) void {
     ui.small(left + 61, second, 47, 23, "EJECT", style.dim, false, action(n, .eject));
     ui.small(left + 111, second, 53, 23, if (t == null) "+ STRIP" else "STRIP", tint, false, .{ .dj = .{ .add = n } });
     if (a.x + a.w - left > 294) g.text(.small, left + 180, second + 6, if (state.dropped > 0) style.red else style.dim, if (state.dropped > 0) "MISSED COMMAND" else if (state.touching) "VINYL" else if (state.rolling) "ROLL" else if (state.locked) "KEY LOCK" else if (state.playing) "PLAYING" else "STANDBY");
+}
+/// In place of the hot cues and the loops: what can be done with the beats of a deck.
+fn beats(ui: *Ui, s: *const Session, a: Area, y: i32) void {
+    const g = &ui.screen;
+    const n = ui.dj.focus;
+    const tint = shades[n];
+    const x = a.x + 12;
+    const t = Decks.get(s, n);
+    const cfg = if (t) |z| z.deck.settings else Tape.Deck.Settings{};
+    const pins = if (t) |z| if (z.deck.pins) |p| p.items.len else 0 else 0;
+    var b: [80]u8 = undefined;
+    const tools = [_]DJ.Tool{ .find, .onward, .straight, .earlier, .later, .half, .twice };
+    const labels = [_][]const u8{ "AUTO WARP", "FROM HERE", "STRAIGHT", "< 5 ms", "5 ms >", "/2", "×2" };
+    const says = [_]u32{ style.cv, style.cv, if (pins > 0) style.bright else style.dim, style.dim, style.dim, style.dim, style.dim };
+    g.text(.small, x + 6, y + 10, tint, style.print(&b, "{c}   BEATS", .{Decks.letters[n]}));
+    var left = x + 86;
+    for (tools, labels, says, [_]i32{ 74, 74, 68, 54, 54, 32, 32 }) |tool, label, color, width| {
+        ui.small(left, y + 5, width, 23, label, color, false, .{ .dj = .{ .beats = tool } });
+        left += width + 4;
+    }
+    const second = y + 32;
+    ui.small(x + 4, second, 75, 23, style.print(&b, "{d:.2} BPM", .{cfg.bpm}), tint, false, action(n, .bpm));
+    ui.small(x + 82, second, 29, 23, "ONE", style.bright, false, action(n, .anchor));
+    ui.small(x + 114, second, 37, 23, "GRID", style.cv, true, .{ .dj = .{ .beats = .show } });
+    g.text(.small, x + 164, second + 7, style.dim, style.fit(if (pins > 0) style.print(&b, "{d} pins hold the beats. Drag one, or let go of it with a double click.", .{pins}) else "Steady. Drag a beat on the wave to where it belongs. ONE sets the first beat at the playhead.", style.small(a.w - 190)));
 }
 fn library(ui: *Ui, a: Area, y: i32) void {
     if (y >= a.y + a.h) return;

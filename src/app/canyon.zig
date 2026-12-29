@@ -211,6 +211,36 @@ pub fn slice(s: *Session, id: u32, source: u8, count: usize, mode: Mode, replace
     for (1..count) |i| mix(rack, source, source + i, false);
 }
 
+/// Samples for the pads of a rack, from the first one on, instead of all that it had. It
+/// takes them over, even if it fails. They are heard as they are and as loud, if their
+/// notes are, `tune` tenths of a half tone
+/// higher, and each one ends the one before.
+pub fn fill(s: *Session, id: u32, all: []const *Wolf.Own, tune: i32) !void {
+    var taken: usize = 0;
+    errdefer for (all[taken..]) |own| own.destroy();
+    const rack = try kit(s, id);
+    if (all.len > Drum.pads) return error.NotEnoughPads;
+    var next = try draft(&s.patch);
+    errdefer next.deinit();
+    for (0..Drum.pads) |i| if (next.onPad(id, @intCast(i))) |m| next.remove(m.id);
+    for (all, 0..) |own, i| {
+        const m = try next.add(.wolf16);
+        m.parent = id;
+        m.pad = @intCast(i);
+        Session.setSample(m, own);
+        taken += 1;
+        m.set(knob("model"), 1);
+        m.set(knob("resonance"), 0);
+        m.set(knob("output"), 100);
+        m.set(knob("tune"), tune);
+    }
+    try publish(s, next);
+    for (0..Drum.pads) |i| for (Drum.controls) |base| {
+        const k = Drum.control(base, i);
+        rack.set(k, if (i >= all.len) rack.about.params[k].initial else if (base == Drum.choke) 1 else if (base == Drum.level) 125 else rack.about.params[k].initial);
+    };
+}
+
 test {
     _ = @import("canyon_tests.zig");
 }

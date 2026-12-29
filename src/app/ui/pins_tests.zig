@@ -264,3 +264,59 @@ test "warp edit follows a duplicated block into the offline render session" {
         try expect(Tape.Pins.fits(pins));
     }
 }
+test "a song is warped as it comes in, warped anew, bent by hand and sliced with the mouse" {
+    const alloc = std.testing.allocator;
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    s.engine.tempo.store(120, .monotonic);
+    // Its drummer gets faster.
+    const made = try @import("../../rack/pulse_tests.zig").make(.{ .style = .rock, .bpm = 118, .seconds = 40, .drift = 0.03 });
+    defer alloc.free(made.beats);
+    const i = try s.addTrack(.audio);
+    s.lay(.{ .strip = i, .scene = 0 }, try s.bring(try Tape.Sound.init(alloc, "/nowhere/Band.wav", 44100, made.frames)));
+    s.stopAll();
+    s.show(.{ .strip = i, .scene = 0 });
+    ui.tab = .clip;
+    ui.focus = .clip;
+    ui.draw(s);
+    try s.history.mark(s);
+    const n = list(t).len;
+    try expect(n > 4 and s.sound().?.warp == .mix);
+    // Without its pins, and then found anew.
+    try t.click(.{ .pins = .clear });
+    try equal(0, list(t).len);
+    try t.click(.{ .pins = .auto });
+    try equal(n, list(t).len);
+    // What concerns one pin is only there while one is chosen.
+    try t.gone(.{ .pins = .one });
+    const c = s.sound().?;
+    const take = c.comp.open();
+    ui.pinned = .{ .clip = c.id, .take = take.number, .frame = list(t)[3].frame };
+    const from = take.from;
+    try t.click(.{ .pins = .straight });
+    try equal(5, list(t).len);
+    try t.click(.{ .pins = .onward });
+    try expect(list(t).len > 5);
+    try t.click(.{ .pins = .one });
+    try expect(s.sound().?.comp.open().from != from);
+    // Pieces: first the question, which can be taken back, and then a track of them.
+    s.sound().?.steps = 32;
+    s.sound().?.version +%= 1;
+    s.commit();
+    ui.pinned = null;
+    const tracks = s.strips.items.len;
+    try t.gone(.{ .slice = .beats });
+    try t.click(.{ .slice = null });
+    _ = try t.spot(.{ .slice = .beats });
+    try t.click(.{ .slice = null });
+    try t.gone(.{ .slice = .beats });
+    try t.click(.{ .slice = null });
+    try t.click(.{ .slice = .beats });
+    try equal(tracks + 1, s.strips.items.len);
+    try equal(8, s.strips.items[i + 1].clips[0].?.body.notes.clip.count);
+    try t.gone(.{ .slice = .beats });
+    try expect(try s.history.undo(s));
+    try equal(tracks, s.strips.items.len);
+}

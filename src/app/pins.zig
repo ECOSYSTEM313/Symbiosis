@@ -19,7 +19,7 @@ pub fn tickOf(x: *const Take, p: Pin) f64 {
     return (p.at - fl(x.from)) / pace(x);
 }
 /// The take of the clip has these from now on.
-fn give(s: *Session, c: *Tape.Clip, x: *Take, items: []const Pin, enable: bool) !void {
+pub fn give(s: *Session, c: *Tape.Clip, x: *Take, items: []const Pin, enable: bool) !void {
     const new = try List.create(s.engine.alloc, items);
     if (enable and c.warp == .off) c.warp = .beats;
     if (x.pins) |old| old.release();

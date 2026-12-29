@@ -1,13 +1,34 @@
 # Symbiosis
 
 A DAW music workstation for macOS, Windows, Linux and Custom Hardware.
-The [performance roadmap](Docs/DAW_FEATURE_COMPLETENESS.md) puts the musician in control of timing, dynamics and arrangement. Optional, local stem separation is the only built-in use of AI in scope. The sequencers and modulation devices run musician-set rules and signal processing. 
+The [performance roadmap](Docs/DAW_FEATURE_COMPLETENESS.md) puts the musician in control of timing, dynamics and arrangement. Optional, local stem separation is the only built-in use of AI in scope. The sequencers and modulation devices run musician-set rules and signal processing.
 
 See [the feature proposals](Docs/FEATURE_PROPOSALS.md) for reviewed ideas for
 the DAW's next production, arrangement, performance, and workflow features,
 and [feature readiness](Docs/READINESS.md) for what is done, untried and missing.
 
-![The grid: a browser at the left, tracks with clips and a mixer in the middle, the Monosynth below.  below](src/app/assets/grid.png)
+## Build summary (all platforms)
+
+Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first macOS build, Zig fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) and Asio; pass `-Dlink=false` to build without them.
+
+| Target / Platform | Command | Output & Notes |
+| --- | --- | --- |
+| **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
+| **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 159 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
+| **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
+| **ARM64 Linux Handhelds** | `zig build player -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSafe` | SDL2 + ALSA + gamepad performance player ([handheld guide](hardware/handheld/README.md)) |
+| **Tablets & Phones** | `zig build tablet -Dtarget=aarch64-ios` | Companion touch & remote control app (`aarch64-maccatalyst` and `aarch64-linux-android` also supported) |
+| **Custom Hardware & Firmware** | `zig build pedal` · `zig build fm1-core` · `zig build control-kit -Dtarget=thumb-freestanding -Dcpu=cortex_m4` | Rust Dragon pedal object, FM-1 Pulsar 8 core/kit (`fm1-kit`), and wireless controller firmware |
+| **Tests & Benchmarks** | `zig build test` · `zig build test-graph` · `zig build bench-graph -Doptimize=ReleaseSafe` | Full suite, offline graph/worker checks, and `bench-scheduler` / `bench-realtime` |
+
+> **More platform guides:** [Windows & Linux setup](Docs/PLATFORMS.md) · [Real-time scheduling, pedals & mini-PC appliance](Docs/Realtime_Scheduling.md) (`zig build test-realtime test-pedal test-appliance`) · [Hardware tools & handhelds](Docs/HARDWARE_TOOLS.md).  
+> It opens with a small song to play with. **File > New** gives you two empty MIDI tracks and two audio tracks.
+
+![The grid: a browser at the left, tracks with clips and a mixer in the middle, the Monosynth below](src/app/assets/grid.png)
+
+## Feature overview
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
 - [**Set lists and stage view**](#set-lists-and-stage-view) for cueing a whole show by keyboard or pedal, with count-ins, lyrics and a backup mix
@@ -15,8 +36,9 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - [**Studio Consoles**](Docs/CONSOLES.md) for WING Rack remote mixing, USB patching and multitrack input setup on WING Rack and TASCAM Model 24
 - [**Hardware tools**](Docs/HARDWARE_TOOLS.md) for the FM-1, Tracker+ sample instruments and patterns, and ARM64 Linux handhelds
 - [**DJ decks**](#dj-decks) for two, four or six players, a searchable music library, custom effect chains and live remix capture
+- [**Automatic warping**](#in-time-by-itself) of songs from files, which finds the kick, the snare and the first beat of the bar, also when the drummer speeds up. [**Slicing**](#slices) turns any audio clip into a drum rack with its notes
 - [**MPE**](#mpe-and-per-note-expression) to record and edit pitch, pressure, timbre, slide and release separately for each note
-- **MIDI tracks** with a built-in sequencer, a piano roll, MIDI effects including [MIDI Control](#midi-control), eight [programmable sequencers](#motion) and instruments.
+- **MIDI tracks** with a built-in sequencer, a piano roll, MIDI effects including [MIDI Control](#midi-control), eight [programmable sequencers](#motion) and instruments
 - [**Aftertouch**](#aftertouch) of the whole keyboard and of each key, for instruments, plug-ins, clips and mapped knobs
 - [**Recall and timing**](#recall-and-timing) to keep notes or sound after playing them, without having pressed record, or copy the feel of one performance to another
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
@@ -38,8 +60,9 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **73 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 157 Symbiosis instruments and effects available in other programs
+- **75 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 159 Symbiosis instruments and effects available in other programs
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - [**DAWproject**](#dawproject-exchange) to move a song between DAWs, with a preview of which parts transfer
@@ -48,25 +71,82 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
 - **Proteins**: devices that you build yourself in the lab, from blocks and cables or as text, while the song plays
 
-```sh
-zig build -Doptimize=ReleaseSafe   # zig-out/Symbiosis.app, needs Zig 0.17.1
-zig build run                      # open the window
-zig build test                     # every test
-zig build test-graph               # offline graph and worker correctness checks
-zig build bench-graph -Doptimize=ReleaseSafe  # graph compiler and six decks, no device
-zig build bench-scheduler -Doptimize=ReleaseSafe  # offline serial and worker timings
-zig build plugins -Doptimize=ReleaseFast   # the devices as plug-ins for other programs
-zig build player -Dtarget=x86_64-windows   # Windows playback
-zig build player -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSafe   # Linux performance player
-```
+## Visual Feature Showcase
 
-The macOS app uses Apple's Command Line Tools and fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) and Asio on the first build. Use `zig build -Dlink=false` to build without those dependencies.
+### 1. Workspaces, Grid, Timeline & Live Performance
 
-It opens with a small song to play with. **File > New** gives you two empty MIDI tracks and two audio tracks.
+| | | |
+| --- | --- | --- |
+| ![Studio Grid](src/app/assets/grid.png)<br>**Studio Grid** — Browser, clip launcher, mixer & device detail | ![Session View](src/app/assets/session-view.png)<br>**Session View** — Full-window clip & scene performance grid | ![Clip View](src/app/assets/clip-view.png)<br>**Expanded Clip View** — Focused MIDI & audio clip editing |
+| ![Timeline](src/app/assets/timeline.png)<br>**Linear Timeline** — Arrangement blocks, markers & loop ranges | ![Tempo Ramps](src/app/assets/tempo-ramps.png)<br>**Tempo Ramps** — Gradual BPM curves & timeline pacing | ![Track Groups](src/app/assets/groups.png)<br>**Track Groups** — Foldable bus groups with shared effects |
+| ![Set List](src/app/assets/set-list.png)<br>**Set List** — Running order, cues, count-ins & backup mix | ![Set Preflight](src/app/assets/set-preflight.png)<br>**Show Preflight** — Hardware, audio & power readiness checks | ![Stage Display](src/app/assets/stage-display.png)<br>**Stage Display** — Secondary-window cues & lyrics for live shows |
+| ![DJ Decks](src/app/assets/dj.png)<br>**DJ Decks (A–F)** — 6 players, loops, crossfader & library | ![Global Finder](src/app/assets/finder.png)<br>**Finder** — Instant search across tracks, devices & modules | ![Preferences](src/app/assets/preferences.png)<br>**Settings** — Audio, MIDI, DJ Music, Plug-ins & Drum folders |
 
-The [real-time scheduling and hardware guide](Docs/Realtime_Scheduling.md) includes an executable multicore experiment, Rust Dragon pedal builds, Linux project packaging and a mini-PC image recipe. Run `zig build test-realtime test-pedal test-appliance` to check these targets without opening an audio device.
+### 2. Mixing, Console EQ, Mastering & Audio I/O
 
-The [Linux player setup](Docs/PLATFORMS.md#linux-performance-setup) covers live inputs, recording, ALSA MIDI, touch and hardware controls. Try `symbiosis-player Docs/Cabinets.symbiosis --paused --midi-in virtual` on Linux, then connect a keyboard to **Symbiosis In**.
+| | | |
+| --- | --- | --- |
+| ![Mix Tab](src/app/assets/mix.png)<br>**MIX Tab** — Trim, width, sends, 4 VCAs, A/B/C scenes & LUFS | ![Mixer Window](src/app/assets/mixer-window.png)<br>**Mixer Window** — Dedicated console view with preamps & EQs | ![Channel EQs](src/app/assets/channel-eqs.png)<br>**Channel EQs** — Selectable analog-inspired desk equalizers |
+| ![Mastering Chain](src/app/assets/studio.png)<br>**Studio Master** — Console summing, tape machine & loudness | ![Audio Tab](src/app/assets/audio.png)<br>**Audio Interfaces** — Up to 64 I/O channels & direct outs | ![Interface Sources](src/app/assets/interface-sources.png)<br>**Interface Groups** — Multi-device recording input layouts |
+| ![Interface Alignment](src/app/assets/interface-alignment.png)<br>**Input Alignment** — Inter-device timing & latency measurement | ![WING Console](src/app/assets/console-wing.png)<br>**Studio Consoles** — WING Rack remote mixing & fader control | ![Console Patch](src/app/assets/console-patch.png)<br>**Console Patching** — USB multitrack routing for WING & Model 24 |
+| ![Hardware Mixer](src/app/assets/hardware-mixer.png)<br>**Hardware Mixer** — External mixer integration | ![Hardware Stack](src/app/assets/hardware-stack.png)<br>**Hardware Stack** — Paired hardware signal chain & routing | |
+
+### 3. Composition, MIDI, Sequencing, Notation & Lyrics
+
+| | | |
+| --- | --- | --- |
+| ![Chrono Sequencer](src/app/assets/chrono.png)<br>**Chrono Sequencer** — Deterministic multi-lane pattern generator | ![Chrono Players](src/app/assets/chrono-players.png)<br>**Chrono Players** — Musical roles & accompaniment engines | ![Chrono Tracks](src/app/assets/chrono-tracks.png)<br>**Chrono Tracks** — Multi-track generative arrangement |
+| ![Chord Pads](src/app/assets/chord-pads.png)<br>**Chord Pads** — Stored voicings alongside the piano roll | ![Chords View](src/app/assets/chords.png)<br>**Song Chords** — Progression builder & harmonic suggestions | ![Chord Sheet](src/app/assets/chord-sheet.png)<br>**Chord Sheet** — Song-wide harmonic chart |
+| ![Segments & Gamepad](src/app/assets/segments.png)<br>**Segments & Controller** — Bar-by-bar loop editing & Xbox cursor | ![Tracker](src/app/assets/tracker.png)<br>**Tracker** — Step-based note, chance, retrig & sample offset grid | ![Score](src/app/assets/score.png)<br>**Score Engraving** — Two-staff notation with MusicXML I/O |
+| ![Lyrics](src/app/assets/lyrics.png)<br>**Lyrics** — Local phonetic syllable, meter & rhyme studio | ![Automation](src/app/assets/automation.png)<br>**Automation** — Clip & timeline lanes for every knob & wheel | ![Recall Audio](src/app/assets/recall-audio.png)<br>**Recall** — Retrospective audio & MIDI capture after playing |
+
+### 4. Audio Editing, Takes, Stem Separation & Audio-to-MIDI
+
+| | | |
+| --- | --- | --- |
+| ![Audio Takes](src/app/assets/takes.png)<br>**Take Comping** — Multi-take lanes, section splits & fades | ![Watershed Stems](src/app/assets/apart.png)<br>**Watershed** — Local Core ML separation into 4 stem tracks | ![Starling](src/app/assets/starling.png)<br>**Starling** — Offline & live audio-to-MIDI note extraction |
+| ![North Tuner](src/app/assets/tuner.png)<br>**North Tuner** — High-precision pitch & cent tracking | ![Project Versions](src/app/assets/versions.png)<br>**Versions** — Timed & named snapshots with live diffing | ![Undo Steps](src/app/assets/steps.png)<br>**Undo History** — Visual step-by-step history browser |
+
+### 5. Instruments, Drum Racks & Analog Circuits
+
+| | | |
+| --- | --- | --- |
+| ![Vela 08](src/app/assets/vela-08.png)<br>**Vela 08 (SH-101)** — Circuit-modeled analog monosynth | ![Coral Reef](src/app/assets/reef.png)<br>**Coral Reef** — Full 61-key divide-down polyphonic synth | ![Celestial](src/app/assets/celestial.png)<br>**Celestial** — 12-track classic analog circuit collection |
+| ![Cabinets](src/app/assets/cabinets.png)<br>**Cabinets** — Modular vintage voice-card instrument rigs | ![DRUM CANYON 16](src/app/assets/canyon.png)<br>**DRUM CANYON** — Synthesized & sampled drum pad grid | ![DRUM CANYON Rack](src/app/assets/canyon-rack.png)<br>**DRUM CANYON Devices** — Per-pad synthesis & mixer chain |
+| ![DRUM CANYON 48](src/app/assets/canyon48.png)<br>**DRUM CANYON 48** — 48-pad drum & pitched percussion matrix | ![DRUM CANYON 48 Rack](src/app/assets/canyon48-rack.png)<br>**48-Pad Strip** — Dust/Pulsar drum synths & transient shaping | ![DRUM CANYON 48 Controls](src/app/assets/canyon48-controls.png)<br>**48-Pad Controls** — Macro & performance pad controls |
+| ![DRUM CANYON 48 Steps](src/app/assets/canyon48-steps.png)<br>**48-Pad Steps** — Integrated step sequencing for drum kits | ![FM-1](src/app/assets/fm1.png)<br>**FM-1 Pocket** — Hardware-paired FM synthesizer engine | ![FM-1 Panel](src/app/assets/fm1-panel.png)<br>**FM-1 Panel** — Companion performance surface for FM-1 |
+| ![FM-1 Studio](src/app/assets/fm1-studio.png)<br>**FM-1 Studio** — Multi-track FM-1 hardware + DAW starter | ![Zones](src/app/assets/zones.png)<br>**Zones** — Keyboard splits & multi-instrument layering | |
+
+### 6. Modular Rack, Motion, Plug-ins & Protein Lab
+
+| | | |
+| --- | --- | --- |
+| ![Modular Rack](src/app/assets/rack.png)<br>**The Rack** — Freeform audio, CV & note cable patching | ![CV Cables](src/app/assets/cv-cables.png)<br>**Parameter CV** — Bipolar depth & muted rack cables | ![Wavetable & Granular](src/app/assets/waves.png)<br>**Wavetable & Granular** — Custom sample tables & grain clouds |
+| ![West Coast](src/app/assets/west.png)<br>**West Coast Modules** — Complex oscs, folders & low-pass gates | ![Driftwood](src/app/assets/driftwood.png)<br>**Driftwood** — Modal & physical bar/string resonators | ![Physical Models](src/app/assets/played.png)<br>**Bowed & Blown** — Gossamer, Bulrush, Bullfrog, Comet & Pine Cone |
+| ![Tubes & Folders](src/app/assets/glow.png)<br>**Glowworm & Chameleon** — Tube saturation & wavefolding | ![Clocks & Routers](src/app/assets/works.png)<br>**Clock & Logic** — Orb Weaver, Cicada, Stepping Stones & rivers | ![Modular Wilds](src/app/assets/wilds.png)<br>**Modular Wilds** — Beehive, Dragonfly, Centipede & Crossroads |
+| ![Modular Marsh](src/app/assets/marsh.png)<br>**Modular Marsh** — Sapsucker, Bowerbird, Water Strider & Damselfly | ![Four Winds Vector](src/app/assets/vector.png)<br>**Four Winds** — 2D vector synthesis & voice path mixer | ![Motion](src/app/assets/motion.png)<br>**Motion** — Physics, chaos, gravity sequencers & Mod Matrix |
+| ![Macros](src/app/assets/macros.png)<br>**Macros** — Multi-target parameter reins & scaling | ![Plug-in Patch Bay](src/app/assets/patchbay.png)<br>**Plug-in Patch Bay** — Expose AU/CLAP/VST3 params & meters as jacks | ![Guest Plug-in](src/app/assets/guest.png)<br>**Exported Plug-ins** — 159 Symbiosis devices as VST3/CLAP/AU |
+| ![Protein Lab](src/app/assets/lab.png)<br>**Protein Lab** — Live-compiled block & text DSP devices | | |
+
+### 7. Audio Effects — Reverbs, Delays, Amps, Dynamics & Spectral
+
+| | | |
+| --- | --- | --- |
+| ![Reverbs](src/app/assets/reverbs.png)<br>**Reverbs** — Great Basin, Fossil IR, Frozen Lake, Cistern & Hot Spring | ![Delays & Pitch](src/app/assets/echoes.png)<br>**Echoes** — Echo Canyon multi-head, Cricket & Mockingbird | ![Amps & Pedals](src/app/assets/drive.png)<br>**Drive & Cabs** — Porcupine, Bull Elk & Hollow Log |
+| ![Twin Amps](src/app/assets/twin-amps.png)<br>**Twin Amps** — Twin Buttes stereo stacks & Two Whales bass amps | ![Dynamics & EQ](src/app/assets/badger.png)<br>**Old Badger & Sandstone** — Analog-modeled compression & EQ | ![Multiband & Sidechain](src/app/assets/presses.png)<br>**Presses** — Badlands, Undertow, Wolverine & Tundra |
+| ![Modulation & Glitch](src/app/assets/oxbow.png)<br>**Motion & Glitch** — Caterpillar, Hoarfrost & Oxbow | ![Spectral & Filters](src/app/assets/cube.png)<br>**Spectral** — Geode 3D filter, Rainbow, Termite & Packrat | |
+
+### 8. Control Surfaces, Sync, CV, Tablets, Linux & Handhelds
+
+| | | |
+| --- | --- | --- |
+| ![Controls Page](src/app/assets/controls.png)<br>**Controls View** — Four banks of eight custom performance controls | ![Controls Bubble](src/app/assets/controls-bubble.png)<br>**Floating Controls** — Always-on-top compact macro bubble | ![Controls Mixer](src/app/assets/controls-mixer.png)<br>**Touch Mixer** — Banked 8-track touch & controller mixer |
+| ![Controls Steps](src/app/assets/controls-steps.png)<br>**Touch Steps** — 16-step live clip editor | ![Surface Workshop](src/app/assets/surfaces.png)<br>**Surface Workshop** — Visual Launchpad & MIDI surface editor | ![MIDI Control](src/app/assets/midi-control.png)<br>**MIDI Control** — Outgoing CC, 14-bit, NRPN & SysEx templates |
+| ![MIDI Learn](src/app/assets/midi-learn.png)<br>**MIDI Discovery** — Automatic hardware controller mapping | ![MIDI Studio](src/app/assets/midi-studio.png)<br>**MIDI Studio** — Multi-port MIDI routing & clock offsets | ![Homing Pigeon](src/app/assets/pigeon.png)<br>**Homing Pigeon** — External hardware synth track with latency comp |
+| ![Ableton Link](src/app/assets/ableton-link.png)<br>**Ableton Link** — Beat-locked local network peer sync | ![Nearby Wireless](src/app/assets/nearby.png)<br>**Nearby** — Bluetooth, Ethernet & Wi-Fi MIDI/sync discovery | ![CV Out](src/app/assets/cv-out.png)<br>**CV Out** — Safe 8-bus DC-coupled Eurorack voltage output |
+| ![CV In](src/app/assets/cv-in.png)<br>**CV In** — Gate, pitch & envelope input from modular rigs | ![CV Tuning](src/app/assets/cv-tune.png)<br>**Oscillator Tuning** — Automated 1 V/oct hardware calibration | ![Tablet Control](src/app/assets/tablet-control.png)<br>**Tablet Control** — Remote session control over Wi-Fi/USB |
+| ![Tablet Keys](src/app/assets/tablet-keys.png)<br>**Tablet Keys** — Expressive touch keyboard instrument | ![Linux Perform](src/app/assets/linux-panel.png)<br>**Linux Player (Perform)** — Framebuffer/touch appliance screen | ![Linux Controls](src/app/assets/linux-controls.png)<br>**Linux Player (Controls)** — Hardware & touch control banks |
+| ![Linux Mixer](src/app/assets/linux-mixer.png)<br>**Linux Player (Mixer)** — Banked 8-track live mixer on Linux | ![Linux Steps](src/app/assets/linux-steps.png)<br>**Linux Player (Steps)** — Live step sequencer on Linux | ![Handheld Player](hardware/handheld/screenshot.png)<br>**ARM64 Handheld** — SDL2/PortMaster pocket performance player |
 
 ## Settings
 
@@ -393,18 +473,30 @@ Click **FOLDERS** in the library to open [DJ Music settings](#settings). Symbios
 
 After repairing an unreadable file, use **RESCAN** to retry failed analyses. For a moved or renamed song, select the original entry, click **RELINK** and drop the file at its new location. If a scan already found the same audio, Symbiosis can merge the untouched copy into the original, preserving its hot cues, beat grid, tags, rating and crates. Eject the new copy from any deck first. If the new copy has edits of its own, both entries stay in the library so you can decide which preparation to keep.
 
-Drop local songs or folders into **LIBRARY**. A folder adds the audio files directly inside it. Symbiosis analyzes tempo, beat position and key in the background. A steady grid works best on steady tempos. Check the suggestions by ear. Drag the BPM value to correct it and press **ONE** on a downbeat. **CUE** returns to that point. Click an empty hot cue to store the position, click it again to recall it or Shift-click to clear it. On the keyboard, 1–8 and Shift+1–8 do the same. **SNAP** puts cues on the grid.
+Drop local songs or folders into **LIBRARY**. A folder adds the audio files directly inside it. Symbiosis analyzes tempo, beats and key in the background, with the same ears as for [audio clips](#in-time-by-itself). Songs that do not keep their tempo get pins, so sync, loops, jumps and **SNAP** follow each beat. Check the suggestions by ear. Drag the BPM value to correct it and press **ONE** on a downbeat, or [correct single beats](#correct-the-beats). **CUE** returns to that point. Click an empty hot cue to store the position, click it again to recall it or Shift-click to clear it. On the keyboard, 1–8 and Shift+1–8 do the same. **SNAP** puts cues on the grid.
 
 Select a song and use **RATE +** or **TAGS**. Search for a title, or combine filters such as `tag:warm bpm:118-124 near:8A rating:3` and press Return. Choose **C1** through **C8** and **SET RULE** to turn a search into a crate. **PIN** keeps a song in that crate even when the rule changes. Click the active crate again to return to the collection. **RELINK** accepts a replacement file by drag and drop. **REMOVE** asks for a second click and leaves the original file in place.
 
 The [library](src/DJ/README.md) saves independently in `~/Music/Symbiosis/DJ Library.json`. A project also keeps the source paths, deck settings, pads, mixer and MIDI mappings for that set. Each loaded record is decoded into memory. **The current limit is twelve minutes per song.**
+
+### Correct the beats
+
+**GRID** on a deck, or **G**, shows its beats on the wave, with a number at each bar. This works while the song plays.
+
+![A deck with its beats on the wave, and the buttons to correct them](src/app/assets/dj-beats.png)
+
+- Drag a beat to where it belongs. It takes hold of an attack nearby, with **Shift** of any place. In a steady song the first drag moves all beats along. A double click lets go of a pin.
+- **AUTO WARP** finds all beats anew, and **FROM HERE** only those behind the playhead. **STRAIGHT** makes the rest of the song steady.
+- **< 5 ms** and **5 ms >** move all beats a little. **/2** and **×2** halve and double how it counts.
+
+The library keeps the corrected beats, and so does the project. **+ GRID** and **+ LINE** hand them on to the clip. If you change **BPM** by hand, the song counts as steady again.
 
 ### Play and build the mixer
 
 Drag a record from the library or Finder onto a deck. You can also select a record and press **LOAD**, or double-click to load the focused deck. Pause before replacing it. **+ STRIP** lets you build the mixer before loading music.
 
 - Press **PLAY** to start from the current position or **LAUNCH** to start from beat one. Drag the waveform to scratch. Shift-click or double-click to seek. **8s** zooms in.
-- **SYNC** follows the project tempo or the shared [Link](#ableton-link) tempo. **PHASE** also corrects the beat alignment. With Link on, **PHASE** and **SNAP** use the shared beat even while the song is stopped. Drag the speed percentage for manual control over ±16%. **KEY** uses stereo time stretching from half to double speed. Scratching and speeds outside that range use variable pitch.
+- **SYNC** follows the project tempo or the shared [Link](#ableton-link) tempo. **PHASE** also corrects the beat alignment. With Link on, **PHASE** and **SNAP** use the shared beat even while the song is stopped. Drag the speed percentage for manual control over ±16%. **KEY** keeps the pitch from half to double speed, in the same way as **Mix** in audio clips. Scratching and speeds outside that range use variable pitch.
 - **/2** and **x2** set the size of loops, jumps and rolls. Hold **ROLL** for a repeating fragment and release it to catch up. **SLIP** lets the underlying position advance while you scratch.
 - Assign each strip to **L**, **R** or **THRU**. The crossfader follows an equal-power curve. **THRU** bypasses it. For headphone cueing, assign **Cue 1** to a separate output pair in Audio, then enable **PFL** to hear the dry deck before the fader.
 - **FX** opens the browser and the strip's devices. Drop an effect onto a deck or open **RACK** to patch a different path. **LOW**, **MID** and **HIGH** control the first Three Rivers EQ and cut the band at minimum. The button before them chooses one of eight [old equalizers](#old-equalizers). **FILTER** controls the first Moon Tide and bypasses it at the center. These are ordinary inserts. You can change them, add plug-ins, route sends or group decks together.
@@ -728,8 +820,32 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 | Beats | Cut where something begins to sound, for drums |
 | Tones | In short grains that fit together, for voices and single instruments |
 | Texture | In larger grains that fall as they like, for pads and noise |
+| Mix | Taken apart into its frequencies, for whole songs. The notes of a chord stay even and drums keep their attack |
 
 **Pins** hold single beats of a sound where they belong in the song. **TO GRID** sets one wherever something begins to sound and pulls it to the nearest sixteenth. A double click on the wave sets one by hand. Drag it, with **Shift** off the grid, or move it with the arrows. Delete or a double click takes it away, and **NO PINS** all of them. What lies between two pins is stretched evenly. The file itself never changes.
+
+### In time by itself
+
+Drop a song on an audio track, and it plays in time with yours. For sounds of eight seconds and more, Symbiosis listens for the kick, the snare and the hats, works out the tempo and where the bars begin, and starts the clip on the first beat of a bar. A steady song only gets its tempo. If the tempo wanders, as with a live drummer, pins hold each bar and any beat that is off within it. Shorter loops go by their name and their length, as before. From half a minute on, the clip uses **Mix**.
+
+![A song played by hand, warped as it came in: the pins on its bars, and the buttons for the chosen pin](src/app/assets/warp.png)
+
+The line at the bottom says what was found. If it is wrong:
+
+- **/2** and **×2** when it counts at half or double speed.
+- **AUTO WARP** listens once more and replaces the pins. A clip that you have trimmed still begins at the beat where it did.
+- Choose a pin, and three buttons are about it. **BEAT ONE** begins the clip there. **FROM HERE** takes this pin for right and finds only the beats behind it anew. **STRAIGHT** lets the sound go evenly from there to the last pin.
+- Drag any pin to where it belongs, or make one with a double click.
+
+If no beat is clear enough, the song comes in as it is and you set the tempo by hand.
+
+### Slices
+
+**SLICE** cuts what a clip plays into pieces. Each gets a pad of a new [DRUM CANYON](#drum-canyon) on a new track, and a MIDI clip beside the old one plays them where they were. Move, leave out or repeat the hits in the piano roll, the drum steps or the tracker, or put another sound on a pad.
+
+![A clip about to be sliced, with the number of pieces for each way of cutting](src/app/assets/slice.png)
+
+Choose where a piece begins: at the **ATTACKS**, at every **1/16**, **1/8**, beat or bar, or at your **PINS**. On a grid, a piece begins with the attack that is next to its step. The pads are named after what they are: Kick, Snare, Hat or Slice. The old clip stays as it is, so mute its track to hear the pieces alone. One undo step takes the new track back.
 
 ### Warp edit
 
@@ -737,7 +853,7 @@ Open an audio clip and choose **WARP EDIT** or press **Shift+Q**. The upper wave
 
 - **Q** cycles the grid. **[ ]** change the amount and **− +** change swing. Each adjustment starts from the original take. Set the amount to zero for a change of stretch mode alone.
 - **X** protects an attack from timing correction. Existing pins stay fixed. The editor skips moves that would cross another attack or exceed the stretch limits.
-- **M** switches between Beats, Tones, Texture and Re-pitch. **P** resets transpose and cents in the preview and excludes Re-pitch. Opening an unwarped clip starts the proposal in Beats.
+- **M** switches between Beats, Tones, Texture, Mix and Re-pitch. **P** resets transpose and cents in the preview and excludes Re-pitch. Opening an unwarped clip starts the proposal in Beats.
 - **Space** auditions the proposal through the track. Press it again to restore playback. **Esc** discards the edit. **Return** keeps it as one undo step. Timing pins belong to the selected take. Stretch mode and pitch apply to the whole clip.
 
 **LOOP**, **REVERSE**, **GAIN DB**, **TRANSP** and **CENTS** belong to the clip. Drag the wave to begin elsewhere in the sound, and click **WHOLE SOUND** to make the clip as long as its sound.
@@ -1146,6 +1262,8 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Porcupine | Circuit pedals | [Six drive and fuzz pedals](#pedals-amplifier-and-cabinet), each solved as its circuit |
 | Bull Elk | Amplifier | [Six kinds of amplifier](#pedals-amplifier-and-cabinet), with the tone network solved and a supply that sags |
 | Hollow Log | Speaker cabinet | [Six boxes and three microphones](#pedals-amplifier-and-cabinet) that you move |
+| Twin Buttes | Two guitar amplifiers | [Two heads side by side](#two-amplifiers-at-once), in mono or with a cabinet on each side, built from the parts of fifteen amplifiers |
+| Two Whales | Two bass amplifiers | [The same for bass](#two-amplifiers-at-once), with lows and highs through different heads if you like |
 | Wildfire | 3-band drive | [Bends bass, middle and treble each for itself](#compressor-equalizer-and-what-listens-to-the-spectrum), and can follow how loud they are |
 | Crusher | Fewer bits | Fewer bits and fewer samples |
 | Termite | Bit logic | [Treats each sample as eight bits](#cubes-bands-bits-and-memory), and turns, swaps and compares them |
@@ -1226,6 +1344,53 @@ Put them in this order for a guitar or a synthesizer that should sound like one.
 - **Porcupine** holds six circuits: **Mid drive** and **Uneven** with diodes around an op-amp, **Clear blend** with germanium diodes beside the untouched sound, **Hard** with diodes to ground behind a great gain, **Wall** with two clipping stages and a tone knob that leaves out the middle, and **Germanium**, a fuzz of two transistors. Where diodes or transistors bend the wave, the circuit is solved at every step, at four times the sample rate. **PICKUP** is the resistance of what plays into the germanium fuzz, which cleans up when less comes in. On one core of an Apple Silicon Mac, a pedal takes 1 to 5 % and Bull Elk about 2 %. The germanium fuzz costs more, since its two transistors are solved together: about 6 % on a mono sound, and up to 27 % on two different sides full of noise.
 - **Bull Elk** runs two to four triode stages into a tone network, two output tubes and a transformer. **BASS**, **MID** and **TREBLE** are one circuit, so each changes what the others do, as the curve shows. **SAG** lets the supply give way under loud notes. **Solid state** has transistors and no transformer.
 - **Hollow Log** is the speaker and the microphone. **EDGE** moves the microphone from the middle of the cone, **DIST CM** moves it away, **PUSH** drives the cone hard and **SPREAD** adds a second one further out on the right.
+
+### Two amplifiers at once
+
+![Twin Buttes with two stacks in stereo, Two Whales with two bass amplifiers, and Twin Buttes in mono with both heads on one cabinet](src/app/assets/twin-amps.png)
+
+**Twin Buttes** is for guitar and **Two Whales** for bass. Each holds two heads that play side by side, **A** and **B**. Click a head in the picture to see its knobs.
+
+**MODE** decides how they are heard:
+
+- **Mono** sends both into cabinet A. **BLEND** goes from one head to the other.
+- **Stereo** gives each head its own cabinet, A on the left and B on the right. **WIDTH** brings them together.
+- **Left/right** does the same, but A only hears the left side of what comes in and B only the right.
+
+**SPLIT HZ** gives the lows to head A and the highs to head B, which keeps a bass firm under a distorted top. All the way down it is off. **DIRECT** mixes in the sound without any amplifier. If two heads sound thin together, try **PHASE B**.
+
+| Amplifier | Modeled after | Watts |
+| --- | --- | --- |
+| Prairie | Small tweed combo of the 1950s with one tone knob. Its supply gives way early | 15 |
+| Wheatfield | Large tweed combo for bass that guitarists took over | 45 |
+| Salt Flat | American combo of the 1960s that stays clean when loud | 85 |
+| Chalk Cliff | British combo that chimes, without feedback around its output tubes | 30 |
+| Slate | British head of 1959, made to be turned up | 100 |
+| Granite | Its successor with a master volume | 100 |
+| Lighthouse | British head that is stiff, loud and clear | 100 |
+| Lava Field | American lead head with a chain of gain stages | 100 |
+| Ice Shelf | Clean Japanese combo with transistors | 90 |
+| Old Harbor | Studio bass amplifier of the 1960s | 40 |
+| Deep Trench | Bass head for stadiums with six output tubes | 300 |
+| Peat Bog | British bass head | 100 |
+| Sequoia | Heavy bass head with large transformers | 120 |
+| Long Canyon | Early bass amplifier with transistors and a folded horn | 200 |
+| Steel Pier | Modern bass head with transistors | 300 |
+
+Twin Buttes offers the first nine, and Two Whales the last six and Wheatfield.
+
+**Build your own.** An amplifier is a set of parts, and each part can come from any of the fifteen, in both devices:
+
+- **PREAMP**, **TONE** and **POWER** take the first stages, the tone controls and the output stage of another amplifier. **Own** goes back to what the amplifier came with. The front of the head shows the colors of all that went into it.
+- **TUBES** swaps the output tubes, among six types. **BIAS** sets how much current they draw at rest.
+- **SUPPLY** goes from stiff to an old rectifier tube, and **SAG** sets how far it gives way under loud notes.
+- **FEEDBK** sets how strongly the output stage corrects itself. Less is looser and louder, more is tighter.
+- **VOLTS** turns the mains voltage down to half, for a sound that breaks up early.
+- **CAB** has ten cabinets and none at all, for a cabinet response in Fossil. **MIC** has three microphones, and **EDGE** moves them from the middle of the cone outward. **DIST CM** and **ROOM** are shared by both.
+
+What has no effect in the current build is dimmed. An output stage with transistors, for example, has no tubes to swap.
+
+The stages are solved in volts and amperes at four times the sample rate, from the curves of the tubes to the pull of the speaker on the output transformer. On one core of an Apple Silicon Mac, a head with tubes takes 3 to 4 % and one with transistors about 1.5 %. A head that is blended out takes nothing.
 
 ### Three more echoes
 
@@ -2128,7 +2293,11 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - The [tablet app](Docs/TABLETS.md) has to be built from source and always opens the same song. It was tried in a window on a Mac, and not yet on an iPad or an Android device.
 - One game controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
 - Recordings across tempo changes have no automatic warp pins. Add pins if you want to stretch a take after changing the tempo map.
+- Automatic warping looks for tempos from 60 to 200 BPM in groups of four beats. It needs drums or something else with clear attacks. It was tried with made-up songs and with 408 loops whose tempo is in their name: 263 were right, 32 were counted at half or double speed, 22 were wrong, and for 91 it was not sure enough and said so. Whole recordings of bands were not among them.
+- Slices are in mono, and a clip can have up to 48. **ATTACKS** takes the 48 strongest.
+- **Mix** takes about 1 percent of a processor core for each clip that is stretched. Far beyond half or double speed, any stretching can be heard. Songs with such a clip, or with a deck whose song does not keep its tempo, need project format 28.
 - Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
+- Twin Buttes and Two Whales follow published circuits where these could be found. Other part values are typical ones, above all in the bass amplifiers. Cabinets and microphones are voiced by ear, and nothing was compared with a real amplifier. The reverb, tremolo and chorus of the originals are missing. A lot of gain on tones above the fretboard folds back some overtones. Songs with one of the two need this version.
 - Mockingbird moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
 - The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.
 - New MIDI clips inherit their starting meter. The score still uses one meter per clip, and MusicXML export uses one meter per file. Chord and step-pattern editors retain their own grids. The score is one long line: it has no pages, no printing and no tablature, and triplets of quarters are written with ties. A compressed score (.mxl) has to be unpacked first.

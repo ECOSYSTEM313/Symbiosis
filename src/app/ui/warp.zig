@@ -63,7 +63,8 @@ pub fn press(ui: *Ui, s: *Session, action: Press, x: i32) void {
             w.mode = switch (w.mode) {
                 .beats => .tones,
                 .tones => .texture,
-                .texture => if (w.natural) .beats else .repitch,
+                .texture => .mix,
+                .mix => if (w.natural) .beats else .repitch,
                 else => .beats,
             };
         },
@@ -152,7 +153,7 @@ pub fn draw(ui: *Ui) void {
         button(ui, x + 92, y + 274, 110, if (h.fixed) "FIXED" else if (h.locked) "X  UNLOCK" else "X  LOCK", h.locked, .lock);
         g.text(.small, x + 217, y + 280, style.bright, style.print(&buf, "Source {d:.2} ms   Frame {d}    Clip tick {d:.1} to {d:.1}", .{ ms, h.frame, w.display(&w.original, h.frame), h.after }));
     } else g.text(.small, x + 20, y + 280, style.dim, "No attacks in this take. Use the waveform to add pins by hand.");
-    g.text(.small, x + 20, y + 312, style.dim, if (ui.status.len != 0) style.fit(ui.status, 95) else if (w.natural) "Source pitch resets transpose and cents. Beats protects attacks, Tones favors sustained notes." else if (w.mode == .repitch) "Re-pitch changes pitch with speed. P restores source pitch using Beats." else "Select an attack with the arrows. X leaves it in place. [ ] adjust amount and - + adjust swing.");
+    g.text(.small, x + 20, y + 312, style.dim, if (ui.status.len != 0) style.fit(ui.status, 95) else if (w.natural) "Source pitch resets transpose and cents. Beats protects attacks, Tones suits single notes, Mix whole songs." else if (w.mode == .repitch) "Re-pitch changes pitch with speed. P restores source pitch using Beats." else "Select an attack with the arrows. X leaves it in place. [ ] adjust amount and - + adjust swing.");
     button(ui, x + 20, y + 354, 120, "ESC  CANCEL", false, .cancel);
     button(ui, x + 600, y + 354, 140, "RETURN  KEEP", true, .apply);
 }

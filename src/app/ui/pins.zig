@@ -9,6 +9,7 @@ const Track = @import("../../rack/track.zig");
 const style = @import("style.zig");
 const clip = @import("clip.zig");
 const Pins = Session.Pins;
+const Align = Session.Align;
 const Tape = Module.Tape;
 const Take = Tape.Comp.Take;
 const Area = style.Area;
@@ -18,7 +19,10 @@ const step = Track.ticks_per_step;
 pub const Chosen = struct { clip: u32, take: u16, frame: i64 };
 /// The mouse holds that one. Where its beat was, and where the mouse went down.
 pub const Grip = struct { pin: Chosen, tick: f64, x: i32, moved: bool = false };
-pub const Deed = enum { fit, clear };
+/// Everything to the grid, no pins at all, or the beats found anew. The others are about
+/// the chosen pin: the clip begins there, the beats behind it are found anew, or the
+/// sound goes evenly from there to the last pin.
+pub const Deed = enum { fit, clear, auto, one, onward, straight };
 
 /// The tick from which a take that is played backwards is counted.
 fn turned(c: *const Tape.Clip, x: *const Take, tempo: f64) f64 {
@@ -38,6 +42,13 @@ fn find(s: *const Session, p: Chosen) ?struct { clip: *Tape.Clip, take: u8, inde
     if (c.id != p.clip) return null;
     const i = c.comp.find(p.take) orelse return null;
     return .{ .clip = c, .take = i, .index = Pins.find(&c.comp.takes[i], p.frame) orelse return null };
+}
+/// Whether a button is about the chosen one.
+pub fn about(action: Ui.Action) bool {
+    return switch (action) {
+        .pins => |what| what == .one or what == .onward or what == .straight,
+        else => false,
+    };
 }
 /// Whether the keys are about one.
 pub fn chosen(ui: *const Ui, s: *const Session) bool {
@@ -124,8 +135,35 @@ pub fn remove(ui: *Ui, s: *Session) void {
 }
 pub fn press(ui: *Ui, s: *Session, what: Deed) void {
     const c = s.sound() orelse return ui.say(error.NoSoundClip);
-    ui.pinned = null;
+    const p = if (ui.pinned) |p| find(s, p) else null;
     switch (what) {
+        .one, .onward, .straight => {
+            const q = p orelse return;
+            switch (what) {
+                .one => {
+                    Align.first(s, c, q.take, q.index);
+                    ui.status = "The clip begins with this beat.";
+                },
+                .onward => {
+                    const n = Align.onward(s, c, q.take, q.index) catch |e| return ui.say(e);
+                    ui.status = style.print(&ui.timeline.words, "The beats behind this pin are found anew. {d} pin{s} hold{s} them.", .{ n, if (n == 1) "" else "s", if (n == 1) "s" else "" });
+                },
+                else => {
+                    Align.straight(s, c, q.take, q.index) catch |e| return ui.say(e);
+                    ui.status = "From here the sound goes evenly to the last pin. Drag that one if the end is not in time.";
+                },
+            }
+            return;
+        },
+        else => ui.pinned = null,
+    }
+    switch (what) {
+        .auto => {
+            var m = Align.again(s, c, c.comp.chosen) catch |e| return ui.say(e);
+            defer m.deinit();
+            greeting(ui, c);
+        },
+        .one, .onward, .straight => unreachable,
         .fit => {
             const n = Pins.fit(s, c, c.comp.chosen) catch |e| return ui.say(e);
             ui.status = style.print(&ui.timeline.words, "{d} beat{s} pinned to the nearest sixteenth. Each pin can be dragged, and NO PINS takes all of them away.", .{ n, if (n == 1) " is" else "s are" });
@@ -135,6 +173,18 @@ pub fn press(ui: *Ui, s: *Session, what: Deed) void {
             ui.say(Pins.clear(s, c, c.comp.chosen));
         },
     }
+}
+
+/// Tells what is known of the beats of a clip that was warped by itself.
+pub fn greeting(ui: *Ui, c: *const Tape.Clip) void {
+    const t = c.comp.open();
+    if (c.warp == .off or t.sound == null) return;
+    const n = t.list().len;
+    const tempo = @as(f64, @floatFromInt(t.tempo)) / 100;
+    ui.status = if (n > 2)
+        style.print(&ui.timeline.words, "About {d:.2} BPM, but not steady. {d} pins hold its beats. Drag one that is wrong, or choose it and take FROM HERE.", .{ tempo, n })
+    else
+        style.print(&ui.timeline.words, "{d:.2} BPM. If that is wrong: AUTO WARP, /2, ×2, or a double click on the wave for a pin.", .{tempo});
 }
 
 /// Where the chosen take begins to sound, and its pins. They lie on top of its picture.

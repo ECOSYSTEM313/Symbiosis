@@ -638,7 +638,8 @@ const Kernel = struct {
             .live => 108,
             .tape => 91,
         };
-        const settings = [8]f32{ 91, mid, 105, 0, 0, 0, 250, 2500 };
+        // Clean, so the last two, which are about the old circuits, change nothing.
+        const settings = [Eq.info.params.len]f32{ 91, mid, 105, 0, 0, 0, 250, 2500, 0, 1, 0 };
         for (k.eq[0..stages]) |*eq| {
             eq.begin(.{ .v = &settings }, &.{ .frames = samples.len, .rate = @floatFromInt(rate) });
             for (samples) |*pair| pair.* = eq.tick(pair.*, silence, 0);

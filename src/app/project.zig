@@ -32,7 +32,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = vintage_version;
+pub const version = bent_version;
+const bent_version = 28; // Decks whose songs do not keep their tempo, and clips stretched as a whole mix.
 const vintage_version = 27; // Old equalizers in the channel and in the EQ devices.
 const poly_version = 26; // Explicit note counts on the three integrated synths.
 const wide_version = 25; // 256 tracks, wide interface routes and layered external instruments.
@@ -222,6 +223,19 @@ pub const File = struct {
         song: u64 = 0,
         path: []const u8 = "",
         pads: [8]?f64 = @splat(null),
+        /// Where its beats are, if the song does not keep its tempo.
+        pins: []const Pin = &.{},
+
+        pub fn jsonStringify(x: Deck, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            inline for (comptime std.meta.fieldNames(Deck)) |field| {
+                if (!std.mem.eql(u8, field, "pins") or x.pins.len > 0) {
+                    try w.objectField(field);
+                    try w.write(@field(x, field));
+                }
+            }
+            try w.endObject();
+        }
     };
     pub const Column = struct {
         deck: ?Deck = null,
@@ -1759,6 +1773,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         }
     }
     var decks = false;
+    var bends = false;
     const tracks = try a.alloc(File.Column, s.strips.items.len);
     const rows = if (of == null and !std.meta.eql(s.scene_settings, @as(@TypeOf(s.scene_settings), @splat(.{})))) try a.dupe(Session.Scene, &s.scene_settings) else &.{};
     var uses_scene = rows.len > 0;
@@ -1778,6 +1793,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
             var e = try clipOf(a, s, slot);
             e.scene = @intCast(scene);
             pinned = pinned or bent(&e);
+            bends = bends or whole(&e);
             scored = scored or marked(&e);
             sung = sung or e.words.len > 0;
             expressive = expressive or e.expression.len > 0;
@@ -1796,6 +1812,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         };
         if (x.line) |l| for (l.clips) |*y| {
             pinned = pinned or bent(y);
+            bends = bends or whole(y);
             scored = scored or marked(y);
             sung = sung or y.words.len > 0;
             expressive = expressive or y.expression.len > 0;
@@ -1808,6 +1825,11 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
                 x.deck = .{ .number = n, .settings = t.deck.settings, .pads = t.pads, .song = t.song, .path = if (t.sourceOf()) |y| y.path else "" };
                 // Monitoring is always disarmed on load.
                 x.deck.?.settings.cue = false;
+                const list = Pins.listOf(t.deck.pins);
+                const pins = try a.alloc(File.Pin, list.len);
+                for (pins, list) |*p, q| p.* = .{ .frame = q.frame, .at = q.at };
+                x.deck.?.pins = pins;
+                bends = bends or pins.len > 0;
             }
         }
         grouped = grouped or strip.group;
@@ -1904,7 +1926,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     const has_harmony = s.chords.long != 0 or s.chords.key != null or !std.meta.eql(s.chords.voicing, theory.voices.Style{});
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (newer.vintage) vintage_version else if (polyphony) poly_version else if (wide) wide_version else if (newer.desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (bends) bent_version else if (newer.vintage) vintage_version else if (polyphony) poly_version else if (wide) wide_version else if (newer.desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1974,6 +1996,10 @@ fn takeHarmony(h: *theory.Harmony, f: *const File.Harmony) !void {
 /// Whether a score has written something on it.
 fn marked(c: *const File.Clip) bool {
     return c.touches.len > 0 or c.meter != 0 or c.swing;
+}
+/// It is stretched as a whole mix.
+fn whole(e: *const File.Clip) bool {
+    return if (e.sound) |*x| std.mem.eql(u8, x.warp, @tagName(Tape.Warp.mix)) else false;
 }
 fn bent(c: *const File.Clip) bool {
     return if (c.sound) |*w| for (w.takes) |*t| {
@@ -2581,6 +2607,11 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
                     defer sound.release();
                     try z.deck.load(alloc, sound);
                 }
+            }
+            if (y.pins.len > 0) {
+                const pins = try pinsFrom(alloc, y.pins);
+                defer if (pins) |p| p.release();
+                try z.deck.pin(alloc, Pins.listOf(pins));
             }
         }
         if (x.number >= Session.max_strips or numbers >> @intCast(x.number) & 1 != 0) return error.NotAProject;

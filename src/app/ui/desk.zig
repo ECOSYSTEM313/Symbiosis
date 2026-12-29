@@ -27,6 +27,7 @@ const brass = 0xeeb875;
 const muted = 0xacb5b2;
 const bands = [_]u32{ 0xe48c69, 0xe7bd6b, 0x74c9ad, 0x8eb8ed };
 const names = [_][]const u8{ "LF", "LM", "HM", "HF" };
+const studio = @import("fx").studio;
 const Model = @import("fx").heirloom.Model;
 const Panel = @import("fx").heirloom.Panel;
 
@@ -65,14 +66,14 @@ const Layout = struct {
             .graph = if (extra < 46) 0 else @min(62, 30 + @divTrunc(extra - 46, 6)),
             .rows = std.math.clamp(2 + @divTrunc(extra - 36, 66), 2, 6),
             .pitch = if (extra >= 140) 21 else 18,
-            .send_h = if (extra >= 100) 21 else 17,
+            .send_h = if (extra >= 100) 21 else 16,
         };
     }
     fn slots(l: Layout) i32 {
-        return top + 100 + l.graph;
+        return top + 96 + l.graph;
     }
     fn sends(l: Layout) i32 {
-        return l.slots() + 20 + l.rows * l.pitch;
+        return l.slots() + 18 + l.rows * l.pitch;
     }
     fn pan(l: Layout) i32 {
         return l.sends() + 4 * l.send_h;
@@ -422,7 +423,7 @@ fn fader(c: Column, l: Layout, m: *Module, ink: u32) void {
     const g = &ui.screen;
     const x = c.x + @divTrunc(c.w, 2);
     const y = l.pan() + 22 + cap_height / 2;
-    const floor = g.h - bottom - 61;
+    const floor = g.h - bottom - 70;
     const travel = floor - y;
     const spec = &m.about.params[0];
     const thumb = floor - @as(i32, @intFromFloat(@round(m.shareAt(0, m.heard(0)) * fl(travel))));
@@ -458,8 +459,20 @@ fn fader(c: Column, l: Layout, m: *Module, ink: u32) void {
     ui.hit(c.x, y - cap_height / 2, c.w, travel + cap_height, .{ .fader = m.id });
 
     const value = m.heard(0);
-    g.center(.body, x, floor + 26, ivory, if (value <= 0) "-inf dB" else print(&buf, "{d:.1} dB", .{@import("fx").dsp.decibels(value * 0.01)}), 0);
-    const foot = g.h - bottom - 26 - c.y;
+    g.center(.small, x, floor + 21, ivory, if (value <= 0) "-inf dB" else print(&buf, "{d:.1} dB", .{@import("fx").dsp.decibels(value * 0.01)}), 0);
+    if (m.kind != .out) {
+        const py = floor + 28;
+        const active = m.nearest(Strip.preamp) != 0;
+        const p_ink: u32 = if (active) brass else muted;
+        var pbuf: [16]u8 = undefined;
+        const model_name = panel.valueOf(m, Strip.preamp, &pbuf);
+        g.rect(c.x, py, c.w, 17, well);
+        g.frame(c.x, py, c.w, 17, if (active) brass else line);
+        g.text(.small, c.x + 5, py + 3, p_ink, style.fit(model_name, style.small(c.w - 20)));
+        style.arrow(g, c.x + c.w - 8, py + 9, true, p_ink);
+        ui.hit(c.x, py, c.w, 17, .{ .mix = .{ .models = m.id } });
+    }
+    const foot = g.h - bottom - 23 - c.y;
     if (m.kind == .out) {
         g.center(.small, x, c.y + foot + 10, brass, "MAIN OUT", 1);
     } else {
@@ -743,7 +756,7 @@ fn models(ui: *Ui, s: *const Session) void {
     }
     const g = &ui.screen;
     const eq = picker.index == Strip.eq_model;
-    const w: i32 = if (eq) 264 else 124;
+    const w: i32 = if (eq) 264 else 284;
     const items = Strip.params[picker.index].labels.?;
     const height = 30 + @as(i32, @intCast(items.len)) * 24;
     const x = std.math.clamp(picker.x - 60, 4, g.w - w - 6);
@@ -758,7 +771,11 @@ fn models(ui: *Ui, s: *const Session) void {
         const on = m.?.nearest(picker.index) == j;
         g.rect(x + 4, at, w - 8, 23, if (on) brass else face);
         g.text(.body, x + 11, at + 5, if (on) well else ivory, item);
-        if (eq) g.text(.small, x + 88, at + 6, if (on) well else muted, if (j == 0) "Clean, with three curves" else Model.hints[j - 1]);
+        if (eq) {
+            g.text(.small, x + 88, at + 6, if (on) well else muted, if (j == 0) "Clean, with three curves" else Model.hints[j - 1]);
+        } else {
+            g.text(.small, x + 116, at + 6, if (on) well else muted, if (j == 0) "Direct, no coloration" else studio.Circuit.hints[j - 1]);
+        }
         ui.hit(x + 4, at, w - 8, 24, .{ .mix = .{ .model = @intCast(j) } });
     }
 }

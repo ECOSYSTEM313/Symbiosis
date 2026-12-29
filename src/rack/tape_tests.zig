@@ -559,3 +559,119 @@ test "playback that stops or jumps inside a crossfade does not click" {
         try expect(try stepAt(how, at) < 0.02);
     };
 }
+
+/// A band: a bass, a chord that is different on both sides, and drums on every eighth.
+fn band(rate: f32, seconds: usize) !*Sound {
+    const x = try alloc.alloc(Pair, seconds * @as(usize, @intFromFloat(rate)));
+    var random = std.Random.DefaultPrng.init(9);
+    const eighth: usize = @intFromFloat(rate / 4);
+    for (x, 0..) |*y, i| {
+        const t = @as(f64, @floatFromInt(i)) / rate;
+        const tone = struct {
+            fn f(at: f64, hz: f64) f32 {
+                return @floatCast(@sin(2 * std.math.pi * @mod(at * hz, 1)));
+            }
+        }.f;
+        const low = 0.25 * tone(t, 41.2) + 0.08 * tone(t, 82.4);
+        const gone = @as(f32, @floatFromInt(i % eighth)) * 48000 / rate;
+        const kick = if (i / eighth % 2 == 0) 0.5 * @cos(gone * 0.02) * @exp(-gone / 3000) else 0;
+        const hit = @as(f32, if (i / eighth % 2 == 1) 0.35 else 0.12) * (random.random().float(f32) - 0.5) * @exp(-gone / 900);
+        y.* = sig.both(low + kick + hit + 0.07 * tone(t, 261.63)) + Pair{ 0.07 * (tone(t, 329.63) + tone(t, 1046.5)), 0.07 * (tone(t, 392) + tone(t, 659.3)) };
+    }
+    return .init(alloc, "band", rate, x);
+}
+/// How loud a tone is in every twentieth of a second, at least and at most.
+fn steady(x: []const Pair, side: usize, hz: f64) [2]f64 {
+    var least: f64 = 1e9;
+    var most: f64 = 0;
+    var i: usize = 9600;
+    while (i + 9600 < x.len) : (i += 2400) {
+        var c: f64 = 0;
+        var s: f64 = 0;
+        for (x[i..][0..9600], 0..) |y, k| {
+            const n: f64 = @floatFromInt(k);
+            const w = 0.5 - 0.5 * @cos(2 * std.math.pi * n / 9600);
+            const v: [2]f32 = y;
+            c += w * v[side] * @cos(2 * std.math.pi * hz * n / 48000);
+            s += w * v[side] * @sin(2 * std.math.pi * hz * n / 48000);
+        }
+        const loud = @sqrt(c * c + s * s) / 2400;
+        least = @min(least, loud);
+        most = @max(most, loud);
+    }
+    return .{ least, most };
+}
+fn quick(x: []const Pair, i: usize) f64 {
+    return x[i][0] - 2 * x[i - 1][0] + x[i - 2][0];
+}
+test "a whole mix is stretched with a steady bass, even chords and drums as they were" {
+    for ([_]u32{ 96, 128, 150 }, [_]f32{ 48000, 48000, 44100 }) |tempo, rate| {
+        const s = try band(rate, 8);
+        defer s.release();
+        var r: Rig = undefined;
+        try r.init(tempo);
+        defer r.deinit();
+        r.tape.give(&.{ .id = 1, .comp = .one(.{ .sound = s, .tempo = 12000 }), .steps = 64, .warp = .mix });
+        const out = try alloc.alloc(Pair, 4 * 48000);
+        defer alloc.free(out);
+        r.render(out, 512);
+        for ([_]f64{ 41.2, 329.63, 1046.5, 392, 659.3 }, [_]usize{ 0, 0, 0, 1, 1 }, [_]f64{ 0.25, 0.07, 0.07, 0.07, 0.07 }) |hz, side, level| {
+            const v = steady(out, side, hz);
+            errdefer std.debug.print("{d} Hz at {d}: {d:.4} to {d:.4}\n", .{ hz, tempo, v[0], v[1] });
+            try expect(v[0] > 0.86 * level and v[1] < 1.14 * level);
+        }
+        // Nothing of the other side comes over.
+        try expect(steady(out, 1, 1046.5)[1] < 0.01);
+        const step = 12000 * 120 / @as(f64, @floatFromInt(tempo));
+        for (2..14) |k| {
+            const at: usize = @intFromFloat(@round(@as(f64, @floatFromInt(k)) * step));
+            if (at + 700 > out.len) break;
+            // It is as sharp as in the source, and on time.
+            var before: f64 = 0;
+            var hit: f64 = 0;
+            for (0..600) |i| {
+                before += quick(out, at - 20 - i) * quick(out, at - 20 - i);
+                hit += quick(out, at + i) * quick(out, at + i);
+            }
+            try expect(before < 0.01 * hit);
+            if (rate != 48000) continue;
+            var least: f64 = 1e9;
+            for (0..17) |d| {
+                var off: f64 = 0;
+                var all: f64 = 0;
+                for (0..500) |i| {
+                    const x = quick(s.frames, k * 12000 + i);
+                    off += std.math.pow(f64, x - quick(out, at + d + i - 8), 2);
+                    all += x * x;
+                }
+                least = @min(least, off / all);
+            }
+            errdefer std.debug.print("hit {d} at {d}: {d:.3}\n", .{ k, tempo, least });
+            try expect(least < 0.05);
+        }
+    }
+}
+test "a mix that is edited, cut and moved through goes on without a click" {
+    const s = try sine(48000, 48000 * 8, 220, 0.5);
+    defer s.release();
+    var r: Rig = undefined;
+    try r.init(131);
+    defer r.deinit();
+    var c = Tape.Clip{ .id = 1, .comp = .one(.{ .sound = s, .tempo = 12000 }), .steps = 16, .warp = .mix };
+    r.tape.give(&c);
+    var last: f32 = 0;
+    for (0..1500) |k| {
+        // The end of the clip and its level move under it, in the middle of every window.
+        if (k % 37 == 5) {
+            c.steps = if (c.steps == 16) 15 else 16;
+            r.tape.give(&c);
+        }
+        if (k % 211 == 0) r.engine.tempo.store(if (k % 2 == 0) 109 else 140, .monotonic);
+        var out: [64]Pair = undefined;
+        r.render(&out, 64);
+        for (out) |y| {
+            try expect(@abs(y[0]) < 0.75 and @abs(y[0] - last) < 0.045);
+            last = y[0];
+        }
+    }
+}

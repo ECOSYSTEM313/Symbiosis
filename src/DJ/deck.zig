@@ -6,9 +6,11 @@ const sig = @import("../rack/signal.zig");
 const Tape = @import("../rack/tape.zig");
 const Tempo = @import("../rack/tempo.zig");
 const Sound = Tape.Sound;
+const Pins = @import("../rack/pins.zig");
 const Relay = @import("../rack/score.zig").Relay;
 const Exchange = @import("../rack/exchange.zig").Exchange;
 const Ring = @import("../rack/ring.zig").Ring;
+const Stretch = @import("../rack/stretch.zig");
 const Pair = sig.Pair;
 const both = sig.both;
 const Deck = @This();
@@ -35,6 +37,34 @@ pub const Settings = struct {
             .thru => return s.level,
         };
         return s.level * @sin(x * (std.math.pi / 2.0));
+    }
+    pub fn ruler(s: *const Settings, rate: f64, pins: []const Pins.Pin) Ruler {
+        return .{ .pins = pins, .rate = rate, .bpm = s.bpm, .anchor = s.anchor * rate };
+    }
+};
+
+/// Where the beats of a recording are, in its frames. A steady one needs no pins.
+pub const Ruler = struct {
+    pins: []const Pins.Pin,
+    rate: f64,
+    bpm: f64,
+    /// The frame of beat zero.
+    anchor: f64,
+
+    /// Even frames, as the pins count them.
+    pub fn period(r: *const Ruler) f64 {
+        return r.rate * 60 / r.bpm;
+    }
+    pub fn beatAt(r: *const Ruler, frame: f64) f64 {
+        return (Pins.placeOf(r.pins, frame) - Pins.placeOf(r.pins, r.anchor)) / r.period();
+    }
+    pub fn frameAt(r: *const Ruler, beat: f64) f64 {
+        return Pins.frameOf(r.pins, Pins.placeOf(r.pins, r.anchor) + beat * r.period());
+    }
+    /// How much faster than on average the recording goes there.
+    pub fn pace(r: *const Ruler, frame: f64) f64 {
+        if (r.pins.len < 2) return 1;
+        return 1 / Pins.slope(r.pins, Pins.leg(r.pins, Pins.placeOf(r.pins, frame), true));
     }
 };
 
@@ -67,6 +97,7 @@ pub const Status = struct {
     rolling: bool = false,
     loop_start: f64 = 0,
     loop_beats: f64 = 0,
+    loop_end: f64 = 0,
     locked: bool = false,
     /// Frames on the varispeed reader beyond key lock's supported speed.
     fallback: u64 = 0,
@@ -100,6 +131,17 @@ const Source = struct {
         x.alloc.destroy(x);
     }
 };
+/// The pins of the record with the same serial. The main thread counts who uses them.
+const Rule = struct {
+    alloc: std.mem.Allocator,
+    pins: ?*Pins,
+    serial: u64,
+    next: ?*Rule = null,
+    pub fn destroy(x: *Rule) void {
+        if (x.pins) |p| p.release();
+        x.alloc.destroy(x);
+    }
+};
 const Controls = struct { values: Settings = .{}, gain: f32 = 1 };
 const Event = struct { serial: u64, command: Command };
 const Report = struct { serial: u64 = 0, state: Status = .{} };
@@ -108,9 +150,14 @@ const budget = 64;
 // Main thread. `sound` is borrowed from the latest Source until load/deinit.
 sound: ?*Sound = null,
 settings: Settings = .{},
+/// Where the beats of the record are, if it does not keep its tempo.
+pins: ?*Pins = null,
 serial: u64 = 0,
 // Shared.
+/// What keeps the key. It comes with the first record.
+stretch: std.atomic.Value(?*Stretch.Pool(1)) = .init(null),
 source: Relay(Source) = .{},
+rules: Relay(Rule) = .{},
 controls: Exchange(Controls) = .{ .slots = @splat(.{}) },
 report: Exchange(Report) = .{ .slots = @splat(.{}) },
 events: Ring(Event, budget) = .{},
@@ -120,27 +167,55 @@ head: Head = .{},
 output: Output = .{},
 
 /// Retains an immutable recording. Null ejects it. Failure leaves the
-/// currently playing record and any queued launch untouched.
+/// currently playing record and any queued launch untouched. The beats of a new one are
+/// steady until `pin` says something else.
 pub fn load(d: *Deck, alloc: std.mem.Allocator, sound: ?*Sound) !void {
     if (sound) |s| {
         if (s.frames.len == 0 or !(s.rate >= Sound.slowest and s.rate <= Sound.fastest)) return error.NotASound;
         Tape.prepare();
+        if (d.stretch.raw == null) d.stretch.store(try .create(alloc), .release);
     }
     const x = try alloc.create(Source);
     d.serial +%= 1;
     if (sound) |s| s.refs += 1;
     x.* = .{ .alloc = alloc, .sound = sound, .serial = d.serial };
     d.sound = sound;
+    if (d.pins) |old| old.release();
+    d.pins = null;
     d.source.give(x);
+}
+
+/// The beats of the record are where these say. They have to fit, see `Pins.fits`, and
+/// fewer than two say nothing.
+pub fn pin(d: *Deck, alloc: std.mem.Allocator, items: []const Pins.Pin) !void {
+    if (items.len < 2 and d.pins == null) return;
+    const x = try alloc.create(Rule);
+    errdefer alloc.destroy(x);
+    const new = try Pins.create(alloc, items);
+    if (new) |p| p.refs += 1;
+    x.* = .{ .alloc = alloc, .pins = new, .serial = d.serial };
+    if (d.pins) |old| old.release();
+    d.pins = new;
+    d.rules.give(x);
+}
+
+/// Main thread. Null if there is no record.
+pub fn ruler(d: *const Deck) ?Ruler {
+    return d.settings.ruler((d.sound orelse return null).rate, Pins.listOf(d.pins));
 }
 
 pub fn collect(d: *Deck) void {
     d.source.collect();
+    d.rules.collect();
 }
 
 /// Once the callback can no longer reach this deck.
 pub fn deinit(d: *Deck) void {
+    if (d.stretch.raw) |x| x.destroy();
     d.source.deinit();
+    d.rules.deinit();
+    if (d.pins) |old| old.release();
+    d.pins = null;
 }
 
 fn limit(v: anytype, lo: @TypeOf(v), hi: @TypeOf(v), fallback: @TypeOf(v)) @TypeOf(v) {
@@ -179,7 +254,7 @@ pub fn status(d: *Deck) Status {
 /// Audio thread. A pause or ejection may still have a short tail to deliver.
 pub fn awake(d: *const Deck) bool {
     return d.head.playing or d.head.touching or d.head.launch != null or d.output.fading() or
-        d.source.waiting() or !d.events.empty() or d.lost.load(.monotonic) != 0 or
+        d.source.waiting() or d.rules.waiting() or !d.events.empty() or d.lost.load(.monotonic) != 0 or
         (d.source.now != null and d.controls.waiting());
 }
 
@@ -212,8 +287,10 @@ const Head = struct {
     grip: f32 = 0,
     bend: f64 = 0,
     speed: f64 = 0,
-    grains: Grains = .{},
+    /// Frames since key lock has taken over, if it has.
+    lock: ?usize = null,
     fallback: u64 = 0,
+    pins: []const Pins.Pin = &.{},
 
     fn rolling(h: *const Head) bool {
         return if (h.loop) |l| l.roll else false;
@@ -227,13 +304,21 @@ const Head = struct {
             .playing = h.playing,
             .queued = h.launch != null,
             .touching = h.touching,
-            .locked = h.playing and h.grains.hop != 0,
+            .locked = h.playing and h.lock != null,
             .fallback = h.fallback,
             .looping = h.loop != null and !h.rolling(),
             .rolling = h.rolling(),
             .loop_start = if (h.loop) |l| l.start / s.rate else 0,
-            .loop_beats = if (h.loop) |l| (l.end - l.start) / s.rate * c.bpm / 60 else 0,
+            .loop_beats = if (h.loop) |l| h.long(l, s, c) else 0,
+            .loop_end = if (h.loop) |l| l.end / s.rate else 0,
         };
+    }
+
+    /// Beats in a loop.
+    fn long(h: *const Head, l: Loop, s: *const Sound, c: *const Settings) f64 {
+        if (h.pins.len < 2) return (l.end - l.start) / s.rate * c.bpm / 60;
+        const r = c.ruler(s.rate, h.pins);
+        return r.beatAt(l.end) - r.beatAt(l.start);
     }
 
     fn move(h: *Head, at: f64) void {
@@ -243,7 +328,7 @@ const Head = struct {
         h.under = null;
         h.touching = false;
         h.bend = 0;
-        h.grains = .{};
+        h.lock = null;
     }
 
     fn release(h: *Head, c: *const Settings) void {
@@ -287,7 +372,9 @@ const Head = struct {
     fn apply(h: *Head, command: Command, c: *const Settings, s: *const Sound, tick: f64) bool {
         const rate: f64 = s.rate;
         const end = fl(s.frames.len);
-        const period = rate * 60 / c.bpm;
+        const beats_of = c.ruler(rate, h.pins);
+        const bent = h.pins.len > 1;
+        const period = beats_of.period();
         switch (command) {
             .toggle, .play, .launch => {
                 const go = switch (command) {
@@ -300,7 +387,7 @@ const Head = struct {
                     h.launch = null;
                     h.release(c);
                     h.playing = false;
-                    h.grains = .{};
+                    h.lock = null;
                     h.bend = 0;
                     return true;
                 }
@@ -315,7 +402,7 @@ const Head = struct {
                 return true;
             },
             .seek, .jump => |x| {
-                const at = if (command == .jump) h.at + x * period else x * rate;
+                const at = if (command == .seek) x * rate else if (bent) beats_of.frameAt(beats_of.beatAt(h.at) + x) else h.at + x * period;
                 h.launch = null;
                 h.move(std.math.clamp(at, 0, end));
                 return true;
@@ -352,7 +439,6 @@ const Head = struct {
                     if (roll) h.release(c) else h.loop = null;
                     return roll;
                 }
-                const length = std.math.clamp(beats * period, 1, end);
                 const was_roll = h.rolling();
                 if (h.touching or (was_roll and !roll)) h.release(c);
                 if (roll and !was_roll) {
@@ -360,14 +446,21 @@ const Head = struct {
                     h.under = h.loop;
                 }
                 const first = c.anchor * rate;
-                const snap = if (c.quantize) first + @round((h.at - first) / period) * period else h.at;
+                const snap = if (!c.quantize) h.at else if (bent) beats_of.frameAt(@round(beats_of.beatAt(h.at))) else first + @round((h.at - first) / period) * period;
                 const point = if (h.loop != null and h.loop.?.roll == roll) h.loop.?.start else snap;
+                // It is as long as its beats are where it is.
+                const far = if (!bent) beats * period else blk: {
+                    const from = std.math.clamp(point, 0, end);
+                    const to = beats_of.frameAt(beats_of.beatAt(from) + beats);
+                    break :blk if (to <= end) to - from else end - beats_of.frameAt(beats_of.beatAt(end) - beats);
+                };
+                const length = std.math.clamp(far, 1, end);
                 const a = std.math.clamp(point, 0, end - length);
                 h.loop = .{ .start = a, .end = a + length, .roll = roll };
                 if (h.at < a or h.at >= a + length) {
                     h.at = if (h.at < a) a else a + @mod(h.at - a, length);
                     h.since = h.at;
-                    h.grains = .{};
+                    h.lock = null;
                     return true;
                 }
             },
@@ -377,71 +470,17 @@ const Head = struct {
 
     fn follow(h: *Head, ctx: *const sig.Context, tick: f64, s: *const Sound, c: *const Settings) void {
         h.speed = if (c.sync) ctx.tempo / c.bpm else c.speed;
+        const source = if (h.touching or h.rolling()) h.shadow else h.at;
+        const bent = h.pins.len > 1;
+        const r = c.ruler(s.rate, h.pins);
+        // A band speeds up and slows down, and the deck takes that out again.
+        if (c.sync and bent) h.speed /= r.pace(source);
         if (c.sync and c.phase) {
-            const source = if (h.touching or h.rolling()) h.shadow else h.at;
-            const delta = tick / beat - (source / s.rate - c.anchor) * c.bpm / 60;
+            const delta = tick / beat - if (bent) r.beatAt(source) else (source / s.rate - c.anchor) * c.bpm / 60;
             const err = delta - @floor(delta + 0.5);
             h.speed *= 1 + std.math.clamp(0.12 * err, -0.03, 0.03);
         }
         h.speed = std.math.clamp(h.speed, 0.25, 4);
-    }
-};
-
-/// Key lock. Both channels and any separated stems use the same alignment
-/// lag, matched on the original mix. No whole-file WSOLA buffer is needed.
-const Grains = struct {
-    hop: usize = 0,
-    age: usize = 0,
-    older: f64 = 0,
-    newer: f64 = 0,
-
-    /// A sparse impulse has no waveform to match. Align it to exactly one
-    /// output sample in both overlapping grains. Scan the original channels
-    /// together so anti-phase attacks and individually soloed stems agree.
-    fn attack(r: *const Tape.Head, at: f64, step: f64, half: usize) ?f64 {
-        const speed = step / r.speed;
-        if (speed < 0.75 or speed > 1.33 or @abs(speed - 1) < 1e-8) return null;
-        const center = at + fl(r.ahead);
-        const width = fl(half) * r.speed;
-        const first: usize = @intFromFloat(@max(0, center - 0.5 * width));
-        const last: usize = @intFromFloat(@min(fl(r.lead.len), center + 2.5 * width));
-        if (last <= first) return null;
-        var peak: f32 = 0;
-        var total: f32 = 0;
-        var position: usize = 0;
-        for (r.lead[first..last], first..) |p, i| {
-            const energy = @reduce(.Add, p * p);
-            total += energy;
-            if (energy > peak) {
-                position = i;
-                peak = energy;
-            }
-        }
-        if (peak < 0.0001 or peak * 24 < total) return null;
-        const delta = fl(position) - center;
-        if (delta < 0 or @abs(delta * (1 - 1 / speed)) > width * 0.5) return null;
-        return fl(position) - fl(r.ahead) - @round(delta / step) * r.speed;
-    }
-
-    /// Grains run ahead of the deck or behind it, so near the end of a loop they
-    /// read a little past it. Going back there would jump in the middle of a grain.
-    /// The deck itself goes back with a short fade, and the grains begin again.
-    fn read(g: *Grains, r: *const Tape.Head, at: f64, step: f64, half: usize) Pair {
-        if (g.hop != half) {
-            g.* = .{ .hop = half, .older = at, .newer = at };
-        } else if (g.age == half) {
-            g.older = g.newer + fl(half) * r.speed;
-            const ideal = at + fl(half) * (step - r.speed);
-            g.newer = attack(r, at, step, half) orelse r.match(g.older, ideal, half);
-            g.age = 0;
-        }
-        const offset = fl(g.age) * r.speed;
-        const x: f32 = @floatCast(fl(g.age) / fl(half));
-        g.age += 1;
-        const a = r.read(g.older + offset);
-        if (g.older == g.newer) return a;
-        const b = r.read(g.newer + offset);
-        return a + (b - a) * both(x * x * (3 - 2 * x));
     }
 };
 
@@ -525,12 +564,14 @@ pub fn mix(d: *Deck, ctx: *const sig.Context, from: usize, out: []Pair) void {
         h.* = .{};
         o.cut();
     }
+    if (d.rules.waiting()) d.rules.release(d.rules.take());
     const src = d.source.now orelse return;
+    h.pins = if (d.rules.now) |x| if (x.serial == src.serial) Pins.listOf(x.pins) else &.{} else &.{};
     const prior = d.controls.current().values.lock;
     const controls = d.controls.take() orelse d.controls.current();
     const c = &controls.values;
     if (prior != c.lock) {
-        h.grains = .{};
+        h.lock = null;
         o.cut();
     }
     const grid = h.grid(ctx, from);
@@ -582,8 +623,8 @@ fn render(d: *Deck, ctx: *const sig.Context, grid: Head.Grid, out: []Pair, s: *c
         return;
     }
     const lead = s.lead();
-    var r = Tape.Head{ .frames = s.frames, .lead = lead.frames, .ahead = lead.from };
-    const half: usize = @max(1, @as(usize, @intFromFloat(ctx.rate * 0.02)));
+    const keeper = d.stretch.load(.acquire);
+    var r = Tape.Head{ .frames = s.frames, .lead = lead.frames, .ahead = lead.from, .part = s.origin != null };
     const chase = 1 / (0.003 * ctx.rate);
     const glide: f32 = @floatCast(1 / (ctx.rate * 0.004));
     for (out, 0..) |*y, i| {
@@ -620,14 +661,22 @@ fn render(d: *Deck, ctx: *const sig.Context, grid: Head.Grid, out: []Pair, s: *c
             Output.glide(&h.grip, @floatCast(@min(1, @abs(h.velocity) * 15)), @min(1, 4 * glide));
             h.at = std.math.clamp(h.at + h.velocity * natural, 0, end);
         } else if (h.playing and h.at < end) {
-            const locked = c.lock and step >= (0.5 - 1e-8) * natural and step <= (2 + 1e-8) * natural;
+            const locked = c.lock and keeper != null and step >= (0.5 - 1e-8) * natural and step <= (2 + 1e-8) * natural;
             if (locked) {
-                if (h.grains.hop == 0) o.cut();
+                const x = &keeper.?.all[0];
                 r.speed = natural;
-                frame = h.grains.read(&r, h.at, step, half);
+                r.drift = step;
+                r.nominal = h.at;
+                if (h.lock == null) {
+                    o.cut();
+                    x.begin(&r, @floatCast(ctx.rate));
+                    h.lock = 0;
+                }
+                frame = x.next(&r, h.lock.?, false);
+                h.lock.? += 1;
             } else {
-                if (h.grains.hop != 0) {
-                    h.grains = .{};
+                if (h.lock != null) {
+                    h.lock = null;
                     o.cut();
                 }
                 if (c.lock) h.fallback +|= 1;
@@ -642,7 +691,7 @@ fn render(d: *Deck, ctx: *const sig.Context, grid: Head.Grid, out: []Pair, s: *c
                 if (h.at >= l.end) {
                     h.at = l.start + @mod(h.at - l.start, l.end - l.start);
                     h.since = h.at;
-                    h.grains = .{};
+                    h.lock = null;
                     o.cut();
                 }
             } else if (h.at >= end) {
