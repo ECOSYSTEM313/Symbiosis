@@ -167,6 +167,7 @@ fn drums(s: *const Session) bool {
 pub fn keyOf(s: *const Session) Key {
     if (s.chords.key != null or s.chords.on()) return s.chords.home;
     const c = openClip(s) orelse return .{};
+    if (rowKey(s)) |k| return k;
     var list: [most]theory.hear.Note = undefined;
     var n: usize = 0;
     for (c.notes()) |m| if (m.lane != Track.drum_lane) {
@@ -178,18 +179,39 @@ pub fn keyOf(s: *const Session) Key {
 /// The same for the score. A key that was found stays while somebody writes, for every
 /// note could make it another one. An empty clip begins in C.
 pub fn keyIn(ui: *Ui, s: *const Session) Key {
+    if (rowKey(s)) |k| return k;
     if (s.chords.key != null or s.chords.on()) return s.chords.home;
     const c = openClip(s) orelse return .{};
     const t = &ui.score;
     if (t.held.clip != c.id) t.held = .{ .clip = c.id, .key = if (c.count < 5) .{} else keyOf(s) };
     return t.held.key;
 }
-/// Where the open clip begins in the round of the chords.
+/// A clip can transpose the progression without changing the song editor.
+pub fn rowKey(s: *const Session) ?Key {
+    const c = openClip(s) orelse return null;
+    if (c.native_key == null) return null;
+    return .{ .tonic = c.settings.root, .scale = c.settings.scale };
+}
+
+pub fn visibleChords(s: *const Session, long: u32, room: []write.At) []write.At {
+    if (openClip(s)) |c| if (c.scene_chords.on()) {
+        const list = c.scene_chords.over(visibleAt(s), long, room);
+        for (list) |*step| step.chord = c.inRow(step.chord);
+        return list;
+    };
+    return s.chords.over(visibleAt(s), long, room);
+}
+/// Where edits go on the timeline, independent of the transport.
 pub fn placeOf(s: *const Session) f64 {
     const id = s.time.open orelse return 0;
     if (!s.time.front) return 0;
     const at = Session.Timeline.find(s, id) orelse return 0;
     return @floatFromInt(@max(0, Session.Timeline.at(s, at).origin()));
+}
+/// Where the visible pass begins in the round of the chords.
+pub fn visibleAt(s: *const Session) f64 {
+    const c = openClip(s) orelse return 0;
+    return @floatFromInt(clip.songOrigin(s) + clip.passOf(s, c) * c.length());
 }
 fn meterOf(c: *const Track.Clip) write.Meter {
     return write.meters[c.meter];
@@ -219,13 +241,13 @@ fn engrave(ui: *Ui, s: *const Session, c: *const Track.Clip, f: Area) !*Page {
     };
     if (c.sequencer) {
         const pass = clip.passOf(s, c);
-        for (ui.work.sequence(c, pass), 0..) |m, i| {
+        for (ui.work.sequenceAt(c, pass, clip.songOrigin(s)), 0..) |m, i| {
             const at = m.tick - pass * long;
             if (m.lane != s.lane() or at < 0 or at >= long) continue;
             try list.append(tmp, .{ .start = @intCast(at), .length = @intCast(std.math.clamp(m.end - m.tick, 1, long - at)), .pitch = m.pitch, .velocity = m.velocity, .index = @intCast(foreign + i) });
         }
     }
-    const chords = s.chords.over(placeOf(s), long, try tmp.alloc(write.At, theory.Harmony.most));
+    const chords = visibleChords(s, long, try tmp.alloc(write.At, theory.Harmony.most));
     const how = write.Options{ .key = keyIn(ui, s), .meter = meterOf(c), .staves = t.staves, .drums = drums(s), .fine = t.fine, .swing = c.swing, .long = long, .chords = chords };
     var h = std.hash.Wyhash.init(0);
     for (list.items) |*n| {
@@ -434,6 +456,8 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
         .fine => t.fine = if (t.fine == 4) 8 else 4,
         .follow => t.follow = !t.follow,
         .key => {
+            if (ui.navigationBlocked()) return;
+            if (!s.time.front and rowKey(s) != null) return Ui.Row.open(ui, s, s.open.scene);
             ui.tab = .chords;
             ui.focus = .chords;
             ui.status = "The key belongs to the song. KEY and SCALE choose it, and FOUND takes the one that the notes are in.";
@@ -995,9 +1019,9 @@ const Pen = struct {
     }
     fn chords(o: *const Pen, s: *const Session) void {
         var room: [theory.Harmony.most]write.At = undefined;
-        const home = s.chords.home;
+        const home = rowKey(s) orelse s.chords.home;
         var end: i32 = std.math.minInt(i32);
-        for (s.chords.over(placeOf(s), @intCast(o.c.length()), &room)) |q| {
+        for (visibleChords(s, @intCast(o.c.length()), &room)) |q| {
             const x = @divFloor(o.x + o.p.x(@floatFromInt(q.at)), 2);
             var buf: [theory.Chord.longest]u8 = undefined;
             const text = q.chord.text(home, &buf);
@@ -1454,7 +1478,7 @@ fn letter(ch: u8) Sign {
 /// What the buttons above the clip do for it.
 pub fn equip(b: *Tools, ui: *const Ui, s: *const Session, c: *const Track.Clip) void {
     const m = meterOf(c);
-    const k = if (s.chords.key == null and !s.chords.on() and ui.score.held.clip == c.id) ui.score.held.key else keyOf(s);
+    const k = rowKey(s) orelse if (s.chords.key == null and !s.chords.on() and ui.score.held.clip == c.id) ui.score.held.key else keyOf(s);
     var buf: [4]u8 = undefined;
     b.add(.{ .group = .tools, .least = 48, .label = b.print("{d}/{d}", .{ m.beats, m.unit }), .action = .{ .score = .meter }, .apart = true });
     b.add(.{ .group = .tools, .least = 72, .label = b.print("KEY {s}{s}", .{ k.name().text(&buf), if (k.dark()) "m" else "" }), .color = if (s.chords.key == null) style.dim else style.cv, .action = .{ .score = .key } });

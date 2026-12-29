@@ -449,8 +449,12 @@ fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape) void {
         const chosen = scene == s.open.scene;
         g.rect(x, top, w, row - 2, if (chosen) style.raised else style.panel);
         g.center(.body, x + 11, top + 10, if (chosen) style.bright else style.dim, "▶", 0);
-        g.text(.small, x + 26, top + 4, if (chosen) style.bright else style.dim, style.print(&buf, "{d}", .{scene + 1}));
-        ui.hit(x, top, w, row - 2, .{ .scene = scene });
+        g.text(.small, x + 18, top + 4, if (chosen) style.bright else style.dim, style.print(&buf, "{d}", .{scene + 1}));
+        ui.hit(x, top, w - 40, row - 2, .{ .scene = scene });
+        const settings = s.scene_settings[scene];
+        const label = if (settings.tempo) |b| style.print(&buf, "{d:.0}", .{b}) else "ROW";
+        if (settings.key) |key| g.text(.small, x + 34, top + 4, style.lanes[0], chrono.music.roots[key.tonic]);
+        ui.small(x + w - 38, top, 38, row - 2, label, style.teal, settings.key != null or settings.tempo != null or settings.follow_chords, .{ .row = .{ .open = scene } });
     }
     g.frame(x, p.stops, w, row, style.edge);
     g.center(.small, x + w / 2, p.stops + 11, style.bright, "■ ALL", 0);

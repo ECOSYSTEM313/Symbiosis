@@ -463,8 +463,14 @@ pub const Window = struct {
     }
 };
 
+/// A pinned lane keeps its rhythm and pitch pattern, but takes its degrees
+/// from its own scale instead of a progression's prescribed key and chords.
+fn harmonyFor(p: *const Pattern, lane: usize) *const Generator {
+    return if (p.keyFor(lane) == null) &p.generator else &.{};
+}
+
 pub fn enabled(p: *const Pattern, l: usize) bool {
-    return p.tracks[l].link == .free and (p.generator.lanes[l].active() or (p.generator.harmonic() and p.tracks[l].role != .drums));
+    return p.tracks[l].link == .free and (p.generator.lanes[l].active() or (harmonyFor(p, l).harmonic() and p.tracks[l].role != .drums));
 }
 
 const Renderer = struct {
@@ -479,8 +485,8 @@ const Renderer = struct {
         if (tick < self.lo or tick >= self.hi) return;
         const p = self.p;
         const track = p.tracks[self.lane];
-        const g = &p.generator;
-        const l = g.lanes[self.lane];
+        const g = harmonyFor(p, self.lane);
+        const l = p.generator.lanes[self.lane];
         const s = self.s;
         const ctx = g.context(s, p.harmony, if (track.role == .chords and l.rhythm == null) @divFloor(tick + 120, 240) * 240 else tick);
         var group = Group{ .tick = tick, .end = end, .velocity = velocity };
@@ -617,8 +623,9 @@ fn bassAtHit(steps: []const db.bass.BassStep, k: usize) ?db.bass.BassStep {
 /// Only prepare events whose actual onsets belong to this transport step.
 /// Adjacent windows include the same guard range, so early notes are
 /// dispatched once and releases can extend beyond the window.
-pub fn window(p: *const Pattern, s: music.Settings, lane: usize, index: i64, out: *Window) void {
+pub fn window(p: *const Pattern, settings: music.Settings, lane: usize, index: i64, out: *Window) void {
     out.len = 0;
+    const s = p.settingsFor(settings, lane);
     if (Pattern.density(s, lane) == 0) return;
     const l = p.generator.lanes[lane];
     const ln = p.lanes[lane];
@@ -674,20 +681,22 @@ pub fn window(p: *const Pattern, s: music.Settings, lane: usize, index: i64, out
         const role = p.tracks[lane].role;
         const alt = p.flavor.alts[@backingInt(role)] != 0;
         // A sustained pad holds each written chord until the next change.
-        if (role == .chords and p.generator.harmonic() and (!alt or p.flavor.alts[2] == 2)) {
-            const ctx = p.generator.context(s, p.harmony, k * music.ticks_per_step);
+        const harmony = harmonyFor(p, lane);
+        if (role == .chords and harmony.harmonic() and (!alt or p.flavor.alts[2] == 2)) {
+            const ctx = harmony.context(s, p.harmony, k * music.ticks_per_step);
             if (!ctx.onset) continue;
             renderer.emit(tick, tick + ctx.remaining, adjust(99, feel.velocity), phase, null, null);
             continue;
         }
-        const old = p.generated(s, p.at(s, lane, k), false);
+        var old = p.generated(s, p.at(s, lane, k), false);
         if (old.count == 0) continue;
         const width = s.tick(k + 1) - s.tick(k);
         const duration = if (!alt) @divTrunc(width * 3, 4) else if (old.gate > 100) @as(i64, p.span(s, lane, old.gate)) * music.ticks_per_step else @divTrunc(width * old.gate, 100);
-        if (role == .drums or (!p.generator.harmonic() and l.melody == null and l.orbit == null)) {
+        if (role == .drums or (!harmony.harmonic() and l.melody == null and l.orbit == null)) {
             var group = Group{ .tick = tick, .end = tick + duration, .velocity = adjust(old.velocity(0), feel.velocity) };
             if (ln.hold != 0) group.end = tick + @as(i64, p.span(s, lane, old.gate)) * music.ticks_per_step;
-            for (0..old.count) |j| group.add(fit(@as(i32, old.pitch(j)) + 12 * @as(i32, p.tracks[lane].octave)));
+            p.finish(&old, s, lane);
+            for (0..old.count) |j| group.add(old.pitch(j));
             out.groups[out.len] = group;
             out.len += 1;
         } else renderer.emit(tick, tick + duration, adjust(old.velocity(0), feel.velocity), phase, null, null);
@@ -806,6 +815,100 @@ test "every catalog choice renders bounded windows, including pre-roll, and roun
                 try expect(n > 0);
             }
         }
+    }
+}
+
+test "generator keys pin one lane at a time while manual notes, drums and chord follow stay intact" {
+    var p = Pattern{};
+    const s = music.Settings{ .root = 0, .scale = 0, .mode = 1, .melody = 100, .bass = 100, .chords = 100, .key = 7, .chord = 1 << 7 };
+    const lead = p.at(s, 0, 0);
+    const bass = p.at(s, 1, 0);
+    const chords = p.at(s, 2, 0);
+    const drums = p.at(s, 3, 0);
+    const held = p.cell(s, chords);
+    const kit = p.cell(s, drums);
+    try std.testing.expectEqual(7, p.cell(s, lead).pitch(0) % 12);
+    try std.testing.expectEqual(43, p.cell(s, bass).pitch(0));
+    p.keys[1] = .{ .tonic = 3, .scale = 1 };
+    try std.testing.expectEqual(39, p.cell(s, bass).pitch(0));
+    try std.testing.expectEqual(7, p.cell(s, lead).pitch(0) % 12);
+    p.keys[0] = .{ .tonic = 10, .scale = 2 };
+    try std.testing.expectEqual(70, p.cell(s, lead).pitch(0));
+    try std.testing.expectEqual(held, p.cell(s, chords));
+    try std.testing.expectEqual(kit, p.cell(s, drums));
+    p.cells[0][0] = .{ .manual = true };
+    p.cells[0][0].add(65, 80);
+    p.keys[1] = null;
+    try std.testing.expectEqual(43, p.cell(s, bass).pitch(0));
+    try std.testing.expectEqual(65, p.cell(s, lead).pitch(0));
+    // Turning on a rest in the lowest register still offers a held note.
+    p.tracks[1].octave = -4;
+    p.cells[1][8] = .{ .manual = true };
+    const rest = p.at(s, 1, 8);
+    p.edit(s, rest, .toggle, 0, 0);
+    try std.testing.expectEqual(7, p.cell(s, rest).pitch(0));
+    try std.testing.expect(!(Pattern.Key{ .tonic = 12, .scale = 0 }).valid());
+    try std.testing.expect(!(Pattern.Key{ .tonic = 0, .scale = music.scales.len }).valid());
+}
+
+test "generator keys on styled lanes keep the groove while leaving and rejoining held chords" {
+    var p = Pattern{};
+    var s = @import("flavor.zig").apply(&p, .{}, .techno, 8222);
+    s.key = 7;
+    s.chord = 1 << 7;
+    for (0..2) |lane| {
+        p.generator.lanes[lane].groove = 1;
+        const key = Pattern.Key{ .tonic = 1, .scale = 9 };
+        const local = music.sets[key.scale].transpose(key.tonic);
+        var heard: usize = 0;
+        for (0..s.steps()) |i| {
+            var a = Window{};
+            var b = Window{};
+            window(&p, s, lane, @intCast(i), &a);
+            p.keys[lane] = key;
+            window(&p, s, lane, @intCast(i), &b);
+            p.keys[lane] = null;
+            try std.testing.expectEqual(a.len, b.len);
+            for (a.groups[0..a.len], b.groups[0..b.len]) |held, own| {
+                try std.testing.expectEqual(held.tick, own.tick);
+                try std.testing.expectEqual(held.end, own.end);
+                try std.testing.expectEqual(7, held.notes[0] % 12);
+                try std.testing.expect(local.contains(own.notes[0]));
+                heard += 1;
+            }
+        }
+        try std.testing.expect(heard > 0);
+    }
+}
+
+test "generator keys drive library melody and bass in playback and preview across progression changes" {
+    var p = Pattern{};
+    p.generator.lanes[0].melody = find(.melody, "alberti").?;
+    p.generator.lanes[1].bass = find(.bass, "lament_bass").?;
+    const reference = p;
+    p.generator.progression = find(.chords, "ii_v_i").?;
+    p.keys = .{ .{ .tonic = 9, .scale = 1 }, .{ .tonic = 5, .scale = 2 } };
+    const s = music.Settings{ .root = 2, .scale = 0, .swing = 0, .melody = 100, .bass = 100, .key = 7, .chord = 1 << 7 };
+    for (p.keys, 0..) |key, lane| {
+        var local = s.stored();
+        local.root = key.?.tonic;
+        local.scale = key.?.scale;
+        var heard: usize = 0;
+        for (0..16) |step| {
+            const i: i64 = @intCast(step);
+            const expected = reference.cell(local, reference.at(local, lane, i));
+            try std.testing.expectEqual(expected, p.cell(s, p.at(s, lane, i)));
+            var attacks = Pattern.Attacks{};
+            p.laneNotes(s, lane, i, 0, &attacks);
+            if (expected.count > 0) {
+                try std.testing.expect(attacks.count > 0);
+                try std.testing.expectEqual(expected.pitch(0), attacks.items[0].note.pitch);
+                heard += 1;
+            }
+        }
+        try std.testing.expect(heard > 1);
+        p.keys[lane] = null;
+        try std.testing.expectEqual(7, p.cell(s, p.at(s, lane, 0)).pitch(0) % 12);
     }
 }
 

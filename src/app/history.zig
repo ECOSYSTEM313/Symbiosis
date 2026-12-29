@@ -58,6 +58,7 @@ pub const State = struct {
     meters: Timeline.Meter,
     tempos: []Tempo.Step,
     chords: @FieldType(Session, "chords"),
+    scene_settings: @FieldType(Session, "scene_settings"),
     lyrics: []const u8,
     burst: u32,
     links: []Session.Remote.Link,
@@ -95,6 +96,7 @@ fn forget(alloc: std.mem.Allocator, x: *State) void {
 /// Keeps the session as it is now, if a gesture has changed it.
 pub fn mark(h: *History, s: *Session) !void {
     Timeline.seal(s);
+    s.syncScenes();
     if (h.states.items.len > 0) {
         const last = h.states.items[h.now];
         const spoken = std.mem.eql(u8, last.lyrics, s.lyrics.text.items);
@@ -189,6 +191,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     if (x.lanes) |lanes| lanes.* = s.time.lanes;
     x.tempos = try a.dupe(Tempo.Step, s.time.tempos.items);
     x.chords = s.chords;
+    x.scene_settings = s.scene_settings;
     x.lyrics = try a.dupe(u8, s.lyrics.text.items);
     x.burst = s.lyrics.burst;
     for (x.strips, x.clips) |*strip, *row| for (&strip.clips, row) |*from, *to| {
@@ -274,7 +277,7 @@ fn same(x: *const State, s: *const Session) bool {
     for (x.places, s.places.items) |a, b| if (!std.meta.eql(a, b)) return false;
     for (x.links, s.remote.links.items) |*a, *b| if (!a.same(b)) return false;
     for (x.strips, x.clips, s.strips.items) |*a, *row, *b| {
-        if (a.module != b.module or a.number != b.number or a.send != b.send or a.mode != b.mode or a.leader != b.leader or a.under != b.under or a.stem != b.stem or !std.mem.eql(u8, a.name.text(), b.name.text()) or !a.source.same(&b.source)) return false;
+        if (a.module != b.module or a.number != b.number or a.send != b.send or a.mode != b.mode or a.leader != b.leader or a.under != b.under or a.stem != b.stem or a.role != b.role or !std.meta.eql(a.roles, b.roles) or !std.mem.eql(u8, a.name.text(), b.name.text()) or !a.source.same(&b.source)) return false;
         for (row, b.clips) |p, entry| {
             const q = if (entry) |c| (if (c.recording()) null else c) else null;
             if ((p == null) != (q == null)) return false;
@@ -288,6 +291,7 @@ fn same(x: *const State, s: *const Session) bool {
     if (!s.time.set.same(x.sections)) return false;
     if (!x.meters.same(&s.time.meters)) return false;
     for (x.tempos, s.time.tempos.items) |a, b| if (!std.meta.eql(a, b)) return false;
+    if (!std.meta.eql(x.scene_settings, s.scene_settings)) return false;
     if (!x.chords.same(&s.chords)) return false;
     for (x.marks, s.time.marks.items) |*a, *b| if (a.at != b.at or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
     for (x.lines, s.strips.items) |line, *strip| {
@@ -482,6 +486,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     s.time.tempos.clearRetainingCapacity();
     s.time.tempos.appendSliceAssumeCapacity(x.tempos);
     s.chords = x.chords;
+    s.scene_settings = x.scene_settings;
     // There is room for it already.
     s.lyrics.text.clearRetainingCapacity();
     s.lyrics.text.appendSliceAssumeCapacity(x.lyrics);

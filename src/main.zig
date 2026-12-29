@@ -28,7 +28,7 @@ const usage =
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|canyon|canyon-pads|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|canyon|canyon-pads|tracker|score|automation|chords|lyrics|devices|mix|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -387,6 +387,13 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             }
             ui.tab = .audio;
             ui.low = true;
+        } else if (std.mem.eql(u8, x, "chrono-tracks")) {
+            Ui.Row.press(ui, s, .{ .open = s.open.scene }, 0);
+        } else if (std.mem.eql(u8, x, "chord-pads")) {
+            ui.unroll(s, true);
+            Ui.Favorites.press(ui, s, .toggle);
+        } else if (std.mem.eql(u8, x, "chrono")) {
+            Ui.Row.open(ui, s, s.open.scene);
         } else if (std.mem.eql(u8, x, "canyon") or std.mem.eql(u8, x, "canyon-pads")) {
             ui.canyon.pads = std.mem.eql(u8, x, "canyon-pads");
             if (Ui.notes.kitOf(s) == null) {

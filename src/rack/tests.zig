@@ -14,6 +14,7 @@ const equal = std.testing.expectEqual;
 const reference = @embedFile("techno");
 
 test {
+    _ = @import("favorites_tests.zig");
     _ = @import("voltage_tests.zig");
     _ = @import("cv_input_tests.zig");
     _ = @import("parameter_cv_tests.zig");

@@ -26,11 +26,12 @@ const beat = 4 * Track.ticks_per_step;
 pub const Sketches = struct {
     /// One time around a clip, in ticks from there.
     const Dot = struct { at: i32, long: i32, pitch: u8 };
+    const Pass = struct { index: i64, origin: i64 };
     const Sheet = struct {
         /// The lowest and the highest note of all that was ever in sight.
         lo: u8 = 127,
         hi: u8 = 0,
-        around: std.AutoHashMapUnmanaged(i64, []Dot) = .empty,
+        around: std.AutoHashMapUnmanaged(Pass, []Dot) = .empty,
         /// The picture that it was in last.
         seen: u32 = 0,
     };
@@ -63,7 +64,7 @@ pub const Sketches = struct {
         }
     }
     /// Null without memory.
-    fn of(x: *Sketches, alloc: std.mem.Allocator, work: *Track.Lister, leaf: *Leaf, pass: i64) ?struct { *const Sheet, []const Dot } {
+    fn of(x: *Sketches, alloc: std.mem.Allocator, work: *Track.Lister, leaf: *Leaf, pass: i64, origin: i64) ?struct { *const Sheet, []const Dot } {
         const c = &leaf.slot.body.notes.clip;
         const e = x.all.getOrPut(alloc, leaf) catch return null;
         if (!e.found_existing) {
@@ -74,12 +75,14 @@ pub const Sketches = struct {
         sheet.seen = x.picture;
         // Without the sequencer every time around is the same.
         const around = if (c.sequencer) pass else 0;
-        const y = sheet.around.getOrPut(alloc, around) catch return null;
+        // Two blocks can share a leaf yet land on different chords.
+        const key = Pass{ .index = around, .origin = if (c.sequencer and c.scene_chords.on()) @mod(origin, c.scene_chords.long) else 0 };
+        const y = sheet.around.getOrPut(alloc, key) catch return null;
         if (!y.found_existing) {
             const long = c.length();
-            const written = if (c.sequencer) work.sequence(c, around) else &.{};
+            const written = if (c.sequencer) work.sequenceAt(c, around, origin) else &.{};
             const dots = alloc.alloc(Dot, written.len + c.count) catch {
-                _ = sheet.around.remove(around);
+                _ = sheet.around.remove(key);
                 return null;
             };
             var n: usize = 0;
@@ -467,8 +470,8 @@ fn drawNotes(ui: *Ui, s: *const Session, b: *const Block, a: Area, left: i32, ri
     if (wide < 5) return g.fine(left, a.y * 2 + a.h - 3, right - left, 6, color);
     while (b.origin() + pass * long < last) : (pass += 1) {
         // Whatever is too small to tell apart may be the same.
-        const sheet, const dots = ui.timeline.sketches.of(s.engine.alloc, &ui.work, b.leaf, if (wide < 24) 0 else pass) orelse return;
         const start = b.origin() + pass * long;
+        const sheet, const dots = ui.timeline.sketches.of(s.engine.alloc, &ui.work, b.leaf, if (wide < 24) 0 else pass, if (wide < 24) start else b.origin()) orelse return;
         // An octave is the least that is shown.
         const spare = @max(0, 12 - (@as(i32, sheet.hi) - sheet.lo));
         const lo = @as(i32, sheet.lo) - @divTrunc(spare, 2);

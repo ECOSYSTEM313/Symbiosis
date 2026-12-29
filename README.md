@@ -117,6 +117,8 @@ The master header keeps **GRID**, **TIMELINE**, **RACK** and **LAB** in reach. U
 
 Lock blocks page changes from the header, shortcuts, controller navigation and dragging over a page. It also blocks browser and detail toggles. You can still edit the project, launch clips, play instruments, operate the mixer and control the decks. The lock belongs to the window and starts off when the app opens.
 
+**Resize the editor** by dragging the divider above its tabs, including in the expanded Clip view. Double-click the divider to switch between **MAX** and **SPLIT**. **MIN** leaves the smallest usable editor, **SPLIT** restores the height you chose for that tab, and **MAX** gives the editor the available space. The window remembers each tab's height as you work. The arrow at the far right closes the panel or returns from Clip to Studio. **LOCK** protects the divider and size buttons too.
+
 ### Custom controls and macros
 
 Open the [Controls starter project](Docs/Controls.symbiosis) and press **⌥⌘8**. Choose a slot in **MY BANKS**, then tap a device parameter or press **LEARN** to pick a knob in the rack. **+ MACRO BANK** fills an empty bank with eight macros. Use **+ LINK MACRO** to move several parameters with one gesture.
@@ -146,6 +148,28 @@ Open **Window** in the macOS menu bar. All three windows share playback, recordi
 - The arrows walk through the grid. Double-click the head of a track to see its modules in the rack.
 - In the mixer, the number switches a track off, **S** plays it alone, **A** to **D** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer. **READ** is about [automation](#automation).
 - There are up to 48 tracks, groups and returns included, with 16 clips each.
+
+### Row keys, tempo and Chrono
+
+Click **ROW** beside the launch arrow in the Master column. When a row has a tempo, the same button shows its BPM. In Clip, use **ROW / CHRONO** or the **CHRONO** tab. Opening a row leaves playback alone. The arrows at the top move between tracks and scenes.
+
+- **ROW KEY** sets the root and scale for the generated parts across the row. Use the minus and plus buttons to change either value. Switch the key off to return to the individual styles. Recorded notes, hand-edited steps, drums and audio keep their pitches.
+- **ROW BPM** sets a tempo from 40 to 240. Drag the number vertically or use minus and plus. Hold Shift for hundredths. **PLAY ROW** takes the tempo immediately when stopped or at the next bar during playback. Launching one clip leaves the tempo alone. A row with **BPM OFF** continues at the current tempo. MIDI clock, Link, host sync, Stage and a Timeline tempo map take priority during playback.
+- **COPY SET** copies the key, BPM, chord-follow choice and each track’s row override. Select another scene and click **PASTE SET** to reuse them with its existing clips. **DUPLICATE ROW** copies those settings and every clip into the next unused row. Rows with settings alone count as used.
+- **FOLLOW CHORDS** follows the song progression in **EDIT CHORDS**. The row key transposes the progression from the song tonic for that row. The song chords stay available in their original key for other rows.
+- **⌘J** places the row on the Timeline. The blocks keep a copy of the current key and followed chords. An enabled row BPM writes a tempo change at the start of the row. Exporting a sequence of scenes uses each row's BPM for its duration and markers.
+
+[**Chrono’s track overview**](src/app/assets/chrono-tracks.png) opens from **ROW**. It fits one step strip per visible MIDI track and leaves out audio, groups and returns. Use the wheel or **PREV** and **NEXT** to reach more tracks. Click a track name to assign its part. Click **+ NEW CLIP** to fill an empty slot.
+
+- With **SONG** selected, choose **MELODY**, **BASS**, **CHORDS** or **DRUMS** to set the track’s part across the song. This changes what the sequencer plays. Your recorded notes stay in place.
+- For a change in one scene, choose **ROW** and a different part. **USE SONG** clears that override. For example, a track can play bass throughout the song and switch to melody in the bridge.
+- **AUTO** uses the clip’s own lanes and mutes. The overview picks one lane to show from the clip and the instrument wiring, including drum tracks. Other active lanes keep playing.
+
+Choose [**EDIT CLIP**](src/app/assets/chrono.png) for all four lanes in pages of 16 steps. **TRACKS** brings back the overview. Click a generator name to browse the library, or use its arrows. Choose a lane to set its rhythm and groove. The Chords lane also offers chord formulas.
+
+- Click a step to put in a note or rest. Double-click to return to the generated step. **SELECT** lets you inspect and adjust pitch, velocity, gate, probability and hits without switching a step on or off.
+- **LOCK** protects an edited step when **LANE AUTO** returns the rest of the lane to its generator. **STEP AUTO** resets a single unlocked step. **M** mutes a lane. **SEQUENCER** switches the pattern off while your played notes keep sounding.
+- In the Clip overview or the selected Chrono lane, Melody and Bass each have their own **FOLLOW** and **OWN** control. Adjust the note or scale to give that lane an independent key. Click **OWN** to follow the shared key and chords again.
 
 ### The metronome
 
@@ -480,9 +504,24 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 **NOTES** opens the piano roll. Double-click to write or delete a note. Drag its body to move it or its line at the bottom to change velocity. Drag a frame or hold **Shift** to mark several. The arrows move marked notes, with **Shift** by octaves. On the drum lane, the keys show what is on the pads.
 
 - **Resize a note.** Hover over it to reveal the grip at the right edge. When the pointer changes to a horizontal arrow, drag left or right. The footer shows the length in beats and ticks. Hold **Shift** while dragging the edge to ignore the grid. Mark a chord to resize its notes together. If an end is offscreen, pull it back from the right edge of the roll.
+- Use **LEN−** and **LEN+** or press **−** and **=** to shorten or lengthen selected notes by one grid step. Hold **Shift** for 15 ticks. Lengthening stops at the next attack of the same voice or the clip boundary.
+- To repeat a chord, select its notes and click a **STABS** pattern or press **1** for quarter notes, **2** for offbeats, **3** for **3+3+2** or **4** for clave. The original attack stays in place. Each repeat keeps the strum, dynamics and per-note expression. The notes must start less than an eighth note apart. If a repeat would cover another note of the same voice or fall outside the clip, the edit leaves everything as it was.
 - **GRID** sets the length of new notes and the spacing for edits. After **1/4** come **1/2**, **1/1**, **2/1**, **4/1** and **8/1**. A whole note is four quarter-note beats. **8/1** lasts 32 beats, or eight bars in 4/4. Changing the grid leaves the loop length alone. Drag the ruler end to make the loop longer.
 
 **← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. If the marked notes are all on one key, the pressure of that key alone is among them. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve. **AUTOMATE** shows the same curves with more room and more tools.
+
+### Favorite chord pads
+
+Open **NOTES → PADS** in a MIDI clip. **MAX** gives you room to keep the piano roll under the pads. In a short editor, **CLOSE** or **Esc** returns to the roll.
+
+![Three stored voicings and the piano roll in the expanded Clip view](src/app/assets/chord-pads.png)
+
+1. Select a chord on the active lane, click **STORE**, then click one of the eight pads. Each pad keeps up to 16 pitches with their velocities. With nothing selected, **STORE** uses notes sounding at the cursor, including the Chrono chord lane, or the song chord if there are no notes.
+2. Click a pad to audition it. Turn on **LIVE** to hold chords with **A S D F G H J K** while the panel is open or the computer piano is enabled. External MIDI keys **60–67** run chromatically from middle C to G. Hardware pads sending **36–43** work too. **OUT** chooses the instrument lane.
+3. Switch on **DRUM SEQ** to trigger the bank with notes **36–43** on this clip’s drum lane. A harder hit plays the chord louder while preserving the relative strengths of its notes. Recording a live performance writes the individual notes.
+4. To place chords by hand, choose **WRITE** and tap pads. Each chord takes one grid step on the current lane and advances the cursor. **PLAY** returns to auditioning. **CLEAR** empties the next pad you click.
+
+Pads and switches travel with the clip when you copy it or save the project. Hand-drawn drum triggers stay editable in Symbiosis. MIDI, MusicXML and DAWproject exports contain the chord notes so another program can play them. Projects using chord pads, row settings or Chrono track assignments use Symbiosis project format 23.
 
 ### Segments of the loop
 

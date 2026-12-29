@@ -305,7 +305,7 @@ fn hear(ui: *Ui, s: *Session) void {
     const alloc = s.engine.alloc;
     defer list.deinit(alloc);
     for (c.notes()) |m| if (m.lane != Track.drum_lane and m.start < long) list.append(alloc, .{ .start = m.start, .length = m.length, .pitch = m.pitch }) catch return ui.say(error.OutOfMemory);
-    if (c.sequencer) for (ui.work.sequence(c, 0)) |m| if (m.lane != Track.drum_lane and m.tick >= 0 and m.tick < long) list.append(alloc, .{ .start = @intCast(m.tick), .length = @intCast(@max(1, m.end - m.tick)), .pitch = m.pitch }) catch return ui.say(error.OutOfMemory);
+    if (c.sequencer) for (ui.work.sequenceAt(c, 0, clip.songOrigin(s))) |m| if (m.lane != Track.drum_lane and m.tick >= 0 and m.tick < long) list.append(alloc, .{ .start = @intCast(m.tick), .length = @intCast(@max(1, m.end - m.tick)), .pitch = m.pitch }) catch return ui.say(error.OutOfMemory);
     if (list.items.len == 0) {
         ui.status = "There is nothing in this clip but drums, so it has no chords.";
         return;

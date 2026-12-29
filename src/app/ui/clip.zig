@@ -120,16 +120,18 @@ pub fn span(s: *const Session) i32 {
 /// What is on the buttons above the clip. The automation has a sheet, but
 /// how wide its buttons are does not depend on it.
 pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.Slot, sheet: ?*const editor.Sheet) void {
+    const piano = entry.body == .notes and ui.roll.on and !ui.tracker.on and !ui.score.on and !ui.auto.on;
+    const play_width: i32 = if (piano) 34 else 56;
     if (s.time.front) {
         // The song plays from here on, or ends.
         const plays = s.where() != null;
-        t.add(.{ .group = .clip, .least = 56, .label = if (plays) "■" else "▶", .color = style.teal, .lit = plays, .action = if (plays) .play else .{ .timeline = .hear } });
+        t.add(.{ .group = .clip, .least = play_width, .label = if (plays) "■" else "▶", .color = style.teal, .lit = plays, .action = if (plays) .play else .{ .timeline = .hear } });
     } else {
         const state = grid.look(s, s.open);
-        t.add(.{ .group = .clip, .least = 56, .label = if (state == .plays) "■" else "▶", .color = if (state == .waits) style.cv else style.teal, .lit = state == .plays, .action = if (state == .plays) .{ .stop = s.open.strip } else .{ .launch = s.open } });
+        t.add(.{ .group = .clip, .least = play_width, .label = if (state == .plays) "■" else "▶", .color = if (state == .waits) style.cv else style.teal, .lit = state == .plays, .action = if (state == .plays) .{ .stop = s.open.strip } else .{ .launch = s.open } });
     }
-    t.add(.{ .group = .clip, .least = 64, .label = "COPY", .action = .copy });
-    t.add(.{ .group = .clip, .least = 74, .label = "DELETE", .action = .delete });
+    t.add(.{ .group = .clip, .least = if (piano) 46 else 64, .label = "COPY", .action = .copy });
+    t.add(.{ .group = .clip, .least = if (piano) 56 else 74, .label = "DELETE", .action = .delete });
     // What of the clip is in sight.
     const sound = entry.body == .sound;
     const tracking = ui.tracker.on and !sound;
@@ -149,9 +151,9 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
         .notes => |*own| {
             const c = &own.clip;
             if (tracking or scoring or ui.roll.on) for (chrono.Pattern.names, 0..) |name, i| {
-                t.add(.{ .group = .tools, .least = 80, .label = t.upper(name), .color = style.lanes[i], .lit = i == s.lane(), .action = .{ .lane_of = i } });
+                t.add(.{ .group = .tools, .least = if (piano) 48 else 80, .label = t.upper(name), .color = style.lanes[i], .lit = i == s.lane(), .action = .{ .lane_of = i } });
             };
-            const freeze: Tools.Item = .{ .group = .tools, .least = 90, .label = "TO NOTES", .color = style.teal, .action = if (c.sequencer) .freeze else null };
+            const freeze: Tools.Item = .{ .group = .tools, .least = if (piano) 64 else 90, .label = "TO NOTES", .color = style.teal, .action = if (c.sequencer) .freeze else null };
             if (tracking) {
                 t.add(.{ .group = .tools, .least = 116, .label = t.print("ROWS {s}", .{tracker.sizeName(ui)}), .action = .tracker_size, .apart = true });
                 t.add(.{ .group = .tools, .least = 76, .label = t.print("STEP {d}", .{ui.tracker.step}), .action = .tracker_step });
@@ -163,7 +165,15 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
                 return t.add(freeze);
             }
             if (ui.roll.on) {
-                t.add(.{ .group = .tools, .least = 112, .label = t.print("GRID {s}", .{notes.stepName(ui)}), .action = .next_step, .apart = true });
+                t.add(.{ .group = .tools, .least = 84, .label = t.print("GRID {s}", .{notes.stepName(ui)}), .action = .next_step, .apart = true });
+                t.add(.{ .group = .tools, .least = 38, .label = "LEN-", .color = style.bright, .action = .{ .note_tool = .shorter } });
+                t.add(.{ .group = .tools, .least = 38, .label = "LEN+", .color = style.bright, .action = .{ .note_tool = .longer } });
+                t.add(.{ .group = .tools, .least = 42, .label = "STABS", .color = style.cv, .sort = .words, .apart = true });
+                t.add(.{ .group = .tools, .least = 32, .label = "1/4", .color = style.cv, .action = .{ .note_tool = .quarters } });
+                t.add(.{ .group = .tools, .least = 54, .label = "OFFBEAT", .color = style.cv, .action = .{ .note_tool = .offbeats } });
+                t.add(.{ .group = .tools, .least = 42, .label = "3+3+2", .color = style.cv, .action = .{ .note_tool = .tresillo } });
+                t.add(.{ .group = .tools, .least = 42, .label = "CLAVE", .color = style.cv, .action = .{ .note_tool = .clave } });
+                t.add(.{ .group = .tools, .least = 54, .label = "PADS", .color = style.teal, .lit = ui.favorites.open == c.id, .action = .{ .favorites = .toggle } });
                 return t.add(freeze);
             }
             const seq: u32 = if (c.sequencer) style.dim else style.edge;
@@ -176,6 +186,13 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
             t.add(.{ .group = .tools, .least = 90, .label = "SEQUENCER", .color = style.teal, .lit = c.sequencer, .action = .sequencer });
             t.add(.{ .group = .tools, .least = 72, .label = "SNAP 16", .lit = s.snap, .action = .snap });
             t.add(.{ .group = .tools, .least = 62, .label = "CLEAR", .color = style.red, .action = if (Session.played(c)) .clear else null });
+            // When the toolbar already wraps, the spare ends of its two rows
+            // fit full key selectors. Short lanes keep their pitch range.
+            if (c.sequencer and t.rows(ui.areas().detail.w - 32) == 2) {
+                for ([_]Tools.Group{ .length, .tools }, 0..) |group, lane| {
+                    t.add(.{ .group = group, .least = 284, .label = t.upper(chrono.Pattern.names[lane]), .apart = true, .sort = .own, .action = .{ .generator_key = .{ .lane = lane, .field = .toggle } } });
+                }
+            }
         },
         .sound => |*c| {
             const runs = Recorder.runOf(s, c.id) != null;
@@ -223,7 +240,8 @@ pub fn under(ui: *const Ui, s: *const Session) i32 {
 pub fn roll(ui: *const Ui, s: *const Session) Area {
     const d = ui.areas().detail;
     const left: i32 = if (s.time.write_song and ui.view == .timeline) @max(side, Ui.Timeline.shape(ui).field.x - d.x) else if (takes.shows(ui, s)) side + takes.heads else if (s.sound() != null or Automation.shows(ui, s)) side else if (rolls(ui, s)) notes.keys_w + 8 else 16;
-    const y = under(ui, s) + 20;
+    const base = under(ui, s);
+    const y = base + Ui.Favorites.dockedHeight(ui, s, base) + 20;
     return .{ .x = d.x + left, .y = y, .w = d.w - left - 16, .h = d.y + d.h - y - 8 };
 }
 /// Whether the open clip is shown as a piano roll.
@@ -301,6 +319,19 @@ pub fn framesPer(ui: *const Ui, s: *const Session) f64 {
 pub fn passOf(s: *const Session, c: *const Track.Clip) i64 {
     const at = s.where() orelse return 0;
     return @intFromFloat(@floor(at / @as(f64, @floatFromInt(c.length()))));
+}
+/// Song tick of the open clip's first step, including the part trimmed off
+/// a block. A running clip reports its actual launch from the audio thread.
+pub fn songOrigin(s: *const Session) i64 {
+    if (s.engine.where() != null) if (s.opened()) |selected| {
+        const id, const began = s.strip().current();
+        if (id == selected.id()) return began;
+    };
+    if (s.time.front) {
+        const block = Session.Timeline.find(s, s.time.open orelse return 0) orelse return 0;
+        return Session.Timeline.at(s, block).origin();
+    }
+    return 0;
 }
 
 fn songTools(t: *Tools, ui: *const Ui, s: *const Session, a: ?*const @import("curve.zig").Sheet) void {
@@ -406,7 +437,16 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     drawRuler(ui, s, r, color);
     if (ui.auto.on) return Automation.draw(ui, s);
     switch (entry.body) {
-        .notes => |*own| if (ui.roll.on) notes.draw(ui, s, &own.clip) else drawNotes(ui, s, own, r),
+        .notes => |*own| if (ui.roll.on) notes.draw(ui, s, &own.clip) else {
+            for (t.items[0..t.count]) |item| {
+                if (item.sort != .own) continue;
+                const lane = item.action.?.generator_key.lane;
+                const right = item.at.x + item.at.w;
+                g.text(.small, right - 280, item.at.y + 9, style.lanes[lane], item.label);
+                keyTools(ui, s, lane, right - 231, item.at.y + 4);
+            }
+            drawNotes(ui, s, own, r, t.own() == null);
+        },
         .sound => |*c| {
             drawKnobs(ui, c, x, below + 6, takes.shows(ui, s));
             // When the toolbar wraps, keep Starling's editing controls
@@ -519,7 +559,7 @@ pub fn shadow(ui: *Ui, s: *const Session, r: Area) void {
         .notes => |*own| {
             const c = &own.clip;
             const start = passOf(s, c) * c.length();
-            const written = ui.work.sequence(c, passOf(s, c));
+            const written = ui.work.sequenceAt(c, passOf(s, c), songOrigin(s));
             // All lanes together, from the lowest key to the highest.
             var line = Line{ .g = &ui.screen, .scale = scale(ui, s), .now = null, .tall = r.h * 2, .top = r.y, .lo = 127 };
             for (written) |n| line.widen(n.pitch);
@@ -673,14 +713,110 @@ pub fn drawHead(ui: *Ui, s: *const Session, r: Area) void {
     const long: f64 = @floatFromInt(s.opened().?.length());
     ui.screen.fine(scale(ui, s).x(@mod(at, long)), r.y * 2, 3, r.h * 2, if (s.recording()) style.red else style.bright);
 }
+pub const GeneratorKey = struct {
+    lane: usize,
+    field: enum { toggle, root, scale },
+    by: i8 = 0,
+};
+
+pub fn keyPress(ui: *Ui, s: *Session, action: GeneratorKey) void {
+    const c = &(s.slot() orelse return).clip;
+    if (action.lane >= c.pattern.keys.len) return;
+    const slot = &c.pattern.keys[action.lane];
+    var key = slot.* orelse chrono.Pattern.Key{ .tonic = c.settings.root, .scale = c.settings.scale };
+    switch (action.field) {
+        .toggle => {},
+        .root => key.tonic = @intCast(@mod(@as(i16, key.tonic) + action.by, @as(i16, chrono.music.roots.len))),
+        .scale => key.scale = @intCast(@mod(@as(i16, key.scale) + action.by, @as(i16, chrono.music.scales.len))),
+    }
+    slot.* = if (action.field == .toggle and slot.* != null) null else key;
+    c.version +%= 1;
+    s.commit();
+    ui.status = if (slot.* == null) "Following the clip key and chords." else "Using this lane's own key. Click OWN to follow the clip again.";
+}
+
+/// The same key selector in the clip overview and the Chrono step editor.
+pub fn keyTools(ui: *Ui, s: *const Session, lane: usize, x: i32, y: i32) void {
+    keyToolsAt(ui, s, lane, x, y, 22);
+}
+
+fn keyToolsAt(ui: *Ui, s: *const Session, lane: usize, x: i32, y: i32, h: i32) void {
+    const c = &(s.slot() orelse return).clip;
+    if (lane >= c.pattern.keys.len) return;
+    const own = c.pattern.keys[lane] != null;
+    const key = c.pattern.settingsFor(c.settings, lane);
+    const color = style.lanes[lane];
+    const g = &ui.screen;
+    const middle = y + @divTrunc(h, 2);
+    g.rect(x, y, 231, h, style.panel);
+    ui.small(x, y, 40, h, if (own) "OWN" else "FOLLOW", color, own, .{ .generator_key = .{ .lane = lane, .field = .toggle } });
+    ui.small(x + 42, y, 18, h, "-", color, false, .{ .generator_key = .{ .lane = lane, .field = .root, .by = -1 } });
+    g.center(.small, x + 69, middle, style.bright, chrono.music.roots[key.root], 0);
+    ui.small(x + 78, y, 18, h, "+", color, false, .{ .generator_key = .{ .lane = lane, .field = .root, .by = 1 } });
+    ui.small(x + 98, y, 18, h, "-", color, false, .{ .generator_key = .{ .lane = lane, .field = .scale, .by = -1 } });
+    g.center(.small, x + 164, middle, style.bright, style.fit(chrono.music.scales[key.scale], 16), 0);
+    ui.small(x + 213, y, 18, h, "+", color, false, .{ .generator_key = .{ .lane = lane, .field = .scale, .by = 1 } });
+}
+
+test "generator keys in the clip editor follow, pin, survive a new seed and undo independently" {
+    const t = try @import("tests.zig").Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const initial = s.slot().?.clip.settings;
+    const keys = &s.slot().?.clip.pattern.keys;
+    try std.testing.expect(keys[0] == null and keys[1] == null);
+    try t.click(.{ .generator_key = .{ .lane = 0, .field = .root, .by = 1 } });
+    try std.testing.expectEqual((initial.root + 1) % 12, keys[0].?.tonic);
+    try std.testing.expectEqual(initial.scale, keys[0].?.scale);
+    try std.testing.expect(keys[1] == null);
+    try t.click(.{ .generator_key = .{ .lane = 1, .field = .scale, .by = -1 } });
+    try std.testing.expectEqual(initial.root, keys[1].?.tonic);
+    try std.testing.expectEqual(@mod(@as(i16, initial.scale) - 1, @as(i16, chrono.music.scales.len)), keys[1].?.scale);
+    const pinned = keys.*;
+    try t.click(.seed);
+    try std.testing.expectEqual(pinned, keys.*);
+    try s.history.mark(s);
+    try t.click(.{ .generator_key = .{ .lane = 0, .field = .toggle } });
+    try std.testing.expect(keys[0] == null and keys[1] != null);
+    try std.testing.expect(try s.history.undo(s));
+    try std.testing.expectEqual(pinned, s.slot().?.clip.pattern.keys);
+}
+
+test "generator keys stay usable in the smallest clip pane and clear the other controls" {
+    const t = try @import("tests.zig").Test.init();
+    defer t.deinit();
+    t.s.setLength(128);
+    try t.click(.{ .pane = .minimum });
+    for ([_]i32{ Screen.least.w, 1280, 1440 }) |width| {
+        t.ui.screen.resize(width, Screen.least.h);
+        t.ui.draw(t.s);
+        const r = roll(t.ui, t.s);
+        var controls: usize = 0;
+        const hits = t.ui.hits[0..t.ui.count];
+        for (hits) |hit| {
+            if (hit.action != .generator_key) continue;
+            controls += 1;
+            const a = hit.at;
+            try std.testing.expect(a.w >= 18 and a.h >= 18);
+            try std.testing.expect(a.x + a.w <= width - 16);
+            if (width == Screen.least.w) try std.testing.expect(a.y + a.h <= r.y);
+            for (hits) |other| {
+                if (other.action == .notes_of or std.meta.eql(hit.action, other.action)) continue;
+                try std.testing.expect(a.cut(other.at) == null);
+            }
+        }
+        try std.testing.expectEqual(10, controls);
+    }
+}
+
 /// The time around the clip that is playing, just as the audio thread hears it.
-fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area) void {
+fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area, keys_in_lanes: bool) void {
     const g = &ui.screen;
     const c = &own.clip;
     const at = s.where();
     const long = c.length();
     const start = passOf(s, c) * long;
-    const written = ui.work.sequence(c, passOf(s, c));
+    const written = ui.work.sequenceAt(c, passOf(s, c), songOrigin(s));
     const lane_h = @divTrunc(r.h, Track.lanes);
     ui.within(r);
     lines(ui, s, r, Track.ticks_per_step);
@@ -698,7 +834,10 @@ fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area) voi
             if (w.knob) break;
             if (w.lane == lane and w.key() == null) editor.trace(ui, curve, line.scale, .{ .x = r.x, .y = y + 2, .w = r.w, .h = lane_h - 4 }, Screen.mix(style.panel, style.lanes[lane], 3, 8), 2);
         }
-        line.top = y;
+        const key_height = if (keys_in_lanes and c.sequencer and lane < c.pattern.keys.len) @min(22, lane_h - 11) else 0;
+        const reserve = @max(0, key_height - 14);
+        line.top = y + reserve;
+        line.tall = (lane_h - reserve) * 2;
         line.lo = 127;
         line.hi = 0;
         for (written) |n| if (n.lane == lane) line.widen(n.pitch);
@@ -712,6 +851,7 @@ fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area) voi
             g.text(.small, r.x + 50, y + 1, style.dim, chrono.Flavor.alternate_names[lane][own.takes[lane]]);
             ui.hit(r.x + 48, y, 48, 15, .{ .take = lane });
         }
+        if (key_height > 0) keyToolsAt(ui, s, lane, r.x + 100, y, key_height);
     }
     drawHead(ui, s, r);
     ui.whole();

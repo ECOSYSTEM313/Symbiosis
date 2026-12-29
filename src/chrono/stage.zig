@@ -705,9 +705,14 @@ fn twice(_: *const Stage, w: i64, out: *Attacks) void {
     a.note.velocity = @intCast(@max(1, @as(u32, a.note.velocity) * 3 / 4));
     push(out, a);
 }
+fn pitchSet(self: *const Stage) music.PitchSet {
+    if (self.p.keyFor(self.lane)) |key| return music.sets[key.scale].transpose(key.tonic);
+    return self.p.generator.rootScale(self.s).transpose(self.s.tonic());
+}
+
 /// Some steps of the scale away.
 fn degree(self: *const Stage, pitch: u7, by: i8) u7 {
-    const key = self.p.generator.rootScale(self.s).transpose(self.s.tonic());
+    const key = self.pitchSet();
     const direction: i16 = std.math.sign(by);
     var left = @abs(by);
     var p: i16 = pitch;
@@ -769,7 +774,7 @@ fn connect(self: *const Stage, index: i64, local: i64, w: i64, out: *Attacks) vo
     const from: i64 = before.a.note.pitch;
     const to: i64 = after.a.note.pitch;
     const ideal: u7 = @intCast(from + @divTrunc((to - from) * before.steps, before.steps + after.steps));
-    const key = self.p.generator.rootScale(self.s).transpose(self.s.tonic());
+    const key = self.pitchSet();
     var pitch = if (key.contains(ideal)) ideal else self.degree(ideal, if (to >= from) 1 else -1);
     // A line that stays put gets a neighbour.
     if (pitch == before.a.note.pitch or pitch == after.a.note.pitch) pitch = self.degree(before.a.note.pitch, if (to > from) 1 else if (to < from) -1 else if (r >> 9 & 1 == 0) 1 else -1);

@@ -85,7 +85,7 @@ next: Atomic(?*Plan) = .init(null),
 seen: Atomic(u64) = .init(0),
 playing: Atomic(bool) = .init(false),
 /// Beats per minute, in hundredths. That is the tempo until the timeline has another one.
-tempo: Atomic(f32) = .init(138),
+tempo: Tempo.Clock = .{},
 /// The places from which on it does.
 steps: Relay(Tempo.Map) = .{},
 /// Last signature map sent to the audio thread.
@@ -287,6 +287,7 @@ pub fn chart(e: *Engine, steps: []const Tempo.Step) !void {
     } else true;
     if (same) return e.steps.collect();
     const new = try Tempo.Map.create(e.alloc, steps);
+    if (steps.len != 0) e.cancelSceneTempo();
     e.map = new;
     e.steps.give(new);
 }
@@ -310,13 +311,34 @@ pub fn speed(e: *const Engine) f64 {
     return if (v == 0) e.course().at(e.place() orelse @floatFromInt(e.start.load(.monotonic))) else @abs(v);
 }
 
+/// Main thread. Launching a different row replaces the request, even if the
+/// new row inherits the current tempo. Only the free-running grid owns BPM.
+pub fn sceneTempo(e: *Engine, bpm: ?f32) void {
+    const value = bpm orelse return e.cancelSceneTempo();
+    if (!std.math.isFinite(value) or value <= 0 or e.host != null or e.follow.load(.acquire) or
+        e.link.on() or e.on_stage.load(.acquire) != 0 or e.queued_section.load(.acquire) != 0 or
+        e.course().steps.len != 0) return e.cancelSceneTempo();
+    if (e.playing.load(.acquire) and e.where() != null) {
+        e.tempo.queue(value);
+    } else {
+        e.tempo.store(value, .release);
+    }
+}
+pub fn cancelSceneTempo(e: *Engine) void {
+    e.tempo.cancel();
+}
+
 /// The clock source belongs to this performance, not to the project.
 pub fn enableLink(e: *Engine, yes: bool) !void {
     if (yes and e.host != null) return error.LinkUnavailable;
     try e.link.enable(yes, e.speed());
-    if (yes) e.follow.store(false, .release);
+    if (yes) {
+        e.cancelSceneTempo();
+        e.follow.store(false, .release);
+    }
 }
 pub fn launchSection(e: *Engine, section: Section) void {
+    e.cancelSceneTempo();
     var copy = section;
     copy.restart = !e.playing.load(.acquire) or e.where() == null;
     if (copy.restart) e.click.count.store(copy.count, .release);
@@ -336,6 +358,7 @@ pub fn releaseSection(e: *Engine) void {
 /// and automatic stops are local and write playing directly.
 pub fn perform(e: *Engine, play_now: bool) void {
     if (!play_now) {
+        e.cancelSceneTempo();
         e.click.count.store(0, .release);
         e.releaseSection();
     }

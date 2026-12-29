@@ -69,6 +69,7 @@ var awake: u32 = 1;
 /// Last position in the project canvas. Layout can change under a still mouse.
 var pointer: ?[2]i32 = null;
 var resize_cursor = false;
+var split_cursor = false;
 var layers: Layers = .{};
 /// Calls `glide` with every picture of the display, as long as something moves. Without
 /// the graphics processor there is none, and `refresh` draws alone.
@@ -810,9 +811,11 @@ fn pointAt(at: [2]i32, update: bool) void {
     const resize = if (inside) ui.hover(at[0], at[1]) else ui.hover(-1, -1);
     if (old != ui.roll.hovered or edge != resize) awake = @max(awake, 2);
     // A cursorUpdate: explicitly asks us to reassert the current shape.
-    if (resize != resize_cursor or update) {
+    const split = inside and ui.splitHover(at[0], at[1]);
+    if (resize != resize_cursor or split != split_cursor or update) {
         resize_cursor = resize;
-        call(void, call(Obj, objc_getClass("NSCursor"), if (resize) "resizeLeftRightCursor" else "arrowCursor", .{}), "set", .{});
+        split_cursor = split;
+        call(void, call(Obj, objc_getClass("NSCursor"), if (split) "resizeUpDownCursor" else if (resize) "resizeLeftRightCursor" else "arrowCursor", .{}), "set", .{});
     }
 }
 /// Follows the size of the window.

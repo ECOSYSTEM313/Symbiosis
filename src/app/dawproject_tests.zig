@@ -16,6 +16,40 @@ fn file(tmp: *const testing.TmpDir) ![]u8 {
     return std.fmt.allocPrint(a, ".zig-cache/tmp/{s}/fixture.dawproject", .{tmp.sub_path});
 }
 
+test "DAWproject exchanges hand-drawn favorites as voiced notes on their output lane" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try file(&tmp);
+    defer a.free(path);
+    const s = try Session.create(a, 48000);
+    defer s.destroy();
+    try s.newClip(.{ .strip = 0, .scene = 3 });
+    const c = &s.slot().?.clip;
+    c.sequencer = false;
+    c.favorites = .{ .sequence = true, .lane = 1 };
+    try testing.expect(c.favorites.pads[0].add(60, 100));
+    try testing.expect(c.favorites.pads[0].add(67, 80));
+    try testing.expect(c.add(.{ .lane = 3, .pitch = 36, .velocity = 64, .start = 120, .length = 240, .touch = .staccato }));
+    var out = try Daw.prepare(s);
+    defer out.deinit();
+    try out.write(io, path);
+    var job = try Daw.read(io, a, 48000, path, null);
+    defer job.deinit();
+    const copy = try job.take();
+    defer copy.destroy();
+    const notes = copy.strips.items[0].clips[3].?.body.notes.clip.notes();
+    try testing.expectEqual(2, notes.len);
+    for (notes, [_]u7{ 60, 67 }, [_]u7{ 50, 40 }) |note, pitch, velocity| {
+        try testing.expectEqual(1, note.lane);
+        try testing.expectEqual(pitch, note.pitch);
+        try testing.expectEqual(velocity, note.velocity);
+        try testing.expectEqual(120, note.start);
+        try testing.expectEqual(120, note.length);
+    }
+    try testing.expectEqual(1, c.count);
+    try testing.expectEqual(36, c.played[0].pitch);
+}
+
 test "DAWproject exchange preserves a trimmed drum loop, scene and automation through a native save" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();

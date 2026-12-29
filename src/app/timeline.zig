@@ -562,6 +562,7 @@ pub fn tell(s: *Session) void {
     }
     s.engine.chart(t.tempos.items) catch {};
     s.engine.harmonize(&s.chords);
+    for (s.scene_settings, 0..) |row, i| if (row.follow_chords) s.syncScene(i);
     s.engine.start.store(t.start, .release);
     const part = Engine.Loop{ .from = @intCast(t.loop.from), .to = @intCast(t.loop.to) };
     s.engine.loop.store(@bitCast(if (t.loop.on) part else Engine.Loop{}), .release);
@@ -840,6 +841,11 @@ pub fn addScene(s: *Session, scene: usize, tick: i64) !Range {
     for (s.strips.items, 0..) |*x, i| if (x.under == 0) if (x.clips[scene]) |c| if (!c.recording()) {
         _ = try add(s, i, tick, c, long);
     };
+    // Only arranging an entire scene writes its tempo into the arrangement.
+    if (s.scene_settings[scene].tempo) |bpm| {
+        const n = try addTempo(s, tick, bpm);
+        setRamp(s, n, false);
+    }
     return r;
 }
 /// Silence for the keys or the sequencer to fill, as a new clip in the grid.

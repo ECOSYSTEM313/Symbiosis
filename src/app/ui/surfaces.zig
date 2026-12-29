@@ -901,7 +901,7 @@ const Steps = struct {
         if (live.page == .keys) rows[0] = @intCast(Drum.first_key + @as(usize, live.pad)) else for (rows[0..live.model().grid()[1]], 0..) |*r, i| r.* = rowPitch(s, kit, live, @intCast(i));
         if (c.sequencer) {
             const pass = clip.passOf(s, c);
-            for (ui.work.sequence(c, pass)) |m| if (m.lane == s.lane()) x.put(live, &rows, gridPitch(kit, m.pitch), m.tick - pass * x.long, m.end - pass * x.long, 1);
+            for (ui.work.sequenceAt(c, pass, clip.songOrigin(s))) |m| if (m.lane == s.lane()) x.put(live, &rows, gridPitch(kit, m.pitch), m.tick - pass * x.long, m.end - pass * x.long, 1);
         }
         for (c.notes()) |m| if (m.lane == s.lane()) x.put(live, &rows, gridPitch(kit, m.pitch), m.start, @as(i64, m.start) + m.length, 3);
         return x;

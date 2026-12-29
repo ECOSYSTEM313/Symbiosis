@@ -2,7 +2,7 @@
 //! parts themselves are drawn by the files in `ui/`. Nothing here knows of the
 //! window system, so tests and the picture command use it directly.
 const std = @import("std");
-const chrono = @import("clip");
+const clip_engine = @import("clip");
 const Screen = @import("screen.zig");
 const Session = @import("session.zig");
 const Project = @import("project.zig");
@@ -46,6 +46,9 @@ pub const rack = @import("ui/rack.zig");
 pub const Cables = @import("ui/cables.zig");
 pub const clip = @import("ui/clip.zig");
 pub const notes = @import("ui/notes.zig");
+pub const Chrono = @import("ui/chrono.zig");
+pub const Row = @import("ui/row.zig");
+pub const Favorites = @import("ui/favorites.zig");
 pub const Canyon = @import("ui/canyon.zig");
 pub const Tracker = @import("ui/tracker.zig");
 pub const Score = @import("ui/score.zig");
@@ -90,7 +93,7 @@ const Ui = @This();
 
 pub const Focus = union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab, tracker, score, chords, lyrics };
 pub const View = enum { grid, timeline, rack, lab, dj, controls };
-pub const Tab = enum { clip, chords, lyrics, devices, midi, audio, bounce, versions, mix, canyon };
+pub const Tab = enum { clip, chords, lyrics, devices, midi, audio, bounce, versions, mix, canyon, chrono };
 pub const Jack = struct { id: u32, output: bool, index: u8 };
 pub const Setting = struct { id: u32, index: usize };
 const Slot = struct { strip: usize, id: u32 };
@@ -125,6 +128,12 @@ pub const Action = union(enum) {
     clip_step: Workspace.Step,
     tab: Tab,
     canyon: Canyon.Press,
+    chrono: Chrono.Press,
+    row: Row.Press,
+    note_tool: notes.Tool,
+    favorites: Favorites.Press,
+    pane: Workspace.Pane,
+    generator_key: clip.GeneratorKey,
     show_browser,
     show_detail,
     /// The edge between the clip or the devices and what is above them.
@@ -359,6 +368,7 @@ pub const Drag = union(enum) {
     cable_pin: Cables.Pin,
     cable_depth: Cables.Grip,
     rack: struct { x: i32, y: i32 },
+    row_tempo: Row.Grip,
     split: i32,
     /// The picture keeps its scale until the mouse lets go.
     length: clip.Scale,
@@ -447,6 +457,9 @@ session_generation: u64 = 0,
 page: View = .grid,
 tab: Tab = .clip,
 canyon: Canyon = .{},
+chrono: Chrono = .{},
+row: Row = .{},
+favorites: Favorites = .{},
 mix: Mix = .{},
 /// The device view shows the master instead of the open track.
 master: bool = false,
@@ -464,7 +477,7 @@ text: Label = .{},
 side: bool = true,
 low: bool = true,
 /// How tall the lower part is, for the clip and for the devices.
-tall: std.enums.EnumArray(Tab, i32) = .initDefault(least_detail, .{ .clip = clip_h, .chords = chords_h, .lyrics = lyrics_h }),
+tall: std.enums.EnumArray(Tab, i32) = .initDefault(least_detail, .{ .clip = clip_h, .chrono = 452, .chords = chords_h, .lyrics = lyrics_h }),
 browser: Browser = .{},
 bay: Bay = .{},
 reins: Reins = .{},
@@ -611,6 +624,9 @@ pub fn reset(ui: *Ui, s: *Session) void {
     Recall.close(ui, s);
     s.engine.room.talk.store(false, .release);
     ui.mix = .{};
+    ui.favorites = .{};
+    ui.row = .{};
+    ui.chrono = .{};
     ui.drag = .none;
     _ = ui.hover(-1, -1);
     ui.typing = .none;
@@ -680,7 +696,13 @@ pub fn areas(ui: *const Ui) Areas {
     const h = ui.screen.h;
     const top: i32 = if (ui.versions.waiting != null) top_h + banner_h else top_h;
     const bar: i32 = if (ui.view == .rack) Cables.toolbar else 0;
-    const low: i32 = if (ui.view == .controls) 0 else if (ui.expandedClip()) h - top - foot_h - Workspace.navigator_h else if (ui.low) std.math.clamp(ui.tall.get(ui.tab), least_detail, @max(least_detail, h - top - foot_h - 180 - bar)) else 0;
+    const limit = @max(least_detail, h - top - foot_h - 180 - bar);
+    const minimum = if (ui.tab == .chrono) @min(330, limit) else least_detail;
+    const low: i32 = if (ui.view == .controls or !ui.low) 0 else if (ui.expandedClip()) h - top - foot_h - Workspace.navigator_h else switch (ui.workspace.pane) {
+        .minimum => minimum,
+        .restore => std.math.clamp(ui.tall.get(ui.tab), minimum, limit),
+        .maximum => limit,
+    };
     const left: i32 = if (ui.side or ui.map.on or ui.bay.of != null or Cables.active(ui)) 232 else 0;
     const middle = h - top - foot_h - low;
     return .{
@@ -731,6 +753,12 @@ pub fn over(ui: *const Ui, x: i32, y: i32) ?*const Hit {
         if (ui.hits[i].at.has(x, y)) return &ui.hits[i];
     }
     return null;
+}
+pub fn splitHover(ui: *const Ui, x: i32, y: i32) bool {
+    if (ui.view_locked) return false;
+    if (ui.drag == .split) return true;
+    if (ui.drag != .none) return false;
+    return (ui.over(x, y) orelse return false).action == .split;
 }
 /// Hover uses exactly the same clipped, frontmost hit as mouse-down.
 /// The native window uses the result to choose the resize cursor.
@@ -1083,7 +1111,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     // Notes come and go with every second click.
     const even = clicks % 2 == 0;
     if (ui.view_locked) switch (h.action) {
-        .split, .show_detail, .show_browser, .tab, .tracker_view, .score_view, .midi, .map => {
+        .pane, .split, .show_detail, .show_browser, .tab, .tracker_view, .score_view, .midi, .map => {
             _ = ui.navigationBlocked();
             return;
         },
@@ -1135,8 +1163,15 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .board => |p| Board.press(ui, s, p, h.at, x, y, twice),
         .view_lock => if (!twice) Workspace.toggle(ui, s),
         .clip_step => |direction| Workspace.step(ui, s, direction),
+        .row => |p| Row.press(ui, s, p, y),
+        .note_tool => |tool| notes.pressTool(ui, s, tool),
+        .favorites => |p| Favorites.press(ui, s, p),
+        .chrono => |p| Chrono.press(ui, s, p, twice),
+        .pane => |p| ui.sizePane(s, p),
+        .generator_key => |x_| clip.keyPress(ui, s, x_),
         .canyon => |p| Canyon.press(ui, s, p, y, twice),
         .tab => |t| {
+            if (t == .chrono) return Row.open(ui, s, s.open.scene);
             if (t == .canyon) return Canyon.open(ui, s, null);
             ui.low = true;
             ui.tab = t;
@@ -1148,7 +1183,9 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .show_browser => ui.perform(s, .browser),
         .show_detail => ui.perform(s, .detail),
-        .split => ui.drag = .{ .split = y },
+        .split => if (twice) ui.sizePane(s, if (ui.workspace.pane == .maximum) .restore else .maximum) else {
+            ui.drag = .{ .split = y };
+        },
 
         .use => |k| if (ui.midi) |m| m.flip(k.port.side, k.port.index, k.what),
         .offset => |k| if (ui.midi) |m| {
@@ -1552,6 +1589,7 @@ pub fn follow(ui: *Ui, s: *Session) void {
         ui.status = "Could not leave Ableton Link.";
         return;
     };
+    if (on) s.engine.cancelSceneTempo();
     s.engine.follow.store(on, .release);
     ui.status = if (!on) "" else if (ui.midi == null) "There are no MIDI devices, so no clock will come." else if (Ports.leader(ui) == null) "The song waits for a MIDI clock. SYNC in the MIDI tab says whose clock counts." else "The song starts, stops and goes on with the device that leads.";
 }
@@ -1658,12 +1696,16 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             d.x = x;
             d.y = y;
         },
+        .row_tempo => |grip| Row.move(s, grip, y, ui.fine),
         .split => |*from| {
-            // The edge stays under the mouse, also when it cannot go on.
+            // Consume the motion at either limit so reversing responds at once.
+            if (from.* == y) return;
             const before = ui.areas().detail.h;
+            if (ui.expandedClip() and y < from.*) return;
             ui.tall.set(ui.tab, before + from.* - y);
+            if (ui.workspace.pane != .restore) ui.sizePane(s, .restore);
             ui.tall.set(ui.tab, ui.areas().detail.h);
-            from.* -= ui.areas().detail.h - before;
+            from.* = y;
         },
         .length => |k| s.setLength(@intFromFloat(@round(k.tickAt(x) / Track.ticks_per_step))),
         .time => |*d| {
@@ -1720,6 +1762,7 @@ pub fn leaf(ui: *Ui, s: *Session, x: i32, y: i32) void {
     ui.drag = was;
 }
 pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
+    Favorites.lift(ui, s);
     // Focus loss supplies (-1, -1). Keep the last live depth in that case.
     if (ui.drag == .cable_depth and (x != -1 or y != -1)) ui.move(s, x, y);
     ui.unhand(s);
@@ -2561,7 +2604,19 @@ pub fn navigationBlocked(ui: *Ui) bool {
     return ui.view_locked;
 }
 pub fn expandedClip(ui: *const Ui) bool {
-    return ui.workspace.mode == .clip and ui.low and !ui.side and !ui.map.on and ui.bay.of == null;
+    return ui.workspace.pane == .maximum and (ui.view == .grid or ui.view == .timeline) and ui.low and !ui.side and !ui.map.on and ui.bay.of == null;
+}
+pub fn sizePane(ui: *Ui, s: *Session, p: Workspace.Pane) void {
+    const w = &ui.workspace;
+    if (p == .maximum and (ui.view == .grid or ui.view == .timeline)) {
+        w.restore_browser = w.restore_browser or ui.side;
+        ui.side = false;
+    } else if (w.restore_browser) {
+        ui.side = true;
+        w.restore_browser = false;
+    }
+    w.pane = p;
+    if (ui.view == .grid and !ui.expandedClip()) grid.reveal(ui, s);
 }
 /// Individual pages always return to the normal Studio layout.
 pub fn visit(ui: *Ui, s: *Session, to: View) void {
@@ -2588,8 +2643,14 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
             .lab => Lab.wheel(ui, s, x, y, dx, dy),
         }
     } else if (a.detail.has(x, y)) {
+        if (Favorites.visible(ui, s)) {
+            const top = clip.under(ui, s);
+            const docked = Favorites.dockedHeight(ui, s, top);
+            if (docked == 0 or y < top + docked) return;
+        }
         switch (ui.tab) {
             .clip => if (ui.tracker.on) Tracker.wheel(ui, s, dx, dy) else if (ui.score.on and s.slot() != null) Score.wheel(ui, dx, dy) else if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
+            .chrono => Chrono.wheel(ui, s, dy),
             .canyon => Canyon.wheel(ui, dy),
             .chords => Chords.wheel(ui, dx, dy),
             .lyrics => Verse.wheel(ui, x, dx, dy),
@@ -2795,7 +2856,9 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     if (ui.focus == .score and Score.key(ui, s, ch, mods)) return true;
     if (ui.focus == .chords and Chords.key(ui, s, ch, mods)) return true;
     if (ui.focus == .lyrics and Verse.key(ui, s, ch, mods)) return true;
+    if (Favorites.key(ui, s, ch)) return true;
     if (ui.keys.on and ui.play(s, ch)) return true;
+    if (ui.focus == .notes and ui.low and ui.tab == .clip and clip.rolls(ui, s) and notes.toolKey(ui, s, ch, mods.shift)) return true;
     if (pins.chosen(ui, s)) switch (ch) {
         0x7f, 0xf728 => {
             ui.perform(s, .delete);
@@ -2903,6 +2966,7 @@ fn exporting(ui: *const Ui) bool {
 }
 /// Lets a note key go.
 pub fn release(ui: *Ui, s: *Session, ch: u16) void {
+    if (Favorites.release(ui, s, ch)) return;
     const i = keyAt(ch) orelse return;
     Tracker.letGo(ui, s);
     const pitch = ui.keys.held[i] orelse return;
@@ -2915,6 +2979,7 @@ pub fn letGo(ui: *Ui, s: *Session) void {
         DJ.release(ui, s, ui.drag.dj);
         ui.drag = .none;
     }
+    Favorites.end(ui, s);
     for (note_keys) |c| ui.release(s, c);
     Control.yield(ui, s);
     notes.letGo(ui, s);
@@ -2939,6 +3004,9 @@ fn play(ui: *Ui, s: *Session, ch: u16) bool {
             const i = keyAt(ch) orelse return false;
             if (k.held[i] != null) return true;
             const pitch: u7 = @intCast(@min(127, 12 * (k.octave + 1) + @as(i32, @intCast(i))));
+            // ASDFGHJK own live pad triggers. A second piano key sending the
+            // same pitch could otherwise release a pad that is still held.
+            if (s.slot()) |n| if (n.clip.favorites.trigger(pitch, true) != null) return true;
             k.held[i] = pitch;
             _ = s.engine.typed.push(.{ .time = Midi.now(), .on = true, .pitch = pitch, .velocity = k.velocity });
         },
@@ -3159,6 +3227,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             ui.cables.open = false;
             ui.side = true;
         } else if (ui.bay.of != null) Bay.close(ui) else {
+            ui.workspace.restore_browser = false;
             ui.side = !ui.side;
         },
         .studio_view => Workspace.open(ui, s, .studio),
@@ -3170,6 +3239,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .detail => if (ui.workspace.mode == .clip) {
             Workspace.open(ui, s, .studio);
         } else {
+            if (ui.workspace.pane == .maximum) ui.sizePane(s, .restore);
             ui.low = !ui.low;
         },
         .search => {
@@ -3441,7 +3511,7 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     // Sounds and returns take no notes.
     const lane: ?usize = if (s.strip().sort() == .midi) s.lane() else null;
     var upper: [16]u8 = undefined;
-    ui.button(443, 9, 90, style.print(&buf, "KEYS → {s}", .{if (lane) |l| std.ascii.upperString(&upper, chrono.Pattern.names[l]) else "NONE"}), if (lane) |l| style.lanes[l] else style.dim, false, .lane);
+    ui.button(443, 9, 90, style.print(&buf, "KEYS → {s}", .{if (lane) |l| std.ascii.upperString(&upper, clip_engine.Pattern.names[l]) else "NONE"}), if (lane) |l| style.lanes[l] else style.dim, false, .lane);
     ui.drawPiano(537, 9);
     const shown = ui.low and ui.tab == .midi;
     ui.button(589, 9, 56, "MIDI ", if (ui.midi == null) style.edge else style.dim, shown, .midi);
@@ -3502,7 +3572,11 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     const d = ui.areas().detail;
     switch (ui.tab) {
-        .clip => clip.draw(ui, s),
+        .clip => {
+            clip.draw(ui, s);
+            if (Favorites.visible(ui, s)) Favorites.draw(ui, s);
+        },
+        .chrono => Row.draw(ui, s),
         .canyon => Canyon.draw(ui, s),
         .chords => Chords.draw(ui, s),
         .lyrics => Verse.draw(ui, s),
@@ -3520,6 +3594,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     var at = d.x + 16;
     for ([_]Head{
         .{ "CLIP", 50, clips and !ui.listed(), .{ .tab = .clip } },
+        .{ "CHRONO", 60, ui.tab == .chrono, .{ .tab = .chrono } },
         .{ "DRUMS", 54, ui.tab == .canyon, .{ .tab = .canyon } },
         .{ "TRACKER", 66, clips and ui.tracker.on, .tracker_view },
         .{ "SCORE", 52, clips and ui.score.on, .score_view },
@@ -3532,8 +3607,10 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .{ "EXPORT", 58, ui.tab == .bounce, .{ .tab = .bounce } },
         .{ "VERSIONS", 68, ui.tab == .versions, .{ .tab = .versions } },
     }) |x| {
-        ui.small(at, d.y + 4, x[1], 18, x[0], style.bright, x[2], x[3]);
-        at += x[1] + 4;
+        const compact = ui.tab == .midi and ui.midi != null and d.w < 1240;
+        const width = if (compact) @min(x[1], 34) else x[1] - 3;
+        ui.small(at, d.y + 4, width, 18, if (compact) x[0][0..@min(x[0].len, 4)] else x[0], style.bright, x[2], x[3]);
+        at += width + 3;
     }
     var buf: [Label.room + 8]u8 = undefined;
     var more: [Label.room + 40]u8 = undefined;
@@ -3542,19 +3619,25 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     const track = if (master) "Master" else s.title(s.open.strip, &buf);
     const says = switch (ui.tab) {
         .clip => if (s.time.front) Timeline.titleOf(s, track, &more) else if (s.at(s.open)) |c| style.print(&more, "{s} · {d} · {s}", .{ track, s.open.scene + 1, grid.clipName(c, &name) }) else style.print(&more, "{s} · {d}", .{ track, s.open.scene + 1 }),
-        .devices, .canyon => track,
+        .devices, .canyon, .chrono => track,
         .chords, .lyrics => "",
         .midi, .audio, .bounce, .versions, .mix => "",
     };
-    g.text(.body, at + 8, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.x + d.w - 148 - at)));
+    g.text(.body, at + 8, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.x + d.w - 274 - at)));
     if (ui.tab == .midi) Ports.takeover(ui);
     if ((ui.tab == .clip or ui.tab == .devices) and !master and s.strip().sort() != .back) {
         const role = s.strip().stem;
-        ui.small(d.x + d.w - 132, d.y + 4, 92, 18, if (role) |x| style.print(&buf, "ROLE {s}", .{std.ascii.upperString(&name, Streams.nameOf(x))}) else "NO ROLE", if (role != null) style.audio else style.off, false, .role);
+        ui.small(d.x + d.w - 262, d.y + 4, 92, 18, if (role) |x| style.print(&buf, "ROLE {s}", .{std.ascii.upperString(&name, Streams.nameOf(x))}) else "NO ROLE", if (role != null) style.audio else style.off, false, .role);
     }
     style.arrow(g, d.x + d.w - 20, d.y + 13, true, style.dim);
     ui.hit(d.x + d.w - 34, d.y, 34, 25, .show_detail);
-    if (!ui.expandedClip()) ui.hit(d.x, d.y - 3, d.w, 7, .split);
+    const end = d.x + d.w;
+    inline for (.{ Workspace.Pane.minimum, Workspace.Pane.restore, Workspace.Pane.maximum }, .{ "MIN", "SPLIT", "MAX" }, 0..) |p, label, i| {
+        ui.small(end - 164 + @as(i32, i * 43), d.y + 4, 40, 18, label, style.teal, ui.workspace.pane == p, .{ .pane = p });
+    }
+    const mid = d.x + @divTrunc(d.w, 2);
+    g.rect(mid - 42, d.y - 2, 84, 4, if (ui.drag == .split) style.teal else style.dim);
+    ui.hit(d.x, d.y - 6, d.w, 10, .split);
 }
 /// Keep a single-click cut-off visible even in a locked performance view.
 pub fn cvOff(ui: *Ui, x: i32, y: i32) bool {
@@ -3606,7 +3689,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         if (ui.focus == .notes and ui.low and clip.rolls(ui, s) and n.clip.sequencer)
             break :blk "TO NOTES makes the sequencer pattern editable. Drag a note's right edge to change its length.";
         const st = &n.clip.settings;
-        break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ chrono.music.roots[st.root], chrono.music.catalog[st.scale].name, n.seed });
+        break :blk style.print(&more, "{s} {s} · seed {d} · Space plays, Return launches, R records, N writes a new seed, Tab turns the page", .{ clip_engine.music.roots[st.root], clip_engine.music.catalog[st.scale].name, n.seed });
     } else "Drag instruments, effects and sounds from the left onto a track. A double click puts them on the open one.";
     g.text(.small, message_x, f.y + 3, if (ui.status.len > 0) style.cv else style.dim, style.fit(says, style.small(right - message_x - 12)));
 }
@@ -3701,6 +3784,8 @@ test {
     _ = @import("ui/lab_tests.zig");
     _ = @import("ui/dj_tests.zig");
     _ = @import("ui/workspace_tests.zig");
+    _ = @import("ui/row_tests.zig");
+    _ = @import("ui/favorites_tests.zig");
     _ = @import("ui/show_tests.zig");
     _ = @import("ui/show_backup_tests.zig");
     _ = @import("setlist.zig");

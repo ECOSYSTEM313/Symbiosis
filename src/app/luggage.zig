@@ -186,7 +186,7 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
     for (some.items, first..) |t, i| {
         const x = try Project.stripFrom(t, s.strips.items[i].module, s.strips.items[i].channel, &ids, f.keys);
         const y = &s.strips.items[i];
-        inline for (.{ "name", "made", "keys", "source", "mode", "folded", "stem", "leader" }) |field| @field(y, field) = @field(x, field);
+        inline for (.{ "name", "made", "keys", "source", "mode", "folded", "stem", "role", "roles", "leader" }) |field| @field(y, field) = @field(x, field);
         for (t.clips) |*c| {
             if (c.scene >= Session.scenes or y.clips[c.scene] != null) return error.NotAProject;
             y.clips[c.scene] = try Project.clipFrom(s, i, c, &ids, &shelf, null);

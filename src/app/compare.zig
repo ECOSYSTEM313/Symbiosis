@@ -206,6 +206,7 @@ const Work = struct {
             if (columnOf(x.new, new.into)) |t| try x.line(number, name, "It is in {s} now", .{try x.titleOf(x.new, t)}) else if (columnOf(x.old, old.into)) |t| try x.line(number, name, "It is not in {s} any more", .{try x.titleOf(x.old, t)});
             try x.regrouped.put(x.a, new.channel, {});
         }
+        if (!alike(old.chrono_roles, new.chrono_roles)) try x.line(number, name, "Chrono roles changed", .{});
         if (!std.mem.eql(u8, old.stem orelse "", new.stem orelse "")) {
             if (new.stem) |y| try x.line(number, name, "Its role is {s} now", .{y}) else try x.line(number, name, "It has no role any more", .{});
         }
@@ -318,7 +319,8 @@ const Work = struct {
             }
             if (!alike(a, b)) try add(x, &text, "sound", .{});
         } else {
-            if (!std.mem.eql(u8, old.style, new.style) or old.seed != new.seed or !std.mem.eql(u8, old.part, new.part) or !std.mem.eql(u2, &old.takes, &new.takes) or old.sequencer != new.sequencer or old.silent != new.silent) try add(x, &text, "pattern", .{});
+            if (!std.mem.eql(u8, old.style, new.style) or old.seed != new.seed or !std.mem.eql(u8, old.part, new.part) or !std.mem.eql(u2, &old.takes, &new.takes) or old.sequencer != new.sequencer or old.silent != new.silent or !alike(old.generator_keys, new.generator_keys) or !alike(old.chrono, new.chrono) or !alike(old.arranged, new.arranged) or !alike(old.generator_route, new.generator_route)) try add(x, &text, "pattern", .{});
+            if (!alike(old.favorites, new.favorites)) try add(x, &text, "chord pads", .{});
             const more = try x.lacks(old.notes, new.notes);
             const less = try x.lacks(new.notes, old.notes);
             if (more > 0 or less > 0) {
@@ -553,6 +555,10 @@ const Work = struct {
         if (unmuted > 0) try x.line(null, "", "{d} cable{s} unmuted", .{ unmuted, if (unmuted == 1) "" else "s" });
         if (depths > 0) try x.line(null, "", "CV depth changed on {d} cable{s}", .{ depths, if (depths == 1) "" else "s" });
         if (more + less + muted + unmuted + depths > 0) try x.tail.append(x.a, "cables");
+        if (!alike(x.old.scene_settings, x.new.scene_settings)) {
+            try x.line(null, "", "Scene settings changed", .{});
+            try x.tail.append(x.a, "scene settings");
+        }
         if (!alike(x.old.surface, x.new.surface)) {
             try x.line(null, "", "Performance controls changed", .{});
             try x.tail.append(x.a, "performance controls");

@@ -22,6 +22,102 @@ fn render(e: *Engine, frames: usize) void {
     }
 }
 
+test "scene tempo lands with both grid tracks in 7/8 even when the downbeat falls between samples" {
+    const notes = try rigs.Notes.make(.{ .id = 9, .sequencer = false, .steps = 16 });
+    defer rigs.Notes.drop(notes);
+    try expect(notes.clip.add(.{ .start = 0, .length = 120, .pitch = 68, .velocity = 100, .lane = 0 }));
+    var meters = Meter{};
+    try meters.set(0, 5);
+    const seconds = @as(f64, seven_eighths) / (137 * Tempo.unit);
+    const first: usize = @intFromFloat(@ceil(seconds * 48000));
+    for ([_]usize{ 64, 471, 1024 }) |size| {
+        var r: rigs.Rig = undefined;
+        try r.init(120);
+        defer r.deinit();
+        const e = &r.engine;
+        e.meters.publish(&meters);
+        e.sceneTempo(137);
+        try equal(137, e.speed());
+        r.follow();
+        try r.go(1000, size);
+        e.sceneTempo(90);
+        e.sceneTempo(81.45);
+        r.track.state.track.queued.store(notes.clip.id, .release);
+        r.track.state.track.exchange.publish(&notes.clip);
+        r.tape.state.tape.give(&.{ .id = 10 });
+        try r.go(first - 1001, size);
+        try equal(137, e.speed());
+        try r.go(1001, size);
+        try near(81.45, e.speed(), 1e-6);
+        try equal(9, r.track.state.track.current.load(.monotonic));
+        try equal(10, r.tape.state.tape.current.load(.monotonic));
+        var room: [4]i64 = undefined;
+        try std.testing.expectEqualSlices(i64, &.{@intCast(first)}, r.starts(68, &room));
+        const elapsed = @as(f64, @floatFromInt(r.done)) / 48000 - seconds;
+        try near(seven_eighths + elapsed * Tempo.unit * 81.45, e.place().?, 1e-5);
+    }
+}
+
+test "scene tempo follows a short loop and can be cancelled by another scene, a manual edit or stop" {
+    var e = Engine{ .alloc = std.testing.allocator, .rate = 48000 };
+    defer e.deinit();
+    e.sceneTempo(120);
+    e.loop.store(@bitCast(Engine.Loop{ .from = 120, .to = 480 }), .release);
+    e.perform(true);
+    render(&e, 64);
+    e.sceneTempo(140);
+    e.sceneTempo(null);
+    render(&e, 480 * per);
+    try equal(120, e.speed());
+    e.sceneTempo(150);
+    const queued = e.tempo.state.load(.acquire);
+    e.tempo.store(100, .release);
+    try expect(!e.tempo.apply(queued));
+    render(&e, 360 * 30);
+    try equal(100, e.speed());
+    e.sceneTempo(80);
+    render(&e, 360 * 30);
+    try equal(80, e.speed());
+    e.sceneTempo(145);
+    e.perform(false);
+    render(&e, 64);
+    e.perform(true);
+    render(&e, 64);
+    try equal(80, e.speed());
+}
+
+test "scene tempo yields to external clocks, stage sections and the timeline tempo map" {
+    var e = Engine{ .alloc = std.testing.allocator, .rate = 48000 };
+    defer e.deinit();
+    e.sceneTempo(120);
+    var host = Engine.Host{};
+    e.host = &host;
+    e.sceneTempo(130);
+    e.host = null;
+    e.follow.store(true, .release);
+    e.sceneTempo(131);
+    e.follow.store(false, .release);
+    try e.enableLink(true);
+    e.sceneTempo(132);
+    try e.enableLink(false);
+    try equal(120, e.speed());
+    e.perform(true);
+    render(&e, 64);
+    e.sceneTempo(132);
+    try e.chart(&.{.{ .at = 960, .bpm = 70 }});
+    e.sceneTempo(133);
+    render(&e, 64000);
+    try equal(70, e.speed());
+    try e.chart(&.{});
+    e.sceneTempo(134);
+    e.launchSection(.{ .id = 1, .from = 0, .to = 960 });
+    e.sceneTempo(135);
+    render(&e, 96000);
+    e.sceneTempo(136);
+    render(&e, 96000);
+    try equal(120, e.speed());
+}
+
 test "stage transport counts the preceding bar in 7/8 and starts at the chosen marker" {
     var e = Engine{ .alloc = std.testing.allocator, .rate = 48000 };
     defer e.deinit();

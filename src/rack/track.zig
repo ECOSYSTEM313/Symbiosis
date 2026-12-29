@@ -14,6 +14,8 @@ const sig = @import("signal.zig");
 const Score = @import("score.zig");
 const Diary = @import("diary.zig");
 pub const Curves = @import("curves.zig");
+pub const Favorites = @import("favorites.zig");
+const Selection = struct { id: u32 = 0, bank: Favorites = .{} };
 const Wheel = Curves.Wheel;
 const Pattern = chrono.Pattern;
 const Stage = chrono.Stage;
@@ -36,6 +38,7 @@ pub const Touch = theory.write.Touch;
 pub const Clip = struct {
     pub const max_steps = 64 * 16;
     pub const max_played = 1024;
+    pub const Route = struct { lane: u2, output: u2, previous: u4 };
     pub const Played = struct {
         /// Ticks from the start of the clip.
         start: u32,
@@ -114,9 +117,15 @@ pub const Clip = struct {
     };
     pattern: Pattern = .{},
     settings: chrono.music.Settings = .{},
+    native_key: ?Pattern.Key = null,
+    scene_chords: theory.Harmony = .{},
+    favorites: Favorites = .{},
     sequencer: bool = true,
     /// Lanes that the sequencer leaves out, one bit each.
     silent: u4 = 0,
+    /// A single-role track can feed an instrument wired to a different jack.
+    /// Remember the original lane mutes so Auto restores the musician's mix.
+    generator_route: ?Route = null,
     /// Sixteenths. The sequencer repeats or stops short to fit.
     steps: u16 = 16,
     /// How the score counts it, as a number in the list of meters, and whether that
@@ -134,18 +143,69 @@ pub const Clip = struct {
     /// Counts the changes that make the sequencer let go of its notes.
     version: u32 = 0,
 
+    /// Read the song at the transport step, even if the pattern wraps early.
+    /// The style, manual steps and recorded notes stay untouched.
+    pub fn inRow(c: *const Clip, chord: theory.Chord) theory.Chord {
+        return chord.moved(@as(i32, c.settings.root) - c.scene_chords.home.tonic);
+    }
+    pub fn atTick(c: *const Clip, tick: i64) chrono.music.Settings {
+        var settings = c.settings;
+        if (c.scene_chords.chordAt(@floatFromInt(tick))) |chord| {
+            const local = c.inRow(chord);
+            settings.key = local.lowest();
+            settings.chord = local.mask();
+        }
+        return settings;
+    }
+
     pub fn styled(id: chrono.Flavor.Id, seed: u16) Clip {
         var c = Clip{};
         c.dress(.{ .id = id }, seed);
         c.steps = c.settings.steps();
         return c;
     }
-    /// Writes a new pattern and keeps the length and what was played by hand.
+    /// Rebuild the style under the musician's edits. Library choices, keys and
+    /// explicit hits or rests belong to the clip, independent of its seed.
     pub fn dress(c: *Clip, flavor: chrono.Flavor, seed: u16) void {
+        const keys = c.pattern.keys;
+        const generator = c.pattern.generator;
+        const cells = c.pattern.cells[0..lanes].*;
         c.pattern = .{};
         c.pattern.flavor = flavor;
+        const previous = c.settings;
         c.settings = chrono.Flavor.apply(&c.pattern, .{}, flavor.id, seed);
+        if (c.native_key != null) {
+            c.native_key = .{ .tonic = c.settings.root, .scale = c.settings.scale };
+            c.settings.root = previous.root;
+            c.settings.scale = previous.scale;
+        }
+        c.pattern.keys = keys;
+        c.pattern.generator = generator;
+        c.pattern.cells[0..lanes].* = cells;
         c.version +%= 1;
+    }
+    /// Performance and file exchange use the same notes for a hand-drawn
+    /// drum hit. Its original trigger stays in the editor and native project.
+    pub const Voicing = struct {
+        pad: ?*const Favorites.Pad,
+        lane: u2,
+        pitch: u7,
+        strength: u7,
+        long: u32,
+        pub fn count(v: Voicing) usize {
+            return if (v.pad) |p| p.count else 1;
+        }
+        pub fn tone(v: Voicing, i: usize) struct { pitch: u7, velocity: u7 } {
+            return if (v.pad) |p|
+                .{ .pitch = p.pitches[i], .velocity = p.velocityAt(i, v.strength) }
+            else
+                .{ .pitch = v.pitch, .velocity = v.strength };
+        }
+    };
+    pub fn voicing(c: *const Clip, n: Played) Voicing {
+        const pad = if (n.lane == drum_lane and n.expression.member.id == 0) c.favorites.trigger(n.pitch, false) else null;
+        const how = n.sounds();
+        return .{ .pad = pad, .lane = if (pad != null) c.favorites.lane else n.lane, .pitch = n.pitch, .strength = how.loud, .long = how.long };
     }
     pub fn notes(c: *const Clip) []const Played {
         return c.played[0..c.count];
@@ -171,7 +231,7 @@ pub const Clip = struct {
     /// and how far its ticks have to move. A clip that is not a whole number
     /// of patterns long starts the pattern again each time around.
     const Place = struct { index: i64, shift: i64, first: bool, last: bool, end: ?i64 };
-    fn place(c: *const Clip, k: i64) Place {
+    pub fn place(c: *const Clip, k: i64) Place {
         const steps: i64 = c.steps;
         const native: i64 = c.settings.steps();
         if (@mod(steps, native) == 0) return .{ .index = k, .shift = 0, .first = false, .last = false, .end = null };
@@ -278,6 +338,11 @@ held: [64]Held = undefined,
 holding: usize = 0,
 /// Keys that are down, and whether this block is recorded.
 keys: [lanes][128]?Key = @splat(@splat(null)),
+/// The selected clip can be played on the keyboard before it is launched.
+selection: @import("exchange.zig").Exchange(Selection) = .{ .slots = @splat(.{}) },
+/// Remember the pitches actually sent for each trigger, across edits,
+/// selection changes and clip launches. Two octaves address the same pads.
+chords: [lanes][16]Favorites.Pad = @splat(@splat(.{})),
 down: usize = 0,
 /// Member keys are independent even when their lane and pitch coincide.
 fingers: [64]Finger = undefined,
@@ -331,7 +396,7 @@ const Finger = struct {
     /// A cable retains its original ID when this track must supply a fresh one.
     input: Mpe.Member = .{},
 };
-const Key = struct { velocity: u7, port: u8, channel: u4, trial: bool, at: f64, take: ?struct { clip: u32, origin: i64, home: ?i64, start: f64 } = null };
+const Key = struct { velocity: u7, port: u8, channel: u4, trial: bool, at: f64, chord: ?u4 = null, take: ?struct { clip: u32, origin: i64, home: ?i64, start: f64 } = null };
 const Codes = std.StaticBitSet(Curves.codes);
 /// A played note that sounds, and the hits that it still has in store.
 const Held = struct {
@@ -377,12 +442,13 @@ const resting = blk: {
 };
 
 /// All notes that begin in one step, in order and before `place.shift`.
-fn list(c: *const Clip, work: *Stage.Workspace, place: Clip.Place, opening: bool, out: *Pattern.Attacks) void {
+fn list(c: *const Clip, work: *Stage.Workspace, place: Clip.Place, origin: i64, opening: bool, out: *Pattern.Attacks) void {
     out.count = 0;
     if (!c.sequencer) return;
+    const settings = c.atTick(origin + place.index * ticks_per_step + place.shift);
     for (0..@min(lanes, c.pattern.count)) |lane| {
-        if (c.silent >> @intCast(lane) & 1 != 0) continue;
-        const stage = Stage{ .p = &c.pattern, .s = c.settings, .lane = lane, .base = 0, .opening = opening or place.first, .more = !place.last, .workspace = work };
+        if (c.silent >> @intCast(lane) & 1 != 0 and !(lane == drum_lane and c.favorites.drives())) continue;
+        const stage = Stage{ .p = &c.pattern, .s = settings, .lane = lane, .base = 0, .opening = opening or place.first, .more = !place.last, .workspace = work };
         stage.play(place.index, out);
     }
 }
@@ -394,19 +460,47 @@ fn heard(c: *const Clip, place: Clip.Place, step: *Pattern.Attacks, i: *usize, o
     out.count = 0;
     for (chrono.performance.apply(&c.pattern, c.settings, 0, step.items[first..i.*])) |a| {
         var b = a;
+        if (c.generator_route) |route| if (b.lane == route.lane) {
+            b.note.channel = route.output;
+        };
         b.tick += place.shift;
         b.end += place.shift;
         if (place.end) |end| {
             if (b.tick >= end) continue;
             b.end = @min(b.end, end);
         }
+        if (b.lane == drum_lane) if (c.favorites.trigger(b.note.pitch, false)) |pad| {
+            const strength = b.note.velocity;
+            b.note.channel = c.favorites.lane;
+            b.lane = c.favorites.lane;
+            b.drum = c.favorites.lane == drum_lane;
+            b.independent = false;
+            for (0..pad.count) |k| {
+                if (out.count == out.items.len) break;
+                b.note.pitch = pad.pitches[k];
+                b.note.velocity = pad.velocityAt(k, strength);
+                out.items[out.count] = b;
+                out.count += 1;
+            }
+            continue;
+        } else if (c.silent & (1 << drum_lane) != 0) continue;
+        if (out.count == out.items.len) break;
         out.items[out.count] = b;
         out.count += 1;
     }
     return out.items[0..out.count];
 }
 
+/// Main thread. Zero restores the bank belonging to the playing clip.
+pub fn selectFavorites(t: *Track, id: u32, bank: *const Favorites) void {
+    t.selection.publish(&.{ .id = id, .bank = bank.* });
+}
+fn liveFavorites(t: *const Track) *const Favorites {
+    const selected = t.selection.current();
+    return if (selected.id != 0) &selected.bank else &t.clip.favorites;
+}
 pub fn process(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
+    _ = t.selection.take();
     if (t.flood) t.unplug();
     if (t.feeding == 0) return t.go(out, ctx);
     // Both are in the order of time.
@@ -573,7 +667,9 @@ pub const Bar = struct { frame: usize, tick: i64 };
 /// Where the timeline goes on elsewhere, that is as good as a bar.
 pub fn downbeat(ctx: *const sig.Context) ?Bar {
     if (ctx.leap) return .{ .frame = 0, .tick = @intFromFloat(@floor(ctx.position + epsilon)) };
-    const start = fl(ctx.meters.ceil(@intFromFloat(@ceil(ctx.place() - epsilon)))) + fl(ctx.shift);
+    // A tempo boundary can end a block a fraction of a frame past the
+    // downbeat. The first sample in the next block still owns that tick.
+    const start = fl(ctx.meters.ceil(@intFromFloat(@ceil(ctx.tick() - fl(ctx.shift) - epsilon)))) + fl(ctx.shift);
     const frame = @max(0, @ceil(ctx.frameOf(start) - epsilon));
     return if (frame < fl(ctx.frames)) .{ .frame = @intFromFloat(frame), .tick = @intFromFloat(start) } else null;
 }
@@ -702,7 +798,7 @@ fn begin(t: *Track, origin: i64, position: f64) void {
 /// Takes up step `k`, whose notes come next.
 fn load(t: *Track, k: i64, opening: bool) void {
     t.place = t.clip.place(k);
-    list(t.clip, &t.work, t.place, opening, &t.pending);
+    list(t.clip, &t.work, t.place, t.origin, opening, &t.pending);
     // From here on, song time instead of clip time.
     t.place.shift += t.origin;
     if (t.place.end) |*end| end.* += t.origin;
@@ -739,12 +835,26 @@ fn recall(t: *Track, out: []sig.Signal, frame: u16, tick: f64) void {
         const how = n.sounds();
         const end = @min(start + long, at + how.long);
         if (fl(end) < tick + ticks_per_step - epsilon or t.holding == t.held.len) continue;
-        const cue = Cue{ .offset = n.offset, .backwards = n.backwards, .member = t.unique(n.expression.member) };
-        if (!n.comes(pass) or !t.press(out, frame, n.lane, n.pitch, how.loud, cue)) continue;
+        if (!n.comes(pass)) continue;
         // Of the hits of a rolled note, those that are still to come.
         const every = fl(how.long) / fl(@max(1, n.repeats));
         const gone: u32 = @intFromFloat(@min(16, @max(1, @ceil((tick - fl(at)) / every))));
-        t.held[t.holding] = .{ .start = fl(at), .duration = fl(how.long), .expression = n.expression.read(&c.gestures), .lane = n.lane, .pitch = n.pitch, .end = end, .velocity = how.loud, .cue = cue, .left = @intCast(@as(u32, n.repeats) -| gone), .next = fl(at) + fl(gone) * every, .every = every };
+        t.strikePlayed(out, frame, n, fl(at), end, gone, null);
+    }
+}
+/// A drum clip may use its ordinary pad hits to play a voicing. Expand
+/// once, after chance, and let the normal note lifetimes handle repeats,
+/// cuts and seeks. Expressive member notes keep their own identity.
+fn strikePlayed(t: *Track, out: []sig.Signal, frame: u16, n: Clip.Played, start: f64, end: i64, gone: u32, now: ?f64) void {
+    const voicing = t.clip.voicing(n);
+    const every = fl(voicing.long) / fl(@max(1, n.repeats));
+    const cue = if (voicing.pad != null) Cue{} else Cue{ .offset = n.offset, .backwards = n.backwards, .member = t.unique(n.expression.member) };
+    for (0..voicing.count()) |i| {
+        if (t.holding == t.held.len) break;
+        const tone = voicing.tone(i);
+        if (!t.press(out, frame, voicing.lane, tone.pitch, tone.velocity, cue)) continue;
+        t.held[t.holding] = .{ .start = start, .duration = fl(voicing.long), .expression = n.expression.read(&t.clip.gestures), .lane = voicing.lane, .pitch = tone.pitch, .end = end, .velocity = tone.velocity, .cue = cue, .left = @intCast(@as(u32, n.repeats) -| gone), .next = start + fl(gone) * every, .every = every };
+        if (now) |at| express(&t.held[t.holding], out, frame, at);
         t.holding += 1;
     }
 }
@@ -833,14 +943,8 @@ fn run(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: u
             if (h > now) break;
             const n = c.played[t.hand];
             const end = t.origin + (t.pass + 1) * c.length();
-            const cue = Cue{ .offset = n.offset, .backwards = n.backwards, .member = t.unique(n.expression.member) };
-            const how = n.sounds();
-            if (t.holding < t.held.len and n.comes(t.pass) and t.press(out, f, n.lane, n.pitch, how.loud, cue)) {
-                const every = fl(how.long) / fl(@max(1, n.repeats));
-                t.held[t.holding] = .{ .start = h, .duration = fl(how.long), .expression = n.expression.read(&c.gestures), .lane = n.lane, .pitch = n.pitch, .end = @min(end, @as(i64, @intFromFloat(h)) + how.long), .velocity = how.loud, .cue = cue, .left = n.repeats -| 1, .next = h + every, .every = every };
-                express(&t.held[t.holding], out, f, now);
-                t.holding += 1;
-            }
+            if (t.holding < t.held.len and n.comes(t.pass))
+                t.strikePlayed(out, f, n, h, @min(end, @as(i64, @intFromFloat(h)) + n.sounds().long), 1, now);
             t.advance();
         }
         // The further hits of notes that are rolled.
@@ -851,6 +955,7 @@ fn run(t: *Track, out: []sig.Signal, ctx: *const sig.Context, from: usize, to: u
             x.next += x.every;
             // Where it does not fit, the note that sounds goes on.
             if (x.cue.member.id == 0 and t.since[x.lane][x.pitch] == t.now + f) continue;
+            if (out[all].notes.count + t.total + 3 > out[all].notes.items.len) continue;
             t.liftHeld(out, f, x);
             x.last_values = @splat(null);
             express(x, out, f, now);
@@ -1075,7 +1180,7 @@ fn memberKey(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const si
 }
 fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live) void {
     const heard_here = t.hears[l.port].load(.monotonic) >> l.channel & 1 != 0;
-    const lane: u2 = @intCast((if (l.channel == 9 and l.port != sig.computer) &t.tenth else &t.lane).load(.monotonic));
+    const input: u2 = @intCast((if (l.channel == 9 and l.port != sig.computer) &t.tenth else &t.lane).load(.monotonic));
     const frame: u16 = @intCast(l.frame);
     // What the player heard at that moment, not what plays by now.
     const at = ctx.at(fl(l.frame) - l.late);
@@ -1083,20 +1188,65 @@ fn key(t: *Track, out: []sig.Signal, ctx: *const sig.Context, l: *const sig.Live
     if (l.move) |*m| if (l.port == sig.cable and m.number == midi.bend) {
         t.bent = m.value != 0;
     };
-    if (l.move) |*m| return t.steer(out, ctx, l, m, lane, at - fl(t.origin), heard_here);
+    const bank = t.liveFavorites();
+    const playable = !l.trial and l.port != sig.cable;
+    if (l.move) |*m| {
+        // Sustain on the keyboard also holds the chord jack. A pedal-up
+        // already resets every lane it reached, even after changing clips.
+        if (m.number == midi.pedal and m.value != 0 and playable and bank.on and bank.lane != input)
+            t.steer(out, ctx, l, m, bank.lane, at - fl(t.origin), heard_here);
+        return t.steer(out, ctx, l, m, input, at - fl(t.origin), heard_here);
+    }
     if (l.on) {
+        const pad = if (playable) bank.trigger(l.pitch, true) else null;
+        const lane = if (pad != null) bank.lane else input;
         const k = &t.keys[lane][l.pitch];
         // A second press without a release is an echo of our own output.
-        if (!heard_here or k.* != null or !t.press(out, frame, lane, l.pitch, l.velocity, .{})) return;
-        k.* = .{ .velocity = l.velocity, .port = l.port, .channel = l.channel, .trial = l.trial, .at = fl(t.now + l.frame) - l.late };
+        if (!heard_here or k.* != null) return;
+        var struck = Key{ .velocity = l.velocity, .port = l.port, .channel = l.channel, .trial = l.trial, .at = fl(t.now + l.frame) - l.late };
+        if (pad) |p| {
+            const slot: u4 = @intCast(if (l.pitch < 60) l.pitch - 36 else l.pitch - 60 + 8);
+            const held = &t.chords[lane][slot];
+            held.* = .{};
+            for (0..p.count) |i| {
+                const pitch = p.pitches[i];
+                const velocity = p.velocityAt(i, l.velocity);
+                // Keep common tones sounding until their last key rises.
+                const sources = &t.sounding[lane][pitch];
+                if (sources.* > 0) {
+                    if (sources.* == 255) continue;
+                    sources.* += 1;
+                } else if (!t.press(out, frame, lane, pitch, velocity, .{})) continue;
+                _ = held.add(pitch, velocity);
+                var event = l.*;
+                event.pitch = pitch;
+                event.velocity = velocity;
+                t.performance.note(ctx, &event, lane);
+            }
+            if (held.count == 0) return;
+            struck.chord = slot;
+        } else {
+            if (!t.press(out, frame, lane, l.pitch, l.velocity, .{})) return;
+            t.performance.note(ctx, l, lane);
+        }
+        k.* = struck;
         t.down += 1;
-        t.performance.note(ctx, l, lane);
         if (t.records and !l.trial) t.hold(&k.*.?, at);
     } else for (&t.keys, 0..) |*all_keys, i| {
         const k = if (all_keys[l.pitch]) |*x| x else continue;
-        if (k.port != l.port or k.channel != l.channel) continue;
-        t.lift(out, frame, @intCast(i), l.pitch);
-        if (!k.trial) t.performance.note(ctx, l, @intCast(i));
+        if (k.port != l.port or k.channel != l.channel or (l.trial and !k.trial)) continue;
+        if (k.chord) |slot| {
+            const held = &t.chords[i][slot];
+            for (held.pitches[0..held.count]) |pitch| {
+                t.lift(out, frame, @intCast(i), pitch);
+                var event = l.*;
+                event.pitch = pitch;
+                t.performance.note(ctx, &event, @intCast(i));
+            }
+        } else {
+            t.lift(out, frame, @intCast(i), l.pitch);
+            if (!k.trial) t.performance.note(ctx, l, @intCast(i));
+        }
         t.store(@intCast(i), l.pitch, k, at);
         all_keys[l.pitch] = null;
         t.down -= 1;
@@ -1228,6 +1378,13 @@ fn hold(t: *Track, k: *Key, at: f64) void {
 fn store(t: *Track, lane: u2, pitch: u7, k: *Key, end: f64) void {
     const x = k.take orelse return;
     k.take = null;
+    if (k.chord) |slot| {
+        const held = &t.chords[lane][slot];
+        for (0..held.count) |i| {
+            _ = t.takes.push(.{ .note = .{ .clip = x.clip, .home = x.home, .lane = lane, .pitch = held.pitches[i], .velocity = held.velocities[i], .start = x.start - fl(x.origin), .end = @max(x.start, end) - fl(x.origin) } });
+        }
+        return;
+    }
     const start = x.start - fl(x.origin);
     _ = t.takes.push(.{ .note = .{ .clip = x.clip, .home = x.home, .lane = lane, .pitch = pitch, .velocity = k.velocity, .start = start, .end = @max(start, end - fl(x.origin)) } });
 }
@@ -1251,7 +1408,7 @@ fn finish(t: *Track, position: f64) void {
 
 /// Main thread: the notes of one time around the clip, for drawing.
 pub const Lister = struct {
-    const Known = struct { pass: i64, id: u32, version: u32, steps: u16, sequencer: bool };
+    const Known = struct { pass: i64, origin: i64, id: u32, version: u32, steps: u16, sequencer: bool };
     work: Stage.Workspace = undefined,
     step: Pattern.Attacks = .{},
     group: Pattern.Attacks = .{},
@@ -1261,7 +1418,12 @@ pub const Lister = struct {
     pub const Drawn = struct { lane: usize, pitch: u7, velocity: u7, tick: i64, end: i64 };
     /// Ticks since the clip's first bar.
     pub fn sequence(l: *Lister, c: *const Clip, index: i64) []const Drawn {
-        const want = Known{ .pass = index, .id = c.id, .version = c.version, .steps = c.steps, .sequencer = c.sequencer };
+        return l.sequenceAt(c, index, 0);
+    }
+    /// The clip starts at `origin` on the song's chord clock. Return clip
+    /// ticks as before so the caller can trim or move this pass independently.
+    pub fn sequenceAt(l: *Lister, c: *const Clip, index: i64, origin: i64) []const Drawn {
+        const want = Known{ .pass = index, .origin = origin, .id = c.id, .version = c.version, .steps = c.steps, .sequencer = c.sequencer };
         if (l.known) |k| if (std.meta.eql(k, want)) return l.notes[0..l.count];
         l.known = want;
         l.count = 0;
@@ -1269,7 +1431,7 @@ pub const Lister = struct {
         var k = index * steps;
         while (k < (index + 1) * steps) : (k += 1) {
             const at = c.place(k);
-            list(c, &l.work, at, k == 0, &l.step);
+            list(c, &l.work, at, origin, k == 0, &l.step);
             var i: usize = 0;
             while (i < l.step.count) for (heard(c, at, &l.step, &i, &l.group)) |a| {
                 if (l.count == l.notes.len) return &l.notes;

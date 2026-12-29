@@ -4,6 +4,7 @@
 const std = @import("std");
 const sig = @import("signal.zig");
 const Engine = @import("engine.zig");
+const Track = @import("track.zig");
 const Follower = @import("sync.zig");
 const Tempo = @import("tempo.zig");
 const Transport = @This();
@@ -51,6 +52,7 @@ pub fn begin(x: *Transport, e: *Engine) bool {
     _ = e.meters.take();
     _ = e.lanes.take();
     const linked = e.link.capture(e);
+    if (linked or e.follow.load(.acquire) or e.host != null) e.cancelSceneTempo();
     if (e.host) |h| {
         while (e.pulses.pop()) |_| {}
         // Before the first bar there is only the count.
@@ -94,6 +96,7 @@ pub fn begin(x: *Transport, e: *Engine) bool {
         // Discard launches left over from that run, but never take the first
         // launch while the main thread is still starting a stopped song.
         if (e.running or x.section.id != 0 or x.queued.id != 0) {
+            e.cancelSceneTempo();
             // It may be starting one this very moment. That launch is not left over.
             if (e.sections.take()) |r| x.fresh = if (r.id != 0 and r.restart) r.* else null;
             if (x.fresh == null) e.queued_section.store(0, .release);
@@ -124,7 +127,8 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, requeste
     ctx.meters = e.meters.current();
     ctx.arrangement = if (e.lanes.current().count == 0) null else e.lanes.current();
     if (e.host) |h| return hosted(h, e, ctx, done, playing);
-    ctx.course = .{ .base = Tempo.clean(e.tempo.load(.monotonic)), .steps = if (e.steps.now) |m| m.steps else &.{} };
+    const clock = e.tempo.state.load(.acquire);
+    ctx.course = .{ .base = Tempo.clean(clock.current), .steps = if (e.steps.now) |m| m.steps else &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
     x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else x.startAt(e));
     if (e.link.live) {
@@ -164,7 +168,7 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, requeste
     ctx.takes = true;
     ctx.round = null;
     ctx.writes = e.writing.load(.acquire);
-    if (ctx.playing) x.wind(e, ctx);
+    if (ctx.playing) x.wind(e, ctx, clock);
     if (ctx.playing and x.section.id != 0) {
         const backup = e.backup.load(.acquire);
         if (backup >> 32 == x.section.id) ctx.backup = @truncate(backup);
@@ -225,7 +229,7 @@ fn arrived(x: *Transport, e: *Engine) void {
 /// The timeline goes along with the song until its loop ends, or up to the bar
 /// after which somebody wants to be elsewhere. There it leaps, and the song itself
 /// goes on. The block ends where that happens.
-fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
+fn wind(x: *Transport, e: *Engine, ctx: *sig.Context, clock: Tempo.Clock.State) void {
     var loop = x.range(e);
     const due = x.due;
     x.due = .{};
@@ -274,6 +278,18 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context) void {
             e.shift += loop.to - loop.from;
             ctx.leap = true;
         }
+    }
+    // A row tempo and the queued clips must turn on the very same sample.
+    // Split there first, then carry the fraction of the old frame below.
+    if (clock.queued != 0 and ctx.course != null and ctx.course.?.steps.len == 0 and x.section.id == 0) {
+        ctx.shift = e.shift;
+        const turn = Track.downbeat(ctx);
+        if (ctx.jump or (turn != null and turn.?.frame == 0)) {
+            if (e.tempo.apply(clock)) {
+                ctx.course.?.base = Tempo.clean(clock.queued);
+                if (!ctx.jump) edge = fl(turn.?.tick);
+            }
+        } else if (turn) |bar| ctx.frames = bar.frame;
     }
     var next: ?i64 = null;
     if (ctx.course) |c| {

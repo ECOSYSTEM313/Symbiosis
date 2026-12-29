@@ -10,6 +10,7 @@ const Patch = @import("../rack/patch.zig");
 const Label = @import("../rack/label.zig");
 const Layout = @import("../performance/layout.zig");
 const Track = @import("../rack/track.zig");
+const ChronoPattern = @import("chrono_pattern.zig");
 const Curves = Track.Curves;
 const Tape = Module.Tape;
 const Pins = Tape.Pins;
@@ -31,7 +32,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = wiring_version;
+pub const version = scene_version;
+const scene_version = 23; // Scene launch settings and Chrono patterns.
 const wiring_version = 22; // Muted cables and parameter CV inputs.
 const voltage_version = 21; // CV In, CV Out and retired voltage inputs on Audio out.
 const staged = 20; // Performance sets and their MIDI controls.
@@ -88,6 +90,7 @@ pub const File = struct {
     /// What the macros lead.
     macros: []const Rein = &.{},
     surface: ?Surface = null,
+    scene_settings: []const Session.Scene = &.{},
     pub const Surface = struct {
         bubble: bool = false,
         bubble_bank: u2 = 0,
@@ -205,7 +208,39 @@ pub const File = struct {
         path: []const u8 = "",
         pads: [8]?f64 = @splat(null),
     };
-    pub const Column = struct { deck: ?Deck = null, module: u32, channel: u32, number: u32, send: u32 = 0, name: []const u8 = "", made: ?[]const u8 = null, launched: ?u32 = null, keys: ?u32 = null, from: ?From = null, mode: []const u8 = "read", clips: []const Clip, line: ?Laid = null, away: bool = false, group: bool = false, into: u32 = 0, under: u32 = 0, folded: bool = false, stem: ?[]const u8 = null };
+    pub const Column = struct {
+        deck: ?Deck = null,
+        module: u32,
+        channel: u32,
+        number: u32,
+        send: u32 = 0,
+        name: []const u8 = "",
+        made: ?[]const u8 = null,
+        launched: ?u32 = null,
+        keys: ?u32 = null,
+        from: ?From = null,
+        mode: []const u8 = "read",
+        clips: []const Clip,
+        line: ?Laid = null,
+        away: bool = false,
+        group: bool = false,
+        into: u32 = 0,
+        under: u32 = 0,
+        folded: bool = false,
+        stem: ?[]const u8 = null,
+        chrono_roles: ?struct { song: Session.LaneRole = .auto, rows: [Session.scenes]?Session.LaneRole = @splat(null) } = null,
+
+        pub fn jsonStringify(x: Column, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            inline for (comptime std.meta.fieldNames(Column)) |field| {
+                if (!std.mem.eql(u8, field, "chrono_roles") or x.chrono_roles != null) {
+                    try w.objectField(field);
+                    try w.write(@field(x, field));
+                }
+            }
+            try w.endObject();
+        }
+    };
     /// What a track has on the timeline. The clips have no scene there, and blocks
     /// that have one in common show the same until somebody changes one of them.
     pub const Laid = struct { clips: []const Clip, blocks: []const Block };
@@ -324,6 +359,12 @@ pub const File = struct {
         seed: u16 = 0,
         part: []const u8 = "main",
         takes: [Track.lanes]u2 = @splat(0),
+        generator_keys: [2]?Session.Scene.Key = @splat(null),
+        chrono: ?ChronoPattern = null,
+        generator_route: ?Track.Clip.Route = null,
+        favorites: ?Track.Favorites = null,
+        /// A timeline leaf is independent of subsequent edits to its source row.
+        arranged: ?struct { key: Session.Scene.Key, chords: ?Harmony = null } = null,
         sequencer: bool = false,
         silent: u4 = 0,
         /// Start and length in ticks, lane, pitch, velocity.
@@ -346,10 +387,25 @@ pub const File = struct {
         /// On an audio track.
         sound: ?Audio = null,
         expression: []const Gesture = &.{},
+        fn usesScene(x: *const Clip) bool {
+            return x.chrono != null or x.generator_route != null or x.favorites != null or x.arranged != null or x.generator_keys[0] != null or x.generator_keys[1] != null;
+        }
         pub fn jsonStringify(x: Clip, w: *std.json.Stringify) std.json.Stringify.Error!void {
             try w.beginObject();
             inline for (comptime std.meta.fieldNames(Clip)) |name| {
-                if (!std.mem.eql(u8, name, "expression") or x.expression.len > 0) {
+                const include = if (comptime std.mem.eql(u8, name, "generator_keys"))
+                    x.generator_keys[0] != null or x.generator_keys[1] != null
+                else if (comptime std.mem.eql(u8, name, "chrono"))
+                    x.chrono != null
+                else if (comptime std.mem.eql(u8, name, "generator_route"))
+                    x.generator_route != null
+                else if (comptime std.mem.eql(u8, name, "favorites"))
+                    x.favorites != null
+                else if (comptime std.mem.eql(u8, name, "arranged"))
+                    x.arranged != null
+                else
+                    !std.mem.eql(u8, name, "expression") or x.expression.len > 0;
+                if (include) {
                     try w.objectField(name);
                     try w.write(@field(x, name));
                 }
@@ -909,6 +965,8 @@ fn writeWiring(x: anytype, w: *std.json.Stringify) std.json.Stringify.Error!void
     inline for (comptime std.meta.fieldNames(T)) |name| {
         const include = if (comptime std.mem.eql(u8, name, "cable_settings"))
             x.cable_settings.len > 0
+        else if (comptime std.mem.eql(u8, name, "scene_settings"))
+            x.scene_settings.len > 0
         else if (comptime std.mem.eql(u8, name, "surface"))
             x.surface != null
         else
@@ -1074,6 +1132,8 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
         to.source = from.source;
         to.mode = from.mode;
         to.stem = from.stem;
+        to.role = from.role;
+        to.roles = from.roles;
         to.leader = if (from.leader == 0) 0 else if (ids.get(from.leader)) |m| m.id else from.leader;
         to.folded = from.folded and from.group;
         try copyClips(alloc, a, s, t, k, &ids);
@@ -1473,6 +1533,12 @@ pub fn copied(a: std.mem.Allocator, x: anytype) !@TypeOf(x) {
             return all;
         },
         .optional => return if (x) |y| try copied(a, y) else null,
+        .array => |arr| {
+            if (comptime !refers(arr.child)) return x;
+            var out: T = undefined;
+            for (&out, x) |*dest, item| dest.* = try copied(a, item);
+            return out;
+        },
         .@"struct" => |s| {
             var y = x;
             inline for (s.field_names) |f| @field(y, f) = try copied(a, @field(x, f));
@@ -1583,6 +1649,8 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     var decks = false;
     const tracks = try a.alloc(File.Column, s.strips.items.len);
+    const rows = if (of == null and !std.meta.eql(s.scene_settings, @as(@TypeOf(s.scene_settings), @splat(.{})))) try a.dupe(Session.Scene, &s.scene_settings) else &.{};
+    var uses_scene = rows.len > 0;
     var laid = s.time.marks.items.len > 0;
     var fades = false;
     var expressive = false;
@@ -1602,9 +1670,14 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
             scored = scored or marked(&e);
             sung = sung or e.words.len > 0;
             expressive = expressive or e.expression.len > 0;
+            uses_scene = uses_scene or e.usesScene();
             try clips.append(a, e);
         }
         x.* = .{ .module = strip.module.id, .channel = strip.channel.id, .number = strip.number, .send = strip.send, .name = try a.dupe(u8, strip.name.text()), .made = if (strip.made) |y| y.word() else null, .launched = if (strip.launched) |l| (if (strip.clips[l].?.recording()) null else @intCast(l)) else null, .mode = @tagName(strip.mode), .clips = clips.items, .line = try lineOf(a, s, i, here), .away = strip.away, .group = strip.group, .into = strip.leader, .under = strip.under, .folded = strip.folded, .stem = if (strip.stem) |y| @tagName(y) else null };
+        if (strip.role != .auto or !std.meta.eql(strip.roles, @as(@TypeOf(strip.roles), @splat(null)))) {
+            x.chrono_roles = .{ .song = strip.role, .rows = strip.roles };
+            uses_scene = true;
+        }
         laid = laid or x.line != null;
         if (x.line) |l| for (l.blocks) |*b| if (b.edges != null) {
             fades = true;
@@ -1615,6 +1688,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
             scored = scored or marked(y);
             sung = sung or y.words.len > 0;
             expressive = expressive or y.expression.len > 0;
+            uses_scene = uses_scene or y.usesScene();
         };
         if (strip.module.state == .tape) {
             const t = strip.module.state.tape;
@@ -1693,7 +1767,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or s.chords.count > 0 or s.chords.key != null) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1706,6 +1780,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         .remote = links.items,
         .macros = try reinsOf(a, s),
         .surface = if (of == null) try surfaceOf(a, s) else null,
+        .scene_settings = rows,
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
         .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos, .set_list = set_list },
@@ -1799,6 +1874,10 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
             e.seed = own.seed;
             e.part = @tagName(own.part);
             e.takes = own.takes;
+            e.generator_keys = c.pattern.keys;
+            e.generator_route = c.generator_route;
+            if (!std.meta.eql(c.favorites, Track.Favorites{})) e.favorites = c.favorites;
+            e.chrono = try ChronoPattern.capture(a, c);
             e.sequencer = c.sequencer;
             e.silent = c.silent;
             e.notes = notes;
@@ -1833,7 +1912,15 @@ fn lineOf(a: std.mem.Allocator, s: *const Session, i: usize, here: i64) !?File.L
     if (line.items.len == 0) return null;
     const leaves = try Timeline.leavesOf(a, line.items);
     const clips = try a.alloc(File.Clip, leaves.count());
-    for (clips, leaves.keys()) |*x, l| x.* = try clipOf(a, s, &l.slot);
+    for (clips, leaves.keys()) |*x, l| {
+        x.* = try clipOf(a, s, &l.slot);
+        if (l.slot.body != .notes) continue;
+        const c = &l.slot.body.notes.clip;
+        if (c.native_key != null) x.arranged = .{
+            .key = .{ .tonic = c.settings.root, .scale = c.settings.scale },
+            .chords = if (c.scene_chords.on()) try harmonyOf(a, &c.scene_chords) else null,
+        };
+    }
     const blocks = try a.alloc(File.Block, line.items.len);
     for (blocks, line.items) |*x, *b| x.* = .{ .clip = @intCast(leaves.getIndex(b.leaf).?), .at = b.at, .long = b.long, .from = b.from, .edges = if (b.edges.any()) b.edges else null };
     return .{ .clips = clips, .blocks = blocks };
@@ -2063,7 +2150,7 @@ fn takeSounds(shelf: *Shelf, w: *const File.Audio, like: ?*const Tape.Comp) !Tap
 pub fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.AutoHashMapUnmanaged(u32, *Module), shelf: *Shelf, like: ?*const Session.Slot) !*Session.Slot {
     const sort = s.strips.items[i].sort();
     if (c.sound) |*w| {
-        if (sort != .audio) return error.NotAProject;
+        if (sort != .audio or c.usesScene()) return error.NotAProject;
         const x = try s.soundSlot(try takeSounds(shelf, w, if (like) |l| &l.body.sound.comp else null));
         errdefer s.discard(x);
         const y = &x.body.sound;
@@ -2093,6 +2180,23 @@ pub fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.Auto
     slot.part = std.meta.stringToEnum(Session.Part, c.part) orelse return error.NewerVersion;
     slot.takes = c.takes;
     slot.clip.dress(.{ .id = style, .part = slot.part, .alts = slot.takes }, c.seed);
+    for (c.generator_keys) |k| if (k) |key| {
+        if (!key.valid()) return error.NotAProject;
+    };
+    if (c.arranged) |arranged| {
+        if (!arranged.key.valid()) return error.NotAProject;
+        var harmony: theory.Harmony = .{};
+        if (arranged.chords) |*h| try takeHarmony(&harmony, h);
+        const row = Session.Scene{ .key = arranged.key, .follow_chords = harmony.on() };
+        _ = row.apply(x, &harmony);
+    }
+    slot.clip.generator_route = c.generator_route;
+    if (c.favorites) |*bank| {
+        if (!bank.valid()) return error.NotAProject;
+        slot.clip.favorites = bank.*;
+    }
+    slot.clip.pattern.keys = c.generator_keys;
+    if (c.chrono) |f| try f.restore(&slot.clip);
     slot.clip.sequencer = c.sequencer;
     slot.clip.silent = c.silent;
     slot.clip.steps = std.math.clamp(c.steps, 1, Track.Clip.max_steps);
@@ -2194,7 +2298,10 @@ pub fn stripFrom(t: *const File.Column, module: *Module, channel: *Module, ids: 
         .under = if (ids.get(t.under)) |m| m.id else 0,
         .folded = t.folded,
         .stem = if (t.stem) |y| std.meta.stringToEnum(Session.Stem, y) else null,
+        .role = if (t.chrono_roles) |roles| roles.song else .auto,
+        .roles = if (t.chrono_roles) |roles| roles.rows else @splat(null),
     };
+    if (t.chrono_roles != null and module.kind != .track) return error.NotAProject;
     const zone = x.source.zone;
     if (zone.reserved != 0 or zone.members == 0 or zone.range == 0 or zone.range > 96 or (zone.mode != .off and module.kind != .track)) return error.NotAProject;
     return x;
@@ -2282,6 +2389,11 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
     }
     try takeReins(s, &ids, f.macros);
     if (f.surface) |*surface| try takeSurface(s, &ids, surface);
+    if (f.scene_settings.len > Session.scenes) return error.NotAProject;
+    for (f.scene_settings, 0..) |row, i| {
+        if (!row.valid()) return error.NotAProject;
+        s.scene_settings[i] = row;
+    }
     s.out = ids.get(f.output) orelse return error.NotAProject;
     if (s.out.kind != .out) return error.NotAProject;
     for (f.mixes) |v| {
@@ -2349,6 +2461,7 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
         for (t.clips) |*c| {
             const spot = Session.Spot{ .strip = i, .scene = c.scene };
             if (c.scene >= Session.scenes or s.at(spot) != null) return error.NotAProject;
+            if (c.arranged != null) return error.NotAProject;
             const slot = try clipFrom(s, i, c, &ids, &shelf, if (source.like) |l| l.at(spot).? else null);
             s.strips.items[i].clips[c.scene] = slot;
         }
@@ -2358,6 +2471,7 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
         // It stays with the grid even where the timeline has nothing yet.
         if (t.away) s.strips.items[i].away = true;
     }
+    if (f.symbiosis >= scene_version or f.scene_settings.len > 0) s.syncScenes();
     s.lyrics.set(alloc, f.lyrics) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     if (f.harmony) |*h| {
         try takeHarmony(&s.chords, h);

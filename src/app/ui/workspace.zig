@@ -16,8 +16,13 @@ const Layout = struct {
     low: bool,
     side: bool,
     focus: Ui.Focus,
+    pane: Pane,
+    restore_browser: bool,
 };
+pub const Pane = enum { minimum, restore, maximum };
 mode: Mode = .studio,
+pane: Pane = .restore,
+restore_browser: bool = false,
 studio: ?Layout = null,
 
 pub fn open(ui: *Ui, s: *Session, mode: Mode) void {
@@ -29,21 +34,29 @@ pub fn open(ui: *Ui, s: *Session, mode: Mode) void {
         .controls => .controls,
     };
     change(ui, s, mode, to);
+    if (mode == .clip and ui.workspace.mode == .clip and !ui.view_locked and ui.preferences.current == null) ui.sizePane(s, .maximum);
 }
 
 /// All navigation, including shortcuts, drag-hover and hardware requests,
 /// goes through this check before it can disturb a gesture or hide a page.
 pub fn change(ui: *Ui, s: *Session, mode: Mode, to: Ui.View) void {
     const w = &ui.workspace;
-    if (ui.preferences.current != null or (w.mode == mode and ui.view == to)) return;
+    if (ui.preferences.current != null) return;
+    if (w.mode == mode and ui.view == to) {
+        if (mode == .studio and ui.expandedClip() and !ui.navigationBlocked()) ui.sizePane(s, .restore);
+        return;
+    }
     if (ui.navigationBlocked()) return;
     ui.empty(s);
     if (w.mode == .studio and mode != .studio) {
-        w.studio = .{ .view = ui.view, .page = ui.page, .tab = ui.tab, .side = ui.side, .low = ui.low, .focus = ui.focus };
+        w.studio = .{ .view = ui.view, .page = ui.page, .tab = ui.tab, .side = ui.side, .low = ui.low, .focus = ui.focus, .pane = w.pane, .restore_browser = w.restore_browser };
     }
     if (ui.view == .lab) Ui.Lab.leave(ui, s);
     if (ui.view == .dj) Ui.DJ.leave(ui);
+    if (mode == .studio and w.restore_browser) ui.side = true;
+    w.restore_browser = false;
     w.mode = mode;
+    w.pane = if (mode == .clip) .maximum else .restore;
     switch (mode) {
         .studio => if (w.studio) |saved| {
             if (to == saved.view and (to == .rack or to == .lab)) {
@@ -54,6 +67,8 @@ pub fn change(ui: *Ui, s: *Session, mode: Mode, to: Ui.View) void {
             ui.side = saved.side;
             ui.low = saved.low;
             ui.tab = saved.tab;
+            w.pane = saved.pane;
+            w.restore_browser = saved.restore_browser;
             ui.focus = saved.focus;
             if (ui.focus == .device and s.patch.find(ui.focus.device) == null) ui.focus = .track;
             if (ui.focus == .notes and s.slot() == null) ui.focus = .clip;
@@ -192,5 +207,11 @@ pub fn navigator(ui: *Ui, s: *const Session) void {
         ui.small(548, y, 78, 24, if (s.opened() == null) "+ CLIP" else "▶ LAUNCH", tint, s.strip().launched == s.open.scene, if (s.opened() == null) .new_clip else .{ .launch = s.open });
         ui.small(630, y, 64, 24, "■ STOP", style.dim, false, .{ .stop = i });
         ui.small(708, y, 92, 24, "▶ SCENE", style.teal, false, .{ .scene = s.open.scene });
+    }
+    if (!s.time.front) {
+        const row = s.scene_settings[s.open.scene];
+        const key = if (row.key) |k| @import("clip").music.roots[k.tonic] else "–";
+        const label = if (row.tempo) |b| style.print(&text, "ROW  {s}  /  {d:.2} BPM", .{ key, b }) else if (row.key) |k| style.print(&text, "ROW  {s} {s}", .{ key, @import("clip").music.scales[k.scale] }) else "ROW  /  CHRONO";
+        ui.small(810, y, 176, 24, style.fit(label, 26), style.teal, ui.tab == .chrono, .{ .row = .{ .open = s.open.scene } });
     }
 }

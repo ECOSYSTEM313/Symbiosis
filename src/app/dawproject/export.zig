@@ -276,13 +276,16 @@ const Job = struct {
             var details = false;
             for (n.notes()) |note| {
                 if (note.start >= length) continue;
-                const played = note.sounds();
-                try j.emitNote(note.start, played.long, note.lane, note.pitch, played.loud);
+                const voicing = n.voicing(note);
+                for (0..voicing.count()) |i| {
+                    const tone = voicing.tone(i);
+                    try j.emitNote(note.start, voicing.long, voicing.lane, tone.pitch, tone.velocity);
+                }
                 if (note.condition != 0 or note.chance_group != 0 or note.chance != 100 or note.repeats != 1 or note.offset != 0 or note.backwards or note.touch != .plain or note.sung.text().len > 0 or !std.meta.eql(note.expression, @as(@TypeOf(note.expression), .{}))) details = true;
             }
             if (details) try j.r.warn("Track {d}, clip {d} · only note position, duration, lane, pitch and velocity transfer.", .{ index + 1, c.id() });
             if (n.sequencer) {
-                for (j.lister.sequence(n, 0)) |note| try j.emitNote(note.tick, note.end - note.tick, note.lane, note.pitch, note.velocity);
+                for (j.lister.sequenceAt(n, 0, at - from)) |note| try j.emitNote(note.tick, note.end - note.tick, note.lane, note.pitch, note.velocity);
                 try j.r.warn("Track {d}, clip {d} · step sequencer becomes the notes of its first pass.", .{ index + 1, c.id() });
             }
             try w.raw("</Notes>");

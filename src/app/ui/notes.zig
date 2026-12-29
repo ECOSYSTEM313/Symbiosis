@@ -18,6 +18,9 @@ const Control = @import("control.zig");
 const Area = style.Area;
 const Note = Track.Clip.Played;
 const most = Track.Clip.max_played;
+test {
+    _ = @import("note_tool_tests.zig");
+}
 
 /// Room for the piano keys at the left.
 pub const keys_w = 48;
@@ -97,7 +100,9 @@ const Shape = struct { field: Area, strip: ?Area };
 pub fn shape(ui: *const Ui, s: *const Session) Shape {
     const r = clip.roll(ui, s);
     if (r.h < 130) return .{ .field = r, .strip = null };
-    const h = std.math.clamp(@divTrunc(r.h, 4), 38, 96);
+    // An even strip puts a bipolar wheel's zero on a whole screen point.
+    // Otherwise the rounding of a drag from centre adds half a point.
+    const h = std.math.clamp(@divTrunc(r.h, 8) * 2, 38, 96);
     return .{ .field = .{ .x = r.x, .y = r.y, .w = r.w, .h = r.h - h - 4 }, .strip = .{ .x = r.x, .y = r.y + r.h - h, .w = r.w, .h = h } };
 }
 fn yOf(f: Area, low: i32, pitch: i32) i32 {
@@ -145,7 +150,7 @@ pub fn center(ui: *Ui, s: *const Session) void {
         lo = @min(lo, m.pitch);
         hi = @max(hi, m.pitch);
     };
-    if (lo > hi) if (c.sequencer) for (ui.work.sequence(c, 0)) |m| if (m.lane == s.lane()) {
+    if (lo > hi) if (c.sequencer) for (ui.work.sequenceAt(c, clip.passOf(s, c), clip.songOrigin(s))) |m| if (m.lane == s.lane()) {
         lo = @min(lo, m.pitch);
         hi = @max(hi, m.pitch);
     };
@@ -411,7 +416,7 @@ pub fn gripHint(ui: *const Ui, s: *const Session, buf: []u8) ?[]const u8 {
     const dragging = ui.drag == .notes and ui.drag.notes.how == .stretch and ui.drag.notes.clip == c.id;
     const i = if (dragging) ui.drag.notes.grabbed else ui.roll.hovered orelse return null;
     if (i >= c.count or c.played[i].lane != s.lane()) return null;
-    if (!dragging and !ui.roll.on_edge) return "Drag to move. Drag the right edge to resize. Shift-drag the edge to ignore the grid.";
+    if (!dragging and !ui.roll.on_edge) return "Drag to move or drag the right edge to resize. - and + change length. Hold Shift for fine edits.";
     const ticks = c.played[i].length;
     return style.print(buf, "Length  {d:.3} beats   {d} ticks    {s}", .{ fl(ticks) / beat, ticks, if (ui.fine) "Free resize" else "Shift for free resize" });
 }
@@ -529,6 +534,128 @@ pub fn nudge(ui: *Ui, s: *Session, right: i32, up: i32) void {
     write(s, c, list[0..c.count]);
     settle(s);
 }
+
+pub const Tool = enum { shorter, longer, quarters, offbeats, tresillo, clave };
+
+pub fn toolKey(ui: *Ui, s: *Session, ch: u16, shift_held: bool) bool {
+    const tool: Tool = switch (ch) {
+        '-', '_' => .shorter,
+        '=', '+' => .longer,
+        '1' => .quarters,
+        '2' => .offbeats,
+        '3' => .tresillo,
+        '4' => .clave,
+        else => return false,
+    };
+    applyTool(ui, s, tool, shift_held);
+    return true;
+}
+
+pub fn pressTool(ui: *Ui, s: *Session, tool: Tool) void {
+    applyTool(ui, s, tool, ui.fine);
+}
+
+fn applyTool(ui: *Ui, s: *Session, tool: Tool, fine: bool) void {
+    const c = clipOf(s) orelse return;
+    if (ui.drag == .notes) return;
+    ui.focus = .notes;
+    const first = marked(s) orelse {
+        ui.status = if (c.sequencer) "Select played notes first. TO NOTES makes the sequencer editable." else "Select notes in the piano roll first.";
+        return;
+    };
+    switch (tool) {
+        .shorter, .longer => resizeSelected(ui, s, c, tool == .longer, fine),
+        // Relative sixteenths. Keep the selected attack even for offbeats.
+        .quarters => stabs(ui, s, c, first.start, &.{ 4, 8, 12 }),
+        .offbeats => stabs(ui, s, c, first.start, &.{ 2, 6, 10, 14 }),
+        .tresillo => stabs(ui, s, c, first.start, &.{ 6, 12 }),
+        .clave => stabs(ui, s, c, first.start, &.{ 3, 6, 10, 12 }),
+    }
+}
+
+fn sameVoice(a: Note, b: Note) bool {
+    if (a.lane != b.lane) return false;
+    const x = a.expression.member;
+    const y = b.expression.member;
+    if (x.id != 0 and y.id != 0) return x.channel == y.channel or x.id == y.id;
+    return a.pitch == b.pitch;
+}
+
+/// Leave the starts and the normalized MPE points exactly where they are.
+/// A length command never erases the next attack of the same voice.
+fn resizeSelected(ui: *Ui, s: *Session, c: *Track.Clip, longer: bool, fine: bool) void {
+    const by = if (fine or gridOf(ui) == 1) shortest else gridOf(ui);
+    var changed = false;
+    for (c.played[0..c.count]) |*m| {
+        if (!on(s, m.*)) continue;
+        const was = m.length;
+        if (longer) {
+            var end: u32 = @intCast(c.length());
+            for (c.notes()) |other| {
+                if (other.start <= m.start or !sameVoice(m.*, other)) continue;
+                end = @min(end, other.start);
+                break;
+            }
+            m.length = @max(was, @min(was + by, end -| m.start));
+        } else m.length = @min(was, @max(shortest, was -| by));
+        changed = changed or m.length != was;
+    }
+    if (changed) s.commit();
+    ui.status = if (!changed) "Selected notes are at their length limit." else if (fine or gridOf(ui) == 1) "Length changed by 15 ticks." else "Length changed by one grid step. Hold Shift for 15 ticks.";
+}
+
+/// Build the entire rhythm before publishing it. A strummed chord keeps its
+/// offsets, dynamics and immutable gesture slices in this clip's MPE bank.
+fn stabs(ui: *Ui, s: *Session, c: *Track.Clip, first: u32, offsets: []const u8) void {
+    const last = offsets[offsets.len - 1];
+    const step = Track.ticks_per_step;
+    var selected: usize = 0;
+    for (c.notes(), 0..) |m, i| if (on(s, m)) {
+        if (m.start - first >= beat / 2) {
+            ui.status = "Select one chord with its starts less than an eighth note apart.";
+            return;
+        }
+        for (c.notes()[0..i]) |earlier| if (on(s, earlier) and sameVoice(m, earlier)) {
+            ui.status = "Select one attack per pitch or MPE voice.";
+            return;
+        };
+        if (m.start + @as(u32, last) * step >= c.length()) {
+            ui.status = "The full rhythm needs more room. Lengthen the clip or move the chord earlier.";
+            return;
+        }
+        selected += 1;
+    };
+    if (c.count + selected * offsets.len > most) {
+        ui.status = "The full rhythm exceeds this clip's note capacity.";
+        return;
+    }
+    var list: [most]Note = undefined;
+    @memcpy(list[0..c.count], c.notes());
+    var count = c.count;
+    for (c.notes(), 0..) |m, i| {
+        if (!on(s, m)) continue;
+        list[i].length = @min(m.length, @as(u32, offsets[0]) * step);
+        for (offsets, 0..) |offset, j| {
+            var hit = m;
+            hit.start += @as(u32, offset) * step;
+            const next = if (j + 1 < offsets.len) offsets[j + 1] else 16;
+            const limit = @min(@as(u32, next - offset) * step, @as(u32, @intCast(c.length())) - hit.start);
+            hit.length = @min(m.length, limit);
+            for (c.notes()) |other| {
+                if (other.start >= hit.start + hit.length) break;
+                if (on(s, other) or other.start + other.length <= hit.start or !sameVoice(hit, other)) continue;
+                ui.status = "That rhythm would cover another note. Move the chord or clear the destination first.";
+                return;
+            }
+            list[count] = hit;
+            count += 1;
+        }
+    }
+    write(s, c, list[0..count]);
+    put(ui, first);
+    ui.status = "Stabs selected. Use - or + to adjust their lengths together.";
+}
+
 /// Keeps what is marked, for `paste`. False if nothing is.
 pub fn copy(ui: *Ui, s: *const Session) bool {
     const c = clipOf(s) orelse return false;
@@ -602,7 +729,7 @@ pub fn freeze(ui: *Ui, s: *Session) void {
     const long = c.length();
     const pass = clip.passOf(s, c);
     unmark(c);
-    for (ui.work.sequence(c, pass)) |m| {
+    for (ui.work.sequenceAt(c, pass, clip.songOrigin(s))) |m| {
         const start = m.tick - pass * long;
         if (start < 0 or start >= long) continue;
         if (!c.add(.{ .start = @intCast(start), .length = @intCast(std.math.clamp(m.end - m.tick, 1, long)), .lane = @intCast(m.lane), .pitch = m.pitch, .velocity = m.velocity })) {
@@ -636,8 +763,8 @@ fn drawChords(ui: *Ui, s: *const Session, f: Area, k: clip.Scale, long: i64, wha
     const g = &ui.screen;
     const Harmony = Ui.Chords.Harmony;
     var room: [Harmony.most]@import("theory").write.At = undefined;
-    const list = s.chords.over(Ui.Score.placeOf(s), @intCast(long), &room);
-    const its = Ui.Score.keyOf(s);
+    const list = Ui.Score.visibleChords(s, @intCast(long), &room);
+    const its = Ui.Score.rowKey(s) orelse Ui.Score.keyOf(s);
     var behind = f.x;
     for (list, 0..) |x, i| {
         const from = @max(f.x, @divFloor(k.x(fl(x.at)), 2));
@@ -680,7 +807,7 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
     ui.hit(f.x, f.y, f.w, f.h, .notes);
     // What the sequencer adds, and the other lanes, stay behind.
     const pass = clip.passOf(s, c);
-    if (c.sequencer) for (ui.work.sequence(c, pass)) |m| {
+    if (c.sequencer) for (ui.work.sequenceAt(c, pass, clip.songOrigin(s))) |m| {
         shade(ui, f, k, m.pitch, m.tick - pass * long, @min(long, m.end - pass * long), style.lanes[m.lane], if (m.lane == lane) 3 else 2);
     };
     for (c.notes()) |m| if (m.lane != lane) shade(ui, f, k, m.pitch, m.start, m.start + m.length, style.lanes[m.lane], 2);

@@ -233,12 +233,38 @@ fn lasts(s: *const Session, all: bool, from: i64, to: i64) ?i64 {
     }
     return if (last == 0) null else last;
 }
+/// Freeze the row changes into a tempo map before rendering. Durations,
+/// scene markers and audio then all use the same clock, including on loops.
+/// Empty rows have already been left out by plan().
+fn sceneCourse(s: *const Session, parts: []const Part, points: *[Session.scenes]Tempo.Step) Tempo.Course {
+    var base = s.engine.speed();
+    var at: i64 = 0;
+    var n: usize = 0;
+    for (parts) |p| {
+        if (p.scene) |row| if (s.scene_settings[row].tempo) |bpm| {
+            if (at == 0) {
+                base = Tempo.clean(bpm);
+            } else {
+                points[n] = .{ .at = at, .bpm = bpm };
+                n += 1;
+            }
+        };
+        at += p.ticks;
+    }
+    return .{ .base = base, .steps = points[0..n] };
+}
+
 /// How many seconds the parts take, without what follows the last bar.
 pub fn long(s: *const Session, parts: []const Part) f64 {
+    if (parts.len == 0) return 0;
     var ticks: f64 = 0;
     for (parts) |p| ticks += @floatFromInt(p.ticks);
-    // Only the timeline changes its tempo, and only if no other device does that.
-    if (parts.len > 0 and s.engine.measured.load(.monotonic) == 0) if (parts[0].from) |from| return s.engine.course().seconds(@floatFromInt(from), @as(f64, @floatFromInt(from)) + ticks);
+    if (parts[0].from) |from| {
+        if (s.engine.measured.load(.monotonic) == 0) return s.engine.course().seconds(@floatFromInt(from), @as(f64, @floatFromInt(from)) + ticks);
+    } else if (parts[0].scene != null and s.bounce.what() != .clip) {
+        var points: [Session.scenes]Tempo.Step = undefined;
+        return sceneCourse(s, parts, &points).seconds(0, ticks);
+    }
     return ticks / Tempo.unit / s.engine.speed();
 }
 
@@ -265,8 +291,20 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
         c.time.loop.on = false;
         Timeline.begin(c, j.parts[0].from orelse 0);
         if (along(s)) c.backAll();
-        // The grid has the tempo that it is heard at just now.
-        if (j.parts[0].from == null) Project.steady(c, if (place.only) |x| x.speed else s.engine.speed());
+        if (j.parts[0].from == null) {
+            if (place.only == null and j.parts[0].scene != null and what != .clip) {
+                // Keep the signatures used by plan() to quantize each row.
+                var points: [Session.scenes]Tempo.Step = undefined;
+                const course = sceneCourse(s, j.parts, &points);
+                c.time.tempos.clearRetainingCapacity();
+                try c.time.tempos.appendSlice(alloc, course.steps);
+                Timeline.setTempo(c, 0, course.base);
+                try c.engine.chart(course.steps);
+            } else {
+                // An individual clip or the current mix keeps its heard BPM.
+                Project.steady(c, if (place.only) |x| x.speed else s.engine.speed());
+            }
+        }
         if (place.only) |x| c.open = .{ .strip = x.strip, .scene = x.part.scene orelse 0 };
     }
     if (what == .clip) {

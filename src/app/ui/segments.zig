@@ -177,7 +177,7 @@ pub fn draw(ui: *Ui, s: *const Session, left: i32, y: i32, w: i32) void {
     right -= 6;
     const c = &s.slot().?.clip;
     const pass = clip.passOf(s, c);
-    const written = ui.work.sequence(c, pass);
+    const written = ui.work.sequenceAt(c, pass, clip.songOrigin(s));
     const each: f64 = @floatFromInt(start(ui, s, 1));
     const head: ?f64 = if (s.where()) |at| @mod(@max(0, at), @as(f64, @floatFromInt(c.length()))) else null;
     const all = right - x;

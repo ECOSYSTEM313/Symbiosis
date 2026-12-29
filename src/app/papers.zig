@@ -59,11 +59,13 @@ pub fn collectFrom(alloc: std.mem.Allocator, s: *const Session, lister: *Track.L
         if (slot.body != .notes) return error.NothingToWrite;
         const c = &slot.body.notes.clip;
         const strip = if (source == .grid) source.grid.strip else s.open.strip;
-        try voices(&song, s, strip, lister, form, &.{.{ .clip = c, .at = 0, .from = 0, .to = c.length() }});
+        const origin = if (source == .grid) 0 else Ui.clip.songOrigin(s);
+        if (c.native_key != null) song.key = .{ .tonic = c.settings.root, .scale = c.settings.scale };
+        try voices(&song, s, strip, lister, form, &.{.{ .clip = c, .at = 0, .from = 0, .to = c.length(), .origin = origin }});
         song.meter = theory.write.meters[c.meter];
         const block = if (source == .opened) s.time.open else null;
         try song.speeds.append(a, .{ .at = 0, .bpm = if (block) |id| Timeline.speedOf(s, id) else s.engine.speed() });
-        try chordsOf(&song, s, if (source == .grid) 0 else Score.placeOf(s), @intCast(c.length()));
+        try chordsOf(&song, s, c, @floatFromInt(origin), @intCast(c.length()));
     } else {
         for (s.strips.items, 0..) |*x, i| if (x.sort() == .midi) {
             var pieces: std.ArrayList(Piece) = .empty;
@@ -82,7 +84,7 @@ pub fn collectFrom(alloc: std.mem.Allocator, s: *const Session, lister: *Track.L
         }
         try speedsOf(&song, .{ .base = Timeline.tempoOf(s, 0), .steps = s.time.tempos.items });
         const end = song.end();
-        if (end > 0) try chordsOf(&song, s, 0, full(end, Track.bar));
+        if (end > 0) try chordsOf(&song, s, null, 0, full(end, Track.bar));
     }
     song.settle();
     if (song.parts.items.len == 0) return error.NothingToWrite;
@@ -149,8 +151,9 @@ fn addSamples(song: *Song, span: Tempo.Span, start: u32, end: u32, count: usize)
         at = next;
     }
 }
-/// A clip that goes round from one tick to another. `at` is where it would begin.
-const Piece = struct { clip: *const Clip, at: i64, from: i64, to: i64 };
+/// A clip that goes round from one tick to another. `at` is where it would
+/// begin in the file. A clip exported alone keeps its song origin for chords.
+const Piece = struct { clip: *const Clip, at: i64, from: i64, to: i64, origin: ?i64 = null };
 fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, form: Form, pieces: []const Piece) !void {
     const a = song.arena.allocator();
     var parts: [Track.lanes]Song.Part = @splat(.{});
@@ -161,10 +164,13 @@ fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, f
         while (p.at + pass * long < p.to) : (pass += 1) {
             const base = p.at + pass * long;
             for (p.clip.notes()) |m| if (m.start < long and m.comes(pass)) {
-                const heard = m.sounds();
-                try put(a, &parts[m.lane], p, base + m.start, if (form == .midi) heard.long else m.length, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = if (form == .midi) heard.loud else m.velocity, .touch = m.touch, .sign = m.sign, .sung = m.sung });
+                const voicing = p.clip.voicing(m);
+                for (0..voicing.count()) |i| {
+                    const tone = voicing.tone(i);
+                    try put(a, &parts[voicing.lane], p, base + m.start, if (form == .midi) voicing.long else m.length, .{ .start = 0, .length = 0, .pitch = tone.pitch, .velocity = if (form == .midi or voicing.pad != null) tone.velocity else m.velocity, .touch = m.touch, .sign = m.sign, .sung = if (i == 0) m.sung else .{} });
+                }
             };
-            if (p.clip.sequencer) for (lister.sequence(p.clip, pass)) |m| {
+            if (p.clip.sequencer) for (lister.sequenceAt(p.clip, pass, p.origin orelse p.at)) |m| {
                 // The one that is drawn begins with the clip, and this one with its pass.
                 try put(a, &parts[m.lane], p, p.at + m.tick, m.end - m.tick, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = m.velocity });
             };
@@ -263,18 +269,21 @@ fn put(a: std.mem.Allocator, to: *Song.Part, p: Piece, start: i64, long: i64, no
     n.length = @intCast(std.math.clamp(long, 1, p.to - start));
     try to.notes.append(a, n);
 }
-fn chordsOf(song: *Song, s: *const Session, from: f64, long: u32) !void {
-    if (!s.chords.on()) return;
+fn chordsOf(song: *Song, s: *const Session, clip: ?*const Track.Clip, from: f64, long: u32) !void {
+    const row = if (clip) |c| if (c.scene_chords.on()) c else null else null;
+    const harmony = if (row) |c| &c.scene_chords else &s.chords;
+    if (!harmony.on()) return;
     const a = song.arena.allocator();
     // The round comes again and again, and a file has it as often as it is heard.
     var at: u32 = 0;
     const room = try a.alloc(theory.write.At, theory.Harmony.most);
     var last: ?theory.Chord = null;
-    while (at < long) : (at += s.chords.long) {
-        for (s.chords.over(from + @as(f64, @floatFromInt(at)), @min(s.chords.long, long - at), room)) |x| {
-            if (last) |y| if (x.at == 0 and std.meta.eql(x.chord, y)) continue;
-            last = x.chord;
-            try song.chords.append(a, .{ .at = at + x.at, .chord = x.chord });
+    while (at < long) : (at += harmony.long) {
+        for (harmony.over(from + @as(f64, @floatFromInt(at)), @min(harmony.long, long - at), room)) |x| {
+            const chord = if (row) |c| c.inRow(x.chord) else x.chord;
+            if (last) |y| if (x.at == 0 and std.meta.eql(chord, y)) continue;
+            last = chord;
+            try song.chords.append(a, .{ .at = at + x.at, .chord = chord });
         }
     }
 }
@@ -631,6 +640,80 @@ test "wheels, pedals and aftertouch go into a MIDI file and come back" {
     for (back.parts.items) |*p| p.moves.clearRetainingCapacity();
     try bring(t.ui, s, &back, .fresh);
     try std.testing.expectEqual(0, s.slot().?.clip.curves.count);
+}
+
+test "favorites export hand-drawn hits as played chords in MIDI and MusicXML, except MPE notes" {
+    const t = try @import("ui/tests.zig").Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.newClip(.{ .strip = 0, .scene = 3 });
+    const c = &s.slot().?.clip;
+    c.sequencer = false;
+    c.favorites = .{ .sequence = true, .lane = 1 };
+    try std.testing.expect(c.favorites.pads[0].add(60, 100));
+    try std.testing.expect(c.favorites.pads[0].add(67, 80));
+    try std.testing.expect(c.add(.{ .lane = Track.drum_lane, .pitch = 36, .velocity = 64, .start = 120, .length = 240 }));
+    try std.testing.expect(c.add(.{ .lane = Track.drum_lane, .pitch = 36, .velocity = 90, .start = 480, .length = 120, .expression = .{ .member = .{ .id = 1, .channel = 1 } } }));
+    for ([_]Form{ .midi, .xml }) |form| {
+        var song = try collect(std.testing.allocator, s, &t.ui.work, false, form);
+        defer song.deinit();
+        try std.testing.expectEqual(2, song.parts.items.len);
+        const chord = song.parts.items[0];
+        try std.testing.expect(!chord.drums);
+        try std.testing.expectEqual(2, chord.notes.items.len);
+        for (chord.notes.items, [_]u7{ 60, 67 }, [_]u7{ 50, 40 }) |note, pitch, velocity| {
+            try std.testing.expectEqual(pitch, note.pitch);
+            try std.testing.expectEqual(velocity, note.velocity);
+            try std.testing.expectEqual(120, note.start);
+            try std.testing.expectEqual(240, note.length);
+        }
+        const drum = song.parts.items[1];
+        try std.testing.expect(drum.drums);
+        try std.testing.expectEqual(1, drum.notes.items.len);
+        try std.testing.expectEqual(36, drum.notes.items[0].pitch);
+        try std.testing.expectEqual(480, drum.notes.items[0].start);
+    }
+    try std.testing.expectEqual(2, c.count);
+    try std.testing.expectEqual(36, c.played[0].pitch);
+}
+
+test "row chord follow uses the same song origin in preview, MIDI and MusicXML" {
+    const t = try @import("ui/tests.zig").Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const lister = &t.ui.work;
+    try s.newClip(.{ .strip = 0, .scene = 3 });
+    const c = &s.slot().?.clip;
+    c.pattern = .{};
+    c.settings = .{ .root = 0, .scale = 0, .mode = 1, .bass = 100, .swing = 0 };
+    c.sequencer = true;
+    c.silent = 0b1101;
+    c.steps = 4;
+    s.chords.key = .{ .tonic = 0, .scale = 0 };
+    try std.testing.expect(s.chords.put(0, .{ .root = 0 }));
+    try std.testing.expect(s.chords.put(1920, .{ .root = 7 }));
+    s.setScene(3, .{ .follow_chords = true });
+    // Only the origin changes between lookups. The cached notes must change too.
+    try std.testing.expectEqual(36, lister.sequence(c, 0)[0].pitch);
+    try std.testing.expectEqual(43, lister.sequenceAt(c, 0, 1920)[0].pitch);
+    try std.testing.expectEqual(36, lister.sequence(c, 0)[0].pitch);
+    s.setScene(3, .{ .key = .{ .tonic = 2, .scale = 0 }, .follow_chords = true });
+    const id = try Timeline.add(s, 0, 1920, s.opened().?, null);
+    try Timeline.show(s, id);
+    try std.testing.expectEqual(1920, Ui.clip.songOrigin(s));
+    for ([_]Form{ .midi, .xml }) |form| {
+        for ([_]bool{ true, false }) |whole| {
+            var song = try collect(std.testing.allocator, s, lister, whole, form);
+            defer song.deinit();
+            const first = song.parts.items[0].notes.items[0];
+            try std.testing.expectEqual(45, first.pitch);
+            if (!whole) {
+                try std.testing.expectEqual(2, song.key.?.tonic);
+                try std.testing.expectEqual(9, song.chords.items[0].chord.root);
+            }
+            try std.testing.expectEqual(@as(u32, if (whole) 1920 else 0), first.start);
+        }
+    }
 }
 
 test "tempo ramp export in MIDI and MusicXML tracks song time and prints only the endpoints" {

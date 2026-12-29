@@ -153,8 +153,20 @@ pub const ExtraKit = struct {
     mix: @FieldType(Settings, "drum") = (Settings{}).drum,
 };
 
+/// A local generator key uses the same tonic and scale catalogue as the clip.
+pub const Key = struct {
+    tonic: u4,
+    scale: u6,
+
+    pub fn valid(k: Key) bool {
+        return k.tonic < music.roots.len and k.scale < music.scales.len;
+    }
+};
+
 score: @import("score.zig") = .{},
 generator: Generator = .{},
+/// Melody and Bass follow the clip and any live harmony unless pinned here.
+keys: [2]?Key = @splat(null),
 harmony: music.Harmony = .{},
 flavor: Flavor = .{},
 kit: Kit = .{},
@@ -166,6 +178,20 @@ cells: [capacity][64]Cell = @splat(@splat(.{})),
 nuance: [capacity]Nuance = @splat(.{}),
 motion: [capacity]Motion = @splat(.{}),
 variation_seed: u16 = 0,
+
+pub fn keyFor(self: *const Pattern, lane: usize) ?Key {
+    return if (lane < self.keys.len) self.keys[lane] else null;
+}
+
+pub fn settingsFor(self: *const Pattern, s: Settings, lane: usize) Settings {
+    const key = self.keyFor(lane) orelse return s;
+    var local = s;
+    local.root = key.tonic;
+    local.scale = key.scale;
+    local.key = null;
+    local.chord = 0;
+    return local;
+}
 
 pub fn density(s: Settings, lane: usize) u7 {
     return switch (lane) {
@@ -312,7 +338,7 @@ pub fn generated(self: *const Pattern, settings: Settings, t: Target, force: boo
     const lane = self.lanes[t.lane];
     const len = lane.steps(settings);
     const index = @mod(@as(i64, t.step) - lane.rotate, len);
-    var s = settings;
+    var s = self.settingsFor(settings, t.lane);
     s.bypass = false;
     var options = music.Options{ .advance_on_hit = lane.advance, .harmony = self.harmony, .clock = t.clock orelse t.step };
     const track = self.tracks[t.lane];
@@ -391,11 +417,10 @@ pub fn cell(self: *const Pattern, s: Settings, t: Target) Cell {
             c = self.generated(s, t, true);
             if (self.lanes[t.lane].hold == 0) c.gate = src.gate;
             c.repeats = src.repeats;
-            if (track.link != .sync) harmonize(&c, s, track, src);
+            if (track.link != .sync) harmonize(&c, self.settingsFor(s, t.lane), track, src);
         }
     }
-    transpose(&c, track.octave);
-    if (s.chord != 0) perform(&c, s, track);
+    self.finish(&c, s, t.lane);
     return c;
 }
 
@@ -407,9 +432,16 @@ pub fn sung(self: *const Pattern, s: Settings, lane: usize, index: i64) Cell {
     const track = self.tracks[lane];
     if (c.count > 0 or track.link != .free or self.score.owns(lane) or Generator.enabled(self, lane)) return c;
     var would = self.generated(s, t, true);
-    transpose(&would, track.octave);
-    if (s.chord != 0) perform(&would, s, track);
+    self.finish(&would, s, lane);
     return would;
+}
+
+/// Apply the lane register and any chord input to a generated step, including
+/// the one offered when a musician turns a rest into a note.
+pub fn finish(self: *const Pattern, c: *Cell, s: Settings, lane: usize) void {
+    const track = self.tracks[lane];
+    transpose(c, track.octave);
+    if (s.chord != 0 and self.keyFor(lane) == null) perform(c, s, track);
 }
 
 /// Fit generated notes to the chord held on the MIDI input. Chords play its
@@ -432,7 +464,7 @@ fn perform(c: *Cell, s: Settings, track: Track) void {
             }
         },
         .melody, .bass => for (0..c.count) |i| {
-            const old: i16 = if (track.role == .bass and track.link == .free) 36 + octave + s.tonic() else c.pitch(i);
+            const old: i16 = if (track.role == .bass and track.link == .free) @max(0, 36 + octave) + s.tonic() else c.pitch(i);
             const pitch = for (0..12) |d| {
                 const distance: i16 = @intCast(d);
                 if (old >= distance and held.contains(@intCast(old - distance))) break old - distance;
@@ -444,8 +476,10 @@ fn perform(c: *Cell, s: Settings, track: Track) void {
 }
 
 pub fn transpose(c: *Cell, octave: i3) void {
+    if (octave == 0) return;
     var shift = 12 * @as(i16, octave);
     for (0..c.count) |i| {
+        while (@as(i16, c.pitch(i)) + shift < 0) shift += 12;
         while (@as(i16, c.pitch(i)) + shift > 127) shift -= 12;
     }
     for (0..c.count) |i| c.put(i, @intCast(@as(i16, c.pitch(i)) + shift), c.velocity(i));
@@ -597,7 +631,7 @@ pub fn edit(self: *Pattern, s: Settings, t: Target, prop: Property, delta: i16, 
                 while (c.count < 7 and c.velocity(c.count) > 0) c.count += 1;
             } else {
                 var hit = self.generated(s, t, true);
-                transpose(&hit, self.tracks[t.lane].octave);
+                self.finish(&hit, s, t.lane);
                 c.pitches = hit.pitches;
                 c.velocities = hit.velocities;
                 c.count = hit.count;
@@ -739,7 +773,8 @@ pub fn vary(self: *Pattern, s: Settings, lane: usize, first: i64, end: i64, mode
         self.walk(s, &list, count);
         return count;
     }
-    const key = music.sets[s.scale].transpose(s.tonic());
+    const local = self.settingsFor(s, lane);
+    const key = music.sets[local.scale].transpose(local.tonic());
     for (0..count) |i| {
         const r = music.random(s.seed ^ self.variation_seed, @intCast(i + lane * 64));
         const choice = r % n;
@@ -806,7 +841,8 @@ fn related(pitch: u7) []const u7 {
 /// Walk in time order over a seeded subset. Reflect at the octave limits
 /// and choose a neighbouring degree if a step would keep its old pitch.
 fn walk(self: *Pattern, s: Settings, list: *const Candidates, count: u8) void {
-    const scale = music.sets[s.scale];
+    const local = self.settingsFor(s, list.targets[0].lane);
+    const scale = music.sets[local.scale];
     const limit: i16 = @popCount(scale.bits);
     var remaining = count;
     var degree = @divTrunc(limit, 2);
@@ -814,7 +850,7 @@ fn walk(self: *Pattern, s: Settings, list: *const Candidates, count: u8) void {
         const r = music.random(s.seed ^ self.variation_seed, @intCast(768 + i + t.lane * 64));
         if (r % (list.len - i) >= remaining) continue;
         var c = self.cell(s, t);
-        const base: u16 = @intCast((if (self.tracks[t.lane].role == .melody) @as(i16, 60) else 36) + s.tonic() + 12 * @as(i16, self.tracks[t.lane].octave));
+        const base: u16 = @intCast((if (self.tracks[t.lane].role == .melody) @as(i16, 60) else 36) + local.tonic() + 12 * @as(i16, self.tracks[t.lane].octave));
         const direction: i16 = if (r & 256 == 0) 1 else -1;
         const distance: i16 = if (r & 0x600 == 0) 2 else 1;
         var next = degree + direction * distance;

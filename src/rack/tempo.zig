@@ -11,6 +11,38 @@ pub const unit = 960.0 / 60.0;
 /// Ticks. Larger than any rounding, much smaller than a frame.
 const epsilon = 0.000001;
 
+/// The grid can request a BPM for the next downbeat. Keep both values in
+/// one atomic word so a manual tempo edit always takes priority, even when
+/// the audio thread was about to apply the old request.
+pub const Clock = struct {
+    pub const State = packed struct(u64) { current: f32 = 138, queued: f32 = 0 };
+    const Order = std.builtin.AtomicOrder;
+    state: std.atomic.Value(State) = .init(.{}),
+
+    pub fn load(c: *const Clock, comptime order: Order) f32 {
+        return c.state.load(order).current;
+    }
+    pub fn store(c: *Clock, bpm: f32, comptime order: Order) void {
+        c.state.store(.{ .current = bpm }, order);
+    }
+    pub fn swap(c: *Clock, bpm: f32, comptime order: Order) f32 {
+        return c.state.swap(.{ .current = bpm }, order).current;
+    }
+    /// Main thread. A previous launch may be reaching the bar right now.
+    pub fn queue(c: *Clock, bpm: f32) void {
+        var old = c.state.load(.acquire);
+        while (c.state.cmpxchgStrong(old, .{ .current = old.current, .queued = bpm }, .acq_rel, .acquire)) |changed| old = changed;
+    }
+    pub fn cancel(c: *Clock) void {
+        const old = c.state.load(.acquire);
+        if (old.queued != 0) _ = c.state.cmpxchgStrong(old, .{ .current = old.current }, .acq_rel, .acquire);
+    }
+    /// Audio thread. Never retry a superseded request.
+    pub fn apply(c: *Clock, old: State) bool {
+        return c.state.cmpxchgStrong(old, .{ .current = old.queued }, .acq_rel, .acquire) == null;
+    }
+};
+
 /// A point on one segment. The derivative is BPM per tick. Integrating
 /// d(ticks)/dt = unit * bpm gives a logarithm, with an exponential inverse.
 /// log1p and expm1 keep tiny moves along a long, shallow ramp accurate.

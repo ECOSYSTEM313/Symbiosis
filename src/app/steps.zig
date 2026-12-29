@@ -193,6 +193,7 @@ const Work = struct {
             if (o.leader != t.leader) try x.say("Group of {s}", .{try x.track(t)});
             if (!o.source.same(&t.source)) try x.say("MIDI input of {s}", .{try x.track(t)});
             if (o.mode != t.mode) try x.say("Automation mode of {s}", .{try x.track(t)});
+            if (o.role != t.role or !std.meta.eql(o.roles, t.roles)) try x.say("Chrono role of {s}", .{try x.track(t)});
             if (o.stem != t.stem) try x.say("Role of {s}", .{try x.track(t)});
             if (i != j and x.old.strips.len == x.new.strips.len) try x.say("Moved {s}", .{try x.track(t)});
         }
@@ -237,6 +238,7 @@ const Work = struct {
         } else false) try x.say("Marks on the timeline", .{});
         if (!s.time.set.same(p.sections)) try x.say("Set list", .{});
         if (if (p.lanes) |lanes| !lanes.alike(&s.time.lanes) else s.time.lanes.count != 0) try x.say("Song automation", .{});
+        if (!std.meta.eql(p.scene_settings, q.scene_settings)) try x.say("Scene settings", .{});
         if (!p.chords.same(&q.chords)) try x.say("Chords", .{});
         if (!std.mem.eql(u8, p.lyrics, q.lyrics)) try x.say("Lyrics", .{});
         if (!s.mix.same(p.mix)) try x.say("Mix scenes", .{});

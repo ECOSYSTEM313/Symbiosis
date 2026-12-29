@@ -554,6 +554,38 @@ test "scenes follow one another without a gap, and what is empty is left out" {
     try set(s, .{ .from = 6, .to = 8 });
     try std.testing.expectError(error.NothingToExport, r.begin("Song"));
 }
+test "scene tempo changes determine exported frames, downbeats and duration" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    const a = try hiss(s, first, 1, 1);
+    const b = try hiss(s, first, 4, 1);
+    const c = try hiss(s, first, 6, 1);
+    try s.time.meters.set(0, 5); // 7/8
+    Session.Timeline.tell(s);
+    s.scene_settings[1].tempo = 240;
+    s.scene_settings[3].tempo = 75; // Empty and skipped.
+    s.scene_settings[4].tempo = 120;
+    // Row 6 inherits 120 from row 4.
+    try set(s, .{ .what = 1, .from = 1, .to = 8, .bars = 1 });
+    var parts: [Session.scenes]Bounce.Part = undefined;
+    try equal(4.375, Bounce.long(s, try Bounce.plan(s, &parts, null)));
+    const all = try r.one("Rows");
+    defer all.release();
+    try equal(42000 + 84000 + 84000, all.frames.len);
+    try same(a[1000..40000], all.frames[1000..40000], 0.00001);
+    try same(b[1000..82000], all.frames[43000..124000], 0.00001);
+    try same(c[1000..82000], all.frames[127000..208000], 0.00001);
+    try equal(120, s.engine.speed());
+    try equal(0, s.time.tempos.items.len);
+    // Launching a single clip doesn't launch the row.
+    s.show(.{ .strip = first, .scene = 1 });
+    try set(s, .{ .what = 2 });
+    try equal(1.75, Bounce.long(s, try Bounce.plan(s, &parts, null)));
+    const single = try r.one("Single");
+    defer single.release();
+    try equal(84000, single.frames.len);
+}
 test "the open clip is heard alone, even if its track is mute" {
     var r = try Rig.init(try quiet());
     defer r.deinit();

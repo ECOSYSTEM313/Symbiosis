@@ -37,6 +37,27 @@ pub const Style = chrono.Flavor.Id;
 /// Groups and returns are among them.
 pub const max_strips = 48;
 pub const scenes = 16;
+pub const Scene = @import("scene.zig");
+pub const LaneRole = enum {
+    auto,
+    melody,
+    bass,
+    chords,
+    drums,
+
+    pub fn lane(role: LaneRole) ?u2 {
+        return switch (role) {
+            .auto => null,
+            .melody => 0,
+            .bass => 1,
+            .chords => 2,
+            .drums => 3,
+        };
+    }
+    pub fn of(i: u2) LaneRole {
+        return ([_]LaneRole{ .melody, .bass, .chords, .drums })[i];
+    }
+};
 pub const rows = 2 * max_strips;
 pub const slowest = 40;
 pub const fastest = 240;
@@ -113,6 +134,8 @@ pub const Strip = struct {
     /// Those that it leads do not show.
     folded: bool = false,
     stem: ?Stem = null,
+    role: LaneRole = .auto,
+    roles: [scenes]?LaneRole = @splat(null),
     clips: [scenes]?*Slot = @splat(null),
     /// The scene whose clip plays, or will from the next bar on.
     launched: ?usize = null,
@@ -165,6 +188,7 @@ last_clip: u32 = 0,
 time: Timeline = .{},
 /// The chords of the song. They go round in the grid and on the timeline.
 chords: theory.Harmony = .{},
+scene_settings: [scenes]Scene = @splat(.{}),
 /// What is sung.
 lyrics: @import("lyrics.zig") = .{},
 /// Puts on the timeline what is played in the grid.
@@ -372,7 +396,7 @@ pub fn trade(s: *Session, other: *Session) !void {
     for (s.patch.modules.items) |m| if (m.state == .plugin) m.state.plugin.dismissEditor();
     s.engine.releaseSection();
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "mix", "surface", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "drowsy", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "mix", "surface", "scene_settings", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "drowsy", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     Timeline.tell(s);
     Timeline.publishLanes(s);
     s.arm();
@@ -1081,9 +1105,12 @@ pub fn lead(s: *Session, i: usize) void {
 }
 /// Playback hears an edit at once if the open clip is the one that plays.
 pub fn commit(s: *Session) void {
+    if (s.slot()) |n| s.strip().module.state.track.selectFavorites(n.clip.id, &n.clip.favorites);
     if (s.time.open) |id| return Timeline.changed(s, id);
     if (s.time.front) return;
-    if (s.strip().launched == s.open.scene) s.hand(s.open.strip, s.at(s.open) orelse return);
+    const c = s.at(s.open) orelse return;
+    _ = s.applyRow(s.open, c);
+    if (s.strip().launched == s.open.scene) s.hand(s.open.strip, c);
 }
 /// Opens a place in the grid.
 pub fn show(s: *Session, spot: Spot) void {
@@ -1111,7 +1138,11 @@ pub fn attend(s: *Session) void {
 /// After every change of what the tracks hear, or of what they do with the knobs.
 pub fn arm(s: *Session) void {
     Ears.arm(s);
-    for (s.strips.items) |*x| {
+    for (s.strips.items, 0..) |*x, i| {
+        if (x.module.state == .track) {
+            const selected = if (i == s.open.strip) s.slot() else null;
+            if (selected) |n| x.module.state.track.selectFavorites(n.clip.id, &n.clip.favorites) else x.module.state.track.selectFavorites(0, &.{});
+        }
         if (x.sort() == .audio) x.module.state.tape.armed.store(x.armed, .monotonic);
         switch (x.module.state) {
             inline .track, .tape => |t| t.rides.store(x.mode != .off, .monotonic),
@@ -1154,7 +1185,9 @@ pub fn captureMotion(s: *Session, id: u32) !void {
 }
 /// The same as newClip without going there. The place has to be empty.
 pub fn blankClip(s: *Session, spot: Spot) !void {
-    s.strips.items[spot.strip].clips[spot.scene] = try s.blankSlot(spot.strip);
+    const c = try s.blankSlot(spot.strip);
+    _ = s.applyRow(spot, c);
+    s.strips.items[spot.strip].clips[spot.scene] = c;
 }
 /// One for a track that is in no place yet. Whoever wants it keeps it until
 /// `discard`.
@@ -1312,6 +1345,7 @@ fn lay(s: *Session, spot: Spot, c: *Slot) void {
     const place = &s.strips.items[spot.strip].clips[spot.scene];
     if (place.*) |old| s.discard(old);
     place.* = c;
+    _ = s.applyRow(spot, c);
     if (s.strips.items[spot.strip].launched == spot.scene) s.hand(spot.strip, c);
     s.show(spot);
 }
@@ -1490,6 +1524,7 @@ pub fn moveClip(s: *Session, from: Spot, to: Spot) !void {
     s.strips.items[from.strip].clips[from.scene] = null;
     s.strips.items[to.strip].clips[to.scene] = c;
     if (plays and from.strip == to.strip) s.strips.items[to.strip].launched = to.scene;
+    if (s.applyRow(to, c) and s.strips.items[to.strip].launched == to.scene) s.hand(to.strip, c);
     s.show(to);
 }
 /// From the next bar on, or right away if the song stands still. One that plays
@@ -1501,6 +1536,7 @@ pub fn launch(s: *Session, spot: Spot) void {
         if (s.done(spot)) s.strips.items[spot.strip].module.state.tape.again.store(true, .release);
     }
     s.strips.items[spot.strip].launched = spot.scene;
+    _ = s.applyRow(spot, c);
     s.hand(spot.strip, c);
     s.engine.perform(true);
 }
@@ -1520,10 +1556,122 @@ pub fn stop(s: *Session, i: usize) void {
     s.hand(i, null);
 }
 pub fn stopAll(s: *Session) void {
+    s.engine.cancelSceneTempo();
     for (0..s.strips.items.len) |i| s.stop(i);
 }
+/// A row override can explicitly choose Auto to keep an original four-lane clip.
+pub fn assignedRole(s: *const Session, i: usize, scene: usize) LaneRole {
+    const x = &s.strips.items[i];
+    return x.roles[scene] orelse x.role;
+}
+
+/// Representative lane for the overview. Auto never silences other lanes.
+pub fn roleFor(s: *const Session, i: usize, scene: usize) LaneRole {
+    const x = &s.strips.items[i];
+    const assigned = s.assignedRole(i, scene);
+    if (assigned != .auto or x.sort() != .midi) return assigned;
+    if (x.clips[scene]) |c| {
+        const active = ~c.body.notes.clip.silent;
+        if (@popCount(active) == 1) return .of(@intCast(@ctz(active)));
+    }
+    const off = s.unheard(i);
+    if (off == 0b0111) return .drums;
+    return .of(if (off >> x.keys & 1 == 0) x.keys else 0);
+}
+
+pub fn setRole(s: *Session, i: usize, scene: ?usize, role: ?LaneRole) void {
+    const x = &s.strips.items[i];
+    if (x.sort() != .midi) return;
+    if (scene) |n| {
+        x.roles[n] = role;
+        s.syncScene(n);
+    } else {
+        x.role = role orelse .auto;
+        for (x.clips, 0..) |entry, n| {
+            const c = entry orelse continue;
+            if (s.applyRow(.{ .strip = i, .scene = n }, c) and x.launched == n) s.hand(i, c);
+        }
+    }
+}
+
+/// A rack can listen to ALL, a dedicated lane, or just one patched output.
+pub fn outputLane(s: *const Session, i: usize, wanted: u2) u2 {
+    const id = s.strips.items[i].module.id;
+    var connected: u4 = 0;
+    for (s.patch.cables.items) |cord| {
+        if (cord.muted or cord.from != id) continue;
+        if (cord.output == Track.all or cord.output == Track.first_lane + @as(usize, wanted)) return wanted;
+        if (cord.output >= Track.first_lane and cord.output < Track.first_lane + Track.lanes)
+            connected |= @as(u4, 1) << @intCast(cord.output - Track.first_lane);
+    }
+    if (wanted != Track.drum_lane) connected &= 0b0111;
+    return if (connected != 0) @intCast(@ctz(connected)) else wanted;
+}
+
+fn applyRow(s: *const Session, spot: Spot, slot_: *Slot) bool {
+    if (slot_.body != .notes) return false;
+    const changed_ = s.scene_settings[spot.scene].apply(slot_, &s.chords);
+    const c = &slot_.body.notes.clip;
+    const was = c.generator_route;
+    if (s.assignedRole(spot.strip, spot.scene).lane()) |l| {
+        const output = s.outputLane(spot.strip, l);
+        if (was) |before| if (before.lane == l and before.output == output) return changed_;
+        c.generator_route = .{ .lane = l, .output = output, .previous = if (was) |before| before.previous else c.silent };
+        if (was == null or was.?.lane != l) c.silent = ~(@as(u4, 1) << l);
+    } else if (was) |before| {
+        c.silent = before.previous;
+        c.generator_route = null;
+    } else return changed_;
+    c.version +%= 1;
+    return true;
+}
+
+pub fn setScene(s: *Session, scene: usize, settings: Scene) void {
+    if (!settings.valid()) return;
+    const before = s.scene_settings[scene];
+    s.scene_settings[scene] = settings;
+    if (!std.meta.eql(before.key, settings.key) or before.follow_chords != settings.follow_chords) s.syncScene(scene);
+}
+
+pub fn syncScene(s: *Session, scene: usize) void {
+    for (s.strips.items, 0..) |*x, i| {
+        const c = x.clips[scene] orelse continue;
+        if (s.applyRow(.{ .strip = i, .scene = scene }, c) and x.launched == scene) s.hand(i, c);
+    }
+}
+
+/// Reconcile edits to the chord track and clips brought in from other projects.
+pub fn syncScenes(s: *Session) void {
+    for (0..scenes) |scene| s.syncScene(scene);
+}
+
+/// Allocate the entire new row before publishing any of it. A row with only
+/// settings is in use, even if it doesn't have any clips yet.
+pub fn duplicateScene(s: *Session, scene: usize) !usize {
+    const dest = for (1..scenes) |offset| {
+        const n = (scene + offset) % scenes;
+        if (!std.meta.eql(s.scene_settings[n], Scene{})) continue;
+        for (s.strips.items) |*x| {
+            if (x.clips[n] != null or x.roles[n] != null) break;
+        } else break n;
+    } else return error.TooManyClips;
+    var copies: [max_strips]?*Slot = @splat(null);
+    errdefer for (copies) |entry| if (entry) |c| s.discard(c);
+    for (s.strips.items, 0..) |*x, i| {
+        if (x.clips[scene]) |c| copies[i] = try s.twin(c);
+    }
+    for (s.strips.items, 0..) |*x, i| {
+        x.clips[dest] = copies[i];
+        x.roles[dest] = x.roles[scene];
+    }
+    s.setScene(dest, s.scene_settings[scene]);
+    s.show(.{ .strip = s.open.strip, .scene = dest });
+    return dest;
+}
+
 /// The whole row. A track without a clip there falls silent.
 pub fn launchScene(s: *Session, scene: usize) void {
+    s.engine.sceneTempo(s.scene_settings[scene].tempo);
     for (s.strips.items, 0..) |*x, i| if (x.under == 0) s.launch(.{ .strip = i, .scene = scene });
 }
 /// The timeline has the track again, at once.
@@ -1533,6 +1681,7 @@ pub fn back(s: *Session, i: usize) void {
     s.lead(i);
 }
 pub fn backAll(s: *Session) void {
+    s.engine.cancelSceneTempo();
     for (0..s.strips.items.len) |i| if (s.astray(i)) s.back(i);
 }
 /// The timeline has something for a track, but that plays something else.

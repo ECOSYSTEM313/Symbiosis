@@ -252,7 +252,7 @@ fn row(ui: *Ui, m: *const Midi, p: Port, x: i32, y: i32, w: i32) void {
 pub fn takeover(ui: *Ui) void {
     const m = ui.midi orelse return;
     const d = ui.setupArea();
-    var x = d.x + d.w - 40;
+    var x = d.x + d.w - @as(i32, if (ui.preferences.current != null) 40 else 168);
     const all = std.enums.values(Remote.Takeover);
     var i = all.len;
     while (i > 0) {

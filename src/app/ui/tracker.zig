@@ -600,7 +600,7 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Track.Clip) void {
     const color = if (kit) style.drums else style.lanes[s.lane()];
     const mine = ui.focus == .tracker;
     const pass = clip.passOf(s, c);
-    const written = if (c.sequencer) ui.work.sequence(c, pass) else &.{};
+    const written = if (c.sequencer) ui.work.sequenceAt(c, pass, clip.songOrigin(s)) else &.{};
     g.rect(a.x, a.y - 16, a.w, 16, style.panel);
     g.rect(a.x, a.y, a.w, a.h, style.deep);
     ui.hit(a.x, a.y, a.w, a.h, .tracker);
