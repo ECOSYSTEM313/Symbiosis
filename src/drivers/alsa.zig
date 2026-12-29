@@ -13,6 +13,7 @@ const Sw = opaque {};
 const Info = opaque {};
 const Card = opaque {};
 const playback = 0;
+const capture = 1;
 const interleaved = 3;
 /// What Linux calls some errors, below zero as ALSA says them.
 const again = -11;
@@ -27,9 +28,14 @@ pub const Api = struct {
     pcm_open: *const fn (*?*Pcm, [*:0]const u8, c_int, c_int) callconv(.c) c_int,
     pcm_close: *const fn (*Pcm) callconv(.c) c_int,
     pcm_drop: *const fn (*Pcm) callconv(.c) c_int,
+    pcm_start: *const fn (*Pcm) callconv(.c) c_int,
+    pcm_avail: *const fn (*Pcm) callconv(.c) c_long,
     pcm_wait: *const fn (*Pcm, c_int) callconv(.c) c_int,
     pcm_delay: *const fn (*Pcm, *c_long) callconv(.c) c_int,
     pcm_writei: *const fn (*Pcm, *const anyopaque, c_ulong) callconv(.c) c_long,
+    pcm_readi: *const fn (*Pcm, *anyopaque, c_ulong) callconv(.c) c_long,
+    pcm_prepare: *const fn (*Pcm) callconv(.c) c_int,
+    pcm_resume: *const fn (*Pcm) callconv(.c) c_int,
     pcm_recover: *const fn (*Pcm, c_int, c_int) callconv(.c) c_int,
     pcm_hw_params_malloc: *const fn (*?*Hw) callconv(.c) c_int,
     pcm_hw_params_free: *const fn (*Hw) callconv(.c) void,
@@ -83,7 +89,16 @@ state: drivers.State = .{},
 source: ?drivers.Source = null,
 floats: []f32,
 bytes: []u8,
+input: ?Input = null,
 thread: ?std.Thread = null,
+
+const Input = struct {
+    handle: *Pcm,
+    kind: pcm.Kind,
+    prefill: u32,
+    floats: []f32,
+    bytes: []u8,
+};
 
 const formats = [_]struct { kind: pcm.Kind, code: c_int }{
     .{ .kind = .f32, .code = 14 },
@@ -93,31 +108,60 @@ const formats = [_]struct { kind: pcm.Kind, code: c_int }{
     .{ .kind = .s16, .code = 2 },
 };
 
-pub fn open(alloc: std.mem.Allocator, api: *const Api, wish: drivers.Wish) drivers.Error!*Alsa {
+fn connect(api: *const Api, device: []const u8, direction: c_int) drivers.Error!*Pcm {
     var name: [201]u8 = undefined;
-    const id = std.fmt.bufPrintSentinel(&name, "{s}", .{if (wish.id.len == 0) "default" else wish.id}, 0) catch return error.NoDevice;
+    if (std.mem.findScalar(u8, device, 0) != null) return error.NoDevice;
+    const id = std.fmt.bufPrintSentinel(&name, "{s}", .{if (device.len == 0) "default" else device}, 0) catch return error.NoDevice;
     var handle: ?*Pcm = null;
     // Without waiting for somebody else to let go of it.
-    const status = api.pcm_open(&handle, id, playback, 1);
+    const status = api.pcm_open(&handle, id, direction, 1);
     if (status < 0) return if (status == busy or status == again) error.DeviceBusy else for (forbidden) |e| {
         if (status == e) break error.NotAllowed;
     } else error.NoDevice;
-    const h = handle.?;
+    return handle orelse error.NoDevice;
+}
+pub fn open(alloc: std.mem.Allocator, api: *const Api, wish: drivers.Wish) drivers.Error!*Alsa {
+    const h = try connect(api, wish.id, playback);
     errdefer _ = api.pcm_close(h);
-    const got = try agree(api, h, wish);
+    const got = try agree(api, h, wish, playback);
     const x = try alloc.create(Alsa);
     errdefer alloc.destroy(x);
     const n = got.frames * got.channels;
     const floats = try alloc.alloc(f32, n);
     errdefer alloc.free(floats);
-    x.* = .{ .api = api, .alloc = alloc, .handle = h, .got = got, .floats = floats, .bytes = try alloc.alloc(u8, n * got.kind.size()) };
+    const bytes = try alloc.alloc(u8, n * got.kind.size());
+    errdefer alloc.free(bytes);
+    x.* = .{ .api = api, .alloc = alloc, .handle = h, .got = got, .floats = floats, .bytes = bytes };
+    if (wish.capture) |id| {
+        if (id.len == 0 or wish.input_channels == 0 or wish.input_channels > drivers.most_channels) return error.FormatNotSupported;
+        const mic = try connect(api, id, capture);
+        errdefer _ = api.pcm_close(mic);
+        const input = try agree(api, mic, .{ .channels = wish.input_channels, .rate = got.rate, .frames = got.frames }, capture);
+        // One read per output period. A different sample rate needs an
+        // external resampler (ALSA plug or a sound server).
+        if (input.rate != got.rate or input.held < got.frames) return error.FormatNotSupported;
+        const count = got.frames * input.channels;
+        const samples = try alloc.alloc(f32, count);
+        errdefer alloc.free(samples);
+        const raw = try alloc.alloc(u8, count * input.kind.size());
+        @memset(samples, 0);
+        @memset(raw, 0);
+        x.input = .{
+            .handle = mic,
+            .kind = input.kind,
+            .prefill = std.math.clamp(input.held / 2, got.frames, 2 * got.frames),
+            .floats = samples,
+            .bytes = raw,
+        };
+        x.got.input_channels = input.channels;
+    }
     return x;
 }
 fn well(status: anytype) drivers.Error!void {
     if (status < 0) return error.FormatNotSupported;
 }
 /// Finds what is nearest to the wish.
-fn agree(api: *const Api, h: *Pcm, wish: drivers.Wish) drivers.Error!drivers.Got {
+fn agree(api: *const Api, h: *Pcm, wish: drivers.Wish, direction: c_int) drivers.Error!drivers.Got {
     var hw_: ?*Hw = null;
     if (api.pcm_hw_params_malloc(&hw_) < 0) return error.OutOfMemory;
     const hw = hw_.?;
@@ -134,8 +178,13 @@ fn agree(api: *const Api, h: *Pcm, wish: drivers.Wish) drivers.Error!drivers.Got
     try well(api.pcm_hw_params_set_rate_near(h, hw, &rate, null));
     var frames: c_ulong = std.math.clamp(wish.frames, 16, drivers.most_frames);
     try well(api.pcm_hw_params_set_period_size_near(h, hw, &frames, null));
-    // Small buffers get a third one behind them, because then little is needed to be late.
-    var held: c_ulong = frames * @as(c_ulong, if (frames <= 256) 3 else 2);
+    if (frames == 0 or frames > 1 << 20) return error.FormatNotSupported;
+    // Capture needs room for a period arriving while the playback callback
+    // is running. More capture headroom doesn't change playback latency.
+    var held: c_ulong = if (direction == capture)
+        5 * @max(frames, wish.frames)
+    else
+        frames * @as(c_ulong, if (frames <= 256 or wish.capture != null) 3 else 2);
     try well(api.pcm_hw_params_set_buffer_size_near(h, hw, &held));
     try well(api.pcm_hw_params(h, hw));
     try well(api.pcm_hw_params_get_period_size(hw, &frames, null));
@@ -149,20 +198,27 @@ fn agree(api: *const Api, h: *Pcm, wish: drivers.Wish) drivers.Error!drivers.Got
     const sw = sw_.?;
     defer api.pcm_sw_params_free(sw);
     try well(api.pcm_sw_params_current(h, sw));
-    // It begins when it is full, up to the last whole part.
-    try well(api.pcm_sw_params_set_start_threshold(h, sw, held / frames * frames));
+    // Capture may restart on a read. Playback waits for a full buffer.
+    try well(api.pcm_sw_params_set_start_threshold(h, sw, if (direction == capture) 1 else held / frames * frames));
     try well(api.pcm_sw_params_set_avail_min(h, sw, frames));
     try well(api.pcm_sw_params(h, sw));
     return .{ .rate = rate, .channels = channels, .frames = @intCast(frames), .held = @intCast(held), .kind = format.kind };
 }
 pub fn start(x: *Alsa, source: drivers.Source) drivers.Error!void {
     std.debug.assert(x.thread == null);
+    if (x.input != null and source.duplex == null) return error.FormatNotSupported;
     x.source = source;
     x.thread = std.Thread.spawn(.{}, run, .{x}) catch return error.DeviceFailed;
 }
 pub fn stop(x: *Alsa) void {
     x.state.over.store(true, .release);
     if (x.thread) |t| t.join();
+    if (x.input) |mic| {
+        _ = x.api.pcm_drop(mic.handle);
+        _ = x.api.pcm_close(mic.handle);
+        x.alloc.free(mic.floats);
+        x.alloc.free(mic.bytes);
+    }
     _ = x.api.pcm_drop(x.handle);
     _ = x.api.pcm_close(x.handle);
     x.alloc.free(x.floats);
@@ -171,6 +227,18 @@ pub fn stop(x: *Alsa) void {
 }
 fn run(x: *Alsa) void {
     x.state.first.store(drivers.hurry(), .release);
+    // Prime the device with silence, without advancing the transport or
+    // recording fictional input while playback fills its hardware buffer.
+    // A capture device with a stopped clock must never stall playback.
+    var prime: u32 = 0;
+    if (x.input) |mic| {
+        if (x.api.pcm_start(mic.handle) < 0) {
+            x.state.lost.store(true, .release);
+            return;
+        }
+        @memset(x.bytes, 0);
+        prime = x.got.held / x.got.frames + 3;
+    }
     while (!x.state.over.load(.acquire)) {
         const ready = x.api.pcm_wait(x.handle, 200);
         // Nothing yet. A device can stand still while the computer wakes up.
@@ -179,13 +247,60 @@ fn run(x: *Alsa) void {
             if (!x.mend(ready)) return;
             continue;
         }
+        if (prime > 0) {
+            const mic = &x.input.?;
+            const available = x.api.pcm_avail(mic.handle);
+            if ((available >= 0 and available < mic.prefill) or available == again or available == interrupted) {
+                prime -= 1;
+                if (!x.send()) return;
+                continue;
+            }
+            // Pass errors to the normal read and recovery path.
+            prime = 0;
+        }
         var late: c_long = 0;
         if (x.api.pcm_delay(x.handle, &late) < 0) late = 0;
-        x.source.?.ask(x.floats, x.got.channels, @intCast(std.math.clamp(late, 0, 1 << 24)));
+        const input = if (x.input) |*mic| blk: {
+            if (!x.receive(mic)) {
+                x.state.lost.store(true, .release);
+                return;
+            }
+            break :blk mic.floats;
+        } else &.{};
+        x.source.?.exchange(x.floats, x.got.channels, @intCast(std.math.clamp(late, 0, 1 << 24)), input, x.got.input_channels);
         _ = x.state.calls.fetchAdd(1, .monotonic);
         pcm.write(x.got.kind, x.floats, x.bytes);
         if (!x.send()) return;
     }
+}
+/// The playback device sets the pace. Never wait on the input device or
+/// repeat samples from the previous period when a read comes up short.
+fn receive(x: *Alsa, mic: *Input) bool {
+    const channels = x.got.input_channels;
+    const size = channels * mic.kind.size();
+    var at: u32 = 0;
+    while (at < x.got.frames) {
+        const remaining = x.got.frames - at;
+        const n = x.api.pcm_readi(mic.handle, mic.bytes[at * size ..].ptr, remaining);
+        if (n > 0) {
+            if (n > remaining) return false;
+            at += @intCast(n);
+            continue;
+        }
+        if (n == ran_dry) {
+            _ = x.state.input_drops.fetchAdd(1, .monotonic);
+            if (x.api.pcm_prepare(mic.handle) < 0 or x.api.pcm_start(mic.handle) < 0) return false;
+        } else if (n == suspended) {
+            // snd_pcm_recover can sleep during suspension. Try once per period.
+            const resumed = x.api.pcm_resume(mic.handle);
+            if (resumed < 0 and resumed != again and x.api.pcm_prepare(mic.handle) < 0) return false;
+        } else if (n != again and n != interrupted and n != 0) return false;
+        _ = x.state.input_gaps.fetchAdd(1, .monotonic);
+        @memset(mic.floats[at * channels ..], 0);
+        break;
+    }
+    pcm.read(mic.kind, mic.bytes[0 .. at * size], mic.floats[0 .. at * channels]);
+    return true;
 }
 /// All of the bytes, and the same ones again if the device was not there for them.
 fn send(x: *Alsa) bool {
@@ -212,6 +327,12 @@ fn mend(x: *Alsa, status: c_int) bool {
 
 /// What the user has chosen comes first, then every output by its card.
 pub fn list(api: *const Api, to: []drivers.Device) usize {
+    return devices(api, to, playback);
+}
+pub fn listInputs(api: *const Api, to: []drivers.Device) usize {
+    return devices(api, to, capture);
+}
+fn devices(api: *const Api, to: []drivers.Device, direction: c_int) usize {
     if (to.len == 0) return 0;
     var n: usize = 0;
     var card: c_int = -1;
@@ -234,7 +355,7 @@ pub fn list(api: *const Api, to: []drivers.Device) usize {
         while (api.ctl_pcm_next_device(ctl, &device) >= 0 and device >= 0) {
             api.pcm_info_set_device(info_.?, @intCast(device));
             api.pcm_info_set_subdevice(info_.?, 0);
-            api.pcm_info_set_stream(info_.?, playback);
+            api.pcm_info_set_stream(info_.?, direction);
             if (api.ctl_pcm_info(ctl, info_.?) < 0) continue;
             // The place of the first one is kept for what the user has chosen.
             if (n + 1 == to.len) break;

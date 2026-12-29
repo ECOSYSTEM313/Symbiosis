@@ -1,6 +1,7 @@
-//! Plays a song without a window, on Windows and on Linux. It is the whole rack with all
-//! of its devices, and shows that the sound of a computer works before there is an
-//! interface for it.
+//! Symbiosis player. The rack runs in the device callback. Hardware, display
+//! and file operations stay on the control thread.
+const linux = @import("builtin").os.tag == .linux;
+const Ports = @import("performance/ports.zig");
 const std = @import("std");
 const builtin = @import("builtin");
 const drivers = @import("drivers");
@@ -20,6 +21,10 @@ const Bridge = struct {
     sides: sig.Sides = .{},
     scratch: [sig.Sides.room]sig.Pair = undefined,
     silent: bool,
+    recorder: ?*drivers.Record = null,
+    input_peak: std.atomic.Value(u32) = .init(0),
+    display_out: std.atomic.Value(u32) = .init(0),
+    display_in: std.atomic.Value(u32) = .init(0),
     /// Thousandths: the loudest so far, and the longest share of its time a call has used.
     peak: std.atomic.Value(u32) = .init(0),
     load: std.atomic.Value(u32) = .init(0),
@@ -34,7 +39,11 @@ const Bridge = struct {
         if (frames == 0) return 0;
         return @intFromFloat(@min(1e6, @as(f64, @floatFromInt(nanoseconds)) * b.rate / @as(f64, @floatFromInt(frames)) / 1e6));
     }
-    fn fill(context: *anyopaque, to: []f32, channels: u32, _: u32) void {
+    fn fill(context: *anyopaque, to: []f32, channels: u32, late: u32) void {
+        duplex(context, to, channels, late, &.{}, 0);
+    }
+
+    fn duplex(context: *anyopaque, to: []f32, channels: u32, late: u32, input: []const f32, input_channels: u32) void {
         if (to.len == 0) return;
         if (channels == 0 or to.len % channels != 0) {
             @memset(to, 0);
@@ -43,13 +52,31 @@ const Bridge = struct {
         const b: *Bridge = @ptrCast(@alignCast(context));
         const began = std.Io.Clock.awake.now(b.io).nanoseconds;
         const frames = to.len / channels;
+        const inputs = if (input.len == frames * input_channels) input_channels else 0;
+        if (inputs != 0) {
+            if (b.recorder) |r| r.submit(input);
+            var high: f32 = 0;
+            for (input) |x| high = @max(high, @abs(x));
+            const level: u32 = @intFromFloat(@min(1e6, high * 1000));
+            _ = b.input_peak.fetchMax(level, .monotonic);
+            _ = b.display_in.fetchMax(level, .monotonic);
+        }
         var done: usize = 0;
         while (done < frames) {
             const part = b.scratch[0..@min(b.scratch.len, frames - done)];
-            b.engine.render(part);
+            if (linux) {
+                const ns = 1e9 / b.rate;
+                const now: u64 = @intCast(@max(0, began));
+                b.engine.time = .{ .now = now, .heard = now +| @as(u64, @intFromFloat(@as(f64, @floatFromInt(done + late)) * ns)), .frame = ns };
+            }
+            b.engine.renderDuplex(part, input[done * inputs ..][0 .. part.len * inputs], inputs);
             const out = to[done * channels ..][0 .. part.len * channels];
             const peak = Audio.spread(&b.sides, part, 0, channels, out);
-            if (std.math.isFinite(peak)) _ = b.peak.fetchMax(@intFromFloat(@min(1e6, peak * 1000)), .monotonic);
+            if (std.math.isFinite(peak)) {
+                const level: u32 = @intFromFloat(@min(1e6, peak * 1000));
+                _ = b.peak.fetchMax(level, .monotonic);
+                _ = b.display_out.fetchMax(level, .monotonic);
+            }
             done += part.len;
         }
         for (to) |*x| x.* = if (b.silent or !std.math.isFinite(x.*)) 0 else std.math.clamp(x.*, -1, 1);
@@ -68,6 +95,12 @@ const Bridge = struct {
     }
 };
 
+var quitting: std.atomic.Value(bool) = .init(false);
+
+fn quit(_: std.posix.SIG) callconv(.c) void {
+    quitting.store(true, .release);
+}
+
 pub fn main(init: std.process.Init) !void {
     const alloc = std.heap.smp_allocator;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
@@ -77,10 +110,12 @@ pub fn main(init: std.process.Init) !void {
     };
     if (o.task == .help) return std.debug.print("{s}", .{Options.help});
     if (drivers.systems.len == 0) return std.debug.print("On this system the sound is part of the app. This player is for Windows and Linux.\n", .{});
-    if (o.task == .devices) {
+    if (!linux and (o.task == .midi or o.task == .inputs or o.wish.capture != null or Ports.enabled(o))) return error.LinuxHardwareOnly;
+    if (linux and o.task == .midi) return drivers.Seq.list();
+    if (o.task == .devices or o.task == .inputs) {
         var room: [64]drivers.Device = undefined;
-        const all = room[0..drivers.list(&room)];
-        if (all.len == 0) std.debug.print("There is nothing that can play.\n", .{});
+        const all = room[0..if (linux and o.task == .inputs) drivers.listInputs(&room) else drivers.list(&room)];
+        if (all.len == 0) std.debug.print("No matching audio devices found.\n", .{});
         for (all) |*d| {
             std.debug.print("{s} {t}  {s}\n    {s}", .{ if (d.usual) "*" else " ", d.system, d.id.text(), d.name.text() });
             if (d.channels > 0) std.debug.print(", {d} channels", .{d.channels});
@@ -88,6 +123,11 @@ pub fn main(init: std.process.Init) !void {
             std.debug.print("\n", .{});
         }
         return;
+    }
+    if (linux) {
+        const action = std.posix.Sigaction{ .handler = .{ .handler = quit }, .mask = std.mem.zeroes(std.posix.sigset_t), .flags = 0 };
+        std.posix.sigaction(.INT, &action, null);
+        std.posix.sigaction(.TERM, &action, null);
     }
     if (!try play(init, alloc, o)) std.process.exit(1);
 }
@@ -103,7 +143,12 @@ fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
         s.destroy();
     };
     const system, const stream = try open(alloc, &o);
-    defer stream.stop();
+    var ports: ?Ports = null;
+    defer if (ports) |*p| p.close();
+    var recording: ?*drivers.Record = null;
+    defer if (recording) |r| r.close();
+    var stopped = false;
+    defer if (!stopped) stream.stop();
     const got = stream.got();
     const s = (if (o.song) |path| Project.load(init.io, alloc, @floatFromInt(got.rate), path) else Greeting.demo(alloc, @floatFromInt(got.rate))) catch |err| {
         std.debug.print("The song could not be opened: {s}\n", .{@errorName(err)});
@@ -115,18 +160,58 @@ fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
     s.engine.sides = &b.sides;
     std.debug.print("{s} through {t}: {d} Hz, {d} channels, {t}, {d} frames at once and {d} in the device ({d:.1} ms)\n", .{ o.song orelse "The song that greets you", system, got.rate, got.channels, got.kind, got.frames, got.held, @as(f64, @floatFromInt(got.held)) * 1000 / @as(f64, @floatFromInt(got.rate)) });
     try absent(init.arena.allocator(), s);
-    s.toggle();
-    try stream.start(.{ .context = b, .fill = &Bridge.fill });
-    const state = stream.state();
+    if (linux) {
+        s.inputs = got.input_channels;
+        if (o.monitor) {
+            const before = s.open.strip;
+            const i = try s.addTrack(.audio);
+            try @import("app/recorder.zig").setSource(s, i, .{ .input = if (s.inputs == 1) 1 else 0 });
+            s.strips.items[i].module.set(0, @backingInt(@import("rack/tape.zig").Monitor.on));
+            s.pick(before);
+        }
+        if (Ports.enabled(o)) {
+            ports = .{ .alloc = alloc, .options = o, .live = .{ .session = s, .control_channel = o.control_channel } };
+            try ports.?.connect();
+        }
+        if (o.record_input) |path| {
+            recording = try drivers.Record.open(init.io, alloc, path, got.rate, got.input_channels);
+            b.recorder = recording;
+            std.debug.print("Recording {d} input channels to {s}\n", .{ got.input_channels, path });
+        }
+    }
+    if (o.paused) s.arm() else s.toggle();
+    try stream.start(.{ .context = b, .fill = &Bridge.fill, .duplex = &Bridge.duplex });
+    // Capture the result so a cancelled sleep, device loss or disk error still
+    // joins the producer before the last drain and WAV header update.
+    const result = run(b, stream.state(), if (ports) |*p| p else null, o);
+    stream.stop();
+    stopped = true;
+    if (recording) |r| try r.finish();
+    return result;
+}
+
+fn run(b: *Bridge, state: *const drivers.State, ports: ?*Ports, o: Options) !bool {
+    const started = std.Io.Clock.awake.now(b.io).nanoseconds;
     var passed: u32 = 0;
-    while (!state.lost.load(.acquire) and (o.seconds == null or passed < o.seconds.?)) {
-        try init.io.sleep(.fromSeconds(1), .awake);
-        passed +|= 1;
-        if (passed == 1 and !state.first.load(.acquire)) std.debug.print("The system does not let the sound go ahead of everything else. If it drops out, choose more --frames.\n", .{});
-        if (o.seconds == null and passed % 30 == 0) b.report(state, passed);
+    while (!quitting.load(.acquire) and !state.lost.load(.acquire)) {
+        const now = std.Io.Clock.awake.now(b.io).nanoseconds;
+        const seconds: u32 = @intCast(@divTrunc(@max(0, now - started), std.time.ns_per_s));
+        if (seconds != passed) {
+            passed = seconds;
+            if (passed == 1 and !state.first.load(.acquire)) std.debug.print("The system does not let the sound go ahead of everything else. If it drops out, choose more --frames.\n", .{});
+            if (o.seconds == null and passed % 30 == 0) b.report(state, passed);
+        }
+        if (o.seconds) |limit| if (passed >= limit) break;
+        if (linux) {
+            if (b.recorder) |r| try r.drain();
+            if (ports) |p| p.poll(@intCast(@max(0, now)), &b.display_out, &b.display_in, state.drops.load(.acquire) +| state.input_gaps.load(.acquire));
+        }
+        try b.io.sleep(.fromMilliseconds(if (ports != null) 1 else if (b.recorder != null) 10 else 50), .awake);
     }
     const lost = state.lost.load(.acquire);
     b.report(state, passed);
+    if (o.wish.capture != null) std.debug.print("Input peak {d:.3}, {d} overruns, {d} blocks with input gaps\n", .{ @as(f64, @floatFromInt(b.input_peak.load(.monotonic))) / 1000, state.input_drops.load(.acquire), state.input_gaps.load(.acquire) });
+    if (ports) |p| std.debug.print("MIDI received {d}, sent {d}, dropped commands {d}, MIDI queue rejects {d}\n", .{ p.live.received, p.live.sent, p.live.queue.dropped, b.engine.midiDrops() });
     if (lost) std.debug.print("The device is gone.\n", .{});
     return !lost;
 }
@@ -144,6 +229,9 @@ fn open(alloc: std.mem.Allocator, o: *const Options) !struct { drivers.System, d
         if (o.system) |only| if (only != system) continue;
         // An id belongs to one system. The others do not know it.
         if (o.wish.id.len > 0 and o.system == null and system == .jack and !std.mem.eql(u8, o.wish.id, "jack")) continue;
+        if (o.wish.capture) |name| {
+            if (o.system == null and system == .jack and !std.mem.eql(u8, name, "default") and !std.mem.eql(u8, name, "manual")) continue;
+        }
         return .{ system, drivers.Stream.open(alloc, system, o.wish) catch |e| {
             err = e;
             continue;

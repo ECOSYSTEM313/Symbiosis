@@ -4,7 +4,7 @@ const drivers = @import("root.zig");
 const Options = @This();
 
 pub const help =
-    \\Plays songs of Symbiosis without a window.
+    \\Symbiosis performance player. Linux hardware is opt-in.
     \\
     \\symbiosis-player devices                 list what can play
     \\symbiosis-player [SONG.symbiosis]        play a song, or the one that greets you
@@ -14,6 +14,19 @@ pub const help =
     \\  --rate HZ                   48000 if nothing else is said
     \\  --frames N                  how many the device asks for at once, 256 if nothing is said
     \\  --channels N                2 if nothing else is said
+    \\  inputs                      list capture devices
+    \\  midi                        list ALSA sequencer endpoints
+    \\  --input ID                  enable capture (ALSA PCM or JACK default/manual)
+    \\  --input-channels N          number of input channels (1 to 64, default 2)
+    \\  --record-input FILE         save raw input to a new float WAV
+    \\  --monitor                   add a live return for the first input pair or mono
+    \\  --midi-in PORT              virtual or client:port
+    \\  --midi-out PORT             virtual or client:port
+    \\  --control-channel N         enable the performance CC map on channel 1 to 16
+    \\  --panel PATH                evdev footswitch, keys or rotary encoder
+    \\  --touch PATH                evdev touchscreen with a performance display
+    \\  --framebuffer PATH          Linux framebuffer (default /dev/fb0 with --touch)
+    \\  --paused                    start with transport stopped
     \\  --alone                     nobody else can use the device meanwhile (Windows)
     \\  --seconds N                 stop by itself
     \\  --silent                    everything runs, but nothing is heard
@@ -25,10 +38,20 @@ system: ?drivers.System = null,
 wish: drivers.Wish = .{},
 seconds: ?u32 = null,
 silent: bool = false,
-task: enum { play, devices, help } = .play,
+paused: bool = false,
+monitor: bool = false,
+record_input: ?[]const u8 = null,
+midi_in: ?[]const u8 = null,
+midi_out: ?[]const u8 = null,
+control_channel: ?u4 = null,
+panel: ?[]const u8 = null,
+touch: ?[]const u8 = null,
+framebuffer: ?[]const u8 = null,
+task: enum { play, devices, inputs, midi, help } = .play,
 
 pub fn read(args: []const [:0]const u8) !Options {
     var o = Options{};
+    var explicit_inputs = false;
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const a = args[i];
@@ -37,13 +60,64 @@ pub fn read(args: []const [:0]const u8) !Options {
                 return std.mem.eql(u8, x, y);
             }
         }.f;
-        if (is(a, "--help") or is(a, "-h") or is(a, "help")) o.task = .help else if (is(a, "devices")) o.task = .devices else if (is(a, "--alone")) o.wish.alone = true else if (is(a, "--silent")) o.silent = true else if (std.mem.startsWith(u8, a, "--")) {
+        if (is(a, "--help") or is(a, "-h") or is(a, "help")) {
+            o.task = .help;
+        } else if (is(a, "devices")) {
+            o.task = .devices;
+        } else if (is(a, "inputs")) {
+            o.task = .inputs;
+        } else if (is(a, "midi")) {
+            o.task = .midi;
+        } else if (is(a, "--alone")) {
+            o.wish.alone = true;
+        } else if (is(a, "--monitor")) {
+            o.monitor = true;
+        } else if (is(a, "--paused")) {
+            o.paused = true;
+        } else if (is(a, "--silent")) {
+            o.silent = true;
+        } else if (std.mem.startsWith(u8, a, "--")) {
             i += 1;
-            if (i == args.len) return error.ValueMissing;
+            if (i == args.len or args[i].len == 0 or std.mem.startsWith(u8, args[i], "--")) return error.ValueMissing;
             const v = args[i];
-            if (is(a, "--system")) o.system = std.meta.stringToEnum(drivers.System, v) orelse return error.UnknownSystem else if (is(a, "--device")) o.wish.id = v else if (is(a, "--rate")) o.wish.rate = try number(v, 8000, 192000) else if (is(a, "--frames")) o.wish.frames = try number(v, 16, drivers.most_frames) else if (is(a, "--channels")) o.wish.channels = try number(v, 1, drivers.most_channels) else if (is(a, "--seconds")) o.seconds = try number(v, 1, 1_000_000) else return error.UnknownOption;
+            if (is(a, "--system")) {
+                o.system = std.meta.stringToEnum(drivers.System, v) orelse return error.UnknownSystem;
+            } else if (is(a, "--device")) {
+                o.wish.id = v;
+            } else if (is(a, "--record-input")) {
+                o.record_input = v;
+            } else if (is(a, "--input")) {
+                o.wish.capture = v;
+            } else if (is(a, "--rate")) {
+                o.wish.rate = try number(v, 8000, 192000);
+            } else if (is(a, "--frames")) {
+                o.wish.frames = try number(v, 16, drivers.most_frames);
+            } else if (is(a, "--channels")) {
+                o.wish.channels = try number(v, 1, drivers.most_channels);
+            } else if (is(a, "--input-channels")) {
+                explicit_inputs = true;
+                o.wish.input_channels = try number(v, 1, drivers.most_channels);
+            } else if (is(a, "--seconds")) {
+                o.seconds = try number(v, 1, 1_000_000);
+            } else if (is(a, "--midi-in")) {
+                o.midi_in = v;
+            } else if (is(a, "--midi-out")) {
+                o.midi_out = v;
+            } else if (is(a, "--control-channel")) {
+                o.control_channel = @intCast((try number(v, 1, 16)) - 1);
+            } else if (is(a, "--panel")) {
+                o.panel = v;
+            } else if (is(a, "--touch")) {
+                o.touch = v;
+            } else if (is(a, "--framebuffer")) {
+                o.framebuffer = v;
+            } else return error.UnknownOption;
         } else if (o.song == null) o.song = a else return error.OneSongAtATime;
     }
+    if (o.framebuffer != null and o.touch == null) return error.TouchRequired;
+    if (o.control_channel != null and o.midi_in == null) return error.MidiInputRequired;
+    if (o.wish.capture == null and (explicit_inputs or o.monitor or o.record_input != null)) return error.InputRequired;
+    if (o.touch != null and o.panel != null and std.mem.eql(u8, o.touch.?, o.panel.?)) return error.SeparateDevicesRequired;
     return o;
 }
 fn number(s: []const u8, least: u32, most: u32) !u32 {
@@ -63,4 +137,18 @@ test "the player understands what it is told, and says what it does not" {
     try std.testing.expectError(error.UnknownOption, Options.read(&.{ "--loud", "1" }));
     try std.testing.expectError(error.UnknownSystem, Options.read(&.{ "--system", "coreaudio" }));
     try std.testing.expectError(error.OneSongAtATime, Options.read(&.{ "a", "b" }));
+}
+
+test "Linux player controls are explicit and fail if incomplete" {
+    const o = try read(&.{ "--midi-in", "22:3", "--midi-out", "virtual", "--control-channel", "16", "--input", "default", "--input-channels", "6", "--panel", "/dev/input/event0", "--touch", "/dev/input/event2", "--paused" });
+    try std.testing.expect(o.paused and o.control_channel == 15 and o.wish.input_channels == 6);
+    try std.testing.expectEqualStrings("virtual", o.midi_out.?);
+    try std.testing.expectError(error.InputRequired, read(&.{"--monitor"}));
+    try std.testing.expectError(error.InputRequired, read(&.{ "--input-channels", "2" }));
+    try std.testing.expectError(error.InputRequired, read(&.{ "--record-input", "test.wav" }));
+    try std.testing.expectError(error.MidiInputRequired, read(&.{ "--control-channel", "1" }));
+    try std.testing.expectError(error.TouchRequired, read(&.{ "--framebuffer", "/dev/fb1" }));
+    try std.testing.expectError(error.NumberOutOfRange, read(&.{ "--input-channels", "65" }));
+    try std.testing.expectError(error.ValueMissing, read(&.{ "--touch", "--silent" }));
+    try std.testing.expectError(error.SeparateDevicesRequired, read(&.{ "--touch", "a", "--panel", "a" }));
 }

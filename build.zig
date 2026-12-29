@@ -111,7 +111,7 @@ pub fn build(b: *std.Build) !void {
         // Linked into itself it could not open the sound library of the system.
         .linkage = if (target.result.os.tag == .linux) .dynamic else null,
     });
-    b.step("player", "Build the player without a window. Add -Dtarget=x86_64-windows or x86_64-linux-gnu").dependOn(&b.addInstallArtifact(without, .{}).step);
+    b.step("player", "Build the performance player. Add -Dtarget=x86_64-windows or x86_64-linux-gnu").dependOn(&b.addInstallArtifact(without, .{}).step);
 
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();

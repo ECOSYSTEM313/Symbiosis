@@ -1,5 +1,5 @@
 [Unit]
-Description=Symbiosis headless performance player
+Description=Symbiosis performance player
 After=sound.target
 ConditionPathExists=/usr/share/symbiosis/Performance.symbiosis
 # Retry when a USB interface appears late or reconnects.
@@ -11,7 +11,8 @@ DynamicUser=yes
 SupplementaryGroups=audio
 WorkingDirectory=/usr/share/symbiosis
 EnvironmentFile=/etc/symbiosis/player.conf
-ExecStart=/usr/bin/symbiosis-player --system alsa --device ${DEVICE} --rate ${RATE} --frames ${FRAMES} /usr/share/symbiosis/Performance.symbiosis
+# A standalone $HARDWARE expands to zero or more arguments. See player.conf.
+ExecStart=/usr/bin/symbiosis-player --system alsa --device ${DEVICE} --rate ${RATE} --frames ${FRAMES} $HARDWARE /usr/share/symbiosis/Performance.symbiosis
 Restart=on-failure
 RestartSec=10s
 RestartPreventExitStatus=2

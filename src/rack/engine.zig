@@ -360,16 +360,23 @@ pub fn dropMix(e: *Engine) void {
     e.kept = null;
 }
 pub fn render(e: *Engine, out: []sig.Pair) void {
+    e.renderDuplex(out, &.{}, 0);
+}
+
+/// Synchronous device input for this callback only. The driver has already
+/// aligned the input frames to playback. Never retain the borrowed samples.
+pub fn renderDuplex(e: *Engine, out: []sig.Pair, samples: []const f32, channels: usize) void {
     const calm = Calm.hold();
     defer calm.drop();
     if (e.sides) |s| s.begin(out.len);
     if (out.len == 0) return;
-    e.play(out);
+    const valid = channels > 0 and channels <= sig.inputs and samples.len % channels == 0 and samples.len / channels == out.len;
+    e.play(out, samples, if (valid) channels else 0);
     const ear = if (e.sides) |s| s.of(e.cue.load(.monotonic)) orelse out else out;
     e.preview.mix(@floatCast(e.rate), ear);
     e.click.mix(@floatCast(e.rate), ear);
 }
-fn play(e: *Engine, out: []sig.Pair) void {
+fn play(e: *Engine, out: []sig.Pair, samples: []const f32, channels: usize) void {
     // Another song waits until this one is gone, unless that is silent anyway.
     var leaves = if (e.staged()) |new| e.quiet <= patience and e.plan != null and new.strange(e.plan.?) else false;
     if (!leaves) e.change(0);
@@ -380,7 +387,7 @@ fn play(e: *Engine, out: []sig.Pair) void {
     const history = e.dj.load(.acquire);
     const playing = e.transport.begin(e);
     const live = e.listen(out.len);
-    const open = if (e.host) |h| h.loud(out.len) else if (e.inlet) |x| x.begin(e.time, out.len) else false;
+    const open = if (channels != 0) true else if (e.host) |h| h.loud(out.len) else if (e.inlet) |x| x.begin(e.time, out.len) else false;
     if (playing or live.len > 0 or open or outlet != null or e.turned()) e.quiet = 0;
     const rests = e.quiet > patience;
     if (rests) if (e.plan) |p| p.rest();
@@ -414,7 +421,13 @@ fn play(e: *Engine, out: []sig.Pair) void {
         const first = heard;
         while (heard < live.len and live[heard].frame < done + ctx.frames) : (heard += 1) live[heard].frame -= @intCast(done);
         ctx.live = live[first..heard];
-        ctx.input = if (e.host) |h| h.read(&e.input, done, ctx.frames) else if (e.inlet) |x| x.read(&e.input, ctx.frames) else null;
+        ctx.input = if (channels != 0) blk: {
+            for (0..ctx.frames) |i| for (0..channels) |c| {
+                const x = samples[(done + i) * channels + c];
+                e.input[c][i] = if (std.math.isFinite(x)) x else 0;
+            };
+            break :blk .{ .count = channels, .data = &e.input };
+        } else if (e.host) |h| h.read(&e.input, done, ctx.frames) else if (e.inlet) |x| x.read(&e.input, ctx.frames) else null;
         if (e.sides) |s| {
             s.at = done;
             if (s.calibration) |*tap| if (ctx.input) |input| {

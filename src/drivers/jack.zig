@@ -52,6 +52,9 @@ state: drivers.State = .{},
 source: ?drivers.Source = null,
 ports: []*Port,
 floats: []f32,
+inputs: []*Port,
+input: []f32,
+manual: bool,
 late: u32 = 0,
 
 fn connected(api: *const Api) drivers.Error!*Client {
@@ -59,36 +62,58 @@ fn connected(api: *const Api) drivers.Error!*Client {
     return api.client_open("Symbiosis", no_start, &status) orelse error.NoDevice;
 }
 /// How many outputs of the computer there are.
-fn outputs(api: *const Api, c: *Client) u32 {
-    const names = api.get_ports(c, null, audio_type, is_physical | is_input) orelse return 0;
+fn physical(api: *const Api, c: *Client, flags: c_ulong) u32 {
+    const names = api.get_ports(c, null, audio_type, is_physical | flags) orelse return 0;
     defer api.free(@ptrCast(names));
     return @intCast(@min(drivers.most_channels, std.mem.len(names)));
 }
 pub fn open(alloc: std.mem.Allocator, api: *const Api, wish: drivers.Wish) drivers.Error!*Jack {
+    const width = if (wish.capture != null) wish.input_channels else 0;
+    const manual = if (wish.capture) |id| blk: {
+        if (width == 0 or width > drivers.most_channels) return error.FormatNotSupported;
+        if (std.mem.eql(u8, id, "manual")) break :blk true;
+        if (!std.mem.eql(u8, id, "default")) return error.NoDevice;
+        break :blk false;
+    } else false;
     const c = try connected(api);
     errdefer _ = api.client_close(c);
     // It can also run into another program and have no output of the computer at all.
-    const channels = std.math.clamp(@min(wish.channels, @max(2, outputs(api, c))), 1, drivers.most_channels);
+    const channels = std.math.clamp(@min(wish.channels, @max(2, physical(api, c, is_input))), 1, drivers.most_channels);
     const frames = api.get_buffer_size(c);
+    const rate = api.get_sample_rate(c);
+    if (rate < 8000 or rate > 768000 or frames == 0) return error.FormatNotSupported;
     const x = try alloc.create(Jack);
     errdefer alloc.destroy(x);
     const ports = try alloc.alloc(*Port, channels);
     errdefer alloc.free(ports);
+    const inputs = try alloc.alloc(*Port, width);
+    errdefer alloc.free(inputs);
+    const input = try alloc.alloc(f32, width * drivers.most_frames);
+    errdefer alloc.free(input);
+    @memset(input, 0);
     for (ports, 1..) |*p, i| {
         var buf: [16]u8 = undefined;
         p.* = api.port_register(c, std.fmt.bufPrintSentinel(&buf, "out_{d}", .{i}, 0) catch unreachable, audio_type, is_output, 0) orelse return error.DeviceFailed;
+    }
+    for (inputs, 1..) |*p, i| {
+        var buf: [16]u8 = undefined;
+        p.* = api.port_register(c, std.fmt.bufPrintSentinel(&buf, "in_{d}", .{i}, 0) catch unreachable, audio_type, is_input, 0) orelse return error.DeviceFailed;
     }
     x.* = .{
         .api = api,
         .alloc = alloc,
         .client = c,
         .ports = ports,
+        .inputs = inputs,
+        .input = input,
+        .manual = manual,
         .floats = try alloc.alloc(f32, channels * drivers.most_frames),
-        .got = .{ .rate = api.get_sample_rate(c), .channels = channels, .frames = frames, .held = frames },
+        .got = .{ .rate = rate, .channels = channels, .input_channels = width, .frames = frames, .held = frames },
     };
     return x;
 }
 pub fn start(x: *Jack, source: drivers.Source) drivers.Error!void {
+    if (x.inputs.len > 0 and source.duplex == null) return error.FormatNotSupported;
     x.source = source;
     x.api.on_shutdown(x.client, &gone, x);
     if (x.api.set_process_callback(x.client, &process, x) != 0) return error.DeviceFailed;
@@ -96,9 +121,24 @@ pub fn start(x: *Jack, source: drivers.Source) drivers.Error!void {
     if (x.api.activate(x.client) != 0) return error.DeviceFailed;
     x.state.first.store(true, .release);
     // Only now can they be connected.
-    const names = x.api.get_ports(x.client, null, audio_type, is_physical | is_input) orelse return;
-    defer x.api.free(@ptrCast(names));
-    for (x.ports, 0..) |p, i| _ = x.api.connect(x.client, x.api.port_name(p) orelse continue, names[i] orelse break);
+    if (x.api.get_ports(x.client, null, audio_type, is_physical | is_input)) |names| {
+        defer x.api.free(@ptrCast(names));
+        for (x.ports, 0..) |p, i| {
+            const target = names[i] orelse break;
+            _ = x.api.connect(x.client, x.api.port_name(p) orelse continue, target);
+        }
+    }
+    // Hardware capture sources are outputs in the JACK graph. Keep inputs
+    // patchable even on a headless server with no physical playback ports.
+    if (x.inputs.len > 0 and !x.manual) {
+        if (x.api.get_ports(x.client, null, audio_type, is_physical | is_output)) |names| {
+            defer x.api.free(@ptrCast(names));
+            for (x.inputs, 0..) |p, i| {
+                const source_name = names[i] orelse break;
+                _ = x.api.connect(x.client, source_name, x.api.port_name(p) orelse continue);
+            }
+        }
+    }
     if (x.api.port_get_latency_range) |f| {
         var r = Range{ .min = 0, .max = 0 };
         f(x.ports[0], 1, &r);
@@ -110,6 +150,8 @@ pub fn stop(x: *Jack) void {
     _ = x.api.client_close(x.client);
     x.alloc.free(x.ports);
     x.alloc.free(x.floats);
+    x.alloc.free(x.inputs);
+    x.alloc.free(x.input);
     x.alloc.destroy(x);
 }
 fn process(frames: u32, context: ?*anyopaque) callconv(.c) c_int {
@@ -120,7 +162,19 @@ fn process(frames: u32, context: ?*anyopaque) callconv(.c) c_int {
     while (at < frames) {
         const n = @min(drivers.most_frames, frames - at);
         const part = x.floats[0 .. n * wide];
-        x.source.?.ask(part, @intCast(wide), @atomicLoad(u32, &x.late, .monotonic) + at);
+        const input = x.input[0 .. n * x.inputs.len];
+        var missing = false;
+        for (x.inputs, 0..) |p, k| {
+            if (x.api.port_get_buffer(p, frames)) |ptr| {
+                const from: [*]const f32 = @ptrCast(@alignCast(ptr));
+                for (from[at..][0..n], 0..) |v, i| input[i * x.inputs.len + k] = if (std.math.isFinite(v)) v else 0;
+            } else {
+                for (0..n) |i| input[i * x.inputs.len + k] = 0;
+                missing = true;
+            }
+        }
+        if (missing) _ = x.state.input_gaps.fetchAdd(1, .monotonic);
+        x.source.?.exchange(part, @intCast(wide), @atomicLoad(u32, &x.late, .monotonic) + at, input, x.got.input_channels);
         for (x.ports, 0..) |p, k| {
             const to: [*]f32 = @ptrCast(@alignCast(x.api.port_get_buffer(p, frames) orelse continue));
             for (to[at..][0..n], 0..) |*y, i| y.* = part[i * wide + k];
@@ -144,6 +198,16 @@ pub fn list(api: *const Api, to: []drivers.Device) usize {
     if (to.len == 0) return 0;
     const c = connected(api) catch return 0;
     defer _ = api.client_close(c);
-    to[0] = .{ .system = .jack, .id = .from("jack"), .name = .from("JACK or PipeWire"), .channels = outputs(api, c), .rate = api.get_sample_rate(c), .usual = true };
+    to[0] = .{ .system = .jack, .id = .from("jack"), .name = .from("JACK or PipeWire"), .channels = physical(api, c, is_input), .rate = api.get_sample_rate(c), .usual = true };
     return 1;
+}
+pub fn listInputs(api: *const Api, to: []drivers.Device) usize {
+    if (to.len == 0) return 0;
+    const c = connected(api) catch return 0;
+    defer _ = api.client_close(c);
+    const rate = api.get_sample_rate(c);
+    to[0] = .{ .system = .jack, .id = .from("default"), .name = .from("JACK or PipeWire capture"), .channels = physical(api, c, is_output), .rate = rate, .usual = true };
+    if (to.len == 1) return 1;
+    to[1] = .{ .system = .jack, .id = .from("manual"), .name = .from("JACK or PipeWire unconnected inputs"), .rate = rate };
+    return 2;
 }

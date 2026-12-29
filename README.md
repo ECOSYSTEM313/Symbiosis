@@ -51,7 +51,8 @@ zig build test-graph               # offline graph and worker correctness checks
 zig build bench-graph -Doptimize=ReleaseSafe  # graph compiler and six decks, no device
 zig build bench-scheduler -Doptimize=ReleaseSafe  # offline serial and worker timings
 zig build plugins -Doptimize=ReleaseFast   # the devices as plug-ins for other programs
-zig build player -Dtarget=x86_64-windows   # plays songs on Windows and Linux, without a window
+zig build player -Dtarget=x86_64-windows   # Windows playback
+zig build player -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSafe   # Linux performance player
 ```
 
 The macOS app uses Apple's Command Line Tools and fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) and Asio on the first build. Use `zig build -Dlink=false` to build without those dependencies.
@@ -59,6 +60,8 @@ The macOS app uses Apple's Command Line Tools and fetches [Ableton Link 4.1.1](h
 It opens with a small song to play with. **File > New** gives you two empty MIDI tracks and two audio tracks.
 
 The [real-time scheduling and hardware guide](Docs/Realtime_Scheduling.md) includes an executable multicore experiment, Rust Dragon pedal builds, Linux project packaging and a mini-PC image recipe. Run `zig build test-realtime test-pedal test-appliance` to check these targets without opening an audio device.
+
+The [Linux player setup](Docs/PLATFORMS.md#linux-performance-setup) covers live inputs, recording, ALSA MIDI, touch and hardware controls. Try `symbiosis-player Docs/Cabinets.symbiosis --paused --midi-in virtual` on Linux, then connect a keyboard to **Symbiosis In**.
 
 ## Settings
 
@@ -1952,7 +1955,8 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | [src/watershed](src/watershed) | What takes a sound apart: the bands, the way to the network and the way back |
 | [src/starling](src/starling) | What hears notes: one voice, chords, beats, and the ear that listens while you play |
 | [src/plug](src/plug) | The devices as plug-ins: what each one is, its window, and the three formats |
-| [src/drivers](src/drivers) | The sound of Windows and Linux: WASAPI, ALSA and JACK. [src/player.zig](src/player.zig) plays songs through them |
+| [src/drivers](src/drivers) | WASAPI, ALSA, JACK, Linux MIDI, touchscreen input and WAV recording for the [player](src/player.zig) |
+| [src/performance](src/performance) | Hardware actions and feedback, the session adapter and the touch panel |
 | [src/app](src/app) | The project and its files, versions, recording, automation, export, undo, audio and MIDI devices, the interface and the Mac window |
 
 - **A patch compiles to a plan.** Editing cables never touches what is playing. The main thread compiles a new plan and the audio thread changes over at its next block.
@@ -1986,7 +1990,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 
 ## Limits
 
-- The app runs on macOS. Windows and Linux only have a [player without a window](Docs/PLATFORMS.md) so far, which knows no input, no MIDI and no plug-ins and reads WAV files only. It was tried in a virtual machine and under Wine, not yet on a real computer of either kind.
+- The full editor runs on macOS. The [Windows and Linux players](Docs/PLATFORMS.md) use WAV media and omit plug-ins. Windows has playback only. Linux adds live input, WAV recording, MIDI and an optional performance screen. Physical hardware tests are still pending.
 - Recall keeps 60 seconds of sound. A minute takes 23 MB for each track at 48 kHz and more at higher rates. All tracks share 256 MB, about ten of them at 48 kHz. Beyond that, the track that has not listened for longest gives its memory away, and a track for which there is no room keeps nothing.
 - The graphics processor paints the windows on Macs with Apple silicon. Windows of our own plug-ins in other programs are still painted by the main processor. If something ever looks wrong, `defaults write com.deastrobooking.symbiosis PlainDrawing -bool YES` turns it off from the next start on.
 - The control surfaces follow the papers of their makers and what others have measured. None of them was here, so what a real one does was not yet tried. Displays that are no MIDI devices, such as those of the Pushes, stay dark.

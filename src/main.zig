@@ -556,6 +556,9 @@ test {
     _ = @import("rack/vintage_tests.zig");
     _ = @import("rack/celestial_tests.zig");
     _ = @import("rack/cabinet_tests.zig");
+    _ = @import("performance/control.zig");
+    _ = @import("performance/panel.zig");
+    _ = @import("performance/tests.zig");
     _ = @import("motion/tests.zig");
     _ = @import("app/recall_tests.zig");
     _ = @import("app/retrace_tests.zig");

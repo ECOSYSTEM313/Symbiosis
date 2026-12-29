@@ -10,6 +10,9 @@ pub const pcm = @import("pcm.zig");
 pub const Wasapi = @import("wasapi.zig");
 pub const Alsa = @import("alsa.zig");
 pub const Jack = @import("jack.zig");
+pub const Record = @import("record.zig");
+pub const Seq = @import("seq.zig");
+pub const Touch = @import("touch.zig");
 pub const Options = @import("options.zig");
 
 pub const most_channels = 64;
@@ -49,6 +52,9 @@ pub const Device = struct {
 pub const Wish = struct {
     /// Empty for the usual one.
     id: []const u8 = "",
+    /// Input is off unless a capture device is explicitly requested.
+    capture: ?[]const u8 = null,
+    input_channels: u32 = 2,
     rate: u32 = 48000,
     frames: u32 = 256,
     channels: u32 = 2,
@@ -60,6 +66,7 @@ pub const Wish = struct {
 pub const Got = struct {
     rate: u32,
     channels: u32,
+    input_channels: u32 = 0,
     /// Asked for at once, and what the device holds in all.
     frames: u32,
     held: u32,
@@ -70,14 +77,26 @@ pub const Got = struct {
 pub const Source = struct {
     context: *anyopaque,
     fill: *const fn (context: *anyopaque, to: []f32, channels: u32, late: u32) void,
+    /// Same frame count in both directions. Input is interleaved and borrowed
+    /// only for this call. The driver fills any gaps with silence.
+    duplex: ?*const fn (context: *anyopaque, to: []f32, channels: u32, late: u32, input: []const f32, input_channels: u32) void = null,
     pub fn ask(s: Source, to: []f32, channels: u32, late: u32) void {
         s.fill(s.context, to, channels, late);
+    }
+    pub fn exchange(s: Source, to: []f32, channels: u32, late: u32, input: []const f32, input_channels: u32) void {
+        if (input_channels == 0) return s.ask(to, channels, late);
+        std.debug.assert(input.len == to.len / channels * input_channels);
+        s.duplex.?(s.context, to, channels, late, input, input_channels);
     }
 };
 /// What the thread of a device tells everyone else.
 pub const State = struct {
     /// So often the device had nothing to play.
     drops: std.atomic.Value(u32) = .init(0),
+    /// Capture overruns, tracked separately from playback underruns.
+    input_drops: std.atomic.Value(u32) = .init(0),
+    /// Blocks with missing input frames or channels, including startup.
+    input_gaps: std.atomic.Value(u32) = .init(0),
     calls: std.atomic.Value(u32) = .init(0),
     /// It has been unplugged or switched off, or somebody has changed what it does. The
     /// thread is at its end, and `stop` is still to be called.
@@ -95,6 +114,7 @@ pub const Stream = union(System) {
     jack: *Jack,
 
     pub fn open(alloc: std.mem.Allocator, system: System, wish: Wish) Error!Stream {
+        if (system == .wasapi and wish.capture != null) return error.FormatNotSupported;
         return switch (system) {
             .wasapi => if (Wasapi.Api.system) |a| .{ .wasapi = try Wasapi.open(alloc, a, wish) } else error.NoDriver,
             .alsa => .{ .alsa = try Alsa.open(alloc, try Alsa.Api.load(), wish) },
@@ -139,6 +159,16 @@ pub fn list(to: []Device) usize {
     };
     return n;
 }
+/// Capture-only devices need not appear in the playback list.
+pub fn listInputs(to: []Device) usize {
+    var n: usize = 0;
+    for (systems) |system| n += switch (system) {
+        .wasapi => 0,
+        .alsa => if (Alsa.Api.load()) |a| Alsa.listInputs(a, to[n..]) else |_| 0,
+        .jack => if (Jack.Api.load()) |a| Jack.listInputs(a, to[n..]) else |_| 0,
+    };
+    return n;
+}
 
 test "a name that is too long is cut between two letters" {
     const N = Name(5);
@@ -154,6 +184,9 @@ test {
     _ = Alsa;
     _ = Jack;
     _ = Options;
+    _ = Record;
+    _ = Seq;
+    _ = Touch;
 }
 extern "c" fn dlopen([*:0]const u8, c_int) ?*anyopaque;
 extern "c" fn dlsym(*anyopaque, [*:0]const u8) ?*anyopaque;

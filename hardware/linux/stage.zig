@@ -13,6 +13,7 @@ const service = "etc/systemd/system/symbiosis-player.service";
 const wants = "etc/systemd/system/multi-user.target.wants";
 const enabled = wants ++ "/symbiosis-player.service";
 const player = "usr/bin/symbiosis-player";
+const docs = "usr/share/doc/symbiosis/";
 
 pub fn main(init: std.process.Init) !void {
     const a = init.arena.allocator();
@@ -29,7 +30,7 @@ pub fn main(init: std.process.Init) !void {
     errdefer cwd.deleteTree(io, dest) catch {};
     defer root.close(io);
     const files = try pack(io, a, cwd, args[3], root);
-    try cwd.copyFile("LICENSE", root, "usr/share/doc/symbiosis/LICENSE", io, .{ .make_path = true });
+    try licenses(io, cwd, root);
     const target = try std.fmt.allocPrint(a, "-Dtarget={t}-linux-gnu", .{arch});
     const prefix = try std.fs.path.join(a, &.{ dest, "usr" });
     var child = try std.process.spawn(io, .{ .argv = &.{ "zig", "build", "player", target, "-Doptimize=ReleaseSafe", "--prefix", prefix } });
@@ -40,6 +41,15 @@ pub fn main(init: std.process.Init) !void {
     try checkElf(try root.readFile(io, player, &header), arch);
     try enable(io, root);
     std.debug.print("Staged {t} player, project and {d} WAV files in {s}\n", .{ arch, files, dest });
+}
+
+// The rack includes Grain and the performance display embeds the same
+// lettering masks as the desktop. Keep their notices with the executable.
+fn licenses(io: Io, repo: Dir, root: Dir) !void {
+    try root.createDirPath(io, docs);
+    try repo.copyFile("LICENSE", root, docs ++ "LICENSE", io, .{});
+    try repo.copyFile("src/grain/LICENSE", root, docs ++ "GRAIN-LICENSE.txt", io, .{});
+    try repo.copyFile("src/app/assets/FONT-LICENSE.txt", root, docs ++ "FONT-LICENSE.txt", io, .{});
 }
 
 fn fresh(io: Io, cwd: Dir, path: []const u8) !Dir {
@@ -196,9 +206,32 @@ test "a fresh overlay enables only its own player and refuses a reused destinati
     const active = try root.readFile(io, enabled, &buf);
     try T.expectEqualStrings(@embedFile("symbiosis-player.service"), active);
     try T.expect(std.mem.find(u8, active, "ExecStart=/" ++ player ++ " ") != null);
-    try T.expect(std.mem.find(u8, active, "/" ++ song) != null);
+    try T.expect(std.mem.find(u8, active, " $HARDWARE /" ++ song ++ "\n") != null);
     try T.expect(std.mem.find(u8, active, "--seconds") == null);
-    try T.expectEqualStrings(@embedFile("player.conf"), try root.readFile(io, "etc/symbiosis/player.conf", &buf));
+    try T.expectEqual(1, std.mem.count(u8, active, "\nSupplementaryGroups="));
+    try T.expect(std.mem.find(u8, active, "\nSupplementaryGroups=audio\n") != null);
+    const config = try root.readFile(io, "etc/symbiosis/player.conf", &buf);
+    try T.expectEqualStrings(@embedFile("player.conf"), config);
+    try T.expectEqual(1, std.mem.count(u8, config, "\nHARDWARE="));
+    try T.expect(std.mem.find(u8, config, "\nHARDWARE=\n") != null);
+}
+
+test "the overlay includes the rack and touchscreen notices" {
+    var tmp = T.tmpDir(.{});
+    defer tmp.cleanup();
+    const io = T.io;
+    try tmp.dir.createDirPath(io, "src/grain");
+    try tmp.dir.createDirPath(io, "src/app/assets");
+    try tmp.dir.writeFile(io, .{ .sub_path = "LICENSE", .data = "app" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "src/grain/LICENSE", .data = "rack" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "src/app/assets/FONT-LICENSE.txt", .data = "fonts" });
+    const root = try fresh(io, tmp.dir, "overlay");
+    defer root.close(io);
+    try licenses(io, tmp.dir, root);
+    var buf: [32]u8 = undefined;
+    try T.expectEqualStrings("app", try root.readFile(io, docs ++ "LICENSE", &buf));
+    try T.expectEqualStrings("rack", try root.readFile(io, docs ++ "GRAIN-LICENSE.txt", &buf));
+    try T.expectEqualStrings("fonts", try root.readFile(io, docs ++ "FONT-LICENSE.txt", &buf));
 }
 
 test "staging includes only referenced WAVs, once per path, across decks, takes, origins and timeline" {

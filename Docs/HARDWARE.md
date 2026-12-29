@@ -21,9 +21,9 @@ Measured on the source of this date.
 | --- | --- | --- |
 | Processor time | The greeting song (38 modules) takes 12 to 14 percent of one M3 Pro core on average, about 30 percent in the slowest 1 of 100 steps | **One fast core matters.** The whole rack is computed on one thread, so more cores do not help it |
 | Memory | About 45 MB for that song without a window, 18 MB for a small one | Any Linux board has enough. Long recordings and large samples come on top |
-| Program | 19 to 22 MB, the player alone | No storage problem |
+| Program | About 38 MiB for the ReleaseSafe Linux performance player on ARM64 and x86-64 | No storage problem |
 | State | 323 KB for the engine, 4.9 KB for each module, and more where a module has its own buffers: one filter is 16 KB per voice | Too much for most microcontrollers as it is |
-| Screen | The window is at least 1000 × 640 points, painted at two pixels a point | **It needs 2000 × 1280 pixels today.** A 1080p or 800 × 480 touch screen cannot show it |
+| Screen | The window is at least 1000 × 640 points, painted at two pixels a point | The Mac editor needs 2000 × 1280 pixels at that scale. The separate Linux performance panel fits 800 × 480 and smaller displays down to 240 × 240 |
 
 The timings were taken while the Mac was busy with other work. Single calls took longer now and then, which says more about the system than about the engine.
 
@@ -98,22 +98,22 @@ Ready-made ground for this, if we would rather not do all of it: **Bela Gem** (a
 
 ## What we have to build
 
-In the order that gets a playable box soonest.
+The [Linux performance player](PLATFORMS.md#linux-performance-setup) now plays one project with or without a screen. The [control layer](../src/performance/control.zig) accepts timestamped actions and returns a display snapshot. A new board can translate its switches and encoders into these same actions without adding board code to the rack. See [the system overlay](Realtime_Scheduling.md#a-uefi-mini-pc-image) for boot configuration.
 
-| # | Step | Why | Size |
+| # | Step | Why | Status or size |
 | --- | --- | --- | --- |
 | 1 | **Run the player on real hardware**: an N150 mini PC and a Pi 5. Record load, dropouts and the smallest buffer | Turns the estimates above into facts | Small |
-| 2 | **MIDI in and out** on Linux (ALSA sequencer) | A box without it cannot be played | Medium |
-| 3 | **Audio input** on Linux | Recording and effects | Medium |
+| 2 | **Linux MIDI** | One input and output, virtual ports and optional controller mapping | Implemented and tested in a VM |
+| 3 | **Linux audio input** | ALSA and JACK capture, rack monitoring and float WAV recording | Implemented and tested in a VM |
 | 4 | **FLAC and AIFF readers** | Songs made on a Mac open complete | Medium |
-| 5 | **A headless box**: start on power, load a set list, driven by grid, mixer or our control surfaces | A usable stage instrument without any window work | Small to medium |
-| 6 | **A window on Linux**, drawn directly to the screen without a desktop, with touch | The full DAW on the box | Very large |
+| 5 | **Performance appliance** | Boot one project and control it with MIDI or a separate panel | Service and controls implemented. Board boot and set list changes remain |
+| 6 | **Linux display** | Framebuffer performance controls and single-pointer touch work in a VM | Full editor remains |
 | 7 | **One pixel a point, and a layout for small screens** | 1080p and 7 to 10 inch screens | Large, part of step 6 |
 | 8 | **The audio thread across several cores** | Makes four slow cores as good as one fast one. The biggest gain for ARM boards | Large, and worth designing early |
 | 9 | **A device on a Daisy**: take one effect, run it from the source we have | Proof that our sounds can live in a pedal | Medium |
 | 10 | **Plug-ins on Linux** (CLAP, VST3) | Only those built for the box's processor will load | Large |
 
-Step 5 is the shortest way to something people can hold.
+For the first physical test, play a held key while reconnecting the panel, sweep the level, launch scenes and check a recording for gaps. Measure round-trip latency with the same interface that will ship.
 
 ## A first build
 

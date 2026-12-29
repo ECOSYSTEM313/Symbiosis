@@ -30,6 +30,16 @@ const Ramp = struct {
         return .{ .context = r, .fill = &fill };
     }
 };
+/// Echo input on the same channel, wrapping around for extra outputs.
+fn echo(_: *anyopaque, to: []f32, channels: u32, _: u32, input: []const f32, width: u32) void {
+    for (to, 0..) |*v, i| v.* = input[i / channels * width + (i % channels) % width];
+}
+fn loopback() drivers.Source {
+    return .{ .context = &Card.here, .fill = &unasked, .duplex = &echo };
+}
+fn unasked(_: *anyopaque, _: []f32, _: u32, _: u32) void {
+    unreachable;
+}
 /// What a device has played.
 const Tape = struct {
     bytes: [1 << 16]u8 = undefined,
@@ -96,6 +106,22 @@ const Card = struct {
     var name: [64]u8 = undefined;
     var name_len: usize = 0;
     var here: u8 = 0;
+    var mic: u8 = 0;
+    const mic_handle: *anyopaque = &mic;
+    var mic_takes: c_int = 14;
+    var mic_rate: c_uint = 0;
+    var mic_channels: c_uint = 0;
+    var mic_answer: c_int = 0;
+    var start_answer: c_int = 0;
+    var starts: u32 = 0;
+    var waiting: u32 = 0;
+    var mic_bite: c_ulong = 1 << 20;
+    var mic_at: u32 = 0;
+    var reads: u32 = 0;
+    var fail_at: u32 = 0;
+    var read_error: c_long = 0;
+    var prepared: u32 = 0;
+    var resumed: u32 = 0;
     fn reset() void {
         takes = 14;
         most = 8;
@@ -105,14 +131,33 @@ const Card = struct {
         trouble = 0;
         mended = 0;
         bite = 1 << 20;
+        mic_takes = 14;
+        mic_rate = 0;
+        mic_channels = 0;
+        mic_answer = 0;
+        start_answer = 0;
+        starts = 0;
+        waiting = 0;
+        mic_bite = 1 << 20;
+        mic_at = 0;
+        reads = 0;
+        fail_at = 0;
+        read_error = 0;
+        prepared = 0;
+        resumed = 0;
     }
     const api = Alsa.Api{
         .pcm_open = @ptrCast(&open),
         .pcm_close = @ptrCast(&close),
         .pcm_drop = @ptrCast(&fine),
+        .pcm_start = @ptrCast(&startMic),
+        .pcm_avail = @ptrCast(&available),
         .pcm_wait = @ptrCast(&wait),
         .pcm_delay = @ptrCast(&delay),
         .pcm_writei = @ptrCast(&writei),
+        .pcm_readi = @ptrCast(&readi),
+        .pcm_prepare = @ptrCast(&prepare),
+        .pcm_resume = @ptrCast(&resumeMic),
         .pcm_recover = @ptrCast(&recover),
         .pcm_hw_params_malloc = @ptrCast(&make),
         .pcm_hw_params_free = @ptrCast(&nothing),
@@ -137,7 +182,7 @@ const Card = struct {
         .pcm_info_free = @ptrCast(&nothing),
         .pcm_info_set_device = @ptrCast(&setDevice),
         .pcm_info_set_subdevice = @ptrCast(&nothing),
-        .pcm_info_set_stream = @ptrCast(&nothing),
+        .pcm_info_set_stream = @ptrCast(&setDirection),
         .pcm_info_get_name = @ptrCast(&infoName),
         .card_next = @ptrCast(&cardNext),
         .ctl_open = @ptrCast(&ctlOpen),
@@ -158,12 +203,14 @@ const Card = struct {
         to.* = &here;
         return 0;
     }
-    fn open(to: *?*anyopaque, id: [*:0]const u8, _: c_int, _: c_int) callconv(.c) c_int {
+    fn open(to: *?*anyopaque, id: [*:0]const u8, direction: c_int, flags: c_int) callconv(.c) c_int {
+        if (flags != 1) return -22;
+        if (direction == 1 and mic_answer < 0) return mic_answer;
         if (answer < 0) return answer;
         name_len = std.mem.len(id);
         @memcpy(name[0..name_len], id[0..name_len]);
         opened += 1;
-        to.* = &here;
+        to.* = if (direction == 1) &mic else &here;
         return 0;
     }
     fn close(_: *anyopaque) callconv(.c) c_int {
@@ -173,6 +220,17 @@ const Card = struct {
     fn wait(_: *anyopaque, _: c_int) callconv(.c) c_int {
         rest();
         return 1;
+    }
+    fn startMic(h: *anyopaque) callconv(.c) c_int {
+        std.debug.assert(h == mic_handle);
+        starts += 1;
+        return start_answer;
+    }
+    fn available(h: *anyopaque) callconv(.c) c_long {
+        std.debug.assert(h == mic_handle and starts != 0);
+        if (waiting == 0) return @intCast(2 * period);
+        waiting -= 1;
+        return @intCast(period - 1);
     }
     fn delay(_: *anyopaque, to: *c_long) callconv(.c) c_int {
         to.* = 77;
@@ -195,24 +253,55 @@ const Card = struct {
         tape.add(from[0 .. n * channels * kind.size()]);
         return @intCast(n);
     }
+    fn readi(h: *anyopaque, to: [*]u8, frames: c_ulong) callconv(.c) c_long {
+        std.debug.assert(h == mic_handle);
+        reads += 1;
+        if (reads == fail_at) return read_error;
+        const n = @min(frames, mic_bite);
+        const kind: pcm.Kind = switch (mic_takes) {
+            14 => .f32,
+            10 => .s32,
+            6 => .s24_low,
+            32 => .s24_packed,
+            else => .s16,
+        };
+        for (0..n) |frame| for (0..mic_channels) |ch| {
+            const sample = Ramp.value(mic_at + @as(u32, @intCast(frame)), @intCast(ch));
+            const offset = (frame * mic_channels + ch) * kind.size();
+            pcm.write(kind, &.{sample}, to[offset..][0..kind.size()]);
+        };
+        mic_at += @intCast(n);
+        return @intCast(n);
+    }
+    fn prepare(h: *anyopaque) callconv(.c) c_int {
+        std.debug.assert(h == mic_handle);
+        prepared += 1;
+        return 0;
+    }
+    fn resumeMic(h: *anyopaque) callconv(.c) c_int {
+        std.debug.assert(h == mic_handle);
+        resumed += 1;
+        return -11;
+    }
     fn recover(_: *anyopaque, status: c_int, _: c_int) callconv(.c) c_int {
         mended += 1;
         return if (status == -19) status else 0;
     }
-    fn testFormat(_: *anyopaque, _: *anyopaque, f: c_int) callconv(.c) c_int {
-        return if (f == takes) 0 else -22;
+    fn testFormat(h: *anyopaque, _: *anyopaque, f: c_int) callconv(.c) c_int {
+        return if (f == (if (h == mic_handle) mic_takes else takes)) 0 else -22;
     }
-    fn setFormat(_: *anyopaque, _: *anyopaque, f: c_int) callconv(.c) c_int {
-        format = f;
+    fn setFormat(h: *anyopaque, _: *anyopaque, f: c_int) callconv(.c) c_int {
+        if (h != mic_handle) format = f;
         return 0;
     }
-    fn setChannels(_: *anyopaque, _: *anyopaque, n: *c_uint) callconv(.c) c_int {
+    fn setChannels(h: *anyopaque, _: *anyopaque, n: *c_uint) callconv(.c) c_int {
         n.* = @min(n.*, most);
-        channels = n.*;
+        if (h == mic_handle) mic_channels = n.* else channels = n.*;
         return 0;
     }
-    fn setRate(_: *anyopaque, _: *anyopaque, r: *c_uint, _: ?*c_int) callconv(.c) c_int {
+    fn setRate(h: *anyopaque, _: *anyopaque, r: *c_uint, _: ?*c_int) callconv(.c) c_int {
         if (r.* > 96000) r.* = 96000;
+        if (h == mic_handle and mic_rate != 0) r.* = mic_rate;
         rate = r.*;
         return 0;
     }
@@ -240,6 +329,10 @@ const Card = struct {
     // Two cards: the first plays on two devices and has one that only records, the second
     // has nothing.
     var asked: c_uint = 0;
+    var stream: c_int = 0;
+    fn setDirection(_: *anyopaque, direction: c_int) callconv(.c) void {
+        stream = direction;
+    }
     fn cardNext(n: *c_int) callconv(.c) c_int {
         n.* = if (n.* < 1) n.* + 1 else -1;
         return 0;
@@ -256,9 +349,11 @@ const Card = struct {
         asked = n;
     }
     fn pcmInfo(_: *anyopaque, _: *anyopaque) callconv(.c) c_int {
+        if (stream == 1) return if (asked == 1) 0 else -2;
         return if (asked == 1) -2 else 0;
     }
     fn infoName(_: *anyopaque) callconv(.c) ?[*:0]const u8 {
+        if (stream == 1) return "Line In";
         return if (asked == 0) "Line Out" else "S/PDIF";
     }
     fn cardId(_: *anyopaque) callconv(.c) ?[*:0]const u8 {
@@ -351,6 +446,108 @@ test "ALSA lists what the system has chosen and every output of the cards" {
     try equal(2, Alsa.list(&Card.api, room[0..2]));
     try equal(1, Alsa.list(&Card.api, room[0..1]));
     try equal(0, Alsa.list(&Card.api, room[0..0]));
+    const inputs = room[0..Alsa.listInputs(&Card.api, &room)];
+    try equal(2, inputs.len);
+    try testing.expectEqualStrings("hw:CARD=Scarlett,DEV=1", inputs[1].id.text());
+    try testing.expectEqualStrings("Scarlett 18i8 USB, Line In", inputs[1].name.text());
+}
+test "ALSA keeps duplex in step across partial reads, writes and capture formats" {
+    for ([_]c_int{ 14, 10, 6, 32, 2 }) |format| {
+        Card.reset();
+        Card.mic_bite = 17;
+        Card.mic_takes = format;
+        Card.bite = 37;
+        const x = try Alsa.open(testing.allocator, &Card.api, .{ .capture = "hw:1", .frames = 96, .channels = 3, .input_channels = 3 });
+        defer x.stop();
+        try equal(3, x.got.input_channels);
+        try equal(1, Card.threshold);
+        try testing.expectEqualStrings("hw:1", Card.name[0..Card.name_len]);
+        try x.start(loopback());
+        try until(full, {});
+        try equal(0, x.state.input_gaps.load(.acquire));
+        try Card.tape.check(.f32, 3, 0);
+    }
+    try equal(0, Card.opened);
+}
+test "ALSA primes playback without consuming or recording missing input and bounds the wait" {
+    for ([_]u32{ 4, 1000 }) |delay| {
+        Card.reset();
+        Card.waiting = delay;
+        Card.bite = 37;
+        const x = try Alsa.open(testing.allocator, &Card.api, .{ .capture = "default", .frames = 512 });
+        {
+            defer x.stop();
+            try x.start(loopback());
+            try until(full, {});
+            try equal(0, x.state.input_gaps.load(.acquire));
+            try equal(0, x.state.drops.load(.acquire));
+            try expect(x.state.calls.load(.acquire) != 0);
+        }
+        try equal(1, Card.starts);
+        const skipped = delay - Card.waiting;
+        try expect(skipped >= 4 and skipped < 8);
+        for (0..skipped * 512 * 2) |i| try equal(0, Card.tape.sample(.f32, i));
+        try Card.tape.check(.f32, 2, skipped * 512);
+    }
+}
+test "ALSA pads capture gaps exactly once and recovers without waiting on the mic" {
+    for ([_]c_long{ -11, -4, -32, -86, 0 }) |failure| {
+        Card.reset();
+        Card.mic_bite = 32;
+        Card.fail_at = 4; // A complete block, half a block and a missing half.
+        Card.read_error = failure;
+        const x = try Alsa.open(testing.allocator, &Card.api, .{ .capture = "default", .frames = 64, .input_channels = 1 });
+        {
+            defer x.stop();
+            try x.start(loopback());
+            try until(full, {});
+            try equal(1, x.state.input_gaps.load(.acquire));
+            try equal(0, x.state.drops.load(.acquire));
+            try equal(@as(u32, @intFromBool(failure == -32)), x.state.input_drops.load(.acquire));
+            for (0..192) |i| {
+                const want: i64 = if (i >= 96 and i < 128) 0 else @intCast((i + 1 - (if (i >= 128) @as(usize, 32) else 0)) * 8);
+                for (0..2) |ch| try equal(want, Card.tape.sample(.f32, 2 * i + ch));
+            }
+        }
+        try equal(@as(u32, @intFromBool(failure == -32)), Card.prepared);
+        try equal(1 + Card.prepared, Card.starts);
+        try equal(@as(u32, @intFromBool(failure == -86)), Card.resumed);
+        try equal(0, Card.opened);
+    }
+}
+test "ALSA unwinds both directions on unplug, rate mismatch and failed setup" {
+    const wish = drivers.Wish{ .capture = "default" };
+    Card.reset();
+    Card.mic_answer = -13;
+    try testing.expectError(error.NotAllowed, Alsa.open(testing.allocator, &Card.api, wish));
+    Card.mic_answer = 0;
+    Card.mic_rate = 44100;
+    try testing.expectError(error.FormatNotSupported, Alsa.open(testing.allocator, &Card.api, wish));
+    Card.mic_rate = 0;
+    try testing.expectError(error.FormatNotSupported, drivers.Stream.open(testing.allocator, .wasapi, wish));
+    try testing.checkAllAllocationFailures(testing.allocator, struct {
+        fn f(alloc: std.mem.Allocator) !void {
+            (try Alsa.open(alloc, &Card.api, .{ .capture = "default" })).stop();
+        }
+    }.f, .{});
+    for ([_]bool{ true, false }) |at_start| {
+        Card.reset();
+        if (at_start) Card.start_answer = -19;
+        Card.fail_at = 2;
+        Card.read_error = -19;
+        const x = try Alsa.open(testing.allocator, &Card.api, wish);
+        defer x.stop();
+        var r = Ramp{};
+        try testing.expectError(error.FormatNotSupported, x.start(r.source()));
+        try x.start(loopback());
+        try until(struct {
+            fn f(y: *Alsa) bool {
+                return y.state.lost.load(.acquire);
+            }
+        }.f, x);
+        try equal(@as(u32, @intFromBool(!at_start)), x.state.calls.load(.acquire));
+    }
+    try equal(0, Card.opened);
 }
 
 /// JACK with three outputs. The tests are its server.
@@ -364,7 +561,11 @@ const Server = struct {
     var rooms: [8][8192]f32 = undefined;
     var wires: usize = 0;
     var here: u8 = 0;
+    var input_wires: usize = 0;
+    var missing: ?*anyopaque = null;
+    var playback = true;
     const physical = [_:null]?[*:0]const u8{ "system:playback_1", "system:playback_2", "system:playback_3" };
+    const mics = [_:null]?[*:0]const u8{ "system:capture_1", "system:capture_2" };
     const api = Jack.Api{
         .client_open = @ptrCast(&open),
         .client_close = @ptrCast(&close),
@@ -414,11 +615,13 @@ const Server = struct {
     fn sizeOf(_: *anyopaque) callconv(.c) u32 {
         return 128;
     }
-    fn register(_: *anyopaque, _: [*:0]const u8, _: [*:0]const u8, _: c_ulong, _: c_ulong) callconv(.c) ?*anyopaque {
+    fn register(_: *anyopaque, name: [*:0]const u8, _: [*:0]const u8, flags: c_ulong, _: c_ulong) callconv(.c) ?*anyopaque {
+        std.debug.assert(std.mem.startsWith(u8, std.mem.span(name), if (flags == 1) "in_" else "out_"));
         ports += 1;
         return &rooms[ports - 1];
     }
     fn bufferOf(p: *anyopaque, _: u32) callconv(.c) ?*anyopaque {
+        if (missing == p) return null;
         return p;
     }
     fn nameOf(_: *anyopaque) callconv(.c) ?[*:0]const u8 {
@@ -427,10 +630,18 @@ const Server = struct {
     fn latency(_: *anyopaque, _: c_int, to: *[2]u32) callconv(.c) void {
         to.* = .{ 200, 300 };
     }
-    fn portsOf(_: *anyopaque, _: ?*anyopaque, _: ?*anyopaque, _: c_ulong) callconv(.c) ?[*:null]const ?[*:0]const u8 {
-        return &physical;
+    fn portsOf(_: *anyopaque, _: ?*anyopaque, _: ?*anyopaque, flags: c_ulong) callconv(.c) ?[*:null]const ?[*:0]const u8 {
+        if (flags == 6) return &mics;
+        std.debug.assert(flags == 5);
+        return if (playback) &physical else null;
     }
-    fn connect(_: *anyopaque, _: [*:0]const u8, _: [*:0]const u8) callconv(.c) c_int {
+    fn connect(_: *anyopaque, from: [*:0]const u8, to: [*:0]const u8) callconv(.c) c_int {
+        if (std.mem.startsWith(u8, std.mem.span(from), "system:capture_")) {
+            std.debug.assert(std.mem.startsWith(u8, std.mem.span(to), "Symbiosis:"));
+            input_wires += 1;
+            return 0;
+        }
+        std.debug.assert(std.mem.startsWith(u8, std.mem.span(to), "system:playback_"));
         wires += 1;
         return 0;
     }
@@ -470,6 +681,47 @@ test "without a JACK that runs there is none, and none is started" {
             (try Jack.open(alloc, &Server.api, .{})).stop();
         }
     }.f, .{});
+    try equal(0, Server.clients);
+}
+test "JACK exposes physical and manual capture and reads each channel even across oversized blocks" {
+    var room: [2]drivers.Device = undefined;
+    try equal(2, Jack.listInputs(&Server.api, &room));
+    try equal(2, room[0].channels);
+    try testing.expectEqualStrings("default", room[0].id.text());
+    try testing.expectEqualStrings("manual", room[1].id.text());
+    try testing.expectError(error.NoDevice, Jack.open(testing.allocator, &Server.api, .{ .capture = "hw:1" }));
+    try testing.expectError(error.FormatNotSupported, Jack.open(testing.allocator, &Server.api, .{ .capture = "default", .input_channels = 0 }));
+    try testing.checkAllAllocationFailures(testing.allocator, struct {
+        fn f(alloc: std.mem.Allocator) !void {
+            (try Jack.open(alloc, &Server.api, .{ .capture = "default" })).stop();
+        }
+    }.f, .{});
+    for ([_][]const u8{ "default", "manual" }, 0..) |mode, i| {
+        Server.wires = 0;
+        Server.input_wires = 0;
+        Server.playback = i == 1;
+        defer Server.playback = true;
+        const x = try Jack.open(testing.allocator, &Server.api, .{ .capture = mode });
+        defer x.stop();
+        try equal(2, x.got.input_channels);
+        try equal(4, Server.ports);
+        try x.start(loopback());
+        try equal(@as(usize, if (i == 0) 0 else 2), Server.wires);
+        try equal(@as(usize, if (i == 0) 2 else 0), Server.input_wires);
+        for (0..2) |ch| {
+            for (0..6001) |frame| Server.rooms[2 + ch][frame] = Ramp.value(@intCast(frame), @intCast(ch));
+        }
+        try equal(0, Server.process.?(6001, Server.context));
+        for (0..2) |ch| try testing.expectEqualSlices(f32, Server.rooms[2 + ch][0..6001], Server.rooms[ch][0..6001]);
+        try equal(0, x.state.input_gaps.load(.acquire));
+        Server.missing = &Server.rooms[3];
+        defer Server.missing = null;
+        Server.rooms[2][2] = std.math.nan(f32);
+        try equal(0, Server.process.?(128, Server.context));
+        try equal(1, x.state.input_gaps.load(.acquire));
+        try equal(0, Server.rooms[0][2]);
+        for (0..128) |k| try equal(0, Server.rooms[1][k]);
+    }
     try equal(0, Server.clients);
 }
 

@@ -44,6 +44,54 @@ pub fn write(k: Kind, from: []const f32, to: []u8) void {
     }
 }
 
+/// Interleaved capture. The padding byte of a 24-bit sample is unspecified.
+/// Scale by the magnitude of the negative endpoint so that it maps to -1.
+pub fn read(k: Kind, from: []const u8, to: []f32) void {
+    std.debug.assert(from.len >= to.len * k.size());
+    switch (k) {
+        .f32 => {
+            @memcpy(std.mem.sliceAsBytes(to), from[0 .. to.len * 4]);
+            for (to) |*v| if (!std.math.isFinite(v.*)) {
+                v.* = 0;
+            };
+        },
+        inline else => |format| {
+            const I = switch (format) {
+                .s16 => i16,
+                .s24_high, .s24_low, .s24_packed => i24,
+                .s32 => i32,
+                .f32 => unreachable,
+            };
+            const scale: f32 = @floatFromInt(1 << (@bitSizeOf(I) - 1));
+            const offset = if (format == .s24_high) 1 else 0;
+            for (to, 0..) |*v, i| {
+                const bytes = from[i * format.size() + offset ..][0 .. @bitSizeOf(I) / 8];
+                v.* = @as(f32, @floatFromInt(std.mem.readInt(I, bytes, .little))) / scale;
+            }
+        },
+    }
+}
+
+test "PCM capture reads signed samples, ignores padding and discards nonfinite floats" {
+    const samples = [_]f32{ 0.25, -0.5, 0, -1, 1 };
+    var buf: [samples.len * 4]u8 = undefined;
+    var back: [samples.len]f32 = undefined;
+    for (std.enums.values(Kind)) |k| {
+        write(k, &samples, &buf);
+        if (k == .s24_low or k == .s24_high) {
+            const pad: usize = if (k == .s24_high) 0 else 3;
+            for (0..samples.len) |i| buf[i * 4 + pad] = 0xa5;
+        }
+        read(k, &buf, &back);
+        for (samples, back) |x, y| try std.testing.expectApproxEqAbs(x, y, 0.000031);
+    }
+    read(.s24_packed, &.{ 0, 0, 0x80 }, back[0..1]);
+    try std.testing.expectEqual(-1, back[0]);
+    const invalid = [_]f32{ std.math.inf(f32), std.math.nan(f32) };
+    read(.f32, std.mem.sliceAsBytes(&invalid), back[0..2]);
+    try std.testing.expectEqualSlices(f32, &.{ 0, 0 }, back[0..2]);
+}
+
 test "every kind of number has silence, both ends and nothing beyond them" {
     const from = [_]f32{ 0, 1, -1, 2, -7, std.math.nan(f32), 0.5, std.math.inf(f32) };
     inline for (.{ .{ Kind.s16, 0x7fff }, .{ Kind.s24_packed, 0x7fffff }, .{ Kind.s24_low, 0x7fffff }, .{ Kind.s24_high, 0x7fffff00 }, .{ Kind.s32, 0x7fffffff } }) |c| {

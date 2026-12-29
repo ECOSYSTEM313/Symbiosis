@@ -11,7 +11,7 @@ A guitarist can move a pedal halfway through a buffer. A DJ can reverse a deck a
 | [Mac callback changes](../src/app/audio.zig) | Production stereo output and float validation. Multichannel routing, output protection and CV remain in place. |
 | [Executable listing](#executable-zig-prototype) | Two persistent helpers, one-block prediction, serial fallback, real Three Rivers filters, tests and benchmarks. Runs outside the shipping callback. |
 | [Pedal](../src/pedal/root.zig) | Fixed-memory Rust Dragon effect with a C boundary. The board supplies startup and I/O. |
-| [Linux player](../src/player.zig) and [image staging](../hardware/linux/stage.zig) | A Linux system can start one project at power-on. The current port is headless. The full Mac editor still depends on Mac APIs. |
+| [Linux player](../src/player.zig) and [image staging](../hardware/linux/stage.zig) | One project at boot, optional performance screen, external controls, MIDI, capture and recording. The full editor still depends on Mac APIs. |
 
 ### Reproduce from the repository root
 
@@ -390,7 +390,7 @@ The dependency rule is to import the smallest usable DSP entry point. A freestan
 | --- | --- | --- | --- |
 | `zig build` | Apple Silicon or compatible Mac | macOS app | Window, projects, devices, live performance, recording |
 | `zig build plugins` | Mac host | DAW host | AU, VST3 and CLAP bundles |
-| `zig build player` | 64-bit x86 and Arm Linux | ALSA or JACK | Headless project playback and status |
+| `zig build player` | 64-bit x86 and Arm Linux | ALSA or JACK | Playback, capture, MIDI and optional touch |
 | Linux appliance overlay | N150 or Ryzen, Pi 5 or CM5 class | systemd plus board audio | Single project at boot, configuration and restart policy |
 | UEFI image recipe | x86-64 mini PC | Debian image, RT kernel | Configured and statically checked here. Requires Linux image build and boot test. |
 | `zig build pedal` | Cortex-M7, Cortex-M33, RV32 with float | Board firmware | One stereo Rust Dragon instance at 48 kHz per state |
@@ -461,8 +461,8 @@ zig run hardware/linux/stage.zig -- aarch64 zig-out/field-arm Docs/Field.symbios
 | `/usr/bin/symbiosis-player` | ReleaseSafe ELF64 program for the selected CPU, dynamically linked to glibc |
 | `/usr/share/symbiosis/Performance.symbiosis` | Exact project bytes, including embedded sampler and pad data |
 | `/usr/share/symbiosis/Performance Sounds/` | Referenced WAVs and a generated `Collected.json` when external files are present |
-| `/usr/share/doc/symbiosis/LICENSE` | Repository license |
-| `/etc/symbiosis/player.conf` | ALSA device, requested sample rate and period |
+| `/usr/share/doc/symbiosis/` | Repository, Grain and font licenses |
+| `/etc/symbiosis/player.conf` | ALSA device, requested sample rate, period and optional `HARDWARE` arguments |
 | `/etc/systemd/system/symbiosis-player.service` | [Service definition](../hardware/linux/symbiosis-player.service) with a relative enablement link under `multi-user.target.wants` |
 
 The stager checks the ELF class, byte order and CPU before enabling the service. It reads external deck, clip, timeline, take and part-origin references. Collect WAVs beside the project or in its collected sounds directory. Missing, unsupported, ambiguous and symlinked media can fail packaging. Distinct source paths that collapse to the same file need explicit collection mappings. Plug-in entries generate a warning. Print or freeze them and verify the actual set. The stager checks packaging. Project loading and an audition on the destination still matter.
@@ -477,7 +477,7 @@ symbiosis-player --silent --system alsa --device default --rate 48000 --frames 2
   --seconds 30 /usr/share/symbiosis/Performance.symbiosis
 ```
 
-The [ALSA backend](../src/drivers/alsa.zig) negotiates the period and reads the actual values back. When the period is at most 256 frames it requests three periods of total storage, otherwise two. At 48 kHz, 256 frames request a 5.33 ms period and 16 ms of storage. The [ALSA PCM interface](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html) distinguishes a period, a buffer and a stream underrun. The negotiated values and the physical loopback measurement determine the usable configuration. Select a stable card name in [player.conf](../hardware/linux/player.conf) for a dedicated box.
+The [ALSA backend](../src/drivers/alsa.zig) negotiates the period and reads the actual values back. For playback alone it requests three periods of storage at up to 256 frames and two above that. Duplex mode requests three playback periods and a separate capture buffer. It primes the hardware with silence while capture starts. At 48 kHz, 256 frames request a 5.33 ms period and 16 ms of storage. The [ALSA PCM interface](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html) distinguishes a period, a buffer and a stream underrun. The negotiated values and the physical loopback measurement determine the usable configuration. Select a stable card name in [player.conf](../hardware/linux/player.conf) for a dedicated box.
 
 ### A UEFI mini-PC image
 
@@ -499,12 +499,26 @@ This development recipe uses current Debian packages and produces an unsigned im
 
 The Mac run verified both application overlays, ELF architecture, executable permissions, project identity, configuration and boot links. It also exercised the finalization checks on local fixtures. Building the actual raw image, UEFI boot, RT priority, device permissions, physical ALSA playback and recovery after hot removal still need Linux hardware. The AArch64 overlay requires its own board kernel, boot firmware, device tree and codec drivers. The x86-64 image recipe does not produce a Pi image.
 
+### Performance controls and live input
+
+The [setup guide](PLATFORMS.md#linux-performance-setup) lists commands, assignments and device permissions. The control loop owns every hardware handle except the audio stream. Adding a new surface requires a translator from the physical protocol to [actions](../src/performance/control.zig). A surface can consume the same copied `View` as the [touch panel](../src/performance/panel.zig).
+
+| Boundary | Ownership and work |
+| --- | --- |
+| [Linux adapters](../src/performance/ports.zig) | Poll the sequencer, keys and touch on the control thread. Retry unavailable peripherals every two seconds. Redraw changed snapshots at most about 30 times per second. |
+| [Commands](../src/performance/control.zig) | A single producer loop serializes events into 128 slots. Each event carries a source generation and monotonic time. Stale gestures expire on disconnect. Adjacent moves of the same fader coalesce. Overflow clears stale requests, releases keys and retains an incoming stop or panic. |
+| [Session adapter](../src/performance/live.zig) | Resolve track IDs, apply transport and scene actions, and deliver notes through the engine inbox. Remember unreleased keys and pedal state until the audio queue accepts their releases. |
+| [Engine](../src/rack/engine.zig) | Borrow the interleaved input only for this render. Copy the current block into the existing planar workspace. A missing frame becomes silence in the backend. |
+| [WAV recorder](../src/drivers/record.zig) | The audio producer submits complete callbacks to a bounded ring. The control thread drains it and updates the WAV header. Stop and join the stream before the final drain and sync. |
+
+The Linux recording ring has $C\max(8192,\lfloor f_s/2\rfloor)$ float slots for $C$ input channels. At 48 kHz stereo the allocation is 192,000 bytes and covers half a second. Recording ends on overflow instead of silently overwriting the take. A slow display or disk can still delay outgoing MIDI because those operations share a thread. The engine timestamps outgoing notes using playback delay. The player currently timestamps input at receipt.
+
 ### Extending the player to a standalone DAW
 
-1. Add a non-audio control service that accepts physical input and writes timestamped project commands. Use stable IDs, a connection generation and a bounded queue. Coalesce compatible continuous knob gestures. Preserve note-off, stop and panic semantics under saturation.
-2. Add ALSA sequencer input and output with measured timestamp conversion and explicit port reconnect. Give capture its own ring, write recordings to a writable volume, and account for device clock drift.
-3. Separate rendering from desktop window creation. The control layer should publish an immutable view snapshot to a local display. Offer scalable layouts for small panels, touch and hardware controls. Keep the performance view lock on the control side.
-4. Add board-specific backends for direct display, touch and panel transport. Test audio while rendering the busiest views and reconnecting the panel. Require the audio engine to survive a display restart.
+1. Measure end-to-end control jitter under disk and display load, then decide whether to move disk writes to a dedicated consumer.
+2. Measure hardware clock drift and add compensation for separately clocked interfaces. Validate external transport and timestamp conversion.
+3. Bring the full editor to Linux, retaining the small-screen performance layout and adding desktop view locking.
+4. Add board-specific display, touch and panel transports. Test hot removal with a physical controller and screen while recording.
 5. Bring up plug-ins individually per CPU and ABI. Keep state restore, compatibility checks and scanning outside the callback. Preserve an offline/frozen playback route for shows.
 
 This leaves the existing human-performance workflow intact. The shell, DSP and controller should remain useful without a network connection.
