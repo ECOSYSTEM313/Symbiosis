@@ -1,99 +1,3 @@
-# Audio engine optimization
-
-## Measured changes in Symbiosis
-
-The [channel strip](../src/rack/strip.zig) checks gain, pan, width, mute, input gain, polarity and the send levels once per span. When the controls have settled and there is no active cue bus, it can reuse the gains across frames. A moving control, cue output or single frame takes the original per-sample path. The regression test compares all five stereo output buffers byte for byte against single-frame processing, including pre/post changes and cue transitions.
-
-Run [`tools/bench_rack.sh b2cf769`](../tools/bench_rack.sh) from the repository root. The script builds a temporary copy and compares the working tree with the specified revision using the same [benchmark](../tools/bench_rack.zig). These are median times on one Apple M3 Pro with Zig 0.17.1 in ReleaseSafe. Each strip case alternates the measurement order over 11 trials of 100,000 calls at 48 kHz.
-
-| One channel | Baseline | Updated | Interpretation |
-| --- | ---: | ---: | --- |
-| Default, 64 frames | 454.81 ns | 199.92 ns | 56% less time |
-| Two sends, pan, width and polarity, 64 frames | 454.77 ns | 207.43 ns | 54% less time |
-| Moving fader, 64 frames | 465.21 ns | 466.10 ns | Essentially unchanged |
-| One frame | 36.74 ns | 37.28 ns | Essentially unchanged |
-
-These timings measure the strip in isolation. An actual callback also has to run the devices, render the graph, meter and transfer audio. To evaluate deadline misses, use the [project performance checks](DAW_FEATURE_COMPLETENESS.md) with the same hardware, song and buffer settings.
-
-- [DRUM CANYON](DRUM_CANYON.md#performance-checks) now checks pad activity first, then renders only active or triggered pads and updates meters that are still moving. Fixed event lists preserve simultaneous input order and remove the shared 128-event cutoff. Tests cover out-of-order rolls, split blocks, chokes and short callbacks.
-- The [queue](../src/rack/ring.zig) now has tests for counter rollover and concurrent producer/consumer ordering. Experiments with aligned cursors and cached peer positions changed timings with thread scheduling and increased storage. The original queue implementation remains in use. The benchmark includes both direct reads and peek-then-read so future changes can be measured against it.
-
-## Graph and playback benchmarks
-
-The [engineering guide](Relay_DAW_Graph_Memory_Scheduler.md) contains the original Zig 0.14.1 prototype. The [offline experiment](../tools/graph_lab.zig) runs on the repository toolchain. The [rack compiler](../src/rack/patch.zig) and [audio engine](../src/rack/engine.zig) remain the production path. Live rendering stays serial.
-
-```sh
-zig build test-graph
-zig build test-graph -Doptimize=ReleaseSafe
-zig build bench-scheduler -Doptimize=ReleaseSafe
-zig build bench-graph -Doptimize=ReleaseSafe -- mode=graph
-zig build bench-graph -Doptimize=ReleaseSafe -- mode=decks rate=48000 frames=64 blocks=10000 warmup=256
-zig build run -Doptimize=ReleaseSafe -- device 15 decks
-zig build run -Doptimize=ReleaseSafe -- device 15 locked
-```
-
-The two benchmark targets emit one JSON object per scenario. The final two commands use macOS Core Audio. They start the current output with its existing rate and buffer size, render six looping test signals and silence the hardware output. They leave the microphone closed. Use a dedicated test machine for sustained measurements and keep the power mode and background load consistent.
-
-### What to compare
-
-- **Graph compilation.** Compare a chain with a single source fanning out to branches that meet again at the master. Each row measures nine builds after one warmup. Construction of the editable patch and disposal of the plan are outside the timer. `arena_capacity_bytes` measures retained arena capacity. The plan object, temporary compiler storage, device state and separately owned delay rings are outside that number.
-- **Six decks.** Both paths use the same [deck setup](../src/app/deck_benchmark.zig), with different playback speeds, filters and a cue send. The offline timer surrounds only `Engine.render`. It checks finite, audible master and cue output outside the timer. Both paths check playback, looping, key lock, drops and fallbacks. Use `mode=all` for compile and deck measurements together. The deck test accepts 8,000–192,000 Hz and 1–4,096 frames.
-- **Callback deadlines.** The budget is frames divided by sample rate. Compare the 99th and 99.9th percentiles, maximum, total misses and longest consecutive run. The device command measures callback work through output preparation, including the first buffer. Driver overload notifications are counted separately. A late wakeup can cause an overload even when the callback itself is short.
-- **Scheduler experiment.** A 64-byte-aligned slab stores reusable sample buffers and persistent edge histories. The demo and a wider graph each run 256 warmup and 10,000 measured blocks of 64 frames. Serial runs first with no helper alive. The persistent run uses one helper and a barrier per parallel level. Each run must produce identical sample bytes. Work and span use synthetic node costs. Compare measured time separately.
-
-### Measurements on an Apple M3 Pro
-
-These are local observations from 28 December 2026 with Zig 0.17.1 in ReleaseSafe. The compiler comparison used the same benchmark and rack, with the earlier compiler restored in a temporary copy. Each entry is the median of seven run medians, alternating which binary ran first. Each run timed nine compilations.
-
-| Graph | Cables | Earlier µs | Updated µs | Earlier arena bytes | Updated arena bytes |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Fanout | 256 | 233.5 | 43.5 | 369,500 | 56,596 |
-| Fanout | 512 | 806.6 | 81.7 | 803,370 | 111,900 |
-| Fanout | 1,023 | 2,951.3 | 148.0 | 2,711,292 | 222,400 |
-| Chain | 256 | 503.8 | 69.6 | 171,688 | 103,100 |
-| Chain | 512 | 1,781.8 | 135.3 | 384,706 | 204,848 |
-| Chain | 1,023 | 6,724.3 | 267.4 | 773,622 | 253,860 |
-
-Six decks rendered offline for 10,000 blocks per row after 256 warmup blocks. Times are in microseconds. No block exceeded its render budget in this run. The narrowest margin was 4.8 µs before device overhead at 96 kHz with key lock.
-
-| Rate | Frames | Key lock | Budget | Median | p99 | p99.9 | Maximum |
-| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 44,100 | 128 | Off | 2,902.5 | 67.8 | 157.3 | 212.8 | 664.3 |
-| 44,100 | 128 | On | 2,902.5 | 86.8 | 150.2 | 173.8 | 187.1 |
-| 48,000 | 64 | Off | 1,333.3 | 33.8 | 41.7 | 46.1 | 51.0 |
-| 48,000 | 64 | On | 1,333.3 | 36.2 | 99.7 | 154.9 | 171.0 |
-| 48,000 | 512 | Off | 10,666.7 | 270.7 | 303.5 | 320.1 | 376.7 |
-| 48,000 | 512 | On | 10,666.7 | 357.5 | 430.0 | 460.4 | 653.5 |
-| 96,000 | 32 | Off | 333.3 | 19.0 | 24.0 | 28.5 | 36.6 |
-| 96,000 | 32 | On | 333.3 | 15.7 | 180.8 | 207.8 | 328.5 |
-
-Longer offline runs exposed isolated misses. Each cell below covers 100,000 blocks after 256 warmups. Every late run lasted one block. This timer includes any time the operating system descheduled the benchmark thread. The results cannot identify the cause of a spike or predict driver dropouts.
-
-| Rate | Frames | Misses without key lock | Misses with key lock | Worst time with key lock |
-| ---: | ---: | ---: | ---: | ---: |
-| 48,000 | 64 | 0 | 0 | 177.1 µs |
-| 96,000 | 32 | 2 | 2 | 847.2 µs |
-| 96,000 | 64 | 0 | 1 | 2,574.4 µs |
-| 96,000 | 128 | 0 | 1 | 4,020.8 µs |
-
-Two silent Core Audio checks used the MacBook Pro built-in stereo output at 48 kHz and 512 frames. The callback budget was 10.67 ms. In 15 seconds without key lock, 1,406 callbacks took at most 2.742 ms. In 15 seconds with key lock, 1,407 callbacks took at most 3.555 ms. Both checks recorded zero missed deadlines, driver overloads and invalid samples. These short checks cover one device configuration. They do not establish low-buffer reliability or sustained performance on a DJ interface.
-
-The isolated scheduler produced bit-identical output on both graphs. Its helper increased p99 time from 250 to 459 ns on the demo and from 1,875 to 2,417 ns on the wider graph. The demo used four slots and 2,072 bytes of sample storage. The wider graph used 16 slots and 9,984 bytes. These small synthetic graphs give no evidence for adding worker waits to a live callback.
-
-### Playback invariants
-
-The compiler indexes active routes in cable order after filtering muted and frozen connections. It cuts recorder returns in order, checks MIDI loops, then schedules feedback groups with the original track, light and heavy priorities. Runtime routes have exact destination counts. Compiler indexes and the ready queue expire when compilation finishes.
-
-The editor replaces the unclaimed plan atomically. Playback claims a plan before inspecting it, including during a host parameter flush. A song fade can hold one claimed plan while later edits coalesce. The editor reclaims retired plans after the audio thread publishes the active serial. This ownership protocol assumes one audio reader. Background rendering would require a separate retirement protocol.
-
-Plans retain the module objects at each end of a delay line. Matching uses both object identities, ports, rate and voice layout. Sorted indexes let playback match old and new lines in one pass. Equal delays swap storage when the allocators agree. Resized delays copy the common history in chronological order. A replacement song can reuse module numbers safely. Ring allocation, clearing and destruction happen off the audio thread.
-
-The lab tests compare random graphs with an independent renderer, shuffle independent work and poison expired buffers. The rack tests cover shuffled routing, partial allocation failure, repeated edits, song changes, resizes and feedback. Run `zig build test -Doptimize=ReleaseSafe` for both suites. The helper still spins at barriers and has no live deadline recovery. Anticipative rendering, long thermal runs and external interface tests remain open.
-
-The following design notes describe additional candidates for profiling. Scheduler, graph, oversampling and floating-point proposals still need independent validation against the shipped engine.
-
-## Design notes
-
 Building a fast DAW in Zig comes down to exploiting **explicit SIMD**, **comptime specialization**, **cache-friendly memory layouts**, and **OS-level real-time scheduling**. In particular, a major Zig-specific caveat changes the usual "let LLVM auto-vectorize" advice: Zig 0.16.x (and 0.17.x) disabled LLVM loop auto-vectorization to work around an upstream LLVM regression, meaning plain scalar loops can run roughly 2× slower unless you write explicit `@Vector` kernels.
 
 ## 1. Explicit SIMD and Floating-Point Fast Paths
@@ -4616,3 +4520,1042 @@ $$\text{clip\_start\_sample} = T_{\text{transport}} - \left( L_{\text{in}} + L_{
 
 **Loopback verification:** Connect a short patch cable from Line Out 1 directly to Line In 1, fire a single 1-sample impulse on the timeline at sample `10,000`, record the return, and check the peak index after applying your RTL offset. You should land within **±1–2 samples** across CoreAudio and PipeWire (and within ~1 quantum on WASAPI before optional user fine-trim).
 
+To record multitrack 32-bit float audio without ever touching an allocator or issuing a syscall on the audio thread, pair two patterns:
+
+1. **A syscall-free audio tap with a timed-poll disk writer:** Never call `Futex.wake` or `write` from the audio callback. The audio thread only copies planar samples into `PlanarRing` (pure memory + one atomic store), while a persistent background writer thread wakes every ~15 ms via `Futex.timedWait` to flush large sequential chunks (e.g., 4,096 frames ≈ 32 KB stereo) to disk.
+2. **In-place `JUNK` → `ds64` RF64 promotion (EBU Tech 3306):** Reserve a 36-byte `JUNK` placeholder immediately after the `WAVE` tag at offset 12. Recordings under 4 GiB finish as standard universal WAV files; the instant a recording crosses 4 GiB, patching the fixed 92-byte header overwrites `RIFF` → `RF64` and `JUNK` → `ds64` with 64-bit sizes—**zero bytes shift and zero file rewriting occurs**.
+
+---
+
+## 1. Fixed 92-Byte WAV / RF64 Header Encoder
+
+Every chunk in this header is a multiple of 4 bytes so raw 32-bit float samples begin at exact 4-byte alignment (offset 92). Because 32-bit float frames are always a multiple of 4 bytes, RIFF odd-byte padding is never needed.
+
+```zig
+const std = @import("std");
+const builtin = @import("builtin");
+
+pub const WavRf64Header = struct {
+    pub const byte_size: usize = 92;
+
+    /// Encode a complete 92-byte WAV header, automatically promoting to EBU Tech 3306 RF64
+    /// when total RIFF payload exceeds 4 GiB (`0xFFFF_FFFF`).
+    pub fn encode(
+        channels: u16,
+        sample_rate: u32,
+        sample_frames: u64,
+    ) [byte_size]u8 {
+        var buf = [_]u8{0} ** byte_size;
+
+        const block_align: u16 = channels * @sizeOf(f32);
+        const byte_rate: u32 = sample_rate * @as(u32, block_align);
+        const data_size64: u64 = sample_frames * @as(u64, block_align);
+        // RIFF/RF64 size is total file size minus the initial 8-byte (ID + size) header.
+        const riff_size64: u64 = (byte_size - 8) + data_size64;
+        const is_rf64 = riff_size64 > std.math.maxInt(u32);
+
+        // 0..12: RIFF/RF64 + 32-bit size (or 0xFFFFFFFF sentinel) + WAVE
+        @memcpy(buf[0..4], if (is_rf64) "RF64" else "RIFF");
+        std.mem.writeInt(
+            u32,
+            buf[4..8],
+            if (is_rf64) std.math.maxInt(u32) else @intCast(riff_size64),
+            .little,
+        );
+        @memcpy(buf[8..12], "WAVE");
+
+        // 12..48: 36-byte JUNK placeholder (payload = 28) -> promoted in-place to ds64
+        @memcpy(buf[12..16], if (is_rf64) "ds64" else "JUNK");
+        std.mem.writeInt(u32, buf[16..20], 28, .little);
+        if (is_rf64) {
+            std.mem.writeInt(u64, buf[20..28], riff_size64, .little);
+            std.mem.writeInt(u64, buf[28..36], data_size64, .little);
+            std.mem.writeInt(u64, buf[36..44], sample_frames, .little);
+            std.mem.writeInt(u32, buf[44..48], 0, .little); // tableLength = 0
+        }
+
+        // 48..72: fmt chunk (IEEE 754 32-bit float, format tag = 3)
+        @memcpy(buf[48..52], "fmt ");
+        std.mem.writeInt(u32, buf[52..56], 16, .little);
+        std.mem.writeInt(u16, buf[56..58], 3, .little); // WAVE_FORMAT_IEEE_FLOAT
+        std.mem.writeInt(u16, buf[58..60], channels, .little);
+        std.mem.writeInt(u32, buf[60..64], sample_rate, .little);
+        std.mem.writeInt(u32, buf[64..68], byte_rate, .little);
+        std.mem.writeInt(u16, buf[68..70], block_align, .little);
+        std.mem.writeInt(u16, buf[70..72], 32, .little);
+
+        // 72..84: fact chunk (required by strict non-PCM WAV readers)
+        @memcpy(buf[72..76], "fact");
+        std.mem.writeInt(u32, buf[76..80], 4, .little);
+        std.mem.writeInt(
+            u32,
+            buf[80..84],
+            @intCast(@min(sample_frames, std.math.maxInt(u32))),
+            .little,
+        );
+
+        // 84..92: data chunk header (samples start immediately at byte 92)
+        @memcpy(buf[84..88], "data");
+        std.mem.writeInt(
+            u32,
+            buf[88..92],
+            if (is_rf64) std.math.maxInt(u32) else @intCast(data_size64),
+            .little,
+        );
+
+        return buf;
+    }
+};
+
+```
+
+---
+
+## 2. Zero-Allocation Background `DiskRecorder`
+
+`DiskRecorder` allocates its `PlanarRing`, planar staging scratch, and interleaved write buffer **once at engine startup**, spawns a single persistent worker thread, and reuses all memory across unlimited takes.
+
+Two subtle invariants make `startTake` / `stopTake` race-free:
+
+* **Dekker `audio_in_flight` gate:** When `stopTake()` disarms recording, it waits a few microseconds for any in-progress `recordTap()` on the audio thread to exit before telling the writer thread to finalize. No sample from the final buffer is lost, and the writer never closes a file while the audio thread is still pushing.
+* **Explicit `seekTo` checkpoints:** Every ~2 seconds of recorded audio, the writer seeks to offset `0`, patches the 92-byte header with the current frame count, and seeks back to `file_offset`. If power fails mid-session, the file on disk remains a valid, playable WAV/RF64 up to the last checkpoint.
+
+```zig
+const std = @import("std");
+const builtin = @import("builtin");
+const io = @import("audio_io.zig"); // Houses `PlanarRing` and `PlanarStaging`
+
+pub const DiskRecorder = struct {
+    pub const max_channels: usize = 32;
+    pub const default_chunk_frames: usize = 4096; // 32 KB per write for stereo f32
+
+    const Cmd = enum(u32) {
+        idle = 0,
+        record = 1,
+        finalize = 2,
+        shutdown = 3,
+    };
+
+    const WriterState = enum(u32) {
+        idle = 0,
+        writing = 1,
+        stopped = 2,
+    };
+
+    allocator: std.mem.Allocator,
+    channels: u16,
+    chunk_frames: usize,
+
+    // Pre-allocated lock-free ring + writer scratch buffers (zero allocs after `create`).
+    ring: io.PlanarRing,
+    planar_backing: []align(64) f32,
+    planar_views: [][]align(64) f32,
+    interleaved_buf: []align(64) f32,
+
+    // Audio-thread <-> control-thread Dekker gate (cache-line isolated).
+    arm_recording: std.atomic.Value(bool) align(std.atomic.cache_line) = .init(false),
+    audio_in_flight: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
+
+    // Control-thread <-> writer-thread state machine.
+    cmd: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(@intFromEnum(Cmd.idle)),
+    writer_state: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(@intFromEnum(WriterState.idle)),
+
+    // Telemetry polled by UI (never touched under locks).
+    frames_written: std.atomic.Value(u64) align(std.atomic.cache_line) = .init(0),
+    io_error_flag: std.atomic.Value(bool) align(std.atomic.cache_line) = .init(false),
+
+    // Active take descriptor (mutated ONLY while `writer_state == .idle`).
+    active_file: ?std.fs.File = null,
+    active_sample_rate: u32 = 48_000,
+    checkpoint_interval_frames: u64 = 96_000, // ~2 s at 48 kHz
+
+    thread: std.Thread = undefined,
+
+    /// Heap-allocate `DiskRecorder` so the persistent writer thread holds a stable pointer.
+    /// `ring_frames_pow2`: e.g. 131_072 (~2.7 s of stereo/multitrack runway at 48 kHz).
+    pub fn create(
+        allocator: std.mem.Allocator,
+        channels: u16,
+        ring_frames_pow2: usize,
+        chunk_frames: usize,
+    ) !*DiskRecorder {
+        comptime std.debug.assert(builtin.cpu.arch.endian() == .little);
+        std.debug.assert(channels >= 1 and channels <= max_channels);
+        std.debug.assert(chunk_frames > 0 and chunk_frames <= ring_frames_pow2 / 2);
+
+        const rec = try allocator.create(DiskRecorder);
+        errdefer allocator.destroy(rec);
+
+        var ring = try io.PlanarRing.init(allocator, channels, ring_frames_pow2);
+        errdefer ring.deinit();
+
+        const floats_per_cl = std.atomic.cache_line / @sizeOf(f32);
+        const stride = std.mem.alignForward(usize, chunk_frames, floats_per_cl);
+
+        const planar_backing = try allocator.alignedAlloc(f32, .@"64", stride * channels);
+        errdefer allocator.free(planar_backing);
+        @memset(planar_backing, 0.0);
+
+        const planar_views = try allocator.alloc([]align(64) f32, channels);
+        errdefer allocator.free(planar_views);
+        for (0..channels) |ch| {
+            planar_views[ch] = @alignCast(planar_backing[ch * stride ..][0..chunk_frames]);
+        }
+
+        const interleaved_buf = try allocator.alignedAlloc(f32, .@"64", chunk_frames * channels);
+        errdefer allocator.free(interleaved_buf);
+        @memset(interleaved_buf, 0.0);
+
+        rec.* = .{
+            .allocator = allocator,
+            .channels = channels,
+            .chunk_frames = chunk_frames,
+            .ring = ring,
+            .planar_backing = planar_backing,
+            .planar_views = planar_views,
+            .interleaved_buf = interleaved_buf,
+        };
+
+        rec.thread = try std.Thread.spawn(.{}, writerMain, .{rec});
+        return rec;
+    }
+
+    pub fn destroy(self: *DiskRecorder) void {
+        if (self.arm_recording.load(.acquire)) {
+            _ = self.stopTake();
+        }
+        self.cmd.store(@intFromEnum(Cmd.shutdown), .release);
+        std.Thread.Futex.wake(&self.cmd, 1);
+        self.thread.join();
+
+        self.allocator.free(self.interleaved_buf);
+        self.allocator.free(self.planar_views);
+        self.allocator.free(self.planar_backing);
+        self.ring.deinit();
+        self.allocator.destroy(self);
+    }
+
+    /// CONTROL THREAD: Open output file, write initial 92-byte header, and arm audio tap.
+    pub fn startTake(self: *DiskRecorder, file: std.fs.File, sample_rate: u32) !void {
+        if (self.writer_state.load(.acquire) != @intFromEnum(WriterState.idle)) {
+            return error.TakeAlreadyActive;
+        }
+
+        // Write valid 0-frame header immediately so the file is already recognizable on disk.
+        const initial_hdr = WavRf64Header.encode(self.channels, sample_rate, 0);
+        try file.seekTo(0);
+        try file.writeAll(&initial_hdr);
+
+        self.active_file = file;
+        self.active_sample_rate = sample_rate;
+        self.checkpoint_interval_frames = @as(u64, sample_rate) * 2;
+        self.frames_written.store(0, .release);
+        self.io_error_flag.store(false, .release);
+        self.ring.overruns.store(0, .monotonic);
+
+        // Start writer thread before arming the audio callback.
+        self.writer_state.store(@intFromEnum(WriterState.writing), .release);
+        self.cmd.store(@intFromEnum(Cmd.record), .release);
+        std.Thread.Futex.wake(&self.cmd, 1);
+
+        self.arm_recording.store(true, .seq_cst);
+    }
+
+    /// CONTROL THREAD: Disarm audio tap, wait for writer to drain & patch final WAV/RF64 header,
+    /// and close the file. Returns total frames written and any ring overruns.
+    pub fn stopTake(self: *DiskRecorder) struct { frames: u64, overruns: u32, io_error: bool } {
+        // 1. Disarm audio tap and wait for any in-flight callback to exit `recordTap`.
+        self.arm_recording.store(false, .seq_cst);
+        while (self.audio_in_flight.load(.seq_cst) != 0) {
+            std.atomic.spinLoopHint();
+        }
+
+        // 2. Tell writer to drain remaining frames, patch final header, and close file.
+        self.cmd.store(@intFromEnum(Cmd.finalize), .release);
+        std.Thread.Futex.wake(&self.cmd, 1);
+
+        while (true) {
+            const st = self.writer_state.load(.acquire);
+            if (st != @intFromEnum(WriterState.writing)) break;
+            std.Thread.Futex.wait(&self.writer_state, st);
+        }
+
+        return .{
+            .frames = self.frames_written.load(.acquire),
+            .overruns = self.ring.overruns.load(.acquire),
+            .io_error = self.io_error_flag.load(.acquire),
+        };
+    }
+
+    /// AUDIO THREAD (Wait-Free, Zero Syscalls, Zero Allocs):
+    /// Copy `inputs` into the lock-free ring if recording is armed.
+    pub inline fn recordTap(self: *DiskRecorder, inputs: []const []const f32, frames: usize) void {
+        if (!self.arm_recording.load(.acquire)) return;
+
+        _ = self.audio_in_flight.fetchAdd(1, .seq_cst);
+        defer _ = self.audio_in_flight.fetchSub(1, .release);
+
+        if (!self.arm_recording.load(.seq_cst)) return;
+        _ = self.ring.pushPlanar(inputs, frames);
+    }
+
+    fn writerMain(self: *DiskRecorder) void {
+        while (true) {
+            const c = self.cmd.load(.acquire);
+            switch (@as(Cmd, @enumFromInt(c))) {
+                .idle => {
+                    std.Thread.Futex.wait(&self.cmd, c);
+                },
+                .shutdown => {
+                    self.writer_state.store(@intFromEnum(WriterState.stopped), .release);
+                    std.Thread.Futex.wake(&self.writer_state, 1);
+                    return;
+                },
+                .record, .finalize => {
+                    self.runActiveTake();
+                },
+            }
+        }
+    }
+
+    fn runActiveTake(self: *DiskRecorder) void {
+        var file = self.active_file orelse return;
+        const sr = self.active_sample_rate;
+
+        var total_frames: u64 = 0;
+        var frames_since_checkpoint: u64 = 0;
+        var file_offset: u64 = WavRf64Header.byte_size;
+        var io_failed = false;
+
+        const poll_ns: u64 = 15 * std.time.ns_per_ms;
+
+        while (true) {
+            const cur_cmd: Cmd = @enumFromInt(self.cmd.load(.acquire));
+            const finalizing = (cur_cmd == .finalize or cur_cmd == .shutdown);
+
+            // Drain full chunks while active, or every remaining frame when finalizing.
+            while (true) {
+                const avail = self.ring.availableRead();
+                if (!finalizing and avail < self.chunk_frames) break;
+                if (avail == 0) break;
+
+                const n = @min(avail, self.chunk_frames);
+                if (!self.flushChunk(file, n, &io_failed)) {
+                    self.io_error_flag.store(true, .release);
+                } else {
+                    total_frames += n;
+                    frames_since_checkpoint += n;
+                    file_offset += @as(u64, n) * @as(u64, self.channels) * @sizeOf(f32);
+                    self.frames_written.store(total_frames, .release);
+                }
+
+                // Crash-safe periodic header checkpoint (~every 2 seconds).
+                if (!io_failed and frames_since_checkpoint >= self.checkpoint_interval_frames) {
+                    self.patchHeader(file, sr, total_frames, file_offset, &io_failed);
+                    frames_since_checkpoint = 0;
+                }
+            }
+
+            if (finalizing) break;
+
+            // Sleep up to 15 ms without burning CPU; `stopTake` wakes this immediately.
+            std.Thread.Futex.timedWait(&self.cmd, @intFromEnum(Cmd.record), poll_ns) catch {};
+        }
+
+        // Final header patch (promotes to RF64 automatically if > 4 GiB) + close file.
+        if (!io_failed) {
+            self.patchHeader(file, sr, total_frames, null, &io_failed);
+        }
+        file.close();
+        self.active_file = null;
+
+        // Transition back to `.idle` unless shutting down.
+        if (self.cmd.load(.acquire) != @intFromEnum(Cmd.shutdown)) {
+            self.cmd.store(@intFromEnum(Cmd.idle), .release);
+        }
+        self.writer_state.store(@intFromEnum(WriterState.idle), .release);
+        std.Thread.Futex.wake(&self.writer_state, 1);
+    }
+
+    fn flushChunk(self: *DiskRecorder, file: std.fs.File, frames: usize, io_failed: *bool) bool {
+        const ch_count: usize = self.channels;
+        var views: [max_channels][]align(64) f32 = undefined;
+        for (0..ch_count) |ch| {
+            views[ch] = self.planar_views[ch][0..frames];
+        }
+
+        _ = self.ring.popPlanar(views[0..ch_count], frames);
+        if (io_failed.*) return false;
+
+        // Fast paths for mono and stereo; clean fallback for multitrack (3..32 ch).
+        const out_slice = self.interleaved_buf[0 .. frames * ch_count];
+        switch (ch_count) {
+            1 => @memcpy(out_slice, views[0]),
+            2 => io.PlanarStaging.interleaveStereo(out_slice.ptr, views[0], views[1], frames),
+            else => {
+                for (0..frames) |i| {
+                    const base = i * ch_count;
+                    for (0..ch_count) |ch| {
+                        out_slice[base + ch] = views[ch][i];
+                    }
+                }
+            },
+        }
+
+        file.writeAll(std.mem.sliceAsBytes(out_slice)) catch {
+            io_failed.* = true;
+            return false;
+        };
+        return true;
+    }
+
+    fn patchHeader(
+        self: *DiskRecorder,
+        file: std.fs.File,
+        sample_rate: u32,
+        total_frames: u64,
+        resume_offset: ?u64,
+        io_failed: *bool,
+    ) void {
+        const hdr = WavRf64Header.encode(self.channels, sample_rate, total_frames);
+        file.seekTo(0) catch {
+            io_failed.* = true;
+            return;
+        };
+        file.writeAll(&hdr) catch {
+            io_failed.* = true;
+            return;
+        };
+        if (resume_offset) |off| {
+            file.seekTo(off) catch {
+                io_failed.* = true;
+                return;
+            };
+        }
+    }
+};
+
+```
+
+---
+
+## 3. Wiring Into the Audio Callback & Control Thread
+
+Keep all file creation and take management strictly on the control/UI thread; the audio callback only calls the inline `recordTap`:
+
+```zig
+// CONTROL THREAD: Start a new take (e.g. user hits Record)
+const file = try std.fs.cwd().createFile("takes/track01_take04.wav", .{
+    .truncate = true,
+});
+try recorder.startTake(file, 48_000);
+
+// AUDIO THREAD: Inside your `ProcessFn` callback (zero locks, zero syscalls)
+var tap_views: [2][]const f32 = .{ ctx.inputs[0], ctx.inputs[1] };
+recorder.recordTap(&tap_views, ctx.frames);
+
+// CONTROL THREAD: Stop recording and finalize WAV/RF64 header
+const summary = recorder.stopTake();
+// Use `summary.frames` and your RTL offset to place the finished clip on the timeline.
+
+```
+
+---
+
+## 4. Production Disk I/O Tuning Rules
+
+* **Size `ring_frames_pow2` for SSD garbage-collection stalls:** Modern NVMe and SATA drives occasionally pause writes for 100–400 ms during internal erase/GC cycles, and laptops wake spinning/external USB drives in ~1 second. A ring of `131_072` frames (~2.7 s at 48 kHz) or `262_144` frames (~5.4 s) costs only 1–2 MB of RAM for stereo and makes disk overruns practically impossible.
+* **Keep the OS page cache enabled (skip `O_DIRECT`):** Buffered sequential writes let the OS coalesce 32 KB chunks into optimal 128 KB–1 MB SSD transactions asynchronously without stalling your writer thread. Only call `file.sync()` once inside `stopTake()` (if you want guaranteed durability before reporting success), never inside the 2-second checkpoint loop.
+* **Give the writer thread *normal* (or slightly below-normal) priority:** Never promote the disk thread to `SCHED_FIFO` or MMCSS `"Pro Audio"`. It has seconds of ring-buffer slack and must always yield the CPU immediately to your audio I/O and DSP worker threads.
+* **Multitrack channel masks (more than 2 channels):** Standard `WAVE_FORMAT_IEEE_FLOAT` (tag `3`) works in every major DAW (Reaper, Ableton, Logic, Pro Tools, Ardour, FFmpeg) for mono, stereo, and arbitrary poly-WAV stems. If you specifically export surround formats (5.1/7.1) that require speaker position bitmasks, swap the 16-byte `fmt ` chunk for a 40-byte `WAVE_FORMAT_EXTENSIBLE` (`0xFFFE`) chunk with `KSDATAFORMAT_SUBTYPE_IEEE_FLOAT` (header size becomes 116 bytes, still 4-byte aligned).
+
+---
+
+## 5. Unit Tests (RF64 Promotion + End-to-End Threaded Recording)
+
+Run `zig test` to verify both the `< 4 GiB` WAV / `> 4 GiB` RF64 binary layout and a full multithreaded record-and-readback cycle:
+
+```zig
+test "WavRf64Header: standard WAV under 4 GiB and in-place RF64 promotion past 4 GiB" {
+    // 1. Standard WAV: 1,000 stereo f32 frames = 8,000 bytes data
+    const wav_hdr = WavRf64Header.encode(2, 48_000, 1_000);
+    try std.testing.expectEqualStrings("RIFF", wav_hdr[0..4]);
+    try std.testing.expectEqualStrings("WAVE", wav_hdr[8..12]);
+    try std.testing.expectEqualStrings("JUNK", wav_hdr[12..16]);
+    try std.testing.expectEqual(@as(u32, 84 + 8_000), std.mem.readInt(u32, wav_hdr[4..8], .little));
+    try std.testing.expectEqual(@as(u32, 1_000), std.mem.readInt(u32, wav_hdr[80..84], .little));
+    try std.testing.expectEqual(@as(u32, 8_000), std.mem.readInt(u32, wav_hdr[88..92], .little));
+
+    // 2. RF64 promotion: 600,000,000 stereo f32 frames = 4,800,000,000 bytes (> 4 GiB)
+    const big_frames: u64 = 600_000_000;
+    const big_data: u64 = big_frames * 2 * 4;
+    const rf64_hdr = WavRf64Header.encode(2, 48_000, big_frames);
+    try std.testing.expectEqualStrings("RF64", rf64_hdr[0..4]);
+    try std.testing.expectEqual(std.math.maxInt(u32), std.mem.readInt(u32, rf64_hdr[4..8], .little));
+    try std.testing.expectEqualStrings("ds64", rf64_hdr[12..16]);
+    try std.testing.expectEqual(@as(u32, 28), std.mem.readInt(u32, rf64_hdr[16..20], .little));
+    try std.testing.expectEqual((WavRf64Header.byte_size - 8) + big_data, std.mem.readInt(u64, rf64_hdr[20..28], .little));
+    try std.testing.expectEqual(big_data, std.mem.readInt(u64, rf64_hdr[28..36], .little));
+    try std.testing.expectEqual(big_frames, std.mem.readInt(u64, rf64_hdr[36..44], .little));
+    try std.testing.expectEqual(std.math.maxInt(u32), std.mem.readInt(u32, rf64_hdr[88..92], .little));
+}
+
+test "DiskRecorder: end-to-end zero-allocation stereo write & readback" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    const rec = try DiskRecorder.create(std.testing.allocator, 2, 16_384, 512);
+    defer rec.destroy();
+
+    const out_file = try tmp.dir.createFile("take.wav", .{ .truncate = true });
+    try rec.startTake(out_file, 48_000);
+
+    // Push 1,300 frames in 64-frame audio-callback-sized chunks (tests non-multiple tail drain).
+    const total_frames: usize = 1_300;
+    var blk_l: [64]f32 = undefined;
+    var blk_r: [64]f32 = undefined;
+    var sent: usize = 0;
+    while (sent < total_frames) {
+        const n = @min(64, total_frames - sent);
+        for (0..n) |i| {
+            const idx: f32 = @floatFromInt(sent + i);
+            blk_l[i] = idx * 0.001;
+            blk_r[i] = -idx * 0.001;
+        }
+        const views = [2][]const f32{ blk_l[0..n], blk_r[0..n] };
+        rec.recordTap(&views, n);
+        sent += n;
+    }
+
+    const res = rec.stopTake();
+    try std.testing.expect(!res.io_error);
+    try std.testing.expectEqual(@as(u32, 0), res.overruns);
+    try std.testing.expectEqual(@as(u64, total_frames), res.frames);
+
+    // Read back file and verify header + interleaved f32 samples.
+    const bytes = try tmp.dir.readFileAlloc(std.testing.allocator, "take.wav", 64 * 1024);
+    defer std.testing.allocator.free(bytes);
+
+    try std.testing.expectEqual(WavRf64Header.byte_size + total_frames * 8, bytes.len);
+    try std.testing.expectEqualStrings("RIFF", bytes[0..4]);
+    try std.testing.expectEqual(@as(u32, total_frames * 8), std.mem.readInt(u32, bytes[88..92], .little));
+
+    const samples: []const f32 = @alignCast(std.mem.bytesAsSlice(f32, bytes[WavRf64Header.byte_size..]));
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), samples[0], 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, 1.299), samples[(total_frames - 1) * 2], 1e-6);
+    try std.testing.expectApproxEqAbs(@as(f32, -1.299), samples[(total_frames - 1) * 2 + 1], 1e-6);
+}
+
+```
+
+Keeping mismatched WASAPI capture and render clocks locked without audible pitch wobble requires separating **macro-scale drift tracking** from **micro-scale sample interpolation**:
+
+1. **A critically damped PI controller with a 1-pole fill-level LPF:** Smooths out callback-rate sawtooth jitter (often ±64–128 frames) before computing a tiny resampling ratio offset (`1.0 ± 0.005`), eliminating FM flutter while locking onto hardware crystal drift within a few seconds.
+2. **A dual-path SIMD 4-point Catmull-Rom (cubic Hermite) resampler:** Uses a contiguous L1-resident sliding window so that **greater than 99.9%** of clock-drift blocks execute as full-width vertical FMAs (`@Vector(4, f32)` on NEON / `@Vector(8, f32)` on AVX2) with zero horizontal reductions, falling back to a 4-tap `Vec4` basis dot product only on the rare sample window where fractional phase slips by ±1 sample.
+
+---
+
+## 1. Critically Damped PI Drift Controller (`DriftController`)
+
+Treat the ring buffer fill level $B$ as an integrator plant driven by the resampling ratio $r = 1 + u$:
+
+$$\frac{dB}{dt} = (f_{\text{in}} - f_{\text{out}}) - u \cdot f_{\text{out}}$$
+
+Setting the closed-loop damping ratio to $\zeta = 1.0$ (critically damped, zero overshoot ringing) and bandwidth $f_c \approx 0.05\text{ Hz}$ ($\omega_n = 2\pi f_c \approx 0.314\text{ rad/s}$) yields exact normalized gains $K_p = 2\zeta\omega_n / f_{\text{out}}$ and $K_i = \omega_n^2 / f_{\text{out}}$. A 1-pole low-pass filter ($\tau = 0.15\text{ s}$) ahead of the PI loop attenuates 375 Hz callback sawtooth jitter by over 40 dB while costing less than 5° of phase margin.
+
+```zig
+const std = @import("std");
+
+pub const DriftController = struct {
+    sample_rate: f64,
+    target_fill: f64,
+    max_drift: f64, // e.g., 0.005 = +/-5000 ppm (+/-0.5%, ~8.6 cents)
+
+    kp: f64,
+    ki_per_frame: f64,
+    lpf_tau_s: f64,
+
+    filtered_fill: f64,
+    integrator: f64 = 0.0,
+    ratio: f64 = 1.0, // input_frames / output_frames
+
+    pub const Config = struct {
+        sample_rate: u32 = 48_000,
+        target_fill_frames: usize = 256,
+        /// Closed-loop natural frequency in Hz (~0.04-0.06 Hz gives smooth, flutter-free lock).
+        bandwidth_hz: f64 = 0.05,
+        /// 1-pole LPF time constant to suppress callback-rate sawtooth jitter.
+        lpf_tau_s: f64 = 0.15,
+        /// Hard clamp on +/- fractional rate offset (0.005 = +/-5000 ppm).
+        max_drift: f64 = 0.005,
+    };
+
+    pub fn init(cfg: Config) DriftController {
+        const sr: f64 = @floatFromInt(cfg.sample_rate);
+        const omega_n = 2.0 * std.math.pi * cfg.bandwidth_hz;
+        const omega_s = omega_n / sr; // rad/sample
+        const target: f64 = @floatFromInt(cfg.target_fill_frames);
+
+        return .{
+            .sample_rate = sr,
+            .target_fill = target,
+            .max_drift = cfg.max_drift,
+            .kp = 2.0 * omega_s, // Critically damped (zeta = 1.0)
+            .ki_per_frame = omega_s * omega_s,
+            .lpf_tau_s = cfg.lpf_tau_s,
+            .filtered_fill = target,
+        };
+    }
+
+    /// Call once per render block BEFORE popping/resampling `out_frames`.
+    /// `observed_fill_frames` = `duplex_ring.availableRead() + resampler.extraBuffered()`.
+    pub fn update(self: *DriftController, observed_fill_frames: usize, out_frames: usize) f64 {
+        const n: f64 = @floatFromInt(out_frames);
+        const dt_s = n / self.sample_rate;
+
+        // 1. Low-pass filter the raw ring fill to strip capture/render wakeup jitter.
+        const alpha = 1.0 - @exp(-dt_s / self.lpf_tau_s);
+        const obs: f64 = @floatFromInt(observed_fill_frames);
+        self.filtered_fill += alpha * (obs - self.filtered_fill);
+
+        // 2. Positive error = ring too full -> consume faster (ratio > 1.0).
+        const err = self.filtered_fill - self.target_fill;
+        const p_term = self.kp * err;
+        const i_step = self.ki_per_frame * n * err;
+        const next_i = self.integrator + i_step;
+        const raw_u = p_term + next_i;
+
+        // 3. Clamp with conditional anti-windup so stalls never saturate the integrator.
+        if (raw_u > self.max_drift) {
+            if (err < 0.0) self.integrator = next_i;
+            self.ratio = 1.0 + self.max_drift;
+        } else if (raw_u < -self.max_drift) {
+            if (err > 0.0) self.integrator = next_i;
+            self.ratio = 1.0 - self.max_drift;
+        } else {
+            self.integrator = next_i;
+            self.ratio = 1.0 + raw_u;
+        }
+
+        return self.ratio;
+    }
+
+    /// Call after an xrun or OS sleep re-center: resets fill history while PRESERVING
+    /// the learned crystal offset in `self.integrator` so lock recovers immediately.
+    pub fn onGlitchRecenter(self: *DriftController) void {
+        self.filtered_fill = self.target_fill;
+        self.ratio = 1.0 + std.math.clamp(self.integrator, -self.max_drift, self.max_drift);
+    }
+
+    pub fn reset(self: *DriftController) void {
+        self.filtered_fill = self.target_fill;
+        self.integrator = 0.0;
+        self.ratio = 1.0;
+    }
+};
+
+```
+
+---
+
+## 2. SIMD 4-Point Hermite Resampler (`HermiteResampler`)
+
+To avoid scatter/gather loads across `PlanarRing`'s wrap boundary, `HermiteResampler` pops each sub-block into a tiny L1-resident contiguous window (`~600 bytes` per channel) with a 3-sample overlap prefix.
+
+Inside the sample loop, because `ratio` is monotonic near `1.0`, checking `m_end == m0 + (lanes - 1)` is both necessary and sufficient to prove that all `lanes` output samples advance by exactly `1` input sample—allowing four contiguous `Vec` loads (`ym1`, `y0`, `y1`, `y2`) and pure vertical FMAs. On the single vector where phase slips by 0 or 2 samples (about once every 10,000 samples at 100 ppm), it falls through cleanly to a 4-tap `Vec4` basis dot product.
+
+> **One-line `PlanarRing` compatibility note:** Loosen `PlanarRing.popPlanar`'s `dst` parameter from `[]const []align(64) f32` to `[]const []f32` (all existing `align(64)` callers coerce automatically), and add a 5-line `discard(frames)` method that advances `read_pos` atomically for overrun re-centering.
+
+```zig
+const std = @import("std");
+
+/// Zero-allocation SIMD 4-point Catmull-Rom (cubic Hermite) clock-drift resampler.
+/// Inherent causal group delay is exactly 2.0 samples (include in RTL calculation).
+pub fn HermiteResampler(comptime channels: comptime_int, comptime max_out_chunk: comptime_int) type {
+    comptime std.debug.assert(channels >= 1 and channels <= 16);
+    comptime std.debug.assert(max_out_chunk >= 16);
+
+    const lanes = std.simd.suggestVectorLength(f32) orelse 4;
+    const Vec = @Vector(lanes, f32);
+    const Vec4 = @Vector(4, f32);
+
+    // Supports ratios up to 1.05 (+50,000 ppm) with safety margin for residual overlap.
+    const max_ratio: f64 = 1.05;
+    const min_ratio: f64 = 0.95;
+    const win_cap: usize = @as(usize, @intFromFloat(@ceil(@as(f64, max_out_chunk) * max_ratio))) + 16;
+
+    const lane_ramp: Vec = comptime blk: {
+        var r: [lanes]f32 = undefined;
+        for (0..lanes) |k| r[k] = @floatFromInt(k);
+        break :blk r;
+    };
+
+    return struct {
+        const Self = @This();
+        pub const max_chunk = max_out_chunk;
+
+        /// Contiguous per-channel sliding window: `win[ch][0..win_len]`.
+        /// `win[ch][0..3]` always retains { y[-1], y[0], y[+1] } across blocks.
+        win: [channels][win_cap]f32 align(64) = .{.{0.0} ** win_cap} ** channels,
+        win_len: usize = 3,
+        /// Continuous fractional phase in [0.0, 1.0) between `win[1]` and `win[2]`.
+        frac: f64 = 0.0,
+
+        pub fn reset(self: *Self) void {
+            for (&self.win) |*plane| @memset(plane[0..4], 0.0);
+            self.win_len = 3;
+            self.frac = 0.0;
+        }
+
+        /// Residual input samples beyond the 3-sample Hermite prefix (0 or 1).
+        pub inline fn extraBuffered(self: *const Self) usize {
+            return self.win_len -| 3;
+        }
+
+        /// 4-tap Catmull-Rom basis weights for fractional `t` in [0, 1].
+        /// Shared across all channels on slip boundaries and scalar tails.
+        inline fn hermiteWeights(t: f32) Vec4 {
+            const tv: Vec4 = @splat(t);
+            const c0 = Vec4{ 0.0, 1.0, 0.0, 0.0 };
+            const c1 = Vec4{ -0.5, 0.0, 0.5, 0.0 };
+            const c2 = Vec4{ 1.0, -2.5, 2.0, -0.5 };
+            const c3 = Vec4{ -0.5, 1.5, -1.5, 0.5 };
+            return @mulAdd(Vec4, @mulAdd(Vec4, @mulAdd(Vec4, c3, tv, c2), tv, c1), tv, c0);
+        }
+
+        /// Pull from `ring` and produce `out[0].len` resampled planar frames at `ratio`.
+        /// Handles arbitrary host block sizes by auto-chunking to `max_out_chunk`.
+        /// Returns `false` if `ring` underran during any chunk.
+        pub fn processFromRing(
+            self: *Self,
+            ring: anytype, // *PlanarRing
+            out: [channels][]align(64) f32,
+            raw_ratio: f64,
+        ) bool {
+            const total = out[0].len;
+            const ratio = std.math.clamp(raw_ratio, min_ratio, max_ratio);
+            var all_ok = true;
+            var offset: usize = 0;
+
+            while (offset < total) {
+                const n = @min(max_out_chunk, total - offset);
+                var sub_out: [channels][]f32 = undefined;
+                inline for (0..channels) |ch| {
+                    sub_out[ch] = out[ch][offset..][0..n];
+                }
+                if (!self.processChunk(ring, sub_out, ratio)) {
+                    all_ok = false;
+                }
+                offset += n;
+            }
+            return all_ok;
+        }
+
+        fn processChunk(
+            self: *Self,
+            ring: anytype,
+            out: [channels][]f32,
+            ratio: f64,
+        ) bool {
+            @setFloatMode(.optimized);
+            const n = out[0].len;
+            if (n == 0) return true;
+
+            // 1. Exact input sample count needed for both interpolation and next-block prefix.
+            const p_last = self.frac + @as(f64, @floatFromInt(n - 1)) * ratio;
+            const m_max: usize = @intFromFloat(@floor(p_last));
+            const p_next = self.frac + @as(f64, @floatFromInt(n)) * ratio;
+            const advance: usize = @intFromFloat(@floor(p_next));
+
+            const req_len = @max(m_max + 4, advance + 3);
+            std.debug.assert(req_len <= win_cap);
+
+            var ok = true;
+            const to_pop = req_len -| self.win_len;
+            if (to_pop > 0) {
+                var dsts: [channels][]f32 = undefined;
+                inline for (0..channels) |ch| {
+                    dsts[ch] = self.win[ch][self.win_len..][0..to_pop];
+                }
+                ok = ring.popPlanar(&dsts, to_pop);
+                self.win_len += to_pop;
+            }
+
+            // 2. Vectorized 4-point Hermite interpolation.
+            const half: Vec = @splat(0.5);
+            const two: Vec = @splat(2.0);
+            const one_five: Vec = @splat(1.5);
+            const two_five: Vec = @splat(2.5);
+            const dt_vec: Vec = @splat(@as(f32, @floatCast(ratio - 1.0)));
+
+            var i: usize = 0;
+            while (i + lanes <= n) : (i += lanes) {
+                const p0 = self.frac + @as(f64, @floatFromInt(i)) * ratio;
+                const p_end = self.frac + @as(f64, @floatFromInt(i + lanes - 1)) * ratio;
+                const m0: usize = @intFromFloat(@floor(p0));
+                const m_end: usize = @intFromFloat(@floor(p_end));
+
+                if (m_end == m0 + (lanes - 1)) {
+                    // FAST PATH (>99.9% of blocks): every lane advances by exactly 1 input sample.
+                    const t0: f32 = @floatCast(p0 - @as(f64, @floatFromInt(m0)));
+                    const t = @mulAdd(Vec, lane_ramp, dt_vec, @as(Vec, @splat(t0)));
+
+                    inline for (0..channels) |ch| {
+                        const plane = &self.win[ch];
+                        const ym1: Vec = plane[m0 + 0 ..][0..lanes].*;
+                        const y0: Vec = plane[m0 + 1 ..][0..lanes].*;
+                        const y1: Vec = plane[m0 + 2 ..][0..lanes].*;
+                        const y2: Vec = plane[m0 + 3 ..][0..lanes].*;
+
+                        const c1 = half * (y1 - ym1);
+                        const c2 = ym1 - two_five * y0 + two * y1 - half * y2;
+                        const c3 = half * (y2 - ym1) + one_five * (y0 - y1);
+
+                        out[ch][i..][0..lanes].* = @mulAdd(
+                            Vec,
+                            @mulAdd(Vec, @mulAdd(Vec, c3, t, c2), t, c1),
+                            t,
+                            y0,
+                        );
+                    }
+                } else {
+                    // RARE SLIP BOUNDARY: 128-bit 4-tap basis dot product per sample.
+                    for (0..lanes) |k| {
+                        const pk = self.frac + @as(f64, @floatFromInt(i + k)) * ratio;
+                        const mk: usize = @intFromFloat(@floor(pk));
+                        const tk: f32 = @floatCast(pk - @as(f64, @floatFromInt(mk)));
+                        const w = hermiteWeights(tk);
+                        inline for (0..channels) |ch| {
+                            const taps: Vec4 = self.win[ch][mk..][0..4].*;
+                            out[ch][i + k] = @reduce(.Add, taps * w);
+                        }
+                    }
+                }
+            }
+
+            // Scalar-count tail (using 4-tap Vec4 SIMD) for odd host buffer splits.
+            while (i < n) : (i += 1) {
+                const pi = self.frac + @as(f64, @floatFromInt(i)) * ratio;
+                const mi: usize = @intFromFloat(@floor(pi));
+                const ti: f32 = @floatCast(pi - @as(f64, @floatFromInt(mi)));
+                const w = hermiteWeights(ti);
+                inline for (0..channels) |ch| {
+                    const taps: Vec4 = self.win[ch][mi..][0..4].*;
+                    out[ch][i] = @reduce(.Add, taps * w);
+                }
+            }
+
+            // 3. Slide remaining overlap samples (3 or 4 floats) down to index 0.
+            const remaining = self.win_len - advance;
+            inline for (0..channels) |ch| {
+                std.mem.copyForwards(f32, self.win[ch][0..remaining], self.win[ch][advance..self.win_len]);
+            }
+            self.win_len = remaining;
+            self.frac = p_next - @as(f64, @floatFromInt(advance));
+            return ok;
+        }
+    };
+}
+
+```
+
+---
+
+## 3. Wiring Into `WasapiDuplex.serviceRender`
+
+Replace the raw `self.duplex_ring.popPlanar(...)` call inside `WasapiDuplex.serviceRender` with the controller + resampler pair. Prime `duplex_ring` with `target_fill` (typically `2 * render_quantum`, e.g., 256 frames) of silence during stream startup, and bypass the resampler completely when the user selects a single shared-clock USB/Thunderbolt interface:
+
+```zig
+// Add to `WasapiDuplex` struct fields:
+//   drift_ctrl: DriftController,
+//   resampler: HermiteResampler(2, 128) = .{},
+//   shared_clock_device: bool, // true when capture & render share one hardware crystal
+
+fn serviceRenderSynced(self: *WasapiDuplex) void {
+    var padding: u32 = 0;
+    if (wasapiGetCurrentPadding(self.render_client_audio, &padding) < 0) return;
+
+    const avail: usize = self.render_buf_frames -| padding;
+    if (avail == 0) return;
+
+    var raw_out: [*]f32 = undefined;
+    if (wasapiRenderGetBuffer(self.render_client, @intCast(avail), &raw_out) < 0) return;
+
+    // 1. Update drift ratio once per render wakeup (before popping).
+    var ratio: f64 = 1.0;
+    if (!self.shared_clock_device) {
+        const ring_avail = self.duplex_ring.availableRead();
+        const high_water = self.duplex_ring.capacity - (self.render_buf_frames * 2);
+
+        // Guard against OS sleep / USB stall overruns: drop excess and keep learned crystal offset.
+        if (ring_avail > high_water) {
+            const target: usize = @intFromFloat(self.drift_ctrl.target_fill);
+            self.duplex_ring.discard(ring_avail -| target);
+            self.drift_ctrl.onGlitchRecenter();
+        }
+
+        const effective_fill = self.duplex_ring.availableRead() + self.resampler.extraBuffered();
+        ratio = self.drift_ctrl.update(effective_fill, avail);
+    }
+
+    var offset: usize = 0;
+    while (offset < avail) {
+        const n = @min(self.staging.max_frames, avail - offset);
+        const in_l = self.staging.in_slices[0][0..n];
+        const in_r = self.staging.in_slices[1][0..n];
+        const out_l = self.staging.out_slices[0][0..n];
+        const out_r = self.staging.out_slices[1][0..n];
+
+        const ok = if (self.shared_clock_device) blk: {
+            const dsts = [2][]f32{ in_l, in_r };
+            break :blk self.duplex_ring.popPlanar(&dsts, n);
+        } else self.resampler.processFromRing(&self.duplex_ring, .{ in_l, in_r }, ratio);
+
+        if (!ok and !self.shared_clock_device) {
+            self.drift_ctrl.onGlitchRecenter();
+        }
+
+        @memset(out_l, 0.0);
+        @memset(out_r, 0.0);
+
+        const in_views = [2][]align(64) const f32{ in_l, in_r };
+        const out_views = [2][]align(64) f32{ out_l, out_r };
+        const ctx = io.ProcessContext{
+            .inputs = &in_views,
+            .outputs = &out_views,
+            .frames = n,
+            .sample_rate = self.sample_rate,
+            .xrun_detected = !ok,
+        };
+        self.callback(self.user_ctx, &ctx);
+
+        io.PlanarStaging.interleaveStereo(raw_out + offset * 2, out_l, out_r, n);
+        offset += n;
+    }
+
+    _ = wasapiRenderReleaseBuffer(self.render_client, @intCast(avail), 0);
+}
+
+```
+
+### Practical Tuning & Audio Quality Notes
+
+* **Stopband & spectral quality:** 4-point Catmull-Rom Hermite has flat passband response across 20 Hz–16 kHz (about -0.8 dB droop at 20 kHz at 48 kHz) and introduces less than -90 dB of interpolation distortion on 1 kHz tones at clock-drift ratios. Because the clock offset is tiny (±10–150 ppm), there is effectively no Nyquist foldover—making 4-point Hermite ideal for real-time input monitoring without the latency of a windowed-sinc resampler.
+* **Target fill sizing:** Set `target_fill_frames` to `2 * render_period` (e.g., 256 frames ≈ 5.3 ms at 48 kHz) for WASAPI Shared Mode. Setting it below 1.5 quanta risks underruns whenever Windows delays a capture event by half a period.
+* **Latency accounting:** Remember to include `target_fill_frames + 2` (2 samples for the causal Hermite lookahead) in your WASAPI round-trip latency compensation offset.
+
+---
+
+## 4. Unit Tests (Exact Pass-Through + Closed-Loop +100 ppm Convergence)
+
+Run `zig test` to verify unity bit-exactness (with the 2-sample lookahead delay), closed-loop PI convergence under a +100 ppm mismatched capture clock with simulated block jitter, and clean sine-wave reconstruction:
+
+```zig
+test "HermiteResampler + DriftController: unity pass-through and +100 ppm lock" {
+    const sr: u32 = 48_000;
+    const block: usize = 128;
+    const target_fill: usize = 256;
+
+    // 1. Unity pass-through test (ratio = 1.0 -> exact 2-sample causal delay)
+    {
+        var ring = try io.PlanarRing.init(std.testing.allocator, 2, 1024);
+        defer ring.deinit();
+
+        var resamp = HermiteResampler(2, 128){};
+        var src_l: [128]f32 align(64) = undefined;
+        var src_r: [128]f32 align(64) = undefined;
+        var out_l: [128]f32 align(64) = undefined;
+        var out_r: [128]f32 align(64) = undefined;
+
+        for (0..128) |i| {
+            src_l[i] = @floatFromInt(i + 1);
+            src_r[i] = -@as(f32, @floatFromInt(i + 1));
+        }
+        _ = ring.pushPlanar(&.{ &src_l, &src_r }, 128);
+        const ok = resamp.processFromRing(&ring, .{ &out_l, &out_r }, 1.0);
+        try std.testing.expect(ok);
+
+        // First 2 output frames are the initial zero-filled lookahead; index 2..127 == src[0..125]
+        try std.testing.expectEqual(@as(f32, 0.0), out_l[0]);
+        try std.testing.expectEqual(@as(f32, 0.0), out_l[1]);
+        for (2..128) |i| {
+            try std.testing.expectApproxEqAbs(src_l[i - 2], out_l[i], 1e-6);
+            try std.testing.expectApproxEqAbs(src_r[i - 2], out_r[i], 1e-6);
+        }
+    }
+
+    // 2. Closed-loop +100 ppm clock drift simulation (18 seconds = 6,750 blocks of 128 frames)
+    {
+        var ring = try io.PlanarRing.init(std.testing.allocator, 2, 2048);
+        defer ring.deinit();
+
+        // Prime ring with `target_fill` silent frames
+        var zeros = [_]f32{0.0} ** target_fill;
+        _ = ring.pushPlanar(&.{ &zeros, &zeros }, target_fill);
+
+        var ctrl = DriftController.init(.{
+            .sample_rate = sr,
+            .target_fill_frames = target_fill,
+            .bandwidth_hz = 0.05,
+            .lpf_tau_s = 0.15,
+        });
+        var resamp = HermiteResampler(2, 128){};
+
+        const true_ratio: f64 = 1.0001; // Capture crystal is +100 ppm faster than render
+        const freq_hz: f64 = 1000.0;
+        const omega_in = 2.0 * std.math.pi * freq_hz / (@as(f64, sr) * true_ratio);
+
+        var in_l: [140]f32 = undefined;
+        var in_r: [140]f32 = undefined;
+        var out_l: [block]f32 align(64) = undefined;
+        var out_r: [block]f32 align(64) = undefined;
+
+        var prod_acc: f64 = 0.0;
+        var prod_sample_idx: u64 = 0;
+        var total_out_samples: u64 = 0;
+        var max_sine_err: f64 = 0.0;
+
+        const total_blocks: usize = 375 * 18;
+        for (0..total_blocks) |blk_idx| {
+            // Producer pushes fractional +100 ppm stream (alternating 128 and 129 frames)
+            prod_acc += @as(f64, block) * true_ratio;
+            const n_push: usize = @intFromFloat(@floor(prod_acc));
+            prod_acc -= @as(f64, @floatFromInt(n_push));
+
+            for (0..n_push) |k| {
+                const s: f32 = @floatCast(@sin(omega_in * @as(f64, @floatFromInt(prod_sample_idx))));
+                in_l[k] = s;
+                in_r[k] = -s;
+                prod_sample_idx += 1;
+            }
+            _ = ring.pushPlanar(&.{ in_l[0..n_push], in_r[0..n_push] }, n_push);
+
+            // Consumer updates PI controller and resamples 128 output frames
+            const eff_fill = ring.availableRead() + resamp.extraBuffered();
+            const ratio = ctrl.update(eff_fill, block);
+            const ok = resamp.processFromRing(&ring, .{ &out_l, &out_r }, ratio);
+            try std.testing.expect(ok);
+
+            // Measure sine amplitude accuracy in the final locked block (must stay clean, <-80 dB error)
+            if (blk_idx == total_blocks - 1) {
+                var peak_l: f32 = 0.0;
+                for (out_l, out_r) |l, r| {
+                    peak_l = @max(peak_l, @abs(l));
+                    // Verify stereo symmetry (R == -L) across SIMD + slip paths
+                    max_sine_err = @max(max_sine_err, @abs(l + r));
+                }
+                try std.testing.expectApproxEqAbs(@as(f32, 1.0), peak_l, 5e-4);
+            }
+            total_out_samples += block;
+        }
+
+        // Zero xruns, ratio locked within 5 ppm of true +100 ppm, fill locked within 2 frames
+        try std.testing.expectEqual(@as(u32, 0), ring.overruns.load(.acquire));
+        try std.testing.expectEqual(@as(u32, 0), ring.underruns.load(.acquire));
+        try std.testing.expectApproxEqAbs(true_ratio, ctrl.ratio, 5e-6);
+        try std.testing.expectApproxEqAbs(@as(f64, target_fill), ctrl.filtered_fill, 2.0);
+        try std.testing.expect(max_sine_err < 1e-5);
+    }
+}
+
+```
