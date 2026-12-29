@@ -407,7 +407,7 @@ Drag a record from the library or Finder onto a deck. You can also select a reco
 - **SYNC** follows the project tempo or the shared [Link](#ableton-link) tempo. **PHASE** also corrects the beat alignment. With Link on, **PHASE** and **SNAP** use the shared beat even while the song is stopped. Drag the speed percentage for manual control over ±16%. **KEY** uses stereo time stretching from half to double speed. Scratching and speeds outside that range use variable pitch.
 - **/2** and **x2** set the size of loops, jumps and rolls. Hold **ROLL** for a repeating fragment and release it to catch up. **SLIP** lets the underlying position advance while you scratch.
 - Assign each strip to **L**, **R** or **THRU**. The crossfader follows an equal-power curve. **THRU** bypasses it. For headphone cueing, assign **Cue 1** to a separate output pair in Audio, then enable **PFL** to hear the dry deck before the fader.
-- **FX** opens the browser and the strip's devices. Drop an effect onto a deck or open **RACK** to patch a different path. **LOW**, **MID** and **HIGH** control the first Three Rivers EQ and cut the band at minimum. **FILTER** controls the first Moon Tide and bypasses it at the center. These are ordinary inserts. You can change them, add plug-ins, route sends or group decks together.
+- **FX** opens the browser and the strip's devices. Drop an effect onto a deck or open **RACK** to patch a different path. **LOW**, **MID** and **HIGH** control the first Three Rivers EQ and cut the band at minimum. The button before them chooses one of eight [old equalizers](#old-equalizers). **FILTER** controls the first Moon Tide and bypasses it at the center. These are ordinary inserts. You can change them, add plug-ins, route sends or group decks together.
 
 With computer keys off and the detail panel closed, A–F select decks, Space toggles playback and 1–8 operate hot cues. Up and Down browse, Return loads, Left and Right jump, K toggles key lock, L toggles looping, Z zooms and Escape stops the decks.
 
@@ -447,6 +447,29 @@ Each track, return and group starts clean with a flat EQ. Its devices feed the p
 - Drag a named send to set its level and click **PRE** or **POST** to change its tap. Open **CHANNEL** for stereo controls, VCA links and headphone sends. **MASTER** shows mix measurements. The needle reads sample peaks in dBFS.
 
 Use **PREVIEW MIX** to audition changes and **KEEP** or **CANCEL** to finish. The channel controls share automation, undo and [mix scenes](#compare-mixes-and-write-changes) with the main window.
+
+### Old equalizers
+
+![Four channels with different equalizers, and the list to choose one from](src/app/assets/channel-eqs.png)
+
+On **TONE**, click **Desk EQ** to replace the channel’s EQ with a model of an old one. The same knobs then turn its switches. Each field shows the value that the model makes of your knob, and what the model lacks is dimmed.
+
+| Model | Modeled after | What to expect |
+| --- | --- | --- |
+| Oak 73 | Console module of 1970 with one coil | Low shelf, one bell on **HM**, a fixed shelf at 12 kHz and a steep high pass. Class A output with a transformer |
+| Oak 81 | Its successor with four bands | Set a middle band’s **Q** to 1.5 or more for its narrow setting. Class AB output with a transformer |
+| Flint 55 | American three-band module | Gain in steps up to 12 dB. A bell gets narrower the further you turn it |
+| Brown E, Black E | Two versions of a large console EQ | Free frequencies. The black one has tighter outer bells and a steeper high pass |
+| Fern A | British console with coils | Bands share a circuit. Moving the frequency of an idle band still changes its neighbor |
+| Basalt MP | Passive mastering EQ with tubes | All lifts share one circuit and all cuts another, so neighboring boosts add up to less than you dial in. Shelves dip where they turn |
+| Clay M5 | Passive midrange EQ with tubes | Peaks on **LM** and **HM**, which only lift, and a **DIP** with a frequency of its own. Double-click that frequency to let the model place the dip between the peaks |
+| Clay P1 | Passive program EQ with tubes | **LF** lifts the bass and **CUT** lowers it at the same time, which leaves a dip above the bass. Lift **HM** for air, with **Q** for its width, and turn **HF** down to soften the top |
+
+**AMP** switches the model’s amplifiers and transformer. **DRV** pushes them by up to 24 dB with the loudness kept about even. Switch **AMP** off for the filters alone. Models change with a short fade and add no latency.
+
+Eight Peaks and Three Rivers have the same circuits under **MODEL**, except Clay P1. There the frequencies are free instead of stepped. In Eight Peaks the shelves and bells become the old circuit, and cuts and notches stay clean. On a DJ deck, click **Clean EQ** beside **LOW** to step through the models. **LOW**, **MID** and **HIGH** at minimum still cut the whole band.
+
+The circuits follow the notes in [Docs/EQS](Docs/EQS). They reproduce the curves published there and have not been compared with real units.
 
 ### Channel and sends
 
@@ -1090,8 +1113,8 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 
 | Effect | What it is | What it does |
 | --- | --- | --- |
-| Eight Peaks | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave |
-| Three Rivers | 3-band EQ | With a switch to cut each band |
+| Eight Peaks | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave. **MODEL** turns its bells and shelves into one of eight [old equalizers](#old-equalizers) |
+| Three Rivers | 3-band EQ | With a switch to cut each band, and the same eight [old equalizers](#old-equalizers) |
 | Sandstone | Passive EQ | [One network for all of its knobs](#compressor-equalizer-and-what-listens-to-the-spectrum), so that lifting and cutting the bass at once does something of its own |
 | Causeway | Fixed filters | Twelve narrow bands between a low pass and a high pass, each with a level, after the 914 of Moog's modular system. A **PATTERN** plays the bands one after the other, free or in time with the song |
 | Geode | Filter cube | [Eight filters at the corners of a cube](#cubes-bands-bits-and-memory), and a point that moves between them |
@@ -2136,6 +2159,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - The steps of Caterpillar and Orb Weaver are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
 - Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
+- The [old equalizers](#old-equalizers) run at the rate of the session, so a hard drive on bright sounds folds back some overtones. In the channel, the lowest and highest places of some switches are out of reach of the knobs. Songs with one of them, or with a captured mix, need this version.
 - Wolverine and Badlands use the same five cells as Old Badger. Undertow starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
 - Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Geode, Rainbow, Termite, Packrat, Scorpion, Sapsucker, Bowerbird, Water Strider and Damselfly follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Rainbow, the cells of Beehive and the notes of Bowerbird are drawn with the mouse, and clips cannot move them.
 

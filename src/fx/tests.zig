@@ -359,6 +359,68 @@ test "three bands add up to the level that went in, and each can be cut" {
     a.run(s.x, s.y, .{});
     try expect(tone(s.y[12000..], 60, 0) < 0.003);
 }
+test "heirloom modes of both equalizers lift, kill and change without a click" {
+    const s = try Sound.init(24000);
+    defer s.deinit();
+    for (1..fx.heirloom.Model.free.len + 1) |model| {
+        errdefer std.debug.print("{s}\n", .{fx.heirloom.Model.names[model - 1]});
+        var a = try Rig.init(.eq8);
+        defer a.deinit();
+        a.set("MODEL", @intCast(model));
+        a.set("GAIN 2", 90);
+        a.set("FREQ 2", 1000);
+        a.set("Q 2", 200);
+        a.set("TYPE 5", 2);
+        a.set("FREQ 5", 200);
+        for ([_]f32{ 1000, 100 }, [_]f32{ 9, -48 }, [_]f32{ 1.3, 1.5 }) |hz, db, off| {
+            sine(s.x, hz, 0.05);
+            a.run(s.x, s.y, .{});
+            // Idle neighbors on the same node take a little.
+            try near(db, d.decibels(tone(s.y[12000..], hz, 0) / 0.05), off);
+        }
+        var b = try Rig.init(.eq3);
+        defer b.deinit();
+        b.set("MODEL", @intCast(model));
+        const Case = struct { hz: f32, name: []const u8, cut: []const u8 };
+        for ([_]Case{ .{ .hz = 40, .name = "LOW", .cut = "CUT LOW" }, .{ .hz = 790, .name = "MID", .cut = "CUT MID" }, .{ .hz = 14000, .name = "HIGH", .cut = "CUT HIGH" } }) |x| {
+            sine(s.x, x.hz, 0.05);
+            for ([_]i32{ 100, 200, 50 }, [_]f32{ 0, 6, -6 }) |v, db| {
+                b.set(x.name, v);
+                b.run(s.x, s.y, .{});
+                try near(db, d.decibels(tone(s.y[12000..], x.hz, 0) / 0.05), 1.5);
+            }
+            // The knob at its end and the switch are the same.
+            b.set(x.name, 0);
+            b.run(s.x, s.y, .{});
+            try expect(d.decibels(tone(s.y[12000..], x.hz, 0) / 0.05) < -35);
+            b.set(x.name, 100);
+            b.set(x.cut, 1);
+            b.run(s.x, s.y, .{});
+            try expect(d.decibels(tone(s.y[12000..], x.hz, 0) / 0.05) < -35);
+            b.set(x.cut, 0);
+        }
+    }
+    // From one to the next and back to the clean one, while a low tone sounds.
+    for ([_]fx.Kind{ .eq8, .eq3 }) |kind| {
+        var a = try Rig.init(kind);
+        defer a.deinit();
+        if (kind == .eq8) {
+            a.set("GAIN 1", 60);
+            a.set("GAIN 2", -50);
+        } else a.set("LOW", 140);
+        sine(s.x, 100, 0.25);
+        for ([_]i32{ 0, 3, 0, 6, 7, 0, 1 }, 0..) |model, i| {
+            a.set("MODEL", model);
+            const from = i * 3200;
+            a.run(s.x[from..][0..3200], s.y[from..][0..3200], .{});
+        }
+        for (2000..7 * 3200) |i| {
+            const bend = s.y[i] - s.y[i - 1] * both(2) + s.y[i - 2];
+            errdefer std.debug.print("{t} bends by {d} at {d}\n", .{ kind, d.loudest(bend), i });
+            try expect(d.loudest(bend) < 0.004);
+        }
+    }
+}
 test "distortion at twice the rate keeps the level and the time, and folds little back" {
     const s = try Sound.init(24000);
     defer s.deinit();

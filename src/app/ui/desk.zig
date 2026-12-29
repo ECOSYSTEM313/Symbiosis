@@ -27,6 +27,8 @@ const brass = 0xeeb875;
 const muted = 0xacb5b2;
 const bands = [_]u32{ 0xe48c69, 0xe7bd6b, 0x74c9ad, 0x8eb8ed };
 const names = [_][]const u8{ "LF", "LM", "HM", "HF" };
+const Model = @import("fx").heirloom.Model;
+const Panel = @import("fx").heirloom.Panel;
 
 fn fl(v: anytype) f32 {
     return @floatFromInt(v);
@@ -160,14 +162,18 @@ fn curve(ui: *Ui, m: *const Module, a: Area, large: bool) void {
         last_x = x;
         last_y = y;
     }
-    if (active) for (Strip.eq_hz, bands) |k, ink| {
-        const hz = m.heard(k);
+    const old = Strip.Vintage.of(m);
+    if (active) for (Strip.eq_hz, bands, 0..) |k, ink, i| {
+        // Where the switch of an old model stands, and none for what it lacks.
+        if (old) |*v| if (v.panel.bands[i].kind == .off) continue;
+        const hz = if (old) |*v| v.panel.bands[i].hz else m.heard(k);
         const x = fl(a.x + 1) + fl(a.w - 2) * @log2(hz / 20) / @log2(1000.0);
         const y = fl(mid) - std.math.clamp(response.db(hz), -18, 18) * scale;
         g.disc(2 * x, 2 * y, if (large) 7 else 5, ink, 1);
         const p = m.about.params[k];
         const span = @log2(fl(p.max) / fl(p.min)) / @log2(1000.0);
         const size: i32 = if (large) 17 else 13;
+        if (x < fl(a.x) or x > fl(a.x + a.w)) continue;
         const left = std.math.clamp(@as(i32, @intFromFloat(@round(x))) - @divTrunc(size, 2), a.x, a.x + a.w - size);
         const start = std.math.clamp(@as(i32, @intFromFloat(@round(y))) - @divTrunc(size, 2), a.y, a.y + a.h - size);
         ui.hit(left, start, size, size, .{ .stick = .{
@@ -180,7 +186,7 @@ fn curve(ui: *Ui, m: *const Module, a: Area, large: bool) void {
     if (large) {
         g.text(.small, a.x + 4, a.y + 3, muted, if (active) "+18" else "BYPASS");
         g.text(.small, a.x + 4, a.y + a.h - 14, muted, "-18");
-    }
+    } else if (old) |*v| g.text(.small, a.x + 3, a.y + 1, if (active) brass else style.off, Model.names[@backingInt(v.model)]);
 }
 
 fn preamp(c: Column, m: *Module, layout: Layout) void {
@@ -206,11 +212,12 @@ fn preamp(c: Column, m: *Module, layout: Layout) void {
     ui.hit(x + model_w + 3, y, drive_w, 20, key(m, Strip.drive));
 
     const active = m.nearest(Strip.eq_on) != 0;
+    const old = Strip.Vintage.of(m);
     const qw = @divTrunc(w, 4);
     for (Strip.eq_gain, bands, names, 0..) |k, color, name, j| {
         const dx = x + @divTrunc(w * @as(i32, @intCast(j)), 4);
         const center = dx + @divTrunc(qw, 2);
-        const hue = if (active) color else style.off;
+        const hue = if (active and (old == null or old.?.panel.bands[j].kind != .off)) color else style.off;
         dial(g, center, y + 38, m.shareAt(k, m.heard(k)), hue);
         const v = m.nearest(k);
         g.center(.small, center, y + 59, hue, if (v == 0) name else panel.valueOf(m, k, &buf), 0);
@@ -545,13 +552,76 @@ fn filter(c: Column, m: *Module, i: usize, dx: i32, dy: i32, w: i32) void {
     const g = &c.ui.screen;
     const x = c.x + dx;
     const y = c.y + dy;
-    const hz = m.nearest(i);
-    const off = hz == m.begins(i);
+    const off = m.nearest(i) == m.begins(i);
+    // The place of the switch, on an old model.
+    const cut = if (Strip.Vintage.of(m)) |v| if (i == Strip.hp) v.panel.high else v.panel.low else null;
+    const hz: i32 = if (cut) |place| @intFromFloat(@round(place.hz)) else m.nearest(i);
     var buf: [16]u8 = undefined;
     g.rect(x, y, w, 22, well);
     g.text(.small, x + 5, y + 5, muted, if (i == Strip.hp) "HP" else "LP");
     right(g, x + w - 4, y + 5, if (off) muted else ivory, if (off) "Off" else hzLabel(&buf, hz));
     c.ui.hit(x, y, w, 22, key(m, i));
+}
+
+fn equalizer(c: Column, m: *Module, dx: i32, dy: i32, w: i32) void {
+    const g = &c.ui.screen;
+    const x = c.x + dx;
+    const y = c.y + dy;
+    const at: usize = @intCast(m.nearest(Strip.eq_model));
+    const ink: u32 = if (at == 0) muted else brass;
+    g.rect(x, y, w, 22, well);
+    g.text(.small, x + 6, y + 5, ink, if (at == 0) "Desk EQ" else Model.names[at - 1]);
+    style.arrow(g, x + w - 8, y + 11, true, ink);
+    c.ui.hit(x, y, w, 22, .{ .mix = .{ .equalizers = m.id } });
+    panel.dot(c.ui, c.s, m, Strip.eq_model, x + w - 4, y + 2);
+}
+
+/// The place of a knob that a model does not have.
+fn lacks(c: Column, dx: i32, dy: i32, w: i32, name: []const u8) void {
+    const g = &c.ui.screen;
+    g.rect(c.x + dx, c.y + dy, w, 22, Screen.mix(face, well, 1, 2));
+    g.text(.small, c.x + dx + 5, c.y + dy + 5, style.off, name);
+    right(g, c.x + dx + w - 5, c.y + dy + 5, style.off, "—");
+}
+
+/// A band of an old model: the values that its switches make of the knobs.
+fn vintage(c: Column, m: *Module, v: *const Strip.Vintage, i: usize, dy: i32, cell: i32) void {
+    const g = &c.ui.screen;
+    var buf: [16]u8 = undefined;
+    const own = &v.panel.bands[i];
+    // The dip of the passive middle takes the row of the bass that it lacks.
+    const dips = v.model == .clay_m5 and i == 0;
+    const b = if (dips) &v.panel.dip else own;
+    const ink = bands[i];
+    const w = cell - 3;
+    g.text(.small, c.x + 5, c.y + dy + 5, if (b.kind == .off) style.off else ink, if (dips) "DIP" else names[i]);
+    if (b.kind == .off) {
+        for (0..3) |k| lacks(c, 34 + @as(i32, @intCast(k)) * cell, dy, w, "");
+        return;
+    }
+    const hz_knob = if (dips) Strip.dip_hz else Strip.eq_hz[i];
+    const gain = if (dips) Strip.dip else Strip.eq_gain[i];
+    const shape = Strip.eq_shape[i];
+    const hz = hzLabel(&buf, @intFromFloat(@round(b.hz)));
+    if (Panel.moves(v.model, i)) {
+        c.field(34, dy, w, "", hz, m.shareAt(hz_knob, m.heard(hz_knob)), ink, .{ .knob = .{ .id = m.id, .index = hz_knob } });
+        panel.dot(c.ui, c.s, m, hz_knob, c.x + 34 + w - 4, c.y + dy + 2);
+    } else fixed(c, 34, dy, w, hz);
+    c.field(34 + cell, dy, w, "", print(&buf, "{d:.1}", .{b.db + 0.0}), m.shareAt(gain, m.heard(gain)), ink, .{ .knob = .{ .id = m.id, .index = gain } });
+    panel.dot(c.ui, c.s, m, gain, c.x + 34 + cell + w - 4, c.y + dy + 2);
+    const at = 34 + 2 * cell;
+    const edge = i == 0 or i == 3;
+    const word = if (edge and !dips) (if (b.kind == .bell) "Bell" else "Shelf") else print(&buf, "{d:.1}", .{b.q});
+    if (!Panel.shapes(v.model, i)) return fixed(c, at, dy, w, word);
+    if (edge) return select(c, m, shape, at, dy, w, "");
+    c.field(at, dy, w, "", word, m.shareAt(shape, m.heard(shape)), ink, .{ .knob = .{ .id = m.id, .index = shape } });
+    panel.dot(c.ui, c.s, m, shape, c.x + at + w - 4, c.y + dy + 2);
+}
+/// What a model has, but nobody can turn.
+fn fixed(c: Column, dx: i32, dy: i32, w: i32, value: []const u8) void {
+    const g = &c.ui.screen;
+    g.rect(c.x + dx, c.y + dy, w, 22, Screen.mix(face, well, 1, 2));
+    right(g, c.x + dx + w - 5, c.y + dy + 5, muted, value);
 }
 
 fn tone(c: Column, m: *Module, h: i32) void {
@@ -565,17 +635,29 @@ fn tone(c: Column, m: *Module, h: i32) void {
     curve(c.ui, m, .{ .x = c.x, .y = c.y + 55, .w = c.w, .h = plot }, true);
     const y = plot + 61;
     c.toggle(m, Strip.eq_on, 0, y, 39, "EQ", brass);
-    select(c, m, Strip.eq_style, 43, y, c.w - 43, "CURVE");
+    const old = Strip.Vintage.of(m);
+    const rest = c.w - 43 - 112;
+    equalizer(c, m, 43, y, 108);
+    if (old == null) select(c, m, Strip.eq_style, 155, y, rest, "") else {
+        c.toggle(m, Strip.eq_amp, 155, y, 35, "AMP", brass);
+        c.param(m, Strip.eq_drive, 194, y, c.w - 194, "DRV", brass);
+    }
     const third = @divTrunc(c.w - 8, 3);
     filter(c, m, Strip.hp, 0, y + 26, third);
     filter(c, m, Strip.lp, third + 4, y + 26, third);
-    c.param(m, Strip.dip, 2 * (third + 4), y + 26, third, "DIP dB", bands[0]);
+    if (old == null or Panel.dips(old.?.model)) {
+        c.param(m, Strip.dip, 2 * (third + 4), y + 26, third, if (old != null and old.?.model == .clay_p1) "CUT dB" else "DIP dB", bands[0]);
+    } else lacks(c, 2 * (third + 4), y + 26, third, "DIP");
     const cell = @divTrunc(c.w - 34, 3);
     for ([_][]const u8{ "FREQ Hz", "GAIN dB", "Q / TYPE" }, 0..) |label, i| {
         g.center(.small, c.x + 34 + cell * @as(i32, @intCast(i)) + @divTrunc(cell, 2), c.y + y + 65, muted, label, 0);
     }
     for (names, bands, 0..) |name, ink, i| {
         const dy = y + 77 + @as(i32, @intCast(i)) * 27;
+        if (old) |*v| {
+            vintage(c, m, v, i, dy, cell);
+            continue;
+        }
         g.text(.small, c.x + 5, c.y + dy + 5, ink, name);
         c.param(m, Strip.eq_hz[i], 34, dy, cell - 3, "", ink);
         c.param(m, Strip.eq_gain[i], 34 + cell, dy, cell - 3, "", ink);
@@ -660,21 +742,24 @@ fn models(ui: *Ui, s: *const Session) void {
         return;
     }
     const g = &ui.screen;
-    const items = Strip.params[Strip.preamp].labels.?;
+    const eq = picker.index == Strip.eq_model;
+    const w: i32 = if (eq) 264 else 124;
+    const items = Strip.params[picker.index].labels.?;
     const height = 30 + @as(i32, @intCast(items.len)) * 24;
-    const x = std.math.clamp(picker.x - 60, 4, g.w - 130);
+    const x = std.math.clamp(picker.x - 60, 4, g.w - w - 6);
     const y = std.math.clamp(picker.y + 10, top, g.h - height - 8);
     ui.hit(0, 0, g.w, g.h, .{ .mix = .dismiss });
-    g.rect(x + 3, y + 4, 124, height, frame);
-    g.rect(x, y, 124, height, well);
-    g.frame(x, y, 124, height, brass);
-    g.center(.small, x + 62, y + 14, brass, "PREAMP", 2);
+    g.rect(x + 3, y + 4, w, height, frame);
+    g.rect(x, y, w, height, well);
+    g.frame(x, y, w, height, brass);
+    g.center(.small, x + @divTrunc(w, 2), y + 14, brass, if (eq) "EQUALIZER" else "PREAMP", 2);
     for (items, 0..) |item, j| {
         const at = y + 26 + @as(i32, @intCast(j)) * 24;
-        const on = m.?.nearest(Strip.preamp) == j;
-        g.rect(x + 4, at, 116, 23, if (on) brass else face);
+        const on = m.?.nearest(picker.index) == j;
+        g.rect(x + 4, at, w - 8, 23, if (on) brass else face);
         g.text(.body, x + 11, at + 5, if (on) well else ivory, item);
-        ui.hit(x + 4, at, 116, 24, .{ .mix = .{ .model = @intCast(j) } });
+        if (eq) g.text(.small, x + 88, at + 6, if (on) well else muted, if (j == 0) "Clean, with three curves" else Model.hints[j - 1]);
+        ui.hit(x + 4, at, w - 8, 24, .{ .mix = .{ .model = @intCast(j) } });
     }
 }
 

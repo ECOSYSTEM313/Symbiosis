@@ -418,8 +418,11 @@ const Work = struct {
     /// A flat strip omits its desk controls from the file. Restore their
     /// defaults to show the first EQ change and the return to flat.
     fn channelSettings(x: *Work, entry: *const Entry) ![]const File.Setting {
-        if (entry.settings.len > Module.Strip.desk_start) return entry.settings;
-        const extra = Module.Strip.params[Module.Strip.desk_start..];
+        // Those of the old equalizers can be left out by themselves.
+        const len = entry.settings.len;
+        if (len > Module.Strip.vintage_start) return entry.settings;
+        const known: usize = if (len == Module.Strip.vintage_start) len else Module.Strip.desk_start;
+        const extra = Module.Strip.params[known..];
         const expanded = try x.a.alloc(File.Setting, entry.settings.len + extra.len);
         @memcpy(expanded[0..entry.settings.len], entry.settings);
         for (expanded[entry.settings.len..], extra) |*v, p| v.* = .{ .name = p.name, .value = p.initial };

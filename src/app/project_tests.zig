@@ -424,7 +424,8 @@ test "channel desk snapshots restore neutral, blend frequencies by ratio and sur
     defer s.destroy();
     const m = s.strip().channel;
     try Session.Mix.capture(s, 0);
-    try equal(24, (try Project.gather(a, s, 0, null)).symbiosis);
+    // A memory knows the model as well, even when there is none.
+    try equal(27, (try Project.gather(a, s, 0, null)).symbiosis);
     m.set(Strip.preamp, 2);
     m.set(Strip.drive, 92);
     m.set(Strip.iron, 1);
@@ -433,6 +434,9 @@ test "channel desk snapshots restore neutral, blend frequencies by ratio and sur
     m.set(Strip.eq_gain[0], 60);
     m.set(Strip.eq_shape[2], 35);
     m.set(Strip.dip, 24);
+    m.set(Strip.eq_model, 4);
+    m.set(Strip.eq_drive, 60);
+    m.set(Strip.dip_hz, 700);
     try Session.Mix.capture(s, 1);
     const copy = try Project.read(alloc, 48000, try Project.write(a, s));
     defer copy.destroy();
@@ -564,6 +568,53 @@ test "256 channel source routing and last output survive saving, loading and off
         try equal(127, song.patch.find(out.id).?.get(0));
         try equal(410, song.places.items[song.places.items.len - 1].row);
     }
+}
+
+test "old equalizers need the current reader only while one is chosen" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const channel = s.strip().channel;
+    channel.set(Strip.eq_gain[0], 40);
+    const plain = try Project.gather(a, s, 0, null);
+    try equal(24, plain.symbiosis);
+    for (plain.modules) |e| if (e.id == channel.id) try equal(Strip.vintage_start, e.settings.len);
+    channel.set(Strip.eq_model, 1);
+    const old = try Project.gather(a, s, 0, null);
+    try equal(27, old.symbiosis);
+    const result = try Compare.compare(a, &plain, &old);
+    try equal(1, result.lines.len);
+    try expect(std.mem.find(u8, result.lines[0].text, "EQ MODEL") != null);
+    const copy = try Project.read(alloc, 48000, try Project.write(a, s));
+    defer copy.destroy();
+    try equal(1, copy.strip().channel.get(Strip.eq_model));
+    channel.set(Strip.eq_model, 0);
+    try equal(24, (try Project.gather(a, s, 0, null)).symbiosis);
+    for ([_]Module.Kind{ .eq3, .eq8 }) |kind| {
+        const m = try s.load(0, .{ .kind = kind }, null);
+        const model = for (m.about.params, 0..) |p, i| {
+            if (std.mem.eql(u8, p.name, "MODEL")) break i;
+        } else unreachable;
+        try equal(1, Project.presetVersion(m));
+        m.set(model, 7);
+        try equal(27, (try Project.gather(a, s, 0, null)).symbiosis);
+        try equal(4, Project.presetVersion(m));
+        const chain = try Project.writeChain(a, s, m.id);
+        try expect(std.mem.startsWith(u8, chain, "{\"symbiosis_chain\":5,"));
+        const saved = try Project.writePreset(alloc, s, m.id);
+        defer alloc.free(saved);
+        try expect(std.mem.startsWith(u8, saved, "{\"symbiosis_preset\":4,"));
+        m.set(model, 0);
+        try equal(24, (try Project.gather(a, s, 0, null)).symbiosis);
+    }
+    // A link to what an older reader does not know, and one to what it does.
+    const at = &s.surface.banks[0].slots[0];
+    try expect(at.bind(s, channel.id, Strip.eq_drive));
+    try equal(27, (try Project.gather(a, s, 0, null)).symbiosis);
+    try expect(at.bind(s, channel.id, Strip.drive));
+    try equal(24, (try Project.gather(a, s, 0, null)).symbiosis);
 }
 
 test "voice limits require a newer reader only while an integrated synth uses its new setting" {

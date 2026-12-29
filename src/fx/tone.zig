@@ -1,11 +1,27 @@
 //! Equalizers, the auto filter, and what distorts.
 const std = @import("std");
 const d = @import("dsp.zig");
+const heirloom = @import("heirloom.zig");
 const Pair = d.Pair;
 const Info = d.Info;
 const Clock = d.Clock;
 const Reader = d.Reader;
 const both = d.both;
+
+/// What a device has at its end to work as one of the old equalizers.
+const vintage = [_]d.Param{ d.choice("MODEL", heirloom.Model.labels("Clean", heirloom.Model.free), 0), d.toggle("AMP", true), d.tenths("DRIVE DB", 0, 240, 0) };
+const old_words = "vintage console inductor passive analog british american oak flint fern basalt clay";
+const Old = struct {
+    model: ?heirloom.Model = null,
+    amp: heirloom.Amp = .{},
+    bands: [heirloom.most]heirloom.Band = @splat(.{}),
+    fn read(p: anytype) Old {
+        return .{ .model = .at(p.pick("MODEL")), .amp = .{ .on = p.on("AMP"), .db = p.get("DRIVE DB") } };
+    }
+    fn plan(o: *const Old, rate: f32) ?heirloom.Plan {
+        return .init(o.model orelse return null, &o.bands, o.amp, rate);
+    }
+};
 
 pub const Eq8 = struct {
     bands: [count][4]d.Svf = @splat(@splat(.{})),
@@ -13,10 +29,17 @@ pub const Eq8 = struct {
     /// How many filters stand in each band. Without any it is not heard.
     stages: [count]usize = @splat(0),
     out: f32 = 1,
+    /// Its bells and shelves as an old circuit, and how much of that is heard.
+    rack: heirloom.Rack = .{},
+    old: Old = .{},
+    joined: [count]bool = @splat(false),
+    wet: f32 = 0,
+    step: f32 = 0,
+    fresh: bool = true,
     const count = 8;
     const types = [_][]const u8{ "Off", "Low cut", "Low cut 48", "Low shelf", "Bell", "Notch", "High shelf", "High cut", "High cut 48" };
     const own = blk: {
-        var a: [4 * count + 1]d.Param = undefined;
+        var a: [4 * count + 1 + vintage.len]d.Param = undefined;
         for ([_]i32{ 3, 4, 4, 6, 0, 0, 0, 0 }, [_]i32{ 100, 400, 1500, 6000, 40, 250, 3000, 12000 }, 0..) |kind, hz, i| {
             const n = std.fmt.comptimePrint(" {d}", .{i + 1});
             a[4 * i] = d.choice("TYPE" ++ n, &types, kind);
@@ -25,11 +48,17 @@ pub const Eq8 = struct {
             a[4 * i + 3] = .{ .name = "Q" ++ n, .min = 10, .max = 1800, .initial = 71, .log = true, .digits = 2 };
         }
         a[4 * count] = d.tenths("OUT DB", -240, 240, 0);
+        a[4 * count + 1 ..].* = vintage;
         break :blk a;
     };
-    pub const info = Info{ .name = "Eight Peaks", .what = "8-band EQ", .words = "eq8 eq eight equalizer", .params = &own };
+    pub const info = Info{ .name = "Eight Peaks", .what = "8-band EQ", .words = "eq8 eq eight equalizer " ++ old_words, .params = &own };
+    pub fn init(_: std.mem.Allocator, _: f32) !Eq8 {
+        heirloom.Rack.prepare();
+        return .{};
+    }
     pub fn begin(s: *Eq8, p: Reader(info.params), c: *const Clock) void {
         s.out = p.gain("OUT DB");
+        var old = Old.read(p);
         inline for (0..count) |i| {
             const n = comptime std.fmt.comptimePrint(" {d}", .{i + 1});
             const hz = p.get("FREQ" ++ n);
@@ -42,7 +71,10 @@ pub const Eq8 = struct {
                 else => 1,
             };
             // A band that comes back does not begin with old sound.
-            if (stages > s.stages[i]) s.bands[i] = @splat(.{});
+            const joins = kind == 3 or kind == 4 or kind == 6;
+            if (stages > s.stages[i] or (joins and s.wet == 1 and old.model == null)) s.bands[i] = @splat(.{});
+            s.joined[i] = joins;
+            if (joins) old.bands[i] = .{ .kind = if (kind == 3) .low else if (kind == 4) .bell else .high, .hz = hz, .db = db, .q = q };
             s.stages[i] = stages;
             // The steep ones are four in a row, and only the sharpest follows Q.
             const steep = [_]f32{ 0.5098, 0.6013, 0.9, 2.5629 * q / std.math.sqrt1_2 };
@@ -57,9 +89,29 @@ pub const Eq8 = struct {
                 else => .init(.low, hz, steep[k], 0, c.rate),
             };
         }
+        if (old.model != null and (s.wet == 0 or !std.meta.eql(old, s.old))) {
+            if (s.wet == 0) s.rack = .{};
+            s.rack.set(old.plan(c.rate), s.wet == 0);
+        }
+        s.old = old;
+        s.step = (if (old.model == null) @as(f32, -1) else 1) / (0.02 * c.rate);
+        if (s.fresh and old.model != null) s.wet = 1;
+        s.fresh = false;
     }
     pub fn tick(s: *Eq8, in: Pair, _: Pair, _: f32) Pair {
         var x = in;
+        if (s.wet > 0 or s.old.model != null) {
+            for (&s.bands, &s.setups, s.stages, s.joined) |*band, *setup, n, joined| if (!joined) for (band[0..n], setup[0..n]) |*f, *k| {
+                x = f.tick(k, x);
+            };
+            const y = s.rack.tick(x);
+            s.wet = std.math.clamp(s.wet + s.step, 0, 1);
+            if (s.wet == 1) return y * both(s.out);
+            for (&s.bands, &s.setups, s.joined) |*band, *setup, joined| if (joined) {
+                x = band[0].tick(&setup[0], x);
+            };
+            return (x + (y - x) * both(s.wet)) * both(s.out);
+        }
         for (&s.bands, &s.setups, s.stages) |*band, *setup, n| for (band[0..n], setup[0..n]) |*f, *k| {
             x = f.tick(k, x);
         };
@@ -71,21 +123,54 @@ pub const Eq3 = struct {
     split: d.Split = .{},
     setup: d.Split.Setup = .{},
     gains: [3]f32 = @splat(1),
-    pub const info = Info{ .name = "Three Rivers", .what = "3-band EQ", .words = "eq3 eq three equalizer kill", .params = &.{
+    want: [3]f32 = @splat(1),
+    near: f32 = 1,
+    rack: heirloom.Rack = .{},
+    old: Old = .{},
+    fresh: bool = true,
+    /// As far as every old circuit goes down. From there on the split takes over, so
+    /// that a kill is still a kill.
+    const floor: f32 = -18;
+    pub const info = Info{ .name = "Three Rivers", .what = "3-band EQ", .words = "eq3 eq three equalizer kill " ++ old_words, .params = &(.{
         d.range("LOW", 0, 200, 100),       d.range("MID", 0, 200, 100),            d.range("HIGH", 0, 200, 100),
         d.toggle("CUT LOW", false),        d.toggle("CUT MID", false),             d.toggle("CUT HIGH", false),
         d.curved("LOW HZ", 50, 1000, 250), d.curved("HIGH HZ", 1000, 18000, 2500),
-    } };
+    } ++ vintage) };
+    pub fn init(_: std.mem.Allocator, _: f32) !Eq3 {
+        heirloom.Rack.prepare();
+        return .{};
+    }
     pub fn begin(s: *Eq3, p: Reader(info.params), c: *const Clock) void {
-        s.setup = .init(p.get("LOW HZ"), p.get("HIGH HZ"), c.rate);
-        const want = [3]f32{ if (p.on("CUT LOW")) 0 else p.part("LOW"), if (p.on("CUT MID")) 0 else p.part("MID"), if (p.on("CUT HIGH")) 0 else p.part("HIGH") };
+        const low = p.get("LOW HZ");
+        const high = p.get("HIGH HZ");
+        s.setup = .init(low, high, c.rate);
+        var want = [3]f32{ if (p.on("CUT LOW")) 0 else p.part("LOW"), if (p.on("CUT MID")) 0 else p.part("MID"), if (p.on("CUT HIGH")) 0 else p.part("HIGH") };
+        var old = Old.read(p);
+        if (old.model != null) {
+            const middle = @sqrt(low * high);
+            old.bands[0..3].* = .{
+                .{ .kind = .low, .hz = low, .q = heirloom.half },
+                .{ .kind = .bell, .hz = middle, .q = std.math.clamp(middle / @max(1, high - low), 0.35, 4) },
+                .{ .kind = .high, .hz = high, .q = heirloom.half },
+            };
+            const least = comptime std.math.pow(f32, 10, floor / 20.0);
+            for (&want, old.bands[0..3]) |*w, *b| {
+                b.db = d.decibels(@max(least, w.*));
+                w.* = @min(1, w.* / least);
+            }
+        }
+        if (s.fresh or !std.meta.eql(old, s.old)) s.rack.set(old.plan(c.rate), s.fresh);
+        s.old = old;
+        s.fresh = false;
+        s.want = want;
         // The switches fade too.
-        const near = 1 - @exp(-@as(f32, @floatFromInt(c.frames)) / (0.004 * c.rate));
-        for (&s.gains, want) |*g, w| g.* += (w - g.*) * near;
+        s.near = d.reach(4, c.rate);
     }
     pub fn tick(s: *Eq3, x: Pair, _: Pair, _: f32) Pair {
         const bands = s.split.tick(&s.setup, x);
-        return bands[0] * both(s.gains[0]) + bands[1] * both(s.gains[1]) + bands[2] * both(s.gains[2]);
+        for (&s.gains, s.want) |*g, w| g.* = if (@abs(w - g.*) < 1e-5) w else g.* + (w - g.*) * s.near;
+        const y = bands[0] * both(s.gains[0]) + bands[1] * both(s.gains[1]) + bands[2] * both(s.gains[2]);
+        return if (s.rack.active()) s.rack.tick(y) else y;
     }
 };
 

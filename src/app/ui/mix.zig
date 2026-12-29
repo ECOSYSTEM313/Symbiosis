@@ -20,6 +20,7 @@ pub const Press = union(enum) {
     page: Page,
     tone: u32,
     models: u32,
+    equalizers: u32,
     model: u8,
     dismiss,
     insert: u32,
@@ -50,7 +51,7 @@ pub const Rack = struct { id: u32 = 0, first: i32 = 0 };
 pub const Slide = enum { morph, volume, first, end };
 page: Page = .tone,
 route: ?Hardware.Picker = null,
-picker: ?struct { id: u32, x: i32, y: i32 } = null,
+picker: ?struct { id: u32, x: i32, y: i32, index: u16 = Strip.preamp } = null,
 racks: [Session.max_strips + 1]Rack = @splat(.{}),
 meter: bool = true,
 reading: Reading = .{},
@@ -118,8 +119,8 @@ pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
             desk.selected = id;
             desk.page = .tone;
         },
-        .models => |id| {
-            desk.picker = .{ .id = id, .x = x, .y = y };
+        .models, .equalizers => |id| {
+            desk.picker = .{ .id = id, .x = x, .y = y, .index = if (p == .models) Strip.preamp else Strip.eq_model };
             desk.selected = id;
             desk.page = .tone;
         },
@@ -128,8 +129,8 @@ pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
             const picker = desk.picker orelse return;
             desk.picker = null;
             const m = s.patch.find(picker.id) orelse return;
-            if (m.kind != .channel or value >= Strip.params[Strip.preamp].labels.?.len) return;
-            const k = Session.Hands.Knob{ .id = m.id, .index = Strip.preamp };
+            if (m.kind != .channel or value >= Strip.params[picker.index].labels.?.len) return;
+            const k = Session.Hands.Knob{ .id = m.id, .index = picker.index };
             Session.Hands.pick(s, k, value);
             ui.owns(s, k);
         },
@@ -269,7 +270,7 @@ pub const Column = struct {
     fn text(c: Column, dx: i32, dy: i32, name: []const u8, ink: u32) void {
         c.ui.screen.text(.small, c.x + dx, c.y + dy, ink, name);
     }
-    fn field(c: Column, dx: i32, dy: i32, w: i32, name: []const u8, value: []const u8, share: f32, ink: u32, action: Ui.Action) void {
+    pub fn field(c: Column, dx: i32, dy: i32, w: i32, name: []const u8, value: []const u8, share: f32, ink: u32, action: Ui.Action) void {
         const g = &c.ui.screen;
         const x = c.x + dx;
         const y = c.y + dy;

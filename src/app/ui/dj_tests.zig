@@ -58,6 +58,18 @@ test "DJ six decks feed the rack while stopped, respect crossfader sides and cap
         _ = try t.spot(button(n, .play));
     }
     try std.testing.expectError(error.NoDeck, Decks.ensure(s, 6));
+    // Each deck has an EQ of its own kind. Its three knobs and kills stay the same.
+    try t.click(.{ .dj = .{ .focus = 1 } });
+    const eq = Decks.model(s, 1).?;
+    const next = Ui.Action{ .choice = .{ .setting = .{ .id = eq.m.id, .index = eq.index }, .by = 1 } };
+    for (1..@import("fx").heirloom.Model.free.len + 1) |i| {
+        try t.click(next);
+        try equal(@as(i32, @intCast(i)), eq.m.get(eq.index));
+        for ([_]Decks.Op{ .low, .mid, .high, .filter }) |op| _ = try t.spot(button(1, op));
+    }
+    try equal(0, Decks.model(s, 0).?.m.get(eq.index));
+    Decks.set(s, .{ .number = 1, .op = .low }, 0);
+    try equal(1, eq.m.get(3));
     const a = Decks.get(s, 0).?;
     const f = Decks.get(s, 5).?;
     s.engine.quiet = 100;

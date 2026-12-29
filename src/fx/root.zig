@@ -8,6 +8,7 @@
 const std = @import("std");
 pub const dsp = @import("dsp.zig");
 pub const studio = @import("studio.zig");
+pub const heirloom = @import("heirloom.zig");
 const level = @import("level.zig");
 const tone = @import("tone.zig");
 const motion = @import("motion.zig");
@@ -251,6 +252,7 @@ pub fn params(kind: Kind) []const Param {
 }
 test {
     _ = @import("studio.zig");
+    _ = @import("heirloom.zig");
     _ = Loudness;
     _ = @import("tests.zig");
     _ = @import("reverb_tests.zig");

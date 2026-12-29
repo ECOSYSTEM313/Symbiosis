@@ -282,10 +282,25 @@ test "detached mixer tone on the selected channel uses preview, reset, undo and 
     for ([_][2]i32{ .{ 1000, 640 }, .{ 1350, 720 }, .{ 1568, 900 }, .{ 2560, 1440 } }) |size| {
         ui.screen.resize(size[0], size[1]);
         try click(ui, s, .{ .mix = .{ .page = .tone } });
-        for (Strip.desk_start..Strip.params.len) |i| {
+        for (Strip.desk_start..Strip.vintage_start) |i| {
             const k = Ui.Setting{ .id = id, .index = i };
             _ = try target(ui, s, if (Strip.params[i].labels == null) .{ .knob = k } else .{ .choice = .{ .setting = k, .by = 1 } });
         }
+        _ = try target(ui, s, .{ .mix = .{ .equalizers = id } });
+        // An old model has a place for its own settings, and a row for all it has.
+        const channel = s.strips.items[second].channel;
+        for (1..Strip.params[Strip.eq_model].labels.?.len) |model| {
+            channel.set(Strip.eq_model, @intCast(model));
+            draw(ui, s);
+            const v = Strip.Vintage.of(channel).?;
+            _ = try target(ui, s, .{ .choice = .{ .setting = .{ .id = id, .index = Strip.eq_amp }, .by = 1 } });
+            _ = try target(ui, s, .{ .knob = .{ .id = id, .index = Strip.eq_drive } });
+            for (v.panel.bands, Strip.eq_gain) |b, gain_index| if (b.kind != .off) {
+                _ = try target(ui, s, .{ .knob = .{ .id = id, .index = gain_index } });
+            };
+            if (v.model == .clay_m5) _ = try target(ui, s, .{ .knob = .{ .id = id, .index = Strip.dip_hz } });
+        }
+        channel.set(Strip.eq_model, 0);
         try click(ui, s, .{ .mix = .{ .page = .channel } });
         _ = try target(ui, s, .{ .knob = .{ .id = id, .index = Strip.cue } });
         try click(ui, s, .{ .mix = .{ .page = .meters } });
@@ -343,6 +358,15 @@ test "detached mixer picks any preamp and drags frequency and gain as a single u
     up(ui, s, 5, 5);
     try expect(ui.mix.picker == null);
     try equal(9, m.get(Strip.preamp));
+    // The equalizers have a list of their own.
+    try click(ui, s, .{ .mix = .{ .equalizers = m.id } });
+    try click(ui, s, .{ .mix = .{ .model = 9 } });
+    try equal(9, m.get(Strip.eq_model));
+    try equal(9, m.get(Strip.preamp));
+    try click(ui, s, .{ .mix = .{ .equalizers = m.id } });
+    try click(ui, s, .{ .mix = .{ .model = 0 } });
+    try equal(0, m.get(Strip.eq_model));
+    draw(ui, s);
     const hz = Strip.eq_hz[1];
     const gain = Strip.eq_gain[1];
     const dot = for (ui.hits[0..ui.count]) |h| {

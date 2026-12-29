@@ -9,7 +9,9 @@ const both = sig.both;
 const Strip = @This();
 const Desk = @import("desk_eq.zig");
 const studio = @import("fx").studio;
+const heirloom = @import("fx").heirloom;
 pub const Response = Desk.Response;
+pub const Vintage = Desk.Vintage;
 
 // Keep the original addresses through SEND D for existing clips and controllers.
 pub const trim = 9;
@@ -35,6 +37,14 @@ pub const eq_hz = [_]usize{ 32, 35, 38, 41 };
 pub const eq_gain = [_]usize{ 33, 36, 39, 42 };
 pub const eq_shape = [_]usize{ 34, 37, 40, 43 };
 pub const dip = 44;
+/// An old equalizer in place of the one of the desk. Songs without one do not name
+/// these settings.
+pub const vintage_start = 45;
+pub const eq_model = vintage_start;
+pub const eq_amp = 46;
+pub const eq_drive = 47;
+/// At its lower end the model finds the place itself.
+pub const dip_hz = 48;
 const models = [_][]const u8{"Clean"} ++ studio.Circuit.names;
 const shapes = [_][]const u8{ "Shelf", "Bell" };
 pub const params = [_]d.Param{
@@ -72,6 +82,10 @@ pub const params = [_]d.Param{
     d.tenths("HIGH DB", -150, 150, 0),
     d.choice("HIGH SHAPE", &shapes, 0),
     d.tenths("DIP DB", 0, 150, 0),
+    d.choice("EQ MODEL", heirloom.Model.labels("Desk", &heirloom.Model.names), 0),
+    d.toggle("EQ AMP", true),
+    d.tenths("EQ DRIVE DB", 0, 240, 0),
+    d.curved("DIP HZ", 20, 7000, 20),
 };
 pub const output_trim = 5;
 pub const master = [_]d.Param{
@@ -309,6 +323,53 @@ test "mix desk response follows the rendered low boost, separate dip, bell, shel
     }
     m.set(eq_on, 0);
     try std.testing.expectEqual(0, Response.of(m).db(60));
+}
+
+test "mix desk old equalizers sound like their curve, and leave without a trace" {
+    const m = try Module.create(std.testing.allocator, .channel, 1, 48000);
+    defer m.release();
+    m.set(eq_amp, 0);
+    m.set(hp, 80);
+    for (eq_gain, [_]i32{ 60, 40, 50, -40 }) |i, v| m.set(i, v);
+    m.set(dip, 30);
+    for (1..heirloom.Model.names.len + 1) |model| {
+        m.set(eq_model, @intCast(model));
+        const graph = Response.of(m);
+        for ([_]f32{ 60, 400, 2000, 9600 }) |hz| {
+            var desk = Desk.init();
+            try std.testing.expect(desk.begin(m));
+            var power: f64 = 0;
+            for (0..14400) |i| {
+                const phase = @as(f64, @floatFromInt(i)) * std.math.tau * hz / m.rate;
+                const out = desk.tick(.{ @floatCast(@sin(phase)), 0 });
+                if (i >= 9600) power += out[0] * out[0];
+                try std.testing.expectEqual(0, out[1]);
+            }
+            try std.testing.expectApproxEqAbs(graph.db(hz), @as(f32, @floatCast(10 * @log10(power / 2400))), 0.05);
+        }
+    }
+    // From the desk to a model and back, frame by frame as in one piece.
+    var in: Module.Inputs = undefined;
+    in.count[0] = 1;
+    for (&in.values[0][0], 0..) |*x, i| x.* = .{ @as(f32, @floatFromInt(i)) / sig.block - 0.5, 0.3 };
+    const ctx = sig.Context{ .rate = 48000, .frames = sig.block, .position = 0, .increment = 0, .tempo = 120, .playing = true, .jump = false };
+    m.set(eq_amp, 1);
+    m.set(eq_model, 0);
+    var span = m.state.channel.*;
+    span.process(m, &in, &ctx, 0, sig.block);
+    var scalar = span;
+    for (0..64) |step| {
+        if (step == 2) m.set(eq_model, 6);
+        if (step == 4) m.set(eq_model, 9);
+        if (step == 6) m.set(eq_drive, 120);
+        if (step == 24) m.set(eq_hz[1], 900);
+        if (step == 26) m.set(eq_on, 0);
+        span.process(m, &in, &ctx, 0, sig.block);
+        const result = m.out[0].audio.data[0];
+        for (0..sig.block) |i| scalar.process(m, &in, &ctx, i, i + 1);
+        try std.testing.expectEqualSlices(Pair, &result, &m.out[0].audio.data[0]);
+    }
+    try std.testing.expectEqualSlices(Pair, &in.values[0][0], &m.out[0].audio.data[0]);
 }
 
 test "mix desk proportional gain narrows bells and broad makes them wider" {

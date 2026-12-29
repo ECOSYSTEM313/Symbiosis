@@ -1,10 +1,12 @@
 //! Zero-latency input color and tone controls in the channel, before its
 //! level and send taps. The rack's Glowworm and this desk share the circuit
 //! curves, stage memory and transformer. The desk omits its delayed dry path.
+//! The old equalizers come from `heirloom` in the effects.
 const std = @import("std");
 const fx = @import("fx");
 const d = fx.dsp;
 const studio = fx.studio;
+const heirloom = fx.heirloom;
 const Pair = d.Pair;
 const both = d.both;
 const Module = @import("module.zig");
@@ -21,10 +23,18 @@ const Settings = struct {
     shape: [4]f32 = @splat(0),
     style: i32 = 0,
     dip: f32 = 0,
+    /// One of the old equalizers instead of all of the above.
+    old: ?Old = null,
+
+    const Old = struct { model: heirloom.Model, amp: heirloom.Amp, knobs: heirloom.Knobs };
 
     fn read(m: *const Module) Settings {
         var s = Settings{};
         if (m.nearest(Strip.eq_on) == 0) return s;
+        if (heirloom.Model.at(@intCast(m.nearest(Strip.eq_model)))) |model| {
+            s.old = .{ .model = model, .amp = .{ .on = m.nearest(Strip.eq_amp) != 0, .db = m.heard(Strip.eq_drive) * 0.1 }, .knobs = knobs(m) };
+            return s;
+        }
         s.hp = m.heard(Strip.hp);
         s.lp = m.heard(Strip.lp);
         s.dip = m.heard(Strip.dip) * 0.1;
@@ -41,6 +51,10 @@ const Settings = struct {
 
     fn response(s: *const Settings, rate: f32) Response {
         var r = Response{ .rate = rate };
+        if (s.old) |*o| {
+            r.old = heirloom.Panel.of(o.model, o.knobs).plan(o.model, o.amp, rate);
+            return r;
+        }
         const flat = std.math.sqrt1_2;
         if (s.hp > 20) r.bands[0] = .init(.high, s.hp, flat, 0, rate);
         if (s.lp < 20000) r.bands[1] = .init(.low, s.lp, flat, 0, rate);
@@ -71,16 +85,46 @@ const Settings = struct {
     }
 };
 
+fn knobs(m: *const Module) heirloom.Knobs {
+    var k = heirloom.Knobs{};
+    inline for (0..4) |i| {
+        k.hz[i] = m.heard(Strip.eq_hz[i]);
+        k.db[i] = m.heard(Strip.eq_gain[i]) * 0.1;
+    }
+    k.bell = .{ m.nearest(Strip.eq_shape[0]) != 0, m.nearest(Strip.eq_shape[3]) != 0 };
+    k.q = .{ m.heard(Strip.eq_shape[1]) * 0.1, m.heard(Strip.eq_shape[2]) * 0.1 };
+    // At their ends they are off.
+    const high = m.heard(Strip.hp);
+    const low = m.heard(Strip.lp);
+    if (high > 20) k.high = high;
+    if (low < 20000) k.low = low;
+    k.dip = m.heard(Strip.dip) * 0.1;
+    const place = m.heard(Strip.dip_hz);
+    if (place > 20) k.dip_hz = place;
+    return k;
+}
+/// The model of a channel, and how its switches stand.
+pub const Vintage = struct {
+    model: heirloom.Model,
+    panel: heirloom.Panel,
+    pub fn of(m: *const Module) ?Vintage {
+        const model = heirloom.Model.at(@intCast(m.nearest(Strip.eq_model))) orelse return null;
+        return .{ .model = model, .panel = .of(model, knobs(m)) };
+    }
+};
+
 /// The steady-state EQ curve, independent of nonlinear preamp drive, trim
 /// and pan. The graph uses exactly the coefficients the processor targets.
 pub const Response = struct {
     rate: f32,
     bands: [sections]?Setup = @splat(null),
+    old: ?heirloom.Plan = null,
 
     pub fn of(m: *const Module) Response {
         return Settings.read(m).response(m.rate);
     }
     pub fn db(r: *const Response, hz: f32) f32 {
+        if (r.old) |*p| return p.db(hz);
         const w = @tan(std.math.pi * std.math.clamp(hz / r.rate, 0, 0.49999));
         const w2 = w * w;
         var power: f32 = 1;
@@ -244,9 +288,11 @@ const Color = struct {
 color: Color,
 last: Settings = .{},
 bands: [sections]Band = @splat(.{}),
+rack: heirloom.Rack = .{},
 fresh: bool = true,
 
 pub fn init() Desk {
+    heirloom.Rack.prepare();
     const curves = studio.curves();
     return .{ .color = .{ .curves = curves, .stage = .{ .curve = &curves[0] } } };
 }
@@ -259,10 +305,11 @@ pub fn begin(s: *Desk, m: *const Module) bool {
         const response = controls.response(m.rate);
         const frames: u32 = if (s.fresh) 0 else @intFromFloat(0.005 * m.rate);
         for (&s.bands, response.bands) |*band, setup| band.set(setup, frames);
+        s.rack.set(response.old, s.fresh);
         s.last = controls;
     }
     s.fresh = false;
-    if (s.color.choice.active()) return true;
+    if (s.color.choice.active() or s.rack.active()) return true;
     for (&s.bands) |*band| if (band.active()) return true;
     return false;
 }
@@ -275,5 +322,5 @@ pub fn tick(s: *Desk, input: Pair) Pair {
     for (&s.bands) |*band| if (band.active()) {
         y = band.tick(y);
     };
-    return y;
+    return if (s.rack.active()) s.rack.tick(y) else y;
 }

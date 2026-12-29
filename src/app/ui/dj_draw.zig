@@ -237,15 +237,20 @@ fn controls(ui: *Ui, s: *const Session, a: Area, y: i32) void {
     ui.small(x + 4, second, 89, 23, style.print(&b, "{d:.2} BPM", .{cfg.bpm}), tint, false, action(n, .bpm));
     ui.small(x + 96, second, 35, 23, "ONE", style.bright, false, action(n, .anchor));
     ui.small(x + 134, second, 65, 23, style.print(&b, "{d:.2}%", .{cfg.speed * 100}), style.audio, false, action(n, .speed));
-    const width = @min(96, @divTrunc(a.w - 404, 4));
+    const width = @min(96, @divTrunc(a.w - 404 - 70, 4));
+    // Which equalizer the three knobs after it turn.
+    if (Decks.model(s, n)) |eq| {
+        const at = eq.m.nearest(eq.index);
+        ui.small(x + 209, second, 66, 23, if (at == 0) "Clean EQ" else eq.m.about.params[eq.index].labels.?[@intCast(at)], tint, at > 0, .{ .choice = .{ .setting = .{ .id = eq.m.id, .index = eq.index }, .by = 1 } });
+    } else g.text(.small, x + 224, second + 6, style.off, "NO EQ");
     for ([_]Op{ .low, .mid, .high, .filter }, [_][]const u8{ "LOW", "MID", "HIGH", "FILTER" }, 0..) |op, label, i| {
-        const p = x + 213 + @as(i32, @intCast(i)) * width;
+        const p = x + 279 + @as(i32, @intCast(i)) * width;
         const v = if (t == null) 0.5 else Decks.current(s, .{ .op = op, .number = n });
         const amount: i32 = @intFromFloat(@round((v - 0.5) * 200));
         ui.small(p, second, width - 4, 23, style.print(&b, "{s} {d}", .{ label, amount }), style.bright, false, action(n, op));
         g.rect(p, second + 21, @intFromFloat(v * @as(f32, @floatFromInt(width - 4))), 2, tint);
     }
-    left = x + 218 + 4 * width;
+    left = x + 284 + 4 * width;
     ui.small(left, second, 58, 23, "LAUNCH", style.audio, false, action(n, .launch));
     ui.small(left + 61, second, 47, 23, "EJECT", style.dim, false, action(n, .eject));
     ui.small(left + 111, second, 53, 23, if (t == null) "+ STRIP" else "STRIP", tint, false, .{ .dj = .{ .add = n } });

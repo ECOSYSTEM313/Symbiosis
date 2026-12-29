@@ -25,11 +25,31 @@ The audio callback uses the existing block schedule and gain smoothing. The mete
 
 ## Native channel processing
 
-The [strip](../src/rack/strip.zig) keeps the original 25 parameter addresses. The next 20 cover preamp, drive, iron and EQ. Version 24 stores projects using the new controls, including links and captured mix settings. A project with untouched strips and no references to them can keep its earlier format. Recalling a scene from before version 24 leaves the new controls alone.
+The [strip](../src/rack/strip.zig) keeps the original 25 parameter addresses. The next 20 cover preamp, drive, iron and EQ. Version 24 stores projects using the new controls, including links and captured mix settings. A project with untouched strips and no references to them can keep its earlier format. Recalling a scene from before version 24 leaves the new controls alone. The next four choose an old equalizer, its amplifier, its drive and the place of its dip. Version 27 stores projects that use them, that link to them or that have a captured mix. A project with only the desk EQ still gets version 24.
 
 The [processor](../src/rack/desk_eq.zig) shares the native Glowworm X02 circuit curves. It runs at the session sample rate without oversampling or added latency. The models are creative voicings. They have not been calibrated against specific hardware. Changing models fades through dry. The EQ interpolates filter settings over 5 ms. A clean, flat channel skips per-sample processing for both stages.
 
 High-pass, low-pass, four tone bands and a low-frequency dip share one stereo filter cascade. Both plots evaluate the target response using the same coefficients. They show the combined EQ response before trim, independent of preamp harmonics. Dragging a dot edits one band's frequency and gain, including when other bands overlap it.
+
+## Old equalizers
+
+[heirloom.zig](../src/fx/heirloom.zig) holds nine models after the notes in [EQS](EQS). Eight of them come down to one form: a node with branches of a coil and a capacitor, or one of them, whose currents add to the output and load the node. Bands with a node of their own are independent. Fern A has one node for the shelves and one for the middle bands. Basalt MP has one for all lifts and one for all cuts. Clay M5 has a single one. Each node is solved within the sample. Clay P1 is a ladder of its own and solved the same way.
+
+| Compared with the notes at 192 kHz | Largest difference allowed by the tests |
+| --- | --- |
+| Bells and shelves of both Oaks, Brown E and Black E, and their high passes | 0.02 dB, 0.05 dB at 12 kHz |
+| Fern A with all bands and with an idle neighbor | 0.05 dB |
+| Clay M5 with three bands, and with a peak and a dip at the same place | 0.03 dB |
+| Clay P1 with lift, cut and both, its peak and its top | 0.05 dB, 0.1 dB at 16 kHz |
+| Basalt MP with four bands, set by gain instead of its own amount knob | 0.35 dB |
+
+For Flint 55 the tests only check that a larger gain makes a narrower bell. The rendered sound follows the drawn curve within 0.03 dB at 44.1 and 96 kHz. The notes run at four times the rate to keep overtones from folding back. Here the filters and amplifiers run at the session rate so that a channel adds no latency. Close to the top the bells get narrower than in the notes, and a hard drive on bright sounds folds back some overtones. A session at 96 kHz has less of both.
+
+The amplifiers are the Glowworm stages with their own drive, not the circuits of the notes. The transformers stay even down to a few hertz until they fill up. Class AB has feedback around it.
+
+On one Mac with an optimized build, a model took 15 to 23 ns per stereo frame without its amplifier and 33 to 65 ns with it. That is at most 0.32% of one core per channel at 48 kHz.
+
+Run `zig build test-fx -- heirloom` for the models and both devices, `zig build test-app -- 'mix desk'` for the channel, and `zig build test-app -- equalizers` for the project format.
 
 ## Verification
 

@@ -32,7 +32,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = poly_version;
+pub const version = vintage_version;
+const vintage_version = 27; // Old equalizers in the channel and in the EQ devices.
 const poly_version = 26; // Explicit note counts on the three integrated synths.
 const wide_version = 25; // 256 tracks, wide interface routes and layered external instruments.
 const desk_version = 24; // Channel preamp, EQ and links to their controls.
@@ -856,9 +857,27 @@ fn needsPolyphony(m: *const Module) bool {
         else => return false,
     }
 }
-pub const preset_version = 3;
+/// Where the settings of the old equalizers begin in what already had an EQ.
+fn vintageStart(kind: Module.Kind) ?usize {
+    return switch (kind) {
+        .channel => Module.Strip.vintage_start,
+        .eq8 => 33,
+        .eq3 => 8,
+        else => null,
+    };
+}
+// An older reader would leave out the model and play the clean EQ.
+fn needsVintage(m: *const Module) bool {
+    const first = vintageStart(m.kind) orelse return false;
+    return m.get(first) != 0;
+}
+fn vintageControl(s: *const Session, id: u32, index: usize) bool {
+    const m = s.patch.find(id) orelse return false;
+    return index >= (vintageStart(m.kind) orelse return false);
+}
+pub const preset_version = 4;
 pub fn presetVersion(m: *const Module) u32 {
-    return if (needsPolyphony(m)) preset_version else if (wideRouting(m)) 2 else 1;
+    return if (needsVintage(m)) preset_version else if (needsPolyphony(m)) 3 else if (wideRouting(m)) 2 else 1;
 }
 /// The caller frees the text.
 pub fn writePreset(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
@@ -1091,11 +1110,8 @@ pub fn writeChain(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     var chain_version: u32 = if (needsWiring(cables.items, settings.items)) 2 else 1;
     for (devices.items) |e| {
         const m = s.patch.find(e.id).?;
-        if (needsPolyphony(m)) {
-            chain_version = 4;
-            break;
-        }
-        if (e.layer != 0 or e.row >= 96 or wideRouting(m)) chain_version = 3;
+        const least: u32 = if (needsVintage(m)) 5 else if (needsPolyphony(m)) 4 else if (e.layer != 0 or e.row >= 96 or wideRouting(m)) 3 else 1;
+        chain_version = @max(chain_version, least);
     }
     const chain = ChainPreset{
         .symbiosis_chain = chain_version,
@@ -1116,7 +1132,7 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
     const parsed = std.json.parseFromSlice(ChainPreset, alloc, text, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.NoPreset;
     defer parsed.deinit();
     const f = parsed.value;
-    if (f.symbiosis_chain < 1 or f.symbiosis_chain > 4) return error.NewerVersion;
+    if (f.symbiosis_chain < 1 or f.symbiosis_chain > 5) return error.NewerVersion;
     validateWiring(f.cables, f.cable_settings, f.symbiosis_chain >= 2) catch return error.NoPreset;
     if (f.devices.len == 0 or f.source == f.channel or f.channel == 0) return error.NoPreset;
     const start = s.places.items.len;
@@ -1689,29 +1705,31 @@ pub fn textOf(alloc: std.mem.Allocator, a: std.mem.Allocator, raw: *const File, 
 }
 /// Even a flat EQ can have a cable or a control waiting to move it. An
 /// earlier reader would silently discard that connection on the next save.
-fn deskControl(s: *const Session, id: u32, index: usize) bool {
-    if (index < Module.Strip.desk_start) return false;
-    const m = s.patch.find(id) orelse return false;
-    return m.kind == .channel and index < m.params.len;
-}
+const Newer = struct {
+    desk: bool = false,
+    vintage: bool = false,
 
-fn deskLinks(s: *const Session) bool {
-    for (s.patch.cables.items) |c| {
-        if (c.input >= Module.cv_base and deskControl(s, c.to, c.input - Module.cv_base)) return true;
+    fn add(n: *Newer, s: *const Session, id: u32, index: usize) void {
+        n.vintage = n.vintage or vintageControl(s, id, index);
+        if (n.desk or index < Module.Strip.desk_start) return;
+        const m = s.patch.find(id) orelse return;
+        n.desk = m.kind == .channel and index < m.params.len;
     }
-    for (s.patch.reins.items) |r| if (deskControl(s, r.to, r.index)) return true;
-    for (s.remote.links.items) |l| if (l.to == .setting and deskControl(s, l.to.setting.id, l.to.setting.index)) return true;
-    for (&s.surface.banks) |*bank| for (&bank.slots) |*slot| {
-        if (deskControl(s, slot.id, slot.index)) return true;
-    };
-    const lanes = &s.time.lanes;
-    var i = lanes.firstKnob();
-    while (lanes.from(i)) |curve| : (i += curve.len) {
-        const k = lanes.knobOf(curve[0].wheel);
-        if (deskControl(s, k.id, k.index)) return true;
+    fn links(n: *Newer, s: *const Session) void {
+        for (s.patch.cables.items) |c| if (c.input >= Module.cv_base) n.add(s, c.to, c.input - Module.cv_base);
+        for (s.patch.reins.items) |r| n.add(s, r.to, r.index);
+        for (s.remote.links.items) |l| if (l.to == .setting) n.add(s, l.to.setting.id, l.to.setting.index);
+        for (&s.surface.banks) |*bank| for (&bank.slots) |*slot| n.add(s, slot.id, slot.index);
+        n.lanes(s, &s.time.lanes);
     }
-    return false;
-}
+    fn lanes(n: *Newer, s: *const Session, all: anytype) void {
+        var i = all.firstKnob();
+        while (all.from(i)) |curve| : (i += curve.len) {
+            const k = all.knobOf(curve[0].wheel);
+            n.add(s, k.id, k.index);
+        }
+    }
+};
 /// The project as it will be in the file, but with samples and the states of
 /// plug-ins as they are. It belongs to the arena `a` and to the session. `here` is
 /// how far a performance has come that is still going on.
@@ -1818,18 +1836,19 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         ramps = ramps or t.ramp;
     }
     const tempo = Timeline.tempoOf(s, 0);
-    var desk = deskLinks(s);
+    var newer = Newer{};
+    newer.links(s);
     var mixes: std.ArrayList(File.Memory) = .empty;
     for (s.mix.scenes, 0..) |scene, slot| for (scene.items) |v| {
         const m = s.patch.find(v.id) orelse continue;
         // A neutral memory still has to restore a channel after an edit.
-        if (m.kind == .channel and v.index >= Module.Strip.desk_start) desk = true;
+        newer.add(s, v.id, v.index);
         try mixes.append(a, .{ .slot = @intCast(slot), .module = m.id, .setting = m.about.params[v.index].name, .value = v.value });
     };
     var extended = mixes.items.len > 0 or s.time.meters.items().len > 0;
     var walk = Session.Walk{ .s = s };
     while (walk.next()) |clip| {
-        if (desk) break;
+        if (newer.vintage) break;
         if (clip.body == .sound) {
             const c = &clip.body.sound;
             if (c.inverted or c.fade_in != 0 or c.fade_out != 0 or c.shape != .linear) extended = true;
@@ -1839,7 +1858,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         while (lanes.from(i)) |curve| : (i += curve.len) {
             const k = lanes.knobOf(curve[0].wheel);
             const m = s.patch.find(k.id) orelse continue;
-            if (m.kind == .channel and k.index >= Module.Strip.desk_start) desk = true;
+            newer.add(s, k.id, k.index);
             if (m.kind == .channel and k.index >= Module.Strip.trim or m.kind == .out and k.index > 0) extended = true;
         }
     }
@@ -1859,17 +1878,21 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         polyphony = polyphony or needsPolyphony(m);
         wide = wide or e.row >= 96 or e.layer != 0 or wideRouting(m);
         voltage = voltage or m.kind == .cv_out or m.kind == .cv_in;
+        newer.vintage = newer.vintage or needsVintage(m);
         if (m.kind != .channel and m.kind != .out) continue;
         const first: usize = if (m.kind == .channel) Module.Strip.trim else 1;
-        var shaped = false;
+        // How many of the settings have to be told.
+        var told: usize = Module.Strip.desk_start;
         for (e.settings[first..], m.about.params[first..], first..) |v, p, n| if (v.value != p.initial) {
             extended = true;
-            if (m.kind == .channel and n >= Module.Strip.desk_start) shaped = true;
+            if (n >= Module.Strip.vintage_start) told = m.params.len else if (n >= Module.Strip.desk_start) told = @max(told, Module.Strip.vintage_start);
         };
         // Keep unchanged channels byte-for-byte identical to older projects,
         // including their version hashes. New controls default on creation.
-        if (m.kind == .channel and !shaped) e.settings = e.settings[0..Module.Strip.desk_start];
-        desk = desk or shaped;
+        if (m.kind != .channel) continue;
+        e.settings = e.settings[0..told];
+        newer.desk = newer.desk or told > Module.Strip.desk_start;
+        newer.vintage = newer.vintage or told > Module.Strip.vintage_start;
     }
     var packs = false;
     for (modules) |e| {
@@ -1881,7 +1904,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     const has_harmony = s.chords.long != 0 or s.chords.key != null or !std.meta.eql(s.chords.voicing, theory.voices.Style{});
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (polyphony) poly_version else if (wide) wide_version else if (desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (newer.vintage) vintage_version else if (polyphony) poly_version else if (wide) wide_version else if (newer.desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,

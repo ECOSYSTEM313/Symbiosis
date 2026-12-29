@@ -141,6 +141,12 @@ pub fn effect(s: *const Session, n: u3, kind: Module.Kind) ?*Module {
     }
     return null;
 }
+/// The knob of a deck's EQ that chooses its model.
+pub fn model(s: *const Session, n: u3) ?struct { m: *Module, index: usize } {
+    const m = effect(s, n, .eq3) orelse return null;
+    for (m.about.params, 0..) |p, i| if (std.mem.eql(u8, p.name, "MODEL")) return .{ .m = m, .index = i };
+    return null;
+}
 pub fn current(s: *const Session, k: Target) f32 {
     if (k.op == .cross) return cross(s);
     const t = get(s, k.number) orelse return 0;
