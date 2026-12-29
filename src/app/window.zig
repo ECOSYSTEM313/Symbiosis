@@ -778,6 +778,7 @@ fn exportDAWproject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     };
 }
 fn fm1File(action: Ui.Fm1.Action) !void {
+    if (away()) return;
     const exchange = Fm1;
     const m = session.patch.find(action.id) orelse return error.NoFm1Device;
     if (m.state != .pocket or ui.view_locked) return;
@@ -821,10 +822,8 @@ fn fm1File(action: Ui.Fm1.Action) !void {
             call(void, save, "setNameFieldStringValue:", .{string(name)});
             const dest = choose(save, if (tone) &.{"fm1t"} else &.{"fm1"}) orelse return;
             defer gpa.free(dest);
-            if (base) |_| {
-                // Never replace the original, even by a filesystem alias.
-                try exchange.create(io, dest, data.bytes());
-            } else try Project.save(io, gpa, dest, data.bytes());
+            // A one-clip export could otherwise overwrite a whole backup.
+            try exchange.create(io, dest, data.bytes());
             ui.status = if (tone) "Wrote eight bass settings to an FM1 Open timbre." else if (m.kind == .fm1_pocket) "Wrote bass settings and grid notes. Check gates and probability in Workbench." else "Wrote notes only. The Felucca sound goes with EXPORT SOURCE.";
         },
         else => {},

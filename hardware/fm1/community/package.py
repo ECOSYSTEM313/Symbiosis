@@ -10,6 +10,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 import zipfile
 
+from preview import offline_panel
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 NAMES = ("pocket", "analog", "lofi", "noise", "phase", "trio", "wheel")
@@ -33,12 +35,7 @@ def instrument_page(path, build):
 body > header { padding-bottom:16px }
 header nav a { color:var(--teal); font-weight:600; text-decoration:none }
 </style>""")
-    # Use the system reader without making requests for the optional speech engine.
-    page = page.replace('<label><input type="radio" name="speak" value="voice"> Built-in voice</label>', '')
-    page = page.replace('["sr", "voice", "off"]', '["sr", "off"]')
-    page = page.replace('import("./reader/words.js").then((m) => { spoken = m.spoken; return m; }).catch(() => null)',
-                        'Promise.resolve(null)')
-    path.write_text(page)
+    path.write_text(offline_panel(page))
 
 
 def tracked(root, *patterns):

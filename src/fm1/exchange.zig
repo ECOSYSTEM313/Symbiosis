@@ -79,13 +79,17 @@ pub fn sequence(s: *const Session, m: ?*const Module, spot: Session.Spot, index:
     const slot = s.at(spot) orelse return error.NoFm1Clip;
     if (slot.body != .notes) return error.NoFm1Clip;
     const v = if (m) |inst| if (inst.kind == .fm1_pocket) patch(inst) else null else null;
-    var file = try work.writeTrack(template, index, &slot.body.notes.clip, @intFromFloat(@round(s.engine.speed())), if (v) |p| p.values else null);
-    if (template == null) if (v) |p| {
-        if (p.voices > 1) {
-            const poly = try work.encodePatch(p.values, p.voices, null);
-            file = try work.replace(file.bytes(), index, &poly);
+    const bpm: f64 = if (s.scene_settings[spot.scene].tempo) |tempo| tempo else s.engine.speed();
+    var file = try work.writeTrack(template, index, &slot.body.notes.clip, @intFromFloat(@round(bpm)), if (v) |p| p.values else null);
+    if (v) |p| {
+        // A fresh chord automatically selects poly. A merge follows the
+        // instrument's current mode, retaining all other preset fields.
+        if (template != null or p.voices > 1) {
+            const original = try work.extract(file.bytes(), index);
+            const updated = try work.encodePatch(p.values, p.voices, &original);
+            file = try work.replace(file.bytes(), index, &updated);
         }
-    };
+    }
     return file;
 }
 
@@ -136,7 +140,11 @@ fn new(a: Alloc, rate: f64) !*Session {
 fn add(s: *Session, kind: Module.Kind) !*Module {
     const i = try s.addTrack(.midi);
     const m = try s.load(i, .{ .kind = kind }, null);
-    s.strips.items[i].name = .from(m.title());
+    // Keep grid headers readable even with the hardware stack arrow open.
+    // Device and bank titles still include the engine family.
+    const family = "Felucca ";
+    const title = m.title();
+    s.strips.items[i].name = .from(if (std.mem.startsWith(u8, title, family)) title[family.len..] else title);
     try s.newClip(.{ .strip = i, .scene = 0 });
     if (m.state == .pocket and i < s.surface.banks.len) {
         const bank = &s.surface.banks[i];
@@ -151,6 +159,7 @@ fn finish(s: *Session) void {
     s.show(.{ .strip = 0, .scene = 0 });
     s.arm();
     s.commit();
+    s.balance();
 }
 pub fn starter(a: Alloc) !*Session {
     const s = try new(a, 44100);
@@ -179,6 +188,8 @@ pub fn fromFile(a: Alloc, rate: f64, file: Str, bytes: Str, only: ?u3) !*Session
                 .pluck => .fm1_trio,
                 .psg => .fm1_lofi,
             });
+            // Cowbell is the only factory drum key beyond the first bank.
+            if (source_type == .drums) try s.setPad(m.id, 56 - 36, .stone_temple);
             const i = s.strips.items.len - 1;
             const x = s.strips.items[i].clips[0].?;
             const info = try fill(x, bytes, index);
@@ -188,6 +199,7 @@ pub fn fromFile(a: Alloc, rate: f64, file: Str, bytes: Str, only: ?u3) !*Session
             s.strips.items[i].launched = 0;
             s.hand(i, x);
             if (info.muted) s.strips.items[i].channel.set(2, 1);
+            if (info.solo) s.strips.items[i].channel.set(3, 1);
         }
     } else return error.Fm1WrongFile;
     finish(s);
@@ -281,8 +293,10 @@ test "FM-1 project round trip preserves instrument knobs, MIDI notes and occupie
     const s = try starter(a);
     defer s.destroy();
     const first = try target(s, 0);
+    try t.expectEqualStrings("Analog", s.strips.items[1].name.text());
     first.set(0, 39);
     first.set(8, 4);
+    s.scene_settings[0].tempo = 141;
     const old = s.slot().?.clip.id;
     try t.expect(s.slot().?.clip.add(.{ .pitch = 61, .start = 0, .velocity = 79, .length = Track.ticks_per_step / 2, .lane = 0 }));
     s.commit();
@@ -291,8 +305,13 @@ test "FM-1 project round trip preserves instrument knobs, MIDI notes and occupie
     defer loaded.destroy();
     try t.expectEqual(8, loaded.strips.items.len);
     try t.expectEqual(48000, loaded.engine.rate);
+    try t.expectEqual(141, loaded.engine.tempo.load(.monotonic));
     try t.expectEqual(39, (try target(loaded, 7)).get(0));
     try t.expectEqual(4, (try target(loaded, 7)).get(8));
+    first.set(8, 1);
+    const merged = try sequence(s, first, s.open, 7, f.bytes());
+    try t.expectEqual(1, (try work.decodePatch(&try work.extract(merged.bytes(), 7))).voices);
+    first.set(8, 4);
     try t.expectEqual(61, loaded.strips.items[7].clips[0].?.body.notes.clip.notes()[0].pitch);
     const text = try Project.write(a, s);
     defer a.free(text);
@@ -315,6 +334,30 @@ test "FM-1 project round trip preserves instrument knobs, MIDI notes and occupie
     try t.expect(s.slot().?.clip.id != old);
     try t.expectEqual(1, s.slot().?.clip.count);
     try t.expectError(error.Fm1EngineMismatch, timbre(try target(s, 3), null));
+}
+
+test "FM-1 drum preview supplies every pad and restores solo and mute" {
+    const t = std.testing;
+    const fmt = @import("workbench_format.zig");
+    const s = try starter(t.allocator);
+    defer s.destroy();
+    var base = try sequence(s, null, s.open, 0, null);
+    var p = base.data[fmt.header..base.len];
+    @memset(p[fmt.presetAt(0)..fmt.presetAt(1)], 0);
+    p[fmt.presetAt(0)] = @backingInt(work.Source.drums);
+    @memset(p[fmt.cellAt(0, 0)..fmt.cellAt(1, 0)], 0);
+    p[3834] = 2;
+    p[3835] = 1;
+    fmt.finish(base.data[0..base.len], "FM1P");
+    const loaded = try fromFile(t.allocator, 44100, "kit.fm1", base.bytes(), null);
+    defer loaded.destroy();
+    try t.expectEqual(1, loaded.strips.items[0].channel.get(3));
+    try t.expectEqual(1, loaded.strips.items[1].channel.get(2));
+    for (loaded.patch.modules.items) |m| if (m.kind == .drums) {
+        for (work.Source.drums.pads()) |key| try t.expect(loaded.patch.onPad(m.id, key - 36) != null);
+        return;
+    };
+    return error.MissingDrumPreview;
 }
 
 test "FM-1 file bounds accept an exact tuned image and never overwrite a previous export" {

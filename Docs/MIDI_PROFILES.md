@@ -1,6 +1,6 @@
 # MIDI Learn hardware profiles
 
-A profile puts names on messages and, for six instruments, offers eight ready-to-map controls. **Check the port, profile and MIDI channel before applying a bank.** A port name can belong to an interface, and the synthesizer on a DIN cable can change without the port changing.
+A profile puts names on messages. Six studio instruments and seven [FM-1 builds](FM1.md) also offer eight ready-to-map controls. **Check the port, profile and MIDI channel before applying a bank.** A port name can belong to an interface, and the synthesizer on a DIN cable can change without the port changing.
 
 The universal inquiry asks a device to identify itself. A reply can identify a manufacturer, family, model and version. It cannot enumerate a synth's front panel or read the current position of every knob. Symbiosis recognizes a standard reply with the family and member shared by the [DeepMind 6](https://cdn.mediavalet.com/aunsw/musictribe/OqK5eaYV7EyHwXoLFJ9hfw/H3cFJrYNYUqpbOW9cDn3lA/Original/DeepMind%206_M_EN.pdf#page=139) and [DeepMind 12](https://cdn.mediavalet.com/aunsw/musictribe/KJUP-BHQGkielBBZ8fHd4g/79MOXF5SeU60FWtIsrIh8A/Original/M_BE_0722-AAA_DeepMind-12_WW.pdf#page=140). Other profiles use the port name or your selection. If you get no reply, you can still learn from incoming MIDI.
 
@@ -43,6 +43,12 @@ For example, turning cutoff on a DeepMind in NRPN mode can report parameter 39 w
 | Korg [minilogue xd / module](https://cdn.korg.com/us/support/download/files/d1e7893de0126802ab4e239e2ce14fb9.pdf#page=68) | Cutoff 43, resonance 44, EG intensity 22, EG decay 21 | Amp attack 16, release 19, LFO rate 24, depth 26 | Enable MIDI Tx CC and MIDI Rx CC in Global Edit. Use the synth port for its controls. |
 | Roland [SH-4d Tone](https://static.roland.com/manuals/sh-4d_v200/en-US/8752653986330635.html) | Cutoff 74, resonance 71, filter envelope 81, drive 90 | Amp attack 73, release 72, LFO rate 16, filter modulation 19 | Select the target Tone part's channel. Check the patch's matrix assignments. The [Rhythm part](https://static.roland.com/manuals/sh-4d_v200/en-US/8753165986331403.html) has a separate notes profile and no CC bank. |
 | Roland [TR-8S](https://static.roland.com/assets/media/pdf/TR-8S_MIDIImpleChart_eng03_W.pdf) | Kick tune 20, decay 23, snare tune 25, decay 28 | Closed hat decay 62, open hat decay 81, accent 71, reverb 91 | The default channel is 10. Pad names assume the original primary and alternate notes. Check Utility → MIDI → Inst Note if you changed them. |
+
+### FM-1 builds exported from Symbiosis
+
+Select **Symbiosis FM-1** for Pulsar 8 or **Felucca Analog / Lofi / Noise / Phase / Trio / Wheel FM-1** to match the exported instrument. On the device, **SEL** switches the four knobs between page A (CC 20–23) and page B (CC 24–27). The keyboard and knobs transmit on USB MIDI channel 1. The board receives notes and controls on all channels. Use the same eight controls for incoming MIDI Learn or an outgoing bank.
+
+These assignments belong to the [Symbiosis board application](../hardware/fm1/README.md). A generic FM-1 port does not identify the firmware. For a different OS, verify its MIDI chart or learn the controls from incoming messages.
 
 ## Drum pads and mixer controls
 

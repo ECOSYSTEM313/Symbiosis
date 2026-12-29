@@ -48,6 +48,7 @@ pub fn build(b: *std.Build) !void {
     const app = module(b, "src/main.zig", target, optimize);
     // The same devices for other programs.
     const plug = module(b, "src/plug.zig", target, optimize);
+    const plug_tests = module(b, "src/plug.zig", target, optimize);
     const plist = module(b, "src/plist.zig", target, .Debug);
     // Windows and Linux: the same songs, without a window so far.
     const drivers = module(b, "src/drivers/root.zig", target, optimize);
@@ -55,14 +56,12 @@ pub fn build(b: *std.Build) !void {
     const player = module(b, "src/player.zig", target, optimize);
     const graph_bench = module(b, "src/bench_graph.zig", target, optimize);
     player.addImport("drivers", drivers);
-    for ([_]*std.Build.Module{ app, plug, plist, player, graph_bench }) |m| {
+    for ([_]*std.Build.Module{ app, plug, plug_tests, plist, player, graph_bench }) |m| {
         // Plug-ins always take their clock from the host.
         const options = b.addOptions();
         options.addOption(bool, "link", m == app and link);
         m.addOptions("options", options);
-        m.addIncludePath(b.path("src/fm1"));
-        m.addCSourceFile(.{ .file = b.path("src/fm1/sym_fm1.c"), .flags = &.{ "-std=c99", "-ffreestanding" } });
-        m.addCSourceFile(.{ .file = b.path("src/fm1/felucca/sym_guest.c"), .flags = &.{ "-std=c99", "-fwrapv", "-fno-strict-aliasing" } });
+        if (m != plug) pocketSources(b, m);
         m.addImport("clip", clip);
         m.addImport("grain", grain);
         m.addImport("synth", synth);
@@ -87,6 +86,7 @@ pub fn build(b: *std.Build) !void {
         // Both the app and hosted device editors compile the shared UI.
         app.linkFramework("IOKit", .{});
         plug.linkFramework("IOKit", .{});
+        plug_tests.linkFramework("IOKit", .{});
     }
     const kit = module(b, "src/fm1/kit.zig", b.graph.host, .Debug);
     for ([_]*std.Build.Module{ app, kit }) |m| {
@@ -222,7 +222,7 @@ pub fn build(b: *std.Build) !void {
     share(b, proteins, protein, 4);
     const guests = b.step("test-plug", "Test the devices as plug-ins of other programs");
     // The tests of the rack belong to the app.
-    const visits = b.addTest(.{ .root_module = plug, .filters = &.{"plug."}, .test_runner = .{ .path = b.path("tests/runner.zig"), .mode = .simple } });
+    const visits = b.addTest(.{ .root_module = plug_tests, .filters = &.{"plug."}, .test_runner = .{ .path = b.path("tests/runner.zig"), .mode = .simple } });
     for (0..16) |i| {
         const part = b.addRunArtifact(visits);
         part.addArgs(&.{ b.fmt("{d}", .{i}), "16" });
@@ -270,6 +270,12 @@ fn ableton(b: *std.Build, app: *std.Build.Module, install: *std.Build.Step) !voi
     install.dependOn(&b.addInstallFile(asio.path("LICENSE_1_0.txt"), "Symbiosis.app/Contents/Resources/ASIO-LICENSE.txt").step);
 }
 
+fn pocketSources(b: *std.Build, m: *std.Build.Module) void {
+    m.addIncludePath(b.path("src/fm1"));
+    m.addCSourceFile(.{ .file = b.path("src/fm1/sym_fm1.c"), .flags = &.{ "-std=c99", "-ffreestanding" } });
+    m.addCSourceFile(.{ .file = b.path("src/fm1/felucca/sym_guest.c"), .flags = &.{ "-std=c99", "-fwrapv", "-fno-strict-aliasing" } });
+}
+
 /// The plug-ins: one program with all devices, in a bundle for each format.
 fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module) void {
     const step = b.step("plugins", "Build the devices as VST3, CLAP and Audio Unit plug-ins");
@@ -280,7 +286,12 @@ fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module) void 
     // A class for the window, that only this format needs.
     const unit = b.addLibrary(.{ .name = "SymbiosisUnits", .linkage = .dynamic, .root_module = b.createModule(about) });
     unit.root_module.root_source_file = b.path("src/plug/class.zig");
-    for ([_]*std.Build.Step.Compile{ lib, unit }) |x| x.root_module.addObject(all);
+    // Link C at the final step. Combining several objects in the intermediate
+    // Mach-O object localizes the hidden symbiosisViewFor needed by class.zig.
+    for ([_]*std.Build.Step.Compile{ lib, unit }) |x| {
+        x.root_module.addObject(all);
+        pocketSources(b, x.root_module);
+    }
     const lister = b.addExecutable(.{ .name = "plist", .root_module = plist });
     for ([_][2][]const u8{ .{ "vst3", "VST3" }, .{ "clap", "CLAP" }, .{ "component", "Components" } }) |kind| {
         const bundle = b.fmt("Symbiosis.{s}", .{kind[0]});

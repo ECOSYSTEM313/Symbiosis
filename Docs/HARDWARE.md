@@ -2,6 +2,10 @@
 
 **Plan, 28 December 2026.** Which chips could run Symbiosis as its own instrument, what each needs from us, and in what order to build it. Prices and Linux support are from web searches on that date, and both change quickly. Check the maker's page before buying.
 
+## M-VAVE FM-1 development builds
+
+Open [FM-1 Studio](FM1.md) to design a patch in the DAW and export a single instrument with its controls. The [hardware guide](../hardware/fm1/README.md) covers the simulator, browser, RemoteFM1 host, PI32v2 toolchain and measured image sizes. All seven instruments compile for the FM-1. Audio deadlines and device compatibility still require a physical test.
+
 ## The answer in short
 
 | Goal | Build on | Why |

@@ -21,6 +21,17 @@ SEL changes the control bank. HOME restores the eight startup settings.
 Use All instruments to return to the collection. Connecting MIDI
 is optional. The controls work with a mouse or touch without MIDI access.
 
+TRY YOUR OWN SOUND
+
+In the DAW, select SOURCE or EXPORT SOURCE. In this extracted kit, run
+the following with the actual path to your trusted source folder.
+
+  python3 preview.py --app "/path/to/Pulsar 8 FM-1"
+
+This needs Zig 0.17.1 and Python 3 with Pillow. The preview compiles a
+temporary copy using the included tools. Stop it with Control-C and run
+again after editing. Your exported source folder stays unchanged.
+
 USE IN A HOST
 
 RemoteFM1/ holds seven development .rfm1 modules for hosts with ABI 6.

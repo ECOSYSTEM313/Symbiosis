@@ -154,6 +154,15 @@ fn turnAll(part: usize) !void {
             // A drum rack shows one pad at a time.
             if (kind == .drums) m.chosen = @intCast(Drum.padAt(i));
             rack.reveal(t.ui, s, m.id);
+            // The two FM-1 pages have eight knobs. The ninth parameter
+            // lives exclusively in the device header as eight buttons.
+            if (m.state == .pocket and i == Module.voiceIndex(kind).?) {
+                for (1..9) |count| {
+                    try t.click(.{ .voice_count = .{ .id = m.id, .notes = @intCast(count) } });
+                    try equal(@as(i32, @intCast(count)), m.get(i));
+                }
+                continue;
+            }
             const setting = Setting{ .id = m.id, .index = i };
             const action: Action = if (p.labels != null) .{ .choice = .{ .setting = setting, .by = 1 } } else .{ .knob = setting };
             const at = t.spot(action) catch blk: {
