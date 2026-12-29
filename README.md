@@ -16,7 +16,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
 | **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 159 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
-| **Akai MPC Plug-ins** | `zig build mpc` | 70 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
+| **Akai MPC Plug-ins** | `zig build mpc` | 71 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
 | **ARM64 Linux Handhelds** | `zig build player -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSafe` | SDL2 + ALSA + gamepad performance player ([handheld guide](hardware/handheld/README.md)) |
@@ -1616,7 +1616,7 @@ Each of the three is one file with all devices in it. Your program lists them on
 
 ### Akai MPC
 
-`zig build mpc` builds 70 effects and 24 instruments for standalone Akai MPCs, where they run without a computer. The MPC Sample gets the effects, with six settings on its three knobs. Copy the folders onto a USB drive or SD card. [The MPC guide](Docs/MPC.md) says how, and what was not tried yet: they were never on a real MPC.
+`zig build mpc` builds 71 effects and 24 instruments for standalone Akai MPCs, where they run without a computer. The MPC Sample gets the effects, with six settings on its three knobs. Copy the folders onto a USB drive or SD card. [The MPC guide](Docs/MPC.md) says how, and what was not tried yet: they were never on a real MPC.
 
 ## The rack
 

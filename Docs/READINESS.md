@@ -42,7 +42,7 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 | Recall | Keeps notes after they were played, with timing that can be adjusted, and the last minute of sound of armed audio tracks and the master |
 | Rack | Instruments, effects, circuits, macros, zones, presets, chains, Motion, Proteins |
 | Plug-in hosting | AU, VST3 and CLAP with parameters, modulation, extra inputs and outputs, side chains, snapshots and presets |
-| Own devices as plug-ins | VST3, AU and CLAP on macOS |
+| Own devices as plug-ins | VST3, AU and CLAP on macOS. For [Akai MPCs](MPC.md) too, tried on ARM Linux but on no MPC yet |
 | Freezing | A track becomes its sound and its devices rest, until it comes back as it was or only the sound is kept |
 | Songs among each other | Tracks and devices go from one to another by copying, and out of the browser |
 | Samplers | Loops, sounds across the keyboard and in layers, pressure. Grain takes sounds of your own |

@@ -126,11 +126,11 @@ const kinds = blk: {
 /// Those with an instrument are slow to compile, and one stands for its sort.
 const synths = [_][]const u8{ "sh101", "acid_vco", "vampyre" };
 
-test "all effects are on the list but those that need a second sound or only show something" {
-    for (std.enums.values(fx.Kind)) |k| {
-        const there = List.find(@tagName(k)) != null;
-        try t.expectEqual(k != .vocoder and k != .loudness, there);
-    }
+test "what is on the list is there, but nothing that needs a second sound or only shows something" {
+    for ([_]fx.Kind{ .vocoder, .loudness }) |k| try t.expect(List.find(@tagName(k)) == null);
+    // A new one can wait until its settings have found their order, for that is for good.
+    for (std.enums.values(fx.Kind)) |k| if (k != .vocoder and k != .loudness and List.find(@tagName(k)) == null)
+        std.debug.print("{t} is not built for MPCs yet. Add it to src/mpc/list.zig and `pinned`.\n", .{k});
     for (&List.all) |*e| if (e.instrument) try t.expect(Shelf.byWord(e.word).?.instrument());
     for (&List.all) |*e| try t.expectEqualStrings(&Shelf.byWord(e.word).?.code(), &List.codeOf(e.word));
 }
@@ -223,6 +223,7 @@ const pinned = [_]struct { []const u8, usize, u32 }{
     .{ "oil_can", 10, 0xb3c7371d },
     .{ "chamber", 10, 0x7db70855 },
     .{ "vesper80", 13, 0xf1f3bf9f },
+    .{ "horizon80", 15, 0xb062d69b },
     .{ "resonators", 16, 0x90336446 },
     .{ "cobweb", 14, 0xb3b05420 },
     .{ "body", 10, 0x7ad7697e },

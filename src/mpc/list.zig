@@ -70,7 +70,7 @@ pub const all = [_]Entry{
     paged(effect("filter_bank", "Causeway Fixed Filters", "Causeway", .{ "SHIFT", "DEPTH", "MIX", "PATTERN", "STEP HZ=Rate", "LOW" }), &.{ .{ .tab = "BANDS", .first = "LOW" }, .{ .tab = "PATTERN", .first = "COILS" } }),
     effect("geode", "Geode Filter Cube", "Geode", .{ "X", "Y", "Z", "CUBE", "FREQ", "RESO" }),
     paged(effect("rainbow", "Rainbow Tuned Bands", "Rainbow", .{ "ROOT", "RING MS", "MIX", "TUNED", "SHIFT", "DEPTH" }), &.{ .{ .tab = "MAIN", .first = "TUNED" }, .{ .tab = "BANDS", .first = "L 1" } }),
-    effect("utility", "Compass Level and Width", "Compass", .{ "GAIN DB", "WIDTH", "PAN", "BASS MONO=Bass Mono", "BASS HZ=Bass Hz", "SOURCE" }),
+    effect("utility", "Compass Level and Width", "Compass", .{ "GAIN DB", "WIDTH", "PAN", "BASS MONO=Mono", "BASS HZ=Bass Hz", "SOURCE" }),
     // Dynamics.
     effect("compressor", "Boa Compressor", "Boa Comp", .{ "THRESH", "RATIO", "GAIN DB", "ATTACK", "RELEASE", "MIX" }),
     effect("old_badger", "Old Badger Vintage Comp", "Old Badger", .{ "THRESH", "RATIO", "COLOR", "CELL", "ATTACK", "RELEASE" }),
@@ -131,6 +131,7 @@ pub const all = [_]Entry{
     effect("oil_can", "Oil Can Drum Delay", "Oil Can", .{ "TIME MS=Time", "FEEDBACK", "MIX", "VISCOSITY=Viscous", "WOBBLE", "TONE" }),
     effect("chamber", "Echo Chamber Tile Room", "Echo Chamber", .{ "DECAY MS=Decay", "DISTANCE", "MIX", "ROOM", "DAMP", "PRE DELAY=Pre" }),
     effect("vesper80", "Vesper 80 Reverb", "Vesper 80", .{ "DECAY MS=Decay", "SIZE", "MIX", "MODE", "ERA", "COLOR" }),
+    effect("horizon80", "Horizon 80 Delay", "Horizon 80", .{ "TIME MS=Time", "FEEDBACK", "MIX", "MODE", "TONE", "DUCK" }),
     // Pitch.
     effect("resonators", "Wind Harp Tuned Strings", "Wind Harp", .{ "NOTE", "DECAY MS=Decay", "MIX", "COLOR", "WIDTH", "FINE" }),
     effect("cobweb", "Cobweb Singing Strings", "Cobweb", .{ "NOTE", "RING MS=Ring", "MIX", "TUNING", "DAMP", "BUZZ" }),

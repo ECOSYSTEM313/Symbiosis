@@ -316,7 +316,7 @@ fn screen(w: *Writer, d: *const Device, pages: []const Page) !void {
         for (p.rows, 0..) |row, r| if (row.len > 0) {
             var at: [32]u8 = undefined;
             try w.writeAll(",\n");
-            try words(w, "part", row, 0, std.fmt.bufPrint(&at, "33 {d} 560 32", .{top[r] - 40}) catch unreachable, 22, "SemiBold", dim, "left");
+            try words(w, "part", row, 0, std.fmt.bufPrint(&at, "33 {d} 560 32", .{top[r] - 39}) catch unreachable, 22, "SemiBold", dim, "left");
         };
         for (&p.knobs, 0..) |*knob, n| if (knob.*) |*k| {
             var at: [32]u8 = undefined;

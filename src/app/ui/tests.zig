@@ -129,15 +129,28 @@ test "so do those of the third quarter" {
 test "so do those of the last quarter" {
     try turnAll(3);
 }
-/// Turns the pages of a Mega Parsec until this is on one.
-fn leaf(t: Test, view: anytype, action: Action) !@typeInfo(@typeInfo(@TypeOf(Test.spot)).@"fn".return_type.?).error_union.payload {
-    for (0..13) |tab| for (0..8) |slot| for (0..8) |row| {
+/// A Mega Parsec shows its settings page by page. This finds the page of each.
+fn leaves(t: Test, m: *Module) ![]?[3]usize {
+    const out = try std.testing.allocator.alloc(?[3]usize, m.about.params.len);
+    @memset(out, null);
+    const view = m.state.mega_parsec;
+    rack.reveal(t.ui, t.s, m.id);
+    for (0..13) |tab| for (0..8) |slot| for (0..16) |row| {
         view.tab = tab;
         view.slot = slot;
         view.row = row;
-        return t.spot(action) catch continue;
+        t.ui.draw(t.s);
+        for (t.ui.hits[0..t.ui.count]) |*h| switch (h.action) {
+            .knob => |k| if (k.id == m.id and out[k.index] == null) {
+                out[k.index] = .{ tab, slot, row };
+            },
+            .choice => |x| if (x.setting.id == m.id and out[x.setting.index] == null) {
+                out[x.setting.index] = .{ tab, slot, row };
+            },
+            else => {},
+        };
     };
-    return error.NotOnScreen;
+    return out;
 }
 /// In four parts, which can run at the same time.
 fn turnAll(part: usize) !void {
@@ -156,6 +169,8 @@ fn turnAll(part: usize) !void {
             else => null,
         };
         const m = own orelse try s.loose(0, .{ .kind = kind }, 2);
+        const pages = if (kind == .mega_parsec) try leaves(t, m) else null;
+        defer if (pages) |all| std.testing.allocator.free(all);
         for (Module.describe(kind).params, 0..) |*p, i| {
             // A plug-in shows the settings that were given a knob.
             if (p.hidden or m.hides(i)) continue;
@@ -165,6 +180,10 @@ fn turnAll(part: usize) !void {
             if (kind == .drums) m.chosen = @intCast(Drum.padAt(i));
             // And two amplifiers show those of one head.
             if (Ui.Stacks.has(kind)) m.chosen = Ui.Stacks.headAt(i) orelse m.chosen;
+            if (pages) |all| {
+                const view = m.state.mega_parsec;
+                view.tab, view.slot, view.row = all[i] orelse return error.NotOnScreen;
+            }
             rack.reveal(t.ui, s, m.id);
             // The two FM-1 pages have eight knobs. The ninth parameter
             // lives exclusively in the device header as eight buttons.
@@ -178,8 +197,6 @@ fn turnAll(part: usize) !void {
             const setting = Setting{ .id = m.id, .index = i };
             const action: Action = if (p.labels != null) .{ .choice = .{ .setting = setting, .by = 1 } } else .{ .knob = setting };
             const at = t.spot(action) catch blk: {
-                // Mega Parsec shows its settings page by page.
-                if (m.state == .mega_parsec) break :blk try leaf(t, m.state.mega_parsec, action);
                 // A wide strip can put both knobs and choices beyond the right edge.
                 const a = t.ui.areas().main;
                 const b = rack.box(t.ui, m.id) orelse return error.NotOnScreen;

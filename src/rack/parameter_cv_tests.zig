@@ -438,6 +438,12 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .fm1_wheel, 8, 0x5abf8862 },
     .{ .twin_buttes, 51, 0x941abb1c },
     .{ .two_whales, 51, 0x941abb1c },
+    .{ .oil_can, 11, 0x4f091911 },
+    .{ .chamber, 11, 0xadd92ec3 },
+    .{ .mega_parsec, 128, 0xcae1f964 },
+    .{ .vesper80, 14, 0x5e0bc93a },
+    .{ .horizon80, 16, 0xf057f794 },
+    .{ .nimbus, 37, 0x722ebb16 },
 };
 fn sumOf(names: []const Module.Param) u32 {
     var h = std.hash.Fnv1a_32.init();
@@ -460,11 +466,13 @@ test "the settings that a cable can name keep their places, so that old cables r
         try equal(sum, sumOf(params[0..count]));
     }
     // A kind that is new has to be written down, before a song is saved with it.
+    var missing = false;
     for (std.enums.values(Module.Kind)) |kind| {
         const params = Module.describe(kind).params;
         const n = @min(params.len, 256 - Module.cv_base);
         if (n == 0 or seen.contains(kind)) continue;
         std.debug.print("Add to `places`: .{{ .{t}, {d}, 0x{x:0>8} }},\n", .{ kind, n, sumOf(params[0..n]) });
-        return error.KindWithoutPlaces;
+        missing = true;
     }
+    if (missing) return error.KindWithoutPlaces;
 }

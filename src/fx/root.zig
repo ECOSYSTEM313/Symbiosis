@@ -34,6 +34,7 @@ pub const OilCan = @import("oil_can.zig");
 pub const Chamber = @import("chamber.zig");
 pub const Vesper80 = @import("vesper80.zig");
 pub const Horizon80 = @import("horizon80.zig");
+pub const JetStream = @import("jet_stream.zig");
 pub const Cricket = @import("cricket.zig");
 pub const Hollow = @import("hollow.zig");
 pub const twins = @import("twins.zig");
@@ -63,7 +64,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, erosion, chorus, bbd_chorus, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -137,6 +138,7 @@ fn Type(comptime kind: Kind) type {
         .hot_spring => Spring,
         .fossil => Fossil,
         .flanger => motion.Flanger,
+        .jet_stream => JetStream,
         .twin_delay => @import("delay.zig"),
         .wolf_space => Wolf,
         .elder_bus => Elder,
@@ -274,6 +276,7 @@ test {
     _ = Chamber;
     _ = Vesper80;
     _ = Horizon80;
+    _ = JetStream;
     _ = Loudness;
     _ = @import("tests.zig");
     _ = @import("reverb_tests.zig");
