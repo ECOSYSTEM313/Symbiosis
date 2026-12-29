@@ -16,6 +16,18 @@ class Assets(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
                       ".wasm": "application/wasm", ".js": "text/javascript"}
 
+    def send_head(self):
+        # The server has no management routes. Restrict preview data even
+        # if a local build folder is later edited or contains a symlink.
+        path = Path(self.translate_path(self.path))
+        if path.is_dir():
+            path = path / "index.html"
+        allowed = {".js", ".json", ".html", ".css", ".png", ".woff2", ".wasm"}
+        if path.suffix not in allowed or Path(self.directory).resolve() not in path.resolve().parents:
+            self.send_error(404)
+            return None
+        return super().send_head()
+
     def list_directory(self, path):
         self.send_error(404)
 

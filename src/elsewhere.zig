@@ -64,6 +64,15 @@ export fn CFBundleLoadExecutable(_: Ref) u8 {
 export fn CFDataCreate(_: Ref, _: Ref, _: isize) Ref {
     return null;
 }
+export fn CFDataGetBytePtr(_: Ref) [*]const u8 {
+    return "";
+}
+export fn CFDataGetLength(_: Ref) isize {
+    return 0;
+}
+export fn CFPropertyListCreateData(_: Ref, _: Ref, _: isize, _: usize, _: Ref) Ref {
+    return null;
+}
 export fn CFDictionaryGetTypeID() usize {
     return 1;
 }

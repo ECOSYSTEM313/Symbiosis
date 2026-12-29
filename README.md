@@ -11,6 +11,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
 - [**Set lists and stage view**](#set-lists-and-stage-view) for cueing a whole show by keyboard or pedal, with count-ins, lyrics and a backup mix
+- [**Hardware tools**](Docs/HARDWARE_TOOLS.md) for the FM-1, Tracker+ sample instruments and patterns, and ARM64 Linux handhelds
 - [**DJ decks**](#dj-decks) for two, four or six players, a searchable music library, custom effect chains and live remix capture
 - [**MPE**](#mpe-and-per-note-expression) to record and edit pitch, pressure, timbre, slide and release separately for each note
 - **MIDI tracks** with a built-in sequencer, a piano roll, MIDI effects including [MIDI Control](#midi-control), eight [programmable sequencers](#motion) and instruments.
@@ -127,15 +128,16 @@ Open the [Controls starter project](Docs/Controls.symbiosis) and press **⌥⌘8
 
 ### Windows and multiple displays
 
-Open **Window** in the macOS menu bar. All three windows share playback, recording and the same project. You can use them on one screen or move them to separate displays.
+Open **Window** in the macOS menu bar. All four windows share playback, recording and the same project. You can use them on one screen or move them to separate displays.
 
 | Window | Shortcut | What you can do |
 | --- | --- | --- |
 | [**Mixer Window**](#mixer-window) | ⌥⌘5 | Open the large faders, channel EQs, preamps, sends and inserts alongside your clip or arrangement. **Space** starts or stops playback. |
 | [**Stage Display**](src/app/assets/stage-display.png) | ⌥⌘6 | Give performers a read-only display with timed lyrics, tempo, bar and beat, key and [set-list cues](Docs/STAGE.md). It opens on the next screen the first time, if one is connected. |
 | **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip, Session, DJ, Studio and Controls remain here. |
+| [**FM-1 Studio**](Docs/HARDWARE_TOOLS.md) | ⌥⌘9 | Play an instrument, switch encoder banks, compare patches and export a board project. |
 
-- **Move to Next Display** moves the active Symbiosis window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project, Mixer, Stage Display and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
+- **Move to Next Display** moves the active Symbiosis window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project, Mixer, Stage Display, FM-1 Studio and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
 - Choose **Save Window Layout 1**, **2** or **3** to remember the sizes and positions of the project windows and which ones are open. Recall them with **⌃⌘1**, **⌃⌘2** or **⌃⌘3**. Layouts stay on this Mac. Plug-in editors remember their own positions separately. Leave full screen before saving or recalling a layout.
 - **⌥⌘L** locks or unlocks the active project window. A lock prevents closing that window and recalling a layout. Lock the **Main Window** to block New, Open and DAWproject imports, including Finder drops. Mixing, playback and saving stay live. **⌘W** closes an unlocked window. Closing the main window exits Symbiosis. **⇧⌥⌘L** toggles the lower part of the main window.
 - When **Set List** is open, **Space** in the Mixer launches the prepared section or stops playback. The count-in, ending and external clock rules are the same as in the main window. Stage Display shows queued repeats and follows later sections during **CONTINUE**.

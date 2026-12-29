@@ -203,7 +203,25 @@ fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
         whole = false;
         std.debug.print("The recording is not complete: {s}. {s} has what was written before.\n", .{ @errorName(err), r.path });
     };
-    return (try result) and whole;
+    const complete = (try result) and whole;
+    if (linux and complete) if (o.save_copy) |path| {
+        const text = try Project.write(alloc, s);
+        defer alloc.free(text);
+        try writeCopy(init.io, path, text);
+        std.debug.print("Saved handheld session to {s}\n", .{path});
+    };
+    return complete;
+}
+
+/// Save only after the stream stops. Exclusive creation protects the source
+/// project even if the requested path is an alias or the launcher starts twice.
+fn writeCopy(io: std.Io, path: []const u8, bytes: []const u8) !void {
+    const cwd = std.Io.Dir.cwd();
+    const file = try cwd.createFile(io, path, .{ .exclusive = true });
+    errdefer cwd.deleteFile(io, path) catch {};
+    defer file.close(io);
+    try file.writeStreamingAll(io, bytes);
+    try file.sync(io);
 }
 
 fn run(b: *Bridge, state: *const drivers.State, ports: ?*Ports, o: Options, s: *Session) !bool {
@@ -242,7 +260,11 @@ fn run(b: *Bridge, state: *const drivers.State, ports: ?*Ports, o: Options, s: *
                 b.recorder.?.halt();
                 std.debug.print("The recording has stopped: {s}. The song plays on.\n", .{@errorName(err)});
             };
-            if (ports) |p| p.poll(@intCast(@max(0, now)), &b.display_out, &b.display_in, state.drops.load(.acquire) +| state.input_gaps.load(.acquire));
+            if (ports) |p| {
+                p.poll(@intCast(@max(0, now)), &b.display_out, &b.display_in, state.drops.load(.acquire) +| state.input_gaps.load(.acquire));
+                if (p.display_failed) return error.HandheldDisplay;
+                if (p.gamepad.quit) break;
+            }
         }
         try b.io.sleep(.fromMilliseconds(if (ports != null) 1 else if (taking) 10 else 50), .awake);
     }

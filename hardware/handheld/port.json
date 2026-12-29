@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "name": "symbiosis.zip",
+  "items": ["Symbiosis.sh", "symbiosis"],
+  "attr": {
+    "title": "Symbiosis",
+    "desc": "Play your Symbiosis projects, perform with mapped controls, mix tracks and edit steps.",
+    "inst": "Includes a seven-track FM-1 starter project. Use L and R to switch pages. Hold Select and press Start to save a copy and exit.",
+    "genres": ["other"],
+    "porter": ["Symbiosis contributors"],
+    "image": {},
+    "rtr": true,
+    "runtime": null,
+    "reqs": [],
+    "arch": ["aarch64"]
+  }
+}

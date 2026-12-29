@@ -877,3 +877,55 @@ test "touch keyboard respects black key overlap and releases on glissando, cance
     try equal(0, q.pop().?.action.key.velocity);
     try equal(null, q.pop());
 }
+
+pub const Gamepad = @import("gamepad.zig");
+test {
+    _ = Gamepad;
+}
+
+/// A high-contrast cursor and a persistent legend for small, button-only
+/// handhelds. The original touch target geometry stays exact above the footer.
+pub fn paintHandheld(p: *const Panel, pad: *const Gamepad, w: u32, h: u32, pixels: []u32, v: *const Control.View) void {
+    if (h < 240 + Gamepad.footer or @as(u64, w) * h != pixels.len) return;
+    const body = h - Gamepad.footer;
+    const l = Layout.init(w, body) orelse return;
+    p.paint(w, body, pixels[0 .. w * body], v);
+    const c = Canvas{ .layout = l, .pixels = pixels, .stride = w };
+    const i = pad.index(p.page);
+    const b = switch (p.page) {
+        .perform => l.pad(i),
+        .controls => l.control(i),
+        .mixer => l.strip(i),
+        .steps => l.step(i),
+    };
+    const color: u32 = if (pad.shift) gold else bright;
+    for (0..3) |n| {
+        const k: u32 = @intCast(n);
+        const r = b.inset(k, k);
+        c.fill(.{ .x = r.x, .y = r.y, .w = r.w, .h = 1 }, color);
+        c.fill(.{ .x = r.x, .y = r.y + r.h - 1, .w = r.w, .h = 1 }, color);
+        c.fill(.{ .x = r.x, .y = r.y, .w = 1, .h = r.h }, color);
+        c.fill(.{ .x = r.x + r.w - 1, .y = r.y, .w = 1, .h = r.h }, color);
+    }
+    const status = Box{ .x = 0, .y = body, .w = w, .h = Gamepad.footer };
+    c.fill(status, raised);
+    c.text(status.span(0, 50), 10, color, pad.help(p.page));
+    c.text(status.span(50, 100), 9, teal, if (pad.shift) "Left/Right track level   Release Select to return" else "Left/Right focus    Start play    Hold Select for more");
+}
+
+test "handheld paints compact and wide panels at every focus without touching the next row" {
+    for ([_][2]u32{ .{ 640, 480 }, .{ 800, 450 } }) |size| {
+        const n = size[0] * size[1];
+        const pixels = try std.testing.allocator.alloc(u32, n + 1);
+        defer std.testing.allocator.free(pixels);
+        pixels[n] = 0xabcdef;
+        for (std.enums.values(Page)) |page| {
+            var pad = Gamepad{};
+            pad.cursor[@backingInt(page)] = if (page == .controls or page == .mixer) 7 else 15;
+            const panel = Panel{ .page = page };
+            panel.paintHandheld(&pad, size[0], size[1], pixels[0..n], &.{});
+            try equal(0xabcdef, pixels[n]);
+            try expect(std.mem.findScalar(u32, pixels[n - size[0] * Gamepad.footer .. n], raised) != null);
+        }
+    }
+}

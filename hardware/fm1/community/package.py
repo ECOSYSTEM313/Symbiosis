@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 from preview import offline_panel
+from manager import Project
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -51,7 +52,8 @@ def pack(dst, kit, base, zig):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source, target)
 
-    for name in ("Read me.txt", "preview.py", "Preview.command"):
+    for name in ("Read me.txt", "preview.py", "Preview.command", "Manager.command",
+                 "manager.py", "desktop.py", "test_manager.py"):
         copy(HERE / name, name)
     copy(HERE / "index.html", "web/index.html")
     copy(HERE / "NOTICES.md", "Sources/NOTICES.md")
@@ -61,6 +63,7 @@ def pack(dst, kit, base, zig):
         for src in (ROOT / rel).iterdir():
             if src.suffix in (".c", ".h", ".toml", ".mjs", ".py", ".tsv", ".md", ".txt", ".command", ".html") or src.name in ("engines.zig", "LICENSE"):
                 copy(src, Path(rel) / src.name)
+    catalog = {}
     for n in NAMES:
         project = kit / n
         build = project / "build"
@@ -72,11 +75,14 @@ def pack(dst, kit, base, zig):
             copy(project / filename, Path("Projects") / n / filename)
         package, = (build / "rfm1").glob("*.rfm1")
         copy(package, Path("RemoteFM1") / package.name)
+        project_info = Project.read(dst / "Projects" / n)
+        catalog[project_info.digest] = {"web": n, "rfm1": package.name}
         for source in (build / "emu").rglob("*"):
             rel = source.relative_to(build / "emu")
             if source.is_file() and rel.parts[0] not in ("o2", "web", "reader"):
                 copy(source, Path("web") / n / rel)
         instrument_page(dst / "web" / n / "index.html", build)
+    (dst / "Projects.json").write_text(json.dumps(catalog, indent=2) + "\n")
     for filename in ("bank-a.png", "bank-b.png"):
         copy(kit / "pocket" / "build" / "host" / filename, Path("web") / filename)
     for src in (kit / "pocket" / "web" / "words").glob("*.json"):

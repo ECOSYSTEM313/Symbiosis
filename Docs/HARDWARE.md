@@ -1,5 +1,7 @@
 # Standalone hardware
 
+Start with the [hardware tools guide](HARDWARE_TOOLS.md) for the FM-1 editor, community build manager, Tracker+ tools and ARM64 Linux handheld player.
+
 **Plan, 28 December 2026.** Which chips could run Symbiosis as its own instrument, what each needs from us, and in what order to build it. Prices and Linux support are from web searches on that date, and both change quickly. Check the maker's page before buying.
 
 ## M-VAVE FM-1 development builds

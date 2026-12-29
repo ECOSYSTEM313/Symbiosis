@@ -29,6 +29,7 @@ pub const Page = enum {
 };
 pub const Press = union(enum) {
     open,
+    consoles,
     close,
     page: Page,
     add,
@@ -161,7 +162,7 @@ pub fn close(ui: *Ui, s: *Session) void {
     ui.status = "";
     ui.draw(s);
 }
-fn selectDevice(ui: *Ui, s: *Session, side: Interface.Side, id: u32) void {
+pub fn selectDevice(ui: *Ui, s: *Session, side: Interface.Side, id: u32) void {
     const x = ui.interface orelse return;
     var list: [Hardware.most]*const Interface.Device = undefined;
     var here: i32 = 0;
@@ -177,6 +178,13 @@ pub fn press(ui: *Ui, s: *Session, action: Press, twice: bool) void {
     const p = &ui.preferences;
     switch (action) {
         .open => return show(ui, s, p.last),
+        .consoles => {
+            if (p.current == .audio and !twice and ui.wants == null) {
+                close(ui, s);
+                ui.wants = .{ .menu = &@import("../menus.zig").consoles_window };
+            }
+            return;
+        },
         .page => |page| return show(ui, s, page),
         .close => return close(ui, s),
         else => {},
@@ -230,6 +238,7 @@ pub fn wheel(ui: *Ui, x: i32, y: i32, dx: i32, dy: i32) void {
     if (page == .midi) {
         if (ui.discovery.open) return Ui.Discovery.scroll(ui, dy);
         if (ui.maker.open) return Ui.Maker.scroll(ui, x, dy);
+        if (ui.nearby.open) return Ui.Nearby.scroll(ui, dy);
         ui.ports.under += dy;
         return;
     }
@@ -272,6 +281,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(0, 99, w, 1, style.edge);
     switch (page) {
         .audio => {
+            button(ui, w-202,60,182,"STUDIO CONSOLES",style.teal,false,.consoles);
             g.text(.small, 20, 116, style.audio, "AUDIO DEVICE AND ROUTING");
             Ui.Wires.draw(ui, s);
             devices(ui);
@@ -287,7 +297,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(0, g.h - 40, w, 40, style.panel);
     const hint = switch (page) {
         .audio => if (ui.wires.cv_panel) Ui.Wires.hint(ui) else "Choose devices below. OUT routes tracks to output pairs. IN sets recording channels. CV opens voltage setup.",
-        .midi => if (ui.discovery.open) Ui.Discovery.hint else if (ui.maker.open) Ui.Maker.hint(ui) else "NOTES plays instruments. SYNC follows or sends clock. MAP enables control messages. Drag LATER BY to adjust timing.",
+        .midi => if (ui.discovery.open) Ui.Discovery.hint else if (ui.maker.open) Ui.Maker.hint(ui) else if (ui.nearby.open) Ui.Nearby.hint else "NOTES plays instruments. SYNC follows or sends clock. MAP enables control messages. Drag LATER BY to adjust timing.",
         .dj => "Removing a folder stops future scans. Songs, cue points and crates stay in the DJ library.",
         .plugins => "Only add folders you trust. Removing a location leaves its files on disk. Running plug-ins stay loaded.",
         .drums => "In DRUM CANYON, use SAMPLES to audition sounds. Drag to a pad or double-click to load the selected pad.",

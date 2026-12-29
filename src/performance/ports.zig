@@ -15,6 +15,10 @@ options: drivers.Options,
 seq: ?drivers.Seq = null,
 keys: ?Touch.Keys = null,
 display: ?Touch = null,
+portable: ?drivers.Handheld = null,
+gamepad: Panel.Gamepad = .{},
+read_at: u64 = 0,
+display_failed: bool = false,
 pixels: []u32 = &.{},
 alloc: std.mem.Allocator,
 panel: Panel = .{},
@@ -33,7 +37,7 @@ complaint: ?anyerror = null,
 deaf: bool = false,
 
 pub fn enabled(o: drivers.Options) bool {
-    return o.midi_in != null or o.midi_out != null or o.panel != null or o.touch != null;
+    return o.handheld or o.midi_in != null or o.midi_out != null or o.panel != null or o.touch != null;
 }
 
 /// Missing optional controls can appear after boot. A failed MIDI connection
@@ -80,6 +84,14 @@ fn connectKeys(p: *Ports) anyerror!void {
 }
 fn connectScreen(p: *Ports) anyerror!void {
     const o = p.options;
+    if (o.handheld and p.portable == null) {
+        var d = try drivers.Handheld.open();
+        errdefer d.close();
+        p.pixels = try p.alloc.alloc(u32, @as(usize, d.width) * d.height);
+        p.portable = d;
+        p.last = null;
+        std.debug.print("Handheld display {d}x{d}, L/R tabs, hold Select then press Start to exit.\n", .{ d.width, d.height });
+    }
     if (o.touch) |path| if (p.display == null) {
         var d = try Touch.open(p.alloc, o.framebuffer orelse "/dev/fb0", path);
         errdefer d.close();
@@ -95,6 +107,8 @@ fn connectScreen(p: *Ports) anyerror!void {
 fn dropDisplay(p: *Ports) void {
     if (p.display) |*d| d.close();
     p.display = null;
+    if (p.portable) |*d| d.close();
+    p.portable = null;
     p.alloc.free(p.pixels);
     p.pixels = &.{};
 }
@@ -244,6 +258,56 @@ fn screen(p: *Ports, d: *Touch, ns: u64, peak: *std.atomic.Value(u32), input: *s
     p.last = v;
 }
 
+fn handheld(p: *Ports, d: *drivers.Handheld, ns: u64, peak: *std.atomic.Value(u32), input: *std.atomic.Value(u32), drops: u32) !void {
+    if (ns < p.read_at) return;
+    p.read_at = ns +| 6 * std.time.ns_per_ms;
+    const body = d.height - Panel.Gamepad.footer;
+    for (0..64) |_| {
+        const event = d.read() orelse break;
+        p.last = null;
+        switch (event) {
+            .quit => p.gamepad.quit = true,
+            .cancel => {
+                p.gamepad.cancel();
+                p.panel.touch(&p.live.queue, &p.live.view(), ns, d.width, body, 0, 0, .cancel);
+            },
+            .redraw => {},
+            .key => |key| {
+                const code: Panel.Gamepad.Key = switch (key.code) {
+                    inline else => |k| @field(Panel.Gamepad.Key, @tagName(k)),
+                };
+                p.gamepad.button(&p.panel, &p.live.queue, &p.live.view(), ns, code, key.pressed);
+            },
+            .touch => |touch| {
+                // A release over the legend still ends a sounding note.
+                if (touch.y >= body and touch.phase == .down) continue;
+                p.panel.touch(&p.live.queue, &p.live.view(), ns, d.width, body, touch.x, touch.y, switch (touch.phase) {
+                    .down => .down,
+                    .move => .move,
+                    .up => .up,
+                });
+            },
+        }
+        p.live.dispatch(ns);
+        if (p.gamepad.quit) return;
+    }
+    if (p.gamepad.holding != null and ns >= p.gamepad.again) {
+        p.gamepad.repeat(&p.panel, &p.live.queue, &p.live.view(), ns);
+        p.live.dispatch(ns);
+        p.last = null;
+    }
+    if (ns < p.next_draw) return;
+    p.next_draw = ns +| 33 * std.time.ns_per_ms;
+    var v = p.live.view();
+    v.peak = meter(peak);
+    v.input = meter(input);
+    v.drops = drops;
+    if (p.last != null and std.meta.eql(p.last.?, v)) return;
+    p.panel.paintHandheld(&p.gamepad, d.width, d.height, p.pixels, &v);
+    try d.present(p.pixels);
+    p.last = v;
+}
+
 pub fn poll(p: *Ports, ns: u64, peak: *std.atomic.Value(u32), input: *std.atomic.Value(u32), drops: u32) void {
     p.live.dispatch(ns);
     if (ns >= p.retry) {
@@ -275,6 +339,10 @@ pub fn poll(p: *Ports, ns: u64, peak: *std.atomic.Value(u32), input: *std.atomic
             .reset => p.live.disconnect(.panel, ns),
         }
         p.live.dispatch(ns);
+    };
+    if (p.portable) |*d| p.handheld(d, ns, peak, input, drops) catch |err| {
+        std.debug.print("Handheld display lost: {s}\n", .{@errorName(err)});
+        p.display_failed = true;
     };
     if (p.display) |*d| p.screen(d, ns, peak, input, drops) catch |err| {
         std.debug.print("Display offline: {s}\n", .{@errorName(err)});

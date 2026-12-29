@@ -9,7 +9,8 @@ const style = @import("style.zig");
 pub const width = 460;
 pub const Action = struct {
     id: u32,
-    what: enum { previous, next, read, patch, clip, source, bank, emulator, merge },
+    what: enum { previous, next, read, patch, clip, source, bank, emulator, merge, panel, hardware },
+    code: u8 = 0,
 };
 
 pub fn press(ui: *Ui, s: *Session, p: Action) void {
@@ -71,7 +72,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines:
     }
     const r = x + 253;
     g.rect(r - 5, y + 1, 210, 105, style.back);
-    g.text(.small, r + 3, y + 9, style.teal, "FM1 OPEN");
+    ui.small(r, y + 4, 74, 20, "PANEL", style.teal, false, .{ .fm1 = .{ .id = id, .what = .panel } });
     ui.small(r + 78, y + 4, 24, 20, "<", style.dim, false, .{ .fm1 = .{ .id = id, .what = .previous } });
     g.center(.small, r + 140, y + 14, style.bright, style.print(&buf, "SLOT {d}", .{@as(u8, ui.fm1_slot) + 1}), 0);
     ui.small(r + 176, y + 4, 24, 20, ">", style.dim, false, .{ .fm1 = .{ .id = id, .what = .next } });
@@ -115,7 +116,7 @@ test "FM-1 device panel assigns a free Controls bank and sends the selected slot
     for (&s.surface.banks[1].slots) |*slot| try expect(slot.resolve(s) == m);
     try t.click(.{ .fm1 = .{ .id = m.id, .what = .bank } });
     try expect(s.surface.banks[2].slots[0].id == 0);
-    inline for (.{ .read, .patch, .clip, .source, .merge }) |which| {
+    inline for (.{ .read, .patch, .clip, .source, .merge, .panel }) |which| {
         try t.click(.{ .fm1 = .{ .id = m.id, .what = which } });
         try expect(ui.wants.?.fm1.what == which);
         ui.wants = null;

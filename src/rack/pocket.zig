@@ -50,6 +50,8 @@ memory: State = undefined,
 model: u8,
 rate: c_uint,
 voices: u8 = 0,
+/// Audio publishes note changes. The editor never reads the realtime key counters.
+lights: [2]std.atomic.Value(u64) = @splat(.init(0)),
 held: [128]u8 = @splat(0),
 last: [8]u8 = @splat(255),
 
@@ -60,6 +62,7 @@ pub fn init(x: *Self, kind: Module.Kind, rate: f32) void {
 fn reset(x: *Self) void {
     if (x.model == 0) sym_fm1_init(&x.memory, x.rate) else sym_guest_init(&x.memory, x.rate, x.model - 1);
     x.held = @splat(0);
+    for (&x.lights) |*bits| bits.store(0, .monotonic);
     x.voices = 0;
     x.last = @splat(255);
 }
@@ -72,6 +75,10 @@ fn note(x: *Self, n: sig.Note) void {
         count.* -= 1;
         if (count.* > 0) return;
     }
+    const bits = &x.lights[n.pitch / 64];
+    const mask = @as(u64, 1) << @truncate(n.pitch);
+    const old = bits.load(.monotonic);
+    bits.store(if (n.on) old | mask else old & ~mask, .monotonic);
     const v: c_uint = if (n.on) @max(1, n.velocity) else 0;
     if (x.model == 0) sym_fm1_note(&x.memory, n.pitch, v) else sym_guest_note(&x.memory, n.pitch, v);
 }

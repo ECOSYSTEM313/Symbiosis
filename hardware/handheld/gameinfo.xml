@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gameList>
+  <game>
+    <path>./Symbiosis.sh</path>
+    <name>Symbiosis</name>
+    <desc>Perform, mix and edit steps in a Symbiosis project. Switch pages with the shoulder buttons. Hold Select and press Start to save a copy and exit.</desc>
+    <image>./symbiosis/screenshot.png</image>
+    <developer>Symbiosis contributors</developer>
+    <genre>Other</genre>
+    <players>1</players>
+  </game>
+</gameList>

@@ -9,6 +9,7 @@ const Windows = @import("windows.zig");
 const Session = @import("session.zig");
 const Audio = @import("audio.zig");
 const Midi = @import("midi.zig");
+const Nearby = @import("nearby.zig");
 const Interface = @import("interface.zig");
 const Locations = @import("locations.zig");
 const Project = @import("project.zig");
@@ -90,6 +91,8 @@ var pads_at: u64 = 0;
 var looked: u32 = 0;
 /// Rings when a MIDI device turns something.
 var bell: ?Obj = null;
+/// Rings when a controller on the network or over Bluetooth says something.
+var near_bell: ?Obj = null;
 /// Where the folders of the browser are remembered, the one for exports, and the
 /// one of the network that takes sounds apart.
 const folders_key = "SoundFolders";
@@ -219,6 +222,19 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
         m.io = null;
         if (bell) |b| CFRunLoopRemoveSource(CFRunLoopGetMain(), b, kCFRunLoopCommonModes);
     };
+    var near = Nearby{ .alloc = alloc, .midi = midi, .name = hostName(arena.allocator()) catch "Symbiosis" };
+    var near_context = SourceContext{ .perform = &nearRung };
+    near_bell = CFRunLoopSourceCreate(null, 0, &near_context);
+    if (near_bell) |b| CFRunLoopAddSource(CFRunLoopGetMain(), b, kCFRunLoopCommonModes);
+    near.bell.store(&nearRing, .release);
+    near.bluetooth.ring = &nearRing;
+    ui.near = &near;
+    near.remember(system, try beside(arena.allocator(), support ++ "nearby.json"));
+    defer {
+        near.close(session);
+        ui.near = null;
+        if (near_bell) |b| CFRunLoopRemoveSource(CFRunLoopGetMain(), b, kCFRunLoopCommonModes);
+    }
     fit();
     try session.history.mark(session);
     try ui.versions.begin(session, "");
@@ -251,6 +267,19 @@ fn ring() void {
 }
 fn rung(_: ?*anyopaque) callconv(.c) void {
     if (Ui.Map.hear(ui, session)) awake = @max(awake, 1);
+}
+fn nearRing() void {
+    CFRunLoopSourceSignal(near_bell orelse return);
+    CFRunLoopWakeUp(CFRunLoopGetMain());
+}
+fn nearRung(_: ?*anyopaque) callconv(.c) void {
+    if (Ui.Nearby.hear(ui, session)) awake = @max(awake, 1);
+}
+/// What this Mac is called, for the others on the network.
+fn hostName(a: std.mem.Allocator) ![]const u8 {
+    const host = call(?Obj, objc_getClass("NSHost"), "currentHost", .{}) orelse return error.NoName;
+    const name = call(?Obj, host, "localizedName", .{}) orelse return error.NoName;
+    return a.dupe(u8, std.mem.span(call(Text, name, "UTF8String", .{})));
 }
 /// Where to look for plug-ins, the user's own before those for everyone.
 fn plugins(system: std.Io, a: std.mem.Allocator) !@import("plugins.zig").Setup {
@@ -782,6 +811,7 @@ fn fm1File(action: Ui.Fm1.Action) !void {
     const exchange = Fm1;
     const m = session.patch.find(action.id) orelse return error.NoFm1Device;
     if (m.state != .pocket or ui.view_locked) return;
+    if (action.what == .panel) return Windows.openFm1(action.id);
     const index = ui.fm1_slot;
     switch (action.what) {
         .source => {

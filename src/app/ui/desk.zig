@@ -373,7 +373,7 @@ const cap_width = 42;
 
 // Reflections across a curved chrome face, with a warmer finish on the master.
 // Half-point highlights stay crisp in both the native window and the preview.
-fn chrome(g: *Screen, x: i32, y: i32, ink: u32, main: bool) void {
+pub fn chrome(g: *Screen, x: i32, y: i32, ink: u32, main: bool) void {
     const left = x - cap_width / 2;
     const at = y - cap_height / 2;
     const tint = if (main) @as(u32, brass) else ivory;

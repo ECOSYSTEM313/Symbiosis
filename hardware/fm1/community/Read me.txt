@@ -4,6 +4,50 @@ Seven editable instruments for a local browser, the fm1-base simulator
 and compatible RemoteFM1 hosts. No FM-1 or Internet connection is needed
 to play the previews. This archive contains no hardware update image.
 
+FM-1 STUDIO
+
+Extract the entire ZIP. On a Mac, open Manager.command. On other systems
+run python3 manager.py from the extracted folder. The desktop needs Tk.
+You can preview every included sound without installing a compiler.
+
+Select a sound or choose Add source folder for a trusted Symbiosis export.
+The two banks match the four knobs on pages A and B. Set the startup
+values and voice count, then click Save version. Reset restores the
+selected version. Changing rows discards unsaved slider edits. Use Reload
+after editing files outside Studio. Save a version to keep an added
+sound in the library after closing Studio.
+
+Preview opens your sound in a local browser. Click Switch on there.
+Stop closes the local server. Test host runs the simulator checks and
+saves both panel images and a report. Build web creates a browser
+preview. Build RemoteFM1 creates a .rfm1 host module. Show output
+reveals the latest matching result. Edited patches save as a new
+version before preview or build. Preview builds the sound if needed.
+
+Library opens ~/Music/Symbiosis/FM-1. Versions holds numbered copies
+of source files, including licenses. Builds keeps numbered results
+separate for each source checksum and target. Old versions and your
+original source remain unchanged. Only open exports you trust. Test
+host compiles and runs native code on this computer. Studio has no
+device update command. See EDIT AND TEST for build requirements.
+
+TERMINAL CONTROLS
+
+The same operations work without Tk. Run from the extracted folder.
+
+  python3 manager.py list
+  python3 manager.py inspect Projects/pocket
+  python3 manager.py snapshot Projects/pocket --voices 4 --values 64 64 71 64 64 0 0 21
+  python3 manager.py preview Projects/pocket
+  python3 manager.py build host Projects/pocket
+  python3 manager.py build web Projects/pocket
+  python3 manager.py build rfm1 Projects/pocket
+
+To use your edited version, replace Projects/pocket with the quoted path
+printed by snapshot. Put --library "/your/folder" before the command to
+choose another library. Run python3 -B -m unittest -v test_manager to
+check the manager without a compiler, hardware or an internet connection.
+
 PLAY
 
 Extract the entire ZIP first. On macOS, open Preview.command. On any

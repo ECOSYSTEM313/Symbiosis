@@ -164,6 +164,11 @@ survey: u8 = nobody, // protected by lock
 observations: Ring(Observation, 2048) = .{},
 heard: Ring(Heard, 512) = .{},
 tales: Stream(1 << 17) = .{},
+/// Another computer on the network gets the clock of the song as well, and may lead
+/// instead of all devices. See `nearby.zig`.
+outside: ?*const Outside = null,
+gate: std.c.os_unfair_lock = .{},
+outside_leads: Atomic(bool) = .init(false),
 /// Who leads, if anybody does, and how many ticks have come from there.
 lead: Atomic(u8) = .init(nobody),
 ticks: Atomic(u32) = .init(0),
@@ -185,6 +190,8 @@ rolls: bool = false,
 /// that are.
 const Hand = struct { moved: bool = false, pedal: bool = false, down: u128 = 0 };
 pub const nobody = 255;
+/// Called on the thread that writes, with every part of the clock and when it is heard.
+pub const Outside = struct { context: *anyopaque, send: *const fn (*anyopaque, *const Engine.Sent) void };
 
 fn text(s: [*:0]const u8) Text {
     return CFStringCreateWithCString(null, s, utf8);
@@ -350,7 +357,7 @@ fn make(m: *Midi, side: Side, name: Label, here: *const std.StaticBitSet(most)) 
 /// Tells the threads and the engine what every device is there for.
 pub fn tell(m: *Midi) void {
     var notes = false;
-    var sync = false;
+    var sync = m.outside != null;
     for (std.enums.values(Side)) |side| for (m.slots.getPtr(side).slice(), m.ports.getPtr(side)[0..m.slots.getPtr(side).count], 0..) |*s, *p, i| {
         const was: Use = @bitCast(p.use.load(.monotonic));
         const use = m.useNow(side, i);
@@ -626,7 +633,7 @@ fn beat(m: *Midi, port: u8, time: u64, x: [3]u8) void {
         0xfc => .halt,
         else => return,
     };
-    if (!m.useOf(.in, port).sync) return;
+    if (!m.useOf(.in, port).sync or m.outside_leads.load(.monotonic)) return;
     if (m.lead.load(.monotonic) != port) {
         const begins = (what == .start or what == .go_on) and !m.rolls;
         if (m.lead.load(.monotonic) != nobody and !begins and @as(f64, @floatFromInt(time -| m.led)) < second()) return;
@@ -639,6 +646,32 @@ fn beat(m: *Midi, port: u8, time: u64, x: [3]u8) void {
     if (what == .start or what == .go_on) m.rolls = true;
     if (what == .halt) m.rolls = false;
     _ = m.engine.pulses.push(.{ .time = time, .what = what, .place = @intCast(@as(u16, x[2]) << 7 | x[1]) });
+}
+/// Main thread: who gets the clock of the song over the network, if anybody does.
+pub fn share(m: *Midi, x: ?*const Outside) void {
+    // After this, the thread that writes does not touch the old one any more.
+    std.c.os_unfair_lock_lock(&m.gate);
+    m.outside = x;
+    std.c.os_unfair_lock_unlock(&m.gate);
+    if (x != null) m.engine.recall.store(true, .release);
+    m.tell();
+}
+/// Main thread: whether somebody on the network leads, and no device.
+pub fn yieldTo(m: *Midi, on: bool) void {
+    std.c.os_unfair_lock_lock(&m.lock);
+    defer std.c.os_unfair_lock_unlock(&m.lock);
+    m.outside_leads.store(on, .monotonic);
+    m.lead.store(nobody, .monotonic);
+    m.rolls = false;
+    m.engine.nudge.store(0, .monotonic);
+}
+/// Any thread: the clock of somebody on the network, by our own time.
+pub fn pulse(m: *Midi, p: Follower.Pulse) void {
+    std.c.os_unfair_lock_lock(&m.lock);
+    defer std.c.os_unfair_lock_unlock(&m.lock);
+    if (!m.outside_leads.load(.monotonic)) return;
+    if (p.what == .tick) _ = m.ticks.fetchAdd(1, .monotonic);
+    _ = m.engine.pulses.push(p);
 }
 /// Keys, wheels, knobs and buttons.
 fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
@@ -839,6 +872,7 @@ fn deliver(m: *Midi) void {
                 _ = m.ports.getPtr(.out)[s.to].seen.fetchAdd(1, .monotonic);
                 continue;
             }
+            if (s.message[0] >= 0xf0) m.give(&s);
             // A release must never overtake its attack.
             if (s.message[0] < 0xf0) last = @max(last, time);
             for (&mouths, m.ports.getPtr(.out)) |*x, *p| if (x.endpoint != 0) {
@@ -863,6 +897,11 @@ fn deliver(m: *Midi) void {
         }
         m.shine(&mouths, &room);
     }
+}
+fn give(m: *Midi, s: *const Engine.Sent) void {
+    std.c.os_unfair_lock_lock(&m.gate);
+    defer std.c.os_unfair_lock_unlock(&m.gate);
+    if (m.outside) |x| x.send(x.context, s);
 }
 /// Explicitly addressed controls go straight to their instrument. They do
 /// not use the NOTES or MAP switches or change what the worker must release.

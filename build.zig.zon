@@ -16,5 +16,5 @@
             .lazy = true,
         },
     },
-    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "tools/graph_lab.zig", "Docs/Realtime_Scheduling.md", "hardware/linux", "hardware/fm1", "tools/fm1-community", "Info.plist", "README.md", "LICENSE" },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "tools/graph_lab.zig", "Docs/Realtime_Scheduling.md", "hardware/linux", "hardware/fm1", "hardware/handheld", "hardware/tracker", "hardware/tracker-instrument", "tools/fm1-community", "Info.plist", "README.md", "LICENSE" },
 }

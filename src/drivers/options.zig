@@ -27,6 +27,8 @@ pub const help =
     \\  --grab                      the keys of the panel reach nothing but the player
     \\  --touch PATH                evdev touchscreen with a performance display
     \\  --framebuffer PATH          Linux framebuffer (default /dev/fb0 with --touch)
+    \\  --handheld                  SDL2 fullscreen with D-pad, shoulders and touch
+    \\  --save-copy FILE            write a new .symbiosis on clean handheld exit
     \\  --paused                    start with transport stopped
     \\  --alone                     nobody else can use the device meanwhile (Windows)
     \\  --seconds N                 stop by itself
@@ -40,6 +42,8 @@ wish: drivers.Wish = .{},
 seconds: ?u32 = null,
 silent: bool = false,
 paused: bool = false,
+handheld: bool = false,
+save_copy: ?[]const u8 = null,
 monitor: bool = false,
 record_input: ?[]const u8 = null,
 midi_in: ?[]const u8 = null,
@@ -76,6 +80,8 @@ pub fn read(args: []const [:0]const u8) !Options {
             o.monitor = true;
         } else if (is(a, "--grab")) {
             o.grab = true;
+        } else if (is(a, "--handheld")) {
+            o.handheld = true;
         } else if (is(a, "--paused")) {
             o.paused = true;
         } else if (is(a, "--silent")) {
@@ -88,6 +94,8 @@ pub fn read(args: []const [:0]const u8) !Options {
                 o.system = std.meta.stringToEnum(drivers.System, v) orelse return error.UnknownSystem;
             } else if (is(a, "--device")) {
                 o.wish.id = v;
+            } else if (is(a, "--save-copy")) {
+                o.save_copy = v;
             } else if (is(a, "--record-input")) {
                 o.record_input = v;
             } else if (is(a, "--input")) {
@@ -117,6 +125,11 @@ pub fn read(args: []const [:0]const u8) !Options {
                 o.framebuffer = v;
             } else return error.UnknownOption;
         } else if (o.song == null) o.song = a else return error.OneSongAtATime;
+    }
+    if (o.handheld and (o.touch != null or o.framebuffer != null)) return error.OneDisplayAtATime;
+    if (o.save_copy) |path| {
+        if (!o.handheld) return error.HandheldRequired;
+        if (!std.ascii.endsWithIgnoreCase(path, ".symbiosis")) return error.ExpectedProjectName;
     }
     if (o.framebuffer != null and o.touch == null) return error.TouchRequired;
     if (o.grab and o.panel == null) return error.PanelRequired;
@@ -178,4 +191,13 @@ test "Linux player controls are explicit and fail if incomplete" {
     try std.testing.expectError(error.NumberOutOfRange, read(&.{ "--channels", "257" }));
     try std.testing.expectError(error.ValueMissing, read(&.{ "--touch", "--silent" }));
     try std.testing.expectError(error.SeparateDevicesRequired, read(&.{ "--touch", "a", "--panel", "a" }));
+}
+
+test "handheld opts into SDL, reserves the screen and saves only project copies" {
+    const o = try read(&.{ "--handheld", "--save-copy", "Take 1.symbiosis", "--frames", "512" });
+    try std.testing.expect(o.handheld and o.wish.frames == 512);
+    try std.testing.expectEqualStrings("Take 1.symbiosis", o.save_copy.?);
+    try std.testing.expectError(error.HandheldRequired, read(&.{ "--save-copy", "Take 1.symbiosis" }));
+    try std.testing.expectError(error.OneDisplayAtATime, read(&.{ "--handheld", "--touch", "/dev/x" }));
+    try std.testing.expectError(error.ExpectedProjectName, read(&.{ "--handheld", "--save-copy", "project.mt" }));
 }

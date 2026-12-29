@@ -29,7 +29,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -301,7 +301,9 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     var audio: ?*Audio = null;
     defer if (audio) |a| a.destroy(alloc);
     var beat: f64 = 0;
-    var companion: enum { none, mixer, stage } = .none;
+    const Console = @import("app/ui/console.zig");
+    var companion: enum { none, mixer, stage, fm1, consoles } = .none;
+    var console:Console= .{};
     for (how) |x| if (!isProject(x)) {
         if (std.mem.eql(u8, x, "cables")) {
             ui.visit(s, .rack);
@@ -312,6 +314,16 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         if (std.mem.eql(u8, x, "controls-mixer") or std.mem.eql(u8, x, "controls-steps")) {
             ui.visit(s, .controls);
             ui.controls_page.page = if (std.mem.eql(u8, x, "controls-mixer")) .mixer else .steps;
+            continue;
+        }
+        if (is(x,"wing-setup") or is(x,"wing-remote") or is(x,"wing-patch") or is(x,"model24")) {
+            companion=.consoles;
+            console.profile=if(is(x,"model24")) .model else .wing;
+            console.page=if(is(x,"wing-remote")) .remote else if(is(x,"wing-patch")) .patch else .setup;
+            continue;
+        }
+        if (std.mem.eql(u8, x, "fm1-panel")) {
+            companion = .fm1;
             continue;
         }
         if (std.mem.eql(u8, x, "mixer-window")) {
@@ -516,6 +528,16 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     switch (companion) {
         .none => ui.draw(s),
         .mixer => Ui.MixerWindow.draw(ui, s),
+        .consoles => {
+            ui.screen.resize(Console.width,Console.height);
+            if(!ui.screen.ensure())return error.OutOfMemory;
+            console.draw(&ui.screen,ui,s,ui.view_locked);
+        },
+        .fm1 => {
+            ui.screen.resize(Ui.FmPanel.width, Ui.FmPanel.height);
+            if (Ui.FmPanel.first(s) == null) _ = try s.load(0, .{ .kind = .fm1_pocket }, null);
+            Ui.FmPanel.draw(ui, s, false);
+        },
         .stage => {
             Ui.StageWindow.open(ui, s);
             Ui.StageWindow.draw(ui, s);

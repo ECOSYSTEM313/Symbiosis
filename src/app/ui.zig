@@ -29,6 +29,7 @@ const style = @import("ui/style.zig");
 pub const panel = @import("ui/panel.zig");
 pub const Ports = @import("ui/ports.zig");
 pub const Discovery = @import("ui/discovery.zig");
+pub const Nearby = @import("ui/nearby.zig");
 pub const Mix = @import("ui/mix.zig");
 pub const Preferences = @import("ui/preferences.zig");
 pub const Wires = @import("ui/wires.zig");
@@ -47,6 +48,7 @@ pub const rack = @import("ui/rack.zig");
 pub const Cables = @import("ui/cables.zig");
 pub const clip = @import("ui/clip.zig");
 pub const notes = @import("ui/notes.zig");
+pub const FmPanel = @import("ui/fm1_panel.zig");
 pub const Fm1 = @import("ui/fm1.zig");
 pub const Players = @import("ui/players.zig");
 pub const Chrono = @import("ui/chrono.zig");
@@ -150,6 +152,8 @@ pub const Action = union(enum) {
     /// Which control surface a device is, and the workshop for them.
     maker: Maker.Press,
     discover: Discovery.Press,
+    /// Devices without a cable, and other computers.
+    nearby: Nearby.Press,
     /// Map mode, and what is in its list.
     map,
     link: Remote.Target,
@@ -470,6 +474,9 @@ canyon: Canyon = .{},
 chrono: Chrono = .{},
 players: Players = .{},
 fm1_slot: u3 = 0,
+fm_panel: FmPanel = .{},
+/// Only probe the explicitly requested audio device while the console is open.
+console_input: ?u32 = null,
 row: Row = .{},
 favorites: Favorites = .{},
 mix: Mix = .{},
@@ -544,6 +551,8 @@ io: ?std.Io = null,
 midi: ?*Midi = null,
 ports: Ports = .{},
 discovery: Discovery = .{},
+near: ?*@import("nearby.zig") = null,
+nearby: Nearby = .{},
 /// The audio interface, if there is something to play with.
 interface: ?*Interface = null,
 exports: Exports = .{},
@@ -630,6 +639,7 @@ pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
 pub fn reset(ui: *Ui, s: *Session) void {
     Discovery.stop(ui);
     ui.discovery = .{};
+    ui.console_input = null;
     ui.session_generation +%= 1;
     ui.asked = null;
     Preferences.reset(ui);
@@ -1239,6 +1249,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             Maker.press(ui, s, p, x, y, twice);
         },
         .discover => |p| Discovery.press(ui, s, p),
+        .nearby => |p| Nearby.press(ui, s, p),
         .map => if (ui.set_list.on) Map.flip(ui) else ui.perform(s, .map),
         .link => |to| {
             Map.choose(ui, to);
@@ -2464,6 +2475,10 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         wheels.reveal(ui, s, w);
     }
     if (ui.write(s)) changed = true;
+    if (Nearby.hear(ui, s)) changed = true;
+    if (ui.near) |n| if (n.tick()) {
+        changed = true;
+    };
     if (ui.midi) |m| {
         if (m.stale.load(.acquire)) m.scan();
         if (m.news) {
@@ -2486,7 +2501,8 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     if (Wires.tick(ui, s)) changed = true;
     if (ui.input) |x| {
         const old = x.text();
-        if (x.tick(s.listens() or (ui.interface != null and ui.interface.?.cv.receiving))) {
+        if (ui.console_input != null and (x.away or x.wish == 0 or x.wish != ui.console_input)) ui.console_input = null;
+        if (x.tick(s.listens() or ui.console_input != null or (ui.interface != null and ui.interface.?.cv.receiving))) {
             changed = true;
             // A hint stays if there is nothing to say.
             if (x.text().len > 0 or ui.status.ptr == old.ptr) ui.status = x.text();
@@ -2715,7 +2731,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
             .chords => Chords.wheel(ui, s, y, dx, dy),
             .lyrics => Verse.wheel(ui, x, dx, dy),
             .devices => devices.scroll(ui, s, if (@abs(dx) > @abs(dy)) dx else dy),
-            .midi => if (ui.discovery.open) Discovery.scroll(ui, dy) else if (ui.maker.open) Maker.scroll(ui, x, dy) else {
+            .midi => if (ui.discovery.open) Discovery.scroll(ui, dy) else if (ui.maker.open) Maker.scroll(ui, x, dy) else if (ui.nearby.open) Nearby.scroll(ui, dy) else {
                 ui.ports.under += dy;
             },
             .mix => {},
@@ -2846,6 +2862,10 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     defer ui.mark(s);
     if (ch == 27 and ui.typing == .none and Discovery.visible(ui)) {
         Discovery.press(ui, s, .close);
+        return true;
+    }
+    if (ch == 27 and ui.typing == .none and !ui.map.on and Nearby.visible(ui)) {
+        Nearby.press(ui, s, .close);
         return true;
     }
     if (ui.preferences.current != null) {
@@ -3759,7 +3779,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .apart = .show });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (ui.controls_page.learning != null) Board.learning_hint else if (ui.view == .controls and !ui.map.on) Board.hint(ui) else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Discovery.visible(ui)) Discovery.hint else if (Maker.inSight(ui)) Maker.hint(ui) else if (notes.gripHint(ui, s, &more)) |hint| hint else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint(ui) else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (ui.controls_page.learning != null) Board.learning_hint else if (ui.view == .controls and !ui.map.on) Board.hint(ui) else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Discovery.visible(ui)) Discovery.hint else if (Nearby.visible(ui)) Nearby.hint else if (Maker.inSight(ui)) Maker.hint(ui) else if (notes.gripHint(ui, s, &more)) |hint| hint else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint(ui) else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         if (ui.focus == .notes and ui.low and clip.rolls(ui, s) and n.clip.sequencer)
             break :blk "TO NOTES makes the sequencer pattern editable. Drag a note's right edge to change its length.";
@@ -3829,6 +3849,7 @@ test {
     _ = @import("ui/pins_tests.zig");
     _ = @import("ui/map_tests.zig");
     _ = @import("ui/discovery_tests.zig");
+    _ = @import("ui/nearby_tests.zig");
     _ = @import("ui/wheels_tests.zig");
     _ = @import("ui/automation_tests.zig");
     _ = @import("ui/files.zig");

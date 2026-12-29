@@ -48,6 +48,9 @@ pub fn build(b: *std.Build) !void {
     const app = module(b, "src/main.zig", target, optimize);
     // The same devices for other programs.
     const plug = module(b, "src/plug.zig", target, optimize);
+    // Controllers and other computers, over Bluetooth, Ethernet and Wi-Fi.
+    const control = module(b, "src/control/root.zig", target, optimize);
+    control.link_libc = true;
     const plug_tests = module(b, "src/plug.zig", target, optimize);
     const plist = module(b, "src/plist.zig", target, .Debug);
     // Windows and Linux: the same songs, without a window so far.
@@ -74,6 +77,7 @@ pub fn build(b: *std.Build) !void {
         m.addImport("starling", starling);
         m.addImport("theory", theory);
         m.addImport("words", words);
+        m.addImport("control", control);
         if (!mac) {
             m.link_libc = true;
             continue;
@@ -85,6 +89,7 @@ pub fn build(b: *std.Build) !void {
         app.linkSystemLibrary("xml2", .{ .use_pkg_config = .no });
         // Both the app and hosted device editors compile the shared UI.
         app.linkFramework("IOKit", .{});
+        app.linkFramework("CoreBluetooth", .{});
         plug.linkFramework("IOKit", .{});
         plug_tests.linkFramework("IOKit", .{});
     }
@@ -177,6 +182,14 @@ pub fn build(b: *std.Build) !void {
     const appliance = b.step("test-appliance", "Check Linux overlay layout, media paths and player architecture");
     share(b, appliance, module(b, "hardware/linux/stage.zig", target, optimize), 1);
     all.dependOn(appliance);
+
+    const kit_radio = b.addObject(.{ .name = "symbiosis-control", .root_module = module(b, "src/control/kit.zig", target, optimize) });
+    const wireless = b.step("control-kit", "Build the controller side for firmware. Add -Dtarget=thumb-freestanding -Dcpu=cortex_m4");
+    wireless.dependOn(&b.addInstallFile(kit_radio.getEmittedBin(), "lib/symbiosis-control.o").step);
+    wireless.dependOn(&b.addInstallFile(b.path("src/control/symbiosis_control.h"), "include/symbiosis_control.h").step);
+    const controllers = b.step("test-control", "Test controllers and sync over Bluetooth frames and the loopback network");
+    share(b, controllers, control, 1);
+    all.dependOn(controllers);
 
     // The one Zig listing in the engineering guide is the tested source.
     const guide = @embedFile("Docs/Realtime_Scheduling.md");

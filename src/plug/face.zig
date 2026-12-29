@@ -55,6 +55,12 @@ fn tallOf(kind: Module.Kind, lines: i32) i32 {
 /// Puts the panels side by side, as many as there is room for. All of a row are equally
 /// tall.
 fn arrange(d: *const Shelf.Device, out: *[Shelf.most_parts]Panel) struct { usize, Size } {
+    if (d.part(0)) |kind| {
+        if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) {
+            out[0] = .{ .part = 0, .x = 0, .y = 0, .w = Ui.FmPanel.width, .h = Ui.FmPanel.height, .lines = 3 };
+            return .{ 1, .{ .w = Ui.FmPanel.width, .h = Ui.FmPanel.height } };
+        }
+    }
     for (wides) |w| {
         const n, const size = within(d, w, out);
         if (size.h <= tallest or w == wides[wides.len - 1]) return .{ n, size };
@@ -112,6 +118,7 @@ pub fn create(core: *Core, io: ?std.Io) !*Face {
     return f;
 }
 pub fn destroy(f: *Face) void {
+    if (f.ui.fm_panel.host and f.turnover == f.core.turnover) f.letGo();
     f.core.loosen();
     f.ui.deinit(f.core.session);
     f.core.alloc.destroy(f);
@@ -126,6 +133,11 @@ pub fn draw(f: *Face) void {
     if (!g.ensure()) return;
     ui.count = 0;
     ui.window = null;
+    if (f.core.module(0)) |m| if (m.state == .pocket) {
+        Ui.FmPanel.draw(ui, s, true);
+        f.head();
+        return;
+    };
     g.rect(0, 0, g.w, g.h, style.back);
     f.head();
     for (f.panels[0..f.count]) |*p| {
@@ -160,7 +172,7 @@ fn keys(f: *const Face) [2]style.Area {
 
 /// Whether somebody holds something.
 pub fn busy(f: *const Face) bool {
-    return f.ui.drag != .none;
+    return f.ui.drag != .none or f.ui.fm_panel.mouse != null or f.ui.fm_panel.dial != null or f.ui.fm_panel.editing;
 }
 /// Again and again. True if there is something new to see. `held` says that somebody holds
 /// something in another window of the same plug-in.
@@ -171,6 +183,7 @@ pub fn tick(f: *Face, held: bool) bool {
         // What somebody holds belongs to a song that is gone.
         f.turnover = f.core.turnover;
         f.ui.drag = .none;
+        f.ui.fm_panel = .{};
         f.ui.status = "";
         f.awake = 3;
     }
@@ -187,6 +200,7 @@ fn moving(f: *Face) bool {
     var h = std.hash.Wyhash.init(f.core.turnover);
     for (0..f.count) |i| {
         const m = f.core.module(i) orelse continue;
+        if (m.state == .pocket) for (&m.state.pocket.lights) |*bits| h.update(std.mem.asBytes(&bits.load(.monotonic)));
         h.update(std.mem.asBytes(&m.level.load(.monotonic)));
         h.update(&.{@intFromBool(m.off.load(.monotonic))});
         for (m.about.params, 0..) |*p, k| {
@@ -212,6 +226,7 @@ pub fn down(f: *Face, x: i32, y: i32, clicks: usize, mods: Mods) void {
     for (f.keys(), [_]bool{ false, true }) |a, again| if (a.has(x, y)) return f.undo(again);
     Core.enter();
     defer Core.leave();
+    if (f.ui.fm_panel.host) return Ui.FmPanel.down(&f.ui, f.core.session, &f.ui, x, y, clicks);
     f.ui.down(f.core.session, x, y, clicks);
     // Nothing can be carried out of here.
     if (f.ui.drag == .carry) f.ui.drag = .none;
@@ -220,6 +235,7 @@ pub fn move(f: *Face, x: i32, y: i32, mods: Mods) void {
     f.core.seize();
     defer f.core.free();
     f.modify(mods);
+    if (f.ui.fm_panel.host) return Ui.FmPanel.move(&f.ui, f.core.session, x, y);
     f.ui.move(f.core.session, x, y);
 }
 pub fn up(f: *Face, x: i32, y: i32, mods: Mods) void {
@@ -228,6 +244,7 @@ pub fn up(f: *Face, x: i32, y: i32, mods: Mods) void {
     f.modify(mods);
     Core.enter();
     defer Core.leave();
+    if (f.ui.fm_panel.host) return Ui.FmPanel.up(&f.ui, f.core.session, x, y);
     f.ui.up(f.core.session, x, y);
 }
 /// The wheel turns the knob below the mouse.
@@ -340,5 +357,34 @@ test "plug-in voice headers fit and click through to the host" {
             try std.testing.expectEqual(n, m.get(p.index));
             try std.testing.expectEqual(m.shareAt(p.index, @floatFromInt(n)), c.shareOf(k));
         }
+    }
+}
+
+test "plug-in FM-1 hardware keyboard reaches the audio graph and releases on close" {
+    for (Module.Pocket.kinds) |kind| {
+        const c = try Core.create(std.testing.allocator, Shelf.byWord(@tagName(kind)).?, 48000);
+        defer c.destroy();
+        const f = try Face.create(c, null);
+        defer f.destroy();
+        f.draw();
+        try std.testing.expect(f.ui.fm_panel.host);
+        try std.testing.expectEqual(Ui.FmPanel.width, f.ui.screen.w);
+        try std.testing.expectEqual(Ui.FmPanel.height, f.ui.screen.h);
+        const m = c.module(0).?;
+        f.down(118, 575, 1, .{});
+        try std.testing.expect(f.busy());
+        var out: [2][512]f32 = undefined;
+        c.run(512, .{}, &.{}, &.{ &out[0], &out[1] });
+        const mask = @as(u64, 1) << 53;
+        try std.testing.expect(m.state.pocket.lights[0].load(.monotonic) & mask != 0);
+        if (kind == .fm1_pocket) {
+            var peak: f32 = 0;
+            for (out[0]) |v| peak = @max(peak, @abs(v));
+            try std.testing.expect(peak > 0);
+        }
+        f.letGo();
+        try std.testing.expect(!f.busy());
+        c.run(512, .{}, &.{}, &.{ &out[0], &out[1] });
+        try std.testing.expectEqual(0, m.state.pocket.lights[0].load(.monotonic));
     }
 }

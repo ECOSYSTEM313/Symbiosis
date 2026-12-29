@@ -12,6 +12,7 @@ pub const Alsa = @import("alsa.zig");
 pub const Jack = @import("jack.zig");
 pub const Record = @import("record.zig");
 pub const Seq = @import("seq.zig");
+pub const Handheld = @import("handheld.zig");
 pub const Touch = @import("touch.zig");
 pub const Options = @import("options.zig");
 
@@ -187,6 +188,7 @@ test {
     _ = Options;
     _ = Record;
     _ = Seq;
+    _ = Handheld;
     _ = Touch;
 }
 extern "c" fn dlopen([*:0]const u8, c_int) ?*anyopaque;

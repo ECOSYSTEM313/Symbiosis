@@ -181,6 +181,7 @@ fn word(side: Midi.Side, what: Midi.What) []const u8 {
 }
 pub fn draw(ui: *Ui, session: *const Session) void {
     if (ui.discovery.open and ui.midi != null) return Ui.Discovery.draw(ui, session);
+    if (ui.nearby.open) return Ui.Nearby.draw(ui);
     const g = &ui.screen;
     const d = ui.setupArea();
     drawLink(ui, session, .{ .x = d.x, .y = d.y + top, .w = d.w, .h = link_h });
@@ -199,7 +200,7 @@ pub fn draw(ui: *Ui, session: *const Session) void {
     for (std.enums.values(Midi.Side), 0..) |side, k| {
         const x = a.x + 16 + @as(i32, @intCast(k)) * (w + 16);
         g.text(.small, x + 22, a.y + 9, style.dim, if (side == .in) "FROM THESE DEVICES" else "TO THESE DEVICES");
-        if (side == .in) ui.small(x + 150, a.y + 3, 92, 20, "MIDI LEARN", style.teal, false, .{ .discover = .{ .open = null } });
+        if (side == .in) ui.small(x + 150, a.y + 3, 92, 20, "MIDI LEARN", style.teal, false, .{ .discover = .{ .open = null } }) else ui.small(x + 150, a.y + 3, 92, 20, "NEARBY", style.audio, false, .{ .nearby = .open });
         g.text(.small, x + w - 52, a.y + 9, style.dim, "LATER BY");
         ui.within(list);
         defer ui.whole();

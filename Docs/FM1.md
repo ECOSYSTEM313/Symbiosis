@@ -1,5 +1,7 @@
 # FM-1 Studio
 
+Use **Window → FM-1 Studio** (**⌥⌘9**) or click **PANEL** on an instrument. The [hardware tools guide](HARDWARE_TOOLS.md) walks through the keyboard, mapping banks, comparison memories and desktop manager.
+
 [Open the seven-track starter song](FM-1%20Studio.symbiosis) and choose **Save As**. Each track has a playable instrument and an empty first clip. Select **Pulsar 8**, play a note and turn **Cutoff**. In **Devices**, select **CONTROLS** to recall its eight knobs. The first four tracks already have banks A through D. To map another instrument, free a bank first. On a blank song, search the browser for `fm1`.
 
 ![Symbiosis FM-1 Studio with the seven instrument tracks, control pages and file tools](../src/app/assets/fm1.png)

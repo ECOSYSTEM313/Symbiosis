@@ -1,0 +1,246 @@
+//! Build input tracks for one USB audio interface. Numbers here are USB
+//! streams as seen by the computer. WING's routing determines their sources.
+//! The Model 24 order follows the owner's manual, USB AUDIO / MULTI INPUT.
+const std = @import("std");
+const Session = @import("session.zig");
+const Recorder = @import("recorder.zig");
+const Module = @import("../rack/module.zig");
+const Patch = @import("../rack/patch.zig");
+const Label = @import("../rack/label.zig");
+
+pub const Layout = enum { wing24, wing48, model24, model24_main, model24_stereo };
+
+pub fn count(layout: Layout) usize {
+    return switch (layout) {
+        .wing24 => 24,
+        .wing48 => 48,
+        .model24 => 17,
+        .model24_main => 18,
+        .model24_stereo => 1,
+    };
+}
+
+/// Last input the layout needs, independent of how many strips it occupies.
+pub fn required(layout: Layout) usize {
+    return input(layout, @intCast(count(layout) - 1)).last;
+}
+
+const Input = struct {
+    first: u8, // one-based
+    last: u8,
+    name: Label,
+
+    fn route(in: Input) u16 {
+        return Module.wayFor(in.first - 1, in.last - 1);
+    }
+};
+
+fn named(prefix: []const u8, first: u8, stereo: bool) Input {
+    const last = first + @as(u8, @intFromBool(stereo));
+    var buf: [32]u8 = undefined;
+    const text = if (stereo)
+        std.fmt.bufPrint(&buf, "{s} {d:0>2}/{d:0>2}", .{ prefix, first, last }) catch unreachable
+    else
+        std.fmt.bufPrint(&buf, "{s} {d:0>2}", .{ prefix, first }) catch unreachable;
+    return .{ .first = first, .last = last, .name = .from(text) };
+}
+
+fn input(layout: Layout, index: u8) Input {
+    switch (layout) {
+        .wing24, .wing48 => return named("WING USB", index + 1, false),
+        .model24, .model24_main => {
+            if (index < 12) return named("M24", index + 1, false);
+            if (index < 17) return named("M24", 13 + (index - 12) * 2, true);
+            return .{ .first = 23, .last = 24, .name = .from("M24 Main 23/24") };
+        },
+        // The desk's STEREO MIX mode replaces USB 1/2 with its main mix.
+        .model24_stereo => return .{ .first = 1, .last = 2, .name = .from("M24 Main 01/02") },
+    }
+}
+
+/// Return the first inserted strip. Selection and history belong to the UI.
+/// Keep existing returns and frozen tracks in their normal positions.
+pub fn add(s: *Session, layout: Layout) !usize {
+    return install(s, layout, 0, count(layout));
+}
+
+/// A contiguous range of mono USB outputs, numbered like the console (1..48).
+pub fn addWing(s: *Session, first: usize, n: usize) !usize {
+    if (first == 0 or first > 48 or n == 0 or n > 49 - first) return error.InvalidRange;
+    return install(s, .wing48, first - 1, n);
+}
+
+fn install(s: *Session, layout: Layout, offset: usize, n: usize) !usize {
+    if (s.mix.preview or s.trail.on() or s.capture or s.hands.writing() or s.chronicle.on()) return error.Busy;
+    for (0..s.strips.items.len) |i| if (Recorder.running(s, i) != null) return error.Busy;
+    if (s.headroom.full) return error.AudioBusy;
+    if (input(layout, @intCast(offset + n - 1)).last > s.inputs) return error.NotEnoughInputs;
+    const strips = s.strips.items.len;
+    if (n > Session.max_strips - strips) return error.TooManyTracks;
+    if (3 * n > Patch.max_modules - s.patch.modules.items.len or 3 * n > std.math.maxInt(u32) - s.patch.last_id) return error.TooManyModules;
+
+    const first = Session.Groups.tracks(s);
+    const start = s.places.items.len;
+    const id = s.patch.last_id;
+    const lookup = s.patch.by_id;
+    try s.strips.ensureUnusedCapacity(s.engine.alloc, n);
+    // Do not publish intermediate graphs or ask the audio thread to roll back.
+    // Only the fresh input, tape and channel modules live beyond 'start'.
+    errdefer {
+        while (s.strips.items.len > strips) _ = s.strips.orderedRemove(first);
+        while (s.places.items.len > start) s.drop(s.places.items[s.places.items.len - 1].id);
+        s.patch.last_id = id;
+        s.patch.by_id = lookup;
+    }
+    for (0..n) |i| {
+        const spec = input(layout, @intCast(offset + i));
+        var prepared = try s.prepareTrack(.audio);
+        std.debug.assert(prepared.index == first + i);
+        prepared.strip.name = spec.name;
+        const tape = prepared.strip.module;
+        tape.set(0, @backingInt(Module.Tape.Monitor.off));
+        // Same per-track .input and bank selector as Recorder.setSource, with
+        // publication deferred until the entire bank is connected.
+        const row = s.places.items[s.places.items.len - 1].row;
+        const source = try s.put(.input, row, tape.id);
+        const way = spec.route();
+        source.set(1, @intCast(way / Module.ways.len));
+        try s.patch.connect(source, @intCast(way % Module.ways.len), tape, 0);
+        s.moveModule(source.id, row, tape.id);
+        s.strips.insertAssumeCapacity(prepared.index, prepared.strip);
+    }
+    try s.engine.publish(&s.patch);
+    if (s.open.strip >= first and s.open.strip < strips) s.open.strip += n;
+    s.balance();
+    return first;
+}
+
+const expect = std.testing.expect;
+const equal = std.testing.expectEqual;
+const alloc = std.testing.allocator;
+const Project = @import("project.zig");
+
+fn expectInput(s: *Session, i: usize, l: u8, r: u8) !void {
+    const x = &s.strips.items[i];
+    try equal(.audio, x.sort());
+    try expect(!x.armed and !x.module.state.tape.armed.load(.monotonic));
+    try equal(@backingInt(Module.Tape.Monitor.off), x.module.get(0));
+    const from = Recorder.source(s, i);
+    try expect(from == .input);
+    try equal([2]u8{ l - 1, r - 1 }, Module.wayOf(from.input));
+}
+
+test "console tracks WING 48 publishes once, leaves returns and selection intact and undoes together" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.inputs = 48;
+    const back = try s.addTrack(.back);
+    const ret = s.strips.items[back].module;
+    const original = s.strips.items[0].channel;
+    const serial = s.engine.serial;
+    try s.history.mark(s);
+    const first = try add(s, .wing48);
+    try equal(back, first);
+    try equal(serial + 1, s.engine.serial);
+    try expect(s.strips.items[0].channel == original);
+    try expect(s.strips.items[first + 48].module == ret and s.strip().module == ret);
+    for (0..48) |i| try expectInput(s, first + i, @intCast(i + 1), @intCast(i + 1));
+    try std.testing.expectEqualStrings("WING USB 48", s.strips.items[first + 47].name.text());
+    try s.history.mark(s);
+    try expect(try s.history.undo(s));
+    try equal(first + 1, s.strips.items.len);
+    try expect(try s.history.redo(s));
+    try expectInput(s, first + 47, 48, 48);
+}
+
+test "console tracks Model 24 separates mono, stereo and optional main after saving" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.inputs = 24;
+    const first = try add(s, .model24_main);
+    try equal(first + 18, s.strips.items.len);
+    const data = try Project.write(alloc, s);
+    defer alloc.free(data);
+    const reopened = try Project.read(alloc, 48000, data);
+    defer reopened.destroy();
+    for (0..12) |i| try expectInput(reopened, first + i, @intCast(i + 1), @intCast(i + 1));
+    for (0..6) |i| try expectInput(reopened, first + 12 + i, @intCast(13 + 2 * i), @intCast(14 + 2 * i));
+    try std.testing.expectEqualStrings("M24 21/22", reopened.strips.items[first + 16].name.text());
+    try std.testing.expectEqualStrings("M24 Main 23/24", reopened.strips.items[first + 17].name.text());
+    s.inputs = 2;
+    try expectInput(s, try add(s, .model24_stereo), 1, 2);
+}
+
+test "console tracks prevent partial banks for unavailable inputs, recording, overload and invalid ranges" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const n = s.strips.items.len;
+    const serial = s.engine.serial;
+    try std.testing.expectError(error.NotEnoughInputs, add(s, .model24_stereo));
+    s.inputs = 22;
+    try std.testing.expectError(error.NotEnoughInputs, add(s, .model24_main));
+    try std.testing.expectError(error.NotEnoughInputs, add(s, .wing24));
+    try std.testing.expectError(error.NotEnoughInputs, addWing(s, 21, 3));
+    try std.testing.expectError(error.InvalidRange, addWing(s, 0, 2));
+    try std.testing.expectError(error.InvalidRange, addWing(s, 48, 2));
+    try std.testing.expectError(error.InvalidRange, addWing(s, 2, std.math.maxInt(usize)));
+    s.headroom.full = true;
+    try std.testing.expectError(error.AudioBusy, add(s, .model24));
+    s.headroom.full = false;
+    s.capture = true;
+    try std.testing.expectError(error.Busy, add(s, .model24));
+    s.capture = false;
+    try equal(n, s.strips.items.len);
+    try equal(serial, s.engine.serial);
+    const first = try addWing(s, 18, 5);
+    try expectInput(s, first, 18, 18);
+    try expectInput(s, first + 4, 22, 22);
+}
+
+test "console tracks Model 24 input 13/14 preserves both sides, never monitors until requested" {
+    const sig = @import("../rack/signal.zig");
+    const s = try Session.blank(alloc, 48000);
+    defer s.destroy();
+    s.out = try s.put(.out, 0, 0);
+    s.out.set(0, 100);
+    s.inputs = 24;
+    try equal(0, try add(s, .model24));
+    try equal(0, s.open.strip);
+    try equal(17, s.strips.items.len);
+    var out: [2 * sig.block + 7]sig.Pair = undefined;
+    var samples: [24 * out.len]f32 = @splat(0.5);
+    for (0..out.len) |i| {
+        samples[i * 24 + 12] = 0.125;
+        samples[i * 24 + 13] = -0.25;
+    }
+    s.engine.renderDuplex(&out, &samples, 24);
+    for (out) |x| try equal(sig.both(0), x);
+    s.strips.items[12].module.set(0, @backingInt(Module.Tape.Monitor.on));
+    for (0..32) |_| s.engine.renderDuplex(&out, &samples, 24);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.125), out[out.len - 1][0], 0.0001);
+    try std.testing.expectApproxEqAbs(@as(f32, -0.25), out[out.len - 1][1], 0.0001);
+}
+
+test "console tracks allocation failure during a bank leaves the project and published plan intact" {
+    var failing = std.testing.FailingAllocator.init(alloc, .{});
+    const s = try Session.create(failing.allocator(), 48000);
+    defer s.destroy();
+    s.inputs = 48;
+    _ = try s.addTrack(.back);
+    const before = try Project.write(alloc, s);
+    defer alloc.free(before);
+    const serial = s.engine.serial;
+    const id = s.patch.last_id;
+    const places = s.places.items.len;
+    // Let some tracks be staged before forcing an allocation failure.
+    failing.fail_index = failing.alloc_index + 75;
+    try std.testing.expectError(error.OutOfMemory, add(s, .wing24));
+    try equal(serial, s.engine.serial);
+    try equal(places, s.places.items.len);
+    try equal(id, s.patch.last_id);
+    failing.fail_index = std.math.maxInt(usize);
+    const after = try Project.write(alloc, s);
+    defer alloc.free(after);
+    try std.testing.expectEqualStrings(before, after);
+    try equal(1, try add(s, .wing24));
+}
