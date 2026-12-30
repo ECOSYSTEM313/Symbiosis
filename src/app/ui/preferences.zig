@@ -17,6 +17,7 @@ pub const Page = enum {
     dj,
     plugins,
     drums,
+    look,
 
     pub fn kind(page: Page) ?Kind {
         return switch (page) {
@@ -151,6 +152,7 @@ pub fn show(ui: *Ui, s: *Session, page: Page) void {
     p.scroll_remainder = 0;
     p.top = 0;
     check(ui, page.kind());
+    if (page == .look) Ui.Dresser.enter(ui, s);
     if (page.kind() != null and p.locations.protected) problem(ui, error.ProtectedSettings);
 }
 pub fn close(ui: *Ui, s: *Session) void {
@@ -158,6 +160,7 @@ pub fn close(ui: *Ui, s: *Session) void {
     stopTest(ui);
     ui.finish(s, true);
     ui.empty(s);
+    Ui.Dresser.settle(ui);
     reset(ui);
     ui.status = "";
     ui.draw(s);
@@ -235,6 +238,7 @@ pub fn wheel(ui: *Ui, x: i32, y: i32, dx: i32, dy: i32) void {
     const p = &ui.preferences;
     const page = p.current orelse return;
     if (page == .audio and y < detail(ui).y + detail(ui).h) return Ui.Wires.wheel(ui, dx, dy);
+    if (page == .look) return Ui.Dresser.wheel(ui, x, dy);
     if (page == .midi) {
         if (ui.discovery.open) return Ui.Discovery.scroll(ui, dy);
         if (ui.maker.open) return Ui.Maker.scroll(ui, x, dy);
@@ -272,7 +276,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     _ = ui.cvOff(w - 192, 15);
     button(ui, w - 94, 11, 74, "DONE", style.teal, true, .close);
     var at: i32 = 20;
-    for (std.enums.values(Page), [_][]const u8{ "AUDIO", "MIDI", "DJ MUSIC", "PLUG-INS", "DRUM CANYON" }, [_]i32{ 88, 88, 116, 116, 138 }) |target, label, width| {
+    for (std.enums.values(Page), [_][]const u8{ "AUDIO", "MIDI", "DJ MUSIC", "PLUG-INS", "DRUM CANYON", "LOOK" }, [_]i32{ 88, 88, 104, 104, 122, 72 }) |target, label, width| {
         const active = target == page;
         button(ui, at, 60, width, label, if (active) style.teal else style.dim, active, .{ .page = target });
         at += width + 6;
@@ -292,6 +296,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
             Ui.Ports.takeover(ui);
             if (ui.maker.open) Ui.Maker.draw(ui) else Ui.Ports.draw(ui, s);
         },
+        .look => Ui.Dresser.draw(ui, s),
         else => folders(ui, page.kind().?),
     }
     g.rect(0, g.h - 40, w, 40, style.panel);
@@ -300,6 +305,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         .midi => if (ui.discovery.open) Ui.Discovery.hint else if (ui.maker.open) Ui.Maker.hint(ui) else if (ui.nearby.open) Ui.Nearby.hint else "NOTES plays instruments. SYNC follows or sends clock. MAP enables control messages. Drag LATER BY to adjust timing.",
         .dj => "Removing a folder stops future scans. Songs, cue points and crates stay in the DJ library.",
         .plugins => "Only add folders you trust. Removing a location leaves its files on disk. Running plug-ins stay loaded.",
+        .look => Ui.Dresser.hint,
         .drums => "In DRUM CANYON, use SAMPLES to audition sounds. Drag to a pad or double-click to load the selected pad.",
     };
     const said = ui.status.len > 0;

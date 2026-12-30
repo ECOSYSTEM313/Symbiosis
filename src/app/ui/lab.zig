@@ -43,6 +43,7 @@ pub const Press = union(enum) {
     trial,
     double,
     save,
+    skin,
     wake,
     title,
     /// The blocks at the left. Without a block it is a formula.
@@ -600,6 +601,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             l.still = !l.still;
             if (l.still) ui.status = "This is what the trial has heard: a note of a quarter of its time, and then its end. TEST shows what plays again.";
         },
+        .skin => Ui.Dresser.press(ui, s, .{ .open = .{ .device = l.id } }, 0, 0),
         .double => if (ready(ui, s)) ui.say(copy(ui, s)),
         .save => if (ready(ui, s)) save(ui, s),
         .wake => {
@@ -1062,7 +1064,9 @@ fn copy(ui: *Ui, s: *Session) !void {
 fn save(ui: *Ui, s: *Session) void {
     const l = &ui.lab;
     const io = ui.io orelse return;
-    const text = textOf(ui);
+    // The file says what it wears, so that it looks the same in every song.
+    const text = if (module(ui, s)) |m| (if (m.skin.len > 0) Ui.Theme.withSkin(s.engine.alloc, textOf(ui), m.skin.text()) catch return ui.say(error.OutOfMemory) else s.engine.alloc.dupe(u8, textOf(ui)) catch return ui.say(error.OutOfMemory)) else return;
+    defer s.engine.alloc.free(text);
     // Its list is made anew, and nobody may hold on to the old one.
     const kept = l.shapes.save(s.engine.alloc, io, text, l.twice) catch |e| return ui.say(e);
     l.twice = kept == .there;
@@ -1141,6 +1145,9 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (!l.starts and wet(ui, s)) return Pond.draw(ui, s);
     if (l.starts or m == null or l.held == null) return drawStart(ui, s);
     const at = parts(ui);
+    // Whoever builds it sees it in its skin.
+    const window = ui.look.dress(g, s, Ui.Theme.nameOf(m.?));
+    defer ui.look.back(g, window);
     g.rect(at.head.x, at.head.y, at.head.w, at.head.h, style.panel);
     if (at.sheet) |a| drawSheet(ui, m.?, a);
     if (at.code) |a| {
@@ -1178,6 +1185,7 @@ fn drawHead(ui: *Ui, m: *const Module, a: Area) void {
         .{ .label = "NEW", .w = 34, .what = .start },
         .{ .label = if (l.twice) "REPLACE" else "SAVE", .w = if (l.twice) 54 else 38, .color = if (l.twice) style.red else style.dim, .what = .save },
         .{ .label = "COPY", .w = 38, .what = .double },
+        .{ .label = "SKIN", .w = 38, .color = style.lanes[2], .what = .skin },
         .{ .label = "TEST", .w = 38, .color = style.teal, .lit = l.still, .what = .trial },
         .{ .label = "CODE", .w = 38, .color = style.bright, .lit = l.mode == .code, .what = .{ .mode = .code } },
         .{ .label = "BOTH", .w = 38, .color = style.bright, .lit = l.mode == .both, .what = .{ .mode = .both } },
@@ -1186,7 +1194,7 @@ fn drawHead(ui: *Ui, m: *const Module, a: Area) void {
     for (&list, 0..) |*b, i| {
         x -= b.w;
         ui.small(x, a.y + 5, b.w, 18, b.label, b.color, b.lit, .{ .lab = b.what });
-        x -= if (i == 3) 14 else 3;
+        x -= if (i == 4) 14 else 3;
     }
     if (p.failed() != null) {
         x -= 44;

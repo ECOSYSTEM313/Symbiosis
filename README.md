@@ -83,6 +83,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | ![Studio Grid](src/app/assets/grid.png)<br>**Studio Grid** — Browser, clip launcher, mixer & device detail | ![Session View](src/app/assets/session-view.png)<br>**Session View** — Full-window clip & scene performance grid | ![Clip View](src/app/assets/clip-view.png)<br>**Expanded Clip View** — Focused MIDI & audio clip editing |
 | ![Timeline](src/app/assets/timeline.png)<br>**Linear Timeline** — Arrangement blocks, markers & loop ranges | ![Tempo Ramps](src/app/assets/tempo-ramps.png)<br>**Tempo Ramps** — Gradual BPM curves & timeline pacing | ![Track Groups](src/app/assets/groups.png)<br>**Track Groups** — Foldable bus groups with shared effects |
 | ![Set List](src/app/assets/set-list.png)<br>**Set List** — Running order, cues, count-ins & backup mix | ![Set Preflight](src/app/assets/set-preflight.png)<br>**Show Preflight** — Hardware, audio & power readiness checks | ![Stage Display](src/app/assets/stage-display.png)<br>**Stage Display** — Secondary-window cues & lyrics for live shows |
+| ![Skins](src/app/assets/skins.png)<br>**Skins** — 32 looks from Winter to Tropical, for the window, a track or a device | | |
 | ![DJ Decks](src/app/assets/dj.png)<br>**DJ Decks (A–F)** — 6 players, loops, crossfader & library | ![Global Finder](src/app/assets/finder.png)<br>**Finder** — Instant search across tracks, devices & modules | ![Preferences](src/app/assets/preferences.png)<br>**Settings** — Audio, MIDI, DJ Music, Plug-ins & Drum folders |
 
 ### 2. Mixing, Console EQ, Mastering & Audio I/O
@@ -155,7 +156,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTINGS** at the bottom of the window. **Done** or **Esc** returns to the workspace you were using. Unlock the view first if the performance lock is on.
 
-![Preferences showing simulated audio devices, track outputs and the five settings pages](src/app/assets/preferences.png)
+![Preferences showing simulated audio devices, track outputs and the six settings pages](src/app/assets/preferences.png)
 
 | Page | What to set up |
 | --- | --- |
@@ -164,10 +165,35 @@ Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTI
 | [DJ Music](#prepare-a-set) | Add collection folders, including subfolders, and **RESCAN** after adding music. |
 | [Plug-ins](#plug-ins) | Add trusted folders containing VST3 or CLAP bundles. **RESCAN** also retries plug-ins that previously failed to open. |
 | [DRUM CANYON](#drum-canyon) | Add kit and sample folders to **Drum samples** in the browser. Use **REFRESH** after changing files on disk. |
+| [Look](#skins) | Choose a skin for the window, a track or a device, change its colors and parts, and keep skins of your own. |
 
 On any folder page, use **+ ADD FOLDERS** or drop folders from Finder. Each list holds up to 64 folders. Symbiosis checks saved locations in the background when you open a page. You can switch pages or close Settings while a drive says **CHECKING**. **FINDER** opens a connected folder. **REMOVE** takes a folder off the list without deleting any files. Disconnected drives stay listed. Reconnect the drive and rescan or refresh.
 
 Changes apply immediately. Symbiosis stores these lists in `~/Library/Application Support/Symbiosis/folders.json` alongside `audio.json` and `midi.json`. The lists are shared across songs on this Mac. A project cannot add a plug-in search folder.
+
+### Skins
+
+A skin sets the colors of everything, and which knobs, faders and meters go with them. Open **Settings > LOOK**, press **⌥⌘K**, or type the name of a skin into [**⌘P**](#finding-a-command).
+
+![Six skins on the same song: Tropical, Winter, Sorbet, Polar Night, Daylight and Volcano](src/app/assets/skins.png)
+
+| Group | Skins |
+| --- | --- |
+| Studio | Symbiosis, Walnut, Blue Steel, Neon, Rack Grey |
+| Dark | Midnight, Graphite, Evergreen, Ember, Amber Glow |
+| Light | Daylight, Paper, Silver |
+| Pastel | Sorbet, Lavender, Mint, Cotton Candy, Dusk |
+| Seasons | Winter, Polar Night, Cherry Blossom, Midsummer, Maple, Pumpkin |
+| Places | Tropical, Lagoon Beach, Deep Sea, Desert, Aurora, Volcano |
+| High contrast | Clear Dark, Clear Light |
+
+- **Click a skin to wear it.** All windows change at once, except the stage display, which stays dark, and the drawings of real hardware. Symbiosis remembers it for the next start.
+- **Change the parts.** **60s** to **TOY** put a whole set of knobs, faders and meters together. The arrows under **KNOBS**, **FADERS** and **METERS** mix sets. There are ten knobs, six faders and seven meters. The mixer window has the same buttons in its header.
+- **Make your own.** Click one of the 19 colors and drag **HUE**, **COLOR** and **LIGHT**, or type six digits. A built-in skin stays as it is: you get a copy that is yours and can rename it. The line at the bottom says how well the weakest color can be read.
+- **Give a skin to a track or a device.** Click **SKIN** in its presets, or choose it behind **FOR** on the page. The rest of the window keeps its look. Undo and the versions know about it, and the song takes your own skins along to other computers.
+- **Dress a device from the lab.** **SKIN** in the [lab](#the-lab) and in the Pure Data editor does the same. **SAVE** writes a line such as `# skin Tropical` into the text of a Protein, so the skin travels with the device.
+
+Your skins are small text files in `Music/Symbiosis/Skins`. **SHOW FILES** opens the folder. Drop a `.skin.json` file on the window to take in one that somebody sent you. [Skins and their files](Docs/VINTAGE_GUI_SYSTEM.md) describes the format.
 
 ## The window
 
@@ -1190,7 +1216,7 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 | Model | How it plays |
 | --- | --- |
 | Console 4 | Squeezed to four bits per step, as in the original. What Wolf 16 began with |
-| Clean 16 | The sound as it came, in sixteen bits |
+| Clean 16 | The sound as it came, in sixteen bits. Higher and lower notes stay free of false tones |
 | Home 8 | Eight bits, each frame held until the next, behind a gentle low pass |
 | Beat 12 | Twelve bits at 26 kHz. A higher or lower pitch leaves frames out or says them twice |
 | Rack 12 | Twelve bits, with a steep filter that follows the pitch, so that low notes are dark |
@@ -1964,7 +1990,7 @@ out = mix(in, tail, 0.35)
 - `knob NAME LOW to HIGH at START` makes one of up to eight knobs. `log` behind it is for hertz and times, `whole` for whole numbers. They can be automated and mapped like all others, and a lane still moves the same knob after others have come, gone or changed places.
 - `+ - * / < >` and brackets work as usual. A comparison gives 1 or 0.
 - `prev(name)` is what a line was one frame ago. This is how things go in circles, and a cable that you draw backwards writes it for you.
-- `out` is what comes out. `#` begins a comment.
+- `out` is what comes out. `#` begins a comment. `# skin Tropical` near the top gives the device that [skin](#skins).
 - Besides the usual oscillators, filters, delays and envelopes, there are blocks such as `lowgate` (a low-pass gate with a lamp), `ring` (something that rings when it is struck), `shift` and `tune` (other frequencies and other pitches), `slope`, `drift`, `chaos`, `euclid` and `riff`. The list on the left explains all of them.
 - Pitch is in octaves with 0 at middle C, and `hz` makes hertz of it. Every value has a left and a right side.
 
@@ -2319,7 +2345,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | `Symbiosis dawproject export song.symbiosis copy.dawproject` | Writes an exchange copy. Omit the destination to preview it |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid`, the `timeline` or the `set-list` stage. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the simulated `cv`, `cv-in` and `cv-tune` panels, the `export` or the `versions` |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid`, the `timeline` or the `set-list` stage. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the simulated `cv`, `cv-in` and `cv-tune` panels, the `export` or the `versions`. `settings-look` shows the skins, and `skin="Polar Night"`, `track-skin=` and `device-skin=` put one on |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |

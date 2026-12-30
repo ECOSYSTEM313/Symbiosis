@@ -24,6 +24,7 @@ pub const Entry = struct {
     parent: u32,
     pad: u8,
     off: bool,
+    skin: Label = .{},
     text: ?*Protein.Text = null,
     draft: ?*Pd.Draft = null,
     // Only devices that send MIDI need the extra space in each undo state.
@@ -196,7 +197,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     var settings: std.ArrayList(i32) = .empty;
     const modules = try a.alloc(Entry, s.patch.modules.items.len);
     for (modules, s.patch.modules.items) |*e, m| {
-        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic), .text = textOf(m), .draft = if (patchOf(m)) |x_| x_.draft else null };
+        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic), .skin = m.skin, .text = textOf(m), .draft = if (patchOf(m)) |x_| x_.draft else null };
         switch (m.state) {
             .pigeon => |p| {
                 const name = try a.create(Label);
@@ -317,7 +318,7 @@ fn same(x: *const State, s: *const Session) bool {
     if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.reins.len != s.patch.reins.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
     for (x.modules, s.patch.modules.items) |e, m| {
-        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or e.text != textOf(m) or !stands(e.draft, m)) return false;
+        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or !std.mem.eql(u8, e.skin.text(), m.skin.text()) or e.text != textOf(m) or !stands(e.draft, m)) return false;
         if (e.goal) |name| if (!std.mem.eql(u8, name.text(), m.state.pigeon.name.text())) return false;
         if (e.courier) |cfg| if (!std.meta.eql(cfg.*, m.state.courier.config)) return false;
         for (0..m.params.len) |k| if (x.settings[i + k] != m.get(k)) return false;
@@ -442,6 +443,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         m.parent = e.parent;
         m.pad = e.pad;
         m.off.store(e.off, .monotonic);
+        m.skin = e.skin;
         for (0..m.params.len) |k| if (m.get(k) != x.settings[i + k]) {
             m.set(k, x.settings[i + k]);
             // Whoever turned it did not do so any more.

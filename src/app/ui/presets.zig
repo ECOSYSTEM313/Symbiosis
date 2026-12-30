@@ -22,7 +22,7 @@ name: Label = .{},
 /// Somebody has asked for this name once, and there is one already.
 sure: bool = false,
 
-pub const Press = union(enum) { open: u32, device, chain, name, keep, add, load: usize };
+pub const Press = union(enum) { open: u32, skin, device, chain, name, keep, add, load: usize };
 pub const hint = "A click loads a preset, and so do the arrows up and down. KEEP writes down how the device is now, with its knobs and jacks. CHAIN keeps all devices on the track. ADD loads the selected chain on a new track. Esc closes this.";
 
 /// A track header can open the chain library even if it has no devices.
@@ -47,6 +47,11 @@ pub fn press(ui: *Ui, s: *Session, what: Press) void {
             x.name = .{};
             x.sure = false;
             ui.say(x.list.read(s.engine.alloc, ui.io, m));
+        },
+        .skin => {
+            const m = s.patch.find(ui.bay.of orelse return) orelse return;
+            const i = s.stripOf(m.id);
+            Ui.Dresser.press(ui, s, .{ .open = if (s.fixed(m.id)) (if (i) |k| .{ .track = s.goal(k).id } else return) else .{ .device = m.id } }, 0, 0);
         },
         .device, .chain => {
             if (x.list.chain == (what == .chain)) return;
@@ -211,7 +216,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         ui.small(a.x + 8, a.y + 92, 62, 22, "DEVICE", style.teal, !chain, .{ .preset = .device });
         ui.small(a.x + 74, a.y + 92, 56, 22, "CHAIN", style.teal, chain, .{ .preset = .chain });
     }
-    if (chain and x.chosen != null and wants(ui, x.chosen.?)) ui.small(a.x + w - 52, a.y + 92, 44, 22, "ADD", style.teal, false, .{ .preset = .add });
+    if (chain and x.chosen != null and wants(ui, x.chosen.?)) ui.small(a.x + w - 52, a.y + 92, 44, 22, "ADD", style.teal, false, .{ .preset = .add }) else if (!chain or s.fixed(m.id)) ui.small(a.x + w - 52, a.y + 92, 44, 22, "SKIN", style.lanes[2], false, .{ .preset = .skin });
     const area = Area{ .x = a.x, .y = a.y + head, .w = w, .h = a.h - head };
     b.top = std.math.clamp(b.top, 0, @max(0, b.tall - area.h));
     ui.within(area);

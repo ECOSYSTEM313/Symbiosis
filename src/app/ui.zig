@@ -34,6 +34,7 @@ pub const Discovery = @import("ui/discovery.zig");
 pub const Nearby = @import("ui/nearby.zig");
 pub const Mix = @import("ui/mix.zig");
 pub const Preferences = @import("ui/preferences.zig");
+pub const Dresser = @import("ui/dresser.zig");
 pub const Wires = @import("ui/wires.zig");
 pub const Exports = @import("ui/bounce.zig");
 pub const Streams = @import("ui/apart.zig");
@@ -100,14 +101,6 @@ const CourierPanel = @import("ui/courier.zig");
 const PigeonPanel = @import("ui/pigeon.zig");
 const Area = style.Area;
 const Ui = @This();
-
-pub const LookPress = union(enum) {
-    era: Theme.Era,
-    color: i32,
-    knob: i32,
-    fader: i32,
-    meter: i32,
-};
 
 pub const Focus = union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab, tracker, score, chords, lyrics };
 pub const View = enum { grid, timeline, rack, lab, dj, controls };
@@ -211,7 +204,7 @@ pub const Action = union(enum) {
     /// What the macros lead.
     rein: Reins.Press,
     parsec: Parsec.Action,
-    look: LookPress,
+    look: Dresser.Press,
     matrix_route: struct { id: u32, route: u2 },
     /// Which of two amplifiers a panel shows the knobs of.
     head: struct { id: u32, head: u1 },
@@ -416,6 +409,7 @@ pub const Drag = union(enum) {
     lab: Lab.Grip,
     dj: DJ.Grip,
     maker: Maker.Grip,
+    skin: Dresser.Axis,
     piano,
 };
 /// Where something goes that is let go of.
@@ -438,7 +432,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder, look };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -466,6 +460,10 @@ pub const Wish = union(enum) {
     lost: u64,
     /// That a plug-in starts which was left out when the song was opened, or all of them.
     wake: ?u32,
+    /// The folder with the own skins.
+    skins,
+    /// From another window: the main one should change the look.
+    look: Dresser.Press,
     /// One of the menus' own, such as Save.
     menu: *const @import("menus.zig").Item,
 };
@@ -504,16 +502,17 @@ master: bool = false,
 /// The menu is about all tracks from the open one up to another one. Both go by the
 /// numbers of their modules, so that this is over once another track is open.
 reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
-/// What Delete, Duplicate and Rename are about.
-/// Session-wide modular vintage/modern GUI look & feel.
+/// The colors of everything, and the knobs, faders and meters.
 look: Theme.Look = .{},
+dresser: Dresser = .{},
 /// The pin that Delete and the arrows are about, until the mouse goes down elsewhere.
 pinned: ?pins.Chosen = null,
 /// The clip that is about to be sliced, while the ways to do it are in sight.
 slicing: u32 = 0,
+/// What Delete, Duplicate and Rename are about.
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, courier: CourierPanel.Edit, set_entry: Show.Edit } = .none,
+typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -648,6 +647,12 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     ui.screen.deinit();
     ui.browser.deinit(s.engine.alloc);
     ui.preferences.deinit(s.engine.alloc);
+    // The other windows only look at it.
+    if (ui.look.wardrobe) |w| {
+        Dresser.settle(ui);
+        w.destroy();
+        ui.look.wardrobe = null;
+    }
 }
 pub fn shelve(ui: *Ui, s: *Session, x: Shelf) void {
     switch (ui.shelf) {
@@ -711,6 +716,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
     ui.past.deinit(ui.versions.alloc);
     ui.timeline.reset(s.engine.alloc);
     ui.lab.reset(s.engine.alloc);
+    ui.dresser.target = .window;
     ui.dj.reset(s);
     if (ui.view == .timeline) Timeline.enter(ui, s);
     if (ui.view == .lab) Lab.enter(ui, s);
@@ -957,6 +963,8 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.FirstSection => "The first section begins with the clip.",
             error.PinTooNear => "There is a pin right beside this place already.",
             error.TooManyPins => "This sound has no room for more pins.",
+            error.NoSkin => "This file has no skin that Symbiosis can read.",
+            error.TooManySkins => "There is no room for more skins. Delete one first.",
             error.NothingToPin => "Nothing begins to sound within this clip, so there is nothing to pin.",
             error.NoSoundToSlice => "Open a sound clip first. SLICE makes drums of sounds.",
             error.TooManySlices => "These are more pieces than there are pads. Take longer ones, or shorten the clip.",
@@ -1362,13 +1370,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (Stacks.has(m.kind)) m.chosen = r.head;
         },
         .parsec => |a| Parsec.press(ui, s, a),
-        .look => |lp| switch (lp) {
-            .era => |era| ui.look.applyEra(era),
-            .color => |by| ui.look.cycleColorway(by),
-            .knob => |by| ui.look.cycleKnob(by),
-            .fader => |by| ui.look.cycleFader(by),
-            .meter => |by| ui.look.cycleMeter(by),
-        },
+        .look => |p| Dresser.press(ui, s, p, x, y),
         .matrix_route => |r| if (s.patch.find(r.id)) |m| {
             if (m.kind == .mod_matrix) m.chosen = r.route;
         },
@@ -1842,6 +1844,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .dj => DJ.move(ui, s, x, y),
         .lab => Lab.move(ui, s, x, y),
         .maker => Maker.move(ui, s, x, y),
+        .skin => Dresser.move(ui, s, x, y),
         .stick => stick.move(ui, s, x, y),
         .bars => bars.move(ui, s, x, y),
         .pack => Packs.move(ui, x, y),
@@ -1895,6 +1898,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .dj => |g| DJ.drop(ui, s, g, x, y),
         .lab => |g| Lab.drop(ui, s, &g, x, y),
         .piano => notes.letGo(ui, s),
+        .skin => Dresser.settle(ui),
         .knob => |k| if (k.what == .click) {
             if (!k.held) ui.toggleClick(s);
         } else if (k.what == .offset) if (ui.midi) |m| m.save(),
@@ -2602,6 +2606,7 @@ fn write(ui: *Ui, s: *Session) bool {
 /// Files from the Finder.
 pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) void {
     ui.status = "";
+    if (Dresser.accepts(paths[0])) return Dresser.import(ui, s, paths[0]);
     if (ui.preferences.current) |page| {
         if (page.kind()) |k| Preferences.choose(ui, s, k, paths);
         return;
@@ -2880,6 +2885,7 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         },
         .bounce => s.bounce.name = ui.text,
         .preset => ui.presets.name = ui.text,
+        .skin => |f| Dresser.typed(ui, s, f),
         .courier => |e| CourierPanel.finish(ui, s, e),
         .draft => ui.past.draft = ui.text,
         .version => if (ui.versions.chosen()) |e| ui.say(ui.versions.rename(e, ui.text)),
@@ -3201,7 +3207,9 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     if (what == .preferences) return Preferences.show(ui, s, ui.preferences.last);
     if (ui.preferences.current != null) {
         if (ui.typing == .surface) _ = Maker.edits(ui, s, what);
-        return;
+        // The skin of a track or a device is a step like any other.
+        const dressing = ui.preferences.current == .look and ui.typing == .none and ui.drag == .none;
+        if (what != .look and !(dressing and ui.dresser.target != .window and (what == .undo or what == .redo))) return;
     }
     if (what == .finder) return Finder.open(ui, s);
     if (ui.finder.on) switch (what) {
@@ -3272,6 +3280,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
     if (ui.focus == .lab and !ui.map.on and Lab.command(ui, s, what)) return;
     switch (what) {
         .preferences => Preferences.show(ui, s, ui.preferences.last),
+        .look => Dresser.press(ui, s, .{ .open = .window }, 0, 0),
         .undo, .redo => {
             ui.empty(s);
             const h = &s.history;
@@ -3597,6 +3606,7 @@ fn copyDevice(ui: *Ui, s: *Session, id: u32) !void {
         }
     }
     for (0..m.params.len) |n| new.set(n, m.get(n));
+    new.skin = m.skin;
     new.off.store(m.off.load(.monotonic), .monotonic);
     ui.show(s, new.id);
 }
@@ -3606,8 +3616,13 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (!g.ensure()) return;
     ui.count = 0;
     ui.window = null;
+    ui.look.begin(g);
     if (ui.preferences.current != null) return Preferences.draw(ui, s);
-    if (ui.stage.on) return Stage.draw(ui, s);
+    // A stage is dark, whatever somebody wears.
+    if (ui.stage.on) {
+        g.ink = null;
+        return Stage.draw(ui, s);
+    }
     if (ui.set_list.on) return Show.draw(ui, s);
     Bay.check(ui, s);
     if (!Cables.active(ui)) ui.cables.open = false;
@@ -3915,6 +3930,7 @@ test {
     _ = MixerWindow;
     _ = @import("ui/tests.zig");
     _ = @import("ui/preferences_tests.zig");
+    _ = @import("ui/dresser_tests.zig");
     _ = @import("ui/stacks.zig");
     _ = Packs;
     _ = @import("ui/tracker_tests.zig");

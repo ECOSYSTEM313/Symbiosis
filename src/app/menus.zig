@@ -111,6 +111,7 @@ pub const all = [_]Menu{
         .{ .title = "DJ View", .key = "3", .with = option, .what = .dj_view, .also = "decks mix" },
         .{ .title = "Studio View", .key = "4", .with = option, .what = .studio_view },
         .{ .title = "Controls View", .key = "8", .with = option, .what = .controls_view, .also = "touch macro fader sequencer bubble" },
+        .{ .title = "Look and Skins…", .key = "k", .with = option, .what = .look, .also = "theme color dark light pastel contrast knobs appearance skin" },
         .{ .title = "Lock or Unlock View", .key = "l", .with = option, .what = .view_lock, .also = "show live" },
         line,
         .{ .title = "Grid or Timeline", .key = "1", .what = .page, .also = "session arrangement" },

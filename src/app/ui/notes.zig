@@ -920,9 +920,13 @@ fn drawKeys(ui: *Ui, s: *const Session, f: Area, color: u32) void {
             if (synth) |d| g.center(.small, x + keys_w / 2 - 1, y + row / 2, if (sounds) style.back else style.bright, style.fit(panel.compactPad(d, &caption), style.small(keys_w - 4)), 0);
             continue;
         }
-        g.rect(x, y, keys_w - 2, row - 1, if (sounds) color else if (black) 0x1b1e28 else 0xb8bfd2);
+        // Black keys are black in every skin.
+        const lit = g.dyed(color);
+        const skin = g.bare();
+        defer g.ink = skin;
+        g.rect(x, y, keys_w - 2, row - 1, if (sounds) lit else if (black) 0x1b1e28 else 0xb8bfd2);
         var buf: [8]u8 = undefined;
-        if (@mod(pitch, 12) == 0 or sounds) g.text(.small, x + 4, y - 1, if (black and !sounds) style.bright else style.back, style.print(&buf, "{s}{d}", .{ names[@intCast(@mod(pitch, 12))], @divFloor(pitch, 12) - 1 }));
+        if (@mod(pitch, 12) == 0 or sounds) g.text(.small, x + 4, y - 1, if (black and !sounds or sounds and Screen.Ink.contrast(lit, style.back) < 4.5) style.bright else style.back, style.print(&buf, "{s}{d}", .{ names[@intCast(@mod(pitch, 12))], @divFloor(pitch, 12) - 1 }));
     }
 }
 fn shade(ui: *Ui, f: Area, k: clip.Scale, pitch: u7, from: i64, to: i64, color: u32, much: u32) void {

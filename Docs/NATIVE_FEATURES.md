@@ -23,18 +23,21 @@ A review of Csound and of well-known C and C++ audio libraries ended with this d
 
 ## Next
 
-Ordered by what they give for the work they take.
+Ordered by what they give for the work they take. The list was checked against the code and the libraries again on 29 December 2026.
 
 | | Feature | What it gives | What is there today | Size |
 | --- | --- | --- | --- | --- |
 | 1 | **MP3 on Windows and Linux** | Songs that contain MP3 files play there too | macOS reads them with Apple's decoder. The players read WAV, AIFF and FLAC | Small |
-| 2 | **Tunings** | Scala files for the whole song, followed by our own instruments, and by plug-ins and synths over MPE | Temperaments in one circuit only | Medium |
-| 3 | **SoundFont and SFZ files** | Thousands of free instruments in Wolf 16 | Wolf 16 has loops, key ranges and layers. Nothing reads the files | Medium |
-| 4 | **Voice cleanup** | Takes noise, hum and breath out of a recording | Gates, and Watershed for whole songs | Medium |
-| 5 | **Voice tuning** | Corrects or redraws the pitch of a sung line and keeps its formants | Starling finds the notes. Amethyst moves formants | Large |
-| 6 | **Clips as spectrograms** | Finds a click or a wrong note inside a clip | Emerald has the analysis and the drawing | Small |
-| 7 | **Live convolution** | One track becomes the room or the body of another while it plays | Fossil plays a fixed response | Medium |
-| 8 | **Recording and MIDI on Windows** | The player records and listens to keyboards there | It plays only. Linux has both | Medium |
+| 2 | **Tunings** | Scala files for the whole song, a pitch for A4, followed by our own instruments, and by plug-ins and synths over MPE | Temperaments in one circuit only. A4 is 440 Hz | Medium |
+| 3 | **Clips as spectrograms** | Finds a click or a wrong note inside a clip | Emerald has the analysis and the drawing | Small |
+| 4 | **Clean rates for clips** | Files at another rate than the song keep their highs | Sixteen points for every speed. See the measurement below | Medium |
+| 5 | **SoundFont and SFZ files** | Thousands of free instruments in Wolf 16 | Wolf 16 has loops, key ranges and layers. Its sounds are mono, zones on one key take turns, and all zones share an envelope and a filter. The engine comes first, then the files | Large |
+| 6 | **Voice cleanup** | Takes noise, hum and breath out of a recording | Gates, and Watershed for whole songs. A log-spectral estimate with a learnt noise print, and notches for hum | Medium |
+| 7 | **Live convolution** | One track becomes the room or the body of another while it plays. Longer rooms for less work | Fossil plays a fixed response of up to 6 seconds in blocks of one size. Blocks that grow need about a seventeenth of the arithmetic, by count | Medium |
+| 8 | **PADsynth** | Wide, soft pads from one long loop for each octave | Nothing. Our wavetables have 2048 frames for a cycle, and this needs about 262,144 in one loop, so it is an oscillator of its own | Small |
+| 9 | **Voice tuning** | Corrects or redraws the pitch of a sung line and keeps its formants | Starling finds the notes, but does not say how sure it is, which this needs. Grains in step with the pitch keep the formants | Large |
+| 10 | **Better stretching** | Voices keep their formants, and large changes sound cleaner | One window size, no formants. Tested from 0.8 to 1.25 times only. A measuring program comes first | Medium |
+| 11 | **Recording and MIDI on Windows** | The player records and listens to keyboards there | It plays only. Linux has both | Medium |
 
 **MP3** does not need a new decoder. The one in our game engine is [zig-mp3](https://git.jcollie.dev/jeff/zig-mp3) by Jeffrey C. Ollie. It is written in Zig and under the MIT licence, so it can be pinned as it is. Its notice has to come with the app and the players. The start and length of a decoded file must match what Apple's decoder gives, or a song shifts when it changes computers. That has to be compared first.
 
@@ -42,7 +45,6 @@ Ordered by what they give for the work they take.
 
 | Feature | Idea from | Why |
 | --- | --- | --- |
-| **PADsynth** | Csound `padsynth`, ZynAddSubFX | Wide, soft pads from one table for each range of keys. Fits the Wavetable osc as a way to make a table |
 | **Prepared piano, bar and plate** | Csound `prepiano`, `barmodel`, `platerev` | Strings with rattles and rubbers on them, solved step by step. Driftwood and Frozen Lake use modes, which cannot rattle |
 | **VOSIM** | Csound `vosim` | A voice-like tone of a few numbers. Small, and could be another engine in Chameleon |
 | **More for grains** | Csound `partikkel` | A different sound, pitch course and output for each grain, and grains in sync with the note |
@@ -61,18 +63,22 @@ Ordered by what they give for the work they take.
 
 | Feature | Idea from | Why |
 | --- | --- | --- |
-| **MOD, XM, S3M and IT files** | [libopenmpt](https://lib.openmpt.org) | The tracker opens old songs with their samples |
+| **MOD, XM, S3M and IT files** | [libopenmpt](https://lib.openmpt.org) | The tracker opens old songs with their samples. It has no slides and arpeggios yet, so a renderer for MOD comes first and shows what the import should sound like |
 | **MP3 export** | The encoder of zig-mp3 | For sending a sketch. Off until its quality has been compared |
-| **M4A on Windows and Linux** | | Many recordings from phones. An AAC decoder is a large piece of work |
+| **M4A, CAF, Ogg and Opus on Windows and Linux** | | Many recordings from phones. An AAC decoder is a large piece of work. The players take these names but cannot read the files |
 | **MIDI 2.0** | The specification | Finer values and per-note control, once more devices speak it |
 
-## Quality to measure
+## Measured
 
-These may need no work at all. A measurement comes first.
+- **Transforms need no work.** Ours take 1.4 to 2.6 times as long as Apple's, which is under 0.3 % of a core for a spectral effect by estimate.
+- **Wolf 16 Clean is fixed.** It read on a curve through four frames, without a filter. A tone of 10 kHz in a file at 44.1 kHz brought a false one at 13.9 kHz with it, only 27 dB below. Now 24 to 96 frames count, depending on the pitch, and everything false in the tested tones lies at least 70 dB below. Eight voices take 5 to 7 % of a core instead of 2. Songs with this model sound a little cleaner than before. The other models fold on purpose.
+- **Clips at another rate lose highs.** By the formulas, they are clean up to 16 kHz. From 48 to 44.1 kHz a tone of 20 kHz loses 5.5 dB, and from a file at 96 kHz a tone of 28 kHz folds to 20 kHz at -13 dB. Watershed has a converter that is good enough. Pins and warp markers count frames of the file, so a converted copy has to hide behind the reader.
+- **Stretching** is still to be compared with [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) and Rubber Band, from half to double length, with drums, voice and full songs, by ear and by number.
 
-- **Stretching:** our time stretch against [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) and Rubber Band, with drums, voice and full songs, by ear and by number.
-- **Transforms:** the speed of ours against [PFFFT](https://bitbucket.org/jpommier/pffft). Watch for Fossil, the spectral effects and Emerald.
-- **Rate conversion:** noise and lost highs against a good offline converter.
+## For the owner to decide
+
+- **MTS-ESP** lets many plug-ins follow one tuning. It needs a library of its maker in C++, which would only be loaded where it is installed, and an exception in the signature of the app on macOS. Without it, plug-ins can still follow over MPE.
+- **Large SoundFonts** can be hundreds of megabytes. A song could contain only the preset it uses, or name the file.
 
 ## Left out on purpose
 

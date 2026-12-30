@@ -106,7 +106,7 @@ The first twelve items have working implementations. The status column distingui
 | 10 | [DAWproject 1.0](DAWPROJECT.md) import and export with a [test song](Exchange%20Check.dawproject). See Partial for remaining work | Medium | Core done |
 | 11 | [Set lists and stage view](STAGE.md) for a whole show on one timeline. [Practice set](Stage%20Practice.symbiosis) | Medium | Core done |
 | 12 | [CV input, output and oscillator tuning](CV.md) with [input](CV%20In%20Practice.symbiosis) and [output](CV%20Practice.symbiosis) practice racks. Hardware checks remain | Medium for modular systems | Core done |
-| 13 | **Accessibility**: spoken values, high contrast, larger text | High for those who need it | Large |
+| 13 | **Accessibility**: spoken values and larger text. High contrast is done, with the [skins](../README.md#skins) Clear Dark and Clear Light | High for those who need it | Large |
 | 14 | [Linux and Windows](PLATFORMS.md). The rack plays songs there through WASAPI, ALSA and JACK, without a window, with their WAV, AIFF and FLAC sounds. On Linux it also takes audio input, records it, has a MIDI port each way, a hardware panel and a touch screen. Input and MIDI on Windows, the editor window and plug-ins are open | High | Started. The rest is very large |
 | 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |
 
@@ -114,7 +114,7 @@ Ideas from other DAWs that are still open stand in the [review of open-source DA
 
 What we took from Csound and other libraries, and what is still to be built from them, stands in [Features to build in Zig](NATIVE_FEATURES.md).
 
-Sound ideas from the other documents that are still open: a phase vocoder, a looper, a drawbar organ as an instrument, wavetables that you draw, a tape sampler, and slides and arpeggios as tracker commands.
+Sound ideas from the other documents that are still open: a looper, a drawbar organ as an instrument, wavetables that you draw, a tape sampler, and slides and arpeggios as tracker commands.
 
 ## Before anybody calls it 1.0
 

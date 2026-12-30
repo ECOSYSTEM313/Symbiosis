@@ -100,6 +100,7 @@ const Pane = struct {
         call(void, w, "setTitle:", .{string(p.title())});
         _ = call(bool, w, "makeFirstResponder:", .{p.view.?});
         Displays.recoverPane(w, false);
+        cocoa.dress(w, owner.look.skin());
         p.draw();
     }
     fn open(p: *Pane) !void {
@@ -164,9 +165,13 @@ const Pane = struct {
         if (p.role == .consoles) u.screen.resize(Console.width, Console.height) else if (p.role == .fm1) u.screen.resize(Ui.FmPanel.width, Ui.FmPanel.height) else Displays.resize(&u.screen, size, if (p.role == .mixer or p.role == .emerald) .mixer else .stage);
         if (!u.screen.ensure()) return;
         p.redraw = false;
+        u.look.follow(&owner.look);
         switch (p.role) {
             .consoles => console.draw(&u.screen, owner, song, u.view_locked),
-            .emerald => emerald.draw(&u.screen, song, u.view_locked),
+            .emerald => {
+                u.look.begin(&u.screen);
+                emerald.draw(&u.screen, song, u.view_locked);
+            },
             .fm1 => {
                 u.fm1_slot = owner.fm1_slot;
                 Ui.FmPanel.draw(u, song, false);
@@ -310,6 +315,12 @@ pub fn refresh(changed: bool) void {
             u.wants = null;
             wake.* = 3;
         }
+        if (u.wants != null and u.wants.? == .look) {
+            const what = u.wants.?.look;
+            u.wants = null;
+            Ui.Dresser.press(owner, song, what, 0, 0);
+            wake.* = 3;
+        }
     }
     if (takeInsert()) |m| {
         const id = m.id;
@@ -337,6 +348,10 @@ pub fn refresh(changed: bool) void {
         if (call(bool, p.native.?, "isMiniaturized", .{})) continue;
         // It looks at nothing that nobody sees.
         if (p.role == .emerald and (builtin.is_test or seen(p)) and emerald.tick(song)) p.redraw = true;
+        if (u.look.stamp != owner.look.stamp) {
+            cocoa.dress(p.native.?, owner.look.skin());
+            p.redraw = true;
+        }
         if (p.role == .mixer) song.out.state.out.analysis.enabled.store(true, .monotonic);
         // The meters fall for a while after the song has stopped.
         const stale = (changed and p.role != .emerald) or p.redraw or (p.role == .mixer and u.mix.heard != owner.mix.heard);

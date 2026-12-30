@@ -25,6 +25,8 @@ pub const What = union(enum) {
     mark: usize,
     device: u32,
     add: Browser.Pick,
+    /// One of the wardrobe, by its place there.
+    skin: usize,
 };
 const Found = struct { what: What, score: u32 };
 const most = 1024;
@@ -108,6 +110,7 @@ pub fn look(ui: *Ui, s: *const Session) void {
         var more: [32]u8 = undefined;
         for (&Menus.all) |*m| for (m.items) |*i| if (listed(i)) x.try_(.{ .menu = i }, i.title.?, &.{ i.also, m.title });
         for (std.enums.values(Preferences.Page)) |p| x.try_(.{ .page = p }, pageName(p), &.{"settings preferences options"});
+        if (ui.look.wardrobe) |w| for (0..w.len()) |i| x.try_(.{ .skin = i }, w.at(i).name.text(), &.{ "skin look color theme", Ui.Theme.Skin.Group.names[@backingInt(w.at(i).group)] });
         for (0..s.strips.items.len) |i| x.try_(.{ .track = i }, s.title(i, &buf), &.{"track"});
         for (s.time.marks.items, 0..) |*m, i| x.try_(.{ .mark = i }, m.name.text(), &.{"mark timeline"});
         for (s.strips.items) |*strip| {
@@ -145,6 +148,7 @@ fn pageName(p: Preferences.Page) []const u8 {
         .dj => "DJ folders",
         .plugins => "Plug-in folders",
         .drums => "Drum folders",
+        .look => "Look and skins",
     };
 }
 
@@ -226,6 +230,7 @@ fn run(ui: *Ui, s: *Session) void {
             if (ui.view == .timeline) Ui.Timeline.reveal(ui, s, s.open.strip, at, at);
         },
         .add => |p| ui.put(s, p) catch |e| ui.say(e),
+        .skin => |i| if (ui.look.wardrobe) |w| if (i < w.len()) Ui.Dresser.dress(ui, w.at(i)),
     }
 }
 
@@ -258,7 +263,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         if (i == f.at) g.rect(x + 8, top, w - 16, line - 1, style.edge);
         var a: [128]u8 = undefined;
         var b: [160]u8 = undefined;
-        const row = describe(s, z.what, &a, &b);
+        const row = describe(ui, s, z.what, &a, &b);
         g.rect(x + 14, top + 5, 3, line - 11, row.color);
         const side = style.fit(row.side, style.small(@divTrunc(w, 2)));
         const right = x + w - 18 - Screen.measure(.small, side, 0);
@@ -270,7 +275,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.text(.small, x + 14, y + h - 18, style.off, "Up and Down choose    Return does it    Esc closes");
 }
 const Row = struct { name: []const u8, side: []const u8, color: u32 };
-fn describe(s: *const Session, what: What, a: *[128]u8, b: *[160]u8) Row {
+fn describe(ui: *const Ui, s: *const Session, what: What, a: *[128]u8, b: *[160]u8) Row {
     var own: [Label.room + 8]u8 = undefined;
     var small: [64]u8 = undefined;
     var more: [32]u8 = undefined;
@@ -283,6 +288,7 @@ fn describe(s: *const Session, what: What, a: *[128]u8, b: *[160]u8) Row {
             const said = Menus.keys(i, &keys);
             return .{ .name = i.title.?, .side = if (said.len > 0) style.print(b, "{s}    {s}", .{ menu, said }) else menu, .color = style.teal };
         },
+        .skin => |i| return .{ .name = if (ui.look.wardrobe) |w| (if (i < w.len()) w.at(i).name.text() else "") else "", .side = "Skin", .color = style.lanes[2] },
         .page => |p| return .{ .name = pageName(p), .side = "Settings", .color = style.teal },
         .track => |i| return .{ .name = style.print(a, "{s}", .{s.title(i, &own)}), .side = "Track", .color = grid.colorAt(s, i) },
         .mark => |i| return .{ .name = style.print(a, "{s}", .{s.time.marks.items[i].name.text()}), .side = "Mark on the timeline", .color = style.cv },

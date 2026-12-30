@@ -249,6 +249,9 @@ const Work = struct {
             if (!a.same(b)) break true;
         } else false) try x.say("MIDI map", .{});
         if (!p.bounce.same(&q.bounce)) try x.say("Export settings", .{});
+        for (q.modules) |*e| if (entryOf(p, e.module)) |i| if (!std.mem.eql(u8, p.modules[i].skin.text(), e.skin.text())) {
+            if (e.skin.len > 0) try x.say("Skin {s}", .{e.skin.text()}) else try x.say("Skin taken off", .{});
+        };
     }
 };
 fn stripOf(state: *const State, m: *const Module) ?usize {

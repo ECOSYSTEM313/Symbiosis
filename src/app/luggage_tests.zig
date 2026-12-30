@@ -333,3 +333,34 @@ test "a device goes along as it is, behind the chosen one" {
     try refused(error.NoDeviceCopy, Luggage.writeDevice(alloc, a.s, lfo.id));
     try refused(error.NoPreset, Luggage.takeDevice(alloc, s, "{", 0, null));
 }
+test "a track takes its skins along, and the other song keeps what it has" {
+    const Skin = @import("ui/theme/skin.zig");
+    const a = try Song.init();
+    defer a.s.destroy();
+    var mine = Skin.plain;
+    mine.group = .own;
+    mine.name = .from("Harbor");
+    mine.set(.teal, 0x5fd3c4);
+    try a.s.keepSkin(&mine);
+    a.filter.skin = mine.name;
+    a.s.strips.items[Song.drums].module.skin = .from("Winter");
+    const text = try Luggage.write(alloc, a.s, bit(Song.drums));
+    defer alloc.free(text);
+    for ([_]bool{ false, true }) |has| {
+        const s = try Session.create(alloc, 48000);
+        defer s.destroy();
+        s.stop(0);
+        if (has) {
+            var other = mine;
+            other.set(.teal, 0x112233);
+            try s.keepSkin(&other);
+        }
+        const x = try Luggage.take(alloc, s, text, &.{}, null);
+        try same("Winter", s.strips.items[x.first].module.skin.text());
+        var found = false;
+        for (s.patch.modules.items) |m| found = found or std.mem.eql(u8, m.skin.text(), "Harbor");
+        try expect(found);
+        try equal(1, s.skins.items.len);
+        try equal(@as(u32, if (has) 0x112233 else 0x5fd3c4), s.skinBy("Harbor").?.get(.teal));
+    }
+}

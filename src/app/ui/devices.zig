@@ -103,6 +103,9 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const d = ui.areas().detail;
     const i = strip(ui, s);
     const a = Area{ .x = d.x, .y = d.y + top, .w = d.w, .h = d.h - top };
+    // The track has its skin, and in it each device can have one of its own.
+    const window = ui.look.dress(g, s, s.goal(i).skin.text());
+    defer ui.look.back(g, window);
     g.rect(a.x, a.y, a.w, a.h, style.deep);
     scroll(ui, s, 0);
     ui.within(a);
@@ -134,6 +137,8 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     for (ui.shown[0..ui.shown_count]) |x| {
         if (x.x > a.x + a.w or x.x + x.w < a.x) continue;
         const m = s.patch.find(x.id) orelse continue;
+        const track = ui.look.dress(g, s, Ui.Theme.nameOf(m));
+        defer ui.look.back(g, track);
         g.rect(x.x, y, x.w, h, style.panel);
         g.frame(x.x, y, x.w, h, if (ui.focus == .device and ui.focus.device == x.id) style.bright else style.edge);
         ui.hit(x.x, y, x.w, h, .{ .title = x.id });

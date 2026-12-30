@@ -706,7 +706,7 @@ fn remote(c: *Self, g: *Screen, ms: u64) void {
         if (ch.fader) |db| {
             const yy = 576 - @as(i32, @intFromFloat(position(db) * travel));
             g.rect(mid - 1, yy, 2, 576 - yy, color);
-            @import("desk.zig").chrome(g, mid, yy, color, false);
+            Ui.Theme.faders.chrome(g, mid, yy, color, null);
             g.center(.body, mid, 603, color, fmt(&b, "{d:.1} dB", .{db}), 0);
             c.hit(x + 3, 337, 120, 262, .{ .fader = n });
         } else g.center(.body, mid, 603, dim, "-- dB", 0);

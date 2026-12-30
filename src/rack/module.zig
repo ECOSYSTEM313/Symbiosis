@@ -953,6 +953,8 @@ pub const Inputs = struct {
 alloc: std.mem.Allocator,
 id: u32,
 kind: Kind,
+/// The skin that it wears on the screen, by its name. What sounds never looks at this.
+skin: @import("label.zig") = .{},
 about: *const Descriptor,
 rate: f32,
 /// Main thread: the patch and every plan that contains this module.

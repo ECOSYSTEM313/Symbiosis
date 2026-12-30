@@ -139,10 +139,17 @@ test "the graphics processor paints every shape over every other one as the prog
     defer p.deinit();
     var random = std.Random.DefaultPrng.init(7);
     const r = random.random();
+    // Half of the rounds in a skin that turns light and dark around.
+    const from = [_]u32{ 0x05060a, 0x0f1117, 0x191c26, 0x222634, 0x2d3242, 0x4f566a, 0x8a91a6, 0xe9ecf5, 0x45dcc0, 0x4ea6ff, 0xffd23f, 0xff5d73, 0xff9a3c, 0xa77cff, 0xff8fd8, 0x8fdc5a };
+    var to = from;
+    std.mem.reverse(u32, to[0..8]);
+    var ink: Screen.Ink = undefined;
+    ink.init(&from, &to);
     for (0..6) |round| {
         const w: i32 = @intCast(1000 + round * 37);
         const seed = r.int(u64);
         for ([_]*Screen{ &p.soft, &p.hard }) |g| {
+            g.ink = if (round % 2 == 1) &ink else null;
             g.resize(w, 700);
             try testing.expect(g.ensure());
             g.rect(0, 0, g.w, g.h, 0x102030);

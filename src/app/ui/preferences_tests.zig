@@ -52,7 +52,7 @@ test "preferences preserve the workspace, respect the performance lock and keep 
     defer a.free(after);
     try same(before, after);
     ui.command(t.s, .preferences);
-    try equal(Ui.Preferences.Page.drums, ui.preferences.current.?);
+    try equal(Ui.Preferences.Page.look, ui.preferences.current.?);
     try prefs(t, .close);
     ui.command(t.s, .view_lock);
     ui.command(t.s, .preferences);

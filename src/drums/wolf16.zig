@@ -172,13 +172,34 @@ pub const Sample = struct {
         const a = s.whole(i);
         return a + (s.whole(i + 1) - a) * f;
     }
+    /// Between the frames, without what is too high for the output: each step of it covers
+    /// `speed` frames. At a whole frame and a speed of one this is that frame, bit by bit.
+    fn smooth(s: *const Sample, position: f64, speed: f64) f32 {
+        const pass: f32 = @floatCast(1 / @max(1, speed));
+        const half: i32 = @intFromFloat(@min(Reader.most, @ceil(Reader.zeros / pass)));
+        const i: i32 = @intFromFloat(@floor(position));
+        const f: f32 = @floatCast(position - @floor(position));
+        if (f == 0 and pass == 1) return s.whole(i);
+        // Far above its own pitch a sound has to do with a softer edge.
+        const by = @max(pass, Reader.zeros / @as(f32, Reader.most));
+        const inside = i >= half and i + half < s.clean.len;
+        var sum: f32 = 0;
+        var all: f32 = 0;
+        var k = 1 - half;
+        while (k <= half) : (k += 1) {
+            const h = Reader.at(@abs(@as(f32, @floatFromInt(k)) - f) * by);
+            sum += h * if (inside) @as(f32, @floatFromInt(s.clean[@intCast(i + k)])) / 32768 else s.whole(i + k);
+            all += h;
+        }
+        return sum / all;
+    }
     /// What the converter of a model gives for this place.
-    fn fetch(s: *const Sample, converter: *const Converter, position: f64) f32 {
+    fn fetch(s: *const Sample, converter: *const Converter, position: f64, speed: f64) f32 {
         const i: i32 = @intFromFloat(@floor(position));
         const f: f32 = @floatCast(position - @floor(position));
         switch (converter.model) {
             .console => return s.read(position),
-            .clean => return curve(.{ s.whole(i - 1), s.whole(i), s.whole(i + 1), s.whole(i + 2) }, f),
+            .clean => return s.smooth(position, speed),
             // Eight bits, and each frame is held until the next.
             .home => return steps(s.whole(i), 8),
             // Memory at a low rate, and pitch by leaving frames out or saying
@@ -200,6 +221,39 @@ pub const Sample = struct {
     fn steps(x: f32, bits: u4) f32 {
         const n: f32 = @floatFromInt(@as(i32, 1) << (bits - 1));
         return std.math.clamp(@round(x * n) / n, -1, 1 - 1 / n);
+    }
+};
+/// The curve that Clean reads its sounds with: a sine over its angle, ended by the window
+/// of Kaiser. There are straight lines between its points.
+const Reader = struct {
+    const zeros = 12;
+    /// Frames on each side at most, which is enough for two octaves up.
+    const most = 48;
+    const fine = 256;
+    const curve: [zeros * fine + 2]f32 = blk: {
+        @setEvalBranchQuota(1_000_000);
+        var out: [zeros * fine + 2]f32 = undefined;
+        const top = bessel(8);
+        for (&out, 0..) |*y, i| {
+            const x: f64 = std.math.pi * @as(f64, i) / fine;
+            const edge: f64 = @as(f64, i) / (zeros * fine);
+            y.* = if (i == 0) 1 else if (i % fine == 0 or edge >= 1) 0 else @floatCast(@sin(x) / x * bessel(8 * @sqrt(1 - edge * edge)) / top);
+        }
+        break :blk out;
+    };
+    fn bessel(x: f64) f64 {
+        var sum: f64 = 1;
+        var term: f64 = 1;
+        for (1..24) |k| {
+            term *= (x / 2 / k) * (x / 2 / k);
+            sum += term;
+        }
+        return sum;
+    }
+    fn at(x: f32) f32 {
+        const y = @min(x, zeros) * fine;
+        const i: usize = @intFromFloat(y);
+        return curve[i] + (curve[i + 1] - curve[i]) * (y - @as(f32, @floatFromInt(i)));
     }
 };
 /// A virtual recording clock in the sample's time base. Quantize the memory
@@ -718,9 +772,9 @@ const Voice = struct {
         const octaves = (@as(f64, p.tune) + w.bend + v.bent + v.shift) / 12 + sweep;
         const ratio_hz = @as(f64, s.rate) / w.sample_rate;
         const speed = if (octaves == 0) ratio_hz else ratio_hz * @exp2(octaves);
-        var heard = s.fetch(converter, v.position);
+        var heard = s.fetch(converter, v.position, speed);
         const back = v.backwards != v.returns;
-        if (v.ring.on) heard = v.ring.blend(s, converter, heard, v.position, back);
+        if (v.ring.on) heard = v.ring.blend(s, converter, heard, v.position, back, speed);
         if (p.model != .console) {
             // The reconstruction filter follows the playback clock, including
             // transposition, DROPs, pitch bend and the captured sample rate.
@@ -892,7 +946,7 @@ const Ring = struct {
         return best;
     }
     /// What is heard as the seam comes near: more and more of the other side.
-    fn blend(r: *const Ring, s: *const Sample, converter: *const Converter, x: f32, position: f64, back: bool) f32 {
+    fn blend(r: *const Ring, s: *const Sample, converter: *const Converter, x: f32, position: f64, back: bool, speed: f64) f32 {
         if (r.fade < 1) return x;
         const long = r.to - r.from;
         const left = if (back) position - r.from else r.to - position;
@@ -900,7 +954,7 @@ const Ring = struct {
         const other = if (back) position + long else position - long;
         if (other > @as(f64, @floatFromInt(s.data.len - 1))) return x;
         const share_of_it: f32 = @floatCast(1 - left / r.fade);
-        return x + (s.fetch(converter, other) - x) * share_of_it;
+        return x + (s.fetch(converter, other, speed) - x) * share_of_it;
     }
     fn turn(r: *const Ring, position: *f64, back: bool, returns: *bool) void {
         const long = r.to - r.from;
@@ -1199,7 +1253,7 @@ test "Wolf 16 Variable has exact signed PCM codes at every depth and never edits
         for (pcm, 0..) |raw, i| {
             const x = @as(f32, @floatFromInt(raw)) / 32768;
             const code = std.math.clamp(@round(x * steps), -steps, steps - 1);
-            try t.expectEqual(code / steps, sample.fetch(&converter, @floatFromInt(i)));
+            try t.expectEqual(code / steps, sample.fetch(&converter, @floatFromInt(i), 1));
             try t.expectEqual(x, sample.whole(@intCast(i)));
         }
     }
@@ -1226,6 +1280,65 @@ test "Wolf 16 capture clocks, code ceilings, preamp and sample hold work in sour
     }
 }
 
+test "Wolf 16 Clean gives back the frames as they are, and nothing folds when it plays higher" {
+    const t = std.testing;
+    const rate = 48000;
+    const long = 6000;
+    var data: [long]i16 = undefined;
+    const clean = Converter.init(&.{ .model = .clean });
+    // From this many frames a second, so many hertz, this much faster by the key.
+    const Case = struct { from: f64, hz: f64, key: f64, falls: bool = false };
+    for ([_]Case{
+        .{ .from = 44100, .hz = 1000, .key = 1 },
+        .{ .from = 44100, .hz = 10000, .key = 1 },
+        .{ .from = 44100, .hz = 15000, .key = 1 },
+        .{ .from = 48000, .hz = 1000, .key = 1.4983 },
+        .{ .from = 48000, .hz = 8000, .key = 2 },
+        .{ .from = 48000, .hz = 3000, .key = 4 },
+        .{ .from = 48000, .hz = 7000, .key = 0.5 },
+        // These would be above what the output can hold.
+        .{ .from = 44100, .hz = 15000, .key = 2, .falls = true },
+        .{ .from = 96000, .hz = 32000, .key = 1, .falls = true },
+    }) |c| {
+        for (&data, 0..) |*x, i| x.* = @intFromFloat(@round(16000 * @sin(std.math.tau * c.hz / c.from * @as(f64, @floatFromInt(i)))));
+        const s = Sample{ .data = &data, .clean = &data, .rate = @floatCast(c.from) };
+        for (0..long) |i| try t.expectEqual(s.whole(@intCast(i)), s.fetch(&clean, @floatFromInt(i), 1));
+        const speed = c.from / rate * c.key;
+        const w = std.math.tau * c.hz * c.key / rate;
+        const n: usize = @intFromFloat(@min(4000, (long - 200) / speed));
+        // Whatever is not this tone, found by taking the best fit of it away.
+        var ss: f64 = 0;
+        var cc: f64 = 0;
+        var sc: f64 = 0;
+        var xs: f64 = 0;
+        var xc: f64 = 0;
+        var xx: f64 = 0;
+        for (0..n) |i| {
+            const k: f64 = @floatFromInt(i);
+            const x: f64 = s.fetch(&clean, 100 + k * speed, speed);
+            const a = @sin(w * k);
+            const b = @cos(w * k);
+            ss += a * a;
+            cc += b * b;
+            sc += a * b;
+            xs += x * a;
+            xc += x * b;
+            xx += x * x;
+        }
+        const m: f64 = @floatFromInt(n);
+        const full = 0.5 * (16000.0 / 32768.0) * (16000.0 / 32768.0);
+        if (c.falls) {
+            try t.expect(10 * @log10(xx / m / full) < -70);
+            continue;
+        }
+        const det = ss * cc - sc * sc;
+        const p = (xs * cc - xc * sc) / det;
+        const q = (xc * ss - xs * sc) / det;
+        const rest = @max(1e-12, (xx - p * xs - q * xc) / m);
+        try t.expectApproxEqAbs(0, 10 * @log10((p * p + q * q) / 2 / full), 0.05);
+        try t.expect(10 * @log10(rest / full) < -70);
+    }
+}
 test "Wolf 16 converter precedes velocity even during reverse looping and stops on release" {
     const t = std.testing;
     var soft = Self{};

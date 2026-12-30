@@ -29,7 +29,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -382,6 +382,18 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             companion = .fm1;
             continue;
         }
+        // A skin by its name, and one for the open track or its first effect.
+        if (std.mem.startsWith(u8, x, "skin=") or std.mem.startsWith(u8, x, "track-skin=") or std.mem.startsWith(u8, x, "device-skin=")) {
+            const eq = std.mem.findScalar(u8, x, '=').?;
+            if (ui.look.wardrobe == null) ui.look.wardrobe = try .create(alloc);
+            const w = ui.look.wardrobe.?;
+            const skin = w.at(w.find(x[eq + 1 ..]) orelse return error.UnknownOption);
+            var room: [Session.longest]u32 = undefined;
+            if (x[0] == 's') ui.look.wear(skin) else if (x[0] == 't') s.goal(s.open.strip).skin = skin.name else for (s.instrument(s.open.strip, &room)) |id| {
+                s.patch.find(id).?.skin = skin.name;
+            }
+            continue;
+        }
         if (std.mem.eql(u8, x, "mixer-window")) {
             companion = .mixer;
             ui.tab = .mix;
@@ -433,6 +445,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         if (std.mem.startsWith(u8, x, "settings-")) {
             const page = std.meta.stringToEnum(Ui.Preferences.Page, x["settings-".len..]) orelse return error.UnknownOption;
             ui.preferences.current = page;
+            if (page == .look and ui.look.wardrobe == null) ui.look.wardrobe = try .create(alloc);
             if (page == .audio) {
                 if (audio == null) audio = try Audio.create(alloc, 48000);
                 Interface.Fake.reset();
@@ -595,6 +608,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         .mixer => Ui.MixerWindow.draw(ui, s),
         .emerald => {
             if (!ui.screen.ensure()) return error.OutOfMemory;
+            ui.look.begin(&ui.screen);
             emerald.draw(&ui.screen, s, false);
         },
         .consoles => {

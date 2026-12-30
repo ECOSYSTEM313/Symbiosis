@@ -17,7 +17,7 @@ This review reads other open-source music programs for features worth having. Ev
 | 7 | [One spectrum for several tracks](#7-one-spectrum-for-several-tracks) | Ardour | **Built** on 29 December 2026 | Medium |
 | 8 | [Effects on a single clip](#8-effects-on-a-single-clip) | Ardour, Tracktion | Fades, gain and polarity | Large |
 | 9 | [Tunings](#9-tunings) | LMMS, Helio | Temperaments in one circuit only | Medium |
-| 10 | [SFZ and SoundFont files](#10-sfz-and-soundfont-files) | openDAW | None | Medium |
+| 10 | [SFZ and SoundFont files](#10-sfz-and-soundfont-files) | openDAW | None | Large |
 | 11 | [Open Sound Control](#11-open-sound-control) | Ardour, Bespoke, ossia score | None | Medium |
 
 Items 1 to 3 change how a song is made in a clip grid. Item 6 is small and makes every recording more exact, so it fits in between.
@@ -87,7 +87,7 @@ LMMS 1.3 alpha has other tunings and keyboard maps, and Helio is built around un
 
 ### 10. SFZ and SoundFont files
 
-openDAW plays SoundFonts, and users ask for SFZ in [LMMS](https://github.com/LMMS/lmms/issues/3277) and [Hydrogen](https://github.com/hydrogen-music/hydrogen/issues/987). Wolf 16 already has loops, key ranges and layers, so this is a matter of reading the files and saying what could not be taken over.
+openDAW plays SoundFonts, and users ask for SFZ in [LMMS](https://github.com/LMMS/lmms/issues/3277) and [Hydrogen](https://github.com/hydrogen-music/hydrogen/issues/987). Wolf 16 has loops, key ranges and layers by velocity, but its sounds are mono, only one zone answers a key, and envelope and filter are shared by all zones. That comes first, and then reading the files and saying what could not be taken over.
 
 ### 11. Open Sound Control
 

@@ -11,6 +11,7 @@ const Engine = @import("../rack/engine.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
+const Skin = @import("ui/theme/skin.zig");
 const Label = @import("../rack/label.zig");
 const Tape = Module.Tape;
 const Drum = @import("../rack/drum.zig");
@@ -223,6 +224,9 @@ bouncing: bool = false,
 looking: bool = false,
 /// What a clip is being taken apart into, if one is.
 parting: ?@import("apart.zig").Want = null,
+/// The own skins that tracks and devices of this song wear, so that they look the same on
+/// another computer.
+skins: std.ArrayList(Skin) = .empty,
 /// What can be taken back.
 history: @import("history.zig") = .{},
 recorder: Recorder = .{},
@@ -371,6 +375,7 @@ pub fn destroy(s: *Session) void {
     s.patch.deinit();
     s.chronicle.deinit(alloc);
     s.lyrics.deinit(alloc);
+    s.skins.deinit(alloc);
     s.trail.deinit(alloc);
     s.time.deinit(s);
     for (s.strips.items) |*x| {
@@ -380,6 +385,19 @@ pub fn destroy(s: *Session) void {
     s.strips.deinit(alloc);
     s.places.deinit(alloc);
     alloc.destroy(s);
+}
+pub fn skinBy(s: *const Session, name: []const u8) ?*const Skin {
+    return for (s.skins.items) |*x| {
+        if (std.mem.eql(u8, x.name.text(), name)) break x;
+    } else null;
+}
+/// The song takes a skin along, in place of an older one of that name.
+pub fn keepSkin(s: *Session, skin: *const Skin) !void {
+    for (s.skins.items) |*x| if (std.mem.eql(u8, x.name.text(), skin.name.text())) {
+        x.* = skin.*;
+        return;
+    };
+    try s.skins.append(s.engine.alloc, skin.*);
 }
 pub fn discard(s: *Session, x: *Slot) void {
     if (x.body == .sound) x.body.sound.comp.release();

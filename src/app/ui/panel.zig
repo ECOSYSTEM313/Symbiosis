@@ -245,7 +245,7 @@ pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i3
     const name = if (m.kind == .courier) nameOf(m, index).? else if (m.kind == .macros) (if (index < Module.Macros.count) Reins.nameOf(s, m.id, index, &led) else null) orelse p.name else if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
     const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else if (m.kind == .courier) Courier.shown(m, index, v, &buf) else shown(p, v, &buf);
     ui.screen.center(.small, x + unit / 2, y + 7, if (learning) style.cv else if (turning) style.bright else style.dim, if (own != null) style.brief(&brief, says, 8) else fit(says, 8), 0);
-    ui.look.drawKnob(&ui.screen, m.id, x + unit / 2, y + 31, true, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
+    ui.look.drawKnob(&ui.screen, x + unit / 2, y + 31, true, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
     dot(ui, s, m, index, x + unit / 2, y + 43);
     ui.hit(x, y, unit, 50, .{ .knob = what });
     // Its name asks for another parameter.
@@ -291,7 +291,7 @@ fn keyOf(m: *const Module, index: usize, v: i32, buf: *[16]u8) ?[]const u8 {
 /// A name with a knob below. The caller says what it does.
 pub fn knob(ui: *Ui, x: i32, y: i32, name: []const u8, ink: u32, from: f32, value: f32, color: u32) void {
     ui.screen.center(.small, x, y + 7, ink, name, 0);
-    ui.look.drawKnob(&ui.screen, 0, x, y + 31, true, from, value, color);
+    ui.look.drawKnob(&ui.screen, x, y + 31, true, from, value, color);
 }
 /// A name above a word between two arrows. The caller says what they do.
 pub fn choice(ui: *Ui, x: i32, y: i32, name: []const u8, word: []const u8) void {

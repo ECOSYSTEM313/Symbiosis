@@ -31,6 +31,12 @@ pub fn nudge() Obj {
     return @as(F, @ptrCast(&objc_msgSend))(objc_getClass("NSEvent"), sel_registerName("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"), 15, .{ .x = 0, .y = 0 }, 0, 0, 0, null, 0, 0, 0);
 }
 
+/// The head of a window is dark or light like its skin. For the usual one the system decides.
+pub fn dress(window: Obj, skin: *const @import("ui/theme/skin.zig")) void {
+    const name: ?Text = if (skin.standard()) null else if (skin.light()) "NSAppearanceNameAqua" else "NSAppearanceNameDarkAqua";
+    call(void, window, "setAppearance:", .{if (name) |n| call(?Obj, objc_getClass("NSAppearance"), "appearanceNamed:", .{string(n)}) else null});
+}
+
 /// Inverse of the layer's resize transform. An ultrawide or portrait window
 /// can reach one canvas limit well before the other.
 pub fn mapped(at: Point, bounds: Rect, w: i32, h: i32) [2]i32 {

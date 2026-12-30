@@ -1,123 +1,134 @@
-//! Four vintage & modern meter renderers:
-//! 60s Warm Backlit Analog VU, 70s Orange Gas-Plasma Bar, 80s Segmented LED Ladder,
-//! and Modern Smooth Studio Meter.
+//! Seven meters, each as a column beside a fader and as the wide one above the master.
+//! All of them show the same peaks on the same scale.
 const std = @import("std");
 const Screen = @import("../../screen.zig");
-const Palette = @import("palette.zig").Palette;
+const Palette = @import("kit.zig").Palette;
 
-pub const MeterStyle = enum {
-    vu_60s,
-    plasma_70s,
-    led_80s,
-    modern_bar,
+pub const Meter = enum {
+    needle,
+    plasma,
+    ladder,
+    bar,
+    lcd,
+    eye,
+    dots,
 
-    pub const names = [_][]const u8{
-        "60s Analog VU",
-        "70s Plasma",
-        "80s LED Ladder",
-        "Modern Bar",
-    };
+    pub const names = [_][]const u8{ "Needle", "Plasma", "LED Ladder", "Bar", "LCD", "Magic Eye", "Dots" };
 };
+const lamp_green = 0x5dffb0;
 
 fn fl(v: anytype) f32 {
     return @floatFromInt(v);
 }
-
-/// Draw a vertical channel level meter at (x, y) with width w, height travel,
-/// lit height in pixels, unity line offset from bottom, and peak clip state.
-pub fn drawVertical(
-    g: *Screen,
-    style_kind: MeterStyle,
-    p: *const Palette,
-    x: i32,
-    y: i32,
-    w: i32,
-    travel: i32,
-    lit: i32,
-    unity: i32,
-    clip: bool,
-) void {
+/// `lit` is how much of its travel lights up, and `unity` where full scale is.
+pub fn draw(g: *Screen, what: Meter, p: *const Palette, x: i32, y: i32, w: i32, travel: i32, lit: i32, unity: i32, clip: bool) void {
     const floor = y + travel;
-    g.rect(x, y - 2, w, travel + 4, p.well);
-
-    switch (style_kind) {
-        .vu_60s => {
-            // Warm amber backlit vertical VU column with brass bezel.
+    const high = std.math.clamp(lit, 0, travel);
+    // From here on it is nearly full.
+    const near = @divTrunc(unity * 7, 10);
+    g.rect(x, y - 2, w, travel + 4, p.glass);
+    switch (what) {
+        .needle => {
             g.frame(x, y - 2, w, travel + 4, p.trim);
-            const h = std.math.clamp(lit, 0, travel);
-            if (h > 0) {
-                const warm_h = @min(h, unity);
-                g.rect(x + 2, floor - warm_h, w - 4, warm_h, 0xe8b566);
-                if (h > unity) g.rect(x + 2, floor - h, w - 4, h - unity, p.lamp_clip);
-            }
-            g.rect(x + 1, floor - unity, w - 2, 1, p.text);
+            g.rect(x + 2, floor - @min(high, unity), w - 4, @min(high, unity), 0xe8b566);
+            if (high > unity) g.rect(x + 2, floor - high, w - 4, high - unity, p.clip);
+            g.rect(x + 1, floor - unity, w - 2, 1, 0xf6ebd6);
         },
-        .plasma_70s => {
-            // 1970s high-density neon-orange gas-plasma bar graph (2px pitch).
+        .plasma => {
             var h: i32 = 0;
             while (h + 2 <= travel) : (h += 3) {
                 const shade: u32 = if (h >= unity) 0xff5a36 else 0xff9d3b;
-                g.rect(x + 2, floor - h - 2, w - 4, 2, if (h < lit) shade else Screen.mix(p.well, shade, 1, 10));
+                g.rect(x + 2, floor - h - 2, w - 4, 2, if (h < high) shade else Screen.mix(p.glass, shade, 1, 10));
             }
         },
-        .led_80s => {
-            // Classic 1980s green / yellow / red segmented LED ladder (5px pitch).
+        .ladder => {
             var h: i32 = 0;
             while (h + 3 <= travel) : (h += 5) {
-                const shade: u32 = if (h >= unity) p.lamp_clip else if (h > @divTrunc(unity * 7, 10)) p.lamp_warn else p.lamp_ok;
-                g.rect(x + 2, floor - h - 3, w - 4, 3, if (h < lit) shade else Screen.mix(p.well, shade, 1, 9));
+                const shade = level(p, h, near, unity);
+                g.rect(x + 2, floor - h - 3, w - 4, 3, if (h < high) shade else Screen.mix(p.glass, shade, 1, 9));
             }
         },
-        .modern_bar => {
-            // Smooth continuous modern digital bar with crisp unity tick.
-            const h = std.math.clamp(lit, 0, travel);
-            if (h > 0) {
-                const safe = @min(h, @divTrunc(unity * 7, 10));
-                if (safe > 0) g.rect(x + 2, floor - safe, w - 4, safe, p.lamp_ok);
-                if (h > safe) {
-                    const mid = @min(h, unity) - safe;
-                    if (mid > 0) g.rect(x + 2, floor - safe - mid, w - 4, mid, p.lamp_warn);
-                }
-                if (h > unity) g.rect(x + 2, floor - h, w - 4, h - unity, p.lamp_clip);
+        .bar => {
+            for ([_]i32{ 0, near, unity }, [_]i32{ near, unity, travel }) |low, top| {
+                const part = @min(high, top) - low;
+                if (part > 0) g.rect(x + 2, floor - low - part, w - 4, part, level(p, low, near - 1, unity));
             }
-            g.rect(x + 1, floor - unity, w - 2, 1, p.line);
+            g.rect(x + 1, floor - unity, w - 2, 1, 0x5a637c);
+        },
+        .lcd => {
+            // Dark segments on paper that is lit from behind.
+            g.rect(x + 1, y - 1, w - 2, travel + 2, p.paper);
+            var h: i32 = 0;
+            while (h + 2 <= travel) : (h += 3) g.rect(x + 3, floor - h - 2, w - 6, 2, if (h < high) p.print else Screen.mix(p.paper, p.print, 1, 12));
+            g.rect(x + 1, floor - unity, w - 2, 1, p.print);
+        },
+        .eye => {
+            // The shadow closes from both sides, the louder the narrower.
+            g.rect(x + 2, y, w - 4, travel, Screen.mix(p.glass, lamp_green, 1, 6));
+            const half = @divTrunc(w - 4, 2);
+            for (0..@intCast(high)) |i| {
+                const k: i32 = @intCast(i);
+                const open = @divTrunc(half * (high - k), @max(1, @min(high, 40)));
+                const part = std.math.clamp(open, 1, half);
+                const shade: u32 = if (k >= unity) p.clip else lamp_green;
+                g.rect(x + 2 + half - part, floor - k - 1, 2 * part, 1, shade);
+            }
+            g.rect(x + 1, floor - unity, w - 2, 1, 0xd8ffe9);
+        },
+        .dots => {
+            const r = fl(w - 4);
+            var h: i32 = 0;
+            while (h + w <= travel) : (h += w) {
+                const shade = level(p, h, near, unity);
+                g.disc(fl(2 * x + w), fl(2 * (floor - h) - w), r - 2, if (h < high) shade else Screen.mix(p.glass, shade, 1, 7), 1);
+            }
         },
     }
-    // Peak overload clip lamp at top of meter.
-    g.rect(x + 2, y - 8, w - 4, 4, if (clip) p.lamp_clip else Screen.mix(p.well, p.lamp_clip, 1, 4));
+    // The lamp for too much.
+    g.rect(x + 2, y - 8, w - 4, 4, if (clip) p.clip else Screen.mix(p.glass, p.clip, 1, 4));
+}
+fn level(p: *const Palette, h: i32, near: i32, unity: i32) u32 {
+    return if (h >= unity) p.clip else if (h > near) p.warn else p.fine;
 }
 
-/// Draw a wide analog/vintage master bridge VU meter at (x, y, w, h) with peak in linear [0..2].
-pub fn drawBridge(g: *Screen, style_kind: MeterStyle, p: *const Palette, x: i32, y: i32, w: i32, h: i32, db_val: f32) void {
+/// The highest peak in decibels below full scale, and not a mean as on a real VU meter.
+pub fn wide(g: *Screen, what: Meter, p: *const Palette, x: i32, y: i32, w: i32, h: i32, db: f32) void {
     const cx = x + @divTrunc(w, 2);
-    const cy = y + h - 6;
+    const t = std.math.clamp(db / 20, -1, 0);
     g.rect(x, y, w, h, 0x0e1010);
-    const paper = if (style_kind == .led_80s or style_kind == .modern_bar) p.well else p.vu_paper;
-    const ink = if (style_kind == .led_80s or style_kind == .modern_bar) p.accent else p.vu_ink;
+    if (what == .eye) {
+        // Looked at from above: a fan of light that closes.
+        const r = fl(h - 10);
+        const mx = fl(2 * cx);
+        const my = fl(2 * y + h);
+        g.disc(mx, my, r, Screen.mix(p.glass, lamp_green, 1, 5), 1);
+        const open = (1 + t) * 0.94 * std.math.pi;
+        const rays = 72;
+        for (0..rays) |i| {
+            const a = (fl(i) + 0.5) / rays * open;
+            for ([_]f32{ -1, 1 }) |side| g.line(mx + side * @sin(a) * r * 0.36, my + @cos(a) * r * 0.36, mx + side * @sin(a) * (r - 3), my + @cos(a) * (r - 3), 5, if (db > -1) p.clip else lamp_green);
+        }
+        g.disc(mx, my, r * 0.34, 0x101010, 1);
+        return;
+    }
+    const lights = what == .ladder or what == .bar or what == .dots;
+    const paper = if (lights) p.glass else p.paper;
+    const ink = if (lights) p.fine else p.print;
     g.rect(x + 2, y + 2, w - 4, h - 4, Screen.mix(paper, 0x000000, 1, 8));
     g.rect(x + 3, y + 4, w - 6, h - 9, paper);
-
+    const span = fl(@min(w - 22, 130));
     var buf: [16]u8 = undefined;
     for (0..21) |k| {
-        const t = fl(k) / 20.0 - 0.5;
-        const dx = t * fl(w - 22);
-        const at = fl(y) + 20.0 + t * t * 31.0;
-        const color: u32 = if (k >= 16) p.lamp_clip else ink;
+        const s = fl(k) / 20 - 0.5;
+        const at = fl(y) + 20 + s * s * 31;
+        const color: u32 = if (k >= 16) p.clip else ink;
         const major = k % 4 == 0;
-        g.line((fl(cx) + dx) * 2, at * 2, (fl(cx) + dx * 0.92) * 2, at * 2 + @as(f32, if (major) 10 else 5), 2, color);
-        if (major) {
-            const txt = std.fmt.bufPrint(&buf, "{d}", .{@as(i32, @intCast(k)) - 20}) catch "";
-            g.center(.small, cx + @as(i32, @intFromFloat(dx)), @as(i32, @intFromFloat(at)) - 8, color, txt, 0);
-        }
+        g.line((fl(cx) + s * span) * 2, at * 2, (fl(cx) + s * span * 0.92) * 2, at * 2 + @as(f32, if (major) 10 else 5), 2, color);
+        if (major) g.center(.small, cx + @as(i32, @intFromFloat(s * span)), @as(i32, @intFromFloat(at)) - 8, color, std.fmt.bufPrint(&buf, "{d}", .{@as(i32, @intCast(k)) - 20}) catch "", 0);
     }
-    const label = switch (style_kind) {
-        .vu_60s => "VU",
-        .plasma_70s => "PPM",
-        .led_80s => "PEAK",
-        .modern_bar => "dBFS",
-    };
-    g.center(.small, cx, y + 39, ink, label, 1);
-    const t = std.math.clamp(db_val / 20.0, -1.0, 0.0) + 0.5;
-    g.line(fl(cx * 2), fl(cy * 2), (fl(cx) + t * fl(w - 22)) * 2, (fl(y) + 19.0 + t * t * 31.0) * 2, 3, p.vu_needle);
+    g.center(.small, cx, y + 39, ink, "PEAK", 1);
+    const cy = y + h - 6;
+    const s = t + 0.5;
+    g.line(fl(cx * 2), fl(cy * 2), (fl(cx) + s * span) * 2, (fl(y) + 19 + s * s * 31) * 2, 3, p.needle);
     g.disc(fl(cx * 2), fl(cy * 2), 8, ink, 1);
 }

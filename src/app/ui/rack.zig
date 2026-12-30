@@ -397,6 +397,9 @@ fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     const g = &ui.screen;
     const m = s.patch.find(b.id) orelse return;
     const d = Module.describe(b.kind);
+    const window = ui.look.dress(g, s, if (s.stripOf(b.id)) |i| s.goal(i).skin.text() else "");
+    defer ui.look.back(g, window);
+    _ = ui.look.dress(g, s, Ui.Theme.nameOf(m));
     g.rect(b.x, b.y, b.w, row_h, style.panel);
     g.frame(b.x, b.y, b.w, row_h, if (ui.focus == .device and ui.focus.device == b.id) style.bright else style.edge);
     // Clicks on a panel's bare parts must not pan the rack.

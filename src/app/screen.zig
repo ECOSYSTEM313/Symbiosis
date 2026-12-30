@@ -4,6 +4,7 @@ const std = @import("std");
 const font = @import("font.zig");
 const signs = @import("signs.zig");
 const Shapes = @import("shapes.zig");
+pub const Ink = @import("ink.zig");
 const alloc = std.heap.page_allocator;
 pub const Face = font.Face;
 const Screen = @This();
@@ -23,6 +24,8 @@ dialed: bool = false,
 list: ?*Shapes = null,
 /// Nothing is drawn outside this part, in device pixels.
 window: Clip = .{ .x0 = 0, .x1 = 0, .y0 = 0, .y1 = 0 },
+/// What another skin makes of the colors. Without one they stay what they are.
+ink: ?*Ink = null,
 
 // Knob arcs reuse one coverage and angle per pixel.
 const sweep = 135;
@@ -144,9 +147,19 @@ pub fn within(s: *Screen, x: i32, y: i32, w: i32, h: i32) void {
 pub fn whole(s: *Screen) void {
     s.window = .{ .x0 = 0, .x1 = s.columns, .y0 = 0, .y1 = s.rows };
 }
+/// From now on colors are what they are, for what is made of metal or wood. The caller
+/// puts back what it gets.
+pub fn bare(s: *Screen) ?*Ink {
+    defer s.ink = null;
+    return s.ink;
+}
+pub fn dyed(s: *const Screen, color: u32) u32 {
+    return if (s.ink) |ink| ink.of(color) else color;
+}
 /// Device pixels, for thin marks and waveform columns.
-pub fn fine(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
+pub fn fine(s: *Screen, x: i32, y: i32, w: i32, h: i32, named: u32) void {
     const c = s.clip(x, y, w, h) orelse return;
+    const color = s.dyed(named);
     if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .fill, .color = color });
     for (c.y0..c.y1) |row| @memset(s.pixels[row * s.columns + c.x0 .. row * s.columns + c.x1], color);
 }
@@ -154,8 +167,9 @@ pub fn rect(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
     s.fine(x * scale, y * scale, w * scale, h * scale, color);
 }
 /// Alpha runs from 0 to 256.
-pub fn tint(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32, alpha: u32) void {
+pub fn tint(s: *Screen, x: i32, y: i32, w: i32, h: i32, named: u32, alpha: u32) void {
     const c = s.clip(x * scale, y * scale, w * scale, h * scale) orelse return;
+    const color = s.dyed(named);
     if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .tint, .color = color, .other = alpha });
     for (c.y0..c.y1) |row| for (s.pixels[row * s.columns + c.x0 .. row * s.columns + c.x1]) |*px| {
         px.* = over(px.*, color, alpha);
@@ -168,8 +182,9 @@ pub fn frame(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
     s.rect(x + w - 1, y + 1, 1, h - 2, color);
 }
 /// Masks with the same key are the same.
-fn stamp(s: *Screen, x: i32, y: i32, size: font.Cell, mask: []const u8, color: u32, key: u64) void {
+fn stamp(s: *Screen, x: i32, y: i32, size: font.Cell, mask: []const u8, named: u32, key: u64) void {
     const c = s.clip(x, y, @intCast(size.w), @intCast(size.h)) orelse return;
+    const color = s.dyed(named);
     if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .mask, .color = color, .mask = l.maskOf(key, mask), .from = .{ x, y }, .wide = @intCast(size.w) });
     for (c.y0..c.y1) |row| for (c.x0..c.x1) |col| {
         const my: usize = @intCast(@as(i32, @intCast(row)) - y);
@@ -233,8 +248,9 @@ pub fn heat(s: *Screen, x: i32, y: i32, w: i32, h: i32, row: []const u8, key: u6
     }
 }
 /// Round shapes take device coordinates so they can move by less than a point.
-pub fn disc(s: *Screen, x: f32, y: f32, r: f32, color: u32, alpha: f32) void {
+pub fn disc(s: *Screen, x: f32, y: f32, r: f32, named: u32, alpha: f32) void {
     const c = s.around(x, y, r + 1) orelse return;
+    const color = s.dyed(named);
     if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .disc, .color = color, .alpha = alpha, .v = .{ x, y, r, 0, 0 } });
     for (c.y0..c.y1) |row| for (c.x0..c.x1) |col| {
         const a = std.math.clamp(r + 0.5 - distance(col, row, x, y), 0, 1) * alpha;
@@ -243,8 +259,9 @@ pub fn disc(s: *Screen, x: f32, y: f32, r: f32, color: u32, alpha: f32) void {
     };
 }
 /// Adds light that fades out at the radius.
-pub fn glow(s: *Screen, x: f32, y: f32, r: f32, color: u32, alpha: f32) void {
+pub fn glow(s: *Screen, x: f32, y: f32, r: f32, named: u32, alpha: f32) void {
     const c = s.around(x, y, r) orelse return;
+    const color = s.dyed(named);
     if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .glow, .color = color, .alpha = alpha, .v = .{ x, y, r, 0, 0 } });
     for (c.y0..c.y1) |row| for (c.x0..c.x1) |col| {
         const dx = @as(f32, @floatFromInt(col)) + 0.5 - x;
@@ -273,12 +290,13 @@ pub fn line(s: *Screen, x0: f32, y0: f32, x1: f32, y1: f32, thick: f32, color: u
     s.stroke(x0, y0, x1, y1, thick, color, 1, true);
 }
 /// Without round ends, the parts of a translucent curve do not overlap.
-pub fn stroke(s: *Screen, x0: f32, y0: f32, x1: f32, y1: f32, thick: f32, color: u32, alpha: f32, round: bool) void {
+pub fn stroke(s: *Screen, x0: f32, y0: f32, x1: f32, y1: f32, thick: f32, named: u32, alpha: f32, round: bool) void {
     const left: i32 = @intFromFloat(@floor(@min(x0, x1) - thick));
     const top: i32 = @intFromFloat(@floor(@min(y0, y1) - thick));
     const w: i32 = @intFromFloat(@ceil(@abs(x1 - x0) + 2 * thick + 1));
     const h: i32 = @intFromFloat(@ceil(@abs(y1 - y0) + 2 * thick + 1));
     const c = s.clip(left, top, w, h) orelse return;
+    const color = s.dyed(named);
     if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .stroke, .color = color, .other = @intFromBool(round), .alpha = alpha, .v = .{ x0, y0, x1, y1, thick } });
     const dx = x1 - x0;
     const dy = y1 - y0;
@@ -295,7 +313,9 @@ pub fn stroke(s: *Screen, x0: f32, y0: f32, x1: f32, y1: f32, thick: f32, color:
     };
 }
 /// Both fractions run along the sweep. The lit arc joins them, and the pointer marks the value.
-pub fn knob(s: *Screen, x: i32, y: i32, small: bool, from: f32, value: f32, track: u32, color: u32) void {
+pub fn knob(s: *Screen, x: i32, y: i32, small: bool, from: f32, value: f32, under: u32, named: u32) void {
+    const track = s.dyed(under);
+    const color = s.dyed(named);
     const d = &s.dials[@intFromBool(small)];
     const size: i32 = @intCast(d.size);
     const left = x * scale - @divTrunc(size, 2);

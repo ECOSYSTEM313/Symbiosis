@@ -3,6 +3,7 @@
 //! asked for one of its tracks without being opened.
 const std = @import("std");
 const Session = @import("session.zig");
+const Skin = @import("ui/theme/skin.zig");
 const Project = @import("project.zig");
 const Module = @import("../rack/module.zig");
 const voice = @import("voice.zig");
@@ -149,6 +150,10 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
         if (sort == .audio) s.patch.disconnect(.{ .from = x.module.id, .output = 0, .to = x.channel.id, .input = 0 });
     }
     for (some.items, first..) |t, i| try furnish(alloc, a, s, &f, t, i, &ids, &out);
+    // The skins of the other song, unless this one has them. Only what is worn gets saved.
+    for (f.skins) |*x| if (Skin.heard(x)) |skin| {
+        if (s.skinBy(skin.name.text()) == null) try s.keepSkin(&skin);
+    } else |_| {};
     for (0..f.cables.len) |i| {
         var c = f.cable(i);
         const from = ids.get(c.from) orelse continue;
@@ -251,6 +256,7 @@ fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *cons
             const m = ids.get(entry.id).?;
             for (entry.settings) |v| _ = m.setNamed(v.name, v.value);
             m.off.store(entry.off and m.switches(), .monotonic);
+            m.skin = .from(entry.skin);
             continue;
         }
         if (entry.track != t.module) continue;

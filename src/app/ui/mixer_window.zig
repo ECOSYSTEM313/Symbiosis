@@ -49,14 +49,9 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             };
         },
         .next_mode => |i| if (i >= s.strips.items.len or s.strips.items[i].channel.id != ui.mix.selected) return,
-        .look => |lp| {
-            switch (lp) {
-                .era => |era| ui.look.applyEra(era),
-                .color => |by| ui.look.cycleColorway(by),
-                .knob => |by| ui.look.cycleKnob(by),
-                .fader => |by| ui.look.cycleFader(by),
-                .meter => |by| ui.look.cycleMeter(by),
-            }
+        // The skin belongs to all windows, so the first one changes it.
+        .look => {
+            ui.wants = .{ .look = h.action.look };
             return;
         },
         .mix => |p| {

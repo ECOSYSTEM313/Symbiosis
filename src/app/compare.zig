@@ -382,6 +382,7 @@ const Work = struct {
     fn device(x: *Work, number: ?u8, name: []const u8, old: *const Entry, new: *const Entry) !void {
         const me = nameOf(new);
         if (old.off != new.off) try x.line(number, name, "{s}: {s}", .{ me, if (new.off) "switched off" else "switched on" });
+        if (!std.mem.eql(u8, old.skin, new.skin)) try x.line(number, name, "{s}: {s}", .{ me, if (new.skin.len > 0) try x.print("wears {s}", .{new.skin}) else "looks like the rest" });
         if (old.settings.len != new.settings.len and std.mem.eql(u8, new.kind, "channel")) {
             try x.settings(number, name, me, new.kind, try x.channelSettings(old), try x.channelSettings(new));
         } else try x.settings(number, name, me, new.kind, old.settings, new.settings);

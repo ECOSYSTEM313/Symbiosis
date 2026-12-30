@@ -1,48 +1,75 @@
-# Symbiosis Modular Vintage & Modern GUI System
+# Skins and their files
 
-**Location:** [`src/app/ui/theme/`](../src/app/ui/theme)
+How skins work, how to write one by hand, and where the shapes of the knobs come from. How to use them stands in the [README](../README.md#skins).
 
-This document summarizes the visual research behind vintage audio hardware controls and documents Symbiosis's modular GUI theming & custom device/chain skinning system.
+## What a skin is
 
----
+A skin has 19 colors and three parts: a knob, a fader and a meter. The same skin can be worn by the whole window, by a track or by one device. A device wins over its track, and a track over the window.
 
-## 1. Vintage Hardware Control Research
+| Color | Where it is |
+| --- | --- |
+| `well`, `back`, `panel`, `raised`, `edge` | The five shades that things lie on, from the deepest to the lines around them |
+| `off`, `soft`, `text` | What is switched off, small words, and titles and values |
+| `teal`, `blue`, `yellow`, `red`, `orange`, `violet`, `pink`, `green` | Tracks, buttons and lamps. `teal` is play, `blue` audio, `yellow` control and solo, and `red` record |
+| `body`, `cap`, `mark` | What the knobs and faders are made of. Without them, the kit decides |
 
-Classic studio equipment communicates signal flow, headroom, and tactile precision through physical geometry, surface materials, and lighting:
+Six kits put parts together. Each part can also be chosen alone.
 
-| Era | Iconic Reference Hardware | Chassis & Faceplate | Knobs & Pointers | Faders | Meters |
-| --- | --- | --- | --- | --- | --- |
-| **1960s** | Abbey Road REDD / EMI TG, Pultec EQP-1A, Fairchild 670, Universal Audio 1176 | Warm charcoal/olive bakelite, cream enamel, brass collars | Fluted Bakelite skirts (`bakelite_60s`), tapered Chicken-Head selectors (`chicken_head`) with ivory indicator lines | Heavy sculpted Bakelite wedges (`bakelite_60s`) | Backlit warm ivory/amber moving-coil **Analog VU** meters (`vu_60s`) |
-| **1970s** | Neve 1073/8078, API 2488, Moog Modular, Penny & Giles | Slate-blue steel, brushed aluminum, oiled walnut side cheeks | Silver-capped **Marconi** fluted dials (`marconi_70s`) with radial scale ticks; wide knurled **Moog Skirt** knobs (`moog_skirt`) | Curved chrome **Penny & Giles** saddle faders (`chrome_70s`) with fluted grips & glowing inlay | High-density neon-orange **Gas-Plasma** bar meters (`plasma_70s`) |
-| **1980s** | SSL 4000E/G, Lexicon 480L, Roland Juno/SDE-3000, Eventide H3000 | Deep matte graphite/midnight aluminum, cyan & magenta screen-print | Color-coded domed matte **SSL Caps** (`ssl_80s`) surrounded by bright LED value rings | Matte slate contoured **SSL** fader caps (`ssl_80s`) with neon center line | Green/Yellow/Red segmented **LED Ladders** (`led_80s`) with peak clip lamps |
-| **Modern** | Symbiosis Native Studio | High-contrast dark slate, hairline bezels | Clean radial **Modern Arc** dials (`modern_arc`) | Precision **Modern Flat** faders (`modern_flat`) | Smooth continuous **Modern Bar** meters (`modern_bar`) |
+| Kit | Knob | Fader | Meter | After |
+| --- | --- | --- | --- | --- |
+| `sixties` | Bakelite | Wedge | Needle | Bakelite skirts, brass and warm paper behind a needle |
+| `seventies` | Fluted | Chrome | Plasma | Fluted aluminium, curved chrome and neon bars |
+| `eighties` | Soft Cap | Saddle | LED Ladder | Matte colored caps, rings of light and rows of lamps |
+| `nineties` | Lamp Ring | Wood | LCD | Endless knobs with lamps around them, dark segments on lit paper |
+| `modern` | Arc | Flat | Bar | What Symbiosis began with |
+| `toy` | Bubble | Pebble | Dots | Round, soft and colorful |
 
----
+Four more knobs belong to no kit: **Skirt**, **Pointer**, **Ivory** and **Notch**. The seventh meter is **Magic Eye**. All meters read sample peaks on the same scale, whatever they look like.
 
-## 2. Modular Architecture (`src/app/ui/theme/`)
+## The file
 
-Every visual element is cleanly separated into composable Zig modules rendering through Symbiosis's GPU/CPU-shared `Screen` primitives (`disc`, `line`, `rect`, `fine`, `tint`, `glow`, `knob`):
+A skin is a file named `NAME.skin.json` in `Music/Symbiosis/Skins`:
 
-- **[`palette.zig`](../src/app/ui/theme/palette.zig):** Semantic color token generator combining `Era` (`60s`, `70s`, `80s`, `Modern`) × `Colorway` (`Studio`, `Walnut`, `Neve Blue`, `Emerald`, `Crimson`, `Amber`, `Neon`, `Mono`) × `Faceplate` (`Chassis`, `Brushed`, `Cream`, `Walnut`, `Midnight`).
-- **[`knobs.zig`](../src/app/ui/theme/knobs.zig):** 6 hardware knob renderers (`bakelite_60s`, `marconi_70s`, `moog_skirt`, `ssl_80s`, `chicken_head`, `modern_arc`).
-- **[`faders.zig`](../src/app/ui/theme/faders.zig):** 4 large-format console fader cap renderers (`bakelite_60s`, `chrome_70s`, `ssl_80s`, `modern_flat`).
-- **[`meters.zig`](../src/app/ui/theme/meters.zig):** 4 vertical strip & analog bridge meter renderers (`vu_60s`, `plasma_70s`, `led_80s`, `modern_bar`).
-- **[`studio_builder.zig`](../src/app/ui/theme/studio_builder.zig):** `StudioBuilder` registry holding up to 64 per-device skins (`DeviceSkin`) and 32 per-chain/track skins (`ChainSkin`) so custom devices, Proteins, and FX chains can carry their own custom look-and-feel while inheriting session defaults for unset attributes.
-- **[`root.zig`](../src/app/ui/theme/root.zig):** Unified `Look` struct stored on `Ui` (`ui.look`) with one-click `applyEra()`, `cycleColorway()`, `cycleKnob()`, `cycleFader()`, `cycleMeter()`, and `colorsForDevice(module_id)`.
+```json
+{
+  "symbiosis_skin": 1,
+  "name": "Harbor",
+  "kit": "seventies",
+  "knob": "ivory",
+  "colors": { "back": "0f1c24", "panel": "182a35", "text": "eef4f6", "teal": "5fd3c4" }
+}
+```
 
----
+- Whatever is missing comes from the standard skin, so a few colors are enough.
+- The names of kits, knobs, faders and meters are those of the tables, in lower case and without spaces: `bakelite`, `fluted`, `skirt`, `soft`, `pointer`, `arc`, `ring`, `ivory`, `notch`, `bubble`; `wedge`, `chrome`, `saddle`, `flat`, `wood`, `pebble`; `needle`, `plasma`, `ladder`, `bar`, `lcd`, `eye`, `dots`.
+- A file that is no skin is passed over. One with the name of another skin gets a number behind it.
+- A song keeps a copy of every skin of yours that its tracks and devices wear. Built-in ones are only named.
+- A Protein can name its skin in one of its first twelve lines: `# skin Harbor`. If nobody knows that skin, the device looks like its track.
 
-## 3. Session-Wide Switching & Custom Device Skinning
+## How it is made
 
-- **One-Click Era & Colorway Switching:** The detached Mixer Window header includes live **`60s` / `70s` / `80s` / `MOD`** buttons plus a **`Colorway`** cycler button. Clicking any era switches knobs, faders, meters, and faceplates across the session immediately.
-- **Per-Device & Chain Overrides (`StudioBuilder`):**
-  ```zig
-  ui.look.studio.setDevice(.{
-      .module_id = module.id,
-      .era = .era_60s,
-      .knob = .chicken_head,
-      .colorway = .amber,
-      .faceplate = .cream,
-  });
-  ```
-  `panel.zig` automatically resolves `ui.look.drawKnob(&ui.screen, m.id, ...)` so custom devices, Proteins, and rack modules render with their assigned hardware knobs and colors while all other devices follow the session's active Era and Colorway.
+The code is in [src/app/ui/theme](../src/app/ui/theme) and [ink.zig](../src/app/ink.zig).
+
+- **Everything is drawn in the colors of the standard skin.** An `Ink` between the interface and the picture replaces them. So all pages know all skins, including pages that are written later.
+- **Mixes stay mixes.** A clip is often one eighth of its track color over the panel. The ink finds out which two colors a mix was made of and mixes what the skin has in their place. That is why tints work on light skins too. A test holds it against every skin.
+- **Hardware is not dyed.** Knobs, faders, meters and piano keys have colors of their own.
+- **The standard skin has no ink at all**, so its pictures are the same as before, dot by dot.
+- **A skin costs nothing to speak of.** On an M3 Pro a picture of the rack takes 5.9 ms without one and 5.9 to 6.0 ms with one.
+- **Built-in skins are recipes** of a few colors. The rest is mixed in Oklab, and accents become lighter or darker until they reach a contrast of 4.5 to 1. Clear Dark and Clear Light ask for about 7 to 1. Tests check that for all of them, and that no two tracks look the same.
+
+## What the shapes come from
+
+| Time | Knobs | Faders | Meters |
+| --- | --- | --- | --- |
+| 1960s | Bakelite skirts and pointers with an ivory line | Heavy wedges | Moving needles on ivory paper with a lamp behind |
+| 1970s | Fluted metal with scale marks, wide skirts | Curved chrome with fluted grips | Orange bars of glowing gas |
+| 1980s | Matte domed caps, sorted by color | Contoured caps with a line | Rows of green, yellow and red lamps |
+| 1990s | Endless knobs that show their value on a ring of lamps | Plain wood and plastic | Liquid crystal segments |
+
+These are drawings after the type, and not after one product. No part carries the name of a maker.
+
+## Not done
+
+- The workshop for control surfaces wears the skin of the window. A surface has none of its own.
+- The stage display, the FM-1 window and the studio consoles keep their colors, and so does the tablet app.
+- Skins do not change the size of letters.

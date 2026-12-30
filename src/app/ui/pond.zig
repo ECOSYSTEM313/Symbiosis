@@ -1345,6 +1345,8 @@ pub fn tick(ui: *Ui, s: *Session) bool {
 pub fn draw(ui: *Ui, s: *const Session) void {
     const m = module(ui, s).?;
     const at = parts(ui);
+    const window = ui.look.dress(&ui.screen, s, Ui.Theme.nameOf(m));
+    defer ui.look.back(&ui.screen, window);
     drawSheet(ui, m, at.sheet);
     drawHead(ui, m, at.head);
     drawBench(ui, m, at.bench);
@@ -1373,6 +1375,7 @@ fn drawHead(ui: *Ui, m: *const Module, a: Area) void {
     const Button = struct { label: []const u8, w: i32, color: u32 = style.dim, lit: bool = false, what: Ui.Action, gap: i32 = 3 };
     const list = [_]Button{
         .{ .label = "NEW", .w = 34, .what = .{ .lab = .start } },
+        .{ .label = "SKIN", .w = 38, .color = style.lanes[2], .what = .{ .lab = .skin } },
         .{ .label = "IN PD", .w = 42, .lit = pd.linked, .what = .{ .edit = m.id } },
         .{ .label = "JACKS", .w = 42, .color = if (pd.asks()) style.red else style.dim, .lit = ui.bay.of == m.id, .what = .{ .bay = .{ .open = m.id } } },
         .{ .label = "WRAP", .w = 38, .color = if (l.chosen.count() > 0) style.teal else style.off, .what = .{ .lab = .{ .pond = .wrap } }, .gap = 14 },

@@ -103,16 +103,16 @@ fn header(ui: *Ui, s: *const Session, bank: Bank) void {
         ui.small(413, 7, 60, 22, "KEEP", style.teal, false, .{ .mix = .keep });
         ui.small(481, 7, 60, 22, "CANCEL", style.cv, false, .{ .mix = .cancel });
     } else ui.small(316, 7, 102, 22, "PREVIEW MIX", brass, false, .{ .mix = .preview });
-    // Quick 60s / 70s / 80s / Modern era layout + colorway switcher in the mixer bar.
-    const era_x: i32 = if (s.mix.preview) 549 else 428;
-    if (era_x + 214 < g.w - rail - 4) {
-        const pal = ui.look.colors();
-        for (std.enums.values(Ui.Theme.Era), [_][]const u8{ "60s", "70s", "80s", "MOD" }, 0..) |era, tag, idx| {
-            const bx = era_x + @as(i32, @intCast(idx)) * 34;
-            ui.small(bx, 7, 32, 22, tag, pal.accent, ui.look.era == era, .{ .look = .{ .era = era } });
+    // What it is made of, and the skin that all windows wear.
+    var x: i32 = if (s.mix.preview) 553 else 432;
+    if (x + 328 < g.w - rail - 4) {
+        const skin = ui.look.skin();
+        for (std.enums.values(Ui.Theme.Kit), [_][]const u8{ "60s", "70s", "80s", "90s", "MOD", "TOY" }) |kit, label| {
+            ui.small(x, 7, 30, 22, label, brass, skin.kit == kit, .{ .look = .{ .era = kit } });
+            x += 32;
         }
-        const cw_name = Ui.Theme.Colorway.names[@backingInt(ui.look.colorway)];
-        ui.small(era_x + 140, 7, 72, 22, cw_name, pal.accent_alt, false, .{ .look = .{ .color = 1 } });
+        for ([_]i32{ -1, 1 }, [_][]const u8{ "←", "→" }, [_]i32{ x + 4, x + 114 }) |by, arrow, left| ui.small(left, 7, 20, 22, arrow, muted, false, .{ .look = .{ .step = by } });
+        g.center(.small, x + 69, 18, ivory, style.fit(skin.name.text(), 14), 0);
     }
     if (ui.view_locked) g.text(.small, g.w - rail - 108, 12, style.cv, "VIEW LOCKED");
     g.spaced(.small, g.w - rail + 12, 12, brass, "SYMBIOSIS", 2);
@@ -131,16 +131,6 @@ fn key(m: *const Module, index: usize) Ui.Action {
 
 fn right(g: *Screen, edge: i32, y: i32, color: u32, value: []const u8) void {
     g.text(.small, edge - Screen.measure(.small, value, 0), y, color, value);
-}
-
-// The soft black rim and the coloured cap sit under the native dial's arc.
-fn dial(g: *Screen, x: i32, y: i32, v: f32, ink: u32) void {
-    const cx = fl(x * 2);
-    const cy = fl(y * 2);
-    g.disc(cx, cy + 2, 24, 0x0d1011, 1);
-    g.disc(cx, cy, 19, Screen.mix(frame, ink, 1, 3), 1);
-    g.disc(cx, cy - 2, 16, Screen.mix(frame, ink, 1, 6), 1);
-    g.knob(x, y, true, 0.5, v, line, ink);
 }
 
 fn hzLabel(buf: *[16]u8, hz: i32) []const u8 {
@@ -230,7 +220,7 @@ fn preamp(c: Column, m: *Module, layout: Layout) void {
         const dx = x + @divTrunc(w * @as(i32, @intCast(j)), 4);
         const center = dx + @divTrunc(qw, 2);
         const hue = if (active and (old == null or old.?.panel.bands[j].kind != .off)) color else style.off;
-        ui.look.drawKnob(g, m.id, center, y + 38, true, 0.5, m.shareAt(k, m.heard(k)), hue);
+        ui.look.drawKnob(g, center, y + 38, true, 0.5, m.shareAt(k, m.heard(k)), hue);
         const v = m.nearest(k);
         g.center(.small, center, y + 59, hue, if (v == 0) name else panel.valueOf(m, k, &buf), 0);
         ui.hit(dx, y + 23, qw, 44, key(m, k));
@@ -387,47 +377,8 @@ fn peak(m: *const Module) f32 {
     return if (std.math.isFinite(sample)) @max(0, sample) else 0;
 }
 
-pub const cap_height = 32;
-const cap_width = 42;
-
-// Reflections across a curved chrome face, with a warmer finish on the master.
-// Half-point highlights stay crisp in both the native window and the preview.
-pub fn chrome(g: *Screen, x: i32, y: i32, ink: u32, main: bool) void {
-    const left = x - cap_width / 2;
-    const at = y - cap_height / 2;
-    const tint = if (main) @as(u32, brass) else ivory;
-    g.tint(left - 1, at + 2, cap_width + 3, cap_height, 0x000000, 95);
-    g.rect(left, at + 1, cap_width, cap_height - 2, 0x101416);
-    g.rect(left + 1, at, cap_width - 2, cap_height, 0x101416);
-
-    const stops = [_]struct { u32, u32 }{
-        .{ 1, 0x92999c },  .{ 4, 0xfdfbf2 },  .{ 9, 0xb7c0c5 },  .{ 24, 0x657279 },
-        .{ 29, 0x48555e }, .{ 35, 0x53636c }, .{ 50, 0xd5d8d4 }, .{ 54, 0xffffff },
-        .{ 58, 0x929fa6 }, .{ 63, 0x30393d },
-    };
-    for (stops[0 .. stops.len - 1], stops[1..]) |a, b| {
-        var row = a[0];
-        while (row < b[0]) : (row += 1) {
-            const silver = Screen.mix(a[1], b[1], row - a[0], b[0] - a[0]);
-            const metal = Screen.mix(silver, tint, if (main) 4 else 1, 16);
-            const inset: i32 = if (row < 3 or row >= 61) 4 else 2;
-            g.fine(2 * left + inset, 2 * at + @as(i32, @intCast(row)), (cap_width * 2) - inset * 2, 1, metal);
-        }
-    }
-    // Rolled edges and pairs of fluted finger grips.
-    g.tint(left + 1, at + 2, 2, cap_height - 4, 0xffffff, 102);
-    g.tint(left + cap_width - 4, at + 2, 3, cap_height - 4, frame, 96);
-    g.fine(2 * left + 4, 2 * at + 5, 1, cap_height * 2 - 10, 0xfffff9);
-    g.fine(2 * (left + cap_width) - 4, 2 * at + 5, 1, cap_height * 2 - 10, 0xd2d4cd);
-    inline for (.{ -9, -6, 5, 8 }) |dy| {
-        g.tint(left + 5, y + dy, cap_width - 10, 1, frame, 141);
-        g.fine(2 * left + 10, 2 * (y + dy) + 2, 2 * (cap_width - 10), 1, 0xfefdf2);
-    }
-    // Light pipe in a dark enamel inlay. Its centre is the gain reference.
-    g.rect(left + 1, y - 2, cap_width - 2, 4, 0x101719);
-    g.fine(2 * left + 4, 2 * y - 2, 2 * cap_width - 8, 4, ink);
-    g.fine(2 * left + 4, 2 * y - 1, 2 * cap_width - 8, 2, Screen.mix(ink, ivory, 1, 2));
-}
+pub const cap_height = Ui.Theme.faders.cap_height;
+const cap_width = Ui.Theme.faders.cap_width;
 
 fn fader(c: Column, l: Layout, m: *Module, ink: u32) void {
     const ui = c.ui;
@@ -514,6 +465,8 @@ fn bridge(c: Column, m: *Module, l: Layout) void {
 fn column(ui: *Ui, s: *const Session, x: i32, w: i32, index: usize) void {
     const g = &ui.screen;
     const m = s.goal(index);
+    const before = ui.look.dress(g, s, m.skin.text());
+    defer ui.look.back(g, before);
     const main = index == s.strips.items.len;
     const ink = if (main) brass else Ui.grid.colorAt(s, index);
     const chosen = !main and ui.mix.selected == m.id;
@@ -774,6 +727,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.count = 0;
     ui.window = null;
     if (!g.ensure()) return;
+    ui.look.begin(g);
     g.rect(0, 0, g.w, g.h, frame);
     const bank = Bank.layout(ui, s);
     ui.mix.scroll = std.math.clamp(ui.mix.scroll, 0, bank.end);

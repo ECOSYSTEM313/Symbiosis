@@ -193,6 +193,14 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     ui.presets.list.folder = try beside(arena.allocator(), "Music/Symbiosis/Presets");
     ui.presets.list.shared = .{ try beside(arena.allocator(), "Library/Audio/Presets"), "/Library/Audio/Presets" };
     ui.surfaces.shelf.folder = try beside(arena.allocator(), "Music/Symbiosis/Surfaces");
+    if (Ui.Theme.Wardrobe.create(alloc)) |w| {
+        ui.look.wardrobe = w;
+        w.io = system;
+        w.folder = try beside(arena.allocator(), "Music/Symbiosis/Skins");
+        w.file = try beside(arena.allocator(), support ++ "look.json");
+        w.read() catch {};
+        if (w.last()) |*skin| ui.look.wear(skin);
+    } else |_| {}
     ui.board = .{ .put = &putText, .get = &getText };
     ui.streams.usual = try beside(arena.allocator(), support ++ "Watershed");
     if (call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(network_key)})) |p| networkAt(alloc.dupe(u8, std.mem.span(call(Text, p, "UTF8String", .{}))) catch return error.OutOfMemory);
@@ -1204,6 +1212,13 @@ fn reveal() void {
     if (file) |f| if (call(bool, space, "selectFile:inFileViewerRootedAtPath:", .{ f, string("") })) return;
     if (!call(bool, space, "openFile:", .{stringOf(exports) orelse return})) ui.status = "There is no export in this folder yet.";
 }
+/// The folder is there as soon as somebody looks for it, so that skins can be put into it.
+fn showSkins() void {
+    const w = ui.look.wardrobe orelse return;
+    std.Io.Dir.cwd().createDirPath(io, w.folder) catch {};
+    const space = call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{});
+    if (!call(bool, space, "openFile:", .{stringOf(w.folder) orelse return})) ui.status = "The folder with your skins could not be opened.";
+}
 /// Shows the chosen version in the Finder, or the folder of all of them.
 fn revealVersion() void {
     const v = &ui.versions;
@@ -1302,6 +1317,8 @@ fn hearPad(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         call(void, t, "invalidate", .{});
     };
 }
+/// The look that the head of the window belongs to.
+var worn: u32 = 0;
 fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     session.engine.collect();
     if (audio) |a| {
@@ -1353,6 +1370,8 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .exports => chooseExports(),
             .reveal => reveal(),
             .notes => openNotes(),
+            .skins => showSkins(),
+            .look => |p| Ui.Dresser.press(ui, session, p, 0, 0),
             .versions => revealVersion(),
             .trash => trashVersion(),
             .network => chooseNetwork(),
@@ -1366,6 +1385,11 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         }
     }
     if (session.busy()) awake = 3;
+    if (worn != ui.look.stamp) {
+        worn = ui.look.stamp;
+        cocoa.dress(window, ui.look.skin());
+        awake = 3;
+    }
     Windows.refresh(awake != 0);
     if (link) |l| call(void, l, "setPaused:", .{awake == 0 or Layers.glass == null});
     if (awake == 0) return;
@@ -1483,6 +1507,11 @@ fn dropped(_: Obj, _: Obj, info: Obj) callconv(.c) bool {
 }
 fn dropPaths(at: [2]i32, paths: []const []const u8) bool {
     if (paths.len == 0) return false;
+    if (Ui.Dresser.accepts(paths[0])) {
+        Ui.Dresser.import(ui, session, paths[0]);
+        awake = 3;
+        return true;
+    }
     if (ui.preferences.current) |page| {
         const kind = page.kind() orelse return false;
         Ui.Preferences.choose(ui, session, kind, paths);

@@ -4,6 +4,7 @@
 const std = @import("std");
 const synth = @import("synth");
 const midi = @import("midi");
+const Skin = @import("ui/theme/skin.zig");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Patch = @import("../rack/patch.zig");
@@ -97,6 +98,8 @@ pub const File = struct {
     macros: []const Rein = &.{},
     surface: ?Surface = null,
     scene_settings: []const Session.Scene = &.{},
+    /// The own skins that something in the song wears.
+    skins: []const Skin.Text = &.{},
     pub const Surface = struct {
         bubble: bool = false,
         bubble_bank: u2 = 0,
@@ -151,12 +154,14 @@ pub const File = struct {
         device: []const u8 = "",
         courier: ?Controller = null,
         layer: u2 = 0,
+        skin: []const u8 = "",
 
         pub fn jsonStringify(x: Entry, w: *std.json.Stringify) std.json.Stringify.Error!void {
             try w.beginObject();
             inline for (comptime std.meta.fieldNames(Entry)) |name| {
                 if ((!std.mem.eql(u8, name, "courier") or x.courier != null) and
-                    (!std.mem.eql(u8, name, "layer") or x.layer != 0))
+                    (!std.mem.eql(u8, name, "layer") or x.layer != 0) and
+                    (!std.mem.eql(u8, name, "skin") or x.skin.len > 0))
                 {
                     try w.objectField(name);
                     try w.write(@field(x, name));
@@ -767,6 +772,7 @@ pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.
         },
         .courier = if (m.state == .courier) try controllerOf(a, &m.state.courier.config) else null,
         .layer = if (m.state == .pigeon) m.state.pigeon.layer else 0,
+        .skin = try a.dupe(u8, m.skin.text()),
     };
 }
 /// Which numbers modules get: the next ones that are free, those of the project
@@ -830,6 +836,7 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
     if (kind == .drums) m.set(Drum.legacy, 1);
     for (e.settings) |x| _ = m.setNamed(x.name, x.value);
     m.off.store(e.off and m.switches(), .monotonic);
+    m.skin = .from(e.skin);
     for (e.pads) |x| {
         const what = std.meta.stringToEnum(Module.Kind, x.kind) orelse return error.NewerVersion;
         if (kind != .drums or x.pad >= Drum.pads or Module.synthOf(what) == null or s.patch.onPad(m.id, @intCast(x.pad)) != null) return error.NotAProject;
@@ -968,6 +975,7 @@ pub fn takePreset(alloc: std.mem.Allocator, s: *Session, id: u32, text: []const 
         };
     };
     m.off.store(old.off.load(.monotonic), .monotonic);
+    if (m.skin.len == 0) m.skin = old.skin;
     // It gets the place of the old one.
     _ = s.places.pop();
     try s.replace(old, m);
@@ -1949,7 +1957,16 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos, .set_list = set_list },
         .harmony = if (has_harmony) try harmonyOf(a, &s.chords) else null,
         .lyrics = try a.dupe(u8, s.lyrics.text.items),
+        .skins = try skinsOf(a, s),
     };
+}
+fn skinsOf(a: std.mem.Allocator, s: *const Session) ![]const Skin.Text {
+    var all: std.ArrayList(Skin.Text) = .empty;
+    for (s.skins.items) |*x| for (s.patch.modules.items) |m| if (std.mem.eql(u8, m.skin.text(), x.name.text())) {
+        try all.append(a, try x.told(a));
+        break;
+    };
+    return all.items;
 }
 /// Keep a missing assignment visible. A reused module number in a later
 /// version of the song must not silently provide a different backup.
@@ -2514,6 +2531,8 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
     s.snap = f.snap;
     s.patch.offline = source.like != null and !source.stays;
     s.bounce.name = .from(f.export_name);
+    // What cannot be read looks like the rest of the window.
+    for (f.skins) |*x| if (Skin.heard(x)) |skin| try s.keepSkin(&skin) else |_| {};
     for (f.@"export") |x| if (std.meta.stringToEnum(Options.Id, x.name)) |id| {
         _ = s.bounce.set(id, x.value);
     };
