@@ -1,10 +1,11 @@
-//! Vox 330: physically modelled vintage analog vocoder, after the Roland VP-330
-//! Vocoder Plus, Korg VC-10, EMS Vocoder 2000 and Sennheiser VSM-201.
-//! Features 4 authentic cascaded analog filter-bank topologies (10 to 20 bands),
-//! an unvoiced sibilance/consonant detector, built-in analog string/chord/pulse
-//! carriers or external rack sidechain, spectral vowel HOLD freeze, odd/even
-//! stereo band panning, a 3-phase VP-330 BBD ensemble chorus, and modeled
-//! analog output circuitry.
+//! Magpie: a vocoder like those of the seventies. Four banks of filters stand in it, from
+//! ten broad bands to twenty narrow ones. The voice at the input opens the bands, and what
+//! sings through them comes by cable or from its own strings, saws, pulses or breath,
+//! also in the chord of the song. Behind the bank there is an ensemble of three chorus
+//! lines, and a circuit.
+//!
+//! All bands are worked out at once, side by side, and their filters only when a setting
+//! changes. How the machines of the time were wired is known. The numbers are chosen.
 const std = @import("std");
 const d = @import("dsp.zig");
 const studio = @import("studio.zig");
@@ -17,56 +18,83 @@ const Vox330 = @This();
 const tau: f32 = std.math.tau;
 
 pub const Model = enum {
-    vp330,
-    vc10,
-    ems2000,
-    vsm201,
-    pub const names = [_][]const u8{ "VP-330", "VC-10", "EMS 2000", "VSM-201" };
+    ten,
+    twenty,
+    matrix,
+    studio,
+    pub const names = [_][]const u8{ "Strings 10", "Pocket 20", "Matrix 16", "Studio 20" };
+    const Make = struct { bands: usize, low: f32, high: f32, q: f32 };
+    fn make(m: Model) Make {
+        return switch (m) {
+            .ten => .{ .bands = 10, .low = 110, .high = 5400, .q = 0.85 },
+            .twenty => .{ .bands = 20, .low = 100, .high = 7500, .q = 1.10 },
+            .matrix => .{ .bands = 16, .low = 80, .high = 8200, .q = 1.25 },
+            .studio => .{ .bands = 20, .low = 75, .high = 9500, .q = 1.35 },
+        };
+    }
 };
-
 pub const Carrier = enum {
     external,
-    vp_strings,
-    saw_chord,
-    pulse_buzz,
+    strings,
+    saws,
+    pulse,
     whisper,
-    pub const names = [_][]const u8{ "External", "VP Strings", "Saw Chord", "Pulse Buzz", "Whisper" };
+    pub const names = [_][]const u8{ "External", "Strings", "Saw chord", "Pulse buzz", "Whisper" };
 };
-
 pub const Color = enum {
     clean,
-    class_a_1073,
+    transistor,
     triode,
-    varimu,
+    limiter,
     germanium,
-    pub const names = [_][]const u8{ "Clean", "1073 Class-A", "Triode", "Vari-Mu", "Germanium" };
+    pub const names = [_][]const u8{ "Clean", "Class A", "Triode", "Vari-mu", "Germanium" };
+    fn circuit(c: Color) ?studio.Circuit {
+        return switch (c) {
+            .clean => null,
+            .transistor => .class_a_1073,
+            .triode => .triode,
+            .limiter => .varimu,
+            .germanium => .germanium,
+        };
+    }
 };
-
-const max_bands = 20;
-const chorus_len = 2048;
-const chorus_mask = chorus_len - 1;
-
-const Spec = struct {
-    bands: usize,
-    low_hz: f32,
-    high_hz: f32,
-    q_scale: f32,
-    steep: bool,
+/// Which band of the voice opens which one of the carrier.
+pub const Patch = enum {
+    straight,
+    up,
+    down,
+    mirror,
+    pairs,
+    halves,
+    pub const names = [_][]const u8{ "Straight", "Two up", "Two down", "Mirror", "Pairs", "Halves" };
+    fn from(p: Patch, i: usize, n: usize) usize {
+        return switch (p) {
+            .straight => i,
+            .up => (i + 2) % n,
+            .down => (i + n - 2) % n,
+            .mirror => n - 1 - i,
+            .pairs => i ^ 1,
+            .halves => (i + n / 2) % n,
+        };
+    }
 };
+const chords = [_][]const f32{ &.{}, &.{0}, &.{ 0, 12 }, &.{ 0, 7 }, &.{ 0, 4, 7 }, &.{ 0, 3, 7 }, &.{ 0, 5, 7 }, &.{ 0, 4, 7, 11 }, &.{ 0, 3, 7, 10 }, &.{ 0, 3, 7, 14 }, &.{} };
+pub const chord_names = [_][]const u8{ "Carrier", "One note", "Octave", "Fifth", "Major", "Minor", "Fourth", "Major 7", "Minor 7", "Minor 9", "Song" };
 
-fn specOf(model: Model) Spec {
-    return switch (model) {
-        .vp330 => .{ .bands = 10, .low_hz = 110, .high_hz = 5400, .q_scale = 0.85, .steep = false },
-        .vc10 => .{ .bands = 20, .low_hz = 100, .high_hz = 7500, .q_scale = 1.10, .steep = false },
-        .ems2000 => .{ .bands = 16, .low_hz = 80, .high_hz = 8200, .q_scale = 1.25, .steep = true },
-        .vsm201 => .{ .bands = 20, .low_hz = 75, .high_hz = 9500, .q_scale = 1.35, .steep = true },
-    };
+const most = 20;
+const Row = @Vector(most, f32);
+const Bits = @Vector(most, bool);
+fn row(v: f32) Row {
+    return @splat(v);
 }
+/// Oscillators: five notes with two each.
+const waves = 10;
+const Osc = @Vector(waves, f32);
 
 pub const info = Info{
-    .name = "Vox 330",
-    .what = "Vintage analog vocoder",
-    .words = "vocoder vintage roland vp-330 korg vc-10 ems 2000 sennheiser vsm-201 choir strings robot voice formant ensemble",
+    .name = "Magpie",
+    .what = "Vintage vocoder",
+    .words = "vox 330 vocoder vintage analog vp-330 vc-10 choir strings robot voice formant ensemble talk filter bank chord",
     .side = "Carrier",
     .cv = "Pitch",
     .whole = true,
@@ -84,279 +112,325 @@ pub const info = Info{
         d.toggle("HOLD", false),
         d.choice("COLOR", &Color.names, 1),
         d.tenths("OUT DB", -240, 240, 30),
+        d.choice("CHORD", &chord_names, 0),
+        d.choice("PATCH", &Patch.names, 0),
+        d.knob("BRIGHT", 50),
+        d.curved("GLIDE MS", 1, 2000, 10),
     },
 };
 
-// Analysis (modulator/voice) and Synthesis (carrier) cascaded 4th-order bandpass banks.
-ana: [max_bands][2]d.Svf = @splat(@splat(.{})),
-syn: [max_bands][2]d.Svf = @splat(@splat(.{})),
-ana_s: [max_bands]d.Svf.Setup = @splat(.{}),
-syn_s: [max_bands]d.Svf.Setup = @splat(.{}),
-env: [max_bands]f32 = @splat(0),
+/// The same filter for every band, each with its own numbers.
+const Bank = struct {
+    a1: [most]f32 = @splat(0),
+    a2: [most]f32 = @splat(0),
+    a3: [most]f32 = @splat(0),
+    k: [most]f32 = @splat(0),
+    fn set(b: *Bank, i: usize, hz: f32, q: f32, rate: f32) void {
+        const s = d.Svf.Setup.init(.band, hz, q, 0, rate);
+        b.a1[i] = s.a1;
+        b.a2[i] = s.a2;
+        b.a3[i] = s.a3;
+        b.k[i] = s.m1;
+    }
+    const Past = struct { one: Row = @splat(0), two: Row = @splat(0) };
+    inline fn tick(b: *const Bank, p: *Past, x: Row) Row {
+        const a1: Row, const a2: Row, const a3: Row, const k: Row = .{ b.a1, b.a2, b.a3, b.k };
+        const v3 = x - p.two;
+        const v1 = a1 * p.one + a2 * v3;
+        const v2 = p.two + a2 * p.one + a3 * v3;
+        p.one = v1 + v1 - p.one;
+        p.two = v2 + v2 - p.two;
+        return k * v1;
+    }
+};
+listen: Bank = .{},
+speak: Bank = .{},
+heard: [2]Bank.Past = @splat(.{}),
+/// For each side and each stage.
+said: [2][2]Bank.Past = @splat(@splat(.{})),
+levels: Row = @splat(0),
+sides: [2][most]f32 = @splat(@splat(0)),
+/// What the filters were made for.
+made: ?[7]f32 = null,
+model: Model = .ten,
 
-// Unvoiced sibilance detector (high-pass > 3.8 kHz vs low-pass < 1.2 kHz).
-sib_hp: d.Svf = .{},
-sib_lp: d.Svf = .{},
-sib_hp_s: d.Svf.Setup = .{},
-sib_lp_s: d.Svf.Setup = .{},
-sib_hi_env: f32 = 0,
-sib_lo_env: f32 = 0,
+// Consonants.
+sharp: d.Svf = .{},
+blunt: d.Svf = .{},
+sharp_setup: d.Svf.Setup,
+blunt_setup: d.Svf.Setup,
+high: f32 = 0,
+low: f32 = 0,
+fast: f32,
+let: f32,
+unvoiced: f32 = 0,
 noise: d.Noise = .{},
 
-// Built-in analog string/chord/pulse carrier oscillator phases.
-phases: [4]f32 = .{ 0, 0.21, 0.47, 0.73 },
-vib_phase: f32 = 0,
+phases: Osc = blk: {
+    var a: [waves]f32 = undefined;
+    for (&a, 0..) |*x, i| x.* = @mod(@as(f32, @floatFromInt(i)) * 0.6180339, 1);
+    break :blk a;
+},
+/// How far each goes in a frame, in octaves of hertz, now and soon.
+pitches: Osc = @splat(5),
+goals: [waves]f32 = @splat(5),
+steps: Osc = @splat(0),
+gains: [2][waves]f32 = @splat(@splat(0)),
+sounding: usize = 0,
+sway: f32 = 0,
+count: usize = 0,
+begun: bool = false,
 
-// Built-in 3-phase Roland VP-330 BBD Ensemble Chorus.
-chorus_l: [chorus_len]f32 = @splat(0),
-chorus_r: [chorus_len]f32 = @splat(0),
-chorus_head: usize = 0,
-chorus_phase: f32 = 0,
+past: d.Line,
+taps: [3]Pair = @splat(both(0)),
+moves: [3]Pair = @splat(both(0)),
+turn: [2]f32 = .{ 0, 0 },
+ensemble: f32 = 0,
 
-// Modeled analog output circuitry.
 curves: *const [studio.Circuit.count]studio.Curve,
-stage: studio.Stage,
-active_color: Color = .clean,
+stage: ?studio.Stage = null,
+color: Color = .clean,
 dc: Pair = both(0),
+dc_rate: f32,
 
-// Active parameters.
-rate: f32 = 48000,
+rate: f32,
 sided: bool = false,
-model: Model = .vp330,
-carrier: Carrier = .vp_strings,
-bands: usize = 10,
-steep: bool = false,
-base_hz: f32 = 130.81,
+carrier: Carrier = .strings,
 attack: f32 = 0.05,
 release: f32 = 0.01,
 sibilance: f32 = 0.4,
-spread: f32 = 0.65,
-ensemble: f32 = 0.45,
+wanted: f32 = 0,
 hold: bool = false,
-out_gain: f32 = 1.0,
+glide: f32 = 1,
+gain: f32 = 1,
+/// Frames between two looks at everything slow.
+const pace = 16;
 
-pub fn init(_: std.mem.Allocator, rate: f32) !Vox330 {
-    const curves = studio.curves();
+pub fn init(alloc: std.mem.Allocator, rate: f32) !Vox330 {
     return .{
         .rate = rate,
-        .curves = curves,
-        .stage = .{ .curve = &curves[0] },
+        .curves = studio.curves(),
+        .past = try .init(alloc, 0.016 * rate),
+        .sharp_setup = .init(.high, 4000, std.math.sqrt1_2, 0, rate),
+        .blunt_setup = .init(.low, 1200, std.math.sqrt1_2, 0, rate),
+        .fast = d.reach(2, rate),
+        .let = d.reach(12, rate),
+        .dc_rate = d.corner(10, rate),
     };
 }
-
-pub fn deinit(_: *Vox330, _: std.mem.Allocator) void {}
-
-fn configureColor(s: *Vox330, color: Color) void {
-    if (color == s.active_color) return;
-    s.active_color = color;
-    const circuit: ?studio.Circuit = switch (color) {
-        .clean => null,
-        .class_a_1073 => .class_a_1073,
-        .triode => .triode,
-        .varimu => .varimu,
-        .germanium => .germanium,
-    };
-    if (circuit) |k| {
-        s.stage = .{ .curve = &s.curves[@backingInt(k)] };
-        s.stage.set(k, 0, s.rate);
-    }
+pub fn deinit(s: *Vox330, alloc: std.mem.Allocator) void {
+    s.past.deinit(alloc);
 }
 
 pub fn begin(s: *Vox330, p: Reader(info.params), c: *const Clock) void {
-    s.rate = c.rate;
     s.sided = c.sided;
-    s.model = @fromBackingInt(@intCast(p.pick("MODEL")));
     s.carrier = @fromBackingInt(@intCast(p.pick("CARRIER")));
-    const spec = specOf(s.model);
-    if (spec.bands != s.bands) {
-        for (0..max_bands) |i| {
-            s.ana[i] = @splat(.{});
-            s.syn[i] = @splat(.{});
-            s.env[i] = 0;
-        }
-        s.bands = spec.bands;
+    const model: Model = @fromBackingInt(@intCast(p.pick("MODEL")));
+    if (model != s.model) {
+        // Another bank begins with empty filters.
+        s.heard = @splat(.{});
+        s.said = @splat(@splat(.{}));
+        s.levels = @splat(0);
+        s.model = model;
     }
-    s.steep = spec.steep;
-
-    const step = std.math.pow(f32, spec.high_hz / spec.low_hz, 1.0 / @as(f32, @floatFromInt(s.bands - 1)));
-    const base_q = 1.0 / ((@sqrt(step) - 1.0 / @sqrt(step)) * 1.45) * spec.q_scale;
-    const q = std.math.clamp(base_q, 1.6, 12.0);
-    const shift = @exp2(p.get("FORMANT") / 12.0);
-    for (0..s.bands) |i| {
-        const hz = spec.low_hz * std.math.pow(f32, step, @as(f32, @floatFromInt(i)));
-        s.ana_s[i] = .init(.band, @min(0.45 * c.rate, hz), q, 0, c.rate);
-        s.syn_s[i] = .init(.band, std.math.clamp(hz * shift, 40.0, 0.45 * c.rate), q, 0, c.rate);
+    const patch: Patch = @fromBackingInt(@intCast(p.pick("PATCH")));
+    const want = [7]f32{ p.get("MODEL"), p.get("FORMANT"), p.get("SPREAD"), p.get("PATCH"), p.get("BRIGHT"), 0, 0 };
+    if (s.made == null or !std.mem.eql(f32, &s.made.?, &want)) {
+        s.made = want;
+        s.build(patch, @exp2(p.get("FORMANT") / 12), p.part("SPREAD"), p.part("BRIGHT"));
     }
-
-    s.sib_hp_s = .init(.high, 3800.0, 0.707, 0, c.rate);
-    s.sib_lp_s = .init(.low, 1200.0, 0.707, 0, c.rate);
-
-    s.base_hz = 440.0 * @exp2((p.get("NOTE") - 69.0) / 12.0);
-    s.attack = d.reach(p.get("ATTACK") * 0.1, c.rate);
-    s.release = d.reach(p.get("RELEASE"), c.rate);
+    s.attack = d.reach(p.get("ATTACK"), s.rate);
+    s.release = d.reach(p.get("RELEASE"), s.rate);
     s.sibilance = p.part("SIBILANCE");
-    s.spread = p.part("SPREAD");
-    s.ensemble = p.part("ENSEMBLE");
+    s.wanted = p.part("ENSEMBLE");
     s.hold = p.on("HOLD");
-    s.out_gain = d.linear(p.get("OUT DB") * 0.1);
-    s.configureColor(@fromBackingInt(@intCast(p.pick("COLOR"))));
-}
-
-inline fn carrierSample(s: *Vox330, side: Pair, cv: f32) Pair {
-    if (s.carrier == .external and s.sided) return side;
-    if (s.carrier == .whisper) {
-        return .{ s.noise.next() * 0.65, s.noise.next() * 0.65 };
+    s.gain = p.gain("OUT DB");
+    s.glide = 1 - @exp(-pace * 1000 / (p.get("GLIDE MS") * s.rate));
+    const color: Color = @fromBackingInt(@intCast(p.pick("COLOR")));
+    if (color != s.color) {
+        s.color = color;
+        s.stage = null;
+        if (color.circuit()) |k| {
+            s.stage = .{ .curve = &s.curves[@backingInt(k)] };
+            s.stage.?.set(k, 0, s.rate);
+        }
     }
-    s.vib_phase += 5.4 / s.rate;
-    if (s.vib_phase >= 1.0) s.vib_phase -= 1.0;
-    const vib = 1.0 + 0.004 * @sin(tau * s.vib_phase);
-    const hz = std.math.clamp(s.base_hz * @exp2(cv) * vib, 24.0, 0.25 * s.rate);
-
-    const ratios: [4]f32 = switch (s.carrier) {
-        .vp_strings, .external => .{ 1.0, 1.003, 1.997, 2.005 },
-        .saw_chord => .{ 1.0, 1.498, 2.002, 2.996 },
-        .pulse_buzz => .{ 0.998, 1.002, 1.999, 0.5 },
-        .whisper => .{ 1, 1, 1, 1 },
+    s.tune(p.get("NOTE"), p.pick("CHORD"), c);
+}
+fn build(s: *Vox330, patch: Patch, shift: f32, spread: f32, bright: f32) void {
+    const m = s.model.make();
+    const step = std.math.pow(f32, m.high / m.low, 1 / @as(f32, @floatFromInt(m.bands - 1)));
+    const q = std.math.clamp(m.q / ((@sqrt(step) - 1 / @sqrt(step)) * 1.45), 1.6, 12);
+    // Narrow bands hold less of both sounds, and where two of them meet they take
+    // something from each other, unless they are on different sides.
+    const lift = @sqrt(@as(f32, @floatFromInt(m.bands))) * 3.6 * (1 - 0.26 * spread);
+    s.sides = @splat(@splat(0));
+    for (0..most) |i| {
+        if (i >= m.bands) {
+            s.listen.set(i, 1000, 1, s.rate);
+            s.speak.set(i, 1000, 1, s.rate);
+            continue;
+        }
+        const hz = m.low * std.math.pow(f32, step, @floatFromInt(i));
+        s.listen.set(i, @min(0.45 * s.rate, hz), q, s.rate);
+        const out = m.low * std.math.pow(f32, step, @floatFromInt(patch.from(i, m.bands))) * shift;
+        s.speak.set(i, @min(0.45 * s.rate, out), q, s.rate);
+        // A band that is moved to where nobody hears it says nothing.
+        if (out > @min(18000, 0.44 * s.rate) or out < 30) continue;
+        const tilt = std.math.pow(f32, @min(out, 4500) / 900, bright - 0.1);
+        // Every other one goes to the other side, as loud as before in sum.
+        const angle = (1 + spread * 0.8 * @as(f32, if (i % 2 == 0) -1 else 1)) * std.math.pi / 4.0;
+        s.sides[0][i] = lift * tilt * std.math.sqrt2 * @cos(angle);
+        s.sides[1][i] = lift * tilt * std.math.sqrt2 * @sin(angle);
+    }
+}
+/// The notes of the carrier.
+fn tune(s: *Vox330, note: f32, chord: usize, c: *const Clock) void {
+    var notes: [5]f32 = undefined;
+    var n: usize = 0;
+    const list = chords[@min(chord, chords.len - 1)];
+    if (chord == chords.len - 1) if (c.song) |song| {
+        // The notes of the chord, from the one on the knob upwards.
+        const low: i32 = @intFromFloat(@round(note));
+        for (0..12) |up| {
+            const key = low + @as(i32, @intCast(up));
+            if (n < 4 and song.chord >> @intCast(@mod(key, 12)) & 1 != 0) {
+                notes[n] = @floatFromInt(key);
+                n += 1;
+            }
+        }
     };
-    var l: f32 = 0;
-    var r: f32 = 0;
-    for (&s.phases, ratios, 0..) |*ph, rat, idx| {
-        ph.* += (hz * rat) / s.rate;
-        ph.* -= @floor(ph.*);
-        const w: f32 = if (s.carrier == .pulse_buzz)
-            (if (ph.* < 0.38) @as(f32, 0.8) else -0.8)
-        else
-            2.0 * ph.* - 1.0;
-        if (idx % 2 == 0) l += w else r += w;
+    for (list) |up| {
+        notes[n] = note + up;
+        n += 1;
     }
-    return .{ l * 0.38, r * 0.38 };
+    // Without a chord, each carrier is what it was in its machine.
+    const own = n == 0;
+    if (own) {
+        const usual: []const f32 = switch (s.carrier) {
+            .saws => &.{ 0, 7, 12, 19 },
+            .pulse => &.{ 0, 12, -12 },
+            else => &.{ 0, 12 },
+        };
+        for (usual) |up| {
+            notes[n] = note + up;
+            n += 1;
+        }
+    } else if (s.carrier == .strings and n < 5) {
+        notes[n] = notes[0] + 12;
+        n += 1;
+    }
+    const wide: f32 = switch (s.carrier) {
+        .strings, .external => 0.06,
+        .saws => 0.045,
+        else => 0.03,
+    };
+    s.sounding = n;
+    const level = 0.62 / @sqrt(@as(f32, @floatFromInt(n)));
+    s.gains = @splat(@splat(0));
+    for (0..waves) |i| {
+        const k = i / 2;
+        const which = if (k < n) notes[k] else notes[0];
+        const by: f32 = if (i % 2 == 0) wide else -wide;
+        s.goals[i] = (which + by - 69) / 12 + @log2(440.0);
+        if (k >= n) continue;
+        const near = i % 2 == k % 2;
+        s.gains[0][i] = level * @as(f32, if (near) 1 else 0.45);
+        s.gains[1][i] = level * @as(f32, if (near) 0.45 else 1);
+    }
+    if (!s.begun) s.pitches = s.goals;
+    s.begun = true;
 }
-
-fn runEnsemble(s: *Vox330, in: Pair) Pair {
-    if (s.ensemble < 0.001) return in;
-    s.chorus_l[s.chorus_head] = in[0];
-    s.chorus_r[s.chorus_head] = in[1];
-    s.chorus_phase += 0.58 / s.rate;
-    if (s.chorus_phase >= 1.0) s.chorus_phase -= 1.0;
-
-    const readTap = struct {
-        fn f(buf: *const [chorus_len]f32, head: usize, delay: f32) f32 {
-            const d0: usize = @intFromFloat(@floor(delay));
-            const frac = delay - @as(f32, @floatFromInt(d0));
-            const a = (head + chorus_len - d0) & chorus_mask;
-            const b = (head + chorus_len - d0 - 1) & chorus_mask;
-            return buf[a] + frac * (buf[b] - buf[a]);
+/// Everything slow, for the next frames.
+fn slowly(s: *Vox330, cv: f32) void {
+    s.sway += 5.4 * pace / s.rate;
+    s.sway -= @floor(s.sway);
+    s.pitches += (@as(Osc, s.goals) - s.pitches) * @as(Osc, @splat(s.glide));
+    const bent = s.pitches + @as(Osc, @splat(cv + 0.006 * @sin(tau * s.sway)));
+    const hz = @min(@as(Osc, @splat(0.24 * s.rate)), @max(@as(Osc, @splat(16)), @exp2(bent)));
+    s.steps = hz / @as(Osc, @splat(s.rate));
+    // Three lines at a third of a turn from each other, on a slow wave and a quick one.
+    for (&s.turn, [_]f32{ 0.58, 5.9 }) |*x, speed| {
+        x.* += speed * pace / s.rate;
+        x.* -= @floor(x.*);
+    }
+    for (&s.taps, &s.moves, 0..) |*tap, *move, i| {
+        const third = @as(f32, @floatFromInt(i)) / 3;
+        const a = tau * (s.turn[0] + third);
+        const b = tau * (s.turn[1] + third);
+        const goal = (both(9) + Pair{ @sin(a), @cos(a) } * both(3) + Pair{ @sin(b), @cos(b) } * both(0.22)) * both(0.001 * s.rate);
+        if (tap[0] == 0) tap.* = goal;
+        move.* = (goal - tap.*) * both(1.0 / @as(f32, pace));
+    }
+}
+inline fn sung(s: *Vox330) Pair {
+    const one: Osc = @splat(1);
+    const zero: Osc = @splat(0);
+    const step = s.steps;
+    var p = s.phases + step;
+    p = @select(f32, p >= one, p - one, p);
+    s.phases = p;
+    // The jump is rounded over two frames, so that no mirror tones are heard.
+    const jump = struct {
+        inline fn f(at: Osc, by: Osc) Osc {
+            const a = at / by - @as(Osc, @splat(1));
+            const b = (at - @as(Osc, @splat(1))) / by + @as(Osc, @splat(1));
+            const nil: Osc = @splat(0);
+            return @select(f32, at < by, a * a, nil) - @select(f32, at > @as(Osc, @splat(1)) - by, b * b, nil);
         }
     }.f;
-
-    // 3-phase (0, 120, 240 deg) Solina / VP-330 BBD ensemble modulation.
-    const base = 0.009 * s.rate;
-    const exc = 0.0032 * s.rate;
-    var wl: f32 = 0;
-    var wr: f32 = 0;
-    inline for (0..3) |k| {
-        const ang = tau * (s.chorus_phase + @as(f32, @floatFromInt(k)) / 3.0);
-        const dl = base + @sin(ang) * exc;
-        const dr = base + @cos(ang) * exc;
-        wl += readTap(&s.chorus_l, s.chorus_head, dl);
-        wr += readTap(&s.chorus_r, s.chorus_head, dr);
+    var y = p + p - one + jump(p, step);
+    if (s.carrier == .pulse) {
+        // A pulse is one saw minus another one.
+        const width: Osc = @splat(0.38);
+        var q = p + one - width;
+        q = @select(f32, q >= one, q - one, q);
+        y = (y - (q + q - one + jump(q, step)) + zero) * @as(Osc, @splat(0.85));
     }
-    s.chorus_head = (s.chorus_head + 1) & chorus_mask;
-    return in * both(1.0 - 0.45 * s.ensemble) + Pair{ wl * 0.36, wr * 0.36 } * both(s.ensemble);
+    return .{ @reduce(.Add, y * @as(Osc, s.gains[0])), @reduce(.Add, y * @as(Osc, s.gains[1])) };
 }
-
 pub fn tick(s: *Vox330, in: Pair, side: Pair, cv: f32) Pair {
-    // 1. Modulator (voice) analysis & unvoiced sibilance detector.
-    const voice_mono = 0.5 * (in[0] + in[1]);
-    const voice_pair = both(voice_mono);
-    const hi_voice = s.sib_hp.tick(&s.sib_hp_s, voice_pair)[0];
-    const lo_voice = s.sib_lp.tick(&s.sib_lp_s, voice_pair)[0];
-    s.sib_hi_env += (@abs(hi_voice) - s.sib_hi_env) * s.attack;
-    s.sib_lo_env += (@abs(lo_voice) - s.sib_lo_env) * s.attack;
-    const unvoiced = std.math.clamp((s.sib_hi_env - s.sib_lo_env * 0.65) * 4.5, 0.0, 1.0) * s.sibilance;
+    if (s.count == 0) s.slowly(cv);
+    s.count = (s.count + 1) % pace;
+    const voice = 0.5 * (in[0] + in[1]);
 
-    // 2. Carrier generation (external sidechain or built-in vintage analog string/chord).
-    const car = s.carrierSample(side, cv);
-    const sibilant_noise = Pair{ s.noise.next() * unvoiced * 0.55, s.noise.next() * unvoiced * 0.55 };
+    // A consonant has more above 4 kHz than below 1.2, however loud the voice is.
+    const h = @abs(s.sharp.tick(&s.sharp_setup, both(voice))[0]);
+    const l = @abs(s.blunt.tick(&s.blunt_setup, both(voice))[0]);
+    s.high += (h - s.high) * if (h > s.high) s.fast else s.let;
+    s.low += (l - s.low) * if (l > s.low) s.fast else s.let;
+    const share = s.high / (s.high + s.low + 1e-5);
+    const goal = if (s.hold) 0 else std.math.clamp((share - 0.4) * 4, 0, 1) * s.sibilance;
+    s.unvoiced += (goal - s.unvoiced) * s.fast;
 
-    // 3. Cascaded analog filter bank analysis -> envelope follower -> synthesis.
-    var sum = both(0);
-    const norm = (if (s.steep) @as(f32, 6.5) else 3.8) / @sqrt(@as(f32, @floatFromInt(s.bands)));
-    const top_start = s.bands * 2 / 3;
-    for (0..s.bands) |i| {
-        if (!s.hold) {
-            var a = s.ana[i][0].tick(&s.ana_s[i], voice_pair);
-            if (s.steep) a = s.ana[i][1].tick(&s.ana_s[i], a);
-            const mag = @abs(a[0]);
-            const coeff = if (mag > s.env[i]) s.attack else s.release;
-            s.env[i] += (mag - s.env[i]) * coeff;
-        }
-        // Inject unvoiced consonant noise into the upper third of the filter bank.
-        const band_in = if (i >= top_start) car + sibilant_noise else car;
-        var y = s.syn[i][0].tick(&s.syn_s[i], band_in);
-        if (s.steep) y = s.syn[i][1].tick(&s.syn_s[i], y);
-        const gain = s.env[i] * norm;
-        const pan_l: f32 = if (i % 2 == 0) 1.0 else 1.0 - 0.65 * s.spread;
-        const pan_r: f32 = if (i % 2 == 1) 1.0 else 1.0 - 0.65 * s.spread;
-        sum += Pair{ y[0] * gain * pan_l, y[1] * gain * pan_r };
+    const hiss = s.noise.pair();
+    var x: Pair = if (s.carrier == .external and s.sided) side else if (s.carrier == .whisper) hiss * both(0.7) else s.sung();
+    x += (hiss * both(0.6) - x) * both(s.unvoiced);
+
+    var y = s.listen.tick(&s.heard[0], @splat(voice));
+    y = s.listen.tick(&s.heard[1], y);
+    if (!s.hold) {
+        const level = @abs(y);
+        s.levels += (level - s.levels) * @select(f32, level > s.levels, row(s.attack), row(s.release));
     }
-
-    // 4. VP-330 3-phase BBD Ensemble Chorus + modeled analog output stage.
-    var out = s.runEnsemble(sum * both(s.out_gain));
-    if (s.active_color != .clean) {
-        out = s.stage.tick(out * both(1.45)) * both(1.0 / 1.45);
+    var sum: Pair = undefined;
+    inline for (0..2) |ear| {
+        var z = s.speak.tick(&s.said[ear][0], @splat(x[ear]));
+        z = s.speak.tick(&s.said[ear][1], z);
+        sum[ear] = @reduce(.Add, z * s.levels * @as(Row, s.sides[ear]));
     }
-    s.dc += (out - s.dc) * both(d.corner(10, s.rate));
-    return out - s.dc;
-}
+    sum *= both(s.gain);
 
-const testing = std.testing;
-test "Vox 330 vocodes across all four hardware filter banks, carriers, hold and colors" {
-    const alloc = testing.allocator;
-    const rate: f32 = 48000;
-    const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64, .sided = true };
-
-    for (0..Model.names.len) |m_idx| {
-        var s = try Vox330.init(alloc, rate);
-        defer s.deinit(alloc);
-        var vals: [info.params.len]f32 = undefined;
-        for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
-        vals[0] = @floatFromInt(m_idx);
-        vals[1] = @floatFromInt(m_idx % Carrier.names.len);
-        vals[10] = @floatFromInt(m_idx % Color.names.len);
-        s.begin(.{ .v = &vals }, &clock);
-
-        var peak: f32 = 0;
-        for (0..6000) |i| {
-            const t = @as(f32, @floatFromInt(i)) / rate;
-            // Synthetic voiced + sibilant modulator and saw-like external carrier.
-            const voice = @sin(tau * 320.0 * t) * 0.5 + @sin(tau * 1100.0 * t) * 0.35 + @sin(tau * 5200.0 * t) * 0.2;
-            const ext = (@mod(t * 110.0, 1.0) * 2.0 - 1.0) * 0.6;
-            const y = s.tick(both(voice), both(ext), 0);
-            try testing.expect(std.math.isFinite(y[0]) and std.math.isFinite(y[1]));
-            try testing.expect(@abs(y[0]) < 8.0 and @abs(y[1]) < 8.0);
-            peak = @max(peak, @abs(y[0]), @abs(y[1]));
-        }
-        try testing.expect(peak > 0.05);
+    // The lines always run, so that nothing old is in them when they are turned up.
+    s.past.push(sum);
+    s.ensemble += (s.wanted - s.ensemble) * s.fast * 0.1;
+    for (&s.taps, s.moves) |*tap, move| tap.* += move;
+    if (s.ensemble > 0.0005) {
+        var wet = both(0);
+        for (s.taps) |tap| wet += s.past.apart(tap);
+        sum = sum * both(1 - 0.45 * s.ensemble) + wet * both(0.56 * s.ensemble);
     }
-
-    // HOLD freezes the spectral envelope so vocoding continues even after the modulator stops.
-    var s = try Vox330.init(alloc, rate);
-    defer s.deinit(alloc);
-    var vals: [info.params.len]f32 = undefined;
-    for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
-    vals[1] = @floatFromInt(@backingInt(Carrier.vp_strings));
-    s.begin(.{ .v = &vals }, &clock);
-    for (0..2000) |i| {
-        const t = @as(f32, @floatFromInt(i)) / rate;
-        _ = s.tick(both(@sin(tau * 500.0 * t) * 0.6), both(0), 0);
-    }
-    vals[9] = 1; // HOLD On
-    s.begin(.{ .v = &vals }, &clock);
-    var held_peak: f32 = 0;
-    for (0..2000) |_| {
-        const y = s.tick(both(0), both(0), 0);
-        held_peak = @max(held_peak, @abs(y[0]), @abs(y[1]));
-    }
-    try testing.expect(held_peak > 0.05);
+    if (s.stage) |*stage| sum = stage.tick(sum * both(1.45)) * both(1.0 / 1.45);
+    s.dc += (sum - s.dc) * both(s.dc_rate);
+    return sum - s.dc;
 }

@@ -15,7 +15,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 185 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 192 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -63,9 +63,9 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **82 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- **89 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 185 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 192 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -139,7 +139,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | ![Reverbs](src/app/assets/reverbs.png)<br>**Reverbs** — Great Basin, Fossil IR, Frozen Lake, Cistern & Hot Spring | ![Delays & Pitch](src/app/assets/echoes.png)<br>**Echoes** — Echo Canyon multi-head, Cricket & Mockingbird | ![Amps & Pedals](src/app/assets/drive.png)<br>**Drive & Cabs** — Porcupine, Bull Elk & Hollow Log |
 | ![Twin Amps](src/app/assets/twin-amps.png)<br>**Twin Amps** — Twin Buttes stereo stacks & Two Whales bass amps | ![Dynamics & EQ](src/app/assets/badger.png)<br>**Old Badger & Sandstone** — Analog-modeled compression & EQ | ![Multiband & Sidechain](src/app/assets/presses.png)<br>**Presses** — Badlands, Undertow, Wolverine & Tundra |
-| ![Modulation & Glitch](src/app/assets/oxbow.png)<br>**Motion & Glitch** — Caterpillar, Hoarfrost & Oxbow | ![Spectral & Filters](src/app/assets/cube.png)<br>**Spectral** — Geode 3D filter, Rainbow, Termite & Packrat | |
+| ![Modulation & Glitch](src/app/assets/oxbow.png)<br>**Motion & Glitch** — Caterpillar, Hoarfrost & Oxbow | ![Spectral & Filters](src/app/assets/cube.png)<br>**Spectral** — Geode 3D filter, Rainbow, Termite & Packrat | ![Voices](src/app/assets/voices.png)<br>**Voices** — Talk box, tuning, harmony, vocoder & voice care |
 
 ### 8. Control Surfaces, Sync, CV, Tablets, Linux & Handhelds
 
@@ -1375,6 +1375,13 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Cobweb | Singing strings | Up to sixteen strings on one bridge that sing along with what they hear, as in a sitar or a piano with the pedal down. **BUZZ** lets them rattle on the bridge |
 | Sarcophagus | Resonant body | A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays it |
 | Ventriloquist | Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
+| Magpie | Vintage vocoder | [Four banks of bands and carriers of its own](#voices), with an ensemble behind them. It can play the chords of the song |
+| Howler Monkey | Modular talk box | [A driver, a tube, a mouth and a microphone](#voices). A voice moves the mouth, or a phrase in time with the song |
+| Nightingale | Voice tuning | [Sings a voice in tune](#voices), hard or unnoticed, by a scale, the chords of the song or a cable, and changes the size of the throat |
+| Dawn Chorus | Harmony singers | [Up to four more singers](#voices) for one voice, each in the key and with a throat of its own |
+| Kelpie | Voice disguise | [Robot, growl, whisper or talking chip](#voices), with the words left as they are |
+| Still Water | Voice care | [Rides the level](#voices), and holds back sharp consonants, breaths and pops |
+| Foghorn | Voice from afar | [Telephones, radios, a megaphone and a station](#voices), each with its own noise |
 | Amethyst | Spectral cross | [Makes one sound out of two](#five-gemstones), or moves the voice of one and leaves its notes |
 | Box Elder bus | Whole chain | The ageing, crossed modulation, filter, delay and reverb of [Box Elder](https://github.com/deastrobooking/Box_Elder)'s drums |
 | Z1 chain | Whole chain | The chorus, echo, reverb and distortion of [Z1](https://github.com/deastrobooking/Z1) |
@@ -1728,7 +1735,7 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ![Bison as a plug-in: the ten parts of the synth in three rows, below its name](src/app/assets/guest.png)
 
-Symbiosis provides 101 instruments and drums, including the six [Cabinets](#cabinets) patches, and 79 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
+Symbiosis provides 103 instruments and drums, including the six [Cabinets](#cabinets) patches, and 89 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
@@ -1833,6 +1840,24 @@ Two oscillators and three effects for kinds of synthesis that people know from C
 - **Amethyst** makes one sound of two. Connect the second to **Other**. **Voice** lets the first speak with the voice of the second, **Morph** lies between them, **Common** keeps only what both have, **Keep** and **Carve** let through or take out what the second plays, and **Phases** gives the fine structure of the second the loudness of the first. Without a second sound, **SHIFT** moves the voice of the first up or down and leaves its notes where they are. It is 2048 frames late, 43 ms at 48 kHz, and tracks beside it wait for that.
 
 On one core of an M3 Pro, eight voices of Opal take 1.6 % and of Ruby 0.8 %, and each of the effects less than 0.5 %.
+
+### Voices
+
+![Howler Monkey, Nightingale, Dawn Chorus, Kelpie, Magpie, Still Water and Foghorn](src/app/assets/voices.png)
+
+Seven effects for singing and speech. They stand under **Voice** in the browser.
+
+- **Howler Monkey** is a talk box. Put it behind a synthesizer or a guitar. It speaks a **PHRASE** in time with the song at once. Connect a voice to **Voice**, and the instrument says what the voice says. **MODEL** chooses a whole rig, and **DRIVER**, **TUBE** and **MIC** exchange single parts of it. **MOTION** decides who moves the mouth: the voice, the **MORPH** knob, a wave, how hard you play, or the phrase. **VOWEL A** and **VOWEL B** are the two ends of that way. **LIPS** closes the mouth between words, **CRISP** adds the consonants of the voice.
+- **Nightingale** tunes a voice. With **GLIDE MS** at 0 it jumps from note to note, and slowly it stays unnoticed. **HUMAN** keeps the vibrato of held notes. **FOLLOW** takes the notes from a scale, from the key or the chords of the song, or from the **Note** jack. **THROAT** makes the singer larger or smaller without changing the note, and **SHIFT** moves the note without changing the singer. The jack **Pitch** sends what is sung to a synthesizer.
+- **Dawn Chorus** adds up to four singers. **STEP** counts notes of the scale, so 2 is a third that fits, and with **Song chords** it counts notes of the chord. A step of 0 doubles the voice. **HUMAN** lets them come in late and a little off, **VARIETY** gives each another throat, and **BREATH** keeps five people from saying the same S.
+- **Kelpie** keeps the words and exchanges the voice. **CORDS** are clean, a buzz, a growl, none for a whisper, or a chip as in the first talking toys. **TUNE** sings as it was sung, in a scale, or everything on one **NOTE**. **SIZE** makes a giant or a mouse, and **LAZY** slurs the words.
+- **Magpie** is a vocoder with four banks, from ten broad bands to twenty narrow ones. It needs no second track: strings, saws, pulses and breath are inside, and **CHORD** at **Song** plays the chords of the song. Connect a synthesizer to **Carrier** and set **CARRIER** to **External** to use that. **PATCH** connects the bands of the voice to other bands, and **HOLD** keeps a vowel.
+- **Still Water** makes a voice easy to mix. **RIDE** brings it to **GOAL DB** as a hand on the fader would, **ESSES** holds back only the highs of a sharp S, **BREATHS** and **POPS** turn down what their names say. **HEAR** at **Taken away** lets you listen to what it removes.
+- **Foghorn** sends a voice through one of eight machines. **CODEC** is the coding of a digital telephone, **SQUEEZE** and **DRIVE DB** push it, and **SPACE** adds the other loudspeakers of a hall. The noise is there only while somebody speaks.
+
+Nightingale and Dawn Chorus expect one voice at a time. They need two waves of the lowest note to be sure of it, so the sound comes out later: 13 ms with **RANGE** at **High**, 22 ms at **Middle** and 33 ms at **Low**. Kelpie and Still Water take 12 ms. Other tracks wait for them. For singing live through them, choose the highest range that fits.
+
+On one core of an M3 Pro, Dawn Chorus with all four singers takes 0.7 %, and each of the others less than 0.5 %.
 
 ### West Coast and undertones
 
@@ -2481,6 +2506,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
 - Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
 - The [old equalizers](#old-equalizers) run at the rate of the session, so a hard drive on bright sounds folds back some overtones. In the channel, the lowest and highest places of some switches are out of reach of the knobs. Songs with one of them, or with a captured mix, need this version.
+- The [voice effects](#voices) were measured with made-up vowels and a computer voice, and nobody has judged them by ear yet. Nightingale and Dawn Chorus leave chords and very rough voices as they are, where they find no single pitch. The vowels of Howler Monkey are averages of men from a study of 1952. Its horns, tubes and microphones, the banks of Magpie and the machines of Foghorn have values that were chosen and not measured from devices.
 - Opal, Ruby, Garnet, Sapphire and Amethyst follow published methods, with values that were chosen by calculation and tests. Garnet works on both sides together and finds its waves in their sum. Sapphire uses the same ball-shaped head for everybody.
 - Wolverine and Badlands use the same five cells as Old Badger. Undertow starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
 - Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Geode, Rainbow, Termite, Packrat, Scorpion, Sapsucker, Bowerbird, Water Strider and Damselfly follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Rainbow, the cells of Beehive and the notes of Bowerbird are drawn with the mouse, and clips cannot move them.

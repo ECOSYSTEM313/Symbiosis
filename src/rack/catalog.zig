@@ -91,6 +91,10 @@ pub fn model(comptime kind: Module.Kind, comptime original: []const u8) ?Model {
         .shifter => .{ .name = "Doppler P01" },
         .body => .{ .name = "Shell P04" },
         .vocoder => .{ .name = "Larynx P05" },
+        .howler => .{ .name = "Howler P10" },
+        .nightingale => .{ .name = "Philomel P11" },
+        .dawn => .{ .name = "Chorale P12" },
+        .still_water => .{ .name = "Still D17" },
         .arpeggiator => .{ .name = "Ibex N01" },
         .chord => .{ .name = "Orion N02" },
         .random => .{ .name = "Tumble N06" },
@@ -162,6 +166,7 @@ fn series(kind: Module.Kind) ?[]const u8 {
         .termite => "X11",
         .color => "X13",
         .garnet => "X20",
+        .foghorn => "X21",
         .protein_effect => "X17",
         .flanger => "M03",
 
@@ -179,6 +184,8 @@ fn series(kind: Module.Kind) ?[]const u8 {
         .cobweb => "P03",
         .starling => "P06",
         .amethyst => "P08",
+        .vox330 => "P09",
+        .kelpie => "P13",
 
         // Pad engines. TON 618 and Wolf 16 have their own numbers.
         .vampyre => "K01",

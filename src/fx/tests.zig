@@ -34,7 +34,7 @@ pub const Rig = struct {
         };
         unreachable;
     }
-    const More = struct { side: ?[]const Pair = null, cv: ?f32 = null, env: ?[]f32 = null, block: usize = 64 };
+    pub const More = struct { side: ?[]const Pair = null, cv: ?f32 = null, env: ?[]f32 = null, block: usize = 64 };
     pub fn run(r: *Rig, x: []const Pair, y: []Pair, more: More) void {
         var cv: [64]f32 = @splat(more.cv orelse 0);
         const values = r.values[0..fx.params(r.kind).len];

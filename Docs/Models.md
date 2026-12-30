@@ -195,6 +195,7 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Tidemark D14 | Loudness meter |
 | Transient D15 | Transient shaper |
 | Compass D16 | Level and width |
+| Still D17 | Voice care |
 
 ## X · Drive and channel processing
 
@@ -219,6 +220,8 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Protein effect X17 | Build it yourself |
 | Buttes X18 | Two guitar amplifiers |
 | Whales X19 | Two bass amplifiers |
+| Garnet X20 | Wave grinder |
+| Foghorn X21 | Voice from afar |
 
 ## M · Modulation effects
 
@@ -276,6 +279,11 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Starling P06 | Sound to notes |
 | North P07 | Chromatic tuner |
 | Amethyst P08 | Spectral cross |
+| Magpie P09 | Vintage vocoder |
+| Howler P10 | Modular talk box |
+| Philomel P11 | Voice tuning |
+| Chorale P12 | Harmony singers |
+| Kelpie P13 | Voice disguise |
 
 ## K · Drum voices
 

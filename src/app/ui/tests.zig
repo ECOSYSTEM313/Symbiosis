@@ -359,7 +359,9 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "eight peaks", .eq8 },              .{ "peaks e08", .eq8 },              .{ "flock m01", .chorus },           .{ "murmuration", .chorus },
 
         .{ "frankenstein", .twin_buttes },     .{ "biamp", .two_whales },           .{ "scanned synthesis", .opal },     .{ "xenakis", .ruby },
-        .{ "waveset", .garnet },               .{ "binaural", .sapphire },          .{ "cross synthesis", .amethyst },
+        .{ "waveset", .garnet },               .{ "binaural", .sapphire },          .{ "cross synthesis", .amethyst },   .{ "vp-330", .vox330 },
+        .{ "talk box", .howler },              .{ "autotune", .nightingale },       .{ "harmony singers", .dawn },       .{ "voice changer", .kelpie },
+        .{ "de-esser", .still_water },         .{ "megaphone", .foghorn },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

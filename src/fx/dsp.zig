@@ -75,7 +75,13 @@ pub const Clock = struct {
     sided: bool = false,
     driven: bool = false,
     frames: usize = 1,
+    /// The key and the chord that the song is in, if it has chords.
+    song: ?Song = null,
+    /// How far each key is from its usual pitch, in half steps.
+    tuning: ?*const [128]f32 = null,
 };
+/// Pitch classes, one bit for each, with C first. There may be no chord yet.
+pub const Song = struct { key: u12, chord: u12 = 0 };
 /// Settings by name, in the units that the panel shows.
 pub fn Reader(comptime params: []const Param) type {
     return struct {

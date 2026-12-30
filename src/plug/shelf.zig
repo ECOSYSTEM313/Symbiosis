@@ -105,7 +105,7 @@ fn sortOf(kind: Module.Kind) Sort {
         .drive => .drive,
         .motion => .motion,
         .space => .space,
-        .pitch => .pitch,
+        .pitch, .voice => .pitch,
         .strips => .strip,
         else => unreachable,
     };

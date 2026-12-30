@@ -36,6 +36,7 @@ pub const Shelf = enum {
     motion,
     space,
     pitch,
+    voice,
     strips,
     sources,
     filters,
@@ -67,6 +68,7 @@ pub const Shelf = enum {
             .motion => "Modulation",
             .space => "Delay and reverb",
             .pitch => "Pitch and resonance",
+            .voice => "Voice",
             .strips => "Whole chains",
             .sources => "Oscillators",
             .filters => "Filters",
@@ -86,7 +88,7 @@ pub const Shelf = enum {
     pub fn above(x: Shelf) ?Shelf {
         return switch (x) {
             .instruments, .drums, .drum_samples, .midi, .effects, .modules, .proteins, .plugins, .sounds, .songs => null,
-            .dynamics, .tone, .drive, .motion, .space, .pitch, .strips => .effects,
+            .dynamics, .tone, .drive, .motion, .space, .pitch, .voice, .strips => .effects,
             .celestial, .cabinets => .instruments,
             .sources, .filters, .vintage, .control, .tools, .generators, .nature, .chaos, .life, .processors => .modules,
         };
@@ -104,7 +106,8 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .console, .preamp, .tape_machine, .saturator, .pedal, .porcupine, .bull_elk, .hollow_log, .twin_buttes, .two_whales, .wildfire, .crusher, .termite, .garnet, .erosion, .color, .fiddlehead => .drive,
         .chorus, .bbd_chorus, .tall_grass, .flanger, .jet_stream, .phaser, .auto_pan, .maple_seed, .caterpillar => .motion,
         .echo, .twin_delay, .pollen, .echo_canyon, .oil_can, .horizon80, .cricket, .mockingbird, .reverb, .crystal_caves, .great_basin, .cistern, .frozen_lake, .hot_spring, .chamber, .vesper80, .fossil, .sapphire, .wolf_space, .hoarfrost, .beat_repeat, .packrat, .oxbow => .space,
-        .shifter, .resonators, .cobweb, .body, .vocoder, .vox330, .amethyst, .starling, .tuner => .pitch,
+        .shifter, .resonators, .cobweb, .body, .starling, .tuner => .pitch,
+        .vocoder, .vox330, .howler, .nightingale, .dawn, .kelpie, .still_water, .foghorn, .amethyst => .voice,
         .elder_bus, .z1_chain => .strips,
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .opal, .ruby, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .chameleon => .sources,
         .protein_osc, .protein_filter, .protein_effect, .protein_control => .proteins,

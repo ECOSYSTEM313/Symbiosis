@@ -19,6 +19,9 @@ A review of Csound and of well-known C and C++ audio libraries ended with this d
 | Wavesets | Csound (`waveset`), CDP | [Garnet](../README.md#five-gemstones) |
 | Sound around the head | Csound (`hrtfmove`) | [Sapphire](../README.md#five-gemstones), with a model instead of recorded ears |
 | Spectral crossing and formant shift | Csound (`pvscross`, `pvsmorph`, `pvstencil`) | [Amethyst](../README.md#five-gemstones) |
+| Linear prediction of speech | Csound (`lpanal`, `lpreson`), [vocoder research](vocoder.md) | [Howler Monkey and Kelpie](../README.md#voices) |
+| Pitch moved pulse by pulse, with the throat kept | [Vocoder research](vocoder.md) (PSOLA) | [Nightingale and Dawn Chorus](../README.md#voices) |
+| Vintage vocoder with band patching and the chords of the song | [Vocoder research](vocoder.md) | [Magpie](../README.md#voices) |
 | Spectra of several tracks and a spectrogram | Ardour, analyser plug-ins | [Emerald](../README.md#emerald-the-sound-analyser) |
 
 ## Next

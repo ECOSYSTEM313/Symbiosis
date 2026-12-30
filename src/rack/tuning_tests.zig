@@ -298,3 +298,39 @@ test "whoever led when it broke down is cleared away" {
     Mts.quit();
     try std.testing.expectError(error.FileNotFound, dir.dir.readFile(std.testing.io, "leader", &id));
 }
+
+test "a voice is tuned to the chord that the song has at that place, and to its tuning" {
+    var p: Player = undefined;
+    try p.init(.nightingale, null);
+    defer p.deinit();
+    p.in.note_count = 0;
+    p.in.count[0] = 1;
+    try expect(p.m.setNamed("FOLLOW", 2));
+    try expect(p.m.setNamed("GLIDE MS", 0));
+    const theory = @import("theory");
+    var song = theory.Harmony{ .long = 2 * theory.Harmony.bar };
+    // F major, and in the next bar E minor.
+    try expect(song.put(0, theory.Chord.read("F").?) and song.put(theory.Harmony.bar, theory.Chord.read("Em").?));
+    song.touched();
+    var phase: f32 = 0;
+    // An A flat lies between A, G and B.
+    const hz = 440 * @exp2(@as(f32, 56.1 - 69) / 12);
+    for ([_]struct { f64, f32, f64 }{ .{ 0, 0, 57 }, .{ theory.Harmony.bar, 0, 55 }, .{ 0, -0.4, 56.6 } }) |want| {
+        var table = sig.Table{};
+        table.off[57] = want[1];
+        var x: [64 * 256]f32 = undefined;
+        for (0..512) |i| {
+            for (&p.in.values[0][0]) |*v| {
+                phase += hz / 48000;
+                phase -= @floor(phase);
+                v.* = @splat(0.4 * @sin(std.math.tau * phase) + 0.2 * @sin(2 * std.math.tau * phase + 1));
+            }
+            p.m.process(p.in, &.{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = want[0], .increment = 0, .frames = 64, .tuning = &table, .harmony = &song }, 0, 64);
+            if (i >= 256) for (x[64 * (i - 256) ..][0..64], p.m.out[0].audio.data[0]) |*to, y| {
+                to.* = y[0];
+            };
+        }
+        const got = 48000 / (synth.pitch.find(&x, 48000) orelse return error.NoPitch);
+        try std.testing.expectApproxEqAbs(want[2], 69 + 12 * @log2(got / 440), 0.05);
+    }
+}
