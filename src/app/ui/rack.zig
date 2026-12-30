@@ -17,6 +17,25 @@ const unit = panel.unit;
 const fit = style.fit;
 pub const row_h = 176;
 pub const step = row_h + 4;
+/// A faceplate, as modules of hardware stand in a case: all of one height, with the
+/// knobs above each other, the inputs below them and the outputs at the bottom.
+pub const plate_h = 364;
+const rail = 10;
+/// Most lines of knobs on a faceplate.
+const plate_lines = 4;
+
+pub fn height(ui: *const Ui) i32 {
+    return if (ui.faceplates) plate_h else row_h;
+}
+/// From one row to the next.
+pub fn pitch(ui: *const Ui) i32 {
+    return if (ui.faceplates) plate_h + rail else step;
+}
+/// Where the jacks of a panel are.
+pub fn jackY(b: *const Box, output: bool) i32 {
+    if (!b.plate) return b.y + 146;
+    return b.y + plate_h - @as(i32, if (output) 52 else 96);
+}
 
 /// Where a module stands on the screen.
 pub const Box = struct {
@@ -32,6 +51,9 @@ pub const Box = struct {
     // Clipped controls drawn on this rack panel, including device-specific layouts.
     first: usize = 0,
     end: usize = 0,
+    /// It stands as a faceplate, with its knobs in so many lines.
+    plate: bool = false,
+    lines: u8 = 2,
 };
 pub const Lead = struct {
     end: Jack,
@@ -46,6 +68,8 @@ pub fn place(ui: *Ui, s: *const Session) void {
     const a = ui.areas().main;
     var ends: [Session.rows]i32 = @splat(a.x + 8 - ui.scroll_x);
     ui.box_count = 0;
+    const top = a.y + 4 - ui.scroll_y + @as(i32, if (ui.faceplates) rail - 4 else 0);
+    const apart: i32 = if (ui.faceplates) 2 else 6;
     for (s.places.items) |p| {
         const m = s.patch.find(p.id) orelse continue;
         const kind = m.kind;
@@ -53,18 +77,31 @@ pub fn place(ui: *Ui, s: *const Session) void {
             const n = p.bundle.number;
             if (Bundle.first(s, n).?.id == p.id) {
                 const w = if (p.bundle.folded) Bundles.width(s, n) else Bundles.plate_w;
-                stand(ui, .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = a.y + 4 - ui.scroll_y + @as(i32, p.row) * step, .w = w, .row = p.row, .sort = if (p.bundle.folded) .folded else .plate, .bundle = n });
-                ends[p.row] += w + 6;
+                stand(ui, .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = top + @as(i32, p.row) * pitch(ui), .w = w, .row = p.row, .sort = if (p.bundle.folded) .folded else .plate, .bundle = n, .plate = ui.faceplates });
+                ends[p.row] += w + apart;
             }
             if (p.bundle.folded) continue;
         }
         const d = Module.describe(kind);
         // The name of a plugin may be cut off, but not those of our own.
-        const head = if (kind == .plugin) 0 else headWidth(m, true);
-        const w = @max(panel.width(m, 2) + 8, (many(m, false, d.in.len) + many(m, true, d.out.len)) * unit + 8, head);
-        stand(ui, .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = a.y + 4 - ui.scroll_y + @as(i32, p.row) * step, .w = w, .row = p.row });
-        ends[p.row] += w + 6;
+        const head = if (kind == .plugin) 0 else headWidth(m, true) - if (ui.faceplates) whatWidth(m) else 0;
+        const lines = if (ui.faceplates) linesFor(m, head) else 2;
+        const in = many(m, false, d.in.len);
+        const out = many(m, true, d.out.len);
+        // On a faceplate the outputs have a line of their own.
+        const jacks = if (ui.faceplates) @max(in, out) else in + out;
+        const w = @max(panel.width(m, lines) + 8, jacks * unit + 8, head);
+        stand(ui, .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = top + @as(i32, p.row) * pitch(ui), .w = w, .row = p.row, .plate = ui.faceplates, .lines = @intCast(lines) });
+        ends[p.row] += w + apart;
     }
+}
+/// As few lines as it takes to be as narrow as the panel has to be anyway. Those
+/// with a picture or a layout of their own keep their two lines.
+fn linesFor(m: *const Module, least: i32) i32 {
+    if (!panel.stacks(m.kind)) return 2;
+    var lines: i32 = 2;
+    while (lines < plate_lines and panel.width(m, lines) + 8 > @max(least, 2 * unit + 8)) lines += 1;
+    return lines;
 }
 fn stand(ui: *Ui, b: Box) void {
     if (ui.box_count == ui.boxes.len) return;
@@ -94,7 +131,7 @@ fn many(m: *const Module, output: bool, first: usize) i32 {
 pub fn jackAt(m: *const Module, b: *const Box, output: bool, index: usize) [2]i32 {
     const n = if (output) many(m, true, m.about.out.len) else 0;
     const i = many(m, output, index);
-    return .{ if (output) b.x + b.w - 4 - unit * (n - i) + unit / 2 else b.x + 4 + unit * i + unit / 2, b.y + 146 };
+    return .{ if (output) b.x + b.w - 4 - unit * (n - i) + unit / 2 else b.x + 4 + unit * i + unit / 2, jackY(b, output) };
 }
 fn cvSource(s: *const Session, j: Jack) bool {
     if (!j.output) return false;
@@ -158,14 +195,14 @@ pub fn scroll(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
     }
     ui.scroll_x = std.math.clamp(ui.scroll_x + dx, 0, @max(0, right + 8 - a.w));
     // One empty row stays in reach, to drag modules to.
-    ui.scroll_y = std.math.clamp(ui.scroll_y + dy, 0, @max(0, (@min(bottom + 2, Session.rows)) * step - a.h + 4));
+    ui.scroll_y = std.math.clamp(ui.scroll_y + dy, 0, @max(0, (@min(bottom + 2, Session.rows)) * pitch(ui) - a.h + 4));
 }
 /// The rows of the open track.
 pub fn home(ui: *Ui, s: *const Session) void {
     ui.scroll_x = 0;
     const id = if (ui.master) s.out.id else s.strip().module.id;
     for (s.places.items) |p| if (p.id == id) {
-        ui.scroll_y = @as(i32, p.row) * step;
+        ui.scroll_y = @as(i32, p.row) * pitch(ui);
     };
     scroll(ui, s, 0, 0);
 }
@@ -175,7 +212,7 @@ pub fn reveal(ui: *Ui, s: *const Session, id: u32) void {
     const a = ui.areas().main;
     const b = boxOf(ui, s, id) orelse return;
     const y = b.y - a.y;
-    if (y < 0 or y + row_h > a.h) ui.scroll_y = @as(i32, b.row) * step;
+    if (y < 0 or y + height(ui) > a.h) ui.scroll_y = @as(i32, b.row) * pitch(ui);
     // On a wide device, reveal its left edge first (pad grid and mixer).
     ui.scroll_x += @min(b.x - a.x - 8, @max(0, b.x + b.w + 8 - a.x - a.w));
     scroll(ui, s, 0, 0);
@@ -185,7 +222,7 @@ pub const Gap = struct { row: u16, before: ?u32, x: i32 };
 pub fn gap(ui: *Ui, s: *const Session, x: i32, y: i32) Gap {
     place(ui, s);
     const a = ui.areas().main;
-    var g = Gap{ .row = @intCast(std.math.clamp(@divFloor(y - a.y - 4 + ui.scroll_y, step), 0, Session.rows - 1)), .before = null, .x = a.x + 5 - ui.scroll_x };
+    var g = Gap{ .row = @intCast(std.math.clamp(@divFloor(y - a.y - 4 + ui.scroll_y, pitch(ui)), 0, Session.rows - 1)), .before = null, .x = a.x + 5 - ui.scroll_x };
     for (ui.boxes[0..ui.box_count]) |b| {
         if (b.row != g.row) continue;
         g.x = b.x - 3;
@@ -271,8 +308,11 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     defer ui.whole();
     g.rect(a.x, a.y, a.w, a.h, style.deep);
     ui.hit(a.x, a.y, a.w, a.h, .rack);
-    for (0..Session.rows) |i| g.rect(a.x, a.y + 2 - ui.scroll_y + @as(i32, @intCast(i)) * step, a.w, 1, style.panel);
-    for (ui.boxes[0..ui.box_count]) |*b| if (b.x < a.x + a.w and b.x + b.w > a.x and b.y < a.y + a.h and b.y + row_h > a.y) switch (b.sort) {
+    for (0..Session.rows) |i| {
+        const y = a.y - ui.scroll_y + @as(i32, @intCast(i)) * pitch(ui);
+        if (ui.faceplates) drawRail(g, a.x, y, a.w) else g.rect(a.x, y + 2, a.w, 1, style.panel);
+    }
+    for (ui.boxes[0..ui.box_count]) |*b| if (b.x < a.x + a.w and b.x + b.w > a.x and b.y < a.y + a.h and b.y + height(ui) > a.y) switch (b.sort) {
         .module => drawModule(ui, s, b),
         .folded => Bundles.drawFolded(ui, s, b),
         .plate => Bundles.drawPlate(ui, s, b),
@@ -423,6 +463,40 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
     const loud: f32 = @bitCast(m.level.load(.monotonic));
     g.rect(x + 1, y + 20, @intFromFloat(@min(1, @max(0, loud)) * @as(f32, @floatFromInt(w - 2))), 2, color);
 }
+/// The bar that faceplates are screwed to.
+fn drawRail(g: *Screen, x: i32, y: i32, w: i32) void {
+    g.rect(x, y, w, rail, style.raised);
+    g.rect(x, y, w, 1, style.edge);
+    g.rect(x, y + rail - 1, w, 1, style.back);
+    var at = x + 12;
+    while (at < x + w) : (at += 25) g.disc(@floatFromInt(at * 2), @floatFromInt((y + rail / 2) * 2), 3, style.back, 1);
+}
+/// The foot of a faceplate: a plate behind the outputs, a lamp that shows that there
+/// is sound, the mark, and a screw in each corner.
+fn drawFoot(g: *Screen, m: *const Module, b: *const Box, color: u32) void {
+    g.rect(b.x + 1, jackY(b, true) - 18, b.w - 2, 1, style.edge);
+    const mark = "SYMBIOSIS";
+    const y = b.y + plate_h - 9;
+    if (b.w >= Screen.measure(.small, mark, 2) + 40) g.center(.small, b.x + @divTrunc(b.w, 2), y, style.off, mark, 2);
+    const loud: f32 = @bitCast(m.level.load(.monotonic));
+    const lamp: f32 = @floatFromInt((b.x + b.w - 22) * 2);
+    g.disc(lamp, @floatFromInt(y * 2), 4, style.back, 1);
+    g.disc(lamp, @floatFromInt(y * 2), 3, color, std.math.clamp(0.15 + 3 * loud, 0.15, 1));
+    // Only at the foot. At the head they would cover the title and its buttons.
+    for ([_]i32{ b.x + 8, b.x + b.w - 7 }, 0..) |x, side| screw(g, x, b.y + plate_h - 8, side == 0);
+}
+fn screw(g: *Screen, x: i32, y: i32, leans: bool) void {
+    const cx: f32 = @floatFromInt(x * 2);
+    const cy: f32 = @floatFromInt(y * 2);
+    g.disc(cx, cy, 7, style.edge, 1);
+    g.disc(cx, cy, 5, style.dim, 1);
+    const d: f32 = if (leans) 3 else -3;
+    g.line(cx - 3, cy - d, cx + 3, cy + d, 2, style.back);
+}
+fn whatWidth(m: *const Module) i32 {
+    const what = Module.describe(m.kind).what;
+    return if (m.kind == .plugin or what.len == 0) 0 else 8 + Screen.measure(.small, what, 0);
+}
 /// How much a title needs, with what the module is.
 pub fn headWidth(m: *const Module, cross: bool) i32 {
     const what = Module.describe(m.kind).what;
@@ -437,16 +511,20 @@ fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     const window = ui.look.dress(g, s, if (s.stripOf(b.id)) |i| s.goal(i).skin.text() else "");
     defer ui.look.back(g, window);
     _ = ui.look.dress(g, s, Ui.Theme.nameOf(m));
-    g.rect(b.x, b.y, b.w, row_h, style.panel);
-    g.frame(b.x, b.y, b.w, row_h, if (ui.focus == .device and ui.focus.device == b.id) style.bright else style.edge);
+    const h = height(ui);
+    g.rect(b.x, b.y, b.w, h, style.panel);
+    g.frame(b.x, b.y, b.w, h, if (ui.focus == .device and ui.focus.device == b.id) style.bright else style.edge);
     // Clicks on a panel's bare parts must not pan the rack.
-    ui.hit(b.x, b.y, b.w, row_h, .{ .title = b.id });
+    ui.hit(b.x, b.y, b.w, h, .{ .title = b.id });
     drawHead(ui, s, m, b.x, b.y, b.w, if (s.stripOf(b.id)) |i| style.tracks[s.strips.items[i].number] else style.dim, !s.fixed(b.id));
     b.first = ui.count;
-    panel.draw(ui, s, m, b.x + 4, b.y + 24, 2);
+    // On a faceplate the knobs stand in the middle of it.
+    const spare = if (b.plate) @divTrunc(b.w - 8 - panel.width(m, b.lines), 2) else 0;
+    panel.draw(ui, s, m, b.x + 4 + spare, b.y + 24, b.lines);
     b.end = ui.count;
     targets(ui, s, b);
-    if (b.kind == .wolf16) panel.drawSample(ui, m, b.x + 4 + 3 * unit + 8, b.y + 134);
+    if (b.kind == .wolf16) panel.drawSample(ui, m, b.x + 4 + spare + 3 * unit + 8, b.y + 134);
+    if (b.plate) drawFoot(g, m, b, if (s.stripOf(b.id)) |i| style.tracks[s.strips.items[i].number] else style.teal);
     for ([_]bool{ false, true }) |output| for (if (output) d.out else d.in, 0..) |port, i| {
         if (!m.shows(output, i)) continue;
         var buf: [64]u8 = undefined;

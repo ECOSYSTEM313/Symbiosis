@@ -130,6 +130,8 @@ fn series(kind: Module.Kind) ?[]const u8 {
         .lyrebird => "14",
         .opal => "22",
         .ruby => "23",
+        .tumbleweed => "24",
+        .lark => "25",
         .taproot => "15",
         .driftwood => "17",
         .gossamer => "18",

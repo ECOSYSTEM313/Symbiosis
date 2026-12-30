@@ -15,7 +15,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 211 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 222 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -67,7 +67,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **104 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 211 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 222 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track

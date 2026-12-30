@@ -15,6 +15,8 @@ pub const Pulsar = @import("pulsar.zig");
 pub const Additive = @import("additive.zig");
 pub const Scan = @import("scan.zig");
 pub const Walk = @import("walk.zig");
+pub const Chaos = @import("chaos.zig");
+pub const Choir = @import("choir.zig");
 pub const String = @import("string.zig");
 pub const Filter = @import("filter.zig");
 pub const Envelope = @import("envelope.zig");
@@ -38,6 +40,7 @@ test {
     _ = math;
     _ = @import("tests.zig");
     _ = @import("spectre_tests.zig");
+    _ = @import("voice_tests.zig");
     _ = @import("z1_tests.zig");
     _ = @import("own_tests.zig");
     _ = @import("gem_tests.zig");

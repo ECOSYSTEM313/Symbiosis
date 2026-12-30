@@ -290,9 +290,9 @@ pub fn drawFolded(ui: *Ui, s: *const Session, b: *rack.Box) void {
     const lit = if (ui.focus == .device) Bundle.within(s, b.bundle, ui.focus.device) else false;
     const window = ui.look.dress(g, s, if (s.stripOf(b.id)) |i| s.goal(i).skin.text() else "");
     defer ui.look.back(g, window);
-    g.rect(b.x, b.y, b.w, rack.row_h, style.panel);
-    g.frame(b.x, b.y, b.w, rack.row_h, if (lit) style.bright else style.edge);
-    ui.hit(b.x, b.y, b.w, rack.row_h, .{ .bundle = .{ .hold = b.bundle } });
+    g.rect(b.x, b.y, b.w, rack.height(ui), style.panel);
+    g.frame(b.x, b.y, b.w, rack.height(ui), if (lit) style.bright else style.edge);
+    ui.hit(b.x, b.y, b.w, rack.height(ui), .{ .bundle = .{ .hold = b.bundle } });
     // Its color says whose it is, and the second line that there is more behind it.
     const mine: u32 = if (s.stripOf(b.id)) |i| style.tracks[s.strips.items[i].number] else style.dim;
     g.rect(b.x, b.y, b.w, 2, mine);
@@ -346,7 +346,7 @@ pub fn drawFolded(ui: *Ui, s: *const Session, b: *rack.Box) void {
 fn jackAt(b: *const rack.Box, output: bool, i: usize, total: usize) [2]i32 {
     const k: i32 = @intCast(i);
     const n: i32 = @intCast(total);
-    return .{ if (output) b.x + b.w - 4 - panel.unit * (n - k) + panel.unit / 2 else b.x + 4 + panel.unit * k + panel.unit / 2, b.y + 146 };
+    return .{ if (output) b.x + b.w - 4 - panel.unit * (n - k) + panel.unit / 2 else b.x + 4 + panel.unit * k + panel.unit / 2, rack.jackY(b, output) };
 }
 /// Where a jack of a module behind this panel is on it.
 pub fn where(s: *const Session, b: *const rack.Box, j: Jack) ?[2]i32 {
@@ -361,9 +361,9 @@ pub fn drawPlate(ui: *Ui, s: *const Session, b: *const rack.Box) void {
     const g = &ui.screen;
     const p = Bundle.first(s, b.bundle) orelse return;
     const n = b.bundle;
-    g.rect(b.x, b.y, b.w, rack.row_h, style.raised);
-    g.frame(b.x, b.y, b.w, rack.row_h, color);
-    ui.hit(b.x, b.y, b.w, rack.row_h, .{ .bundle = .{ .hold = n } });
+    g.rect(b.x, b.y, b.w, rack.height(ui), style.raised);
+    g.frame(b.x, b.y, b.w, rack.height(ui), color);
+    ui.hit(b.x, b.y, b.w, rack.height(ui), .{ .bundle = .{ .hold = n } });
     const typing = ui.typing == .bundle and ui.typing.bundle == n;
     var buf: [128]u8 = undefined;
     // Its end is what somebody types at.
@@ -390,13 +390,13 @@ pub fn overlay(ui: *Ui, s: *const Session, b: *const rack.Box, m: *const Module)
         const on = std.mem.findScalar(u32, x.ids[0..x.many], b.id) != null;
         for (0..if (on) @as(usize, 3) else 1) |i| {
             const k: i32 = @intCast(i);
-            g.frame(b.x + k, b.y + k, b.w - 2 * k, rack.row_h - 2 * k, color);
+            g.frame(b.x + k, b.y + k, b.w - 2 * k, rack.height(ui) - 2 * k, color);
         }
-        return ui.hit(b.x, b.y, b.w, rack.row_h, .{ .bundle = .{ .pick = b.id } });
+        return ui.hit(b.x, b.y, b.w, rack.height(ui), .{ .bundle = .{ .pick = b.id } });
     }
     const p = Bundle.of(s, b.id) orelse return;
     // One can see that they belong together.
-    g.rect(b.x, b.y + rack.row_h - 3, b.w, 3, color);
+    g.rect(b.x, b.y + rack.height(ui) - 3, b.w, 3, color);
     if (x.facing != p.number) return;
     var i = b.first;
     const end = b.end;

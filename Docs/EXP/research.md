@@ -1092,3 +1092,241 @@ pub const WavefolderBandedWg = struct {
 * **Woody West Coast Marimba:** `geometry = .uniform_bar`, `fold_drive = 1.6`, `mallet_click = 0.45`, `strike_decay_s = 0.015`, `decay = 0.982`, `brightness = 0.30`, `mode_q = 14.0`
 * **Overblown Titanium Pipe:** `geometry = .tubular_bell`, `fold_drive = 5.5`, `exciter_fm_ratio = 2.76`, `exciter_fm_index = 0.9`, `mode_spread = 1.12`, `decay = 0.997`, `brightness = 0.90`
 
+Shrinking a **4×4 Hadamard Feedback Delay Network (FDN)** down to audio-rate waveguide lengths (`sample_rate / freq`) turns a reverb topology into a playable, pitch-tracked physical cavity.
+
+Key architectural details in `micro_fdn_body.zig`:
+
+* **4×4 Orthogonal Hadamard Matrix:** Mixes all 4 waveguide delay lines using only additions, subtractions, and a `0.5` scale—preserving energy while coupling the 4 resonant modes into a unified physical body.
+* **Inharmonic Waveguide Ratios:** Each of the 4 delay lines is tuned to a selectable geometry (`harmonic_cavity`, `metallic_pipe`, `glass_plate`, `spring_coil`) with a continuous `ratio_spread` control.
+* **In-Loop Allpass Dispersion & Damping:** A 1st-order allpass filter and 1-pole lowpass damper sit inside all 4 FDN lanes simultaneously (`Vec4`), stretching upper overtones (stiffness) while letting high frequencies decay naturally.
+* **Internal + External Exciter:** Includes a built-in mallet/pluck impulse and continuous breath/bow noise, plus an `in_exciter` `PolyPort` so you can feed any other module (like your wavefolder or drum voices) directly into the 16-voice resonant body.
+
+---
+
+### Pitch-Tracked 4×4 Hadamard Micro-FDN Polysynth (`micro_fdn_body.zig`)
+
+```zig
+const std = @import("std");
+const rack = @import("rack.zig");
+const Vec4 = rack.Vec4;
+
+pub const FdnGeometry = enum {
+    harmonic_cavity, // Cello / acoustic body: 1.0, 2.0, 3.0, 4.0
+    metallic_pipe,   // Titanium chime / tube: 1.0, 1.414, 1.732, 2.236
+    glass_plate,     // Resonant plate / bell: 1.0, 1.27, 1.618, 2.13
+    spring_coil,     // Tight spring tank:     1.0, 1.13, 1.37, 1.79
+};
+
+pub const MicroFdnBody = struct {
+    pub const MAX_VOICES: usize = 16;
+    const DELAY_SIZE: usize = 1024; // Supports fundamentals down to ~47 Hz at 48 kHz
+    const DELAY_MASK: usize = DELAY_SIZE - 1;
+
+    fn geometryRatios(geo: FdnGeometry) Vec4 {
+        return switch (geo) {
+            .harmonic_cavity => .{ 1.0, 2.0, 3.0, 4.0 },
+            .metallic_pipe => .{ 1.0, 1.4142, 1.7320, 2.2361 },
+            .glass_plate => .{ 1.0, 1.2720, 1.6180, 2.1300 },
+            .spring_coil => .{ 1.0, 1.1300, 1.3700, 1.7900 },
+        };
+    }
+
+    // --- Resonant Body & FDN Parameters ---
+    geometry: FdnGeometry = .metallic_pipe,
+    oct_offset: f32 = 0.0,       // Octaves (-2 .. +2)
+    ratio_spread: f32 = 1.0,     // 0.0 = unison 4-line comb, 1.0 = full geometry ratios
+    decay: f32 = 0.991,          // FDN loop feedback (0.75 .. 0.9985)
+    damping: f32 = 0.35,         // In-loop 1-pole lowpass damping (0.0 = bright, 0.95 = dark wood)
+    dispersion: f32 = 0.42,      // Allpass dispersion coeff (-0.85 .. +0.85; stretches upper partials)
+    loop_drive: f32 = 1.15,      // Nonlinear saturation inside the Hadamard feedback path
+    stereo_width: f32 = 0.80,    // Stereo separation of FDN taps [0,2] Left vs [1,3] Right
+
+    // --- Internal Exciter Parameters ---
+    strike_level: f32 = 0.85,    // Percussive mallet/pluck burst on note-on
+    strike_decay_s: f32 = 0.008, // Burst length (0.002 = hard mallet, 0.03 = soft felt)
+    bow_noise: f32 = 0.0,        // Continuous filtered noise excitation while gate is held
+    ext_exciter_gain: f32 = 1.0, // Gain for external `in_exciter` PolyPort
+
+    // --- Per-Voice State (64-byte aligned, zero heap allocation) ---
+    // Contiguous Vec4 delay lines: all 4 FDN channels read/written in one SIMD slot
+    delay_buf: [MAX_VOICES][DELAY_SIZE]Vec4 align(64) = .{.{@splat(0.0)} ** DELAY_SIZE} ** MAX_VOICES,
+    write_idx: [MAX_VOICES]usize = .{0} ** MAX_VOICES,
+
+    // In-loop 1-pole damping & 1st-order allpass dispersion states (4 lanes per voice)
+    damp_state: [MAX_VOICES]Vec4 align(64) = .{@splat(0.0)} ** MAX_VOICES,
+    ap_x1: [MAX_VOICES]Vec4 align(64) = .{@splat(0.0)} ** MAX_VOICES,
+    ap_y1: [MAX_VOICES]Vec4 align(64) = .{@splat(0.0)} ** MAX_VOICES,
+
+    // Output DC blocker states (4 lanes per voice)
+    dc_x1: [MAX_VOICES]Vec4 align(64) = .{@splat(0.0)} ** MAX_VOICES,
+    dc_y1: [MAX_VOICES]Vec4 align(64) = .{@splat(0.0)} ** MAX_VOICES,
+
+    // Exciter & Gate States
+    strike_env: [MAX_VOICES]f32 = .{0.0} ** MAX_VOICES,
+    bow_env: [MAX_VOICES]f32 = .{0.0} ** MAX_VOICES,
+    gate_prev: [MAX_VOICES]bool = .{false} ** MAX_VOICES,
+    rng_state: u32 = 0xFD44_4410,
+
+    // --- Ports ---
+    in_voct: rack.PolyPort = .{},
+    in_gate: rack.PolyPort = .{},
+    in_velocity: rack.PolyPort = .{},
+    in_disp_cv: rack.PolyPort = .{}, // ±5V CV into allpass dispersion
+    in_exciter: rack.PolyPort = .{}, // Optional external audio exciter (mono or 16-ch poly)
+    out_left: rack.PolyPort = .{},
+    out_right: rack.PolyPort = .{},
+
+    inline fn nextNoise(self: *MicroFdnBody) f32 {
+        var x = self.rng_state;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.rng_state = x;
+        return (@as(f32, @floatFromInt(x)) * (2.0 / 4294967295.0)) - 1.0;
+    }
+
+    /// Energy-preserving 4x4 Hadamard orthogonal mixing matrix (zero multiplies except 0.5).
+    inline fn hadamard4(x: Vec4) Vec4 {
+        const a = x[0] + x[1];
+        const b = x[0] - x[1];
+        const c = x[2] + x[3];
+        const d = x[2] - x[3];
+        return Vec4{ a + c, b + d, a - c, b - d } * @as(Vec4, @splat(0.5));
+    }
+
+    /// Reads 4 independent fractional delay lengths in parallel using 4-point Hermite interpolation.
+    inline fn readHermite4(buf: *const [DELAY_SIZE]Vec4, w_idx: usize, delays: Vec4) Vec4 {
+        var out: Vec4 = undefined;
+        inline for (0..4) |m| {
+            const d = std.math.clamp(delays[m], 2.0, @as(f32, @floatFromInt(DELAY_SIZE - 4)));
+            const i_part: usize = @intFromFloat(d);
+            const frac = d - @as(f32, @floatFromInt(i_part));
+
+            const i0 = (w_idx -% i_part) & DELAY_MASK;
+            const im1 = (i0 +% 1) & DELAY_MASK;
+            const i1 = (i0 -% 1) & DELAY_MASK;
+            const i2 = (i0 -% 2) & DELAY_MASK;
+
+            const xm1 = buf[im1][m];
+            const x0 = buf[i0][m];
+            const x1 = buf[i1][m];
+            const x2 = buf[i2][m];
+
+            const c0 = x0;
+            const c1 = 0.5 * (x1 - xm1);
+            const c2 = xm1 - 2.5 * x0 + 2.0 * x1 - 0.5 * x2;
+            const c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1);
+
+            out[m] = ((c3 * frac + c2) * frac + c1) * frac + c0;
+        }
+        return out;
+    }
+
+    pub fn process(self: *MicroFdnBody, ctx: rack.ProcessContext) void {
+        const channels: u8 = @min(MAX_VOICES, @max(1, @max(self.in_voct.channels, self.in_gate.channels)));
+        self.out_left.channels = channels;
+        self.out_right.channels = channels;
+
+        const one: Vec4 = @splat(1.0);
+        const base_ratios = geometryRatios(self.geometry);
+        const spread_v: Vec4 = @splat(std.math.clamp(self.ratio_spread, 0.0, 1.5));
+        const ratios = one + (base_ratios - one) * spread_v;
+
+        const fb_gain: Vec4 = @splat(std.math.clamp(self.decay, 0.50, 0.9985));
+        const damp_c: Vec4 = @splat(std.math.clamp(self.damping, 0.0, 0.96));
+        const one_m_damp: Vec4 = one - damp_c;
+        const drive_v: Vec4 = @splat(std.math.clamp(self.loop_drive, 0.5, 3.0));
+        const inv_drive: Vec4 = one / drive_v;
+
+        const strike_dec = @exp(-ctx.sample_time / @max(0.001, self.strike_decay_s));
+        const bow_atk = 1.0 - @exp(-ctx.sample_time / 0.08);
+        const bow_rel = 1.0 - @exp(-ctx.sample_time / 0.12);
+
+        const w = std.math.clamp(self.stereo_width, 0.0, 1.0);
+        const pan_l = Vec4{ 0.5 + 0.45 * w, 0.5 - 0.45 * w, 0.5 + 0.35 * w, 0.5 - 0.35 * w };
+        const pan_r = one - pan_l;
+
+        // Asymmetric injection weights so all 4 modes excite cleanly without phase cancellation
+        const inj_weights = Vec4{ 0.55, -0.45, 0.50, -0.40 };
+
+        for (0..channels) |v| {
+            const g = v / 4;
+            const lane = v % 4;
+
+            // 1. Trigger, Velocity & Exciter Envelopes
+            const gate = self.in_gate.isConnected() and self.in_gate.v[g][lane] >= 1.0;
+            const rising = gate and !self.gate_prev[v];
+            self.gate_prev[v] = gate;
+
+            if (rising) {
+                const vel = if (self.in_velocity.isConnected())
+                    std.math.clamp(self.in_velocity.v[g][lane] * 0.1, 0.0, 1.0)
+                else
+                    0.85;
+                self.strike_env[v] = 0.35 + 0.65 * vel;
+            }
+            self.strike_env[v] *= strike_dec;
+
+            const bow_target: f32 = if (gate) 1.0 else 0.0;
+            const bow_c = if (gate) bow_atk else bow_rel;
+            self.bow_env[v] += (bow_target - self.bow_env[v]) * bow_c;
+
+            // Internal noise burst + continuous bow noise + optional external exciter
+            const n = self.nextNoise();
+            var exc = n * (self.strike_env[v] * self.strike_level + self.bow_env[v] * self.bow_noise * 0.18);
+            if (self.in_exciter.isConnected()) {
+                const ext_v = if (self.in_exciter.channels > 1) self.in_exciter.v[g][lane] else self.in_exciter.v[0][0];
+                exc += (ext_v * 0.2) * self.ext_exciter_gain;
+            }
+
+            // 2. Pitch-Tracked 4-Line Waveguide Delays
+            const voct = if (self.in_voct.isConnected()) self.in_voct.v[g][lane] else 0.0;
+            const f0 = std.math.clamp(rack.FREQ_C4 * @exp2(voct + self.oct_offset), 48.0, ctx.sample_rate * 0.25);
+            const delays = @as(Vec4, @splat(ctx.sample_rate / f0)) / ratios;
+
+            // 3. Read 4 Delayed Waveguide Taps
+            const delayed = readHermite4(&self.delay_buf[v], self.write_idx[v], delays);
+
+            // 4. In-Loop 1-Pole Lowpass Damping (all 4 lanes in parallel)
+            const damped = delayed * one_m_damp + self.damp_state[v] * damp_c;
+            self.damp_state[v] = damped;
+
+            // 5. In-Loop 1st-Order Allpass Dispersion (stretches upper partials)
+            const disp_cv = if (self.in_disp_cv.isConnected()) self.in_disp_cv.v[g][lane] * 0.1 else 0.0;
+            const ap_a: Vec4 = @splat(std.math.clamp(self.dispersion + disp_cv, -0.88, 0.88));
+            const ap_out = ap_a * damped + self.ap_x1[v] - ap_a * self.ap_y1[v];
+            self.ap_x1[v] = damped;
+            self.ap_y1[v] = ap_out;
+
+            // 6. 4x4 Hadamard Mixing + Feedback + Soft Saturation
+            const mixed = hadamard4(ap_out) * fb_gain;
+            const sat = rack.fastTanh(mixed * drive_v) * inv_drive;
+
+            // Write excited signal back into the 4-line FDN
+            const next_in = sat + @as(Vec4, @splat(exc)) * inj_weights;
+            self.delay_buf[v][self.write_idx[v]] = next_in;
+            self.write_idx[v] = (self.write_idx[v] +% 1) & DELAY_MASK;
+
+            // 7. DC Block & Stereo Tap Summing (±5V)
+            const dc_clean = ap_out - self.dc_x1[v] + @as(Vec4, @splat(0.995)) * self.dc_y1[v];
+            self.dc_x1[v] = ap_out;
+            self.dc_y1[v] = dc_clean;
+
+            const out_l = std.math.tanh(@reduce(.Add, dc_clean * pan_l) * 0.85);
+            const out_r = std.math.tanh(@reduce(.Add, dc_clean * pan_r) * 0.85);
+
+            self.out_left.v[g][lane] = out_l * rack.AUDIO_PEAK;
+            self.out_right.v[g][lane] = out_r * rack.AUDIO_PEAK;
+        }
+    }
+};
+
+```
+
+---
+
+### Sweet-Spot Micro-FDN Presets
+
+* **Struck Titanium Pipe / Bell:** `geometry = .metallic_pipe`, `decay = 0.996`, `damping = 0.18`, `dispersion = 0.55`, `strike_level = 0.95`, `strike_decay_s = 0.004`, `stereo_width = 0.90`
+* **Bowed Glass Cavity Drone:** `geometry = .glass_plate`, `decay = 0.992`, `damping = 0.30`, `dispersion = 0.65`, `strike_level = 0.15`, `bow_noise = 0.75`, `loop_drive = 1.4`
+* **Dub Spring-Tank Pluck:** `geometry = .spring_coil`, `decay = 0.988`, `damping = 0.25`, `dispersion = -0.72` (negative dispersion gives that classic upward spring chirp), `strike_decay_s = 0.006`

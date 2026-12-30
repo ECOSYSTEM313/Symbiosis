@@ -217,3 +217,41 @@ test "rack cables paginate, scroll and keep the locked rack layout steady" {
     try t.click(.show_browser);
     try expect(ui.side and !Ui.Cables.active(ui));
 }
+
+test "faceplates are all of one height, keep outputs under inputs and take cables" {
+    const t = try rack();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.screen.resize(1400, 1000);
+    const lfo = try s.addModule(.lfo, row);
+    const env = try s.addModule(.adsr, row);
+    const mill = try s.addModule(.millipede, row + 1);
+    Ui.rack.reveal(ui, s, lfo.id);
+    try expect(!Ui.rack.box(ui, lfo.id).?.plate);
+    try click(t, .faceplates);
+    try expect(ui.faceplates);
+    Ui.rack.reveal(ui, s, lfo.id);
+    ui.draw(s);
+    for (ui.boxes[0..ui.box_count]) |*b| {
+        const m = s.patch.find(b.id).?;
+        try expect(b.plate);
+        for (0..m.about.in.len) |i| if (m.shows(false, i)) {
+            const at = Ui.rack.jackAt(m, b, false, i);
+            try expect(at[0] > b.x and at[0] < b.x + b.w);
+        };
+        for (0..m.about.out.len) |i| if (m.shows(true, i)) {
+            const at = Ui.rack.jackAt(m, b, true, i);
+            try expect(at[0] > b.x and at[0] < b.x + b.w);
+            try expect(at[1] > Ui.rack.jackY(b, false) and at[1] < b.y + Ui.rack.plate_h);
+        };
+    }
+    const before = s.patch.cables.items.len;
+    try t.pull(outlet(lfo, 0), knob(env, 2));
+    try equal(before + 1, s.patch.cables.items.len);
+    Ui.rack.reveal(ui, s, mill.id);
+    ui.draw(s);
+    try expect(Ui.rack.box(ui, mill.id).?.y + Ui.rack.plate_h <= ui.areas().main.y + ui.areas().main.h);
+    try click(t, .faceplates);
+    try expect(!ui.faceplates);
+}

@@ -202,6 +202,8 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
         w.file = try beside(arena.allocator(), support ++ "look.json");
         w.read() catch {};
         if (w.last()) |*skin| ui.look.wear(skin);
+        w.faceplates = w.stoodInPlates();
+        ui.faceplates = w.faceplates;
     } else |_| {}
     ui.board = .{ .put = &putText, .get = &getText };
     ui.streams.usual = try beside(arena.allocator(), support ++ "Watershed");

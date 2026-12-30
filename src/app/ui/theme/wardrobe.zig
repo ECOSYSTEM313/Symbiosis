@@ -12,7 +12,7 @@ const longest = 1 << 16;
 /// As long as a name may get, so that there is room for it everywhere.
 pub const letters = 24;
 const Own = struct { skin: Skin, file: Label = .{} };
-pub const Kept = struct { symbiosis_look: u32 = 1, skin: []const u8 = "", kit: []const u8 = "", knob: []const u8 = "", fader: []const u8 = "", meter: []const u8 = "" };
+pub const Kept = struct { symbiosis_look: u32 = 1, skin: []const u8 = "", kit: []const u8 = "", knob: []const u8 = "", fader: []const u8 = "", meter: []const u8 = "", faceplates: bool = false };
 
 built: [Skin.built]Skin,
 own: std.ArrayList(Own) = .empty,
@@ -22,6 +22,8 @@ io: ?std.Io = null,
 folder: []const u8 = "",
 /// Where it is written which one is worn.
 file: []const u8 = "",
+/// The other thing about looks that is written there: how the rack stands.
+faceplates: bool = false,
 
 pub fn create(alloc: std.mem.Allocator) !*Wardrobe {
     const w = try alloc.create(Wardrobe);
@@ -185,10 +187,20 @@ pub fn last(w: *const Wardrobe) ?Skin {
     }
     return skin;
 }
+/// Whether the rack stood in faceplates the last time.
+pub fn stoodInPlates(w: *const Wardrobe) bool {
+    const io = w.io orelse return false;
+    if (w.file.len == 0) return false;
+    const said = std.Io.Dir.cwd().readFileAlloc(io, w.file, w.alloc, .limited(longest)) catch return false;
+    defer w.alloc.free(said);
+    const p = std.json.parseFromSlice(Kept, w.alloc, said, .{ .ignore_unknown_fields = true }) catch return false;
+    defer p.deinit();
+    return p.value.faceplates;
+}
 pub fn remember(w: *const Wardrobe, skin: *const Skin) !void {
     const io = w.io orelse return;
     if (w.file.len == 0) return;
-    const said = try std.json.Stringify.valueAlloc(w.alloc, Kept{ .skin = skin.name.text(), .kit = @tagName(skin.kit), .knob = @tagName(skin.parts.knob), .fader = @tagName(skin.parts.fader), .meter = @tagName(skin.parts.meter) }, .{});
+    const said = try std.json.Stringify.valueAlloc(w.alloc, Kept{ .skin = skin.name.text(), .kit = @tagName(skin.kit), .knob = @tagName(skin.parts.knob), .fader = @tagName(skin.parts.fader), .meter = @tagName(skin.parts.meter), .faceplates = w.faceplates }, .{});
     defer w.alloc.free(said);
     if (std.fs.path.dirname(w.file)) |parent| try std.Io.Dir.cwd().createDirPath(io, parent);
     try Project.save(io, w.alloc, w.file, said);

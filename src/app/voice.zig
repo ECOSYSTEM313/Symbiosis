@@ -150,6 +150,8 @@ fn recipe(osc: Module.Kind) Recipe {
         .aspen_grove => plain(&.{}, .{ 14000, 0, 10 }, .{ 6, 900, 60, 400 }, 45),
         .opal => plain(&.{}, .{ 9000, 5, 20 }, .{ 12, 1500, 80, 900 }, 62),
         .ruby => plain(&.{}, .{ 6000, 8, 25 }, .{ 5, 900, 70, 350 }, 40),
+        .tumbleweed => plain(&.{}, .{ 5000, 10, 30 }, .{ 4, 800, 75, 300 }, 40),
+        .lark => plain(&.{}, .{ 14000, 0, 0 }, .{ 220, 600, 90, 900 }, 62),
         // It dies away by itself, and the key lets go of it.
         .driftwood => .{
             .envelope = .{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1200 } } },

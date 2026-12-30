@@ -21,7 +21,7 @@ pub fn width(kind: Module.Kind) i32 {
         .frozen_lake => 100,
         .fossil, .wavetable, .granular, .grain => 178,
         .aspen_grove => 144,
-        .katydid, .lyrebird, .opal, .ruby => 130,
+        .katydid, .lyrebird, .opal, .ruby, .tumbleweed, .lark => 130,
         .sapphire => 136,
         .moonflower, .foothills => 124,
         .fiddlehead => 110,
@@ -81,6 +81,8 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .katydid => chirps(ui, m, x, y + 2, w, h),
         .opal => swinging(ui, m, x, y + 2, w, h),
         .ruby => wandering(ui, m, x, y + 2, w, h),
+        .tumbleweed => orbit(ui, m, x, y + 2, w, h),
+        .lark => throat(ui, m, x, y + 2, w, h),
         .lyrebird => folded(ui, m, x, y + 2, w, h),
         .taproot => undertones(ui, m, x, y + 2, w, h),
         .driftwood => rings(ui, m, x, y + 2, w, h),
@@ -265,6 +267,51 @@ fn wandering(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const tall = h - 24;
     thread(g, values[0..many], x + 6, y + 18 + @divTrunc(tall, 2), tall - 6, style.red);
     g.text(.small, x + 6, y + 5, style.dim, "WAVE");
+}
+/// The path of Tumbleweed through two of its three values, as a scope with two
+/// inputs would draw it.
+fn orbit(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const p = synth.Chaos.Params{ .body = choice(synth.Chaos.Body, m, "BODY"), .chaos = share(m, "CHAOS"), .lock = share(m, "LOCK"), .edge = share(m, "EDGE"), .spread = 1 };
+    var v = synth.Chaos{};
+    v.start(&p);
+    // 64 frames a round, and the start is not shown.
+    for (0..640) |_| _ = v.tick(&p, 750, 0, 48000);
+    const cx: f32 = @floatFromInt(2 * x + w);
+    const cy: f32 = @floatFromInt(2 * y + h + 8);
+    const size: f32 = @floatFromInt(@min(w, h) - 16);
+    var last = v.tick(&p, 750, 0, 48000);
+    for (0..1024) |_| {
+        const now = v.tick(&p, 750, 0, 48000);
+        g.stroke(cx + last[0] * size, cy - last[1] * size, cx + now[0] * size, cy - now[1] * size, 1.5, style.teal, 0.6, false);
+        last = now;
+    }
+    g.text(.small, x + 6, y + 5, style.dim, "ORBIT");
+}
+/// The four resonances of Lark over frequency, from 100 Hz to 5 kHz. With a path,
+/// each vowel of it is drawn, the first one brightest.
+fn throat(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var p = synth.Choir.Params{ .vowel = share(m, "VOWEL"), .voice = share(m, "VOICE"), .size = share(m, "HEAD"), .sharp = share(m, "SHARP"), .path = choice(synth.Choir.Path, m, "PATH") };
+    for (&p.stages, [_][]const u8{ "ONE", "TWO", "THREE", "FOUR" }) |*s, name| s.* = choice(synth.Choir.Vowel, m, name);
+    const wide: usize = @intCast(std.math.clamp(w - 12, 2, 200));
+    const vowels: usize = if (p.path == .still) 1 else 4;
+    var i = vowels;
+    while (i > 0) {
+        i -= 1;
+        var q = p;
+        if (p.path != .still) {
+            q.path = .still;
+            q.vowel = @as(f32, @floatFromInt(@intFromEnum(p.stages[i]))) / 4;
+        }
+        var values: [200]f32 = undefined;
+        for (values[0..wide], 0..) |*value, k| {
+            const hz = 100 * std.math.pow(f32, 50, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(wide - 1)));
+            value.* = std.math.clamp(synth.Choir.response(&q, hz) / 45 + 0.85, -1, 1);
+        }
+        thread(g, values[0..wide], x + 6, y + @divTrunc(h, 2) + 6, @divTrunc(h, 2) - 10, if (i == 0) style.teal else style.dim);
+    }
+    g.text(.small, x + 6, y + 5, style.dim, "MOUTH");
 }
 fn thread(g: anytype, values: []const f32, x: i32, mid: i32, tall: i32, ink: u32) void {
     for (values[0 .. values.len - 1], values[1..], 0..) |a, b, i| {

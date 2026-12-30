@@ -546,6 +546,8 @@ turned: i32 = 0,
 boxes: [Patch.max_modules]rack.Box = undefined,
 box_count: usize = 0,
 cables: Cables = .{},
+/// The rack shows its modules as faceplates and not as wide panels.
+faceplates: bool = false,
 bundles: Bundles = .{},
 /// A knob is called this, and not what its module calls it.
 alias: ?[]const u8 = null,
@@ -787,6 +789,20 @@ pub fn areas(ui: *const Ui) Areas {
     };
 }
 /// Keeps drawing and the mouse inside an area until `whole`.
+/// Turns the rack from wide panels to faceplates or back, and keeps the row in view.
+pub fn turnPanels(ui: *Ui, s: *const Session) void {
+    const row = @divTrunc(ui.scroll_y + @divTrunc(rack.pitch(ui), 2), rack.pitch(ui));
+    ui.faceplates = !ui.faceplates;
+    ui.scroll_x = 0;
+    ui.scroll_y = row * rack.pitch(ui);
+    rack.scroll(ui, s, 0, 0);
+    ui.status = if (ui.faceplates) "The rack shows faceplates: knobs above each other, outputs at the bottom." else "The rack shows wide panels.";
+    const w = ui.look.wardrobe orelse return;
+    w.faceplates = ui.faceplates;
+    w.remember(ui.look.skin()) catch {
+        ui.status = "The choice could not be remembered for the next start.";
+    };
+}
 pub fn within(ui: *Ui, a: Area) void {
     ui.window = a;
     ui.screen.within(a.x, a.y, a.w, a.h);
@@ -2104,7 +2120,7 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
     if (ui.view == .rack) {
         if (carries) return null;
         const g = rack.gap(ui, s, x, y);
-        return .{ .to = .{ .rack = .{ .row = g.row, .before = g.before } }, .at = .{ .x = g.x - 1, .y = a.main.y + 4 - ui.scroll_y + @as(i32, g.row) * rack.step, .w = 3, .h = rack.row_h } };
+        return .{ .to = .{ .rack = .{ .row = g.row, .before = g.before } }, .at = .{ .x = g.x - 1, .y = a.main.y + 4 - ui.scroll_y + @as(i32, g.row) * rack.pitch(ui), .w = 3, .h = rack.height(ui) } };
     }
     switch (h.action) {
         .fresh, .add_track => if (!carries and what != .module) return .{ .to = .fresh, .at = grid.free(ui, s), .fits = cargo != .part },
@@ -2345,7 +2361,7 @@ fn spare(ui: *Ui, s: *const Session) u8 {
     var ends: [Session.rows]i32 = @splat(0);
     rack.place(ui, s);
     for (ui.boxes[0..ui.box_count]) |b| ends[b.row] = b.x + b.w;
-    const top: usize = @intCast(std.math.clamp(@divTrunc(ui.scroll_y + rack.row_h / 2, rack.step), 0, Session.rows - 2));
+    const top: usize = @intCast(std.math.clamp(@divTrunc(ui.scroll_y + @divTrunc(rack.height(ui), 2), rack.pitch(ui)), 0, Session.rows - 2));
     return @intCast(if (ends[top + 1] < ends[top]) top + 1 else top);
 }
 

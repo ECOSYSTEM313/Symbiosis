@@ -81,6 +81,17 @@ fn hides(m: ?*const Module, p: *const Module.Param, i: usize) bool {
 fn units(p: *const Module.Param) i32 {
     return if (p.labels == null) 1 else 2;
 }
+/// Whether its controls may stand in more lines than two, as on a faceplate. Those
+/// with a picture or a layout of their own may not.
+pub fn stacks(kind: Module.Kind) bool {
+    if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return false;
+    switch (kind) {
+        .mega_parsec, .drums, .zones, .courier, .wolf16, .pigeon => return false,
+        else => {},
+    }
+    if (Stacks.has(kind)) return false;
+    return stick.width(kind, 2) + bars.width(kind) + grid.width(kind) + motion.width(kind) + gauge.width(kind) == 0;
+}
 /// How wide the controls of a module are.
 pub fn width(m: *const Module, lines: i32) i32 {
     return wide(m.kind, m, lines);
