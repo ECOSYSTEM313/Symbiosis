@@ -29,7 +29,13 @@ pub fn find(s: *Search, l: *const Library, query: []const u8, crates: u8, order:
     for (l.rules, 0..) |rule, i| {
         if (rule.len > 0 and (crates >> @intCast(i)) & 1 != 0) rules[i] = Query.parse(rule);
     }
-    for (l.songs.items, 0..) |*song, index| {
+    // A list has an order of its own, which it keeps unless another one is asked for.
+    const list: ?[]const u64 = if (l.shown) |i| l.lists.items[i].ids else null;
+    const many = if (list) |ids| ids.len else l.songs.items.len;
+    try s.ids.ensureTotalCapacity(l.alloc, many);
+    for (0..many) |k| {
+        const index = if (list) |ids| l.indices.get(ids[k]) orelse continue else k;
+        const song = &l.songs.items[index];
         if (!terms.matches(song)) continue;
         if (crates != 0 and song.crates & crates == 0) {
             for (&rules) |*rule| {
@@ -116,7 +122,7 @@ const Query = struct {
         const has = std.ascii.findIgnoreCase;
         const eq = std.ascii.eqlIgnoreCase;
         for (q.terms[0..q.count]) |term| switch (term) {
-            .word => |w| if (has(song.path, w) == null and has(song.tags, w) == null and !eq(song.key, w) and !eq(song.camelot, w)) return false,
+            .word => |w| if (has(song.path, w) == null and has(song.name, w) == null and has(song.artist, w) == null and has(song.tags, w) == null and !eq(song.key, w) and !eq(song.camelot, w)) return false,
             .tag => |w| if (has(song.tags, w) == null) return false,
             .rating => |n| if (song.rating < n) return false,
             .bpm => |range| if (song.bpm == 0 or !(song.bpm >= range[0] and song.bpm <= range[1])) return false,

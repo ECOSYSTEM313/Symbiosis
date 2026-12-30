@@ -335,6 +335,13 @@ fn library(ui: *Ui, a: Area, y: i32) void {
     const stars = key + 86;
     const tags = stars + 64;
     const col = [_]i32{ x, bpm, key, stars };
+    // The playlists, between the heading of the songs and that of the tempo.
+    if (l.lists.items.len > 0 and bpm - x > 220) {
+        ui.small(x + 76, line, 22, 19, "<", style.teal, false, .{ .dj = .list_back });
+        const name = if (l.shown) |i| l.lists.items[i].name else "All songs";
+        ui.small(x + 100, line, bpm - x - 134, 19, style.fit(name, style.small(bpm - x - 146)), if (l.shown != null) style.bright else style.dim, l.shown != null, .{ .dj = .list_all });
+        ui.small(bpm - 32, line, 22, 19, ">", style.teal, false, .{ .dj = .list_on });
+    }
     for (col, [_][]const u8{ "SONG", "BPM", "KEY", "RATING" }, [_]Library.Order{ .title, .bpm, .key, .rating }) |p, label, order| {
         g.text(.small, p + 4, line + 4, if (j.order == order) style.teal else style.dim, label);
         ui.hit(p, line, 68, 20, .{ .dj = .{ .order = if (j.order == order) .added else order } });
@@ -356,7 +363,7 @@ fn library(ui: *Ui, a: Area, y: i32) void {
         const top = start + @as(i32, @intCast(i)) * 23;
         const lit = id == j.selected;
         g.rect(x, top, end - x, 22, if (lit) 0x223e43 else if (i % 2 == 0) style.panel else style.deep);
-        g.text(.body, x + 5, top + 4, if (lit) style.teal else style.bright, style.fit(song.title(), style.body(bpm - x - 15)));
+        g.text(.body, x + 5, top + 4, if (lit) style.teal else style.bright, style.fit(if (song.artist.len > 0) style.print(&b, "{s} – {s}", .{ song.artist, song.title() }) else song.title(), style.body(bpm - x - 15)));
         g.text(.small, bpm + 4, top + 5, style.bright, if (song.bpm == 0) "—" else style.print(&b, "{d:.2}{s}", .{ song.bpm, if (song.manual) "*" else "" }));
         g.text(.small, key + 4, top + 5, style.audio, style.print(&b, "{s}  {s}", .{ song.camelot, song.key }));
         g.text(.small, stars + 4, top + 5, style.cv, "*****"[0..song.rating]);

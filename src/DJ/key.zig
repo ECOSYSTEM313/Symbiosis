@@ -22,6 +22,10 @@ const labels = blk: {
     }
     break :blk table;
 };
+/// All of them, for those who read keys from elsewhere.
+pub fn all() []const Label {
+    return &labels;
+}
 pub fn lookup(name: []const u8) ?Label {
     for (labels) |e| if (std.mem.eql(u8, name, e.name)) return e;
     return null;

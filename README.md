@@ -29,6 +29,8 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 ![The grid: a browser at the left, tracks with clips and a mixer in the middle, the Monosynth below](src/app/assets/grid.png)
 
+**New to Symbiosis?** Read the [user manual](Docs/USER_MANUAL.md). The [device reference](Docs/DEVICE_REFERENCE.md) lists every device with its jacks and settings.
+
 ## Feature overview
 
 - **A grid and a timeline** with the same tracks: launch clips, lay them out by hand, or play the song in the grid and have it written down
@@ -63,7 +65,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **103 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- **104 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
 - **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 207 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
@@ -509,6 +511,16 @@ Drop local songs or folders into **LIBRARY**. A folder adds the audio files dire
 Select a song and use **RATE +** or **TAGS**. Search for a title, or combine filters such as `tag:warm bpm:118-124 near:8A rating:3` and press Return. Choose **C1** through **C8** and **SET RULE** to turn a search into a crate. **PIN** keeps a song in that crate even when the rule changes. Click the active crate again to return to the collection. **RELINK** accepts a replacement file by drag and drop. **REMOVE** asks for a second click and leaves the original file in place.
 
 The [library](src/DJ/README.md) saves independently in `~/Music/Symbiosis/DJ Library.json`. A project also keeps the source paths, deck settings, pads, mixer and MIDI mappings for that set. Each loaded record is decoded into memory. **The current limit is twelve minutes per song.**
+
+### A Rekordbox stick
+
+Drop a USB stick that Rekordbox has written, or any folder on it, into **LIBRARY**. Its tracks come with their names, artists, keys, ratings, beat grids and cues, and its playlists come with them. Choose a playlist with **<** and **>** above the list. Click its name to see the whole library again.
+
+Hot cues keep their pads. Memory cues fill the pads that are left, in the order of the track. A grid that drifts gets pins. The ends of loops and the names and colours of cues are not taken, and a track of more than twelve minutes comes without beats or cues.
+
+Nothing on the stick is written. The library points at its files, so the stick has to stay in while you play them. Import it again after you have prepared more: tracks that you have corrected or cued here stay as you left them.
+
+Rekordbox counts the start of an MP3 or M4A file differently from the decoder of macOS, by up to 50 ms. The import takes that off ([how it was measured](Docs/MP3.md)). Check a few tracks by ear before a set.
 
 ### Correct the beats
 
@@ -1986,31 +1998,31 @@ Set **SYNC** on Orb Weaver or Cicada to **8/1** for one step every 32 beats. Mot
 
 These follow what happens in the circuit instead of imitating its sound. The filters solve the equations of all their capacitors together with the feedback, at twice the sample rate or more. The oscillators shape their waves from the ramp of the timing capacitor.
 
-| Module | After |
+| Device | Sound, chip or circuit |
 | --- | --- |
-| CEM3340 VCO | The Curtis chip in the later Prophet-5, the Pro-One, the SH-101, the Jupiter-6 and many others, with a sub-oscillator |
-| SSM2030 VCO, SSM2040 VCF | The oscillator and the filter of the first Prophet-5 |
-| Discrete VCO | Transistors in place of a chip, as in the Prophet-6 and the OB-6. **SHAPE** glides from the triangle over the saw to the pulse |
-| CEM3320 VCF | The filter of the later Prophet-5, the Pro-One and the OB-Xa |
-| SEM VCF | Oberheim's filter, as in the SEM and the OB-6. **MORPH** goes from low pass over notch to high pass, and each of them has a jack |
-| Pole-mix VCF | The filter of the Xpander and the Matrix-12: four Curtis cells, and a sum of what stands before and behind each of them. **MODE** takes 15 shapes: low passes, high passes and band passes, notches, filters that only turn the phase, and several of these with a low pass behind |
-| CEM3394 | A whole voice on a chip, as in the Six-Trak: an oscillator, a filter that the oscillator can shake, and an amplifier |
-| CEM3310 envelope | A capacitor that charges and discharges. With **KEY** high notes are over sooner, and the jack **Time** hurries all of it |
-| CEM3360 VCA | An amplifier with pan, which follows its CV in a straight line or in decibels |
-| Poly-Mod | An envelope and an oscillator that bend the pitch, the pulse and the filter, for each voice on its own |
-| Swoop envelope | The filter envelope of the CS-80. It waits **DIP** below where the filter is set, rises to **PEAK** above it, comes back and stays, and goes down again once the key is up |
+| Castor 43 VCO | **Bright CEM3340.** Saw, pulse, triangle and a sub-oscillator, with a sharp clean edge |
+| Pollux 44 VCO, Pollux F44 | **Raw SSM2030** oscillator and **open SSM2040** filter, which stays wide as the resonance rises |
+| Mira 45 VCO | **Gliding transistors** in place of a chip. **SHAPE** goes from the triangle over the saw to the pulse |
+| Castor F43 | **Smooth CEM3320.** Four poles that can also band pass and high pass |
+| Mira F45 | **Airy CA3080 SVF.** **MORPH** goes from low pass over notch to high pass, and each of them has a jack |
+| Mira F49 | **Shifting pole mix.** Four cells and a sum of what stands before and behind each of them. **MODE** takes 15 shapes: low passes, high passes and band passes, notches, filters that only turn the phase, and several of these with a low pass behind |
+| Nix 49 | **Glassy CEM3394.** A whole voice on a chip: an oscillator, a filter that the oscillator can shake, and an amplifier |
+| Castor A43 | **Snappy CEM3310** envelope. With **KEY** high notes are over sooner, and the jack **Time** hurries all of it |
+| Castor A44 | **Clean CEM3360.** An amplifier with pan, which follows its CV in a straight line or in decibels |
+| Phase A45 | An envelope and an oscillator that bend the pitch, the pulse and the filter, for each voice on its own |
+| Swoop A50 | **A dipping envelope.** It waits **DIP** below where the filter is set, rises to **PEAK** above it, comes back and stays, and goes down again once the key is up |
 | Vector mixer | Four sounds and a stick between them |
 | Vector path | Moves the stick with every note, along up to five points and around a loop |
-| Model D VCO | The oscillator of the Minimoog with the waves of its switches, down to a slow vibrato. **ROUND** bends the saw as in the Voyager |
-| 921 VCO | The oscillator of Moog's modular system, with a sine that is made of its triangle. A gate on **Start** begins the wave at **START AT** |
-| 904 VCF | The filters of that system: the 904A, a ladder, the 904B, a high pass, and the 904C, which makes a band or a gap of the two |
-| 911 envelope | The envelope of that system, with the delay of the 911A in front of it. The hold and the loop are new |
-| Juno DCO | The digitally clocked oscillator of the Juno-6, -60 and -106 |
-| 303 VCO, 303 VCF | The TB-303's oscillator, and its ladder of diodes |
-| MS VCO, MS VCF | The oscillator of the MS-10 and MS-20, and both of their filters: the Korg-35 and the later one with OTAs |
-| IR3109 VCF | Roland's filter chip, as 24 or 12 dB low pass, band pass or high pass |
-| Ladder VCF | Moog's ladder of transistors, as in the Minimoog |
-| RC envelope, BA662 VCA | An envelope whose capacitor charges and discharges, and Roland's amplifier chip |
+| Hydra 41 VCO | **Fat transistor core**, down to a slow vibrato. **ROUND** bends the saw |
+| Hydra 42 VCO | **Pure discrete core**, with a sine that is made of its triangle. A gate on **Start** begins the wave at **START AT** |
+| Hydra F42 | **Deep dual ladder.** A low pass, a high pass, and a band or a gap made of the two |
+| Hydra A42 | **Soft looping envelope**, with a delay in front, a hold and a loop |
+| Lyra 46 DCO | **Steady clocked DCO.** A clock sets the pitch and a capacitor draws the ramp |
+| Ion 47 VCO, Ion F47 | **Rubbery transistors** and **squelchy diodes**: an acid oscillator and its ladder |
+| Rhea 48 VCO, Rhea F48 | **Gritty transistors** and a **screaming Korg35**, with a later circuit of OTAs beside it |
+| Lyra F46 | **Silky IR3109**, as 24 or 12 dB low pass, band pass or high pass |
+| Hydra F41 | **Fat transistor ladder** |
+| RC envelope, Lyra A46 | An envelope whose capacitor charges and discharges, and a **punchy BA662** amplifier |
 | Noise + S&H, Ring mod | White and pink noise, and a held value. Four diodes |
 
 - **AGE** moves the parts of the eight voices a little apart, as in an instrument that was tuned a while ago. At 0 all voices are alike.

@@ -42,7 +42,7 @@ Ordered by what they give for the work they take. The list was checked against t
 | 10 | **Better stretching** | Voices keep their formants, and large changes sound cleaner | One window size, no formants. Tested from 0.8 to 1.25 times only. A measuring program comes first | Medium |
 | 11 | **Recording and MIDI on Windows** | The player records and listens to keyboards there | It plays only. Linux has both | Medium |
 
-**MP3** does not need a new decoder. The one in our game engine is [zig-mp3](https://git.jcollie.dev/jeff/zig-mp3) by Jeffrey C. Ollie. It is written in Zig and under the MIT licence, so it can be pinned as it is. Its notice has to come with the app and the players. The start and length of a decoded file must match what Apple's decoder gives, or a song shifts when it changes computers. That has to be compared first.
+**MP3** does not need a new decoder. The one in our game engine is [zig-mp3](https://git.jcollie.dev/jeff/zig-mp3) by Jeffrey C. Ollie. It is written in Zig and under the MIT licence, so it can be pinned as it is. Its notice has to come with the app and the players. The start and length of a decoded file must match what Apple's decoder gives, or a song shifts when it changes computers. That has to be compared first. [MP3.md](MP3.md) has the research, what Apple's decoder drops at the start, and reference code.
 
 ## Sounds and instruments
 

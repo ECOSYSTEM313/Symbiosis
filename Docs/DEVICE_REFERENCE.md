@@ -1,0 +1,6891 @@
+# Symbiosis Device Reference
+
+Every built-in device with its jacks and settings, grouped as in the browser. A `*` marks the value a choice starts at. For ranges, the last number is the starting value. See the [user manual](USER_MANUAL.md) for how to use them.
+
+This file is written by `tools/device_reference.py`. Do not edit it by hand.
+
+## Contents
+
+- [Instruments](#instruments)
+- [Drums](#drums)
+- [MIDI effects](#midi-effects)
+- [Dynamics](#dynamics)
+- [EQ and filters](#eq-and-filters)
+- [Drive](#drive)
+- [Modulation](#modulation)
+- [Delay and reverb](#delay-and-reverb)
+- [Pitch and resonance](#pitch-and-resonance)
+- [Voice](#voice)
+- [Whole chains](#whole-chains)
+- [Oscillators](#oscillators)
+- [Filters](#filters)
+- [Vintage circuits](#vintage-circuits)
+- [Envelopes and LFOs](#envelopes-and-lfos)
+- [Motion generators](#motion-generators)
+- [Nature](#nature)
+- [Chaos](#chaos)
+- [Life](#life)
+- [Motion processors](#motion-processors)
+- [Utilities](#utilities)
+- [Proteins](#proteins)
+
+## Instruments
+
+### Vela 08, Analog synth
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)  
+**Out:** Out (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| LFO HZ | 0.1 to 30, 5 |
+| SYNC | Off*, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars, 8 bars |
+| LFO | Triangle*, Square, Random, Noise |
+| VCO MOD | 0 to 100, 0 |
+| RANGE | 16', 8'*, 4', 2' |
+| TUNE | -50 to 50, 0 |
+| WIDTH | 0 to 100, 0 |
+| PWM | LFO, Manual*, Env |
+| PULSE | 0 to 100, 0 |
+| SAW | 0 to 100, 80 |
+| SUB | 0 to 100, 50 |
+| SUB TYPE | 1 oct*, 2 oct, 2 oct 25% |
+| NOISE | 0 to 100, 0 |
+| CUTOFF | 10 to 20000, 220 |
+| RESO | 0 to 100, 35 |
+| VCF ENV | 0 to 100, 38 |
+| VCF MOD | 0 to 100, 0 |
+| KEY | 0 to 100, 40 |
+| CV AMT | -100 to 100, 50 |
+| VCA | Env*, Gate |
+| TRIGGER | Gate+Trig*, Gate, LFO |
+| ATTACK | 1.5 to 4000, 1.5 |
+| DECAY | 2 to 10000, 400 |
+| SUSTAIN | 0 to 100, 30 |
+| RELEASE | 2 to 10000, 150 |
+| GLIDE MS | 0 to 5000, 60 |
+| GLIDE | Off*, Auto, On |
+| VOLUME | 0 to 100, 80 |
+| VELO | 0 to 100, 0 |
+| AGE | 0 to 100, 25 |
+| BEND VCO | 0 to 12, 2 |
+| BEND VCF | 0 to 100, 0 |
+| MOD LFO | 0 to 100, 30 |
+| PRESS | 0 to 100, 25 |
+| VOICES | 1 to 8, 1 |
+
+### Coral Reef 12, Divide-down synth
+
+**In:** Notes (notes), Cutoff (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| WAVE | Saw*, Square, Pulse, Triangle |
+| WIDTH | 5 to 95, 30 |
+| PWM | 0 to 100, 25 |
+| OCTAVE | -2 to 2, 0 |
+| TEMPER | Equal*, Just, Pythag., Meantone, Werck. |
+| DRIFT | 0 to 100, 25 |
+| CUTOFF | 20 to 20000, 1100 |
+| RESO | 0 to 100, 25 |
+| ENV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 60 |
+| ATTACK | 1 to 20000, 8 |
+| DECAY | 1 to 20000, 1500 |
+| SUSTAIN | 0 to 100, 60 |
+| RELEASE | 1 to 20000, 600 |
+| VELO | 0 to 100, 40 |
+| LFO HZ | 0.05 to 20, 5.2 |
+| VIBRATO | 0 to 100, 4 |
+| BEND | 0 to 24, 2 |
+| PEAKS | 0 to 100, 0 |
+| PEAK HZ | 50 to 5000, 450 |
+| SWEEP | 0 to 100, 30 |
+| SPREAD | 0 to 100, 60 |
+| LEVEL | 0 to 200, 100 |
+| VOICES | All*, Mono, 2, 3, 4, 5, 6, 7, 8 |
+
+### Grain 24, Granular synth
+
+**In:** Notes (notes), Position (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOURCE | Classic*, Glass, Choir, Tape strings, Sub drone, Bowed metal, Sample |
+| POSITION | 0 to 100, 35 |
+| SPRAY | 0 to 100, 15 |
+| SIZE | 0 to 100, 60 |
+| DENSITY | 0 to 100, 55 |
+| SCAN | -100 to 100, 15 |
+| REVERSE | 0 to 100, 15 |
+| WIDTH | 0 to 100, 60 |
+| CLOUD | 0 to 200, 100 |
+| Rhythm loop | Off*, On |
+| Grid | 1/4, 1/8, 1/16*, 1/32, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| DRUMS | 0 to 200, 200 |
+| TUNE | -24 to 24, 0 |
+| Gate VCA | Off*, On |
+| Gate length | 10 to 100, 50 |
+| Trigger | Gate lane*, 1/16, 1/8, 1/4, 1/1, 1/2, 2/1, 4/1, 8/1 |
+| LOWPASS | 0 to 100, 80 |
+| DRIVE | 0 to 100, 15 |
+| REVERB | 0 to 100, 30 |
+| ROOT | 0 to 127, 60 |
+| TOUCH | 0 to 100, 25 |
+| VOICES | All*, Mono, 2, 3, 4, 5, 6, 7, 8 |
+
+### Wolf 16, Sampler
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Init wolf*, Snare, Closed hat, Open hat, Clap, Tom, Bell, Howl, Own sample, G Kick, G Snare, G Clap, G Rim, G Closed hat, G Open hat, G Maracas, G Cymbal, G Low tom, G Mid tom, G Hi tom, G Cowbell, G Low conga, G Hi conga, G Claves |
+| TUNE | -24 to 24, 0 |
+| START | 0 to 98, 0 |
+| END | 2 to 100, 100 |
+| REVERSE | Off*, On |
+| ONE SHOT | Off, On* |
+| ATTACK | 0 to 500, 0 |
+| DECAY | 8 to 5000, 580 |
+| SUSTAIN | 0 to 100, 0 |
+| RELEASE | 3 to 3000, 80 |
+| DROP | 0 to 100, 32 |
+| CUTOFF | 0 to 100, 86 |
+| RESO | 0 to 100, 12 |
+| DRIVE | 0 to 100, 18 |
+| FOLD | 0 to 100, 0 |
+| BITS | 4 to 16, 16 |
+| CRUSH | 0 to 100, 0 |
+| PAN | -100 to 100, 0 |
+| OUTPUT | 0 to 100, 82 |
+| MODEL | Console 4*, Clean 16, Home 8, Beat 12, Rack 12, Early 8, Studio 16, Punch 12, Pocket 8, Variable |
+| LOOP | Off*, Forward, To and fro |
+| L FROM | 0 to 99, 0 |
+| L TO | 1 to 100, 100 |
+| L FADE | 0 to 100, 10 |
+| TOUCH | 0 to 100, 25 |
+| PITCH | By key*, Fixed |
+| VOICES | 1 to 8, 8 |
+| KEY | 0 to 127, 0 |
+
+### Homing Pigeon, Synth outside
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CHANNEL | 1*, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, MPE |
+| RETURN | None*, 1/2, 1, 2, 3/4, 3, 4, 5/6, 5, 6, 7/8, 7, 8, 9/10, 9, 10, 11/12, 11, 12, 13/14, 13, 14, 15/16, 15, 16, 17/18, 17, 18, 19/20, 19, 20, 21/22, 21, 22, 23/24, 23, 24, 25/26, 25, 26, 27/28, 27, 28, 29/30, 29, 30, 31/32, 31, 32, 33/34, 33, 34, 35/36, 35, 36, 37/38, 37, 38, 39/40, 39, 40, 41/42, 41, 42, 43/44, 43, 44, 45/46, 45, 46, 47/48, 47, 48, 49/50, 49, 50, 51/52, 51, 52, 53/54, 53, 54, 55/56, 55, 56, 57/58, 57, 58, 59/60, 59, 60, 61/62, 61, 62, 63/64, 63, 64, 65/66, 65, 66, 67/68, 67, 68, 69/70, 69, 70, 71/72, 71, 72, 73/74, 73, 74, 75/76, 75, 76, 77/78, 77, 78, 79/80, 79, 80, 81/82, 81, 82, 83/84, 83, 84, 85/86, 85, 86, 87/88, 87, 88, 89/90, 89, 90, 91/92, 91, 92, 93/94, 93, 94, 95/96, 95, 96, 97/98, 97, 98, 99/100, 99, 100, 101/102, 101, 102, 103/104, 103, 104, 105/106, 105, 106, 107/108, 107, 108, 109/110, 109, 110, 111/112, 111, 112, 113/114, 113, 114, 115/116, 115, 116, 117/118, 117, 118, 119/120, 119, 120, 121/122, 121, 122, 123/124, 123, 124, 125/126, 125, 126, 127/128, 127, 128, 129/130, 129, 130, 131/132, 131, 132, 133/134, 133, 134, 135/136, 135, 136, 137/138, 137, 138, 139/140, 139, 140, 141/142, 141, 142, 143/144, 143, 144, 145/146, 145, 146, 147/148, 147, 148, 149/150, 149, 150, 151/152, 151, 152, 153/154, 153, 154, 155/156, 155, 156, 157/158, 157, 158, 159/160, 159, 160, 161/162, 161, 162, 163/164, 163, 164, 165/166, 165, 166, 167/168, 167, 168, 169/170, 169, 170, 171/172, 171, 172, 173/174, 173, 174, 175/176, 175, 176, 177/178, 177, 178, 179/180, 179, 180, 181/182, 181, 182, 183/184, 183, 184, 185/186, 185, 186, 187/188, 187, 188, 189/190, 189, 190, 191/192, 191, 192, 193/194, 193, 194, 195/196, 195, 196, 197/198, 197, 198, 199/200, 199, 200, 201/202, 201, 202, 203/204, 203, 204, 205/206, 205, 206, 207/208, 207, 208, 209/210, 209, 210, 211/212, 211, 212, 213/214, 213, 214, 215/216, 215, 216, 217/218, 217, 218, 219/220, 219, 220, 221/222, 221, 222, 223/224, 223, 224, 225/226, 225, 226, 227/228, 227, 228, 229/230, 229, 230, 231/232, 231, 232, 233/234, 233, 234, 235/236, 235, 236, 237/238, 237, 238, 239/240, 239, 240, 241/242, 241, 242, 243/244, 243, 244, 245/246, 245, 246, 247/248, 247, 248, 249/250, 249, 250, 251/252, 251, 252, 253/254, 253, 254, 255/256, 255, 256 |
+| GAIN DB | -36 to 36, 0 |
+| DELAY MS | 0 to 100, 0 |
+| BANK | 0 to 128, 0 |
+| PROGRAM | 0 to 128, 0 |
+| PAN | -100 to 100, 0 |
+| MUTE | Off*, On |
+
+### Pulsar 8, FM-1 acid bass
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Cutoff | 0 to 127, 64 |
+| Reso | 0 to 127, 64 |
+| Env Mod | 0 to 127, 64 |
+| Decay | 0 to 127, 64 |
+| Accent | 0 to 127, 64 |
+| Wave | 0 to 127, 0 |
+| Drive | 0 to 127, 0 |
+| Slide | 0 to 127, 21 |
+| VOICES | 1 to 8, 1 |
+
+### Felucca Analog, FM-1 synth
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Wave | 0 to 127, 0 |
+| Detune | 0 to 127, 10 |
+| Mix | 0 to 127, 64 |
+| Noise | 0 to 127, 0 |
+| Cutoff | 0 to 127, 90 |
+| Resonance | 0 to 127, 30 |
+| Drive | 0 to 127, 0 |
+| Key Track | 0 to 127, 64 |
+| VOICES | 1 to 8, 8 |
+
+### Felucca Lofi, FM-1 synth
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Chip | 0 to 127, 0 |
+| Wave | 0 to 127, 0 |
+| Duty | 0 to 127, 64 |
+| Crush | 0 to 127, 0 |
+| Sweep | 0 to 127, 0 |
+| Vibrato | 0 to 127, 0 |
+| Arp | 0 to 127, 0 |
+| Tone | 0 to 127, 127 |
+| VOICES | 1 to 8, 8 |
+
+### Felucca Noise, FM-1 synth
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Mode | 0 to 127, 0 |
+| Color | 0 to 127, 64 |
+| Frequency | 0 to 127, 80 |
+| Resonance | 0 to 127, 30 |
+| Key Track | 0 to 127, 64 |
+| Density | 0 to 127, 0 |
+| Drift | 0 to 127, 0 |
+| Crush | 0 to 127, 0 |
+| VOICES | 1 to 8, 8 |
+
+### Felucca Phase, FM-1 synth
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Wave | 0 to 127, 0 |
+| Wave 2 | 0 to 127, 0 |
+| DCW | 0 to 127, 60 |
+| Envelope | 0 to 127, 64 |
+| Detune | 0 to 127, 0 |
+| Line | 0 to 127, 0 |
+| Sub | 0 to 127, 0 |
+| Fold | 0 to 127, 0 |
+| VOICES | 1 to 8, 8 |
+
+### Felucca Trio, FM-1 synth
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Wave | 0 to 127, 0 |
+| Interval 2 | 0 to 127, 64 |
+| Interval 3 | 0 to 127, 32 |
+| Detune | 0 to 127, 15 |
+| Mode | 0 to 127, 0 |
+| Cutoff | 0 to 127, 80 |
+| Resonance | 0 to 127, 40 |
+| Width | 0 to 127, 64 |
+| VOICES | 1 to 8, 8 |
+
+### Felucca Wheel, FM-1 synth
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Register | 0 to 127, 34 |
+| Sub | 0 to 127, 64 |
+| Body | 0 to 127, 64 |
+| Top | 0 to 127, 64 |
+| Percussion | 0 to 127, 0 |
+| Click | 0 to 127, 40 |
+| Drive | 0 to 127, 0 |
+| Rotor | 0 to 127, 64 |
+| VOICES | 1 to 8, 8 |
+
+### MegaParsec, Eight-slot hybrid synth
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv), Excite (audio)  
+**Out:** Out (audio), Env (cv), LFO 1 (cv), Step 1 (cv)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 8, 6 |
+| VOLUME | 0 to 100, 68 |
+| A/B MIX | 0 to 100, 50 |
+| VELOCITY | 0 to 100, 55 |
+| WIDTH | 0 to 100, 75 |
+| BEND | 0 to 24, 2 |
+| PRESS | -100 to 100, 28 |
+| WHEEL | -100 to 100, 50 |
+| AUDIO IN | 0 to 100, 0 |
+| DRONE | Off*, On |
+| TRANSPOSE | -36 to 36, 0 |
+| FEED | 0 to 100, 0 |
+| RETURN | Filter, Fold*, FM, Exciter |
+| ARP | Off*, On |
+| ATTACK | 1 to 20000, 18 |
+| DECAY | 1 to 20000, 800 |
+| SUSTAIN | 0 to 100, 78 |
+| RELEASE | 1 to 30000, 1700 |
+| B ATTACK | 1 to 20000, 870 |
+| B DECAY | 1 to 20000, 2600 |
+| B SUST | 0 to 100, 55 |
+| B REL | 1 to 30000, 4100 |
+| ENV MIX | 0 to 100, 0 |
+| VEL MIX | -100 to 100, 0 |
+| KEY MIX | -100 to 100, 0 |
+| A1 ENGINE | Off, 3D, VA, Wavetable, String, Granular, Terrain, Modal, FM* |
+| A1 LEVEL | 0 to 100, 32 |
+| A1 PAN | -100 to 100, -20 |
+| A1 TUNE | -36 to 36, 0 |
+| A1 FINE | -100 to 100, 0 |
+| A1 TONE | 0 to 100, 24 |
+| A1 MORPH | 0 to 100, 34 |
+| A1 DETAIL | 0 to 100, 25 |
+| A1 AUX | 0 to 100, 35 |
+| A1 FEEDBACK | 0 to 100, 91 |
+| A1 DAMPING | 0 to 100, 29 |
+| A1 CUTOFF | 20 to 20000, 9200 |
+| A2 ENGINE | Off, 3D*, VA, Wavetable, String, Granular, Terrain, Modal, FM |
+| A2 LEVEL | 0 to 100, 0 |
+| A2 PAN | -100 to 100, 0 |
+| A2 TUNE | -36 to 36, 0 |
+| A2 FINE | -100 to 100, 0 |
+| A2 TONE | 0 to 100, 61 |
+| A2 MORPH | 0 to 100, 34 |
+| A2 DETAIL | 0 to 100, 25 |
+| A2 AUX | 0 to 100, 35 |
+| A2 FEEDBACK | 0 to 100, 91 |
+| A2 DAMPING | 0 to 100, 29 |
+| A2 CUTOFF | 20 to 20000, 9200 |
+| A3 ENGINE | Off, 3D, VA*, Wavetable, String, Granular, Terrain, Modal, FM |
+| A3 LEVEL | 0 to 100, 0 |
+| A3 PAN | -100 to 100, 0 |
+| A3 TUNE | -36 to 36, 0 |
+| A3 FINE | -100 to 100, 0 |
+| A3 TONE | 0 to 100, 61 |
+| A3 MORPH | 0 to 100, 34 |
+| A3 DETAIL | 0 to 100, 25 |
+| A3 AUX | 0 to 100, 35 |
+| A3 FEEDBACK | 0 to 100, 91 |
+| A3 DAMPING | 0 to 100, 29 |
+| A3 CUTOFF | 20 to 20000, 9200 |
+| A4 ENGINE | Off, 3D, VA, Wavetable*, String, Granular, Terrain, Modal, FM |
+| A4 LEVEL | 0 to 100, 27 |
+| A4 PAN | -100 to 100, 23 |
+| A4 TUNE | -36 to 36, -12 |
+| A4 FINE | -100 to 100, 6 |
+| A4 TONE | 0 to 100, 61 |
+| A4 MORPH | 0 to 100, 34 |
+| A4 DETAIL | 0 to 100, 25 |
+| A4 AUX | 0 to 100, 35 |
+| A4 FEEDBACK | 0 to 100, 91 |
+| A4 DAMPING | 0 to 100, 29 |
+| A4 CUTOFF | 20 to 20000, 9200 |
+| B1 ENGINE | Off, 3D, VA, Wavetable, String*, Granular, Terrain, Modal, FM |
+| B1 LEVEL | 0 to 100, 0 |
+| B1 PAN | -100 to 100, 0 |
+| B1 TUNE | -36 to 36, 0 |
+| B1 FINE | -100 to 100, 0 |
+| B1 TONE | 0 to 100, 61 |
+| B1 MORPH | 0 to 100, 34 |
+| B1 DETAIL | 0 to 100, 25 |
+| B1 AUX | 0 to 100, 35 |
+| B1 FEEDBACK | 0 to 100, 91 |
+| B1 DAMPING | 0 to 100, 29 |
+| B1 CUTOFF | 20 to 20000, 9200 |
+| B2 ENGINE | Off, 3D, VA, Wavetable, String, Granular, Terrain, Modal*, FM |
+| B2 LEVEL | 0 to 100, 77 |
+| B2 PAN | -100 to 100, 0 |
+| B2 TUNE | -36 to 36, 0 |
+| B2 FINE | -100 to 100, 0 |
+| B2 TONE | 0 to 100, 61 |
+| B2 MORPH | 0 to 100, 34 |
+| B2 DETAIL | 0 to 100, 25 |
+| B2 AUX | 0 to 100, 35 |
+| B2 FEEDBACK | 0 to 100, 91 |
+| B2 DAMPING | 0 to 100, 29 |
+| B2 CUTOFF | 20 to 20000, 9200 |
+| B3 ENGINE | Off, 3D, VA, Wavetable, String, Granular*, Terrain, Modal, FM |
+| B3 LEVEL | 0 to 100, 0 |
+| B3 PAN | -100 to 100, 0 |
+| B3 TUNE | -36 to 36, 0 |
+| B3 FINE | -100 to 100, 0 |
+| B3 TONE | 0 to 100, 61 |
+| B3 MORPH | 0 to 100, 34 |
+| B3 DETAIL | 0 to 100, 25 |
+| B3 AUX | 0 to 100, 35 |
+| B3 FEEDBACK | 0 to 100, 91 |
+| B3 DAMPING | 0 to 100, 29 |
+| B3 CUTOFF | 20 to 20000, 9200 |
+| B4 ENGINE | Off, 3D, VA, Wavetable, String, Granular, Terrain*, Modal, FM |
+| B4 LEVEL | 0 to 100, 0 |
+| B4 PAN | -100 to 100, 0 |
+| B4 TUNE | -36 to 36, 0 |
+| B4 FINE | -100 to 100, 0 |
+| B4 TONE | 0 to 100, 61 |
+| B4 MORPH | 0 to 100, 34 |
+| B4 DETAIL | 0 to 100, 25 |
+| B4 AUX | 0 to 100, 35 |
+| B4 FEEDBACK | 0 to 100, 91 |
+| B4 DAMPING | 0 to 100, 29 |
+| B4 CUTOFF | 20 to 20000, 9200 |
+| A1 VARIANT | 0 to 39, 0 |
+| A1 EXCITER | Impulse, Noise, S&H, Sine, Triangle, Saw, Square, Bowed* |
+| A1 POLARITY | Positive*, Negative |
+| A1 WET | 0 to 100, 94 |
+| A1 SUSTAINER | 0 to 100, 58 |
+| A1 DRIFT | 0 to 100, 12 |
+| A1 DRIVE | 0 to 100, 20 |
+| A1 NOISE | 0 to 100, 4 |
+| A1 CLOCK | 0 to 100, 1 |
+| A1 SPREAD | 0 to 100, 43 |
+| A1 INPUT | 0 to 100, 50 |
+| A1 FILTER | Bypass*, LP, HP, Band, Notch |
+| A1 RESO | 0 to 100, 13 |
+| A1 SWEEP | -100 to 100, 0 |
+| A1 ATTACK | 1 to 20000, 18 |
+| A1 DECAY | 1 to 20000, 800 |
+| A1 SUSTAIN | 0 to 100, 78 |
+| A1 RELEASE | 1 to 30000, 1700 |
+| A1 B ATTACK | 1 to 20000, 870 |
+| A1 B DECAY | 1 to 20000, 2600 |
+| A1 B SUST | 0 to 100, 55 |
+| A1 B REL | 1 to 30000, 4100 |
+| A1 ENV MIX | 0 to 100, 0 |
+| A1 VEL MIX | -100 to 100, 0 |
+| A1 KEY MIX | -100 to 100, 0 |
+| A2 VARIANT | 0 to 39, 0 |
+| A2 EXCITER | Impulse, Noise, S&H, Sine, Triangle, Saw, Square, Bowed* |
+| A2 POLARITY | Positive*, Negative |
+| A2 WET | 0 to 100, 94 |
+| A2 SUSTAINER | 0 to 100, 58 |
+| A2 DRIFT | 0 to 100, 12 |
+| A2 DRIVE | 0 to 100, 20 |
+| A2 NOISE | 0 to 100, 4 |
+| A2 CLOCK | 0 to 100, 1 |
+| A2 SPREAD | 0 to 100, 43 |
+| A2 INPUT | 0 to 100, 50 |
+| A2 FILTER | Bypass*, LP, HP, Band, Notch |
+| A2 RESO | 0 to 100, 13 |
+| A2 SWEEP | -100 to 100, 0 |
+| A2 ATTACK | 1 to 20000, 18 |
+| A2 DECAY | 1 to 20000, 800 |
+| A2 SUSTAIN | 0 to 100, 78 |
+| A2 RELEASE | 1 to 30000, 1700 |
+| A2 B ATTACK | 1 to 20000, 870 |
+| A2 B DECAY | 1 to 20000, 2600 |
+| A2 B SUST | 0 to 100, 55 |
+| A2 B REL | 1 to 30000, 4100 |
+| A2 ENV MIX | 0 to 100, 0 |
+| A2 VEL MIX | -100 to 100, 0 |
+| A2 KEY MIX | -100 to 100, 0 |
+| A3 VARIANT | 0 to 39, 0 |
+| A3 EXCITER | Impulse, Noise, S&H, Sine, Triangle, Saw, Square, Bowed* |
+| A3 POLARITY | Positive*, Negative |
+| A3 WET | 0 to 100, 94 |
+| A3 SUSTAINER | 0 to 100, 58 |
+| A3 DRIFT | 0 to 100, 12 |
+| A3 DRIVE | 0 to 100, 20 |
+| A3 NOISE | 0 to 100, 4 |
+| A3 CLOCK | 0 to 100, 1 |
+| A3 SPREAD | 0 to 100, 43 |
+| A3 INPUT | 0 to 100, 50 |
+| A3 FILTER | Bypass*, LP, HP, Band, Notch |
+| A3 RESO | 0 to 100, 13 |
+| A3 SWEEP | -100 to 100, 0 |
+| A3 ATTACK | 1 to 20000, 18 |
+| A3 DECAY | 1 to 20000, 800 |
+| A3 SUSTAIN | 0 to 100, 78 |
+| A3 RELEASE | 1 to 30000, 1700 |
+| A3 B ATTACK | 1 to 20000, 870 |
+| A3 B DECAY | 1 to 20000, 2600 |
+| A3 B SUST | 0 to 100, 55 |
+| A3 B REL | 1 to 30000, 4100 |
+| A3 ENV MIX | 0 to 100, 0 |
+| A3 VEL MIX | -100 to 100, 0 |
+| A3 KEY MIX | -100 to 100, 0 |
+| A4 VARIANT | 0 to 39, 0 |
+| A4 EXCITER | Impulse, Noise, S&H, Sine, Triangle, Saw, Square, Bowed* |
+| A4 POLARITY | Positive*, Negative |
+| A4 WET | 0 to 100, 94 |
+| A4 SUSTAINER | 0 to 100, 58 |
+| A4 DRIFT | 0 to 100, 12 |
+| A4 DRIVE | 0 to 100, 20 |
+| A4 NOISE | 0 to 100, 4 |
+| A4 CLOCK | 0 to 100, 1 |
+| A4 SPREAD | 0 to 100, 43 |
+| A4 INPUT | 0 to 100, 50 |
+| A4 FILTER | Bypass, LP*, HP, Band, Notch |
+| A4 RESO | 0 to 100, 13 |
+| A4 SWEEP | -100 to 100, 0 |
+| A4 ATTACK | 1 to 20000, 18 |
+| A4 DECAY | 1 to 20000, 800 |
+| A4 SUSTAIN | 0 to 100, 78 |
+| A4 RELEASE | 1 to 30000, 1700 |
+| A4 B ATTACK | 1 to 20000, 870 |
+| A4 B DECAY | 1 to 20000, 2600 |
+| A4 B SUST | 0 to 100, 55 |
+| A4 B REL | 1 to 30000, 4100 |
+| A4 ENV MIX | 0 to 100, 0 |
+| A4 VEL MIX | -100 to 100, 0 |
+| A4 KEY MIX | -100 to 100, 0 |
+| B1 VARIANT | 0 to 39, 0 |
+| B1 EXCITER | Impulse, Noise, S&H, Sine, Triangle, Saw, Square, Bowed* |
+| B1 POLARITY | Positive*, Negative |
+| B1 WET | 0 to 100, 94 |
+| B1 SUSTAINER | 0 to 100, 58 |
+| B1 DRIFT | 0 to 100, 12 |
+| B1 DRIVE | 0 to 100, 20 |
+| B1 NOISE | 0 to 100, 4 |
+| B1 CLOCK | 0 to 100, 1 |
+| B1 SPREAD | 0 to 100, 43 |
+| B1 INPUT | 0 to 100, 50 |
+| B1 FILTER | Bypass*, LP, HP, Band, Notch |
+| B1 RESO | 0 to 100, 13 |
+| B1 SWEEP | -100 to 100, 0 |
+| B1 ATTACK | 1 to 20000, 18 |
+| B1 DECAY | 1 to 20000, 800 |
+| B1 SUSTAIN | 0 to 100, 78 |
+| B1 RELEASE | 1 to 30000, 1700 |
+| B1 B ATTACK | 1 to 20000, 870 |
+| B1 B DECAY | 1 to 20000, 2600 |
+| B1 B SUST | 0 to 100, 55 |
+| B1 B REL | 1 to 30000, 4100 |
+| B1 ENV MIX | 0 to 100, 0 |
+| B1 VEL MIX | -100 to 100, 0 |
+| B1 KEY MIX | -100 to 100, 0 |
+| B2 VARIANT | 0 to 39, 0 |
+| B2 EXCITER | Impulse, Noise, S&H, Sine, Triangle, Saw, Square, Bowed* |
+| B2 POLARITY | Positive*, Negative |
+| B2 WET | 0 to 100, 94 |
+| B2 SUSTAINER | 0 to 100, 58 |
+| B2 DRIFT | 0 to 100, 12 |
+| B2 DRIVE | 0 to 100, 20 |
+| B2 NOISE | 0 to 100, 4 |
+| B2 CLOCK | 0 to 100, 1 |
+| B2 SPREAD | 0 to 100, 43 |
+| B2 INPUT | 0 to 100, 50 |
+| B2 FILTER | Bypass*, LP, HP, Band, Notch |
+| B2 RESO | 0 to 100, 13 |
+| B2 SWEEP | -100 to 100, 0 |
+| B2 ATTACK | 1 to 20000, 18 |
+| B2 DECAY | 1 to 20000, 800 |
+| B2 SUSTAIN | 0 to 100, 78 |
+| B2 RELEASE | 1 to 30000, 1700 |
+| B2 B ATTACK | 1 to 20000, 870 |
+| B2 B DECAY | 1 to 20000, 2600 |
+| B2 B SUST | 0 to 100, 55 |
+| B2 B REL | 1 to 30000, 4100 |
+| B2 ENV MIX | 0 to 100, 0 |
+| B2 VEL MIX | -100 to 100, 0 |
+| B2 KEY MIX | -100 to 100, 0 |
+| B3 VARIANT | 0 to 39, 0 |
+| B3 EXCITER | Impulse, Noise, S&H, Sine, Triangle, Saw, Square, Bowed* |
+| B3 POLARITY | Positive*, Negative |
+| B3 WET | 0 to 100, 94 |
+| B3 SUSTAINER | 0 to 100, 58 |
+| B3 DRIFT | 0 to 100, 12 |
+| B3 DRIVE | 0 to 100, 20 |
+| B3 NOISE | 0 to 100, 4 |
+| B3 CLOCK | 0 to 100, 1 |
+| B3 SPREAD | 0 to 100, 43 |
+| B3 INPUT | 0 to 100, 50 |
+| B3 FILTER | Bypass*, LP, HP, Band, Notch |
+| B3 RESO | 0 to 100, 13 |
+| B3 SWEEP | -100 to 100, 0 |
+| B3 ATTACK | 1 to 20000, 18 |
+| B3 DECAY | 1 to 20000, 800 |
+| B3 SUSTAIN | 0 to 100, 78 |
+| B3 RELEASE | 1 to 30000, 1700 |
+| B3 B ATTACK | 1 to 20000, 870 |
+| B3 B DECAY | 1 to 20000, 2600 |
+| B3 B SUST | 0 to 100, 55 |
+| B3 B REL | 1 to 30000, 4100 |
+| B3 ENV MIX | 0 to 100, 0 |
+| B3 VEL MIX | -100 to 100, 0 |
+| B3 KEY MIX | -100 to 100, 0 |
+| B4 VARIANT | 0 to 39, 0 |
+| B4 EXCITER | Impulse, Noise, S&H, Sine, Triangle, Saw, Square, Bowed* |
+| B4 POLARITY | Positive*, Negative |
+| B4 WET | 0 to 100, 94 |
+| B4 SUSTAINER | 0 to 100, 58 |
+| B4 DRIFT | 0 to 100, 12 |
+| B4 DRIVE | 0 to 100, 20 |
+| B4 NOISE | 0 to 100, 4 |
+| B4 CLOCK | 0 to 100, 1 |
+| B4 SPREAD | 0 to 100, 43 |
+| B4 INPUT | 0 to 100, 50 |
+| B4 FILTER | Bypass*, LP, HP, Band, Notch |
+| B4 RESO | 0 to 100, 13 |
+| B4 SWEEP | -100 to 100, 0 |
+| B4 ATTACK | 1 to 20000, 18 |
+| B4 DECAY | 1 to 20000, 800 |
+| B4 SUSTAIN | 0 to 100, 78 |
+| B4 RELEASE | 1 to 30000, 1700 |
+| B4 B ATTACK | 1 to 20000, 870 |
+| B4 B DECAY | 1 to 20000, 2600 |
+| B4 B SUST | 0 to 100, 55 |
+| B4 B REL | 1 to 30000, 4100 |
+| B4 ENV MIX | 0 to 100, 0 |
+| B4 VEL MIX | -100 to 100, 0 |
+| B4 KEY MIX | -100 to 100, 0 |
+| FILTER PATH | Series*, Parallel, A only, B only |
+| FILTER MIX | 0 to 100, 50 |
+| DELAY PATH | Off*, Series, Parallel, A only, B only, Ping pong |
+| LOOP SEND | 0 to 100, 0 |
+| ENERGY | 0 to 100, 0 |
+| BUS TONE | 0 to 100, 61 |
+| BUS DRIVE | 0 to 100, 23 |
+| ORBIT | 0 to 100, 0 |
+| BLOOM | 0 to 100, 0 |
+| GLIMMER | 0 to 100, 0 |
+| SMEAR | 0 to 100, 0 |
+| COMB | 0 to 100, 0 |
+| DRIFT | 0 to 100, 0 |
+| SPRAY | 0 to 100, 0 |
+| TRAIL | 0 to 100, 0 |
+| A MODEL | Off, LP 12*, LP 24, HP 12, HP 24, Band, Notch, Peak, Low shelf, High shelf, Morph |
+| A FREQ | 20 to 20000, 9200 |
+| A RESO | 0 to 100, 16 |
+| A DRIVE | 0 to 100, 8 |
+| A MIX | 0 to 100, 100 |
+| A MORPH | 0 to 100, 50 |
+| A ENV | -100 to 100, 0 |
+| B MODEL | Off*, LP 12, LP 24, HP 12, HP 24, Band, Notch, Peak, Low shelf, High shelf, Morph |
+| B FREQ | 20 to 20000, 2200 |
+| B RESO | 0 to 100, 16 |
+| B DRIVE | 0 to 100, 8 |
+| B MIX | 0 to 100, 100 |
+| B MORPH | 0 to 100, 50 |
+| B ENV | -100 to 100, 0 |
+| A TIME MS | 1 to 4000, 372 |
+| A SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| A REPEAT | 0 to 100, 39 |
+| A COLOR | 0 to 100, 65 |
+| A ECHO | 0 to 100, 22 |
+| A GATE | 0 to 100, 0 |
+| A PAN | -100 to 100, -52 |
+| B TIME MS | 1 to 4000, 570 |
+| B SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| B REPEAT | 0 to 100, 39 |
+| B COLOR | 0 to 100, 65 |
+| B ECHO | 0 to 100, 22 |
+| B GATE | 0 to 100, 0 |
+| B PAN | -100 to 100, 52 |
+| NET L > L | -100 to 100, 0 |
+| NET L > R | -100 to 100, 0 |
+| NET L > BBD | -100 to 100, 0 |
+| NET L > FM | -100 to 100, 0 |
+| NET L > MOD | -100 to 100, 0 |
+| NET L > FX | -100 to 100, 0 |
+| NET R > L | -100 to 100, 0 |
+| NET R > R | -100 to 100, 0 |
+| NET R > BBD | -100 to 100, 0 |
+| NET R > FM | -100 to 100, 0 |
+| NET R > MOD | -100 to 100, 0 |
+| NET R > FX | -100 to 100, 0 |
+| NET BBD > L | -100 to 100, 0 |
+| NET BBD > R | -100 to 100, 0 |
+| NET BBD > BBD | -100 to 100, 0 |
+| NET BBD > FM | -100 to 100, 0 |
+| NET BBD > MOD | -100 to 100, 0 |
+| NET BBD > FX | -100 to 100, 0 |
+| NET FM > L | -100 to 100, 0 |
+| NET FM > R | -100 to 100, 0 |
+| NET FM > BBD | -100 to 100, 0 |
+| NET FM > FM | -100 to 100, 0 |
+| NET FM > MOD | -100 to 100, 0 |
+| NET FM > FX | -100 to 100, 0 |
+| NET MOD > L | -100 to 100, 0 |
+| NET MOD > R | -100 to 100, 0 |
+| NET MOD > BBD | -100 to 100, 0 |
+| NET MOD > FM | -100 to 100, 0 |
+| NET MOD > MOD | -100 to 100, 0 |
+| NET MOD > FX | -100 to 100, 0 |
+| NET FX > L | -100 to 100, 0 |
+| NET FX > R | -100 to 100, 0 |
+| NET FX > BBD | -100 to 100, 0 |
+| NET FX > FM | -100 to 100, 0 |
+| NET FX > MOD | -100 to 100, 0 |
+| NET FX > FX | -100 to 100, 0 |
+| LFO 1 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 1 HZ | 0.01 to 40, 0.16 |
+| LFO 1 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 1 AMOUNT | 0 to 100, 100 |
+| LFO 2 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 2 HZ | 0.01 to 40, 0.47 |
+| LFO 2 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 2 AMOUNT | 0 to 100, 100 |
+| LFO 3 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 3 HZ | 0.01 to 40, 0.64 |
+| LFO 3 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 3 AMOUNT | 0 to 100, 100 |
+| LFO 4 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 4 HZ | 0.01 to 40, 0.81 |
+| LFO 4 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 4 AMOUNT | 0 to 100, 100 |
+| LFO 5 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 5 HZ | 0.01 to 40, 0.98 |
+| LFO 5 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 5 AMOUNT | 0 to 100, 100 |
+| LFO 6 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 6 HZ | 0.01 to 40, 1.15 |
+| LFO 6 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 6 AMOUNT | 0 to 100, 100 |
+| LFO 7 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 7 HZ | 0.01 to 40, 1.32 |
+| LFO 7 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 7 AMOUNT | 0 to 100, 100 |
+| LFO 8 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 8 HZ | 0.01 to 40, 1.49 |
+| LFO 8 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 8 AMOUNT | 0 to 100, 100 |
+| LFO 9 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 9 HZ | 0.01 to 40, 1.66 |
+| LFO 9 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 9 AMOUNT | 0 to 100, 100 |
+| LFO 10 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 10 HZ | 0.01 to 40, 1.83 |
+| LFO 10 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 10 AMOUNT | 0 to 100, 100 |
+| LFO 11 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 11 HZ | 0.01 to 40, 2 |
+| LFO 11 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 11 AMOUNT | 0 to 100, 100 |
+| LFO 12 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 12 HZ | 0.01 to 40, 2.17 |
+| LFO 12 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 12 AMOUNT | 0 to 100, 100 |
+| LFO 13 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 13 HZ | 0.01 to 40, 2.34 |
+| LFO 13 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 13 AMOUNT | 0 to 100, 100 |
+| LFO 14 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 14 HZ | 0.01 to 40, 2.51 |
+| LFO 14 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 14 AMOUNT | 0 to 100, 100 |
+| LFO 15 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 15 HZ | 0.01 to 40, 2.68 |
+| LFO 15 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 15 AMOUNT | 0 to 100, 100 |
+| LFO 16 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 16 HZ | 0.01 to 40, 2.85 |
+| LFO 16 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 16 AMOUNT | 0 to 100, 100 |
+| LFO 17 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 17 HZ | 0.01 to 40, 3.02 |
+| LFO 17 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 17 AMOUNT | 0 to 100, 100 |
+| LFO 18 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 18 HZ | 0.01 to 40, 3.19 |
+| LFO 18 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 18 AMOUNT | 0 to 100, 100 |
+| LFO 19 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 19 HZ | 0.01 to 40, 3.36 |
+| LFO 19 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 19 AMOUNT | 0 to 100, 100 |
+| LFO 20 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 20 HZ | 0.01 to 40, 3.53 |
+| LFO 20 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 20 AMOUNT | 0 to 100, 100 |
+| LFO 21 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 21 HZ | 0.01 to 40, 3.7 |
+| LFO 21 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 21 AMOUNT | 0 to 100, 100 |
+| LFO 22 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 22 HZ | 0.01 to 40, 3.87 |
+| LFO 22 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 22 AMOUNT | 0 to 100, 100 |
+| LFO 23 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 23 HZ | 0.01 to 40, 4.04 |
+| LFO 23 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 23 AMOUNT | 0 to 100, 100 |
+| LFO 24 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 24 HZ | 0.01 to 40, 4.21 |
+| LFO 24 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 24 AMOUNT | 0 to 100, 100 |
+| LFO 25 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 25 HZ | 0.01 to 40, 4.38 |
+| LFO 25 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 25 AMOUNT | 0 to 100, 100 |
+| LFO 26 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 26 HZ | 0.01 to 40, 4.55 |
+| LFO 26 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 26 AMOUNT | 0 to 100, 100 |
+| LFO 27 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 27 HZ | 0.01 to 40, 4.72 |
+| LFO 27 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 27 AMOUNT | 0 to 100, 100 |
+| LFO 28 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 28 HZ | 0.01 to 40, 4.89 |
+| LFO 28 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 28 AMOUNT | 0 to 100, 100 |
+| LFO 29 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 29 HZ | 0.01 to 40, 5.06 |
+| LFO 29 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 29 AMOUNT | 0 to 100, 100 |
+| LFO 30 WAVE | Sine*, Triangle, Ramp, Down, Square, Hold, Glide |
+| LFO 30 HZ | 0.01 to 40, 5.23 |
+| LFO 30 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| LFO 30 AMOUNT | 0 to 100, 100 |
+| MOD 1 SOURCE | None, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1*, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 1 SLOT | All, A1, A2, A3, A4*, B1, B2, B3, B4 |
+| MOD 1 DEST | Level, Pitch, Pan, Tone*, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 1 AMOUNT | -100 to 100, 19 |
+| MOD 2 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 2 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 2 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 2 AMOUNT | -100 to 100, 0 |
+| MOD 3 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 3 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 3 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 3 AMOUNT | -100 to 100, 0 |
+| MOD 4 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 4 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 4 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 4 AMOUNT | -100 to 100, 0 |
+| MOD 5 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 5 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 5 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 5 AMOUNT | -100 to 100, 0 |
+| MOD 6 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 6 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 6 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 6 AMOUNT | -100 to 100, 0 |
+| MOD 7 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 7 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 7 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 7 AMOUNT | -100 to 100, 0 |
+| MOD 8 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 8 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 8 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 8 AMOUNT | -100 to 100, 0 |
+| MOD 9 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 9 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 9 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 9 AMOUNT | -100 to 100, 0 |
+| MOD 10 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 10 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 10 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 10 AMOUNT | -100 to 100, 0 |
+| MOD 11 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 11 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 11 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 11 AMOUNT | -100 to 100, 0 |
+| MOD 12 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 12 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 12 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 12 AMOUNT | -100 to 100, 0 |
+| MOD 13 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 13 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 13 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 13 AMOUNT | -100 to 100, 0 |
+| MOD 14 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 14 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 14 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 14 AMOUNT | -100 to 100, 0 |
+| MOD 15 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 15 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 15 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 15 AMOUNT | -100 to 100, 0 |
+| MOD 16 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 16 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 16 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 16 AMOUNT | -100 to 100, 0 |
+| MOD 17 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 17 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 17 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 17 AMOUNT | -100 to 100, 0 |
+| MOD 18 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 18 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 18 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 18 AMOUNT | -100 to 100, 0 |
+| MOD 19 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 19 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 19 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 19 AMOUNT | -100 to 100, 0 |
+| MOD 20 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 20 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 20 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 20 AMOUNT | -100 to 100, 0 |
+| MOD 21 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 21 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 21 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 21 AMOUNT | -100 to 100, 0 |
+| MOD 22 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 22 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 22 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 22 AMOUNT | -100 to 100, 0 |
+| MOD 23 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 23 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 23 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 23 AMOUNT | -100 to 100, 0 |
+| MOD 24 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 24 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 24 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 24 AMOUNT | -100 to 100, 0 |
+| MOD 25 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 25 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 25 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 25 AMOUNT | -100 to 100, 0 |
+| MOD 26 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 26 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 26 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 26 AMOUNT | -100 to 100, 0 |
+| MOD 27 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 27 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 27 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 27 AMOUNT | -100 to 100, 0 |
+| MOD 28 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 28 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 28 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 28 AMOUNT | -100 to 100, 0 |
+| MOD 29 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 29 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 29 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 29 AMOUNT | -100 to 100, 0 |
+| MOD 30 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 30 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 30 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 30 AMOUNT | -100 to 100, 0 |
+| MOD 31 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 31 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 31 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 31 AMOUNT | -100 to 100, 0 |
+| MOD 32 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 32 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 32 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 32 AMOUNT | -100 to 100, 0 |
+| MOD 33 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 33 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 33 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 33 AMOUNT | -100 to 100, 0 |
+| MOD 34 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 34 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 34 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 34 AMOUNT | -100 to 100, 0 |
+| MOD 35 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 35 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 35 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 35 AMOUNT | -100 to 100, 0 |
+| MOD 36 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 36 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 36 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 36 AMOUNT | -100 to 100, 0 |
+| MOD 37 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 37 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 37 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 37 AMOUNT | -100 to 100, 0 |
+| MOD 38 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 38 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 38 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 38 AMOUNT | -100 to 100, 0 |
+| MOD 39 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 39 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 39 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 39 AMOUNT | -100 to 100, 0 |
+| MOD 40 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 40 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 40 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 40 AMOUNT | -100 to 100, 0 |
+| MOD 41 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 41 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 41 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 41 AMOUNT | -100 to 100, 0 |
+| MOD 42 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 42 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 42 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 42 AMOUNT | -100 to 100, 0 |
+| MOD 43 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 43 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 43 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 43 AMOUNT | -100 to 100, 0 |
+| MOD 44 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 44 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 44 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 44 AMOUNT | -100 to 100, 0 |
+| MOD 45 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 45 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 45 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 45 AMOUNT | -100 to 100, 0 |
+| MOD 46 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 46 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 46 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 46 AMOUNT | -100 to 100, 0 |
+| MOD 47 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 47 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 47 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 47 AMOUNT | -100 to 100, 0 |
+| MOD 48 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 48 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 48 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 48 AMOUNT | -100 to 100, 0 |
+| MOD 49 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 49 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 49 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 49 AMOUNT | -100 to 100, 0 |
+| MOD 50 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 50 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 50 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 50 AMOUNT | -100 to 100, 0 |
+| MOD 51 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 51 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 51 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 51 AMOUNT | -100 to 100, 0 |
+| MOD 52 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 52 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 52 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 52 AMOUNT | -100 to 100, 0 |
+| MOD 53 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 53 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 53 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 53 AMOUNT | -100 to 100, 0 |
+| MOD 54 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 54 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 54 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 54 AMOUNT | -100 to 100, 0 |
+| MOD 55 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 55 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 55 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 55 AMOUNT | -100 to 100, 0 |
+| MOD 56 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 56 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 56 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 56 AMOUNT | -100 to 100, 0 |
+| MOD 57 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 57 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 57 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 57 AMOUNT | -100 to 100, 0 |
+| MOD 58 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 58 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 58 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 58 AMOUNT | -100 to 100, 0 |
+| MOD 59 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 59 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 59 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 59 AMOUNT | -100 to 100, 0 |
+| MOD 60 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 60 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 60 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 60 AMOUNT | -100 to 100, 0 |
+| MOD 61 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 61 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 61 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 61 AMOUNT | -100 to 100, 0 |
+| MOD 62 SOURCE | None*, Velocity, Key, Mod wheel, Pressure, Timbre, Envelope, Random, CV X, CV Y, Gate, LFO 1, LFO 2, LFO 3, LFO 4, LFO 5, LFO 6, LFO 7, LFO 8, LFO 9, LFO 10, LFO 11, LFO 12, LFO 13, LFO 14, LFO 15, LFO 16, LFO 17, LFO 18, LFO 19, LFO 20, LFO 21, LFO 22, LFO 23, LFO 24, LFO 25, LFO 26, LFO 27, LFO 28, LFO 29, LFO 30, Step 1, Step 2, Step 3, Step 4 |
+| MOD 62 SLOT | All*, A1, A2, A3, A4, B1, B2, B3, B4 |
+| MOD 62 DEST | Level*, Pitch, Pan, Tone, Morph, Detail, Aux, Feedback, Damping, Excite, Drift, Wet mix, Cutoff, Reso, Env mix, Drive, FM |
+| MOD 62 AMOUNT | -100 to 100, 0 |
+| STEP 1 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| STEP 1 LENGTH | 1 to 16, 16 |
+| STEP 1 VALUE 1 | -100 to 100, 0 |
+| STEP 1 VALUE 2 | -100 to 100, 0 |
+| STEP 1 VALUE 3 | -100 to 100, 0 |
+| STEP 1 VALUE 4 | -100 to 100, 0 |
+| STEP 1 VALUE 5 | -100 to 100, 0 |
+| STEP 1 VALUE 6 | -100 to 100, 0 |
+| STEP 1 VALUE 7 | -100 to 100, 0 |
+| STEP 1 VALUE 8 | -100 to 100, 0 |
+| STEP 1 VALUE 9 | -100 to 100, 0 |
+| STEP 1 VALUE 10 | -100 to 100, 0 |
+| STEP 1 VALUE 11 | -100 to 100, 0 |
+| STEP 1 VALUE 12 | -100 to 100, 0 |
+| STEP 1 VALUE 13 | -100 to 100, 0 |
+| STEP 1 VALUE 14 | -100 to 100, 0 |
+| STEP 1 VALUE 15 | -100 to 100, 0 |
+| STEP 1 VALUE 16 | -100 to 100, 0 |
+| STEP 2 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| STEP 2 LENGTH | 1 to 16, 16 |
+| STEP 2 VALUE 1 | -100 to 100, 0 |
+| STEP 2 VALUE 2 | -100 to 100, 0 |
+| STEP 2 VALUE 3 | -100 to 100, 0 |
+| STEP 2 VALUE 4 | -100 to 100, 0 |
+| STEP 2 VALUE 5 | -100 to 100, 0 |
+| STEP 2 VALUE 6 | -100 to 100, 0 |
+| STEP 2 VALUE 7 | -100 to 100, 0 |
+| STEP 2 VALUE 8 | -100 to 100, 0 |
+| STEP 2 VALUE 9 | -100 to 100, 0 |
+| STEP 2 VALUE 10 | -100 to 100, 0 |
+| STEP 2 VALUE 11 | -100 to 100, 0 |
+| STEP 2 VALUE 12 | -100 to 100, 0 |
+| STEP 2 VALUE 13 | -100 to 100, 0 |
+| STEP 2 VALUE 14 | -100 to 100, 0 |
+| STEP 2 VALUE 15 | -100 to 100, 0 |
+| STEP 2 VALUE 16 | -100 to 100, 0 |
+| STEP 3 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| STEP 3 LENGTH | 1 to 16, 16 |
+| STEP 3 VALUE 1 | -100 to 100, 0 |
+| STEP 3 VALUE 2 | -100 to 100, 0 |
+| STEP 3 VALUE 3 | -100 to 100, 0 |
+| STEP 3 VALUE 4 | -100 to 100, 0 |
+| STEP 3 VALUE 5 | -100 to 100, 0 |
+| STEP 3 VALUE 6 | -100 to 100, 0 |
+| STEP 3 VALUE 7 | -100 to 100, 0 |
+| STEP 3 VALUE 8 | -100 to 100, 0 |
+| STEP 3 VALUE 9 | -100 to 100, 0 |
+| STEP 3 VALUE 10 | -100 to 100, 0 |
+| STEP 3 VALUE 11 | -100 to 100, 0 |
+| STEP 3 VALUE 12 | -100 to 100, 0 |
+| STEP 3 VALUE 13 | -100 to 100, 0 |
+| STEP 3 VALUE 14 | -100 to 100, 0 |
+| STEP 3 VALUE 15 | -100 to 100, 0 |
+| STEP 3 VALUE 16 | -100 to 100, 0 |
+| STEP 4 SYNC | Free*, 1/64, 1/32, 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D, 1/2, 1/2D, 1 bar, 2 bars |
+| STEP 4 LENGTH | 1 to 16, 16 |
+| STEP 4 VALUE 1 | -100 to 100, 0 |
+| STEP 4 VALUE 2 | -100 to 100, 0 |
+| STEP 4 VALUE 3 | -100 to 100, 0 |
+| STEP 4 VALUE 4 | -100 to 100, 0 |
+| STEP 4 VALUE 5 | -100 to 100, 0 |
+| STEP 4 VALUE 6 | -100 to 100, 0 |
+| STEP 4 VALUE 7 | -100 to 100, 0 |
+| STEP 4 VALUE 8 | -100 to 100, 0 |
+| STEP 4 VALUE 9 | -100 to 100, 0 |
+| STEP 4 VALUE 10 | -100 to 100, 0 |
+| STEP 4 VALUE 11 | -100 to 100, 0 |
+| STEP 4 VALUE 12 | -100 to 100, 0 |
+| STEP 4 VALUE 13 | -100 to 100, 0 |
+| STEP 4 VALUE 14 | -100 to 100, 0 |
+| STEP 4 VALUE 15 | -100 to 100, 0 |
+| STEP 4 VALUE 16 | -100 to 100, 0 |
+| ARP STYLE | Up*, Down, Up+Down, Down+Up, Converge, Diverge, As played, Random, Chord |
+| ARP RATE | 1/1, 1/2, 1/4., 1/2T, 1/4, 1/8., 1/4T, 1/8, 1/16., 1/8T, 1/16*, 1/16T, 1/32, 1/32T, 1/64, 2/1, 4/1, 8/1 |
+| ARP GATE | 1 to 200, 70 |
+| ARP OCTAVES | 1 to 4, 2 |
+| ARP SWING | 0 to 75, 0 |
+| ARP HOLD | Off*, On |
+| ARP RESTART | Chord*, Key, Bar |
+| ARP CHANCE | 0 to 100, 100 |
+
+### Nimbus, Giant vector pad synth
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv), Vowel (cv)  
+**Out:** Out (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 8, 8 |
+| CORNER A | Warm Saw*, Glass Bell, Choir, Shimmer 5th, Hollow Pulse, String Ens, Drawbar, Sub Drone |
+| CORNER B | Warm Saw, Glass Bell*, Choir, Shimmer 5th, Hollow Pulse, String Ens, Drawbar, Sub Drone |
+| CORNER C | Warm Saw, Glass Bell, Choir*, Shimmer 5th, Hollow Pulse, String Ens, Drawbar, Sub Drone |
+| CORNER D | Warm Saw, Glass Bell, Choir, Shimmer 5th*, Hollow Pulse, String Ens, Drawbar, Sub Drone |
+| VECTOR X | 0 to 100, 50 |
+| VECTOR Y | 0 to 100, 50 |
+| ORBIT | 0 to 100, 42 |
+| ORBIT HZ | 0.02 to 2, 0.14 |
+| WARP | 0 to 100, 18 |
+| CROSS FM | 0 to 100, 10 |
+| DETUNE | 0 to 50, 14 |
+| DRIFT | 0 to 100, 30 |
+| CUTOFF | 40 to 18000, 2200 |
+| RESO | 0 to 100, 24 |
+| KEY TRK | 0 to 100, 45 |
+| F ENV | -100 to 100, 42 |
+| VOWEL | 0 to 100, 25 |
+| VOWEL MIX | 0 to 100, 22 |
+| ATTACK | 5 to 15000, 850 |
+| DECAY | 20 to 15000, 1800 |
+| SUSTAIN | 0 to 100, 82 |
+| RELEASE | 20 to 20000, 2600 |
+| F ATTACK | 5 to 15000, 1100 |
+| F DECAY | 20 to 15000, 2400 |
+| F SUST | 0 to 100, 55 |
+| F REL | 20 to 20000, 3200 |
+| LFO HZ | 0.03 to 8, 0.28 |
+| LFO CUT | 0 to 100, 15 |
+| LFO VOWEL | 0 to 100, 18 |
+| CHORUS | 0 to 100, 55 |
+| SHIMMER | 0 to 100, 32 |
+| COLOR | Clean, Triode*, 1073 Class-A, Vari-Mu, Germanium |
+| SPREAD | 0 to 100, 75 |
+| BEND | 0 to 24, 2 |
+| PRESS | 0 to 100, 45 |
+| VOLUME | 0 to 100, 72 |
+
+## Drums
+
+### DRUM CANYON, 48 drum pads
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| LEVEL 1 to 16 | 0 to 125, 100 |
+| PAN 1 to 16 | -100 to 100, 0 |
+| CHOKE 1 to 16 | Off*, 1, 2, 3, 4 |
+| MUTE 1 to 16 | Off*, On |
+| SOLO 1 to 16 | Off*, On |
+| ATTACK 1 to 16 | -100 to 100, 0 |
+| SUSTAIN 1 to 16 | -100 to 100, 0 |
+| LEVEL 17 to 32 | 0 to 125, 100 |
+| PAN 17 to 32 | -100 to 100, 0 |
+| CHOKE 17 to 32 | Off*, 1, 2, 3, 4 |
+| MUTE 17 to 32 | Off*, On |
+| SOLO 17 to 32 | Off*, On |
+| ATTACK 17 to 32 | -100 to 100, 0 |
+| SUSTAIN 17 to 32 | -100 to 100, 0 |
+| LEVEL 33 to 48 | 0 to 125, 100 |
+| PAN 33 to 48 | -100 to 100, 0 |
+| CHOKE 33 to 48 | Off*, 1, 2, 3, 4 |
+| MUTE 33 to 48 | Off*, On |
+| SOLO 33 to 48 | Off*, On |
+| ATTACK 33 to 48 | -100 to 100, 0 |
+| SUSTAIN 33 to 48 | -100 to 100, 0 |
+
+### Vampyre K01, Kick
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Gate 01*, Bong 02, Fold 03, Pulse Ring |
+| TUNE | 24 to 128, 62 |
+| DROP | 0 to 280, 115 |
+| CURVE | 0 to 100, 72 |
+| SIZE | 0 to 100, 58 |
+| HARD | 0 to 100, 70 |
+| WOOD | 0 to 100, 56 |
+| TICK | 0 to 100, 32 |
+| RING | 0 to 100, 62 |
+| SUB | 0 to 100, 22 |
+| SUB DEC | 35 to 3500, 700 |
+| DUST | 0 to 100, 16 |
+| GRAIN | 0 to 100, 10 |
+| LAG | 15 to 2000, 240 |
+| STRIKE | 0 to 100, 36 |
+| DRIVE | 0 to 100, 34 |
+| FOLD | 0 to 100, 28 |
+| OPEN | 0 to 100, 46 |
+| RESO | 0 to 100, 66 |
+| SQUASH | 0 to 100, 24 |
+| FEEDBACK | 0 to 100, 16 |
+| ATTACK | 0.5 to 50, 1.2 |
+| DECAY | 50 to 2500, 720 |
+| MEMORY | 10 to 1500, 280 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### Mutant K02, Snare
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Dry 01, Bloom 02*, Snap 03, Future |
+| TUNE | 120 to 320, 185 |
+| TENSION | 0 to 100, 68 |
+| SHELL | 0 to 100, 55 |
+| MATERIAL | 0 to 100, 45 |
+| HEAD | 0 to 100, 35 |
+| STRAINER | 0 to 100, 64 |
+| SENSE | 0 to 100, 72 |
+| WIRE TN | 0 to 100, 58 |
+| STICK | 0 to 100, 56 |
+| IMPACT | 0 to 100, 36 |
+| BODY | 0 to 100, 66 |
+| WIRES | 0 to 100, 60 |
+| OVERTONE | 0 to 100, 28 |
+| PREAMP | 0 to 100, 36 |
+| LOW | 0 to 100, 42 |
+| MID | 0 to 100, 52 |
+| HIGH | 0 to 100, 58 |
+| SATURATE | 0 to 100, 34 |
+| COMP | 0 to 100, 24 |
+| CUTOFF | 0 to 100, 58 |
+| RESO | 0 to 100, 30 |
+| ATTACK | 0.5 to 50, 1.5 |
+| DECAY | 50 to 2500, 340 |
+| NOISE DC | 12 to 1800, 240 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### Wizard K03, Snare
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Dry 01, Bloom 02*, Snap 03, Dust 04 |
+| TUNE | 110 to 320, 188 |
+| DROP | 0 to 170, 42 |
+| BODY | 0 to 100, 54 |
+| SHELL | 0 to 100, 36 |
+| TENSION | 0 to 100, 66 |
+| DAMP | 0 to 100, 42 |
+| IMPACT | 0 to 100, 46 |
+| CLICK | 0 to 100, 38 |
+| SNAP | 0 to 100, 70 |
+| BODY DEC | 20 to 1400, 340 |
+| WIRE | 0 to 100, 78 |
+| WIRE DEC | 12 to 1200, 230 |
+| WIRE TN | 0 to 100, 64 |
+| RATTLE | 0 to 100, 42 |
+| NOISE | 0 to 100, 62 |
+| NOISE DC | 6 to 1000, 190 |
+| COLOR | 0 to 100, 58 |
+| CHOKE | 0 to 100, 16 |
+| TONE | 0 to 100, 68 |
+| RESO | 0 to 100, 22 |
+| DRIVE | 0 to 100, 48 |
+| DIODE | 0 to 100, 28 |
+| COMPAND | 0 to 100, 38 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### Clap K04, Analog clap
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Modern*, Bloom 02, Dry 01, Studio |
+| SIZE | 0 to 100, 56 |
+| MOISTURE | 0 to 100, 38 |
+| CUPPING | 0 to 100, 58 |
+| FORCE | 0 to 100, 72 |
+| LAYERS | 1 to 12, 8 |
+| SPREAD | 0 to 140, 26 |
+| WIDTH | 0 to 100, 78 |
+| BODY | 0 to 100, 38 |
+| BRIGHT | 0 to 100, 68 |
+| NOISE | 0 to 100, 76 |
+| SNAP | 0 to 100, 44 |
+| AIR | 0 to 100, 34 |
+| ATTACK | 0.5 to 50, 1.2 |
+| DECAY | 35 to 1800, 160 |
+| RELEASE | 10 to 1000, 80 |
+| NOISE DC | 12 to 1200, 140 |
+| DRIVE | 0 to 100, 40 |
+| COMP | 0 to 100, 34 |
+| SATURATE | 0 to 100, 52 |
+| REVERB | 0 to 100, 16 |
+| DELAY | 0 to 100, 8 |
+| OUTPUT | 0 to 100, 85 |
+| KEY | 0 to 127, 0 |
+
+### Hat K05, Metallic hat
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Bloom 02*, Snap 03, Dust 04, Hex 05, Studio 06, Glass 07, Acid 08 |
+| OPEN DEC | 80 to 3000, 820 |
+| CLOSED D | 15 to 1200, 130 |
+| TONE | 0 to 100, 68 |
+| PUNCH | 0 to 100, 52 |
+| NOISE | 0 to 100, 70 |
+| METALLIC | 0 to 100, 66 |
+| CHOKE | 0 to 100, 82 |
+| DRIVE | 0 to 100, 28 |
+| OUTPUT | 0 to 100, 82 |
+| PLAY | By key*, Closed, Open |
+| KEY | 0 to 127, 0 |
+
+### Cambria K06, Chip drums
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | PAL*, NTSC, Bit I, Bit II |
+| VOICE | Kick, Snare*, Tom, Hat, Clap, Zap |
+| TUNE | -24 to 24, 0 |
+| SWEEP | 0 to 100, 64 |
+| DECAY | 0 to 100, 48 |
+| TONE | 0 to 100, 56 |
+| PULSE | 0 to 100, 58 |
+| NOISE | 0 to 100, 46 |
+| RING | 0 to 100, 28 |
+| CRUNCH | 0 to 100, 38 |
+| BITS | 0 to 100, 42 |
+| RATE | 0 to 100, 34 |
+| DRIVE | 0 to 100, 36 |
+| WIDTH | 0 to 100, 22 |
+| OUTPUT | 0 to 100, 82 |
+| PLAY | By key*, Voice |
+| KEY | 0 to 127, 0 |
+
+### Moth FM K07, FM drums
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Arc 02*, Arc 01, Arc 07, Arc 04 |
+| VOICE | Kick*, Snare, Tom, Hat, Clap, FX |
+| TUNE | -24 to 24, 0 |
+| SWEEP | 0 to 100, 55 |
+| DECAY | 0 to 100, 48 |
+| TONE | 0 to 100, 58 |
+| FM | 0 to 100, 60 |
+| NOISE | 0 to 100, 35 |
+| CLICK | 0 to 100, 38 |
+| METAL | 0 to 100, 44 |
+| BODY | 0 to 100, 58 |
+| FEEDBACK | 0 to 100, 24 |
+| BITS | 0 to 100, 30 |
+| RATE | 0 to 100, 22 |
+| DRIVE | 0 to 100, 38 |
+| WIDTH | 0 to 100, 18 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### Moth FX K08, Arcade effects
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Laser 01*, Blast 01, Coin 02, Shard 02 |
+| TUNE | 24 to 180, 86 |
+| SWEEP | 0 to 100, 64 |
+| MOTION | 0 to 100, 34 |
+| SIZE | 0 to 100, 48 |
+| TENSION | 0 to 100, 62 |
+| MATERIAL | 0 to 100, 52 |
+| HARDNESS | 0 to 100, 66 |
+| CLICK | 0 to 100, 36 |
+| SNAP | 0 to 100, 30 |
+| NOISE | 0 to 100, 46 |
+| NOISE DC | 8 to 2000, 240 |
+| NOISE TN | 0 to 100, 58 |
+| SUB | 0 to 100, 32 |
+| SUB DEC | 25 to 3000, 580 |
+| OPEN | 0 to 100, 62 |
+| RESO | 0 to 100, 42 |
+| FEEDBACK | 0 to 100, 18 |
+| DRIVE | 0 to 100, 44 |
+| FOLD | 0 to 100, 28 |
+| LIMITER | 0 to 100, 34 |
+| DECAY | 0 to 100, 42 |
+| MEMORY | 0 to 100, 16 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### TON 618, Impacts
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ENERGY | 0 to 100, 68 |
+| BEAM | 0 to 100, 44 |
+| GLOW | 0 to 100, 42 |
+| REDSHIFT | 0 to 100, 72 |
+| SPIN | 0 to 100, 22 |
+| JET | 0 to 100, 72 |
+| JET DEC | 1 to 30, 8 |
+| JET TONE | 500 to 12000, 5200 |
+| JET HARD | 0 to 100, 72 |
+| PROMPT | 0 to 100, 58 |
+| PROMPT D | 5 to 2000, 180 |
+| COLOR | 0 to 100, 62 |
+| RESO | 0 to 100, 55 |
+| BODY | 0 to 100, 86 |
+| START HZ | 80 to 12000, 2400 |
+| END HZ | 20 to 400, 42 |
+| BODY DEC | 50 to 10000, 1200 |
+| CURVE | 0 to 100, 72 |
+| FM | 0 to 100, 28 |
+| RATIO | 0.25 to 16, 2.01 |
+| DRIVE | 0 to 100, 55 |
+| FOLD | 0 to 100, 35 |
+| CLIP | 0 to 100, 22 |
+| CRUSH | 0 to 100, 12 |
+| COLLAPSE | 0 to 100, 8 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### Sylva K09, Animal voices
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| FAMILY | Bird Syrinx*, Insect Bioacoustic, Mammal Larynx, Reptile Hiss |
+| SPECIES | 1*, 2, 3, 4, 5, 6, 7, 8 |
+| SIZE | 0 to 100, 44 |
+| PRESSURE | 0 to 100, 68 |
+| GESTURE | 0 to 100, 54 |
+| BODY | 0 to 100, 62 |
+| TEXTURE | 0 to 100, 42 |
+| CHAOS | 0 to 100, 24 |
+| DECAY | 0 to 100, 42 |
+| DRIVE | 0 to 100, 34 |
+| SPACE | 0 to 100, 18 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### Tide K10, Water
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| VOICE | MIDI Map*, Kick, Snare, Hat, Rock, Wave, Hand Slap |
+| SIZE | 0.1 to 45, 22 |
+| SHAPE | 0 to 100, 45 |
+| CAVITATE | 0 to 100, 72 |
+| WOBBLE | 0 to 100, 48 |
+| DEPTH | 0 to 100, 58 |
+| DISTURB | 0 to 100, 58 |
+| DECAY | 0 to 100, 54 |
+| WAVE HZ | 0.03 to 3, 0.25 |
+| WAVE | 0 to 100, 34 |
+| WAKE | 0 to 100, 62 |
+| WATER IR | 0 to 100, 42 |
+| LFO HZ | 0.01 to 12, 0.18 |
+| LFO MIX | 0 to 100, 34 |
+| ATTACK | 0.5 to 2000, 10 |
+| ENV DEC | 5 to 4000, 220 |
+| SUSTAIN | 0 to 100, 72 |
+| RELEASE | 10 to 6000, 480 |
+| DRIVE | 0 to 100, 42 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### Basalt K11, Struck stone
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| STONE | MIDI Map*, Granite, Slate, Quartz, Obsidian, Morph |
+| MORPH | 0 to 100, 0 |
+| SIZE | 0 to 100, 52 |
+| POSITION | 0 to 100, 36 |
+| HARDNESS | 0 to 100, 62 |
+| DECAY | 0 to 100, 58 |
+| BRIGHT | 0 to 100, 56 |
+| SHIMMER | 0 to 100, 32 |
+| STRIKE | 0 to 100, 72 |
+| BODY | 0 to 100, 86 |
+| COUPLING | 0 to 100, 22 |
+| GLIDE | 0 to 100, 32 |
+| SPACE | 0 to 100, 34 |
+| DRIVE | 0 to 100, 24 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### Neutron K12, Impacts
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Stable Core, Degenerate*, Horizon Flip, Singularity |
+| X | 0 to 100, 48 |
+| Y | 0 to 100, 44 |
+| Z | 0 to 100, 36 |
+| PX HZ | 28 to 360, 92 |
+| PY | 0 to 100, 46 |
+| PZ | 0 to 100, 38 |
+| MASS | 0.4 to 5.2, 2.8 |
+| HEISENBG | 0.01 to 2, 0.58 |
+| HORIZON | 0 to 100, 50 |
+| COLLAPSE | 0 to 100, 42 |
+| SPIN | 0 to 100, 26 |
+| IMPACT | 0 to 100, 72 |
+| CLICK | 0 to 100, 48 |
+| DECAY | 20 to 1000, 620 |
+| NOISE DC | 4 to 1000, 280 |
+| SINGULAR | 0 to 100, 38 |
+| NOISE | 0 to 100, 32 |
+| TONE | 0 to 100, 66 |
+| RESO | 0 to 100, 22 |
+| DRIVE | 0 to 100, 42 |
+| FOLD | 0 to 100, 22 |
+| COMP | 0 to 100, 34 |
+| OUTPUT | 0 to 100, 82 |
+| KEY | 0 to 127, 0 |
+
+### Nest K13, 28 drums
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Physical, Kick*, String, Snare, Clap, Hat, Cymbal, Dry Bass, Dry Snare, Dry Hat, Dry Cymb, LA Bass, LA Snare, LA Hat, LA Cymb, Q Kick, Q Snare, Q Hat, Q Tom, Q Clap, Q Cymb, Det Kick, Det Snare, Det Hat, Det Clap, Det Tom, Det Ride, Bongo |
+| OBJECT | Head*, Bar, Plate, Hybrid |
+| MATERIAL | Wood, Metal, Skin*, Glass, Plastic, Stone, Ceramic |
+| STRIKER | Stick*, Mallet, Finger, Brush, Noise |
+| TUNE | 20 to 2600, 60 |
+| DROP | 0 to 48, 12 |
+| DROP DEC | 5 to 1200, 80 |
+| DECAY | 0.05 to 8, 1 |
+| BODY | 0 to 100, 72 |
+| NOISE | 0 to 100, 18 |
+| HARD | 0 to 100, 68 |
+| TONE | 0 to 100, 58 |
+| DRIVE | 0 to 100, 32 |
+| CHAOS | 0 to 100, 0 |
+| RESO | 0 to 100, 10 |
+| FILT ENV | -100 to 100, 0 |
+| KEY | 0 to 127, 0 |
+
+### Bullfrog K14, Drum skin
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 30 to 1000, 120 |
+| HARD | 0 to 100, 50 |
+| WEIGHT | 0 to 100, 50 |
+| PLACE | 0 to 100, 30 |
+| RING MS | 30 to 8000, 600 |
+| DAMP | 0 to 100, 45 |
+| BEND | 0 to 100, 30 |
+| KETTLE | 0 to 100, 0 |
+| SHELL | 0 to 100, 20 |
+| WIRES | 0 to 100, 0 |
+| TIGHT | 0 to 100, 50 |
+| SPREAD | 0 to 100, 40 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+### Comet K15, Cymbals, gongs
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| METAL | Cymbal*, Gong, Tam-tam, Plate |
+| PITCH HZ | 30 to 2000, 320 |
+| HARD | 0 to 100, 70 |
+| PLACE | 0 to 100, 70 |
+| RING MS | 50 to 40000, 6000 |
+| DAMP | 0 to 100, 45 |
+| WASH | 0 to 100, 50 |
+| GLIDE | -100 to 100, 0 |
+| SIZZLE | 0 to 100, 0 |
+| SPREAD | 0 to 100, 50 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+### Pine Cone K16, Shakers, bells
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| THING | Maraca, Shaker*, Cabasa, Tambour, Sleigh, Guiro, Rain, Chimes |
+| BEADS | 2 to 2000, 100 |
+| SIZE | 25 to 400, 100 |
+| MOVE MS | 2 to 4000, 60 |
+| BACK | 0 to 100, 30 |
+| SETTLE | 5 to 4000, 120 |
+| RING | 0 to 100, 50 |
+| HARD | 0 to 100, 50 |
+| SPREAD | 0 to 100, 40 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+### Scorpion K17, Added tones
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 20 to 4000, 55 |
+| TONES OF | String*, Skin, Metal, Glass, Cluster |
+| WAVE | Sine*, Triangle, Saw, Square |
+| TONES | 1 to 8, 4 |
+| REACH | 0 to 100, 40 |
+| DECAY MS | 10 to 6000, 350 |
+| HIGH | 0 to 100, 40 |
+| SWEEP | 0 to 100, 45 |
+| FALL MS | 2 to 1000, 30 |
+| FOLD | 0 to 100, 25 |
+| NOISE | 0 to 100, 10 |
+| CLICK | 0 to 100, 30 |
+| SPREAD | 0 to 100, 20 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+### Dust Kick K18, Analog kick
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 28 to 155, 53 |
+| DECAY MS | 20 to 3400, 730 |
+| BEND | 0 to 100, 58 |
+| BEATER | 0 to 100, 32 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+### Dust SD K19, Analog snare
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 95 to 430, 184 |
+| DECAY MS | 20 to 1400, 260 |
+| SNAP | 0 to 100, 59 |
+| TONE | 0 to 100, 50 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+### Dust Hat K20, Metallic hat
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 220 to 820, 385 |
+| DECAY MS | 20 to 1900, 105 |
+| METAL | 0 to 100, 50 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+### Pulsar BD K21, Tuned FM kick
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ROOT | C, C#, D, D#, E, F, F#, G, G#, A*, A#, B |
+| OCTAVE | 0 to 5, 1 |
+| CENTS | -100 to 100, 0 |
+| DECAY MS | 20 to 5000, 980 |
+| RATIO | 0.25 to 12, 2 |
+| FM | 0 to 100, 44 |
+| FM MS | 4 to 1800, 77 |
+| BEND | 0 to 100, 58 |
+| BEATER | 0 to 100, 32 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+### Pulsar SD K22, Tuned FM snare
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ROOT | C, C#, D, D#, E, F, F#*, G, G#, A, A#, B |
+| OCTAVE | 0 to 5, 3 |
+| CENTS | -100 to 100, 0 |
+| DECAY MS | 20 to 5000, 370 |
+| RATIO | 0.25 to 12, 3.17 |
+| FM | 0 to 100, 65 |
+| FM MS | 4 to 1800, 145 |
+| BEND | 0 to 100, 28 |
+| WIRES | 0 to 100, 59 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+### Drumskin K23, Acoustic drum
+
+**In:** Notes (notes), Gate (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SHELL | Tom*, Snare, Bass drum |
+| PITCH HZ | 36 to 390, 145 |
+| DECAY MS | 20 to 3800, 490 |
+| STICK | 0 to 100, 60 |
+| POSITION | 0 to 100, 35 |
+| LEVEL | 0 to 100, 80 |
+| KEY | 0 to 127, 0 |
+
+## MIDI effects
+
+### Ibex N01, Arpeggiator
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| STYLE | Up*, Down, Up+Down, Down+Up, Converge, Diverge, As played, Random, Chord |
+| RATE | 1/1, 1/2, 1/4., 1/2T, 1/4, 1/8., 1/4T, 1/8, 1/16., 1/8T, 1/16*, 1/16T, 1/32, 1/32T, 1/64, 2/1, 4/1, 8/1 |
+| GATE | 1 to 200, 70 |
+| OCTAVES | 1 to 4, 2 |
+| SWING | 0 to 75, 0 |
+| HOLD | Off*, On |
+| RESTART | Chord*, Key, Bar |
+| CHANCE | 0 to 100, 100 |
+
+### Orion N02, Chords
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| TYPE | Knobs, Octave, Fifth, Power, Major, Minor*, Sus 2, Sus 4, Maj 7, Min 7, Dom 7, Min 9, Maj 9, Dim, Aug |
+| SHIFT 1 to 5 | -36 to 36, 0 |
+| LEVEL | 1 to 100, 85 |
+| STRUM MS | 0 to 250, 0 |
+| INVERT | 0 to 4, 0 |
+
+### Sheepdog N03, Scale
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| KEY | C, C#, D, D#, E, F, F#, G, G#, A*, A#, B |
+| SCALE | Major, Minor*, Dorian, Phrygian, Lydian, Mixolydian, Locrian, Harm minor, Mel minor, Maj penta, Min penta, Blues, Whole tone, Diminished, Phryg dom, Byzantine, Hirajoshi, In sen |
+| OTHERS | Nearest*, Down, Up, Silent |
+| TRANSPOSE | -36 to 36, 0 |
+
+### Updraft N04, Transpose
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| SHIFT | -48 to 48, 0 |
+| LOWEST | 0 to 127, 0 |
+| HIGHEST | 0 to 127, 127 |
+| OUTSIDE | Silent*, Octave |
+
+### Bear Paw N05, Velocity
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| DRIVE | -100 to 100, 0 |
+| LOWEST | 1 to 127, 1 |
+| HIGHEST | 1 to 127, 127 |
+| RANDOM | 0 to 100, 0 |
+| MODE | Follow*, Fixed |
+
+### Tumble N06, Random pitch
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CHANCE | 0 to 100, 35 |
+| CHOICES | 1 to 24, 1 |
+| INTERVAL | 1 to 24, 12 |
+| SIGN | Up*, Down, Both |
+
+### Wishbone N07, Chance
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CHANCE | 0 to 100, 75 |
+| EVERY | 1 to 16, 1 |
+| OFFSET | 0 to 15, 0 |
+| CHORDS | Together*, Each |
+
+### Hourglass N08, Note length
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Time, 1/1, 1/2, 1/4., 1/2T, 1/4, 1/8., 1/4T, 1/8, 1/16., 1/8T, 1/16*, 1/16T, 1/32, 1/32T, 1/64, 2/1, 4/1, 8/1 |
+| LENGTH MS | 5 to 10000, 120 |
+| GATE | 1 to 200, 100 |
+
+### Cuckoo N09, Note echo
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Time, 1/1, 1/2, 1/4., 1/2T, 1/4, 1/8.*, 1/4T, 1/8, 1/16., 1/8T, 1/16, 1/16T, 1/32, 1/32T, 1/64, 2/1, 4/1, 8/1 |
+| TIME MS | 5 to 4000, 250 |
+| REPEATS | 1 to 16, 4 |
+| FEEDBACK | 0 to 100, 65 |
+| PITCH | -24 to 24, 0 |
+| ORIGINAL | Plays*, Silent |
+
+### Hailstorm N10, Ratchet
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| HITS | 1 to 12, 3 |
+| SPAN | 1/1, 1/2, 1/4., 1/2T, 1/4, 1/8., 1/4T, 1/8*, 1/16., 1/8T, 1/16, 1/16T, 1/32, 1/32T, 1/64, 2/1, 4/1, 8/1 |
+| CHANCE | 0 to 100, 40 |
+| RAMP | -100 to 100, -40 |
+| GATE | 5 to 100, 60 |
+
+### Halo N11, Euclidean beat
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| PULSES | 0 to 32, 5 |
+| STEPS | 1 to 32, 16 |
+| ROTATE | 0 to 31, 0 |
+| RATE | 1/1, 1/2, 1/4., 1/2T, 1/4, 1/8., 1/4T, 1/8, 1/16., 1/8T, 1/16*, 1/16T, 1/32, 1/32T, 1/64, 2/1, 4/1, 8/1 |
+| GATE | 1 to 200, 60 |
+| ACCENT | 0 to 100, 40 |
+| SWING | 0 to 75, 0 |
+| HOLD | Off*, On |
+
+### Flyway N12, Follows the chords
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| PLAYS | Chord note*, Scale note, Bass, Whole chord, Moved along |
+| CHANGE | Hold, Move*, Again |
+| WAY | Nearest*, Down, Up |
+| VOICES | 1 to 7, 4 |
+| DEEP BASS | 0 to 1, 0 |
+| EARLY | Off, 1/64*, 1/32, 1/16, 1/8 |
+| SHIFT | -36 to 36, 0 |
+
+### Zones, Splits and layers
+
+**In:** Notes (notes)  
+**Out:** A (notes), B (notes), C (notes), D (notes)
+
+| Setting | Values |
+| --- | --- |
+| A LOW | 0 to 127, 0 |
+| A HIGH | 0 to 127, 127 |
+| A SOFT | 1 to 127, 1 |
+| A LOUD | 1 to 127, 127 |
+| A SHIFT | -48 to 48, 0 |
+| A ON | Off, On* |
+| B LOW | 0 to 127, 0 |
+| B HIGH | 0 to 127, 127 |
+| B SOFT | 1 to 127, 1 |
+| B LOUD | 1 to 127, 127 |
+| B SHIFT | -48 to 48, 0 |
+| B ON | Off, On* |
+| C LOW | 0 to 127, 0 |
+| C HIGH | 0 to 127, 127 |
+| C SOFT | 1 to 127, 1 |
+| C LOUD | 1 to 127, 127 |
+| C SHIFT | -48 to 48, 0 |
+| C ON | Off, On* |
+| D LOW | 0 to 127, 0 |
+| D HIGH | 0 to 127, 127 |
+| D SOFT | 1 to 127, 1 |
+| D LOUD | 1 to 127, 127 |
+| D SHIFT | -48 to 48, 0 |
+| D ON | Off, On* |
+| WHO PLAYS | All*, In turn, Random, First |
+
+### Gravity Seq, Bouncing notes
+
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CLOCK | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SEED | 1 to 65535, 17 |
+| SCALE | Chromatic, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor*, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| LOW KEY | 0 to 115, 48 |
+| SPAN | 1 to 72, 24 |
+| CHANCE | 0 to 100, 100 |
+| GATE | 1 to 200, 70 |
+| VELOCITY | 1 to 127, 100 |
+| LANE | Melody*, Bass, Chords, Drums |
+| BALLS | 1 to 16, 5 |
+| GRAVITY | 0 to 100, 60 |
+| BOUNCE | 0 to 100, 80 |
+| DRAG | 0 to 100, 15 |
+| GRID | Off*, On |
+
+### Markov Seq, Weighted transitions
+
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CLOCK | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SEED | 1 to 65535, 17 |
+| SCALE | Chromatic, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor*, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| LOW KEY | 0 to 115, 48 |
+| SPAN | 1 to 72, 24 |
+| CHANCE | 0 to 100, 100 |
+| GATE | 1 to 200, 70 |
+| VELOCITY | 1 to 127, 100 |
+| LANE | Melody*, Bass, Chords, Drums |
+| STAY | 0 to 100, 15 |
+| UP | 0 to 100, 55 |
+| LEAP | 0 to 100, 20 |
+
+### Memory Seq, Lockable mutations
+
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CLOCK | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SEED | 1 to 65535, 17 |
+| SCALE | Chromatic, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor*, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| LOW KEY | 0 to 115, 48 |
+| SPAN | 1 to 72, 24 |
+| CHANCE | 0 to 100, 100 |
+| GATE | 1 to 200, 70 |
+| VELOCITY | 1 to 127, 100 |
+| LANE | Melody*, Bass, Chords, Drums |
+| LENGTH | 1 to 32, 16 |
+| MUTATE | 0 to 100, 20 |
+| LOCK | Off*, On |
+
+### Euclid Seq, Polymetric rhythms
+
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CLOCK | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SEED | 1 to 65535, 17 |
+| SCALE | Chromatic, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor*, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| LOW KEY | 0 to 115, 48 |
+| SPAN | 1 to 72, 24 |
+| CHANCE | 0 to 100, 100 |
+| GATE | 1 to 200, 70 |
+| VELOCITY | 1 to 127, 100 |
+| LANE | Melody*, Bass, Chords, Drums |
+| LENGTH | 1 to 32, 16 |
+| HITS | 0 to 32, 5 |
+| SECOND | 1 to 32, 7 |
+| HITS B | 0 to 32, 3 |
+
+### Orbit Seq, Orbit crossings
+
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CLOCK | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SEED | 1 to 65535, 17 |
+| SCALE | Chromatic, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor*, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| LOW KEY | 0 to 115, 48 |
+| SPAN | 1 to 72, 24 |
+| CHANCE | 0 to 100, 100 |
+| GATE | 1 to 200, 70 |
+| VELOCITY | 1 to 127, 100 |
+| LANE | Melody*, Bass, Chords, Drums |
+| RATIO A | 1 to 32, 3 |
+| RATIO B | 1 to 32, 5 |
+| PHASE | 0 to 100, 20 |
+
+### Phase Seq, Phase coincidences
+
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CLOCK | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SEED | 1 to 65535, 17 |
+| SCALE | Chromatic, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor*, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| LOW KEY | 0 to 115, 48 |
+| SPAN | 1 to 72, 24 |
+| CHANCE | 0 to 100, 100 |
+| GATE | 1 to 200, 70 |
+| VELOCITY | 1 to 127, 100 |
+| LANE | Melody*, Bass, Chords, Drums |
+| RATIO A | 1 to 32, 3 |
+| RATIO B | 1 to 32, 5 |
+| PHASE | 0 to 100, 20 |
+
+### Cell Seq, Cellular notes
+
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CLOCK | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SEED | 1 to 65535, 17 |
+| SCALE | Chromatic, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor*, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| LOW KEY | 0 to 115, 48 |
+| SPAN | 1 to 72, 24 |
+| CHANCE | 0 to 100, 100 |
+| GATE | 1 to 200, 70 |
+| VELOCITY | 1 to 127, 100 |
+| LANE | Melody*, Bass, Chords, Drums |
+| RULE | 0 to 255, 90 |
+| LENGTH | 1 to 32, 16 |
+
+### Phrase Seq, Harmonic phrases
+
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| CLOCK | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SEED | 1 to 65535, 17 |
+| SCALE | Chromatic, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor*, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| LOW KEY | 0 to 115, 48 |
+| SPAN | 1 to 72, 24 |
+| CHANCE | 0 to 100, 100 |
+| GATE | 1 to 200, 70 |
+| VELOCITY | 1 to 127, 100 |
+| LANE | Melody*, Bass, Chords, Drums |
+| LENGTH | 1 to 32, 16 |
+| REST | 0 to 100, 20 |
+| CHORD | 0 to 100, 35 |
+
+### MIDI Control, Hardware knobs
+
+**In:** Notes (notes)  
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| KNOB 1 to 8 | 0 to 16383, 0 |
+
+## Dynamics
+
+### Transient D15
+
+**In:** In (audio), Amount (cv)  
+**Out:** Out (audio), Hit (cv)
+
+| Setting | Values |
+| --- | --- |
+| AMOUNT | -100 to 100, 50 |
+| CV AMT | -100 to 100, 50 |
+
+### Compass D16, Level and width
+
+**In:** In (audio), Gain (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| GAIN DB | -60 to 35, 0 |
+| WIDTH | 0 to 400, 100 |
+| PAN | -100 to 100, 0 |
+| BASS MONO | Off*, On |
+| BASS HZ | 50 to 500, 120 |
+| SOURCE | Stereo*, Left, Right, Swap |
+| NO DC | Off*, On |
+| INVERT | Off*, Left, Right, Both |
+| CV AMT | -100 to 100, 50 |
+
+### Boa D01, Compressor
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -18 |
+| RATIO | 1 to 100, 4 |
+| ATTACK | 0.1 to 500, 10 |
+| RELEASE | 5 to 3000, 120 |
+| KNEE | 0 to 24, 6 |
+| GAIN DB | -24 to 36, 0 |
+| MAKEUP | Off, On* |
+| DETECT | Peak*, RMS |
+| KEY CUT | 20 to 2000, 20 |
+| DOES | Presses*, Lifts quiet, Drops quiet, Lifts loud |
+| RANGE DB | 0 to 60, 60 |
+| HOLD MS | 0 to 500, 0 |
+| AUTO | Off*, On |
+| LISTENS | Ahead*, Back |
+| LINK | 0 to 100, 100 |
+| KEY TOP | 200 to 20000, 20000 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Badger D02, Vintage comp
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| CELL | Transistor*, Optical, Tube, VCA, Diodes |
+| THRESH | -60 to 0, -20 |
+| RATIO | 1.5 to 20, 4 |
+| ATTACK | 0 to 100, 40 |
+| RELEASE | 0 to 100, 40 |
+| AUTO | Off*, On |
+| ALL IN | Off*, On |
+| COLOR | 0 to 100, 30 |
+| KEY CUT | 20 to 500, 20 |
+| KEY TILT | 0 to 100, 0 |
+| LINK | 0 to 100, 100 |
+| SIDES | L and R*, M and S |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Wolverine D03, Two compressors
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| ROUTE | A into B*, Side by side, Both on A, Deeper on A |
+| CELL A | Transistor*, Optical, Tube, VCA, Diodes |
+| HEARS A | Peaks*, RMS, Average |
+| THRESH A | -60 to 0, -16 |
+| RATIO A | 1 to 20, 4 |
+| QUICK A | 0 to 100, 30 |
+| BACK A | 0 to 100, 20 |
+| DB A | -60 to 24, 0 |
+| CELL B | Transistor, Optical*, Tube, VCA, Diodes |
+| HEARS B | Peaks, RMS, Average* |
+| THRESH B | -60 to 0, -24 |
+| RATIO B | 1 to 20, 3 |
+| QUICK B | 0 to 100, 40 |
+| BACK B | 0 to 100, 40 |
+| DB B | -60 to 24, 0 |
+| DRY | 0 to 100, 0 |
+| COLOR | 0 to 100, 30 |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| SIDE TO | Both*, Only A, Only B |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+
+### Badlands D04, 5-band comp
+
+**In:** In (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| EDGE 1 | 30 to 300, 90 |
+| EDGE 2 | 100 to 1000, 280 |
+| EDGE 3 | 400 to 4000, 1200 |
+| EDGE 4 | 2000 to 14000, 5000 |
+| CELL 1 | Transistor, Optical, Tube, VCA*, Diodes |
+| THRESH 1 | -60 to 0, -24 |
+| RATIO 1 | 1 to 20, 3 |
+| DB 1 | -24 to 24, 0 |
+| CELL 2 | Transistor, Optical, Tube, VCA*, Diodes |
+| THRESH 2 | -60 to 0, -24 |
+| RATIO 2 | 1 to 20, 2.5 |
+| DB 2 | -24 to 24, 0 |
+| CELL 3 | Transistor, Optical*, Tube, VCA, Diodes |
+| THRESH 3 | -60 to 0, -26 |
+| RATIO 3 | 1 to 20, 2.5 |
+| DB 3 | -24 to 24, 0 |
+| CELL 4 | Transistor*, Optical, Tube, VCA, Diodes |
+| THRESH 4 | -60 to 0, -28 |
+| RATIO 4 | 1 to 20, 3 |
+| DB 4 | -24 to 24, 0 |
+| CELL 5 | Transistor, Optical, Tube*, VCA, Diodes |
+| THRESH 5 | -60 to 0, -32 |
+| RATIO 5 | 1 to 20, 2.5 |
+| DB 5 | -24 to 24, 0 |
+| QUICK | 0 to 100, 60 |
+| BACK | 0 to 100, 35 |
+| COLOR | 0 to 100, 20 |
+| LINK | 0 to 100, 100 |
+| HEAR | All*, Band 1, Band 2, Band 3, Band 4, Band 5 |
+| AMOUNT | 0 to 100, 100 |
+| GAIN DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+
+### Tundra D05, Spectral comp
+
+**In:** In (audio), Side (audio)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Line*, Own balance, Side's sound |
+| AMOUNT | 0 to 100, 100 |
+| LINE DB | -90 to 0, -36 |
+| TILT | -12 to 3, -4.5 |
+| RATIO | 1 to 20, 3 |
+| LIFT | 0 to 100, 0 |
+| ROOM DB | 0 to 24, 2 |
+| MOST DB | 1 to 36, 12 |
+| SHARP | 0 to 100, 40 |
+| ATTACK | 5 to 500, 20 |
+| RELEASE | 20 to 4000, 200 |
+| LEARN S | 0.5 to 60, 6 |
+| FROM HZ | 20 to 5000, 30 |
+| TO HZ | 500 to 20000, 18000 |
+| GAIN DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
+
+### Pebble D06, Peak smoother
+
+**In:** In (audio), Side (audio)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Resonances*, Side ducks |
+| DEPTH | 0 to 100, 60 |
+| SPARE DB | 0 to 24, 4 |
+| MOST DB | 1 to 36, 12 |
+| SHARP | 0 to 100, 50 |
+| ATTACK | 5 to 200, 15 |
+| RELEASE | 20 to 2000, 120 |
+| FROM HZ | 20 to 5000, 150 |
+| TO HZ | 500 to 20000, 16000 |
+| HEAR | Result*, What goes |
+| MIX | 0 to 100, 100 |
+
+### Undertow D07, Drawn ducking
+
+**In:** In (audio), Side (audio), Gate (cv)  
+**Out:** Out (audio), Curve (cv)
+
+| Setting | Values |
+| --- | --- |
+| START | Beat*, Side hits, Gate |
+| EVERY | 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4*, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| LASTS | In ms, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4*, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 20 to 4000, 350 |
+| DEPTH DB | 0 to 60, 24 |
+| ON | All*, Below HZ, Above HZ |
+| HZ | 40 to 8000, 180 |
+| SIDES | Both*, Middle, Edges |
+| SOFT MS | 0.1 to 50, 2 |
+| SENSE DB | -60 to 0, -24 |
+| AHEAD | Off*, 2 ms, 5 ms, 10 ms |
+| MIX | 0 to 100, 100 |
+
+### X_01 Procyon, Many-curve VCA
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -20 |
+| CURVE | 1:1, 2:1, 3:1, 4:1, 6:1*, 10 light, 20:1, Flat |
+| ATTACK | 0 to 100, 40 |
+| RELEASE | 0 to 100, 30 |
+| HARM | Clean, Second*, Third, Both |
+| KEY BAND | Off*, On |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 60 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_02 Sirius, Feedback FET
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| INPUT DB | -20 to 40, 6 |
+| BUTTONS | 4*, 8, 12, 20, All in |
+| ATTACK | 0 to 100, 40 |
+| RELEASE | 0 to 100, 30 |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_03 Polaris, Bus glue VCA
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -20 |
+| RATIO | 2:1, 4:1*, 10:1 |
+| ATTACK | 0.1 ms, 0.3 ms, 1 ms, 3 ms, 10 ms*, 30 ms |
+| RELEASE | 0.1 s, 0.3 s, 0.6 s, 1.2 s, Auto* |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 90 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_04 Regulus, Tilted-key VCA
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -20 |
+| RATIO | 1.5 to 20, 4 |
+| ATTACK | 0 to 100, 40 |
+| RELEASE | 0 to 100, 30 |
+| LISTENS | Before*, After |
+| KEY TILT | Flat, Half*, Full |
+| KNEE | Hard, Middle*, Soft |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 60 |
+| LINK | 0 to 100, 75 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_05 Scorpius, Optical tube
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| REDUCE | 0 to 100, 40 |
+| MODE | Compress*, Limit |
+| ATTACK | 0 to 100, 20 |
+| RELEASE | 0 to 100, 25 |
+| KEY TOP | 0 to 100, 0 |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_06 Altair, RMS VCA
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -20 |
+| RATIO | 1 to 100, 4 |
+| ATTACK | 0 to 100, 49 |
+| RELEASE | 0 to 100, 43 |
+| KNEE | Hard*, Wide |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_07 Spica, Lookahead clean
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -20 |
+| RATIO | 1 to 100, 4 |
+| ATTACK | 0 to 100, 50 |
+| RELEASE | 0 to 100, 45 |
+| KNEE DB | 0 to 36, 6 |
+| RANGE DB | 0 to 60, 60 |
+| HOLD MS | 0 to 500, 5 |
+| LOOK MS | 0 to 20, 3 |
+| KEY TOP | 500 to 20000, 20000 |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_08 Algol, Variable tube
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -20 |
+| RATIO | 1.5 to 20, 6 |
+| ATTACK | 0 to 100, 40 |
+| RELEASE | 0 to 100, 30 |
+| TIMES | Free*, 1, 2, 3, 4, 5, 6 |
+| TUBE | Remote*, Between, Sharp, Pentode |
+| UNEVEN | 0 to 100, 5 |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_09 Capella, Diode bridge
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -20 |
+| RATIO | 1.5 to 20, 4 |
+| ATTACK | 0 to 100, 40 |
+| RELEASE | 0 to 100, 30 |
+| AUTO | Off*, On |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_10 Canopus, Power tube sag
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -20 |
+| RATIO | 1.5 to 20, 4 |
+| ATTACK | 0 to 100, 40 |
+| RELEASE | 0 to 100, 30 |
+| SAG | 0 to 100, 60 |
+| AUTO | Off*, On |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_11 Deneb, Germanium
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -60 to 0, -20 |
+| RATIO | 1.5 to 20, 4 |
+| ATTACK | 0 to 100, 40 |
+| RELEASE | 0 to 100, 30 |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_12 Arcturus, Zener limiter
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| INPUT DB | -20 to 40, 6 |
+| MODE | Compress, Limit* |
+| ATTACK | 0 to 100, 40 |
+| RELEASE | 0 to 100, 30 |
+| COLOR | 0 to 100, 30 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | 20 to 500, 20 |
+| LINK | 0 to 100, 100 |
+| MAKEUP | Off, On* |
+| GAIN DB | -24 to 36, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_13 Perseids, Drum compressor
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| HARNESS | Kick*, Long kick, Snare, Clap and rim, Toms, Hats, Overheads, Room, Hand drums, Loop, Drum bus, Crush bus |
+| MODEL | Its own*, X_01 Procyon, X_02 Sirius, X_03 Polaris, X_04 Regulus, X_05 Scorpius, X_06 Altair, X_07 Spica, X_08 Algol, X_09 Capella, X_10 Canopus, X_11 Deneb, X_12 Arcturus |
+| SQUEEZE | 0 to 200, 100 |
+| SPEED | -100 to 100, 0 |
+| PUNCH | -100 to 100, 0 |
+| BODY | -100 to 100, 0 |
+| TIGHT | -100 to 100, 0 |
+| COLOR | -100 to 100, 0 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | -100 to 100, 0 |
+| LEVEL | Follows*, Fixed |
+| THRESH | -60 to 0, -20 |
+| SIDE IS | The key*, Both keys, Ducks it |
+| DUCK DB | 0 to 40, 8 |
+| DUCK MS | 20 to 1000, 150 |
+| HEAR | Sound*, Key |
+| CLIP | 0 to 100, 0 |
+| DRY | -100 to 100, 0 |
+| LINK | 0 to 100, 100 |
+| LOOK MS | 0 to 10, 0 |
+| GAIN DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### X_14 Almanac, Instrument comp
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| HARNESS | Voice*, Voice up front, Speech, Electric bass, Slap bass, Synth bass, Upright bass, Clean guitar, Funk guitar, Driven guitar, Lead guitar, Steel strings, Piano, Pop piano, Electric piano, Organ, Trumpet, Low horns, Saxophone, Horn section, Strings, Pad, Synth lead, Whole mix |
+| MODEL | Its own*, X_01 Procyon, X_02 Sirius, X_03 Polaris, X_04 Regulus, X_05 Scorpius, X_06 Altair, X_07 Spica, X_08 Algol, X_09 Capella, X_10 Canopus, X_11 Deneb, X_12 Arcturus |
+| SQUEEZE | 0 to 200, 100 |
+| SPEED | -100 to 100, 0 |
+| PUNCH | -100 to 100, 0 |
+| BODY | -100 to 100, 0 |
+| TIGHT | -100 to 100, 0 |
+| COLOR | -100 to 100, 0 |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| IRON | Own*, Off, Nickel, Steel |
+| KEY CUT | -100 to 100, 0 |
+| LEVEL | Follows*, Fixed |
+| THRESH | -60 to 0, -20 |
+| SIDE IS | The key*, Both keys, Ducks it |
+| DUCK DB | 0 to 40, 8 |
+| DUCK MS | 20 to 1000, 150 |
+| HEAR | Sound*, Key |
+| CLIP | 0 to 100, 0 |
+| DRY | -100 to 100, 0 |
+| LINK | 0 to 100, 100 |
+| LOOK MS | 0 to 10, 0 |
+| GAIN DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Airlock D08, Gate
+
+**In:** In (audio), Side (audio), Thresh (cv)  
+**Out:** Out (audio), Open (cv)
+
+| Setting | Values |
+| --- | --- |
+| THRESH | -80 to 0, -30 |
+| RETURN | 0 to 24, 3 |
+| ATTACK | 0.1 to 100, 0.5 |
+| HOLD | 1 to 1000, 20 |
+| RELEASE | 1 to 3000, 80 |
+| FLOOR | -80 to 0, -80 |
+| FLIP | Off*, On |
+| KEY CUT | 20 to 2000, 20 |
+| CV AMT | -100 to 100, 50 |
+
+### Firmament D09, Limiter
+
+**In:** In (audio)  
+**Out:** Out (audio), Reduce (cv)
+
+| Setting | Values |
+| --- | --- |
+| GAIN DB | 0 to 36, 0 |
+| CEILING | -24 to 0, -0.3 |
+| RELEASE | 1 to 3000, 100 |
+| LOOK | 1.5 ms*, 3 ms, 6 ms |
+| PEAKS | Frames*, Between |
+| AUTO | Off*, On |
+| SPLIT | 0 to 100, 0 |
+
+### Finch D10, Microdynamics
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ATTACK | -12 to 12, 3 |
+| SUSTAIN | -12 to 12, 0 |
+| BASS | 0 to 200, 100 |
+| MID | 0 to 200, 100 |
+| HIGH | 0 to 200, 100 |
+| TIME | 25 to 400, 100 |
+| DELTA | Off*, On |
+| OUT DB | -24 to 12, 0 |
+| MIX | 0 to 100, 100 |
+
+### Timber D11, Clipper
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| DRIVE DB | 0 to 24, 0 |
+| CEILING | -24 to 0, -0.3 |
+| SOFT | 0 to 100, 30 |
+| KEEP | 0 to 100, 60 |
+| FROM HZ | 40 to 2000, 200 |
+| DELTA | Off*, On |
+| MIX | 0 to 100, 100 |
+
+### Chimera D12, 3-band compressor
+
+**In:** In (audio), Amount (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| AMOUNT | 0 to 100, 50 |
+| LOW HZ | 40 to 1000, 120 |
+| HIGH HZ | 1000 to 12000, 2500 |
+| PRESS | 0 to 100, 75 |
+| LIFT | 0 to 100, 60 |
+| TIME | 10 to 1000, 100 |
+| IN DB | -24 to 24, 0 |
+| OUT DB | -24 to 24, 0 |
+| LOW DOWN | -60 to 0, -26 |
+| LOW UP | -80 to 0, -38 |
+| LOW DB | -24 to 24, 0 |
+| MID DOWN | -60 to 0, -26 |
+| MID UP | -80 to 0, -38 |
+| MID DB | -24 to 24, 0 |
+| HIGH DOWN | -60 to 0, -30 |
+| HIGH UP | -80 to 0, -40 |
+| HIGH DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+
+### Stampede D13, Drum punch
+
+**In:** In (audio), Boom (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| DRIVE | 0 to 100, 20 |
+| TYPE | Soft*, Medium, Hard |
+| CRUNCH | 0 to 100, 10 |
+| DAMP HZ | 500 to 20000, 20000 |
+| TRANSIENT | -100 to 100, 20 |
+| BOOM | 0 to 100, 0 |
+| BOOM HZ | 30 to 120, 50 |
+| BOOM MS | 50 to 3000, 400 |
+| SQUEEZE | Off*, On |
+| OUT DB | -24 to 12, 0 |
+| CV AMT | -100 to 100, 50 |
+
+### Tidemark D14, Loudness meter
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TARGET | -36 to -6, -14 |
+| MEASURE | Since Play*, On and on |
+
+### Macros, Eight knobs for many
+
+**In:** In (audio), CV 1 (cv), CV 2 (cv), CV 3 (cv), CV 4 (cv), CV 5 (cv), CV 6 (cv), CV 7 (cv), CV 8 (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MACRO 1 to 8 | 0 to 100, 0 |
+| CV 1 to 8 AMT | -100 to 100, 100 |
+
+## EQ and filters
+
+### Lumen E19, Low-pass gate
+
+**In:** In (audio), CV (cv), Strike (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Both*, Filter, Amp |
+| CELL | Optical*, Diode |
+| OPEN | 0 to 100, 70 |
+| CV AMT | -100 to 100, 100 |
+| STRIKE | 0 to 100, 70 |
+| DECAY MS | 20 to 5000, 400 |
+| RESO | 0 to 100, 10 |
+| VELO | 0 to 100, 50 |
+
+### Peaks E08, 8-band EQ
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TYPE 1 | Off, Low cut, Low cut 48, Low shelf*, Bell, Notch, High shelf, High cut, High cut 48 |
+| FREQ 1 | 20 to 20000, 100 |
+| GAIN 1 | -15 to 15, 0 |
+| Q 1 | 0.1 to 18, 0.71 |
+| TYPE 2 | Off, Low cut, Low cut 48, Low shelf, Bell*, Notch, High shelf, High cut, High cut 48 |
+| FREQ 2 | 20 to 20000, 400 |
+| GAIN 2 | -15 to 15, 0 |
+| Q 2 | 0.1 to 18, 0.71 |
+| TYPE 3 | Off, Low cut, Low cut 48, Low shelf, Bell*, Notch, High shelf, High cut, High cut 48 |
+| FREQ 3 | 20 to 20000, 1500 |
+| GAIN 3 | -15 to 15, 0 |
+| Q 3 | 0.1 to 18, 0.71 |
+| TYPE 4 | Off, Low cut, Low cut 48, Low shelf, Bell, Notch, High shelf*, High cut, High cut 48 |
+| FREQ 4 | 20 to 20000, 6000 |
+| GAIN 4 | -15 to 15, 0 |
+| Q 4 | 0.1 to 18, 0.71 |
+| TYPE 5 | Off*, Low cut, Low cut 48, Low shelf, Bell, Notch, High shelf, High cut, High cut 48 |
+| FREQ 5 | 20 to 20000, 40 |
+| GAIN 5 | -15 to 15, 0 |
+| Q 5 | 0.1 to 18, 0.71 |
+| TYPE 6 | Off*, Low cut, Low cut 48, Low shelf, Bell, Notch, High shelf, High cut, High cut 48 |
+| FREQ 6 | 20 to 20000, 250 |
+| GAIN 6 | -15 to 15, 0 |
+| Q 6 | 0.1 to 18, 0.71 |
+| TYPE 7 | Off*, Low cut, Low cut 48, Low shelf, Bell, Notch, High shelf, High cut, High cut 48 |
+| FREQ 7 | 20 to 20000, 3000 |
+| GAIN 7 | -15 to 15, 0 |
+| Q 7 | 0.1 to 18, 0.71 |
+| TYPE 8 | Off*, Low cut, Low cut 48, Low shelf, Bell, Notch, High shelf, High cut, High cut 48 |
+| FREQ 8 | 20 to 20000, 12000 |
+| GAIN 8 | -15 to 15, 0 |
+| Q 8 | 0.1 to 18, 0.71 |
+| OUT DB | -24 to 24, 0 |
+| MODEL | Clean*, Oak 73, Oak 81, Flint 55, Brown E, Black E, Fern A, Basalt MP, Clay M5 |
+| AMP | Off, On* |
+| DRIVE DB | 0 to 24, 0 |
+
+### Rivers E03, 3-band EQ
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| LOW | 0 to 200, 100 |
+| MID | 0 to 200, 100 |
+| HIGH | 0 to 200, 100 |
+| CUT LOW | Off*, On |
+| CUT MID | Off*, On |
+| CUT HIGH | Off*, On |
+| LOW HZ | 50 to 1000, 250 |
+| HIGH HZ | 1000 to 18000, 2500 |
+| MODEL | Clean*, Oak 73, Oak 81, Flint 55, Brown E, Black E, Fern A, Basalt MP, Clay M5 |
+| AMP | Off, On* |
+| DRIVE DB | 0 to 24, 0 |
+
+### Sandstone E12, Passive EQ
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| LOW HZ | 20, 30, 60*, 100, 200 |
+| LOW LIFT | 0 to 100, 0 |
+| LOW CUT | 0 to 100, 0 |
+| MID HZ | 150 to 7000, 700 |
+| MID DB | -12 to 12, 0 |
+| HIGH HZ | 3 k, 4 k, 5 k, 8 k, 10 k*, 12 k, 16 k |
+| HI LIFT | 0 to 100, 0 |
+| WIDTH | 0 to 100, 50 |
+| TOP HZ | 5 k, 10 k*, 20 k |
+| TOP CUT | 0 to 100, 0 |
+| OUT DB | -24 to 24, 0 |
+
+### Moon Tide E14, Moving filter
+
+**In:** In (audio), Side (audio), Cutoff (cv)  
+**Out:** Out (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Low*, Band, High, Notch |
+| SLOPE | 12 dB, 24 dB* |
+| CUTOFF | 20 to 20000, 800 |
+| RESO | 0 to 100, 30 |
+| DRIVE | 0 to 100, 0 |
+| ENV AMT | -100 to 100, 30 |
+| ATTACK | 0.1 to 500, 6 |
+| RELEASE | 1 to 3000, 200 |
+| LFO AMT | -100 to 100, 0 |
+| LFO HZ | 0.01 to 30, 0.5 |
+| LFO SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| SHAPE | Sine*, Triangle, Saw up, Saw down, Square, Random, Drift |
+| PHASE | 0 to 360, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Causeway E15, Fixed filters
+
+**In:** In (audio), Shift (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| LOW | 0 to 100, 70 |
+| 125 | 0 to 100, 70 |
+| 175 | 0 to 100, 70 |
+| 250 | 0 to 100, 70 |
+| 350 | 0 to 100, 70 |
+| 500 | 0 to 100, 70 |
+| 700 | 0 to 100, 70 |
+| 1K | 0 to 100, 70 |
+| 1.4K | 0 to 100, 70 |
+| 2K | 0 to 100, 70 |
+| 2.8K | 0 to 100, 70 |
+| 4K | 0 to 100, 70 |
+| 5.6K | 0 to 100, 70 |
+| HIGH | 0 to 100, 70 |
+| COILS | 5 to 80, 20 |
+| SHIFT | -24 to 24, 0 |
+| PATTERN | Off*, Up, Down, Up, down, Outward, Inward, In turns, Stairs, Gears, Rain, Swarm |
+| STEP | Off, 1/32, 1/16T, 1/16*, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| STEP HZ | 0.1 to 50, 8 |
+| DEPTH | 0 to 100, 100 |
+| ATTACK | 0.5 to 1000, 2 |
+| DECAY | 5 to 5000, 180 |
+| OUT DB | -24 to 24, 3 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Geode E16, Filter cube
+
+**In:** In (audio), Morph (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CUBE | Vowels*, Passes, Stones, Overtones, Combs, Hollows |
+| X | 0 to 100, 20 |
+| Y | 0 to 100, 30 |
+| Z | 0 to 100, 0 |
+| FREQ | -48 to 48, 0 |
+| RESO | 0 to 100, 50 |
+| MOVE | Off*, Circle, Spiral, Corners, Drift |
+| AMOUNT | 0 to 100, 50 |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| RATE HZ | 0.01 to 20, 0.25 |
+| OUT DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Rainbow E17, Tuned bands
+
+**In:** In (audio), Side (audio), Shift (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNED | Ear, Even, Overtones, Odd ones, Major*, Minor, Seventh, Pentatonic, Fifths, Bells |
+| ROOT | 24 to 72, 36 |
+| RING MS | 5 to 10000, 300 |
+| TRADE | Off*, Neighbors, Mirror, Upward, Downward, Halves |
+| BY | 0 to 100, 100 |
+| SPEED MS | 2 to 500, 25 |
+| SHIFT | -16 to 16, 0 |
+| MOVE | Sine*, Triangle, Saw up, Saw down, Square, Random, Drift |
+| DEPTH | 0 to 100, 0 |
+| RATE HZ | 0.01 to 20, 0.25 |
+| SPREAD | 0 to 100, 40 |
+| OUT DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Bedrock E18, Bass management
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CUT HZ | 0 to 60, 0 |
+| MONO HZ | 0 to 400, 120 |
+| HARMONIC | 0 to 100, 0 |
+| SUB | 0 to 100, 0 |
+| FROM HZ | 40 to 200, 100 |
+| ROTATE | Off*, 2, 4, 6 |
+| OUT DB | -24 to 12, 0 |
+
+## Drive
+
+### Fold X15, Wave folder
+
+**In:** In (audio), Fold (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Parallel*, Cascade, Triangle, Sine |
+| FOLD | 0 to 100, 30 |
+| CV AMT | -100 to 100, 50 |
+| SYMMETRY | -100 to 100, 0 |
+| TONE HZ | 200 to 20000, 20000 |
+| MIX | 0 to 100, 100 |
+
+### Color X13, Tubes and iron
+
+**In:** In (audio), Drive (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Tube warm*, Tube clean, Tube hot, British A, American, Germanium, Hybrid, Clean iron |
+| DRIVE DB | 0 to 30, 6 |
+| CV AMT | -100 to 100, 50 |
+| TONE | -100 to 100, 0 |
+| CHAR | 0 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Conflux X01, Console
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CONSOLE | Precise, Class A*, Op-amp, Tube, Passive |
+| DRIVE DB | -12 to 24, 6 |
+| SPREAD | 0 to 100, 40 |
+| BLEED | 0 to 100, 20 |
+| SAG | 0 to 100, 25 |
+| IRON | Off, Nickel*, Steel |
+| OUT DB | -24 to 12, 0 |
+| MIX | 0 to 100, 100 |
+
+### Glowworm X02, Preamp
+
+**In:** In (audio), Drive (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CIRCUIT | Triode, Pentode, Class A*, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| DRIVE DB | -12 to 48, 6 |
+| BIAS | -100 to 100, 0 |
+| IRON IN | Off, Nickel*, Steel |
+| IRON OUT | Off, Nickel, Steel* |
+| HISS DB | -100 to -30, -100 |
+| OUT DB | -36 to 12, 0 |
+| STAGES | 1 to 3, 1 |
+| FEEDBACK | 0 to 100, 0 |
+| LOAD | 0 to 100, 50 |
+| LOW CUT | Off*, 45, 80, 160, 300 |
+| LEVEL | Kept*, Driven |
+| PHASE | Normal*, Turned |
+| SOURCE | 0 to 100, 0 |
+| HEAT C | 0 to 60, 25 |
+| HUM DB | -100 to -30, -100 |
+| MAINS | 50 Hz*, 60 Hz |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Lodestone X03, Tape machine
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SPEED | 1 7/8, 3 3/4, 7 1/2, 15*, 30 |
+| TAPE | Brown*, Black, Chrome |
+| DRIVE DB | -12 to 30, 6 |
+| BIAS | -100 to 100, 20 |
+| BUMP | 0 to 100, 50 |
+| WOW | 0 to 100, 12 |
+| FLUTTER | 0 to 100, 12 |
+| AGE | 0 to 100, 0 |
+| HISS DB | -100 to -30, -100 |
+| OUT DB | -36 to 12, 0 |
+| MIX | 0 to 100, 100 |
+
+### Hearth X04, Saturation
+
+**In:** In (audio), Drive (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CURVE | Warm*, Tube, Medium, Hard, Sine fold, Fold, Rectify, Clip |
+| DRIVE DB | 0 to 36, 6 |
+| BIAS | -100 to 100, 0 |
+| COLOR DB | -12 to 12, 0 |
+| COLOR HZ | 100 to 8000, 1500 |
+| SOFT CLIP | Off, On* |
+| OUT DB | -36 to 12, -3 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Dragon X05, Drive and fuzz
+
+**In:** In (audio), Gain (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TYPE | Overdrive*, Distortion, Fuzz |
+| GAIN | 0 to 100, 40 |
+| BASS | -15 to 15, 0 |
+| MID | -15 to 15, 0 |
+| MID HZ | 200 to 4000, 800 |
+| TREBLE | -15 to 15, 0 |
+| SUB | Off*, On |
+| OUT DB | -36 to 12, -6 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Porcupine X06, Circuit pedals
+
+**In:** In (audio), Gain (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CIRCUIT | Mid drive*, Uneven, Clear blend, Hard, Wall, Germanium |
+| GAIN | 0 to 100, 50 |
+| TONE | 0 to 100, 50 |
+| PICKUP | 0 to 100, 30 |
+| OUT DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+
+### Bull Elk X07, Amplifier
+
+**In:** In (audio), Gain (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Clean, Tweed, British*, High gain, Bass, Solid state |
+| GAIN | 0 to 100, 40 |
+| BASS | 0 to 100, 50 |
+| MID | 0 to 100, 50 |
+| TREBLE | 0 to 100, 50 |
+| PRESENCE | 0 to 100, 40 |
+| DEPTH | 0 to 100, 40 |
+| MASTER | 0 to 100, 45 |
+| SAG | 0 to 100, 40 |
+| OUT DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+
+### Hollow X08, Speaker cabinet
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CAB | 1x12 open, 2x12 open, 4x12 closed*, 1x15 bass, 8x10 bass, Radio |
+| MIC | Dynamic*, Ribbon, Condenser |
+| EDGE | 0 to 100, 30 |
+| DIST CM | 1 to 100, 8 |
+| ROOM | 0 to 100, 10 |
+| PUSH | 0 to 100, 20 |
+| SPREAD | 0 to 100, 0 |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
+
+### Buttes X18, Two guitar amps
+
+**In:** In (audio), Gain (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Mono, Stereo*, Left/right |
+| BLEND | 0 to 100, 50 |
+| WIDTH | 0 to 100, 100 |
+| SPLIT HZ | 40 to 2000, 40 |
+| PHASE B | Normal*, Turned |
+| DIST CM | 1 to 100, 5 |
+| ROOM | 0 to 100, 8 |
+| DIRECT | 0 to 100, 0 |
+| IN DB | -24 to 24, 0 |
+| OUT DB | -24 to 24, 0 |
+| AMP A | Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate*, Granite, Lighthouse, Lava Field, Ice Shelf |
+| GAIN A | 0 to 100, 45 |
+| BASS A | 0 to 100, 50 |
+| MID A | 0 to 100, 50 |
+| TREBLE A | 0 to 100, 50 |
+| PRES A | 0 to 100, 40 |
+| MASTER A | 0 to 100, 50 |
+| LEVEL A | -24 to 12, 0 |
+| PREAMP A | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| TONE A | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| POWER A | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| TUBES A | Own*, 6V6, 6L6, EL84, EL34, 6550, KT88 |
+| SUPPLY A | Own*, Stiff, Silicon, GZ34, 5U4, 5Y3 |
+| SAG A | 0 to 200, 100 |
+| BIAS A | -100 to 100, 0 |
+| FEEDBK A | 0 to 200, 100 |
+| VOLTS A | 50 to 120, 100 |
+| CAB A | Own*, 1x12 open, 4x10 open, 2x12 open, 2x12 bell, 4x12 warm, 4x12 bold, 1x15 closed, 8x10 sealed, 1x18 folded, 4x10 horn, No cabinet |
+| MIC A | Dynamic*, Ribbon, Condenser |
+| EDGE A | 0 to 100, 30 |
+| AMP B | Prairie, Wheatfield, Salt Flat, Chalk Cliff*, Slate, Granite, Lighthouse, Lava Field, Ice Shelf |
+| GAIN B | 0 to 100, 45 |
+| BASS B | 0 to 100, 50 |
+| MID B | 0 to 100, 50 |
+| TREBLE B | 0 to 100, 50 |
+| PRES B | 0 to 100, 40 |
+| MASTER B | 0 to 100, 50 |
+| LEVEL B | -24 to 12, 0 |
+| PREAMP B | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| TONE B | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| POWER B | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| TUBES B | Own*, 6V6, 6L6, EL84, EL34, 6550, KT88 |
+| SUPPLY B | Own*, Stiff, Silicon, GZ34, 5U4, 5Y3 |
+| SAG B | 0 to 200, 100 |
+| BIAS B | -100 to 100, 0 |
+| FEEDBK B | 0 to 200, 100 |
+| VOLTS B | 50 to 120, 100 |
+| CAB B | Own*, 1x12 open, 4x10 open, 2x12 open, 2x12 bell, 4x12 warm, 4x12 bold, 1x15 closed, 8x10 sealed, 1x18 folded, 4x10 horn, No cabinet |
+| MIC B | Dynamic*, Ribbon, Condenser |
+| EDGE B | 0 to 100, 30 |
+| CV AMT | -100 to 100, 50 |
+
+### Whales X19, Two bass amps
+
+**In:** In (audio), Gain (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Mono, Stereo*, Left/right |
+| BLEND | 0 to 100, 50 |
+| WIDTH | 0 to 100, 100 |
+| SPLIT HZ | 40 to 2000, 40 |
+| PHASE B | Normal*, Turned |
+| DIST CM | 1 to 100, 5 |
+| ROOM | 0 to 100, 8 |
+| DIRECT | 0 to 100, 0 |
+| IN DB | -24 to 24, 0 |
+| OUT DB | -24 to 24, 0 |
+| AMP A | Old Harbor, Deep Trench*, Peat Bog, Sequoia, Long Canyon, Steel Pier, Wheatfield |
+| GAIN A | 0 to 100, 45 |
+| BASS A | 0 to 100, 50 |
+| MID A | 0 to 100, 50 |
+| TREBLE A | 0 to 100, 50 |
+| PRES A | 0 to 100, 40 |
+| MASTER A | 0 to 100, 50 |
+| LEVEL A | -24 to 12, 0 |
+| PREAMP A | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| TONE A | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| POWER A | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| TUBES A | Own*, 6V6, 6L6, EL84, EL34, 6550, KT88 |
+| SUPPLY A | Own*, Stiff, Silicon, GZ34, 5U4, 5Y3 |
+| SAG A | 0 to 200, 100 |
+| BIAS A | -100 to 100, 0 |
+| FEEDBK A | 0 to 200, 100 |
+| VOLTS A | 50 to 120, 100 |
+| CAB A | Own*, 1x12 open, 4x10 open, 2x12 open, 2x12 bell, 4x12 warm, 4x12 bold, 1x15 closed, 8x10 sealed, 1x18 folded, 4x10 horn, No cabinet |
+| MIC A | Dynamic*, Ribbon, Condenser |
+| EDGE A | 0 to 100, 30 |
+| AMP B | Old Harbor*, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier, Wheatfield |
+| GAIN B | 0 to 100, 45 |
+| BASS B | 0 to 100, 50 |
+| MID B | 0 to 100, 50 |
+| TREBLE B | 0 to 100, 50 |
+| PRES B | 0 to 100, 40 |
+| MASTER B | 0 to 100, 50 |
+| LEVEL B | -24 to 12, 0 |
+| PREAMP B | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| TONE B | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| POWER B | Own*, Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf, Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier |
+| TUBES B | Own*, 6V6, 6L6, EL84, EL34, 6550, KT88 |
+| SUPPLY B | Own*, Stiff, Silicon, GZ34, 5U4, 5Y3 |
+| SAG B | 0 to 200, 100 |
+| BIAS B | -100 to 100, 0 |
+| FEEDBK B | 0 to 200, 100 |
+| VOLTS B | 50 to 120, 100 |
+| CAB B | Own*, 1x12 open, 4x10 open, 2x12 open, 2x12 bell, 4x12 warm, 4x12 bold, 1x15 closed, 8x10 sealed, 1x18 folded, 4x10 horn, No cabinet |
+| MIC B | Dynamic*, Ribbon, Condenser |
+| EDGE B | 0 to 100, 30 |
+| CV AMT | -100 to 100, 50 |
+
+### Wildfire X09, 3-band drive
+
+**In:** In (audio), Drive (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SHAPE | Warm*, Hard, Lopsided, Fold, 2nd, 3rd, Fuzz |
+| LOW DB | 0 to 36, 0 |
+| MID DB | 0 to 36, 12 |
+| HIGH DB | 0 to 36, 8 |
+| LOW HZ | 60 to 1000, 180 |
+| HIGH HZ | 1000 to 10000, 3000 |
+| FOLLOW | -100 to 100, 0 |
+| ATTACK | 0.1 to 100, 5 |
+| RELEASE | 5 to 2000, 120 |
+| SIDES | Both*, Mid, Side |
+| OUT DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Crusher X10, Fewer bits
+
+**In:** In (audio), Rate (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| RATE HZ | 100 to 48000, 11000 |
+| BITS | 1 to 16, 8 |
+| JITTER | 0 to 100, 0 |
+| U-LAW | Off*, On |
+| PRE CUT | Off*, On |
+| POST CUT | Off*, On |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Termite X11, Bit logic
+
+**In:** In (audio), Side (audio), Amount (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CODE | Straight, By size*, Gray, Back |
+| TURN | 0 to 7, 0 |
+| ORDER | Normal*, Reversed |
+| LOGIC | Off, Xor*, And, Or, Not and, Same |
+| WITH | Side, Itself*, Counter, Noise |
+| AMOUNT | 0 to 100, 100 |
+| RATE HZ | 200 to 48000, 48000 |
+| FOLLOW | 0 to 100, 100 |
+| TONE HZ | 200 to 20000, 12000 |
+| BIT 1 to 8 | Off, On*, Over |
+| OUT DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 60 |
+
+### Garnet X20, Wave grinder
+
+**In:** In (audio), Chance (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Hold*, Leave out, Turn, Scramble, Sine, Square, Overtones, Even |
+| GROUP | 1 to 32, 4 |
+| CHANCE | 0 to 100, 100 |
+| TOP HZ | 100 to 12000, 2000 |
+| STRENGTH | 0 to 100, 100 |
+| OUT DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Regolith X12, Noise and grit
+
+**In:** In (audio), Amount (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TYPE | Noise*, Wide noise, Sine |
+| FREQ | 200 to 18000, 5000 |
+| WIDTH | 0 to 100, 40 |
+| AMOUNT | 0 to 100, 35 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+## Modulation
+
+### Flock M01, Chorus
+
+**In:** In (audio), Depth (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Chorus*, Ensemble, Vibrato, Dimension, Choir |
+| RATE HZ | 0.01 to 40, 0.8 |
+| DEPTH | 0 to 100, 45 |
+| FEEDBACK | 0 to 100, 0 |
+| WIDTH | 0 to 200, 100 |
+| LOW CUT | 20 to 2000, 20 |
+| WARMTH | 0 to 100, 0 |
+| VOICES | 1 to 8, 5 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 50 |
+
+### Binary M02, BBD chorus
+
+**In:** In (audio), Clock (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | I*, II, I + II, Ensemble, By hand |
+| RATE HZ | 0.01 to 20, 0.8 |
+| DEPTH | 0 to 100, 50 |
+| DELAY MS | 0.6 to 13, 3.5 |
+| DRIVE DB | -12 to 24, 0 |
+| NOISE | 0 to 100, 0 |
+| WIDTH | 0 to 200, 100 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 50 |
+
+### Tall Grass, Modular chorus
+
+**In:** In (audio), Sway (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL A | Big pedal, Small pedal, Poly synth*, Wide rack, Strings, Three rack, Scanner, Tape twin |
+| LINE A | Own*, 256 stages, 512 stages, 1024 stages, 4096 stages, Tape, Coils, Clean |
+| MOTION A | Own*, Triangle, Sine, Twin, Drift, Touch |
+| WIRING A | Own*, Single, Pair, Crossed, Three |
+| SPEED A | 0.1 to 10, 1 |
+| SYNC A | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| DEPTH A | 0 to 100, 50 |
+| TIME A | 0.25 to 4, 1 |
+| MODEL B | Big pedal, Small pedal, Poly synth, Wide rack*, Strings, Three rack, Scanner, Tape twin |
+| LINE B | Own*, 256 stages, 512 stages, 1024 stages, 4096 stages, Tape, Coils, Clean |
+| MOTION B | Own*, Triangle, Sine, Twin, Drift, Touch |
+| WIRING B | Own*, Single, Pair, Crossed, Three |
+| SPEED B | 0.1 to 10, 1 |
+| SYNC B | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| DEPTH B | 0 to 100, 50 |
+| TIME B | 0.25 to 4, 1 |
+| ROUTING | Parallel*, A into B, Left / right, Low / high |
+| BLEND | 0 to 100, 50 |
+| SPLIT HZ | 80 to 8000, 400 |
+| PHASE B | 0 to 360, 90 |
+| FEEDBACK | -90 to 90, 0 |
+| DRIVE DB | -12 to 24, 0 |
+| NOISE | 0 to 100, 0 |
+| COLOR | Clean*, JFET, Class A, Triode, Germanium |
+| LOW CUT | 20 to 2000, 40 |
+| TONE HZ | 1000 to 20000, 20000 |
+| WIDTH | 0 to 200, 100 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 50 |
+
+### Jetstream M03, Flanger
+
+**In:** In (audio), Sweep (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Classic*, Thru zero, Barber up, Barber dn |
+| RATE HZ | 0.01 to 40, 0.15 |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| SHAPE | Sine*, Triangle, Saw up, Saw down, Square, Random, Drift |
+| MANUAL MS | 0.1 to 20, 2.5 |
+| DEPTH | 0 to 100, 80 |
+| FEEDBACK | -99 to 99, 55 |
+| PHASE | 0 to 360, 60 |
+| INVERT | Off*, On |
+| LOW CUT | 20 to 2000, 40 |
+| DAMP HZ | 500 to 20000, 9000 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 50 |
+
+### Jet Stream, Dual vintage flanger
+
+**In:** In (audio), Manual (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL A | Tape TZ*, A/DA 1024, Mistress, MXR 117, SBF-325 |
+| MODEL B | Tape TZ, A/DA 1024*, Mistress, MXR 117, SBF-325 |
+| ROUTING | Series*, Parallel, Split L/R, Cross FB |
+| LFO SHAPE | Triangle*, Sine, Log, Random |
+| RATE A | 0.05 to 12, 0.32 |
+| DEPTH A | 0 to 100, 65 |
+| MANUAL A | 0 to 100, 35 |
+| REGEN A | -98 to 98, 55 |
+| RATE B | 0.05 to 12, 0.48 |
+| DEPTH B | 0 to 100, 55 |
+| MANUAL B | 0 to 100, 45 |
+| REGEN B | -98 to 98, -45 |
+| PHASE B | 0 to 360, 180 |
+| CROSS FB | -90 to 90, 20 |
+| ENV MOD | -100 to 100, 15 |
+| COLOR | Clean, JFET A/DA*, 1073 Class-A, Triode, Germanium |
+| SYNC A | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| SYNC B | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| BALANCE | 0 to 100, 50 |
+| STEREO | 0 to 180, 45 |
+| LOW CUT | 20 to 2000, 80 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 50 |
+
+### Mercury M04, Phaser
+
+**In:** In (audio), Sweep (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Phaser*, Flanger |
+| NOTCHES | 1 to 12, 3 |
+| CENTER | 50 to 10000, 900 |
+| SPREAD | 0 to 100, 30 |
+| TIME MS | 0.1 to 50, 2.5 |
+| FEEDBACK | -100 to 100, 30 |
+| DEPTH | 0 to 100, 60 |
+| RATE HZ | 0.01 to 40, 0.3 |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| SHAPE | Sine, Triangle*, Saw up, Saw down, Square, Random, Drift |
+| PHASE | 0 to 360, 90 |
+| ENV AMT | -100 to 100, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 50 |
+
+### Vane M05, Pan and tremolo
+
+**In:** In (audio), Amount (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| AMOUNT | 0 to 100, 60 |
+| RATE HZ | 0.01 to 40, 1 |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| SHAPE | Sine*, Triangle, Saw up, Saw down, Square, Random, Drift |
+| PHASE | 0 to 360, 180 |
+| OFFSET | 0 to 360, 0 |
+| CV AMT | -100 to 100, 50 |
+
+### Maple M06, Turning speaker
+
+**In:** In (audio), Fast (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SPEED | Slow*, Stopped, Fast |
+| SLOW HZ | 0.1 to 3, 0.8 |
+| FAST HZ | 3 to 12, 6.7 |
+| INERTIA | 0 to 100, 50 |
+| BALANCE | -100 to 100, 0 |
+| DOPPLER | 0 to 100, 60 |
+| NEAR | 0 to 100, 50 |
+| ANGLE | 0 to 180, 110 |
+| DRIVE | 0 to 100, 20 |
+| BOX | 0 to 100, 30 |
+| MIX | 0 to 100, 100 |
+
+### Crawler M07, Drawn steps
+
+**In:** In (audio), Amount (cv)  
+**Out:** Out (audio), Steps (cv)
+
+| Setting | Values |
+| --- | --- |
+| MOVES | Level*, Low pass, High pass, Pan, Drive, Only CV |
+| STEP | 1/32, 1/16T, 1/16*, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| STEPS | 1 to 16, 16 |
+| AMOUNT | 0 to 100, 100 |
+| GLIDE | 0 to 100, 40 |
+| SWING | 0 to 75, 0 |
+| RESO | 0 to 100, 20 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+## Delay and reverb
+
+### Valley T01, Echo
+
+**In:** In (audio), Time (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Stereo*, Ping pong |
+| SYNC | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8.*, 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 1 to 4000, 375 |
+| SPREAD | -50 to 50, 0 |
+| FEEDBACK | 0 to 120, 45 |
+| LOW CUT | 20 to 5000, 120 |
+| HIGH CUT | 200 to 20000, 6000 |
+| DRIVE | 0 to 100, 15 |
+| MOD HZ | 0.01 to 20, 0.5 |
+| MOD | 0 to 100, 8 |
+| WOBBLE | 0 to 100, 0 |
+| DUCK | 0 to 100, 0 |
+| WIDTH | 0 to 200, 100 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 30 |
+
+### Binary T02, Twin delay
+
+**In:** In (audio), Time (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MACHINE | Clean, Tape*, Bucket, Sampler |
+| SYNC L | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8.*, 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| MS L | 1 to 4000, 375 |
+| RIGHT | Same as L, Own time* |
+| SYNC R | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8*, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| MS R | 1 to 4000, 250 |
+| FEEDBACK | 0 to 110, 45 |
+| CROSS | 0 to 100, 20 |
+| DIFFUSE | 0 to 100, 0 |
+| REVERSE | Off*, On |
+| HOLD | Off*, On |
+| LOW CUT | 20 to 5000, 100 |
+| HIGH CUT | 200 to 20000, 9000 |
+| DRIVE | 0 to 100, 20 |
+| MOD HZ | 0.01 to 20, 0.4 |
+| MOD | 0 to 100, 6 |
+| WEAR | 0 to 100, 20 |
+| DUCK | 0 to 100, 0 |
+| WIDTH | 0 to 200, 100 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Pollen T03, Grain echo
+
+**In:** In (audio), Time (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 1 to 4000, 450 |
+| SPRAY | 0 to 100, 30 |
+| SIZE MS | 10 to 1000, 160 |
+| DENSITY | 1 to 200, 18 |
+| TIMING | Random*, Even |
+| FLOCK | 0 to 100, 40 |
+| PITCH | -24 to 24, 0 |
+| CHORD | Free, Octaves*, Fifths, Major, Minor, Sus, Seventh, Whole |
+| SCATTER | 0 to 100, 0 |
+| GLIDE | -12 to 12, 0 |
+| REVERSE | 0 to 100, 0 |
+| WINDOW | Hann*, Gauss, Tukey, Pluck, Swell |
+| FEEDBACK | 0 to 100, 30 |
+| TONE HZ | 200 to 20000, 7000 |
+| WIDTH | 0 to 100, 80 |
+| FREEZE | Off*, On |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 40 |
+
+### Canyon T04, Tape head echo
+
+**In:** In (audio), Speed (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Tape*, Drum |
+| HEADS | 1, 2, 3, 4, 1+2*, 2+3, 3+4, 1+3, 2+4, 1+2+3, All |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 50 to 800, 160 |
+| FEEDBACK | 0 to 120, 45 |
+| INERTIA | 0 to 100, 40 |
+| WOW | 0 to 100, 20 |
+| AGE | 0 to 100, 20 |
+| DRIVE | 0 to 100, 30 |
+| LOW CUT | 20 to 2000, 90 |
+| HIGH CUT | 500 to 20000, 6000 |
+| SPREAD | 0 to 100, 50 |
+| STOP | Off*, On |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Oil Can, Oil-can drum delay
+
+**In:** In (audio), Speed (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Echo, Swell*, Vibrato, Dual |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 40 to 600, 185 |
+| FEEDBACK | 0 to 115, 52 |
+| VISCOSITY | 0 to 100, 45 |
+| WOBBLE | 0 to 100, 35 |
+| DRIVE | 0 to 100, 30 |
+| TONE | 0 to 100, 55 |
+| SPREAD | 0 to 100, 60 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 40 |
+
+### Horizon 80, 80s & modern delay
+
+**In:** In (audio), Time (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | BBD DM-2, PCM 42*, SDE 3000, TC 2290, H3000 Micro |
+| ERA | 1981, 1983*, 1985, Modern |
+| BITS | Float, 24-bit, 16-bit*, 14-bit, 12-bit, 10-bit, 8-bit |
+| COLOR | Clean, 1073 Class-A*, 2520 DOA, Triode, Vari-Mu, Germanium, 80s Op-Amp |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 10 to 2000, 340 |
+| FEEDBACK | 0 to 115, 52 |
+| MOD HZ | 0.05 to 6, 0.45 |
+| MOD DEPTH | 0 to 100, 25 |
+| TONE | 0 to 100, 65 |
+| DUCK | 0 to 100, 35 |
+| INVERT | Off*, On |
+| HOLD | Off*, On |
+| DRIVE | 0 to 100, 25 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Cricket T05, Multitap echo
+
+**In:** In (audio), Stretch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TAPS | 1 to 32, 8 |
+| PATTERN | Even*, Rushing, Dragging, Golden, Primes, Euclid, Swing, Scatter |
+| SYNC | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar*, 2 bars, 4 bars, 8 bars |
+| TIME MS | 20 to 4000, 1000 |
+| SHAPE | -100 to 100, -40 |
+| PAN | Middle, In turn*, Across, Scattered |
+| TILT | -100 to 100, -30 |
+| FEEDBACK | 0 to 95, 0 |
+| DROP | 0 to 100, 0 |
+| SEED | 0 to 999, 1 |
+| WIDTH | 0 to 200, 100 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Mimic T06, Pitch echo
+
+**In:** In (audio), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Climb*, Chord, Reverse |
+| SYNC | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8*, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 50 to 1000, 375 |
+| INTERVAL | -24 to 24, 12 |
+| CHORD | Major, Minor*, Major 7, Minor 7, Seventh, Sus 4, Fifths, Octaves |
+| FEEDBACK | 0 to 95, 45 |
+| DETUNE | 0 to 50, 8 |
+| GRAIN MS | 20 to 200, 70 |
+| LOW CUT | 20 to 2000, 100 |
+| HIGH CUT | 500 to 20000, 8000 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Temple R01, Reverb
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| DECAY MS | 100 to 60000, 2200 |
+| SIZE | 0 to 100, 60 |
+| PRE MS | 0 to 250, 12 |
+| LOW CUT | 20 to 2000, 150 |
+| HIGH CUT | 500 to 20000, 9000 |
+| DAMP HZ | 500 to 20000, 5500 |
+| DIFFUSE | 0 to 100, 80 |
+| EARLY | 0 to 100, 40 |
+| MOD | 0 to 100, 25 |
+| WIDTH | 0 to 200, 100 |
+| FREEZE | Off*, On |
+| MIX | 0 to 100, 30 |
+
+### Caves R02, Reverb
+
+**In:** In (audio), Decay (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Cave*, Plate, Hall, Bloom, Chamber, Steel plate, Gold foil, Aurora, Nonlin, Concert, Random, Spring, Sanctuary, Neural |
+| SIZE | 0 to 100, 62 |
+| DECAY | 0 to 100, 66 |
+| DAMP | 0 to 100, 45 |
+| PRE SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| PRE MS | 0 to 1000, 34 |
+| DISTANCE | 0 to 100, 35 |
+| DIFFUSE | 0 to 100, 65 |
+| TAIL | 0 to 100, 55 |
+| WIDTH | 0 to 150, 105 |
+| MOD HZ | 0.02 to 2, 0.18 |
+| MOD | 0 to 100, 18 |
+| SHIMMER | 0 to 100, 0 |
+| FREEZE | Off*, On |
+| DUCK | 0 to 100, 20 |
+| DYNAMICS | 0 to 100, 0 |
+| GATE | Off*, Gated, Reverse |
+| GATE MS | 10 to 1000, 250 |
+| COLOR | Off*, Tube, Tape, Transistor, Vintage |
+| DRIVE | 0 to 100, 0 |
+| CONVERT | Clean*, 16-bit, 12-bit, Crunch |
+| NOISE | 0 to 100, 0 |
+| LOW CUT | 20 to 1000, 80 |
+| HIGH CUT | 1000 to 20000, 12000 |
+| EQ HZ | 100 to 16000, 1000 |
+| EQ DB | -18 to 18, 0 |
+| EQ Q | 0.2 to 8, 1 |
+| EQ ON | Reverb*, All |
+| OUT DB | -24 to 12, 0 |
+| LEVEL | 0 to 100, 36 |
+| CV AMT | -100 to 100, 50 |
+
+### Basin R03, Decay EQ hall
+
+**In:** In (audio), Decay (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| LOW S | 0.1 to 60, 2.8 |
+| MID S | 0.1 to 60, 2.2 |
+| HIGH S | 0.1 to 60, 1.1 |
+| LOW HZ | 50 to 1000, 250 |
+| HIGH HZ | 1000 to 16000, 4000 |
+| SIZE | 0 to 100, 50 |
+| MATRIX | Hadamard*, Holder |
+| DIFFUSE | 0 to 100, 75 |
+| PRE MS | 0 to 250, 10 |
+| ROOM W | 2 to 60, 8 |
+| ROOM D | 2 to 100, 12 |
+| ROOM H | 2 to 30, 4 |
+| WALLS | Concrete, Brick, Glass, Wood*, Carpet, Curtain, Foam |
+| EARLY | 0 to 100, 40 |
+| MOD | 0 to 100, 25 |
+| DUCK | 0 to 100, 0 |
+| LOW CUT | 20 to 1000, 40 |
+| WIDTH | 0 to 200, 100 |
+| FREEZE | Off*, On |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 30 |
+
+### Cistern R04, Vintage tank
+
+**In:** In (audio), Decay (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| DECAY S | 0.2 to 30, 2.2 |
+| SIZE | 40 to 160, 100 |
+| PRE MS | 0 to 200, 10 |
+| BANDW HZ | 1000 to 20000, 10000 |
+| DAMP HZ | 500 to 20000, 6000 |
+| DIFF IN | 0 to 100, 75 |
+| DIFFUSE | 0 to 100, 70 |
+| MOD | 0 to 100, 30 |
+| RATE HZ | 0.05 to 5, 1 |
+| ERA | Modern, 1980s*, 1970s |
+| LOW CUT | 20 to 1000, 30 |
+| WIDTH | 0 to 200, 100 |
+| FREEZE | Off*, On |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 30 |
+
+### Glacier R05, Metal plate
+
+**In:** In (audio), Damper (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| METAL | Steel*, Aluminum, Brass, Gold |
+| WIDE M | 0.4 to 3, 1 |
+| LONG M | 0.5 to 4, 2 |
+| THICK MM | 0.2 to 2, 0.5 |
+| DECAY S | 0.3 to 15, 2.6 |
+| DAMP HZ | 500 to 16000, 5000 |
+| DRIVE X | 0 to 100, 37 |
+| DRIVE Y | 0 to 100, 43 |
+| PICK X | 0 to 100, 73 |
+| PICK Y | 0 to 100, 68 |
+| MODES | 512, 1024*, 2048 |
+| PRE MS | 0 to 200, 0 |
+| LOW CUT | 20 to 1000, 80 |
+| WIDTH | 0 to 200, 100 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 30 |
+
+### Spring R06, Spring tank
+
+**In:** In (audio), Kick (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TANK | Guitar, Studio*, Dub, Broken |
+| DECAY S | 0.3 to 12, 2.5 |
+| TENSION | 0 to 100, 50 |
+| DRIVE | 0 to 100, 20 |
+| TONE HZ | 800 to 8000, 4200 |
+| LOW CUT | 20 to 600, 120 |
+| WOBBLE | 0 to 100, 20 |
+| PRE MS | 0 to 150, 0 |
+| KICK | 0 to 100, 50 |
+| WIDTH | 0 to 200, 100 |
+| MIX | 0 to 100, 30 |
+
+### Echo Chamber, Acoustic tile chamber
+
+**In:** In (audio), Decay (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ROOM | Capitol*, Abbey, Gold Star, Stairwell |
+| DECAY MS | 300 to 6000, 1800 |
+| DISTANCE | 0 to 100, 55 |
+| DAMP | 0 to 100, 40 |
+| SPEAKER | 0 to 100, 50 |
+| DRIVE | 0 to 100, 25 |
+| PRE DELAY | 0 to 120, 14 |
+| LOW CUT | 20 to 600, 110 |
+| WIDTH | 0 to 100, 80 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 30 |
+
+### Vesper 80, 80s & modern reverb
+
+**In:** In (audio), Decay (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Hall 480*, Plate 250, Gated RMX, Bloom II, Sanctuary |
+| ERA | 1978, 1984*, 1988, Modern |
+| BITS | Float, 24-bit, 16-bit*, 14-bit, 12-bit, 10-bit, 8-bit |
+| COLOR | Clean, 1073 Class-A*, 2520 DOA, Triode, Vari-Mu, Germanium, 80s Op-Amp |
+| DECAY MS | 150 to 12000, 2600 |
+| PRE DELAY | 0 to 200, 24 |
+| SIZE | 0 to 100, 65 |
+| DIFFUSE | 0 to 100, 72 |
+| MOD | 0 to 100, 48 |
+| DAMP | 0 to 100, 42 |
+| BASS MULT | 50 to 200, 120 |
+| DRIVE | 0 to 100, 25 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Fossil R07, Convolution
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SPACE | Small room, Wood studio, Stone hall*, Cathedral, Tunnel, Tin plate, Forest, Backwards, Own file |
+| LENGTH | 1 to 100, 100 |
+| FADE | 0 to 100, 0 |
+| STRETCH | 50 to 200, 100 |
+| REVERSE | Off*, On |
+| PRE MS | 0 to 250, 0 |
+| LOW CUT | 20 to 1000, 40 |
+| HIGH CUT | 1000 to 20000, 20000 |
+| WIDTH | 0 to 200, 100 |
+| MIX | 0 to 100, 30 |
+
+### Sapphire R10, Around the head
+
+**In:** In (audio), Turn (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ANGLE | -180 to 180, 35 |
+| HEIGHT | -40 to 90, 0 |
+| AWAY M | 0.3 to 30, 1.5 |
+| WIDTH | 0 to 180, 40 |
+| MOVE | Still*, Circle, Swing, Fly past, Wander |
+| REACH | 0 to 180, 60 |
+| SPEED | 0.01 to 4, 0.15 |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| DOPPLER | 0 to 100, 30 |
+| ROOM | 0 to 100, 25 |
+| SIZE M | 2 to 30, 6 |
+| HEAD CM | 14 to 20, 17.5 |
+| EARS | 0 to 100, 60 |
+| OUT DB | -12 to 12, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Hoarfrost R09, Spectral freeze
+
+**In:** In (audio), Freeze (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| FREEZE | Off*, On |
+| BLUR | 0 to 100, 45 |
+| SMEAR | 0 to 100, 0 |
+| DRIFT | 0 to 100, 15 |
+| ECHO | 0 to 100, 0 |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 20 to 1500, 400 |
+| CURVE | Level, Rising*, Falling, Wave, Scatter |
+| SPREAD | 0 to 100, 50 |
+| FEEDBACK | 0 to 95, 50 |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 60 |
+
+### Rattle T07, Stutter
+
+**In:** In (audio), Hold (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| INTERVAL | 1/4, 1/2, 1 bar*, 2 bars, 4 bars |
+| OFFSET | 0 to 15, 12 |
+| GATE | 1 to 16, 4 |
+| GRID | 1/64, 1/32, 1/16T, 1/16*, 1/8T, 1/8, 1/4 |
+| VARY | 0 to 100, 0 |
+| CHANCE | 0 to 100, 100 |
+| PITCH | -12 to 0, 0 |
+| SINK | 0 to 100, 0 |
+| DECAY | 0 to 100, 0 |
+| OUT | Insert*, Mix, Gate |
+| HIGH CUT | 200 to 20000, 20000 |
+| LEVEL | 0 to 100, 100 |
+
+### DICE T11, Modular stutter
+
+**In:** In (audio), Throw (cv), Hold (cv), Grid (cv), Pitch (cv), Place (cv), Luck (cv)  
+**Out:** Out (audio), Repeats (audio), Gate (cv), Hit (cv), Step (cv), Dice (cv)
+
+| Setting | Values |
+| --- | --- |
+| THROW | By cable, 1/16, 1/8, 1/4, 1/2, 1 bar*, 2 bars, 4 bars |
+| OFFSET | 0 to 63, 12 |
+| CHANCE | 0 to 100, 100 |
+| GRID | 1/64, 1/32, 1/16T, 1/16*, 1/8T, 1/8, 1/4, 1/2 |
+| LASTS | 1 to 64, 4 |
+| CATCH | Next*, Last |
+| HURRY | -100 to 100, 0 |
+| CLIMB | -12 to 12, 0 |
+| TAPE | -100 to 100, 0 |
+| FADE | -100 to 100, 0 |
+| TONE | -100 to 100, 0 |
+| SPREAD | 0 to 100, 0 |
+| SMOOTH | 0.2 to 30, 3 |
+| STEPS | 1 to 16, 16 |
+| GRIDS | 0 to 100, 0 |
+| SKIPS | 0 to 100, 0 |
+| BACKS | 0 to 100, 0 |
+| JUMPS | 0 to 100, 0 |
+| PLACES | 0 to 100, 0 |
+| KEEP | Never*, 1 bar, 2 bars, 4 bars, 8 bars |
+| SEED | 0 to 999, 1 |
+| OUT | Insert*, Mix, Only |
+| LEVEL | 0 to 100, 100 |
+
+### Packrat T08, Memory scrambler
+
+**In:** In (audio), Chance (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4*, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| LENGTH | 20 to 4000, 500 |
+| DOES | Anything*, Repeat, Backward, Shuffle, Scramble, Skip, Stepped, Speed, Gap |
+| CHANCE | 0 to 100, 60 |
+| PARTS | 1 to 32, 8 |
+| BITS | 0 to 100, 0 |
+| LOSS | 0 to 100, 0 |
+| AGAIN | 0 to 95, 0 |
+| SMOOTH | 0.1 to 30, 2 |
+| SEED | 0 to 999, 1 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Oxbow T09, Time bender
+
+**In:** In (audio), Hold (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Speed*, Backwards, Stop, Scratch |
+| SPEED | 1/4, 1/3, 1/2*, 2/3, 3/4, 1x, 3/2, 2x, 3x, 4x |
+| LENGTH | 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar*, 2 bars, 4 bars, 8 bars |
+| RUN | Off, On*, Jack |
+| FADE MS | 1 to 100, 8 |
+| BRAKE | -100 to 100, 0 |
+| NEEDLE | 0 to 100, 0 |
+| KEEP HZ | 20 to 500, 20 |
+| MIX | 0 to 100, 100 |
+
+### Wolf Echo R08, Echo and reverb
+
+**In:** In (audio), Space (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ECHO | 0 to 100, 35 |
+| FEEDBACK | -94 to 94, 45 |
+| SPACE | 0 to 100, 60 |
+| REVERB | 0 to 100, 30 |
+| TONE | 0 to 100, 86 |
+| MEMORY | 16 KB, 32 KB, 64 KB, 128 KB*, 256 KB |
+| FILTER | Off, Flat, Low*, High, Band |
+| DRY | 0 to 100, 100 |
+| CV AMT | -100 to 100, 50 |
+
+## Pitch and resonance
+
+### Doppler P01, Frequency shift
+
+**In:** In (audio), Freq (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Shift*, Ring |
+| FREQ | -5000 to 5000, 0 |
+| FINE HZ | -50 to 50, 2 |
+| WIDE | Off*, On |
+| FEEDBACK | 0 to 95, 0 |
+| TIME MS | 1 to 1000, 60 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Wind Harp P02, Tuned strings
+
+**In:** In (audio), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| NOTE | 12 to 96, 48 |
+| FINE | -100 to 100, 0 |
+| DECAY MS | 20 to 20000, 1500 |
+| COLOR | 0 to 100, 60 |
+| TUBE | Open*, Closed |
+| WIDTH | 0 to 100, 70 |
+| PITCH 2 | -24 to 24, 7 |
+| PITCH 3 | -24 to 24, 12 |
+| PITCH 4 | -24 to 24, 16 |
+| PITCH 5 | -24 to 24, 19 |
+| LEVEL 1 | 0 to 100, 100 |
+| LEVEL 2 | 0 to 100, 70 |
+| LEVEL 3 | 0 to 100, 60 |
+| LEVEL 4 | 0 to 100, 50 |
+| LEVEL 5 | 0 to 100, 40 |
+| MIX | 0 to 100, 60 |
+
+### Cobweb P03, Singing strings
+
+**In:** In (audio), Damper (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| NOTE | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| OCTAVE | 1 to 5, 3 |
+| TUNING | Major, Minor*, Dorian, Bhairav, Pentatonic, Minor five, Major chord, Minor chord, Fifths, Octaves, Chromatic |
+| STRINGS | 1 to 16, 12 |
+| CENTS | -100 to 100, 0 |
+| RING MS | 100 to 30000, 5000 |
+| DAMP | 0 to 100, 35 |
+| BRIDGE | 0 to 100, 40 |
+| BUZZ | 0 to 100, 0 |
+| LOOSE | 0 to 100, 20 |
+| LOW CUT | 20 to 1000, 60 |
+| WIDTH | 0 to 100, 70 |
+| DRIVE DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Shell P04, Resonant body
+
+**In:** In (audio), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TYPE | String, Beam*, Marimba, Membrane, Plate, Pipe |
+| NOTE | 12 to 96, 48 |
+| FINE | -100 to 100, 0 |
+| DECAY MS | 20 to 20000, 900 |
+| DAMP | 0 to 100, 40 |
+| BRIGHT | -100 to 100, 0 |
+| INHARM | -100 to 100, 0 |
+| HIT | 2 to 98, 30 |
+| SPREAD | 0 to 100, 25 |
+| MIX | 0 to 100, 60 |
+
+### Starling P06, Sound to notes
+
+**In:** In (audio)  
+**Out:** Out (audio), Notes (notes), Pitch (cv), Gate (cv), Level (cv), Bright (cv)
+
+| Setting | Values |
+| --- | --- |
+| HEARS | Anything*, Voice, Guitar, Bass, Whistle, Beats |
+| FLOOR DB | -80 to -6, -45 |
+| STEADY | 0 to 120, 18 |
+| BENDS | Off*, On |
+| VELO | 0 to 100, 100 |
+| OCTAVE | -4 to 4, 0 |
+| SOUND | Through*, Silent |
+
+### North P07, Chromatic tuner
+
+**In:** In (audio)  
+**Out:** Out (audio), Pitch (cv), Gate (cv), Error (cv)
+
+| Setting | Values |
+| --- | --- |
+| TUNING | Chromatic*, Guitar, Drop D, DADGAD, Open G, Open D, 7 string, Bass, Bass 5, Bass 6, Ukulele, Violin, Cello |
+| TARGET | Auto*, A-1, A#-1, B-1, C0, C#0, D0, D#0, E0, F0, F#0, G0, G#0, A0, A#0, B0, C1, C#1, D1, D#1, E1, F1, F#1, G1, G#1, A1, A#1, B1, C2, C#2, D2, D#2, E2, F2, F#2, G2, G#2, A2, A#2, B2, C3, C#3, D3, D#3, E3, F3, F#3, G3, G#3, A3, A#3, B3, C4, C#4, D4, D#4, E4, F4, F#4, G4, G#4, A4, A#4, B4, C5, C#5, D5, D#5, E5, F5, F#5, G5, G#5, A5, A#5, B5, C6, C#6, D6, D#6, E6, F6, F#6, G6, G#6, A6, A#6, B6, C7, C#7, D7, D#7, E7, F7, F#7, G7, G#7, A7, A#7, B7, C8, C#8, D8, D#8 |
+| A4 HZ | 400 to 480, 440 |
+| GATE DB | -90 to -20, -60 |
+| INPUT | Auto*, Left, Right, Mid |
+| OUTPUT | Through*, Mute |
+
+## Voice
+
+### Larynx P05, Vocoder
+
+**In:** In (audio), Voice (audio), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CARRIER | Input*, Noise, Saws |
+| BANDS | 4 to 40, 20 |
+| LOW HZ | 40 to 1000, 90 |
+| HIGH HZ | 1000 to 16000, 9000 |
+| FORMANT | -24 to 24, 0 |
+| BANDWIDTH | 20 to 300, 100 |
+| ATTACK | 0.1 to 100, 4 |
+| RELEASE | 1 to 2000, 60 |
+| DEPTH | 0 to 100, 100 |
+| HISS | 0 to 100, 25 |
+| NOTE | 12 to 84, 45 |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
+
+### Magpie P09, Vintage vocoder
+
+**In:** In (audio), Carrier (audio), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Strings 10*, Pocket 20, Matrix 16, Studio 20 |
+| CARRIER | External, Strings*, Saw chord, Pulse buzz, Whisper |
+| FORMANT | -24 to 24, 0 |
+| NOTE | 24 to 84, 48 |
+| ATTACK | 0.1 to 50, 1.8 |
+| RELEASE | 5 to 1500, 55 |
+| SIBILANCE | 0 to 100, 40 |
+| SPREAD | 0 to 100, 65 |
+| ENSEMBLE | 0 to 100, 45 |
+| HOLD | Off*, On |
+| COLOR | Clean, Class A*, Triode, Vari-mu, Germanium |
+| OUT DB | -24 to 24, 3 |
+| CHORD | Carrier*, One note, Octave, Fifth, Major, Minor, Fourth, Major 7, Minor 7, Minor 9, Song |
+| PATCH | Straight*, Two up, Two down, Mirror, Pairs, Halves |
+| BRIGHT | 0 to 100, 50 |
+| GLIDE MS | 1 to 2000, 10 |
+| MIX | 0 to 100, 100 |
+
+### Howler P10, Modular talk box
+
+**In:** In (audio), Voice (audio), Mouth (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Stage rig*, Practice box, Harp box, Drain pipe, Bare mouth |
+| DRIVER | Model*, Straight, Small horn, Big horn, Tube amp, Fuzz horn |
+| TUBE | Model*, None, Vinyl hose, Rubber hose, Wide pipe, Steel pipe |
+| MIC | Model*, Straight, Stage, Ribbon, Carbon, Harp |
+| DRIVE DB | -12 to 36, 6 |
+| TUBE CM | 10 to 400, 120 |
+| MOTION | Auto*, Voice, Hand, Wave, Touch, Words |
+| VOWEL A | OO*, U, OH, AW, AH, UH, AE, EH, IH, EE, ER, MM |
+| VOWEL B | OO, U, OH, AW, AH*, UH, AE, EH, IH, EE, ER, MM |
+| MORPH | 0 to 100, 0 |
+| DEPTH | 0 to 100, 100 |
+| SPEED HZ | 0.05 to 12, 2 |
+| SYNC | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8*, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| SHAPE | Sine*, Triangle, Saw up, Saw down, Square, Random, Drift |
+| PHRASE | Wah*, Wah oo, Yeah, Oh yeah, Hey, My oh my, Why oh why, La, A E I O U, Mama ee ee |
+| SIZE | -12 to 12, 0 |
+| FOCUS | 0 to 100, 50 |
+| LIPS | 0 to 100, 85 |
+| CRISP | 0 to 100, 40 |
+| BREATH | 0 to 100, 0 |
+| NEAR | 0 to 100, 25 |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
+
+### Philomel P11, Voice tuning
+
+**In:** In (audio), Note (cv)  
+**Out:** Out (audio), Pitch (cv)
+
+| Setting | Values |
+| --- | --- |
+| FOLLOW | Own scale*, Song key, Song chords, Note jack |
+| KEY | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| SCALE | Chromatic*, Major, Minor, Harm. minor, Mel. minor, Dorian, Phrygian, Lydian, Mixolydian, Major pent., Minor pent., Blues, Whole tone |
+| AMOUNT | 0 to 100, 100 |
+| GLIDE MS | 0 to 400, 25 |
+| HUMAN | 0 to 100, 30 |
+| SHIFT | -24 to 24, 0 |
+| CENTS | -100 to 100, 0 |
+| THROAT | -12 to 12, 0 |
+| VIBRATO | 0 to 100, 0 |
+| VIB HZ | 2 to 9, 5.5 |
+| BREATH | 0 to 100, 100 |
+| RANGE | Low, Middle*, High |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
+
+### Chorale P12, Harmony singers
+
+**In:** In (audio), Transpose (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| FOLLOW | Own scale*, Song key, Song chords |
+| KEY | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| SCALE | Chromatic, Major*, Minor, Harm. minor, Mel. minor, Dorian, Phrygian, Lydian, Mixolydian, Major pent., Minor pent., Blues, Whole tone |
+| LEAD | 0 to 100, 100 |
+| SINGERS | 0 to 100, 80 |
+| STEP 1 | -14 to 14, 2 |
+| LEVEL 1 | 0 to 100, 80 |
+| PAN 1 | -100 to 100, -45 |
+| STEP 2 | -14 to 14, 4 |
+| LEVEL 2 | 0 to 100, 70 |
+| PAN 2 | -100 to 100, 45 |
+| STEP 3 | -14 to 14, -3 |
+| LEVEL 3 | 0 to 100, 60 |
+| PAN 3 | -100 to 100, -80 |
+| STEP 4 | -14 to 14, 7 |
+| LEVEL 4 | 0 to 100, 0 |
+| PAN 4 | -100 to 100, 80 |
+| TIGHT | 0 to 100, 60 |
+| HUMAN | 0 to 100, 35 |
+| GLIDE MS | 0 to 400, 30 |
+| THROAT | -12 to 12, 0 |
+| VARIETY | 0 to 100, 40 |
+| BREATH | 0 to 100, 40 |
+| LOW CUT | 20 to 1000, 100 |
+| RANGE | Low, Middle*, High |
+| OUT DB | -24 to 24, 0 |
+
+### Kelpie P13, Voice disguise
+
+**In:** In (audio), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORDS | Clean*, Buzz, Growl, Whisper, Chip |
+| TUNE | As sung, In scale, One note* |
+| NOTE | 24 to 84, 45 |
+| SHIFT | -36 to 36, 0 |
+| KEY | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| SCALE | Chromatic, Major*, Minor, Harm. minor, Mel. minor, Dorian, Phrygian, Lydian, Mixolydian, Major pent., Minor pent., Blues, Whole tone |
+| SIZE | -12 to 12, 0 |
+| ROUGH | 0 to 100, 0 |
+| HISS | 0 to 100, 50 |
+| CRISP | 0 to 100, 40 |
+| RING | 0 to 100, 0 |
+| RING HZ | 10 to 2000, 60 |
+| LAZY | 0 to 100, 0 |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
+
+### Still D17, Voice care
+
+**In:** In (audio)  
+**Out:** Out (audio), Gain (cv)
+
+| Setting | Values |
+| --- | --- |
+| RIDE | 0 to 100, 60 |
+| GOAL DB | -36 to -6, -18 |
+| ESSES | 0 to 100, 50 |
+| ESS HZ | 2500 to 12000, 5500 |
+| BREATHS | 0 to 100, 40 |
+| POPS | 0 to 100, 50 |
+| LOW CUT | 20 to 300, 70 |
+| MUD DB | -12 to 0, -2 |
+| NEAR DB | 0 to 12, 1.5 |
+| AIR DB | 0 to 12, 2 |
+| HEAR | Voice*, Taken away |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
+
+### Foghorn X21, Voice from afar
+
+**In:** In (audio), Tone (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Telephone*, Old phone, Walkie-talkie, Megaphone, AM radio, Station, Answer tape, Toy robot |
+| DRIVE DB | 0 to 36, 6 |
+| TONE | -100 to 100, 0 |
+| CODEC | 0 to 100, 100 |
+| SQUEEZE | 0 to 100, 60 |
+| NOISE | 0 to 100, 30 |
+| GATE | 0 to 100, 25 |
+| WOBBLE | 0 to 100, 30 |
+| SPACE | 0 to 100, 0 |
+| OUT DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Amethyst P08, Spectral cross
+
+**In:** In (audio), Other (audio), Blend (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Voice*, Morph, Common, Keep, Carve, Phases |
+| BLEND | 0 to 100, 100 |
+| SHIFT | -24 to 24, 0 |
+| WIDE HZ | 50 to 2000, 300 |
+| SLOW MS | 1 to 4000, 10 |
+| FLAT | 0 to 100, 100 |
+| OVER DB | -60 to 0, -30 |
+| OUT DB | -24 to 24, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+## Whole chains
+
+### Box Elder X16, Delay, reverb
+
+**In:** In (audio), Cutoff (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| AGE | 0 to 100, 12 |
+| FEEDBACK | 0 to 95, 10 |
+| CROSSMOD | 0 to 100, 0 |
+| SHIFT | 0 to 100, 0 |
+| CUTOFF | 20 to 20000, 9000 |
+| RESO | 0 to 100, 3 |
+| SYNC | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8*, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| DLY MS | 10 to 1500, 250 |
+| DLY FB | 0 to 95, 30 |
+| DELAY | 0 to 100, 20 |
+| SIZE | 0 to 100, 50 |
+| DAMP | 0 to 100, 35 |
+| REVERB | 0 to 100, 8 |
+| CV AMT | -100 to 100, 50 |
+
+### Flux X14, Chorus to reverb
+
+**In:** In (audio), Send (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CHORUS | 0 to 100, 40 |
+| CH RATE | 0.05 to 4, 0.6 |
+| CH DEPTH | 0 to 100, 50 |
+| ECHO | 0 to 100, 30 |
+| FEEDBACK | 0 to 88, 40 |
+| SPREAD | 0 to 100, 0 |
+| TIME | 0 to 100, 45 |
+| SYNC | Off, On* |
+| REVERB | 0 to 100, 35 |
+| ROOM | 0 to 100, 42 |
+| DAMP | 0 to 100, 58 |
+| DISTORT | 0 to 100, 0 |
+| DRIVE | 1 to 12, 4 |
+| TONE | 0 to 100, 50 |
+| CHAIN | A*, B |
+| DRY | 0 to 100, 100 |
+| CV AMT | -100 to 100, 50 |
+
+## Oscillators
+
+### Sol 01 osc, Analog
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Shape (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| MODEL | Native*, Hydra 41, Lyra 46, Mira 45, Castor 43 |
+| SHAPE | 0 to 500, 100 |
+| WIDTH | 5 to 95, 50 |
+| DETUNE | 0 to 100, 12 |
+| UNISON | 1 to 8, 2 |
+| SPREAD | 0 to 100, 50 |
+| RING | 0 to 100, 0 |
+| FOLD | 0 to 100, 0 |
+
+### Ion 02 osc, FM
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Index (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| ALGO | 1 to 40, 4 |
+| WAVE | Sine*, Triangle, Saw, Square, Pulse, Noise, All wide, All narrow, Odd wide, Odd narrow, Res wide, Res narrow |
+| MORPH | 0 to 100, 0 |
+| INDEX | 0 to 200, 60 |
+| FEEDBACK | 0 to 100, 0 |
+| DECAY MS | 1 to 10000, 600 |
+| SUSTAIN | 0 to 100, 40 |
+| SKIRT | 0 to 100, 35 |
+| PEAK | 0 to 100, 25 |
+| RATIO 1 | 1 to 32, 2 |
+| RATIO 2 | 1 to 32, 4 |
+| RATIO 3 | 1 to 32, 2 |
+| RATIO 4 | 1 to 32, 4 |
+| RATIO 5 | 1 to 32, 2 |
+| RATIO 6 | 1 to 32, 4 |
+| RATIO 7 | 1 to 32, 2 |
+| RATIO 8 | 1 to 32, 4 |
+| RATIO 9 | 1 to 32, 2 |
+| RATIO 10 | 1 to 32, 4 |
+| LEVEL 1 to 4 | 0 to 100, 80 |
+| LEVEL 5 to 10 | 0 to 100, 0 |
+
+### Axis 03 osc, 3D field
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Morph (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| FIELD | Sines*, Product, Ripple, Torus, Vortex, Turbulence, Lorenz, Dipole, Folded, Chebyshev, Lattice, Chord, Shells, Gravity, Vowel, Metallic, Tension, Body edge |
+| PATH | Circle*, Spiral, Lissajous, Walk, Orbit |
+| RADIUS | 0 to 400, 100 |
+| DEPTH | 0 to 400, 100 |
+| WARP | 0 to 100, 25 |
+| ROTATE | 0 to 100, 0 |
+| CHAOS | 0 to 100, 0 |
+| MORPH | 0 to 100, 0 |
+| DENSITY | 25 to 1600, 100 |
+| Z RATIO | 25 to 400, 100 |
+| FOLD | 0 to 100, 0 |
+| DRIVE | 25 to 400, 100 |
+
+### Prism 04 osc, Wavetable
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Scan (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| TABLE | Sine, Triangle, Saw*, Square, Pulse, Half sine, Abs sine, Sine cube, Hollow odd, Even glass, Vocal A, Metallic, Sync saw, Reso fold, Noisy, Own |
+| WARP | Off*, Bend +, Bend -, Bend +/-, Mirror, Sync, Win sync, Quantize, Fold, Formant, PD saw, PD square, PD pulse, PD reso, PD formant |
+| POSITION | 0 to 100, 0 |
+| AMOUNT | 0 to 100, 0 |
+| UNISON | 1 to 8, 1 |
+| DETUNE | 0 to 100, 12 |
+| SPREAD | 0 to 100, 50 |
+| SCATTER | 0 to 100, 0 |
+| PHASE | 0 to 100, 0 |
+| RANDOM | 0 to 100, 0 |
+| BREAK | 0 to 100, 75 |
+
+### Atlas 05 osc, Terrain
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Morph (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| PATH | Circle*, Ellipse, Lissajous, Spiral, Line, Drift |
+| QUALITY | Raw, Auto*, Soft |
+| X | 0 to 100, 50 |
+| Y | 0 to 100, 50 |
+| RADIUS X | 0 to 50, 35 |
+| RADIUS Y | 0 to 50, 35 |
+| ZOOM | 100 to 1600, 100 |
+| ROTATE | 0 to 100, 0 |
+| SIZE | 0 to 200, 100 |
+| RATIO X | 1 to 32, 4 |
+| RATIO Y | 1 to 32, 6 |
+| SPIRAL | 0 to 100, 0 |
+| DRIVE | 10 to 800, 150 |
+| OFFSET | -100 to 100, 0 |
+| SMOOTH | 0 to 100, 0 |
+| MORPH | 0 to 100, 0 |
+
+### Dust 06 osc, Granular
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Position (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| TRIGGER | Cloud*, Burst, Audio rate |
+| WINDOW | Hann*, Triangle, Gauss, Tukey, Square, Swell, Decay |
+| BODY | Off*, Glass, Metal, Wood, Plate, String, Drum, Pipe, Alien |
+| POSITION | 0 to 100, 50 |
+| SIZE MS | 5 to 1000, 120 |
+| DENSITY | 1 to 1200, 35 |
+| CLOUD | 0 to 24, 0 |
+| SPRAY | 0 to 100, 18 |
+| JITTER | 0 to 100, 4 |
+| WIDTH | 0 to 100, 70 |
+| REVERSE | 0 to 100, 0 |
+| SCAN | -100 to 100, 0 |
+| FREEZE | 0 to 100, 0 |
+| BODY MIX | 0 to 100, 50 |
+| BODY SZ | 0 to 100, 50 |
+| RING | 0 to 100, 50 |
+| DAMP | 0 to 100, 35 |
+| BRIGHT | 0 to 100, 60 |
+| SOURCE | Built in*, Own |
+
+### Lyra 07 osc, String
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Bright (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| DECAY | 0 to 100, 60 |
+| BRIGHT | 0 to 100, 50 |
+| STIFF | 0 to 100, 0 |
+| BURST | 0 to 100, 0 |
+| PLUCK AT | 5 to 95, 30 |
+
+### Bit 09 osc, Chip synth
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Color (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| MODEL | Bit 01*, Bit 02, Bit 03, Bit 04, Bit 05, Bit 06, Bit 07, Bit 08, Bit 09 |
+| WAVE | Native*, Pulse, Triangle, Saw, Noise, Saw+Tri, Saw+Pulse, Tri+Pulse |
+| DUTY | 12.5 %, 25 %, 50 %*, 75 % |
+| CHORD | Off*, Major, Minor, Octave, Fifth, Major 7, Minor 7, Sus 4, Dim, Oct + 5th, Major oct, Wide |
+| VOLUME | Off*, Pluck, Fade, Swell, Tremolo, Stab, Echo, Ramp |
+| DUTY SEQ | Off*, PWM, Wide, Buzz, Click, Sweep |
+| BEND | Off*, Drop, Rise, Dive, Bloop, Vibrato, Fall |
+| SEQ HZ | 1 to 60, 15 |
+| CLOCK | 1000 to 96000, 22000 |
+| COLOR | 0 to 100, 35 |
+| FOLD | 0 to 100, 0 |
+| HEAT | -100 to 100, 0 |
+| AGE | 0 to 100, 0 |
+| MORPH | 0 to 100, 0 |
+| SCULPT | -100 to 100, 0 |
+| BITS | 4 to 12, 7 |
+
+### Arc 10 osc, Arcade FM
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Index (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| MODEL | Arc 01*, Arc 02, Arc 03, Arc 04, Arc 05, Arc 06, Ion 07, Ion 08, Ion 09 |
+| ALGO | Chain, Twin*, Stack, Slots, Branch, Root, Hybrid, Wide |
+| INDEX | 0 to 14, 4 |
+| FEEDBACK | 0 to 100, 0 |
+| COLOR | 0 to 100, 35 |
+| SPREAD | -100 to 100, 0 |
+| ATTACK | 4 to 10000, 4 |
+| RELEASE | 4 to 10000, 300 |
+| RATIO 1 | 0 to 31, 1 |
+| LEVEL 1 | 0 to 100, 85 |
+| DEC MS 1 | 4 to 10000, 400 |
+| SUS 1 | 0 to 100, 30 |
+| RATIO 2 | 0 to 31, 1 |
+| LEVEL 2 | 0 to 100, 85 |
+| DEC MS 2 | 4 to 10000, 1500 |
+| SUS 2 | 0 to 100, 70 |
+| RATIO 3 | 0 to 31, 3 |
+| LEVEL 3 | 0 to 100, 85 |
+| DEC MS 3 | 4 to 10000, 400 |
+| SUS 3 | 0 to 100, 30 |
+| RATIO 4 | 0 to 31, 1 |
+| LEVEL 4 | 0 to 100, 85 |
+| DEC MS 4 | 4 to 10000, 1500 |
+| SUS 4 | 0 to 100, 70 |
+| RATIO 5 | 0 to 31, 1 |
+| LEVEL 5 | 0 to 100, 85 |
+| DEC MS 5 | 4 to 10000, 400 |
+| SUS 5 | 0 to 100, 30 |
+| RATIO 6 | 0 to 31, 1 |
+| LEVEL 6 | 0 to 100, 85 |
+| DEC MS 6 | 4 to 10000, 1500 |
+| SUS 6 | 0 to 100, 70 |
+
+### Katydid 11, Pulsar osc
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Formant (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| WAVE | Sine*, Rich, Hollow |
+| WINDOW | Hann*, Gauss, Strike, Tukey |
+| FORMANT | 40 to 8000, 900 |
+| TRACK | 0 to 100, 0 |
+| CYCLES | 1 to 8, 2 |
+| GLIDE | -36 to 36, 0 |
+| SECOND | 40 to 8000, 2400 |
+| LEVEL 2 | 0 to 100, 0 |
+| SCATTER | 0 to 100, 0 |
+| SKIP | 0 to 100, 0 |
+| BURSTS | 1 to 16, 1 |
+| RESTS | 0 to 16, 0 |
+| SPREAD | 0 to 100, 0 |
+
+### Aspen Grove 13, Additive osc
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Morph (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| FROM | Saw*, Square, Triangle, Organ, Bright, Hollow, Vowel A, Vowel O, Glass, Metal |
+| INTO | Saw, Square, Triangle, Organ*, Bright, Hollow, Vowel A, Vowel O, Glass, Metal |
+| MORPH | 0 to 100, 0 |
+| PARTIALS | 1 to 64, 48 |
+| TILT | -100 to 100, 0 |
+| EVEN | 0 to 100, 100 |
+| STRETCH | -100 to 100, 0 |
+| SHIFT HZ | -500 to 500, 0 |
+| COMB | 0 to 100, 0 |
+| TEETH | 2 to 16, 4 |
+| FORMANT | 100 to 8000, 1200 |
+| PEAK | 0 to 100, 0 |
+| BLOOM | -100 to 100, 0 |
+| SHIMMER | 0 to 100, 0 |
+| SPREAD | 0 to 100, 40 |
+
+### Opal 22, Scanned osc
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Push (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| BODY | String, Ring*, Sheet |
+| PATH | Along*, And back, Leaps |
+| BEGIN | Pluck*, Hammer, Wave, Rough |
+| PLACE | 0 to 100, 30 |
+| WIDE | 0 to 100, 25 |
+| PACE HZ | 0.05 to 10, 0.6 |
+| HOLD | 0 to 100, 0 |
+| RING MS | 50 to 30000, 6000 |
+| DULL | 0 to 100, 15 |
+| WIND | 0 to 100, 10 |
+| KEYS | Begin anew*, Add |
+| SPREAD | 0 to 100, 15 |
+
+### Ruby 23, Stochastic osc
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Height (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| POINTS | 2 to 24, 12 |
+| LINES | Straight*, Round, Steps |
+| CHANCE | Even, Cauchy*, Logistic, Cosine, Arcsine |
+| WILD | 0 to 100, 60 |
+| HEIGHT | 0 to 100, 8 |
+| WIDTH | 0 to 100, 6 |
+| ROOM | 0 to 100, 50 |
+| LOOSE | 0 to 100, 0 |
+| EVERY | 1 to 64, 1 |
+| WALK | Once*, Twice |
+| SEED | 1 to 99, 1 |
+| KEYS | Begin anew*, Go on |
+| SPREAD | 0 to 100, 40 |
+
+### Lyrebird 14, Complex osc
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Fold (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| MOD | Tracks*, Free |
+| RATIO | -36 to 48, 12 |
+| RATE HZ | 0.1 to 5000, 4 |
+| WAVE | Sine*, Triangle, Saw, Square |
+| FM | 0 to 100, 0 |
+| AM | 0 to 100, 0 |
+| STIR | 0 to 100, 0 |
+| SHAPE | 0 to 100, 0 |
+| FOLDER | Parallel*, Cascade, Triangle, Sine |
+| FOLD | 0 to 100, 20 |
+| SYMMETRY | -100 to 100, 0 |
+| SYNC | Off*, Hard, Soft |
+| BLEND | 0 to 100, 0 |
+
+### Taproot 15, Subharmonic osc
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Formant (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| WAVE | Saw*, Pulse, Narrow, Triangle |
+| DIV 1 | 1 to 24, 2 |
+| DIV 2 | 1 to 24, 3 |
+| DIV 3 | 1 to 24, 4 |
+| DIV 4 | 1 to 24, 5 |
+| NOTE | 0 to 100, 80 |
+| LEVEL 1 | 0 to 100, 60 |
+| LEVEL 2 | 0 to 100, 40 |
+| LEVEL 3 to 4 | 0 to 100, 0 |
+| FORMANT | 100 to 8000, 1200 |
+| PEAK | 0 to 100, 30 |
+| SPREAD | 0 to 100, 40 |
+
+### Driftwood 17, Struck and bowed
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Hard (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| BODY | Wood bar*, Metal bar, Tine, Reed, Tube, Plate, Bowl, String |
+| WITH | Mallet*, Bow |
+| HARD | 0 to 100, 50 |
+| WEIGHT | 0 to 100, 50 |
+| PLACE | 0 to 100, 30 |
+| RING MS | 50 to 20000, 1500 |
+| DAMP | 0 to 100, 50 |
+| SPLIT | 0 to 100, 0 |
+| RELEASE | 4 to 10000, 200 |
+| PICKUP | Air*, Magnet, Plate |
+| NEAR | 0 to 100, 50 |
+| ASIDE | 0 to 100, 30 |
+| VELO | 0 to 100, 70 |
+| SPREAD | 0 to 100, 30 |
+
+### Gossamer 18, Modelled string
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Hard (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| WITH | Finger*, Hammer, Bow |
+| HARD | 0 to 100, 50 |
+| WEIGHT | 0 to 100, 50 |
+| PLACE | 0 to 100, 30 |
+| STRINGS | 1 to 3, 1 |
+| SPLIT | 0 to 100, 20 |
+| BRIDGE | 0 to 100, 30 |
+| RING MS | 50 to 30000, 4000 |
+| DAMP | 0 to 100, 40 |
+| STIFF | 0 to 100, 20 |
+| RELEASE | 4 to 10000, 150 |
+| PICKUP | Bridge*, Magnet |
+| NEAR | 0 to 100, 30 |
+| BODY | None*, Guitar, Violin, Cello, Soundboard, Banjo |
+| WOOD | 0 to 100, 50 |
+| VELO | 0 to 100, 70 |
+| SPREAD | 0 to 100, 30 |
+| LEVEL | 0 to 200, 100 |
+
+### Bulrush 19, Blown pipe
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Breath (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| BLOWN | Reed*, Lips, Air jet |
+| BORE | Straight*, Cone |
+| BREATH | 0 to 100, 50 |
+| MOUTH | 0 to 100, 50 |
+| AIR | 0 to 100, 20 |
+| BELL | 0 to 100, 50 |
+| BLARE | 0 to 100, 0 |
+| ATTACK | 2 to 2000, 30 |
+| RELEASE | 4 to 4000, 80 |
+| SWAY | 0 to 100, 15 |
+| SWAY HZ | 1 to 12, 5 |
+| VELO | 0 to 100, 70 |
+| LEVEL | 0 to 200, 100 |
+
+### Chameleon 20, 18 sound engines
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Timbre (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| ENGINE | Two waves*, Folded, FM, Formants, Overtones, Bent phase, Chord, Vowels, Swarm, Noise, Dust, Chaos, Bits, String, Bell, Kick, Snare, Hat |
+| HARMON | 0 to 100, 30 |
+| TIMBRE | 0 to 100, 50 |
+| MORPH | 0 to 100, 50 |
+| DECAY MS | 10 to 10000, 600 |
+| SPREAD | 0 to 100, 40 |
+| VELO | 0 to 100, 70 |
+| LEVEL | 0 to 200, 100 |
+
+## Filters
+
+### Flux F01, Multimode filter
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Side (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | LP 12, LP 24, HP 12, HP 24, Band, Notch, Peak, Low shelf, High shelf, Comb, AM, Ring, Ladder 12, Ladder 18, Ladder 24*, Mira F45, Rhea F48, Formant, Lyra I, Lyra II, Orbit I, Orbit II, Ion F47, Pollux F44, Castor F43, Pulse I, Pulse II, Castor II, Prism, Alt ladder, Warm ladder |
+| QUALITY | 1x, 2x*, 4x |
+| CUTOFF | 20 to 20000, 700 |
+| RESO | 0 to 100, 25 |
+| CV AMT | -100 to 100, 50 |
+| KEY | 0 to 100, 30 |
+| DRIVE | 0 to 100, 0 |
+| MORPH | 0 to 100, 50 |
+| SATURATE | 0 to 100, 0 |
+| BASS | 0 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Flux F02, Hybrid filter
+
+**In:** In (audio), Cutoff (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Bit I*, Bit II, Ladder, Mira F45, Rhea F48, Formant, Comb, Acid, Prism, Lyra I, Lyra II, Orbit I, Orbit II, Pollux F44, Castor F43, Pulse I, Pulse II, Castor II, Alt ladder, Phys ladder |
+| MODE | Low*, Band, High, Low+Band, Low+High, Band+High, All |
+| CUTOFF | 20 to 18000, 1200 |
+| RESO | 0 to 100, 28 |
+| CV AMT | -100 to 100, 50 |
+| KEY | 0 to 100, 0 |
+| DRIVE | 0 to 100, 20 |
+| MIX | 0 to 100, 100 |
+
+### Dragonfly F04, Six-way filter
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Blend (cv)  
+**Out:** Out (audio), Low (audio), Soft (audio), Band (audio), High (audio), Notch (audio)
+
+| Setting | Values |
+| --- | --- |
+| CUTOFF | 20 to 18000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 50 |
+| KEY | 0 to 100, 0 |
+| DRIVE | 0 to 100, 10 |
+| BLEND | 0 to 100, 0 |
+| SPREAD | -100 to 100, 0 |
+
+### Damselfly F05, Two tied filters
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Apart (cv)  
+**Out:** Out (audio), A (audio), B (audio)
+
+| Setting | Values |
+| --- | --- |
+| CUTOFF | 20 to 18000, 700 |
+| APART | -60 to 60, 24 |
+| SHAPE A | 0 to 100, 67 |
+| SHAPE B | 0 to 100, 0 |
+| RESO A | 0 to 100, 30 |
+| RESO B | 0 to 100, 30 |
+| TIED | In a row*, Beside, Difference |
+| CROSS | -100 to 100, 0 |
+| BALANCE | -100 to 100, 0 |
+| CV AMT | -100 to 100, 50 |
+| KEY | 0 to 100, 0 |
+| DRIVE | 0 to 100, 10 |
+
+## Vintage circuits
+
+### Hydra 41 VCO, Fat transistor core
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)  
+**Out:** Out (audio), Saw (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -11 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| WAVE | Triangle, Shark, Saw*, Falling, Square, Wide, Narrow |
+| LEVEL | 0 to 100, 100 |
+| ROUND | 0 to 100, 0 |
+| PWM AMT | -100 to 100, 50 |
+| AGE | 0 to 100, 40 |
+| LIN AMT | 0 to 100, 0 |
+| SYNC | Off, Hard*, Soft |
+
+### Hydra 42 VCO, Pure discrete core
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio), Start (cv)  
+**Out:** Out (audio), Sine (audio), Triangle (audio), Saw (audio), Pulse (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -11 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| WIDTH | 5 to 95, 50 |
+| PWM AMT | -100 to 100, 50 |
+| SINE | 0 to 100, 100 |
+| TRIANGLE | 0 to 100, 0 |
+| SAW | 0 to 100, 0 |
+| PULSE | 0 to 100, 0 |
+| START AT | 0 to 99, 0 |
+| AGE | 0 to 100, 25 |
+| LIN AMT | 0 to 100, 0 |
+| SYNC | Off, Hard*, Soft |
+
+### Castor 43 VCO, Bright CEM3340
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)  
+**Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio), Sub (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| WIDTH | 5 to 95, 50 |
+| PWM AMT | -100 to 100, 50 |
+| SAW | 0 to 100, 100 |
+| PULSE | 0 to 100, 0 |
+| TRIANGLE | 0 to 100, 0 |
+| SUB | 0 to 100, 0 |
+| SUB TYPE | 1 oct*, 2 oct, 2 oct 25% |
+| AGE | 0 to 100, 25 |
+| LIN AMT | 0 to 100, 0 |
+| SYNC | Off, Hard*, Soft, Turn |
+
+### Pollux 44 VCO, Raw SSM2030
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)  
+**Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| WIDTH | 5 to 95, 50 |
+| PWM AMT | -100 to 100, 50 |
+| SAW | 0 to 100, 100 |
+| PULSE | 0 to 100, 0 |
+| TRIANGLE | 0 to 100, 0 |
+| AGE | 0 to 100, 40 |
+| LIN AMT | 0 to 100, 0 |
+| SYNC | Off, Hard*, Soft |
+
+### Mira 45 VCO, Gliding transistors
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio), Shape (cv)  
+**Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| WIDTH | 5 to 95, 50 |
+| PWM AMT | -100 to 100, 50 |
+| SHAPE | 0 to 200, 100 |
+| SHAPE AMT | -100 to 100, 50 |
+| LEVEL | 0 to 100, 100 |
+| SUB | 0 to 100, 0 |
+| AGE | 0 to 100, 25 |
+| LIN AMT | 0 to 100, 0 |
+| SYNC | Off, Hard*, Soft, Turn |
+
+### Lyra 46 DCO, Steady clocked DCO
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv)  
+**Out:** Out (audio), Saw (audio), Pulse (audio), Sub (audio)
+
+| Setting | Values |
+| --- | --- |
+| RANGE | 16', 8'*, 4' |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| WIDTH | 5 to 95, 50 |
+| PWM AMT | -100 to 100, 50 |
+| SAW | 0 to 100, 80 |
+| PULSE | 0 to 100, 0 |
+| SUB | 0 to 100, 40 |
+| NOISE | 0 to 100, 0 |
+
+### Ion 47 VCO, Rubbery transistors
+
+**In:** Pitch (cv), FM (cv)  
+**Out:** Out (audio), Saw (audio), Square (audio)
+
+| Setting | Values |
+| --- | --- |
+| WAVE | Saw*, Square |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| AGE | 0 to 100, 25 |
+
+### Rhea 48 VCO, Gritty transistors
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv)  
+**Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| WIDTH | 5 to 95, 50 |
+| PWM AMT | -100 to 100, 50 |
+| SAW | 0 to 100, 100 |
+| PULSE | 0 to 100, 0 |
+| TRIANGLE | 0 to 100, 0 |
+| CURVE | 0 to 100, 15 |
+| AGE | 0 to 100, 40 |
+
+### Nix 49, Glassy CEM3394
+
+**In:** Pitch (cv), FM (cv), PWM (cv), Cutoff (cv), Volume (cv), In (audio)  
+**Out:** Out (audio), Osc (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| WIDTH | 5 to 95, 50 |
+| PWM AMT | -100 to 100, 50 |
+| WAVE | Triangle, Both, Saw*, Off |
+| PULSE | 0 to 100, 0 |
+| BALANCE | -100 to 100, -100 |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| OSC FM | 0 to 200, 0 |
+| LEVEL | 0 to 400, 100 |
+| AGE | 0 to 100, 25 |
+
+### Hydra F41, Fat transistor ladder
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+| MODE | LP 24*, LP 18, LP 12, LP 6 |
+| BASS | 0 to 100, 0 |
+| AGE | 0 to 100, 0 |
+
+### Hydra F42, Deep dual ladder
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Width (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Low pass*, High pass, Band pass, Band reject |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+| WIDTH | 0 to 8, 2 |
+| WIDTH CV | -100 to 100, 50 |
+| AGE | 0 to 100, 25 |
+
+### Pollux F44, Open SSM2040
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | LP 24*, LP 18, LP 12, LP 6, BP 12, HP 24 |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+| BASS | 0 to 100, 0 |
+| AGE | 0 to 100, 25 |
+
+### Castor F43, Smooth CEM3320
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | LP 24*, LP 18, LP 12, LP 6, BP 12, HP 24 |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+| BASS | 0 to 100, 0 |
+| AGE | 0 to 100, 25 |
+
+### Mira F45, Airy CA3080 SVF
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Morph (cv)  
+**Out:** Out (audio), Low (audio), Band (audio), High (audio)
+
+| Setting | Values |
+| --- | --- |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+| MORPH | 0 to 100, 0 |
+| BAND | 0 to 100, 0 |
+| AGE | 0 to 100, 25 |
+
+### Mira F49, Shifting pole mix
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | LP 6, LP 12, LP 18, LP 24*, HP 6, HP 12, HP 18, BP 12, BP 24, HP12+LP6, HP18+LP6, Notch, Phase, Notch+LP6, Phase+LP6 |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+| BASS | 0 to 100, 0 |
+| AGE | 0 to 100, 25 |
+
+### Lyra F46, Silky IR3109
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | LP 24*, LP 12, BP 12, HP 24 |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+
+### Ion F47, Squelchy diodes
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+
+### Rhea F48, Screaming Korg35
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Low pass*, High pass |
+| CIRCUIT | Diode*, OTA |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+
+### RC envelope
+
+**In:** Gate (cv), Velo (cv)  
+**Out:** Env (cv), Inverse (cv)
+
+| Setting | Values |
+| --- | --- |
+| ATTACK | 1 to 10000, 3 |
+| DECAY | 1 to 10000, 400 |
+| SUSTAIN | 0 to 100, 50 |
+| RELEASE | 1 to 10000, 250 |
+| VELO | 0 to 100, 0 |
+
+### Castor A43, Snappy CEM3310
+
+**In:** Gate (cv), Trigger (cv), Velo (cv), Time (cv), Pitch (cv)  
+**Out:** Env (cv), Inverse (cv)
+
+| Setting | Values |
+| --- | --- |
+| ATTACK | 1 to 20000, 3 |
+| DECAY | 1 to 20000, 500 |
+| SUSTAIN | 0 to 100, 50 |
+| RELEASE | 1 to 20000, 300 |
+| VELO | 0 to 100, 0 |
+| KEY | 0 to 100, 0 |
+| TIME AMT | -100 to 100, 50 |
+| AGE | 0 to 100, 25 |
+
+### Hydra A42, Soft looping EG
+
+**In:** Gate (cv), Trigger (cv), Velo (cv), Time (cv), Pitch (cv)  
+**Out:** Env (cv), Inverse (cv)
+
+| Setting | Values |
+| --- | --- |
+| DELAY | 1 to 10000, 1 |
+| ATTACK | 1 to 20000, 4 |
+| HOLD | 1 to 10000, 1 |
+| DECAY | 1 to 20000, 600 |
+| SUSTAIN | 0 to 100, 50 |
+| RELEASE | 1 to 20000, 300 |
+| LOOP | Off*, While held, Always |
+| VELO | 0 to 100, 0 |
+| KEY | 0 to 100, 0 |
+| TIME AMT | -100 to 100, 50 |
+| AGE | 0 to 100, 25 |
+
+### Swoop A50, Dip envelope
+
+**In:** Gate (cv), Velo (cv)  
+**Out:** Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| ATTACK | 1 to 20000, 40 |
+| DECAY | 1 to 20000, 900 |
+| RELEASE | 1 to 20000, 700 |
+| DIP | 0 to 100, 30 |
+| PEAK | 0 to 100, 60 |
+| VELO | 0 to 100, 30 |
+
+### Lyra A46, Punchy BA662
+
+**In:** In (audio), CV (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| LEVEL | 0 to 400, 100 |
+| CV AMT | 0 to 100, 100 |
+| VELO | 0 to 100, 60 |
+| DRIVE DB | -24 to 24, 0 |
+
+### Castor A44, Clean CEM3360
+
+**In:** In (audio), CV (cv), Velo (cv), Pan (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| LEVEL | 0 to 400, 100 |
+| CV AMT | 0 to 100, 100 |
+| VELO | 0 to 100, 60 |
+| DRIVE DB | -24 to 24, 0 |
+| LAW | Linear*, Decibels |
+| PAN | -100 to 100, 0 |
+| PAN AMT | -100 to 100, 50 |
+
+### Phase A45, Voice modulation
+
+**In:** Env (cv), Osc B (audio), Aux (cv), Depth (cv)  
+**Out:** Freq (cv), Width (cv), Filter (cv)
+
+| Setting | Values |
+| --- | --- |
+| ENV | -100 to 100, 50 |
+| OSC B | -100 to 100, 25 |
+| AUX | -100 to 100, 100 |
+| FREQ | -60 to 60, 24 |
+| WIDTH | -100 to 100, 0 |
+| FILTER | -100 to 100, 0 |
+
+### Vector mixer, Four sounds and a stick
+
+**In:** A (audio), B (audio), C (audio), D (audio), X (cv), Y (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| X | -100 to 100, 0 |
+| Y | -100 to 100, 0 |
+| X AMT | -100 to 100, 100 |
+| Y AMT | -100 to 100, 100 |
+| VECTOR | 0 to 100, 100 |
+| A | 0 to 100, 100 |
+| B | 0 to 100, 100 |
+| C | 0 to 100, 100 |
+| D | 0 to 100, 100 |
+| LAW | Linear, Even power* |
+
+### Vector path, Moves the stick
+
+**In:** Gate (cv), Time (cv)  
+**Out:** X (cv), Y (cv)
+
+| Setting | Values |
+| --- | --- |
+| X 0 | -100 to 100, -100 |
+| Y 0 | -100 to 100, 0 |
+| TIME 0 | 1 to 30000, 1 |
+| X 1 | -100 to 100, 0 |
+| Y 1 | -100 to 100, 100 |
+| TIME 1 | 1 to 30000, 600 |
+| X 2 | -100 to 100, 100 |
+| Y 2 | -100 to 100, 0 |
+| TIME 2 | 1 to 30000, 900 |
+| X 3 | -100 to 100, 0 |
+| Y 3 | -100 to 100, -100 |
+| TIME 3 | 1 to 30000, 1400 |
+| X 4 | -100 to 100, 0 |
+| Y 4 | -100 to 100, 0 |
+| TIME 4 | 1 to 30000, 800 |
+| LOOP | Off*, 3 → 0, 3 → 1, 3 → 2, 0 ←→ 3, 1 ←→ 3, 2 ←→ 3 |
+| SPEED % | 10 to 1000, 100 |
+| TIME AMT | -100 to 100, 50 |
+
+### Noise + S&H
+
+**In:** In (audio), Clock (cv)  
+**Out:** White (audio), Pink (audio), Held (cv)
+
+| Setting | Values |
+| --- | --- |
+| RATE HZ | 0.05 to 50, 5 |
+| SLEW | 0 to 100, 0 |
+
+### Ring mod
+
+**In:** X (audio), Y (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| DRIVE DB | -24 to 24, 0 |
+| LEAK | 0 to 100, 5 |
+
+### Trident, Three pitches + PWM
+
+**In:** Pitch (cv), Bend (cv), Spread (cv), PWM (cv)  
+**Out:** A (cv), B (cv), C (cv), Width (cv)
+
+| Setting | Values |
+| --- | --- |
+| B TUNE | -24 to 24, 0 |
+| C TUNE | -24 to 24, 0 |
+| DETUNE | 0 to 50, 6 |
+| BEND | -24 to 24, 2 |
+| PWM AMT | -100 to 100, 100 |
+| WIDTH | -100 to 100, 0 |
+
+### Spillway, Four into saturation
+
+**In:** A (audio), B (audio), C (audio), D (audio), Drive (cv)  
+**Out:** Out (audio), Inverse (audio), Clean (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 50 |
+| B | 0 to 100, 50 |
+| C | 0 to 100, 50 |
+| D | 0 to 100, 50 |
+| DRIVE DB | 0 to 24, 3 |
+| BIAS | -100 to 100, 0 |
+| LEVEL | 0 to 100, 70 |
+
+### Headwaters, Linear + exponential VCA
+
+**In:** A (audio), B (audio), Lin (cv), Exp (cv), Velo (cv), Pan (cv)  
+**Out:** Out (audio), Linear (audio), Curve (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 65 |
+| B | 0 to 100, 0 |
+| VELO | 0 to 100, 0 |
+| PAN | -100 to 100, 0 |
+| PAN AMT | 0 to 100, 100 |
+
+## Envelopes and LFOs
+
+### ADSR
+
+**In:** Gate (cv)  
+**Out:** Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| ATTACK | 1 to 10000, 5 |
+| DECAY | 1 to 10000, 300 |
+| SUSTAIN | 0 to 100, 50 |
+| RELEASE | 1 to 10000, 250 |
+
+### Foothills, Slope generator
+
+**In:** In (cv), Trig (cv), Time (cv)  
+**Out:** Out (cv), Rise end (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Trigger*, Cycle, Hold, Slew |
+| RISE MS | 1 to 60000, 10 |
+| FALL MS | 1 to 60000, 400 |
+| CURVE | -100 to 100, 40 |
+| LEVEL | -100 to 100, 100 |
+| TIME CV | -100 to 100, 50 |
+| RANGE | 0 to 1*, -1 to 1 |
+
+### Dandelion, Random voltages
+
+**In:** Clock (cv), Reset (cv), Spread (cv)  
+**Out:** Stepped (cv), Smooth (cv), Walk (cv), Gate (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16, 1/8*, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SPREAD | 0 to 100, 100 |
+| BIAS | -100 to 100, 0 |
+| SCALE | Off*, Chromatic, Major, Minor, Pentatonic, Fifths, Octaves |
+| OCTAVES | 1 to 5, 1 |
+| LOOP | 0 to 16, 0 |
+| CHANGE | 0 to 100, 0 |
+| SMOOTH | 0 to 100, 100 |
+| CHANCE | 0 to 100, 50 |
+| SEED | 0 to 999, 1 |
+
+### Orb Weaver, Step sequencer
+
+**In:** Clock (cv), Reset (cv), Down (cv), Add (cv)  
+**Out:** Pitch (cv), Gate (cv), Round (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| WALK | Forward*, Backward, To and fro, Random, Grid |
+| STEPS | 1 to 16, 16 |
+| DOWN | 1 to 16, 4 |
+| LENGTH | 0 to 100, 50 |
+| GLIDE MS | 0 to 1000, 0 |
+| SCALE | Chromatic*, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+
+### Cicada, Clock and rhythms
+
+**In:** Clock (cv), Reset (cv)  
+**Out:** A (cv), B (cv), C (cv), D (cv), Ramp (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| SWING | 0 to 100, 0 |
+| WIDTH | 1 to 100, 50 |
+| DIVIDE A | 1 to 64, 1 |
+| HITS A | 0 to 32, 1 |
+| OF A | 1 to 32, 1 |
+| TURN A | 0 to 31, 0 |
+| DIVIDE B | 1 to 64, 1 |
+| HITS B | 0 to 32, 5 |
+| OF B | 1 to 32, 16 |
+| TURN B | 0 to 31, 0 |
+| DIVIDE C | 1 to 64, 4 |
+| HITS C | 0 to 32, 1 |
+| OF C | 1 to 32, 1 |
+| TURN C | 0 to 31, 0 |
+| DIVIDE D | 1 to 64, 16 |
+| HITS D | 0 to 32, 1 |
+| OF D | 1 to 32, 1 |
+| TURN D | 0 to 31, 0 |
+
+### Stepping Stones, Quantizer
+
+**In:** In (cv), Trig (cv), Add (cv)  
+**Out:** Out (cv), New (cv)
+
+| Setting | Values |
+| --- | --- |
+| SCALE | Chromatic, Major*, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| REACH | -200 to 200, 100 |
+| MOVE | -36 to 36, 0 |
+| STEADY | 0 to 100, 20 |
+| GLIDE MS | 0 to 1000, 0 |
+
+### Beaver, Compare and decide
+
+**In:** A (cv), B (cv)  
+**Out:** A over (cv), B over (cv), Logic (cv), Flip (cv), Higher (cv), Lower (cv)
+
+| Setting | Values |
+| --- | --- |
+| OVER A | -100 to 100, 50 |
+| OVER B | -100 to 100, 50 |
+| MARGIN | 0 to 100, 5 |
+| LOGIC | And*, Or, One of, Not and, Neither, Same |
+
+### Whirlpool, Chaos
+
+**In:** Rate (cv), Reset (cv)  
+**Out:** X (cv), Y (cv), Z (cv), Gate (cv)
+
+| Setting | Values |
+| --- | --- |
+| SHAPE | Circle, Lorenz*, Rossler, Two scrolls |
+| RATE HZ | 0.01 to 100, 0.5 |
+| CV AMT | -100 to 100, 50 |
+| CHAOS | 0 to 100, 50 |
+| AMOUNT | 0 to 100, 100 |
+| RANGE | -1 to 1*, 0 to 1 |
+
+### Beehive, 3D sequencer
+
+**In:** X (cv), Y (cv), Z (cv), Reset (cv), Add (cv)  
+**Out:** Pitch (cv), Gate (cv), Value (cv), Round (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| WAY X | Forward*, Backward, To and fro, Random |
+| WAY Y | Forward*, Backward, To and fro, Random |
+| WAY Z | Forward*, Backward, To and fro, Random |
+| SIZE X | 1 to 4, 4 |
+| SIZE Y | 1 to 4, 4 |
+| SIZE Z | 1 to 4, 4 |
+| LENGTH | 0 to 100, 50 |
+| GLIDE MS | 0 to 1000, 0 |
+| SCALE | Chromatic*, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| STRAY | 0 to 100, 0 |
+
+### Centipede, Shift register
+
+**In:** In (cv), Clock (cv), Reset (cv)  
+**Out:** A (cv), B (cv), C (cv), D (cv), Bits (cv), Gate (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| RULE | Loop*, With In, Dice, Feedback |
+| LONG | 2 to 16, 8 |
+| CHANGE | 0 to 100, 8 |
+| SEED | 0 to 999, 1 |
+| REACH | 0 to 48, 24 |
+| SCALE | Off, Chromatic, Major, Minor*, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| APART | 1 to 8, 2 |
+| GLIDE MS | 0 to 1000, 0 |
+
+### Switchback, Six-stage slope
+
+**In:** Gate (cv), Time (cv), Size (cv)  
+**Out:** Out (cv), Stage (cv), Busy (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| STAGES | 1 to 6, 5 |
+| HOLD AT | 0 to 6, 3 |
+| LOOP | Off*, While held, Always |
+| LOOP TO | 1 to 6, 1 |
+| CV AMT | -100 to 100, 50 |
+| LEVEL 1 | -100 to 100, 100 |
+| MS 1 | 1 to 20000, 6 |
+| CURVE 1 | -100 to 100, 40 |
+| LEVEL 2 | -100 to 100, 45 |
+| MS 2 | 1 to 20000, 90 |
+| CURVE 2 | -100 to 100, 40 |
+| LEVEL 3 | -100 to 100, 70 |
+| MS 3 | 1 to 20000, 400 |
+| CURVE 3 | -100 to 100, 40 |
+| LEVEL 4 | -100 to 100, 25 |
+| MS 4 | 1 to 20000, 120 |
+| CURVE 4 | -100 to 100, 40 |
+| LEVEL 5 | -100 to 100, 0 |
+| MS 5 | 1 to 20000, 700 |
+| CURVE 5 | -100 to 100, 40 |
+| LEVEL 6 | -100 to 100, 0 |
+| MS 6 | 1 to 20000, 300 |
+| CURVE 6 | -100 to 100, 40 |
+
+### Sapsucker, Burst of hits
+
+**In:** Trig (cv), Hits (cv), Time (cv)  
+**Out:** Pulse (cv), Level (cv), Busy (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| HITS | 1 to 32, 5 |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| GAP MS | 2 to 2000, 90 |
+| HURRY | -100 to 100, 0 |
+| FADE | -100 to 100, 40 |
+| CHANCE | 0 to 100, 100 |
+| SCATTER | 0 to 100, 0 |
+| WIDTH | 1 to 95, 40 |
+| TIME CV | -100 to 100, 50 |
+| MODE | Start anew*, Let finish, While held |
+
+### Bowerbird, Wandering melody
+
+**In:** Clock (cv), Reset (cv), Add (cv), Leap (cv)  
+**Out:** Pitch (cv), Gate (cv), Value (cv), Phrase (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| RULE | Chain*, Growth |
+| CHOICES | 2 to 16, 8 |
+| STAY | 0 to 100, 10 |
+| LEAP | 0 to 100, 25 |
+| HOME | 0 to 100, 15 |
+| GROWTH | 0 to 100, 85 |
+| PHRASE | 0 to 64, 16 |
+| REPEAT | 0 to 100, 50 |
+| REST | 0 to 100, 15 |
+| LENGTH | 0 to 100, 50 |
+| SCALE | Chromatic*, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| SEED | 0 to 999, 1 |
+
+### Water Strider, Four phases
+
+**In:** Rate (cv), Reset (cv)  
+**Out:** A (cv), B (cv), C (cv), D (cv), Round (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 1000, 0.5 |
+| CV AMT | -100 to 100, 50 |
+| LEGS | Apart*, Slower, Faster |
+| APART | 0 to 100, 25 |
+| WAVE | Sine*, Triangle, Rise, Fall, Square |
+| LEAN | -100 to 100, 0 |
+| AMOUNT | 0 to 100, 100 |
+| RANGE | -1 to 1*, 0 to 1 |
+
+### LFO
+
+**In:** Reset (cv), Rate (cv)  
+**Out:** Out (cv)
+
+| Setting | Values |
+| --- | --- |
+| SHAPE | Sine*, Triangle, Saw up, Saw down, Square, Pulse 10, Pulse 25, Pulse 75, Ramp expo, Ramp log, Sine fold, Sine abs, Sine half, Sine x2, Sine x3, Cosine, Step 2, Step 3, Step 4, Step 5, Step 8, Stair up, Stair down, Rnd hold, Rnd glide, Chaos, Drift, Bounce, Ping pong, Spike up, Spike down, Gate, Trapezoid, S&H soft, Wobble, Complex |
+| SYNC | Off*, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars, 8 bars |
+| RATE HZ | 0.01 to 50, 1 |
+| CV AMT | -100 to 100, 50 |
+| AMOUNT | -100 to 100, 100 |
+| PHASE | 0 to 100, 0 |
+| RANGE | -1 to 1*, 0 to 1 |
+
+### Geyser, Cycling AR envelope
+
+**In:** Gate (cv), Trig (cv), Velo (cv), Time (cv)  
+**Out:** Env (cv), Inverse (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| ATTACK | 1 to 10000, 12 |
+| RELEASE | 1 to 10000, 380 |
+| MODE | Gate*, One shot, Cycle |
+| CURVE | -100 to 100, 35 |
+| VELO | 0 to 100, 0 |
+
+## Motion generators
+
+### Universal LFO, Clocked and free waves
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| DEPTH | -100 to 100, 100 |
+| OFFSET | -100 to 100, 0 |
+| PHASE | 0 to 100, 0 |
+| SLEW MS | 0 to 2000, 0 |
+| STEPS | 0 to 64, 0 |
+| UNIPOLAR | Off*, On |
+| WAVE | Sine*, Triangle, Saw, Ramp, Pulse, Sample hold, Smooth noise, Sine fold, Stairs, Exponential, Bounce, Trapezoid |
+| SKEW | 1 to 99, 50 |
+| PROB | 0 to 100, 100 |
+
+### Curve Lab, Drawable envelope
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| DEPTH | -100 to 100, 100 |
+| OFFSET | -100 to 100, 0 |
+| PHASE | 0 to 100, 0 |
+| SLEW MS | 0 to 2000, 0 |
+| STEPS | 0 to 64, 0 |
+| UNIPOLAR | Off*, On |
+| LOOP | Off, On* |
+| BEND | -100 to 100, 0 |
+
+### Wave Morph, Wavetable crossfade
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| DEPTH | -100 to 100, 100 |
+| OFFSET | -100 to 100, 0 |
+| PHASE | 0 to 100, 0 |
+| SLEW MS | 0 to 2000, 0 |
+| STEPS | 0 to 64, 0 |
+| UNIPOLAR | Off*, On |
+| WAVE | Sine*, Triangle, Saw, Ramp, Pulse, Sample hold, Smooth noise, Sine fold, Stairs, Exponential, Bounce, Trapezoid |
+| INTO | Sine, Triangle, Saw*, Ramp, Pulse, Sample hold, Smooth noise, Sine fold, Stairs, Exponential, Bounce, Trapezoid |
+| MORPH | 0 to 100, 50 |
+
+### Phase Bank, Four phase offsets
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| DEPTH | -100 to 100, 100 |
+| OFFSET | -100 to 100, 0 |
+| PHASE | 0 to 100, 0 |
+| SLEW MS | 0 to 2000, 0 |
+| STEPS | 0 to 64, 0 |
+| UNIPOLAR | Off*, On |
+| WAVE | Sine*, Triangle, Saw, Ramp, Pulse, Sample hold, Smooth noise, Sine fold, Stairs, Exponential, Bounce, Trapezoid |
+| SHIFT | 0 to 100, 25 |
+
+### Random Walk, Bounded drift
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| DEPTH | -100 to 100, 100 |
+| OFFSET | -100 to 100, 0 |
+| PHASE | 0 to 100, 0 |
+| SLEW MS | 0 to 2000, 0 |
+| STEPS | 0 to 64, 0 |
+| UNIPOLAR | Off*, On |
+| STRIDE | 0 to 100, 25 |
+| BIAS | -100 to 100, 0 |
+| PROB | 0 to 100, 85 |
+
+### Function Generator, Attack and decay
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| DEPTH | -100 to 100, 100 |
+| OFFSET | -100 to 100, 0 |
+| PHASE | 0 to 100, 0 |
+| SLEW MS | 0 to 2000, 0 |
+| STEPS | 0 to 64, 0 |
+| UNIPOLAR | Off*, On |
+| LOOP | Off, On* |
+| ATTACK | 1 to 99, 25 |
+| BEND | -100 to 100, -30 |
+
+### Rhythm Shaper, Polymeter
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| DEPTH | -100 to 100, 100 |
+| OFFSET | -100 to 100, 0 |
+| PHASE | 0 to 100, 0 |
+| SLEW MS | 0 to 2000, 0 |
+| STEPS | 0 to 64, 0 |
+| UNIPOLAR | Off*, On |
+| BEATS | 1 to 32, 5 |
+| OVER | 1 to 32, 4 |
+
+### Harmonic LFO, Additive modulation
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| DEPTH | -100 to 100, 100 |
+| OFFSET | -100 to 100, 0 |
+| PHASE | 0 to 100, 0 |
+| SLEW MS | 0 to 2000, 0 |
+| STEPS | 0 to 64, 0 |
+| UNIPOLAR | Off*, On |
+| SECOND | 0 to 100, 50 |
+| THIRD | 0 to 100, 30 |
+| FOURTH | 0 to 100, 10 |
+
+## Nature
+
+### Motion Field, Particle flow field
+
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| PARTICLES | 1 to 256, 5 |
+| FORCE | 0 to 100, 75 |
+| STIR | 0 to 100, 25 |
+| SPREAD | 0 to 100, 65 |
+| DRAG | 0 to 100, 12 |
+| BOUNCE | 0 to 100, 88 |
+| EDGE | Reflect*, Wrap, Absorb |
+| SPACE | 2D*, 3D |
+| FOLLOW | 1 to 256, 1 |
+| FOCUS X | -100 to 100, 0 |
+| FOCUS Y | -100 to 100, 0 |
+| FIELD | Vortex*, Crosswind, Figure 8, Drawn |
+
+### Gravity, Attraction and repulsion
+
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| PARTICLES | 1 to 256, 5 |
+| FORCE | 0 to 100, 75 |
+| STIR | 0 to 100, 25 |
+| SPREAD | 0 to 100, 65 |
+| DRAG | 0 to 100, 12 |
+| BOUNCE | 0 to 100, 88 |
+| EDGE | Reflect*, Wrap, Absorb |
+| SPACE | 2D*, 3D |
+| FOLLOW | 1 to 256, 1 |
+| FOCUS X | -100 to 100, 0 |
+| FOCUS Y | -100 to 100, 0 |
+| REPEL | Off*, On |
+
+### Orbit, Orbital motion
+
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| PARTICLES | 1 to 256, 5 |
+| FORCE | 0 to 100, 75 |
+| STIR | 0 to 100, 25 |
+| SPREAD | 0 to 100, 65 |
+| DRAG | 0 to 100, 12 |
+| BOUNCE | 0 to 100, 88 |
+| EDGE | Reflect*, Wrap, Absorb |
+| SPACE | 2D*, 3D |
+| FOLLOW | 1 to 256, 1 |
+| FOCUS X | -100 to 100, 0 |
+| FOCUS Y | -100 to 100, 0 |
+
+### Pendulum, Coupled pendulums
+
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| PARTICLES | 1 to 256, 5 |
+| FORCE | 0 to 100, 75 |
+| STIR | 0 to 100, 25 |
+| SPREAD | 0 to 100, 65 |
+| DRAG | 0 to 100, 12 |
+| BOUNCE | 0 to 100, 88 |
+| EDGE | Reflect*, Wrap, Absorb |
+| SPACE | 2D*, 3D |
+| FOLLOW | 1 to 256, 1 |
+| FOCUS X | -100 to 100, 0 |
+| FOCUS Y | -100 to 100, 0 |
+| DOUBLE | Off, On* |
+
+### Swarm, Flocking
+
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| PARTICLES | 1 to 256, 5 |
+| FORCE | 0 to 100, 75 |
+| STIR | 0 to 100, 25 |
+| SPREAD | 0 to 100, 65 |
+| DRAG | 0 to 100, 12 |
+| BOUNCE | 0 to 100, 88 |
+| EDGE | Reflect*, Wrap, Absorb |
+| SPACE | 2D*, 3D |
+| FOLLOW | 1 to 256, 1 |
+| FOCUS X | -100 to 100, 0 |
+| FOCUS Y | -100 to 100, 0 |
+| SEPARATE | 0 to 100, 65 |
+| ALIGN | 0 to 100, 40 |
+| COHERE | 0 to 100, 60 |
+
+### Springs, Mass and spring chain
+
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| PARTICLES | 1 to 256, 5 |
+| FORCE | 0 to 100, 75 |
+| STIR | 0 to 100, 25 |
+| SPREAD | 0 to 100, 65 |
+| DRAG | 0 to 100, 12 |
+| BOUNCE | 0 to 100, 88 |
+| EDGE | Reflect*, Wrap, Absorb |
+| SPACE | 2D*, 3D |
+| FOLLOW | 1 to 256, 1 |
+| FOCUS X | -100 to 100, 0 |
+| FOCUS Y | -100 to 100, 0 |
+
+### Wind, Wind currents
+
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| PARTICLES | 1 to 256, 5 |
+| FORCE | 0 to 100, 75 |
+| STIR | 0 to 100, 25 |
+| SPREAD | 0 to 100, 65 |
+| DRAG | 0 to 100, 12 |
+| BOUNCE | 0 to 100, 88 |
+| EDGE | Reflect*, Wrap, Absorb |
+| SPACE | 2D*, 3D |
+| FOLLOW | 1 to 256, 1 |
+| FOCUS X | -100 to 100, 0 |
+| FOCUS Y | -100 to 100, 0 |
+
+### Ripple, Interacting waves
+
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| PARTICLES | 1 to 256, 5 |
+| FORCE | 0 to 100, 75 |
+| STIR | 0 to 100, 25 |
+| SPREAD | 0 to 100, 65 |
+| DRAG | 0 to 100, 12 |
+| BOUNCE | 0 to 100, 88 |
+| EDGE | Reflect*, Wrap, Absorb |
+| SPACE | 2D*, 3D |
+| FOLLOW | 1 to 256, 1 |
+| FOCUS X | -100 to 100, 0 |
+| FOCUS Y | -100 to 100, 0 |
+
+## Chaos
+
+### Attractor, Lorenz, Rössler, Aizawa, Thomas
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| SYSTEM | Lorenz*, Rossler, Aizawa, Thomas |
+| DRIVE | 0 to 100, 50 |
+
+### Logistic, Logistic map
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Fractal, Julia and Mandelbrot
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| SET | Julia*, Mandelbrot |
+| ZOOM | 0 to 100, 20 |
+
+### Cellular, Cellular automaton
+
+**In:** Reset (cv), Rate (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| RULE | 0 to 255, 90 |
+
+### Reaction, Reaction diffusion
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Hénon, Quadratic map
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Topology, Torus coordinates
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Chaos Network, Coupled logistic maps
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+## Life
+
+### Evolution, Selection and mutation
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| MUTATE | 0 to 100, 12 |
+| TARGET | 0 to 100, 60 |
+
+### Forest, Recursive branches
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Colony, Resource competition
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Mycelium, Branching network
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Predator, Predator and prey
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Migration, Seasonal flock
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Growth, L-system
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+### Emergence, Phase synchronization
+
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**Out:** X (cv), Y (cv), Z (cv), W (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.01 to 500, 1 |
+| SEED | 1 to 65535, 17 |
+| AMOUNT | 0 to 100, 50 |
+
+## Motion processors
+
+### Motion Vector Mixer, Four-way crossfade
+
+**In:** A (cv), B (cv), C (cv), D (cv), X (cv), Y (cv)  
+**Out:** Out (cv)
+
+| Setting | Values |
+| --- | --- |
+| X | -100 to 100, 0 |
+| Y | -100 to 100, 0 |
+
+### Quantizer, Scale and value steps
+
+**In:** In (cv)  
+**Out:** Out (cv)
+
+| Setting | Values |
+| --- | --- |
+| SCALE | Chromatic, Major, Minor, Harmonic, Dorian, Phrygian, Lydian, Mixolydian, Pent major, Pent minor*, Blues, Whole tone, Fifths, Octaves |
+| ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| STEPS | 0 to 64, 0 |
+| CHORD | None*, Major, Minor |
+
+### Slew, Rise and fall
+
+**In:** In (cv)  
+**Out:** Out (cv)
+
+| Setting | Values |
+| --- | --- |
+| RISE MS | 0 to 5000, 100 |
+| FALL MS | 0 to 5000, 300 |
+
+### Comparator, Threshold gates
+
+**In:** X (cv), Y (cv)  
+**Out:** Above (cv), Below (cv), Rise (cv), Fall (cv)
+
+| Setting | Values |
+| --- | --- |
+| LEVEL | -100 to 100, 0 |
+| HYST | 0 to 100, 5 |
+
+### Math Lab, Voltage operations
+
+**In:** X (cv), Y (cv)  
+**Out:** Out (cv)
+
+| Setting | Values |
+| --- | --- |
+| OP | Add*, Subtract, Multiply, Divide, Min, Max, Fold, Absolute, Sine |
+| BIAS | -100 to 100, 0 |
+
+### Audio Analysis, Bands and transients
+
+**In:** Audio (audio)  
+**Out:** Level (cv), Transient (cv), Low (cv), High (cv)
+
+| Setting | Values |
+| --- | --- |
+| ATTACK MS | 1 to 500, 5 |
+| FALL MS | 1 to 2000, 120 |
+| THRESH | 0 to 100, 20 |
+
+### State Grid, Four corner morph
+
+**In:** X (cv), Y (cv)  
+**Out:** X (cv), Y (cv)
+
+| Setting | Values |
+| --- | --- |
+| X | -100 to 100, 0 |
+| Y | -100 to 100, 0 |
+| A X | -100 to 100, -100 |
+| A Y | -100 to 100, -100 |
+| B X | -100 to 100, 100 |
+| B Y | -100 to 100, -100 |
+| C X | -100 to 100, -100 |
+| C Y | -100 to 100, 100 |
+| D X | -100 to 100, 100 |
+| D Y | -100 to 100, 100 |
+
+### Mod Matrix, Four CV routes
+
+**In:** X (cv), Y (cv), Z (cv), W (cv), Control (cv)  
+**Out:** A (cv), B (cv), C (cv), D (cv)
+
+| Setting | Values |
+| --- | --- |
+| A FROM | X*, Y, Z, W |
+| A DEPTH | -100 to 100, 100 |
+| A OFFSET | -100 to 100, 0 |
+| A MIN | -100 to 100, -100 |
+| A MAX | -100 to 100, 100 |
+| A CURVE | -100 to 100, 0 |
+| A DEAD | 0 to 100, 0 |
+| A HYST | 0 to 100, 0 |
+| A STEPS | 0 to 64, 0 |
+| A MS | 0 to 2000, 0 |
+| A MODE | Bipolar*, Unipolar, Multiply, Hold |
+| B FROM | X, Y*, Z, W |
+| B DEPTH | -100 to 100, 100 |
+| B OFFSET | -100 to 100, 0 |
+| B MIN | -100 to 100, -100 |
+| B MAX | -100 to 100, 100 |
+| B CURVE | -100 to 100, 0 |
+| B DEAD | 0 to 100, 0 |
+| B HYST | 0 to 100, 0 |
+| B STEPS | 0 to 64, 0 |
+| B MS | 0 to 2000, 0 |
+| B MODE | Bipolar*, Unipolar, Multiply, Hold |
+| C FROM | X, Y, Z*, W |
+| C DEPTH | -100 to 100, 100 |
+| C OFFSET | -100 to 100, 0 |
+| C MIN | -100 to 100, -100 |
+| C MAX | -100 to 100, 100 |
+| C CURVE | -100 to 100, 0 |
+| C DEAD | 0 to 100, 0 |
+| C HYST | 0 to 100, 0 |
+| C STEPS | 0 to 64, 0 |
+| C MS | 0 to 2000, 0 |
+| C MODE | Bipolar*, Unipolar, Multiply, Hold |
+| D FROM | X, Y, Z, W* |
+| D DEPTH | -100 to 100, 100 |
+| D OFFSET | -100 to 100, 0 |
+| D MIN | -100 to 100, -100 |
+| D MAX | -100 to 100, 100 |
+| D CURVE | -100 to 100, 0 |
+| D DEAD | 0 to 100, 0 |
+| D HYST | 0 to 100, 0 |
+| D STEPS | 0 to 64, 0 |
+| D MS | 0 to 2000, 0 |
+| D MODE | Bipolar*, Unipolar, Multiply, Hold |
+
+## Utilities
+
+### Voices
+
+**In:** Notes (notes)  
+**Out:** Pitch (cv), Gate (cv), Velo (cv), Mod (cv), Press (cv), Spread (cv), Timbre (cv), Slide (cv), Release (cv)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 8, 8 |
+| GLIDE MS | 0 to 1000, 0 |
+| LEGATO | Off*, On |
+| BEND | 0 to 24, 2 |
+| UNISON | 1 to 8, 1 |
+| DETUNE | 0 to 100, 15 |
+| GLIDE BY | Time*, Rate |
+| CARDS | Rested*, In turn, Lowest, Random, Same key |
+| KEEP | Last*, Low, High, First |
+| TOUCH | -100 to 100, 0 |
+| VIBRATO | 0 to 100, 0 |
+| VIB HZ | 0.5 to 12, 5.5 |
+
+### Amp
+
+**In:** In (audio), CV (cv), Velo (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| LEVEL | 0 to 100, 100 |
+| CV AMT | 0 to 100, 100 |
+| VELO | 0 to 100, 60 |
+
+### Estuary, Voltage mixer
+
+**In:** 1 (cv), 2 (cv), 3 (cv), 4 (cv)  
+**Out:** 1 (cv), 2 (cv), 3 (cv), 4 (cv), Sum (cv), Minus (cv)
+
+| Setting | Values |
+| --- | --- |
+| AMT 1 to 4 | -200 to 200, 100 |
+| PLUS 1 to 4 | -100 to 100, 0 |
+| SLEW MS | 0 to 2000, 0 |
+| LIMIT | Off*, -1 to 1, 0 to 1 |
+
+### Braided River, Matrix mixer
+
+**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio)  
+**Out:** A (audio), B (audio), C (audio), D (audio)
+
+| Setting | Values |
+| --- | --- |
+| 1 TO A | -100 to 100, 100 |
+| 2 to 4 TO A | -100 to 100, 0 |
+| 1 TO B | -100 to 100, 0 |
+| 2 TO B | -100 to 100, 100 |
+| 3 to 4 TO B | -100 to 100, 0 |
+| 1 to 2 TO C | -100 to 100, 0 |
+| 3 TO C | -100 to 100, 100 |
+| 4 TO C | -100 to 100, 0 |
+| 1 to 3 TO D | -100 to 100, 0 |
+| 4 TO D | -100 to 100, 100 |
+
+### Crossroads, Switch and fade
+
+**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), Step (cv), Place (cv)  
+**Out:** Out (audio), A (audio), B (audio), C (audio), D (audio)
+
+| Setting | Values |
+| --- | --- |
+| STEP BY | Cable*, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| WALK | Forward*, Backward, To and fro, Random |
+| WAYS | 2 to 4, 4 |
+| PLACE | 0 to 100, 0 |
+| CV AMT | -100 to 100, 100 |
+| BLEND | 0 to 100, 0 |
+| SENDS | Input 1*, Out |
+
+### Mix
+
+**In:** A (audio), B (audio), C (audio), Return (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 100 |
+| B | 0 to 100, 100 |
+| C | 0 to 100, 100 |
+| RETURN | 0 to 95, 35 |
+
+### Delay T10
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TIME MS | 1 to 1000, 330 |
+
+### Audio in
+
+**Out:** 1/2 (audio), 1 (audio), 2 (audio), 3/4 (audio), 3 (audio), 4 (audio)
+
+| Setting | Values |
+| --- | --- |
+| GAIN DB | -36 to 36, 0 |
+| CHANNELS | 1 – 4*, 5 – 8, 9 – 12, 13 – 16, 17 – 20, 21 – 24, 25 – 28, 29 – 32, 33 – 36, 37 – 40, 41 – 44, 45 – 48, 49 – 52, 53 – 56, 57 – 60, 61 – 64, 65 – 68, 69 – 72, 73 – 76, 77 – 80, 81 – 84, 85 – 88, 89 – 92, 93 – 96, 97 – 100, 101 – 104, 105 – 108, 109 – 112, 113 – 116, 117 – 120, 121 – 124, 125 – 128, 129 – 132, 133 – 136, 137 – 140, 141 – 144, 145 – 148, 149 – 152, 153 – 156, 157 – 160, 161 – 164, 165 – 168, 169 – 172, 173 – 176, 177 – 180, 181 – 184, 185 – 188, 189 – 192, 193 – 196, 197 – 200, 201 – 204, 205 – 208, 209 – 212, 213 – 216, 217 – 220, 221 – 224, 225 – 228, 229 – 232, 233 – 236, 237 – 240, 241 – 244, 245 – 248, 249 – 252, 253 – 256 |
+
+### Audio out, Audio only
+
+**In:** In (audio), CV1 off (cv), CV2 off (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OUTPUT | 1/2*, 3/4, 5/6, 7/8, 9/10, 11/12, 13/14, 15/16, 17/18, 19/20, 21/22, 23/24, 25/26, 27/28, 29/30, 31/32, 33/34, 35/36, 37/38, 39/40, 41/42, 43/44, 45/46, 47/48, 49/50, 51/52, 53/54, 55/56, 57/58, 59/60, 61/62, 63/64, 65/66, 67/68, 69/70, 71/72, 73/74, 75/76, 77/78, 79/80, 81/82, 83/84, 85/86, 87/88, 89/90, 91/92, 93/94, 95/96, 97/98, 99/100, 101/102, 103/104, 105/106, 107/108, 109/110, 111/112, 113/114, 115/116, 117/118, 119/120, 121/122, 123/124, 125/126, 127/128, 129/130, 131/132, 133/134, 135/136, 137/138, 139/140, 141/142, 143/144, 145/146, 147/148, 149/150, 151/152, 153/154, 155/156, 157/158, 159/160, 161/162, 163/164, 165/166, 167/168, 169/170, 171/172, 173/174, 175/176, 177/178, 179/180, 181/182, 183/184, 185/186, 187/188, 189/190, 191/192, 193/194, 195/196, 197/198, 199/200, 201/202, 203/204, 205/206, 207/208, 209/210, 211/212, 213/214, 215/216, 217/218, 219/220, 221/222, 223/224, 225/226, 227/228, 229/230, 231/232, 233/234, 235/236, 237/238, 239/240, 241/242, 243/244, 245/246, 247/248, 249/250, 251/252, 253/254, 255/256 |
+| GAIN DB | -60 to 12, 0 |
+
+### Blend, Levels of four layers
+
+**In:** A (audio), B (audio), C (audio), D (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 200, 100 |
+| B | 0 to 200, 100 |
+| C | 0 to 200, 100 |
+| D | 0 to 200, 100 |
+| A PAN | -100 to 100, 0 |
+| B PAN | -100 to 100, 0 |
+| C PAN | -100 to 100, 0 |
+| D PAN | -100 to 100, 0 |
+
+### CV Out, Arm in AUDIO
+
+**In:** Pitch (cv), Gate (cv), Mod (cv)  
+
+| Setting | Values |
+| --- | --- |
+| BUS | A*, B, C, D, E, F, G, H |
+| MODE | Pitch*, Gate, Mod, Clock, Run, Reset |
+| VOICE | 1 to 8, 1 |
+| ROOT | 0 to 127, 60 |
+| LEVEL V | 0 to 10, 5 |
+| PPQN | 1 to 48, 4 |
+
+### CV In, Enable in AUDIO
+
+**Out:** Pitch (cv), Gate (cv), Mod (cv), Env (cv), Volts (cv)
+
+| Setting | Values |
+| --- | --- |
+| INPUT | 1 to 256, 1 |
+| FULL V | 0.25 to 12, 10 |
+| ZERO mV | -500 to 500, 0 |
+| ROOT | 0 to 127, 60 |
+| GATE V | 0.1 to 10, 1.5 |
+| RANGE V | 0.1 to 12, 5 |
+| ATK MS | 1 to 1000, 5 |
+| REL MS | 1 to 5000, 100 |
+
+## Proteins
+
+### Protein osc 21, Build it yourself
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Mod (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| KNOB 1 to 8 | 0 to 1000, 500 |
+
+### Protein filter F03, Build it yourself
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Mod (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| KNOB 1 to 8 | 0 to 1000, 500 |
+
+### Protein effect X17, Build it yourself
+
+**In:** In (audio), Side (audio), Mod (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| KNOB 1 to 8 | 0 to 1000, 500 |
+
+### Protein modulator, Build it yourself
+
+**In:** Gate (cv), Pitch (cv), In (audio), Mod (cv)  
+**Out:** Out (cv)
+
+| Setting | Values |
+| --- | --- |
+| KNOB 1 to 8 | 0 to 1000, 500 |

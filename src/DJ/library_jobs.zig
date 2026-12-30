@@ -83,7 +83,7 @@ fn enqueue(j: *Jobs, l: *Library, song: *const Library.Song, force: bool) !void 
 
 /// Startup recovery and every saved folder in this pass share one attempt.
 pub fn prepare(j: *Jobs, l: *Library, song: *const Library.Song) !void {
-    if (song.signature != 0 or (try j.visited.getOrPut(l.alloc, song.id)).found_existing) return;
+    if (song.signature != 0 or song.imported or (try j.visited.getOrPut(l.alloc, song.id)).found_existing) return;
     try j.enqueue(l, song, false);
 }
 
@@ -295,8 +295,11 @@ const Load = struct {
         if (x.signature != x.cached or x.cached == 0) {
             song.signature = x.signature;
             song.seconds = seconds;
-            song.key = if (x.label) |k| k.name else "";
-            song.camelot = if (x.label) |k| k.code else "";
+            // What another program has heard stays.
+            if (!song.imported or song.key.len == 0) {
+                song.key = if (x.label) |k| k.name else "";
+                song.camelot = if (x.label) |k| k.code else "";
+            }
             if (!song.manual) {
                 song.bpm = if (x.map) |*m| m.even() else if (x.grid) |g| g.bpm else 0;
                 song.anchor = if (x.map) |*m| @min(seconds, m.anchor(sound.rate)) else if (x.grid) |g| g.anchor else 0;

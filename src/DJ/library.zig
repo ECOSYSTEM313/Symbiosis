@@ -8,6 +8,7 @@ const Sound = @import("../rack/recording.zig");
 const Pins = @import("../rack/pins.zig");
 const Key = @import("key.zig");
 const Jobs = @import("library_jobs.zig");
+const Import = @import("rekordbox_import.zig");
 const Search = @import("library_search.zig");
 const Allocator = std.mem.Allocator;
 const Dir = std.Io.Dir;
@@ -37,9 +38,15 @@ pub const Song = struct {
     camelot: []const u8 = "",
     /// Identifies unchanged PCM for the analysis cache, not the record itself.
     signature: u64 = 0,
+    /// What another program calls it. Without that, the name of the file does.
+    name: []const u8 = "",
+    artist: []const u8 = "",
+    /// Its beats and cues are as another program has them, and may be taken from there
+    /// again. Never after a change here.
+    imported: bool = false,
 
     pub fn title(s: *const Song) []const u8 {
-        return std.fs.path.stem(s.path);
+        return if (s.name.len > 0) s.name else std.fs.path.stem(s.path);
     }
 
     fn prepared(s: *const Song) bool {
@@ -49,7 +56,7 @@ pub const Song = struct {
     }
 
     fn valid(s: *const Song) bool {
-        if (!validPath(s.path) or s.id == 0 or s.rating > 5 or !validText(s.tags)) return false;
+        if (!validPath(s.path) or s.id == 0 or s.rating > 5 or !validText(s.tags) or !validText(s.name) or !validText(s.artist)) return false;
         if (!(s.seconds >= 0 and s.seconds <= Sound.seconds + 1)) return false;
         if (!(s.bpm == 0 or (s.bpm >= 20 and s.bpm <= 400))) return false;
         if (!(s.anchor >= 0 and s.anchor <= s.seconds)) return false;
@@ -65,6 +72,8 @@ pub const Song = struct {
     fn deinit(s: Song, a: Allocator) void {
         a.free(s.path);
         a.free(s.tags);
+        a.free(s.name);
+        a.free(s.artist);
         if (s.pins) |p| a.free(p);
     }
     /// Copies them. Fewer than two say nothing.
@@ -75,13 +84,18 @@ pub const Song = struct {
     }
 };
 
+/// A playlist, in its order. It names its records by their IDs.
+pub const List = struct { name: []const u8, ids: []const u64 };
+
 const File = struct {
     version: u32 = 1,
     next: u64,
     songs: []const Song,
     rules: [8][]const u8 = @splat(""),
     excluded: ?[]const []const u8 = null,
+    lists: ?[]const List = null,
 };
+pub const max_lists = 10_000;
 pub const max_songs = 100_000;
 const max_size = 128 * 1024 * 1024;
 
@@ -98,11 +112,19 @@ revision: u64 = 0,
 writer: ?*Checkpoint = null,
 /// Optional searches for crates. The performer can still pin a song by hand.
 rules: [8][]const u8 = @splat(""),
+lists: std.ArrayList(List) = .empty,
+/// The list that is looked at, if one is.
+shown: ?usize = null,
+/// A stick that is being read.
+taking: ?*Import = null,
 search: Search = .{},
 jobs: Jobs = .{},
 
 pub fn deinit(l: *Library) void {
     if (l.writer) |writer| writer.destroy();
+    if (l.taking) |x| x.destroy();
+    for (l.lists.items) |list| freeList(l.alloc, list);
+    l.lists.deinit(l.alloc);
     l.jobs.deinit(l.alloc);
     l.search.deinit(l.alloc);
     for (l.rules) |rule| l.alloc.free(rule);
@@ -147,6 +169,10 @@ fn insert(l: *Library, src: Song) !void {
     errdefer a.free(s.path);
     s.tags = try a.dupe(u8, src.tags);
     errdefer a.free(s.tags);
+    s.name = try a.dupe(u8, src.name);
+    errdefer a.free(s.name);
+    s.artist = try a.dupe(u8, src.artist);
+    errdefer a.free(s.artist);
     if (src.pins) |p| s.pins = try a.dupe(Pins.Pin, p);
     if (Key.lookup(src.key)) |label| {
         s.key = label.name;
@@ -232,6 +258,113 @@ pub fn relink(l: *Library, id: u64, path: []const u8) !void {
     l.changed();
 }
 
+fn freeList(a: Allocator, list: List) void {
+    a.free(list.name);
+    a.free(list.ids);
+}
+fn addList(l: *Library, name: []const u8, ids: []const u64) !void {
+    if (l.lists.items.len >= max_lists) return error.LibraryFull;
+    try l.lists.ensureUnusedCapacity(l.alloc, 1);
+    const own = try l.alloc.dupe(u8, name);
+    errdefer l.alloc.free(own);
+    l.lists.appendAssumeCapacity(.{ .name = own, .ids = try l.alloc.dupe(u64, ids) });
+}
+/// Which list is looked at. Null is the whole collection.
+pub fn show(l: *Library, list: ?usize) void {
+    l.shown = if (list) |i| (if (i < l.lists.items.len) i else null) else null;
+    l.search.valid = false;
+}
+/// The one before or behind, with the whole collection between the last and the first.
+pub fn turn(l: *Library, by: i32) void {
+    const n: i32 = @intCast(l.lists.items.len + 1);
+    const at: i32 = if (l.shown) |i| @intCast(i + 1) else 0;
+    const to: usize = @intCast(@mod(at + by, n));
+    l.show(if (to == 0) null else to - 1);
+}
+
+/// Begins to read a Rekordbox stick. `take` brings it in when it is read.
+pub fn rekordbox(l: *Library, io: std.Io, root: []const u8) !void {
+    if (l.taking != null) return error.LibraryBusy;
+    l.taking = try Import.start(l.alloc, io, root);
+}
+pub const Took = struct { tracks: usize, lists: usize, trouble: ?anyerror = null };
+/// Null as long as there is nothing new to tell.
+pub fn take(l: *Library) ?Took {
+    const x = l.taking orelse return null;
+    if (!x.done.load(.acquire)) return null;
+    defer {
+        x.destroy();
+        l.taking = null;
+    }
+    if (x.trouble) |e| return .{ .tracks = 0, .lists = 0, .trouble = e };
+    l.merge(x.name, x.tracks, x.lists) catch |e| return .{ .tracks = 0, .lists = 0, .trouble = e };
+    return .{ .tracks = x.tracks.len, .lists = x.lists.len };
+}
+/// How far the reading is.
+pub fn taken(l: *const Library) ?[2]u32 {
+    const x = l.taking orelse return null;
+    return .{ x.read.load(.acquire), x.all.load(.acquire) };
+}
+/// Tracks and playlists from a stick. What was prepared here stays as it is; only
+/// records that are new, bare or as the stick had them before are filled.
+pub fn merge(l: *Library, stick: []const u8, tracks: []const Import.Track, lists: anytype) !void {
+    const a = l.alloc;
+    var ids: std.AutoHashMapUnmanaged(u32, u64) = .empty;
+    defer ids.deinit(a);
+    defer l.changed();
+    for (tracks) |t| {
+        if (!validPath(t.path) or !validText(t.name) or !validText(t.artist)) continue;
+        const id = try l.add(t.path);
+        try ids.put(a, t.number, id);
+        const s = l.get(id).?;
+        if (s.name.len == 0) try l.replace(&s.name, t.name);
+        if (s.artist.len == 0) try l.replace(&s.artist, t.artist);
+        if (s.prepared() and !s.imported) continue;
+        var new = s.*;
+        new.seconds = if (s.signature != 0) s.seconds else t.seconds;
+        new.bpm = t.bpm;
+        new.anchor = t.anchor;
+        new.manual = t.bpm > 0;
+        new.cues = t.cues;
+        new.rating = @min(5, t.rating);
+        new.imported = true;
+        if (Key.lookup(t.key)) |label| {
+            new.key = label.name;
+            new.camelot = label.code;
+        }
+        const pins = if (t.pins.len < 2) null else try a.dupe(Pins.Pin, t.pins);
+        new.pins = pins;
+        // A file that turned out shorter than the stick says keeps what it had.
+        if (!new.valid()) {
+            if (pins) |p| a.free(p);
+            continue;
+        }
+        if (s.pins) |old| a.free(old);
+        s.* = new;
+    }
+    // The lists of this stick take the place of those that it had before.
+    const prefix = try std.fmt.allocPrint(a, "{s}: ", .{stick});
+    defer a.free(prefix);
+    var kept: usize = 0;
+    for (l.lists.items) |list| {
+        if (std.mem.startsWith(u8, list.name, prefix)) freeList(a, list) else {
+            l.lists.items[kept] = list;
+            kept += 1;
+        }
+    }
+    l.lists.shrinkRetainingCapacity(kept);
+    l.shown = null;
+    for (lists) |list| {
+        var own: std.ArrayList(u64) = .empty;
+        defer own.deinit(a);
+        for (list.tracks) |n| if (ids.get(n)) |id| try own.append(a, id);
+        if (own.items.len == 0) continue;
+        const name = try std.fmt.allocPrint(a, "{s}{s}", .{ prefix, list.name });
+        defer a.free(name);
+        try l.addList(name, own.items);
+    }
+}
+
 fn replace(l: *Library, old: *[]const u8, text: []const u8) !void {
     if (!validText(text)) return error.InvalidText;
     const copy = try l.alloc.dupe(u8, text);
@@ -284,6 +417,13 @@ pub fn load(l: *Library, io: std.Io, path: []const u8) !void {
         }
     }
     for (file.rules, 0..) |rule, i| if (rule.len > 0) try fresh.setRule(i, rule);
+    if (file.lists) |lists| {
+        if (lists.len > max_lists) return error.InvalidLibrary;
+        for (lists) |list| {
+            if (!validText(list.name) or list.ids.len > max_songs) return error.InvalidLibrary;
+            try fresh.addList(list.name, list.ids);
+        }
+    }
     fresh.dirty = false;
     l.deinit();
     l.* = fresh;
@@ -295,6 +435,7 @@ fn data(l: *const Library) File {
         .songs = l.songs.items,
         .rules = l.rules,
         .excluded = if (l.excluded.count() == 0) null else l.excluded.keys(),
+        .lists = if (l.lists.items.len == 0) null else l.lists.items,
     };
 }
 
@@ -333,10 +474,17 @@ pub fn autosave(l: *Library, io: std.Io, path: []const u8) !void {
     for (songs) |*s| {
         s.path = try a.dupe(u8, s.path);
         s.tags = try a.dupe(u8, s.tags);
+        s.name = try a.dupe(u8, s.name);
+        s.artist = try a.dupe(u8, s.artist);
         if (s.pins) |p| s.pins = try a.dupe(Pins.Pin, p);
         // key and camelot always come from the static analyzer table.
     }
     for (&x.file.rules) |*rule| rule.* = try a.dupe(u8, rule.*);
+    if (x.file.lists) |lists| {
+        const copy = try a.alloc(List, lists.len);
+        for (lists, copy) |list, *to| to.* = .{ .name = try a.dupe(u8, list.name), .ids = try a.dupe(u64, list.ids) };
+        x.file.lists = copy;
+    }
     if (x.file.excluded) |paths| {
         const copy = try a.alloc([]const u8, paths.len);
         for (paths, copy) |p, *to| to.* = try a.dupe(u8, p);
@@ -412,7 +560,7 @@ pub fn resumeAnalysis(l: *Library) !void {
 }
 
 pub fn busy(l: *const Library) bool {
-    return l.writer != null or l.jobs.busy();
+    return l.writer != null or l.taking != null or l.jobs.busy();
 }
 
 /// Returns one completed load or error. Release the returned sound after
@@ -430,4 +578,5 @@ pub fn poll(l: *Library) ?Result {
 test {
     _ = @import("tests.zig");
     _ = @import("library_tests.zig");
+    _ = @import("rekordbox_tests.zig");
 }

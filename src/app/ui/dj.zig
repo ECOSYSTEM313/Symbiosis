@@ -6,6 +6,7 @@ const Session = @import("../session.zig");
 const Midi = @import("../midi.zig");
 const Label = @import("../../rack/label.zig");
 const Library = @import("../../DJ/library.zig");
+const Rekordbox = @import("../../DJ/rekordbox_import.zig");
 const Decks = @import("../decks.zig");
 const Op = Decks.Op;
 const Target = Decks.Target;
@@ -44,6 +45,10 @@ pub const Press = union(enum) {
     crate: u3,
     pin,
     rule,
+    /// The playlist before or behind the one that is looked at.
+    list_back,
+    list_on,
+    list_all,
     beats: Tool,
 };
 /// The beats of the deck that has the focus: seen and moved on its waveform, found anew
@@ -201,6 +206,10 @@ pub fn tick(ui: *Ui, s: *Session) bool {
             else => if (r.id == 0) "A DJ folder could not be read. Check the drive and permissions, then rescan in FOLDERS." else "DJ could not open a source. Check its format or use RELINK.",
         };
     }
+    if (l.take()) |took| {
+        changed = true;
+        ui.status = if (took.trouble != null) "Could not read the Rekordbox stick. Check that it is still there." else std.fmt.bufPrint(&j.words, "Took {d} tracks and {d} playlists from the stick.", .{ took.tracks, took.lists }) catch "Took the stick.";
+    }
     if (l.dirty and ui.drag == .none and ui.io != null and j.path.len > 0) {
         if (j.due == null) j.due = Midi.now() + @as(u64, @intFromFloat(@as(f64, if (busy) 20 else 1.5) * Midi.second()));
         if (Midi.now() >= j.due.?) {
@@ -278,6 +287,12 @@ pub fn import(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) v
     const l = &j.library;
     const target = Paint.numberAt(ui, x, y);
     for (paths, 0..) |path, i| {
+        if (ui.io) |io| if (Rekordbox.rootOf(io, path)) |root| {
+            if (l.rekordbox(io, root)) |_| {
+                ui.status = "Reading the Rekordbox stick. You can go on playing.";
+            } else |e| ui.say(e);
+            continue;
+        };
         if (!@import("../sound.zig").isSound(path)) {
             if (ui.io != null) ui.say(l.folderIn(path, if (j.crate) |c| @as(u8, 1) << c else 0));
             continue;
@@ -358,6 +373,7 @@ fn store(j: *DJ, s: *Session, t: *Tape, pad: ?u3) void {
     // One that nobody has looked at yet does not know how long it is.
     if (song.seconds == 0) song.seconds = snd.time();
     if (pad) |i| {
+        song.imported = false;
         song.cues[i] = if (t.pads[i]) |at| @min(at, song.seconds) else null;
         for (s.strips.items) |x| if (x.module.state == .tape) {
             const other = x.module.state.tape;
@@ -367,6 +383,7 @@ fn store(j: *DJ, s: *Session, t: *Tape, pad: ?u3) void {
         song.anchor = @min(t.deck.settings.anchor, song.seconds);
         song.bpm = t.deck.settings.bpm;
         song.manual = true;
+        song.imported = false;
         song.pin(j.library.alloc, Pins.listOf(t.deck.pins)) catch {};
     }
     j.library.changed();
@@ -668,6 +685,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, area: Area, x: i32, y: i32, twice: 
             j.query = .{};
             j.top = 0;
             j.crate = null;
+            l.show(null);
         },
         .tags => {
             const song = l.get(j.selected) orelse return;
@@ -693,6 +711,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, area: Area, x: i32, y: i32, twice: 
         },
         .rate => if (l.get(j.selected)) |song| {
             song.rating = (song.rating + 1) % 6;
+            song.imported = false;
             l.changed();
         },
         .analyze => ui.say(l.start(j.selected, Library.analyze)),
@@ -711,6 +730,18 @@ pub fn press(ui: *Ui, s: *Session, p: Press, area: Area, x: i32, y: i32, twice: 
                 j.remove = j.selected;
                 ui.status = "Press REMOVE again to forget this entry and skip it on future scans. Drop the file to add it back.";
             }
+        },
+        .list_back => {
+            l.turn(-1);
+            j.top = 0;
+        },
+        .list_on => {
+            l.turn(1);
+            j.top = 0;
+        },
+        .list_all => {
+            l.show(null);
+            j.top = 0;
         },
         .crate => |n| {
             j.crate = if (j.crate == n) null else n;

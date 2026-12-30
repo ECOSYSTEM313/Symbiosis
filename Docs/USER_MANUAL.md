@@ -1,0 +1,498 @@
+# Symbiosis User Manual
+
+Version 0.1.0, for macOS 12 or later.
+
+Symbiosis is a music workstation. You can try ideas as clips in a grid, arrange them on a timeline, play them live, and mix them. It has its own instruments and effects, a modular rack, and it loads Audio Unit, CLAP and VST3 plug-ins.
+
+The [device reference](DEVICE_REFERENCE.md) lists every built-in device with its jacks and settings.
+
+## Contents
+
+1. [Install and start](#1-install-and-start)
+2. [Your first song](#2-your-first-song)
+3. [The window](#3-the-window)
+4. [Tracks and clips](#4-tracks-and-clips)
+5. [Writing notes](#5-writing-notes)
+6. [Audio](#6-audio)
+7. [The timeline](#7-the-timeline)
+8. [Instruments](#8-instruments)
+9. [MIDI effects](#9-midi-effects)
+10. [Audio effects](#10-audio-effects)
+11. [Automation and macros](#11-automation-and-macros)
+12. [Mixing](#12-mixing)
+13. [The rack and the lab](#13-the-rack-and-the-lab)
+14. [Plug-ins](#14-plug-ins)
+15. [Controllers, sync and hardware](#15-controllers-sync-and-hardware)
+16. [Playing live](#16-playing-live)
+17. [Saving, versions and recovery](#17-saving-versions-and-recovery)
+18. [Export and exchange](#18-export-and-exchange)
+19. [Keyboard shortcuts](#19-keyboard-shortcuts)
+20. [When something is wrong](#20-when-something-is-wrong)
+21. [Limits of this version](#21-limits-of-this-version)
+
+## 1. Install and start
+
+### What you need
+
+- A Mac with macOS 12 or later. A Mac with Apple silicon draws the windows on its graphics processor.
+- Headphones or speakers. A MIDI keyboard helps, but the computer keyboard can play notes.
+- macOS 15 or later only for splitting a recording into voice, drums, bass and rest ([Watershed](#take-a-recording-apart)).
+
+### Build the app
+
+This version is built from source. You need Zig 0.17.1 and Apple's Command Line Tools. In the folder of the source:
+
+```sh
+zig build -Doptimize=ReleaseSafe
+```
+
+The app is then at `zig-out/Symbiosis.app`. Move it where you like and open it. The first build needs a network connection, because it fetches Ableton Link, Pure Data and MTS-ESP.
+
+Windows and Linux have a player that plays songs, not the whole editor. See [Platforms](PLATFORMS.md).
+
+### Permissions
+
+macOS asks only when you first use the thing that needs it:
+
+| Permission | When it asks |
+| --- | --- |
+| Microphone | You choose an input for an audio track |
+| Local network | You use Ableton Link, network controllers or a WING mixer |
+| Bluetooth | You search for Bluetooth instruments |
+
+## 2. Your first song
+
+Symbiosis opens with a small song. Press **Space** to hear it, and **Space** again to stop. For an empty one, choose **File > New**. It has two MIDI tracks and two audio tracks.
+
+1. **Choose a sound.** In the browser at the left, open **Instruments**. Double-click **Vela 08** to put it on the open MIDI track.
+2. **Play it.** Play your MIDI keyboard, or press **M** and play on the keys **A** to **;**. **Z** and **X** change the octave.
+3. **Make a clip.** Double-click an empty place in the column of the track. Click **▶** on the clip to launch it.
+4. **Write notes.** With the clip open below, click **NOTES** and double-click in the piano roll to write a note. Or click **● REC** at the top and play.
+5. **Add drums.** Select the other MIDI track, double-click **DRUM CANYON** in the browser, and choose **DRUMS** beside **CLIP**. Click along a row to write hits.
+6. **Add an effect.** Drag an effect from **Audio effects** onto the track, for example **Temple R01**, a reverb.
+7. **Save.** Press **⌘S**.
+
+## 3. The window
+
+![The grid with the browser, tracks, mixer and an instrument](../src/app/assets/grid.png)
+
+| Part | What is there |
+| --- | --- |
+| **Top** | Play, record, tempo and whose clock it follows, metronome, map mode, the view buttons and the lock |
+| **Browser** (left) | Instruments, drums, drum samples, MIDI effects, audio effects, modules, Proteins, plug-ins, your sounds and your songs |
+| **Grid** (middle) | A column for each track with its clips, effects and mixer. Returns and the master are at the right |
+| **Lower part** | The open clip, the devices of the open track, and tabs for chords, lyrics, mix, MIDI, audio, export and versions |
+
+- **Tab** changes between the grid and the timeline. **⌘6** shows the rack and **⌘7** the lab.
+- Drag the edge above the lower part to give it more room. **BROWSER** and **DETAIL** at the bottom hide them.
+- **Drag** something from the browser to where it should play, or double-click it for the open track. An instrument replaces the one before it. A sound becomes a clip on an audio track, a sampler on a MIDI track, or a drum on a pad.
+- Dropped beside the tracks, it gets a track of its own.
+- Type in the search field of the browser (**⌘F**). It also knows usual words: `compressor` or `drum machine` finds our devices.
+- **⌘P** finds any command, track, clip or device by name.
+
+### Views
+
+**⌥⌘1** clip, **⌥⌘2** session, **⌥⌘3** DJ, **⌥⌘4** studio, **⌥⌘8** controls. **LOCK** (**⌥⌘L**) holds the current view so that a slip of the hand cannot change it while you play.
+
+**Window** in the menu bar opens a separate mixer (**⌥⌘5**), a sound analyser called Emerald (**⌥⌘Y**) and a stage display (**⌥⌘6**). You can save three window layouts.
+
+### Settings and skins
+
+Press **⌘,** for settings: audio, MIDI, DJ music, plug-in folders, drum sample folders and the look. There are 32 skins, and you can make your own or give one to a single track or device (**⌥⌘K**).
+
+## 4. Tracks and clips
+
+- Add tracks in the **Create** menu: audio (**⌘T**), MIDI (**⇧⌘T**), return (**⌥⌘T**).
+- There are up to 48 tracks, counting groups and returns, with 16 clips each.
+- **▶** on a clip launches it on the next bar. **▶** in the master column launches a whole row. **■** stops a track.
+- Drag a clip to move it. Hold **Option** to copy it.
+- In the mixer, the number switches a track off, **S** plays it alone, and **A** to **D** send it to the returns.
+- Double-click a knob or fader for its starting value. Hold **Shift** to turn finely.
+
+### Groups
+
+Click a track's head, **Shift**-click another, and press **⌘G**. The group has one fader, one mute and its own effects. Its triangle folds it. **⇧⌘G** ungroups.
+
+### Rows
+
+Click **ROW** beside the launch arrow in the master column to give a row its own key, scale or tempo, or to copy those to another row.
+
+### Taking things to another song
+
+**⌘C** copies the track or device you touched last, and **⌘V** pastes it, also into another song. The **Songs** folder of the browser lets you drag a track out of a song without opening it.
+
+## 5. Writing notes
+
+A MIDI clip has four lanes: melody, bass, chords and drums. The built-in sequencer writes coloured notes, and yours are white. **KEYS →** at the top chooses the lane you play into.
+
+- **← →** changes the sequencer's style, and **NEW SEED** writes another pattern. **SEQUENCER** switches it off. **TO NOTES** turns its pattern into notes you can edit.
+- **● REC** records what you play, including wheels and pedals. **SNAP 16** moves note starts to sixteenths.
+- **Recall** (**⇧R**) brings back what you just played, even if you never pressed record.
+
+### Piano roll
+
+Double-click to write or delete a note. Drag its body to move it, its right edge to make it longer, and its line at the bottom to change how hard it is hit. **Shift** marks several. Below the notes, draw pitch bend, modulation, pressure and pedal. **⇧Q** corrects the timing of the marked notes, with a preview.
+
+**PADS** keeps eight chords that you can play with one key each.
+
+### Tracker
+
+The **TRACKER** tab shows the same notes as rows running downwards. It adds, for each note, a delay, length, chance, retrigger, sample start, reverse and a condition for which passes it plays.
+
+### Score
+
+**⌘8** shows the clip on staves. Type **A** to **G** to write notes and **1** to **6** for their values. **SAVE XML** writes MusicXML for notation programs.
+
+### Chords, tuning and lyrics
+
+- **⌘9, Chords:** name the chords of the song or have them proposed. The MIDI effect **Flyway N12** keeps a track in tune with them.
+- **⇧⌘9, Tuning:** temperaments, equal steps or Scala files for the whole song. Drums and samplers keep their pitch.
+- **⌘0, Lyrics:** write words with syllables and rhymes, lay them on notes, and show them large on a stage (**⇧⌘0**).
+
+### With a game controller
+
+An Xbox controller, or another that macOS knows, writes and edits notes in the open clip. The foot of the window says what each button does.
+
+## 6. Audio
+
+An audio track plays WAV, AIFF, FLAC, MP3, AAC and what else macOS reads, up to twelve minutes per file.
+
+### Tempo and warping
+
+Drop a song on an audio track and it plays in time with yours. If Symbiosis guesses wrong, use **/2**, **×2** or **AUTO WARP**.
+
+| **WARP** | Use it for |
+| --- | --- |
+| Off | Single hits |
+| Re-pitch | Like a tape that runs faster or slower |
+| Beats | Drums |
+| Tones | Voices and single instruments |
+| Texture | Pads and noise |
+| Mix | Whole songs |
+
+**Pins** hold single beats where they belong. Double-click the wave to set one and drag it. **Shift+Q** opens **Warp edit**, which shows the old and the new timing before you keep it.
+
+### Slices
+
+**SLICE** cuts a clip into pads of a new drum rack, with a MIDI clip that plays them in order.
+
+### Record
+
+1. In the devices of the audio track, choose what it records with **FROM**.
+2. Click **●** in the mixer to arm it.
+3. Click an empty place in the grid. Recording starts with the next bar.
+4. Click it again to stop.
+
+Recordings are saved in `Music/Symbiosis/Recordings`. **MONITOR** lets you hear the input; use headphones to avoid howling.
+
+**● TAKE** records one take after another. Then draw across the lanes to choose what is heard from where.
+
+### Take a recording apart
+
+**Watershed** splits a clip into voice, drums, bass and rest, or into voice and rest, on your Mac. It needs a model of about 220 MB, which does not come with the app. Run `tools/watershed.sh` from the source folder once.
+
+### Notes from a sound
+
+**Starling** writes down the notes of a clip: **MELODY**, **CHORDS** or **DRUMS**. As an effect, it can also play a synth while you sing or play.
+
+### Freeze
+
+**FREEZE** behind a track's devices turns its sound into audio and rests the devices. **UNFREEZE** brings them back.
+
+## 7. The timeline
+
+![The timeline with a song in six parts](../src/app/assets/timeline.png)
+
+The grid is for trying ideas, the timeline for the finished song. Bring clips there in one of three ways:
+
+- Drag a clip from the grid over **TIMELINE**.
+- **⌘J** puts the open row of the grid at the end.
+- Click **WRITE**, play, and launch clips. Everything you do is written down.
+
+Drag a clip's title to move it and its ends to change its length. Drag below the titles to select time across tracks, then:
+
+| Key | Action |
+| --- | --- |
+| **2** | Trim |
+| **3** | Crop to the selection |
+| **4** | Delete it and close the gap |
+| **5** | Insert a gap |
+| **6**, **7** | Fade in, fade out |
+| **8** | Crossfade with the clip before |
+| **⌘E** | Cut |
+| **⌘L** | Loop the selection |
+| **K** | Name this place |
+
+Trim, crop, delete and insert show a preview first: **Return** keeps it, **Esc** cancels.
+
+Double-click the strip below the bar numbers to add a tempo change. **RAMP** changes the tempo gradually. **Y** changes the time signature.
+
+When you launch a clip in the grid, that track leaves the timeline and turns grey. **← BACK** returns it.
+
+## 8. Instruments
+
+Open **Instruments** in the browser. The number after a name is a model number, so you can search for it.
+
+### Synths and samplers
+
+| Instrument | What it is |
+| --- | --- |
+| Vela 08 | An analog-circuit mono synth, up to eight voices |
+| Coral Reef 12 | A voice for every key, like a string machine with filters |
+| Grain 24 | Granular synth with drums |
+| Wolf 16 | Sampler in the style of old hardware, with many sampler models |
+| MegaParsec, Nimbus | Large hybrid and vector pad synths |
+| Homing Pigeon | A hardware synth outside the computer, as a track instrument |
+
+### Ready-made patches
+
+These are built from rack modules, so you can open **Rack** and change any part.
+
+- **Factory patches:** Delphi 31, Kestrel 32, Bison 33, Mammoth 34, Thunderhead 35, Redwood 36, Four Winds 37, Banyan 38, Condor 39, Kelp Forest 51, Bluebell 52 (electric piano), Ivory Gull 53 (piano), Nightjar 54 (strings), Loon 55 (woodwind), Trumpeter 56 (brass), Red Fox 57 (acid bass), Luna Moth 58, Ant Colony 59, Marsh Frogs 60.
+- **Celestial:** twelve analog patches.
+- **Cabinets:** six patchable instruments with three oscillators each.
+
+The number of notes is chosen in the header of the device (**MONO**, **2** to **8**, or **ALL** for some).
+
+### Drums
+
+![The DRUM CANYON pad grid](../src/app/assets/canyon48.png)
+
+**DRUM CANYON** has 48 pads. Each takes a drum synth or a sound of yours. Drag a file on a pad. Pads with the same **CHOKE** number silence each other. In **DRUMS**, write hits and then edit their velocity, chance, repeats, lateness and length.
+
+### Your own samples
+
+Drop a sound on Wolf 16 or a pad. Several files or a folder on Wolf 16 make one instrument across the keyboard. Names such as `Piano C3 v2.wav` place them by note and strength.
+
+### Presets
+
+The arrow in a device's head opens its presets. To keep yours, type a name and press **KEEP**. **CHAIN** saves a track's whole set of devices.
+
+## 9. MIDI effects
+
+They go before the instrument and change the notes it gets.
+
+| Effect | What it does |
+| --- | --- |
+| Ibex N01 | Arpeggiator |
+| Orion N02 | Chords from single keys |
+| Sheepdog N03 | Keeps notes in a scale |
+| Updraft N04 | Transposes |
+| Bear Paw N05 | Shapes velocity |
+| Tumble N06 | Random pitch |
+| Wishbone N07 | Lets notes through by chance |
+| Hourglass N08 | Sets note length |
+| Cuckoo N09 | Echoes notes |
+| Hailstorm N10 | Rolls |
+| Halo N11 | Euclidean beats |
+| Flyway N12 | Follows the chords of the song |
+| MIDI Control | Sends CC, NRPN or SysEx to hardware |
+| Zones | Splits and layers up to four instruments |
+
+There are also eight sequencers that move on their own, such as **Gravity Seq** and **Markov Seq**. **CAPTURE TO CLIP** keeps what they played.
+
+## 10. Audio effects
+
+Drag an effect onto a track, a return, a group or the master. Order matters: the sound passes from left to right. The dot switches an effect off.
+
+| Shelf | Examples |
+| --- | --- |
+| Dynamics | Boa D01 (compressor), Badger D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), the star compressors |
+| EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Sandstone E12, Moon Tide E14 (moving filter) |
+| Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Porcupine X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
+| Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Jet Stream, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker) |
+| Delay and reverb | Valley T01 (echo), Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
+| Time and stutter | Rattle T07, DICE T11, Packrat T08, Oxbow T09, Hoarfrost R09 |
+| Pitch and resonance | Doppler P01, Wind Harp P02, Cobweb P03, Shell P04, North P07 (tuner), Starling P06 |
+| Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Kelpie P13, Still D17 |
+
+### Compressors named after stars
+
+| Name | Kind |
+| --- | --- |
+| X_01 Procyon | Many-curve VCA |
+| X_02 Sirius | Fast feedback FET |
+| X_03 Polaris | Bus glue |
+| X_04 Regulus | Lets the bass through |
+| X_05 Scorpius | Optical and tube |
+| X_06 Altair | RMS, keeps the front of a hit |
+| X_07 Spica | Clean, with look ahead |
+| X_08 Algol | Variable tube |
+| X_09 Capella | Diode bridge |
+| X_10 Canopus | Tube with sagging supply |
+| X_11 Deneb | Germanium |
+| X_12 Arcturus | Hard limiter |
+| X_13 Perseids | For drums: choose a **HARNESS** such as kick or snare |
+| X_14 Almanac | For voice, bass, guitar, piano, horns and more |
+
+The last two set themselves from how loud the track is, and can use any of the twelve with **MODEL**.
+
+### DICE: stutter and repeat
+
+![DICE with its drawn steps and jacks](../src/app/assets/dice.png)
+
+**DICE T11** takes a slice and repeats it. **THROW** says when, **GRID** how long each repeat is, and **LASTS** how long the whole thing lasts. Draw the sixteen **STEPS** to set the pitch of each repeat. **HURRY** speeds the repeats up. The dice knobs (**GRIDS**, **SKIPS**, **BACKS**, **JUMPS**, **PLACES**) say how often chance changes something, and **SEED** makes it come out the same each time. A gate on **Hold** keeps one slice for as long as you like.
+
+## 11. Automation and macros
+
+**AUTOMATE** above a clip draws how any knob moves, with the tools **STEP**, **LINE**, **CURVE** and **FREE**. **Shift+A** opens song automation, which runs across clips.
+
+You can also record your hand. Each track has a mode:
+
+| Mode | What happens |
+| --- | --- |
+| **READ** | Knobs follow the automation |
+| **TOUCH** | Writes while you hold a knob |
+| **LATCH** | Writes and keeps the last value |
+| **OFF** | Lanes are ignored |
+
+A dot by a knob is yellow when a clip moves it, red while you write, and grey if you have taken it over. **RESUME** gives knobs back.
+
+**Macros** has eight knobs that each turn many others. Click **+ LINK**, then the knobs to turn.
+
+## 12. Mixing
+
+![The mix tab with a channel and the master meters](../src/app/assets/mix.png)
+
+Open the **MIX** tab or the mixer window (**⌥⌘5**).
+
+- Every channel has a preamp, a four-band EQ with high and low pass, sends, width, pan and four **VCA** groups.
+- **Desk EQ** swaps the EQ for a model of an old console or mastering equalizer.
+- **STORE A** and **STORE B** keep two mixes to compare. **PREVIEW** lets you try changes, then **KEEP** or **CANCEL**.
+- **MASTER** shows loudness in LUFS and true peak. You can compare with a reference.
+- **CONTROL ROOM** sets two headphone mixes, talkback, mono and dim.
+- **Emerald** (**⌥⌘Y**) shows the spectra of up to eight tracks and marks where two of them compete.
+
+## 13. The rack and the lab
+
+![The rack, with modules and cables](../src/app/assets/rack.png)
+
+**⌘6** shows the song as modules with cables. Nothing is hidden. Drag from jack to jack to connect, and drag a module in from the browser. Pitch is one unit per octave with 0 at middle C.
+
+A yellow **CV** output, for example from an LFO, can be dragged onto most knobs. Click the dot on the knob to set the depth.
+
+**⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 29 to start from. A Protein with an error only silences itself.
+
+## 14. Plug-ins
+
+The **Plug-ins** folder lists your Audio Units, CLAP and VST3 plug-ins. The first time, Symbiosis checks each in a separate process, so one that crashes does not take the app with it.
+
+- **WINDOW** opens the plug-in's own window.
+- **JACKS** puts any setting of the plug-in on a knob or a jack.
+- **SNAPSHOTS** keep four versions and can morph between them.
+- Add your own plug-in folders in **Settings > Plug-ins**.
+
+**Pure Data:** drop a `.pd` file on a track to use it as a device. **EDIT** opens it in the built-in patch editor.
+
+Symbiosis devices can also run as plug-ins in other programs. From the source folder, run `zig build install-plugins -Doptimize=ReleaseFast`.
+
+## 15. Controllers, sync and hardware
+
+### MIDI
+
+Plug in a keyboard and it plays the open track. In the **MIDI** tab, say what each device may do: play notes, follow or lead the clock, and control knobs.
+
+**Map mode** (**⌘M**): click something on screen, then move a knob or press a key on your controller.
+
+Launchpads, APCs, Pushes and Mackie-style mixers are recognised. **SURFACES** lets you describe your own.
+
+Symbiosis records channel and per-key aftertouch, and MPE.
+
+### Sync and wireless
+
+- **Ableton Link:** switch it on in the MIDI tab.
+- **EXT:** follow another device's MIDI clock.
+- **NEARBY:** Bluetooth instruments and other computers running Symbiosis. Network traffic is not encrypted, so use it only on a network you trust.
+
+### Audio interfaces
+
+In **Settings > Audio**, choose input and output, sample rate and buffer. A smaller buffer reacts faster and needs more from the computer. In the **AUDIO** tab, send any track straight to its own outputs.
+
+### Modular hardware (CV)
+
+**CV In** and **CV Out** connect to modular synthesizers through a DC-coupled interface. **Read [the CV guide](CV.md) before connecting anything.** Outputs stay disarmed until you arm them, and **CV ALL OFF** disarms them all.
+
+## 16. Playing live
+
+### Set list and stage
+
+Put a mark on the timeline at each song or section, then open the set list (**⌥⌘0**). **Return** launches the chosen one at the next bar. **PREFLIGHT** checks outputs, controllers, missing sounds and plug-ins before the show. A **Stage Display** shows lyrics, tempo and cues on a second screen. See the [stage guide](STAGE.md).
+
+### DJ decks
+
+**⌥⌘3** shows two, four or six decks with a library. Drag songs onto a deck, **SYNC** them to the tempo, set hot cues and loops, and use each deck's EQ and filter. **KEEP 8** and **PRINT 8** turn what you just played into clips.
+
+If you prepare your music in Rekordbox, drop your USB stick into **LIBRARY**. Tracks, playlists, beat grids, keys and cues come with it, and nothing on the stick is changed. Choose a playlist with **<** and **>** above the list, and leave the stick in while you play from it. See [A Rekordbox stick](../README.md#a-rekordbox-stick).
+
+### Controls view
+
+**⌥⌘8** gives four banks of eight controls that you assign, plus a touch mixer and a step editor.
+
+## 17. Saving, versions and recovery
+
+- **⌘S** saves the song as a `.symbiosis` file. **File > Collect Sounds** copies every sound it uses beside it, so you can move both to another computer.
+- A missing sound shows **FIND IT…**.
+- **Versions** (**⌘5**) keeps earlier states while you work. **LOOK** opens one without losing your song, **RESTORE** makes it the song, and **KEEP** saves a named one.
+- After a crash, the next start offers to go on where you were.
+- If a plug-in makes a song crash on opening, use **File > Open without Plug-ins**.
+- **⌥⌘Z** lists every step you can undo.
+
+## 18. Export and exchange
+
+**⇧⌘R** opens export. Choose what (timeline, loop, scenes, clip, or **Live** to record what you play), the whole mix or **stems**, the format (WAV, AIFF, FLAC, ALAC, AAC), the level, and dither. Files go to `Music/Symbiosis/Exports`.
+
+An export cannot hear inputs or outside instruments. Use **Live** for those.
+
+- **DAWproject:** **File > Import / Export DAWproject** moves songs to and from other programs. It shows what will transfer first.
+- **Notes:** open and save MIDI and MusicXML from the **File** menu.
+
+## 19. Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| **Space** | Play and stop |
+| **R** | Record |
+| **C** | Metronome |
+| **M** or **⌘K** | Play notes on the computer keys |
+| **Tab** | Grid or timeline |
+| **⌘6**, **⌘7** | Rack, lab |
+| **⌘P** | Find a command |
+| **⌘F** | Search the browser |
+| **⌘,** | Settings |
+| **⌘Z**, **⇧⌘Z**, **⌥⌘Z** | Undo, redo, undo steps |
+| **⌘X**, **⌘C**, **⌘V**, **⌘D** | Cut, copy, paste, duplicate |
+| **⌘R**, **Delete** | Rename, delete |
+| **⌘T**, **⇧⌘T**, **⌥⌘T** | New audio, MIDI, return track |
+| **⇧⌘M** | New clip |
+| **⌘G**, **⇧⌘G** | Group, ungroup |
+| **⇧⌘F**, **⌥⌘F** | Freeze or unfreeze, turn track into sound |
+| **⌘8**, **⌘9**, **⇧⌘9**, **⌘0** | Score, chords, tuning, lyrics |
+| **⌘M** | Map mode |
+| **⌘3**, **⌘5** | MIDI devices, versions |
+| **⇧R** | Recall what you just played |
+| **⇧⌘R** | Export |
+| **⌥⌘1** to **⌥⌘4**, **⌥⌘8** | Clip, session, DJ, studio, controls |
+| **⌥⌘L** | Lock the view |
+
+The menus and **⌘P** show the rest.
+
+## 20. When something is wrong
+
+| Problem | What to try |
+| --- | --- |
+| No sound | Check the output in **Settings > Audio**, the track's number (on), other tracks' **S**, and the master fader |
+| The keyboard is silent | Check the **MIDI** tab and select the track you want to play |
+| Crackles or dropouts | Raise the buffer, freeze heavy tracks, and look at **DROPOUTS** in the **AUDIO** tab |
+| A plug-in shows **MISSING** | Add its folder in Settings and rescan. Its settings are kept |
+| A sound is missing | **FIND IT…** or **File > Find Missing Sounds** |
+| Cannot record from outside | Give microphone permission in macOS System Settings |
+| The window draws wrongly | Run `defaults write com.deastrobooking.symbiosis PlainDrawing -bool YES` and restart |
+
+## 21. Limits of this version
+
+- The full editor runs on macOS only.
+- Audio files and recordings are limited to twelve minutes each.
+- Several features have been checked with tests and simulated devices but not with the real hardware: control surfaces, Bluetooth instruments, a second computer, large audio interfaces, CV, the game controller, the tablet app and Akai MPC builds. [Feature readiness](READINESS.md) has the current list.
+- Lyrics analysis knows American English. Other languages are guesses.
+- Models of hardware are built from published circuits and figures, not measured from real units.
+- No MIDI time code or machine control yet. No VST2.
