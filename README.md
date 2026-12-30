@@ -64,7 +64,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **79 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
 - **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 180 Symbiosis instruments and effects available in other programs
-- [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with their sliders as knobs, saved inside the song
+- [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - [**DAWproject**](#dawproject-exchange) to move a song between DAWs, with a preview of which parts transfer
@@ -1571,17 +1571,33 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 
 ### Pure Data
 
-![Two patches for Pd in the rack, an instrument and an echo. The panel at the left has EDIT, RELOAD and ALLOW above the settings of the echo](src/app/assets/pure-data.png)
+![Two patches for Pd in the rack, an instrument and an echo. The panel at the left has EDIT, IN PD, RELOAD and ALLOW above the settings of the echo](src/app/assets/pure-data.png)
 
 [Pure Data](https://puredata.info) (Pd) is a free program in which people build instruments and effects by connecting boxes. Symbiosis plays such patches as devices. Pd itself is built in, as its authors have released it (0.57-1), so nobody needs it to hear a song.
 
-- **Drop a `.pd` file** on a track, or take one from **Plug-ins > Pure Data** in the browser. It lists what is in `Music/Symbiosis/Patches` and in your plug-in folders. Three patches come with Symbiosis: **Sea Anemone** (a synth with eight voices), **Blowhole** (an echo in time with the song) and **Fiddler Crab** (plays notes by itself).
+- **Drop a `.pd` file** on a track, or take one from **Plug-ins > Pure Data** in the browser. It lists what is in `Music/Symbiosis/Patches` and in your plug-in folders. Three patches come with Symbiosis: **Sea Anemone** (a synth with eight voices), **Blowhole** (an echo in time with the song) and **Fiddler Crab** (plays notes by itself). **Empty Shell** and **Rock Pool** are almost empty, to begin with.
 - **Knobs:** the sliders, number boxes, switches, buttons and rows of choices in the patch are its settings, under their labels. They work like those of any plug-in: knobs, CV, automation, macros, snapshots.
-- **EDIT** opens the patch in Pd, if you have it. Each time you save it there, the device takes the new one while the song plays, and the knobs stay where they are. No file of yours is ever written over: if the song has another version than the file, you edit a copy in `Music/Symbiosis/Patches`.
+- **EDIT** opens the patch in the [patch editor](#the-patch-editor), which is a part of Symbiosis.
+- **IN PD** in the editor and under **JACKS** opens it in Pd instead, if you have that. Each time you save it there, the device takes the new one while the song plays, and the knobs stay where they are. No file of yours is ever written over: if the song has another version than the file, you edit a copy in `Music/Symbiosis/Patches`.
 - **The song keeps the patch**, with the other patches and the sounds that it uses.
 - **ASKS** in the head of the device means that the patch wants something outside of its own folder: to read or write a file, or to use the network. It cannot until you press **ALLOW** under **JACKS**, and that ends when Symbiosis is closed. What the patch prints is there too.
 
 [Pure Data in Symbiosis](Docs/PURE_DATA.md) tells how a patch gets the tempo, notes, the side chain and more outputs, and what does not work.
+
+### The patch editor
+
+![A synth as a patch: seven sliders at the top, and below them boxes with cords from the notes to the sound. The objects of Pd are listed at the left](src/app/assets/patch-editor.png)
+
+Open it with **EDIT** on a Pure Data device, or begin a new patch in **LAB** with **+ Instrument** or **+ Effect**. It reads and writes the same `.pd` text as Pd.
+
+- **Boxes:** double-click a bare place and write the name of an object, such as `osc~ 440`. **Tab** takes the word that is offered. Or drag one from the list at the left, which says what each of them does. A double click on a box writes in it again.
+- **Cords:** drag from an outlet to an inlet. Sounds are blue and messages are gray. A cord that you pull out of an inlet and let go of is gone.
+- **Change what is chosen:** drag it or move it with the arrows, copy, paste, duplicate, delete. Drag on a bare place to choose several boxes. Every change is one step of Undo.
+- **WRAP** puts the chosen boxes into a patch of their own. A double click opens such a patch, and its voice files as well. The path at the top leads back.
+- **Knobs:** a new `hsl`, `vsl`, `nbx` or `tgl` gets a free knob on the device. Choose it to set its name and its range below the patch.
+- **PLAY** lets the mouse play the patch: click messages, turn sliders, drag numbers. **BUILD** goes back.
+
+What you change is heard at once and belongs to the song. The file that the patch came from stays as it is.
 
 ### The patch bay of a plug-in
 
@@ -2357,7 +2373,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - A way between snapshots moves up to 32 settings of a plug-in in each block of 64 frames, and looks at the first 512 of them.
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one. The lists behind **SOUND** and **MODEL** of Wolf 16 have grown, so automation of these two that another program kept from a bundle built before 28 December 2026 points at other choices now.
 - By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
-- [Pure Data](#pure-data) patches cannot load externals, and their own panels are not shown. They run inside Symbiosis and not in a process of their own. The app for Mac and the player for Linux have Pd, while the tablet, Windows and the plug-ins do not. A song keeps its patches there, but they do not play. Songs with a patch need project format 29. DAWproject files leave patches out.
+- [Pure Data](#pure-data) patches cannot load externals. The patch editor cannot draw into arrays, or change colors and fonts. They run inside Symbiosis and not in a process of their own. The app for Mac and the player for Linux have Pd, while the tablet, Windows and the plug-ins do not. A song keeps its patches there, but they do not play. Songs with a patch need project format 29. DAWproject files leave patches out.
 - The song follows MIDI Clock, [Ableton Link](#ableton-link) or [another Symbiosis](#nearby). MIDI time code and machine control are still missing.
 - Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. [CV input, output and automatic oscillator tuning](Docs/CV.md) have been tested with a simulated interface and oscillator. Physical levels, channel routing and tuning still need a hardware trial.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.

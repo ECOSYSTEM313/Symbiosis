@@ -67,6 +67,9 @@ const Slider = extern struct { gui: Gui, at: c_int, whole: c_int, log: c_int, st
 const Radio = extern struct { gui: Gui, on: c_int, old: c_int, change: c_int, number: c_int };
 const Toggle = extern struct { gui: Gui, on: f32, nonzero: f32 };
 const Number = extern struct { gui: Gui, clocks: [2]?*anyopaque, value: f32 };
+const Button = extern struct { gui: Gui, flashed: c_int };
+/// Many of the same patch. The first one stands for all of them.
+const Clone = extern struct { text: Text, canvas: ?*Canvas, n: c_int, all: ?[*]extern struct { canvas: ?*Canvas, on: c_int } };
 
 extern fn pdinstance_new() ?*Instance;
 extern fn pdinstance_free(*Instance) void;
@@ -101,6 +104,14 @@ extern fn outlet_bang(?*anyopaque) void;
 extern fn canvas_isabstraction(*const Canvas) c_int;
 extern fn glist_isgraph(*const Canvas) c_int;
 extern fn gobj_save(*Thing, *anyopaque) void;
+extern fn pd_checkobject(*Thing) ?*Text;
+extern fn obj_ninlets(*const Text) c_int;
+extern fn obj_noutlets(*const Text) c_int;
+extern fn obj_issignalinlet(*const Text, c_int) c_int;
+extern fn obj_issignaloutlet(*const Text, c_int) c_int;
+extern fn pd_symbol(*anyopaque, *Symbol) void;
+extern fn atom_string(*const Atom, [*]u8, c_uint) void;
+extern fn canvas_update_dsp() void;
 extern fn binbuf_new() *anyopaque;
 extern fn binbuf_free(*anyopaque) void;
 extern fn binbuf_getnatom(*const anyopaque) c_int;
@@ -379,6 +390,13 @@ end: f64 = 0,
 /// Blocks in which something had to be stopped.
 stopped: Atomic(u32) = .init(0),
 was: struct { playing: ?bool = null, tempo: f64 = 0, clock: f64 = 0 } = .{},
+/// The part of the patch that somebody looks at. It belongs to whoever is inside.
+sight: struct { canvas: ?*Canvas = null, count: usize = 0, eyes: [most_eyes]Eye = undefined, serial: u32 = 0, turn: u32 = 0 } = .{},
+/// Somebody wants to know what its boxes show, and what they show now.
+looked: Atomic(bool) = .init(false),
+showing: Ring(Shown, 256) = .{},
+/// What is done to them.
+deeds: Ring(Deed, 64) = .{},
 
 const longest = 10 * std.time.ns_per_ms;
 const shortest = std.time.ns_per_ms / 8;
@@ -649,6 +667,212 @@ fn alive(m: *Machine, i: usize) bool {
     const k = &m.knobs[i];
     if (!k.gone and m.pool.gone[i].load(.monotonic)) k.gone = true;
     return !k.gone;
+}
+
+pub const most_eyes = 512;
+const Eye = struct { thing: *Thing, kind: enum { none, value, atom, flash } = .none, knob: ?u16 = null, last: u64 = 0, fresh: bool = true };
+/// What a box shows now: a number, a word, or that it was pressed.
+pub const Shown = struct {
+    serial: u32,
+    box: u16,
+    value: f32 = 0,
+    len: u8 = 0,
+    bytes: [40]u8 = undefined,
+    pub fn text(x: *const Shown) []const u8 {
+        return x.bytes[0..x.len];
+    }
+};
+/// What a hand does to a box, or to a cord between two of them.
+pub const Deed = struct {
+    serial: u32,
+    box: u16 = 0,
+    what: union(enum) {
+        bang,
+        value: f32,
+        word: struct { len: u8, bytes: [40]u8 },
+        cord: struct { on: bool, from: u16, out: u16, to: u16, in: u16 },
+    },
+};
+/// What a box really is, which only the patch that runs can tell.
+pub const Seen = struct {
+    ins: u8 = 0,
+    outs: u8 = 0,
+    /// Which of them are sounds, one bit each.
+    loud_ins: u32 = 0,
+    loud_outs: u32 = 0,
+    /// Pd does not know such an object.
+    missing: bool = false,
+    /// It is this one of the knobs.
+    knob: ?u16 = null,
+    /// It shows something that changes.
+    shows: bool = false,
+};
+/// Main thread: looks at the boxes of the patch, or of one inside of it, and stays there.
+/// Each number of the way says which box to go into. They come in the order of the file.
+pub fn look(m: *Machine, alloc: std.mem.Allocator, way: []const u16) ![]Seen {
+    if (!possible) unreachable;
+    m.enter();
+    defer m.leave();
+    m.unsee();
+    const canvas = m.canvasAt(way) orelse return error.NotThere;
+    var all: std.ArrayList(Seen) = .empty;
+    errdefer all.deinit(alloc);
+    m.sight.canvas = canvas;
+    var thing = canvas.list;
+    while (thing) |t| : (thing = t.next) {
+        if (all.items.len == 0xffff) break;
+        var s = Seen{};
+        var eye = Eye{ .thing = t };
+        const name = std.mem.span(class_getname(t.class));
+        if (pd_checkobject(t)) |x| {
+            s.ins = @intCast(std.math.clamp(obj_ninlets(x), 0, 255));
+            s.outs = @intCast(std.math.clamp(obj_noutlets(x), 0, 255));
+            for (0..@min(32, s.ins)) |i| if (obj_issignalinlet(x, @intCast(i)) != 0) {
+                s.loud_ins |= @as(u32, 1) << @intCast(i);
+            };
+            for (0..@min(32, s.outs)) |i| if (obj_issignaloutlet(x, @intCast(i)) != 0) {
+                s.loud_outs |= @as(u32, 1) << @intCast(i);
+            };
+            // A comment is of the same sort, but nobody has asked for an object there.
+            s.missing = std.mem.eql(u8, name, "text") and x.type & 3 == 1;
+            for (m.knobs, 0..) |*k, i| if (k.object == x and !k.gone) {
+                s.knob = @intCast(i);
+            };
+        }
+        eye.kind = if (std.mem.eql(u8, name, "gatom")) .atom else if (std.mem.eql(u8, name, "bng")) .flash else if (std.meta.stringToEnum(enum { hsl, nbx, tgl, hradio }, name) != null) .value else .none;
+        s.shows = eye.kind != .none;
+        const i = all.items.len;
+        if (i < most_eyes) {
+            eye.knob = s.knob;
+            // Knobs are watched already.
+            if (s.knob == null) Pool.watch(t, most + i);
+            m.sight.eyes[i] = eye;
+            m.sight.count = i + 1;
+        }
+        try all.append(alloc, s);
+    }
+    return all.toOwnedSlice(alloc);
+}
+/// Main thread: nobody looks any more.
+pub fn away(m: *Machine) void {
+    m.enter();
+    defer m.leave();
+    m.unsee();
+}
+fn unsee(m: *Machine) void {
+    // What was asked for before is about what was in sight before.
+    m.start();
+    m.obey();
+    for (m.sight.eyes[0..m.sight.count], 0..) |*e, i| if (e.knob == null and !m.pool.gone[most + i].load(.monotonic)) Pool.unwatch(e.thing);
+    for (m.pool.gone[most..]) |*x| x.store(false, .monotonic);
+    m.sight.count = 0;
+    m.sight.canvas = null;
+    m.sight.serial +%= 1;
+    while (m.showing.pop() != null) {}
+}
+/// Main thread: belongs to everything that is said about the boxes that were looked at.
+pub fn serial(m: *const Machine) u32 {
+    return m.sight.serial;
+}
+fn canvasAt(m: *Machine, way: []const u16) ?*Canvas {
+    var c_: *Canvas = @ptrCast(@alignCast(m.canvas orelse return null));
+    for (way) |n| {
+        var thing = c_.list;
+        for (0..n) |_| thing = (thing orelse return null).next;
+        const t = thing orelse return null;
+        if (t.class == canvas_class) {
+            c_ = @ptrCast(@alignCast(t));
+            continue;
+        }
+        if (!std.mem.eql(u8, std.mem.span(class_getname(t.class)), "clone")) return null;
+        const x: *const Clone = @ptrCast(@alignCast(t));
+        if (x.n < 1) return null;
+        c_ = (x.all orelse return null)[0].canvas orelse return null;
+    }
+    return c_;
+}
+fn eyeAt(m: *Machine, i: usize) ?*Eye {
+    if (i >= m.sight.count) return null;
+    const e = &m.sight.eyes[i];
+    if (if (e.knob) |k| !m.alive(k) else m.pool.gone[most + i].load(.monotonic)) return null;
+    return e;
+}
+/// Audio thread, inside, before a block: does what was asked for.
+pub fn obey(m: *Machine) void {
+    if (!possible) unreachable;
+    while (m.deeds.pop()) |d| {
+        if (d.serial != m.sight.serial) continue;
+        if (d.what == .cord) {
+            const x = &d.what.cord;
+            const canvas = m.sight.canvas orelse continue;
+            // None of the two may be gone, or others would be at their places.
+            for (0..m.sight.count) |i| {
+                if (m.eyeAt(i) == null) break;
+            } else {
+                var atoms: [4]Atom = undefined;
+                for (&atoms, [_]u16{ x.from, x.out, x.to, x.in }) |*a, v| a.* = .{ .type = Atom.is_float, .word = .{ .float = @floatFromInt(v) } };
+                pd_typedmess(@ptrCast(canvas), gensym(if (x.on) "connect" else "disconnect"), 4, &atoms);
+                canvas_update_dsp();
+            }
+            continue;
+        }
+        const e = m.eyeAt(d.box) orelse continue;
+        switch (d.what) {
+            .bang => pd_bang(e.thing),
+            .value => |v| pd_float(e.thing, v),
+            .word => |*w| pd_symbol(e.thing, symbol(w.bytes[0..w.len]) catch continue),
+            .cord => unreachable,
+        }
+    }
+}
+/// Audio thread, inside, after a block: tells what the boxes show, if it is another thing
+/// than before.
+pub fn show(m: *Machine) void {
+    if (!possible) unreachable;
+    if (!m.looked.load(.monotonic)) return;
+    m.sight.turn +%= 1;
+    // About sixty times a second.
+    if (m.sight.turn % 12 != 0) return;
+    for (0..m.sight.count) |i| {
+        if (m.sight.eyes[i].kind == .none) continue;
+        const e = m.eyeAt(i) orelse continue;
+        var x = Shown{ .serial = m.sight.serial, .box = @intCast(i) };
+        const thing: *Text = @ptrCast(@alignCast(e.thing));
+        switch (e.kind) {
+            .none => unreachable,
+            .value => x.value = (Knob{ .kind = switch (class_getname(e.thing.class)[0]) {
+                'h' => if (class_getname(e.thing.class)[1] == 's') .slider else .radio,
+                'n' => .number,
+                else => .toggle,
+            }, .object = thing, .parameter = undefined }).read(),
+            .flash => x.value = if (@as(*const Button, @ptrCast(@alignCast(thing))).flashed != 0) 1 else 0,
+            .atom => {
+                const b = thing.binbuf orelse continue;
+                const n: usize = @intCast(binbuf_getnatom(b));
+                const atoms = (binbuf_getvec(b) orelse continue)[0..n];
+                if (n == 1 and atoms[0].type == Atom.is_float) x.value = atoms[0].word.float else for (atoms) |*a| {
+                    var buf: [1000]u8 = undefined;
+                    atom_string(a, &buf, buf.len);
+                    const word = std.mem.sliceTo(&buf, 0);
+                    if (x.len > 0 and x.len < x.bytes.len) {
+                        x.bytes[x.len] = ' ';
+                        x.len += 1;
+                    }
+                    const room = @min(word.len, x.bytes.len - x.len);
+                    @memcpy(x.bytes[x.len..][0..room], word[0..room]);
+                    x.len += @intCast(room);
+                    if (x.len == x.bytes.len) break;
+                }
+            },
+        }
+        var h = std.hash.Wyhash.init(@as(u32, @bitCast(x.value)));
+        h.update(x.text());
+        const now_ = h.final();
+        if (!e.fresh and now_ == e.last) continue;
+        if (!m.showing.push(x)) return;
+        e.last = now_;
+        e.fresh = false;
+    }
 }
 
 /// Inside, on the main thread: everything on the patch and in its subpatches that a hand

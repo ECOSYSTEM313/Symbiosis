@@ -318,9 +318,10 @@ fn patch(walk: *Walk, m: *const Module, pd: *const Plugin.Pd) void {
     const w = walk.area.w - 16;
     if (walk.next(low)) |y| {
         const asks = pd.asks();
-        ui.small(x, y + 1, 46, 16, "EDIT", style.teal, pd.linked, .{ .edit = m.id });
-        walk.button(x + 50, y + 1, 52, "RELOAD", style.teal, false, .reload);
-        walk.button(x + 106, y + 1, 52, "ALLOW", if (asks) style.red else style.dim, asks or pd.free, .allow);
+        ui.small(x, y + 1, 40, 16, "EDIT", style.teal, false, .{ .lab = .{ .open = m.id } });
+        ui.small(x + 44, y + 1, 44, 16, "IN PD", style.teal, pd.linked, .{ .edit = m.id });
+        walk.button(x + 92, y + 1, 52, "RELOAD", style.teal, false, .reload);
+        walk.button(x + 148, y + 1, 50, "ALLOW", if (asks) style.red else style.dim, asks or pd.free, .allow);
     }
     const all = pd.lines.items;
     if (all.len == 0) {

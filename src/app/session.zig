@@ -1931,7 +1931,13 @@ pub fn collect(s: *Session) bool {
 pub fn tend(s: *Session) bool {
     var any = false;
     for (s.patch.modules.items) |m| switch (m.state) {
-        .plugin => |p| any = p.watch(m) or any,
+        .plugin => |p| {
+            any = p.watch(m) or any;
+            if (!p.dealt) continue;
+            p.dealt = false;
+            s.history.learn(m);
+            any = true;
+        },
         // Lists that playback is done with.
         .track => |t| t.score.relay.collect(),
         .tape => |t| {

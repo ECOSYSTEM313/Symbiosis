@@ -170,7 +170,7 @@ const Work = struct {
             const k = entryOf(x.old, e.module) orelse continue;
             const o = &x.old.modules[k];
             if (o.off != e.off) try x.say("Switched {s} {s}", .{ if (e.off) "off" else "on", try x.device(x.new, e.module) });
-            if (o.text != e.text) try x.say("Changed what is in {s}", .{try x.device(x.new, e.module)});
+            if (o.text != e.text or o.draft != e.draft and o.draft != null and e.draft != null and !(o.draft.?.linked and e.draft.?.linked)) try x.say("Changed what is in {s}", .{try x.device(x.new, e.module)});
             if (o.goal != null and e.goal != null and !std.mem.eql(u8, o.goal.?.text(), e.goal.?.text()) or o.courier != null and e.courier != null and !std.meta.eql(o.courier.?.*, e.courier.?.*)) try x.say("MIDI output of {s}", .{try x.device(x.new, e.module)});
             if (o.parent != e.parent or o.pad != e.pad) try x.say("Moved {s}", .{try x.a.dupe(u8, e.module.title())});
             var many: usize = 0;

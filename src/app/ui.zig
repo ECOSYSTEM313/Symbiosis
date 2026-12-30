@@ -3944,6 +3944,8 @@ test {
     _ = @import("ui/script.zig");
     _ = @import("ui/shapes.zig");
     _ = @import("ui/lab_tests.zig");
+    _ = @import("ui/pond_tests.zig");
+    _ = @import("ui/pond_objects.zig");
     _ = @import("ui/dj_tests.zig");
     _ = @import("ui/workspace_tests.zig");
     _ = @import("ui/row_tests.zig");

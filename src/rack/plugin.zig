@@ -338,6 +338,8 @@ known: []f32 = &.{},
 /// Main thread: the knob that waits for a setting to move, and where all of
 /// them were when it began to wait.
 learning: ?usize = null,
+/// Its knobs were given out anew, for another patch.
+dealt: bool = false,
 before: []f32 = &.{},
 /// Main thread: somebody wants to know what moves in its window, and what did.
 heeds: bool = false,
@@ -867,6 +869,16 @@ pub fn remap(p: *Plugin, m: *Module, x: anytype) !void {
         const i = p.find(id);
         p.point(m, k, if (i != null and !p.parameters[i.?].reads) i else null);
         p.driven[k].store(false, .release);
+    }
+    p.dealt = true;
+    // Whoever builds a patch wants the control on the panel that has just come.
+    if (@TypeOf(x) == *Pd) {
+        var k: usize = 0;
+        for (p.parameters, 0..) |*param, i| if (!param.reads and !index.contains(param.id) and p.knobFor(i) == null) {
+            while (k < knobs and p.aim(k) != null) k += 1;
+            if (k == knobs) break;
+            p.point(m, k, i);
+        };
     }
     for (f.taps, &p.tapped) |id, *tap_| tap_.store(if (p.find(id)) |i| @intCast(i) else -1, .monotonic);
 }

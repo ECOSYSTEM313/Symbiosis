@@ -29,12 +29,12 @@ def source_files():
             if p.name == "LICENSE" or p.suffix in (
                 ".zig", ".c", ".h", ".cpp", ".rs", ".py", ".sh", ".metal", ".md", ".txt",
                 ".conf", ".finalize", ".service", ".toml", ".tsv", ".ini", ".json", ".xml",
-                ".flac", ".pcm", ".bin", ".png", ".preset",
+                ".flac", ".pcm", ".bin", ".png", ".preset", ".pd",
             ):
                 yield p
 
 
-def make_package(player: Path, source: Path, target: Path):
+def make_package(player: Path, notice: Path, source: Path, target: Path):
     with player.open("rb") as exe:
         header = exe.read(20)
     if header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\xb7\x00":
@@ -45,6 +45,7 @@ def make_package(player: Path, source: Path, target: Path):
     with ZipFile(source, "w", compression=ZIP_DEFLATED) as src, ZipFile(target, "w", compression=ZIP_DEFLATED) as z:
         z.write(HERE / "Symbiosis.sh", "Symbiosis.sh")
         z.write(player, "symbiosis/symbiosis-player.aarch64")
+        z.write(notice, "symbiosis/licenses/" + notice.name)
         for file in ("README.md", "gameinfo.xml", "port.json", "screenshot.png", "settings.ini"):
             z.write(HERE / file, "symbiosis/" + file)
         z.write(ROOT / "Docs" / PROJECT, "symbiosis/projects/" + PROJECT)
@@ -73,7 +74,8 @@ def main():
         work = Path(tmp)
         player = prefix / "bin/symbiosis-player"
         target = work / "symbiosis.zip"
-        make_package(player, work / "source.zip", target)
+        notice = prefix / "share/doc/symbiosis/PURE-DATA-LICENSE.txt"
+        make_package(player, notice, work / "source.zip", target)
         target.replace(ARCHIVE)
     print(ARCHIVE)
 

@@ -20,6 +20,7 @@ const knob = Plugin.first_knob;
 test {
     _ = @import("pd/memory.zig");
     _ = @import("pd/package.zig");
+    _ = @import("pd/drawing.zig");
 }
 
 /// A folder with patches in it.
@@ -137,8 +138,8 @@ test "our own patches play, echo and walk, and say nothing wrong" {
     defer arena.deinit();
     var all: std.ArrayList(Plugin.Entry) = .empty;
     try Pd.list(arena.allocator(), &all);
-    try equal(3, all.items.len);
-    for (all.items, [_][]const u8{ "Sea Anemone", "Blowhole", "Fiddler Crab" }, [_]Plugin.Entry.Sort{ .instrument, .effect, .player }) |*e, name, sort| {
+    try equal(5, all.items.len);
+    for (all.items, [_][]const u8{ "Sea Anemone", "Blowhole", "Fiddler Crab", "Empty Shell", "Rock Pool" }, [_]Plugin.Entry.Sort{ .instrument, .effect, .player, .instrument, .effect }) |*e, name, sort| {
         try same(name, e.name.text());
         try equal(sort, e.sort);
         var r = try Player.init(e);
@@ -154,8 +155,8 @@ test "our own patches play, echo and walk, and say nothing wrong" {
             if (i == 8) r.in.count[0] = 0;
             if (i == 700) r.key(false, 57);
             r.run(64);
-            // The dry sound of an effect does not count.
-            if (i > 60) for (r.sound()) |x| {
+            // The dry sound of an effect does not count, but where there is nothing else.
+            if (i > @as(usize, if (std.mem.eql(u8, name, "Rock Pool")) 2 else 60)) for (r.sound()) |x| {
                 try expect(std.math.isFinite(x[0]) and @abs(x[0]) < 2);
                 top = @max(top, @abs(x[0]), @abs(x[1]));
             };
@@ -604,4 +605,148 @@ test "a patch that is edited has a file of its own, and no other one is written 
     try equal(.other, y.origin());
     try y.settleIn(d.base);
     try expect(std.mem.endsWith(u8, y.path, "/Sea Anemone 3/Sea Anemone.pd"));
+}
+
+test "a patch tells what its boxes are, and shows what they show" {
+    var d = try Desk.init();
+    defer d.deinit();
+    try d.write("voice.pd",
+        \\#X obj 10 10 inlet;
+        \\#X floatatom 10 40 5 0 0 0 - - - 0;
+        \\#X obj 10 70 outlet~;
+        \\#X obj 80 40 sig~ 0;
+        \\#X connect 0 0 1 0;
+        \\#X connect 0 0 3 0;
+        \\#X connect 3 0 2 0;
+        \\
+    );
+    try d.write("look.pd",
+        \\#X obj 10 10 osc~ 440;
+        \\#X obj 10 40 *~ 0.1;
+        \\#X obj 10 80 dac~;
+        \\#X obj 200 10 hsl 128 15 0 1 0 0 empty empty Loud 0 -9 0 11 #fff #000 #000 0 1;
+        \\#X text 200 40 nothing;
+        \\#X obj 200 60 crocodile 3;
+        \\#X msg 200 90 0.25;
+        \\#X symbolatom 200 110 10 0 0 0 - - - 0;
+        \\#N canvas 0 0 450 300 in 0;
+        \\#X obj 10 10 clone voice 2;
+        \\#X obj 10 40 voice;
+        \\#X restore 10 200 pd in;
+        \\#X floatatom 300 110 5 0 0 0 - - - 0;
+        \\#X obj 300 10 bng 15 250 50 0 empty empty Go 0 -9 0 11 #fff #000 #000;
+        \\#X obj 300 140 hsl 128 15 0 1 0 0 empty empty More 0 -9 0 11 #fff #000 #000 0 1;
+        \\#X connect 0 0 1 0;
+        \\#X connect 3 0 1 1;
+        \\#X connect 6 0 9 0;
+        \\#X connect 5 1 9 0;
+        \\
+    );
+    var r = try d.module("look.pd");
+    defer r.deinit();
+    const m = r.pd().room.machine;
+    const all = try m.look(alloc, &.{});
+    defer alloc.free(all);
+    try equal(12, all.len);
+    try equal(Machine.Seen{ .ins = 2, .outs = 1, .loud_ins = 1, .loud_outs = 1 }, all[0]);
+    try equal(2, all[1].ins);
+    try equal(3, all[2].loud_ins);
+    try equal(m.knobs[all[3].knob.?].parameter.id, r.p().parameters[try r.at("Loud")].id);
+    try equal(Machine.Seen{}, all[4]);
+    // Pd gives one that it does not know the ends that its cords need.
+    try expect(all[5].missing and all[5].outs == 2);
+    try expect(!all[6].missing and !all[6].shows);
+    try expect(all[9].shows and all[9].knob == null);
+    // Nobody looks, so nothing is told.
+    r.run(64);
+    try expect(m.showing.empty());
+    m.looked.store(true, .monotonic);
+    const at = m.serial();
+    try expect(m.deeds.push(.{ .serial = at, .box = 6, .what = .bang }));
+    try expect(m.deeds.push(.{ .serial = at, .box = 7, .what = .{ .word = .{ .len = 4, .bytes = "frog".* ++ @as([36]u8, @splat(0)) } } }));
+    try expect(m.deeds.push(.{ .serial = at +% 1, .box = 9, .what = .{ .value = 99 } }));
+    for (0..12) |_| r.run(64);
+    var number: f32 = 0;
+    var word: Machine.Shown = undefined;
+    while (m.showing.pop()) |x| {
+        try equal(at, x.serial);
+        if (x.box == 9) number = x.value;
+        if (x.box == 7) word = x;
+    }
+    try equal(0.25, number);
+    try same("frog", word.text());
+    // Only what is new is told again.
+    for (0..24) |_| r.run(64);
+    try expect(m.showing.empty());
+    // A cord comes and goes while it plays.
+    try expect(r.peak(20) == 0);
+    try expect(m.deeds.push(.{ .serial = at, .what = .{ .cord = .{ .on = true, .from = 1, .out = 0, .to = 2, .in = 1 } } }));
+    try expect(m.deeds.push(.{ .serial = at, .box = 3, .what = .{ .value = 0.5 } }));
+    try near(0.5, r.peak(20), 0.01);
+    try expect(m.deeds.push(.{ .serial = at, .what = .{ .cord = .{ .on = false, .from = 1, .out = 0, .to = 2, .in = 1 } } }));
+    r.run(64);
+    try equal(0, r.peak(20));
+    // The first of many stands for them, and so does a patch that is used once.
+    for ([_][2]u16{ .{ 8, 0 }, .{ 8, 1 } }) |way| {
+        const inner = try m.look(alloc, &way);
+        defer alloc.free(inner);
+        try equal(4, inner.len);
+        try expect(inner[1].shows);
+        try expect(m.deeds.push(.{ .serial = m.serial(), .box = 1, .what = .{ .value = 7 } }));
+        for (0..12) |_| r.run(64);
+        const x = while (m.showing.pop()) |x| {
+            if (x.box == 1) break x;
+        } else return error.NothingShown;
+        try equal(7, x.value);
+    }
+    for ([_][]const u16{ &.{0}, &.{99}, &.{ 8, 5 }, &.{ 8, 0, 1 } }) |way| try std.testing.expectError(error.NotThere, m.look(alloc, way));
+    m.away();
+    for (0..12) |_| r.run(64);
+    try expect(m.showing.empty());
+}
+test "a patch is written anew inside of the song, and never in its file" {
+    var d = try Desk.init();
+    defer d.deinit();
+    try d.write("tone.pd", "#X obj 10 10 sig~ 0.25;\n#X obj 10 80 dac~;\n#X obj 200 10 hsl 128 15 0 1 0 0 empty empty Loud 0 -9 0 11 #fff #000 #000 0 1;\n#X connect 0 0 1 0;\n");
+    var r = try d.module("tone.pd");
+    defer r.deinit();
+    try near(0.25, r.peak(20), 0.001);
+    const x = r.pd();
+    try expect(x.linked);
+    x.set(try r.at("Loud"), 0.75);
+    r.run(64);
+    const before = x.version;
+    const head = "#N canvas 0 0 450 300 12;\n";
+    const other = head ++ "#X obj 10 10 sig~ 0.5;\n#X obj 10 80 dac~;\n#X obj 200 10 hsl 128 15 0 1 0 0 empty empty Loud 0 -9 0 11 #fff #000 #000 0 1;\n#X connect 0 0 1 0;\n#X connect 0 0 1 1;\n";
+    try x.rewrite("tone.pd", other, true);
+    try expect(x.version != before and !x.linked and x.latest() != x.room.machine);
+    r.watch();
+    try expect(x.latest() == x.room.machine);
+    try near(0.5, r.peak(20), 0.001);
+    try equal(0.75, x.value(try r.at("Loud")));
+    // The file is as it was, and no longer matters.
+    const text = try d.tmp.dir.readFileAlloc(io, "tone.pd", alloc, .limited(9999));
+    defer alloc.free(text);
+    try expect(std.mem.find(u8, text, "0.25") != null);
+    try equal(.other, x.origin());
+    // One that brings nothing down is refused, and the one before goes on.
+    try std.testing.expectError(error.PluginMissing, x.rewrite("tone.pd", "", true));
+    try near(0.5, r.peak(20), 0.001);
+    // What only looks different does not begin anew.
+    const m = x.room.machine;
+    try x.rewrite("tone.pd", other ++ "#X text 5 5 hello;\n", false);
+    r.watch();
+    try expect(m == x.room.machine);
+    // A song has it, and Undo brings the one before.
+    const state = try r.p().save(alloc);
+    defer alloc.free(state);
+    try expect(std.mem.find(u8, state, "hello") != null);
+    try x.rewrite("part.pd", head ++ "#X obj 1 1 outlet~;\n", true);
+    r.watch();
+    try equal(2, x.package.files.items.len);
+    const now = x.version;
+    try r.p().take(r.m, &r.p().face(), state);
+    try expect(x.version != now);
+    try equal(1, x.package.files.items.len);
+    try near(0.5, r.peak(20), 0.001);
 }

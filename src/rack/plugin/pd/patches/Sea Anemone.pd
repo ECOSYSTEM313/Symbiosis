@@ -1,6 +1,6 @@
 #N canvas 80 60 660 470 12;
 #X text 20 12 SEA ANEMONE - eight voices that open and close.;
-#X text 20 30 Every slider here is a knob on the device. Change it and save: the DAW takes the new patch at once.;
+#X text 20 30 Every slider here is a knob on the device. EDIT opens this page \, and a change is heard at once.;
 #X obj 20 90 hsl 128 15 80 6000 1 1 cutoff empty CUTOFF 4 -9 0 11 #dfe7ea #1f6f78 #1c2b30 6380 1;
 #X obj 180 90 hsl 128 15 0 6000 0 1 bloom empty BLOOM 4 -9 0 11 #dfe7ea #1f6f78 #1c2b30 5080 1;
 #X obj 340 90 hsl 128 15 0.5 9 0 1 resonance empty PEAK 4 -9 0 11 #dfe7ea #1f6f78 #1c2b30 2540 1;

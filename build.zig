@@ -95,7 +95,10 @@ pub fn build(b: *std.Build) !void {
         // Linked into itself it could not open the sound library of the system.
         .linkage = if (target.result.os.tag == .linux) .dynamic else null,
     });
-    b.step("player", "Build the performance player. Add -Dtarget=x86_64-windows or x86_64-linux-gnu").dependOn(&b.addInstallArtifact(without, .{}).step);
+    const alone = b.addInstallArtifact(without, .{});
+    b.step("player", "Build the performance player. Add -Dtarget=x86_64-windows or x86_64-linux-gnu").dependOn(&alone.step);
+    // Its terms ask for this wherever the program goes.
+    if (pd) alone.step.dependOn(&b.addInstallFile((try b.dependencyLazy("pure_data", .{})).path("LICENSE.txt"), "share/doc/symbiosis/PURE-DATA-LICENSE.txt").step);
 
     const run = b.addRunArtifact(exe);
     run.addPassthruArgs();

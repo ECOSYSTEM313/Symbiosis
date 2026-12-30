@@ -54,7 +54,7 @@ starved: Atomic(u32) = .init(0),
 pieces: Atomic(i32) = .init(0),
 large: Atomic(i32) = .init(0),
 /// The watched pieces that are gone, one bit each.
-gone: [256]Atomic(bool) = @splat(.init(false)),
+gone: [768]Atomic(bool) = @splat(.init(false)),
 
 /// Whose memory this thread uses. Without one it comes from the system.
 pub threadlocal var at: ?*Pool = null;
@@ -193,6 +193,10 @@ pub fn drop(old: ?*anyopaque) void {
 /// From now on `gone` tells whether this is still there.
 pub fn watch(ptr: *anyopaque, number: usize) void {
     headOf(ptr).watch = @intCast(number + 1);
+}
+/// Nobody wants to know it any more. It has to be there still.
+pub fn unwatch(ptr: *anyopaque) void {
+    headOf(ptr).watch = 0;
 }
 
 test "the memory of a patch comes back empty, keeps what is in it and goes as a whole" {

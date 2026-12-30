@@ -324,9 +324,9 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
     if (m.kind == .plugin and m.state.plugin.entry != null) if (m.state.plugin.core != null) {
         const core = m.state.plugin.core.?;
         const retry = core == .live and core.live.failed.load(.acquire);
-        // A patch has no window. It opens in Pd.
+        // A patch has no window. It opens in the lab.
         g.center(.small, right - 23, y + 11, if (retry) style.red else style.teal, if (retry) "RETRY" else if (core == .pd) "EDIT" else "WINDOW", 0);
-        ui.hit(right - 46, y, 46, 20, .{ .edit = m.id });
+        ui.hit(right - 46, y, 46, 20, if (core == .pd) .{ .lab = .{ .open = m.id } } else .{ .edit = m.id });
         right -= 46;
         const open = ui.bay.of == m.id and ui.bay.page == .jacks;
         if (open) g.rect(right - 40, y + 3, 36, 16, style.cv);

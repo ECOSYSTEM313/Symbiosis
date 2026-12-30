@@ -45,6 +45,7 @@ pub fn main(init: std.process.Init) !void {
 
 // The rack includes Grain and the performance display embeds the same
 // lettering masks as the desktop. Keep their notices with the executable.
+// The build of the player adds the one of Pure Data.
 fn licenses(io: Io, repo: Dir, root: Dir) !void {
     try root.createDirPath(io, docs);
     try repo.copyFile("LICENSE", root, docs ++ "LICENSE", io, .{});

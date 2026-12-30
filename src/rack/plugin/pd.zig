@@ -12,6 +12,8 @@ const Label = @import("../label.zig");
 const Entry = @import("../plugin.zig").Entry;
 pub const Machine = @import("pd/machine.zig");
 pub const Package = @import("pd/package.zig");
+pub const Drawing = @import("pd/drawing.zig");
+pub const Draft = @import("pd/draft.zig");
 const Parameter = common.Parameter;
 const Desk = common.Desk;
 const Atomic = @import("wide").Value;
@@ -29,7 +31,15 @@ pub const starters = [_]Starter{
     .{ .name = "Sea Anemone", .files = &.{ part("Sea Anemone.pd"), part("anemone-voice.pd") } },
     .{ .name = "Blowhole", .files = &.{part("Blowhole.pd")} },
     .{ .name = "Fiddler Crab", .files = &.{part("Fiddler Crab.pd")} },
+    // Almost nothing, to begin a patch of one's own with.
+    .{ .name = "Empty Shell", .files = &.{part("Empty Shell.pd")} },
+    .{ .name = "Rock Pool", .files = &.{part("Rock Pool.pd")} },
 };
+/// What a new patch begins as.
+pub fn blank(sort: Entry.Sort) Entry {
+    const name = if (sort == .effect) "Rock Pool" else "Empty Shell";
+    return .{ .id = .{ .pd = .from(name) }, .maker = .from(maker), .name = .from(name), .sort = if (sort == .effect) .effect else .instrument, .path = if (sort == .effect) own ++ "Rock Pool" else own ++ "Empty Shell" };
+}
 /// Those that everybody has.
 pub fn list(alloc: std.mem.Allocator, all: *std.ArrayList(Entry)) !void {
     if (!possible) return;
@@ -107,6 +117,11 @@ checked: u64 = 0,
 needs_scan: Atomic(bool) = .init(false),
 /// What the patch has said.
 lines: std.ArrayList(Line) = .empty,
+/// Another number whenever the patch is another one, or runs anew.
+version: u32 = 0,
+/// For Undo: what the patch was when somebody last asked, and at which version.
+draft: ?*Draft = null,
+drafted: u32 = 0,
 /// Counts up with every line, for whoever draws them.
 heard: usize = 0,
 shown: usize = 0,
@@ -225,6 +240,7 @@ pub fn close(x: *Pd) void {
     const alloc = x.alloc;
     x.room.close(alloc);
     if (x.next) |*r| r.close(alloc);
+    if (x.draft) |d| d.release();
     x.package.deinit();
     x.values.deinit(alloc);
     x.lines.deinit(alloc);
@@ -309,6 +325,7 @@ pub fn run(x: *Pd, frames: usize) bool {
     m.enter();
     defer m.leave();
     m.start();
+    m.obey();
     for (r.asked, r.want, 0..) |*q, *w, i| if (q.load(.monotonic) and q.swap(false, .acquire)) {
         _ = m.turn(i, w.load(.monotonic));
     };
@@ -348,6 +365,7 @@ pub fn run(x: *Pd, frames: usize) bool {
         // Somebody turns it right now.
         if (!r.asked[i].load(.monotonic)) x.values.set(i, v);
     };
+    m.show();
     return true;
 }
 fn seven(v: f32) u7 {
@@ -387,6 +405,7 @@ pub fn restart(x: *Pd, _: common.Plugs) void {
     }
 }
 fn swap(x: *Pd, r: Room) void {
+    x.version +%= 1;
     x.drain(x.room.machine);
     x.room.close(x.alloc);
     x.room = r;
@@ -500,6 +519,97 @@ pub fn again(x: *Pd) !void {
     x.package = package;
     if (x.free) Allowed.put(&x.package, true);
     x.stamp = x.stampOf();
+    x.version +%= 1;
+}
+/// Main thread: the one that is heard as soon as the audio thread lets go, or already.
+pub fn latest(x: *const Pd) *Machine {
+    return if (x.next) |*r| r.machine else x.room.machine;
+}
+/// Main thread: one of its patches has another text now, or it gets a new one. That is
+/// about the song and not about a file, so it does not follow its file any more. With
+/// `anew` it begins again with it. Otherwise whoever asks has seen to it that what
+/// plays is the same already.
+pub fn rewrite(x: *Pd, name: []const u8, text: []const u8, anew: bool) !void {
+    x.remember();
+    const was = x.linked;
+    if (was) x.pack(x.room.machine, &x.package);
+    x.linked = false;
+    errdefer x.linked = was;
+    if (anew) {
+        var package = try x.package.copy();
+        errdefer package.deinit();
+        try package.replace(name, text);
+        const now = try x.settings(x.alloc);
+        defer x.alloc.free(now);
+        const r = try x.make(&package, now);
+        if (x.next) |*old| old.close(x.alloc);
+        x.next = r;
+        x.package.deinit();
+        x.package = package;
+    } else try x.package.replace(name, text);
+    if (x.free) Allowed.put(&x.package, true);
+    x.version +%= 1;
+}
+/// Main thread: the patch as it is now, for Undo. It stays the same one for as long as
+/// the patch does.
+pub fn sketch(x: *Pd) !*Draft {
+    if (x.draft) |d| if (x.drafted == x.version or d.same(&x.package, x.linked)) {
+        x.drafted = x.version;
+        return d;
+    };
+    const d = try Draft.make(x.alloc, &x.package, x.path, x.linked, x.draft);
+    if (x.draft) |old| old.release();
+    x.draft = d;
+    x.drafted = x.version;
+    return d;
+}
+/// The knobs of the patch that is about to be another one, for whoever brings it back.
+fn remember(x: *Pd) void {
+    const d = x.draft orelse return;
+    // Between two patches nobody knows yet which knobs there are.
+    if (x.next != null or x.needs_scan.load(.acquire)) return;
+    const now = x.settings(x.alloc) catch return;
+    x.alloc.free(d.settings);
+    d.settings = now;
+}
+/// Main thread: Undo brings a patch back. Knobs that both have stay where they are now.
+/// One that follows a file is about that file, and what is in there counts.
+pub fn revert(x: *Pd, d: *Draft) !void {
+    if (x.draft == d and x.drafted == x.version) return;
+    if (d.linked and x.linked) return;
+    x.remember();
+    _ = d.hold();
+    errdefer d.release();
+    if (!d.linked or std.meta.isError(x.link(d.path))) {
+        var all: std.ArrayList(Package.Setting) = .empty;
+        defer all.deinit(x.alloc);
+        const now = try x.settings(x.alloc);
+        defer x.alloc.free(now);
+        try all.appendSlice(x.alloc, now);
+        for (d.settings) |s| {
+            for (now) |t| {
+                if (t.id == s.id) break;
+            } else try all.append(x.alloc, s);
+        }
+        var package = try d.unpack(x.alloc);
+        errdefer package.deinit();
+        const was = .{ x.linked, x.free };
+        x.linked = false;
+        x.free = Allowed.has(&package);
+        errdefer {
+            x.linked = was[0];
+            x.free = was[1];
+        }
+        const r = try x.make(&package, all.items);
+        if (x.next) |*old| old.close(x.alloc);
+        x.next = r;
+        x.package.deinit();
+        x.package = package;
+        x.version +%= 1;
+    }
+    if (x.draft) |old| old.release();
+    x.draft = d;
+    x.drafted = x.version;
 }
 /// Main thread: it may or may not write files and use the network from now on.
 pub fn allow(x: *Pd, on: bool) void {

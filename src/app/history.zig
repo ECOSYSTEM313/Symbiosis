@@ -2,13 +2,14 @@
 //! it was after the last one, and kept if anything has changed. Modules that
 //! are gone from the rack stay alive here, so they come back as they were.
 //! Playback, the selection, what is inside plugins and sounds that are still
-//! recorded are not part of it.
+//! recorded are not part of it. A patch for Pure Data is, for it is built here.
 const std = @import("std");
 const Session = @import("session.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Timeline = Session.Timeline;
 const Protein = Module.Protein;
+const Pd = Module.Plugin.Pd;
 const Label = @import("../rack/label.zig");
 const Tempo = @import("../rack/tempo.zig");
 const Steps = @import("steps.zig");
@@ -24,6 +25,7 @@ pub const Entry = struct {
     pad: u8,
     off: bool,
     text: ?*Protein.Text = null,
+    draft: ?*Pd.Draft = null,
     // Only devices that send MIDI need the extra space in each undo state.
     goal: ?*const Label = null,
     courier: ?*const Module.Courier.Config = null,
@@ -31,6 +33,17 @@ pub const Entry = struct {
 /// What somebody has built, if that is what a module is.
 pub fn textOf(m: *const Module) ?*Protein.Text {
     return if (m.state == .protein) m.state.protein.text else null;
+}
+fn patchOf(m: *const Module) ?*Pd {
+    if (!Pd.possible or m.state != .plugin) return null;
+    const c = m.state.plugin.core orelse return null;
+    return if (c == .pd) c.pd else null;
+}
+/// Whether a patch is still the one that it was. One that follows a file is that file.
+fn stands(d: ?*const Pd.Draft, m: *const Module) bool {
+    const x = patchOf(m) orelse return true;
+    const y = d orelse return true;
+    return x.linked and y.linked or x.draft == y and x.drafted == x.version;
 }
 pub const State = struct {
     arena: std.heap.ArenaAllocator,
@@ -81,6 +94,7 @@ pub fn deinit(h: *History, alloc: std.mem.Allocator) void {
 fn forget(alloc: std.mem.Allocator, x: *State) void {
     for (x.modules) |m| {
         if (m.text) |t| t.release();
+        if (m.draft) |d| d.release();
         m.module.release();
     }
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
@@ -113,6 +127,7 @@ pub fn mark(h: *History, s: *Session) !void {
     Timeline.seal(s);
     s.syncScenes();
     h.settle(s);
+    try sketch(s);
     if (h.states.items.len > 0) {
         const last = h.states.items[h.now];
         const spoken = std.mem.eql(u8, last.lyrics, s.lyrics.text.items);
@@ -139,8 +154,26 @@ pub fn mark(h: *History, s: *Session) !void {
 pub fn amend(h: *History, s: *Session) !void {
     Timeline.seal(s);
     h.settle(s);
+    try sketch(s);
     if (h.states.items.len == 0 or same(h.states.items[h.now], s) and std.mem.eql(u8, h.states.items[h.now].lyrics, s.lyrics.text.items)) return;
     try h.replace(s);
+}
+fn sketch(s: *const Session) !void {
+    for (s.patch.modules.items) |m| if (patchOf(m)) |x| {
+        _ = try x.sketch();
+    };
+}
+/// The knobs of a patch come a moment after it has changed. They belong to that change.
+pub fn learn(h: *History, m: *const Module) void {
+    if (h.states.items.len == 0) return;
+    const x = h.states.items[h.now];
+    var i: usize = 0;
+    for (x.modules) |e| {
+        if (e.module == m) for (x.settings[i..][0..m.params.len], 0..) |*to, k| {
+            to.* = m.get(k);
+        };
+        i += e.module.params.len;
+    }
 }
 fn replace(h: *History, s: *Session) !void {
     const alloc = s.engine.alloc;
@@ -163,7 +196,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     var settings: std.ArrayList(i32) = .empty;
     const modules = try a.alloc(Entry, s.patch.modules.items.len);
     for (modules, s.patch.modules.items) |*e, m| {
-        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic), .text = textOf(m) };
+        e.* = .{ .module = m, .parent = m.parent, .pad = m.pad, .off = m.off.load(.monotonic), .text = textOf(m), .draft = if (patchOf(m)) |x_| x_.draft else null };
         switch (m.state) {
             .pigeon => |p| {
                 const name = try a.create(Label);
@@ -233,6 +266,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     for (modules) |m| {
         m.module.refs += 1;
         if (m.text) |t| _ = t.hold();
+        if (m.draft) |d| _ = d.hold();
     }
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
         if (k.refs == 1 and k.slot.body == .sound) k.slot.body.sound.comp.hold();
@@ -283,7 +317,7 @@ fn same(x: *const State, s: *const Session) bool {
     if (x.modules.len != s.patch.modules.items.len or x.cables.len != s.patch.cables.items.len or x.reins.len != s.patch.reins.items.len or x.places.len != s.places.items.len or x.strips.len != s.strips.items.len or x.links.len != s.remote.links.items.len) return false;
     var i: usize = 0;
     for (x.modules, s.patch.modules.items) |e, m| {
-        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or e.text != textOf(m)) return false;
+        if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or e.text != textOf(m) or !stands(e.draft, m)) return false;
         if (e.goal) |name| if (!std.mem.eql(u8, name.text(), m.state.pigeon.name.text())) return false;
         if (e.courier) |cfg| if (!std.meta.eql(cfg.*, m.state.courier.config)) return false;
         for (0..m.params.len) |k| if (x.settings[i + k] != m.get(k)) return false;
@@ -328,6 +362,7 @@ pub fn undo(h: *History, s: *Session) !bool {
 pub fn redo(h: *History, s: *Session) !bool {
     Session.Hands.end(s);
     h.settle(s);
+    try sketch(s);
     if (h.now + 1 >= h.states.items.len or !same(h.states.items[h.now], s)) return false;
     try h.restore(s, h.now + 1);
     return true;
@@ -374,6 +409,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     errdefer for (&lines) |*l| Timeline.free(alloc, l);
     for (x.lines, lines[0..x.lines.len]) |from, *l| l.* = try Timeline.copied(alloc, from);
     for (x.modules) |e| if (e.text) |t| try e.module.state.protein.restore(t);
+    for (x.modules) |e| if (e.draft) |d| if (patchOf(e.module)) |p| try p.revert(d);
     // Nothing can fail from here on, but for the plan at the end.
     Session.Mix.finish(s, false);
     for (&s.mix.scenes, x.mix) |*scene, saved| {

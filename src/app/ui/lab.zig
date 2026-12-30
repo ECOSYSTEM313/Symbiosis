@@ -11,8 +11,10 @@ const Module = @import("../../rack/module.zig");
 const Screen = @import("../screen.zig");
 const Script = @import("script.zig");
 const Shapes = @import("shapes.zig");
+const Entry = Module.Plugin.Entry;
 const style = @import("style.zig");
 const panel = @import("panel.zig");
+pub const Pond = @import("pond.zig");
 const Area = style.Area;
 const Protein = Module.Protein;
 const Program = protein.Program;
@@ -34,6 +36,8 @@ pub const Press = union(enum) {
     /// The page to begin on, and what is on it.
     start,
     fresh: protein.Sort,
+    /// A new patch for Pure Data.
+    pure: Entry.Sort,
     copy: u16,
     /// What can be done with the open one.
     trial,
@@ -54,6 +58,8 @@ pub const Press = union(enum) {
     value: Input,
     code,
     accept: u8,
+    /// A patch for Pure Data, which has a page of its own.
+    pond: Pond.Press,
 };
 pub const Grip = union(enum) {
     pan: struct { x: i32, y: i32 },
@@ -64,6 +70,7 @@ pub const Grip = union(enum) {
     /// From the left.
     block: struct { what: What, x: i32, y: i32, moved: bool = false },
     code,
+    pond: Pond.Grip,
 };
 const What = union(enum) { op: ?blocks.Op, knob };
 const End = struct { box: Name, row: u8 };
@@ -81,7 +88,9 @@ const Node = struct {
 };
 const most_nodes = Program.most_boxes + Program.most_knobs + 4;
 
+/// A Protein or a patch for Pure Data.
 id: u32 = 0,
+pond: Pond = .{},
 mode: Mode = .both,
 /// Shows the page to begin on, although something is open.
 starts: bool = false,
@@ -141,6 +150,7 @@ const row_h = 15;
 const gap = 38;
 
 pub fn deinit(l: *Lab, alloc: Alloc) void {
+    l.pond.deinit(alloc);
     l.leaveText(alloc);
     l.script.deinit(alloc);
     var it = l.drafts.valueIterator();
@@ -155,6 +165,7 @@ pub fn reset(l: *Lab, alloc: Alloc) void {
     while (it.next()) |x| alloc.free(x.*);
     l.drafts.clearRetainingCapacity();
     l.leaveText(alloc);
+    l.pond.reset(alloc);
     l.id = 0;
     l.starts = false;
 }
@@ -181,7 +192,11 @@ fn module(ui: *const Ui, s: *const Session) ?*Module {
     return if (m.state == .protein) m else null;
 }
 pub fn inSight(ui: *const Ui, s: *const Session) bool {
-    return ui.view == .lab and !ui.lab.starts and module(ui, s) != null;
+    return ui.view == .lab and !ui.lab.starts and (module(ui, s) != null or Pond.module(ui, s) != null);
+}
+/// Whether a patch for Pure Data is open, and not a Protein.
+fn wet(ui: *const Ui, s: *const Session) bool {
+    return Pond.module(ui, s) != null;
 }
 fn nano() u64 {
     return @intFromFloat(@as(f64, @floatFromInt(Midi.now())) / Midi.second() * 1e9);
@@ -190,13 +205,13 @@ fn nano() u64 {
 /// Turns to the lab. It opens what was touched last, or what the open track has.
 pub fn enter(ui: *Ui, s: *Session) void {
     const l = &ui.lab;
-    if (ui.focus == .device) if (s.patch.find(ui.focus.device)) |m| if (m.state == .protein) {
+    if (ui.focus == .device) if (s.patch.find(ui.focus.device)) |m| if (m.state == .protein or Pond.isPatch(m)) {
         l.id = m.id;
         l.starts = false;
     };
-    if (module(ui, s) == null) {
+    if (module(ui, s) == null and !wet(ui, s)) {
         l.id = 0;
-        for (s.patch.modules.items) |m| if (m.state == .protein and (l.id == 0 or s.chainOf(m.id) == s.open.strip and !ui.master)) {
+        for (s.patch.modules.items) |m| if ((m.state == .protein or Pond.isPatch(m)) and (l.id == 0 or s.chainOf(m.id) == s.open.strip and !ui.master)) {
             l.id = m.id;
         };
         l.starts = l.id == 0;
@@ -205,6 +220,7 @@ pub fn enter(ui: *Ui, s: *Session) void {
     sync(ui, s);
 }
 pub fn leave(ui: *Ui, s: *Session) void {
+    if (wet(ui, s)) return Pond.leave(ui, s);
     if (module(ui, s)) |m| m.state.protein.seen.store(false, .monotonic);
 }
 pub fn open(ui: *Ui, s: *Session, id: u32) void {
@@ -220,6 +236,7 @@ pub fn open(ui: *Ui, s: *Session, id: u32) void {
 }
 /// Follows the text of the module, whoever has changed it.
 pub fn sync(ui: *Ui, s: *const Session) void {
+    if (wet(ui, s)) return Pond.sync(ui, s);
     follow(ui, s) catch |e| ui.say(e);
 }
 fn follow(ui: *Ui, s: *const Session) !void {
@@ -268,6 +285,7 @@ fn follow(ui: *Ui, s: *const Session) !void {
 }
 /// Tries the text now. False if it does not play, and then what is wrong stands below it.
 pub fn flush(ui: *Ui, s: *Session) bool {
+    if (wet(ui, s)) return Pond.flush(ui, s);
     const l = &ui.lab;
     if (!l.dirty) return true;
     const m = module(ui, s) orelse return true;
@@ -554,12 +572,14 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             return;
         },
         .start => {
-            l.starts = !l.starts or module(ui, s) == null;
+            l.starts = !l.starts or module(ui, s) == null and !wet(ui, s);
             l.shapes.read(s.engine.alloc, ui.io) catch |e| ui.say(e);
             return;
         },
         .fresh => |sort| return ui.say(make(ui, s, &.{ .sort = sort, .name = "", .what = "", .text = protein.library.empty(sort) })),
+        .pure => |sort| return ui.say(pure(ui, s, sort)),
         .copy => |i| if (i < l.shapes.all.len) return ui.say(make(ui, s, &l.shapes.all[i])),
+        .pond => |x_| return Pond.press(ui, s, x_, x, y, twice),
         .shelf => |x_| return l.closed.toggle(x_),
         .block, .knob => {
             const it: What = if (what == .block) .{ .op = what.block } else .knob;
@@ -687,14 +707,15 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             g.y = y;
         },
         .code => if (parts(ui).code) |a| l.script.drag(a, x, y),
+        .pond => Pond.move(ui, s, x, y),
     }
-    _ = s;
 }
 pub fn drop(ui: *Ui, s: *Session, grip: *const Grip, x: i32, y: i32) void {
     const l = &ui.lab;
     const alloc = s.engine.alloc;
     switch (grip.*) {
         .pan, .code => {},
+        .pond => |*g| Pond.drop(ui, s, g, x, y),
         .node => |g| if (g.moved) {
             const i = l.find(g.name.text()) orelse return;
             const at = Sheet.Spot{ .x = l.nodes[i].x, .y = l.nodes[i].y };
@@ -771,6 +792,7 @@ fn back(l: *const Lab, from: []const u8, to: []const u8) bool {
 }
 /// Typing has ended.
 pub fn finish(ui: *Ui, s: *Session) void {
+    if (wet(ui, s)) return Pond.finish(ui, s);
     const f = ui.lab.field;
     const alloc = s.engine.alloc;
     const new = std.mem.trim(u8, ui.text.text(), " ");
@@ -805,6 +827,7 @@ pub fn finish(ui: *Ui, s: *Session) void {
 
 /// A key while the text has them.
 pub fn letter(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) void {
+    if (wet(ui, s)) return Pond.letterKey(ui, s, ch, mods);
     const l = &ui.lab;
     const m = module(ui, s) orelse {
         ui.typing = .none;
@@ -834,6 +857,7 @@ pub fn letter(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) void {
 }
 /// What the menus mean while the text has the keys. False if it is none of its business.
 pub fn edits(ui: *Ui, s: *Session, what: Ui.Command) bool {
+    if (wet(ui, s)) return Pond.edits(ui, s, what);
     const l = &ui.lab;
     const alloc = s.engine.alloc;
     if (module(ui, s) == null) return false;
@@ -882,6 +906,7 @@ pub fn edits(ui: *Ui, s: *Session, what: Ui.Command) bool {
 pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
     const l = &ui.lab;
     if (!inSight(ui, s)) return false;
+    if (wet(ui, s)) return Pond.command(ui, s, what);
     const i = l.find(l.chosen.text());
     switch (what) {
         .undo => {
@@ -921,6 +946,7 @@ pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
     const l = &ui.lab;
     if (!inSight(ui, s)) return false;
+    if (wet(ui, s)) return Pond.key(ui, s, ch, mods);
     switch (ch) {
         0xf700...0xf703 => {
             const n = &l.nodes[l.find(l.chosen.text()) orelse return false];
@@ -940,6 +966,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
 pub fn tick(ui: *Ui, s: *Session) bool {
     const l = &ui.lab;
     if (!inSight(ui, s)) return false;
+    if (wet(ui, s)) return Pond.tick(ui, s);
     var news = l.held != module(ui, s).?.state.protein.text;
     sync(ui, s);
     const p = module(ui, s).?.state.protein;
@@ -1001,6 +1028,19 @@ fn make(ui: *Ui, s: *Session, shape: *const Shape) !void {
         .effect => "It stands on this track. Drag blocks from the left onto the sheet, or write.",
         .filter, .control => "It is in the rack, and waits for its cables: RACK. Drag blocks from the left onto the sheet, or write.",
     };
+}
+/// A patch with almost nothing in it. It belongs to the song from the first moment.
+fn pure(ui: *Ui, s: *Session, sort: Entry.Sort) !void {
+    _ = flush(ui, s);
+    var before: u32 = 0;
+    for (s.patch.modules.items) |m| before = @max(before, m.id);
+    const e = Pond.Pd.blank(sort);
+    try ui.settleShape(s, .{ .plugin = &e }, if (sort == .effect) .effect else .osc);
+    const id = for (s.patch.modules.items) |m| {
+        if (m.id > before and Pond.isPatch(m)) break m.id;
+    } else return error.Gone;
+    open(ui, s, id);
+    ui.status = "A small patch to begin with. A double click on a bare place writes a new box, and a drag from an outlet is a cord.";
 }
 /// Another one like the open one, under a name of its own.
 fn copy(ui: *Ui, s: *Session) !void {
@@ -1086,6 +1126,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         l.start_y += dy;
         return;
     }
+    if (wet(ui, s)) return Pond.wheel(ui, dx, dy);
     const at = parts(ui);
     if (at.code) |a| if (a.has(x, y)) return l.script.scroll(a, dx, dy);
     l.pan_x += dx;
@@ -1097,6 +1138,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     const l = &ui.lab;
     const m = module(ui, s);
+    if (!l.starts and wet(ui, s)) return Pond.draw(ui, s);
     if (l.starts or m == null or l.held == null) return drawStart(ui, s);
     const at = parts(ui);
     g.rect(at.head.x, at.head.y, at.head.w, at.head.h, style.panel);
@@ -1455,6 +1497,7 @@ fn drawScope(ui: *Ui, p: *const Protein, a: Area) void {
 }
 /// The blocks that suit what is open, at the left.
 pub fn drawShelf(ui: *Ui, s: *const Session) void {
+    if (wet(ui, s)) return Pond.drawShelf(ui, s);
     const g = &ui.screen;
     const l = &ui.lab;
     const a = ui.areas().side;
@@ -1508,7 +1551,7 @@ fn item(ui: *Ui, a: Area, y: i32, name: []const u8, what: []const u8, color: u32
 }
 /// Whether the blocks take the place of the browser.
 pub fn shelves(ui: *const Ui, s: *const Session) bool {
-    return inSight(ui, s) and ui.lab.held != null;
+    return inSight(ui, s) and (wet(ui, s) or ui.lab.held != null);
 }
 /// A new one, a copy of another one, or one that is there already.
 fn drawStart(ui: *Ui, s: *const Session) void {
@@ -1522,7 +1565,7 @@ fn drawStart(ui: *Ui, s: *const Session) void {
     const wide = @divTrunc(a.w - 24, columns);
     var y = a.y + 14 - l.start_y;
     g.text(.value, a.x + 16, y, style.bright, "Build a device of your own");
-    if (module(ui, s) != null) ui.small(a.x + a.w - 70, y, 56, 18, "← BACK", style.dim, false, .{ .lab = .start });
+    if (module(ui, s) != null or wet(ui, s)) ui.small(a.x + a.w - 70, y, 56, 18, "← BACK", style.dim, false, .{ .lab = .start });
     y += 24;
     g.text(.small, a.x + 16, y, style.dim, style.fit("It is made of blocks and cables, or of text: both show the same. If it breaks, only it falls silent.", style.small(a.w - 32)));
     y += 24;
@@ -1540,16 +1583,32 @@ fn drawStart(ui: *Ui, s: *const Session) void {
         ui.hit(x, y, w, 44, .{ .lab = .{ .fresh = sort } });
     }
     y += 58;
+    if (Pond.Pd.possible) {
+        g.text(.small, a.x + 16, y, style.dim, style.fit("OR A PATCH FOR PURE DATA, WITH BOXES AND CORDS AS PD HAS THEM", style.small(a.w - 32)));
+        y += 18;
+        const kinds = [_]Entry.Sort{ .instrument, .effect };
+        for (kinds, [_][]const u8{ "+ Instrument", "+ Effect" }, [_][]const u8{ "notes come in, sound goes out", "stands between adc~ and dac~" }, 0..) |sort, name, what, i| {
+            const w = @divTrunc(a.w - 24, 4) - 8;
+            const x = a.x + 12 + @as(i32, @intCast(i)) * @divTrunc(a.w - 24, 4);
+            g.rect(x, y, w, 44, style.panel);
+            g.rect(x, y, w, 2, style.colorOfSort(sort));
+            g.frame(x, y, w, 44, style.edge);
+            g.text(.body, x + 8, y + 9, style.bright, style.fit(name, style.body(w - 12)));
+            g.text(.small, x + 8, y + 26, style.dim, style.fit(what, style.small(w - 12)));
+            ui.hit(x, y, w, 44, .{ .lab = .{ .pure = sort } });
+        }
+        y += 58;
+    }
     var some: i32 = 0;
-    for (s.patch.modules.items) |m| if (m.state == .protein) {
+    for (s.patch.modules.items) |m| if (m.state == .protein or Pond.isPatch(m)) {
         if (some == 0) {
             g.text(.small, a.x + 16, y, style.dim, "OPEN ONE OF THIS SONG");
             y += 18;
         }
         const x = a.x + 12 + @mod(some, columns) * wide;
         const at = y + @divTrunc(some, columns) * 20;
-        const p = m.state.protein;
-        entry(ui, x, at, wide - 8, p.name.text(), if (s.stripOf(m.id)) |i| s.title(i, &room_) else "In the rack", colorOfSort(p.sort), .{ .open = m.id });
+        const color = if (m.state == .protein) colorOfSort(m.state.protein.sort) else style.colorOfSort(m.state.plugin.sort() orelse .effect);
+        entry(ui, x, at, wide - 8, m.title(), if (s.stripOf(m.id)) |i| s.title(i, &room_) else "In the rack", color, .{ .open = m.id });
         some += 1;
     };
     if (some > 0) y += (@divTrunc(some - 1, columns) + 1) * 20 + 14;
@@ -1582,6 +1641,7 @@ fn entry(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, what: []const u8, co
 }
 pub fn hint(ui: *const Ui, s: *const Session) []const u8 {
     if (!inSight(ui, s)) return "Choose what it should be, or copy one that comes close.";
+    if (wet(ui, s)) return Pond.hint(ui);
     if (ui.typing == .code) return "Lines give names to what blocks do. Tab takes the word that is offered, Esc ends typing.";
     return "Drag blocks onto the sheet and cables from dot to dot. Double clicks write: into a box, or on a bare place. Delete takes a box away.";
 }

@@ -21,13 +21,27 @@ A patch with `inlet` or `outlet` at the top is a part of another patch, and the 
 
 Pd works in blocks of 64 frames, and so does the rack. A patch adds no delay in normal playback. Notes begin with a block, so up to 1.3 ms early or late at 48 kHz.
 
+## The patch editor
+
+**EDIT** opens the patch on the page **LAB**. The editor is our own and part of the window of Symbiosis. It does not start Pd or Tcl/Tk. What it writes is a normal `.pd` text, and lines that it does not change stay as they were, letter for letter.
+
+- A new cord or one less is made in the patch that is playing, without a break. Everything else opens the new patch beside the old one, which changes over between two blocks. Delay lines and envelopes begin anew then, and the knobs stay where they are.
+- Moving a box does not touch the sound, except for `inlet`, `outlet` and controls without a name. Their order depends on where they are.
+- If Pd cannot open what was drawn, the patch from before goes on.
+- A box with a red name is an object that this Pd does not have. It keeps its cords.
+- Changing an abstraction changes it for every box that uses it. The page shows the first copy of a `clone`.
+- A change belongs to the song. A device that followed a file stops doing so, and the file is not written. Undo makes it follow the file again.
+- A setting is known by its name, so a control that gets another name is a new setting. Clips and macros that moved the old one do not move it.
+
+Not in the editor yet: drawing into arrays, colors, fonts and places of labels, new abstractions as files of their own, data structures, zoom, and values on a `vu`. **IN PD** opens the patch in Pd for these.
+
 ## Where a patch lives
 
-A device that comes from a file follows this file. When you save the file in Pd, the device opens the new patch beside the old one and changes over between two blocks. Abstractions and sounds in the folder count too. As long as the device follows a file, undo and snapshots only move its knobs.
+A device that comes from a file follows this file. When you save the file in Pd, the device opens the new patch beside the old one and changes over between two blocks. Abstractions and sounds in the folder count too. As long as the device follows a file, snapshots and steps of Undo only move its knobs.
 
-The song keeps the patch itself, with the abstractions and sounds that it has opened, up to 48 MB. When you open the song again, it plays this copy and does not look for the file. **EDIT** begins to follow the file again if it is still the same. If it is gone or has changed, **EDIT** makes a copy of the song's version in `Music/Symbiosis/Patches`. **RELOAD** takes what is in the file now.
+The song keeps the patch itself, with the abstractions and sounds that it has opened, up to 48 MB. When you open the song again, it plays this copy and does not look for the file. **IN PD** begins to follow the file again if it is still the same, and opens it. If it is gone or has changed, **IN PD** makes a copy of the song's version in `Music/Symbiosis/Patches`. **RELOAD** takes what is in the file now.
 
-Files that a patch writes beside itself while it plays from a song are gone when the song is closed. **EDIT** gives it a folder that stays.
+Files that a patch writes beside itself while it plays from a song are gone when the song is closed. **IN PD** gives it a folder that stays.
 
 ## What is kept from a patch
 
@@ -43,7 +57,7 @@ What is not kept from it: patches run inside Symbiosis. A mistake in Pd itself, 
 ## What does not work
 
 - **Externals.** Only the objects of plain Pd are there, with those that come along with it: `bob~`, `bonk~`, `choice`, `fiddle~`, `loop~`, `lrshift~`, `pique`, `sigmund~`, `complex-mod~`, `hilbert~`, `output~` and `rev1~` to `rev3~`. A line under **JACKS** names each object that is missing. Patches for Pd-extended or purr-data often need more.
-- **The panel of the patch** is not shown. Its controls are settings of the device.
+- **The panel of the patch** is only shown in the editor, where **PLAY** makes its controls work. On the device, they are knobs.
 - **What a patch changes in itself** is not saved: numbers in arrays, texts, recorded sounds. Only the settings are.
 - Two devices with `fiddle~` can disturb each other's pitch. `sigmund~` does not have this problem.
 - MIDI system exclusive data and program changes stay outside.
@@ -55,8 +69,15 @@ Pd is a pinned dependency in [build.zig.zon](../build.zig.zon), like Ableton Lin
 
 - [pd.zig](../src/rack/plugin/pd.zig) is the fourth format of plug-ins beside Audio Units, CLAP and VST3. Everything that the rack does with plug-ins works from there.
 - [machine.zig](../src/rack/plugin/pd/machine.zig) is one running patch. Each has an instance of Pd. The wrapper libpd is not used.
-- [memory.zig](../src/rack/plugin/pd/memory.zig) replaces the memory of Pd, and [package.zig](../src/rack/plugin/pd/package.zig) is what a song keeps.
+- [memory.zig](../src/rack/plugin/pd/memory.zig) replaces the memory of Pd, and [package.zig](../src/rack/plugin/pd/package.zig) is what a song keeps. [draft.zig](../src/rack/plugin/pd/draft.zig) is what Undo keeps.
+- [drawing.zig](../src/rack/plugin/pd/drawing.zig) takes the text of a patch apart, changes it and writes it. [pond.zig](../src/app/ui/pond.zig) is the page.
 
 The build gives other names to the system calls in Pd's sources (`-Dopen=symbiosis_pd_open` and so on), which lead to our functions. The same is done with the lock and a few lists that all instances share, because Pd was made for one patch at a time. A new release of Pd needs a look at these places: the function `pureData` in [build.zig](../build.zig), and the layouts of structures at the top of machine.zig. [The tests](../src/rack/plugin/pd_tests.zig) turn every kind of control and read it back, so a layout that has changed is noticed.
 
 Measured on an M3 Pro: Sea Anemone with eight voices takes about 0.4 percent of a processor core. Opening it takes about a millisecond. While another thread opened and closed patches without a pause, a playing one waited 0.2 ms at most. The three patches sound the same on macOS and on ARM Linux with 64 and 32 bits, tried in a virtual machine.
+
+All 379 patches that come with Pd, and 976 others from open collections, were read and written again by the editor without a changed letter.
+
+## Licence
+
+Pd is under the [Standard Improved BSD License](https://github.com/pure-data/pure-data/blob/0.57-1/LICENSE.txt). It allows Symbiosis to include Pd, and asks that its text goes along. It is in the app as `PURE-DATA-LICENSE.txt`, and `zig build player` puts it into `share/doc/symbiosis`. Whoever packs the player for others has to take it along. The packages for the Linux image and for handhelds do so. Tcl/Tk, FFTW and the ASIO SDK of Steinberg are not used.

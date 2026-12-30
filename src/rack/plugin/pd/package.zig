@@ -52,6 +52,17 @@ pub fn add(p: *Package, name: []const u8, data: []const u8) !void {
     errdefer p.alloc.free(bytes);
     try p.files.append(p.alloc, .{ .name = own, .data = bytes });
 }
+/// Another text in the place of a file, or a new file.
+pub fn replace(p: *Package, name: []const u8, data: []const u8) !void {
+    for (p.files.items) |*f| if (std.mem.eql(u8, f.name, name)) {
+        if (p.size() - f.data.len + data.len > most) return error.TooLarge;
+        const bytes = try p.alloc.dupe(u8, data);
+        p.alloc.free(f.data);
+        f.data = bytes;
+        return;
+    };
+    try p.add(name, data);
+}
 /// Takes a file from a folder into it.
 pub fn read(p: *Package, folder: []const u8, name: []const u8) !void {
     if (!fits(name)) return error.PluginState;

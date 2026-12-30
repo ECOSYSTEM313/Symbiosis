@@ -815,7 +815,7 @@ test "patches for Pd are found without running anything, and parts of others are
             try std.testing.expectEqualStrings("main", e.name.text());
             try equal(Entry.Sort.instrument, e.sort);
         };
-        try equal(3, own);
+        try equal(Plugin.Pd.starters.len, own);
         // Two of the same name are two patches.
         try equal(2, found);
         if (round == 1) try equal(4, c.cache.count());
