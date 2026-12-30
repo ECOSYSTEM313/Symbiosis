@@ -25,6 +25,24 @@ Pd works in blocks of 64 frames, and so does the rack. A patch adds no delay in 
 
 **EDIT** opens the patch on the page **LAB**. The editor is our own and part of the window of Symbiosis. It does not start Pd or Tcl/Tk. What it writes is a normal `.pd` text, and lines that it does not change stay as they were, letter for letter.
 
+### Patching
+
+| To do this | Do this |
+|---|---|
+| A new box | Double-click a bare place and write, or drag one from the list on the left |
+| Find an object | Write what it shall do, such as `reverb` or `filter`. Tab takes the first suggestion |
+| A name that the patch has | After `r`, `s`, `throw~`, `catch~`, `delread~`, `tabread` and their like, Tab fills it in |
+| A cord | Drag from dot to dot. The dots that can take it light up |
+| A new box at the end of a cord | Drag from a dot into the open, and write |
+| A box in the middle of a cord | Double-click the cord and write, or drop a box without cords on it |
+| Cut cords | Hold Option and drag across them |
+| Cords from one box to the next | Choose them and press J, or **JOIN**. A sound goes to both inlets of `dac~` |
+| Boxes into one line | Choose them and press T, or **TIDY** |
+| Find a box in the patch | Write in the search field on the left. Matching boxes are framed |
+
+J and T do not work while the keys of the computer play notes. **JOIN** and **TIDY** do.
+
+
 - A new cord or one less is made in the patch that is playing, without a break. Everything else opens the new patch beside the old one, which changes over between two blocks. Delay lines and envelopes begin anew then, and the knobs stay where they are.
 - Moving a box does not touch the sound, except for `inlet`, `outlet` and controls without a name. Their order depends on where they are.
 - If Pd cannot open what was drawn, the patch from before goes on.

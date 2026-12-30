@@ -1,4 +1,5 @@
-//! Six caps for the long faders of the desk.
+//! Nine caps for the long faders of the desk.
+const std = @import("std");
 const Screen = @import("../../screen.zig");
 const Palette = @import("kit.zig").Palette;
 
@@ -9,8 +10,11 @@ pub const Fader = enum {
     flat,
     wood,
     pebble,
+    broadcast,
+    lever,
+    british,
 
-    pub const names = [_][]const u8{ "Wedge", "Chrome", "Saddle", "Flat", "Wood", "Pebble" };
+    pub const names = [_][]const u8{ "Wedge", "Chrome", "Saddle", "Flat", "Wood", "Pebble", "Broadcast", "Lever", "British" };
 };
 pub const cap_height: i32 = 32;
 pub const cap_width: i32 = 42;
@@ -19,6 +23,11 @@ pub const cap_width: i32 = 42;
 pub fn draw(g: *Screen, what: Fader, p: *const Palette, x: i32, y: i32, ink: u32, main: bool) void {
     const left = x - cap_width / 2;
     const at = y - cap_height / 2;
+    // A cap stands above the desk, so it throws a soft shadow below and to the right.
+    if (what != .flat and what != .pebble and what != .lever) for (0..3) |i| {
+        const k: i32 = @intCast(i);
+        g.tint(left + 1 + k, at + 4 + k, cap_width - 1, cap_height - 1, 0x000000, 34);
+    };
     switch (what) {
         .wedge => {
             // Heavy bakelite with an ivory bar.
@@ -62,6 +71,56 @@ pub fn draw(g: *Screen, what: Fader, p: *const Palette, x: i32, y: i32, ink: u32
             }
             g.rect(left + 1, y - 2, cap_width - 2, 4, Screen.mix(dark, 0x000000, 1, 2));
             g.rect(left + 3, y - 1, cap_width - 6, 2, ink);
+        },
+        .broadcast => {
+            // A round black top with a ring of ribs on a grey skirt, as on the desks of
+            // radio houses.
+            g.rect(left + 3, at + 1, cap_width - 6, cap_height - 2, 0x6e7276);
+            g.rect(left + 3, at + 1, cap_width - 6, 1, 0xc9cdd0);
+            g.rect(left + 3, at + cap_height - 2, cap_width - 6, 1, 0x3a3e42);
+            const cx: f32 = @floatFromInt(2 * x);
+            const cy: f32 = @floatFromInt(2 * y);
+            const r: f32 = cap_height - 4;
+            g.disc(cx, cy + 3, r, 0x050505, 0.5);
+            g.disc(cx, cy, r, 0x17181a, 1);
+            for (0..20) |k| {
+                const a = @as(f32, @floatFromInt(k)) * (std.math.tau / 20.0);
+                g.line(cx + @sin(a) * (r - 7), cy - @cos(a) * (r - 7), cx + @sin(a) * r, cy - @cos(a) * r, 2, if (k < 5 or k > 15) 0x55585c else 0x0a0b0c);
+            }
+            g.disc(cx, cy - 1, r * 0.62, if (main) p.trim else 0x2a2c30, 1);
+            g.disc(cx - 3, cy - 5, r * 0.34, Screen.mix(if (main) p.trim else 0x2a2c30, 0xffffff, 1, 5), 0.7);
+            g.disc(cx, cy, 4, ink, 1);
+        },
+        .lever => {
+            // A thin steel blade across the slot with an ivory tip.
+            g.tint(left + 8, y - 1, cap_width - 12, 10, 0x000000, 70);
+            g.rect(left + 6, y - 5, cap_width - 12, 10, 0x3c4246);
+            g.rect(left + 6, y - 5, cap_width - 12, 2, 0xaab2b6);
+            g.rect(left + 6, y + 3, cap_width - 12, 2, 0x1c2023);
+            const cy: f32 = @floatFromInt(2 * y);
+            const a: f32 = @floatFromInt(2 * left + 16);
+            const b: f32 = @floatFromInt(2 * (left + cap_width) - 16);
+            for ([_]f32{ a, b }) |tip| {
+                g.disc(tip, cy + 3, 13, 0x000000, 0.35);
+                g.disc(tip, cy, 13, if (main) p.trim else 0xe9dfc6, 1);
+                g.disc(tip - 3, cy - 4, 6, 0xfffaea, 0.9);
+            }
+            g.fine(2 * left + 26, 2 * y - 1, 2 * cap_width - 52, 3, ink);
+        },
+        .british => {
+            // A tall pale cap with a dished middle and the color of the channel below.
+            const body: u32 = if (main) 0xb5433b else 0xd8d5cc;
+            g.rect(left + 4, at - 1, cap_width - 8, cap_height + 2, body);
+            g.rect(left + 4, at - 1, cap_width - 8, 2, 0xffffff);
+            g.rect(left + 4, at + cap_height - 8, cap_width - 8, 9, ink);
+            g.rect(left + 4, at + cap_height, cap_width - 8, 1, Screen.mix(ink, 0x000000, 1, 2));
+            // Dished: dark above the middle and light below it.
+            for (0..6) |i| {
+                const k: i32 = @intCast(i);
+                g.rect(left + 6, y - 7 + k, cap_width - 12, 1, Screen.mix(body, 0x000000, @intCast(6 - i), 18));
+                g.rect(left + 6, y + 1 + k, cap_width - 12, 1, Screen.mix(body, 0xffffff, @intCast(i), 9));
+            }
+            g.rect(left + 4, y - 1, cap_width - 8, 2, 0x1b1d20);
         },
         .pebble => {
             // Two round ends, and between them the color of the track.

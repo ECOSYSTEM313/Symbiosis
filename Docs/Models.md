@@ -100,6 +100,9 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Aspen Grove 13 | Additive osc |
 | Opal 22 | Scanned osc |
 | Ruby 23 | Stochastic osc |
+| Tumbleweed 24 | Chaos osc |
+| Lark 25 | Choir voice |
+| Ammonite 26 | Early osc |
 | Lyrebird 14 | Complex osc |
 | Taproot 15 | Subharmonic osc |
 | Driftwood 17 | Struck and bowed |
@@ -139,6 +142,13 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Zorya F51 | Howling KR140UD12 |
 | Mimosa F52 | Dirty CD4069 |
 | Nunki F53 | Vocal diode bridge |
+| Icicle F55 | Experimental filter |
+| Resin F56 | Coil and bells |
+| Mangrove F57 | Variable-Q filter |
+| Toad F58 | Resonant gate |
+| Walrus F59 | Studio filter |
+| Shale F60 | Early filters |
+| Lamprey F61 | Diode ladder |
 
 ## A · Envelopes, amplifiers and modulation
 
@@ -280,6 +290,7 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Oxbow T09 | Time bender |
 | Delay T10 | Delay |
 | DICE T11 | Modular stutter |
+| Rainfall T12 | 16-band delay |
 
 ## R · Reverb and space
 
@@ -353,5 +364,6 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Mantis K32 | Chip FM drums |
 | Locust K33 | Chip cymbals |
 | Coyote K34 | Stiff looped skin |
+| Boar K35 | Six-tone drum |
 | Millipede | Drum sequencer |
 | TON 618 | Impacts |

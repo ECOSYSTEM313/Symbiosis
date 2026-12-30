@@ -502,3 +502,142 @@ fn stir(seed: u64) !void {
         try same(f.data, again);
     };
 }
+
+/// A new patch with everything taken out of it.
+fn bare() !Test {
+    const t = try begun(.effect);
+    errdefer t.deinit();
+    t.ui.draw(t.s);
+    clicks(t, Pond.inWindow(t.ui, 900, 20), 1);
+    order(t, .all);
+    order(t, .delete);
+    try equal(0, cords(t));
+    return t;
+}
+/// The middle of the cord between two boxes, in the window.
+fn onCord(t: Test, from: []const u8, to: []const u8, in: u16) ![2]i32 {
+    const a = Pond.dot(t.ui, .{ .box = try box(t, from), .index = 0 }, true);
+    const b = Pond.dot(t.ui, .{ .box = try box(t, to), .index = in }, false);
+    return .{ @divTrunc(a[0] + b[0], 2), @divTrunc(a[1] + b[1], 2) };
+}
+fn cords(t: Test) usize {
+    t.ui.draw(t.s);
+    return t.ui.lab.pond.canvas.?.cords.items.len;
+}
+fn types(t: Test, says: []const u8) !void {
+    try equal(.code, std.meta.activeTag(t.ui.typing));
+    t.type_(says);
+    enter(t);
+}
+
+test "a box goes into the middle of a cord, by writing on it or by dropping it there" {
+    const t = try bare();
+    defer t.deinit();
+    try write(t, 400, 60, "osc~ 440");
+    try write(t, 400, 360, "dac~ 1 2");
+    try cord(t, "osc~ 440", 0, "dac~ 1 2", 0);
+    _ = run(t, 30);
+    const loud_ = run(t, 30);
+    try expect(loud_ > 0.5);
+    // A double click on the cord, and what is written stands in it.
+    clicks(t, try onCord(t, "osc~ 440", "dac~ 1 2", 0), 2);
+    try types(t, "*~ 0.1");
+    try equal(2, cords(t));
+    _ = run(t, 30);
+    const now = run(t, 30);
+    try expect(now > 0.03 and now < 0.2);
+    // One that has no cords, dropped on one, goes in as well.
+    try write(t, 600, 60, "lop~ 8000");
+    const at = middle(t, try box(t, "lop~ 8000"));
+    t.drag(at, try onCord(t, "*~ 0.1", "dac~ 1 2", 0));
+    try equal(3, cords(t));
+    // What cannot take a sound stays beside it, and the cord is whole.
+    try write(t, 600, 60, "metro 100");
+    t.drag(middle(t, try box(t, "metro 100")), try onCord(t, "osc~ 440", "*~ 0.1", 0));
+    try equal(3, cords(t));
+    try expect(std.mem.find(u8, t.ui.status, "fit") != null);
+}
+
+test "a cord pulled into the open asks for its box, and a stroke with Option cuts cords" {
+    const t = try bare();
+    defer t.deinit();
+    try write(t, 400, 60, "osc~ 440");
+    const from = Pond.dot(t.ui, .{ .box = try box(t, "osc~ 440"), .index = 0 }, true);
+    t.drag(from, .{ from[0] + 10, from[1] + 90 });
+    try types(t, "*~ 0.1");
+    try equal(1, cords(t));
+    // From an inlet it asks for where to come from.
+    try write(t, 700, 300, "dac~ 1 2");
+    const in = Pond.dot(t.ui, .{ .box = try box(t, "dac~ 1 2"), .index = 1 }, false);
+    t.drag(in, .{ in[0] + 80, in[1] - 80 });
+    try types(t, "noise~");
+    try equal(2, cords(t));
+    // The stroke crosses one of the two.
+    const mid = try onCord(t, "osc~ 440", "*~ 0.1", 0);
+    t.ui.twin = true;
+    t.drag(.{ mid[0] - 40, mid[1] }, .{ mid[0] + 40, mid[1] });
+    t.ui.twin = false;
+    try equal(1, cords(t));
+    try expect(std.mem.find(u8, t.ui.status, "cut") != null);
+    try undo(t);
+    try equal(2, cords(t));
+}
+
+test "chosen boxes get cords in a row and are put into line" {
+    const t = try bare();
+    defer t.deinit();
+    try write(t, 400, 60, "osc~ 440");
+    try write(t, 430, 120, "*~ 0.1");
+    try write(t, 380, 190, "dac~ 1 2");
+    order(t, .all);
+    _ = t.ui.key(t.s, 't', .{ .text = "t" });
+    _ = run(t, 2);
+    t.ui.draw(t.s);
+    const c = t.ui.lab.pond.canvas.?;
+    for ([_][]const u8{ "osc~ 440", "*~ 0.1", "dac~ 1 2" }) |name| try equal(380, c.boxes.items[try box(t, name)].x);
+    order(t, .all);
+    _ = t.ui.key(t.s, 'j', .{ .text = "j" });
+    // The sound goes to both sides.
+    try equal(3, cords(t));
+    _ = run(t, 30);
+    try expect(run(t, 30) > 0.03);
+    // Side by side they stay a row.
+    try write(t, 100, 500, "bng");
+    try write(t, 300, 505, "print");
+    t.drag(Pond.inWindow(t.ui, 60, 470), Pond.inWindow(t.ui, 420, 540));
+    try equal(2, t.ui.lab.pond.chosen.count());
+    _ = t.ui.key(t.s, 't', .{ .text = "t" });
+    _ = run(t, 2);
+    t.ui.draw(t.s);
+    const d = t.ui.lab.pond.canvas.?;
+    var rows: [2]i32 = undefined;
+    var n: usize = 0;
+    for (d.boxes.items, 0..) |*b, i| if (t.ui.lab.pond.chosen.has(i)) {
+        rows[n] = b.y;
+        n += 1;
+    };
+    try equal(rows[0], rows[1]);
+}
+
+test "what is offered finds objects by what they do, and names that the patch has" {
+    const t = try bare();
+    defer t.deinit();
+    try write(t, 400, 60, "s~ bus");
+    try write(t, 400, 120, "delwrite~ echo 500");
+    clicks(t, Pond.inWindow(t.ui, 406, 249), 2);
+    t.type_("r~ ");
+    _ = t.ui.key(t.s, '\t', .{});
+    enter(t);
+    try has(t, "r~ bus;", true);
+    clicks(t, Pond.inWindow(t.ui, 406, 309), 2);
+    t.type_("delread4~ e");
+    _ = t.ui.key(t.s, '\t', .{});
+    enter(t);
+    try has(t, "delread4~ echo;", true);
+    // No object begins with this, but one says that it is one.
+    clicks(t, Pond.inWindow(t.ui, 406, 369), 2);
+    t.type_("reverb");
+    _ = t.ui.key(t.s, '\t', .{});
+    enter(t);
+    try has(t, "rev3~;", true);
+}

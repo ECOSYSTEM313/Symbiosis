@@ -159,6 +159,7 @@ pub fn housing(kind: Module.Kind) []const u8 {
         .hammerhead => "Ember",
         .cowbird => "Amber Glow",
         .razorbill => "Silver",
+        .boar => "Evergreen",
         .hailstone => "Graphite",
         .starfall => "Neon",
         .taiga => "Blue Steel",

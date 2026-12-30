@@ -2037,6 +2037,25 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
+### Boar K35, Six-tone drum
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 20 to 1000, 70 |
+| SPREAD | 0 to 100, 35 |
+| SHAPE | 0 to 100, 20 |
+| SWEEP | 0 to 5, 1.2 |
+| FALL MS | 5 to 600, 50 |
+| DECAY MS | 20 to 4000, 500 |
+| ATTACK | 0 to 100, 30 |
+| FOLD | 0 to 100, 30 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
 ### Millipede, Drum sequencer
 
 **In:** Clock (cv), Reset (cv)  
@@ -3128,6 +3147,109 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RESO | 0 to 100, 10 |
 | VELO | 0 to 100, 50 |
 
+### Icicle F55, Experimental filter
+
+**In:** In (audio), CV (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Lattice*, Orbit, Growl |
+| CUTOFF HZ | 20 to 16000, 900 |
+| RESO | 0 to 100, 50 |
+| DEPTH | 0 to 100, 50 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Resin F56, Coil and bells
+
+**In:** In (audio), CV (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Coil*, Bells |
+| CUTOFF HZ | 20 to 16000, 900 |
+| RESO | 0 to 100, 60 |
+| DIODES | 0 to 100, 30 |
+| TAP | Capacitor*, Coil, Resistor |
+| SPREAD | 0 to 100, 50 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Mangrove F57, Variable-Q filter
+
+**In:** In (audio), CV (cv)  
+**Out:** Low (audio), Band (audio), High (audio), Notch (audio)
+
+| Setting | Values |
+| --- | --- |
+| CUTOFF HZ | 20 to 16000, 900 |
+| RESO | 0 to 100, 40 |
+| HOLD GAIN | 0 to 100, 50 |
+| DRIVE | 0 to 100, 20 |
+| CV AMT | -100 to 100, 50 |
+
+### Toad F58, Resonant gate
+
+**In:** In (audio), CV (cv), Strike (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| BASE HZ | 20 to 2000, 60 |
+| OPEN | 0 to 100, 0 |
+| RESO | 0 to 100, 55 |
+| STRIKE | 0 to 100, 80 |
+| CV AMT | -100 to 100, 50 |
+
+### Walrus F59, Studio filter
+
+**In:** In (audio), CV (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | One*, Pair in a row, Pair side by side |
+| MODE | Low*, Band, High, Notch |
+| CUTOFF HZ | 20 to 16000, 900 |
+| APART | 0 to 60, 24 |
+| RESO | 0 to 100, 40 |
+| DRIVE | 0 to 100, 30 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Shale F60, Early filters
+
+**In:** In (audio), CV (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | Early ladder*, Diode and band |
+| CUTOFF HZ | 20 to 16000, 900 |
+| RESO | 0 to 100, 45 |
+| MODE | Low*, Band, High |
+| BAND HZ | 100 to 8000, 1450 |
+| BAND Q | 1 to 12, 3 |
+| BAND MIX | 0 to 100, 45 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Lamprey F61, Diode ladder
+
+**In:** In (audio), CV (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CUTOFF HZ | 20 to 16000, 900 |
+| RESO | 0 to 100, 60 |
+| DRIVE | 0 to 100, 30 |
+| LEAN | 0 to 100, 30 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
 ### Peaks E08, 8-band EQ
 
 **In:** In (audio)  
@@ -3907,6 +4029,22 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | MIX | 0 to 100, 100 |
 
 ## Delay and reverb
+
+### Rainfall T12, 16-band delay
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ORDER | Together, Rising*, Falling, Scattered |
+| TIME MS | 5 to 1200, 240 |
+| SMEAR | 0 to 100, 60 |
+| FEEDBACK | 0 to 98, 55 |
+| TILT | -100 to 100, 0 |
+| SHARP | 1 to 30, 6 |
+| CROSS | 0 to 100, 20 |
+| MIX | 0 to 100, 45 |
 
 ### Valley T01, Echo
 
@@ -5199,6 +5337,68 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Begin anew*, Go on |
 | SPREAD | 0 to 100, 40 |
 
+### Tumbleweed 24, Chaos osc
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Chaos (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| BODY | Ribbon*, Spring |
+| CHAOS | 0 to 100, 5 |
+| LOCK | 0 to 100, 15 |
+| EDGE | 0 to 100, 20 |
+| SPREAD | 0 to 100, 50 |
+
+### Lark 25, Choir voice
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Vowel (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| VOWEL | 0 to 100, 0 |
+| VOICE | 0 to 100, 75 |
+| HEAD | -50 to 50, 0 |
+| SHARP | 0 to 100, 50 |
+| BREATH | 0 to 100, 20 |
+| HALO | 0 to 100, 20 |
+| PRESSED | 0 to 100, 35 |
+| VIBRATO | 0 to 100, 30 |
+| PATH | Still*, Round, To and fro, Once |
+| ONE | Ooh*, Oh, Ah, Eh, Ee |
+| TWO | Ooh, Oh, Ah*, Eh, Ee |
+| THREE | Ooh, Oh, Ah, Eh, Ee* |
+| FOUR | Ooh, Oh*, Ah, Eh, Ee |
+| HOLD MS | 20 to 8000, 600 |
+| GLIDE MS | 20 to 8000, 400 |
+| SPREAD | 0 to 100, 60 |
+
+### Ammonite 26, Early osc
+
+**In:** Pitch (cv), Gate (cv), FM (cv), Shape (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MOD AMT | -100 to 100, 50 |
+| MODEL | Diode sine*, Ramp to pulse, Sweep, Overtone, Eight-bit table |
+| SHAPE | 0 to 100, 50 |
+
 ### Lyrebird 14, Complex osc
 
 **In:** Pitch (cv), Gate (cv), FM (cv), Fold (cv)  
@@ -6068,6 +6268,21 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SMOOTH | 0 to 100, 100 |
 | CHANCE | 0 to 100, 50 |
 | SEED | 0 to 999, 1 |
+
+### Butte, Contour
+
+**In:** Trig (cv), Time (cv)  
+**Out:** Out (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Once*, Round |
+| ATTACK MS | 1 to 20000, 200 |
+| ON MS | 1 to 20000, 300 |
+| DECAY MS | 1 to 20000, 600 |
+| OFF MS | 1 to 20000, 300 |
+| RANGE | 0 to 1*, -1 to 1 |
+| LEVEL | -100 to 100, 100 |
 
 ### Orb Weaver, Step sequencer
 

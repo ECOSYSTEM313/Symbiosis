@@ -151,6 +151,7 @@ fn recipe(osc: Module.Kind) Recipe {
         .opal => plain(&.{}, .{ 9000, 5, 20 }, .{ 12, 1500, 80, 900 }, 62),
         .ruby => plain(&.{}, .{ 6000, 8, 25 }, .{ 5, 900, 70, 350 }, 40),
         .tumbleweed => plain(&.{}, .{ 5000, 10, 30 }, .{ 4, 800, 75, 300 }, 40),
+        .ammonite => plain(&.{}, .{ 4000, 20, 30 }, .{ 3, 500, 70, 250 }, 45),
         .lark => plain(&.{}, .{ 14000, 0, 0 }, .{ 220, 600, 90, 900 }, 62),
         // It dies away by itself, and the key lets go of it.
         .driftwood => .{

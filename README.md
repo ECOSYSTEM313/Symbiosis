@@ -15,7 +15,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 222 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 226 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -67,7 +67,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **104 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 222 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 226 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -192,7 +192,7 @@ A skin sets the colors of everything, and which knobs, faders and meters go with
 | High contrast | Clear Dark, Clear Light |
 
 - **Click a skin to wear it.** All windows change at once, except the stage display, which stays dark, and the drawings of real hardware. Symbiosis remembers it for the next start.
-- **Change the parts.** **60s** to **TOY** put a whole set of knobs, faders and meters together. The arrows under **KNOBS**, **FADERS** and **METERS** mix sets. There are ten knobs, six faders and seven meters. The mixer window has the same buttons in its header.
+- **Change the parts.** **60s** to **TOY** put a whole set of knobs, faders and meters together. The arrows under **KNOBS**, **FADERS** and **METERS** mix sets. There are ten knobs, nine faders and seven meters. The mixer window has the same buttons in its header.
 - **Make your own.** Click one of the 19 colors and drag **HUE**, **COLOR** and **LIGHT**, or type six digits. A built-in skin stays as it is: you get a copy that is yours and can rename it. The line at the bottom says how well the weakest color can be read.
 - **Give a skin to a track or a device.** Click **SKIN** in its presets, or choose it behind **FOR** on the page. The rest of the window keeps its look. Undo and the versions know about it, and the song takes your own skins along to other computers.
 - **Dress a device from the lab.** **SKIN** in the [lab](#the-lab) and in the Pure Data editor does the same. **SAVE** writes a line such as `# skin Tropical` into the text of a Protein, so the skin travels with the device.
@@ -1290,6 +1290,7 @@ Eleven drums after classic circuits stand on the shelf **Drums**. Each is an ins
 | Taiga K29 | A dark drum with a filter that howls and tears |
 | Gale K30 | A tone with wind in it. Slow wind rattles, fast wind hisses |
 | Cinder K31 | A tube that starves. It chokes on loud hits and recovers over **BACK MS** |
+| Boar K35 | Six oscillators into a folder. **SPREAD** takes them from a tone to clang |
 | Mantis K32 | Eight sounds of an FM chip, from kick to clang, with the rough output of an old console |
 | Locust K33 | Hats, a cymbal and a snare from such a chip |
 | Coyote K34 | A skin or a stiff bar. **STRETCH** moves the overtones apart, **PLACE** is where it is hit |
@@ -1762,8 +1763,11 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 
 Open it with **EDIT** on a Pure Data device, or begin a new patch in **LAB** with **+ Instrument** or **+ Effect**. It reads and writes the same `.pd` text as Pd.
 
-- **Boxes:** double-click a bare place and write the name of an object, such as `osc~ 440`. **Tab** takes the word that is offered. Or drag one from the list at the left, which says what each of them does. A double click on a box writes in it again.
-- **Cords:** drag from an outlet to an inlet. Sounds are blue and messages are gray. A cord that you pull out of an inlet and let go of is gone.
+- **Boxes:** double-click a bare place and write the name of an object, such as `osc~ 440`, or what it shall do, such as `reverb`. **Tab** takes the first suggestion. After `r`, `delread~`, `tabread` and their like, **Tab** fills in a name that the patch has. Or drag one from the list at the left, which says what each of them does. A double click on a box writes in it again.
+- **Cords:** drag from an outlet to an inlet. The dots that can take the cord light up. Sounds are blue and messages are gray. Let a new cord go on a bare place to write the box it leads to. A cord that you pull out of an inlet and let go of is gone, and **Option**-drag cuts every cord it crosses.
+- **Into a cord:** double-click a cord and write, or drop a box without cords on it. The signal runs through the new box.
+- **JOIN** (J) puts cords from each chosen box to the next one down. **TIDY** (T) puts them into one column or row.
+- **Find:** what you write in the search field also frames the boxes of the patch that match.
 - **Change what is chosen:** drag it or move it with the arrows, copy, paste, duplicate, delete. Drag on a bare place to choose several boxes. Every change is one step of Undo.
 - **WRAP** puts the chosen boxes into a patch of their own. A double click opens such a patch, and its voice files as well. The path at the top leads back.
 - **Knobs:** a new `hsl`, `vsl`, `nbx` or `tgl` gets a free knob on the device. Choose it to set its name and its range below the patch.
@@ -2033,6 +2037,27 @@ Set **SYNC** on Orb Weaver or Cicada to **8/1** for one step every 32 beats. Mot
 - **Bowerbird** chooses each note by the one before. Draw the notes it knows. **STAY** repeats the one it has, **HOME** goes back to the first, and otherwise it goes to a neighbour, or further with **LEAP**. **RULE** on **Growth** follows a crowd that grows and starves instead, which is regular with a small **GROWTH** and chaos with a large one. After **PHRASE** steps it begins anew, and **REPEAT** says how often it then sings the first phrase again. The same place of a song always sounds the same.
 - **Water Strider** is one slow wave at four places. **APART** at 25 puts them a quarter of a round from each other. **LEGS** can also make each one slower than the first or faster, by two, three and four times. A round takes up to eight bars, or runs freely up to 1,000 Hz.
 - **Damselfly** is two of the filters in Dragonfly, **APART** half steps from each other around **CUTOFF**. **SHAPE** makes each a low-pass, a band, a high-pass or a notch. They stand in a row or beside each other, or one is taken from the other, and then **BALANCE** says how much of each you hear. **CROSS** leads each back into the other. The yellow lines show where the two are.
+
+### Filters and voices of their own
+
+Nine filters and effects and three oscillators that are not the usual ones. How they work is in [Voices, odd filters and faceplates](Docs/NEW_VOICES_AND_FILTERS.md).
+
+| Module | What you hear |
+| --- | --- |
+| Tumbleweed | A note that can fall apart into chaos and come back |
+| Lark | A choir that says ooh, ah and ee, and walks from one vowel to the next |
+| Ammonite | Early shapes: a sine from diodes, ramps, a triangle with spikes, a stepped eight-bit table |
+| Icicle | Chirps, egg-shaped resonance and a spring that growls |
+| Resin | A passive coil, or tuned bells |
+| Mangrove | Low, band, high and notch at once, with a peak that stays loud |
+| Toad | A pluck with a rubbery peak |
+| Walrus | A screaming studio filter, or two of them as a band or a hole |
+| Shale | Two early ladders, one with a band pass beside it |
+| Lamprey | A wet, whistling ladder of diodes |
+| Rainfall | Echoes that come apart by pitch |
+| Butte | A contour that can run round as a slow oscillator |
+
+**Faceplates:** the button **FACEPLATES** above the rack stands all modules as tall panels between rails, with the outputs at the foot.
 
 ### A mixer and single voices
 

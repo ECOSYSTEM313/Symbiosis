@@ -18,6 +18,7 @@ Everything here was written new in Zig. Published circuits, chip descriptions an
 | Taiga K29 | Saw through two amplifiers that are too slow | [pads.zig](../src/drums/pads.zig) |
 | Gale K30 | Tone with noise in its pitch | [pads.zig](../src/drums/pads.zig) |
 | Cinder K31 | Tube with too little voltage | [pads.zig](../src/drums/pads.zig) |
+| Boar K35 | Six oscillators added up and folded | [boar.zig](../src/drums/boar.zig) |
 | Mantis K32 | Four operators of an FM chip, in whole numbers | [mantis.zig](../src/drums/mantis.zig) |
 | Locust K33 | Cymbals made from the phase bits of such a chip | [mantis.zig](../src/drums/mantis.zig) |
 | Coyote K34 | Skin as a loop with all-pass filters | [coyote.zig](../src/drums/coyote.zig) |
@@ -76,6 +77,10 @@ folder:        y  = sin(π/2 · (x · (1 + F) + lean))
 ```
 
 Frequency is moved in hertz and may become negative, and then the wave runs backward. So the middle of the pitch stays where it is. Moved in octaves, it would rise. The index is limited so that the outer tones stay below the end of the rate. Everything runs at twice the rate.
+
+### Boar
+
+Six oscillators added up and then folded. `SPREAD` moves them from the overtones of a string to places with no common pitch, `SHAPE` turns all six from sine over triangle and saw to square, a short burst of noise is the stick, and `FOLD` turns what is loud back on itself. `SWEEP` and `FALL` bend the pitch at the start. It runs at twice the rate, as folding makes high tones.
 
 ### Hailstone, Starfall, Taiga, Gale and Cinder
 

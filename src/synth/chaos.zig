@@ -15,7 +15,7 @@ pub const Body = enum { ribbon, spring };
 pub const Params = struct {
     body: Body = .ribbon,
     chaos: f32 = 0.05,
-    lock: f32 = 0.6,
+    lock: f32 = 0.15,
     /// How much of the sudden third value of the ribbon is heard, or of the speed of
     /// the spring. Both are brighter.
     edge: f32 = 0.2,

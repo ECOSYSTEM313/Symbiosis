@@ -482,7 +482,7 @@ pub const Hand = struct {
         for (&h.in.values[jack][voice]) |*x| x.* = sig.both(v);
     }
 };
-const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .katydid, .aspen_grove, .opal, .ruby, .tumbleweed, .lark, .driftwood, .gossamer, .bulrush, .chameleon };
+const oscillators = [_]Module.Kind{ .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .katydid, .aspen_grove, .opal, .ruby, .tumbleweed, .lark, .ammonite, .driftwood, .gossamer, .bulrush, .chameleon };
 
 test "an oscillator plays a sound of its own as soon as it has one" {
     const synth = @import("synth");
@@ -2596,4 +2596,45 @@ test "North Tuner targets the closest open string or a fixed reference" {
     try std.testing.expectApproxEqAbs(-1200, s.cents(55), 0.01);
     s.a4 = 432;
     try equal(108, s.frequency(45));
+}
+
+test "the modules of the quarry let sound through, stay in bounds and can be taken out again" {
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    for ([_]Module.Kind{ .icicle, .resin, .mangrove, .toad, .walrus, .shale, .lamprey, .rainfall }) |kind| {
+        const m = try Module.create(alloc, kind, 1, 48000);
+        defer m.release();
+        if (kind == .toad) try expect(m.setNamed("OPEN", 80));
+        h.in.count = @splat(0);
+        h.in.count[0] = 1;
+        var sum: f32 = 0;
+        var t: usize = 0;
+        for (0..600) |block| {
+            // A square wave of 300 Hz for the first half.
+            for (&h.in.values[0][0], 0..) |*x, i| x.* = sig.both(if (block >= 300) 0 else if ((t + i) % 160 < 80) 0.6 else -0.6);
+            t += 64;
+            h.run(m, 1, 64);
+            for (m.out[0].audio.data[0][0..64]) |y| {
+                try expect(std.math.isFinite(y[0]) and @abs(y[0]) <= 1.6 and @abs(y[1]) <= 1.6);
+                sum += y[0] * y[0];
+            }
+        }
+        errdefer std.debug.print("{t}: {d}\n", .{ kind, sum });
+        try expect(sum > 1);
+    }
+    const c = try Module.create(alloc, .butte, 1, 48000);
+    defer c.release();
+    try expect(c.setNamed("MODE", 1));
+    h.in.count = @splat(0);
+    var low = false;
+    var high = false;
+    for (0..1500) |_| {
+        h.run(c, 1, 64);
+        for (c.out[0].cv.data[0][0..64]) |v| {
+            try expect(v >= 0 and v <= 1);
+            low = low or v < 0.05;
+            high = high or v > 0.95;
+        }
+    }
+    try expect(low and high);
 }

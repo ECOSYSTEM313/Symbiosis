@@ -24,7 +24,7 @@ Six kits put parts together. Each part can also be chosen alone.
 | `modern` | Arc | Flat | Bar | What Symbiosis began with |
 | `toy` | Bubble | Pebble | Dots | Round, soft and colorful |
 
-Four more knobs belong to no kit: **Skirt**, **Pointer**, **Ivory** and **Notch**. The seventh meter is **Magic Eye**. All meters read sample peaks on the same scale, whatever they look like.
+Four more knobs belong to no kit: **Skirt**, **Pointer**, **Ivory** and **Notch**, and three faders: **Broadcast**, a ribbed round top as in radio houses, **Lever**, a steel blade with ivory tips, and **British**, a tall dished cap with the colour of its channel. The seventh meter is **Magic Eye**. All meters read sample peaks on the same scale, whatever they look like.
 
 ## The file
 
@@ -41,7 +41,7 @@ A skin is a file named `NAME.skin.json` in `Music/Symbiosis/Skins`:
 ```
 
 - Whatever is missing comes from the standard skin, so a few colors are enough.
-- The names of kits, knobs, faders and meters are those of the tables, in lower case and without spaces: `bakelite`, `fluted`, `skirt`, `soft`, `pointer`, `arc`, `ring`, `ivory`, `notch`, `bubble`; `wedge`, `chrome`, `saddle`, `flat`, `wood`, `pebble`; `needle`, `plasma`, `ladder`, `bar`, `lcd`, `eye`, `dots`.
+- The names of kits, knobs, faders and meters are those of the tables, in lower case and without spaces: `bakelite`, `fluted`, `skirt`, `soft`, `pointer`, `arc`, `ring`, `ivory`, `notch`, `bubble`; `wedge`, `chrome`, `saddle`, `flat`, `wood`, `pebble`, `broadcast`, `lever`, `british`; `needle`, `plasma`, `ladder`, `bar`, `lcd`, `eye`, `dots`.
 - A file that is no skin is passed over. One with the name of another skin gets a number behind it.
 - A song keeps a copy of every skin of yours that its tracks and devices wear. Built-in ones are only named.
 - A Protein can name its skin in one of its first twelve lines: `# skin Harbor`. If nobody knows that skin, the device looks like its track.

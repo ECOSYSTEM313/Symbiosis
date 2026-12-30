@@ -35,6 +35,10 @@ pub const Press = union(enum) {
     /// Back to one of the patches that this one is in.
     up: u8,
     wrap,
+    /// Cords from one chosen box to the next.
+    join,
+    /// The chosen boxes in one line.
+    tidy,
     /// The patch: `find` says what lies there.
     sheet,
     shelf: objects.Shelf,
@@ -53,13 +57,16 @@ pub const Grip = union(enum) {
     band: struct { x: i32, y: i32, to_x: i32, to_y: i32 },
     wire: struct { from: ?Port = null, to: ?Port = null, was: ?Cord = null, x: i32, y: i32, moved: bool = false },
     new: struct { what: What, x: i32, y: i32, moved: bool = false },
+    /// A stroke through cords, which cuts them.
+    knife: struct { x: i32, y: i32, to_x: i32, to_y: i32 },
     /// A number box that is dragged, and where it began.
     number: struct { box: u32, value: f32, y: i32, moved: bool = false },
 };
 /// What lies below the mouse.
 pub const Found = union(enum) { none, box: u32, out: Port, in: Port, cord: usize };
-/// Where one writes: into a box, or a new one.
-const Writing = struct { box: ?u32 = null, kind: Drawing.Kind = .object, x: i32 = 0, y: i32 = 0 };
+/// Where one writes: into a box, or a new one. A new one can have a cord waiting for it,
+/// or a cord that it is to stand in.
+const Writing = struct { box: ?u32 = null, kind: Drawing.Kind = .object, x: i32 = 0, y: i32 = 0, from: ?Port = null, to: ?Port = null, splice: ?Cord = null };
 /// How a box looks.
 pub const Node = struct {
     w: i32,
@@ -120,6 +127,8 @@ wants_words: bool = false,
 closed: std.enums.EnumSet(objects.Shelf) = .empty,
 clip: std.ArrayList(u8) = .empty,
 said: [240]u8 = undefined,
+/// The words that are offered with a name from the patch in them.
+named: [most_offers][64]u8 = undefined,
 
 pub fn deinit(l: *Pond, alloc: Alloc) void {
     l.close(alloc);
@@ -622,6 +631,164 @@ fn unplug(ui: *Ui, s: *Session, cord: Cord) bool {
     l.cord = null;
     return commit(ui, s, .{ .cord = .{ .cord = cord, .on = false } });
 }
+/// The cord that runs close by a place of the sheet, leaving out those of one box.
+fn cordAt(l: *const Pond, x: i32, y: i32, but: ?u32) ?Cord {
+    const c = l.canvas orelse return null;
+    var close_: f32 = 7;
+    var best: ?Cord = null;
+    for (c.cords.items) |w| {
+        if (w.from.box >= l.nodes.len or w.to.box >= l.nodes.len) continue;
+        if (but != null and (w.from.box == but.? or w.to.box == but.?)) continue;
+        const d = distance(l.portAt(w.from, true), l.portAt(w.to, false), x, y);
+        if (d >= close_) continue;
+        close_ = d;
+        best = w;
+    }
+    return best;
+}
+fn lonely(l: *const Pond, i: u32) bool {
+    for (l.canvas.?.cords.items) |w| if (w.from.box == i or w.to.box == i) return false;
+    return true;
+}
+/// Whether what comes out of the one can go into the other.
+fn fits(l: *const Pond, from: Port, to: Port) bool {
+    if (to.box < l.seen.len and l.seen[to.box].missing) return true;
+    return !l.loud(from, true) or l.loud(to, false);
+}
+/// Puts a box into a cord: the sound or the messages go through it now.
+fn splice(ui: *Ui, s: *Session, i: u32, cord: Cord) bool {
+    const l = &ui.lab.pond;
+    const many = l.portsOf(i);
+    if (many[0] == 0 or many[1] == 0 or cord.from.box == i or cord.to.box == i) {
+        ui.status = "A box needs an inlet and an outlet to stand in a cord.";
+        return false;
+    }
+    const into = Port{ .box = i, .index = 0 };
+    const out = Port{ .box = i, .index = 0 };
+    if (!l.fits(cord.from, into) or !l.fits(out, cord.to)) {
+        ui.status = "It does not fit into this cord: a sound would end at an inlet for messages.";
+        return false;
+    }
+    const c = l.canvas.?;
+    if (!Drawing.disconnect(c, cord)) return false;
+    for ([_]Cord{ .{ .from = cord.from, .to = into }, .{ .from = out, .to = cord.to } }) |x| _ = l.drawing.?.connect(c, x) catch |e| {
+        undone(ui, s, e);
+        return false;
+    };
+    if (!commit(ui, s, .anew)) return false;
+    l.choose(i);
+    return true;
+}
+/// The chosen boxes from the top to the bottom, and among equals from the left.
+fn inOrder(l: *const Pond, out: []u32) []u32 {
+    var n: usize = 0;
+    for (l.canvas.?.boxes.items, 0..) |*b, i| if (n < out.len and l.chosen.has(i) and Drawing.places(b.kind)) {
+        out[n] = @intCast(i);
+        n += 1;
+    };
+    std.mem.sort(u32, out[0..n], l.canvas.?, struct {
+        fn f(c: *const Canvas, a: u32, b: u32) bool {
+            const x = &c.boxes.items[a];
+            const y = &c.boxes.items[b];
+            return if (x.y != y.y) x.y < y.y else x.x < y.x;
+        }
+    }.f);
+    return out[0..n];
+}
+const most_lined = 128;
+/// A cord from each chosen box to the next one. A sound that reaches dac~ goes to both
+/// sides.
+fn join(ui: *Ui, s: *Session) void {
+    const l = &ui.lab.pond;
+    if (l.canvas == null or l.chosen.count() < 2) {
+        ui.status = "Choose two boxes or more, and they get cords from the top one down.";
+        return;
+    }
+    var room: [most_lined]u32 = undefined;
+    const list = l.inOrder(&room);
+    var new: usize = 0;
+    for (list[0..list.len -| 1], list[1..]) |a, b| {
+        const from = Port{ .box = a, .index = 0 };
+        const to = Port{ .box = b, .index = 0 };
+        if (l.portsOf(a)[1] == 0 or l.portsOf(b)[0] == 0 or !l.fits(from, to)) continue;
+        const sides: u16 = if (l.portsOf(a)[1] == 1 and l.portsOf(b)[0] > 1 and std.mem.eql(u8, Drawing.nameOf(&l.canvas.?.boxes.items[b]), "dac~")) 2 else 1;
+        for (0..sides) |k| {
+            const is_new = l.drawing.?.connect(l.canvas.?, .{ .from = from, .to = .{ .box = b, .index = @intCast(k) } }) catch |e| return undone(ui, s, e);
+            new += @intFromBool(is_new);
+        }
+    }
+    if (new == 0) {
+        ui.status = "There is no cord to add between these.";
+        return;
+    }
+    const some = l.chosen;
+    if (commit(ui, s, .anew)) l.chosen = some;
+}
+/// The chosen boxes in one column, or in one row if they lie side by side.
+fn tidy(ui: *Ui, s: *Session) void {
+    const l = &ui.lab.pond;
+    if (l.canvas == null or l.chosen.count() < 2) {
+        ui.status = "Choose two boxes or more, and they go into one line.";
+        return;
+    }
+    const c = l.canvas.?;
+    var room: [most_lined]u32 = undefined;
+    const list = l.inOrder(&room);
+    var low = [2]i32{ 30000, 30000 };
+    var high = [2]i32{ -30000, -30000 };
+    for (list) |i| {
+        const b = &c.boxes.items[i];
+        low = .{ @min(low[0], b.x), @min(low[1], b.y) };
+        high = .{ @max(high[0], b.x), @max(high[1], b.y) };
+    }
+    const column = high[1] - low[1] >= high[0] - low[0];
+    if (!column) std.mem.sort(u32, list, c, struct {
+        fn f(x: *const Canvas, a: u32, b: u32) bool {
+            return x.boxes.items[a].x < x.boxes.items[b].x;
+        }
+    }.f);
+    const some = l.chosen;
+    const all = l.matters(&some);
+    var at = low;
+    for (list) |i| {
+        var one = Set{};
+        one.put(i, true);
+        const b = &c.boxes.items[i];
+        // In a row they stand apart by their widths, in a column by their heights.
+        const x = at[0];
+        const y = at[1];
+        l.drawing.?.move(c, &one, x - b.x, y - b.y) catch |e| return undone(ui, s, e);
+        if (column) at[1] += l.nodes[i].h + 14 else at[0] += l.nodes[i].w + 16;
+    }
+    _ = commit(ui, s, if (all) .anew else .looks);
+}
+/// Every cord that a stroke crosses goes.
+fn slice(ui: *Ui, s: *Session, a: [2]i32, b: [2]i32) void {
+    const l = &ui.lab.pond;
+    const c = l.canvas orelse return;
+    var hit: [64]Cord = undefined;
+    var n: usize = 0;
+    for (c.cords.items) |w| {
+        if (n == hit.len or w.from.box >= l.nodes.len or w.to.box >= l.nodes.len) continue;
+        if (!crosses(a, b, l.portAt(w.from, true), l.portAt(w.to, false))) continue;
+        hit[n] = w;
+        n += 1;
+    }
+    for (hit[0..n]) |w| if (!unplug(ui, s, w)) return;
+    if (n > 0) ui.status = style.print(&l.said, "{d} cord{s} cut.", .{ n, if (n == 1) "" else "s" });
+}
+fn crosses(a: [2]i32, b: [2]i32, c: [2]i32, d: [2]i32) bool {
+    const side = struct {
+        fn f(p: [2]i32, q: [2]i32, r: [2]i32) i64 {
+            return @as(i64, q[0] - p[0]) * (r[1] - p[1]) - @as(i64, q[1] - p[1]) * (r[0] - p[0]);
+        }
+    }.f;
+    const s1 = side(a, b, c);
+    const s2 = side(a, b, d);
+    const s3 = side(c, d, a);
+    const s4 = side(c, d, b);
+    return (s1 > 0) != (s2 > 0) and (s3 > 0) != (s4 > 0);
+}
 fn enter(ui: *Ui, s: *Session, i: u32) void {
     const l = &ui.lab.pond;
     if (l.deep == deepest or i > 0xffff) return;
@@ -685,7 +852,18 @@ pub fn flush(ui: *Ui, s: *Session) bool {
     const i = w.box orelse {
         if (text.len == 0) return true;
         const x = meant(text, w.kind);
-        _ = put(ui, s, x.kind, x.text, w.x, w.y, null);
+        const new = put(ui, s, x.kind, x.text, w.x, w.y, null) orelse return true;
+        // What waited for it.
+        if (w.splice) |cord| _ = splice(ui, s, new, cord);
+        if (w.from) |from| if (l.portsOf(new)[0] > 0) {
+            var to = Port{ .box = new, .index = 0 };
+            // A sound looks for the first inlet that takes one.
+            while (!l.fits(from, to) and to.index + 1 < l.portsOf(new)[0]) to.index += 1;
+            if (plug(ui, s, .{ .from = from, .to = to })) l.choose(new);
+        };
+        if (w.to) |to| if (l.portsOf(new)[1] > 0) {
+            if (plug(ui, s, .{ .from = .{ .box = new, .index = 0 }, .to = to })) l.choose(new);
+        };
         return true;
     };
     if (i >= c.boxes.items.len) return true;
@@ -744,24 +922,106 @@ fn meant(text: []const u8, kind: Drawing.Kind) struct { kind: Drawing.Kind, text
     };
 }
 pub const most_offers = 8;
-/// Objects that begin with what stands in the box so far.
-fn offered(l: *const Pond, pd: *const Pd, out: *[most_offers]Offer) []const Offer {
+/// What is offered for what stands in the box so far: objects that begin with it, then
+/// those that have it in their name or in what is said about them. After the name of an
+/// object that wants one, the names that the patch has.
+fn offered(l: *Pond, pd: *const Pd, out: *[most_offers]Offer) []const Offer {
     const w = l.writing orelse return out[0..0];
     const text = l.script.text.items;
-    if (w.kind != .object or text.len == 0 or l.script.at != text.len or std.mem.findAny(u8, text, " \n") != null) return out[0..0];
+    if (w.kind != .object or text.len == 0 or l.script.at != text.len or std.mem.findScalar(u8, text, '\n') != null) return out[0..0];
     var n: usize = 0;
+    if (std.mem.findScalar(u8, text, ' ')) |space| {
+        for (&partners) |x| if (std.mem.eql(u8, x.name, text[0..space])) {
+            if (l.drawing) |*d| l.namesIn(d.root, x, text[0..space], text[space + 1 ..], out, &n);
+            break;
+        };
+        return out[0..n];
+    }
+    const add = struct {
+        fn f(list: *[most_offers]Offer, count: *usize, name: []const u8, what: []const u8) void {
+            if (count.* == list.len) return;
+            for (list[0..count.*]) |x| if (std.mem.eql(u8, x.name, name)) return;
+            list[count.*] = .{ .name = name, .what = what };
+            count.* += 1;
+        }
+    }.f;
     for (pd.package.files.items[1..]) |f| {
         const name = std.fs.path.stem(f.name);
-        if (n < out.len and std.mem.endsWith(u8, f.name, ".pd") and name.len > text.len and std.mem.startsWith(u8, name, text)) {
-            out[n] = .{ .name = name, .what = "A patch of this song." };
-            n += 1;
+        if (std.mem.endsWith(u8, f.name, ".pd") and name.len > text.len and std.mem.startsWith(u8, name, text)) add(out, &n, name, "A patch of this song.");
+    }
+    for (&objects.all) |*o| if (o.kind == .object and o.shelf != .boxes and std.mem.startsWith(u8, o.name, text)) add(out, &n, o.name, o.what);
+    // Somebody who does not know the name says what it shall do.
+    if (text.len >= 3) for (&objects.all) |*o| if (o.kind == .object and o.shelf != .boxes) {
+        if (std.ascii.findIgnoreCase(o.name, text) != null or std.ascii.findIgnoreCase(o.what, text) != null) add(out, &n, o.name, o.what);
+    };
+    // And after those, what lies on a shelf of that name.
+    if (text.len >= 4) for (&objects.all) |*o| if (o.kind == .object and o.shelf != .boxes and std.ascii.findIgnoreCase(o.shelf.title(), text) != null) add(out, &n, o.name, o.what);
+    return if (n == 1 and std.mem.eql(u8, out[0].name, text)) out[0..0] else out[0..n];
+}
+/// An object that wants a name, and the objects that give one.
+const Partner = struct { name: []const u8, others: []const []const u8 = &.{}, arrays: bool = false };
+const senders = [_][]const u8{ "s", "send" };
+const hearers = [_][]const u8{ "r", "receive" };
+const sound_senders = [_][]const u8{ "s~", "send~" };
+const sound_hearers = [_][]const u8{ "r~", "receive~" };
+const delays = [_][]const u8{"delwrite~"};
+const partners = [_]Partner{
+    .{ .name = "s", .others = &hearers },
+    .{ .name = "send", .others = &hearers },
+    .{ .name = "r", .others = &senders },
+    .{ .name = "receive", .others = &senders },
+    .{ .name = "s~", .others = &sound_hearers },
+    .{ .name = "send~", .others = &sound_hearers },
+    .{ .name = "r~", .others = &sound_senders },
+    .{ .name = "receive~", .others = &sound_senders },
+    .{ .name = "throw~", .others = &.{"catch~"} },
+    .{ .name = "catch~", .others = &.{"throw~"} },
+    .{ .name = "delread~", .others = &delays },
+    .{ .name = "delread4~", .others = &delays },
+    .{ .name = "vd~", .others = &delays },
+    .{ .name = "tabread", .arrays = true },
+    .{ .name = "tabread4", .arrays = true },
+    .{ .name = "tabwrite", .arrays = true },
+    .{ .name = "tabread~", .arrays = true },
+    .{ .name = "tabread4~", .arrays = true },
+    .{ .name = "tabwrite~", .arrays = true },
+    .{ .name = "tabplay~", .arrays = true },
+    .{ .name = "tabosc4~", .arrays = true },
+    .{ .name = "tabsend~", .arrays = true },
+    .{ .name = "tabreceive~", .arrays = true },
+};
+/// The names in a patch and the ones inside of it that could follow `first`.
+fn namesIn(l: *Pond, c: *const Canvas, x: Partner, first: []const u8, so_far: []const u8, out: *[most_offers]Offer, n: *usize) void {
+    for (c.boxes.items) |*b| {
+        if (b.inside) |inner| l.namesIn(inner, x, first, so_far, out, n);
+        var name: ?[]const u8 = null;
+        if (b.kind == .array) {
+            var it = Drawing.Words{ .text = b.line };
+            _ = it.next();
+            _ = it.next();
+            if (x.arrays) name = it.next();
+        } else if (b.kind == .object) {
+            var it = Drawing.Words{ .text = Drawing.said(b).raw };
+            const what = it.next() orelse continue;
+            if (x.arrays) {
+                if (std.mem.eql(u8, what, "array") and std.mem.eql(u8, it.next() orelse "", "define")) name = while (it.next()) |w| {
+                    if (w[0] != '-') break w;
+                } else null;
+            } else for (x.others) |o| if (std.mem.eql(u8, o, what)) {
+                name = it.next();
+            };
+        }
+        const found = name orelse continue;
+        // A name with a number of the patch in it cannot be completed by its letters.
+        if (n.* == out.len or !std.mem.startsWith(u8, found, so_far) or found.len == so_far.len) continue;
+        const whole = std.fmt.bufPrint(&l.named[n.*], "{s} {s}", .{ first, found }) catch continue;
+        for (out[0..n.*]) |o| {
+            if (std.mem.eql(u8, o.name, whole)) break;
+        } else {
+            out[n.*] = .{ .name = whole, .what = "A name that this patch has." };
+            n.* += 1;
         }
     }
-    for (&objects.all) |*o| if (n < out.len and o.kind == .object and o.shelf != .boxes and std.mem.startsWith(u8, o.name, text)) {
-        out[n] = .{ .name = o.name, .what = o.what };
-        n += 1;
-    };
-    return if (n == 1 and std.mem.eql(u8, out[0].name, text)) out[0..0] else out[0..n];
 }
 const Offer = struct { name: []const u8, what: []const u8 };
 fn accept(ui: *Ui, s: *Session, i: usize) void {
@@ -877,6 +1137,8 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             settle(ui, s);
         },
         .wrap => wrapUp(ui, s),
+        .join => join(ui, s),
+        .tidy => tidy(ui, s),
         .shelf => |x_| l.closed.toggle(x_),
         .look_for => {
             l.wants_words = true;
@@ -912,7 +1174,13 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
 fn builds(ui: *Ui, s: *Session, at: [2]i32, x: i32, y: i32, twice: bool) void {
     const l = &ui.lab.pond;
     const c = l.canvas.?;
-    switch (l.find(at[0], at[1])) {
+    const found = l.find(at[0], at[1]);
+    // With Option, a stroke cuts what it crosses.
+    if (ui.twin and (found == .none or found == .cord)) {
+        ui.drag = .{ .lab = .{ .pond = .{ .knife = .{ .x = at[0], .y = at[1], .to_x = at[0], .to_y = at[1] } } } };
+        return;
+    }
+    switch (found) {
         .out => |p| ui.drag = .{ .lab = .{ .pond = .{ .wire = .{ .from = p, .x = x, .y = y } } } },
         .in => |p| {
             // The cord that is there comes out, if there is only one.
@@ -940,6 +1208,10 @@ fn builds(ui: *Ui, s: *Session, at: [2]i32, x: i32, y: i32, twice: bool) void {
         .cord => |k| {
             l.chosen = .{};
             l.cord = c.cords.items[k];
+            if (twice) {
+                write(ui, s, .{ .x = at[0] - 12, .y = at[1] - 9, .splice = c.cords.items[k] });
+                ui.status = "What you write now stands in this cord.";
+            }
         },
         .none => {
             if (!ui.fine) l.chosen = .{};
@@ -1079,6 +1351,11 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             g.x = x;
             g.y = y;
         },
+        .knife => |*g| {
+            const at = onSheet(ui, x, y);
+            g.to_x = at[0];
+            g.to_y = at[1];
+        },
         .number => |*g| {
             g.moved = g.moved or @abs(y - g.y) > 2;
             const m = module(ui, s) orelse return;
@@ -1098,13 +1375,32 @@ pub fn drop(ui: *Ui, s: *Session, grip: *const Grip, x: i32, y: i32) void {
     const at = onSheet(ui, x, y);
     switch (grip.*) {
         .number => {},
-        .boxes => |g| if (g.moved) shift(ui, s, g.dx, g.dy),
+        .knife => |g| slice(ui, s, .{ g.x, g.y }, at),
+        .boxes => |g| if (g.moved) {
+            shift(ui, s, g.dx, g.dy);
+            // A box that has no cords yet goes into the one that it was dropped on.
+            const i = l.only() orelse return;
+            if (i >= l.nodes.len or !l.lonely(i)) return;
+            const b = &l.canvas.?.boxes.items[i];
+            const cord = l.cordAt(b.x + @divTrunc(l.nodes[i].w, 2), b.y + @divTrunc(l.nodes[i].h, 2), i) orelse return;
+            if (l.portsOf(i)[0] > 0 and l.portsOf(i)[1] > 0) _ = splice(ui, s, i, cord);
+        },
         .band => |g| {
             const a = Area{ .x = @min(g.x, g.to_x), .y = @min(g.y, g.to_y), .w = @intCast(@abs(g.x - g.to_x)), .h = @intCast(@abs(g.y - g.to_y)) };
             if (a.w < 3 and a.h < 3) return;
             for (l.nodes, l.canvas.?.boxes.items, 0..) |*n, *b, i| if (Drawing.places(b.kind) and a.cut(.{ .x = b.x, .y = b.y, .w = n.w, .h = n.h }) != null) l.chosen.put(i, true);
         },
-        .new => |g| if (g.moved and parts(ui).sheet.has(x, y)) place(ui, s, g.what, .{ at[0] - 12, at[1] - 9 }),
+        .new => |g| if (g.moved and parts(ui).sheet.has(x, y)) {
+            const cord = l.cordAt(at[0], at[1], null);
+            const before = l.canvas.?.boxes.items.len;
+            place(ui, s, g.what, .{ at[0] - 12, at[1] - 9 });
+            const c = cord orelse return;
+            if (l.writing) |*w| {
+                if (w.box == null) w.splice = c;
+            } else if (l.canvas != null and l.canvas.?.boxes.items.len > before) {
+                _ = splice(ui, s, @intCast(before), c);
+            }
+        },
         .wire => |g| if (g.moved) {
             const goal = l.find(at[0], at[1]);
             if (g.to) |to| {
@@ -1113,6 +1409,8 @@ pub fn drop(ui: *Ui, s: *Session, grip: *const Grip, x: i32, y: i32) void {
                     .out => |p| p,
                     .box => |i| .{ .box = i, .index = 0 },
                     .in => |p| .{ .box = p.box, .index = 0 },
+                    // Into the open it makes a new box to come from.
+                    .none => return write(ui, s, .{ .x = at[0] - 12, .y = at[1] - 9, .to = to }),
                     else => return,
                 };
                 if (l.portsOf(from.box)[1] > from.index) _ = plug(ui, s, .{ .from = from, .to = to });
@@ -1124,6 +1422,8 @@ pub fn drop(ui: *Ui, s: *Session, grip: *const Grip, x: i32, y: i32) void {
                 .out => |p| if (l.portsOf(p.box)[0] > 0) .{ .box = p.box, .index = 0 } else null,
                 else => null,
             };
+            // Pulled into the open, a new cord asks what it shall lead to.
+            if (to == null and g.was == null and goal == .none and parts(ui).sheet.has(x, y)) return write(ui, s, .{ .x = at[0] - 12, .y = at[1] - 2, .from = g.from.? });
             if (g.was) |was| {
                 if (to != null and std.meta.eql(to.?, was.to)) return;
                 if (!unplug(ui, s, was)) return;
@@ -1293,6 +1593,8 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
         0xf702 => if (l.chosen.count() > 0) shift(ui, s, -by, 0) else return false,
         0xf703 => if (l.chosen.count() > 0) shift(ui, s, by, 0) else return false,
         '\r', '\n', 3 => if (l.only() != null) rewrite(ui, s) else return false,
+        'j' => join(ui, s),
+        't' => tidy(ui, s),
         0x1b => if (l.chosen.count() > 0 or l.cord != null) {
             l.chosen = .{};
             l.cord = null;
@@ -1378,7 +1680,9 @@ fn drawHead(ui: *Ui, m: *const Module, a: Area) void {
         .{ .label = "SKIN", .w = 38, .color = style.lanes[2], .what = .{ .lab = .skin } },
         .{ .label = "IN PD", .w = 42, .lit = pd.linked, .what = .{ .edit = m.id } },
         .{ .label = "JACKS", .w = 42, .color = if (pd.asks()) style.red else style.dim, .lit = ui.bay.of == m.id, .what = .{ .bay = .{ .open = m.id } } },
-        .{ .label = "WRAP", .w = 38, .color = if (l.chosen.count() > 0) style.teal else style.off, .what = .{ .lab = .{ .pond = .wrap } }, .gap = 14 },
+        .{ .label = "WRAP", .w = 38, .color = if (l.chosen.count() > 0) style.teal else style.off, .what = .{ .lab = .{ .pond = .wrap } } },
+        .{ .label = "TIDY", .w = 38, .color = if (l.chosen.count() > 1) style.teal else style.off, .what = .{ .lab = .{ .pond = .tidy } } },
+        .{ .label = "JOIN", .w = 38, .color = if (l.chosen.count() > 1) style.teal else style.off, .what = .{ .lab = .{ .pond = .join } }, .gap = 14 },
         .{ .label = "PLAY", .w = 38, .color = style.bright, .lit = l.play, .what = .{ .lab = .{ .pond = .{ .play = true } } } },
         .{ .label = "BUILD", .w = 42, .color = style.bright, .lit = !l.play, .what = .{ .lab = .{ .pond = .{ .play = false } } } },
     };
@@ -1457,6 +1761,7 @@ fn drawSheet(ui: *Ui, m: *const Module, a: Area) void {
             const p = if (w.from) |p| l.portAt(p, true) else l.portAt(w.to.?, false);
             cable(g, .{ dx + p[0], dy + p[1] }, .{ w.x, w.y }, style.bright, true);
         },
+        .knife => |k| cable(g, .{ dx + k.x, dy + k.y }, .{ dx + k.to_x, dy + k.to_y }, style.red, false),
         .band => |b| {
             const x0 = dx + @min(b.x, b.to_x);
             const y0 = dy + @min(b.y, b.to_y);
@@ -1525,14 +1830,30 @@ fn drawBox(ui: *Ui, m: *const Module, b: *const Box, n: *const Node, i: u32, a: 
             lines_(g, n, a.x + 4, a.y + 3, if (missing) style.red else style.bright);
         },
     }
+    if (sought(ui, b, n)) {
+        g.frame(a.x - 2, a.y - 2, a.w + 4, a.h + 4, style.teal);
+        g.frame(a.x - 3, a.y - 3, a.w + 6, a.h + 6, style.teal);
+    }
+    // While a cord is pulled, the dots that would take it stand out.
+    const pulled: ?*const @FieldType(Grip, "wire") = if (ui.drag == .lab and ui.drag.lab == .pond and ui.drag.lab.pond == .wire and ui.drag.lab.pond.wire.moved) &ui.drag.lab.pond.wire else null;
     const many = l.portsOf(i);
     for ([_]bool{ false, true }) |out| for (0..many[@intFromBool(out)]) |k| {
         const p = Port{ .box = i, .index = @intCast(k) };
         const at = l.portAt(p, out);
         const x = at[0] - b.x + a.x;
         const y = at[1] - b.y + a.y;
+        const takes = if (pulled) |w| (if (w.from) |from| !out and from.box != i and l.fits(from, p) else out and w.to.?.box != i and l.fits(p, w.to.?)) else false;
+        if (takes) g.rect(x - port_w / 2 - 1, if (out) y - 5 else y - 2, port_w + 2, 7, style.bright);
         g.rect(x - port_w / 2, if (out) y - 3 else y, port_w, 3, if (l.loud(p, out)) style.audio else style.dim);
     };
+}
+/// Whether this box is one that somebody searches for.
+fn sought(ui: *const Ui, b: *const Box, n: *const Node) bool {
+    const words = ui.lab.pond.words.text();
+    if (words.len == 0) return false;
+    for (n.lines) |line| if (std.ascii.findIgnoreCase(line, words) != null) return true;
+    const name = plainOf(b, .name);
+    return std.ascii.findIgnoreCase(name.text(), words) != null;
 }
 fn lines_(g: *Screen, n: *const Node, x: i32, y: i32, color: u32) void {
     for (n.lines, 0..) |t, k| g.text(.small, x, y + @as(i32, @intCast(k)) * line_h, color, t);
@@ -1887,5 +2208,5 @@ pub fn hint(ui: *const Ui) []const u8 {
     const l = &ui.lab.pond;
     if (l.writing != null) return "Return keeps it, Esc does not. Tab takes the word that is offered, and the arrows choose another one.";
     if (l.play) return "The mouse plays: click messages and buttons, turn sliders, drag numbers. Esc goes back to building.";
-    return "Double-click to write a box, drag from dot to dot for a cord. Delete, arrows, copy and paste work on what is chosen.";
+    return "Double-click to write, also on a cord. A cord pulled into the open asks for a box. Option-drag cuts cords. J joins, T tidies.";
 }

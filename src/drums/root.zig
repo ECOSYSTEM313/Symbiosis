@@ -38,9 +38,10 @@ pub const Cinder = @import("pads.zig").Cinder;
 pub const Mantis = @import("mantis.zig");
 pub const Locust = @import("mantis.zig").Locust;
 pub const Coyote = @import("coyote.zig");
+pub const Boar = @import("boar.zig");
 pub const Cue = Wolf16.Cue;
 
-pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote };
+pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote, boar };
 pub const count = std.enums.values(Kind).len;
 
 pub fn name(kind: Kind) []const u8 {
@@ -81,6 +82,7 @@ pub fn name(kind: Kind) []const u8 {
         .mantis => "Mantis",
         .locust => "Locust",
         .coyote => "Coyote",
+        .boar => "Boar",
     };
 }
 /// What it sounds like, where the name does not say.
@@ -118,6 +120,7 @@ pub fn what(kind: Kind) []const u8 {
         .mantis => "Chip FM drums",
         .locust => "Chip cymbals",
         .coyote => "Stiff looped skin",
+        .boar => "Six-tone drum",
         .mutant_snare, .monster_clap, .monster_hat => "",
     };
 }
@@ -149,6 +152,7 @@ pub fn words(kind: Kind) []const u8 {
         .mantis => "ym2612 opl opz opn opm 4 operator op fm log sine genesis mega drive ladder dac 9 bit 12 bit drums",
         .locust => "opl ym3812 ym2413 rhythm mode hihat hi-hat cymbal snare phase bits metal",
         .coyote => "karplus strong dispersion allpass membrane physical modeling tom conga timbale plate bar",
+        .boar => "basimilus additive six oscillators wavefolder infinifolder industrial percussion metal",
         else => "",
     };
 }
@@ -191,6 +195,7 @@ pub fn short(kind: Kind) []const u8 {
         .mantis => "MANTIS",
         .locust => "LOCUST",
         .coyote => "COYOTE",
+        .boar => "BOAR",
     };
 }
 /// Brings the synths to about the same peak with the settings they start with.
@@ -215,6 +220,7 @@ pub fn trim(synth: Synth) f32 {
         .scorpion => 0.8,
         .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin, .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust => 1,
         .coyote => 1.6,
+        .boar => 1,
         .pine_cone => |s| switch (s.parameters.thing) {
             .maraca => 2.4,
             .shaker => 1.3,
@@ -290,6 +296,7 @@ pub const Synth = union(Kind) {
     mantis: *Mantis,
     locust: *Locust,
     coyote: *Coyote,
+    boar: *Boar,
 
     pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f64) !Synth {
         switch (kind) {
