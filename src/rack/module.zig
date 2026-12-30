@@ -39,7 +39,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, opal, ruby, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, amethyst, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec, nimbus };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, opal, ruby, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, vox330, amethyst, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec, nimbus };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -1448,6 +1448,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             const even = m.nearest(6) == 1 and glide > 0;
             v.cards = m.pick(Voices.Cards, 7);
             v.keep = m.pick(Voices.Keep, 8);
+            _ = v.retune(ctx.tuning);
             v.process(&.{
                 .used = @intCast(m.nearest(0)),
                 .glide = if (glide == 0) 1 else if (even) 1 / (glide * m.rate) else 1 - @exp(-3 / (glide * m.rate)),
@@ -1526,6 +1527,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 }
                 g.snapshot.samples[16] = g.heard.load(.acquire);
                 e.touch = @as(f32, @floatFromInt(m.nearest(grain.controls.specs.len))) * 0.01;
+                e.tuning = &ctx.tuning.off;
                 var values: grain.controls.Values = undefined;
                 for (&values, 0..) |*v, i| v.* = m.nearest(i);
                 e.begin(&g.snapshot, values);
@@ -1533,7 +1535,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 e.transport(ctx.playing, @floatCast(ctx.tempo), if (ctx.playing) ctx.position / 960 else null);
             }
             for (from..to) |i| {
-                notesAt(e, in, i);
+                notesAt(e, in, i, ctx.tuning);
                 e.jack_position = in.cvAt(1, 0, i);
                 m.out[0].audio.data[0][i] = e.tick();
             }
@@ -2039,7 +2041,7 @@ pub fn finish(m: *Module, frames: usize) void {
     m.level.store(@bitCast(@max(peak, old * fade)), .monotonic);
 }
 /// Releases come before attacks when several cables deliver on one frame.
-fn notesAt(e: *grain.Engine, in: *const Inputs, frame: usize) void {
+fn notesAt(e: *grain.Engine, in: *const Inputs, frame: usize, tuning: *const sig.Table) void {
     for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == frame and t.lane != Track.drum_lane) switch (t.number) {
         midi.bend => if (t.member.id == 0) {
             e.bend = t.value * 2;
@@ -2051,7 +2053,9 @@ fn notesAt(e: *grain.Engine, in: *const Inputs, frame: usize) void {
         if (n.frame != frame or n.on != on) continue;
         if (n.drum) {
             if (on) e.note(9, 36 + grainPad(n.pitch), velocity(n), -1);
-        } else if (on) e.note(n.lane, n.pitch, velocity(n), n.member.nativeId()) else e.release(n.lane, n.pitch, n.member.nativeId(), false);
+        } else if (on) {
+            if (tuning.plays(n.pitch)) e.note(n.lane, n.pitch, velocity(n), n.member.nativeId());
+        } else e.release(n.lane, n.pitch, n.member.nativeId(), false);
     };
 }
 fn velocity(n: sig.Note) f32 {

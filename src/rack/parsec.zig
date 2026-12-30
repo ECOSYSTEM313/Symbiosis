@@ -218,6 +218,9 @@ fn resetAudio(self: *Parsec) void {
 pub fn process(self: *Parsec, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     const arp_on = Mod.pick(m, P.main(.arp)) != 0;
     if (from == 0) {
+        if (self.keys.retune(ctx.tuning)) for (&self.voices, &self.keys.list) |*voice, *key| if (key.note) |note| {
+            voice.pitch = self.keys.pitchOf(note.pitch);
+        };
         if (in.rewired) self.resetAudio();
         _ = m.follow(ctx.frames);
         self.matrix.prepare(m, ctx);
@@ -368,7 +371,7 @@ pub fn process(self: *Parsec, m: *Module, in: *const Module.Inputs, ctx: *const 
                 if (voice.since != key.since or !voice.awake or voice.drone) {
                     self.note_serial +%= 1;
                     const note_seed = self.seed ^ (self.note_serial *% 0x9e3779b9) ^ (@as(u32, @intCast(v_idx + 1)) *% 0x85ebca6b);
-                    voice.trigger(@floatFromInt(note.pitch), key.velocity, key.since, note_seed, slot_engine, false);
+                    voice.trigger(self.keys.pitchOf(note.pitch), key.velocity, key.since, note_seed, slot_engine, false);
                     if (note.member.id != 0) voice.press = 0;
                 }
             }

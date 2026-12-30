@@ -141,8 +141,8 @@ pub fn begin(alloc: std.mem.Allocator, path: []const u8, seconds: f64) !*Recordi
 }
 
 pub const Loaded = struct { own: *Own, cut: bool };
-/// The sound of a file for a sampler, with all its channels in one, and whether
-/// its end was left out because it is too long.
+/// The sound of a file for a sampler, with its first two channels, and whether its end was
+/// left out because it is too long.
 pub fn read(io: std.Io, alloc: std.mem.Allocator, path: []const u8) !Loaded {
     const title = std.fs.path.stem(path);
     if (std.ascii.eqlIgnoreCase(std.fs.path.extension(path), ".brr")) {
@@ -164,27 +164,24 @@ pub fn read(io: std.Io, alloc: std.mem.Allocator, path: []const u8) !Loaded {
     if (!(file.rate >= Own.slowest and file.rate <= Own.fastest)) return error.NotASound;
     const rate: u32 = @intFromFloat(@round(file.rate));
     const most = @min(Own.longest, @as(usize, rate) * Own.seconds);
-    var sound: std.ArrayList(f32) = .empty;
-    defer sound.deinit(alloc);
+    var sound: [2]std.ArrayList(f32) = @splat(.empty);
+    defer for (&sound) |*x| x.deinit(alloc);
+    const sides = sound[0..@min(2, file.wide)];
     var part: [8192]f32 = undefined;
     // One frame more than fits tells whether there is more.
-    while (sound.items.len <= most) {
+    while (sound[0].items.len <= most) {
         const got = try file.next(&part);
         if (got.len == 0) break;
         var i: usize = 0;
-        while (i < got.len) : (i += file.wide) {
-            var x: f32 = 0;
-            for (got[i..][0..file.wide]) |y| x += y;
-            try sound.append(alloc, x / @as(f32, @floatFromInt(file.wide)));
-        }
+        while (i < got.len) : (i += file.wide) for (sides, 0..) |*side, k| try side.append(alloc, got[i + k]);
     }
-    const own = try Own.init(alloc, title, rate, sound.items);
+    const own = try Own.pair(alloc, title, rate, sound[0].items, sound[sides.len - 1].items);
     const Pack = @import("pack.zig");
     own.loop = Pack.loopOf(.read(io, path), own);
-    return .{ .own = own, .cut = sound.items.len > most };
+    return .{ .own = own, .cut = sound[0].items.len > most };
 }
 
-test "files of several kinds are read, with their channels in one" {
+test "files of several kinds are read, with both of their sides" {
     const io = std.testing.io;
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
@@ -212,7 +209,8 @@ test "files of several kinds are read, with their channels in one" {
     }
     try std.testing.expect(isSound(path) and isSound("a.BRR") and !isSound("a.txt") and !isSound("wav"));
     // Left is a wave and right is silent. Four bits come this close to it.
-    for (x.own.sample.data, 0..) |y, i| try std.testing.expectApproxEqAbs(8000 * @sin(@as(f32, @floatFromInt(i)) * 0.1), @as(f32, @floatFromInt(y)), 1025);
+    for (x.own.sample.data, 0..) |y, i| try std.testing.expectApproxEqAbs(16000 * @sin(@as(f32, @floatFromInt(i)) * 0.1), @as(f32, @floatFromInt(y)), 2050);
+    for (x.own.right.?.sample.clean) |y| try std.testing.expectEqual(0, y);
 
     const blocks = [_]u8{ 0xb0, 0x7f } ++ @as([7]u8, @splat(0x12)) ++ [_]u8{0x51} ++ @as([8]u8, @splat(0x34)) ++ @as([9]u8, @splat(0));
     for ([_][]const u8{ &blocks, "\x00\x00" ++ blocks }) |data| {

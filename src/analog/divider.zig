@@ -41,6 +41,10 @@ pub const Setup = struct {
     pwm: f32 = 0,
     octave: i32 = 0,
     temper: Temper = .equal,
+    /// The tuning of the song, in half steps for each of the twelve. The other octaves are
+    /// halves of these, so a scale that does not repeat after an octave is only right in
+    /// the one above middle C.
+    song: [12]f32 = @splat(0),
     /// How far the oscillators and the filters are from each other.
     drift: f32 = 0,
     /// Hertz at middle C, the resonance from 0 to 1, how many octaves five an
@@ -211,12 +215,16 @@ pub fn render(d: *Divider, s: *const Setup, out: []@Vector(2, f32)) void {
     // The twelve at the top, in cycles for each sample.
     var paces: [12]f64 = undefined;
     const r = d.random.random();
-    for (&d.masters, &paces, temperaments[@backingInt(s.temper)], 0..) |*m, *pace, cents, i| {
+    // A scale takes the place of the temperament. Another pitch for all does not.
+    const scale = for (s.song[1..]) |x| {
+        if (@abs(x - s.song[0]) > 1e-4) break true;
+    } else false;
+    for (&d.masters, &paces, temperaments[@backingInt(if (scale) .equal else s.temper)], s.song, 0..) |*m, *pace, cents, song, i| {
         const way = seconds / 4;
         m.drift += (r.float(f64) * 2 - 1) * 0.0017 * @sqrt(6 * way) - m.drift * way;
         const off = cents / 1200 + @as(f64, s.drift) * (m.own * 0.004 + m.drift);
         const note = @as(f64, @floatFromInt(top + i));
-        pace.* = 440 * @exp2((note - 69) / 12.0 + off + s.bend + swings) / d.rate;
+        pace.* = 440 * @exp2((note - 69) / 12.0 + @as(f64, song) / 12 + off + s.bend + swings) / d.rate;
     }
     defer {
         for (&d.masters, paces) |*m, pace| {

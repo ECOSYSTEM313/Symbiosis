@@ -21,6 +21,12 @@
             .hash = "N-V-__8AAIWpfQGr0dbG5oeflF-AvGVgAUDucfMcON9Jfmxd",
             .lazy = true,
         },
+        // MTS-ESP, one tuning for all plug-ins, with version 1.03 of its library.
+        .mts_esp = .{
+            .url = "git+https://github.com/ODDSound/MTS-ESP.git#f214739b8832e7f297cb9970d0c0efbf783f1462",
+            .hash = "N-V-__8AANplIwC0f6l_DKHPT8gjW5jyCeskmqB9P0bkanrS",
+            .lazy = true,
+        },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "tools/graph_lab.zig", "Docs/Realtime_Scheduling.md", "hardware/linux", "hardware/fm1", "hardware/handheld", "hardware/tracker", "hardware/tracker-instrument", "tools/fm1-community", "Info.plist", "README.md", "LICENSE" },
 }

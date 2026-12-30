@@ -28,10 +28,10 @@ Ordered by what they give for the work they take. The list was checked against t
 | | Feature | What it gives | What is there today | Size |
 | --- | --- | --- | --- | --- |
 | 1 | **MP3 on Windows and Linux** | Songs that contain MP3 files play there too | macOS reads them with Apple's decoder. The players read WAV, AIFF and FLAC | Small |
-| 2 | **Tunings** | Scala files for the whole song, a pitch for A4, followed by our own instruments, and by plug-ins and synths over MPE | Temperaments in one circuit only. A4 is 440 Hz | Medium |
+| 2 | **Tunings**. Done since | Scala files for the whole song, a pitch for A4, followed by our own instruments and by plug-ins with MTS-ESP | The [TUNING page](../README.md#tuning). Synths outside do not follow yet, which would work over MPE | Done |
 | 3 | **Clips as spectrograms** | Finds a click or a wrong note inside a clip | Emerald has the analysis and the drawing | Small |
 | 4 | **Clean rates for clips** | Files at another rate than the song keep their highs | Sixteen points for every speed. See the measurement below | Medium |
-| 5 | **SoundFont and SFZ files** | Thousands of free instruments in Wolf 16 | Wolf 16 has loops, key ranges and layers. Its sounds are mono, zones on one key take turns, and all zones share an envelope and a filter. The engine comes first, then the files | Large |
+| 5 | **SoundFont and SFZ files** | Thousands of free instruments | Not in Wolf 16, which stays a drum sampler: see below. They would need an instrument of their own | Large |
 | 6 | **Voice cleanup** | Takes noise, hum and breath out of a recording | Gates, and Watershed for whole songs. A log-spectral estimate with a learnt noise print, and notches for hum | Medium |
 | 7 | **Live convolution** | One track becomes the room or the body of another while it plays. Longer rooms for less work | Fossil plays a fixed response of up to 6 seconds in blocks of one size. Blocks that grow need about a seventeenth of the arithmetic, by count | Medium |
 | 8 | **PADsynth** | Wide, soft pads from one long loop for each octave | Nothing. Our wavetables have 2048 frames for a cycle, and this needs about 262,144 in one loop, so it is an oscillator of its own | Small |
@@ -71,14 +71,16 @@ Ordered by what they give for the work they take. The list was checked against t
 ## Measured
 
 - **Transforms need no work.** Ours take 1.4 to 2.6 times as long as Apple's, which is under 0.3 % of a core for a spectral effect by estimate.
-- **Wolf 16 Clean is fixed.** It read on a curve through four frames, without a filter. A tone of 10 kHz in a file at 44.1 kHz brought a false one at 13.9 kHz with it, only 27 dB below. Now 24 to 96 frames count, depending on the pitch, and everything false in the tested tones lies at least 70 dB below. Eight voices take 5 to 7 % of a core instead of 2. Songs with this model sound a little cleaner than before. The other models fold on purpose.
+- **Wolf 16 Clean is fixed.** It read on a curve through four frames, without a filter. A tone of 10 kHz in a file at 44.1 kHz brought a false one at 13.9 kHz with it, only 27 dB below. Now 24 to 96 frames count, depending on the pitch, and everything false in the tested tones lies at least 70 dB below. Eight voices took 5 to 7 % of a core at first. After the work below they take 1.3 to 1.7 %. Songs with this model sound a little cleaner than before. The other models fold on purpose.
+- **Wolf 16 costs less, and plays in stereo.** The two sides are computed together, and coefficients are only worked out again when a knob or a note moves them. Eight voices in mono took between 1.3 and 6.1 % of a core before, depending on the model and the pitch. In stereo they take 1.0 to 1.7 %.
 - **Clips at another rate lose highs.** By the formulas, they are clean up to 16 kHz. From 48 to 44.1 kHz a tone of 20 kHz loses 5.5 dB, and from a file at 96 kHz a tone of 28 kHz folds to 20 kHz at -13 dB. Watershed has a converter that is good enough. Pins and warp markers count frames of the file, so a converted copy has to hide behind the reader.
 - **Stretching** is still to be compared with [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) and Rubber Band, from half to double length, with drums, voice and full songs, by ear and by number.
 
-## For the owner to decide
+## Decided
 
-- **MTS-ESP** lets many plug-ins follow one tuning. It needs a library of its maker in C++, which would only be loaded where it is installed, and an exception in the signature of the app on macOS. Without it, plug-ins can still follow over MPE.
-- **Large SoundFonts** can be hundreds of megabytes. A song could contain only the preset it uses, or name the file.
+- **MTS-ESP** is part of the app since 30 December 2026. The sources of its interface are pinned to a commit in [build.zig.zon](../build.zig.zon) and compiled by our build without changes. The library that all plug-ins share, `libMTS`, comes from the same commit. Its maker publishes it only as a program, without its source, under a licence that allows passing it on. The app loads its copy itself, so nobody has to install anything.
+- **Wolf 16 stays a drum sampler.** It has models to switch between, and no stacked zones, envelopes for each zone or SoundFont import.
+- **Tunings are for melodies.** Synths, pianos, tuned percussion and sequencers follow them, and drums do not.
 
 ## Left out on purpose
 

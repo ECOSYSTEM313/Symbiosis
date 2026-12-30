@@ -9,7 +9,7 @@ and [feature readiness](Docs/READINESS.md) for what is done, untried and missing
 
 ## Build summary (all platforms)
 
-Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first macOS build, Zig fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) and Asio; pass `-Dlink=false` to build without them.
+Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first macOS build, Zig fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) and Asio, [Pure Data](#pure-data) and [MTS-ESP](#tuning), each at a fixed commit. Pass `-Dlink=false`, `-Dpd=false` or `-Dmts=false` to build without one of them.
 
 | Target / Platform | Command | Output & Notes |
 | --- | --- | --- |
@@ -51,6 +51,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
 - **A score** for the same clips: write on staves with the mouse or the keys, and take the notes to other programs and back as MusicXML or MIDI
 - **Chords** for the whole song, by name, from the scale, out of a clip or proposed, with an effect that keeps any track in tune with them
+- [**Tunings**](#tuning) for the whole song: temperaments, equal steps or Scala files, followed by the synths and by plug-ins with MTS-ESP
 - **Lyrics** with syllables, meter and rhymes as you write, laid on the notes of a melody or given a new one, and in large letters on a stage while the song plays
 - **An Xbox controller** writes and changes the notes of a clip, and goes through its loop bar by bar
 - **Audio tracks** that follow the tempo, record from other tracks or from outside, and put the best parts of several takes together
@@ -827,6 +828,29 @@ With **KEYS →** on the drum lane of a track with a drum rack, each column is a
 
 The MIDI effect **Flyway** makes a track follow the chords. Put it in front of any instrument, and whatever you play or the sequencer writes lands on a note of the chord that sounds. It can also play the bass, or the whole chord from one key, and take held notes along when the chord changes.
 
+### Tuning
+
+**TUNING**, or **⇧⌘9**, sets how the keys of the song are tuned. It belongs to the song, is saved with it, and Undo takes changes back.
+
+![The tuning of a song: every key with what it sounds like and how many cents it is off, temperaments, equal steps, and who leads the plug-ins](src/app/assets/tuning.png)
+
+- **Every key** shows its name at the top, and below it the nearest usual note and the distance in cents. Click one to hear it. The yellow line marks where the scale begins.
+- **Temperaments and scales:** just intonation, Pythagorean, quarter-comma meantone, Werckmeister III, Kirnberger III, Vallotti, the harmonics 8 to 16 and Bohlen-Pierce.
+- **Equal steps:** any number from 1 to 99 in an octave.
+- **BEGINS ON** moves the scale to another key. The arrows beside **A 440.0 Hz** change the pitch of A by 1 Hz, or by 0.1 Hz with **Shift**. A click on the number brings back 440 Hz.
+- **LOAD SCALE** reads a Scala file (`.scl`) with up to 512 notes, and **LOAD KEYS** a keyboard for it (`.kbm`), which can leave out keys. You can also drop both on the window. **KEYS IN ROW** drops the keyboard again, so that every key has the next note.
+- **USUAL** goes back to twelve equal steps.
+
+The synths, pianos, strings, tuned percussion and the voices of the rack follow the tuning, whether you play them or a sequencer does. Notes that are held move along when you change it. Drums and **Wolf 16** keep their pitch. So do the FM-1 instruments, Pure Data patches and synths outside the computer.
+
+**Plug-ins** follow it if they know [MTS-ESP](https://github.com/ODDSound/MTS-ESP), which many microtonal synths do. Nothing has to be installed for that: the app brings the library along. The page says who leads:
+
+- A song with a tuning leads all plug-ins, and other programs with MTS-ESP on this computer.
+- A song without one follows, if a plug-in or another program leads.
+- If somebody else leads and the song has its own tuning, the song keeps it and the plug-ins do not change. **TAKE OVER** makes the song lead.
+
+The [Symbiosis instruments in other programs](#its-own-devices-in-other-programs) follow whoever leads there.
+
 ### Lyrics
 
 **LYRICS**, or **⌘0**, holds the text of the song.
@@ -1210,7 +1234,8 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 - The first sample turns **DROP** and **DRIVE** off and **SUSTAIN** and **CUTOFF** all the way up, so that you hear it as it is. The next ones leave the knobs alone.
 - On a pad, a sample plays to its end. Off the pads, it ends with its key, unless you switch **ONE SHOT** on.
 - On a pad, on the drum lane or with a **KEY** of its own, a Wolf 16 plays every note at the pitch of the sound itself. **TUNE** moves that.
-- Samples are mixed to one channel. They are up to 30 seconds long, or about 15 at 96 kHz.
+- Samples are played in stereo, or in mono if both sides are the same. They are up to 30 seconds long, or about 15 at 96 kHz.
+- Eight voices take 1.0 to 1.7 % of a processor core on an M-series Mac, depending on the model and the pitch.
 - **MODEL** chooses the machine that a sound seems to come from. The designs use techniques from several generations of sampler hardware. On the four new models, **DRIVE** precedes conversion, **BITS** can lower the bit depth to four and **CRUSH** slows the clock down to 4 kHz.
 
 | Model | How it plays |
@@ -1717,6 +1742,7 @@ Each of the three is one file with all devices in it. Your program lists them on
 - **Your own sounds** go into the samplers, the drum rack and Fossil. Drop a file on the window, or click where the panel asks for one.
 - **In time:** echoes, LFOs and steps with a note value follow the tempo and the place in the song of the program.
 - **Side chain:** compressors and other devices with a **Side** jack have a second input for it.
+- **Tuning:** the instruments follow MTS-ESP, if a plug-in or a program leads.
 
 ### Akai MPC
 
@@ -2418,7 +2444,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - One game controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
 - Recordings across tempo changes have no automatic warp pins. Add pins if you want to stretch a take after changing the tempo map.
 - Automatic warping looks for tempos from 60 to 200 BPM in groups of four beats. It needs drums or something else with clear attacks. It was tried with made-up songs and with 408 loops whose tempo is in their name: 263 were right, 32 were counted at half or double speed, 22 were wrong, and for 91 it was not sure enough and said so. Whole recordings of bands were not among them.
-- Slices are in mono, and a clip can have up to 48. **ATTACKS** takes the 48 strongest.
+- A clip can have up to 48 slices. **ATTACKS** takes the 48 strongest.
 - **Mix** takes about 1 percent of a processor core for each clip that is stretched. Far beyond half or double speed, any stretching can be heard. Songs with such a clip, or with a deck whose song does not keep its tempo, need project format 28.
 - Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
 - Twin Buttes and Two Whales follow published circuits where these could be found. Other part values are typical ones, above all in the bass amplifiers. Cabinets and microphones are voiced by ear, and nothing was compared with a real amplifier. The reverb, tremolo and chorus of the originals are missing. A lot of gain on tones above the fretboard folds back some overtones. Songs with one of the two need this version.
@@ -2433,6 +2459,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - A way between snapshots moves up to 32 settings of a plug-in in each block of 64 frames, and looks at the first 512 of them.
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one. The lists behind **SOUND** and **MODEL** of Wolf 16 have grown, so automation of these two that another program kept from a bundle built before 28 December 2026 points at other choices now.
 - By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
+- [Tunings](#tuning) reach plug-ins on macOS only. The connection was tested with a program that listens as a plug-in does, and not yet with a plug-in of another maker. Plug-ins that macOS runs in a process of its own find the library only where it is installed. Songs with a tuning need project format 31, and songs with a stereo sample format 30.
 - [Pure Data](#pure-data) patches cannot load externals. The patch editor cannot draw into arrays, or change colors and fonts. They run inside Symbiosis and not in a process of their own. The app for Mac and the player for Linux have Pd, while the tablet, Windows and the plug-ins do not. A song keeps its patches there, but they do not play. Songs with a patch need project format 29. DAWproject files leave patches out.
 - The song follows MIDI Clock, [Ableton Link](#ableton-link) or [another Symbiosis](#nearby). MIDI time code and machine control are still missing.
 - Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. [CV input, output and automatic oscillator tuning](Docs/CV.md) have been tested with a simulated interface and oscillator. Physical levels, channel routing and tuning still need a hardware trial.
@@ -2460,4 +2487,4 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 
 ## Licence
 
-Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. Pure Data is by Miller Puckette and others, under [its own BSD licence](https://github.com/pure-data/pure-data/blob/0.57-1/LICENSE.txt), which is also in the app. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](src/app/assets/SIGNS-LICENSE.txt). The words come from the CMU Pronouncing Dictionary and from WordNet, which have [their own licences](src/words/WORDS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](Docs/STEM_SEPARATION.md) says more about that.
+Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. Pure Data is by Miller Puckette and others, under [its own BSD licence](https://github.com/pure-data/pure-data/blob/0.57-1/LICENSE.txt), which is also in the app. MTS-ESP is by ODDSound, under [a licence that allows any use](https://github.com/ODDSound/MTS-ESP/blob/main/LICENSE). The app contains its library `libMTS`, which its maker publishes without the source. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](src/app/assets/SIGNS-LICENSE.txt). The words come from the CMU Pronouncing Dictionary and from WordNet, which have [their own licences](src/words/WORDS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](Docs/STEM_SEPARATION.md) says more about that.

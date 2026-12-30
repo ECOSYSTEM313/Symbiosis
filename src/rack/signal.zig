@@ -163,6 +163,7 @@ pub const Input = struct {
     cv_enabled: bool = false,
 };
 /// Where the song is during one block.
+pub const Table = @import("theory").Tuning.Table;
 pub const Context = struct {
     rate: f64,
     tempo: f64,
@@ -208,6 +209,9 @@ pub const Context = struct {
     past: ?*const Tempo.Past = null,
     /// The chords of the song, if it has some.
     harmony: ?*const @import("theory").Harmony = null,
+    /// How far each key is from its usual pitch, and which ones do not sound. Instruments
+    /// go by it, and drums do not.
+    tuning: *const Table = &.usual,
 
     /// From one tick of the song to another, as if the timeline had been as it is now all
     /// the time.

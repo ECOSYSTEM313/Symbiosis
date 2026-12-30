@@ -15,6 +15,7 @@ const reference = @embedFile("techno");
 
 test {
     _ = @import("favorites_tests.zig");
+    _ = @import("tuning_tests.zig");
     _ = @import("voltage_tests.zig");
     _ = @import("cv_input_tests.zig");
     _ = @import("parameter_cv_tests.zig");
@@ -1991,6 +1992,65 @@ test "a loaded sample is saved with the project, on a pad and on its own" {
     try equal(2, found);
     // A damaged sample does not get in.
     for ([_][2][]const u8{ .{ "\"pcm\":\"", "\"pcm\":\"*" }, .{ "\"samples\":5000", "\"samples\":5999" }, .{ "\"rate\":44100", "\"rate\":0" }, .{ "\"rate\":44100,\"samples\":5000,\"data\":\"", "\"rate\":44100,\"samples\":5000,\"data\":\"*" } }) |swap| {
+        const bad = try std.mem.replaceOwned(u8, alloc, text, swap[0], swap[1]);
+        defer alloc.free(bad);
+        try expect(!std.mem.eql(u8, bad, text));
+        try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, bad));
+    }
+}
+test "a sound of two sides is saved with the song, alone and in a pack, and a sound of one as it always was" {
+    const Wolf = @import("drums").Wolf16;
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var sides: [2][5000]f32 = undefined;
+    for (&sides[0], &sides[1], 0..) |*a, *b, i| {
+        a.* = @sin(@as(f32, @floatFromInt(i)) * 0.07);
+        b.* = 0.4 * @sin(@as(f32, @floatFromInt(i)) * 0.031);
+    }
+    const alone = try s.addModule(.wolf16, 0);
+    Session.setSample(alone, try Wolf.Own.init(alloc, "One", 44100, &sides[0]));
+    {
+        const text = try Project.write(alloc, s);
+        defer alloc.free(text);
+        try expect(std.mem.find(u8, text, "\"right") == null);
+        try expect(std.mem.find(u8, text, "\"symbiosis\":30") == null);
+        const one = try Project.writePreset(alloc, s, alone.id);
+        defer alloc.free(one);
+        try expect(std.mem.startsWith(u8, one, "{\"symbiosis_preset\":1,"));
+    }
+    Session.sampler(alone).?.load(try Wolf.Own.pair(alloc, "Two", 44100, &sides[0], &sides[1]));
+    const many = try s.addModule(.wolf16, 0);
+    const own = try Wolf.Own.pair(alloc, "Key", 32000, sides[1][0..900], sides[0][0..900]);
+    defer own.destroy();
+    Session.setPack(many, try .create(alloc, &.{ .{ .own = own, .high = 59 }, .{ .own = Session.sampler(alone).?.latest.?, .low = 60 } }));
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    try expect(std.mem.find(u8, text, "\"symbiosis\":30") != null);
+    const preset = try Project.writePreset(alloc, s, alone.id);
+    defer alloc.free(preset);
+    try expect(std.mem.startsWith(u8, preset, "{\"symbiosis_preset\":5,"));
+    const other = try Project.read(alloc, 48000, text);
+    defer other.destroy();
+    const same = struct {
+        fn f(a: *const Wolf.Own, b: *const Wolf.Own) !void {
+            for ([_]*const Wolf.Own{ a, a.right.? }, [_]*const Wolf.Own{ b, b.right.? }) |x, y| {
+                try std.testing.expectEqualSlices(i16, x.sample.clean, y.sample.clean);
+                try std.testing.expectEqualSlices(i16, x.sample.data, y.sample.data);
+            }
+            try std.testing.expectEqualSlices(u8, &a.sample.outline, &b.sample.outline);
+        }
+    }.f;
+    var found: usize = 0;
+    for (other.patch.modules.items) |m| if (Session.sampler(m)) |w| if (w.latest) |x| {
+        found += 1;
+        if (w.pack.raw) |p| {
+            try equal(2, p.zones.len);
+            for (p.zones, Session.sampler(many).?.pack.raw.?.zones) |*a, *b| try same(b.own, a.own);
+        } else try same(Session.sampler(alone).?.latest.?, x);
+    };
+    try equal(2, found);
+    // The other side has to fit the one that is there.
+    for ([_][2][]const u8{ .{ "\"right\":\"", "\"right\":\"*" }, .{ "\"right\":\"", "\"right\":\"AAAA" }, .{ "\"right_pcm\":\"", "\"right_pcm\":\"AAAA" } }) |swap| {
         const bad = try std.mem.replaceOwned(u8, alloc, text, swap[0], swap[1]);
         defer alloc.free(bad);
         try expect(!std.mem.eql(u8, bad, text));

@@ -50,6 +50,7 @@ pub fn write(alloc: Allocator, s: *const Session, which: Bits) ![]u8 {
     f.remote = &.{};
     f.lyrics = "";
     f.harmony = null;
+    f.tuning = null;
     return Project.textOf(alloc, a, &f, .whole);
 }
 fn isReturn(t: *const File.Column) bool {
@@ -336,7 +337,7 @@ pub fn writeDevice(alloc: Allocator, s: *const Session, id: u32) ![]u8 {
     e.row = 0;
     e.track = 0;
     e.layer = 0;
-    return std.json.Stringify.valueAlloc(alloc, Device{ .symbiosis_preset = Project.presetVersion(m), .off = m.off.load(.monotonic), .device = e }, .{});
+    return std.json.Stringify.valueAlloc(alloc, Device{ .symbiosis_preset = Project.presetVersion(m, &e), .off = m.off.load(.monotonic), .device = e }, .{});
 }
 /// Puts it on a track, behind another device of its sort or behind all of them. An
 /// instrument takes the place of the one that was there.

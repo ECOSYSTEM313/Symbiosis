@@ -72,6 +72,7 @@ pub const State = struct {
     meters: Timeline.Meter,
     tempos: []Tempo.Step,
     chords: @FieldType(Session, "chords"),
+    tuning: @FieldType(Session, "tuning"),
     scene_settings: @FieldType(Session, "scene_settings"),
     lyrics: []const u8,
     burst: u32,
@@ -242,6 +243,7 @@ fn keep(h: *const History, s: *const Session) !*State {
     if (x.lanes) |lanes| lanes.* = s.time.lanes;
     x.tempos = try a.dupe(Tempo.Step, s.time.tempos.items);
     x.chords = s.chords;
+    x.tuning = s.tuning;
     x.scene_settings = s.scene_settings;
     x.lyrics = try a.dupe(u8, s.lyrics.text.items);
     x.burst = s.lyrics.burst;
@@ -344,7 +346,7 @@ fn same(x: *const State, s: *const Session) bool {
     if (!x.meters.same(&s.time.meters)) return false;
     for (x.tempos, s.time.tempos.items) |a, b| if (!std.meta.eql(a, b)) return false;
     if (!std.meta.eql(x.scene_settings, s.scene_settings)) return false;
-    if (!x.chords.same(&s.chords)) return false;
+    if (!x.chords.same(&s.chords) or !x.tuning.same(&s.tuning)) return false;
     for (x.marks, s.time.marks.items) |*a, *b| if (a.at != b.at or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
     for (x.lines, s.strips.items) |line, *strip| {
         if (line.len != strip.line.items.len) return false;
@@ -543,6 +545,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     s.time.tempos.clearRetainingCapacity();
     s.time.tempos.appendSliceAssumeCapacity(x.tempos);
     s.chords = x.chords;
+    s.tuning = x.tuning;
     s.scene_settings = x.scene_settings;
     // There is room for it already.
     s.lyrics.text.clearRetainingCapacity();

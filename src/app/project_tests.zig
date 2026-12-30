@@ -597,10 +597,10 @@ test "old equalizers need the current reader only while one is chosen" {
         const model = for (m.about.params, 0..) |p, i| {
             if (std.mem.eql(u8, p.name, "MODEL")) break i;
         } else unreachable;
-        try equal(1, Project.presetVersion(m));
+        try equal(1, Project.presetVersion(m, null));
         m.set(model, 7);
         try equal(27, (try Project.gather(a, s, 0, null)).symbiosis);
-        try equal(4, Project.presetVersion(m));
+        try equal(4, Project.presetVersion(m, null));
         const chain = try Project.writeChain(a, s, m.id);
         try expect(std.mem.startsWith(u8, chain, "{\"symbiosis_chain\":5,"));
         const saved = try Project.writePreset(alloc, s, m.id);
@@ -629,10 +629,10 @@ test "voice limits require a newer reader only while an integrated synth uses it
         const a = arena.allocator();
         const before = (try Project.gather(a, s, 0, null)).symbiosis;
         try expect(before < 26);
-        try equal(1, Project.presetVersion(m));
+        try equal(1, Project.presetVersion(m, null));
         m.set(i, 8);
         try equal(26, (try Project.gather(a, s, 0, null)).symbiosis);
-        try equal(3, Project.presetVersion(m));
+        try equal(3, Project.presetVersion(m, null));
         const chain = try Project.writeChain(a, s, m.id);
         try expect(std.mem.startsWith(u8, chain, "{\"symbiosis_chain\":4,"));
         m.set(i, initial);

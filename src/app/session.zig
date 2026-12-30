@@ -10,6 +10,7 @@ const sig = @import("../rack/signal.zig");
 const Engine = @import("../rack/engine.zig");
 const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
+const Mts = @import("../rack/mts.zig");
 const Track = @import("../rack/track.zig");
 const Skin = @import("ui/theme/skin.zig");
 const Label = @import("../rack/label.zig");
@@ -196,6 +197,8 @@ last_clip: u32 = 0,
 time: Timeline = .{},
 /// The chords of the song. They go round in the grid and on the timeline.
 chords: theory.Harmony = .{},
+/// The pitches of the keys.
+tuning: theory.Tuning = .{},
 scene_settings: [scenes]Scene = @splat(.{}),
 /// What is sung.
 lyrics: @import("lyrics.zig") = .{},
@@ -421,7 +424,7 @@ pub fn trade(s: *Session, other: *Session) !void {
     for (s.patch.modules.items) |m| if (m.state == .plugin) m.state.plugin.dismissEditor();
     s.engine.releaseSection();
     other.engine.tempo.store(s.engine.tempo.swap(other.engine.tempo.load(.monotonic), .monotonic), .monotonic);
-    inline for (.{ "patch", "places", "strips", "mix", "surface", "scene_settings", "open", "last_clip", "time", "chords", "lyrics", "chronicle", "trail", "capture", "drowsy", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
+    inline for (.{ "patch", "places", "strips", "mix", "surface", "scene_settings", "open", "last_clip", "time", "chords", "tuning", "lyrics", "chronicle", "trail", "capture", "drowsy", "snap", "out", "remote", "bounce", "history", "scribe", "hands" }) |f| std.mem.swap(@FieldType(Session, f), &@field(s, f), &@field(other, f));
     Timeline.tell(s);
     Timeline.publishLanes(s);
     s.arm();
@@ -1970,6 +1973,18 @@ pub fn tend(s: *Session) bool {
     // was until the next change.
     if (s.patch.lateness() != s.engine.lateness) s.engine.publish(&s.patch) catch {};
     return any;
+}
+/// Several times a second: shares the tuning with the plug-ins and other programs, or goes
+/// by theirs. `looks`: somebody wants to see how that stands. Says whether it has changed.
+pub fn attune(s: *Session, looks: bool) bool {
+    if (!Mts.available) return false;
+    const wanted = looks or for (s.patch.modules.items) |m| switch (m.state) {
+        .plugin => |p| if (p.entry) |e| if (e.id != .pd) break true,
+        else => {},
+    } else false;
+    if (!Mts.tend(wanted, &s.tuning)) return false;
+    s.engine.tune(&Mts.pitches(&s.tuning));
+    return true;
 }
 /// Ticks since a clip began, or null while it does not play.
 pub fn progress(s: *const Session, spot: Spot) ?f64 {

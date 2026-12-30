@@ -327,3 +327,34 @@ test "the song of the host leads, wherever it jumps and however it goes" {
         try std.testing.expectApproxEqAbs(@as(f64, 16 * 960 + 512 * 90 * 16.0 / 48000.0), c.session.engine.where().?, 0.1);
     }
 }
+test "an instrument follows whoever leads the tuning in another program" {
+    const Mts = @import("../rack/mts.zig");
+    if (Mts.part != .client) return error.SkipZigTest;
+    const F = Mts.Fake;
+    F.begin();
+    defer F.begin();
+    const c = try Core.create(alloc, Shelf.byWord("sh101").?, 48000);
+    try expect(F.clients == 1);
+    const other = try Core.create(alloc, c.device, 48000);
+    try expect(F.clients == 1);
+    const e = &c.session.engine;
+    _ = try plays(c, .{}, 8192, null);
+    try equal(0, e.tuned.off[60]);
+    F.master = true;
+    F.hertz[60] = 270;
+    F.filtered[61] = true;
+    _ = try plays(c, .{}, 8192, null);
+    try std.testing.expectApproxEqRel(270, e.tuned.hertz(60), 1e-5);
+    try expect(!e.tuned.plays(61));
+    // The other one is at its own pace.
+    try equal(0, other.session.engine.tuned.off[60]);
+    _ = try plays(other, .{}, 8192, null);
+    try std.testing.expectApproxEqRel(270, other.session.engine.tuned.hertz(60), 1e-5);
+    F.master = false;
+    _ = try plays(c, .{}, 8192, null);
+    try expect(e.tuned.off[60] == 0 and e.tuned.plays(61));
+    other.destroy();
+    try expect(F.clients == 1);
+    c.destroy();
+    try expect(F.clients == 0);
+}

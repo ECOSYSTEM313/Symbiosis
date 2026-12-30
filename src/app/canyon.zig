@@ -83,10 +83,8 @@ pub fn copy(s: *Session, id: u32, src: u8, dst: u8, replace: bool) !void {
     errdefer next.deinit();
     const to = try place(&next, from, dst);
     if (Session.sampler(from)) |w| if (w.latest) |own| {
-        const x = try Wolf.Own.restore(next.alloc, own.name(), @intFromFloat(own.sample.rate), own.sample.data.len, own.bytes);
+        const x = try own.copy(next.alloc);
         errdefer x.destroy();
-        if (own.pcm.len > 0) try x.keep(own.pcm);
-        x.loop = own.loop;
         if (w.pack.raw) |p| {
             const pack = try Wolf.Pack.create(next.alloc, p.zones);
             Session.sampler(to).?.pack.store(pack, .release);
@@ -166,7 +164,7 @@ pub fn boundaries(src: *const Module, count: usize, mode: Mode) ![Drum.pads + 1]
     const last: f32 = @floatFromInt(own.sample.clean.len - 1);
     const first: usize = @intFromFloat(@floor(@min(a, b) / 100 * last));
     const end = 1 + @as(usize, @intFromFloat(@ceil(@max(a, b) / 100 * last)));
-    const x = own.sample.clean[first..end];
+    const x = own.sample.louder()[first..end];
     if (x.len < count * 8) return error.TrimTooShort;
     var cuts: [Drum.pads + 1]usize = @splat(0);
     cuts[0] = first;

@@ -69,6 +69,9 @@ weights: [midi.lanes][128]f32 = @splat(@splat(0)),
 curve: f32 = 1,
 /// Where the vibrato is that a pressed key gets.
 wave: f32 = 0,
+/// Only good for the block that it was given for.
+tuning: *const sig.Table = &.usual,
+tuned: u32 = 0,
 cards: Cards = .rested,
 keep: Keep = .last,
 /// The card after the one that began last, where they take turns.
@@ -120,12 +123,27 @@ fn turn(v: *Voices, t: *const sig.Turn) void {
         else => {},
     }
 }
+/// What a key sounds like, in half steps, by the tuning of the song.
+pub fn pitchOf(v: *const Voices, key: u7) f32 {
+    return @as(f32, @floatFromInt(key)) + v.tuning.off[key];
+}
+/// At the beginning of a block. Tells whether the pitches are others than in the last one.
+/// Keys that are held then go there.
+pub fn retune(v: *Voices, table: *const sig.Table) bool {
+    v.tuning = table;
+    if (v.tuned == table.serial) return false;
+    v.tuned = table.serial;
+    for (&v.list) |*x| if (x.note) |n| {
+        x.target = (v.pitchOf(n.pitch) - 60) / 12;
+    };
+    return true;
+}
 fn start(v: *Voices, x: *Voice, k: Key, fresh: bool) void {
     v.now += 1;
     x.low = x.note != null and fresh;
     x.note = k.id;
     x.last = k.id;
-    x.target = (@as(f32, @floatFromInt(k.id.pitch)) - 60) / 12;
+    x.target = (v.pitchOf(k.id.pitch) - 60) / 12;
     x.velocity = k.velocity;
     x.axes = k.axes;
     x.release = 0;
@@ -287,7 +305,7 @@ pub fn receive(v: *Voices, inputs: []const *const sig.Notes, i: usize, used: usi
     for (inputs) |notes| for (notes.moves()) |*t| if (t.frame == i and t.member.id == 0) v.turn(t);
     // Releases come before attacks when several cables deliver on one frame.
     for ([_]bool{ false, true }) |attack| for (inputs) |notes| for (notes.slice()) |n| {
-        if (n.frame != i or n.on != attack or n.drum) continue;
+        if (n.frame != i or n.on != attack or n.drum or attack and !v.tuning.plays(n.pitch)) continue;
         const id = Id{ .lane = n.lane, .pitch = n.pitch, .member = n.member };
         if (attack) v.on(used, legato, .{ .id = id, .velocity = @as(f32, @floatFromInt(n.velocity)) / 127 }) else v.off(used, id, if (n.member.id == 0) 0 else n.velocity);
     };

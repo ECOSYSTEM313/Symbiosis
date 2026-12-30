@@ -488,6 +488,7 @@ pub fn load(p: *Plugin, m: *Module, e: *const Entry) !void {
     if (e.id != .unit and Format.of(e.path) != std.meta.activeTag(e.id)) return error.PluginMissing;
     p.desk.rate = m.rate;
     p.desk.offline = m.offline;
+    if (e.id != .pd) @import("mts.zig").provide();
     const core: Core = if (!m.offline and Live.setup != null and e.id != .pd) .{ .live = try Live.open(p.alloc, Live.setup.?, e, &p.desk) } else switch (e.id) {
         .unit => |id| .{ .unit = try .open(p.alloc, id, &p.desk) },
         .clap => |id| .{ .clap = try .open(p.alloc, id, e.path, &p.desk) },

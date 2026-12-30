@@ -87,7 +87,9 @@ test "what is gathered of a song can be written when the song is gone" {
     for (&wave, 0..) |*y, i| y.* = @sin(@as(f32, @floatFromInt(i)) * 0.05);
     const Own = @import("drums").Wolf16.Own;
     const wolf = try s.load(try s.addTrack(.midi), .{ .kind = .wolf16 }, null);
-    Session.setSample(wolf, try Own.init(alloc, "Alone", 44100, &wave));
+    var other: [4000]f32 = undefined;
+    for (&other, &wave) |*y, x| y.* = -0.3 * x;
+    Session.setSample(wolf, try Own.pair(alloc, "Alone", 44100, &wave, &other));
     const rack = for (s.patch.modules.items) |m| {
         if (m.kind == .drums) break m;
     } else unreachable;

@@ -7,6 +7,7 @@
 const std = @import("std");
 const sig = @import("../rack/signal.zig");
 const Engine = @import("../rack/engine.zig");
+const Mts = @import("../rack/mts.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const Session = @import("../app/session.zig");
@@ -93,6 +94,8 @@ turnover: u32 = 0,
 // Audio thread.
 ran: Atomic(bool) = .init(false),
 guest: Engine.Host = .{},
+/// So many frames until it asks again how it is tuned.
+untuned: u32 = 0,
 events: [2048]Event = undefined,
 count: usize = 0,
 turns: [4096]Engine.Host.Turn = undefined,
@@ -166,6 +169,8 @@ pub fn create(alloc: std.mem.Allocator, d: *const Device, rate: f64) !*Core {
     @memset(turned_at, 0);
     const c = try alloc.create(Core);
     errdefer alloc.destroy(c);
+    Mts.join();
+    errdefer Mts.leaveAlone();
     c.* = .{ .alloc = alloc, .device = d, .session = session, .rate = rate, .params = params, .told = told, .shares = shares, .wishes = wishes, .turned_at = turned_at };
     try c.settle();
     for (params, shares) |*p, *x| p.begins = x.load(.monotonic);
@@ -176,6 +181,7 @@ pub fn create(alloc: std.mem.Allocator, d: *const Device, rate: f64) !*Core {
 /// Nobody plays it any more.
 pub fn destroy(c: *Core) void {
     const alloc = c.alloc;
+    Mts.leaveAlone();
     c.session.destroy();
     alloc.free(c.params);
     alloc.free(c.told);
@@ -641,6 +647,14 @@ pub fn run(c: *Core, frames: usize, song: Song, input: []const ?[*]const f32, ou
         return c.flip(plan);
     }
     c.ran.store(true, .release);
+    if (Mts.available) {
+        // Another plug-in may say how all are tuned.
+        c.untuned -|= @intCast(@min(frames, 1 << 20));
+        if (c.untuned == 0) {
+            c.untuned = 4096;
+            e.tune(Mts.listen() orelse &.usual);
+        }
+    }
     std.sort.block(Engine.Host.Turn, c.turns[0..c.turned], {}, struct {
         fn before(_: void, a: Engine.Host.Turn, b: Engine.Host.Turn) bool {
             return a.frame < b.frame;

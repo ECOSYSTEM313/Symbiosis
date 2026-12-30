@@ -61,6 +61,7 @@ pub const Canyon = @import("ui/canyon.zig");
 pub const Tracker = @import("ui/tracker.zig");
 pub const Score = @import("ui/score.zig");
 pub const Chords = @import("ui/chords.zig");
+pub const Tunings = @import("ui/tunings.zig");
 pub const Verse = @import("ui/verse.zig");
 pub const Stage = @import("ui/stage.zig");
 pub const StageWindow = @import("ui/stage_window.zig");
@@ -104,7 +105,7 @@ const Ui = @This();
 
 pub const Focus = union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab, tracker, score, chords, lyrics };
 pub const View = enum { grid, timeline, rack, lab, dj, controls };
-pub const Tab = enum { clip, chords, lyrics, devices, midi, audio, bounce, versions, mix, canyon, chrono };
+pub const Tab = enum { clip, chords, tuning, lyrics, devices, midi, audio, bounce, versions, mix, canyon, chrono };
 pub const Jack = struct { id: u32, output: bool, index: u8 };
 pub const Setting = struct { id: u32, index: usize };
 const Slot = struct { strip: usize, id: u32 };
@@ -298,6 +299,7 @@ pub const Action = union(enum) {
     score: Score.Press,
     /// The key and the chords of the song.
     chords: Chords.Press,
+    tuning: Tunings.Press,
     /// The words of the song, and the stage where they are large.
     verse: Verse.Press,
     stage: Stage.Press,
@@ -432,7 +434,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder, look };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, tuning, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder, look };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -460,6 +462,8 @@ pub const Wish = union(enum) {
     lost: u64,
     /// That a plug-in starts which was left out when the song was opened, or all of them.
     wake: ?u32,
+    /// A scale or a keyboard for the tuning of the song.
+    tuning: Tunings.File,
     /// The folder with the own skins.
     skins,
     /// From another window: the main one should change the look.
@@ -518,7 +522,7 @@ text: Label = .{},
 side: bool = true,
 low: bool = true,
 /// How tall the lower part is, for the clip and for the devices.
-tall: std.enums.EnumArray(Tab, i32) = .initDefault(least_detail, .{ .clip = clip_h, .chrono = 452, .chords = chords_h, .lyrics = lyrics_h }),
+tall: std.enums.EnumArray(Tab, i32) = .initDefault(least_detail, .{ .clip = clip_h, .chrono = 452, .chords = chords_h, .tuning = chords_h, .lyrics = lyrics_h }),
 browser: Browser = .{},
 bay: Bay = .{},
 reins: Reins = .{},
@@ -551,6 +555,7 @@ roll: notes.State = .{},
 tracker: Tracker.State = .{},
 score: Score = .{},
 chords: Chords = .{},
+tunings: Tunings = .{},
 verse: Verse = .{},
 stage: Stage = .{},
 set_list: Show = .{},
@@ -871,6 +876,8 @@ pub const busy_message = "Track additions paused at 95% load. Freeze a track or 
 pub fn say(ui: *Ui, result: anyerror!void) void {
     result catch |e| {
         ui.status = switch (e) {
+            error.NoTuning => "This is no scale or keyboard of Scala. Those files end in .scl and .kbm.",
+            error.ScaleTooLong => "This scale is too long. 512 notes fit, and 128 keys.",
             error.NoPadSample => "Drop a sample on the pad name, then choose SLICE.",
             error.NotEnoughPads => "Choose fewer slices or a lower pad. All pieces must fit through pad 48.",
             error.EmptyPad => "Choose a pad that has a sound.",
@@ -1536,6 +1543,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .score => |what| Score.press(ui, s, what, x, y, twice),
         .chords => |what| Chords.press(ui, s, what, x, y, twice),
+        .tuning => |what| Tunings.press(ui, s, what),
         .verse => |what| Verse.press(ui, s, what, x, y, twice),
         .stage => Stage.dismiss(ui),
         .set_list => |a| Show.press(ui, s, a),
@@ -2523,6 +2531,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     var changed = ui.drag != .notes and ui.drag != .canyon and ui.drag != .curve and !ui.control.holds() and s.collect();
     if (Players.tick(ui)) changed = true;
     if (Ports.linkTick(ui, s)) changed = true;
+    if (Tunings.tick(ui, s)) changed = true;
     if (s.scribe.belated) {
         s.scribe.belated = false;
         s.history.amend(s) catch |e| ui.say(e);
@@ -2815,6 +2824,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
             .chrono => if (ui.players.open) ui.players.wheel(dy) else Chrono.wheel(ui, s, dy),
             .canyon => Canyon.wheel(ui, dy),
             .chords => Chords.wheel(ui, s, y, dx, dy),
+            .tuning => Tunings.wheel(ui, dx, dy),
             .lyrics => Verse.wheel(ui, x, dx, dy),
             .devices => devices.scroll(ui, s, if (@abs(dx) > @abs(dy)) dx else dy),
             .midi => if (ui.discovery.open) Discovery.scroll(ui, dy) else if (ui.maker.open) Maker.scroll(ui, x, dy) else if (ui.nearby.open) Nearby.scroll(ui, dy) else {
@@ -3260,7 +3270,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         return;
     }
     if (ui.view_locked) switch (what) {
-        .studio_view, .clip_view, .session_view, .dj_view, .controls_view, .page, .rack, .lab, .stage, .set_list, .tab, .detail, .browser, .search, .map, .midi, .score, .chords, .lyrics, .bounce, .versions, .automation, .steps => {
+        .studio_view, .clip_view, .session_view, .dj_view, .controls_view, .page, .rack, .lab, .stage, .set_list, .tab, .detail, .browser, .search, .map, .midi, .score, .chords, .tuning, .lyrics, .bounce, .versions, .automation, .steps => {
             _ = ui.navigationBlocked();
             return;
         },
@@ -3272,7 +3282,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             ui.status = "Use NAME or CLEAR to change a control. Open Grid to edit clips and tracks.";
             return;
         },
-        .detail, .tab, .browser, .midi, .search, .score, .chords, .lyrics, .bounce, .versions, .automation, .steps => ui.visit(s, .grid),
+        .detail, .tab, .browser, .midi, .search, .score, .chords, .tuning, .lyrics, .bounce, .versions, .automation, .steps => ui.visit(s, .grid),
         else => {},
     };
     // With the timeline in front, a clip is a part of it.
@@ -3502,6 +3512,10 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             ui.low = true;
             ui.tab = .chords;
             ui.focus = .chords;
+        },
+        .tuning => {
+            ui.low = true;
+            ui.tab = .tuning;
         },
         .lyrics => {
             ui.low = true;
@@ -3764,6 +3778,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .chrono => Row.draw(ui, s),
         .canyon => Canyon.draw(ui, s),
         .chords => Chords.draw(ui, s),
+        .tuning => Tunings.draw(ui, s),
         .lyrics => Verse.draw(ui, s),
         .devices => devices.draw(ui, s),
         .midi => if (ui.maker.open) Maker.draw(ui) else Ports.draw(ui, s),
@@ -3784,6 +3799,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
         .{ "TRACKER", 66, clips and ui.tracker.on, .tracker_view },
         .{ "SCORE", 52, clips and ui.score.on, .score_view },
         .{ "CHORDS", 60, ui.tab == .chords, .{ .tab = .chords } },
+        .{ "TUNING", 56, ui.tab == .tuning, .{ .tab = .tuning } },
         .{ "LYRICS", 54, ui.tab == .lyrics, .{ .tab = .lyrics } },
         .{ "DEVICES", 66, ui.tab == .devices, .{ .tab = .devices } },
         .{ "MIX", 42, ui.tab == .mix, .{ .tab = .mix } },
@@ -3805,7 +3821,7 @@ fn drawDetail(ui: *Ui, s: *const Session) void {
     const says = switch (ui.tab) {
         .clip => if (s.time.front) Timeline.titleOf(s, track, &more) else if (s.at(s.open)) |c| style.print(&more, "{s} · {d} · {s}", .{ track, s.open.scene + 1, grid.clipName(c, &name) }) else style.print(&more, "{s} · {d}", .{ track, s.open.scene + 1 }),
         .devices, .canyon, .chrono => track,
-        .chords, .lyrics => "",
+        .chords, .tuning, .lyrics => "",
         .midi, .audio, .bounce, .versions, .mix => "",
     };
     g.text(.body, at + 8, d.y + 6, if (master) style.bright else grid.colorAt(s, s.open.strip), style.fit(says, style.body(d.x + d.w - 274 - at)));
@@ -3875,7 +3891,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .apart = .show });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (ui.controls_page.learning != null) Board.learning_hint else if (ui.view == .controls and !ui.map.on) Board.hint(ui) else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Discovery.visible(ui)) Discovery.hint else if (Nearby.visible(ui)) Nearby.hint else if (Maker.inSight(ui)) Maker.hint(ui) else if (notes.gripHint(ui, s, &more)) |hint| hint else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint(ui) else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (ui.controls_page.learning != null) Board.learning_hint else if (ui.view == .controls and !ui.map.on) Board.hint(ui) else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Discovery.visible(ui)) Discovery.hint else if (Nearby.visible(ui)) Nearby.hint else if (Maker.inSight(ui)) Maker.hint(ui) else if (notes.gripHint(ui, s, &more)) |hint| hint else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint(ui) else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Tunings.inSight(ui)) Tunings.hint(ui) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         if (ui.focus == .notes and ui.low and clip.rolls(ui, s) and n.clip.sequencer)
             break :blk "TO NOTES makes the sequencer pattern editable. Drag a note's right edge to change its length.";
@@ -3936,6 +3952,7 @@ test {
     _ = @import("ui/tracker_tests.zig");
     _ = @import("ui/score_tests.zig");
     _ = @import("ui/chords_tests.zig");
+    _ = @import("ui/tunings_tests.zig");
     _ = @import("ui/verse_tests.zig");
     _ = @import("sung.zig");
     _ = papers;

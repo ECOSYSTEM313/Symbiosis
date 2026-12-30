@@ -174,6 +174,8 @@ count: usize = 0,
 /// The voltage of the key that sounds, one per octave above the C two octaves
 /// below the middle one, and the same on its way through the portamento.
 target: f64 = 2,
+/// How far each key is from its usual pitch, in half steps.
+keyboard: *const [128]f32 = &@splat(0),
 volts: f64 = 2,
 glide: f64 = 0,
 velocity: f64 = 1,
@@ -237,6 +239,10 @@ pub fn set(s: *Sh101, p: *const Params) void {
     };
     s.glide = if (p.glide > 0.0005) 1 - m.remains(dt, p.glide * near[3] / 3) else 1;
 }
+/// Keys that are held go to where the keyboard has them now.
+pub fn retune(s: *Sh101) void {
+    if (s.count > 0) s.choose();
+}
 pub fn on(s: *Sh101, pitch: u7, velocity: f64) void {
     s.forget(pitch);
     const legato = s.count > 0;
@@ -270,7 +276,7 @@ fn choose(s: *Sh101) void {
     if (s.p.trigger != .every) for (s.down[0..s.count]) |k| {
         if (k.pitch < best.pitch) best = k;
     };
-    s.target = (@as(f64, @floatFromInt(best.pitch)) - 36) / 12;
+    s.target = (@as(f64, @floatFromInt(best.pitch)) - 36 + s.keyboard[best.pitch]) / 12;
     s.velocity = best.velocity;
     s.goal.rest[2] = s.p.volume * (1 - s.p.touch * (1 - s.velocity));
 }

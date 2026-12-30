@@ -182,7 +182,7 @@ pub const Part = struct {
 
     pub fn listen(own: *Own, tag: Tag) Part {
         var p = Part{ .own = own, .tag = tag, .name = .read(own.name()) };
-        const x = own.sample.clean;
+        const x = own.sample.louder();
         var sum: f64 = 0;
         const some = x[0..@min(x.len, @as(usize, @intFromFloat(own.sample.rate)))];
         for (some) |v| sum += @as(f64, @floatFromInt(v)) * @as(f64, @floatFromInt(v));

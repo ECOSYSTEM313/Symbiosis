@@ -440,9 +440,9 @@ const Work = struct {
         if (p.rate != q.rate or p.samples != q.samples or p.zones.len != q.zones.len) return true;
         for (p.zones, q.zones) |*a, *b| {
             if (!std.mem.eql(u8, a.name, b.name) or a.low != b.low or a.high != b.high or a.soft != b.soft or a.loud != b.loud or a.root != b.root or a.rate != b.rate) return true;
-            if (!std.mem.eql(u8, try Project.digest(x.a, a.pcm), try Project.digest(x.a, b.pcm))) return true;
+            if (!std.mem.eql(u8, try Project.digest(x.a, a.pcm), try Project.digest(x.a, b.pcm)) or !std.mem.eql(u8, try Project.digest(x.a, a.right), try Project.digest(x.a, b.right))) return true;
         }
-        return !std.mem.eql(u8, try Project.digest(x.a, p.data), try Project.digest(x.a, q.data));
+        return !std.mem.eql(u8, try Project.digest(x.a, p.data), try Project.digest(x.a, q.data)) or !std.mem.eql(u8, try Project.digest(x.a, p.right), try Project.digest(x.a, q.right));
     }
     /// The knobs that point elsewhere. Those that only one version knows came with
     /// the program.
@@ -517,6 +517,11 @@ const Work = struct {
         if (!alike(x.old.harmony, x.new.harmony)) {
             if (chords[0] != chords[1]) try x.line(null, "", "Chords: {d} → {d}", .{ chords[0], chords[1] }) else try x.line(null, "", "Other chords, or another key", .{});
             try x.tail.append(x.a, "chords");
+        }
+        if (!alike(x.old.tuning, x.new.tuning)) {
+            const called = if (x.new.tuning) |t| if (t.name.len > 0) t.name else "Another pitch for A" else "Equal temperament";
+            try x.line(null, "", "Tuning: {s}", .{called});
+            try x.tail.append(x.a, "tuning");
         }
         if (!std.mem.eql(u8, x.old.lyrics, x.new.lyrics)) {
             const lines = [2]usize{ countLines(x.old.lyrics), countLines(x.new.lyrics) };

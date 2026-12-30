@@ -16,6 +16,7 @@ const Tempo = @import("tempo.zig");
 const Retro = @import("retro.zig");
 const Relay = @import("score.zig").Relay;
 const Harmony = @import("theory").Harmony;
+const Table = @import("theory").Tuning.Table;
 const Calm = @import("calm.zig");
 pub const Host = @import("host.zig");
 const Plan = Patch.Plan;
@@ -79,6 +80,9 @@ lateness: u64 = 0,
 map: ?*const Tempo.Map = null,
 /// What `harmony` was given last.
 chords: Harmony = .{},
+/// What `tuning` was given last.
+tuned: Table = .usual,
+tuning_busy: Atomic(bool) = .init(false),
 // Shared.
 next: Atomic(?*Plan) = .init(null),
 /// The plan in use. Older ones are no longer touched.
@@ -92,6 +96,7 @@ steps: Relay(Tempo.Map) = .{},
 lanes: @import("exchange.zig").Exchange(@import("curves.zig")) = .{ .slots = @splat(.{}) },
 sent_meters: Meter = .{},
 meters: @import("exchange.zig").Exchange(Meter) = .{ .slots = @splat(.{}) },
+tuning: @import("exchange.zig").Exchange(Table) = .{ .slots = @splat(.usual) },
 harmony: @import("exchange.zig").Exchange(Harmony) = .{ .slots = @splat(.{}) },
 /// Song position in ticks, as float bits, and -1 while stopped.
 clock: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
@@ -297,6 +302,17 @@ pub fn chart(e: *Engine, steps: []const Tempo.Step) !void {
     if (steps.len != 0) e.cancelSceneTempo();
     e.map = new;
     e.steps.give(new);
+}
+/// Main thread: the keys have these pitches from now on.
+pub fn tune(e: *Engine, table: *const Table) void {
+    // In other programs it is the audio thread that hears of a new one.
+    while (e.tuning_busy.swap(true, .acquire)) std.atomic.spinLoopHint();
+    defer e.tuning_busy.store(false, .release);
+    if (e.tuned.same(table)) return;
+    const serial = e.tuned.serial +% 1;
+    e.tuned = table.*;
+    e.tuned.serial = serial;
+    e.tuning.publish(&e.tuned);
 }
 /// Main thread: the song has these chords from now on.
 pub fn harmonize(e: *Engine, chords: *const Harmony) void {

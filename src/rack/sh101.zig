@@ -231,7 +231,7 @@ fn mono(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context,
         var rebuild = false;
         // Releases come before attacks when several cables deliver on one frame.
         for ([_]bool{ false, true }) |on| for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
-            if (n.frame != i or n.on != on or n.drum) continue;
+            if (n.frame != i or n.on != on or n.drum or on and !ctx.tuning.plays(n.pitch)) continue;
             if (on) {
                 x.member_pitch = 0;
                 x.timbre = 0;
@@ -330,6 +330,11 @@ fn poly(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context,
 pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     var restore = false;
     if (from == 0) {
+        const others = x.keys.retune(ctx.tuning);
+        for (&x.cards) |*card| {
+            card.voice.keyboard = &ctx.tuning.off;
+            if (others) card.voice.retune();
+        }
         if (in.rewired) x.keys.clear();
         const used: usize = @intCast(m.nearest(@backingInt(Id.voices)));
         if (used != x.used) {

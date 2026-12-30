@@ -9,6 +9,7 @@ const Windows = @import("windows.zig");
 const Session = @import("session.zig");
 const Audio = @import("audio.zig");
 const Midi = @import("midi.zig");
+const Mts = @import("../rack/mts.zig");
 const Nearby = @import("nearby.zig");
 const Interface = @import("interface.zig");
 const Locations = @import("locations.zig");
@@ -213,6 +214,8 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     marker = .open(system, alloc, try beside(arena.allocator(), support ++ "open.json"));
     // A second Symbiosis must not write over what the first one keeps there.
     if (marker.file != null) ui.versions.lifeline.setup(system, try beside(arena.allocator(), support ++ "Last State.symbiosis"));
+    Mts.memo = .{ .io = system, .path = try beside(arena.allocator(), support ++ Mts.memo_name) };
+    defer Mts.quit();
     // It has to be out of the way before anything of this start is written there.
     if (marker.left) |*left| {
         if (ui.versions.adopt(left.project, left.since)) |how| {
@@ -1370,6 +1373,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .exports => chooseExports(),
             .reveal => reveal(),
             .notes => openNotes(),
+            .tuning => |file| openTuning(file),
             .skins => showSkins(),
             .look => |p| Ui.Dresser.press(ui, session, p, 0, 0),
             .versions => revealVersion(),
@@ -1463,6 +1467,15 @@ fn hearing(to: Ui.Target) void {
     ui.receive(session, if (all.len > 1) all else &.{from}, to) catch |e| complain("The sound was not loaded.", e);
     session.history.mark(session) catch {};
 }
+/// Asks for a scale or a keyboard, by which the song is tuned from now on.
+fn openTuning(file: Ui.Tunings.File) void {
+    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{switch (file) {
+        inline else => |x| @tagName(x),
+    }}) orelse return;
+    defer gpa.free(from);
+    ui.say(Ui.Tunings.open(ui, session, from));
+    session.history.mark(session) catch {};
+}
 /// Asks for a file with notes, which go to new tracks.
 fn openNotes() void {
     const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ "public.midi-audio", "mid", "midi", "kar", "musicxml", "xml", "lrc" }) orelse return;
@@ -1509,6 +1522,13 @@ fn dropPaths(at: [2]i32, paths: []const []const u8) bool {
     if (paths.len == 0) return false;
     if (Ui.Dresser.accepts(paths[0])) {
         Ui.Dresser.import(ui, session, paths[0]);
+        awake = 3;
+        return true;
+    }
+    if (Ui.Tunings.kindOf(paths[0]) != null) {
+        // A scale and its keyboard may come together.
+        for (paths) |p| if (Ui.Tunings.kindOf(p) != null) ui.say(Ui.Tunings.open(ui, session, p));
+        session.history.mark(session) catch {};
         awake = 3;
         return true;
     }

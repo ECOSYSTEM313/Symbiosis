@@ -110,6 +110,52 @@ pub fn tanh(x: f64) f64 {
     if (!(a < 20)) return if (std.math.isNan(x)) x else std.math.sign(x);
     return std.math.copysign(1 - 2 / (1 + exp(2 * a)), x);
 }
+// For vectors of 32 bits, within 3e-7 of the exact values.
+/// The nearest whole number, of numbers below four million.
+pub inline fn nearest(x: anytype) @TypeOf(x) {
+    const magic: @TypeOf(x) = @splat(0x1.8p23);
+    return (x + magic) - magic;
+}
+/// The sine of a phase in turns.
+pub inline fn sine(turns: anytype) @TypeOf(turns) {
+    const V = @TypeOf(turns);
+    const t = turns - nearest(turns);
+    // The second and the third quarter are mirrored.
+    const far = @as(V, @splat(0.5)) - @abs(t);
+    const u = @select(@typeInfo(V).vector.child, t < @as(V, @splat(0)), -@min(@abs(t), far), @min(@abs(t), far)) * @as(V, @splat(tau));
+    const q = u * u;
+    var y: V = @splat(-2.3889859e-8);
+    inline for (.{ 2.7525562e-6, -1.9840874e-4, 8.3333310e-3, -1.6666667e-1, 1 }) |c| y = y * q + @as(V, @splat(c));
+    return u * y;
+}
+/// The hyperbolic tangent.
+pub inline fn soften(x: anytype) @TypeOf(x) {
+    const V = @TypeOf(x);
+    const n = @typeInfo(V).vector.len;
+    const all32 = struct {
+        inline fn f(v: f32) V {
+            return @splat(v);
+        }
+    }.f;
+    const t = @max(all32(-9), @min(all32(9), x)) * all32(2 * std.math.log2e);
+    const whole = nearest(t);
+    const r = (t - whole) * all32(std.math.ln2);
+    var y = all32(1.0 / 720.0);
+    inline for (.{ 1.0 / 120.0, 1.0 / 24.0, 1.0 / 6.0, 0.5, 1, 1 }) |c| y = y * r + all32(c);
+    const power: V = @bitCast((@as(@Vector(n, i32), @intFromFloat(whole)) + @as(@Vector(n, i32), @splat(127))) << @splat(23));
+    const e = y * power;
+    return (e - all32(1)) / (e + all32(1));
+}
+test "the quick functions for vectors match the exact ones" {
+    var x: f32 = -20;
+    while (x < 20) : (x += 0.0013) {
+        const pair: @Vector(2, f32) = .{ x, -0.37 * x };
+        for (@as([2]f32, pair), @as([2]f32, soften(pair)), @as([2]f32, sine(pair))) |v, a, b| {
+            try std.testing.expectApproxEqAbs(std.math.tanh(v), a, 3e-7);
+            try std.testing.expectApproxEqAbs(@sin(@as(f64, v) * tau), b, 4e-7);
+        }
+    }
+}
 test "the quick functions match the exact ones" {
     const near = std.testing.expectApproxEqRel;
     const close = std.testing.expectApproxEqAbs;

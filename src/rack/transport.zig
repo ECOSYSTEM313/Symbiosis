@@ -49,6 +49,7 @@ previous: Tempo.Span = .{ .bpm = 0 },
 pub fn begin(x: *Transport, e: *Engine) bool {
     if (e.steps.waiting()) e.steps.release(e.steps.take());
     _ = e.harmony.take();
+    _ = e.tuning.take();
     _ = e.meters.take();
     _ = e.lanes.take();
     const linked = e.link.capture(e);
@@ -130,6 +131,7 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, requeste
     const clock = e.tempo.state.load(.acquire);
     ctx.course = .{ .base = Tempo.clean(clock.current), .steps = if (e.steps.now) |m| m.steps else &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
+    ctx.tuning = e.tuning.current();
     x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else x.startAt(e));
     if (e.link.live) {
         ctx.course = null;
@@ -190,6 +192,7 @@ fn hosted(h: *const Engine.Host, e: *Engine, ctx: *sig.Context, done: usize, pla
     ctx.increment = ctx.tempo * Tempo.unit / e.rate;
     ctx.course = .{ .base = ctx.tempo, .steps = &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
+    ctx.tuning = e.tuning.current();
     ctx.jump = false;
     if (playing) {
         const at = h.position + fl(done) * ctx.increment;

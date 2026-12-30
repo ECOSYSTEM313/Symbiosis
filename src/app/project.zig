@@ -33,7 +33,9 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = patched_version;
+pub const version = tuned_version;
+const tuned_version = 31; // Tunings.
+const sided_version = 30; // Samplers with sounds of two sides.
 const patched_version = 29; // Patches for Pure Data.
 const bent_version = 28; // Decks whose songs do not keep their tempo, and clips stretched as a whole mix.
 const vintage_version = 27; // Old equalizers in the channel and in the EQ devices.
@@ -92,6 +94,7 @@ pub const File = struct {
     export_name: []const u8 = "",
     timeline: ?Road = null,
     harmony: ?Harmony = null,
+    tuning: ?Pitches = null,
     /// The words of the song.
     lyrics: []const u8 = "",
     /// What the macros lead.
@@ -120,12 +123,41 @@ pub const File = struct {
     };
     pub const jsonStringify = writeWiring;
 
+    /// What has only one side is written as it always was.
+    fn brief(comptime T: type) fn (T, *std.json.Stringify) std.json.Stringify.Error!void {
+        return struct {
+            fn write(x: T, w: *std.json.Stringify) std.json.Stringify.Error!void {
+                try w.beginObject();
+                inline for (comptime std.meta.fieldNames(T)) |name| {
+                    const there = if (comptime std.mem.startsWith(u8, name, "right")) @field(x, name).len > 0 else true;
+                    if (there) {
+                        try w.objectField(name);
+                        try w.write(@field(x, name));
+                    }
+                }
+                try w.endObject();
+            }
+        }.write;
+    }
     pub fn validateCables(f: *const File) !void {
         try validateWiring(f.cables, f.cable_settings, f.symbiosis >= wiring_version);
     }
     pub fn cable(f: *const File, index: usize) Patch.Cable {
         return cableAt(f.cables[index], f.cable_settings, index);
     }
+    /// What the keys sound like. The steps of the scale are in cents, and a key that the
+    /// map leaves out has no note.
+    pub const Pitches = struct {
+        name: []const u8 = "",
+        steps: []const f64 = &.{},
+        middle: u7 = 60,
+        key: u7 = 69,
+        hz: f64 = 440,
+        first: u7 = 0,
+        last: u7 = 127,
+        map: []const ?u16 = &.{},
+        again: u16 = 0,
+    };
     /// The chords of the song, how long they go on before the first one comes again,
     /// and the key, by its tonic and the name of its scale, if somebody has chosen it.
     pub const Harmony = struct {
@@ -178,10 +210,39 @@ pub const File = struct {
     /// A sound that was loaded into a sampler, squeezed and then in base 64.
     /// `data` is the sound in four bit blocks, and `pcm` the same in sixteen
     /// bits, which projects from before the sampler had models do not have.
-    pub const Sample = struct { name: []const u8, rate: u32, samples: u32, data: []const u8, pcm: []const u8 = "", loop: ?[2]u32 = null, zones: []const Zone = &.{} };
+    pub const Sample = struct {
+        name: []const u8,
+        rate: u32,
+        samples: u32,
+        data: []const u8,
+        pcm: []const u8 = "",
+        loop: ?[2]u32 = null,
+        zones: []const Zone = &.{},
+        /// The right side of a sampler's sound that has two, its blocks and its sixteen bits.
+        right: []const u8 = "",
+        right_pcm: []const u8 = "",
+        pub const jsonStringify = brief(Sample);
+        fn sided(x: *const Sample) bool {
+            for (x.zones) |*z| if (z.right.len > 0) return true;
+            return x.right.len > 0;
+        }
+    };
     /// One of many sounds of a sampler, in sixteen bits, and the keys and strengths that
     /// it is there for.
-    pub const Zone = struct { name: []const u8, rate: u32, pcm: []const u8, loop: ?[2]u32 = null, low: u7 = 0, high: u7 = 127, soft: u7 = 1, loud: u7 = 127, root: f32 = 60 };
+    pub const Zone = struct {
+        name: []const u8,
+        rate: u32,
+        pcm: []const u8,
+        loop: ?[2]u32 = null,
+        low: u7 = 0,
+        high: u7 = 127,
+        soft: u7 = 1,
+        loud: u7 = 127,
+        root: f32 = 60,
+        /// The other side of a sound that has two.
+        right: []const u8 = "",
+        pub const jsonStringify = brief(Zone);
+    };
     /// A plug-in, the settings behind the knobs, and its state in base 64.
     pub const Unit = struct {
         format: Plugin.Format = .unit,
@@ -639,10 +700,10 @@ fn sampleOf(a: std.mem.Allocator, m: *const Module) !?File.Sample {
     const own = w.latest orelse return null;
     if (w.pack.raw) |p| {
         const zones = try a.alloc(File.Zone, p.zones.len);
-        for (zones, p.zones) |*to, *z| to.* = .{ .name = z.own.name(), .rate = @intFromFloat(z.own.sample.rate), .pcm = try pcmOf(a, z.own), .loop = z.own.loop, .low = z.low, .high = z.high, .soft = z.soft, .loud = z.loud, .root = z.root };
+        for (zones, p.zones) |*to, *z| to.* = .{ .name = z.own.name(), .rate = @intFromFloat(z.own.sample.rate), .pcm = try pcmOf(a, z.own), .right = if (z.own.right) |x| try pcmOf(a, x) else "", .loop = z.own.loop, .low = z.low, .high = z.high, .soft = z.soft, .loud = z.loud, .root = z.root };
         return .{ .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = "", .zones = zones };
     }
-    return .{ .loop = own.loop, .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = own.bytes, .pcm = own.pcm };
+    return .{ .loop = own.loop, .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.data.len), .data = own.bytes, .pcm = own.pcm, .right = if (own.right) |r| r.bytes else "", .right_pcm = if (own.right) |r| r.pcm else "" };
 }
 /// Its sixteen bits, also where only the blocks were known.
 fn pcmOf(a: std.mem.Allocator, own: *const Own) ![]const u8 {
@@ -664,6 +725,12 @@ fn takePack(alloc: std.mem.Allocator, w: *Wolf, from: []const File.Zone) !void {
         const bytes = try decode(alloc, x.pcm);
         defer alloc.free(bytes);
         const own = Own.whole(alloc, x.name, x.rate, bytes) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+        errdefer own.destroy();
+        if (x.right.len > 0) {
+            const other = try decode(alloc, x.right);
+            defer alloc.free(other);
+            own.join(Own.whole(alloc, x.name, x.rate, other) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject) catch return error.NotAProject;
+        }
         own.loop = loopIn(x.loop, own.sample.data.len);
         zones[n] = .{ .own = own, .low = x.low, .high = x.high, .soft = x.soft, .loud = x.loud, .root = std.math.clamp(x.root, 0, 127) };
         n += 1;
@@ -710,6 +777,17 @@ fn takeSample(alloc: std.mem.Allocator, m: *Module, sample: ?File.Sample) !void 
         const fine = try decode(alloc, x.pcm);
         defer alloc.free(fine);
         own.keep(fine) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+    }
+    if (x.right.len > 0) {
+        const other = try decode(alloc, x.right);
+        defer alloc.free(other);
+        const right = Own.restore(alloc, x.name, x.rate, x.samples, other) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+        own.join(right) catch return error.NotAProject;
+        if (x.right_pcm.len > 0) {
+            const fine = try decode(alloc, x.right_pcm);
+            defer alloc.free(fine);
+            right.keep(fine) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+        }
     }
     w.load(own);
 }
@@ -897,9 +975,15 @@ fn vintageControl(s: *const Session, id: u32, index: usize) bool {
     const m = s.patch.find(id) orelse return false;
     return index >= (vintageStart(m.kind) orelse return false);
 }
-pub const preset_version = 4;
-pub fn presetVersion(m: *const Module) u32 {
-    return if (needsVintage(m)) preset_version else if (needsPolyphony(m)) 3 else if (wideRouting(m)) 2 else 1;
+pub const preset_version = 5;
+/// An older reader would play the left side alone.
+fn sided(e: *const File.Entry) bool {
+    if (e.sample) |*x| if (x.sided()) return true;
+    for (e.pads) |*p| if (p.sample) |*x| if (x.sided()) return true;
+    return false;
+}
+pub fn presetVersion(m: *const Module, e: ?*const File.Entry) u32 {
+    return if (e != null and sided(e.?)) preset_version else if (needsVintage(m)) 4 else if (needsPolyphony(m)) 3 else if (wideRouting(m)) 2 else 1;
 }
 /// The caller frees the text.
 pub fn writePreset(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
@@ -916,7 +1000,7 @@ pub fn writePreset(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     // The slot belongs to the track. An individual preset only supplies sound and routing.
     e.layer = 0;
     e.off = false;
-    return std.json.Stringify.valueAlloc(alloc, Preset{ .symbiosis_preset = presetVersion(s.patch.find(id).?), .device = e }, .{});
+    return std.json.Stringify.valueAlloc(alloc, Preset{ .symbiosis_preset = presetVersion(s.patch.find(id).?, &e), .device = e }, .{});
 }
 /// A device becomes what a file says, and tells which module it is then. A plug-in stays
 /// the same one and only changes what is in it. Everything else is a new module in the
@@ -1062,6 +1146,8 @@ fn writeWiring(x: anytype, w: *std.json.Stringify) std.json.Stringify.Error!void
             x.scene_settings.len > 0
         else if (comptime std.mem.eql(u8, name, "surface"))
             x.surface != null
+        else if (comptime std.mem.eql(u8, name, "tuning"))
+            x.tuning != null
         else
             true;
         if (include) {
@@ -1131,9 +1217,9 @@ pub fn writeChain(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     for (try reinsOf(a, s)) |r| if (members.contains(r.from) and members.contains(r.module))
         try links.append(a, r);
     var chain_version: u32 = if (needsWiring(cables.items, settings.items)) 2 else 1;
-    for (devices.items) |e| {
+    for (devices.items) |*e| {
         const m = s.patch.find(e.id).?;
-        const least: u32 = if (needsVintage(m)) 5 else if (needsPolyphony(m)) 4 else if (e.layer != 0 or e.row >= 96 or wideRouting(m)) 3 else 1;
+        const least: u32 = if (sided(e)) 6 else if (needsVintage(m)) 5 else if (needsPolyphony(m)) 4 else if (e.layer != 0 or e.row >= 96 or wideRouting(m)) 3 else 1;
         chain_version = @max(chain_version, least);
     }
     const chain = ChainPreset{
@@ -1155,7 +1241,7 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
     const parsed = std.json.parseFromSlice(ChainPreset, alloc, text, .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) err else error.NoPreset;
     defer parsed.deinit();
     const f = parsed.value;
-    if (f.symbiosis_chain < 1 or f.symbiosis_chain > 5) return error.NewerVersion;
+    if (f.symbiosis_chain < 1 or f.symbiosis_chain > 6) return error.NewerVersion;
     validateWiring(f.cables, f.cable_settings, f.symbiosis_chain >= 2) catch return error.NoPreset;
     if (f.devices.len == 0 or f.source == f.channel or f.channel == 0) return error.NoPreset;
     const start = s.places.items.len;
@@ -1671,9 +1757,14 @@ fn refers(comptime T: type) bool {
 fn dressSample(a: std.mem.Allocator, y: *File.Sample, extent: Extent) !void {
     y.data = try extent.data(a, y.data);
     if (y.pcm.len > 0) y.pcm = try extent.data(a, y.pcm);
+    if (y.right.len > 0) y.right = try extent.data(a, y.right);
+    if (y.right_pcm.len > 0) y.right_pcm = try extent.data(a, y.right_pcm);
     if (y.zones.len > 0) {
         const zones = try a.dupe(File.Zone, y.zones);
-        for (zones) |*z| z.pcm = try extent.data(a, z.pcm);
+        for (zones) |*z| {
+            z.pcm = try extent.data(a, z.pcm);
+            if (z.right.len > 0) z.right = try extent.data(a, z.right);
+        }
         y.zones = zones;
     }
 }
@@ -1929,16 +2020,19 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         newer.vintage = newer.vintage or told > Module.Strip.vintage_start;
     }
     var packs = false;
-    for (modules) |e| {
+    var two = false;
+    for (modules) |*e| {
+        two = two or sided(e);
         if (e.sample) |x| packs = packs or x.zones.len > 0;
         for (e.pads) |p| if (p.sample) |x| {
             packs = packs or x.zones.len > 0;
         };
     }
+    const tunes = !s.tuning.same(&.{});
     const has_harmony = s.chords.long != 0 or s.chords.key != null or !std.meta.eql(s.chords.voicing, theory.voices.Style{});
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (patches) patched_version else if (bends) bent_version else if (newer.vintage) vintage_version else if (polyphony) poly_version else if (wide) wide_version else if (newer.desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (tunes) tuned_version else if (two) sided_version else if (patches) patched_version else if (bends) bent_version else if (newer.vintage) vintage_version else if (polyphony) poly_version else if (wide) wide_version else if (newer.desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -1956,6 +2050,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         .export_name = s.bounce.name.text(),
         .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos, .set_list = set_list },
         .harmony = if (has_harmony) try harmonyOf(a, &s.chords) else null,
+        .tuning = if (tunes) try pitchesOf(a, &s.tuning) else null,
         .lyrics = try a.dupe(u8, s.lyrics.text.items),
         .skins = try skinsOf(a, s),
     };
@@ -1992,6 +2087,21 @@ fn setOf(a: std.mem.Allocator, s: *const Session) !?File.Set {
     return .{ .last = set.last, .sections = sections };
 }
 const theory = @import("theory");
+fn pitchesOf(a: std.mem.Allocator, t: *const theory.Tuning) !File.Pitches {
+    const map = try a.alloc(?u16, t.mapped);
+    for (map, t.map[0..map.len]) |*x, y| x.* = if (y == theory.Tuning.none) null else y;
+    return .{ .name = try a.dupe(u8, t.name()), .steps = try a.dupe(f64, t.steps[0..t.count]), .middle = t.middle, .key = t.key, .hz = t.hz, .first = t.first, .last = t.last, .map = map, .again = t.again };
+}
+fn takePitches(f: *const File.Pitches) !theory.Tuning {
+    var t = theory.Tuning{ .middle = f.middle, .key = f.key, .hz = f.hz, .first = f.first, .last = f.last, .again = f.again };
+    if (f.steps.len > t.steps.len or f.map.len > t.map.len or f.name.len > t.title.len) return error.NotAProject;
+    t.call(f.name);
+    t.count = @intCast(f.steps.len);
+    @memcpy(t.steps[0..f.steps.len], f.steps);
+    t.mapped = @intCast(f.map.len);
+    for (t.map[0..f.map.len], f.map) |*x, y| x.* = y orelse theory.Tuning.none;
+    return if (t.good()) t else error.NotAProject;
+}
 fn harmonyOf(a: std.mem.Allocator, h: *const theory.Harmony) !File.Harmony {
     const all = try a.alloc(File.Chord, h.count);
     for (all, h.list()) |*x, y| x.* = .{ .at = y.at, .root = y.chord.root, .kind = @tagName(y.chord.kind), .bass = y.chord.bass };
@@ -2665,6 +2775,7 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
     }
     if (f.symbiosis >= scene_version or f.scene_settings.len > 0) s.syncScenes();
     s.lyrics.set(alloc, f.lyrics) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+    if (f.tuning) |*t| s.tuning = try takePitches(t);
     if (f.harmony) |*h| {
         try takeHarmony(&s.chords, h);
         Timeline.tell(s);

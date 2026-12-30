@@ -240,6 +240,7 @@ const Work = struct {
         if (if (p.lanes) |lanes| !lanes.alike(&s.time.lanes) else s.time.lanes.count != 0) try x.say("Song automation", .{});
         if (!std.meta.eql(p.scene_settings, q.scene_settings)) try x.say("Scene settings", .{});
         if (!p.chords.same(&q.chords)) try x.say("Chords", .{});
+        if (!p.tuning.same(&q.tuning)) try x.say("Tuning", .{});
         if (!std.mem.eql(u8, p.lyrics, q.lyrics)) try x.say("Lyrics", .{});
         if (!s.mix.same(p.mix)) try x.say("Mix scenes", .{});
         if (p.reins.len != q.reins.len or for (p.reins, q.reins) |a, b| {

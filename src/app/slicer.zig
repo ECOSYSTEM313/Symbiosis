@@ -101,21 +101,19 @@ pub fn cut(s: *Session, clip: ?u32, way: Way) !struct { made: u32, count: usize 
     try x.mark(alloc, &cuts, c, way, rate, frames.len, hits);
     errdefer if (x.rack == 0) for (x.pieces[0..x.count]) |p| p.own.destroy();
     var numbers = std.EnumArray(Pulse.Kind, usize).initFill(0);
-    const mono = try alloc.alloc(f32, frames.len);
-    defer alloc.free(mono);
-    // What cancels itself in one channel is taken from one side.
-    var both: f32 = 0;
-    var side: f32 = 0;
-    for (frames) |f| {
-        both += (f[0] + f[1]) * (f[0] + f[1]);
-        side += (f[0] - f[1]) * (f[0] - f[1]);
+    const sides = try alloc.alloc(f32, 2 * frames.len);
+    defer alloc.free(sides);
+    const left = sides[0..frames.len];
+    const right = sides[frames.len..];
+    for (left, right, frames) |*l, *r, f| {
+        l.* = f[0];
+        r.* = f[1];
     }
-    for (mono, frames) |*m, f| m.* = if (side > both) f[0] else (f[0] + f[1]) / 2;
     for (cuts.items, 0..) |from, i| {
         const to = if (i + 1 < cuts.items.len) cuts.items[i + 1] else frames.len;
         if (to < from + 32) continue;
         var peak: f32 = 0;
-        for (mono[from..to]) |m| peak = @max(peak, @abs(m));
+        for (frames[from..to]) |f| peak = @max(peak, @reduce(.Max, @abs(f)));
         if (peak < quiet) continue;
         // What it is, by what begins right there.
         const kind = for (hits) |h| {
@@ -130,7 +128,7 @@ pub fn cut(s: *Session, clip: ?u32, way: Way) !struct { made: u32, count: usize 
             .hat => "Hat",
             .other => "Slice",
         }, n.* }) catch unreachable;
-        x.pieces[x.count] = .{ .from = from, .to = to, .own = try Wolf.Own.init(alloc, title, @intFromFloat(@round(rate)), mono[from..to]) };
+        x.pieces[x.count] = .{ .from = from, .to = to, .own = try Wolf.Own.pair(alloc, title, @intFromFloat(@round(rate)), left[from..to], right[from..to]) };
         x.count += 1;
     }
     if (x.count == 0) return error.NothingHeard;

@@ -13,6 +13,7 @@ const Greeting = @import("app/greeting.zig");
 const Ui = @import("app/ui.zig");
 const Plugins = @import("app/plugins.zig");
 const Bounce = @import("app/bounce.zig");
+const Mts = @import("rack/mts.zig");
 const Writer = @import("app/writer.zig");
 const Module = @import("rack/module.zig");
 const Pair = @import("rack/signal.zig").Pair;
@@ -29,7 +30,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -266,6 +267,15 @@ fn render(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, wo
         s.dress();
         s.setLength(s.slot().?.clip.settings.steps());
     }
+    // The plug-ins play in programs of their own, and go by the tuning of the song as well.
+    if (@import("builtin").os.tag == .macos) if (init.environ_map.get("HOME")) |home| {
+        const folder = try std.fs.path.join(alloc, &.{ home, Window.support });
+        defer alloc.free(folder);
+        if (std.Io.Dir.cwd().access(init.io, folder, .{})) |_| Mts.memo = .{ .io = init.io, .path = try std.fs.path.join(alloc, &.{ folder, Mts.memo_name }) } else |_| {}
+    };
+    defer if (Mts.memo) |m| alloc.free(m.path);
+    _ = s.attune(false);
+    defer Mts.quit();
     const end = std.fs.path.extension(path);
     const j = try Bounce.create(init.io, alloc, s, .{ .folder = std.fs.path.dirname(path) orelse "", .name = std.fs.path.stem(path), .end = if (end.len > 1) end[1..] else "", .over = true, .bars = bars });
     defer j.destroy();
@@ -534,6 +544,9 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             Ui.Players.press(ui, s, .toggle);
         } else if (std.mem.eql(u8, x, "chrono-tracks")) {
             Ui.Row.press(ui, s, .{ .open = s.open.scene }, 0);
+        } else if (std.mem.startsWith(u8, x, "tuning=")) {
+            ui.tab = .tuning;
+            s.tuning.choose(std.meta.stringToEnum(@TypeOf(s.tuning).Known, x[7..]) orelse return error.UnknownOption);
         } else if (std.mem.eql(u8, x, "chord-sheet")) {
             ui.command(s, .chords);
             Ui.Score.showHarmony(ui, s);

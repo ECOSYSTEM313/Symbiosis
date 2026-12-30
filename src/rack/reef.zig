@@ -127,6 +127,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         x.voice.setKeyLimit(@intCast(m.nearest(@backingInt(Id.voices))));
     }
     var setup = settings(m);
+    setup.song = ctx.tuning.off[60..72].*;
     const octaves = m.smooth[@backingInt(Id.bend)] / 12;
     const out = &m.out[0].audio.data[0];
     // From one moment at which something happens to the next.
@@ -140,7 +141,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         for ([_]bool{ false, true }) |on| for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
             if (n.drum) continue;
             if (n.frame > at) end = @min(end, n.frame);
-            if (n.frame != at or n.on != on) continue;
+            if (n.frame != at or n.on != on or on and !ctx.tuning.plays(n.pitch)) continue;
             if (on) {
                 x.voice.down(n.pitch, @as(f32, @floatFromInt(n.velocity)) / 127);
                 x.voice.press[n.pitch] = @max(x.weights[n.pitch], x.weight);

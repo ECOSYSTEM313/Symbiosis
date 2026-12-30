@@ -121,6 +121,7 @@ pub const all = [_]Menu{
         .{ .title = "Automation", .key = "4", .what = .automation, .also = "envelopes lanes modulation" },
         .{ .title = "Score", .key = "8", .what = .score, .also = "sheet music notation staff" },
         .{ .title = "Chords", .key = "9", .what = .chords, .also = "harmony key" },
+        .{ .title = "Tuning", .key = "9", .with = shift, .what = .tuning, .also = "microtonal scale scala temperament just intonation cents pitch 432 mts-esp" },
         .{ .title = "Lyrics", .key = "0", .what = .lyrics, .also = "words text" },
         .{ .title = "Set List and Stage", .key = "0", .with = option, .what = .set_list, .also = "show live songs concert" },
         .{ .title = "Stage with the Words", .key = "0", .with = shift, .what = .stage, .also = "lyrics teleprompter" },

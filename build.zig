@@ -10,6 +10,7 @@ pub fn build(b: *std.Build) !void {
     const link = (b.option(bool, "link", "Enable Ableton Link in the macOS app") orelse true) and mac;
     const pd = (b.option(bool, "pd", "Play Pure Data patches in the app and in the Linux player") orelse true) and (mac or target.result.isGnuLibC());
     const gear = Parts.make(b, target, optimize);
+    const mts = (b.option(bool, "mts", "Share the tuning of the song with plug-ins and other programs") orelse true) and mac;
     const engines, const music, const clip, const grain = .{ gear.engines, gear.music, gear.clip, gear.grain };
     const synth, const drums, const fx, const analog = .{ gear.synth, gear.drums, gear.fx, gear.analog };
     const theory, const midi, const words, const watershed = .{ gear.theory, gear.midi, gear.words, gear.watershed };
@@ -32,6 +33,8 @@ pub fn build(b: *std.Build) !void {
         const options = b.addOptions();
         options.addOption(bool, "link", m == app and link);
         options.addOption(bool, "pd", (m == app or m == player) and pd);
+        // Our own devices in other programs only follow.
+        options.addOption(Tunings, "mts", if (!mts) .none else if (m == app) .both else if (m == plug or m == plug_tests) .client else .none);
         m.addOptions("options", options);
         if (m != plug) pocketSources(b, m);
         gear.give(m);
@@ -72,6 +75,13 @@ pub fn build(b: *std.Build) !void {
         for ([_]*std.Build.Module{ app, player }) |m| try pureData(b, m);
         install.step.dependOn(&b.addInstallFile((try b.dependencyLazy("pure_data", .{})).path("LICENSE.txt"), "Symbiosis.app/Contents/Resources/PURE-DATA-LICENSE.txt").step);
     }
+    if (mts) {
+        for ([_]bool{ false, true }) |leads| try oddsound(b, app, leads, false);
+        try oddsound(b, plug_tests, false, false);
+        const esp = try b.dependencyLazy("mts_esp", .{});
+        install.step.dependOn(&b.addInstallFile(esp.path("libMTS/Mac/x86_64_ARM/libMTS.dylib"), "Symbiosis.app/Contents/Frameworks/libMTS.dylib").step);
+        install.step.dependOn(&b.addInstallFile(esp.path("LICENSE"), "Symbiosis.app/Contents/Resources/MTS-ESP-LICENSE.txt").step);
+    }
     for ([_][2][]const u8{
         .{ "Info.plist", "Info.plist" },
         .{ "LICENSE", "Resources/LICENSE.txt" },
@@ -88,7 +98,7 @@ pub fn build(b: *std.Build) !void {
     sign.step.dependOn(&install.step);
     b.getInstallStep().dependOn(&sign.step);
 
-    guest(b, plug, plist);
+    try guest(b, plug, plist, mts);
     const without = b.addExecutable(.{
         .name = "symbiosis-player",
         .root_module = player,
@@ -408,6 +418,18 @@ fn pureData(b: *std.Build, m: *std.Build.Module) !void {
         m.addAnonymousImport(b.fmt("pd-extra-{s}.pd", .{name}), .{ .root_source_file = pd.path(b.fmt("extra/{s}.pd", .{name})) });
 }
 
+/// Which part of MTS-ESP a program takes.
+const Tunings = enum { none, client, both };
+/// The official sources, as they are. src/rack/mts.cpp says when they may look for the library.
+fn oddsound(b: *std.Build, m: *std.Build.Module, leads: bool, plug: bool) !void {
+    const esp = try b.dependencyLazy("mts_esp", .{});
+    const usual = [_][]const u8{ "-std=c++17", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics" };
+    const flags = std.mem.concat(b.allocator, []const u8, &.{ &usual, if (leads) &.{"-DSYMBIOSIS_MASTER"} else &.{}, if (plug) &.{"-DSYMBIOSIS_PLUG"} else &.{} }) catch @panic("OOM");
+    m.addIncludePath(esp.path(if (leads) "Master" else "Client"));
+    m.addCSourceFile(.{ .file = b.path("src/rack/mts.cpp"), .flags = flags });
+    m.linkSystemLibrary("c++.1", .{ .use_pkg_config = .no });
+}
+
 fn pocketSources(b: *std.Build, m: *std.Build.Module) void {
     m.addIncludePath(b.path("src/fm1"));
     m.addCSourceFile(.{ .file = b.path("src/fm1/sym_fm1.c"), .flags = &.{ "-std=c99", "-ffreestanding" } });
@@ -415,7 +437,7 @@ fn pocketSources(b: *std.Build, m: *std.Build.Module) void {
 }
 
 /// The plug-ins: one program with all devices, in a bundle for each format.
-fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module) void {
+fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module, mts: bool) !void {
     const step = b.step("plugins", "Build the devices as VST3, CLAP and Audio Unit plug-ins");
     const put = b.step("install-plugins", "Copy the plug-ins to where the programs of this user look for them");
     const all = b.addObject(.{ .name = "SymbiosisPlugins", .root_module = plug });
@@ -429,6 +451,7 @@ fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module) void 
     for ([_]*std.Build.Step.Compile{ lib, unit }) |x| {
         x.root_module.addObject(all);
         pocketSources(b, x.root_module);
+        if (mts) try oddsound(b, x.root_module, false, true);
     }
     const lister = b.addExecutable(.{ .name = "plist", .root_module = plist });
     for ([_][2][]const u8{ .{ "vst3", "VST3" }, .{ "clap", "CLAP" }, .{ "component", "Components" } }) |kind| {
@@ -469,6 +492,7 @@ fn mpc(b: *std.Build, native: Parts, target: std.Build.ResolvedTarget, optimize:
             const options = owner.addOptions();
             options.addOption(bool, "link", false);
             options.addOption(bool, "pd", false);
+            options.addOption(Tunings, "mts", .none);
             options.addOption([]const u8, "device", device);
             m.addOptions("options", options);
             p.give(m);

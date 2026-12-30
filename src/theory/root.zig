@@ -11,6 +11,7 @@ pub const hear = @import("hear.zig");
 pub const ways = @import("ways.zig");
 pub const write = @import("write.zig");
 pub const Syllable = @import("syllable.zig");
+pub const Tuning = @import("tuning.zig");
 pub const Song = @import("song.zig");
 pub const midi = @import("midi.zig");
 pub const xml = @import("xml.zig");

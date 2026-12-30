@@ -9,6 +9,7 @@ const Track = @import("../rack/track.zig");
 const Label = @import("../rack/label.zig");
 const Score = @import("../rack/score.zig").Score;
 const Tempo = @import("../rack/tempo.zig");
+const Mts = @import("../rack/mts.zig");
 const Session = @import("session.zig");
 const History = @import("history.zig");
 const Tape = Module.Tape;
@@ -562,6 +563,7 @@ pub fn tell(s: *Session) void {
     }
     s.engine.chart(t.tempos.items) catch {};
     s.engine.harmonize(&s.chords);
+    s.engine.tune(&Mts.pitches(&s.tuning));
     for (s.scene_settings, 0..) |row, i| if (row.follow_chords) s.syncScene(i);
     s.engine.start.store(t.start, .release);
     const part = Engine.Loop{ .from = @intCast(t.loop.from), .to = @intCast(t.loop.to) };

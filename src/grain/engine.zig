@@ -224,6 +224,8 @@ used: u32 = 0,
 cv_step: usize = 0,
 ticks: u32 = 0,
 peak: f32 = 0,
+/// How far each key is from its usual pitch, in half steps. It is given for every block.
+tuning: *const [128]f32 = &@splat(0),
 pub fn init(e: *Engine, rate: f32) !void {
     try e.fx.init(rate);
     e.* = .{ .rate = rate, .fx = e.fx };
@@ -321,8 +323,11 @@ fn grain(e: *Engine, r: *Random, key: ?Note, offset: f32, amp: f32, wait: usize,
     const midi = k.channel >= 0;
     var semis = fl(e.p[@backingInt(Id.transpose)]) + offset + e.mod[4] * 12;
     const bend = if (midi) e.bend + k.bend else 0;
+    var tuned: f32 = 0;
     if (midi or (!e.on(.mode) and (key != null or e.mask() != 0))) {
         semis += fl(k.key) - 60;
+        // Another tuning is for what the hands play. The chords of the panel are in tune by themselves.
+        if (midi) tuned = e.tuning[@intCast(k.key)];
         if (r.next() < e.pct(.scatter)) {
             semis += ([_]f32{ 12, -12, 24, 7 })[r.pick(4)];
             if (e.on(.quantize)) semis = e.snapped(semis);
@@ -332,7 +337,7 @@ fn grain(e: *Engine, r: *Random, key: ?Note, offset: f32, amp: f32, wait: usize,
         if (e.on(.quantize) and e.on(.scatter)) semis = e.snapped(semis);
     }
     if (e.lock.mask & 4 != 0) semis = fl(e.lock.pitch);
-    semis += 60 - fl(e.val(.sample_root)) + e.pct(.fine) + bend;
+    semis += 60 - fl(e.val(.sample_root)) + e.pct(.fine) + bend + tuned;
     const inc = @exp2(clamp(semis, -96, 96) / 12) * 44100 / e.rate;
     const size = if (e.lock.mask & 2 != 0) grainSize(fl(e.lock.size) * 0.01) else grainSize(e.amt(.size, 2)) * scale;
     const len = @max(1, @as(usize, @intFromFloat(@min(size * e.rate, fl(data.len) * 0.9 / inc))));
