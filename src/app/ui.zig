@@ -4,6 +4,7 @@
 const std = @import("std");
 const clip_engine = @import("clip");
 pub const Parsec = @import("ui/parsec.zig");
+pub const Theme = @import("ui/theme/root.zig");
 const Screen = @import("screen.zig");
 const Session = @import("session.zig");
 const Project = @import("project.zig");
@@ -99,6 +100,14 @@ const CourierPanel = @import("ui/courier.zig");
 const PigeonPanel = @import("ui/pigeon.zig");
 const Area = style.Area;
 const Ui = @This();
+
+pub const LookPress = union(enum) {
+    era: Theme.Era,
+    color: i32,
+    knob: i32,
+    fader: i32,
+    meter: i32,
+};
 
 pub const Focus = union(enum) { clip, track, device: u32, notes, lane, takes, bounce, versions, timeline, lab, tracker, score, chords, lyrics };
 pub const View = enum { grid, timeline, rack, lab, dj, controls };
@@ -202,6 +211,7 @@ pub const Action = union(enum) {
     /// What the macros lead.
     rein: Reins.Press,
     parsec: Parsec.Action,
+    look: LookPress,
     matrix_route: struct { id: u32, route: u2 },
     /// Which of two amplifiers a panel shows the knobs of.
     head: struct { id: u32, head: u1 },
@@ -495,6 +505,8 @@ master: bool = false,
 /// numbers of their modules, so that this is over once another track is open.
 reach: struct { from: u32 = 0, to: u32 = 0 } = .{},
 /// What Delete, Duplicate and Rename are about.
+/// Session-wide modular vintage/modern GUI look & feel.
+look: Theme.Look = .{},
 /// The pin that Delete and the arrows are about, until the mouse goes down elsewhere.
 pinned: ?pins.Chosen = null,
 /// The clip that is about to be sliced, while the ways to do it are in sight.
@@ -1350,6 +1362,13 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (Stacks.has(m.kind)) m.chosen = r.head;
         },
         .parsec => |a| Parsec.press(ui, s, a),
+        .look => |lp| switch (lp) {
+            .era => |era| ui.look.applyEra(era),
+            .color => |by| ui.look.cycleColorway(by),
+            .knob => |by| ui.look.cycleKnob(by),
+            .fader => |by| ui.look.cycleFader(by),
+            .meter => |by| ui.look.cycleMeter(by),
+        },
         .matrix_route => |r| if (s.patch.find(r.id)) |m| {
             if (m.kind == .mod_matrix) m.chosen = r.route;
         },

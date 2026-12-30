@@ -103,6 +103,17 @@ fn header(ui: *Ui, s: *const Session, bank: Bank) void {
         ui.small(413, 7, 60, 22, "KEEP", style.teal, false, .{ .mix = .keep });
         ui.small(481, 7, 60, 22, "CANCEL", style.cv, false, .{ .mix = .cancel });
     } else ui.small(316, 7, 102, 22, "PREVIEW MIX", brass, false, .{ .mix = .preview });
+    // Quick 60s / 70s / 80s / Modern era layout + colorway switcher in the mixer bar.
+    const era_x: i32 = if (s.mix.preview) 549 else 428;
+    if (era_x + 214 < g.w - rail - 4) {
+        const pal = ui.look.colors();
+        for (std.enums.values(Ui.Theme.Era), [_][]const u8{ "60s", "70s", "80s", "MOD" }, 0..) |era, tag, idx| {
+            const bx = era_x + @as(i32, @intCast(idx)) * 34;
+            ui.small(bx, 7, 32, 22, tag, pal.accent, ui.look.era == era, .{ .look = .{ .era = era } });
+        }
+        const cw_name = Ui.Theme.Colorway.names[@backingInt(ui.look.colorway)];
+        ui.small(era_x + 140, 7, 72, 22, cw_name, pal.accent_alt, false, .{ .look = .{ .color = 1 } });
+    }
     if (ui.view_locked) g.text(.small, g.w - rail - 108, 12, style.cv, "VIEW LOCKED");
     g.spaced(.small, g.w - rail + 12, 12, brass, "SYMBIOSIS", 2);
     g.text(.small, g.w - 104, 12, muted, "CHANNEL STRIP");
@@ -219,7 +230,7 @@ fn preamp(c: Column, m: *Module, layout: Layout) void {
         const dx = x + @divTrunc(w * @as(i32, @intCast(j)), 4);
         const center = dx + @divTrunc(qw, 2);
         const hue = if (active and (old == null or old.?.panel.bands[j].kind != .off)) color else style.off;
-        dial(g, center, y + 38, m.shareAt(k, m.heard(k)), hue);
+        ui.look.drawKnob(g, m.id, center, y + 38, true, 0.5, m.shareAt(k, m.heard(k)), hue);
         const v = m.nearest(k);
         g.center(.small, center, y + 59, hue, if (v == 0) name else panel.valueOf(m, k, &buf), 0);
         ui.hit(dx, y + 23, qw, 44, key(m, k));
@@ -447,14 +458,8 @@ fn fader(c: Column, l: Layout, m: *Module, ink: u32) void {
     const sample = peak(m);
     const lit: i32 = @intFromFloat(@round(@min(1, Module.fadeOf(spec, sample * 100)) * fl(travel)));
     const unity = @as(i32, @intFromFloat(@round(Module.fadeOf(spec, 100) * fl(travel))));
-    g.rect(x + 34, y - 2, 15, travel + 4, well);
-    var h: i32 = 0;
-    while (h + 3 <= travel) : (h += 5) {
-        const shade: u32 = if (h >= unity) 0xff6356 else if (h > @divTrunc(unity * 7, 10)) 0xf7bc60 else 0x73dfb0;
-        g.rect(x + 36, floor - h - 3, 11, 3, if (h < lit) shade else Screen.mix(well, shade, 1, 9));
-    }
-    g.rect(x + 36, y - 8, 11, 4, if (sample >= 1) style.red else 0x663932);
-    chrome(g, x, thumb, ink, m.kind == .out);
+    ui.look.drawMeter(g, x + 34, y, 15, travel, lit, unity, sample >= 1);
+    ui.look.drawFader(g, x, thumb, ink, m.kind == .out);
     panel.dot(ui, c.s, m, 0, x + 27, y - 6);
     ui.hit(c.x, y - cap_height / 2, c.w, travel + cap_height, .{ .fader = m.id });
 
@@ -489,24 +494,8 @@ fn bridge(c: Column, m: *Module, l: Layout) void {
     const g = &ui.screen;
     const y = top + 30;
     const cx = c.x + @divTrunc(c.w, 2);
-    const cy = y + 59;
-    g.rect(c.x, y, c.w, 65, 0x0e1010);
-    g.rect(c.x + 2, y + 2, c.w - 4, 61, 0xd2bb8c);
-    g.rect(c.x + 3, y + 4, c.w - 6, 56, 0xeddcb4);
     var buf: [24]u8 = undefined;
-    for (0..21) |k| {
-        const t = fl(k) / 20 - 0.5;
-        const dx = t * 98;
-        const at = fl(y) + 20 + t * t * 31;
-        const color: u32 = if (k >= 16) 0xa5382a else 0x453a2f;
-        const major = k % 4 == 0;
-        g.line((fl(cx) + dx) * 2, at * 2, (fl(cx) + dx * 0.92) * 2, at * 2 + @as(f32, if (major) 10 else 5), 2, color);
-        if (major) g.center(.small, cx + @as(i32, @intFromFloat(dx)), @as(i32, @intFromFloat(at)) - 8, color, print(&buf, "{d}", .{@as(i32, @intCast(k)) - 20}), 0);
-    }
-    g.center(.small, cx, y + 39, 0x55422d, "PEAK", 1);
-    const t = std.math.clamp(@import("fx").dsp.decibels(@max(0.001, peak(m))) / 20, -1, 0) + 0.5;
-    g.line(fl(cx * 2), fl(cy * 2), (fl(cx) + t * 98) * 2, (fl(y) + 19 + t * t * 31) * 2, 3, 0x952c1c);
-    g.disc(fl(cx * 2), fl(cy * 2), 8, 0x493c31, 1);
+    ui.look.drawBridge(g, c.x, y, c.w, 65, @import("fx").dsp.decibels(@max(0.001, peak(m))));
     const reading = ui.mix.reading;
     if (l.graph > 0) {
         g.center(.small, cx, top + 98 + @divTrunc(l.graph, 2), if (reading.peak > -1) style.red else brass, if (reading.peak <= -100) "TP  — dBTP" else print(&buf, "TP {d:.1} dBTP", .{reading.peak}), 0);

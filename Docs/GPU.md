@@ -76,7 +76,7 @@ Some companies do sell GPU effects. [GPU Audio's kit](https://www.soundonsound.c
 
 ## What comes next
 
-The spectrum window that stood here first is built since 29 December 2026. The processor takes 0.06 ms for one look at one track, 47 times a second. Each row of the spectrogram is one shape for the shader, with 512 numbers that it turns into colors, so the running picture costs no more than a page of text.
+The spectrum window that stood here first is built since 29 December 2026. The processor takes 0.06 ms for one look at one track, 47 times a second. Each row of the spectrogram is one shape for the shader, with 512 numbers that it turns into colors. A picture has about 4,500 shapes. Writing them down takes 0.1 ms, and the GPU paints them in 1.8 ms at 2800 × 1720 pixels and in 2.5 ms at 5120 × 2880.
 
 1. **Clips as spectrograms.** The same picture inside an audio clip helps to find a breath, a click or a wrong note.
 2. **Our own plug-in windows** through the same shader. They still paint on the processor.
