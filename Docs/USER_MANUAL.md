@@ -444,6 +444,7 @@ If you prepare your music in Rekordbox, drop your USB stick into **LIBRARY**. Tr
 ## 17. Saving, versions and recovery
 
 - **⌘S** saves the song as a `.symbiosis` file. **File > Collect Sounds** copies every sound it uses beside it, so you can move both to another computer.
+- **File > Collect All and Save…** puts the song, all its sounds and its versions into one `.symbiosispack` file. Send or back up that one file. Open it like a project, and **⌘S** keeps it complete.
 - A missing sound shows **FIND IT…**.
 - **Versions** (**⌘5**) keeps earlier states while you work. **LOOK** opens one without losing your song, **RESTORE** makes it the song, and **KEEP** saves a named one.
 - After a crash, the next start offers to go on where you were.

@@ -148,10 +148,11 @@ pub fn byCode(c: [4]u8) ?*const Device {
         if (std.mem.eql(u8, &d.code(), &c)) break d;
     } else null;
 }
+/// By the word that it has for good, or by what its kind is called now.
 pub fn byWord(word: []const u8) ?*const Device {
-    return for (all) |*d| {
-        if (std.mem.eql(u8, d.word, word)) break d;
-    } else null;
+    for (all) |*d| if (std.mem.eql(u8, d.word, word)) return d;
+    for (Module.retired_kinds) |r| if (std.mem.eql(u8, @tagName(r.now), word)) return byWord(r.old);
+    return null;
 }
 /// When the DAW hosts one of its exported plug-ins, resolve its own preset
 /// folders by the durable format ID. Other vendors can use the same titles.

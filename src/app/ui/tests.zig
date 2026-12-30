@@ -361,7 +361,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "bit logic", .bit_logic },            .{ "data bender", .memory_scramble },        .{ "macro oscillator", .chameleon }, .{ "basimilus", .scorpion },
         .{ "multiphase", .dragonfly },         .{ "3d sequencer", .beehive },       .{ "turing", .centipede },           .{ "multistage", .switchback },
         .{ "sequential switch", .crossroads }, .{ "burst", .burst_gate },            .{ "markov", .melody_walker },           .{ "quadrature oscillator", .quad_phase_lfo },
-        .{ "linked pair", .twin_tied_filter },        .{ "vela 08", .sh101 },              .{ "SH-101", .sh101 },               .{ "passive_eq e12", .passive_eq },
+        .{ "linked pair", .twin_tied_filter },        .{ "vela 08", .sh101 },              .{ "SH-101", .sh101 },               .{ "passive eq e12", .passive_eq },
         .{ "eight peaks", .eq8 },              .{ "peaks e08", .eq8 },              .{ "flock m01", .chorus },           .{ "murmuration", .chorus },
 
         .{ "frankenstein", .twin_buttes },     .{ "biamp", .two_whales },           .{ "scanned synthesis", .opal },     .{ "xenakis", .ruby },

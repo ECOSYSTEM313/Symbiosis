@@ -2511,7 +2511,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Badger D02, Vintage comp
+### Vintage D02, Vintage comp
 
 **In:** In (audio), Side (audio), Thresh (cv)  
 **Out:** Out (audio), Reduce (cv)
@@ -2535,7 +2535,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Dual Compressor D03, Two compressors
+### Dual Comp D03, Two compressors
 
 **In:** In (audio), Side (audio), Thresh (cv)  
 **Out:** Out (audio), Reduce (cv)
@@ -2566,7 +2566,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | GAIN DB | -24 to 36, 0 |
 | CV AMT | -100 to 100, 50 |
 
-### Five-Band Comp D04, 5-band comp
+### 5-Band D04, 5-band comp
 
 **In:** In (audio), Thresh (cv)  
 **Out:** Out (audio), Reduce (cv)
@@ -2606,7 +2606,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | GAIN DB | -24 to 24, 0 |
 | CV AMT | -100 to 100, 50 |
 
-### Spectral Comp D05, Spectral comp
+### Spectral D05, Spectral comp
 
 **In:** In (audio), Side (audio)  
 **Out:** Out (audio), Reduce (cv)
@@ -2649,7 +2649,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | HEAR | Result*, What goes |
 | MIX | 0 to 100, 100 |
 
-### Drawn Ducker D07, Drawn ducking
+### Ducker D07, Drawn ducking
 
 **In:** In (audio), Side (audio), Gate (cv)  
 **Out:** Out (audio), Curve (cv)
@@ -3313,7 +3313,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | AMP | Off, On* |
 | DRIVE DB | 0 to 24, 0 |
 
-### Passive EQ E12, Passive EQ
+### Passive E12, Passive EQ
 
 **In:** In (audio)  
 **Out:** Out (audio)
@@ -3388,7 +3388,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Filter Cube E16, Filter cube
+### Cube E16, Filter cube
 
 **In:** In (audio), Morph (cv)  
 **Out:** Out (audio)
@@ -3409,7 +3409,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Tuned Bands E17, Tuned bands
+### Bands E17, Tuned bands
 
 **In:** In (audio), Side (audio), Shift (cv)  
 **Out:** Out (audio)
@@ -3573,7 +3573,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Fuzz Pedals X06, Circuit pedals
+### Pedals X06, Circuit pedals
 
 **In:** In (audio), Gain (cv)  
 **Out:** Out (audio)
@@ -3606,7 +3606,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUT DB | -24 to 24, 0 |
 | CV AMT | -100 to 100, 50 |
 
-### Hollow X08, Speaker cabinet
+### Cabinet X08, Speaker cabinet
 
 **In:** In (audio)  
 **Out:** Out (audio)
@@ -4011,7 +4011,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BOX | 0 to 100, 30 |
 | MIX | 0 to 100, 100 |
 
-### Crawler M07, Drawn steps
+### Steps M07, Drawn steps
 
 **In:** In (audio), Amount (cv)  
 **Out:** Out (audio), Steps (cv)
@@ -4469,7 +4469,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Spectral Freeze R09, Spectral freeze
+### Freeze R09, Spectral freeze
 
 **In:** In (audio), Freeze (cv)  
 **Out:** Out (audio)
@@ -4540,7 +4540,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUT | Insert*, Mix, Only |
 | LEVEL | 0 to 100, 100 |
 
-### Memory Scramble T08, Memory scrambler
+### Scramble T08, Memory scrambler
 
 **In:** In (audio), Chance (cv)  
 **Out:** Out (audio)
@@ -4560,7 +4560,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Time Bender T09, Time bender
+### Bender T09, Time bender
 
 **In:** In (audio), Hold (cv)  
 **Out:** Out (audio)
@@ -5607,7 +5607,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BLEND | 0 to 100, 0 |
 | SPREAD | -100 to 100, 0 |
 
-### Twin Tied Filter F05, Two tied filters
+### Tied VCF F05, Two tied filters
 
 **In:** In (audio), Cutoff (cv), Pitch (cv), Apart (cv)  
 **Out:** Out (audio), A (audio), B (audio)
@@ -6284,7 +6284,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RANGE | 0 to 1*, -1 to 1 |
 | LEVEL | -100 to 100, 100 |
 
-### Dual Scope, Scope
+### Scope C04, Scope
 
 **In:** A (audio), B (audio), Trig (cv)  
 **Out:** A (audio), B (audio)
@@ -6296,7 +6296,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RANGE | 1*, 5, 0.2 |
 | TRIGGER | Rising*, Free |
 
-### Coin Gate, Coin toss
+### Coin Gate C05, Coin toss
 
 **In:** Gate (cv), Chance (cv)  
 **Out:** Heads (cv), Tails (cv)
@@ -6307,7 +6307,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | MODE | Toss*, Take turns |
 | OUT | As long as the gate*, Stays |
 
-### Volt Recorder, Voltage recorder
+### Recorder C06, Voltage recorder
 
 **In:** In (cv), Rec (cv)  
 **Out:** Out (cv)
@@ -6318,7 +6318,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SPEED % | -400 to 400, 100 |
 | RECORD | Off*, On |
 
-### Clock Multiplier, Clock follower
+### Multiply C07, Clock follower
 
 **In:** Clock (cv)  
 **Out:** Times (cv), Later (cv)
@@ -6485,7 +6485,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | MS 6 | 1 to 20000, 300 |
 | CURVE 6 | -100 to 100, 40 |
 
-### Burst Gate, Burst of hits
+### Burst C01, Burst of hits
 
 **In:** Trig (cv), Hits (cv), Time (cv)  
 **Out:** Pulse (cv), Level (cv), Busy (cv), End (cv)
@@ -6503,7 +6503,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | TIME CV | -100 to 100, 50 |
 | MODE | Start anew*, Let finish, While held |
 
-### Melody Walker, Wandering melody
+### Walker C02, Wandering melody
 
 **In:** Clock (cv), Reset (cv), Add (cv), Leap (cv)  
 **Out:** Pitch (cv), Gate (cv), Value (cv), Phrase (cv)
@@ -6526,7 +6526,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
 | SEED | 0 to 999, 1 |
 
-### Quad Phase LFO, Four phases
+### Quad LFO C03, Four phases
 
 **In:** Rate (cv), Reset (cv)  
 **Out:** A (cv), B (cv), C (cv), D (cv), Round (cv)
@@ -7442,7 +7442,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | --- | --- |
 | KNOB 1 to 8 | 0 to 1000, 500 |
 
-### Protein filter F03, Build it yourself
+### Protein F03, Build it yourself
 
 **In:** In (audio), Cutoff (cv), Pitch (cv), Mod (cv)  
 **Out:** Out (audio)
@@ -7451,7 +7451,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | --- | --- |
 | KNOB 1 to 8 | 0 to 1000, 500 |
 
-### Protein effect X17, Build it yourself
+### Protein X17, Build it yourself
 
 **In:** In (audio), Side (audio), Mod (cv)  
 **Out:** Out (audio)

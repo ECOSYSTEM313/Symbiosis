@@ -46,6 +46,7 @@ pub const all = [_]Menu{
         .{ .title = "Save As…", .action = "saveProjectAs:", .key = "s", .with = shift },
         .{ .title = "Keep a Version…", .key = "s", .with = option, .what = .keep_version, .also = "snapshot backup" },
         .{ .title = "Collect Sounds", .action = "collectSounds:", .also = "samples files all consolidate" },
+        .{ .title = "Collect All and Save…", .action = "collectAll:", .also = "pack one file backup archive whole song sounds versions send" },
         .{ .title = "Find Missing Sounds…", .what = .find_sounds, .also = "samples relink lost files media" },
         .{ .title = "Wake All Plug-ins", .what = .wake, .also = "online start vst au clap" },
         line,

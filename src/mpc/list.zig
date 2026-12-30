@@ -35,10 +35,43 @@ pub fn aboutOf(comptime word: []const u8) About {
     const e = comptime find(word) orelse @compileError(word ++ " is not on the list");
     return .{ .word = word, .name = e.name, .id = codeOf(word), .instrument = e.instrument };
 }
+/// What a device was first called, where that is another word. Its code follows from
+/// that one, as in the plug-ins. The same as `retired_kinds` in `rack/module.zig`,
+/// which a test holds it to, for the build reads this file and nothing else.
+pub const first_words = [_][2][]const u8{
+    .{ "burst_gate", "sapsucker" },
+    .{ "melody_walker", "bowerbird" },
+    .{ "quad_phase_lfo", "water_strider" },
+    .{ "twin_tied_filter", "damselfly" },
+    .{ "dual_scope", "osprey" },
+    .{ "coin_gate", "jay" },
+    .{ "volt_recorder", "parrot" },
+    .{ "clock_multiplier", "nuthatch" },
+    .{ "five_band_comp", "badlands" },
+    .{ "tube_amp", "bull_elk" },
+    .{ "drawn_steps", "caterpillar" },
+    .{ "filter_cube", "geode" },
+    .{ "spectral_freeze", "hoarfrost" },
+    .{ "mic_cabinet", "hollow_log" },
+    .{ "vintage_comp", "old_badger" },
+    .{ "time_bender", "oxbow" },
+    .{ "memory_scramble", "packrat" },
+    .{ "fuzz_pedals", "porcupine" },
+    .{ "tuned_bands", "rainbow" },
+    .{ "passive_eq", "sandstone" },
+    .{ "bit_logic", "termite" },
+    .{ "spectral_comp", "tundra" },
+    .{ "drawn_ducker", "undertow" },
+    .{ "dual_compressor", "wolverine" },
+};
+pub fn firstWord(word: []const u8) []const u8 {
+    for (first_words) |x| if (std.mem.eql(u8, x[0], word)) return x[1];
+    return word;
+}
 /// The same four letters as in `plug/shelf.zig`.
 pub fn codeOf(word: []const u8) [4]u8 {
     const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    var n = std.hash.Fnv1a_64.hash(word);
+    var n = std.hash.Fnv1a_64.hash(firstWord(word));
     var out: [4]u8 = undefined;
     for (&out, [_]u64{ 26, 62, 62, 62 }) |*c, room| {
         c.* = letters[@intCast(n % room)];
@@ -74,9 +107,9 @@ pub const all = [_]Entry{
     // Dynamics.
     effect("compressor", "Boa Compressor", "Boa Comp", .{ "THRESH", "RATIO", "GAIN DB", "ATTACK", "RELEASE", "MIX" }),
     effect("vintage_comp", "Vintage Comp", "Vintage Comp", .{ "THRESH", "RATIO", "COLOR", "CELL", "ATTACK", "RELEASE" }),
-    paged(effect("dual_compressor", "Dual Compressor Two Compressors", "Dual Compressor", .{ "THRESH A=Thresh A", "THRESH B=Thresh B", "GAIN DB", "CELL A=Cell A", "CELL B=Cell B", "DRY" }), &.{ .{ .tab = "A AND B", .first = "ROUTE" }, .{ .tab = "BOTH", .first = "DRY" } }),
-    paged(effect("five_band_comp", "Five-Band Comp 5-band Comp", "Five-Band Comp", .{ "AMOUNT", "QUICK", "GAIN DB", "BACK", "COLOR", "LINK" }), &.{ .{ .tab = "BANDS 1-3", .first = "EDGE 1" }, .{ .tab = "BANDS 4-5", .first = "CELL 4" }, .{ .tab = "ALL", .first = "QUICK" } }),
-    effect("spectral_comp", "Spectral Comp", "Spectral Comp", .{ "AMOUNT", "LINE DB=Line", "MIX", "TILT", "SHARP", "MODE" }),
+    paged(effect("dual_compressor", "Dual Compressor Two Compressors", "Dual Comp", .{ "THRESH A=Thresh A", "THRESH B=Thresh B", "GAIN DB", "CELL A=Cell A", "CELL B=Cell B", "DRY" }), &.{ .{ .tab = "A AND B", .first = "ROUTE" }, .{ .tab = "BOTH", .first = "DRY" } }),
+    paged(effect("five_band_comp", "Five-Band Comp 5-band Comp", "5-Band Comp", .{ "AMOUNT", "QUICK", "GAIN DB", "BACK", "COLOR", "LINK" }), &.{ .{ .tab = "BANDS 1-3", .first = "EDGE 1" }, .{ .tab = "BANDS 4-5", .first = "CELL 4" }, .{ .tab = "ALL", .first = "QUICK" } }),
+    effect("spectral_comp", "Spectral Comp", "Spec Comp", .{ "AMOUNT", "LINE DB=Line", "MIX", "TILT", "SHARP", "MODE" }),
     effect("river_stone", "River Stone Peak Smoother", "River Stone", .{ "DEPTH", "SHARP", "MIX", "FROM HZ=From", "TO HZ=To", "MODE" }),
     paged(effect("drawn_ducker", "Drawn Ducker Drawn Ducking", "Drawn Ducker", .{ "DEPTH DB=Depth", "TIME MS=Time", "EVERY", "LASTS", "SOFT MS=Soft", "MIX" }), &.{ .{ .tab = "MAIN", .first = "START" }, .{ .tab = "CURVE", .first = "S 1" } }),
     effect("gate", "Drawbridge Gate", "Drawbridge", .{ "THRESH", "RELEASE", "FLOOR", "ATTACK", "HOLD", "RETURN" }),
@@ -126,9 +159,9 @@ pub const all = [_]Entry{
     effect("frozen_lake", "Frozen Lake Plate", "Frozen Lake", .{ "DECAY S=Decay", "DAMP HZ=Damp", "MIX", "METAL", "THICK MM=Thick", "PRE MS=Pre" }),
     effect("hot_spring", "Hot Spring Tank", "Hot Spring", .{ "DECAY S=Decay", "TENSION", "MIX", "TANK", "DRIVE", "TONE HZ" }),
     effect("fossil", "Fossil Convolution", "Fossil", .{ "SPACE", "LENGTH", "MIX", "STRETCH", "PRE MS=Pre", "REVERSE" }),
-    effect("spectral_freeze", "Spectral Freeze", "Spectral Freeze", .{ "FREEZE", "BLUR", "MIX", "SMEAR", "DRIFT", "ECHO" }),
+    effect("spectral_freeze", "Spectral Freeze", "Spec Freeze", .{ "FREEZE", "BLUR", "MIX", "SMEAR", "DRIFT", "ECHO" }),
     effect("beat_repeat", "Rattlesnake Stutter", "Rattlesnake", .{ "GRID", "CHANCE", "INTERVAL", "GATE", "PITCH", "DECAY" }),
-    effect("memory_scramble", "Memory Scramble", "Memory Scramble", .{ "CHANCE", "PARTS", "MIX", "SYNC", "DOES", "BITS" }),
+    effect("memory_scramble", "Memory Scramble", "Mem Scramble", .{ "CHANCE", "PARTS", "MIX", "SYNC", "DOES", "BITS" }),
     effect("time_bender", "Time Bender", "Time Bender", .{ "SPEED", "BRAKE", "MIX", "MODE", "LENGTH", "RUN" }),
     effect("oil_can", "Oil Can Drum Delay", "Oil Can", .{ "TIME MS=Time", "FEEDBACK", "MIX", "VISCOSITY=Viscous", "WOBBLE", "TONE" }),
     effect("chamber", "Echo Chamber Tile Room", "Echo Chamber", .{ "DECAY MS=Decay", "DISTANCE", "MIX", "ROOM", "DAMP", "PRE DELAY=Pre" }),

@@ -3054,6 +3054,7 @@ test {
     _ = @import("courier_tests.zig");
     _ = @import("project_tests.zig");
     _ = @import("lifeline_tests.zig");
+    _ = @import("parcel.zig");
     _ = @import("steps_tests.zig");
     _ = @import("marker.zig");
 }

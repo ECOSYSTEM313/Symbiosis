@@ -778,3 +778,50 @@ test "a clip that plays once can be launched again when it is over" {
     try equal(2, d.comp().count);
     try d.has(1, 6 * bar, bar);
 }
+
+test "a song with its recordings goes into one file, and plays from it somewhere else" {
+    const Parcel = @import("parcel.zig");
+    var d = try Desk.init();
+    defer d.deinit();
+    const s = d.session();
+    const io = std.testing.io;
+    const cwd = std.Io.Dir.cwd();
+    try s.recordTakes();
+    try d.go(3 * bar + 1000);
+    try s.recordTakes();
+    try d.go(3 * bar + 9000);
+    try equal(2, d.comp().count);
+    const root = std.fs.path.dirname(std.fs.path.dirname(d.r.folder).?).?;
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var before: [2][]Pair = undefined;
+    for (&before, 0..) |*x, i| x.* = d.comp().takes[i].sound.?.frames;
+    const packs = try std.mem.concat(a, u8, &.{ root, "/Packs" });
+    const file = try std.mem.concat(a, u8, &.{ root, "/Night.symbiosispack" });
+    const folder = try Parcel.begin(io, a, packs, file);
+    const inner = try std.mem.concat(a, u8, &.{ folder, "/Night.symbiosis" });
+    // The two takes, and the noise of the other track that was never a file.
+    try equal(Collect.Report{ .copied = 3 }, try Collect.collect(io, alloc, s, inner, &.{}));
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    try Project.save(io, alloc, inner, text);
+    const done = try Parcel.store(io, a, inner);
+    // The project, three sounds and the list of where they were.
+    try equal(5, done.files);
+    // Nothing but the file goes to another place, under another name.
+    const sent = try std.mem.concat(a, u8, &.{ root, "/Sent.symbiosispack" });
+    try cwd.rename(file, cwd, sent, io);
+    try cwd.deleteTree(io, packs);
+    try cwd.rename(d.r.folder, cwd, try std.mem.concat(a, u8, &.{ root, "/Gone" }), io);
+    const o = try Parcel.open(io, a, packs, sent);
+    try std.testing.expectEqualStrings("Night.symbiosis", std.fs.path.basename(o.project));
+    try std.testing.expectEqualStrings(sent, Parcel.homeOf(io, a, o.project).?);
+    const t = try Project.load(io, alloc, 48000, o.project);
+    defer t.destroy();
+    const x = &t.at(Desk.spot).?.body.sound.comp;
+    for (before, 0..) |frames, i| try same(frames, x.takes[i].sound.?.frames);
+    try same(d.r.noise, t.at(.{ .strip = Rig.player, .scene = 0 }).?.body.sound.comp.first().?.frames);
+    try expect(std.mem.startsWith(u8, x.takes[0].sound.?.path, packs));
+    try expect(try Collect.absent(alloc, t, &[_]u8{}) == null);
+}

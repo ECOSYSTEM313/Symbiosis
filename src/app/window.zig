@@ -19,6 +19,7 @@ const Greeting = @import("greeting.zig");
 const Recorder = @import("recorder.zig");
 const Files = @import("sound.zig");
 const Collect = @import("collect.zig");
+const Parcel = @import("parcel.zig");
 const Editor = @import("editor.zig");
 const Archive = @import("archive.zig");
 const Marker = @import("marker.zig");
@@ -63,6 +64,8 @@ var gpa: std.mem.Allocator = undefined;
 /// a name and directory when the user first saves a copy.
 var path: ?[:0]u8 = null;
 var offer: ?[:0]u8 = null;
+/// The one file that the song lives in, if it does. `path` is then in its working folder.
+var pack: ?[]u8 = null;
 /// What the title says.
 var titled: u64 = 0;
 /// Notices when the last start came to a sudden end.
@@ -134,7 +137,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = call(bool, app, "setActivationPolicy:", .{@as(isize, 0)});
 
     const class = objc_allocateClassPair(objc_getClass("NSView"), "SymbiosisView", 0) orelse return error.Window;
-    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "glide:", &glide }, .{ "command:", &command }, .{ "windowAction:", &windowAction }, .{ "applicationDidChangeScreenParameters:", &displaysChanged }, .{ "windowDidChangeBackingProperties:", &resized }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "openAsleep:", &openAsleep }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds }, .{ "importDAWproject:", &importDAWproject }, .{ "exportDAWproject:", &exportDAWproject } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
+    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "glide:", &glide }, .{ "command:", &command }, .{ "windowAction:", &windowAction }, .{ "applicationDidChangeScreenParameters:", &displaysChanged }, .{ "windowDidChangeBackingProperties:", &resized }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "openAsleep:", &openAsleep }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds }, .{ "collectAll:", &collectAll }, .{ "importDAWproject:", &importDAWproject }, .{ "exportDAWproject:", &exportDAWproject } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
     inline for (.{ "acceptsFirstResponder", "isFlipped", "isOpaque", "wantsUpdateLayer" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&yes), "B@:");
     _ = class_addMethod(class, sel_registerName("acceptsFirstMouse:"), @ptrCast(&yesTo), "B@:@");
     _ = class_addMethod(class, sel_registerName("windowShouldClose:"), @ptrCast(&shouldClose), "B@:@");
@@ -481,7 +484,9 @@ fn rename(to: ?[:0]u8) void {
         x.* = null;
     }
     path = to;
-    if (to) |p| addSongs(p);
+    if (pack) |p| gpa.free(p);
+    pack = if (to) |p| Parcel.homeOf(io, gpa, p) else null;
+    if (to) |p| addSongs(pack orelse p);
     ui.exports.song = if (to) |p| std.fs.path.stem(p) else "";
     tell(ui.versions.seconds(), false);
     entitle();
@@ -497,7 +502,7 @@ fn tell(since: i64, opening: bool) void {
 fn entitle() void {
     var buf: [40]u8 = undefined;
     var room: [400]u8 = undefined;
-    const song = if (path) |p| std.fs.path.stem(p) else "Symbiosis";
+    const song = if (pack orelse path) |p| std.fs.path.stem(p) else "Symbiosis";
     const text = if (Ui.Past.shownName(ui, &buf)) |x| std.fmt.bufPrint(&room, "{s} ({s})", .{ song, x }) catch song else song;
     const now = std.hash.Wyhash.hash(1, text);
     if (now == titled) return;
@@ -523,6 +528,11 @@ fn store(elsewhere: bool) bool {
         to = choose(panel, &.{Project.extension}) orelse return false;
     }
     const chosen = to.?.ptr != if (path) |p| p.ptr else null;
+    // A song in one file takes along what came to it since the last time.
+    const packed_song = !chosen and pack != null;
+    if (packed_song) {
+        if (Collect.collect(io, gpa, session, to.?, &.{})) |_| {} else |e| if (e != error.Recording) return failed("Not all sounds were collected.", e);
+    }
     ui.versions.save(session, to.?) catch |e| {
         if (chosen) gpa.free(to.?);
         complain("The project was not saved.", e);
@@ -531,7 +541,57 @@ fn store(elsewhere: bool) bool {
     if (chosen) rename(to);
     ui.status = if (Project.silent(session)) |m| std.fmt.bufPrint(&told, "Saved. {s} did not give its state, so the file has the last one that is known.", .{m.title()}) catch "" else "";
     awake = 3;
+    if (packed_song) {
+        const done = Parcel.store(io, gpa, to.?) catch |e| return failed("The song is saved in its working folder, but its file was not written.", e);
+        if (ui.status.len == 0) ui.status = Parcel.says(done, pack.?, &collected);
+    }
     return true;
+}
+fn failed(title: Text, e: anyerror) bool {
+    complain(title, e);
+    return false;
+}
+/// Where the songs lie that are open from one file.
+fn packs() ![]const u8 {
+    return beside(gpa, support ++ "Packs");
+}
+/// The song, every sound that it plays and its versions go into one file, and stay
+/// there with every Save from now on.
+fn collectAll(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    if (away()) return;
+    if (pack != null) {
+        _ = store(false);
+        return;
+    }
+    if (session.recorder.reels.items.len > 0) return ui.say(error.Recording);
+    const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
+    if (path orelse offer) |p| call(void, panel, "setDirectoryURL:", .{call(Obj, objc_getClass("NSURL"), "fileURLWithPath:isDirectory:", .{ call(Obj, string(p), "stringByDeletingLastPathComponent", .{}), true })});
+    call(void, panel, "setNameFieldStringValue:", .{call(Obj, call(Obj, string(path orelse offer orelse "Untitled"), "lastPathComponent", .{}), "stringByDeletingPathExtension", .{})});
+    const to = choose(panel, &.{Parcel.extension}) orelse return;
+    defer gpa.free(to);
+    const root = packs() catch |e| return complain("The song was not collected.", e);
+    defer gpa.free(root);
+    const folder = Parcel.begin(io, gpa, root, to) catch |e| return complain("The song was not collected.", e);
+    defer gpa.free(folder);
+    const inner = std.fmt.allocPrintSentinel(gpa, "{s}/{s}." ++ Project.extension, .{ folder, std.fs.path.stem(to) }, 0) catch return;
+    ui.versions.save(session, inner) catch |e| {
+        gpa.free(inner);
+        return complain("The song was not collected.", e);
+    };
+    rename(inner);
+    _ = store(false);
+}
+/// Opens a song that is one file: from its working folder, which is unpacked if it has to be.
+fn unpacked(from: []const u8) void {
+    const root = packs() catch |e| return complain("The project was not opened.", e);
+    defer gpa.free(root);
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const o = Parcel.open(io, arena.allocator(), root, from) catch |e| return complain("The project was not opened.", e);
+    enter(o.project, false) catch |e| return complain("The project was not opened.", e);
+    if (o.kept) |k| {
+        ui.status = std.fmt.bufPrint(&collected, "This file was written somewhere else since. What you had not got into it is kept in {s}.", .{k[0..@min(k.len, 240)]}) catch "";
+    } else if (o.newer) ui.status = "The working folder has newer work than the file. It is open, and Save writes the file.";
 }
 /// Another project, and its file if it has one.
 fn begin(fresh: *Session, file: []const u8) !void {
@@ -561,6 +621,7 @@ fn open(from: []const u8) void {
         _ = importFrom(from);
         return;
     }
+    if (std.ascii.endsWithIgnoreCase(from, "." ++ Parcel.extension)) return unpacked(from);
     enter(from, false) catch |e| complain("The project was not opened.", e);
 }
 fn load(from: []const u8, asleep: bool) !*Session {
@@ -678,7 +739,7 @@ fn newProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 }
 fn openProject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (projectLocked()) return;
-    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ Project.extension, daw_extension, "fm1", "fm1t" }) orelse return;
+    const from = choose(call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{}), &.{ Project.extension, Parcel.extension, daw_extension, "fm1", "fm1t" }) orelse return;
     defer gpa.free(from);
     if (!Daw.matches(from) and !Fm1.recognizes(from) and !settled()) return;
     open(from);
