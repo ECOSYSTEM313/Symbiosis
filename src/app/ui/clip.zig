@@ -133,6 +133,17 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
     }
     t.add(.{ .group = .clip, .least = if (piano) 46 else 64, .label = "COPY", .action = .copy });
     t.add(.{ .group = .clip, .least = if (piano) 56 else 74, .label = "DELETE", .action = .delete });
+    // In the clip as it first shows. The editors need their room for their own.
+    const plain = !ui.auto.on and !ui.tracker.on and !ui.score.on and (entry.body == .sound or !ui.roll.on);
+    if (plain and !s.time.front and s.time.open == null and ui.screen.w >= 1100) {
+        const then = entry.then;
+        t.add(.{ .group = .clip, .least = if (then.on()) 56 else 44, .label = if (then.on()) t.print("AFTER {d}×", .{then.after}) else "THEN", .color = if (then.on()) style.teal else style.dim, .lit = then.on(), .action = .{ .then = .after } });
+        if (then.on()) {
+            t.add(.{ .group = .clip, .least = 52, .label = t.upper(@tagName(then.first)), .color = style.teal, .action = .{ .then = .first } });
+            t.add(.{ .group = .clip, .least = 40, .label = t.print("{d}%", .{then.odds}), .color = if (then.odds > 0) style.teal else style.dim, .action = .{ .then = .odds } });
+            if (then.odds > 0) t.add(.{ .group = .clip, .least = 52, .label = t.upper(@tagName(then.second)), .color = style.teal, .action = .{ .then = .second } });
+        }
+    }
     // What of the clip is in sight.
     const sound = entry.body == .sound;
     const tracking = ui.tracker.on and !sound;
@@ -193,6 +204,9 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
                 for ([_]Tools.Group{ .length, .tools }, 0..) |group, lane| {
                     t.add(.{ .group = group, .least = 284, .label = t.upper(chrono.Pattern.names[lane]), .apart = true, .sort = .own, .action = .{ .generator_key = .{ .lane = lane, .field = .toggle } } });
                 }
+                // With more buttons than usual there is no room, and the keys
+                // stand in their lanes.
+                if (!t.fits(ui.areas().detail.w - 32)) t.count -= 2;
             }
         },
         .sound => |*c| {

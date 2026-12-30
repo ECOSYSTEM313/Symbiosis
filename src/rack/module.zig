@@ -23,6 +23,7 @@ const Reef = @import("reef.zig");
 const Vintage = @import("vintage.zig");
 const West = @import("west.zig");
 const Quarry = @import("quarry.zig");
+const Bench = @import("bench.zig");
 pub const Works = @import("works.zig");
 pub const Wilds = @import("wilds.zig");
 pub const Cabinet = @import("cabinet.zig");
@@ -41,7 +42,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, opal, ruby, tumbleweed, lark, ammonite, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, icicle, resin, mangrove, toad, walrus, shale, lamprey, rainfall, butte, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, hoarfrost, beat_repeat, dice, packrat, oxbow, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, foghorn, amethyst, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec, nimbus, bare_vcf, logic_vcf, bridge_vcf, gas_tubes, tributary, river_delta, confluence, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote, boar, millipede };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, opal, ruby, tumbleweed, lark, ammonite, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, moog911, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, icicle, resin, mangrove, toad, walrus, shale, lamprey, rainfall, butte, osprey, jay, parrot, nuthatch, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, sapsucker, bowerbird, water_strider, damselfly, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, hoarfrost, beat_repeat, dice, packrat, oxbow, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, foghorn, amethyst, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec, nimbus, bare_vcf, logic_vcf, bridge_vcf, gas_tubes, tributary, river_delta, confluence, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote, boar, millipede };
 pub const Port = struct { name: []const u8, type: sig.Type };
 pub const Param = fx.Param;
 /// `what` says in a few words what it is, and `words` are others to find it by.
@@ -575,6 +576,7 @@ fn originalDescription(kind: Kind) *const Descriptor {
     if (vintageOf(kind)) |k| return Vintage.describe(k);
     if (westOf(kind)) |k| return West.describe(k);
     if (quarryOf(kind)) |k| return Quarry.describe(k);
+    if (benchOf(kind)) |k| return Bench.describe(k);
     if (motionOf(kind)) |k| return Motion.describe(k);
     if (worksOf(kind)) |k| return Works.describe(k);
     if (wildsOf(kind)) |k| return Wilds.describe(k);
@@ -659,6 +661,9 @@ pub fn marshOf(kind: Kind) ?Marsh.Kind {
 }
 pub fn quarryOf(kind: Kind) ?Quarry.Kind {
     return std.meta.stringToEnum(Quarry.Kind, @tagName(kind));
+}
+pub fn benchOf(kind: Kind) ?Bench.Kind {
+    return std.meta.stringToEnum(Bench.Kind, @tagName(kind));
 }
 pub fn westOf(kind: Kind) ?West.Kind {
     return std.meta.stringToEnum(West.Kind, @tagName(kind));
@@ -751,7 +756,7 @@ pub fn drum(kind: drums.Kind) Kind {
 pub fn poly(kind: Kind) bool {
     if (motionOf(kind)) |k| return k.family() != .event;
     if (worksOf(kind)) |k| return !Works.single(k);
-    return oscillates(kind) or vintageOf(kind) != null or westOf(kind) != null or quarryOf(kind) != null or wildsOf(kind) != null or marshOf(kind) != null or cabinetOf(kind) != null or switch (kind) {
+    return oscillates(kind) or vintageOf(kind) != null or westOf(kind) != null or quarryOf(kind) != null or benchOf(kind) != null or wildsOf(kind) != null or marshOf(kind) != null or cabinetOf(kind) != null or switch (kind) {
         .filter, .z1_filter, .adsr, .amp, .lfo, .protein_filter, .protein_control => true,
         else => false,
     };
@@ -921,6 +926,7 @@ const State = union(enum) {
     vintage: *Vintage,
     west: *West,
     quarry: *Quarry,
+    bench: *Bench,
     motion: *Motion,
     works: *Works,
     wilds: *Wilds,
@@ -1127,6 +1133,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .chameleon => if (comptime !here(.chameleon)) return error.LeftOut else .{ .chameleon = try make(alloc, @TypeOf(m.state.chameleon.*)) },
         .fiddlehead, .moonflower, .foothills, .dandelion => .{ .west = try West.create(alloc, westOf(kind).?) },
         .icicle, .resin, .mangrove, .toad, .walrus, .shale, .lamprey, .rainfall, .butte => .{ .quarry = try Quarry.create(alloc, quarryOf(kind).?) },
+        .osprey, .jay, .parrot, .nuthatch => .{ .bench = try Bench.create(alloc, benchOf(kind).?, id) },
         .orb_weaver, .cicada, .stepping_stones, .beaver, .estuary, .whirlpool, .braided_river, .tributary, .river_delta, .confluence, .millipede => .{ .works = try Works.create(alloc, worksOf(kind).?) },
         .dragonfly, .beehive, .centipede, .switchback, .crossroads => .{ .wilds = try Wilds.create(alloc, wildsOf(kind).?) },
         .trident, .geyser, .spillway, .headwaters => .{ .cabinet = .init(cabinetOf(kind).?) },
@@ -1257,6 +1264,7 @@ pub fn release(m: *Module) void {
         .protein => |p| p.destroy(),
         .dice => |p| p.destroy(m.alloc),
         .quarry => |p| p.destroy(m.alloc),
+        .bench => |p| p.destroy(m.alloc),
         .wavetable => |b| {
             if (b.mine.raw) |x| x.destroy();
             m.alloc.destroy(b);
@@ -1616,6 +1624,7 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         .vintage => |x| x.process(m, in, ctx, from, to),
         .west => |x| x.process(m, in, ctx, from, to),
         .quarry => |x| x.process(m, in, ctx, from, to),
+        .bench => |x| x.process(m, in, ctx, from, to),
         .motion => |x| x.process(m, in, ctx, from, to),
         .works => |x| x.process(m, in, ctx, from, to),
         .wilds => |x| x.process(m, in, ctx, from, to),

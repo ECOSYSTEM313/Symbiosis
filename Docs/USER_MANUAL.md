@@ -109,6 +109,10 @@ Press **⌘,** for settings: audio, MIDI, DJ music, plug-in folders, drum sample
 - In the mixer, the number switches a track off, **S** plays it alone, and **A** to **D** send it to the returns.
 - Double-click a knob or fader for its starting value. Hold **Shift** to turn finely.
 
+### What comes after a clip
+
+**THEN**, above the open clip of the grid (not in the piano roll or the other editors), makes it hand over by itself: after how many times round, to which clip (the next, the previous, the first, any, silence), and how often a second choice is taken instead. An arrow in the grid marks such clips.
+
 ### Groups
 
 Click a track's head, **Shift**-click another, and press **⌘G**. The group has one fader, one mute and its own effects. Its triangle folds it. **⇧⌘G** ungroups.

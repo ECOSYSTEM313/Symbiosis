@@ -342,7 +342,10 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
     const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &little);
     const share = Ui.Streams.shareOf(ui, entry.id());
     if (share) |n| Ui.Streams.drawCell(ui, .{ .x = x + 22, .y = y, .w = wide - 22, .h = h }, n);
-    g.text(.small, x + 26, y + 4, if (quiet) style.dim else if (plays) 0xffffff else style.bright, fit(name, style.small(wide - if (share != null) @as(i32, 46) else 30)));
+    // Something comes after it by itself.
+    const then = entry.then.on() and share == null;
+    if (then) g.text(.small, x + wide - 11, y + 4, if (plays) 0xffffff else style.dim, "→");
+    g.text(.small, x + 26, y + 4, if (quiet) style.dim else if (plays) 0xffffff else style.bright, fit(name, style.small(wide - if (share != null) @as(i32, 46) else if (then) @as(i32, 40) else 30)));
 }
 /// A sound that is coming in: how long it is by now, or which take it is.
 fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.Tape.Sound.Live, x: i32, y: i32, number: ?u32) void {

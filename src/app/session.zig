@@ -1,6 +1,7 @@
 //! The open project: tracks with a grid of clips and a timeline, and the one rack
 //! that they all play through. Main thread only, apart from what `engine` and the
 //! tracks share.
+pub const Follow = @import("follow.zig");
 const std = @import("std");
 const chrono = @import("clip");
 const library = @import("grain");
@@ -78,6 +79,8 @@ pub const Part = chrono.Flavor.Part;
 pub const Slot = struct {
     /// Given by hand. Otherwise the clip is called after what is in it.
     name: Label = .{},
+    /// What comes after it in the grid.
+    then: Follow.Then = .{},
     body: union(enum) { notes: Notes, sound: Tape.Clip },
     pub fn id(x: *const Slot) u32 {
         return switch (x.body) {
@@ -147,6 +150,7 @@ pub const Strip = struct {
     clips: [scenes]?*Slot = @splat(null),
     /// The scene whose clip plays, or will from the next bar on.
     launched: ?usize = null,
+    mind: Follow.Mind = .{},
     /// What lies on the timeline. It plays while the grid has nothing for the
     /// track, unless somebody has stopped that.
     line: Timeline.Line = .empty,
@@ -1948,6 +1952,8 @@ pub fn collect(s: *Session) bool {
     any = Trail.follow(s) or any;
     return Chronicle.follow(s) or any;
 }
+/// Does what the clips say comes after them. True if another one was chosen.
+pub const follow = Follow.tend;
 /// Looks after the plug-ins. True if a knob has moved. This may happen while
 /// another thread launches the clips.
 pub fn tend(s: *Session) bool {

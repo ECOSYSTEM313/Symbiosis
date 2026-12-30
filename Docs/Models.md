@@ -41,6 +41,14 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Four Winds 37 | Vector synth |
 | Banyan 38 | Matrix synth |
 | Condor 39 | Two-layer synth |
+| Hornbill 90 | Cross-mod poly |
+| Stork 91 | Hybrid poly |
+| Fjord 92 | Routable poly |
+| Monsoon 93 | Sync poly |
+| Tidepool 94 | Organ, strings and synth |
+| Baobab 95 | Four-oscillator lead |
+| Firefly 96 | Digital-analog poly |
+| Lantern 97 | Additive poly |
 | Kelp Forest 51 | West Coast synth |
 | Bluebell 52 | Electric piano |
 | Ivory Gull 53 | Piano |

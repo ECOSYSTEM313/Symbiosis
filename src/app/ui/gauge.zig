@@ -5,6 +5,7 @@ const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Module = @import("../../rack/module.zig");
+const Bench = @import("../../rack/bench.zig");
 const fx = @import("fx");
 const synth = @import("synth");
 const style = @import("style.zig");
@@ -16,6 +17,7 @@ const Loudness = fx.Loudness;
 pub fn width(kind: Module.Kind) i32 {
     return switch (kind) {
         .loudness => 290,
+        .osprey => 214,
         .console => 152,
         .great_basin => 190,
         .frozen_lake => 100,
@@ -88,6 +90,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .driftwood => rings(ui, m, x, y + 2, w, h),
         .gossamer, .bulrush, .chameleon => sounded(ui, m, x, y + 2, w, h),
         .works => whirl(ui, m, x, y + 2, w, h),
+        .bench => |b| if (b.state == .osprey) screen(ui, m, b, x, y + 2, w, h),
         .cabinet => switch (Module.cabinetOf(m.kind).?) {
             .trident => pitches(ui, m, x, y + 2, w, h),
             .geyser => contour(ui, m, x, y + 2, w, h),
@@ -267,6 +270,26 @@ fn wandering(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const tall = h - 24;
     thread(g, values[0..many], x + 6, y + 18 + @divTrunc(tall, 2), tall - 6, style.red);
     g.text(.small, x + 6, y + 5, style.dim, "WAVE");
+}
+/// What Osprey sees: A bright and B behind it, over a middle line.
+fn screen(ui: *Ui, m: *const Module, b: *const Bench, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const s = &b.state.osprey;
+    const tall = Bench.ranges[@intCast(std.math.clamp(m.get(2), 0, 2))];
+    const mid = y + @divTrunc(h, 2);
+    g.rect(x + 2, mid, w - 4, 1, style.edge);
+    for ([_]usize{ 1, 0 }) |c| {
+        var values: [Bench.points]f32 = undefined;
+        for (&values, &s.shown[c]) |*v, *at| v.* = @as(f32, @bitCast(at.load(.monotonic))) / tall;
+        const wide: usize = @intCast(std.math.clamp(w - 4, 2, Bench.points));
+        thread(g, values[0..wide], x + 2, mid, @divTrunc(h, 2) - 3, if (c == 0) style.teal else style.cv);
+    }
+    const hz: f32 = @bitCast(s.hz.load(.monotonic));
+    const now: f32 = @bitCast(s.now.load(.monotonic));
+    var buf: [48]u8 = undefined;
+    g.text(.small, x + 6, y + 4, style.dim, if (hz > 0) style.print(&buf, "{d:.2} Hz", .{hz}) else "SCOPE");
+    var other: [32]u8 = undefined;
+    g.text(.small, x + 6, y + h - 16, style.dim, style.print(&other, "{d:.3}", .{now}));
 }
 /// The path of Tumbleweed through two of its three values, as a scope with two
 /// inputs would draw it.

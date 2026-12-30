@@ -6284,6 +6284,51 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RANGE | 0 to 1*, -1 to 1 |
 | LEVEL | -100 to 100, 100 |
 
+### Osprey, Scope
+
+**In:** A (audio), B (audio), Trig (cv)  
+**Out:** A (audio), B (audio)
+
+| Setting | Values |
+| --- | --- |
+| TIME MS | 1 to 4000, 20 |
+| LEVEL | -100 to 100, 0 |
+| RANGE | 1*, 5, 0.2 |
+| TRIGGER | Rising*, Free |
+
+### Jay, Coin toss
+
+**In:** Gate (cv), Chance (cv)  
+**Out:** Heads (cv), Tails (cv)
+
+| Setting | Values |
+| --- | --- |
+| CHANCE | 0 to 100, 50 |
+| MODE | Toss*, Take turns |
+| OUT | As long as the gate*, Stays |
+
+### Parrot, Voltage recorder
+
+**In:** In (cv), Rec (cv)  
+**Out:** Out (cv)
+
+| Setting | Values |
+| --- | --- |
+| BEATS | 1, 2, 4*, 8, 16, 32 |
+| SPEED % | -400 to 400, 100 |
+| RECORD | Off*, On |
+
+### Nuthatch, Clock follower
+
+**In:** Clock (cv)  
+**Out:** Times (cv), Later (cv)
+
+| Setting | Values |
+| --- | --- |
+| TIMES | x1, x2*, x3, x4, x6, x8 |
+| LATER % | 0 to 99, 50 |
+| WIDTH % | 5 to 95, 40 |
+
 ### Orb Weaver, Step sequencer
 
 **In:** Clock (cv), Reset (cv), Down (cv), Add (cv)  

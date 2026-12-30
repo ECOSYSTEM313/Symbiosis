@@ -9,7 +9,7 @@ This review reads other open-source music programs for features worth having. Ev
 | | Feature | Seen in | What Symbiosis has today | Size |
 | --- | --- | --- | --- | --- |
 | 1 | [Keep audio that was just played](#1-keep-audio-that-was-just-played) | Bespoke | **Built** on 28 December 2026 | Medium |
-| 2 | [Clips that decide what comes next](#2-clips-that-decide-what-comes-next) | Ardour, Tracktion | A clip repeats until somebody launches another one, always at a bar | Medium |
+| 2 | [Clips that decide what comes next](#2-clips-that-decide-what-comes-next) | Ardour, Tracktion | **Built** on 30 December 2026: **THEN**. Launch timing is still always the next bar | Medium |
 | 3 | [Linked clips](#3-linked-clips) | Ardour, Qtractor, openDAW | Every copy is independent | Large |
 | 4 | [Note tools and notes of other tracks](#4-note-tools-and-notes-of-other-tracks) | Helio, Ardour, LMMS, openDAW | Move, copy, duplicate and timing | Small to medium |
 | 5 | [A key that the editors follow](#5-a-key-that-the-editors-follow) | Ardour, openDAW | One key for the song, shown in the piano roll and the score | Medium |
@@ -36,9 +36,9 @@ Bespoke's [looper recorder](https://www.bespokesynth.com/docs/) always listens, 
 
 In [Ardour](https://manual.ardour.org/cue/setting-up-cues/clip-follow-actions/), a clip that has played a set number of times can stop, play again, go to the clip above or below, or jump to a scene. Two choices with a probability between them add variation. [Tracktion Engine](https://github.com/Tracktion/tracktion_engine) adds first, last, any, any other and round robin, each with a weight.
 
-- **For Symbiosis:** **THEN** on a clip, with a number of repeats, two choices and their odds. Chance has to come out the same in an export, as it does for single notes.
-- **Launch timing belongs here.** Clips now start at the next bar. A choice of at once, a beat, one bar or several, and a clip that plays only while a pad is held, would matter most to players with a grid.
-- **WRITE** has to put all of it on the timeline.
+- **Built:** [**THEN** on a clip](../README.md#what-comes-after-a-clip), with a number of repeats, two choices and their odds. Exporting a clip or a row plays that clip only, so there is no chance in an export.
+- **Still open: launch timing.** Clips now start at the next bar. A choice of at once, a beat, one bar or several, and a clip that plays only while a pad is held, would matter most to players with a grid.
+- **WRITE** puts what follows on the timeline, as it does for a launch by hand. No test covers that for **THEN** yet.
 
 ### 3. Linked clips
 

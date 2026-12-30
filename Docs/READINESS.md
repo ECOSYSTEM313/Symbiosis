@@ -1,6 +1,6 @@
 # Feature readiness
 
-**29 December 2026 · A review of the newest work with its fixes, and songs with AIFF and FLAC sounds on Windows and Linux**
+**30 December 2026 · A pass before a beta: what comes after a clip, eight polysynths, four rack modules**
 
 This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the [feature proposals](FEATURE_PROPOSALS.md) and the other documents in this folder ask for with what the code does. The proposals were written before the timeline, groups, warp pins, MPE and plug-in isolation existed, so their list of gaps is out of date.
 
@@ -12,6 +12,17 @@ This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the 
 ## In short
 
 Writing, recording, arranging, mixing and exporting a song have automated coverage. The next checks need real displays, an MPE keyboard, a grid, a multichannel interface and commercial plug-ins. The [DAWproject exchange](DAWPROJECT.md) tests cover the portable parts of a session. A round trip in another DAW remains to be checked. Link still needs a rehearsal across separate machines.
+
+## Towards a beta
+
+The software of a beta is there: everything under **Ready** below has tests. What a beta still lacks cannot be done by writing code:
+
+- **Nobody has listened to much of the newest work**: the drum modules, the star compressors, DICE, the voice effects, the faceplate filters and voices, and the eight new polysynths.
+- **The newest editing has not been tried by hand**: the gestures of the patch editor, Osprey, Parrot and **THEN**.
+- **Hardware**, as listed under **Needs hardware**.
+- **A signed and notarized app**, which needs an Apple developer account.
+
+Added on 30 December: [**THEN** on clips](../README.md#what-comes-after-a-clip), [eight polysynths](../README.md#eight-more-polysynths) and [Osprey, Jay, Parrot and Nuthatch](../README.md#a-scope-and-three-helpers).
 
 ## Performance and library checks
 
@@ -110,7 +121,7 @@ The first twelve items have working implementations. The status column distingui
 | 14 | [Linux and Windows](PLATFORMS.md). The rack plays songs there through WASAPI, ALSA and JACK, without a window, with their WAV, AIFF and FLAC sounds. On Linux it also takes audio input, records it, has a MIDI port each way, a hardware panel and a touch screen. Input and MIDI on Windows, the editor window and plug-ins are open | High | Started. The rest is very large |
 | 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |
 
-Ideas from other DAWs that are still open stand in the [review of open-source DAWs](OPEN_SOURCE_DAWS.md), in the order to build them. Audio that is kept before anybody pressed record was the first and is built. The next are clips that decide what plays next, and clips that stay the same in several places when one is changed. The song has a key, but the piano roll and the scale effect do not follow it yet.
+Ideas from other DAWs that are still open stand in the [review of open-source DAWs](OPEN_SOURCE_DAWS.md), in the order to build them. Audio that is kept before anybody pressed record was the first and is built. Clips that decide what plays next are built too, without a choice of launch timing. Next are clips that stay the same in several places when one is changed. The song has a key, but the piano roll and the scale effect do not follow it yet.
 
 What we took from Csound and other libraries, and what is still to be built from them, stands in [Features to build in Zig](NATIVE_FEATURES.md).
 

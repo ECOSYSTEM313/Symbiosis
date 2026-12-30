@@ -277,6 +277,8 @@ pub const Action = union(enum) {
     open_sound,
     copy,
     delete,
+    /// What comes after the open clip of the grid.
+    then: enum { after, first, odds, second },
     voice: usize,
     style: i32,
     seed,
@@ -1523,6 +1525,16 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .new_clip, .open_sound => ui.begin(s),
         .copy => ui.say(s.copyClip()),
         .delete => s.removeClip(),
+        .then => |part| if (s.at(s.open)) |c| {
+            const Then = Session.Follow.Then;
+            const t = &c.then;
+            switch (part) {
+                .after => t.after = stepOn(&Then.rounds, t.after),
+                .odds => t.odds = stepOn(&Then.chances, t.odds),
+                .first => t.first = @fromBackingInt(@intCast((@as(usize, @backingInt(t.first)) + 1) % std.enums.values(Then.Act).len)),
+                .second => t.second = @fromBackingInt(@intCast((@as(usize, @backingInt(t.second)) + 1) % std.enums.values(Then.Act).len)),
+            }
+        },
         .voice => |i| s.toggleLane(i),
         .style => |by| s.nextStyle(by),
         .seed => s.newSeed(),
@@ -2566,10 +2578,17 @@ fn fillPad(ui: *Ui, s: *Session, id: u32, pad: u8, path: []const u8) !void {
     ui.settle(s.patch.onPad(id, pad).?, x);
     s.patch.find(id).?.chosen = pad;
 }
+/// The one after `now` in a short list, from the last one back to the first.
+fn stepOn(list: []const u8, now: u8) u8 {
+    for (list, 0..) |x, i| if (x == now) return list[(i + 1) % list.len];
+    return list[0];
+}
 /// Called again and again. True if there is something new to see.
 pub fn tick(ui: *Ui, s: *Session) bool {
     // What was played waits while the mouse holds notes or a curve.
     var changed = ui.drag != .notes and ui.drag != .canyon and ui.drag != .curve and !ui.control.holds() and s.collect();
+    // Not held back by the mouse: what comes next is due at its bar.
+    if (s.follow()) changed = true;
     if (Players.tick(ui)) changed = true;
     if (Ports.linkTick(ui, s)) changed = true;
     if (Tunings.tick(ui, s)) changed = true;

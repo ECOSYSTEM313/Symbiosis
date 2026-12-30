@@ -984,3 +984,63 @@ test "an instrument that hears two outputs of its track gets one cable from its 
     defer old.destroy();
     try same(s.patch.cables.items, old.patch.cables.items);
 }
+
+test "what comes after a clip of the grid: another one, silence, or by dice" {
+    const Follow = Session.Follow;
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const clips = &s.strips.items[0].clips;
+    // Three clips in one piece, from the first place down.
+    try s.putClip(.{ .strip = 0, .scene = 1 }, clips[0].?);
+    try s.putClip(.{ .strip = 0, .scene = 2 }, clips[0].?);
+    for (0..3) |n| clips[n].?.then = .{ .after = 1, .first = .next };
+    // Where the acts point to.
+    try equal(1, Follow.aim(clips, 0, .next, 0).?);
+    try equal(0, Follow.aim(clips, 2, .next, 0).?);
+    try equal(2, Follow.aim(clips, 0, .previous, 0).?);
+    try equal(2, Follow.aim(clips, 0, .last, 0).?);
+    try equal(null, Follow.aim(clips, 0, .stop, 0));
+    for (0..40) |dice| try expect(Follow.aim(clips, 1, .other, dice).? != 1);
+    // Two bars each at 120 beats, which is four seconds.
+    s.engine.tempo.store(120, .monotonic);
+    s.launch(.{ .strip = 0, .scene = 0 });
+    var buf: [512]Pair = undefined;
+    var heard: [3]u32 = @splat(0);
+    // Looked at sixty times a second, as the window does.
+    for (0..13 * 60) |_| {
+        for (0..800 / 512 + 1) |i| s.engine.render(buf[0..if (i == 0) 512 else 288]);
+        _ = s.follow();
+        const id = s.strips.items[0].current()[0];
+        for (heard[0..], 0..) |*h, n| if (id == clips[n].?.id()) {
+            h.* += 1;
+        };
+    }
+    for (heard) |h| try expect(h > 200);
+    // Silence after the first time round.
+    clips[0].?.then = .{ .after = 1, .first = .stop };
+    s.launch(.{ .strip = 0, .scene = 0 });
+    for (0..6 * 60) |_| {
+        for (0..2) |i| s.engine.render(buf[0..if (i == 0) 512 else 288]);
+        _ = s.follow();
+    }
+    try equal(null, s.strips.items[0].launched);
+    // It is saved with the song and comes back.
+    clips[1].?.then = .{ .after = 4, .first = .any, .second = .stop, .odds = 25 };
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const again = try Project.read(alloc, 48000, text);
+    defer again.destroy();
+    try equal(clips[1].?.then, again.strips.items[0].clips[1].?.then);
+}
+test "what a voltage recorder has on its tape is saved with the song" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const id = (try s.load(0, .{ .kind = .parrot }, null)).id;
+    const tape = s.patch.find(id).?.state.bench.tape().?;
+    for (tape, 0..) |*x, i| x.* = @floatFromInt(i % 7);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const again = try Project.read(alloc, 48000, text);
+    defer again.destroy();
+    try std.testing.expectEqualSlices(f32, tape, again.patch.find(id).?.state.bench.tape().?);
+}

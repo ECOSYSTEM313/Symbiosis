@@ -282,6 +282,14 @@ pub const Ready = enum {
     four_winds,
     banyan,
     condor,
+    hornbill,
+    stork,
+    fjord,
+    monsoon,
+    tidepool,
+    baobab,
+    firefly,
+    lantern,
     kelp_forest,
     bluebell,
     ivory_gull,
@@ -335,6 +343,14 @@ const catalog = blk: {
             .four_winds => "37",
             .banyan => "38",
             .condor => "39",
+            .hornbill => "90",
+            .stork => "91",
+            .fjord => "92",
+            .monsoon => "93",
+            .tidepool => "94",
+            .baobab => "95",
+            .firefly => "96",
+            .lantern => "97",
             .kelp_forest => "51",
             .bluebell => "52",
             .ivory_gull => "53",
@@ -437,6 +453,7 @@ const ready = blk: {
     const poly = @import("celestial_poly.zig");
     const stars = @import("celestial.zig");
     const odd = @import("strays.zig");
+    const polys = @import("polys.zig");
     break :blk std.enums.EnumArray(Ready, About).init(.{
         .io = bass.io,
         .titan = bass.titan,
@@ -459,6 +476,14 @@ const ready = blk: {
         .vostok = odd.vostok,
         .mimas = odd.mimas,
         .umbriel = odd.umbriel,
+        .hornbill = polys.hornbill,
+        .stork = polys.stork,
+        .fjord = polys.fjord,
+        .monsoon = polys.monsoon,
+        .tidepool = polys.tidepool,
+        .baobab = polys.baobab,
+        .firefly = polys.firefly,
+        .lantern = polys.lantern,
         // Two oscillators, and all that they can do to each other. The second one
         // may set back the first, or bend it together with the filter's envelope.
         .delphi = .{ .name = "Delphi", .what = "Two-oscillator synth", .words = "sequential prophet-5 poly-mod analog brass strings sync", .patch = build(.{

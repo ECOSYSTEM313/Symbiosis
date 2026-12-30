@@ -188,6 +188,8 @@ pub const File = struct {
         courier: ?Controller = null,
         layer: u2 = 0,
         skin: []const u8 = "",
+        /// What a voltage recorder has on its tape, in base 64.
+        recorded: []const u8 = "",
         /// The premade module that it is a part of. Without it, a song sounds the same.
         bundle: ?Bundle.Told = null,
 
@@ -197,7 +199,8 @@ pub const File = struct {
                 if ((!std.mem.eql(u8, name, "courier") or x.courier != null) and
                     (!std.mem.eql(u8, name, "layer") or x.layer != 0) and
                     (!std.mem.eql(u8, name, "bundle") or x.bundle != null) and
-                    (!std.mem.eql(u8, name, "skin") or x.skin.len > 0))
+                    (!std.mem.eql(u8, name, "skin") or x.skin.len > 0) and
+                    (!std.mem.eql(u8, name, "recorded") or x.recorded.len > 0))
                 {
                     try w.objectField(name);
                     try w.write(@field(x, name));
@@ -454,6 +457,8 @@ pub const File = struct {
         scene: u32 = 0,
         name: []const u8 = "",
         steps: u16,
+        /// What comes after it in the grid.
+        then: ?Session.Follow.Then = null,
         /// On a MIDI track.
         style: []const u8 = "techno",
         seed: u16 = 0,
@@ -501,6 +506,8 @@ pub const File = struct {
                     x.generator_route != null
                 else if (comptime std.mem.eql(u8, name, "favorites"))
                     x.favorites != null
+                else if (comptime std.mem.eql(u8, name, "then"))
+                    x.then != null
                 else if (comptime std.mem.eql(u8, name, "arranged"))
                     x.arranged != null
                 else
@@ -795,6 +802,18 @@ fn takeSample(alloc: std.mem.Allocator, m: *Module, sample: ?File.Sample) !void 
     }
     w.load(own);
 }
+/// The tape of a voltage recorder.
+fn tapeOf(m: *const Module) ?[]f32 {
+    return if (m.state == .bench) m.state.bench.tape() else null;
+}
+/// Nothing if nothing was recorded.
+fn recordedOf(a: std.mem.Allocator, m: *const Module) ![]const u8 {
+    const tape = tapeOf(m) orelse return "";
+    for (tape) |x| {
+        if (x != 0) break;
+    } else return "";
+    return Extent.data(.whole, a, std.mem.sliceAsBytes(tape));
+}
 fn decode(alloc: std.mem.Allocator, text: []const u8) ![]u8 {
     const decoder = std.base64.standard.Decoder;
     const out = try alloc.alloc(u8, decoder.calcSizeForSlice(text) catch return error.NotAProject);
@@ -855,6 +874,7 @@ pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.
         .courier = if (m.state == .courier) try controllerOf(a, &m.state.courier.config) else null,
         .layer = if (m.state == .pigeon) m.state.pigeon.layer else 0,
         .skin = try a.dupe(u8, m.skin.text()),
+        .recorded = try recordedOf(a, m),
         .bundle = try Bundle.told(a, &p.bundle, m),
     };
 }
@@ -889,6 +909,16 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
             defer alloc.free(extra);
             try m.state.plugin.takeShot(k, shot, extra);
         }
+    }
+    if (e.recorded.len > 0) {
+        const tape = tapeOf(m) orelse return error.NotAProject;
+        const bytes = try decode(alloc, e.recorded);
+        defer alloc.free(bytes);
+        if (bytes.len != std.mem.sliceAsBytes(tape).len) return error.NotAProject;
+        @memcpy(std.mem.sliceAsBytes(tape), bytes);
+        for (tape) |*x| if (!std.math.isFinite(x.*)) {
+            x.* = 0;
+        };
     }
     if (e.protein) |bytes| {
         if (m.state != .protein) return error.NotAProject;
@@ -2238,7 +2268,7 @@ fn bent(c: *const File.Clip) bool {
 }
 /// A clip as it is written.
 fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !File.Clip {
-    var e = File.Clip{ .name = try a.dupe(u8, slot.name.text()), .steps = @intCast(slot.steps()), .knobs = try lanesOf(a, s, slot.lanes()) };
+    var e = File.Clip{ .name = try a.dupe(u8, slot.name.text()), .then = if (slot.then.on()) slot.then else null, .steps = @intCast(slot.steps()), .knobs = try lanesOf(a, s, slot.lanes()) };
     switch (slot.body) {
         .notes => |*own| {
             const c = &own.clip;
@@ -2561,6 +2591,7 @@ pub fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.Auto
         y.steps = std.math.clamp(c.steps, 1, Tape.Clip.max_steps);
         if (!takeLanes(s, ids, &y.curves, c.knobs)) return error.NotAProject;
         x.name = .from(c.name);
+        if (c.then) |t| x.then = t;
         return x;
     }
     if (sort != .midi) return error.NotAProject;
@@ -2568,6 +2599,7 @@ pub fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.Auto
     const x = try s.blankSlot(i);
     errdefer s.discard(x);
     x.name = .from(c.name);
+    if (c.then) |t| x.then = t;
     const slot = &x.body.notes;
     slot.style = style;
     slot.seed = c.seed;

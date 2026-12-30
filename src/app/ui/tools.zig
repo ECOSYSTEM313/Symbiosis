@@ -80,6 +80,14 @@ pub fn rows(t: *const Tools, w: i32) i32 {
     const n = t.needs(one_row);
     return if (n[0] + n[1] <= w) 1 else 2;
 }
+/// Whether nothing has to reach past the end of its row.
+pub fn fits(t: *const Tools, w: i32) bool {
+    for (if (t.rows(w) == 1) [_]Order{ one_row, one_row } else [_]Order{ first_row, second_row }) |order| {
+        const n = t.needs(order);
+        if (n[0] + n[1] > w) return false;
+    }
+    return true;
+}
 /// Finds a place for everything.
 pub fn place(t: *Tools, x: i32, y: i32, w: i32) void {
     if (t.rows(w) == 1) return t.line(one_row, x, y, w);

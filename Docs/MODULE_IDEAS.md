@@ -20,15 +20,18 @@ This compares what the modules are said to do with what our rack has. The other 
 | Mixers with CV, split and merge | Levels by voltage, single voices of a cable | Tributary, River Delta, Confluence |
 | Blocks that are ready to use | Small instruments with a chosen panel | [Premade modules](../README.md#premade-modules) |
 
-## What is missing, in this order
+## What was missing
 
-1. **A scope with jacks.** There is no module that shows a voltage. Two traces, a trigger, a tuner for pitch and the value as a number would help with every patch. Emerald only shows the spectra of tracks.
-2. **A gate that tosses a coin.** One gate goes in and comes out at one of two jacks, by chance or by voltage. Dandelion makes random gates of its own, but cannot sort those of others.
-3. **A recorder for voltages.** Turn a knob, and the module repeats the movement in time with the song, forward, backward or at another speed. Curve Lab and Crawler are drawn, not played.
-4. **A clock that listens.** It measures the gates that come in, multiplies them and delays each output. Cicada only divides an incoming clock.
-5. **A map of drum patterns.** Two knobs move between rhythms that resemble each other, and three more say how full kick, snare and hat are. The patterns must be our own.
+The first four were built on 2026-12-30, in [bench.zig](../src/rack/bench.zig). Nobody has tried them by hand yet.
 
-The first four are small. The map needs patterns that sound good, which is work for ears.
+| Idea | Module | What is left |
+| --- | --- | --- |
+| A scope with jacks | Osprey | |
+| A gate that tosses a coin | Jay | |
+| A recorder for voltages | Parrot | |
+| A clock that listens | Nuthatch | |
+
+Still open: **a map of drum patterns.** Two knobs move between rhythms that resemble each other, and three more say how full kick, snare and hat are. The patterns must be our own, and they need to sound good, which is work for ears.
 
 ## Sources
 

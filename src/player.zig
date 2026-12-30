@@ -232,6 +232,8 @@ fn run(b: *Bridge, state: *const drivers.State, ports: ?*Ports, o: Options, s: *
     var taking = b.recorder != null;
     while (!quitting.load(.acquire) and !state.lost.load(.acquire)) {
         const now = std.Io.Clock.awake.now(b.io).nanoseconds;
+        // Clips of the grid that say what comes after them.
+        _ = s.follow();
         if (now >= next_check) {
             next_check = now + 250 * std.time.ns_per_ms;
             const full = s.headroom.full;

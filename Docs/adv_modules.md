@@ -2418,3 +2418,181 @@ The resulting primitives would allow us to construct instruments from mathematic
 Combined with Studio Lab, this would allow users to design their own synthesis algorithms, electrical circuits and virtual acoustic instruments within the same DAW.
 
 **Implementation status:** The Zig snippets are original, uncompiled reference prototypes. They establish approximately twenty foundational DSP and control-processing kernels, but the complete modules, hardware calibration, anti-aliasing, polyphonic integration and real-time performance validation remain unfinished. The 284-module catalog and first 40 releases are proposed development targets, not completed software.
+
+The **Formanta Polivoks** (1982–1990) gets its unmistakable snarl from two hardware quirks: **programmable op-amps** (KR140UD1208 / K140UD12 lineage, similar in spirit to an LM4250) abused as variable-slew integrators in a 12 dB/oct LP/BP circuit, and **hot oscillator mixers** that compress the resonance peak when driven hard.
+
+Below is a zero-allocation, 16-voice SIMD Zig module (`formanta_polivoks.zig`) wired directly to `rack.zig`, pairing a dual-VCO Polivoks oscillator core with the two-integrator LP/BP filter and input-level resonance suppression.
+
+### Formanta Polivoks Dual-VCO + 12 dB LP/BP Engine (`formanta_polivoks.zig`)
+
+```zig
+const std = @import("std");
+const rack = @import("rack.zig");
+const Vec4 = rack.Vec4;
+
+pub const PolivoksMode = enum {
+    lpf,
+    bpf,
+};
+
+pub const FormantaPolivoks = struct {
+    // --- Dual Oscillator & Mixer Controls ---
+    vco1_oct: f32 = 0.0,
+    vco2_oct: f32 = 0.0,
+    vco2_detune_oct: f32 = 0.011,
+    vco1_level: f32 = 0.75,
+    vco2_level: f32 = 0.65,
+    pw: f32 = 0.42,
+    pwm_lfo_amt: f32 = 0.18,
+
+    // --- UD1208-Style 12 dB Filter & Resonance ---
+    mode: PolivoksMode = .lpf,
+    cutoff_hz: f32 = 760.0,
+    resonance: f32 = 0.68,       // 0.0 .. 1.0 (upper quarter screams/self-oscillates)
+    env_to_cutoff: f32 = 2.9,
+    key_track: f32 = 0.62,         // Median tracking on sampled units; original had fixed internal scaling
+    slew_grit: f32 = 0.78,         // Programmable op-amp slew limiting & clipping
+    input_duck_res: f32 = 0.55,    // Hot input tames resonance peak like hardware
+    fm_feedback: f32 = 0.12,       // Audio/filter-to-cutoff rubbery feedback
+
+    // --- Envelopes & LFO ---
+    attack_s: f32 = 0.005,
+    decay_s: f32 = 0.42,
+    sustain: f32 = 0.55,
+    release_s: f32 = 0.30,
+    lfo_hz: f32 = 4.2,
+    lfo_to_cutoff: f32 = 0.22,
+
+    // --- 16-Voice SIMD State (64-byte aligned) ---
+    p1: [rack.SIMD_GROUPS]Vec4 align(64) = .{@splat(0.0)} ** rack.SIMD_GROUPS,
+    p2: [rack.SIMD_GROUPS]Vec4 align(64) = .{@splat(0.0)} ** rack.SIMD_GROUPS,
+    int1: [rack.SIMD_GROUPS]Vec4 align(64) = .{@splat(0.0)} ** rack.SIMD_GROUPS,
+    int2: [rack.SIMD_GROUPS]Vec4 align(64) = .{@splat(0.0)} ** rack.SIMD_GROUPS,
+    fb_prev: [rack.SIMD_GROUPS]Vec4 align(64) = .{@splat(0.0)} ** rack.SIMD_GROUPS,
+    env: [rack.SIMD_GROUPS]Vec4 align(64) = .{@splat(0.0)} ** rack.SIMD_GROUPS,
+    atk: [rack.SIMD_GROUPS]@Vector(4, bool) = .{@splat(false)} ** rack.SIMD_GROUPS,
+    gate_prev: [rack.SIMD_GROUPS]@Vector(4, bool) = .{@splat(false)} ** rack.SIMD_GROUPS,
+    lfo_phase: f32 = 0.0,
+
+    // --- Ports ---
+    in_voct: rack.PolyPort = .{},
+    in_gate: rack.PolyPort = .{},
+    in_cutoff_cv: rack.PolyPort = .{},
+    out_audio: rack.PolyPort = .{},
+
+    inline fn polyBlep(t: Vec4, dt: Vec4) Vec4 {
+        const zero: Vec4 = @splat(0.0);
+        const one: Vec4 = @splat(1.0);
+        const m0 = t < dt;
+        const t1 = t / dt;
+        const b0 = t1 + t1 - t1 * t1 - one;
+        const m1 = t > (one - dt);
+        const t2 = (t - one) / dt;
+        const b1 = t2 * t2 + t2 + t2 + one;
+        return @select(f32, m0, b0, @select(f32, m1, b1, zero));
+    }
+
+    inline fn ud1208SlewClip(x: Vec4, grit: Vec4) Vec4 {
+        const drive: Vec4 = @splat(1.0 + grit * 2.8);
+        const asym: Vec4 = @splat(0.09 * grit);
+        const sat = rack.fastTanh(x * drive + asym) - rack.fastTanh(asym);
+        return sat * @as(Vec4, @splat(1.0 / 1.15));
+    }
+
+    pub fn process(self: *FormantaPolivoks, ctx: rack.ProcessContext) void {
+        const channels: u8 = @max(1, @max(self.in_voct.channels, self.in_gate.channels));
+        const groups = (@as(usize, channels) + 3) / 4;
+        self.out_audio.channels = channels;
+
+        self.lfo_phase += self.lfo_hz * ctx.sample_time;
+        if (self.lfo_phase >= 1.0) self.lfo_phase -= 1.0;
+        const lfo_v: Vec4 = @splat(@sin(self.lfo_phase * std.math.tau));
+
+        const zero: Vec4 = @splat(0.0);
+        const one: Vec4 = @splat(1.0);
+        const two: Vec4 = @splat(2.0);
+        const c4: Vec4 = @splat(rack.FREQ_C4);
+        const dt_vec: Vec4 = @splat(ctx.sample_time);
+        const min_f: Vec4 = @splat(18.0);
+        const max_f: Vec4 = @splat(ctx.sample_rate * 0.43);
+
+        const atk_c: Vec4 = @splat(1.0 - @exp(-ctx.sample_time / @max(0.001, self.attack_s * 0.45)));
+        const dec_c: Vec4 = @splat(1.0 - @exp(-ctx.sample_time / @max(0.002, self.decay_s * 0.35)));
+        const rel_c: Vec4 = @splat(1.0 - @exp(-ctx.sample_time / @max(0.002, self.release_s * 0.35)));
+        const sus_v: Vec4 = @splat(std.math.clamp(self.sustain, 0.0, 1.0));
+
+        const res_base = std.math.clamp(self.resonance, 0.0, 1.0);
+        const grit_v: Vec4 = @splat(std.math.clamp(self.slew_grit, 0.0, 1.0));
+        const mix_hotness = std.math.clamp((self.vco1_level + self.vco2_level) * 0.5, 0.0, 1.2);
+        const fm_fb_v: Vec4 = @splat(std.math.clamp(self.fm_feedback, 0.0, 0.6));
+
+        for (0..groups) |g| {
+            const gate = if (self.in_gate.isConnected()) self.in_gate.readVec(g) >= one else @as(@Vector(4, bool), @splat(true));
+            const rising = gate & !self.gate_prev[g];
+            self.gate_prev[g] = gate;
+
+            var is_atk = (self.atk[g] | rising) & gate;
+            var e = self.env[g];
+            e = @select(f32, is_atk, @min(one, e + (@as(Vec4, @splat(1.05)) - e) * atk_c), @select(f32, gate, e + (sus_v - e) * dec_c, e * (one - rel_c)));
+            self.atk[g] = is_atk & (e < @as(Vec4, @splat(0.995)));
+            self.env[g] = e;
+
+            const voct = self.in_voct.readVec(g);
+            const f1 = std.math.clamp(c4 * @exp2(voct + @as(Vec4, @splat(self.vco1_oct))), min_f, max_f);
+            const f2 = std.math.clamp(c4 * @exp2(voct + @as(Vec4, @splat(self.vco2_oct + self.vco2_detune_oct))), min_f, max_f);
+
+            var p1 = self.p1[g] + f1 * dt_vec;
+            p1 -= @floor(p1);
+            self.p1[g] = p1;
+
+            var p2 = self.p2[g] + f2 * dt_vec;
+            p2 -= @floor(p2);
+            self.p2[g] = p2;
+
+            const saw1 = (two * p1 - one) - polyBlep(p1, dt_vec);
+            const pw = std.math.clamp(@as(Vec4, @splat(self.pw)) + lfo_v * @as(Vec4, @splat(self.pwm_lfo_amt * 0.1)), @as(Vec4, @splat(0.05)), @as(Vec4, @splat(0.95)));
+            const pulse2_raw = @select(f32, p2 < pw, one, @as(Vec4, @splat(-1.0)));
+            var p2_pw = p2 - pw;
+            p2_pw -= @floor(p2_pw);
+            const pulse2 = pulse2_raw + polyBlep(p2, dt_vec) - polyBlep(p2_pw, dt_vec);
+
+            const mix_in = (saw1 * @as(Vec4, @splat(self.vco1_level)) + pulse2 * @as(Vec4, @splat(self.vco2_level))) * @as(Vec4, @splat(0.65));
+            const fb_oct = self.fb_prev[g] * fm_fb_v;
+
+            const fc = std.math.clamp(
+                @as(Vec4, @splat(self.cutoff_hz)) * @exp2(e * @as(Vec4, @splat(self.env_to_cutoff)) + lfo_v * @as(Vec4, @splat(self.lfo_to_cutoff)) + voct * @as(Vec4, @splat(self.key_track)) + self.in_cutoff_cv.readVec(g) + fb_oct),
+                min_f,
+                max_f,
+            );
+            const h_step = @min(@as(Vec4, @splat(0.95)), fc * dt_vec * @as(Vec4, @splat(std.math.tau * 0.5)));
+
+            // Input level ducks effective resonance on hot mixes, while screaming at low drive
+            const duck = one - @as(Vec4, @splat(mix_hotness * self.input_duck_res * 0.35));
+            const k_res: Vec4 = @splat(res_base * 2.25) * duck;
+
+            const err = mix_in - k_res * ud1208SlewClip(self.int2[g], grit_v) - self.int1[g];
+            const i1_next = ud1208SlewClip(self.int1[g] + h_step * err, grit_v);
+            const i2_next = ud1208SlewClip(self.int2[g] + h_step * i1_next, grit_v);
+            self.int1[g] = i1_next;
+            self.int2[g] = i2_next;
+
+            const tap = switch (self.mode) {
+                .lpf => i2_next,
+                .bpf => i1_next * @splat(1.35),
+            };
+            self.fb_prev[g] = tap * (@as(Vec4, @splat(1.0 / rack.AUDIO_PEAK)));
+
+            self.out_audio.writeVec(g, rack.fastTanh(tap * e * @as(Vec4, @splat(1.4))) * @as(Vec4, @splat(rack.AUDIO_PEAK)));
+        }
+    }
+};
+
+```
+
+### Hardware & Software Reference Cards
+
+The Erica Synths Black Polivoks VCF V2 Eurorack Module (10 HP) keeps the Soviet IC core while adding buffered inputs and click-free LP/BP switching.
+
+The Erica Synths Polivoks VCO DIY Kit pairs triangle, saw, and pulse outputs with exponential FM for hardware A/B checks.
+
+Polivox is a Kontakt library option if you want quick Formanta sample references outside your rack.

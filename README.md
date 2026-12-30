@@ -15,7 +15,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 226 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 234 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -67,7 +67,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **104 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 226 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 234 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -134,7 +134,9 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | ![Tubes & Folders](src/app/assets/glow.png)<br>**Glowworm & Chameleon** — Tube saturation & wavefolding | ![Clocks & Routers](src/app/assets/works.png)<br>**Clock & Logic** — Orb Weaver, Cicada, Stepping Stones & rivers | ![Modular Wilds](src/app/assets/wilds.png)<br>**Modular Wilds** — Beehive, Dragonfly, Centipede & Crossroads |
 | ![Modular Marsh](src/app/assets/marsh.png)<br>**Modular Marsh** — Sapsucker, Bowerbird, Water Strider & Damselfly | ![Four Winds Vector](src/app/assets/vector.png)<br>**Four Winds** — 2D vector synthesis & voice path mixer | ![Motion](src/app/assets/motion.png)<br>**Motion** — Physics, chaos, gravity sequencers & Mod Matrix |
 | ![Macros](src/app/assets/macros.png)<br>**Macros** — Multi-target parameter reins & scaling | ![Plug-in Patch Bay](src/app/assets/patchbay.png)<br>**Plug-in Patch Bay** — Expose AU/CLAP/VST3 params & meters as jacks | ![Guest Plug-in](src/app/assets/guest.png)<br>**Exported Plug-ins** — 185 Symbiosis devices as VST3/CLAP/AU |
-| ![Protein Lab](src/app/assets/lab.png)<br>**Protein Lab** — Live-compiled block & text DSP devices | ![Gemstones](src/app/assets/gems.png)<br>**Gemstones** — Scanned, stochastic, waveset, binaural & spectral devices | |
+| ![Protein Lab](src/app/assets/lab.png)<br>**Protein Lab** — Live-compiled block & text DSP devices | ![Gemstones](src/app/assets/gems.png)<br>**Gemstones** — Scanned, stochastic, waveset, binaural & spectral devices | ![Filters](src/app/assets/filters.png)<br>**Faceplates** — Odd filters, echoes and contours as tall panels |
+| ![New voices](src/app/assets/new-voices.png)<br>**New voices** — Chaos, choir and early oscillators | ![Scope and helpers](src/app/assets/bench.png)<br>**Osprey & friends** — A scope, a coin gate, a voltage recorder and a clock follower | ![Polysynths](src/app/assets/polys.png)<br>**Eight polysynths** — Patches of rack modules that you can rewire |
+| ![Drum modules](src/app/assets/drums.png)<br>**Drum modules** — Circuits in housings, and a step grid | ![Patch editor](src/app/assets/patch-editor.png)<br>**Patch editor** — Pure Data patches, edited in the app | ![Akai MPC](src/app/assets/mpc-page.png)<br>**Akai MPC** — A page of one of the devices built for MPCs |
 
 ### 7. Audio Effects — Reverbs, Delays, Amps, Dynamics & Spectral
 
@@ -269,6 +271,19 @@ Open **Window** in the macOS menu bar. The project windows share playback, recor
 - The arrows walk through the grid. Double-click the head of a track to see its modules in the rack.
 - In the mixer, the number switches a track off, **S** plays it alone, **A** to **D** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer. **READ** is about [automation](#automation).
 - There are up to 48 tracks, groups and returns included, with 16 clips each.
+
+### What comes after a clip
+
+![The buttons above a clip that plays twice and then goes to the next one, or falls silent one time in four](src/app/assets/then.png)
+
+A clip of the grid repeats until you launch something else, unless you say what comes **THEN**. Click that button above the clip. It shows with the clip as it first opens, not in the piano roll, the tracker, the score or the automation, and needs a window at least 1100 wide.
+
+- **AFTER 2×** is how often it plays first: 1, 2, 3, 4, 8 or 16 times. One more click turns it off.
+- The button beside it says what happens: **AGAIN**, **STOP**, **NEXT**, **PREVIOUS**, **FIRST**, **LAST**, **ANY** or **OTHER**. Those that name a place go by the clips that stand in one piece in the column, so an empty place ends the piece.
+- The percentage is the chance that a second choice is taken instead.
+- The next clip begins with a bar, and **WRITE** puts it on the Timeline like any other launch. Chance falls the same way when you start the song again and do the same.
+
+A clip with such a choice has an arrow at its right. The change is made by the window, half a bar ahead, so if the window hangs for longer it comes a bar later. Exporting a clip or a row plays that clip only.
 
 ### Row keys, tempo and Chrono
 
@@ -1144,11 +1159,30 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 | Mimas | A dirty bass: clocked oscillators into a filter of logic chips. Hard keys make it dirtier |
 | Umbriel | A choir of undertones: gas tubes and two filters that stand still like the vowels of a voice. The wheel loosens the tubes |
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
+| Hornbill, Stork, Fjord, Monsoon | [Four polysynths around 1981 to 1984](#eight-more-polysynths): cross modulation and sync, a clocked hybrid, two filters that are routed freely, and a sync poly with ring modulation |
+| Tidepool, Baobab, Firefly, Lantern | [Four more](#eight-more-polysynths): organ, strings and brass from one divider, four oscillators on one note, bent wavetables, and added partials |
 | [Cabinets](#cabinets) | Six patchable instruments built around three-oscillator banks, ring modulation, crossed envelopes and linear FM |
 | [Celestial](#celestial) | Twelve playable analog patches, from single-voice basses and leads to eight-voice organs, pads and bells |
 | [DRUM CANYON](#drum-canyon) | 48 drum pads for keys 36 to 83, each with a drum synth or a sound of yours |
 
-Those from Delphi to Condor, Kelp Forest, those from Bluebell to Marsh Frogs, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
+Those from Delphi to Condor, the eight from Hornbill to Lantern, Kelp Forest, those from Bluebell to Marsh Frogs, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
+
+### Eight more polysynths
+
+![Hornbill in the rack: the voices module, two oscillators, two envelopes, two filters and an amplifier with all their cables](src/app/assets/polys.png)
+
+Each is a patch of rack modules after one of the designs in [the notes on polysynths](poly/polymodel.md). **CABLES** shows how it is built. The picture is Hornbill. They were tuned by their tests and by the numbers, and nobody has played them by ear yet.
+
+| Instrument | What to try |
+| --- | --- |
+| Hornbill | Two oscillators that sync and modulate each other, behind a high pass and a low pass |
+| Stork | Two clocked oscillators, brighter the harder you play |
+| Fjord | A band filter and a low pass, with the two oscillators multiplied beside them |
+| Monsoon | Sync, ring modulation and a filter that opens with a dive |
+| Tidepool | Organ, strings and brass from a divider, all at once |
+| Baobab | One voice with four oscillators, detuned or in intervals |
+| Firefly | Wavetables whose phase is bent by an envelope |
+| Lantern | Partials added one by one, which dip in pitch as they start |
 
 ### Celestial
 
@@ -1854,6 +1888,8 @@ Each of the three is one file with all devices in it. Your program lists them on
 
 `zig build mpc` builds 73 effects and 24 instruments for standalone Akai MPCs, where they run without a computer. The MPC Sample gets the effects, with six settings on its three knobs. Copy the folders onto a USB drive or SD card. [The MPC guide](Docs/MPC.md) says how, and what was not tried yet: they were never on a real MPC.
 
+![A page of Two Whales as its file describes it: one of the two bass amplifiers, with a choice and seven knobs](src/app/assets/mpc-page.png)
+
 ## The rack
 
 ![The rack: the same song as modules with cables](src/app/assets/rack.png)
@@ -2057,6 +2093,10 @@ Nine filters and effects and three oscillators that are not the usual ones. How 
 | Rainfall | Echoes that come apart by pitch |
 | Butte | A contour that can run round as a slow oscillator |
 
+![The oscillators Tumbleweed with its orbit, Lark with its mouth and Ammonite](src/app/assets/new-voices.png)
+
+![The filters Icicle, Resin, Mangrove, Toad, Walrus, Shale and Lamprey, with Rainfall and Butte, as faceplates between two rails](src/app/assets/filters.png)
+
 **Faceplates:** the button **FACEPLATES** above the rack stands all modules as tall panels between rails, with the outputs at the foot.
 
 ### A mixer and single voices
@@ -2064,6 +2104,15 @@ Nine filters and effects and three oscillators that are not the usual ones. How 
 - **Tributary** mixes four sounds. Each has a level, a place between left and right and a **CV**, and **Master** moves all of them. The voltages work for each voice on its own.
 - **River Delta** takes the eight voices of a cable apart and gives each a jack of its own.
 - **Confluence** puts eight sounds on one cable, one for each voice. Cross the cables between the two, and the voices change places.
+
+### A scope and three helpers
+
+![An oscillator into Osprey, which draws its saw and pulse and reads the pitch, beside Jay, Parrot and Nuthatch](src/app/assets/bench.png)
+
+- **Osprey** is a scope with two traces and a trigger. It reads the pitch in hertz and the value as a number, and passes both sounds on.
+- **Jay** takes a gate and sends it out of **Heads** or **Tails**, by chance, by voltage or in turns.
+- **Parrot** records a voltage for up to 32 beats and plays it again, forward, backward or at another speed. What it recorded is saved with the song.
+- **Nuthatch** listens to a clock, multiplies it up to eight times and sends a second one a little later.
 
 ### Premade modules
 

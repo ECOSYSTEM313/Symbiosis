@@ -2638,3 +2638,80 @@ test "the modules of the quarry let sound through, stay in bounds and can be tak
     }
     try expect(low and high);
 }
+
+test "the bench: a scope that lets through, a coin, a recorder of voltages and a clock that listens" {
+    const h = try alloc.create(Hand);
+    defer alloc.destroy(h);
+    // Osprey: what goes in comes out, and it says the pitch of what it sees.
+    const scope = try Module.create(alloc, .osprey, 1, 48000);
+    defer scope.release();
+    h.in.count = @splat(0);
+    h.in.count[0] = 1;
+    var t: usize = 0;
+    for (0..400) |_| {
+        for (&h.in.values[0][0]) |*x| {
+            x.* = sig.both(0.5 * @sin(std.math.tau * 500 * @as(f32, @floatFromInt(t)) / 48000));
+            t += 1;
+        }
+        h.run(scope, 1, 64);
+    }
+    try equal(h.in.values[0][0][7][0], scope.out[0].audio.data[0][7][0]);
+    const hz: f32 = @bitCast(scope.state.bench.state.osprey.hz.load(.monotonic));
+    try expect(@abs(hz - 500) < 5);
+    // Jay: each gate comes out on one side, about as often as CHANCE says.
+    const coin = try Module.create(alloc, .jay, 2, 48000);
+    defer coin.release();
+    try expect(coin.setNamed("CHANCE", 80));
+    var heads: usize = 0;
+    var tails: usize = 0;
+    for (0..1000) |_| {
+        for ([_]f32{ 1, 0 }) |gate| {
+            for (&h.in.values[0][0]) |*x| x.* = sig.both(gate);
+            h.run(coin, 1, 64);
+            const a = coin.out[0].cv.data[0][63];
+            const b = coin.out[1].cv.data[0][63];
+            if (gate == 0) try expect(a == 0 and b == 0) else {
+                try expect(a + b == 1);
+                if (a == 1) heads += 1 else tails += 1;
+            }
+        }
+    }
+    try expect(heads > 740 and heads < 860 and heads + tails == 1000);
+    // Parrot: a ramp over one round comes back in the next.
+    const parrot = try Module.create(alloc, .parrot, 3, 48000);
+    defer parrot.release();
+    try expect(parrot.setNamed("BEATS", 0));
+    try expect(parrot.setNamed("RECORD", 1));
+    // One beat at 120 beats a minute is 24000 frames, or 375 blocks.
+    for (0..375) |block| {
+        for (&h.in.values[0][0]) |*x| x.* = sig.both(@as(f32, @floatFromInt(block)) / 375);
+        h.run(parrot, 1, 64);
+    }
+    try expect(parrot.setNamed("RECORD", 0));
+    for (&h.in.values[0][0]) |*x| x.* = sig.both(0);
+    for (0..375) |block| {
+        h.run(parrot, 1, 64);
+        if (block > 8 and block < 367) try expect(@abs(parrot.out[0].cv.data[0][0] - @as(f32, @floatFromInt(block)) / 375) < 0.02);
+    }
+    // Nuthatch: two ticks for each one, and one that comes later.
+    const clock = try Module.create(alloc, .nuthatch, 4, 48000);
+    defer clock.release();
+    var rises = [2]usize{ 0, 0 };
+    var was = [2]bool{ false, false };
+    t = 0;
+    for (0..1500) |_| {
+        for (&h.in.values[0][0]) |*x| {
+            x.* = sig.both(if (t % 4800 < 100) 1 else 0);
+            t += 1;
+        }
+        h.run(clock, 1, 64);
+        for (0..64) |i| for (0..2) |c| {
+            const high = clock.out[c].cv.data[0][i] > 0.5;
+            if (high and !was[c] and t > 48000) rises[c] += 1;
+            was[c] = high;
+        };
+    }
+    // 48000 frames are left out, which are ten ticks of the clock.
+    try expect(rises[0] >= 19 and rises[0] <= 22);
+    try expect(rises[1] >= 9 and rises[1] <= 11);
+}

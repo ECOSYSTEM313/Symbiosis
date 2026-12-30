@@ -49,4 +49,4 @@ The SH-1 and SH-5 filters are Shale, the ladder of the VCS3 is Lamprey, and the 
 
 ## Poly synths
 
-The voice engines in [poly/polymodel.md](../poly/polymodel.md) are not built yet.
+The voice engines in [poly/polymodel.md](../poly/polymodel.md) are built as eight patches of rack modules, in [polys.zig](../src/app/polys.zig): Hornbill, Stork, Fjord, Monsoon, Tidepool, Baobab, Firefly and Lantern. The layered one of them was there already, as Condor. They are patches, so they sound as close as the modules we have allow, and they are no models of single circuits. Nobody has tuned them by ear.
