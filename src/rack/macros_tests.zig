@@ -170,7 +170,7 @@ test "a macro leads only what a clip could, and never a knob of its own module" 
     try equal(0, r.patch.reins.items.len);
 }
 test "a macro leads the settings of a plug-in in every format" {
-    for (std.enums.values(Plugin.Format)) |f| {
+    for (fake.formats) |f| {
         try fake.reset();
         var r: Rig = undefined;
         try r.init();
@@ -202,7 +202,7 @@ test "a macro leads the settings of a plug-in in every format" {
     }
 }
 test "a clip, a macro or a cable goes from one snapshot to another, and what one of them has stays with it" {
-    for (std.enums.values(Plugin.Format)) |f| {
+    for (fake.formats) |f| {
         try fake.reset();
         var r: Rig = undefined;
         try r.init();

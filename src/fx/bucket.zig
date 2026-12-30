@@ -37,8 +37,10 @@ const sweeps = [_]Sweep{
 };
 /// The delayed sound of the Juno-60 is 1.62 dB below the other one.
 const below = 0.83;
+/// The chip has 256 stages, and every other one holds a sample.
+const pairs = 128;
 
-lines: [3]Bucket = @splat(.{}),
+lines: [3]Chip(pairs) = @splat(.{}),
 filter: Filter,
 rate: f32,
 noise: d.Noise = .{},
@@ -76,7 +78,7 @@ pub fn tick(s: *Chorus, x: Pair, _: Pair, cv: f32) Pair {
         var ms = s.sweep.delay + s.sweep.swing * triangle(s.phases[0] + at);
         if (s.sweep.fast > 0) ms += s.sweep.shiver * triangle(s.phases[1] + at);
         // A sample waits for as many ticks as there are pairs of stages.
-        const speed = Bucket.pairs / (std.math.clamp(ms * bend, 0.3, 30) * 0.001 * s.rate);
+        const speed = pairs / (std.math.clamp(ms * bend, 0.3, 30) * 0.001 * s.rate);
         to.* = line.tick(&s.filter, sound, speed, s.drive, s.make, s.hiss, &s.noise);
     }
     for (&s.phases, s.steps) |*p, step| {
@@ -107,7 +109,7 @@ const Poles = struct {
 const one = Poles{ .re = both(1) };
 /// Four poles of Butterworth's, as the sum of what each of them does. The same
 /// filter stands before the chip and behind it.
-const Filter = struct {
+pub const Filter = struct {
     const parts = 256;
     /// What is left of a pole's charge after each part of a frame.
     fall: [parts + 1]Poles,
@@ -117,7 +119,7 @@ const Filter = struct {
     over: Poles,
     /// How late it all is, in frames.
     late: f32,
-    fn init(hz: f64, rate: f64) Filter {
+    pub fn init(hz: f64, rate: f64) Filter {
         const C = std.math.Complex(f64);
         const w = std.math.tau * hz / rate;
         var poles: [4]C = undefined;
@@ -156,38 +158,41 @@ const Filter = struct {
         return a.plus(f.fall[i + 1].plus(a.*, -1), at - @as(f32, @floatFromInt(i)));
     }
 };
-/// One chip of 256 stages. Every other stage holds a sample.
-const Bucket = struct {
-    const pairs = 128;
-    held: [pairs]f32 = @splat(0),
-    head: usize = 0,
-    /// Ticks until the next one.
-    left: f32 = 1,
-    /// The frame before. Between two frames the sound is a straight line.
-    before: f32 = 0,
-    in: Poles = .{},
-    out: Poles = .{},
-    last: f32 = 0,
-    fn tick(b: *Bucket, f: *const Filter, x: f32, speed: f32, drive: f32, make: f32, hiss: f32, noise: *d.Noise) f32 {
-        const from = b.before;
-        const rise = x - from;
-        b.before = x;
-        // Each pole follows the line, after what is left of its own charge.
-        const way = b.in.plus(one, from).plus(f.over, rise);
-        const heard = way.times(f.share);
-        b.out = b.out.times(f.fall[Filter.parts]);
-        const wait = 1 / speed;
-        var t = b.left * wait;
-        while (t < 1) : (t += wait) {
-            const y = from + rise * (t - f.late) + heard.real(f.after(t));
-            const now = b.held[b.head];
-            b.held[b.head] = d.tanh(y * drive) * make + hiss * noise.next();
-            b.head = (b.head + 1) % pairs;
-            b.out = b.out.plus(f.after(1 - t), now - b.last);
-            b.last = now;
+/// One chip. Every other stage holds a sample, `most` of them at most.
+pub fn Chip(comptime most: usize) type {
+    return struct {
+        const Bucket = @This();
+        pairs: usize = most,
+        held: [most]f32 = @splat(0),
+        head: usize = 0,
+        /// Ticks until the next one.
+        left: f32 = 1,
+        /// The frame before. Between two frames the sound is a straight line.
+        before: f32 = 0,
+        in: Poles = .{},
+        out: Poles = .{},
+        last: f32 = 0,
+        pub fn tick(b: *Bucket, f: *const Filter, x: f32, speed: f32, drive: f32, make: f32, hiss: f32, noise: *d.Noise) f32 {
+            const from = b.before;
+            const rise = x - from;
+            b.before = x;
+            // Each pole follows the line, after what is left of its own charge.
+            const way = b.in.plus(one, from).plus(f.over, rise);
+            const heard = way.times(f.share);
+            b.out = b.out.times(f.fall[Filter.parts]);
+            const wait = 1 / speed;
+            var t = b.left * wait;
+            while (t < 1) : (t += wait) {
+                const y = from + rise * (t - f.late) + heard.real(f.after(t));
+                const now = b.held[b.head];
+                b.held[b.head] = d.tanh(y * drive) * make + hiss * noise.next();
+                b.head = if (b.head + 1 < b.pairs) b.head + 1 else 0;
+                b.out = b.out.plus(f.after(1 - t), now - b.last);
+                b.last = now;
+            }
+            b.left = (t - 1) * speed;
+            b.in = way.times(f.fall[Filter.parts]).plus(one, -x).plus(f.over, -rise);
+            return b.last + f.share.real(b.out);
         }
-        b.left = (t - 1) * speed;
-        b.in = way.times(f.fall[Filter.parts]).plus(one, -x).plus(f.over, -rise);
-        return b.last + f.share.real(b.out);
-    }
-};
+    };
+}

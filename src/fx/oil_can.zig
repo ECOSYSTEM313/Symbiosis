@@ -134,7 +134,8 @@ pub fn tick(s: *OilCan, in: Pair, _: Pair, cv: f32) Pair {
     const step = @max(0.01, @as(f64, s.speed) * (1.0 + @as(f64, s.wobble) * (ecc + belt)));
 
     // Write brush charges the oil film with input + fed-back pickup signal.
-    const driven = brushDrive(s.pre_lp.tick(&s.pre_setup, in + s.fb_state * both(s.feedback)), s.drive);
+    // What was read goes round at its own level, however hard the brush is driven.
+    const driven = brushDrive(s.pre_lp.tick(&s.pre_setup, in + s.fb_state * both(s.feedback / s.drive)), s.drive);
     const next_angle = @mod(s.angle + step, @as(f64, cells));
     const cell: usize = @intFromFloat(@floor(next_angle));
 
@@ -145,7 +146,9 @@ pub fn tick(s: *OilCan, in: Pair, _: Pair, cv: f32) Pair {
         const prev_idx = (cell + cells - 1) & cell_mask;
         const next_idx = (cell + 1) & cell_mask;
         const diffused = s.drum[cell] * both(1.0 - smear) + (s.drum[prev_idx] + s.drum[next_idx]) * both(0.5 * smear);
-        s.drum[cell] = diffused * both(leak) + driven * both(1.0 - 0.35 * s.viscosity);
+        // The brush takes away most of what is left there from the last time around. If it
+        // stayed, it would add up with the feedback and never end.
+        s.drum[cell] = diffused * both(leak * 0.35) + driven * both(1.0 - 0.35 * s.viscosity);
         s.last_cell = cell;
     } else {
         s.drum[cell] = s.drum[cell] * both(0.65) + driven * both(0.35);

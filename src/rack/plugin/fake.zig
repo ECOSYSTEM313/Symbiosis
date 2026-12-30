@@ -297,12 +297,15 @@ fn install() !void {
 pub fn exists(format: Plugin.Format, kind: Kind) bool {
     return kind != .player or format != .vst3;
 }
+/// Those that it stands for. A patch for Pd needs no stand-in.
+pub const formats = [_]Plugin.Format{ .unit, .clap, .vst3 };
 pub fn entry(format: Plugin.Format, kind: Kind) Plugin.Entry {
     return .{
         .id = switch (format) {
             .unit => .{ .unit = Unit.idOf(kind) },
             .clap => .{ .clap = .from(std.mem.span(Clap.ids[@backingInt(kind)])) },
             .vst3 => .{ .vst3 = Vst.idOf(kind) },
+            .pd => unreachable,
         },
         .sort = switch (kind) {
             .effect, .small, .wide => .effect,
@@ -315,6 +318,7 @@ pub fn entry(format: Plugin.Format, kind: Kind) Plugin.Entry {
             .unit => "",
             .clap => clap_path,
             .vst3 => vst3_path,
+            .pd => unreachable,
         },
     };
 }

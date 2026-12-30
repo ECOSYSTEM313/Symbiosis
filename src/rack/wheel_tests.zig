@@ -950,11 +950,10 @@ test "a key that is held down harder opens the filter of the SH-101" {
     try near(loud[0], loud[3], 0.001 * loud[0]);
 }
 test "a plug-in hears how hard a key is held once the key is down" {
-    const Plugin = Module.Plugin;
     const fake = @import("plugin/fake.zig");
     const h = try alloc.create(Hand);
     defer alloc.destroy(h);
-    for (std.enums.values(Plugin.Format)) |f| {
+    for (fake.formats) |f| {
         try fake.reset();
         const m = try Module.create(alloc, .plugin, 1, 48000);
         defer m.release();

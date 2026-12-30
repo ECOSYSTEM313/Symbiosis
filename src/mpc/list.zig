@@ -110,6 +110,8 @@ pub const all = [_]Entry{
     effect("maple_seed", "Maple Seed Turning Speaker", "Maple Seed", .{ "SPEED", "DRIVE", "MIX", "BALANCE", "NEAR", "INERTIA" }),
     paged(effect("caterpillar", "Caterpillar Drawn Steps", "Caterpillar", .{ "AMOUNT", "GLIDE", "MIX", "MOVES", "STEP", "STEPS" }), &.{ .{ .tab = "MAIN", .first = "MOVES" }, .{ .tab = "STEPS", .first = "S 1" } }),
     effect("shifter", "Passing Star Frequency Shift", "Passing Star", .{ "FREQ", "FINE HZ=Fine", "MIX", "MODE", "FEEDBACK", "TIME MS=Time" }),
+    paged(effect("jet_stream", "Jet Stream Two Flangers", "Jet Stream", .{ "MANUAL A=Manual A", "MANUAL B=Manual B", "MIX", "MODEL A=Model A", "MODEL B=Model B", "BALANCE" }), &.{ .{ .tab = "BOTH", .first = "MODEL A" }, .{ .tab = "ENGINES", .first = "RATE A" }, .{ .tab = "MORE", .first = "PHASE B" } }),
+    paged(effect("tall_grass", "Tall Grass Modular Chorus", "Tall Grass", .{ "DEPTH A=Depth A", "DEPTH B=Depth B", "MIX", "MODEL A=Model A", "MODEL B=Model B", "BLEND" }), &.{ .{ .tab = "CHORUS A", .first = "MODEL A" }, .{ .tab = "CHORUS B", .first = "MODEL B" }, .{ .tab = "BOTH", .first = "ROUTING" } }),
     // Echo and space.
     effect("echo", "Lost Valley Echo", "Lost Valley", .{ "SYNC", "FEEDBACK", "MIX", "MODE", "TIME MS=Time", "HIGH CUT" }),
     paged(effect("twin_delay", "Twin Delay", "Twin Delay", .{ "SYNC L=Left", "FEEDBACK", "MIX", "MACHINE", "SYNC R=Right", "HIGH CUT" }), &.{ .{ .tab = "MAIN", .first = "MACHINE" }, .{ .tab = "TONE", .first = "LOW CUT" } }),

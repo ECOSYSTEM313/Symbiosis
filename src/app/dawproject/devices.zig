@@ -80,6 +80,7 @@ pub fn find(a: Allocator, dev: *const Xml.Node, files: *const std.StringHashMapU
     const state: ?[]const u8 = if (data) |x| switch (id) {
         .clap, .unit => if (x.len > 0) x else null,
         .vst3 => |v| Plugin.Vst3.unpack(a, &v, x) catch |e| if (e == error.OutOfMemory) return e else null,
+        .pd => unreachable,
     } else null;
     if (state) |x| {
         const used = @max(data.?.len, x.len);
@@ -95,6 +96,8 @@ pub fn append(a: Allocator, w: *Xml.Writer, entries: *Entries, m: *Module) !bool
     if (m.kind != .plugin) return false;
     const p = m.state.plugin;
     const e = &(p.entry orelse return false);
+    // The format has no name for patches.
+    if (e.id == .pd) return false;
     const state = p.save(a) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => return false,
@@ -104,12 +107,14 @@ pub fn append(a: Allocator, w: *Xml.Writer, entries: *Entries, m: *Module) !bool
         .clap => state,
         .vst3 => |id| try preset(a, id, state) orelse return false,
         .unit => if (std.mem.startsWith(u8, state, "bplist00") or std.mem.startsWith(u8, state, "<?xml") or std.mem.startsWith(u8, state, "<plist")) state else return false,
+        .pd => unreachable,
     };
     if (data.len > Archive.max_member) return false;
     const tag, const ext = switch (e.id) {
         .clap => .{ "ClapPlugin", "clap-preset" },
         .vst3 => .{ "Vst3Plugin", "vstpreset" },
         .unit => .{ "AuPlugin", "aupreset" },
+        .pd => unreachable,
     };
     const role: []const u8 = switch (e.sort) {
         .instrument => "instrument",
@@ -180,7 +185,7 @@ test "DAWproject devices embed the CLAP stream and reversible VST3 state without
                 try testing.expectEqual(36, element.get("deviceID").len);
                 try testing.expectEqualSlices(u8, state, try Plugin.Vst3.unpack(a, &p.entry.?.id.vst3, item.data));
             },
-            .unit => unreachable,
+            .unit, .pd => unreachable,
         }
     }
     try testing.expectEqual(2, entries.items.len);

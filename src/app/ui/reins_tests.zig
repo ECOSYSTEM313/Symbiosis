@@ -139,7 +139,7 @@ test "the links of the macros can be undone, are saved, and come along with a co
     try expect(pad.parent != 0 and pad.parent != kit.id and pad.pad == drum.pad);
 }
 test "what moves in the window of a plug-in goes to the macro that waits" {
-    for (std.enums.values(Plugin.Format)) |f| {
+    for (fake.formats) |f| {
         try fake.reset();
         const r = try Rig.init();
         defer r.deinit();

@@ -50,6 +50,9 @@ pub const Press = union(enum) {
     recall: u2,
     snap: u2,
     drop: u2,
+    /// A patch for Pd: that it runs anew, and what it may do.
+    reload,
+    allow,
 };
 
 /// What the foot of the window says meanwhile.
@@ -107,6 +110,16 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32) void {
     switch (what) {
         .knob, .in, .out, .value => |i| if (i >= p.parameters.len) return,
         else => {},
+    }
+    if (what == .reload or what == .allow) {
+        const pd = if (p.core.? == .pd) p.core.?.pd else return;
+        if (what == .allow) {
+            pd.allow(!pd.free);
+            ui.status = if (pd.free) "This patch may read and write all files and use the network, until Symbiosis is closed." else "This patch stays inside of its own folder from now on.";
+        } else if (pd.reload()) |_| {
+            ui.status = if (pd.linked) "The patch follows its file again." else "The patch has begun anew.";
+        } else |_| ui.status = "The patch could not be read. The one from before goes on.";
+        return;
     }
     // The module may have grown out of sight.
     defer if (what != .value and what != .recall) {
@@ -248,7 +261,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.text(.body, a.x + 10, a.y + 9, style.colorFor(m), style.fit(m.title(), style.body(w - 72)));
     ui.small(a.x + w - 52, a.y + 6, 44, 22, "DONE", style.teal, false, .{ .bay = .close });
     var buf: [96]u8 = undefined;
-    g.text(.small, a.x + 10, a.y + 29, style.dim, style.print(&buf, "{s} · {d} settings · {d} frames late", .{ std.meta.activeTag(p.entry.?.id).name(), p.parameters.len, p.behind() }));
+    g.text(.small, a.x + 10, a.y + 29, style.dim, style.print(&buf, "{s} · {d} {s} · {d} frames late", .{ std.meta.activeTag(p.entry.?.id).name(), p.parameters.len, if (p.parameters.len == 1) "setting" else "settings", p.behind() }));
     drawSearch(ui, a.x + 8, a.y + 46, w - 64);
     const words = b.words.text();
     ui.small(a.x + w - 52, a.y + 46, 44, 22, "USED", style.teal, b.used, .{ .bay = .used });
@@ -258,7 +271,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.within(area);
     defer ui.whole();
     var walk = Walk{ .ui = ui, .area = area, .y = area.y - b.top, .words = std.mem.trim(u8, words, " ") };
-    if (walk.words.len == 0 and !b.used) shots(&walk, m);
+    if (walk.words.len == 0 and !b.used) {
+        if (p.core.? == .pd) patch(&walk, m, p.core.?.pd);
+        shots(&walk, m);
+    }
     for ([_]bool{ false, true }, [_][]const u8{ "MORE SOUNDS THAT GO IN", "MORE SOUNDS THAT COME OUT" }) |output, title| {
         const list = if (output) buses.outs[0..buses.out_count] else buses.ins[0..buses.in_count];
         const first: usize = if (output) Plugin.first_out else Plugin.first_more;
@@ -292,6 +308,42 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         const long = @max(20, @divTrunc(area.h * area.h, b.tall));
         g.rect(area.x + w - 4, area.y + @divTrunc((area.h - long) * b.top, b.tall - area.h), 3, long, style.edge);
     }
+}
+/// What a patch for Pd says, and what it wants.
+fn patch(walk: *Walk, m: *const Module, pd: *const Plugin.Pd) void {
+    const ui = walk.ui;
+    const g = &ui.screen;
+    walk.title("PATCH");
+    const x = walk.area.x + 8;
+    const w = walk.area.w - 16;
+    if (walk.next(low)) |y| {
+        const asks = pd.asks();
+        ui.small(x, y + 1, 46, 16, "EDIT", style.teal, pd.linked, .{ .edit = m.id });
+        walk.button(x + 50, y + 1, 52, "RELOAD", style.teal, false, .reload);
+        walk.button(x + 106, y + 1, 52, "ALLOW", if (asks) style.red else style.dim, asks or pd.free, .allow);
+    }
+    const all = pd.lines.items;
+    if (all.len == 0) {
+        const y = walk.next(low) orelse return;
+        g.text(.small, x, y + 3, style.dim, if (pd.linked) "Follows its file, and has said nothing" else "Is in the song, and has said nothing");
+        return;
+    }
+    const room = style.small(w - 6);
+    for (all[all.len - @min(all.len, 8) ..]) |*l| {
+        var rest = l.text();
+        while (rest.len > 0) {
+            const now = style.fit(rest, room);
+            rest = rest[now.len..];
+            const y = walk.next(16) orelse continue;
+            g.rect(x, y, w, 16, style.back);
+            g.text(.small, x + 4, y + 2, switch (l.kind) {
+                .says => 0xc3c8d8,
+                .wrong => style.red,
+                .wants => style.cv,
+            }, now);
+        }
+    }
+    _ = walk.next(6);
 }
 const pad = 64;
 /// The four snapshots around the place between them.

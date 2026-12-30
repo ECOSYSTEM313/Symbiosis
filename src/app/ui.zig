@@ -2595,6 +2595,10 @@ pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) voi
         DJ.import(ui, s, x, y, paths);
         return ui.mark(s);
     }
+    if (Module.Plugin.Format.of(paths[0]) == .pd) {
+        ui.say(ui.dropPatch(s, x, y, paths[0]));
+        return ui.mark(s);
+    }
     // Only its kind counts.
     const some = Browser.Pick{ .file = &.{ .path = paths[0], .name = "" } };
     const notes_ = papers.isPaper(paths[0]);
@@ -2602,6 +2606,26 @@ pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) voi
         ui.status = if (notes_) "Drop notes on a MIDI track, or beside the tracks for new ones." else "Drop sounds on a track, on a pad or on a sampler.";
     }
     ui.mark(s);
+}
+/// A patch for Pd is a device like any other.
+fn dropPatch(ui: *Ui, s: *Session, x: i32, y: i32, path: []const u8) !void {
+    const alloc = s.engine.alloc;
+    const all = Module.Plugin.look(alloc, path) catch |e| {
+        if (e == error.OutOfMemory) return e;
+        ui.status = "This patch could not be read.";
+        return;
+    };
+    defer alloc.free(all);
+    if (all.len == 0) {
+        ui.status = "This is a part of another patch, or it has neither sound nor notes.";
+        return;
+    }
+    const what = Carried{ .pick = .{ .item = .{ .plugin = &all[0] } } };
+    const goal = ui.aim(s, what, x, y) orelse {
+        ui.status = "Drop a patch on a track, between devices or beside the tracks.";
+        return;
+    };
+    try ui.deliver(s, what, goal.to);
 }
 /// Sounds that are gone are where somebody points now: a folder is searched for all of
 /// them, and a file is the one with this number, or the only one.

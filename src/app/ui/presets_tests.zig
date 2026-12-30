@@ -185,7 +185,7 @@ test "a drum rack keeps what is on its pads, and what moves those goes on" {
     t.render(2);
 }
 test "a plug-in in every format has the presets of its maker and those that somebody keeps" {
-    for (std.enums.values(Plugin.Format)) |f| {
+    for (fake.formats) |f| {
         try fake.reset();
         var r: Rig = undefined;
         try r.init();
@@ -204,6 +204,7 @@ test "a plug-in in every format has the presets of its maker and those that some
             .unit => &.{ "Soft", "Loud" },
             .vst3 => &fake.words,
             .clap => &.{ "Soft", "Loud" },
+            .pd => unreachable,
         };
         try equal(names.len, t.ui.presets.list.all.len);
         for (names, t.ui.presets.list.all) |n, *x| try expect(x.sort == .brought and std.mem.eql(u8, n, x.name));

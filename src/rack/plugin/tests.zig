@@ -17,7 +17,7 @@ const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 const same = std.testing.expectEqualStrings;
 const near = std.testing.expectApproxEqAbs;
-const formats = std.enums.values(Plugin.Format);
+const formats = &fake.formats;
 const knob = Plugin.first_knob;
 
 /// The host kept to the rules of the format.
@@ -165,6 +165,7 @@ test "a plug-in of every format is found, starts, plays and ends by the rules" {
             .unit => .{ .unit = .{ .type = 1, .subtype = 2, .maker = 3 } },
             .clap => .{ .clap = .from("fake.nothing") },
             .vst3 => .{ .vst3 = @splat(1) },
+            .pd => unreachable,
         };
         try std.testing.expectError(error.PluginMissing, m.state.plugin.load(m, &e));
         e.path = if (f == .clap) "/nowhere/x.clap" else "/nowhere/x.vst3";
@@ -323,6 +324,7 @@ test "wheels reach a plug-in in the way of its format, and rest when nobody hold
                 .vst3 => &.{ .{ 0, 129, -0.5, null }, .{ 20, 129, 1, null }, .{ 9, 128, 0.25, 60 } },
                 .unit => &.{ .{ 0, 129, -0.5, null }, .{ 3, 1, 1, null }, .{ 9, 128, 0.25, 60 }, .{ 20, 129, 1, null }, .{ 40, 74, 0.5, null } },
                 .clap => if (kind == .player) &.{ .{ 0, 129, -0.5, null }, .{ 3, 1, 1, null }, .{ 9, 128, 0.25, 60 }, .{ 20, 129, 1, null } } else &.{ .{ 0, 129, -0.5, null }, .{ 3, 1, 1, null }, .{ 9, 128, 0.25, 60 }, .{ 20, 129, 1, null }, .{ 40, 74, 0.5, null } },
+                .pd => unreachable,
             };
             try equal(all.len, b.turns);
             for (all, b.wheels[0..b.turns]) |want, got| {
@@ -1568,7 +1570,7 @@ test "a plug-in's window opens, changes its size and closes by the rules" {
         var view: u32 = 0;
         const frame = common.Frame{ .context = &seen, .resize = &Seen.resize };
         const opened = switch (r.p().core.?) {
-            .unit, .live => unreachable,
+            .unit, .live, .pd => unreachable,
             inline else => |x| x.attach(&view, frame),
         };
         if (k == .small) {
@@ -1582,18 +1584,18 @@ test "a plug-in's window opens, changes its size and closes by the rules" {
         r.b.ask(.{ .size = .{ .w = 450, .h = 250 } });
         try equal(common.Size{ .w = 450, .h = 250 }, seen.got.?);
         const stretches = switch (r.p().core.?) {
-            .unit, .live => unreachable,
+            .unit, .live, .pd => unreachable,
             inline else => |x| x.stretches(),
         };
         try equal(k == .effect, stretches);
         const now = switch (r.p().core.?) {
-            .unit, .live => unreachable,
+            .unit, .live, .pd => unreachable,
             inline else => |x| x.stretch(.{ .w = 512, .h = 333 }),
         };
         try equal(common.Size{ .w = 500, .h = 300 }, now);
         try equal(now, r.b.wide);
         const refused = switch (r.p().core.?) {
-            .unit, .live => unreachable,
+            .unit, .live, .pd => unreachable,
             inline else => |x| x.stretch(.{ .w = 80, .h = 80 }),
         };
         try equal(now, refused);
@@ -1601,17 +1603,17 @@ test "a plug-in's window opens, changes its size and closes by the rules" {
         // It opens again after it was closed.
         for (0..2) |_| {
             switch (r.p().core.?) {
-                .unit, .live => unreachable,
+                .unit, .live, .pd => unreachable,
                 inline else => |x| x.detach(),
             }
             try expect(r.b.window == null and !r.b.shown);
             _ = switch (r.p().core.?) {
-                .unit, .live => unreachable,
+                .unit, .live, .pd => unreachable,
                 inline else => |x| try x.attach(&view, frame),
             };
         }
         switch (r.p().core.?) {
-            .unit, .live => unreachable,
+            .unit, .live, .pd => unreachable,
             inline else => |x| x.detach(),
         }
         try fair(r.b);
@@ -1909,6 +1911,7 @@ test "MPE AU VST3 and CLAP receive independent unisons, member bends and release
             },
             .clap => try near(@as(f64, 12), r.b.expression_value, 0.00001),
             .vst3 => try near(@as(f64, 0.55), r.b.expression_value, 0.00001),
+            .pd => unreachable,
         }
     }
 }

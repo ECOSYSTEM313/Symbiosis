@@ -113,6 +113,7 @@ fn scan(c: *Catalogue, alloc: std.mem.Allocator, retry: bool) !void {
     const a = c.arena.?.allocator();
     var units: std.ArrayList(Entry) = .empty;
     try Plugin.Unit.list(a, &units);
+    if (Plugin.Pd.possible) try Plugin.Pd.list(a, &units);
     for (units.items) |*e| try c.all.append(a, try c.entry(e));
     c.sort();
     const setup = c.setup orelse return;
@@ -265,7 +266,8 @@ fn take(c: *Catalogue, b: Kept) !void {
     const format = Plugin.Format.of(b.path) orelse return;
     each: for (b.plugins) |x| {
         const e = Entry{ .id = Plugin.Id.parse(format, x.id) orelse continue, .maker = .from(x.maker), .name = .from(x.name), .sort = x.sort, .path = b.path };
-        for (c.all.items) |*y| if (y.*.id.same(&e.id)) {
+        // Many folders have a patch of the same name in them, and each is another one.
+        for (c.all.items) |*y| if (y.*.id.same(&e.id) and (format != .pd or std.mem.eql(u8, y.*.path, e.path))) {
             // Whoever holds the old one can keep it.
             if (c.ahead(e.path, y.*.path)) y.* = try c.entry(&e);
             continue :each;
@@ -469,10 +471,20 @@ const Work = struct {
             if (i >= w.jobs.len) return;
             defer _ = w.left.fetchSub(1, .release);
             const f = heap.create(Found) catch continue;
-            f.* = .{ .job = w.jobs[i], .text = w.ask(w.jobs[i].path) catch null };
+            f.* = .{ .job = w.jobs[i], .text = (if (Plugin.Format.of(w.jobs[i].path) == .pd) read(w.jobs[i].path) else w.ask(w.jobs[i].path)) catch null };
             f.next = w.done.load(.monotonic);
             while (w.done.cmpxchgWeak(f.next, f, .release, .monotonic)) |now| f.next = now;
         }
+    }
+    /// A patch is text, which can be read without running anything.
+    fn read(path: []const u8) !?[]u8 {
+        var arena = std.heap.ArenaAllocator.init(heap);
+        defer arena.deinit();
+        var all: std.ArrayList(Entry) = .empty;
+        try Plugin.Pd.look(arena.allocator(), path, &all);
+        var out: std.Io.Writer.Allocating = .init(arena.allocator());
+        try tell(arena.allocator(), all.items, &out.writer);
+        return try heap.dupe(u8, out.written());
     }
     /// Runs the program, and returns what it said if it had something to say.
     fn ask(w: *Work, path: []const u8) !?[]u8 {
@@ -542,7 +554,7 @@ test "bundles are looked at by another process, and only once until they change"
         }
         fn here(c: *const Catalogue) usize {
             var n: usize = 0;
-            for (c.all.items) |e| n += @intFromBool(e.id != .unit);
+            for (c.all.items) |e| n += @intFromBool(e.id == .clap or e.id == .vst3);
             return n;
         }
         fn wait(c: *Catalogue) !void {
@@ -628,7 +640,7 @@ test "custom plug-in folders preserve stock roots, deduplicate nested bundles an
             }
         }
         fn named(c: *const Catalogue, name: []const u8) ?*const Entry {
-            for (c.all.items) |e| if (e.id != .unit and std.mem.eql(u8, e.name.text(), name)) return e;
+            for (c.all.items) |e| if ((e.id == .clap or e.id == .vst3) and std.mem.eql(u8, e.name.text(), name)) return e;
             return null;
         }
     };
@@ -760,7 +772,52 @@ test "plug-ins on a drive that is away stay known and are not looked at again wh
         const log = try tmp.dir.readFileAlloc(io, "log", a, .unlimited);
         try equal(runs, std.mem.countScalar(u8, log, '\n'));
         var n: usize = 0;
-        for (c.all.items) |e| n += @intFromBool(e.id != .unit);
+        for (c.all.items) |e| n += @intFromBool(e.id == .clap or e.id == .vst3);
         try equal(listed, n);
+    }
+}
+
+test "patches for Pd are found without running anything, and parts of others are left out" {
+    if (!Plugin.Pd.possible) return error.SkipZigTest;
+    const io = std.testing.io;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const base = try tmp.dir.realPathFileAlloc(io, ".", a);
+    const head = "#N canvas 0 0 450 300 12;\n";
+    for ([_][]const u8{ "one/main.pd", "two/main.pd" }) |path| {
+        try tmp.dir.createDirPath(io, std.fs.path.dirname(path).?);
+        try tmp.dir.writeFile(io, .{ .sub_path = path, .data = head ++ "#X obj 20 20 notein;\n#X obj 20 60 voice;\n#X obj 20 90 dac~;\n" });
+    }
+    try tmp.dir.writeFile(io, .{ .sub_path = "one/voice.pd", .data = head ++ "#X obj 20 20 inlet;\n#X obj 20 60 outlet~;\n" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "one/broken.pd", .data = "nothing of the kind" });
+    var c = Catalogue{ .setup = .{ .io = io, .places = &.{base}, .file = try std.fs.path.join(a, &.{ base, "catalogue.json" }), .program = &.{"/usr/bin/false"} } };
+    defer c.deinit();
+    // The second time from what was written down.
+    for (0..2) |round| {
+        try c.setFolders(std.testing.allocator, &.{}, true);
+        const until = clock_gettime_nsec_np(8) + 10 * std.time.ns_per_s;
+        while (c.progress() != null) {
+            _ = c.tick();
+            try expect(clock_gettime_nsec_np(8) < until);
+            try io.sleep(.fromMilliseconds(2), .awake);
+        }
+        var own: usize = 0;
+        var found: usize = 0;
+        for (c.all.items) |e| if (e.id == .pd) {
+            if (std.mem.startsWith(u8, e.path, Plugin.Pd.own)) {
+                own += 1;
+                continue;
+            }
+            found += 1;
+            try std.testing.expectEqualStrings("main", e.name.text());
+            try equal(Entry.Sort.instrument, e.sort);
+        };
+        try equal(3, own);
+        // Two of the same name are two patches.
+        try equal(2, found);
+        if (round == 1) try equal(4, c.cache.count());
     }
 }

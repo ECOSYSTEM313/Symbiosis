@@ -612,7 +612,7 @@ test "mixer inserts resolve native channels, master and plug-in instruments with
     try std.testing.expectEqual(i, song.open.strip);
     Ui.Mix.press(u, song, .{ .insert = main.id }, 0, 0, false);
     try std.testing.expect(takeInsert() == null and owner.master and owner.focus.device == main.id);
-    for (std.enums.values(Module.Plugin.Format)) |format| {
+    for (fake.formats) |format| {
         const instrument = try song.load(0, .{ .plugin = &fake.entry(format, .instrument) }, null);
         const effect = try song.load(i, .{ .plugin = &fake.entry(format, .effect) }, null);
         for ([_]*Module{ effect, instrument }) |m| {

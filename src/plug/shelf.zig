@@ -166,6 +166,7 @@ pub fn byId(id: *const Module.Plugin.Id) ?*const Device {
             if (key.type != (if (d.instrument()) unit.code("aumu") else unit.code("aufx"))) return null;
             break :blk d;
         },
+        .pd => null,
     };
 }
 

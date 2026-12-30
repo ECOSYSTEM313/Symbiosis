@@ -224,6 +224,8 @@ const pinned = [_]struct { []const u8, usize, u32 }{
     .{ "chamber", 10, 0x7db70855 },
     .{ "vesper80", 13, 0xf1f3bf9f },
     .{ "horizon80", 15, 0xb062d69b },
+    .{ "jet_stream", 22, 0x2e23f004 },
+    .{ "tall_grass", 28, 0x1ee2185e },
     .{ "resonators", 16, 0x90336446 },
     .{ "cobweb", 14, 0xb3b05420 },
     .{ "body", 10, 0x7ad7697e },

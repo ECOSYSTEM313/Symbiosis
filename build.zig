@@ -8,6 +8,7 @@ pub fn build(b: *std.Build) !void {
     const optimize = b.standardOptimizeOption(.{});
     const mac = target.result.os.tag == .macos;
     const link = (b.option(bool, "link", "Enable Ableton Link in the macOS app") orelse true) and mac;
+    const pd = (b.option(bool, "pd", "Play Pure Data patches in the app and in the Linux player") orelse true) and (mac or target.result.isGnuLibC());
     const gear = Parts.make(b, target, optimize);
     const engines, const music, const clip, const grain = .{ gear.engines, gear.music, gear.clip, gear.grain };
     const synth, const drums, const fx, const analog = .{ gear.synth, gear.drums, gear.fx, gear.analog };
@@ -30,6 +31,7 @@ pub fn build(b: *std.Build) !void {
         // Plug-ins always take their clock from the host.
         const options = b.addOptions();
         options.addOption(bool, "link", m == app and link);
+        options.addOption(bool, "pd", (m == app or m == player) and pd);
         m.addOptions("options", options);
         if (m != plug) pocketSources(b, m);
         gear.give(m);
@@ -66,6 +68,10 @@ pub fn build(b: *std.Build) !void {
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
     const install = b.addInstallFile(exe.getEmittedBin(), "Symbiosis.app/Contents/MacOS/Symbiosis");
     if (link) try ableton(b, app, &install.step);
+    if (pd) {
+        for ([_]*std.Build.Module{ app, player }) |m| try pureData(b, m);
+        install.step.dependOn(&b.addInstallFile((try b.dependencyLazy("pure_data", .{})).path("LICENSE.txt"), "Symbiosis.app/Contents/Resources/PURE-DATA-LICENSE.txt").step);
+    }
     for ([_][2][]const u8{
         .{ "Info.plist", "Info.plist" },
         .{ "LICENSE", "Resources/LICENSE.txt" },
@@ -347,6 +353,58 @@ fn ableton(b: *std.Build, app: *std.Build.Module, install: *std.Build.Step) !voi
     install.dependOn(&b.addInstallFile(asio.path("LICENSE_1_0.txt"), "Symbiosis.app/Contents/Resources/ASIO-LICENSE.txt").step);
 }
 
+/// Pure Data as its makers have released it. What it would ask the system for, it asks us
+/// instead: src/rack/plugin/pd/machine.zig says what it may do.
+fn pureData(b: *std.Build, m: *std.Build.Module) !void {
+    const pd = try b.dependencyLazy("pure_data", .{});
+    m.link_libc = true;
+    const plain = [_][]const u8{
+        "d_arithmetic", "d_array",      "d_ctl",      "d_dac",      "d_delay",     "d_fft",            "d_filter",        "d_global",
+        "d_math",       "d_misc",       "d_osc",      "d_resample", "d_soundfile", "d_soundfile_aiff", "d_soundfile_caf", "d_soundfile_next",
+        "d_ugen",       "g_all_guis",   "g_array",    "g_bang",     "g_canvas",    "g_clone",          "g_editor",        "g_editor_extras",
+        "g_graph",      "g_guiconnect", "g_io",       "g_mycanvas", "g_numbox",    "g_radio",          "g_readwrite",     "g_rtext",
+        "g_scalar",     "g_slider",     "g_template", "g_text",     "g_toggle",    "g_traversal",      "g_undo",          "g_vumeter",
+        "m_atom",       "m_binbuf",     "m_class",    "m_conf",     "m_glob",      "m_obj",            "m_pd",            "s_audio",
+        "s_main",       "s_net",        "s_path",     "s_print",    "s_utf8",      "s_audio_dummy",    "x_acoustics",     "x_arithmetic",
+        "x_array",      "x_connective", "x_file",     "x_gui",      "x_interface", "x_list",           "x_midi",          "x_misc",
+        "x_net",        "x_scalar",     "x_text",     "x_time",     "x_vexp",      "x_vexp_if",        "x_vexp_fun",      "d_soundfile_wave",
+    };
+    const mac = m.resolved_target.?.result.os.tag == .macos;
+    const usual = [_][]const u8{
+        "-DPD",                     "-DPD_INTERNAL",              "-DPDINSTANCE",                                            "-DPDTHREADS",                "-DUSEAPI_DUMMY",               "-DHAVE_UNISTD_H",
+        "-DHAVE_ALLOCA_H",          "-O3",                        "-ffast-math",                                             "-fno-finite-math-only",      "-fomit-frame-pointer",         "-fno-strict-aliasing",
+        "-fno-sanitize=all",        "-w",                         if (mac) "-DHAVE_MACHINE_ENDIAN_H" else "-DHAVE_ENDIAN_H", "-Dopen=symbiosis_pd_open",   "-Dfopen=symbiosis_pd_fopen",   "-Dsocket=symbiosis_pd_socket",
+        "-Dfork=symbiosis_pd_fork", "-Dexecl=symbiosis_pd_execl", "-Dchdir=symbiosis_pd_chdir",                              "-Dmkdir=symbiosis_pd_mkdir", "-Drename=symbiosis_pd_rename", "-Dremove=symbiosis_pd_remove",
+    };
+    const keeps = "-Dgetbytes=symbiosis_pd_getbytes";
+    m.addIncludePath(pd.path("src"));
+    m.addCSourceFiles(.{ .root = pd.path("src"), .files = b.allocator.dupe([]const u8, &blk: {
+        var all: [plain.len][]const u8 = undefined;
+        for (&all, plain) |*x, name| x.* = b.fmt("{s}.c", .{name});
+        break :blk all;
+    }) catch @panic("OOM"), .flags = &usual });
+    // A few lists belong to all patches. They must not lie in the memory of one of them,
+    // and loading one patch must not make the others wait.
+    const Special = struct { []const u8, []const []const u8 };
+    for ([_]Special{
+        .{ "src/m_sched.c", &.{"-Dsys_pollgui=symbiosis_pd_breathe"} },
+        .{ "src/s_inter.c", &.{ "-Dpthread_rwlock_rdlock=symbiosis_pd_rdlock", "-Dpthread_rwlock_tryrdlock=symbiosis_pd_tryrdlock", "-Dpthread_rwlock_wrlock=symbiosis_pd_wrlock", "-Dpthread_rwlock_unlock=symbiosis_pd_unlock" } },
+        .{ "src/s_loader.c", &.{ keeps, "-Dgensym=symbiosis_pd_gensym", "-Dclass_new=symbiosis_pd_class_new" } },
+        .{ "src/s_inter_gui.c", &.{keeps} },
+        .{ "src/d_fft_fftsg.c", &.{keeps} },
+        .{ "extra/bonk~/bonk~.c", &.{keeps} },
+        .{ "extra/bob~/bob~.c", &.{} },
+        .{ "extra/choice/choice.c", &.{} },
+        .{ "extra/fiddle~/fiddle~.c", &.{} },
+        .{ "extra/loop~/loop~.c", &.{} },
+        .{ "extra/lrshift~/lrshift~.c", &.{} },
+        .{ "extra/pique/pique.c", &.{} },
+        .{ "extra/sigmund~/sigmund~.c", &.{} },
+    }) |x| m.addCSourceFile(.{ .file = pd.path(x[0]), .flags = std.mem.concat(b.allocator, []const u8, &.{ &usual, x[1] }) catch @panic("OOM") });
+    for ([_][]const u8{ "complex-mod~", "hilbert~", "output~", "rev1-final", "rev1-stage", "rev1~", "rev2~", "rev3~" }) |name|
+        m.addAnonymousImport(b.fmt("pd-extra-{s}.pd", .{name}), .{ .root_source_file = pd.path(b.fmt("extra/{s}.pd", .{name})) });
+}
+
 fn pocketSources(b: *std.Build, m: *std.Build.Module) void {
     m.addIncludePath(b.path("src/fm1"));
     m.addCSourceFile(.{ .file = b.path("src/fm1/sym_fm1.c"), .flags = &.{ "-std=c99", "-ffreestanding" } });
@@ -407,6 +465,7 @@ fn mpc(b: *std.Build, native: Parts, target: std.Build.ResolvedTarget, optimize:
             m.link_libc = true;
             const options = owner.addOptions();
             options.addOption(bool, "link", false);
+            options.addOption(bool, "pd", false);
             options.addOption([]const u8, "device", device);
             m.addOptions("options", options);
             p.give(m);

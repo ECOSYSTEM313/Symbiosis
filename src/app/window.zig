@@ -101,6 +101,8 @@ const most_songs = 12;
 const exports_key = "ExportFolder";
 const network_key = "WatershedFolder";
 var exports: []u8 = &.{};
+/// Patches for Pd that somebody edits, if they have no other place.
+var patches: []const u8 = "";
 var network: []u8 = &.{};
 /// Says how to get it.
 const network_page = "https://github.com/ECOSYSTEM313/Symbiosis#taking-a-sound-apart";
@@ -196,6 +198,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     if (call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(network_key)})) |p| networkAt(alloc.dupe(u8, std.mem.span(call(Text, p, "UTF8String", .{}))) catch return error.OutOfMemory);
     defer alloc.free(network);
     // Only the program itself knows how to look into plug-ins.
+    patches = try beside(arena.allocator(), "Music/Symbiosis/Patches");
     ui.browser.plugins.setup = plugins(system, arena.allocator()) catch null;
     Ui.Preferences.setup(ui, s, try beside(arena.allocator(), support ++ Locations.filename));
     ui.versions.setup(system, alloc, try beside(arena.allocator(), "Music/Symbiosis"), try beside(arena.allocator(), support ++ "versions.json"));
@@ -286,6 +289,7 @@ fn plugins(system: std.Io, a: std.mem.Allocator) !@import("plugins.zig").Setup {
     var places: std.ArrayList([]const u8) = .empty;
     var buf: [1024]u8 = undefined;
     for ([_]bool{ true, false }) |own| for ([_]bool{ true, false }) |clap| try places.append(a, try a.dupe(u8, try Module.Plugin.place(&buf, own, clap)));
+    if (Module.Plugin.Pd.possible) try places.append(a, patches);
     return .{
         .io = system,
         .places = places.items,
@@ -672,6 +676,19 @@ fn openAsleep(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (settled()) enter(from, true) catch |e| complain("The project was not opened.", e);
 }
 /// It may bring everything down, and then the next start should know what to do.
+/// Opens the file of a patch in Pure Data, or whatever else opens such files here. The
+/// device follows every change that is saved.
+fn editPatch(pd: *Module.Plugin.Pd) void {
+    pd.settleIn(patches) catch return complain("The patch could not be written into a file.", error.PluginMissing);
+    const space = call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{});
+    const file = stringOf(pd.path) orelse return;
+    if (call(bool, space, "openFile:", .{file})) {
+        ui.status = "The device takes every change as soon as you save the patch in Pd.";
+        return;
+    }
+    _ = call(bool, space, "selectFile:inFileViewerRootedAtPath:", .{ file, string("") });
+    ui.status = "Pure Data is not installed. It is free, at puredata.info. This is the file of the patch.";
+}
 fn wakePlugins(id: ?u32) void {
     marker.note(path orelse "", marker.since, true);
     opened = Midi.now();
@@ -1318,7 +1335,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (ui.asked) |id| {
         ui.asked = null;
         awake = 3;
-        if (session.patch.find(id)) |m| Editor.open(m, session.engine.alloc) catch {
+        if (session.patch.find(id)) |m| if (m.state == .plugin and m.state.plugin.core != null and m.state.plugin.core.? == .pd) editPatch(m.state.plugin.core.?.pd) else Editor.open(m, session.engine.alloc) catch {
             ui.status = "This plugin has no window.";
         };
     }

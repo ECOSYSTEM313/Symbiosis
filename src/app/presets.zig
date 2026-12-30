@@ -121,7 +121,7 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
         const end: ?[]const u8 = switch (std.meta.activeTag((p.entry orelse return).id)) {
             .unit => ".aupreset",
             .vst3 => ".vstpreset",
-            .clap => null,
+            .clap, .pd => null,
         };
         if (io != null and end != null) for (x.shared) |root| if (root.len > 0) {
             const from = list.items.len;

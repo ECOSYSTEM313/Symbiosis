@@ -102,7 +102,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .compressor, .old_badger, .wolverine, .badlands, .tundra, .river_stone, .undertow, .gate, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility, .macros => .dynamics,
         .eq8, .eq3, .sandstone, .auto_filter, .filter_bank, .geode, .rainbow, .bass_manager, .moonflower => .tone,
         .console, .preamp, .tape_machine, .saturator, .pedal, .porcupine, .bull_elk, .hollow_log, .twin_buttes, .two_whales, .wildfire, .crusher, .termite, .erosion, .color, .fiddlehead => .drive,
-        .chorus, .bbd_chorus, .flanger, .jet_stream, .phaser, .auto_pan, .maple_seed, .caterpillar => .motion,
+        .chorus, .bbd_chorus, .tall_grass, .flanger, .jet_stream, .phaser, .auto_pan, .maple_seed, .caterpillar => .motion,
         .echo, .twin_delay, .pollen, .echo_canyon, .oil_can, .horizon80, .cricket, .mockingbird, .reverb, .crystal_caves, .great_basin, .cistern, .frozen_lake, .hot_spring, .chamber, .vesper80, .fossil, .wolf_space, .hoarfrost, .beat_repeat, .packrat, .oxbow => .space,
         .shifter, .resonators, .cobweb, .body, .vocoder, .starling, .tuner => .pitch,
         .elder_bus, .z1_chain => .strips,

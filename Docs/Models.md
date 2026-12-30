@@ -225,6 +225,8 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Flock M01 | Chorus |
 | Binary M02 | BBD chorus |
 | Jetstream M03 | Flanger |
+| Jet Stream | Dual vintage flanger |
+| Tall Grass | Modular chorus |
 | Mercury M04 | Phaser |
 | Vane M05 | Pan and tremolo |
 | Maple M06 | Turning speaker |

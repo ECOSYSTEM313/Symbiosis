@@ -44,7 +44,7 @@ const Rig = struct {
 };
 
 test "the patch bay gives a plug-in's settings knobs and jacks, and takes them away" {
-    for (std.enums.values(Plugin.Format)) |f| {
+    for (fake.formats) |f| {
         const r = try Rig.init(f);
         defer r.deinit();
         const t = r.t;
@@ -205,7 +205,7 @@ test "a song keeps the jacks of a plug-in and the cables at them" {
     try same(text, second);
 }
 test "the patch bay keeps four snapshots of a plug-in, and a point goes from one to the other" {
-    for (std.enums.values(Plugin.Format)) |f| {
+    for (fake.formats) |f| {
         const r = try Rig.init(f);
         defer r.deinit();
         const t = r.t;
@@ -291,4 +291,56 @@ test "a song keeps the snapshots of a plug-in, also while that is missing" {
     const third = try Project.write(a, without);
     defer a.free(third);
     try same(strange, third);
+}
+
+test "a patch for Pd is dropped on the window, tells what it wants and is allowed to" {
+    const Pd = Plugin.Pd;
+    if (!Pd.possible) return error.SkipZigTest;
+    const alloc = std.testing.allocator;
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "part.pd", .data = "#N canvas 0 0 450 300 12;\n#X obj 20 20 inlet~;\n#X obj 20 50 outlet~;\n#X connect 0 0 1 0;\n" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "Wants.pd", .data = "#N canvas 0 0 450 300 12;\n#X obj 20 20 adc~;\n#X obj 20 50 dac~;\n#X connect 0 0 1 0;\n#X obj 120 20 loadbang;\n#X msg 120 50 write made.txt;\n#X obj 120 80 text define words;\n#A set 1 2 3;\n#X connect 2 0 3 0;\n#X connect 3 0 4 0;\n#X obj 220 20 hsl 128 15 0 1 0 1 empty empty DEPTH 4 -9 0 11 #fcfcfc #000000 #000000 0 1;\n" });
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    t.ui.view = .rack;
+    t.ui.low = false;
+    t.render(2);
+    const base = try tmp.dir.realPathFileAlloc(io, ".", alloc);
+    defer alloc.free(base);
+    const part = try std.fs.path.join(alloc, &.{ base, "part.pd" });
+    defer alloc.free(part);
+    const path = try std.fs.path.join(alloc, &.{ base, "Wants.pd" });
+    defer alloc.free(path);
+    const many = s.patch.modules.items.len;
+    const main = t.ui.areas().main;
+    const at = [2]i32{ main.x + @divTrunc(main.w, 2), main.y + @divTrunc(main.h, 2) };
+    // What is made to be used in another patch is no device.
+    t.ui.drop(s, at[0], at[1], &.{part});
+    try equal(many, s.patch.modules.items.len);
+    try expect(std.mem.find(u8, t.ui.status, "part of another patch") != null);
+    t.ui.drop(s, at[0], at[1], &.{path});
+    try equal(many + 1, s.patch.modules.items.len);
+    const m = s.patch.modules.items[many];
+    const pd = m.state.plugin.core.?.pd;
+    try std.testing.expectEqualStrings("Wants", m.title());
+    Ui.rack.reveal(t.ui, s, m.id);
+    _ = pd.tick();
+    t.render(2);
+    try expect(pd.asks());
+    try t.click(.{ .bay = .{ .open = m.id } });
+    t.render(2);
+    try t.click(.{ .bay = .allow });
+    try expect(pd.free and !pd.asks());
+    const text = try tmp.dir.readFileAlloc(io, "made.txt", alloc, .unlimited);
+    defer alloc.free(text);
+    try expect(std.mem.startsWith(u8, text, "1 2 3"));
+    try t.click(.{ .bay = .allow });
+    try expect(!pd.free);
+    try t.click(.{ .bay = .reload });
+    // EDIT is for whoever has the window.
+    try t.click(.{ .edit = m.id });
+    try equal(m.id, t.ui.asked);
 }

@@ -6,8 +6,8 @@
 //! it, every setting one that tells where it is, and so can every sound that goes
 //! in or comes out. Only those that somebody wants to see are on the panel. If the
 //! plug-in is not installed, the module keeps its place and everything that was
-//! saved with it. What differs between Audio Units, CLAP and VST3 is in a file for
-//! each of them.
+//! saved with it. What differs between Audio Units, CLAP, VST3 and patches for Pure Data
+//! is in a file for each of them.
 const std = @import("std");
 const midi = @import("midi");
 const sig = @import("signal.zig");
@@ -19,6 +19,7 @@ pub const Worker = @import("plugin/worker.zig");
 pub const Unit = @import("plugin/unit.zig");
 pub const Clap = @import("plugin/clap.zig");
 pub const Vst3 = @import("plugin/vst3.zig");
+pub const Pd = @import("plugin/pd.zig");
 pub const Label = @import("label.zig");
 pub const Parameter = common.Parameter;
 pub const Desk = common.Desk;
@@ -35,16 +36,20 @@ pub const Format = enum {
     unit,
     clap,
     vst3,
+    /// A patch for Pure Data. It comes with the song, so it need not be installed.
+    pd,
     pub fn name(f: Format) []const u8 {
         return switch (f) {
             .unit => "AU",
             .clap => "CLAP",
             .vst3 => "VST3",
+            .pd => "Pd",
         };
     }
-    /// The end of the names of its bundles.
+    /// The end of the names of its bundles or files.
     pub fn of(path: []const u8) ?Format {
         const end = std.fs.path.extension(path);
+        if (std.mem.startsWith(u8, path, Pd.own) or std.ascii.eqlIgnoreCase(end, ".pd")) return if (Pd.possible) .pd else null;
         return if (std.ascii.eqlIgnoreCase(end, ".clap")) .clap else if (std.ascii.eqlIgnoreCase(end, ".vst3")) .vst3 else null;
     }
 };
@@ -53,11 +58,12 @@ pub const Id = union(Format) {
     unit: Unit.Id,
     clap: Label,
     vst3: Vst3.Id,
+    pd: Label,
     /// As a file names it.
     pub fn text(id: *const Id, alloc: std.mem.Allocator) ![]const u8 {
         return switch (id.*) {
             .unit => |u| std.fmt.allocPrint(alloc, "{x:0>8}{x:0>8}{x:0>8}", .{ u.type, u.subtype, u.maker }),
-            .clap => |l| alloc.dupe(u8, l.text()),
+            .clap, .pd => |l| alloc.dupe(u8, l.text()),
             .vst3 => |b| std.fmt.allocPrint(alloc, "{x}", .{&b}),
         };
     }
@@ -69,9 +75,9 @@ pub const Id = union(Format) {
                 for (&v, 0..) |*x, i| x.* = std.fmt.parseInt(u32, from[8 * i ..][0..8], 16) catch return null;
                 return .{ .unit = .{ .type = v[0], .subtype = v[1], .maker = v[2] } };
             },
-            .clap => {
+            inline .clap, .pd => |x| {
                 const l = Label.from(from);
-                return if (l.len == 0 or l.len != from.len) null else .{ .clap = l };
+                return if (l.len == 0 or l.len != from.len) null else @unionInit(Id, @tagName(x), l);
             },
             .vst3 => {
                 var b: Vst3.Id = undefined;
@@ -122,6 +128,7 @@ pub fn look(alloc: std.mem.Allocator, path: []const u8) ![]Entry {
         .unit => unreachable,
         .clap => try Clap.look(alloc, path, &all),
         .vst3 => try Vst3.look(alloc, path, &all),
+        .pd => try Pd.look(alloc, path, &all),
     }
     return all.toOwnedSlice(alloc);
 }
@@ -265,6 +272,7 @@ pub const Core = union(enum) {
     unit: *Unit,
     clap: *Clap,
     vst3: *Vst3,
+    pd: *Pd,
     fn value(c: Core, i: usize) f32 {
         return switch (c) {
             inline else => |x| x.value(i),
@@ -478,10 +486,11 @@ pub fn load(p: *Plugin, m: *Module, e: *const Entry) !void {
     if (e.id != .unit and Format.of(e.path) != std.meta.activeTag(e.id)) return error.PluginMissing;
     p.desk.rate = m.rate;
     p.desk.offline = m.offline;
-    const core: Core = if (!m.offline and Live.setup != null) .{ .live = try Live.open(p.alloc, Live.setup.?, e, &p.desk) } else switch (e.id) {
+    const core: Core = if (!m.offline and Live.setup != null and e.id != .pd) .{ .live = try Live.open(p.alloc, Live.setup.?, e, &p.desk) } else switch (e.id) {
         .unit => |id| .{ .unit = try .open(p.alloc, id, &p.desk) },
         .clap => |id| .{ .clap = try .open(p.alloc, id, e.path, &p.desk) },
         .vst3 => |id| .{ .vst3 = try .open(p.alloc, id, e.path, &p.desk) },
+        .pd => |id| .{ .pd = try .open(p.alloc, id, e.path, &p.desk) },
     };
     try p.adopt(m, core, e);
 }
@@ -632,6 +641,7 @@ pub fn recallState(p: *Plugin, m: *Module, corner: usize) !void {
     p.beginChange();
     defer p.endChange();
     try p.replaceState(p.shot_states[corner]);
+    try p.catchUp(m);
     if (p.shot_states[corner].len > 0) {
         for (0..knobs) |k| {
             if (p.driven[k].load(.acquire)) continue;
@@ -882,16 +892,19 @@ pub fn watch(p: *Plugin, m: *Module) bool {
                 p.turn.store(.runs, .release);
                 return true;
             }
-            if (c == .clap and c.clap.needs_scan.load(.acquire)) {
-                p.remap(m, c.clap) catch return false;
-                p.turn.store(.runs, .release);
-                return true;
+            switch (c) {
+                inline .clap, .pd => |x| if (x.needs_scan.load(.acquire)) {
+                    p.remap(m, x) catch return false;
+                    p.turn.store(.runs, .release);
+                    return true;
+                },
+                else => {},
             }
             p.turn.store(.runs, .release);
         },
     }
     if (p.asked) |i| if (p.asks.free() == 256) p.inform(i);
-    var moved = c == .live and c.live.shared.formatted.swap(false, .acq_rel);
+    var moved = c == .live and c.live.shared.formatted.swap(false, .acq_rel) or c == .pd and c.pd.news();
     const went = p.morphed.swap(false, .acquire);
     if (went) for (p.known, p.before, 0..) |*old, *b, i| {
         const now = p.value(i);
@@ -1004,6 +1017,7 @@ pub fn restore(p: *Plugin, m: *Module, e: *const Entry, f: *const Face, state: [
     std.debug.assert(p.entry == null);
     var buf: [1024]u8 = undefined;
     var here = e.*;
+    if (e.id == .pd) return p.unpack(m, e, f, state);
     if (e.id != .unit) here.path = common.installed(e.path, &buf) orelse "";
     if (e.id == .unit or here.path.len > 0) {
         if (m.offline) if (Worker.setup) |config| {
@@ -1028,6 +1042,20 @@ pub fn restore(p: *Plugin, m: *Module, e: *const Entry, f: *const Face, state: [
         } else |problem| if (problem == error.OutOfMemory) return problem;
     }
     try p.placeholder(e, f, state);
+}
+/// A patch is in the song as a whole. Where it once came from does not matter.
+fn unpack(p: *Plugin, m: *Module, e: *const Entry, f: *const Face, state: []const u8) !void {
+    if (!Pd.possible) return p.placeholder(e, f, state);
+    p.desk.rate = m.rate;
+    p.desk.offline = m.offline;
+    const x = Pd.openState(p.alloc, state, e.path, &p.desk) catch |problem| {
+        if (problem == error.OutOfMemory) return problem;
+        p.rejected = true;
+        return p.placeholder(e, f, state);
+    };
+    try p.adopt(m, .{ .pd = x }, e);
+    p.keep(state);
+    p.setFace(m, f);
 }
 /// Holds its place as if it was missing, and does not start.
 pub fn rest(p: *Plugin, e: *const Entry, f: *const Face, state: []const u8) !void {
@@ -1073,6 +1101,11 @@ fn applyState(p: *Plugin, state: []const u8) !void {
         inline else => |x| try x.restore(state),
     };
 }
+/// A state can hold another patch, which has knobs of its own.
+fn catchUp(p: *Plugin, m: *Module) !void {
+    const c = p.core orelse return;
+    if (c == .pd and c.pd.needs_scan.load(.acquire)) try p.remap(m, c.pd);
+}
 /// A controller can reject its chunk after the processor accepted its own.
 fn replaceState(p: *Plugin, state: []const u8) !void {
     if (state.len > 0) {
@@ -1090,6 +1123,7 @@ pub fn take(p: *Plugin, m: *Module, f: *const Face, state: []const u8) !void {
     p.beginChange();
     defer p.endChange();
     try p.replaceState(state);
+    try p.catchUp(m);
     p.keep(state);
     p.setFace(m, f);
 }
@@ -1112,6 +1146,7 @@ pub fn programsWithIo(p: *const Plugin, alloc: std.mem.Allocator, io: ?std.Io) !
             try out.append(alloc, p.sayOf(i, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(p.parameters[i].steps))));
         },
         .clap => |x| try x.programs(alloc, io, &out),
+        .pd => {},
     }
     return out.toOwnedSlice(alloc);
 }
@@ -1149,6 +1184,7 @@ pub fn program(p: *Plugin, m: *Module, k: usize) !void {
             p.discardEdits();
             p.ask(i, @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(p.parameters[i].steps)));
         },
+        .pd => return error.NoPreset,
     }
 }
 /// Main thread: becomes what is in a file that this or another program has written for
@@ -1167,7 +1203,7 @@ pub fn open(p: *Plugin, m: *Module, file: []const u8) !void {
             defer p.alloc.free(state);
             try p.replaceState(state);
         },
-        .clap => return error.NoPreset,
+        .clap, .pd => return error.NoPreset,
     }
     p.refresh(m);
 }

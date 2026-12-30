@@ -98,6 +98,7 @@ pub fn openHere(m: *Module, alloc: std.mem.Allocator, place: Placement) !void {
     slot.* = .{ .module = m, .window = window, .view = view, .size = first, .viewport = first, .limit = limitFor(window, bounds) };
     switch (core) {
         .live => unreachable,
+        .pd => unreachable,
         .unit => {},
         inline .clap, .vst3 => |x| {
             const wants = x.attach(view, .{ .context = slot, .resize = &resize }) catch |e| {
@@ -178,7 +179,7 @@ fn layout(e: *Editor, to: Size) void {
 fn adjust(e: *Editor, want: Size) void {
     if (e.stretches and differ(want, e.size)) {
         switch (e.module.state.plugin.core.?) {
-            .unit, .live => unreachable,
+            .unit, .live, .pd => unreachable,
             inline .clap, .vst3 => |x| {
                 const got = x.stretch(.{ .w = want.w, .h = want.h });
                 return layout(e, .{ .w = got.w, .h = got.h });
@@ -233,7 +234,7 @@ fn close(i: usize) void {
     defer call(void, local_pool, "drain", .{});
     if (e.module.state.plugin.core) |core| switch (core) {
         .live => unreachable,
-        .unit => {},
+        .unit, .pd => {},
         inline .clap, .vst3 => |x| x.detach(),
     };
     editors[i] = null;
@@ -265,7 +266,7 @@ pub fn refresh(s: ?*const Session) ?u32 {
         if (e.screen != call(?Obj, e.window, "screen", .{}) and !call(bool, e.window, "isMiniaturized", .{})) adapt(e, false, null);
         const have = call(Rect, call(Obj, e.window, "contentView", .{}), "frame", .{}).size;
         switch (e.module.state.plugin.core.?) {
-            .live => unreachable,
+            .live, .pd => unreachable,
             .unit => {
                 const want = call(Rect, e.view, "frame", .{}).size;
                 if (want.w >= 40 and want.h >= 20 and differ(want, e.size)) layout(e, want);

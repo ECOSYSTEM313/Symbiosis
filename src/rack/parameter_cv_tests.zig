@@ -443,6 +443,8 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .mega_parsec, 128, 0xcae1f964 },
     .{ .vesper80, 14, 0x5e0bc93a },
     .{ .horizon80, 16, 0xf057f794 },
+    .{ .jet_stream, 23, 0x8607d307 },
+    .{ .tall_grass, 29, 0xc2d32e70 },
     .{ .nimbus, 37, 0x722ebb16 },
 };
 fn sumOf(names: []const Module.Param) u32 {

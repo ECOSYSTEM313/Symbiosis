@@ -44,6 +44,17 @@ const Api = struct {
         return error.HandheldDisplay;
     }
 };
+/// The standard library cannot open others on Windows. This window is meant for handhelds
+/// with Linux, so there it is only said to be missing.
+const Library = if (builtin.os.tag == .windows) struct {
+    fn open(_: []const u8) !Library {
+        return error.SDL2Unavailable;
+    }
+    fn lookup(_: *Library, comptime T: type, _: [:0]const u8) ?T {
+        return null;
+    }
+    fn close(_: *Library) void {}
+} else std.DynLib;
 pub const Button = enum { left, right, up, down, a, b, x, y, start, select, l, r };
 pub const Input = union(enum) {
     quit,
@@ -53,7 +64,7 @@ pub const Input = union(enum) {
     touch: struct { phase: enum { down, move, up }, x: u32, y: u32 },
 };
 
-lib: std.DynLib,
+lib: Library,
 api: Api,
 window: Object,
 renderer: Object,
@@ -65,7 +76,7 @@ height: u32,
 
 pub fn open() !Handheld {
     const path = if (builtin.os.tag == .macos) "libSDL2-2.0.0.dylib" else "libSDL2-2.0.so.0";
-    var lib = std.DynLib.open(path) catch return error.SDL2Unavailable;
+    var lib = Library.open(path) catch return error.SDL2Unavailable;
     errdefer lib.close();
     var api: Api = undefined;
     inline for (@typeInfo(Api).@"struct".field_names) |name| {

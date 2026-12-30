@@ -15,8 +15,8 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 159 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
-| **Akai MPC Plug-ins** | `zig build mpc` | 71 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 180 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
 | **ARM64 Linux Handhelds** | `zig build player -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSafe` | SDL2 + ALSA + gamepad performance player ([handheld guide](hardware/handheld/README.md)) |
@@ -61,9 +61,10 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **75 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- **79 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 159 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 180 Symbiosis instruments and effects available in other programs
+- [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
 - [**DAWproject**](#dawproject-exchange) to move a song between DAWs, with a preview of which parts transfer
@@ -126,7 +127,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | ![West Coast](src/app/assets/west.png)<br>**West Coast Modules** — Complex oscs, folders & low-pass gates | ![Driftwood](src/app/assets/driftwood.png)<br>**Driftwood** — Modal & physical bar/string resonators | ![Physical Models](src/app/assets/played.png)<br>**Bowed & Blown** — Gossamer, Bulrush, Bullfrog, Comet & Pine Cone |
 | ![Tubes & Folders](src/app/assets/glow.png)<br>**Glowworm & Chameleon** — Tube saturation & wavefolding | ![Clocks & Routers](src/app/assets/works.png)<br>**Clock & Logic** — Orb Weaver, Cicada, Stepping Stones & rivers | ![Modular Wilds](src/app/assets/wilds.png)<br>**Modular Wilds** — Beehive, Dragonfly, Centipede & Crossroads |
 | ![Modular Marsh](src/app/assets/marsh.png)<br>**Modular Marsh** — Sapsucker, Bowerbird, Water Strider & Damselfly | ![Four Winds Vector](src/app/assets/vector.png)<br>**Four Winds** — 2D vector synthesis & voice path mixer | ![Motion](src/app/assets/motion.png)<br>**Motion** — Physics, chaos, gravity sequencers & Mod Matrix |
-| ![Macros](src/app/assets/macros.png)<br>**Macros** — Multi-target parameter reins & scaling | ![Plug-in Patch Bay](src/app/assets/patchbay.png)<br>**Plug-in Patch Bay** — Expose AU/CLAP/VST3 params & meters as jacks | ![Guest Plug-in](src/app/assets/guest.png)<br>**Exported Plug-ins** — 159 Symbiosis devices as VST3/CLAP/AU |
+| ![Macros](src/app/assets/macros.png)<br>**Macros** — Multi-target parameter reins & scaling | ![Plug-in Patch Bay](src/app/assets/patchbay.png)<br>**Plug-in Patch Bay** — Expose AU/CLAP/VST3 params & meters as jacks | ![Guest Plug-in](src/app/assets/guest.png)<br>**Exported Plug-ins** — 180 Symbiosis devices as VST3/CLAP/AU |
 | ![Protein Lab](src/app/assets/lab.png)<br>**Protein Lab** — Live-compiled block & text DSP devices | | |
 
 ### 7. Audio Effects — Reverbs, Delays, Amps, Dynamics & Spectral
@@ -1273,7 +1274,9 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Moonflower | Low-pass gate | [Opens and darkens as one thing](#west-coast-and-undertones), and rings out like something that was struck |
 | Murmuration | Chorus | Chorus, string ensemble, vibrato, a wide one that hardly wavers, and a choir of several voices |
 | BBD chorus | Chorus | Two bucket-brigade delays with the clocks of the Juno-60's chorus, or an ensemble |
+| Tall Grass | Modular chorus | [Two choruses that you build from parts](#two-choruses-and-two-flangers): chips, tape or coils, five kinds of motion and four ways to wire them |
 | Jetstream | Flanger | Classic, through zero, or rising or falling without end. Free or in time with the song |
+| Jet Stream | Dual flanger | [Two flangers after five old machines](#two-choruses-and-two-flangers), behind each other, side by side or feeding each other, with a tape that goes through zero |
 | Quicksilver | Phaser | Up to twelve notches |
 | Weathervane | Pan and tremolo | Free or in time with the song |
 | Maple Seed | Turning speaker | A horn and a drum that turn before two microphones, each with its own weight. A gate on **Fast** speeds them up |
@@ -1400,6 +1403,32 @@ The stages are solved in volts and amperes at four times the sample rate, from t
 - **Echo Canyon** keeps its tape by the length and not by the time. A change of **TIME MS** changes the speed of the motor, so what is already recorded bends until it has passed the heads, and **INERTIA** says how slowly the motor follows. A slow tape loses treble. A jack on **Speed** moves the motor from outside.
 - **Cricket** puts its taps into one bar, one beat or a time of your own: evenly, rushing, dragging, by the golden ratio, at prime numbers, as a Euclidean rhythm, swung or scattered. **SHAPE** fades them in or out, **TILT** dulls or thins the later ones, and **DROP** leaves some out. The same **SEED** always gives the same pattern.
 - **Mockingbird** shifts what comes back. In **Climb** every repeat goes up or down by **INTERVAL** again, in **Chord** four taps play the notes of a chord one after the other, and **Reverse** plays each echo backwards.
+
+### Two choruses and two flangers
+
+![Tall Grass with the strings of one machine and the scanner of another, and Jet Stream with a tape and a chip side by side](src/app/assets/sway.png)
+
+**Tall Grass** holds two choruses, **A** and **B**. **MODEL** picks the machine that each is built after, and **LINE**, **MOTION** and **WIRING** swap one part of it for that of another. **Own** goes back to what the machine came with.
+
+| Model | Modeled after | Line | Wiring |
+| --- | --- | --- | --- |
+| Big pedal | The first chorus pedal, in its large box | 512 stages | One copy |
+| Small pedal | Its small successor | 1024 stages | One copy |
+| Poly synth | The chorus of a Japanese synthesizer of 1982 | 256 stages | One copy for each side, against each other |
+| Wide rack | A studio rack that widens and hardly wavers | 1024 stages | Each side also gets the other one upside down |
+| Strings | A string machine of the 1970s, with a slow sway and a quick shiver | 256 stages | Three copies, a third of a cycle apart |
+| Three rack | A studio rack for guitars | 1024 stages | Three copies |
+| Scanner | The vibrato of an organ: a wheel that runs over eighteen coils | Coils | One copy |
+| Tape twin | A voice doubled with a second tape machine | Tape | One copy for each side |
+
+- **SPEED** and **TIME** multiply what the machine does by itself, so 1.00 is the original. **SYNC** ties the motion to the song. **MOTION** on **Touch** follows how loud you play.
+- **ROUTING** puts the two side by side, B behind A, one on each ear, or the lows through A and the highs through B, divided at **SPLIT HZ**. **BLEND** goes from one to the other. One that is blended out takes no processor time.
+- A chip samples the sound at its own clock. A short one with a long **TIME** gets dull and gritty, and a long one cannot make a very short delay.
+- **MIX** at 100 leaves only the copies, for vibrato. A jack on **Sway** moves both choruses.
+
+**Jet Stream** does the same for flangers. **Tape TZ** has two reels that overtake each other. With **REGEN** below zero the copy is upside down, and where the reels meet, nothing is left. That needs 2.7 ms, which Symbiosis makes up for on the other tracks. **ROUTING** has series, parallel, one on each side, and **Cross FB**, where each feeds the other. **STEREO** moves the right side later than the left one, **LOW CUT** keeps the bass out of the feedback, and **ENV MOD** lets loud notes push the sweep.
+
+The speeds and delays of **Poly synth** were measured on such an instrument by [others](https://github.com/pendragon-andyh/Juno60). The numbers of the other models are set by ear, and none was compared with the real machine.
 
 ### Compressor, equalizer and what listens to the spectrum
 
@@ -1540,6 +1569,20 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 - A project keeps the state of its plug-ins. **MISSING** means the plug-in could not be opened. **BAD STATE** means it rejected the saved data. In either case the module keeps the original data, snapshots and cables so you can save the song and try again later.
 - Open **Plug-in folders…** in the browser or [Settings > Plug-ins](#settings). Choose the containing directories for VST3 and CLAP bundles you trust. The standard user and system folders in `Library/Audio/Plug-Ins` remain active and take priority. macOS provides the Audio Unit list. Removing a custom folder leaves running instances alone. While the drive of a folder is away, Symbiosis remembers what it found there and does not check those plug-ins again when the drive returns. Reopening the song requires the plug-in to be available in a recognized location.
 
+### Pure Data
+
+![Two patches for Pd in the rack, an instrument and an echo. The panel at the left has EDIT, RELOAD and ALLOW above the settings of the echo](src/app/assets/pure-data.png)
+
+[Pure Data](https://puredata.info) (Pd) is a free program in which people build instruments and effects by connecting boxes. Symbiosis plays such patches as devices. Pd itself is built in, as its authors have released it (0.57-1), so nobody needs it to hear a song.
+
+- **Drop a `.pd` file** on a track, or take one from **Plug-ins > Pure Data** in the browser. It lists what is in `Music/Symbiosis/Patches` and in your plug-in folders. Three patches come with Symbiosis: **Sea Anemone** (a synth with eight voices), **Blowhole** (an echo in time with the song) and **Fiddler Crab** (plays notes by itself).
+- **Knobs:** the sliders, number boxes, switches, buttons and rows of choices in the patch are its settings, under their labels. They work like those of any plug-in: knobs, CV, automation, macros, snapshots.
+- **EDIT** opens the patch in Pd, if you have it. Each time you save it there, the device takes the new one while the song plays, and the knobs stay where they are. No file of yours is ever written over: if the song has another version than the file, you edit a copy in `Music/Symbiosis/Patches`.
+- **The song keeps the patch**, with the other patches and the sounds that it uses.
+- **ASKS** in the head of the device means that the patch wants something outside of its own folder: to read or write a file, or to use the network. It cannot until you press **ALLOW** under **JACKS**, and that ends when Symbiosis is closed. What the patch prints is there too.
+
+[Pure Data in Symbiosis](Docs/PURE_DATA.md) tells how a patch gets the tempo, notes, the side chain and more outputs, and what does not work.
+
 ### The patch bay of a plug-in
 
 ![The patch bay at the left lists the settings of a compressor. Three of them have a jack that moves them, and one tells the rack where it is](src/app/assets/patchbay.png)
@@ -1599,7 +1642,7 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ![Bison as a plug-in: the ten parts of the synth in three rows, below its name](src/app/assets/guest.png)
 
-Symbiosis provides 86 instruments and drums, including the six [Cabinets](#cabinets) patches, and 71 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
+Symbiosis provides 101 instruments and drums, including the six [Cabinets](#cabinets) patches, and 79 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
@@ -1616,7 +1659,7 @@ Each of the three is one file with all devices in it. Your program lists them on
 
 ### Akai MPC
 
-`zig build mpc` builds 71 effects and 24 instruments for standalone Akai MPCs, where they run without a computer. The MPC Sample gets the effects, with six settings on its three knobs. Copy the folders onto a USB drive or SD card. [The MPC guide](Docs/MPC.md) says how, and what was not tried yet: they were never on a real MPC.
+`zig build mpc` builds 73 effects and 24 instruments for standalone Akai MPCs, where they run without a computer. The MPC Sample gets the effects, with six settings on its three knobs. Copy the folders onto a USB drive or SD card. [The MPC guide](Docs/MPC.md) says how, and what was not tried yet: they were never on a real MPC.
 
 ## The rack
 
@@ -2314,6 +2357,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - A way between snapshots moves up to 32 settings of a plug-in in each block of 64 frames, and looks at the first 512 of them.
 - As plug-ins, the devices were tested with [pluginval](https://github.com/Tracktion/pluginval), clap-validator and Symbiosis itself, and not yet in other music programs. MIDI effects, single rack modules and Proteins are not among them. The bundles are signed for the computer that built them only, and need its version of macOS or a later one. The lists behind **SOUND** and **MODEL** of Wolf 16 have grown, so automation of these two that another program kept from a bundle built before 28 December 2026 points at other choices now.
 - By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
+- [Pure Data](#pure-data) patches cannot load externals, and their own panels are not shown. They run inside Symbiosis and not in a process of their own. The app for Mac and the player for Linux have Pd, while the tablet, Windows and the plug-ins do not. A song keeps its patches there, but they do not play. Songs with a patch need project format 29. DAWproject files leave patches out.
 - The song follows MIDI Clock, [Ableton Link](#ableton-link) or [another Symbiosis](#nearby). MIDI time code and machine control are still missing.
 - Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. [CV input, output and automatic oscillator tuning](Docs/CV.md) have been tested with a simulated interface and oscillator. Physical levels, channel routing and tuning still need a hardware trial.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
@@ -2339,4 +2383,4 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 
 ## Licence
 
-Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](src/app/assets/SIGNS-LICENSE.txt). The words come from the CMU Pronouncing Dictionary and from WordNet, which have [their own licences](src/words/WORDS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](Docs/STEM_SEPARATION.md) says more about that.
+Symbiosis is [AGPL-3.0](LICENSE). Grain's sources are [Apache-2.0](src/grain/LICENSE). The definitions of the [CLAP](src/rack/plugin/CLAP-LICENSE.txt) and [VST3](src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. Pure Data is by Miller Puckette and others, under [its own BSD licence](https://github.com/pure-data/pure-data/blob/0.57-1/LICENSE.txt), which is also in the app. The typeface has [its own licence](src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](src/app/assets/SIGNS-LICENSE.txt). The words come from the CMU Pronouncing Dictionary and from WordNet, which have [their own licences](src/words/WORDS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](Docs/STEM_SEPARATION.md) says more about that.

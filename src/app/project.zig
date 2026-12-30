@@ -32,7 +32,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = bent_version;
+pub const version = patched_version;
+const patched_version = 29; // Patches for Pure Data.
 const bent_version = 28; // Decks whose songs do not keep their tempo, and clips stretched as a whole mix.
 const vintage_version = 27; // Old equalizers in the channel and in the EQ devices.
 const poly_version = 26; // Explicit note counts on the three integrated synths.
@@ -1774,6 +1775,9 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     }
     var decks = false;
     var bends = false;
+    const patches = for (s.patch.modules.items) |m| {
+        if (m.state == .plugin) if (m.state.plugin.entry) |*e| if (e.id == .pd) break true;
+    } else false;
     const tracks = try a.alloc(File.Column, s.strips.items.len);
     const rows = if (of == null and !std.meta.eql(s.scene_settings, @as(@TypeOf(s.scene_settings), @splat(.{})))) try a.dupe(Session.Scene, &s.scene_settings) else &.{};
     var uses_scene = rows.len > 0;
@@ -1926,7 +1930,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     const has_harmony = s.chords.long != 0 or s.chords.key != null or !std.meta.eql(s.chords.voicing, theory.voices.Style{});
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (bends) bent_version else if (newer.vintage) vintage_version else if (polyphony) poly_version else if (wide) wide_version else if (newer.desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (patches) patched_version else if (bends) bent_version else if (newer.vintage) vintage_version else if (polyphony) poly_version else if (wide) wide_version else if (newer.desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,

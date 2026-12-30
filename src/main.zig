@@ -29,7 +29,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -311,6 +311,14 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         mic.destroy(alloc);
     };
     for (how) |x| if (!isProject(x)) {
+        if (std.mem.eql(u8, x, "patch-bay")) {
+            for (s.patch.modules.items) |m| if (m.state == .plugin and m.state.plugin.core != null) {
+                _ = m.state.plugin.watch(m);
+                ui.bay = .{ .of = m.id };
+                break;
+            };
+            continue;
+        }
         if (std.mem.eql(u8, x, "cables")) {
             ui.visit(s, .rack);
             ui.cables.open = true;
@@ -700,6 +708,7 @@ test {
     _ = @import("rack/touch_tests.zig");
     _ = @import("rack/plugin_tests.zig");
     _ = @import("rack/plugin/tests.zig");
+    _ = @import("rack/plugin/pd_tests.zig");
     _ = @import("rack/inlet.zig");
     _ = @import("rack/tape_tests.zig");
     _ = @import("rack/retro.zig");
